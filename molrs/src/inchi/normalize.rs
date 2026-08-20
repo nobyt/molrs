@@ -313,7 +313,51 @@ pub(crate) fn neutralize(
     }
     let mut relay_debt = vec![0i32; n_heavy];
 
+    // I84: 三級アンモニウム (重原子隣接 3 個・H を厳密に 1 個だけ持つ N+)
+    // と、同じ成分内の酸性アニオンとの対は、成分の正味電荷が既に 0 でも
+    // 直接ペアで中和される。`CC[NH+](CC)CCCS(=O)(=O)[O-]` などを
+    // `inchi-1` で確認したところ、環状/非環状・N-アニオン間の距離を問わず
+    // 4/4 例で常にペア中和が起きた (テトラヒドロキノリニウム-プロパン
+    // スルホン酸分子内塩の PubChem 実例もこの形)。四級 (H0) は対象外
+    // (下の通常経路で「中性化不能」のまま残る、budget=0 なので当然)。
+    // 一級 (H3 個) アンモニウムは同じ条件でもペアになるかどうかが分子
+    // 構造依存で未解明 (I81 参照) なので、H が厳密に 1 個の場合だけに
+    // 絞る — 主鎖の budget 機構 (下のメインループ) には一切触れない。
+    let mut relay_paired: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    #[allow(clippy::needless_range_loop)]
+    for c in 0..n_comps {
+        if budget[c] != 0 {
+            continue;
+        }
+        let cation = (0..n_heavy).find(|&i| {
+            comp_of[i] == c
+                && g.atoms[i].symbol == "N"
+                && g.atoms[i].formal_charge > 0
+                && cur_h(i) == 1
+                && !has_opposite_charged_neighbor(i)
+                && is_deprotonatable(g, i)
+        });
+        let Some(i) = cation else { continue };
+        let anion = (0..n_heavy).find(|&j| {
+            j != i
+                && comp_of[j] == c
+                && g.atoms[j].formal_charge < 0
+                && !has_opposite_charged_neighbor(j)
+                && is_protonatable(g, j, metal_locked)
+        });
+        let Some(j) = anion else { continue };
+        final_h[i] = cur_h(i) - 1;
+        new_charge[i] = 0;
+        final_h[j] = cur_h(j) + 1;
+        new_charge[j] = 0;
+        relay_paired.insert(i);
+        relay_paired.insert(j);
+    }
+
     for i in 0..n_heavy {
+        if relay_paired.contains(&i) {
+            continue;
+        }
         let a = &g.atoms[i];
         let h = cur_h(i);
         let ch = a.formal_charge as i32;
@@ -487,6 +531,7 @@ pub(crate) fn neutralize(
     if n_add == 0
         && n_remove == 0
         && consumed_lone_h_plus.is_empty()
+        && relay_paired.is_empty()
         && q == g.atoms.iter().map(|a| a.formal_charge as i32).sum()
     {
         // 変化なし (かつ元から電荷なし) ならクローン省略のため元を返す
