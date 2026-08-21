@@ -11,6 +11,7 @@
 //! ([`connected_components`]) を提供する (formula.rs が使用)。
 
 use super::blossom;
+use super::bns;
 use crate::graph::MoleculeGraph;
 
 /// 重原子 (非 H) のインデックス一覧。番号付け本体 (I3) で使用する。
@@ -1367,6 +1368,243 @@ pub(crate) fn mobile_groups(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> {
     groups
 }
 
+/// M2 (BNS ポート、Phase 1): [`mobile_groups`] の新実装。まだどこからも
+/// 呼ばれていない — M3 の差分テストで現行 `mobile_groups` と比較検証して
+/// から M4 で正式に差し替える (`RUST_INCHI_BNS_REFACTOR_PLAN.md`・
+/// `.claude/plans/humble-popping-micali.md` 参照)。
+///
+/// 現行版との違いはブリッジ探索エンジンだけ: `seed_groups` (局所パターン
+/// 検出)・I42 のビニロガス橋渡し特例・孤立供与体の収集・
+/// `taut_shift_ok`・`hub_allowed_endpoints` の偽陽性フィルタ・最終集約は
+/// 全て現行版と同じロジックを再利用する。違うのは「どのヘテロ原子対が
+/// 互いに到達可能か」の判定だけ — 現行版のキュレーション済み橋渡しグラフ
+/// と 0/1 ブロッサム*マッチング* (縮環の頂点分割・孤児ペアリングという
+/// 作り込みが必須だった) の代わりに、`bns` モジュールの容量付きフロー
+/// ネットワーク (分子全体のあらゆる結合を無条件で辺にする) と
+/// `bns::check_reachable` のペアごと到達性判定を使う — 頂点分割も辺の
+/// キュレーションも一切不要になる。
+#[allow(dead_code)]
+pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> {
+    let n = g.atoms.len();
+    let kekule = kekule_order_map(g);
+    let poisoned = poisoned_ring_atoms(g, &kekule);
+    let (seeds, excluded) = seed_groups(g, &kekule);
+
+    // BNS ネットワーク構築: 重原子だけを頂点ペアにする (H は容量計算・
+    // 可動 H 数の集計に使うだけで、ネットワーク上の頂点にはしない —
+    // 現行版・実 InChI いずれも H 原子自体を可動 H 判定のグラフ頂点には
+    // しない)。
+    let heavy: Vec<usize> = (0..n).filter(|&i| g.atoms[i].symbol != "H").collect();
+    let mut pair_of: Vec<usize> = vec![usize::MAX; n];
+    for (pair, &atom) in heavy.iter().enumerate() {
+        pair_of[atom] = pair;
+    }
+    // 実 InChI の `MAX_AT_FLOW = chem_bonds_valence - valence` は「期待原子価
+    // からの不足分」ではなく、「重原子結合の本数 (degree) を超える結合次数
+    // の合計」— つまりその原子が現在保持している二重/三重結合の「余剰」分
+    // を表す (`.valence` は結合*本数*、`.chem_bonds_valence` は結合*次数の
+    // 合計*という別々のフィールドだと C ソースの利用箇所から判明: 例えば
+    // 三重結合の末端 N は `valence==1・chem_bonds_valence==3`)。単純な
+    // sp3 の C-H 結合はこれで容量 0 のままになり、意図しない脂肪族鎖越しの
+    // 橋渡しを防ぐ。
+    //
+    // 可動 H・負電荷そのものの容量は、実 InChI では別の仮想 t-group 頂点
+    // (`CreateTGroupInBnStruct`) が担う。M2 では汎用の t-group 頂点機構を
+    // まだ移植しておらず、`seed_groups` が既に正しく検出しているヘテロ
+    // 原子の H 数・負電荷をこの原子自身の頂点容量に直接足し込む簡略化で
+    // 代替する — 過剰に許可した接続は後段の `taut_shift_ok`・
+    // `hub_allowed_endpoints` が引き続きフィルタする。
+    let slack = |atom: usize| -> i32 {
+        let heavy_degree = g.adjacency[atom]
+            .iter()
+            .filter(|&&nb| g.atoms[nb].symbol != "H")
+            .count() as f64;
+        let bond_order_sum = chem_bonds_valence(g, &kekule, atom);
+        let excess_multiple_bond = (bond_order_sum - heavy_degree).round() as i32;
+        let donor_extra = if is_hetero(g.atoms[atom].symbol.as_str()) {
+            n_h_of(g, atom) as i32
+                + i32::from(g.atoms[atom].formal_charge < 0 && !is_locked_zwitterion_neg(g, atom))
+        } else {
+            0
+        };
+        (excess_multiple_bond + donor_extra).max(0)
+    };
+    let mut net = bns::BnsGraph::new(2 * heavy.len() + 2);
+    for &atom in &heavy {
+        net.add_edge(bns::VERTEX_S, bns::x_of(pair_of[atom]), slack(atom), 0);
+    }
+    for b in &g.bonds {
+        let (u, v) = (b.begin_idx, b.end_idx);
+        if g.atoms[u].symbol == "H" || g.atoms[v].symbol == "H" {
+            continue;
+        }
+        let bo = kekule.get(&(u.min(v), u.max(v))).copied().unwrap_or(1.0);
+        let cap = slack(u).min(slack(v)).min(2);
+        let flow = ((bo - 1.0).round() as i32).clamp(0, cap);
+        net.add_edge(
+            bns::x_of(pair_of[u]),
+            bns::y_of(pair_of[v]),
+            cap,
+            flow,
+        );
+    }
+
+    let mut uf = UnionFind::new(n);
+    let mut members: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut roots: Vec<usize> = Vec::new();
+    for grp in &seeds {
+        for &m in &grp[1..] {
+            uf.union(grp[0], m);
+        }
+        for &m in grp {
+            members.insert(m);
+            roots.push(m);
+        }
+    }
+    // I42 のビニロガス橋渡し特例 (`mobile_groups` と同一ロジック、探索
+    // エンジンに依存しないので変更していない)。
+    for b in &g.bonds {
+        let (p, q) = (b.begin_idx, b.end_idx);
+        if g.atoms[p].symbol == "H" || g.atoms[q].symbol == "H" {
+            continue;
+        }
+        if kekule.get(&(p.min(q), p.max(q))).copied().unwrap_or(1.0) != 1.0 {
+            continue;
+        }
+        for &(hub, bridge) in &[(p, q), (q, p)] {
+            if g.atoms[hub].symbol != "C" || !is_hetero(g.atoms[bridge].symbol.as_str()) {
+                continue;
+            }
+            if !has_own_double(g, &kekule, bridge) {
+                continue;
+            }
+            let accept = g.adjacency[hub].iter().copied().find(|&nb| {
+                nb != bridge
+                    && is_hetero(g.atoms[nb].symbol.as_str())
+                    && kekule.get(&(hub.min(nb), hub.max(nb))).copied().unwrap_or(1.0) == 2.0
+            });
+            let Some(a) = accept else { continue };
+            if poisoned.contains(&a) || poisoned.contains(&bridge) {
+                continue;
+            }
+            uf.union(a, bridge);
+            members.insert(a);
+            members.insert(bridge);
+            roots.push(a);
+            roots.push(bridge);
+        }
+    }
+    // 孤立供与体の収集 (`mobile_groups` と同一ロジック)。
+    for i in 0..n {
+        if excluded.contains(&i) || members.contains(&i) || poisoned.contains(&i) {
+            continue;
+        }
+        let a = &g.atoms[i];
+        if a.in_ring && !a.is_aromatic {
+            continue;
+        }
+        let donor_charge = a.formal_charge < 0 && !is_locked_zwitterion_neg(g, i);
+        if is_hetero(a.symbol.as_str()) && (n_h_of(g, i) >= 1 || donor_charge) {
+            members.insert(i);
+            roots.push(i);
+        }
+    }
+
+    // 到達性判定: 各 root からネットワーク全体のヘテロ原子候補への
+    // ペアごと存在チェック (`bns::check_reachable`)。実 InChI の
+    // `FindAccessibleEndPoints` も同じ O(root数 × ヘテロ原子数) の
+    // ペアごとチェックであり、現行版の「1 回の探索で全到達先を求める」
+    // 一括版より遅いが、分子サイズでは問題にならない。
+    let heteroatoms: Vec<usize> = (0..n).filter(|&i| is_hetero(g.atoms[i].symbol.as_str())).collect();
+    if std::env::var("DBG_M2").is_ok() {
+        eprintln!("  seeds={seeds:?} excluded={excluded:?} roots={roots:?} heteroatoms={heteroatoms:?}");
+        for &a in &heavy {
+            eprintln!("    atom {a} sym={} slack={}", g.atoms[a].symbol, slack(a));
+        }
+    }
+    for &root in &roots {
+        if pair_of[root] == usize::MAX {
+            continue; // root が H 原子であることは通常ないが念のため
+        }
+        for &cand in &heteroatoms {
+            if cand == root || uf.find(root) == uf.find(cand) {
+                continue;
+            }
+            if pair_of[cand] == usize::MAX {
+                continue;
+            }
+            let reachable = bns::check_reachable(&mut net, pair_of[root], pair_of[cand]);
+            let shift_ok = reachable && taut_shift_ok(g, &kekule, root, cand);
+            if std::env::var("DBG_M2").is_ok() {
+                eprintln!(
+                    "  root={root} cand={cand} reachable={reachable} taut_shift_ok={shift_ok}"
+                );
+            }
+            if shift_ok {
+                uf.union(root, cand);
+                members.insert(cand);
+            }
+        }
+    }
+
+    // 統合後の成分ごとにヘテロ原子端点のみを集約 (`mobile_groups` と同一)。
+    let mut by_root: std::collections::HashMap<usize, Vec<usize>> =
+        std::collections::HashMap::new();
+    for &i in &members {
+        if is_hetero(g.atoms[i].symbol.as_str()) {
+            by_root.entry(uf.find(i)).or_default().push(i);
+        }
+    }
+    let mut cands: Vec<Vec<usize>> = by_root.into_values().collect();
+    for c in cands.iter_mut() {
+        c.sort_unstable();
+    }
+    cands.sort();
+    let allowed = hub_allowed_endpoints(g, &cands);
+    if std::env::var("DBG_M2").is_ok() {
+        eprintln!("  cands={cands:?} allowed={allowed:?}");
+    }
+    let mut groups: Vec<(Vec<usize>, u8, u8)> = Vec::new();
+    for (gi, cand) in cands.iter().enumerate() {
+        let grp: Vec<usize> = cand
+            .iter()
+            .copied()
+            .zip(allowed[gi].iter())
+            .filter(|&(_, &ok)| ok)
+            .map(|(a, _)| a)
+            .collect();
+        if grp.len() < 2 {
+            continue;
+        }
+        let total_h: usize = grp.iter().map(|&e| n_h_of(g, e)).sum();
+        let raw_neg = grp.iter().filter(|&&e| g.atoms[e].formal_charge < 0).count();
+        if total_h + raw_neg == 0 {
+            continue;
+        }
+        let neg = grp
+            .iter()
+            .filter(|&&e| g.atoms[e].formal_charge < 0 && !is_locked_zwitterion_neg(g, e))
+            .count();
+        groups.push((grp, total_h as u8, neg as u8));
+    }
+    let claimed: std::collections::HashSet<usize> =
+        groups.iter().flat_map(|(m, _, _)| m.iter().copied()).collect();
+    for (_hub, o1, o2) in aci_nitro_hubs(g, &kekule) {
+        if claimed.contains(&o1) || claimed.contains(&o2) {
+            continue;
+        }
+        let total_h = n_h_of(g, o1) + n_h_of(g, o2);
+        let neg = [o1, o2]
+            .iter()
+            .filter(|&&e| g.atoms[e].formal_charge < 0 && !is_locked_zwitterion_neg(g, e))
+            .count();
+        groups.push((vec![o1.min(o2), o1.max(o2)], total_h as u8, neg as u8));
+    }
+    merge_charged_groups(g, &mut groups);
+    groups.sort_by_key(|(m, _, _)| m[0]);
+    groups
+}
+
 /// アシニトロ酸 (脂肪族ニトロ化合物の互変異性体) `R2C=[N+](-OH)(-O-)` の
 /// N+ ハブと、その 2 つの末端酸素を検出する。返り値は (ハブ, O1, O2)。
 ///
@@ -2037,6 +2275,39 @@ pub fn canonical_numbering(g: &MoleculeGraph) -> Vec<Vec<usize>> {
 mod tests {
     use super::*;
     use crate::graph::build_molecule_graph;
+
+    /// M2 の動作確認用: `mobile_groups` (現行版) と `mobile_groups_bns`
+    /// (BNS ポート) をいくつかの代表分子で直接比較する。一時的なデバッグ
+    /// 用途 (`--nocapture` で目視確認) — 本格的な差分検証は M3 の
+    /// コーパス全体ハーネスで行う。
+    #[test]
+    fn dbg_compare_mobile_groups_bns() {
+        let cases = [
+            ("acetic acid", "CC(=O)O"),
+            ("carboxamide", "CC(=O)N"),
+            ("tetrazole", "c1nnn[nH]1"),
+            ("aminotetrazole", "Nc1nnn[nH]1"),
+            ("aminotetrazolium salt", "CN1N=C([N+](=N1)C)N"),
+            (
+                "tetrahydroquinolinium sulfonate",
+                "C1CC2=CC=CC=C2[NH+](C1)CCCS(=O)(=O)[O-]",
+            ),
+            ("guanidine", "NC(=N)N"),
+            ("nitro group", "CC[N+](=O)[O-]"),
+            ("imidazole", "c1cnc[nH]1"),
+        ];
+        for (name, smi) in cases {
+            let g = build_molecule_graph(smi).expect("parse");
+            let mut old = mobile_groups(&g);
+            let mut new = mobile_groups_bns(&g);
+            old.sort();
+            new.sort();
+            eprintln!("=== {name} ({smi}) ===");
+            eprintln!("  old: {old:?}");
+            eprintln!("  new: {new:?}");
+            eprintln!("  match: {}", old == new);
+        }
+    }
 
     /// canonical_numbering を AuxInfo /N: 形式 (1 始まり元 idx) に変換。
     fn numbering_1based(smiles: &str) -> Vec<Vec<usize>> {

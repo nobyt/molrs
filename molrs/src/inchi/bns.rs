@@ -137,16 +137,50 @@ impl BnsGraph {
         }
     }
 
+    /// 直前に [`add_edge`] で追加した辺 `u→v` を取り消す (LIFO)。4 箇所
+    /// (`u`・`v`・`prim(v)`・`prim(u)` それぞれの隣接リスト) から末尾を
+    /// pop する — `add_edge` が必ずこの順・この 4 箇所へ登録するため、
+    /// 直後に呼べば正しく元に戻る。到達性の一時テスト用の辺を後始末する
+    /// ためだけに使う (呼び出し側は、対象の辺を追加した後に他の辺を
+    /// 追加していないことを保証する責任を持つ)。
+    pub(crate) fn pop_edge(&mut self, u: usize, v: usize) {
+        let (pu, pv) = (prim(u), prim(v));
+        self.adjacency[u].pop();
+        self.adjacency[v].pop();
+        self.adjacency[pv].pop();
+        self.adjacency[pu].pop();
+        self.edges.pop();
+    }
+
     #[cfg(test)]
     fn flow_of(&self, edge_idx: usize) -> i32 {
         self.edges[edge_idx].flow
     }
 }
 
-/// 1 回分の augmenting-path 探索。BFS で `s` から `t` への残余容量付き
-/// パスを 1 本見つけてフローを押し込み、その増分 (`> 0`) を返す。
-/// 見つからなければ `0`。
-pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
+/// 実頂点ペア `a`・`b` (原子など) の間に augmenting path が存在するかを
+/// 一時的に調べる。`a` を「もう 1 単位供出できる」ものとして `s` に、
+/// `b` を「もう 1 単位受け取れる」ものとして `t` に一時的な辺
+/// (容量 1) でつなぎ、経路が見つかるかどうかだけを判定する — 見つかった
+/// 場合でも既存のフロー状態は一切変更しない (これは group 併合の
+/// 判断材料となる存在チェックであって、実際のフロー移動は別途
+/// `normalize.rs` 側の電荷/H 収支計算が担う)。呼び出し前後でネットワーク
+/// の辺集合・フローは完全に元通りになる。
+pub(crate) fn check_reachable(g: &mut BnsGraph, a: usize, b: usize) -> bool {
+    g.add_edge(VERTEX_S, x_of(a), 1, 0);
+    g.add_edge(y_of(b), VERTEX_T, 1, 0);
+    let found = find_augmenting_path(g).is_some();
+    g.pop_edge(y_of(b), VERTEX_T);
+    g.pop_edge(VERTEX_S, x_of(a));
+    found
+}
+
+/// [`find_augmenting_path`] が返す、t から s への逆順スイッチ辺列。
+type ReversePath = Vec<(usize, usize, bool)>;
+
+/// s から t への augmenting path を 1 本探す (グラフは変更しない)。
+/// 見つかれば `(t からの逆順スイッチ辺列, ボトルネック残余容量)` を返す。
+fn find_augmenting_path(g: &BnsGraph) -> Option<(ReversePath, i32)> {
     let n = g.n_vert();
     let mut visited = vec![false; n];
     let mut pred: Vec<Option<(usize, usize, bool)>> = vec![None; n];
@@ -158,8 +192,7 @@ pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
         if u == VERTEX_T {
             break;
         }
-        let neighbors: Vec<AdjEntry> = g.adjacency[u].clone();
-        for (v, edge_idx, forward) in neighbors {
+        for &(v, edge_idx, forward) in &g.adjacency[u] {
             if !visited[v] && g.rescap_dir(edge_idx, forward) > 0 {
                 visited[v] = true;
                 pred[v] = Some((u, edge_idx, forward));
@@ -169,22 +202,27 @@ pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
     }
 
     if !visited[VERTEX_T] {
-        return 0;
+        return None;
     }
 
+    let mut path = Vec::new();
     let mut delta = i32::MAX;
     let mut v = VERTEX_T;
     while v != VERTEX_S {
-        let (p, edge_idx, forward) = pred[v].expect("BFS tree must connect t back to s");
+        let se @ (p, edge_idx, forward) = pred[v].expect("BFS tree must connect t back to s");
         delta = delta.min(g.rescap_dir(edge_idx, forward));
+        path.push(se);
         v = p;
     }
     debug_assert!(delta > 0 && delta != i32::MAX);
+    Some((path, delta))
+}
 
+/// [`find_augmenting_path`] が返した経路に `delta` を加減する。
+#[allow(dead_code)]
+fn apply_path(g: &mut BnsGraph, path: &[(usize, usize, bool)], delta: i32) {
     let mut seen: HashSet<usize> = HashSet::new();
-    let mut v = VERTEX_T;
-    while v != VERTEX_S {
-        let (p, edge_idx, forward) = pred[v].expect("BFS tree must connect t back to s");
+    for &(_, edge_idx, forward) in path {
         // 同じ辺が経路中に 2 回 (順方向・鏡像順方向など) 現れた場合、
         // 実 InChI の `rescap_mark` と同様 1 回分だけ適用する — 4 方向が
         // 同じ `Edge` を共有する設計なので、2 回適用すると値が二重に
@@ -197,15 +235,26 @@ pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
                 e.flow -= delta;
             }
         }
-        v = p;
     }
+}
 
-    delta
+/// 1 回分の augmenting-path 探索。見つかったフローの増分 (`> 0`) を
+/// 返し、実際に押し込む。見つからなければ `0`。
+#[allow(dead_code)]
+pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
+    match find_augmenting_path(g) {
+        Some((path, delta)) => {
+            apply_path(g, &path, delta);
+            delta
+        }
+        None => 0,
+    }
 }
 
 /// [`balanced_network_search`] を augmenting path が見つからなくなるまで
 /// 繰り返す。押し込んだフローの合計を返す。`max_iterations` は無限ループ
 /// 防止の安全弁 (実 InChI の `BN_MAX_ALTP` にならい既定 16)。
+#[allow(dead_code)]
 pub(crate) fn run_balanced_network_search(g: &mut BnsGraph, max_iterations: usize) -> i32 {
     let mut total = 0;
     for _ in 0..max_iterations {
@@ -342,6 +391,34 @@ mod tests {
         // x_of(1)/y_of(1) は何にも繋がっていない。t への辺もない。
         let total = run_balanced_network_search(&mut g, 16);
         assert_eq!(total, 0);
+    }
+
+    /// `check_reachable` は到達性を正しく判定し、呼び出し前後で辺集合・
+    /// フローを完全に元通りにする (M2 の group 併合判断で繰り返し呼ぶため、
+    /// 副作用が残らないことが重要)。
+    #[test]
+    fn check_reachable_is_idempotent_and_leaves_no_trace() {
+        let mut g = BnsGraph::new(2 * 5 + 2);
+        for i in 0..5usize {
+            let j = (i + 1) % 5;
+            g.add_edge(x_of(i), y_of(j), 2, 1);
+            g.add_edge(x_of(j), y_of(i), 2, 1);
+        }
+        assert!(check_reachable(&mut g, 0, 2), "must be reachable across the ring");
+        // 同じ判定を何度繰り返しても結果が変わらない (副作用が残っていない)。
+        assert!(check_reachable(&mut g, 0, 2));
+        assert!(check_reachable(&mut g, 2, 0));
+        // 通常の augmenting-path 探索を後で走らせても、check_reachable の
+        // 痕跡 (s・t への一時辺) が残っていないため無関係な結果になる —
+        // s にも t にも実際の辺がまだ無いので到達不能のまま。
+        assert_eq!(run_balanced_network_search(&mut g, 16), 0);
+    }
+
+    #[test]
+    fn check_reachable_false_when_disconnected() {
+        let mut g = BnsGraph::new(2 * 2 + 2);
+        // atom0 と atom1 の間に辺なし。
+        assert!(!check_reachable(&mut g, 0, 1));
     }
 
     #[test]
