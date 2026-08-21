@@ -878,19 +878,83 @@ fn hub_allowed_endpoints(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec<boo
     // (= その制限を満たす妥当な Kekule 構造 + H 配置が存在するか)。
     let feasible = |a: usize, shift: Shift| -> bool {
         let (graph, matched) = build(Some((a, shift)));
-        graph.max_matching(&mut matched.clone(), &no_skip) == mu
+        let m = graph.max_matching(&mut matched.clone(), &no_skip);
+        if std::env::var("DBG_HUB").is_ok() {
+            eprintln!(
+                "    feasible a={a} shift={:?} m={m} mu={mu} -> {}",
+                match shift {
+                    Shift::Fewer => "Fewer",
+                    Shift::More => "More",
+                },
+                m == mu
+            );
+        }
+        m == mu
+    };
+    // I90: `Fewer`/`More` は現在の (種付け時点で任意に選ばれた) Kekule 構造で
+    // 端点 `a` が既に H (`donor_h(a)>=1`) か実二重結合 (`n_double(a)>=1`) の
+    // どちらかを持っていることが前提 (複製配列の添字計算がアンダーフロー
+    // するのを避けるためのガードであって、化学的な判断ではない)。そのため
+    // 「今は H も実二重結合もどちらも持たないが、群のどこか別の場所から
+    // 経路を通って新たに得られる」端点を見落とす。当初 I87 のアミノ
+    // テトラゾリウム塩がこのケースだと考えて実装したが、実際には
+    // その分子の問題原子は `n_double==1` を持っており別の原因 (`in_pi`/
+    // `has_search_slack` によるグラフ除外、詳細は RUST_INCHI_I29_PLAN.md
+    // の I90 訂正版を参照) だと判明した — このテスト自体は
+    // `donor_h==0 && n_double==0` という別の (無害で正当な) ケースを
+    // カバーする独立した改善として残す。
+    //
+    // これは標準的な「辺 (u,v) がある最大マッチングに含まれ得るか」の判定に
+    // 帰着する: `u`・`v` の両方をグラフから完全に取り除き (`skip`)、残りの
+    // グラフの最大マッチングが `mu-1` になるなら、その分の 1 本を戻せば
+    // `mu` を達成できる — つまり (u,v) を含む最大マッチングが存在する。
+    // (「(u,v) を強制的に初期マッチにしてから増加させ、結果が `mu` になる
+    // か」という素朴な案は使えない — 増加路法は Berge の定理により**どんな
+    // 初期マッチからでも**必ず真の最大値に収束するため、その判定は常に真に
+    // なってしまい何も判定できない。)
+    let gain_feasible = |a: usize, hub: &[usize]| -> bool {
+        if hub.is_empty() {
+            return false;
+        }
+        let ca = *clones[a].last().expect("in_pi atom always has >=1 clone");
+        let (graph, _) = build(None);
+        let result = hub.iter().any(|&h| {
+            let mut skip = vec![false; n_vert];
+            skip[ca] = true;
+            skip[h] = true;
+            let mut matched: Vec<Option<usize>> = vec![None; n_vert];
+            let m = graph.max_matching(&mut matched, &skip);
+            if std::env::var("DBG_HUB").is_ok() {
+                eprintln!("    gain_feasible a={a} ca={ca} h={h} m={m} mu={mu} -> {}", m + 1 == mu);
+            }
+            m + 1 == mu
+        });
+        result
     };
 
     cands
         .iter()
-        .map(|grp| {
+        .enumerate()
+        .map(|(gi, grp)| {
             grp.iter()
                 .map(|&a| {
+                    if std::env::var("DBG_HUB").is_ok() {
+                        eprintln!(
+                            "  hub_allowed a={a} in_pi={} donor_h={} n_double={} hub_len={}",
+                            in_pi(a),
+                            donor_h(a),
+                            n_double(a),
+                            hubs[gi].len()
+                        );
+                    }
                     if !in_pi(a) {
                         return false;
                     }
                     (donor_h(a) >= 1 && feasible(a, Shift::Fewer))
                         || (n_double(a) >= 1 && feasible(a, Shift::More))
+                        || (donor_h(a) == 0
+                            && n_double(a) == 0
+                            && gain_feasible(a, &hubs[gi]))
                 })
                 .collect()
         })
