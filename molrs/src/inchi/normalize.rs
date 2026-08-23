@@ -532,7 +532,7 @@ pub(crate) fn neutralize(
         && n_remove == 0
         && consumed_lone_h_plus.is_empty()
         && relay_paired.is_empty()
-        && q == g.atoms.iter().map(|a| a.formal_charge as i32).sum()
+        && q == g.atoms.iter().map(|a| a.formal_charge as i32).sum::<i32>()
     {
         // 変化なし (かつ元から電荷なし) ならクローン省略のため元を返す
         if q == 0 {

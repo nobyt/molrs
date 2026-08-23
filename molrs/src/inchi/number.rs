@@ -1889,7 +1889,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
         c.sort_unstable();
     }
     cands.sort();
-    let allowed = hub_allowed_endpoints(g, &cands);
+    let allowed = hub_allowed_endpoints_bns(g, &cands);
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  cands={cands:?} allowed={allowed:?}");
     }
@@ -3220,6 +3220,66 @@ mod tests {
         assert_eq!(groups[0].0.len(), 2);
         for &e in &groups[0].0 {
             assert_eq!(g.atoms[e].symbol, "N");
+        }
+    }
+
+    /// M3 (Phase 1 BNS 移植計画): `mobile_groups` (現行, blossom ベース) と
+    /// `mobile_groups_bns` (BNS ベース、内部で `hub_allowed_endpoints_bns`
+    /// を使う) を PubChem コーパス全体 (18,563 分子) で比較し、両者が
+    /// 一致しない分子を数える。まだ本番経路には配線していない
+    /// (`mobile_groups`/`tautomer_group_members` は今も旧実装のまま) ので、
+    /// これは純粋な事前調査 — カットオーバーするかどうかの判断材料。
+    /// ゲートではないので `#[ignore]` (デフォルトの `cargo test` では走らない)。
+    /// 実行: `cargo test --release --lib inchi::number::tests::bns_diff_corpus
+    /// -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn bns_diff_corpus() {
+        use std::io::Read as _;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../corpus/pubchem_inchi.jsonl.gz");
+        let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(file)
+            .read_to_string(&mut text)
+            .expect("gunzip");
+
+        let mut n_total = 0usize;
+        let mut n_parse_fail = 0usize;
+        let mut n_same = 0usize;
+        let mut n_diff = 0usize;
+        let mut samples: Vec<(String, Vec<(Vec<usize>, u8, u8)>, Vec<(Vec<usize>, u8, u8)>)> =
+            Vec::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let v: serde_json::Value = serde_json::from_str(line).expect("json");
+            let smiles = v["s"].as_str().unwrap().to_string();
+            n_total += 1;
+            let Ok(g) = build_molecule_graph(&smiles) else {
+                n_parse_fail += 1;
+                continue;
+            };
+            let mut old = mobile_groups(&g);
+            let mut new = mobile_groups_bns(&g);
+            old.sort();
+            new.sort();
+            if old == new {
+                n_same += 1;
+            } else {
+                n_diff += 1;
+                if samples.len() < 40 {
+                    samples.push((smiles, old, new));
+                }
+            }
+        }
+        eprintln!(
+            "bns_diff_corpus: total={n_total} parse_fail={n_parse_fail} same={n_same} diff={n_diff}"
+        );
+        for (smiles, old, new) in &samples {
+            eprintln!("  DIFF smiles={smiles}\n    old={old:?}\n    new={new:?}");
         }
     }
 }
