@@ -961,6 +961,271 @@ fn hub_allowed_endpoints(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec<boo
         .collect()
 }
 
+/// I90-I92 (Phase 1・M2 続き): [`hub_allowed_endpoints`] の BNS 版。まだ
+/// どこからも呼ばれていない。`in_pi` によるキュレーション (中継専用の
+/// 原子をグラフから完全除外してしまう I90/I92 の根本原因) を排し、
+/// `mobile_groups_bns` と同様「分子全体のあらゆる結合を無条件で辺にする」
+/// 構成にする。
+///
+/// # モデル
+/// - 各重原子に頂点ペアを 1 個。頂点容量 (`s-x_i`/`y_i-t`) は「現在保持
+///   している実二重結合の余剰 + 可動 H・負電荷の数」(`n_double(i) +
+///   donor_h(i)`) — ただし中継専用 (両方とも 0) の原子にも最低 1 単位の
+///   予備容量を与える (旧版の `clones[i].len() == (n_double+donor_h).max(1)`
+///   に相当。フローは実際の使用量 (`n_double(i)+donor_h(i)`、床上げ前) の
+///   ままにし、床上げ分は未使用の予備容量として残す)。
+/// - 全ての結合に無条件で辺を張る (`in_pi` のような事前フィルタなし)。
+///   容量は一律 2 (単結合→二重結合→三重結合まで許す)、初期フローは
+///   `kekule_bond_order - 1`。
+/// - 候補群ごとに 1 個のハブ頂点ペア。群のメンバー原子それぞれからハブへ
+///   辺を張り、容量・初期フロー共に `donor_h(a)` (現在その原子が保持して
+///   いる可動 H 相当の数)。群に属さない供与体原子には「専用ハブ」を与え、
+///   同様に自分自身へ固定する (他の群に H を奪われないようにする)。
+/// - 基準値 `mu` = 全結合の (次数-1) の総和 + 全ハブ辺のフロー総和
+///   (= 旧版の最大マッチングサイズに相当する量、探索なしで直接計算できる)。
+/// - Fewer/More/Gain の判定は、対象の辺 (ハブ辺または結合辺) の容量を
+///   一時的に 1 減らし (Gain は逆に 1 増やす)、`bns::run_balanced_network_search`
+///   でどれだけ追加のフローを回収できるかを見て、合計が `mu` (Fewer/More)
+///   または新しい基準値 (Gain) に一致するかで判定する。
+#[allow(dead_code)]
+fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec<bool>> {
+    let n = g.atoms.len();
+    let kekule = kekule_order_map(g);
+    let heavy: Vec<usize> = (0..n).filter(|&i| g.atoms[i].symbol != "H").collect();
+    let mut pair_of: Vec<usize> = vec![usize::MAX; n];
+    for (pair, &atom) in heavy.iter().enumerate() {
+        pair_of[atom] = pair;
+    }
+    let bo = |u: usize, v: usize| kekule.get(&(u.min(v), u.max(v))).copied().unwrap_or(1.0);
+    let n_double = |i: usize| -> i32 {
+        g.adjacency[i]
+            .iter()
+            .filter(|&&nb| g.atoms[nb].symbol != "H" && bo(i, nb) == 2.0)
+            .count() as i32
+    };
+    let donor_h = |i: usize| -> i32 {
+        if is_hetero(g.atoms[i].symbol.as_str()) {
+            n_h_of(g, i) as i32 + i32::from(g.atoms[i].formal_charge < 0)
+        } else {
+            0
+        }
+    };
+    // 頂点容量辺の「現在の使用量を超えた余地」— 未使用の原子価スロット
+    // (孤立電子対など、まだ二重結合にも H にも化けていない分)。
+    // `adjusted_valence` (期待される総原子価) から実際に使っている分
+    // (重原子との結合次数合計 + H の本数) を引く。中継専用の原子 (今は
+    // 二重結合も H も持たないが、価数に余裕があるので経路を素通りできる)
+    // に必要最小限の余地を与える一方、既に単結合だけで原子価を使い切って
+    // いる原子 (アルキル置換された環内 N、メチル基の炭素など) には
+    // 余地を一切与えない — 未対応元素 (`adjusted_valence` が `None`) は
+    // 保守的に余地 0 とする。
+    let room_extra = |i: usize| -> i32 {
+        let Some(av) = crate::aromaticity::adjusted_valence(
+            g.atoms[i].symbol.as_str(),
+            g.atoms[i].formal_charge,
+        ) else {
+            return 0;
+        };
+        let used = chem_bonds_valence(g, &kekule, i) as i32 + n_h_of(g, i) as i32;
+        (av - used).max(0)
+    };
+
+    let mut group_of: Vec<Option<usize>> = vec![None; n];
+    for (gi, grp) in cands.iter().enumerate() {
+        for &a in grp {
+            group_of[a] = Some(gi);
+        }
+    }
+    let mut next_pair = heavy.len();
+    let group_hub_pair: Vec<usize> = (0..cands.len())
+        .map(|_| {
+            let p = next_pair;
+            next_pair += 1;
+            p
+        })
+        .collect();
+    let mut private_hub_pair: Vec<Option<usize>> = vec![None; n];
+    for &atom in &heavy {
+        if group_of[atom].is_none() && donor_h(atom) > 0 {
+            private_hub_pair[atom] = Some(next_pair);
+            next_pair += 1;
+        }
+    }
+    let n_pairs = next_pair;
+
+    // ネットワークを構築する。`vertex_edge[atom]` と `bond_edge[bond idx]`・
+    // `hub_edge[atom]` は後で容量を一時的に操作するために辺インデックスを
+    // 覚えておく。
+    let build = || -> (
+        bns::BnsGraph,
+        Vec<usize>,                    // atom -> vertex-capacity edge idx
+        std::collections::HashMap<usize, usize>, // atom -> hub edge idx
+        Vec<usize>,                    // hub-sink (hub -> t) edge indices
+        std::collections::HashMap<usize, usize>, // atom -> one of its double-bond edge idx
+    ) {
+        let mut net = bns::BnsGraph::new(2 * n_pairs + 2);
+        let mut vertex_edge = vec![usize::MAX; n];
+        // 頂点容量辺には一律の床上げ (`.max(1)`) を与えない — 中継専用
+        // (現在の実二重結合も可動 H も 0) の原子でも化学的に本当に原子価の
+        // 余地があるものだけ [`room_extra`] が正の値を返し、それを容量に
+        // 足し込む。一律に床上げすると、二重結合も H も持ち得ない不活性な
+        // 置換基炭素 (メチル基の炭素など) にまで無条件に 1 単位の「予備
+        // 容量」を与えてしまい、化学的に存在しない迂回路 (窮屈な検証を
+        // 素通りできてしまう偽の余地) を作ってしまう (I87 追跡中に発見:
+        // アミノテトラゾリウム塩のアルキル化された環内 N+ が、そのメチル
+        // 置換基経由の偽の迂回路のせいで誤って "shift 可能" 扱いになる
+        // バグがあった)。
+        for &atom in &heavy {
+            let actual = n_double(atom) + donor_h(atom);
+            let cap = actual + room_extra(atom);
+            let e = net.add_edge(bns::VERTEX_S, bns::x_of(pair_of[atom]), cap, actual);
+            vertex_edge[atom] = e;
+        }
+        let mut double_bond_edge: std::collections::HashMap<usize, usize> =
+            std::collections::HashMap::new();
+        for b in &g.bonds {
+            let (u, v) = (b.begin_idx, b.end_idx);
+            if g.atoms[u].symbol == "H" || g.atoms[v].symbol == "H" {
+                continue;
+            }
+            let flow = ((bo(u, v) - 1.0).round() as i32).clamp(0, 2);
+            let e = net.add_edge(bns::x_of(pair_of[u]), bns::y_of(pair_of[v]), 2, flow);
+            if bo(u, v) == 2.0 {
+                double_bond_edge.entry(u).or_insert(e);
+                double_bond_edge.entry(v).or_insert(e);
+            }
+        }
+        // ハブ辺の容量は「その原子が今保持している H 数」(`donor_h(a)`) に
+        // 固定してはいけない — それだと結合側の使用量が減っても、浮いた分を
+        // ハブ側へ回せない (酢酸の 2 個の O が直接入れ替わる、という最も
+        // 単純なケースすら判定できなくなるバグがあった)。頂点容量辺と
+        // **同じ共有プール総量** (`(n_double+donor_h).max(1)`) を上限にし、
+        // 実際にどちらへ配分するかはフロー保存則 (頂点容量辺のボトル
+        // ネック) に委ねる。初期フローだけは現在の実際の値 (`donor_h(a)`)
+        // にする。
+        // ハブ自身を s から t への経路上の中継頂点として閉じる: メンバー
+        // →ハブ辺だけを張って t への出口がないと、そのハブに流れ込んだ
+        // フローが行き場を失い、augmenting path が s から t まで一度も
+        // 繋がらない (`find_augmenting_path` は t に実際の辺で到達できない
+        // 限り必ず `None` を返す) — その結果 `run_balanced_network_search`
+        // が常に無意味な no-op になり、`reduced_feasible`/`gain_feasible`
+        // が実質何も判定できなくなるバグがあった。ハブから t への出口辺の
+        // 容量はここでは決してボトルネックにしたくない (律速はメンバー個々
+        // の頂点容量辺・ハブ辺の容量に委ねる) ので、十分大きい定数にする。
+        const HUB_SINK_CAP: i32 = 1_000_000;
+        let mut hub_edge: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        let mut sink_edges: Vec<usize> = Vec::new();
+        for (gi, grp) in cands.iter().enumerate() {
+            let hub_pair = group_hub_pair[gi];
+            let mut sink_flow = 0;
+            for &a in grp {
+                if pair_of[a] == usize::MAX {
+                    continue;
+                }
+                let cap = (n_double(a) + donor_h(a)).max(1);
+                let flow = donor_h(a);
+                let e = net.add_edge(bns::x_of(pair_of[a]), bns::y_of(hub_pair), cap, flow);
+                hub_edge.insert(a, e);
+                sink_flow += flow;
+            }
+            sink_edges.push(net.add_edge(bns::y_of(hub_pair), bns::VERTEX_T, HUB_SINK_CAP, sink_flow));
+        }
+        for &atom in &heavy {
+            if let Some(hub_pair) = private_hub_pair[atom] {
+                let cap = (n_double(atom) + donor_h(atom)).max(1);
+                let flow = donor_h(atom);
+                let e = net.add_edge(bns::x_of(pair_of[atom]), bns::y_of(hub_pair), cap, flow);
+                hub_edge.insert(atom, e);
+                sink_edges.push(net.add_edge(bns::y_of(hub_pair), bns::VERTEX_T, HUB_SINK_CAP, flow));
+            }
+        }
+        (net, vertex_edge, hub_edge, sink_edges, double_bond_edge)
+    };
+
+    // `mu` (基準の達成可能フロー総量) は t に隣接する「ハブ出口辺」だけの
+    // フロー合計として測る — [`bns::BnsGraph::total_flow`] (全辺の単純
+    // 合計) は "balanced" 条件により二重結合 1 個の余剰が両端点の頂点
+    // 容量辺の両方に計上されるため、s-t 間の真のフロー値としては辺の
+    // 本数分だけ過大になる。t に流れ込む辺はハブ出口辺だけなので、
+    // それらだけを合計すれば正しい s-t フロー値になる。
+    let total_achievable_flow = |net: &mut bns::BnsGraph, sink_edges: &[usize]| -> i32 {
+        bns::run_balanced_network_search(net, 64);
+        sink_edges.iter().map(|&e| net.edge_flow(e)).sum()
+    };
+    let mu: i32 = {
+        let (mut net, _, _, sink_edges, _) = build();
+        total_achievable_flow(&mut net, &sink_edges)
+    };
+    if std::env::var("DBG_HUB2").is_ok() {
+        eprintln!("  [bns] mu={mu} n_pairs={n_pairs}");
+        for &atom in &heavy {
+            eprintln!(
+                "    atom {atom} n_double={} donor_h={} group_of={:?}",
+                n_double(atom),
+                donor_h(atom),
+                group_of[atom]
+            );
+        }
+    }
+    // 対象の辺 (ハブ辺なら Fewer 相当、頂点容量辺なら More 相当) の容量を
+    // 1 減らしても、ネットワーク全体として同じ `mu` を達成できるか
+    // (= その 1 単位を手放しても他のどこかで補えるか)。
+    let reduced_feasible = |edge_idx: usize| -> bool {
+        let (mut net, _, _, sink_edges, _) = build();
+        net.reduce_cap(edge_idx, 1);
+        let m = total_achievable_flow(&mut net, &sink_edges);
+        if std::env::var("DBG_HUB2").is_ok() {
+            eprintln!("    reduced_feasible edge={edge_idx} m={m} mu={mu} -> {}", m == mu);
+        }
+        m == mu
+    };
+    // 対象のハブ辺の容量を 1 増やしたとき、実際にその増分まで含めて
+    // `mu+1` を達成できるか (= 今は繋がっていない端点が新たに 1 単位を
+    // 得られる、かつ他のどこかで 1 単位手放して収支を合わせられるか)。
+    let gain_feasible = |edge_idx: usize| -> bool {
+        let (mut net, _, _, sink_edges, _) = build();
+        net.increase_cap(edge_idx, 1);
+        total_achievable_flow(&mut net, &sink_edges) > mu
+    };
+    // `via_more` (二重結合を手放して可動 H 側に回れるか) はハブ出口辺の
+    // 合計 `mu` が変わらないかで判定する。**既知の限界**: 手放す二重結合が
+    // どのハブとも繋がっていない位置にあると、大域のハブ出口フロー合計は
+    // 最初から変化しないため常に「変化なし」に見えてしまい (アミノテトラ
+    // ゾリウム塩のアルキル化された環内 N+ のような極端な置換パターンで
+    // 実際に誤検出を確認済み — このケースでは頂点容量辺が分子全体で
+    // 軒並み飽和しており、`s` から新規に注ぎ込める余地が存在しないため
+    // `run_balanced_network_search` が原理的に何も見つけられない)、
+    // 化学的に不可能な移動まで feasible 扱いになり得る。局所的な直接判定
+    // (対象原子自身のハブ辺のフロー増減を見る、二重結合の辺も合わせて
+    // 手放す等) をいくつか試したが、いずれも他の分子で退行するか、この
+    // ケース自体を直さないかのどちらかだった — 正しく直すには二重結合が
+    // 実際に別の場所へ移った後の一貫した Kekule 構造を全体で再構成する
+    // 必要があり、単純な reduce_cap の組み合わせでは表現しきれない。
+    // M3 (コーパス全体の差分テスト) でこの既知の限界の実害を確認すること。
+    let more_feasible = |vertex_e: usize| -> bool { reduced_feasible(vertex_e) };
+
+    cands
+        .iter()
+        .map(|grp| {
+            grp.iter()
+                .map(|&a| {
+                    if pair_of[a] == usize::MAX {
+                        return false;
+                    }
+                    let (_, vertex_edge, hub_edge, _, _) = build();
+                    let dh = donor_h(a);
+                    let nd = n_double(a);
+                    let hub_e = hub_edge.get(&a).copied();
+                    let via_fewer = dh >= 1 && hub_e.is_some_and(reduced_feasible);
+                    let via_more = nd >= 1 && more_feasible(vertex_edge[a]);
+                    let via_gain = dh == 0 && nd == 0 && hub_e.is_some_and(gain_feasible);
+                    via_fewer || via_more || via_gain
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// [`hub_allowed_endpoints`] の制限方向 (端点の可動 H 数を今より 1 個
 /// 減らす / 増やす)。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2339,6 +2604,60 @@ pub fn canonical_numbering(g: &MoleculeGraph) -> Vec<Vec<usize>> {
 mod tests {
     use super::*;
     use crate::graph::build_molecule_graph;
+
+    /// `hub_allowed_endpoints` (現行版) と `hub_allowed_endpoints_bns`
+    /// (BNS ポート) を、同じ候補群 (`seed_groups` の生の出力、フィルタ前)
+    /// に対して直接比較する。一時的なデバッグ用途。
+    #[test]
+    fn dbg_compare_hub_allowed_endpoints() {
+        let cases = [
+            ("acetic acid", "CC(=O)O"),
+            ("carboxamide", "CC(=O)N"),
+            ("tetrazole", "c1nnn[nH]1"),
+            ("aminotetrazole", "Nc1nnn[nH]1"),
+            ("aminotetrazolium salt", "CN1N=C([N+](=N1)C)N"),
+            (
+                "tetrahydroquinolinium sulfonate",
+                "C1CC2=CC=CC=C2[NH+](C1)CCCS(=O)(=O)[O-]",
+            ),
+            ("guanidine", "NC(=N)N"),
+            ("nitro group", "CC[N+](=O)[O-]"),
+            ("imidazole", "c1cnc[nH]1"),
+        ];
+        for (name, smi) in cases {
+            let g = build_molecule_graph(smi).expect("parse");
+            let kekule = kekule_order_map(&g);
+            let (seeds, _excluded) = seed_groups(&g, &kekule);
+            let mut cands: Vec<Vec<usize>> = seeds.clone();
+            for c in cands.iter_mut() {
+                c.sort_unstable();
+                c.dedup();
+            }
+            let old = hub_allowed_endpoints(&g, &cands);
+            let new = hub_allowed_endpoints_bns(&g, &cands);
+            eprintln!("=== {name} ({smi}) — seed candidates ===");
+            eprintln!("  cands: {cands:?}");
+            eprintln!("  old:   {old:?}");
+            eprintln!("  new:   {new:?}");
+            eprintln!("  match: {}", old == new);
+        }
+
+        // I87/I90-I92 の核心ケース: `mobile_groups_bns` が発見する拡大後の
+        // 候補集合 [1,2,4,5,7] (種付けだけでは見つからない、環の反対側の
+        // 原子 5 まで含む) を両実装に直接渡し、フィルタの正しさそのものを
+        // 比較する。期待値: 原子 2,5,7 だけ true (原子 1,4 はアルキル化
+        // されているので false のまま)。
+        {
+            let g = build_molecule_graph("CN1N=C([N+](=N1)C)N").expect("parse");
+            let cands = vec![vec![1usize, 2, 4, 5, 7]];
+            let old = hub_allowed_endpoints(&g, &cands);
+            let new = hub_allowed_endpoints_bns(&g, &cands);
+            eprintln!("=== aminotetrazolium salt — expanded candidates [1,2,4,5,7] ===");
+            eprintln!("  old: {old:?}");
+            eprintln!("  new: {new:?}");
+            eprintln!("  expected: [[false, true, false, true, true]]");
+        }
+    }
 
     /// M2 の動作確認用: `mobile_groups` (現行版) と `mobile_groups_bns`
     /// (BNS ポート) をいくつかの代表分子で直接比較する。一時的なデバッグ

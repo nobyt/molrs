@@ -152,8 +152,24 @@ impl BnsGraph {
         self.edges.pop();
     }
 
-    #[cfg(test)]
-    fn flow_of(&self, edge_idx: usize) -> i32 {
+    /// 辺の容量を `delta` 減らす (`flow` が容量を超えないよう追従して減らす)。
+    /// `hub_allowed_endpoints_bns` の Fewer/More 判定 (「この辺の容量が
+    /// 1 少なくても全体のフローを維持できるか」) に使う。
+    pub(crate) fn reduce_cap(&mut self, edge_idx: usize, delta: i32) {
+        let e = &mut self.edges[edge_idx];
+        e.cap = (e.cap - delta).max(0);
+        e.flow = e.flow.min(e.cap);
+    }
+
+    /// 辺の容量を `delta` 増やす。`hub_allowed_endpoints_bns` の Gain 判定
+    /// (「この辺の容量が 1 多ければ新たに使われ得るか」) に使う。
+    pub(crate) fn increase_cap(&mut self, edge_idx: usize, delta: i32) {
+        self.edges[edge_idx].cap += delta;
+    }
+
+    /// 指定した辺のフロー値。`hub_allowed_endpoints_bns` が t に隣接する
+    /// 「ハブの出口辺」だけを合計して真のフロー値を測るために使う。
+    pub(crate) fn edge_flow(&self, edge_idx: usize) -> i32 {
         self.edges[edge_idx].flow
     }
 }
@@ -378,7 +394,7 @@ mod tests {
         let total = run_balanced_network_search(&mut g, 16);
         assert!(total > 0);
         for &e in &[e1, e2, e3] {
-            let f = g.flow_of(e);
+            let f = g.edge_flow(e);
             assert!((0..=1).contains(&f), "edge {e} flow {f} out of [0,1] bounds");
         }
     }
@@ -430,3 +446,4 @@ mod tests {
         assert_eq!(prim(VERTEX_T), VERTEX_S);
     }
 }
+
