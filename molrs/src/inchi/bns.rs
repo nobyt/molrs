@@ -194,6 +194,7 @@ impl BnsGraph {
     /// 直後に呼べば正しく元に戻る。到達性の一時テスト用の辺を後始末する
     /// ためだけに使う (呼び出し側は、対象の辺を追加した後に他の辺を
     /// 追加していないことを保証する責任を持つ)。
+    #[allow(dead_code)]
     pub(crate) fn pop_edge(&mut self, u: usize, v: usize) {
         let (pu, pv) = (prim(u), prim(v));
         self.adjacency[u].pop();
@@ -234,6 +235,7 @@ impl BnsGraph {
 /// 判断材料となる存在チェックであって、実際のフロー移動は別途
 /// `normalize.rs` 側の電荷/H 収支計算が担う)。呼び出し前後でネットワーク
 /// の辺集合・フローは完全に元通りになる。
+#[allow(dead_code)]
 pub(crate) fn check_reachable(g: &mut BnsGraph, a: usize, b: usize) -> bool {
     g.add_edge(VERTEX_S, x_of(a), 1, 0);
     g.add_edge(y_of(b), VERTEX_T, 1, 0);
