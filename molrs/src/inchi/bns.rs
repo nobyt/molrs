@@ -1,8 +1,7 @@
-//! Balanced Network Search (BNS) — a Rust port, targeting the same fix,
-//! of the capacitated flow network real InChI (`ichi_bns.c`) uses for
-//! mobile-H/tautomer-group perception (Kocay & Stone's "balanced network
-//! flow", a generalization of Edmonds' blossom matching to flow with
-//! vertex capacity > 1).
+//! Balanced Network Search (BNS) — a Rust port of the capacitated flow
+//! network real InChI (`ichi_bns.c`) uses for mobile-H/tautomer-group
+//! perception (Kocay & Stone's "balanced network flow", a generalization
+//! of Edmonds' blossom matching to flow with vertex capacity > 1).
 //!
 //! 実 InChI のこのネットワークは **分子全体のあらゆる結合に無条件で**
 //! 適用され、`blossom.rs` の標準 0/1 ブロッサム*マッチング* (芳香族隣接
@@ -27,39 +26,44 @@
 //! `prim(v)→prim(u)` (鏡像順方向, 残余 = cap-flow)・
 //! `prim(u)→prim(v)` (鏡像逆方向, 残余 = flow)。
 //!
-//! # 探索アルゴリズムについて (Kocay–Stone のブロッサム収縮を採用しない判断)
+//! # ブロッサム収縮について (I94 での方針転換)
 //!
-//! Kocay & Stone の原論文/実装 (`BalancedNetworkSearch`) は Edmonds の
-//! ブロッサム収縮を容量付きに一般化した探索を使う。本実装ではこれを
-//! 素朴な BFS (Edmonds–Karp 風の augmenting path 探索) に置き換えている
-//! — 意図的な単純化であり、以下の根拠に基づく:
+//! I88 では、Kocay & Stone のブロッサム収縮 (`BalancedNetworkSearch` の核心)
+//! を素朴な BFS (単一の s-t パスだけを追い、鏡像パス `P'` の存在を無視する)
+//! に置き換える簡略化を行った。これは **誤りだった** ことが I94 の
+//! コーパス全体差分テスト (`bns_diff_corpus`) で判明した: 18,563 分子中
+//! 16.2% で、化学的に無関係な官能基どうしが誤って到達可能と判定され
+//! 誤併合されるという重大な過剰到達性バグを引き起こしていた。
 //!
-//! 1. **二重化頂点の到達性は収縮なしでも成り立つ**ことを合成テストで
-//!    直接確認した ([`tests::dbg_plain_bfs_on_odd_ring`])。奇数員環の
-//!    反対側の頂点への到達失敗という、この移植が解決すべき核心のバグ
-//!    (I87) は、二重化頂点 (`x_i`/`y_i` と鏡像) が「一度触れられても
-//!    使い切られない」という性質そのものから生じるのであって、
-//!    ブロッサム収縮固有の効果ではない。
-//! 2. **balance 条件はブロッサム収縮なしでも構造的に保証される**。
-//!    C 実装がブロッサム収縮や `Vert1`/`Vert2` の張り替えを必要とする
-//!    理由の一つは、パス `P` とその補パス `P'` を別々のデータ構造上で
-//!    整合させるブックキーピングにあるが、[`BnsGraph::add_edge`] が
-//!    1 本の辺の 4 方向アクセスを最初から共有させる設計のため、
-//!    どの経路でフローを押し込んでも balance 条件は自動的に保つ。
+//! 根本原因: 素朴な BFS は 1 本の経路 `P` だけを見つけて `delta` を
+//! 一意に確定させるが、この "4 方向共有辺" 構成の正しさは **`P` とその
+//! 補経路 `P'` を同時に (かつ整合的に) 押し込むこと** に依存している
+//! (balance 条件 `f(uv)=f((uv)')` がその表れ)。ある辺が `P` と `P'` の
+//! 両方に (直接または鏡像として) 現れる場合、その辺の実効容量は
+//! 半分しか使えない — 素朴な BFS 版はこの「両方に現れたら容量を半分に
+//! 割る」処理 (実 InChI の `rescap_mark`) を一切行わず、単に見つけた
+//! パス上の各辺に無条件で `delta` を適用していたため、単一の頂点容量が
+//! 複数の "別々の" 用途に二重に信用されてしまうケースがあった。
+//! ブロッサム収縮 (`MakeBlossom`) は、この `P`/`P'` の対応関係を
+//! `SwitchEdge` (スイッチ辺) という一貫したデータ構造で追跡し続けることで
+//! この問題を構造的に防ぐ — 単なる「奇閉路の到達性を保証する」以上の、
+//! **健全性 (false positive を出さない) のための機構** でもあったと
+//! 判明した。
 //!
-//! ブロッサム収縮 (奇閉路の縮約によるパリティ制約の厳密な保証) を試みた
-//! 最初の実装は、経路復元の際に「ブロッサムに吸収された頂点の
-//! スイッチ辺は実際の辺を表さない」(C 実装の `Vert1`/`Vert2` 二重構造
-//! に相当) という点を正しく再現できず、保存則違反 (ある頂点で流入と
-//! 流出が一致しない) を起こした。単純な BFS に置き換えることでこの
-//! クラスのバグを構造的に排除している。**この単純化が一般に十分かは
-//! 実分子コーパスでの差分テスト (M3) で追加検証が必要**
-//! — 特に、ブロッサム収縮が「偽陽性を防ぐ」目的も持つ可能性がある
-//! (探索が見つけたように見える経路が実は balance 条件を満たさない、
-//! という逆方向の懸念) ため、M2/M3 で実分子に配線した際は必ず
-//! `pubchem_gate`/`inchi_gate` の両方で退行がないことを確認すること。
+//! 本実装は `ichi_bns.c` の `BalancedNetworkSearch`/`MakeBlossom`/
+//! `FindPathCap`/`PullFlow`/`FindBase` を可能な限り忠実に移植している。
+//! 主な単純化 (省略した部分):
+//! - InChI 固有の TACN (t-group) 特殊処理 (`bIgnoreVertexNonTACN_*`,
+//!   `FIX_KEEP_H_ON_NH_ANION`, `FIX_AVOID_ADP` 等) — molrs の容量モデルは
+//!   InChI の t-group 頂点分類を持たないため対応する概念がない。
+//! - `alt_path`/立体化学の経路記録 (`ALTP_*`) — 経路そのものの原子列は
+//!   molrs では不要 (フロー値の変化だけが要る)。
+//! - `ALLOW_ONLY_SIMPLE_ALT_PATH` (既定で無効 `=0`) — 実 InChI も既定で
+//!   「非単純パス」(同じ辺が `P`/`P'` 両方に現れるパス) を許容するので、
+//!   `rescap_mark` 相当の半減処理をそのまま踏襲すればよく、追加の
+//!   単純パス限定ロジックは不要。
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 
 /// 頂点番号: 源 (`s`)。
 pub(crate) const VERTEX_S: usize = 0;
@@ -95,6 +99,12 @@ type AdjEntry = (usize, usize, bool);
 pub(crate) struct BnsGraph {
     n_vert: usize,
     edges: Vec<Edge>,
+    /// 各辺の「本来の」2 端点 (`add_edge(u,v,..)` の `u,v` そのまま)。
+    /// ブロッサム収縮のスイッチ辺が「もう一方の端点」を汎用的に
+    /// 求める ([`Self::other_endpoint`]) ために使う — 実 InChI の
+    /// `Get2ndEdgeVertex` (頂点番号のパリティから算出) に相当するが、
+    /// molrs では素直にテーブルとして持つ。
+    edge_endpoints: Vec<(usize, usize)>,
     adjacency: Vec<Vec<AdjEntry>>,
 }
 
@@ -103,6 +113,7 @@ impl BnsGraph {
         BnsGraph {
             n_vert,
             edges: Vec::new(),
+            edge_endpoints: Vec::new(),
             adjacency: vec![Vec::new(); n_vert],
         }
     }
@@ -120,6 +131,7 @@ impl BnsGraph {
         debug_assert!(cap >= 0 && (0..=cap).contains(&flow));
         let idx = self.edges.len();
         self.edges.push(Edge { cap, flow });
+        self.edge_endpoints.push((u, v));
         let (pu, pv) = (prim(u), prim(v));
         self.adjacency[u].push((v, idx, true));
         self.adjacency[v].push((u, idx, false));
@@ -137,6 +149,45 @@ impl BnsGraph {
         }
     }
 
+    /// 辺 `edge_idx` の 2 端点のうち `known` でない方を返す (`known` は
+    /// その辺の本来の端点かその鏡像のいずれかでなければならない)。
+    /// 実 InChI の `Get2ndEdgeVertex` に相当 — ブロッサム収縮で
+    /// 「スイッチ辺は必ずしも `(w, その頂点自身)` ではない」
+    /// (`SwitchEdge_Vert1`/`SwitchEdge_Vert2` が異なる場合がある) ことを
+    /// 汎用的に扱うために使う。
+    fn other_endpoint(&self, edge_idx: usize, known: usize) -> usize {
+        let (u, v) = self.edge_endpoints[edge_idx];
+        if known == u {
+            v
+        } else if known == v {
+            u
+        } else if known == prim(u) {
+            prim(v)
+        } else if known == prim(v) {
+            prim(u)
+        } else {
+            unreachable!("vertex {known} is not related to edge {edge_idx} ({u},{v})")
+        }
+    }
+
+    /// `from` からその辺を辿るとき、順方向 (残余=cap-flow) か逆方向
+    /// (残余=flow) かを判定する。
+    fn is_forward_from(&self, from: usize, edge_idx: usize) -> bool {
+        let (u, v) = self.edge_endpoints[edge_idx];
+        if from == u || from == prim(v) {
+            true
+        } else if from == v || from == prim(u) {
+            false
+        } else {
+            unreachable!("vertex {from} is not related to edge {edge_idx} ({u},{v})")
+        }
+    }
+
+    /// `from` から辺 `edge_idx` を辿ったときの残余容量。
+    fn rescap_from(&self, from: usize, edge_idx: usize) -> i32 {
+        self.rescap_dir(edge_idx, self.is_forward_from(from, edge_idx))
+    }
+
     /// 直前に [`add_edge`] で追加した辺 `u→v` を取り消す (LIFO)。4 箇所
     /// (`u`・`v`・`prim(v)`・`prim(u)` それぞれの隣接リスト) から末尾を
     /// pop する — `add_edge` が必ずこの順・この 4 箇所へ登録するため、
@@ -150,6 +201,7 @@ impl BnsGraph {
         self.adjacency[pv].pop();
         self.adjacency[pu].pop();
         self.edges.pop();
+        self.edge_endpoints.pop();
     }
 
     /// 辺の容量を `delta` 減らす (`flow` が容量を超えないよう追従して減らす)。
@@ -185,82 +237,318 @@ impl BnsGraph {
 pub(crate) fn check_reachable(g: &mut BnsGraph, a: usize, b: usize) -> bool {
     g.add_edge(VERTEX_S, x_of(a), 1, 0);
     g.add_edge(y_of(b), VERTEX_T, 1, 0);
-    let found = find_augmenting_path(g).is_some();
+    let found = search_augmenting_path(g).is_some();
     g.pop_edge(y_of(b), VERTEX_T);
     g.pop_edge(VERTEX_S, x_of(a));
     found
 }
 
-/// [`find_augmenting_path`] が返す、t から s への逆順スイッチ辺列。
-type ReversePath = Vec<(usize, usize, bool)>;
+// --- ブロッサム収縮探索本体 (`ichi_bns.c` の移植) -------------------------
 
-/// s から t への augmenting path を 1 本探す (グラフは変更しない)。
-/// 見つかれば `(t からの逆順スイッチ辺列, ボトルネック残余容量)` を返す。
-fn find_augmenting_path(g: &BnsGraph) -> Option<(ReversePath, i32)> {
-    let n = g.n_vert();
-    let mut visited = vec![false; n];
-    let mut pred: Vec<Option<(usize, usize, bool)>> = vec![None; n];
-    let mut queue = VecDeque::new();
-    visited[VERTEX_S] = true;
-    queue.push_back(VERTEX_S);
+/// `BasePtr` の特殊値: まだ一度も触れられていない (`NO_VERTEX`)。
+const NO_BASE: i64 = -2;
+/// `BasePtr` の特殊値: この頂点自身がブロッサムの基点 (`BLOSSOM_BASE`)。
+const SELF_BASE: i64 = -1;
 
-    while let Some(u) = queue.pop_front() {
-        if u == VERTEX_T {
-            break;
-        }
-        for &(v, edge_idx, forward) in &g.adjacency[u] {
-            if !visited[v] && g.rescap_dir(edge_idx, forward) > 0 {
-                visited[v] = true;
-                pred[v] = Some((u, edge_idx, forward));
-                queue.push_back(v);
-            }
-        }
+/// `Tree` の状態。実 InChI の 4 段階 (`TREE_NOT_IN_M`/`TREE_IN_2`/
+/// `TREE_IN_2BLOSS`/`TREE_IN_1`) をそのまま数値の大小関係として使う
+/// (`TREE_MARK` は「より大きい状態にだけ単調に上書きする」)。
+const TREE_NOT_IN_M: u8 = 0;
+const TREE_IN_2: u8 = 1;
+const TREE_IN_2BLOSS: u8 = 2;
+const TREE_IN_1: u8 = 3;
+
+fn tree_mark(tree: &mut [u8], v: usize, mark: u8) {
+    if tree[v] < mark {
+        tree[v] = mark;
     }
-
-    if !visited[VERTEX_T] {
-        return None;
-    }
-
-    let mut path = Vec::new();
-    let mut delta = i32::MAX;
-    let mut v = VERTEX_T;
-    while v != VERTEX_S {
-        let se @ (p, edge_idx, forward) = pred[v].expect("BFS tree must connect t back to s");
-        delta = delta.min(g.rescap_dir(edge_idx, forward));
-        path.push(se);
-        v = p;
-    }
-    debug_assert!(delta > 0 && delta != i32::MAX);
-    Some((path, delta))
 }
 
-/// [`find_augmenting_path`] が返した経路に `delta` を加減する。
-#[allow(dead_code)]
-fn apply_path(g: &mut BnsGraph, path: &[(usize, usize, bool)], delta: i32) {
-    let mut seen: HashSet<usize> = HashSet::new();
-    for &(_, edge_idx, forward) in path {
-        // 同じ辺が経路中に 2 回 (順方向・鏡像順方向など) 現れた場合、
-        // 実 InChI の `rescap_mark` と同様 1 回分だけ適用する — 4 方向が
-        // 同じ `Edge` を共有する設計なので、2 回適用すると値が二重に
-        // 動いてしまう。
-        if seen.insert(edge_idx) {
-            let e = &mut g.edges[edge_idx];
-            if forward {
-                e.flow += delta;
-            } else {
-                e.flow -= delta;
-            }
+/// s-reachable か (`TREE_IS_S_REACHABLE`/`TREE_IS_ON_SCANQ` は実 InChI で
+/// 同一マクロ)。
+fn tree_is_s_reachable(tree: &[u8], v: usize) -> bool {
+    tree[v] >= TREE_IN_2BLOSS
+}
+
+/// `FindBase`: 経路圧縮付き union-find で `v` の属するブロッサムの基点を
+/// 求める。まだ一度も触れられていなければ [`NO_BASE`]。
+fn find_base(v: usize, base_ptr: &mut [i64]) -> i64 {
+    match base_ptr[v] {
+        NO_BASE => NO_BASE,
+        SELF_BASE => v as i64,
+        p => {
+            let b = find_base(p as usize, base_ptr);
+            base_ptr[v] = b;
+            b
         }
     }
+}
+
+/// `SwitchEdge[from]` が「`from` から `w1` へ、辺をたどると `w2` に着く」
+/// スイッチ辺と一致するか (`SwitchEdge_Vert1(from)==w1 &&
+/// SwitchEdge_Vert2(from)==w2` 相当)。探索ループの「T/T' の辺は避ける」
+/// 判定に使う。
+fn is_switch_edge(
+    g: &BnsGraph,
+    switch_edge: &[Option<(usize, usize)>],
+    from: usize,
+    w1: usize,
+    w2: usize,
+) -> bool {
+    match switch_edge[from] {
+        Some((sv1, sie)) => sv1 == w1 && g.other_endpoint(sie, sv1) == w2,
+        None => false,
+    }
+}
+
+/// `FindPathToVertex_s`: ブロッサム基点 `start` から `s` までの、
+/// スイッチ辺をたどったブロッサム基点の列 (`path[0]=start`,
+/// `path.last()==VERTEX_S`)。
+fn find_path_to_s(
+    base_ptr: &mut [i64],
+    switch_edge: &[Option<(usize, usize)>],
+    start: usize,
+) -> Vec<usize> {
+    let mut path = vec![start];
+    let mut x = start;
+    while x != VERTEX_S {
+        let (w1, _) = switch_edge[x].expect("s-reachable base must have a switch edge");
+        x = find_base(w1, base_ptr) as usize;
+        path.push(x);
+    }
+    path
+}
+
+/// `MakeBlossom`: 辺 `u→v` (残余容量あり) が、既に s-reachable な
+/// `prim(v)` と `u` (別ブロッサム) を繋いだことで新しいブロッサムが
+/// 形成される。両者の `s` までの経路を比較して最後の共通基点を求め
+/// (さらに残余容量 `>=2` なら基点をさらに `s` 側へ延長し)、間の頂点を
+/// 全て新しい基点の下に吸収する。新しい基点を返す。
+#[allow(clippy::too_many_arguments)]
+fn make_blossom(
+    g: &BnsGraph,
+    scan_q: &mut Vec<usize>,
+    base_ptr: &mut [i64],
+    switch_edge: &mut [Option<(usize, usize)>],
+    tree: &mut [u8],
+    u: usize,
+    v: usize,
+    edge_idx: usize,
+    b_u: usize,
+    b_v: usize,
+) -> usize {
+    let pu = find_path_to_s(base_ptr, switch_edge, b_u);
+    let pv = find_path_to_s(base_ptr, switch_edge, b_v);
+
+    let mut i = pu.len() as isize - 1;
+    let mut j = pv.len() as isize - 1;
+    while i >= 0 && j >= 0 && pu[i as usize] == pv[j as usize] {
+        i -= 1;
+        j -= 1;
+    }
+    i += 1;
+    let mut i = i as usize;
+    let mut w = pu[i];
+
+    // 残余容量 >= 2 ならブロッサムをさらに s 側へ延長する。
+    loop {
+        if w == VERTEX_S {
+            break;
+        }
+        let (z, izw) = switch_edge[w].expect("s-reachable vertex must have a switch edge");
+        if g.rescap_from(z, izw) < 2 {
+            break;
+        }
+        i += 1;
+        w = pu[i];
+    }
+
+    // Pu 側 (w の手前まで、w 自身は除く) を吸収する。
+    for k in (0..i).rev() {
+        let z = pu[k];
+        base_ptr[z] = w as i64;
+        base_ptr[prim(z)] = w as i64;
+        if !tree_is_s_reachable(tree, prim(z)) {
+            switch_edge[prim(z)] = Some((prim(v), edge_idx));
+            scan_q.push(prim(z));
+            tree_mark(tree, prim(z), TREE_IN_2BLOSS);
+        }
+    }
+    // Pv 側 (発散点 j まで込み) を吸収する。
+    let j = j as isize; // may be -1: an empty range, nothing to absorb
+    for k in (0..=j).rev() {
+        let z = pv[k as usize];
+        base_ptr[z] = w as i64;
+        base_ptr[prim(z)] = w as i64;
+        if !tree_is_s_reachable(tree, prim(z)) {
+            switch_edge[prim(z)] = Some((u, edge_idx));
+            scan_q.push(prim(z));
+            tree_mark(tree, prim(z), TREE_IN_2BLOSS);
+        }
+    }
+    // w' も新しいブロッサムに加える。
+    if !tree_is_s_reachable(tree, prim(w)) {
+        switch_edge[prim(w)] = Some((u, edge_idx));
+        scan_q.push(prim(w));
+        tree_mark(tree, prim(w), TREE_IN_2BLOSS);
+    }
+
+    w
+}
+
+/// `BalancedNetworkSearch` の探索本体: `s` から `t` へ augmenting path を
+/// 探し、見つかれば各頂点の `switch_edge` (経路復元用) を残して `true` を
+/// 返す。グラフ自体 (フロー) は変更しない。
+fn search_for_t(g: &BnsGraph, switch_edge: &mut [Option<(usize, usize)>]) -> bool {
+    let n = g.n_vert();
+    let mut base_ptr: Vec<i64> = vec![NO_BASE; n];
+    let mut tree: Vec<u8> = vec![TREE_NOT_IN_M; n];
+    let mut scan_q: Vec<usize> = vec![VERTEX_S];
+
+    // t は初期状態で s のブロッサムに属するものとして扱う (実 InChI の
+    // `BasePtr[Vertex_t]=Vertex_s` に相当) — これにより、t が誰かの
+    // 隣接頂点として直接スキャンされたとき、既存の「別ブロッサムへの
+    // 到達でブロッサムを作る」分岐が t にも一様に (特別扱いなしで)
+    // 適用される (詳細はモジュールテストのトレース参照)。
+    base_ptr[VERTEX_T] = VERTEX_S as i64;
+    base_ptr[VERTEX_S] = SELF_BASE;
+    tree[VERTEX_S] = TREE_IN_1;
+
+    let mut k = 0;
+    while k < scan_q.len() {
+        let u = scan_q[k];
+        let mut b_u = find_base(u, &mut base_ptr) as usize;
+
+        for &(v, edge_idx, forward) in &g.adjacency[u] {
+            // T の辺 (u に到達させた張本人の辺) は避ける。
+            if is_switch_edge(g, switch_edge, u, v, u) {
+                continue;
+            }
+            if g.rescap_dir(edge_idx, forward) <= 0 {
+                continue;
+            }
+            let b_v_raw = find_base(v, &mut base_ptr);
+            if b_v_raw == NO_BASE {
+                // v はまだ T にも T' にも属さない — 新規に追加する。
+                switch_edge[v] = Some((u, edge_idx));
+                base_ptr[prim(v)] = v as i64;
+                base_ptr[v] = SELF_BASE;
+                scan_q.push(v);
+                tree_mark(&mut tree, v, TREE_IN_1);
+                tree_mark(&mut tree, prim(v), TREE_IN_2);
+            } else {
+                let b_v = b_v_raw as usize;
+                // T' の辺は避ける。
+                let avoid_t_prime = is_switch_edge(g, switch_edge, prim(u), prim(v), prim(u));
+                if tree_is_s_reachable(&tree, prim(v)) && !avoid_t_prime && b_u != b_v {
+                    let w = make_blossom(
+                        g, &mut scan_q, &mut base_ptr, switch_edge, &mut tree, u, v, edge_idx,
+                        b_u, b_v,
+                    );
+                    b_u = w;
+                    if prim(w) == VERTEX_T {
+                        return true;
+                    }
+                }
+            }
+        }
+        k += 1;
+    }
+    false
+}
+
+/// `rescap_mark`: `from` から辺 `edge_idx` をたどったときの残余容量。
+/// 同じ辺が経路中に 2 回目 (`P` と `P'` の両方) 現れた場合は容量を
+/// 半分にする (両方に同時に `delta` を適用するので、単独では
+/// `delta<=cap` でも 2 回分だと超過しうるため)。
+fn rescap_mark(g: &BnsGraph, marked: &mut HashSet<usize>, from: usize, edge_idx: usize) -> i32 {
+    let cap = g.rescap_from(from, edge_idx);
+    if marked.insert(edge_idx) {
+        cap
+    } else {
+        cap / 2
+    }
+}
+
+/// `FindPathCap`: `switch_edge` を辿って `x`-`y` 間 (`s`-`t` 間の一部) の
+/// 経路とその補経路上の残余容量の最小値を求める。
+fn find_path_cap(
+    g: &BnsGraph,
+    switch_edge: &[Option<(usize, usize)>],
+    marked: &mut HashSet<usize>,
+    x: usize,
+    y: usize,
+    mut delta: i32,
+) -> i32 {
+    let (w, ie) = switch_edge[y].expect("y must be s-reachable (have a switch edge)");
+    let z = g.other_endpoint(ie, w);
+    let cap = rescap_mark(g, marked, w, ie);
+    delta = delta.min(cap);
+    if w != x {
+        delta = delta.min(find_path_cap(g, switch_edge, marked, x, w, delta));
+    }
+    if z != y {
+        delta = delta.min(find_path_cap(g, switch_edge, marked, prim(y), prim(z), delta));
+    }
+    delta
+}
+
+/// `AugmentEdge`: 辺 `edge_idx` のフローを `w` から `z` へ向かう方向に
+/// `delta` だけ動かす (`w`/`z` が辺の格納方向と逆なら符号反転)。
+fn augment_edge(g: &mut BnsGraph, w: usize, z: usize, edge_idx: usize, delta: i32) {
+    let forward = g.is_forward_from(w, edge_idx);
+    let e = &mut g.edges[edge_idx];
+    if forward {
+        e.flow += delta;
+    } else {
+        e.flow -= delta;
+    }
+    debug_assert!((0..=e.cap).contains(&e.flow), "flow {} out of [0,{}] on edge to {z}", e.flow, e.cap);
+}
+
+/// `PullFlow`: `switch_edge` を辿りながら `x`-`y` 間 (及びその補経路) の
+/// 各辺に実際に `delta` を適用する。共有される辺は `P`・`P'` 両方から
+/// 2 回訪れられ、その都度 `delta` が加減される (これが正しい —
+/// [`rescap_mark`] が事前に容量を半分に見積もっているのはこのため)。
+fn pull_flow(
+    g: &mut BnsGraph,
+    switch_edge: &[Option<(usize, usize)>],
+    x: usize,
+    y: usize,
+    delta: i32,
+) {
+    let (w, ie) = switch_edge[y].expect("y must be s-reachable (have a switch edge)");
+    let z = g.other_endpoint(ie, w);
+    if w != x {
+        pull_flow(g, switch_edge, x, w, delta);
+    }
+    augment_edge(g, w, z, ie, delta);
+    if z != y {
+        pull_flow(g, switch_edge, prim(y), prim(z), delta);
+    }
+}
+
+/// 探索だけ行い、見つかった経路 (`switch_edge` テーブル) とボトルネック
+/// 残余容量を返す。フローはまだ変更しない — [`check_reachable`] が
+/// 副作用なしの存在チェックとして使うため、探索と適用を分離してある。
+fn search_augmenting_path(g: &BnsGraph) -> Option<(Vec<Option<(usize, usize)>>, i32)> {
+    let n = g.n_vert();
+    let mut switch_edge: Vec<Option<(usize, usize)>> = vec![None; n];
+    if !search_for_t(g, &mut switch_edge) {
+        return None;
+    }
+    let mut marked = HashSet::new();
+    let delta = find_path_cap(g, &switch_edge, &mut marked, VERTEX_S, VERTEX_T, i32::MAX);
+    debug_assert!(delta > 0);
+    Some((switch_edge, delta))
 }
 
 /// 1 回分の augmenting-path 探索。見つかったフローの増分 (`> 0`) を
 /// 返し、実際に押し込む。見つからなければ `0`。
-#[allow(dead_code)]
 pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
-    match find_augmenting_path(g) {
-        Some((path, delta)) => {
-            apply_path(g, &path, delta);
+    match search_augmenting_path(g) {
+        Some((switch_edge, delta)) => {
+            pull_flow(g, &switch_edge, VERTEX_S, VERTEX_T, delta);
             delta
         }
         None => 0,
@@ -270,7 +558,6 @@ pub(crate) fn balanced_network_search(g: &mut BnsGraph) -> i32 {
 /// [`balanced_network_search`] を augmenting path が見つからなくなるまで
 /// 繰り返す。押し込んだフローの合計を返す。`max_iterations` は無限ループ
 /// 防止の安全弁 (実 InChI の `BN_MAX_ALTP` にならい既定 16)。
-#[allow(dead_code)]
 pub(crate) fn run_balanced_network_search(g: &mut BnsGraph, max_iterations: usize) -> i32 {
     let mut total = 0;
     for _ in 0..max_iterations {
@@ -332,10 +619,7 @@ mod tests {
     /// I87 で見つかった「奇数員環の反対側への到達失敗」の最小合成再現。
     /// 5 頂点の環 (容量 2 の辺で連結) の隣り合わない 2 頂点をそれぞれ
     /// s・t に直結し、環の反対側まで正しくフローが到達できることを
-    /// 確認する。素朴な 0/1 ブロッサム*マッチング* (`blossom.rs`) だと、
-    /// 環のどこかの頂点が「使われて」しまうと反対側まで到達できない
-    /// ケースがあるが、二重化頂点を使う本エンジンはこれを正しく解決する
-    /// — このモジュールが存在する理由そのものの検証。
+    /// 確認する — このモジュールが存在する理由そのものの検証。
     #[test]
     fn odd_ring_far_side_reachable() {
         let mut g = BnsGraph::new(2 * 5 + 2);
@@ -350,37 +634,58 @@ mod tests {
         assert!(total > 0, "must find an augmenting path across the ring");
     }
 
-    /// ブロッサム収縮なしの素朴な BFS だけでも、奇数員環の反対側への
-    /// 到達性という核心の性質が成り立つことを独立に確認する
-    /// (モジュール冒頭のコメントで説明した設計判断の根拠)。
+    /// **ブロッサム収縮が実際に必要な最小合成テスト** — 古典的な「花」
+    /// (blossom) 形の例: 中心の奇数長サイクル (3 頂点) に 1 本の茎が
+    /// ぶら下がる。頂点容量は全て 1 (0/1 マッチング相当)。
+    /// 最大マッチングは 2 (例: 茎の根本の辺 + サイクル内のどれか 1 辺)。
+    /// 素朴な BFS (ブロッサム収縮なし) は、サイクルに沿って進んだ末に
+    /// 自分自身に戻ってくる縮退を正しく扱えず、本来存在する 2 本目の
+    /// augmenting path を見逃す — ブロッサム収縮はこのサイクルを 1 頂点に
+    /// 「収縮」して縮退を回避することで、この 2 本目を正しく見つける。
     #[test]
-    fn dbg_plain_bfs_on_odd_ring() {
+    fn blossom_flower_needs_contraction() {
+        // 頂点: 0=茎の先端 (根), 1,2,3=奇数サイクル (0 は 1 に接続)。
+        let mut g = BnsGraph::new(2 * 4 + 2);
+        for i in 0..4usize {
+            g.add_edge(VERTEX_S, x_of(i), 1, 0);
+        }
+        g.add_edge(x_of(0), y_of(1), 1, 0); // 茎
+        g.add_edge(x_of(1), y_of(2), 1, 0); // サイクル
+        g.add_edge(x_of(2), y_of(3), 1, 0);
+        g.add_edge(x_of(3), y_of(1), 1, 0);
+        let total = run_balanced_network_search(&mut g, 16);
+        assert_eq!(total, 2, "max matching of a flower graph must be 2");
+    }
+
+    /// I94 で見つかった過剰到達性バグの最小合成再現: 2 組の独立した
+    /// 「二重結合を持つ原子ペア」が、それ自身は二重結合を持たない
+    /// (頂点容量 0 の) 中継原子だけを介して繋がっている場合、両者は
+    /// 到達不能なままであるべき (中継原子には押し込める "予備" が
+    /// 全く無いため)。素朴な BFS 版はこのケースを正しく判定できず、
+    /// 鏡像経由の見かけ上のパスを見つけてしまっていた
+    /// (`bns_diff_corpus` で 16.2% の分子に実際に影響していたバグ、
+    /// 環状リン酸ジエステルで橋渡しされた無関係な 2 組の -OH ペアの
+    /// 誤併合として顕在化した)。
+    #[test]
+    fn unrelated_double_bonds_via_zero_capacity_relay_not_reachable() {
+        // pair 0-1: 二重結合ペア (容量2・フロー1)。pair 2 (容量0の中継、
+        // 例えば置換基だけを持つ飽和炭素) を挟んで pair 3-4 の別の
+        // 二重結合ペアに繋がる。0⇔1 と 3⇔4 は完全に無関係であるべき。
         let mut g = BnsGraph::new(2 * 5 + 2);
-        for i in 0..5usize {
-            let j = (i + 1) % 5;
-            g.add_edge(x_of(i), y_of(j), 2, 1);
-            g.add_edge(x_of(j), y_of(i), 2, 1);
-        }
-        g.add_edge(VERTEX_S, x_of(0), 1, 0);
-        g.add_edge(y_of(2), VERTEX_T, 1, 0);
-        let mut visited = vec![false; g.n_vert()];
-        let mut q = VecDeque::new();
-        visited[VERTEX_S] = true;
-        q.push_back(VERTEX_S);
-        let mut reached_t = false;
-        while let Some(u) = q.pop_front() {
-            if u == VERTEX_T {
-                reached_t = true;
-                break;
-            }
-            for &(v, edge_idx, forward) in &g.adjacency[u] {
-                if !visited[v] && g.rescap_dir(edge_idx, forward) > 0 {
-                    visited[v] = true;
-                    q.push_back(v);
-                }
-            }
-        }
-        assert!(reached_t);
+        g.add_edge(x_of(0), y_of(1), 2, 1);
+        g.add_edge(x_of(1), y_of(2), 2, 0); // 単結合、中継原子へ
+        g.add_edge(x_of(2), y_of(3), 2, 0); // 単結合、中継原子から
+        g.add_edge(x_of(3), y_of(4), 2, 1);
+        // 頂点容量: pair2 (中継) だけ 0、他は実際の使用量ぶんだけ。
+        g.add_edge(VERTEX_S, x_of(0), 0, 0);
+        g.add_edge(VERTEX_S, x_of(1), 1, 1);
+        g.add_edge(VERTEX_S, x_of(2), 0, 0);
+        g.add_edge(VERTEX_S, x_of(3), 1, 1);
+        g.add_edge(VERTEX_S, x_of(4), 0, 0);
+        assert!(
+            !check_reachable(&mut g, 0, 4),
+            "unrelated double bonds bridged only by a zero-capacity relay must stay unreachable"
+        );
     }
 
     /// 押し込んだ後、経路上の各辺のフローが容量を超えない・負にならない
@@ -446,4 +751,3 @@ mod tests {
         assert_eq!(prim(VERTEX_T), VERTEX_S);
     }
 }
-
