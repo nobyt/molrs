@@ -1832,6 +1832,36 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
     // 統合の反復で再現する (`members` が変化しなくなるまで反復)。
     let heteroatoms: std::collections::HashSet<usize> =
         (0..n).filter(|&i| is_hetero(g.atoms[i].symbol.as_str())).collect();
+    // I98: 実 InChI の `GetAtomChargeType` (`ichi_bns.c:2873`) は終端
+    // カルコゲン (O/S/Se/Te、H も負電荷も持たない =Z 型) の「酸性」判定を
+    // 二重結合相手の元素で分岐する——相手が C なら `ATT_ACIDIC_CO`、N なら
+    // `ATT_NO` (どちらも `KNOWN_ACIDIC_TYPE`) だが、相手が P/S/As/Sb/Se/
+    // Te/Cl/Br/I (Z) なら `ATT_OTHER_ZO` (`ichi_bns.c:3245`) — これは
+    // `KNOWN_ACIDIC_TYPE` マクロ (`ichi_bns.c:175`) に**含まれない**。
+    // つまりスルホニル/ホスホリルの =O (相手が S/P) は端点として scaffold
+    // 的に無資格——I96/I97 で追いかけていた過剰併合の主因はこの分岐が
+    // 抜けていたこと。H か負電荷を自身が持つ場合 (酸性 O-H・O(-) 型、
+    // 相手が何であれ `ATT_ZOO` 相当) は除外しない。
+    let is_acidic_or_neutral_chalcogen = |atom: usize| -> bool {
+        let sym = g.atoms[atom].symbol.as_str();
+        if !matches!(sym, "O" | "S" | "Se" | "Te") {
+            return true;
+        }
+        if n_h_of(g, atom) >= 1 || g.atoms[atom].formal_charge < 0 {
+            return true;
+        }
+        let heavy_nbrs: Vec<usize> = g.adjacency[atom]
+            .iter()
+            .copied()
+            .filter(|&nb| g.atoms[nb].symbol != "H")
+            .collect();
+        let [nb] = heavy_nbrs[..] else { return true };
+        let bo = kekule.get(&(atom.min(nb), atom.max(nb))).copied().unwrap_or(1.0);
+        if bo < 1.999 {
+            return true;
+        }
+        matches!(g.atoms[nb].symbol.as_str(), "C" | "N")
+    };
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  seeds={seeds:?} excluded={excluded:?} roots={roots:?} heteroatoms={heteroatoms:?}");
         for &a in &heavy {
@@ -1851,6 +1881,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                         || !heteroatoms.contains(&cand)
                         || uf.find(root) == uf.find(cand)
                         || edge_cap(c, cand) < 1
+                        || !is_acidic_or_neutral_chalcogen(cand)
                     {
                         continue;
                     }
