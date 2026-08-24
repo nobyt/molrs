@@ -4383,3 +4383,59 @@ pyrazole 型の 1 ホップ見逃しパターンを安全に拾う条件を探�
 条件から始めて `bns_diff_corpus` で都度測定すること。680 件まで縮んだ
 今なら M4 カットオーバー (`mobile_groups` → `mobile_groups_bns` への
 本番差し替え) の射程内に入った可能性がある。
+
+# 追記: I97 (2026-08-25) — 680 件の内訳を分類 (over=504/under=160/
+# other=16)。over-merge の主因を特定 (スルホンアミド N-H が自分の
+# S=O 酸素と誤併合)。`MarkTautomerGroups` の実コードで「起点原子→
+# centerpoint は実二重結合必須」を確認・移植したが diff は 680→982 に
+# 悪化、この特定バグも直らず revert (999セッション時間中では未解決、
+# コードは I96 の 680-diff 版のまま変更なし)
+
+まず `bns_diff_corpus` に over/under-merge の分類出力を足して 680 件を
+機械的に仕分けたところ over=504 (74%)・under=160・other=16 だった。
+最もクリーンな over-merge repro: `CC(CCNS(=O)(=O)C(F)(F)F)C1=CC=CC=C1`
+(スルホンアミド R-NH-SO2-CF3) —— 本番 `mobile_groups` は `[]` (互変異性
+群なし) を返すが、`mobile_groups_bns` は誤って N-H とその S に付いた
+2 つの S=O 酸素を 1 つの可動 H 群として検出する (`[([4, 6, 7], 1, 0)]`)。
+これは I94 のリン酸架橋バグの短距離版そのもの。
+
+実 InChI の `MarkTautomerGroups` (`ichitaut.c:4336`) を実際に読んで
+確認したところ、探索を「開始」できる原子 `i` の条件は
+`(bond_type==BOND_DOUBLE||ALTERN||TAUTOM) && is_centerpoint_elem(centerpoint)`
+(`ichitaut.c:4424-4429`) —— **`i`→centerpoint の辺が実二重結合でなければ
+探索を開始できない** (`edge_cap` のような容量ベースの判定ではない)。
+一方センターポイントから見つかる側 (`cand`) は単結合・二重結合どちらでも
+よい (`bNonTautBond` 分岐)。また `get_endpoint_valence` (`util.c:1309`:
+O/N/S/Se/Te のみ) は molrs の既存 `is_hetero` と完全一致しており
+(既に正しく実装済みだった)、`is_centerpoint_elem` (`ichitaut.c:157`:
+C/N/P/S/I/As/Sb/Se/Te/Cl/Br、O は含まれない) は molrs 側に未実装だった。
+
+この 2 点 (実二重結合必須の起点条件・センターポイント元素制限・探索起点を
+`members` に限定せず全ヘテロ原子に広げる) を `mobile_groups_bns` に移植
+したところ、**同じスルホンアミドの偽陽性が直らなかった** —— O(6) は
+S への実二重結合を持つため合法的に探索を開始でき、S の他の隣接原子として
+N(4) を「発見」してしまう対称性が実コードにも存在するため。さらに全体の
+`bns_diff_corpus` 不一致も 680→982 (over=729・under=161・other=92) に
+悪化した。**結論: `MarkTautomerGroups` の star パターン生成コード単体は
+このスルホンアミド型偽陽性を排除しない** —— 実 InChI がこれを排除して
+いるとすれば、`MarkTautomerGroups` より後段の BNS フロー実行可能性
+確認 (I88-I95 が長らく追いかけていた `FindAccessibleEndPoints`/balanced
+network search 本体) でなければならない、という新しい仮説が生まれた。
+2 番目の変更 (実二重結合必須化) は全体を悪化させたため即座に revert
+(`git checkout -- molrs/src/inchi/number.rs`)、コードは I96 の
+680-diff 版のまま。
+
+**現状**: `cargo test --release` (全ゲート含む) は無変化・全通過
+(コード自体は I96 から不変)。`mobile_groups_bns`/`hub_allowed_endpoints_bns`
+は引き続き dead code、本番未変更。
+
+**次に着手するなら**: I88-I95 で「大域到達性」として追いかけていた
+BNS フロー実行 (`bns::run_balanced_network_search`) は、実は
+**候補生成 (`MarkTautomerGroups` 相当、I96/I97 で実装済み) の後段の
+確認フィルタ** として必要なのではないか、という仮説を検証する——
+I96 の局所 star で見つかった候補集合それぞれに対し、`bns.rs` の
+`BnsGraph`/`run_balanced_network_search` (I95 で健全性検証済み、現状
+`hub_allowed_endpoints_bns` からのみ呼ばれている) で実際にフローが
+飽和するか確認する層を追加し、スルホンアミドのような偽陽性がそこで
+弾かれるかを `bns_diff_corpus` で測定する。これができれば I96 の
+680 diff をさらに削減できる可能性がある。
