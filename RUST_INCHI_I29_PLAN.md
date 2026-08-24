@@ -4439,3 +4439,34 @@ I96 の局所 star で見つかった候補集合それぞれに対し、`bns.rs
 飽和するか確認する層を追加し、スルホンアミドのような偽陽性がそこで
 弾かれるかを `bns_diff_corpus` で測定する。これができれば I96 の
 680 diff をさらに削減できる可能性がある。
+
+**追加検証 (同日)**: 上の仮説を検証する前に、`hub_allowed_endpoints_bns`
+は既に `mobile_groups_bns` から呼ばれている (I96 の候補集約後、
+`let allowed = hub_allowed_endpoints_bns(g, &cands);`) ことに気付き、
+まずそれ自体がこのスルホンアミド偽陽性を弾いていないか
+`DBG_M2=1 DBG_HUB2=1` で直接トレースした
+(`dbg_compare_mobile_groups_bns` テストのケース配列に一時的に追加して
+確認、コミットはしていない)。結果: **既に呼ばれているが弾いていない**。
+候補群 `[4,6,7]` (N とその S=O 酸素 2 個) に対し `mu=1` (達成可能フロー
+総量)、3 原子いずれも `reduced_feasible -> true` (Fewer テスト通過) で
+`allowed=[true,true,true]` となり、group は素通りする。原因: この
+フローネットワークの頂点容量は `n_double(atom)` (=保持している実二重
+結合の本数、`slack()` と同じ考え方) を使っており、**スルホニル S=O の
+二重結合とカルボニル C=O の二重結合を区別する情報を持たない**——
+`nGetEndpointInfo` (`ichitaut.c`) を手でトレースしても、O の判定は
+「自分の次数・結合次数・H 数・電荷」だけで完結し隣接原子の元素を一切
+見ないため、C=O か S=O かによらず同じ結果 (acceptor, valence=2) になる
+——つまり実 InChI 側の生の `nGetEndpointInfo`/`is_centerpoint_elem`/
+容量モデルだけでは、この偽陽性を理屈の上でも排除できないように読める。
+これは「後段の確認フィルタで直る」という上記仮説も追加の一手だけでは
+不十分であることを示す——`hub_allowed_endpoints_bns` を candidate
+generation の後に「追加で」呼ぶだけでは同じ穴を持つ同じ容量モデルを
+再利用するだけなので効果がない。真の除外機構は `MarkTautomerGroups` や
+`nGetEndpointInfo` よりさらに手前 (どの結合が最初から
+"tautomeric-eligible" とマークされるかを決める前段パス、
+`ichinorm.c` 等の結合種別割り当て処理、または `ATT_ACIDIC_CO`
+(`ichitaut.c:263`, "Acidic" O/S/Se/Te 認識フラグ) のような原子種別
+フラグが実は候補生成そのものをも制限している) にある可能性が高く、
+次セッションでは `ichinorm.c`/`at_type`/`ATT_ACIDIC_CO` がどこで
+設定されどこで参照されるかを追うのが筋が良さそうだ。コードへの変更は
+一切なし (一時デバッグケースも revert 済み)、`git status` clean。
