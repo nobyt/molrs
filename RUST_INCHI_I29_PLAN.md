@@ -4470,3 +4470,70 @@ generation の後に「追加で」呼ぶだけでは同じ穴を持つ同じ容
 次セッションでは `ichinorm.c`/`at_type`/`ATT_ACIDIC_CO` がどこで
 設定されどこで参照されるかを追うのが筋が良さそうだ。コードへの変更は
 一切なし (一時デバッグケースも revert 済み)、`git status` clean。
+
+# 追記: I98 (2026-08-25) — `ATT_ACIDIC_CO`/`ATT_OTHER_ZO` を直接確認、
+# 候補フィルタとして移植し diff を 680→328 (3.66%→1.77%) まで削減
+# (99.67%、本番未変更)
+
+上記の予告どおり `GetAtomChargeType` (`ichi_bns.c:2873`) を実際に読んだ。
+終端カルコゲン (O/S/Se/Te、自身は H も負電荷も持たない) の「酸性/中性」
+分類は、**二重結合相手の元素**で分岐することが判明: 相手が C なら
+`ATT_ACIDIC_CO` (#6-8 パターン、`ichi_bns.c:3058`)、相手が N (中性の
+単結合限定) なら `ATT_NO`——どちらも `KNOWN_ACIDIC_TYPE` マクロ
+(`ichi_bns.c:175`) に含まれる。一方、相手が P/S/As/Sb/Se/Te/Cl/Br/I
+(「Z」、C でも N でもない) なら `ATT_OTHER_ZO` (`ichi_bns.c:3245`) に
+分類され、これは `KNOWN_ACIDIC_TYPE` に**含まれない**。スルホニル
+S=O・ホスホリル P=O の酸素は正にこの `ATT_OTHER_ZO` ケースに該当する
+——I96/I97 で追いかけていた過剰併合バグの真因はまさにこの分岐の欠落
+だった。
+
+`mobile_groups_bns` に狭い候補フィルタとして移植: 終端カルコゲン
+(隣接する重原子が 1 個だけ・その辺が実二重結合) で自身が H も負電荷も
+持たない原子は、二重結合相手が C か N の場合のみ有効なエンドポイント
+候補とする (`is_acidic_or_neutral_chalcogen`、2 ホップ探索の `cand` 側
+にのみ適用)。O/S/Se/Te 以外の元素・H/負電荷を持つ酸素などは無条件に
+true (対象外)。
+
+**結果**: `bns_diff_corpus` 不一致が 680/18,563 (3.66%) → 328/18,563
+(1.77%) まで減少。over/under-merge 内訳も 504/160/16 → 152/166/10 に
+好転 (over-merge が主に解消され、under-merge が相対的に主要因に)。
+`cargo test --release` (全ゲート含む、250 unit tests) 無変化・全通過。
+本番 `mobile_groups`/`tautomer_group_members` 完全無変更、
+`mobile_groups_bns`/`hub_allowed_endpoints_bns` は引き続き dead code。
+
+**試して regress したこと**: 残り 166 件の under-merge の代表例
+(`C1=CNN=C1` ピラゾール、`old=[2,3]` vs `new=[]`) を拾うべく、
+`taut_shift_ok` が既に持つ「1,2: 直接隣接」判定 (ピラゾール環内 N-N を
+想定したコメントがコード中に既にある) を 1 ホップ union に追加で試した。
+素朴に追加すると 328→2482 に悪化。原因はエンドポイント適格性
+(`nGetEndpointInfo` 相当) を検証していないことだと考え、donor/acceptor
+判定 (`excess=0` かつ H/負電荷あり=donor、`excess=1` かつ H なし=
+acceptor) を追加の狭いフィルタとして両原子に課したところ、それでも
+328→1473 に悪化——原因はオキシム `C=N-OH` のような反例: N (二重結合
+excess=1・H なし → acceptor 適格) と O (H あり → donor 適格) が直接
+結合し、両方とも独立にエンドポイント適格なので `taut_shift_ok` の 1,2
+判定がそのまま true を返してしまうが、実 InChI はオキシムの N-OH 間
+H 移動を互変異性として扱わない (単純な隣接原子間の H 移動が常に妥当な
+結合再配置になるとは限らない——ピラゾール環内 N-N の場合と違い、
+オキシムは C=N-O-H → C=N(H)-O・のような単純な H 移動では中性の妥当な
+構造にならない)。`taut_shift_ok`'s 1,2 分岐は、実は**旧ブロッサム版
+(`mobile_groups`) のキュレーション済みエッジ許容グラフが既にどの原子
+ペアがこの判定に到達するかを絞り込んでいる**という暗黙の前提の上に
+書かれたものらしく、その絞り込みを再現しない限り単純に流用できない
+——2 回とも即座に revert (`git checkout` 相当、`number.rs` は I98 の
+328-diff 版のまま)。診断用ハーネス (`bns_diff_corpus` の over/under/
+other 分類出力) だけは残してコミット済み。
+
+**現状**: `git status` clean、コードは I98 の 328-diff 版
+(過剰マージ試行はすべて revert 済み)。
+
+**次に着手するなら**: 残り 166 件の under-merge (ピラゾール型直接隣接
+N-N が主) を安全に拾うには、旧 `mobile_groups` (blossom ベース) の
+`edge_ok`/`is_alternating_ring` ゲートが「直接隣接 N-N」をどう限定的に
+許容しているかを先に読み解く必要がある——`taut_shift_ok`'s 1,2 分岐に
+新たな絞り込み条件を追加するのではなく、旧実装が今どうやってオキシムを
+弾いていてピラゾールだけ通しているかの実装を直接確認するのが近道
+(`mobile_groups`/`edge_ok`/`poisoned_ring_atoms` あたりを読む)。152 件の
+over-merge も未分類のまま——`pubchem_diff` 同様パターン別に分類してから
+着手するのが筋が良い。1.77% まで縮んだ今、M4 カットオーバーは射程内に
+入りつつあるが、まだ両方の残差 (152 over + 166 under) の解消が先。
