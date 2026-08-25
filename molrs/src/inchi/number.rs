@@ -1862,6 +1862,18 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
         }
         matches!(g.atoms[nb].symbol.as_str(), "C" | "N")
     };
+    // I100: `seed_groups` が返す `excluded` (酸除外規則等で意図的に群から
+    // 落とされた原子、化学的判断済みのハードブロックリスト) は、旧
+    // `mobile_groups` では孤立供与体ループ (`excluded.contains`) でだけ
+    // 参照され、ブロッサム探索の到達先には適用されていなかった——ただし
+    // 旧版では `edge_ok` が非芳香族同士の辺を弾く (`(false,false) => false`)
+    // ため、カルバミン酸アニオン `ArNH-C(=O)-O-` のような非環状中心炭素
+    // 越しの橋渡しは `edge_ok` の時点で既に到達不能になっていた。
+    // `mobile_groups_bns` の 2 ホップ探索は `edge_ok` のような芳香族ゲート
+    // を持たないため、この非芳香族カルバミン酸中心炭素越しに (本来
+    // `excluded` で明示的に弾かれているはずの) アニリン型 N まで誤って
+    // 到達してしまう——`cand` にも `excluded` を適用することで、旧版が
+    // 暗黙に `edge_ok` で守っていた範囲を明示的に再現する。
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  seeds={seeds:?} excluded={excluded:?} roots={roots:?} heteroatoms={heteroatoms:?}");
         for &a in &heavy {
@@ -1882,6 +1894,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                         || uf.find(root) == uf.find(cand)
                         || edge_cap(c, cand) < 1
                         || !is_acidic_or_neutral_chalcogen(cand)
+                        || excluded.contains(&cand)
                     {
                         continue;
                     }
