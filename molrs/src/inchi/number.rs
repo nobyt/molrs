@@ -3299,7 +3299,7 @@ mod tests {
                 n_same += 1;
             } else {
                 n_diff += 1;
-                if samples.len() < 40 {
+                if samples.len() < 10000 {
                     samples.push((smiles, old, new));
                 }
             }
@@ -3307,8 +3307,26 @@ mod tests {
         eprintln!(
             "bns_diff_corpus: total={n_total} parse_fail={n_parse_fail} same={n_same} diff={n_diff}"
         );
+        let mut n_over = 0usize;
+        let mut n_under = 0usize;
+        let mut n_other = 0usize;
         for (smiles, old, new) in &samples {
-            eprintln!("  DIFF smiles={smiles}\n    old={old:?}\n    new={new:?}");
+            let old_set: std::collections::HashSet<usize> =
+                old.iter().flat_map(|(m, _, _)| m.iter().copied()).collect();
+            let new_set: std::collections::HashSet<usize> =
+                new.iter().flat_map(|(m, _, _)| m.iter().copied()).collect();
+            let cls = if new_set.is_superset(&old_set) && new_set != old_set {
+                n_over += 1;
+                "OVER"
+            } else if old_set.is_superset(&new_set) && new_set != old_set {
+                n_under += 1;
+                "UNDER"
+            } else {
+                n_other += 1;
+                "OTHER"
+            };
+            eprintln!("  DIFF[{cls}] smiles={smiles}\n    old={old:?}\n    new={new:?}");
         }
+        eprintln!("bns_diff_corpus: over={n_over} under={n_under} other={n_other}");
     }
 }
