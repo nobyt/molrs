@@ -2162,6 +2162,61 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                     }
                 }
             }
+            // I117 (再挑戦, 縮環越え制限つき): `taut_shift_ok` の 1,5-シフト
+            // 判定は中間 3 原子 (x,y,z) が同一の交互環に載ることだけを
+            // 要求し、`cand` 自身がその環のメンバーである必要はない——
+            // これがフロキサン環・ナフチリジン環のような縮環系で、
+            // ベンゾ環側の x,y,z (縮環の共有原子 z 経由) から隣接する
+            // 別の環のヘテロ原子まで誤って到達してしまう抜け穴になって
+            // いた (最初の I117 試行で発見、over/other 51 件 vs under
+            // 60 件で比率が悪く revert)。`cand` 自身も x,y,z と同じ
+            // 交互環のメンバーであることを追加要求する——単環のピリジン
+            // 型 (root-x-y-z-cand が全て同一環) は満たすが、縮環越しの
+            // 誤到達は弾かれるはず。
+            if is_genuine_donor(root) && !excluded.contains(&root) {
+                for &x in &g.adjacency[root] {
+                    if g.atoms[x].symbol == "H" {
+                        continue;
+                    }
+                    for &y in &g.adjacency[x] {
+                        if y == root || g.atoms[y].symbol == "H" {
+                            continue;
+                        }
+                        for &z in &g.adjacency[y] {
+                            if z == x || z == root || g.atoms[z].symbol == "H" {
+                                continue;
+                            }
+                            let xyz_ring_ok = |cand: usize| -> bool {
+                                ring_membership[x].iter().any(|r| {
+                                    alternating_rings.contains(r)
+                                        && ring_membership[y].contains(r)
+                                        && ring_membership[z].contains(r)
+                                        && ring_membership[cand].contains(r)
+                                })
+                            };
+                            for &cand in &g.adjacency[z] {
+                                if cand == y
+                                    || cand == root
+                                    || !is_tgroup_endpoint(cand)
+                                    || uf.find(root) == uf.find(cand)
+                                    || excluded.contains(&cand)
+                                    || !is_acidic_or_neutral_chalcogen(cand)
+                                    || is_locked_zwitterion_neg(g, cand)
+                                    || !xyz_ring_ok(cand)
+                                {
+                                    continue;
+                                }
+                                if taut_shift_ok(g, &kekule, root, cand) {
+                                    uf.union(root, cand);
+                                    if members.insert(cand) {
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         if !changed {
             break;
