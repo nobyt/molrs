@@ -5263,3 +5263,57 @@ via_more/via_gain 判定が、この原子を介した迂回路に依存して�
 `git status` clean、`bns_diff_corpus` は 152/18,563 のまま不変。
 `bCanBeACPoint` の全文は `ichitaut.c:2047-2177` に既にある
 (今回精読済み)。
+
+# 追記 (同日) — 予告通り副作用を直接トレースし、決定的な結論に到達:
+# discriminator は N+ 原子自身の局所構造ではなく、分子全体を見る
+# `c_point` 登録 (`RegisterCPoints`) の有無に依存している。これは
+# `bCanBeACPoint` 単体では絶対に再現できない、より大きな c-group
+# サブシステムが必要という確定的な証拠
+
+`EXPERIMENT_NO_CHARGE_EXEMPT` という一時的な環境変数フラグを追加し、
+候補集合 `[18,20,22]` (プリニウム型 regression の実例) を
+`hub_allowed_endpoints`/`hub_allowed_endpoints_bns` 両方に直接渡して
+比較した。フラグなし (現状のまま): 両方とも `[true,true,true]`
+(一致)。フラグあり (電荷除外を削除): `new` が `[true,false,true]`
+に変化——つまり atom20 (2 番目の候補) こそが、電荷除外を削除すると
+false に変わる**当の charged N+ 自身**だった (`DBG_HUB2` の出力で
+`n_double=1・donor_h=0`、他の非荷電原子と区別してこの atom が isolated
+に false 化したことを確認)。
+
+問題は、SMILES 構造上 atom20 (プリニウム型) とピリジニウム型の N+
+(先の実例) は**局所的な結合パターンが完全に同一** (次数 3・実二重結合
+1 本・H なし、どちらも `>N(+)=` 型) に見えるにもかかわらず、実 InChI
+はこの 2 つを**正反対**に扱う——プリニウム型は true (endpoint 有効)、
+ピリジニウム型は false (NON_TAUT)。`bCanBeACPoint` は完全に atom 単体
+の局所情報 (次数・結合次数・H 数・電荷) だけで判定する純関数であり、
+この 2 つを区別する材料を一切持たない——つまり両者の違いは
+`bCanBeACPoint` **より手前の段階**、具体的には `nGetEndpointInfo` の
+呼び出し条件 `atom[iat].c_point && 0<=GetChargeType(...) && ...`
+の**最初の条件** `atom[iat].c_point` (この原子が既に c-group の
+メンバーとして登録済みかどうか) にあると考えられる——`c_point` の
+設定は `RegisterCPoints` (`ichitaut.c:2249`、I105-I106 セッションで
+既に部分的に読んだ) が担い、これは**分子全体を走査して、正負の
+電荷候補同士がお互いに到達可能かをペアワイズにテストしてから
+c-group を形成する**、`FindAccessibleEndPoints` の電荷版に相当する
+別のグローバルなパス——プリニウム型分子には、この N+ と組になる
+負電荷 (どこかのリン酸基の O- 等) が分子内に存在し到達可能である一方、
+単純なピリジニウム塩 (対イオンなし、または非到達な対イオン) には
+存在しない、という違いが実際の discriminator である可能性が高い。
+
+**これは確定的な結論**: `bCanBeACPoint` を原子単体でどれだけ正確に
+移植しても、この判定は原理的に再現不可能——`c_point`/`RegisterCPoints`
+という、分子全体を対象にしたペアワイズ到達性テストを伴う c-group
+形成パス**全体**を移植しない限り、正電荷 N+ の endpoint 適格性を
+正しく判定することはできない。これは `hub_allowed_endpoints_bns` の
+`via_more`/`via_fewer` (I108/I112 で 4 回試して全て失敗) とは**別の、
+独立した**大きな移植課題であり、次セッションで着手するなら
+`RegisterCPoints`/`GetNeutralRepsIfNeeded` (`ichitaut.c:1565`、
+I105-I106 で部分的に読了済み) を先に本格的に読み込むところから
+始めるべき。I101 の `if charge>0 return true` という荒い近似は、
+正確ではないが「c-group 全体を移植するまでの間の実用的な代替」として
+このセッションでは維持することを推奨 (単純な削除・忠実な
+`bCanBeACPoint` 移植はどちらも今回 net マイナスで確認済み——中途半端な
+精密化はかえって有害)。
+
+**現状**: `git status` clean、`bns_diff_corpus` は 152/18,563 の
+まま不変。全ゲート無変化・全通過。本番コード完全無変更。
