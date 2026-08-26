@@ -1204,12 +1204,49 @@ fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec
     // M3 (コーパス全体の差分テスト) でこの既知の限界の実害を確認すること。
     let more_feasible = |vertex_e: usize| -> bool { reduced_feasible(vertex_e) };
 
+    // I101: 実 InChI の `nGetEndpointInfo` (`ichitaut.c:359`) は、判定に
+    // 入る前にまず `get_endpoint_valence(elem) > atom.valence(次数)` を
+    // 要求する (`util.c:1309` の `get_endpoint_valence`: O/S/Se/Te→2、
+    // N→3、他は 0)。次数がこの値以上ならその時点で「エンドポイントでは
+    // ない」と即座に却下される——スルホキシドの S (プロピル基・環・=O の
+    // 3 置換で次数 3) は `get_endpoint_valence(S)=2 <= 3` によりこの最初の
+    // 関門で弾かれる。現行の `n_double`/`donor_h` ベースの容量モデルは
+    // この次数チェックを欠いており、S 自身の実二重結合 (S=O) だけを見て
+    // 「まだ手放していない二重結合がある」と判定してしまう
+    // (`via_more`) — 実際には S はこれ以上他の置換基を増減できる余地が
+    // ない完全に飽和した中心なので、via_more の「手放して H 側に回る」
+    // という解釈自体が成立しない。この次数チェックを事前フィルタとして
+    // 追加する。ただし正電荷原子は除外する: `nGetEndpointInfo` はこの
+    // 次数チェック自体は電荷に関わらず一様に適用するコードに見えるが、
+    // 実測 (`bns_diff_corpus`) では正電荷 3 置換 N+ ハブ (テトラゾリウム
+    // 環など、I87 のアミノテトラゾリウム塩と同系統) を弾くと regress した
+    // (電荷ありの endpoint 判定は別の `c_point`/`GetChargeType` 系の
+    // ロジックに委ねられ、そちらは中性原子と同じ次数上限を使わないと
+    // 見られる——正確な機構は未確認、実測ベースでこの除外を導入)。
+    let get_endpoint_valence = |sym: &str| -> i32 {
+        match sym {
+            "O" | "S" | "Se" | "Te" => 2,
+            "N" => 3,
+            _ => 0,
+        }
+    };
+    let is_endpoint_eligible = |i: usize| -> bool {
+        if g.atoms[i].formal_charge > 0 {
+            return true;
+        }
+        let degree = g.adjacency[i]
+            .iter()
+            .filter(|&&nb| g.atoms[nb].symbol != "H")
+            .count() as i32;
+        get_endpoint_valence(g.atoms[i].symbol.as_str()) > degree
+    };
+
     cands
         .iter()
         .map(|grp| {
             grp.iter()
                 .map(|&a| {
-                    if pair_of[a] == usize::MAX {
+                    if pair_of[a] == usize::MAX || !is_endpoint_eligible(a) {
                         return false;
                     }
                     let (_, vertex_edge, hub_edge, _, _) = build();
