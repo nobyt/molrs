@@ -264,6 +264,46 @@ fn is_alternating_ring(
     ring.iter().all(|&a| has_search_slack(g, kekule, a))
 }
 
+/// I99/I102: [`mobile_groups`] の `edge_ok` (ブロッサム探索グラフへの辺
+/// 許容判定、`mobile_groups` 関数内) と同一の条件を独立実装したもの。
+///
+/// I98 で判明した通り、[`taut_shift_ok`] の「1,2: 直接隣接」分岐は
+/// `mobile_groups`(旧版) では `graph.alternating_reachable` が返す
+/// `reached` に対してしか呼ばれない——つまり root-reached 間の辺が
+/// この `edge_ok` を通過してブリッジ探索グラフに実際に追加されている
+/// ことが暗黙の前提になっている。オキシムの `C=N-OH` (非芳香・非環状)
+/// はこの前提を満たさない (どちらの辺も (false,false) で弾かれる) ため
+/// 1,2 分岐に到達しないが、ピラゾール環内の隣接 N-N は両方芳香族・
+/// 共有環ありの (true,true) ケースで許可される。I99 ではこのゲートだけ
+/// を 1 ホップ union に使い、diff は純減したものの新しい過剰併合
+/// パターン (ビニロガス橋渡しで巻き込まれた無H中継原子から、さらに
+/// 無関係な環内原子へ広がる) を生んだため revert した——[`mobile_groups_bns`]
+/// 側で `root` に「自身が真の供与体である」という追加条件を課すことで
+/// 再挑戦する (I102)。
+fn ring_edge_admission_ok(
+    g: &MoleculeGraph,
+    kekule: &std::collections::HashMap<(usize, usize), f64>,
+    ring_membership: &[Vec<usize>],
+    u: usize,
+    v: usize,
+) -> bool {
+    let shared = ring_membership[u].iter().any(|r| ring_membership[v].contains(r));
+    let is_ring_acceptor_c = |x: usize| -> bool {
+        shared
+            && g.atoms[x].symbol == "C"
+            && g.adjacency[x].iter().any(|&nb| {
+                is_hetero(g.atoms[nb].symbol.as_str())
+                    && kekule.get(&(x.min(nb), x.max(nb))).copied().unwrap_or(1.0) == 2.0
+            })
+    };
+    match (g.atoms[u].is_aromatic, g.atoms[v].is_aromatic) {
+        (true, true) => shared,
+        (true, false) => is_hetero(g.atoms[v].symbol.as_str()) || is_ring_acceptor_c(v),
+        (false, true) => is_hetero(g.atoms[u].symbol.as_str()) || is_ring_acceptor_c(u),
+        (false, false) => false,
+    }
+}
+
 /// 2 つの端点 `a`, `b` が実 InChI の認める互変異性シフト位置関係にあるか。
 ///
 /// 実 InChI (`ichitaut.c`) が標準で検出するのは次の 2 種類だけで、
@@ -1911,6 +1951,48 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
     // `excluded` で明示的に弾かれているはずの) アニリン型 N まで誤って
     // 到達してしまう——`cand` にも `excluded` を適用することで、旧版が
     // 暗黙に `edge_ok` で守っていた範囲を明示的に再現する。
+    // I102: `taut_shift_ok` の「1,2: 直接隣接」分岐 (ピラゾール環内の
+    // 隣接 N-N 等) を 1 ホップ union にも使う。I99 で `ring_edge_admission_ok`
+    // 単体を試して新しい過剰併合 (ビニロガス橋渡しで無 H 中継役として
+    // 加わった原子から、さらに無関係な環内原子へ広がる——チアジアゾール
+    // 環の例で確認済み) を生んだ教訓を踏まえ、`root` 自身が「今まさに
+    // 実の H・負電荷を持つ真の供与体」であることも同時に要求する——
+    // ビニロガス橋渡しで加わった中継原子 (自身は H を持たない) は
+    // この条件で `root` になれないため、その先の無関係な環内原子への
+    // 拡大を構造的に防げる。ピラゾール型の root (N-H を持つ) はこの
+    // 条件を満たす。
+    let is_genuine_donor = |atom: usize| -> bool {
+        n_h_of(g, atom) >= 1
+            || (g.atoms[atom].formal_charge < 0 && !is_locked_zwitterion_neg(g, atom))
+    };
+    let mut ring_membership: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (ri, ring) in g.ring_atom_sets.iter().enumerate() {
+        for &a in ring {
+            if a < n {
+                ring_membership[a].push(ri);
+            }
+        }
+    }
+    // I102 (続き): `ring_edge_admission_ok` の「共有環あり」だけでは
+    // 不十分——チアジアゾリノン等の環外置換アミジン型 (環内 N が置換され
+    // H も自身の実二重結合も持たない、つまり `has_search_slack` を欠く)
+    // で、無関係な環内 N-N 隣接まで誤って union してしまう実例を確認
+    // (`CC(C)CC(C)N(C)C1=NNC(=S)N1C(C)C` の環内アミジン N が誤って混入)。
+    // ピラゾールのように環全体が本当に交互構造 ([`is_alternating_ring`]、
+    // 全メンバーが `has_search_slack` を持つ) である場合に限定する——
+    // 共有する環の**どれか 1 つ**が交互環であれば十分。
+    let alternating_rings: Vec<usize> = g
+        .ring_atom_sets
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| is_alternating_ring(g, &kekule, r))
+        .map(|(i, _)| i)
+        .collect();
+    let shares_alternating_ring = |u: usize, v: usize| -> bool {
+        ring_membership[u]
+            .iter()
+            .any(|r| alternating_rings.contains(r) && ring_membership[v].contains(r))
+    };
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  seeds={seeds:?} excluded={excluded:?} roots={roots:?} heteroatoms={heteroatoms:?}");
         for &a in &heavy {
@@ -1924,6 +2006,20 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
             for &c in &g.adjacency[root] {
                 if g.atoms[c].symbol == "H" || edge_cap(root, c) < 1 {
                     continue;
+                }
+                if is_genuine_donor(root)
+                    && heteroatoms.contains(&c)
+                    && is_acidic_or_neutral_chalcogen(c)
+                    && !excluded.contains(&c)
+                    && uf.find(root) != uf.find(c)
+                    && ring_edge_admission_ok(g, &kekule, &ring_membership, root, c)
+                    && shares_alternating_ring(root, c)
+                    && taut_shift_ok(g, &kekule, root, c)
+                {
+                    uf.union(root, c);
+                    if members.insert(c) {
+                        changed = true;
+                    }
                 }
                 for &cand in &g.adjacency[c] {
                     if cand == root
