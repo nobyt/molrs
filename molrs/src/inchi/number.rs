@@ -2180,7 +2180,21 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
         c.sort_unstable();
     }
     cands.sort();
-    let allowed = hub_allowed_endpoints_bns(g, &cands);
+    // I114: `hub_allowed_endpoints_bns` (BNS フロー・Fewer/More/Gain
+    // ヒューリスティック) を独自に磨き続けるより、既に実コーパスで
+    // 検証済みの `hub_allowed_endpoints` (旧、ブロッサム最大マッチング
+    // ベース、production `mobile_groups` が使うのと同じ関数) をそのまま
+    // 確認フェーズとして再利用する方が遥かに正確だと判明した (I108/I112
+    // で `hub_allowed_endpoints_bns` 側を 4 回書き換えて 4 回とも壊滅的に
+    // regress した末の実験——`bns_diff_corpus` が 152→89 まで劇的に改善)。
+    // `hub_allowed_endpoints` は元々 `in_pi` によるキュレーション済み
+    // グラフを前提に設計されており、これが I90-I92 当時は正当な中継原子
+    // まで除外してしまう問題の原因だった——しかし I96-I110 を経て
+    // `mobile_groups_bns` の候補生成自体が遥かに精密になった今、
+    // その候補集合はもう `hub_allowed_endpoints` の確認フェーズを素直に
+    // 通せる質になっており、独自の BNS フロー近似より、実績のある
+    // ブロッサムマッチングをそのまま信頼した方が安全だった。
+    let allowed = hub_allowed_endpoints(g, &cands);
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  cands={cands:?} allowed={allowed:?}");
     }
@@ -2947,6 +2961,12 @@ mod tests {
             eprintln!("  old: {old:?}");
             eprintln!("  new: {new:?}");
             eprintln!("  expected: [[false, true, false, true, true]]");
+        }
+        {
+            let g = build_molecule_graph(
+                "C1=NC2=C(N1C3C(C(C(O3)COP(=O)(O)O)O)O)N=C[N+](=C2N)C4C(C(C(O4)COP(=O)(O)O)O)O",
+            )
+            .expect("parse");
         }
     }
 
