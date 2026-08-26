@@ -2186,13 +2186,34 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                             if z == x || z == root || g.atoms[z].symbol == "H" {
                                 continue;
                             }
+                            // I122: `cand` が環外原子 (環メンバーシップが
+                            // 空、例: 環外カルボニル O) の場合、`cand`
+                            // 自身の同一環メンバーシップは要求できない
+                            // (pyridone 型の環外カルボニル、under バケット
+                            // で発見)。ただしこの場合に限り、代わりに
+                            // `root` 自身も x,y,z と同一環のメンバーで
+                            // あることを要求する——尿素/キノン型の誤併合
+                            // (root が環外の置換基、x だけが環メンバー)
+                            // ではこの追加要求が満たされず正しくブロック
+                            // される (I121 で `cand` の環要求を単純に
+                            // 免除しただけの初回試行は、この区別がなく
+                            // 壊滅的に regress した)。
                             let xyz_ring_ok = |cand: usize| -> bool {
-                                ring_membership[x].iter().any(|r| {
-                                    alternating_rings.contains(r)
-                                        && ring_membership[y].contains(r)
-                                        && ring_membership[z].contains(r)
-                                        && ring_membership[cand].contains(r)
-                                })
+                                if ring_membership[cand].is_empty() {
+                                    ring_membership[root].iter().any(|r| {
+                                        alternating_rings.contains(r)
+                                            && ring_membership[x].contains(r)
+                                            && ring_membership[y].contains(r)
+                                            && ring_membership[z].contains(r)
+                                    })
+                                } else {
+                                    ring_membership[x].iter().any(|r| {
+                                        alternating_rings.contains(r)
+                                            && ring_membership[y].contains(r)
+                                            && ring_membership[z].contains(r)
+                                            && ring_membership[cand].contains(r)
+                                    })
+                                }
                             };
                             for &cand in &g.adjacency[z] {
                                 if cand == y
