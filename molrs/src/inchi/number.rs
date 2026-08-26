@@ -1050,6 +1050,41 @@ fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec
             0
         }
     };
+    // I111: 実 InChI の `CreateTGroupInBnStruct` (`ichi_bns.c:3813`) が
+    // 実際に使う t-group エンドポイント辺の容量式 (`mobile_groups_bns`
+    // の I110 で `neutral_valence` として先に移植したものと同じ)。
+    // `neutral_valence = chem_bonds_valence + num_H - charge` が O/S/Se/Te
+    // なら厳密に 2、N なら厳密に 3 でなければ t-group 辺は一切作られない
+    // (容量 0)。それ以外は `edge_cap = neutral_valence - num_bonds`
+    // (N で `num_bonds>1` なら +1 補正——`-NH2(+)- => -N=` を許すため)、
+    // `edge_flow = min(num_H, edge_cap)`。旧来の `donor_h` (H 数+負電荷
+    // フラグをそのまま容量として使う簡略式) を置き換える——ハブ辺は
+    // 「その原子が t-group エンドポイントとしてどれだけ H を受け渡し
+    // できるか」という別概念であり、頂点容量辺 (`n_double`、純粋な結合
+    // 次数由来) とは別に、この本物の式で計算するのが正しい。
+    let real_tgroup_edge = |atom: usize| -> (i32, i32) {
+        if !is_hetero(g.atoms[atom].symbol.as_str()) {
+            return (0, 0);
+        }
+        let cbv = chem_bonds_valence(g, &kekule, atom);
+        let n_h = n_h_of(g, atom) as i32;
+        let charge = g.atoms[atom].formal_charge;
+        let neutral_valence = (cbv + f64::from(n_h) - f64::from(charge)).round() as i32;
+        if neutral_valence != 2 && neutral_valence != 3 {
+            return (0, 0);
+        }
+        let num_bonds = g.adjacency[atom]
+            .iter()
+            .filter(|&&nb| g.atoms[nb].symbol != "H")
+            .count() as i32;
+        let mut cap = neutral_valence - num_bonds;
+        if neutral_valence == 3 && num_bonds > 1 {
+            cap += 1;
+        }
+        cap = cap.max(0);
+        let flow = n_h.min(cap);
+        (cap, flow)
+    };
     // 頂点容量辺の「現在の使用量を超えた余地」— 未使用の原子価スロット
     // (孤立電子対など、まだ二重結合にも H にも化けていない分)。
     // `adjusted_valence` (期待される総原子価) から実際に使っている分
@@ -1086,7 +1121,7 @@ fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec
         .collect();
     let mut private_hub_pair: Vec<Option<usize>> = vec![None; n];
     for &atom in &heavy {
-        if group_of[atom].is_none() && donor_h(atom) > 0 {
+        if group_of[atom].is_none() && real_tgroup_edge(atom).1 > 0 {
             private_hub_pair[atom] = Some(next_pair);
             next_pair += 1;
         }
@@ -1162,8 +1197,7 @@ fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec
                 if pair_of[a] == usize::MAX {
                     continue;
                 }
-                let cap = (n_double(a) + donor_h(a)).max(1);
-                let flow = donor_h(a);
+                let (cap, flow) = real_tgroup_edge(a);
                 let e = net.add_edge(bns::x_of(pair_of[a]), bns::y_of(hub_pair), cap, flow);
                 hub_edge.insert(a, e);
                 sink_flow += flow;
@@ -1172,8 +1206,7 @@ fn hub_allowed_endpoints_bns(g: &MoleculeGraph, cands: &[Vec<usize>]) -> Vec<Vec
         }
         for &atom in &heavy {
             if let Some(hub_pair) = private_hub_pair[atom] {
-                let cap = (n_double(atom) + donor_h(atom)).max(1);
-                let flow = donor_h(atom);
+                let (cap, flow) = real_tgroup_edge(atom);
                 let e = net.add_edge(bns::x_of(pair_of[atom]), bns::y_of(hub_pair), cap, flow);
                 hub_edge.insert(atom, e);
                 sink_edges.push(net.add_edge(bns::y_of(hub_pair), bns::VERTEX_T, HUB_SINK_CAP, flow));
