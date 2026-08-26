@@ -5187,3 +5187,79 @@ Fewer/More/Gain 判定の**アルゴリズムの形そのもの**を置き換え
 毎回 `bns_diff_corpus` で確認」を徹底しない限り着手すべきでない。
 全ての試行は即座に revert 済み、`git status` clean、
 `bns_diff_corpus` は 152/18,563 のまま不変。
+
+# 追記 (同日) — over バケットの他の実例を追加調査、`hub_allowed_endpoints_bns`
+# の欠陥が via_more/via_fewer 両方に及ぶことを確認。`bCanBeACPoint`
+# (`ichitaut.c:2047`) を読んで I101 の正電荷除外の正確な discriminator
+# を特定したが、修正は net わずかにマイナス (152→154) で revert
+
+**新規実例 1 (via_fewer にも同じ限界)**: `C1=NC(=C(N1)C(=O)O)N`
+(アミノイミダゾール酢酸) を `DBG_M2` でトレース——`seeds=[[1,4],[1,8],
+[6,7]]`、atom1 (環内イミン N) が seed_groups 自身の局所スター検出で
+**2 つの別々のペア** ([1,4]・[1,8]) の中心として独立に見つかり、
+union-find で自動的に [1,4,8] に統合される (`mobile_groups`/
+`mobile_groups_bns` 共通のロジック、候補生成自体は同一)。旧
+`hub_allowed_endpoints` は atom8 (環外アミノ基 NH2) を正しく `false`
+と判定するが `_bns` 版は `true`——直接候補セット `[1,4,8]` で比較して
+確認 (`old: [true,true,false]`, `new: [true,true,true]`)。atom8 は
+`dh(8)=2>=1` なので `via_fewer` (原子自身が今 H を持つかどうかの判定、
+`reduced_feasible` 使用) の対象——つまり `via_more` だけでなく
+`via_fewer` にも同じ「大域 mu」限界があると確認。単純な集合再配分
+(3 原子が同時に矛盾なく可動 H を分配できるかという 3 者間の整合性
+チェック) は BNS フローの集計だけでは表現しきれない。
+
+**新規実例 2 (I101 の正電荷除外の正確な discriminator を特定)**:
+`CC1=CC(=[N+](C(=C1)C)C2=NC=CN2)C` (ピリジニウム-イミダゾール) の
+候補 `[4,9,12]` で同様の `_bns` 過剰許可を確認 (atom4=ピリジニウム
+N+、旧版は `false`、`_bns` は `true`)。今度は `bCanBeACPoint`
+(`ichitaut.c:2047`、実 InChI の実際の c-group/電荷分類関数、`CType[]`
+テーブル使用) を実際に読み、atom4 (`>N(+)=` 型、H なし、次数 3=
+neutral_valence(3)) をトレースしたところ、`nNumBonds==neutral_valence`
+の分岐 (`ichitaut.c:2089`) で `at->valence==neutral_valence` (3==3)
+のとき `C_SUBTYPE_CHARGED_NON_TAUT` (非互変異性、H_ACCEPT/H_DONOR
+いずれのビットも立たない) と分類されると判明——つまり `nGetEndpointInfo`
+の正電荷分岐がこの atom4 を endpoint として却下する**正確な理由**が
+特定できた。同じ形の I87/I90 のアミノテトラゾリウム塩の N+ ハブ
+(`CN1N=C([N+](=N1)C)N` の atom4) も、期待値
+`[false,true,false,true,true]` を再確認したところ**同様に false が
+期待されている**——つまり I101 で「正電荷除外がないと regress する」と
+判断した根拠 (アミノテトラゾリウム/プリニウム型 N+ ハブ) は、実は N+
+ハブ自身を `true` にするためではなく、**同じ候補グループ内の別の原子**
+の判定に副作用していた可能性が高い。
+
+`is_endpoint_eligible` の `if charge>0 return true` を単純に削除して
+試したところ、`bns_diff_corpus` は 152→154 (over 89→77 で 12 件改善、
+under 62→76 で 14 件悪化) ——net でわずかにマイナスのため revert。
+悪化した under の代表例 (`C1=NC2=C(N1C3...)N=C[N+](=C2N)C4...`、
+プリニウム型) を軽くトレースしたところ、こちらも N+ ハブ自体ではなく
+**同じグループ内の別の原子**の判定が変化して壊れている可能性が高いが、
+詳細な追跡は時間の都合で完了していない。
+
+**現状**: `git status` clean、`bns_diff_corpus` は 152/18,563 のまま
+不変 (今回の追加試行は全て revert 済み)。
+
+**追試 (同日、さらに実施)**: 上記の予告通り、`bCanBeACPoint` の分類
+ロジック (N の場合: 二重結合なし+H → c-point 対象外、`nNumBonds==
+neutral_valence` かつ H なし → NON_TAUT、H あり → H_DONOR、
+`nNumBonds==neutral_valence-1` → H_ACCEPT) を `is_valid_charged_n_endpoint`
+として忠実に移植し、`is_endpoint_eligible` の荒い「正電荷なら常に
+true」をこれに置き換えて実際に試した。結果: `bns_diff_corpus`
+152→155 (over 89→77 で単純削除と同じ 12 件改善、under 62→77 で
+単純削除の 14 件よりわずかに悪い 15 件悪化)——**単純な削除とほぼ
+同じ net マイナスの結果**になった。これは重要な否定的知見: under の
+悪化は `is_endpoint_eligible` の判定精度そのものとは**無関係**で、
+別の場所 (おそらく `build()` の頂点/ハブ辺構築が、この原子の存在を
+前提にした容量計算をしている、またはグループ内の他原子の via_fewer/
+via_more/via_gain 判定が、この原子を介した迂回路に依存している) に
+副作用があると考えられる。`bCanBeACPoint` をどれだけ正確に移植しても
+`is_endpoint_eligible` という**この 1 箇所だけ**を直しても解決しない
+——次に着手するなら、悪化した under の代表例 (プリニウム型
+`C1=NC2=C(N1C3...)N=C[N+](=C2N)C4...`) を `DBG_HUB2` で詳しくトレース
+し、`is_endpoint_eligible` を厳格化した後に**具体的にどの原子の
+どのテスト (via_fewer/via_more/via_gain) が false に変わったか**を
+特定してから、その原因を追うのが筋が良い——`is_endpoint_eligible`
+自体をこれ以上いじる前に、まず副作用の実態を可視化すること。両方の
+試行 (単純削除・`bCanBeACPoint` 忠実移植) は即座に revert 済み、
+`git status` clean、`bns_diff_corpus` は 152/18,563 のまま不変。
+`bCanBeACPoint` の全文は `ichitaut.c:2047-2177` に既にある
+(今回精読済み)。
