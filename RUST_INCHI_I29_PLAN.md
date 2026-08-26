@@ -4982,3 +4982,93 @@ example を見つけて 1 つの条件を足す」方式ではなく、対応す
 (下手をすれば複数セッション規模) の設計作業。`git status` は clean、
 `bns_diff_corpus` は 153/18,563 (0.82%) のまま、全ゲート無変化・
 全通過を維持。
+
+# 追記 (同日) — ユーザーが「本格的な再設計に今すぐ着手する」を選択。
+# フォークで `CreateTGroupInBnStruct`/`GetAtomChargeType`/`bExistsAltPath`
+# を精読し、I110・I111 として実際に容量モデルをアーキテクチャレベルで
+# 修正 (153→152)。さらに `hub_allowed_endpoints_bns` 自体の設計思想が
+# 実 InChI の実際のアーキテクチャと根本的に異なることを確認 (重要な
+# 新知見、次セッションの出発点として記録)
+
+**I110 (`bond_relay_cap`/`tgroup_neutral_valence` 分離)**: フォークが
+`CreateTGroupInBnStruct` (`ichi_bns.c:3813`) と `GetAtomChargeType`
+(`ichi_bns.c:2873`) を精読し、決定的な事実を確認した——実 InChI の
+BNS ネットワークでは、**分子結合の中継容量** (`MAX_AT_FLOW =
+chem_bonds_valence - valence`、純粋に結合次数由来) と、**t-group
+エンドポイント容量** (仮想頂点への専用辺、`neutral_valence =
+chem_bonds_valence + num_H - charge` に基づく別計算式、O/S/Se/Te なら
+厳密に 2、N なら厳密に 3 でなければ辺すら作られない) は**完全に別物**
+として実装されている。molrs の `slack()` はこの 2 つを 1 つの数値に
+混ぜていた——これが I97-I106 で何度も「反例を見つけて条件を追加する」
+サイクルを繰り返す羽目になっていた根本原因だったと確定した (実
+ネットワークが構造的に排除している制限を、後付けのアドホックな
+フィルタ群で 1 つずつ再発見していただけだった)。
+
+`slack()`/`edge_cap` を `bond_relay_cap` (純粋な結合次数余剰のみ、
+H・電荷を含まない) と `tgroup_neutral_valence`/`is_tgroup_endpoint`
+(本物の `neutral_valence` ゲート) に分離して実装。単純に `edge_cap`
+から H/電荷寄与を除いただけでは 153→258 まで regress した (実二重結合
+を持たない純粋な H 供与体 root——ピラゾール型 N-H 等——が中継容量ゼロ
+になり 1 ホップ union が常にブロックされてしまうため) が、原因を
+特定し「1 ホップ union は edge_cap を必要としない (既に
+is_genuine_donor/ring_edge_admission_ok/shares_alternating_ring で
+十分ゲートされている)」ことに気づいて 2 ホップ探索側だけに
+`edge_cap`/`bond_relay_cap` を残すことで解決、153→152 まで改善
+(`other` バケットが 2→1 に減少)。
+
+**I111 (`hub_allowed_endpoints_bns` のハブ辺容量を本物の式に置換)**:
+`hub_allowed_endpoints_bns` のハブ辺 (「この原子が群のために H を
+出し入れできるか」) も同じ簡略化 (`donor_h = num_H + (電荷<0?1:0)`)
+を使っていた——`CreateTGroupInBnStruct` の本物の
+`edge_cap = neutral_valence - num_bonds` (`neutral_valence==3` かつ
+`num_bonds>1` なら +1 補正——`-NH2(+)- => -N=` を許すため)、
+`edge_flow = min(num_H, edge_cap)` に置換。直接検証 (一時テストケース、
+コミットには含めず): I101 で発見したスルホキシド-プリン環偽陽性
+(候補集合 `[3,6,10,21]`) が `hub_allowed_endpoints_bns` レベルで
+正しく `false` を返すようになったことを確認 (旧: 誤って `true`)。
+一方リボフラビン型ケース (`via_more` の「大域 mu 近似」問題) は
+このケースでは依然未解決——容量モデルの精度不足ではなく検索アルゴリズム
+自体の限界であることが改めて裏付けられた。コーパス件数は 152 のまま
+不変 (この特定パターンは既に I105/I106 の chalcogen チェックで候補
+生成段階から弾かれており、`hub_allowed_endpoints_bns` に到達する前に
+別の場所で解決済みだったため——容量モデル自体は他の未知の経路で到達
+する同種のケースに対しては引き続き正しく動作するようになった)。
+
+**重要な新知見: `hub_allowed_endpoints_bns` は実 InChI に直接対応する
+関数を持たない設計**。`bExistsAltPath` (`ichi_bns.c:8393`) を読んだ
+ところ、real InChI の実際のアーキテクチャは「`FindAccessibleEndPoints`
+が候補ペアそれぞれに対して直接 `bExistsAnyAltPath` を呼び、到達可能な
+ペアだけを推移的に等価類としてマージすることで t-group を**構築する**」
+——候補生成と候補確認が同一のパス (ペアごとの到達性テスト) で一体化
+しており、molrs の `mobile_groups_bns` (候補生成、局所 star + 1/2 ホップ
+union) → `hub_allowed_endpoints_bns` (候補確認、Fewer/More/Gain
+ヒューリスティック) という 2 段構成に対応する分離された「確認フェーズ」
+関数は real InChI には存在しない。`hub_allowed_endpoints_bns` は
+I90-I92 で独自に設計された、real InChI に忠実な移植ではなく independent
+な近似だったと判明。
+
+これを検証するため、`hub_allowed_endpoints_bns` を完全にバイパス
+(全候補を無条件に許可) する実験を行ったところ、152→170 まで悪化
+(over 89→109、under 62→60) ——つまり `hub_allowed_endpoints_bns` は
+不完全ながら正味プラスの仕事をしており、単純に削除すればよいものでは
+ない。ただし `bExistsAltPath` は `bSetBnsToCheckAltPath` という
+局所的な (対象の 2 頂点だけに焦点を当てた) 一時的ネットワーク変更＋
+探索＋復元という構造を使っており、`hub_allowed_endpoints_bns` の
+現行の「分子全体の `mu` を計算し、容量を 1 減らして再計算し比較する」
+という大域集計アプローチとは全く違う——これはまさに I108 で 2 回
+失敗した「局所指標を試す」アプローチが、`bSetBnsToCheckAltPath` の
+本物の実装を読まずに当てずっぽうで再現しようとしていたことの裏付け
+でもある。
+
+**現状**: `bns_diff_corpus` 不一致 152/18,563 (0.82%)、内訳
+over=89・under=62・other=1。`cargo test --release` (全ゲート含む)
+無変化・全通過。本番コード完全無変更。
+
+**次に着手するなら (次セッションの本命候補)**: `bSetBnsToCheckAltPath`
+(`ichi_bns.c`、まだ未読) を精読し、`hub_allowed_endpoints_bns` の
+Fewer/More/Gain ヒューリスティックを、molrs 既存の `bns::check_reachable`
+(I95 で健全性検証済み、局所的な一時辺追加＋探索＋復元というまさに
+同じ構造を既に持つ) を土台にした、本物にもっと近い局所テストへ置き換える
+——`hub_allowed_endpoints_bns` の「群全体の大域 mu」アプローチを丸ごと
+`bSetBnsToCheckAltPath` 風の局所テストへ差し替える設計変更になる見込み。
+この方向がリボフラビン型の via_more 偽陽性を解消できるかが最大の焦点。
