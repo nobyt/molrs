@@ -5556,3 +5556,45 @@ other=12→0)。other バケットが完全に解消。新たに発生した und
 99.7% 近い削減。`cargo test --release` フルゲート実行済み、全パス
 (コアライブラリ・corpus/functional_group_compat/name_compat 統合
 テスト全て ok)。production 完全無変更。
+
+# 追記: I121 — 残り under 10 件のうち pyridone 型 (環外カルボニル O へ
+# の 1,5-シフト) を試みるも、ratio 1:1 で regress・revert
+
+`CC(C)(C)C1=CNC=C(C1=O)C(C)(C)C` (2,6-ジ tert-ブチル-4-ピリドン) を
+トレース: `seeds=[]` (star パターンにも掛からない)、root=N6 (環内 N-H)
+→x=C7(単結合)→y=C8(二重結合)→z=C9(単結合)→cand=O10 (環外カルボニル、
+実二重結合) という 1,5-シフト形の経路だが、`cand`=O10 は環外原子
+(`ring_membership[10]` が空) のため、`xyz_ring_ok` の「x,y,z,cand が
+全員同一環」要求を満たせず恒久的にブロックされていた——アクリドンの
+ビニロガスアミド (環 C から環外 C=O へ) と全く同型のパターン。
+
+`xyz_ring_ok` を「`cand` の環メンバーシップが空なら同一環要求を免除」
+という形に緩和して `bns_diff_corpus` を実行したところ、over=0→9・
+under=10→1 (合計は同じ 10 のまま) ——pyridone 型は直ったが、代わりに
+無関係なキノン型 (`CC(C)NC1=C(C(=O)C(=C(C1=O)Cl)NC(C)C)Cl` 等、環外の
+イソプロピルアミノ置換基 N-H が、離れた環の別のカルボニルまで誤って
+橋渡しされる) が新たに 9 件過剰結合するようになった。修正 9 件:新規
+破壊 9 件で比率 1.0——I99 の revert 基準 (0.56) を大きく超えるため
+即 revert。
+
+**根本原因の仮説 (未検証)**: pyridone 例では root(N6) 自身が x,y,z と
+**同じ環のメンバー**(環内アミド N-H) だが、キノン誤検出例では root
+(イソプロピルアミノ N) は**環外の置換基**——「root も x,y,z と同一環に
+属することを追加要求する」という案を検討したが、これは I117 が本来
+救いたかった「root は環外・x,y,z,cand が環内」という多くの正当な
+ケース (フロキサン/ナフチリジン修正で kept にした元のパターン自体)
+まで巻き添えで破壊する可能性が高いと判断し、未実装のまま保留 (試すなら
+`bns_diff_corpus` で必ず確認すること)。この「環外カルボニルへの
+1,5-シフト」の可否は、単純なトポロジー条件だけでは判別できない可能性
+が高く、`hub_allowed_endpoints_bns` の via_more/via_fewer 同様、C 源
+コードの `bExistsAnyAltPath`/`FindAccessibleEndPoints` の実際の到達可能性
+判定を読まないと正しい判別条件が分からない可能性がある。
+
+**現状 (変化なし)**: `bns_diff_corpus` は **10/18,563 (0.054%)**
+(over=0/under=10/other=0)。`git status` clean、production 完全無変更。
+残り 10 件は全て under (候補生成側の見逃し)。この 2 回の revert
+(I118, I121) は同じ症状パターン——「効果:副作用 比率が悪い」——を
+示しており、これ以上の局所パッチ探索より、C 源コードの
+`FindAccessibleEndPoints`/`bExistsAnyAltPath` を正面から読んで
+`mobile_groups_bns` の 1,5-シフト機構全体を作り直す方が筋が良い
+可能性が高い (次セッションへの推奨)。
