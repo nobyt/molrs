@@ -1965,6 +1965,20 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
         n_h_of(g, atom) >= 1
             || (g.atoms[atom].formal_charge < 0 && !is_locked_zwitterion_neg(g, atom))
     };
+    // I103: `is_genuine_donor` だけでは不十分——ピリダジノン型ラクタム
+    // (`...C(=O)NN=C1...`) の環内 N-H は、既に `seed_groups` 自身の
+    // アミド型スター (`seeds` に `[O,N]` として登録済み、centerpoint は
+    // 隣接するカルボニル C) で「真の」互変異性相手 (カルボニル O) を
+    // 確保している——この N-H が 1 ホップ union でさらに環内の隣接 N
+    // (無関係な N=C の N、真の相手ではない) にまで拡大してしまうのは、
+    // seed_groups がすでに正しい答えを出しているのに 1 ホップ union が
+    // 別の誤った経路を追加している状態。ピラゾールの N-H は逆に
+    // `seed_groups` のどのスターにも登録されない (アミド/カルボニル型の
+    // 局所パターンが存在しないため) — root が「未だ `seeds` に登録され
+    // ていない (=まだ確立された相手を持たない) 孤立供与体」である場合に
+    // だけ 1 ホップ union を許可する。
+    let seeded_atoms: std::collections::HashSet<usize> =
+        seeds.iter().flat_map(|grp| grp.iter().copied()).collect();
     let mut ring_membership: Vec<Vec<usize>> = vec![Vec::new(); n];
     for (ri, ring) in g.ring_atom_sets.iter().enumerate() {
         for &a in ring {
@@ -2008,6 +2022,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                     continue;
                 }
                 if is_genuine_donor(root)
+                    && !seeded_atoms.contains(&root)
                     && heteroatoms.contains(&c)
                     && is_acidic_or_neutral_chalcogen(c)
                     && !excluded.contains(&c)
