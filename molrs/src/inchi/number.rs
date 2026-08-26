@@ -2036,6 +2036,26 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                         changed = true;
                     }
                 }
+                // I105: 実 InChI の `MarkTautomerGroups` (`ichitaut.c:4424`)
+                // は探索を「開始」できる原子の条件として、centerpoint への
+                // 辺が**実二重結合** (`BOND_DOUBLE`/`BOND_ALTERN`/
+                // `BOND_TAUTOM`) であることを要求する——`edge_cap` の
+                // ような容量ベースの判定ではない (2 ホップ目
+                // centerpoint→cand は単結合でもよい、`nGetEndpointInfo`
+                // の donor/acceptor 両対応と同じなのでここでは変更しない)。
+                // この違いが実際に問題になる例: `Ar-C(=S)-NH-NH-NH-
+                // C(=O)-Py` のようなトリアザン連結鎖で、鎖中央の N (自分
+                // 自身の H から来る容量だけを持ち実二重結合は一切ない) が
+                // 「センターポイント」として使われ、無関係な 2 つの
+                // タウトマー系 (チオアミド・アミド) を誤って橋渡しして
+                // しまうケースを発見 (`bns_diff_corpus` の other バケット)。
+                // I97 では同じ制約を試して他の理由 (スルホンアミド偽陽性)
+                // で regress したが、その原因は I98 のカルコゲン分類で
+                // 既に別途解消済みなので再挑戦する。
+                let bo_root_c = kekule.get(&(root.min(c), root.max(c))).copied().unwrap_or(1.0);
+                if bo_root_c < 1.999 {
+                    continue;
+                }
                 for &cand in &g.adjacency[c] {
                     if cand == root
                         || !heteroatoms.contains(&cand)
