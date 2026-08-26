@@ -1814,28 +1814,49 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
     // sp3 の C-H 結合はこれで容量 0 のままになり、意図しない脂肪族鎖越しの
     // 橋渡しを防ぐ。
     //
-    // 可動 H・負電荷そのものの容量は、実 InChI では別の仮想 t-group 頂点
-    // (`CreateTGroupInBnStruct`) が担う。M2 では汎用の t-group 頂点機構を
-    // まだ移植しておらず、`seed_groups` が既に正しく検出しているヘテロ
-    // 原子の H 数・負電荷をこの原子自身の頂点容量に直接足し込む簡略化で
-    // 代替する — 過剰に許可した接続は後段の `taut_shift_ok`・
-    // `hub_allowed_endpoints` が引き続きフィルタする。
-    let slack = |atom: usize| -> i32 {
+    // I110 (アーキテクチャ再設計): 実 InChI の `CreateTGroupInBnStruct`
+    // (`ichi_bns.c:3813`) を読んで判明した通り、分子の結合辺の容量
+    // (`MAX_AT_FLOW = chem_bonds_valence - valence`、二重結合の付け替え
+    // 余地) と、原子自身の H・負電荷の容量 (仮想 t-group 頂点への専用辺、
+    // `neutral_valence = chem_bonds_valence + num_H - charge` に基づく別
+    // 計算式) は、実装上**完全に別のもの**——結合辺には H/電荷の寄与を
+    // 一切含めない。I96 の `slack()` はこの 2 つを 1 つの数値に混ぜて
+    // いたため、"センターポイント (中継専用、H を持たない C 等) の容量を
+    // 借りて実は無関係な原子の H が動いたように見える" 種類のバグを
+    // 何度も個別のアドホックな条件 (I98/I100/I101/I105/I106) で後追い
+    // する羽目になっていた。ここでは 2 つを分離する。
+    //
+    // (1) `bond_relay_cap`: 結合辺 (root-centerpoint・centerpoint-cand の
+    // 中継能力) の容量 = 純粋な二重結合の余剰のみ (H・電荷は含めない)。
+    let bond_relay_cap = |atom: usize| -> i32 {
         let heavy_degree = g.adjacency[atom]
             .iter()
             .filter(|&&nb| g.atoms[nb].symbol != "H")
             .count() as f64;
         let bond_order_sum = chem_bonds_valence(g, &kekule, atom);
-        let excess_multiple_bond = (bond_order_sum - heavy_degree).round() as i32;
-        let donor_extra = if is_hetero(g.atoms[atom].symbol.as_str()) {
-            n_h_of(g, atom) as i32
-                + i32::from(g.atoms[atom].formal_charge < 0 && !is_locked_zwitterion_neg(g, atom))
-        } else {
-            0
-        };
-        (excess_multiple_bond + donor_extra).max(0)
+        ((bond_order_sum - heavy_degree).round() as i32).max(0)
     };
-    let edge_cap = |u: usize, v: usize| -> i32 { slack(u).min(slack(v)).min(2) };
+    let edge_cap =
+        |u: usize, v: usize| -> i32 { bond_relay_cap(u).min(bond_relay_cap(v)).min(2) };
+    // (2) `tgroup_neutral_valence`: 原子自身が t-group エンドポイントとして
+    // 適格かどうかを決める実 InChI の実際のゲート——`neutral_valence`
+    // (中性形に戻したときの原子価) が O/S/Se/Te なら厳密に 2、N なら
+    // 厳密に 3 でなければ、その原子には t-group 辺が一切作られない
+    // (どんな容量があっても無資格)。これは `is_acidic_or_neutral_chalcogen`
+    // (I98) や `is_endpoint_eligible` (I101 の次数チェック) が個別に
+    // 近似しようとしていたものの、本物の統一された判定式。
+    let tgroup_neutral_valence = |atom: usize| -> i32 {
+        let cbv = chem_bonds_valence(g, &kekule, atom);
+        let n_h = n_h_of(g, atom) as f64;
+        let charge = f64::from(g.atoms[atom].formal_charge);
+        (cbv + n_h - charge).round() as i32
+    };
+    let is_tgroup_endpoint = |atom: usize| -> bool {
+        if !is_hetero(g.atoms[atom].symbol.as_str()) {
+            return false;
+        }
+        matches!(tgroup_neutral_valence(atom), 2 | 3)
+    };
 
     let mut uf = UnionFind::new(n);
     let mut members: std::collections::HashSet<usize> = std::collections::HashSet::new();
@@ -2010,7 +2031,12 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
     if std::env::var("DBG_M2").is_ok() {
         eprintln!("  seeds={seeds:?} excluded={excluded:?} roots={roots:?} heteroatoms={heteroatoms:?}");
         for &a in &heavy {
-            eprintln!("    atom {a} sym={} slack={}", g.atoms[a].symbol, slack(a));
+            eprintln!(
+                "    atom {a} sym={} bond_relay_cap={} tgroup_nv={}",
+                g.atoms[a].symbol,
+                bond_relay_cap(a),
+                tgroup_neutral_valence(a)
+            );
         }
     }
     loop {
@@ -2018,12 +2044,23 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
         let sources: Vec<usize> = members.iter().copied().collect();
         for &root in &sources {
             for &c in &g.adjacency[root] {
-                if g.atoms[c].symbol == "H" || edge_cap(root, c) < 1 {
+                if g.atoms[c].symbol == "H" {
                     continue;
                 }
+                // I110: `edge_cap(root, c) < 1` はここでは要求しない——
+                // `bond_relay_cap` (旧 `slack`) から H/電荷の寄与を除いた
+                // ため、実二重結合を持たない純粋な H 供与体の root
+                // (ピラゾール型 N-H 等) が中継容量ゼロになり、1 ホップ
+                // union が常にブロックされてしまっていた
+                // (`bns_diff_corpus` で 153→258 に regress、原因を特定し
+                // 修正)。1 ホップ union は `is_genuine_donor`/
+                // `ring_edge_admission_ok`/`shares_alternating_ring` で
+                // 既に十分ゲートされている。2 ホップ探索側は下の I105 の
+                // 実二重結合チェック (`bo_root_c==2.0`) が `edge_cap`
+                // より厳格な代替になっている。
                 if is_genuine_donor(root)
                     && !seeded_atoms.contains(&root)
-                    && heteroatoms.contains(&c)
+                    && is_tgroup_endpoint(c)
                     && is_acidic_or_neutral_chalcogen(c)
                     && !excluded.contains(&c)
                     && uf.find(root) != uf.find(c)
@@ -2069,7 +2106,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                 }
                 for &cand in &g.adjacency[c] {
                     if cand == root
-                        || !heteroatoms.contains(&cand)
+                        || !is_tgroup_endpoint(cand)
                         || uf.find(root) == uf.find(cand)
                         || edge_cap(c, cand) < 1
                         || !is_acidic_or_neutral_chalcogen(cand)
