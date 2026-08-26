@@ -2144,6 +2144,7 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                         || edge_cap(c, cand) < 1
                         || !is_acidic_or_neutral_chalcogen(cand)
                         || excluded.contains(&cand)
+                        || is_locked_zwitterion_neg(g, cand)
                     {
                         continue;
                     }
