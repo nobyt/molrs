@@ -2056,6 +2056,17 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                 if bo_root_c < 1.999 {
                     continue;
                 }
+                // I106: I98 のカルコゲン分類 (`ATT_ACIDIC_CO`/`ATT_OTHER_ZO`)
+                // は `cand` 側にしか適用していなかったが、`root` が自身の
+                // 実二重結合で探索を開始する場合も対称的に同じ判定が必要
+                // ——ホスホン酸 `P(=O)(OH)(OH)` の P=O 酸素は、上の
+                // 「root→centerpoint は実二重結合」チェックを自身の P=O で
+                // 満たしてしまい、P を経由して無関係なグアニジン窒素まで
+                // 橋渡ししてしまう実例を発見 (`bns_diff_corpus` の残り
+                // other バケット)。
+                if !is_acidic_or_neutral_chalcogen(root) {
+                    continue;
+                }
                 for &cand in &g.adjacency[c] {
                     if cand == root
                         || !heteroatoms.contains(&cand)
