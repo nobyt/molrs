@@ -2198,14 +2198,29 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                             // される (I121 で `cand` の環要求を単純に
                             // 免除しただけの初回試行は、この区別がなく
                             // 壊滅的に regress した)。
+                            // I123: `cand` が既に `seeds` (star パターンで
+                            // 独自に確立済みのタウトマー相手) のメンバー
+                            // である場合、root がその環のメンバーで
+                            // なくても union-find の推移性で正しい
+                            // (`seed_groups` 自身が既に検証済みの [10,12]
+                            // のような相手に「もう1つの環外供与体」が
+                            // 繋がる形なので、無根拠な長距離推測ではない
+                            // ——furobenzoxindole 型オキシインドール、
+                            // under バケットで発見)。
                             let xyz_ring_ok = |cand: usize| -> bool {
                                 if ring_membership[cand].is_empty() {
-                                    ring_membership[root].iter().any(|r| {
+                                    let root_shares_ring = ring_membership[root].iter().any(|r| {
                                         alternating_rings.contains(r)
                                             && ring_membership[x].contains(r)
                                             && ring_membership[y].contains(r)
                                             && ring_membership[z].contains(r)
-                                    })
+                                    });
+                                    let xyz_share_ring = ring_membership[x].iter().any(|r| {
+                                        alternating_rings.contains(r)
+                                            && ring_membership[y].contains(r)
+                                            && ring_membership[z].contains(r)
+                                    });
+                                    root_shares_ring || (seeded_atoms.contains(&cand) && xyz_share_ring)
                                 } else {
                                     ring_membership[x].iter().any(|r| {
                                         alternating_rings.contains(r)
