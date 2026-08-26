@@ -5440,3 +5440,119 @@ root(環外原子)自身が centerpoint (x) に対して実二重結合を持つ
 の `mobile_groups`/`tautomer_group_members` を全く変更していないことを
 再確認し、`pubchem_gate` (実 InChI との比較、bns_diff_corpus とは別の
 指標) で最終検証することを推奨。
+
+# 追記: I118 — under 1 件 (isatin ビシナル・ジケトン) の 3 ホップ拡張、
+# 効果ゼロ・副作用のみで revert (21→23、比率∞)
+
+残り under 9 件のうち唯一トレース済みだった isatin 型
+(`CC(C)CC(C)N(C)C1=CC2=C(C=C1)C(=O)C(=O)N2`、環内の 2 番目の
+カルボニル O (atom15) が拾えない) を狙い、`mobile_groups_bns` の
+root→centerpoint (実二重結合済みゲート) の内側に
+root(O)=c(カルボニル C)-c2(隣接 C, 単結合)=cand(O) という明示的な
+3 ホップ探索を追加 (I105 の「root→centerpoint は実二重結合」を
+c→c2→cand にも 1 段延長する形)。
+
+`DBG_M2` トレースで確認: 候補 c2=14 (正しい隣接カルボニル炭素) は
+正しく見つかり、cand=15 も `is_tgroup_endpoint`/`edge_cap`/
+`is_acidic_or_neutral_chalcogen`/`excluded`/`is_locked_zwitterion_neg`
+の全ゲートを通過したが、最後の `taut_shift_ok(g, &kekule, root, cand)`
+が常に false を返して union が発生しなかった——root と cand の距離は
+3 結合 (「1,4」型) で、`taut_shift_ok` が認識するのは 1,2 (隣接)・
+1,3 (共通中心原子)・1,5 (環内 3 中間原子) の 3 パターンのみ。1,4 は
+どのパターンにも該当しないため、恒久的に false になる (isatin の
+2 つのカルボニルが縮環していない今回の置換体では、taut_shift_ok の
+既存パターンで正当化できる化学的根拠がそもそも存在しない——実 InChI
+はこれを個別の「シフト」としてではなく、BNS フローのグラフ到達可能性
+として判定しており、`taut_shift_ok` のようなパターンマッチとは
+根本的に異なるメカニズム)。
+
+一方で、この 3 ホップ探索自体は (isatin では効果ゼロだったにも
+関わらず) 他の 2 分子で誤って新しい union を発生させ、other バケットが
+12→14 に悪化した (21→23 total)。効果ゼロ・副作用のみなので即座に
+revert。
+
+**教訓**: `taut_shift_ok` が false を返す距離の候補まで探索を延長
+しても、最後の `taut_shift_ok` 呼び出しが常にブロックする以上、
+探索の到達範囲を広げるだけでは何も直らない——同時に到達範囲拡大
+自体が (無関係な分子で) 新しい誤検出面を作ってしまう。この特定の
+isatin パターンを直すには `taut_shift_ok` 自体に新しい「1,4 型
+(root=c-c2=cand, c-c2 は単結合)」パターンを追加する必要があるが、
+`taut_shift_ok` は `mobile_groups`/`mobile_groups_bns` 両方が共有する
+関数であり、production 側の挙動を変えずに新パターンを追加できるか
+(= production で意図せず新しい誤併合を起こさないか) を慎重に検証
+しない限り触れられない——1 件の under 修正のためのリスクとしては
+現時点で見合わないため保留。
+
+**現状 (変化なし)**: `bns_diff_corpus` は **21/18,563 (0.11%)**、
+over=0/under=9/other=12。`git status` clean、production 完全無変更。
+
+# 追記: I119 — 1,5-シフト先頭辺 root→x への実二重結合要求、壊滅的
+# regress で即revert (21→61, under 9→61・other 12→0)
+
+I118 の追記で提案した「root→x (1,5-シフトの最初の一歩) にも I105 と
+同じ実二重結合必須原則を適用する」を素直に実装 (`mobile_groups_bns`
+の I117 ブロック、`for &x in &g.adjacency[root]` の直後に
+`bo_root_x < 1.999 { continue; }` を追加) して `bns_diff_corpus` を
+流したところ、21→61 (under 9→61・other 12→0) という壊滅的な regress。
+比率で言えば「新たに壊した 52 件 : 直った他の効果 0 件」——事実上
+I117 の 1,5-シフト機構そのものを丸ごと無効化してしまったに等しい。
+
+**原因の再解釈**: root は `is_genuine_donor` (H を持つ供与体原子、
+典型的にはラクタム/アミドの N-H や芳香族 N-H) であり、その定義上
+root 自身は H を 1 個以上持つ供与体——**実二重結合を持つのは root
+自身ではなく、centerpoint 側 (x やその先) が典型**。2 ホップ探索
+(I105) の「root→centerpoint 実二重結合」チェックは root が
+**受容体側**(カルコゲン O 等、酸性/中性カルコゲン分類を経て「二重
+結合パートナー」を持つ) の場合の話であり、1,5-シフトの root は
+**供与体側**(N-H 等) で構造的に非対称——同じ「root→x 実二重結合」
+という表現でも、2 ホップ探索の root (受容体) と 1,5-シフトの root
+(供与体) では全く異なる原子種を指しており、I105 の原則をそのまま
+転用できる関係にはなかった。誤った類推だったと判明。
+
+**教訓**: プラン文書に書いた「次に試すとよさそうな案」であっても、
+実装前に「その原則が適用される root の役割 (受容体 vs 供与体) が
+今回のケースと同じか」を再確認してから着手すべきだった。尿素/
+ピラゾール型の誤併合 (残り other 12 件) の真の判別条件は依然未解決
+——別の切り口 (例: z→cand の結合次数、または root 側ではなく y-z 間
+のプッシュプル共役の有無) を今後検討する必要がある。
+
+**現状 (変化なし)**: `bns_diff_corpus` は **21/18,563 (0.11%)**、
+over=0/under=9/other=12。`git status` clean、production 完全無変更。
+
+# 追記: I120 — z→cand の実二重結合要求で other 12 件を全滅、21→10
+# (0.11%→0.054%) まで到達
+
+I119 の誤った類推 (root→x に実二重結合要求) の反省を踏まえ、今度は
+逆方向——1,5-シフト連鎖の**末端**の辺 (z→cand) に注目した。シフト
+モデルを図式化すると root(単)-x(=y 二重)-y-(z 単)-z(=cand 二重)-cand
+という「現在の」Kekule 構造を前提に、H が root→cand へ移動すると同時に
+二重結合が root=x・y=z・cand-z(単) へと 1 マスずつシフトする、という
+向き——つまり **z→cand は「シフト前」時点で実二重結合でなければ
+ならない** (シフト後にそこが単結合になり cand が H を受け取る)。
+
+尿素/ピラゾール誤併合の実例 (`CC(CC(=O)O)(CNC(=O)NC1=CNN=C1)O`) を
+アトム単位で追跡: root=10 (尿素外側 N-H) → x=11 (ピラゾール環 C, 単
+結合) → y=12 (二重結合) → z=13 (ピラゾール環 N) → cand=14 (ピラゾール
+環のもう一方の N)。z=13→cand=14 の結合は **単結合** (N13-N14、ピラゾール
+自身の 1,2-シフト境界そのもの、production でも独立した `[13, 14]` 群と
+して扱われている) ——シフト前の二重結合位置ではないので、この経路は
+そもそも無効。対照的に、既存の正当な 1,5-シフト例 (アクリドンの
+ビニロガスアミド `mobile_h_acridone_vinylogous_amide` 等) では終端は
+環外カルボニル `C=O` の実二重結合。
+
+`mobile_groups_bns` の I117 ブロック (`for &cand in &g.adjacency[z]`)
+に `bo_z_cand = kekule[(z,cand)]; if bo_z_cand < 1.999 { continue; }`
+を追加するだけの 1 行修正 (`is_acidic_or_neutral_chalcogen(cand)` の
+既存チェックの直後)。
+
+結果: `bns_diff_corpus` **21→10** (over=0→0・under=9→10・
+other=12→0)。other バケットが完全に解消。新たに発生した under 1 件
+(`CCC1=C(C2=CC3=C(C=C2NC1=O)OCO3)O`, `old=[([10, 12, 16], 2, 0)]` →
+`new=[([10, 12], 1, 0)]`) との比率は 1:12≈0.08——I99 の revert 基準
+(0.56) を大きく下回り、良好な比率なので kept。
+
+**現状**: `bns_diff_corpus` は **10/18,563 (0.054%)**
+(over=0/under=10/other=0)。本セッション開始時 (I96, 16.2%) から
+99.7% 近い削減。`cargo test --release` フルゲート実行済み、全パス
+(コアライブラリ・corpus/functional_group_compat/name_compat 統合
+テスト全て ok)。production 完全無変更。

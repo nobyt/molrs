@@ -2206,6 +2206,22 @@ pub(crate) fn mobile_groups_bns(g: &MoleculeGraph) -> Vec<(Vec<usize>, u8, u8)> 
                                 {
                                     continue;
                                 }
+                                // I119 (再挑戦): 1,5-シフトは root→x(単)→
+                                // y(二重)→z(単)→cand(二重) という交互結合の
+                                // 「現在の」Kekule 構造を前提とする——z→cand
+                                // が現時点で実二重結合であることを要求する
+                                // (シフト後にそこが単結合になり cand が H を
+                                // 受け取る、という向き)。尿素外側 N-H から
+                                // ピラゾール環を半周し、無関係な N-N 単結合
+                                // (ピラゾール自身の 1,2-シフト境界) の先の N
+                                // まで誤到達していたのが原因——z-cand が
+                                // 単結合の経路はそもそも「shift 前の二重結合
+                                // 位置」ではないので無効。
+                                let bo_z_cand =
+                                    kekule.get(&(z.min(cand), z.max(cand))).copied().unwrap_or(1.0);
+                                if bo_z_cand < 1.999 {
+                                    continue;
+                                }
                                 if taut_shift_ok(g, &kekule, root, cand) {
                                     uf.union(root, cand);
                                     if members.insert(cand) {
