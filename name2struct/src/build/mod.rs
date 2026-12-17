@@ -2057,6 +2057,19 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
+    // 置換基が 1 つのベンゼンにロカント 2 以上 (`2-heptynylbenzene`) はない: ロカントは置換基のもの
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "benzene") && suffixes.is_empty() {
+        let subs: Vec<&PrefixAst> = s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Subst(_))).collect();
+        // 鎖の不飽和の位置として読めるとき (`2-heptynyl` = hept-2-yn-1-yl) だけ
+        let unsat_chain = |p: &PrefixAst| {
+            let l: u32 = p.locants[0].text.parse().unwrap_or(0);
+            matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if l >= 2 && l < n) && !x.parent.unsat.is_empty() && x.parent.unsat.iter().all(|u| u.locants.is_empty()))
+        };
+        if subs.len() == 1 && subs[0].mult == 1 && subs[0].locants.len() == 1 && subs[0].locants[0].text != "1" && unsat_chain(subs[0]) {
+            return Err(BuildError::Locant("single substituent on benzene with locant other than 1".into()));
+        }
+    }
+
     // 置換基の接頭語
     for pre in &s.prefixes {
         let PrefixBody::Subst(sub_ast) = &pre.body else { continue };
@@ -2074,6 +2087,24 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
         }
         let need: u8 = sub.attach.iter().map(|x| x.1).sum();
+        // CAS `Oxamide, ...dithio-`: 位置なしの thio は =O を =S に置き換える
+        let bare_thio = matches!(&sub_ast.parent.kind, ParentKind::Group(d) if d.names[0] == "thio") && sub_ast.prefixes.is_empty();
+        if pre.locants.is_empty() && bare_thio {
+            let oxo: Vec<usize> = (0..f.atoms.len())
+                .filter(|&o| {
+                    f.atoms[o].elem == "O" && f.atoms[o].charge == 0 && f.neighbors(o).len() == 1 && {
+                        let c = f.neighbors(o)[0];
+                        f.atoms[c].elem == "C" && f.bond_order(c, o) == 2
+                    }
+                })
+                .collect();
+            if oxo.len() >= pre.mult as usize {
+                for &o in oxo.iter().take(pre.mult as usize) {
+                    f.atoms[o].elem = "S".into();
+                }
+                continue;
+            }
+        }
         if pre.locants.is_empty() {
             if n_capable(&f, need) > 1 {
                 ctx.feature(
@@ -2102,7 +2133,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     let el = f.atoms[a].elem.clone();
                     let mut ox = BAtom::new("O");
                     if el == "N" {
-                        f.atoms[a].charge += 1;
+                        // `1-oxidopiperidin-4-yl` (NH の H を置き換える) は N を中性のまま
+                        if f.free_valence_strict(a) < 1 {
+                            f.atoms[a].charge += 1;
+                        }
                         ox.charge = -1;
                         let o = f.add_atom(ox);
                         f.add_bond(a, o, 1);
@@ -2309,6 +2343,9 @@ fn apply_suffix(
                     // `methanide`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
                     if cands.len() == 1 { Some(cands[0]) } else { None }
+                } else if def.attach_order.is_some() && def.groups.is_empty() {
+                    // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
+                    pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))
                 } else {
                     pick_default_excluding(f, need, &atoms)
                 };
@@ -2406,6 +2443,25 @@ fn apply_suffix(
         }
     }
     Ok(())
+}
+
+fn pick_yl_lowest(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
+    let want: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.wants_double(a)).collect();
+    for a in default_order(f) {
+        if taken.contains(&a) {
+            continue;
+        }
+        if f.free_valence_strict(a) >= need {
+            return Some(a);
+        }
+        if f.atoms[a].mancude && f.wants_double(a) && f.free_valence(a) >= need {
+            let rest: Vec<usize> = want.iter().copied().filter(|&x| x != a).collect();
+            if f.perfect_matching(&want).is_none() && f.perfect_matching(&rest).is_some() {
+                return Some(a);
+            }
+        }
+    }
+    None
 }
 
 fn pick_default_excluding(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {

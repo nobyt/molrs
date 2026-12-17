@@ -89,6 +89,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["sulfanyl"], "S", Some("S"), sets::MODERN, Spelling),
     g(&["mercapto"], "S", Some("S"), sets::OLD, Spelling),
     g(&["thio"], "S", Some("S"), sets::OLD, Spelling),
+    g(&["thionitroso"], "N=S", None, ALL, Plain),
     g(&["seleno"], "[Se]", Some("Se"), sets::OLD, Spelling),
     g(&["oxy"], "O", Some("O"), ALL, Plain),
     g(&["sulfonyl"], "S(=O)=O", None, ALL, Plain),

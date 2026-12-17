@@ -291,7 +291,7 @@ impl Frag {
     }
 
     /// `want` の原子どうしを mancude 結合で完全マッチングする (バックトラック)。
-    fn perfect_matching(&self, want: &[usize]) -> Option<Vec<(usize, usize)>> {
+    pub fn perfect_matching(&self, want: &[usize]) -> Option<Vec<(usize, usize)>> {
         if want.len() % 2 == 1 {
             return None;
         }
