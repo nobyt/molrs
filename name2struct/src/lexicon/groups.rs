@@ -135,6 +135,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["phenyl"], "c1ccccc1", Some("1 2 3 4 5 6"), ALL, Plain),
     // CAS の鎖の位置 `alpha-methylbenzyl`, `alpha,alpha-dimethylphenethyl`
     g(&["benzyl"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
+    // `salicyl alcohol` = 2-hydroxybenzyl alcohol
+    g(&["salicyl"], "Cc1c(O)cccc1", Some("alpha 1 2 - 3 4 5 6"), sets::OLD, Retained),
     g2(&["benzylidene", "benzyliden"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),

@@ -1966,6 +1966,14 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 {
             continue;
         }
+        // `ethylmethylamino` は ethyl(methyl)amino: 鎖のアルキルを鎖のアルキルに入れ子にすると
+        // ただの長い鎖になり、その名前は使われない
+        let plain_chain = |p: &PrefixAst| {
+            matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty() && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"])
+        };
+        if !bracketed && ps[c - 1].locants.is_empty() && plain_chain(&ps[c - 1]) && plain_chain(&ps[c]) && ps[c].locants.is_empty() {
+            continue;
+        }
         let mut k = 1;
         while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) {
             k += 1;

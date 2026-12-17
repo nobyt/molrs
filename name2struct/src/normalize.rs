@@ -137,12 +137,15 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkoxy_contraction(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
+    n = paired_class_groups(n);
     n = spirobi(n);
+    n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = alkyl_style_prefixes(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = uninvert(n);
+    n = cas_after_uninvert(n);
     n = omp_locants(n);
     n = peptides(n);
     n = amino_acid_config(n);
@@ -303,6 +306,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
         ("benzooxazol", "benzoxazol", false, false, ""),
+        ("ylazo)", "yldiazenyl)", false, false, ""),
+        ("ylazo]", "yldiazenyl]", false, false, ""),
+        ("ylazo-", "yldiazenyl-", false, false, ""),
+        ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
         ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
         ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
@@ -429,6 +436,93 @@ fn alkoxy_contraction(n: Normalized) -> Normalized {
         return n;
     }
     pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の索引の版 `(9CI)`, `(8CI)` を落とす。
+fn drop_cas_index(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut pieces = Vec::new();
+    let mut last = 0;
+    for ci in ["(9CI)", "(8CI)", "(7CI)", "(6CI)", "(5CI)"] {
+        if let Some(k) = t.find(ci) {
+            let start = if k > 0 && t.as_bytes()[k - 1] == b' ' { k - 1 } else { k };
+            if start >= last {
+                pieces.push(Piece::Src(last..start));
+                last = k + ci.len();
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 倒置を戻した後の CAS の形: 後ろに置いた `(3R,4R)-rel-` を前へ、`hydrochloride (1:2)` を
+/// `dihydrochloride` に、`...dimethylPropylamine` (頭の語) を `propan-1-amine` にする。
+fn cas_after_uninvert(mut n: Normalized) -> Normalized {
+    // `(3R,4R)-rel-3-methyl...` → `rel-(3R,4R)-3-methyl...`
+    {
+        let t = n.text.clone();
+        if t.starts_with('(') {
+            if let Some(c) = matching_close(&t) {
+                for q in ["-rel-", "-rac-"] {
+                    if t[c + 1..].starts_with(q) {
+                        let pieces = [Piece::Lit(&q[1..], 0), Piece::Src(0..c + 2), Piece::Src(c + 1 + q.len()..t.len())];
+                        n = assemble(&n, &pieces);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (salt, mult) in [(" hydrochloride (1:2)", "di"), (" hydrochloride (1:3)", "tri"), (" hydrobromide (1:2)", "di")] {
+        let t = n.text.clone();
+        if let Some(k) = t.find(salt) {
+            let word = &salt[1..salt.len() - 6];
+            let pieces = [Piece::Src(0..k + 1), Piece::Lit(mult, k + 1), Piece::Lit(word, k + 1), Piece::Src(k + salt.len()..t.len())];
+            n = assemble(&n, &pieces);
+        }
+    }
+    for (head, to) in [("Methylamine", "methanamine"), ("Ethylamine", "ethanamine"), ("Propylamine", "propan-1-amine"), ("Butylamine", "butan-1-amine")] {
+        let t = n.text.clone();
+        if let Some(k) = t.find(head) {
+            let end = k + head.len();
+            let closed = t[end..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric());
+            if k > 0 && closed {
+                n = assemble(&n, &[Piece::Src(0..k), Piece::Lit(to, k), Piece::Src(end..t.len())]);
+            }
+        }
+    }
+    n
+}
+
+/// `(trifluoromethyl)(4-methylphenyl) sulfone`: 括弧で並べた 2 つの基を語に分ける。
+fn paired_class_groups(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    const CLASS: &[&str] = &[" sulfone", " sulfoxide", " sulfide", " ether", " ketone", " selenide", " disulfide"];
+    let Some(cw) = CLASS.iter().find(|c| lo.ends_with(*c)) else { return n };
+    let w_end = t.len() - cw.len();
+    if !t.starts_with('(') || t[..w_end].contains(' ') {
+        return n;
+    }
+    let Some(c1) = matching_close(&t[..w_end]) else { return n };
+    if t.as_bytes().get(c1 + 1) != Some(&b'(') {
+        return n;
+    }
+    let Some(c2) = matching_close(&t[c1 + 1..w_end]).map(|k| k + c1 + 1) else { return n };
+    if c2 + 1 != w_end {
+        return n;
+    }
+    let pieces = [
+        Piece::Src(1..c1),
+        Piece::Lit(" ", c1),
+        Piece::Src(c1 + 2..c2),
+        Piece::Src(w_end..t.len()),
+    ];
     assemble(&n, &pieces)
 }
 
