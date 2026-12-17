@@ -503,6 +503,18 @@ impl<'a> Parser<'a> {
                 }
                 cands.push((Some(l), lp));
             }
+            // `(NE)-N-benzylidenehydroxylamine`, `(N'Z)`: 元素のロカント + E/Z
+            for el in ["N", "O", "S", "P", "C"] {
+                if self.lx.raw(is, ie).starts_with(el) {
+                    let mut q = is + el.len();
+                    while self.lx.byte(q) == Some(b'\'') {
+                        q += 1;
+                    }
+                    if q < ie {
+                        cands.push((Some(Locant { text: self.lx.text()[is..q].to_string(), span: is..q, lambda: None }), q));
+                    }
+                }
+            }
             for (loc, lp) in cands {
                 let rest = &self.lx.text()[lp..ie];
                 if STEREO_DESCS.contains(&rest) {

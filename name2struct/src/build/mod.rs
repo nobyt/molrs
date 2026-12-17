@@ -1666,6 +1666,13 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     return Err(BuildError::Locant("fusion locants not bonded".into()));
                 }
             }
+            // `imidazo[1,2-f][1,2,4]triazine`: 向きが逆に書かれていて元素が合わないときは逆向きに (OPSIN と同じ寛容さ)
+            let same_el = |aa: &[usize]| base_atoms.iter().zip(aa).all(|(&b, &a)| f.atoms[b].elem == att.atoms[a].elem);
+            let att_atoms = if !same_el(&att_atoms) && same_el(&att_atoms.iter().rev().copied().collect::<Vec<_>>()) {
+                att_atoms.into_iter().rev().collect()
+            } else {
+                att_atoms
+            };
             let map = fusion::fuse_into(&mut f, &att, &base_atoms, &att_atoms)?;
             if my_labels.is_empty() {
                 for (i, a) in att.atoms.iter().enumerate() {

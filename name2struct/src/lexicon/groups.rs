@@ -162,6 +162,10 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["pyrrolidino"], "N1CCCC1", Some("1 2 3 4 5"), sets::OLD, Retained),
     g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["piperidino"], "N1CCCCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
+    g(&["phosphonato"], "P(=O)([O-])[O-]", None, ALL, Plain),
+    g(&["sulfinato"], "S(=O)[O-]", None, ALL, Plain),
+    g(&["sulfonato"], "S(=O)(=O)[O-]", None, ALL, Plain),
+    g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     // 保護基の略号
     g(&["boc"], "C(=O)OC(C)(C)C", None, OLD_PUBCHEM_GIN, Plain),
     g(&["fmoc"], "C(=O)OCC1c2ccccc2-c2ccccc12", None, OLD_PUBCHEM_GIN, Plain),

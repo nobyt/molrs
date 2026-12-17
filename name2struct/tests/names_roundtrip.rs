@@ -13,7 +13,7 @@ use flate2::read::GzDecoder;
 /// ratchet: 段階ごとに引き上げる。
 /// wrong の多くはコーパス側の名前の誤り (OPSIN とは一致する)。例: コーパスは [Na+] を
 /// "sodium" と呼ぶが、単独の "sodium" は単体 (中性原子) と読むのが正しい。
-const MIN_OK: usize = 6826;
+const MIN_OK: usize = 6829;
 const MAX_WRONG: usize = 569;
 
 #[test]
