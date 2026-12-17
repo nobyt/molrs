@@ -309,6 +309,21 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
+        {
+            let lo = self.lx.lo(st, en);
+            for (pre, h) in [("hydrogen ", 1u8), ("dihydrogen ", 2)] {
+                if lo.starts_with(pre) {
+                    for mut s in self.subst(st + pre.len(), en) {
+                        if !s.is_substituent() {
+                            s.acid_h = h;
+                            s.span = st..en;
+                            subs.push(s);
+                        }
+                    }
+                }
+            }
+        }
         for &(m, p) in &starts {
             for mut s in self.subst(p, en) {
                 // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く。`calcium diacetate` の陰イオンの語も
@@ -343,6 +358,7 @@ impl<'a> Parser<'a> {
                     stereo: stereo.clone(),
                     stereo_qualifier: q,
                     word_mult: 1,
+                    acid_h: 0,
                     prefixes,
                     front_locants: front,
                     parent,
@@ -761,6 +777,7 @@ impl<'a> Parser<'a> {
                                 stereo: vec![],
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
+                                acid_h: 0,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
                                 parent: parent.clone(),
@@ -849,6 +866,7 @@ impl<'a> Parser<'a> {
                 stereo: vec![],
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
+                acid_h: 0,
                 prefixes: vec![],
                 front_locants: None,
                 parent,
@@ -1069,6 +1087,7 @@ impl<'a> Parser<'a> {
                             stereo: vec![],
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
+                            acid_h: 0,
                             prefixes: vec![],
                             front_locants: None,
                             parent,
@@ -1319,6 +1338,7 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
+            acid_h: 0,
             prefixes: vec![],
             front_locants: front,
             parent,
@@ -1396,6 +1416,7 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
+            acid_h: 0,
             prefixes: vec![],
             front_locants: None,
             parent,

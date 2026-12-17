@@ -100,6 +100,8 @@ pub struct SubstAst {
     pub stereo_qualifier: StereoQualifier,
     /// 語の前の倍数 (`diethyl ether` の di)。官能種類命名でだけ使う。
     pub word_mult: u32,
+    /// `methyl hydrogen ethylphosphonate` の hydrogen の数 (陰イオンのうち水素を付けて残す部位)
+    pub acid_h: u8,
     pub prefixes: Vec<PrefixAst>,
     /// `2-propanol` の 2 (母体名の前に置いたロカント)。
     pub front_locants: Option<Vec<Locant>>,

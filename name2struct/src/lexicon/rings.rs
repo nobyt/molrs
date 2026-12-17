@@ -139,6 +139,10 @@ pub static RINGS: &[RingDef] = &[
     r("arsine", "arsin", "[As]", "-", sets::OLD),
     r("stibane", "stiban", "[Sb]", "-", ALL),
     r("bismuthane", "bismuthan", "[Bi]", "-", ALL),
+    // 有機金属: `dimethylmercury`, `chloro(methyl)mercury`, `diethylzinc`
+    RingDef { allow_suffix: false, ..r("mercury", "mercury", "[Hg]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("zinc", "zinc", "[Zn]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("cadmium", "cadmium", "[Cd]", "-", ALL) },
     RingDef { yl_dialects: DialectSet::of(&[Iupac2013Pin, Iupac2013Gin, PubChem]), ..r("azane", "azan", "N", "-", sets::IUPAC2013) },
     RingDef { yl_dialects: DialectSet::of(&[Iupac2013Pin, Iupac2013Gin, PubChem]), ..r("oxidane", "oxidan", "O", "-", sets::IUPAC2013) },
     // sulfanyl は 1993 Guide から (mercapto の代わり)

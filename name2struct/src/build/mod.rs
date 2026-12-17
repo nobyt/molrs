@@ -417,6 +417,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     // S-ethyl, O-methyl: エステルの結合先の原子
     let mut sites_wanted: Vec<Option<String>> = Vec::new();
     let mut rest: Vec<(&WordAst, Frag)> = Vec::new();
+    let mut acid_h: Vec<()> = Vec::new();
     for w in &words {
         match w {
             WordAst::Subst(s) if s.is_substituent() => {
@@ -441,7 +442,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     yls.push((f.clone(), s.span.clone()));
                 }
             }
-            WordAst::Subst(s) => rest.push((w, build_subst(s, ctx)?)),
+            WordAst::Subst(s) => {
+                // `hydrogen` は空の断片で表し、陰イオンの部位を中和する (エステルの後に割り当てる)
+                for _ in 0..s.acid_h {
+                    acid_h.push(());
+                }
+                rest.push((w, build_subst(s, ctx)?))
+            }
             WordAst::Ion { def, charge, .. } => {
                 let mut t = template(def.smiles)?;
                 if let Some(c) = charge {
@@ -451,6 +458,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Class { .. } => return Err(BuildError::Syntax("misplaced class word".into())),
         }
+    }
+    for _ in &acid_h {
+        sites_wanted.push(None);
+        yls.push((Frag::default(), span_all.clone()));
     }
     if !yls.is_empty() {
         // 置換基は最後の陰イオンの負電荷の原子に結合する
@@ -527,6 +538,9 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
         for ((yl, _), &site) in yls.iter().zip(order.iter()) {
             target.atoms[site].charge += 1;
+            if yl.atoms.is_empty() {
+                continue;
+            }
             target.attach_sub(site, yl)?;
         }
         let comp = finish(target, &span_all, ctx)?;
