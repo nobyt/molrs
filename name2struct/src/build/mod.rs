@@ -560,6 +560,44 @@ fn span_of(w: &WordAst) -> Span {
     }
 }
 
+/// `2,2',4-trichlorodiphenyl`: 語の倍数 2 の置換基の接頭語を、プライムのないロカントの組 (1 つ目)
+/// とプライムのロカントの組 (2 つ目) に分ける。
+fn split_primed_pair(s: &SubstAst) -> Option<(SubstAst, SubstAst)> {
+    if s.word_mult != 2 || !s.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text.ends_with('\''))) {
+        return None;
+    }
+    let mut a = s.clone();
+    let mut b = s.clone();
+    a.word_mult = 1;
+    b.word_mult = 1;
+    a.prefixes.clear();
+    b.prefixes.clear();
+    for p in &s.prefixes {
+        if p.locants.is_empty() || p.locants.len() != p.mult as usize {
+            return None;
+        }
+        let (pr, un): (Vec<Locant>, Vec<Locant>) = p.locants.iter().cloned().partition(|l| l.text.ends_with('\''));
+        for (dst, mut ls) in [(&mut a, un), (&mut b, pr)] {
+            if ls.is_empty() {
+                continue;
+            }
+            for l in ls.iter_mut() {
+                l.text = l.text.trim_end_matches('\'').to_string();
+            }
+            let mut q = p.clone();
+            q.mult = ls.len() as u32;
+            if q.mult == 1 {
+                q.mult_form = MultForm::None;
+            } else if q.mult_form == MultForm::None {
+                q.mult_form = MultForm::Basic;
+            }
+            q.locants = ls;
+            dst.prefixes.push(q);
+        }
+    }
+    Some((a, b))
+}
+
 /// 官能種類語 (ether, ketone, ...) で終わる名前。
 fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
@@ -697,6 +735,11 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 };
                 if !s.is_substituent() {
                     return Err(BuildError::Semantic("class name needs substituent words".into()));
+                }
+                if let Some((a, b)) = split_primed_pair(s) {
+                    yls.push(build_subst(&a, ctx)?);
+                    yls.push(build_subst(&b, ctx)?);
+                    continue;
                 }
                 let f = build_subst(s, ctx)?;
                 for _ in 0..s.word_mult {

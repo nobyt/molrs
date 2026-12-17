@@ -269,6 +269,32 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `2,2',4-trichlorodiphenyl ether`: 語の倍数の前の接頭語。プライムのロカントは 2 つ目の基のもの
+        if self.lx.byte(st).is_some_and(|c| c.is_ascii_digit()) {
+            let lo = self.lx.lo(st, en);
+            for (i, _) in lo.match_indices("di") {
+                let k = st + i;
+                if i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphabetic() && lo.as_bytes()[i - 1] != b')' {
+                    continue;
+                }
+                let tails: Vec<SubstAst> = self.subst(k + 2, en).into_iter().filter(|s| s.is_substituent() && s.prefixes.is_empty()).collect();
+                if tails.is_empty() {
+                    continue;
+                }
+                for run in self.prefix_run(st, k) {
+                    if !run.iter().any(|p| p.locants.iter().any(|l| l.text.ends_with('\''))) {
+                        continue;
+                    }
+                    for t in &tails {
+                        let mut s = t.clone();
+                        s.prefixes = run.clone();
+                        s.word_mult = 2;
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         // `bis(4-chlorophenyl) sulfone`: 語全体を括る複合倍数
         for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
             if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) {
