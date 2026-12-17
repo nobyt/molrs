@@ -299,7 +299,8 @@ impl<'a> Parser<'a> {
         for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
             if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) {
                 for mut s in self.subst(p + 1, en - 1) {
-                    if s.is_substituent() {
+                    // 化合物の語も可 (`bis(propan-2-ol)`: 成分の数)
+                    {
                         s.word_mult = m;
                         s.span = st..en;
                         subs.push(s);
@@ -428,6 +429,17 @@ impl<'a> Parser<'a> {
             if self.lx.at(p1, w) {
                 let sa = StereoAst { locant: None, desc: w[..w.len() - 1].to_string(), span: p1..p1 + w.len() - 1 };
                 out.push((vec![sa], q, p1 + w.len()));
+                // `trans-(1S,2S)-`: 相対配置の後の絶対配置 (絶対配置だけで足りる)
+                let p2 = p1 + w.len();
+                if self.lx.byte(p2) == Some(b'(') {
+                    if let Some(close) = self.lx.match_bracket(p2, end) {
+                        if self.lx.byte(close + 1) == Some(b'-') {
+                            if let Some(items) = self.stereo_items(p2 + 1, close) {
+                                out.push((items, q, close + 2));
+                            }
+                        }
+                    }
+                }
             }
         }
         if self.lx.byte(p1) == Some(b'(') {

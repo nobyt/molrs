@@ -301,6 +301,7 @@ pub static RINGS: &[RingDef] = &[
         ..r("acetone", "aceton", "CC(=O)C", "1 2 - 3", sets::TRADITIONAL)
     },
     RingDef { allow_suffix: false, ..r("urea", "urea", "NC(=O)N", "N - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("acetylene", "acetylen", "C#C", "1 2", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "N - N'' N'", ALL) },
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "N - - N'", ALL) },
     // PubChem / CAS の数字ロカント (urea: 1, 3、guanidine: 1, 2 (=N), 3)

@@ -72,6 +72,7 @@ pub static IONS: &[IonDef] = &[
     i(&["azide"], "[N-]=[N+]=[N-]", COV),
     i(&["hydroxide"], "[OH-]", ION),
     i(&["hydride"], "[H-]", ION),
+    i(&["carbanide", "methanide"], "[CH3-]", ION),
     i(&["sulfate"], "[O-]S(=O)(=O)[O-]", ION),
     i(&["hydrogen sulfate"], "OS(=O)(=O)[O-]", ION),
     i(&["nitrate"], "[O-][N+](=O)[O-]", ION),
