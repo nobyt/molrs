@@ -384,6 +384,13 @@ impl<'a> Parser<'a> {
         for (front, parent, sufs) in self.parent_and_suffixes(p, end) {
             out.push((vec![], front, parent, sufs));
         }
+        // `(11C)cyanamide`, `(13C)methanol`: 母体の同位体
+        if let Some((specs, q)) = self.lx.isotope_spec(p, end) {
+            for (front, parent, sufs) in self.parent_and_suffixes(q, end) {
+                let iso = PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Isotope(specs.clone()), span: p..q };
+                out.push((vec![iso], front, parent, sufs));
+            }
+        }
         for (pre, p1) in self.prefix(p, end) {
             if p1 >= end {
                 continue;
@@ -504,6 +511,28 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------------
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
+        let mut out = self.prefix_plain(p, end);
+        // `2-(18F)fluoroethyl`, `(2H3)methoxy`: 同位体の記述子は直後の接頭語の基に付く
+        let (locs, p1) = match self.lx.locant_list(p, end) {
+            Some((l, q)) if self.lx.byte(q) == Some(b'-') => (l, q + 1),
+            _ => (vec![], p),
+        };
+        if let Some((specs, q)) = self.lx.isotope_spec(p1, end) {
+            for (pre, p2) in self.prefix_plain(q, end) {
+                let PrefixBody::Subst(s) = &pre.body else { continue };
+                if !pre.locants.is_empty() && !locs.is_empty() {
+                    continue;
+                }
+                let mut s = (**s).clone();
+                s.prefixes.insert(0, PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Isotope(specs.clone()), span: p1..q });
+                let locants = if locs.is_empty() { pre.locants.clone() } else { locs.clone() };
+                out.push((PrefixAst { locants, mult: pre.mult, mult_form: pre.mult_form, body: PrefixBody::Subst(Box::new(s)), span: p..pre.span.end }, p2));
+            }
+        }
+        out
+    }
+
+    fn prefix_plain(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
         let mut out = Vec::new();
         // 指示水素 1H-, 2H,4H-
         if let Some((locs, p2)) = self.lx.indicated_h(p, end) {

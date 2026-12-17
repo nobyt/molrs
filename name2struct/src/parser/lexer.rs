@@ -35,6 +35,42 @@ impl<'a> Lexer<'a> {
         self.lo.get(p..).is_some_and(|r| r.starts_with(lit))
     }
 
+    /// 同位体の記述子 `(18F)`, `(2H3)`, `(13C2,15N)` と、その後ろの位置。後ろは英小文字の語。
+    pub fn isotope_spec(&self, p: usize, end: usize) -> Option<(Vec<crate::ast::IsotopeSpec>, usize)> {
+        let b = self.s.as_bytes();
+        if b.get(p) != Some(&b'(') {
+            return None;
+        }
+        let close = p + 1 + b[p + 1..end.min(b.len())].iter().position(|&c| c == b')')?;
+        let mut out = Vec::new();
+        for item in self.s[p + 1..close].split(',') {
+            let ib = item.as_bytes();
+            let mut i = 0;
+            while i < ib.len() && ib[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i == 0 || i >= ib.len() || !ib[i].is_ascii_uppercase() {
+                return None;
+            }
+            let mass: u16 = item[..i].parse().ok()?;
+            let mut j = i + 1;
+            if j < ib.len() && ib[j].is_ascii_lowercase() {
+                j += 1;
+            }
+            let el = &item[i..j];
+            let count: u8 = if j == ib.len() { 1 } else { item[j..].parse().ok()? };
+            if !matches!(el, "H" | "B" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "Ga" | "Tc" | "In" | "Cu") {
+                return None;
+            }
+            out.push((mass, el.to_string(), count));
+        }
+        let q = close + 1;
+        if out.is_empty() || !b.get(q).is_some_and(|c| c.is_ascii_lowercase()) || q >= end {
+            return None;
+        }
+        Some((out, q))
+    }
+
     pub fn byte(&self, p: usize) -> Option<u8> {
         self.s.as_bytes().get(p).copied()
     }

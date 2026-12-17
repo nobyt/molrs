@@ -194,6 +194,13 @@ fn case_fixes(mut n: Normalized) -> Normalized {
     for i in 1..len {
         if b[i - 1].is_ascii_digit() && matches!(b[i], b'A'..=b'D' | b'F' | b'G') {
             let before_ok = i < 2 || !b[i - 2].is_ascii_alphabetic();
+            // 同位体 `(13C)`, `(18F)`, `(13C2)` はそのまま
+            let mut k = i - 1;
+            while k > 0 && b[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            let isotope = k > 0 && b[k - 1] == b'(' && b[i + 1..].iter().position(|&c| !c.is_ascii_digit()).is_some_and(|o| matches!(b[i + 1 + o], b')' | b','));
+            let before_ok = before_ok && !isotope;
             let next = b.get(i + 1).copied();
             let after_ok = match next {
                 None => true,

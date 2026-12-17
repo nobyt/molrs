@@ -1981,7 +1981,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                 }
             }
-            PrefixBody::Subst(_) | PrefixBody::Bridge(_) => {}
+            PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) => {}
         }
     }
     // 橋 (`4,7-epoxy`): 橋の原子は最大の番号の続き。橋頭が mancude なら飽和 (暗黙の hydro)
@@ -2039,6 +2039,13 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
+    }
+
+    // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
+    for pre in &s.prefixes {
+        if let PrefixBody::Isotope(specs) = &pre.body {
+            apply_isotopes(&mut f, specs)?;
+        }
     }
 
     // 置換基の接頭語
@@ -2127,6 +2134,37 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     Ok(f)
 }
 
+fn apply_isotopes(f: &mut Frag, specs: &[(u16, String, u8)]) -> R<()> {
+    for (mass, el, count) in specs {
+        if el == "H" {
+            // 水素の同位体: 水素を持てる原子に明示の原子として付ける (重原子を先に、番号順)
+            for _ in 0..*count {
+                let at = default_order(f)
+                    .into_iter()
+                    .chain(0..f.atoms.len())
+                    .find(|&a| f.atoms[a].elem != "H" && f.free_valence(a) >= 1)
+                    .ok_or_else(|| BuildError::Valence("no hydrogen for isotope".into()))?;
+                let mut h = BAtom::new("H");
+                h.isotope = Some(*mass);
+                let i = f.add_atom(h);
+                f.add_bond(at, i, 1);
+            }
+            continue;
+        }
+        let mut cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+        if cands.is_empty() {
+            cands = (0..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+        }
+        if cands.len() < *count as usize {
+            return Err(BuildError::Semantic(format!("no {el} atom for isotope {mass}")));
+        }
+        for &a in cands.iter().take(*count as usize) {
+            f.atoms[a].isotope = Some(*mass);
+        }
+    }
+    Ok(())
+}
+
 fn pre_text(pre: &PrefixAst) -> String {
     match &pre.body {
         PrefixBody::Subst(s) => format!("{:?}", s.parent.kind).chars().take(40).collect(),
@@ -2134,6 +2172,7 @@ fn pre_text(pre: &PrefixAst) -> String {
         PrefixBody::IndicatedH => "H".into(),
         PrefixBody::Lambda(_) => "lambda".into(),
         PrefixBody::Bridge(b) => format!("bridge {b}"),
+        PrefixBody::Isotope(_) => "isotope".into(),
     }
 }
 
