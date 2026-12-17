@@ -1180,9 +1180,32 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 骨格原子の置き換え
     let mut replaced = false;
     let reps: &[Replacement] = if matches!(p.kind, ParentKind::BenzoHw { .. }) { &[] } else { &p.replacements };
-    for r in reps {
+    // ロカントを省いた HW 名 (PubChem/CAS の題名 `dithiane`, `thiazolidine`): 5 員環の
+    // oxa/thia + aza は 1,3 (oxazole の慣例)、ほかは書かれた順に最小のロカント
+    let mut implied: Vec<Vec<String>> = Vec::new();
+    if let ParentKind::Hw { size, .. } = p.kind {
+        if reps.len() > 0 && reps.iter().all(|r| r.locants.is_empty()) && (reps.len() > 1 || reps[0].mult > 1) {
+            let azole = size == 5 && reps.len() == 2 && reps.iter().all(|r| r.mult == 1) && reps[1].element == "N" && reps[0].element != "N";
+            let mut next = 1u32;
+            for r in reps {
+                let mut v = Vec::new();
+                for _ in 0..r.mult {
+                    if azole && next == 2 {
+                        next = 3;
+                    }
+                    v.push(next.to_string());
+                    next += 1;
+                }
+                implied.push(v);
+            }
+            ctx.feature(FeatureKind::LocantOmitted("heteroatom".into()), p.span.clone(), DialectSet::of(&[Dialect::PubChem, Dialect::Cas]), "heteroatom locants omitted");
+        }
+    }
+    for (ri, r) in reps.iter().enumerate() {
         let locs: Vec<(String, Option<u8>)> = if r.locants.is_empty() {
-            if r.mult == 1 && p.replacements.len() == 1 && p.replacements[0].locants.is_empty() {
+            if let Some(v) = implied.get(ri) {
+                v.iter().map(|l| (l.clone(), None)).collect()
+            } else if r.mult == 1 && p.replacements.len() == 1 && p.replacements[0].locants.is_empty() {
                 vec![("1".into(), None)]
             } else {
                 return Err(BuildError::Locant("skeletal replacement needs locants".into()));

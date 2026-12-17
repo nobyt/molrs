@@ -281,7 +281,7 @@ impl<'a> Parser<'a> {
         subs.sort_by_key(|s| {
             let top = s.prefixes.len() as i32;
             let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
-            (primary, inner_unlocanted(s), s.suffixes.len())
+            (inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
         });
         out.extend(subs.into_iter().map(WordAst::Subst));
         out.truncate(MAX_ALTS);
@@ -519,6 +519,34 @@ impl<'a> Parser<'a> {
                                 pre.span = p..close + 1;
                                 out.push((pre, self.skip_hyphen(close + 1, end)));
                             }
+                        }
+                    }
+                }
+                // `3-pyridinylmethyl`, `1,3-dioxan-5-ylmethyl` (括弧なし): 先頭のロカントは環の基のもの
+                if !locs.is_empty() && m == 1 && form == MultForm::None {
+                    for (parent, q, consumed) in self.parent_core(p1, end, Some(&locs)) {
+                        if !ring_kind(&parent.kind) {
+                            continue;
+                        }
+                        for (sufs, p3) in self.suffixes(q, end) {
+                            let [suf] = sufs.as_slice() else { continue };
+                            if suf.def.attach_order != Some(1) || p3 >= end || (!consumed && !suf.locants.is_empty()) {
+                                continue;
+                            }
+                            let sub = SubstAst {
+                                stereo: vec![],
+                                stereo_qualifier: StereoQualifier::None,
+                                word_mult: 1,
+                                prefixes: vec![],
+                                front_locants: if consumed { None } else { Some(locs.clone()) },
+                                parent: parent.clone(),
+                                suffixes: sufs.clone(),
+                                span: p..p3,
+                            };
+                            out.push((
+                                PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(sub)), span: p..p3 },
+                                self.skip_hyphen(p3, end),
+                            ));
                         }
                     }
                 }
@@ -1417,6 +1445,39 @@ fn multi_position(k: &ParentKind) -> bool {
 
 /// スピロの成分と、隣り合う成分のスピロ原子のロカント。
 type SpiroParts = (Vec<SubstAst>, Vec<(Locant, Locant)>);
+
+fn ring_kind(k: &ParentKind) -> bool {
+    matches!(
+        k,
+        ParentKind::Ring(_)
+            | ParentKind::Hw { .. }
+            | ParentKind::Fused { .. }
+            | ParentKind::BenzoHw { .. }
+            | ParentKind::Cycle(_)
+            | ParentKind::Bicyclo(_)
+            | ParentKind::Polycyclo { .. }
+            | ParentKind::Spiro(_)
+            | ParentKind::SpiroRings { .. }
+            | ParentKind::Assembly { .. }
+    )
+}
+
+/// 括弧なしで先頭のロカントを内側の環の基に回した接頭語 (`3-pyridinylmethyl`) の数。
+/// 普通の読み (ロカントは外側の母体のもの) を先に試すため、並べ替えの鍵にする。
+fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
+    s.prefixes
+        .iter()
+        .map(|pre| match &pre.body {
+            PrefixBody::Subst(x) => {
+                let own = pre.locants.is_empty()
+                    && src.as_bytes().get(pre.span.start).is_some_and(|c| c.is_ascii_digit())
+                    && x.span.start == pre.span.start;
+                usize::from(own) + inner_front_locants(src, x)
+            }
+            _ => 0,
+        })
+        .sum()
+}
 
 fn single_atom_parent(k: &ParentKind) -> bool {
     match k {

@@ -267,7 +267,16 @@ pub static RINGS: &[RingDef] = &[
     RingDef {
         allow_suffix: false,
         subst_dialects: DialectSet::of(&[Iupac1979, Iupac1993, Iupac2013Gin]),
-        ..r("toluene", "toluen", "Cc1ccccc1", "- 1 2 3 4 5 6", NOT_CAS)
+        ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", NOT_CAS)
+    },
+    // CAS 旧名・慣用の母体 (ケトンの環は ' 付きの番号)
+    RingDef { allow_suffix: false, ..r("benzylamine", "benzylamin", "NCc1ccccc1", "N alpha 1 2 3 4 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("phenethylamine", "phenethylamin", "NCCc1ccccc1", "N alpha beta 1 2 3 4 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("acetophenone", "acetophenon", "CC(=O)c1ccccc1", "2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("propiophenone", "propiophenon", "CCC(=O)c1ccccc1", "3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef {
+        allow_suffix: false,
+        ..r("benzophenone", "benzophenon", "O=C(c1ccccc1)c1ccccc1", "- - 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::NOT_PIN)
     },
     RingDef { allow_suffix: false, ..r("anisole", "anisol", "COc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("styrene", "styren", "C=Cc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },

@@ -119,9 +119,10 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["mesyl"], "S(=O)(=O)C", None, sets::OLD, Retained),
     // ---- 炭化水素基 ----
     g(&["phenyl"], "c1ccccc1", Some("1 2 3 4 5 6"), ALL, Plain),
-    g(&["benzyl"], "Cc1ccccc1", Some("- 1 2 3 4 5 6"), ALL, Plain),
-    g2(&["benzylidene"], "Cc1ccccc1", Some("- 1 2 3 4 5 6"), ALL, Plain),
-    g(&["phenethyl"], "CCc1ccccc1", None, sets::OLD, Retained),
+    // CAS の鎖の位置 `alpha-methylbenzyl`, `alpha,alpha-dimethylphenethyl`
+    g(&["benzyl"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
+    g2(&["benzylidene"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
+    g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
