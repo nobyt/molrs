@@ -1875,7 +1875,52 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                 }
             }
-            PrefixBody::Subst(_) => {}
+            PrefixBody::Subst(_) | PrefixBody::Bridge(_) => {}
+        }
+    }
+    // 橋 (`4,7-epoxy`): 橋の原子は最大の番号の続き。橋頭が mancude なら飽和 (暗黙の hydro)
+    // 橋の接頭語は分離できず、母体の直前に置く
+    if let Some(i) = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_))) {
+        if s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_))) {
+            return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
+        }
+    }
+    for pre in &s.prefixes {
+        if let PrefixBody::Bridge(atoms) = pre.body {
+            let a = atom_at(&f, &pre.locants[0])?;
+            let b = atom_at(&f, &pre.locants[1])?;
+            if a == b {
+                return Err(BuildError::Locant("bridge between the same atom".into()));
+            }
+            for &h in &[a, b] {
+                if f.atoms[h].mancude && !f.atoms[h].sat {
+                    f.atoms[h].sat = true;
+                }
+            }
+            let mut next = f
+                .atoms
+                .iter()
+                .filter(|x| x.scope == 0)
+                .filter_map(|x| x.label.parse::<u32>().ok())
+                .max()
+                .unwrap_or(0)
+                + 1;
+            let mut prev = a;
+            let mut order = 1;
+            for c in atoms.chars() {
+                if c == '=' {
+                    order = 2;
+                    continue;
+                }
+                let mut at = BAtom::new(&c.to_string());
+                at.label = next.to_string();
+                next += 1;
+                let i = f.add_atom(at);
+                f.add_bond(prev, i, order);
+                order = 1;
+                prev = i;
+            }
+            f.add_bond(prev, b, 1);
         }
     }
 
@@ -1973,6 +2018,7 @@ fn pre_text(pre: &PrefixAst) -> String {
         PrefixBody::Hydro => "hydro".into(),
         PrefixBody::IndicatedH => "H".into(),
         PrefixBody::Lambda(_) => "lambda".into(),
+        PrefixBody::Bridge(b) => format!("bridge {b}"),
     }
 }
 

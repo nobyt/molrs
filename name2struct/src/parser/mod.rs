@@ -471,6 +471,45 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
+        // 橋の接頭語 `4,7-epoxy`, `1,4-methano`, `2,3-epoxy` (CAS の鎖)
+        if let Some((locs, q)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(q) == Some(b'-') && locs.len() == 2 {
+                const BRIDGES: &[(&str, &str)] = &[
+                    ("epoxy", "O"),
+                    ("epithio", "S"),
+                    ("epimino", "N"),
+                    ("epidioxy", "OO"),
+                    ("methano", "C"),
+                    ("ethano", "CC"),
+                    ("etheno", "C=C"),
+                    ("propano", "CCC"),
+                    ("butano", "CCCC"),
+                    ("epoxymethano", "OC"),
+                ];
+                for &(w, atoms) in BRIDGES {
+                    if self.lx.at(q + 1, w) {
+                        let q2 = q + 1 + w.len();
+                        // `5,6-epoxyhexyltriethoxysilane` (括弧なし): 橋は内側の鎖の基のもの
+                        let bridge = PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms), span: p..q2 };
+                        for (mut sx, p3) in self.simple_substituent_core(q2, end) {
+                            if !matches!(sx.parent.kind, ParentKind::Chain(_)) || p3 >= end || !sx.is_substituent() || !sx.prefixes.is_empty() {
+                                continue;
+                            }
+                            sx.prefixes.push(bridge.clone());
+                            sx.span = p..p3;
+                            out.push((
+                                PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(sx)), span: p..p3 },
+                                self.skip_hyphen(p3, end),
+                            ));
+                        }
+                        out.push((
+                            PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms), span: p..q2 },
+                            self.skip_hyphen(q2, end),
+                        ));
+                    }
+                }
+            }
+        }
         if let Some((locs, q)) = self.lx.locant_list(p, end) {
             if self.lx.byte(q) == Some(b'-') && locs.iter().all(|l| l.lambda.is_some()) {
                 out.push((

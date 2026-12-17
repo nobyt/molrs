@@ -138,6 +138,8 @@ pub enum PrefixBody {
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。
     /// ロカントがあれば値はロカント側 (Locant.lambda) にある。
     Lambda(u8),
+    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "=")。
+    Bridge(&'static str),
 }
 
 /// 括弧の種類 (方言検出用)。
