@@ -816,8 +816,26 @@ const AA: &[(&str, &str, &str)] = &[
 ];
 
 /// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
+/// CAS の付加物 `A--hydrogen chloride (1/1)` → `A hydrochloride`, `A--bromide (1/1)` → `A bromide`。
 fn drop_one_to_one(n: Normalized) -> Normalized {
     let t = n.text.clone();
+    if let Some(body) = t.strip_suffix(" (1/1)") {
+        if body.matches("--").count() == 1 {
+            let k = body.find("--").unwrap_or(0);
+            let b = &body[k + 2..];
+            let mut pieces = vec![Piece::Src(0..k), Piece::Lit(" ", k)];
+            if let Some(rest) = b.strip_prefix("hydrogen ") {
+                if !rest.contains(' ') {
+                    pieces.push(Piece::Lit("hydro", k + 2));
+                    pieces.push(Piece::Src(k + 11..body.len()));
+                    return assemble(&n, &pieces);
+                }
+            } else if !b.contains(' ') {
+                pieces.push(Piece::Src(k + 2..body.len()));
+                return assemble(&n, &pieces);
+            }
+        }
+    }
     let Some(k) = t.find(" (1:1)") else { return n };
     let after = &t[k + 6..];
     if !(after.is_empty() || after.starts_with(',') || after.starts_with(';') || after.starts_with(' ')) {

@@ -812,6 +812,16 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
                 targets.push(i);
             }
         }
+        // `benzonitrile oxide`: 番号のない N (ニトリル) も
+        for i in 0..f.atoms.len() {
+            if targets.len() == mult as usize {
+                break;
+            }
+            let a = &f.atoms[i];
+            if a.elem == "N" && a.charge == 0 && a.label.is_empty() && !targets.contains(&i) && f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 3) {
+                targets.push(i);
+            }
+        }
     } else {
         for l in locants {
             let a = f.find_label(&l.text).or_else(|| {
@@ -2121,6 +2131,11 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         let unsat_chain = |p: &PrefixAst| {
             let l: u32 = p.locants[0].text.parse().unwrap_or(0);
             matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if l >= 2 && l < n) && !x.parent.unsat.is_empty() && x.parent.unsat.iter().all(|u| u.locants.is_empty()))
+                // `3-benzylsulfonylpropylbenzene` = (3-benzylsulfonylpropyl)benzene
+                || matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if l >= 2 && l <= n)
+                    && x.parent.unsat.iter().all(|u| u.locants.is_empty())
+                    && x.prefixes.iter().any(|q| matches!(q.body, PrefixBody::Subst(_)))
+                    && x.prefixes.iter().all(|q| q.locants.is_empty()))
         };
         if subs.len() == 1 && subs[0].mult == 1 && subs[0].locants.len() == 1 && subs[0].locants[0].text != "1" && unsat_chain(subs[0]) {
             return Err(BuildError::Locant("single substituent on benzene with locant other than 1".into()));
