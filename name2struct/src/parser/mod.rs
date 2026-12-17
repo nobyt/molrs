@@ -600,6 +600,26 @@ impl<'a> Parser<'a> {
             for (m, form, p2) in mults {
                 if form != MultForm::Complex && self.lx.at(p2, "hydro") {
                     let p3 = p2 + 5;
+                    // `2,3-dihydro-1H-inden-2-ylmethyl`, `2,3-dihydroindol-1-ylsulfonyl` (括弧なし):
+                    // hydro は直後の環の基のもの
+                    if form == MultForm::Basic {
+                        let hydro = PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Hydro, span: p..p3 };
+                        let q0 = self.skip_hyphen(p3, end);
+                        // `1H-inden-2-yl`, `1,4-benzodioxin-6-yl`, `1-naphthalenyl` は prefix() が環の基にまとめる
+                        for (inner, p4) in self.prefix(q0, end) {
+                            let PrefixBody::Subst(s) = &inner.body else { continue };
+                            if !inner.locants.is_empty() || inner.mult != 1 || p4 >= end || !ring_kind(&s.parent.kind) || !s.is_substituent() {
+                                continue;
+                            }
+                            if !s.prefixes.iter().all(|x| matches!(x.body, PrefixBody::IndicatedH)) {
+                                continue;
+                            }
+                            let mut s = (**s).clone();
+                            s.prefixes.insert(0, hydro.clone());
+                            s.span = p..inner.span.end;
+                            out.push((PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..inner.span.end }, p4));
+                        }
+                    }
                     out.push((
                         PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Hydro, span: p..p3 },
                         self.skip_hyphen(p3, end),
@@ -1842,7 +1862,9 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
             PrefixBody::Subst(x) => {
                 let own = pre.locants.is_empty()
                     && src.as_bytes().get(pre.span.start).is_some_and(|c| c.is_ascii_digit())
-                    && x.span.start == pre.span.start;
+                    && x.span.start == pre.span.start
+                    // `2,3-dihydroindol-1-yl` の hydro は内側の環のもの
+                    && !matches!(x.prefixes.first().map(|h| &h.body), Some(PrefixBody::Hydro));
                 usize::from(own) + inner_front_locants(src, x)
             }
             _ => 0,
