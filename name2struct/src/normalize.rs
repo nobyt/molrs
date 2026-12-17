@@ -133,10 +133,87 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = alkoxy_contraction(n);
+    n = trivial_phrases(n);
     n = uninvert(n);
     n = omp_locants(n);
     n = bracket_assembly_locants(n);
     n
+}
+
+/// `2-ethylhexoxy`, `octa-3,5,7-trienoxy`: 鎖の語幹 + oxy の縮約を `...yloxy` にする
+/// (`hexoxy` だけなら接頭語で読めるが、前に接頭語・ロカントがつくと母体として読む必要がある)。
+fn alkoxy_contraction(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    const STEMS: &[&str] = &[
+        "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec",
+        "nonadec", "icos", "eicos",
+    ];
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("oxy") {
+        let head = &lo[..i];
+        let stem_hit = STEMS.iter().any(|st| {
+            head.ends_with(st) && {
+                // 語幹の前は語の切れ目か接頭語 (`2-ethylhexoxy`, `(octoxy)`): 前の文字が英字なら
+                // `cyclohexoxy` などは除かない。`phenoxy` などの他の語は語幹が合わない
+                let k = head.len() - st.len();
+                k == 0 || !lo.as_bytes()[k - 1].is_ascii_alphabetic() || head[..k].ends_with("yl") || head[..k].ends_with("cyclo")
+            }
+        });
+        // `octa-3,5,7-trienoxy`, `prop-2-ynoxy`
+        let unsat = (head.ends_with("en") || head.ends_with("yn")) && {
+            let h2 = head.trim_end_matches("en").trim_end_matches("yn");
+            let h2 = h2.trim_end_matches("di").trim_end_matches("tri").trim_end_matches("tetra");
+            h2.ends_with('-') && h2[..h2.len() - 1].ends_with(|c: char| c.is_ascii_digit())
+        };
+        // 後ろに語が続くとき (`2-ethylhexoxymethylsilane`) は書き換えない: 接頭語の縮約として読める
+        let closed = !lo[i + 3..].starts_with(|c: char| c.is_ascii_alphabetic());
+        if (stem_hit || unsat) && closed && i > last {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("yl", i));
+            last = i;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 慣用の句 (`ethylene glycol`, `molecular hydrogen`) を体系名にする。
+fn trivial_phrases(n: Normalized) -> Normalized {
+    const PHRASES: &[(&str, &str)] = &[
+        ("tetraethylene glycol", "2,2'-[oxybis(ethane-2,1-diyloxy)]diethanol"),
+        ("triethylene glycol", "2,2'-[ethane-1,2-diylbis(oxy)]diethanol"),
+        ("diethylene glycol", "2,2'-oxydiethanol"),
+        ("ethylene glycol", "ethane-1,2-diol"),
+        ("propylene glycol", "propane-1,2-diol"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut i = 0;
+    let mut last = 0;
+    while i < lo.len() {
+        let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
+        let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic()))).flatten();
+        if let Some((f, r)) = hit {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(r, i));
+            i += f.len();
+            last = i;
+        } else {
+            i += 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置)。
