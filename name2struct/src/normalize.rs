@@ -137,6 +137,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkoxy_contraction(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
+    n = spirobi(n);
     n = uninvert(n);
     n = omp_locants(n);
     n = bracket_assembly_locants(n);
@@ -148,6 +149,25 @@ pub fn normalize(name: &str) -> Normalized {
 fn case_fixes(mut n: Normalized) -> Normalized {
     let mut b: Vec<u8> = n.text.clone().into_bytes();
     let len = b.len();
+    // CAS の丸括弧の縮合記述子 `benzo(b)thiophene`, `thieno(2,3-b)pyridine` → 角括弧
+    for i in 1..len {
+        if b[i] != b'(' || b[i - 1] != b'o' {
+            continue;
+        }
+        let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
+        let j = i + 1 + off;
+        let inner = std::str::from_utf8(&b[i + 1..j]).unwrap_or("");
+        let (nums, letters) = match inner.rsplit_once('-') {
+            Some((n, l)) => (Some(n), l),
+            None => (None, inner),
+        };
+        let nums_ok = nums.is_none_or(|n| !n.is_empty() && n.split(',').all(|x| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit())));
+        let letters_ok = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_alphabetic());
+        if nums_ok && letters_ok && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            b[i] = b'[';
+            b[j] = b']';
+        }
+    }
     // 縮合記述子: 角括弧の中が数字・コンマ・プライム・ハイフン・コロン・1 文字ずつの英字だけ
     let mut i = 0;
     while i < len {
@@ -240,6 +260,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
         ("siloxy", "silyloxy", true, false, ""),
+        ("thien-", "thiophen-", false, false, ""),
         // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
         ("carboxylic acid azide", "carbonyl azide", false, false, ""),
         ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
@@ -354,6 +375,46 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         return n;
     }
     pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `9,9'-spirobi[fluorene]` → `spiro[fluorene-9,9'-fluorene]`。
+fn spirobi(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find("spirobi[") else { return n };
+    let b = t.as_bytes();
+    let mut depth = 0;
+    let mut j = None;
+    for (k, &c) in b.iter().enumerate().skip(i + 7) {
+        match c {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    j = Some(k);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(j) = j else { return n };
+    // 前のロカント `9,9'-`
+    if i < 2 || b[i - 1] != b'-' {
+        return n;
+    }
+    let mut k = i - 1;
+    while k > 0 && (b[k - 1].is_ascii_alphanumeric() || matches!(b[k - 1], b',' | b'\'')) {
+        k -= 1;
+    }
+    let locs = &t[k..i - 1];
+    if !locs.contains(',') || !locs.contains('\'') || !locs.as_bytes()[0].is_ascii_digit() {
+        return n;
+    }
+    let x = &t[i + 8..j];
+    let lit = format!("spiro[{x}-{locs}-{x}]");
+    let pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(j + 1..t.len())];
     assemble(&n, &pieces)
 }
 

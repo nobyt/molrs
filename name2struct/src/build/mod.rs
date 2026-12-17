@@ -1010,6 +1010,15 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()
         })
         .or_else(|| {
+            // `O-methylisourea`, `S-methylisothiourea`: 母体にその元素の原子が 1 つだけ
+            if !matches!(t, "O" | "S" | "Se") {
+                return None;
+            }
+            let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == t && !f.atoms[i].label.is_empty());
+            let i = it.next()?;
+            it.next().is_none().then_some(i)
+        })
+        .or_else(|| {
             // CAS `1,1,1-trimethylsilanamine`: 単核の母体の原子は 1
             if t != "1" {
                 return None;
