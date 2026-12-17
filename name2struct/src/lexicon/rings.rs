@@ -306,6 +306,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("guaiacol", "guaiacol", "Oc1c(OC)cccc1", "- 1 2 - - 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isoeugenol", "isoeugenol", "Oc1c(OC)cc(C=CC)cc1", "- 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("eugenol", "eugenol", "Oc1c(OC)cc(CC=C)cc1", "- 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
+    // アミジンの酸の陰イオン (エステルの母体): H2N-C(=NH)-S-R
+    RingDef { allow_suffix: false, ..r("carbamimidothioate", "carbamimidothioate", "NC(=N)[S-]", "N - N' S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamimidate", "carbamimidate", "NC(=N)[O-]", "N - N' O", ALL) },
     RingDef { allow_suffix: false, ..r("isourea", "isourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
