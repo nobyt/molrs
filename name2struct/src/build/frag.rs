@@ -514,6 +514,24 @@ impl Frag {
                 self.atoms[at].sat = false;
             }
         }
+        // PubChem `9,9-dimethylspiro[anthracene-10,9'-fluorene]`, `5,5-dimethyl-6H-naphthalen-2-amine`:
+        // mancude 環の炭素に 2 つ目の置換基が付くと、その原子は水素化されたものとして読む (hydro の省略)
+        if self.free_valence(at) < need
+            && self.atoms[at].mancude
+            && !self.atoms[at].sat
+            && self.atoms[at].elem == "C"
+            && self.atoms[at].lambda.is_none()
+            && self.neighbors(at).iter().any(|&n| !self.atoms[n].mancude || self.atoms[n].scope != self.atoms[at].scope)
+            // 単環のベンゼン (`1,1-diphenoxy...benzene`) では読まない
+            && self.atoms.iter().filter(|a| a.mancude && a.scope == self.atoms[at].scope).count() > 6
+        {
+            self.atoms[at].sat = true;
+            if self.free_valence(at) < need {
+                self.atoms[at].sat = false;
+            } else {
+                self.implied_h.push(at);
+            }
+        }
         if self.free_valence(at) < need && !self.hypervalent_room(at, need) {
             // CAS の置換接頭語 `3-thiosemicarbazide`, `2-thiohydantoin`: その位置の =O を =S にする
             if sub.atoms.len() == 1 && sub.atoms[0].elem == "S" && sub.atoms[0].charge == 0 {
