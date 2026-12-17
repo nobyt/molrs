@@ -198,6 +198,8 @@ pub enum FusionComp {
     Hw { size: u32, reps: Vec<Replacement> },
     /// `cyclopenta` などの炭素環 (環員数)。
     Carbo(u32),
+    /// `[1,5]benzothiazepine` (benzo + 単環ヘテロ環。ロカントは置き換えの位置)。
+    BenzoHw { size: u32, reps: Vec<Replacement> },
 }
 
 /// 縮合記述子の 1 組 (`2,3-b` / `b` / `1,2,3-de`)。

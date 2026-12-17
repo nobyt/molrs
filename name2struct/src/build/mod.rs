@@ -1321,6 +1321,7 @@ fn comp_frag(c: &FusionComp) -> R<Frag> {
             mancude_all(&mut f);
             f
         }
+        FusionComp::BenzoHw { size, reps } => benzo_hw(*size, reps)?,
     };
     f.mark_hcands();
     Ok(f)
@@ -1415,6 +1416,12 @@ fn steroid_numbering(f: &mut Frag, prefixes: &[FusionPrefix], base: &FusionComp)
 }
 
 fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
+    // PubChem の `benzo[b][1,4]benzodiazepine` は縮合の番号付けに従わない (5,11 など)
+    if matches!(base, FusionComp::BenzoHw { .. })
+        && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"))
+    {
+        return Err(BuildError::Semantic("benzo[x][n]benzo... numbering is not the fusion numbering".into()));
+    }
     let mut f = comp_frag(base)?;
     let pb = fusion::peripheral_bonds(&f);
     // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の

@@ -999,6 +999,22 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // ---- `[1,5]benzothiazepine`, `[2]benzazepine` ----
+        if lead.is_none() && self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                    if q == close && self.lx.at(close + 1, "benz") {
+                        for (parent, q2, consumed) in self.parent_core(close + 1, end, Some(&locs)) {
+                            if consumed && matches!(parent.kind, ParentKind::BenzoHw { .. }) {
+                                let mut parent = parent;
+                                parent.span = p..q2;
+                                out.push((parent, q2, false));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // ---- benzo + 単環ヘテロ環 (1-benzothiepine) ----
         if let Some(locs) = lead {
             for b in ["benzo", "benz"] {
@@ -1592,6 +1608,20 @@ impl<'a> Parser<'a> {
                 if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
                     if q == close {
                         leads.push((Some(locs), close + 1));
+                    }
+                }
+            }
+        }
+        // 基本成分 `[1,5]benzothiazepine`
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                    if q == close && self.lx.at(close + 1, "benz") {
+                        for (parent, q2, consumed) in self.parent_core(close + 1, end, Some(&locs)) {
+                            if let (true, ParentKind::BenzoHw { size }) = (consumed, &parent.kind) {
+                                out.push((FusionComp::BenzoHw { size: *size, reps: parent.replacements.clone() }, q2));
+                            }
+                        }
                     }
                 }
             }
