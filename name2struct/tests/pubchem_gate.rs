@@ -1,0 +1,83 @@
+//! PubChem ゲート: corpus/name2struct_pubchem.tsv.gz (tools/pubchem_sample.py が PubChem の
+//! CID-Title-SMILES からパターン別に抜いた名前と、PubChem 自身の SMILES) を molrs InChI で比べる。
+//!
+//! 参照構造は PubChem の SMILES なので OPSIN は使わない。題名には慣用名・商品名・
+//! 誤った名前・成分数の省略 (`ethane;...` で CC.CC) も含まれるので、wrong は必ずしも
+//! name2struct の誤りではない。bucket ごとの集計を出し、全体を ratchet する。
+//!
+//! 12,000 件あるので release でだけ走らせる (`cargo test --release`)。
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::PathBuf;
+
+use flate2::read::GzDecoder;
+
+/// ratchet: 段階ごとに引き上げる。
+const MIN_OK: usize = 8711;
+const MAX_WRONG: usize = 249;
+
+/// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
+/// 同位体層だけが違うときは molrs の正準 SMILES で比べる。
+fn same_isotopomer(a_smi: &str, a: &str, b_smi: &str, b: &str) -> bool {
+    let strip = |i: &str| i.split('/').filter(|l| !l.starts_with('i')).collect::<Vec<_>>().join("/");
+    if strip(a) != strip(b) || !a.contains("/i") {
+        return false;
+    }
+    let can = |s: &str| molrs::graph::build_molecule_graph(s).map(|g| molrs::canon::to_canonical_smiles(&g)).ok();
+    can(a_smi).is_some() && can(a_smi) == can(b_smi)
+}
+
+fn no_stereo(i: &str) -> String {
+    i.split('/').filter(|l| !matches!(l.chars().next(), Some('t' | 'm' | 's' | 'b'))).collect::<Vec<_>>().join("/")
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "slow in debug builds; run with --release")]
+fn pubchem_gate() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../corpus/name2struct_pubchem.tsv.gz");
+    let mut text = String::new();
+    GzDecoder::new(std::fs::File::open(&path).expect("open")).read_to_string(&mut text).expect("gunzip");
+    // bucket -> [ok, stereo, wrong, fail]
+    let mut tally: BTreeMap<&str, [usize; 4]> = BTreeMap::new();
+    let mut skipped = 0usize;
+    for line in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let f: Vec<&str> = line.split('\t').collect();
+        let [bucket, _cid, name, smiles] = f[..] else { panic!("bad line: {line}") };
+        let Ok(want) = molrs::inchi::inchi_of(smiles) else {
+            skipped += 1;
+            continue;
+        };
+        let got = name2struct::parse(name)
+            .ok()
+            .and_then(|r| r.to_smiles().ok())
+            .and_then(|s| molrs::inchi::inchi_of(&s).ok().map(|i| (s, i)));
+        let k = match got {
+            Some((s, i)) if i == want || same_isotopomer(&s, &i, smiles, &want) => 0,
+            Some((_, i)) if no_stereo(&i) == no_stereo(&want) => 1,
+            Some(_) => 2,
+            None => 3,
+        };
+        tally.entry(bucket).or_default()[k] += 1;
+    }
+    let mut tot = [0usize; 4];
+    println!("{:<18} {:>5} {:>6} {:>6} {:>6} {:>6}  ok%", "bucket", "n", "ok", "stereo", "wrong", "fail");
+    for (b, t) in &tally {
+        let n: usize = t.iter().sum();
+        println!("{b:<18} {n:>5} {:>6} {:>6} {:>6} {:>6}  {:.1}", t[0], t[1], t[2], t[3], t[0] as f64 * 100.0 / n as f64);
+        for (a, x) in tot.iter_mut().zip(t) {
+            *a += x;
+        }
+    }
+    let n: usize = tot.iter().sum();
+    println!(
+        "pubchem_gate: ok {} / {n} ({:.1}%), stereo {}, wrong {}, failed {}, skipped {skipped}",
+        tot[0],
+        tot[0] as f64 * 100.0 / n.max(1) as f64,
+        tot[1],
+        tot[2],
+        tot[3]
+    );
+    assert!(tot[0] >= MIN_OK, "ok {} < {MIN_OK}", tot[0]);
+    assert!(tot[2] <= MAX_WRONG, "wrong {} > {MAX_WRONG}", tot[2]);
+}

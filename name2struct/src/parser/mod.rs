@@ -1,0 +1,1369 @@
+//! 名前の構文解析。
+//!
+//! 再帰下降で、曖昧な箇所 (語幹の長さ、`tridecyl` = tri+decyl か C13 か、
+//! 括弧なしの複合置換基など) は全部の解釈を候補として返す。どれを採るかは
+//! 組み立て ([`crate::build`]) が、構造として成り立つ最初の候補で決める。
+
+mod lexer;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::ast::*;
+use crate::lexicon::{
+    chain_stems, AcidForm, A_PREFIXES, ACIDS, BASIC_MULT, COMPLEX_MULT, GROUPS, IONS, RINGS,
+    SUFFIXES,
+};
+
+pub use lexer::Lexer;
+
+/// 1 つの語について、可能な解釈の全部。
+pub type WordAlts = Vec<WordAst>;
+
+/// 構文解析の結果 (語ごとの候補)。
+#[derive(Debug, Clone)]
+pub struct ParsedName {
+    /// `;` で区切った部分 → 語 → 候補。
+    pub parts: Vec<(Vec<WordAlts>, Span)>,
+    pub semicolons: Vec<Span>,
+}
+
+const MAX_ALTS: usize = 48;
+
+type BodyAlt = (Vec<PrefixAst>, Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>);
+type Memo = HashMap<(usize, usize), Rc<Vec<BodyAlt>>>;
+
+pub struct Parser<'a> {
+    lx: Lexer<'a>,
+    memo: RefCell<Memo>,
+}
+
+/// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
+const HW_ENDINGS: &[(&str, u32, bool)] = &[
+    ("iridin", 3, true),
+    ("iran", 3, true),
+    ("irin", 3, false),
+    ("iren", 3, false),
+    ("etidin", 4, true),
+    ("etan", 4, true),
+    ("et", 4, false),
+    ("olidin", 5, true),
+    ("olan", 5, true),
+    ("ol", 5, false),
+    ("inan", 6, true),
+    ("inin", 6, false),
+    ("an", 6, true),
+    ("in", 6, false),
+    ("epan", 7, true),
+    ("epin", 7, false),
+    ("ocan", 8, true),
+    ("ocin", 8, false),
+    ("onan", 9, true),
+    ("onin", 9, false),
+    ("ecan", 10, true),
+    ("ecin", 10, false),
+];
+
+const CLASS_WORDS: &[(&str, ClassWord)] = &[
+    ("ether", ClassWord::Ether),
+    ("ketone", ClassWord::Ketone),
+    ("alcohol", ClassWord::Alcohol),
+    ("sulfide", ClassWord::Sulfide),
+    ("sulfoxide", ClassWord::Sulfoxide),
+    ("sulfone", ClassWord::Sulfone),
+    ("anhydride", ClassWord::Anhydride),
+    ("oxime", ClassWord::Oxime),
+    ("hydrazone", ClassWord::Hydrazone),
+    ("semicarbazone", ClassWord::Semicarbazone),
+    ("hydrate", ClassWord::Hydrate),
+    ("oxide", ClassWord::Oxide),
+    ("selenide", ClassWord::Selenide),
+    ("telluride", ClassWord::Telluride),
+    ("selenoxide", ClassWord::Selenoxide),
+    ("selenone", ClassWord::Selenone),
+    ("peroxide", ClassWord::Peroxide),
+    ("hydroperoxide", ClassWord::Hydroperoxide),
+    ("isocyanate", ClassWord::Isocyanate),
+    ("isothiocyanate", ClassWord::Isothiocyanate),
+    ("isoselenocyanate", ClassWord::Isoselenocyanate),
+    ("cyanate", ClassWord::Cyanate),
+    ("thiocyanate", ClassWord::Thiocyanate),
+    ("isocyanide", ClassWord::Isocyanide),
+];
+
+const STEREO_DESCS: &[&str] = &[
+    "trans", "cis", "R*", "S*", "RS", "SR", "Ra", "Sa", "R", "S", "E", "Z", "r", "s", "M", "P",
+];
+
+fn is_vowel(c: u8) -> bool {
+    matches!(c, b'a' | b'e' | b'i' | b'o' | b'u' | b'y')
+}
+
+impl<'a> Parser<'a> {
+    pub fn new(text: &'a str) -> Parser<'a> {
+        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()) }
+    }
+
+    /// 名前全体を解析する。
+    pub fn parse(&self) -> ParsedName {
+        let text = self.lx.text();
+        let mut parts = Vec::new();
+        let mut semicolons = Vec::new();
+        for (ps, pe) in self.lx.split_top(0, text.len(), b';') {
+            if pe < text.len() {
+                semicolons.push(pe..pe + 1);
+            }
+            let (ps, pe) = self.lx.trim(ps, pe);
+            let mut words: Vec<(usize, usize)> = self.lx.split_top(ps, pe, b' ');
+            // "acid", "hydrogen ..." は前後の語とまとめる
+            let mut merged: Vec<(usize, usize)> = Vec::new();
+            let mut i = 0;
+            while i < words.len() {
+                let (s, e) = words[i];
+                let w = self.lx.lo(s, e);
+                let two = if i + 1 < words.len() { format!("{} {}", w, self.lx.lo(words[i + 1].0, words[i + 1].1)) } else { String::new() };
+                if !two.is_empty() && RINGS.iter().any(|r| r.name == two) {
+                    merged.push((s, words[i + 1].1));
+                    i += 2;
+                    continue;
+                }
+                if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
+                    merged.last_mut().unwrap().1 = e;
+                } else if matches!(w, "hydrogen" | "dihydrogen") && i + 1 < words.len() {
+                    merged.push((s, words[i + 1].1));
+                    i += 1;
+                } else {
+                    merged.push((s, e));
+                }
+                i += 1;
+            }
+            words = merged;
+            let alts: Vec<WordAlts> = words.iter().map(|&(s, e)| self.word(s, e)).collect();
+            parts.push((alts, ps..pe));
+        }
+        ParsedName { parts, semicolons }
+    }
+
+    // ------------------------------------------------------------------
+    // 語
+    // ------------------------------------------------------------------
+
+    fn word(&self, st: usize, en: usize) -> WordAlts {
+        let mut out = Vec::new();
+        let mut starts: Vec<(u32, usize)> = vec![(1, st)];
+        for (m, p) in self.lx.mults(st, BASIC_MULT) {
+            starts.push((m, p));
+        }
+        // 1-oxide, 1,4-dioxide
+        let mut loc_starts: Vec<(Vec<Locant>, u32, usize)> = Vec::new();
+        if let Some((locs, q)) = self.lx.locant_list(st, en) {
+            if self.lx.byte(q) == Some(b'-') {
+                loc_starts.push((locs.clone(), 1, q + 1));
+                for (m, q2) in self.lx.mults(q + 1, BASIC_MULT) {
+                    loc_starts.push((locs.clone(), m, q2));
+                }
+            }
+        }
+        for (locs, m, p) in loc_starts {
+            if self.lx.lo(p, en) == "oxide" {
+                out.push(WordAst::Class { word: ClassWord::Oxide, mult: m, locants: locs, prefixes: vec![], span: st..en });
+            }
+        }
+        // N-methylhydrazone, O-methyloxime
+        for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("semicarbazone", ClassWord::Semicarbazone)] {
+            let lo = self.lx.lo(st, en);
+            if lo.len() > w.len() && lo.ends_with(w) {
+                let cut = en - w.len();
+                for pres in self.prefix_run(st, cut) {
+                    out.push(WordAst::Class { word: cw, mult: 1, locants: vec![], prefixes: pres, span: st..en });
+                }
+            }
+        }
+        for &(m, p) in &starts {
+            for &(w, cw) in CLASS_WORDS {
+                if self.lx.lo(p, en) == w {
+                    out.push(WordAst::Class { word: cw, mult: m, locants: vec![], prefixes: vec![], span: st..en });
+                }
+            }
+            for def in IONS {
+                if def.names.iter().any(|n| self.lx.lo(p, en) == *n) {
+                    out.push(WordAst::Ion { def, mult: m, span: st..en });
+                }
+            }
+        }
+        let mut subs: Vec<SubstAst> = Vec::new();
+        // [(2E)-but-2-en-1-yl], (propan-2-yl), S-(pyridin-2-yl): 語全体の括弧
+        {
+            let mut q = st;
+            let mut front: Option<Vec<Locant>> = None;
+            if let Some((locs, q1)) = self.lx.locant_list(st, en) {
+                if self.lx.byte(q1) == Some(b'-') && locs.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase())) {
+                    front = Some(locs);
+                    q = q1 + 1;
+                }
+            }
+            if matches!(self.lx.byte(q), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q, en) == Some(en - 1) {
+                for mut s in self.subst(q + 1, en - 1) {
+                    if !s.is_substituent() {
+                        continue;
+                    }
+                    if front.is_some() {
+                        if s.front_locants.is_some() {
+                            continue;
+                        }
+                        s.front_locants = front.clone();
+                    }
+                    s.span = st..en;
+                    subs.push(s);
+                }
+            }
+        }
+        // (2E)-diethyl but-2-enedioate: 立体記述子が語の倍数の前
+        for (stereo, sq, p1) in self.stereo_prefix(st, en) {
+            if stereo.is_empty() {
+                continue;
+            }
+            for (m, p) in self.lx.mults(p1, BASIC_MULT) {
+                for mut s in self.subst(p, en) {
+                    if !s.is_substituent() || !s.stereo.is_empty() {
+                        continue;
+                    }
+                    s.stereo = stereo.clone();
+                    s.stereo_qualifier = sq;
+                    s.word_mult = m;
+                    s.span = st..en;
+                    subs.push(s);
+                }
+            }
+        }
+        for &(m, p) in &starts {
+            for mut s in self.subst(p, en) {
+                // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く
+                if m > 1 && !s.is_substituent() {
+                    continue;
+                }
+                s.word_mult = m;
+                s.span = st..en;
+                subs.push(s);
+            }
+        }
+        // 入れ子の接頭語 (dimethylamino) を先に試す。ただし単核の母体 (silane,
+        // amine) では、全部の接頭語がその原子に付く平らな読みを先にする。
+        subs.sort_by_key(|s| {
+            let top = s.prefixes.len() as i32;
+            let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
+            (primary, inner_unlocanted(s), s.suffixes.len())
+        });
+        out.extend(subs.into_iter().map(WordAst::Subst));
+        out.truncate(MAX_ALTS);
+        out
+    }
+
+    /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
+    pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
+        let mut out = Vec::new();
+        for (stereo, q, p1) in self.stereo_prefix(p, end) {
+            for (prefixes, front, parent, suffixes) in self.body(p1, end).iter().cloned() {
+                out.push(SubstAst {
+                    stereo: stereo.clone(),
+                    stereo_qualifier: q,
+                    word_mult: 1,
+                    prefixes,
+                    front_locants: front,
+                    parent,
+                    suffixes,
+                    span: p..end,
+                });
+                if out.len() >= MAX_ALTS {
+                    return out;
+                }
+            }
+        }
+        out
+    }
+
+    /// [p, end) をちょうど覆う接頭語の並び。
+    fn prefix_run(&self, p: usize, end: usize) -> Vec<Vec<PrefixAst>> {
+        if p == end {
+            return vec![vec![]];
+        }
+        let mut out = Vec::new();
+        for (pre, p1) in self.prefix(p, end) {
+            if p1 > end || p1 == p {
+                continue;
+            }
+            for rest in self.prefix_run(p1, end) {
+                let mut v = vec![pre.clone()];
+                v.extend(rest);
+                out.push(v);
+                if out.len() >= 8 {
+                    return out;
+                }
+            }
+        }
+        out
+    }
+
+    fn body(&self, p: usize, end: usize) -> Rc<Vec<BodyAlt>> {
+        if let Some(v) = self.memo.borrow().get(&(p, end)) {
+            return v.clone();
+        }
+        let mut out: Vec<BodyAlt> = Vec::new();
+        for (front, parent, sufs) in self.parent_and_suffixes(p, end) {
+            out.push((vec![], front, parent, sufs));
+        }
+        for (pre, p1) in self.prefix(p, end) {
+            if p1 >= end {
+                continue;
+            }
+            for (pres, front, parent, sufs) in self.body(p1, end).iter() {
+                let mut v = vec![pre.clone()];
+                v.extend(pres.iter().cloned());
+                out.push((v, front.clone(), parent.clone(), sufs.clone()));
+                if out.len() >= MAX_ALTS {
+                    break;
+                }
+            }
+            if out.len() >= MAX_ALTS {
+                break;
+            }
+        }
+        let rc = Rc::new(out);
+        self.memo.borrow_mut().insert((p, end), rc.clone());
+        rc
+    }
+
+    // ------------------------------------------------------------------
+    // 立体
+    // ------------------------------------------------------------------
+
+    fn stereo_prefix(&self, p: usize, end: usize) -> Vec<(Vec<StereoAst>, StereoQualifier, usize)> {
+        let mut out = Vec::new();
+        let mut q = StereoQualifier::None;
+        let mut p1 = p;
+        if self.lx.at(p1, "rel-") {
+            q = StereoQualifier::Rel;
+            p1 += 4;
+        } else if self.lx.at(p1, "rac-") {
+            q = StereoQualifier::Rac;
+            p1 += 4;
+        }
+        for (lit, qq) in [("(+-)-", StereoQualifier::Rac), ("(+)-", q), ("(-)-", q)] {
+            if self.lx.at(p1, lit) {
+                out.push((vec![], qq, p1 + lit.len()));
+            }
+        }
+        for w in ["cis-", "trans-"] {
+            if self.lx.at(p1, w) {
+                let sa = StereoAst { locant: None, desc: w[..w.len() - 1].to_string(), span: p1..p1 + w.len() - 1 };
+                out.push((vec![sa], q, p1 + w.len()));
+            }
+        }
+        if self.lx.byte(p1) == Some(b'(') {
+            if let Some(close) = self.lx.match_bracket(p1, end) {
+                if self.lx.byte(close + 1) == Some(b'-') {
+                    if let Some(items) = self.stereo_items(p1 + 1, close) {
+                        out.push((items, q, close + 2));
+                    }
+                }
+            }
+        }
+        if q == StereoQualifier::None {
+            out.push((vec![], q, p));
+        }
+        out
+    }
+
+    fn stereo_items(&self, s: usize, e: usize) -> Option<Vec<StereoAst>> {
+        let mut items = Vec::new();
+        for (is, ie) in self.lx.split_top(s, e, b',') {
+            let raw = self.lx.raw(is, ie);
+            let mut found = None;
+            // ロカント + 記述子。ロカントの末尾の小文字 (1r の r) は記述子の場合もある
+            let mut cands: Vec<(Option<Locant>, usize)> = vec![(None, is)];
+            if let Some((l, lp)) = self.lx.locant(is, ie) {
+                if l.text.len() > 1 && l.text.as_bytes()[l.text.len() - 1].is_ascii_lowercase() {
+                    let short = Locant { text: l.text[..l.text.len() - 1].to_string(), span: is..lp - 1, lambda: None };
+                    cands.push((Some(short), lp - 1));
+                }
+                cands.push((Some(l), lp));
+            }
+            for (loc, lp) in cands {
+                let rest = &self.lx.text()[lp..ie];
+                if STEREO_DESCS.contains(&rest) {
+                    found = Some(StereoAst { locant: loc, desc: rest.to_string(), span: is..ie });
+                }
+            }
+            let _ = raw;
+            items.push(found?);
+        }
+        if items.is_empty() {
+            None
+        } else {
+            Some(items)
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 接頭語
+    // ------------------------------------------------------------------
+
+    fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
+        let mut out = Vec::new();
+        // 指示水素 1H-, 2H,4H-
+        if let Some((locs, p2)) = self.lx.indicated_h(p, end) {
+            out.push((
+                PrefixAst { locants: locs, mult: 1, mult_form: MultForm::None, body: PrefixBody::IndicatedH, span: p..p2 },
+                self.skip_hyphen(p2, end),
+            ));
+        }
+        // λ 標記 `1lambda6-`, `lambda5-`
+        if let Some((n, q)) = self.lx.lambda_at(p, end) {
+            if self.lx.byte(q) == Some(b'-') {
+                out.push((
+                    PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(n), span: p..q },
+                    q + 1,
+                ));
+            }
+        }
+        if let Some((locs, q)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(q) == Some(b'-') && locs.iter().all(|l| l.lambda.is_some()) {
+                out.push((
+                    PrefixAst { locants: locs, mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(0), span: p..q },
+                    q + 1,
+                ));
+            }
+        }
+        let mut lead: Vec<(Vec<Locant>, usize)> = vec![(vec![], p)];
+        if let Some((locs, p1)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(p1) == Some(b'-') {
+                lead.push((locs, p1 + 1));
+            }
+        }
+        for (locs, p1) in lead {
+            let mut mults: Vec<(u32, MultForm, usize)> = vec![(1, MultForm::None, p1)];
+            for (m, q) in self.lx.mults(p1, BASIC_MULT) {
+                mults.push((m, MultForm::Basic, q));
+            }
+            for (m, q) in self.lx.mults(p1, COMPLEX_MULT) {
+                mults.push((m, MultForm::Complex, q));
+            }
+            for (m, form, p2) in mults {
+                if form != MultForm::Complex && self.lx.at(p2, "hydro") {
+                    let p3 = p2 + 5;
+                    out.push((
+                        PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Hydro, span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
+                if matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{')) {
+                    if let Some(close) = self.lx.match_bracket(p2, end) {
+                        for s in self.subst(p2 + 1, close) {
+                            if !s.is_substituent() {
+                                continue;
+                            }
+                            out.push((
+                                PrefixAst {
+                                    locants: locs.clone(),
+                                    mult: m,
+                                    mult_form: form,
+                                    body: PrefixBody::Subst(Box::new(s)),
+                                    span: p..close + 1,
+                                },
+                                self.skip_hyphen(close + 1, end),
+                            ));
+                        }
+                        // chloro(trimethyl)silane: 括弧の中が倍数付きの単純接頭語
+                        if m == 1 {
+                            for (pre, q) in self.prefix(p2 + 1, close) {
+                                let bare = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.is_empty());
+                                if q != close || pre.mult < 2 || !bare {
+                                    continue;
+                                }
+                                if !locs.is_empty() && !pre.locants.is_empty() {
+                                    continue;
+                                }
+                                let mut pre = pre;
+                                if pre.locants.is_empty() {
+                                    pre.locants = locs.clone();
+                                }
+                                pre.span = p..close + 1;
+                                out.push((pre, self.skip_hyphen(close + 1, end)));
+                            }
+                        }
+                    }
+                }
+                if form != MultForm::Complex && (self.lx.byte(p2) == Some(b'[') || !matches!(self.lx.byte(p2), Some(b'(' | b'{'))) {
+                    // `[2,3'-bipyridin]-5-yl` のように括弧が母体の一部のこともある
+                    for (s, p3) in self.simple_substituent(p2, end) {
+                        // `2-methoxyethoxy` のロカントは内側 (ethoxy の 2 位) のもの: 外側に位置が複数ある
+                        // 複合置換基にロカントを付けた読みは作らない (入れ子の読みは build 側で作る)
+                        if !locs.is_empty() && !s.prefixes.is_empty() && multi_position(&s.parent.kind) {
+                            continue;
+                        }
+                        out.push((
+                            PrefixAst {
+                                locants: locs.clone(),
+                                mult: m,
+                                mult_form: form,
+                                body: PrefixBody::Subst(Box::new(s)),
+                                span: p..p3,
+                            },
+                            self.skip_hyphen(p3, end),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn skip_hyphen(&self, p: usize, end: usize) -> usize {
+        if p < end && self.lx.byte(p) == Some(b'-') {
+            p + 1
+        } else {
+            p
+        }
+    }
+
+    /// 括弧なしの置換基。単純なもの (`methyl`, `chloro`, `propan-2-yl`) と、
+    /// 単純な接頭語を 1 つ持つもの (`trifluoromethyl`, `pentyloxy`)。
+    fn simple_substituent(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+        let mut out = self.simple_substituent_core(p, end);
+        let n_simple = out.len();
+        let mut mults: Vec<(u32, MultForm, usize)> = vec![(1, MultForm::None, p)];
+        for (m, q) in self.lx.mults(p, BASIC_MULT) {
+            mults.push((m, MultForm::Basic, q));
+        }
+        for (m, form, p1) in mults {
+            for (inner, p2) in self.simple_substituent_core(p1, end) {
+                if p2 >= end {
+                    continue;
+                }
+                for (mut outer, p3) in self.simple_substituent_core(p2, end) {
+                    outer.prefixes.insert(
+                        0,
+                        PrefixAst {
+                            locants: vec![],
+                            mult: m,
+                            mult_form: form,
+                            body: PrefixBody::Subst(Box::new(inner.clone())),
+                            span: p..p2,
+                        },
+                    );
+                    outer.span = p..p3;
+                    out.push((outer, p3));
+                }
+            }
+        }
+        // 単純な解釈を先に試す
+        out[n_simple..].sort_by_key(|x| std::cmp::Reverse(x.1));
+        out
+    }
+
+    fn simple_substituent_core(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+        let mut out = Vec::new();
+        for (parent, p1, _) in self.parent_core(p, end, None) {
+            let mk = |parent: ParentAst, suffixes: Vec<SuffixAst>, pe: usize| SubstAst {
+                stereo: vec![],
+                stereo_qualifier: StereoQualifier::None,
+                word_mult: 1,
+                prefixes: vec![],
+                front_locants: None,
+                parent,
+                suffixes,
+                span: p..pe,
+            };
+            match parent.kind {
+                ParentKind::Group(_) | ParentKind::Acid(_, AcidForm::Acyl) => {
+                    out.push((mk(parent, vec![], p1), p1));
+                }
+                _ => {
+                    // `hexoxy`, `but-2-enoxy` = (alkyl)oxy
+                    if matches!(parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) && self.lx.at(p1, "oxy") && p1 + 3 <= end {
+                        if let (Some(yl), Some(oxy)) = (
+                            SUFFIXES.iter().find(|d| d.names == ["yl"]),
+                            GROUPS.iter().find(|g| g.names == ["oxy"]),
+                        ) {
+                            let ylsuf = SuffixAst { locants: vec![], mult: 1, def: yl, added_h: vec![], span: p1..p1 };
+                            let inner = mk(parent.clone(), vec![ylsuf], p1);
+                            let opar = ParentAst {
+                                kind: ParentKind::Group(oxy),
+                                replacements: vec![],
+                                unsat: vec![],
+                                spelling: None,
+                                span: p1..p1 + 3,
+                            };
+                            let mut outer = mk(opar, vec![], p1 + 3);
+                            outer.prefixes.push(PrefixAst {
+                                locants: vec![],
+                                mult: 1,
+                                mult_form: MultForm::None,
+                                body: PrefixBody::Subst(Box::new(inner)),
+                                span: p..p1,
+                            });
+                            out.push((outer, p1 + 3));
+                        }
+                    }
+                    for (sufs, p2) in self.suffixes(p1, end) {
+                        if sufs.last().is_some_and(|s| s.def.attach_order.is_some()) {
+                            out.push((mk(parent.clone(), sufs, p2), p2));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    // ------------------------------------------------------------------
+    // 母体 + 接尾語
+    // ------------------------------------------------------------------
+
+    fn parent_and_suffixes(&self, p: usize, end: usize) -> Vec<(Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>)> {
+        let mut out = Vec::new();
+        let mut leads: Vec<(Option<Vec<Locant>>, usize)> = vec![(None, p)];
+        if let Some((locs, p1)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(p1) == Some(b'-') {
+                leads.push((Some(locs), p1 + 1));
+            } else if self.lx.byte(p1) == Some(b'(') && locs.len() == 1 {
+                // CAS の `4(3H)-quinazolinone`: 付加水素はロカントの文字列に残して接尾語へ回す
+                if let Some(close) = self.lx.match_bracket(p1, end) {
+                    if let (Some(h), Some(b'-')) = (self.lx.added_h(p1 + 1, close), self.lx.byte(close + 1)) {
+                        if h.len() == 1 {
+                            let mut l = locs[0].clone();
+                            l.text = format!("{}({}H)", l.text, h[0].text);
+                            leads.push((Some(vec![l]), close + 2));
+                        }
+                    }
+                }
+            }
+        }
+        for (lead, q) in leads {
+            let has_added = lead.as_ref().is_some_and(|v| v.iter().any(|l| l.text.contains('(')));
+            for (parent, p1, consumed) in self.parent_core(q, end, if has_added { None } else { lead.as_ref() }) {
+                for (sufs, p2) in self.suffixes(p1, end) {
+                    if p2 != end {
+                        continue;
+                    }
+                    let front = if consumed { None } else { lead.clone() };
+                    out.push((front, parent.clone(), sufs));
+                }
+            }
+        }
+        out
+    }
+
+    /// 接尾語の並び (空も含む)。母体の末尾の e (省略可) もここで読む。
+    fn suffixes(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
+        let mut out = Vec::new();
+        let mut starts = vec![p];
+        if self.lx.byte(p) == Some(b'e') && p < end {
+            starts.push(p + 1);
+        }
+        for s in starts {
+            out.push((vec![], s));
+            for (suf, p1) in self.one_suffix(s, end) {
+                out.push((vec![suf.clone()], p1));
+                for (suf2, p2) in self.one_suffix(p1, end) {
+                    // 結合点を作る接尾語は 1 つまで (methylsulfonyl を meth+yl+sulfonyl と読まない)
+                    if suf.def.attach_order.is_some() && suf2.def.attach_order.is_some() {
+                        continue;
+                    }
+                    out.push((vec![suf.clone(), suf2], p2));
+                }
+            }
+        }
+        out
+    }
+
+    fn one_suffix(&self, p: usize, end: usize) -> Vec<(SuffixAst, usize)> {
+        let mut out = Vec::new();
+        let mut leads: Vec<(Vec<Locant>, Vec<Locant>, usize)> = vec![(vec![], vec![], p)];
+        if self.lx.byte(p) == Some(b'-') {
+            if let Some((locs, p1)) = self.lx.locant_list(p + 1, end) {
+                let mut added = vec![];
+                let mut p2 = p1;
+                if self.lx.byte(p1) == Some(b'(') {
+                    if let Some(close) = self.lx.match_bracket(p1, end) {
+                        if let Some(h) = self.lx.added_h(p1 + 1, close) {
+                            added = h;
+                            p2 = close + 1;
+                        }
+                    }
+                }
+                if self.lx.byte(p2) == Some(b'-') {
+                    leads.push((locs, added, p2 + 1));
+                }
+            }
+        }
+        for (locs, added, p1) in leads {
+            let mut mults: Vec<(u32, usize)> = vec![(1, p1)];
+            mults.extend(self.lx.mults(p1, BASIC_MULT));
+            // `tetrone`, `pentol`: 倍数の a を母音の前で落とす (PubChem)
+            for (name, m) in BASIC_MULT {
+                if *m >= 4 && name.ends_with('a') && self.lx.at(p1, &name[..name.len() - 1]) {
+                    let q1 = p1 + name.len() - 1;
+                    if self.lx.lo_byte(q1).is_some_and(is_vowel) {
+                        mults.push((*m, q1));
+                    }
+                }
+            }
+            for (m, p2) in mults {
+                for def in SUFFIXES {
+                    for name in def.names {
+                        if self.lx.at(p2, name) && p2 + name.len() <= end {
+                            out.push((
+                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), span: p..p2 + name.len() },
+                                p2 + name.len(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// 母体の骨格と不飽和語尾。`lead` は直前のロカント (HW・a 命名・
+    /// naphthyridine などが使う)。戻り値の bool はそれを使ったか。
+    fn parent_core(&self, p: usize, end: usize, lead: Option<&Vec<Locant>>) -> Vec<(ParentAst, usize, bool)> {
+        let mut out = Vec::new();
+        let mk = |kind: ParentKind, reps: Vec<Replacement>, unsat: Vec<UnsatAst>, spelling: Option<&'static str>, pe: usize| ParentAst {
+            kind,
+            replacements: reps,
+            unsat,
+            spelling,
+            span: p..pe,
+        };
+        // ---- 環集合 `1,4'-bipiperidine`, `[2,3'-bipyridin]` ----
+        if let Some(locs) = lead {
+            if locs.len() == 2 && self.lx.at(p, "bi") {
+                for (comp, pe) in self.assembly_component(p + 2, end) {
+                    let links = vec![(locs[0].clone(), locs[1].clone())];
+                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                }
+            }
+        }
+        if lead.is_none() && matches!(self.lx.byte(p), Some(b'[' | b'(')) {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                    if self.lx.byte(q) == Some(b'-') {
+                        for (par, pe, used) in self.parent_core(q + 1, close, Some(&locs)) {
+                            if used && pe == close && matches!(par.kind, ParentKind::Assembly { .. }) {
+                                let mut par = par;
+                                par.span = p..close + 1;
+                                out.push((par, close + 1, false));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // ---- 環成分のスピロ `spiro[indene-1,4'-piperidine]` ----
+        if lead.is_none() && self.lx.at(p, "spiro[") {
+            if let Some(close) = self.lx.match_bracket(p + 5, end) {
+                if let Some((comps, links)) = self.spiro_components(p + 6, close) {
+                    out.push((mk(ParentKind::SpiroRings { comps, links }, vec![], vec![], None, close + 1), close + 1, false));
+                }
+            }
+        }
+        // ---- 保持名の環 ----
+        for def in RINGS {
+            if let Some((el, _n)) = def.replace {
+                let Some(locs) = lead else { continue };
+                if self.lx.at(p, def.stem) {
+                    let pe = p + def.stem.len();
+                    let rep = Replacement { locants: locs.clone(), mult: locs.len() as u32, element: el, span: p..pe };
+                    out.push((mk(ParentKind::Ring(def), vec![rep], vec![], None, pe), pe, true));
+                }
+                continue;
+            }
+            if self.lx.at(p, def.stem) {
+                let pe = p + def.stem.len();
+                out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
+            }
+            if let Some(alt) = def.yl_alt {
+                if self.lx.at(p, alt) && self.lx.at(p + alt.len(), "yl") {
+                    let pe = p + alt.len();
+                    out.push((mk(ParentKind::Ring(def), vec![], vec![], Some("yl_alt"), pe), pe, false));
+                }
+            }
+        }
+        // ---- 酸 ----
+        for def in ACIDS {
+            for (form_name, form) in def.forms() {
+                let lit = if form == AcidForm::Acid { format!("{form_name} acid") } else { form_name.to_string() };
+                if self.lx.at(p, &lit) {
+                    let pe = p + lit.len();
+                    out.push((mk(ParentKind::Acid(def, form), vec![], vec![], None, pe), pe, false));
+                }
+            }
+            // `benzohydrazide`, `acetohydrazide`
+            if let Some(stem) = def.amide.and_then(|a| a.strip_suffix("amide")) {
+                let lit = format!("{stem}ohydrazide");
+                if self.lx.at(p, &lit) {
+                    let pe = p + lit.len();
+                    out.push((mk(ParentKind::Acid(def, AcidForm::Hydrazide), vec![], vec![], None, pe), pe, false));
+                }
+            }
+            // `acetic anhydride` の acetic
+            if self.lx.at(p, def.ic) && p + def.ic.len() == end {
+                let pe = end;
+                out.push((mk(ParentKind::Acid(def, AcidForm::Acid), vec![], vec![], Some("ic"), pe), pe, false));
+            }
+        }
+        // ---- 基 ----
+        for def in GROUPS {
+            for name in def.names {
+                if self.lx.at(p, name) {
+                    let pe = p + name.len();
+                    out.push((mk(ParentKind::Group(def), vec![], vec![], None, pe), pe, false));
+                }
+            }
+        }
+        if self.lx.at(p, "amine") {
+            out.push((mk(ParentKind::Amine, vec![], vec![], None, p + 5), p + 5, false));
+        }
+        // ---- 鎖・環の骨格 (a 置換を含む) ----
+        let mut rep_opts: Vec<(Vec<Replacement>, usize, bool)> = vec![(vec![], p, false)];
+        for (reps, q) in self.a_prefix_seq(p, end, false, lead) {
+            rep_opts.push((reps, q, lead.is_some()));
+        }
+        for (reps, q, consumed) in rep_opts {
+            for (kind, q1, spelling) in self.skeleton(q, end) {
+                for (unsat, q2) in self.chain_tail(q1, end) {
+                    out.push((mk(kind.clone(), reps.clone(), unsat, spelling, q2), q2, consumed));
+                }
+            }
+        }
+        // ---- 縮合命名 ----
+        if lead.is_none() {
+            for (prefixes, q) in self.fusion_prefixes(p, end) {
+                for (base, q2) in self.fusion_base(q, end) {
+                    out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, vec![], vec![], None, q2), q2, false));
+                }
+            }
+        }
+        // ---- benzo + 単環ヘテロ環 (1-benzothiepine) ----
+        if let Some(locs) = lead {
+            for b in ["benzo", "benz"] {
+                if !self.lx.at(p, b) {
+                    continue;
+                }
+                for (reps, q) in self.a_prefix_seq(p + b.len(), end, true, Some(locs)) {
+                    for &(ending, size, sat) in HW_ENDINGS {
+                        if !sat && self.lx.at(q, ending) {
+                            let pe = q + ending.len();
+                            out.push((mk(ParentKind::BenzoHw { size }, reps.clone(), vec![], None, pe), pe, true));
+                        }
+                    }
+                }
+            }
+        }
+        // ---- Hantzsch–Widman ----
+        for (reps, q) in self.a_prefix_seq(p, end, true, lead) {
+            for &(ending, size, sat) in HW_ENDINGS {
+                if self.lx.at(q, ending) {
+                    let pe = q + ending.len();
+                    out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, lead.is_some()));
+                }
+            }
+        }
+        out
+    }
+
+    /// 環集合の成分 (`bi` の後): `piperidine`, `(cyclopropane)`, `-1,3-benzoxazole`。
+    fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+        let mut out = Vec::new();
+        let ring = |k: &ParentKind| {
+            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
+        };
+        let wrap = |parent: ParentAst, s: usize, e: usize| SubstAst {
+            stereo: vec![],
+            stereo_qualifier: StereoQualifier::None,
+            word_mult: 1,
+            prefixes: vec![],
+            front_locants: None,
+            parent,
+            suffixes: vec![],
+            span: s..e,
+        };
+        if self.lx.byte(p) == Some(b'(') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                for (par, pe, used) in self.parent_core(p + 1, close, None) {
+                    let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                    if full && !used && ring(&par.kind) {
+                        out.push((wrap(par, p + 1, close), close + 1));
+                    }
+                }
+            }
+            return out;
+        }
+        let mut q = p;
+        let mut lead = None;
+        if self.lx.byte(p) == Some(b'-') {
+            if let Some((locs, q1)) = self.lx.locant_list(p + 1, end) {
+                if self.lx.byte(q1) == Some(b'-') {
+                    lead = Some(locs);
+                    q = q1 + 1;
+                }
+            }
+        }
+        for (par, pe, used) in self.parent_core(q, end, lead.as_ref()) {
+            if used == lead.is_some() && ring(&par.kind) {
+                out.push((wrap(par, q, pe), pe));
+            }
+        }
+        out
+    }
+
+    /// `spiro[...]` の中身を成分に分ける。区切りは `-x,y'-` (後のロカントの ' が多い)。
+    fn spiro_components(&self, s: usize, e: usize) -> Option<SpiroParts> {
+        let primes = |l: &Locant| l.text.bytes().filter(|&c| c == b'\'').count();
+        let mut cuts: Vec<(usize, usize, Locant, Locant)> = Vec::new();
+        let mut depth = 0i32;
+        let mut i = s;
+        while i < e {
+            match self.lx.byte(i) {
+                Some(b'(' | b'[' | b'{') => depth += 1,
+                Some(b')' | b']' | b'}') => depth -= 1,
+                Some(b'-') if depth == 0 => {
+                    if let Some((locs, q)) = self.lx.locant_list(i + 1, e) {
+                        if locs.len() == 2 && self.lx.byte(q) == Some(b'-') && primes(&locs[1]) == primes(&locs[0]) + 1 {
+                            cuts.push((i, q + 1, locs[0].clone(), locs[1].clone()));
+                            i = q;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        if cuts.is_empty() {
+            return None;
+        }
+        let mut comps = Vec::new();
+        let mut links = Vec::new();
+        let mut start = s;
+        for (k, (cs, ce, l1, l2)) in cuts.iter().enumerate() {
+            let _ = k;
+            comps.push(self.spiro_comp(start, *cs)?);
+            links.push((l1.clone(), l2.clone()));
+            start = *ce;
+        }
+        comps.push(self.spiro_comp(start, e)?);
+        Some((comps, links))
+    }
+
+    fn spiro_comp(&self, s: usize, e: usize) -> Option<SubstAst> {
+        self.subst(s, e).into_iter().find(|x| {
+            x.suffixes.is_empty()
+                && x.front_locants.is_none()
+                && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH))
+        })
+    }
+
+    /// a 接頭語の並び (`dioxa`, `thiaza`)。`elide` なら母音の前で末尾の a を落とした形も読む。
+    fn a_prefix_seq(&self, p: usize, end: usize, elide: bool, lead: Option<&Vec<Locant>>) -> Vec<(Vec<Replacement>, usize)> {
+        let mut out = Vec::new();
+        // (置き換えの並び, 位置, 次の a 接頭語に付く途中のロカント `2-thia-3-aza` の 3)
+        let mut stack: Vec<(Vec<Replacement>, usize, Option<Vec<Locant>>)> = vec![(vec![], p, None)];
+        while let Some((reps, q, inline)) = stack.pop() {
+            if reps.len() > 4 {
+                continue;
+            }
+            if inline.is_none() && !reps.is_empty() && self.lx.byte(q) == Some(b'-') {
+                if let Some((locs, q1)) = self.lx.locant_list(q + 1, end) {
+                    if self.lx.byte(q1) == Some(b'-') {
+                        stack.push((reps.clone(), q1 + 1, Some(locs)));
+                    }
+                }
+            }
+            let mut mults: Vec<(u32, usize)> = vec![(1, q)];
+            mults.extend(self.lx.mults(q, BASIC_MULT));
+            // tetra + aza → tetraz (倍数の a を母音の前で落とす)
+            for (name, m) in BASIC_MULT {
+                if name.ends_with('a') && self.lx.at(q, &name[..name.len() - 1]) {
+                    let q1 = q + name.len() - 1;
+                    if self.lx.lo_byte(q1).is_some_and(is_vowel) {
+                        mults.push((*m, q1));
+                    }
+                }
+            }
+            for (m, q1) in mults {
+                for &(ap, el) in A_PREFIXES {
+                    let mut forms: Vec<usize> = vec![];
+                    if self.lx.at(q1, ap) {
+                        forms.push(ap.len());
+                    }
+                    if elide && self.lx.at(q1, &ap[..ap.len() - 1]) {
+                        let nxt = self.lx.lo_byte(q1 + ap.len() - 1);
+                        if nxt.is_some_and(is_vowel) {
+                            forms.push(ap.len() - 1);
+                        }
+                    }
+                    for len in forms {
+                        let q2 = q1 + len;
+                        if q2 >= end {
+                            continue;
+                        }
+                        let locants = inline.clone().unwrap_or_default();
+                        if !locants.is_empty() && locants.len() != m as usize {
+                            continue;
+                        }
+                        let mut r = reps.clone();
+                        r.push(Replacement { locants, mult: m, element: el, span: q..q2 });
+                        out.push((r.clone(), q2));
+                        stack.push((r, q2, None));
+                    }
+                }
+            }
+        }
+        // ロカントを前から順に配る
+        if let Some(locs) = lead {
+            for (reps, _) in out.iter_mut() {
+                let total: u32 = reps.iter().filter(|r| r.locants.is_empty()).map(|r| r.mult).sum();
+                if total as usize != locs.len() {
+                    reps.clear();
+                    continue;
+                }
+                let mut i = 0usize;
+                for r in reps.iter_mut().filter(|r| r.locants.is_empty()) {
+                    r.locants = locs[i..i + r.mult as usize].to_vec();
+                    i += r.mult as usize;
+                }
+            }
+            out.retain(|(r, _)| !r.is_empty());
+        }
+        out
+    }
+
+    /// 鎖・単環・二環・スピロの骨格 (語幹まで)。
+    fn skeleton(&self, p: usize, end: usize) -> Vec<(ParentKind, usize, Option<&'static str>)> {
+        let mut out = Vec::new();
+        let stems = |q: usize| -> Vec<(u32, usize, bool)> {
+            chain_stems()
+                .iter()
+                .filter(|(s, _, _)| self.lx.at(q, s) && q + s.len() <= end)
+                .map(|(s, n, legacy)| (*n, q + s.len(), *legacy))
+                .collect()
+        };
+        let sp = |legacy: bool| if legacy { Some("eicos") } else { None };
+        for (n, q, legacy) in stems(p) {
+            out.push((ParentKind::Chain(n), q, sp(legacy)));
+        }
+        if self.lx.at(p, "cyclo") {
+            for (n, q, legacy) in stems(p + 5) {
+                if n >= 3 {
+                    out.push((ParentKind::Cycle(n), q, sp(legacy)));
+                }
+            }
+        }
+        if self.lx.at(p, "bicyclo[") {
+            if let Some((nums, q)) = self.lx.bracket_numbers(p + 7, end) {
+                if nums.len() == 3 {
+                    for (n, q2, legacy) in stems(q) {
+                        if n == nums.iter().sum::<u32>() + 2 {
+                            out.push((ParentKind::Bicyclo([nums[0], nums[1], nums[2]]), q2, sp(legacy)));
+                        }
+                    }
+                }
+            }
+        }
+        for (rings, w) in [(3usize, "tri"), (4, "tetra"), (5, "penta"), (6, "hexa"), (7, "hepta"), (8, "octa"), (9, "nona"), (10, "deca")] {
+            if self.lx.at(p, w) && self.lx.at(p + w.len(), "cyclo[") {
+                for (main, sec, n, q) in self.lx.vb_descriptor(p + w.len() + 5, end, rings) {
+                    for (m, q2, legacy) in stems(q) {
+                        if m == n {
+                            out.push((ParentKind::Polycyclo { main, sec: sec.clone() }, q2, sp(legacy)));
+                        }
+                    }
+                }
+            }
+        }
+        if self.lx.at(p, "spiro[") {
+            if let Some((nums, q)) = self.lx.bracket_numbers(p + 5, end) {
+                if nums.len() == 2 {
+                    for (n, q2, legacy) in stems(q) {
+                        if n == nums[0] + nums[1] + 1 {
+                            out.push((ParentKind::Spiro([nums[0], nums[1]]), q2, sp(legacy)));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// 鎖の語尾 (`an`, `-2-en`, `a-1,3-dien`, `-1-en-4-yn`, 空)。
+    fn chain_tail(&self, p: usize, end: usize) -> Vec<(Vec<UnsatAst>, usize)> {
+        let mut out = vec![(vec![], p)];
+        if self.lx.at(p, "an") {
+            out.push((vec![], p + 2));
+        }
+        let mut starts = vec![p];
+        if self.lx.byte(p) == Some(b'a') {
+            starts.push(p + 1);
+        }
+        let mut stack: Vec<(Vec<UnsatAst>, usize)> = starts.into_iter().map(|s| (vec![], s)).collect();
+        while let Some((acc, q)) = stack.pop() {
+            if acc.len() >= 3 {
+                continue;
+            }
+            let mut leads: Vec<(Vec<Locant>, usize)> = vec![(vec![], q)];
+            if self.lx.byte(q) == Some(b'-') {
+                if let Some((locs, q1)) = self.lx.locant_list(q + 1, end) {
+                    if self.lx.byte(q1) == Some(b'-') {
+                        leads.push((locs, q1 + 1));
+                    }
+                }
+            }
+            for (locs, q1) in leads {
+                let mut mults: Vec<(u32, usize)> = vec![(1, q1)];
+                mults.extend(self.lx.mults(q1, BASIC_MULT));
+                for (m, q2) in mults {
+                    for (lit, order) in [("en", 2u8), ("yn", 3u8)] {
+                        if self.lx.at(q2, lit) {
+                            let mut a = acc.clone();
+                            a.push(UnsatAst { locants: locs.clone(), mult: m, order, span: q..q2 + 2 });
+                            out.push((a.clone(), q2 + 2));
+                            stack.push((a, q2 + 2));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    // ------------------------------------------------------------------
+    // 縮合命名
+    // ------------------------------------------------------------------
+
+    /// 縮合接頭語の並び (今は基本成分に直接つく一次の接頭語 1 種だけ)。
+    fn fusion_prefixes(&self, p: usize, end: usize) -> Vec<(Vec<FusionPrefix>, usize)> {
+        let mut out = Vec::new();
+        let mut mults: Vec<(u32, usize)> = vec![(1, p)];
+        mults.extend(self.lx.mults(p, BASIC_MULT));
+        for (m, p1) in mults {
+            for (comp, p2) in self.fusion_prefix_name(p1, end) {
+                let benzo1 = m == 1 && matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
+                if benzo1 && self.lx.byte(p2) == Some(b'[') && !self.fusion_base(p2, end).is_empty() {
+                    // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['a'] }];
+                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
+                }
+                if self.lx.byte(p2) != Some(b'[') {
+                    // dibenzofuran = dibenzo[b,d]furan (記述子の省略は dibenzo だけ)
+                    let benzo = matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
+                    if benzo && m == 1 && self.lx.at(p2, "[") {
+                        // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
+                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'] }];
+                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                    } else if benzo && m == 2 {
+                        let links = vec![
+                            FusionLink { locants: vec![], letters: vec!['b'] },
+                            FusionLink { locants: vec![], letters: vec!['d'] },
+                        ];
+                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                    }
+                    continue;
+                }
+                let Some(close) = self.lx.match_bracket(p2, end) else { continue };
+                let Some(links) = parse_links(self.lx.raw(p2 + 1, close), m) else { continue };
+                out.push((vec![FusionPrefix { comp, mult: m, links, span: p..close + 1 }], close + 1));
+            }
+        }
+        out
+    }
+
+    fn fusion_prefix_name(&self, p: usize, end: usize) -> Vec<(FusionComp, usize)> {
+        let mut out = Vec::new();
+        let benzene = RINGS.iter().find(|r| r.name == "benzene").unwrap();
+        for b in ["benzo", "benz"] {
+            if self.lx.at(p, b) {
+                out.push((FusionComp::Ring(benzene, vec![]), p + b.len()));
+            }
+        }
+        for (name, n) in [("cyclopropa", 3), ("cyclobuta", 4), ("cyclopenta", 5), ("cyclohepta", 7), ("cycloocta", 8)] {
+            if self.lx.at(p, name) {
+                out.push((FusionComp::Carbo(n), p + name.len()));
+            }
+        }
+        const IRREGULAR: &[(&str, &str)] = &[
+            ("pyrido", "pyridine"),
+            ("pyrimido", "pyrimidine"),
+            ("thieno", "thiophene"),
+            ("furo", "furan"),
+            ("imidazo", "imidazole"),
+            ("naphtho", "naphthalene"),
+            ("naphth", "naphthalene"),
+            ("anthra", "anthracene"),
+            ("phenanthro", "phenanthrene"),
+            ("quino", "quinoline"),
+            ("isoquino", "isoquinoline"),
+            ("pyrano", "pyran"),
+            ("thiopyrano", "thiopyran"),
+            ("selenopheno", "selenophene"),
+            ("telluropheno", "tellurophene"),
+        ];
+        for (form, name) in IRREGULAR {
+            if self.lx.at(p, form) {
+                if let Some(def) = RINGS.iter().find(|r| r.name == *name) {
+                    out.push((FusionComp::Ring(def, vec![]), p + form.len()));
+                }
+            }
+        }
+        for def in RINGS {
+            if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || def.replace.is_some() || !def.allow_suffix {
+                continue;
+            }
+            let form = format!("{}o", def.stem);
+            if self.lx.at(p, &form) {
+                out.push((FusionComp::Ring(def, vec![]), p + form.len()));
+            }
+        }
+        // [1,2,4]triazolo, tetrazolo, [1,3]dioxolo
+        let mut leads: Vec<(Option<Vec<Locant>>, usize)> = vec![(None, p)];
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                    if q == close {
+                        leads.push((Some(locs), close + 1));
+                    }
+                }
+            }
+        }
+        for (lead, q) in leads {
+            for (reps, q1) in self.a_prefix_seq(q, end, true, lead.as_ref()) {
+                for &(ending, size, sat) in HW_ENDINGS {
+                    if !sat && self.lx.at(q1, ending) && self.lx.lo_byte(q1 + ending.len()) == Some(b'o') {
+                        out.push((FusionComp::Hw { size, reps: reps.clone() }, q1 + ending.len() + 1));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn fusion_base(&self, p: usize, end: usize) -> Vec<(FusionComp, usize)> {
+        let mut out = Vec::new();
+        // [7]annulene
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Ok(n) = self.lx.raw(p + 1, close).parse::<u32>() {
+                    if self.lx.at(close + 1, "annulen") && (5..=20).contains(&n) {
+                        out.push((FusionComp::Carbo(n), close + 1 + "annulen".len()));
+                    }
+                }
+            }
+        }
+        let mut leads: Vec<(Option<Vec<Locant>>, usize)> = vec![(None, p)];
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                    if q == close {
+                        leads.push((Some(locs), close + 1));
+                    }
+                }
+            }
+        }
+        for (lead, q) in leads {
+            for def in RINGS {
+                if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || !def.allow_suffix || !self.lx.at(q, def.stem) {
+                    continue;
+                }
+                let pe = q + def.stem.len();
+                match (def.replace, &lead) {
+                    (Some((el, _)), Some(locs)) => {
+                        let rep = Replacement { locants: locs.clone(), mult: locs.len() as u32, element: el, span: p..pe };
+                        out.push((FusionComp::Ring(def, vec![rep]), pe));
+                    }
+                    (None, None) => out.push((FusionComp::Ring(def, vec![]), pe)),
+                    _ => {}
+                }
+            }
+            for (reps, q1) in self.a_prefix_seq(q, end, true, lead.as_ref()) {
+                for &(ending, size, sat) in HW_ENDINGS {
+                    if !sat && self.lx.at(q1, ending) {
+                        out.push((FusionComp::Hw { size, reps: reps.clone() }, q1 + ending.len()));
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// 入れ子の置換基の中にある、ロカントのない接頭語の数 (trimethylpropanoyl の
+/// trimethyl)。多い読みほど不自然。
+fn inner_unlocanted(s: &SubstAst) -> usize {
+    let mut n = 0;
+    for p in &s.prefixes {
+        if let PrefixBody::Subst(x) = &p.body {
+            n += x
+                .prefixes
+                .iter()
+                .filter(|q| q.locants.is_empty() && matches!(q.body, PrefixBody::Subst(_)))
+                .map(|q| q.mult as usize)
+                .sum::<usize>();
+            n += inner_unlocanted(x);
+        }
+    }
+    n
+}
+
+/// 置換基の母体に置換できる位置が複数あるか (鎖 2 炭素以上・環・ロカント付きの基)。
+fn multi_position(k: &ParentKind) -> bool {
+    match k {
+        ParentKind::Chain(n) => *n >= 2,
+        ParentKind::Group(g) => g.labels.is_some_and(|l| l.split(' ').filter(|x| x.starts_with(|c: char| c.is_ascii_digit())).count() >= 2),
+        ParentKind::Amine => false,
+        ParentKind::Ring(def) => def.labels != "-",
+        _ => true,
+    }
+}
+
+/// スピロの成分と、隣り合う成分のスピロ原子のロカント。
+type SpiroParts = (Vec<SubstAst>, Vec<(Locant, Locant)>);
+
+fn single_atom_parent(k: &ParentKind) -> bool {
+    match k {
+        ParentKind::Amine => true,
+        ParentKind::Ring(def) => def.labels == "-",
+        _ => false,
+    }
+}
+
+/// 縮合記述子の中身 (`2,3-b`, `b,d`, `1,2-a:4,5-a'`) を組に分ける。
+fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
+    let mut links = Vec::new();
+    for part in inner.split(':') {
+        if let Some((locs, letters)) = part.rsplit_once('-') {
+            let locants: Vec<String> = locs.split(',').map(|l| l.trim_end_matches('\'').to_string()).collect();
+            if locants.iter().any(|l| l.is_empty()) {
+                return None;
+            }
+            let letters: Vec<char> = letters.chars().filter(|c| *c != '\'').collect();
+            if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
+                return None;
+            }
+            links.push(FusionLink { locants, letters });
+        } else {
+            for l in part.split(',') {
+                let letters: Vec<char> = l.chars().filter(|c| *c != '\'').collect();
+                if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
+                    return None;
+                }
+                links.push(FusionLink { locants: vec![], letters });
+            }
+        }
+    }
+    if links.len() == mult as usize {
+        Some(links)
+    } else {
+        None
+    }
+}

@@ -1,0 +1,334 @@
+//! 字句レベルの道具: 大文字小文字を区別しない照合、ロカント、倍数、括弧。
+
+use crate::ast::Locant;
+
+pub struct Lexer<'a> {
+    s: &'a str,
+    lo: String,
+}
+
+const ELEMENT_LOCANTS: &[&str] = &["Se", "Si", "As", "Te", "Ge", "Sn", "N", "O", "S", "P", "B", "C"];
+
+/// von Baeyer 記述子の読み: (主環と主橋, 副橋 (長さ, x, y), 原子数, 次の位置)。
+pub type VbDesc = ([u32; 3], Vec<[u32; 3]>, u32, usize);
+
+impl<'a> Lexer<'a> {
+    pub fn new(s: &'a str) -> Lexer<'a> {
+        Lexer { s, lo: s.to_ascii_lowercase() }
+    }
+
+    pub fn text(&self) -> &'a str {
+        self.s
+    }
+
+    pub fn lo(&self, s: usize, e: usize) -> &str {
+        self.lo.get(s..e).unwrap_or("")
+    }
+
+    pub fn raw(&self, s: usize, e: usize) -> &'a str {
+        self.s.get(s..e).unwrap_or("")
+    }
+
+    /// 位置 p から小文字の綴り `lit` が続くか (大文字小文字を区別しない)。
+    pub fn at(&self, p: usize, lit: &str) -> bool {
+        self.lo.get(p..).is_some_and(|r| r.starts_with(lit))
+    }
+
+    pub fn byte(&self, p: usize) -> Option<u8> {
+        self.s.as_bytes().get(p).copied()
+    }
+
+    pub fn lo_byte(&self, p: usize) -> Option<u8> {
+        self.lo.as_bytes().get(p).copied()
+    }
+
+    pub fn trim(&self, mut s: usize, mut e: usize) -> (usize, usize) {
+        while s < e && self.byte(s) == Some(b' ') {
+            s += 1;
+        }
+        while e > s && self.byte(e - 1) == Some(b' ') {
+            e -= 1;
+        }
+        (s, e)
+    }
+
+    /// 括弧の深さ 0 の `sep` で [s, e) を分ける。
+    pub fn split_top(&self, s: usize, e: usize, sep: u8) -> Vec<(usize, usize)> {
+        let b = self.s.as_bytes();
+        let mut out = Vec::new();
+        let mut depth = 0i32;
+        let mut start = s;
+        for (i, &c) in b.iter().enumerate().take(e).skip(s) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                c if c == sep && depth == 0 => {
+                    if i > start {
+                        out.push((start, i));
+                    }
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if e > start {
+            out.push((start, e));
+        }
+        out
+    }
+
+    /// p の開き括弧に対応する閉じ括弧の位置。
+    pub fn match_bracket(&self, p: usize, end: usize) -> Option<usize> {
+        let b = self.s.as_bytes();
+        let open = *b.get(p)?;
+        let close = match open {
+            b'(' => b')',
+            b'[' => b']',
+            b'{' => b'}',
+            _ => return None,
+        };
+        let mut depth = 0i32;
+        for (i, &c) in b.iter().enumerate().take(end).skip(p) {
+            if matches!(c, b'(' | b'[' | b'{') {
+                depth += 1;
+            } else if matches!(c, b')' | b']' | b'}') {
+                depth -= 1;
+                if depth == 0 {
+                    return if c == close { Some(i) } else { None };
+                }
+            }
+        }
+        None
+    }
+
+    /// 倍数語の候補 (位置 p から始まるもの全部)。
+    pub fn mults(&self, p: usize, table: &[(&str, u32)]) -> Vec<(u32, usize)> {
+        table
+            .iter()
+            .filter(|(n, _)| self.at(p, n))
+            .map(|(n, m)| (*m, p + n.len()))
+            .collect()
+    }
+
+    fn is_delim(&self, p: usize) -> bool {
+        match self.byte(p) {
+            None => true,
+            Some(c) => matches!(c, b',' | b'-' | b'(' | b')' | b'\'' | b'H' | b':' | b']'),
+        }
+    }
+
+    /// ロカント 1 つ (`2`, `4a`, `2'`, `N`, `N1`, `Se`)。
+    pub fn locant(&self, p: usize, end: usize) -> Option<(Locant, usize)> {
+        let b = self.s.as_bytes();
+        let mut q = p;
+        if q < end && b[q].is_ascii_digit() {
+            while q < end && b[q].is_ascii_digit() && q - p < 3 {
+                q += 1;
+            }
+            if q < end && b[q].is_ascii_lowercase() && self.is_delim(q + 1) {
+                q += 1;
+            }
+        } else {
+            let el = ELEMENT_LOCANTS.iter().find(|e| self.s.get(q..).is_some_and(|r| r.starts_with(**e)))?;
+            q += el.len();
+            while q < end && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            let mut r = q;
+            while r < end && b[r] == b'\'' {
+                r += 1;
+            }
+            if !matches!(self.byte(r), Some(b',' | b'-' | b':' | b')')) {
+                return None;
+            }
+        }
+        while q < end && b[q] == b'\'' {
+            q += 1;
+        }
+        // 複合ロカント `1(10)` (二重結合の相手が次の番号でないとき)
+        if b.get(q) == Some(&b'(') && p < q && b[p].is_ascii_digit() {
+            let mut r = q + 1;
+            while r < end && b[r].is_ascii_digit() {
+                r += 1;
+            }
+            if r > q + 1 && r < end && b[r].is_ascii_lowercase() {
+                r += 1;
+            }
+            if r > q + 1 && b.get(r) == Some(&b')') {
+                q = r + 1;
+            }
+        }
+        let mut text = self.s[p..q].to_string();
+        // PubChem の `2-N-ethyl`, `1-N,3-N-dimethyl` = N2, N1, N3
+        if b[p].is_ascii_digit() && b.get(q) == Some(&b'-') {
+            for el in ["N", "O", "S"] {
+                let e = q + 1 + el.len();
+                if self.s.get(q + 1..).is_some_and(|r| r.starts_with(el)) && matches!(b.get(e), Some(b',' | b'-')) {
+                    text = format!("{el}{text}");
+                    q = e;
+                    break;
+                }
+            }
+        }
+        // λ 標記 `1lambda6`
+        let mut lambda = None;
+        if let Some((n, q2)) = self.lambda_at(q, end) {
+            lambda = Some(n);
+            q = q2;
+        }
+        Some((Locant { text, span: p..q, lambda }, q))
+    }
+
+    /// `lambda6` (正規化済み) を読む。
+    pub fn lambda_at(&self, p: usize, end: usize) -> Option<(u8, usize)> {
+        let b = self.s.as_bytes();
+        if !self.s.get(p..end)?.starts_with("lambda") {
+            return None;
+        }
+        let mut q = p + 6;
+        let st = q;
+        while q < end && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        if q == st {
+            return None;
+        }
+        Some((self.s[st..q].parse().ok()?, q))
+    }
+
+    /// カンマ区切りのロカント列。
+    pub fn locant_list(&self, p: usize, end: usize) -> Option<(Vec<Locant>, usize)> {
+        let (l, mut q) = self.locant(p, end)?;
+        let mut v = vec![l];
+        while self.byte(q) == Some(b',') {
+            let (l, q2) = self.locant(q + 1, end)?;
+            v.push(l);
+            q = q2;
+        }
+        Some((v, q))
+    }
+
+    /// 指示水素 `1H-`, `2H,4H-` (戻り値の位置は '-' を指す)。
+    pub fn indicated_h(&self, p: usize, end: usize) -> Option<(Vec<Locant>, usize)> {
+        let (v, q) = self.h_list(p, end)?;
+        if self.byte(q) == Some(b'-') {
+            Some((v, q))
+        } else {
+            None
+        }
+    }
+
+    fn h_list(&self, p: usize, end: usize) -> Option<(Vec<Locant>, usize)> {
+        let mut v = vec![];
+        let mut q = p;
+        loop {
+            let (l, q1) = self.locant(q, end)?;
+            if !l.text.as_bytes()[0].is_ascii_digit() || self.byte(q1) != Some(b'H') {
+                return None;
+            }
+            v.push(l);
+            q = q1 + 1;
+            if self.byte(q) == Some(b',') {
+                q += 1;
+            } else {
+                return Some((v, q));
+            }
+        }
+    }
+
+    /// 付加水素 `1H,3H` (括弧の中身全体)。
+    pub fn added_h(&self, s: usize, e: usize) -> Option<Vec<Locant>> {
+        let (v, q) = self.h_list(s, e)?;
+        if q == e {
+            Some(v)
+        } else {
+            None
+        }
+    }
+
+    /// `[2.2.1]` の数字 (p は '[')。戻り値の位置は ']' の次。
+    /// von Baeyer 記述子 `[8.7.0.0^{3,8}.0^{12,16}]` (上付きは `03,8` と平らに書かれることも多い)。
+    /// 副橋 `rings - 2` 個を持つ読みを、原子数の合計が `n` になるものに限って返す。
+    pub fn vb_descriptor(&self, p: usize, end: usize, rings: usize) -> Vec<VbDesc> {
+        let mut out = Vec::new();
+        if self.byte(p) != Some(b'[') {
+            return out;
+        }
+        let Some(close) = self.match_bracket(p, end) else { return out };
+        let inner: String = self.s[p + 1..close].chars().filter(|c| !"^{}()~<>*".contains(*c)).collect();
+        let items: Vec<&str> = inner.split('.').collect();
+        if items.len() != rings + 1 {
+            return out;
+        }
+        let main: Option<Vec<u32>> = items[..3].iter().map(|x| x.parse().ok()).collect();
+        let Some(main) = main else { return out };
+        // 副橋ごとの読み (長さ, x, y)
+        let mut alts: Vec<Vec<[u32; 3]>> = Vec::new();
+        for it in &items[3..] {
+            let mut v = Vec::new();
+            let Some((pre, y)) = it.split_once(',') else { return out };
+            let Ok(y) = y.parse::<u32>() else { return out };
+            for k in 1..pre.len() {
+                let (l, x) = pre.split_at(k);
+                if (l.len() > 1 && l.starts_with('0')) || x.starts_with('0') {
+                    continue;
+                }
+                if let (Ok(l), Ok(x)) = (l.parse::<u32>(), x.parse::<u32>()) {
+                    v.push([l, x, y]);
+                }
+            }
+            if v.is_empty() {
+                return out;
+            }
+            alts.push(v);
+        }
+        let mut idx = vec![0usize; alts.len()];
+        loop {
+            let sec: Vec<[u32; 3]> = idx.iter().enumerate().map(|(i, &k)| alts[i][k]).collect();
+            let n = main.iter().sum::<u32>() + sec.iter().map(|s| s[0]).sum::<u32>() + 2;
+            if sec.iter().all(|s| s[1] >= 1 && s[2] >= 1 && s[1] <= n && s[2] <= n && s[1] != s[2]) {
+                out.push(([main[0], main[1], main[2]], sec, n, close + 1));
+            }
+            let mut w = 0;
+            loop {
+                if w == idx.len() {
+                    return out;
+                }
+                idx[w] += 1;
+                if idx[w] < alts[w].len() {
+                    break;
+                }
+                idx[w] = 0;
+                w += 1;
+            }
+        }
+    }
+
+    pub fn bracket_numbers(&self, p: usize, end: usize) -> Option<(Vec<u32>, usize)> {
+        if self.byte(p) != Some(b'[') {
+            return None;
+        }
+        let close = self.match_bracket(p, end)?;
+        let inner = &self.s[p + 1..close];
+        let nums: Option<Vec<u32>> = inner.split('.').map(|x| x.parse().ok()).collect();
+        Some((nums?, close + 1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locants() {
+        let lx = Lexer::new("4a,8a-dihydro");
+        let (v, q) = lx.locant_list(0, 13).unwrap();
+        assert_eq!(v.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["4a", "8a"]);
+        assert_eq!(q, 5);
+        let lx = Lexer::new("N,N'-dimethyl");
+        let (v, _) = lx.locant_list(0, 13).unwrap();
+        assert_eq!(v.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["N", "N'"]);
+        let lx = Lexer::new("2H,4H-pyran");
+        assert_eq!(lx.indicated_h(0, 11).unwrap().0.len(), 2);
+    }
+}

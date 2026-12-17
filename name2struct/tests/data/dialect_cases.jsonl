@@ -1,0 +1,41 @@
+{"name": "propan-2-ol", "smiles": "CC(C)O", "in": ["1993", "PIN", "GIN", "PubChem"], "out": ["1979", "CAS"], "feature": "LocantBeforeSuffix"}
+{"name": "2-propanol", "smiles": "CC(C)O", "in": ["1979", "CAS"], "out": ["PIN"], "feature": "LocantBeforeParent"}
+{"name": "2-butene", "smiles": "CC=CC", "in": ["1979", "CAS"], "out": ["PIN"], "feature": "LocantBeforeParent"}
+{"name": "but-2-ene", "smiles": "CC=CC", "in": ["1993", "PIN", "PubChem"], "out": ["CAS"]}
+{"name": "sodium;acetate", "smiles": "[Na+].CC(=O)[O-]", "in": ["PubChem"], "out": ["PIN", "1993"], "feature": "SemicolonComponents"}
+{"name": "sodium acetate", "smiles": "[Na+].CC(=O)[O-]", "in": ["1979", "1993", "PIN", "GIN", "PubChem", "CAS"], "out": []}
+{"name": "azanium chloride", "smiles": "[NH4+].[Cl-]", "in": ["PIN", "PubChem"], "out": ["1979"], "feature": "RetainedName"}
+{"name": "ammonium chloride", "smiles": "[NH4+].[Cl-]", "in": ["1979", "1993", "PIN", "CAS"], "out": []}
+{"name": "pyridine hydrochloride", "smiles": "Cl.c1ccncc1", "in": ["1993", "CAS"], "out": ["PIN"], "feature": "AdductSalt"}
+{"name": "indole", "smiles": "c1ccc2[nH]ccc2c1", "in": ["1993", "GIN"], "out": ["PIN", "PubChem"], "feature": "IndicatedHydrogenOmitted"}
+{"name": "1H-indole", "smiles": "c1ccc2[nH]ccc2c1", "in": ["1993", "PIN", "PubChem"], "out": []}
+{"name": "6-methoxy-1,2,3,4-tetrahydronaphthalene", "smiles": "COc1ccc2CCCCc2c1", "in": ["PIN", "GIN", "PubChem"], "out": ["1979", "1993", "CAS"], "feature": "HydroAlphabetized"}
+{"name": "1,2,3,4-tetrahydro-6-methoxynaphthalene", "smiles": "COc1ccc2CCCCc2c1", "in": ["1979", "1993", "CAS"], "out": ["PIN", "PubChem"], "feature": "HydroAlphabetized"}
+{"name": "2-mercaptoethanol", "smiles": "OCCS", "in": ["1979", "1993", "CAS"], "out": ["PIN", "PubChem"], "feature": "PrefixSpelling"}
+{"name": "2-sulfanylethan-1-ol", "smiles": "OCCS", "in": ["1993", "PIN", "PubChem"], "out": ["1979", "CAS"]}
+{"name": "eicosane", "smiles": "CCCCCCCCCCCCCCCCCCCC", "in": ["1979", "CAS"], "out": ["PIN", "1993"], "feature": "StemSpelling"}
+{"name": "icosane", "smiles": "CCCCCCCCCCCCCCCCCCCC", "in": ["1993", "PIN", "PubChem", "CAS"], "out": []}
+{"name": "rel-(1R,2S)-2-methylcyclohexan-1-ol", "in": ["PIN", "PubChem"], "out": ["1979"], "feature": "StereoStyle"}
+{"name": "(2R)-butan-2-ol", "smiles": "C[C@@H](O)CC", "in": ["PIN", "PubChem"], "out": []}
+{"name": "methylene chloride", "smiles": "ClCCl", "in": ["1979", "1993", "CAS"], "out": ["PIN"], "feature": "MethyleneAsYlidene"}
+{"name": "dichloromethane", "smiles": "ClCCl", "in": ["1979", "1993", "PIN", "PubChem", "CAS"], "out": []}
+{"name": "acetone", "smiles": "CC(C)=O", "in": ["1979", "1993", "GIN"], "out": ["PIN"], "feature": "RetainedName"}
+{"name": "propan-2-one", "smiles": "CC(C)=O", "in": ["PIN", "PubChem"], "out": ["CAS"]}
+{"name": "phosphane", "smiles": "P", "in": ["1993", "PIN", "PubChem"], "out": ["1979", "CAS"], "feature": "RetainedName"}
+{"name": "phosphine", "smiles": "P", "in": ["1979", "1993", "CAS"], "out": ["PIN", "PubChem"], "feature": "RetainedName"}
+{"name": "dimethyl ether", "smiles": "COC", "in": ["1979", "1993", "GIN"], "out": ["PIN"], "feature": "FunctionalClass"}
+{"name": "methoxymethane", "smiles": "COC", "in": ["1979", "1993", "PIN", "GIN", "PubChem", "CAS"], "out": []}
+{"name": "isopropyl alcohol", "smiles": "CC(C)O", "in": ["1979", "1993", "GIN"], "out": ["PIN", "CAS"], "feature": "RetainedName"}
+{"name": "tert-butyl alcohol", "smiles": "CC(C)(C)O", "in": ["1979", "1993", "GIN"], "out": ["PIN"], "feature": "FunctionalClass"}
+{"name": "2-methylpropan-2-ol", "smiles": "CC(C)(C)O", "in": ["1993", "PIN", "GIN", "PubChem"], "out": []}
+{"name": "propionic acid", "smiles": "CCC(=O)O", "in": ["1979", "1993"], "out": ["PIN"], "feature": "RetainedName"}
+{"name": "propanoic acid", "smiles": "CCC(=O)O", "in": ["1979", "1993", "PIN", "PubChem", "CAS"], "out": []}
+{"name": "toluene", "smiles": "Cc1ccccc1", "in": ["1993", "PIN", "PubChem"], "out": []}
+{"name": "4-methyltoluene", "smiles": "Cc1ccc(C)cc1", "in": ["1993", "GIN"], "out": ["PIN"], "feature": "SubstitutedRetainedName"}
+{"name": "benzoic acid", "smiles": "OC(=O)c1ccccc1", "in": ["1979", "1993", "PIN", "GIN", "PubChem", "CAS"], "out": []}
+{"name": "acetic acid", "smiles": "CC(=O)O", "in": ["1979", "1993", "PIN", "GIN", "PubChem", "CAS"], "out": []}
+{"name": "methyl alcohol", "smiles": "CO", "in": ["1979", "1993", "GIN"], "out": ["PIN"], "feature": "FunctionalClass"}
+{"name": "ethanol", "smiles": "CCO", "in": ["1979", "1993", "PIN", "GIN", "PubChem", "CAS"], "out": []}
+{"name": "2-aminoethan-1-ol", "smiles": "NCCO", "in": ["PIN", "PubChem"], "out": []}
+{"name": "vinyl chloride", "smiles": "C=CCl", "out": ["PIN"]}
+{"name": "chloroethene", "smiles": "C=CCl", "in": ["PIN", "PubChem"], "out": []}

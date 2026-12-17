@@ -1,0 +1,334 @@
+//! 入力名の正規化。
+//!
+//! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
+//! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
+
+/// 正規化した名前と、元の文字位置への対応表。
+#[derive(Debug, Clone)]
+pub struct Normalized {
+    /// 正規化後の文字列。
+    pub text: String,
+    /// 正規化後のバイト位置 → 元の文字位置 (char 単位)。長さは text.len() + 1。
+    pub to_orig: Vec<usize>,
+}
+
+impl Normalized {
+    /// 正規化後のバイト範囲を元の文字範囲へ戻す。
+    pub fn orig_span(&self, r: std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let last = self.to_orig.len() - 1;
+        let s = self.to_orig[r.start.min(last)];
+        if r.end <= r.start {
+            return s..s;
+        }
+        let e = self.to_orig[(r.end - 1).min(last)] + 1;
+        s..e.max(s)
+    }
+}
+
+fn map_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        '\u{2032}' | '\u{2019}' | '\u{00B4}' | '`' => "'",
+        '\u{2033}' => "''",
+        '\u{2034}' => "'''",
+        '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}'
+        | '\u{FE63}' | '\u{FF0D}' => "-",
+        '\u{00A0}' | '\u{2009}' | '\u{3000}' | '\t' | '\n' | '\r' => " ",
+        '\u{00B7}' | '\u{2022}' | '\u{22C5}' => ".",
+        '\u{00B1}' => "+-",
+        'α' => "alpha",
+        'β' => "beta",
+        'γ' => "gamma",
+        'δ' => "delta",
+        'ω' => "omega",
+        'ξ' => "xi",
+        'Λ' | 'λ' => "lambda",
+        '⁰' | '₀' => "0",
+        '¹' | '₁' => "1",
+        '²' | '₂' => "2",
+        '³' | '₃' => "3",
+        '⁴' | '₄' => "4",
+        '⁵' | '₅' => "5",
+        '⁶' | '₆' => "6",
+        '⁷' | '₇' => "7",
+        '⁸' | '₈' => "8",
+        '⁹' | '₉' => "9",
+        _ => return None,
+    })
+}
+
+/// 名前を正規化する。前後の空白を除き、連続する空白は 1 つにまとめる。
+pub fn normalize(name: &str) -> Normalized {
+    let mut text = String::new();
+    let mut to_orig = Vec::new();
+    let mut last_space = true; // 先頭の空白を捨てる
+    let mut n_chars = 0usize;
+    for (ci, c) in name.chars().enumerate() {
+        n_chars = ci + 1;
+        let mut buf = [0u8; 4];
+        let rep: &str = if let Some(r) = map_char(c) {
+            r
+        } else if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
+            // 全角 ASCII
+            let a = char::from_u32(c as u32 - 0xFEE0).unwrap_or(c);
+            a.encode_utf8(&mut buf)
+        } else {
+            c.encode_utf8(&mut buf)
+        };
+        let rep = rep.to_string();
+        if rep == " " {
+            if last_space {
+                continue;
+            }
+            last_space = true;
+        } else {
+            last_space = false;
+        }
+        for _ in 0..rep.len() {
+            to_orig.push(ci);
+        }
+        text.push_str(&rep);
+    }
+    while text.ends_with(' ') {
+        text.pop();
+        to_orig.pop();
+    }
+    // λ の上付き数字の書き方 `lambda~6~`, `lambda*6*`, `lambda(6)`, `lambda^6`, `lambda{6}` → `lambda6`
+    let mut i = 0;
+    while let Some(off) = text[i..].find("lambda") {
+        let p = i + off + 6;
+        let b = text.as_bytes();
+        let open = b.get(p).copied();
+        let close = match open {
+            Some(b'~') => Some(b'~'),
+            Some(b'*') => Some(b'*'),
+            Some(b'(') => Some(b')'),
+            Some(b'{') => Some(b'}'),
+            Some(b'^') => None,
+            _ => {
+                i = p;
+                continue;
+            }
+        };
+        let mut q = p + 1;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        if q == p + 1 {
+            i = p;
+            continue;
+        }
+        let mut del = vec![p];
+        if let Some(c) = close {
+            if b.get(q) != Some(&c) {
+                i = p;
+                continue;
+            }
+            del.push(q);
+        }
+        for &d in del.iter().rev() {
+            text.remove(d);
+            to_orig.remove(d);
+        }
+        i = p;
+    }
+    to_orig.push(n_chars);
+    let mut n = Normalized { text, to_orig };
+    n = uninvert(n);
+    n = omp_locants(n);
+    n
+}
+
+/// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置)。
+enum Piece<'a> {
+    Src(std::ops::Range<usize>),
+    Lit(&'a str, usize),
+}
+
+fn assemble(n: &Normalized, pieces: &[Piece]) -> Normalized {
+    let mut text = String::new();
+    let mut to_orig = Vec::new();
+    for p in pieces {
+        match p {
+            Piece::Src(r) => {
+                text.push_str(&n.text[r.clone()]);
+                to_orig.extend_from_slice(&n.to_orig[r.clone()]);
+            }
+            Piece::Lit(s, at) => {
+                text.push_str(s);
+                let o = n.to_orig[(*at).min(n.to_orig.len() - 1)];
+                to_orig.extend(std::iter::repeat_n(o, s.len()));
+            }
+        }
+    }
+    to_orig.push(*n.to_orig.last().unwrap_or(&0));
+    Normalized { text, to_orig }
+}
+
+/// 括弧の外の `sep` で分ける (バイト範囲)。
+fn split_top(t: &str, sep: &str) -> Vec<std::ops::Range<usize>> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut st = 0;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && t[i..].starts_with(sep) {
+            out.push(st..i);
+            i += sep.len();
+            st = i;
+            continue;
+        }
+        i += 1;
+    }
+    out.push(st..b.len());
+    out
+}
+
+/// `X acid` → `X-ate` の語尾 (ic → ate, ous → ite)。戻り値は (残す範囲, 付ける語尾)。
+fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<usize>, &'static str)> {
+    let h = &t[r.clone()];
+    let stem = h.strip_suffix(" acid")?;
+    if stem.ends_with("ic") {
+        Some((r.start..r.start + stem.len() - 2, "ate"))
+    } else if stem.ends_with("ous") {
+        Some((r.start..r.start + stem.len() - 3, "ite"))
+    } else {
+        None
+    }
+}
+
+/// CAS の倒置名 `Decanal, 10-fluoro-`, `Pyridine, 3-fluoro-, 1-oxide`,
+/// `Benzoic acid, 4-methyl-, ethyl ester`, `X acid methyl ester` を普通の順に直す。
+fn uninvert(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let parts = split_top(&t, ", ");
+    let mut pieces: Vec<Piece> = Vec::new();
+    if parts.len() >= 2 {
+        let head = parts[0].clone();
+        let mut rest = &parts[1..];
+        let mut subs: Option<std::ops::Range<usize>> = None;
+        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') {
+            subs = Some(rest[0].clone());
+            rest = &rest[1..];
+        }
+        let mut stereo = Vec::new();
+        let mut esters = Vec::new();
+        let mut salts = Vec::new();
+        let mut mods = Vec::new();
+        for r in rest {
+            let x = &t[r.clone()];
+            if let Some(e) = x.strip_suffix(" ester") {
+                esters.push(r.start..r.start + e.len());
+            } else if let Some(c) = x.strip_suffix(" salt") {
+                salts.push(r.start..r.start + c.len());
+            } else if x.ends_with('-') && !x.contains(' ') {
+                stereo.push(r.clone());
+            } else {
+                mods.push(r.clone());
+            }
+        }
+        let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic());
+        let front = |pieces: &mut Vec<Piece>| {
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            if let Some(sb) = &subs {
+                if head_letter {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                } else {
+                    pieces.push(Piece::Src(sb.clone()));
+                }
+            }
+        };
+        if !esters.is_empty() || !salts.is_empty() {
+            let Some((keep, ending)) = acid_to_ate(&t, head.clone()) else { return n };
+            for (i, e) in esters.iter().chain(salts.iter()).enumerate() {
+                if i > 0 {
+                    pieces.push(Piece::Lit(" ", e.start));
+                }
+                pieces.push(Piece::Src(e.clone()));
+            }
+            pieces.push(Piece::Lit(" ", head.start));
+            front(&mut pieces);
+            pieces.push(Piece::Src(keep.clone()));
+            pieces.push(Piece::Lit(ending, keep.end));
+        } else if subs.is_some() || !stereo.is_empty() {
+            front(&mut pieces);
+            pieces.push(Piece::Src(head.clone()));
+        } else {
+            return n;
+        }
+        for m in mods {
+            pieces.push(Piece::Lit(" ", m.start));
+            pieces.push(Piece::Src(m));
+        }
+        return assemble(&n, &pieces);
+    }
+    // `5-ethylthiophene-2-carboxylic acid methyl ester`
+    if t.ends_with(" ester") {
+        if let Some(k) = t.rfind(" acid ") {
+            let head = 0..k + 5;
+            let est = k + 6..t.len() - 6;
+            if let Some((keep, ending)) = acid_to_ate(&t, head) {
+                pieces.push(Piece::Src(est));
+                pieces.push(Piece::Lit(" ", 0));
+                pieces.push(Piece::Src(keep.clone()));
+                pieces.push(Piece::Lit(ending, keep.end));
+                return assemble(&n, &pieces);
+            }
+        }
+    }
+    n
+}
+
+/// o-, m-, p- のロカント (ベンゼン環の 2, 3, 4 位) を数字にする。
+fn omp_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 0..b.len().saturating_sub(2) {
+        let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
+        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && b[i + 2].is_ascii_alphabetic() {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(
+                match b[i] {
+                    b'o' => "2",
+                    b'm' => "3",
+                    _ => "4",
+                },
+                i,
+            ));
+            last = i + 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primes_dashes_and_spans() {
+        let n = normalize("  N\u{2032},N\u{2033}\u{2013}dimethyl  ");
+        assert_eq!(n.text, "N',N''-dimethyl");
+        // "dimethyl" は元の文字位置 9.. に対応する
+        let p = n.text.find("dimethyl").unwrap();
+        assert_eq!(n.orig_span(p..p + 8), 8..16);
+    }
+
+    #[test]
+    fn lambda_and_superscripts() {
+        assert_eq!(normalize("1λ⁶-thiane").text, "1lambda6-thiane");
+    }
+}
