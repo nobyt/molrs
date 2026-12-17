@@ -4,7 +4,7 @@
 //! 括弧なしの複合置換基など) は全部の解釈を候補として返す。どれを採るかは
 //! 組み立て ([`crate::build`]) が、構造として成り立つ最初の候補で決める。
 
-mod lexer;
+pub(crate) mod lexer;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -96,6 +96,21 @@ const STEREO_DESCS: &[&str] = &[
     "trans", "cis", "R*", "S*", "RS", "SR", "Ra", "Sa", "R", "S", "E", "Z", "r", "s", "M", "P",
 ];
 
+/// `2+`, `+`, `1-`, `II`, `0` を電荷にする (ローマ数字は酸化数 = 正の電荷)。
+fn charge_text(t: &str) -> Option<i8> {
+    if let Some(n) = t.strip_suffix('+') {
+        return if n.is_empty() { Some(1) } else { n.parse().ok() };
+    }
+    if let Some(n) = t.strip_suffix('-') {
+        return if n.is_empty() { Some(-1) } else { n.parse::<i8>().ok().map(|x| -x) };
+    }
+    if t == "0" {
+        return Some(0);
+    }
+    let roman = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"];
+    roman.iter().position(|r| *r == t.to_ascii_lowercase()).map(|k| k as i8 + 1)
+}
+
 fn is_vowel(c: u8) -> bool {
     matches!(c, b'a' | b'e' | b'i' | b'o' | b'u' | b'y')
 }
@@ -155,6 +170,10 @@ impl<'a> Parser<'a> {
         for (m, p) in self.lx.mults(st, BASIC_MULT) {
             starts.push((m, p));
         }
+        // CAS の `monohydrochloride`
+        if self.lx.lo(st, en).starts_with("mono") {
+            starts.push((1, st + 4));
+        }
         // 1-oxide, 1,4-dioxide
         let mut loc_starts: Vec<(Vec<Locant>, u32, usize)> = Vec::new();
         if let Some((locs, q)) = self.lx.locant_list(st, en) {
@@ -186,9 +205,18 @@ impl<'a> Parser<'a> {
                     out.push(WordAst::Class { word: cw, mult: m, locants: vec![], prefixes: vec![], span: st..en });
                 }
             }
+            let lo = self.lx.lo(p, en);
             for def in IONS {
-                if def.names.iter().any(|n| self.lx.lo(p, en) == *n) {
-                    out.push(WordAst::Ion { def, mult: m, span: st..en });
+                if def.names.contains(&lo) {
+                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                }
+                // `nickel(2+)`, `copper(II)`, `iron(3+)`
+                if def.kind == crate::lexicon::IonKind::Cation {
+                    for n in def.names {
+                        if let Some(c) = lo.strip_prefix(n).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).and_then(charge_text) {
+                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), span: st..en });
+                        }
+                    }
                 }
             }
         }
@@ -868,6 +896,67 @@ impl<'a> Parser<'a> {
                 if self.lx.at(q, ending) {
                     let pe = q + ending.len();
                     out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, lead.is_some()));
+                }
+            }
+        }
+        // ---- CAS 接合命名 `benzenemethanol`, `indole-3-acetic acid` ----
+        let rings: Vec<_> = out
+            .iter()
+            .filter(|(par, pe, _)| {
+                *pe < end
+                    && par.spelling.is_none()
+                    && matches!(par.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::BenzoHw { .. })
+                    || matches!(par.kind, ParentKind::Cycle(_)) && par.unsat.is_empty() && *pe < end
+            })
+            .cloned()
+            .collect();
+        for (ring, pe, consumed) in rings {
+            let mut starts: Vec<(Option<Locant>, usize)> = vec![(None, pe)];
+            if self.lx.byte(pe) == Some(b'e') {
+                starts.push((None, pe + 1));
+            }
+            if matches!(ring.kind, ParentKind::Cycle(_)) {
+                // `cyclohexanemethanol`: 骨格 cyclohex + an + e
+                starts.clear();
+                for t in ["ane", "an"] {
+                    if self.lx.at(pe, t) {
+                        starts.push((None, pe + t.len()));
+                    }
+                }
+            }
+            for (_, q) in starts.clone() {
+                if self.lx.byte(q) == Some(b'-') {
+                    if let Some((locs, q2)) = self.lx.locant_list(q + 1, end) {
+                        if locs.len() == 1 && self.lx.byte(q2) == Some(b'-') {
+                            starts.push((Some(locs[0].clone()), q2 + 1));
+                        }
+                    }
+                }
+            }
+            for (at, q) in starts {
+                if !self.lx.byte(q).is_some_and(|c| c.is_ascii_lowercase()) {
+                    continue;
+                }
+                let mut chains = Vec::new();
+                for (kind, q1, spelling) in self.skeleton(q, end) {
+                    if matches!(kind, ParentKind::Chain(n) if n <= 8) && spelling.is_none() {
+                        for (unsat, q2) in self.chain_tail(q1, end) {
+                            chains.push((ParentAst { kind: kind.clone(), replacements: vec![], unsat, spelling: None, span: q..q2 }, q2));
+                        }
+                    }
+                }
+                for def in ACIDS.iter().filter(|d| d.acid_atoms.len() == 1 && !d.smiles.contains(|c: char| c.is_ascii_digit())) {
+                    for (form_name, form) in def.forms() {
+                        let lit = if form == AcidForm::Acid { format!("{form_name} acid") } else { form_name.to_string() };
+                        if self.lx.at(q, &lit) {
+                            let q2 = q + lit.len();
+                            chains.push((ParentAst { kind: ParentKind::Acid(def, form), replacements: vec![], unsat: vec![], spelling: None, span: q..q2 }, q2));
+                        }
+                    }
+                }
+                for (chain, q2) in chains {
+                    let kind = ParentKind::Conjunctive { ring: Box::new(ring.clone()), chain: Box::new(chain), at: at.clone() };
+                    out.push((mk(kind, vec![], vec![], None, q2), q2, consumed));
                 }
             }
         }

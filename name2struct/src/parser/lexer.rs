@@ -7,6 +7,7 @@ pub struct Lexer<'a> {
     lo: String,
 }
 
+pub const GREEK_LOCANTS: &[&str] = &["alpha", "beta", "gamma", "delta", "epsilon", "omega"];
 const ELEMENT_LOCANTS: &[&str] = &["Se", "Si", "As", "Te", "Ge", "Sn", "N", "O", "S", "P", "B", "C"];
 
 /// von Baeyer 記述子の読み: (主環と主橋, 副橋 (長さ, x, y), 原子数, 次の位置)。
@@ -127,6 +128,16 @@ impl<'a> Lexer<'a> {
             }
             if q < end && b[q].is_ascii_lowercase() && self.is_delim(q + 1) {
                 q += 1;
+            }
+        } else if let Some(g) = GREEK_LOCANTS.iter().find(|g| self.s.get(q..).is_some_and(|r| r.starts_with(**g))) {
+            // CAS の鎖の位置 `alpha,alpha-dimethyl`, `beta-hydroxy`
+            q += g.len();
+            let mut r = q;
+            while r < end && b[r] == b'\'' {
+                r += 1;
+            }
+            if !matches!(self.byte(r), Some(b',' | b'-')) {
+                return None;
             }
         } else {
             let el = ELEMENT_LOCANTS.iter().find(|e| self.s.get(q..).is_some_and(|r| r.starts_with(**e)))?;

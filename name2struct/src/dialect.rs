@@ -165,6 +165,8 @@ pub enum FeatureKind {
     LambdaConvention,
     /// 入れ子の接頭語を括弧なしでつなげる (PubChem/Lexichem の `2-phenylethylamino`)。
     UnbracketedNesting,
+    /// 接合命名 (`benzenemethanol`)。CAS と 1993 以前で使い、2013 の PIN では使わない。
+    Conjunctive,
     /// `methylene` を =CH2 の意味で使う。
     MethyleneAsYlidene,
     /// 立体記述子の書き方 (値は説明)。

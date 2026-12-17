@@ -35,6 +35,7 @@ pub struct PartAst {
 
 /// 語。
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // 語の大半は Subst なので箱にしない
 pub enum WordAst {
     /// 置換命名などの語 (`propan-2-ol`, `ethyl`, `acetate`, `pyridinium`)。
     Subst(SubstAst),
@@ -42,7 +43,8 @@ pub enum WordAst {
     /// `locants` は `1-oxide` の 1、`prefixes` は `N-methylhydrazone` の N-methyl。
     Class { word: ClassWord, mult: u32, locants: Vec<Locant>, prefixes: Vec<PrefixAst>, span: Span },
     /// 単原子イオンなどの語 (`sodium`, `chloride`)。
-    Ion { def: &'static IonDef, mult: u32, span: Span },
+    /// `charge` は `iron(3+)`, `copper(II)` のように書かれた電荷 (なければ表の値)。
+    Ion { def: &'static IonDef, mult: u32, charge: Option<i8>, span: Span },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,6 +181,9 @@ pub enum ParentKind {
     /// benzo + 単環ヘテロ環 (`1-benzothiepine`)。ヘテロ原子は replacements
     /// (ロカントは縮合系の番号)。
     BenzoHw { size: u32 },
+    /// CAS の接合命名 `benzenemethanol`, `2-pyridineacetic acid`, `indole-3-acetic acid`
+    /// (環, 接尾語を持つ鎖, 環のどこに付くか)。鎖の炭素は α, β, ... で呼ぶ。
+    Conjunctive { ring: Box<ParentAst>, chain: Box<ParentAst>, at: Option<Locant> },
 }
 
 /// 縮合の成分。
