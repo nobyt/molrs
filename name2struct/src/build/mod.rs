@@ -1010,8 +1010,8 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()
         })
         .or_else(|| {
-            // `O-methylisourea`, `S-methylisothiourea`: 母体にその元素の原子が 1 つだけ
-            if !matches!(t, "O" | "S" | "Se") {
+            // `O-methylisourea`, `S-methylisothiourea`, `N-methylisatoic anhydride`: 母体にその元素の原子が 1 つだけ
+            if !matches!(t, "O" | "S" | "Se" | "N") {
                 return None;
             }
             let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == t && !f.atoms[i].label.is_empty());
@@ -2041,7 +2041,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                 }
             }
-            PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) => {}
+            PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) => {}
         }
     }
     // 橋 (`4,7-epoxy`): 橋の原子は最大の番号の続き。橋頭が mancude なら飽和 (暗黙の hydro)
@@ -2221,6 +2221,21 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
+    // `perfluorooctanoic acid`, `perfluoro-tert-butyl`: 炭素の水素を全部ハロゲンに
+    for pre in &s.prefixes {
+        if let PrefixBody::Perhalo(x) = pre.body {
+            for a in 0..f.atoms.len() {
+                if f.atoms[a].elem != "C" {
+                    continue;
+                }
+                for _ in 0..f.free_valence_strict(a) {
+                    let h = f.add_atom(BAtom::new(x));
+                    f.add_bond(a, h, 1);
+                }
+            }
+        }
+    }
+
     // `(4-chlorophenyl)phenylmethanone`: methanone は置換基 2 つ (1 つなら -al の名前になる)
     if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && suffixes.iter().any(|x| x.def.names.contains(&"one")) {
         if let Some(c) = f.find_label("1") {
@@ -2276,6 +2291,7 @@ fn pre_text(pre: &PrefixAst) -> String {
         PrefixBody::Lambda(_) => "lambda".into(),
         PrefixBody::Bridge(b) => format!("bridge {b}"),
         PrefixBody::Isotope(_) => "isotope".into(),
+        PrefixBody::Perhalo(x) => format!("per{x}"),
     }
 }
 

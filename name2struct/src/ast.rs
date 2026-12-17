@@ -143,6 +143,8 @@ pub enum PrefixBody {
     /// 同位体の指定 (`(18F)fluoro`, `(2H3)methyl`, `(13C)methanol`)。この接頭語を持つ置換基・母体の
     /// 原子に付く: (質量数, 元素, 個数)。
     Isotope(Vec<IsotopeSpec>),
+    /// `perfluoro`, `perchloro`: この接頭語を持つ置換基・母体の炭素の水素を全部ハロゲンにする。
+    Perhalo(&'static str),
 }
 
 /// 同位体の指定 1 つ: (質量数, 元素, 個数)。

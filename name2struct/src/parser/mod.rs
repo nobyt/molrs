@@ -384,6 +384,16 @@ impl<'a> Parser<'a> {
         for (front, parent, sufs) in self.parent_and_suffixes(p, end) {
             out.push((vec![], front, parent, sufs));
         }
+        // `perfluorooctanoic acid`, `perfluorohexane`
+        for (w, x) in [("perfluoro", "F"), ("perchloro", "Cl")] {
+            if self.lx.at(p, w) {
+                let q = self.skip_hyphen(p + w.len(), end);
+                for (front, parent, sufs) in self.parent_and_suffixes(q, end) {
+                    let ph = PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Perhalo(x), span: p..q };
+                    out.push((vec![ph], front, parent, sufs));
+                }
+            }
+        }
         // `(11C)cyanamide`, `(13C)methanol`: 母体の同位体
         if let Some((specs, q)) = self.lx.isotope_spec(p, end) {
             for (front, parent, sufs) in self.parent_and_suffixes(q, end) {
@@ -517,6 +527,23 @@ impl<'a> Parser<'a> {
             Some((l, q)) if self.lx.byte(q) == Some(b'-') => (l, q + 1),
             _ => (vec![], p),
         };
+        // `perfluoro-tert-butyl`, `bis(perfluoroisopropyl)`: 直後の接頭語の基の水素を全部ハロゲンに
+        for (w, x) in [("perfluoro", "F"), ("perchloro", "Cl")] {
+            if !self.lx.at(p1, w) {
+                continue;
+            }
+            let q = self.skip_hyphen(p1 + w.len(), end);
+            for (pre, p2) in self.prefix_plain(q, end) {
+                let PrefixBody::Subst(s) = &pre.body else { continue };
+                if !pre.locants.is_empty() && !locs.is_empty() {
+                    continue;
+                }
+                let mut s = (**s).clone();
+                s.prefixes.insert(0, PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Perhalo(x), span: p1..q });
+                let locants = if locs.is_empty() { pre.locants.clone() } else { locs.clone() };
+                out.push((PrefixAst { locants, mult: pre.mult, mult_form: pre.mult_form, body: PrefixBody::Subst(Box::new(s)), span: p..pre.span.end }, p2));
+            }
+        }
         if let Some((specs, q)) = self.lx.isotope_spec(p1, end) {
             for (pre, p2) in self.prefix_plain(q, end) {
                 let PrefixBody::Subst(s) = &pre.body else { continue };

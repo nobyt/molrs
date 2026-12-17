@@ -261,6 +261,17 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
         ("siloxy", "silyloxy", true, false, ""),
         ("thien-", "thiophen-", false, false, ""),
+        ("pyrrolidone", "pyrrolidinone", false, false, ""),
+        ("piperidone", "piperidinone", false, false, ""),
+        ("isatoic anhydride", "2H-3,1-benzoxazine-2,4(1H)-dione", false, false, ""),
+        ("iso-propyl", "isopropyl", false, false, ""),
+        ("iso-butyl", "isobutyl", false, false, ""),
+        ("iso-pentyl", "isopentyl", false, false, ""),
+        ("iso-propoxy", "isopropoxy", false, false, ""),
+        ("norbornadiene", "bicyclo[2.2.1]hepta-2,5-diene", false, false, ""),
+        ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
+        ("norbornane", "bicyclo[2.2.1]heptane", false, false, ""),
+        ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
         // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
         ("carboxylic acid azide", "carbonyl azide", false, false, ""),
         ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
@@ -686,7 +697,7 @@ fn omp_locants(n: Normalized) -> Normalized {
     let mut last = 0;
     for i in 0..b.len().saturating_sub(2) {
         let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
-        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && b[i + 2].is_ascii_alphabetic() {
+        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(
                 match b[i] {

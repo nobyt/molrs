@@ -90,6 +90,13 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["mercapto"], "S", Some("S"), sets::OLD, Spelling),
     g(&["thio"], "S", Some("S"), sets::OLD, Spelling),
     g(&["thionitroso"], "N=S", None, ALL, Plain),
+    // 脂肪族アルコールの慣用名の基
+    g(&["lauryl"], "CCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
+    g(&["myristyl"], "CCCCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
+    g(&["cetyl", "palmityl"], "CCCCCCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
+    g(&["stearyl"], "CCCCCCCCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
+    g(&["arachidyl"], "CCCCCCCCCCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
+    g(&["behenyl"], "CCCCCCCCCCCCCCCCCCCCCC", None, OLD_PUBCHEM_GIN, Plain),
     g(&["seleno"], "[Se]", Some("Se"), sets::OLD, Spelling),
     g(&["oxy"], "O", Some("O"), ALL, Plain),
     g(&["sulfonyl"], "S(=O)=O", None, ALL, Plain),
