@@ -1306,6 +1306,14 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     f.atoms[a].hcand = true;
                 }
             }
+            // `porphyrin` だけなら 21H,23H (完全に共役した形も Kekulé できるので、指示水素を明示的に置く)
+            if matches!(def.name, "porphyrin" | "porphine") && !s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH)) {
+                for l in ["21", "23"] {
+                    if let Some(a) = f.find_label(l) {
+                        f.atoms[a].sat = true;
+                    }
+                }
+            }
             f
         }
         ParentKind::Group(def) => {
