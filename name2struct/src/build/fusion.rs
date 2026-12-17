@@ -473,7 +473,8 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     if all {
         return Ok(numberings);
     }
-    // FR-5.4: ヘテロ原子 → 縮合炭素 → 縮合ヘテロ原子 の順に低いロカント
+    // FR-5.4 (P-25.3.1.3): ヘテロ原子全体 → 元素の順位 (O > S > ... > N) → 縮合炭素 → 縮合ヘテロ原子
+    // の順に低いロカント
     let key = |lab: &Vec<String>| {
         let mut het: Vec<(u32, String)> = (0..n)
             .filter(|&i| in_ring[i] && f.atoms[i].elem != "C")
@@ -490,13 +491,13 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
             .map(|i| super::label_key(&lab[i]))
             .collect();
         fh.sort();
-        // 同じ元素の中では O > S > ... > N の順位の高いものに低い番号 (FR-5.4 c の後段)
+        // 順位の高い元素 (O > S > ... > N) に低い番号 (FR-5.4 b)
         let mut by_el: Vec<(u8, (u32, String))> = (0..n)
             .filter(|&i| in_ring[i] && f.atoms[i].elem != "C")
             .map(|i| (hetero_rank(&f.atoms[i].elem), super::label_key(&lab[i])))
             .collect();
         by_el.sort();
-        (het, fc, fh, by_el)
+        (het, by_el, fc, fh)
     };
     numberings.sort_by_key(key);
     numberings.truncate(1);

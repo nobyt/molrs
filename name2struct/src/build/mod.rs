@@ -2170,6 +2170,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
+    // `(4-chlorophenyl)phenylmethanone`: methanone は置換基 2 つ (1 つなら -al の名前になる)
+    if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && suffixes.iter().any(|x| x.def.names.contains(&"one")) {
+        if let Some(c) = f.find_label("1") {
+            if f.free_valence(c) > 0 {
+                return Err(BuildError::Semantic("methanone with one substituent".into()));
+            }
+        }
+    }
+
     // 立体
     for st in &s.stereo {
         resolve_stereo(&mut f, st, s.stereo_qualifier, ctx);
