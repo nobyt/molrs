@@ -2469,16 +2469,19 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 return;
             }
             let a = atom.or_else(|| {
+                // 置換基 `(S)-oxan-4-yl(phenyl)methyl` の結合点も相手として数える
+                let deg = |i: usize| f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
                 let ok = |i: usize| {
                     f.atoms[i].scope == 0
                         && !f.atoms[i].mancude
-                        && f.neighbors(i).len() >= 3
+                        && deg(i) >= 3
                         && f.free_valence(i) <= 1
-                        && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
+                        && (f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1) || matches!(f.atoms[i].elem.as_str(), "S" | "Se" | "P"))
                 };
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
                 (0..f.atoms.len())
-                    .find(|&i| ok(i) && (f.atoms[i].elem == "C" || f.neighbors(i).len() == 4))
+                    .find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4))
+                    .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && f.atoms[i].elem != "N"))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i)))
             });
             match a {
