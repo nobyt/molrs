@@ -504,7 +504,7 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     Ok(numberings)
 }
 
-fn hetero_rank(el: &str) -> u8 {
+pub fn hetero_rank(el: &str) -> u8 {
     match el {
         "O" => 0,
         "S" => 1,

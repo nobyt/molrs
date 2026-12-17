@@ -1523,12 +1523,9 @@ fn steroid_numbering(f: &mut Frag, prefixes: &[FusionPrefix], base: &FusionComp)
 }
 
 fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
-    // PubChem の `benzo[b][1,4]benzodiazepine` は縮合の番号付けに従わない (5,11 など)
-    if matches!(base, FusionComp::BenzoHw { .. })
-        && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"))
-    {
-        return Err(BuildError::Semantic("benzo[x][n]benzo... numbering is not the fusion numbering".into()));
-    }
+    // PubChem の `benzo[b][1,4]benzodiazepine` (6-7-6) は FR-5 と違う番号付け (5,6 が 2 原子の橋、11 が 1 原子の橋)
+    let pubchem_676 = matches!(base, FusionComp::BenzoHw { .. })
+        && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"));
     let mut f = comp_frag(base)?;
     let pb = fusion::peripheral_bonds(&f);
     // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の
@@ -1595,7 +1592,61 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
         next_labels = Some(my_labels);
     }
     relabel_fused(&mut f)?;
+    if pubchem_676 {
+        pubchem_676_numbering(&mut f);
+    }
     Ok(f)
+}
+
+/// 6-7-6 の三環 (dibenzo[b,e]/[b,f] の 7 員環) を PubChem の番号に付け替える: 周囲を
+/// 1-4, 4a, 5, 6, 6a, 7-10, 10a, 11, 11a とし、11 を 1 原子の橋に置く。向きはヘテロ原子の
+/// ロカントが低い方 (同じなら O > S > N の順位)。
+fn pubchem_676_numbering(f: &mut Frag) {
+    const Y: [&str; 15] = ["1", "2", "3", "4", "4a", "5", "6", "6a", "7", "8", "9", "10", "10a", "11", "11a"];
+    let mut cyc: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
+    if cyc.len() != 15 {
+        return;
+    }
+    cyc.sort_by_key(|&i| label_key(&f.atoms[i].label));
+    let fusion = |i: usize| f.atoms[i].label.ends_with(|c: char| c.is_ascii_lowercase());
+    if cyc.iter().filter(|&&i| fusion(i)).count() != 4 {
+        return;
+    }
+    // 周囲の並びが閉じた輪であること
+    for k in 0..15 {
+        if f.bond_index(cyc[k], cyc[(k + 1) % 15]).is_none() {
+            return;
+        }
+    }
+    // 1 原子の橋: 両隣が縮合原子の非縮合原子
+    let singles: Vec<usize> = (0..15).filter(|&k| !fusion(cyc[k]) && fusion(cyc[(k + 14) % 15]) && fusion(cyc[(k + 1) % 15])).collect();
+    if singles.len() != 1 {
+        return;
+    }
+    let kr = singles[0] as i32;
+    type Key = (Vec<(u32, String)>, Vec<(u8, (u32, String))>);
+    let mut best: Option<(Key, Vec<String>)> = None;
+    for d in [1i32, -1] {
+        let labels: Vec<String> = (0..15i32).map(|k| Y[((13 + d * (k - kr)).rem_euclid(15)) as usize].to_string()).collect();
+        // 縮合原子が文字付きの位置に来ること
+        if (0..15).any(|k| fusion(cyc[k]) != labels[k].ends_with('a')) {
+            continue;
+        }
+        let mut het: Vec<(u32, String)> = (0..15).filter(|&k| f.atoms[cyc[k]].elem != "C").map(|k| label_key(&labels[k])).collect();
+        het.sort();
+        let mut by_el: Vec<(u8, (u32, String))> =
+            (0..15).filter(|&k| f.atoms[cyc[k]].elem != "C").map(|k| (fusion::hetero_rank(&f.atoms[cyc[k]].elem), label_key(&labels[k]))).collect();
+        by_el.sort();
+        let key = (het, by_el);
+        if best.as_ref().is_none_or(|b| key < b.0) {
+            best = Some((key, labels));
+        }
+    }
+    if let Some((_, labels)) = best {
+        for (k, l) in labels.into_iter().enumerate() {
+            f.atoms[cyc[k]].label = l;
+        }
+    }
 }
 
 /// 置換命名の語を断片にする。
