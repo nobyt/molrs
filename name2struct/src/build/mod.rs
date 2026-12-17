@@ -2433,7 +2433,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 .iter()
                 .filter(|b| b.order == 2 && !b.mancude)
                 .filter(|b| atom.is_none_or(|a| b.a == a || b.b == a))
-                .filter(|b| f.neighbors(b.a).len() >= 2 && f.neighbors(b.b).len() >= 2)
+                // 置換基 `(E)-prop-1-enyl` の結合点も相手として数える
+                .filter(|b| {
+                    let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
+                    deg(b.a) >= 2 && deg(b.b) >= 2
+                })
                 .map(|b| (b.a, b.b))
                 .collect();
             match candidates.first() {
