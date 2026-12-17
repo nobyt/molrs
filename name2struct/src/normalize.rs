@@ -302,6 +302,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("mesitylene", "1,3,5-trimethylbenzene", false, true, ""),
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
+        ("benzooxazol", "benzoxazol", false, false, ""),
+        ("benzoimidazol", "benzimidazol", false, false, ""),
+        ("benzoisoxazol", "1,2-benzisoxazol", false, true, ""),
+        ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),
+        ("benzisoxazol", "1,2-benzisoxazol", false, true, ""),
+        ("benzisothiazol", "1,2-benzisothiazol", false, true, ""),
+        ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
         ("bis-(", "bis(", false, false, ""),
         ("tris-(", "tris(", false, false, ""),
         ("bis-[", "bis[", false, false, ""),
@@ -763,7 +770,80 @@ fn uninvert(n: Normalized) -> Normalized {
             }
         }
     }
+    // `thiophene-2-carboxylic acid (2-p-tolyl-ethyl)-amide`, `benzoic acid cyclopropylamide`,
+    // `propane-2-sulfonic acid phenylamide`: N 置換アミドに直す
+    if t[..body_end].ends_with("amide") {
+        if let Some(k) = t[..body_end].rfind(" acid ") {
+            let stem = &t[..k];
+            let lo = stem.to_ascii_lowercase();
+            let (cut, ending) = if lo.ends_with("carboxylic") {
+                (k - 4, "amide")
+            } else if lo.ends_with("sulfonic") {
+                (k - 2, "amide")
+            } else if lo.ends_with("oic") && !lo.ends_with("carbamic") {
+                (k - 3, "amide")
+            } else if lo.ends_with("ic") && !lo.ends_with("carbamic") && !lo.ends_with("sulfamic") && !lo.ends_with("carbonic") {
+                (k - 2, "amide")
+            } else {
+                return n;
+            };
+            let r0 = k + 6;
+            let mut r1 = body_end - 5;
+            if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
+                r1 -= 1;
+            }
+            let r = &t[r0..r1.max(r0)];
+            if r.contains(' ') {
+                return n;
+            }
+            // 先頭の立体記述子 `(2S,5R)-` の後に N-置換基を置く
+            let mut lead = 0;
+            if t.starts_with('(') {
+                if let Some(c) = t.find(")-") {
+                    let inner = &t[1..c];
+                    if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "RSEZrsac,'* ".contains(ch)) {
+                        lead = c + 2;
+                    }
+                }
+            }
+            pieces.push(Piece::Src(0..lead));
+            if !r.is_empty() {
+                let wrapped = matches!(r.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(r) == Some(r.len() - 1);
+                pieces.push(Piece::Lit("N-", lead));
+                if !wrapped {
+                    pieces.push(Piece::Lit("(", lead));
+                }
+                pieces.push(Piece::Src(r0..r1));
+                if !wrapped {
+                    pieces.push(Piece::Lit(")", lead));
+                }
+                pieces.push(Piece::Lit("-", lead));
+            }
+            pieces.push(Piece::Src(lead..cut));
+            pieces.push(Piece::Lit(ending, cut));
+            pieces.push(Piece::Src(body_end..t.len()));
+            return assemble(&n, &pieces);
+        }
+    }
     n
+}
+
+/// 先頭の括弧に対応する閉じ括弧の位置。
+fn matching_close(x: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in x.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// o-, m-, p- のロカント (ベンゼン環の 2, 3, 4 位) を数字にする。

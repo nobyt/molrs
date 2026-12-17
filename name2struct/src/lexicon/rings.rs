@@ -236,6 +236,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("hypophosphorous acid", "hypophosphorous acid", "P(=O)O", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("pyrophosphoric acid", "pyrophosphoric acid", "OP(=O)(O)OP(=O)(O)O", "- - - - - - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("carbonic acid", "carbonic acid", "OC(=O)O", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("dithiocarbonic acid", "dithiocarbonic acid", "OC(=S)S", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("trithiocarbonic acid", "trithiocarbonic acid", "SC(=S)S", "- - - -", ALL) },
     RingDef { allow_suffix: false, ..r("cyanic acid", "cyanic acid", "OC#N", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("isocyanic acid", "isocyanic acid", "N=C=O", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("thiocyanic acid", "thiocyanic acid", "SC#N", "- - -", ALL) },
