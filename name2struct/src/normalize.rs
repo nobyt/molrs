@@ -266,6 +266,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("siloxy", "silyloxy", true, false, ""),
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
+        ("naphthol", "naphthalenol", false, false, ""),
         ("piperidone", "piperidinone", false, false, ""),
         ("isatoic anhydride", "2H-3,1-benzoxazine-2,4(1H)-dione", false, false, ""),
         ("iso-propyl", "isopropyl", false, false, ""),
@@ -711,22 +712,26 @@ fn uninvert(n: Normalized) -> Normalized {
 /// `[2,3']bipyridinyl` (ロカントだけを括弧に入れた環集合) → `2,3'-bipyridinyl`。
 fn bracket_assembly_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
     let b = t.as_bytes();
     let mut pieces: Vec<Piece> = Vec::new();
     let mut last = 0;
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'[' {
+        if b[i] == b'[' || b[i] == b'(' {
+            let close = if b[i] == b'[' { ']' } else { ')' };
             let mut j = i + 1;
             while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',' || b[j] == b'\'') {
                 j += 1;
             }
-            // `[2,2'-bipyridine]-4,4'-diol`, `[1,4'-bipiperidine]-1'-yl`: 環集合の名前を囲む括弧を外す
-            if j > i + 1 && j + 3 < b.len() && b[j] == b'-' && t[i + 1..j].contains(',') && (t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter")) {
-                if let Some(k) = t[j..].find(']').map(|k| j + k) {
+            // `[2,2'-bipyridine]-4,4'-diol`, `[1,4'-bipiperidine]-1'-yl`, `(1,1'-Biphenyl)-4-yl`: 環集合の名前を囲む括弧を外す
+            if j > i + 1 && j + 3 < b.len() && b[j] == b'-' && t[i + 1..j].contains(',') && (lc[j + 1..].starts_with("bi") || lc[j + 1..].starts_with("ter")) {
+                if let Some(k) = t[j..].find(close).map(|k| j + k) {
                     let inner = &t[j + 1..k];
                     let after = t[k + 1..].chars().next();
-                    if !inner.contains(['[', '(', ' ']) && matches!(after, None | Some('-' | ' ' | ',' | ')')) {
+                    // `(1,4'-bipiperidin-1'-yl)` は置換基の括弧なので外さない
+                    let plain = close == ']' || !inner.contains('-');
+                    if plain && !inner.contains(['[', '(', ' ']) && matches!(after, None | Some('-' | ' ' | ',' | ')')) {
                         pieces.push(Piece::Src(last..i));
                         pieces.push(Piece::Src(i + 1..k));
                         last = k + 1;
@@ -735,7 +740,7 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
                     }
                 }
             }
-            if j > i + 1 && j + 2 < b.len() && b[j] == b']' && &t[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
+            if b[i] == b'[' && j > i + 1 && j + 2 < b.len() && b[j] == b']' && &lc[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
                 pieces.push(Piece::Src(last..i));
                 pieces.push(Piece::Src(i + 1..j));
                 pieces.push(Piece::Lit("-", j));
