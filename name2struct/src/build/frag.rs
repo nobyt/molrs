@@ -507,7 +507,24 @@ impl Frag {
         }
         let need: u8 = sub.attach.iter().map(|x| x.1).sum();
         self.exocyclic_double(at, sub.attach.iter().map(|x| x.1).max().unwrap_or(1));
+        // `1,1-dihydroxy-4H-1lambda4,2,4-benzothiadiazine`: λ の環原子に置換基が付くと環の二重結合を受け持たない
+        if self.free_valence(at) < need && self.atoms[at].mancude && self.atoms[at].lambda.is_some() && !self.atoms[at].sat {
+            self.atoms[at].sat = true;
+            if self.free_valence(at) < need {
+                self.atoms[at].sat = false;
+            }
+        }
         if self.free_valence(at) < need && !self.hypervalent_room(at, need) {
+            // CAS の置換接頭語 `3-thiosemicarbazide`, `2-thiohydantoin`: その位置の =O を =S にする
+            if sub.atoms.len() == 1 && sub.atoms[0].elem == "S" && sub.atoms[0].charge == 0 {
+                let oxo = self.neighbors(at).into_iter().find(|&o| {
+                    self.atoms[o].elem == "O" && self.atoms[o].charge == 0 && self.bond_order(at, o) == 2 && self.neighbors(o).len() == 1
+                });
+                if let Some(o) = oxo {
+                    self.atoms[o].elem = "S".into();
+                    return Ok(());
+                }
+            }
             return Err(BuildError::Valence(format!(
                 "no free valence on {} for substituent",
                 self.atoms[at].label

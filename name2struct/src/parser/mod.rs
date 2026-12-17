@@ -1153,6 +1153,10 @@ impl<'a> Parser<'a> {
                 consumed = false;
             }
             for &(ending, size, sat) in HW_ENDINGS {
+                // 6 員環の `-ane` は O, S, Se, Te, Bi, Hg が最後のとき (silane, siloxane は単核・鎖)
+                if ending == "an" && !reps.last().is_some_and(|r| matches!(r.element, "O" | "S" | "Se" | "Te" | "Bi" | "Hg")) {
+                    continue;
+                }
                 if self.lx.at(q, ending) {
                     let pe = q + ending.len();
                     out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, consumed));
