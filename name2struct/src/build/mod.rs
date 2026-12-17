@@ -1799,15 +1799,25 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             PrefixBody::Hydro => {
                 if pre.locants.is_empty() {
+                    // 接尾語の位置と付加水素 (`-4a(2H)-ol`, `-6(2H)-yl`) で飽和になる原子は除いて選ぶ
+                    let mut reserved: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| !sx.added_h.is_empty()) {
+                        for l in sx.locants.iter().chain(&sx.added_h) {
+                            if let Ok(a) = atom_at(&f, l) {
+                                reserved.push(a);
+                            }
+                        }
+                    }
+                    let cands: Vec<usize> = default_order(&f).into_iter().filter(|&a| f.wants_double(a)).collect();
+                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a)).collect();
+                    let pick = if free.len() >= pre.mult as usize { free } else { cands };
                     let mut chosen = 0;
-                    for a in default_order(&f) {
+                    for a in pick {
                         if chosen == pre.mult {
                             break;
                         }
-                        if f.wants_double(a) {
-                            f.atoms[a].sat = true;
-                            chosen += 1;
-                        }
+                        f.atoms[a].sat = true;
+                        chosen += 1;
                     }
                     if chosen != pre.mult {
                         return Err(BuildError::Semantic("cannot place hydro prefixes".into()));
@@ -2075,6 +2085,14 @@ fn apply_suffix(
     for l in &sx.added_h {
         let a = atom_at(f, l)?;
         f.atoms[a].sat = true;
+    }
+    // `-4a(2H)-ol`: 付加水素の相手は接尾語の原子 (そこも sp3 になる)
+    if !sx.added_h.is_empty() {
+        for &a in &atoms {
+            if f.atoms[a].mancude {
+                f.atoms[a].sat = true;
+            }
+        }
     }
     for a in atoms {
         if def.charge != 0 {

@@ -419,6 +419,18 @@ impl<'a> Parser<'a> {
                     let short = Locant { text: l.text[..l.text.len() - 1].to_string(), span: is..lp - 1, lambda: None };
                     cands.push((Some(short), lp - 1));
                 }
+                // `3aR`, `7a'S`: 字母つきのロカントの後に大文字の記述子
+                let bytes = self.lx.text().as_bytes();
+                if lp < ie && bytes[lp].is_ascii_lowercase() && l.text.bytes().all(|c| c.is_ascii_digit()) {
+                    let mut q = lp + 1;
+                    while q < ie && bytes[q] == b'\'' {
+                        q += 1;
+                    }
+                    if q < ie && bytes[q].is_ascii_uppercase() {
+                        let text = self.lx.text()[is..q].to_string();
+                        cands.push((Some(Locant { text, span: is..q, lambda: None }), q));
+                    }
+                }
                 cands.push((Some(l), lp));
             }
             for (loc, lp) in cands {

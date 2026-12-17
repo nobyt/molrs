@@ -321,7 +321,13 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                                 *e = !*e;
                                 changed = true;
                             }
-                            None => unmatched.push(format!("atom {atom} is not a stereocentre for {cip}")),
+                            None => {
+                                unmatched.push(format!("atom {atom} is not a stereocentre for {cip}"));
+                                // 立体中心でない原子の @ は書かない (`[C@H2]`)
+                                if marks[ci].chiral.remove(atom).is_some() {
+                                    changed = true;
+                                }
+                            }
                         }
                     }
                     StereoDescriptor::DoubleBond { a, b, cip, .. } => {
