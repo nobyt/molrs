@@ -2249,7 +2249,14 @@ fn apply_suffix(
             }
             for _ in 0..sx.mult {
                 let a = if def.charge > 0 {
-                    default_order(f).into_iter().find(|&a| f.atoms[a].elem != "C")
+                    // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
+                    let order = default_order(f);
+                    let free = |a: usize| !atoms.contains(&a) && f.atoms[a].charge == 0;
+                    order
+                        .iter()
+                        .copied()
+                        .find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a))
+                        .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "C" && free(a)))
                 } else if def.charge < 0 {
                     // `methanide`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();

@@ -134,10 +134,57 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = alkoxy_contraction(n);
+    n = spelling_variants(n);
     n = trivial_phrases(n);
     n = uninvert(n);
     n = omp_locants(n);
     n = bracket_assembly_locants(n);
+    n
+}
+
+/// 綴りの異形を一つに揃える (`sulphate`, `carboxaldehyde`, `furan-2-carboxamido`, `2,6-xylyl`)。
+fn spelling_variants(mut n: Normalized) -> Normalized {
+    // (異形, 置き換え, 語の途中にあること, 語の頭にあること, 後ろに続いてはならない文字列)
+    const TABLE: &[(&str, &str, bool, bool, &str)] = &[
+        ("sulph", "sulf", false, false, ""),
+        ("carboxaldehyde", "carbaldehyde", false, false, ""),
+        ("carboxamido", "carbonylamino", true, false, ""),
+        ("sulfonamido", "sulfonylamino", true, false, ""),
+        ("xylyl", "dimethylphenyl", false, false, "ene"),
+        ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
+        ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
+        ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
+        ("siloxy", "silyloxy", true, false, ""),
+    ];
+    for &(from, to, inner, head, not_after) in TABLE {
+        let t = n.text.clone();
+        let lo = t.to_ascii_lowercase();
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut last = 0;
+        for (i, _) in lo.match_indices(from) {
+            let prev = lo[..i].chars().next_back();
+            let at_word_start = prev.is_none_or(|c| !c.is_ascii_alphanumeric() && c != '-' || c == ' ');
+            if inner && prev.is_none_or(|c| matches!(c, ' ' | '(' | '[' | '{')) {
+                continue;
+            }
+            if head && !at_word_start {
+                continue;
+            }
+            if !not_after.is_empty() && lo[i + from.len()..].starts_with(not_after) {
+                continue;
+            }
+            if i < last {
+                continue;
+            }
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(to, i));
+            last = i + from.len();
+        }
+        if !pieces.is_empty() {
+            pieces.push(Piece::Src(last..t.len()));
+            n = assemble(&n, &pieces);
+        }
+    }
     n
 }
 
