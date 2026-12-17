@@ -333,6 +333,20 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
             while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',' || b[j] == b'\'') {
                 j += 1;
             }
+            // `[2,2'-bipyridine]-4,4'-diol`, `[1,4'-bipiperidine]-1'-yl`: 環集合の名前を囲む括弧を外す
+            if j > i + 1 && j + 3 < b.len() && b[j] == b'-' && t[i + 1..j].contains(',') && (t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter")) {
+                if let Some(k) = t[j..].find(']').map(|k| j + k) {
+                    let inner = &t[j + 1..k];
+                    let after = t[k + 1..].chars().next();
+                    if !inner.contains(['[', '(', ' ']) && matches!(after, None | Some('-' | ' ' | ',' | ')')) {
+                        pieces.push(Piece::Src(last..i));
+                        pieces.push(Piece::Src(i + 1..k));
+                        last = k + 1;
+                        i = k + 1;
+                        continue;
+                    }
+                }
+            }
             if j > i + 1 && j + 2 < b.len() && b[j] == b']' && &t[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
                 pieces.push(Piece::Src(last..i));
                 pieces.push(Piece::Src(i + 1..j));

@@ -1677,7 +1677,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
     // (carrier, 最大の連なりの長さ)
     let mut sites = Vec::new();
     for c in 1..ps.len() {
-        if !is_carrier(&ps[c]) || !joined(c - 1) || !is_sub(c - 1) {
+        // `4-bromo-phenylmethyl` (PubChem): ハイフンで区切ってもロカントがあれば入れ子にできる
+        let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[c - 1].locants.is_empty();
+        if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
             continue;
         }
         // `trimethylpropoxysilane` は兄弟の並び: 括弧もロカントもない倍数付きの前の接頭語は
@@ -1687,19 +1689,20 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             continue;
         }
         let mut k = 1;
-        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) && !is_carrier(&ps[c - k]) {
+        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) {
             k += 1;
         }
-        sites.push((c, k));
+        sites.push((c, k, joined(c - 1)));
     }
     if sites.is_empty() || sites.len() > 3 {
         return vec![];
     }
     // 各 site の選択肢: (連なりの長さ, ロカントを外へ)
     let mut choices: Vec<Vec<(usize, bool)>> = Vec::new();
-    for &(_, kmax) in &sites {
+    for &(_, kmax, tight) in &sites {
         let mut v = Vec::new();
-        for k in 1..=kmax {
+        // ハイフンでつないだ連なり (`1-cyclohexyl-2-oxo-pyrrolidin-3-yl`) は全部を入れる
+        for k in (if tight { 1 } else { kmax })..=kmax {
             v.push((k, false));
             v.push((k, true));
         }
@@ -1711,7 +1714,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         // 連なりが重ならないこと
         let mut ok = true;
         for w in 1..sites.len() {
-            let (c, _) = sites[w];
+            let (c, _, _) = sites[w];
             let (k, _) = choices[w][idx[w]];
             if c - k <= sites[w - 1].0 {
                 ok = false;
@@ -1723,7 +1726,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             let mut si = 0;
             while i < ps.len() {
                 if si < sites.len() {
-                    let (c, _) = sites[si];
+                    let (c, _, _) = sites[si];
                     let (k, outward) = choices[si][idx[si]];
                     if i == c - k {
                         let mut absorbed: Vec<PrefixAst> = ps[c - k..c].to_vec();
@@ -1938,6 +1941,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 置換基の接頭語
     for pre in &s.prefixes {
         let PrefixBody::Subst(sub_ast) = &pre.body else { continue };
+        // つなぎの基 (carbonyl, sulfonyl, oxy ...) だけの接頭語は末端にならない
+        // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
+        if sub_ast.prefixes.is_empty() && sub_ast.suffixes.is_empty() {
+            if let ParentKind::Group(d) = &sub_ast.parent.kind {
+                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "oxy" | "carbonothioyl") {
+                    return Err(BuildError::Semantic(format!("bare linker {} as a terminal prefix", d.names[0])));
+                }
+            }
+        }
         let sub = build_subst(sub_ast, ctx)?;
         if sub.attach.is_empty() {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
