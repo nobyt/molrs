@@ -326,7 +326,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 return Err(BuildError::Semantic("bad prefix on class word".into()));
             };
             let g = build_subst(sub, ctx)?;
-            let locs: Vec<String> = pre.locants.iter().map(|l| l.text.clone()).collect();
+            let mut locs: Vec<String> = pre.locants.iter().map(|l| l.text.clone()).collect();
+            // `acetone phenylhydrazone`, `N,N-dimethylhydrazone`, `methyloxime`: ロカントなしは末端の N' (oxime は O)
+            if locs.is_empty() {
+                if let Some(l) = ["O", "N'", "N"].into_iter().find(|l| f.find_label(l).is_some()) {
+                    locs = vec![l.to_string(); pre.mult as usize];
+                }
+            }
             if locs.len() != pre.mult as usize {
                 return Err(BuildError::Locant("class word prefix needs locants".into()));
             }
