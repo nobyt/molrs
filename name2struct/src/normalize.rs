@@ -991,7 +991,8 @@ fn peptides(n: Normalized) -> Normalized {
     let b = t.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        // `N-acetylalanyl-alanine` の alanyl のように接頭語に続くこともある
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') || b[i - 1].is_ascii_lowercase();
         if !lead {
             i += 1;
             continue;

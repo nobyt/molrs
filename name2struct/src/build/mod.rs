@@ -696,6 +696,23 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 ClassWord::Isocyanide => ("[N+]#[C-]", 1),
                 _ => ("S(=O)=O", 2),
             };
+            // `leucine chloromethyl ketone`, `N-tosyl-L-alanine diazomethyl ketone`: 酸のカルボキシの
+            // 炭素がケトンの炭素になる
+            if word == ClassWord::Ketone && cmult == 1 && head.len() == 2 {
+                if let (WordAst::Subst(s0), WordAst::Subst(s1)) = (head[0], head[1]) {
+                    if matches!(s0.parent.kind, ParentKind::Acid(_, AcidForm::Acid)) && !s0.is_substituent() && s1.is_substituent() && s1.word_mult == 1 {
+                        let mut f = acid_to_acyl(build_subst(s0, ctx)?)?;
+                        let y = build_subst(s1, ctx)?;
+                        if f.attach.len() == 1 {
+                            let a = f.attach[0].0;
+                            f.attach.clear();
+                            f.attach_sub(a, &y)?;
+                            ctx.feature(FeatureKind::FunctionalClass("ketone".into()), span_all, DialectSet::of(&[Dialect::PubChem]), "acid R ketone: the carboxy carbon becomes the ketone");
+                            return Ok(f);
+                        }
+                    }
+                }
+            }
             // 誘導体の ether (`4-phenylphenol methyl ether`, `ethylene glycol dimethyl ether`):
             // 先頭の語が化合物なら、そのヒドロキシの H を後の置換基で置き換える
             if word == ClassWord::Ether && cmult == 1 && head.len() >= 2 {
