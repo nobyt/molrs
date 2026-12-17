@@ -59,6 +59,7 @@ pub enum ClassWord {
     Oxime,
     Hydrazone,
     Semicarbazone,
+    Thiosemicarbazone,
     Hydrate,
     Oxide,
     Selenide,

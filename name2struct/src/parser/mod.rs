@@ -80,6 +80,7 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("oxime", ClassWord::Oxime),
     ("hydrazone", ClassWord::Hydrazone),
     ("semicarbazone", ClassWord::Semicarbazone),
+    ("thiosemicarbazone", ClassWord::Thiosemicarbazone),
     ("hydrate", ClassWord::Hydrate),
     ("oxide", ClassWord::Oxide),
     ("selenide", ClassWord::Selenide),
@@ -194,7 +195,7 @@ impl<'a> Parser<'a> {
             }
         }
         // N-methylhydrazone, O-methyloxime
-        for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("semicarbazone", ClassWord::Semicarbazone)] {
+        for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("thiosemicarbazone", ClassWord::Thiosemicarbazone), ("semicarbazone", ClassWord::Semicarbazone)] {
             let lo = self.lx.lo(st, en);
             if lo.len() > w.len() && lo.ends_with(w) {
                 let cut = en - w.len();
@@ -310,8 +311,10 @@ impl<'a> Parser<'a> {
         }
         for &(m, p) in &starts {
             for mut s in self.subst(p, en) {
-                // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く
-                if m > 1 && !s.is_substituent() {
+                // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く。`calcium diacetate` の陰イオンの語も
+                let anion = matches!(s.parent.kind, ParentKind::Acid(_, AcidForm::Anion))
+                    || s.suffixes.last().is_some_and(|x| x.def.charge < 0 && s.prefixes.is_empty());
+                if m > 1 && !s.is_substituent() && !anion {
                     continue;
                 }
                 s.word_mult = m;

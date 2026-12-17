@@ -481,6 +481,26 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let mut free: Vec<usize> = neg.clone();
         let mut order: Vec<usize> = Vec::new();
         for want in &sites_wanted {
+            // `O-ethyl ethanethioate`: 陰イオン C(=O)[S-] を C(=S)[O-] にして O に付ける
+            if let Some(l) = want {
+                let base = l.trim_end_matches('\'');
+                if matches!(base, "O" | "S" | "Se") && !free.iter().any(|&i| target.atoms[i].elem == base) {
+                    let swap = free.iter().enumerate().find_map(|(k, &i)| {
+                        let c = *target.neighbors(i).first()?;
+                        let x = target.neighbors(c).into_iter().find(|&x| x != i && target.atoms[x].elem == base && target.atoms[x].charge == 0 && target.bond_order(c, x) == 2)?;
+                        Some((k, i, c, x))
+                    });
+                    if let Some((k, i, c, x)) = swap {
+                        let bi = target.bond_index(c, i).unwrap_or(0);
+                        let bx = target.bond_index(c, x).unwrap_or(0);
+                        target.bonds[bi].order = 2;
+                        target.bonds[bx].order = 1;
+                        target.atoms[i].charge = 0;
+                        target.atoms[x].charge = -1;
+                        free[k] = x;
+                    }
+                }
+            }
             let pick = match want {
                 Some(l) => {
                     let base = l.trim_end_matches('\'');
@@ -612,7 +632,7 @@ fn split_primed_pair(s: &SubstAst) -> Option<(SubstAst, SubstAst)> {
 fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
     match word {
-        ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone => {
+        ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone => {
             let [WordAst::Subst(s)] = head else {
                 return Err(BuildError::Semantic("derivative needs one parent word".into()));
             };
@@ -951,11 +971,21 @@ fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
         let tail = match word {
             ClassWord::Oxime => "O",
             ClassWord::Hydrazone => "N",
+            ClassWord::Thiosemicarbazone => "NC(=S)N",
             _ => "NC(=O)N",
         };
         let g = template(tail)?;
         let off = f.absorb(&g);
         f.add_bond(i, off, 1);
+        // semicarbazone: C=N1-N2H-C3(=O)-N4H2 (`4-methylsemicarbazone`)
+        if done == 0 && matches!(word, ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone) {
+            for (k, l) in [(0usize, "2"), (1, "3"), (3, "4")] {
+                f.atoms[off + k].label = l.into();
+                f.atoms[off + k].scope = 0;
+            }
+            f.atoms[i].label = "1".into();
+            f.atoms[i].scope = 0;
+        }
         let lab = match word {
             ClassWord::Oxime => Some("O"),
             ClassWord::Hydrazone => Some("N"),

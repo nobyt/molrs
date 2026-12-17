@@ -95,6 +95,7 @@ pub static RINGS: &[RingDef] = &[
     r("benzo[b]furan", "benzo[b]furan", "o1ccc2ccccc12", INDENE, sets::OLD),
     r("2-benzofuran", "2-benzofuran", "c1occ2ccccc12", INDENE, sets::MODERN),
     r("1-benzothiophene", "1-benzothiophen", "s1ccc2ccccc12", INDENE, sets::MODERN),
+    r("2-benzothiophene", "2-benzothiophen", "c1scc2ccccc12", INDENE, sets::MODERN),
     r("benzothiophene", "benzothiophen", "s1ccc2ccccc12", INDENE, OLD_GIN),
     r("benzo[b]thiophene", "benzo[b]thiophen", "s1ccc2ccccc12", INDENE, sets::OLD),
     r("1,3-benzodioxole", "1,3-benzodioxol", "o1coc2ccccc12", INDENE, ALL),
@@ -206,6 +207,7 @@ pub static RINGS: &[RingDef] = &[
     // ---- 単核の陽イオン母体 ----
     r("ammonium", "ammonium", "[N+]", "-", ALL),
     r("phosphonium", "phosphonium", "[P+]", "-", ALL),
+    r("arsonium", "arsonium", "[As+]", "-", ALL),
     r("sulfonium", "sulfonium", "[S+]", "-", ALL),
     r("oxonium", "oxonium", "[O+]", "-", ALL),
     // ---- 無機・小分子 (語全体) ----
