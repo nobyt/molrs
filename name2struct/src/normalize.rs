@@ -246,6 +246,41 @@ fn uninvert(n: Normalized) -> Normalized {
                 mods.push(r.clone());
             }
         }
+        // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
+        // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
+        if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
+            let deriv = |x: &str| -> Option<(usize, &'static str)> {
+                if x.contains(' ') {
+                    let r = x.strip_suffix(" ether")?;
+                    return (!r.is_empty() && !r.contains(' ')).then_some((r.len(), ""));
+                }
+                match x {
+                    "TMS" | "TMS derivative" => return Some((0, "trimethylsilyl")),
+                    "TBDMS" => return Some((0, "tert-butyldimethylsilyl")),
+                    _ => {}
+                }
+                let r = x.strip_suffix("ate")?;
+                (r.len() > 2 && r.chars().all(|c| c.is_ascii_alphanumeric() || "()-,'".contains(c))).then_some((r.len(), "yl"))
+            };
+            let ds: Vec<Option<(usize, &str)>> = mods.iter().map(|m| deriv(&t[m.clone()])).collect();
+            if ds.iter().all(|d| d.is_some()) {
+                let h = &t[head.clone()];
+                let hend = if h.ends_with(" alcohol") { head.end - 8 } else { head.end };
+                pieces.push(Piece::Src(head.start..hend));
+                for (m, d) in mods.iter().zip(&ds) {
+                    let (len, lit) = d.unwrap();
+                    pieces.push(Piece::Lit(" ", m.start));
+                    if len > 0 {
+                        pieces.push(Piece::Src(m.start..m.start + len));
+                    }
+                    if !lit.is_empty() {
+                        pieces.push(Piece::Lit(lit, m.start + len));
+                    }
+                }
+                pieces.push(Piece::Lit(" ether", head.end));
+                return assemble(&n, &pieces);
+            }
+        }
         let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic());
         let front = |pieces: &mut Vec<Piece>| {
             for st in &stereo {

@@ -158,6 +158,10 @@ impl Frag {
             .position(|x| (x.a == a && x.b == b) || (x.a == b && x.b == a))
     }
 
+    pub fn bond_order(&self, a: usize, b: usize) -> u8 {
+        self.bond_index(a, b).map_or(0, |i| self.bonds[i].order)
+    }
+
     pub fn neighbors(&self, a: usize) -> Vec<usize> {
         self.bonds
             .iter()

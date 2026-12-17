@@ -652,6 +652,44 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 ClassWord::Isocyanide => ("[N+]#[C-]", 1),
                 _ => ("S(=O)=O", 2),
             };
+            // 誘導体の ether (`4-phenylphenol methyl ether`, `ethylene glycol dimethyl ether`):
+            // 先頭の語が化合物なら、そのヒドロキシの H を後の置換基で置き換える
+            if word == ClassWord::Ether && cmult == 1 && head.len() >= 2 {
+                if let WordAst::Subst(s0) = head[0] {
+                    if !s0.is_substituent() && s0.word_mult == 1 {
+                        let mut f = build_subst(s0, ctx)?;
+                        let mut ohs: Vec<usize> = (0..f.atoms.len())
+                            .filter(|&o| {
+                                let a = &f.atoms[o];
+                                let nb = f.neighbors(o);
+                                a.elem == "O" && a.charge == 0 && nb.len() == 1 && f.bond_order(o, nb[0]) == 1 && f.atoms[nb[0]].elem == "C"
+                            })
+                            .collect();
+                        // 酸のヒドロキシは後
+                        ohs.sort_by_key(|&o| {
+                            let c = f.neighbors(o)[0];
+                            f.neighbors(c).iter().any(|&x| x != o && f.atoms[x].elem == "O" && f.bond_order(c, x) == 2)
+                        });
+                        let mut k = 0;
+                        for w in &head[1..] {
+                            let WordAst::Subst(s) = w else {
+                                return Err(BuildError::Semantic("class name needs substituent words".into()));
+                            };
+                            if !s.is_substituent() {
+                                return Err(BuildError::Semantic("class name needs substituent words".into()));
+                            }
+                            let y = build_subst(s, ctx)?;
+                            for _ in 0..s.word_mult {
+                                let o = *ohs.get(k).ok_or_else(|| BuildError::Semantic("no hydroxy for ether derivative".into()))?;
+                                k += 1;
+                                f.attach_sub(o, &y)?;
+                            }
+                        }
+                        ctx.feature(FeatureKind::FunctionalClass("ether".into()), span_all, DialectSet::ALL, "ether derivative of a hydroxy compound");
+                        return Ok(f);
+                    }
+                }
+            }
             let mut yls = Vec::new();
             for w in head {
                 let WordAst::Subst(s) = w else {

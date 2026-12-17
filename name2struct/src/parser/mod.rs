@@ -269,6 +269,18 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `bis(4-chlorophenyl) sulfone`: 語全体を括る複合倍数
+        for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+            if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) {
+                for mut s in self.subst(p + 1, en - 1) {
+                    if s.is_substituent() {
+                        s.word_mult = m;
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         for &(m, p) in &starts {
             for mut s in self.subst(p, en) {
                 // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く
