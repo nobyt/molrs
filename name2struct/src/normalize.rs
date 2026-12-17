@@ -138,6 +138,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = spelling_variants(n);
     n = trivial_phrases(n);
     n = spirobi(n);
+    n = drop_one_to_one(n);
+    n = cas_element_locant_yl(n);
     n = uninvert(n);
     n = omp_locants(n);
     n = peptides(n);
@@ -621,15 +623,53 @@ fn uninvert(n: Normalized) -> Normalized {
                 pieces.push(Piece::Src(st.clone()));
             }
             if open_bracket(&t[sb.clone()]) {
+                // 閉じる括弧は開いた括弧に合わせる (`6,6'-oxybis[2,3-diphenyl-`)
+                let x = &t[sb.clone()];
+                let mut depth = 0i32;
+                let mut close = ")";
+                for c in x.chars().rev() {
+                    match c {
+                        ')' | ']' | '}' => depth += 1,
+                        '(' | '[' | '{' if depth == 0 => {
+                            close = match c {
+                                '[' => "]",
+                                '{' => "}",
+                                _ => ")",
+                            };
+                            break;
+                        }
+                        '(' | '[' | '{' => depth -= 1,
+                        _ => {}
+                    }
+                }
                 pieces.push(Piece::Src(sb.clone()));
                 pieces.push(Piece::Src(head.clone()));
-                pieces.push(Piece::Lit(")", head.end));
+                pieces.push(Piece::Lit(close, head.end));
             } else {
                 pieces.push(Piece::Src(sb.start..sb.end - 1));
                 pieces.push(Piece::Lit("(", head.start));
                 pieces.push(Piece::Src(head.clone()));
                 pieces.push(Piece::Lit(")", head.end));
             }
+        } else if matches!(
+            t[head.clone()].to_ascii_lowercase().as_str(),
+            "ether" | "ketone" | "sulfide" | "disulfide" | "sulfone" | "sulfoxide" | "peroxide" | "selenide"
+        ) && (subs.is_some() || !mods.is_empty())
+        {
+            // `Ether, bis(m-nitrobenzyl)-` → bis(m-nitrobenzyl) ether; `Ketone, methyl phenyl`
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            if let Some(sb) = &subs {
+                pieces.push(Piece::Src(sb.start..sb.end - 1));
+                pieces.push(Piece::Lit(" ", sb.end));
+            }
+            for m in &mods {
+                pieces.push(Piece::Src(m.clone()));
+                pieces.push(Piece::Lit(" ", m.end));
+            }
+            pieces.push(Piece::Src(head.clone()));
+            return assemble(&n, &pieces);
         } else if subs.is_some() || !stereo.is_empty() {
             front(&mut pieces);
             pieces.push(Piece::Src(head.clone()));
@@ -769,6 +809,68 @@ const AA: &[(&str, &str, &str)] = &[
     ("aspart", "2S", "2R"),
     ("glutam", "2S", "2R"),
 ];
+
+/// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
+fn drop_one_to_one(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(" (1:1)") else { return n };
+    let after = &t[k + 6..];
+    if !(after.is_empty() || after.starts_with(',') || after.starts_with(';') || after.starts_with(' ')) {
+        return n;
+    }
+    drop_one_to_one(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 6..t.len())]))
+}
+
+/// CAS の `N-1-naphthalenyl-`, `N'-5-isoquinolinyl-` (元素のロカントの後の置換基が自分の
+/// ロカントを持つ) を `N-(1-naphthalenyl)-` にする。
+fn cas_element_locant_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i + 4 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if !(lead && matches!(b[i], b'N' | b'O' | b'S')) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j] == b'\'' {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let k0 = j + 1;
+        let mut k = k0;
+        while k < b.len() && b[k].is_ascii_digit() {
+            k += 1;
+        }
+        if k == k0 {
+            i += 1;
+            continue;
+        }
+        if k < b.len() && b[k].is_ascii_lowercase() && b.get(k + 1) == Some(&b'-') {
+            k += 1;
+        }
+        if b.get(k) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let w0 = k + 1;
+        let mut w = w0;
+        while w < b.len() && b[w].is_ascii_lowercase() {
+            w += 1;
+        }
+        if w - w0 < 4 || !t[w0..w].ends_with("yl") || !matches!(b.get(w), Some(b'-' | b',' | b')' | b']')) {
+            i += 1;
+            continue;
+        }
+        let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+        return cas_element_locant_yl(assemble(&n, &pieces));
+    }
+    n
+}
 
 /// アシル基の名前 (`alanyl`) から AA の行へ。
 fn aa_yl(stem: &str) -> String {
