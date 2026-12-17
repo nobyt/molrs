@@ -529,13 +529,17 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
 fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
     let key = |p: &PrefixAst| match &p.body {
         PrefixBody::Subst(x) if p.locants.is_empty() && p.mult == 1 && x.prefixes.is_empty() => {
-            Some(format!("{:?}{:?}", x.parent.kind, x.suffixes.iter().map(|s| s.def.names).collect::<Vec<_>>()))
+            Some(format!("{:?}{:?}{:?}", x.parent.kind, x.parent.unsat, x.suffixes.iter().map(|s| (s.def.names, s.locants.iter().map(|l| l.text.as_str()).collect::<Vec<_>>())).collect::<Vec<_>>()))
         }
         _ => None,
     };
-    for w in s.prefixes.windows(2) {
+    for (i, w) in s.prefixes.windows(2).enumerate() {
         // PubChem の `...methyl-methylamino` (ハイフンで区切った別の接頭語) は対象外
         if w[1].span.start > w[0].span.end {
+            continue;
+        }
+        // `2-ethoxyethyl(ethyl)carbamoyl`: 前のロカント付きの接頭語と入れ子になりうる
+        if i > 0 && !s.prefixes[i - 1].locants.is_empty() && s.prefixes[i - 1].span.end == w[0].span.start {
             continue;
         }
         if let (Some(a), Some(b)) = (key(&w[0]), key(&w[1])) {
@@ -2009,8 +2013,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let Some(front) = s.front_locants.as_ref().filter(|_| !conj) {
         let n = front.len() as u32;
         // 置換基 `2-propenyl` (CAS, 1979) は prop-2-en-1-yl: 結合点は 1 位で、前のロカントは不飽和のもの
+        // `2-propenoic acid`, `9-octadecenoic acid` (CAS): 末端の接尾語 (oic acid, al, nitrile) は 1 位なので
+        // 前のロカントは不飽和のもの
         let yl_chain = matches!(s.parent.kind, ParentKind::Chain(_))
-            && suffixes.iter().all(|x| x.def.attach_order.is_some())
+            && suffixes.iter().all(|x| x.def.attach_order.is_some() || (x.def.mode == SufMode::Terminal && x.locants.is_empty()))
             && unsat.iter().any(|u| u.locants.is_empty() && u.mult == n);
         if yl_chain {
             if let Some(u) = unsat.iter_mut().find(|u| u.locants.is_empty() && u.mult == n) {

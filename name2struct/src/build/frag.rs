@@ -521,7 +521,7 @@ impl Frag {
             && !self.atoms[at].sat
             && self.atoms[at].elem == "C"
             && self.atoms[at].lambda.is_none()
-            && self.neighbors(at).iter().any(|&n| !self.atoms[n].mancude || self.atoms[n].scope != self.atoms[at].scope)
+            && self.neighbors(at).iter().any(|&n| !self.atoms[n].mancude || self.atoms[n].sat || self.atoms[n].scope != self.atoms[at].scope)
             // 単環のベンゼン (`1,1-diphenoxy...benzene`) では読まない
             && self.atoms.iter().filter(|a| a.mancude && a.scope == self.atoms[at].scope).count() > 6
         {
