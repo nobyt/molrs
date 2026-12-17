@@ -99,6 +99,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["behenyl"], "CCCCCCCCCCCCCCCCCCCCCC", Some("1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22"), OLD_PUBCHEM_GIN, Plain),
     g(&["seleno"], "[Se]", Some("Se"), sets::OLD, Spelling),
     g(&["oxy"], "O", Some("O"), ALL, Plain),
+    // `tert-butylperoxy`: -O-O- の結合子
+    g(&["peroxy"], "OO", None, ALL, Plain),
     g(&["sulfonyl"], "S(=O)=O", None, ALL, Plain),
     g(&["sulfinyl"], "S=O", None, ALL, Plain),
     g(&["carbonyl"], "C=O", None, ALL, Plain),

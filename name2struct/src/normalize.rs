@@ -303,6 +303,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
         ("benzooxazol", "benzoxazol", false, false, ""),
+        ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
+        ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
+        ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
         // `4-methoxypentoxy`: 接頭語は内側のアルキルに付くので alkyloxy に開く
         ("pentoxy", "pentyloxy", false, false, ""),
         ("hexoxy", "hexyloxy", false, false, ""),

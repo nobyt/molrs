@@ -1869,7 +1869,7 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     // 単原子の基は、空いた原子価の分も結合点にする
     let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
     let hetero_linker = matches!(&linker.parent.kind, ParentKind::Group(g)
-        if ["oxy", "thio", "sulfonyl", "sulfinyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
+        if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
         let a = pts.first().copied().unwrap_or(0);
         let extra = lk.free_valence(a) as usize;
@@ -2274,7 +2274,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
         if sub_ast.prefixes.is_empty() && sub_ast.suffixes.is_empty() {
             if let ParentKind::Group(d) = &sub_ast.parent.kind {
-                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "oxy" | "carbonothioyl") {
+                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "oxy" | "peroxy" | "carbonothioyl") {
                     return Err(BuildError::Semantic(format!("bare linker {} as a terminal prefix", d.names[0])));
                 }
             }
