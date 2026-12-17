@@ -41,6 +41,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["thionyl"], "S=O", &[(0, 1), (0, 1)]),
     gn(&["sulfuryl"], "S(=O)=O", &[(0, 1), (0, 1)]),
     gn(&["phosphoryl"], "P=O", &[(0, 1), (0, 1), (0, 1)]),
+    gn(&["carbonimidoyl"], "C=N", &[(0, 1), (0, 1)]),
     gn(&["phosphorothioyl", "thiophosphoryl"], "P=S", &[(0, 1), (0, 1), (0, 1)]),
     gn(&["carbonothioyl", "thiocarbonyl"], "C=S", &[(0, 1), (0, 1)]),
     gn(&["phosphorus"], "P", &[(0, 1), (0, 1), (0, 1)]),
@@ -137,5 +138,8 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["methylene"], "C", None, sets::OLD, MethyleneYlidene),
     g(&["anilino"], "Nc1ccccc1", Some("N 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
     g(&["morpholino"], "N1CCOCC1", None, sets::OLD, Retained),
+    g(&["piperazino"], "N1CCNCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
+    g(&["pyrrolidino"], "N1CCCC1", Some("1 2 3 4 5"), sets::OLD, Retained),
+    g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["piperidino"], "N1CCCCC1", None, sets::OLD, Retained),
 ];

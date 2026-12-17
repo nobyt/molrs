@@ -135,6 +135,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = uninvert(n);
     n = omp_locants(n);
+    n = bracket_assembly_locants(n);
     n
 }
 
@@ -319,6 +320,37 @@ fn uninvert(n: Normalized) -> Normalized {
 }
 
 /// o-, m-, p- のロカント (ベンゼン環の 2, 3, 4 位) を数字にする。
+/// `[2,3']bipyridinyl` (ロカントだけを括弧に入れた環集合) → `2,3'-bipyridinyl`。
+fn bracket_assembly_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'[' {
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',' || b[j] == b'\'') {
+                j += 1;
+            }
+            if j > i + 1 && j + 2 < b.len() && b[j] == b']' && &t[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
+                pieces.push(Piece::Src(last..i));
+                pieces.push(Piece::Src(i + 1..j));
+                pieces.push(Piece::Lit("-", j));
+                last = j + 1;
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
 fn omp_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();

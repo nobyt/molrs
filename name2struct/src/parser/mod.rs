@@ -1158,6 +1158,10 @@ impl<'a> Parser<'a> {
         }
         for (par, pe, used) in self.parent_core(q, end, lead.as_ref()) {
             if used == lead.is_some() && ring(&par.kind) {
+                // `2,2'-bipyridinyl` (旧形式) は環集合の母体 bipyridine
+                if self.lx.at(pe, "yl") && !self.lx.at(pe, "ylidene") && pe + 2 <= end {
+                    out.push((wrap(par.clone(), q, pe), pe + 2));
+                }
                 out.push((wrap(par, q, pe), pe));
             }
         }

@@ -47,6 +47,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["imidic acid"], Terminal, &[("O", 1), ("N", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["imidate"], Terminal, &[("[O-]", 1), ("N", 2)]) },
     SuffixDef { attach_order: Some(1), ..s(&["thioyl"], Terminal, &[("S", 2)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
     s(&["nitrile"], Terminal, &[("N", 3)]),
     SuffixDef { attach_order: Some(1), ..s(&["oyl"], Terminal, &[("O", 2)]) },
     // ---- 炭素 (など) を足す ----
@@ -81,6 +82,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["selenonic acid"], AddGroup, &[("[Se](=O)(=O)O", 1)]),
     SuffixDef { label: Some("N,N"), ..s(&["sulfonohydrazide"], AddGroup, &[("S(=O)(=O)NN", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["carbonyl"], AddGroup, &[("C=O", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["carbothioyl"], AddGroup, &[("C=S", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["carboximidoyl"], AddGroup, &[("C=N", 1)]) },
     s(&["sulfonic acid"], AddGroup, &[("S(=O)(=O)O", 1)]),
     s(&["carboxylic"], AddGroup, &[("C(=O)O", 1)]),
     s(&["tellurenic acid"], AddGroup, &[("[Te]O", 1)]),

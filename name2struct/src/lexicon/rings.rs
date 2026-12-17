@@ -269,6 +269,14 @@ pub static RINGS: &[RingDef] = &[
         subst_dialects: DialectSet::of(&[Iupac1979, Iupac1993, Iupac2013Gin]),
         ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", NOT_CAS)
     },
+    // 核酸塩基など (Kekulé で固定)
+    RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("hydantoin", "hydantoin", "N1C(=O)NC(=O)C1", "1 2 - 3 4 - 5", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("oxalamide", "oxalamid", "NC(=O)C(=O)N", "N - - - - N'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("benzamidine", "benzamidin", "NC(=N)c1ccccc1", "N - N' 1 2 3 4 5 6", sets::NOT_PIN) },
+    r("biphenylene", "biphenylen", "c1cccc2c3ccccc3c12", "1 2 3 4 4a 4b 5 6 7 8 8a 8b", ALL),
+    r("s-indacene", "s-indacen", "c1ccc2cc3cccc3cc12", "1 2 3 3a 4 4a 5 6 7 7a 8 8a", ALL),
     // CAS 旧名・慣用の母体 (ケトンの環は ' 付きの番号)
     RingDef {
         allow_suffix: false,
