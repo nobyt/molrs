@@ -1028,6 +1028,12 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     })
 }
 
+/// 縮合原子のロカント (`4a`, `8b`, `10a'`)。
+fn fusion_label(l: &str) -> bool {
+    let t = l.trim_end_matches('\'');
+    t.len() >= 2 && t.ends_with(|c: char| c.is_ascii_lowercase()) && t.starts_with(|c: char| c.is_ascii_digit())
+}
+
 /// 既定位置を 1 つ選ぶ。
 fn pick_default(f: &Frag, need: u8) -> Option<usize> {
     let order = default_order(f);
@@ -2084,7 +2090,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
                 let hetero_mancude = f.atoms.iter().any(|x| x.mancude && x.scope == 0 && x.elem != "C");
                 if need == 1
-                    && hetero_mancude
+                    && (hetero_mancude || fusion_label(&f.atoms[a].label))
                     && f.free_valence(a) < need
                     && f.atoms[a].mancude
                     && !f.atoms[a].sat
@@ -2283,6 +2289,15 @@ fn apply_suffix(
         }
         if def.mode == SufMode::Terminal && f.atoms[a].elem != "C" {
             return Err(BuildError::Semantic("suffix needs a carbon".into()));
+        }
+        // PubChem `hexahydro-2H-quinoline-4a-thiol`: 縮合原子の接尾語は付加水素を省いている
+        if f.free_valence(a) < need && fusion_label(&f.atoms[a].label) && f.atoms[a].mancude && !f.atoms[a].sat {
+            f.atoms[a].sat = true;
+            if f.free_valence(a) < need {
+                f.atoms[a].sat = false;
+            } else {
+                f.implied_h.push(a);
+            }
         }
         if f.free_valence(a) < need {
             return Err(BuildError::Valence(format!("no valence for suffix at {}", f.atoms[a].label)));
