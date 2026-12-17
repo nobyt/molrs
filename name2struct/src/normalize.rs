@@ -303,6 +303,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
         ("benzooxazol", "benzoxazol", false, false, ""),
+        // PubChem は縮合位置の炭素を 8 と書く (IUPAC は 7a)
+        ("hydropyrrolizin-8-", "hydropyrrolizin-7a-", false, false, ""),
+        ("hydro-1h-pyrrolizin-8-", "hydro-1h-pyrrolizin-7a-", false, false, ""),
         ("benzoimidazol", "benzimidazol", false, false, ""),
         ("benzoisoxazol", "1,2-benzisoxazol", false, true, ""),
         ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),

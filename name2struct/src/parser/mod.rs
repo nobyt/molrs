@@ -669,6 +669,22 @@ impl<'a> Parser<'a> {
                     self.skip_hyphen(p3, end),
                 ));
             }
+            // `4H-1,3-benzodioxin-6-ylamino`: 元素のロカントで始まる環の基は prefix() がまとめる
+            if self.lx.byte(q).is_some_and(|c| c.is_ascii_digit()) {
+                for (inner, p4) in self.prefix(q, end) {
+                    let PrefixBody::Subst(s0) = &inner.body else { continue };
+                    if !inner.locants.is_empty() || inner.mult != 1 || p4 >= end || !ring_kind(&s0.parent.kind) || !s0.is_substituent() {
+                        continue;
+                    }
+                    if s0.prefixes.iter().any(|x| matches!(x.body, PrefixBody::IndicatedH)) {
+                        continue;
+                    }
+                    let mut s = (**s0).clone();
+                    s.prefixes.insert(0, PrefixAst { locants: hlocs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::IndicatedH, span: p..p2 });
+                    s.span = p..inner.span.end;
+                    out.push((PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..inner.span.end }, p4));
+                }
+            }
         }
         let mut lead: Vec<(Vec<Locant>, usize)> = vec![(vec![], p)];
         if let Some((locs, p1)) = self.lx.locant_list(p, end) {

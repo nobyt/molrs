@@ -1976,6 +1976,11 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             v.push((k, false));
             v.push((k, true));
         }
+        // 使わない (k = 0): 後ろの site が丸ごと取り込んで内側で入れ子にする
+        // (`3-(4-chlorophenyl)sulfanylpropanoylamino`)
+        if sites.len() > 1 {
+            v.push((0, false));
+        }
         choices.push(v);
     }
     let mut out = Vec::new();
@@ -1983,18 +1988,45 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
     'outer: loop {
         // 連なりが重ならないこと
         let mut ok = true;
-        for w in 1..sites.len() {
+        let mut prev_c: Option<usize> = None;
+        let mut used = 0;
+        for w in 0..sites.len() {
             let (c, _, _) = sites[w];
             let (k, _) = choices[w][idx[w]];
-            if c - k <= sites[w - 1].0 {
+            if k == 0 {
+                continue;
+            }
+            used += 1;
+            if prev_c.is_some_and(|pc| c - k <= pc) {
                 ok = false;
             }
+            prev_c = Some(c);
+        }
+        // 使わなかった site が、取り込む側の範囲に丸ごと入っていること
+        for w in 0..sites.len() {
+            if choices[w][idx[w]].0 != 0 {
+                continue;
+            }
+            let c0 = sites[w].0;
+            let covered = (w + 1..sites.len()).any(|x| {
+                let (k, _) = choices[x][idx[x]];
+                k > 0 && sites[x].0 - k < c0
+            });
+            if !covered {
+                ok = false;
+            }
+        }
+        if used == 0 {
+            ok = false;
         }
         if ok {
             let mut np: Vec<PrefixAst> = Vec::new();
             let mut i = 0;
             let mut si = 0;
             while i < ps.len() {
+                while si < sites.len() && choices[si][idx[si]].0 == 0 {
+                    si += 1;
+                }
                 if si < sites.len() {
                     let (c, _, _) = sites[si];
                     let (k, outward) = choices[si][idx[si]];
