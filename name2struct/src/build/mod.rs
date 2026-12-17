@@ -478,8 +478,20 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             let pick = match want {
                 Some(l) => {
                     let base = l.trim_end_matches('\'');
+                    // `1-ethyl 6-methyl hexanedioate`, `6-O-tert-butyl` (= O6): 6 位の炭素の O
+                    let pos = l.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+                    let el = &l[..l.len() - pos.len()];
+                    let near = |i: usize| {
+                        let hit = |m: usize| target.atoms[m].scope == 0 && target.atoms[m].label == pos;
+                        target.neighbors(i).into_iter().any(|m| hit(m) || target.neighbors(m).into_iter().any(|k| k != i && hit(k)))
+                    };
                     free.iter()
                         .position(|&i| target.atoms[i].label == *l && target.atoms[i].scope == 0)
+                        .or_else(|| {
+                            (!pos.is_empty() && pos.starts_with(|c: char| c.is_ascii_digit()))
+                                .then(|| free.iter().position(|&i| (el.is_empty() || target.atoms[i].elem == el) && near(i)))
+                                .flatten()
+                        })
                         .or_else(|| free.iter().position(|&i| target.atoms[i].elem == base))
                         .ok_or_else(|| BuildError::Locant(format!("no position {l}")))?
                 }
@@ -516,6 +528,10 @@ fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
         _ => None,
     };
     for w in s.prefixes.windows(2) {
+        // PubChem の `...methyl-methylamino` (ハイフンで区切った別の接頭語) は対象外
+        if w[1].span.start > w[0].span.end {
+            continue;
+        }
         if let (Some(a), Some(b)) = (key(&w[0]), key(&w[1])) {
             if a == b {
                 return Err(BuildError::Semantic("repeated identical prefix".into()));
@@ -907,6 +923,11 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
     let t = l.text.split('(').next().unwrap_or("");
     f.find_label(t)
         .or_else(|| element_locant_alias(f, t))
+        .or_else(|| {
+            // `N1-..., N2-...oxalamide` = N, N'
+            let n: usize = t.strip_prefix('N')?.parse().ok()?;
+            (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()
+        })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
 }
 

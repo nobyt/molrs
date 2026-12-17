@@ -479,6 +479,21 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
+        // `1H-pyrazol-4-ylmethyl` (括弧なし): 指示水素は内側の環の基のもの
+        if let Some((hlocs, p2)) = self.lx.indicated_h(p, end) {
+            let q = self.skip_hyphen(p2, end);
+            for (mut s, p3) in self.simple_substituent_core(q, end) {
+                if !ring_kind(&s.parent.kind) || p3 >= end || !s.is_substituent() {
+                    continue;
+                }
+                s.prefixes.insert(0, PrefixAst { locants: hlocs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::IndicatedH, span: p..p2 });
+                s.span = p..p3;
+                out.push((
+                    PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..p3 },
+                    self.skip_hyphen(p3, end),
+                ));
+            }
+        }
         let mut lead: Vec<(Vec<Locant>, usize)> = vec![(vec![], p)];
         if let Some((locs, p1)) = self.lx.locant_list(p, end) {
             if self.lx.byte(p1) == Some(b'-') {
@@ -549,7 +564,12 @@ impl<'a> Parser<'a> {
                 };
                 if let Some((outer, locs, p1)) = inner {
                     for (parent, q, consumed) in self.parent_core(p1, end, Some(&locs)) {
-                        if !ring_kind(&parent.kind) {
+                        // 環の基か、不飽和の位置を省いた鎖の基 (`2-heptynyloxy`, `7-octenyl`)
+                        let unsat_chain = matches!(parent.kind, ParentKind::Chain(_))
+                            && !parent.unsat.is_empty()
+                            && parent.unsat.iter().all(|u| u.locants.is_empty())
+                            && parent.unsat.iter().map(|u| u.mult as usize).sum::<usize>() == locs.len();
+                        if !ring_kind(&parent.kind) && !unsat_chain {
                             continue;
                         }
                         for (sufs, p3) in self.suffixes(q, end) {
@@ -1126,6 +1146,16 @@ impl<'a> Parser<'a> {
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() {
                     out.push((s, q));
+                }
+            }
+        } else {
+            // `1,2-ethanediyl` (CAS): 前のロカントは diyl のもの
+            for (mut s, q2) in self.simple_substituent_core(q, end) {
+                let diyl = s.suffixes.last().is_some_and(|x| x.def.attach_order.is_some() && x.locants.is_empty() && x.mult as usize == locs.len());
+                if diyl && s.prefixes.is_empty() {
+                    s.front_locants = Some(locs.clone());
+                    s.span = p..q2;
+                    out.push((s, q2));
                 }
             }
         }
