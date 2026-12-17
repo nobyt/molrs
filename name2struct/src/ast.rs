@@ -184,6 +184,9 @@ pub enum ParentKind {
     /// CAS の接合命名 `benzenemethanol`, `2-pyridineacetic acid`, `indole-3-acetic acid`
     /// (環, 接尾語を持つ鎖, 環のどこに付くか)。鎖の炭素は α, β, ... で呼ぶ。
     Conjunctive { ring: Box<ParentAst>, chain: Box<ParentAst>, at: Option<Locant> },
+    /// 乗法命名 `2,2'-oxydiethanol`, `1,1'-methylenebis(benzene)` (連結基, 単位, 個数,
+    /// 単位のどこに付くか (2 つ目以降は ' 付き))。
+    Multiplied { linker: Box<SubstAst>, unit: Box<SubstAst>, count: u32, unit_locants: Vec<Locant> },
 }
 
 /// 縮合の成分。
@@ -262,6 +265,7 @@ impl SubstAst {
         match &self.parent.kind {
             ParentKind::Group(_) => true,
             ParentKind::Acid(_, f) => f.is_substituent(),
+            ParentKind::Multiplied { unit, .. } => unit.is_substituent(),
             _ => self.suffixes.iter().any(|s| s.def.attach_order.is_some()),
         }
     }

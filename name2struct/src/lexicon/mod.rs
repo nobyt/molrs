@@ -182,6 +182,15 @@ pub const BASIC_MULT: &[(&str, u32)] = &[
     ("deca", 10),
     ("undeca", 11),
     ("dodeca", 12),
+    ("trideca", 13),
+    ("tetradeca", 14),
+    ("pentadeca", 15),
+    ("hexadeca", 16),
+    ("heptadeca", 17),
+    ("octadeca", 18),
+    ("nonadeca", 19),
+    ("icosa", 20),
+    ("eicosa", 20),
 ];
 
 /// 複合基に付ける倍数 (bis, tris, ...)。

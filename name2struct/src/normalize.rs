@@ -204,6 +204,19 @@ fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<us
 
 /// CAS の倒置名 `Decanal, 10-fluoro-`, `Pyridine, 3-fluoro-, 1-oxide`,
 /// `Benzoic acid, 4-methyl-, ethyl ester`, `X acid methyl ester` を普通の順に直す。
+/// 閉じていない ( で終わる置換基の部分 (`bis(4-chloro-`)。
+fn open_bracket(x: &str) -> bool {
+    let mut depth = 0i32;
+    for c in x.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    depth == 1 && x.ends_with('-')
+}
+
 fn uninvert(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let parts = split_top(&t, ", ");
@@ -257,6 +270,25 @@ fn uninvert(n: Normalized) -> Normalized {
             front(&mut pieces);
             pieces.push(Piece::Src(keep.clone()));
             pieces.push(Piece::Lit(ending, keep.end));
+        } else if let Some(sb) = subs.clone().filter(|sb| {
+            let x = &t[sb.clone()];
+            ["bis-", "tris-", "tetrakis-"].iter().any(|m| x.ends_with(m)) || open_bracket(x)
+        }) {
+            // CAS の乗法 `Benzene, 1,1'-methylenebis-` → 1,1'-methylenebis(benzene);
+            // `Benzamide, N,N'-(...)bis(4-chloro-` → ...bis(4-chlorobenzamide)
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            if open_bracket(&t[sb.clone()]) {
+                pieces.push(Piece::Src(sb.clone()));
+                pieces.push(Piece::Src(head.clone()));
+                pieces.push(Piece::Lit(")", head.end));
+            } else {
+                pieces.push(Piece::Src(sb.start..sb.end - 1));
+                pieces.push(Piece::Lit("(", head.start));
+                pieces.push(Piece::Src(head.clone()));
+                pieces.push(Piece::Lit(")", head.end));
+            }
         } else if subs.is_some() || !stereo.is_empty() {
             front(&mut pieces);
             pieces.push(Piece::Src(head.clone()));

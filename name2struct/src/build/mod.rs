@@ -1069,6 +1069,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
         ParentKind::Polycyclo { main, sec } => polycyclo(*main, sec)?,
         ParentKind::Conjunctive { ring, chain, at } => build_conjunctive(s, ring, chain, at, ctx)?,
+        ParentKind::Multiplied { linker, unit, count, unit_locants } => build_multiplied(linker, unit, *count, unit_locants, ctx)?,
         ParentKind::Hw { size, saturated } => {
             let mut f = ring_of(*size);
             if !saturated {
@@ -1184,7 +1185,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // oxa/thia + aza は 1,3 (oxazole の慣例)、ほかは書かれた順に最小のロカント
     let mut implied: Vec<Vec<String>> = Vec::new();
     if let ParentKind::Hw { size, .. } = p.kind {
-        if reps.len() > 0 && reps.iter().all(|r| r.locants.is_empty()) && (reps.len() > 1 || reps[0].mult > 1) {
+        if !reps.is_empty() && reps.iter().all(|r| r.locants.is_empty()) && (reps.len() > 1 || reps[0].mult > 1) {
             let azole = size == 5 && reps.len() == 2 && reps.iter().all(|r| r.mult == 1) && reps[1].element == "N" && reps[0].element != "N";
             let mut next = 1u32;
             for r in reps {
@@ -1541,6 +1542,57 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Opt
     f.add_bond(ra, map[last], 1);
     f.attach.extend(fc.attach.iter().map(|&(a, o)| (map[a], o)));
     ctx.feature(FeatureKind::Conjunctive, s.parent.span.clone(), DialectSet::of(&[Dialect::Cas, Dialect::Iupac1979, Dialect::Iupac1993]), "conjunctive nomenclature (CAS; not used for 2013 PINs)");
+    Ok(f)
+}
+
+/// 乗法命名: 単位を count 個 (2 つ目から ' を付けて) 並べ、連結基の結合点でつなぐ。
+fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
+    let lk = build_subst(linker, ctx)?;
+    // 結合点: methylene (=, 1 原子に 2) も -CH2- の単結合 2 本として使う。oxy などの 1 価の
+    // 単原子の基は、空いた原子価の分も結合点にする
+    let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+    let hetero_linker = matches!(&linker.parent.kind, ParentKind::Group(g)
+        if ["oxy", "thio", "sulfonyl", "sulfinyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
+    if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
+        let a = pts.first().copied().unwrap_or(0);
+        let extra = lk.free_valence(a) as usize;
+        pts.extend(std::iter::repeat_n(a, extra.min(count as usize - pts.len())));
+    }
+    if pts.len() != count as usize {
+        return Err(BuildError::Semantic(format!("linker has {} attachment points for {count} units", pts.len())));
+    }
+    let u = build_subst(unit, ctx)?;
+    let mut f = Frag { next_scope: 1, ..Default::default() };
+    let mut maps = Vec::new();
+    for i in 0..count as usize {
+        maps.push(f.merge_flat(&u, &"'".repeat(i), None));
+    }
+    for (i, m) in maps.iter().enumerate() {
+        f.attach.extend(u.attach.iter().map(|&(a, o)| (m[a], o)));
+        let _ = i;
+    }
+    let mut pos = Vec::new();
+    if unit_locants.is_empty() {
+        let pu = default_order(&u)
+            .into_iter()
+            .find(|&a| u.free_valence(a) >= 1)
+            .ok_or_else(|| BuildError::Valence("no position on multiplied unit".into()))?;
+        if n_capable(&u, 1) > 1 {
+            ctx.feature(FeatureKind::LocantOmitted("multiplicative".into()), unit.span.clone(), DialectSet::ALL, "multiplicative locants omitted");
+        }
+        pos.extend(maps.iter().map(|m| m[pu]));
+    } else {
+        for l in unit_locants {
+            pos.push(atom_at(&f, l)?);
+        }
+    }
+    let off = f.absorb(&lk);
+    for (&at, &la) in pos.iter().zip(&pts) {
+        if f.free_valence(at) < 1 {
+            return Err(BuildError::Valence(format!("no free valence on {} for linker", f.atoms[at].label)));
+        }
+        f.add_bond(at, la + off, 1);
+    }
     Ok(f)
 }
 

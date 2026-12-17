@@ -270,6 +270,10 @@ pub static RINGS: &[RingDef] = &[
         ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", NOT_CAS)
     },
     // CAS 旧名・慣用の母体 (ケトンの環は ' 付きの番号)
+    RingDef {
+        allow_suffix: false,
+        ..r("benzidine", "benzidin", "Nc1ccc(-c2ccc(N)cc2)cc1", "N 4 3 2 1 1' 2' 3' 4' N' 5' 6' 6 5", sets::NOT_PIN)
+    },
     RingDef { allow_suffix: false, ..r("benzylamine", "benzylamin", "NCc1ccccc1", "N alpha 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("phenethylamine", "phenethylamin", "NCCc1ccccc1", "N alpha beta 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("acetophenone", "acetophenon", "CC(=O)c1ccccc1", "2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },

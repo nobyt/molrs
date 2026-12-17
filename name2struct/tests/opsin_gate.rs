@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 6708;
+const MIN_OK: usize = 6710;
 const MAX_WRONG: usize = 118;
 
 #[test]

@@ -37,6 +37,9 @@ type Memo = HashMap<(usize, usize), Rc<Vec<BodyAlt>>>;
 pub struct Parser<'a> {
     lx: Lexer<'a>,
     memo: RefCell<Memo>,
+    /// 乗法命名の連結基を読んでいる範囲 (同じ範囲で再帰しない)。
+    mult_busy: RefCell<Vec<(usize, usize)>>,
+    linker_memo: RefCell<HashMap<(usize, usize), Rc<Linkers>>>,
 }
 
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
@@ -117,7 +120,7 @@ fn is_vowel(c: u8) -> bool {
 
 impl<'a> Parser<'a> {
     pub fn new(text: &'a str) -> Parser<'a> {
-        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()) }
+        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()), mult_busy: RefCell::new(Vec::new()), linker_memo: RefCell::new(HashMap::new()) }
     }
 
     /// 名前全体を解析する。
@@ -522,8 +525,16 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                // `3-pyridinylmethyl`, `1,3-dioxan-5-ylmethyl` (括弧なし): 先頭のロカントは環の基のもの
-                if !locs.is_empty() && m == 1 && form == MultForm::None {
+                // `3-pyridinylmethyl`, `1,3-dioxan-5-ylmethyl` (括弧なし): 先頭のロカントは環の基のもの。
+                // CAS の `1,2-di-4-pyridinyl` は倍数の後のロカントが環の基のもの
+                let inner: Option<(Vec<Locant>, Vec<Locant>, usize)> = if !locs.is_empty() && m == 1 && form == MultForm::None {
+                    Some((vec![], locs.clone(), p1))
+                } else if form == MultForm::Basic && self.lx.byte(p2) == Some(b'-') {
+                    self.lx.locant_list(p2 + 1, end).filter(|(_, q)| self.lx.byte(*q) == Some(b'-')).map(|(l2, q)| (locs.clone(), l2, q + 1))
+                } else {
+                    None
+                };
+                if let Some((outer, locs, p1)) = inner {
                     for (parent, q, consumed) in self.parent_core(p1, end, Some(&locs)) {
                         if !ring_kind(&parent.kind) {
                             continue;
@@ -544,7 +555,7 @@ impl<'a> Parser<'a> {
                                 span: p..p3,
                             };
                             out.push((
-                                PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(sub)), span: p..p3 },
+                                PrefixAst { locants: outer.clone(), mult: m, mult_form: form, body: PrefixBody::Subst(Box::new(sub)), span: p..p3 },
                                 self.skip_hyphen(p3, end),
                             ));
                         }
@@ -817,6 +828,59 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // ---- 乗法命名 `2,2'-oxydiethanol`, `N,N'-(1,3-phenylene)diacetamide`, `ethylenediamine` ----
+        let busy = self.mult_busy.borrow().contains(&(p, end));
+        let rest = self.lx.lo(p, end);
+        let has_mult = ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
+        if !busy && has_mult && lead.is_none_or(|l| l.len() >= 2) {
+            let cached = self.linker_memo.borrow().get(&(p, end)).cloned();
+            let linkers = match cached {
+                Some(v) => v,
+                None => {
+                    self.mult_busy.borrow_mut().push((p, end));
+                    let v = Rc::new(self.mult_linker(p, end));
+                    self.mult_busy.borrow_mut().retain(|x| *x != (p, end));
+                    self.linker_memo.borrow_mut().insert((p, end), v.clone());
+                    v
+                }
+            };
+            for (linker, q2) in linkers.iter().cloned() {
+                let mut units: Vec<(u32, SubstAst)> = Vec::new();
+                for (m, q3) in self.lx.mults(q2, BASIC_MULT) {
+                    for (front, parent, sufs) in self.parent_and_suffixes(q3, end) {
+                        if front.is_some() || matches!(parent.kind, ParentKind::Multiplied { .. }) {
+                            continue;
+                        }
+                        let span = q3..end;
+                        units.push((m, SubstAst {
+                            stereo: vec![],
+                            stereo_qualifier: StereoQualifier::None,
+                            word_mult: 1,
+                            prefixes: vec![],
+                            front_locants: None,
+                            parent,
+                            suffixes: sufs,
+                            span,
+                        }));
+                    }
+                }
+                for (m, q3) in self.lx.mults(q2, COMPLEX_MULT) {
+                    if matches!(self.lx.byte(q3), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q3, end) == Some(end - 1) {
+                        for s in self.subst(q3 + 1, end - 1) {
+                            units.push((m, s));
+                        }
+                    }
+                }
+                for (m, unit) in units {
+                    let unit_locants = lead.cloned().unwrap_or_default();
+                    if m < 2 || (!unit_locants.is_empty() && unit_locants.len() != m as usize) {
+                        continue;
+                    }
+                    let kind = ParentKind::Multiplied { linker: Box::new(linker.clone()), unit: Box::new(unit), count: m, unit_locants };
+                    out.push((mk(kind, vec![], vec![], None, end), end, lead.is_some()));
+                }
+            }
+        }
         // ---- 環成分のスピロ `spiro[indene-1,4'-piperidine]` ----
         if lead.is_none() && self.lx.at(p, "spiro[") {
             if let Some(close) = self.lx.match_bracket(p + 5, end) {
@@ -985,6 +1049,70 @@ impl<'a> Parser<'a> {
                 for (chain, q2) in chains {
                     let kind = ParentKind::Conjunctive { ring: Box::new(ring.clone()), chain: Box::new(chain), at: at.clone() };
                     out.push((mk(kind, vec![], vec![], None, q2), q2, consumed));
+                }
+            }
+        }
+        out
+    }
+
+    /// 乗法命名の連結基 (`oxy`, `methylene`, `ethane-1,2-diyl`, `1,3-phenylene`, `[ethane-1,2-diylbis(oxy)]`)。
+    fn mult_linker(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+        let mut out = Vec::new();
+        let bare = |parent: ParentAst, suffixes: Vec<SuffixAst>, front: Option<Vec<Locant>>, span: Span| SubstAst {
+            stereo: vec![],
+            stereo_qualifier: StereoQualifier::None,
+            word_mult: 1,
+            prefixes: vec![],
+            front_locants: front,
+            parent,
+            suffixes,
+            span,
+        };
+        let yl = SUFFIXES.iter().find(|d| d.names == ["yl"]);
+        let benzene = RINGS.iter().find(|d| d.name == "benzene");
+        // (1,3-)phenylene, ethylene: 二価の基の慣用名
+        let mut q = p;
+        let mut locs: Vec<Locant> = vec![];
+        if let Some((l, q1)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(q1) == Some(b'-') && l.len() == 2 {
+                locs = l;
+                q = q1 + 1;
+            }
+        }
+        if let (Some(yl), Some(bz)) = (yl, benzene) {
+            for (name, kind, dflt) in [("phenylene", ParentKind::Ring(bz), ["1", "4"]), ("ethylene", ParentKind::Chain(2), ["1", "2"])] {
+                if !self.lx.at(q, name) || (!locs.is_empty() && name == "ethylene") {
+                    continue;
+                }
+                let pe = q + name.len();
+                let ls: Vec<Locant> = if locs.is_empty() {
+                    dflt.iter().map(|t| Locant { text: t.to_string(), span: q..q, lambda: None }).collect()
+                } else {
+                    locs.clone()
+                };
+                let suf = SuffixAst { locants: ls, mult: 2, def: yl, added_h: vec![], span: q..pe };
+                let par = ParentAst { kind: kind.clone(), replacements: vec![], unsat: vec![], spelling: None, span: q..pe };
+                out.push((bare(par, vec![suf], None, p..pe), pe));
+            }
+        }
+        if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                for s in self.subst(p + 1, close) {
+                    if s.is_substituent() {
+                        out.push((s, close + 1));
+                    }
+                }
+                // `(1,3-phenylene)`
+                for (s, q) in self.mult_linker(p + 1, close) {
+                    if q == close {
+                        out.push((s, close + 1));
+                    }
+                }
+            }
+        } else if locs.is_empty() {
+            for (s, q) in self.simple_substituent(p, end) {
+                if s.is_substituent() && s.prefixes.is_empty() {
+                    out.push((s, q));
                 }
             }
         }
@@ -1442,6 +1570,9 @@ fn multi_position(k: &ParentKind) -> bool {
         _ => true,
     }
 }
+
+/// 乗法命名の連結基の候補 (基, 次の位置)。
+type Linkers = Vec<(SubstAst, usize)>;
 
 /// スピロの成分と、隣り合う成分のスピロ原子のロカント。
 type SpiroParts = (Vec<SubstAst>, Vec<(Locant, Locant)>);
