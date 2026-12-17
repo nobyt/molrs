@@ -139,6 +139,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = trivial_phrases(n);
     n = spirobi(n);
     n = drop_one_to_one(n);
+    n = alkyl_style_prefixes(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = uninvert(n);
@@ -283,6 +284,24 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
         ("naphthol", "naphthalenol", false, false, ""),
+        // 保持名 (置換接頭語が付くもの)
+        ("anthraquinone", "anthracene-9,10-dione", false, false, ""),
+        ("1,4-naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
+        ("1,2-naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
+        ("1,4-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("p-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("1,2-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("o-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("uracil", "pyrimidine-2,4(1H,3H)-dione", false, false, ""),
+        ("thymine", "5-methylpyrimidine-2,4(1H,3H)-dione", false, false, ""),
+        ("cytosine", "4-aminopyrimidin-2(1H)-one", false, false, ""),
+        ("furfural", "furan-2-carbaldehyde", false, false, ""),
+        ("caprolactam", "azepan-2-one", false, false, ""),
+        ("phthalimido", "(1,3-dioxoisoindol-2-yl)", false, false, ""),
+        ("phthalimide", "isoindole-1,3-dione", false, false, ""),
+        ("mesitylene", "1,3,5-trimethylbenzene", false, true, ""),
+        ("cresol", "methylphenol", false, false, ""),
+        ("aldoxime", "aldehyde oxime", false, false, ""),
         ("piperidone", "piperidinone", false, false, ""),
         ("isatoic anhydride", "2H-3,1-benzoxazine-2,4(1H)-dione", false, false, ""),
         ("iso-propyl", "isopropyl", false, false, ""),
@@ -385,6 +404,22 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("diethylene glycol", "2,2'-oxydiethanol"),
         ("ethylene glycol", "ethane-1,2-diol"),
         ("propylene glycol", "propane-1,2-diol"),
+        ("chloroform", "trichloromethane"),
+        ("isobutanol", "2-methylpropan-1-ol"),
+        ("tert-butanol", "2-methylpropan-2-ol"),
+        ("propargyl alcohol", "prop-2-yn-1-ol"),
+        ("maleic anhydride", "furan-2,5-dione"),
+        ("maleic acid", "(2Z)-but-2-enedioic acid"),
+        ("fumaric acid", "(2E)-but-2-enedioic acid"),
+        ("citric acid", "2-hydroxypropane-1,2,3-tricarboxylic acid"),
+        ("mellitic acid", "benzenehexacarboxylic acid"),
+        ("lauric acid", "dodecanoic acid"),
+        ("myristic acid", "tetradecanoic acid"),
+        ("palmitic acid", "hexadecanoic acid"),
+        ("stearic acid", "octadecanoic acid"),
+        ("oleic acid", "(9Z)-octadec-9-enoic acid"),
+        ("hexamethyldisilazane", "1,1,1-trimethyl-N-(trimethylsilyl)silanamine"),
+        ("dibenzo-p-dioxin", "dibenzo[b,e][1,4]dioxine"),
     ];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
@@ -830,6 +865,46 @@ const AA: &[(&str, &str, &str)] = &[
     ("aspart", "2S", "2R"),
     ("glutam", "2S", "2R"),
 ];
+
+/// `n-butyl` (直鎖の n), `t-butyl`/`s-butyl`/`i-propyl` の略記と、倍数の後のハイフン
+/// (`di-tert-butyl`, `di-n-octyl`) を直す。
+fn alkyl_style_prefixes(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let boundary = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',' | b';');
+    for i in 0..b.len() {
+        if !boundary(i) {
+            continue;
+        }
+        let r = &t[i..];
+        // 直鎖の n-
+        // (アルキルの語幹 + yl/ane/oxy/ene/anol... のときだけ: `n-pentadecafluorooctanoyl` の n は N)
+        const STEMS: &[&str] = &[
+            "nonadec", "octadec", "heptadec", "hexadec", "pentadec", "tetradec", "tridec", "dodec", "undec", "eicos", "icos", "meth", "eth", "prop", "but",
+            "pent", "hex", "hept", "oct", "non", "dec", "amyl",
+        ];
+        let alkyl = r.strip_prefix("n-").and_then(|x| STEMS.iter().find_map(|s| x.strip_prefix(s))).is_some_and(|x| {
+            x.is_empty() || ["yl", "an", "oxy", "en", "yn", "oate", "oic", "oyl", "al"].iter().any(|e| x.starts_with(e)) || r.starts_with("n-amyl")
+        });
+        if alkyl {
+            return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..b.len())]));
+        }
+        for (from, to) in [("t-but", "tert-but"), ("t-amyl", "tert-pentyl"), ("t-pent", "tert-pent"), ("s-but", "sec-but"), ("i-prop", "isoprop"), ("i-but", "isobut")] {
+            if r.starts_with(from) {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i), Piece::Src(i + from.len()..b.len())]));
+            }
+        }
+        // 倍数の後のハイフン `di-tert-butyl`, `tri-isopropyl`
+        for m in ["di-", "tri-", "tetra-", "penta-", "hexa-"] {
+            let rest = &r[m.len().min(r.len())..];
+            if r.starts_with(m) && rest.starts_with(|c: char| c.is_ascii_lowercase()) && !rest.starts_with("yl") && rest.as_bytes().get(1) != Some(&b'-') {
+                let k = i + m.len() - 1;
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 1..b.len())]));
+            }
+        }
+    }
+    n
+}
 
 /// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
 /// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
