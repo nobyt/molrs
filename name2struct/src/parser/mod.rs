@@ -1122,10 +1122,34 @@ impl<'a> Parser<'a> {
         }
         // ---- Hantzsch–Widman ----
         for (reps, q) in self.a_prefix_seq(p, end, true, lead) {
+            // ヘテロ原子 1 つの単環は 1 位: `2-azepanone` の 2 はヘテロ原子のロカントでない
+            let one_hetero = reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() == 1;
+            let mut reps = reps;
+            let mut consumed = lead.is_some();
+            if consumed && one_hetero && reps.iter().any(|r| r.locants.iter().any(|l| l.text != "1")) {
+                for r in reps.iter_mut() {
+                    r.locants.clear();
+                }
+                consumed = false;
+            }
             for &(ending, size, sat) in HW_ENDINGS {
                 if self.lx.at(q, ending) {
                     let pe = q + ending.len();
-                    out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, lead.is_some()));
+                    out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, consumed));
+                }
+            }
+        }
+        // `2-oxazolidinone` (CAS): 前のロカントは接尾語のもの。ヘテロ原子のロカントは暗黙
+        if lead.is_some_and(|l| l.len() == 1) {
+            for (reps, q) in self.a_prefix_seq(p, end, true, None) {
+                if reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() < 2 || reps.iter().any(|r| !r.locants.is_empty()) {
+                    continue;
+                }
+                for &(ending, size, sat) in HW_ENDINGS {
+                    if self.lx.at(q, ending) {
+                        let pe = q + ending.len();
+                        out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, false));
+                    }
                 }
             }
         }

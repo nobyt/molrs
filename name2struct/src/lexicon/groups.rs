@@ -54,6 +54,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
     g(&["formamido"], "NC=O", Some("N - -"), sets::NOT_PIN, Retained),
     g(&["methanesulfonamido"], "NS(=O)(=O)C", Some("N - - - -"), sets::NOT_PIN, Retained),
+    g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
+    g(&["styryl"], "C=Cc1ccccc1", Some("beta alpha 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     g(&["benzhydryl"], "C(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
     g(&["2-tolyl"], "c1ccccc1C", None, sets::TRADITIONAL, Retained),
     g(&["3-tolyl"], "c1cccc(C)c1", None, sets::TRADITIONAL, Retained),
