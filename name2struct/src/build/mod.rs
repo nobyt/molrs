@@ -1282,6 +1282,19 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if total > 1 && one_atom && filled > 0 && filled < total as u32 && s.prefixes.iter().all(|p| p.locants.is_empty()) {
                 f.attach.truncate(total as usize - filled as usize);
             }
+            // `N-hydroxy-C-methylcarbonimidoyl`: 結合点の原子のロカント (C) に付く接頭語も結合点を埋める
+            if total > 1 && one_atom {
+                let at_label = f.attach.first().map(|a| f.atoms[a.0].label.clone()).unwrap_or_default();
+                let on_at: u32 = s
+                    .prefixes
+                    .iter()
+                    .filter(|p| matches!(p.body, PrefixBody::Subst(_)) && !at_label.is_empty() && !p.locants.is_empty() && p.locants.iter().all(|l| l.text == at_label))
+                    .map(|p| p.mult)
+                    .sum();
+                if on_at > 0 && on_at < total as u32 {
+                    f.attach.truncate(total as usize - on_at as usize);
+                }
+            }
             f
         }
         ParentKind::Acid(def, form) => {
