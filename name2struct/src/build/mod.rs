@@ -1396,11 +1396,26 @@ fn steroid_numbering(f: &mut Frag, prefixes: &[FusionPrefix], base: &FusionComp)
 fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
     let mut f = comp_frag(base)?;
     let pb = fusion::peripheral_bonds(&f);
-    for pre in prefixes {
+    // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の
+    // ロカント (その成分自身の番号) に付く
+    let mut next_labels: Option<std::collections::HashMap<String, usize>> = None;
+    for pre in prefixes.iter().rev() {
+        let mut my_labels: std::collections::HashMap<String, usize> = Default::default();
         for link in &pre.links {
             let att = comp_frag(&pre.comp)?;
-            // 基本成分の側: 文字の並びの結合をつないだ原子列
+            // 基本成分の側: 文字の並びの結合をつないだ原子列 (高次なら次の成分のロカント)
             let mut base_atoms: Vec<usize> = Vec::new();
+            if !link.parent_locants.is_empty() {
+                let labels = next_labels.as_ref().ok_or_else(|| BuildError::Locant("higher-order fusion without a parent component".into()))?;
+                for l in &link.parent_locants {
+                    base_atoms.push(*labels.get(l).ok_or_else(|| BuildError::Locant(format!("no fusion position {l}")))?);
+                }
+                for w in base_atoms.windows(2) {
+                    if f.bond_index(w[0], w[1]).is_none() {
+                        return Err(BuildError::Locant("fusion locants not bonded".into()));
+                    }
+                }
+            }
             for &l in &link.letters {
                 let k = (l as u8 - b'a') as usize;
                 let &(x, y) = pb.get(k).ok_or_else(|| BuildError::Locant(format!("no peripheral bond {l}")))?;
@@ -1411,6 +1426,7 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                 }
                 base_atoms.push(y);
             }
+            // `benzo[4,5]`: 付加成分の側は 1,2,...
             let att_atoms: Vec<usize> = if link.locants.is_empty() {
                 (1..=base_atoms.len())
                     .map(|i| att.find_label(&i.to_string()))
@@ -1432,8 +1448,16 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     return Err(BuildError::Locant("fusion locants not bonded".into()));
                 }
             }
-            fusion::fuse_into(&mut f, &att, &base_atoms, &att_atoms)?;
+            let map = fusion::fuse_into(&mut f, &att, &base_atoms, &att_atoms)?;
+            if my_labels.is_empty() {
+                for (i, a) in att.atoms.iter().enumerate() {
+                    if !a.label.is_empty() {
+                        my_labels.insert(a.label.clone(), map[i]);
+                    }
+                }
+            }
         }
+        next_labels = Some(my_labels);
     }
     relabel_fused(&mut f)?;
     Ok(f)

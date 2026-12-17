@@ -207,6 +207,9 @@ pub struct FusionLink {
     pub locants: Vec<String>,
     /// 基本成分の周囲の結合の文字。
     pub letters: Vec<char>,
+    /// 高次の縮合 `pyrido[3',2':4,5]thieno[...]`: 次の (名前で後ろの) 成分の側のロカント。
+    /// 空でなければ letters は空。
+    pub parent_locants: Vec<String>,
 }
 
 /// 縮合接頭語 (`thieno[2,3-b]`, `dibenzo[b,d]`)。

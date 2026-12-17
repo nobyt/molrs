@@ -40,6 +40,7 @@ pub struct Parser<'a> {
     /// 乗法命名の連結基を読んでいる範囲 (同じ範囲で再帰しない)。
     mult_busy: RefCell<Vec<(usize, usize)>>,
     linker_memo: RefCell<HashMap<(usize, usize), Rc<Linkers>>>,
+    fusion_depth: std::cell::Cell<u32>,
 }
 
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
@@ -120,7 +121,7 @@ fn is_vowel(c: u8) -> bool {
 
 impl<'a> Parser<'a> {
     pub fn new(text: &'a str) -> Parser<'a> {
-        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()), mult_busy: RefCell::new(Vec::new()), linker_memo: RefCell::new(HashMap::new()) }
+        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()), mult_busy: RefCell::new(Vec::new()), linker_memo: RefCell::new(HashMap::new()), fusion_depth: std::cell::Cell::new(0) }
     }
 
     /// 名前全体を解析する。
@@ -1401,7 +1402,7 @@ impl<'a> Parser<'a> {
                 let benzo1 = m == 1 && matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
                 if benzo1 && self.lx.byte(p2) == Some(b'[') && !self.fusion_base(p2, end).is_empty() {
                     // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
-                    let links = vec![FusionLink { locants: vec![], letters: vec!['a'] }];
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![] }];
                     out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
                 }
                 if self.lx.byte(p2) != Some(b'[') {
@@ -1409,12 +1410,12 @@ impl<'a> Parser<'a> {
                     let benzo = matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
                     if benzo && m == 1 && self.lx.at(p2, "[") {
                         // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
-                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'] }];
+                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![] }];
                         out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
                     } else if benzo && m == 2 {
                         let links = vec![
-                            FusionLink { locants: vec![], letters: vec!['b'] },
-                            FusionLink { locants: vec![], letters: vec!['d'] },
+                            FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![] },
+                            FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![] },
                         ];
                         out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
                     }
@@ -1422,7 +1423,22 @@ impl<'a> Parser<'a> {
                 }
                 let Some(close) = self.lx.match_bracket(p2, end) else { continue };
                 let Some(links) = parse_links(self.lx.raw(p2 + 1, close), m) else { continue };
-                out.push((vec![FusionPrefix { comp, mult: m, links, span: p..close + 1 }], close + 1));
+                let pre = FusionPrefix { comp, mult: m, links, span: p..close + 1 };
+                // 続く接頭語 (高次の縮合では必ず続く)
+                let higher = pre.links.iter().any(|l| !l.parent_locants.is_empty());
+                if !higher {
+                    out.push((vec![pre.clone()], close + 1));
+                }
+                if self.fusion_depth.get() < 4 {
+                    self.fusion_depth.set(self.fusion_depth.get() + 1);
+                    let rest = self.fusion_prefixes(close + 1, end);
+                    self.fusion_depth.set(self.fusion_depth.get() - 1);
+                    for (more, q) in rest {
+                        let mut v = vec![pre.clone()];
+                        v.extend(more);
+                        out.push((v, q));
+                    }
+                }
             }
         }
         out
@@ -1457,7 +1473,26 @@ impl<'a> Parser<'a> {
             ("thiopyrano", "thiopyran"),
             ("selenopheno", "selenophene"),
             ("telluropheno", "tellurophene"),
+            ("benzofuro", "1-benzofuran"),
+            ("benzothieno", "1-benzothiophene"),
+            ("benzothiolo", "1-benzothiophene"),
         ];
+        // [1]benzofuro, [2]benzothieno, [1]benzothiolo
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                let d = self.lx.raw(p + 1, close);
+                if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
+                    for (form, name) in [("benzofuro", "benzofuran"), ("benzothieno", "benzothiophene"), ("benzothiolo", "benzothiophene")] {
+                        let full = format!("{d}-{name}");
+                        if self.lx.at(close + 1, form) {
+                            if let Some(def) = RINGS.iter().find(|r| r.name == full) {
+                                out.push((FusionComp::Ring(def, vec![]), close + 1 + form.len()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         for (form, name) in IRREGULAR {
             if self.lx.at(p, form) {
                 if let Some(def) = RINGS.iter().find(|r| r.name == *name) {
@@ -1515,6 +1550,22 @@ impl<'a> Parser<'a> {
                 if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
                     if q == close {
                         leads.push((Some(locs), close + 1));
+                    }
+                }
+            }
+        }
+        // 基本成分 `[1]benzofuran`, `[1]benzothiophene`, `[1]benzothiole`
+        if self.lx.byte(p) == Some(b'[') {
+            if let Some(close) = self.lx.match_bracket(p, end) {
+                let d = self.lx.raw(p + 1, close);
+                if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
+                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene")] {
+                        let full = format!("{d}-{name}");
+                        if self.lx.at(close + 1, form) {
+                            if let Some(def) = RINGS.iter().find(|r| r.name == full) {
+                                out.push((FusionComp::Ring(def, vec![]), close + 1 + form.len()));
+                            }
+                        }
                     }
                 }
             }
@@ -1625,6 +1676,26 @@ fn single_atom_parent(k: &ParentKind) -> bool {
 /// 縮合記述子の中身 (`2,3-b`, `b,d`, `1,2-a:4,5-a'`) を組に分ける。
 fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
     let mut links = Vec::new();
+    // 高次の縮合 `3',2':4,5` と、CAS の `benzo[4,5]imidazo...` (相手の成分のロカントだけ)
+    let nums = |t: &str| -> Option<Vec<String>> {
+        let v: Vec<String> = t.split(',').map(|l| l.trim_end_matches('\'').to_string()).collect();
+        (v.len() >= 2 && v.iter().all(|l| !l.is_empty() && l.chars().next().is_some_and(|c| c.is_ascii_digit()))).then_some(v)
+    };
+    if mult == 1 && !inner.contains('-') {
+        match inner.split_once(':') {
+            Some((a, b)) if inner.matches(':').count() == 1 => {
+                if let (Some(locants), Some(parent_locants)) = (nums(a), nums(b)) {
+                    return Some(vec![FusionLink { locants, letters: vec![], parent_locants }]);
+                }
+            }
+            None => {
+                if let Some(parent_locants) = nums(inner) {
+                    return Some(vec![FusionLink { locants: vec![], letters: vec![], parent_locants }]);
+                }
+            }
+            _ => {}
+        }
+    }
     for part in inner.split(':') {
         if let Some((locs, letters)) = part.rsplit_once('-') {
             let locants: Vec<String> = locs.split(',').map(|l| l.trim_end_matches('\'').to_string()).collect();
@@ -1635,14 +1706,14 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
             if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                 return None;
             }
-            links.push(FusionLink { locants, letters });
+            links.push(FusionLink { locants, letters, parent_locants: vec![] });
         } else {
             for l in part.split(',') {
                 let letters: Vec<char> = l.chars().filter(|c| *c != '\'').collect();
                 if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                     return None;
                 }
-                links.push(FusionLink { locants: vec![], letters });
+                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![] });
             }
         }
     }
