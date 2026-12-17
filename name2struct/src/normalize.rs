@@ -303,6 +303,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
         ("benzooxazol", "benzoxazol", false, false, ""),
+        // `4-methoxypentoxy`: 接頭語は内側のアルキルに付くので alkyloxy に開く
+        ("pentoxy", "pentyloxy", false, false, ""),
+        ("hexoxy", "hexyloxy", false, false, ""),
+        ("heptoxy", "heptyloxy", false, false, ""),
+        ("octoxy", "octyloxy", false, false, ""),
+        ("nonoxy", "nonyloxy", false, false, ""),
+        ("decoxy", "decyloxy", false, false, ""),
         // PubChem は縮合位置の炭素を 8 と書く (IUPAC は 7a)
         ("hydropyrrolizin-8-", "hydropyrrolizin-7a-", false, false, ""),
         ("hydro-1h-pyrrolizin-8-", "hydro-1h-pyrrolizin-7a-", false, false, ""),
@@ -358,6 +365,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
             }
             if i < last {
                 continue;
+            }
+            // `dipentoxyphosphoryl`, `dioctadecoxy`: 倍数の付いたものはそのまま (alkyloxy に開くと読めない)
+            if to.ends_with("yloxy") && from != "siloxy" {
+                let chunk_start = lo[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+                let chunk = &lo[chunk_start..i];
+                const STEMS: &[&str] = &["", "un", "do", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "icosa"];
+                if ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| chunk.strip_prefix(m).is_some_and(|r| STEMS.contains(&r))) {
+                    continue;
+                }
             }
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(to, i));
