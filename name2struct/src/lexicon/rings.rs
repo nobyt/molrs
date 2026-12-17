@@ -66,6 +66,8 @@ pub static RINGS: &[RingDef] = &[
     r("imidazolidine", "imidazolidin", "N1CNCC1", "1 2 3 4 5", ALL),
     r("pyrazolidine", "pyrazolidin", "N1NCCC1", "1 2 3 4 5", ALL),
     r("indoline", "indolin", "N1CCc2ccccc12", INDENE, sets::TRADITIONAL),
+    r("benzothiazoline", "benzothiazolin", "S1CNc2ccccc12", INDENE, sets::TRADITIONAL),
+    r("benzoxazoline", "benzoxazolin", "O1CNc2ccccc12", INDENE, sets::TRADITIONAL),
     r("isoindoline", "isoindolin", "C1NCc2ccccc12", INDENE, sets::TRADITIONAL),
     // ---- 縮合環 ----
     RingDef { yl_alt: Some("naphth"), ..r("naphthalene", "naphthalen", "c1cccc2ccccc12", NAPH, ALL) },
@@ -284,6 +286,7 @@ pub static RINGS: &[RingDef] = &[
     },
     RingDef { allow_suffix: false, ..r("benzylamine", "benzylamin", "NCc1ccccc1", "N alpha 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("phenethylamine", "phenethylamin", "NCCc1ccccc1", "N alpha beta 1 2 3 4 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("acetanilide", "acetanilid", "CC(=O)Nc1ccccc1", "2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("acetophenone", "acetophenon", "CC(=O)c1ccccc1", "2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("propiophenone", "propiophenon", "CCC(=O)c1ccccc1", "3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef {

@@ -1735,7 +1735,12 @@ fn is_oxido(s: &SubstAst) -> bool {
 
 /// 括弧なしで書かれた、他の接頭語の入れ子を受ける接頭語 (ロカントなし・倍数なし・括弧なし)。
 fn is_carrier(pre: &PrefixAst) -> bool {
-    matches!(&pre.body, PrefixBody::Subst(x) if pre.locants.is_empty() && pre.mult == 1 && x.span == pre.span)
+    matches!(&pre.body, PrefixBody::Subst(x) if pre.locants.is_empty() && pre.mult == 1 && x.span == pre.span && !branched_group(x))
+}
+
+/// 番号のない枝分かれの慣用基 (isobutyl, isohexyloxy): 入れ子を受けない
+fn branched_group(x: &SubstAst) -> bool {
+    matches!(&x.parent.kind, ParentKind::Group(d) if d.labels.is_none() && d.names[0].starts_with("iso"))
 }
 
 /// 接頭語 `pre` の中の、入れ子を受ける一番内側の置換基 (`ethylamino` なら ethyl)。
