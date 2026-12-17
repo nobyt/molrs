@@ -150,6 +150,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = peptides(n);
     n = amino_acid_config(n);
     n = bracket_assembly_locants(n);
+    n = bracket_assembly_diyl(n);
     n
 }
 
@@ -310,6 +311,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ylazo]", "yldiazenyl]", false, false, ""),
         ("ylazo-", "yldiazenyl-", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
+        ("ine-1-oxide", "ine 1-oxide", false, false, ""),
+        ("ine-n-oxide", "ine N-oxide", false, false, ""),
+        ("ine-1,1'-dioxide", "ine 1,1'-dioxide", false, false, ""),
         ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
         ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
         ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
@@ -1009,6 +1013,49 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
         return n;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// `2,2'-bithiophene-5,5'-diyldimethanol`: 乗法命名の結合子になる環集合を括弧で囲む
+/// (`[2,2'-bithiophene]-5,5'-diyl`)。
+fn bracket_assembly_diyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (k, _) in lo.match_indices("'-bi") {
+        // 前のロカント `2,2` の始まり
+        let mut s = k;
+        while s > 0 && (b[s - 1].is_ascii_digit() || b[s - 1] == b',' || b[s - 1] == b'\'') {
+            s -= 1;
+        }
+        if s == k || s < last || !(s == 0 || matches!(b[s - 1], b'(' | b'[' | b' ')) || !lo[s..k].contains(',') {
+            continue;
+        }
+        // 環集合の名前の終わり (`-` + ロカント + `-diyl`/`-triyl`)
+        let name_start = k + 2;
+        let Some(dash) = lo[name_start..].find('-').map(|d| d + name_start) else { continue };
+        let mut q = dash + 1;
+        while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',' || b[q] == b'\'') {
+            q += 1;
+        }
+        if q == dash + 1 || !(lo[q..].starts_with("-diyl") || lo[q..].starts_with("-triyl") || lo[q..].starts_with("-tetrayl")) {
+            continue;
+        }
+        if lo[name_start..dash].contains(['(', '[', ' ']) || &lo[name_start..dash] == "biphenyl" {
+            continue;
+        }
+        pieces.push(Piece::Src(last..s));
+        pieces.push(Piece::Lit("[", s));
+        pieces.push(Piece::Src(s..dash));
+        pieces.push(Piece::Lit("]", dash));
+        last = dash;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 

@@ -1065,7 +1065,9 @@ impl<'a> Parser<'a> {
                 if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
                     if self.lx.byte(q) == Some(b'-') {
                         for (par, pe, used) in self.parent_core(q + 1, close, Some(&locs)) {
-                            if used && pe == close && matches!(par.kind, ParentKind::Assembly { .. }) {
+                            // `[2,2'-bithiophene]`: 語幹の後の e
+                            let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                            if used && full && matches!(par.kind, ParentKind::Assembly { .. }) {
                                 let mut par = par;
                                 par.span = p..close + 1;
                                 out.push((par, close + 1, false));
@@ -1399,6 +1401,14 @@ impl<'a> Parser<'a> {
                 for (s, q) in self.mult_linker(p + 1, close) {
                     if q == close {
                         out.push((s, close + 1));
+                    }
+                }
+                // `[2,2'-bithiophene]-5,5'-diyl`: 括弧は環集合の名前だけ
+                if self.lx.byte(close + 1) == Some(b'-') {
+                    for (s, q) in self.simple_substituent(p, end) {
+                        if q > close + 1 && s.is_substituent() && s.prefixes.is_empty() && matches!(s.parent.kind, ParentKind::Assembly { .. }) {
+                            out.push((s, q));
+                        }
                     }
                 }
             }
