@@ -139,6 +139,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = trivial_phrases(n);
     n = spirobi(n);
     n = drop_one_to_one(n);
+    n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = uninvert(n);
     n = omp_locants(n);
@@ -153,6 +154,21 @@ pub fn normalize(name: &str) -> Normalized {
 fn case_fixes(mut n: Normalized) -> Normalized {
     let mut b: Vec<u8> = n.text.clone().into_bytes();
     let len = b.len();
+    // PubChem の `3'a` (プライムが文字の前) → `3a'`
+    for i in 1..len {
+        if !b[i - 1].is_ascii_digit() || b[i] != b'\'' {
+            continue;
+        }
+        let mut j = i;
+        while j < len && b[j] == b'\'' {
+            j += 1;
+        }
+        if j + 1 < len && matches!(b[j], b'a'..=b'h') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\'') {
+            let letter = b[j];
+            b.copy_within(i..j, i + 1);
+            b[i] = letter;
+        }
+    }
     // CAS の丸括弧の縮合記述子 `benzo(b)thiophene`, `thieno(2,3-b)pyridine` → 角括弧
     for i in 1..len {
         if b[i] != b'(' || b[i - 1] != b'o' {
@@ -814,6 +830,36 @@ const AA: &[(&str, &str, &str)] = &[
     ("aspart", "2S", "2R"),
     ("glutam", "2S", "2R"),
 ];
+
+/// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
+/// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
+fn bracketed_ring_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if b[i] != b'[' || !(i == 0 || matches!(b[i - 1], b'-' | b'[' | b'(' | b' ' | b'{')) {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if j == i + 1 || b.get(j) != Some(&b']') || !b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") {
+            continue;
+        }
+        // 縮合の接頭語 `[1,2,4]triazolo[4,3-a]`: 語の後に縮合記述子が続く
+        let w = t[j + 1..].find(|c: char| !c.is_ascii_lowercase()).map_or(b.len(), |k| j + 1 + k);
+        if matches!(b.get(w), Some(b'[' | b'(')) || t[j + 1..w].ends_with('o') && w < b.len() && b[w] != b']' && b[w] != b'-' {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..b.len())];
+        return bracketed_ring_locants(assemble(&n, &pieces));
+    }
+    n
+}
 
 /// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
 /// CAS の付加物 `A--hydrogen chloride (1/1)` → `A hydrochloride`, `A--bromide (1/1)` → `A bromide`。
