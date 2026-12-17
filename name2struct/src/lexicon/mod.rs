@@ -320,6 +320,7 @@ mod tests {
         for a in ACIDS {
             let p = molrs::smiles::parse_smiles(a.smiles).unwrap_or_else(|e| panic!("{}: {e}", a.ic));
             assert_eq!(p.atoms.len(), a.labels.split(' ').count(), "{}", a.ic);
+            assert!(a.acid_atoms.iter().all(|&i| i < p.atoms.len()), "{}", a.ic);
         }
     }
 }

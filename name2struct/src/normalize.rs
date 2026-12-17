@@ -140,6 +140,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = spirobi(n);
     n = uninvert(n);
     n = omp_locants(n);
+    n = peptides(n);
+    n = amino_acid_config(n);
     n = bracket_assembly_locants(n);
     n
 }
@@ -483,6 +485,18 @@ fn split_top(t: &str, sep: &str) -> Vec<std::ops::Range<usize>> {
 /// `X acid` → `X-ate` の語尾 (ic → ate, ous → ite)。戻り値は (残す範囲, 付ける語尾)。
 fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<usize>, &'static str)> {
     let h = &t[r.clone()];
+    // アミノ酸 `glycine` → glycinate, `tryptophan` → tryptophanate
+    if !h.contains(' ') {
+        let h = h.to_ascii_lowercase();
+        for row in AA {
+            if h.ends_with(&format!("{}e", row.0)) && row.0.ends_with("in") {
+                return Some((r.start..r.end - 1, "ate"));
+            }
+            if h.ends_with(row.0) && row.0 == "tryptophan" {
+                return Some((r.clone(), "ate"));
+            }
+        }
+    }
     let stem = h.strip_suffix(" acid")?;
     if stem.ends_with("ic") {
         Some((r.start..r.start + stem.len() - 2, "ate"))
@@ -571,7 +585,8 @@ fn uninvert(n: Normalized) -> Normalized {
                 return assemble(&n, &pieces);
             }
         }
-        let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic());
+        let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic())
+            && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x));
         let front = |pieces: &mut Vec<Piece>| {
             for st in &stereo {
                 pieces.push(Piece::Src(st.clone()));
@@ -627,16 +642,24 @@ fn uninvert(n: Normalized) -> Normalized {
         }
         return assemble(&n, &pieces);
     }
-    // `5-ethylthiophene-2-carboxylic acid methyl ester`
-    if t.ends_with(" ester") {
-        if let Some(k) = t.rfind(" acid ") {
-            let head = 0..k + 5;
-            let est = k + 6..t.len() - 6;
+    // `5-ethylthiophene-2-carboxylic acid methyl ester`, `glycine ethyl ester hydrochloride`
+    let salt_tail = [" hydrochloride", " hydrobromide", " monohydrochloride", " dihydrochloride", " tosylate", " p-toluenesulfonate", " trifluoroacetate"]
+        .iter()
+        .find(|s| t.ends_with(*s))
+        .copied()
+        .unwrap_or("");
+    let body_end = t.len() - salt_tail.len();
+    if t[..body_end].ends_with(" ester") {
+        let ester_end = body_end - 6;
+        let head = t.rfind(" acid ").map(|k| 0..k + 5).or_else(|| t.find(' ').map(|k| 0..k));
+        if let Some(head) = head.filter(|h| h.end < ester_end) {
+            let est = head.end + 1..ester_end;
             if let Some((keep, ending)) = acid_to_ate(&t, head) {
                 pieces.push(Piece::Src(est));
                 pieces.push(Piece::Lit(" ", 0));
                 pieces.push(Piece::Src(keep.clone()));
                 pieces.push(Piece::Lit(ending, keep.end));
+                pieces.push(Piece::Src(body_end..t.len()));
                 return assemble(&n, &pieces);
             }
         }
@@ -712,6 +735,256 @@ fn omp_locants(n: Normalized) -> Normalized {
     }
     if pieces.is_empty() {
         return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
+const AA: &[(&str, &str, &str)] = &[
+    ("glycin", "", ""),
+    ("phenylalanin", "S", "R"),
+    ("isoleucin", "2S,3S", "2R,3R"),
+    ("norleucin", "2S", "2R"),
+    ("leucin", "2S", "2R"),
+    ("norvalin", "2S", "2R"),
+    ("valin", "2S", "2R"),
+    ("alanin", "2S", "2R"),
+    ("homoserin", "2S", "2R"),
+    ("serin", "2S", "2R"),
+    ("threonin", "2S,3R", "2R,3S"),
+    ("methionin", "2S", "2R"),
+    ("homocystein", "2S", "2R"),
+    ("cystein", "2R", "2S"),
+    ("tyrosin", "S", "R"),
+    ("tryptophan", "S", "R"),
+    ("histidin", "S", "R"),
+    ("prolin", "2S", "2R"),
+    ("lysin", "2S", "2R"),
+    ("ornithin", "2S", "2R"),
+    ("arginin", "2S", "2R"),
+    ("asparagin", "2S", "2R"),
+    ("glutamin", "2S", "2R"),
+    ("citrullin", "2S", "2R"),
+    ("aspart", "2S", "2R"),
+    ("glutam", "2S", "2R"),
+];
+
+/// アシル基の名前 (`alanyl`) から AA の行へ。
+fn aa_yl(stem: &str) -> String {
+    match stem {
+        "glycin" => "glycyl".into(),
+        "tryptophan" => "tryptophyl".into(),
+        "tyrosin" => "tyrosyl".into(),
+        "histidin" => "histidyl".into(),
+        "methionin" => "methionyl".into(),
+        "threonin" => "threonyl".into(),
+        "prolin" => "prolyl".into(),
+        "lysin" => "lysyl".into(),
+        "ornithin" => "ornithyl".into(),
+        "arginin" => "arginyl".into(),
+        "citrullin" => "citrullyl".into(),
+        "asparagin" | "glutamin" | "cystein" | "homocystein" => format!("{stem}yl"),
+        s if s.ends_with("in") => format!("{}yl", &s[..s.len() - 2]),
+        _ => String::new(),
+    }
+}
+
+/// 立体の `L-`/`D-`/`DL-` と残り。
+fn aa_cfg(r: &str) -> (char, &str) {
+    if let Some(x) = r.strip_prefix("DL-") {
+        ('X', x)
+    } else if let Some(x) = r.strip_prefix("L-") {
+        ('L', x)
+    } else if let Some(x) = r.strip_prefix("D-") {
+        ('D', x)
+    } else {
+        (' ', r)
+    }
+}
+
+fn aa_desc(cfg: char, row: &(&str, &str, &str)) -> String {
+    let d = match cfg {
+        'L' => row.1,
+        'D' => row.2,
+        _ => "",
+    };
+    if d.is_empty() { String::new() } else { format!("({d})-") }
+}
+
+/// ペプチド `L-alanyl-L-alanine`, `glycylglycine` を入れ子の N-アシルに直す:
+/// `(2S)-N-[(2S)-alanyl]alanine`。
+fn peptides(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead {
+            i += 1;
+            continue;
+        }
+        // 残基の並び
+        let mut pos = i;
+        let mut yls: Vec<(String, String)> = Vec::new(); // (記述子, アシル名)
+        let mut parent: Option<(String, usize)> = None;
+        loop {
+            let (cfg, r) = aa_cfg(&t[pos..]);
+            let off = t.len() - r.len();
+            let r = &lc[off..];
+            let yl = AA.iter().filter(|row| !row.0.starts_with("aspart") && !row.0.starts_with("glutam") || *row.0 == *"glutamin").find_map(|row| {
+                let y = aa_yl(row.0);
+                (!y.is_empty() && r.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
+            });
+            if let Some((d, y)) = yl {
+                let mut q = off + y.len();
+                if t[q..].starts_with('-') {
+                    q += 1;
+                }
+                yls.push((d, y));
+                pos = q;
+                continue;
+            }
+            if !yls.is_empty() {
+                parent = AA.iter().find_map(|row| {
+                    let rr = r.strip_prefix(row.0)?;
+                    let tail = ["ic acid", "ate", "amide", "e", ""].iter().find_map(|e| rr.strip_prefix(e))?;
+                    tail.chars()
+                        .next()
+                        .is_none_or(|c| matches!(c, ' ' | ')' | ']' | '}' | ',' | ';'))
+                        .then(|| (aa_desc(cfg, row), t.len() - tail.len()))
+                });
+            }
+            break;
+        }
+        let Some((pdesc, pend)) = parent else {
+            i += 1;
+            continue;
+        };
+        // 範囲の先頭: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut start = 0;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b';' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let parent_text = {
+            let (_, r) = aa_cfg(&t[pos..pend]);
+            r.to_string()
+        };
+        let mut r = pdesc;
+        for (d, _) in yls.iter().skip(1).rev() {
+            r.push_str("N-[");
+            r.push_str(d);
+        }
+        r.push_str("N-[");
+        r.push_str(&yls[0].0);
+        r.push_str(&t[start..i]);
+        r.push_str(&yls[0].1);
+        r.push(']');
+        for (_, y) in yls.iter().skip(1) {
+            r.push_str(y);
+            r.push(']');
+        }
+        r.push_str(&parent_text);
+        let pieces = [Piece::Src(0..start), Piece::Lit(&r, start), Piece::Src(pend..b.len())];
+        return peptides(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// アミノ酸の `L-`/`D-` (Fischer) を CIP の記述子に直し、その母体の範囲の先頭に置く:
+/// `N-acetyl-L-leucine` → `(S)-N-acetylleucine`, `L-threonine` → `(2S,3R)-threonine`。
+/// `DL-` は外す。
+fn amino_acid_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut edits: Vec<(usize, usize, String)> = Vec::new(); // (挿入位置, 消す範囲の始め, 記述子)
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        let (cfg, len) = if t[i..].starts_with("DL-") {
+            ('X', 3)
+        } else if t[i..].starts_with("L-") {
+            ('L', 2)
+        } else if t[i..].starts_with("D-") {
+            ('D', 2)
+        } else {
+            i += 1;
+            continue;
+        };
+        if !lead {
+            i += 1;
+            continue;
+        }
+        let lc = t[i + len..].to_ascii_lowercase();
+        let rest = lc.as_str();
+        let hit = AA.iter().find_map(|&(stem, l, d)| {
+            let r = rest.strip_prefix(stem)?;
+            let tail = ["ic acid", "ate", "amide", "e", ""].iter().find_map(|e| r.strip_prefix(e))?;
+            tail.chars().next().is_none_or(|c| matches!(c, ' ' | ')' | ']' | '}' | ',' | ';')).then_some(if cfg == 'L' { l } else { d })
+        });
+        let Some(desc) = hit else {
+            i += 1;
+            continue;
+        };
+        // 範囲の先頭: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut start = 0;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b';' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let desc = if cfg == 'X' || desc.is_empty() { String::new() } else { format!("({desc})-") };
+        edits.push((start, i, desc));
+        i += len;
+    }
+    if edits.is_empty() {
+        return n;
+    }
+    // 同じ範囲に 2 つあれば (ペプチドの `L-alanyl-L-alanine` など) 記述子は付けない
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let starts: Vec<usize> = edits.iter().map(|e| e.0).collect();
+    // 範囲の先頭にすでに立体の記述子 `(2S)-` があればそのまま
+    let has_stereo = |s: usize| {
+        let r = &t[s..];
+        r.starts_with('(')
+            && r.find(")-").is_some_and(|e| e > 1 && r[1..e].chars().all(|c| c.is_ascii_digit() || "RSEZ,'".contains(c)))
+    };
+    for (start, at, desc) in &edits {
+        let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
+        let len = if t[*at..].starts_with("DL-") { 3 } else { 2 };
+        if !desc.is_empty() && !dup && !has_stereo(*start) {
+            pieces.push(Piece::Src(last..*start));
+            pieces.push(Piece::Lit(desc, *start));
+            last = *start;
+        }
+        pieces.push(Piece::Src(last..*at));
+        last = at + len;
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)

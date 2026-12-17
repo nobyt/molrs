@@ -1256,6 +1256,12 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic("acid name takes no suffix".into()));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
+            // アミノ酸のアミド `N-phenylalaninamide`: N はアミドの N、α のアミノ基は N2
+            if matches!(form, AcidForm::Amide | AcidForm::Hydrazide) {
+                if let Some(i) = f.find_label("N") {
+                    f.atoms[i].label = "N2".into();
+                }
+            }
             let mut n_amide = 0;
             for &c in def.acid_atoms {
                 let groups: &[(&str, u8)] = match form {
@@ -2550,6 +2556,33 @@ fn pick_default_excluding(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> 
         .or_else(|| pick_default(f, need * 2).filter(|_| need > 0))
 }
 
+/// 原子の対称の類 (元素・次数・結合次数からの反復ハッシュ)。結合点は区別のために数える。
+fn sym_classes(f: &Frag) -> Vec<u64> {
+    use std::hash::{Hash, Hasher};
+    let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| {
+        let mut s = std::collections::hash_map::DefaultHasher::new();
+        x(&mut s);
+        s.finish()
+    };
+    let mut cls: Vec<u64> = (0..f.atoms.len())
+        .map(|i| {
+            let a = &f.atoms[i];
+            let att = f.attach.iter().filter(|t| t.0 == i).count();
+            h(&|s| (a.elem.as_str(), a.charge, a.isotope, f.neighbors(i).len(), att, i * usize::from(att > 0)).hash(s))
+        })
+        .collect();
+    for _ in 0..f.atoms.len().min(12) {
+        cls = (0..f.atoms.len())
+            .map(|i| {
+                let mut ns: Vec<(u64, u8)> = f.neighbors(i).into_iter().map(|n| (cls[n], f.bond_index(i, n).map_or(0, |b| f.bonds[b].order))).collect();
+                ns.sort();
+                h(&|s| (cls[i], &ns).hash(s))
+            })
+            .collect();
+    }
+    cls
+}
+
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
@@ -2612,8 +2645,18 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
             let a = atom.or_else(|| {
                 // 置換基 `(S)-oxan-4-yl(phenyl)methyl` の結合点も相手として数える
                 let deg = |i: usize| f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
+                let cls = sym_classes(f);
+                // 同じ形の隣が 2 つある原子 (`leucine` のイソプロピルの CH) は立体中心でない
+                let distinct = |i: usize| {
+                    let mut ns: Vec<u64> = f.neighbors(i).into_iter().map(|n| cls[n]).collect();
+                    let k = ns.len();
+                    ns.sort();
+                    ns.dedup();
+                    ns.len() == k
+                };
                 let ok = |i: usize| {
-                    f.atoms[i].scope == 0
+                    distinct(i)
+                        && f.atoms[i].scope == 0
                         && !f.atoms[i].mancude
                         && deg(i) >= 3
                         && f.free_valence(i) <= 1
