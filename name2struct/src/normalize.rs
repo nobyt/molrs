@@ -133,12 +133,90 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = case_fixes(n);
     n = alkoxy_contraction(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
     n = uninvert(n);
     n = omp_locants(n);
     n = bracket_assembly_locants(n);
+    n
+}
+
+/// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
+/// ロカント文字、`1h-indole` の指示水素。
+fn case_fixes(mut n: Normalized) -> Normalized {
+    let mut b: Vec<u8> = n.text.clone().into_bytes();
+    let len = b.len();
+    // 縮合記述子: 角括弧の中が数字・コンマ・プライム・ハイフン・コロン・1 文字ずつの英字だけ
+    let mut i = 0;
+    while i < len {
+        if b[i] == b'[' {
+            if let Some(off) = b[i + 1..].iter().position(|&c| c == b']') {
+                let j = i + 1 + off;
+                let inner = &b[i + 1..j];
+                let ok = !inner.is_empty()
+                    && inner.iter().all(|&c| c.is_ascii_digit() || b",'-:".contains(&c) || c.is_ascii_alphabetic())
+                    && inner.windows(2).all(|w| !(w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic()))
+                    && inner.iter().any(|c| c.is_ascii_uppercase());
+                if ok {
+                    for c in &mut b[i + 1..j] {
+                        *c = c.to_ascii_lowercase();
+                    }
+                }
+                i = j;
+            }
+        }
+        i += 1;
+    }
+    // `-YL`, `-YLIDENE`, `-ONE` など: 大文字だけの接尾語
+    const SUFFIX_WORDS: &[&str] = &["ylidene", "ylidyne", "ylene", "yl", "ol", "one", "amine", "amide", "ium", "ide", "ate", "oate", "oic"];
+    let mut i = 0;
+    while i < len {
+        if b[i].is_ascii_uppercase() && i > 0 && matches!(b[i - 1], b'-' | b')' | b']') {
+            let mut j = i;
+            while j < len && b[j].is_ascii_uppercase() {
+                j += 1;
+            }
+            let word = String::from_utf8_lossy(&b[i..j]).to_ascii_lowercase();
+            let lower_follows = j < len && b[j].is_ascii_lowercase();
+            if j - i >= 2 && !lower_follows && SUFFIX_WORDS.contains(&word.as_str()) {
+                for c in &mut b[i..j] {
+                    *c = c.to_ascii_lowercase();
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    // ロカントの文字 `3AR`, `3A(1H)`, `N~3A~`, `9AR,`: 数字 + 大文字 A-G + (R|S|区切り)
+    for i in 1..len {
+        if b[i - 1].is_ascii_digit() && matches!(b[i], b'A'..=b'D' | b'F' | b'G') {
+            let before_ok = i < 2 || !b[i - 2].is_ascii_alphabetic();
+            let next = b.get(i + 1).copied();
+            let after_ok = match next {
+                None => true,
+                Some(c) => matches!(c, b'R' | b'S' | b',' | b')' | b'(' | b'-' | b'~' | b'\'' | b' ') && !(matches!(c, b'R' | b'S') && b.get(i + 2).is_some_and(|d| d.is_ascii_alphabetic())),
+            };
+            if before_ok && after_ok {
+                b[i] = b[i].to_ascii_lowercase();
+            }
+        }
+    }
+    // `1h-indole`, `4(3h)-one`: 指示水素
+    for i in 1..len {
+        if b[i] == b'h' && b[i - 1].is_ascii_digit() && b.get(i + 1).is_none_or(|&c| matches!(c, b'-' | b')' | b',')) {
+            let mut k = i - 1;
+            while k > 0 && b[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            if k == 0 || matches!(b[k - 1], b'-' | b'(' | b',' | b' ' | b'[') {
+                b[i] = b'H';
+            }
+        }
+    }
+    n.text = String::from_utf8(b).unwrap_or_else(|_| n.text.clone());
     n
 }
 
@@ -155,6 +233,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
         ("siloxy", "silyloxy", true, false, ""),
+        // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
+        ("carboxylic acid azide", "carbonyl azide", false, false, ""),
+        ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
+        ("carboxylic acid bromide", "carbonyl bromide", false, false, ""),
+        ("carboxylic acid fluoride", "carbonyl fluoride", false, false, ""),
+        ("sulfonic acid chloride", "sulfonyl chloride", false, false, ""),
+        ("sulfonic acid fluoride", "sulfonyl fluoride", false, false, ""),
+        ("oic acid chloride", "oyl chloride", false, false, ""),
+        ("oic acid azide", "oyl azide", false, false, ""),
     ];
     for &(from, to, inner, head, not_after) in TABLE {
         let t = n.text.clone();
