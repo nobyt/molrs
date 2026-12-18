@@ -342,7 +342,7 @@ impl<'a> Parser<'a> {
         subs.sort_by_key(|s| {
             let top = s.prefixes.len() as i32;
             let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
-            (inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+            (basic_mult_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
         });
         out.extend(subs.into_iter().map(WordAst::Subst));
         out.truncate(MAX_ALTS);
@@ -1297,29 +1297,41 @@ impl<'a> Parser<'a> {
             .cloned()
             .collect();
         for (ring, pe, consumed) in rings {
-            let mut starts: Vec<(Option<Locant>, usize)> = vec![(None, pe)];
+            let mut starts: Vec<(Vec<Locant>, usize)> = vec![(vec![], pe)];
             if self.lx.byte(pe) == Some(b'e') {
-                starts.push((None, pe + 1));
+                starts.push((vec![], pe + 1));
             }
             if matches!(ring.kind, ParentKind::Cycle(_)) {
                 // `cyclohexanemethanol`: 骨格 cyclohex + an + e
                 starts.clear();
                 for t in ["ane", "an"] {
                     if self.lx.at(pe, t) {
-                        starts.push((None, pe + t.len()));
+                        starts.push((vec![], pe + t.len()));
                     }
                 }
             }
             for (_, q) in starts.clone() {
                 if self.lx.byte(q) == Some(b'-') {
                     if let Some((locs, q2)) = self.lx.locant_list(q + 1, end) {
-                        if locs.len() == 1 && self.lx.byte(q2) == Some(b'-') {
-                            starts.push((Some(locs[0].clone()), q2 + 1));
+                        if self.lx.byte(q2) == Some(b'-') {
+                            starts.push((locs, q2 + 1));
                         }
                     }
                 }
             }
+            // `benzene-1,4-diacetic acid`, `2,5-thiophenediethanol`: 同じ鎖を複数
+            let mut mstarts: Vec<(Vec<Locant>, u32, usize)> = Vec::new();
             for (at, q) in starts {
+                if at.len() <= 1 {
+                    mstarts.push((at.clone(), 1, q));
+                }
+                for (m, q1) in self.lx.mults(q, BASIC_MULT) {
+                    if m > 1 && (at.is_empty() || at.len() == m as usize) {
+                        mstarts.push((at.clone(), m, q1));
+                    }
+                }
+            }
+            for (at, mult, q) in mstarts {
                 if !self.lx.byte(q).is_some_and(|c| c.is_ascii_lowercase()) {
                     continue;
                 }
@@ -1341,7 +1353,7 @@ impl<'a> Parser<'a> {
                     }
                 }
                 for (chain, q2) in chains {
-                    let kind = ParentKind::Conjunctive { ring: Box::new(ring.clone()), chain: Box::new(chain), at: at.clone() };
+                    let kind = ParentKind::Conjunctive { ring: Box::new(ring.clone()), chain: Box::new(chain), at: at.clone(), mult };
                     out.push((mk(kind, vec![], vec![], None, q2), q2, consumed));
                 }
             }
@@ -1926,6 +1938,21 @@ impl<'a> Parser<'a> {
 
 /// 入れ子の置換基の中にある、ロカントのない接頭語の数 (trimethylpropanoyl の
 /// trimethyl)。多い読みほど不自然。
+/// `3,3-diethoxypropoxy` を 3,3-di(ethoxypropoxy) と読む解釈: di などの単純な倍数が、括弧のない
+/// 複合の置換基 (接頭語をもつもの) に付いている数。その形はふつう書かないので後回しにする。
+fn basic_mult_compound(s: &SubstAst) -> usize {
+    s.prefixes
+        .iter()
+        .map(|p| match &p.body {
+            PrefixBody::Subst(x) => {
+                let own = p.mult > 1 && p.mult_form == MultForm::Basic && !x.prefixes.is_empty() && x.span.end == p.span.end;
+                usize::from(own) + basic_mult_compound(x)
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
 fn inner_unlocanted(s: &SubstAst) -> usize {
     let mut n = 0;
     for p in &s.prefixes {

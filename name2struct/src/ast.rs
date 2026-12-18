@@ -196,7 +196,7 @@ pub enum ParentKind {
     BenzoHw { size: u32 },
     /// CAS の接合命名 `benzenemethanol`, `2-pyridineacetic acid`, `indole-3-acetic acid`
     /// (環, 接尾語を持つ鎖, 環のどこに付くか)。鎖の炭素は α, β, ... で呼ぶ。
-    Conjunctive { ring: Box<ParentAst>, chain: Box<ParentAst>, at: Option<Locant> },
+    Conjunctive { ring: Box<ParentAst>, chain: Box<ParentAst>, at: Vec<Locant>, mult: u32 },
     /// 乗法命名 `2,2'-oxydiethanol`, `1,1'-methylenebis(benzene)` (連結基, 単位, 個数,
     /// 単位のどこに付くか (2 つ目以降は ' 付き))。
     Multiplied { linker: Box<SubstAst>, unit: Box<SubstAst>, count: u32, unit_locants: Vec<Locant> },

@@ -1344,7 +1344,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             f
         }
         ParentKind::Polycyclo { main, sec } => polycyclo(*main, sec)?,
-        ParentKind::Conjunctive { ring, chain, at } => build_conjunctive(s, ring, chain, at, ctx)?,
+        ParentKind::Conjunctive { ring, chain, at, mult } => build_conjunctive(s, ring, chain, at, *mult, ctx)?,
         ParentKind::Multiplied { linker, unit, count, unit_locants } => build_multiplied(linker, unit, *count, unit_locants, ctx)?,
         ParentKind::Hw { size, saturated } => {
             let mut f = ring_of(*size);
@@ -1892,10 +1892,10 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 
 /// CAS の接合命名: 鎖 (接尾語つき) を作り、末端の炭素を環に付ける。
 /// 鎖の炭素は α, β, ... (接尾語の炭素 `-oic acid`, `-nitrile` の C は数えない)。
-fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Option<Locant>, ctx: &mut Ctx) -> R<Frag> {
-    let at = at.clone().or_else(|| s.front_locants.as_ref().filter(|v| v.len() == 1).map(|v| v[0].clone()));
-    if s.front_locants.as_ref().is_some_and(|v| v.len() != 1) {
-        return Err(BuildError::Locant("conjunctive name takes one ring locant".into()));
+fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Locant], mult: u32, ctx: &mut Ctx) -> R<Frag> {
+    let at: Vec<Locant> = if at.is_empty() { s.front_locants.clone().unwrap_or_default() } else { at.to_vec() };
+    if !at.is_empty() && at.len() != mult as usize || !at.is_empty() && s.front_locants.is_some() && s.front_locants.as_ref().is_some_and(|v| v.len() != mult as usize) {
+        return Err(BuildError::Locant("conjunctive name takes one ring locant per chain".into()));
     }
     let bare = |parent: &ParentAst, suffixes: Vec<SuffixAst>| SubstAst {
         stereo: vec![],
@@ -1927,19 +1927,24 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Opt
     if carbons.len() == 1 && acid_c {
         return Err(BuildError::Semantic("conjunctive chain needs a carbon to join".into()));
     }
-    let ra = match &at {
-        Some(l) => atom_at(&f, l)?,
-        None => (0..f.atoms.len())
-            .filter(|&i| f.atoms[i].elem == "C" && f.atoms[i].scope == 0 && f.free_valence(i) >= 1)
-            .min_by_key(|&i| f.atoms[i].label.parse::<u32>().unwrap_or(u32::MAX))
-            .ok_or_else(|| BuildError::Valence("no position for conjunctive chain".into()))?,
+    let ras: Vec<usize> = if at.is_empty() {
+        let mut free: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == "C" && f.atoms[i].scope == 0 && f.free_valence(i) >= 1).collect();
+        free.sort_by_key(|&i| f.atoms[i].label.parse::<u32>().unwrap_or(u32::MAX));
+        if free.len() < mult as usize {
+            return Err(BuildError::Valence("no position for conjunctive chain".into()));
+        }
+        free[..mult as usize].to_vec()
+    } else {
+        at.iter().map(|l| atom_at(&f, l)).collect::<R<_>>()?
     };
-    if f.free_valence(ra) < 1 {
-        return Err(BuildError::Valence(format!("no free valence on {} for conjunctive chain", f.atoms[ra].label)));
+    for (k, &ra) in ras.iter().enumerate() {
+        if f.free_valence(ra) < 1 {
+            return Err(BuildError::Valence(format!("no free valence on {} for conjunctive chain", f.atoms[ra].label)));
+        }
+        let map = f.merge_flat(&fc, &"'".repeat(k), None);
+        f.add_bond(ra, map[last], 1);
+        f.attach.extend(fc.attach.iter().map(|&(a, o)| (map[a], o)));
     }
-    let map = f.merge_flat(&fc, "", None);
-    f.add_bond(ra, map[last], 1);
-    f.attach.extend(fc.attach.iter().map(|&(a, o)| (map[a], o)));
     ctx.feature(FeatureKind::Conjunctive, s.parent.span.clone(), DialectSet::of(&[Dialect::Cas, Dialect::Iupac1979, Dialect::Iupac1993]), "conjunctive nomenclature (CAS; not used for 2013 PINs)");
     Ok(f)
 }
@@ -2025,6 +2030,16 @@ fn branched_group(x: &SubstAst) -> bool {
     matches!(&x.parent.kind, ParentKind::Group(d) if d.labels.is_none() && d.names[0].starts_with("iso"))
 }
 
+/// 接頭語 `pre` の中の、入れ子を受ける一番内側の接頭語 (`sulfanylethyl` なら sulfanyl)。
+fn innermost_prefix(pre: &mut PrefixAst) -> &mut PrefixAst {
+    let nested = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.first().is_some_and(is_carrier));
+    if !nested {
+        return pre;
+    }
+    let PrefixBody::Subst(x) = &mut pre.body else { unreachable!() };
+    innermost_prefix(&mut x.prefixes[0])
+}
+
 /// 接頭語 `pre` の中の、入れ子を受ける一番内側の置換基 (`ethylamino` なら ethyl)。
 fn innermost(pre: &mut PrefixAst) -> &mut SubstAst {
     let PrefixBody::Subst(x) = &mut pre.body else { unreachable!() };
@@ -2064,6 +2079,22 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         if !bracketed && ps[c - 1].locants.is_empty() && plain_chain(&ps[c - 1]) && plain_chain(&ps[c]) && ps[c].locants.is_empty() {
             continue;
         }
+        // `benzylmethylamino`, `methylphenylamino`, `ethylphenylcarbamoyl` は N に両方 (OPSIN と同じ):
+        // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
+        // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
+        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl"));
+        let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
+        let benzylic = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenethyl")) && x.prefixes.is_empty());
+        if n_carrier
+            && c == ps.len() - 1
+            && !bracketed
+            && ps[c - 1].locants.is_empty()
+            && ps[c - 1].mult == 1
+            && ps[c].locants.is_empty()
+            && (plain_chain(&ps[c - 1]) && aryl_group(&ps[c]) || benzylic(&ps[c - 1]) && plain_chain(&ps[c]))
+        {
+            continue;
+        }
         let mut k = 1;
         while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) {
             k += 1;
@@ -2074,18 +2105,24 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         return vec![];
     }
     // 各 site の選択肢: (連なりの長さ, ロカントを外へ)
-    let mut choices: Vec<Vec<(usize, bool)>> = Vec::new();
-    for &(_, kmax, tight) in &sites {
+    let mut choices: Vec<Vec<(usize, u8)>> = Vec::new();
+    for &(c, kmax, tight) in &sites {
         let mut v = Vec::new();
+        // carrier の内側にさらに carrier があるか (`sulfanylethyl`): ロカントをその内側の接頭語に移す読みも作る
+        let nested = matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.first().is_some_and(is_carrier));
         // ハイフンでつないだ連なり (`1-cyclohexyl-2-oxo-pyrrolidin-3-yl`) は全部を入れる
         for k in (if tight { 1 } else { kmax })..=kmax {
-            v.push((k, false));
-            v.push((k, true));
+            v.push((k, 0));
+            // `2-ethylsulfanylethyl` = 2-(ethylsulfanyl)ethyl
+            if nested && !ps[c - k].locants.is_empty() {
+                v.push((k, 2));
+            }
+            v.push((k, 1));
         }
         // 使わない (k = 0): 後ろの site が丸ごと取り込んで内側で入れ子にする
         // (`3-(4-chlorophenyl)sulfanylpropanoylamino`)
         if sites.len() > 1 {
-            v.push((0, false));
+            v.push((0, 0));
         }
         choices.push(v);
     }
@@ -2125,6 +2162,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         if used == 0 {
             ok = false;
         }
+        // 内側の接頭語にロカントを移す読みは、その接頭語にロカントがないときだけ
+        for w in 0..sites.len() {
+            if choices[w][idx[w]].1 == 2 && !innermost_prefix(&mut ps[sites[w].0].clone()).locants.is_empty() {
+                ok = false;
+            }
+        }
         if ok {
             let mut np: Vec<PrefixAst> = Vec::new();
             let mut i = 0;
@@ -2135,19 +2178,21 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
                 }
                 if si < sites.len() {
                     let (c, _, _) = sites[si];
-                    let (k, outward) = choices[si][idx[si]];
+                    let (k, mode) = choices[si][idx[si]];
                     if i == c - k {
                         let mut absorbed: Vec<PrefixAst> = ps[c - k..c].to_vec();
                         let mut carrier = ps[c].clone();
-                        if outward {
-                            carrier.locants = std::mem::take(&mut absorbed[0].locants);
-                            carrier.mult = absorbed[0].mult;
-                            carrier.mult_form = absorbed[0].mult_form;
+                        carrier.span = ps[c - k].span.start..ps[c].span.end;
+                        // mode 1: ロカントと倍数を carrier へ。mode 2: 一番内側の carrier 接頭語へ
+                        let target: &mut PrefixAst = if mode == 2 { innermost_prefix(&mut carrier) } else { &mut carrier };
+                        if mode != 0 {
+                            target.locants = std::mem::take(&mut absorbed[0].locants);
+                            target.mult = absorbed[0].mult;
+                            target.mult_form = absorbed[0].mult_form;
                             absorbed[0].mult = 1;
                             absorbed[0].mult_form = MultForm::None;
                         }
-                        carrier.span = ps[c - k].span.start..ps[c].span.end;
-                        let inner = innermost(&mut carrier);
+                        let inner = innermost(target);
                         let tail = std::mem::take(&mut inner.prefixes);
                         inner.prefixes = absorbed;
                         inner.prefixes.extend(tail);
@@ -2190,8 +2235,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         return Err(BuildError::Semantic("group with a substituent suffix".into()));
     }
     let conj = matches!(s.parent.kind, ParentKind::Conjunctive { .. });
-    let mut f = if let ParentKind::Conjunctive { ring, chain, at } = &s.parent.kind {
-        build_conjunctive(s, ring, chain, at, ctx)?
+    let mut f = if let ParentKind::Conjunctive { ring, chain, at, mult } = &s.parent.kind {
+        build_conjunctive(s, ring, chain, at, *mult, ctx)?
     } else {
         build_parent(&s.parent, s, ctx)?
     };
