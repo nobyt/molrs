@@ -1100,6 +1100,17 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             it.next().is_none().then_some(i)
         })
         .or_else(|| {
+            // `1,2-diethylhydrazino`: ヒドラジンの N, N' は 1, 2 とも書く
+            let want = match t {
+                "1" => "N",
+                "2" => "N'",
+                _ => return None,
+            };
+            let n1 = f.find_label("N")?;
+            let n2 = f.find_label("N'")?;
+            (f.atoms[n1].elem == "N" && f.atoms[n2].elem == "N" && f.bond_order(n1, n2) == 1).then(|| f.find_label(want)).flatten()
+        })
+        .or_else(|| {
             // CAS `1,1,1-trimethylsilanamine`: 単核の母体の原子は 1
             if t != "1" {
                 return None;
@@ -1328,6 +1339,10 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         f.atoms[i].lambda = Some(v);
                     }
                 }
+            }
+            // `diphenylphosphinoyl` = -P(=O)Ph2: 1 価の基でも P は 5 価
+            if def.names[0].starts_with("phosphino") {
+                f.atoms[0].lambda = Some(5);
             }
             // PubChem `diethoxyphosphoryl` = -P(=O)(OEt)2: 置換基の接頭語が余った結合点を埋め、
             // 結合点は 1 つだけ残る (`phosphoryl` 単独は 3 価の連結のまま)
@@ -2632,7 +2647,8 @@ fn apply_suffix(
             return Err(BuildError::Semantic("suffix needs a carbon".into()));
         }
         // PubChem `hexahydro-2H-quinoline-4a-thiol`: 縮合原子の接尾語は付加水素を省いている
-        if f.free_valence(a) < need && fusion_label(&f.atoms[a].label) && f.atoms[a].mancude && !f.atoms[a].sat {
+        // `1lambda3,2-benziodoxol-1-yl`: λ を付けた環原子は二重結合を持たない
+        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some()) && f.atoms[a].mancude && !f.atoms[a].sat {
             f.atoms[a].sat = true;
             if f.free_valence(a) < need {
                 f.atoms[a].sat = false;

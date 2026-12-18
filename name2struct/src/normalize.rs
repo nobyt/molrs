@@ -288,6 +288,14 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
         ("naphthol", "naphthalenol", false, false, ""),
+        // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
+        ("naphthoic", "naphthalenecarboxylic", false, false, ""),
+        ("naphthoate", "naphthalenecarboxylate", false, false, ""),
+        ("naphthoyl", "naphthalenecarbonyl", false, false, ""),
+        ("naphthamido", "naphthalenecarbonylamino", false, false, ""),
+        ("naphthamide", "naphthalenecarboxamide", false, false, ""),
+        ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
+        ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
         // 保持名 (置換接頭語が付くもの)
         ("anthraquinone", "anthracene-9,10-dione", false, false, ""),
         ("1,4-naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
@@ -892,23 +900,28 @@ fn uninvert(n: Normalized) -> Normalized {
     }
     // `thiophene-2-carboxylic acid (2-p-tolyl-ethyl)-amide`, `benzoic acid cyclopropylamide`,
     // `propane-2-sulfonic acid phenylamide`: N 置換アミドに直す
-    if t[..body_end].ends_with("amide") {
+    // `benzoic acid [benzylidene]-hydrazide`, `acetic acid 2-phenylhydrazide`: N'-置換ヒドラジド
+    let hyd = t[..body_end].ends_with("hydrazide");
+    if t[..body_end].ends_with("amide") || hyd {
         if let Some(k) = t[..body_end].rfind(" acid ") {
             let stem = &t[..k];
             let lo = stem.to_ascii_lowercase();
             let (cut, ending) = if lo.ends_with("carboxylic") {
-                (k - 4, "amide")
+                if hyd { (k - 6, "ohydrazide") } else { (k - 4, "amide") }
             } else if lo.ends_with("sulfonic") {
-                (k - 2, "amide")
+                (k - 2, if hyd { "ohydrazide" } else { "amide" })
             } else if lo.ends_with("oic") && !lo.ends_with("carbamic") {
-                (k - 3, "amide")
+                (k - 3, if hyd { "ohydrazide" } else { "amide" })
             } else if lo.ends_with("ic") && !lo.ends_with("carbamic") && !lo.ends_with("sulfamic") && !lo.ends_with("carbonic") {
-                (k - 2, "amide")
+                (k - 2, if hyd { "ohydrazide" } else { "amide" })
             } else {
                 return n;
             };
-            let r0 = k + 6;
-            let mut r1 = body_end - 5;
+            let mut r0 = k + 6;
+            if hyd && t[r0..].starts_with("2-") {
+                r0 += 2;
+            }
+            let mut r1 = body_end - if hyd { 9 } else { 5 };
             if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
                 r1 -= 1;
             }
@@ -929,7 +942,7 @@ fn uninvert(n: Normalized) -> Normalized {
             pieces.push(Piece::Src(0..lead));
             if !r.is_empty() {
                 let wrapped = matches!(r.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(r) == Some(r.len() - 1);
-                pieces.push(Piece::Lit("N-", lead));
+                pieces.push(Piece::Lit(if hyd { "N'-" } else { "N-" }, lead));
                 if !wrapped {
                     pieces.push(Piece::Lit("(", lead));
                 }

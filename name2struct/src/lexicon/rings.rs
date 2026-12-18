@@ -39,6 +39,8 @@ const fn r(
 pub static RINGS: &[RingDef] = &[
     // ---- 単環 (mancude) ----
     r("benzene", "benzen", "c1ccccc1", "1 2 3 4 5 6", ALL),
+    r("pyrylium", "pyrylium", "[o+]1ccccc1", "1 2 3 4 5 6", ALL),
+    r("thiopyrylium", "thiopyrylium", "[s+]1ccccc1", "1 2 3 4 5 6", ALL),
     RingDef { yl_alt: Some("pyrid"), ..r("pyridine", "pyridin", "n1ccccc1", "1 2 3 4 5 6", ALL) },
     RingDef { default_h: Some("1"), ..r("pyrrole", "pyrrol", "n1cccc1", "1 2 3 4 5", ALL) },
     RingDef { yl_alt: Some("fur"), ..r("furan", "furan", "o1cccc1", "1 2 3 4 5", ALL) },
@@ -328,6 +330,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("acetanilide", "acetanilid", "CC(=O)Nc1ccccc1", "2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("acetophenone", "acetophenon", "CC(=O)c1ccccc1", "2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("propiophenone", "propiophenon", "CCC(=O)c1ccccc1", "3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("butyrophenone", "butyrophenon", "CCCC(=O)c1ccccc1", "4 3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("isobutyrophenone", "isobutyrophenon", "CC(C)C(=O)c1ccccc1", "3 2 - 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("valerophenone", "valerophenon", "CCCCC(=O)c1ccccc1", "5 4 3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef {
         allow_suffix: false,
         ..r("benzophenone", "benzophenon", "O=C(c1ccccc1)c1ccccc1", "- - 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::NOT_PIN)
