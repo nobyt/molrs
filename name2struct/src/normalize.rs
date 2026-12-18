@@ -323,6 +323,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bi(cyclohexyl)", "bi(cyclohexane)", false, false, ""),
         ("bi(cycloheptyl)", "bi(cycloheptane)", false, false, ""),
         ("bi(cyclooctyl)", "bi(cyclooctane)", false, false, ""),
+        // PubChem の `1,1-dioxo-1lambda-thiolan-3-yl` (λ の数字が抜けている): スルホンの λ6
+        ("1lambda-thi", "1lambda6-thi", false, false, ""),
+        // PubChem の `...;molecular hydrogen` = H2
+        ("molecular hydrogen", "dihydrogen", false, true, ""),
+        ("trifluoroacetic acid salt", "trifluoroacetate", false, true, ""),
+        ("hydrochloride salt", "hydrochloride", false, true, ""),
         // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
         ("naphthoic", "naphthalenecarboxylic", false, false, ""),
         ("naphthoate", "naphthalenecarboxylate", false, false, ""),
@@ -959,6 +965,22 @@ fn uninvert(n: Normalized) -> Normalized {
         .copied()
         .unwrap_or("");
     let body_end = t.len() - salt_tail.len();
+    // `4-(...)butyric acid sodium salt` → sodium 4-(...)butyrate
+    for cat in ["sodium", "potassium", "lithium", "disodium", "dipotassium", "calcium", "magnesium", "ammonium"] {
+        let tail = format!(" {cat} salt");
+        if let Some(body) = t.strip_suffix(tail.as_str()) {
+            if body.ends_with(" acid") && !body[..body.len() - 5].contains(' ') {
+                if let Some((keep, ending)) = acid_to_ate(&t, 0..body.len()) {
+                    let cat_r = body.len() + 1..body.len() + 1 + cat.len();
+                    pieces.push(Piece::Src(cat_r));
+                    pieces.push(Piece::Lit(" ", 0));
+                    pieces.push(Piece::Src(keep.clone()));
+                    pieces.push(Piece::Lit(ending, keep.end));
+                    return assemble(&n, &pieces);
+                }
+            }
+        }
+    }
     if t[..body_end].ends_with(" ester") {
         let ester_end = body_end - 6;
         let head = t.rfind(" acid ").map(|k| 0..k + 5).or_else(|| t.find(' ').map(|k| 0..k));
@@ -1226,6 +1248,10 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             x.is_empty() || ["yl", "an", "oxy", "en", "yn", "oate", "oic", "oyl", "al"].iter().any(|e| x.starts_with(e)) || r.starts_with("n-amyl")
         });
         if alkyl {
+            // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-
+            if r[2..].starts_with("meth") || r[2..].starts_with("eth") {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
+            }
             return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..b.len())]));
         }
         for (from, to) in [("t-but", "tert-but"), ("t-amyl", "tert-pentyl"), ("t-pent", "tert-pent"), ("s-but", "sec-but"), ("i-prop", "isoprop"), ("i-but", "isobut")] {
@@ -1245,8 +1271,6 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
     n
 }
 
-/// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
-/// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
 /// CAS の `2,5'-bi-1H-benzimidazole` → `1H,1'H-2,5'-bibenzimidazole` (環集合の指示水素は前に)。
 fn bi_indicated_h(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -1356,6 +1380,8 @@ fn cas_fusion_locants(n: Normalized) -> Normalized {
     n
 }
 
+/// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
+/// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
 fn bracketed_ring_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
