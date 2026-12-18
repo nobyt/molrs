@@ -2100,7 +2100,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         // `benzylmethylamino`, `methylphenylamino`, `ethylphenylcarbamoyl` は N に両方 (OPSIN と同じ):
         // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
         // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
-        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl"));
+        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"));
+        // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
+        // `(4-chlorophenyl)methylamino` は入れ子)
+        let chain_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)));
+        if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && chain_based(&ps[c - 1]) && plain_chain(&ps[c]) {
+            continue;
+        }
         let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         let benzylic = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         if n_carrier
@@ -2599,8 +2605,32 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     Ok(f)
 }
 
-fn apply_isotopes(f: &mut Frag, specs: &[(u16, String, u8)]) -> R<()> {
-    for (mass, el, count) in specs {
+fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
+    for (mass, el, count, locs) in specs {
+        if !locs.is_empty() {
+            // `(2,3,4,5,6-2H5)phenyl`, `(1,1-2H2)`: ロカントごとに 1 つ
+            if locs.len() != *count as usize {
+                return Err(BuildError::Locant("isotope locant count".into()));
+            }
+            for l in locs {
+                let at = atom_at(f, &Locant { text: l.clone(), span: 0..0, lambda: None })?;
+                if el == "H" {
+                    if f.free_valence(at) < 1 {
+                        return Err(BuildError::Valence(format!("no hydrogen at {l} for isotope")));
+                    }
+                    let mut h = BAtom::new("H");
+                    h.isotope = Some(*mass);
+                    let i = f.add_atom(h);
+                    f.add_bond(at, i, 1);
+                } else {
+                    if f.atoms[at].elem != *el {
+                        return Err(BuildError::Semantic(format!("isotope {mass}{el} at {l} is not {el}")));
+                    }
+                    f.atoms[at].isotope = Some(*mass);
+                }
+            }
+            continue;
+        }
         if el == "H" {
             // 水素の同位体: 水素を持てる原子に明示の原子として付ける (重原子を先に、番号順)
             for _ in 0..*count {

@@ -142,6 +142,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = alkyl_style_prefixes(n);
+    n = a_prefix_hyphen(n);
+    n = cas_deuterium(n);
     n = cas_fusion_locants(n);
     n = di_locant_word(n);
     n = bi_indicated_h(n);
@@ -171,7 +173,8 @@ fn case_fixes(mut n: Normalized) -> Normalized {
         while j < len && b[j] == b'\'' {
             j += 1;
         }
-        if j + 1 < len && matches!(b[j], b'a'..=b'h') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\'') {
+        // `2'h-` は小文字の指示水素 (下で 2'H にする)
+        if j + 1 < len && matches!(b[j], b'a'..=b'g') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\'') {
             let letter = b[j];
             b.copy_within(i..j, i + 1);
             b[i] = letter;
@@ -247,7 +250,15 @@ fn case_fixes(mut n: Normalized) -> Normalized {
             while k > 0 && b[k - 1].is_ascii_digit() {
                 k -= 1;
             }
-            let isotope = k > 0 && b[k - 1] == b'(' && b[i + 1..].iter().position(|&c| !c.is_ascii_digit()).is_some_and(|o| matches!(b[i + 1 + o], b')' | b','));
+            // `(1-13C)`, `(2,3-13C2)`: ロカントの後ろ
+            let mut open = k;
+            if open > 0 && b[open - 1] == b'-' {
+                open -= 1;
+                while open > 0 && (b[open - 1].is_ascii_digit() || matches!(b[open - 1], b',' | b'\'')) {
+                    open -= 1;
+                }
+            }
+            let isotope = open > 0 && b[open - 1] == b'(' && b[i + 1..].iter().position(|&c| !c.is_ascii_digit()).is_some_and(|o| matches!(b[i + 1 + o], b')' | b','));
             let before_ok = before_ok && !isotope;
             let next = b.get(i + 1).copied();
             let after_ok = match next {
@@ -259,10 +270,14 @@ fn case_fixes(mut n: Normalized) -> Normalized {
             }
         }
     }
-    // `1h-indole`, `4(3h)-one`: 指示水素
+    // `1h-indole`, `4(3h)-one`, `1h,2'h-`: 指示水素
     for i in 1..len {
-        if b[i] == b'h' && b[i - 1].is_ascii_digit() && b.get(i + 1).is_none_or(|&c| matches!(c, b'-' | b')' | b',')) {
-            let mut k = i - 1;
+        let mut d = i - 1;
+        while d > 0 && b[d] == b'\'' {
+            d -= 1;
+        }
+        if b[i] == b'h' && b[d].is_ascii_digit() && b.get(i + 1).is_none_or(|&c| matches!(c, b'-' | b')' | b',')) {
+            let mut k = d;
             while k > 0 && b[k - 1].is_ascii_digit() {
                 k -= 1;
             }
@@ -329,6 +344,20 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("molecular hydrogen", "dihydrogen", false, true, ""),
         ("trifluoroacetic acid salt", "trifluoroacetate", false, true, ""),
         ("hydrochloride salt", "hydrochloride", false, true, ""),
+        // `2-furoic acid`, `2-thenoyl`: 慣用の酸を CAS の carboxylic 形に開く
+        ("furoic acid", "furancarboxylic acid", false, false, ""),
+        ("furoate", "furancarboxylate", false, false, ""),
+        ("furoyl", "furancarbonyl", false, false, ""),
+        ("thenoic acid", "thiophenecarboxylic acid", false, false, ""),
+        ("thenoate", "thiophenecarboxylate", false, false, ""),
+        ("thenoyl", "thiophenecarbonyl", false, false, ""),
+        // リンの酸の酸塩化物 (CAS): `ethylphosphonic dichloride`, `diethylphosphinic chloride`
+        ("phosphinic chloride", "phosphinoyl chloride", false, false, ""),
+        ("phosphonic dichloride", "phosphoryl dichloride", false, false, ""),
+        ("phosphonothioic dichloride", "phosphorothioyl dichloride", false, false, ""),
+        ("carbamimidic chloride", "carbamimidoyl chloride", false, false, ""),
+        // 硫化カルボニル O=C=S
+        ("carbonyl sulfide", "oxomethanethione", false, true, ""),
         // CAS の `phosphinyl` は H2P(=O)- (phosphinoyl)。PH2- は phosphanyl/phosphino
         ("phosphinyl", "phosphinoyl", false, false, "idene"),
         // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)
@@ -1307,6 +1336,72 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
         return bi_indicated_h(assemble(&n, &pieces));
     }
     n
+}
+
+/// CAS の重水素 `phenyl-2,3,4,5,6-d5`, `Propane-1,1,3,3-d4`, `methyl-d3`
+/// → `(2,3,4,5,6-2H5)phenyl`, `(1,1,3,3-2H4)Propane`, `(2H3)methyl`。
+fn cas_deuterium(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if b[i] != b'd' || b[i - 1] != b'-' {
+            continue;
+        }
+        let mut e = i + 1;
+        while e < b.len() && b[e].is_ascii_digit() {
+            e += 1;
+        }
+        if e == i + 1 || !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ')) {
+            continue;
+        }
+        let count = &t[i + 1..e];
+        let j = i - 1;
+        let mut k = j;
+        while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'\'')) {
+            k -= 1;
+        }
+        let (locs, word_end) = if k < j && k > 0 && b[k - 1] == b'-' { (&t[k..j], k - 1) } else { ("", j) };
+        let mut ws = word_end;
+        while ws > 0 && b[ws - 1].is_ascii_alphabetic() {
+            ws -= 1;
+        }
+        if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-') {
+            continue;
+        }
+        if !locs.is_empty() && locs.split(',').count() != count.parse::<usize>().unwrap_or(0) {
+            continue;
+        }
+        let lit = if locs.is_empty() { format!("(2H{count})") } else { format!("({locs}-2H{count})") };
+        let pieces = [Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(ws..word_end), Piece::Src(e..b.len())];
+        return cas_deuterium(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// PubChem の `2,5-dithia-hexane`, `3-oxa-bicyclo[3.1.0]hexane`: a 接頭語と骨格の間のハイフンを外す。
+fn a_prefix_hyphen(n: Normalized) -> Normalized {
+    const A: &[&str] = &["oxa-", "thia-", "aza-", "sila-", "phospha-", "selena-", "bora-", "germa-", "stanna-"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 1..b.len() {
+        let Some(a) = A.iter().find(|a| lo[i..].starts_with(*a)) else { continue };
+        let h = i + a.len() - 1;
+        // 前はロカントのハイフンか倍数 (`di`, `tetra`)、後ろは骨格の小文字 (数字なら次のロカント)
+        let prev_ok = b[i - 1] == b'-' || lo[..i].ends_with("di") || lo[..i].ends_with("tri") || lo[..i].ends_with("tetra");
+        if !prev_ok || !b.get(h + 1).is_some_and(|c| c.is_ascii_lowercase()) || h < last {
+            continue;
+        }
+        pieces.push(Piece::Src(last..h));
+        last = h + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
 }
 
 /// 語頭の `di-2-thienyl ketone`, `Di-2-ethylhexyl phthalate`, `tri-4-tolyl phosphate`

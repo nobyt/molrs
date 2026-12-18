@@ -50,6 +50,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["peroxoate", "operoxoate"], Terminal, &[("O", 2), ("O[O-]", 1)]),
     SuffixDef { label: Some("N"), ..s(&["imidic acid"], Terminal, &[("O", 1), ("N", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["imidate"], Terminal, &[("[O-]", 1), ("N", 2)]) },
+    // `methyl N-cyclohexylethanimidothioate`: S-エステル
+    SuffixDef { label: Some("N"), ..s(&["imidothioic acid"], Terminal, &[("S", 1), ("N", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["imidothioate"], Terminal, &[("[S-]", 1), ("N", 2)]) },
+    // `N-phenylethanehydrazonoyl chloride`: N は末端の窒素
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["hydrazonoyl"], Terminal, &[("NN", 2)]) },
     SuffixDef { attach_order: Some(1), ..s(&["thioyl"], Terminal, &[("S", 2)]) },
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
     s(&["nitrile"], Terminal, &[("N", 3)]),
@@ -73,6 +78,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["carboperoxoate"], AddGroup, &[("C(=O)O[O-]", 1)]),
     SuffixDef { label: Some("N"), ..s(&["carboximidic acid"], AddGroup, &[("C(O)=N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboximidate"], AddGroup, &[("C([O-])=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidothioic acid"], AddGroup, &[("C(S)=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidothioate"], AddGroup, &[("C([S-])=N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboselenoamide"], AddGroup, &[("C(=[Se])N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["sulfinamide"], AddGroup, &[("S(=O)N", 1)]) },
     s(&["sulfinate"], AddGroup, &[("S(=O)[O-]", 1)]),

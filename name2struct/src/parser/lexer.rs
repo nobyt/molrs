@@ -43,7 +43,26 @@ impl<'a> Lexer<'a> {
         }
         let close = p + 1 + b[p + 1..end.min(b.len())].iter().position(|&c| c == b')')?;
         let mut out = Vec::new();
-        for item in self.s[p + 1..close].split(',') {
+        // `(2,3,4,5,6-2H5)`, `(2,3-13C2)`: 前にロカント
+        let mut locs: Vec<String> = Vec::new();
+        for tok in self.s[p + 1..close].split(',') {
+            let (loc, item) = match tok.split_once('-') {
+                Some((l, it)) => (Some(l), it),
+                None => (None, tok),
+            };
+            let is_locant = |x: &str| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && x.as_bytes()[0].is_ascii_digit();
+            if loc.is_none() && is_locant(item) && !item.bytes().any(|c| c.is_ascii_uppercase()) {
+                locs.push(item.to_string());
+                continue;
+            }
+            if let Some(l) = loc {
+                if !is_locant(l) {
+                    return None;
+                }
+                locs.push(l.to_string());
+            } else if !locs.is_empty() {
+                return None;
+            }
             let ib = item.as_bytes();
             let mut i = 0;
             while i < ib.len() && ib[i].is_ascii_digit() {
@@ -62,10 +81,13 @@ impl<'a> Lexer<'a> {
             if !matches!(el, "H" | "B" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "Ga" | "Tc" | "In" | "Cu") {
                 return None;
             }
-            out.push((mass, el.to_string(), count));
+            out.push((mass, el.to_string(), count, std::mem::take(&mut locs)));
+        }
+        if !locs.is_empty() {
+            return None;
         }
         let q = close + 1;
-        if out.is_empty() || !b.get(q).is_some_and(|c| c.is_ascii_lowercase()) || q >= end {
+        if out.is_empty() || !self.lo.as_bytes().get(q).is_some_and(|c| c.is_ascii_lowercase()) || q >= end {
             return None;
         }
         Some((out, q))

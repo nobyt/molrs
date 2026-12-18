@@ -151,7 +151,8 @@ pub enum PrefixBody {
 }
 
 /// 同位体の指定 1 つ: (質量数, 元素, 個数)。
-pub type IsotopeSpec = (u16, String, u8);
+/// (質量数, 元素, 個数, ロカント)。ロカントがなければ既定の位置。
+pub type IsotopeSpec = (u16, String, u8, Vec<String>);
 
 /// 括弧の種類 (方言検出用)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
