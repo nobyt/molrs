@@ -94,6 +94,9 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         let mut last_err = BuildError::Syntax("no interpretation".into());
         let mut tries = 0;
         let mut done = false;
+        // CAS `Silane, diethyldecyloxyhexyloxy-`: 単核の母体 (silane) の置換基は全部その原子に付く。
+        // 中心に H が残る解釈 ((decyloxy)hexyloxy の入れ子) は、H の残らない解釈がなければ使う
+        let mut fallback: Option<(Vec<Piece>, Ctx, Vec<WordAst>)> = None;
         loop {
             tries += 1;
             let words: Vec<&WordAst> = idx.iter().enumerate().map(|(i, &k)| &alts[i][k]).collect();
@@ -103,12 +106,20 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     if parsed.semicolons.is_empty() {
                         protonate_acid_salt(&words, &mut ps);
                     }
-                    pieces.extend(ps);
-                    ctx.features.extend(sub.features);
-                    ctx.warnings.extend(sub.warnings);
-                    parts_ast.push(PartAst { words: words.into_iter().cloned().collect(), span: span.clone() });
-                    done = true;
-                    break;
+                    let mono = |w: &&WordAst| matches!(w, WordAst::Subst(x) if matches!(x.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane")) && !x.prefixes.is_empty());
+                    let mono_h = words.iter().any(mono) && ps.iter().any(|p| p.comp.atoms.iter().any(|a| matches!(a.element.as_str(), "Si" | "Ge" | "Sn") && a.hydrogens > 0));
+                    if mono_h && alts.iter().any(|a| a.len() > 1) {
+                        if fallback.is_none() {
+                            fallback = Some((ps, sub, words.into_iter().cloned().collect()));
+                        }
+                    } else {
+                        pieces.extend(ps);
+                        ctx.features.extend(sub.features);
+                        ctx.warnings.extend(sub.warnings);
+                        parts_ast.push(PartAst { words: words.into_iter().cloned().collect(), span: span.clone() });
+                        done = true;
+                        break;
+                    }
                 }
                 Err(e) => {
                     // 構文以外の誤りのほうが手がかりになる
@@ -122,7 +133,11 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             }
         }
         if !done {
-            return Err(last_err);
+            let Some((ps, sub, words)) = fallback else { return Err(last_err) };
+            pieces.extend(ps);
+            ctx.features.extend(sub.features);
+            ctx.warnings.extend(sub.warnings);
+            parts_ast.push(PartAst { words, span: span.clone() });
         }
     }
     // `sodium` だけの名前は単体 (イオンではない)
@@ -1795,7 +1810,10 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let mut first_err = None;
     // 多位置の母体では、ロカントのない接頭語が既定位置に黙って付くので入れ子の読みを先にする。
     // `benzylamine` の amine を母体にした旧形式では兄弟の並び (`N-methylbenzylamine`)。
-    let plain_first = matches!(s.parent.kind, ParentKind::Amine);
+    // CAS `Silane, dimethyl(4-cyanophenoxy)butoxy-`: 単核の母体の置換基が 4 つなら全部その原子に付く
+    let plain_first = matches!(s.parent.kind, ParentKind::Amine)
+        || matches!(s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane"))
+            && s.prefixes.iter().map(|p| p.mult).sum::<u32>() == 4;
     if plain_first {
         match build_subst_plain(s, ctx) {
             Ok(f) => return Ok(f),
