@@ -161,6 +161,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["isoamyl"], "CCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["furfuryl"], "Cc1ccco1", Some("alpha 2 3 4 5 1"), sets::TRADITIONAL, Retained),
     g(&["thenyl"], "Cc1cccs1", Some("alpha 2 3 4 5 1"), sets::TRADITIONAL, Retained),
+    g2(&["furfurylidene"], "Cc1ccco1", Some("alpha 2 3 4 5 1"), sets::TRADITIONAL, Retained),
+    g2(&["thenylidene"], "Cc1cccs1", Some("alpha 2 3 4 5 1"), sets::TRADITIONAL, Retained),
     g(&["thiobenzoyl"], "C(=S)c1ccccc1", Some("- - 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     g(&["thioacetyl"], "C(=S)C", None, sets::TRADITIONAL, Retained),
     g(&["sec-butyl"], "C(C)CC", None, sets::TRADITIONAL, Retained),

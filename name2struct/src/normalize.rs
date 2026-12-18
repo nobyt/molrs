@@ -143,6 +143,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = drop_one_to_one(n);
     n = alkyl_style_prefixes(n);
     n = cas_fusion_locants(n);
+    n = di_locant_word(n);
+    n = bi_indicated_h(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = uninvert(n);
@@ -314,6 +316,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thiodiethylene", "thiobis(ethylene)", false, false, ""),
         ("iminodimethylene", "iminobis(methylene)", false, false, ""),
         ("iminodiethylene", "iminobis(ethylene)", false, false, ""),
+        // `1,1'-bi(cyclohexyl)` → 1,1'-bi(cyclohexane)
+        ("bi(cyclopropyl)", "bi(cyclopropane)", false, false, ""),
+        ("bi(cyclobutyl)", "bi(cyclobutane)", false, false, ""),
+        ("bi(cyclopentyl)", "bi(cyclopentane)", false, false, ""),
+        ("bi(cyclohexyl)", "bi(cyclohexane)", false, false, ""),
+        ("bi(cycloheptyl)", "bi(cycloheptane)", false, false, ""),
+        ("bi(cyclooctyl)", "bi(cyclooctane)", false, false, ""),
         // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
         ("naphthoic", "naphthalenecarboxylic", false, false, ""),
         ("naphthoate", "naphthalenecarboxylate", false, false, ""),
@@ -334,6 +343,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thymine", "5-methylpyrimidine-2,4(1H,3H)-dione", false, false, ""),
         ("cytosine", "4-aminopyrimidin-2(1H)-one", false, false, ""),
         ("furfural", "furan-2-carbaldehyde", false, false, ""),
+        ("naphthalimide", "1H-benzo[de]isoquinoline-1,3(2H)-dione", false, false, ""),
         ("caprolactam", "azepan-2-one", false, false, ""),
         ("phthalimido", "(1,3-dioxoisoindol-2-yl)", false, false, ""),
         ("phthalimide", "isoindole-1,3-dione", false, false, ""),
@@ -780,6 +790,30 @@ fn uninvert(n: Normalized) -> Normalized {
                 mods.push(r.clone());
             }
         }
+        // `Ethanethiol, 2-propylamino-, hydrogen sulfate (ester)` = R-S-SO3H (S-sulfo)、
+        // `Ethanol, 2-...-, 1-(hydrogen sulfate)` = 2-...ethyl hydrogen sulfate
+        if let [m] = mods.as_slice() {
+            let x = &t[m.clone()];
+            let h = t[head.clone()].to_ascii_lowercase();
+            if matches!(x, "hydrogen sulfate (ester)" | "1-(hydrogen sulfate)" | "hydrogen sulfate") && stereo.is_empty() && esters.is_empty() && salts.is_empty() {
+                if h.ends_with("thiol") && !h.contains(' ') {
+                    pieces.push(Piece::Lit("S-sulfo-", head.start));
+                    if let Some(sb) = &subs {
+                        pieces.push(Piece::Src(sb.clone()));
+                    }
+                    pieces.push(Piece::Src(head.clone()));
+                    return assemble(&n, &pieces);
+                }
+                if h.ends_with("anol") && !h.contains(' ') {
+                    if let Some(sb) = &subs {
+                        pieces.push(Piece::Src(sb.start..sb.end - 1));
+                    }
+                    pieces.push(Piece::Src(head.start..head.end - 2));
+                    pieces.push(Piece::Lit("yl hydrogen sulfate", head.end));
+                    return assemble(&n, &pieces);
+                }
+            }
+        }
         // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
         // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
         if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
@@ -1213,6 +1247,71 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
 
 /// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
 /// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
+/// CAS の `2,5'-bi-1H-benzimidazole` → `1H,1'H-2,5'-bibenzimidazole` (環集合の指示水素は前に)。
+fn bi_indicated_h(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = t[from..].find("-bi-") {
+        let i = from + off;
+        from = i + 1;
+        let j = i + 4;
+        let mut d = j;
+        while d < b.len() && b[d].is_ascii_digit() {
+            d += 1;
+        }
+        if d == j || !t[d..].starts_with("H-") || !b.get(d + 2).is_some_and(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        let mut k = i;
+        while k > 0 && (b[k - 1].is_ascii_digit() || b[k - 1] == b',' || b[k - 1] == b'\'') {
+            k -= 1;
+        }
+        if k == i || !t[k..i].contains('\'') {
+            continue;
+        }
+        let h = &t[j..d];
+        let lit = format!("{h}H,{h}'H-");
+        let pieces = [Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3), Piece::Src(d + 2..b.len())];
+        return bi_indicated_h(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 語頭の `di-2-thienyl ketone`, `Di-2-ethylhexyl phthalate`, `tri-4-tolyl phosphate`
+/// → `bis(2-thienyl) ketone` (倍数の後にロカント付きの置換基)。
+fn di_locant_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if i > 0 && b[i - 1] != b' ' {
+            continue;
+        }
+        let lo = t[i..].to_ascii_lowercase();
+        let Some((m, rep)) = [("di-", "bis("), ("tri-", "tris("), ("tetra-", "tetrakis(")].into_iter().find(|(m, _)| lo.starts_with(m)) else { continue };
+        let j = i + m.len();
+        let mut k = j;
+        while k < b.len() && (b[k].is_ascii_digit() || b[k] == b',' || b[k] == b'\'') {
+            k += 1;
+        }
+        // `di-p-tolyl`
+        if k == j && matches!(b.get(j), Some(b'o' | b'm' | b'p')) && b.get(j + 1) == Some(&b'-') {
+            k = j + 1;
+        }
+        if k == j || b.get(k) != Some(&b'-') || !b.get(k + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let end = t[k..].find(' ').map_or(b.len(), |x| k + x);
+        // 語の中に括弧があれば (`di-2-pyridinyl(...)`) 触らない。語が最後なら置換基ではない
+        if end == b.len() || t[j..end].contains(['(', ')', '[', ']']) || !t[..end].ends_with("yl") {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit(rep, i), Piece::Src(j..end), Piece::Lit(")", end), Piece::Src(end..b.len())];
+        return di_locant_word(assemble(&n, &pieces));
+    }
+    n
+}
+
 /// CAS の縮合名 `pyrimido[5,4-e]-1,2,4-triazine` と `imidazo[5,1-f][1,2,4]-triazine` を
 /// `pyrimido[5,4-e][1,2,4]triazine` にする (縮合記述子の後の基本成分の複素原子ロカント)。
 fn cas_fusion_locants(n: Normalized) -> Normalized {
