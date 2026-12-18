@@ -1887,7 +1887,17 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Opt
 
 /// 乗法命名: 単位を count 個 (2 つ目から ' を付けて) 並べ、連結基の結合点でつなぐ。
 fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
-    let lk = build_subst(linker, ctx)?;
+    let mut lk = build_subst(linker, ctx)?;
+    // `[oxybis(methylene)]`, `[oxybis(ethane-2,1-diyl)]`: 中心の基 (oxy) に結合した原子の結合点は
+    // その結合で 1 本使われている
+    let total: u8 = lk.attach.iter().map(|x| x.1).sum();
+    if lk.attach.len() > 1 && total as u32 > count {
+        let linked: Vec<bool> = lk.attach.iter().map(|x| lk.neighbors(x.0).iter().any(|&nb| lk.atoms[nb].scope != lk.atoms[x.0].scope)).collect();
+        let reduced: Vec<(usize, u8)> = lk.attach.iter().zip(&linked).filter_map(|(&(a, o), &l)| if l { (o > 1).then_some((a, o - 1)) } else { Some((a, o)) }).collect();
+        if reduced.iter().map(|x| x.1 as u32).sum::<u32>() == count {
+            lk.attach = reduced;
+        }
+    }
     // 結合点: methylene (=, 1 原子に 2) も -CH2- の単結合 2 本として使う。oxy などの 1 価の
     // 単原子の基は、空いた原子価の分も結合点にする
     let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();

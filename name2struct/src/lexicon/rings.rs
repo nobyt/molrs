@@ -292,6 +292,8 @@ pub static RINGS: &[RingDef] = &[
     r("biphenyl", "biphenyl", "c1(ccccc1)-c1ccccc1", "1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::NOT_PIN),
     // ---- 官能基を含む保持母体 ----
     RingDef { allow_suffix: false, ..r("phenol", "phenol", "Oc1ccccc1", "O 1 2 3 4 5 6", ALL) },
+    RingDef { allow_suffix: false, ..r("phenolate", "phenolate", "[O-]c1ccccc1", "O 1 2 3 4 5 6", ALL) },
+    RingDef { allow_suffix: false, ..r("phenoxide", "phenoxide", "[O-]c1ccccc1", "O 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("aniline", "anilin", "Nc1ccccc1", "N 1 2 3 4 5 6", NOT_CAS) },
     RingDef {
         allow_suffix: false,

@@ -289,6 +289,31 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
         ("naphthol", "naphthalenol", false, false, ""),
+        // CAS の連結基 `hexamethylenebis(`, `oxydimethylene`
+        ("trimethylenebis", "propane-1,3-diylbis", false, false, ""),
+        ("trimethylenedi", "propane-1,3-diyldi", false, false, ""),
+        ("tetramethylenebis", "butane-1,4-diylbis", false, false, ""),
+        ("tetramethylenedi", "butane-1,4-diyldi", false, false, ""),
+        ("pentamethylenebis", "pentane-1,5-diylbis", false, false, ""),
+        ("pentamethylenedi", "pentane-1,5-diyldi", false, false, ""),
+        ("hexamethylenebis", "hexane-1,6-diylbis", false, false, ""),
+        ("hexamethylenedi", "hexane-1,6-diyldi", false, false, ""),
+        ("heptamethylenebis", "heptane-1,7-diylbis", false, false, ""),
+        ("heptamethylenedi", "heptane-1,7-diyldi", false, false, ""),
+        ("octamethylenebis", "octane-1,8-diylbis", false, false, ""),
+        ("octamethylenedi", "octane-1,8-diyldi", false, false, ""),
+        ("nonamethylenebis", "nonane-1,9-diylbis", false, false, ""),
+        ("nonamethylenedi", "nonane-1,9-diyldi", false, false, ""),
+        ("decamethylenebis", "decane-1,10-diylbis", false, false, ""),
+        ("decamethylenedi", "decane-1,10-diyldi", false, false, ""),
+        ("dodecamethylenebis", "dodecane-1,12-diylbis", false, false, ""),
+        ("dodecamethylenedi", "dodecane-1,12-diyldi", false, false, ""),
+        ("oxydimethylene", "oxybis(methylene)", false, false, ""),
+        ("oxydiethylene", "oxybis(ethylene)", false, false, ""),
+        ("thiodimethylene", "thiobis(methylene)", false, false, ""),
+        ("thiodiethylene", "thiobis(ethylene)", false, false, ""),
+        ("iminodimethylene", "iminobis(methylene)", false, false, ""),
+        ("iminodiethylene", "iminobis(ethylene)", false, false, ""),
         // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
         ("naphthoic", "naphthalenecarboxylic", false, false, ""),
         ("naphthoate", "naphthalenecarboxylate", false, false, ""),
@@ -669,7 +694,9 @@ fn split_top(t: &str, sep: &str) -> Vec<std::ops::Range<usize>> {
             b')' | b']' | b'}' => depth -= 1,
             _ => {}
         }
-        if depth == 0 && t[i..].starts_with(sep) {
+        // CAS の閉じていない置換基の部分 `bis(4-methyl-, dichloride` の後でも切る
+        if (depth == 0 || depth == 1 && i > 0 && b[i - 1] == b'-' && sep == ", ") && t[i..].starts_with(sep) {
+            depth = 0;
             out.push(st..i);
             i += sep.len();
             st = i;
@@ -695,6 +722,10 @@ fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<us
                 return Some((r.clone(), "ate"));
             }
         }
+    }
+    // `Phenol, 4-bromo-, sodium salt` → sodium 4-bromophenolate
+    if !h.contains(' ') && h.ends_with("ol") {
+        return Some((r, "ate"));
     }
     let stem = h.strip_suffix(" acid")?;
     if stem.ends_with("ic") {
@@ -786,16 +817,24 @@ fn uninvert(n: Normalized) -> Normalized {
         }
         let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic())
             && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x));
+        // `Glycine, N-acetyl-, L-` → N-acetyl-L-glycine: アミノ酸の L/D は母体の直前
+        let is_ld = |r: &std::ops::Range<usize>| matches!(&t[r.clone()], "L-" | "D-" | "DL-");
         let front = |pieces: &mut Vec<Piece>| {
-            for st in &stereo {
+            for st in stereo.iter().filter(|r| !is_ld(r)) {
                 pieces.push(Piece::Src(st.clone()));
             }
+            let ld: Vec<_> = stereo.iter().filter(|r| is_ld(r)).collect();
             if let Some(sb) = &subs {
-                if head_letter {
+                if !ld.is_empty() {
+                    pieces.push(Piece::Src(sb.clone()));
+                } else if head_letter {
                     pieces.push(Piece::Src(sb.start..sb.end - 1));
                 } else {
                     pieces.push(Piece::Src(sb.clone()));
                 }
+            }
+            for st in ld {
+                pieces.push(Piece::Src(st.clone()));
             }
         };
         if !esters.is_empty() || !salts.is_empty() {
