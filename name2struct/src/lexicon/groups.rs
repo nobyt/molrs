@@ -103,7 +103,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["peroxy"], "OO", None, ALL, Plain),
     g(&["sulfonyl"], "S(=O)=O", None, ALL, Plain),
     g(&["sulfinyl"], "S=O", None, ALL, Plain),
-    g(&["phosphinoyl"], "P=O", None, ALL, Plain),
+    g(&["phosphinoyl", "phosphinyl"], "P=O", None, ALL, Plain),
     g(&["phosphinothioyl"], "P=S", None, ALL, Plain),
     g(&["sulfonimidoyl"], "S(=O)=N", None, ALL, Plain),
     g(&["sulfinimidoyl"], "S=N", None, ALL, Plain),

@@ -241,6 +241,16 @@ fn balance(pieces: &mut [Piece], ctx: &mut Ctx) {
         let l = lcm(qc, qa);
         pieces[cats[0]].count = (l / qc) as u32;
         pieces[ans[0]].count = (l / qa) as u32;
+    } else if cats.len() == 1 && ans.len() == 1 && pieces[cats[0]].explicit != pieces[ans[0]].explicit {
+        // `...piperazinium dichloride`: 個数の書かれていない側をそろえる
+        let (fixed, free) = if pieces[ans[0]].explicit { (ans[0], cats[0]) } else { (cats[0], ans[0]) };
+        let q = pieces[fixed].comp.charge().abs() * pieces[fixed].count as i32;
+        let qf = pieces[free].comp.charge().abs();
+        if q % qf == 0 {
+            pieces[free].count = (q / qf) as u32;
+        } else {
+            ctx.warnings.push(format!("net charge {total:+}"));
+        }
     } else {
         ctx.warnings.push(format!("net charge {total:+}"));
     }
@@ -499,7 +509,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
     }
     if !yls.is_empty() {
-        // 置換基は最後の陰イオンの負電荷の原子に結合する
+        // 置換基は最後の陰イオンの負電荷の原子に結合する。ただし陽イオンの基
+        // (`(1-methylpyridin-1-ium-4-yl) N,N-dimethylcarbamate iodide`) の後ろの単原子の陰イオンは対イオン
+        let cationic = yls.iter().any(|(f, _)| f.atoms.iter().any(|a| a.charge > 0));
+        if cationic && rest.len() >= 2 && rest.last().is_some_and(|(_, f)| f.atoms.len() == 1) {
+            if let Some(k) = (0..rest.len()).rev().find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
+                let t = rest.remove(k);
+                rest.push(t);
+            }
+        }
         let Some((target_w, mut target)) = rest.pop() else {
             return Err(BuildError::Semantic("substituent without parent".into()));
         };
@@ -2400,6 +2418,25 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         apply_unsat(&mut f, u, &reserved, ctx)?;
     }
 
+    // `1,1'-dimethyl-4,4'-bipyridinium` (位置のない ium の環集合): 置換基の付く環の N を全部陽イオンにする (OPSIN と同じ)
+    if matches!(s.parent.kind, ParentKind::Assembly { .. }) {
+        if let Some(sx) = suffixes.iter_mut().find(|x| x.def.charge > 0 && x.locants.is_empty() && x.mult == 1) {
+            let mut locs: Vec<Locant> = Vec::new();
+            for p in &s.prefixes {
+                if matches!(p.body, PrefixBody::Subst(_)) {
+                    for l in &p.locants {
+                        if atom_at(&f, l).is_ok_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude) && !locs.iter().any(|x| x.text == l.text) {
+                            locs.push(l.clone());
+                        }
+                    }
+                }
+            }
+            if locs.len() >= 2 {
+                sx.mult = locs.len() as u32;
+                sx.locants = locs;
+            }
+        }
+    }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {

@@ -98,6 +98,8 @@ pub static IONS: &[IonDef] = &[
     i(&["sulfide"], "[S-2]", ION),
     i(&["nitrite"], "[O-]N=O", ION),
     i(&["phosphate"], "[O-]P(=O)([O-])[O-]", ION),
+    i(&["diphosphate", "pyrophosphate"], "[O-]P(=O)([O-])OP(=O)([O-])[O-]", ION),
+    i(&["triphosphate"], "[O-]P(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["carbonate"], "[O-]C(=O)[O-]", ION),
     i(&["hydrogen carbonate", "bicarbonate"], "OC(=O)[O-]", ION),
     i(&["perchlorate"], "[O-]Cl(=O)(=O)=O", ION),

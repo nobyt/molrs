@@ -329,6 +329,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("molecular hydrogen", "dihydrogen", false, true, ""),
         ("trifluoroacetic acid salt", "trifluoroacetate", false, true, ""),
         ("hydrochloride salt", "hydrochloride", false, true, ""),
+        // CAS の `phosphinyl` は H2P(=O)- (phosphinoyl)。PH2- は phosphanyl/phosphino
+        ("phosphinyl", "phosphinoyl", false, false, "idene"),
         // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)
         ("toluene-4-sulfon", "4-methylbenzene-1-sulfon", false, true, ""),
         ("toluene-3-sulfon", "3-methylbenzene-1-sulfon", false, true, ""),
