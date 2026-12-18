@@ -328,7 +328,7 @@ impl<'a> Parser<'a> {
             for mut s in self.subst(p, en) {
                 // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く。`calcium diacetate` の陰イオンの語も
                 let anion = matches!(s.parent.kind, ParentKind::Acid(_, AcidForm::Anion))
-                    || s.suffixes.last().is_some_and(|x| x.def.charge < 0 && s.prefixes.is_empty());
+                    || s.suffixes.last().is_some_and(|x| (x.def.charge < 0 || x.def.groups.iter().any(|g| g.0.contains("-]"))) && s.prefixes.is_empty());
                 if m > 1 && !s.is_substituent() && !anion {
                     continue;
                 }

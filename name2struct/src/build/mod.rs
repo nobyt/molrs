@@ -478,6 +478,26 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         sites_wanted.push(None);
         yls.push((Frag::default(), span_all.clone()));
     }
+    // 乗法のエステル `ethane-1,2-diyl bis(4-chlorobenzoate)`, `1,4-phenylenebis(methylene) diacetate`:
+    // 多価の置換基の結合点ごとに陰イオンの写しを付ける
+    if yls.len() == 1 && rest.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) {
+        let (cnt, _) = word_count(rest[0].0);
+        reduce_linked_attach(&mut yls[0].0, cnt);
+        let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
+        let neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
+        if k >= 2 && cnt == k && neg.len() == 1 && matches!(rest[0].0, WordAst::Subst(_)) {
+            let (mut f, _) = yls.pop().unwrap_or_default();
+            let (_, mut t) = rest.pop().unwrap_or_else(|| unreachable!());
+            t.atoms[neg[0]].charge += 1;
+            t.attach = vec![(neg[0], 1)];
+            let pts: Vec<usize> = std::mem::take(&mut f.attach).into_iter().flat_map(|(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+            for p in pts {
+                f.attach_sub(p, &t)?;
+            }
+            out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+            return Ok(out);
+        }
+    }
     if !yls.is_empty() {
         // 置換基は最後の陰イオンの負電荷の原子に結合する
         let Some((target_w, mut target)) = rest.pop() else {
@@ -1126,6 +1146,20 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             (f.atoms[n1].elem == "N" && f.atoms[n2].elem == "N" && f.bond_order(n1, n2) == 1).then(|| f.find_label(want)).flatten()
         })
         .or_else(|| {
+            // `3-phenylureido`, `1-methyl-3-pentylureido`: 尿素の N, N' は 1, 3 とも書く
+            let want = match t {
+                "1" => "N",
+                "3" => "N'",
+                _ => return None,
+            };
+            let n1 = f.find_label("N")?;
+            let n2 = f.find_label("N'")?;
+            let urea = f.atoms[n1].elem == "N"
+                && f.atoms[n2].elem == "N"
+                && (0..f.atoms.len()).any(|c| f.atoms[c].elem == "C" && f.bond_order(n1, c) == 1 && f.bond_order(n2, c) == 1);
+            urea.then(|| f.find_label(want)).flatten()
+        })
+        .or_else(|| {
             // CAS `1,1,1-trimethylsilanamine`: 単核の母体の原子は 1
             if t != "1" {
                 return None;
@@ -1226,11 +1260,18 @@ fn bicyclo(a: u32, b: u32, c: u32) -> Frag {
 }
 
 /// von Baeyer 多環。主環と主橋は bicyclo と同じ番号、副橋の原子はその続きの番号を、
-/// 名前に書かれた順に、番号の大きい橋頭に近い端から付ける。
+/// 独立橋 (橋頭が主環と主橋の上) を先に、番号の大きい橋頭をもつ橋から順に (P-23.2.5.1.3)、
+/// 番号の大きい橋頭に近い端から付ける。
 fn polycyclo(main: [u32; 3], sec: &[[u32; 3]]) -> R<Frag> {
     let mut f = bicyclo(main[0], main[1], main[2]);
-    let mut next = main.iter().sum::<u32>() + 3;
-    for &[len, x, y] in sec {
+    let base = main.iter().sum::<u32>() + 2;
+    let mut next = base + 1;
+    let mut order: Vec<[u32; 3]> = sec.to_vec();
+    order.sort_by_key(|&[_, x, y]| {
+        let (lo, hi) = (x.min(y), x.max(y));
+        (hi > base, std::cmp::Reverse(hi), std::cmp::Reverse(lo))
+    });
+    for [len, x, y] in order {
         let ax = f.find_label(&x.to_string()).ok_or_else(|| BuildError::Locant(format!("no bridgehead {x}")))?;
         let ay = f.find_label(&y.to_string()).ok_or_else(|| BuildError::Locant(format!("no bridgehead {y}")))?;
         let (lo, hi) = if x < y { (ax, ay) } else { (ay, ax) };
@@ -1904,18 +1945,24 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Opt
 }
 
 /// 乗法命名: 単位を count 個 (2 つ目から ' を付けて) 並べ、連結基の結合点でつなぐ。
-fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
-    let mut lk = build_subst(linker, ctx)?;
-    // `[oxybis(methylene)]`, `[oxybis(ethane-2,1-diyl)]`: 中心の基 (oxy) に結合した原子の結合点は
-    // その結合で 1 本使われている
-    let total: u8 = lk.attach.iter().map(|x| x.1).sum();
-    if lk.attach.len() > 1 && total as u32 > count {
+/// 乗法の置換基 (`oxybis(methylene)`) の結合点のうち、中心の基に結合した原子のものは
+/// その結合で 1 本使われている。合計が `count` になるときだけ減らす。
+fn reduce_linked_attach(lk: &mut Frag, count: u32) {
+    let total: u32 = lk.attach.iter().map(|x| x.1 as u32).sum();
+    if lk.attach.len() > 1 && total > count {
         let linked: Vec<bool> = lk.attach.iter().map(|x| lk.neighbors(x.0).iter().any(|&nb| lk.atoms[nb].scope != lk.atoms[x.0].scope)).collect();
         let reduced: Vec<(usize, u8)> = lk.attach.iter().zip(&linked).filter_map(|(&(a, o), &l)| if l { (o > 1).then_some((a, o - 1)) } else { Some((a, o)) }).collect();
         if reduced.iter().map(|x| x.1 as u32).sum::<u32>() == count {
             lk.attach = reduced;
         }
     }
+}
+
+fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
+    let mut lk = build_subst(linker, ctx)?;
+    // `[oxybis(methylene)]`, `[oxybis(ethane-2,1-diyl)]`: 中心の基 (oxy) に結合した原子の結合点は
+    // その結合で 1 本使われている
+    reduce_linked_attach(&mut lk, count);
     // 結合点: methylene (=, 1 原子に 2) も -CH2- の単結合 2 本として使う。oxy などの 1 価の
     // 単原子の基は、空いた原子価の分も結合点にする
     let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();

@@ -329,6 +329,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("molecular hydrogen", "dihydrogen", false, true, ""),
         ("trifluoroacetic acid salt", "trifluoroacetate", false, true, ""),
         ("hydrochloride salt", "hydrochloride", false, true, ""),
+        // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)
+        ("toluene-4-sulfon", "4-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-3-sulfon", "3-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-2-sulfon", "2-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-4-sulfin", "4-methylbenzene-1-sulfin", false, true, ""),
         // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
         ("naphthoic", "naphthalenecarboxylic", false, false, ""),
         ("naphthoate", "naphthalenecarboxylate", false, false, ""),
