@@ -1850,7 +1850,7 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &Opt
     let ring_s = bare(ring, vec![]);
     let mut f = build_parent(ring, &ring_s, ctx)?;
     for u in &ring.unsat {
-        apply_unsat(&mut f, u, ctx)?;
+        apply_unsat(&mut f, u, &[], ctx)?;
     }
     let mut carbons: Vec<(u32, usize)> = (0..fc.atoms.len())
         .filter(|&i| fc.atoms[i].scope == 0 && fc.atoms[i].elem == "C")
@@ -2262,9 +2262,22 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
-    // 不飽和
+    // 不飽和。ロカントのない ene は、二重結合を使う接尾語の原子を避ける
+    // (`propenoyl` = prop-2-enoyl, `cyclopentadien-1-ylidene` = cyclopenta-2,4-dien-1-ylidene)
+    let mut reserved: Vec<usize> = Vec::new();
+    for sx in &suffixes {
+        // `propenol` は prop-1-en-1-ol のまま (OPSIN と同じ)。二重結合を使う接尾語だけ避ける
+        if sx.def.mode == SufMode::AddGroup || (sx.def.groups.iter().all(|g| g.1 < 2) && sx.def.attach_order.unwrap_or(0) < 2) {
+            continue;
+        }
+        if sx.locants.is_empty() {
+            reserved.extend(default_order(&f).first().copied());
+        } else {
+            reserved.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()));
+        }
+    }
     for u in &unsat {
-        apply_unsat(&mut f, u, ctx)?;
+        apply_unsat(&mut f, u, &reserved, ctx)?;
     }
 
     // 接尾語
@@ -2489,29 +2502,39 @@ fn next_atom(f: &Frag, a: usize) -> Option<usize> {
         .or_else(|| nb.iter().copied().find(|&b| f.atoms[b].scope == 0 && f.atoms[b].label == "1"))
 }
 
-fn apply_unsat(f: &mut Frag, u: &UnsatAst, ctx: &mut Ctx) -> R<()> {
+/// ロカントのない不飽和の始点 (既定位置の順、`reserved` の原子は使わない)。
+fn unsat_starts(f: &Frag, u: &UnsatAst, reserved: &[usize]) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut used: Vec<usize> = reserved.to_vec();
+    for a in default_order(f) {
+        if starts.len() == u.mult as usize {
+            break;
+        }
+        let Some(b) = next_atom(f, a) else { continue };
+        if used.contains(&a) || used.contains(&b) {
+            continue;
+        }
+        let Some(bi) = f.bond_index(a, b) else { continue };
+        if f.bonds[bi].order != 1 || f.bonds[bi].mancude {
+            continue;
+        }
+        if f.free_valence(a) + 1 < u.order || f.free_valence(b) + 1 < u.order {
+            continue;
+        }
+        starts.push(a);
+        used.push(a);
+        used.push(b);
+    }
+    starts
+}
+
+fn apply_unsat(f: &mut Frag, u: &UnsatAst, reserved: &[usize], ctx: &mut Ctx) -> R<()> {
     let mut starts: Vec<usize> = Vec::new();
     let mut partners: Vec<(usize, usize)> = Vec::new();
     if u.locants.is_empty() {
-        let mut used: Vec<usize> = Vec::new();
-        for a in default_order(f) {
-            if starts.len() == u.mult as usize {
-                break;
-            }
-            let Some(b) = next_atom(f, a) else { continue };
-            if used.contains(&a) || used.contains(&b) {
-                continue;
-            }
-            let bi = f.bond_index(a, b).unwrap();
-            if f.bonds[bi].order != 1 || f.bonds[bi].mancude {
-                continue;
-            }
-            if f.free_valence(a) + 1 < u.order || f.free_valence(b) + 1 < u.order {
-                continue;
-            }
-            starts.push(a);
-            used.push(a);
-            used.push(b);
+        starts = unsat_starts(f, u, reserved);
+        if starts.len() != u.mult as usize && !reserved.is_empty() {
+            starts = unsat_starts(f, u, &[]);
         }
         if starts.len() != u.mult as usize {
             return Err(BuildError::Semantic("cannot place unsaturation".into()));

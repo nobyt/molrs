@@ -12,6 +12,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["ol"], OnAtom, &[("O", 1)]),
     SuffixDef { label: Some("S"), ..s(&["thiol"], OnAtom, &[("S", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["amine"], OnAtom, &[("N", 1)]) },
+    // `N,N,N-trimethylethanaminium` (CAS, 1993): 第四級アンモニウム
+    SuffixDef { label: Some("N"), ..s(&["aminium"], OnAtom, &[("[N+]", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["imine"], OnAtom, &[("N", 2)]) },
     s(&["one"], OnAtom, &[("O", 2)]),
     s(&["thione"], OnAtom, &[("S", 2)]),
@@ -49,7 +51,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["imidic acid"], Terminal, &[("O", 1), ("N", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["imidate"], Terminal, &[("[O-]", 1), ("N", 2)]) },
     SuffixDef { attach_order: Some(1), ..s(&["thioyl"], Terminal, &[("S", 2)]) },
-    SuffixDef { attach_order: Some(1), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
     s(&["nitrile"], Terminal, &[("N", 3)]),
     SuffixDef { attach_order: Some(1), ..s(&["oyl"], Terminal, &[("O", 2)]) },
     // ---- 炭素 (など) を足す ----
@@ -86,7 +88,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N,N"), ..s(&["sulfinohydrazide", "sulfinylhydrazide"], AddGroup, &[("S(=O)NN", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["carbonyl"], AddGroup, &[("C=O", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["carbothioyl"], AddGroup, &[("C=S", 1)]) },
-    SuffixDef { attach_order: Some(1), ..s(&["carboximidoyl"], AddGroup, &[("C=N", 1)]) },
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["carboximidoyl"], AddGroup, &[("C=N", 1)]) },
     s(&["sulfonic acid"], AddGroup, &[("S(=O)(=O)O", 1)]),
     s(&["carboxylic"], AddGroup, &[("C(=O)O", 1)]),
     s(&["tellurenic acid"], AddGroup, &[("[Te]O", 1)]),

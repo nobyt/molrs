@@ -142,6 +142,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = alkyl_style_prefixes(n);
+    n = cas_fusion_locants(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = uninvert(n);
@@ -336,6 +337,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("hydropyrrolizin-8-", "hydropyrrolizin-7a-", false, false, ""),
         ("hydro-1h-pyrrolizin-8-", "hydro-1h-pyrrolizin-7a-", false, false, ""),
         ("benzoimidazol", "benzimidazol", false, false, ""),
+        // `1H-1,3-benzimidazole`: 保持名に要らない複素原子のロカント
+        ("1,3-benzimidazol", "benzimidazol", false, false, ""),
         ("benzoisoxazol", "1,2-benzisoxazol", false, true, ""),
         ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),
         ("benzisoxazol", "1,2-benzisoxazol", false, true, ""),
@@ -1171,6 +1174,50 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
 
 /// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
 /// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
+/// CAS の縮合名 `pyrimido[5,4-e]-1,2,4-triazine` と `imidazo[5,1-f][1,2,4]-triazine` を
+/// `pyrimido[5,4-e][1,2,4]triazine` にする (縮合記述子の後の基本成分の複素原子ロカント)。
+fn cas_fusion_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if b[i - 1] != b']' {
+            continue;
+        }
+        // 直前の `[...]` が縮合記述子 (`5,4-e`, `1,2-a`) または複素原子ロカント (`1,2,4`)
+        let Some(o) = t[..i - 1].rfind('[') else { continue };
+        let inner = &t[o + 1..i - 1];
+        let fusion = inner.rsplit_once('-').is_some_and(|(l, r)| {
+            !l.is_empty() && !r.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'' | b':')) && r.split(',').all(|x| (1..=2).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_lowercase()))
+        });
+        let hetero = !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c == b',');
+        if !fusion && !hetero {
+            continue;
+        }
+        if b[i] == b'-' && fusion {
+            // `]-1,2,4-triazin`
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+                j += 1;
+            }
+            if j > i + 1 && b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+                let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i + 1..j), Piece::Lit("]", j), Piece::Src(j + 1..b.len())];
+                return cas_fusion_locants(assemble(&n, &pieces));
+            }
+        }
+        if b[i] == b'-' && fusion && b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            // `thieno[2,3-b]-pyridine`
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..b.len())];
+            return cas_fusion_locants(assemble(&n, &pieces));
+        }
+        if b[i] == b'-' && hetero && o > 0 && b[o - 1] == b']' && b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            // `[5,1-f][1,2,4]-triazin`
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..b.len())];
+            return cas_fusion_locants(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
 fn bracketed_ring_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();

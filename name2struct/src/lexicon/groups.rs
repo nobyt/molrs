@@ -52,7 +52,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["cyanogen"], "C#N", &[(0, 1)]),
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
-    g(&["formamido"], "NC=O", Some("N - -"), sets::NOT_PIN, Retained),
+    g(&["formamido"], "NC=O", Some("N 1 -"), sets::NOT_PIN, Retained),
     g(&["methanesulfonamido"], "NS(=O)(=O)C", Some("N - - - -"), sets::NOT_PIN, Retained),
     g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
     g(&["styryl"], "C=Cc1ccccc1", Some("beta alpha 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
@@ -135,7 +135,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["phenoxy"], "Oc1ccccc1", Some("- 1 2 3 4 5 6"), ALL, Plain),
     g(&["isopropoxy"], "OC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["tert-butoxy", "t-butoxy"], "OC(C)(C)C", None, OLD_PUBCHEM_GIN, Retained),
-    g(&["acetamido"], "NC(=O)C", Some("N - - -"), sets::NOT_PIN, Retained),
+    g(&["acetamido"], "NC(=O)C", Some("N 1 - 2"), sets::NOT_PIN, Retained),
     g(&["benzamido"], "NC(=O)c1ccccc1", Some("N - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
     g(&["acetoxy"], "OC(=O)C", None, OLD_GIN, Retained),
     g(&["tosyl"], "S(=O)(=O)c1ccc(C)cc1", None, sets::TRADITIONAL, Retained),
