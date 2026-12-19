@@ -489,6 +489,9 @@ impl<'a> Parser<'a> {
         }
         if q == StereoQualifier::None {
             out.push((vec![], q, p));
+        } else {
+            // `rac-ethyl ...`: 記述子のない rac-/rel- (立体は書かれていない)
+            out.push((vec![], q, p1));
         }
         out
     }
@@ -610,7 +613,7 @@ impl<'a> Parser<'a> {
         }
         // 橋の接頭語 `4,7-epoxy`, `1,4-methano`, `2,3-epoxy` (CAS の鎖)
         if let Some((locs, q)) = self.lx.locant_list(p, end) {
-            if self.lx.byte(q) == Some(b'-') && locs.len() == 2 {
+            if self.lx.byte(q) == Some(b'-') && locs.len() % 2 == 0 && !locs.is_empty() {
                 const BRIDGES: &[(&str, &str)] = &[
                     ("epoxy", "O"),
                     ("epithio", "S"),
@@ -623,9 +626,17 @@ impl<'a> Parser<'a> {
                     ("butano", "CCCC"),
                     ("epoxymethano", "OC"),
                 ];
+                let k = locs.len() / 2;
+                let mp: &[&str] = match k {
+                    1 => &[""],
+                    2 => &["di", "bis"],
+                    3 => &["tri", "tris"],
+                    _ => &[],
+                };
                 for &(w, atoms) in BRIDGES {
-                    if self.lx.at(q + 1, w) {
-                        let q2 = q + 1 + w.len();
+                    let Some(m) = mp.iter().find(|m| self.lx.at(q + 1, m) && self.lx.at(q + 1 + m.len(), w)) else { continue };
+                    {
+                        let q2 = q + 1 + m.len() + w.len();
                         // `5,6-epoxyhexyltriethoxysilane` (括弧なし): 橋は内側の鎖の基のもの
                         let bridge = PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms), span: p..q2 };
                         for (mut sx, p3) in self.simple_substituent_core(q2, end) {
@@ -941,14 +952,17 @@ impl<'a> Parser<'a> {
         if let Some((locs, p1)) = self.lx.locant_list(p, end) {
             if self.lx.byte(p1) == Some(b'-') {
                 leads.push((Some(locs), p1 + 1));
-            } else if self.lx.byte(p1) == Some(b'(') && locs.len() == 1 {
-                // CAS の `4(3H)-quinazolinone`: 付加水素はロカントの文字列に残して接尾語へ回す
+            } else if self.lx.byte(p1) == Some(b'(') {
+                // CAS の `4(3H)-quinazolinone`, `2,4(1H,3H)-pyrimidinedione`: 付加水素は最後のロカントの
+                // 文字列に残して接尾語へ回す
                 if let Some(close) = self.lx.match_bracket(p1, end) {
                     if let (Some(h), Some(b'-')) = (self.lx.added_h(p1 + 1, close), self.lx.byte(close + 1)) {
-                        if h.len() == 1 {
-                            let mut l = locs[0].clone();
-                            l.text = format!("{}({}H)", l.text, h[0].text);
-                            leads.push((Some(vec![l]), close + 2));
+                        if !h.is_empty() {
+                            let mut locs = locs.clone();
+                            let l = locs.last_mut().unwrap();
+                            let hs: Vec<String> = h.iter().map(|x| format!("{}H", x.text)).collect();
+                            l.text = format!("{}({})", l.text, hs.join(","));
+                            leads.push((Some(locs), close + 2));
                         }
                     }
                 }

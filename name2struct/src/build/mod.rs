@@ -1339,7 +1339,15 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let map = f.merge_flat(&c, "'", None);
             for (l1, l2) in links {
                 let a = atom_at(&f, l1)?;
-                let t = l2.text.strip_suffix('\'').ok_or_else(|| BuildError::Locant(format!("assembly locant {}", l2.text)))?;
+                // `[3,3-bipyridin]`: 2 つ目のロカントの ' の書き落とし (1 組だけのとき)
+                let t = match l2.text.strip_suffix('\'') {
+                    Some(t) => t,
+                    None if links.len() == 1 && !l2.text.contains('\'') => {
+                        ctx.warnings.push(format!("assembly locant {} read as {}'", l2.text, l2.text));
+                        l2.text.as_str()
+                    }
+                    None => return Err(BuildError::Locant(format!("assembly locant {}", l2.text))),
+                };
                 let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
                 f.add_bond(a, map[b0], 1);
             }
@@ -1450,7 +1458,9 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             // アミノ酸のアミド `N-phenylalaninamide`: N はアミドの N、α のアミノ基は N2
             if matches!(form, AcidForm::Amide | AcidForm::Hydrazide) {
                 if let Some(i) = f.find_label("N") {
-                    f.atoms[i].label = "N2".into();
+                    // β-アラニンのアミドの 3 位のアミノ基は N3
+                    let host = f.neighbors(i).into_iter().map(|b| f.atoms[b].label.clone()).find(|l| l.parse::<u32>().is_ok());
+                    f.atoms[i].label = format!("N{}", host.unwrap_or_else(|| "2".into()));
                 }
             }
             let mut n_amide = 0;
@@ -2285,8 +2295,12 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             // `4(3H)-quinazolinone` の付加水素
             for l in sx.locants.iter_mut() {
                 if let Some((a, h)) = l.text.clone().split_once('(') {
-                    if let Some(h) = h.strip_suffix("H)") {
-                        sx.added_h.push(Locant { text: h.to_string(), span: l.span.clone(), lambda: None });
+                    if let Some(h) = h.strip_suffix(')') {
+                        for x in h.split(',') {
+                            if let Some(x) = x.strip_suffix('H') {
+                                sx.added_h.push(Locant { text: x.to_string(), span: l.span.clone(), lambda: None });
+                            }
+                        }
                         l.text = a.to_string();
                     }
                 }
@@ -2320,7 +2334,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                     let cands: Vec<usize> = default_order(&f).into_iter().filter(|&a| f.wants_double(a)).collect();
                     let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a)).collect();
-                    let pick = if free.len() >= pre.mult as usize { free } else { cands };
+                    // 足りなければ予約した原子も使う (`tetrahydro-1,3(2H)-pyridinedicarboxamide` は全飽和)
+                    let pick: Vec<usize> = free.iter().copied().chain(cands.iter().copied().filter(|a| reserved.contains(a))).collect();
                     let mut chosen = 0;
                     for a in pick {
                         if chosen == pre.mult {
@@ -2363,14 +2378,19 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 橋 (`4,7-epoxy`): 橋の原子は最大の番号の続き。橋頭が mancude なら飽和 (暗黙の hydro)
     // 橋の接頭語は分離できず、母体の直前に置く
     if let Some(i) = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_))) {
-        if s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_))) {
+        // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
+        let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_));
+        if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_))) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
     for pre in &s.prefixes {
-        if let PrefixBody::Bridge(atoms) = pre.body {
-            let a = atom_at(&f, &pre.locants[0])?;
-            let b = atom_at(&f, &pre.locants[1])?;
+        let PrefixBody::Bridge(atoms) = pre.body else { continue };
+        // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
+        for pair in pre.locants.chunks(2) {
+            let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
+            let a = atom_at(&f, la)?;
+            let b = atom_at(&f, lb)?;
             if a == b {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }

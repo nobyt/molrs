@@ -200,7 +200,12 @@ impl<'a> Lexer<'a> {
         } else {
             let el = ELEMENT_LOCANTS.iter().find(|e| self.s.get(q..).is_some_and(|r| r.starts_with(**e)))?;
             q += el.len();
+            let q0 = q;
             while q < end && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            // `N3a` (縮合環の文字付きの位置)
+            if q > q0 && q < end && b[q].is_ascii_lowercase() && matches!(b.get(q + 1), Some(b',' | b'-' | b'\'')) {
                 q += 1;
             }
             let mut r = q;

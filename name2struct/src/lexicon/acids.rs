@@ -27,6 +27,7 @@ const fn a(
 
 pub static ACIDS: &[AcidDef] = &[
     a("glycine", "glycinate", "glycyl", Some("glycinamide"), None, None, "NCC", &[2], "N 2 1", ALL),
+    a("beta-alanine", "beta-alaninate", "beta-alanyl", Some("beta-alaninamide"), None, None, "NCCC", &[3], "N 3 2 1", ALL),
     a("alanine", "alaninate", "alanyl", Some("alaninamide"), None, None, "CC(N)C", &[3], "3 2 N 1", ALL),
     a("valine", "valinate", "valyl", Some("valinamide"), None, None, "CC(C)C(N)C", &[5], "4 3 - 2 N 1", ALL),
     a("norvaline", "norvalinate", "norvalyl", Some("norvalinamide"), None, None, "CCCC(N)C", &[5], "5 4 3 2 N 1", ALL),

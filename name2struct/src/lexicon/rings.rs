@@ -131,6 +131,9 @@ pub static RINGS: &[RingDef] = &[
     r("chromane", "chroman", "O1CCCc2ccccc12", NAPH, sets::TRADITIONAL),
     r("isochromane", "isochroman", "C1OCCc2ccccc12", NAPH, sets::TRADITIONAL),
     r("thiochromene", "thiochromen", "s1cccc2ccccc12", NAPH, sets::TRADITIONAL),
+    r("1-benzothiopyran", "1-benzothiopyran", "s1cccc2ccccc12", NAPH, ALL),
+    RingDef { default_h: Some("1"), ..r("isothiochromene", "isothiochromen", "c1sccc2ccccc12", NAPH, sets::TRADITIONAL) },
+    RingDef { default_h: Some("1"), ..r("2-benzothiopyran", "2-benzothiopyran", "c1sccc2ccccc12", NAPH, ALL) },
     r("selenophene", "selenophen", "[se]1cccc1", "1 2 3 4 5", ALL),
     r("tellurophene", "tellurophen", "[te]1cccc1", "1 2 3 4 5", ALL),
     // ---- 単核・二核の母体水素化物 ----

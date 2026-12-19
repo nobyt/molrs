@@ -131,6 +131,29 @@ pub fn normalize(name: &str) -> Normalized {
         }
         i = p;
     }
+    // 元素ロカントの上付き `N~1~`, `N~3a~`, `O~2~`, `N^3^` → `N1`, `N3a`, `O2`, `N3`
+    let mut i = 1;
+    while i + 2 < text.len() {
+        let b = text.as_bytes();
+        let c = b[i];
+        if (c == b'~' || c == b'^') && b[i - 1].is_ascii_alphabetic() && (b[i - 1].is_ascii_uppercase() || b.get(i.wrapping_sub(2)).is_some_and(|x| x.is_ascii_uppercase())) {
+            let mut q = i + 1;
+            while q < b.len() && (b[q].is_ascii_alphanumeric() || b[q] == b'\'') {
+                q += 1;
+            }
+            if q > i + 1 && b[i + 1].is_ascii_digit() && b.get(q) == Some(&c) {
+                // `N~3A~`: ロカントの文字は小文字
+                let low = text[i + 1..q].to_ascii_lowercase();
+                text.replace_range(i + 1..q, &low);
+                text.remove(q);
+                to_orig.remove(q);
+                text.remove(i);
+                to_orig.remove(i);
+                continue;
+            }
+        }
+        i += 1;
+    }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
@@ -396,6 +419,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ylazo)", "yldiazenyl)", false, false, ""),
         ("ylazo]", "yldiazenyl]", false, false, ""),
         ("ylazo-", "yldiazenyl-", false, false, ""),
+    (")azo)", ")diazenyl)", false, false, ""),
+    (")azo]", ")diazenyl]", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("ine-1-oxide", "ine 1-oxide", false, false, ""),
         ("ine-n-oxide", "ine N-oxide", false, false, ""),
@@ -642,6 +667,8 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("oleic acid", "(9Z)-octadec-9-enoic acid"),
         ("hexamethyldisilazane", "1,1,1-trimethyl-N-(trimethylsilyl)silanamine"),
         ("dibenzo-p-dioxin", "dibenzo[b,e][1,4]dioxine"),
+        ("racemic-", "rac-"),
+        ("racemic ", "rac-"),
     ];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
@@ -650,7 +677,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
     let mut last = 0;
     while i < lo.len() {
         let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
-        let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic()))).flatten();
+        let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
         if let Some((f, r)) = hit {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(r, i));
