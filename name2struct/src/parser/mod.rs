@@ -1985,7 +1985,7 @@ fn flat_style_compound(s: &SubstAst) -> usize {
                     && x.prefixes[0].mult == 1
                     && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if i.span.end == x.prefixes[0].span.end && {
                         let carrier = SubstAst { prefixes: vec![], ..(**x).clone() };
-                        plain_chain(i) && (plain_chain(&carrier) || group(&carrier, &["phenyl"])) || group(i, &["benzyl", "phenethyl"]) && plain_chain(&carrier)
+                        plain_chain(i) && (plain_chain(&carrier) || group(&carrier, &["phenyl", "methoxy", "ethoxy"])) || group(i, &["benzyl", "phenethyl"]) && plain_chain(&carrier)
                     });
                 usize::from(own) + flat_style_compound(x)
             }

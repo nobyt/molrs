@@ -346,7 +346,21 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     let head = &words[..words.len() - 1];
     if let WordAst::Class { word, mult, prefixes, .. } = last {
         let mut f = class_compound(*word, *mult, head, ctx)?;
-        for pre in prefixes {
+        // `4-nitrophenylhydrazone`: 数字のロカントの接頭語は次の基のもの (括弧なしの入れ子)
+        let mut prefixes: Vec<PrefixAst> = prefixes.clone();
+        let mut k = 0;
+        while k + 1 < prefixes.len() {
+            let numeric = !prefixes[k].locants.is_empty() && prefixes[k].locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+            if numeric && matches!(prefixes[k + 1].body, PrefixBody::Subst(_)) && prefixes[k + 1].locants.is_empty() {
+                let inner = prefixes.remove(k);
+                if let PrefixBody::Subst(x) = &mut prefixes[k].body {
+                    x.prefixes.insert(0, inner);
+                }
+                continue;
+            }
+            k += 1;
+        }
+        for pre in &prefixes {
             let PrefixBody::Subst(sub) = &pre.body else {
                 return Err(BuildError::Semantic("bad prefix on class word".into()));
             };
@@ -944,6 +958,10 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
             });
             targets.push(a.ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?);
         }
+    }
+    // `diphenylsulfane dioxide`: S が 1 つなら 2 つとも S に (スルホン)
+    if locants.is_empty() && mult == 2 && targets.len() == 1 && matches!(f.atoms[targets[0]].elem.as_str(), "S" | "Se") {
+        targets.push(targets[0]);
     }
     if targets.len() != mult as usize {
         return Err(BuildError::Semantic("oxide position".into()));
@@ -2140,6 +2158,24 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             && (plain_chain(&ps[c - 1]) && aryl_group(&ps[c]) || benzylic(&ps[c - 1]) && plain_chain(&ps[c]))
         {
             continue;
+        }
+        // `N,N-dimethylmethoxyacetamide`: 元素のロカント (N, O, S) の付いた接頭語は、その元素を持たない
+        // 鎖や基に入れ子にしない (N,N-di(methylmethoxy) にはしない)
+        // (`N-(4-chlorophenyl)sulfonyl` は N-[(4-chlorophenyl)sulfonyl]: 括弧付きは入れ子にする)
+        let el_locs = !bracketed && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_uppercase()));
+        if el_locs {
+            let els: Vec<String> = ps[c - 1].locants.iter().map(|l| l.text.chars().take_while(|ch| ch.is_ascii_alphabetic()).collect()).collect();
+            let lacks = match &ps[c].body {
+                PrefixBody::Subst(x) => match &x.parent.kind {
+                    ParentKind::Chain(_) => x.prefixes.is_empty(),
+                    ParentKind::Group(g) => x.prefixes.is_empty() && els.iter().all(|e| !g.smiles.contains(e.as_str())),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if lacks {
+                continue;
+            }
         }
         // `[(4-chlorophenyl)phenylmethylene]`: 環の基をロカントなしの phenyl に入れ子にしない (OPSIN と同じ)
         let ring_sub = |p: &PrefixAst| {
