@@ -2634,6 +2634,30 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     pre.mult
                 )));
             }
+            // `(2-hexyloxy)`, `2-butylthio` (CAS/PubChem): 1 原子のつなぎの基に位置 2 はないので、
+            // ロカントは鎖の結合位置 (hexan-2-yloxy)
+            // (括弧なしの入れ子の読み `3-pentoxy` = 3-(pentyloxy) で作った基では使わない: 基の span は接頭語の後から始まる)
+            if pre.mult == 1
+                && pre.locants.len() == 1
+                && s.span.start == pre.span.start
+                && atom_at(&f, &pre.locants[0]).is_err()
+                && f.atoms.iter().filter(|x| x.scope == 0).count() == 1
+            {
+                let chain_yl = matches!(sub_ast.parent.kind, ParentKind::Chain(n) if pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2 && k <= n))
+                    && sub_ast.prefixes.is_empty()
+                    && sub_ast.parent.unsat.is_empty()
+                    && sub_ast.suffixes.len() == 1
+                    && sub_ast.suffixes[0].def.names == ["yl"]
+                    && sub_ast.suffixes[0].locants.is_empty();
+                if chain_yl {
+                    let mut x = (**sub_ast).clone();
+                    x.suffixes[0].locants = pre.locants.clone();
+                    let sub2 = build_subst(&x, ctx)?;
+                    let a = pick_default(&f, need).ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
+                    f.attach_sub(a, &sub2)?;
+                    continue;
+                }
+            }
             for l in &pre.locants {
                 let a = atom_at(&f, l)?;
                 // CAS の `1,1-dioxido` (S, P の上では =O、N の上では N+–O−)

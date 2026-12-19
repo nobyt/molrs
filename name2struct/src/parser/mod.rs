@@ -456,7 +456,7 @@ impl<'a> Parser<'a> {
             q = StereoQualifier::Rac;
             p1 += 4;
         }
-        for (lit, qq) in [("(+-)-", StereoQualifier::Rac), ("(+)-", q), ("(-)-", q)] {
+        for (lit, qq) in [("(+-)-", StereoQualifier::Rac), ("(+/-)-", StereoQualifier::Rac), ("(+)-", q), ("(-)-", q)] {
             if self.lx.at(p1, lit) {
                 out.push((vec![], qq, p1 + lit.len()));
             }

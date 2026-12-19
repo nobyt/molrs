@@ -176,6 +176,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = phosphine_sulfide(n);
+    n = leading_rotation(n);
     n = omp_locants(n);
     n = peptides(n);
     n = amino_acid_config(n);
@@ -842,7 +843,9 @@ fn uninvert(n: Normalized) -> Normalized {
         let head = parts[0].clone();
         let mut rest = &parts[1..];
         let mut subs: Option<std::ops::Range<usize>> = None;
-        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') {
+        // `Bis(2-butyl) ether, (+/-)-`: 旋光の記号だけの部分は置換基でなく立体
+        let rot = |x: &str| matches!(x, "(+)-" | "(-)-" | "(+/-)-" | "(+-)-" | "(+)/(-)-");
+        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) {
             subs = Some(rest[0].clone());
             rest = &rest[1..];
         }
@@ -1552,6 +1555,55 @@ fn phosphine_sulfide(n: Normalized) -> Normalized {
         let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || lo.as_bytes()[i - 1] == b')');
         if prev_ok && (j == lo.len() || lo.as_bytes()[j] == b' ') {
             return assemble(&n, &[Piece::Src(0..i), Piece::Lit(r, i), Piece::Src(j..t.len())]);
+        }
+    }
+    phosphorane(n)
+}
+
+/// `triphenylphosphorane`, `triphenylphosphoranylidene` → `triphenyl-lambda5-phosphane`, `...-lambda5-phosphanylidene`。
+fn phosphorane(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while let Some(off) = lo[i..].find("phosphoran") {
+        let k = i + off;
+        let j = k + "phosphoran".len();
+        let rest = &lo[j..];
+        let tail = if rest.starts_with('e') && !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+            Some(("e", "lambda5-phosphane"))
+        } else if rest.starts_with("yl") {
+            Some(("", "lambda5-phosphan"))
+        } else {
+            None
+        };
+        if let Some((eat, rep)) = tail {
+            let glued = k > 0 && (lo.as_bytes()[k - 1].is_ascii_alphabetic() || lo.as_bytes()[k - 1] == b')');
+            pieces.push(Piece::Src(last..k));
+            if glued {
+                pieces.push(Piece::Lit("-", k));
+            }
+            pieces.push(Piece::Lit(rep, k));
+            last = j + eat.len();
+        }
+        i = j;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 複数語の名前の先頭の旋光の記号 `(+/-)-Bis(2-butyl) ether` は外す (構造には関わらない)。
+fn leading_rotation(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for r in ["(+)-", "(-)-", "(+/-)-", "(+-)-"] {
+        if let Some(rest) = t.strip_prefix(r) {
+            if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+            }
         }
     }
     n
