@@ -2717,7 +2717,6 @@ fn build_tstereo(g: &MoleculeGraph, atoms: &[usize], cip: &[usize]) -> Vec<TSter
             .copied()
             .filter(|&nb| g.atoms[nb].symbol != "H")
             .collect();
-        let n_h = g.adjacency[gi].len() - heavy_g.len();
         let virtual_4th = match heavy_g.len() {
             4 => false,
             3 => true,

@@ -195,10 +195,6 @@ fn tetra_raw_parity(
         .copied()
         .filter(|&nb| g.atoms[nb].symbol != "H")
         .collect();
-    let n_h = g.adjacency[center]
-        .iter()
-        .filter(|&&nb| g.atoms[nb].symbol == "H")
-        .count();
     // 4 heavy、3 heavy + 1 H、または 3 heavy + 孤立電子対 (スルホキシド等)。
     let mut items: Vec<(i64, i64, usize)> = heavy
         .iter()
