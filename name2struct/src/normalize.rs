@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = spirobi(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
+    n = glued_ester(n);
     n = alkyl_style_prefixes(n);
     n = a_prefix_hyphen(n);
     n = cas_deuterium(n);
@@ -174,6 +175,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_element_locant_yl(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = phosphine_sulfide(n);
     n = omp_locants(n);
     n = peptides(n);
     n = amino_acid_config(n);
@@ -420,6 +422,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ylazo]", "yldiazenyl]", false, false, ""),
         ("ylazo-", "yldiazenyl-", false, false, ""),
     (")azo)", ")diazenyl)", false, false, ""),
+    ("carbamic chloride", "carbamoyl chloride", false, false, ""),
     (")azo]", ")diazenyl]", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("ine-1-oxide", "ine 1-oxide", false, false, ""),
@@ -1537,6 +1540,58 @@ fn bracketed_ring_locants(n: Normalized) -> Normalized {
         return bracketed_ring_locants(assemble(&n, &pieces));
     }
     n
+}
+
+/// `triphenylphosphine sulfide` → `triphenyl-lambda5-phosphanethione` (P=S。oxide は別に扱う)。
+fn phosphine_sulfide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (w, r) in [("phosphine sulfide", "-lambda5-phosphanethione"), ("phosphine selenide", "-lambda5-phosphaneselone")] {
+        let Some(i) = lo.find(w) else { continue };
+        let j = i + w.len();
+        let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || lo.as_bytes()[i - 1] == b')');
+        if prev_ok && (j == lo.len() || lo.as_bytes()[j] == b' ') {
+            return assemble(&n, &[Piece::Src(0..i), Piece::Lit(r, i), Piece::Src(j..t.len())]);
+        }
+    }
+    n
+}
+
+/// 空白を落としたエステル `tert-Butyl(3-chloro-[1,1'-biphenyl]-2-yl)carbamate` → `tert-Butyl (...)carbamate`
+/// (1 語だけの陰イオンは成分として成り立たないので、先頭のアルキルはエステルの基)。
+fn glued_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if lo.contains(' ') || !lo.ends_with("ate") {
+        return n;
+    }
+    for a in ["tert-butyl", "methyl", "ethyl", "benzyl", "propyl", "isopropyl", "butyl", "allyl"] {
+        if lo.starts_with(a) && matches!(lo.as_bytes().get(a.len()), Some(b'(' | b'[')) {
+            let close = match_close(&t, a.len());
+            // 括弧が語の最後の部分 (`...)carbamate`) の前で閉じるときだけ
+            if close.is_some_and(|c| t[c + 1..].bytes().all(|x| x.is_ascii_lowercase())) {
+                return assemble(&n, &[Piece::Src(0..a.len()), Piece::Lit(" ", a.len()), Piece::Src(a.len()..t.len())]);
+            }
+        }
+    }
+    n
+}
+
+fn match_close(t: &str, open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in t.bytes().enumerate().skip(open) {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。

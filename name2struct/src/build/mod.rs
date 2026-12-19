@@ -1522,12 +1522,23 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let ParentKind::Hw { size, .. } = p.kind {
         if !reps.is_empty() && reps.iter().all(|r| r.locants.is_empty()) && (reps.len() > 1 || reps[0].mult > 1) {
             let azole = size == 5 && reps.len() == 2 && reps.iter().all(|r| r.mult == 1) && reps[1].element == "N" && reps[0].element != "N";
+            // `dioxolane`, `oxathiolane` = 1,3、`dioxane`, `dithiane` = 1,4 (カルコゲン 2 つを隣り合わせない)
+            let chalc = |e: &str| matches!(e, "O" | "S" | "Se");
+            let n_het: u32 = reps.iter().map(|r| r.mult).sum();
+            // 置換基や接尾語のロカントがその位置に来るなら (`dithiolan-3-yl`, `dithiane-4,5-diol`) 1,2
+            let second = if size == 5 { "3" } else { "4" };
+            let used = s.prefixes.iter().flat_map(|p| p.locants.iter()).chain(s.suffixes.iter().flat_map(|x| x.locants.iter())).chain(s.parent.unsat.iter().flat_map(|u| u.locants.iter()));
+            let hit = used.map(|l| l.text.split('(').next().unwrap_or("").to_string()).any(|t| t == second);
+            let pair = n_het == 2 && reps.iter().all(|r| chalc(r.element)) && (size == 5 || size == 6) && !hit;
             let mut next = 1u32;
             for r in reps {
                 let mut v = Vec::new();
                 for _ in 0..r.mult {
                     if azole && next == 2 {
                         next = 3;
+                    }
+                    if pair && next == 2 {
+                        next = if size == 5 { 3 } else { 4 };
                     }
                     v.push(next.to_string());
                     next += 1;
@@ -2110,7 +2121,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         // `benzylmethylamino`, `methylphenylamino`, `ethylphenylcarbamoyl` は N に両方 (OPSIN と同じ):
         // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
         // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
-        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"));
+        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"))
+            || matches!(&s.parent.kind, ParentKind::Acid(d, _) if d.ic == "carbamic");
         // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
         // `(4-chlorophenyl)methylamino` は入れ子)
         let chain_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)));
@@ -2127,6 +2139,14 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             && ps[c].locants.is_empty()
             && (plain_chain(&ps[c - 1]) && aryl_group(&ps[c]) || benzylic(&ps[c - 1]) && plain_chain(&ps[c]))
         {
+            continue;
+        }
+        // `[(4-chlorophenyl)phenylmethylene]`: 環の基をロカントなしの phenyl に入れ子にしない (OPSIN と同じ)
+        let ring_sub = |p: &PrefixAst| {
+            matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_))
+                || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "naphthyl")))
+        };
+        if c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && aryl_group(&ps[c]) && ring_sub(&ps[c - 1]) {
             continue;
         }
         let mut k = 1;
@@ -2312,18 +2332,20 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
-    // 指示水素・hydro (Kekulé 化の前提なので先に)
+    // 指示水素・hydro (Kekulé 化の前提なので先に)。指示水素を先に置いてから hydro の位置を選ぶ
+    for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::IndicatedH)) {
+        for l in &pre.locants {
+            let a = atom_at(&f, l)?;
+            f.atoms[a].sat = true;
+        }
+    }
     for pre in &s.prefixes {
         match pre.body {
-            PrefixBody::IndicatedH => {
-                for l in &pre.locants {
-                    let a = atom_at(&f, l)?;
-                    f.atoms[a].sat = true;
-                }
-            }
+            PrefixBody::IndicatedH => {}
             PrefixBody::Hydro => {
                 if pre.locants.is_empty() {
                     // 接尾語の位置と付加水素 (`-4a(2H)-ol`, `-6(2H)-yl`) で飽和になる原子は除いて選ぶ
+                    let cands: Vec<usize> = default_order(&f).into_iter().filter(|&a| f.wants_double(a)).collect();
                     let mut reserved: Vec<usize> = Vec::new();
                     for sx in suffixes.iter().filter(|sx| !sx.added_h.is_empty()) {
                         for l in sx.locants.iter().chain(&sx.added_h) {
@@ -2332,10 +2354,36 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             }
                         }
                     }
-                    let cands: Vec<usize> = default_order(&f).into_iter().filter(|&a| f.wants_double(a)).collect();
-                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a)).collect();
+                    // `hexahydropyrido[2,1-c][1,4]oxazine-3,4-dione`: =O の原子も後回しにする。ただし残る
+                    // mancude の原子が奇数になるとき (`tetrahydronaphthalen-1-one`) は =O の原子も hydro に数える
+                    let mut keto: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode != SufMode::AddGroup && sx.def.groups.iter().any(|g| g.1 >= 2)) {
+                        keto.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|a| cands.contains(a) && !reserved.contains(a)));
+                    }
+                    let rest = cands.len() as i64 - pre.mult as i64 - keto.len() as i64;
+                    if !keto.is_empty() && rest >= 0 && rest % 2 == 0 {
+                        reserved.extend(keto);
+                    }
+                    // 置換基の付く環の N と、R/S の付く原子は sp3 なので先に選ぶ
+                    // (`(3aR,8aR)-4-benzyl-1-benzoylhexahydro-2H-pyrrolo[3,2-b]azepin-5-one` は全飽和)
+                    let mut prefer: Vec<usize> = Vec::new();
+                    for q in s.prefixes.iter().filter(|q| matches!(q.body, PrefixBody::Subst(_))) {
+                        prefer.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
+                    }
+                    for st in s.stereo.iter().filter(|st| matches!(st.desc.as_str(), "R" | "S" | "R*" | "S*" | "RS" | "SR")) {
+                        if let Some(l) = &st.locant {
+                            prefer.extend(atom_at(&f, l).ok());
+                        }
+                    }
+                    prefer.retain(|a| cands.contains(a) && !reserved.contains(a));
+                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a)).collect();
                     // 足りなければ予約した原子も使う (`tetrahydro-1,3(2H)-pyridinedicarboxamide` は全飽和)
-                    let pick: Vec<usize> = free.iter().copied().chain(cands.iter().copied().filter(|a| reserved.contains(a))).collect();
+                    let mut pick: Vec<usize> = Vec::new();
+                    for a in cands.iter().copied().filter(|a| prefer.contains(a)).chain(free.iter().copied()).chain(cands.iter().copied().filter(|a| reserved.contains(a))) {
+                        if !pick.contains(&a) {
+                            pick.push(a);
+                        }
+                    }
                     let mut chosen = 0;
                     for a in pick {
                         if chosen == pre.mult {

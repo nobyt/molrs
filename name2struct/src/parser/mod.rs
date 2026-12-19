@@ -342,7 +342,7 @@ impl<'a> Parser<'a> {
         subs.sort_by_key(|s| {
             let top = s.prefixes.len() as i32;
             let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
-            (basic_mult_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+            (basic_mult_compound(s) + flat_style_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
         });
         out.extend(subs.into_iter().map(WordAst::Subst));
         out.truncate(MAX_ALTS);
@@ -1961,6 +1961,33 @@ fn basic_mult_compound(s: &SubstAst) -> usize {
             PrefixBody::Subst(x) => {
                 let own = p.mult > 1 && p.mult_form == MultForm::Basic && !x.prefixes.is_empty() && x.span.end == p.span.end;
                 usize::from(own) + basic_mult_compound(x)
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
+/// `ethylmethylcarbamic acid`, `benzylmethylcarbamic acid` を propyl, phenethyl と読む解釈: 括弧のない
+/// 複合の置換基で、鎖のアルキルを鎖のアルキルに、ベンジル類を鎖に、鎖を phenyl に入れ子にしたもの。
+/// その形は書かないので後回しにする (OPSIN と同じ。build の regroup_variants の規則と揃える)。
+fn flat_style_compound(s: &SubstAst) -> usize {
+    let plain_chain = |x: &SubstAst| {
+        matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty() && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]
+    };
+    let group = |x: &SubstAst, names: &[&str]| matches!(&x.parent.kind, ParentKind::Group(g) if names.contains(&g.names[0])) && x.prefixes.is_empty();
+    s.prefixes
+        .iter()
+        .map(|p| match &p.body {
+            PrefixBody::Subst(x) => {
+                let own = x.span.end == p.span.end
+                    && x.prefixes.len() == 1
+                    && x.prefixes[0].locants.is_empty()
+                    && x.prefixes[0].mult == 1
+                    && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if i.span.end == x.prefixes[0].span.end && {
+                        let carrier = SubstAst { prefixes: vec![], ..(**x).clone() };
+                        plain_chain(i) && (plain_chain(&carrier) || group(&carrier, &["phenyl"])) || group(i, &["benzyl", "phenethyl"]) && plain_chain(&carrier)
+                    });
+                usize::from(own) + flat_style_compound(x)
             }
             _ => 0,
         })
