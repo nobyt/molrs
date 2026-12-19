@@ -222,16 +222,17 @@ fn tetra_raw_parity(
     let dst: Vec<usize> = canon_asc.iter().map(|&(_, _, id)| id).collect();
     let pp = perm_parity(&src, &dst);
     let rs_bit = if rs == 'R' { 1 } else { 0 };
-    // R/S 側 (`crate::stereo::assign_atom_chiral_codes`) は **隣接 3 個 + 暗黙 H**
-    // のときだけ `n_swaps += 1` の補正を入れる。こちらの仮想 4 番目 (CIP 最下位 =
-    // 並びの先頭、正準番号最大 = 並びの末尾) を 4 要素の置換に含めると、その
-    // 補正とちょうど打ち消し合う。よって R/S 側が補正を入れなかった場合
-    // — 重原子 4 個 (第四級) と、3 重原子 + 孤立電子対 (スルホキシド) —
-    // だけ、打ち消す相手がないぶん符号が 1 つずれるので反転する (I30/I34)。
+    // R/S 側 (`crate::stereo::assign_atom_chiral_codes`) は **隣接 3 個** (暗黙 H
+    // または孤立電子対が 4 番目) のとき `n_swaps += 1` の補正を入れる。こちらの
+    // 仮想 4 番目 (CIP 最下位 = 並びの先頭、正準番号最大 = 並びの末尾) を 4 要素の
+    // 置換に含めると、その補正とちょうど打ち消し合う。よって R/S 側が補正を入れない
+    // 重原子 4 個 (第四級) だけ、打ち消す相手がないぶん符号が 1 つずれるので反転する
+    // (I30)。以前は孤立電子対の中心で R/S 側が補正を入れず R/S が逆になっていたのを
+    // ここで反転して打ち消していた (I34)。
     //
     // 最小再現: `C[C@](N)(O)CC` は実 InChI が `/t4-/m0/s1`、補正なしだと
     // `/m1` になる。`C[C@H](N)C(=O)O` (3 重原子 + H) は補正なしで正しい。
-    let needs_flip = usize::from(!(heavy.len() == 3 && n_h == 1));
+    let needs_flip = usize::from(heavy.len() == 4);
     Some(if (rs_bit ^ pp ^ needs_flip) == 1 {
         '-'
     } else {

@@ -237,9 +237,11 @@ fn assign_cip_ranks(ctx: &Ctx) -> Vec<usize> {
                 let (a, b, order) = ctx.bonds[ei];
                 let nbr = if a == i { b } else { a };
                 nbr_idxs.push(nbr);
-                // キラルリン化合物の特例 (二重結合先が P で次数 3/4 → 重み 1)
+                // キラルリン化合物の特例 (二重結合先が P で次数 3/4 → 重み 1)。
+                // S, Se の S=O (スルホキシド、スルフィンアミド、スルホン) も同じ:
+                // CIP (IUPAC 2013 P-92.1.4.4) は S+–O− として扱い、O に S の複製を付けない
                 let weight = if order == 2.0
-                    && ctx.atomic_num[nbr] == 15
+                    && matches!(ctx.atomic_num[nbr], 15 | 16 | 34)
                     && (ctx.atom_bonds[nbr].len() == 3 || ctx.atom_bonds[nbr].len() == 4)
                 {
                     1
@@ -427,7 +429,9 @@ fn assign_atom_chiral_codes(g: &mut MoleculeGraph, ctx: &Ctx, ranks: &[usize]) {
         sorted_bonds.sort_unstable();
         let probe: Vec<usize> = sorted_bonds.iter().map(|&(_, ei)| ei).collect();
         let mut n_swaps = swap_parity(&ctx.atom_bonds[gi], &probe);
-        if probe.len() == 3 && ctx.n_h[gi] == 1 {
+        // 3 配位の中心では、4 つ目の (最低順位の) 近傍が暗黙の H でも孤立電子対
+        // (スルホキシド、スルフィンアミド、ホスフィン、アジリジン N) でも同じ扱い
+        if probe.len() == 3 && ctx.n_h[gi] <= 1 {
             n_swaps += 1;
         }
         let mut tag = tag;
@@ -627,6 +631,18 @@ mod tests {
     fn ring_closure_chirality() {
         // 環閉じ数字を含むキラル中心 (RDKit 実測: S)
         assert_eq!(cip("C[C@H]1CCCO1"), vec![(1, 'S')]);
+    }
+
+    #[test]
+    fn sulfoxide_lone_pair() {
+        // 孤立電子対は最低順位 (O > aryl > iPr): PubChem の (R)-propan-2-ylsulfinyl
+        assert_eq!(cip("CC(C)[S@@](=O)c1ccccc1"), vec![(3, 'R')]);
+        assert_eq!(cip("CC(C)[S@](=O)c1ccccc1"), vec![(3, 'S')]);
+        // (R)-methylsulfinyl on N (PubChem: N(...)[S@](=O)C)
+        assert_eq!(cip("CN[S@](=O)C"), vec![(2, 'R')]);
+        // S=O の O には S の複製を付けない: 環の O (C を持つ) > =O > N
+        // (PubChem: (2S)-5-methyl-...-1,2lambda4,3-oxathiazolidin-2-one)
+        assert_eq!(cip("N1[S@@](=O)OCC1"), vec![(1, 'S')]);
     }
 
     #[test]

@@ -2729,7 +2729,7 @@ fn build_tstereo(g: &MoleculeGraph, atoms: &[usize], cip: &[usize]) -> Vec<TSter
         }
         let heavy_cip: Vec<i64> = heavy_g.iter().map(|&nb| cip[nb] as i64).collect();
         let rs_bit = usize::from(rs == 'R');
-        let needs_flip = usize::from(!(heavy_g.len() == 3 && n_h == 1));
+        let needs_flip = usize::from(heavy_g.len() == 4);
         out.push(TStereo {
             center: li,
             heavy,
