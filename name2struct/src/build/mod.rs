@@ -1798,7 +1798,11 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                 }
             }
             for &l in &link.letters {
-                let k = (l as u8 - b'a') as usize;
+                let k = if l == '*' {
+                    pb.iter().position(|&(x, y)| f.atoms[x].elem == "C" && f.atoms[y].elem == "C").unwrap_or(0)
+                } else {
+                    (l as u8 - b'a') as usize
+                };
                 let &(x, y) = pb.get(k).ok_or_else(|| BuildError::Locant(format!("no peripheral bond {l}")))?;
                 if base_atoms.is_empty() {
                     base_atoms.push(x);

@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = paired_class_groups(n);
     n = spirobi(n);
     n = vb_descriptor_spacing(n);
+    n = fusion_bracket_hyphens(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = glued_ester(n);
@@ -427,6 +428,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     ("carbamic chloride", "carbamoyl chloride", false, false, ""),
     ("allene", "propadiene", true, false, ""),
     ("thiophenoxide", "benzenethiolate", false, false, ""),
+    ("tert.-", "tert-", false, false, ""),
+    ("sec.-", "sec-", false, false, ""),
     ("thiophenolate", "benzenethiolate", false, false, ""),
     (")azo]", ")diazenyl]", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
@@ -724,18 +727,23 @@ fn vb_descriptor_spacing(n: Normalized) -> Normalized {
         if matches!(b.get(o), Some(b' ' | b'-')) {
             o += 1;
         }
-        if b.get(o) != Some(&b'[') {
+        let paren = b.get(o) == Some(&b'(');
+        if b.get(o) != Some(&b'[') && !paren {
             continue;
         }
-        let Some(c) = t[o..].find(']').map(|x| x + o) else { continue };
+        let Some(c) = t[o..].find(if paren { ')' } else { ']' }).map(|x| x + o) else { continue };
         let inner = &t[o + 1..c];
         if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || x == b'.' || x == b',') {
+            continue;
+        }
+        // CAS の丸括弧 `spiro(3.4)octane` は点で区切った数字のときだけ
+        if paren && (!inner.contains('.') || !b.get(c + 1).is_some_and(|x| x.is_ascii_lowercase())) {
             continue;
         }
         let parts: Vec<&str> = inner.split(',').collect();
         let comma_dots = !inner.contains('.') && (parts.len() == 3 || (parts.len() == 2 && lo[..e].ends_with("spiro")));
         let space_after = b.get(c + 1) == Some(&b' ') && b.get(c + 2).is_some_and(|x| x.is_ascii_lowercase());
-        if o == e && !comma_dots && !space_after {
+        if o == e && !comma_dots && !space_after && !paren {
             continue;
         }
         let new_inner = if comma_dots { inner.replace(',', ".") } else { inner.to_string() };
@@ -743,6 +751,36 @@ fn vb_descriptor_spacing(n: Normalized) -> Normalized {
         let rest = if space_after { c + 2 } else { c + 1 };
         let pieces = vec![Piece::Src(0..e), Piece::Lit(&lit, o), Piece::Src(rest..t.len())];
         return vb_descriptor_spacing(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 縮合名の角括弧のまわりの余分なハイフン: `[1,2,4]-triazolo-[3,4-b][1,3,4]-thiadiazole`
+/// → `[1,2,4]triazolo[3,4-b][1,3,4]thiadiazole`。`]-` は中身が数字とコンマだけで後ろが英小文字、
+/// `o-[` は中身が縮合記述子 (`3,4-b`, `b`) のとき。
+fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(1) {
+        if b[i] != b'-' {
+            continue;
+        }
+        if b[i - 1] == b']' && b[i + 1].is_ascii_lowercase() {
+            let Some(o) = t[..i - 1].rfind('[') else { continue };
+            let inner = &t[o + 1..i - 1];
+            if !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c == b',') && inner.contains(',') {
+                return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+            }
+        }
+        if b[i - 1] == b'o' && b[i + 1] == b'[' {
+            let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
+            let inner = &t[i + 2..c];
+            let letters = inner.rsplit('-').next().unwrap_or("");
+            let desc = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase());
+            if desc && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, b',' | b'-' | b'\'' | b':')) {
+                return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+            }
+        }
     }
     n
 }
@@ -1658,6 +1696,20 @@ fn leading_rotation(n: Normalized) -> Normalized {
             if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
                 return assemble(&n, &[Piece::Src(r.len()..t.len())]);
             }
+            // `(+)-(5S,7S)-...`: 旋光の後に立体記述子 (rac は +/- の意味なので残す)
+            if r != "(+/-)-" && r != "(+-)-" && rest.starts_with('(') {
+                if let Some(c) = rest.find(")-") {
+                    let inner = &rest[1..c];
+                    let stereo = !inner.is_empty()
+                        && inner.split(',').all(|x| {
+                            let d = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && c != 'r' && c != 's');
+                            matches!(d, "R" | "S" | "E" | "Z" | "r" | "s")
+                        });
+                    if stereo {
+                        return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+                    }
+                }
+            }
         }
     }
     n
@@ -1704,6 +1756,24 @@ fn match_close(t: &str, open: usize) -> Option<usize> {
 /// CAS の付加物 `A--hydrogen chloride (1/1)` → `A hydrochloride`, `A--bromide (1/1)` → `A bromide`。
 fn drop_one_to_one(n: Normalized) -> Normalized {
     let t = n.text.clone();
+    // `..., hydrochloride salt`, `... sodium salt`: 末尾の salt は成分名に何も足さない
+    if let Some(body) = t.strip_suffix(" salt").or_else(|| t.strip_suffix(" Salt")) {
+        let last = body.rsplit([' ', ',']).next().unwrap_or("").to_ascii_lowercase();
+        if last.ends_with("ide") || last.ends_with("ate") || last.ends_with("ite") {
+            return drop_one_to_one(assemble(&n, &[Piece::Src(0..body.len())]));
+        }
+    }
+    // `2-chloro-5-methylbenzamide, hydrochloride`: コンマの後が陰イオンの語 1 つだけ
+    if t.matches(", ").count() == 1 && !t.contains(';') {
+        let k = t.find(", ").unwrap_or(0);
+        let tail = &t[k + 2..];
+        let lo = tail.to_ascii_lowercase();
+        let anion = !tail.contains([' ', '-', '(', ',']) && (lo.ends_with("chloride") || lo.ends_with("bromide") || lo.ends_with("iodide") || lo.ends_with("fluoride") || lo.ends_with("sulfate") || lo.ends_with("nitrate") || lo.ends_with("maleate") || lo.ends_with("fumarate") || lo.ends_with("tartrate") || lo.ends_with("citrate") || lo.ends_with("mesylate") || lo.ends_with("acetate") || lo.ends_with("oxalate") || lo.ends_with("phosphate"));
+        let head = &t[..k];
+        if anion && !head.ends_with('-') && !head.contains(' ') && head.contains(|c: char| c.is_ascii_digit()) {
+            return drop_one_to_one(assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 2..t.len())]));
+        }
+    }
     if let Some(body) = t.strip_suffix(" (1/1)") {
         if body.matches("--").count() == 1 {
             let k = body.find("--").unwrap_or(0);
@@ -1762,6 +1832,12 @@ fn cas_element_locant_yl(n: Normalized) -> Normalized {
             k += 1;
         }
         if b.get(k) != Some(&b'-') {
+            if b.get(k) == Some(&b',') {
+                if let Some(w) = cas_yl_extent(b, k0) {
+                    let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+                    return cas_element_locant_yl(assemble(&n, &pieces));
+                }
+            }
             i += 1;
             continue;
         }
@@ -1771,13 +1847,52 @@ fn cas_element_locant_yl(n: Normalized) -> Normalized {
             w += 1;
         }
         if w - w0 < 4 || !t[w0..w].ends_with("yl") || !matches!(b.get(w), Some(b'-' | b',' | b')' | b']')) {
-            i += 1;
-            continue;
+            // 置換基がさらにロカントや括弧を含む `N-1-oxa-9-azaspiro[5.5]undec-5-yl-`,
+            // `N-1,1'-bi(cyclopropyl)-1-yl-`: 括弧の外で最初の `yl` + 区切りまで
+            match cas_yl_extent(b, k0) {
+                Some(w) => {
+                    let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+                    return cas_element_locant_yl(assemble(&n, &pieces));
+                }
+                None => {
+                    i += 1;
+                    continue;
+                }
+            }
         }
         let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
         return cas_element_locant_yl(assemble(&n, &pieces));
     }
     n
+}
+
+/// `cas_element_locant_yl` の長い置換基の終わり (`yl` の次)。途中に別の元素ロカント
+/// (`-N-`) や空白があれば None。
+fn cas_yl_extent(b: &[u8], k0: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut w = k0;
+    while w < b.len() {
+        match b[w] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+            }
+            b' ' | b';' => return None,
+            b'-' if depth == 0 && w > k0 && b.get(w + 1).is_some_and(|c| c.is_ascii_uppercase()) => return None,
+            _ => {}
+        }
+        w += 1;
+        if depth == 0 && w - k0 >= 6 && b[w - 2..w] == *b"yl" && matches!(b.get(w), Some(b'-' | b',' | b')' | b']')) {
+            // 中身に英字の語と、少なくとも 1 つ内側のロカントか括弧
+            let inner = &b[k0..w];
+            let has_inner = inner.iter().skip_while(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')).any(|c| c.is_ascii_digit() || matches!(c, b'(' | b'['));
+            return has_inner.then_some(w);
+        }
+    }
+    None
 }
 
 /// アシル基の名前 (`alanyl`) から AA の行へ。

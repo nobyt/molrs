@@ -1751,8 +1751,9 @@ impl<'a> Parser<'a> {
             for (comp, p2) in self.fusion_prefix_name(p1, end) {
                 let benzo1 = m == 1 && matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
                 if benzo1 && self.lx.byte(p2) == Some(b'[') && !self.fusion_base(p2, end).is_empty() {
-                    // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
-                    let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![] }];
+                    // benzo[7]annulene, benzo[1,3]dioxole: 記述子なし。'*' は基本成分の最初の
+                    // 炭素どうしの周辺結合 (benzo[d][1,3]dioxole)
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![] }];
                     out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
                 }
                 if self.lx.byte(p2) != Some(b'[') {
