@@ -3604,8 +3604,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     ns.dedup();
                     ns.len() == k
                 };
+                // 既に記述子の付いた原子 (`(R)-N-((S)-1-...ethyl)-...sulfinamide` の (S) の炭素) は除く
+                let taken: Vec<usize> = f.stereo.iter().filter_map(|d| if let StereoDescriptor::Tetrahedral { atom, .. } = d { Some(*atom) } else { None }).collect();
                 let center = |i: usize| {
-                    distinct(i)
+                    !taken.contains(&i)
+                        && distinct(i)
                         // 水素化した環の原子 (`2,3-dihydro-1H-inden-1-amine` の 1) は sp3
                         && (!f.atoms[i].mancude || f.atoms[i].sat)
                         && deg(i) >= 3

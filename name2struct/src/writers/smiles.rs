@@ -324,6 +324,19 @@ fn shortest_path(c: &Component, from: usize, to: usize, skip: &[usize], avoid_ed
     None
 }
 
+/// 書いた @/@@ と自前の CIP 順位からの R/S。決められなければ None。
+fn own_label(c: &Component, cip: &super::cip::Cip, atom: usize, nbr: &NbrOrder, marks: &StereoMarks) -> Option<char> {
+    let order = &nbr[atom];
+    if order.len() != 4 || c.atoms[atom].hydrogens > 1 {
+        return None;
+    }
+    let cw = *marks.chiral.get(&atom)?;
+    let ranked = cip.rank_neighbors(atom, order)?;
+    let want = [ranked[3], ranked[0], ranked[1], ranked[2]];
+    let h = handedness(order, cw, &want)?;
+    Some(if h > 0 { 'R' } else { 'S' })
+}
+
 /// 環の cis/trans を満たすか (満たさなければ b を反転すればよい)。判定できなければ None。
 fn ring_relative_ok(c: &Component, a: usize, b: usize, cis: bool, nbr: &NbrOrder, marks: &StereoMarks) -> Option<bool> {
     let p = shortest_path(c, a, b, &[], true).or_else(|| shortest_path(c, a, b, &[], false))?;
@@ -425,8 +438,9 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                 }
             }
         }
-        let (smi, maps) = write_all(s, &marks);
+        let (smi, maps, nbrs) = write_all_full(s, &marks);
         let g = build_molecule_graph(&smi).map_err(|e| WriteError::Invalid(format!("{smi}: {e}")))?;
+        let cips: Vec<super::cip::Cip> = s.components.iter().map(super::cip::Cip::new).collect();
         let mut changed = false;
         let mut unmatched = vec![];
         for (ci, c) in s.components.iter().enumerate() {
@@ -435,6 +449,18 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                     StereoDescriptor::Tetrahedral { atom, cip, .. } => {
                         let Some(gi) = g.parser_to_graph.get(maps[ci][*atom]).copied().flatten() else { continue };
                         let want = cip.to_ascii_uppercase();
+                        // 自前の CIP (階層的な有向グラフ) で決まればそれを使う。R/S (大文字) だけ
+                        if cip.is_ascii_uppercase() {
+                            if let Some(mine) = own_label(c, &cips[ci], *atom, &nbrs[ci], &marks[ci]) {
+                                if mine != want {
+                                    if let Some(e) = marks[ci].chiral.get_mut(atom) {
+                                        *e = !*e;
+                                        changed = true;
+                                    }
+                                }
+                                continue;
+                            }
+                        }
                         match g.atoms[gi].chiral_tag {
                             Some(t) if t == want => {}
                             Some(_) => {

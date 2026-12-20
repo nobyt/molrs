@@ -3,6 +3,7 @@
 //! SMILES だけは内部表現から直接書く。正規 SMILES・molfile・InChI は
 //! その SMILES を molrs の分子グラフに読み直して molrs の機能で作る。
 
+mod cip;
 mod json;
 mod smiles;
 
