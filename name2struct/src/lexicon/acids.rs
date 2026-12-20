@@ -77,6 +77,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("isophthalic", "isophthalate", "isophthaloyl", Some("isophthalamide"), Some("isophthalonitrile"), Some("isophthalaldehyde"), "Cc1cc(C)ccc1", &[0, 4], "- 1 2 3 - 4 5 6", NOT_CAS),
     a("acrylic", "acrylate", "acryloyl", Some("acrylamide"), Some("acrylonitrile"), Some("acrylaldehyde"), "C=CC", &[2], "3 2 1", TRAD),
     a("methacrylic", "methacrylate", "methacryloyl", Some("methacrylamide"), Some("methacrylonitrile"), Some("methacrylaldehyde"), "C=C(C)C", &[3], "3 2 - 1", TRAD),
+    a("crotonic", "crotonate", "crotonoyl", Some("crotonamide"), Some("crotononitrile"), Some("crotonaldehyde"), "CC=CC", &[3], "4 3 2 1", TRAD),
     a("cinnamic", "cinnamate", "cinnamoyl", Some("cinnamamide"), Some("cinnamonitrile"), Some("cinnamaldehyde"), "c1(C=CC)ccccc1", &[3], "1 beta alpha - 2 3 4 5 6", TRAD),
     a("carbamic", "carbamate", "carbamoyl", None, None, None, "NC", &[1], "N -", ALL),
 ];

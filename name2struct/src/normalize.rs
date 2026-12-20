@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = trivial_phrases(n);
     n = paired_class_groups(n);
     n = spirobi(n);
+    n = vb_descriptor_spacing(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = glued_ester(n);
@@ -424,6 +425,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ylazo-", "yldiazenyl-", false, false, ""),
     (")azo)", ")diazenyl)", false, false, ""),
     ("carbamic chloride", "carbamoyl chloride", false, false, ""),
+    ("allene", "propadiene", true, false, ""),
+    ("thiophenoxide", "benzenethiolate", false, false, ""),
+    ("thiophenolate", "benzenethiolate", false, false, ""),
     (")azo]", ")diazenyl]", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("ine-1-oxide", "ine 1-oxide", false, false, ""),
@@ -699,6 +703,50 @@ fn trivial_phrases(n: Normalized) -> Normalized {
 }
 
 /// `9,9'-spirobi[fluorene]` → `spiro[fluorene-9,9'-fluorene]`。
+/// von Baeyer / スピロ記述子のまわりの空白・ハイフンと区切りのコンマ:
+/// `bicyclo [3.1.0] hexane`, `bicyclo-[4,2,0]octane`, `spiro [4.5]decane` → `bicyclo[3.1.0]hexane`。
+/// コンマを点にするのは数字 3 つ (bicyclo) か 2 つ (spiro) のときだけ (上付きのコンマと区別)。
+fn vb_descriptor_spacing(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut cands: Vec<usize> = Vec::new();
+    for kw in ["cyclo", "spiro"] {
+        let mut s = 0;
+        while let Some(k) = lo[s..].find(kw) {
+            cands.push(s + k + kw.len());
+            s += k + kw.len();
+        }
+    }
+    cands.sort_unstable();
+    for e in cands {
+        let mut o = e;
+        if matches!(b.get(o), Some(b' ' | b'-')) {
+            o += 1;
+        }
+        if b.get(o) != Some(&b'[') {
+            continue;
+        }
+        let Some(c) = t[o..].find(']').map(|x| x + o) else { continue };
+        let inner = &t[o + 1..c];
+        if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || x == b'.' || x == b',') {
+            continue;
+        }
+        let parts: Vec<&str> = inner.split(',').collect();
+        let comma_dots = !inner.contains('.') && (parts.len() == 3 || (parts.len() == 2 && lo[..e].ends_with("spiro")));
+        let space_after = b.get(c + 1) == Some(&b' ') && b.get(c + 2).is_some_and(|x| x.is_ascii_lowercase());
+        if o == e && !comma_dots && !space_after {
+            continue;
+        }
+        let new_inner = if comma_dots { inner.replace(',', ".") } else { inner.to_string() };
+        let lit = format!("[{new_inner}]");
+        let rest = if space_after { c + 2 } else { c + 1 };
+        let pieces = vec![Piece::Src(0..e), Piece::Lit(&lit, o), Piece::Src(rest..t.len())];
+        return vb_descriptor_spacing(assemble(&n, &pieces));
+    }
+    n
+}
+
 fn spirobi(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
@@ -1300,13 +1348,19 @@ const AA: &[(&str, &str, &str)] = &[
 /// (`di-tert-butyl`, `di-n-octyl`) を直す。
 fn alkyl_style_prefixes(n: Normalized) -> Normalized {
     let t = n.text.clone();
+    // `2-n-Butyl`, `N-t-Butyl`: 判定は小文字で
+    let lo = t.to_ascii_lowercase();
     let b = t.as_bytes();
     let boundary = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',' | b';');
     for i in 0..b.len() {
         if !boundary(i) {
             continue;
         }
-        let r = &t[i..];
+        let r = &lo[i..];
+        if r.len() > 1 && b[i].is_ascii_uppercase() && b[i + 1] == b'-' {
+            // `N-methyl` の N はロカント
+            continue;
+        }
         // 直鎖の n-
         // (アルキルの語幹 + yl/ane/oxy/ene/anol... のときだけ: `n-pentadecafluorooctanoyl` の n は N)
         const STEMS: &[&str] = &[

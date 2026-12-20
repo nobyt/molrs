@@ -110,6 +110,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["sulfonodiimidoyl"], "S(=N)=N", None, ALL, Plain),
     g(&["carbonyl"], "C=O", None, ALL, Plain),
     g(&["sulfo"], "S(=O)(=O)O", None, ALL, Plain),
+    g(&["borono"], "B(O)O", None, ALL, Plain),
     g(&["sulfamoyl"], "S(=O)(=O)N", Some("- - - N"), ALL, Plain),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),

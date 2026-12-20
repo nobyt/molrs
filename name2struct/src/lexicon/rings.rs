@@ -226,6 +226,10 @@ pub static RINGS: &[RingDef] = &[
     r("arsonium", "arsonium", "[As+]", "-", ALL),
     r("sulfonium", "sulfonium", "[S+]", "-", ALL),
     r("oxonium", "oxonium", "[O+]", "-", ALL),
+    r("selenonium", "selenonium", "[Se+]", "-", ALL),
+    r("telluronium", "telluronium", "[Te+]", "-", ALL),
+    r("stibonium", "stibonium", "[Sb+]", "-", ALL),
+    r("iodonium", "iodonium", "[I+]", "-", ALL),
     // ---- 無機・小分子 (語全体) ----
     RingDef { allow_suffix: false, ..r("water", "water", "O", "-", ALL) },
     RingDef { allow_suffix: false, ..r("thiophenol", "thiophenol", "Sc1ccccc1", "- 1 2 3 4 5 6", sets::TRADITIONAL) },

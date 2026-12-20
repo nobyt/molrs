@@ -180,6 +180,8 @@ pub enum ParentKind {
     SpiroRings { comps: Vec<SubstAst>, links: Vec<(Locant, Locant)> },
     /// モノスピロ `spiro[a.b]`。
     Spiro([u32; 2]),
+    /// 単環だけのポリスピロ `dispiro[4.2.4^8.2^5]` (項ごとに原子数と戻るスピロ原子、スピロ原子の数)。
+    PolySpiro { items: Vec<(u32, Option<u32>)>, k: u32 },
     /// 保持名の環・母体 (固定データ)。
     Ring(&'static RingDef),
     /// Hantzsch–Widman 名 (環員数, 飽和か, ヘテロ原子 (位置, 元素))。

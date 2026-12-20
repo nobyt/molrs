@@ -1672,6 +1672,17 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        for (k, w) in [(2u32, "dispiro["), (3, "trispiro["), (4, "tetraspiro["), (5, "pentaspiro[")] {
+            if self.lx.at(p, w) {
+                for (items, n, q) in self.lx.polyspiro_descriptor(p + w.len() - 1, end, k) {
+                    for (m, q2, legacy) in stems(q) {
+                        if m == n {
+                            out.push((ParentKind::PolySpiro { items: items.clone(), k }, q2, sp(legacy)));
+                        }
+                    }
+                }
+            }
+        }
         if self.lx.at(p, "spiro[") {
             if let Some((nums, q)) = self.lx.bracket_numbers(p + 5, end) {
                 if nums.len() == 2 {

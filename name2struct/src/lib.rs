@@ -46,8 +46,20 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if n.text.is_empty() {
         return Err(BuildError::Syntax("empty name".into()));
     }
-    let p = parser::Parser::new(&n.text);
-    let built = build::build(&p.parse())?;
+    // 末尾の成分比 `sulfate (2:1)`, `ethanedioate (1:3)`, `(1:1:1)`: 外して組み立て、成分の数が
+    // 比の項数と同じなら各成分の個数にする
+    let (body, ratio) = split_ratio(&n.text);
+    let p = parser::Parser::new(body);
+    let mut built = build::build(&p.parse())?;
+    if let Some(r) = ratio {
+        if r.len() == built.structure.components.len() {
+            for (c, k) in built.structure.components.iter_mut().zip(r) {
+                c.count = k;
+            }
+        } else if r.iter().any(|&k| k != 1) {
+            built.warnings.push(format!("ratio with {} terms for {} components ignored", r.len(), built.structure.components.len()));
+        }
+    }
     let mut features = detect::detect(&built.ast, &n.text);
     features.extend(built.features);
     let mut seen = std::collections::HashSet::new();
@@ -66,6 +78,18 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         dialects,
         warnings: built.warnings,
     })
+}
+
+/// `... sulfate (2:1)` → (`... sulfate`, [2, 1])。比は 2 項以上で各項 1..=9。
+fn split_ratio(t: &str) -> (&str, Option<Vec<u32>>) {
+    let Some(inner) = t.strip_suffix(')') else { return (t, None) };
+    let Some(k) = inner.rfind(" (") else { return (t, None) };
+    let terms: Vec<&str> = inner[k + 2..].split(':').collect();
+    if terms.len() < 2 || !terms.iter().all(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_digit() && *s != "0") {
+        return (t, None);
+    }
+    let body = t[..k].trim_end_matches(',');
+    (body, Some(terms.iter().map(|s| s.parse().unwrap_or(1)).collect()))
 }
 
 impl ParseResult {

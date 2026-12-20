@@ -378,6 +378,67 @@ impl<'a> Lexer<'a> {
         }
     }
 
+        /// 単環だけのポリスピロ `dispiro[4.2.4^8.2^5]` (上付きは `48`, `4~8~` とも書かれる)。
+    /// 項ごとに (原子数, 戻るスピロ原子) を読み、スピロ原子がちょうど `k` 個になる読みを
+    /// (項, 原子数の合計, ']' の次) で返す。
+    pub fn polyspiro_descriptor(&self, p: usize, end: usize, k: u32) -> Vec<PolySpiroDesc> {
+        let mut out = Vec::new();
+        if self.byte(p) != Some(b'[') {
+            return out;
+        }
+        let Some(close) = self.match_bracket(p, end) else { return out };
+        let mut alts: Vec<Vec<(u32, Option<u32>)>> = Vec::new();
+        for raw in self.s[p + 1..close].split('.') {
+            let mut v = Vec::new();
+            if let Some(m) = raw.find(['^', '~', '{', '(']) {
+                let sup: String = raw[m..].chars().filter(|c| c.is_ascii_digit()).collect();
+                match (raw[..m].parse::<u32>(), sup.parse::<u32>()) {
+                    (Ok(l), Ok(x)) => v.push((l, Some(x))),
+                    _ => return out,
+                }
+            } else {
+                if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
+                    return out;
+                }
+                if let Ok(l) = raw.parse::<u32>() {
+                    v.push((l, None));
+                }
+                for s in 1..raw.len() {
+                    let (l, x) = raw.split_at(s);
+                    if (l.len() > 1 && l.starts_with('0')) || x.starts_with('0') {
+                        continue;
+                    }
+                    if let (Ok(l), Ok(x)) = (l.parse::<u32>(), x.parse::<u32>()) {
+                        v.push((l, Some(x)));
+                    }
+                }
+            }
+            alts.push(v);
+        }
+        if alts.len() < 2 * k as usize || alts.len() > 2 * k as usize + 1 {
+            return out;
+        }
+        let mut idx = vec![0usize; alts.len()];
+        loop {
+            let items: Vec<(u32, Option<u32>)> = idx.iter().enumerate().map(|(i, &j)| alts[i][j]).collect();
+            if let Some(n) = polyspiro_check(&items, k) {
+                out.push((items, n, close + 1));
+            }
+            let mut w = 0;
+            loop {
+                if w == idx.len() {
+                    return out;
+                }
+                idx[w] += 1;
+                if idx[w] < alts[w].len() {
+                    break;
+                }
+                idx[w] = 0;
+                w += 1;
+            }
+        }
+    }
+
     pub fn bracket_numbers(&self, p: usize, end: usize) -> Option<(Vec<u32>, usize)> {
         if self.byte(p) != Some(b'[') {
             return None;
@@ -387,6 +448,79 @@ impl<'a> Lexer<'a> {
         let nums: Option<Vec<u32>> = inner.split('.').map(|x| x.parse().ok()).collect();
         Some((nums?, close + 1))
     }
+}
+
+/// ポリスピロの読み (項, 原子数, ']' の次)。
+pub type PolySpiroDesc = (Vec<(u32, Option<u32>)>, u32, usize);
+
+/// ポリスピロの項を順にたどる: 原子を番号順に置き、上付きのない項の後には新しいスピロ原子、
+/// 上付きの項の後はその番号のスピロ原子へ戻る。結合 (番号の組) と原子数を返す。
+pub fn polyspiro_bonds(items: &[(u32, Option<u32>)], k: u32) -> Option<(Vec<(u32, u32)>, u32)> {
+    let mut bonds: Vec<(u32, u32)> = Vec::new();
+    let mut spiros: Vec<u32> = Vec::new();
+    let mut next = 1u32;
+    let mut cur: Option<u32> = None;
+    let link = |bonds: &mut Vec<(u32, u32)>, a: u32, b: u32| -> bool {
+        if a == b || bonds.iter().any(|&(x, y)| (x, y) == (a, b) || (x, y) == (b, a)) {
+            return false;
+        }
+        bonds.push((a, b));
+        true
+    };
+    for (i, &(l, sup)) in items.iter().enumerate() {
+        for _ in 0..l {
+            if let Some(c) = cur {
+                link(&mut bonds, c, next);
+            }
+            cur = Some(next);
+            next += 1;
+        }
+        let c = cur?;
+        match sup {
+            Some(x) => {
+                if !spiros.contains(&x) || !link(&mut bonds, c, x) {
+                    return None;
+                }
+                cur = Some(x);
+            }
+            None if i + 1 == items.len() => {
+                // monospiro 形の最後の項: 最後のスピロ原子へ戻る
+                let s = *spiros.last()?;
+                if !link(&mut bonds, c, s) {
+                    return None;
+                }
+            }
+            None => {
+                if spiros.len() as u32 == k {
+                    return None;
+                }
+                link(&mut bonds, c, next);
+                spiros.push(next);
+                cur = Some(next);
+                next += 1;
+            }
+        }
+    }
+    if spiros.len() as u32 != k || (items.last()?.1.is_none() && k > 1) {
+        return None;
+    }
+    // 端の環を閉じる (1 と最初のスピロ原子)
+    if !link(&mut bonds, 1, spiros[0]) {
+        return None;
+    }
+    // 各スピロ原子は 4 本、その他は 2 本
+    let n = next - 1;
+    for a in 1..=n {
+        let d = bonds.iter().filter(|&&(x, y)| x == a || y == a).count();
+        if d != if spiros.contains(&a) { 4 } else { 2 } {
+            return None;
+        }
+    }
+    Some((bonds, n))
+}
+
+fn polyspiro_check(items: &[(u32, Option<u32>)], k: u32) -> Option<u32> {
+    polyspiro_bonds(items, k).map(|(_, n)| n)
 }
 
 #[cfg(test)]
@@ -402,6 +536,12 @@ mod tests {
         let lx = Lexer::new("N,N'-dimethyl");
         let (v, _) = lx.locant_list(0, 13).unwrap();
         assert_eq!(v.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["N", "N'"]);
+        // dispiro[4.2.4^8.2^5]: 上付きを平らに書いた `48`, `25` も同じ読みになる
+        let lx = Lexer::new("[4.2.48.25]");
+        let d = lx.polyspiro_descriptor(0, 11, 2);
+        assert_eq!(d.len(), 1);
+        assert_eq!(d[0].0, vec![(4, None), (2, None), (4, Some(8)), (2, Some(5))]);
+        assert_eq!(d[0].1, 14);
         let lx = Lexer::new("2H,4H-pyran");
         assert_eq!(lx.indicated_h(0, 11).unwrap().0.len(), 2);
     }

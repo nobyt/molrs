@@ -1351,6 +1351,19 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             bicyclo(*a, *b, *c)
         }
         ParentKind::Spiro([a, b]) => spiro(*a, *b),
+        ParentKind::PolySpiro { items, k } => {
+            let (bonds, n) = crate::parser::lexer::polyspiro_bonds(items, *k).ok_or_else(|| BuildError::Semantic("bad polyspiro descriptor".into()))?;
+            let mut f = Frag { next_scope: 1, ..Default::default() };
+            for i in 0..n {
+                let mut at = BAtom::new("C");
+                at.label = (i + 1).to_string();
+                f.add_atom(at);
+            }
+            for (a, b) in bonds {
+                f.add_bond((a - 1) as usize, (b - 1) as usize, 1);
+            }
+            f
+        }
         ParentKind::Assembly { comp, links } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
@@ -2819,24 +2832,37 @@ fn next_atom(f: &Frag, a: usize) -> Option<usize> {
 
 /// ロカントのない不飽和の始点 (既定位置の順、`reserved` の原子は使わない)。
 fn unsat_starts(f: &Frag, u: &UnsatAst, reserved: &[usize]) -> Vec<usize> {
-    let mut starts = Vec::new();
+    unsat_starts_in(f, u, reserved, false)
+}
+
+/// `cumulated`: 隣り合う不飽和が原子を共有してよい (`propadiene`, `butatriene`)。
+fn unsat_starts_in(f: &Frag, u: &UnsatAst, reserved: &[usize], cumulated: bool) -> Vec<usize> {
+    let mut starts: Vec<usize> = Vec::new();
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut used: Vec<usize> = reserved.to_vec();
     for a in default_order(f) {
         if starts.len() == u.mult as usize {
             break;
         }
         let Some(b) = next_atom(f, a) else { continue };
-        if used.contains(&a) || used.contains(&b) {
+        if cumulated {
+            if reserved.contains(&a) || reserved.contains(&b) {
+                continue;
+            }
+        } else if used.contains(&a) || used.contains(&b) {
             continue;
         }
         let Some(bi) = f.bond_index(a, b) else { continue };
         if f.bonds[bi].order != 1 || f.bonds[bi].mancude {
             continue;
         }
-        if f.free_valence(a) + 1 < u.order || f.free_valence(b) + 1 < u.order {
+        // 共有する原子は既に使った分だけ原子価が減る
+        let taken = |x: usize| pairs.iter().filter(|&&(p, q)| p == x || q == x).count() as u8 * (u.order - 1);
+        if f.free_valence(a) + 1 < u.order + taken(a) || f.free_valence(b) + 1 < u.order + taken(b) {
             continue;
         }
         starts.push(a);
+        pairs.push((a, b));
         used.push(a);
         used.push(b);
     }
@@ -2850,6 +2876,9 @@ fn apply_unsat(f: &mut Frag, u: &UnsatAst, reserved: &[usize], ctx: &mut Ctx) ->
         starts = unsat_starts(f, u, reserved);
         if starts.len() != u.mult as usize && !reserved.is_empty() {
             starts = unsat_starts(f, u, &[]);
+        }
+        if starts.len() != u.mult as usize && u.mult > 1 {
+            starts = unsat_starts_in(f, u, reserved, true);
         }
         if starts.len() != u.mult as usize {
             return Err(BuildError::Semantic("cannot place unsaturation".into()));
