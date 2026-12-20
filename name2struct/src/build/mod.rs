@@ -1898,12 +1898,14 @@ fn mancude_all(f: &mut Frag) {
 
 /// 骨格原子を置き換える (`azonia` は "N+" で陽イオン)。
 fn set_elem(a: &mut BAtom, el: &str) {
-    match el.strip_suffix('+') {
-        Some(e) => {
-            a.elem = e.to_string();
-            a.charge = 1;
-        }
-        None => a.elem = el.to_string(),
+    if let Some(e) = el.strip_suffix('+') {
+        a.elem = e.to_string();
+        a.charge = 1;
+    } else if let Some(e) = el.strip_suffix('-') {
+        a.elem = e.to_string();
+        a.charge = -1;
+    } else {
+        a.elem = el.to_string();
     }
 }
 

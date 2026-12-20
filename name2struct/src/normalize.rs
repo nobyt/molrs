@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = paired_class_groups(n);
     n = spirobi(n);
     n = vb_descriptor_spacing(n);
+    n = vb_old_superscripts(n);
     n = fusion_bracket_hyphens(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
@@ -786,6 +787,71 @@ fn vb_descriptor_spacing(n: Normalized) -> Normalized {
         let rest = if space_after { c + 2 } else { c + 1 };
         let pieces = vec![Piece::Src(0..e), Piece::Lit(&lit, o), Piece::Src(rest..t.len())];
         return vb_descriptor_spacing(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 上付きのない古い von Baeyer・スピロの書き方: `tricyclo[6.2.1.0,2,6]`, `tricyclo[4.4.0.0(4,9)]` →
+/// `0^2,6`。`dispiro[2.1.2.4]` (1979 SP-2: 末端環・中の環の片側・末端環・もう片側) →
+/// `dispiro[2.1.2^5.4^3]`。
+fn vb_old_superscripts(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for kw in ["cyclo[", "spiro["] {
+        let mut s = 0;
+        while let Some(k) = lo[s..].find(kw) {
+            let o = s + k + kw.len() - 1;
+            s = o + 1;
+            let Some(c) = t[o..].find(']').map(|x| x + o) else { continue };
+            let inner = &t[o + 1..c];
+            if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || matches!(x, b'.' | b',' | b'(' | b')')) {
+                continue;
+            }
+            let parts: Vec<&str> = inner.split('.').collect();
+            let num = |x: &str| -> Option<u32> { (!x.is_empty() && x.bytes().all(|b| b.is_ascii_digit())).then(|| x.parse().ok()).flatten() };
+            let new_inner = if kw == "spiro[" {
+                if !lo[..o].ends_with("dispiro") || parts.len() != 4 {
+                    continue;
+                }
+                let Some(v) = parts.iter().map(|p| num(p)).collect::<Option<Vec<u32>>>() else { continue };
+                // PubChem の上付きを詰めた形 `dispiro[4.2.48.25]` (= 4.2.4^8.2^5) はそのまま
+                let compact = |p: &str, sup: u32| p.len() > sup.to_string().len() && p.ends_with(&sup.to_string());
+                if compact(parts[2], v[0] + v[1] + 2) && compact(parts[3], v[0] + 1) {
+                    continue;
+                }
+                format!("{}.{}.{}^{}.{}^{}", v[0], v[1], v[2], v[0] + v[1] + 2, v[3], v[0] + 1)
+            } else {
+                if parts.len() < 4 {
+                    continue;
+                }
+                let mut changed = false;
+                let mut out: Vec<String> = parts[..3].iter().map(|x| x.to_string()).collect();
+                for p in &parts[3..] {
+                    let q: Vec<&str> = p.split(',').collect();
+                    if q.len() == 3 && q.iter().all(|x| num(x).is_some()) {
+                        out.push(format!("{}^{},{}", q[0], q[1], q[2]));
+                        changed = true;
+                    } else if let Some((a, rest)) = p.split_once('(') {
+                        let Some(inside) = rest.strip_suffix(')') else { break };
+                        let r: Vec<&str> = inside.split(',').collect();
+                        if num(a).is_none() || r.len() != 2 || r.iter().any(|x| num(x).is_none()) {
+                            break;
+                        }
+                        out.push(format!("{a}^{},{}", r[0], r[1]));
+                        changed = true;
+                    } else {
+                        out.push(p.to_string());
+                    }
+                }
+                if !changed || out.len() != parts.len() {
+                    continue;
+                }
+                out.join(".")
+            };
+            let lit = format!("[{new_inner}]");
+            let pieces = vec![Piece::Src(0..o), Piece::Lit(&lit, o), Piece::Src(c + 1..t.len())];
+            return vb_old_superscripts(assemble(&n, &pieces));
+        }
     }
     n
 }
