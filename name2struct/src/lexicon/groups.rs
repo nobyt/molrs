@@ -74,6 +74,8 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["thioxo"], "S", None, OLD_GIN, Spelling),
     g2(&["sulfanylidene"], "S", None, sets::IUPAC2013, Spelling),
     g2(&["imino"], "N", None, ALL, Plain),
+    // CAS・1979 の `hydrazono` (= hydrazinylidene)
+    g2(&["hydrazono"], "NN", None, sets::OLD, Spelling),
     g2(&["azanylidene"], "N", None, sets::IUPAC2013, Spelling),
     g(&["amino"], "N", Some("N"), ALL, Plain),
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
@@ -88,6 +90,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azido"], "N=[N+]=[N-]", None, ALL, Plain),
     g(&["sulfanyl"], "S", Some("S"), sets::MODERN, Spelling),
     g(&["mercapto"], "S", Some("S"), sets::OLD, Spelling),
+    g(&["phosphino"], "P", Some("P"), sets::OLD, Spelling),
     g(&["thio"], "S", Some("S"), sets::OLD, Spelling),
     g(&["thionitroso"], "N=S", None, ALL, Plain),
     // 脂肪族アルコールの慣用名の基

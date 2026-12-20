@@ -248,7 +248,8 @@ fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
         let n = nb(&p.comp, *o);
         let carboxylate = p.comp.atoms[*o].element == "O" && p.comp.atoms[*o].charge == -1 && n.len() == 1 && {
             let c = n[0].0;
-            p.comp.atoms[c].element == "C" && nb(&p.comp, c).iter().any(|&(x, ord)| ord == 2 && p.comp.atoms[x].element == "O")
+            // スルホナート (`Cyclohexanone, 3-(hydroxymethyl)-, p-toluenesulfonate`) もエステルにする
+            (p.comp.atoms[c].element == "C" || p.comp.atoms[c].element == "S") && nb(&p.comp, c).iter().any(|&(x, ord)| ord == 2 && p.comp.atoms[x].element == "O")
         };
         if !carboxylate {
             return false;
@@ -1704,7 +1705,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
             }
             // `diphenylphosphinoyl` = -P(=O)Ph2: 1 価の基でも P は 5 価
-            if def.names[0].starts_with("phosphino") {
+            if def.names[0].starts_with("phosphino") && def.names[0] != "phosphino" {
                 f.atoms[0].lambda = Some(5);
             }
             // PubChem `diethoxyphosphoryl` = -P(=O)(OEt)2: 置換基の接頭語が余った結合点を埋め、
