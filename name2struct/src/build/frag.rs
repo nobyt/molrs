@@ -626,6 +626,7 @@ pub fn shift_stereo(s: &StereoDescriptor, off: usize) -> StereoDescriptor {
             cip: *cip,
             cis_trans: cis_trans.clone(),
         },
+        StereoDescriptor::RingRelative { a, b, cis } => StereoDescriptor::RingRelative { a: a + off, b: b + off, cis: *cis },
         other => other.clone(),
     }
 }

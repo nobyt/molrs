@@ -281,6 +281,9 @@ fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
             for st in &an.stereo {
                 match st {
                     StereoDescriptor::Tetrahedral { atom, cip, mode } if map[*atom] != usize::MAX => comp.stereo.push(StereoDescriptor::Tetrahedral { atom: map[*atom], cip: *cip, mode: *mode }),
+                    StereoDescriptor::RingRelative { a, b, cis } if map[*a] != usize::MAX && map[*b] != usize::MAX => {
+                        comp.stereo.push(StereoDescriptor::RingRelative { a: map[*a], b: map[*b], cis: *cis })
+                    }
                     StereoDescriptor::DoubleBond { a, b, cip, cis_trans } if map[*a] != usize::MAX && map[*b] != usize::MAX => {
                         comp.stereo.push(StereoDescriptor::DoubleBond { a: map[*a], b: map[*b], cip: *cip, cis_trans: cis_trans.clone() })
                     }
@@ -3473,6 +3476,43 @@ fn sym_classes(f: &Frag) -> Vec<u64> {
     cls
 }
 
+/// 環の cis/trans の相手: 同じ環にある sp3 の原子で、環の外の重原子 1 つと H を持つものがちょうど 2 つ。
+fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
+    let n = f.atoms.len();
+    // 環の結合: その結合を除いても両端がつながっている
+    let connected_without = |x: usize, y: usize| {
+        let mut seen = vec![false; n];
+        let mut st = vec![x];
+        seen[x] = true;
+        while let Some(u) = st.pop() {
+            for v in f.neighbors(u) {
+                if (u == x && v == y) || (u == y && v == x) || seen[v] {
+                    continue;
+                }
+                if v == y {
+                    return true;
+                }
+                seen[v] = true;
+                st.push(v);
+            }
+        }
+        false
+    };
+    let ring_nb = |i: usize| -> Vec<usize> { f.neighbors(i).into_iter().filter(|&j| connected_without(i, j)).collect() };
+    let cands: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let a = &f.atoms[i];
+            if a.scope != 0 || (a.mancude && !a.sat) || f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) {
+                return false;
+            }
+            let rn = ring_nb(i);
+            rn.len() == 2 && f.neighbors(i).len() == 3
+        })
+        .collect();
+    let [a, b] = cands.as_slice() else { return None };
+    Some((*a, *b))
+}
+
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
@@ -3523,7 +3563,14 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                         cis_trans: if d.len() > 1 { Some(d.to_string()) } else { None },
                     });
                 }
-                None => f.stereo.push(unresolved("no stereogenic double bond")),
+                None => match ring_pair(f).filter(|_| atom.is_none() && (d == "cis" || d == "trans")) {
+                    // `trans-2-methylcyclohexanol`, CAS `Cyclohexanol, 2-(3-butenyl)-, trans-`: 環の 2 つの中心の相対配置
+                    Some((a, b)) => {
+                        ctx.feature(FeatureKind::StereoStyle(d.into()), st.span.clone(), DialectSet::ALL, "cis/trans on a ring: relative configuration");
+                        f.stereo.push(StereoDescriptor::RingRelative { a, b, cis: d == "cis" });
+                    }
+                    None => f.stereo.push(unresolved("no stereogenic double bond")),
+                },
             }
         }
         _ => {
@@ -3551,14 +3598,19 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     ns.dedup();
                     ns.len() == k
                 };
-                let ok = |i: usize| {
+                let center = |i: usize| {
                     distinct(i)
-                        && f.atoms[i].scope == 0
-                        && !f.atoms[i].mancude
+                        // 水素化した環の原子 (`2,3-dihydro-1H-inden-1-amine` の 1) は sp3
+                        && (!f.atoms[i].mancude || f.atoms[i].sat)
                         && deg(i) >= 3
                         && f.free_valence(i) <= 1
                         && (f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1) || matches!(f.atoms[i].elem.as_str(), "S" | "Se" | "P"))
                 };
+                // 母体の原子を先に。母体になければ、置換基の中のただ 1 つの炭素の中心
+                // (`tert-butyl (R)-6-(1-aminoethyl)-...carboxylate`)
+                let in_parent = (0..f.atoms.len()).any(|i| center(i) && f.atoms[i].scope == 0 && f.atoms[i].elem == "C");
+                let anywhere: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && f.atoms[i].elem == "C").collect();
+                let ok = |i: usize| center(i) && (f.atoms[i].scope == 0 || !in_parent && anywhere.len() == 1);
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
                 (0..f.atoms.len())
                     .find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4))

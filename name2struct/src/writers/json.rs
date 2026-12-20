@@ -64,6 +64,9 @@ pub fn to_json(name: &str, s: &Structure, features: &[DialectFeature], dialects:
                 StereoDescriptor::DoubleBond { a, b, cip, .. } => {
                     format!("{{\"type\":\"double_bond\",\"atoms\":[{a},{b}],\"cip\":\"{cip}\"}}")
                 }
+                StereoDescriptor::RingRelative { a, b, cis } => {
+                    format!("{{\"type\":\"ring_relative\",\"atoms\":[{a},{b}],\"cis\":{cis}}}")
+                }
                 StereoDescriptor::Unresolved { text, reason } => {
                     format!("{{\"type\":\"unresolved\",\"text\":{},\"reason\":{}}}", esc(text), esc(reason))
                 }

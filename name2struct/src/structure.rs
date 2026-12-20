@@ -74,6 +74,9 @@ pub enum StereoDescriptor {
     Tetrahedral { atom: usize, cip: char, mode: StereoMode },
     /// 二重結合。`cip` は 'E' / 'Z'。cis/trans は `cis_trans` に元の語を残す。
     DoubleBond { a: usize, b: usize, cip: char, cis_trans: Option<String> },
+    /// 環の 2 つの原子の置換基が同じ側 (cis) か反対側 (trans) か (`trans-2-methylcyclohexanol`)。
+    /// 相対配置 (どちらの鏡像かは決めない)。
+    RingRelative { a: usize, b: usize, cis: bool },
     /// 構造に割り当てられなかった記述子 (原文と理由)。
     Unresolved { text: String, reason: String },
 }

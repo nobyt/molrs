@@ -51,6 +51,10 @@ struct Writer<'a> {
     order: Vec<usize>,
     ring_digit: HashMap<usize, usize>,
     free_digits: Vec<usize>,
+    /// 木の親
+    parent: Vec<usize>,
+    /// SMILES に書いた隣の順 (None は角括弧の中の H)。@/@@ の向きを読むのに使う
+    nbr: Vec<Vec<Option<usize>>>,
 }
 
 impl<'a> Writer<'a> {
@@ -73,6 +77,8 @@ impl<'a> Writer<'a> {
             order: vec![usize::MAX; n],
             ring_digit: HashMap::new(),
             free_digits: (1..100).rev().collect(),
+            parent: vec![usize::MAX; n],
+            nbr: vec![vec![]; n],
         }
     }
 
@@ -90,6 +96,7 @@ impl<'a> Writer<'a> {
                 let b = self.c.bonds[via];
                 let p = if b.a == u { b.b } else { b.a };
                 self.children[p].push((u, via));
+                self.parent[u] = p;
                 tree_bond[u] = via;
             }
             let nb: Vec<(usize, usize)> = self.adj[u].clone();
@@ -167,6 +174,12 @@ impl<'a> Writer<'a> {
         self.next_pos += 1;
         let t = self.atom_text(u);
         self.out.push_str(&t);
+        if self.parent[u] != usize::MAX {
+            self.nbr[u].push(Some(self.parent[u]));
+        }
+        if self.c.atoms[u].hydrogens > 0 && t.starts_with('[') {
+            self.nbr[u].push(None);
+        }
         // 環閉じ
         let mut rbs = self.ring_bonds[u].clone();
         rbs.sort_by_key(|&bi| {
@@ -177,6 +190,7 @@ impl<'a> Writer<'a> {
         for bi in rbs {
             let b = self.c.bonds[bi];
             let v = if b.a == u { b.b } else { b.a };
+            self.nbr[u].push(Some(v));
             if self.order[v] > self.order[u] {
                 let d = self.free_digits.pop().unwrap_or(99);
                 let sym = self.bond_sym(bi, u);
@@ -191,6 +205,9 @@ impl<'a> Writer<'a> {
         }
         let kids = self.children[u].clone();
         let n = kids.len();
+        for &(v, _) in &kids {
+            self.nbr[u].push(Some(v));
+        }
         for (k, (v, bi)) in kids.into_iter().enumerate() {
             let sym = self.bond_sym(bi, u);
             if k + 1 < n {
@@ -205,7 +222,7 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn write(mut self) -> (String, Vec<usize>, usize) {
+    fn write_full(mut self) -> (String, Vec<usize>, usize, Vec<Vec<Option<usize>>>) {
         let mut counter = 0;
         let mut first = true;
         for root in 0..self.c.atoms.len() {
@@ -219,7 +236,7 @@ impl<'a> Writer<'a> {
             first = false;
             self.emit(root);
         }
-        (self.out, self.pos, self.next_pos)
+        (self.out, self.pos, self.next_pos, self.nbr)
     }
 }
 
@@ -233,20 +250,101 @@ fn digit(d: usize) -> String {
 
 /// 立体なしでよければ、成分を 1 回書くだけ。
 fn write_all(s: &Structure, marks: &[StereoMarks]) -> (String, Vec<Vec<usize>>) {
+    let (a, b, _) = write_all_full(s, marks);
+    (a, b)
+}
+
+type NbrOrder = Vec<Vec<Option<usize>>>;
+
+fn write_all_full(s: &Structure, marks: &[StereoMarks]) -> (String, Vec<Vec<usize>>, Vec<NbrOrder>) {
     let mut parts = Vec::new();
     let mut maps = Vec::new();
+    let mut nbrs = Vec::new();
     let mut next = 0;
     for (ci, c) in s.components.iter().enumerate() {
         for k in 0..c.count.max(1) {
-            let (smi, pos, nx) = Writer::new(c, &marks[ci], next).write();
+            let (smi, pos, nx, nb) = Writer::new(c, &marks[ci], next).write_full();
             next = nx;
             if k == 0 {
                 maps.push(pos);
+                nbrs.push(nb);
             }
             parts.push(smi);
         }
     }
-    (parts.join("."), maps)
+    (parts.join("."), maps, nbrs)
+}
+
+/// 書いた @/@@ の向き: 隣を `want` の順に並べたときの手 (+1 / -1)。
+fn handedness(order: &[Option<usize>], cw: bool, want: &[Option<usize>; 4]) -> Option<i32> {
+    if order.len() != 4 {
+        return None;
+    }
+    let idx: Vec<usize> = want.iter().map(|w| order.iter().position(|o| o == w)).collect::<Option<_>>()?;
+    let mut inv = 0;
+    for i in 0..4 {
+        for j in i + 1..4 {
+            if idx[i] > idx[j] {
+                inv += 1;
+            }
+        }
+    }
+    let base = if cw { -1 } else { 1 };
+    Some(if inv % 2 == 0 { base } else { -base })
+}
+
+/// 成分の中の最短経路 (`skip` の原子と、直接の結合 a-b (avoid_edge) を通らない)。
+fn shortest_path(c: &Component, from: usize, to: usize, skip: &[usize], avoid_edge: bool) -> Option<Vec<usize>> {
+    let n = c.atoms.len();
+    let mut prev = vec![usize::MAX; n];
+    let mut seen = vec![false; n];
+    seen[from] = true;
+    let mut q = std::collections::VecDeque::from([from]);
+    while let Some(u) = q.pop_front() {
+        if u == to {
+            let mut p = vec![to];
+            let mut x = to;
+            while x != from {
+                x = prev[x];
+                p.push(x);
+            }
+            p.reverse();
+            return Some(p);
+        }
+        for b in &c.bonds {
+            let v = if b.a == u { b.b } else if b.b == u { b.a } else { continue };
+            if seen[v] || skip.contains(&v) || (avoid_edge && ((u == from && v == to) || (u == to && v == from))) {
+                continue;
+            }
+            seen[v] = true;
+            prev[v] = u;
+            q.push_back(v);
+        }
+    }
+    None
+}
+
+/// 環の cis/trans を満たすか (満たさなければ b を反転すればよい)。判定できなければ None。
+fn ring_relative_ok(c: &Component, a: usize, b: usize, cis: bool, nbr: &NbrOrder, marks: &StereoMarks) -> Option<bool> {
+    let p = shortest_path(c, a, b, &[], true).or_else(|| shortest_path(c, a, b, &[], false))?;
+    let interior: Vec<usize> = p[1..p.len() - 1].to_vec();
+    let q = shortest_path(c, b, a, &interior, p.len() == 2)?;
+    if q.len() < 2 || p.len() < 2 {
+        return None;
+    }
+    let (prev_a, next_a) = (q[q.len() - 2], p[1]);
+    let (prev_b, next_b) = (p[p.len() - 2], q[1]);
+    let side = |x: usize, pv: usize, nx: usize| -> Option<i32> {
+        let others: Vec<Option<usize>> = nbr[x].iter().copied().filter(|o| *o != Some(pv) && *o != Some(nx)).collect();
+        // 重原子の置換基 + H
+        let (s, other) = match others.as_slice() {
+            [Some(s), None] | [None, Some(s)] => (Some(*s), None),
+            _ => return None,
+        };
+        handedness(&nbr[x], *marks.chiral.get(&x)?, &[Some(pv), Some(nx), s, other])
+    };
+    let (ha, hb) = (side(a, prev_a, next_a)?, side(b, prev_b, next_b)?);
+    Some((ha == hb) == cis)
 }
 
 /// 内部表現を SMILES にする。立体が表せなかったものは warnings に入る。
@@ -291,6 +389,12 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                     marks[ci].dir.entry(bb).or_insert(false);
                     fb.push(Some(flip));
                 }
+                StereoDescriptor::RingRelative { a, b, .. } => {
+                    warnings.push("ring cis/trans (relative configuration) written as absolute".into());
+                    marks[ci].chiral.entry(*a).or_insert(false);
+                    marks[ci].chiral.entry(*b).or_insert(false);
+                    fb.push(None);
+                }
                 StereoDescriptor::Unresolved { text, reason } => {
                     warnings.push(format!("stereo descriptor {text} not applied: {reason}"));
                     fb.push(None);
@@ -304,6 +408,19 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
         return Ok((write_all(s, &marks).0, warnings));
     }
     for _ in 0..12 {
+        // 環の cis/trans: CIP によらず、書いた @/@@ の向きで b を合わせる
+        let (_, _, nbrs) = write_all_full(s, &marks);
+        for (ci, c) in s.components.iter().enumerate() {
+            for d in &c.stereo {
+                if let StereoDescriptor::RingRelative { a, b, cis } = d {
+                    if ring_relative_ok(c, *a, *b, *cis, &nbrs[ci], &marks[ci]) == Some(false) {
+                        if let Some(e) = marks[ci].chiral.get_mut(b) {
+                            *e = !*e;
+                        }
+                    }
+                }
+            }
+        }
         let (smi, maps) = write_all(s, &marks);
         let g = build_molecule_graph(&smi).map_err(|e| WriteError::Invalid(format!("{smi}: {e}")))?;
         let mut changed = false;
