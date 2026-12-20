@@ -147,6 +147,7 @@ pub static RINGS: &[RingDef] = &[
     r("arsane", "arsan", "[As]", "-", sets::MODERN),
     r("arsine", "arsin", "[As]", "-", sets::OLD),
     r("stibane", "stiban", "[Sb]", "-", ALL),
+    r("stibine", "stibin", "[Sb]", "-", sets::OLD),
     r("bismuthane", "bismuthan", "[Bi]", "-", ALL),
     // 有機金属: `dimethylmercury`, `chloro(methyl)mercury`, `diethylzinc`
     RingDef { allow_suffix: false, ..r("mercury", "mercury", "[Hg]", "-", ALL) },

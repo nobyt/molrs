@@ -2178,9 +2178,20 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 多位置の母体では、ロカントのない接頭語が既定位置に黙って付くので入れ子の読みを先にする。
     // `benzylamine` の amine を母体にした旧形式では兄弟の並び (`N-methylbenzylamine`)。
     // CAS `Silane, dimethyl(4-cyanophenoxy)butoxy-`: 単核の母体の置換基が 4 つなら全部その原子に付く
+    // (`Stibine, bis(pentafluorophenyl)phenyl-`, `Phosphonium, triphenylpropyl-` も同じ: 接頭語の数が中心の原子価に等しい)
+    let mono_valence = |d: &crate::lexicon::RingDef| -> Option<u32> {
+        if d.labels != "-" {
+            return None;
+        }
+        Some(match d.smiles {
+            "B" | "P" | "[As]" | "[Sb]" | "[Bi]" => 3,
+            "[Si]" | "[Ge]" | "[Sn]" | "[Pb]" | "[N+]" | "[P+]" | "[As+]" | "[Sb+]" => 4,
+            // `...methyl-[...]oxidanium` (2013 の名前) は入れ子のまま
+            _ => return None,
+        })
+    };
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
-        || matches!(s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane"))
-            && s.prefixes.iter().map(|p| p.mult).sum::<u32>() == 4;
+        || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()));
     if plain_first {
         match build_subst_plain(s, ctx) {
             Ok(f) => return Ok(f),
@@ -2454,6 +2465,18 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && ps[c].locants.is_empty()
             && (plain_chain(&ps[c - 1]) && aryl_group(&ps[c]) || benzylic(&ps[c - 1]) && plain_chain(&ps[c]))
         {
+            continue;
+        }
+        // `3-[(2-hydroxyethyl)phenylamino]`, `[(isopropylamino)phenylmethyl]`: 括弧の接頭語 + ロカントのない phenyl +
+        // N の基・鎖の基は、括弧の接頭語も兄弟 (OPSIN と PubChem。CAS は接頭語を並べるだけ)
+        let chain_yl = matches!(s.parent.kind, ParentKind::Chain(_)) && s.is_substituent();
+        let plain_phenyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty());
+        if (n_carrier || chain_yl) && c == ps.len() - 1 && bracketed && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && plain_phenyl(&ps[c]) {
+            continue;
+        }
+        // `2-(acetylmethylamino)`, `(benzoylmethylamino)`: アシルを methyl に入れ子にしない (N-アシル-N-メチル。OPSIN と同じ)
+        let acyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl)) && x.prefixes.is_empty());
+        if n_carrier && c == ps.len() - 1 && !bracketed && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && acyl(&ps[c - 1]) && plain_chain(&ps[c]) {
             continue;
         }
         // `N,N-dimethylmethoxyacetamide`: 元素のロカント (N, O, S) の付いた接頭語は、その元素を持たない
