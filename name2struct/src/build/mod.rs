@@ -2565,8 +2565,11 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // 置換基 `2-propenyl` (CAS, 1979) は prop-2-en-1-yl: 結合点は 1 位で、前のロカントは不飽和のもの
         // `2-propenoic acid`, `9-octadecenoic acid` (CAS): 末端の接尾語 (oic acid, al, nitrile) は 1 位なので
         // 前のロカントは不飽和のもの
-        let yl_chain = matches!(s.parent.kind, ParentKind::Chain(_))
+        // `2-butenol`, `3-tetradecenol`, `2-cyclohexenol` (OPSIN と同じ): 不飽和にロカントがなければ
+        // 前のロカントは不飽和のもの (but-2-en-1-ol)。接尾語は最小の位置
+        let yl_chain = (matches!(s.parent.kind, ParentKind::Chain(_))
             && suffixes.iter().all(|x| x.def.attach_order.is_some() || (x.def.mode == SufMode::Terminal && x.locants.is_empty()))
+            || suffixes.iter().all(|x| x.def.charge == 0 && x.mult == 1 && x.locants.is_empty()) && !suffixes.is_empty())
             && unsat.iter().any(|u| u.locants.is_empty() && u.mult == n);
         if yl_chain {
             if let Some(u) = unsat.iter_mut().find(|u| u.locants.is_empty() && u.mult == n) {
@@ -2739,6 +2742,37 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 不飽和。ロカントのない ene は、二重結合を使う接尾語の原子を避ける
     // (`propenoyl` = prop-2-enoyl, `cyclopentadien-1-ylidene` = cyclopenta-2,4-dien-1-ylidene)
     let mut reserved: Vec<usize> = Vec::new();
+    // 位置のないケトン (`butanone`, `hexenone`) は鎖の末端でない炭素に置く: 末端の炭素ではアルデヒドになる。
+    // 位置付きの接頭語の付く炭素は末端と見なさない (`1-phenylpropenone` = 1-phenylprop-2-en-1-one)
+    let pre_atoms: Vec<usize> = s.prefixes.iter().flat_map(|p| p.locants.iter()).filter_map(|l| atom_at(&f, l).ok()).collect();
+    // 位置の決まった不飽和の原子 (`2-pentenone` の 2,3) にはケトンを置けない
+    let unsat_atoms: Vec<usize> = unsat
+        .iter()
+        .flat_map(|u| u.locants.iter())
+        .filter_map(|l| atom_at(&f, l).ok())
+        .flat_map(|a| {
+            let next = f.atoms[a].label.parse::<u32>().ok().map(|k| (k + 1).to_string());
+            let mut v = vec![a];
+            v.extend(f.neighbors(a).into_iter().filter(|&b| next.as_deref() == Some(f.atoms[b].label.as_str())));
+            v
+        })
+        .collect();
+    for sx in suffixes.iter_mut() {
+        if !sx.locants.is_empty() || !matches!(sx.def.names[0], "one" | "thione" | "selone") || !sx.added_h.is_empty() {
+            continue;
+        }
+        // 鎖 (3 炭素以上) の母体だけ。ethanone/ethenone は 1 位のまま
+        if !matches!(s.parent.kind, ParentKind::Chain(n) if n >= 3) {
+            continue;
+        }
+        let order = default_order(&f);
+        let inner = |a: usize| pre_atoms.contains(&a) || f.neighbors(a).iter().filter(|&&b| f.atoms[b].scope == f.atoms[a].scope).count() > 1;
+        let picks: Vec<usize> = order.iter().copied().filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].elem == "C" && !f.atoms[a].label.is_empty() && inner(a) && !unsat_atoms.contains(&a) && f.free_valence_strict(a) >= 2).take(sx.mult as usize).collect();
+        let terminal_first = order.iter().copied().find(|&a| f.atoms[a].scope == 0 && f.free_valence_strict(a) >= 2).is_some_and(|a| !inner(a));
+        if terminal_first && picks.len() == sx.mult as usize {
+            sx.locants = picks.iter().map(|&a| Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }).collect();
+        }
+    }
     for sx in &suffixes {
         // `propenol` は prop-1-en-1-ol のまま (OPSIN と同じ)。二重結合を使う接尾語だけ避ける
         if sx.def.mode == SufMode::AddGroup || (sx.def.groups.iter().all(|g| g.1 < 2) && sx.def.attach_order.unwrap_or(0) < 2) {
