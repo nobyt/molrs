@@ -62,6 +62,9 @@ struct Ctx {
     warnings: Vec<String>,
     /// `pyridine 1-oxide` の oxide: 次に仕上げる断片に Kekulé 化の前に付ける。
     pending_oxides: Option<(u32, Vec<Locant>)>,
+    /// 括弧なしの入れ子でロカントを外へ移した読みを組み立て中 (`1-methoxyethoxybenzene`):
+    /// ロカントのない接頭語を鎖の末端に付ける規則 ([`omega_site`]) を使わない
+    no_omega: bool,
 }
 
 impl Ctx {
@@ -1362,6 +1365,53 @@ fn fusion_label(l: &str) -> bool {
 }
 
 /// 既定位置を 1 つ選ぶ。
+/// 鎖の基 (`propyl`, `vinyl`, `allyl`) の、ロカントのない唯一の接頭語を付ける末端の原子。
+fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<usize> {
+    if s.prefixes.len() != 1 || !s.prefixes[0].locants.is_empty() || f.attach.len() != 1 {
+        return None;
+    }
+    let chain_parent = match &s.parent.kind {
+        ParentKind::Chain(n) => {
+            *n >= 2 && s.parent.unsat.iter().all(|u| u.locants.is_empty()) && s.suffixes.len() == 1 && s.suffixes[0].def.names == ["yl"] && s.suffixes[0].locants.iter().all(|l| l.text == "1")
+        }
+        ParentKind::Group(g) => matches!(g.names[0], "vinyl" | "ethenyl" | "allyl" | "propargyl") && s.suffixes.is_empty(),
+        _ => false,
+    };
+    if !chain_parent {
+        return None;
+    }
+    // アルキルを鎖に付けると長い鎖になるだけ (`methylbutyl` は OPSIN でも曖昧): 使わない
+    if matches!(sub_ast.parent.kind, ParentKind::Chain(_)) && sub_ast.prefixes.is_empty() && sub_ast.suffixes.len() == 1 && sub_ast.suffixes[0].def.names == ["yl"] {
+        return None;
+    }
+    // 内側にロカントがあれば (`1-phenylmethoxyundecyl` の 1-phenyl)、それは外の鎖のものかもしれない
+    fn has_locants(x: &SubstAst) -> bool {
+        x.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text == "1") || matches!(&p.body, PrefixBody::Subst(y) if has_locants(y)))
+    }
+    if has_locants(sub_ast) {
+        return None;
+    }
+    let start = f.attach[0].0;
+    let mut dist = vec![usize::MAX; f.atoms.len()];
+    dist[start] = 0;
+    let mut q = std::collections::VecDeque::from([start]);
+    while let Some(a) = q.pop_front() {
+        for n in f.neighbors(a) {
+            if f.atoms[n].scope == 0 && f.atoms[n].elem == "C" && dist[n] == usize::MAX {
+                dist[n] = dist[a] + 1;
+                q.push_back(n);
+            }
+        }
+    }
+    let far = (0..f.atoms.len()).filter(|&a| dist[a] != usize::MAX).map(|a| dist[a]).max()?;
+    if far == 0 {
+        return None;
+    }
+    let ends: Vec<usize> = (0..f.atoms.len()).filter(|&a| dist[a] == far).collect();
+    let [t] = ends.as_slice() else { return None };
+    (f.free_valence_strict(*t) >= need).then_some(*t)
+}
+
 fn pick_default(f: &Frag, need: u8) -> Option<usize> {
     pick_default_excluding_impl(f, need, &[])
 }
@@ -2083,9 +2133,13 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
     }
-    let tail: Option<&SubstAst> = if plain_first { None } else { Some(s) };
-    for v in variants.iter().chain(tail) {
-        match build_subst_plain(v, ctx) {
+    let tail: Option<(&SubstAst, bool)> = if plain_first { None } else { Some((s, false)) };
+    let outer = ctx.no_omega;
+    for (v, moved) in variants.iter().map(|(v, m)| (v, *m)).chain(tail) {
+        ctx.no_omega = outer || moved;
+        let r = build_subst_plain(v, ctx);
+        ctx.no_omega = outer;
+        match r {
             Ok(f) => {
                 if !std::ptr::eq(v, s) {
                     ctx.feature(
@@ -2270,7 +2324,7 @@ fn innermost(pre: &mut PrefixAst) -> &mut SubstAst {
 /// 括弧なしの入れ子の読み替え候補。carrier c ごとに、直前の接頭語の連なり (長さ 1 から) を
 /// c の一番内側へ入れる。連なりのロカントを c の内側に残す読み (B) と、
 /// 先頭のロカントをまとめた接頭語に移す読み (A) を両方作る。
-fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
+fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let ps = &s.prefixes;
     let joined = |i: usize| ps[i].span.end == ps[i + 1].span.start;
     let linked = |i: usize| joined(i) || (ps[i].span.end + 1 == ps[i + 1].span.start && !ps[i + 1].locants.is_empty());
@@ -2468,7 +2522,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
             }
             let mut v = s.clone();
             v.prefixes = np;
-            out.push(v);
+            let moved = (0..sites.len()).any(|w| choices[w][idx[w]].0 != 0 && choices[w][idx[w]].1 != 0 && !ps[sites[w].0 - choices[w][idx[w]].0].locants.is_empty());
+            out.push((v, moved));
             if out.len() >= 24 {
                 break 'outer;
             }
@@ -2761,7 +2816,13 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
             }
         }
-        let sub = build_subst(sub_ast, ctx)?;
+        // `1-fluoropropoxycyclohexane` (PubChem): 括弧のない入れ子の接頭語の前のロカントは
+        // 内側の接頭語のものかもしれない。その中では末端に付ける規則を使わない
+        let outer_omega = ctx.no_omega;
+        ctx.no_omega = outer_omega || (!pre.locants.is_empty() && sub_ast.span.end == pre.span.end);
+        let sub = build_subst(sub_ast, ctx);
+        ctx.no_omega = outer_omega;
+        let sub = sub?;
         if sub.attach.is_empty() {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
         }
@@ -2792,6 +2853,16 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     DialectSet::ALL,
                     "substituent locant omitted; lowest position used",
                 );
+            }
+            // `chloropropyl`, `hydroxyethyl`, `phenoxyvinyl`, `chloroallyl` (OPSIN/PubChem と同じ):
+            // 鎖の基にロカントのない接頭語が 1 種類だけなら、結合点から一番遠い末端に付ける
+            // 括弧なしの入れ子でロカントを外へ移した読み (`1-methoxyethoxybenzene`) では使わない:
+            // PubChem ではそのロカントは内側の接頭語のもの
+            if let Some(t) = omega_site(s, sub_ast, &f, need.saturating_mul(pre.mult.min(255) as u8)).filter(|_| !ctx.no_omega) {
+                for _ in 0..pre.mult {
+                    f.attach_sub(t, &sub)?;
+                }
+                continue;
             }
             for _ in 0..pre.mult {
                 let a = pick_default(&f, need).ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
