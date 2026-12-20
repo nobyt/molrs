@@ -287,6 +287,8 @@ impl SubstAst {
             ParentKind::Group(_) => true,
             ParentKind::Acid(_, f) => f.is_substituent(),
             ParentKind::Multiplied { unit, .. } => unit.is_substituent(),
+            // CAS `1-pyrrolidineacetyl chloride`: 接合名の鎖がアシル
+            ParentKind::Conjunctive { chain, .. } if matches!(chain.kind, ParentKind::Acid(_, f) if f.is_substituent()) => true,
             _ => self.suffixes.iter().any(|s| s.def.attach_order.is_some()),
         }
     }

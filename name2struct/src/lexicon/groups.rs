@@ -189,6 +189,7 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["methylene"], "C", None, sets::OLD, MethyleneYlidene),
     g(&["anilino"], "Nc1ccccc1", Some("N 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
     g(&["morpholino"], "N1CCOCC1", Some("4 3 2 1 6 5"), sets::OLD, Retained),
+    g(&["thiomorpholino"], "N1CCSCC1", Some("4 3 2 1 6 5"), sets::OLD, Retained),
     g(&["piperazino"], "N1CCNCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["pyrrolidino"], "N1CCCC1", Some("1 2 3 4 5"), sets::OLD, Retained),
     g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1 2 3 4 5 6"), sets::OLD, Retained),

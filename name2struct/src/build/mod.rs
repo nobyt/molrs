@@ -1081,7 +1081,14 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
 fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
     let mut targets: Vec<usize> = Vec::new();
     if locants.is_empty() {
-        for i in default_order(f) {
+        // `N-ethyl-N-methylpyridin-3-amine oxide`: 第三級アミンの N を環の N より先に (OPSIN・PubChem と同じ)
+        let tertiary = |i: usize| {
+            let a = &f.atoms[i];
+            a.elem == "N" && a.charge == 0 && !a.mancude && f.neighbors(i).len() == 3 && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
+        };
+        let mut order: Vec<usize> = default_order(f).into_iter().filter(|&i| tertiary(i)).collect();
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i)));
+        for i in order {
             if targets.len() == mult as usize {
                 break;
             }
