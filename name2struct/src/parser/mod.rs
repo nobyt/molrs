@@ -1998,7 +1998,18 @@ fn flat_style_compound(s: &SubstAst) -> usize {
                     && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if i.span.end == x.prefixes[0].span.end && {
                         let carrier = SubstAst { prefixes: vec![], ..(**x).clone() };
                         plain_chain(i) && (plain_chain(&carrier) || group(&carrier, &["phenyl", "methoxy", "ethoxy"])) || group(i, &["benzyl", "phenethyl"]) && plain_chain(&carrier)
-                    });
+                    })
+                    // `chlorophenylethyl acetate`, `aminophenylethyl ketone`: 鎖の基の唯一の接頭語のロカントのない
+                    // phenyl にロカントのない接頭語を入れ子にした読み。OPSIN/PubChem は兄弟 (2-chloro-2-phenylethyl)
+                    || s.prefixes.len() == 1
+                        && p.locants.is_empty()
+                        && matches!(s.parent.kind, ParentKind::Chain(_))
+                        && s.suffixes.iter().any(|x| x.def.names == ["yl"])
+                        && x.span.end == p.span.end
+                        && x.prefixes.len() == 1
+                        && x.prefixes[0].locants.is_empty()
+                        && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl")
+                        && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if i.span.end == x.prefixes[0].span.end);
                 usize::from(own) + flat_style_compound(x)
             }
             _ => 0,

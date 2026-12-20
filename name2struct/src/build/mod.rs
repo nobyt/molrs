@@ -1002,6 +1002,19 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                     yls.push(build_subst(&b, ctx)?);
                     continue;
                 }
+                // `isopropylcyclohexyl ether`, `methylethyl ketone`, `phenylethyl ketone`, `chloroethylphenyl ether`
+                // (OPSIN/PubChem と同じ): 1 語で、ロカントのない炭素の基 1 つ + 基なら、2 つの基
+                if head.len() == 1 && need == 2 && cmult == 1 {
+                    if let Some((a, b)) = split_two_groups(s) {
+                        let (fa, fb) = (build_subst(&a, ctx)?, build_subst(&b, ctx)?);
+                        let carbon = |f: &Frag| f.attach.len() == 1 && f.attach[0].1 == 1 && f.atoms[f.attach[0].0].elem == "C";
+                        if carbon(&fa) && carbon(&fb) {
+                            yls.push(fa);
+                            yls.push(fb);
+                            continue;
+                        }
+                    }
+                }
                 let f = build_subst(s, ctx)?;
                 for _ in 0..s.word_mult {
                     yls.push(f.clone());
@@ -1367,7 +1380,13 @@ fn fusion_label(l: &str) -> bool {
 /// 既定位置を 1 つ選ぶ。
 /// 鎖の基 (`propyl`, `vinyl`, `allyl`) の、ロカントのない唯一の接頭語を付ける末端の原子。
 fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<usize> {
-    if s.prefixes.len() != 1 || !s.prefixes[0].locants.is_empty() || f.attach.len() != 1 {
+    // 接頭語は全部ロカントなし (`aminophenylethyl` は 2-amino-2-phenylethyl: OPSIN/PubChem と同じ)
+    if s.prefixes.is_empty() || s.prefixes.iter().any(|p| !p.locants.is_empty() || !matches!(p.body, PrefixBody::Subst(_))) || f.attach.len() != 1 {
+        return None;
+    }
+    let plain_alkyl = |x: &SubstAst| matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"];
+    // (`dimethylallyl` = 3,3-dimethylallyl は OPSIN/PubChem と同じく末端に)
+    if matches!(s.parent.kind, ParentKind::Chain(_)) && s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Subst(x) if plain_alkyl(x))) {
         return None;
     }
     let chain_parent = match &s.parent.kind {
@@ -1380,10 +1399,8 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     if !chain_parent {
         return None;
     }
-    // アルキルを鎖に付けると長い鎖になるだけ (`methylbutyl` は OPSIN でも曖昧): 使わない
-    if matches!(sub_ast.parent.kind, ParentKind::Chain(_)) && sub_ast.prefixes.is_empty() && sub_ast.suffixes.len() == 1 && sub_ast.suffixes[0].def.names == ["yl"] {
-        return None;
-    }
+    // アルキルを鎖に付けると長い鎖になるだけ (`methylbutyl` は OPSIN でも曖昧): 使わない (上で除いた)
+    let _ = sub_ast;
     // 内側にロカントがあれば (`1-phenylmethoxyundecyl` の 1-phenyl)、それは外の鎖のものかもしれない
     fn has_locants(x: &SubstAst) -> bool {
         x.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text == "1") || matches!(&p.body, PrefixBody::Subst(y) if has_locants(y)))
@@ -1391,6 +1408,16 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     if has_locants(sub_ast) {
         return None;
     }
+    // 全部の接頭語が末端に入ること (入らなければ全部を最小の位置に: `difluorodiazoethyl` = 2-diazo-1,1-difluoroethyl)
+    let total: u32 = s
+        .prefixes
+        .iter()
+        .map(|p| {
+            let two = matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxo" | "imino" | "diazo" | "thioxo" | "hydroxyimino" | "methylidene" | "methylene" | "hydrazono" | "hydrazinylidene" | "selenoxo" | "nitrilo"))
+                || x.suffixes.iter().any(|y| y.def.names.iter().any(|n| n.ends_with("ylidene"))));
+            p.mult * if two { 2 } else { 1 }
+        })
+        .sum();
     let start = f.attach[0].0;
     let mut dist = vec![usize::MAX; f.atoms.len()];
     dist[start] = 0;
@@ -1409,7 +1436,33 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     }
     let ends: Vec<usize> = (0..f.atoms.len()).filter(|&a| dist[a] == far).collect();
     let [t] = ends.as_slice() else { return None };
-    (f.free_valence_strict(*t) >= need).then_some(*t)
+    // 末端の H の数 (最初の接頭語を付ける前の数で比べる: 付けた後は need だけ見る)
+    let placed = f.neighbors(*t).iter().filter(|&&n| f.atoms[n].scope != 0).count() as u32;
+    (f.free_valence_strict(*t) >= need && u32::from(f.free_valence_strict(*t)) + placed >= total).then_some(*t)
+}
+
+/// 官能種類名の 1 語 `isopropylcyclohexyl` を isopropyl と cyclohexyl に分ける。
+/// 接頭語がロカントも倍数もない置換基 1 つだけのとき。
+fn split_two_groups(s: &SubstAst) -> Option<(SubstAst, SubstAst)> {
+    if s.word_mult != 1 || s.front_locants.is_some() || s.prefixes.len() != 1 || !s.parent.unsat.iter().all(|u| u.locants.is_empty()) {
+        return None;
+    }
+    let p = &s.prefixes[0];
+    if !p.locants.is_empty() || p.mult != 1 {
+        return None;
+    }
+    let PrefixBody::Subst(x) = &p.body else { return None };
+    if !x.is_substituent() || x.suffixes.iter().any(|y| y.def.names.iter().any(|n| n.ends_with("ylidene") || n.ends_with("diyl"))) {
+        return None;
+    }
+    // `nitrophenylbenzyl ether` は分けない (OPSIN は曖昧、PubChem は α-nitro-α-phenylbenzyl)
+    if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.iter().any(|q| q.locants.is_empty()) {
+        return None;
+    }
+    let mut b = s.clone();
+    b.prefixes.clear();
+    b.span = x.span.end.max(s.span.start)..s.span.end;
+    Some(((**x).clone(), b))
 }
 
 fn pick_default(f: &Frag, need: u8) -> Option<usize> {
@@ -2335,6 +2388,18 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `4-bromo-phenylmethyl` (PubChem): ハイフンで区切ってもロカントがあれば入れ子にできる
         let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[c - 1].locants.is_empty();
         if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
+            continue;
+        }
+        // `aminophenylethyl`, `chlorophenylethyl acetate` は 2-amino-2-phenylethyl (OPSIN/PubChem と同じ):
+        // 鎖の基の直前のロカントのない phenyl には、ロカントのない接頭語を入れ子にしない
+        if c == ps.len() - 1
+            && matches!(s.parent.kind, ParentKind::Chain(_))
+            && s.is_substituent()
+            && ps[c].locants.is_empty()
+            && ps[c - 1].locants.is_empty()
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end == ps[c - 1].span.end)
+        {
             continue;
         }
         // `formylhydroxyamino` は formyl(hydroxy)amino (OPSIN と同じ): hydroxy には入れ子にしない
