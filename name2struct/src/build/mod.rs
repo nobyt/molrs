@@ -1811,7 +1811,8 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let second = if size == 5 { "3" } else { "4" };
             let used = s.prefixes.iter().flat_map(|p| p.locants.iter()).chain(s.suffixes.iter().flat_map(|x| x.locants.iter())).chain(s.parent.unsat.iter().flat_map(|u| u.locants.iter()));
             let hit = used.map(|l| l.text.split('(').next().unwrap_or("").to_string()).any(|t| t == second);
-            let pair = n_het == 2 && reps.iter().all(|r| chalc(r.element)) && (size == 5 || size == 6) && !hit;
+            // S を含むもの (`dithiolane`, `oxathiane`, `dithiine`) は OPSIN も PubChem も 1,2 と読む
+            let pair = n_het == 2 && reps.iter().all(|r| chalc(r.element)) && (size == 5 || size == 6) && !hit && reps.iter().all(|r| r.element == "O");
             let mut next = 1u32;
             for r in reps {
                 let mut v = Vec::new();
@@ -2888,6 +2889,25 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 避けた結果が書かれた接頭語と重ならないときだけ (`2-methylthienyl` を 2-methylthiophen-2-yl にしない)
     {
         let pre_atoms: Vec<usize> = s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Subst(_))).flat_map(|p| p.locants.iter()).filter_map(|l| atom_at(&f, l).ok()).collect();
+        // ヘテロ原子が NH 1 つだけの環 (`pyrrolyl`, `indolyl`): OPSIN も PubChem も炭素 (pyrrol-2-yl) と読む。
+        // N が 2 つ以上 (`3,5-dimethylpyrazolyl`, `benzotriazolyl`, `2-methylimidazolyl`) の PubChem の参照は N1
+        let hetero = (0..f.atoms.len()).filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].elem != "C").count();
+        // 母体の前のロカント (`1-pyrrolylmethanol`, `(1-azolyl)`) は yl の位置
+        // (`1-azolyl` の 1 は HW のヘテロ原子の位置。yl は書かれていない)
+        if hetero == 1 && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
+            for sx in suffixes.iter_mut() {
+                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
+                    continue;
+                }
+                let first = pick_yl_lowest(&f, 1, &[]);
+                if first.is_some_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude) {
+                    let c = default_order(&f).into_iter().find(|&a| !pre_atoms.contains(&a) && f.atoms[a].scope == 0 && f.atoms[a].elem == "C" && f.atoms[a].mancude && f.free_valence_strict(a) >= 1);
+                    if let Some(a) = c {
+                        sx.locants = vec![Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }];
+                    }
+                }
+            }
+        }
         if !pre_atoms.is_empty() {
             for sx in suffixes.iter_mut() {
                 if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
