@@ -1363,12 +1363,26 @@ fn fusion_label(l: &str) -> bool {
 
 /// 既定位置を 1 つ選ぶ。
 fn pick_default(f: &Frag, need: u8) -> Option<usize> {
+    pick_default_excluding_impl(f, need, &[])
+}
+
+/// アルデヒドの炭素 (C=O で H の残るもの): ロカントのない接頭語はここに付けない
+/// (`chloroacetaldehyde` は 2-chloro。1 位に付けると酸ハロゲン化物になる)
+fn is_formyl_carbon(f: &Frag, a: usize) -> bool {
+    f.atoms[a].elem == "C" && f.neighbors(a).into_iter().any(|n| matches!(f.atoms[n].elem.as_str(), "O" | "S") && f.bond_index(a, n).is_some_and(|b| f.bonds[b].order == 2))
+}
+
+fn pick_default_excluding_impl(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
     let order = default_order(f);
+    let ok = |a: usize| !taken.contains(&a);
     order
         .iter()
         .copied()
-        .find(|&a| f.free_valence_strict(a) >= need)
-        .or_else(|| order.iter().copied().find(|&a| f.free_valence(a) >= need))
+        .find(|&a| ok(a) && !is_formyl_carbon(f, a) && f.free_valence_strict(a) >= need)
+        // ほかの炭素がなければアルデヒドの炭素でよい (`(4-methylphenyl)formamido` は N でなく C に)
+        .filter(|&a| f.atoms[a].elem == "C")
+        .or_else(|| order.iter().copied().find(|&a| ok(a) && f.free_valence_strict(a) >= need))
+        .or_else(|| order.iter().copied().find(|&a| ok(a) && f.free_valence(a) >= need))
 }
 
 fn n_capable(f: &Frag, need: u8) -> usize {
@@ -2267,6 +2281,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
         // `4-bromo-phenylmethyl` (PubChem): ハイフンで区切ってもロカントがあれば入れ子にできる
         let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[c - 1].locants.is_empty();
         if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
+            continue;
+        }
+        // `formylhydroxyamino` は formyl(hydroxy)amino (OPSIN と同じ): hydroxy には入れ子にしない
+        if matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "hydroxy") && x.prefixes.is_empty()) {
             continue;
         }
         // `trimethylpropoxysilane` は兄弟の並び: 括弧もロカントもない倍数付きの前の接頭語は
@@ -3226,13 +3244,7 @@ fn pick_yl_lowest(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
 }
 
 fn pick_default_excluding(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
-    let order = default_order(f);
-    order
-        .iter()
-        .copied()
-        .find(|&a| !taken.contains(&a) && f.free_valence_strict(a) >= need)
-        .or_else(|| order.iter().copied().find(|&a| !taken.contains(&a) && f.free_valence(a) >= need))
-        .or_else(|| pick_default(f, need * 2).filter(|_| need > 0))
+    pick_default_excluding_impl(f, need, taken).or_else(|| pick_default(f, need * 2).filter(|_| need > 0))
 }
 
 /// 原子の対称の類 (元素・次数・結合次数からの反復ハッシュ)。結合点は区別のために数える。
