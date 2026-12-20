@@ -3679,7 +3679,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // (`tert-butyl (R)-6-(1-aminoethyl)-...carboxylate`)
                 let in_parent = (0..f.atoms.len()).any(|i| center(i) && f.atoms[i].scope == 0 && f.atoms[i].elem == "C");
                 let anywhere: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && f.atoms[i].elem == "C").collect();
-                let ok = |i: usize| center(i) && (f.atoms[i].scope == 0 || !in_parent && anywhere.len() == 1);
+                // 接尾語の S (`(R)-2-methylpropane-2-sulfinamide`): 炭素の中心がなく、S/Se/P の中心がただ 1 つ
+                let het: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && matches!(f.atoms[i].elem.as_str(), "S" | "Se" | "P")).collect();
+                let ok = |i: usize| {
+                    center(i) && (f.atoms[i].scope == 0 || !in_parent && anywhere.len() == 1 || !in_parent && anywhere.is_empty() && het == [i])
+                };
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
                 (0..f.atoms.len())
                     .find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4))
