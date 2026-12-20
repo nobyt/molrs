@@ -1032,6 +1032,17 @@ fn uninvert(n: Normalized) -> Normalized {
                 pieces.push(Piece::Src(st.clone()));
             }
         };
+        if esters.is_empty() && !salts.is_empty() && acid_to_ate(&t, head.clone()).is_none() {
+            // 酸でない母体 `Octanamide, N-hydroxy-, potassium salt` → `N-hydroxyOctanamide potassium salt`
+            // (金属の塩は組み立ての後で最も酸性の H を除く)
+            front(&mut pieces);
+            pieces.push(Piece::Src(head.clone()));
+            for sl in &salts {
+                pieces.push(Piece::Lit(" ", sl.start));
+                pieces.push(Piece::Src(sl.start..sl.end + 5));
+            }
+            return assemble(&n, &pieces);
+        }
         if !esters.is_empty() || !salts.is_empty() {
             let Some((keep, ending)) = acid_to_ate(&t, head.clone()) else { return n };
             for (i, e) in esters.iter().chain(salts.iter()).enumerate() {
