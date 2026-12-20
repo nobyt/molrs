@@ -61,6 +61,8 @@ pub struct BBond {
 
 /// 二重結合の相手が未定 (ylidene の置換基 `N'-[(E)-phenylmethylidene]...` は、付けたときに相手が決まる)。
 pub const PENDING: usize = usize::MAX;
+/// 二重結合の相手が Kekulé 化の後に決まる (部分水素化した中員環 `(3E,7E)-...-2,5,6,9-tetrahydroazonine`)。
+pub const PENDING_KEKULE: usize = usize::MAX - 1;
 
 /// 組み立て中の断片。
 #[derive(Debug, Clone, Default)]
@@ -623,11 +625,19 @@ impl Frag {
             .filter(|(_, a)| !a.label.is_empty())
             .map(|(i, a)| LocantLabel { atom: i, parent: a.scope, label: a.label.clone() })
             .collect();
-        // 相手の決まらなかった ylidene の E/Z
+        // 相手の決まらなかった ylidene の E/Z。Kekulé 化で決まる環の二重結合は相手を探す
+        let bonds_now = &self.bonds;
         let stereo = self
             .stereo
             .into_iter()
             .map(|d| match d {
+                StereoDescriptor::DoubleBond { a, b: PENDING_KEKULE, cip, cis_trans } => {
+                    let partners: Vec<usize> = bonds_now.iter().filter(|x| x.order == 2 && (x.a == a || x.b == a)).map(|x| if x.a == a { x.b } else { x.a }).collect();
+                    match partners.as_slice() {
+                        [p] => StereoDescriptor::DoubleBond { a, b: *p, cip, cis_trans },
+                        _ => StereoDescriptor::Unresolved { text: cip.to_string(), reason: "no stereogenic double bond".into() },
+                    }
+                }
                 StereoDescriptor::DoubleBond { b: PENDING, cip, .. } => {
                     StereoDescriptor::Unresolved { text: cip.to_string(), reason: "no stereogenic double bond".into() }
                 }
@@ -645,7 +655,7 @@ pub fn shift_stereo(s: &StereoDescriptor, off: usize) -> StereoDescriptor {
         }
         StereoDescriptor::DoubleBond { a, b, cip, cis_trans } => StereoDescriptor::DoubleBond {
             a: a + off,
-            b: if *b == PENDING { PENDING } else { b + off },
+            b: if *b >= PENDING_KEKULE { *b } else { b + off },
             cip: *cip,
             cis_trans: cis_trans.clone(),
         },

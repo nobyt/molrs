@@ -3634,6 +3634,10 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                         cis_trans: if d.len() > 1 { Some(d.to_string()) } else { None },
                     });
                 }
+                // 部分水素化した中員環 (`(3E,7E)-...-2,5,6,9-tetrahydroazonin-1-ium`): 環の二重結合は Kekulé 化で決まる
+                None if atom.is_some_and(|a| f.atoms[a].mancude && !f.atoms[a].sat) && !(d == "cis" || d == "trans") => {
+                    f.stereo.push(StereoDescriptor::DoubleBond { a: atom.unwrap(), b: frag::PENDING_KEKULE, cip, cis_trans: None });
+                }
                 // `N'-[(E)-phenylmethylidene]acetohydrazide`: ylidene の置換基。付けたときに相手が決まる
                 None if matches!(f.attach.as_slice(), [(_, 2)]) && atom.is_none_or(|a| a == f.attach[0].0) && !(d == "cis" || d == "trans") => {
                     f.stereo.push(StereoDescriptor::DoubleBond { a: f.attach[0].0, b: frag::PENDING, cip, cis_trans: None });
