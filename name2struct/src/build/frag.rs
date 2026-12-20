@@ -59,6 +59,9 @@ pub struct BBond {
     pub mancude: bool,
 }
 
+/// 二重結合の相手が未定 (ylidene の置換基 `N'-[(E)-phenylmethylidene]...` は、付けたときに相手が決まる)。
+pub const PENDING: usize = usize::MAX;
+
 /// 組み立て中の断片。
 #[derive(Debug, Clone, Default)]
 pub struct Frag {
@@ -553,6 +556,15 @@ impl Frag {
         let off = self.absorb(sub);
         for &(sa, order) in &sub.attach {
             self.add_bond(at, sa + off, order);
+            if order == 2 {
+                for d in self.stereo.iter_mut() {
+                    if let StereoDescriptor::DoubleBond { a, b, .. } = d {
+                        if *a == sa + off && *b == PENDING {
+                            *b = at;
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -611,7 +623,18 @@ impl Frag {
             .filter(|(_, a)| !a.label.is_empty())
             .map(|(i, a)| LocantLabel { atom: i, parent: a.scope, label: a.label.clone() })
             .collect();
-        Ok(Component { atoms, bonds, stereo: self.stereo, locants, count: 1 })
+        // 相手の決まらなかった ylidene の E/Z
+        let stereo = self
+            .stereo
+            .into_iter()
+            .map(|d| match d {
+                StereoDescriptor::DoubleBond { b: PENDING, cip, .. } => {
+                    StereoDescriptor::Unresolved { text: cip.to_string(), reason: "no stereogenic double bond".into() }
+                }
+                d => d,
+            })
+            .collect();
+        Ok(Component { atoms, bonds, stereo, locants, count: 1 })
     }
 }
 
@@ -622,7 +645,7 @@ pub fn shift_stereo(s: &StereoDescriptor, off: usize) -> StereoDescriptor {
         }
         StereoDescriptor::DoubleBond { a, b, cip, cis_trans } => StereoDescriptor::DoubleBond {
             a: a + off,
-            b: b + off,
+            b: if *b == PENDING { PENDING } else { b + off },
             cip: *cip,
             cis_trans: cis_trans.clone(),
         },

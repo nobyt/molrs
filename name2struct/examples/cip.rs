@@ -5,7 +5,8 @@ fn main() {
         match molrs::graph::build_molecule_graph(&smi) {
             Ok(g) => {
                 let labels: Vec<String> = g.atoms.iter().enumerate().filter_map(|(i, a)| a.chiral_tag.map(|t| format!("{i}:{t}"))).collect();
-                println!("{smi}\t{}", labels.join(" "));
+                let ez: Vec<String> = g.bonds.iter().filter_map(|b| b.stereo.map(|t| format!("{}-{}:{t}", b.begin_idx, b.end_idx))).collect();
+                println!("{smi}\t{} {}", labels.join(" "), ez.join(" "));
             }
             Err(e) => println!("{smi}\tERR {e}"),
         }

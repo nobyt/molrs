@@ -3544,6 +3544,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 .iter()
                 .filter(|b| b.order == 2 && !b.mancude)
                 .filter(|b| atom.is_none_or(|a| b.a == a || b.b == a))
+                // 既に記述子のある二重結合は除く (`(E)-{(5E)-5-...methylidene-...-2-ylidene}amino` の (E) は C=N)
+                .filter(|b| {
+                    atom.is_some()
+                        || !f.stereo.iter().any(|d| matches!(d, StereoDescriptor::DoubleBond { a, b: bb, .. } if (*a == b.a && *bb == b.b) || (*a == b.b && *bb == b.a)))
+                })
                 // 置換基 `(E)-prop-1-enyl` の結合点も相手として数える
                 .filter(|b| {
                     let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
@@ -3562,6 +3567,10 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                         cip,
                         cis_trans: if d.len() > 1 { Some(d.to_string()) } else { None },
                     });
+                }
+                // `N'-[(E)-phenylmethylidene]acetohydrazide`: ylidene の置換基。付けたときに相手が決まる
+                None if matches!(f.attach.as_slice(), [(_, 2)]) && atom.is_none_or(|a| a == f.attach[0].0) && !(d == "cis" || d == "trans") => {
+                    f.stereo.push(StereoDescriptor::DoubleBond { a: f.attach[0].0, b: frag::PENDING, cip, cis_trans: None });
                 }
                 None => match ring_pair(f).filter(|_| atom.is_none() && (d == "cis" || d == "trans")) {
                     // `trans-2-methylcyclohexanol`, CAS `Cyclohexanol, 2-(3-butenyl)-, trans-`: 環の 2 つの中心の相対配置

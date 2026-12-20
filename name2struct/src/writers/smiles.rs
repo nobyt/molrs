@@ -324,6 +324,78 @@ fn shortest_path(c: &Component, from: usize, to: usize, skip: &[usize], avoid_ed
     None
 }
 
+/// 二重結合の印 (結合 → 向き) を XOR の連立として解く。どれかの二重結合で CIP が決まらないか、
+/// 矛盾すれば None。
+///
+/// 向き d は結合の a 端から見て書く (`bond_sym`: a→b に `\` なら d = true)。原子 x から見て
+/// 隣 y が「上」にあるのは d XOR (x == 結合の a)。
+fn solve_dirs(c: &Component, cip: &super::cip::Cip, dbs: &[(usize, usize, usize, usize, char)], marks: &StereoMarks) -> Option<Vec<(usize, bool)>> {
+    if dbs.is_empty() {
+        return None;
+    }
+    let other = |bi: usize, x: usize| if c.bonds[bi].a == x { c.bonds[bi].b } else { c.bonds[bi].a };
+    let is_a = |bi: usize, x: usize| c.bonds[bi].a == x;
+    // 二重結合の端 x で、印の付いた隣 p が最上位か
+    let top = |x: usize, partner: usize, p: usize| -> Option<bool> {
+        let mut nb: Vec<Option<usize>> = c.bonds.iter().filter(|b| (b.a == x || b.b == x) && b.a != partner && b.b != partner).map(|b| Some(if b.a == x { b.b } else { b.a })).collect();
+        for _ in 0..c.atoms[x].hydrogens {
+            nb.push(None);
+        }
+        match nb.len() {
+            1 => Some(true),
+            2 => Some(cip.rank_neighbors(x, &nb)?[0] == Some(p)),
+            _ => None,
+        }
+    };
+    // 条件 (結合 i, 結合 j, d_i XOR d_j)
+    let mut cons: Vec<(usize, usize, bool)> = vec![];
+    let mut ends: Vec<usize> = vec![];
+    for &(a, b, ba, bb, want) in dbs {
+        let same_top = want == 'Z';
+        let same = same_top ^ !top(a, b, other(ba, a))? ^ !top(b, a, other(bb, b))?;
+        cons.push((ba, bb, !same ^ is_a(ba, a) ^ is_a(bb, b)));
+        ends.push(a);
+        ends.push(b);
+    }
+    // 二重結合の端に印が 2 つあれば反対側
+    ends.sort();
+    ends.dedup();
+    for &x in &ends {
+        let mut m: Vec<usize> = marks.dir.keys().copied().filter(|&bi| c.bonds[bi].a == x || c.bonds[bi].b == x).collect();
+        m.sort();
+        for w in m.windows(2) {
+            cons.push((w[0], w[1], true ^ is_a(w[0], x) ^ is_a(w[1], x)));
+        }
+    }
+    // 偶奇つきの塗り分け
+    let mut vars: Vec<usize> = marks.dir.keys().copied().collect();
+    vars.sort();
+    let mut val: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
+    for &v0 in &vars {
+        if val.contains_key(&v0) {
+            continue;
+        }
+        val.insert(v0, marks.dir[&v0]);
+        let mut st = vec![v0];
+        while let Some(u) = st.pop() {
+            let du = val[&u];
+            for &(i, j, x) in &cons {
+                let w = if i == u { j } else if j == u { i } else { continue };
+                let dw = du ^ x;
+                match val.get(&w) {
+                    Some(&e) if e != dw => return None,
+                    Some(_) => {}
+                    None => {
+                        val.insert(w, dw);
+                        st.push(w);
+                    }
+                }
+            }
+        }
+    }
+    Some(val.into_iter().collect())
+}
+
 /// 書いた @/@@ と自前の CIP 順位からの R/S。決められなければ None。
 fn own_label(c: &Component, cip: &super::cip::Cip, atom: usize, nbr: &NbrOrder, marks: &StereoMarks) -> Option<char> {
     let order = &nbr[atom];
@@ -368,6 +440,17 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
     let mut flip_bond: Vec<Vec<Option<usize>>> = vec![];
     for (ci, c) in s.components.iter().enumerate() {
         let mut fb = vec![];
+        // 記述子のある二重結合の原子 (共役ジエンの間の単結合を両方で使うため)
+        let db_atoms: Vec<usize> = c
+            .stereo
+            .iter()
+            .flat_map(|d| match d {
+                StereoDescriptor::DoubleBond { a, b, .. } => vec![*a, *b],
+                _ => vec![],
+            })
+            .collect();
+        // 二重結合ごとの印の結合の組 (反転させる結合を後で選ぶ)
+        let mut sides: Vec<Option<(usize, usize)>> = vec![];
         for d in &c.stereo {
             match d {
                 StereoDescriptor::Tetrahedral { atom, mode, .. } => {
@@ -394,17 +477,24 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                             .enumerate()
                             .filter(|(_, bd)| bd.order.as_u8() == 1 && (bd.a == x || bd.b == x) && bd.a != y && bd.b != y)
                             .map(|(i, _)| i)
-                            .min_by_key(|i| marks[ci].dir.contains_key(i))
+                            // 共役ジエンでは間の単結合の印を両方の二重結合で使う。同じ原子に
+                            // 印を 2 つ付けると食い違いうる (`C(/C=C\\C(=C/C)/C)O`)
+                            .min_by_key(|&i| {
+                                let o = if c.bonds[i].a == x { c.bonds[i].b } else { c.bonds[i].a };
+                                (!marks[ci].dir.contains_key(&i), !db_atoms.contains(&o))
+                            })
                     };
                     let (Some(ba), Some(bb)) = (pick(*a, *b), pick(*b, *a)) else {
                         warnings.push("double bond stereo: no substituent to mark".into());
                         fb.push(None);
+                        sides.push(None);
                         continue;
                     };
                     marks[ci].dir.entry(ba).or_insert(false);
-                    let flip = if marks[ci].dir.contains_key(&bb) { ba } else { bb };
                     marks[ci].dir.entry(bb).or_insert(false);
-                    fb.push(Some(flip));
+                    sides.push(Some((ba, bb)));
+                    fb.push(Some(bb));
+                    continue;
                 }
                 StereoDescriptor::RingRelative { a, b, .. } => {
                     warnings.push("ring cis/trans (relative configuration) written as absolute".into());
@@ -415,6 +505,41 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                 StereoDescriptor::Unresolved { text, reason } => {
                     warnings.push(format!("stereo descriptor {text} not applied: {reason}"));
                     fb.push(None);
+                }
+            }
+        }
+        // 反転させるのは、ほかの二重結合と共有しない側の印
+        let used = |bi: usize| sides.iter().flatten().filter(|&&(x, y)| x == bi || y == bi).count();
+        let mut k = 0;
+        for (j, d) in c.stereo.iter().enumerate() {
+            if let StereoDescriptor::DoubleBond { .. } = d {
+                if fb[j].is_some() {
+                    let (ba, bb) = sides[k].unwrap();
+                    fb[j] = Some(if used(bb) == 1 { bb } else if used(ba) == 1 { ba } else { bb });
+                }
+                k += 1;
+            }
+        }
+        // 自前の CIP で決まる二重結合は、印を連立の XOR 条件として解く (反転のくり返しでは
+        // 共役系・環で収束しない)。解いたものは後の反転の対象から外す
+        let cip = super::cip::Cip::new(c);
+        let dbs: Vec<(usize, usize, usize, usize, char)> = c
+            .stereo
+            .iter()
+            .filter_map(|d| match d {
+                StereoDescriptor::DoubleBond { a, b, cip, .. } => Some((*a, *b, *cip)),
+                _ => None,
+            })
+            .zip(sides.iter())
+            .filter_map(|((a, b, w), sd)| sd.map(|(ba, bb)| (a, b, ba, bb, w)))
+            .collect();
+        if let Some(sol) = solve_dirs(c, &cip, &dbs, &marks[ci]) {
+            for (bi, d) in sol {
+                marks[ci].dir.insert(bi, d);
+            }
+            for (j, d) in c.stereo.iter().enumerate() {
+                if matches!(d, StereoDescriptor::DoubleBond { .. }) {
+                    fb[j] = None;
                 }
             }
         }
