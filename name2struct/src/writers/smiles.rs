@@ -359,7 +359,11 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
             match d {
                 StereoDescriptor::Tetrahedral { atom, mode, .. } => {
                     match mode {
-                        StereoMode::Racemic => warnings.push("racemic descriptor not expressible in SMILES; omitted".into()),
+                        // rac-(3S,4R): 相対配置として片方の鏡像で書く (PubChem の構造も片方で描く)
+                        StereoMode::Racemic => {
+                            warnings.push("racemic configuration written as one enantiomer".into());
+                            marks[ci].chiral.insert(*atom, false);
+                        }
                         StereoMode::Relative => {
                             warnings.push("relative configuration written as absolute".into());
                             marks[ci].chiral.insert(*atom, false);
@@ -428,7 +432,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
         for (ci, c) in s.components.iter().enumerate() {
             for (k, d) in c.stereo.iter().enumerate() {
                 match d {
-                    StereoDescriptor::Tetrahedral { atom, cip, mode } if *mode != StereoMode::Racemic => {
+                    StereoDescriptor::Tetrahedral { atom, cip, .. } => {
                         let Some(gi) = g.parser_to_graph.get(maps[ci][*atom]).copied().flatten() else { continue };
                         let want = cip.to_ascii_uppercase();
                         match g.atoms[gi].chiral_tag {

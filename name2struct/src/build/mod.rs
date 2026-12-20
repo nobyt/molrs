@@ -3581,6 +3581,12 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
             } else {
                 StereoMode::Absolute
             };
+            // `(RS)`, `(1RS,2SR)`: ラセミ体。構造には配置を描かない (PubChem と同じ)。
+            // `rac-(3S,4R)` は相対配置として片方の鏡像で書く
+            if d == "RS" || d == "SR" {
+                f.stereo.push(unresolved("racemic (RS) descriptor: no configuration drawn"));
+                return;
+            }
             let cip = d.chars().next().unwrap_or('R');
             if !matches!(cip, 'R' | 'S' | 'r' | 's') {
                 f.stereo.push(unresolved("unsupported descriptor"));
