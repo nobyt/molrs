@@ -198,5 +198,5 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["boc"], "C(=O)OC(C)(C)C", None, OLD_PUBCHEM_GIN, Plain),
     g(&["fmoc"], "C(=O)OCC1c2ccccc2-c2ccccc12", None, OLD_PUBCHEM_GIN, Plain),
     g(&["cbz"], "C(=O)OCc1ccccc1", None, OLD_PUBCHEM_GIN, Plain),
-    g(&["cinnamyl"], "CC=Cc1ccccc1", Some("1 2 3 - - - - - -"), OLD_PUBCHEM_GIN, Plain),
+    g(&["cinnamyl"], "CC=Cc1ccccc1", Some("alpha beta gamma 1 2 3 4 5 6"), OLD_PUBCHEM_GIN, Plain),
 ];

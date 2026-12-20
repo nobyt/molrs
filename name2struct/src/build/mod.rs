@@ -2252,7 +2252,15 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
     if carbons.len() == 1 && acid_c {
         return Err(BuildError::Semantic("conjunctive chain needs a carbon to join".into()));
     }
-    let ras: Vec<usize> = if at.is_empty() {
+    // CAS `1-aziridineethanethiol`: 単一のヘテロ原子の HW 環の前の 1 は置き換えの位置ではなく鎖の結合位置
+    let hw_one = at.is_empty()
+        && mult == 1
+        && matches!(ring.kind, ParentKind::Hw { .. })
+        && matches!(ring.replacements.as_slice(), [r] if r.mult == 1 && r.locants.len() == 1 && r.locants[0].text == "1");
+    let hetero_one = if hw_one { (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem != "C" && f.atoms[i].label == "1" && f.free_valence(i) >= 1) } else { None };
+    let ras: Vec<usize> = if let Some(h) = hetero_one {
+        vec![h]
+    } else if at.is_empty() {
         let mut free: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == "C" && f.atoms[i].scope == 0 && f.free_valence(i) >= 1).collect();
         free.sort_by_key(|&i| f.atoms[i].label.parse::<u32>().unwrap_or(u32::MAX));
         if free.len() < mult as usize {
@@ -2869,6 +2877,27 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if locs.len() >= 2 {
                 sx.mult = locs.len() as u32;
                 sx.locants = locs;
+            }
+        }
+    }
+    // `2-methylthienyl`: 位置のない yl は、位置付きの接頭語の付く原子を避ける (thiophen-3-yl)。
+    // 避けた結果が書かれた接頭語と重ならないときだけ (`2-methylthienyl` を 2-methylthiophen-2-yl にしない)
+    {
+        let pre_atoms: Vec<usize> = s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Subst(_))).flat_map(|p| p.locants.iter()).filter_map(|l| atom_at(&f, l).ok()).collect();
+        if !pre_atoms.is_empty() {
+            for sx in suffixes.iter_mut() {
+                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
+                    continue;
+                }
+                let need = 1;
+                let first = pick_yl_lowest(&f, need, &[]);
+                if first.is_some_and(|a| pre_atoms.contains(&a) && f.free_valence_strict(a) < 2) {
+                    // H を実際に持つ原子を先に (`1-tert-butyltetrazolyl` は 5-yl。N2 にすると電荷分離になる)
+                    let strict = default_order(&f).into_iter().find(|&a| !pre_atoms.contains(&a) && f.atoms[a].scope == 0 && f.free_valence_strict(a) >= need);
+                    if let Some(a) = strict.or_else(|| pick_yl_lowest(&f, need, &pre_atoms)) {
+                        sx.locants = vec![Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }];
+                    }
+                }
             }
         }
     }
