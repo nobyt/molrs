@@ -657,8 +657,17 @@ fn paired_class_groups(n: Normalized) -> Normalized {
 /// 慣用の句 (`ethylene glycol`, `molecular hydrogen`) を体系名にする。
 fn trivial_phrases(n: Normalized) -> Normalized {
     const PHRASES: &[(&str, &str)] = &[
-        ("tetraethylene glycol", "2,2'-[oxybis(ethane-2,1-diyloxy)]diethanol"),
-        ("triethylene glycol", "2,2'-[ethane-1,2-diylbis(oxy)]diethanol"),
+        ("dodecaethylene glycol", "3,6,9,12,15,18,21,24,27,30,33-undecaoxapentatriacontane-1,35-diol"),
+        ("undecaethylene glycol", "3,6,9,12,15,18,21,24,27,30-decaoxadotriacontane-1,32-diol"),
+        ("decaethylene glycol", "3,6,9,12,15,18,21,24,27-nonaoxanonacosane-1,29-diol"),
+        ("nonaethylene glycol", "3,6,9,12,15,18,21,24-octaoxahexacosane-1,26-diol"),
+        ("octaethylene glycol", "3,6,9,12,15,18,21-heptaoxatricosane-1,23-diol"),
+        ("heptaethylene glycol", "3,6,9,12,15,18-hexaoxaicosane-1,20-diol"),
+        ("hexaethylene glycol", "3,6,9,12,15-pentaoxaheptadecane-1,17-diol"),
+        ("pentaethylene glycol", "3,6,9,12-tetraoxatetradecane-1,14-diol"),
+        ("tetraethylene glycol", "3,6,9-trioxaundecane-1,11-diol"),
+        ("triethylene glycol", "3,6-dioxaoctane-1,8-diol"),
+        ("glycerol", "propane-1,2,3-triol"),
         ("diethylene glycol", "2,2'-oxydiethanol"),
         ("ethylene glycol", "ethane-1,2-diol"),
         ("propylene glycol", "propane-1,2-diol"),

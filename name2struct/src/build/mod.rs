@@ -103,7 +103,7 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             let mut sub = Ctx::default();
             match build_part(&words, &mut sub) {
                 Ok(mut ps) => {
-                    if parsed.semicolons.is_empty() {
+                    if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) {
                         protonate_acid_salt(&words, &mut ps);
                     }
                     let mono = |w: &&WordAst| matches!(w, WordAst::Subst(x) if matches!(x.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane")) && !x.prefixes.is_empty());
@@ -193,6 +193,104 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
 
 /// CAS の酸付加塩 `Piperidine, ..., monomethanesulfonate`, `... oxalate`: 中性の塩基に陽イオンなしで
 /// 陰イオンの語が付いたら、その酸 (中性) を付加物とみなす (PubChem の構造も中性の酸)。
+/// `ethylene glycol diacetate`, `triethylene glycol dimethacrylate`, `glycerol triacetate`:
+/// 塩基性の N を持たないアルコール 1 語 + カルボン酸陰イオンの語は、塩でなくエステル。
+/// 陰イオンの数だけアルコールの OH (sp3 炭素の上) をアシル化する。
+fn esterify_diol(words: &[&WordAst], ps: &mut Vec<Piece>) -> bool {
+    // 語は化合物か陰イオンだけ (陽イオンの語や置換基の語があれば塩・エステルの別の形)
+    let plain = words.iter().all(|w| match w {
+        WordAst::Subst(s) => !s.is_substituent(),
+        WordAst::Ion { def, .. } => def.kind == (IonKind::Anion { covalent: false }),
+        _ => false,
+    });
+    if words.len() < 2 || !plain || ps.len() < 2 {
+        return false;
+    }
+    let Some(bi) = ps.iter().position(|p| p.comp.charge() == 0) else { return false };
+    if ps.iter().enumerate().any(|(i, p)| i != bi && p.comp.charge() >= 0) {
+        return false;
+    }
+    let base = &ps[bi].comp;
+    if base.atoms.iter().any(|a| a.element == "N" || a.charge != 0) {
+        return false;
+    }
+    let nb = |c: &Component, a: usize| -> Vec<(usize, u8)> {
+        c.bonds
+            .iter()
+            .filter_map(|b| if b.a == a { Some((b.b, b.order.as_u8())) } else if b.b == a { Some((b.a, b.order.as_u8())) } else { None })
+            .collect()
+    };
+    // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)
+    let ohs: Vec<usize> = (0..base.atoms.len())
+        .filter(|&o| {
+            let a = &base.atoms[o];
+            let n = nb(base, o);
+            a.element == "O" && a.hydrogens == 1 && n.len() == 1 && base.atoms[n[0].0].element == "C" && nb(base, n[0].0).iter().all(|&(_, ord)| ord == 1)
+        })
+        .collect();
+    // 陰イオンはそれぞれカルボキシラート 1 つ (O- が C(=O) に付く)
+    let mut acyls: Vec<(usize, usize)> = Vec::new(); // (piece, O- の原子)
+    let mut need = 0usize;
+    for (i, p) in ps.iter().enumerate() {
+        if i == bi {
+            continue;
+        }
+        let neg: Vec<usize> = (0..p.comp.atoms.len()).filter(|&a| p.comp.atoms[a].charge != 0).collect();
+        let [o] = neg.as_slice() else { return false };
+        let n = nb(&p.comp, *o);
+        let carboxylate = p.comp.atoms[*o].element == "O" && p.comp.atoms[*o].charge == -1 && n.len() == 1 && {
+            let c = n[0].0;
+            p.comp.atoms[c].element == "C" && nb(&p.comp, c).iter().any(|&(x, ord)| ord == 2 && p.comp.atoms[x].element == "O")
+        };
+        if !carboxylate {
+            return false;
+        }
+        need += p.count as usize;
+        acyls.push((i, *o));
+    }
+    if need == 0 || ohs.len() < need || ps[bi].count != 1 {
+        return false;
+    }
+    let mut comp = ps[bi].comp.clone();
+    let mut k = 0;
+    for &(pi, o_neg) in &acyls {
+        for _ in 0..ps[pi].count {
+            let an = &ps[pi].comp;
+            let c_acyl = nb(an, o_neg)[0].0;
+            let mut map = vec![usize::MAX; an.atoms.len()];
+            for (j, a) in an.atoms.iter().enumerate() {
+                if j == o_neg {
+                    continue;
+                }
+                map[j] = comp.atoms.len();
+                comp.atoms.push(a.clone());
+            }
+            for b in &an.bonds {
+                if b.a != o_neg && b.b != o_neg {
+                    comp.bonds.push(Bond { a: map[b.a], b: map[b.b], order: b.order });
+                }
+            }
+            for st in &an.stereo {
+                match st {
+                    StereoDescriptor::Tetrahedral { atom, cip, mode } if map[*atom] != usize::MAX => comp.stereo.push(StereoDescriptor::Tetrahedral { atom: map[*atom], cip: *cip, mode: *mode }),
+                    StereoDescriptor::DoubleBond { a, b, cip, cis_trans } if map[*a] != usize::MAX && map[*b] != usize::MAX => {
+                        comp.stereo.push(StereoDescriptor::DoubleBond { a: map[*a], b: map[*b], cip: *cip, cis_trans: cis_trans.clone() })
+                    }
+                    _ => {}
+                }
+            }
+            let o = ohs[k];
+            k += 1;
+            comp.atoms[o].hydrogens = 0;
+            comp.bonds.push(Bond { a: o, b: map[c_acyl], order: BondOrder::Single });
+        }
+    }
+    let count = ps[bi].count;
+    ps.clear();
+    ps.push(Piece { comp, count, explicit: false });
+    true
+}
+
 fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     let anion_words = words.iter().filter(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == (IonKind::Anion { covalent: false }))).count();
     let base_words = words.iter().filter(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())).count();
