@@ -2324,6 +2324,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<SubstAst> {
                 continue;
             }
         }
+        // `N-acetyl-cyclohexylamino`, `N-(butylaminocarbonyl)-cyclohexylamino`: 元素のロカントの接頭語を
+        // 炭素環の基に入れ子にすると結合点 (1 位) に付いてしまう。括弧の有無によらず入れ子にしない
+        let el_any = !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_uppercase()));
+        if el_any && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Cycle(_)) && x.prefixes.is_empty() && ps[c].locants.is_empty()) {
+            continue;
+        }
         // `[(4-chlorophenyl)phenylmethylene]`: 環の基をロカントなしの phenyl に入れ子にしない (OPSIN と同じ)
         let ring_sub = |p: &PrefixAst| {
             matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_))
