@@ -206,6 +206,11 @@ fn esterify_diol(words: &[&WordAst], ps: &mut Vec<Piece>) -> bool {
     if words.len() < 2 || !plain || ps.len() < 2 {
         return false;
     }
+    esterify_pieces(ps)
+}
+
+/// 中性の成分 1 つ + カルボキシラートの成分: アルコールの OH をアシル化して 1 成分にする。
+fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
     let Some(bi) = ps.iter().position(|p| p.comp.charge() == 0) else { return false };
     if ps.iter().enumerate().any(|(i, p)| i != bi && p.comp.charge() >= 0) {
         return false;
@@ -435,6 +440,18 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             out.push(main);
             out.extend(pieces);
             return Ok(out);
+        }
+    }
+    // `ethylene glycol monomethyl ether acetate`: エーテルの誘導体の残りの OH をエステルに
+    if let Some(ei) = words.iter().position(|w| matches!(w, WordAst::Class { word: ClassWord::Ether, .. })) {
+        if ei > 0 && ei + 1 < words.len() && words[ei + 1..].iter().all(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())) {
+            let mut a = build_part(&words[..=ei], ctx)?;
+            let b = build_part(&words[ei + 1..], ctx)?;
+            a.extend(b);
+            if esterify_pieces(&mut a) {
+                return Ok(a);
+            }
+            return Err(BuildError::Syntax("misplaced class word".into()));
         }
     }
     let Some(last) = words.last().copied() else {
