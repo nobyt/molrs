@@ -1314,6 +1314,19 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
     f.find_label(t)
         .or_else(|| element_locant_alias(f, t))
         .or_else(|| {
+            // PubChem `3-methylacetophenone`, `4-bromophenacyl` (= 3', 4'): ' を付ければ当てはまる番号
+            let digits = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit());
+            // ' を外す向き (`4-(3'-isopropyl-4'-methoxyphenoxy)`) は置換基の中だけ。母体では
+            // `3'-...-biphenyl-3-yl...benzene` の 3' が母体の 3 に付いてしまう
+            if digits(t) {
+                f.find_label(&format!("{t}'"))
+            } else if !f.attach.is_empty() {
+                t.strip_suffix('\'').filter(|x| digits(x)).and_then(|x| f.find_label(x))
+            } else {
+                None
+            }
+        })
+        .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
             let n: usize = t.strip_prefix('N')?.parse().ok()?;
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()
@@ -2663,6 +2676,25 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         build_conjunctive(s, ring, chain, at, *mult, ctx)?
     } else {
         build_parent(&s.parent, s, ctx)?
+    };
+    // PubChem `2,4-dimethylacetophenone`: 環の番号に ' のある母体で、' のない番号が 1 つでも当てはまらなければ
+    // 全部 ' 付きと読む (2 は側鎖でなく 2')
+    let digits = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit());
+    let primed = |t: &str| digits(t) && f.find_label(t).is_none() && f.find_label(&format!("{t}'")).is_some();
+    let s_owned;
+    let s = if s.prefixes.iter().flat_map(|p| p.locants.iter()).any(|l| primed(&l.text)) {
+        let mut c = s.clone();
+        for p in c.prefixes.iter_mut() {
+            for l in p.locants.iter_mut() {
+                if digits(&l.text) && f.find_label(&format!("{}'", l.text)).is_some() {
+                    l.text = format!("{}'", l.text);
+                }
+            }
+        }
+        s_owned = c;
+        &s_owned
+    } else {
+        s
     };
     let mut unsat = if conj { vec![] } else { s.parent.unsat.clone() };
     let mut suffixes = if conj { vec![] } else { s.suffixes.clone() };
