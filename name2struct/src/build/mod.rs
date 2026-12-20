@@ -3574,8 +3574,23 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // `((1S,3S)-3-aminocyclopentyloxy)`: 記述子は連結基 (oxy) に付いた置換基の番号。
                 // 内側の番号でただ 1 つに決まるならそれ
                 let inner: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope != 0 && f.atoms[i].label == l.text).collect();
+                // 複数あれば sp3 の立体中心になりうるもの (`(1R,2S)-1-(3,5-difluorobenzyl)-2-hydroxyhexylcarbamate` の hexyl)。
+                // R/S なら四面体、E/Z なら二重結合の端
+                let tetra = matches!(st.desc.as_str(), "R" | "S" | "r" | "s" | "R*" | "S*");
+                let fits = |i: usize| {
+                    let deg = f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
+                    let single = f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1);
+                    if tetra {
+                        deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat)
+                    } else {
+                        f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
+                    }
+                };
+                let fit: Vec<usize> = inner.iter().copied().filter(|&i| fits(i)).collect();
                 if inner.len() == 1 {
                     Some(inner[0])
+                } else if fit.len() == 1 {
+                    Some(fit[0])
                 } else {
                     f.stereo.push(unresolved("no such locant"));
                     return;
