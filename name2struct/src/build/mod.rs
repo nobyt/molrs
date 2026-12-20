@@ -720,6 +720,15 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
     match word {
         ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone => {
+            // `methyl propyl ketone phenylhydrazone`, `carbazol-2-yl methyl ketone oxime`:
+            // 官能種類名のケトンの誘導体
+            if let [rest @ .., WordAst::Class { word: ClassWord::Ketone, mult: km, .. }] = head {
+                if !rest.is_empty() {
+                    let mut f = class_compound(ClassWord::Ketone, *km, rest, ctx)?;
+                    carbonyl_derivative(&mut f, word, 1)?;
+                    return Ok(f);
+                }
+            }
             let [WordAst::Subst(s)] = head else {
                 return Err(BuildError::Semantic("derivative needs one parent word".into()));
             };
