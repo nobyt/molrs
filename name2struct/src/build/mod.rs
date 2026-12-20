@@ -387,7 +387,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     // 母体の語に付ける
     let moved: Vec<WordAst>;
     if let Some(WordAst::Subst(first)) = words.first() {
-        if !first.stereo.is_empty() && first.is_substituent() && first.parent.unsat.is_empty() && first.prefixes.is_empty() {
+        // `(3S)-oxolan-3-yl acetate`, `(2S)-butan-2-yl acetate`: 置換基の語の中で記述子が
+        // 解決できるなら置換基のもの
+        let fits_first = || {
+            let mut tmp = Ctx::default();
+            build_subst(first, &mut tmp).is_ok_and(|f| !f.stereo.is_empty() && f.stereo.iter().all(|st| !matches!(st, StereoDescriptor::Unresolved { .. })))
+        };
+        if !first.stereo.is_empty() && first.is_substituent() && first.parent.unsat.is_empty() && first.prefixes.is_empty() && !fits_first() {
             if let Some(ti) = words.iter().rposition(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())) {
                 let mut f2 = first.clone();
                 let mut t2 = match words[ti] {
@@ -3133,8 +3139,15 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
         Some(l) => match f.find_label(&l.text) {
             Some(a) => Some(a),
             None => {
-                f.stereo.push(unresolved("no such locant"));
-                return;
+                // `((1S,3S)-3-aminocyclopentyloxy)`: 記述子は連結基 (oxy) に付いた置換基の番号。
+                // 内側の番号でただ 1 つに決まるならそれ
+                let inner: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope != 0 && f.atoms[i].label == l.text).collect();
+                if inner.len() == 1 {
+                    Some(inner[0])
+                } else {
+                    f.stereo.push(unresolved("no such locant"));
+                    return;
+                }
             }
         },
         None => None,
