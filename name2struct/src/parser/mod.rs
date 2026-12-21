@@ -738,6 +738,14 @@ impl<'a> Parser<'a> {
                 mults.push((m, MultForm::Complex, q));
             }
             for (m, form, p2) in mults {
+                // `3,4-didehydro`, `4,5-didehydro-2,3,6,7-tetrahydro` (CAS)
+                if form == MultForm::Basic && m % 2 == 0 && locs.len() == m as usize && self.lx.at(p2, "dehydro") {
+                    let p3 = p2 + 7;
+                    out.push((
+                        PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Dehydro, span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
                 if form != MultForm::Complex && self.lx.at(p2, "hydro") {
                     let p3 = p2 + 5;
                     // `2,3-dihydro-1H-inden-2-ylmethyl`, `2,3-dihydroindol-1-ylsulfonyl` (括弧なし):

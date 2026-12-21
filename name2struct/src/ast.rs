@@ -136,6 +136,8 @@ pub enum PrefixBody {
     Subst(Box<SubstAst>),
     /// hydro (付加水素)。
     Hydro,
+    /// dehydro (水素を除いて結合を 1 次増やす。ロカントは 2 つずつ組)。
+    Dehydro,
     /// 指示水素 (`1H-`)。ロカントは PrefixAst.locants。
     IndicatedH,
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。

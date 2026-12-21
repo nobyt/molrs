@@ -142,7 +142,7 @@ fn subst(d: &mut Det, s: &SubstAst) {
         .filter_map(|p| match &p.body {
             PrefixBody::Hydro => Some((true, "hydro".to_string())),
             PrefixBody::Subst(sub) => Some((false, alpha_name(d.txt(&sub.span)))),
-            PrefixBody::IndicatedH | PrefixBody::Lambda(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) => None,
+            PrefixBody::IndicatedH | PrefixBody::Dehydro | PrefixBody::Lambda(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) => None,
         })
         .collect();
     if let Some(first_h) = kinds.iter().position(|k| k.0) {

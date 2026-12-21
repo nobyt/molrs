@@ -3103,6 +3103,24 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                 }
             }
+            PrefixBody::Dehydro => {
+                // 組ごとに結合を 1 次増やす。mancude の環で残った二重結合なら三重結合 (`4,5-didehydro...thiepine`)
+                for pair in pre.locants.chunks(2) {
+                    let [x, y] = pair else { return Err(BuildError::Locant("dehydro locants come in pairs".into())) };
+                    let (a, b) = (atom_at(&f, x)?, atom_at(&f, y)?);
+                    let bi = f.bond_index(a, b).ok_or_else(|| BuildError::Locant(format!("no bond {}-{} for dehydro", x.text, y.text)))?;
+                    let arom = f.atoms[a].mancude && !f.atoms[a].sat && f.atoms[b].mancude && !f.atoms[b].sat;
+                    if arom {
+                        f.atoms[a].sat = true;
+                        f.atoms[b].sat = true;
+                        f.bonds[bi].order = 3;
+                    } else if f.atoms[a].mancude && !f.atoms[a].sat || f.atoms[b].mancude && !f.atoms[b].sat {
+                        return Err(BuildError::Semantic("dehydro next to a mancude atom".into()));
+                    } else {
+                        f.bonds[bi].order += 1;
+                    }
+                }
+            }
             PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) => {}
         }
     }
@@ -3591,6 +3609,7 @@ fn pre_text(pre: &PrefixAst) -> String {
     match &pre.body {
         PrefixBody::Subst(s) => format!("{:?}", s.parent.kind).chars().take(40).collect(),
         PrefixBody::Hydro => "hydro".into(),
+        PrefixBody::Dehydro => "dehydro".into(),
         PrefixBody::IndicatedH => "H".into(),
         PrefixBody::Lambda(_) => "lambda".into(),
         PrefixBody::Bridge(b) => format!("bridge {b}"),
