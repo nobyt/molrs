@@ -934,6 +934,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     ("[1,1-biphenyl]", "[1,1'-biphenyl]", false, false, ""),
     ("(1,1-biphenyl)", "(1,1'-biphenyl)", false, false, ""),
     ("thiophenolate", "benzenethiolate", false, false, ""),
+    // `1-phenyl-1H-1lambda5-phosphindol-1-one`: phosphindole = benzo[b]phosphole (indole と同じ番号)
+    ("benzo[b]phosphindol", "dibenzo[b,d]phosphol", false, false, ""),
+    ("isophosphindol", "benzo[c]phosphol", false, false, ""),
+    ("phosphindol", "benzo[b]phosphol", false, false, "iso"),
     (")azo]", ")diazenyl]", false, false, ""),
     ("]azo]", "]diazenyl]", false, false, ""),
     ("]azo)", "]diazenyl)", false, false, ""),

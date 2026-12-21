@@ -154,6 +154,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["ureido"], "NC(=O)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["guanidino"], "NC(=N)N", None, OLD_GIN, Retained),
     g(&["oxido"], "[O-]", None, ALL, Plain),
+    g(&["sulfido"], "[S-]", None, ALL, Plain),
     // ---- アルコキシ・アシル系の慣用 ----
     g(&["methoxy"], "OC", Some("- 1"), ALL, Plain),
     g(&["ethoxy"], "OCC", Some("- 1 2"), ALL, Plain),
