@@ -283,7 +283,8 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 for run in self.prefix_run(st, k) {
-                    if !run.iter().any(|p| p.locants.iter().any(|l| l.text.ends_with('\''))) {
+                    // `3-bromodiphenyl ether` (プライムなし): 全部 1 つ目の基に。ロカントは必要
+                    if !run.iter().any(|p| !p.locants.is_empty()) {
                         continue;
                     }
                     for t in &tails {

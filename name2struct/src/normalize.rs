@@ -161,6 +161,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = di_bracket(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
+    n = halide_acid_salt(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
     n = paired_class_groups(n);
@@ -191,6 +192,35 @@ pub fn normalize(name: &str) -> Normalized {
     n = bracket_assembly_locants(n);
     n = bracket_assembly_diyl(n);
     n
+}
+
+/// `3-diethylaminopropyl chloride maleate`, `benzenesulfonyl chloride sulfate`: ハロゲン化物の後の酸の陰イオン名は
+/// 別の成分の酸 (塩基性の部分との塩。PubChem と OPSIN) → `3-diethylaminopropyl chloride;maleic acid`。
+fn halide_acid_salt(n: Normalized) -> Normalized {
+    const ACIDS: &[(&str, &str)] = &[
+        ("maleate", "maleic acid"),
+        ("fumarate", "fumaric acid"),
+        ("oxalate", "oxalic acid"),
+        ("sulfate", "sulfuric acid"),
+        ("tosylate", "4-methylbenzenesulfonic acid"),
+        ("mesylate", "methanesulfonic acid"),
+        ("succinate", "succinic acid"),
+        ("tartrate", "tartaric acid"),
+        ("citrate", "citric acid"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let words: Vec<&str> = lo.split(' ').collect();
+    if words.len() < 2 || t.contains(';') {
+        return n;
+    }
+    let hal = ["chloride", "bromide", "iodide"];
+    if words.len() != 3 || !hal.contains(&words[1]) || !(words[0].ends_with("yl") || words[0].ends_with("yl)")) {
+        return n;
+    }
+    let Some(&(_, acid)) = ACIDS.iter().find(|(a, _)| words[2] == *a) else { return n };
+    let at = words[0].len() + 1 + words[1].len();
+    assemble(&n, &[Piece::Src(0..at), Piece::Lit(";", at), Piece::Lit(acid, at + 1)])
 }
 
 /// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
@@ -469,6 +499,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("enamido", "enoylamino", true, false, ""),
         ("ynamido", "ynoylamino", true, false, ""),
         ("sulfinamido", "sulfinylamino", true, false, ""),
+        // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
+        // 使えるようにアミンを母体にする
+        ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),
+        ("diethanolamine", "bis(2-hydroxyethyl)amine", false, false, ""),
+        ("isopropanolamine", "2-hydroxypropylamine", false, true, ""),
+        ("ethanolamine", "2-hydroxyethylamine", false, false, ""),
+        ("propanolamine", "3-hydroxypropylamine", false, false, ""),
         ("picolinamido", "picolinoylamino", false, false, ""),
         ("isonicotinamido", "isonicotinoylamino", false, false, ""),
         ("nicotinamido", "nicotinoylamino", false, false, ""),

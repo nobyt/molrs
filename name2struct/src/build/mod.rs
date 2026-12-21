@@ -836,7 +836,9 @@ fn span_of(w: &WordAst) -> Span {
 /// `2,2',4-trichlorodiphenyl`: 語の倍数 2 の置換基の接頭語を、プライムのないロカントの組 (1 つ目)
 /// とプライムのロカントの組 (2 つ目) に分ける。
 fn split_primed_pair(s: &SubstAst) -> Option<(SubstAst, SubstAst)> {
-    if s.word_mult != 2 || !s.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text.ends_with('\''))) {
+    // `3-bromodiphenyl ether`: プライムがなくても、語の倍数より前に書いた接頭語 (語の頭から始まる) は 1 つ目の基だけ
+    let before_mult = s.prefixes.first().is_some_and(|p| p.span.start == s.span.start && !p.locants.is_empty());
+    if s.word_mult != 2 || !(before_mult || s.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text.ends_with('\'')))) {
         return None;
     }
     let mut a = s.clone();
