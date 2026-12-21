@@ -74,6 +74,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("oxalic", "oxalate", "oxalyl", Some("oxamide"), None, None, "CC", &[0, 1], "1 2", ALL),
     a("malonic", "malonate", "malonyl", Some("malonamide"), Some("malononitrile"), None, "CCC", &[0, 2], "1 2 3", TRAD),
     a("succinic", "succinate", "succinyl", Some("succinamide"), Some("succinonitrile"), None, "CCCC", &[0, 3], "1 2 3 4", TRAD),
+    a("malic", "malate", "maloyl", None, None, None, "CC(O)CC", &[0, 4], "1 2 - 3 4", TRAD),
+    a("tartaric", "tartrate", "tartaroyl", None, None, None, "CC(O)C(O)C", &[0, 5], "1 2 - 3 - 4", TRAD),
     a("glutaric", "glutarate", "glutaryl", Some("glutaramide"), Some("glutaronitrile"), None, "CCCCC", &[0, 4], "1 2 3 4 5", TRAD),
     a("adipic", "adipate", "adipoyl", Some("adipamide"), Some("adiponitrile"), None, "CCCCCC", &[0, 5], "1 2 3 4 5 6", TRAD),
     a("phthalic", "phthalate", "phthaloyl", Some("phthalamide"), Some("phthalonitrile"), Some("phthalaldehyde"), "Cc1c(C)cccc1", &[0, 3], "- 1 2 - 3 4 5 6", NOT_CAS),

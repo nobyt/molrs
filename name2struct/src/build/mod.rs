@@ -1371,6 +1371,14 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             }
         })
         .or_else(|| {
+            // `2''-sulfamoylbiphenyl-4-yl` (PubChem の名前の文字化け): '' のつく番号のない母体では ' と読む
+            let base = t.trim_end_matches('\'');
+            if t.len() - base.len() < 2 || base.is_empty() || !base.chars().all(|c| c.is_ascii_digit()) || f.atoms.iter().any(|a| a.label.ends_with("''")) {
+                return None;
+            }
+            f.find_label(&format!("{base}'"))
+        })
+        .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
             let n: usize = t.strip_prefix('N')?.parse().ok()?;
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()

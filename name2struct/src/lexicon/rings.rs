@@ -54,6 +54,8 @@ pub static RINGS: &[RingDef] = &[
     r("isoxazole", "isoxazol", "o1nccc1", "1 2 3 4 5", OLD_GIN),
     r("thiazole", "thiazol", "s1cncc1", "1 2 3 4 5", OLD_GIN),
     r("isothiazole", "isothiazol", "s1nccc1", "1 2 3 4 5", OLD_GIN),
+    r("isothiazolidine", "isothiazolidin", "S1NCCC1", "1 2 3 4 5", OLD_GIN),
+    r("isoxazolidine", "isoxazolidin", "O1NCCC1", "1 2 3 4 5", OLD_GIN),
     RingDef { yl_alt: Some("pyrimid"), ..r("pyrimidine", "pyrimidin", "n1cnccc1", "1 2 3 4 5 6", ALL) },
     r("pyrazine", "pyrazin", "n1ccncc1", "1 2 3 4 5 6", ALL),
     r("pyridazine", "pyridazin", "n1ncccc1", "1 2 3 4 5 6", ALL),
@@ -384,7 +386,7 @@ pub static RINGS: &[RingDef] = &[
         ..r("benzophenone", "benzophenon", "O=C(c1ccccc1)c1ccccc1", "- - 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::NOT_PIN)
     },
     RingDef { allow_suffix: false, ..r("anisole", "anisol", "COc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },
-    RingDef { allow_suffix: false, ..r("styrene", "styren", "C=Cc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("styrene", "styren", "C=Cc1ccccc1", "beta alpha 1 2 3 4 5 6", sets::TRADITIONAL) },
     RingDef {
         allow_suffix: false,
         subst_dialects: DialectSet::of(&[Iupac1979]),
