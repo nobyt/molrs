@@ -158,6 +158,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
     n = vendor_ring_brackets(n);
+    n = cas_benzofuranyl(n);
     n = di_bracket(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
@@ -221,6 +222,29 @@ fn halide_acid_salt(n: Normalized) -> Normalized {
     let Some(&(_, acid)) = ACIDS.iter().find(|(a, _)| words[2] == *a) else { return n };
     let at = words[0].len() + 1 + words[1].len();
     assemble(&n, &[Piece::Src(0..at), Piece::Lit(";", at), Piece::Lit(acid, at + 1)])
+}
+
+/// CAS・PubChem の `2-benzofuranyl`, `3-benzothienyl` は benzofuran-2-yl (`2-benzofuran` = isobenzofuran と読まない)
+fn cas_benzofuranyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for stem in ["benzofuranyl", "benzothienyl", "benzothiophenyl"] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            if i < 2 || b[i - 1] != b'-' || !matches!(b[i - 2], b'2'..=b'7') || (i >= 3 && (b[i - 3].is_ascii_alphanumeric() || b[i - 3] == b',')) {
+                continue;
+            }
+            let base = &stem[..stem.len() - 2];
+            let base = if base == "benzothien" { "benzothiophen" } else { base };
+            let lit = format!("1-{base}-{}-yl", b[i - 2] as char);
+            let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(i + stem.len()..t.len())];
+            return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
+    n
 }
 
 /// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
@@ -519,6 +543,27 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
         ("naphthol", "naphthalenol", false, false, ""),
         // CAS の連結基 `hexamethylenebis(`, `oxydimethylene`
+        // (長いものを先に: `tetradecamethylenedi` を decamethylenedi と読まない)
+        ("undecamethylenebis", "undecane-1,11-diylbis", false, false, ""),
+        ("undecamethylenedi", "undecane-1,11-diyldi", false, false, ""),
+        ("tridecamethylenebis", "tridecane-1,13-diylbis", false, false, ""),
+        ("tridecamethylenedi", "tridecane-1,13-diyldi", false, false, ""),
+        ("tetradecamethylenebis", "tetradecane-1,14-diylbis", false, false, ""),
+        ("tetradecamethylenedi", "tetradecane-1,14-diyldi", false, false, ""),
+        ("pentadecamethylenebis", "pentadecane-1,15-diylbis", false, false, ""),
+        ("pentadecamethylenedi", "pentadecane-1,15-diyldi", false, false, ""),
+        ("hexadecamethylenebis", "hexadecane-1,16-diylbis", false, false, ""),
+        ("hexadecamethylenedi", "hexadecane-1,16-diyldi", false, false, ""),
+        ("heptadecamethylenebis", "heptadecane-1,17-diylbis", false, false, ""),
+        ("heptadecamethylenedi", "heptadecane-1,17-diyldi", false, false, ""),
+        ("octadecamethylenebis", "octadecane-1,18-diylbis", false, false, ""),
+        ("octadecamethylenedi", "octadecane-1,18-diyldi", false, false, ""),
+        ("nonadecamethylenebis", "nonadecane-1,19-diylbis", false, false, ""),
+        ("nonadecamethylenedi", "nonadecane-1,19-diyldi", false, false, ""),
+        ("eicosamethylenebis", "icosane-1,20-diylbis", false, false, ""),
+        ("eicosamethylenedi", "icosane-1,20-diyldi", false, false, ""),
+        ("icosamethylenebis", "icosane-1,20-diylbis", false, false, ""),
+        ("icosamethylenedi", "icosane-1,20-diyldi", false, false, ""),
         ("trimethylenebis", "propane-1,3-diylbis", false, false, ""),
         ("trimethylenedi", "propane-1,3-diyldi", false, false, ""),
         ("tetramethylenebis", "butane-1,4-diylbis", false, false, ""),

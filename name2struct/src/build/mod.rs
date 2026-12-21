@@ -2453,10 +2453,23 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let mut lk = build_subst(linker, ctx)?;
     // `[oxybis(methylene)]`, `[oxybis(ethane-2,1-diyl)]`: 中心の基 (oxy) に結合した原子の結合点は
     // その結合で 1 本使われている
-    reduce_linked_attach(&mut lk, count);
+    // `(1,2-diphenylethane-1,2-diylidene)bis(...)`: 結合点ごとに単位 1 つなら二重結合のまま
+    // (置換基の付いた原子でも結合点を減らさない)
+    // (`oxybis(methylene)` の methylene は単結合 2 本。接尾語の ylidene だけ)
+    let ylidene = lk.attach.len() == count as usize
+        && lk.attach.iter().any(|x| x.1 > 1)
+        && linker.suffixes.iter().any(|x| x.def.names.iter().any(|n| n.ends_with("ylidene")));
+    if !ylidene {
+        reduce_linked_attach(&mut lk, count);
+    }
     // 結合点: methylene (=, 1 原子に 2) も -CH2- の単結合 2 本として使う。oxy などの 1 価の
     // 単原子の基は、空いた原子価の分も結合点にする
-    let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+    let orders: Vec<u8> = if ylidene { lk.attach.iter().map(|x| x.1).collect() } else { vec![] };
+    let mut pts: Vec<usize> = if ylidene {
+        lk.attach.iter().map(|x| x.0).collect()
+    } else {
+        lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect()
+    };
     let hetero_linker = matches!(&linker.parent.kind, ParentKind::Group(g)
         if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
@@ -2470,8 +2483,18 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let u = build_subst(unit, ctx)?;
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut maps = Vec::new();
+    // 単位のロカントにプライムがあれば (urea の N と N')、写しは N'' と N''' と続ける
+    // (元素のロカント N, N' だけ。環集合の 1' などは数えない)
+    let primes = u.atoms.iter().filter(|a| a.scope == 0 && a.label.starts_with(|c: char| c.is_ascii_uppercase())).map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
+    // (環の数字のロカントは 4, 4' のまま)
     for i in 0..count as usize {
-        maps.push(f.merge_flat(&u, &"'".repeat(i), None));
+        let m = f.merge_flat(&u, &"'".repeat(i), None);
+        for &a in &m {
+            if f.atoms[a].scope == 0 && f.atoms[a].label.starts_with(|c: char| c.is_ascii_uppercase()) {
+                f.atoms[a].label.push_str(&"'".repeat(i * (primes - 1)));
+            }
+        }
+        maps.push(m);
     }
     for (i, m) in maps.iter().enumerate() {
         f.attach.extend(u.attach.iter().map(|&(a, o)| (m[a], o)));
@@ -2493,11 +2516,12 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         }
     }
     let off = f.absorb(&lk);
-    for (&at, &la) in pos.iter().zip(&pts) {
-        if f.free_valence(at) < 1 {
+    for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
+        let o = orders.get(k).copied().unwrap_or(1);
+        if f.free_valence(at) < o {
             return Err(BuildError::Valence(format!("no free valence on {} for linker", f.atoms[at].label)));
         }
-        f.add_bond(at, la + off, 1);
+        f.add_bond(at, la + off, o);
     }
     Ok(f)
 }

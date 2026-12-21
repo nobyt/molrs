@@ -54,7 +54,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("sarcosine", "sarcosinate", "sarcosyl", Some("sarcosinamide"), None, None, "CNCC", &[3], "- N 2 1", ALL),
     a("aspartic", "aspartate", "aspartoyl", None, None, None, "CC(N)CC", &[0, 4], "1 2 N 3 4", ALL),
     a("glutamic", "glutamate", "glutamoyl", None, None, None, "CC(N)CCC", &[0, 5], "1 2 N 3 4 5", ALL),
-    a("salicylic", "salicylate", "salicyloyl", Some("salicylamide"), None, Some("salicylaldehyde"), "Cc1ccccc1O", &[0], "- 1 2 3 4 5 6 -", TRAD),
+    a("salicylic", "salicylate", "salicyloyl", Some("salicylamide"), None, Some("salicylaldehyde"), "Cc1ccccc1O", &[0], "- 1 6 5 4 3 2 -", TRAD),
     a("glycolic", "glycolate", "glycoloyl", Some("glycolamide"), None, None, "CCO", &[0], "1 2 -", TRAD),
     a("levulinic", "levulinate", "levulinoyl", None, None, None, "CCCC(C)=O", &[0], "1 2 3 4 5 -", TRAD),
     a("lactic", "lactate", "lactoyl", Some("lactamide"), None, None, "CC(C)O", &[0], "1 2 3 -", TRAD),
@@ -83,6 +83,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("methacrylic", "methacrylate", "methacryloyl", Some("methacrylamide"), Some("methacrylonitrile"), Some("methacrylaldehyde"), "C=C(C)C", &[3], "3 2 - 1", TRAD),
     a("pivalic", "pivalate", "pivaloyl", Some("pivalamide"), Some("pivalonitrile"), Some("pivalaldehyde"), "CC(C)(C)C", &[0], "1 2 3 - -", TRAD),
     a("crotonic", "crotonate", "crotonoyl", Some("crotonamide"), Some("crotononitrile"), Some("crotonaldehyde"), "CC=CC", &[3], "4 3 2 1", TRAD),
+    a("hydrocinnamic", "hydrocinnamate", "hydrocinnamoyl", Some("hydrocinnamamide"), Some("hydrocinnamonitrile"), Some("hydrocinnamaldehyde"), "c1(CCC)ccccc1", &[3], "1 beta alpha - 2 3 4 5 6", TRAD),
     a("cinnamic", "cinnamate", "cinnamoyl", Some("cinnamamide"), Some("cinnamonitrile"), Some("cinnamaldehyde"), "c1(C=CC)ccccc1", &[3], "1 beta alpha - 2 3 4 5 6", TRAD),
     a("carbamic", "carbamate", "carbamoyl", None, None, None, "NC", &[1], "N -", ALL),
 ];
