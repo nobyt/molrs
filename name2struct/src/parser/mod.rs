@@ -821,16 +821,18 @@ impl<'a> Parser<'a> {
                 if let Some((outer, locs, p1)) = inner {
                     for (parent, q, consumed) in self.parent_core(p1, end, Some(&locs)) {
                         // 環の基か、不飽和の位置を省いた鎖の基 (`2-heptynyloxy`, `7-octenyl`)
-                        let unsat_chain = matches!(parent.kind, ParentKind::Chain(_))
-                            && !parent.unsat.is_empty()
-                            && parent.unsat.iter().all(|u| u.locants.is_empty())
-                            && parent.unsat.iter().map(|u| u.mult as usize).sum::<usize>() == locs.len();
-                        if !ring_kind(&parent.kind) && !unsat_chain {
+                        // CAS の `1-cyclohexen-1-yl`, `7-dodecen-9-yn-1-yl`: ロカントのない不飽和の分だけ
+                        let unsat_chain = matches!(parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
+                            && parent.unsat.iter().any(|u| u.locants.is_empty())
+                            && parent.unsat.iter().filter(|u| u.locants.is_empty()).map(|u| u.mult as usize).sum::<usize>() == locs.len();
+                        // CAS の `3-buten-1-yloxy`, `2-propen-1-ylamino`: 前のロカントは不飽和の位置
+                        let cas_unsat = consumed && matches!(parent.kind, ParentKind::Chain(_)) && !parent.unsat.is_empty();
+                        if !ring_kind(&parent.kind) && !unsat_chain && !cas_unsat {
                             continue;
                         }
                         for (sufs, p3) in self.suffixes(q, end) {
                             let [suf] = sufs.as_slice() else { continue };
-                            if suf.def.attach_order != Some(1) || p3 >= end || (!consumed && !suf.locants.is_empty()) {
+                            if suf.def.attach_order != Some(1) || p3 >= end || (!consumed && !unsat_chain && !suf.locants.is_empty()) {
                                 continue;
                             }
                             let sub = SubstAst {
