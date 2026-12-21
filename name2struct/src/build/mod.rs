@@ -209,11 +209,18 @@ fn esterify_diol(words: &[&WordAst], ps: &mut Vec<Piece>) -> bool {
     if words.len() < 2 || !plain || ps.len() < 2 {
         return false;
     }
-    esterify_pieces(ps)
+    // PubChem の `Phenol, 4-butyl-, acetate` (フェノール 1 つ) は混合物の記録。diacetate や `-2-ol formate` はエステル
+    let phenol = words.iter().any(|w| matches!(w, WordAst::Subst(s) if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "phenol")));
+    esterify_pieces_with(ps, !phenol)
 }
 
 /// 中性の成分 1 つ + カルボキシラートの成分: アルコールの OH をアシル化して 1 成分にする。
 fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
+    esterify_pieces_with(ps, true)
+}
+
+/// `aromatic_one`: フェノールの OH 1 つだけでもエステルにする
+fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
     let Some(bi) = ps.iter().position(|p| p.comp.charge() == 0) else { return false };
     if ps.iter().enumerate().any(|(i, p)| i != bi && p.comp.charge() >= 0) {
         return false;
@@ -228,14 +235,23 @@ fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
             .filter_map(|b| if b.a == a { Some((b.b, b.order.as_u8())) } else if b.b == a { Some((b.a, b.order.as_u8())) } else { None })
             .collect()
     };
-    // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)
-    let ohs: Vec<usize> = (0..base.atoms.len())
-        .filter(|&o| {
-            let a = &base.atoms[o];
-            let n = nb(base, o);
-            a.element == "O" && a.hydrogens == 1 && n.len() == 1 && base.atoms[n[0].0].element == "C" && nb(base, n[0].0).iter().all(|&(_, ord)| ord == 1)
-        })
-        .collect();
+    // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)。その後にフェノールの O (`2,6-diiodophenol acetate`)
+    let oh_on = |sp3: bool| -> Vec<usize> {
+        (0..base.atoms.len())
+            .filter(|&o| {
+                let a = &base.atoms[o];
+                let n = nb(base, o);
+                a.element == "O"
+                    && a.hydrogens == 1
+                    && n.len() == 1
+                    && base.atoms[n[0].0].element == "C"
+                    && nb(base, n[0].0).iter().all(|&(_, ord)| ord == 1) == sp3
+                    && (sp3 || nb(base, n[0].0).iter().all(|&(x, ord)| ord == 1 || base.atoms[x].element == "C"))
+            })
+            .collect()
+    };
+    let mut ohs = oh_on(true);
+    ohs.extend(oh_on(false));
     // 陰イオンはそれぞれカルボキシラート 1 つ (O- が C(=O) に付く)
     let mut acyls: Vec<(usize, usize)> = Vec::new(); // (piece, O- の原子)
     let mut need = 0usize;
@@ -257,7 +273,8 @@ fn esterify_pieces(ps: &mut Vec<Piece>) -> bool {
         need += p.count as usize;
         acyls.push((i, *o));
     }
-    if need == 0 || ohs.len() < need || ps[bi].count != 1 {
+    let n_sp3 = oh_on(true).len();
+    if need == 0 || ohs.len() < need || ps[bi].count != 1 || need > n_sp3 && need == 1 && !aromatic_one {
         return false;
     }
     let mut comp = ps[bi].comp.clone();
@@ -3245,7 +3262,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // 置換基の接頭語
+    // 接頭語ごとに加えた原子の始まり (perfluoro の範囲に使う)
+    let mut pre_start: Vec<usize> = Vec::with_capacity(s.prefixes.len() + 1);
     for pre in &s.prefixes {
+        pre_start.push(f.atoms.len());
         let PrefixBody::Subst(sub_ast) = &pre.body else { continue };
         // つなぎの基 (carbonyl, sulfonyl, oxy ...) だけの接頭語は末端にならない
         // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
@@ -3414,10 +3434,16 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // `perfluorooctanoic acid`, `perfluoro-tert-butyl`: 炭素の水素を全部ハロゲンに
-    for pre in &s.prefixes {
+    for (k, pre) in s.prefixes.iter().enumerate() {
         if let PrefixBody::Perhalo(x) = pre.body {
+            // `1,8-divinylperfluorooctane`: 前に置換基があれば母体の炭素だけ
+            // `1,8-divinylperfluorooctane`, `N-ethylperfluorooctanesulfonamido`: 前の置換基の原子は除く
+            let before: Vec<std::ops::Range<usize>> = (0..k)
+                .filter(|&j| matches!(s.prefixes[j].body, PrefixBody::Subst(_)))
+                .map(|j| pre_start[j]..pre_start.get(j + 1).copied().unwrap_or(f.atoms.len()))
+                .collect();
             for a in 0..f.atoms.len() {
-                if f.atoms[a].elem != "C" {
+                if f.atoms[a].elem != "C" || before.iter().any(|r| r.contains(&a)) {
                     continue;
                 }
                 for _ in 0..f.free_valence_strict(a) {

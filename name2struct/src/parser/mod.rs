@@ -407,13 +407,27 @@ impl<'a> Parser<'a> {
         for (front, parent, sufs) in self.parent_and_suffixes(p, end) {
             out.push((vec![], front, parent, sufs));
         }
-        // `perfluorooctanoic acid`, `perfluorohexane`
+        // `perfluorooctanoic acid`, `perfluorohexane`, `perfluoromethylcyclohexane` (全体): 名前の頭の
+        // perfluoro は後ろの接頭語と母体の全部に
+        let mut per_whole = false;
         for (w, x) in [("perfluoro", "F"), ("perchloro", "Cl")] {
             if self.lx.at(p, w) {
                 let q = self.skip_hyphen(p + w.len(), end);
+                let ph = PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Perhalo(x), span: p..q };
                 for (front, parent, sufs) in self.parent_and_suffixes(q, end) {
-                    let ph = PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Perhalo(x), span: p..q };
-                    out.push((vec![ph], front, parent, sufs));
+                    out.push((vec![ph.clone()], front, parent, sufs));
+                    per_whole = true;
+                }
+                if q < end {
+                    for (pres, front, parent, sufs) in self.body(q, end).iter() {
+                        if pres.is_empty() || pres.iter().any(|x| matches!(x.body, PrefixBody::Perhalo(_))) {
+                            continue;
+                        }
+                        let mut v = vec![ph.clone()];
+                        v.extend(pres.iter().cloned());
+                        out.push((v, front.clone(), parent.clone(), sufs.clone()));
+                        per_whole = true;
+                    }
                 }
             }
         }
@@ -425,7 +439,7 @@ impl<'a> Parser<'a> {
             }
         }
         for (pre, p1) in self.prefix(p, end) {
-            if p1 >= end {
+            if p1 >= end || per_whole && pre.span.start == p {
                 continue;
             }
             for (pres, front, parent, sufs) in self.body(p1, end).iter() {
@@ -992,6 +1006,13 @@ impl<'a> Parser<'a> {
             for (parent, p1, consumed) in self.parent_core(q, end, if has_added { None } else { lead.as_ref() }) {
                 for (sufs, p2) in self.suffixes(p1, end) {
                     if p2 != end {
+                        continue;
+                    }
+                    // `1-pyrrolidyl` は pyrrolidin-1-yl (yl_alt)。pyrrol + id + yl (陰イオンの基) ではない
+                    if parent.spelling.is_none()
+                        && sufs.iter().any(|x| x.def.charge < 0)
+                        && RINGS.iter().any(|d| d.yl_alt.is_some_and(|alt| self.lx.at(q, alt) && self.lx.at(q + alt.len(), "yl")))
+                    {
                         continue;
                     }
                     let front = if consumed { None } else { lead.clone() };
