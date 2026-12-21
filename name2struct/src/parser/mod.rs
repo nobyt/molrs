@@ -1294,6 +1294,10 @@ impl<'a> Parser<'a> {
                 if ending == "an" && !reps.last().is_some_and(|r| matches!(r.element, "O" | "S" | "Se" | "Te" | "Bi" | "Hg")) {
                     continue;
                 }
+                // `distannathiane`, `disilathiane` は Sn-S-Sn の鎖 (siloxane と同じ)
+                if ending == "an" && reps.len() == 2 && reps[0].locants.is_empty() && reps[1].locants.is_empty() && matches!(reps[0].element, "Si" | "Ge" | "Sn" | "Pb") {
+                    continue;
+                }
                 if self.lx.at(q, ending) {
                     let pe = q + ending.len();
                     out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, consumed));

@@ -2341,10 +2341,14 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     let tail: Option<(&SubstAst, bool)> = if plain_first { None } else { Some((s, false)) };
     let outer = ctx.no_omega;
+    // 直前の読み (ロカントを内側に残したもの) がロカントの誤りで失敗したら、そのロカントは内側のものでない:
+    // 外へ移した読みでも末端の規則を使う (`4-nitroethylbenzene` = 4-(2-nitroethyl), OPSIN と同じ)
+    let mut prev_locant_err = false;
     for (v, moved) in variants.iter().map(|(v, m)| (v, *m)).chain(tail) {
-        ctx.no_omega = outer || moved;
+        ctx.no_omega = outer || (moved && !prev_locant_err);
         let r = build_subst_plain(v, ctx);
         ctx.no_omega = outer;
+        prev_locant_err = matches!(r, Err(BuildError::Locant(_)));
         match r {
             Ok(f) => {
                 if !std::ptr::eq(v, s) {
@@ -2471,7 +2475,7 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect()
     };
     let hetero_linker = matches!(&linker.parent.kind, ParentKind::Group(g)
-        if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
+        if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "seleninyl", "selenonyl", "tellurinyl", "telluronyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
         let a = pts.first().copied().unwrap_or(0);
         let extra = lk.free_valence(a) as usize;
@@ -3219,7 +3223,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
         if sub_ast.prefixes.is_empty() && sub_ast.suffixes.is_empty() {
             if let ParentKind::Group(d) = &sub_ast.parent.kind {
-                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "oxy" | "peroxy" | "carbonothioyl") {
+                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "seleninyl" | "selenonyl" | "tellurinyl" | "telluronyl" | "oxy" | "peroxy" | "carbonothioyl") {
                     return Err(BuildError::Semantic(format!("bare linker {} as a terminal prefix", d.names[0])));
                 }
             }
@@ -3227,9 +3231,26 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // `1-fluoropropoxycyclohexane` (PubChem): 括弧のない入れ子の接頭語の前のロカントは
         // 内側の接頭語のものかもしれない。その中では末端に付ける規則を使わない
         let outer_omega = ctx.no_omega;
-        ctx.no_omega = outer_omega || (!pre.locants.is_empty() && sub_ast.span.end == pre.span.end);
-        let sub = build_subst(sub_ast, ctx);
+        let maybe_inner = !pre.locants.is_empty() && sub_ast.span.end == pre.span.end;
+        ctx.no_omega = outer_omega || maybe_inner;
+        let mut sub = build_subst(sub_ast, ctx);
         ctx.no_omega = outer_omega;
+        // ロカントが内側の基にない位置なら内側のものではない: 末端の規則で組み直す
+        // (`4-nitroethylbenzene` = 4-(2-nitroethyl)benzene, OPSIN と同じ)
+        if maybe_inner && !outer_omega {
+            if let Ok(f) = &sub {
+                if pre.locants.iter().any(|l| l.text.chars().all(|c| c.is_ascii_digit()) && !f.atoms.iter().any(|a| a.label == l.text)) {
+                    let mark = (ctx.features.len(), ctx.warnings.len());
+                    match build_subst(sub_ast, ctx) {
+                        Ok(g) => sub = Ok(g),
+                        Err(_) => {
+                            ctx.features.truncate(mark.0);
+                            ctx.warnings.truncate(mark.1);
+                        }
+                    }
+                }
+            }
+        }
         let sub = sub?;
         if sub.attach.is_empty() {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
