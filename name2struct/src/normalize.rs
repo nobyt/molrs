@@ -159,6 +159,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = case_fixes(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
+    n = oline_rings(n);
     n = di_bracket(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
@@ -242,6 +243,67 @@ fn cas_benzofuranyl(n: Normalized) -> Normalized {
             let lit = format!("1-{base}-{}-yl", b[i - 2] as char);
             let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(i + stem.len()..t.len())];
             return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 旧名の部分飽和の 5 員環 `2-pyrazoline`, `3-pyrrolin-2-one`, `2-imidazolin-2-yl`, `(2-pyrazolinyl)`:
+/// 位置の数字は残る二重結合。hydro と指示水素の名前にする (`2-pyrazolin` = `4,5-dihydro-1H-pyrazol`)。
+/// 数字のない `imidazoline`, `oxazoline`, `thiazoline`, `pyrazoline` は 2- のもの
+type OlineRow = (&'static str, &'static str, &'static [(u8, &'static str)]);
+
+fn oline_rings(n: Normalized) -> Normalized {
+    const TABLE: &[OlineRow] = &[
+        ("pyrrolin", "pyrrol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "2,3-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
+        ("pyrazolin", "pyrazol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "4,5-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
+        ("imidazolin", "imidazol", &[(b'2', "4,5-dihydro-1H-"), (b'3', "2,5-dihydro-1H-"), (b'4', "2,3-dihydro-1H-")]),
+        ("isoxazolin", "1,2-oxazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("isothiazolin", "1,2-thiazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("oxazolin", "1,3-oxazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("thiazolin", "1,3-thiazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for &(stem, base, forms) in TABLE {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            // `isoxazolin` の中の `oxazolin` は別の行で扱う
+            if i >= 3 && &lo[i - 3..i] == "iso" && !stem.starts_with("iso") {
+                continue;
+            }
+            let rest = &lo[i + stem.len()..];
+            // 後ろは -e (語末), -yl, -ylidene, -one, -2-one, -2-thione, -1-yl
+            let tail_ok = rest.starts_with("e") && !rest.starts_with("es") || rest.starts_with("yl") || rest.starts_with("-") || rest.starts_with("one");
+            if !tail_ok {
+                continue;
+            }
+            // 前の位置番号 `2-` (前が英数字でない)
+            let (cut, prefix) = if i >= 2 && b[i - 1] == b'-' && b[i - 2].is_ascii_digit() && (i < 3 || !b[i - 3].is_ascii_alphanumeric() && b[i - 3] != b',') {
+                match forms.iter().find(|f| f.0 == b[i - 2]) {
+                    Some(f) => (i - 2, f.1),
+                    None => continue,
+                }
+            } else if i == 0 || !b[i - 1].is_ascii_digit() {
+                // 数字なし: 2- (pyrroline は曖昧、`isothiazolinone` は 4-isothiazolin-3-one なので扱わない)
+                if stem == "pyrrolin" || rest.starts_with("one") || (i > 0 && b[i - 1].is_ascii_alphanumeric() && (!rest.starts_with('e') || !lo[..i].ends_with("yl"))) {
+                    continue;
+                }
+                match forms.iter().find(|f| f.0 == b'2') {
+                    Some(f) => (i, f.1),
+                    None => continue,
+                }
+            } else {
+                continue;
+            };
+            // `tetramethylimidazoline`: 前が英字ならハイフンを入れる
+            let hy = if cut > 0 && b[cut - 1].is_ascii_alphabetic() { "-" } else { "" };
+            let lit = format!("{hy}{prefix}{base}");
+            let pieces = [Piece::Src(0..cut), Piece::Lit(&lit, cut), Piece::Src(i + stem.len()..t.len())];
+            return oline_rings(assemble(&n, &pieces));
         }
     }
     n
@@ -933,7 +995,14 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("glycerol", "propane-1,2,3-triol"),
         ("diethylene glycol", "2,2'-oxydiethanol"),
         ("ethylene glycol", "ethane-1,2-diol"),
+        ("hexapropylene glycol", "2-(2-{2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propoxy}propoxy)propan-1-ol"),
+        ("pentapropylene glycol", "2-(2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propoxy)propan-1-ol"),
+        ("tetrapropylene glycol", "2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propan-1-ol"),
+        ("tripropylene glycol", "2-[2-(2-hydroxypropoxy)propoxy]propan-1-ol"),
+        ("dipropylene glycol", "2-(2-hydroxypropoxy)propan-1-ol"),
         ("propylene glycol", "propane-1,2-diol"),
+        // `glycol monobutyl ether`, `glycol diglycidyl ether`
+        ("glycol", "ethane-1,2-diol"),
         ("chloroform", "trichloromethane"),
         ("isobutanol", "2-methylpropan-1-ol"),
         ("tert-butanol", "2-methylpropan-2-ol"),
