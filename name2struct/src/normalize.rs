@@ -160,6 +160,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
+    n = elided_one_yl(n);
     n = ethylene_parent(n);
     n = di_bracket(n);
     n = alkoxy_contraction(n);
@@ -263,6 +264,26 @@ fn cas_benzofuranyl(n: Normalized) -> Normalized {
             let lit = format!("1-{base}-{}-", b[i - 2] as char);
             let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(j..t.len())];
             return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// `pyridazin-3(2H)-on-6-yl`, `isoxazol-5-on-4-yl`: 母音の落ちた one の後の基の接尾語 → `-one-6-yl`
+fn elided_one_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = t[from..].find("-on-") {
+        let i = from + off;
+        from = i + 1;
+        let mut j = i + 4;
+        while j < b.len() && (b[j].is_ascii_digit() || matches!(b[j], b',' | b'\'') || (b[j].is_ascii_lowercase() && j > i + 4 && b[j - 1].is_ascii_digit() && b.get(j + 1) == Some(&b'-'))) {
+            j += 1;
+        }
+        if j > i + 4 && b.get(j) == Some(&b'-') && t[j + 1..].starts_with("yl") {
+            let pieces = [Piece::Src(0..i + 3), Piece::Lit("e", i + 3), Piece::Src(i + 3..t.len())];
+            return elided_one_yl(assemble(&n, &pieces));
         }
     }
     n
@@ -487,7 +508,8 @@ fn case_fixes(mut n: Normalized) -> Normalized {
     }
     // CAS の丸括弧の縮合記述子 `benzo(b)thiophene`, `thieno(2,3-b)pyridine` → 角括弧
     for i in 1..len {
-        if b[i] != b'(' || b[i - 1] != b'o' {
+        // `cyclopenta(c)pyran`, `benz(a)anthracene` も
+        if b[i] != b'(' || !matches!(b[i - 1], b'o' | b'a' | b'z') {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
