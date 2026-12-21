@@ -157,6 +157,8 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
+    n = vendor_ring_brackets(n);
+    n = di_bracket(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
     n = spelling_variants(n);
@@ -189,6 +191,113 @@ pub fn normalize(name: &str) -> Normalized {
     n = bracket_assembly_locants(n);
     n = bracket_assembly_diyl(n);
     n
+}
+
+/// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
+/// 括弧の前の di/tri は bis/tris
+fn di_bracket(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let start_ok = i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[' | b',');
+        let word_start = i == 0 || b[i - 1] == b' ';
+        let mut hit = None;
+        for (m, rep) in [("di", "bis"), ("tri", "tris")] {
+            if !start_ok || !lo[i..].starts_with(m) {
+                continue;
+            }
+            let k = i + m.len();
+            let hy = b.get(k) == Some(&b'-') && matches!(b.get(k + 1), Some(b'(' | b'['));
+            let bare = word_start && b.get(k) == Some(&b'(');
+            if hy || bare {
+                hit = Some((rep, k + usize::from(hy)));
+            }
+        }
+        if let Some((rep, br)) = hit {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(rep, i));
+            last = br;
+            i = br;
+            continue;
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 化合物カタログ式の `5-methyl(2-furyl)`, `1-benzyl(4-piperidyl)`, `5-(2,5-dichlorophenyl)(2-furyl)`,
+/// `1-phenyl(1,2,3,4-tetraazol-5-ylthio)`: 括弧の環の基は、その前に書いた (ロカント付きの) 接頭語を受ける。
+/// 括弧を外して `5-methyl-2-furyl` にする。前の接頭語にロカントがなく (`dimethyl(2-pyridyl)silane`)、
+/// あるいは括弧の後に文字が続く (`bis(4-chlorophenyl)(2-pyridyl)methanol`) ときは兄弟の並びなので触らない。
+fn vendor_ring_brackets(n: Normalized) -> Normalized {
+    const RINGS: &[&str] = &[
+        "fur", "thien", "thiophen", "pyrid", "piperid", "piperazin", "pyrrol", "pyrazol", "imidazol", "thiazol", "oxazol", "isoxazol",
+        "isothiazol", "triazol", "tetrazol", "tetraazol", "pyrimid", "pyrazin", "pyridazin", "quinol", "isoquinol", "indol", "naphth",
+        "morpholin", "benzimidazol", "benzothiazol", "benzoxazol", "benzofur", "benzothien", "thiadiazol", "oxadiazol", "pyran",
+        "azepan", "azetidin", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "1,3-dithiol", "dithiol",
+        "thiolan", "oxolan", "dioxolan", "pyrrolidin",
+    ];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 1..b.len() {
+        if b[i] != b'(' || !(b[i - 1].is_ascii_lowercase() || b[i - 1] == b')') {
+            continue;
+        }
+        // `bis(5-phenyl-1H-1,2,4-triazol-3-yl)`: 倍数の括弧
+        let lo_before = t[..i].to_ascii_lowercase();
+        if ["bis", "kis", "tris", "di", "tri"].iter().any(|m| lo_before.ends_with(m)) {
+            continue;
+        }
+        let Some(j) = (i + 1..b.len()).find(|&k| matches!(b[k], b'(' | b')' | b'[' | b']' | b'{' | b'}' | b' ')) else { continue };
+        if b[j] != b')' || b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let content = t[i + 1..j].to_ascii_lowercase();
+        if !content.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let Some(dash) = content.find('-') else { continue };
+        let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
+        let ylish = ["yl", "ylthio", "yloxy", "ylsulfanyl", "ylsulfonyl", "ylcarbonyl", "ylmethyl", "ylamino"].iter().any(|e| content.ends_with(e));
+        if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
+            continue;
+        }
+        // 前の接頭語の並びの頭 (同じ括弧の深さで直前の開き括弧・空白・語頭) がロカントで始まること
+        let mut depth = 0i32;
+        let mut k = i;
+        while k > 0 {
+            match b[k - 1] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => break,
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => break,
+                _ => {}
+            }
+            k -= 1;
+        }
+        if !b[k].is_ascii_digit() || k + 1 >= i {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i));
+        pieces.push(Piece::Lit("-", i));
+        pieces.push(Piece::Src(i + 1..j));
+        last = j + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
 }
 
 /// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
@@ -1236,7 +1345,10 @@ fn uninvert(n: Normalized) -> Normalized {
                         _ => {}
                     }
                 }
-                pieces.push(Piece::Src(sb.clone()));
+                // `bis[trimethyl-` + Silane → bis[trimethylsilane] (語の末尾のハイフンは落とす)
+                let xb = x.as_bytes();
+                let drop_hy = head_letter && xb.len() >= 2 && xb[xb.len() - 1] == b'-' && xb[xb.len() - 2].is_ascii_lowercase();
+                pieces.push(Piece::Src(sb.start..sb.end - usize::from(drop_hy)));
                 pieces.push(Piece::Src(head.clone()));
                 pieces.push(Piece::Lit(close, head.end));
             } else {

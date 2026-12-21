@@ -339,14 +339,17 @@ impl<'a> Parser<'a> {
         }
         // 入れ子の接頭語 (dimethylamino) を先に試す。ただし単核の母体 (silane,
         // amine) では、全部の接頭語がその原子に付く平らな読みを先にする。
-        subs.sort_by_key(|s| {
-            let top = s.prefixes.len() as i32;
-            let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
-            (basic_mult_compound(s) + flat_style_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
-        });
+        subs.sort_by_key(|s| self.subst_rank(s));
         out.extend(subs.into_iter().map(WordAst::Subst));
         out.truncate(MAX_ALTS);
         out
+    }
+
+    /// 置換命名の読みの順位 (小さいほど先に試す)。
+    fn subst_rank(&self, s: &SubstAst) -> (usize, usize, i32, usize, usize) {
+        let top = s.prefixes.len() as i32;
+        let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
+        (basic_mult_compound(s) + flat_style_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -625,6 +628,14 @@ impl<'a> Parser<'a> {
                     ("propano", "CCC"),
                     ("butano", "CCCC"),
                     ("epoxymethano", "OC"),
+                    // 置換の二価の接頭語 `3,4-methylenedioxy` (= methylenebis(oxy)): 環は mancude のまま ('*')
+                    ("methylenedioxy", "*OCO"),
+                    ("ethylenedioxy", "*OCCO"),
+                    ("(methylenedioxy)", "*OCO"),
+                    ("(ethylenedioxy)", "*OCCO"),
+                    ("methylenebis(oxy)", "*OCO"),
+                    ("ethylenebis(oxy)", "*OCCO"),
+                    ("(methylenebis(oxy))", "*OCO"),
                 ];
                 let k = locs.len() / 2;
                 let mp: &[&str] = match k {
@@ -1130,7 +1141,10 @@ impl<'a> Parser<'a> {
                 }
                 for (m, q3) in self.lx.mults(q2, COMPLEX_MULT) {
                     if matches!(self.lx.byte(q3), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q3, end) == Some(end - 1) {
-                        for s in self.subst(q3 + 1, end - 1) {
+                        // 語と同じ順位で (`bis(diethylmethylammonium)` は平らな読みを先に)
+                        let mut us = self.subst(q3 + 1, end - 1);
+                        us.sort_by_key(|s| self.subst_rank(s));
+                        for s in us {
                             units.push((m, s));
                         }
                     }

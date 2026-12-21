@@ -2956,13 +2956,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 橋の接頭語は分離できず、母体の直前に置く
     if let Some(i) = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_))) {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
-        let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_));
+        let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_))) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
     for pre in &s.prefixes {
-        let PrefixBody::Bridge(atoms) = pre.body else { continue };
+        let PrefixBody::Bridge(atoms0) = pre.body else { continue };
+        let subst_bridge = atoms0.starts_with('*');
+        let atoms = atoms0.trim_start_matches('*');
         // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
@@ -2972,7 +2974,11 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }
             for &h in &[a, b] {
-                if f.atoms[h].mancude && !f.atoms[h].sat {
+                if subst_bridge {
+                    if f.free_valence(h) < 1 {
+                        return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
+                    }
+                } else if f.atoms[h].mancude && !f.atoms[h].sat {
                     f.atoms[h].sat = true;
                 }
             }
@@ -2992,7 +2998,9 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     continue;
                 }
                 let mut at = BAtom::new(&c.to_string());
-                at.label = next.to_string();
+                if !subst_bridge {
+                    at.label = next.to_string();
+                }
                 next += 1;
                 let i = f.add_atom(at);
                 f.add_bond(prev, i, order);
