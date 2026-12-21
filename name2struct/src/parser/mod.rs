@@ -774,7 +774,13 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{')) {
                     if let Some(close) = self.lx.match_bracket(p2, end) {
-                        for s in self.subst(p2 + 1, close) {
+                        // `({[2-(pyridin-2-yl)thiazol-4-yl]methyl})`: 括弧の中が括弧 1 組だけなら外して読む
+                        let mut inners = vec![(p2 + 1, close)];
+                        if close > p2 + 2 && matches!(self.lx.byte(p2 + 1), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p2 + 1, close) == Some(close - 1) {
+                            inners.push((p2 + 2, close - 1));
+                        }
+                        let alts: Vec<SubstAst> = inners.into_iter().flat_map(|(a, b)| self.subst(a, b)).collect();
+                        for s in alts {
                             if !s.is_substituent() {
                                 continue;
                             }

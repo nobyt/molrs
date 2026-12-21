@@ -167,7 +167,7 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["benzylidene", "benzyliden"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
     g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
-    g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
+    g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6' 1'' 2'' 3'' 4'' 5'' 6''"), sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
     g(&["isopropyl"], "C(C)C", None, sets::TRADITIONAL, Retained),
