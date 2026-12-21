@@ -466,6 +466,16 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             _ => break,
         }
     }
+    // `...ethanimine oxide hexafluorophosphate`: N-oxide の後の陰イオンは別の成分
+    if words.len() >= 3
+        && matches!(words[words.len() - 2], WordAst::Class { word: ClassWord::Oxide, .. })
+        && matches!(words[words.len() - 1], WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && def.smiles.contains('-'))
+    {
+        let ion = build_part(&words[words.len() - 1..], ctx)?;
+        let mut a = build_part(&words[..words.len() - 1], ctx)?;
+        a.extend(ion);
+        return Ok(a);
+    }
     // pyridine 1-oxide, triethylphosphane oxide
     if let Some(WordAst::Class { word: ClassWord::Oxide, mult, locants, .. }) = words.last().copied() {
         if words.len() >= 2 {
@@ -3223,7 +3233,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let l: u32 = p.locants[0].text.parse().unwrap_or(0);
             matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if l >= 2 && l < n) && !x.parent.unsat.is_empty() && x.parent.unsat.iter().all(|u| u.locants.is_empty()))
                 // `3-benzylsulfonylpropylbenzene` = (3-benzylsulfonylpropyl)benzene
-                || matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if l >= 2 && l <= n)
+                // `2-chloroethoxybenzene`, `4-chlorophenoxybenzene`: 鎖でない基でも
+                || matches!(&p.body, PrefixBody::Subst(x) if l >= 2 && !matches!(x.parent.kind, ParentKind::Chain(n) if l > n)
                     && x.parent.unsat.iter().all(|u| u.locants.is_empty())
                     && x.prefixes.iter().any(|q| matches!(q.body, PrefixBody::Subst(_)))
                     && x.prefixes.iter().all(|q| q.locants.is_empty()))

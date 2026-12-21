@@ -87,7 +87,9 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
         (e, 0) => e,
         ("N", 1) | ("B", -1) => "C",
         ("P", 1) | ("As", 1) | ("Sb", 1) => "Si",
-        ("N", -1) | ("P", -1) => "O",
+        ("N", -1) => "O",
+        // 価数 2 (phosphanide) と 6 (hexafluorophosphate)
+        ("P", -1) | ("As", -1) | ("Sb", -1) => "S",
         ("O", 1) | ("C", -1) => "N",
         ("S", 1) | ("Se", 1) | ("Te", 1) => "P",
         ("I", 1) | ("Br", 1) | ("Cl", 1) => "O",

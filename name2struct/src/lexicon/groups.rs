@@ -81,6 +81,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),
     g(&["nitroso"], "N=O", None, ALL, Plain),
+    // `phosphoroso` = oxo-λ3-phosphanyl (-P=O)
+    g(&["phosphoroso"], "P=O", None, sets::OLD, Spelling),
+    g(&["thiophosphoroso"], "P=S", None, sets::OLD, Spelling),
     g(&["cyano"], "C#N", None, ALL, Plain),
     g(&["isocyano"], "[N+]#[C-]", None, ALL, Plain),
     g(&["cyanato"], "OC#N", None, ALL, Plain),
@@ -158,6 +161,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["salicyl"], "Cc1c(O)cccc1", Some("alpha 1 2 - 3 4 5 6"), sets::OLD, Retained),
     g2(&["benzylidene", "benzyliden"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
+    g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),

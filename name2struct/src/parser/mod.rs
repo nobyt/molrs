@@ -741,9 +741,16 @@ impl<'a> Parser<'a> {
                                 continue;
                             }
                             let mut s = (**s).clone();
-                            s.prefixes.insert(0, hydro.clone());
+                            // `1-tetrahydropyran-4-ylethyl`: ロカントの数が hydro の数と合わなければ外側の基のロカント
+                            let outer = if !locs.is_empty() && locs.len() != m as usize {
+                                s.prefixes.insert(0, PrefixAst { locants: vec![], ..hydro.clone() });
+                                locs.clone()
+                            } else {
+                                s.prefixes.insert(0, hydro.clone());
+                                vec![]
+                            };
                             s.span = p..inner.span.end;
-                            out.push((PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..inner.span.end }, p4));
+                            out.push((PrefixAst { locants: outer, mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..inner.span.end }, p4));
                         }
                     }
                     out.push((
@@ -1237,8 +1244,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        // ---- 縮合命名 ----
-        if lead.is_none() {
+        // ---- 縮合命名 (CAS の `2-dibenzofuranamine`: 前のロカントは接尾語のもの) ----
+        {
             for (prefixes, q) in self.fusion_prefixes(p, end) {
                 for (base, q2) in self.fusion_base(q, end) {
                     out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, vec![], vec![], None, q2), q2, false));

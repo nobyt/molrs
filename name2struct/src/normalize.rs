@@ -246,6 +246,25 @@ fn cas_benzofuranyl(n: Normalized) -> Normalized {
             return cas_benzofuranyl(assemble(&n, &pieces));
         }
     }
+    // `2-benzofuranol`, `3-benzothiophenecarboxylic acid` (CAS): 接尾語が続く。`2-benzofuran` (isobenzofuran) ではない
+    for (stem, base) in [("benzofuran", "benzofuran"), ("benzothiophene", "benzothiophen"), ("benzothiophen", "benzothiophen")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            let j = i + stem.len();
+            if i < 2 || b[i - 1] != b'-' || !matches!(b[i - 2], b'2'..=b'7') || (i >= 3 && (b[i - 3].is_ascii_alphanumeric() || b[i - 3] == b',')) {
+                continue;
+            }
+            let rest = &lo[j..];
+            if !rest.starts_with(|c: char| c.is_ascii_lowercase()) || rest.starts_with("yl") || rest.starts_with('e') || rest.starts_with("one") {
+                continue;
+            }
+            let lit = format!("1-{base}-{}-", b[i - 2] as char);
+            let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(j..t.len())];
+            return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
     n
 }
 
@@ -606,6 +625,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     // (異形, 置き換え, 語の途中にあること, 語の頭にあること, 後ろに続いてはならない文字列)
     const TABLE: &[(&str, &str, bool, bool, &str)] = &[
         ("sulph", "sulf", false, false, ""),
+        ("anilinium", "benzenaminium", false, false, ""),
+        ("nitrous amide", "nitrousamide", false, false, ""),
         // D/L のヒドロキシ酸
         ("l-lactic", "(S)-lactic", false, true, ""),
         ("d-lactic", "(R)-lactic", false, true, ""),
@@ -820,7 +841,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     ("(1,1-biphenyl)", "(1,1'-biphenyl)", false, false, ""),
     ("thiophenolate", "benzenethiolate", false, false, ""),
     (")azo]", ")diazenyl]", false, false, ""),
+        ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
+        // `4-nitrobenzofurazan`
+        ("benzofurazan", "-2,1,3-benzoxadiazole", true, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
+        ("s-triazin", "1,3,5-triazin", false, true, ""),
+        ("-s-triazin", "-1,3,5-triazin", false, false, ""),
         ("ine-1-oxide", "ine 1-oxide", false, false, ""),
         ("ine-n-oxide", "ine N-oxide", false, false, ""),
         ("ine-1,1'-dioxide", "ine 1,1'-dioxide", false, false, ""),
@@ -844,7 +870,6 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),
         ("benzisoxazol", "1,2-benzisoxazol", false, true, ""),
         ("benzisothiazol", "1,2-benzisothiazol", false, true, ""),
-        ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
         ("bis-(", "bis(", false, false, ""),
         ("tris-(", "tris(", false, false, ""),
         ("bis-[", "bis[", false, false, ""),
