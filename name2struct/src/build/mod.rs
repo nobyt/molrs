@@ -391,6 +391,7 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     if let Some((mult, locs)) = ctx.pending_oxides.take() {
         add_oxides_frag(&mut f, mult, &locs)?;
     }
+    lambda5_n_oxo(&mut f);
     f.kekulize()?;
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
@@ -407,6 +408,31 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
         );
     }
     f.into_component()
+}
+
+/// PubChem `1-oxo-1λ5-pyridine`, `4-oxo-...-1,4λ5-benzoxazine`: 芳香環の N の λ5 オキソは N-オキシド
+/// (N+–O−) として描く。環は mancude のまま (OPSIN・PubChem と同じ)。
+fn lambda5_n_oxo(f: &mut Frag) {
+    for a in 0..f.atoms.len() {
+        if f.atoms[a].elem != "N" || f.atoms[a].lambda != Some(5) || !f.atoms[a].mancude || f.atoms[a].charge != 0 {
+            continue;
+        }
+        let Some(bi) = (0..f.bonds.len()).find(|&k| {
+            let b = f.bonds[k];
+            (b.a == a || b.b == a) && b.order == 2 && !b.mancude && {
+                let o = if b.a == a { b.b } else { b.a };
+                f.atoms[o].elem == "O" && f.atoms[o].charge == 0 && f.neighbors(o).len() == 1
+            }
+        }) else {
+            continue;
+        };
+        let o = if f.bonds[bi].a == a { f.bonds[bi].b } else { f.bonds[bi].a };
+        f.bonds[bi].order = 1;
+        f.atoms[o].charge = -1;
+        f.atoms[a].charge = 1;
+        f.atoms[a].lambda = None;
+        f.atoms[a].sat = false;
+    }
 }
 
 fn piece(comp: Component, count: u32, explicit: bool) -> Piece {
@@ -2286,6 +2312,21 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     };
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
         || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()));
+    // `(3,5-dimethylcyclohexyl)(ethyl)imino-λ6-sulfanone`, `(imino)methyl-λ6-sulfanone`: λ 標記の単核の母体で、
+    // 書かれたままの読みで中心の原子価がちょうど埋まれば兄弟の並び
+    // (O, N の陽イオン・陰イオン `oxidanium`, `azanide` は入れ子のまま)
+    let mono_lambda = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-"
+        && ["S", "Se", "Te", "P", "As", "Sb", "Si", "Ge", "Sn", "B", "I"].iter().any(|e| d.smiles.trim_matches(|c| c == '[' || c == ']') == *e || d.smiles.starts_with(&format!("[{e}H")) || d.smiles.starts_with(&format!("{e}(=")) || d.smiles.starts_with(&format!("[{e}+")) ));
+    if !plain_first && mono_lambda {
+        if let Ok(f) = build_subst_plain(s, ctx) {
+            let center = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem != "C" && f.atoms[i].elem != "H");
+            if center.is_some_and(|c| f.free_valence_strict(c) == 0) {
+                return Ok(f);
+            }
+        }
+        ctx.features.truncate(mark.0);
+        ctx.warnings.truncate(mark.1);
+    }
     if plain_first {
         match build_subst_plain(s, ctx) {
             Ok(f) => return Ok(f),
