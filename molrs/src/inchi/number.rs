@@ -2835,6 +2835,7 @@ fn resolve(
     atoms: &[NAtom],
     bs: &[BStereo],
     ts: &[TStereo],
+    twins: &[Option<usize>],
     ranks: &[usize],
     budget: &mut usize,
     best: &mut Option<Candidate>,
@@ -2870,6 +2871,13 @@ fn resolve(
         .find(|&c| class_size[c] > 1)
         .expect("tied class");
     let members: Vec<usize> = (0..n).filter(|&i| ranks[i] == target).collect();
+    // 双子 (twin_leaf_groups) は入れ替えが自己同型なので、組ごとに最初の 1 個
+    // だけで分岐すれば足りる (他の分岐は同じキーの部分木の写像)。
+    let mut seen_twin = std::collections::HashSet::new();
+    let members: Vec<usize> = members
+        .into_iter()
+        .filter(|&i| twins[i].is_none_or(|g| seen_twin.insert(g)))
+        .collect();
     for &m in &members {
         if *budget == 0 {
             break;
@@ -2883,7 +2891,7 @@ fn resolve(
                 *r += 1;
             }
         }
-        resolve(atoms, bs, ts, &branched, budget, best);
+        resolve(atoms, bs, ts, twins, &branched, budget, best);
     }
 }
 
@@ -2934,15 +2942,59 @@ fn number_component(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<usiz
         .collect();
     ranks = ranks_from_keys(&keys2);
     refine(atoms, &mut ranks);
-
+    let twins = twin_leaf_groups(atoms, bs, ts);
     let mut budget = 5000usize;
     let mut best: Option<Candidate> = None;
-    resolve(atoms, bs, ts, &ranks, &mut budget, &mut best);
+    resolve(atoms, bs, ts, &twins, &ranks, &mut budget, &mut best);
     best.map(|(_, num)| num).unwrap_or_else(|| {
         let mut r = ranks.clone();
         refine(atoms, &mut r);
         r
     })
+}
+
+/// 同じ原子に付いた、互いに区別できない葉 (重原子次数 1) の「双子」の組 id。
+///
+/// 双子 (CF2 の 2 個の F、CF3 の 3 個の F、イソプロピルの 2 個の CH3 など) の
+/// 互換は、比較キーの材料 (元素・次数・H 数・電荷・t-group、辺) を全部保ち、
+/// ほかの原子をすべて固定する自己同型なので、[`resolve`] で双子の片方に
+/// 分岐した部分木ともう片方の部分木は同じキーの集合を持つ。片方だけ調べれば
+/// 足りる。刈らないと双子の組の数だけ探索が指数的に増え、予算を使い切って
+/// 本当に h 層を決める分岐 (メタクリル酸の =CH2 と CH3 など) に届かず、
+/// 結果が入力の原子順で変わる (長いパーフルオロアルキル基のメタクリル酸
+/// エステルで `/h2-12H2,1H3` と正しい `/h1,3-12H2,2H3` が入れ替わっていた)。
+///
+/// 立体 (b/t 層) の材料に現れる原子は、互換で立体の印字が変わりうるので
+/// 対象にしない。組が 1 個だけの葉は `None`。
+fn twin_leaf_groups(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<Option<usize>> {
+    let n = atoms.len();
+    let mut in_stereo = vec![false; n];
+    for b in bs {
+        for &i in [b.a, b.c, b.cip_hi_a, b.cip_hi_c].iter().chain(&b.na).chain(&b.nc) {
+            in_stereo[i] = true;
+        }
+    }
+    for t in ts {
+        in_stereo[t.center] = true;
+        for &i in &t.heavy {
+            in_stereo[i] = true;
+        }
+    }
+    let mut groups: std::collections::BTreeMap<_, Vec<usize>> = std::collections::BTreeMap::new();
+    for (i, a) in atoms.iter().enumerate() {
+        if a.nbrs.len() != 1 || in_stereo[i] {
+            continue;
+        }
+        let key = (a.nbrs[0], a.elem_key.clone(), a.n_h, a.charge, a.in_tgroup);
+        groups.entry(key).or_default().push(i);
+    }
+    let mut out = vec![None; n];
+    for (gid, members) in groups.values().filter(|m| m.len() > 1).enumerate() {
+        for &i in members {
+            out[i] = Some(gid);
+        }
+    }
+    out
 }
 
 /// 成分内の立体二重結合を [`BStereo`] (ローカル idx) に変換する。
@@ -3134,6 +3186,20 @@ mod tests {
             numbering_1based("C(/C=C/C)CC"),
             vec![vec![4, 6, 3, 5, 2, 1]]
         );
+    }
+
+    #[test]
+    fn twin_leaves_do_not_exhaust_the_search() {
+        // 21 個の F (10 組の CF2 + CF3) の入れ替えで分岐予算を使い切ると、
+        // =CH2 と CH3 のどちらを 1 番にするかが入力順で変わっていた。
+        let tail = "C(C(C(C(C(C(C(C(C(C(F)(F)F)(F)F)(F)F)(F)F)(F)F)(F)F)(F)F)(F)F)(F)F)(F)F";
+        for smi in [
+            format!("CC(=C)C(=O)OCCCCCCCCCC{tail}"),
+            format!("C(C(=C)C)(=O)OCCCCCCCCCC{tail}"),
+        ] {
+            let inchi = crate::inchi::inchi_of(&smi).unwrap();
+            assert!(inchi.ends_with("/h1,3-12H2,2H3"), "{smi}: {inchi}");
+        }
     }
 
     #[test]
