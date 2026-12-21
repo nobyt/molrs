@@ -282,6 +282,8 @@ pub struct SuffixAst {
     pub def: &'static SuffixDef,
     /// 付加水素 `2(1H)` の 1H。
     pub added_h: Vec<Locant>,
+    /// 接尾語の原子の同位体 `propan(18O)amide`, `purin-6-(15N)amine`。
+    pub isotope: Vec<IsotopeSpec>,
     pub span: Span,
 }
 

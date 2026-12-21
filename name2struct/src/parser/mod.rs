@@ -960,7 +960,7 @@ impl<'a> Parser<'a> {
                             SUFFIXES.iter().find(|d| d.names == ["yl"]),
                             GROUPS.iter().find(|g| g.names == ["oxy"]),
                         ) {
-                            let ylsuf = SuffixAst { locants: vec![], mult: 1, def: yl, added_h: vec![], span: p1..p1 };
+                            let ylsuf = SuffixAst { locants: vec![], mult: 1, def: yl, added_h: vec![], isotope: vec![], span: p1..p1 };
                             let inner = mk(parent.clone(), vec![ylsuf], p1);
                             let opar = ParentAst {
                                 kind: ParentKind::Group(oxy),
@@ -1082,7 +1082,16 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `propan(18O)amide`, `purin-6-(15N)amine`, `oxolan-2-(18O)one`: 接尾語の前の同位体
+        type Lead = (Vec<Locant>, Vec<Locant>, usize, Vec<crate::ast::IsotopeSpec>);
+        let mut leads2: Vec<Lead> = Vec::new();
         for (locs, added, p1) in leads {
+            if let Some((specs, q)) = self.lx.isotope_spec(p1, end) {
+                leads2.push((locs.clone(), added.clone(), q, specs));
+            }
+            leads2.push((locs, added, p1, vec![]));
+        }
+        for (locs, added, p1, iso) in leads2 {
             let mut mults: Vec<(u32, usize)> = vec![(1, p1)];
             mults.extend(self.lx.mults(p1, BASIC_MULT));
             // `tetrone`, `pentol`: 倍数の a を母音の前で落とす (PubChem)
@@ -1099,7 +1108,7 @@ impl<'a> Parser<'a> {
                     for name in def.names {
                         if self.lx.at(p2, name) && p2 + name.len() <= end {
                             out.push((
-                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), span: p..p2 + name.len() },
+                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), span: p..p2 + name.len() },
                                 p2 + name.len(),
                             ));
                         }
@@ -1560,7 +1569,7 @@ impl<'a> Parser<'a> {
                 } else {
                     locs.clone()
                 };
-                let suf = SuffixAst { locants: ls, mult: 2, def: yl, added_h: vec![], span: q..pe };
+                let suf = SuffixAst { locants: ls, mult: 2, def: yl, added_h: vec![], isotope: vec![], span: q..pe };
                 let par = ParentAst { kind: kind.clone(), replacements: vec![], unsat: vec![], spelling: None, span: q..pe };
                 out.push((bare(par, vec![suf], None, p..pe), pe));
             }

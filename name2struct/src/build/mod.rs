@@ -606,53 +606,16 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
     }
     // 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide)
-    let n_cov = words
-        .iter()
-        .rev()
-        .take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == (IonKind::Anion { covalent: true })))
-        .count();
-    if n_cov >= 1 && words.len() == n_cov + 1 {
-        if let WordAst::Subst(sub) = words[0] {
-            if sub.is_substituent() && sub.word_mult == 1 {
-                let mut f = build_subst(sub, ctx)?;
-                // methylene chloride: 二価の結合点は単結合 2 つとして埋める
-                let points: Vec<(usize, u8)> = std::mem::take(&mut f.attach)
-                    .into_iter()
-                    .flat_map(|(a, o)| std::iter::repeat_n((a, 1u8), o as usize))
-                    .collect();
-                let mut groups: Vec<&'static str> = Vec::new();
-                for w in &words[1..] {
-                    if let WordAst::Ion { def, mult, .. } = w {
-                        for _ in 0..*mult {
-                            groups.push(def.smiles);
-                        }
-                    }
-                }
-                // thionyl chloride: 倍数のない陰イオン語 1 つなら結合点を全部埋める
-                if groups.len() == 1 && points.len() > 1 && n_cov == 1 {
-                    let g = groups[0];
-                    groups = vec![g; points.len()];
-                }
-                if groups.len() < points.len() {
-                    return Err(BuildError::Semantic("too few anion groups for substituent".into()));
-                }
-                for (k, g) in groups.iter().enumerate() {
-                    let at = points[k.min(points.len() - 1)].0;
-                    let mut x = template(g)?;
-                    x.atoms[0].charge += 1;
-                    x.attach = vec![(0, 1)];
-                    f.attach_sub(at, &x)?;
-                }
-                ctx.feature(
-                    FeatureKind::FunctionalClass("halide".into()),
-                    span_all.clone(),
-                    DialectSet::ALL,
-                    "covalent functional class name",
-                );
-                out.push(piece(finish(f, &span_all, ctx)?, 1, false));
-                return Ok(out);
-            }
-        }
+    if let Some(r) = covalent_class(&words, ctx) {
+        let f = r?;
+        ctx.feature(
+            FeatureKind::FunctionalClass("halide".into()),
+            span_all.clone(),
+            DialectSet::ALL,
+            "covalent functional class name",
+        );
+        out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+        return Ok(out);
     }
     // 置換基の語 (エステル・酸ハロゲン化物などの前半)
     let mut yls: Vec<(Frag, Span)> = Vec::new();
@@ -915,6 +878,63 @@ fn split_primed_pair(s: &SubstAst) -> Option<(SubstAst, SubstAst)> {
     Some((a, b))
 }
 
+/// 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide, thionyl chloride) の断片。
+/// その形でなければ None。
+fn covalent_class(words: &[&WordAst], ctx: &mut Ctx) -> Option<R<Frag>> {
+    let n_cov = words
+        .iter()
+        .rev()
+        .take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == (IonKind::Anion { covalent: true })))
+        .count();
+    if n_cov == 0 || words.len() != n_cov + 1 {
+        return None;
+    }
+    let WordAst::Subst(sub) = words[0] else {
+        return None;
+    };
+    if !sub.is_substituent() || sub.word_mult != 1 {
+        return None;
+    }
+    Some((|| {
+        let mut f = build_subst(sub, ctx)?;
+        // methylene chloride: 二価の結合点は単結合 2 つとして埋める
+        let mut points: Vec<(usize, u8)> = std::mem::take(&mut f.attach)
+            .into_iter()
+            .flat_map(|(a, o)| std::iter::repeat_n((a, 1u8), o as usize))
+            .collect();
+        let mut groups: Vec<&'static str> = Vec::new();
+        for w in &words[1..] {
+            if let WordAst::Ion { def, mult, .. } = w {
+                for _ in 0..*mult {
+                    groups.push(def.smiles);
+                }
+            }
+        }
+        // `carbonyl cyanide` (= carbonyl dicyanide), `sulfonyl chloride`: 一価で定義した二価の基 + 倍数のない陰イオン語 1 つ
+        let bare_divalent = sub.prefixes.is_empty()
+            && matches!(&sub.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "thiocarbonyl" | "carbonothioyl"));
+        if bare_divalent && groups.len() == 1 && n_cov == 1 && points.len() == 1 && f.free_valence_strict(points[0].0) >= 2 {
+            points.push(points[0]);
+        }
+        // thionyl chloride: 倍数のない陰イオン語 1 つなら結合点を全部埋める
+        if groups.len() == 1 && points.len() > 1 && n_cov == 1 {
+            let g = groups[0];
+            groups = vec![g; points.len()];
+        }
+        if groups.len() < points.len() {
+            return Err(BuildError::Semantic("too few anion groups for substituent".into()));
+        }
+        for (k, g) in groups.iter().enumerate() {
+            let at = points[k.min(points.len() - 1)].0;
+            let mut x = template(g)?;
+            x.atoms[0].charge += 1;
+            x.attach = vec![(0, 1)];
+            f.attach_sub(at, &x)?;
+        }
+        Ok(f)
+    })())
+}
+
 /// 官能種類語 (ether, ketone, ...) で終わる名前。
 fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
@@ -928,6 +948,12 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                     carbonyl_derivative(&mut f, word, 1)?;
                     return Ok(f);
                 }
+            }
+            // `benzoyl chloride phenylhydrazone`, `carbonyl cyanide 4-nitrophenylhydrazone`: 酸ハロゲン化物・シアン化物の誘導体
+            if let Some(r) = covalent_class(head, ctx) {
+                let mut f = r?;
+                carbonyl_derivative(&mut f, word, 1)?;
+                return Ok(f);
             }
             let [WordAst::Subst(s)] = head else {
                 return Err(BuildError::Semantic("derivative needs one parent word".into()));
@@ -1328,7 +1354,14 @@ fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
             _ => None,
         };
         if let Some(l) = lab {
-            f.atoms[off].label = format!("{l}{}", "'".repeat(done as usize));
+            let l = format!("{l}{}", "'".repeat(done as usize));
+            // `carbamoyl cyanide phenylhydrazone`: 誘導体の N のロカントを優先 (母体の N は外す)
+            for a in f.atoms.iter_mut() {
+                if a.scope == 0 && a.label == l {
+                    a.label.clear();
+                }
+            }
+            f.atoms[off].label = l;
             f.atoms[off].scope = 0;
         }
         done += 1;
@@ -3384,7 +3417,21 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {
+        let before = f.atoms.len();
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
+        // `propan(18O)amide`: 接尾語で加えた原子の同位体
+        for (mass, el, count, locs) in &sx.isotope {
+            if !locs.is_empty() || el == "H" {
+                return Err(BuildError::Semantic("isotope with locants on a suffix".into()));
+            }
+            let cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+            if cands.len() < *count as usize {
+                return Err(BuildError::Semantic(format!("no {el} atom in the suffix for isotope {mass}")));
+            }
+            for &a in cands.iter().take(*count as usize) {
+                f.atoms[a].isotope = Some(*mass);
+            }
+        }
     }
 
     // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
