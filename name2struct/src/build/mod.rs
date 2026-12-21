@@ -2727,7 +2727,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         sites.push((c, k, joined(c - 1)));
     }
     if sites.is_empty() || sites.len() > 3 {
-        return vec![];
+        return elem_locant_forward(s).map(|s2| regroup_variants(&s2)).unwrap_or_default();
     }
     // 各 site の選択肢: (連なりの長さ, ロカントを外へ)
     let mut choices: Vec<Vec<(usize, u8)>> = Vec::new();
@@ -2861,7 +2861,40 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             w += 1;
         }
     }
+    // `2-ethyl-N-methylpentanoylamino` (PubChem `2-ethyl-N-methylpentanamido`): 数字のロカントの接頭語と
+    // アシルの間の N- の接頭語を前に出した並びでも入れ子を試す
+    if let Some(s2) = elem_locant_forward(s) {
+        out.extend(regroup_variants(&s2));
+    }
     out
+}
+
+/// [数字のロカントの接頭語, 元素のロカントの接頭語, 続けて書いた担い手] → [元素, 数字, 担い手] (span は並べ替えに合わせる)。
+fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
+    let ps = &s.prefixes;
+    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+    for i in 1..ps.len().saturating_sub(1) {
+        let acyl = matches!(&ps[i + 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
+            || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl"))));
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl && is_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+            continue;
+        }
+        if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
+            continue;
+        }
+        let mut s2 = s.clone();
+        let (p, q, c) = (ps[i - 1].clone(), ps[i].clone(), ps[i + 1].span.start);
+        let mut q2 = q.clone();
+        q2.span = p.span.start..p.span.start + (q.span.end - q.span.start);
+        let mut p2 = p.clone();
+        let plen = p.span.end - p.span.start;
+        p2.span = c - plen..c;
+        s2.prefixes[i - 1] = q2;
+        s2.prefixes[i] = p2;
+        return Some(s2);
+    }
+    None
 }
 
 fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
