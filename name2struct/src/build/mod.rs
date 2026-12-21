@@ -3341,9 +3341,23 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
                 continue;
             }
+            // 後の接頭語がロカントで指す原子の空きは残す (`2-benzylhydrazinocarbonyl-1-methylpyridinium` の N1)
+            let idx = pre_start.len() - 1;
+            let mut named: Vec<usize> = Vec::new();
+            for q in &s.prefixes[idx + 1..] {
+                if matches!(q.body, PrefixBody::Subst(_)) {
+                    named.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
+                }
+            }
             for _ in 0..pre.mult {
+                let taken: Vec<usize> = named
+                    .iter()
+                    .copied()
+                    .filter(|&a| (f.free_valence_strict(a) as usize) < need as usize + named.iter().filter(|&&b| b == a).count())
+                    .collect();
                 let a = alpha_amino_n(&f, &sub)
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
+                    .or_else(|| pick_default_excluding_impl(&f, need, &taken))
                     .or_else(|| pick_default(&f, need))
                     .ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
                 f.attach_sub(a, &sub)?;
