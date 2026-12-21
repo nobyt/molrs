@@ -57,9 +57,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
     g(&["styryl"], "C=Cc1ccccc1", Some("beta alpha 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     g(&["benzhydryl"], "C(c1ccccc1)c1ccccc1", None, sets::TRADITIONAL, Retained),
-    g(&["2-tolyl"], "c1ccccc1C", Some("1 6 5 4 3 2 -"), sets::TRADITIONAL, Retained),
-    g(&["3-tolyl"], "c1cccc(C)c1", Some("1 6 5 4 3 - 2"), sets::TRADITIONAL, Retained),
-    g(&["4-tolyl"], "c1ccc(C)cc1", Some("1 6 5 4 - 3 2"), sets::TRADITIONAL, Retained),
+    g(&["2-tolyl"], "c1ccccc1C", Some("1 6 5 4 3 2 alpha"), sets::TRADITIONAL, Retained),
+    g(&["3-tolyl"], "c1cccc(C)c1", Some("1 6 5 4 3 alpha 2"), sets::TRADITIONAL, Retained),
+    g(&["4-tolyl"], "c1ccc(C)cc1", Some("1 6 5 4 alpha 3 2"), sets::TRADITIONAL, Retained),
     g(&["phosphono"], "P(=O)(O)O", None, ALL, Plain),
     // ---- 同位体 ----
     g(&["deuterio"], "[2H]", None, ALL, Plain),
@@ -81,6 +81,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),
     g(&["nitroso"], "N=O", None, ALL, Plain),
+    // `picryl` = 2,4,6-trinitrophenyl
+    g(&["picryl"], "c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", None, sets::OLD, Retained),
     // `carbonochloridoyl` = chlorocarbonyl
     g(&["carbonochloridoyl"], "C(=O)Cl", None, ALL, Plain),
     g(&["carbonobromidoyl"], "C(=O)Br", None, ALL, Plain),

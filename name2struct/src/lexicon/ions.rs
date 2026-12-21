@@ -106,6 +106,7 @@ pub static IONS: &[IonDef] = &[
     i(&["perchlorate"], "[O-]Cl(=O)(=O)=O", ION),
     i(&["tetrafluoroborate"], "F[B-](F)(F)F", ION),
     i(&["hexafluorophosphate"], "F[P-](F)(F)(F)(F)F", ION),
+    i(&["picrate"], "[O-]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", ION),
     i(&["hexafluoroarsenate"], "F[As-](F)(F)(F)(F)F", ION),
     i(&["hexafluoroantimonate"], "F[Sb-](F)(F)(F)(F)F", ION),
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydrochloride"], "Cl", Adduct) },

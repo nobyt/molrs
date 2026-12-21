@@ -650,6 +650,21 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     const TABLE: &[(&str, &str, bool, bool, &str)] = &[
         ("sulph", "sulf", false, false, ""),
         ("anilinium", "benzenaminium", false, false, ""),
+        ("o-toluidin", "2-methylanilin", false, false, ""),
+        ("m-toluidin", "3-methylanilin", false, false, ""),
+        ("p-toluidin", "4-methylanilin", false, false, ""),
+        ("o-phenetidin", "2-ethoxyanilin", false, false, ""),
+        ("m-phenetidin", "3-ethoxyanilin", false, false, ""),
+        ("p-phenetidin", "4-ethoxyanilin", false, false, ""),
+        // norbornane = bicyclo[2.2.1]heptane (CAS は 5-ene の番号)
+        ("5-norbornen-2-yl", "bicyclo[2.2.1]hept-5-en-2-yl", false, false, ""),
+        ("5-norbornene", "bicyclo[2.2.1]hept-5-ene", false, false, ""),
+        ("norborn-5-en", "bicyclo[2.2.1]hept-5-en", false, false, ""),
+        ("norborn-2-en", "bicyclo[2.2.1]hept-2-en", false, false, ""),
+        ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
+        ("norbornadiene", "bicyclo[2.2.1]hepta-2,5-diene", false, false, ""),
+        ("norbornan", "bicyclo[2.2.1]heptan", false, false, ""),
+        ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
         ("nitrous amide", "nitrousamide", false, false, ""),
         // D/L のヒドロキシ酸
         ("l-lactic", "(S)-lactic", false, true, ""),

@@ -326,7 +326,8 @@ fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     if words.len() < 2 || anion_words + base_words != words.len() {
         return;
     }
-    if ps.iter().any(|p| p.comp.atoms.iter().any(|a| a.charge > 0)) {
+    // 陽イオンの成分があれば塩のまま (ニトロ基の N+ は数えない: 正味の電荷で見る)
+    if ps.iter().any(|p| p.comp.charge() > 0) {
         return;
     }
     let neutral_org = ps.iter().any(|p| p.comp.charge() == 0 && p.comp.atoms.iter().any(|a| a.element == "C"));
@@ -335,9 +336,23 @@ fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     }
     // 負電荷が O/S/N/ハロゲン以外 (`tetrafluoroborate` の B, `hexafluorophosphate` の P) なら酸の形にしない
     let protonable = |e: &str| matches!(e, "O" | "S" | "Se" | "N" | "F" | "Cl" | "Br" | "I" | "C");
-    for p in ps.iter_mut().filter(|p| p.comp.charge() < 0 && p.comp.atoms.iter().all(|a| a.charge >= 0 || protonable(&a.element))) {
-        for a in &mut p.comp.atoms {
-            if a.charge < 0 {
+    // 陽イオンの原子を含む無機の陰イオン (nitrate) はそのまま (PubChem の書き方)。picrate (有機) は酸の形
+    let inorganic_zwitter = |c: &Component| c.atoms.iter().any(|a| a.charge > 0) && !c.atoms.iter().any(|a| a.element == "C");
+    for p in ps.iter_mut().filter(|p| p.comp.charge() < 0 && !inorganic_zwitter(&p.comp) && p.comp.atoms.iter().all(|a| a.charge >= 0 || protonable(&a.element))) {
+        // ニトロ基・N-オキシドの O- (隣の陽イオンと対になるもの、陽イオン 1 つに 1 つ) はそのまま。
+        // 硝酸イオンの余りの O- はプロトン化する
+        let mut paired = vec![false; p.comp.atoms.len()];
+        for c in 0..p.comp.atoms.len() {
+            if p.comp.atoms[c].charge <= 0 {
+                continue;
+            }
+            let nb = p.comp.bonds.iter().filter_map(|b| if b.a == c { Some(b.b) } else if b.b == c { Some(b.a) } else { None });
+            if let Some(o) = nb.into_iter().find(|&o| p.comp.atoms[o].charge < 0 && !paired[o]) {
+                paired[o] = true;
+            }
+        }
+        for (i, a) in p.comp.atoms.iter_mut().enumerate() {
+            if a.charge < 0 && !paired[i] {
                 a.hydrogens += (-a.charge) as u8;
                 a.charge = 0;
             }
