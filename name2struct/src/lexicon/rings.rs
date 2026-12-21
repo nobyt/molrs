@@ -102,6 +102,11 @@ pub static RINGS: &[RingDef] = &[
     r("2-benzothiophene", "2-benzothiophen", "c1scc2ccccc12", INDENE, sets::MODERN),
     r("benzothiophene", "benzothiophen", "s1ccc2ccccc12", INDENE, OLD_GIN),
     r("benzo[b]thiophene", "benzo[b]thiophen", "s1ccc2ccccc12", INDENE, sets::OLD),
+    r("1-benzoselenophene", "1-benzoselenophen", "[se]1ccc2ccccc12", INDENE, sets::MODERN),
+    r("benzoselenophene", "benzoselenophen", "[se]1ccc2ccccc12", INDENE, OLD_GIN),
+    r("benzo[b]selenophene", "benzo[b]selenophen", "[se]1ccc2ccccc12", INDENE, sets::OLD),
+    // `phloroglucinol` = benzene-1,3,5-triol
+    RingDef { allow_suffix: false, ..r("phloroglucinol", "phloroglucinol", "Oc1cc(O)cc(O)c1", "- 1 2 3 - 4 5 - 6", sets::OLD) },
     r("1,3-benzodioxole", "1,3-benzodioxol", "o1coc2ccccc12", INDENE, ALL),
     RingDef { default_h: Some("7"), ..r("purine", "purin", "n1cnc2c(c1)ncn2", "1 2 3 4 5 6 7 8 9", ALL) },
     RingDef { default_h: Some("9"), ..r("carbazole", "carbazol", "c1cccc2c3ccccc3nc12", "1 2 3 4 4a 4b 5 6 7 8 8a 9 9a", ALL) },

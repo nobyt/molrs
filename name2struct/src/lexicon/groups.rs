@@ -81,6 +81,11 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),
     g(&["nitroso"], "N=O", None, ALL, Plain),
+    // `carbonochloridoyl` = chlorocarbonyl
+    g(&["carbonochloridoyl"], "C(=O)Cl", None, ALL, Plain),
+    g(&["carbonobromidoyl"], "C(=O)Br", None, ALL, Plain),
+    g(&["carbonofluoridoyl"], "C(=O)F", None, ALL, Plain),
+    g(&["carbonochloridothioyl"], "C(=S)Cl", None, ALL, Plain),
     // `phosphoroso` = oxo-λ3-phosphanyl (-P=O)
     g(&["phosphoroso"], "P=O", None, sets::OLD, Spelling),
     g(&["thiophosphoroso"], "P=S", None, sets::OLD, Spelling),

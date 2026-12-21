@@ -513,14 +513,16 @@ fn case_fixes(mut n: Normalized) -> Normalized {
                 let inner = &b[i + 1..j];
                 let ok = !inner.is_empty()
                     && inner.iter().all(|&c| c.is_ascii_digit() || b",'-:".contains(&c) || c.is_ascii_alphabetic())
-                    && inner.windows(2).all(|w| !(w[0].is_ascii_alphabetic() && w[1].is_ascii_alphabetic()))
+                    // `[3,2,1-IJ]`, `[4,3-FG]`: 周辺の辺の文字は 3 つまで続く
+                    && inner.windows(4).all(|w| !w.iter().all(|c| c.is_ascii_alphabetic()))
                     && inner.iter().any(|c| c.is_ascii_uppercase());
+                // `4-[(hexahydropyrrolo[1,2-A]...)methyl]`: 外側の括弧なら中の記述子を見るため先へ飛ばない
                 if ok {
                     for c in &mut b[i + 1..j] {
                         *c = c.to_ascii_lowercase();
                     }
+                    i = j;
                 }
-                i = j;
             }
         }
         i += 1;
