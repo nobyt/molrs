@@ -1421,6 +1421,18 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             f.find_label(&format!("{base}'"))
         })
         .or_else(|| {
+            // `beta-hydroxyethyl`, `bis(beta-chloroethyl)`: 1 位で付く鎖の基では α = 1, β = 2, ...
+            let n = ["alpha", "beta", "gamma", "delta", "epsilon"].iter().position(|g| *g == t)? + 1;
+            if f.atoms.iter().any(|a| a.scope == 0 && ["alpha", "beta", "gamma", "delta", "epsilon"].contains(&a.label.as_str())) {
+                return None;
+            }
+            let one = f.find_label("1")?;
+            if !f.attach.iter().any(|x| x.0 == one) || f.atoms[one].elem != "C" {
+                return None;
+            }
+            f.find_label(&n.to_string()).filter(|&a| f.atoms[a].elem == "C")
+        })
+        .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
             let n: usize = t.strip_prefix('N')?.parse().ok()?;
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()

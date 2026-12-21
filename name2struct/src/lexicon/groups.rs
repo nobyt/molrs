@@ -177,6 +177,11 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6' 1'' 2'' 3'' 4'' 5'' 6''"), sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
+    // `propargyl` = prop-2-yn-1-yl, `crotyl` = but-2-en-1-yl, `isobutenyl` = 2-methylprop-1-en-1-yl
+    g(&["propargyl"], "CC#C", Some("1 2 3"), sets::TRADITIONAL, Retained),
+    g(&["crotyl"], "CC=CC", Some("1 2 3 4"), sets::TRADITIONAL, Retained),
+    g(&["isobutenyl"], "C=C(C)C", Some("1 2 - 3"), sets::TRADITIONAL, Retained),
+    g(&["veratryl"], "Cc1cc(OC)c(OC)cc1", Some("alpha 1 2 3 - - 4 - - 5 6"), sets::TRADITIONAL, Retained),
     g(&["isopropyl"], "C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["isopropenyl"], "C(C)=C", None, sets::TRADITIONAL, Retained),
     g(&["isobutyl"], "CC(C)C", None, sets::TRADITIONAL, Retained),
