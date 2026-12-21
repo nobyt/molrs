@@ -1489,6 +1489,9 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
 fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let el_len = t.find(|c: char| c.is_ascii_digit())?;
     let (el, pos) = t.split_at(el_len);
+    // `N'1`: 1 位の hydrazide の N' (N の先の N)
+    let primed = el.ends_with('\'');
+    let el = el.trim_end_matches('\'');
     if el.is_empty() || !el.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
     }
@@ -1496,9 +1499,13 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let hit = |b: usize| f.atoms[b].elem == el && f.atoms[b].scope == 0 && f.atoms[b].label.trim_end_matches('\'') == el;
     // 直接 (アミン) か、1 原子おいて (カルボキサミド) 付いたもの
     let n1 = f.neighbors(host);
-    n1.iter().copied().find(|&b| hit(b)).or_else(|| {
+    let n = n1.iter().copied().find(|&b| hit(b)).or_else(|| {
         n1.iter().filter(|&&m| f.atoms[m].label.is_empty() || f.atoms[m].scope != 0).flat_map(|&m| f.neighbors(m)).find(|&b| b != host && hit(b))
-    })
+    })?;
+    if !primed {
+        return Some(n);
+    }
+    f.neighbors(n).into_iter().find(|&b| b != host && hit(b))
 }
 
 /// 縮合原子のロカント (`4a`, `8b`, `10a'`)。

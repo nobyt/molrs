@@ -203,6 +203,14 @@ impl<'a> Lexer<'a> {
         } else {
             let el = ELEMENT_LOCANTS.iter().find(|e| self.s.get(q..).is_some_and(|r| r.starts_with(**e)))?;
             q += el.len();
+            // `N'1` (1 位の hydrazide の N')
+            let qp = q;
+            while q < end && b[q] == b'\'' {
+                q += 1;
+            }
+            if !(q > qp && q < end && b[q].is_ascii_digit()) {
+                q = qp;
+            }
             let q0 = q;
             while q < end && b[q].is_ascii_digit() {
                 q += 1;
@@ -239,9 +247,17 @@ impl<'a> Lexer<'a> {
         // PubChem の `2-N-ethyl`, `1-N,3-N-dimethyl` = N2, N1, N3
         if b[p].is_ascii_digit() && b.get(q) == Some(&b'-') {
             for el in ["N", "O", "S"] {
-                let e = q + 1 + el.len();
-                if self.s.get(q + 1..).is_some_and(|r| r.starts_with(el)) && matches!(b.get(e), Some(b',' | b'-')) {
-                    text = format!("{el}{text}");
+                let mut e = q + 1 + el.len();
+                if !self.s.get(q + 1..).is_some_and(|r| r.starts_with(el)) {
+                    continue;
+                }
+                // `1-N',6-N'-bis(...)hexanedihydrazide` = N'1, N'6 (1 位の hydrazide の N')
+                let e0 = e;
+                while b.get(e) == Some(&b'\'') {
+                    e += 1;
+                }
+                if matches!(b.get(e), Some(b',' | b'-')) {
+                    text = format!("{el}{}{text}", "'".repeat(e - e0));
                     q = e;
                     break;
                 }

@@ -136,7 +136,12 @@ pub fn normalize(name: &str) -> Normalized {
     while i + 2 < text.len() {
         let b = text.as_bytes();
         let c = b[i];
-        if (c == b'~' || c == b'^') && b[i - 1].is_ascii_alphabetic() && (b[i - 1].is_ascii_uppercase() || b.get(i.wrapping_sub(2)).is_some_and(|x| x.is_ascii_uppercase())) {
+        // `N'~1~` (hydrazide の N') も
+        let mut e = i;
+        while e > 1 && b[e - 1] == b'\'' {
+            e -= 1;
+        }
+        if (c == b'~' || c == b'^') && b[e - 1].is_ascii_alphabetic() && (b[e - 1].is_ascii_uppercase() || b.get(e.wrapping_sub(2)).is_some_and(|x| x.is_ascii_uppercase())) {
             let mut q = i + 1;
             while q < b.len() && (b[q].is_ascii_alphanumeric() || b[q] == b'\'') {
                 q += 1;
@@ -934,6 +939,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis-[", "bis[", false, false, ""),
         ("benzothioamide", "benzenecarbothioamide", false, true, ""),
         ("benzothiohydrazide", "benzenecarbothiohydrazide", false, true, ""),
+        ("benzhydrazide", "benzohydrazide", false, false, ""),
+        ("furohydrazide", "furancarbohydrazide", false, false, ""),
         ("benzeneselenoamide", "benzenecarboselenoamide", false, true, ""),
         ("benzeneperoxoic acid", "benzenecarboperoxoic acid", false, true, ""),
         ("piperidone", "piperidinone", false, false, ""),
@@ -1716,11 +1723,17 @@ fn uninvert(n: Normalized) -> Normalized {
         } else {
             return n;
         }
+        let hyd_mod = mods.len() == 1 && t[mods[0].clone()].ends_with("hydrazide");
         for m in mods {
             pieces.push(Piece::Lit(" ", m.start));
             pieces.push(Piece::Src(m));
         }
-        return assemble(&n, &pieces);
+        let out = assemble(&n, &pieces);
+        // `Glycine, N-methyl-, 2-(benzylidene)hydrazide`: 戻した名前をアミノ酸のヒドラジドに
+        if hyd_mod && !out.text.contains(", ") {
+            return uninvert(out);
+        }
+        return out;
     }
     // `5-ethylthiophene-2-carboxylic acid methyl ester`, `glycine ethyl ester hydrochloride`
     let salt_tail = [" hydrochloride", " hydrobromide", " monohydrochloride", " dihydrochloride", " tosylate", " p-toluenesulfonate", " trifluoroacetate"]
@@ -1765,6 +1778,47 @@ fn uninvert(n: Normalized) -> Normalized {
     // `benzoic acid [benzylidene]-hydrazide`, `acetic acid 2-phenylhydrazide`: N'-置換ヒドラジド
     let hyd = t[..body_end].ends_with("hydrazide");
     if t[..body_end].ends_with("amide") || hyd {
+        // `N-methylglycine 2-(benzylidene)hydrazide` → 1-(N-methylglycyl)-2-(benzylidene)hydrazine
+        // (glycine の N と hydrazide の N を分けるためアシルにする)
+        let aa = if hyd && !t[..body_end].contains(" acid ") {
+            t.find(' ').filter(|&k| {
+                let w = t[..k].to_ascii_lowercase();
+                !t[k + 1..body_end].contains(' ') && ["glycine", "alanine", "valine", "leucine", "proline", "serine", "sarcosine"].iter().any(|a| w.ends_with(a))
+            })
+        } else {
+            None
+        };
+        if let Some(k) = aa {
+            let mut r0 = k + 1;
+            if t[r0..].starts_with("2-") || t[r0..].starts_with("N'-") {
+                r0 = t[r0..].find('-').map_or(r0, |x| r0 + x + 1);
+            }
+            let mut r1 = body_end - 9;
+            if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
+                r1 -= 1;
+            }
+            // 先頭の立体記述子 `(Z)-` は前に残す
+            let mut lead = 0;
+            if t.starts_with('(') {
+                if let Some(c) = t.find(")-") {
+                    if t[1..c].chars().all(|ch| ch.is_ascii_digit() || "RSEZrs,'* ".contains(ch)) {
+                        lead = c + 2;
+                    }
+                }
+            }
+            pieces.push(Piece::Src(0..lead));
+            pieces.push(Piece::Lit("1-(", lead));
+            pieces.push(Piece::Src(lead..k - 3));
+            pieces.push(Piece::Lit("yl)", k - 3));
+            if r1 > r0 {
+                pieces.push(Piece::Lit("-2-(", r0));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit(")", r1));
+            }
+            pieces.push(Piece::Lit("hydrazine", body_end));
+            pieces.push(Piece::Src(body_end..t.len()));
+            return assemble(&n, &pieces);
+        }
         if let Some(k) = t[..body_end].rfind(" acid ") {
             let stem = &t[..k];
             let lo = stem.to_ascii_lowercase();
@@ -1782,6 +1836,10 @@ fn uninvert(n: Normalized) -> Normalized {
             let mut r0 = k + 6;
             if hyd && t[r0..].starts_with("2-") {
                 r0 += 2;
+            }
+            // `acetic acid N'-(3-chloro-2-methylphenyl)hydrazide`: N' は書き足すので落とす
+            if hyd && t[r0..].starts_with("N'-") {
+                r0 += 3;
             }
             let mut r1 = body_end - if hyd { 9 } else { 5 };
             if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
