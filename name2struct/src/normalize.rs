@@ -318,6 +318,31 @@ fn case_fixes(mut n: Normalized) -> Normalized {
             }
         }
     }
+    // 小文字にされた二重結合の記述子 `(z)-`, `(2e,4z)-`, `(e)-N'-...`: e/z に別の意味はないので大文字に
+    // (r/s は擬似不斉の記述子なので触らない)
+    let mut i = 0;
+    while i < len {
+        if b[i] == b'(' && (i == 0 || matches!(b[i - 1], b'-' | b'[' | b'(' | b' ' | b'{')) {
+            let mut j = i + 1;
+            while j < len && (b[j].is_ascii_digit() || matches!(b[j], b'e' | b'z' | b'E' | b'Z' | b',' | b'\'' | b'a'..=b'd')) {
+                j += 1;
+            }
+            let body = &b[i + 1..j];
+            let has_ez = body.iter().any(|&c| c == b'e' || c == b'z');
+            // 文字は e/z か、数字の後の a-d (`4ae`) だけ
+            let letters_ok = body.iter().enumerate().all(|(k, &c)| !matches!(c, b'a'..=b'd') || k > 0 && body[k - 1].is_ascii_digit());
+            if j < len && b[j] == b')' && j + 1 < len && b[j + 1] == b'-' && has_ez && letters_ok {
+                for c in &mut b[i + 1..j] {
+                    if *c == b'e' || *c == b'z' {
+                        *c = c.to_ascii_uppercase();
+                    }
+                }
+            }
+            i = j.max(i + 1);
+            continue;
+        }
+        i += 1;
+    }
     n.text = String::from_utf8(b).unwrap_or_else(|_| n.text.clone());
     n
 }
@@ -330,6 +355,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("carboxaldehyde", "carbaldehyde", false, false, ""),
         ("carboxamido", "carbonylamino", true, false, ""),
         ("sulfonamido", "sulfonylamino", true, false, ""),
+        // PubChem `2-(3-methylbutanamido)`, `hex-5-ynamido`, `methanesulfinamido`: 系統名のアミドの amido は acyl + amino
+        ("anamido", "anoylamino", true, false, ""),
+        ("enamido", "enoylamino", true, false, ""),
+        ("ynamido", "ynoylamino", true, false, ""),
+        ("sulfinamido", "sulfinylamino", true, false, ""),
+        ("picolinamido", "picolinoylamino", false, false, ""),
+        ("isonicotinamido", "isonicotinoylamino", false, false, ""),
+        ("nicotinamido", "nicotinoylamino", false, false, ""),
+        ("pivalamido", "pivaloylamino", false, false, ""),
         ("xylyl", "dimethylphenyl", false, false, "ene"),
         ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
@@ -711,6 +745,15 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("tert-butanol", "2-methylpropan-2-ol"),
         ("propargyl alcohol", "prop-2-yn-1-ol"),
         ("maleic anhydride", "furan-2,5-dione"),
+        ("citraconic anhydride", "3-methylfuran-2,5-dione"),
+        ("homophthalic anhydride", "1H-isochromene-1,3(4H)-dione"),
+        ("diglycolic anhydride", "1,4-dioxane-2,6-dione"),
+        ("lauric anhydride", "dodecanoic anhydride"),
+        ("myristic anhydride", "tetradecanoic anhydride"),
+        ("palmitic anhydride", "hexadecanoic anhydride"),
+        ("stearic anhydride", "octadecanoic anhydride"),
+        ("oleic anhydride", "(9Z)-octadec-9-enoic anhydride"),
+        ("palmitoleic anhydride", "(9Z)-hexadec-9-enoic anhydride"),
         ("maleic acid", "(2Z)-but-2-enedioic acid"),
         ("fumaric acid", "(2E)-but-2-enedioic acid"),
         ("citric acid", "2-hydroxypropane-1,2,3-tricarboxylic acid"),
@@ -1886,15 +1929,46 @@ fn match_close(t: &str, open: usize) -> Option<usize> {
 /// `5-bromo-6-fluoroisatoic anhydride`: 慣用名の番号はアントラニル酸のもの (N の付く炭素が 2)。
 /// 3,1-ベンゾオキサジンの番号に直す (3→8, 4→7, 5→6, 6→5)。OPSIN・PubChem と同じ。
 fn isatoic_locants(n: Normalized) -> Normalized {
+    const ISATOIC: [&str; 7] = ["", "", "", "8", "7", "6", "5"];
+    // `2-hexyl-3-methylmaleic anhydride`: マレイン酸の 2, 3 は furan-2,5-dione の 3, 4
+    const MALEIC: [&str; 7] = ["", "", "3", "4", "", "", ""];
+    let n = trivial_anhydride_locants(n, "isatoic anhydride", &ISATOIC);
+    let n = trivial_anhydride_locants(n, "maleic anhydride", &MALEIC);
+    // 接頭語の付いた `methylmaleic anhydride` (語の頭でないので慣用句の表では置き換わらない)
+    let lo = n.text.to_ascii_lowercase();
+    match lo.find("maleic anhydride") {
+        Some(k) if k > 0 && n.text.as_bytes()[k - 1].is_ascii_alphabetic() || k > 0 && n.text.as_bytes()[k - 1] == b')' => {
+            let e = k + "maleic anhydride".len();
+            assemble(&n, &[Piece::Src(0..k), Piece::Lit("furan-2,5-dione", k), Piece::Src(e..n.text.len())])
+        }
+        _ => n,
+    }
+}
+
+fn trivial_anhydride_locants(n: Normalized, word: &str, map: &[&'static str; 7]) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    let Some(end) = lo.find("isatoic anhydride") else { return n };
+    let Some(end) = lo.find(word) else { return n };
     let b = t.as_bytes();
     let mut pieces: Vec<Piece> = Vec::new();
-    const MAP: [&str; 7] = ["", "", "", "8", "7", "6", "5"];
-    let mut last = 0;
+    let last0 = 0;
     let mut depth = 0i32;
-    let mut i = 0;
+    // 同じ語の中だけ (`3,3-dimethoxypropene maleic anhydride` の 3,3 は別の成分)
+    let mut i = {
+        let mut d = 0i32;
+        let mut k = end;
+        while k > 0 {
+            match b[k - 1] {
+                b')' | b']' | b'}' => d += 1,
+                b'(' | b'[' | b'{' => d -= 1,
+                b' ' if d == 0 => break,
+                _ => {}
+            }
+            k -= 1;
+        }
+        k
+    };
+    let mut last = last0;
     while i < end {
         match b[i] {
             b'(' | b'[' | b'{' => depth += 1,
@@ -1908,11 +1982,11 @@ fn isatoic_locants(n: Normalized) -> Normalized {
             while j < end && (b[j].is_ascii_digit() || b[j] == b',') {
                 j += 1;
             }
-            if b.get(j) == Some(&b'-') && t[i..j].split(',').all(|x| matches!(x, "3" | "4" | "5" | "6")) {
+            if b.get(j) == Some(&b'-') && t[i..j].split(',').all(|x| x.parse::<usize>().is_ok_and(|d| d < 7 && !map[d].is_empty())) {
                 for (k, x) in t[i..j].split(',').enumerate() {
                     let at = i + t[i..j].split(',').take(k).map(|y| y.len() + 1).sum::<usize>();
                     pieces.push(Piece::Src(last..at));
-                    pieces.push(Piece::Lit(MAP[x.parse::<usize>().unwrap_or(0)], at));
+                    pieces.push(Piece::Lit(map[x.parse::<usize>().unwrap_or(0)], at));
                     last = at + 1;
                 }
             }

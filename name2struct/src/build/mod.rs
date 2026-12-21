@@ -2662,7 +2662,16 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // carrier の内側にさらに carrier があるか (`sulfanylethyl`): ロカントをその内側の接頭語に移す読みも作る
         let nested = matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.first().is_some_and(is_carrier));
         // ハイフンでつないだ連なり (`1-cyclohexyl-2-oxo-pyrrolidin-3-yl`) は全部を入れる
-        for k in (if tight { 1 } else { kmax })..=kmax {
+        // `2-ethyl-2-methylbutylamino`, `2-ethyl-2-methylbutanoylamino`: 数字のロカントを持つ接頭語が
+        // 数字の位置のない N の基に残る読みはありえないので、全部を入れる読みを先に
+        let digit_locs = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()));
+        let no_digit_parent = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "imino" | "carbamoyl" | "sulfamoyl" | "oxy" | "sulfanyl" | "carbonyl" | "sulfonyl"));
+        let ks: Vec<usize> = if tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
+            (1..=kmax).rev().collect()
+        } else {
+            ((if tight { 1 } else { kmax })..=kmax).collect()
+        };
+        for k in ks {
             v.push((k, 0));
             // `2-ethylsulfanylethyl` = 2-(ethylsulfanyl)ethyl
             if nested && !ps[c - k].locants.is_empty() {
@@ -3045,7 +3054,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 
     // `1,1'-dimethyl-4,4'-bipyridinium` (位置のない ium の環集合): 置換基の付く環の N を全部陽イオンにする (OPSIN と同じ)
     if matches!(s.parent.kind, ParentKind::Assembly { .. }) {
-        if let Some(sx) = suffixes.iter_mut().find(|x| x.def.charge > 0 && x.locants.is_empty() && x.mult == 1) {
+        // PubChem `1,1'-dimethyl-4,4'-bipyridin-1-ium difluoride`: 1 つだけ書かれた ium も同じ (参照は両方の N+)
+        if let Some(sx) = suffixes.iter_mut().find(|x| x.def.charge > 0 && x.mult == 1 && (x.locants.is_empty() || x.locants.len() == 1 && x.locants[0].text == "1")) {
             let mut locs: Vec<Locant> = Vec::new();
             for p in &s.prefixes {
                 if matches!(p.body, PrefixBody::Subst(_)) {
