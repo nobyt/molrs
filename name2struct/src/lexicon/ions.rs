@@ -68,6 +68,7 @@ pub static IONS: &[IonDef] = &[
     i(&["chloride"], "[Cl-]", COV),
     i(&["bromide"], "[Br-]", COV),
     i(&["iodide"], "[I-]", COV),
+    i(&["triiodanide"], "I[I-]I", ION),
     i(&["cyanide"], "[C-]#N", COV),
     i(&["azide"], "[N-]=[N+]=[N-]", COV),
     i(&["hydroxide"], "[OH-]", ION),

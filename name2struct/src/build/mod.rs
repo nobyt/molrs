@@ -316,7 +316,9 @@ fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     if !neutral_org {
         return;
     }
-    for p in ps.iter_mut().filter(|p| p.comp.charge() < 0) {
+    // 負電荷が O/S/N/ハロゲン以外 (`tetrafluoroborate` の B, `hexafluorophosphate` の P) なら酸の形にしない
+    let protonable = |e: &str| matches!(e, "O" | "S" | "Se" | "N" | "F" | "Cl" | "Br" | "I" | "C");
+    for p in ps.iter_mut().filter(|p| p.comp.charge() < 0 && p.comp.atoms.iter().all(|a| a.charge >= 0 || protonable(&a.element))) {
         for a in &mut p.comp.atoms {
             if a.charge < 0 {
                 a.hydrogens += (-a.charge) as u8;
@@ -653,8 +655,9 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if !yls.is_empty() {
         // 置換基は最後の陰イオンの負電荷の原子に結合する。ただし陽イオンの基
         // (`(1-methylpyridin-1-ium-4-yl) N,N-dimethylcarbamate iodide`) の後ろの単原子の陰イオンは対イオン
-        let cationic = yls.iter().any(|(f, _)| f.atoms.iter().any(|a| a.charge > 0));
-        if cationic && rest.len() >= 2 && rest.last().is_some_and(|(_, f)| f.atoms.len() == 1) {
+        // `butyl 1-[...]pyridin-1-ium-3-carboxylate bromide`, `methyl N-(...)carbamate iodide`: 置換基は
+        // 前のエステルの陰イオンに付け、最後のハロゲン化物は対イオン (OPSIN・PubChem と同じ)
+        if rest.len() >= 2 && rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. })) {
             if let Some(k) = (0..rest.len()).rev().find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
                 let t = rest.remove(k);
                 rest.push(t);
@@ -1499,6 +1502,32 @@ fn is_formyl_carbon(f: &Frag, a: usize) -> bool {
     f.atoms[a].elem == "C" && f.neighbors(a).into_iter().any(|n| matches!(f.atoms[n].elem.as_str(), "O" | "S") && f.bond_index(a, n).is_some_and(|b| f.bonds[b].order == 2))
 }
 
+/// α-アミノ酸の N (`acetyl-L-alanine`, `hydroxymethylglycinate`, `nitrolysine`, `iodoalanine`):
+/// 位置のない 1 価の接頭語はここに (OPSIN・PubChem と同じ)。
+fn alpha_amino_n(f: &Frag, sub: &Frag) -> Option<usize> {
+    if !matches!(sub.attach.as_slice(), [(_, 1)]) {
+        return None;
+    }
+    (0..f.atoms.len()).find(|&a| {
+        let x = &f.atoms[a];
+        x.scope == 0
+            && x.elem == "N"
+            && x.label == "N"
+            && f.free_valence_strict(a) >= 1
+            && f.neighbors(a).iter().any(|&c| f.atoms[c].scope == 0 && f.atoms[c].label == "2")
+    })
+}
+
+/// `methylanilino`: 位置のない炭素の基 1 つは結合点の N に (OPSIN・PubChem と同じ)。
+fn anilino_n(f: &Frag, sub: &Frag) -> Option<usize> {
+    if !matches!(sub.attach.as_slice(), [(p, 1)] if sub.atoms[*p].elem == "C") {
+        return None;
+    }
+    let &[(a, 1)] = f.attach.as_slice() else { return None };
+    let x = &f.atoms[a];
+    (x.scope == 0 && x.elem == "N" && x.label == "N" && f.free_valence_strict(a) >= 1 && f.neighbors(a).iter().any(|&c| f.atoms[c].mancude)).then_some(a)
+}
+
 fn pick_default_excluding_impl(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
     let order = default_order(f);
     let ok = |a: usize| !taken.contains(&a);
@@ -1668,6 +1697,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.atoms[a].sat = true;
                 f.atoms[a].hcand = false;
                 f.merge_flat(&c, &prime, Some((a, b)));
+                f.atoms[a].alias = l2.text.clone();
             }
             f
         }
@@ -2183,6 +2213,32 @@ fn pubchem_676_numbering(f: &mut Frag) {
     }
 }
 
+/// `1-benzyl-1H-indol-5-ylmethanol`: 鎖などの母体の前の指示水素 `1H-` は、すぐ後の環の基のもの。
+/// その基の中に移す (そうすると前の `1-benzyl` を入れ子にできる)。
+fn indicated_h_to_ring_prefix(s: &SubstAst) -> Option<SubstAst> {
+    if !matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Group(_) | ParentKind::Amine) {
+        return None;
+    }
+    let ps = &s.prefixes;
+    let i = (0..ps.len().saturating_sub(1)).find(|&i| {
+        matches!(ps[i].body, PrefixBody::IndicatedH)
+            && ps[i].span.end + 1 >= ps[i + 1].span.start
+            && ps[i + 1].locants.is_empty()
+            && ps[i + 1].mult == 1
+            && matches!(&ps[i + 1].body, PrefixBody::Subst(x) if x.span == ps[i + 1].span && matches!(x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. }))
+    })?;
+    let mut m = s.clone();
+    let h = m.prefixes.remove(i);
+    let start = h.span.start;
+    let next = &mut m.prefixes[i];
+    next.span.start = start;
+    if let PrefixBody::Subst(x) = &mut next.body {
+        x.span.start = start;
+        x.prefixes.insert(0, h);
+    }
+    Some(m)
+}
+
 /// 置換命名の語を断片にする。
 /// 置換命名の語 1 つを組み立てる。
 ///
@@ -2191,6 +2247,9 @@ fn pubchem_676_numbering(f: &mut Frag) {
 /// 括弧のない接頭語が前の接頭語にハイフンなしで続くときは、前の接頭語をそれに入れ子にした読みを
 /// 先に試し ([`regroup_variants`])、だめなら書かれたままの読みに戻る。
 fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
+    if let Some(m) = indicated_h_to_ring_prefix(s) {
+        return build_subst(&m, ctx);
+    }
     let variants = regroup_variants(s);
     if variants.is_empty() {
         return build_subst_plain(s, ctx);
@@ -3081,7 +3140,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 continue;
             }
             for _ in 0..pre.mult {
-                let a = pick_default(&f, need).ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
+                let a = alpha_amino_n(&f, &sub)
+                    .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
+                    .or_else(|| pick_default(&f, need))
+                    .ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
                 f.attach_sub(a, &sub)?;
             }
         } else {
@@ -3561,6 +3623,26 @@ fn sym_classes(f: &Frag) -> Vec<u64> {
     cls
 }
 
+/// 結合 x-y を含む最小の環の大きさ (環になければ None)。
+fn bond_ring_size(f: &Frag, x: usize, y: usize) -> Option<usize> {
+    let mut dist = vec![usize::MAX; f.atoms.len()];
+    let mut q = std::collections::VecDeque::from([x]);
+    dist[x] = 0;
+    while let Some(u) = q.pop_front() {
+        for v in f.neighbors(u) {
+            if (u == x && v == y) || dist[v] != usize::MAX {
+                continue;
+            }
+            dist[v] = dist[u] + 1;
+            if v == y {
+                return Some(dist[v] + 1);
+            }
+            q.push_back(v);
+        }
+    }
+    None
+}
+
 /// 環の cis/trans の相手: 同じ環にある sp3 の原子で、環の外の重原子 1 つと H を持つものがちょうど 2 つ。
 fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
     let n = f.atoms.len();
@@ -3602,35 +3684,48 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
     let atom = match &st.locant {
-        Some(l) => match f.find_label(&l.text) {
-            Some(a) => Some(a),
-            None => {
-                // `((1S,3S)-3-aminocyclopentyloxy)`: 記述子は連結基 (oxy) に付いた置換基の番号。
-                // 内側の番号でただ 1 つに決まるならそれ
-                let inner: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope != 0 && f.atoms[i].label == l.text).collect();
-                // 複数あれば sp3 の立体中心になりうるもの (`(1R,2S)-1-(3,5-difluorobenzyl)-2-hydroxyhexylcarbamate` の hexyl)。
-                // R/S なら四面体、E/Z なら二重結合の端
-                let tetra = matches!(st.desc.as_str(), "R" | "S" | "r" | "s" | "R*" | "S*");
-                let fits = |i: usize| {
-                    let deg = f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
-                    let single = f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1);
-                    if tetra {
-                        deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat)
-                    } else {
-                        f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
-                    }
-                };
-                let fit: Vec<usize> = inner.iter().copied().filter(|&i| fits(i)).collect();
-                if inner.len() == 1 {
-                    Some(inner[0])
-                } else if fit.len() == 1 {
-                    Some(fit[0])
+        Some(l) => {
+            // `((1S,3S)-3-aminocyclopentyloxy)`: 記述子は連結基 (oxy) に付いた置換基の番号。
+            // 内側の番号でただ 1 つに決まるならそれ
+            let inner: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope != 0 && f.atoms[i].label == l.text).collect();
+            // 複数あれば sp3 の立体中心になりうるもの (`(1R,2S)-1-(3,5-difluorobenzyl)-2-hydroxyhexylcarbamate` の hexyl)。
+            // R/S なら四面体、E/Z なら二重結合の端
+            let tetra = matches!(st.desc.as_str(), "R" | "S" | "r" | "s" | "R*" | "S*");
+            let fits = |i: usize| {
+                let deg = f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
+                let single = f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1);
+                if tetra {
+                    deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat)
                 } else {
+                    f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
+                }
+            };
+            let fit: Vec<usize> = inner.iter().copied().filter(|&i| fits(i)).collect();
+            match f.find_label(&l.text) {
+                // 母体の原子が芳香環などで立体中心になれず、内側にただ 1 つ当てはまる原子があればそちら
+                // (`(1S,2R)-4'-(2-hydroxy-1-methyl-...butoxy)biphenyl-3-sulfonamide` の 1, 2)
+                // 母体は水素化していない炭素だけの芳香環 (biphenyl, benzene) のときだけ。ヘテロ環は付加水素で
+                // sp3 になりうる (`(2R)-2-methyl-...-1,4-benzoxazin-3-one`)
+                Some(a)
+                    if tetra
+                        && f.atoms[a].mancude
+                        && fit.len() == 1
+                        && !f.atoms[a].sat
+                        && (!f.atoms[a].hcand || f.atoms[a].elem != "C")
+                        // 隣が環外の二重結合 (C=O) を持てば付加水素で sp3 になる (`(2R)-2-methyl...thiophen-3-one`)
+                        && !f.neighbors(a).iter().any(|&n| f.bonds.iter().any(|b| (b.a == n || b.b == n) && b.order == 2 && !b.mancude)) =>
+                {
+                    Some(fit[0])
+                }
+                Some(a) => Some(a),
+                None if inner.len() == 1 => Some(inner[0]),
+                None if fit.len() == 1 => Some(fit[0]),
+                None => {
                     f.stereo.push(unresolved("no such locant"));
                     return;
                 }
             }
-        },
+        }
         None => None,
     };
     match d {
@@ -3649,6 +3744,9 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     atom.is_some()
                         || !f.stereo.iter().any(|d| matches!(d, StereoDescriptor::DoubleBond { a, b: bb, .. } if (*a == b.a && *bb == b.b) || (*a == b.b && *bb == b.a)))
                 })
+                // 位置番号のない E/Z は 8 員環より小さい環の二重結合には付かない
+                // (`(Z)-[6-bicyclo[3.2.0]hept-2-enylidene]amino` の (Z) は C=N)
+                .filter(|b| atom.is_some() || bond_ring_size(f, b.a, b.b).is_none_or(|n| n >= 8))
                 // 置換基 `(E)-prop-1-enyl` の結合点も相手として数える
                 .filter(|b| {
                     let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
@@ -3738,8 +3836,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     center(i) && (f.atoms[i].scope == 0 || !in_parent && anywhere.len() == 1 || !in_parent && anywhere.is_empty() && het == [i])
                 };
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
+                // 母体の S の中心 (`(R)-N-[...-3'-yl]-2-methylpropane-2-sulfinamide`) は置換基の炭素より先
                 (0..f.atoms.len())
-                    .find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4))
+                    .find(|&i| ok(i) && f.atoms[i].scope == 0 && (f.atoms[i].elem == "C" || deg(i) == 4))
+                    .or_else(|| het.first().copied().filter(|&i| !in_parent && het.len() == 1 && (f.atoms[i].scope == 0 || f.neighbors(i).iter().any(|&n| f.atoms[n].scope == 0))))
+                    .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4)))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && f.atoms[i].elem != "N"))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i)))
             });

@@ -26,6 +26,8 @@ pub struct BAtom {
     pub hpref: u8,
     /// 主母体のロカント。
     pub label: String,
+    /// もう 1 つのロカント (スピロ原子 `spiro[indoline-3,1'-...]` の 1')。
+    pub alias: String,
     /// ロカントの名前空間 (0 = 今の断片の母体)。
     pub scope: u32,
     /// 名前空間ごとの通し番号 (LocantLabel 用)。
@@ -45,6 +47,7 @@ impl BAtom {
             hcand: false,
             hpref: 9,
             label: String::new(),
+            alias: String::new(),
             scope: 0,
             scope_id: 0,
         }
@@ -189,6 +192,7 @@ impl Frag {
         self.atoms
             .iter()
             .position(|a| a.scope == 0 && a.label == label)
+            .or_else(|| self.atoms.iter().position(|a| a.scope == 0 && a.alias == label))
     }
 
     /// 結合次数の和 (mancude 結合は 1 と数える)。

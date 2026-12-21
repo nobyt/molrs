@@ -158,6 +158,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
     n = alkoxy_contraction(n);
+    n = isatoic_locants(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
     n = paired_class_groups(n);
@@ -1525,6 +1526,17 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             if r[2..].starts_with("meth") || r[2..].starts_with("eth") {
                 return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
             }
+            // `N-ethyl-n-propoxycarbonyl`: 前が接頭語なら、外すとつながって入れ子に読める
+            // (`ethylpropoxycarbonyl`)。括弧で区切る
+            if i >= 2 && b[i - 1] == b'-' && b[i - 2].is_ascii_alphabetic() {
+                let mut e = i + 2;
+                while e < b.len() && b[e].is_ascii_alphabetic() {
+                    e += 1;
+                }
+                // 後ろにまだ接頭語が続くときだけ (`1-methyl-n-butylamine` は 1-methylbutyl)
+                if matches!(b.get(e), Some(b'-' | b',')) {
+                    return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("(", i), Piece::Src(i + 2..e), Piece::Lit(")", e), Piece::Src(e..b.len())]));                }
+            }
             return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..b.len())]));
         }
         for (from, to) in [("t-but", "tert-but"), ("t-amyl", "tert-pentyl"), ("t-pent", "tert-pent"), ("s-but", "sec-but"), ("i-prop", "isoprop"), ("i-but", "isobut")] {
@@ -1864,6 +1876,51 @@ fn match_close(t: &str, open: usize) -> Option<usize> {
     None
 }
 
+/// `5-bromo-6-fluoroisatoic anhydride`: 慣用名の番号はアントラニル酸のもの (N の付く炭素が 2)。
+/// 3,1-ベンゾオキサジンの番号に直す (3→8, 4→7, 5→6, 6→5)。OPSIN・PubChem と同じ。
+fn isatoic_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(end) = lo.find("isatoic anhydride") else { return n };
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    const MAP: [&str; 7] = ["", "", "", "8", "7", "6", "5"];
+    let mut last = 0;
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i < end {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ => {}
+        }
+        // 外側の位置番号の並び `5-`, `5,6-`
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b' ');
+        if depth == 0 && lead && b[i].is_ascii_digit() {
+            let mut j = i;
+            while j < end && (b[j].is_ascii_digit() || b[j] == b',') {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'-') && t[i..j].split(',').all(|x| matches!(x, "3" | "4" | "5" | "6")) {
+                for (k, x) in t[i..j].split(',').enumerate() {
+                    let at = i + t[i..j].split(',').take(k).map(|y| y.len() + 1).sum::<usize>();
+                    pieces.push(Piece::Src(last..at));
+                    pieces.push(Piece::Lit(MAP[x.parse::<usize>().unwrap_or(0)], at));
+                    last = at + 1;
+                }
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
 /// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
 /// CAS の付加物 `A--hydrogen chloride (1/1)` → `A hydrochloride`, `A--bromide (1/1)` → `A bromide`。
 fn drop_one_to_one(n: Normalized) -> Normalized {
@@ -1901,6 +1958,22 @@ fn drop_one_to_one(n: Normalized) -> Normalized {
                 pieces.push(Piece::Src(k + 2..body.len()));
                 return assemble(&n, &pieces);
             }
+        }
+    }
+    // CAS の 1 価の陽イオン `Benzenediazonium, 2-methoxy-, sulfate (1:1)`: 1:1 なので硫酸水素イオン
+    if let Some(body) = t.strip_suffix(", sulfate (1:1)") {
+        let head = body.split(',').next().unwrap_or("");
+        if !head.contains(' ') && (head.ends_with("ium") || head.ends_with("onium")) && !head.ends_with("diium") {
+            let k = body.len();
+            return assemble(&n, &[Piece::Src(0..k + 2), Piece::Lit("hydrogen ", k + 2), Piece::Src(k + 2..k + 9)]);
+        }
+    }
+    // `Quinolinium, 1-ethyl-, triiodide`: 陽イオンの後の triiodide は I3- (`phosphorus triiodide` は PI3)
+    for pat in ["ium, triiodide", "ium triiodide"] {
+        let cas = pat.contains(',') && t.split(',').next().is_some_and(|h| !h.contains(' ') && h.ends_with("ium")) && t.ends_with(", triiodide");
+        if let Some(k) = t.rfind(pat).filter(|&k| k + pat.len() == t.len()).or_else(|| cas.then(|| t.len() - pat.len())) {
+            let at = k + pat.len() - "triiodide".len();
+            return assemble(&n, &[Piece::Src(0..at), Piece::Lit("triiodanide", at)]);
         }
     }
     let Some(k) = t.find(" (1:1)") else { return n };
@@ -2213,13 +2286,32 @@ fn amino_acid_config(n: Normalized) -> Normalized {
         r.starts_with('(')
             && r.find(")-").is_some_and(|e| e > 1 && r[1..e].chars().all(|c| c.is_ascii_digit() || "RSEZ,'".contains(c)))
     };
-    for (start, at, desc) in &edits {
+    // `(4R)-4-hydroxy-L-proline` → `(2S,4R)-`: 範囲の先頭の記述子に α 炭素の分がなければ足す
+    let merges: Vec<Option<String>> = edits
+        .iter()
+        .map(|(start, _, desc)| {
+            let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
+            if desc.is_empty() || dup || !has_stereo(*start) || !desc.starts_with("(2") {
+                return None;
+            }
+            let inner = &desc[1..desc.len() - 2];
+            let e = t[*start..].find(")-")? + start;
+            let stem = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
+            let have: Vec<String> = t[start + 1..e].split(',').map(stem).collect();
+            inner.split(',').all(|x| !have.contains(&stem(x))).then(|| format!("{inner},"))
+        })
+        .collect();
+    for (k, (start, at, desc)) in edits.iter().enumerate() {
         let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
         let len = if t[*at..].starts_with("DL-") { 3 } else { 2 };
         if !desc.is_empty() && !dup && !has_stereo(*start) {
             pieces.push(Piece::Src(last..*start));
             pieces.push(Piece::Lit(desc, *start));
             last = *start;
+        } else if let Some(lit) = &merges[k] {
+            pieces.push(Piece::Src(last..start + 1));
+            pieces.push(Piece::Lit(lit, start + 1));
+            last = start + 1;
         }
         pieces.push(Piece::Src(last..*at));
         last = at + len;
