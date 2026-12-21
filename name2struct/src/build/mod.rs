@@ -421,6 +421,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             reject_duplicate_prefixes(s)?;
         }
     }
+    // PubChem `...;dihydrate`: 水和水だけの成分にも個数がある
+    if let [WordAst::Class { word: ClassWord::Hydrate, mult, .. }] = words.as_slice() {
+        out.push(piece(finish(template("O")?, &(0..0), ctx)?, *mult, true));
+        return Ok(out);
+    }
     // 末尾の水和水・付加物
     while let Some(last) = words.last() {
         match last {
@@ -1128,7 +1133,15 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
     }
     for a in targets {
         let mut ox = BAtom::new("O");
-        if f.atoms[a].elem == "N" {
+        // `phenazin-5-ium 5-oxide`: もう陽イオンの N は N+=O (PubChem と同じ)
+        if f.atoms[a].elem == "N" && f.atoms[a].charge > 0 {
+            f.atoms[a].lambda = None;
+            if f.atoms[a].mancude && !f.atoms[a].sat {
+                f.atoms[a].sat = true;
+            }
+            let o = f.add_atom(ox);
+            f.add_bond(a, o, 2);
+        } else if f.atoms[a].elem == "N" {
             f.atoms[a].charge += 1;
             f.atoms[a].lambda = None;
             ox.charge = -1;
@@ -3186,6 +3199,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     let mut ox = BAtom::new("O");
                     if el == "N" {
                         // `1-oxidopiperidin-4-yl` (NH の H を置き換える) は N を中性のまま
+                        // `3-methyl-4-oxido-1-oxoquinoxalin-1-ium`: 陽イオンの中心がほかにあれば、環の N は
+                        // 飽和させて中性の N–O− にする (PubChem の描き方)
+                        let other_cation = (0..f.atoms.len()).any(|i| i != a && f.atoms[i].scope == 0 && f.atoms[i].charge > 0);
+                        if f.free_valence_strict(a) < 1 && other_cation && f.atoms[a].mancude && !f.atoms[a].sat {
+                            f.atoms[a].sat = true;
+                            if f.free_valence_strict(a) < 1 {
+                                f.atoms[a].sat = false;
+                            }
+                        }
                         if f.free_valence_strict(a) < 1 {
                             f.atoms[a].charge += 1;
                         }

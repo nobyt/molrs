@@ -179,6 +179,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_element_locant_yl(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = cas_thio_urea(n);
+    n = cas_phenylacet_heading(n);
     n = phosphine_sulfide(n);
     n = leading_rotation(n);
     n = omp_locants(n);
@@ -515,6 +517,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     for &(from, to, inner, head, not_after) in TABLE {
         let t = n.text.clone();
         let lo = t.to_ascii_lowercase();
+        // `4-(3-carbamoylpyridin-1-ium-1-yl)butanoic acid chloride`: 陽イオンがあれば酸と塩化物イオンの塩
+        // (PubChem の書き方)。酸ハロゲン化物にしない
+        if (from.contains("acid chloride") || from.contains("acid bromide")) && lo.contains("ium") {
+            continue;
+        }
         let mut pieces: Vec<Piece> = Vec::new();
         let mut last = 0;
         for (i, _) in lo.match_indices(from) {
@@ -1919,6 +1926,51 @@ fn isatoic_locants(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)
+}
+
+/// CAS の見出し `Phenylacetamide, N-ethyl-N-(3-methylphenyl)-`: 元素のロカントの接頭語だけなら
+/// phenyl は酢酸の 2 位 (`(3-methylphenyl)phenyl` と入れ子に読まない)。
+/// 数字のロカント (`Phenylacetic acid, 4-chloro-`) は環のものなのでそのまま。
+fn cas_phenylacet_heading(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find("Phenylacet") else { return n };
+    if k == 0 {
+        return n;
+    }
+    let head = &t[..k];
+    let mut depth = 0;
+    let mut digit = false;
+    for c in head.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            c if depth == 0 && c.is_ascii_digit() => digit = true,
+            _ => {}
+        }
+    }
+    if digit || head.contains(' ') {
+        return n;
+    }
+    let lit = if head.ends_with('-') { "2-p" } else { "-2-p" };
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit(lit, k), Piece::Src(k + 1..t.len())])
+}
+
+/// CAS の `Urea, 1-phenyl-2-thio-` (= `1-phenyl-2-thiourea`), `Pseudourea, 2-ethyl-2-thio-`:
+/// 2 位 (C=O の O) を S にした urea は thiourea, pseudourea は isothiourea。
+fn cas_thio_urea(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (from, to) in [("2-thiopseudourea", "isothiourea"), ("2-thiourea", "thiourea")] {
+        if let Some(k) = lo.find(from) {
+            if k > 0 && !matches!(t.as_bytes()[k - 1], b'-' | b' ' | b'(' | b'[') {
+                continue;
+            }
+            // 前のハイフンも外す (`1-phenyl-2-thiourea` → `1-phenylthiourea`)
+            let s0 = if k > 0 && t.as_bytes()[k - 1] == b'-' { k - 1 } else { k };
+            return cas_thio_urea(assemble(&n, &[Piece::Src(0..s0), Piece::Lit(to, s0), Piece::Src(k + from.len()..t.len())]));
+        }
+    }
+    n
 }
 
 /// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
