@@ -65,7 +65,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["carbaldehyde"], AddGroup, &[("C=O", 1)]),
     s(&["carbonitrile"], AddGroup, &[("C#N", 1)]),
     SuffixDef { label: Some("N"), ..s(&["carboxamide"], AddGroup, &[("C(=O)N", 1)]) },
-    SuffixDef { label: Some("N"), ..s(&["carbothioamide"], AddGroup, &[("C(=S)N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carbothioamide", "thiocarboxamide"], AddGroup, &[("C(=S)N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carboximidamide"], AddGroup, &[("C(N)=N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbohydrazide"], AddGroup, &[("C(=O)NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbothiohydrazide"], AddGroup, &[("C(=S)NN", 1)]) },

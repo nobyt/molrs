@@ -2915,11 +2915,17 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                         // mode 1: ロカントと倍数を carrier へ。mode 2: 一番内側の carrier 接頭語へ
                         let target: &mut PrefixAst = if mode == 2 { innermost_prefix(&mut carrier) } else { &mut carrier };
                         if mode != 0 {
+                            // `2-dichloroacetamido`, `2-bis(2-methoxyphenyl)phosphanyl` (PubChem): ロカントの数が倍数と
+                            // 合わなければ倍数は内側のもの (2-(dichloroacetamido))。ロカントだけを外へ
+                            let n_loc = absorbed[0].locants.len();
+                            let keep_mult = absorbed[1..].iter().all(|p| !is_carrier(p)) && n_loc > 0 && n_loc != absorbed[0].mult as usize;
                             target.locants = std::mem::take(&mut absorbed[0].locants);
-                            target.mult = absorbed[0].mult;
-                            target.mult_form = absorbed[0].mult_form;
-                            absorbed[0].mult = 1;
-                            absorbed[0].mult_form = MultForm::None;
+                            if !keep_mult {
+                                target.mult = absorbed[0].mult;
+                                target.mult_form = absorbed[0].mult_form;
+                                absorbed[0].mult = 1;
+                                absorbed[0].mult_form = MultForm::None;
+                            }
                         }
                         let inner = innermost(target);
                         let tail = std::mem::take(&mut inner.prefixes);

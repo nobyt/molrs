@@ -935,9 +935,17 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     ("(1,1-biphenyl)", "(1,1'-biphenyl)", false, false, ""),
     ("thiophenolate", "benzenethiolate", false, false, ""),
     (")azo]", ")diazenyl]", false, false, ""),
+    ("]azo]", "]diazenyl]", false, false, ""),
+    ("]azo)", "]diazenyl)", false, false, ""),
+    ("]azo}", "]diazenyl}", false, false, ""),
+    (")azo}", ")diazenyl}", false, false, ""),
         ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
         // `4-nitrobenzofurazan`
         ("benzofurazan", "-2,1,3-benzoxadiazole", true, false, ""),
+        // `N-(4-phenyl-3-furazanyl)`
+        ("3-furazanyl", "1,2,5-oxadiazol-3-yl", false, false, ""),
+        ("4-furazanyl", "1,2,5-oxadiazol-4-yl", false, false, ""),
+        ("furazanyl", "1,2,5-oxadiazolyl", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("s-triazin", "1,3,5-triazin", false, true, ""),
         ("-s-triazin", "-1,3,5-triazin", false, false, ""),
@@ -2072,6 +2080,7 @@ fn omp_locants(n: Normalized) -> Normalized {
 /// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
 const AA: &[(&str, &str, &str)] = &[
     ("glycin", "", ""),
+    ("sarcosin", "", ""),
     ("phenylalanin", "S", "R"),
     ("isoleucin", "2S,3S", "2R,3R"),
     ("norleucin", "2S", "2R"),
