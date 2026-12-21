@@ -87,6 +87,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["isocyanato"], "N=C=O", None, ALL, Plain),
     g(&["thiocyanato"], "SC#N", None, ALL, Plain),
     g(&["isothiocyanato"], "N=C=S", None, ALL, Plain),
+    g(&["isoselenocyanato"], "N=C=[Se]", None, ALL, Plain),
+    g(&["selenocyanato"], "[Se]C#N", None, ALL, Plain),
     g(&["azido"], "N=[N+]=[N-]", None, ALL, Plain),
     g(&["sulfanyl"], "S", Some("S"), sets::MODERN, Spelling),
     g(&["mercapto"], "S", Some("S"), sets::OLD, Spelling),

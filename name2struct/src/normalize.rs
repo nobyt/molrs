@@ -1236,6 +1236,34 @@ fn uninvert(n: Normalized) -> Normalized {
                 }
             }
         }
+        // `Phenol, 2,6-dichloro-, 1-acetate`, `Ethanol, 2-chloro-, 1-benzoate`, `Benzenemethanol, 4-chloro-, 1-acetate`:
+        // 位置付きの酸の陰イオン名はその OH のエステル → `2,6-dichlorophenyl acetate`
+        if let [m] = mods.as_slice() {
+            let x = &t[m.clone()];
+            let h = t[head.clone()].to_ascii_lowercase();
+            let acyl_ok = x.strip_prefix("1-").is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));
+            let yl: Option<(usize, &str)> = if h == "phenol" {
+                Some((0, "phenyl"))
+            } else if h == "benzenemethanol" {
+                Some((0, "benzyl"))
+            } else if h.ends_with("anol") && h.bytes().all(|c| c.is_ascii_lowercase()) {
+                Some((h.len() - 4, "yl"))
+            } else {
+                None
+            };
+            if let (true, Some((keep, lit)), true, true) = (acyl_ok, yl, stereo.is_empty(), esters.is_empty() && salts.is_empty()) {
+                if let Some(sb) = &subs {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                }
+                if keep > 0 {
+                    pieces.push(Piece::Src(head.start..head.start + keep));
+                }
+                pieces.push(Piece::Lit(lit, head.end));
+                pieces.push(Piece::Lit(" ", m.start));
+                pieces.push(Piece::Src(m.start + 2..m.end));
+                return assemble(&n, &pieces);
+            }
+        }
         // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
         // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
         if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
@@ -1723,17 +1751,41 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     let mut from = 0;
-    while let Some(off) = t[from..].find("-bi-") {
-        let i = from + off;
+    // `3,3'-bi(1H-1,2,4-triazole)`, `3,3'-bi(1H-pyrazole)` も (括弧は外す)
+    let next_bi = |from: usize| -> Option<usize> {
+        let a = t[from..].find("-bi-").map(|x| x + from);
+        let c = t[from..].find("-bi(").map(|x| x + from);
+        match (a, c) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            (x, y) => x.or(y),
+        }
+    };
+    while let Some(i) = next_bi(from) {
         from = i + 1;
+        let paren = b[i + 3] == b'(';
         let j = i + 4;
         let mut d = j;
         while d < b.len() && b[d].is_ascii_digit() {
             d += 1;
         }
-        if d == j || !t[d..].starts_with("H-") || !b.get(d + 2).is_some_and(|c| c.is_ascii_lowercase()) {
+        // `1H-1,2,4-triazole`: 指示水素の後に元素のロカント
+        let mut e = d + 2;
+        while e < b.len() && (b[e].is_ascii_digit() || b[e] == b',') {
+            e += 1;
+        }
+        let loc_ring = e > d + 2 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(|c| c.is_ascii_lowercase());
+        if d == j || !t[d..].starts_with("H-") || !(b.get(d + 2).is_some_and(|c| c.is_ascii_lowercase()) || loc_ring) {
             continue;
         }
+        let close = if paren {
+            let Some(c) = (d + 2..b.len()).find(|&x| matches!(b[x], b'(' | b')' | b'[' | b']' | b' ')) else { continue };
+            if b[c] != b')' || b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic()) {
+                continue;
+            }
+            Some(c)
+        } else {
+            None
+        };
         let mut k = i;
         while k > 0 && (b[k - 1].is_ascii_digit() || b[k - 1] == b',' || b[k - 1] == b'\'') {
             k -= 1;
@@ -1743,7 +1795,17 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
         }
         let h = &t[j..d];
         let lit = format!("{h}H,{h}'H-");
-        let pieces = [Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3), Piece::Src(d + 2..b.len())];
+        let mut pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3)];
+        if loc_ring {
+            pieces.push(Piece::Lit("-", i + 3));
+        }
+        match close {
+            Some(c) => {
+                pieces.push(Piece::Src(d + 2..c));
+                pieces.push(Piece::Src(c + 1..b.len()));
+            }
+            None => pieces.push(Piece::Src(d + 2..b.len())),
+        }
         return bi_indicated_h(assemble(&n, &pieces));
     }
     n
