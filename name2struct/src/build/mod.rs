@@ -2916,7 +2916,13 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         keto.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|a| cands.contains(a) && !reserved.contains(a)));
                     }
                     let rest = cands.len() as i64 - pre.mult as i64 - keto.len() as i64;
+                    // =O の隣の置換された N は、ケトンの (省略された) 付加水素で飽和する: hydro に数えない
+                    // (`1-acetyl-4-benzylhexahydro-2H-pyrrolo[3,2-b]azepin-5-one` は 4H + 2H + hexahydro で全飽和)
+                    let mut keto_nbr: Vec<usize> = Vec::new();
                     if !keto.is_empty() && rest >= 0 && rest % 2 == 0 {
+                        for &k in &keto {
+                            keto_nbr.extend(f.neighbors(k).into_iter().filter(|&x| f.atoms[x].elem == "N" && cands.contains(&x)));
+                        }
                         reserved.extend(keto);
                     }
                     // 置換基の付く環の N と、R/S の付く原子は sp3 なので先に選ぶ
@@ -2930,7 +2936,14 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             prefer.extend(atom_at(&f, l).ok());
                         }
                     }
-                    prefer.retain(|a| cands.contains(a) && !reserved.contains(a));
+                    let subst_n = prefer.clone();
+                    prefer.retain(|a| cands.contains(a) && !reserved.contains(a) && !keto_nbr.contains(a));
+                    // (置換された N で =O の隣のものは最後に回す)
+                    for &a in &keto_nbr {
+                        if subst_n.contains(&a) && !reserved.contains(&a) {
+                            reserved.push(a);
+                        }
+                    }
                     let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a)).collect();
                     // 足りなければ予約した原子も使う (`tetrahydro-1,3(2H)-pyridinedicarboxamide` は全飽和)
                     let mut pick: Vec<usize> = Vec::new();
@@ -2939,6 +2952,20 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             pick.push(a);
                         }
                     }
+                    // OPSIN・PubChem: 置換基の付く環の N は hydro に数えずに飽和する読みもある。書かれた読みで
+                    // 二重結合が 1 つだけ残り、その読みなら全部飽和するときはそちら
+                    // (`1-methylhexahydro-2H-pyrrolo[3,2-c]pyridine` は全飽和)
+                    let n_pref = prefer.len();
+                    let keto_left = reserved.iter().filter(|a| f.atoms[**a].elem != "N" && cands.contains(a)).count();
+                    let left_strict = cands.len() as i64 - pre.mult as i64 - keto_left as i64;
+                    let pick: Vec<usize> = if n_pref > 0 && left_strict == 2 && left_strict - n_pref as i64 <= 1 && pick.len() >= pre.mult as usize + n_pref {
+                        for &a in &prefer {
+                            f.atoms[a].sat = true;
+                        }
+                        pick.into_iter().filter(|a| !prefer.contains(a)).collect()
+                    } else {
+                        pick
+                    };
                     let mut chosen = 0;
                     for a in pick {
                         if chosen == pre.mult {
@@ -2983,7 +3010,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let Some(i) = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_))) {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
-        if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_))) {
+        // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
+        if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
@@ -3005,7 +3033,9 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
                     }
                 } else if f.atoms[h].mancude && !f.atoms[h].sat {
-                    f.atoms[h].sat = true;
+                    // 橋頭は橋の結合の分だけ環の二重結合を持てなくなることがある: 足りなければ kekulize が水素を補う
+                    f.atoms[h].hcand = true;
+                    f.atoms[h].hpref = 0;
                 }
             }
             let mut next = f
