@@ -160,6 +160,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
+    n = ethylene_parent(n);
     n = di_bracket(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
@@ -305,6 +306,34 @@ fn oline_rings(n: Normalized) -> Normalized {
             let pieces = [Piece::Src(0..cut), Piece::Lit(&lit, cut), Piece::Src(i + stem.len()..t.len())];
             return oline_rings(assemble(&n, &pieces));
         }
+    }
+    n
+}
+
+/// 語末の `ethylene` を置換基のついた母体として読む: `1,2-dichloroethylene`, `tetrafluoroethylene`,
+/// `1,1-diphenylethylene` = ethene (`polyethylene`, `vinylethylene` は扱わない)
+fn ethylene_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("ethylene") {
+        let i = from + off;
+        from = i + 1;
+        let end = i + "ethylene".len();
+        if end < b.len() && !matches!(b[end], b' ' | b',' | b';') {
+            continue;
+        }
+        if i == 0 || !b[i - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |k| k + 1);
+        let head = &lo[ws..i];
+        if ["poly", "vinyl", "di", "tri", "tetra", "m", "cyclo"].contains(&head) || !(head.ends_with('o') || head.ends_with("yl")) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit("ethene", i), Piece::Src(end..t.len())];
+        return ethylene_parent(assemble(&n, &pieces));
     }
     n
 }
@@ -577,6 +606,18 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     // (異形, 置き換え, 語の途中にあること, 語の頭にあること, 後ろに続いてはならない文字列)
     const TABLE: &[(&str, &str, bool, bool, &str)] = &[
         ("sulph", "sulf", false, false, ""),
+        // 位置付きの旧名のケトン (`6-methoxy-1-tetralone`, `2,7-dibromo-9-fluorenone`)
+        ("alpha-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("4-quinolone", "quinolin-4(1H)-one", false, false, ""),
+        ("2-quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("9-fluorenone", "fluorenone", false, false, ""),
+        ("9-xanthone", "xanthone", false, false, ""),
+        ("9-anthrone", "anthrone", false, false, ""),
+        ("9-acridone", "acridone", false, false, ""),
+        ("9(10h)-acridone", "acridone", false, false, ""),
         ("carboxaldehyde", "carbaldehyde", false, false, ""),
         ("carboxamido", "carbonylamino", true, false, ""),
         ("sulfonamido", "sulfonylamino", true, false, ""),
