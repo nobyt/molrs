@@ -2643,7 +2643,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `N,N-dimethylmethoxyacetamide`: 元素のロカント (N, O, S) の付いた接頭語は、その元素を持たない
         // 鎖や基に入れ子にしない (N,N-di(methylmethoxy) にはしない)
         // (`N-(4-chlorophenyl)sulfonyl` は N-[(4-chlorophenyl)sulfonyl]: 括弧付きは入れ子にする)
-        let el_locs = !bracketed && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_uppercase()));
+        // (`N-biphenyl-4-ylmethyl`, `N-pyridin-2-ylmethyl`: 位置付きの環の yl に続けて書いた methyl は入れ子)
+        let ring_yl_joined = joined(c - 1)
+            && ps[c - 1].mult == 1
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Assembly { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
+                && x.suffixes.last().is_some_and(|sx| sx.def.names == ["yl"] && !sx.locants.is_empty()));
+        let el_locs = !bracketed && !ring_yl_joined && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_uppercase()));
         if el_locs {
             let els: Vec<String> = ps[c - 1].locants.iter().map(|l| l.text.chars().take_while(|ch| ch.is_ascii_alphabetic()).collect()).collect();
             let lacks = match &ps[c].body {
