@@ -2673,6 +2673,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         if el_any && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Cycle(_)) && x.prefixes.is_empty() && ps[c].locants.is_empty()) {
             continue;
         }
+        // `N-(phenylaminocarbonyl)-methylamino`: 元素のロカントの接頭語は炭素の鎖に入らない (括弧があっても)
+        if el_any && !ring_yl_joined && n_carrier && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty()) {
+            continue;
+        }
         // `[(4-chlorophenyl)phenylmethylene]`: 環の基をロカントなしの phenyl に入れ子にしない (OPSIN と同じ)
         let ring_sub = |p: &PrefixAst| {
             matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_))
@@ -2940,6 +2944,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     for q in s.prefixes.iter().filter(|q| matches!(q.body, PrefixBody::Subst(_))) {
                         prefer.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
                     }
+                    // 結合点 (`-5-yl`) の環の N も同じ
+                    for sx in suffixes.iter().filter(|sx| sx.def.mode == SufMode::AddGroup || sx.def.groups.is_empty()) {
+                        prefer.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
+                    }
                     for st in s.stereo.iter().filter(|st| matches!(st.desc.as_str(), "R" | "S" | "R*" | "S*" | "RS" | "SR")) {
                         if let Some(l) = &st.locant {
                             prefer.extend(atom_at(&f, l).ok());
@@ -2964,14 +2972,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     // OPSIN・PubChem: 置換基の付く環の N は hydro に数えずに飽和する読みもある。書かれた読みで
                     // 二重結合が 1 つだけ残り、その読みなら全部飽和するときはそちら
                     // (`1-methylhexahydro-2H-pyrrolo[3,2-c]pyridine` は全飽和)
-                    let n_pref = prefer.len();
+                    let free_n: Vec<usize> = prefer.iter().copied().filter(|&a| f.atoms[a].elem != "C").collect();
+                    let n_pref = free_n.len();
                     let keto_left = reserved.iter().filter(|a| f.atoms[**a].elem != "N" && cands.contains(a)).count();
                     let left_strict = cands.len() as i64 - pre.mult as i64 - keto_left as i64;
                     let pick: Vec<usize> = if n_pref > 0 && left_strict == 2 && left_strict - n_pref as i64 <= 1 && pick.len() >= pre.mult as usize + n_pref {
-                        for &a in &prefer {
+                        for &a in &free_n {
                             f.atoms[a].sat = true;
                         }
-                        pick.into_iter().filter(|a| !prefer.contains(a)).collect()
+                        pick.into_iter().filter(|a| !free_n.contains(a)).collect()
                     } else {
                         pick
                     };
