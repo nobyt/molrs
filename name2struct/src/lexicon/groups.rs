@@ -49,6 +49,11 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["boron"], "B", &[(0, 1), (0, 1), (0, 1)]),
     gn(&["arsenic"], "[As]", &[(0, 1), (0, 1), (0, 1)]),
     gn(&["nitrosyl"], "N=O", &[(0, 1)]),
+    // 連結基 `2,2'-dithiodiethanol`, `3,3'-azoxybis(pyridine)`
+    gn(&["dithio"], "SS", &[(0, 1), (1, 1)]),
+    gn(&["trithio"], "SSS", &[(0, 1), (2, 1)]),
+    gn(&["tetrathio"], "SSSS", &[(0, 1), (3, 1)]),
+    gn(&["azoxy"], "N=[N+][O-]", &[(0, 1), (1, 1)]),
     gn(&["cyanogen"], "C#N", &[(0, 1)]),
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),

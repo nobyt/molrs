@@ -2534,7 +2534,9 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     if pts.len() != count as usize {
         return Err(BuildError::Semantic(format!("linker has {} attachment points for {count} units", pts.len())));
     }
-    let u = build_subst(unit, ctx)?;
+    let mut u = build_subst(unit, ctx)?;
+    // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
+    let first_attach = (unit_locants.is_empty() && u.attach.len() >= 2 && u.attach.iter().all(|x| x.1 == 1)).then(|| u.attach.remove(0).0);
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut maps = Vec::new();
     // 単位のロカントにプライムがあれば (urea の N と N')、写しは N'' と N''' と続ける
@@ -2556,9 +2558,8 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     }
     let mut pos = Vec::new();
     if unit_locants.is_empty() {
-        let pu = default_order(&u)
-            .into_iter()
-            .find(|&a| u.free_valence(a) >= 1)
+        let pu = first_attach
+            .or_else(|| default_order(&u).into_iter().find(|&a| u.free_valence(a) >= 1))
             .ok_or_else(|| BuildError::Valence("no position on multiplied unit".into()))?;
         if n_capable(&u, 1) > 1 {
             ctx.feature(FeatureKind::LocantOmitted("multiplicative".into()), unit.span.clone(), DialectSet::ALL, "multiplicative locants omitted");
@@ -3337,7 +3338,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
         if sub_ast.prefixes.is_empty() && sub_ast.suffixes.is_empty() {
             if let ParentKind::Group(d) = &sub_ast.parent.kind {
-                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "seleninyl" | "selenonyl" | "tellurinyl" | "telluronyl" | "oxy" | "peroxy" | "carbonothioyl") {
+                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "seleninyl" | "selenonyl" | "tellurinyl" | "telluronyl" | "oxy" | "peroxy" | "carbonothioyl" | "dithio" | "trithio" | "tetrathio" | "azoxy") {
                     return Err(BuildError::Semantic(format!("bare linker {} as a terminal prefix", d.names[0])));
                 }
             }

@@ -1184,7 +1184,23 @@ impl<'a> Parser<'a> {
                         }));
                     }
                 }
+                // 二価の基の単位 `oxydiethylene`, `oxydi-4,1-phenylene` (CAS), `oxybis(4,1-phenylene)`
+                for (m, q3) in self.lx.mults(q2, BASIC_MULT) {
+                    let q4 = if self.lx.byte(q3) == Some(b'-') && self.lx.byte(q3 + 1).is_some_and(|c| c.is_ascii_digit()) { q3 + 1 } else { q3 };
+                    for (s, qe) in self.mult_linker(q4, end) {
+                        if qe == end && s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2 {
+                            units.push((m, s));
+                        }
+                    }
+                }
                 for (m, q3) in self.lx.mults(q2, COMPLEX_MULT) {
+                    if matches!(self.lx.byte(q3), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q3, end) == Some(end - 1) {
+                        for (s, qe) in self.mult_linker(q3 + 1, end - 1) {
+                            if qe == end - 1 && s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2 && !matches!(self.lx.byte(q3 + 1), Some(b'(' | b'[' | b'{')) {
+                                units.push((m, s));
+                            }
+                        }
+                    }
                     if matches!(self.lx.byte(q3), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q3, end) == Some(end - 1) {
                         // 語と同じ順位で (`bis(diethylmethylammonium)` は平らな読みを先に)
                         let mut us = self.subst(q3 + 1, end - 1);

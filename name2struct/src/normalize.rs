@@ -1923,11 +1923,16 @@ fn omp_locants(n: Normalized) -> Normalized {
         let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
         if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) {
             pieces.push(Piece::Src(last..i));
+            // `p-phenylene` は二価: 1,4-phenylene
+            let phenylene = t[i + 2..].to_ascii_lowercase().starts_with("phenylene");
             pieces.push(Piece::Lit(
-                match b[i] {
-                    b'o' => "2",
-                    b'm' => "3",
-                    _ => "4",
+                match (b[i], phenylene) {
+                    (b'o', false) => "2",
+                    (b'm', false) => "3",
+                    (_, false) => "4",
+                    (b'o', true) => "1,2",
+                    (b'm', true) => "1,3",
+                    (_, true) => "1,4",
                 },
                 i,
             ));
@@ -2038,21 +2043,21 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
     let b = t.as_bytes();
     let mut from = 0;
     // `3,3'-bi(1H-1,2,4-triazole)`, `3,3'-bi(1H-pyrazole)` も (括弧は外す)
-    let next_bi = |from: usize| -> Option<usize> {
-        let a = t[from..].find("-bi-").map(|x| x + from);
-        let c = t[from..].find("-bi(").map(|x| x + from);
-        match (a, c) {
-            (Some(x), Some(y)) => Some(x.min(y)),
-            (x, y) => x.or(y),
-        }
-    };
+    // `5,5'-Bi-1H-pyrazole`, `5,5'-bi[1H-pyrazole]` も
+    let lc = t.to_ascii_lowercase();
+    let next_bi = |from: usize| -> Option<usize> { ["-bi-", "-bi(", "-bi["].iter().filter_map(|pat| lc[from..].find(pat).map(|x| x + from)).min() };
     while let Some(i) = next_bi(from) {
         from = i + 1;
-        let paren = b[i + 3] == b'(';
+        let paren = matches!(b[i + 3], b'(' | b'[');
         let j = i + 4;
         let mut d = j;
         while d < b.len() && b[d].is_ascii_digit() {
             d += 1;
+        }
+        // `2,2'-Bi-pyridine`: ハイフンだけ外す
+        if d == j && !paren && b.get(j).is_some_and(|c| c.is_ascii_lowercase()) && t[..i].ends_with(|c: char| c.is_ascii_digit() || c == '\'') {
+            let pieces = [Piece::Src(0..i + 3), Piece::Src(j..b.len())];
+            return bi_indicated_h(assemble(&n, &pieces));
         }
         // `1H-1,2,4-triazole`: 指示水素の後に元素のロカント
         let mut e = d + 2;
@@ -2065,7 +2070,8 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
         }
         let close = if paren {
             let Some(c) = (d + 2..b.len()).find(|&x| matches!(b[x], b'(' | b')' | b'[' | b']' | b' ')) else { continue };
-            if b[c] != b')' || b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic()) {
+            let want = if b[i + 3] == b'[' { b']' } else { b')' };
+            if b[c] != want || b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic()) {
                 continue;
             }
             Some(c)

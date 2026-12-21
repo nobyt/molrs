@@ -245,6 +245,21 @@ pub fn chain_stems() -> &'static [(String, u32, bool)] {
         v.push(("eicos".into(), 20, true));
         v.push(("heneicos".into(), 21, true));
         v.push(("hect".into(), 100, false));
+        // `tricontane` (CAS 以前の綴り)
+        for n in 30..40 {
+            v.push((stem(n).replace("triacont", "tricont"), n, true));
+        }
+        // 101..199: `dohectane`, `undecahectane`, `pentapentacontahectane`
+        for n in 101..200 {
+            let k = n - 100;
+            let head = match k {
+                1 => "hen".to_string(),
+                2 => "do".to_string(),
+                3..=9 => ["tri", "tetra", "penta", "hexa", "hepta", "octa", "nona"][k as usize - 3].to_string(),
+                _ => format!("{}a", stem(k)),
+            };
+            v.push((format!("{head}hect"), n, false));
+        }
         v.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.1.cmp(&b.1)));
         v
     })

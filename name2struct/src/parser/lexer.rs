@@ -162,11 +162,14 @@ impl<'a> Lexer<'a> {
 
     /// 倍数語の候補 (位置 p から始まるもの全部)。
     pub fn mults(&self, p: usize, table: &[(&str, u32)]) -> Vec<(u32, usize)> {
-        table
-            .iter()
-            .filter(|(n, _)| self.at(p, n))
-            .map(|(n, m)| (*m, p + n.len()))
-            .collect()
+        let mut out: Vec<(u32, usize)> = table.iter().filter(|(n, _)| self.at(p, n)).map(|(n, m)| (*m, p + n.len())).collect();
+        // 21 以上の倍数 (`henicosaoxa`, `triacontamethyl`) は鎖の語幹 + a
+        if table.first() == Some(&("di", 2)) {
+            static BIG: std::sync::OnceLock<Vec<(String, u32)>> = std::sync::OnceLock::new();
+            let big = BIG.get_or_init(|| (21..100).map(|n| (format!("{}a", crate::lexicon::stem(n)), n)).collect());
+            out.extend(big.iter().filter(|(n, _)| self.at(p, n)).map(|(n, m)| (*m, p + n.len())));
+        }
+        out
     }
 
     fn is_delim(&self, p: usize) -> bool {
