@@ -1188,7 +1188,7 @@ impl<'a> Parser<'a> {
                 for (m, q3) in self.lx.mults(q2, BASIC_MULT) {
                     let q4 = if self.lx.byte(q3) == Some(b'-') && self.lx.byte(q3 + 1).is_some_and(|c| c.is_ascii_digit()) { q3 + 1 } else { q3 };
                     for (s, qe) in self.mult_linker(q4, end) {
-                        if qe == end && s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2 {
+                        if qe == end && (matches!(s.parent.kind, ParentKind::LinkerChain(_)) || s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2) {
                             units.push((m, s));
                         }
                     }
@@ -1196,7 +1196,8 @@ impl<'a> Parser<'a> {
                 for (m, q3) in self.lx.mults(q2, COMPLEX_MULT) {
                     if matches!(self.lx.byte(q3), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(q3, end) == Some(end - 1) {
                         for (s, qe) in self.mult_linker(q3 + 1, end - 1) {
-                            if qe == end - 1 && s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2 && !matches!(self.lx.byte(q3 + 1), Some(b'(' | b'[' | b'{')) {
+                            let chain = matches!(s.parent.kind, ParentKind::LinkerChain(_));
+                            if qe == end - 1 && (chain || s.prefixes.is_empty() && s.suffixes.len() == 1 && s.suffixes[0].mult == 2 && !matches!(self.lx.byte(q3 + 1), Some(b'(' | b'[' | b'{'))) {
                                 units.push((m, s));
                             }
                         }
@@ -1213,6 +1214,11 @@ impl<'a> Parser<'a> {
                 for (m, unit) in units {
                     let unit_locants = lead.cloned().unwrap_or_default();
                     if m < 2 || (!unit_locants.is_empty() && unit_locants.len() != m as usize) {
+                        continue;
+                    }
+                    // 二価の単位 (`bis(carbonyloxy-3,1-propanediyl)`) の結合点は単位の中で決まる
+                    let divalent = matches!(unit.parent.kind, ParentKind::LinkerChain(_)) || unit.suffixes.len() == 1 && unit.suffixes[0].mult == 2 && unit.suffixes[0].def.attach_order.is_some();
+                    if divalent && !unit_locants.is_empty() {
                         continue;
                     }
                     let kind = ParentKind::Multiplied { linker: Box::new(linker.clone()), unit: Box::new(unit), count: m, unit_locants };
@@ -1456,6 +1462,70 @@ impl<'a> Parser<'a> {
 
     /// 乗法命名の連結基 (`oxy`, `methylene`, `ethane-1,2-diyl`, `1,3-phenylene`, `[ethane-1,2-diylbis(oxy)]`)。
     fn mult_linker(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+        let mut out = self.linker_piece(p, end);
+        // 二価の基を連ねた連結基 `oxymethylene`, `imino-1,4-phenylenecarbonylimino`
+        let mut chains = Vec::new();
+        for (first, q) in out.iter() {
+            if *q >= end || !self.is_divalent_piece(first) {
+                continue;
+            }
+            let q2 = if self.lx.byte(*q) == Some(b'-') { q + 1 } else { *q };
+            for (rest, qe) in self.mult_linker(q2, end) {
+                if !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
+                    continue;
+                }
+                // CAS `methylenedithio` = -S-CH2-S- (dithio は 2 つの thio): 途中の dithio は -S-S- と読まない
+                let head = match &rest.parent.kind {
+                    ParentKind::LinkerChain(v) => &v[0],
+                    _ => &rest,
+                };
+                if matches!(&head.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "dithio" | "trithio" | "tetrathio")) {
+                    continue;
+                }
+                let mut parts = vec![first.clone()];
+                match rest.parent.kind {
+                    ParentKind::LinkerChain(v) => parts.extend(v),
+                    _ => parts.push(rest),
+                }
+                let span = p..qe;
+                let parent = ParentAst { kind: ParentKind::LinkerChain(parts), replacements: vec![], unsat: vec![], spelling: None, span: span.clone() };
+                chains.push((
+                    SubstAst {
+                        stereo: vec![],
+                        stereo_qualifier: StereoQualifier::None,
+                        word_mult: 1,
+                        acid_h: 0,
+                        prefixes: vec![],
+                        front_locants: None,
+                        parent,
+                        suffixes: vec![],
+                        span,
+                    },
+                    qe,
+                ));
+            }
+        }
+        out.extend(chains);
+        out
+    }
+
+    /// 連結基の鎖の一片になれる二価の基か (oxy, carbonyl, methylene, phenylene, ethane-1,2-diyl, (2-hydroxytrimethylene))。
+    fn is_divalent_piece(&self, s: &SubstAst) -> bool {
+        if matches!(s.parent.kind, ParentKind::LinkerChain(_) | ParentKind::Multiplied { .. }) {
+            return false;
+        }
+        match &s.parent.kind {
+            ParentKind::Group(g) => {
+                s.suffixes.is_empty()
+                    && (["oxy", "thio", "imino", "carbonyl", "sulfonyl", "sulfinyl", "methylene", "carbonothioyl", "dithio", "azo", "diazenediyl", "ethenylene", "vinylene", "ethynylene", "trimethylene", "tetramethylene", "pentamethylene", "hexamethylene", "oxalyl", "malonyl", "succinyl", "terephthaloyl", "isophthaloyl", "phthaloyl"]
+                        .contains(&g.names[0])
+                        || g.attach.len() == 2)
+            }
+            _ => s.suffixes.len() == 1 && s.suffixes[0].mult == 2 && s.suffixes[0].def.attach_order.is_some(),
+        }
+    }
+
+    fn linker_piece(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
         let mut out = Vec::new();
         let bare = |parent: ParentAst, suffixes: Vec<SuffixAst>, front: Option<Vec<Locant>>, span: Span| SubstAst {
             stereo: vec![],
@@ -1524,6 +1594,12 @@ impl<'a> Parser<'a> {
                 }
             }
         } else {
+            // `1,1'-biphenyl-4,4'-diyl`: 前のロカントは環集合のもの
+            for (s, q) in self.simple_substituent(p, end) {
+                if s.is_substituent() && s.prefixes.is_empty() && matches!(s.parent.kind, ParentKind::Assembly { .. }) {
+                    out.push((s, q));
+                }
+            }
             // `1,2-ethanediyl` (CAS): 前のロカントは diyl のもの
             for (mut s, q2) in self.simple_substituent_core(q, end) {
                 let diyl = s.suffixes.last().is_some_and(|x| x.def.attach_order.is_some() && x.locants.is_empty() && x.mult as usize == locs.len());

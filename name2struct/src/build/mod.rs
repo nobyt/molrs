@@ -1795,6 +1795,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         ParentKind::Polycyclo { main, sec } => polycyclo(*main, sec)?,
         ParentKind::Conjunctive { ring, chain, at, mult } => build_conjunctive(s, ring, chain, at, *mult, ctx)?,
         ParentKind::Multiplied { linker, unit, count, unit_locants } => build_multiplied(linker, unit, *count, unit_locants, ctx)?,
+        ParentKind::LinkerChain(parts) => build_linker_chain(parts, ctx)?,
         ParentKind::Hw { size, saturated } => {
             let mut f = ring_of(*size);
             if !saturated {
@@ -2501,6 +2502,42 @@ fn reduce_linked_attach(lk: &mut Frag, count: u32) {
             lk.attach = reduced;
         }
     }
+}
+
+/// 二価の基を順につないだ連結基 (`oxymethylene` = -O-CH2-)。結合点は最初の基の端と最後の基の端。
+fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
+    let mut f = Frag { next_scope: 1, ..Default::default() };
+    let mut ends: Option<(usize, usize)> = None;
+    for part in parts {
+        let mut lk = build_subst(part, ctx)?;
+        let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+        // oxy, thio: 1 価の単原子の基は空いた原子価も端にする
+        if pts.len() == 1 {
+            let a = pts[0];
+            if lk.free_valence(a) >= 1 {
+                pts.push(a);
+            }
+        }
+        if pts.len() != 2 {
+            return Err(BuildError::Semantic(format!("linker chain piece has {} ends", pts.len())));
+        }
+        lk.attach.clear();
+        let m = f.merge_flat(&lk, "", None);
+        let (a, b) = (m[pts[0]], m[pts[1]]);
+        ends = Some(match ends {
+            None => (a, b),
+            Some((first, prev)) => {
+                if f.free_valence(a) < 1 || f.free_valence(prev) < 1 {
+                    return Err(BuildError::Valence("no free valence in linker chain".into()));
+                }
+                f.add_bond(prev, a, 1);
+                (first, b)
+            }
+        });
+    }
+    let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
+    f.attach = vec![(first, 1), (last, 1)];
+    Ok(f)
 }
 
 fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {

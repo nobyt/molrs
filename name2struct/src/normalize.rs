@@ -775,6 +775,26 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("decamethylenedi", "decane-1,10-diyldi", false, false, ""),
         ("dodecamethylenebis", "dodecane-1,12-diylbis", false, false, ""),
         ("dodecamethylenedi", "dodecane-1,12-diyldi", false, false, ""),
+        // 単独の `2-hydroxytrimethylene`, `oxy(2-hydroxytrimethylene)` も
+        ("eicosamethylene", "icosane-1,20-diyl", false, false, "di"),
+        ("icosamethylene", "icosane-1,20-diyl", false, false, "di"),
+        ("nonadecamethylene", "nonadecane-1,19-diyl", false, false, "di"),
+        ("octadecamethylene", "octadecane-1,18-diyl", false, false, "di"),
+        ("heptadecamethylene", "heptadecane-1,17-diyl", false, false, "di"),
+        ("hexadecamethylene", "hexadecane-1,16-diyl", false, false, "di"),
+        ("pentadecamethylene", "pentadecane-1,15-diyl", false, false, "di"),
+        ("tetradecamethylene", "tetradecane-1,14-diyl", false, false, "di"),
+        ("tridecamethylene", "tridecane-1,13-diyl", false, false, "di"),
+        ("dodecamethylene", "dodecane-1,12-diyl", false, false, "di"),
+        ("undecamethylene", "undecane-1,11-diyl", false, false, "di"),
+        ("decamethylene", "decane-1,10-diyl", false, false, "di"),
+        ("nonamethylene", "nonane-1,9-diyl", false, false, "di"),
+        ("octamethylene", "octane-1,8-diyl", false, false, "di"),
+        ("heptamethylene", "heptane-1,7-diyl", false, false, "di"),
+        ("hexamethylene", "hexane-1,6-diyl", false, false, "di"),
+        ("pentamethylene", "pentane-1,5-diyl", false, false, "di"),
+        ("tetramethylene", "butane-1,4-diyl", false, false, "di"),
+        ("trimethylene", "propane-1,3-diyl", false, false, "di"),
         ("oxydimethylene", "oxybis(methylene)", false, false, ""),
         ("oxydiethylene", "oxybis(ethylene)", false, false, ""),
         ("thiodimethylene", "thiobis(methylene)", false, false, ""),
@@ -1846,6 +1866,13 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
                     let plain = close == ']' || !inner.contains('-');
                     if plain && !inner.contains(['[', '(', ' ']) && matches!(after, None | Some('-' | ' ' | ',' | ')')) {
                         pieces.push(Piece::Src(last..i));
+                        // `dimethoxy[1,1'-biphenyl]` → dimethoxy-1,1'-biphenyl
+                        // (倍数 `Di[1,1'-biphenyl]-2-yl` の後には入れない)
+                        let word = lc[..i].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
+                        let mult = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].contains(&word);
+                        if i > 0 && b[i - 1].is_ascii_alphabetic() && !mult {
+                            pieces.push(Piece::Lit("-", i));
+                        }
                         pieces.push(Piece::Src(i + 1..k));
                         last = k + 1;
                         i = k + 1;
@@ -1898,7 +1925,15 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         if q == dash + 1 || !(lo[q..].starts_with("-diyl") || lo[q..].starts_with("-triyl") || lo[q..].starts_with("-tetrayl")) {
             continue;
         }
-        if lo[name_start..dash].contains(['(', '[', ' ']) || &lo[name_start..dash] == "biphenyl" {
+        if lo[name_start..dash].contains(['(', '[', ' ']) {
+            continue;
+        }
+        // biphenyl は保持名の環: `1,1'-biphenyl-4,4'-diylbis(oxy)` → biphenyl-4,4'-diylbis(oxy)
+        if &lo[name_start..dash] == "biphenyl" {
+            if &lo[s..k] == "1,1" {
+                pieces.push(Piece::Src(last..s));
+                last = name_start;
+            }
             continue;
         }
         pieces.push(Piece::Src(last..s));

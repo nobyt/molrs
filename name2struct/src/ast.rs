@@ -205,6 +205,9 @@ pub enum ParentKind {
     /// 乗法命名 `2,2'-oxydiethanol`, `1,1'-methylenebis(benzene)` (連結基, 単位, 個数,
     /// 単位のどこに付くか (2 つ目以降は ' 付き))。
     Multiplied { linker: Box<SubstAst>, unit: Box<SubstAst>, count: u32, unit_locants: Vec<Locant> },
+    /// 二価の基を順につないだ連結基 `oxymethylene`, `methylenecarbonyl`,
+    /// `imino-1,4-phenylenecarbonylimino` (最初の基の端と最後の基の端が結合点)。
+    LinkerChain(Vec<SubstAst>),
 }
 
 /// 縮合の成分。
@@ -289,6 +292,7 @@ impl SubstAst {
             ParentKind::Group(_) => true,
             ParentKind::Acid(_, f) => f.is_substituent(),
             ParentKind::Multiplied { unit, .. } => unit.is_substituent(),
+            ParentKind::LinkerChain(_) => true,
             // CAS `1-pyrrolidineacetyl chloride`: 接合名の鎖がアシル
             ParentKind::Conjunctive { chain, .. } if matches!(chain.kind, ParentKind::Acid(_, f) if f.is_substituent()) => true,
             _ => self.suffixes.iter().any(|s| s.def.attach_order.is_some()),
