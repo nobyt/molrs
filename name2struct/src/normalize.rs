@@ -173,6 +173,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = halide_acid_salt(n);
     n = spelling_variants(n);
     n = trivial_phrases(n);
+    n = hyphen_oxide(n);
     n = paired_class_groups(n);
     n = spirobi(n);
     n = vb_descriptor_spacing(n);
@@ -200,6 +201,35 @@ pub fn normalize(name: &str) -> Normalized {
     n = amino_acid_config(n);
     n = bracket_assembly_locants(n);
     n = bracket_assembly_diyl(n);
+    n
+}
+
+/// `1,2-thiazinane-1,1-dioxide`, `phenothiazine-5,5-dioxide` (語の末尾): oxide は別の語 → `... 1,1-dioxide`
+fn hyphen_oxide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for m in ["-tetroxide", "-trioxide", "-dioxide", "-oxide"] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(m) {
+            let e = from + off;
+            from = e + 1;
+            let after = e + m.len();
+            if !(after == b.len() || matches!(b[after], b' ' | b',')) {
+                continue;
+            }
+            // 前はロカントの並び (数字・プライム・コンマ・N) で、その前がハイフンと英字
+            let mut k = e;
+            while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'\'' | b'N')) {
+                k -= 1;
+            }
+            if k == e || k < 2 || b[k - 1] != b'-' || !b[k - 2].is_ascii_lowercase() {
+                continue;
+            }
+            let pieces = [Piece::Src(0..k - 1), Piece::Lit(" ", k - 1), Piece::Src(k..b.len())];
+            return hyphen_oxide(assemble(&n, &pieces));
+        }
+    }
     n
 }
 

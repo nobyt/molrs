@@ -38,6 +38,8 @@ use LexFeature::*;
 
 pub static GROUPS: &[GroupDef] = &[
     g2(&["diazo"], "[N+]=[N-]", None, ALL, LexFeature::Plain),
+    // `4-diazoniophenolate`: -N+#N
+    g(&["diazonio"], "[N+]#N", None, ALL, Plain),
     gn(&["thionyl"], "S=O", &[(0, 1), (0, 1)]),
     gn(&["sulfuryl"], "S(=O)=O", &[(0, 1), (0, 1)]),
     gn(&["phosphoryl"], "P=O", &[(0, 1), (0, 1), (0, 1)]),

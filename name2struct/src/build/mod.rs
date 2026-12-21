@@ -1188,8 +1188,16 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
     } else {
         for l in locants {
             let a = f.find_label(&l.text).or_else(|| {
+                // N-oxide: 元素のロカントはその元素の原子。`N,N'-dioxide` の N' はプライムの付いた成分のもの
                 let el = l.text.trim_end_matches('\'');
-                (0..f.atoms.len()).find(|&i| f.atoms[i].elem == el && f.atoms[i].charge == 0)
+                let k = l.text.len() - el.len();
+                let primes = |s: &str| s.len() - s.trim_end_matches('\'').len();
+                let free = |i: usize| f.atoms[i].elem == el && f.atoms[i].charge == 0 && !targets.contains(&i);
+                (0..f.atoms.len())
+                    .find(|&i| free(i) && primes(&f.atoms[i].label) == k)
+                    .or_else(|| (0..f.atoms.len()).find(|&i| free(i)))
+                    // `thiane S,S-dioxide`: S が 1 つならスルホン
+                    .or_else(|| (0..f.atoms.len()).find(|&i| f.atoms[i].elem == el && f.atoms[i].charge == 0))
             });
             targets.push(a.ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?);
         }
@@ -1443,6 +1451,21 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 return None;
             }
             let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == t && !f.atoms[i].label.is_empty());
+            let i = it.next()?;
+            it.next().is_none().then_some(i)
+        })
+        .or_else(|| {
+            // `2,2'-bipyridine N,N'-dioxide`: プライムの数で環集合の成分を選び、その中の唯一の N
+            let el = t.trim_end_matches('\'');
+            let k = t.len() - el.len();
+            if !matches!(el, "N" | "O" | "S") {
+                return None;
+            }
+            let primes = |l: &str| l.len() - l.trim_end_matches('\'').len();
+            let mut it = (0..f.atoms.len()).filter(|&i| {
+                let a = &f.atoms[i];
+                a.scope == 0 && a.elem == el && a.label.starts_with(|c: char| c.is_ascii_digit()) && primes(&a.label) == k
+            });
             let i = it.next()?;
             it.next().is_none().then_some(i)
         })
