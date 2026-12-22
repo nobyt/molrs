@@ -4547,6 +4547,8 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 {
                     Some(fit[0])
                 }
+                // 母体の飽和の原子が立体中心になれない (`(1S,9aR)-octahydro-2H-quinolizin-1-ylmethanol` の methanol の 1)
+                Some(a) if tetra && f.atoms[a].elem == "C" && !f.atoms[a].mancude && !fits(a) && fit.len() == 1 => Some(fit[0]),
                 Some(a) => Some(a),
                 None if inner.len() == 1 => Some(inner[0]),
                 None if fit.len() == 1 => Some(fit[0]),
