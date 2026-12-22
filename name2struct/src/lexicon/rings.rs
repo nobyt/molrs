@@ -427,6 +427,13 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("isourea", "isourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
+    // -amic acid: 一方のカルボキシ基がアミド (`N-phenylsuccinamic acid`)
+    RingDef { allow_suffix: false, ..r("oxamic acid", "oxamic acid", "OC(=O)C(=O)N", "- 1 - 2 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("malonamic acid", "malonamic acid", "OC(=O)CC(=O)N", "- 1 - 2 3 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("succinamic acid", "succinamic acid", "OC(=O)CCC(=O)N", "- 1 - 2 3 4 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("glutaramic acid", "glutaramic acid", "OC(=O)CCCC(=O)N", "- 1 - 2 3 4 5 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("maleamic acid", "maleamic acid", "OC(=O)/C=C\\C(=O)N", "- 1 - 2 3 4 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("phthalamic acid", "phthalamic acid", "OC(=O)c1ccccc1C(=O)N", "- - - 1 6 5 4 3 2 - - N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("propionanilide", "propionanilid", "CCC(=O)Nc1ccccc1", "3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("butyranilide", "butyranilid", "CCCC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("crotonanilide", "crotonanilid", "CC=CC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },

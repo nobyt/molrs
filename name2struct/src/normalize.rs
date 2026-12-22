@@ -887,6 +887,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // リンの酸の酸塩化物 (CAS): `ethylphosphonic dichloride`, `diethylphosphinic chloride`
         ("phosphinic chloride", "phosphinoyl chloride", false, false, ""),
         ("phosphonic dichloride", "phosphoryl dichloride", false, false, ""),
+        ("phosphonic difluoride", "phosphoryl difluoride", false, false, ""),
+        ("phosphonic dibromide", "phosphoryl dibromide", false, false, ""),
+        ("phosphinic fluoride", "phosphinoyl fluoride", false, false, ""),
+        ("phosphinic bromide", "phosphinoyl bromide", false, false, ""),
+        ("phosphonothioic difluoride", "phosphorothioyl difluoride", false, false, ""),
+        ("benzenecarbonothioyl", "benzenecarbothioyl", false, false, ""),
         ("phosphonothioic dichloride", "phosphorothioyl dichloride", false, false, ""),
         ("carbamimidic chloride", "carbamimidoyl chloride", false, false, ""),
         // 硫化カルボニル O=C=S
