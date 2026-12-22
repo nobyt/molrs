@@ -2169,6 +2169,14 @@ fn uninvert(n: Normalized) -> Normalized {
             front(&mut pieces);
             pieces.push(Piece::Src(keep.clone()));
             pieces.push(Piece::Lit(ending, keep.end));
+        } else if let Some((sb, close_at)) = subs.clone().and_then(|sb| closed_mult(&t[sb.clone()]).map(|c| (sb.clone(), sb.start + c))) {
+            // `Piperazine, 1,1'-methylenebis(4-phenyl)-` → 1,1'-methylenebis(4-phenylpiperazine)
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            pieces.push(Piece::Src(sb.start..close_at));
+            pieces.push(Piece::Src(head.clone()));
+            pieces.push(Piece::Src(close_at..close_at + 1));
         } else if let Some(sb) = subs.clone().filter(|sb| {
             let x = &t[sb.clone()];
             ["bis-", "tris-", "tetrakis-"].iter().any(|m| x.ends_with(m)) || open_bracket(x)
@@ -4426,6 +4434,50 @@ fn lambda_missing_digit(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// CAS の置換基の並びが `...bis(4-phenyl)-` (乗法の括弧を閉じている) なら、その閉じ括弧の位置。
+fn closed_mult(x: &str) -> Option<usize> {
+    let b = x.as_bytes();
+    if b.len() < 4 || b[b.len() - 1] != b'-' || !matches!(b[b.len() - 2], b')' | b']') {
+        return None;
+    }
+    let close = b.len() - 2;
+    let mut depth = 0i32;
+    let mut open = None;
+    for i in (0..=close).rev() {
+        match b[i] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' => {
+                depth -= 1;
+                if depth == 0 {
+                    open = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let open = open?;
+    let pre = x[..open].to_ascii_lowercase();
+    let m = ["bis", "tris", "tetrakis"].iter().find(|m| pre.ends_with(**m))?;
+    // 乗法なら倍数の前に多価の基 (`methylenebis`, `(...diyl)bis`)。`N,N'-bis(4-hydroxyphenyl)-` は置換基
+    let before = pre[..pre.len() - m.len()].bytes().last()?;
+    if !(before.is_ascii_alphabetic() || matches!(before, b')' | b']')) {
+        return None;
+    }
+    // 中身は置換基の接頭語で終わる (`4-phenyl`, `2-chloro`)。`bis(2-chloroethyl)-` のような置換基そのものは除く
+    let inner = &x[open + 1..close];
+    let last = inner.bytes().last()?;
+    if !last.is_ascii_alphabetic() || !inner.contains('-') || !inner.as_bytes()[0].is_ascii_digit() {
+        return None;
+    }
+    // 乗法の母体の前には多価の基 (`methylene`, `(...diyl)`, `oxy`) が要る: `1,1'-` のようにプライム付きの
+    // ロカントで始まる
+    if !x.contains('\'') {
+        return None;
+    }
+    Some(close)
 }
 
 /// `X compound with Y`, CAS `X, compd. with Y (1:1)`: 成分の並び (`X;Y`)。
