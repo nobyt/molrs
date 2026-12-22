@@ -1047,8 +1047,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // 業者の `4-thiomethylphenyl` = 4-(methylthio)phenyl
         ("-thiomethylphenyl", "-(methylthio)phenyl", false, false, ""),
         ("-thiomethylbenzyl", "-(methylthio)benzyl", false, false, ""),
+        // `2-propylthiophenyl` は 2-(propylthio)phenyl (チオフェンなら thienyl と書く)
+        ("-methylthiophenyl", "-(methylthio)phenyl", false, false, ""),
+        ("-ethylthiophenyl", "-(ethylthio)phenyl", false, false, ""),
+        ("-propylthiophenyl", "-(propylthio)phenyl", false, false, ""),
+        ("-butylthiophenyl", "-(butylthio)phenyl", false, false, ""),
         ("pyromellitic dianhydride", "benzene-1,2,4,5-tetracarboxylic dianhydride", false, false, ""),
-        ("oxydiphthalic anhydride", "oxydiphthalic dianhydride", false, false, ""),
+        ("diphthalic anhydride", "diphthalic dianhydride", false, false, ""),
         ("methylsulfonate", "methanesulfonate", false, false, ""),
         ("aneethylamine", "aneethanamine", false, false, ""),
         ("eneethylamine", "eneethanamine", false, false, ""),
