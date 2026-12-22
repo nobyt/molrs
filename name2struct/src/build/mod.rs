@@ -4407,23 +4407,31 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
         false
     };
     let ring_nb = |i: usize| -> Vec<usize> { f.neighbors(i).into_iter().filter(|&j| connected_without(i, j)).collect() };
-    let cands: Vec<usize> = (0..n)
-        .filter(|&i| {
-            let a = &f.atoms[i];
-            // 置換基の結合点 (`trans-4-...tetrahydro-2H-pyran-3-yl`) も置換として数える
-            let at = f.attach.iter().filter(|t| t.0 == i).map(|t| t.1 as usize).sum::<usize>();
-            if a.scope != 0 || (a.mancude && !a.sat) || f.free_valence(i) as usize != 1 + at && f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) || at > 1 {
-                return false;
-            }
-            let rn = ring_nb(i);
-            rn.len() == 2 && f.neighbors(i).len() + at == 3
-        })
-        .collect();
-    if let [a, b] = cands.as_slice() {
-        return Some((*a, *b));
-    }
+    let cand_in = |sub: bool| -> Vec<usize> {
+        (0..n)
+            .filter(|&i| {
+                let a = &f.atoms[i];
+                // 置換基の結合点 (`trans-4-...tetrahydro-2H-pyran-3-yl`) も置換として数える
+                let at = f.attach.iter().filter(|t| t.0 == i).map(|t| t.1 as usize).sum::<usize>();
+                if (a.scope != 0) != sub || (a.mancude && !a.sat) || f.free_valence(i) as usize != 1 + at && f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) || at > 1 {
+                    return false;
+                }
+                let rn = ring_nb(i);
+                rn.len() == 2 && f.neighbors(i).len() + at == 3
+            })
+            .collect()
+    };
+    // 3 つ以上なら、環の結合で隣り合う組がただ 1 つのとき (`cis-octahydro-2H,2'H-3,4'-bipyran-4-yl` の 3, 4)
+    let pick = |c: &[usize]| -> Option<(usize, usize)> {
+        if let [a, b] = c {
+            return Some((*a, *b));
+        }
+        let pairs: Vec<(usize, usize)> = c.iter().enumerate().flat_map(|(k, &a)| c[k + 1..].iter().map(move |&b| (a, b))).filter(|&(a, b)| f.bond_index(a, b).is_some() && connected_without(a, b)).collect();
+        if let [p] = pairs.as_slice() { Some(*p) } else { None }
+    };
+    let cands = cand_in(false);
     if !cands.is_empty() {
-        return None;
+        return pick(&cands);
     }
     // `cis-decahydronaphthalene`, `cis-...-4a,5,6,10b-octahydrobenzo[f]quinoline`: 隣り合う 2 つの縮合原子 (CH) の相対配置
     let fusion: Vec<usize> = (0..n)
@@ -4438,8 +4446,14 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
                 && ring_nb(i).len() == 3
         })
         .collect();
-    let [a, b] = fusion.as_slice() else { return None };
-    f.bond_index(*a, *b).map(|_| (*a, *b))
+    if let [a, b] = fusion.as_slice() {
+        return f.bond_index(*a, *b).map(|_| (*a, *b));
+    }
+    if !fusion.is_empty() {
+        return None;
+    }
+    // CAS `Quinoline, ...-1-((2-phenylcyclopropyl)sulfonyl)-, trans-`: 母体になければ置換基の環の 2 つの中心
+    pick(&cand_in(true))
 }
 
 /// ステロイドの環 (向きをそろえた並び: 隣り合う環は共有する辺を逆向きにたどる)。
