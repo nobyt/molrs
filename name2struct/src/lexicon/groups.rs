@@ -155,6 +155,10 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["sulfino"], "S(=O)O", None, ALL, Plain),
     g(&["borono"], "B(O)O", None, ALL, Plain),
     g(&["sulfamoyl"], "S(=O)(=O)N", Some("- - - N"), ALL, Plain),
+    g(&["sulfinamoyl"], "S(=O)N", Some("- - N"), ALL, Plain),
+    // `nitramido` = nitroamino
+    g(&["nitramido"], "N[N+](=O)[O-]", Some("N - - -"), sets::OLD, Retained),
+    g(&["arsino"], "[AsH2]", Some("As"), sets::OLD, Spelling),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     g(&["carbamoyl"], "C(=O)N", Some("- - N"), ALL, Plain),
@@ -232,6 +236,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["methallyl"], "CC(C)=C", None, sets::TRADITIONAL, Retained),
     g(&["farnesyl"], "CC=C(C)CCC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["geranyl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["phytyl"], "CC=C(C)CCCC(C)CCCC(C)CCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g2(&["cinnamylidene"], "CC=Cc1ccccc1", Some("alpha beta gamma 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     // 立体 (Z) は normalize で `[(Z)-neryl]` として付ける
     g(&["neryl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["piperonyl"], "Cc1ccc2OCOc2c1", None, sets::TRADITIONAL, Retained),

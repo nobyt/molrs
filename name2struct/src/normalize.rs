@@ -1314,6 +1314,19 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("carbomethoxy", "methoxycarbonyl", false, false, ""),
         ("carboethoxy", "ethoxycarbonyl", false, false, ""),
         ("p-toluoyl", "(4-methylbenzoyl)", false, false, ""),
+        // PubChem, OPSIN: `toluyl` は tolyl
+        ("p-toluyl", "(4-methylphenyl)", false, false, ""),
+        // `2-oxo-3-bornyl` = 2-oxobornan-3-yl, `bornyl` = bornan-2-yl (立体は付けない)
+        ("-3-bornyl", "bornan-3-yl", false, false, ""),
+        ("-2-bornyl", "bornan-2-yl", false, false, ""),
+        ("isobornyl", "bornan-2-yl", false, false, ""),
+        ("bornyl", "bornan-2-yl", false, false, ""),
+        ("m-toluyl", "(3-methylphenyl)", false, false, ""),
+        ("o-toluyl", "(2-methylphenyl)", false, false, ""),
+        ("p-anisoyl", "(4-methoxybenzoyl)", false, false, ""),
+        ("m-anisoyl", "(3-methoxybenzoyl)", false, false, ""),
+        ("o-anisoyl", "(2-methoxybenzoyl)", false, false, ""),
+        ("anisoyl", "(4-methoxybenzoyl)", false, false, ""),
         ("m-toluoyl", "(3-methylbenzoyl)", false, false, ""),
         ("o-toluoyl", "(2-methylbenzoyl)", false, false, ""),
         ("p-cumenyl", "(4-isopropylphenyl)", false, false, ""),
@@ -4095,6 +4108,18 @@ fn spaced_locants(n: Normalized) -> Normalized {
     let mut last = 0;
     let mut depth = 0i32;
     for i in 0..b.len() {
+        // `2,2-difluorobenzo [d][1,3]dioxol-5-yl`, `imidazo [1,2-b]pyrazol-1-yl`: 縮合接頭語と縮合記述子の間の空白
+        if b[i] == b' ' && i >= 4 && i + 1 < b.len() && b[i + 1] == b'[' && b[i - 1].eq_ignore_ascii_case(&b'o') && b[i - 4..i].iter().all(|c| c.is_ascii_alphabetic()) {
+            let close = t[i + 1..].find(']').map(|k| i + 1 + k);
+            let desc_ok = close.is_some_and(|c| {
+                c > i + 2 && t[i + 2..c].bytes().all(|x| x.is_ascii_alphanumeric() || matches!(x, b',' | b'-' | b'\'' | b':')) && b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic() || *x == b'[')
+            });
+            if desc_ok {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
         match b[i] {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
