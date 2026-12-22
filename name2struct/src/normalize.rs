@@ -235,6 +235,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = omp_locants(n);
     n = three_letter_peptide(n);
     n = peptides(n);
+    n = aminoacyl_config(n);
     n = amino_acid_config(n);
     n = bi_brackets(n);
     n = bracket_assembly_locants(n);
@@ -3504,6 +3505,54 @@ fn aa_desc(cfg: char, row: &(&str, &str, &str)) -> String {
         _ => "",
     };
     if d.is_empty() { String::new() } else { format!("({d})-") }
+}
+
+/// アミノ酸の母体に続かないアシル基 `1-L-alanylpiperidine`, `N-(D-prolyl)...`: D/L を CIP の記述子に
+/// (`1-[(2S)-alanyl]piperidine`)。ペプチド (`L-alanyl-L-alanine`) は `peptides` で済んでいる。
+fn aminoacyl_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !(t[i..].starts_with("L-") || t[i..].starts_with("D-")) {
+            i += 1;
+            continue;
+        }
+        let (cfg, r) = aa_cfg(&t[i..]);
+        let off = t.len() - r.len();
+        let rl = &lc[off..];
+        let hit = AA.iter().filter(|row| !row.0.starts_with("aspart") && !row.0.starts_with("glutam") || *row.0 == *"glutamin").find_map(|row| {
+            let y = aa_yl(row.0);
+            (!y.is_empty() && rl.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
+        });
+        let Some((d, y)) = hit else {
+            i += 1;
+            continue;
+        };
+        // アシル基の後に語の文字が続けば (`alanylglycine` などは peptides の担当) 括弧で閉じる
+        let end = off + y.len();
+        if d.is_empty() {
+            i += 1;
+            continue;
+        }
+        hits.push((i, end, format!("[{}{}]", d, &t[off..end])));
+        i = end;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// 3 文字略号のペプチド `H-Ser-Met-Val-Tyr-OH`, `H-DL-Val-DL-Leu-OH`, `H-Val-Arg-Lys-Gly-Tyr-NH2` を
