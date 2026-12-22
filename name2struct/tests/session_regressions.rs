@@ -55,3 +55,11 @@ fn bracketed_prefix_then_benzyl_on_amino_both_on_n() {
     same("2-[(phenylsulfonyl)benzylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)N(C1=C(C(=O)O)C=CC=C1)CC1=CC=CC=C1");
     same("2-[(phenylsulfonyl)methylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)CNC1=C(C(=O)O)C=CC=C1");
 }
+
+#[test]
+fn older_fusion_and_retained_substituent_forms() {
+    same("dibenzo[a,d]cyclohepten-5-one", "O=C1C2=CC=CC=C2C=CC2=CC=CC=C12");
+    same("2-(4,4-dimethyloxazolin-2-yl)benzoic acid", "CC1(C)COC(=N1)C1=CC=CC=C1C(=O)O");
+    same("N-(4-chloro-L-phenylalanyl)glycine", "N[C@@H](CC1=CC=C(Cl)C=C1)C(=O)NCC(=O)O");
+    same("6-chloro-3,4-dihydro-2H-(1,3)oxazino(5,6-h)quinoline", "N1=CC=CC2=C(C=C3C(=C12)OCNC3)Cl");
+}

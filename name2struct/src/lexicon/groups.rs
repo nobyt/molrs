@@ -159,6 +159,7 @@ pub static GROUPS: &[GroupDef] = &[
     // `nitramido` = nitroamino
     g(&["nitramido"], "N[N+](=O)[O-]", Some("N - - -"), sets::OLD, Retained),
     g(&["arsino"], "[AsH2]", Some("As"), sets::OLD, Spelling),
+    g(&["arsono"], "[As](=O)(O)O", None, ALL, Plain),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     g(&["carbamoyl"], "C(=O)N", Some("- - N"), ALL, Plain),

@@ -174,6 +174,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
+    n = fused_cycloalkene(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -612,7 +613,9 @@ fn case_fixes(mut n: Normalized) -> Normalized {
     }
     // ヘテロ原子のロカントの丸括弧 `pyrido[3,2-b](1,4)benzothiazine`, `(1,2,4)triazolo(4,3-a)pyridine` → 角括弧
     for i in 0..len {
-        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[')) {
+        // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
+        let after_hyphen = i > 0 && b[i - 1] == b'-';
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen) {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
@@ -622,7 +625,9 @@ fn case_fixes(mut n: Normalized) -> Normalized {
         // 後ろは環の名前 (縮合の接頭語 `triazolo` か、`benzothiazine` のような語)
         let w = &b[j + 1..];
         let word_end = w.iter().position(|c| !c.is_ascii_lowercase()).unwrap_or(w.len());
-        let ring = word_end >= 5 && (w[..word_end].ends_with(b"o") || ["benz", "azin", "azol", "azep", "oxin", "thiin", "ine", "ole"].iter().any(|k| w[..word_end].windows(k.len()).any(|x| x == k.as_bytes())));
+        let ring = word_end >= 5
+            && (w[..word_end].ends_with(b"o") && b.get(j + 1 + word_end) == Some(&b'[')
+                || !after_hyphen && (w[..word_end].ends_with(b"o") || ["benz", "azin", "azol", "azep", "oxin", "thiin", "ine", "ole"].iter().any(|k| w[..word_end].windows(k.len()).any(|x| x == k.as_bytes()))));
         if ok && ring {
             b[i] = b'[';
             b[j] = b']';
@@ -1316,6 +1321,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("p-toluoyl", "(4-methylbenzoyl)", false, false, ""),
         // PubChem, OPSIN: `toluyl` は tolyl
         ("p-toluyl", "(4-methylphenyl)", false, false, ""),
+        // 縮合の母体 `benzocycloheptene` (1993 以前) = benzo[7]annulene (`dibenzo[a,d]cycloheptene` は fused_cycloalkene)
+        ("benzocyclohepten", "benzo[7]annulen", false, false, ""),
+        ("benzocycloocten", "benzo[8]annulen", false, false, ""),
+        ("benzo[b]thienyl", "1-benzothiophenyl", false, false, ""),
+        ("oxazolin-2-yl", "4,5-dihydro-1,3-oxazol-2-yl", false, false, ""),
+        ("thiazolin-2-yl", "4,5-dihydro-1,3-thiazol-2-yl", false, false, ""),
+        ("imidazolin-2-yl", "4,5-dihydro-1H-imidazol-2-yl", false, false, ""),
+        ("-2-norpinyl", "bicyclo[3.1.1]heptan-2-yl", false, false, ""),
+        ("-2-norpinanyl", "bicyclo[3.1.1]heptan-2-yl", false, false, ""),
+        ("norpinan", "bicyclo[3.1.1]heptan", false, false, ""),
         // `2-oxo-3-bornyl` = 2-oxobornan-3-yl, `bornyl` = bornan-2-yl (立体は付けない)
         ("-3-bornyl", "bornan-3-yl", false, false, ""),
         ("-2-bornyl", "bornan-2-yl", false, false, ""),
@@ -3575,7 +3590,26 @@ fn aminoacyl_config(n: Normalized) -> Normalized {
             i += 1;
             continue;
         }
-        hits.push((i, end, format!("[{}{}]", d, &t[off..end])));
+        // `N-(4-chloro-D-phenylalanyl)`, `3-methyl-L-valyl`: 前の置換接頭語 1 つ (括弧の頭から) も中に入れる
+        let mut st = i;
+        let mut pre = String::new();
+        if i >= 2 && b[i - 1] == b'-' {
+            let ps = t[..i - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',' || c == '\'' || c == '-')).map_or(0, |k| k + 1);
+            let chunk = &t[ps..i - 1];
+            let head_ok = ps == 0 || matches!(b[ps - 1], b'(' | b'[' | b'{' | b' ');
+            let shape = chunk.split_once('-').is_some_and(|(l, w)| {
+                !l.is_empty()
+                    && l.split(',').all(|x| x.chars().next().is_some_and(|c| c.is_ascii_digit()) && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '\''))
+                    && w.len() >= 4
+                    && w.bytes().all(|c| c.is_ascii_lowercase())
+                    && ["chloro", "fluoro", "bromo", "iodo", "methyl", "ethyl", "hydroxy", "nitro", "amino", "methoxy", "cyano"].iter().any(|x| w.ends_with(x))
+            });
+            if head_ok && shape {
+                st = ps;
+                pre = chunk.to_string();
+            }
+        }
+        hits.push((st, end, format!("[{}{}{}]", d, pre, &t[off..end])));
         i = end;
     }
     if hits.is_empty() {
@@ -4654,6 +4688,31 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// `dibenzo[a,d]cycloheptene` (1993 以前の縮合の母体) = dibenzo[a,d][7]annulene。
+/// 角括弧が縮合記述子 (前が縮合の接頭語 `...o`、中が `a,d` や `1,2-b`) のときだけ
+fn fused_cycloalkene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    for (k, m) in [("cyclohepten", "[7]annulen"), ("cycloocten", "[8]annulen")] {
+        let mut from = 0;
+        while let Some(p) = lo[from..].find(&format!("]{k}")).map(|x| x + from) {
+            from = p + 1;
+            let Some(open) = lo[..p].rfind('[') else { continue };
+            let inner = &lo[open + 1..p];
+            let desc = !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() && inner.len() <= 9 || b",'-".contains(&c)) && inner.split(',').all(|x| x.len() <= 5);
+            if desc && open > 0 && lo.as_bytes()[open - 1] == b'o' {
+                hits.push((p + 1, p + 1 + k.len(), m.to_string()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }
 
