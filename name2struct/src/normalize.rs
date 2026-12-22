@@ -178,6 +178,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = pinacol_boronate(n);
     n = bis_hyphen(n);
     n = ene_quinone(n);
+    n = spaced_locants(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -701,6 +702,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-toluidin", "2-methylanilin", false, false, ""),
         ("m-toluidin", "3-methylanilin", false, false, ""),
         ("p-toluidin", "4-methylanilin", false, false, ""),
+        // `di-o-tolyl`, `2,2'-Di-ortho-tolyl` (倍数の後の o-/m-/p-)
+        ("ortho-tolyl", "o-tolyl", false, false, ""),
+        ("meta-tolyl", "m-tolyl", false, false, ""),
+        ("para-tolyl", "p-tolyl", false, false, ""),
+        ("di-o-tolyl", "bis(2-methylphenyl)", false, false, ""),
+        ("tri-o-tolyl", "tris(2-methylphenyl)", false, false, ""),
+        ("di-m-tolyl", "bis(3-methylphenyl)", false, false, ""),
+        ("tri-m-tolyl", "tris(3-methylphenyl)", false, false, ""),
+        ("di-p-tolyl", "bis(4-methylphenyl)", false, false, ""),
+        ("tri-p-tolyl", "tris(4-methylphenyl)", false, false, ""),
         // `2-p-phenetidino` (ロカントの後の基)
         ("-o-phenetidino", "-(2-ethoxyanilino)", false, false, ""),
         ("-m-phenetidino", "-(3-ethoxyanilino)", false, false, ""),
@@ -3353,6 +3364,37 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..*st));
         pieces.push(Piece::Lit(&lits[k].0, *st));
         last = *en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 括弧の中の `(1, 2, 4-triazol-1-yl)`, `(4 Cyanobenzyl)`: ロカントの間の空白を詰める
+fn spaced_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b' ' if depth > 0 && i >= 2 && i + 1 < b.len() => {
+                if b[i - 1] == b',' && b[i - 2].is_ascii_digit() && b[i + 1].is_ascii_digit() {
+                    pieces.push(Piece::Src(last..i));
+                    last = i + 1;
+                } else if b[i - 1].is_ascii_digit() && matches!(b[i - 2], b'(' | b'[') && b[i + 1].is_ascii_alphabetic() {
+                    pieces.push(Piece::Src(last..i));
+                    pieces.push(Piece::Lit("-", i));
+                    last = i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if pieces.is_empty() {
+        return n;
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)
