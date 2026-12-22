@@ -3985,7 +3985,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "androst", "pregn", "chol", "ergost", "stigmast"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -4513,7 +4513,7 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     let Some(sp) = body.rfind(' ') else { return n };
     let (base, word) = (&body[..sp], &body[sp + 1..]);
     let lc = base.to_ascii_lowercase();
-    if base.contains(' ') || !["estr", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
+    if base.contains(' ') || !["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
         return n;
     }
     let (loc, alkyl) = match word.split_once('-') {
@@ -5809,7 +5809,7 @@ fn primed_ester_word(n: Normalized) -> Normalized {
     let lc = base.to_ascii_lowercase();
     let nucleoside = ["uridine", "thymidine", "cytidine", "adenosine", "guanosine", "inosine", "xanthosine"].iter().any(|x| lc.ends_with(x));
     // ステロイド (系統名にした慣用名を含む): ' のないロカントも O の位置
-    let steroid = ["estr", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
+    let steroid = ["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
     // ロカント
     let b = word.as_bytes();
     let mut q = 0;

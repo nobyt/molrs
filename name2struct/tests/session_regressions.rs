@@ -80,3 +80,10 @@ fn cas_trivalent_linkers_and_open_multiplication() {
     same("3-quinuclidinol", "OC1CN2CCC1CC2");
     same("Quinuclidine, 3-(2-imidazolinyl)-", "C1CN2CCC1C(C2)C1=NCCN1");
 }
+
+#[test]
+fn gonane_and_its_alpha_beta_descriptors() {
+    same("13-ethylgon-4-en-3-one", "C(C)[C@]12CCC[C@H]2[C@H]2[C@H](CC1)[C@H]1CCC(C=C1CC2)=O");
+    same("14beta-gonane", "C1C[C@H]2CC[C@H]3[C@@H](CCC4CCCC[C@H]34)[C@H]2C1");
+    same("Gona-1,3,5,7,9-pentaen-17-one, 13-ethyl-3-hydroxy-, (13alpha)-", "CC[C@@]12CCC3=C([C@@H]1CCC2=O)C=CC4=C3C=CC(=C4)O");
+}

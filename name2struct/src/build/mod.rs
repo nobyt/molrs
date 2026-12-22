@@ -4794,10 +4794,12 @@ fn is_steroid(f: &Frag) -> bool {
 
 /// `[p, q, β, α]` の並びの手 (SMILES の @@ なら true)。母体に固定された C13 の C18 (β) から決める。
 fn steroid_beta_cw(f: &Frag) -> Option<bool> {
-    let (c13, c18) = (f.find_label("13")?, f.find_label("18")?);
+    let c13 = f.find_label("13")?;
     let (p, q) = steroid_ring_nbrs(f, c13)?;
-    let other = f.neighbors(c13).into_iter().find(|&x| x != p && x != q && x != c18)?;
-    let want = [Some(p), Some(q), Some(c18), Some(other)];
+    let other = f.find_label("17").filter(|&x| f.bond_index(c13, x).is_some())?;
+    // gonane (C18 がない): 13 のもう 1 つの手 (置換基か H) が β
+    let c18 = f.find_label("18").filter(|&x| f.bond_index(c13, x).is_some()).or_else(|| f.neighbors(c13).into_iter().find(|&x| x != p && x != q && x != other)).or(Some(frag::SLOT_H));
+    let want = [Some(p), Some(q), c18, Some(other)];
     f.stereo.iter().find_map(|d| match d {
         StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c13 => {
             let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;
