@@ -259,7 +259,12 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
         if i == bi {
             continue;
         }
-        let neg: Vec<usize> = (0..p.comp.atoms.len()).filter(|&a| p.comp.atoms[a].charge != 0).collect();
+        // ニトロ基 ([N+](=O)[O-]) の電荷は数えない (`3,5-dinitrobenzoate`)
+        let nitro_o = |a: usize| nb(&p.comp, a).iter().any(|&(x, _)| p.comp.atoms[x].element == "N" && p.comp.atoms[x].charge == 1);
+        let neg: Vec<usize> = (0..p.comp.atoms.len()).filter(|&a| p.comp.atoms[a].charge < 0 && !nitro_o(a)).collect();
+        if p.comp.charge() != -1 {
+            return false;
+        }
         let [o] = neg.as_slice() else { return false };
         let n = nb(&p.comp, *o);
         let carboxylate = p.comp.atoms[*o].element == "O" && p.comp.atoms[*o].charge == -1 && n.len() == 1 && {
