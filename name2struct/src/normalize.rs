@@ -1315,6 +1315,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
         ("heptaphenyl", "heptakis(phenyl)", false, false, " ether"),
         ("thiosalicyloyl", "2-sulfanylbenzoyl", false, false, ""),
+        ("4-toluidin", "4-methylanilin", false, true, ""),
+        ("3-toluidin", "3-methylanilin", false, true, ""),
+        ("2-toluidin", "2-methylanilin", false, true, ""),
         ("oic acid azide", "oyl azide", false, false, ""),
     ];
     for &(from, to, inner, head, not_after) in TABLE {

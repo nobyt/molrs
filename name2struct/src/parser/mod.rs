@@ -2062,6 +2062,7 @@ impl<'a> Parser<'a> {
             ("thieno", "thiophene"),
             ("furo", "furan"),
             ("imidazo", "imidazole"),
+            ("benzimidazo", "benzimidazole"),
             ("naphtho", "naphthalene"),
             ("naphth", "naphthalene"),
             ("anthra", "anthracene"),
