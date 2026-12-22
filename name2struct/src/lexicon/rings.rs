@@ -436,7 +436,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("acetylene", "acetylen", "C#C", "1 2", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "N - N'' N'", ALL) },
     // biguanide: 窒素だけを 1〜5 で数える (metformin = 1,1-dimethylbiguanide, proguanil = 1-aryl-5-isopropyl)
-    RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1 - 2 3 - 4 5", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1 - 2|N2 3|N3 - 4|N4 5|N5", DialectSet::of(&[PubChem, Cas])) },
     // histamine = 2-(1H-imidazol-5-yl)ethanamine; 環の番号と側鎖の N (CAS `Histamine, 2-methyl-`, `N-methylhistamine`)
     RingDef { allow_suffix: false, ..r("histamine", "histamin", "NCCc1cnc[nH]1", "N|Nalpha - - 4 5 3 2 1", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "N - - N'", ALL) },

@@ -3982,7 +3982,11 @@ fn apply_suffix(
                 ctx.feature(FeatureKind::LocantOmitted("suffix".into()), sx.span.clone(), DialectSet::ALL, "suffix locant omitted");
             }
             for _ in 0..sx.mult {
-                let a = if def.charge > 0 {
+                let a = if def.charge > 0 && def.names[0] == "ylium" {
+                    // `methylium`: 位置を省くのは 1 原子しかないときだけ
+                    let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
+                    if cands.len() == 1 { Some(cands[0]) } else { None }
+                } else if def.charge > 0 {
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
                     let free = |a: usize| !atoms.contains(&a) && f.atoms[a].charge == 0;
@@ -4033,7 +4037,8 @@ fn apply_suffix(
         }
         // PubChem の `2H-dibenzofuran-2-ide` はアリール陰イオン: 指示水素で飽和にした原子を
         // mancude に戻し、Kekulé 化で二重結合が割り当てられないときだけ (9H-fluoren-9-ide) 飽和にする
-        if def.charge < 0 && f.atoms[a].mancude && f.atoms[a].sat {
+        // `5-bromo-2H-1,3-thiazol-2-ylium`, `3,7-dihydroquinazolin-7-ylium`: 指示水素の原子から H- を除くと sp2 の陽イオン
+        if (def.charge < 0 || def.names[0] == "ylium") && f.atoms[a].mancude && f.atoms[a].sat {
             f.atoms[a].sat = false;
             f.atoms[a].hcand = true;
             f.atoms[a].hpref = 0;

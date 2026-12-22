@@ -108,6 +108,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { attach_order: Some(1), ..s(&["sulfonyl"], AddGroup, &[("S(=O)=O", 1)]) },
     s(&["sulfinic acid"], AddGroup, &[("S(=O)O", 1)]),
     // ---- 置換基の結合点 ----
+    // 炭素陽イオン `methylium`, `propan-2-ylium`, `cyclohepta-2,4,6-trien-1-ylium` (H- を除く)
+    SuffixDef { charge: 1, ..s(&["ylium"], OnAtom, &[]) },
     SuffixDef { attach_order: Some(1), ..s(&["yl"], OnAtom, &[]) },
     SuffixDef { attach_order: Some(2), ..s(&["ylidene"], OnAtom, &[]) },
     SuffixDef { attach_order: Some(3), ..s(&["ylidyne"], OnAtom, &[]) },

@@ -173,6 +173,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = halide_acid_salt(n);
     n = spelling_variants(n);
     n = glued_locants(n);
+    n = yl_dithio(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -3277,6 +3278,32 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         last = *en;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の `hexyldithio`, `acetyldithio`, `methyldithiomethane` = 二硫化物の基 `-SS-R` (`disulfanyl`)。
+/// `diethyldithiocarbamate` のような dithio 酸は残す。
+fn yl_dithio(n: Normalized) -> Normalized {
+    let t = n.text.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for (i, _) in t.match_indices("yldithio") {
+        let after = &t[i + 8..];
+        let ok = after.is_empty()
+            || after.starts_with([')', ']', '}', ' '])
+            || after.starts_with('-') && !after[1..].starts_with([',', ' ']) && after.len() > 1
+            || ["methane", "ethane", "propane", "butane", "benzene", "methyl", "ethyl"].iter().any(|w| after.starts_with(w));
+        if !ok {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 2));
+        pieces.push(Piece::Lit("disulfanyl", i + 2));
+        last = i + 8;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
