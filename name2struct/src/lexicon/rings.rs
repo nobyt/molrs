@@ -148,6 +148,7 @@ pub static RINGS: &[RingDef] = &[
     r("phenoxaselenine", "phenoxaselenin", "c1cccc2oc3ccccc3[se]c12", PHENOTHIAZINE, ALL),
     r("phenoxatellurine", "phenoxatellurin", "c1cccc2oc3ccccc3[te]c12", PHENOTHIAZINE, ALL),
     r("thianthrene", "thianthren", "c1cccc2sc3ccccc3sc12", PHENOTHIAZINE, ALL),
+    r("oxanthrene", "oxanthren", "c1cccc2oc3ccccc3oc12", PHENOTHIAZINE, ALL),
     r("acenaphthylene", "acenaphthylen", "c1cc2cccc3cccc1c23", "1 2 2a 3 4 5 5a 6 7 8 8a 8b", ALL),
     r("acenaphthene", "acenaphthen", "C1Cc2cccc3cccc1c23", "1 2 2a 3 4 5 5a 6 7 8 8a 8b", sets::TRADITIONAL),
     RingDef { default_h: Some("1"), ..r("phenalene", "phenalen", "c1ccc2cccc3cccc1c23", "1 2 3 3a 4 5 6 6a 7 8 9 9a 9b", ALL) },

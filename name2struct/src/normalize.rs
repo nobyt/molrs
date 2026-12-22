@@ -1011,6 +1011,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("nitrilotris", "azanetriyltris", false, false, ""),
         ("nitrilotri", "azanetriyltri", false, false, ""),
         ("phosphinidynetris", "phosphanetriyltris", false, false, ""),
+        // 乗法の `2,2'-azobis(2-methylpropanenitrile)`, `4,4'-azodibenzoic acid` だけ (azo は単独では読まない)
+        ("'-azobis", "'-diazene-1,2-diylbis", false, false, ""),
+        ("'-azodi", "'-diazene-1,2-diyldi", false, false, ""),
+        ("azobis", "diazene-1,2-diylbis", false, true, ""),
+        ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
+        ("phosphinidenebis", "phosphanediylbis", false, false, ""),
+        ("phosphinidene)di", "phosphanediyl)di", false, false, ""),
         ("methylidynetris", "methanetriyltris", false, false, ""),
         ("silylidynetris", "silanetriyltris", false, false, ""),
         ("(2-butynylene)", "(but-2-yne-1,4-diyl)", false, false, ""),

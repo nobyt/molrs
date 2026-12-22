@@ -106,3 +106,11 @@ fn benzo_heteromonocycle_fusion_prefixes() {
     same("[1,3]benzothiazolo[3,2-a]pyridine", "C1C=CC=C2N1C1=C(S2)C=CC=C1");
     same("[1,4]benzodioxino[2,3-a]carbazole", "C1=CC=CC2=C1OC=1C(=CC=C3C4=CC=CC=C4NC13)O2");
 }
+
+#[test]
+fn azobis_phosphinidene_linkers_and_oxanthrene() {
+    same("2,2'-azobis(2-methylpropanenitrile)", "CC(C)(C#N)N=NC(C)(C)C#N");
+    same("4,4'-azodibenzoic acid", "OC(=O)c1ccc(cc1)N=Nc1ccc(cc1)C(O)=O");
+    same("Benzenamine, 2,2'-(phenylphosphinidene)bis-", "Nc1ccccc1P(c1ccccc1)c1ccccc1N");
+    same("2,3,7,8-tetrachlorooxanthrene", "ClC1=CC=2OC3=CC(=C(C=C3OC2C=C1Cl)Cl)Cl");
+}
