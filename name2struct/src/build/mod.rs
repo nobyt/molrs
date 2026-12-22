@@ -1061,6 +1061,56 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
         ClassWord::Anhydride => {
             // succinic anhydride, phthalic anhydride: 二塩基酸 1 つなら環状
             if let [WordAst::Subst(s)] = head {
+                // `4,4'-oxydiphthalic dianhydride`, `benzene-1,2,4,5-tetracarboxylic dianhydride`: 環状の無水物を 2 つ
+                if s.word_mult == 1 && cmult == 2 {
+                    let mut f = build_subst(s, ctx)?;
+                    for _ in 0..2 {
+                        // 互いに最も近いカルボキシ基の組 (naphthalene-1,4,5,8 では 1,8 と 4,5) を閉じる
+                        let cooh: Vec<(usize, usize)> = (0..f.atoms.len())
+                            .filter_map(|o| {
+                                let nb = f.neighbors(o);
+                                let [c] = nb.as_slice() else { return None };
+                                let ok = f.atoms[o].elem == "O" && f.bond_order(o, *c) == 1 && f.atoms[*c].elem == "C" && f.neighbors(*c).iter().any(|&x| f.atoms[x].elem == "O" && f.bond_order(x, *c) == 2);
+                                ok.then_some((*c, o))
+                            })
+                            .collect();
+                        let dist = |a: usize, b: usize| -> usize {
+                            let mut seen = vec![usize::MAX; f.atoms.len()];
+                            seen[a] = 0;
+                            let mut q = std::collections::VecDeque::from([a]);
+                            while let Some(x) = q.pop_front() {
+                                for y in f.neighbors(x) {
+                                    if seen[y] == usize::MAX {
+                                        seen[y] = seen[x] + 1;
+                                        q.push_back(y);
+                                    }
+                                }
+                            }
+                            seen[b]
+                        };
+                        let mut best: Option<(usize, usize, usize)> = None;
+                        for i in 0..cooh.len() {
+                            for j in i + 1..cooh.len() {
+                                let d = dist(cooh[i].0, cooh[j].0);
+                                if best.is_none_or(|b| d < b.0) {
+                                    best = Some((d, i, j));
+                                }
+                            }
+                        }
+                        let Some((d, i, j)) = best else { return Err(BuildError::Semantic("dianhydride needs four carboxy groups".into())) };
+                        if d > 4 {
+                            return Err(BuildError::Semantic("carboxy groups too far for a cyclic anhydride".into()));
+                        }
+                        let (ca, oa) = cooh[i];
+                        let (cb, ob) = cooh[j];
+                        // 片方の OH を橋の O にし、もう片方を外す
+                        f.add_bond(cb, oa, 1);
+                        let _ = ca;
+                        remove_atom(&mut f, ob);
+                    }
+                    ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "cyclic acid dianhydride");
+                    return Ok(f);
+                }
                 if s.word_mult == 1 {
                     let f = build_subst(s, ctx)?;
                     if let Ok(two) = acid_to_acyl(f).and_then(acid_to_acyl) {
@@ -1327,7 +1377,14 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
         } else {
             if f.free_valence(a) < 2 {
                 // λ 標記のない (または足りない) S, P の oxide: 原子価を 2 上げる
-                f.atoms[a].lambda = Some(f.used_valence(a) + f.atoms[a].radical + 2);
+                // `dimethylphosphine oxide` = Me2P(=O)H: 水素の分も残す (もとの原子価 + 2)
+                let used = f.used_valence(a) + f.atoms[a].radical;
+                let base = if f.atoms[a].lambda.is_none() {
+                    frag::valences(&f.atoms[a].elem, f.atoms[a].charge).iter().copied().find(|&v| v >= used).unwrap_or(used)
+                } else {
+                    used
+                };
+                f.atoms[a].lambda = Some(base + 2);
             }
             let o = f.add_atom(ox);
             f.add_bond(a, o, 2);

@@ -1002,6 +1002,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-deutero", "-deuterio", false, false, ""),
         ("morpholyl", "morpholinyl", false, false, ""),
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
+        ("pyromellitic dianhydride", "benzene-1,2,4,5-tetracarboxylic dianhydride", false, false, ""),
+        ("oxydiphthalic anhydride", "oxydiphthalic dianhydride", false, false, ""),
         ("methylsulfonate", "methanesulfonate", false, false, ""),
         ("aneethylamine", "aneethanamine", false, false, ""),
         ("eneethylamine", "eneethanamine", false, false, ""),
