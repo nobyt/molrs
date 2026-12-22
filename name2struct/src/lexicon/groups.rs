@@ -89,6 +89,18 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),
     g(&["nitroso"], "N=O", None, ALL, Plain),
+    // ハロゲンの酸素化物の基 (P-67.1.4.1.1): chlorosyl ClO-, chloryl ClO2-, perchloryl ClO3-
+    g(&["chlorosyl"], "Cl=O", None, ALL, Plain),
+    g(&["chloryl"], "Cl(=O)=O", None, ALL, Plain),
+    g(&["perchloryl"], "Cl(=O)(=O)=O", None, ALL, Plain),
+    g(&["bromosyl"], "Br=O", None, ALL, Plain),
+    g(&["bromyl"], "Br(=O)=O", None, ALL, Plain),
+    g(&["iodosyl"], "I=O", None, ALL, Plain),
+    g(&["iodyl"], "I(=O)=O", None, ALL, Plain),
+    // `arsoroso` O=As-, `phosphoroso` O=P-, `stiboroso` O=Sb-
+    g(&["arsoroso"], "[As]=O", None, sets::OLD, Plain),
+    g(&["phosphoroso"], "P=O", None, sets::OLD, Plain),
+    g(&["stiboroso"], "[Sb]=O", None, sets::OLD, Plain),
     // `picryl` = 2,4,6-trinitrophenyl
     g(&["picryl"], "c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", None, sets::OLD, Retained),
     // `carbonochloridoyl` = chlorocarbonyl
