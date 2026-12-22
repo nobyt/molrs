@@ -725,6 +725,18 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // CAS `N-1H-benzimidazol-2-yl`, `2-1H-indol-3-ylethyl`: 前のロカントは外側、指示水素から後ろが環の基
+        if let Some((locs, q)) = self.lx.locant_list(p, end) {
+            if self.lx.byte(q) == Some(b'-') && self.lx.indicated_h(q + 1, end).is_some() {
+                for (inner, p4) in self.prefix(q + 1, end) {
+                    let PrefixBody::Subst(s0) = &inner.body else { continue };
+                    if !inner.locants.is_empty() || inner.mult != 1 || !ring_kind(&s0.parent.kind) || !s0.prefixes.first().is_some_and(|x| matches!(x.body, PrefixBody::IndicatedH)) {
+                        continue;
+                    }
+                    out.push((PrefixAst { locants: locs.clone(), span: p..inner.span.end, ..inner }, p4));
+                }
+            }
+        }
         let mut lead: Vec<(Vec<Locant>, usize)> = vec![(vec![], p)];
         if let Some((locs, p1)) = self.lx.locant_list(p, end) {
             if self.lx.byte(p1) == Some(b'-') {
@@ -837,7 +849,7 @@ impl<'a> Parser<'a> {
                 if form == MultForm::Complex && !matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{' | b'-')) {
                     let lo = self.lx.text().as_bytes();
                     for e in p2 + 4..end {
-                        let tail_ok = self.lx.text()[..e].ends_with("yl") || self.lx.text()[..e].ends_with("oxy");
+                        let tail_ok = ["yl", "oxy", "amino", "thio"].iter().any(|x| self.lx.text()[..e].ends_with(x));
                         if !tail_ok || lo.get(e).is_some_and(|c| *c == b'(' || *c == b'-' && e + 1 >= end) {
                             continue;
                         }
