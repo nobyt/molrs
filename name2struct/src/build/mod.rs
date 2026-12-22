@@ -4133,13 +4133,22 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     named.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
                 }
             }
+            let alpha_cap = f.find_label("alpha").map(|a| f.free_valence_strict(a));
             for _ in 0..pre.mult {
                 let taken: Vec<usize> = named
                     .iter()
                     .copied()
                     .filter(|&a| (f.free_valence_strict(a) as usize) < need as usize + named.iter().filter(|&&b| b == a).count())
                     .collect();
-                let a = alpha_amino_n(&f, &sub)
+                // `phenoxybenzyl alcohol`, `triiodobenzyl alcohol`: ロカントのない接頭語は benzyl の α 炭素から
+                // (OPSIN・PubChem と同じ)
+                // (`pentafluorobenzyl` のように α に入りきらない倍数は環)
+                let benzyl_alpha = matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "benzyl")
+                    .then(|| f.find_label("alpha"))
+                    .flatten()
+                    .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
+                let a = benzyl_alpha
+                    .or_else(|| alpha_amino_n(&f, &sub))
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| ureido_n(&f, s, need))

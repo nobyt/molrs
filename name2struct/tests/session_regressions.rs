@@ -162,3 +162,11 @@ fn unbracketed_alkyls_before_silyl_belong_to_the_silyl() {
     same("dimethylphenylsilylmethanol", "OC[Si](C)(C)c1ccccc1");
     same("trimethylpropoxysilane", "C[Si](C)(C)OCCC");
 }
+
+#[test]
+fn unlocanted_prefix_on_benzyl_goes_to_alpha_when_it_fits() {
+    same("phenoxybenzyl alcohol", "O(C1=CC=CC=C1)C(C1=CC=CC=C1)O");
+    same("Dibenzyloxybenzyl alcohol", "C1=CC=C(C=C1)COC(C2=CC=CC=C2)(O)OCC3=CC=CC=C3");
+    same("pentafluorobenzyl bromide", "BrCc1c(F)c(F)c(F)c(F)c1F");
+    same("4-chlorobenzyl alcohol", "OCc1ccc(Cl)cc1");
+}
