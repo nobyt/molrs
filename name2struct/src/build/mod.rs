@@ -3977,6 +3977,30 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // 内側の接頭語のものかもしれない。その中では末端に付ける規則を使わない
         let outer_omega = ctx.no_omega;
         let maybe_inner = !pre.locants.is_empty() && sub_ast.span.end == pre.span.end;
+        // `3-chloropropoxycyclobutane` (PubChem, OPSIN): 位置の区別のない環 (置換基 1 つのシクロアルカン) の
+        // ロカントは意味がないので、内側の最初の接頭語のもの (3-chloropropoxy)
+        let equivalent_ring = s.prefixes.len() == 1
+            && s.suffixes.is_empty()
+            && matches!(&s.parent.kind, ParentKind::Cycle(_))
+            && s.parent.unsat.is_empty()
+            && s.parent.replacements.is_empty();
+        if maybe_inner && equivalent_ring && pre.mult == 1 && pre.locants.iter().all(|l| l.text.parse::<u32>().is_ok_and(|k| k >= 2)) {
+            let inner_ok = sub_ast.prefixes.first().is_some_and(|ip| ip.locants.is_empty() && ip.mult as usize == pre.locants.len());
+            if inner_ok {
+                let mut x = (**sub_ast).clone();
+                x.prefixes[0].locants = pre.locants.clone();
+                let mark = (ctx.features.len(), ctx.warnings.len());
+                if let Ok(sub2) = build_subst(&x, ctx) {
+                    let need: u8 = sub2.attach.iter().map(|t| t.1).sum();
+                    if let Some(a) = pick_default(&f, need) {
+                        f.attach_sub(a, &sub2)?;
+                        continue;
+                    }
+                }
+                ctx.features.truncate(mark.0);
+                ctx.warnings.truncate(mark.1);
+            }
+        }
         ctx.no_omega = outer_omega || maybe_inner;
         let mut sub = build_subst(sub_ast, ctx);
         ctx.no_omega = outer_omega;

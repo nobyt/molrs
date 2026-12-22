@@ -30,3 +30,10 @@ fn bare_terminal_sulfonyl_is_a_double_bond() {
 fn gem_suffix_on_a_mancude_carbon() {
     same("6-methyl-7-nitro-2-(trifluoromethyl)benzo[h][1,6]naphthyridine-5,5-diol", "CN1C(C=2C=CC(=NC2C2=C1C(=CC=C2)[N+](=O)[O-])C(F)(F)F)(O)O");
 }
+
+#[test]
+fn locant_before_a_nested_prefix_on_a_monosubstituted_cycloalkane() {
+    same("3-chloropropoxycyclobutane", "ClCCCOC1CCC1");
+    same("2-iodoethoxycyclopropane", "ICCOC1CC1");
+    same("1-fluoropropoxycyclohexane", "FC(CC)OC1CCCCC1");
+}
