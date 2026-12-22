@@ -453,6 +453,10 @@ pub static RINGS: &[RingDef] = &[
     // tropane = 8-methyl-8-azabicyclo[3.2.1]octane
     r("tropane", "tropan", "[C@H]12CCC[C@H](CC1)N2C", "1 2 3 4 5 6 7 8 -", sets::TRADITIONAL),
     // chalcone = (E)-1,3-diphenylprop-2-en-1-one (A 環 = カルボニル側が primed)
+    // CAS `Glutarimide, 2-X-N-Y-`: 番号はグルタル酸のもの (2 は C=O の隣)
+    RingDef { allow_suffix: false, ..r("glutarimide", "glutarimid", "O=C1CCCC(=O)N1", "- 1 2 3 4 5 - N", sets::TRADITIONAL) },
+    // 9,10-dihydro-9,10-[1,2]benzenoanthracene。3 つ目の環の CH は 11-14 (11 が C9 側、PubChem `2,7,14-triamino`)
+    r("triptycene", "triptycen", "C12c3ccccc3C(c3ccccc31)c3ccccc32", "9 9a 1 2 3 4 4a 10 10a 5 6 7 8 8a 14a 14 13 12 11 10b", sets::TRADITIONAL),
     RingDef { allow_suffix: false, ..r("chalcone", "chalcon", "O=C(/C=C/c1ccccc1)c1ccccc1", "- - alpha beta 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("bisphenol a", "bisphenol a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },

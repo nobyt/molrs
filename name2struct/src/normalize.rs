@@ -1320,6 +1320,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzocycloocten", "benzo[8]annulen", false, false, ""),
         ("dimethylethyl)dioxy", "dimethylethyl)peroxy", false, false, ""),
         ("tert-butyldioxy", "tert-butylperoxy", false, false, ""),
+        ("(biphenyloxy)", "(biphenyl-2-yloxy)", false, false, ""),
+        ("(2-biphenyloxy)", "(biphenyl-2-yloxy)", false, false, ""),
         ("isobutyramido", "(2-methylpropanoyl)amino", false, false, ""),
         ("isovaleramido", "(3-methylbutanoyl)amino", false, false, ""),
         ("propionamido", "propanoylamino", false, false, ""),
