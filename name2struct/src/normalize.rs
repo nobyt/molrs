@@ -817,6 +817,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("2-anthraquinonyl", "(9,10-dioxoanthracen-2-yl)", false, true, ""),
         ("2-bornyl", "(1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl)", false, false, ""),
         (")carbamamido", ")carbamoylamino", false, false, ""),
+        // `1-benzothiopyran` は語幹にロカントを含むので λ を付けられない: thiochromene で読む
+        ("1lambda6-benzothiopyran", "1lambda6-thiochromen", false, false, ""),
+        ("1lambda4-benzothiopyran", "1lambda4-thiochromen", false, false, ""),
+        ("2lambda6-benzothiopyran", "2lambda6-isothiochromen", false, false, ""),
+        ("2lambda4-benzothiopyran", "2lambda4-isothiochromen", false, false, ""),
         ("2(3h)-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
         ("2(3h)-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
         ("2-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),

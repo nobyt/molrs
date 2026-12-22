@@ -4040,6 +4040,19 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         let o = f.add_atom(ox);
                         f.add_bond(a, o, 1);
                     } else {
+                        // `2-oxido-2-oxo-1,3,2lambda5-dioxaphosphinane`: 同じ位置に =O (=S) があれば −O−
+                        let paired = s.prefixes.iter().any(|p2| {
+                            matches!(&p2.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && (matches!(&x.parent.kind, ParentKind::Group(g)
+                                if matches!(g.names[0], "oxo" | "sulfanylidene" | "thioxo" | "selanylidene" | "selenoxo"))
+                                || x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "ylidene" && matches!(&x.parent.kind, ParentKind::Ring(d) if d.smiles.len() <= 4)))
+                                && p2.locants.iter().any(|l2| l2.text == l.text)
+                        });
+                        if paired && f.atoms[a].lambda.is_some() {
+                            ox.charge = -1;
+                            let o = f.add_atom(ox);
+                            f.add_bond(a, o, 1);
+                            continue;
+                        }
                         if f.free_valence(a) < 2 {
                             f.atoms[a].lambda = Some(f.used_valence(a) + f.atoms[a].radical + 2);
                         }
