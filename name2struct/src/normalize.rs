@@ -212,6 +212,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unlocanted_bi(n);
     n = inline_vinyl_stereo(n);
     n = added_h_gap(n);
+    n = mono_class_word(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -1023,6 +1024,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
+        // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
+        ("a-", "alpha-", false, true, ""),
+        // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
+        (" tms ether", " trimethylsilyl ether", false, false, ""),
+        (" tms ester", " trimethylsilyl ester", false, false, ""),
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
         ("thioformamide", "methanethioamide", false, false, ""),
         ("thioacetamide", "ethanethioamide", false, false, ""),
@@ -3916,6 +3922,30 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     }
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// 官能種類名の `mono(p-nonylphenyl) ether`, `mono-trimethylsilyl ether`: mono の付いた置換基の語から mono と括弧を外す
+/// (`... glycol p-nonylphenyl ether`)。
+fn mono_class_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !(lo.ends_with(" ether") || lo.ends_with(" ester")) {
+        return n;
+    }
+    let end = t.len() - 6;
+    let Some(sp) = lo[..end].rfind(' ') else { return n };
+    let w = &lo[sp + 1..end];
+    let pieces = if w.starts_with("mono(") {
+        if matching_close(&w[4..]) != Some(w.len() - 5) {
+            return n;
+        }
+        vec![Piece::Src(0..sp + 1), Piece::Src(sp + 6..end - 1), Piece::Src(end..t.len())]
+    } else if w.starts_with("mono-") && w.len() > 5 && w.as_bytes()[5].is_ascii_alphanumeric() {
+        vec![Piece::Src(0..sp + 1), Piece::Src(sp + 6..t.len())]
+    } else {
+        return n;
+    };
     assemble(&n, &pieces)
 }
 
