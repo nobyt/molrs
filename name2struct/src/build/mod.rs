@@ -651,8 +651,18 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             if locs.len() != pre.mult as usize {
                 return Err(BuildError::Locant("class word prefix needs locants".into()));
             }
+            // (C=O が残る `propanetrione 2-phenylhydrazone` の 2 はカルボニルの位置なので使わない)
+            let oxo_left = (0..f.atoms.len()).any(|o| f.atoms[o].elem == "O" && f.neighbors(o).len() == 1 && f.bond_order(o, f.neighbors(o)[0]) == 2);
+            let dup2 = locs.iter().filter(|l| *l == "2").count() >= 2;
             for l in locs {
-                let a = f.find_label(&l).ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
+                // `2,2-diphenylhydrazone`: hydrazone の 2 は末端の N (C=N1-N2)
+                // (母体の 2 位に空きがなければ。`acetone 2,2-dimethylhydrazone`)
+                let need: u8 = g.attach.iter().map(|x| x.1).sum();
+                let a = f
+                    .find_label(&l)
+                    .filter(|&a| !(*word == ClassWord::Hydrazone && l == "2" && (dup2 || f.free_valence(a) < need && !oxo_left) && f.find_label("N").is_some()))
+                    .or_else(|| if *word == ClassWord::Hydrazone && l == "2" { f.find_label("N") } else { None })
+                    .ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
                 f.attach_sub(a, &g)?;
             }
         }
