@@ -2003,17 +2003,20 @@ fn is_formyl_carbon(f: &Frag, a: usize) -> bool {
 
 /// α-アミノ酸の N (`acetyl-L-alanine`, `hydroxymethylglycinate`, `nitrolysine`, `iodoalanine`):
 /// 位置のない 1 価の接頭語はここに (OPSIN・PubChem と同じ)。
-fn alpha_amino_n(f: &Frag, sub: &Frag) -> Option<usize> {
+fn alpha_amino_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
     if !matches!(sub.attach.as_slice(), [(_, 1)]) {
         return None;
     }
+    // α-アミノ酸の母体 (鋳型に N を持つ): `benzamide`・`benzohydrazide` の N はここでは見ない
+    let acid = matches!(&s.parent.kind, ParentKind::Acid(def, _) if def.smiles.contains('N'));
     (0..f.atoms.len()).find(|&a| {
         let x = &f.atoms[a];
         x.scope == 0
             && x.elem == "N"
             && x.label == "N"
             && f.free_valence_strict(a) >= 1
-            && f.neighbors(a).iter().any(|&c| f.atoms[c].scope == 0 && f.atoms[c].label == "2")
+            // (`phenylalanine`, `tyrosine`, `tryptophan`: 環の番号が残っていて α 炭素には番号がない)
+            && f.neighbors(a).iter().any(|&c| f.atoms[c].scope == 0 && (f.atoms[c].label == "2" || acid && f.atoms[c].label.is_empty() && f.atoms[c].elem == "C" && !f.atoms[c].mancude && !is_formyl_carbon(f, c)))
     })
 }
 
@@ -4180,7 +4183,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .flatten()
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
                 let a = benzyl_alpha
-                    .or_else(|| alpha_amino_n(&f, &sub))
+                    .or_else(|| alpha_amino_n(&f, &sub, s))
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| ureido_n(&f, s, need))

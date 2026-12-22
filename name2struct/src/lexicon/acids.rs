@@ -30,6 +30,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("beta-alanine", "beta-alaninate", "beta-alanyl", Some("beta-alaninamide"), None, None, "NCCC", &[3], "N 3 2 1", ALL),
     a("alanine", "alaninate", "alanyl", Some("alaninamide"), None, None, "CC(N)C", &[3], "3 2 N 1", ALL),
     a("valine", "valinate", "valyl", Some("valinamide"), None, None, "CC(C)C(N)C", &[5], "4 3 - 2 N 1", ALL),
+    a("allylglycine", "allylglycinate", "allylglycyl", Some("allylglycinamide"), None, None, "C=CCC(N)C", &[5], "5 4 3 2 N 1", ALL),
     a("norvaline", "norvalinate", "norvalyl", Some("norvalinamide"), None, None, "CCCC(N)C", &[5], "5 4 3 2 N 1", ALL),
     // isovaline = 2-amino-2-methylbutanoic acid
     a("isovaline", "isovalinate", "isovalyl", Some("isovalinamide"), None, None, "CCC(C)(N)C", &[5], "4 3 2 - N 1", ALL),
@@ -64,6 +65,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("acetic", "acetate", "acetyl", Some("acetamide"), Some("acetonitrile"), Some("acetaldehyde"), "CC", &[1], "2 1", ALL),
     a("formic", "formate", "formyl", Some("formamide"), None, Some("formaldehyde"), "C", &[0], "1", ALL),
     a("nicotinic", "nicotinate", "nicotinoyl", Some("nicotinamide"), Some("nicotinonitrile"), Some("nicotinaldehyde"), "Cc1cccnc1", &[0], "- 3 4 5 6 1 2", TRAD),
+    a("isonipecotic", "isonipecotate", "isonipecotoyl", Some("isonipecotamide"), Some("isonipecotonitrile"), None, "CC1CCNCC1", &[0], "- 4 3 2 1 6 5", TRAD),
+    a("nipecotic", "nipecotate", "nipecotoyl", Some("nipecotamide"), Some("nipecotonitrile"), None, "CC1CNCCC1", &[0], "- 3 2 1 6 5 4", TRAD),
     a("isonicotinic", "isonicotinate", "isonicotinoyl", Some("isonicotinamide"), Some("isonicotinonitrile"), Some("isonicotinaldehyde"), "Cc1ccncc1", &[0], "- 4 3 2 1 6 5", TRAD),
     a("picolinic", "picolinate", "picolinoyl", Some("picolinamide"), Some("picolinonitrile"), Some("picolinaldehyde"), "Cc1ccccn1", &[0], "- 2 3 4 5 6 1", TRAD),
     a("benzoic", "benzoate", "benzoyl", Some("benzamide"), Some("benzonitrile"), Some("benzaldehyde"), "Cc1ccccc1", &[0], "- 1 2 3 4 5 6", ALL),

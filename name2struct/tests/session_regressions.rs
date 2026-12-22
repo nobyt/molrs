@@ -218,3 +218,14 @@ fn stilbene_suffixes_and_unspecified_ez() {
     same("(2S,4EZ)-4-(methoxyimino)pyrrolidine-2-carboxylic acid", "CON=C1C[C@H](NC1)C(=O)O");
     same("(E/Z)-but-2-ene", "CC=CC");
 }
+
+#[test]
+fn unlocanted_acyl_on_aromatic_amino_acid_goes_to_alpha_n_and_lowercase_fischer() {
+    same("acetyl-L-phenylalanine", "C(C)(=O)N[C@@H](CC1=CC=CC=C1)C(=O)O");
+    same("nitrotyrosine", "[N+](=O)([O-])NC(CC1=CC=C(C=C1)O)C(=O)O");
+    same("Glycyl-N-(4-nitrophenyl)prolinamide", "N1(CCCC1C(=O)NC1=CC=C(C=C1)[N+](=O)[O-])C(CN)=O");
+    same("Trimethoxybenzohydrazide", "C(C1=C(C(=C(C=C1)OC)OC)OC)(=O)NN");
+    same("d-Alanine, N-acetyl-", "C[C@@H](NC(C)=O)C(=O)O");
+    same("Isonipecotic acid, N-isobutoxycarbonyl-, pentadecyl ester", "C(C(C)C)OC(=O)N1CCC(C(=O)OCCCCCCCCCCCCCCC)CC1");
+    same("L-allylglycine", "C=CC[C@H](N)C(=O)O");
+}

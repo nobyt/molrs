@@ -218,6 +218,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = greek_abbrev(n);
     n = cas_thioamide(n);
     n = unspecified_ez(n);
+    n = lowercase_fischer(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
@@ -2832,6 +2833,7 @@ fn omp_locants(n: Normalized) -> Normalized {
 
 /// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
 const AA: &[(&str, &str, &str)] = &[
+    ("allylglycin", "2S", "2R"),
     ("glycin", "", ""),
     ("sarcosin", "", ""),
     ("phenylalanin", "S", "R"),
@@ -4707,6 +4709,37 @@ fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
             continue;
         }
         hits.push((i, j + 1, format!("[{}]", &t[i..j])));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `d-Allylglycine, N-...`, `l-valine`: 小文字の Fischer 記号 (アミノ酸の語幹が続くときだけ) を大文字に。
+fn lowercase_fischer(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        let len = if t[i..].starts_with("dl-") {
+            3
+        } else if t[i..].starts_with("d-") || t[i..].starts_with("l-") {
+            2
+        } else {
+            0
+        };
+        if !lead || len == 0 {
+            i += 1;
+            continue;
+        }
+        let rest = t[i + len..].to_ascii_lowercase();
+        if AA.iter().any(|row| rest.starts_with(row.0) && !row.2.is_empty()) {
+            hits.push((i, i + len, t[i..i + len].to_ascii_uppercase()));
+        }
+        i += len;
     }
     if hits.is_empty() {
         return n;
