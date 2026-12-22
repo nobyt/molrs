@@ -794,8 +794,14 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // (`(1-methylpyridin-1-ium-4-yl) N,N-dimethylcarbamate iodide`) の後ろの単原子の陰イオンは対イオン
         // `butyl 1-[...]pyridin-1-ium-3-carboxylate bromide`, `methyl N-(...)carbamate iodide`: 置換基は
         // 前のエステルの陰イオンに付け、最後のハロゲン化物は対イオン (OPSIN・PubChem と同じ)
-        if rest.len() >= 2 && rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. })) {
-            if let Some(k) = (0..rest.len()).rev().find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
+        // `[2-(4,6-diphenylpyrylium-2-yl)phenyl] benzoate perchlorate`: 陽イオンを持つエステルの後の無機の
+        // 対イオン (perchlorate, tetrafluoroborate) も同じ
+        let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate"));
+        let cationic = |f: &Frag| f.atoms.iter().any(|a| a.charge > 0 && !(a.elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2));
+        let last_counter = rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. }))
+            || rest.last().is_some_and(|(w, _)| counter_ion(w)) && (rest[..rest.len() - 1].iter().any(|(_, f)| cationic(f)) || yls.iter().any(|(f, _)| cationic(f)));
+        if rest.len() >= 2 && last_counter {
+            if let Some(k) = (0..rest.len() - 1).rev().chain(std::iter::once(rest.len() - 1)).find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
                 let t = rest.remove(k);
                 rest.push(t);
             }
