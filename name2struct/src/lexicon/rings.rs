@@ -142,7 +142,6 @@ pub static RINGS: &[RingDef] = &[
     RingDef { default_h: Some("10"), ..r("phenoxaphosphinine", "phenoxaphosphinin", "c1cccc2oc3ccccc3pc12", PHENOTHIAZINE, ALL) },
     RingDef { default_h: Some("10"), ..r("phenoxarsinine", "phenoxarsinin", "c1cccc2oc3ccccc3[as]c12", PHENOTHIAZINE, ALL) },
     RingDef { default_h: Some("10"), ..r("phenothiarsinine", "phenothiarsinin", "c1cccc2sc3ccccc3[as]c12", PHENOTHIAZINE, ALL) },
-    RingDef { default_h: Some("10"), ..r("phenoxastibinine", "phenoxastibinin", "c1cccc2oc3ccccc3[sb]c12", PHENOTHIAZINE, ALL) },
     r("phenoxaselenine", "phenoxaselenin", "c1cccc2oc3ccccc3[se]c12", PHENOTHIAZINE, ALL),
     r("phenoxatellurine", "phenoxatellurin", "c1cccc2oc3ccccc3[te]c12", PHENOTHIAZINE, ALL),
     r("thianthrene", "thianthren", "c1cccc2sc3ccccc3sc12", PHENOTHIAZINE, ALL),
