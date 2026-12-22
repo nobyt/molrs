@@ -2150,6 +2150,21 @@ impl<'a> Parser<'a> {
             }
         }
         for (lead, q) in leads {
+            // `[1,3]benzodioxolo`, `[1,3]benzothiazolo`, `[1]benzoxepino`, `[1,4]benzodioxino`
+            if let Some(locs) = &lead {
+                for b in ["benzo", "benz"] {
+                    if !self.lx.at(q, b) {
+                        continue;
+                    }
+                    for (reps, q1) in self.a_prefix_seq(q + b.len(), end, true, Some(locs)) {
+                        for &(ending, size, sat) in HW_ENDINGS {
+                            if !sat && self.lx.at(q1, ending) && self.lx.lo_byte(q1 + ending.len()) == Some(b'o') {
+                                out.push((FusionComp::BenzoHw { size, reps: reps.clone() }, q1 + ending.len() + 1));
+                            }
+                        }
+                    }
+                }
+            }
             for (reps, q1) in self.a_prefix_seq(q, end, true, lead.as_ref()) {
                 for &(ending, size, sat) in HW_ENDINGS {
                     if !sat && self.lx.at(q1, ending) && self.lx.lo_byte(q1 + ending.len()) == Some(b'o') {

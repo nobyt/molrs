@@ -99,3 +99,10 @@ fn ester_word_locants_and_cas_ol_esters() {
     same("[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate", "CC(=O)OC1=CC=C(C=C1)C1=CC=C(C=C1)F");
     same("1-benzyl 6-tert-butyl 4a-ethyl hexahydro-1H-pyrrolo[3,4-b]pyridine-1,4a,6(2H)-tricarboxylate", "N1(C2C(CCC1)(CN(C2)C(=O)OC(C)(C)C)C(=O)OCC)C(=O)OCC1=CC=CC=C1");
 }
+
+#[test]
+fn benzo_heteromonocycle_fusion_prefixes() {
+    same("6,7,8,10-tetrahydro-5H-[1,3]benzodioxolo[5,6-b]quinolin-9-one", "O1COC=2C1=CC1=C(NC=3CCCC(C3C1)=O)C2");
+    same("[1,3]benzothiazolo[3,2-a]pyridine", "C1C=CC=C2N1C1=C(S2)C=CC=C1");
+    same("[1,4]benzodioxino[2,3-a]carbazole", "C1=CC=CC2=C1OC=1C(=CC=C3C4=CC=CC=C4NC13)O2");
+}
