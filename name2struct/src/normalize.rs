@@ -172,6 +172,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
     n = spelling_variants(n);
+    n = glued_locants(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -957,6 +958,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("3-furazanyl", "1,2,5-oxadiazol-3-yl", false, false, ""),
         ("4-furazanyl", "1,2,5-oxadiazol-4-yl", false, false, ""),
         ("furazanyl", "1,2,5-oxadiazolyl", false, false, ""),
+        // 慣用のケトン (PubChem/OPSIN と同じ位置)
+        ("isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
+        ("quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
+        // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
+        ("tetraphene", "benzo[a]anthracene", false, false, ""),
         ("furazan", "1,2,5-oxadiazole", false, false, ""),
         ("s-triazin", "1,3,5-triazin", false, true, ""),
         ("-s-triazin", "-1,3,5-triazin", false, false, ""),
@@ -3247,6 +3255,40 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..*st));
         pieces.push(Piece::Lit(&lits[k].0, *st));
         last = *en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 置き換えでつながった `2-phenylamino3,4-dihydronaphthalen...`: 小文字の語の直後のロカント列 + `-` の前にハイフンを入れる。
+fn glued_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut at = vec![];
+    for i in 3..b.len() {
+        if !(b[i].is_ascii_digit() && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase() && b[i - 3].is_ascii_lowercase()) {
+            continue;
+        }
+        if t[..i].ends_with("lambda") {
+            continue;
+        }
+        let mut q = i;
+        while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',') {
+            q += 1;
+        }
+        if b.get(q) == Some(&b'-') && b.get(q + 1).is_some_and(|c| c.is_ascii_lowercase()) && b[q - 1].is_ascii_digit() {
+            at.push(i);
+        }
+    }
+    if at.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for &p in &at {
+        pieces.push(Piece::Src(last..p));
+        pieces.push(Piece::Lit("-", p));
+        last = p;
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)

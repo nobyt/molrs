@@ -2093,6 +2093,13 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     if replaced || matches!(p.kind, ParentKind::Hw { .. }) {
         f.mark_hcands();
+        // `2-azafluorene` = 2-aza-9H-fluorene: 保持名の指示水素の既定は置き換えの後も
+        if let ParentKind::Ring(def) = &p.kind {
+            if let Some(a) = def.default_h.and_then(|h| f.find_label(h)).filter(|&a| f.atoms[a].elem == "C") {
+                f.atoms[a].hpref = 0;
+                f.atoms[a].hcand = true;
+            }
+        }
     }
     if let ParentKind::Hw { .. } = p.kind {
         if p.replacements.is_empty() {

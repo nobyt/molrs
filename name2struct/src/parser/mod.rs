@@ -833,6 +833,25 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                // `1,2-bistrimethylsilylpropene`, `bischloroethyl` (PubChem の括弧の抜け): bis の後の複合の基
+                if form == MultForm::Complex && !matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{' | b'-')) {
+                    let lo = self.lx.text().as_bytes();
+                    for e in p2 + 4..end {
+                        let tail_ok = self.lx.text()[..e].ends_with("yl") || self.lx.text()[..e].ends_with("oxy");
+                        if !tail_ok || lo.get(e).is_some_and(|c| *c == b'(' || *c == b'-' && e + 1 >= end) {
+                            continue;
+                        }
+                        for sub in self.subst(p2, e) {
+                            if !sub.is_substituent() || sub.prefixes.is_empty() {
+                                continue;
+                            }
+                            out.push((
+                                PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Subst(Box::new(sub)), span: p..e },
+                                self.skip_hyphen(e, end),
+                            ));
+                        }
+                    }
+                }
                 // `3-pyridinylmethyl`, `1,3-dioxan-5-ylmethyl` (括弧なし): 先頭のロカントは環の基のもの。
                 // CAS の `1,2-di-4-pyridinyl` は倍数の後のロカントが環の基のもの
                 let inner: Option<(Vec<Locant>, Vec<Locant>, usize)> = if !locs.is_empty() && m == 1 && form == MultForm::None {
@@ -1250,6 +1269,22 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p + 5, end) {
                 if let Some((comps, links)) = self.spiro_components(p + 6, close) {
                     out.push((mk(ParentKind::SpiroRings { comps, links }, vec![], vec![], None, close + 1), close + 1, false));
+                }
+            }
+        }
+        // ---- 保持名の炭化水素の縮合環の a 置換 (CAS/PubChem `1,8-diazapyrene`, `4,5-diazafluorene`, `2-azaanthracene`) ----
+        if lead.is_some() {
+            for (reps, q) in self.a_prefix_seq(p, end, true, lead) {
+                if reps.is_empty() {
+                    continue;
+                }
+                for def in RINGS {
+                    let carbo = def.smiles.contains('c') && def.smiles.chars().all(|c| !c.is_ascii_alphabetic() || c == 'c' || c == 'C');
+                    let fused = def.smiles.bytes().filter(|c| c.is_ascii_digit()).count() >= 4;
+                    if carbo && fused && def.replace.is_none() && self.lx.at(q, def.stem) {
+                        let pe = q + def.stem.len();
+                        out.push((mk(ParentKind::Ring(def), reps.clone(), vec![], None, pe), pe, true));
+                    }
                 }
             }
         }
