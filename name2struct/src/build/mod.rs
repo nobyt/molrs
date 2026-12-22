@@ -3757,6 +3757,23 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
+    // `1,1-dihydroxy-1,2-benzothiazol-3-one` (PubChem): mancude 環の S に単結合の基が 2 つ付くのは λ4 の省略
+    for pre in &s.prefixes {
+        // 単結合で付く基だけ (`1,1-dioxo` は λ6 の省略で別の扱い)
+        let single = matches!(&pre.body, PrefixBody::Subst(x) if x.suffixes.iter().all(|sx| sx.def.attach_order.is_none_or(|o| o == 1))
+            && !matches!(&x.parent.kind, ParentKind::Group(d) if d.attach.iter().any(|a| a.1 != 1)));
+        if !single || pre.locants.len() < 2 {
+            continue;
+        }
+        let ats: Vec<usize> = pre.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
+        for &a in &ats {
+            let x = &f.atoms[a];
+            if ats.iter().filter(|&&b| b == a).count() == 2 && matches!(x.elem.as_str(), "S" | "Se" | "Te") && x.mancude && !x.sat && x.lambda.is_none() && x.charge == 0 {
+                f.atoms[a].lambda = Some(4);
+                f.atoms[a].sat = true;
+            }
+        }
+    }
     // 置換基の接頭語
     // 接頭語ごとに加えた原子の始まり (perfluoro の範囲に使う)
     let mut pre_start: Vec<usize> = Vec::with_capacity(s.prefixes.len() + 1);
