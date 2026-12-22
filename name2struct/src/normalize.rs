@@ -199,6 +199,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_element_locant_yl(n);
     n = cas_comma_space(n);
     n = greek_abbrev(n);
+    n = cas_thioamide(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = sugar_o_locants(n);
@@ -1656,6 +1657,44 @@ fn open_bracket(x: &str) -> bool {
         }
     }
     depth == 1 && x.ends_with('-')
+}
+
+/// CAS `Benzamide, 3,4-dimethoxy-N-(3-dimethylaminopropyl)thio-`: 置換基の最後の `thio-` はアミドの O を S に
+/// 置き換える (thiobenzamide)。`)thio-` と `-oxythio-` (`p-propoxythio-`) のときだけ。
+fn cas_thioamide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(", ") else { return n };
+    let head = &t[..k];
+    let hl = head.to_ascii_lowercase();
+    if !head.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return n;
+    }
+    let new_head: String = if hl == "benzamide" {
+        "benzenecarbothioamide".into()
+    } else if hl == "acetamide" {
+        "ethanethioamide".into()
+    } else if let Some(r) = hl.strip_suffix("carboxamide") {
+        format!("{r}carbothioamide")
+    } else if let Some(r) = hl.strip_suffix("anamide") {
+        format!("{r}anethioamide")
+    } else {
+        return n;
+    };
+    let rest = &t[k + 2..];
+    let end = rest.find(", ").unwrap_or(rest.len());
+    let subs = &rest[..end];
+    let Some(body) = subs.strip_suffix("thio-") else { return n };
+    if !(body.ends_with(')') || body.ends_with("oxy")) || body.contains(' ') {
+        return n;
+    }
+    let s0 = k + 2;
+    let pieces = vec![
+        Piece::Lit(&new_head, 0),
+        Piece::Src(k..s0 + body.len()),
+        Piece::Lit("-", s0 + body.len()),
+        Piece::Src(s0 + subs.len()..t.len()),
+    ];
+    assemble(&n, &pieces)
 }
 
 fn uninvert(n: Normalized) -> Normalized {
