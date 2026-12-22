@@ -4097,8 +4097,7 @@ fn ester_word_locants(n: Normalized) -> Normalized {
     // 先頭から続く `<数字>-<アルキル>` の語
     let mut words: Vec<(usize, usize)> = vec![]; // (ロカントのハイフンの位置, 語の終わり)
     let mut p = 0;
-    loop {
-        let Some(sp) = lo[p..].find(' ').map(|k| p + k) else { break };
+    while let Some(sp) = lo[p..].find(' ').map(|k| p + k) {
         let w = &lo[p..sp];
         let d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
         let body = &w[(d + 1).min(w.len())..];
