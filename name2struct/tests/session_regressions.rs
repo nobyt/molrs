@@ -181,3 +181,12 @@ fn primed_ester_word_locants_and_cas_alpha_ester() {
     same("Benzenepropanol, 4-hydroxy-3-methoxy-, alpha-acetate", "CC(=O)OCCCC1=CC(=C(C=C1)O)OC");
     same("1'-Tert-butyl 6A-methyl hexahydro-1H-spiro[cyclopenta[C]pyrrole-4,4'-piperidine]-1',6A-dicarboxylate", "N1CC2(C(C1)C1(CC2)CCN(CC1)C(=O)OC(C)(C)C)C(=O)OC");
 }
+
+#[test]
+fn dioxime_multiplier_and_cas_salt_then_oxime() {
+    same("terephthalaldehyde dioxime", "C(C1=CC=C(C=NO)C=C1)=NO");
+    same("cyclohexane-1,2-dione dioxime", "C1(C(CCCC1)=NO)=NO");
+    same("benzil monoxime", "C1(=CC=CC=C1)C(C(=O)C1=CC=CC=C1)=NO");
+    same("Pyridinium, 1,1'-pentamethylenebis(4-formyl-, diiodide, dioxime", "[N+]1(=CC=C(C=C1)C=NO)CCCCC[N+]1=CC=C(C=C1)C=NO.[I-].[I-]");
+    same("Benzoyl chloride phenylhydrazone", "ClC(=NNc1ccccc1)c1ccccc1");
+}

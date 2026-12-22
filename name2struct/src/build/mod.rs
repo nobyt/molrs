@@ -585,9 +585,22 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             _ => break,
         }
     }
-    // `...ethanimine oxide hexafluorophosphate`: N-oxide の後の陰イオンは別の成分
+    let deriv = |w: &WordAst| matches!(w, WordAst::Class { word: ClassWord::Oxide | ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone, .. });
+    let anion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && def.smiles.contains('-'));
+    // CAS `Pyridinium, ...-, dibromide, oxime`: 陰イオンの後の誘導体の語は母体のもの
+    // (`Benzoyl chloride phenylhydrazone`, `Carbonyl cyanide ...hydrazone` は酸ハロゲン化物の誘導体なのでそのまま)
     if words.len() >= 3
-        && matches!(words[words.len() - 2], WordAst::Class { word: ClassWord::Oxide, .. })
+        && deriv(words[words.len() - 1])
+        && anion(words[words.len() - 2])
+        && matches!(words[words.len() - 3], WordAst::Subst(s) if !s.is_substituent())
+    {
+        let n = words.len();
+        words.swap(n - 1, n - 2);
+    }
+    // `...ethanimine oxide hexafluorophosphate`, `...pyridinium oxime iodide`: 誘導体の語の後の陰イオンは別の成分
+    if words.len() >= 3
+        && deriv(words[words.len() - 2])
+        && (matches!(words[words.len() - 2], WordAst::Class { word: ClassWord::Oxide, .. }) || matches!(words[words.len() - 3], WordAst::Subst(s) if !s.is_substituent()))
         && matches!(words[words.len() - 1], WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && def.smiles.contains('-'))
     {
         let ion = build_part(&words[words.len() - 1..], ctx)?;
@@ -1102,7 +1115,8 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 .partition(|p| !p.locants.is_empty() && p.locants.iter().all(is_el));
             plain.prefixes = early;
             let mut f = build_subst(&plain, ctx)?;
-            let n = head_mult(word, head).unwrap_or(1);
+            // `terephthalaldehyde dioxime`: 語の倍数だけ C=O を置き換える
+            let n = head_mult(word, head).unwrap_or(cmult.max(1));
             carbonyl_derivative(&mut f, word, n)?;
             for pre in &late {
                 let PrefixBody::Subst(sub) = &pre.body else {

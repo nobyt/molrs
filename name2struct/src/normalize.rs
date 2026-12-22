@@ -1023,6 +1023,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("azobis", "diazene-1,2-diylbis", false, true, ""),
         // CAS の付加塩 `Benzamidine, m-chloro-, mononitrate` (塩基 + HNO3)
         ("mononitrate", "nitric acid", false, true, ""),
+        ("monoxime", "oxime", false, true, ""),
+        ("monooxime", "oxime", false, true, ""),
         ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
         ("phosphinidenebis", "phosphanediylbis", false, false, ""),
         ("phosphinidene)di", "phosphanediyl)di", false, false, ""),
