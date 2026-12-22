@@ -510,6 +510,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("cyclohexanesulfonanilide", "cyclohexanesulfonanilid", "C1CCCCC1S(=O)(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("valeranilide", "valeranilid", "CCCCC(=O)Nc1ccccc1", "5 4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     // 慣用名の環・芳香族 (CAS の索引名)
+    // quinuclidine = 1-azabicyclo[2.2.2]octane
+    r("quinuclidine", "quinuclidin", "N12CCC(CC1)CC2", "1 2 3 4 5 6 7 8", sets::OLD),
     RingDef { allow_suffix: false, ..r("succinimide", "succinimid", "O=C1CCC(=O)N1", "- 1 2 3 4 - N", sets::OLD) },
     RingDef { allow_suffix: false, ..r("theophylline", "theophyllin", "Cn1c(=O)n(C)c2nc[nH]c2c1=O", "- 1 2 - 3 - 4 9 8 7 5 6 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("caffeine", "caffein", "Cn1c(=O)n(C)c2ncn(C)c2c1=O", "- 1 2 - 3 - 4 9 8 7 - 5 6 -", sets::OLD) },

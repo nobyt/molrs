@@ -175,6 +175,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
     n = fused_cycloalkene(n);
+    n = cas_open_multiplied(n);
     n = ring_amido(n);
     n = locant_paren_hyphen(n);
     n = vendor_ring_brackets(n);
@@ -429,7 +430,9 @@ fn oline_rings(n: Normalized) -> Normalized {
             };
             // `tetramethylimidazoline`: 前が英字ならハイフンを入れる
             let hy = if cut > 0 && b[cut - 1].is_ascii_alphabetic() { "-" } else { "" };
-            let lit = format!("{hy}{prefix}{base}");
+            // `3-(2-imidazolinyl)`, `2-oxazolinyl` (PubChem): 2-イミダゾリンの 2 位の基 (imidazolin-2-yl)
+            let two_yl = cut + 2 == i && b[i - 2] == b'2' && rest.starts_with("yl") && !rest.starts_with("ylidene") && matches!(stem, "imidazolin" | "oxazolin" | "thiazolin");
+            let lit = if two_yl { format!("{hy}{prefix}{base}-2-") } else { format!("{hy}{prefix}{base}") };
             let pieces = [Piece::Src(0..cut), Piece::Lit(&lit, cut), Piece::Src(i + stem.len()..t.len())];
             return oline_rings(assemble(&n, &pieces));
         }
@@ -1003,6 +1006,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("pentamethylene", "pentane-1,5-diyl", false, false, "di"),
         ("tetramethylene", "butane-1,4-diyl", false, false, "di"),
         ("trimethylene", "propane-1,3-diyl", false, false, "di"),
+        // CAS の三価・二価のつなぎの基
+        ("nitrilotris", "azanetriyltris", false, false, ""),
+        ("nitrilotri", "azanetriyltri", false, false, ""),
+        ("phosphinidynetris", "phosphanetriyltris", false, false, ""),
+        ("methylidynetris", "methanetriyltris", false, false, ""),
+        ("silylidynetris", "silanetriyltris", false, false, ""),
+        ("(2-butynylene)", "(but-2-yne-1,4-diyl)", false, false, ""),
+        ("(2-butenylene)", "(but-2-ene-1,4-diyl)", false, false, ""),
+        ("2-butynylene", "but-2-yne-1,4-diyl", false, false, ""),
+        ("2-butenylene", "but-2-ene-1,4-diyl", false, false, ""),
         ("oxydimethylene", "oxybis(methylene)", false, false, ""),
         ("oxydiethylene", "oxybis(ethylene)", false, false, ""),
         ("thiodimethylene", "thiobis(methylene)", false, false, ""),
@@ -4733,6 +4746,53 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         i = end;
     }
     replace_hits(n, &t, hits)
+}
+
+/// CAS の閉じていない乗法 `Ammonium, (2-butynylene)bis(triethyl-, dichloride`,
+/// `Silane, 1,1'-(1,2-ethanediyl)bis(1,1-dichloro-1-methyl-`: 開いた bis( の中に母体を入れて閉じる
+/// (`(2-butynylene)bis(triethylammonium) dichloride`)。後ろの語は対イオンだけ
+fn cas_open_multiplied(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let parts: Vec<&str> = t.split(", ").collect();
+    if parts.len() < 2 {
+        return n;
+    }
+    let parent = parts[0];
+    let subs = parts[1];
+    if parent.is_empty() || !parent.bytes().all(|c| c.is_ascii_alphabetic()) || !subs.ends_with('-') {
+        return n;
+    }
+    // 閉じていない括弧が 1 つで、その前が bis/tris
+    let mut stack: Vec<usize> = Vec::new();
+    for (k, c) in subs.char_indices() {
+        match c {
+            '(' | '[' => stack.push(k),
+            ')' | ']' if stack.pop().is_none() => return n,
+            _ => {}
+        }
+    }
+    let [open] = stack.as_slice() else { return n };
+    let lo = subs[..*open].to_ascii_lowercase();
+    if !["bis", "tris", "tetrakis"].iter().any(|m| lo.ends_with(m)) {
+        return n;
+    }
+    let rest = &parts[2..];
+    let ion = |w: &str| {
+        let w = w.trim().to_ascii_lowercase();
+        let w = ["di-", "tri-", "tetra-", "di", "tri", "tetra"].iter().find_map(|m| w.strip_prefix(m)).unwrap_or(&w).to_string();
+        w.ends_with("ide") || w.ends_with("ate") && !w.contains(' ')
+    };
+    if !rest.iter().all(|w| ion(w)) {
+        return n;
+    }
+    let close = if subs.as_bytes()[*open] == b'(' { ")" } else { "]" };
+    let mut out = format!("{}{}{}", &subs[..subs.len() - 1], parent.to_ascii_lowercase(), close);
+    for w in rest {
+        out.push(' ');
+        out.push_str(w.trim());
+    }
+    // 写像は全体を 1 つの置き換えにする
+    replace_hits(n, &t, vec![(0, t.len(), out)])
 }
 
 /// `6-chloropyridazine-3-amido`, `[1,1'-biphenyl]-4-amido` (PubChem): 環の名前の後の `-3-amido` は

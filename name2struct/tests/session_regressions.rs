@@ -72,3 +72,11 @@ fn pubchem_spacing_and_hyphen_quirks() {
     same("4,6-bis (1,1-dimethylethyl)phenol", "OC1=CC=C(C=C1C(C)(C)C)C(C)(C)C");
     same("(S)-methyl-2-amino-3-phenylpropanoate", "COC(=O)[C@@H](N)CC1=CC=CC=C1");
 }
+
+#[test]
+fn cas_trivalent_linkers_and_open_multiplication() {
+    same("Ethanol, 2,2',2''-nitrilotris-", "OCCN(CCO)CCO");
+    same("Ammonium, (2-butynylene)bis(triethyl-, dichloride", "CC[N+](CC)(CC)CC#CC[N+](CC)(CC)CC.[Cl-].[Cl-]");
+    same("3-quinuclidinol", "OC1CN2CCC1CC2");
+    same("Quinuclidine, 3-(2-imidazolinyl)-", "C1CN2CCC1C(C2)C1=NCCN1");
+}
