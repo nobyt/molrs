@@ -217,6 +217,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_spiro_added_h(n);
     n = mono_class_word(n);
     n = dihydrogen_phosphite(n);
+    n = mixed_n_locant_ylamine(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
@@ -4253,6 +4254,40 @@ fn comma_hydrate(n: Normalized) -> Normalized {
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
     assemble(&n, &pieces)
+}
+
+/// `N,1-dimethylcyclohexylamine` (置換基 + amine の名前): N と環の位置を混ぜた倍数の接頭語は
+/// `N-methyl-1-methylcyclohexylamine` に分ける (amine の N と置換基の環の位置は別の母体)。
+fn mixed_n_locant_ylamine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let body = lo.split(' ').next().unwrap_or("");
+    if !body.ends_with("ylamine") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    // 先頭か区切りの後の `N,1-di` / `1,N-di`
+    for i in 0..b.len() {
+        if i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[') {
+            continue;
+        }
+        let Some(dash) = lo[i..].find('-').map(|k| i + k) else { break };
+        let locs: Vec<&str> = lo[i..dash].split(',').collect();
+        if locs.len() != 2 || !locs.contains(&"n") || !locs.iter().any(|l| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit())) {
+            continue;
+        }
+        let rest = &lo[dash + 1..];
+        let Some(x) = rest.strip_prefix("di") else { continue };
+        // 単純な置換基 (methyl, ethyl, ...) だけ
+        let Some(name) = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "allyl"].into_iter().find(|w| x.starts_with(w)) else { continue };
+        let tail = dash + 3 + name.len();
+        let l0 = &t[i..i + locs[0].len()];
+        let l1 = &t[i + locs[0].len() + 1..dash];
+        let x0 = &t[dash + 3..tail];
+        let s = format!("{l0}-{x0}-{l1}-{x0}");
+        return assemble(&n, &[Piece::Src(0..i), Piece::Lit(&s, i), Piece::Src(tail..t.len())]);
+    }
+    n
 }
 
 /// `oxetan-2-yl dihydrogen phosphite` = P(OR)(OH)2: `dihydroxy(oxetan-2-yloxy)phosphane` にする。
