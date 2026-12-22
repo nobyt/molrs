@@ -1395,7 +1395,7 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
                 break;
             }
             let a = &f.atoms[i];
-            if matches!(a.elem.as_str(), "N" | "P" | "As" | "S" | "Se") && a.charge == 0 && !targets.contains(&i) {
+            if matches!(a.elem.as_str(), "N" | "P" | "As" | "Sb" | "Bi" | "S" | "Se") && a.charge == 0 && !targets.contains(&i) {
                 targets.push(i);
             }
         }
@@ -1476,7 +1476,7 @@ fn add_oxides(mut comp: Component, mult: u32, locants: &[Locant]) -> R<Component
             if targets.len() == mult as usize {
                 break;
             }
-            if matches!(a.element.as_str(), "N" | "P" | "As" | "S" | "Se") && a.charge == 0 {
+            if matches!(a.element.as_str(), "N" | "P" | "As" | "Sb" | "Bi" | "S" | "Se") && a.charge == 0 {
                 targets.push(i);
             }
         }
@@ -2839,7 +2839,9 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenyl")));
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
         || amino_bracket
-        || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()));
+        // (`2-ethylhexyldichlorosilane`: 単核の母体に 1 以外の番号はないので、番号付きの接頭語は入れ子に)
+        || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()))
+            && s.prefixes.iter().all(|p| p.locants.iter().all(|l| l.text == "1" || !l.text.starts_with(|c: char| c.is_ascii_digit())));
     // `(3,5-dimethylcyclohexyl)(ethyl)imino-λ6-sulfanone`, `(imino)methyl-λ6-sulfanone`: λ 標記の単核の母体で、
     // 書かれたままの読みで中心の原子価がちょうど埋まれば兄弟の並び
     // (O, N の陽イオン・陰イオン `oxidanium`, `azanide` は入れ子のまま)
@@ -3829,7 +3831,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let mut reserved: Vec<usize> = Vec::new();
     // 位置のないケトン (`butanone`, `hexenone`) は鎖の末端でない炭素に置く: 末端の炭素ではアルデヒドになる。
     // 位置付きの接頭語の付く炭素は末端と見なさない (`1-phenylpropenone` = 1-phenylprop-2-en-1-one)
-    let pre_atoms: Vec<usize> = s.prefixes.iter().flat_map(|p| p.locants.iter()).filter_map(|l| atom_at(&f, l).ok()).collect();
+    // (`1,8-dichlorooctanone` は 1,8-dichlorooctan-2-one: ハロゲン・ヘテロ原子の基の付く末端は末端のまま。
+    // そこにケトンを置くと酸ハロゲン化物・エステルになる)
+    let hetero_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.smiles.starts_with("Cl") || !g.smiles.starts_with(['C', 'c', '['])));
+    let pre_atoms: Vec<usize> = s.prefixes.iter().filter(|p| !hetero_group(p)).flat_map(|p| p.locants.iter()).filter_map(|l| atom_at(&f, l).ok()).collect();
     // 位置の決まった不飽和の原子 (`2-pentenone` の 2,3) にはケトンを置けない
     let unsat_atoms: Vec<usize> = unsat
         .iter()
@@ -4250,7 +4255,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 let numeric = pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2);
                 let ylidene = sub_ast.suffixes.len() == 1 && sub_ast.suffixes[0].def.names == ["ylidene"];
                 // `2-butylideneamino`, `2-bicyclo[2.2.1]heptanylideneamino`: ylidene でも同じ
-                let chain_yl = (matches!(sub_ast.parent.kind, ParentKind::Chain(n) if pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2 && k <= n))
+                // (`2-ethylhexyldichlorosilane`: ethan-2-yl は ethyl と同じなので書かない。鎖の後半の位置も同じ)
+                let chain_yl = (matches!(sub_ast.parent.kind, ParentKind::Chain(n) if pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2 && 2 * k <= n + 1))
                     || ylidene && numeric && matches!(sub_ast.parent.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Spiro(_))
                     // `2-adamantylidene(methoxy)methyl`: 保持名の飽和の環
                     || ylidene && numeric && matches!(&sub_ast.parent.kind, ParentKind::Ring(d) if !d.smiles.bytes().any(|c| c.is_ascii_lowercase() || c == b'=')))

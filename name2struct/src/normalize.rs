@@ -3168,7 +3168,13 @@ fn bracketed_ring_locants(n: Normalized) -> Normalized {
 fn phosphine_sulfide(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    for (w, r) in [("phosphine sulfide", "-lambda5-phosphanethione"), ("phosphine selenide", "-lambda5-phosphaneselone")] {
+    for (w, r) in [
+        ("phosphine sulfide", "-lambda5-phosphanethione"),
+        ("phosphine selenide", "-lambda5-phosphaneselone"),
+        ("arsine sulfide", "-lambda5-arsanethione"),
+        ("arsine selenide", "-lambda5-arsaneselone"),
+        ("stibine sulfide", "-lambda5-stibanethione"),
+    ] {
         let Some(i) = lo.find(w) else { continue };
         let j = i + w.len();
         let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || lo.as_bytes()[i - 1] == b')');

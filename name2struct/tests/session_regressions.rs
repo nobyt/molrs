@@ -229,3 +229,14 @@ fn unlocanted_acyl_on_aromatic_amino_acid_goes_to_alpha_n_and_lowercase_fischer(
     same("Isonipecotic acid, N-isobutoxycarbonyl-, pentadecyl ester", "C(C(C)C)OC(=O)N1CCC(C(=O)OCCCCCCCCCCCCCCC)CC1");
     same("L-allylglycine", "C=CC[C@H](N)C(=O)O");
 }
+
+#[test]
+fn stibine_arsine_chalcogenides_terminal_ketone_and_ethan2yl() {
+    same("Stibine oxide, triphenyl-", "C1(=CC=CC=C1)[Sb](C1=CC=CC=C1)(C1=CC=CC=C1)=O");
+    same("Arsine sulfide, dimethylphenyl-", "C[As](C1=CC=CC=C1)(C)=S");
+    same("1,8-Dichlorooctanone", "ClCC(CCCCCCCl)=O");
+    same("1-hydroxypropanone", "OCC(C)=O");
+    same("1-phenylbutanone", "C(CCC)(=O)C1=CC=CC=C1");
+    same("2-Ethylhexyldichlorosilane", "C(C)C(C[SiH](Cl)Cl)CCCC");
+    same("2-Ethylbutylidenephosphane", "C(C)C(C=P)CC");
+}
