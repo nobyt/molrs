@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
     n = comma_hydrate(n);
+    n = strip_solvate(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -204,6 +205,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_thioamide(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = compound_with(n);
     n = sugar_o_locants(n);
     n = steroid_trivial(n);
     n = steroid_ether_word(n);
@@ -799,6 +801,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        // 縮合接頭語の位置番号を括弧なしで書いたもの `6-chloro-1,2,4-triazolo[4,3-b]pyridazine`
+        ("1,2,4-triazolo[", "[1,2,4]triazolo[", false, false, ""),
+        ("1,2,3-triazolo[", "[1,2,3]triazolo[", false, false, ""),
+        ("1,2,4-triazino[", "[1,2,4]triazino[", false, false, ""),
+        ("1,3,4-thiadiazolo[", "[1,3,4]thiadiazolo[", false, false, ""),
+        ("1,3,4-oxadiazolo[", "[1,3,4]oxadiazolo[", false, false, ""),
+        ("1,4-dithiino[", "[1,4]dithiino[", false, false, ""),
+        ("1,3-benzodioxolo[", "[1,3]benzodioxolo[", false, false, ""),
+        ("1,3-dioxolo[", "[1,3]dioxolo[", false, false, ""),
         // 文字化けしたプライム `1,1 inverted exclamation mark-biphenyl` (¡ の文字名)
         (" inverted exclamation marka", "'", false, false, ""),
         (" inverted exclamation mark", "'", false, false, ""),
@@ -4341,6 +4352,33 @@ fn comma_hydrate(n: Normalized) -> Normalized {
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
     assemble(&n, &pieces)
+}
+
+/// `X compound with Y`, CAS `X, compd. with Y (1:1)`: 成分の並び (`X;Y`)。
+fn compound_with(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for pat in [", compd. with ", " compd. with ", ", compound with ", " compound with "] {
+        if let Some(k) = lo.find(pat) {
+            if lo[k + pat.len()..].contains(" with ") {
+                return n;
+            }
+            return assemble(&n, &[Piece::Src(0..k), Piece::Lit(";", k), Piece::Src(k + pat.len()..t.len())]);
+        }
+    }
+    n
+}
+
+/// `X methanol solvate`, `X dimethyl sulfoxide monosolvate`: 溶媒 1 分子との混合物 (`X methanol`) として読む。
+fn strip_solvate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for suf in [" monosolvate", " solvate"] {
+        if lo.ends_with(suf) && lo.len() > suf.len() {
+            return assemble(&n, &[Piece::Src(0..t.len() - suf.len())]);
+        }
+    }
+    n
 }
 
 /// `N,1-dimethylcyclohexylamine` (置換基 + amine の名前): N と環の位置を混ぜた倍数の接頭語は
