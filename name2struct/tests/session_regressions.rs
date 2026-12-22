@@ -126,3 +126,12 @@ fn oxaldehydoyl_and_oxalo() {
     same("N-glyoxyloylglycine", "C(C=O)(=O)NCC(=O)O");
     same("4-oxalocyclohexanecarboxylic acid", "C(=O)(C(=O)O)C1CCC(CC1)C(=O)O");
 }
+
+#[test]
+fn mandelic_caffeic_lanthanides() {
+    same("2,4-Dichloro-6-methylmandelic acid", "ClC1=C(C(C(=O)O)O)C(=CC(=C1)Cl)C");
+    same("caffeic acid phenethyl ester", "C(CC1=CC=CC=C1)OC(\\C=C\\C1=CC(O)=C(O)C=C1)=O");
+    same("ethyl ferulate", "C(\\C=C\\C1=CC(OC)=C(O)C=C1)(=O)OCC");
+    same("Thulium hydroxide", "[OH-].[Tm+3].[OH-].[OH-]");
+    same("1,2-Benzoisothiazol-3-yl methyl ketone", "CC(=O)C1=NSC2=C1C=CC=C2");
+}

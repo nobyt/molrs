@@ -1129,6 +1129,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     // 慣用名の陰イオン (塩の語) など
     ("maleate", "(2Z)-but-2-enedioate", false, true, ""),
     ("fumarate", "(2E)-but-2-enedioate", false, true, ""),
+    ("caffeate", "(2E)-3-(3,4-dihydroxyphenyl)prop-2-enoate", false, true, ""),
+    ("ferulate", "(2E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-enoate", false, true, ""),
     ("citrate", "2-hydroxypropane-1,2,3-tricarboxylate", false, true, ""),
     ("stearate", "octadecanoate", false, true, ""),
     ("palmitate", "hexadecanoate", false, true, ""),
@@ -1491,6 +1493,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `1H-1,3-benzimidazole`: 保持名に要らない複素原子のロカント
         ("1,3-benzimidazol", "benzimidazol", false, false, ""),
         ("benzoisoxazol", "1,2-benzisoxazol", false, true, ""),
+        ("1,2-benzoisothiazol", "1,2-benzisothiazol", false, false, ""),
+        ("1,2-benzoisoxazol", "1,2-benzisoxazol", false, false, ""),
         ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),
         ("benzisoxazol", "1,2-benzisoxazol", false, true, ""),
         ("benzisothiazol", "1,2-benzisothiazol", false, true, ""),
@@ -1778,6 +1782,9 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("palmitoleic anhydride", "(9Z)-hexadec-9-enoic anhydride"),
         ("maleic acid", "(2Z)-but-2-enedioic acid"),
         ("fumaric acid", "(2E)-but-2-enedioic acid"),
+        ("caffeic acid", "(2E)-3-(3,4-dihydroxyphenyl)prop-2-enoic acid"),
+        ("ferulic acid", "(2E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-enoic acid"),
+        ("sinapic acid", "(2E)-3-(4-hydroxy-3,5-dimethoxyphenyl)prop-2-enoic acid"),
         ("citric acid", "2-hydroxypropane-1,2,3-tricarboxylic acid"),
         ("mellitic acid", "benzenehexacarboxylic acid"),
         ("lauric acid", "dodecanoic acid"),
