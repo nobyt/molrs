@@ -3661,7 +3661,8 @@ fn peptides(n: Normalized) -> Normalized {
     let mut i = 0;
     while i < b.len() {
         // `N-acetylalanyl-alanine` の alanyl のように接頭語に続くこともある
-        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') || b[i - 1].is_ascii_lowercase();
+        // `N-(tert-butoxycarbonyl)glycyl-...` の閉じ括弧の後も
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b')' | b']') || b[i - 1].is_ascii_lowercase();
         if !lead {
             i += 1;
             continue;
@@ -3670,6 +3671,8 @@ fn peptides(n: Normalized) -> Normalized {
         let mut pos = i;
         let mut yls: Vec<(String, String)> = Vec::new(); // (記述子, アシル名)
         let mut parent: Option<(String, usize)> = None;
+        // 残基と母体の間の側鎖の接頭語 (`O-benzyl-`) の範囲
+        let mut mid: Option<(usize, usize)> = None;
         loop {
             let (cfg, r) = aa_cfg(&t[pos..]);
             let off = t.len() - r.len();
@@ -3687,15 +3690,41 @@ fn peptides(n: Normalized) -> Normalized {
                 pos = q;
                 continue;
             }
-            if !yls.is_empty() {
-                parent = AA.iter().find_map(|row| {
+            let find_parent = |cfg: char, r: &str| {
+                AA.iter().find_map(|row| {
                     let rr = r.strip_prefix(row.0)?;
                     let tail = ["ic acid", "ate", "amide", "e", ""].iter().find_map(|e| rr.strip_prefix(e))?;
                     tail.chars()
                         .next()
                         .is_none_or(|c| matches!(c, ' ' | ')' | ']' | '}' | ',' | ';'))
                         .then(|| (aa_desc(cfg, row), t.len() - tail.len()))
-                });
+                })
+            };
+            if !yls.is_empty() {
+                parent = find_parent(cfg, r);
+                // `glycyl-O-benzyl-L-tyrosinate`, `alanyl-S-benzyl-L-cysteine`: 母体の側鎖の接頭語を挟む
+                if parent.is_none() {
+                    let el = t[pos..].bytes().take_while(|c| matches!(c, b'O' | b'S' | b'N')).count();
+                    let dg = t[pos + el..].bytes().take_while(|c| c.is_ascii_digit()).count();
+                    if el == 1 && t[pos + el + dg..].starts_with('-') {
+                        let w0 = pos + el + dg + 1;
+                        for (k, _) in t[w0..].match_indices('-') {
+                            let word = &t[w0..w0 + k];
+                            if word.is_empty() || !word.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') {
+                                break;
+                            }
+                            let q2 = w0 + k + 1;
+                            let (cfg2, r2) = aa_cfg(&t[q2..]);
+                            let off2 = t.len() - r2.len();
+                            if let Some(pp) = find_parent(cfg2, &lc[off2..]) {
+                                mid = Some((pos, q2));
+                                parent = Some(pp);
+                                pos = q2;
+                                break;
+                            }
+                        }
+                    }
+                }
             }
             break;
         }
@@ -3740,6 +3769,10 @@ fn peptides(n: Normalized) -> Normalized {
         for (_, y) in yls.iter().skip(1) {
             r.push_str(y);
             r.push(']');
+        }
+        if let Some((m0, m1)) = mid {
+            r.push('-');
+            r.push_str(t[m0..m1].trim_end_matches('-'));
         }
         r.push_str(&parent_text);
         let pieces = [Piece::Src(0..start), Piece::Lit(&r, start), Piece::Src(pend..b.len())];
