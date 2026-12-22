@@ -351,7 +351,9 @@ impl<'a> Parser<'a> {
     /// 置換命名の読みの順位 (小さいほど先に試す)。
     fn subst_rank(&self, s: &SubstAst) -> (usize, usize, i32, usize, usize) {
         let top = s.prefixes.len() as i32;
-        let primary = if single_atom_parent(&s.parent.kind) { -top } else { top };
+        // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
+        // 入れ子 (N-(benzoylmethyl)) で読む
+        let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
         (basic_mult_compound(s) + flat_style_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
     }
 
@@ -2370,6 +2372,38 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+fn acyl_then_alkyl(s: &SubstAst) -> bool {
+    let acyl = |x: &SubstAst| {
+        x.prefixes.is_empty()
+            && match &x.parent.kind {
+                ParentKind::Group(g) => {
+                    let n = g.names[0];
+                    x.suffixes.is_empty() && (n.ends_with("oyl") || matches!(n, "acetyl" | "formyl" | "propionyl" | "butyryl" | "valeryl"))
+                }
+                // `benzoyl`, `acetyl` (酸の基の形)
+                ParentKind::Acid(..) => x.suffixes.is_empty(),
+                _ => x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "oyl",
+            }
+    };
+    let alkyl = |x: &SubstAst| {
+        x.prefixes.is_empty()
+            && match &x.parent.kind {
+                ParentKind::Chain(_) => x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "yl",
+                ParentKind::Group(g) => x.suffixes.is_empty() && matches!(g.names[0], "methyl" | "ethyl"),
+                _ => false,
+            }
+    };
+    // (`N-acetylmethylamine` は methylamine の N-acetyl: アルキルが最後の接頭語なら平らに読む)
+    let n = s.prefixes.len();
+    s.prefixes[..n.saturating_sub(1)].windows(2).any(|w| {
+        !w[0].locants.is_empty()
+            && w[1].locants.is_empty()
+            && w[0].mult == 1
+            && w[1].mult == 1
+            && matches!((&w[0].body, &w[1].body), (PrefixBody::Subst(a), PrefixBody::Subst(b)) if acyl(a) && alkyl(b))
+    })
 }
 
 fn single_atom_parent(k: &ParentKind) -> bool {

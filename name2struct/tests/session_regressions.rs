@@ -37,3 +37,9 @@ fn locant_before_a_nested_prefix_on_a_monosubstituted_cycloalkane() {
     same("2-iodoethoxycyclopropane", "ICCOC1CC1");
     same("1-fluoropropoxycyclohexane", "FC(CC)OC1CCCCC1");
 }
+
+#[test]
+fn acyl_alkyl_prefix_on_an_amine_is_nested() {
+    same("Benzylamine, N-benzoylmethyl-N-(2-chloroethyl)-", "C(C1=CC=CC=C1)(=O)CN(CCCl)CC1=CC=CC=C1");
+    same("N-acetylmethylamine", "CC(=O)NC");
+}
