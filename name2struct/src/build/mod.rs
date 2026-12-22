@@ -2056,7 +2056,9 @@ fn ureido_n(f: &Frag, s: &SubstAst, need: u8) -> Option<usize> {
 }
 
 fn anilino_n(f: &Frag, sub: &Frag) -> Option<usize> {
-    if !matches!(sub.attach.as_slice(), [(p, 1)] if sub.atoms[*p].elem == "C") {
+    // (`4-methyl(phenylsulfonyl)anilino`: スルホニルも N に。OPSIN・PubChem と同じ)
+    let sulfonyl = |p: usize| sub.atoms[p].elem == "S" && sub.neighbors(p).iter().filter(|&&o| sub.atoms[o].elem == "O" && sub.bond_order(p, o) == 2).count() == 2;
+    if !matches!(sub.attach.as_slice(), [(p, 1)] if sub.atoms[*p].elem == "C" || sulfonyl(*p)) {
         return None;
     }
     let &[(a, 1)] = f.attach.as_slice() else { return None };

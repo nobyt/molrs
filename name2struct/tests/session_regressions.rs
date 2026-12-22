@@ -204,3 +204,9 @@ fn unbracketed_hetero_locants_after_fusion_descriptor_benzothiopyrano_amidoxime(
     same("5H-[1]benzothiopyrano[2,3-b]pyridin-5-one", "N1=C2C(=CC=C1)C(C1=CC=CC=C1S2)=O");
     same("benzamidoxime", "C(C1=CC=CC=C1)(=NO)N");
 }
+
+#[test]
+fn unlocanted_sulfonyl_on_anilino_goes_to_n() {
+    same("2-[4-chloro(methylsulfonyl)anilino]acetic acid", "C(C(=O)O)N(C1=CC=C(C=C1)Cl)S(=O)(=O)C");
+    same("2-(4-chloroanilino)acetic acid", "OC(=O)CNc1ccc(Cl)cc1");
+}
