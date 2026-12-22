@@ -344,7 +344,6 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
     // `hexamethylphosphoramide` (HMPA) = phosphoric triamide
     RingDef { allow_suffix: false, ..r("phosphoramide", "phosphoramide", "NP(=O)(N)N", "N - - N' N''", sets::TRADITIONAL) },
-    r("triazene", "triazen", "N=NN", "1 2 3", ALL),
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
     // `[4'-(trifluoromethyl)-4-biphenylyl]thioformamide`: ロカントのない置換基は N に
     RingDef { allow_suffix: false, ..r("thioformamide", "thioformamide", "NC=S", "N 1 -", ALL) },
@@ -460,6 +459,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("chalcone", "chalcon", "O=C(/C=C/c1ccccc1)c1ccccc1", "- - alpha beta 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("bisphenol a", "bisphenol a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol f", "bisphenol f", "C(c1ccc(O)cc1)c1ccc(O)cc1", "- 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
+    // CAS `Glycidamide, 3-chloro-2-aryl-`: 番号はグリシド酸のもの (1 が C=O)
+    RingDef { allow_suffix: false, ..r("glycidamide", "glycidamide", "NC(=O)C1CO1", "N 1 - 2 3 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("glycidol", "glycidol", "OCC1CO1", "- 1 2 3 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pyrogallol", "pyrogallol", "Oc1c(O)c(O)ccc1", "- 1 2 - 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("cumene", "cumene", "CC(C)c1ccccc1", "- - - 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("choline", "choline", "C[N+](C)(C)CCO", "- - - - - - -", sets::NOT_PIN) },

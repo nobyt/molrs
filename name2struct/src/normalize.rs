@@ -801,6 +801,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("o-cresyl", "2-methylphenyl", false, false, ""),
+        ("m-cresyl", "3-methylphenyl", false, false, ""),
+        ("p-cresyl", "4-methylphenyl", false, false, ""),
+        // CAS `5-(3,3-dimethyl-1-triazeno)` = 3,3-dimethyltriazen-1-yl
+        ("-1-triazeno", "triazen-1-yl", false, false, ""),
+        ("(1-triazeno)", "(triazen-1-yl)", false, false, ""),
+        ("triaz-1-en-1-yl", "triazen-1-yl", false, false, ""),
         // 縮合接頭語の位置番号を括弧なしで書いたもの `6-chloro-1,2,4-triazolo[4,3-b]pyridazine`
         ("1,2,4-triazolo[", "[1,2,4]triazolo[", false, false, ""),
         ("1,2,3-triazolo[", "[1,2,3]triazolo[", false, false, ""),
