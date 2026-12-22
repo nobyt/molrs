@@ -70,6 +70,16 @@ fn parse_split_class(name: &str) -> Option<ParseResult> {
     let b = head.as_bytes();
     let mut depth = 0i32;
     for i in 0..b.len() {
+        // `4-Butylphenyl(difluoromethyl) ether`, `Trifluoromethyl(4-phenoxybutyl) ketone`: 末尾までの括弧の基は 2 つ目の基
+        if depth == 0 && matches!(b[i], b'(' | b'[') && i >= 2 && &lc[i - 2..i] == "yl" && closes_at_end(b, i) {
+            let inner = &head[i + 1..head.len() - 1];
+            let split = format!("{} {}{}", &head[..i], inner, cw);
+            if let Ok(mut r) = parse_single(&split) {
+                r.name = name.to_string();
+                r.warnings.push("read a bracketed second group as a separate word".into());
+                return Some(r);
+            }
+        }
         match b[i] {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
@@ -91,6 +101,24 @@ fn parse_split_class(name: &str) -> Option<ParseResult> {
         }
     }
     None
+}
+
+/// `b[open]` の括弧が文字列の最後で閉じる。
+fn closes_at_end(b: &[u8], open: usize) -> bool {
+    let mut depth = 0i32;
+    for (k, &c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return k == b.len() - 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn parse_joined(name: &str) -> Option<ParseResult> {
