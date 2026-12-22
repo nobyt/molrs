@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
+    n = comma_hydrate(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -215,7 +216,6 @@ pub fn normalize(name: &str) -> Normalized {
     n = fusion_hetero_locants(n);
     n = cas_spiro_added_h(n);
     n = mono_class_word(n);
-    n = comma_hydrate(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
