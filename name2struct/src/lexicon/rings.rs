@@ -433,6 +433,8 @@ pub static RINGS: &[RingDef] = &[
         ..r("acetone", "aceton", "CC(=O)C", "1 2 - 3", sets::TRADITIONAL)
     },
     RingDef { allow_suffix: false, ..r("urea", "urea", "NC(=O)N", "N - - N'", ALL) },
+    // nitramide = O2N-NH2 (`N-(3-phenylpropyl)nitramide`, `N-methylnitramide`)
+    RingDef { allow_suffix: false, ..r("nitramide", "nitramide", "N[N+](=O)[O-]", "N - - -", ALL) },
     RingDef { allow_suffix: false, ..r("acetylene", "acetylen", "C#C", "1 2", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "N - N'' N'", ALL) },
     // biguanide: 窒素だけを 1〜5 で数える (metformin = 1,1-dimethylbiguanide, proguanil = 1-aryl-5-isopropyl)

@@ -77,7 +77,13 @@ pub static ACIDS: &[AcidDef] = &[
     a("malic", "malate", "maloyl", None, None, None, "CC(O)CC", &[0, 4], "1 2 - 3 4", TRAD),
     a("tartaric", "tartrate", "tartaroyl", None, None, None, "CC(O)C(O)C", &[0, 5], "1 2 - 3 - 4", TRAD),
     a("glutaric", "glutarate", "glutaryl", Some("glutaramide"), Some("glutaronitrile"), None, "CCCCC", &[0, 4], "1 2 3 4 5", TRAD),
+    // glutaconic = pent-2-enedioic (E/Z を決めない)
+    a("glutaconic", "glutaconate", "glutaconyl", None, None, None, "CC=CCC", &[0, 4], "1 2 3 4 5", TRAD),
     a("adipic", "adipate", "adipoyl", Some("adipamide"), Some("adiponitrile"), None, "CCCCCC", &[0, 5], "1 2 3 4 5 6", TRAD),
+    a("pimelic", "pimelate", "pimeloyl", Some("pimelamide"), Some("pimelonitrile"), None, "CCCCCCC", &[0, 6], "1 2 3 4 5 6 7", TRAD),
+    a("suberic", "suberate", "suberoyl", Some("suberamide"), Some("suberonitrile"), None, "CCCCCCCC", &[0, 7], "1 2 3 4 5 6 7 8", TRAD),
+    a("azelaic", "azelate", "azelaoyl", Some("azelamide"), Some("azelanitrile"), None, "CCCCCCCCC", &[0, 8], "1 2 3 4 5 6 7 8 9", TRAD),
+    a("sebacic", "sebacate", "sebacoyl", Some("sebacamide"), Some("sebaconitrile"), None, "CCCCCCCCCC", &[0, 9], "1 2 3 4 5 6 7 8 9 10", TRAD),
     a("phthalic", "phthalate", "phthaloyl", Some("phthalamide"), Some("phthalonitrile"), Some("phthalaldehyde"), "Cc1c(C)cccc1", &[0, 3], "- 1 2 - 3 4 5 6", NOT_CAS),
     a("terephthalic", "terephthalate", "terephthaloyl", Some("terephthalamide"), Some("terephthalonitrile"), Some("terephthalaldehyde"), "Cc1ccc(C)cc1", &[0, 5], "- 1 2 3 4 - 5 6", NOT_CAS),
     a("isophthalic", "isophthalate", "isophthaloyl", Some("isophthalamide"), Some("isophthalonitrile"), Some("isophthalaldehyde"), "Cc1cc(C)ccc1", &[0, 4], "- 1 2 3 - 4 5 6", NOT_CAS),

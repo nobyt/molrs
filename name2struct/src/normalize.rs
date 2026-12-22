@@ -175,6 +175,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = glued_locants(n);
     n = yl_dithio(n);
     n = cas_added_h_yl(n);
+    n = pinacol_boronate(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -981,6 +982,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("biphenyl-3-oxy", "biphenyl-3-yloxy", false, false, ""),
         ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
         ("-deutero", "-deuterio", false, false, ""),
+        // `chloroacetic-trifluoroacetic anhydride` = 混合酸無水物
+        ("ic-trifluoroacetic anhydride", "ic trifluoroacetic anhydride", false, false, ""),
+        ("ic-acetic anhydride", "ic acetic anhydride", false, false, ""),
+        ("ic-formic anhydride", "ic formic anhydride", false, false, ""),
         // 慣用のケトン (PubChem/OPSIN と同じ位置)
         ("isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
         ("quinolone", "quinolin-2(1H)-one", false, false, ""),
@@ -3333,6 +3338,33 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         last = *en;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// `phenylboronic acid pinacol ester`, `imidazole-4-boronic acid pinacol ester`
+/// = 2-(...)-4,4,5,5-tetramethyl-1,3,2-dioxaborolane
+fn pinacol_boronate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(stem) = lo.strip_suffix("boronic acid pinacol ester").or_else(|| lo.strip_suffix("boronic acid, pinacol ester")) else { return n };
+    if stem.is_empty() || stem.contains(' ') {
+        return n;
+    }
+    // 基の名前: `...phenyl` はそのまま、`...imidazole-4-` は `...imidazol-4-yl`
+    let mut pieces = vec![Piece::Lit("2-[", 0)];
+    if stem.ends_with("yl") {
+        pieces.push(Piece::Src(0..stem.len()));
+    } else if let Some(s2) = stem.strip_suffix('-') {
+        let Some(h) = s2.rfind('-') else { return n };
+        let ring = &s2[..h];
+        let cut = if ring.ends_with('e') { h - 1 } else { h };
+        pieces.push(Piece::Src(0..cut));
+        pieces.push(Piece::Src(h..s2.len()));
+        pieces.push(Piece::Lit("-yl", s2.len()));
+    } else {
+        return n;
+    }
+    pieces.push(Piece::Lit("]-4,4,5,5-tetramethyl-1,3,2-dioxaborolane", t.len()));
     assemble(&n, &pieces)
 }
 
