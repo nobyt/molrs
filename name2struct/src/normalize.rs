@@ -229,6 +229,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = phosphine_sulfide(n);
     n = leading_rotation(n);
     n = omp_locants(n);
+    n = three_letter_peptide(n);
     n = peptides(n);
     n = amino_acid_config(n);
     n = bi_brackets(n);
@@ -3355,6 +3356,84 @@ fn aa_desc(cfg: char, row: &(&str, &str, &str)) -> String {
     if d.is_empty() { String::new() } else { format!("({d})-") }
 }
 
+/// 3 文字略号のペプチド `H-Ser-Met-Val-Tyr-OH`, `H-DL-Val-DL-Leu-OH`, `H-Val-Arg-Lys-Gly-Tyr-NH2` を
+/// `L-seryl-L-methionyl-L-valyl-L-tyrosine` にする (略号だけなら L、`DL-`・`xi` は立体なし)。
+fn three_letter_peptide(n: Normalized) -> Normalized {
+    const CODES: &[(&str, &str, &str)] = &[
+        ("Ala", "alanyl", "alanine"),
+        ("Arg", "arginyl", "arginine"),
+        ("Asn", "asparaginyl", "asparagine"),
+        ("Asp", "", "aspartic acid"),
+        ("Cys", "cysteinyl", "cysteine"),
+        ("Gln", "glutaminyl", "glutamine"),
+        ("Glu", "", "glutamic acid"),
+        ("Gly", "glycyl", "glycine"),
+        ("His", "histidyl", "histidine"),
+        ("Ile", "isoleucyl", "isoleucine"),
+        ("Leu", "leucyl", "leucine"),
+        ("Lys", "lysyl", "lysine"),
+        ("Met", "methionyl", "methionine"),
+        ("Phe", "phenylalanyl", "phenylalanine"),
+        ("Pro", "prolyl", "proline"),
+        ("Ser", "seryl", "serine"),
+        ("Thr", "threonyl", "threonine"),
+        ("Trp", "tryptophyl", "tryptophan"),
+        ("Tyr", "tyrosyl", "tyrosine"),
+        ("Val", "valyl", "valine"),
+    ];
+    let t = n.text.clone();
+    let Some(body) = t.strip_prefix("H-") else { return n };
+    let (body, amide) = if let Some(b) = body.strip_suffix("-OH") {
+        (b, false)
+    } else if let Some(b) = body.strip_suffix("-NH2") {
+        (b, true)
+    } else {
+        return n;
+    };
+    let toks: Vec<&str> = body.split('-').collect();
+    let mut res: Vec<(&str, &str, &str)> = Vec::new(); // (配置, yl, 母体)
+    let mut cfg = "L-";
+    for tok in toks {
+        match tok {
+            "D" => cfg = "D-",
+            "L" => cfg = "L-",
+            "DL" => cfg = "DL-",
+            _ => {
+                let (c, code) = match tok.strip_prefix("xi") {
+                    Some(x) => ("DL-", x),
+                    None => (cfg, tok),
+                };
+                let Some(&(_, yl, parent)) = CODES.iter().find(|r| r.0 == code) else { return n };
+                res.push((if code == "Gly" { "" } else { c }, yl, parent));
+                cfg = "L-";
+            }
+        }
+    }
+    if res.len() < 2 || cfg != "L-" {
+        return n;
+    }
+    let mut out = String::new();
+    for (k, &(c, yl, parent)) in res.iter().enumerate() {
+        out.push_str(c);
+        if k + 1 < res.len() {
+            if yl.is_empty() {
+                return n;
+            }
+            out.push_str(yl);
+            out.push('-');
+        } else if amide {
+            if parent.ends_with(" acid") {
+                return n;
+            }
+            out.push_str(parent.trim_end_matches('e'));
+            out.push_str("amide");
+        } else {
+            out.push_str(parent);
+        }
+    }
+    assemble(&n, &[Piece::Lit(&out, 0)])
+}
+
 /// ペプチド `L-alanyl-L-alanine`, `glycylglycine` を入れ子の N-アシルに直す:
 /// `(2S)-N-[(2S)-alanyl]alanine`。
 fn peptides(n: Normalized) -> Normalized {
@@ -3429,11 +3508,13 @@ fn peptides(n: Normalized) -> Normalized {
             r.to_string()
         };
         let mut r = pdesc;
-        for (d, _) in yls.iter().skip(1).rev() {
-            r.push_str("N-[");
+        // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
+        let outer = if parent_text.to_ascii_lowercase().ends_with("amide") { "N2-[" } else { "N-[" };
+        for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
+            r.push_str(if k == 0 { outer } else { "N-[" });
             r.push_str(d);
         }
-        r.push_str("N-[");
+        r.push_str(if yls.len() == 1 { outer } else { "N-[" });
         r.push_str(&yls[0].0);
         r.push_str(&t[start..i]);
         r.push_str(&yls[0].1);
