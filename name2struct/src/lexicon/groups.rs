@@ -152,6 +152,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["hydrazinyl"], "NN", Some("N N'"), sets::MODERN, Spelling),
     g(&["hydrazino"], "NN", Some("N N'"), sets::OLD, Spelling),
     g(&["ureido"], "NC(=O)N", Some("N - - N'"), OLD_GIN, Retained),
+    g(&["thioureido"], "NC(=S)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["guanidino"], "NC(=N)N", None, OLD_GIN, Retained),
     g(&["oxido"], "[O-]", None, ALL, Plain),
     g(&["sulfido"], "[S-]", None, ALL, Plain),

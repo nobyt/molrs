@@ -14,9 +14,10 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 10406;
-/// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物) など。
-const MAX_WRONG: usize = 214;
+const MIN_OK: usize = 10409;
+/// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物)、
+/// `...thiopheno[2,3-d]pyrimi din-4-ol` (参照は別の位置の置換基) など。
+const MAX_WRONG: usize = 215;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
 /// 同位体層だけが違うときは molrs の正準 SMILES で比べる。

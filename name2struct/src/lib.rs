@@ -49,7 +49,44 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
-    parse_mixture(name).ok_or(err)
+    // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
+    // 空白を 1 つ詰めて読めればそれ
+    if let Some(r) = parse_mixture(name) {
+        return Ok(r);
+    }
+    parse_joined(name).ok_or(err)
+}
+
+fn parse_joined(name: &str) -> Option<ParseResult> {
+    let spaces: Vec<usize> = name.match_indices(' ').map(|(i, _)| i).collect();
+    if spaces.is_empty() || spaces.len() > 8 || name.contains(';') || name.contains(", ") {
+        return None;
+    }
+    for &i in &spaces {
+        let (a, b) = (&name[..i], &name[i + 1..]);
+        // 語の頭が小文字か数字 (`carboxylic acid`, `anthracene`) で、前の語が完結した名前の終わりでないもの
+        if !b.starts_with(|c: char| c.is_ascii_lowercase()) {
+            continue;
+        }
+        // 官能種類命名の語 (`methyl ketone`, `ethyl ether`) を含む名前は詰めない
+        const CLASS: &[&str] = &["ether", "ketone", "alcohol", "ester", "anhydride", "sulfide", "sulfone", "sulfoxide", "oxime", "hydrazone", "glycolate", "amine", "ate"];
+        let lc = name.to_ascii_lowercase();
+        if lc.split(' ').skip(1).any(|w| CLASS.iter().any(|c| w == *c || *c == "ate" && w.ends_with("ate") && !w.starts_with("carbox"))) {
+            continue;
+        }
+        // 前の語が接頭語だけ (`dinitro`, `hydroxyimino`, `phenoxybutoxy`) なら位置が書かれていないので詰めない
+        let last_a = a.rsplit(' ').next().unwrap_or(a).to_ascii_lowercase();
+        if !last_a.contains(|c: char| c.is_ascii_digit()) && ["o", "oxy", "yl", "ino"].iter().any(|x| last_a.ends_with(x)) {
+            continue;
+        }
+        let joined = format!("{a}{b}");
+        if let Ok(mut r) = parse_single(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("read with a space removed".into());
+            return Some(r);
+        }
+    }
+    None
 }
 
 /// 空白で区切った語を、それぞれ単独で読める化合物名のまとまりに分ける (まとまりの少ない順)。
