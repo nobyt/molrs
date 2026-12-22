@@ -1977,7 +1977,14 @@ fn amide_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
 
 /// `(3-chlorophenyl)ureido`, `phenylureido`: ロカントのない基は末端の N' (3 位) に (OPSIN・PubChem と同じ)。
 fn ureido_n(f: &Frag, s: &SubstAst, need: u8) -> Option<usize> {
-    if !matches!(&s.parent.kind, ParentKind::Group(d) if d.names[0] == "ureido") {
+    // `phenylhydrazinyl`, `dimethylhydrazinyl` も先の N' から (OPSIN・PubChem と同じ)
+    // (`hydrazinyl` は hydrazine + yl と読むので 2 位)
+    let hyd = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "hydrazine") && s.is_substituent() && f.attach.len() == 1 && f.atoms[f.attach[0].0].label == "1";
+    if hyd {
+        let n = f.find_label("2")?;
+        return (f.free_valence_strict(n) >= need).then_some(n);
+    }
+    if !matches!(&s.parent.kind, ParentKind::Group(d) if matches!(d.names[0], "ureido" | "hydrazinyl" | "hydrazino")) {
         return None;
     }
     let n = f.find_label("N'")?;
