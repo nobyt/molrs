@@ -45,7 +45,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["phosphoryl"], "P=O", &[(0, 1), (0, 1), (0, 1)]),
     GroupDef { labels: Some("C N"), ..gn(&["carbonimidoyl"], "C=N", &[(0, 1), (0, 1)]) },
     gn(&["phosphorothioyl", "thiophosphoryl"], "P=S", &[(0, 1), (0, 1), (0, 1)]),
-    gn(&["carbonothioyl", "thiocarbonyl"], "C=S", &[(0, 1), (0, 1)]),
+    gn(&["carbonothioyl", "thiocarbonyl", "carbothioyl"], "C=S", &[(0, 1), (0, 1)]),
     gn(&["phosphorus"], "P", &[(0, 1), (0, 1), (0, 1)]),
     gn(&["carbon"], "C", &[(0, 1), (0, 1), (0, 1), (0, 1)]),
     gn(&["boron"], "B", &[(0, 1), (0, 1), (0, 1)]),

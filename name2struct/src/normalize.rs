@@ -174,6 +174,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = spelling_variants(n);
     n = glued_locants(n);
     n = yl_dithio(n);
+    n = cas_added_h_yl(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -979,6 +980,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("biphenyl-4-oxy", "biphenyl-4-yloxy", false, false, ""),
         ("biphenyl-3-oxy", "biphenyl-3-yloxy", false, false, ""),
         ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
+        ("-deutero", "-deuterio", false, false, ""),
         // 慣用のケトン (PubChem/OPSIN と同じ位置)
         ("isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
         ("quinolone", "quinolin-2(1H)-one", false, false, ""),
@@ -3276,6 +3278,65 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..*st));
         pieces.push(Piece::Lit(&lits[k].0, *st));
         last = *en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の `3,4-dihydro-1(2H)-quinolinyl` = `3,4-dihydro-2H-quinolin-1-yl` (付加水素付きの環の基)。
+fn cas_added_h_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    // (ロカントの始め, 付加水素, 語幹の始め, 語幹の終わり, ロカント)
+    let mut edits: Vec<(usize, String, usize, usize, String)> = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j < b.len() && b[j].is_ascii_lowercase() && b.get(j + 1) == Some(&b'(') {
+            j += 1;
+        }
+        let Some(rest) = t[j..].strip_prefix('(') else {
+            i = j.max(i + 1);
+            continue;
+        };
+        let Some(close) = rest.find(')') else { break };
+        let h = &rest[..close];
+        let hok = h.len() >= 2 && h.len() <= 4 && h.ends_with('H') && h[..h.len() - 1].bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+        let ws = j + 1 + close + 1;
+        if !hok || b.get(ws) != Some(&b'-') {
+            i = j + 1;
+            continue;
+        }
+        let ws = ws + 1;
+        let wl = t[ws..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let w = &t[ws..ws + wl];
+        // `quinolinyl`, `naphthalenylcarbonyl`: 語幹は in/en/ol で終わり、その後ろが yl
+        let cut = w.find("yl").filter(|&k| k >= 4 && ["in", "en", "ol"].iter().any(|e| w[..k].ends_with(e)) && !["carbon", "sulfon", "acet"].iter().any(|x| w[..k].contains(x)));
+        let Some(k) = cut else {
+            i = j + 1;
+            continue;
+        };
+        edits.push((i, h.to_string() + "-", ws, ws + k, format!("-{}-", &t[i..j])));
+        i = ws + k;
+    }
+    if edits.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for e in &edits {
+        pieces.push(Piece::Src(last..e.0));
+        pieces.push(Piece::Lit(&e.1, e.0));
+        pieces.push(Piece::Src(e.2..e.3));
+        pieces.push(Piece::Lit(&e.4, e.3));
+        last = e.3;
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)
