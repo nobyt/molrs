@@ -495,6 +495,17 @@ pub static RINGS: &[RingDef] = &[
     // 慣用名の環・芳香族 (CAS の索引名)
     RingDef { allow_suffix: false, ..r("succinimide", "succinimid", "O=C1CCC(=O)N1", "- 1 2 3 4 - N", sets::OLD) },
     RingDef { allow_suffix: false, ..r("theophylline", "theophyllin", "Cn1c(=O)n(C)c2nc[nH]c2c1=O", "- 1 2 - 3 - 4 9 8 7 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("caffeine", "caffein", "Cn1c(=O)n(C)c2ncn(C)c2c1=O", "- 1 2 - 3 - 4 9 8 7 - 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("theobromine", "theobromin", "[nH]1c(=O)n(C)c2ncn(C)c2c1=O", "1 2 - 3 - 4 9 8 7 - 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("xanthine", "xanthin", "N1C(=O)NC2=C(C1=O)NC=N2", "1 2 - 3 4 5 6 - 7 8 9", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("hypoxanthine", "hypoxanthin", "N1C=NC2=C(C1=O)NC=N2", "1 2 3 4 5 6 - 7 8 9", sets::OLD) },
+    // carbostyril = quinolin-2(1H)-one
+    RingDef { allow_suffix: false, ..r("carbostyril", "carbostyril", "[nH]1c(=O)ccc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("biuret", "biuret", "NC(=O)NC(=O)N", "1 2 - 3 4 - 5", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("benzil", "benzil", "C(=O)(c1ccccc1)C(=O)c1ccccc1", "- - 1 2 3 4 5 6 - - 1' 2' 3' 4' 5' 6'", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("acetoacetamide", "acetoacetamid", "CC(=O)CC(=O)N", "4 3 - 2 1 - N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("isonipecotamide", "isonipecotamid", "NC(=O)C1CCNCC1", "N - - 4 3 2 1 6 5", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("nipecotamide", "nipecotamid", "NC(=O)C1CNCCC1", "N - - 3 2 1 6 5 4", sets::OLD) },
     RingDef { allow_suffix: false, ..r("rhodanine", "rhodanin", "S=C1NC(=O)CS1", "- 2 3 4 - 5 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("benzhydrol", "benzhydrol", "OC(c1ccccc1)c1ccccc1", "- alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("phenetole", "phenetol", "CCOc1ccccc1", "beta alpha - 1 2 3 4 5 6", sets::OLD) },
