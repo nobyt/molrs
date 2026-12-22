@@ -190,3 +190,9 @@ fn dioxime_multiplier_and_cas_salt_then_oxime() {
     same("Pyridinium, 1,1'-pentamethylenebis(4-formyl-, diiodide, dioxime", "[N+]1(=CC=C(C=C1)C=NO)CCCCC[N+]1=CC=C(C=C1)C=NO.[I-].[I-]");
     same("Benzoyl chloride phenylhydrazone", "ClC(=NNc1ccccc1)c1ccccc1");
 }
+
+#[test]
+fn element_locant_on_a_multiplied_prefix_belongs_to_the_nested_acyl() {
+    same("N-pentadecafluorooctanoylglycine", "OC(=O)CNC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F");
+    same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
+}
