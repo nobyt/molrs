@@ -878,6 +878,24 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             target.attach_sub(site, yl)?;
         }
+        // `methyl isophthalate`, `isophthalic acid monomethyl ester`: 対イオンがなければ残りの酸の位置は H (OPSIN・PubChem と同じ)
+        if rest.is_empty() && out.is_empty() && !free.is_empty() {
+            let total: i32 = target.atoms.iter().map(|a| a.charge as i32).sum();
+            // カルボン酸 C(=O)[O-] だけ (炭酸・硫酸・リン酸のモノエステルは PubChem では陰イオンのまま)
+            let carboxylate = |i: usize| {
+                target.atoms[i].elem == "O"
+                    && target.neighbors(i).first().is_some_and(|&c| {
+                        target.atoms[c].elem == "C"
+                            && target.neighbors(c).iter().filter(|&&x| target.atoms[x].elem == "O").count() == 2
+                            && target.neighbors(c).iter().any(|&x| target.atoms[x].elem == "O" && target.bond_order(c, x) == 2)
+                    })
+            };
+            if total == -(free.len() as i32) && free.iter().all(|&i| carboxylate(i)) {
+                for &i in &free {
+                    target.atoms[i].charge += 1;
+                }
+            }
+        }
         let comp = finish(target, &span_all, ctx)?;
         out.push(piece(comp, 1, false));
         for (w, f) in rest {

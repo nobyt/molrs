@@ -216,6 +216,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = fusion_hetero_locants(n);
     n = cas_spiro_added_h(n);
     n = mono_class_word(n);
+    n = dihydrogen_phosphite(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
@@ -4198,6 +4199,18 @@ fn comma_hydrate(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// `oxetan-2-yl dihydrogen phosphite` = P(OR)(OH)2: `dihydroxy(oxetan-2-yloxy)phosphane` にする。
+fn dihydrogen_phosphite(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(w) = lo.strip_suffix(" dihydrogen phosphite") else { return n };
+    if w.contains(' ') || !w.ends_with("yl") || w.ends_with("diyl") {
+        return n;
+    }
+    let pieces = [Piece::Lit("dihydroxy(", 0), Piece::Src(0..w.len()), Piece::Lit("oxy)phosphane", w.len())];
     assemble(&n, &pieces)
 }
 
