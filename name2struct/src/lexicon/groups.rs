@@ -232,6 +232,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["methallyl"], "CC(C)=C", None, sets::TRADITIONAL, Retained),
     g(&["farnesyl"], "CC=C(C)CCC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["geranyl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
+    // 立体 (Z) は normalize で `[(Z)-neryl]` として付ける
+    g(&["neryl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["piperonyl"], "Cc1ccc2OCOc2c1", None, sets::TRADITIONAL, Retained),
     g(&["glycidyl"], "CC1CO1", None, sets::TRADITIONAL, Retained),
     g(&["glycidyloxy", "glycidoxy"], "OCC1CO1", None, sets::TRADITIONAL, Retained),

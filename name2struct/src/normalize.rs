@@ -171,6 +171,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = elem_locant_paren(n);
     n = alkyl_phenyl_silyl(n);
     n = n_alkyl_acylamino(n);
+    n = trivial_double_bond_config(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4624,6 +4625,31 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// 慣用名に含まれる二重結合の配置 (OPSIN・PubChem と同じ): `geranyl` = (E), `neryl` = (Z)。
+/// 名前に E/Z の記述子がもうあれば付けない (`chalcone` は PubChem では立体なしが多いので付けない)。
+fn trivial_double_bond_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let has_ez = ["(e)", "(z)", "e)-", "z)-", "e,", "z,", "trans", "cis"].iter().any(|x| lo.contains(x));
+    if has_ez {
+        return n;
+    }
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (name, d) in [("geranyl", "E"), ("neryl", "Z")] {
+        for (k, _) in lo.match_indices(name) {
+            let before = &lo[..k];
+            let after = &lo[k + name.len()..];
+            // `geranylgeranyl` は別 (立体の付け方が違う)
+            if before.ends_with("geranyl") || after.starts_with("geranyl") || before.ends_with(|c: char| c.is_ascii_lowercase() && name == "neryl") {
+                continue;
+            }
+            hits.push((k, k + name.len(), format!("[({d})-{}]", &t[k..k + name.len()])));
+        }
+    }
+    hits.sort_by_key(|h| h.0);
     replace_hits(n, &t, hits)
 }
 
