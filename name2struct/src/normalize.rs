@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = steroid_trivial(n);
     n = steroid_ether_word(n);
     n = flavonoid_ether_word(n);
+    n = glycerol_o_locants(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -1014,6 +1015,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
+        ("palmitoyl", "hexadecanoyl", false, false, ""),
+        ("stearoyl", "octadecanoyl", false, false, ""),
+        ("myristoyl", "tetradecanoyl", false, false, ""),
+        ("lauroyl", "dodecanoyl", false, false, ""),
+        ("oleoyl", "((9Z)-octadec-9-enoyl)", false, false, ""),
+        ("1-phenylglycerol", "1-phenylpropane-1,2,3-triol", false, false, ""),
         ("anonitrile", "anenitrile", false, false, ""),
         ("dicarbomethoxy", "bis(methoxycarbonyl)", false, false, ""),
         ("dicarboethoxy", "bis(ethoxycarbonyl)", false, false, ""),
@@ -1418,6 +1425,8 @@ fn trivial_phrases(n: Normalized) -> Normalized {
     while i < lo.len() {
         let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
         let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
+        // `1-((9Z)-octadec-9-enoyl)glycerol`: 括弧の後の glycerol は接頭語の付く母体 (O の位置)
+        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && matches!(lo.as_bytes()[i - 1], b')' | b']')));
         if let Some((f, r)) = hit {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(r, i));
@@ -3873,6 +3882,36 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     }
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// 接頭語の付く glycerol の O ロカント `1-O-hexadecylglycerol` → `1-hexadecylglycerol`
+/// (glycerol の 1, 2, 3 は O の位置)。
+fn glycerol_o_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut start = 0;
+    for (w_end, _) in lc.match_indices("glycerol") {
+        let end = w_end + "glycerol".len();
+        if w_end == 0 || !lc.as_bytes()[w_end - 1].is_ascii_alphabetic() || lc[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        let ws = lc[..w_end].rfind(' ').map_or(0, |i| i + 1).max(start);
+        let b = t.as_bytes();
+        for i in ws + 1..w_end.saturating_sub(2) {
+            if b[i] == b'-' && b[i + 1] == b'O' && b[i + 2] == b'-' && b[i - 1].is_ascii_digit() {
+                pieces.push(Piece::Src(last..i + 1));
+                last = i + 3;
+            }
+        }
+        start = end;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
