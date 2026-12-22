@@ -1764,6 +1764,14 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     };
     // 直接 (アミン) か、1 原子おいて (カルボキサミド) 付いたもの
     let n1 = f.neighbors(host);
+    // `ethene-1,1-diamine` の `1-N'`: 同じ原子に N と N' が直接付く
+    let exact = if primed { format!("{el}'") } else { el.to_string() };
+    let gem: Vec<usize> = n1.iter().copied().filter(|&b| f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el).collect();
+    if gem.len() >= 2 {
+        if let Some(&b) = gem.iter().find(|&&b| f.atoms[b].label == exact) {
+            return Some(b);
+        }
+    }
     let n = n1.iter().copied().find(|&b| hit(b)).or_else(|| {
         n1.iter().filter(|&&m| f.atoms[m].label.is_empty() || f.atoms[m].scope != 0).flat_map(|&m| f.neighbors(m)).find(|&b| b != host && hit(b))
     })?;

@@ -3119,6 +3119,30 @@ fn cas_thio_urea(n: Normalized) -> Normalized {
             return cas_thio_urea(assemble(&n, &[Piece::Src(0..s0), Piece::Lit(to, s0), Piece::Src(k + from.len()..t.len())]));
         }
     }
+    // `1-ethyl-2-thio-1-(o-tolyl)urea` (CAS の倒置を戻したもの): 2-thio- が途中にある
+    for (tail, to) in [("pseudourea", "isothiourea"), ("urea", "thiourea")] {
+        if !lo.ends_with(tail) || lo.ends_with(&format!("thio{tail}")) {
+            continue;
+        }
+        let e = t.len() - tail.len();
+        let b = lo.as_bytes();
+        let mut depth = 0i32;
+        let mut hit = None;
+        for i in 0..e {
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 && lo[i..].starts_with("2-thio-") && (i == 0 || b[i - 1] == b'-') && i + 7 <= e {
+                hit = Some(i);
+                break;
+            }
+        }
+        if let Some(i) = hit {
+            return assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 7..e), Piece::Lit(to, e)]);
+        }
+    }
     n
 }
 
