@@ -1012,6 +1012,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
+        ("arachidic acid", "icosanoic acid", false, false, ""),
+        ("arachidate", "icosanoate", false, false, ""),
+        ("behenic acid", "docosanoic acid", false, false, ""),
+        ("behenate", "docosanoate", false, false, ""),
+        ("lignoceric acid", "tetracosanoic acid", false, false, ""),
+        ("cerotic acid", "hexacosanoic acid", false, false, ""),
         // NIST `3-Fluorobenzoic acid, 2-biphenyl ester` = biphenyl-2-yl ester
         (", 2-biphenyl ", ", biphenyl-2-yl ", false, false, ""),
         (", 3-biphenyl ", ", biphenyl-3-yl ", false, false, ""),

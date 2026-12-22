@@ -743,6 +743,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             WordAst::Class { .. } => return Err(BuildError::Syntax("misplaced class word".into())),
         }
     }
+    // `Amino betaine`: 双性イオン (全体で中性) の O- を amino のエステルにしない (2-アミノ体の書き方)
+    if yls.len() == 1 && yls[0].0.atoms.len() == 1 && yls[0].0.atoms[0].elem == "N" && rest.iter().all(|(_, t)| t.atoms.iter().map(|a| a.charge as i32).sum::<i32>() == 0 && t.atoms.iter().any(|a| a.charge > 0)) && !rest.is_empty() {
+        return Err(BuildError::Semantic("ester of a zwitterion".into()));
+    }
     for _ in &acid_h {
         sites_wanted.push(None);
         yls.push((Frag::default(), span_all.clone()));
@@ -1558,7 +1562,8 @@ fn label_key(l: &str) -> (u32, String) {
 /// 既定位置の候補の順 (主母体のロカント順 → ロカントのない主母体原子)。
 fn default_order(f: &Frag) -> Vec<usize> {
     let mut lab: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
-    lab.sort_by_key(|&i| label_key(&f.atoms[i].label));
+    // ' のない番号を先に (`nitrosoantipyrine` は 4 位。フェニルの 2' でなく)
+    lab.sort_by_key(|&i| (f.atoms[i].label.contains('\''), label_key(&f.atoms[i].label)));
     lab.extend((0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].label.is_empty()));
     lab
 }

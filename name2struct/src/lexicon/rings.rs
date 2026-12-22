@@ -434,6 +434,13 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("isourea", "isourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
+    // 慣用名 (CAS の索引名・業者名)
+    RingDef { allow_suffix: true, ..r("antipyrine", "antipyrin", "CC1=CC(=O)N(c2ccccc2)N1C", "- 5 4 3 - 2 1' 2' 3' 4' 5' 6' 1 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("isoalloxazine", "isoalloxazin", "O=C1NC(=O)C2=Nc3ccccc3NC2=N1", "- 2 3 4 - 4a 5 5a 6 7 8 9 9a 10 10a 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("linalool", "linalool", "C=CC(C)(O)CCC=C(C)C", "1 2 3 - - 4 5 6 7 8 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("betaine", "betain", "C[N+](C)(C)CC(=O)[O-]", "- N - - 2 1 - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("taurine", "taurin", "NCCS(=O)(=O)O", "N 2 1 - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("formonitrile", "formonitril", "C#N", "1 N", sets::IUPAC2013) },
     // -amic acid: 一方のカルボキシ基がアミド (`N-phenylsuccinamic acid`)
     RingDef { allow_suffix: false, ..r("oxamic acid", "oxamic acid", "OC(=O)C(=O)N", "- 1 - 2 - N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("malonamic acid", "malonamic acid", "OC(=O)CC(=O)N", "- 1 - 2 3 - N", sets::NOT_PIN) },
