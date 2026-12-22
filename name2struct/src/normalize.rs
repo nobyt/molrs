@@ -214,6 +214,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = added_h_gap(n);
     n = mono_class_word(n);
     n = hyphen_ester_alkyl(n);
+    n = primed_locant_hyphen(n);
+    n = n_locant_aryl(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -1055,6 +1057,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("propiononitrile", "propionitrile", false, false, ""),
         // `imidazole-2-carboxylicacid` (空白の抜け)
         ("carboxylicacid", "carboxylic acid", false, false, ""),
+        ("bipyrid-", "bipyridin-", false, false, ""),
+        ("spirobiindane", "spirobi[indane]", false, false, ""),
+        ("-tertiary-butyl", "-tert-butyl", false, false, ""),
+        ("tertiary-butyl", "tert-butyl", false, true, ""),
         // CAS の 2 価の基
         ("vinylene", "ethene-1,2-diyl", false, false, ""),
         ("silylene", "silanediyl", false, false, ""),
@@ -2348,8 +2354,12 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
     let mut last = 0;
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'[' || b[i] == b'(' {
-            let close = if b[i] == b'[' { ']' } else { ')' };
+        if b[i] == b'[' || b[i] == b'(' || b[i] == b'{' {
+            let close = match b[i] {
+                b'[' => ']',
+                b'{' => '}',
+                _ => ')',
+            };
             let mut j = i + 1;
             while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',' || b[j] == b'\'') {
                 j += 1;
@@ -2360,8 +2370,10 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
                     let inner = &t[j + 1..k];
                     let after = t[k + 1..].chars().next();
                     // `(1,4'-bipiperidin-1'-yl)` は置換基の括弧なので外さない
-                    let plain = close == ']' || !inner.contains('-');
-                    if plain && !inner.contains(['[', '(', ' ']) && matches!(after, None | Some('-' | ' ' | ',' | ')')) {
+                    let plain = close != ')' || !inner.contains('-');
+                    // `[1,1'-Biphenyl]2-yl`: 閉じ括弧の直後のロカントの前にハイフンを入れる
+                    let digit_after = close != ')' && after.is_some_and(|c| c.is_ascii_digit());
+                    if plain && !inner.contains(['[', '(', ' ']) && (matches!(after, None | Some('-' | ' ' | ',' | ')')) || digit_after) {
                         pieces.push(Piece::Src(last..i));
                         // `dimethoxy[1,1'-biphenyl]` → dimethoxy-1,1'-biphenyl
                         // (倍数 `Di[1,1'-biphenyl]-2-yl` の後には入れない)
@@ -2371,13 +2383,17 @@ fn bracket_assembly_locants(n: Normalized) -> Normalized {
                             pieces.push(Piece::Lit("-", i));
                         }
                         pieces.push(Piece::Src(i + 1..k));
+                        if digit_after {
+                            pieces.push(Piece::Lit("-", k));
+                        }
                         last = k + 1;
                         i = k + 1;
                         continue;
                     }
                 }
             }
-            if b[i] == b'[' && j > i + 1 && j + 2 < b.len() && b[j] == b']' && &lc[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
+            // `[2,3']bipyridinyl`, `(1,1')binaphthalenyl`
+            if j > i + 1 && j + 2 < b.len() && b[j] == close as u8 && &lc[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
                 pieces.push(Piece::Src(last..i));
                 pieces.push(Piece::Src(i + 1..j));
                 pieces.push(Piece::Lit("-", j));
@@ -3989,6 +4005,91 @@ fn hyphen_ester_alkyl(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// `N-2-naphthylbenzamide`, `3-(allyloxy)-N-2-biphenylylbenzamide`: N- の後のロカント付きの基を括弧で囲む。
+fn n_locant_aryl(n: Normalized) -> Normalized {
+    const ARYL: &[&str] = &[
+        "biphenylyl", "naphthyl", "naphthalenyl", "pyridyl", "pyridinyl", "quinolyl", "quinolinyl", "isoquinolyl", "thienyl", "furyl", "anthryl", "phenanthryl",
+        "thiazolyl", "pyrimidinyl", "pyrazinyl", "indolyl", "imidazolyl", "benzothiazolyl", "benzimidazolyl", "fluorenyl", "adamantyl", "norbornyl", "furanyl", "thiophenyl",
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last = 0;
+    let mut i = 0;
+    while i + 4 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if !(lead && t.as_bytes()[i] == b'N' && b[i + 1] == b'-' && b[i + 2].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let mut q = i + 2;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        if b.get(q) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let Some(a) = ARYL.iter().filter(|a| lo[q + 1..].starts_with(**a)).max_by_key(|a| a.len()) else {
+            i += 1;
+            continue;
+        };
+        let e = q + 1 + a.len();
+        // 後ろに母体の語が続く (`...ylbenzamide`); `N-2-naphthyl-` や語末なら不要
+        // `N-3-pyridinylmethylamine` は (ピリジルメチル)アミンとも読めるので触らない
+        if !b.get(e).is_some_and(|c| c.is_ascii_lowercase()) || ["methyl", "ethyl", "propyl", "butyl", "oxy", "thio", "amino", "carbonyl", "sulfonyl"].iter().any(|x| lo[e..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 2));
+        pieces.push(Piece::Lit("(", i + 2));
+        pieces.push(Piece::Src(i + 2..e));
+        pieces.push(Piece::Lit(")", e));
+        last = e;
+        i = e;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// プライムの後に語がそのまま続く `5'Bromo-2,2'-bifuran`, `2'fluoro-5-...`: ハイフンを入れる。
+fn primed_locant_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last = 0;
+    for k in 1..b.len().saturating_sub(2) {
+        if b[k] != b'\'' || !b[k - 1].is_ascii_digit() || !b[k + 1].is_ascii_alphabetic() || !b[k + 2].is_ascii_lowercase() {
+            continue;
+        }
+        // ロカントの始まり: 語頭か区切りの後 (`1,2'...` の続きも)
+        let mut st = k - 1;
+        while st > 0 && (b[st - 1].is_ascii_digit() || matches!(b[st - 1], b',' | b'\'')) {
+            st -= 1;
+        }
+        if st > 0 && !matches!(b[st - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            continue;
+        }
+        // 語は 3 文字以上の英字 (`1'lambda6` の λ 標記は除く)
+        let run = b[k + 1..].iter().take_while(|c| c.is_ascii_alphabetic()).count();
+        if run < 3 || t[k + 1..].to_ascii_lowercase().starts_with("lambda") {
+            continue;
+        }
+        pieces.push(Piece::Src(last..k + 1));
+        pieces.push(Piece::Lit("-", k + 1));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
