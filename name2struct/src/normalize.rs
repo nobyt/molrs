@@ -166,6 +166,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = strip_solvate(n);
     n = lambda_missing_digit(n);
     n = hyphen_mult_ring_yl(n);
+    n = cas_cycloalkenyl(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4539,6 +4540,65 @@ fn comma_hydrate(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// CAS `2,4-cyclopentadien-1-ylidenemethyl` → `cyclopenta-2,4-dien-1-ylidenemethyl` (前のロカントが
+/// 外の基のものと読まれないように)。括弧に入っていない入れ子のときだけ要る。
+fn cas_cycloalkenyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !(b[i].is_ascii_digit() && (i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' '))) {
+            i += 1;
+            continue;
+        }
+        let ll = lo[i..].bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let locs = &lo[i..i + ll];
+        let q = i + ll;
+        let Some(rest) = lo[q..].strip_prefix("-cyclo") else {
+            i += 1;
+            continue;
+        };
+        let stem_len = rest.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let word = &rest[..stem_len];
+        let n_locs = locs.split(',').filter(|x| !x.is_empty()).count();
+        let found = [("trien", 3usize), ("dien", 2), ("en", 1)].iter().find_map(|(e, k)| word.strip_suffix(e).map(|st| (st, *e, *k)));
+        let Some((stem, ending, k)) = found else {
+            i += 1;
+            continue;
+        };
+        // `cyclopentadien` = cyclopenta + dien
+        let stem = if k > 1 { stem.strip_suffix('a').unwrap_or(stem) } else { stem };
+        // 語の後は `-1-yl` / `-1-ylidene`
+        let after = &rest[stem_len..];
+        let yl_ok = after.strip_prefix('-').is_some_and(|x| {
+            let d = x.bytes().take_while(|c| c.is_ascii_digit()).count();
+            d > 0 && x[d..].starts_with("-yl")
+        });
+        if k != n_locs || !yl_ok || !matches!(stem, "prop" | "but" | "pent" | "hex" | "hept" | "oct" | "non" | "dec") {
+            i += 1;
+            continue;
+        }
+        let a = if k > 1 { "a" } else { "" };
+        let end = q + 6 + stem_len;
+        hits.push((i, end, format!("cyclo{stem}{a}-{locs}-{ending}")));
+        i = end;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
 /// `di-1H-pyrrol-2-ylmethyl`, `di-morpholin-4-yl`: 倍数の後にハイフンで続く環の基を括弧に入れる
 /// (`di(1H-pyrrol-2-yl)methyl`)。
 fn hyphen_mult_ring_yl(n: Normalized) -> Normalized {
@@ -4560,6 +4620,11 @@ fn hyphen_mult_ring_yl(n: Normalized) -> Normalized {
         let d = lo[q..].bytes().take_while(|c| c.is_ascii_digit()).count();
         if d > 0 && lo[q + d..].starts_with("h-") {
             q += d + 2;
+        }
+        // ヘテロ原子のロカント `1,2,4-triazol`
+        let ll = lo[q..].bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        if ll >= 3 && lo[q..q + ll].contains(',') && lo[q + ll..].starts_with('-') {
+            q += ll + 1;
         }
         let w = lo[q..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
         q += w;
