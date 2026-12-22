@@ -63,3 +63,12 @@ fn older_fusion_and_retained_substituent_forms() {
     same("N-(4-chloro-L-phenylalanyl)glycine", "N[C@@H](CC1=CC=C(Cl)C=C1)C(=O)NCC(=O)O");
     same("6-chloro-3,4-dihydro-2H-(1,3)oxazino(5,6-h)quinoline", "N1=CC=CC2=C(C=C3C(=C12)OCNC3)Cl");
 }
+
+#[test]
+fn pubchem_spacing_and_hyphen_quirks() {
+    same("4-(6-chloropyridazine-3-amido)benzoic acid", "OC(=O)C1=CC=C(NC(=O)C2=NN=C(Cl)C=C2)C=C1");
+    same("4(aminomethyl)phenol", "NCC1=CC=C(O)C=C1");
+    same("4-[4-(bromomethyl) benzoyl]phenol", "OC1=CC=C(C=C1)C(=O)C1=CC=C(CBr)C=C1");
+    same("4,6-bis (1,1-dimethylethyl)phenol", "OC1=CC=C(C=C1C(C)(C)C)C(C)(C)C");
+    same("(S)-methyl-2-amino-3-phenylpropanoate", "COC(=O)[C@@H](N)CC1=CC=CC=C1");
+}

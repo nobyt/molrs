@@ -175,6 +175,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
     n = fused_cycloalkene(n);
+    n = ring_amido(n);
+    n = locant_paren_hyphen(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4154,6 +4156,42 @@ fn spaced_locants(n: Normalized) -> Normalized {
                 continue;
             }
         }
+        // `4,6-bis (1,1-dimethylethyl)`: 倍数と括弧の間の空白
+        if b[i] == b' ' && i + 1 < b.len() && b[i + 1] == b'(' {
+            let w = t[..i].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("").to_ascii_lowercase();
+            if matches!(w.as_str(), "bis" | "tris" | "tetrakis" | "pentakis" | "hexakis") {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
+        // `[4-(bromomethyl) benzoyl]`, `(2-isopropyl phenyl)`, `[t-butyl(dimethyl)silyl] oxybutyl` (括弧の中): 語の切れ目の空白
+        if b[i] == b' ' && depth > 0 && i >= 2 && i + 1 < b.len() && b[i + 1].is_ascii_lowercase() {
+            let prev_bracket = matches!(b[i - 1], b')' | b']');
+            let prev_yl = t[..i].ends_with("yl") && !t[..i].ends_with("acyl");
+            let next_word: String = t[i + 1..].chars().take_while(|c| c.is_ascii_lowercase()).collect();
+            // 次の語全体 (空白か、この括弧の閉じまで): `pentyl prop-2-enoate` のエステルは空白のまま
+            let mut d = 0i32;
+            let tok: String = t[i + 1..]
+                .chars()
+                .take_while(|&c| {
+                    match c {
+                        '(' | '[' | '{' => d += 1,
+                        ')' | ']' | '}' => d -= 1,
+                        _ => {}
+                    }
+                    c != ' ' && d >= 0
+                })
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let class_word = ["acid", "ester", "ether", "ketone", "salt", "and", "or", "compound", "with", "hydrochloride", "acetate", "chloride", "bromide", "iodide"].contains(&next_word.as_str())
+                || ["ate", "ide", "ite"].iter().any(|x| tok.ends_with(x));
+            if (prev_bracket || prev_yl) && !class_word && next_word.len() >= 3 {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
         match b[i] {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
@@ -4487,12 +4525,18 @@ fn hyphen_ester_alkyl(n: Normalized) -> Normalized {
         return n;
     }
     const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "benzyl", "phenyl", "allyl"];
-    let body = ["di", "tri", ""].iter().find_map(|m| lo.strip_prefix(m).and_then(|r| ALK.iter().find(|a| r.starts_with(&format!("{a}-"))).map(|a| m.len() + a.len())));
+    // `(S)-methyl-2-amino-3-phenylpropanoate`, `(R,E)-tert-butyl-2-...`: 先頭の立体記述子は酸の語へ移す
+    let st = if lo.starts_with('(') {
+        lo.find(")-").filter(|&c| lo[1..c].bytes().all(|x| matches!(x, b'r' | b's' | b'e' | b'z' | b',' | b'*') || x.is_ascii_digit())).map_or(0, |c| c + 2)
+    } else {
+        0
+    };
+    let body = ["di", "tri", ""].iter().find_map(|m| lo[st..].strip_prefix(m).and_then(|r| ALK.iter().find(|a| r.starts_with(&format!("{a}-"))).map(|a| st + m.len() + a.len())));
     let Some(k) = body else { return n };
     if !lo.as_bytes().get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
-    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 1..t.len())];
+    let pieces = [Piece::Src(st..k), Piece::Lit(" ", k), Piece::Src(0..st), Piece::Src(k + 1..t.len())];
     assemble(&n, &pieces)
 }
 
@@ -4687,6 +4731,67 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         let end = q + 1 + stem.len() + 5 + d2 + 3;
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `6-chloropyridazine-3-amido`, `[1,1'-biphenyl]-4-amido` (PubChem): 環の名前の後の `-3-amido` は
+/// carboxamido (環の C に付く C(=O)NH-)
+fn ring_amido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    let mut from = 0;
+    while let Some(p) = lo[from..].find("-amido").map(|x| x + from) {
+        from = p + 1;
+        // 前は `<環の名前>-<ロカント>`
+        let head = &lo[..p];
+        let ls = head.rfind('-').unwrap_or(0);
+        let loc = &head[ls + 1..];
+        if ls == 0 || loc.is_empty() || !loc.bytes().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let stem = &head[..ls];
+        let ring = stem.ends_with(']') || ["ene", "ine", "ole", "ane", "azine", "azole"].iter().any(|x| stem.ends_with(x)) && !["ethene", "propene", "ethane", "propane", "butane", "pentane", "hexane", "methane"].iter().any(|x| stem.ends_with(x));
+        if ring {
+            hits.push((p + 1, p + 6, "carboxamido".to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `4(aminomethyl)phenyl` (PubChem): ロカントと括弧の間のハイフンの抜け
+fn locant_paren_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for i in 1..b.len().saturating_sub(2) {
+        if b[i] != b'(' || !b[i - 1].is_ascii_digit() || !b[i + 1].is_ascii_lowercase() {
+            continue;
+        }
+        let ds = t[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        if ds > 0 && !matches!(b[ds - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            continue;
+        }
+        // 閉じ括弧の後は語が続く (接頭語)
+        let mut depth = 0;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if close.is_some_and(|c| b.get(c + 1).is_some_and(|x| x.is_ascii_lowercase())) {
+            hits.push((i, i, "-".to_string()));
+        }
     }
     replace_hits(n, &t, hits)
 }
