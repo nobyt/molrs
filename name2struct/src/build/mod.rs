@@ -4014,6 +4014,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     continue;
                 }
             }
+            // oxido 自身が作る陽イオン (`1,4-dioxido` の 1 位) は「ほかの陽イオンの中心」に数えない
+            let cation0: Vec<bool> = f.atoms.iter().map(|x| x.scope == 0 && x.charge > 0).collect();
             for l in &pre.locants {
                 let a = atom_at(&f, l)?;
                 // CAS の `1,1-dioxido` (S, P の上では =O、N の上では N+–O−)
@@ -4024,7 +4026,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         // `1-oxidopiperidin-4-yl` (NH の H を置き換える) は N を中性のまま
                         // `3-methyl-4-oxido-1-oxoquinoxalin-1-ium`: 陽イオンの中心がほかにあれば、環の N は
                         // 飽和させて中性の N–O− にする (PubChem の描き方)
-                        let other_cation = (0..f.atoms.len()).any(|i| i != a && f.atoms[i].scope == 0 && f.atoms[i].charge > 0);
+                        let other_cation = (0..cation0.len()).any(|i| i != a && cation0[i]);
                         if f.free_valence_strict(a) < 1 && other_cation && f.atoms[a].mancude && !f.atoms[a].sat {
                             f.atoms[a].sat = true;
                             if f.free_valence_strict(a) < 1 {
