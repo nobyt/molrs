@@ -4516,6 +4516,8 @@ fn apply_suffix(
             f.atoms[a].sat = true;
         }
     }
+    // `pyrrolo[1,2-a]quinoline-3,3-dicarbonitrile`, `naphthyridine-5,5-diol` (PubChem): 同じ位置に 2 つの接尾語
+    let gem_at: Vec<usize> = atoms.iter().copied().filter(|&a| atoms.iter().filter(|&&x| x == a).count() >= 2).collect();
     for a in atoms {
         if def.charge != 0 {
             f.atoms[a].charge += def.charge;
@@ -4539,7 +4541,9 @@ fn apply_suffix(
         // `1lambda3,2-benziodoxol-1-yl`: λ を付けた環原子は二重結合を持たない
         // `dibenzothiophen-5-ium-5-yl`, `1,2-benzothiazol-1-ium-1-yl`: 陽イオンの環のヘテロ原子に付く基 (スルホニウム)
         let onium = f.atoms[a].charge > 0 && !matches!(f.atoms[a].elem.as_str(), "C" | "N" | "B");
-        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium) && f.atoms[a].mancude && !f.atoms[a].sat {
+        // (同じ位置の 2 つ目の接尾語は、その炭素を sp3 として読む: hydro の省略)
+        let gem_c = gem_at.contains(&a) && f.atoms[a].elem == "C" && f.atoms[a].lambda.is_none() && !def.names[0].starts_with("yl");
+        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium || gem_c) && f.atoms[a].mancude && !f.atoms[a].sat {
             f.atoms[a].sat = true;
             if f.free_valence(a) < need {
                 f.atoms[a].sat = false;
