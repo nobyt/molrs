@@ -887,7 +887,9 @@ impl<'a> Parser<'a> {
                         }
                         for (sufs, p3) in self.suffixes(q, end) {
                             let [suf] = sufs.as_slice() else { continue };
-                            if suf.def.attach_order != Some(1) || p3 >= end || (!consumed && !unsat_chain && !suf.locants.is_empty()) {
+                            // (`2-azaspiro[3.3]heptan-6-ylidene(phenyl)methyl`: ロカントを骨格置換が使えば ylidene も)
+                            let order_ok = suf.def.attach_order == Some(1) || consumed && suf.def.attach_order == Some(2);
+                            if !order_ok || p3 >= end || (!consumed && !unsat_chain && !suf.locants.is_empty()) {
                                 continue;
                             }
                             let sub = SubstAst {
@@ -2359,7 +2361,10 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
                     && src.as_bytes().get(pre.span.start).is_some_and(|c| c.is_ascii_digit())
                     && x.span.start == pre.span.start
                     // `2,3-dihydroindol-1-yl` の hydro は内側の環のもの
-                    && !matches!(x.prefixes.first().map(|h| &h.body), Some(PrefixBody::Hydro));
+                    && !matches!(x.prefixes.first().map(|h| &h.body), Some(PrefixBody::Hydro))
+                    // `2-azaspiro[3.3]heptan-6-yl`, `3-azabicyclo[3.1.0]hexan-6-yl`: 骨格置換のロカント
+                    && !(matches!(x.parent.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Spiro(_))
+                        && x.parent.replacements.first().is_some_and(|r| r.locants.first().is_some_and(|l| l.span.start == pre.span.start)));
                 usize::from(own) + inner_front_locants(src, x)
             }
             _ => 0,

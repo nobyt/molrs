@@ -1,0 +1,32 @@
+//! 個々の読みの回帰テスト。期待値は OPSIN と PubChem が一致する構造 (InChI で比べる)。
+
+fn same(name: &str, want: &str) {
+    let got = name2struct::parse(name).unwrap_or_else(|e| panic!("{name}: {e}")).to_smiles().unwrap();
+    let (a, b) = (molrs::inchi::inchi_of(&got).unwrap(), molrs::inchi::inchi_of(want).unwrap());
+    assert_eq!(a, b, "{name}: got {got}, want {want}");
+}
+
+#[test]
+fn replacement_locant_belongs_to_the_ring_substituent() {
+    same("2-azaspiro[3.3]heptan-6-ylbenzene", "C1NCC12CC(C2)C2=CC=CC=C2");
+    same("3-azabicyclo[3.1.0]hexan-6-ylbenzene", "C12CNCC2C1C1=CC=CC=C1");
+    same("[2-azaspiro[3.3]heptan-6-ylidene(phenyl)methyl]benzene", "C1NCC12CC(=C(C3=CC=CC=C3)C3=CC=CC=C3)C2");
+    same("4-[2-adamantylidene(phenyl)methyl]phenol", "OC1=CC=C(C=C1)C(=C1C2CC3CC1CC(C3)C2)C1=CC=CC=C1");
+}
+
+#[test]
+fn purine_bases_take_substituents_at_n9() {
+    same("9-methylxanthine", "CN1C=NC2=C1NC(=O)NC2=O");
+    same("9-methylguanine", "CN1C=NC2=C1N=C(N)NC2=O");
+    same("9-methyladenine", "CN1C=NC2=C(N)N=CN=C21");
+}
+
+#[test]
+fn bare_terminal_sulfonyl_is_a_double_bond() {
+    same("1-sulfonylheptane", "CCCCCCC=S(=O)=O");
+}
+
+#[test]
+fn gem_suffix_on_a_mancude_carbon() {
+    same("6-methyl-7-nitro-2-(trifluoromethyl)benzo[h][1,6]naphthyridine-5,5-diol", "CN1C(C=2C=CC(=NC2C2=C1C(=CC=C2)[N+](=O)[O-])C(F)(F)F)(O)O");
+}
