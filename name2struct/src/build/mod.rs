@@ -1548,7 +1548,12 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         return None;
     }
     let host = f.find_label(pos)?;
-    let hit = |b: usize| f.atoms[b].elem == el && f.atoms[b].scope == 0 && f.atoms[b].label.trim_end_matches('\'') == el;
+    // 接尾語 -ol の O (ロカントなし) も: `O3-methylestradiol`, `3-O-acetyl...-3-ol`
+    let hit = |b: usize| {
+        f.atoms[b].elem == el
+            && (f.atoms[b].scope == 0 && f.atoms[b].label.trim_end_matches('\'') == el
+                || el == "O" && !primed && f.atoms[b].label.is_empty() && f.neighbors(b).len() == 1 && f.bond_order(host, b) == 1)
+    };
     // 直接 (アミン) か、1 原子おいて (カルボキサミド) 付いたもの
     let n1 = f.neighbors(host);
     let n = n1.iter().copied().find(|&b| hit(b)).or_else(|| {
@@ -3272,7 +3277,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 橋の接頭語は分離できず、母体の直前に置く
     if let Some(i) = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_))) {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
-        let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
+        // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
+        let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some())
+            || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
         if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
@@ -3587,6 +3595,16 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.attach_sub(a, &sub)?;
             }
         } else {
+            // 2 価の基が 2 つの位置を橋かけする: `16,17-[(1-methylethylidene)bis(oxy)]` (ステロイド)
+            if pre.mult == 1 && pre.locants.len() == 2 && sub.attach.len() == 2 && sub.attach.iter().all(|x| x.1 == 1) && sub.attach[0].0 != sub.attach[1].0 {
+                let (a, b) = (atom_at(&f, &pre.locants[0])?, atom_at(&f, &pre.locants[1])?);
+                if a != b && f.free_valence(a) >= 1 && f.free_valence(b) >= 1 {
+                    let off = f.absorb(&sub);
+                    f.add_bond(a, sub.attach[0].0 + off, 1);
+                    f.add_bond(b, sub.attach[1].0 + off, 1);
+                    continue;
+                }
+            }
             // CAS の糖 `2',3'-O-(1-methylethylidene)`, `4,6-O-benzylidene`: ylidene 1 つが 2 つの O を橋かけする
             if pre.mult == 1 && pre.locants.len() == 2 && sub.attach.len() == 1 && sub.attach[0].1 == 2 {
                 let (a, b) = (atom_at(&f, &pre.locants[0])?, atom_at(&f, &pre.locants[1])?);

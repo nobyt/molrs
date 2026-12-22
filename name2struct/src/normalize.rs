@@ -190,9 +190,13 @@ pub fn normalize(name: &str) -> Normalized {
     n = bi_indicated_h(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
+    n = cas_comma_space(n);
+    n = greek_abbrev(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = sugar_o_locants(n);
+    n = steroid_trivial(n);
+    n = steroid_ether_word(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -3056,6 +3060,7 @@ fn amino_acid_config(n: Normalized) -> Normalized {
 fn inline_greek_stereo(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
+
     let mut found: Vec<String> = vec![];
     let mut cuts: Vec<(usize, usize)> = vec![];
     let mut i = 0;
@@ -3090,6 +3095,10 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
     if found.is_empty() {
         return n;
     }
+    // `17alpha-vinylestradiol` (= 17alpha-vinyl ... 17beta-diol): 同じ位置の記述子は後の (接尾語の) ものを残す。
+    // 環の面の規則が OH を指す基に選び、もう 1 つの基は反対の面になる
+    let loc = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
+    let found: Vec<String> = found.iter().enumerate().filter(|(i, x)| !found[i + 1..].iter().any(|y| loc(y) == loc(x))).map(|(_, x)| x.clone()).collect();
     let block = format!("({})-", found.join(","));
     let mut pieces = vec![Piece::Lit(&block, 0)];
     let mut last = 0;
@@ -3098,6 +3107,72 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         last = en;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の見出しの区切りの空白の抜け `Cholestan-6-one,3-hydroxy-, (3b,5a)-`: 語 (小文字 2 字) の後の
+/// `,` + 数字は区切り (ロカントの並び `3,17` や `4a,8a` は数字の後)。後の部分がハイフンで終わるときだけ。
+fn cas_comma_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    if !t.contains(", ") {
+        return n;
+    }
+    let mut at = vec![];
+    for i in 2..b.len().saturating_sub(1) {
+        let depth: i32 = b[..i].iter().map(|&c| matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32).sum();
+        // `alpha,3,3-trimethyl` (CAS の鎖の位置) は区切りでない
+        let word_start = t[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+        let greek = matches!(&t[word_start..i], "alpha" | "beta" | "gamma" | "delta" | "epsilon" | "omega");
+        if depth == 0 && !greek && b[i] == b',' && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase() && b[i + 1].is_ascii_digit() {
+            // 次の区切りまでがハイフンで終わる部分 (置換基の部分)
+            let rest = &t[i + 1..];
+            let seg = rest.find(", ").map_or(rest, |e| &rest[..e]);
+            if seg.ends_with('-') && !seg.contains(' ') {
+                at.push(i + 1);
+            }
+        }
+    }
+    if at.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for &p in &at {
+        pieces.push(Piece::Src(last..p));
+        pieces.push(Piece::Lit(" ", p));
+        last = p;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の略記 `, (3b,5a)-`, `, (11a)-`: ステロイドの α/β に戻す。
+fn greek_abbrev(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(o) = t.rfind(", (") else { return n };
+    let o = o + 2;
+    let Some(c) = t[o..].find(")-").map(|c| o + c) else { return n };
+    if c + 2 != t.len() {
+        return n;
+    }
+    let items: Vec<&str> = t[o + 1..c].split(',').collect();
+    let abbr = |it: &str| {
+        let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        d.len() < it.len() && matches!(d, "a" | "b")
+    };
+    if !items.iter().all(|it| abbr(it)) {
+        return n;
+    }
+    let out: Vec<String> = items
+        .iter()
+        .map(|it| {
+            let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
+            format!("{}{}", &it[..it.len() - d.len()], if d == "a" { "alpha" } else { "beta" })
+        })
+        .collect();
+    let lit = out.join(",");
+    let pieces = [Piece::Src(0..o + 1), Piece::Lit(&lit, o + 1), Piece::Src(c..t.len())];
     assemble(&n, &pieces)
 }
 
@@ -3177,6 +3252,80 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
+const STEROID_TRIVIAL: &[(&str, &str)] = &[
+    ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    ("epiandrosterone", "3beta-hydroxy-5alpha-androstan-17-one"),
+    ("androsterone", "3alpha-hydroxy-5alpha-androstan-17-one"),
+    ("androstenedione", "androst-4-ene-3,17-dione"),
+    ("testosterone", "17beta-hydroxyandrost-4-en-3-one"),
+    ("estradiol", "estra-1,3,5(10)-triene-3,17beta-diol"),
+    ("oestradiol", "estra-1,3,5(10)-triene-3,17beta-diol"),
+    ("estriol", "estra-1,3,5(10)-triene-3,16alpha,17beta-triol"),
+    ("estrone", "3-hydroxyestra-1,3,5(10)-trien-17-one"),
+    ("oestrone", "3-hydroxyestra-1,3,5(10)-trien-17-one"),
+    ("cholestanol", "5alpha-cholestan-3beta-ol"),
+    ("cholesterol", "cholest-5-en-3beta-ol"),
+    ("pregnenolone", "3beta-hydroxypregn-5-en-20-one"),
+    ("progesterone", "pregn-4-ene-3,20-dione"),
+    ("hydrocortisone", "11beta,17,21-trihydroxypregn-4-ene-3,20-dione"),
+    ("cortisol", "11beta,17,21-trihydroxypregn-4-ene-3,20-dione"),
+    ("cortisone", "17,21-dihydroxypregn-4-ene-3,11,20-trione"),
+    ("corticosterone", "11beta,21-dihydroxypregn-4-ene-3,20-dione"),
+    ("prednisolone", "11beta,17,21-trihydroxypregna-1,4-diene-3,20-dione"),
+    ("prednisone", "17,21-dihydroxypregna-1,4-diene-3,11,20-trione"),
+    ("dexamethasone", "9-fluoro-11beta,17,21-trihydroxy-16alpha-methylpregna-1,4-diene-3,20-dione"),
+];
+
+fn steroid_trivial(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    for (name, sys) in STEROID_TRIVIAL {
+        let Some(i) = lc.find(name) else { continue };
+        let e = i + name.len();
+        // 語の終わり (`estradiol 3-methyl ether`, `cholesteryl` は別)
+        if lc.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        // `beta-estradiol`, `17beta-estradiol`: 慣用名の立体の重複
+        let mut st = i;
+        for pre in ["17beta-", "17-beta-", "beta-", "17b-", "d-"] {
+            if lc[..i].ends_with(pre) && (i == pre.len() || !lc.as_bytes()[i - pre.len() - 1].is_ascii_alphanumeric()) {
+                st = i - pre.len();
+            }
+        }
+        // 前に接頭語が続く (`2-ethoxyestradiol`, `1-methoxyestrone`): 系統名が数字で始まればハイフンを入れる
+        let glue = st > 0 && lc.as_bytes()[st - 1].is_ascii_alphabetic() && sys.starts_with(|c: char| c.is_ascii_digit());
+        let lit = if glue { format!("-{sys}") } else { sys.to_string() };
+        let pieces = [Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}
+
+/// ステロイドの `X 3-methyl ether`, `X trimethylsilyl ether`: O の位置の接頭語にする (`O3-methyl-X`)。
+fn steroid_ether_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(body) = t.strip_suffix(" ether") else { return n };
+    let Some(sp) = body.rfind(' ') else { return n };
+    let (base, word) = (&body[..sp], &body[sp + 1..]);
+    let lc = base.to_ascii_lowercase();
+    if base.contains(' ') || !["estr", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
+        return n;
+    }
+    let (loc, alkyl) = match word.split_once('-') {
+        Some((l, a)) if !l.is_empty() && l.chars().all(|c| c.is_ascii_digit()) => (l.to_string(), a),
+        _ => ("3".to_string(), word),
+    };
+    // `diol, dimethyl ether` (両方の O) は既存の読みに任せる
+    if alkyl.is_empty() || !alkyl.ends_with("yl") || ["di", "bis", "tri"].iter().any(|m| alkyl.starts_with(m) && !alkyl.starts_with("dimethyl(")) && !word.contains('-') {
+        return n;
+    }
+    let pre = format!("O{loc}-({alkyl})-");
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
 /// 糖・ヌクレオシドの CAS のエステルの語 `X 3',5'-dibenzoate`, `X 5'-triphosphate`:
 /// O-アシルの接頭語にする (`O3',O5'-dibenzoyl-X`)。
 fn primed_ester_word(n: Normalized) -> Normalized {
@@ -3188,6 +3337,8 @@ fn primed_ester_word(n: Normalized) -> Normalized {
     }
     let lc = base.to_ascii_lowercase();
     let nucleoside = ["uridine", "thymidine", "cytidine", "adenosine", "guanosine", "inosine", "xanthosine"].iter().any(|x| lc.ends_with(x));
+    // ステロイド (系統名にした慣用名を含む): ' のないロカントも O の位置
+    let steroid = ["estr", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
     // ロカント
     let b = word.as_bytes();
     let mut q = 0;
@@ -3201,7 +3352,7 @@ fn primed_ester_word(n: Normalized) -> Normalized {
         while q < b.len() && b[q] == b'\'' {
             q += 1;
         }
-        if q == d {
+        if q == d && !steroid {
             return n;
         }
         locs.push(&word[st..q]);
@@ -3210,7 +3361,7 @@ fn primed_ester_word(n: Normalized) -> Normalized {
         }
     }
     let body = if locs.is_empty() {
-        if !nucleoside {
+        if !nucleoside && !steroid {
             return n;
         }
         word
@@ -3256,6 +3407,8 @@ fn primed_ester_word(n: Normalized) -> Normalized {
                 "isobutyrate" => "isobutyryl".into(),
                 "pivalate" => "pivaloyl".into(),
                 "carbamate" => "carbamoyl".into(),
+                "valerate" => "pentanoyl".into(),
+                "propanoate" => "propanoyl".into(),
                 _ => return n,
             }
         };
@@ -3264,10 +3417,10 @@ fn primed_ester_word(n: Normalized) -> Normalized {
         }
         (yl, mult)
     };
-    if yl.is_empty() || locs.is_empty() && !nucleoside {
+    if yl.is_empty() || locs.is_empty() && !nucleoside && !steroid {
         return n;
     }
-    let locs: Vec<String> = if locs.is_empty() { vec!["5'".into()] } else { locs.iter().map(|x| x.to_string()).collect() };
+    let locs: Vec<String> = if locs.is_empty() { vec![if steroid { "3".into() } else { "5'".into() }] } else { locs.iter().map(|x| x.to_string()).collect() };
     let mult_s = match k_loc {
         1 => "",
         2 => "di",

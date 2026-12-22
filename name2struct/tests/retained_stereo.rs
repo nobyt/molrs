@@ -45,6 +45,13 @@ fn steroids() {
     );
     // 名前の中の記述子 `17beta-hydroxy`
     same("17beta-hydroxyandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C");
+    // 慣用名
+    same("estradiol", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=C3C=CC(=C4)O");
+    // 17α-エチニル: 同じ位置の 17β (OH) が残り、エチニルは反対の面
+    // (CIP の系統名 (8R,9S,13S,14S,17R) の読みと比べる)
+    let cip = name2struct::parse("(8R,9S,13S,14S,17R)-17-ethynyl-13-methyl-7,8,9,11,12,14,15,16-octahydro-6H-cyclopenta[a]phenanthrene-3,17-diol").unwrap().to_smiles().unwrap();
+    same("17alpha-ethynylestradiol", &cip);
+    same("Estradiol 3-propyl ether", "CCCOC1=CC2=C(C=C1)[C@H]3CC[C@]4([C@H]([C@@H]3CC2)CC[C@@H]4O)C");
     // 位置のないステロイド・ヌクレオシドの名前は読まない
     assert!(name2struct::parse("4,4-Dimethylcholestanone").is_err());
     assert!(name2struct::parse("Bromocytidine").is_err());
