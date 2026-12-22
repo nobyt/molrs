@@ -208,6 +208,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = steroid_ether_word(n);
     n = flavonoid_ether_word(n);
     n = glycerol_o_locants(n);
+    n = unlocanted_bi(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -1015,6 +1016,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
+        ("pyrid-2-yl", "pyridin-2-yl", false, false, ""),
+        ("pyrid-3-yl", "pyridin-3-yl", false, false, ""),
+        ("pyrid-4-yl", "pyridin-4-yl", false, false, ""),
+        ("]-as-triazine", "][1,2,4]triazine", false, false, ""),
+        ("as-triazine", "1,2,4-triazine", false, false, ""),
         ("palmitoyl", "hexadecanoyl", false, false, ""),
         ("stearoyl", "octadecanoyl", false, false, ""),
         ("myristoyl", "tetradecanoyl", false, false, ""),
@@ -3883,6 +3889,35 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
     assemble(&n, &pieces)
+}
+
+/// 位置のない環集合 `2-iodobithiophene`, `bithiophene` → `2,2'-bithiophene` (OPSIN と同じ)。
+fn unlocanted_bi(n: Normalized) -> Normalized {
+    const BI: [&str; 3] = ["bithiophene", "biselenophene", "bifuran"];
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for w in BI {
+        for (i, _) in lc.match_indices(w) {
+            let prev = lc[..i].chars().last();
+            if prev.is_none_or(|c| c.is_ascii_alphabetic() || c == ' ' || c == '(' || c == '[') {
+                pieces.push((i, w));
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.sort();
+    let mut out = vec![];
+    for (i, _) in &pieces {
+        out.push(Piece::Src(last..*i));
+        out.push(Piece::Lit("2,2'-", *i));
+        last = *i;
+    }
+    out.push(Piece::Src(last..t.len()));
+    assemble(&n, &out)
 }
 
 /// 接頭語の付く glycerol の O ロカント `1-O-hexadecylglycerol` → `1-hexadecylglycerol`
