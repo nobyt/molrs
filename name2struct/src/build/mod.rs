@@ -4817,6 +4817,8 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 Some(a) => Some(a),
                 None if inner.len() == 1 => Some(inner[0]),
                 None if fit.len() == 1 => Some(fit[0]),
+                // 接頭語と同じ読み替え (`(1Z)-1-(...-2-ylidene)-3-phenylurea` の 1 は urea の N)
+                None if atom_at(f, l).is_ok_and(|a| f.atoms[a].scope == 0) => atom_at(f, l).ok(),
                 None => {
                     f.stereo.push(unresolved("no such locant"));
                     return;
@@ -4862,6 +4864,12 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 })
                 .map(|b| (b.a, b.b))
                 .collect();
+            // 位置番号がなければ、この階層の原子の二重結合を先に (`(Z)-(2-phenylimino-...-5-ylidene)methyl` の
+            // (Z) は methylidene の C=C で、括弧の中の C=N ではない)
+            let mut candidates = candidates;
+            if atom.is_none() {
+                candidates.sort_by_key(|&(a, b)| f.atoms[a].scope != 0 && f.atoms[b].scope != 0);
+            }
             match candidates.first() {
                 Some(&(a, b)) => {
                     if d == "cis" || d == "trans" {
