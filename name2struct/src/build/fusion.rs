@@ -207,10 +207,12 @@ fn place_chain(path: &[P], n_int: usize, fused: &[bool]) -> Vec<Vec<P>> {
     let nb = n_int + 1;
     let mut found: Vec<(i32, Vec<usize>)> = Vec::new();
     let mut parts = vec![0usize; nb];
-    fn rec(i: usize, left: usize, parts: &mut Vec<usize>, fused: &[bool], found: &mut Vec<(i32, Vec<usize>)>) {
+    // 3 員環 (結合 2 本で六角形の残り 5 辺を覆う) だけは 1 本 5 半辺まで: 頂点は向かいの辺の中点
+    let max_part = if nb == 2 { 5 } else { 4 };
+    fn rec(i: usize, left: usize, max_part: usize, parts: &mut Vec<usize>, fused: &[bool], found: &mut Vec<(i32, Vec<usize>)>) {
         let nb = parts.len();
         if i == nb - 1 {
-            if !(1..=4).contains(&left) {
+            if !(1..=max_part).contains(&left) {
                 return;
             }
             parts[i] = left;
@@ -221,15 +223,15 @@ fn place_chain(path: &[P], n_int: usize, fused: &[bool]) -> Vec<Vec<P>> {
             found.push((score, parts.clone()));
             return;
         }
-        for p in 1..=4usize {
+        for p in 1..=max_part {
             if p >= left {
                 break;
             }
             parts[i] = p;
-            rec(i + 1, left - p, parts, fused, found);
+            rec(i + 1, left - p, max_part, parts, fused, found);
         }
     }
-    rec(0, total, &mut parts, fused, &mut found);
+    rec(0, total, max_part, &mut parts, fused, &mut found);
     found.sort_by_key(|f| f.0);
     if let Some(best) = found.first().map(|f| f.0) {
         found.retain(|f| f.0 == best);
