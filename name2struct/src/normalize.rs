@@ -801,6 +801,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        // `(S)-(+)-2-butanol`: 記述子の後の旋光の符号は構造に関係しない
+        (")-(+)-", ")-", false, false, ""),
+        (")-(-)-", ")-", false, false, ""),
+        // BINOL `1,1'-bi-2-naphthol` = 1,1'-binaphthalene-2,2'-diol
+        ("bi-2-naphthol", "binaphthalene-2,2'-diol", false, false, ""),
+        ("bi-2-naphthalenol", "binaphthalene-2,2'-diol", false, false, ""),
+        ("-alpha]pyrimidin", "-a]pyrimidin", false, false, ""),
+        ("-alpha]pyridin", "-a]pyridin", false, false, ""),
+        ("'']bipyridin", "']bipyridin", false, false, ""),
         ("o-cresyl", "2-methylphenyl", false, false, ""),
         ("m-cresyl", "3-methylphenyl", false, false, ""),
         ("p-cresyl", "4-methylphenyl", false, false, ""),
