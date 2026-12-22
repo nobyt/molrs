@@ -26,3 +26,26 @@ fn nucleosides() {
         "CC1(O[C@@H]2[C@H](O[C@H]([C@@H]2O1)N3C=NC4=C(N=CN=C43)N)COS(=O)(=O)C)C",
     );
 }
+
+#[test]
+fn steroids() {
+    let a5 = "C[C@@]12CCC[C@H]1[C@@H]3CC[C@H]4CCCC[C@@]4([C@H]3CC2)C";
+    same("Androstane, (5alpha)-", a5);
+    // 記述子で書き直しても母体の固定された中心と同じ (環の面の向きの検算)
+    same("(5alpha,8beta,9alpha,10beta,13beta,14alpha)-androstane", a5);
+    same("(5beta)-androstane", "C[C@@]12CCC[C@H]1[C@@H]3CC[C@@H]4CCCC[C@@]4([C@H]3CC2)C");
+    // cholesterol
+    same("Cholest-5-en-3-ol, (3beta)-", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    // testosterone, 17β の OH
+    same("(17beta)-17-hydroxyandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C");
+    // 縮合原子の置換基 (5α-OH)
+    same(
+        "Androstan-5-ol, 3,6-bis[(trimethylsilyl)oxy]-, (3beta,5alpha,6beta)-",
+        "C[C@@]12CCC[C@H]1[C@@H]3C[C@H]([C@]4(C[C@H](CC[C@@]4([C@H]3CC2)C)O[Si](C)(C)C)O)O[Si](C)(C)C",
+    );
+    // 名前の中の記述子 `17beta-hydroxy`
+    same("17beta-hydroxyandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C");
+    // 位置のないステロイド・ヌクレオシドの名前は読まない
+    assert!(name2struct::parse("4,4-Dimethylcholestanone").is_err());
+    assert!(name2struct::parse("Bromocytidine").is_err());
+}

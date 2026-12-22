@@ -99,6 +99,8 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
 
 const STEREO_DESCS: &[&str] = &[
     "trans", "cis", "R*", "S*", "RS", "SR", "Ra", "Sa", "R", "S", "E", "Z", "r", "s", "M", "P",
+    // ステロイドの環の面 (`(3beta,5alpha)`)
+    "alpha", "beta", "xi",
 ];
 
 /// `2+`, `+`, `1-`, `II`, `0` を電荷にする (ローマ数字は酸化数 = 正の電荷)。
@@ -1265,6 +1267,16 @@ impl<'a> Parser<'a> {
             if self.lx.at(p, def.stem) {
                 let pe = p + def.stem.len();
                 out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
+            }
+            // `androst-4-ene-3,17-dione`, `pregna-1,4-diene`, `cholest-5-en-3-ol`
+            if let Some(u) = def.unsat_stem {
+                if self.lx.at(p, u) {
+                    for (unsat, q2) in self.chain_tail(p + u.len(), end) {
+                        if !unsat.is_empty() {
+                            out.push((mk(ParentKind::Ring(def), vec![], unsat, None, q2), q2, false));
+                        }
+                    }
+                }
             }
             if let Some(alt) = def.yl_alt {
                 if self.lx.at(p, alt) && self.lx.at(p + alt.len(), "yl") {

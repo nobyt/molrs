@@ -194,6 +194,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_after_uninvert(n);
     n = sugar_o_locants(n);
     n = primed_ester_word(n);
+    n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
     n = cas_phenylacet_heading(n);
     n = phosphine_sulfide(n);
@@ -1549,7 +1550,7 @@ fn uninvert(n: Normalized) -> Normalized {
         let mut subs: Option<std::ops::Range<usize>> = None;
         // `Bis(2-butyl) ether, (+/-)-`: 旋光の記号だけの部分は置換基でなく立体
         let rot = |x: &str| matches!(x, "(+)-" | "(-)-" | "(+/-)-" | "(+-)-" | "(+)/(-)-");
-        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) {
+        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) && !stereo_block(&t[rest[0].clone()]) {
             subs = Some(rest[0].clone());
             rest = &rest[1..];
         }
@@ -3048,6 +3049,67 @@ fn amino_acid_config(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)
+}
+
+/// ステロイドの名前の中の記述子 `17beta-hydroxy`, `3alpha,4beta,7alpha-trihydroxy`, `androstan-17beta-ol`:
+/// ロカントから外して名前の前の立体の部分に集める (`(17beta)-17-hydroxy...`)。
+fn inline_greek_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut found: Vec<String> = vec![];
+    let mut cuts: Vec<(usize, usize)> = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b',' | b'(' | b'[' | b' ');
+        if !lead || !b[i].is_ascii_digit() || i > 0 && b[i - 1].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut q = i;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        let Some(g) = ["alpha", "beta"].iter().find(|g| t[q..].starts_with(**g)) else {
+            i = q;
+            continue;
+        };
+        let e = q + g.len();
+        // 立体の部分 `(3beta,5alpha)-` の中は除く
+        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e) && stereo_block(&t[o..o + t[o..].find(')').unwrap() + 2]));
+        if !matches!(b.get(e), Some(b'-' | b',')) || in_block {
+            i = e;
+            continue;
+        }
+        found.push(t[i..e].to_string());
+        // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
+        let next = t[e + 1..].to_ascii_lowercase();
+        let parent_next = b[e] == b'-' && ["estr", "androst", "pregn", "chol", "ergost", "stigmast"].iter().any(|x| next.starts_with(x));
+        cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
+        i = e;
+    }
+    if found.is_empty() {
+        return n;
+    }
+    let block = format!("({})-", found.join(","));
+    let mut pieces = vec![Piece::Lit(&block, 0)];
+    let mut last = 0;
+    for &(st, en) in &cuts {
+        pieces.push(Piece::Src(last..st));
+        last = en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の後置の立体の部分 `(R)-`, `(3beta,5alpha)-`, `(2E,4Z)-` (置換基の部分ではない)。
+fn stereo_block(x: &str) -> bool {
+    let Some(inner) = x.strip_prefix('(').and_then(|r| r.strip_suffix(")-")) else { return false };
+    !inner.is_empty()
+        && inner.split(',').all(|it| {
+            let it = it.trim_start_matches(|c: char| c.is_ascii_digit());
+            let it = it.trim_start_matches('\'');
+            matches!(it, "R" | "S" | "E" | "Z" | "R*" | "S*" | "RS" | "SR" | "alpha" | "beta" | "xi")
+        })
 }
 
 /// CAS の糖・ヌクレオシド `3',5'-bis-O-[(...)silyl]`, `2',3',5'-tri-O-acetyl`: 倍数の後の `O-` を

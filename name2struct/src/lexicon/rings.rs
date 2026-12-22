@@ -34,7 +34,13 @@ const fn r(
         yl_alt: None,
         replace: None,
         allow_suffix: true,
+        unsat_stem: None,
     }
+}
+
+/// ステロイドの母体 (立体は PubChem の構造のまま。C5 は名前で決める)。
+const fn steroid(name: &'static str, stem: &'static str, unsat: &'static str, smiles: &'static str, labels: &'static str) -> RingDef {
+    RingDef { unsat_stem: Some(unsat), ..r(name, stem, smiles, labels, sets::NOT_PIN) }
 }
 
 pub static RINGS: &[RingDef] = &[
@@ -347,6 +353,14 @@ pub static RINGS: &[RingDef] = &[
     // 核酸塩基など (Kekulé で固定)
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },
+    // ---- ステロイド (8β,9α,10β,13β,14α,17β と側鎖の立体を空間配置で固定) ----
+    steroid("estrane", "estran", "estr", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
+    steroid("androstane", "androstan", "androst", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@]4([C@H]3CC2)C", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12 19"),
+    steroid("pregnane", "pregnan", "pregn", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("cholane", "cholan", "chol", "CCC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),
     // ---- ヌクレオシド (β-D-リボフラノシド。糖の立体は空間配置で固定) ----
     RingDef { allow_suffix: false, ..r("uridine", "uridin", "C1=CN(C(=O)NC1=O)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", URIDINE, sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymidine", "thymidin", "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O", "- 5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3'", sets::NOT_PIN) },

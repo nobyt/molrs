@@ -71,6 +71,8 @@ pub struct RingDef {
     pub replace: Option<(&'static str, u32)>,
     /// 接尾語を付けられるか (phenol などは付けない)。
     pub allow_suffix: bool,
+    /// 飽和の保持母体で ene/yne を付けるときの語幹 (`androstane` → `androst-4-ene`)。
+    pub unsat_stem: Option<&'static str>,
 }
 
 /// 保持名の酸の派生形。

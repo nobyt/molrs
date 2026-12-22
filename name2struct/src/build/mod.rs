@@ -1423,10 +1423,6 @@ fn label_key(l: &str) -> (u32, String) {
 fn default_order(f: &Frag) -> Vec<usize> {
     let mut lab: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
     lab.sort_by_key(|&i| label_key(&f.atoms[i].label));
-    // ヌクレオシド (`iodocytidine` = 5-iodo): 糖 (' の番号) より塩基の位置を先に
-    if f.atoms.iter().any(|a| a.scope == 0 && a.label == "O4'") {
-        lab.sort_by_key(|&i| f.atoms[i].label.ends_with('\''));
-    }
     lab.extend((0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].label.is_empty()));
     lab
 }
@@ -3061,6 +3057,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     } else {
         s
     };
+    // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
+    // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.labels.contains("O4'"))
+        && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
+            || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
+            || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))
+    {
+        return Err(BuildError::Locant("locants omitted on a steroid or nucleoside parent".into()));
+    }
     // deoxy: その位置の OH を外す (番号が詰まるので、ほかの操作より先に)
     for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Deoxy)) {
         let locs: Vec<Locant> = if pre.locants.is_empty() {
@@ -4157,9 +4162,99 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
     Some((*a, *b))
 }
 
+/// ステロイドの環 (向きをそろえた並び: 隣り合う環は共有する辺を逆向きにたどる)。
+const STEROID_RINGS: [&[&str]; 4] = [&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17"]];
+
+/// 原子 `k` の環の前後の原子 (最初に含む環の向きで)。
+fn steroid_ring_nbrs(f: &Frag, k: usize) -> Option<(usize, usize)> {
+    let lab = &f.atoms[k].label;
+    for ring in STEROID_RINGS {
+        let Some(i) = ring.iter().position(|x| x == lab) else { continue };
+        let n = ring.len();
+        let (p, q) = (f.find_label(ring[(i + n - 1) % n])?, f.find_label(ring[(i + 1) % n])?);
+        return (f.bond_index(k, p).is_some() && f.bond_index(k, q).is_some()).then_some((p, q));
+    }
+    None
+}
+
+fn is_steroid(f: &Frag) -> bool {
+    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10")]
+        .iter()
+        .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
+}
+
+/// `[p, q, β, α]` の並びの手 (SMILES の @@ なら true)。母体に固定された C13 の C18 (β) から決める。
+fn steroid_beta_cw(f: &Frag) -> Option<bool> {
+    let (c13, c18) = (f.find_label("13")?, f.find_label("18")?);
+    let (p, q) = steroid_ring_nbrs(f, c13)?;
+    let other = f.neighbors(c13).into_iter().find(|&x| x != p && x != q && x != c18)?;
+    let want = [Some(p), Some(q), Some(c18), Some(other)];
+    f.stereo.iter().find_map(|d| match d {
+        StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c13 => {
+            let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;
+            let inv = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).filter(|&(i, j)| idx[i] > idx[j]).count();
+            Some(*cw ^ (inv % 2 == 1))
+        }
+        _ => None,
+    })
+}
+
+/// ステロイドの `3beta`, `5alpha`, `(17alpha)`: その位置の置換基 (なければ H) を環の面の上 (β) / 下 (α) に置く。
+fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> {
+    let cw = steroid_beta_cw(f).ok_or("no reference centre")?;
+    let (p, q) = steroid_ring_nbrs(f, k).ok_or("not a ring atom")?;
+    let mut exo: Vec<usize> = f.neighbors(k).into_iter().filter(|&x| x != p && x != q).collect();
+    exo.extend(std::iter::repeat_n(frag::SLOT_VACANT, f.attach.iter().filter(|t| t.0 == k).count()));
+    let heavy = exo.len();
+    if heavy > 2 || f.bonds.iter().any(|b| (b.a == k || b.b == k) && b.order >= 2 && !b.mancude) {
+        return Err("not a stereocentre");
+    }
+    let ring_atom = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && STEROID_RINGS.iter().any(|r| r.contains(&f.atoms[x].label.as_str()));
+    // 記述子の指す基: 環外の重原子が 1 つならそれ。2 つなら側鎖の C20 (CAS の pregnane の 17α)、なければヘテロ原子
+    let (x, y) = match exo.as_slice() {
+        [] => return Err("two hydrogens"),
+        [a] if ring_atom(*a) => (frag::SLOT_H, *a),
+        [a] => (*a, frag::SLOT_H),
+        // 縮合原子の置換基 (`5alpha-...-5-ol`): 環外の基が記述子の指す基
+        [a, b] if ring_atom(*a) && ring_atom(*b) => return Err("not a stereocentre"),
+        [a, b] if ring_atom(*b) => (*a, *b),
+        [a, b] if ring_atom(*a) => (*b, *a),
+        [a, b] => {
+            let side = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
+            let het = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].elem != "C";
+            if side(*a) || !side(*b) && het(*a) && !het(*b) {
+                (*a, *b)
+            } else if side(*b) || het(*b) && !het(*a) {
+                (*b, *a)
+            } else {
+                return Err("two substituents");
+            }
+        }
+        _ => unreachable!(),
+    };
+    let (x, y) = if beta { (x, y) } else { (y, x) };
+    f.stereo.retain(|d| !matches!(d, StereoDescriptor::Spatial { atom, .. } if *atom == k));
+    f.stereo.push(StereoDescriptor::Spatial { atom: k, nbrs: [Some(p), Some(q), Some(x), Some(y)], cw });
+    Ok(())
+}
+
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
+    if matches!(d, "alpha" | "beta" | "xi") {
+        let Some(k) = st.locant.as_ref().and_then(|l| f.find_label(&l.text)).filter(|_| is_steroid(f)) else {
+            f.stereo.push(unresolved("alpha/beta outside a steroid"));
+            return;
+        };
+        if d == "xi" {
+            f.stereo.retain(|x| !matches!(x, StereoDescriptor::Spatial { atom, .. } if *atom == k));
+            return;
+        }
+        if let Err(e) = steroid_face(f, k, d == "beta") {
+            f.stereo.push(unresolved(e));
+        }
+        return;
+    }
     let atom = match &st.locant {
         Some(l) => {
             // `((1S,3S)-3-aminocyclopentyloxy)`: 記述子は連結基 (oxy) に付いた置換基の番号。
