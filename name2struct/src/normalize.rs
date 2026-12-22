@@ -1023,6 +1023,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
+        // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
+        ("thioformamide", "methanethioamide", false, false, ""),
+        ("thioacetamide", "ethanethioamide", false, false, ""),
+        ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
         // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
         ("isochromenylium", "isochromen-2-ylium", false, false, ""),
         ("chromenylium", "chromen-1-ylium", false, false, ""),

@@ -1895,6 +1895,15 @@ fn amide_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
     (f.free_valence(n) >= 1).then_some(n)
 }
 
+/// `(3-chlorophenyl)ureido`, `phenylureido`: ロカントのない基は末端の N' (3 位) に (OPSIN・PubChem と同じ)。
+fn ureido_n(f: &Frag, s: &SubstAst, need: u8) -> Option<usize> {
+    if !matches!(&s.parent.kind, ParentKind::Group(d) if d.names[0] == "ureido") {
+        return None;
+    }
+    let n = f.find_label("N'")?;
+    (f.free_valence_strict(n) >= need).then_some(n)
+}
+
 fn anilino_n(f: &Frag, sub: &Frag) -> Option<usize> {
     if !matches!(sub.attach.as_slice(), [(p, 1)] if sub.atoms[*p].elem == "C") {
         return None;
@@ -3871,6 +3880,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 let a = alpha_amino_n(&f, &sub)
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
+                    .or_else(|| ureido_n(&f, s, need))
                     .or_else(|| pick_default_excluding_impl(&f, need, &taken))
                     .or_else(|| pick_default(&f, need))
                     .ok_or_else(|| BuildError::Valence("no position for substituent".into()))?;
