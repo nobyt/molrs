@@ -580,7 +580,25 @@ fn case_fixes(mut n: Normalized) -> Normalized {
         };
         let nums_ok = nums.is_none_or(|n| !n.is_empty() && n.split(',').all(|x| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit())));
         let letters_ok = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_alphabetic());
-        if nums_ok && letters_ok && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+        if nums_ok && letters_ok && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase() || matches!(c, b'(' | b'[') && nums.is_some()) {
+            b[i] = b'[';
+            b[j] = b']';
+        }
+    }
+    // ヘテロ原子のロカントの丸括弧 `pyrido[3,2-b](1,4)benzothiazine`, `(1,2,4)triazolo(4,3-a)pyridine` → 角括弧
+    for i in 0..len {
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[')) {
+            continue;
+        }
+        let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
+        let j = i + 1 + off;
+        let inner = &b[i + 1..j];
+        let ok = inner.len() >= 3 && inner.split(|&c| c == b',').all(|x| x.len() == 1 && x[0].is_ascii_digit());
+        // 後ろは環の名前 (縮合の接頭語 `triazolo` か、`benzothiazine` のような語)
+        let w = &b[j + 1..];
+        let word_end = w.iter().position(|c| !c.is_ascii_lowercase()).unwrap_or(w.len());
+        let ring = word_end >= 5 && (w[..word_end].ends_with(b"o") || ["benz", "azin", "azol", "azep", "oxin", "thiin", "ine", "ole"].iter().any(|k| w[..word_end].windows(k.len()).any(|x| x == k.as_bytes())));
+        if ok && ring {
             b[i] = b'[';
             b[j] = b']';
         }
@@ -1037,6 +1055,17 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("propiononitrile", "propionitrile", false, false, ""),
         // `imidazole-2-carboxylicacid` (空白の抜け)
         ("carboxylicacid", "carboxylic acid", false, false, ""),
+        // CAS の 2 価の基
+        ("vinylene", "ethene-1,2-diyl", false, false, ""),
+        ("silylene", "silanediyl", false, false, ""),
+        ("cumenyl", "isopropylphenyl", false, false, ""),
+        ("2-benzofuryl", "1-benzofuran-2-yl", false, false, ""),
+        ("3-benzofuryl", "1-benzofuran-3-yl", false, false, ""),
+        ("4-benzofuryl", "1-benzofuran-4-yl", false, false, ""),
+        ("5-benzofuryl", "1-benzofuran-5-yl", false, false, ""),
+        ("6-benzofuryl", "1-benzofuran-6-yl", false, false, ""),
+        ("7-benzofuryl", "1-benzofuran-7-yl", false, false, ""),
+        ("furazano[", "[1,2,5]oxadiazolo[", false, false, ""),
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
         (" tms ether", " trimethylsilyl ether", false, false, ""),
         (" tms ester", " trimethylsilyl ester", false, false, ""),
