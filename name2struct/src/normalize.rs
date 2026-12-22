@@ -1741,6 +1741,13 @@ fn uninvert(n: Normalized) -> Normalized {
         }
         let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic())
             && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x));
+        // `Benzylphenethylamine, N-methoxycarbonyl-`: 母体が置換基で始まるならハイフンを残す
+        // (methoxycarbonylbenzyl とつながらないように)
+        let head_is_prefixed = {
+            let h = t[head.clone()].to_ascii_lowercase();
+            ["benzyl", "phenethyl"].iter().any(|p| h.starts_with(p) && h.len() > p.len() + 7)
+                && t[subs.clone().unwrap_or(0..0)].trim_end_matches('-').ends_with(|c: char| c.is_ascii_lowercase())
+        };
         // `Glycine, N-acetyl-, L-` → N-acetyl-L-glycine: アミノ酸の L/D は母体の直前
         let is_ld = |r: &std::ops::Range<usize>| matches!(&t[r.clone()], "L-" | "D-" | "DL-");
         let front = |pieces: &mut Vec<Piece>| {
@@ -1751,7 +1758,7 @@ fn uninvert(n: Normalized) -> Normalized {
             if let Some(sb) = &subs {
                 if !ld.is_empty() {
                     pieces.push(Piece::Src(sb.clone()));
-                } else if head_letter {
+                } else if head_letter && !head_is_prefixed {
                     pieces.push(Piece::Src(sb.start..sb.end - 1));
                 } else {
                     pieces.push(Piece::Src(sb.clone()));
@@ -3503,6 +3510,7 @@ fn cas_added_h_yl(n: Normalized) -> Normalized {
     let b = t.as_bytes();
     // (ロカントの始め, 付加水素, 語幹の始め, 語幹の終わり, ロカント)
     let mut edits: Vec<(usize, String, usize, usize, String)> = vec![];
+    let mut skip_to: Vec<(usize, usize)> = vec![];
     let mut i = 0;
     while i < b.len() {
         if !b[i].is_ascii_digit() || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
@@ -3531,6 +3539,30 @@ fn cas_added_h_yl(n: Normalized) -> Normalized {
         let ws = ws + 1;
         let wl = t[ws..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
         let w = &t[ws..ws + wl];
+        // `octahydro-1(2H)-quinolin-1-yl` → octahydro-2H-quinolin-1-yl;
+        // `4-phenyl-1(2H)-phthalazinon-2-yl` → 4-phenyl-1-oxophthalazin-2(1H)-yl
+        let after = &t[ws + wl..];
+        let yl_loc = after.strip_prefix('-').and_then(|r| {
+            let d = r.bytes().take_while(|c| c.is_ascii_digit()).count();
+            (d > 0 && r[d..].starts_with("-yl") && !r[d + 3..].starts_with(|c: char| c.is_ascii_lowercase() && c != 'i' && c != 'a' && c != 'm' && c != 'o' && c != 's' && c != 'c')).then(|| &r[..d])
+        });
+        if let Some(m) = yl_loc {
+            let loc = &t[i..j];
+            if w.len() > 6 && ["in", "en", "ol"].iter().any(|e| w.ends_with(e)) && m == loc {
+                edits.push((i, h.to_string() + "-", ws, ws + wl, String::new()));
+                i = ws + wl;
+                continue;
+            }
+            if w.len() > 8 && ["inon", "olon"].iter().any(|e| w.ends_with(e)) && m != loc && loc.bytes().all(|c| c.is_ascii_digit()) {
+                let end = ws + wl + 1 + m.len() + 3;
+                edits.push((i, format!("{loc}-oxo"), ws, ws + wl - 2, format!("-{m}({loc}H)-yl")));
+                // e.3 からの残りは `-M-yl` の後ろから
+                edits.last_mut().unwrap().3 = ws + wl - 2;
+                skip_to.push((ws + wl - 2, end));
+                i = end;
+                continue;
+            }
+        }
         // `quinolinyl`, `naphthalenylcarbonyl`: 語幹は in/en/ol で終わり、その後ろが yl
         let cut = w.find("yl").filter(|&k| k >= 4 && ["in", "en", "ol"].iter().any(|e| w[..k].ends_with(e)) && !["carbon", "sulfon", "acet"].iter().any(|x| w[..k].contains(x)));
         let Some(k) = cut else {
@@ -3550,7 +3582,7 @@ fn cas_added_h_yl(n: Normalized) -> Normalized {
         pieces.push(Piece::Lit(&e.1, e.0));
         pieces.push(Piece::Src(e.2..e.3));
         pieces.push(Piece::Lit(&e.4, e.3));
-        last = e.3;
+        last = skip_to.iter().find(|s| s.0 == e.3).map_or(e.3, |s| s.1);
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)

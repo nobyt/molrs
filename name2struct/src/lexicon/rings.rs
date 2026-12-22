@@ -116,6 +116,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phloroglucinol", "phloroglucinol", "Oc1cc(O)cc(O)c1", "- 1 2 3 - 4 5 - 6", sets::OLD) },
     r("1,3-benzodioxole", "1,3-benzodioxol", "o1coc2ccccc12", INDENE, ALL),
     RingDef { default_h: Some("7"), ..r("purine", "purin", "n1cnc2c(c1)ncn2", "1 2 3 4 5 6 7 8 9", ALL) },
+    // β-カルボリン = 9H-pyrido[3,4-b]indole (CAS の慣用名)
+    RingDef { default_h: Some("9"), ..r("beta-carboline", "beta-carbolin", "c1nccc2c3ccccc3nc12", "1 2 3 4 4a 4b 5 6 7 8 8a 9 9a", sets::NOT_PIN) },
     RingDef { default_h: Some("9"), ..r("carbazole", "carbazol", "c1cccc2c3ccccc3nc12", "1 2 3 4 4a 4b 5 6 7 8 8a 9 9a", ALL) },
     RingDef { yl_alt: Some("anthr"), ..r("anthracene", "anthracen", "c1cccc2cc3ccccc3cc12", ANTH, ALL) },
     r("acridine", "acridin", "c1cccc2nc3ccccc3cc12", ANTH, ALL),
