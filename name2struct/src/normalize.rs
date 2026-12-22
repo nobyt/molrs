@@ -165,6 +165,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = comma_hydrate(n);
     n = strip_solvate(n);
     n = lambda_missing_digit(n);
+    n = hyphen_mult_ring_yl(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4486,6 +4487,56 @@ fn comma_hydrate(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// `di-1H-pyrrol-2-ylmethyl`, `di-morpholin-4-yl`: 倍数の後にハイフンで続く環の基を括弧に入れる
+/// (`di(1H-pyrrol-2-yl)methyl`)。
+fn hyphen_mult_ring_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let m = ["tri-", "di-"].iter().find(|m| lo[i..].starts_with(**m) && (i == 0 || !b[i - 1].is_ascii_alphabetic()));
+        let Some(m) = m else {
+            i += 1;
+            continue;
+        };
+        let st = i + m.len();
+        let mut q = st;
+        // 指示水素 `1H-`
+        let d = lo[q..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        if d > 0 && lo[q + d..].starts_with("h-") {
+            q += d + 2;
+        }
+        let w = lo[q..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        q += w;
+        // `-2-yl`, `-4-yl`
+        let ok_loc = b.get(q) == Some(&b'-') && {
+            let d2 = lo[q + 1..].bytes().take_while(|c| c.is_ascii_digit()).count();
+            d2 > 0 && lo[q + 1 + d2..].starts_with("-yl") && {
+                q += 1 + d2 + 3;
+                true
+            }
+        };
+        if w < 4 || !ok_loc || lo[q..].starts_with("idene") || lo[q..].starts_with("ene") {
+            i += 1;
+            continue;
+        }
+        pieces.push(Piece::Src(last..st - 1));
+        pieces.push(Piece::Lit("(", st - 1));
+        pieces.push(Piece::Src(st..q));
+        pieces.push(Piece::Lit(")", q));
+        last = q;
+        i = q;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
