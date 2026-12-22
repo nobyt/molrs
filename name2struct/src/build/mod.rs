@@ -145,7 +145,7 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
     }
     // `sodium` だけの名前は単体 (イオンではない)
     let lone_cation = parts_ast.len() == 1
-        && matches!(parts_ast[0].words.as_slice(), [WordAst::Ion { def, mult: 1, charge: None, .. }] if def.kind == IonKind::Cation && !def.smiles.contains('H'));
+        && matches!(parts_ast[0].words.as_slice(), [WordAst::Ion { def, mult: 1, charge: None, .. }] if def.kind == IonKind::Cation && !smiles_has_h(def.smiles));
     if lone_cation && pieces.len() == 1 {
         for a in &mut pieces[0].comp.atoms {
             a.charge = 0;
@@ -159,7 +159,7 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                 .iter()
                 .flat_map(|p| p.words.iter())
                 .filter_map(|w| match w {
-                    WordAst::Ion { def, charge: None, .. } if def.kind == IonKind::Cation && !def.smiles.contains('H') => Some(def.smiles),
+                    WordAst::Ion { def, charge: None, .. } if def.kind == IonKind::Cation && !smiles_has_h(def.smiles) => Some(def.smiles),
                     _ => None,
                 })
                 .collect();
@@ -192,6 +192,12 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         features: ctx.features,
         warnings: ctx.warnings,
     })
+}
+
+/// SMILES に水素 (`[NH4+]`, `[H+]`) があるか。`[Hg+2]`, `[Hf+4]` の H は元素記号の一部。
+fn smiles_has_h(s: &str) -> bool {
+    let b = s.as_bytes();
+    (0..b.len()).any(|i| b[i] == b'H' && !b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()))
 }
 
 /// CAS の酸付加塩 `Piperidine, ..., monomethanesulfonate`, `... oxalate`: 中性の塩基に陽イオンなしで
