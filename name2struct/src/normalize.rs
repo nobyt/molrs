@@ -1012,6 +1012,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
+        // `naphth-2-ylmethyl`, `tetrahydronaphth-2-yl`: naphthalen- の省略
+        ("naphth-1-", "naphthalen-1-", false, false, ""),
+        ("naphth-2-", "naphthalen-2-", false, false, ""),
+        ("cholanoic acid", "cholan-24-oic acid", false, false, ""),
+        ("cholanic acid", "cholan-24-oic acid", false, false, ""),
+        // `1-naphthalene-methanol`: 接合名のハイフン
+        ("ene-methanol", "enemethanol", false, false, ""),
+        ("ene-ethanol", "eneethanol", false, false, ""),
+        ("ine-methanol", "inemethanol", false, false, ""),
         // 環集合 `1,1':4',1''-terphenyl` の成分は benzene (`terbenzene` として組む)
         ("p-terphenyl", "1,1':4',1''-terbenzene", false, false, ""),
         ("m-terphenyl", "1,1':3',1''-terbenzene", false, false, ""),
