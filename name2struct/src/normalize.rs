@@ -1003,6 +1003,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("morpholyl", "morpholinyl", false, false, ""),
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
         ("acetamidine", "ethanimidamide", false, false, ""),
+        ("acetamino", "acetamido", false, false, ""),
+        // オレイル系 (Z の立体ごと)
+        ("dioleyl", "bis((9Z)-octadec-9-en-1-yl)", false, false, ""),
+        ("linolenyl", "((9Z,12Z,15Z)-octadeca-9,12,15-trien-1-yl)", false, false, ""),
+        ("linoleyl", "((9Z,12Z)-octadeca-9,12-dien-1-yl)", false, false, ""),
+        ("elaidyl", "((9E)-octadec-9-en-1-yl)", false, false, ""),
+        ("oleyl", "((9Z)-octadec-9-en-1-yl)", false, false, ""),
         ("isonicotinamidine", "pyridine-4-carboximidamide", false, false, ""),
         ("nicotinamidine", "pyridine-3-carboximidamide", false, false, ""),
         ("carboxamidine", "carboximidamide", false, false, ""),
