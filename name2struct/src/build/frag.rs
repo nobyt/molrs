@@ -623,7 +623,11 @@ impl Frag {
             && !self.atoms[at].sat
             && self.atoms[at].elem == "C"
             && self.atoms[at].lambda.is_none()
-            && self.neighbors(at).iter().any(|&n| !self.atoms[n].mancude || self.atoms[n].sat || self.atoms[n].scope != self.atoms[at].scope)
+            // (基の結合点 `1-(3-methylbutyl)-2,4-dioxonaphthalen-1-yl` の 1 も: 結合点と置換基で sp3)
+            && (self.neighbors(at).iter().any(|&n| !self.atoms[n].mancude || self.atoms[n].sat || self.atoms[n].scope != self.atoms[at].scope)
+                || self.attach.iter().any(|t| t.0 == at && t.1 == 1)
+                    // 縮合環の原子 (隣に縮合原子) だけ: 環集合 `biphenyl-4-yl` では読まない
+                    && self.neighbors(at).iter().any(|&n| self.atoms[n].mancude && self.atoms[n].scope == self.atoms[at].scope && self.neighbors(n).iter().filter(|&&m| self.atoms[m].mancude && self.atoms[m].scope == self.atoms[at].scope).count() == 3))
             // 単環のベンゼン (`1,1-diphenoxy...benzene`) では読まない
             && self.atoms.iter().filter(|a| a.mancude && a.scope == self.atoms[at].scope).count() > 6
         {
