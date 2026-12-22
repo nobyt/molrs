@@ -829,6 +829,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("trideutero", "trideuterio", false, false, ""),
         ("3-sulfolene", "2,5-dihydrothiophene 1,1-dioxide", false, true, ""),
         ("2-sulfolene", "2,3-dihydrothiophene 1,1-dioxide", false, true, ""),
+        // フラノシル (N-グリコシド、ヌクレオシドの糖): oxolan-2-yl
+        ("2-deoxy-beta-d-ribofuranosyl", "[(2R,4S,5R)-4-hydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
+        ("beta-d-ribofuranosyl", "[(2R,3R,4S,5R)-3,4-dihydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
+        ("beta-d-arabinofuranosyl", "[(2R,3S,4S,5R)-3,4-dihydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
         // 単糖のグリコシル基 (O-グリコシド): 系統名の oxan-2-yl と CIP 記述子
         ("beta-d-glucopyranosyloxy", "[(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
         ("(beta-d-glucopyranosyl)", "((2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),

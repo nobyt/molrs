@@ -100,7 +100,8 @@ pub static GROUPS: &[GroupDef] = &[
     // `arsoroso` O=As-, `phosphoroso` O=P-, `stiboroso` O=Sb-
     g(&["arsoroso"], "[As]=O", None, sets::OLD, Plain),
     g(&["phosphoroso"], "P=O", None, sets::OLD, Plain),
-    g(&["stiboroso"], "[Sb]=O", None, sets::OLD, Plain),
+    g(&["stiboroso", "stiboso"], "[Sb]=O", None, sets::OLD, Plain),
+    g(&["arsenoso"], "[As]=O", None, sets::OLD, Plain),
     // `picryl` = 2,4,6-trinitrophenyl
     g(&["picryl"], "c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", None, sets::OLD, Retained),
     // `carbonochloridoyl` = chlorocarbonyl
