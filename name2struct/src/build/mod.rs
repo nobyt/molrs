@@ -4098,9 +4098,12 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             // `(2-hexyloxy)`, `2-butylthio` (CAS/PubChem): 1 原子のつなぎの基に位置 2 はないので、
             // ロカントは鎖の結合位置 (hexan-2-yloxy)
             // (括弧なしの入れ子の読み `3-pentoxy` = 3-(pentyloxy) で作った基では使わない: 基の span は接頭語の後から始まる)
+            // (`N-[(Z)-2-butylideneamino]`: 前の立体記述子は飛ばす)
+            let starts_here = s.span.start == pre.span.start
+                || !s.stereo.is_empty() && s.stereo.iter().all(|st| st.span.end <= pre.span.start) && s.prefixes.first().is_some_and(|p0| std::ptr::eq(p0, pre));
             if pre.mult == 1
                 && pre.locants.len() == 1
-                && s.span.start == pre.span.start
+                && starts_here
                 && atom_at(&f, &pre.locants[0]).is_err()
                 && f.atoms.iter().filter(|x| x.scope == 0).count() == 1
             {
