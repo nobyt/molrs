@@ -3530,7 +3530,13 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             continue;
                         }
                     }
+                    // 橋の原子 (`1,2,4,7,7a,13-hexahydro-4,12-methano...` の 13): 橋はあとで飽和の原子として付ける
+                    let max_label = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0);
+                    let has_bridge = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
                     for l in &pre.locants {
+                        if has_bridge && atom_at(&f, l).is_err() && l.text.parse::<u32>().is_ok_and(|k| k > max_label) {
+                            continue;
+                        }
                         let a = atom_at(&f, l)?;
                         if !f.atoms[a].mancude || f.atoms[a].sat {
                             return Err(BuildError::Semantic(format!("hydro at {} not possible", l.text)));
