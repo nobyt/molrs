@@ -1867,10 +1867,15 @@ fn uninvert(n: Normalized) -> Normalized {
         if let [m] = mods.as_slice() {
             let x = &t[m.clone()];
             let h = t[head.clone()].to_ascii_lowercase();
-            let acyl_ok = x.strip_prefix("1-").is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));
+            // CAS `Ethanol, 2-...-, benzoate (ester)`, `..., methylcarbamate (ester)` も同じ (1 つの OH)
+            let (skip, acyl) = match x.strip_suffix(" (ester)") {
+                Some(r) if !r.starts_with("di") && !r.starts_with("bis") && !r.contains(' ') => (0, Some(r)),
+                _ => (2, x.strip_prefix("1-")),
+            };
+            let acyl_ok = acyl.is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));
             let yl: Option<(usize, &str)> = if h == "phenol" {
                 Some((0, "phenyl"))
-            } else if h == "benzenemethanol" {
+            } else if h == "benzenemethanol" || h == "benzyl alcohol" {
                 Some((0, "benzyl"))
             } else if h.ends_with("anol") && h.bytes().all(|c| c.is_ascii_lowercase()) {
                 Some((h.len() - 4, "yl"))
@@ -1886,7 +1891,7 @@ fn uninvert(n: Normalized) -> Normalized {
                 }
                 pieces.push(Piece::Lit(lit, head.end));
                 pieces.push(Piece::Lit(" ", m.start));
-                pieces.push(Piece::Src(m.start + 2..m.end));
+                pieces.push(Piece::Src(m.start + skip..m.start + skip + acyl.map_or(0, str::len)));
                 return assemble(&n, &pieces);
             }
         }
