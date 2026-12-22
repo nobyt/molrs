@@ -15,6 +15,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     // `N,N,N-trimethylethanaminium` (CAS, 1993): 第四級アンモニウム
     SuffixDef { label: Some("N"), ..s(&["aminium"], OnAtom, &[("[N+]", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["imine"], OnAtom, &[("N", 2)]) },
+    // `1-methoxyethaniminium`: C=[NH2+]
+    SuffixDef { label: Some("N"), ..s(&["iminium"], OnAtom, &[("[N+]", 2)]) },
     s(&["one"], OnAtom, &[("O", 2)]),
     s(&["thione"], OnAtom, &[("S", 2)]),
     s(&["peroxol"], OnAtom, &[("OO", 1)]),
@@ -23,6 +25,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("Te"), ..s(&["tellurol"], OnAtom, &[("[Te]", 1)]) },
     s(&["selone", "selenone"], OnAtom, &[("[Se]", 2)]),
     s(&["thiolate"], OnAtom, &[("[S-]", 1)]),
+    s(&["selenolate"], OnAtom, &[("[Se-]", 1)]),
     // ---- 鎖の末端炭素 ----
     s(&["al"], Terminal, &[("O", 2)]),
     s(&["thial"], Terminal, &[("S", 2)]),
@@ -58,12 +61,15 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { attach_order: Some(1), ..s(&["thioyl"], Terminal, &[("S", 2)]) },
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
     s(&["nitrile"], Terminal, &[("N", 3)]),
+    // `N-methylbutanenitrilium`: C#[N+]-R
+    SuffixDef { label: Some("N"), ..s(&["nitrilium"], Terminal, &[("[N+]", 3)]) },
     SuffixDef { attach_order: Some(1), ..s(&["oyl"], Terminal, &[("O", 2)]) },
     // ---- 炭素 (など) を足す ----
     s(&["carboxylic acid"], AddGroup, &[("C(=O)O", 1)]),
     s(&["carboxylate"], AddGroup, &[("C(=O)[O-]", 1)]),
     s(&["carbaldehyde"], AddGroup, &[("C=O", 1)]),
     s(&["carbonitrile"], AddGroup, &[("C#N", 1)]),
+    SuffixDef { label: Some("N"), ..s(&["carbonitrilium"], AddGroup, &[("C#[N+]", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboxamide"], AddGroup, &[("C(=O)N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carbothioamide", "thiocarboxamide"], AddGroup, &[("C(=S)N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carboximidamide"], AddGroup, &[("C(N)=N", 1)]) },
