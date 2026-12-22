@@ -1244,7 +1244,19 @@ impl<'a> Parser<'a> {
             };
             for (linker, q2) in linkers.iter().cloned() {
                 let mut units: Vec<(u32, SubstAst)> = Vec::new();
-                for (m, q3) in self.lx.mults(q2, BASIC_MULT) {
+                // 倍数から始まる母体の名前 (`sulfanyldibenzothiophene`, `methylsulfanyldithiepane`) は乗法にしない
+                let ring_with_mult = || {
+                    self.parent_and_suffixes(q2, end)
+                        .iter()
+                        .any(|(f, par, _)| f.is_none() && match &par.kind {
+                            // 環だけ (`disulfane` のような鎖の水素化物は除く)
+                            ParentKind::Ring(d) => d.smiles.bytes().any(|c| c.is_ascii_digit()),
+                            ParentKind::Fused { .. } | ParentKind::Hw { size: 5.., .. } => true,
+                            _ => false,
+                        })
+                };
+                let skip_basic = !self.lx.mults(q2, BASIC_MULT).is_empty() && ring_with_mult();
+                for (m, q3) in self.lx.mults(q2, BASIC_MULT).into_iter().filter(|_| !skip_basic) {
                     for (front, parent, sufs) in self.parent_and_suffixes(q3, end) {
                         if front.is_some() || matches!(parent.kind, ParentKind::Multiplied { .. }) {
                             continue;
