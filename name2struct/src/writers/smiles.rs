@@ -643,6 +643,28 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
             for u in unmatched {
                 warnings.push(u.clone());
             }
+            // 相対配置だけ (`trans-`) の成分は、最初の中心が R になる鏡像を書く (OPSIN と同じ。rel-(1R,2R))
+            let mut mirrored = false;
+            for (ci, c) in s.components.iter().enumerate() {
+                if c.stereo.iter().any(|d| matches!(d, StereoDescriptor::Tetrahedral { .. } | StereoDescriptor::Spatial { .. })) {
+                    continue;
+                }
+                let Some(first) = c.stereo.iter().find_map(|d| match d {
+                    StereoDescriptor::RingRelative { a, .. } => Some(*a),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+                if own_label(c, &cips[ci], first, &nbrs[ci], &marks[ci]) == Some('S') {
+                    for v in marks[ci].chiral.values_mut() {
+                        *v = !*v;
+                    }
+                    mirrored = true;
+                }
+            }
+            if mirrored {
+                return Ok((write_all(s, &marks).0, warnings));
+            }
             // 立体として成り立たなかった印は外して書き直す
             return Ok((smi, warnings));
         }
