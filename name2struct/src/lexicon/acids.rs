@@ -93,5 +93,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("crotonic", "crotonate", "crotonoyl", Some("crotonamide"), Some("crotononitrile"), Some("crotonaldehyde"), "CC=CC", &[3], "4 3 2 1", TRAD),
     a("hydrocinnamic", "hydrocinnamate", "hydrocinnamoyl", Some("hydrocinnamamide"), Some("hydrocinnamonitrile"), Some("hydrocinnamaldehyde"), "c1(CCC)ccccc1", &[3], "1 beta alpha - 2 3 4 5 6", TRAD),
     a("cinnamic", "cinnamate", "cinnamoyl", Some("cinnamamide"), Some("cinnamonitrile"), Some("cinnamaldehyde"), "c1(C=CC)ccccc1", &[3], "1 beta alpha - 2 3 4 5 6", TRAD),
+    // benzilic = 2-hydroxy-2,2-diphenylacetic
+    a("benzilic", "benzilate", "benziloyl", Some("benzilamide"), None, None, "CC(O)(c1ccccc1)c1ccccc1", &[0], "1 2 - - - - - - - - - - - - -", TRAD),
     a("carbamic", "carbamate", "carbamoyl", None, None, None, "NC", &[1], "N -", ALL),
 ];

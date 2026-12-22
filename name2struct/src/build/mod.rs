@@ -106,7 +106,7 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             let mut sub = Ctx::default();
             match build_part(&words, &mut sub) {
                 Ok(mut ps) => {
-                    if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) {
+                    if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) && !esterify_cation_salt(&mut ps) {
                         protonate_acid_salt(&words, &mut ps);
                     }
                     let mono = |w: &&WordAst| matches!(w, WordAst::Subst(x) if matches!(x.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane")) && !x.prefixes.is_empty());
@@ -322,6 +322,74 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
     let count = ps[bi].count;
     ps.clear();
     ps.push(Piece { comp, count, explicit: false });
+    true
+}
+
+/// CAS `Ammonium, (2-hydroxyethyl)trimethyl-, chloride, allylcarbamate`, `Piperidinium, ...-4-hydroxy-, bromide, ...valerate`:
+/// 陽イオン 1 つ + ハロゲン化物などの陰イオン + カルボキシラート 1 つで負電荷が 1 余るなら、カルボキシラートは
+/// 陽イオンの OH のエステル。
+fn esterify_cation_salt(ps: &mut Vec<Piece>) -> bool {
+    let total: i64 = ps.iter().map(|p| p.comp.charge() as i64 * p.count as i64).sum();
+    if total != -1 {
+        return false;
+    }
+    let cations: Vec<usize> = (0..ps.len()).filter(|&i| ps[i].comp.charge() > 0).collect();
+    let [ci] = cations.as_slice() else { return false };
+    if ps[*ci].count != 1 {
+        return false;
+    }
+    let nb = |c: &Component, a: usize| -> Vec<(usize, u8)> {
+        c.bonds
+            .iter()
+            .filter_map(|b| if b.a == a { Some((b.b, b.order.as_u8())) } else if b.b == a { Some((b.a, b.order.as_u8())) } else { None })
+            .collect()
+    };
+    // カルボキシラート (O- が C(=O) に付く) の陰イオン
+    let carbox = |c: &Component| -> Option<usize> {
+        let negs: Vec<usize> = (0..c.atoms.len()).filter(|&a| c.atoms[a].charge < 0).collect();
+        let [o] = negs.as_slice() else { return None };
+        let n = nb(c, *o);
+        (c.atoms[*o].element == "O" && n.len() == 1 && c.atoms[n[0].0].element == "C" && nb(c, n[0].0).iter().any(|&(x, ord)| ord == 2 && c.atoms[x].element == "O")).then_some(*o)
+    };
+    let acyls: Vec<usize> = (0..ps.len()).filter(|&i| i != *ci && ps[i].count == 1 && ps[i].comp.atoms.len() > 2 && carbox(&ps[i].comp).is_some()).collect();
+    let [ai] = acyls.as_slice() else { return false };
+    if !(0..ps.len()).any(|i| i != *ci && i != *ai && ps[i].comp.charge() < 0) {
+        return false;
+    }
+    let base = &ps[*ci].comp;
+    let ohs: Vec<usize> = (0..base.atoms.len())
+        .filter(|&o| {
+            let n = nb(base, o);
+            base.atoms[o].element == "O" && base.atoms[o].hydrogens == 1 && base.atoms[o].charge == 0 && n.len() == 1 && base.atoms[n[0].0].element == "C"
+        })
+        .collect();
+    let [o] = ohs.as_slice() else { return false };
+    let an = ps[*ai].comp.clone();
+    let o_neg = carbox(&an).unwrap();
+    let c_acyl = nb(&an, o_neg)[0].0;
+    let comp = &mut ps[*ci].comp;
+    let mut map = vec![usize::MAX; an.atoms.len()];
+    for (j, a) in an.atoms.iter().enumerate() {
+        if j != o_neg {
+            map[j] = comp.atoms.len();
+            comp.atoms.push(a.clone());
+        }
+    }
+    for b in &an.bonds {
+        if b.a != o_neg && b.b != o_neg {
+            comp.bonds.push(Bond { a: map[b.a], b: map[b.b], order: b.order });
+        }
+    }
+    for st in &an.stereo {
+        if let StereoDescriptor::Tetrahedral { atom, cip, mode } = st {
+            if map[*atom] != usize::MAX {
+                comp.stereo.push(StereoDescriptor::Tetrahedral { atom: map[*atom], cip: *cip, mode: *mode });
+            }
+        }
+    }
+    comp.atoms[*o].hydrogens = 0;
+    comp.bonds.push(Bond { a: *o, b: map[c_acyl], order: BondOrder::Single });
+    ps.remove(*ai);
     true
 }
 
