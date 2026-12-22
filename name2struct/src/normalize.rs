@@ -169,6 +169,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_cycloalkenyl(n);
     n = cas_alkanonyl(n);
     n = elem_locant_paren(n);
+    n = alkyl_phenyl_silyl(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4588,6 +4589,44 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         let end = q + 1 + stem.len() + 5 + d2 + 3;
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `dimethylphenylsilyl` (OPSIN・PubChem): dimethyl(phenyl)silyl。括弧のない `dimethylphenyl` を
+/// キシリルに読まないように。倍数のあるアルキルの後に `phenyl` + 多価のヘテロ原子の基が続くときだけ。
+fn alkyl_phenyl_silyl(n: Normalized) -> Normalized {
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "hexyl", "octyl", "vinyl", "allyl"];
+    const HET: &[&str] = &["silyl", "stannyl", "germyl", "plumbyl", "silanyl", "stannanyl", "germanyl", "silane", "stannane", "germane"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || !b[i - 1].is_ascii_alphanumeric();
+        let Some(m) = ["di", "tri"].iter().find(|m| lead && lo[i..].starts_with(*m)) else {
+            i += 1;
+            continue;
+        };
+        let q = i + m.len();
+        let Some(a) = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()) else {
+            i += 1;
+            continue;
+        };
+        let r = q + a.len();
+        let pm = ["diphenyl", "phenyl"].iter().find(|p| lo[r..].starts_with(*p)).copied();
+        let Some(pm) = pm else {
+            i += 1;
+            continue;
+        };
+        let h = r + pm.len();
+        if !HET.iter().any(|x| lo[h..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        hits.push((r, h, format!("({})", &t[r..h])));
+        i = h;
     }
     replace_hits(n, &t, hits)
 }
