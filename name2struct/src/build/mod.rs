@@ -1833,6 +1833,26 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     f.neighbors(n).into_iter().find(|&b| b != host && hit(b))
 }
 
+/// scope 0 の原子からの距離がいちばん小さい候補 (ただ 1 つのときだけ)。
+fn nearest_unique(f: &Frag, cands: &[usize]) -> Option<usize> {
+    let mut dist: Vec<usize> = f.atoms.iter().map(|a| if a.scope == 0 { 0 } else { usize::MAX }).collect();
+    let mut q: std::collections::VecDeque<usize> = (0..f.atoms.len()).filter(|&i| dist[i] == 0).collect();
+    while let Some(a) = q.pop_front() {
+        for n in f.neighbors(a) {
+            if dist[n] == usize::MAX {
+                dist[n] = dist[a] + 1;
+                q.push_back(n);
+            }
+        }
+    }
+    let best = cands.iter().map(|&c| dist[c]).min()?;
+    let mut it = cands.iter().filter(|&&c| dist[c] == best);
+    match (it.next(), it.next()) {
+        (Some(&c), None) if best != usize::MAX => Some(c),
+        _ => None,
+    }
+}
+
 /// 縮合原子のロカント (`4a`, `8b`, `10a'`)。
 fn fusion_label(l: &str) -> bool {
     let t = l.trim_end_matches('\'');
@@ -4826,6 +4846,9 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 Some(a) => Some(a),
                 None if inner.len() == 1 => Some(inner[0]),
                 None if fit.len() == 1 => Some(fit[0]),
+                // 内側に同じ番号が複数 (`(2S,3R)-2-(2-methylpropanoylamino)-3-hydroxyoctadecoxy` の
+                // octadecyl の 2 と propanoyl の 2): この階層の原子にいちばん近いもの
+                None if fit.len() > 1 && nearest_unique(f, &fit).is_some() => nearest_unique(f, &fit),
                 // 接頭語と同じ読み替え (`(1Z)-1-(...-2-ylidene)-3-phenylurea` の 1 は urea の N)
                 None if atom_at(f, l).is_ok_and(|a| f.atoms[a].scope == 0) => atom_at(f, l).ok(),
                 None => {
