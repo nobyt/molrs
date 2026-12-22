@@ -1613,6 +1613,21 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
     f.find_label(t)
         .or_else(|| element_locant_alias(f, t))
         .or_else(|| {
+            // ロカントのない基 (`N-methyl-S-phenylsulfonimidoyl`): 元素記号のロカントは、母体にその元素の
+            // 原子が 1 つだけで、どの原子にも番号がなければその原子
+            if !matches!(t, "N" | "S" | "O" | "P" | "Se")
+                || f.atoms.iter().any(|a| a.scope == 0 && !a.label.is_empty())
+                || f.atoms.iter().filter(|a| a.scope == 0).count() < 3
+            {
+                return None;
+            }
+            let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == t);
+            match (it.next(), it.next()) {
+                (Some(a), None) => Some(a),
+                _ => None,
+            }
+        })
+        .or_else(|| {
             // PubChem `3-methylacetophenone`, `4-bromophenacyl` (= 3', 4'): ' を付ければ当てはまる番号
             let digits = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit());
             // ' を外す向き (`4-(3'-isopropyl-4'-methoxyphenoxy)`) は置換基の中だけ。母体では
