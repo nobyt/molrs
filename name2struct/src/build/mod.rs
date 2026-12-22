@@ -1163,7 +1163,7 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 }
                 if s.word_mult == 1 {
                     let f = build_subst(s, ctx)?;
-                    if let Ok(two) = acid_to_acyl(f).and_then(acid_to_acyl) {
+                    if let Ok(two) = acid_to_acyl_c(f).and_then(acid_to_acyl_c) {
                         let mut o = template("O")?;
                         o.attach_sub(0, &two)?;
                         ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "cyclic acid anhydride");
@@ -1220,7 +1220,7 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
             if word == ClassWord::Ketone && cmult == 1 && head.len() == 2 {
                 if let (WordAst::Subst(s0), WordAst::Subst(s1)) = (head[0], head[1]) {
                     if matches!(s0.parent.kind, ParentKind::Acid(_, AcidForm::Acid)) && !s0.is_substituent() && s1.is_substituent() && s1.word_mult == 1 {
-                        let mut f = acid_to_acyl(build_subst(s0, ctx)?)?;
+                        let mut f = acid_to_acyl_c(build_subst(s0, ctx)?)?;
                         let y = build_subst(s1, ctx)?;
                         if f.attach.len() == 1 {
                             let a = f.attach[0].0;
@@ -1552,8 +1552,26 @@ fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
     Ok(())
 }
 
-/// カルボン酸 (COOH) の OH を外してアシル基にする。
-fn acid_to_acyl(mut f: Frag) -> R<Frag> {
+/// カルボン酸 (COOH) の OH を外してアシル基にする (環状の無水物用: スルホ基は使わない)。
+fn acid_to_acyl_c(f: Frag) -> R<Frag> {
+    acid_to_acyl_el(f, &["C"])
+}
+
+/// カルボン酸・スルホン酸の OH を外してアシル基にする (カルボキシを先に: `2-sulfobenzoic anhydride`)。
+fn acid_to_acyl(f: Frag) -> R<Frag> {
+    acid_to_acyl_el(f, &["C", "S"])
+}
+
+fn acid_to_acyl_el(mut f: Frag, els: &[&str]) -> R<Frag> {
+    for el in els {
+        if let Some(g) = acid_to_acyl_one(&mut f, el) {
+            return Ok(g);
+        }
+    }
+    Err(BuildError::Semantic("not a carboxylic acid".into()))
+}
+
+fn acid_to_acyl_one(f: &mut Frag, el: &str) -> Option<Frag> {
     for i in 0..f.atoms.len() {
         if f.atoms[i].elem != "O" {
             continue;
@@ -1564,7 +1582,7 @@ fn acid_to_acyl(mut f: Frag) -> R<Frag> {
         }
         let c = nb[0];
         let bi = f.bond_index(i, c).unwrap();
-        if f.bonds[bi].order != 1 || f.atoms[c].elem != "C" {
+        if f.bonds[bi].order != 1 || f.atoms[c].elem != el {
             continue;
         }
         let has_oxo = f.neighbors(c).iter().any(|&o| {
@@ -1573,12 +1591,13 @@ fn acid_to_acyl(mut f: Frag) -> R<Frag> {
         if !has_oxo {
             continue;
         }
-        remove_atom(&mut f, i);
+        let mut g = f.clone();
+        remove_atom(&mut g, i);
         let c = if c > i { c - 1 } else { c };
-        f.attach.push((c, 1));
-        return Ok(f);
+        g.attach.push((c, 1));
+        return Some(g);
     }
-    Err(BuildError::Semantic("not a carboxylic acid".into()))
+    None
 }
 
 fn remove_atom(f: &mut Frag, i: usize) {

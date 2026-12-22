@@ -111,6 +111,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["phosphonic acid"], AddGroup, &[("P(=O)(O)O", 1)]),
     s(&["phosphonate"], AddGroup, &[("P(=O)([O-])[O-]", 1)]),
     s(&["carboxylic"], AddGroup, &[("C(=O)O", 1)]),
+    // `methanesulfonic anhydride` の methanesulfonic
+    s(&["sulfonic"], AddGroup, &[("S(=O)(=O)O", 1)]),
     s(&["tellurenic acid"], AddGroup, &[("[Te]O", 1)]),
     s(&["tellurinic acid"], AddGroup, &[("[Te](=O)O", 1)]),
     s(&["telluronic acid"], AddGroup, &[("[Te](=O)(=O)O", 1)]),

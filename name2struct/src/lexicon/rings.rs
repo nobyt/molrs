@@ -130,6 +130,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { default_h: Some("10"), ..r("phenothiazine", "phenothiazin", "c1cccc2sc3ccccc3nc12", PHENOTHIAZINE, ALL) },
     RingDef { default_h: Some("10"), ..r("phenoxazine", "phenoxazin", "c1cccc2oc3ccccc3nc12", PHENOTHIAZINE, ALL) },
     r("azulene", "azulen", "c1ccc2cccccc12", "1 2 3 3a 4 5 6 7 8 8a", ALL),
+    // フルベン (5-methylidenecyclopenta-1,3-diene): 環外の炭素が 6
+    r("fulvene", "fulven", "C=C1C=CC=C1", "6 1 2 3 4 5", sets::OLD),
     r("porphyrin", "porphyrin", "c12ccc(n1)cc3ccc(n3)cc4ccc(n4)cc5ccc(n5)c2", "1 2 3 4 21 5 6 7 8 9 22 10 11 12 13 14 23 15 16 17 18 19 24 20", ALL),
     r("porphine", "porphin", "c12ccc(n1)cc3ccc(n3)cc4ccc(n4)cc5ccc(n5)c2", "1 2 3 4 21 5 6 7 8 9 22 10 11 12 13 14 23 15 16 17 18 19 24 20", ALL),
     r("pentalene", "pentalen", "c1ccc2cccc12", "1 2 3 3a 4 5 6 6a", ALL),

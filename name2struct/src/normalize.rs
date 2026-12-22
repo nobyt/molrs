@@ -1039,6 +1039,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("toluene-2-sulfon", "2-methylbenzene-1-sulfon", false, true, ""),
         ("toluene-4-sulfin", "4-methylbenzene-1-sulfin", false, true, ""),
         // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
+        // `1,8-naphthalic anhydride` は環状。PubChem: `4-aminonaphthalic anhydride` は 4-amino-1-naphthoic 酸の (非環状の) 無水物
+        ("1,8-naphthalic", "naphthalene-1,8-dicarboxylic", false, true, ""),
+        ("naphthalic", "naphthalene-1-carboxylic", false, false, ""),
+        ("isovanillic", "3-hydroxy-4-methoxybenzoic", false, false, ""),
+        ("vanillic", "4-hydroxy-3-methoxybenzoic", false, false, ""),
+        ("isovanillate", "3-hydroxy-4-methoxybenzoate", false, false, ""),
+        ("vanillate", "4-hydroxy-3-methoxybenzoate", false, false, ""),
+        ("o-vanillin", "2-hydroxy-3-methoxybenzaldehyde", false, true, ""),
+        ("isovanillin", "3-hydroxy-4-methoxybenzaldehyde", false, false, ""),
+        ("vanillin", "4-hydroxy-3-methoxybenzaldehyde", false, false, ""),
         ("naphthoic", "naphthalenecarboxylic", false, false, ""),
         ("naphthoate", "naphthalenecarboxylate", false, false, ""),
         ("naphthoyl", "naphthalenecarbonyl", false, false, ""),
