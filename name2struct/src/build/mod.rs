@@ -4762,6 +4762,8 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                         && f.atoms[a].mancude
                         && fit.len() == 1
                         && !f.atoms[a].sat
+                        // λ4 の環の S (`(3R)-...-1,3λ4-benzoxathiole 3-oxide`) は後で付く oxide で立体中心になる
+                        && f.atoms[a].lambda.is_none()
                         && (!f.atoms[a].hcand || f.atoms[a].elem != "C")
                         // 隣が環外の二重結合 (C=O) を持てば付加水素で sp3 になる (`(2R)-2-methyl...thiophen-3-one`)
                         && !f.neighbors(a).iter().any(|&n| f.bonds.iter().any(|b| (b.a == n || b.b == n) && b.order == 2 && !b.mancude)) =>
