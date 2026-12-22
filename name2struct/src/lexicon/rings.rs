@@ -385,6 +385,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },
     // ---- ステロイド (8β,9α,10β,13β,14α,17β と側鎖の立体を空間配置で固定) ----
+    // モルフィナン (立体は OPSIN / PubChem の天然型)
+    r("morphinan", "morphinan", "c1cccc2[C@@]34CCCC[C@H]3[C@@H](Cc12)NCC4", "1 2 3 4 12 13 5 6 7 8 14 9 10 11 17 16 15", sets::NOT_PIN),
     steroid("estrane", "estran", "estr", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
     steroid("androstane", "androstan", "androst", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@]4([C@H]3CC2)C", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12 19"),
     steroid("pregnane", "pregnan", "pregn", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),

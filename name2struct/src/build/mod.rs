@@ -3466,7 +3466,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
         // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
-            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some())
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.name == "morphinan")
             || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
         if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
