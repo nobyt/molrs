@@ -225,6 +225,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = omp_locants(n);
     n = peptides(n);
     n = amino_acid_config(n);
+    n = bi_brackets(n);
     n = bracket_assembly_locants(n);
     n = bracket_assembly_diyl(n);
     n
@@ -4057,6 +4058,30 @@ fn n_locant_aryl(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// 環集合の `2,2'-bi(1,3,4-thiadiazole)`, `4,4'-bi[1,3-dioxolan]-5-yl`, `1,1'-bi(cyclohexane)`: 括弧を外して `bi-` にする。
+fn bi_brackets(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for i in 0..b.len().saturating_sub(4) {
+        if !(lo[i..].starts_with("bi(") || lo[i..].starts_with("bi[")) || i < 2 || !(b[i - 1] == b'-' && (b[i - 2].is_ascii_digit() || b[i - 2] == b'\'')) {
+            continue;
+        }
+        let Some(c) = matching_close(&lo[i + 2..]).map(|c| i + 2 + c) else { continue };
+        let inner = &lo[i + 3..c];
+        if inner.contains(['(', '[', ' ']) || !inner.ends_with(|ch: char| ch.is_ascii_alphabetic()) {
+            continue;
+        }
+        if !matches!(b.get(c + 1), None | Some(b'-' | b' ' | b')' | b']' | b',')) {
+            continue;
+        }
+        let lit = if inner.as_bytes()[0].is_ascii_digit() { "-" } else { "" };
+        let pieces = [Piece::Src(0..i + 2), Piece::Lit(lit, i + 2), Piece::Src(i + 3..c), Piece::Src(c + 1..t.len())];
+        return bi_brackets(assemble(&n, &pieces));
+    }
+    n
 }
 
 /// プライムの後に語がそのまま続く `5'Bromo-2,2'-bifuran`, `2'fluoro-5-...`: ハイフンを入れる。
