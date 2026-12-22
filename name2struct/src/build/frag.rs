@@ -561,9 +561,17 @@ impl Frag {
             self.bonds.push(BBond { a: map[b.a], b: map[b.b], ..*b });
         }
         for d in &other.stereo {
-            if let StereoDescriptor::Spatial { atom, nbrs, cw } = d {
-                let m = |v: usize| if v >= SLOT_VACANT { v } else { map[v] };
-                self.stereo.push(StereoDescriptor::Spatial { atom: map[*atom], nbrs: nbrs.map(|n| n.map(m)), cw: *cw });
+            // 写し (`N,N'-carbonylbis(L-alanine)`) にも立体を持たせる
+            let m = |v: usize| if v >= PENDING_KEKULE.min(SLOT_VACANT) || v >= map.len() { v } else { map[v] };
+            match d {
+                StereoDescriptor::Spatial { atom, nbrs, cw } => {
+                    let m = |v: usize| if v >= SLOT_VACANT { v } else { map[v] };
+                    self.stereo.push(StereoDescriptor::Spatial { atom: map[*atom], nbrs: nbrs.map(|n| n.map(m)), cw: *cw });
+                }
+                StereoDescriptor::Tetrahedral { atom, cip, mode } => self.stereo.push(StereoDescriptor::Tetrahedral { atom: map[*atom], cip: *cip, mode: *mode }),
+                StereoDescriptor::DoubleBond { a, b, cip, cis_trans } => self.stereo.push(StereoDescriptor::DoubleBond { a: m(*a), b: m(*b), cip: *cip, cis_trans: cis_trans.clone() }),
+                StereoDescriptor::RingRelative { a, b, cis } => self.stereo.push(StereoDescriptor::RingRelative { a: map[*a], b: map[*b], cis: *cis }),
+                _ => {}
             }
         }
         self.implied_h.extend(other.implied_h.iter().map(|&x| map[x]));
