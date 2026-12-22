@@ -87,3 +87,9 @@ fn gonane_and_its_alpha_beta_descriptors() {
     same("14beta-gonane", "C1C[C@H]2CC[C@H]3[C@@H](CCC4CCCC[C@H]34)[C@H]2C1");
     same("Gona-1,3,5,7,9-pentaen-17-one, 13-ethyl-3-hydroxy-, (13alpha)-", "CC[C@@]12CCC3=C([C@@H]1CCC2=O)C=CC4=C3C=CC(=C4)O");
 }
+
+#[test]
+fn cas_front_locants_on_a_steroid_are_the_double_bonds() {
+    same("4-androstene-3,17-dione", "C[C@@]12C(CC[C@H]1[C@@H]1CCC3=CC(CC[C@@]3([C@H]1CC2)C)=O)=O");
+    same("1,3,5(10)-estratriene-16-one", "C[C@@]12CC(C[C@H]1[C@@H]1CCC=3C=CC=CC3[C@H]1CC2)=O");
+}

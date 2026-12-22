@@ -3451,6 +3451,27 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             s
         }
     };
+    // CAS 旧形式 `4-pregnene`, `5,7-pregnadiene`, `1,3,5(10)-estratriene-16-one`: 母体の前のロカントは不飽和の位置
+    let s_unsat;
+    let s = match &s.front_locants {
+        Some(fl)
+            if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some())
+                && !s.parent.unsat.is_empty()
+                && s.parent.unsat.iter().all(|u| u.locants.is_empty())
+                && s.parent.unsat.iter().map(|u| u.mult as usize).sum::<usize>() == fl.len()
+                && s.suffixes.iter().all(|x| !x.locants.is_empty() || x.def.attach_order.is_some()) =>
+        {
+            let mut c = s.clone();
+            let mut it = fl.iter().cloned();
+            for u in c.parent.unsat.iter_mut() {
+                u.locants = it.by_ref().take(u.mult as usize).collect();
+            }
+            c.front_locants = None;
+            s_unsat = c;
+            &s_unsat
+        }
+        _ => s,
+    };
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
     if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.labels.contains("O4'"))
