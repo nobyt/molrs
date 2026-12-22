@@ -455,6 +455,12 @@ fn ethylene_parent(n: Normalized) -> Normalized {
         if end < b.len() && !matches!(b[end], b' ' | b',' | b';') {
             continue;
         }
+        // 戻した CAS `1,1-diphenyl-2-(4-fluorophenyl)Ethylene`: 括弧の置換基の直後
+        let paren = i > 0 && b[i - 1] == b')' && b[lo[..i].rfind(' ').map_or(0, |k| k + 1)].is_ascii_digit() && b[i].is_ascii_uppercase();
+        if paren {
+            let pieces = [Piece::Src(0..i), Piece::Lit("ethene", i), Piece::Src(end..t.len())];
+            return ethylene_parent(assemble(&n, &pieces));
+        }
         if i == 0 || !b[i - 1].is_ascii_alphabetic() {
             continue;
         }

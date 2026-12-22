@@ -31,6 +31,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("alanine", "alaninate", "alanyl", Some("alaninamide"), None, None, "CC(N)C", &[3], "3 2 N 1", ALL),
     a("valine", "valinate", "valyl", Some("valinamide"), None, None, "CC(C)C(N)C", &[5], "4 3 - 2 N 1", ALL),
     a("norvaline", "norvalinate", "norvalyl", Some("norvalinamide"), None, None, "CCCC(N)C", &[5], "5 4 3 2 N 1", ALL),
+    // isovaline = 2-amino-2-methylbutanoic acid
+    a("isovaline", "isovalinate", "isovalyl", Some("isovalinamide"), None, None, "CCC(C)(N)C", &[5], "4 3 2 - N 1", ALL),
     a("leucine", "leucinate", "leucyl", Some("leucinamide"), None, None, "CC(C)CC(N)C", &[6], "5 4 - 3 2 N 1", ALL),
     a("isoleucine", "isoleucinate", "isoleucyl", Some("isoleucinamide"), None, None, "CCC(C)C(N)C", &[6], "5 4 3 - 2 N 1", ALL),
     a("norleucine", "norleucinate", "norleucyl", Some("norleucinamide"), None, None, "CCCCC(N)C", &[6], "6 5 4 3 2 N 1", ALL),

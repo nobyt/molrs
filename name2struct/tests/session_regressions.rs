@@ -141,3 +141,9 @@ fn cas_inverted_parent_with_only_an_oxide_word() {
     same("1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide", "O1S(NC(C=C1)=O)(=O)=O");
     same("Pyridine, 1-oxide", "[O-][n+]1ccccc1");
 }
+
+#[test]
+fn cas_ethylene_after_bracketed_prefix_and_isovaline() {
+    same("Ethylene, 1,1-diphenyl-2-(p-fluorophenyl)-", "C(=CC1=CC=C(C=C1)F)(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("N-acetylisovaline", "CCC(C)(NC(C)=O)C(=O)O");
+}
