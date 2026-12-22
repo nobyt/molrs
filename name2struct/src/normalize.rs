@@ -699,6 +699,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-toluidin", "2-methylanilin", false, false, ""),
         ("m-toluidin", "3-methylanilin", false, false, ""),
         ("p-toluidin", "4-methylanilin", false, false, ""),
+        // `2-p-phenetidino` (ロカントの後の基)
+        ("-o-phenetidino", "-(2-ethoxyanilino)", false, false, ""),
+        ("-m-phenetidino", "-(3-ethoxyanilino)", false, false, ""),
+        ("-p-phenetidino", "-(4-ethoxyanilino)", false, false, ""),
         ("o-phenetidin", "2-ethoxyanilin", false, false, ""),
         ("m-phenetidin", "3-ethoxyanilin", false, false, ""),
         ("p-phenetidin", "4-ethoxyanilin", false, false, ""),
@@ -982,6 +986,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("biphenyl-3-oxy", "biphenyl-3-yloxy", false, false, ""),
         ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
         ("-deutero", "-deuterio", false, false, ""),
+        ("morpholyl", "morpholinyl", false, false, ""),
+        ("sulfonylfluoride", "sulfonyl fluoride", false, false, ""),
+        ("sulfonylchloride", "sulfonyl chloride", false, false, ""),
+        ("carbonylchloride", "carbonyl chloride", false, false, ""),
+        ("carbonylfluoride", "carbonyl fluoride", false, false, ""),
         // `chloroacetic-trifluoroacetic anhydride` = 混合酸無水物
         ("ic-trifluoroacetic anhydride", "ic trifluoroacetic anhydride", false, false, ""),
         ("ic-acetic anhydride", "ic acetic anhydride", false, false, ""),
