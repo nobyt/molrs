@@ -81,6 +81,35 @@ impl<'a> Lexer<'a> {
             if !matches!(el, "H" | "B" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "Ga" | "Tc" | "In" | "Cu") {
                 return None;
             }
+            // PubChem の `trideuterio(113C)methyl` = (1-13C): 質量数がありえなければ前の数字はロカント
+            let plausible = |m: u16| {
+                let r = match el {
+                    "H" => 1..=3,
+                    "B" => 8..=13,
+                    "C" => 9..=16,
+                    "N" => 12..=17,
+                    "O" => 14..=20,
+                    "F" => 17..=20,
+                    "Si" => 26..=32,
+                    "P" => 28..=35,
+                    "S" => 31..=38,
+                    "Cl" => 33..=40,
+                    "Cu" => 60..=68,
+                    "Ga" => 64..=74,
+                    "Se" => 70..=84,
+                    "Br" => 74..=84,
+                    "Tc" => 93..=101,
+                    "In" => 108..=117,
+                    _ => 117..=135,
+                };
+                r.contains(&m)
+            };
+            let mut mass = mass;
+            if !plausible(mass) && loc.is_none() {
+                let Some(k) = (1..i).find(|&k| item[k..i].parse().ok().is_some_and(&plausible) && !item[k..].starts_with('0')) else { return None };
+                locs.push(item[..k].to_string());
+                mass = item[k..i].parse().ok()?;
+            }
             out.push((mass, el.to_string(), count, std::mem::take(&mut locs)));
         }
         if !locs.is_empty() {
