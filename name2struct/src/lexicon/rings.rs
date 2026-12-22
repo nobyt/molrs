@@ -514,8 +514,11 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("theophylline", "theophyllin", "Cn1c(=O)n(C)c2nc[nH]c2c1=O", "- 1 2 - 3 - 4 9 8 7 5 6 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("caffeine", "caffein", "Cn1c(=O)n(C)c2ncn(C)c2c1=O", "- 1 2 - 3 - 4 9 8 7 - 5 6 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("theobromine", "theobromin", "[nH]1c(=O)n(C)c2ncn(C)c2c1=O", "1 2 - 3 - 4 9 8 7 - 5 6 -", sets::OLD) },
-    RingDef { allow_suffix: false, ..r("xanthine", "xanthin", "N1C(=O)NC2=C(C1=O)NC=N2", "1 2 - 3 4 5 6 - 7 8 9", sets::OLD) },
-    RingDef { allow_suffix: false, ..r("hypoxanthine", "hypoxanthin", "N1C=NC2=C(C1=O)NC=N2", "1 2 3 4 5 6 - 7 8 9", sets::OLD) },
+    // (イミダゾールの部分だけ芳香族の形: 7H と 9H のどちらの N にも置換できる `9-methylxanthine`)
+    RingDef { allow_suffix: false, ..r("xanthine", "xanthin", "N1C(=O)Nc2nc[nH]c2C1=O", "1 2 - 3 4 9 8 7 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("hypoxanthine", "hypoxanthin", "N1C=Nc2nc[nH]c2C1=O", "1 2 3 4 9 8 7 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("guanine", "guanin", "N1C(N)=Nc2nc[nH]c2C1=O", "1 2 N2 3 4 9 8 7 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("adenine", "adenin", "Nc1ncnc2[nH]cnc12", "N6 6 1 2 3 4 9 8 7 5", sets::OLD) },
     // carbostyril = quinolin-2(1H)-one
     RingDef { allow_suffix: false, ..r("carbostyril", "carbostyril", "[nH]1c(=O)ccc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::OLD) },
     RingDef { allow_suffix: false, ..r("biuret", "biuret", "NC(=O)NC(=O)N", "1 2 - 3 4 - 5", sets::OLD) },
