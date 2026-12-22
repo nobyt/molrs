@@ -1726,7 +1726,13 @@ fn fusion_label(l: &str) -> bool {
 /// 鎖の基 (`propyl`, `vinyl`, `allyl`) の、ロカントのない唯一の接頭語を付ける末端の原子。
 fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<usize> {
     // 接頭語は全部ロカントなし (`aminophenylethyl` は 2-amino-2-phenylethyl: OPSIN/PubChem と同じ)
-    if s.prefixes.is_empty() || s.prefixes.iter().any(|p| !p.locants.is_empty() || !matches!(p.body, PrefixBody::Subst(_))) || f.attach.len() != 1 {
+    // `cyclohexyl-2-(4-methylphenyl)ethyl` (OPSIN/PubChem と同じ): 末端を指すロカントの接頭語は一緒に置ける
+    let omega_loc = |p: &PrefixAst| matches!(s.parent.kind, ParentKind::Chain(n) if !p.locants.is_empty() && p.locants.iter().all(|l| l.text == n.to_string()));
+    if s.prefixes.is_empty()
+        || s.prefixes.iter().any(|p| !p.locants.is_empty() && !omega_loc(p) || !matches!(p.body, PrefixBody::Subst(_)))
+        || s.prefixes.iter().all(|p| !p.locants.is_empty())
+        || f.attach.len() != 1
+    {
         return None;
     }
     let plain_alkyl = |x: &SubstAst| matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"];
