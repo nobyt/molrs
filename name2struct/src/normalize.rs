@@ -179,6 +179,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bis_hyphen(n);
     n = ene_quinone(n);
     n = spaced_locants(n);
+    n = bare_ez(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -1193,7 +1194,8 @@ fn alkoxy_contraction(n: Normalized) -> Normalized {
     let lo = t.to_ascii_lowercase();
     const STEMS: &[&str] = &[
         "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec",
-        "nonadec", "icos", "eicos",
+        "nonadec", "icos", "eicos", "henicos", "docos", "tricos", "tetracos", "pentacos", "hexacos", "heptacos", "octacos", "nonacos",
+        "triacont", "hentriacont", "dotriacont", "tetratriacont", "hexatriacont", "ethen", "propen",
     ];
     let mut pieces: Vec<Piece> = Vec::new();
     let mut last = 0;
@@ -1204,7 +1206,11 @@ fn alkoxy_contraction(n: Normalized) -> Normalized {
                 // 語幹の前は語の切れ目か接頭語 (`2-ethylhexoxy`, `(octoxy)`): 前の文字が英字なら
                 // `cyclohexoxy` などは除かない。`phenoxy` などの他の語は語幹が合わない
                 let k = head.len() - st.len();
-                k == 0 || !lo.as_bytes()[k - 1].is_ascii_alphabetic() || head[..k].ends_with("yl") || head[..k].ends_with("cyclo")
+                k == 0
+                    || !lo.as_bytes()[k - 1].is_ascii_alphabetic()
+                    || head[..k].ends_with("yl")
+                    || head[..k].ends_with("cyclo")
+                    || (st.ends_with("en") && ["fluoro", "chloro", "bromo", "iodo"].iter().any(|h| head[..k].ends_with(h)))
             }
         });
         // `octa-3,5,7-trienoxy`, `prop-2-ynoxy`
@@ -1673,6 +1679,29 @@ fn open_bracket(x: &str) -> bool {
 }
 
 /// CAS `Benzamide, 3,4-dimethoxy-N-(3-dimethylaminopropyl)thio-`: 置換基の最後の `thio-` はアミドの O を S に
+/// 業者の `Z-2-(benzoylamino)...prop-2-enoic acid`, `E-4-fluorostyryl`: 括弧のない E/Z の立体記号
+/// (語頭で、後ろが数字か小文字)。`Z-Ala` (ベンジルオキシカルボニル) は大文字が続くので除く。
+fn bare_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for i in 0..b.len().saturating_sub(2) {
+        if matches!(b[i], b'E' | b'Z') && b[i + 1] == b'-' && (i == 0 || matches!(b[i - 1], b' ' | b'(' | b'[')) && (b[i + 2].is_ascii_digit() || b[i + 2].is_ascii_lowercase()) {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("(", i));
+            pieces.push(Piece::Src(i..i + 1));
+            pieces.push(Piece::Lit(")", i + 1));
+            last = i + 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
 /// 置き換える (thiobenzamide)。`)thio-` と `-oxythio-` (`p-propoxythio-`) のときだけ。
 fn cas_thioamide(n: Normalized) -> Normalized {
     let t = n.text.clone();
