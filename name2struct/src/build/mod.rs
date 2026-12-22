@@ -2795,7 +2795,15 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             _ => return None,
         })
     };
+    // `[(4-methylphenyl)sulfonyl]benzylamino` (PubChem, OPSIN): amino の前の括弧の接頭語の後の benzyl, phenyl は
+    // 括弧のものを受けず、両方 N に付く (`(4-chlorophenyl)methylamino` は入れ子のまま)
+    let amino_bracket = matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "amino")
+        && s.prefixes.len() == 2
+        && s.prefixes.iter().all(|p| p.locants.is_empty() && p.mult == 1)
+        && matches!(&s.prefixes[0].body, PrefixBody::Subst(x) if x.span.start > s.prefixes[0].span.start && x.span.end < s.prefixes[0].span.end)
+        && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenyl")));
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
+        || amino_bracket
         || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()));
     // `(3,5-dimethylcyclohexyl)(ethyl)imino-λ6-sulfanone`, `(imino)methyl-λ6-sulfanone`: λ 標記の単核の母体で、
     // 書かれたままの読みで中心の原子価がちょうど埋まれば兄弟の並び

@@ -49,3 +49,9 @@ fn thioxanthene_is_not_thio_plus_xanthene() {
     same("N,N-diallylthioxanthene-9-propylamine", "C(C=C)N(CCCC1C2=CC=CC=C2SC=2C=CC=CC12)CC=C");
     same("selenoxanthen-9-one", "O=C1C2=CC=CC=C2[Se]C2=CC=CC=C12");
 }
+
+#[test]
+fn bracketed_prefix_then_benzyl_on_amino_both_on_n() {
+    same("2-[(phenylsulfonyl)benzylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)N(C1=C(C(=O)O)C=CC=C1)CC1=CC=CC=C1");
+    same("2-[(phenylsulfonyl)methylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)CNC1=C(C(=O)O)C=CC=C1");
+}
