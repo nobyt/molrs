@@ -350,6 +350,8 @@ pub static RINGS: &[RingDef] = &[
         subst_dialects: DialectSet::of(&[Iupac1979, Iupac1993, Iupac2013Gin]),
         ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", NOT_CAS)
     },
+    // 旧 CAS の `Toluene-2,4-diamine`, `Toluene-3,5-diamine, alpha-phenyl-`: 接尾語は位置付きだけ
+    RingDef { allow_suffix: true, ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", DialectSet::of(&[PubChem, Cas])) },
     // 核酸塩基など (Kekulé で固定)
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },

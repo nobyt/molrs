@@ -3100,6 +3100,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     {
         return Err(BuildError::Locant("locants omitted on a steroid or nucleoside parent".into()));
     }
+    // 旧 CAS の `toluene-2,4-diamine`: toluene の接尾語は位置を書いたものだけ
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "toluene" && d.allow_suffix) && s.suffixes.iter().any(|x| x.locants.is_empty()) {
+        return Err(BuildError::Locant("toluene suffix without locant".into()));
+    }
     // deoxy: その位置の OH を外す (番号が詰まるので、ほかの操作より先に)
     for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Deoxy)) {
         let locs: Vec<Locant> = if pre.locants.is_empty() {
@@ -3261,6 +3265,14 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     if pre.locants.len() != pre.mult as usize {
                         return Err(BuildError::Locant("hydro locant count".into()));
                     }
+                    // 二重結合を書いた保持名の母体 (`Thymidine, 5,6-dihydro-`): 隣り合う 2 原子の二重結合を単結合にする
+                    let kek: Vec<usize> = pre.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
+                    if kek.len() == 2 && kek.iter().all(|&a| !f.atoms[a].mancude) {
+                        if let Some(bi) = f.bond_index(kek[0], kek[1]).filter(|&bi| f.bonds[bi].order == 2) {
+                            f.bonds[bi].order = 1;
+                            continue;
+                        }
+                    }
                     for l in &pre.locants {
                         let a = atom_at(&f, l)?;
                         if !f.atoms[a].mancude || f.atoms[a].sat {
@@ -3324,7 +3336,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
             let a = atom_at(&f, la)?;
             let b = atom_at(&f, lb)?;
-            if a == b {
+            // CAS `4,4-ethylenedioxy` (ケタールのスピロ環): 同じ原子の 2 つの結合で閉じる
+            if a == b && !(subst_bridge && f.free_valence(a) >= 2) {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }
             for &h in &[a, b] {
