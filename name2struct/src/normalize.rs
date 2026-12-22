@@ -210,6 +210,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = flavonoid_ether_word(n);
     n = glycerol_o_locants(n);
     n = unlocanted_bi(n);
+    n = inline_vinyl_stereo(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -3911,6 +3912,40 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
     assemble(&n, &pieces)
+}
+
+/// 置換基の途中の E/Z `[2-(4-chlorophenyl)-(E)-vinyl]`: 記述子を置換基の頭へ (`[(E)-2-(4-chlorophenyl)vinyl]`)。
+fn inline_vinyl_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    for pat in ["-(e)-vinyl", "-(z)-vinyl", "-(e)-ethenyl", "-(z)-ethenyl"] {
+        let Some(i) = lc.find(pat) else { continue };
+        let b = t.as_bytes();
+        let mut depth = 0i32;
+        let mut ins = None;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => {
+                    if depth == 0 {
+                        ins = Some(k + 1);
+                        break;
+                    }
+                    depth -= 1;
+                }
+                b' ' if depth == 0 => {
+                    ins = Some(k + 1);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let ins = ins.unwrap_or(0);
+        let d = &t[i + 1..i + 5]; // `(E)-`
+        let pieces = [Piece::Src(0..ins), Piece::Lit(d, ins), Piece::Src(ins..i), Piece::Lit("-", i), Piece::Src(i + 5..t.len())];
+        return inline_vinyl_stereo(assemble(&n, &pieces));
+    }
+    n
 }
 
 /// 位置のない環集合 `2-iodobithiophene`, `bithiophene` → `2,2'-bithiophene` (OPSIN と同じ)。

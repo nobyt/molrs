@@ -1648,6 +1648,19 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             it.next().is_none().then_some(i)
         })
         .or_else(|| {
+            // `N-trityltetrazol-5-yl`, `N-formylpiperazino`, `N-nitroacetylpyrazole`: 母体の環の N が複数なら
+            // H の付ける最小番号の N (OPSIN と同じ)
+            // 置換基の中だけ (母体では N- の接頭語は後から付く接尾語の N のものかもしれない)
+            if t != "N" || f.attach.is_empty() || f.atoms.iter().any(|a| a.elem == "N" && a.label.starts_with('N')) {
+                return None;
+            }
+            (0..f.atoms.len())
+                .filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.free_valence(i) >= 1)
+                .filter_map(|i| f.atoms[i].label.parse::<u32>().ok().map(|k| (k, i)))
+                .min()
+                .map(|(_, i)| i)
+        })
+        .or_else(|| {
             // `N,O-diacetylethanolamine` (= 2-hydroxyethylamine): 接頭語の hydroxy の O がただ 1 つ
             if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty()) {
                 return None;
