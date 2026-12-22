@@ -3724,6 +3724,20 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
     }
+    // `3,4-dihydro-1-benzothiopyran-1,1(2H)-dione` (CAS): 環の S に =O の接尾語が 2 つ付くのは λ6 の省略
+    for sx in suffixes.iter() {
+        if sx.locants.len() < 2 || sx.def.mode == SufMode::AddGroup || !sx.def.groups.iter().any(|g| g.1 == 2) {
+            continue;
+        }
+        let ats: Vec<usize> = sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
+        for &a in &ats {
+            let x = &f.atoms[a];
+            if ats.iter().filter(|&&b| b == a).count() == 2 && matches!(x.elem.as_str(), "S" | "Se" | "Te") && x.lambda.is_none() && x.charge == 0 {
+                f.atoms[a].lambda = Some(6);
+                f.atoms[a].sat = true;
+            }
+        }
+    }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {
