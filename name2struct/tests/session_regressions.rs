@@ -93,3 +93,9 @@ fn cas_front_locants_on_a_steroid_are_the_double_bonds() {
     same("4-androstene-3,17-dione", "C[C@@]12C(CC[C@H]1[C@@H]1CCC3=CC(CC[C@@]3([C@H]1CC2)C)=O)=O");
     same("1,3,5(10)-estratriene-16-one", "C[C@@]12CC(C[C@H]1[C@@H]1CCC=3C=CC=CC3[C@H]1CC2)=O");
 }
+
+#[test]
+fn ester_word_locants_and_cas_ol_esters() {
+    same("[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate", "CC(=O)OC1=CC=C(C=C1)C1=CC=C(C=C1)F");
+    same("1-benzyl 6-tert-butyl 4a-ethyl hexahydro-1H-pyrrolo[3,4-b]pyridine-1,4a,6(2H)-tricarboxylate", "N1(C2C(CCC1)(CN(C2)C(=O)OC(C)(C)C)C(=O)OCC)C(=O)OCC1=CC=CC=C1");
+}

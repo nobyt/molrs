@@ -219,6 +219,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_thioamide(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = ol_locant_ester(n);
     // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
     n = ethylene_parent(n);
     n = compound_with(n);
@@ -4628,6 +4629,25 @@ fn bi_brackets(n: Normalized) -> Normalized {
     n
 }
 
+/// CAS `[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate` (倒置を戻すと `...biphenyl-4-ol 4-acetate`): 同じ位置の
+/// OH のエステル `...biphenyl-4-yl acetate`
+fn ol_locant_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(sp) = lo.rfind(' ') else { return n };
+    let (head, tail) = (&lo[..sp], &lo[sp + 1..]);
+    let Some((loc, acid)) = tail.split_once('-') else { return n };
+    if loc.is_empty() || !loc.bytes().all(|c| c.is_ascii_digit()) || !acid.ends_with("ate") || !acid.bytes().all(|c| c.is_ascii_lowercase()) {
+        return n;
+    }
+    let want = format!("-{loc}-ol");
+    if !head.ends_with(&want) {
+        return n;
+    }
+    let cut = sp - "ol".len();
+    replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
+}
+
 /// 位置を付けたエステルの語 `1-ethyl 3-methyl piperidine-1,3-dicarboxylate`, `2-Tert-butyl 1-methyl ...`:
 /// PubChem の `1-O-ethyl 3-O-methyl` にする (ロカントは酸の位置)。
 fn ester_word_locants(n: Normalized) -> Normalized {
@@ -4642,7 +4662,11 @@ fn ester_word_locants(n: Normalized) -> Normalized {
     let mut p = 0;
     while let Some(sp) = lo[p..].find(' ').map(|k| p + k) {
         let w = &lo[p..sp];
-        let d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        let mut d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        // `4a-ethyl` (縮合原子のロカント)
+        if d > 0 && w.as_bytes().get(d).is_some_and(|c| c.is_ascii_lowercase()) && w.as_bytes().get(d + 1) == Some(&b'-') {
+            d += 1;
+        }
         let body = &w[(d + 1).min(w.len())..];
         let yl = body.trim_start_matches('(').trim_end_matches(')');
         if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") || body.contains(['[', ' ']) || yl.contains('(') {
