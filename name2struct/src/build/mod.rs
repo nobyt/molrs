@@ -1686,6 +1686,23 @@ fn alpha_amino_n(f: &Frag, sub: &Frag) -> Option<usize> {
 }
 
 /// `methylanilino`: 位置のない炭素の基 1 つは結合点の N に (OPSIN・PubChem と同じ)。
+/// `dimethylformamide`, `methylformamide`, `dimethylacetamide` (PubChem・OPSIN と同じ): ロカントのない
+/// 置換基は amide の N に付ける。formamide では何でも、acetamide では単純なアルキル基だけ
+/// (`chloroacetamide`, `phenylacetamide` は 2 位)。
+fn amide_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
+    let ParentKind::Acid(def, AcidForm::Amide) = &s.parent.kind else { return None };
+    // N- の付く接頭語が別にあれば (`(...pyrrolidinyl)-N-(...)formamide`) ロカントのない基は C
+    if !f.attach.is_empty() || !matches!(def.ic, "formic" | "acetic") || s.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with('N'))) {
+        return None;
+    }
+    let alkyl = sub.atoms.iter().all(|a| a.elem == "C" && !a.mancude) && sub.bonds.iter().all(|b| b.order == 1) && matches!(sub.attach.as_slice(), [(_, 1)]);
+    if def.ic == "acetic" && !alkyl {
+        return None;
+    }
+    let n = (0..f.atoms.len()).find(|&i| f.atoms[i].elem == "N" && f.atoms[i].scope == 0 && f.bond_order(i, f.neighbors(i)[0]) == 1 && f.atoms[f.neighbors(i)[0]].elem == "C")?;
+    (f.free_valence(n) >= 1).then_some(n)
+}
+
 fn anilino_n(f: &Frag, sub: &Frag) -> Option<usize> {
     if !matches!(sub.attach.as_slice(), [(p, 1)] if sub.atoms[*p].elem == "C") {
         return None;
@@ -3588,6 +3605,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .filter(|&a| (f.free_valence_strict(a) as usize) < need as usize + named.iter().filter(|&&b| b == a).count())
                     .collect();
                 let a = alpha_amino_n(&f, &sub)
+                    .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| pick_default_excluding_impl(&f, need, &taken))
                     .or_else(|| pick_default(&f, need))

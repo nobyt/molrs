@@ -41,7 +41,86 @@ pub struct ParseResult {
 }
 
 /// 名前を解析して内部表現を作る。
+///
+/// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
+/// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    let err = match parse_single(name) {
+        Ok(r) => return Ok(r),
+        Err(e) => e,
+    };
+    parse_mixture(name).ok_or(err)
+}
+
+/// 空白で区切った語を、それぞれ単独で読める化合物名のまとまりに分ける (まとまりの少ない順)。
+fn parse_mixture(name: &str) -> Option<ParseResult> {
+    if name.contains(',') || name.contains(';') {
+        return None;
+    }
+    // 語の位置 (バイト)
+    let mut words: Vec<(usize, usize)> = vec![];
+    let mut st = None;
+    for (i, c) in name.char_indices() {
+        if c == ' ' {
+            if let Some(s0) = st.take() {
+                words.push((s0, i));
+            }
+        } else if st.is_none() {
+            st = Some(i);
+        }
+    }
+    if let Some(s0) = st {
+        words.push((s0, name.len()));
+    }
+    let n = words.len();
+    if !(2..=6).contains(&n) {
+        return None;
+    }
+    // 括弧が語をまたぐなら分けない
+    let balanced = |t: &str| t.chars().map(|c| matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32).sum::<i32>() == 0;
+    let mut memo: std::collections::HashMap<(usize, usize), Option<ParseResult>> = Default::default();
+    let mut one = |a: usize, b: usize| -> Option<ParseResult> {
+        memo.entry((a, b))
+            .or_insert_with(|| {
+                let t = &name[words[a].0..words[b - 1].1];
+                if !balanced(t) {
+                    return None;
+                }
+                let r = parse_single(t).ok()?;
+                // 置換基だけの語 (`ethyl`) や陰イオン・陽イオンだけの語は成分にしない
+                (r.structure.components.iter().all(|c| c.charge() == 0) && !r.structure.components.is_empty()).then_some(r)
+            })
+            .clone()
+    };
+    // 語の間 (n-1 か所) の区切り方。まとまりの少ない順 (最大 4 つ)
+    let mut masks: Vec<u32> = (1..1u32 << (n - 1)).filter(|m| m.count_ones() <= 3).collect();
+    masks.sort_by_key(|m| m.count_ones());
+    for m in masks {
+        let bounds: Vec<usize> = std::iter::once(0).chain((1..n).filter(|g| m & (1 << (g - 1)) != 0)).chain(std::iter::once(n)).collect();
+        let k = bounds.len() - 1;
+        let Some(parts) = bounds.windows(2).map(|w| one(w[0], w[1])).collect::<Option<Vec<ParseResult>>>() else { continue };
+        let mut out = parts[0].clone();
+        out.name = name.to_string();
+        for (j, r) in parts.iter().enumerate().skip(1) {
+            let off = name[..words[bounds[j]].0].chars().count();
+            out.normalized.push(' ');
+            out.normalized.push_str(&r.normalized);
+            out.ast.parts.extend(r.ast.parts.iter().cloned());
+            out.structure.components.extend(r.structure.components.iter().cloned());
+            out.features.extend(r.features.iter().cloned().map(|mut f| {
+                f.span = f.span.start + off..f.span.end + off;
+                f
+            }));
+            out.warnings.extend(r.warnings.iter().cloned());
+        }
+        out.warnings.push(format!("read as a mixture of {k} compounds (AST spans are relative to each compound)"));
+        out.dialects = dialect::overall(&out.features);
+        return Some(out);
+    }
+    None
+}
+
+fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     let n = normalize::normalize(name);
     if n.text.is_empty() {
         return Err(BuildError::Syntax("empty name".into()));
