@@ -2410,6 +2410,14 @@ fn uninvert(n: Normalized) -> Normalized {
         } else if subs.is_some() || !stereo.is_empty() {
             front(&mut pieces);
             pieces.push(Piece::Src(head.clone()));
+        } else if !mods.is_empty()
+            && mods.iter().all(|m| {
+                // `Pyridine, 1-oxide`, `1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide`: 置換基なしで N-オキシドだけ
+                let x = t[m.clone()].to_ascii_lowercase();
+                x.split_once('-').is_some_and(|(l, w)| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || c == b',' || c == b'\'') && matches!(w, "oxide" | "dioxide" | "trioxide" | "tetraoxide"))
+            })
+        {
+            pieces.push(Piece::Src(head.clone()));
         } else {
             return n;
         }

@@ -135,3 +135,9 @@ fn mandelic_caffeic_lanthanides() {
     same("Thulium hydroxide", "[OH-].[Tm+3].[OH-].[OH-]");
     same("1,2-Benzoisothiazol-3-yl methyl ketone", "CC(=O)C1=NSC2=C1C=CC=C2");
 }
+
+#[test]
+fn cas_inverted_parent_with_only_an_oxide_word() {
+    same("1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide", "O1S(NC(C=C1)=O)(=O)=O");
+    same("Pyridine, 1-oxide", "[O-][n+]1ccccc1");
+}
