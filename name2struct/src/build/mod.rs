@@ -4672,8 +4672,9 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
                 if (a.scope != 0) != sub || (a.mancude && !a.sat) || f.free_valence(i) as usize != 1 + at && f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) || at > 1 {
                     return false;
                 }
+                // 縮合の橋頭 (`cis-7-amino-...-1-azabicyclo[4.2.0]oct-2-ene` の 6) も H 1 つなら中心
                 let rn = ring_nb(i);
-                rn.len() == 2 && f.neighbors(i).len() + at == 3
+                (rn.len() == 2 || rn.len() == 3) && f.neighbors(i).len() + at == 3
             })
             .collect()
     };
