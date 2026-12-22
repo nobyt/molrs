@@ -206,6 +206,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = sugar_o_locants(n);
     n = steroid_trivial(n);
     n = steroid_ether_word(n);
+    n = flavonoid_glycoside_word(n);
     n = flavonoid_ether_word(n);
     n = glycerol_o_locants(n);
     n = unlocanted_bi(n);
@@ -3968,6 +3969,78 @@ fn glycerol_o_locants(n: Normalized) -> Normalized {
 
 /// フラボノイドの `luteolin 7-methyl ether`, `quercetin 3,4'-dimethyl ether`: O の位置の接頭語にする
 /// (`O7-methylluteolin`, `O3,O4'-dimethylquercetin`)。
+/// フラボノイドの配糖体の語 `Apigenin 7-methyl ether 4'-glucoside`, `Quercetin 3,7-diglucoside`,
+/// `Myricetin 7-rhamnoside-3'-xyloside`: O-グリコシルの接頭語にする。糖は PubChem の既定
+/// (β-D-gluco/galacto/xylopyranosyl, α-L-rhamnopyranosyl, β-D-glucopyranuronosyl) を系統名と CIP で書く。
+fn flavonoid_glycoside_word(n: Normalized) -> Normalized {
+    const SUGARS: [(&str, &str); 5] = [
+        ("glucoside", "(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl"),
+        ("galactoside", "(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl"),
+        ("rhamnoside", "(2S,3R,4R,5R,6S)-3,4,5-trihydroxy-6-methyloxan-2-yl"),
+        ("xyloside", "(2S,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl"),
+        ("glucuronide", "(2S,3R,4S,5S,6S)-6-carboxy-3,4,5-trihydroxyoxan-2-yl"),
+    ];
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let (base, word) = (&t[..sp], &t[sp + 1..]);
+    let head = base.split(' ').next().unwrap_or("").to_ascii_lowercase();
+    let rest = &base[head.len()..];
+    // 母体は 1 語、続いてよいのは ` 7-methyl ether` だけ
+    if !FLAVONOIDS.iter().any(|x| head.ends_with(x)) || !(rest.is_empty() || rest.ends_with(" ether") && rest.matches(' ').count() == 2) {
+        return n;
+    }
+    let lw = word.to_ascii_lowercase();
+    let mut pre = String::new();
+    let mut q = 0usize;
+    while q < lw.len() {
+        // ロカント
+        let st = q;
+        while q < lw.len() && (lw.as_bytes()[q].is_ascii_digit() || matches!(lw.as_bytes()[q], b'\'' | b',')) {
+            q += 1;
+        }
+        let locs: Vec<&str> = word[st..q].split(',').collect();
+        if q == st || lw.as_bytes().get(q) != Some(&b'-') || !locs.iter().all(|l| !l.is_empty() && !l.starts_with('\'') && l.trim_end_matches('\'').chars().all(|c| c.is_ascii_digit())) {
+            return n;
+        }
+        q += 1;
+        if lw[q..].starts_with("o-") {
+            q += 2;
+        }
+        let mult = match locs.len() {
+            1 => "",
+            2 => "di",
+            3 => "tri",
+            _ => return n,
+        };
+        if !lw[q..].starts_with(mult) {
+            return n;
+        }
+        q += mult.len();
+        let Some(&(name, sys)) = SUGARS.iter().find(|(nm, _)| lw[q..].starts_with(nm)) else { return n };
+        q += name.len();
+        if q < lw.len() {
+            if lw.as_bytes()[q] != b'-' {
+                return n;
+            }
+            q += 1;
+        }
+        let ol = locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(",");
+        let m = match locs.len() {
+            1 => "",
+            2 => "bis",
+            _ => "tris",
+        };
+        pre.push_str(&format!("{ol}-{m}[{sys}]-"));
+    }
+    if pre.is_empty() {
+        return n;
+    }
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+const FLAVONOIDS: [&str; 14] = ["chrysin", "apigenin", "luteolin", "kaempferol", "quercetin", "myricetin", "galangin", "fisetin", "baicalein", "quercetagetin", "gossypetin", "morin", "genistein", "daidzein"];
+
 fn flavonoid_ether_word(n: Normalized) -> Normalized {
     const FLAV: [&str; 14] = ["chrysin", "apigenin", "luteolin", "kaempferol", "quercetin", "myricetin", "galangin", "fisetin", "baicalein", "quercetagetin", "gossypetin", "morin", "genistein", "daidzein"];
     let t = n.text.clone();

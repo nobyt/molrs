@@ -3272,7 +3272,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         };
         let first_el = s.prefixes.iter().position(el_loc);
         let wants = first_el.is_some_and(|i| s.prefixes[i + 1..].iter().any(carrier))
-            && s.prefixes.iter().filter(|p| el_loc(p)).all(|p| p.locants.iter().all(|l| atom_at(&f, l).is_err()));
+            && s.prefixes.iter().filter(|p| el_loc(p)).any(|p| p.locants.iter().any(|l| atom_at(&f, l).is_err()));
         if wants {
             let mut c = s.clone();
             let (mut moved, mut rest): (Vec<PrefixAst>, Vec<PrefixAst>) = c.prefixes.drain(..).partition(|p| el_loc(p));
