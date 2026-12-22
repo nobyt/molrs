@@ -1794,8 +1794,9 @@ impl<'a> Parser<'a> {
     }
 
     fn spiro_comp(&self, s: usize, e: usize) -> Option<SubstAst> {
+        // 成分の陽イオン (`spiro[indole-3,3'-pyrrolidin-1-ium]`) は付けてよい
         self.subst(s, e).into_iter().find(|x| {
-            x.suffixes.is_empty()
+            x.suffixes.iter().all(|sx| sx.def.charge > 0 && sx.def.attach_order.is_none() && !sx.locants.is_empty())
                 && x.front_locants.is_none()
                 && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH))
         })
