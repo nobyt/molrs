@@ -131,6 +131,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["telluronyl"], "[Te](=O)=O", None, ALL, Plain),
     g(&["phosphinoyl", "phosphinyl"], "P=O", None, ALL, Plain),
     g(&["phosphinothioyl"], "P=S", None, ALL, Plain),
+    g(&["phosphinoselenoyl"], "P=[Se]", None, ALL, Plain),
     g(&["sulfonimidoyl"], "S(=O)=N", None, ALL, Plain),
     g(&["sulfinimidoyl"], "S=N", None, ALL, Plain),
     g(&["sulfonodiimidoyl"], "S(=N)=N", None, ALL, Plain),
