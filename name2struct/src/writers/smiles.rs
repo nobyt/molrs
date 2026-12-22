@@ -592,7 +592,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                         let Some(gi) = g.parser_to_graph.get(maps[ci][*atom]).copied().flatten() else { continue };
                         let want = cip.to_ascii_uppercase();
                         // 自前の CIP (階層的な有向グラフ) で決まればそれを使う。R/S (大文字) だけ
-                        if cip.is_ascii_uppercase() {
+                        if cip.is_ascii_uppercase() || cip.is_ascii_lowercase() {
                             if let Some(mine) = own_label(c, &cips[ci], *atom, &nbrs[ci], &marks[ci]) {
                                 if mine != want {
                                     if let Some(e) = marks[ci].chiral.get_mut(atom) {
