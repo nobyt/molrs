@@ -454,6 +454,7 @@ pub static RINGS: &[RingDef] = &[
     // 慣用名 (CAS の索引名・業者名)
     RingDef { allow_suffix: true, ..r("antipyrine", "antipyrin", "CC1=CC(=O)N(c2ccccc2)N1C", "- 5 4 3 - 2 1' 2' 3' 4' 5' 6' 1 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("isoalloxazine", "isoalloxazin", "O=C1NC(=O)C2=Nc3ccccc3NC2=N1", "- 2 3 4 - 4a 5 5a 6 7 8 9 9a 10 10a 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("benzotrifluoride", "benzotrifluorid", "c1(C(F)(F)F)ccccc1", "1 - - - - 2 3 4 5 6", sets::OLD) },
     RingDef { allow_suffix: false, ..r("linalool", "linalool", "C=CC(C)(O)CCC=C(C)C", "1 2 3 - - 4 5 6 7 8 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("betaine", "betain", "C[N+](C)(C)CC(=O)[O-]", "- N - - 2 1 - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("taurine", "taurin", "NCCS(=O)(=O)O", "N 2 1 - - - -", sets::OLD) },
