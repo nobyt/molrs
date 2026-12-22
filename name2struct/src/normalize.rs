@@ -1027,6 +1027,14 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
         // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
         ("a-", "alpha-", false, true, ""),
+        // `N-methylphosphoric triamide`: 接頭語の付いた 2 語の母体は 1 語に
+        ("phosphoric triamide", "phosphoramide", true, false, ""),
+        // `1-triazene`, `triaz-1-ene` (CAS)
+        ("-1-triazene", "triazene", false, false, ""),
+        ("1-triazene", "triazene", false, true, ""),
+        ("triaz-1-ene", "triazene", false, false, ""),
+        // `2-oxocyclohexanepropiononitrile`
+        ("propiononitrile", "propionitrile", false, false, ""),
         // `imidazole-2-carboxylicacid` (空白の抜け)
         ("carboxylicacid", "carboxylic acid", false, false, ""),
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`

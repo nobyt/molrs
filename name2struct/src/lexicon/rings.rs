@@ -107,6 +107,7 @@ pub static RINGS: &[RingDef] = &[
     r("2-benzofuran", "2-benzofuran", "c1occ2ccccc12", INDENE, sets::MODERN),
     r("1-benzothiophene", "1-benzothiophen", "s1ccc2ccccc12", INDENE, sets::MODERN),
     r("2-benzothiophene", "2-benzothiophen", "c1scc2ccccc12", INDENE, sets::MODERN),
+    r("2-benzoselenophene", "2-benzoselenophen", "c1[se]cc2ccccc12", INDENE, sets::MODERN),
     r("benzothiophene", "benzothiophen", "s1ccc2ccccc12", INDENE, OLD_GIN),
     r("benzo[b]thiophene", "benzo[b]thiophen", "s1ccc2ccccc12", INDENE, sets::OLD),
     r("1-benzoselenophene", "1-benzoselenophen", "[se]1ccc2ccccc12", INDENE, sets::MODERN),
@@ -341,6 +342,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("thiosemicarbazide", "thiosemicarbazide", "NNC(=S)N", "1 2 3 - 4", ALL) },
     RingDef { allow_suffix: false, ..r("carbonohydrazide", "carbonohydrazide", "NNC(=O)NN", "N' N - - N'' N'''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
+    // `hexamethylphosphoramide` (HMPA) = phosphoric triamide
+    RingDef { allow_suffix: false, ..r("phosphoramide", "phosphoramide", "NP(=O)(N)N", "N - - N' N''", sets::TRADITIONAL) },
+    r("triazene", "triazen", "N=NN", "1 2 3", ALL),
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
     // `[4'-(trifluoromethyl)-4-biphenylyl]thioformamide`: ロカントのない置換基は N に
     RingDef { allow_suffix: false, ..r("thioformamide", "thioformamide", "NC=S", "N 1 -", ALL) },
