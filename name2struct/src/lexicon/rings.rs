@@ -403,6 +403,13 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("propionanilide", "propionanilid", "CCC(=O)Nc1ccccc1", "3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("butyranilide", "butyranilid", "CCCC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("crotonanilide", "crotonanilid", "CC=CC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("hydrocinnamanilide", "hydrocinnamanilid", "c1ccccc1CCC(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("benzanilide", "benzanilid", "c1ccccc1C(=O)Nc1ccccc1", "4 3 2 1 6 5 - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("benzenesulfonanilide", "benzenesulfonanilid", "c1ccccc1S(=O)(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("sulfanilanilide", "sulfanilanilid", "Nc1ccc(cc1)S(=O)(=O)Nc1ccccc1", "N4 4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("butanesulfonanilide", "butanesulfonanilid", "CCCCS(=O)(=O)Nc1ccccc1", "4 3 2 1 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("cyclohexanesulfonanilide", "cyclohexanesulfonanilid", "C1CCCCC1S(=O)(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("valeranilide", "valeranilid", "CCCCC(=O)Nc1ccccc1", "5 4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     // 慣用名の環・芳香族 (CAS の索引名)
     RingDef { allow_suffix: false, ..r("succinimide", "succinimid", "O=C1CCC(=O)N1", "- 1 2 3 4 - N", sets::OLD) },

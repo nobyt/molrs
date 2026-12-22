@@ -1002,6 +1002,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-deutero", "-deuterio", false, false, ""),
         ("morpholyl", "morpholinyl", false, false, ""),
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
+        ("acetamidine", "ethanimidamide", false, false, ""),
+        ("isonicotinamidine", "pyridine-4-carboximidamide", false, false, ""),
+        ("nicotinamidine", "pyridine-3-carboximidamide", false, false, ""),
+        ("carboxamidine", "carboximidamide", false, false, ""),
+        ("anamidine", "animidamide", false, false, ""),
         // 業者の `4-thiomethylphenyl` = 4-(methylthio)phenyl
         ("-thiomethylphenyl", "-(methylthio)phenyl", false, false, ""),
         ("-thiomethylbenzyl", "-(methylthio)benzyl", false, false, ""),
