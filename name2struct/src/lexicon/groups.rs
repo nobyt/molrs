@@ -83,7 +83,7 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["sulfanylidene"], "S", None, sets::IUPAC2013, Spelling),
     g2(&["imino"], "N", None, ALL, Plain),
     // CAS・1979 の `hydrazono` (= hydrazinylidene)
-    g2(&["hydrazono"], "NN", None, sets::OLD, Spelling),
+    g2(&["hydrazono"], "NN", Some("1 2"), sets::OLD, Spelling),
     g2(&["azanylidene"], "N", None, sets::IUPAC2013, Spelling),
     g(&["amino"], "N", Some("N"), ALL, Plain),
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),

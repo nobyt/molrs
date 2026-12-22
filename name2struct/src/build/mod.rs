@@ -4037,11 +4037,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 && atom_at(&f, &pre.locants[0]).is_err()
                 && f.atoms.iter().filter(|x| x.scope == 0).count() == 1
             {
-                let chain_yl = matches!(sub_ast.parent.kind, ParentKind::Chain(n) if pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2 && k <= n))
+                let numeric = pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2);
+                let ylidene = sub_ast.suffixes.len() == 1 && sub_ast.suffixes[0].def.names == ["ylidene"];
+                // `2-butylideneamino`, `2-bicyclo[2.2.1]heptanylideneamino`: ylidene でも同じ
+                let chain_yl = (matches!(sub_ast.parent.kind, ParentKind::Chain(n) if pre.locants[0].text.parse::<u32>().is_ok_and(|k| k >= 2 && k <= n))
+                    || ylidene && numeric && matches!(sub_ast.parent.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Spiro(_)))
                     && sub_ast.prefixes.is_empty()
-                    && sub_ast.parent.unsat.is_empty()
+                    && (sub_ast.parent.unsat.is_empty() || ylidene && sub_ast.parent.unsat.iter().all(|u| !u.locants.is_empty()))
                     && sub_ast.suffixes.len() == 1
-                    && sub_ast.suffixes[0].def.names == ["yl"]
+                    && matches!(sub_ast.suffixes[0].def.names[0], "yl" | "ylidene")
                     && sub_ast.suffixes[0].locants.is_empty();
                 if chain_yl {
                     let mut x = (**sub_ast).clone();
