@@ -206,6 +206,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = sugar_o_locants(n);
     n = steroid_trivial(n);
     n = steroid_ether_word(n);
+    n = flavonoid_ether_word(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -3857,6 +3858,39 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
         return n;
     }
     let pre = format!("O{loc}-({alkyl})-");
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// フラボノイドの `luteolin 7-methyl ether`, `quercetin 3,4'-dimethyl ether`: O の位置の接頭語にする
+/// (`O7-methylluteolin`, `O3,O4'-dimethylquercetin`)。
+fn flavonoid_ether_word(n: Normalized) -> Normalized {
+    const FLAV: [&str; 14] = ["chrysin", "apigenin", "luteolin", "kaempferol", "quercetin", "myricetin", "galangin", "fisetin", "baicalein", "quercetagetin", "gossypetin", "morin", "genistein", "daidzein"];
+    let t = n.text.clone();
+    let Some(body) = t.strip_suffix(" ether") else { return n };
+    let Some(sp) = body.rfind(' ') else { return n };
+    let (base, word) = (&body[..sp], &body[sp + 1..]);
+    let lc = base.to_ascii_lowercase();
+    if base.contains(' ') || !FLAV.iter().any(|x| lc.ends_with(x)) {
+        return n;
+    }
+    let Some((locs, alkyl)) = word.split_once('-') else { return n };
+    let locs: Vec<&str> = locs.split(',').collect();
+    if !locs.iter().all(|l| !l.is_empty() && l.trim_end_matches('\'').chars().all(|c| c.is_ascii_digit()) && !l.starts_with('\'')) {
+        return n;
+    }
+    let mult = match locs.len() {
+        1 => "",
+        2 => "di",
+        3 => "tri",
+        4 => "tetra",
+        _ => return n,
+    };
+    let Some(r) = alkyl.strip_prefix(mult) else { return n };
+    if !["methyl", "ethyl", "propyl", "butyl", "benzyl", "acetyl"].contains(&r) {
+        return n;
+    }
+    let pre = format!("{}-{alkyl}-", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
     assemble(&n, &pieces)
 }
