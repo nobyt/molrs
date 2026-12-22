@@ -1402,16 +1402,7 @@ fn acid_to_acyl(mut f: Frag) -> R<Frag> {
 }
 
 fn remove_atom(f: &mut Frag, i: usize) {
-    f.atoms.remove(i);
-    f.bonds.retain(|b| b.a != i && b.b != i);
-    let fix = |x: usize| if x > i { x - 1 } else { x };
-    for b in &mut f.bonds {
-        b.a = fix(b.a);
-        b.b = fix(b.b);
-    }
-    for a in &mut f.attach {
-        a.0 = fix(a.0);
-    }
+    f.remove_atom(i);
 }
 
 // ----------------------------------------------------------------------
@@ -1432,6 +1423,10 @@ fn label_key(l: &str) -> (u32, String) {
 fn default_order(f: &Frag) -> Vec<usize> {
     let mut lab: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
     lab.sort_by_key(|&i| label_key(&f.atoms[i].label));
+    // ヌクレオシド (`iodocytidine` = 5-iodo): 糖 (' の番号) より塩基の位置を先に
+    if f.atoms.iter().any(|a| a.scope == 0 && a.label == "O4'") {
+        lab.sort_by_key(|&i| f.atoms[i].label.ends_with('\''));
+    }
     lab.extend((0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].label.is_empty()));
     lab
 }
@@ -1472,6 +1467,11 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 return None;
             }
             f.find_label(&n.to_string()).filter(|&a| f.atoms[a].elem == "C")
+        })
+        .or_else(|| {
+            // CAS の `2'-C-methyl` (糖の炭素)
+            let x = t.strip_prefix('C').filter(|x| x.starts_with(|c: char| c.is_ascii_digit()))?;
+            f.find_label(x).filter(|&a| f.atoms[a].elem == "C")
         })
         .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
@@ -3061,6 +3061,26 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     } else {
         s
     };
+    // deoxy: その位置の OH を外す (番号が詰まるので、ほかの操作より先に)
+    for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Deoxy)) {
+        let locs: Vec<Locant> = if pre.locants.is_empty() {
+            if pre.mult != 1 {
+                return Err(BuildError::Locant("deoxy without locants".into()));
+            }
+            vec![Locant { text: "2'".into(), span: pre.span.clone(), lambda: None }]
+        } else {
+            pre.locants.clone()
+        };
+        for l in &locs {
+            let a = atom_at(&f, l)?;
+            let o = f
+                .neighbors(a)
+                .into_iter()
+                .find(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == 0 && f.neighbors(o).len() == 1 && f.bond_order(a, o) == 1)
+                .ok_or_else(|| BuildError::Semantic(format!("no OH to remove at {}", l.text)))?;
+            f.remove_atom(o);
+        }
+    }
     let mut unsat = if conj { vec![] } else { s.parent.unsat.clone() };
     let mut suffixes = if conj { vec![] } else { s.suffixes.clone() };
 
@@ -3240,7 +3260,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                 }
             }
-            PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) => {}
+            PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) | PrefixBody::Deoxy => {}
         }
     }
     // 橋 (`4,7-epoxy`): 橋の原子は最大の番号の続き。橋頭が mancude なら飽和 (暗黙の hydro)
@@ -3562,6 +3582,31 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.attach_sub(a, &sub)?;
             }
         } else {
+            // CAS の糖 `2',3'-O-(1-methylethylidene)`, `4,6-O-benzylidene`: ylidene 1 つが 2 つの O を橋かけする
+            if pre.mult == 1 && pre.locants.len() == 2 && sub.attach.len() == 1 && sub.attach[0].1 == 2 {
+                let (a, b) = (atom_at(&f, &pre.locants[0])?, atom_at(&f, &pre.locants[1])?);
+                if a != b && f.free_valence(a) >= 1 && f.free_valence(b) >= 1 {
+                    let sa = sub.attach[0].0;
+                    let off = f.absorb(&sub);
+                    f.add_bond(a, sa + off, 1);
+                    f.add_bond(b, sa + off, 1);
+                    continue;
+                }
+            }
+            // CAS のヌクレオシド `4'-thio`: 糖の環の O4' を S に置き換える
+            if sub.atoms.len() == 1 && sub.atoms[0].elem == "S" && sub.atoms[0].charge == 0 && pre.locants.len() == pre.mult as usize {
+                let ring_o: Option<Vec<usize>> = pre
+                    .locants
+                    .iter()
+                    .map(|l| f.find_label(&format!("O{}", l.text)).filter(|&o| f.atoms[o].elem == "O" && f.neighbors(o).len() == 2))
+                    .collect();
+                if let Some(os) = ring_o {
+                    for o in os {
+                        f.atoms[o].elem = "S".into();
+                    }
+                    continue;
+                }
+            }
             if pre.locants.len() != pre.mult as usize {
                 return Err(BuildError::Locant(format!(
                     "{} locants for multiplier {}",
@@ -3743,6 +3788,7 @@ fn pre_text(pre: &PrefixAst) -> String {
         PrefixBody::Subst(s) => format!("{:?}", s.parent.kind).chars().take(40).collect(),
         PrefixBody::Hydro => "hydro".into(),
         PrefixBody::Dehydro => "dehydro".into(),
+        PrefixBody::Deoxy => "deoxy".into(),
         PrefixBody::IndicatedH => "H".into(),
         PrefixBody::Lambda(_) => "lambda".into(),
         PrefixBody::Bridge(b) => format!("bridge {b}"),

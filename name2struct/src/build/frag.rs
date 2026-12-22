@@ -67,6 +67,11 @@ pub const PENDING: usize = usize::MAX;
 /// 二重結合の相手が Kekulé 化の後に決まる (部分水素化した中員環 `(3E,7E)-...-2,5,6,9-tetrahydroazonine`)。
 pub const PENDING_KEKULE: usize = usize::MAX - 1;
 
+/// 空間配置 (Spatial) の隣で、もとから水素だった位置。
+pub const SLOT_H: usize = usize::MAX - 2;
+/// 空間配置の隣で、deoxy などで外した原子の位置 (次に付く置換基が先に入る)。
+pub const SLOT_VACANT: usize = usize::MAX - 3;
+
 /// 組み立て中の断片。
 #[derive(Debug, Clone, Default)]
 pub struct Frag {
@@ -129,7 +134,10 @@ impl Frag {
             b.mancude = a.aromatic;
             if let Some(&l) = lab.get(i) {
                 if l != "-" {
+                    // `N6|N`: ロカントと別名
+                    let (l, alias) = l.split_once('|').unwrap_or((l, ""));
                     b.label = l.to_string();
+                    b.alias = alias.to_string();
                 }
             }
             f.atoms.push(b);
@@ -145,6 +153,20 @@ impl Frag {
                 _ => (1, false),
             };
             f.bonds.push(BBond { a: b.a, b: b.b, order, mancude });
+        }
+        // `[C@H]`, `[C@@]`: 保持名の母体に固定された空間配置
+        for (i, a) in p.atoms.iter().enumerate() {
+            let Some(ch) = a.chirality else { continue };
+            let mut nb: Vec<usize> = p.neighbor_order[i].iter().map(|&bi| if p.bonds[bi].a == i { p.bonds[bi].b } else { p.bonds[bi].a }).collect();
+            if a.explicit_h == Some(1) {
+                // 暗黙の H は前の原子の直後 (前の原子がなければ先頭)
+                let first = p.neighbor_order[i].first().copied();
+                let has_prev = first.is_some_and(|bi| p.bonds[bi].ring_closure.is_none() && nb[0] < i);
+                nb.insert(usize::from(has_prev), SLOT_H);
+            }
+            let Ok(nbrs) = <[usize; 4]>::try_from(nb) else { continue };
+            let cw = matches!(ch, molrs::smiles::Chirality::Clockwise);
+            f.stereo.push(StereoDescriptor::Spatial { atom: i, nbrs: nbrs.map(Some), cw });
         }
         f.mark_hcands();
         Ok(f)
@@ -162,6 +184,56 @@ impl Frag {
 
     pub fn add_bond(&mut self, a: usize, b: usize, order: u8) {
         self.bonds.push(BBond { a, b, order, mancude: false });
+        // 空間配置の原子に付く置換基は、外した原子の位置か水素の位置に入る
+        for (x, y) in [(a, b), (b, a)] {
+            for d in self.stereo.iter_mut() {
+                if let StereoDescriptor::Spatial { atom, nbrs, .. } = d {
+                    if *atom == x {
+                        let slot = nbrs.iter().position(|n| *n == Some(SLOT_VACANT)).or_else(|| nbrs.iter().position(|n| *n == Some(SLOT_H)));
+                        if let Some(k) = slot {
+                            nbrs[k] = Some(y);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// 原子を 1 つ取り除き、番号を詰める。空間配置の隣だったなら、その位置は空き (SLOT_VACANT) になる。
+    pub fn remove_atom(&mut self, i: usize) {
+        self.atoms.remove(i);
+        self.bonds.retain(|b| b.a != i && b.b != i);
+        let fix = |x: usize| if x > i && x < SLOT_VACANT { x - 1 } else { x };
+        for b in &mut self.bonds {
+            b.a = fix(b.a);
+            b.b = fix(b.b);
+        }
+        for a in &mut self.attach {
+            a.0 = fix(a.0);
+        }
+        self.implied_h.retain(|&x| x != i);
+        for x in &mut self.implied_h {
+            *x = fix(*x);
+        }
+        let old = std::mem::take(&mut self.stereo);
+        for d in old {
+            let d = match d {
+                StereoDescriptor::Spatial { atom, .. } if atom == i => continue,
+                StereoDescriptor::Spatial { atom, nbrs, cw } => StereoDescriptor::Spatial {
+                    atom: fix(atom),
+                    nbrs: nbrs.map(|n| n.map(|v| if v == i { SLOT_VACANT } else { fix(v) })),
+                    cw,
+                },
+                StereoDescriptor::Tetrahedral { atom, .. } | StereoDescriptor::RingRelative { a: atom, .. } if atom == i => continue,
+                StereoDescriptor::RingRelative { b, .. } if b == i => continue,
+                StereoDescriptor::DoubleBond { a, b, .. } if a == i || b == i => continue,
+                StereoDescriptor::Tetrahedral { atom, cip, mode } => StereoDescriptor::Tetrahedral { atom: fix(atom), cip, mode },
+                StereoDescriptor::RingRelative { a, b, cis } => StereoDescriptor::RingRelative { a: fix(a), b: fix(b), cis },
+                StereoDescriptor::DoubleBond { a, b, cip, cis_trans } => StereoDescriptor::DoubleBond { a: fix(a), b: if b >= PENDING_KEKULE { b } else { fix(b) }, cip, cis_trans },
+                u => u,
+            };
+            self.stereo.push(d);
+        }
     }
 
     pub fn bond_index(&self, a: usize, b: usize) -> Option<usize> {
@@ -488,6 +560,12 @@ impl Frag {
         for b in &other.bonds {
             self.bonds.push(BBond { a: map[b.a], b: map[b.b], ..*b });
         }
+        for d in &other.stereo {
+            if let StereoDescriptor::Spatial { atom, nbrs, cw } = d {
+                let m = |v: usize| if v >= SLOT_VACANT { v } else { map[v] };
+                self.stereo.push(StereoDescriptor::Spatial { atom: map[*atom], nbrs: nbrs.map(|n| n.map(m)), cw: *cw });
+            }
+        }
         self.implied_h.extend(other.implied_h.iter().map(|&x| map[x]));
         map
     }
@@ -650,8 +728,20 @@ impl Frag {
                 StereoDescriptor::DoubleBond { b: PENDING, cip, .. } => {
                     StereoDescriptor::Unresolved { text: cip.to_string(), reason: "no stereogenic double bond".into() }
                 }
+                StereoDescriptor::Spatial { atom, nbrs, cw } => {
+                    // 水素が 2 つになった (deoxy) か、二重結合になった (didehydro) 原子は立体中心でない
+                    let nbrs = nbrs.map(|n| n.filter(|&v| v < SLOT_VACANT));
+                    let hs = nbrs.iter().filter(|n| n.is_none()).count();
+                    let double = bonds_now.iter().any(|x| x.order >= 2 && (x.a == atom || x.b == atom));
+                    if hs > 1 || double {
+                        StereoDescriptor::Unresolved { text: "spatial".into(), reason: "not a stereocentre after modification".into() }
+                    } else {
+                        StereoDescriptor::Spatial { atom, nbrs, cw }
+                    }
+                }
                 d => d,
             })
+            .filter(|d| !matches!(d, StereoDescriptor::Unresolved { text, .. } if text == "spatial"))
             .collect();
         Ok(Component { atoms, bonds, stereo, locants, count: 1 })
     }
@@ -669,6 +759,11 @@ pub fn shift_stereo(s: &StereoDescriptor, off: usize) -> StereoDescriptor {
             cis_trans: cis_trans.clone(),
         },
         StereoDescriptor::RingRelative { a, b, cis } => StereoDescriptor::RingRelative { a: a + off, b: b + off, cis: *cis },
+        StereoDescriptor::Spatial { atom, nbrs, cw } => StereoDescriptor::Spatial {
+            atom: atom + off,
+            nbrs: nbrs.map(|n| n.map(|v| if v >= SLOT_VACANT { v } else { v + off })),
+            cw: *cw,
+        },
         other => other.clone(),
     }
 }

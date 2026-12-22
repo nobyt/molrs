@@ -746,6 +746,14 @@ impl<'a> Parser<'a> {
                         self.skip_hyphen(p3, end),
                     ));
                 }
+                // `2'-deoxy`, `2',3'-dideoxy`, `deoxyadenosine`
+                if form != MultForm::Complex && self.lx.at(p2, "deoxy") && (locs.is_empty() || locs.len() == m as usize) {
+                    let p3 = p2 + 5;
+                    out.push((
+                        PrefixAst { locants: locs.clone(), mult: m, mult_form: form, body: PrefixBody::Deoxy, span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
                 if form != MultForm::Complex && self.lx.at(p2, "hydro") {
                     let p3 = p2 + 5;
                     // `2,3-dihydro-1H-inden-2-ylmethyl`, `2,3-dihydroindol-1-ylsulfonyl` (括弧なし):

@@ -12,6 +12,7 @@ const OLD_GIN: DialectSet = DialectSet::of(&[Iupac1979, Iupac1993, Iupac2013Gin,
 const NAPH: &str = "1 2 3 4 4a 5 6 7 8 8a";
 const INDENE: &str = "1 2 3 3a 4 5 6 7 7a";
 const ANTH: &str = "1 2 3 4 4a 10 10a 5 6 7 8 8a 9 9a";
+const URIDINE: &str = "5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3' O2'";
 const PHENOTHIAZINE: &str = "1 2 3 4 4a 5 5a 6 7 8 9 9a 10 10a";
 
 const fn r(
@@ -346,6 +347,14 @@ pub static RINGS: &[RingDef] = &[
     // 核酸塩基など (Kekulé で固定)
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },
+    // ---- ヌクレオシド (β-D-リボフラノシド。糖の立体は空間配置で固定) ----
+    RingDef { allow_suffix: false, ..r("uridine", "uridin", "C1=CN(C(=O)NC1=O)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", URIDINE, sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("thymidine", "thymidin", "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O", "- 5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("cytidine", "cytidin", "C1=CN(C(=O)N=C1N)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", "5 6 1 2 - 3 4 N4|N 1' 2' 3' 4' O4' 5' O5' O3' O2'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("adenosine", "adenosin", "C1=NC(=C2C(=N1)N(C=N2)[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N", "2 1 6 5 4 3 9 8 7 1' 2' 3' 4' O4' 5' O5' O3' O2' N6|N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("guanosine", "guanosin", "C1=NC2=C(N1[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N=C(NC2=O)N", "8 7 5 4 9 1' 2' 3' 4' O4' 5' O5' O3' O2' 3 2 1 6 - N2|N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("inosine", "inosin", "C1=NC2=C(N1[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N=CNC2=O", "8 7 5 4 9 1' 2' 3' 4' O4' 5' O5' O3' O2' 3 2 1 6 -", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("xanthosine", "xanthosin", "C1=NC2=C(N1[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)NC(=O)NC2=O", "8 7 5 4 9 1' 2' 3' 4' O4' 5' O5' O3' O2' 3 2 - 1 6 -", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydantoin", "hydantoin", "N1C(=O)NC(=O)C1", "1 2 - 3 4 - 5", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("oxalamide", "oxalamid", "NC(=O)C(=O)N", "N - - - - N'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("benzamidine", "benzamidin", "NC(=N)c1ccccc1", "N - N' 1 2 3 4 5 6", sets::NOT_PIN) },

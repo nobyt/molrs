@@ -138,6 +138,8 @@ pub enum PrefixBody {
     Hydro,
     /// dehydro (水素を除いて結合を 1 次増やす。ロカントは 2 つずつ組)。
     Dehydro,
+    /// deoxy (糖・ヌクレオシドの位置の OH を H にする)。ロカントは炭素の位置。
+    Deoxy,
     /// 指示水素 (`1H-`)。ロカントは PrefixAst.locants。
     IndicatedH,
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。

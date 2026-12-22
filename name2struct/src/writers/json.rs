@@ -67,6 +67,10 @@ pub fn to_json(name: &str, s: &Structure, features: &[DialectFeature], dialects:
                 StereoDescriptor::RingRelative { a, b, cis } => {
                     format!("{{\"type\":\"ring_relative\",\"atoms\":[{a},{b}],\"cis\":{cis}}}")
                 }
+                StereoDescriptor::Spatial { atom, nbrs, cw } => {
+                    let n: Vec<String> = nbrs.iter().map(|x| x.map_or("null".to_string(), |v| v.to_string())).collect();
+                    format!("{{\"type\":\"spatial\",\"atom\":{atom},\"neighbors\":[{}],\"clockwise\":{cw}}}", n.join(","))
+                }
                 StereoDescriptor::Unresolved { text, reason } => {
                     format!("{{\"type\":\"unresolved\",\"text\":{},\"reason\":{}}}", esc(text), esc(reason))
                 }

@@ -246,7 +246,11 @@ impl<'a> Lexer<'a> {
         let mut text = self.s[p..q].to_string();
         // PubChem の `2-N-ethyl`, `1-N,3-N-dimethyl` = N2, N1, N3
         if b[p].is_ascii_digit() && b.get(q) == Some(&b'-') {
-            for el in ["N", "O", "S"] {
+            // CAS の糖・ヌクレオシド `2'-C-methyl` (炭素の上の置換基: ほかの位置の O-, N- と区別する)
+            for el in ["N", "O", "S", "C"] {
+                if el == "C" && !self.s[p..q].ends_with('\'') {
+                    continue;
+                }
                 let mut e = q + 1 + el.len();
                 if !self.s.get(q + 1..).is_some_and(|r| r.starts_with(el)) {
                     continue;
@@ -297,6 +301,18 @@ impl<'a> Lexer<'a> {
             let (l, q2) = self.locant(q + 1, end)?;
             v.push(l);
             q = q2;
+        }
+        // CAS の糖 `2',3'-O-(1-methylethylidene)`, `3',5'-bis-O-...`: 最後の O- は並び全体のもの
+        if v.len() > 1 {
+            let last = v.last().unwrap().text.clone();
+            if last.strip_prefix('O').is_some_and(|r| r.ends_with('\'') && r.starts_with(|c: char| c.is_ascii_digit()))
+                && v[..v.len() - 1].iter().all(|l| l.text.ends_with('\'') && l.text.starts_with(|c: char| c.is_ascii_digit()))
+            {
+                let n = v.len() - 1;
+                for l in v.iter_mut().take(n) {
+                    l.text = format!("O{}", l.text);
+                }
+            }
         }
         Some((v, q))
     }

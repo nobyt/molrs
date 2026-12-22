@@ -77,6 +77,9 @@ pub enum StereoDescriptor {
     /// 環の 2 つの原子の置換基が同じ側 (cis) か反対側 (trans) か (`trans-2-methylcyclohexanol`)。
     /// 相対配置 (どちらの鏡像かは決めない)。
     RingRelative { a: usize, b: usize, cis: bool },
+    /// 保持名の母体 (`uridine`, `cholestane`) に固定された空間配置。SMILES と同じ意味:
+    /// `nbrs[0]` から見て残りが時計回りなら `cw`。None は水素。置換で変わらない (CIP によらない)。
+    Spatial { atom: usize, nbrs: [Option<usize>; 4], cw: bool },
     /// 構造に割り当てられなかった記述子 (原文と理由)。
     Unresolved { text: String, reason: String },
 }

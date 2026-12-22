@@ -192,6 +192,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_element_locant_yl(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = sugar_o_locants(n);
+    n = primed_ester_word(n);
     n = cas_thio_urea(n);
     n = cas_phenylacet_heading(n);
     n = phosphine_sulfide(n);
@@ -3045,6 +3047,173 @@ fn amino_acid_config(n: Normalized) -> Normalized {
         last = at + len;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の糖・ヌクレオシド `3',5'-bis-O-[(...)silyl]`, `2',3',5'-tri-O-acetyl`: 倍数の後の `O-` を
+/// ロカントに付ける (`O3',O5'-bis[...]`)。
+fn sugar_o_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut lits: Vec<(String, usize, usize)> = vec![]; // (文字列, 始め, 終わり)
+    let mut i = 0;
+    while i < b.len() {
+        // ロカント列の始まり
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut q = i;
+        let mut locs: Vec<&str> = vec![];
+        loop {
+            let st = q;
+            while q < b.len() && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            let d = q;
+            while q < b.len() && b[q] == b'\'' {
+                q += 1;
+            }
+            if d == st || q == d {
+                locs.clear();
+                break;
+            }
+            locs.push(&t[st..q]);
+            if b.get(q) == Some(&b',') {
+                q += 1;
+                continue;
+            }
+            break;
+        }
+        if locs.len() < 2 || b.get(q) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let rest = &t[q + 1..];
+        let Some(m) = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].iter().find(|m| rest.starts_with(&format!("{m}-O-"))) else {
+            i = q;
+            continue;
+        };
+        let lits_s = format!("{}-{m}", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
+        let end = q + 1 + m.len() + 3;
+        // `bis-O-[...]`, `di-O-acetyl`: 括弧のない倍数は続けて書く
+        lits.push((lits_s, i, end));
+        i = end;
+    }
+    if lits.is_empty() {
+        return n;
+    }
+    let mut last = 0;
+    for (k, (_, st, en)) in lits.iter().enumerate() {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(&lits[k].0, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 糖・ヌクレオシドの CAS のエステルの語 `X 3',5'-dibenzoate`, `X 5'-triphosphate`:
+/// O-アシルの接頭語にする (`O3',O5'-dibenzoyl-X`)。
+fn primed_ester_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let (base, word) = (&t[..sp], &t[sp + 1..]);
+    if base.contains(' ') || base.is_empty() {
+        return n;
+    }
+    let lc = base.to_ascii_lowercase();
+    let nucleoside = ["uridine", "thymidine", "cytidine", "adenosine", "guanosine", "inosine", "xanthosine"].iter().any(|x| lc.ends_with(x));
+    // ロカント
+    let b = word.as_bytes();
+    let mut q = 0;
+    let mut locs: Vec<&str> = vec![];
+    while q < b.len() && b[q].is_ascii_digit() {
+        let st = q;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        let d = q;
+        while q < b.len() && b[q] == b'\'' {
+            q += 1;
+        }
+        if q == d {
+            return n;
+        }
+        locs.push(&word[st..q]);
+        if b.get(q) == Some(&b',') {
+            q += 1;
+        }
+    }
+    let body = if locs.is_empty() {
+        if !nucleoside {
+            return n;
+        }
+        word
+    } else {
+        let Some(r) = word[q..].strip_prefix('-') else { return n };
+        r
+    };
+    // 倍数
+    let (mult, acyl) = [("tetra", 4), ("tri", 3), ("di", 2), ("mono", 1)]
+        .iter()
+        .find_map(|(m, k)| body.strip_prefix(m).map(|r| (*k, r)))
+        .unwrap_or((1, body));
+    let phos = |k: usize| -> Option<&'static str> {
+        match k {
+            1 => Some("phosphono"),
+            2 => Some("[hydroxy(phosphonooxy)phosphoryl]"),
+            3 => Some("[hydroxy-[hydroxy(phosphonooxy)phosphoryl]oxyphosphoryl]"),
+            _ => None,
+        }
+    };
+    let (yl, k_loc): (String, usize) = if acyl == "phosphate" {
+        // `5'-triphosphate` は 1 つの位置の三リン酸。ロカントがなければ 5'
+        let locs_n = if locs.is_empty() { 1 } else { locs.len() };
+        if locs_n == 1 {
+            (phos(mult).unwrap_or("").to_string(), 1)
+        } else if mult == locs_n {
+            ("phosphono".to_string(), locs_n)
+        } else {
+            return n;
+        }
+    } else {
+        let yl = if let Some(x) = acyl.strip_suffix("oate") {
+            format!("{x}oyl")
+        } else if let Some(x) = acyl.strip_suffix("sulfonate") {
+            format!("{x}sulfonyl")
+        } else {
+            match acyl {
+                "acetate" => "acetyl".into(),
+                "benzoate" => "benzoyl".into(),
+                "formate" => "formyl".into(),
+                "propionate" => "propionyl".into(),
+                "butyrate" => "butyryl".into(),
+                "isobutyrate" => "isobutyryl".into(),
+                "pivalate" => "pivaloyl".into(),
+                "carbamate" => "carbamoyl".into(),
+                _ => return n,
+            }
+        };
+        if locs.len() != mult {
+            return n;
+        }
+        (yl, mult)
+    };
+    if yl.is_empty() || locs.is_empty() && !nucleoside {
+        return n;
+    }
+    let locs: Vec<String> = if locs.is_empty() { vec!["5'".into()] } else { locs.iter().map(|x| x.to_string()).collect() };
+    let mult_s = match k_loc {
+        1 => "",
+        2 => "di",
+        3 => "tri",
+        _ => "tetra",
+    };
+    let pre = format!("{}-{mult_s}{yl}-", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
     assemble(&n, &pieces)
 }
 

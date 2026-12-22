@@ -502,6 +502,10 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                     marks[ci].chiral.entry(*b).or_insert(false);
                     fb.push(None);
                 }
+                StereoDescriptor::Spatial { atom, .. } => {
+                    marks[ci].chiral.entry(*atom).or_insert(false);
+                    fb.push(None);
+                }
                 StereoDescriptor::Unresolved { text, reason } => {
                     warnings.push(format!("stereo descriptor {text} not applied: {reason}"));
                     fb.push(None);
@@ -559,6 +563,14 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                         if let Some(e) = marks[ci].chiral.get_mut(b) {
                             *e = !*e;
                         }
+                    }
+                }
+                // 固定された空間配置: 書いた隣の順で同じ手になるように
+                if let StereoDescriptor::Spatial { atom, nbrs: want, cw } = d {
+                    let Some(&now) = marks[ci].chiral.get(atom) else { continue };
+                    let target = if *cw { -1 } else { 1 };
+                    if handedness(&nbrs[ci][*atom], now, want).is_some_and(|h| h != target) {
+                        marks[ci].chiral.insert(*atom, !now);
                     }
                 }
             }
