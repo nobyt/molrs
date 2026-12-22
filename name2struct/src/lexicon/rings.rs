@@ -342,6 +342,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbonohydrazide", "carbonohydrazide", "NNC(=O)NN", "N' N - - N'' N'''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
+    // `[4'-(trifluoromethyl)-4-biphenylyl]thioformamide`: ロカントのない置換基は N に
+    RingDef { allow_suffix: false, ..r("thioformamide", "thioformamide", "NC=S", "N 1 -", ALL) },
     RingDef { allow_suffix: false, ..r("carbamothioic s-acid", "carbamothioic s-acid", "NC(=O)S", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamothioic o-acid", "carbamothioic o-acid", "NC(=S)O", "N - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbamodithioic acid", "carbamodithioic acid", "NC(=S)S", "N - - S", ALL) },

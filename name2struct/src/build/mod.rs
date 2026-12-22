@@ -1882,6 +1882,10 @@ fn alpha_amino_n(f: &Frag, sub: &Frag) -> Option<usize> {
 /// 置換基は amide の N に付ける。formamide では何でも、acetamide では単純なアルキル基だけ
 /// (`chloroacetamide`, `phenylacetamide` は 2 位)。
 fn amide_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "thioformamide") {
+        let n = f.find_label("N")?;
+        return (f.attach.is_empty() && f.free_valence_strict(n) >= 1).then_some(n);
+    }
     let ParentKind::Acid(def, AcidForm::Amide) = &s.parent.kind else { return None };
     // N- の付く接頭語が別にあれば (`(...pyrrolidinyl)-N-(...)formamide`) ロカントのない基は C
     if !f.attach.is_empty() || !matches!(def.ic, "formic" | "acetic") || s.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with('N'))) {

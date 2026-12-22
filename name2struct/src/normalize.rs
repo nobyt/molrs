@@ -213,6 +213,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = inline_vinyl_stereo(n);
     n = added_h_gap(n);
     n = mono_class_word(n);
+    n = hyphen_ester_alkyl(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -1032,7 +1033,6 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         (" tms ether", " trimethylsilyl ether", false, false, ""),
         (" tms ester", " trimethylsilyl ester", false, false, ""),
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
-        ("thioformamide", "methanethioamide", false, false, ""),
         ("thioacetamide", "ethanethioamide", false, false, ""),
         ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
         // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
@@ -3934,6 +3934,24 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     }
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// 1 語のエステル `Ethyl-1-(...)cyclopentanecarboxylate`, `Methyl-2'-chloro-2,4'-bipyridine-3-carboxylate`:
+/// 先頭の単純なアルキルの後のハイフンを空白にする (OPSIN・PubChem の読み)。
+fn hyphen_ester_alkyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if lo.contains(' ') || lo.contains(';') || !(lo.ends_with("oate") || lo.ends_with("carboxylate") || lo.ends_with("sulfonate")) || lo.contains("ium") || lo.contains("id-") {
+        return n;
+    }
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "benzyl", "phenyl", "allyl"];
+    let body = ["di", "tri", ""].iter().find_map(|m| lo.strip_prefix(m).and_then(|r| ALK.iter().find(|a| r.starts_with(&format!("{a}-"))).map(|a| m.len() + a.len())));
+    let Some(k) = body else { return n };
+    if !lo.as_bytes().get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
+        return n;
+    }
+    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 1..t.len())];
     assemble(&n, &pieces)
 }
 
