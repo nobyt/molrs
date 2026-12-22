@@ -1021,6 +1021,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("'-azobis", "'-diazene-1,2-diylbis", false, false, ""),
         ("'-azodi", "'-diazene-1,2-diyldi", false, false, ""),
         ("azobis", "diazene-1,2-diylbis", false, true, ""),
+        // CAS の付加塩 `Benzamidine, m-chloro-, mononitrate` (塩基 + HNO3)
+        ("mononitrate", "nitric acid", false, true, ""),
         ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
         ("phosphinidenebis", "phosphanediylbis", false, false, ""),
         ("phosphinidene)di", "phosphanediyl)di", false, false, ""),
@@ -2227,13 +2229,23 @@ fn uninvert(n: Normalized) -> Normalized {
         }
         // `Phenol, 2,6-dichloro-, 1-acetate`, `Ethanol, 2-chloro-, 1-benzoate`, `Benzenemethanol, 4-chloro-, 1-acetate`:
         // 位置付きの酸の陰イオン名はその OH のエステル → `2,6-dichlorophenyl acetate`
-        if let [m] = mods.as_slice() {
+        // `Ethanol, ...-, 3,4,5-trimethoxybenzoate, dihydrochloride`:
+        // 位置のない陰イオン名も (後ろの付加塩の語はそのまま残す)
+        let salt_word = |x: &str| matches!(x.to_ascii_lowercase().as_str(), "hydrochloride" | "monohydrochloride" | "dihydrochloride" | "hydrobromide" | "monohydrobromide");
+        let tail_salts = mods.iter().skip(1).all(|m| salt_word(&t[m.clone()]));
+        if let Some(m) = mods.first().filter(|_| tail_salts) {
             let x = &t[m.clone()];
             let h = t[head.clone()].to_ascii_lowercase();
             // CAS `Ethanol, 2-...-, benzoate (ester)`, `..., methylcarbamate (ester)` も同じ (1 つの OH)
+            let bare = |r: &str| !r.starts_with("di") && !r.starts_with("bis") && !r.starts_with("tri") && !r.contains(' ') && !r.starts_with(|c: char| c.is_ascii_uppercase())
+                // `2-acetate` は別の OH の位置。`3,4,5-trimethoxybenzoate` (複数のロカント + 置換基) は酸の側の置換
+                && (!r.starts_with(|c: char| c.is_ascii_digit()) || r.split_once('-').is_some_and(|(l, _)| l.contains(',')));
             let (skip, acyl) = match x.strip_suffix(" (ester)") {
-                Some(r) if !r.starts_with("di") && !r.starts_with("bis") && !r.contains(' ') => (0, Some(r)),
-                _ => (2, x.strip_prefix("1-")),
+                Some(r) if bare(r) => (0, Some(r)),
+                _ if x.starts_with("1-") => (2, x.strip_prefix("1-")),
+                // phenol の `Phenol, 4-butyl-, acetate` は PubChem では多くが混合物 (フェノール + 酢酸) なので alkanol だけ
+                _ if bare(x) && h.ends_with("anol") && !salt_word(x) => (0, Some(x)),
+                _ => (2, None),
             };
             let acyl_ok = acyl.is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));
             let yl: Option<(usize, &str)> = if h == "phenol" {
@@ -2255,6 +2267,10 @@ fn uninvert(n: Normalized) -> Normalized {
                 pieces.push(Piece::Lit(lit, head.end));
                 pieces.push(Piece::Lit(" ", m.start));
                 pieces.push(Piece::Src(m.start + skip..m.start + skip + acyl.map_or(0, str::len)));
+                for m2 in mods.iter().skip(1) {
+                    pieces.push(Piece::Lit(" ", m2.start));
+                    pieces.push(Piece::Src(m2.clone()));
+                }
                 return assemble(&n, &pieces);
             }
         }

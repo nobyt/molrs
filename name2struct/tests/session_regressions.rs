@@ -147,3 +147,9 @@ fn cas_ethylene_after_bracketed_prefix_and_isovaline() {
     same("Ethylene, 1,1-diphenyl-2-(p-fluorophenyl)-", "C(=CC1=CC=C(C=C1)F)(C1=CC=CC=C1)C1=CC=CC=C1");
     same("N-acetylisovaline", "CCC(C)(NC(C)=O)C(=O)O");
 }
+
+#[test]
+fn cas_alkanol_ester_with_trailing_salt_and_mononitrate() {
+    same("Ethanol, 2-(2-(4-(p-chloro-alpha-phenylbenzyl)-1-piperazinyl)ethoxy)-, 3,4,5-trimethoxybenzoate, dihydrochloride", "Cl.Cl.COC=1C=C(C(=O)OCCOCCN2CCN(CC2)C(C2=CC=C(C=C2)Cl)C2=CC=CC=C2)C=C(C1OC)OC");
+    same("Benzamidine, m-chloro-, mononitrate", "[N+](=O)(O)[O-].ClC=1C=C(C(=N)N)C=CC1");
+}
