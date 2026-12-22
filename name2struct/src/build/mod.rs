@@ -1987,8 +1987,18 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         ParentKind::Assembly { comp, links } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
-            let map = f.merge_flat(&c, "'", None);
-            for (l1, l2) in links {
+            let mut map = f.merge_flat(&c, "'", None);
+            for (i, (l1, l2)) in links.iter().enumerate() {
+                // 3 つ目からの成分 (`1,1':4',1''-terphenyl`) は ' を 1 つずつ増やして足す
+                if i > 0 {
+                    let primes = "'".repeat(i + 1);
+                    map = f.merge_flat(&c, &primes, None);
+                    let t = l2.text.strip_suffix(primes.as_str()).filter(|t| !t.ends_with('\'')).ok_or_else(|| BuildError::Locant(format!("assembly locant {}", l2.text)))?;
+                    let a = atom_at(&f, l1)?;
+                    let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
+                    f.add_bond(a, map[b0], 1);
+                    continue;
+                }
                 let a = atom_at(&f, l1)?;
                 // `[3,3-bipyridin]`: 2 つ目のロカントの ' の書き落とし (1 組だけのとき)
                 let t = match l2.text.strip_suffix('\'') {

@@ -346,6 +346,23 @@ impl<'a> Lexer<'a> {
         Some((v, q))
     }
 
+    /// 環集合のロカント `1,1':4',1''` (`:` で区切った 2 つ組。1 つは `:` が要る)。並べて返す。
+    pub fn assembly_lead(&self, p: usize, end: usize) -> Option<(Vec<Locant>, usize)> {
+        let (mut v, mut q) = self.locant_list(p, end)?;
+        if v.len() != 2 || self.byte(q) != Some(b':') {
+            return None;
+        }
+        while self.byte(q) == Some(b':') {
+            let (w, q2) = self.locant_list(q + 1, end)?;
+            if w.len() != 2 {
+                return None;
+            }
+            v.extend(w);
+            q = q2;
+        }
+        Some((v, q))
+    }
+
     /// 指示水素 `1H-`, `2H,4H-` (戻り値の位置は '-' を指す)。
     pub fn indicated_h(&self, p: usize, end: usize) -> Option<(Vec<Locant>, usize)> {
         let (v, q) = self.h_list(p, end)?;

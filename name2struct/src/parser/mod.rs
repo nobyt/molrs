@@ -1039,6 +1039,12 @@ impl<'a> Parser<'a> {
     fn parent_and_suffixes(&self, p: usize, end: usize) -> Vec<(Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>)> {
         let mut out = Vec::new();
         let mut leads: Vec<(Option<Vec<Locant>>, usize)> = vec![(None, p)];
+        // `1,1':4',1''-terphenyl`
+        if let Some((locs, p1)) = self.lx.assembly_lead(p, end) {
+            if self.lx.byte(p1) == Some(b'-') {
+                leads.push((Some(locs), p1 + 1));
+            }
+        }
         if let Some((locs, p1)) = self.lx.locant_list(p, end) {
             if self.lx.byte(p1) == Some(b'-') {
                 leads.push((Some(locs), p1 + 1));
@@ -1179,10 +1185,20 @@ impl<'a> Parser<'a> {
                     out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
                 }
             }
+            // `1,1':4',1''-terphenyl`, `2,2':6',2''-terpyridine`, `...-quaterphenyl`
+            for (n, word) in [(3usize, "ter"), (4, "quater"), (5, "quinque"), (6, "sexi")] {
+                if locs.len() == 2 * (n - 1) && self.lx.at(p, word) {
+                    for (comp, pe) in self.assembly_component(p + word.len(), end) {
+                        let links = locs.chunks(2).map(|c| (c[0].clone(), c[1].clone())).collect();
+                        out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                    }
+                }
+            }
         }
         if lead.is_none() && matches!(self.lx.byte(p), Some(b'[' | b'(')) {
             if let Some(close) = self.lx.match_bracket(p, end) {
-                if let Some((locs, q)) = self.lx.locant_list(p + 1, close) {
+                let lead2 = self.lx.assembly_lead(p + 1, close).filter(|(_, q)| self.lx.byte(*q) == Some(b'-'));
+                for (locs, q) in lead2.into_iter().chain(self.lx.locant_list(p + 1, close)) {
                     if self.lx.byte(q) == Some(b'-') {
                         for (par, pe, used) in self.parent_core(q + 1, close, Some(&locs)) {
                             // `[2,2'-bithiophene]`: 語幹の後の e
