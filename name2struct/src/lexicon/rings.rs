@@ -135,7 +135,7 @@ pub static RINGS: &[RingDef] = &[
     r("heptalene", "heptalen", "c1cccc2cccccc2c1", "1 2 3 4 5 5a 6 7 8 9 10 10a", ALL),
     RingDef { default_h: Some("9"), ..r("fluorene", "fluoren", "c1cccc2c3ccccc3cc12", "1 2 3 4 4a 4b 5 6 7 8 8a 9 9a", ALL) },
     r("indolizine", "indolizin", "c1ccn2ccccc12", "1 2 3 4 5 6 7 8 8a", ALL),
-    RingDef { default_h: Some("3"), ..r("pyrrolizine", "pyrrolizin", "c1cc2cccn2c1", "2 1 7a 7 6 5 4 3", ALL) },
+    RingDef { default_h: Some("3"), ..r("pyrrolizine", "pyrrolizin", "c1cc2cccn2c1", "2 1 7a|8 7 6 5 4 3", ALL) },
     RingDef { default_h: Some("4"), ..r("quinolizine", "quinolizin", "c1cccn2ccccc12", "1 2 3 4 5 6 7 8 9 9a", ALL) },
     r("phenazine", "phenazin", "c1cccc2nc3ccccc3nc12", PHENOTHIAZINE, ALL),
     r("phenoxathiine", "phenoxathiin", "c1cccc2oc3ccccc3sc12", PHENOTHIAZINE, ALL),
