@@ -448,6 +448,12 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("catechol", "catechol", "Oc1c(O)cccc1", "- 1 2 - 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("resorcinol", "resorcinol", "Oc1cc(O)ccc1", "- 1 2 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydroquinone", "hydroquinone", "Oc1ccc(O)cc1", "- 1 2 3 4 - 5 6", sets::NOT_PIN) },
+    // bornane = 1,7,7-trimethylbicyclo[2.2.1]heptane (C10 は 1 位の、C8・C9 は 7 位のメチル)
+    r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL),
+    // tropane = 8-methyl-8-azabicyclo[3.2.1]octane
+    r("tropane", "tropan", "[C@H]12CCC[C@H](CC1)N2C", "1 2 3 4 5 6 7 8 -", sets::TRADITIONAL),
+    // chalcone = (E)-1,3-diphenylprop-2-en-1-one (A 環 = カルボニル側が primed)
+    RingDef { allow_suffix: false, ..r("chalcone", "chalcon", "O=C(/C=C/c1ccccc1)c1ccccc1", "- - alpha beta 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("bisphenol a", "bisphenol a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pyrogallol", "pyrogallol", "Oc1c(O)c(O)ccc1", "- 1 2 - 3 - 4 5 6", sets::NOT_PIN) },
