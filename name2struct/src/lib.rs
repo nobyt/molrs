@@ -233,7 +233,29 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     // 金属の塩は、中性の化合物から最も酸性の H を除いた陰イオンと金属イオン
     let (body, metal_salt) = split_metal_salt(body);
     let p = parser::Parser::new(body);
-    let mut built = build::build(&p.parse())?;
+    let parsed = p.parse();
+    let mut built = match build::build(&parsed) {
+        Ok(b) => b,
+        // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
+        // 見つからなければ、配向規則を満たす他の番号付けを順に試す
+        Err(BuildError::Locant(m)) if m.starts_with("no position") && body.contains('[') => {
+            let mut res = Err(BuildError::Locant(m));
+            for k in 1..6 {
+                build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+                let r = build::build(&parsed);
+                build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+                if let Ok(b) = r {
+                    res = Ok(b);
+                    break;
+                }
+                if matches!(&r, Err(BuildError::Locant(x)) if x.starts_with("no alternative")) {
+                    break;
+                }
+            }
+            res?
+        }
+        Err(e) => return Err(e),
+    };
     if let Some((elem, q, mult)) = metal_salt {
         metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
     }

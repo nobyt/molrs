@@ -387,9 +387,24 @@ fn r1(v: f64) -> i64 {
     (v * 10.0).round() as i64
 }
 
+thread_local! {
+    /// 何番目に良い番号付けを使うか (0 が規則どおり)。PubChem (Lexichem) の名前には規則と違う
+    /// 配向の番号を使うものがあり (`pyrrolo[2,3-b]indole` の 8b)、ロカントが見つからないときに試す。
+    pub static ALT_NUMBERING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// 縮合環系に FR-5 の番号を付ける (原子ごとのロカント)。
 pub fn number_fused(f: &Frag) -> Result<Vec<String>, BuildError> {
-    Ok(numberings(f, false)?.swap_remove(0))
+    let k = ALT_NUMBERING.with(|c| c.get());
+    if k == 0 {
+        return Ok(numberings(f, false)?.swap_remove(0));
+    }
+    let mut all = numberings(f, true)?;
+    sort_by_rules(f, &mut all);
+    if k >= all.len() {
+        return Err(BuildError::Locant("no alternative fusion numbering".into()));
+    }
+    Ok(all.swap_remove(k))
 }
 
 /// 配向規則を満たす番号付けを全部 (`all`) または最良の 1 つ返す。
@@ -404,7 +419,6 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     }
     let n = f.atoms.len();
     let ring_count: Vec<usize> = (0..n).map(|a| rings.iter().filter(|r| r.contains(&a)).count()).collect();
-    let in_ring: Vec<bool> = ring_count.iter().map(|&c| c > 0).collect();
     let bond_rings = |a: usize, b: usize| -> usize {
         rings
             .iter()
@@ -473,6 +487,17 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     if all {
         return Ok(numberings);
     }
+    sort_by_rules(f, &mut numberings);
+    numberings.truncate(1);
+    Ok(numberings)
+}
+
+/// FR-5.4 の順に並べる (最良が先頭)。
+fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
+    let rings = rings_of(f);
+    let n = f.atoms.len();
+    let ring_count: Vec<usize> = (0..n).map(|a| rings.iter().filter(|r| r.contains(&a)).count()).collect();
+    let in_ring: Vec<bool> = ring_count.iter().map(|&c| c > 0).collect();
     // FR-5.4 (P-25.3.1.3): ヘテロ原子全体 → 元素の順位 (O > S > ... > N) → 縮合炭素 → 縮合ヘテロ原子
     // の順に低いロカント
     let key = |lab: &Vec<String>| {
@@ -500,8 +525,6 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
         (het, by_el, fc, fh)
     };
     numberings.sort_by_key(key);
-    numberings.truncate(1);
-    Ok(numberings)
 }
 
 pub fn hetero_rank(el: &str) -> u8 {
