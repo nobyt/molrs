@@ -170,3 +170,8 @@ fn unlocanted_prefix_on_benzyl_goes_to_alpha_when_it_fits() {
     same("pentafluorobenzyl bromide", "BrCc1c(F)c(F)c(F)c(F)c1F");
     same("4-chlorobenzyl alcohol", "OCc1ccc(Cl)cc1");
 }
+
+#[test]
+fn pubchem_k_n_prime_locant_is_the_amine_on_k_prime() {
+    same("3-N'-phenyl-9,9'-spirobi[fluorene]-3,3'-diamine", "C1=CC(=CC=2C3=CC=CC=C3C3(C12)C1=CC=CC=C1C=1C=C(C=CC31)NC1=CC=CC=C1)N");
+}

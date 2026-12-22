@@ -1643,6 +1643,17 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
     f.find_label(t)
         .or_else(|| element_locant_alias(f, t))
         .or_else(|| {
+            // PubChem `3-N'-phenyl-...-spirobi[fluorene]-3,3'-diamine`: N'3 は 3' の位置のアミンの N (N3')
+            let (el, rest) = t.split_at(t.find('\'')?);
+            let num = rest.strip_prefix('\'')?;
+            (!el.is_empty() && el.chars().all(|c| c.is_ascii_uppercase()) && !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()))
+                .then(|| {
+                    let alt = format!("{el}{num}'");
+                    f.find_label(&alt).or_else(|| element_locant_alias(f, &alt))
+                })
+                .flatten()
+        })
+        .or_else(|| {
             // ロカントのない基 (`N-methyl-S-phenylsulfonimidoyl`): 元素記号のロカントは、母体にその元素の
             // 原子が 1 つだけで、どの原子にも番号がなければその原子
             if !matches!(t, "N" | "S" | "O" | "P" | "Se")
