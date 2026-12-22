@@ -99,6 +99,9 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["sulfonic acid"], AddGroup, &[("S(=O)(=O)O", 1)]),
     // CAS `1H-indole-2-boronic acid`, `benzeneboronic acid`
     s(&["boronic acid"], AddGroup, &[("B(O)O", 1)]),
+    // CAS `benzenephosphonic acid`, `diethyl 2-furanphosphonate`
+    s(&["phosphonic acid"], AddGroup, &[("P(=O)(O)O", 1)]),
+    s(&["phosphonate"], AddGroup, &[("P(=O)([O-])[O-]", 1)]),
     s(&["carboxylic"], AddGroup, &[("C(=O)O", 1)]),
     s(&["tellurenic acid"], AddGroup, &[("[Te]O", 1)]),
     s(&["tellurinic acid"], AddGroup, &[("[Te](=O)O", 1)]),

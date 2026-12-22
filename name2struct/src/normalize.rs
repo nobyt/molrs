@@ -177,6 +177,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_added_h_yl(n);
     n = pinacol_boronate(n);
     n = bis_hyphen(n);
+    n = ene_quinone(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -895,6 +896,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
         ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
         // 保持名 (置換接頭語が付くもの)
+        ("9,10-anthraquinone", "anthracene-9,10-dione", false, false, ""),
         ("anthraquinone", "anthracene-9,10-dione", false, false, ""),
         ("1,4-naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
         ("1,2-naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
@@ -988,6 +990,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
         ("-deutero", "-deuterio", false, false, ""),
         ("morpholyl", "morpholinyl", false, false, ""),
+        ("acetimidoyl", "ethanimidoyl", false, false, ""),
+        ("acenaphthenequinone", "acenaphthylene-1,2-dione", false, false, ""),
         ("2-furamide", "furan-2-carboxamide", false, false, ""),
         ("3-furamide", "furan-3-carboxamide", false, false, ""),
         ("carboxyl-", "carboxy-", false, false, ""),
@@ -3351,6 +3355,31 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
         last = *en;
     }
     pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// `5,6-chrysenequinone`, `9,10-phenanthrenequinone` = chrysene-5,6-dione
+fn ene_quinone(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(q) = lo.find("enequinone") else { return n };
+    let e = q + "enequinone".len();
+    // 語幹の始めの前にロカント 2 つ `a,b-`
+    let ws = lo[..q].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |k| k + 1);
+    let Some(lead) = lo[..ws].strip_suffix('-') else { return n };
+    let ls = lead.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |k| k + 1);
+    let locs = &lead[ls..];
+    if locs.split(',').count() != 2 || !locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) || e < lo.len() && lo.as_bytes()[e].is_ascii_alphabetic() {
+        return n;
+    }
+    let pieces = [
+        Piece::Src(0..ls),
+        Piece::Src(ws..q + 3),
+        Piece::Lit("-", q + 3),
+        Piece::Src(ls..ws - 1),
+        Piece::Lit("-dione", e),
+        Piece::Src(e..t.len()),
+    ];
     assemble(&n, &pieces)
 }
 
