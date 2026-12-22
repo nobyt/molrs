@@ -175,3 +175,9 @@ fn unlocanted_prefix_on_benzyl_goes_to_alpha_when_it_fits() {
 fn pubchem_k_n_prime_locant_is_the_amine_on_k_prime() {
     same("3-N'-phenyl-9,9'-spirobi[fluorene]-3,3'-diamine", "C1=CC(=CC=2C3=CC=CC=C3C3(C12)C1=CC=CC=C1C=1C=C(C=CC31)NC1=CC=CC=C1)N");
 }
+
+#[test]
+fn primed_ester_word_locants_and_cas_alpha_ester() {
+    same("Benzenepropanol, 4-hydroxy-3-methoxy-, alpha-acetate", "CC(=O)OCCCC1=CC(=C(C=C1)O)OC");
+    same("1'-Tert-butyl 6A-methyl hexahydro-1H-spiro[cyclopenta[C]pyrrole-4,4'-piperidine]-1',6A-dicarboxylate", "N1CC2(C(C1)C1(CC2)CCN(CC1)C(=O)OC(C)(C)C)C(=O)OC");
+}

@@ -2243,6 +2243,8 @@ fn uninvert(n: Normalized) -> Normalized {
             let (skip, acyl) = match x.strip_suffix(" (ester)") {
                 Some(r) if bare(r) => (0, Some(r)),
                 _ if x.starts_with("1-") => (2, x.strip_prefix("1-")),
+                // `Benzenepropanol, ...-, alpha-acetate`: α 位 (= 1 位) の OH
+                _ if x.starts_with("alpha-") && h.ends_with("anol") => (6, x.strip_prefix("alpha-")),
                 // phenol の `Phenol, 4-butyl-, acetate` は PubChem では多くが混合物 (フェノール + 酢酸) なので alkanol だけ
                 _ if bare(x) && h.ends_with("anol") && !salt_word(x) => (0, Some(x)),
                 _ => (2, None),
@@ -4707,8 +4709,11 @@ fn ester_word_locants(n: Normalized) -> Normalized {
     while let Some(sp) = lo[p..].find(' ').map(|k| p + k) {
         let w = &lo[p..sp];
         let mut d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
-        // `4a-ethyl` (縮合原子のロカント)
+        // `4a-ethyl` (縮合原子のロカント), `1'-tert-butyl` (スピロの後ろの成分)
         if d > 0 && w.as_bytes().get(d).is_some_and(|c| c.is_ascii_lowercase()) && w.as_bytes().get(d + 1) == Some(&b'-') {
+            d += 1;
+        }
+        while d > 0 && w.as_bytes().get(d) == Some(&b'\'') {
             d += 1;
         }
         let body = &w[(d + 1).min(w.len())..];
