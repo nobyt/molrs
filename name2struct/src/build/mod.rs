@@ -723,13 +723,18 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     for w in &words {
         match w {
             WordAst::Subst(s) if s.is_substituent() => {
+                // `1-O-(1-adamantyl)`: 語の O1 の後に置換基自身のロカント (1) が続く
+                let el_up = |x: &Locant| x.text.starts_with(|c: char| c.is_ascii_uppercase());
+                let wm = s.word_mult as usize;
                 let el_front = s
                     .front_locants
                     .as_ref()
-                    .filter(|l| l.len() == s.word_mult as usize && l.iter().all(|x| x.text.starts_with(|c: char| c.is_ascii_uppercase())));
+                    .filter(|l| l.len() >= wm && l[..wm].iter().all(el_up) && !l[wm..].iter().any(el_up))
+                    .map(|l| &l[..wm]);
                 let f = if let Some(locs) = el_front {
                     let mut s2 = s.clone();
-                    s2.front_locants = None;
+                    let own = s.front_locants.as_ref().map(|l| l[wm..].to_vec()).unwrap_or_default();
+                    s2.front_locants = (!own.is_empty()).then_some(own);
                     for l in locs {
                         sites_wanted.push(Some(l.text.clone()));
                     }

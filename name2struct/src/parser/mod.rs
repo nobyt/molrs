@@ -243,11 +243,13 @@ impl<'a> Parser<'a> {
                     if !s.is_substituent() {
                         continue;
                     }
-                    if front.is_some() {
-                        if s.front_locants.is_some() {
-                            continue;
+                    if let Some(fr) = &front {
+                        // `1-O-(1-adamantyl)`: 置換基自身の前のロカント (元素記号でない) は後ろにつなぐ
+                        match &s.front_locants {
+                            Some(own) if own.iter().any(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase())) => continue,
+                            Some(own) => s.front_locants = Some(fr.iter().chain(own).cloned().collect()),
+                            None => s.front_locants = front.clone(),
                         }
-                        s.front_locants = front.clone();
                     }
                     s.span = st..en;
                     subs.push(s);

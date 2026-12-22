@@ -114,3 +114,9 @@ fn azobis_phosphinidene_linkers_and_oxanthrene() {
     same("Benzenamine, 2,2'-(phenylphosphinidene)bis-", "Nc1ccccc1P(c1ccccc1)c1ccccc1N");
     same("2,3,7,8-tetrachlorooxanthrene", "ClC1=CC=2OC3=CC(=C(C=C3OC2C=C1Cl)Cl)Cl");
 }
+
+#[test]
+fn o_locant_ester_word_with_its_own_yl_locant() {
+    same("1-O-(1-adamantyl) 2-O-methyl oxalate", "COC(=O)C(=O)OC12CC3CC(C1)CC(C3)C2");
+    same("1-O-(2-methyl-2-adamantyl) 5-O-methyl pentanedioate", "COC(=O)CCCC(=O)OC1(C)C2CC3CC1CC(C3)C2");
+}
