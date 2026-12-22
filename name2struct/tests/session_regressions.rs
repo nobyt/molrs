@@ -196,3 +196,11 @@ fn element_locant_on_a_multiplied_prefix_belongs_to_the_nested_acyl() {
     same("N-pentadecafluorooctanoylglycine", "OC(=O)CNC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F");
     same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
 }
+
+#[test]
+fn unbracketed_hetero_locants_after_fusion_descriptor_benzothiopyrano_amidoxime() {
+    same("2H,3H-benzo[e]1,4-thiazin-4-yl 4-fluorophenyl ketone", "C(=O)(N1CCSC2=C1C=CC=C2)C1=CC=C(C=C1)F");
+    same("2H,3H,4H-benzo[b]1,4-dioxepin-7-yl 4-chlorophenyl ketone", "C(=O)(C1=CC2=C(OCCCO2)C=C1)C1=CC=C(C=C1)Cl");
+    same("5H-[1]benzothiopyrano[2,3-b]pyridin-5-one", "N1=C2C(=CC=C1)C(C1=CC=CC=C1S2)=O");
+    same("benzamidoxime", "C(C1=CC=CC=C1)(=NO)N");
+}

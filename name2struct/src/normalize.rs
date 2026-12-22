@@ -220,6 +220,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
+    n = bare_fusion_hetero_locants(n);
     // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
     n = ethylene_parent(n);
     n = compound_with(n);
@@ -1024,6 +1025,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS の付加塩 `Benzamidine, m-chloro-, mononitrate` (塩基 + HNO3)
         ("mononitrate", "nitric acid", false, true, ""),
         ("monoxime", "oxime", false, true, ""),
+        // `acetamidoxime`, `benzamidoxime` = amide oxime (N'-hydroxy...imidamide)
+        ("amidoxime", "amide oxime", false, false, ""),
         ("monooxime", "oxime", false, true, ""),
         ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
         ("phosphinidenebis", "phosphanediylbis", false, false, ""),
@@ -4679,6 +4682,37 @@ fn bi_brackets(n: Normalized) -> Normalized {
 
 /// CAS `[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate` (倒置を戻すと `...biphenyl-4-ol 4-acetate`): 同じ位置の
 /// OH のエステル `...biphenyl-4-yl acetate`
+/// `benzo[e]1,4-thiazin-4-yl`, `chromeno[6,7-e]1,3-oxazin-8-one`: 縮合記述子の直後の複素環のロカントを括弧に
+/// (`benzo[e][1,4]thiazin`)
+fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    for i in 1..b.len() {
+        if b[i - 1] != b']' || !b[i].is_ascii_digit() {
+            continue;
+        }
+        // 直前の `[...]` が縮合記述子 (文字で終わる: `[e]`, `[6,7-e]`, `[b]`) で、その前が `o`
+        let Some(open) = t[..i - 1].rfind('[') else { continue };
+        let desc = &t[open + 1..i - 1];
+        if !desc.ends_with(|c: char| c.is_ascii_lowercase()) || desc.contains(['[', ']']) || !t[..open].ends_with('o') {
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if j >= b.len() || b[j] != b'-' || !b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) || !t[i..j].contains(',') {
+            continue;
+        }
+        hits.push((i, j + 1, format!("[{}]", &t[i..j])));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
 fn ol_locant_ester(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
