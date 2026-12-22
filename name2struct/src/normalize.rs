@@ -211,6 +211,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = glycerol_o_locants(n);
     n = unlocanted_bi(n);
     n = inline_vinyl_stereo(n);
+    n = added_h_gap(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -3912,6 +3913,28 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     let pre = format!("O{loc}-({alkyl})-");
     let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
     assemble(&n, &pieces)
+}
+
+/// 付加水素の前の空白・ハイフン `naphthyridin-1 (2H)-one`, `3,4-dihydro-1-(2H)-naphthalenone` を詰める。
+fn added_h_gap(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(4) {
+        if !(b[i] == b' ' || b[i] == b'-') || !b[i - 1].is_ascii_digit() || b[i + 1] != b'(' {
+            continue;
+        }
+        // `(2H)`, `(4aH)` の後が `-` か `)`
+        let Some(close) = t[i + 1..].find(')').map(|k| i + 1 + k) else { continue };
+        let inner = &t[i + 2..close];
+        let ok = inner.ends_with('H') && inner.len() >= 2 && inner[..inner.len() - 1].chars().all(|c| c.is_ascii_alphanumeric() || c == ',') && inner.starts_with(|c: char| c.is_ascii_digit());
+        // ハイフンのときは前が `-1-` の形 (`1-(2H)-naphthalenone`)
+        let hy_ok = b[i] == b' ' || (i >= 2 && b[i - 2] == b'-');
+        if ok && hy_ok && matches!(b.get(close + 1), Some(b'-') | Some(b')') | Some(b' ')) {
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..t.len())];
+            return added_h_gap(assemble(&n, &pieces));
+        }
+    }
+    n
 }
 
 /// 置換基の途中の E/Z `[2-(4-chlorophenyl)-(E)-vinyl]`: 記述子を置換基の頭へ (`[(E)-2-(4-chlorophenyl)vinyl]`)。
