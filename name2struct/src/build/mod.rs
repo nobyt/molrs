@@ -1624,6 +1624,11 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             f.find_label(&n.to_string()).filter(|&a| f.atoms[a].elem == "C")
         })
         .or_else(|| {
+            // `N3-methylthymine`, `3-N-(7-bromoheptyl)thymine`: 環の 3 位そのものが N
+            let x = t.strip_prefix('N').filter(|x| x.starts_with(|c: char| c.is_ascii_digit()))?;
+            f.find_label(x).filter(|&a| f.atoms[a].elem == "N")
+        })
+        .or_else(|| {
             // CAS の `2'-C-methyl` (糖の炭素)
             let x = t.strip_prefix('C').filter(|x| x.starts_with(|c: char| c.is_ascii_digit()))?;
             f.find_label(x).filter(|&a| f.atoms[a].elem == "C")
@@ -1639,6 +1644,15 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 return None;
             }
             let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == t && !f.atoms[i].label.is_empty());
+            let i = it.next()?;
+            it.next().is_none().then_some(i)
+        })
+        .or_else(|| {
+            // `N,O-diacetylethanolamine` (= 2-hydroxyethylamine): 接頭語の hydroxy の O がただ 1 つ
+            if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty()) {
+                return None;
+            }
+            let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == t && f.atoms[i].charge == 0 && f.neighbors(i).len() == 1 && f.free_valence(i) >= 1);
             let i = it.next()?;
             it.next().is_none().then_some(i)
         })
@@ -3267,8 +3281,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let s_moved;
     let s = {
         let el_loc = |p: &PrefixAst| matches!(p.body, PrefixBody::Subst(_)) && !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+        let bare_carrier = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(d) if matches!(d.names[0], "hydroxy" | "amino" | "sulfanyl" | "mercapto"));
+        // `N,O-diacetyl-(2-hydroxyethyl)amine`: その基を持つ置換基でも
         let carrier = |p: &PrefixAst| {
-            matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(d) if matches!(d.names[0], "hydroxy" | "amino" | "sulfanyl" | "mercapto")))
+            matches!(&p.body, PrefixBody::Subst(x) if bare_carrier(x) || x.prefixes.iter().any(|q| matches!(&q.body, PrefixBody::Subst(y) if bare_carrier(y))))
         };
         let first_el = s.prefixes.iter().position(el_loc);
         let wants = first_el.is_some_and(|i| s.prefixes[i + 1..].iter().any(carrier))
