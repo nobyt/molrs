@@ -172,6 +172,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkyl_phenyl_silyl(n);
     n = n_alkyl_acylamino(n);
     n = trivial_double_bond_config(n);
+    n = isotope_after_mult(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -213,6 +214,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_thioamide(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
+    n = ethylene_parent(n);
     n = compound_with(n);
     n = sugar_o_locants(n);
     n = steroid_trivial(n);
@@ -4624,6 +4627,46 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         let end = q + 1 + stem.len() + 5 + d2 + 3;
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `2,2,2-tri(18F)fluoro`, `8,9-di(18F)fluoro`: 倍数の後の同位体の記述を前に (`(18F)trifluoro`)。
+fn isotope_after_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || !b[i - 1].is_ascii_alphabetic();
+        let Some(m) = ["di", "tri", "tetra", "penta", "hexa", "bis", "tris"].iter().filter(|m| lead && lo[i..].starts_with(*m)).max_by_key(|m| m.len()) else {
+            i += 1;
+            continue;
+        };
+        let q = i + m.len();
+        // `(18F)`, `(2H)`: 数字 + 元素記号の括弧
+        let iso = t[q..].strip_prefix('(').and_then(|x| {
+            let d = x.bytes().take_while(|c| c.is_ascii_digit()).count();
+            let e = x[d..].bytes().take_while(|c| c.is_ascii_alphabetic()).count();
+            (d > 0 && (1..=2).contains(&e) && x[d..].starts_with(|c: char| c.is_ascii_uppercase()) && x[d + e..].starts_with(')')).then_some(d + e + 2)
+        });
+        let Some(len) = iso else {
+            i += 1;
+            continue;
+        };
+        // 後ろは元素の接頭語 (`fluoro`, `chloro`, `bromo`, `iodo`)
+        if !["fluoro", "chloro", "bromo", "iodo"].iter().any(|x| lo[q + len..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        let mm = match *m {
+            "bis" => "di",
+            "tris" => "tri",
+            x => x,
+        };
+        hits.push((i, q + len, format!("{}{mm}", &t[q..q + len])));
+        i = q + len;
     }
     replace_hits(n, &t, hits)
 }
