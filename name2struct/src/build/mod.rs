@@ -4410,11 +4410,13 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
     let cands: Vec<usize> = (0..n)
         .filter(|&i| {
             let a = &f.atoms[i];
-            if a.scope != 0 || (a.mancude && !a.sat) || f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) {
+            // 置換基の結合点 (`trans-4-...tetrahydro-2H-pyran-3-yl`) も置換として数える
+            let at = f.attach.iter().filter(|t| t.0 == i).map(|t| t.1 as usize).sum::<usize>();
+            if a.scope != 0 || (a.mancude && !a.sat) || f.free_valence(i) as usize != 1 + at && f.free_valence(i) != 1 || f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1) || at > 1 {
                 return false;
             }
             let rn = ring_nb(i);
-            rn.len() == 2 && f.neighbors(i).len() == 3
+            rn.len() == 2 && f.neighbors(i).len() + at == 3
         })
         .collect();
     if let [a, b] = cands.as_slice() {
