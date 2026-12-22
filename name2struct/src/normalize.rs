@@ -1308,6 +1308,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("sulfonic acid chloride", "sulfonyl chloride", false, false, ""),
         ("sulfonic acid fluoride", "sulfonyl fluoride", false, false, ""),
         ("oic acid chloride", "oyl chloride", false, false, ""),
+        ("nicotinic acid chloride", "nicotinoyl chloride", false, false, ""),
+        ("picolinic acid chloride", "picolinoyl chloride", false, false, ""),
+        // `hexaphenylbenzene` は hexaphene-yl ではなく 6 個の phenyl
+        ("pentaphenyl", "pentakis(phenyl)", false, false, "ene"),
+        ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
+        ("heptaphenyl", "heptakis(phenyl)", false, false, " ether"),
+        ("thiosalicyloyl", "2-sulfanylbenzoyl", false, false, ""),
         ("oic acid azide", "oyl azide", false, false, ""),
     ];
     for &(from, to, inner, head, not_after) in TABLE {
@@ -3137,11 +3144,15 @@ fn drop_one_to_one(n: Normalized) -> Normalized {
         }
     }
     // CAS の 1 価の陽イオン `Benzenediazonium, 2-methoxy-, sulfate (1:1)`: 1:1 なので硫酸水素イオン
-    if let Some(body) = t.strip_suffix(", sulfate (1:1)") {
-        let head = body.split(',').next().unwrap_or("");
-        if !head.contains(' ') && (head.ends_with("ium") || head.ends_with("onium")) && !head.ends_with("diium") {
-            let k = body.len();
-            return assemble(&n, &[Piece::Src(0..k + 2), Piece::Lit("hydrogen ", k + 2), Piece::Src(k + 2..k + 9)]);
+    // `Ethanaminium, ..., carbonate (1:1)` = HCO3-, `phosphate (1:1)` = H2PO4-
+    for (an, h) in [("sulfate", "hydrogen "), ("carbonate", "hydrogen "), ("sulfite", "hydrogen "), ("phosphate", "dihydrogen ")] {
+        let suf = format!(", {an} (1:1)");
+        if let Some(body) = t.strip_suffix(suf.as_str()) {
+            let head = body.split(',').next().unwrap_or("");
+            if !head.contains(' ') && (head.ends_with("ium") || head.ends_with("onium")) && !head.ends_with("diium") {
+                let k = body.len();
+                return assemble(&n, &[Piece::Src(0..k + 2), Piece::Lit(h, k + 2), Piece::Src(k + 2..k + 2 + an.len())]);
+            }
         }
     }
     // `Quinolinium, 1-ethyl-, triiodide`: 陽イオンの後の triiodide は I3- (`phosphorus triiodide` は PI3)

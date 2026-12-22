@@ -3777,8 +3777,15 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
+    // PubChem `4-iodo-N,N-dimethyl(125I)aniline`: 母体に元素がなければ置換基を付けた後で付ける
+    let mut deferred_isotopes: Vec<&[crate::ast::IsotopeSpec]> = Vec::new();
     for pre in &s.prefixes {
         if let PrefixBody::Isotope(specs) = &pre.body {
+            let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && el != "H" && f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize);
+            if missing {
+                deferred_isotopes.push(specs);
+                continue;
+            }
             apply_isotopes(&mut f, specs)?;
         }
     }
@@ -4070,6 +4077,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic("methanone with one substituent".into()));
             }
         }
+    }
+
+    for specs in deferred_isotopes {
+        apply_isotopes(&mut f, specs)?;
     }
 
     // 立体
