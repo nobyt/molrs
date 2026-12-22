@@ -1833,6 +1833,11 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     f.neighbors(n).into_iter().find(|&b| b != host && hit(b))
 }
 
+thread_local! {
+    /// 末端の bare な sulfonyl/sulfinyl/carbonyl を =X として読む (ほかの読みが全部だめなときの再試行)。
+    pub static BARE_LINKER_YLIDENE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// scope 0 の原子からの距離がいちばん小さい候補 (ただ 1 つのときだけ)。
 fn nearest_unique(f: &Frag, cands: &[usize]) -> Option<usize> {
     let mut dist: Vec<usize> = f.atoms.iter().map(|a| if a.scope == 0 { 0 } else { usize::MAX }).collect();
@@ -3959,7 +3964,11 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // (`methoxycarbonylamino` を methoxy + carbonyl + amino と読まない)
         if sub_ast.prefixes.is_empty() && sub_ast.suffixes.is_empty() {
             if let ParentKind::Group(d) = &sub_ast.parent.kind {
-                if matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "seleninyl" | "selenonyl" | "tellurinyl" | "telluronyl" | "oxy" | "peroxy" | "carbonothioyl" | "dithio" | "trithio" | "tetrathio" | "azoxy") {
+                // ほかに読めないときだけ (`1-sulfonylheptane` = heptylidene-λ6-sulfanedione, OPSIN・PubChem と同じ):
+                // 末端の sulfonyl, sulfinyl, carbonyl は二重結合 1 本で付く
+                // (母体の化合物の上だけ: `bis(carbonylmethyl)` のつなぎの基の中では読まない)
+                let ylidene = BARE_LINKER_YLIDENE.with(|c| c.get()) && (matches!(d.names[0], "sulfonyl" | "sulfinyl") || !s.is_substituent() && d.names[0] == "carbonyl");
+                if !ylidene && matches!(d.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "seleninyl" | "selenonyl" | "tellurinyl" | "telluronyl" | "oxy" | "peroxy" | "carbonothioyl" | "dithio" | "trithio" | "tetrathio" | "azoxy") {
                     return Err(BuildError::Semantic(format!("bare linker {} as a terminal prefix", d.names[0])));
                 }
             }
@@ -3987,9 +3996,17 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
             }
         }
-        let sub = sub?;
+        let mut sub = sub?;
         if sub.attach.is_empty() {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
+        }
+        if BARE_LINKER_YLIDENE.with(|c| c.get())
+            && sub_ast.prefixes.is_empty()
+            && sub_ast.suffixes.is_empty()
+            && matches!(&sub_ast.parent.kind, ParentKind::Group(d) if matches!(d.names[0], "sulfonyl" | "sulfinyl") || !s.is_substituent() && d.names[0] == "carbonyl")
+            && sub.attach.iter().all(|x| x.0 == sub.attach[0].0)
+        {
+            sub.attach = vec![(sub.attach[0].0, 2)];
         }
         let need: u8 = sub.attach.iter().map(|x| x.1).sum();
         // CAS `Oxamide, ...dithio-`: 位置なしの thio は =O を =S に置き換える

@@ -254,6 +254,13 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
             }
             res?
         }
+        // `1-sulfonylheptane`, `1,5-disulfonylnaphthalene`: 末端の sulfonyl を =S(=O)=O として読み直す
+        Err(BuildError::Semantic(m)) if ["sulfonyl", "sulfinyl", "carbonyl"].iter().any(|x| m == format!("bare linker {x} as a terminal prefix")) => {
+            build::BARE_LINKER_YLIDENE.with(|c| c.set(true));
+            let r = build::build(&parsed);
+            build::BARE_LINKER_YLIDENE.with(|c| c.set(false));
+            r.map_err(|_| BuildError::Semantic(m))?
+        }
         Err(e) => return Err(e),
     };
     if let Some((elem, q, mult)) = metal_salt {
