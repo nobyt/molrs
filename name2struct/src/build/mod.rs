@@ -4263,7 +4263,9 @@ fn apply_suffix(
         }
         // PubChem `hexahydro-2H-quinoline-4a-thiol`: 縮合原子の接尾語は付加水素を省いている
         // `1lambda3,2-benziodoxol-1-yl`: λ を付けた環原子は二重結合を持たない
-        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some()) && f.atoms[a].mancude && !f.atoms[a].sat {
+        // `dibenzothiophen-5-ium-5-yl`, `1,2-benzothiazol-1-ium-1-yl`: 陽イオンの環のヘテロ原子に付く基 (スルホニウム)
+        let onium = f.atoms[a].charge > 0 && !matches!(f.atoms[a].elem.as_str(), "C" | "N" | "B");
+        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium) && f.atoms[a].mancude && !f.atoms[a].sat {
             f.atoms[a].sat = true;
             if f.free_valence(a) < need {
                 f.atoms[a].sat = false;

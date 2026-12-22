@@ -1020,6 +1020,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
+        // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
+        ("isochromenylium", "isochromen-2-ylium", false, false, ""),
+        ("chromenylium", "chromen-1-ylium", false, false, ""),
         // CAS の陽イオン接頭語 `(triethylammonio)`, `dimethylsulfonio`
         ("ammonio", "azaniumyl", false, false, ""),
         ("sulfonio", "sulfaniumyl", false, false, ""),
