@@ -167,6 +167,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = lambda_missing_digit(n);
     n = hyphen_mult_ring_yl(n);
     n = cas_cycloalkenyl(n);
+    n = cas_alkanonyl(n);
+    n = elem_locant_paren(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4541,6 +4543,81 @@ fn comma_hydrate(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// CAS `5-(3-heptanon-1-yl)` → `5-(3-oxoheptan-1-yl)`。
+fn cas_alkanonyl(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !(b[i].is_ascii_digit() && (i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' '))) {
+            i += 1;
+            continue;
+        }
+        let d = lo[i..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        let q = i + d;
+        let Some(rest) = lo[q..].strip_prefix('-') else {
+            i += 1;
+            continue;
+        };
+        let Some(stem) = STEMS.iter().filter(|st| rest.starts_with(&format!("{st}anon-"))).max_by_key(|st| st.len()) else {
+            i += 1;
+            continue;
+        };
+        let r2 = &rest[stem.len() + 5..];
+        let d2 = r2.bytes().take_while(|c| c.is_ascii_digit()).count();
+        if d2 == 0 || !r2[d2..].starts_with("-yl") || r2[d2 + 3..].starts_with("idene") || r2[d2 + 3..].starts_with("ene") {
+            i += 1;
+            continue;
+        }
+        let end = q + 1 + stem.len() + 5 + d2 + 3;
+        hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
+        i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `N'(2-chloro-4-methylphenyl)-N,N-dimethyl...`: 元素のロカントの後のハイフンの抜け。
+fn elem_locant_paren(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b' ' | b'-' | b',');
+        if !(lead && b[i] == b'N') {
+            i += 1;
+            continue;
+        }
+        let p = t[i + 1..].bytes().take_while(|&c| c == b'\'').count();
+        let q = i + 1 + p;
+        if p == 0 || q + 1 >= b.len() || b[q] != b'(' || !(b[q + 1].is_ascii_digit() || b[q + 1].is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        hits.push((q, q, "-".to_string()));
+        i = q + 1;
+    }
+    replace_hits(n, &t, hits)
+}
+
+fn replace_hits(n: Normalized, t: &str, hits: Vec<(usize, usize, String)>) -> Normalized {
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
