@@ -3099,6 +3099,14 @@ fn innermost(pre: &mut PrefixAst) -> &mut SubstAst {
 /// 括弧なしの入れ子の読み替え候補。carrier c ごとに、直前の接頭語の連なり (長さ 1 から) を
 /// c の一番内側へ入れる。連なりのロカントを c の内側に残す読み (B) と、
 /// 先頭のロカントをまとめた接頭語に移す読み (A) を両方作る。
+/// `silyl`, `stannyl` (と `silyloxy` = oxy に silyl を入れ子にした形): 前のアルキルを全部受ける基。
+fn is_silyl_carrier(p: &PrefixAst) -> bool {
+    let silyl = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl"));
+    matches!(&p.body, PrefixBody::Subst(x) if silyl(x)
+        || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio"))
+            && matches!(x.prefixes.as_slice(), [q] if q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(y) if silyl(y))))
+}
+
 fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let ps = &s.prefixes;
     let joined = |i: usize| ps[i].span.end == ps[i + 1].span.start;
@@ -3131,7 +3139,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `trimethylpropoxysilane` は兄弟の並び: 括弧もロカントもない倍数付きの前の接頭語は
         // 入れ子にしない (`cyclopropylmethylamino` は入れ子)
         let bracketed = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end < ps[c - 1].span.end);
-        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 {
+        // `tert-butyldimethylsilyloxy`, `triethylsilyloxy`: silyl の基の前の倍数付きアルキルは silyl のもの
+        let silyl_carrier = is_silyl_carrier(&ps[c]);
+        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier {
             continue;
         }
         // `ethylmethylamino` は ethyl(methyl)amino: 鎖のアルキルを鎖のアルキルに入れ子にすると
@@ -3239,12 +3249,19 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // 数字の位置のない N の基に残る読みはありえないので、全部を入れる読みを先に
         let digit_locs = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()));
         let no_digit_parent = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "imino" | "carbamoyl" | "sulfamoyl" | "oxy" | "sulfanyl" | "carbonyl" | "sulfonyl"));
-        let ks: Vec<usize> = if tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
+        // `tert-butyldimethylsilyloxy`: silyl は前のロカントのないアルキルを全部受ける
+        // (先頭のロカント `1-cyclohexyldimethylsilyloxy` は全体の位置: 外へ出す読みを先に)
+        let silyl_all = is_silyl_carrier(&ps[c]) && (c - kmax + 1..c).all(|i| ps[i].locants.is_empty());
+        let silyl_out = silyl_all && !ps[c - kmax].locants.is_empty();
+        let ks: Vec<usize> = if silyl_all || tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
             (1..=kmax).rev().collect()
         } else {
             ((if tight { 1 } else { kmax })..=kmax).collect()
         };
         for k in ks {
+            if silyl_out && k == kmax {
+                v.push((k, 1));
+            }
             v.push((k, 0));
             // `2-ethylsulfanylethyl` = 2-(ethylsulfanyl)ethyl
             if nested && !ps[c - k].locants.is_empty() {

@@ -153,3 +153,12 @@ fn cas_alkanol_ester_with_trailing_salt_and_mononitrate() {
     same("Ethanol, 2-(2-(4-(p-chloro-alpha-phenylbenzyl)-1-piperazinyl)ethoxy)-, 3,4,5-trimethoxybenzoate, dihydrochloride", "Cl.Cl.COC=1C=C(C(=O)OCCOCCN2CCN(CC2)C(C2=CC=C(C=C2)Cl)C2=CC=CC=C2)C=C(C1OC)OC");
     same("Benzamidine, m-chloro-, mononitrate", "[N+](=O)(O)[O-].ClC=1C=C(C(=N)N)C=CC1");
 }
+
+#[test]
+fn unbracketed_alkyls_before_silyl_belong_to_the_silyl() {
+    same("tert-butyldimethylsilyloxybenzene", "CC(C)(C)[Si](C)(C)Oc1ccccc1");
+    same("1-Cyclohexyldimethylsilyloxydecane", "C1(CCCCC1)[Si](OCCCCCCCCCC)(C)C");
+    same("4-tert-butyldimethylsilyloxybutanol", "OCCCCO[Si](C)(C)C(C)(C)C");
+    same("dimethylphenylsilylmethanol", "OC[Si](C)(C)c1ccccc1");
+    same("trimethylpropoxysilane", "C[Si](C)(C)OCCC");
+}
