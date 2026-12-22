@@ -801,6 +801,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        // `5-methoxybenzoxazolone` = 1,3-benzoxazol-2(3H)-one (`benzimidazolone` は PubChem では 2H-...-2-one のまま)
+        ("2(3h)-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
+        ("2(3h)-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
+        ("2-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
+        ("2-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
+        ("2-benzimidazolinone", "benzimidazol-2(3H)-one", false, false, ""),
+        ("benzoxazolone", "benzoxazol-2(3H)-one", false, false, "-"),
+        ("benzothiazolone", "benzothiazol-2(3H)-one", false, false, "-"),
+        (")dithio]", ")disulfanyl]", false, false, ""),
+        (")dithio)", ")disulfanyl)", false, false, ""),
         // `(S)-(+)-2-butanol`: 記述子の後の旋光の符号は構造に関係しない
         (")-(+)-", ")-", false, false, ""),
         (")-(-)-", ")-", false, false, ""),
