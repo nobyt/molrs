@@ -1899,7 +1899,8 @@ fn uninvert(n: Normalized) -> Normalized {
             pieces.push(Piece::Src(body_end..t.len()));
             return assemble(&n, &pieces);
         }
-        if let Some(k) = t[..body_end].rfind(" acid ") {
+        // `biphenyl-4-sulfonic acid-(4-hydroxybutyl)-methyl-amide`: acid の後の空白がハイフン
+        if let Some(k) = t[..body_end].rfind(" acid ").or_else(|| t[..body_end].rfind(" acid-").filter(|&k| !hyd && t[k + 6..body_end].contains(|c: char| c.is_ascii_lowercase()))) {
             let stem = &t[..k];
             let lo = stem.to_ascii_lowercase();
             let (cut, ending) = if lo.ends_with("carboxylic") {
@@ -1940,7 +1941,28 @@ fn uninvert(n: Normalized) -> Normalized {
                 }
             }
             pieces.push(Piece::Src(0..lead));
-            if !r.is_empty() {
+            // `acid (2-hydroxy-ethyl)-methyl-amide`, `acid isobutyl-[2-(...)ethyl]-amide`: 置換基 2 つ (N,N)
+            let parts = amide_n_parts(r);
+            if !hyd && parts.len() == 2 {
+                for (a, b) in &parts {
+                    let x = &r[*a..*b];
+                    let wrapped = matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1);
+                    pieces.push(Piece::Lit("N-", lead));
+                    if !wrapped {
+                        pieces.push(Piece::Lit("(", lead));
+                    }
+                    pieces.push(Piece::Src(r0 + a..r0 + b));
+                    if !wrapped {
+                        pieces.push(Piece::Lit(")", lead));
+                    }
+                    pieces.push(Piece::Lit("-", lead));
+                }
+            } else if !hyd && (r.starts_with("di") && !r.starts_with("diphenylmethyl") || r.starts_with("bis")) && !r[2..].contains('-') {
+                // `acid dimethylamide`, `acid diethyl-amide` = N,N-
+                pieces.push(Piece::Lit("N,N-", lead));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
+            } else if !r.is_empty() {
                 let wrapped = matches!(r.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(r) == Some(r.len() - 1);
                 pieces.push(Piece::Lit(if hyd { "N'-" } else { "N-" }, lead));
                 if !wrapped {
@@ -1959,6 +1981,37 @@ fn uninvert(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// アミドの語の N 置換基 `(2-hydroxy-ethyl)-methyl` を最上位の `-` で分ける。
+/// 分けた各部分は括弧で包まれているか、数字を含まない `...yl` であること。
+fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
+    let b = r.as_bytes();
+    let mut depth = 0i32;
+    let mut cuts = vec![];
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i + 1 < b.len() && (b[i + 1].is_ascii_lowercase() || matches!(b[i + 1], b'(' | b'[')) => cuts.push(i),
+            _ => {}
+        }
+    }
+    let mut parts = vec![];
+    let mut last = 0;
+    for c in cuts.into_iter().chain(std::iter::once(b.len())) {
+        parts.push((last, c));
+        last = c + 1;
+    }
+    let ok = |&(a, e): &(usize, usize)| {
+        let x = &r[a..e];
+        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || x.ends_with("yl") && !x.contains(|c: char| c.is_ascii_digit() || c == '-'))
+    };
+    if parts.len() >= 2 && parts.iter().all(ok) {
+        parts
+    } else {
+        vec![]
+    }
 }
 
 /// 先頭の括弧に対応する閉じ括弧の位置。
