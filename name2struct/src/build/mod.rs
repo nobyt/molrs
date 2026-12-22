@@ -4805,6 +4805,17 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
                     deg(b.a) >= 2 && deg(b.b) >= 2
                 })
+                // 片端に同じメチル基が 2 つ (`propan-2-ylidene`) なら立体にならない
+                .filter(|b| {
+                    let methyl = |x: usize| {
+                        f.atoms[x].elem == "C" && f.atoms[x].isotope.is_none() && f.neighbors(x).len() == 1 && !f.attach.iter().any(|t| t.0 == x)
+                    };
+                    let gem = |x: usize, other: usize| {
+                        let ns: Vec<usize> = f.neighbors(x).into_iter().filter(|&n| n != other).collect();
+                        ns.len() == 2 && ns.iter().all(|&n| methyl(n))
+                    };
+                    atom.is_some() || !(gem(b.a, b.b) || gem(b.b, b.a))
+                })
                 .map(|b| (b.a, b.b))
                 .collect();
             match candidates.first() {
