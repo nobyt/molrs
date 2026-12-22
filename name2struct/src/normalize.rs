@@ -1206,6 +1206,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("iso-butyl", "isobutyl", false, false, ""),
         ("iso-pentyl", "isopentyl", false, false, ""),
         ("iso-propoxy", "isopropoxy", false, false, ""),
+        ("iso-butoxy", "isobutoxy", false, false, ""),
+        ("iso-amyl", "isoamyl", false, false, ""),
+        ("iso-octyl", "isooctyl", false, false, ""),
+        // ピコリル = ピリジルメチル, ゲンチシル = 2,5-ジヒドロキシベンジル
+        ("2-picolyl", "pyridin-2-ylmethyl", false, false, ""),
+        ("3-picolyl", "pyridin-3-ylmethyl", false, false, ""),
+        ("4-picolyl", "pyridin-4-ylmethyl", false, false, ""),
+        ("gentisyl", "2,5-dihydroxybenzyl", false, true, ""),
+        // `b-chlorovinyl`: 語頭の b- は beta
+        ("b-", "beta-", false, true, ""),
         ("norbornadiene", "bicyclo[2.2.1]hepta-2,5-diene", false, false, ""),
         ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
         ("norbornane", "bicyclo[2.2.1]heptane", false, false, ""),
