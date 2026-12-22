@@ -92,6 +92,10 @@ pub static IONS: &[IonDef] = &[
     i(&["hypofluorite"], "[O-]F", ION),
     i(&["hypobromite"], "[O-]Br", ION),
     i(&["hypoiodite"], "[O-]I", ION),
+    // PubChem `R thiohypoiodite` = R-S-I
+    i(&["thiohypoiodite"], "[S-]I", ION),
+    i(&["thiohypobromite"], "[S-]Br", ION),
+    i(&["thiohypochlorite"], "[S-]Cl", ION),
     i(&["bromate"], "[O-]Br(=O)=O", ION),
     i(&["iodate"], "[O-]I(=O)=O", ION),
     i(&["permanganate"], "[O-][Mn](=O)(=O)=O", ION),
