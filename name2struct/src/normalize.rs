@@ -170,6 +170,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_alkanonyl(n);
     n = elem_locant_paren(n);
     n = alkyl_phenyl_silyl(n);
+    n = n_alkyl_acylamino(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4589,6 +4590,95 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         let end = q + 1 + stem.len() + 5 + d2 + 3;
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
+/// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
+fn n_alkyl_acylamino(n: Normalized) -> Normalized {
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "cyclopropyl", "cyclohexyl", "phenyl", "benzyl", "allyl", "hexyl", "octyl"];
+    const ACYL_END: &[&str] = &["oyl", "acetyl", "formyl", "sulfonyl", "carbonyl"];
+    const BARE: &[&str] = &["sulfonyl", "carbonyl", "sulfinyl", "thiocarbonyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' ');
+        if !(lead && t[i..].starts_with("N-")) {
+            i += 1;
+            continue;
+        }
+        let q = i + 2;
+        // `N-(4-hydroxynaphthalen-1-yl)-[1,1'-biphenyl]-4-ylsulfonamido`: 括弧の基でもよい
+        let bracket_end = (b[q] == b'(').then(|| {
+            let mut d = 0i32;
+            for (k, c) in lo[q..].bytes().enumerate() {
+                match c {
+                    b'(' | b'[' | b'{' => d += 1,
+                    b')' | b']' | b'}' => {
+                        d -= 1;
+                        if d == 0 {
+                            return Some(q + k + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }).flatten();
+        let alk = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()).copied();
+        let (a, r) = match (bracket_end, alk) {
+            (Some(e), _) if lo[e..].starts_with('-') => ("()", e),
+            (None, Some(a)) => (a, q + a.len()),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        // 次の `amino` (か `sulfonamido`) まで (括弧の中に入らない)
+        let ka = lo[r..].find("amino");
+        let ks = lo[r..].find("sulfonamido").filter(|&x| ka.is_none_or(|y| x < y));
+        let (k, tail, acyl_s) = match (ks, ka) {
+            (Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
+            (None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let acyl_lc = acyl_s.to_ascii_lowercase();
+        let acyl = acyl_lc.as_str();
+        // `[1,1'-biphenyl]-4-yl` の括弧と ' は許す (CAS 風の `biphenyl-4-ylsulfonyl`)
+        let balanced = {
+            let mut d = 0i32;
+            acyl.bytes().all(|c| {
+                if c == b'[' {
+                    d += 1;
+                } else if c == b']' {
+                    d -= 1;
+                }
+                d >= 0
+            }) && d == 0
+        };
+        let plain = !acyl.is_empty()
+            && balanced
+            && !acyl_s.contains(|c: char| c.is_ascii_uppercase())
+            && acyl.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'[' | b']' | b'\''));
+        let ends = ACYL_END.iter().any(|e| acyl.ends_with(e));
+        // `phenylacetylamino` (= phenylacetyl) などアシルに付く読みが普通のものは除く
+        let aryl_acetyl = matches!(a, "phenyl" | "benzyl" | "cyclohexyl" | "cyclopropyl") && matches!(acyl, "acetyl" | "propanoyl" | "butanoyl");
+        let core = acyl.trim_start_matches('-');
+        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) || aryl_acetyl || core.is_empty();
+        if !plain || !ends || bare {
+            i += 1;
+            continue;
+        }
+        let acyl_out = acyl_s.trim_start_matches('-');
+        hits.push((r, r + k + tail, format!("-N-({acyl_out})amino")));
+        i = r + k + tail;
     }
     replace_hits(n, &t, hits)
 }
