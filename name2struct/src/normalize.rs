@@ -217,6 +217,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_comma_space(n);
     n = greek_abbrev(n);
     n = cas_thioamide(n);
+    n = unspecified_ez(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
@@ -4706,6 +4707,46 @@ fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
             continue;
         }
         hits.push((i, j + 1, format!("[{}]", &t[i..j])));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `(2S,4EZ)-`, `(E/Z)-`, `(4EZ)-`: E/Z を決めない記述子は落とす (残りが空なら括弧ごと)。
+fn unspecified_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while let Some(off) = t[i..].find('(') {
+        let open = i + off;
+        i = open + 1;
+        let Some(close_off) = t[open..].find(')') else { break };
+        let close = open + close_off;
+        let inner = &t[open + 1..close];
+        if !(inner.contains("EZ") || inner.contains("E/Z") || inner.contains("ZE")) || inner.contains(['(', ' ']) {
+            continue;
+        }
+        let items: Vec<&str> = inner.split(',').collect();
+        let ez = |x: &str| {
+            let body = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+            let body = body.strip_prefix(|c: char| c.is_ascii_lowercase()).filter(|r| r.starts_with(['E', 'Z'])).unwrap_or(body);
+            matches!(body, "EZ" | "E/Z" | "ZE" | "Z/E")
+        };
+        if !items.iter().any(|x| ez(x)) {
+            continue;
+        }
+        let keep: Vec<&str> = items.iter().copied().filter(|x| !ez(x)).collect();
+        if keep.is_empty() {
+            // `(4EZ)-...`: 後ろのハイフンも
+            let end = if b.get(close + 1) == Some(&b'-') { close + 2 } else { close + 1 };
+            hits.push((open, end, String::new()));
+        } else {
+            hits.push((open + 1, close, keep.join(",")));
+        }
+        i = close;
     }
     if hits.is_empty() {
         return n;

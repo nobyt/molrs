@@ -281,7 +281,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("anthrone", "anthrone", "O=C1c2ccccc2Cc2ccccc12", "- 9 9a 1 2 3 4 4a 10 10a 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("fluorenone", "fluorenone", "O=C1c2ccccc2-c2ccccc12", "- 9 9a 1 2 3 4 4a 4b 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("phthalide", "phthalide", "O=C1OCc2ccccc12", "- 1 2 3 3a 4 5 6 7 7a", sets::TRADITIONAL) },
-    RingDef { allow_suffix: false, ..r("stilbene", "stilbene", "C(=Cc1ccccc1)c1ccccc1", "alpha beta 1' 2' 3' 4' 5' 6' 1 2 3 4 5 6", sets::TRADITIONAL) },
+    // `4,4'-diaminostilbene-2,2'-disulfonic acid`, `stilbene-4-carboxylic acid` (CAS・OPSIN): 接尾語も可
+    r("stilbene", "stilben", "C(=Cc1ccccc1)c1ccccc1", "alpha beta 1' 2' 3' 4' 5' 6' 1 2 3 4 5 6", sets::TRADITIONAL),
     RingDef { allow_suffix: false, ..r("sulfamide", "sulfamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
     RingDef { allow_suffix: false, ..r("sulfamic acid", "sulfamic acid", "NS(=O)(=O)O", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("acetoacetic acid", "acetoacetic acid", "CC(=O)CC(=O)O", "4 3 - 2 1 - -", sets::TRADITIONAL) },

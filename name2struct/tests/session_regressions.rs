@@ -210,3 +210,11 @@ fn unlocanted_sulfonyl_on_anilino_goes_to_n() {
     same("2-[4-chloro(methylsulfonyl)anilino]acetic acid", "C(C(=O)O)N(C1=CC=C(C=C1)Cl)S(=O)(=O)C");
     same("2-(4-chloroanilino)acetic acid", "OC(=O)CNc1ccc(Cl)cc1");
 }
+
+#[test]
+fn stilbene_suffixes_and_unspecified_ez() {
+    same("4,4'-diaminostilbene-2,2'-disulfonic acid", "NC=1C=C(C(=CC1)C=CC=1C(=CC(=CC1)N)S(=O)(=O)O)S(=O)(=O)O");
+    same("stilbene-4-carboxylic acid", "C1(=CC=C(C=C1)C(=O)O)C=CC1=CC=CC=C1");
+    same("(2S,4EZ)-4-(methoxyimino)pyrrolidine-2-carboxylic acid", "CON=C1C[C@H](NC1)C(=O)O");
+    same("(E/Z)-but-2-ene", "CC=CC");
+}
