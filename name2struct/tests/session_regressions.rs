@@ -120,3 +120,9 @@ fn o_locant_ester_word_with_its_own_yl_locant() {
     same("1-O-(1-adamantyl) 2-O-methyl oxalate", "COC(=O)C(=O)OC12CC3CC(C1)CC(C3)C2");
     same("1-O-(2-methyl-2-adamantyl) 5-O-methyl pentanedioate", "COC(=O)CCCC(=O)OC1(C)C2CC3CC1CC(C3)C2");
 }
+
+#[test]
+fn oxaldehydoyl_and_oxalo() {
+    same("N-glyoxyloylglycine", "C(C=O)(=O)NCC(=O)O");
+    same("4-oxalocyclohexanecarboxylic acid", "C(=O)(C(=O)O)C1CCC(CC1)C(=O)O");
+}

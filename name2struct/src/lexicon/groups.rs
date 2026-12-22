@@ -155,6 +155,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["sulfino"], "S(=O)O", None, ALL, Plain),
     g(&["borono"], "B(O)O", None, ALL, Plain),
     g(&["sulfamoyl"], "S(=O)(=O)N", Some("- - - N"), ALL, Plain),
+    // OHC-CO- と HOOC-CO-
+    g(&["oxaldehydoyl", "glyoxyloyl", "glyoxylyl"], "C(=O)C=O", None, ALL, Plain),
+    g(&["oxalo"], "C(=O)C(=O)O", None, ALL, Plain),
     g(&["sulfinamoyl"], "S(=O)N", Some("- - N"), ALL, Plain),
     // `nitramido` = nitroamino
     g(&["nitramido"], "N[N+](=O)[O-]", Some("N - - -"), sets::OLD, Retained),
