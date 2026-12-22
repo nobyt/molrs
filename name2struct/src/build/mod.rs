@@ -3775,6 +3775,29 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
     }
+    // `(1-oxothietan-1-ylidene)amino`, `1-oxo-thian-1-yl`: 接尾語の付く環の S に oxo の接頭語もあれば
+    // λ の省略 (結合の数の和が λ)
+    for sx in suffixes.iter() {
+        let Some(order) = sx.def.attach_order else { continue };
+        for l in &sx.locants {
+            let Ok(a) = atom_at(&f, l) else { continue };
+            let x = &f.atoms[a];
+            if !matches!(x.elem.as_str(), "S" | "Se" | "Te") || x.lambda.is_some() || x.charge != 0 {
+                continue;
+            }
+            let oxo = s
+                .prefixes
+                .iter()
+                .filter(|p| matches!(&p.body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if g.names[0] == "oxo")))
+                .map(|p| p.locants.iter().filter(|m| m.text == l.text).count() as u8)
+                .sum::<u8>();
+            let lam = f.used_valence(a) + order * sx.mult as u8 + 2 * oxo;
+            if oxo > 0 && matches!(lam, 4 | 6) {
+                f.atoms[a].lambda = Some(lam);
+                f.atoms[a].sat = true;
+            }
+        }
+    }
     // `3,4-dihydro-1-benzothiopyran-1,1(2H)-dione` (CAS): 環の S に =O の接尾語が 2 つ付くのは λ6 の省略
     for sx in suffixes.iter() {
         if sx.locants.len() < 2 || sx.def.mode == SufMode::AddGroup || !sx.def.groups.iter().any(|g| g.1 == 2) {
