@@ -173,6 +173,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_alkyl_acylamino(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
+    n = misplaced_locant_bracket(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4627,6 +4628,60 @@ fn cas_alkanonyl(n: Normalized) -> Normalized {
         let end = q + 1 + stem.len() + 5 + d2 + 3;
         hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
         i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `[(2-diethylamino)ethyl]`, `(3-trifluoromethyl)phenyl`: ロカント 1 つ + 倍数の基の括弧。
+/// ロカントは外の鎖・環のもの (`2-(diethylamino)ethyl`)。
+fn misplaced_locant_bracket(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 3 < b.len() {
+        // `bis(2-diphenylphosphino)ethyl` の括弧は倍数のもの
+        if b[i] != b'(' || i > 0 && b[i - 1].is_ascii_alphabetic() {
+            i += 1;
+            continue;
+        }
+        let d = lo[i + 1..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        let q = i + 1 + d;
+        if d == 0 || !lo[q..].starts_with('-') || lo[q + 1..].starts_with(|c: char| c.is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let w = &lo[q + 1..];
+        let Some(m) = ["di", "tri", "tetra", "bis", "tris"].iter().find(|m| w.starts_with(*m)) else {
+            i += 1;
+            continue;
+        };
+        let wl = w.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let close = q + 1 + wl;
+        // 倍数の後は語 (`diethylamino`)。閉じ括弧の後は鎖・環の語 (`ethyl`, `phenyl`)
+        if wl <= m.len() + 3 || !lo[close..].starts_with(')') || !lo[close + 1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        // 中は決まった形だけ: `diethylamino`, `trifluoromethyl`, `diphenylphosphino`
+        let inner = &w[m.len()..wl];
+        let alk = ["methyl", "ethyl", "propyl", "isopropyl", "butyl", "benzyl", "phenyl"];
+        let inner_ok = alk.iter().any(|a| inner == format!("{a}amino") || inner == format!("{a}phosphino") || inner == format!("{a}phosphanyl"))
+            || ["fluoromethyl", "chloromethyl", "bromomethyl"].contains(&inner);
+        if !inner_ok {
+            i += 1;
+            continue;
+        }
+        let tail = &lo[close + 1..];
+        let tw = tail.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let word = &tail[..tw];
+        if !["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "pentyl", "hexyl"].iter().any(|x| word.starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        hits.push((i, close + 1, format!("{}-({})", &t[i + 1..q], &t[q + 1..close])));
+        i = close + 1;
     }
     replace_hits(n, &t, hits)
 }
