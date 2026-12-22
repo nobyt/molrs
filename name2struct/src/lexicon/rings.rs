@@ -452,6 +452,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
     // 慣用名 (CAS の索引名・業者名)
+    // ferrocene: PubChem・OPSIN と同じくイオンの成分で持つ (シクロペンタジエニド 2 つ + Fe2+)
+    RingDef { allow_suffix: true, ..r("ferrocene", "ferrocen", "[CH-]1C=CC=C1.[CH-]2C=CC=C2.[Fe+2]", "1 2 3 4 5 1' 2' 3' 4' 5' -", sets::TRADITIONAL) },
     RingDef { allow_suffix: true, ..r("antipyrine", "antipyrin", "CC1=CC(=O)N(c2ccccc2)N1C", "- 5 4 3 - 2 1' 2' 3' 4' 5' 6' 1 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("isoalloxazine", "isoalloxazin", "O=C1NC(=O)C2=Nc3ccccc3NC2=N1", "- 2 3 4 - 4a 5 5a 6 7 8 9 9a 10 10a 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("benzotrifluoride", "benzotrifluorid", "c1(C(F)(F)F)ccccc1", "1 - - - - 2 3 4 5 6", sets::OLD) },

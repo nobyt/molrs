@@ -1020,6 +1020,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamino", "acetamido", false, false, ""),
         ("arachidic acid", "icosanoic acid", false, false, ""),
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
+        // CAS の陽イオン接頭語 `(triethylammonio)`, `dimethylsulfonio`
+        ("ammonio", "azaniumyl", false, false, ""),
+        ("sulfonio", "sulfaniumyl", false, false, ""),
+        ("phosphonio", "phosphaniumyl", false, false, ""),
         ("geraniol", "(2E)-3,7-dimethylocta-2,6-dien-1-ol", false, true, ""),
         ("nerol", "(2Z)-3,7-dimethylocta-2,6-dien-1-ol", false, true, "i"),
         (" 1,2-dicarboxylic", "-1,2-dicarboxylic", false, false, ""),

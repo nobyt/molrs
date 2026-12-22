@@ -2258,7 +2258,15 @@ fn flat_style_compound(s: &SubstAst) -> usize {
                         && x.prefixes[0].locants.is_empty()
                         && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl")
                         && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if i.span.end == x.prefixes[0].span.end);
-                usize::from(own) + flat_style_compound(x)
+                // `(diethylmethylazaniumyl)`: 単核の母体の原子に付く鎖に、鎖を入れ子にした読みも後回し
+                let n_nest = (single_atom_parent(&s.parent.kind) || matches!(&s.parent.kind, ParentKind::Ring(d) if d.smiles.len() == 1))
+                    && p.locants.is_empty()
+                    && p.mult == 1
+                    && x.span.end == p.span.end
+                    && matches!(x.parent.kind, ParentKind::Chain(_))
+                    && !x.prefixes.is_empty()
+                    && x.prefixes.iter().all(|q| q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(c) if plain_chain(c)));
+                usize::from(own) + usize::from(n_nest) + flat_style_compound(x)
             }
             _ => 0,
         })

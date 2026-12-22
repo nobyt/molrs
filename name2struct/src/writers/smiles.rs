@@ -84,6 +84,7 @@ impl<'a> Writer<'a> {
 
     /// 深さ優先で木と環閉じ結合を決める (反復版)。
     fn plan(&mut self, root: usize, counter: &mut usize) {
+        let start = *counter;
         let mut stack = vec![(root, usize::MAX)];
         let mut tree_bond = vec![usize::MAX; self.c.atoms.len()];
         while let Some((u, via)) = stack.pop() {
@@ -106,7 +107,11 @@ impl<'a> Writer<'a> {
                 }
             }
         }
+        // この連結成分の結合だけ (1 つの成分に離れた部分がある `ferrocene`)
         for (bi, b) in self.c.bonds.iter().enumerate() {
+            if self.order[b.a] < start || self.order[b.a] == usize::MAX {
+                continue;
+            }
             if tree_bond[b.a] != bi && tree_bond[b.b] != bi {
                 self.ring_bonds[b.a].push(bi);
                 self.ring_bonds[b.b].push(bi);
