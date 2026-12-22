@@ -232,15 +232,23 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
         return false;
     }
     let base = &ps[bi].comp;
-    if base.atoms.iter().any(|a| a.element == "N" || a.charge != 0) {
-        return false;
-    }
     let nb = |c: &Component, a: usize| -> Vec<(usize, u8)> {
         c.bonds
             .iter()
             .filter_map(|b| if b.a == a { Some((b.b, b.order.as_u8())) } else if b.b == a { Some((b.a, b.order.as_u8())) } else { None })
             .collect()
     };
+    // 塩になる N (アミン・ピリジン) があれば塩と読む。アミド・ピロール型の N (`2,2'-biindole-3,3'-diol diacetate`) は除く
+    let nonbasic_n = |n: usize| {
+        let ns = nb(base, n);
+        let has_double = |x: usize| nb(base, x).iter().any(|&(_, o)| o == 2);
+        ns.iter().all(|&(_, o)| o == 1)
+            && (ns.iter().any(|&(x, _)| base.atoms[x].element == "C" && nb(base, x).iter().any(|&(y, o)| o == 2 && base.atoms[y].element == "O"))
+                || ns.iter().filter(|&&(x, _)| has_double(x)).count() >= 2)
+    };
+    if base.atoms.iter().enumerate().any(|(i, a)| a.element == "N" && !nonbasic_n(i) || a.charge != 0) {
+        return false;
+    }
     // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)。その後にフェノールの O (`2,6-diiodophenol acetate`)
     let oh_on = |sp3: bool| -> Vec<usize> {
         (0..base.atoms.len())
