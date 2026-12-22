@@ -43,3 +43,9 @@ fn acyl_alkyl_prefix_on_an_amine_is_nested() {
     same("Benzylamine, N-benzoylmethyl-N-(2-chloroethyl)-", "C(C1=CC=CC=C1)(=O)CN(CCCl)CC1=CC=CC=C1");
     same("N-acetylmethylamine", "CC(=O)NC");
 }
+
+#[test]
+fn thioxanthene_is_not_thio_plus_xanthene() {
+    same("N,N-diallylthioxanthene-9-propylamine", "C(C=C)N(CCCC1C2=CC=CC=C2SC=2C=CC=CC12)CC=C");
+    same("selenoxanthen-9-one", "O=C1C2=CC=CC=C2[Se]C2=CC=CC=C12");
+}

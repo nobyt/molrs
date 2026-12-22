@@ -572,6 +572,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "1 - - 3", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "1 - 2 3", DialectSet::of(&[PubChem, Cas])) },
     RingDef { default_h: Some("9"), ..r("thioxanthene", "thioxanthen", "c1cccc2sc3ccccc3cc12", ANTH, ALL) },
+    RingDef { default_h: Some("9"), ..r("selenoxanthene", "selenoxanthen", "c1cccc2[se]c3ccccc3cc12", ANTH, sets::OLD) },
     RingDef { allow_suffix: false, ..r("hydroxylamine", "hydroxylamin", "NO", "N O", ALL) },
     RingDef { allow_suffix: false, ..r("thiohydroxylamine", "thiohydroxylamin", "NS", "N S", ALL) },
     RingDef { allow_suffix: false, ..r("formamidine", "formamidin", "C(=N)N", "- N' N", sets::OLD) },

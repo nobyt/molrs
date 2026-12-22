@@ -354,7 +354,7 @@ impl<'a> Parser<'a> {
         // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
-        (basic_mult_compound(s) + flat_style_compound(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -2372,6 +2372,19 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// `thioxanthene-9-propylamine` を thio + xanthene... と読む数 (ロカントのない thio が次の接頭語に続けて書かれる)。
+fn glued_thio(s: &SubstAst) -> usize {
+    s.prefixes
+        .windows(2)
+        .filter(|w| {
+            w[0].locants.is_empty()
+                && w[0].mult == 1
+                && w[0].span.end == w[1].span.start
+                && matches!(&w[0].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "thio" | "seleno")))
+        })
+        .count()
 }
 
 fn acyl_then_alkyl(s: &SubstAst) -> bool {
