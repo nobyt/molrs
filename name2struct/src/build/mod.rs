@@ -4417,8 +4417,27 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
             rn.len() == 2 && f.neighbors(i).len() == 3
         })
         .collect();
-    let [a, b] = cands.as_slice() else { return None };
-    Some((*a, *b))
+    if let [a, b] = cands.as_slice() {
+        return Some((*a, *b));
+    }
+    if !cands.is_empty() {
+        return None;
+    }
+    // `cis-decahydronaphthalene`, `cis-...-4a,5,6,10b-octahydrobenzo[f]quinoline`: 隣り合う 2 つの縮合原子 (CH) の相対配置
+    let fusion: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let a = &f.atoms[i];
+            a.scope == 0
+                && a.elem == "C"
+                && !(a.mancude && !a.sat)
+                && f.free_valence(i) == 1
+                && !f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order != 1)
+                && f.neighbors(i).len() == 3
+                && ring_nb(i).len() == 3
+        })
+        .collect();
+    let [a, b] = fusion.as_slice() else { return None };
+    f.bond_index(*a, *b).map(|_| (*a, *b))
 }
 
 /// ステロイドの環 (向きをそろえた並び: 隣り合う環は共有する辺を逆向きにたどる)。
