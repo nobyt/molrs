@@ -176,6 +176,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = yl_dithio(n);
     n = cas_added_h_yl(n);
     n = pinacol_boronate(n);
+    n = bis_hyphen(n);
     n = trivial_phrases(n);
     n = hyphen_oxide(n);
     n = paired_class_groups(n);
@@ -987,6 +988,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
         ("-deutero", "-deuterio", false, false, ""),
         ("morpholyl", "morpholinyl", false, false, ""),
+        ("2-furamide", "furan-2-carboxamide", false, false, ""),
+        ("3-furamide", "furan-3-carboxamide", false, false, ""),
+        ("carboxyl-", "carboxy-", false, false, ""),
         ("sulfonylfluoride", "sulfonyl fluoride", false, false, ""),
         ("sulfonylchloride", "sulfonyl chloride", false, false, ""),
         ("carbonylchloride", "carbonyl chloride", false, false, ""),
@@ -3348,6 +3352,37 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..b.len()));
     assemble(&n, &pieces)
+}
+
+/// 業者の `3,5-bis-benzyloxy`, `3,5-Bis-trifluoromethyl-benzyl`: bis の後のハイフンを除く
+fn bis_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for w in ["bis-", "tris-", "tetrakis-"] {
+        for (i, _) in lo.match_indices(w) {
+            let e = i + w.len();
+            // 語の頭か、ロカントの後 (`3,5-bis-`)、次は小文字
+            let head_ok = i == 0 || matches!(lo.as_bytes()[i - 1], b'-' | b'(' | b'[' | b' ');
+            // `3',5'-bis-O-[...]` (元素のロカント) は残す
+            if !head_ok || !t.as_bytes().get(e).is_some_and(|c| c.is_ascii_lowercase()) || t.as_bytes().get(e + 1) == Some(&b'-') {
+                continue;
+            }
+            pieces.push((e - 1, e));
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.sort();
+    let mut out = vec![];
+    for (a, b) in pieces {
+        out.push(Piece::Src(last..a));
+        last = b;
+    }
+    out.push(Piece::Src(last..t.len()));
+    assemble(&n, &out)
 }
 
 /// `phenylboronic acid pinacol ester`, `imidazole-4-boronic acid pinacol ester`
