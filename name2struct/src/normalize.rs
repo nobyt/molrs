@@ -1012,6 +1012,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
+        // NIST `(2-Fluorophenyl) methanol, 3-methylbutyl ether`
+        (") methanol, ", ")methanol, ", false, false, ""),
+        ("yl methanol, ", "ylmethanol, ", false, false, ""),
         // `naphth-2-ylmethyl`, `tetrahydronaphth-2-yl`: naphthalen- の省略
         ("naphth-1-", "naphthalen-1-", false, false, ""),
         ("naphth-2-", "naphthalen-2-", false, false, ""),

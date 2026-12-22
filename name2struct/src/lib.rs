@@ -54,7 +54,43 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).ok_or(err)
+    parse_joined(name).or_else(|| parse_split_class(name)).ok_or(err)
+}
+
+/// `Cyclohexylmethyl-(4-(4-thiazolylmethoxy)phenyl) ketone`: 官能種類名の前の 2 つの基がハイフンで
+/// つながったもの。`yl-` の所で語を分けて読めればそれ (分け目は 1 つ)。
+fn parse_split_class(name: &str) -> Option<ParseResult> {
+    const CLASS: &[&str] = &[" ketone", " ether", " sulfide", " sulfone", " sulfoxide"];
+    let lc = name.to_ascii_lowercase();
+    let cw = CLASS.iter().find(|c| lc.ends_with(*c))?;
+    let head = &name[..name.len() - cw.len()];
+    if head.contains(' ') || head.contains(';') || head.contains(',') && head.contains(", ") {
+        return None;
+    }
+    let b = head.as_bytes();
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i >= 2 && &lc[i - 2..i] == "yl" && i + 1 < b.len() && !lc[i + 1..].starts_with("yl") => {
+                // 後ろが基の名前で始まる (`2-...`, `p-...`, 英字) ときだけ。`-1-yl` のような位置番号の続きは除く
+                // PubChem は `Cyclopentyl-2,5-dimethylphenyl ketone` を 1 つの基 (対称のケトン) と読むので、
+                // 分けるのは後ろが括弧の基 (`Cyclohexylmethyl-(4-...phenyl) ketone`) のときだけ
+                if b[i + 1] != b'(' {
+                    continue;
+                }
+                let split = format!("{} {}{}", &head[..i], &head[i + 1..], cw);
+                if let Ok(mut r) = parse_single(&split) {
+                    r.name = name.to_string();
+                    r.warnings.push("read with a hyphen as a word break".into());
+                    return Some(r);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn parse_joined(name: &str) -> Option<ParseResult> {
