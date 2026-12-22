@@ -929,6 +929,10 @@ fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
         if i > 0 && !s.prefixes[i - 1].locants.is_empty() && s.prefixes[i - 1].span.end == w[0].span.start {
             continue;
         }
+        // `2-pyridylmethyl(methyl)amino`: 括弧で囲んだ後ろの接頭語 (span が長い) は別の基とはっきりしている
+        if w[1].span.len() != w[0].span.len() {
+            continue;
+        }
         if let (Some(a), Some(b)) = (key(&w[0]), key(&w[1])) {
             if a == b {
                 return Err(BuildError::Semantic("repeated identical prefix".into()));

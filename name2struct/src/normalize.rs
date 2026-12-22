@@ -1315,6 +1315,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
         ("heptaphenyl", "heptakis(phenyl)", false, false, " ether"),
         ("thiosalicyloyl", "2-sulfanylbenzoyl", false, false, ""),
+        // CAS `5H-benzocycloheptene` = benzo[7]annulene (番号も同じ)
+        ("benzocyclohepten", "benzo[7]annulen", false, false, ""),
+        ("benzocycloocten", "benzo[8]annulen", false, false, ""),
+        ("dimethylethyl)dioxy", "dimethylethyl)peroxy", false, false, ""),
+        ("tert-butyldioxy", "tert-butylperoxy", false, false, ""),
         ("isobutyramido", "(2-methylpropanoyl)amino", false, false, ""),
         ("isovaleramido", "(3-methylbutanoyl)amino", false, false, ""),
         ("propionamido", "propanoylamino", false, false, ""),
