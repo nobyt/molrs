@@ -1102,6 +1102,19 @@ impl<'a> Parser<'a> {
                     if suf.def.attach_order.is_some() && suf2.def.attach_order.is_some() {
                         continue;
                     }
+                    // 3 つ目: `imidazol-3-ium-2-id-1-yl` (電荷の接尾語 2 つの後の基)
+                    if suf.def.charge != 0
+                        && suf2.def.charge != 0
+                        && suf.def.charge.signum() != suf2.def.charge.signum()
+                        && suf.def.attach_order.is_none()
+                        && suf2.def.attach_order.is_none()
+                    {
+                        for (suf3, p3) in self.one_suffix(p2, end) {
+                            if suf3.def.charge == 0 && suf3.def.attach_order.is_some() {
+                                out.push((vec![suf.clone(), suf2.clone(), suf3], p3));
+                            }
+                        }
+                    }
                     out.push((vec![suf.clone(), suf2], p2));
                 }
             }
