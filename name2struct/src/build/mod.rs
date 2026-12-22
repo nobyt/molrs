@@ -3101,8 +3101,8 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         return Err(BuildError::Locant("locants omitted on a steroid or nucleoside parent".into()));
     }
     // 旧 CAS の `toluene-2,4-diamine`: toluene の接尾語は位置を書いたものだけ
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "toluene" && d.allow_suffix) && s.suffixes.iter().any(|x| x.locants.is_empty()) {
-        return Err(BuildError::Locant("toluene suffix without locant".into()));
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "toluene" | "coumarin") && d.allow_suffix) && s.suffixes.iter().any(|x| x.locants.is_empty()) {
+        return Err(BuildError::Locant("suffix without locant on toluene or coumarin".into()));
     }
     // deoxy: その位置の OH を外す (番号が詰まるので、ほかの操作より先に)
     for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Deoxy)) {

@@ -238,7 +238,7 @@ pub static RINGS: &[RingDef] = &[
     r("coronene", "coronen", "c1cc2ccc3ccc4ccc5ccc6ccc1c7c6c5c4c3c27", "1 2 2a 3 4 4a 5 6 6a 7 8 8a 9 10 10a 11 12 12a 12g 12f 12e 12d 12c 12b", ALL),
     r("triphenylene", "triphenylen", "c1cccc2c3ccccc3c4ccccc4c12", "1 2 3 4 4a 4b 5 6 7 8 8a 8b 9 10 11 12 12a 12b", ALL),
     RingDef { allow_suffix: false, ..r("chromone", "chromone", "O1C=CC(=O)c2ccccc12", "1 2 3 4 - 4a 5 6 7 8 8a", sets::TRADITIONAL) },
-    RingDef { allow_suffix: false, ..r("coumarin", "coumarin", "O1C(=O)C=Cc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::TRADITIONAL) },
+    RingDef { allow_suffix: true, ..r("coumarin", "coumarin", "O1C(=O)C=Cc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("isoflavone", "isoflavone", "O1C=C(C(=O)c2ccccc12)c1ccccc1", "1 2 3 4 - 4a 5 6 7 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("flavone", "flavone", "O1C(=CC(=O)c2ccccc12)c1ccccc1", "1 2 3 4 - 4a 5 6 7 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("thioxanthone", "thioxanthone", "O=C1c2ccccc2Sc2ccccc12", "- 9 9a 1 2 3 4 4a 10 10a 5 6 7 8 8a", sets::TRADITIONAL) },
@@ -435,6 +435,8 @@ pub static RINGS: &[RingDef] = &[
         ..r("acetone", "aceton", "CC(=O)C", "1 2 - 3", sets::TRADITIONAL)
     },
     RingDef { allow_suffix: false, ..r("urea", "urea", "NC(=O)N", "N - - N'", ALL) },
+    // boroxine = 1,3,5,2,4,6-trioxatriborinane (HW の bor+ox+ine ではない)
+    r("boroxine", "boroxin", "O1BOBOB1", "1 2 3 4 5 6", ALL),
     // nitramide = O2N-NH2 (`N-(3-phenylpropyl)nitramide`, `N-methylnitramide`)
     RingDef { allow_suffix: false, ..r("nitramide", "nitramide", "N[N+](=O)[O-]", "N - - -", ALL) },
     RingDef { allow_suffix: false, ..r("acetylene", "acetylen", "C#C", "1 2", sets::TRADITIONAL) },
