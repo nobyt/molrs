@@ -4290,16 +4290,25 @@ fn apply_suffix(
             atoms.push(atom_at(f, l)?);
         }
     }
+    let mut h_atoms: Vec<usize> = Vec::new();
     for l in &sx.added_h {
         let a = atom_at(f, l)?;
         f.atoms[a].sat = true;
+        h_atoms.push(a);
     }
-    // `-4a(2H)-ol`: 付加水素の相手は接尾語の原子 (そこも sp3 になる)
+    // `-4a(2H)-ol`: 付加水素の相手は接尾語の原子 (そこも sp3 になる)。付加水素が接尾語より少ない
+    // `5,6-dihydropyridine-1,3(2H)-dicarboxylate` では相手はその数だけ: 環のヘテロ原子、付加水素の隣の順
     if !sx.added_h.is_empty() {
-        for &a in &atoms {
-            if f.atoms[a].mancude {
-                f.atoms[a].sat = true;
-            }
+        let mut partners: Vec<usize> = atoms.iter().copied().filter(|&a| f.atoms[a].mancude).collect();
+        partners.dedup();
+        if sx.added_h.len() < partners.len() {
+            // 2 つ付く原子 (`-5,7,7(1H)-tricarbonitrile` の 7) は必ず sp3
+            let gem = |a: usize| atoms.iter().filter(|&&x| x == a).count() >= 2;
+            partners.sort_by_key(|&a| (!gem(a), f.atoms[a].elem == "C", !f.neighbors(a).iter().any(|x| h_atoms.contains(x))));
+            partners.truncate(sx.added_h.len());
+        }
+        for a in partners {
+            f.atoms[a].sat = true;
         }
     }
     for a in atoms {

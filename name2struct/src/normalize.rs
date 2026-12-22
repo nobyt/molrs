@@ -216,6 +216,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
+    n = ester_word_locants(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
@@ -4082,6 +4083,44 @@ fn bi_brackets(n: Normalized) -> Normalized {
         return bi_brackets(assemble(&n, &pieces));
     }
     n
+}
+
+/// 位置を付けたエステルの語 `1-ethyl 3-methyl piperidine-1,3-dicarboxylate`, `2-Tert-butyl 1-methyl ...`:
+/// PubChem の `1-O-ethyl 3-O-methyl` にする (ロカントは酸の位置)。
+fn ester_word_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let last = lo.rsplit(' ').next().unwrap_or("");
+    if !["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) || lo.contains(';') {
+        return n;
+    }
+    // 先頭から続く `<数字>-<アルキル>` の語
+    let mut words: Vec<(usize, usize)> = vec![]; // (ロカントのハイフンの位置, 語の終わり)
+    let mut p = 0;
+    loop {
+        let Some(sp) = lo[p..].find(' ').map(|k| p + k) else { break };
+        let w = &lo[p..sp];
+        let d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        let body = &w[(d + 1).min(w.len())..];
+        let yl = body.trim_start_matches('(').trim_end_matches(')');
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") || body.contains(['[', ' ']) || yl.contains('(') {
+            break;
+        }
+        words.push((p + d, sp));
+        p = sp + 1;
+    }
+    if words.len() < 2 || p >= lo.len() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last_i = 0;
+    for &(h, _) in &words {
+        pieces.push(Piece::Src(last_i..h + 1));
+        pieces.push(Piece::Lit("O-", h + 1));
+        last_i = h + 1;
+    }
+    pieces.push(Piece::Src(last_i..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// プライムの後に語がそのまま続く `5'Bromo-2,2'-bifuran`, `2'fluoro-5-...`: ハイフンを入れる。
