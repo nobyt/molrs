@@ -215,6 +215,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = fusion_hetero_locants(n);
     n = cas_spiro_added_h(n);
     n = mono_class_word(n);
+    n = comma_hydrate(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
@@ -1068,6 +1069,17 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `imidazo[1,5-d]-as-triazin-4(3H)-one`
         ("]-as-triazin", "][1,2,4]triazin", false, false, ""),
         ("]-s-triazin", "][1,3,5]triazin", false, false, ""),
+        // `Iron (III) Chloride`, `Lanthanum chloride, monohydrate`
+        (" (i) ", "(i) ", true, false, ""),
+        (" (ii) ", "(ii) ", true, false, ""),
+        (" (iii) ", "(iii) ", true, false, ""),
+        (" (iv) ", "(iv) ", true, false, ""),
+        (" (v) ", "(v) ", true, false, ""),
+        (" (vi) ", "(vi) ", true, false, ""),
+        // リグニンの単量体のアルコール (PubChem・OPSIN は E)
+        ("coniferyl alcohol", "(E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("sinapyl alcohol", "(E)-3-(4-hydroxy-3,5-dimethoxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("p-coumaryl alcohol", "(E)-3-(4-hydroxyphenyl)prop-2-en-1-ol", false, true, ""),
         // CAS の 2 価の基
         ("vinylene", "ethene-1,2-diyl", false, false, ""),
         ("silylene", "silanediyl", false, false, ""),
@@ -4158,6 +4170,19 @@ fn primed_locant_hyphen(n: Normalized) -> Normalized {
         return n;
     }
     pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `Lanthanum chloride, monohydrate`: CAS の倒置のない名前の水和物の前のコンマを外す。
+fn comma_hydrate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(c) = lo.rfind(", ") else { return n };
+    let last = &lo[c + 2..];
+    if !last.ends_with("hydrate") || last.contains(' ') || lo[..c].contains(", ") {
+        return n;
+    }
+    let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
     assemble(&n, &pieces)
 }
 

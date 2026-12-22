@@ -448,6 +448,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("catechol", "catechol", "Oc1c(O)cccc1", "- 1 2 - 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("resorcinol", "resorcinol", "Oc1cc(O)ccc1", "- 1 2 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydroquinone", "hydroquinone", "Oc1ccc(O)cc1", "- 1 2 3 4 - 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol a", "bisphenol a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pyrogallol", "pyrogallol", "Oc1c(O)c(O)ccc1", "- 1 2 - 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("cumene", "cumene", "CC(C)c1ccccc1", "- - - 1 2 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("choline", "choline", "C[N+](C)(C)CCO", "- - - - - - -", sets::NOT_PIN) },
