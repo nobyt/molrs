@@ -1010,6 +1010,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methylsulfonamide", "methanesulfonamide", false, false, ""),
         ("acetamidine", "ethanimidamide", false, false, ""),
         ("acetamino", "acetamido", false, false, ""),
+        (" bishydrochloride", " dihydrochloride", false, false, ""),
+        (" bis-hydrochloride", " dihydrochloride", false, false, ""),
+        (" trishydrochloride", " trihydrochloride", false, false, ""),
+        (" bishydrobromide", " dihydrobromide", false, false, ""),
         // `nonanophenone` = 1-phenylnonan-1-one (番号は鎖)
         ("tetradecanophenone", "1-phenyltetradecan-1-one", false, false, ""),
         ("pentadecanophenone", "1-phenylpentadecan-1-one", false, false, ""),
