@@ -4084,6 +4084,10 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
                 continue;
             }
+            // `1-methyl-5-tetrazolylthiomethyl` を methyl に SH を付けて読まない (thio は -S- の連結)
+            if s.is_substituent() {
+                return Err(BuildError::Semantic("bare thio prefix without an oxo to replace".into()));
+            }
         }
         if pre.locants.is_empty() {
             if n_capable(&f, need) > 1 {
