@@ -106,7 +106,7 @@ impl<'a> Lexer<'a> {
             };
             let mut mass = mass;
             if !plausible(mass) && loc.is_none() {
-                let Some(k) = (1..i).find(|&k| item[k..i].parse().ok().is_some_and(&plausible) && !item[k..].starts_with('0')) else { return None };
+                let k = (1..i).find(|&k| item[k..i].parse().ok().is_some_and(&plausible) && !item[k..].starts_with('0'))?;
                 locs.push(item[..k].to_string());
                 mass = item[k..i].parse().ok()?;
             }
