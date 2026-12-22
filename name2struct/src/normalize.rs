@@ -212,6 +212,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unlocanted_bi(n);
     n = inline_vinyl_stereo(n);
     n = added_h_gap(n);
+    n = fusion_hetero_locants(n);
     n = mono_class_word(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
@@ -1063,6 +1064,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("spirobiindane", "spirobi[indane]", false, false, ""),
         ("-tertiary-butyl", "-tert-butyl", false, false, ""),
         ("tertiary-butyl", "tert-butyl", false, true, ""),
+        // `imidazo[1,5-d]-as-triazin-4(3H)-one`
+        ("]-as-triazin", "][1,2,4]triazin", false, false, ""),
+        ("]-s-triazin", "][1,3,5]triazin", false, false, ""),
         // CAS の 2 価の基
         ("vinylene", "ethene-1,2-diyl", false, false, ""),
         ("silylene", "silanediyl", false, false, ""),
@@ -4197,6 +4201,50 @@ fn added_h_gap(n: Normalized) -> Normalized {
         if ok && hy_ok && matches!(b.get(close + 1), Some(b'-') | Some(b')') | Some(b' ')) {
             let pieces = [Piece::Src(0..i), Piece::Src(i + 1..t.len())];
             return added_h_gap(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 縮合名の `benzo[c]-2,6-naphthyridin`, `pyrido[2,3-d]-1,3-oxazine`: 縮合記述子の後のロカントを角括弧にする。
+/// `3(2H) pyridazinone`: 付加水素の後の空白をハイフンに。
+fn fusion_hetero_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(5) {
+        if b[i] == b'-' && b[i - 1] == b']' && b[i + 1].is_ascii_digit() {
+            // 前の [..] は縮合記述子 (英字を含む)
+            let Some(o) = t[..i - 1].rfind('[') else { continue };
+            // `[c]`, `[2,3-d]`: 数字・記号と 1 文字ずつの英字だけ
+            let d = &b[o + 1..i - 1];
+            let desc = d.iter().any(|c| c.is_ascii_lowercase())
+                && d.iter().all(|&c| c.is_ascii_digit() || b",'-:".contains(&c) || c.is_ascii_lowercase())
+                && d.windows(2).all(|w| !(w[0].is_ascii_lowercase() && w[1].is_ascii_lowercase()));
+            if !desc {
+                continue;
+            }
+            let mut q = i + 1;
+            while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',') {
+                q += 1;
+            }
+            if q - (i + 1) < 3 || b.get(q) != Some(&b'-') || !b.get(q + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i + 1..q), Piece::Lit("]", q), Piece::Src(q + 1..t.len())];
+            return fusion_hetero_locants(assemble(&n, &pieces));
+        }
+        if b[i] == b')' && b[i - 1] == b'H' && b.get(i + 1) == Some(&b' ') && b.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()) {
+            // `3(2H) pyridazinone` (直前が `数字(` で始まる付加水素)
+            let Some(o) = t[..i].rfind('(') else { continue };
+            if o == 0 || !b[o - 1].is_ascii_digit() || !t[o + 1..i - 1].bytes().all(|c| c.is_ascii_alphanumeric() || c == b',') {
+                continue;
+            }
+            let lc = t[i + 2..].to_ascii_lowercase();
+            if !(lc.contains("one") || lc.contains("ine") || lc.contains("ol")) || lc.starts_with("hydrochloride") || lc.starts_with("dihydro") {
+                continue;
+            }
+            let pieces = [Piece::Src(0..i + 1), Piece::Lit("-", i + 1), Piece::Src(i + 2..t.len())];
+            return fusion_hetero_locants(assemble(&n, &pieces));
         }
     }
     n
