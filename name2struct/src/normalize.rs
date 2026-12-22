@@ -799,6 +799,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        // 文字化けしたプライム `1,1 inverted exclamation mark-biphenyl` (¡ の文字名)
+        (" inverted exclamation marka", "'", false, false, ""),
+        (" inverted exclamation mark", "'", false, false, ""),
         ("4(1h)-quinolone", "quinolin-4(1H)-one", false, false, ""),
         ("2(1h)-quinolone", "quinolin-2(1H)-one", false, false, ""),
         ("1(2h)-isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
