@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = case_fixes(n);
     n = comma_hydrate(n);
     n = strip_solvate(n);
+    n = lambda_missing_digit(n);
     n = vendor_ring_brackets(n);
     n = cas_benzofuranyl(n);
     n = oline_rings(n);
@@ -4377,6 +4378,39 @@ fn comma_hydrate(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// 数字の落ちた λ `1,1-dioxo-1lambda,2-thiazinan-2-yl`: 同じ位置に `1,1-dioxo` (`-1,1-dione`, `1,1-dioxide`)
+/// があれば λ6。
+fn lambda_missing_digit(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("lambda") {
+        let after = i + 6;
+        if after >= b.len() || !matches!(b[after], b',' | b'-') {
+            continue;
+        }
+        let st = lo[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        let loc = &lo[st..i];
+        if loc.is_empty() {
+            continue;
+        }
+        let dioxo = [format!("{loc},{loc}-dioxo"), format!("-{loc},{loc}-dione"), format!("{loc},{loc}-dioxide")];
+        if !dioxo.iter().any(|d| lo.contains(d.as_str())) {
+            continue;
+        }
+        pieces.push(Piece::Src(last..after));
+        pieces.push(Piece::Lit("6", after));
+        last = after;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
 }
 
