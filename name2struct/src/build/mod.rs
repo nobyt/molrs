@@ -1787,6 +1787,18 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
             return Some(b);
         }
     }
+    // `cyclopropane-1,1-dicarboxamide` の `1-N'`: 同じ原子の 2 つのカルボキサミドの N と N'
+    let gem2: Vec<usize> = n1
+        .iter()
+        .filter(|&&m| f.atoms[m].label.is_empty() || f.atoms[m].scope != 0)
+        .flat_map(|&m| f.neighbors(m))
+        .filter(|&b| b != host && f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el)
+        .collect();
+    if gem2.len() >= 2 {
+        if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact) {
+            return Some(b);
+        }
+    }
     let n = n1.iter().copied().find(|&b| hit(b)).or_else(|| {
         n1.iter().filter(|&&m| f.atoms[m].label.is_empty() || f.atoms[m].scope != 0).flat_map(|&m| f.neighbors(m)).find(|&b| b != host && hit(b))
     })?;
