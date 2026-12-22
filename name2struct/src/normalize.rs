@@ -213,6 +213,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = inline_vinyl_stereo(n);
     n = added_h_gap(n);
     n = fusion_hetero_locants(n);
+    n = cas_spiro_added_h(n);
     n = mono_class_word(n);
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
@@ -4248,6 +4249,85 @@ fn fusion_hetero_locants(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// CAS のスピロの成分に付いた付加水素 `spiro[benzofuran-2(3H),1'-cycloheptane]`,
+/// `spiro[isobenzofuran-1(3H),9'-[9H]xanthen]-3-one`: 括弧の付加水素を名前の頭の指示水素 `3H-spiro[...]` にする。
+fn cas_spiro_added_h(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find("spiro[") else { return n };
+    if lo[..i].ends_with("di") || lo[..i].ends_with("tri") {
+        return n;
+    }
+    let Some(c) = matching_close(&t[i + 5..]).map(|k| i + 5 + k) else { return n };
+    let b = t.as_bytes();
+    let mut ind: Vec<String> = vec![];
+    let mut cuts: Vec<(usize, usize)> = vec![];
+    let mut depth = 0;
+    let mut comp = 0;
+    let mut k = i + 6;
+    while k < c {
+        match b[k] {
+            b'(' | b'[' | b'{' => {
+                // `-2(3H)` / `-[9H]`: 中が `数字[英字]'*H`
+                let close = matching_close(&t[k..]).map(|x| k + x);
+                if let Some(e) = close {
+                    let inner = &t[k + 1..e];
+                    let h = inner.strip_suffix(['H', 'h']).is_some_and(|x| !x.is_empty() && x.starts_with(|ch: char| ch.is_ascii_digit()) && x.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '\''));
+                    let after_loc = b[k] == b'(' && k > 0 && (b[k - 1].is_ascii_digit() || b[k - 1] == b'\'') && matches!(b.get(e + 1), Some(b',' | b']' | b'-'));
+                    let lead = b[k] == b'[' && k > 0 && b[k - 1] == b'-' && b.get(e + 1).is_some_and(|ch| ch.is_ascii_lowercase());
+                    if h && (after_loc || lead) {
+                        if after_loc {
+                            let mut hh = inner.to_string();
+                            if comp > 0 && !hh.contains('\'') {
+                                hh.insert(hh.len() - 1, '\'');
+                            }
+                            ind.push(hh);
+                        }
+                        cuts.push((k, e + 1));
+                        k = e + 1;
+                        continue;
+                    }
+                }
+                depth += 1;
+            }
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => comp += 1,
+            _ => {}
+        }
+        k += 1;
+    }
+    if cuts.is_empty() {
+        return n;
+    }
+    // 名前の頭 (spiro の前の hydro などを含む語の頭) に指示水素を置く
+    let mut head = 0;
+    let mut dep = 0i32;
+    for (x, ch) in lo[..i].char_indices().rev() {
+        match ch {
+            ')' | ']' | '}' => dep += 1,
+            '(' | '[' | '{' if dep == 0 => {
+                head = x + 1;
+                break;
+            }
+            '(' | '[' | '{' => dep -= 1,
+            ' ' if dep == 0 => {
+                head = x + 1;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let lit = if ind.is_empty() { String::new() } else { format!("{}-", ind.join(",")) };
+    let mut pieces: Vec<Piece> = vec![Piece::Src(0..head), Piece::Lit(&lit, head)];
+    let mut last = head;
+    for &(a, e) in &cuts {
+        pieces.push(Piece::Src(last..a));
+        last = e;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// 置換基の途中の E/Z `[2-(4-chlorophenyl)-(E)-vinyl]`: 記述子を置換基の頭へ (`[(E)-2-(4-chlorophenyl)vinyl]`)。
