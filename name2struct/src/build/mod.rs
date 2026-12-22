@@ -1854,14 +1854,17 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     }
     let plain_alkyl = |x: &SubstAst| matches!(x.parent.kind, ParentKind::Chain(_)) && x.prefixes.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"];
     // (`dimethylallyl` = 3,3-dimethylallyl は OPSIN/PubChem と同じく末端に)
-    if matches!(s.parent.kind, ParentKind::Chain(_)) && s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Subst(x) if plain_alkyl(x))) {
+    // (`methylethoxy` = 1-methylethoxy (CAS の isopropoxy) も)
+    let alkoxy = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "ethoxy" | "propoxy" | "butoxy"));
+    if (matches!(s.parent.kind, ParentKind::Chain(_)) || alkoxy) && s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Subst(x) if plain_alkyl(x))) {
         return None;
     }
     let chain_parent = match &s.parent.kind {
         ParentKind::Chain(n) => {
             *n >= 2 && s.parent.unsat.iter().all(|u| u.locants.is_empty()) && s.suffixes.len() == 1 && s.suffixes[0].def.names == ["yl"] && s.suffixes[0].locants.iter().all(|l| l.text == "1")
         }
-        ParentKind::Group(g) => matches!(g.names[0], "vinyl" | "ethenyl" | "allyl" | "propargyl") && s.suffixes.is_empty(),
+        // `methoxyethoxy`, `chloroethoxy` (OPSIN と同じ): アルコキシの鎖も末端に
+        ParentKind::Group(g) => matches!(g.names[0], "vinyl" | "ethenyl" | "allyl" | "propargyl" | "ethoxy" | "propoxy" | "butoxy") && s.suffixes.is_empty(),
         _ => false,
     };
     if !chain_parent {
