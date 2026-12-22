@@ -96,6 +96,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { attach_order: Some(1), ..s(&["carbonyl"], AddGroup, &[("C=O", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["carbothioyl"], AddGroup, &[("C=S", 1)]) },
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["carboximidoyl"], AddGroup, &[("C=N", 1)]) },
+    // `benzenecarbohydrazonoyl chloride`: N は末端の窒素
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["carbohydrazonoyl"], AddGroup, &[("C=NN", 1)]) },
     s(&["sulfonic acid"], AddGroup, &[("S(=O)(=O)O", 1)]),
     // CAS `1H-indole-2-boronic acid`, `benzeneboronic acid`
     s(&["boronic acid"], AddGroup, &[("B(O)O", 1)]),

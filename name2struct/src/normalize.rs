@@ -1026,6 +1026,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
         // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
         ("a-", "alpha-", false, true, ""),
+        // `imidazole-2-carboxylicacid` (空白の抜け)
+        ("carboxylicacid", "carboxylic acid", false, false, ""),
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
         (" tms ether", " trimethylsilyl ether", false, false, ""),
         (" tms ester", " trimethylsilyl ester", false, false, ""),

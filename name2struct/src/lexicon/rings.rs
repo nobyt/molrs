@@ -165,6 +165,7 @@ pub static RINGS: &[RingDef] = &[
     r("germane", "german", "[Ge]", "-", ALL),
     r("stannane", "stannan", "[Sn]", "-", ALL),
     r("plumbane", "plumban", "[Pb]", "-", ALL),
+    r("alumane", "aluman", "[Al]", "-", ALL),
     r("phosphane", "phosphan", "P", "-", sets::MODERN),
     r("phosphine", "phosphin", "P", "-", sets::OLD),
     r("arsane", "arsan", "[As]", "-", sets::MODERN),
@@ -341,6 +342,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbonohydrazide", "carbonohydrazide", "NNC(=O)NN", "N' N - - N'' N'''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamothioic s-acid", "carbamothioic s-acid", "NC(=O)S", "N - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamothioic o-acid", "carbamothioic o-acid", "NC(=S)O", "N - - O", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamodithioic acid", "carbamodithioic acid", "NC(=S)S", "N - - S", ALL) },
     // ---- エステル・塩になる陰イオン母体 ----
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=O)[S-]", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=S)[O-]", "N - - O", ALL) },
