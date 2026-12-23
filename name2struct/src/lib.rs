@@ -266,8 +266,22 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     if let Some((elem, q, mult)) = metal_salt {
         metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
     }
-    if let Some(r) = ratio {
-        if r.len() == built.structure.components.len() {
+    if let Some(mut r) = ratio {
+        // `glycine hydrate (2:1)`, `... hydrochloride (2:1)`: 比は名前の順 (化合物 : 付加物)。水・HCl は成分の
+        // 先頭に来るので、炭素のない成分が先で炭素のある成分が後なら逆にあてる
+        let comps = &built.structure.components;
+        let has_c = |c: &structure::Component| c.atoms.iter().any(|a| a.element == "C");
+        if r.len() == 2 && comps.len() == 2 && !has_c(&comps[0]) && has_c(&comps[1]) && comps[0].charge() == 0 && comps[1].charge() == 0 {
+            r.reverse();
+        }
+        // `... chloride hemihydrate` → `... chloride hydrate (2:1)`: 水が 1 つ、ほかの成分 (塩) は 2 倍
+        let is_water = |c: &structure::Component| c.atoms.len() == 1 && c.atoms[0].element == "O" && c.atoms[0].hydrogens == 2;
+        let n_water = built.structure.components.iter().filter(|c| is_water(c)).count();
+        if r.len() == 2 && built.structure.components.len() > 2 && n_water == 1 {
+            for c in built.structure.components.iter_mut() {
+                c.count = if is_water(c) { r[1] } else { c.count * r[0] };
+            }
+        } else if r.len() == built.structure.components.len() {
             for (c, k) in built.structure.components.iter_mut().zip(r) {
                 c.count = k;
             }

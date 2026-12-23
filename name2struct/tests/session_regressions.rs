@@ -273,3 +273,18 @@ fn organolithium_grignard_ionic_and_substituent_synonyms() {
     same("acetonylbenzene", "C(C(=O)C)C1=CC=CC=C1");
     same("phenylglyoxylyl chloride", "C1(=CC=CC=C1)C(C(=O)Cl)=O");
 }
+
+#[test]
+fn ratio_in_name_order_hemihydrate_and_trivial_names() {
+    same("glycine hydrochloride (2:1)", "Cl.NCC(=O)O.NCC(=O)O");
+    same("glycine hemihydrate", "O.NCC(=O)O.NCC(=O)O");
+    same("Guanidine, (2-((2-(methylthio)ethyl)amino)ethyl)-, sulfate (2:1)", "N(C(=N)N)CCNCCSC.N(C(=N)N)CCNCCSC.OS(=O)(=O)O");
+    same("3-methyl-1,3-thiazol-2(3H)-ylidenamine", "CN1C(SC=C1)=N");
+    same("5-sulfamylbenzyl alcohol", "OCC1=CC=CC(=C1)S(=O)(=O)N");
+    same("tetralin", "C1CCCC2=CC=CC=C12");
+    same("N-carbobenzyloxyglycine", "C(=O)(OCC1=CC=CC=C1)NCC(=O)O");
+    same("Tiglic Anhydride", "C(\\C(\\C)=C\\C)(=O)OC(\\C(\\C)=C\\C)=O");
+    same("p-toluenesulfonhydrazide", "CC1=CC=C(C=C1)S(=O)(=O)NN");
+    same("spermine", "NCCCNCCCCNCCCN");
+    same("maleimide", "C1(C=CC(N1)=O)=O");
+}

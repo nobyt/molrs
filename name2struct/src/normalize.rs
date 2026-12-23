@@ -220,6 +220,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unspecified_ez(n);
     n = lowercase_fischer(n);
     n = grignard(n);
+    n = misc_spellings(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
@@ -1492,6 +1493,14 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // 慣用のケトン (PubChem/OPSIN と同じ位置)
         ("isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
         ("quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("tetralin-1-one", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("tetralin-2-one", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("sulfamyl", "sulfamoyl", false, false, ""),
+        ("carbobenzyloxy", "benzyloxycarbonyl", false, false, ""),
+        ("carbobenzoxy", "benzyloxycarbonyl", false, false, ""),
+        ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),
+        ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
+        ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
         // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
@@ -1802,6 +1811,15 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("isobutanol", "2-methylpropan-1-ol"),
         ("tert-butanol", "2-methylpropan-2-ol"),
         ("propargyl alcohol", "prop-2-yn-1-ol"),
+        ("tiglic acid", "(2E)-2-methylbut-2-enoic acid"),
+        ("tiglic anhydride", "(2E)-2-methylbut-2-enoic anhydride"),
+        ("angelic acid", "(2Z)-2-methylbut-2-enoic acid"),
+        ("acetoin", "3-hydroxybutan-2-one"),
+        ("spermine", "N,N'-bis(3-aminopropyl)butane-1,4-diamine"),
+        ("spermidine", "N-(3-aminopropyl)butane-1,4-diamine"),
+        ("maleimide", "1H-pyrrole-2,5-dione"),
+        ("veratrole", "1,2-dimethoxybenzene"),
+        ("tetralin", "1,2,3,4-tetrahydronaphthalene"),
         ("maleic anhydride", "furan-2,5-dione"),
         ("citraconic anhydride", "3-methylfuran-2,5-dione"),
         ("homophthalic anhydride", "1H-isochromene-1,3(4H)-dione"),
@@ -4732,6 +4750,37 @@ fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
             continue;
         }
         hits.push((i, j + 1, format!("[{}]", &t[i..j])));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `...-2(3H)-yliden]amine` (ドイツ語式の綴り) → ylidene。末尾の `hemihydrate`, `hemioxalate` → `hydrate (2:1)`,
+/// `oxalate (2:1)`、`sesquihydrate` → `hydrate (2:3)`、`urethan` → `urethane`。
+fn misc_spellings(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while let Some(off) = lo[i..].find("yliden") {
+        let k = i + off + "yliden".len();
+        if b.get(k).is_none_or(|c| !c.is_ascii_lowercase()) || lo[k..].starts_with("amin") {
+            hits.push((k, k, "e".to_string()));
+        }
+        i = k;
+    }
+    if let Some(k) = lo.rfind(' ') {
+        let w = &lo[k + 1..];
+        if let Some(rest) = w.strip_prefix("hemi").filter(|r| r.len() > 3 && r.bytes().all(|c| c.is_ascii_lowercase())) {
+            hits.push((k + 1, t.len(), format!("{rest} (2:1)")));
+        } else if w == "sesquihydrate" {
+            hits.push((k + 1, t.len(), "hydrate (2:3)".to_string()));
+        } else if w == "urethan" {
+            hits.push((t.len(), t.len(), "e".to_string()));
+        }
     }
     if hits.is_empty() {
         return n;
