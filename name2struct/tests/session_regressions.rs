@@ -421,3 +421,8 @@ fn bracketed_acyl_methylamino_and_bracketed_phosphite() {
 fn one_carbon_carrier_inner_locant() {
     same("2-[(1-oxo-1-phenylmethoxypropan-2-yl)amino]acetic acid", "O=C(C(C)NCC(=O)O)OCC1=CC=CC=C1");
 }
+
+#[test]
+fn unlocanted_prefix_skips_ring_carbon_named_later() {
+    same("cyclohexyl-2-methylphenyl acetate", "CC(=O)OC1=C(C(=CC=C1)C1CCCCC1)C");
+}

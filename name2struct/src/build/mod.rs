@@ -4307,7 +4307,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let mut named: Vec<usize> = Vec::new();
             for q in &s.prefixes[idx + 1..] {
                 if matches!(q.body, PrefixBody::Subst(_)) {
-                    named.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C"));
+                    // (`cyclohexyl-2-methylphenyl` (PubChem): 環の炭素も。1 つしか空きのない mancude の炭素だけ)
+                    named.extend(q.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem != "C" || f.atoms[a].mancude && f.free_valence_strict(a) == 1));
                 }
             }
             let alpha_cap = f.find_label("alpha").map(|a| f.free_valence_strict(a));
