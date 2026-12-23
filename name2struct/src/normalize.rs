@@ -1609,6 +1609,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
         ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("tert-octyl", "(2,4,4-trimethylpentan-2-yl)", false, false, ""),
         ("cuminaldehyde", "4-(propan-2-yl)benzaldehyde", false, false, ""),
         ("cuminic acid", "4-(propan-2-yl)benzoic acid", false, false, ""),
         ("mandelanilide", "2-hydroxy-N,2-diphenylacetamide", false, false, ""),

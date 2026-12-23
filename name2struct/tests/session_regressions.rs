@@ -397,3 +397,9 @@ fn spiro_conjunctive_bis_hyphen_cumin() {
     same("Cuminaldehyde", "CC(C)C1=CC=C(C=O)C=C1");
     same("Mandelanilide", "OC(C(=O)NC1=CC=CC=C1)C1=CC=CC=C1");
 }
+
+#[test]
+fn cyclosiloxane_numbering_tert_octyl() {
+    same("2,2,4,4,6,6-hexamethylcyclotrisiloxane", "C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O1");
+    same("4-tert-octylphenol", "OC1=CC=C(C=C1)C(C)(C)CC(C)(C)C");
+}
