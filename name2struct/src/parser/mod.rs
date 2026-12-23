@@ -1082,6 +1082,10 @@ impl<'a> Parser<'a> {
                     if p2 != end {
                         continue;
                     }
+                    // `none`, `4-thianone`: 鎖の語幹 + 裸の e は鎖ではない (thian-4-one)
+                    if sufs.is_empty() && p2 == p1 + 1 && matches!(parent.kind, ParentKind::Chain(_)) && parent.unsat.is_empty() && !self.lx.text()[..p1].ends_with("an") {
+                        continue;
+                    }
                     // `1-pyrrolidyl` は pyrrolidin-1-yl (yl_alt)。pyrrol + id + yl (陰イオンの基) ではない
                     if parent.spelling.is_none()
                         && sufs.iter().any(|x| x.def.charge < 0)
@@ -1502,6 +1506,20 @@ impl<'a> Parser<'a> {
         if lead.is_some_and(|l| l.len() == 1) {
             for (reps, q) in self.a_prefix_seq(p, end, true, None) {
                 if reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() < 2 || reps.iter().any(|r| !r.locants.is_empty()) {
+                    continue;
+                }
+                for &(ending, size, sat) in HW_ENDINGS {
+                    if self.lx.at(q, ending) {
+                        let pe = q + ending.len();
+                        out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, false));
+                    }
+                }
+            }
+        }
+        // `4,5-thiepanedione`: ヘテロ原子 1 つの単環の前の複数ロカントは接尾語のもの
+        if lead.is_some_and(|l| l.len() >= 2) {
+            for (reps, q) in self.a_prefix_seq(p, end, true, None) {
+                if reps.len() != 1 || reps[0].mult != 1 || !reps[0].locants.is_empty() {
                     continue;
                 }
                 for &(ending, size, sat) in HW_ENDINGS {

@@ -382,3 +382,9 @@ fn capitalised_class_words_and_hcl() {
 fn stacked_leading_stereo() {
     same("(E)-(S)-2-ethoxy-3-phenylpent-3-enoic acid", "C(=O)(O)[C@H](/C(=C/C)C1=CC=CC=C1)OCC");
 }
+
+#[test]
+fn hw_front_locants_and_bare_e_chain() {
+    same("4-thianone", "O=C1CCSCC1");
+    same("4,5-thiepanedione", "O=C1CCSCCC1=O");
+}
