@@ -98,7 +98,7 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
 ];
 
 const STEREO_DESCS: &[&str] = &[
-    "trans", "cis", "R*", "S*", "RS", "SR", "Ra", "Sa", "R", "S", "E", "Z", "r", "s", "M", "P",
+    "trans", "cis", "R*", "S*", "r*", "s*", "RS", "SR", "Ra", "Sa", "R", "S", "E", "Z", "r", "s", "M", "P",
     // ステロイドの環の面 (`(3beta,5alpha)`)
     "alpha", "beta", "xi",
 ];

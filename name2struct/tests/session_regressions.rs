@@ -483,3 +483,11 @@ fn cycloalkanoyl_and_bracketed_benzoquinone() {
     same("2-methylcyclohexanoyl chloride", "CC1CCCCC1C(=O)Cl");
     same("4,5-Di-morpholin-4-yl-[1,2]benzoquinone", "C1(C(C=C(C(=C1)N1CCOCC1)N1CCOCC1)=O)=O");
 }
+
+#[test]
+fn furazane_mesitol_sulfolane_rel_lower() {
+    same("3,4-Dimethoxyfurazane", "O1N=C(C(=N1)OC)OC");
+    same("mesitol", "Cc1cc(C)c(O)c(C)c1");
+    same("3-methylsulfolane", "CC1CCS(=O)(=O)C1");
+    same("(1r*,3s*)-3-(Biphenyl-4-yloxy)-cyclohexanol", "[C@@H]1(C[C@H](CCC1)OC1=CC=C(C=C1)C1=CC=CC=C1)O");
+}
