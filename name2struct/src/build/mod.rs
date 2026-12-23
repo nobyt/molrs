@@ -2880,6 +2880,43 @@ fn indicated_h_to_ring_prefix(s: &SubstAst) -> Option<SubstAst> {
     Some(m)
 }
 
+/// `(1-phenylmethyl-1H-imidazol-4-ylmethyl)`: 1 炭素の基 (methyl) の母体には 1 のロカントは要らない。
+/// 1 の付いた接頭語はハイフンで続く環の基のもの (1-(phenylmethyl)-1H-imidazol-4-yl)
+fn methyl_one_into_ring(s: &SubstAst) -> Option<SubstAst> {
+    if !matches!(s.parent.kind, ParentKind::Chain(1)) || !s.is_substituent() || s.prefixes.len() < 2 {
+        return None;
+    }
+    let (last, run) = s.prefixes.split_last()?;
+    let PrefixBody::Subst(r) = &last.body else { return None };
+    let ring = matches!(r.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::BenzoHw { .. });
+    // (`1-chlorocyclopropyl-(1,2,4-triazol-1-yl)-methyl` の括弧の環は別の基)
+    if !ring || !last.locants.is_empty() || last.mult != 1 || r.span.start != last.span.start {
+        return None;
+    }
+    // 1 の付いた接頭語から始まり、ハイフンなしで続く連なり (`1-phenyl` + `methyl`) の後にハイフンと環
+    let p0 = &run[0];
+    if p0.locants.len() != 1 || p0.locants[0].text != "1" || p0.mult != 1 {
+        return None;
+    }
+    if !run.windows(2).all(|w| w[0].span.end == w[1].span.start && w[1].locants.is_empty()) || !run.iter().all(|p| matches!(p.body, PrefixBody::Subst(_))) {
+        return None;
+    }
+    let end = run.last()?.span.end;
+    if last.span.start != end + 1 {
+        return None;
+    }
+    let mut r2 = (**r).clone();
+    for (k, p) in run.iter().enumerate() {
+        r2.prefixes.insert(k, p.clone());
+    }
+    let mut q = last.clone();
+    q.span = p0.span.start..last.span.end;
+    q.body = PrefixBody::Subst(Box::new(r2));
+    let mut out = s.clone();
+    out.prefixes = vec![q];
+    Some(out)
+}
+
 /// `N-ethyl-2-methyl-N-nitrosoallylamine`: amine を母体にした旧形式で、数字のロカントの接頭語は
 /// N の接頭語を挟んでいても母体の直前の基 (allyl) のもの
 fn amine_numbered_prefixes(s: &SubstAst) -> Option<SubstAst> {
@@ -2929,6 +2966,14 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     if let Some(m) = amine_numbered_prefixes(s) {
         return build_subst(&m, ctx);
+    }
+    if let Some(m) = methyl_one_into_ring(s) {
+        let mark = (ctx.features.len(), ctx.warnings.len());
+        if let Ok(f) = build_subst(&m, ctx) {
+            return Ok(f);
+        }
+        ctx.features.truncate(mark.0);
+        ctx.warnings.truncate(mark.1);
     }
     let variants = regroup_variants(s);
     if variants.is_empty() {

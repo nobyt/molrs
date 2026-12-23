@@ -467,3 +467,8 @@ fn amate_mid_ez_cyclohept_paren() {
 fn cas_greek_locant_stereo() {
     same("Benzenemethanol, alpha-methyl-, (alphaR)-", "C[C@@H](O)C1=CC=CC=C1");
 }
+
+#[test]
+fn methyl_parent_one_locant_goes_to_ring() {
+    same("(1-phenylmethyl-1H-imidazol-4-ylmethyl)amine", "NCC=1N=CN(C1)CC1=CC=CC=C1");
+}
