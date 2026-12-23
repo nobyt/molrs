@@ -6089,10 +6089,13 @@ fn dihydrogen_phosphite(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let Some(w) = lo.strip_suffix(" dihydrogen phosphite") else { return n };
+    // `(2,2-dimethyl-3-phenoxypropyl) dihydrogen phosphite`: 語全体の括弧
+    let (a, z) = if w.starts_with('(') && w.ends_with(')') && match_close(w, 0) == Some(w.len() - 1) { (1, w.len() - 1) } else { (0, w.len()) };
+    let w = &w[a..z];
     if w.contains(' ') || !w.ends_with("yl") || w.ends_with("diyl") {
         return n;
     }
-    let pieces = [Piece::Lit("dihydroxy(", 0), Piece::Src(0..w.len()), Piece::Lit("oxy)phosphane", w.len())];
+    let pieces = [Piece::Lit("dihydroxy(", 0), Piece::Src(a..z), Piece::Lit("oxy)phosphane", z)];
     assemble(&n, &pieces)
 }
 

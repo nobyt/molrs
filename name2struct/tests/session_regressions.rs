@@ -410,3 +410,9 @@ fn glued_cycloalkyl_locant_and_cas_bracket_methyl() {
     same("Tetrazol-5-amine, 1-(2-methyl-1-naphthyl)methyl-", "CC1=C(C2=CC=CC=C2C=C1)CN1N=NN=C1N");
     same("1,1'-[3-(2-cyclopentylpropyl)-1,5-pentanediyl]bis-cyclohexane", "C1(CCCCC1)CCC(CCC1CCCCC1)CC(C)C1CCCC1");
 }
+
+#[test]
+fn bracketed_acyl_methylamino_and_bracketed_phosphite() {
+    same("2-[(chloroacetyl)methylamino]ethanol", "ClCC(=O)N(CCO)C");
+    same("(2,2-Dimethyl-3-phenoxypropyl) dihydrogen phosphite", "P(O)(O)OCC(COC1=CC=CC=C1)(C)C");
+}

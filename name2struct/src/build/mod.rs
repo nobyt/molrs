@@ -3332,8 +3332,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             continue;
         }
         // `2-(acetylmethylamino)`, `(benzoylmethylamino)`: アシルを methyl に入れ子にしない (N-アシル-N-メチル。OPSIN と同じ)
-        let acyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl)) && x.prefixes.is_empty());
-        if n_carrier && c == ps.len() - 1 && !bracketed && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && acyl(&ps[c - 1]) && plain_chain(&ps[c]) {
+        // (`[[2-(5-aminotetrazol-1-yl)acetyl]methylamino]`: 括弧のアシルも N に。OPSIN と同じ)
+        let acyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl)) && (bracketed || x.prefixes.is_empty()));
+        if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && acyl(&ps[c - 1]) && plain_chain(&ps[c]) {
             continue;
         }
         // `N,N-dimethylmethoxyacetamide`: 元素のロカント (N, O, S) の付いた接頭語は、その元素を持たない
