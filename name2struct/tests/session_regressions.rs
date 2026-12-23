@@ -491,3 +491,12 @@ fn furazane_mesitol_sulfolane_rel_lower() {
     same("3-methylsulfolane", "CC1CCS(=O)(=O)C1");
     same("(1r*,3s*)-3-(Biphenyl-4-yloxy)-cyclohexanol", "[C@@H]1(C[C@H](CCC1)OC1=CC=C(C=C1)C1=CC=CC=C1)O");
 }
+
+#[test]
+fn hydrazine_n_locants_imino_linker_mono_unit() {
+    same("N-methyl-N'-phenylhydrazine", "CNNC1=CC=CC=C1");
+    same("N'-hydrazinylbenzenecarboximidamide", "NNN=C(N)C1=CC=CC=C1");
+    same("Ethanethiol, 2,2'-[1,3-propanediylbis(methylimino)]bis-", "C(CN(C)CCCN(C)CCS)S");
+    same("Silane, 1,1'-(1,2-ethanediyl)bis(1,1-dichloro-1-methyl-", "C[Si](Cl)(Cl)CC[Si](C)(Cl)Cl");
+    same("N-(4-cyclohexylphenyl)-S-methyl-isothiourea", "CSC(=N)NC1=CC=C(C=C1)C1CCCCC1");
+}

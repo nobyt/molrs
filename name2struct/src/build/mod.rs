@@ -3227,6 +3227,12 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let u = build_subst(unit, ctx);
     IN_MULT_UNIT.with(|c| c.set(prev));
     let mut u = u?;
+    // `propane-1,3-diylbis(methylimino)`: 置換された imino (=N-CH3 の二重の結合点) は、
+    // 中心への単結合と外への単結合の 2 つの結合点
+    if unit_locants.is_empty() && !unit.prefixes.is_empty() && matches!(u.attach.as_slice(), [(_, 2)]) && matches!(&unit.parent.kind, ParentKind::Group(g) if g.names[0] == "imino") {
+        let a = u.attach[0].0;
+        u.attach = vec![(a, 1), (a, 1)];
+    }
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
     let first_attach = (unit_locants.is_empty() && u.attach.len() >= 2 && u.attach.iter().all(|x| x.1 == 1)).then(|| u.attach.remove(0).0);
     let mut f = Frag { next_scope: 1, ..Default::default() };
@@ -3260,7 +3266,14 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     } else {
         // `1,3-(...)bis(thiourea)`: プライムのないロカントが写しの数だけあれば、k 番目は k 番目の写しのもの
         let unprimed = unit_locants.len() == maps.len() && unit_locants.iter().all(|l| !l.text.contains('\''));
-        for (k, l) in unit_locants.iter().enumerate() {
+        // `1,1'-(ethane-1,2-diyl)bis(1,1-dichloro-1-methylsilane)`: 単核の母体 (silane) の 1, 1' は各写しのその原子
+        let mono: Vec<usize> = (0..u.atoms.len()).filter(|&a| u.atoms[a].scope == 0 && u.atoms[a].label.is_empty()).collect();
+        let mono_one = mono.len() == 1 && u.atoms.iter().filter(|a| a.scope == 0).count() == 1 && unit_locants.len() == maps.len();
+        let mono_hit = mono_one && unit_locants.iter().enumerate().all(|(k, l)| l.text == format!("1{}", "'".repeat(k)));
+        if mono_hit {
+            pos.extend(maps.iter().map(|m| m[mono[0]]));
+        }
+        for (k, l) in unit_locants.iter().enumerate().filter(|_| !mono_hit) {
             match atom_at(&u, l) {
                 Ok(a) if unprimed && k > 0 && maps[0].get(a).is_some_and(|&a0| atom_at(&f, l).ok() == Some(a0)) => pos.push(maps[k][a]),
                 _ => pos.push(atom_at(&f, l)?),

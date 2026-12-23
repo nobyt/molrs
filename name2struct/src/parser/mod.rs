@@ -2410,7 +2410,8 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
         .map(|pre| match &pre.body {
             PrefixBody::Subst(x) => {
                 let own = pre.locants.is_empty()
-                    && src.as_bytes().get(pre.span.start).is_some_and(|c| c.is_ascii_digit())
+                    // (`N'-hydrazinylbenzenecarboximidamide`: N' は外側の母体のもの)
+                    && src.as_bytes().get(pre.span.start).is_some_and(|c| c.is_ascii_digit() || *c == b'N' && matches!(&x.parent.kind, ParentKind::Ring(d) if d.name == "hydrazine"))
                     && x.span.start == pre.span.start
                     // `2,3-dihydroindol-1-yl` の hydro は内側の環のもの
                     && !matches!(x.prefixes.first().map(|h| &h.body), Some(PrefixBody::Hydro))

@@ -235,6 +235,8 @@ pub static RINGS: &[RingDef] = &[
     r("diplumbathiane", "diplumbathian", "[Pb]S[Pb]", "1 2 3", ALL),
     r("diplumbaselenane", "diplumbaselenan", "[Pb][Se][Pb]", "1 2 3", ALL),
     r("hydrazine", "hydrazin", "NN", "1 2", ALL),
+    // `N'-acetyl-N-phenylhydrazine`, `N'-(...)hydrazinecarbodithioic acid`
+    r("hydrazine", "hydrazin", "NN", "N N'", ALL),
     r("triazane", "triazan", "NNN", "1 2 3", ALL),
     r("triazene", "triazen", "N=NN", "1 2 3", ALL),
     RingDef { allow_suffix: false, ..r("boronic acid", "boronic acid", "B(O)O", "1 - -", ALL) },
@@ -497,6 +499,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("isourea", "isourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "N - N' S", sets::NOT_PIN) },
     // 慣用名 (CAS の索引名・業者名)
     // ferrocene: PubChem・OPSIN と同じくイオンの成分で持つ (シクロペンタジエニド 2 つ + Fe2+)
     RingDef { allow_suffix: true, ..r("ferrocene", "ferrocen", "[CH-]1C=CC=C1.[CH-]2C=CC=C2.[Fe+2]", "1 2 3 4 5 1' 2' 3' 4' 5' -", sets::TRADITIONAL) },
