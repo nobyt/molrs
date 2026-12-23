@@ -298,3 +298,12 @@ fn benzhydryl_amyl_methylene_labels_thenyl_silanediol_cas_1_acetate() {
     same("1-(5-Hydroxy-2-phenylpentan-2-yl)oxysilylbut-2-en-1-one", "CC=CC(=O)[SiH2]OC(C)(CCCO)C1=CC=CC=C1");
     same("Cyclohexanol, 1-acetate", "CC(=O)OC1CCCCC1");
 }
+
+#[test]
+fn multiplied_methanone_charged_ring_group_alcohol_ester_word() {
+    same("(1,4-phenylene)bis(phenylmethanone)", "O=C(C1=CC=CC=C1)C1=CC=C(C=C1)C(=O)C1=CC=CC=C1");
+    same("4-(1,3-thiazol-3-ium-3-ylmethyl)aniline", "NC1=CC=C(C=C1)C[N+]1=CSC=C1");
+    same("4-Hydroxybenzyl alcohol 2-naphthoate", "C1=C(C=CC2=CC=CC=C12)C(=O)OCC1=CC=C(C=C1)O");
+    same("Phenethyl alcohol, m-chloro-, acetate", "CC(=O)OCCC1=CC(=CC=C1)Cl");
+    same("Silanol, 1,1,1-triethyl-, 1-acetate", "CC(=O)O[Si](CC)(CC)CC");
+}

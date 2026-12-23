@@ -224,6 +224,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
+    n = alcohol_ester_word(n);
     n = bare_fusion_hetero_locants(n);
     // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
     n = ethylene_parent(n);
@@ -4789,6 +4790,28 @@ fn misc_spellings(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, hits)
+}
+
+/// `4-hydroxybenzyl alcohol 2-naphthoate`, `3-chloro-phenethyl alcohol acetate`: アルコールの後の有機酸の
+/// 陰イオンの語はエステル (`4-hydroxybenzyl 2-naphthoate`)。塩基 (アミン) のある名前・無機酸は塩のまま
+fn alcohol_ester_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.rfind(" alcohol ") else { return n };
+    let w = &lo[k + " alcohol ".len()..];
+    // (`phthalate` などの二酸は半エステルのことがあるので対象外)
+    if w.contains(' ') || !w.ends_with("ate") || w.starts_with("di") || w.starts_with("tri") || ["phthalate", "succinate", "maleate", "fumarate", "oxalate", "malonate", "tartrate", "citrate", "glutarate", "adipate"].iter().any(|x| w.ends_with(x)) {
+        return n;
+    }
+    const INORGANIC: &[&str] = &["sulfate", "bisulfate", "nitrate", "phosphate", "perchlorate", "carbonate", "borate", "chlorate", "silicate"];
+    if INORGANIC.iter().any(|x| w.ends_with(x)) {
+        return n;
+    }
+    let head = &lo[..k];
+    if ["amin", "amido", "pyrid", "piperid", "piperazin", "morpholin", "imidazol", "quinol", "pyrrolid", "azan", "guanid"].iter().any(|x| head.contains(x)) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k, k + " alcohol".len(), String::new())])
 }
 
 /// `methylmagnesium bromide` → `bromo(methyl)magnesium` (Grignard 試薬: ハロゲンも Mg に)。

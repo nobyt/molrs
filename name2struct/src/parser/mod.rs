@@ -890,7 +890,12 @@ impl<'a> Parser<'a> {
                             continue;
                         }
                         for (sufs, p3) in self.suffixes(q, end) {
-                            let [suf] = sufs.as_slice() else { continue };
+                            // `1,3-thiazol-3-ium-3-ylmethyl`: 電荷の接尾語の後の基
+                            let suf = match sufs.as_slice() {
+                                [suf] => suf,
+                                [ch, suf] if ch.def.charge != 0 && ch.def.attach_order.is_none() && ring_kind(&parent.kind) => suf,
+                                _ => continue,
+                            };
                             // (`2-azaspiro[3.3]heptan-6-ylidene(phenyl)methyl`: ロカントを骨格置換が使えば ylidene も)
                             let order_ok = suf.def.attach_order == Some(1) || consumed && suf.def.attach_order == Some(2);
                             if !order_ok || p3 >= end || (!consumed && !unsat_chain && !suf.locants.is_empty()) {

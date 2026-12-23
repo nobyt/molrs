@@ -1887,7 +1887,7 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             // 接尾語の原子 (silanamine の N、`1,1-dimethylsilanediol` の O) があるときだけ。`1-iodosulfanyl` の 1 は環のもの
             let suffixed = f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))
                 // (silyl などの基 (結合点のあるもの) では使わない: `1-(...)oxysilylbut-2-en-1-one` の 1 は butenone の)
-                || matches!(f.atoms[i].elem.as_str(), "Si" | "Ge" | "Sn") && f.attach.is_empty();
+                || matches!(f.atoms[i].elem.as_str(), "Si" | "Ge" | "Sn") && (f.attach.is_empty() || SI_GROUP_ONE.with(|c| c.get()));
             (it.next().is_none() && suffixed).then_some(i)
         })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
@@ -1944,6 +1944,10 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
 thread_local! {
     /// 末端の bare な sulfonyl/sulfinyl/carbonyl を =X として読む (ほかの読みが全部だめなときの再試行)。
     pub static BARE_LINKER_YLIDENE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 乗法命名の単位を組み立てている最中 (`...diyl)bis(phenylmethanone)` の methanone は単位の結合点で 2 つ目の置換基を得る)
+    static IN_MULT_UNIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// いま組み立てている置換の名前に `1,1,1-` のような 1 だけのロカントの並びがある
+    static SI_GROUP_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// scope 0 の原子からの距離がいちばん小さい候補 (ただ 1 つのときだけ)。
@@ -3131,7 +3135,10 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     if pts.len() != count as usize {
         return Err(BuildError::Semantic(format!("linker has {} attachment points for {count} units", pts.len())));
     }
-    let mut u = build_subst(unit, ctx)?;
+    let prev = IN_MULT_UNIT.with(|c| c.replace(true));
+    let u = build_subst(unit, ctx);
+    IN_MULT_UNIT.with(|c| c.set(prev));
+    let mut u = u?;
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
     let first_attach = (unit_locants.is_empty() && u.attach.len() >= 2 && u.attach.iter().all(|x| x.1 == 1)).then(|| u.attach.remove(0).0);
     let mut f = Frag { next_scope: 1, ..Default::default() };
@@ -3561,6 +3568,15 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
 }
 
 fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
+    // CAS `1,1,1-triethylsilyl`: 単核の基の原子を 1 と書く (ロカント 1 を複数並べたときだけ)
+    let ones = s.prefixes.iter().any(|p| p.locants.len() >= 2 && p.locants.iter().all(|l| l.text == "1"));
+    let prev = SI_GROUP_ONE.with(|c| c.replace(ones));
+    let r = build_subst_plain_inner(s, ctx);
+    SI_GROUP_ONE.with(|c| c.set(prev));
+    r
+}
+
+fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 基 (`benzyl`) は結合点を持っているので、結合点を作る接尾語 (`sulfonyl`) は付かない
     if matches!(s.parent.kind, ParentKind::Group(_)) && s.suffixes.iter().any(|x| x.def.attach_order.is_some()) {
         return Err(BuildError::Semantic("group with a substituent suffix".into()));
@@ -4468,7 +4484,7 @@ fn build_subst_plain(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // `(4-chlorophenyl)phenylmethanone`: methanone は置換基 2 つ (1 つなら -al の名前になる)
-    if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && suffixes.iter().any(|x| x.def.names.contains(&"one")) {
+    if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && !IN_MULT_UNIT.with(|c| c.get()) && suffixes.iter().any(|x| x.def.names.contains(&"one")) {
         if let Some(c) = f.find_label("1") {
             if f.free_valence(c) > 0 {
                 return Err(BuildError::Semantic("methanone with one substituent".into()));
