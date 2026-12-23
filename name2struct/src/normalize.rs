@@ -268,6 +268,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bracket_assembly_diyl(n);
     n = stacked_stereo(n);
     n = bis_hyphen_word(n);
+    n = cas_bracket_then_yl(n);
     n
 }
 
@@ -597,10 +598,49 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
 
 /// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
 /// ロカント文字、`1h-indole` の指示水素。
+/// CAS の転置後の `1-(2-methyl-1-naphthyl)methylTetrazol-5-amine` → `1-[(2-methyl-1-naphthyl)methyl]Tetrazol-5-amine`
+fn cas_bracket_then_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if i < 2 || b[i] != b'(' || b[i - 1] != b'-' || !b[i - 2].is_ascii_digit() {
+            continue;
+        }
+        if i >= 3 && !matches!(b[i - 3], b'(' | b'[' | b',' | b'-' | b' ') && !b[i - 3].is_ascii_digit() {
+            continue;
+        }
+        let mut d = 0i32;
+        let mut close = None;
+        for (j, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' => d += 1,
+                b')' | b']' => {
+                    d -= 1;
+                    if d == 0 {
+                        close = Some(j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(c) = close else { continue };
+        let w = b[c + 1..].iter().take_while(|x| x.is_ascii_lowercase()).count();
+        let e = c + 1 + w;
+        let word = &t[c + 1..e];
+        if !["methyl", "ethyl", "propyl", "butyl", "carbonyl", "sulfonyl", "oxy", "thio", "amino"].contains(&word) || !b.get(e).is_some_and(|x| x.is_ascii_uppercase()) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
+        return cas_bracket_then_yl(assemble(&n, &pieces));
+    }
+    n
+}
+
 /// 乗法命名の `1,1'-(1,4-phenylene)bis-ethanone` → `bis(ethanone)` (語の終わりまでが単位)
 fn bis_hyphen_word(n: Normalized) -> Normalized {
     let t = n.text.clone();
-    for m in [")bis-", ")tris-"] {
+    for m in [")bis-", ")tris-", "]bis-", "]tris-"] {
         let Some(i) = t.find(m) else { continue };
         let s = i + m.len();
         let e = t[s..].find(' ').map_or(t.len(), |x| x + s);

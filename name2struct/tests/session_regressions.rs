@@ -403,3 +403,10 @@ fn cyclosiloxane_numbering_tert_octyl() {
     same("2,2,4,4,6,6-hexamethylcyclotrisiloxane", "C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O1");
     same("4-tert-octylphenol", "OC1=CC=C(C=C1)C(C)(C)CC(C)(C)C");
 }
+
+#[test]
+fn glued_cycloalkyl_locant_and_cas_bracket_methyl() {
+    same("1,1'-[3-(2-cyclopentylpropyl)pentane-1,5-diyl]dibenzene", "C1(=CC=CC=C1)CCC(CCC1=CC=CC=C1)CC(C)C1CCCC1");
+    same("Tetrazol-5-amine, 1-(2-methyl-1-naphthyl)methyl-", "CC1=C(C2=CC=CC=C2C=C1)CN1N=NN=C1N");
+    same("1,1'-[3-(2-cyclopentylpropyl)-1,5-pentanediyl]bis-cyclohexane", "C1(CCCCC1)CCC(CCC1CCCCC1)CC(C)C1CCCC1");
+}

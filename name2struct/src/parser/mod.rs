@@ -889,6 +889,10 @@ impl<'a> Parser<'a> {
                         if !ring_kind(&parent.kind) && !unsat_chain && !cas_unsat {
                             continue;
                         }
+                        // `2-cyclopentylpropyl`: 飽和の単環の基に結合位置のロカントは要らない
+                        if !consumed && matches!(parent.kind, ParentKind::Cycle(_)) && parent.unsat.is_empty() && parent.replacements.is_empty() {
+                            continue;
+                        }
                         for (sufs, p3) in self.suffixes(q, end) {
                             // `1,3-thiazol-3-ium-3-ylmethyl`: 電荷の接尾語の後の基
                             let suf = match sufs.as_slice() {
