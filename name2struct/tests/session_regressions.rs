@@ -288,3 +288,13 @@ fn ratio_in_name_order_hemihydrate_and_trivial_names() {
     same("spermine", "NCCCNCCCCNCCCN");
     same("maleimide", "C1(C=CC(N1)=O)=O");
 }
+
+#[test]
+fn benzhydryl_amyl_methylene_labels_thenyl_silanediol_cas_1_acetate() {
+    same("2,3,4,5,6-Pentafluorobenzhydryl alcohol", "OC(C1=C(C(=C(C(=C1F)F)F)F)F)C1=CC=CC=C1");
+    same("Benzyl 5-Bromoamyl Ether", "O(CC1=CC=CC=C1)CCCCCBr");
+    same("5-chloro-2-thenylamine", "NCC1=CC=C(S1)Cl");
+    same("1,1-dimethylsilanediol", "C[Si](C)(O)O");
+    same("1-(5-Hydroxy-2-phenylpentan-2-yl)oxysilylbut-2-en-1-one", "CC=CC(=O)[SiH2]OC(C)(CCCO)C1=CC=CC=C1");
+    same("Cyclohexanol, 1-acetate", "CC(=O)OC1CCCCC1");
+}

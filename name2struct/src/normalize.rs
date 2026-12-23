@@ -1496,6 +1496,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tetralin-1-one", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("tetralin-2-one", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
         ("sulfamyl", "sulfamoyl", false, false, ""),
+        // thenyl は 2-thenyl (thiophen-2-ylmethyl)
+        ("2-thenyl", "thenyl", false, false, ""),
+        ("3-thenyl", "thiophen-3-ylmethyl", false, false, ""),
         ("carbobenzyloxy", "benzyloxycarbonyl", false, false, ""),
         ("carbobenzoxy", "benzyloxycarbonyl", false, false, ""),
         ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),
@@ -4891,6 +4894,11 @@ fn ol_locant_ester(n: Normalized) -> Normalized {
     }
     let want = format!("-{loc}-ol");
     if !head.ends_with(&want) {
+        // CAS `Cyclohexanol, 3,3,5-trimethyl-, 1-acetate` → `...cyclohexan-1-yl acetate`
+        if loc == "1" && head.ends_with("anol") {
+            let cut = sp - "ol".len();
+            return replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "-1-yl ".to_string())]);
+        }
         return n;
     }
     let cut = sp - "ol".len();

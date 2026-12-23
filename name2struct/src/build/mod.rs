@@ -1882,10 +1882,12 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             if t != "1" {
                 return None;
             }
-            let mut it = f.atoms.iter().enumerate().filter(|(_, a)| a.scope == 0 && (a.label.is_empty() || a.label == "-"));
+            let mut it = f.atoms.iter().enumerate().filter(|(_, a)| a.scope == 0 && (a.label.is_empty() || a.label == "-") && !matches!(a.elem.as_str(), "O" | "S"));
             let (i, _) = it.next()?;
-            // 接尾語の原子 (silanamine の N) があるときだけ。`1-iodosulfanyl` の 1 は環のもの
-            let suffixed = f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'));
+            // 接尾語の原子 (silanamine の N、`1,1-dimethylsilanediol` の O) があるときだけ。`1-iodosulfanyl` の 1 は環のもの
+            let suffixed = f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))
+                // (silyl などの基 (結合点のあるもの) では使わない: `1-(...)oxysilylbut-2-en-1-one` の 1 は butenone の)
+                || matches!(f.atoms[i].elem.as_str(), "Si" | "Ge" | "Sn") && f.attach.is_empty();
             (it.next().is_none() && suffixed).then_some(i)
         })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
