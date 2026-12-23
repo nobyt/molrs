@@ -477,3 +477,9 @@ fn methyl_parent_one_locant_goes_to_ring() {
 fn glued_ester_several_brackets() {
     same("Methyl(5,6,7,8-tetrahydro-2-naphthyloxy){p-[3-(p-chlorophenoxy)propoxy]phenyl}acetate", "C(C(=O)OC)(OC1=CC=2CCCCC2C=C1)C1=CC=C(C=C1)OCCCOC1=CC=C(C=C1)Cl");
 }
+
+#[test]
+fn cycloalkanoyl_and_bracketed_benzoquinone() {
+    same("2-methylcyclohexanoyl chloride", "CC1CCCCC1C(=O)Cl");
+    same("4,5-Di-morpholin-4-yl-[1,2]benzoquinone", "C1(C(C=C(C(=C1)N1CCOCC1)N1CCOCC1)=O)=O");
+}

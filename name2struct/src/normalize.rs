@@ -271,6 +271,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_bracket_then_yl(n);
     n = metal_parent_halide(n);
     n = locant_then_biphenylyl(n);
+    n = cycloalkanoyl(n);
     n = mid_bracket_ez(n);
     n
 }
@@ -636,6 +637,19 @@ fn cas_bracket_then_yl(n: Normalized) -> Normalized {
         }
         let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
         return cas_bracket_then_yl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)
+fn cycloalkanoyl(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for stem in ["cyclopropan", "cyclobutan", "cyclopentan", "cyclohexan", "cycloheptan", "cyclooctan"] {
+        let pat = format!("{stem}oyl");
+        if let Some(i) = lo.find(&pat) {
+            let j = i + stem.len();
+            return cycloalkanoyl(assemble(&n, &[Piece::Src(0..j), Piece::Lit("ecarbon", j), Piece::Src(j + 1..n.text.len())]));
+        }
     }
     n
 }
@@ -1341,6 +1355,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("1,2-naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
         ("1,4-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
         ("p-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("[1,2]benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("[1,4]benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
         ("1,2-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
         ("o-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
         ("uracil", "pyrimidine-2,4(1H,3H)-dione", false, false, ""),
