@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
     n = class_word_case(n);
+    n = stacked_stereo(n);
     n = comma_hydrate(n);
     n = strip_solvate(n);
     n = lambda_missing_digit(n);
@@ -594,6 +595,25 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
 
 /// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
 /// ロカント文字、`1h-indole` の指示水素。
+/// 名前の先頭で続く立体記述子 `(E)-(S)-ethyl ...` → `(E,S)-ethyl ...`
+fn stacked_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let is_desc = |x: &str| !x.is_empty() && x.split(',').all(|d| {
+        let d = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*")
+    });
+    if !t.starts_with('(') {
+        return n;
+    }
+    let Some(c1) = t.find(")-(") else { return n };
+    let Some(c2) = t[c1 + 3..].find(")-").map(|x| x + c1 + 3) else { return n };
+    if !is_desc(&t[1..c1]) || !is_desc(&t[c1 + 3..c2]) {
+        return n;
+    }
+    let pieces = [Piece::Src(0..c1), Piece::Lit(",", c1), Piece::Src(c1 + 3..t.len())];
+    stacked_stereo(assemble(&n, &pieces))
+}
+
 /// 2 語目以降の大文字の官能種類の語 `benzoic Acid Ethyl Ester` を小文字に。末尾の `HCl`, `2HCl`, `HBr` は塩の語に。
 fn class_word_case(n: Normalized) -> Normalized {
     const WORDS: &[&str] = &[

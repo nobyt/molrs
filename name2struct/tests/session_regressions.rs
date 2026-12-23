@@ -377,3 +377,8 @@ fn capitalised_class_words_and_hcl() {
     same("pyridine 2HCl", "Cl.Cl.C1=CC=NC=C1");
     same("Benzyl Alcohol", "OCC1=CC=CC=C1");
 }
+
+#[test]
+fn stacked_leading_stereo() {
+    same("(E)-(S)-2-ethoxy-3-phenylpent-3-enoic acid", "C(=O)(O)[C@H](/C(=C/C)C1=CC=CC=C1)OCC");
+}
