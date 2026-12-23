@@ -4545,6 +4545,18 @@ fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
             continue;
         }
         let mut cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+        // `3-iodo(13C)benzonitrile`, `(14C)benzaldehyde`, `(14C)benzamide`: 1 つだけの炭素の同位体は
+        // 芳香環に付いた特性基の炭素 (C#N, C=O)
+        if el == "C" && *count == 1 {
+            let characteristic = |a: usize| {
+                !f.atoms[a].mancude
+                    && f.neighbors(a).into_iter().any(|b| f.atoms[b].mancude)
+                    && f.neighbors(a).into_iter().any(|b| matches!(f.atoms[b].elem.as_str(), "O" | "N") && f.bond_order(a, b) >= 2)
+            };
+            if let Some(&a) = cands.iter().find(|&&a| characteristic(a)) {
+                cands = vec![a];
+            }
+        }
         if cands.is_empty() {
             cands = (0..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
         }

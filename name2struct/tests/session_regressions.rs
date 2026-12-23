@@ -307,3 +307,13 @@ fn multiplied_methanone_charged_ring_group_alcohol_ester_word() {
     same("Phenethyl alcohol, m-chloro-, acetate", "CC(=O)OCCC1=CC(=CC=C1)Cl");
     same("Silanol, 1,1,1-triethyl-, 1-acetate", "CC(=O)O[Si](CC)(CC)CC");
 }
+
+#[test]
+fn isotope_on_characteristic_carbon_and_nested_aminoacyl_stereo() {
+    same("3-iodo(13C)benzonitrile", "C1=CC(=CC(=C1)I)[13C]#N");
+    same("N-hexyl-4-methoxy(14C)benzamide", "CCCCCCN[14C](=O)C1=CC=C(C=C1)OC");
+    same("N-glycylglycine", "NCC(=O)NCC(=O)O");
+    same("N-[N-acetyl-L-alanyl]glycine", "CC(=O)N[C@@H](C)C(=O)NCC(=O)O");
+    same("Glycine, N-(1-(1-((phenylmethoxy)carbonyl)-L-prolyl)-L-prolyl)-", "C(=O)(O)CNC(=O)[C@@H]1CCCN1C(=O)[C@@H]1CCCN1C(=O)OCC1=CC=CC=C1");
+    same("Anisyl isovalerate", "CC(C)CC(=O)OCC1=CC=C(C=C1)OC");
+}

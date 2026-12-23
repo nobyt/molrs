@@ -1395,6 +1395,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("m-anisoyl", "(3-methoxybenzoyl)", false, false, ""),
         ("o-anisoyl", "(2-methoxybenzoyl)", false, false, ""),
         ("anisoyl", "(4-methoxybenzoyl)", false, false, ""),
+        // 位置のない anisyl は 4-methoxybenzyl (`Anisyl isovalerate`, `anisylidene`)。o-/m-/p- は上の行 (methoxyphenyl)
+        ("anisyl", "(4-methoxyphenyl)methyl", false, false, ""),
+        ("1-naphthoxy", "naphthalen-1-yloxy", false, false, ""),
+        ("2-naphthoxy", "naphthalen-2-yloxy", false, false, ""),
+        ("naphthoxy", "naphthalen-1-yloxy", false, false, ""),
         ("m-toluoyl", "(3-methylbenzoyl)", false, false, ""),
         ("o-toluoyl", "(2-methylbenzoyl)", false, false, ""),
         ("p-cumenyl", "(4-isopropylphenyl)", false, false, ""),
@@ -3674,6 +3679,11 @@ fn aa_desc(cfg: char, row: &(&str, &str, &str)) -> String {
     if d.is_empty() { String::new() } else { format!("({d})-") }
 }
 
+/// `(2S)-...` のような CIP の記述子で始まるか
+fn has_cip_head(r: &str) -> bool {
+    r.starts_with('(') && r.find(")-").is_some_and(|e| e > 1 && r[1..e].chars().all(|c| c.is_ascii_digit() || "RSEZ,'".contains(c)))
+}
+
 /// アミノ酸の母体に続かないアシル基 `1-L-alanylpiperidine`, `N-(D-prolyl)...`: D/L を CIP の記述子に
 /// (`1-[(2S)-alanyl]piperidine`)。ペプチド (`L-alanyl-L-alanine`) は `peptides` で済んでいる。
 fn aminoacyl_config(n: Normalized) -> Normalized {
@@ -3704,6 +3714,32 @@ fn aminoacyl_config(n: Normalized) -> Normalized {
         if d.is_empty() {
             i += 1;
             continue;
+        }
+        // `N-[N-acetyl-L-alanyl]glycine`, `N-[N-[(phenylmethoxy)carbonyl]-L-tyrosyl]`: 括弧の最後のアシル基なら
+        // 記述子は括弧の頭に (`N-[(2S)-N-acetylalanyl]`)
+        if matches!(b.get(end), Some(b')' | b']' | b'}')) && i > 0 && b[i - 1] == b'-' {
+            let mut depth = 0i32;
+            let mut bs = None;
+            for k in (0..i).rev() {
+                match b[k] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => {
+                        bs = Some(k + 1);
+                        break;
+                    }
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    b' ' | b';' if depth == 0 => break,
+                    _ => {}
+                }
+            }
+            if let Some(bs) = bs.filter(|&bs| bs < i - 1 && !t[bs..].starts_with('(') || bs < i - 1 && b[bs] == b'(' && !has_cip_head(&t[bs..])) {
+                let head = &t[bs..i - 1];
+                let glue = if head.ends_with(|c: char| c.is_ascii_digit() || c == '\'') { "-" } else { "" };
+                // 入れ子 (`N-(1-(1-(...)-L-prolyl)-L-prolyl)`) は 1 つずつ直す
+                let lit = format!("{d}{head}{glue}{}", &t[off..end]);
+                let pieces = [Piece::Src(0..bs), Piece::Lit(&lit, bs), Piece::Src(end..t.len())];
+                return aminoacyl_config(assemble(&n, &pieces));
+            }
         }
         // `N-(4-chloro-D-phenylalanyl)`, `3-methyl-L-valyl`: 前の置換接頭語 1 つ (括弧の頭から) も中に入れる
         let mut st = i;
@@ -3930,7 +3966,10 @@ fn peptides(n: Normalized) -> Normalized {
         }
         r.push_str(if yls.len() == 1 { outer } else { "N-[" });
         r.push_str(&yls[0].0);
-        r.push_str(&t[start..i]);
+        // `N-alanylglycine`: 先頭の N- は母体の N (外側の N-[ と同じ)
+        if &t[start..i] != "N-" {
+            r.push_str(&t[start..i]);
+        }
         r.push_str(&yls[0].1);
         r.push(']');
         for (_, y) in yls.iter().skip(1) {
