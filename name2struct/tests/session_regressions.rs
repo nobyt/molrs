@@ -388,3 +388,12 @@ fn hw_front_locants_and_bare_e_chain() {
     same("4-thianone", "O=C1CCSCC1");
     same("4,5-thiepanedione", "O=C1CCSCCC1=O");
 }
+
+#[test]
+fn spiro_conjunctive_bis_hyphen_cumin() {
+    same("spiro[4.5]decane-6-acetic acid", "OC(=O)CC1CCCCC11CCCC1");
+    same("bicyclo[2.2.1]heptane-2-methanol", "OCC1CC2CCC1C2");
+    same("1,1'-(1,4-phenylene)bis-ethanone", "CC(=O)C1=CC=C(C=C1)C(C)=O");
+    same("Cuminaldehyde", "CC(C)C1=CC=C(C=O)C=C1");
+    same("Mandelanilide", "OC(C(=O)NC1=CC=CC=C1)C1=CC=CC=C1");
+}

@@ -266,6 +266,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = bi_brackets(n);
     n = bracket_assembly_locants(n);
     n = bracket_assembly_diyl(n);
+    n = stacked_stereo(n);
+    n = bis_hyphen_word(n);
     n
 }
 
@@ -595,12 +597,29 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
 
 /// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
 /// ロカント文字、`1h-indole` の指示水素。
+/// 乗法命名の `1,1'-(1,4-phenylene)bis-ethanone` → `bis(ethanone)` (語の終わりまでが単位)
+fn bis_hyphen_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for m in [")bis-", ")tris-"] {
+        let Some(i) = t.find(m) else { continue };
+        let s = i + m.len();
+        let e = t[s..].find(' ').map_or(t.len(), |x| x + s);
+        let w = &t[s..e];
+        if w.len() < 4 || !w.bytes().all(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..s - 1), Piece::Lit("(", s - 1), Piece::Src(s..e), Piece::Lit(")", e), Piece::Src(e..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}
+
 /// 名前の先頭で続く立体記述子 `(E)-(S)-ethyl ...` → `(E,S)-ethyl ...`
 fn stacked_stereo(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let is_desc = |x: &str| !x.is_empty() && x.split(',').all(|d| {
         let d = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
-        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*")
+        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*" | "alpha" | "beta")
     });
     if !t.starts_with('(') {
         return n;
@@ -1590,6 +1609,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
         ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("cuminaldehyde", "4-(propan-2-yl)benzaldehyde", false, false, ""),
+        ("cuminic acid", "4-(propan-2-yl)benzoic acid", false, false, ""),
+        ("mandelanilide", "2-hydroxy-N,2-diphenylacetamide", false, false, ""),
         ("1-indanone", "2,3-dihydro-1H-inden-1-one", false, false, ""),
         ("2-indanone", "1,3-dihydro-2H-inden-2-one", false, false, ""),
         ("benzimidamide", "benzenecarboximidamide", false, false, ""),

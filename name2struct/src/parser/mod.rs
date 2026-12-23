@@ -1537,7 +1537,7 @@ impl<'a> Parser<'a> {
                 *pe < end
                     && par.spelling.is_none()
                     && matches!(par.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::BenzoHw { .. })
-                    || matches!(par.kind, ParentKind::Cycle(_)) && par.unsat.is_empty() && *pe < end
+                    || matches!(par.kind, ParentKind::Cycle(_) | ParentKind::Spiro(_) | ParentKind::Bicyclo(_)) && par.unsat.is_empty() && *pe < end
             })
             .cloned()
             .collect();
@@ -1546,7 +1546,7 @@ impl<'a> Parser<'a> {
             if self.lx.byte(pe) == Some(b'e') {
                 starts.push((vec![], pe + 1));
             }
-            if matches!(ring.kind, ParentKind::Cycle(_)) {
+            if matches!(ring.kind, ParentKind::Cycle(_) | ParentKind::Spiro(_) | ParentKind::Bicyclo(_)) {
                 // `cyclohexanemethanol`: 骨格 cyclohex + an + e
                 starts.clear();
                 for t in ["ane", "an"] {
