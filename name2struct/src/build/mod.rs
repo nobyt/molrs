@@ -3472,6 +3472,17 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 ok = false;
             }
         }
+        // `1-oxo-1-phenylmethoxypropan-2-yl`: 1 炭素の carrier (methoxy, methyl) の中の 1 は意味がない。
+        // ロカントを内側に残す読みは作らない (1-(phenylmethoxy))
+        for w in 0..sites.len() {
+            let (k, mode) = choices[w][idx[w]];
+            let c = sites[w].0;
+            let one_c = matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && (matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "methoxy" | "methyl" | "methylthio" | "methylsulfanyl"))
+                || matches!(x.parent.kind, ParentKind::Chain(1)) && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]));
+            if k > 0 && mode == 0 && one_c && ps[c].locants.is_empty() && !ps[c - k].locants.is_empty() && ps[c - k].locants.iter().all(|l| l.text == "1") {
+                ok = false;
+            }
+        }
         if ok {
             let mut np: Vec<PrefixAst> = Vec::new();
             let mut i = 0;

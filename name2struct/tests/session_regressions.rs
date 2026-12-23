@@ -416,3 +416,8 @@ fn bracketed_acyl_methylamino_and_bracketed_phosphite() {
     same("2-[(chloroacetyl)methylamino]ethanol", "ClCC(=O)N(CCO)C");
     same("(2,2-Dimethyl-3-phenoxypropyl) dihydrogen phosphite", "P(O)(O)OCC(COC1=CC=CC=C1)(C)C");
 }
+
+#[test]
+fn one_carbon_carrier_inner_locant() {
+    same("2-[(1-oxo-1-phenylmethoxypropan-2-yl)amino]acetic acid", "O=C(C(C)NCC(=O)O)OCC1=CC=CC=C1");
+}
