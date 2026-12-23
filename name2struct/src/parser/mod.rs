@@ -2393,10 +2393,13 @@ fn inner_front_locants(src: &str, s: &SubstAst) -> usize {
 
 /// `thioxanthene-9-propylamine` を thio + xanthene... と読む数 (ロカントのない thio が次の接頭語に続けて書かれる)。
 fn glued_thio(s: &SubstAst) -> usize {
-    s.prefixes
+    // 入れ子の接頭語の中も数える (`(4-thiomorpholinylmethyl)benzene`)
+    let inner: usize = s.prefixes.iter().map(|p| if let PrefixBody::Subst(x) = &p.body { glued_thio(x) } else { 0 }).sum();
+    inner + s.prefixes
         .windows(2)
         .filter(|w| {
-            w[0].locants.is_empty()
+            // (`4-thiomorpholinylmethyl`: ロカント付きでも 4-thio + morpholinyl より thiomorpholinyl)
+            (w[0].locants.is_empty() || w[0].locants.len() == 1 && matches!(&w[1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Ring(_))))
                 && w[0].mult == 1
                 && w[0].span.end == w[1].span.start
                 && matches!(&w[0].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "thio" | "seleno")))

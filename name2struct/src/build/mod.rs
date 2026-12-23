@@ -476,6 +476,11 @@ fn balance(pieces: &mut [Piece], ctx: &mut Ctx) {
         // `...piperazinium dichloride`: 個数の書かれていない側をそろえる
         let (fixed, free) = if pieces[ans[0]].explicit { (ans[0], cats[0]) } else { (cats[0], ans[0]) };
         let q = pieces[fixed].comp.charge().abs() * pieces[fixed].count as i32;
+        // `Glycine, N,N-bis(carboxymethyl)-, dilithium salt`, `citric acid disodium salt`: 多塩基酸は 1 分子の
+        // カルボキシ基の数で合わせる (分子を増やしたり電荷を余らせたりしない。PubChem と同じ)
+        if free == ans[0] && pieces[free].count == 1 {
+            adjust_carboxylates(&mut pieces[free].comp, q);
+        }
         let qf = pieces[free].comp.charge().abs();
         if q % qf == 0 {
             pieces[free].count = (q / qf) as u32;
@@ -484,6 +489,55 @@ fn balance(pieces: &mut [Piece], ctx: &mut Ctx) {
         }
     } else {
         ctx.warnings.push(format!("net charge {total:+}"));
+    }
+}
+
+/// 陰イオンの電荷が -want になるようにカルボキシ基の O を脱プロトン化・プロトン化する (できるだけ)。
+fn adjust_carboxylates(c: &mut Component, want: i32) {
+    let nbrs = |c: &Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    // カルボキシの O (単結合で C に、その C は別の O と二重結合)
+    let carboxy_o = |c: &Component, o: usize| -> bool {
+        let a = &c.atoms[o];
+        if a.element != "O" || a.isotope.is_some() {
+            return false;
+        }
+        let ns = nbrs(c, o);
+        if ns.len() != 1 || c.atoms[ns[0]].element != "C" {
+            return false;
+        }
+        let cc = ns[0];
+        c.bonds.iter().any(|b| (b.a == cc || b.b == cc) && b.order == BondOrder::Double && {
+            let x = if b.a == cc { b.b } else { b.a };
+            x != o && c.atoms[x].element == "O"
+        })
+    };
+    let mut q = -c.charge();
+    if want <= 0 || q <= 0 || q == want {
+        return;
+    }
+    let idx: Vec<usize> = (0..c.atoms.len()).filter(|&i| carboxy_o(c, i)).collect();
+    if q < want {
+        for &i in &idx {
+            if q == want {
+                break;
+            }
+            if c.atoms[i].charge == 0 && c.atoms[i].hydrogens == 1 {
+                c.atoms[i].hydrogens = 0;
+                c.atoms[i].charge = -1;
+                q += 1;
+            }
+        }
+    } else {
+        for &i in idx.iter().rev() {
+            if q == want {
+                break;
+            }
+            if c.atoms[i].charge == -1 && c.atoms[i].hydrogens == 0 {
+                c.atoms[i].hydrogens = 1;
+                c.atoms[i].charge = 0;
+                q -= 1;
+            }
+        }
     }
 }
 

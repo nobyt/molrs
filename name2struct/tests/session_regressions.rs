@@ -240,3 +240,12 @@ fn stibine_arsine_chalcogenides_terminal_ketone_and_ethan2yl() {
     same("2-Ethylhexyldichlorosilane", "C(C)C(C[SiH](Cl)Cl)CCCC");
     same("2-Ethylbutylidenephosphane", "C(C)C(C=P)CC");
 }
+
+#[test]
+fn benzanilide_numbering_phosphinylidene_thiomorpholinyl_polyacid_salt() {
+    same("4-nitrobenzanilide", "[N+](=O)([O-])C1=CC=C(C(=O)NC2=CC=CC=C2)C=C1");
+    same("Pyridine, 2,2'-(phenylphosphinylidene)bis-", "C1(=CC=CC=C1)P(=O)(C1=NC=CC=C1)C1=NC=CC=C1");
+    same("4-(4-thiomorpholinylmethyl)aniline", "N1(CCSCC1)CC1=CC=C(N)C=C1");
+    same("Glycine, N,N-bis(carboxymethyl)-, dilithium salt", "[Li+].[Li+].C(=O)([O-])CN(CC(=O)O)CC(=O)[O-]");
+    same("trisodium citrate", "[Na+].[Na+].[Na+].C(C(CC(=O)[O-])(C(=O)[O-])O)C(=O)[O-]");
+}

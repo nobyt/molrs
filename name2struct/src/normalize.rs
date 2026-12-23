@@ -1030,6 +1030,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `acetamidoxime`, `benzamidoxime` = amide oxime (N'-hydroxy...imidamide)
         ("amidoxime", "amide oxime", false, false, ""),
         ("monooxime", "oxime", false, true, ""),
+        // CAS `2,2'-(phenylphosphinylidene)bis-` = P(=O) で 2 つをつなぐ
+        ("phosphinylidene)bis", "phosphoryl)bis", false, false, ""),
+        ("phosphinylidenebis", "phosphorylbis", false, false, ""),
+        ("phosphinylidene)di", "phosphoryl)di", false, false, ""),
         ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
         ("phosphinidenebis", "phosphanediylbis", false, false, ""),
         ("phosphinidene)di", "phosphanediyl)di", false, false, ""),
