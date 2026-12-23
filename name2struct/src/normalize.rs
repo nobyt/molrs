@@ -2470,7 +2470,9 @@ fn uninvert(n: Normalized) -> Normalized {
             let x = &t[m.clone()];
             let h = t[head.clone()].to_ascii_lowercase();
             // CAS `Ethanol, 2-...-, benzoate (ester)`, `..., methylcarbamate (ester)` も同じ (1 つの OH)
-            let bare = |r: &str| !r.starts_with("di") && !r.starts_with("bis") && !r.starts_with("tri") && !r.contains(' ') && !r.starts_with(|c: char| c.is_ascii_uppercase())
+            let bare = |r: &str| !r.starts_with("di") && !r.starts_with("bis") && !r.starts_with("tri") && !r.contains(' ')
+                // (`N-(7-chloro-4-quinolyl)anthranilate`: 酸の N の置換は可)
+                && (!r.starts_with(|c: char| c.is_ascii_uppercase()) || r.starts_with("N-") || r.starts_with("N,N-"))
                 // `2-acetate` は別の OH の位置。`3,4,5-trimethoxybenzoate` (複数のロカント + 置換基) は酸の側の置換
                 && (!r.starts_with(|c: char| c.is_ascii_digit()) || r.split_once('-').is_some_and(|(l, _)| l.contains(',')));
             let (skip, acyl) = match x.strip_suffix(" (ester)") {

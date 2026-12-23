@@ -449,3 +449,8 @@ fn anthranilic_metal_parents_pyridone() {
     same("Gallium, triphenyl-", "C1=CC=C(C=C1)[Ga](C1=CC=CC=C1)C1=CC=CC=C1");
     same("Cyclooct[d]isoxazole, 4,5,8,9-tetrahydro-3-methyl-", "O1N=C(C2=C1CCC=CCC2)C");
 }
+
+#[test]
+fn cas_alcohol_ester_n_substituted_acid_and_saturated_conjunctive() {
+    same("Piperazineethanol, 4-phenyl-, N-methylanthranilate", "C(C1=CC=CC=C1NC)(=O)OCCN1CCN(CC1)C1=CC=CC=C1");
+}

@@ -3072,7 +3072,11 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
     let ras: Vec<usize> = if let Some(h) = hetero_one {
         vec![h]
     } else if at.is_empty() {
-        let mut free: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == "C" && f.atoms[i].scope == 0 && f.free_valence(i) >= 1).collect();
+        // (`Piperazineethanol, 4-phenyl-` (PubChem) = 1-piperazineethanol: 飽和の環では N も)
+        let saturated = !f.atoms.iter().any(|a| a.mancude);
+        let mut free: Vec<usize> = (0..f.atoms.len())
+            .filter(|&i| (f.atoms[i].elem == "C" || saturated && f.atoms[i].elem == "N" && f.atoms[i].charge == 0) && f.atoms[i].scope == 0 && f.free_valence(i) >= 1)
+            .collect();
         free.sort_by_key(|&i| f.atoms[i].label.parse::<u32>().unwrap_or(u32::MAX));
         if free.len() < mult as usize {
             return Err(BuildError::Valence("no position for conjunctive chain".into()));
