@@ -183,6 +183,14 @@ pub static RINGS: &[RingDef] = &[
     // 有機金属: `dimethylmercury`, `chloro(methyl)mercury`, `diethylzinc`
     RingDef { allow_suffix: false, ..r("mercury", "mercury", "[Hg]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("zinc", "zinc", "[Zn]", "-", ALL) },
+    // `triphenylgallium`, `triethylaluminum`, `tetraethyllead`, CAS `Gallium, triphenyl-`
+    RingDef { allow_suffix: false, ..r("aluminum", "aluminum", "[Al]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("aluminium", "aluminium", "[Al]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("gallium", "gallium", "[Ga]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("indium", "indium", "[In]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("thallium", "thallium", "[Tl]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("lead", "lead", "[Pb]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("bismuth", "bismuth", "[Bi]", "-", ALL) },
     // `butyllithium`, `methylmagnesium bromide`, CAS `Lithium, (2-methyl-1-propenyl)-`: 組み立てた後で
     // イオンに分ける ([Li+] と炭素アニオン。PubChem と同じ)
     RingDef { allow_suffix: false, ..r("lithium", "lithium", "[Li]", "-", ALL) },

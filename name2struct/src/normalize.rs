@@ -269,6 +269,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = stacked_stereo(n);
     n = bis_hyphen_word(n);
     n = cas_bracket_then_yl(n);
+    n = metal_parent_halide(n);
     n
 }
 
@@ -635,6 +636,34 @@ fn cas_bracket_then_yl(n: Normalized) -> Normalized {
         return cas_bracket_then_yl(assemble(&n, &pieces));
     }
     n
+}
+
+/// `diethylaluminum chloride` → `chlorodiethylaluminum`, `diethoxyaluminum hydride` → `diethoxyaluminum`:
+/// 有機の 13・14・15 族金属の母体の後のハロゲン化物は共有結合 (PubChem)
+fn metal_parent_halide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // 最初の 2 語 (`Diisobutylaluminum chloride water` の water は残す)
+    let mut it = lo.splitn(3, ' ');
+    let (Some(w), Some(cls)) = (it.next(), it.next()) else { return n };
+    let metal = ["aluminum", "aluminium", "gallium", "indium", "thallium"].iter().find(|m| w.ends_with(*m) && w.len() > m.len());
+    if metal.is_none() {
+        return n;
+    }
+    let (mult, x) = match cls {
+        "chloride" => ("", "chloro"),
+        "dichloride" => ("di", "chloro"),
+        "bromide" => ("", "bromo"),
+        "dibromide" => ("di", "bromo"),
+        "iodide" => ("", "iodo"),
+        "fluoride" => ("", "fluoro"),
+        "hydride" => ("", ""),
+        _ => return n,
+    };
+    let lit = format!("{mult}{x}");
+    let rest = w.len() + 1 + cls.len();
+    let pieces = [Piece::Lit(&lit, 0), Piece::Src(0..w.len()), Piece::Src(rest..t.len())];
+    assemble(&n, &pieces)
 }
 
 /// 乗法命名の `1,1'-(1,4-phenylene)bis-ethanone` → `bis(ethanone)` (語の終わりまでが単位)
@@ -1650,6 +1679,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("tert-octyl", "(2,4,4-trimethylpentan-2-yl)", false, false, ""),
+        ("2-pyridone", "pyridin-2(1H)-one", false, false, ""),
+        ("4-pyridone", "pyridin-4(1H)-one", false, false, ""),
+        ("benzanthrone", "7H-benz[de]anthracen-7-one", false, false, ""),
+        ("farnesol", "3,7,11-trimethyldodeca-2,6,10-trien-1-ol", false, false, ""),
+        ("cyclooct[", "cycloocta[", false, false, ""),
+        ("cyclohept[", "cyclohepta[", false, false, ""),
         ("cuminaldehyde", "4-(propan-2-yl)benzaldehyde", false, false, ""),
         ("cuminic acid", "4-(propan-2-yl)benzoic acid", false, false, ""),
         ("mandelanilide", "2-hydroxy-N,2-diphenylacetamide", false, false, ""),

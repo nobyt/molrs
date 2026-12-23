@@ -439,3 +439,13 @@ fn seleno_linker_and_amine_numbered_prefixes() {
     same("Allylamine, N-ethyl-2-methyl-N-nitroso-", "C(C)N(N=O)CC(=C)C");
     same("Indene-3-ethylamine, 2-benzyl-N,N-diethyl-", "N(CC)(CC)CCC1=C(CC2=CC=CC=C12)CC1=CC=CC=C1");
 }
+
+#[test]
+fn anthranilic_metal_parents_pyridone() {
+    same("N-methylanthranilic acid", "CNC1=CC=CC=C1C(=O)O");
+    same("2-Pyridone", "O=C1NC=CC=C1");
+    same("triethylaluminium", "CC[Al](CC)CC");
+    same("Diisobutylaluminum chloride water", "CC(C)C[Al](CC(C)C)Cl.O");
+    same("Gallium, triphenyl-", "C1=CC=C(C=C1)[Ga](C1=CC=CC=C1)C1=CC=CC=C1");
+    same("Cyclooct[d]isoxazole, 4,5,8,9-tetrahydro-3-methyl-", "O1N=C(C2=C1CCC=CCC2)C");
+}

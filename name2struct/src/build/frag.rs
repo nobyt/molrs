@@ -105,7 +105,7 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     };
     match e {
         "H" => &[1],
-        "B" | "Al" | "Ga" => &[3],
+        "B" | "Al" | "Ga" | "In" | "Tl" => &[3],
         "Hg" | "Zn" | "Cd" | "Mg" => &[2],
         "Li" => &[1],
         "C" | "Si" | "Ge" | "Sn" | "Pb" => &[4],
@@ -688,7 +688,7 @@ impl Frag {
                 None => {
                     let vals = valences(&a.elem, a.charge);
                     // 金属 (`cyclohexylmercury`) には水素を補わない
-                    if vals.is_empty() || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd") {
+                    if vals.is_empty() || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

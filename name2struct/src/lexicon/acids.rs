@@ -58,6 +58,7 @@ pub static ACIDS: &[AcidDef] = &[
     a("aspartic", "aspartate", "aspartoyl", None, None, None, "CC(N)CC", &[0, 4], "1 2 N 3 4", ALL),
     a("glutamic", "glutamate", "glutamoyl", None, None, None, "CC(N)CCC", &[0, 5], "1 2 N 3 4 5", ALL),
     a("salicylic", "salicylate", "salicyloyl", Some("salicylamide"), None, Some("salicylaldehyde"), "Cc1ccccc1O", &[0], "- 1 6 5 4 3 2 -", TRAD),
+    a("anthranilic", "anthranilate", "anthraniloyl", Some("anthranilamide"), Some("anthranilonitrile"), None, "Cc1ccccc1N", &[0], "- 1 6 5 4 3 2 N", TRAD),
     a("glycolic", "glycolate", "glycoloyl", Some("glycolamide"), None, None, "CCO", &[0], "1 2 -", TRAD),
     a("levulinic", "levulinate", "levulinoyl", None, None, None, "CCCC(C)=O", &[0], "1 2 3 4 5 -", TRAD),
     a("lactic", "lactate", "lactoyl", Some("lactamide"), None, None, "CC(C)O", &[0], "1 2 3 -", TRAD),
