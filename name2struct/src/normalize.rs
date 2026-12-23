@@ -3079,7 +3079,10 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
             continue;
         }
         let h = &t[j..d];
-        let lit = format!("{h}H,{h}'H-");
+        // `[2,2'-bi-1H-indene]-1,1'-dione`, `1-phenyl[3,4'-bi-1H-pyrazol]-5-amine`: 母体の括弧の外に出す
+        let k = if k > 0 && b[k - 1] == b'[' { k - 1 } else { k };
+        let glue = if k > 0 && b[k] == b'[' && (b[k - 1].is_ascii_alphabetic() || b[k - 1] == b')') { "-" } else { "" };
+        let lit = format!("{glue}{h}H,{h}'H-");
         let mut pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3)];
         if loc_ring {
             pieces.push(Piece::Lit("-", i + 3));

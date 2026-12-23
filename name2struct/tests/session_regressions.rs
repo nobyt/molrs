@@ -325,3 +325,9 @@ fn substituted_phenylene_and_unprimed_unit_locants() {
     same("(2,3,5,6-Tetramethyl-1,4-phenylene)diboronic acid", "B(O)(O)C1=C(C)C(C)=C(B(O)O)C(C)=C1C");
     same("Urea, 1,3-(4-methyl-1,3-phenylene)bis(2-thio-", "CC1=C(C=C(C=C1)NC(=S)N)NC(=S)N");
 }
+
+#[test]
+fn bracketed_assembly_indicated_h_and_propiolic() {
+    same("4-Ethyl-1'-methyl-1-phenyl[3,4'-bi-1H-pyrazol]-5-amine", "CCC1=C(N(N=C1C1=CN(N=C1)C)C1=CC=CC=C1)N");
+    same("Methyl 3-(4-formylphenyl)propiolate", "COC(=O)C#CC1=CC=C(C=C1)C=O");
+}
