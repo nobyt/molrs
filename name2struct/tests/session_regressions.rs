@@ -426,3 +426,9 @@ fn one_carbon_carrier_inner_locant() {
 fn unlocanted_prefix_skips_ring_carbon_named_later() {
     same("cyclohexyl-2-methylphenyl acetate", "CC(=O)OC1=C(C(=CC=C1)C1CCCCC1)C");
 }
+
+#[test]
+fn cas_peptide_parent_prefixes_and_n_hydrazide() {
+    same("Alanine, 3-phenyl-N-tryptophyl-, L-", "C1(=CC=CC=C1)C[C@H](NC(C(N)CC1=CNC2=CC=CC=C12)=O)C(=O)O");
+    same("quinoxaline-6-carboxylic acid N-methylhydrazide", "CN(N)C(=O)C=1C=C2N=CC=NC2=CC1");
+}

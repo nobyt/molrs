@@ -2807,6 +2807,10 @@ fn uninvert(n: Normalized) -> Normalized {
                 pieces.push(Piece::Lit("N,N-", lead));
                 pieces.push(Piece::Src(r0..r1));
                 pieces.push(Piece::Lit("-", lead));
+            } else if hyd && ["N-", "N'-", "N,N-", "N',N'-", "N,N'-"].iter().any(|x| r.starts_with(x)) {
+                // `quinoxaline-6-carboxylic acid N-methylhydrazide`: 自分のロカントを持つ
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
             } else if hyd && (r.contains("-N'-") || r.contains("-N-")) {
                 // `benzoic acid N'-acetyl-N'-isopropyl-hydrazide`: 置換基の並びにロカントがある
                 pieces.push(Piece::Lit("N'-", lead));
@@ -4186,7 +4190,14 @@ fn peptides(n: Normalized) -> Normalized {
             let (_, r) = aa_cfg(&t[pos..pend]);
             r.to_string()
         };
-        let mut r = pdesc;
+        // CAS の転置 `Alanine, 3-phenyl-N-tryptophyl-` (= 3-phenyl-N-tryptophylAlanine): `N-` の前の接頭語は母体のもの
+        let mut pre_start = start;
+        let mut head = "";
+        if i >= start + 3 && t[start..i].ends_with("-N-") && !t[start..i - 3].contains(['(', '[', ' ']) {
+            head = &t[start..i - 2];
+            pre_start = i - 2;
+        }
+        let mut r = pdesc + head;
         // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
         let outer = if parent_text.to_ascii_lowercase().ends_with("amide") { "N2-[" } else { "N-[" };
         for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
@@ -4196,8 +4207,8 @@ fn peptides(n: Normalized) -> Normalized {
         r.push_str(if yls.len() == 1 { outer } else { "N-[" });
         r.push_str(&yls[0].0);
         // `N-alanylglycine`: 先頭の N- は母体の N (外側の N-[ と同じ)
-        if &t[start..i] != "N-" {
-            r.push_str(&t[start..i]);
+        if &t[pre_start..i] != "N-" {
+            r.push_str(&t[pre_start..i]);
         }
         r.push_str(&yls[0].1);
         r.push(']');
