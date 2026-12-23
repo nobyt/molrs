@@ -518,6 +518,12 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("glutaramic acid", "glutaramic acid", "OC(=O)CCCC(=O)N", "- 1 - 2 3 4 5 - N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("maleamic acid", "maleamic acid", "OC(=O)/C=C\\C(=O)N", "- 1 - 2 3 4 - N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("phthalamic acid", "phthalamic acid", "OC(=O)c1ccccc1C(=O)N", "- - - 1 6 5 4 3 2 - - N", sets::NOT_PIN) },
+    // 陰イオン・エステルの形 (`methyl N-phenylmalonamate`)
+    RingDef { allow_suffix: false, ..r("oxamate", "oxamate", "[O-]C(=O)C(=O)N", "- 1 - 2 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("malonamate", "malonamate", "[O-]C(=O)CC(=O)N", "- 1 - 2 3 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("succinamate", "succinamate", "[O-]C(=O)CCC(=O)N", "- 1 - 2 3 4 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("glutaramate", "glutaramate", "[O-]C(=O)CCCC(=O)N", "- 1 - 2 3 4 5 - N", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("phthalamate", "phthalamate", "[O-]C(=O)c1ccccc1C(=O)N", "- - - 1 6 5 4 3 2 - - N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("propionanilide", "propionanilid", "CCC(=O)Nc1ccccc1", "3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("butyranilide", "butyranilid", "CCCC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("crotonanilide", "crotonanilid", "CC=CC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },

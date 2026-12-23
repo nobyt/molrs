@@ -270,6 +270,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = bis_hyphen_word(n);
     n = cas_bracket_then_yl(n);
     n = metal_parent_halide(n);
+    n = locant_then_biphenylyl(n);
+    n = mid_bracket_ez(n);
     n
 }
 
@@ -638,6 +640,61 @@ fn cas_bracket_then_yl(n: Normalized) -> Normalized {
     n
 }
 
+/// `3-4-biphenylylbutan-2-ol` (`3-p-biphenylyl` から) → `3-(4-biphenylyl)butan-2-ol`
+fn locant_then_biphenylyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for (i, _) in t.match_indices("-biphenylyl") {
+        if i < 3 || !matches!(b[i - 1], b'2' | b'3' | b'4') || b[i - 2] != b'-' || !b[i - 3].is_ascii_digit() {
+            continue;
+        }
+        let s0 = i - 1;
+        let e = i + "-biphenylyl".len();
+        let pieces = [Piece::Src(0..s0), Piece::Lit("(", s0), Piece::Src(s0..e), Piece::Lit(")", e), Piece::Src(e..t.len())];
+        return locant_then_biphenylyl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `[2-(trimethylsilyl)-(1E)-vinyl]` → `[(1E)-2-(trimethylsilyl)vinyl]`: 括弧の中の途中の E/Z を括弧の頭へ
+fn mid_bracket_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let is_ez = |x: &str| !x.is_empty() && x.split(',').all(|d| d.len() >= 2 && d.ends_with(['E', 'Z']) && d[..d.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+    for i in 1..b.len() {
+        if b[i] != b'(' || b[i - 1] != b'-' {
+            continue;
+        }
+        let Some(c) = t[i..].find(')').map(|x| x + i) else { continue };
+        if !is_ez(&t[i + 1..c]) || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(|x| x.is_ascii_lowercase()) {
+            continue;
+        }
+        // 直前の開き括弧 (同じ深さ)
+        let mut d = 0i32;
+        let mut open = None;
+        for k in (0..i - 1).rev() {
+            match b[k] {
+                b')' | b']' => d += 1,
+                b'(' | b'[' if d == 0 => {
+                    open = Some(k);
+                    break;
+                }
+                b'(' | b'[' => d -= 1,
+                b' ' => break,
+                _ => {}
+            }
+        }
+        let Some(o) = open else { continue };
+        if o + 1 >= i - 1 || t[o + 1..i].starts_with('(') && t[o + 1..i].contains(")-(") {
+            continue;
+        }
+        let desc = &t[i..c + 2];
+        let pieces = [Piece::Src(0..o + 1), Piece::Lit(desc, o + 1), Piece::Src(o + 1..i - 1), Piece::Src(c + 2..t.len())];
+        return mid_bracket_ez(assemble(&n, &pieces));
+    }
+    n
+}
+
 /// `diethylaluminum chloride` → `chlorodiethylaluminum`, `diethoxyaluminum hydride` → `diethoxyaluminum`:
 /// 有機の 13・14・15 族金属の母体の後のハロゲン化物は共有結合 (PubChem)
 fn metal_parent_halide(n: Normalized) -> Normalized {
@@ -767,7 +824,7 @@ fn case_fixes(mut n: Normalized) -> Normalized {
     // CAS の丸括弧の縮合記述子 `benzo(b)thiophene`, `thieno(2,3-b)pyridine` → 角括弧
     for i in 1..len {
         // `cyclopenta(c)pyran`, `benz(a)anthracene` も
-        if b[i] != b'(' || !matches!(b[i - 1], b'o' | b'a' | b'z') {
+        if b[i] != b'(' || !matches!(b[i - 1], b'o' | b'a' | b'z' | b't') {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };

@@ -454,3 +454,11 @@ fn anthranilic_metal_parents_pyridone() {
 fn cas_alcohol_ester_n_substituted_acid_and_saturated_conjunctive() {
     same("Piperazineethanol, 4-phenyl-, N-methylanthranilate", "C(C1=CC=CC=C1NC)(=O)OCCN1CCN(CC1)C1=CC=CC=C1");
 }
+
+#[test]
+fn amate_mid_ez_cyclohept_paren() {
+    same("methyl malonamate", "COC(=O)CC(N)=O");
+    same("Cyclohexene, 3,5,5-trimethyl-3-[2-(trimethylsilyl)-(1E)-vinyl]-1-(trimethylsilyloxy)-", "C1(=CC(CC(C1)(C)C)(C)/C=C/[Si](C)(C)C)O[Si](C)(C)C");
+    same("Methanesulfonamide, N-(5,6,7,8,9,10-hexahydrocyclohept(b)indol-4-yl)-1,1,1-trifluoro-", "C(S(=O)(=O)NC=1C=CC=C2C3=C(NC12)CCCCC3)(F)(F)F");
+    same("3-p-biphenylylbutan-2-ol", "CC(C(C)C1=CC=C(C=C1)C1=CC=CC=C1)O");
+}
