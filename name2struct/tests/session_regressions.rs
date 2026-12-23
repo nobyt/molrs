@@ -353,3 +353,11 @@ fn cholesteryl_coniferyl_hydriodide_ditosylate() {
     same("4,6-Ditertbutylaminophenol", "CC(C)(C)NC1=CC(=C(C=C1)O)NC(C)(C)C");
     same("cholesteryl acetate", "CC(=O)O[C@H]1CC[C@@]2([C@H]3CC[C@]4([C@H]([C@@H]3CC=C2C1)CC[C@@H]4[C@H](C)CCCC(C)C)C)C");
 }
+
+#[test]
+fn acid_hydrazide_locant_list_and_ester_word_stereo() {
+    same("benzoic acid N'-acetyl-N'-isopropyl-hydrazide", "CC(=O)N(NC(=O)C1=CC=CC=C1)C(C)C");
+    same("(S)-1-tert-butyl 2-methyl pyrrolidine-1,2-dicarboxylate", "COC(=O)[C@@H]1CCCN1C(=O)OC(C)(C)C");
+    same("4-ethyl 4'-hydroxy-[1,1'-biphenyl]-4-carboxylate", "CCOC(=O)C1=CC=C(C=C1)C1=CC=C(O)C=C1");
+    same("2-methylpropyl 3-chlorobenzoate", "CC(C)COC(=O)C1=CC(Cl)=CC=C1");
+}

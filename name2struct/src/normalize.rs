@@ -246,6 +246,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
+    n = ester_word_stereo(n);
     n = ester_word_locants(n);
     n = primed_ester_word(n);
     n = inline_greek_stereo(n);
@@ -2674,6 +2675,11 @@ fn uninvert(n: Normalized) -> Normalized {
                 pieces.push(Piece::Lit("N,N-", lead));
                 pieces.push(Piece::Src(r0..r1));
                 pieces.push(Piece::Lit("-", lead));
+            } else if hyd && (r.contains("-N'-") || r.contains("-N-")) {
+                // `benzoic acid N'-acetyl-N'-isopropyl-hydrazide`: 置換基の並びにロカントがある
+                pieces.push(Piece::Lit("N'-", lead));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
             } else if !r.is_empty() {
                 let wrapped = matches!(r.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(r) == Some(r.len() - 1);
                 pieces.push(Piece::Lit(if hyd { "N'-" } else { "N-" }, lead));
@@ -5056,6 +5062,49 @@ fn ol_locant_ester(n: Normalized) -> Normalized {
     }
     let cut = sp - "ol".len();
     replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
+}
+
+/// エステルの語の前の立体記述子 `(2S,4S)-1-benzyl 2-methyl 4-...pyrrolidine-1,2-dicarboxylate`: 記述子は母体の語のもの。
+/// 一酸のエステルの語のロカント `4-ethyl 4'-hydroxy-[1,1'-biphenyl]-4-carboxylate` は落とす。
+fn ester_word_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(last_sp) = lo.rfind(' ') else { return n };
+    let last = &lo[last_sp + 1..];
+    let ester_end = ["carboxylate", "oate", "sulfonate", "carbothioate"].iter().any(|e| last.ends_with(e));
+    if !ester_end || lo.contains(';') {
+        return n;
+    }
+    let multi = ["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e));
+    let is_ester_word = |w: &str| {
+        let d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        d > 0 && w.as_bytes().get(d) == Some(&b'-') && w[d + 1..].ends_with("yl") && w[d + 1..].bytes().all(|c| c.is_ascii_alphabetic() || c == b'-')
+    };
+    // 先頭の `(2S,4S)-`
+    if lo.starts_with('(') {
+        if let Some(c) = lo.find(")-") {
+            let inner = &lo[1..c];
+            let rest = &t[c + 2..];
+            let w0 = rest.split(' ').next().unwrap_or("");
+            if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "rsez,'*".contains(ch)) && is_ester_word(&w0.to_ascii_lowercase()) && multi {
+                // 最後の語 (母体) の前に移す
+                let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
+                return ester_word_stereo(assemble(&n, &pieces));
+            }
+        }
+    }
+    if !multi {
+        let w0 = lo.split(' ').next().unwrap_or("");
+        // (ロカントが意味を持たない基で、酸の位置と同じときだけ: `2-methylpropyl` の 2 は基のもの)
+        if is_ester_word(w0) && lo.split(' ').count() == 2 {
+            let d = w0.find('-').unwrap();
+            let simple = ["methyl", "ethyl", "tert-butyl", "benzyl", "phenyl"].contains(&&w0[d + 1..]);
+            if simple && last.contains(&format!("-{}-carboxylate", &w0[..d])) {
+                return assemble(&n, &[Piece::Src(d + 1..t.len())]);
+            }
+        }
+    }
+    n
 }
 
 /// 位置を付けたエステルの語 `1-ethyl 3-methyl piperidine-1,3-dicarboxylate`, `2-Tert-butyl 1-methyl ...`:
