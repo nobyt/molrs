@@ -1154,6 +1154,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
     ("tert.-", "tert-", false, false, ""),
     ("sec.-", "sec-", false, false, ""),
     ("tert.", "tert-", false, false, ""),
+    ("ditosylate", "bis(4-methylbenzenesulfonate)", false, false, ""),
+    ("monohydriodide", "hydroiodide", false, false, ""),
+    ("hydriodide", "hydroiodide", false, false, ""),
+    ("tertbutyl", "tert-butyl", false, false, ""),
     ("tosylate", "4-methylbenzenesulfonate", false, false, ""),
     ("triflate", "trifluoromethanesulfonate", false, false, ""),
     ("bisulfate", "hydrogen sulfate", false, false, ""),
@@ -1330,6 +1334,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("coniferyl alcohol", "(E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-en-1-ol", false, true, ""),
         ("sinapyl alcohol", "(E)-3-(4-hydroxy-3,5-dimethoxyphenyl)prop-2-en-1-ol", false, true, ""),
         ("p-coumaryl alcohol", "(E)-3-(4-hydroxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("coniferyl", "(E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-en-1-yl", false, true, ""),
+        // `Cholesteryl-3-iodobenzyl ether`: ハイフンでつないだ 2 つ目の基は別の語
+        ("cholesteryl-", "(3beta)-cholest-5-en-3-yl ", false, true, ""),
+        ("3beta-cholesteryl", "(3beta)-cholest-5-en-3-yl", false, true, ""),
+        ("cholesteryl", "(3beta)-cholest-5-en-3-yl", false, true, ""),
         // CAS の 2 価の基
         ("vinylene", "ethene-1,2-diyl", false, false, ""),
         ("silylene", "silanediyl", false, false, ""),

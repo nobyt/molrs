@@ -345,3 +345,11 @@ fn cas_lowercase_n_locant_and_alcohol_alkyl_ether() {
     same("2,5-Difluorobenzyl alcohol, n-pentyl", "CCCCCOCC1=C(C=CC(=C1)F)F");
     same("Butyric acid, n-butyl ester", "CCCCOC(=O)CCC");
 }
+
+#[test]
+fn cholesteryl_coniferyl_hydriodide_ditosylate() {
+    same("Coniferyl ethyl ether", "CCOC/C=C/C1=CC(=C(C=C1)O)OC");
+    same("Pyridine, 4-(phenylthio)-, hydriodide", "I.C1=CC=C(C=C1)SC1=CC=NC=C1");
+    same("4,6-Ditertbutylaminophenol", "CC(C)(C)NC1=CC(=C(C=C1)O)NC(C)(C)C");
+    same("cholesteryl acetate", "CC(=O)O[C@H]1CC[C@@]2([C@H]3CC[C@]4([C@H]([C@@H]3CC=C2C1)CC[C@@H]4[C@H](C)CCCC(C)C)C)C");
+}
