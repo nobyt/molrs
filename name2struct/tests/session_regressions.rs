@@ -472,3 +472,8 @@ fn cas_greek_locant_stereo() {
 fn methyl_parent_one_locant_goes_to_ring() {
     same("(1-phenylmethyl-1H-imidazol-4-ylmethyl)amine", "NCC=1N=CN(C1)CC1=CC=CC=C1");
 }
+
+#[test]
+fn glued_ester_several_brackets() {
+    same("Methyl(5,6,7,8-tetrahydro-2-naphthyloxy){p-[3-(p-chlorophenoxy)propoxy]phenyl}acetate", "C(C(=O)OC)(OC1=CC=2CCCCC2C=C1)C1=CC=C(C=C1)OCCCOC1=CC=C(C=C1)Cl");
+}

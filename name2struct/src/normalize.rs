@@ -3629,7 +3629,11 @@ fn glued_ester(n: Normalized) -> Normalized {
     }
     for a in ["tert-butyl", "methyl", "ethyl", "benzyl", "propyl", "isopropyl", "butyl", "allyl"] {
         if lo.starts_with(a) && matches!(lo.as_bytes().get(a.len()), Some(b'(' | b'[')) {
-            let close = match_close(&t, a.len());
+            let mut close = match_close(&t, a.len());
+            // `Methyl(X){Y}acetate`: 括弧が続いてもよい
+            while let Some(c) = close.filter(|&c| matches!(t.as_bytes().get(c + 1), Some(b'(' | b'[' | b'{'))) {
+                close = match_close(&t, c + 1);
+            }
             // 括弧が語の最後の部分 (`...)carbamate`) の前で閉じるときだけ
             if close.is_some_and(|c| t[c + 1..].bytes().all(|x| x.is_ascii_lowercase())) {
                 return assemble(&n, &[Piece::Src(0..a.len()), Piece::Lit(" ", a.len()), Piece::Src(a.len()..t.len())]);
