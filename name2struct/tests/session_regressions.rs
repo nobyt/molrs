@@ -462,3 +462,8 @@ fn amate_mid_ez_cyclohept_paren() {
     same("Methanesulfonamide, N-(5,6,7,8,9,10-hexahydrocyclohept(b)indol-4-yl)-1,1,1-trifluoro-", "C(S(=O)(=O)NC=1C=CC=C2C3=C(NC12)CCCCC3)(F)(F)F");
     same("3-p-biphenylylbutan-2-ol", "CC(C(C)C1=CC=C(C=C1)C1=CC=CC=C1)O");
 }
+
+#[test]
+fn cas_greek_locant_stereo() {
+    same("Benzenemethanol, alpha-methyl-, (alphaR)-", "C[C@@H](O)C1=CC=CC=C1");
+}

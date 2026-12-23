@@ -546,6 +546,12 @@ impl<'a> Parser<'a> {
                 }
                 cands.push((Some(l), lp));
             }
+            // CAS `(alphaR)-`, `(alphaR,1S)-`: ギリシャ文字のロカント
+            for gk in ["alpha", "beta", "gamma"] {
+                if self.lx.raw(is, ie).starts_with(gk) && is + gk.len() < ie {
+                    cands.push((Some(Locant { text: gk.to_string(), span: is..is + gk.len(), lambda: None }), is + gk.len()));
+                }
+            }
             // `(NE)-N-benzylidenehydroxylamine`, `(N'Z)`: 元素のロカント + E/Z
             for el in ["N", "O", "S", "P", "C"] {
                 if self.lx.raw(is, ie).starts_with(el) {
