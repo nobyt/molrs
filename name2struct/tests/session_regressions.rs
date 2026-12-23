@@ -361,3 +361,12 @@ fn acid_hydrazide_locant_list_and_ester_word_stereo() {
     same("4-ethyl 4'-hydroxy-[1,1'-biphenyl]-4-carboxylate", "CCOC(=O)C1=CC=C(C=C1)C1=CC=C(O)C=C1");
     same("2-methylpropyl 3-chlorobenzoate", "CC(C)COC(=O)C1=CC(Cl)=CC=C1");
 }
+
+#[test]
+fn element_locant_parens_cas_ez_benzimidamide_indanone() {
+    same("Glycine, N-cyclohexyl-N-(9Z)-9-octadecen-1-yl-", "N(CC(=O)O)(C1CCCCC1)CCCCCCCC/C=C\\CCCCCCCC");
+    same("2-Hydroxy-6-methoxybenzimidamide hydrochloride", "Cl.C1(=C(C=CC=C1OC)O)C(N)=N");
+    same("2-methyl-1-indanone", "CC1CC2=CC=CC=C2C1=O");
+    same("3-ethyl-1,3-benzoselenazol-3-ium", "CC[N+]1=C[Se]C2=CC=CC=C21");
+    same("4'-Benzyloxy-biphenyl-3,4-dicarboxylic acid bis-(3-benzyloxypropyl)ester", "C1(=CC(=C(C=C1)C(=O)OCCCOCC1=CC=CC=C1)C(=O)OCCCOCC1=CC=CC=C1)C1=CC=C(C=C1)OCC1=CC=CC=C1");
+}

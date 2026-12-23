@@ -101,6 +101,8 @@ pub static RINGS: &[RingDef] = &[
     r("benzoxazole", "benzoxazol", "o1cnc2ccccc12", INDENE, OLD_GIN),
     r("1,3-benzothiazole", "1,3-benzothiazol", "s1cnc2ccccc12", INDENE, sets::MODERN),
     r("benzothiazole", "benzothiazol", "s1cnc2ccccc12", INDENE, OLD_GIN),
+    r("1,3-benzoselenazole", "1,3-benzoselenazol", "[se]1cnc2ccccc12", INDENE, sets::MODERN),
+    r("benzoselenazole", "benzoselenazol", "[se]1cnc2ccccc12", INDENE, OLD_GIN),
     r("1-benzofuran", "1-benzofuran", "o1ccc2ccccc12", INDENE, sets::MODERN),
     r("benzofuran", "benzofuran", "o1ccc2ccccc12", INDENE, OLD_GIN),
     r("benzo[b]furan", "benzo[b]furan", "o1ccc2ccccc12", INDENE, sets::OLD),

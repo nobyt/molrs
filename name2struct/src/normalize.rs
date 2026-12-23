@@ -226,6 +226,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = ol_locant_ester(n);
     n = alcohol_ester_word(n);
     n = bare_fusion_hetero_locants(n);
+    n = element_locant_parens(n);
     // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
     n = ethylene_parent(n);
     n = compound_with(n);
@@ -1525,6 +1526,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
         ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("1-indanone", "2,3-dihydro-1H-inden-1-one", false, false, ""),
+        ("2-indanone", "1,3-dihydro-2H-inden-2-one", false, false, ""),
+        ("benzimidamide", "benzenecarboximidamide", false, false, ""),
+        (")ester", ") ester", false, false, ""),
         ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
         // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
         ("tetraphene", "benzo[a]anthracene", false, false, ""),
@@ -4868,6 +4873,54 @@ fn bi_brackets(n: Normalized) -> Normalized {
 /// OH のエステル `...biphenyl-4-yl acetate`
 /// `benzo[e]1,4-thiazin-4-yl`, `chromeno[6,7-e]1,3-oxazin-8-one`: 縮合記述子の直後の複素環のロカントを括弧に
 /// (`benzo[e][1,4]thiazin`)
+/// `N(6)-benzoyl` → `N6-benzoyl`; CAS の `N-(9Z)-9-octadecen-1-yl-` → `N-[(9Z)-9-octadecen-1-yl]-`
+/// (置換基の立体記述子が括弧なしで並びの中にある)。
+fn element_locant_parens(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len().saturating_sub(3) {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if lead && matches!(b[i], b'N' | b'O' | b'S') && b[i + 1] == b'(' {
+            let d = b[i + 2..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if d > 0 && b.get(i + 2 + d) == Some(&b')') && b.get(i + 3 + d) == Some(&b'-') {
+                let pieces = [Piece::Src(0..i + 1), Piece::Src(i + 2..i + 2 + d), Piece::Src(i + 3 + d..t.len())];
+                return element_locant_parens(assemble(&n, &pieces));
+            }
+        }
+        // `N-(9Z)-9-octadecen-1-yl`
+        if b[i] == b'-' && b[i + 1] == b'(' && i >= 1 && b[i - 1].is_ascii_uppercase() {
+            let Some(c) = t[i + 1..].find(')').map(|x| x + i + 1) else { continue };
+            let inner = &t[i + 2..c];
+            let ez = !inner.is_empty() && inner.split(',').all(|x| x.len() >= 2 && x.ends_with(['E', 'Z']) && x[..x.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+            if !ez || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(|x| x.is_ascii_digit()) {
+                continue;
+            }
+            // 基の終わり: 最初の `yl` の後に `-`・大文字・語の終わりが来るところ
+            let lo = t.to_ascii_lowercase();
+            let mut k = c + 2;
+            let mut end = None;
+            while let Some(off) = lo[k..].find("yl") {
+                let e = k + off + 2;
+                match b.get(e) {
+                    None | Some(b'-' | b' ' | b',') => {
+                        end = Some(e);
+                        break;
+                    }
+                    Some(x) if x.is_ascii_uppercase() => {
+                        end = Some(e);
+                        break;
+                    }
+                    _ => k = e,
+                }
+            }
+            let Some(e) = end else { continue };
+            let pieces = [Piece::Src(0..i + 1), Piece::Lit("[", i + 1), Piece::Src(i + 1..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
+            return element_locant_parens(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
 fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
