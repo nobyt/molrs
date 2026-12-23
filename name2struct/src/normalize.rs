@@ -2335,10 +2335,15 @@ fn uninvert(n: Normalized) -> Normalized {
         // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
         // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
         if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
+            let h_is_alcohol = t[head.clone()].ends_with(" alcohol");
             let deriv = |x: &str| -> Option<(usize, &'static str)> {
                 if x.contains(' ') {
                     let r = x.strip_suffix(" ether")?;
                     return (!r.is_empty() && !r.contains(' ')).then_some((r.len(), ""));
+                }
+                // `2,5-difluorobenzyl alcohol, n-pentyl`: アルキルの語だけなら ether
+                if h_is_alcohol && x.len() > 4 && x.ends_with("yl") && x.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') && !x.ends_with("oyl") && !x.ends_with("carbonyl") {
+                    return Some((x.len(), ""));
                 }
                 match x {
                     "TMS" | "TMS derivative" => return Some((0, "trimethylsilyl")),
@@ -2997,8 +3002,16 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             "pent", "hex", "hept", "oct", "non", "dec", "amyl",
         ];
         let alkyl = r.strip_prefix("n-").and_then(|x| STEMS.iter().find_map(|s| x.strip_prefix(s))).is_some_and(|x| {
-            x.is_empty() || ["yl", "an", "oxy", "en", "yn", "oate", "oic", "oyl", "al"].iter().any(|e| x.starts_with(e)) || r.starts_with("n-amyl")
+            x.is_empty() || ["yl", "an", "oxy", "en", "yn", "oate", "oic", "oyl", "al", "yr"].iter().any(|e| x.starts_with(e)) || r.starts_with("n-amyl")
         });
+        // CAS の置換基の並び `Sarcosine, n-propargyloxycarbonyl-`, `Glutamine, n-hydroxy-`, `Aniline, n-isobutyl-`:
+        // アルキルでない語の前の n- は小文字にされた N-
+        if !alkyl && r.starts_with("n-") && r.as_bytes().get(2).is_some_and(|c| c.is_ascii_lowercase()) && i >= 1 && matches!(b[i - 1], b' ' | b'-') && lo.contains(", ") {
+            let w: String = r[2..].chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+            if w.contains('-') || w.ends_with("yl") || w.ends_with("oxy") || w.ends_with("o") {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
+            }
+        }
         if alkyl {
             // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-
             if r[2..].starts_with("meth") || r[2..].starts_with("eth") {

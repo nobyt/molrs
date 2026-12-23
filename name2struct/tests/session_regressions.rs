@@ -337,3 +337,11 @@ fn glycol_trivial_names() {
     same("Neopentyl glycol dicaprylate", "CCCCCCCC(=O)OCC(C)(C)COC(=O)CCCCCCC");
     same("Hexamethylene glycol dibenzyl ether", "C(CCCOCC1=CC=CC=C1)CCOCC1=CC=CC=C1");
 }
+
+#[test]
+fn cas_lowercase_n_locant_and_alcohol_alkyl_ether() {
+    same("Sarcosine, n-pentafluorobenzoyl-, octyl ester", "CN(CC(=O)OCCCCCCCC)C(=O)C1=C(F)C(F)=C(F)C(F)=C1F");
+    same("Aniline, n-isobutyl-2-tert-butyl-", "CC(C)CNC1=CC=CC=C1C(C)(C)C");
+    same("2,5-Difluorobenzyl alcohol, n-pentyl", "CCCCCOCC1=C(C=CC(=C1)F)F");
+    same("Butyric acid, n-butyl ester", "CCCCOC(=O)CCC");
+}
