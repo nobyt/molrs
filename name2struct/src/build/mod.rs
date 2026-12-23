@@ -2894,6 +2894,11 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
         || amino_bracket
         // (`2-ethylhexyldichlorosilane`: 単核の母体に 1 以外の番号はないので、番号付きの接頭語は入れ子に)
+        // (`diphenylmethylsilyl`: silyl の 3 つの位置が埋まる)
+        // (`chlorohexylmethylsilyl` は (6-chlorohexyl)methylsilyl: 炭化水素の基だけのとき)
+        || matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "silyl")
+            && s.prefixes.iter().map(|p| p.mult).sum::<u32>() == 3
+            && s.prefixes.iter().all(|p| p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "methyl" | "ethyl"))))
         || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()))
             && s.prefixes.iter().all(|p| p.locants.iter().all(|l| l.text == "1" || !l.text.starts_with(|c: char| c.is_ascii_digit())));
     // `(3,5-dimethylcyclohexyl)(ethyl)imino-λ6-sulfanone`, `(imino)methyl-λ6-sulfanone`: λ 標記の単核の母体で、
@@ -3260,6 +3265,27 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && ps[c].locants.is_empty()
             && (plain_chain(&ps[c - 1]) && aryl_group(&ps[c]) || benzylic(&ps[c - 1]) && plain_chain(&ps[c]))
         {
+            continue;
+        }
+        // `butylmethylphenylsilyl`, `p-chlorophenylmethylphenylsiloxy`, `cyclohexylmethylphenylsilyl` (CAS/PubChem・OPSIN):
+        // ケイ素などの中心には炭化水素の基を並べるだけ (methylphenyl を tolyl に、phenylmethyl を benzyl にしない)
+        let si_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl"))
+            // `p-chlorophenylmethylphenylsiloxy`: oxy の接頭語の並びの最後が silyl
+            || ps[c + 1..].iter().any(|q| q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "silyl")))
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "silane" | "germane" | "stannane"));
+        let hydrocarbyl = |p: &PrefixAst| {
+            p.mult == 1
+                && p.locants.is_empty()
+                && matches!(&p.body, PrefixBody::Subst(x) if x.suffixes.iter().all(|y| y.def.names == ["yl"]) && x.parent.replacements.is_empty() && match &x.parent.kind {
+                    ParentKind::Chain(_) | ParentKind::Cycle(_) => true,
+                    ParentKind::Group(g) => matches!(g.names[0], "phenyl" | "benzyl" | "methyl" | "ethyl"),
+                    ParentKind::Ring(d) => d.smiles.chars().all(|ch| matches!(ch, 'C' | 'c' | '1'..='9' | '=' | '(' | ')')),
+                    _ => false,
+                })
+        };
+        // (`phenylethyldimethylsilane` の phenylethyl は入れ子のまま)
+        let methyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.iter().all(|y| y.def.names == ["yl"]) && (matches!(x.parent.kind, ParentKind::Chain(1)) || matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "methyl")));
+        if si_carrier && !bracketed && (hydrocarbyl(&ps[c - 1]) || ps[c - 1].locants.is_empty() && aryl_group(&ps[c - 1])) && ps[c].locants.is_empty() && (methyl(&ps[c]) || aryl_group(&ps[c])) {
             continue;
         }
         // `3-[(2-hydroxyethyl)phenylamino]`, `[(isopropylamino)phenylmethyl]`: 括弧の接頭語 + ロカントのない phenyl +

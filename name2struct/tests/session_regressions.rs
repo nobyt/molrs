@@ -249,3 +249,11 @@ fn benzanilide_numbering_phosphinylidene_thiomorpholinyl_polyacid_salt() {
     same("Glycine, N,N-bis(carboxymethyl)-, dilithium salt", "[Li+].[Li+].C(=O)([O-])CN(CC(=O)O)CC(=O)[O-]");
     same("trisodium citrate", "[Na+].[Na+].[Na+].C(C(CC(=O)[O-])(C(=O)[O-])O)C(=O)[O-]");
 }
+
+#[test]
+fn hydrocarbyl_groups_on_silicon_are_siblings() {
+    same("Hydrazine, 2-(butylmethylphenylsilyl)-1,1-dimethyl-", "C(CCC)[Si](NN(C)C)(C1=CC=CC=C1)C");
+    same("Ethylamine, 2-(p-chlorophenylmethylphenylsiloxy)-N,N-diethyl-", "CCN(CC)CCO[Si](C)(C1=CC=CC=C1)C2=CC=C(C=C2)Cl");
+    same("Benzene, (chlorohexylmethylsilyl)-", "C[SiH](CCCCCCCl)C1=CC=CC=C1");
+    same("methylphenylsilane", "C[SiH2]C1=CC=CC=C1");
+}
