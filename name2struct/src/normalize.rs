@@ -1007,6 +1007,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("dodecamethylenebis", "dodecane-1,12-diylbis", false, false, ""),
         ("dodecamethylenedi", "dodecane-1,12-diyldi", false, false, ""),
         // 単独の `2-hydroxytrimethylene`, `oxy(2-hydroxytrimethylene)` も
+        ("trimethylene glycol", "propane-1,3-diol", false, false, ""),
+        ("tetramethylene glycol", "butane-1,4-diol", false, false, ""),
+        ("hexamethylene glycol", "hexane-1,6-diol", false, false, ""),
         ("eicosamethylene", "icosane-1,20-diyl", false, false, "di"),
         ("icosamethylene", "icosane-1,20-diyl", false, false, "di"),
         ("nonadecamethylene", "nonadecane-1,19-diyl", false, false, "di"),
@@ -1814,6 +1817,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("tetrapropylene glycol", "2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propan-1-ol"),
         ("tripropylene glycol", "2-[2-(2-hydroxypropoxy)propoxy]propan-1-ol"),
         ("dipropylene glycol", "2-(2-hydroxypropoxy)propan-1-ol"),
+        ("neopentyl glycol", "2,2-dimethylpropane-1,3-diol"),
         ("propylene glycol", "propane-1,2-diol"),
         // `glycol monobutyl ether`, `glycol diglycidyl ether`
         ("glycol", "ethane-1,2-diol"),

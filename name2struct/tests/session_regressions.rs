@@ -331,3 +331,9 @@ fn bracketed_assembly_indicated_h_and_propiolic() {
     same("4-Ethyl-1'-methyl-1-phenyl[3,4'-bi-1H-pyrazol]-5-amine", "CCC1=C(N(N=C1C1=CN(N=C1)C)C1=CC=CC=C1)N");
     same("Methyl 3-(4-formylphenyl)propiolate", "COC(=O)C#CC1=CC=C(C=C1)C=O");
 }
+
+#[test]
+fn glycol_trivial_names() {
+    same("Neopentyl glycol dicaprylate", "CCCCCCCC(=O)OCC(C)(C)COC(=O)CCCCCCC");
+    same("Hexamethylene glycol dibenzyl ether", "C(CCCOCC1=CC=CC=C1)CCOCC1=CC=CC=C1");
+}
