@@ -370,3 +370,10 @@ fn element_locant_parens_cas_ez_benzimidamide_indanone() {
     same("3-ethyl-1,3-benzoselenazol-3-ium", "CC[N+]1=C[Se]C2=CC=CC=C21");
     same("4'-Benzyloxy-biphenyl-3,4-dicarboxylic acid bis-(3-benzyloxypropyl)ester", "C1(=CC(=C(C=C1)C(=O)OCCCOCC1=CC=CC=C1)C(=O)OCCCOCC1=CC=CC=C1)C1=CC=C(C=C1)OCC1=CC=CC=C1");
 }
+
+#[test]
+fn capitalised_class_words_and_hcl() {
+    same("3-(2-Bromo-cyclopent-1-enyl)benzoic Acid Ethyl Ester", "CCOC(=O)C1=CC=CC(=C1)C1=C(Br)CCC1");
+    same("pyridine 2HCl", "Cl.Cl.C1=CC=NC=C1");
+    same("Benzyl Alcohol", "OCC1=CC=CC=C1");
+}

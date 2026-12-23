@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = case_fixes(n);
+    n = class_word_case(n);
     n = comma_hydrate(n);
     n = strip_solvate(n);
     n = lambda_missing_digit(n);
@@ -593,6 +594,49 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
 
 /// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
 /// ロカント文字、`1h-indole` の指示水素。
+/// 2 語目以降の大文字の官能種類の語 `benzoic Acid Ethyl Ester` を小文字に。末尾の `HCl`, `2HCl`, `HBr` は塩の語に。
+fn class_word_case(n: Normalized) -> Normalized {
+    const WORDS: &[&str] = &[
+        "acid", "ester", "ether", "ketone", "anhydride", "amide", "hydrazide", "oxime", "salt", "hydrate", "alcohol", "aldehyde",
+        "hydrochloride", "hydrobromide", "dihydrochloride", "sulfide", "sulfone", "sulfoxide", "chloride", "bromide", "iodide",
+    ];
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    let mut pos = 0;
+    let words: Vec<&str> = t.split(' ').collect();
+    // 前の語が ...ic (`benzoic`) か、ester/ether の前の基の語
+    for (k, w) in words.iter().enumerate() {
+        let start = pos;
+        pos += w.len() + 1;
+        if k > 0 && k + 1 == words.len() {
+            let rep = match *w {
+                "HCl" => "hydrochloride",
+                "2HCl" => "dihydrochloride",
+                "HBr" => "hydrobromide",
+                _ => "",
+            };
+            if !rep.is_empty() {
+                hits.push((start, start + w.len(), rep.to_string()));
+                continue;
+            }
+        }
+        if k == 0 || !w.starts_with(|c: char| c.is_ascii_uppercase()) {
+            continue;
+        }
+        let lw = w.to_ascii_lowercase();
+        if WORDS.contains(&lw.as_str()) && w[1..].bytes().all(|c| c.is_ascii_lowercase()) || WORDS.contains(&lw.as_str()) && w.bytes().all(|c| c.is_ascii_uppercase()) {
+            hits.push((start, start + w.len(), lw));
+        } else if k + 1 < words.len() && ["ester", "ether"].contains(&words[k + 1].to_ascii_lowercase().as_str()) && lw.ends_with("yl") && w[1..].bytes().all(|c| c.is_ascii_lowercase()) {
+            // `Ethyl Ester`
+            hits.push((start, start + w.len(), lw));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
 fn case_fixes(mut n: Normalized) -> Normalized {
     let mut b: Vec<u8> = n.text.clone().into_bytes();
     let len = b.len();
