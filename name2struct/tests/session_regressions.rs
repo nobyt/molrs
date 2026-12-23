@@ -432,3 +432,10 @@ fn cas_peptide_parent_prefixes_and_n_hydrazide() {
     same("Alanine, 3-phenyl-N-tryptophyl-, L-", "C1(=CC=CC=C1)C[C@H](NC(C(N)CC1=CNC2=CC=CC=C12)=O)C(=O)O");
     same("quinoxaline-6-carboxylic acid N-methylhydrazide", "CN(N)C(=O)C=1C=C2N=CC=NC2=CC1");
 }
+
+#[test]
+fn seleno_linker_and_amine_numbered_prefixes() {
+    same("Benzenamine, 4,4'-selenobis-", "NC1=CC=C(C=C1)[Se]C1=CC=C(N)C=C1");
+    same("Allylamine, N-ethyl-2-methyl-N-nitroso-", "C(C)N(N=O)CC(=C)C");
+    same("Indene-3-ethylamine, 2-benzyl-N,N-diethyl-", "N(CC)(CC)CCC1=C(CC2=CC=CC=C12)CC1=CC=CC=C1");
+}

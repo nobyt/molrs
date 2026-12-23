@@ -2880,6 +2880,42 @@ fn indicated_h_to_ring_prefix(s: &SubstAst) -> Option<SubstAst> {
     Some(m)
 }
 
+/// `N-ethyl-2-methyl-N-nitrosoallylamine`: amine を母体にした旧形式で、数字のロカントの接頭語は
+/// N の接頭語を挟んでいても母体の直前の基 (allyl) のもの
+fn amine_numbered_prefixes(s: &SubstAst) -> Option<SubstAst> {
+    if !matches!(s.parent.kind, ParentKind::Amine) || s.prefixes.len() < 3 {
+        return None;
+    }
+    let last = s.prefixes.last()?;
+    let PrefixBody::Subst(g) = &last.body else { return None };
+    if !last.locants.is_empty() || last.mult != 1 || last.span.end != s.parent.span.start {
+        return None;
+    }
+    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+    let n_loc = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with('N'));
+    let body = &s.prefixes[..s.prefixes.len() - 1];
+    // 数字のロカントの接頭語の後に N の接頭語があるときだけ (隣り合うものは regroup が扱う)
+    let first_num = body.iter().position(numeric)?;
+    if !body[first_num + 1..].iter().any(n_loc) || !body.iter().all(|p| numeric(p) || n_loc(p)) {
+        return None;
+    }
+    let mut g2 = (**g).clone();
+    let mut keep = Vec::new();
+    for p in body {
+        if numeric(p) {
+            g2.prefixes.push(p.clone());
+        } else {
+            keep.push(p.clone());
+        }
+    }
+    let mut l2 = last.clone();
+    l2.body = PrefixBody::Subst(Box::new(g2));
+    keep.push(l2);
+    let mut out = s.clone();
+    out.prefixes = keep;
+    Some(out)
+}
+
 /// 置換命名の語を断片にする。
 /// 置換命名の語 1 つを組み立てる。
 ///
@@ -2889,6 +2925,9 @@ fn indicated_h_to_ring_prefix(s: &SubstAst) -> Option<SubstAst> {
 /// 先に試し ([`regroup_variants`])、だめなら書かれたままの読みに戻る。
 fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let Some(m) = indicated_h_to_ring_prefix(s) {
+        return build_subst(&m, ctx);
+    }
+    if let Some(m) = amine_numbered_prefixes(s) {
         return build_subst(&m, ctx);
     }
     let variants = regroup_variants(s);
@@ -3126,7 +3165,7 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect()
     };
     let hetero_linker = matches!(&linker.parent.kind, ParentKind::Group(g)
-        if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "seleninyl", "selenonyl", "tellurinyl", "telluronyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl"].contains(&g.names[0]));
+        if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "seleninyl", "selenonyl", "tellurinyl", "telluronyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl", "seleno", "telluro"].contains(&g.names[0]));
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
         let a = pts.first().copied().unwrap_or(0);
         let extra = lk.free_valence(a) as usize;
