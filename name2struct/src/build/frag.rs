@@ -106,7 +106,8 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     match e {
         "H" => &[1],
         "B" | "Al" | "Ga" => &[3],
-        "Hg" | "Zn" | "Cd" => &[2],
+        "Hg" | "Zn" | "Cd" | "Mg" => &[2],
+        "Li" => &[1],
         "C" | "Si" | "Ge" | "Sn" | "Pb" => &[4],
         "N" => &[3],
         "P" | "As" | "Sb" => &[3, 5],

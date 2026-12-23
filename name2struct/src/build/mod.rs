@@ -566,6 +566,7 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     }
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
+    let ionic = f.atoms.iter().enumerate().any(|(i, a)| matches!(a.elem.as_str(), "Li" | "Mg") && a.scope == 0 && !f.neighbors(i).is_empty());
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
         ctx.feature(
@@ -580,7 +581,28 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
             format!("indicated/added hydrogen at {lab} supplied"),
         );
     }
-    f.into_component()
+    let mut comp = f.into_component()?;
+    if ionic {
+        ionize_organometal(&mut comp);
+    }
+    Ok(comp)
+}
+
+/// Li・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
+fn ionize_organometal(c: &mut Component) {
+    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| matches!(c.atoms[i].element.as_str(), "Li" | "Mg") && c.atoms[i].charge == 0).collect();
+    let mut keep = Vec::new();
+    for b in std::mem::take(&mut c.bonds) {
+        let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
+        match m {
+            Some((m, o)) if b.order == BondOrder::Single => {
+                c.atoms[m].charge += 1;
+                c.atoms[o].charge -= 1;
+            }
+            _ => keep.push(b),
+        }
+    }
+    c.bonds = keep;
 }
 
 /// PubChem `1-oxo-1λ5-pyridine`, `4-oxo-...-1,4λ5-benzoxazine`: 芳香環の N の λ5 オキソは N-オキシド

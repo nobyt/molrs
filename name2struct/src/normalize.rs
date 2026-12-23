@@ -219,6 +219,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_thioamide(n);
     n = unspecified_ez(n);
     n = lowercase_fischer(n);
+    n = grignard(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = ol_locant_ester(n);
@@ -948,6 +949,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("isonicotinamido", "isonicotinoylamino", false, false, ""),
         ("nicotinamido", "nicotinoylamino", false, false, ""),
         ("pivalamido", "pivaloylamino", false, false, ""),
+        // `phenylglyoxylyl chloride` = 2-oxo-2-phenylacetyl chloride
+        ("glyoxalyl chloride", "oxoacetyl chloride", false, false, ""),
+        ("glyoxylyl chloride", "oxoacetyl chloride", false, false, ""),
+        ("glyoxalyl", "glyoxylyl", false, false, ""),
+        ("alpha-naphthol", "naphthalen-1-ol", false, false, ""),
+        ("beta-naphthol", "naphthalen-2-ol", false, false, ""),
         ("xylyl", "dimethylphenyl", false, false, "ene"),
         ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
@@ -1533,6 +1540,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("iso-pentyl", "isopentyl", false, false, ""),
         ("iso-propoxy", "isopropoxy", false, false, ""),
         ("iso-butoxy", "isobutoxy", false, false, ""),
+        ("pivalyl", "pivaloyl", false, false, ""),
+        ("triflyl", "(trifluoromethyl)sulfonyl", false, false, ""),
+        ("alpha-naphthyl", "naphthalen-1-yl", false, false, ""),
+        ("beta-naphthyl", "naphthalen-2-yl", false, false, ""),
+        ("tetrahydrofurfuryl", "oxolan-2-ylmethyl", false, false, ""),
+        ("nitryloxy", "nitrooxy", false, false, ""),
         ("iso-amyl", "isoamyl", false, false, ""),
         ("iso-octyl", "isooctyl", false, false, ""),
         // ピコリル = ピリジルメチル, ゲンチシル = 2,5-ジヒドロキシベンジル
@@ -4724,6 +4737,27 @@ fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, hits)
+}
+
+/// `methylmagnesium bromide` → `bromo(methyl)magnesium` (Grignard 試薬: ハロゲンも Mg に)。
+fn grignard(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (hal, pre) in [(" bromide", "bromo"), (" chloride", "chloro"), (" iodide", "iodo")] {
+        let w = format!("magnesium{hal}");
+        let Some(i) = lo.find(&w) else { continue };
+        let j = i + w.len();
+        if j != lo.len() || i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphabetic() && lo.as_bytes()[i - 1] != b')' {
+            continue;
+        }
+        let start = lo[..i].rfind(' ').map_or(0, |k| k + 1);
+        if start == i {
+            continue;
+        }
+        let rep = format!("{pre}({})magnesium", &t[start..i]);
+        return replace_hits(n, &t, vec![(start, j, rep)]);
+    }
+    n
 }
 
 /// `d-Allylglycine, N-...`, `l-valine`: 小文字の Fischer 記号 (アミノ酸の語幹が続くときだけ) を大文字に。

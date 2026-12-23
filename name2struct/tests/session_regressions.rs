@@ -257,3 +257,19 @@ fn hydrocarbyl_groups_on_silicon_are_siblings() {
     same("Benzene, (chlorohexylmethylsilyl)-", "C[SiH](CCCCCCCl)C1=CC=CC=C1");
     same("methylphenylsilane", "C[SiH2]C1=CC=CC=C1");
 }
+
+#[test]
+fn organolithium_grignard_ionic_and_substituent_synonyms() {
+    same("butyllithium", "[Li+].[CH2-]CCC");
+    same("Lithium, 1-pentadecynyl-", "[Li+].CCCCCCCCCCCCCC#[C-]");
+    same("phenylmagnesium bromide", "[Mg+2].[Br-].[C-]1=CC=CC=C1");
+    same("Magnesium, chloro[2-(1,3-dioxolan-2-yl)ethyl]-", "[CH2-]CC1OCCO1.[Mg+2].[Cl-]");
+    same("lithium acetate", "[Li+].CC(=O)[O-]");
+    same("tetrahydrofurfuryloxybenzene", "C(C1CCCO1)OC1=CC=CC=C1");
+    same("sec-butoxycarbonylaminobenzene", "C(C)(CC)OC(=O)NC1=CC=CC=C1");
+    same("pivalyl chloride", "C(C(C)(C)C)(=O)Cl");
+    same("triflylbenzene", "S(=O)(=O)(C(F)(F)F)C1=CC=CC=C1");
+    same("beta-naphthyloxyacetic acid", "C1=C(C=CC2=CC=CC=C12)OCC(=O)O");
+    same("acetonylbenzene", "C(C(=O)C)C1=CC=CC=C1");
+    same("phenylglyoxylyl chloride", "C1(=CC=CC=C1)C(C(=O)Cl)=O");
+}

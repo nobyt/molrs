@@ -227,6 +227,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["thiobenzoyl"], "C(=S)c1ccccc1", Some("- - 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     g(&["thioacetyl"], "C(=S)C", None, sets::TRADITIONAL, Retained),
     g(&["sec-butyl"], "C(C)CC", None, sets::TRADITIONAL, Retained),
+    g(&["sec-butoxy", "sec-butyloxy"], "OC(C)CC", None, sets::TRADITIONAL, Retained),
+    // `acetonyl` = 2-oxopropyl
+    g(&["acetonyl"], "CC(=O)C", None, sets::TRADITIONAL, Retained),
     g(&["tert-butyl", "t-butyl"], "C(C)(C)C", None, OLD_PUBCHEM_GIN, Retained),
     g(&["isopentyl"], "CCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["neopentyl"], "CC(C)(C)C", None, sets::TRADITIONAL, Retained),
