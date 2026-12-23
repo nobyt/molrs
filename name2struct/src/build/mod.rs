@@ -3170,8 +3170,13 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         }
         pos.extend(maps.iter().map(|m| m[pu]));
     } else {
-        for l in unit_locants {
-            pos.push(atom_at(&f, l)?);
+        // `1,3-(...)bis(thiourea)`: プライムのないロカントが写しの数だけあれば、k 番目は k 番目の写しのもの
+        let unprimed = unit_locants.len() == maps.len() && unit_locants.iter().all(|l| !l.text.contains('\''));
+        for (k, l) in unit_locants.iter().enumerate() {
+            match atom_at(&u, l) {
+                Ok(a) if unprimed && k > 0 && maps[0].get(a).is_some_and(|&a0| atom_at(&f, l).ok() == Some(a0)) => pos.push(maps[k][a]),
+                _ => pos.push(atom_at(&f, l)?),
+            }
         }
     }
     let off = f.absorb(&lk);

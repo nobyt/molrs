@@ -254,6 +254,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = phosphine_sulfide(n);
     n = leading_rotation(n);
     n = omp_locants(n);
+    n = substituted_phenylene(n);
     n = three_letter_peptide(n);
     n = peptides(n);
     n = aminoacyl_config(n);
@@ -2841,6 +2842,67 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// 置換基の付いた phenylene `(2-methyl-1,4-phenylene)bis(...)`, `2,3,5,6-tetramethyl-1,4-phenylenediboronic acid`:
+/// `benzene-1,4-diyl` にする (phenylene は置換基を持たない二価の基としてしか読まないので)。
+/// 括弧に入っていなければ括弧で囲む。
+fn substituted_phenylene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("phenylene") {
+        let k = from + off;
+        from = k + "phenylene".len();
+        if lo[from..].starts_with("di") && lo[from..].starts_with("diyl") {
+            continue;
+        }
+        // 直前の `1,4-`
+        if k < 5 || b[k - 1] != b'-' {
+            continue;
+        }
+        let ls = t[..k - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |x| x + 1);
+        let locs = &t[ls..k - 1];
+        if locs.split(',').count() != 2 || locs.split(',').any(|x| x.is_empty()) || ls < 2 || b[ls - 1] != b'-' {
+            continue;
+        }
+        // 直前は置換基の接頭語 (`2-methyl-`, `2,5-dichloro-`, `tetramethyl-`)。`imino-p-phenyleneimino`,
+        // `tetramethylenedi-p-phenylene` のような連結の語は除く
+        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl"];
+        let w0 = lo[..ls - 1].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |x| x + 1);
+        let chunk = &lo[w0..ls - 1];
+        let chunk = ["di", "tri", "tetra", "bis"].iter().find_map(|m| chunk.strip_prefix(m)).unwrap_or(chunk);
+        if !SUBS.contains(&chunk) {
+            continue;
+        }
+        // 置換基の始まり: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut st = 0;
+        for x in (0..ls).rev() {
+            match b[x] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    st = x + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b',' if depth == 0 && b[x] == b' ' => {
+                    st = x + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let e = from;
+        let closed = st > 0 && matches!(b[st - 1], b'(' | b'[' | b'{') && matches!(b.get(e), Some(b')' | b']' | b'}'));
+        let follows_word = b.get(e).is_some_and(|c| c.is_ascii_alphabetic());
+        let body = format!("{}benzene-{locs}-diyl", &t[st..ls - 1]);
+        let lit = if !closed && follows_word { format!("({body})") } else { body };
+        let pieces = [Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())];
+        return substituted_phenylene(assemble(&n, &pieces));
+    }
+    n
 }
 
 fn omp_locants(n: Normalized) -> Normalized {

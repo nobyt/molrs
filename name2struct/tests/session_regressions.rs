@@ -317,3 +317,11 @@ fn isotope_on_characteristic_carbon_and_nested_aminoacyl_stereo() {
     same("Glycine, N-(1-(1-((phenylmethoxy)carbonyl)-L-prolyl)-L-prolyl)-", "C(=O)(O)CNC(=O)[C@@H]1CCCN1C(=O)[C@@H]1CCCN1C(=O)OCC1=CC=CC=C1");
     same("Anisyl isovalerate", "CC(C)CC(=O)OCC1=CC=C(C=C1)OC");
 }
+
+#[test]
+fn substituted_phenylene_and_unprimed_unit_locants() {
+    same("(2-methyl-1,4-phenylene)bis(methanol)", "OCC1=CC(C)=C(CO)C=C1");
+    same("Acetamide, N,N'-(2-methyl-5-nitro-1,4-phenylene)bis-", "CC(=O)NC1=CC(=C(C=C1C)NC(C)=O)[N+](=O)[O-]");
+    same("(2,3,5,6-Tetramethyl-1,4-phenylene)diboronic acid", "B(O)(O)C1=C(C)C(C)=C(B(O)O)C(C)=C1C");
+    same("Urea, 1,3-(4-methyl-1,3-phenylene)bis(2-thio-", "CC1=C(C=C(C=C1)NC(=S)N)NC(=S)N");
+}
