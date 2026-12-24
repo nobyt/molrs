@@ -354,6 +354,7 @@ mod tests {
             ("[H-].[H].[HH].[Na+]", "InChI=1S/Na.H2.2H/h;1H;;/q+1;;;-1"),
             ("[2H+]", "InChI=1S/p+1/i/hD"),
             ("I.I.[HH]", "InChI=1S/2HI.H2/h3*1H"),
+            ("C[C@H](F)CP([2H])C", "InChI=1S/C4H10FP/c1-4(5)3-6-2/h4,6H,3H2,1-2H3/t4-,6?/m0/s1/i6D"),
             ("[1H][1H]", "InChI=1S/H2/h1H/i1+0H"),
             ("C[2H].[2H][Sn]([2H])[H]", "InChI=1S/CH4.Sn.3H/h1H4;;;;/i1D;;2*1+1;"),
         ] {

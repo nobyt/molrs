@@ -283,7 +283,9 @@ fn can_be_stereocenter(g: &MoleculeGraph, center: usize, iso: Option<&Isotopes>)
                 || shape == (0, 3, 3) && in_three_ring(g, &heavy),
             true,
         ),
-        // 3 配位のホスフィン・アルシンだけは H が付いていてもよい
+        // 3 配位のホスフィン・アルシンだけは H が付いていてもよい。公式は H が原子として
+        // 書かれているときだけ数える。PubChem の構造は H を原子として持つので、それに合わせる
+        // (H を省いた molfile や RDKit からの `CPOC` には `?` が付かない)
         "P" => (
             matches!(shape, (1, 4, 4) | (0, 4, 5) | (0, 3, 3)),
             shape.1 == 4,
