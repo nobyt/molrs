@@ -45,6 +45,67 @@ pub struct ParseResult {
 ///
 /// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
 /// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
+/// exo/endo/syn/anti の記述子を外した名前: `(3-exo,8-syn)-`, `exo-`, `3-endo-`
+fn strip_exo_endo(name: &str) -> Option<String> {
+    const WORDS: &[&str] = &["exo", "endo", "syn", "anti"];
+    let lc = name.to_ascii_lowercase();
+    let b = lc.as_bytes();
+    let is_word = |s: &str| WORDS.contains(&s);
+    // `3-exo`, `exo`, `8-syn`
+    let is_item = |s: &str| {
+        let s = s.trim();
+        let w = s.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c == '-');
+        is_word(w) && (w.len() == s.len() || s[..s.len() - w.len()].ends_with('-'))
+    };
+    let mut out = String::new();
+    let mut i = 0;
+    let mut hit = false;
+    while i < name.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'(' | b'[' | b' ' | b'-' | b',');
+        // 括弧の記述子 `(3-endo)-`, `(3-exo,8-syn)-`
+        if b[i] == b'(' {
+            if let Some(e) = lc[i..].find(")-") {
+                let inner = &lc[i + 1..i + e];
+                if !inner.is_empty() && inner.split(',').all(is_item) {
+                    hit = true;
+                    i += e + 2;
+                    continue;
+                }
+            }
+        }
+        if lead {
+            // `exo-`, `endo-` (語の先頭) と `3-exo-` の exo- の部分
+            if let Some(w) = WORDS.iter().find(|w| lc[i..].starts_with(&format!("{w}-")) && lc[i + w.len() + 1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '(' || c == '[')) {
+                hit = true;
+                i += w.len() + 1;
+                continue;
+            }
+        }
+        let c = name[i..].chars().next()?;
+        out.push(c);
+        i += c.len_utf8();
+    }
+    hit.then_some(out)
+}
+
+/// 名前の後ろの化合物番号 ` (10b)`, ` (IIIg)`, ` (38)` を外した残り
+fn compound_label_strip(name: &str) -> Option<&str> {
+    let body = name.strip_suffix(')')?;
+    let open = body.rfind(" (")?;
+    let label = &body[open + 2..];
+    let core = name[..open].trim_end();
+    if core.is_empty() || label.is_empty() || label.len() > 6 {
+        return None;
+    }
+    // 数字 (+ 小文字/プライム) か、ローマ数字 + 小文字
+    let digits = label.bytes().take_while(|c| c.is_ascii_digit()).count();
+    let rest = &label[digits..];
+    let num = digits > 0 && digits <= 3 && rest.bytes().all(|c| c.is_ascii_lowercase() || c == b'\'');
+    let roman_len = label.bytes().take_while(|c| matches!(c, b'I' | b'V' | b'X')).count();
+    let roman = roman_len > 0 && roman_len < label.len() && label[roman_len..].bytes().all(|c| c.is_ascii_lowercase()) && label.len() - roman_len <= 2;
+    (num || roman).then_some(core)
+}
+
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     let err = match parse_single(name) {
         // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
@@ -61,6 +122,34 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
+    // `...-benzenesulfonamide (10b)`, `...oxazol-5(4H)-one (IIIg)`: 論文の化合物番号の後置は読み捨てる
+    if let Some(core) = compound_label_strip(name) {
+        if let Ok(mut r) = parse(core) {
+            r.name = name.to_string();
+            r.warnings.push("ignored a trailing compound label".into());
+            return Ok(r);
+        }
+    }
+    // `trans 4-Isobutoxycyclohexanamine`: 頭の cis/trans の後の空白をハイフンに
+    for w in ["cis ", "trans ", "Cis ", "Trans ", "CIS ", "TRANS "] {
+        if let Some(rest) = name.strip_prefix(w) {
+            if rest.starts_with(|c: char| c.is_ascii_digit()) {
+                if let Ok(mut r) = parse(&format!("{}-{rest}", w.trim_end())) {
+                    r.name = name.to_string();
+                    return Ok(r);
+                }
+            }
+        }
+    }
+    // `(3-endo)-3-methoxy-8-azabicyclo[3.2.1]octane`, `exo-2-norbornanol`: 橋かけ環の exo/endo/syn/anti は
+    // 立体を決めないで読む
+    if let Some(core) = strip_exo_endo(name) {
+        if let Ok(mut r) = parse(&core) {
+            r.name = name.to_string();
+            r.warnings.push("exo/endo/syn/anti descriptors not applied".into());
+            return Ok(r);
+        }
+    }
     // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
     if matches!(err, BuildError::Locant(_)) && name.contains("-d") {
         for shift in 1..40 {

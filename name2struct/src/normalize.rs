@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = pdb_italic_braces(n);
+    n = lipid_sn(n);
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
     n = bare_pinanediol(n);
@@ -231,6 +232,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
     n = spelling_variants(n);
+    n = acyl_choline(n);
     n = glued_locants(n);
     n = yl_dithio(n);
     n = cas_added_h_yl(n);
@@ -1826,6 +1828,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // norbornane = bicyclo[2.2.1]heptane (CAS は 5-ene の番号)
         ("5-norbornen-2-yl", "bicyclo[2.2.1]hept-5-en-2-yl", false, false, ""),
         ("5-norbornene", "bicyclo[2.2.1]hept-5-ene", false, false, ""),
+        // ロカントのない norbornanol/norbornanone は 2 位 (exo/endo もこの位置のこと; norcamphor)
+        ("norbornanol", "bicyclo[2.2.1]heptan-2-ol", false, true, ""),
+        ("norbornanone", "bicyclo[2.2.1]heptan-2-one", false, true, ""),
+        ("norbornylamine", "bicyclo[2.2.1]heptan-2-amine", false, true, ""),
         ("norborn-5-en", "bicyclo[2.2.1]hept-5-en", false, false, ""),
         ("norborn-2-en", "bicyclo[2.2.1]hept-2-en", false, false, ""),
         ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
@@ -2337,6 +2343,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzopyrylium", "chromenylium", false, false, ""),
         ("flavylium", "2-phenylchromenylium", false, false, ""),
         ("xanthylium", "xanthen-10-ium", false, false, ""),
+        // コリンのエステル: `succinylcholine` はコリン 2 つ (suxamethonium)、`phosphocholine` は O-ホスホノ
+        ("succinylcholine", "succinyldicholine", false, true, ""),
+        ("succinylbischoline", "succinyldicholine", false, true, ""),
+        ("phosphorylcholine", "phosphonocholine", false, true, ""),
+        ("phosphocholine", "phosphonocholine", false, true, ""),
         // ペプチドの `L-alpha-aspartyl` = `L-aspartyl` (OPSIN と同じ)
         ("alpha-aspartyl", "aspartyl", false, false, ""),
         ("alpha-glutamyl", "glutamyl", false, false, ""),
@@ -8726,6 +8737,51 @@ fn mult_di_paren(n: Normalized) -> Normalized {
 
 /// wwPDB の配位子名 `(2~{R},3~{S})-...`, `~{N}-(2-chloranyl-6-methylphenyl)`, `1~{H}-indol`: `~{...}` はイタリック。
 /// 中身だけ残す (1 文字の記述子 r/s/n/e/z/h は大文字)
+/// コリンの O-アシル (`acetylcholine`, `3,4-dimethoxycinnamoylcholine`, `phosphonocholine`):
+/// 体系名 `2-[(X)oxy]-N,N,N-trimethylethan-1-aminium` に (コリンの骨格の既定の置換位置は C なので)
+fn acyl_choline(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // `succinyldicholine`: 二酸のビスエステル
+    if let Some(i) = lo.find("yldicholine") {
+        let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |k| k + 1);
+        let acyl = &t[ws..i + 2];
+        if acyl.ends_with("inyl") || acyl.ends_with("oyl") || acyl.ends_with("aryl") {
+            let lit = format!("N,N,N,N',N',N'-hexamethyl-2,2'-[{acyl}bis(oxy)]bis(ethan-1-aminium)");
+            let e = i + "yldicholine".len();
+            return assemble(&n, &[Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(e..t.len())]);
+        }
+    }
+    let Some(i) = lo.find("choline") else { return n };
+    let e = i + "choline".len();
+    if lo[e..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-') {
+        return n;
+    }
+    let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |k| k + 1);
+    let mut acyl = &t[ws..i];
+    if let Some(x) = acyl.strip_prefix("O-") {
+        acyl = x;
+    }
+    let al = acyl.to_ascii_lowercase();
+    const ACYL: &[&str] = &["oyl", "acetyl", "butyryl", "propionyl", "valeryl", "formyl", "carbamyl", "phosphono", "succinyl", "malonyl", "sulfo"];
+    if acyl.is_empty() || al.contains("glycero") || !ACYL.iter().any(|a| al.ends_with(a)) {
+        return n;
+    }
+    let lit = format!("2-[({acyl})oxy]-N,N,N-trimethylethan-1-aminium");
+    assemble(&n, &[Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(e..t.len())])
+}
+
+/// LIPID MAPS の `1-X-2-Y-glycero-3-phosphocholine` (sn を書かない形) は sn の立体 (PubChem の参照も同じ)
+fn lipid_sn(n: Normalized) -> Normalized {
+    let t = &n.text;
+    let Some(i) = t.find("-glycero-3-phospho") else { return n };
+    let before = &t[..i];
+    if before.ends_with("sn") || before.ends_with("rac") || before.ends_with("Sn") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..i + 1), Piece::Lit("sn-", i + 1), Piece::Src(i + 1..t.len())])
+}
+
 fn pdb_italic_braces(n: Normalized) -> Normalized {
     let t = n.text.clone();
     // `5,1$l^{6},2-benzoxathiazepin`, `1$l^{4}-benzothiepine`: λ の標記

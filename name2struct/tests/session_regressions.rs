@@ -1322,3 +1322,32 @@ fn peptides_gamma_glutamyl_nonstandard_salts() {
     same("L-alanyl-N-(4-nitrophenyl)-L-alaninamide", "C[C@H](N)C(=O)N[C@@H](C)C(=O)Nc1ccc(cc1)[N+](=O)[O-]");
     same("Leu-Nle-NH2.HCl", "CCCC[C@H](NC(=O)[C@@H](N)CC(C)C)C(N)=O.Cl");
 }
+
+#[test]
+fn glycerophospholipids_and_choline_esters() {
+    // LIPID MAPS: sn を書かない glycero-3-phospho も sn。コリンは双性イオン
+    same(
+        "1,2-di-(4Z-octadecenoyl)-sn-glycero-3-phosphocholine",
+        "CCCCCCCCCCCCC/C=C\\CCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CC/C=C\\CCCCCCCCCCCCC",
+    );
+    same("1-Tridecanoyl-sn-glycero-3-phosphoserine", "CCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)O");
+    same(
+        "1-(11Z-docosenoyl)-2-dodecanoyl-glycero-3-phospho-(1'-sn-glycerol)",
+        "CCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC/C=C\\CCCCCCCCCC)COP(=O)(O)OC[C@H](CO)O",
+    );
+    same(
+        "1-(11Z-hexadecenoyl)-2-pentadecanoyl-sn-glycero-3-phosphoethanolamine",
+        "CCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN",
+    );
+    // O-アシルコリン (C ではなく O に)、フルオロは C のまま
+    same("acetylcholine chloride", "CC(=O)OCC[N+](C)(C)C.[Cl-]");
+    same("3,4-Dimethoxycinnamoylcholine chloride", "COc1ccc(C=CC(=O)OCC[N+](C)(C)C)cc1OC.[Cl-]");
+    same("succinylcholine chloride", "C[N+](C)(C)CCOC(=O)CCC(=O)OCC[N+](C)(C)C.[Cl-].[Cl-]");
+    same("phosphocholine chloride", "C[N+](C)(C)CCOP(=O)(O)O.[Cl-]");
+    same("Fluorocholine", "FC[N+](C)(C)CCO");
+    // 化合物番号の後置、exo/endo、`trans 4-`
+    same("2-(pyridin-3-yl)-4-(pyridin-3-ylmethylene)oxazol-5(4H)-one (IIIg)", "O=C1OC(=NC1=Cc1cccnc1)c1cccnc1");
+    same("(3-endo)-3-methoxy-8-azabicyclo[3.2.1]octane", "COC1CC2CCC(C1)N2");
+    same("exo-3-Fluoro-8-azabicyclo-[3.2.1]octane hydrochloride", "FC1CC2CCC(C1)N2.Cl");
+    same("trans 4-Isobutoxycyclohexanamine hydrochloride", "CC(C)CO[C@H]1CC[C@H](N)CC1.Cl");
+}
