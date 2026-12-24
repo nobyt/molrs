@@ -240,10 +240,7 @@ fn tetra_raw_parity(
 /// 元素・接続数だけを見る。実 InChI は立体源性のものを `/t` に `12?` と
 /// 列挙するが、置換基が区別できるかは [`StereoGraph::prune_nonstereo`] が
 /// 自己同型で判定する (I129)。
-fn is_undefined_tetra(
-    g: &MoleculeGraph,
-    center: usize,
-) -> bool {
+fn is_undefined_tetra(g: &MoleculeGraph, center: usize) -> bool {
     let a = &g.atoms[center];
     if a.chiral_tag.is_some() || a.is_aromatic {
         return false;
@@ -254,73 +251,61 @@ fn is_undefined_tetra(
         .filter(|&nb| g.atoms[nb].symbol != "H")
         .collect();
     let n_h = g.adjacency[center].len() - heavy.len();
-    // 四面体になりうる中心元素。炭素以外は実 InChI が扱う範囲に絞る。
-    // 孤立電子対を 4 番目の置換基に数える中心 (スルホキシド `S(=O)` や
-    // ホスフィンオキシド) は重原子 3 個・H 0 個で立体源性になる (I34、
-    // `crate::stereo::assign_atom_chiral_codes` の `legal` と同じ範囲)。
-    let lone_pair_center = heavy.len() == 3 && n_h == 0;
-    let ok_elem = match a.symbol.as_str() {
-        "C" | "Si" | "Ge" | "Sn" => !lone_pair_center,
-        // P(V)/As(V) (ホスホン酸エステル・ホスホルアミド酸型: 重原子 4 個、
-        // うち 1 個が実二重結合 =O でも四面体幾何のまま、カルボニル炭素の
-        // ような平面 sp2 にはならない) も四面体源性になりうる (I43)。
-        // ただし置換基のどれかが電荷を持つ (ホスホン酸/ホスファートの
-        // 脱プロトン化アニオン `P(=O)(O)[O-]` 等) 場合は除外する — この
-        // =O と -O⁻ は共鳴で等価 (カルボン酸の 2 個の O が常に等価なのと
-        // 同じ) だが、`colors` 側の初期キーが `formal_charge` を含むため
-        // 区別されてしまい、実際には立体源性でない中心を誤って `?` に
-        // してしまう (共鳴等価性まで考慮した色付けは別途必要、未実装)。
-        "P" | "As" => {
-            lone_pair_center
-                || (heavy.len() == 4
-                    && n_h == 0
-                    && heavy.iter().all(|&nb| g.atoms[nb].formal_charge == 0))
-        }
-        // S/Se は原子価 4 (スルホキシド) か、原子価 3 のカチオン
-        "S" | "Se" => {
-            if lone_pair_center {
-                let val: f64 = g
-                    .bonds
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| b.begin_idx == center || b.end_idx == center)
-                    .map(|(bi, _)| g.kekule_bond_orders[bi])
-                    .sum();
-                val == 4.0 || (val == 3.0 && a.formal_charge == 1)
-            } else {
-                a.formal_charge > 0
-            }
-        }
-        "N" => {
-            if a.formal_charge > 0 {
-                !lone_pair_center
-            } else {
-                // 中性 N でも 3 員環 (アジリジン型) なら反転が立体的に
-                // 阻害され立体源性になる (`inchi-1` で実測: N-アルキル
-                // アジリジンは `?` が付くが、鎖状第三級アミンや 4 員環
-                // 以上 (アゼチジン等) の N は付かない)。孤立電子対中心
-                // (重原子 3・H 0) かつ、重原子隣接のうち 2 個が互いに
-                // 直接結合していること (= その 2 個と N で 3 員環) を
-                // 要求する。
-                lone_pair_center
-                    && heavy.iter().enumerate().any(|(i, &nb1)| {
-                        heavy[i + 1..]
-                            .iter()
-                            .any(|&nb2| g.adjacency[nb1].contains(&nb2))
-                    })
-            }
-        }
-        _ => false,
+    let order_sum: f64 = g
+        .bonds
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.begin_idx == center || b.end_idx == center)
+        .map(|(bi, _)| g.kekule_bond_orders[bi])
+        .sum();
+    // `ichister.c` の `bCanInpAtomBeAStereoCenter` の表 (I130)。
+    // (電荷, 結合数 + H, 原子価 + H)。鍵の後ろの bool は「末端 H 不可」。
+    let shape = (a.formal_charge, heavy.len() + n_h, order_sum as usize);
+    let (listed, no_h) = match a.symbol.as_str() {
+        "C" | "Si" | "Ge" | "Sn" => (shape == (0, 4, 4), false),
+        "B" => (shape == (-1, 4, 4), false),
+        "S" | "Se" => (
+            matches!(shape, (0, 3, 4) | (0, 4, 6) | (1, 3, 3) | (1, 4, 5)),
+            true,
+        ),
+        "N" => (
+            matches!(shape, (0, 4, 5) | (1, 4, 4))
+                || shape == (0, 3, 3) && in_three_ring(g, &heavy),
+            true,
+        ),
+        // 3 配位のホスフィン・アルシンだけは H が付いていてもよい
+        "P" => (
+            matches!(shape, (1, 4, 4) | (0, 4, 5) | (0, 3, 3)),
+            shape.1 == 4,
+        ),
+        "As" => (matches!(shape, (1, 4, 4) | (0, 3, 3)), shape.1 == 4),
+        _ => (false, false),
     };
-    if !ok_elem {
+    if !listed || n_h > usize::from(!no_h) {
         return false;
     }
-    // 4 heavy / 3 heavy + 1 H / 3 heavy + 孤立電子対 のいずれか
-    // (二重結合を持つ通常の中心は接続数が 4 未満で弾かれる)
-    if !(heavy.len() == 4 && n_h == 0 || heavy.len() == 3 && n_h <= 1) {
-        return false;
+    if matches!(a.symbol.as_str(), "C" | "Si" | "Ge" | "Sn" | "B") {
+        return true;
     }
-    true
+    // 同じ元素の末端 -X と -XH (や -X⁻) は互変異性・共鳴で区別できない
+    let terminal: Vec<&str> = heavy
+        .iter()
+        .filter(|&&nb| {
+            let heavy_nb = g.adjacency[nb].iter().filter(|&&x| g.atoms[x].symbol != "H");
+            heavy_nb.count() == 1
+                && matches!(g.atoms[nb].symbol.as_str(), "O" | "S" | "Se" | "Te" | "N")
+        })
+        .map(|&nb| g.atoms[nb].symbol.as_str())
+        .collect();
+    (1..terminal.len()).all(|k| !terminal[..k].contains(&terminal[k]))
+}
+
+/// 隣接 `heavy` のうち 2 個が直接結合しているか (= 中心は 3 員環の中)。
+fn in_three_ring(g: &MoleculeGraph, heavy: &[usize]) -> bool {
+    heavy
+        .iter()
+        .enumerate()
+        .any(|(i, &x)| heavy[i + 1..].iter().any(|&y| g.adjacency[x].contains(&y)))
 }
 
 /// 1 成分ぶんの立体層。`/m` は `None` なら鏡像と一致 (メソ体) か中心なし。
