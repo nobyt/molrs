@@ -1263,3 +1263,17 @@ fn hydrazonic_carbonimidate_cis_ester() {
     same("Benzyl hydrogen bis(2-chloroethyl)carbonohydrazonate", "OC(=NN(CCCl)CCCl)OCc1ccccc1");
     same("trans-[2-(4-chloro-2-nitroanilino)-2-oxoethyl] (1S,2S)-2-methylcyclopropane-1-carboxylate", "C[C@H]1C[C@@H]1C(=O)OCC(=O)Nc1ccc(Cl)cc1[N+](=O)[O-]");
 }
+
+#[test]
+fn inner_salt_lowercase_n_and_ring_ium() {
+    // CAS の inner salt (双性イオン): 陽電荷ごとに酸の H を 1 つ外す
+    same("1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt", "C[N+](C)(C)CCCS(=O)(=O)[O-]");
+    same("1-propanaminium, 3-carboxy-2-hydroxy-n,n,n-trimethyl-, inner salt", "C[N+](C)(C)CC(O)CC(=O)[O-]");
+    same("1-dodecanaminium, n-(carboxymethyl)-n-dodecyl-n-methyl-, inner salt", "CCCCCCCCCCCC[N+](C)(CCCCCCCCCCCC)CC(=O)[O-]");
+    same("1,2,3-oxadiazolium, 5-hydroxy-3-(1-methylpropyl)-, inner salt", "CCC(C)[n+]1cc([O-])on1");
+    // 小文字の N ロカント
+    same("2-Chloro-n,7-dimethyl-7h-purin-6-amine", "CNc1nc(Cl)nc2ncn(C)c12");
+    // 位置のない ium は置換基の付く (指示水素でない) 環の N
+    same("1-ethyl-3-methyl-1H-imidazolium", "CCn1cc[n+](C)c1");
+    same("1,3-dimethyl-1H-benzimidazolium", "Cn1c[n+](C)c2ccccc21");
+}

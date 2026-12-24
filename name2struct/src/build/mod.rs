@@ -4369,6 +4369,24 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
     }
+    // `1,2,3-Oxadiazolium, 3-(1-methylpropyl)-5-hydroxy-`, `benzoxazolium, 3-ethyl-...`: 位置のない ium は
+    // 置換基の付く環の N (指示水素の N は除く)。置換基は接尾語の後に付くので、ここで位置を決める
+    // (位置のない置換基があれば、それが N に付くかもしれないので決めない: `3-acetonyl(phenacyl)-1,2,3-triazolium-5-olate`)
+    if !matches!(s.parent.kind, ParentKind::Assembly { .. }) && s.prefixes.iter().all(|p| !matches!(p.body, PrefixBody::Subst(_)) || !p.locants.is_empty()) {
+        let mut sub_n: Vec<usize> = s
+            .prefixes
+            .iter()
+            .filter(|p| matches!(p.body, PrefixBody::Subst(_)))
+            .flat_map(|p| p.locants.iter())
+            .filter_map(|l| atom_at(&f, l).ok())
+            .filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].elem == "N" && f.atoms[a].mancude && !f.atoms[a].sat && f.atoms[a].charge == 0 && f.wants_double(a))
+            .collect();
+        sub_n.sort();
+        sub_n.dedup();
+        if let (Some(&a), Some(sx)) = (sub_n.first(), suffixes.iter_mut().find(|x| x.def.charge > 0 && x.def.names[0] == "ium" && x.mult == 1 && x.locants.is_empty())) {
+            sx.locants = vec![Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }];
+        }
+    }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {
@@ -5007,10 +5025,13 @@ fn apply_suffix(
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
                     let free = |a: usize| !atoms.contains(&a) && f.atoms[a].charge == 0;
+                    // `1-ethyl-3-methyl-1H-imidazolium`, `1-methylimidazolium`: 指示水素や置換基の付いた N ではなく、
+                    // 二重結合を待つ (ピリジン型の) N を先に
                     order
                         .iter()
                         .copied()
-                        .find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a))
+                        .find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a) && f.wants_double(a))
+                        .or_else(|| order.iter().copied().find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a)))
                         .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "C" && free(a)))
                 } else if def.charge < 0 {
                     // `methanide`: 位置を省くのは 1 原子しかないときだけ

@@ -1222,9 +1222,25 @@ fn hyphen_greek_locant(n: Normalized) -> Normalized {
 /// 小文字にされた N ロカント `n-(2-bromophenyl)benzamide`, `n,n'-...`, `n-hydroxy` → `N-`
 /// (`n-butyl` などの直鎖の n は残す)
 fn lower_n_locant(n: Normalized) -> Normalized {
+    lower_n_locant_impl(n, false)
+}
+
+fn lower_n_locant_impl(n: Normalized, strong_before: bool) -> Normalized {
     const CHAIN: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "eicos", "docos", "amyl", "alk", "acyl", "paraffin"];
     let t = n.text.clone();
     let b = t.as_bytes();
+    // `1-dodecanaminium, n-(carboxymethyl)-n-dodecyl-n-methyl-`: 確かな小文字の N ロカント (`n,n-`, `n'-`, `n-(`)
+    // があれば、`n-dodecyl` の n も N
+    let strong_n = strong_before || (0..b.len()).any(|j| {
+        b[j] == b'n'
+            && (j == 0 || matches!(b[j - 1], b'-' | b'(' | b'[' | b'{' | b',' | b' '))
+            && match (b.get(j + 1), b.get(j + 2)) {
+                (Some(b','), Some(c)) => c.is_ascii_digit() || *c == b'n',
+                (Some(b'\''), Some(c)) => matches!(c, b'-' | b',' | b'\''),
+                (Some(b'-'), Some(c)) => matches!(c, b'(' | b'['),
+                _ => false,
+            }
+    });
     for i in 0..b.len() {
         if b[i] != b'n' || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',') {
             continue;
@@ -1251,7 +1267,7 @@ fn lower_n_locant(n: Normalized) -> Normalized {
             continue;
         }
         let rest = t[k + 1..].to_ascii_lowercase();
-        if CHAIN.iter().any(|c| rest.starts_with(c)) || rest.is_empty() || rest.starts_with(' ') || ns.len() == 1 && rest.starts_with(|c: char| c.is_ascii_digit()) {
+        if CHAIN.iter().any(|c| rest.starts_with(c)) && !(strong_n && i > 0) || rest.is_empty() || rest.starts_with(' ') || ns.len() == 1 && rest.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
         // 括弧の基でなければ、N の付く母体のある名前だけ (`n-Methylpyridyl ether` は残す)
@@ -1268,7 +1284,7 @@ fn lower_n_locant(n: Normalized) -> Normalized {
             last = q + 1;
         }
         pieces.push(Piece::Src(last..t.len()));
-        return lower_n_locant(assemble(&n, &pieces));
+        return lower_n_locant_impl(assemble(&n, &pieces), strong_n);
     }
     n
 }
@@ -1707,6 +1723,32 @@ fn case_fixes(mut n: Normalized) -> Normalized {
             if before_ok && after_ok {
                 b[i] = b[i].to_ascii_lowercase();
             }
+        }
+    }
+    // 小文字の N ロカント `n,n-dimethyl`, `n'-(...)`, `n,3-dimethyl`, `n-(2-hydroxyethyl)`:
+    // `n-butyl` (ノルマル) と区別するため、`n,` `n'` `n-(` `n-[` の形、またはそれが名前のどこかにあるときの `n-` だけ
+    {
+        let boundary = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b',' | b' ');
+        let strong = |i: usize| {
+            b[i] == b'n'
+                && boundary(i)
+                && match (b.get(i + 1), b.get(i + 2)) {
+                    (Some(b','), Some(c)) => c.is_ascii_digit() || matches!(c, b'n' | b'N'),
+                    (Some(b'\''), Some(c)) => matches!(c, b'-' | b',' | b'\''),
+                    (Some(b'-'), Some(c)) => matches!(c, b'(' | b'['),
+                    _ => false,
+                }
+        };
+        let any_strong = (0..len).any(strong);
+        let hits: Vec<usize> = if any_strong {
+            (0..len)
+                .filter(|&i| strong(i) || b[i] == b'n' && boundary(i) && b.get(i + 1) == Some(&b'-') && b.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for i in hits {
+            b[i] = b'N';
         }
     }
     // `1h-indole`, `4(3h)-one`, `1h,2'h-`: 指示水素
@@ -4305,7 +4347,7 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             }
         }
         if alkyl {
-            // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-
+            // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-。
             if r[2..].starts_with("meth") || r[2..].starts_with("eth") {
                 return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
             }

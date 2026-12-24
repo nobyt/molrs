@@ -95,6 +95,9 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             }
         }
     }
+    if let Some(r) = parse_inner_salt(name) {
+        return Ok(r);
+    }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
     let b = name.as_bytes();
@@ -112,6 +115,86 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).or_else(|| parse_cas_locant_ester(name)).or_else(|| parse_dehyphenated(name)).ok_or(err)
+}
+
+/// CAS の `1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt`, `..., hydroxide, inner salt`,
+/// `3,5,9-Trioxa-4-phosphapentacosan-1-aminium, ..., inner salt, 4-oxide`: 双性イオン。
+/// `inner salt` を除いて読み、陽電荷 1 つごとに酸の OH (C/S/P の =O の隣) の H を 1 つ外す。
+fn parse_inner_salt(name: &str) -> Option<ParseResult> {
+    use structure::BondOrder;
+    let lo = name.to_ascii_lowercase();
+    let k = lo.find("inner salt")?;
+    let mut st = k;
+    // 前の `, hydroxide,` / `, ` も外す
+    let pre = lo[..k].trim_end_matches([' ', ',']);
+    st = st.min(pre.len());
+    let pre2 = pre.strip_suffix("hydroxide").map(|p| p.trim_end_matches([' ', ','])).unwrap_or(pre);
+    st = st.min(pre2.len());
+    let rest = &name[k + "inner salt".len()..];
+    let cand = format!("{}{}", &name[..st], rest);
+    let mut r = parse(&cand).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    let c = &mut r.structure.components[0];
+    let mut need = c.charge();
+    if need <= 0 {
+        return None;
+    }
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    // 強い酸から: S, P, C の順
+    for center_el in ["S", "P", "C"] {
+        for i in 0..c.atoms.len() {
+            if need == 0 {
+                break;
+            }
+            let at = &c.atoms[i];
+            if at.element != "O" || at.hydrogens != 1 || at.charge != 0 {
+                continue;
+            }
+            let n = nb(c, i);
+            if n.len() != 1 || c.atoms[n[0].0].element != center_el {
+                continue;
+            }
+            if !nb(c, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && c.atoms[o].element == "O") {
+                continue;
+            }
+            c.atoms[i].hydrogens = 0;
+            c.atoms[i].charge = -1;
+            need -= 1;
+        }
+    }
+    // メソイオン (`1,2,3-Oxadiazolium, 3-...-5-hydroxy-, inner salt`, `4-mercapto-...triazolium`):
+    // 次は環 (または二重結合の炭素) の OH、SH
+    for el in ["O", "S"] {
+        for i in 0..c.atoms.len() {
+            if need == 0 {
+                break;
+            }
+            let at = &c.atoms[i];
+            if at.element != el || at.hydrogens != 1 || at.charge != 0 {
+                continue;
+            }
+            let n = nb(c, i);
+            if n.len() != 1 || c.atoms[n[0].0].element != "C" {
+                continue;
+            }
+            if el == "O" && !nb(c, n[0].0).iter().any(|&(_, ord)| ord == BondOrder::Double) {
+                continue;
+            }
+            c.atoms[i].hydrogens = 0;
+            c.atoms[i].charge = -1;
+            need -= 1;
+        }
+    }
+    if need != 0 {
+        return None;
+    }
+    r.name = name.to_string();
+    r.warnings.push("inner salt: removed an acidic H for each positive charge".into());
+    Some(r)
 }
 
 /// CAS `1,2-Butanediol, 2-butoxy-, 1-acetate`, `1,3-Propanediol, 1,3-dibenzoate`, `Methanediol, 1,1-dinitrate`,
