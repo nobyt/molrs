@@ -1177,3 +1177,18 @@ fn bare_carboxamide_and_more_dehyphen() {
     same("910Dihydro910ethenoanthracene11carboxylicacid", "OC(=O)C1=CC2c3ccccc3C1c1ccccc21");
     same("N((2oxo1Hquinolin3yl)methyl)npropan2ylacetamide", "CC(C)N(Cc1cc2ccccc2[nH]c1=O)C(C)=O");
 }
+
+#[test]
+fn chemdiv_oline_and_hydro() {
+    // ヘテロ原子のロカントの付いた -oline: 接尾語の位置の隣に付加水素
+    same("2-phenyl-4-benzylidene-1,3-oxazolin-5-one", "O=C1OC(=NC1=Cc1ccccc1)c1ccccc1");
+    same("5-benzylidene-2-morpholin-4-yl-1,3-thiazolin-4-one", "O=C1N=C(SC1=Cc1ccccc1)N1CCOCC1");
+    same("N-(1,3-thiazolin-2-yl)butanamide", "CCCC(=O)NC1=NCCS1");
+    same("4-phenyl-2-(phenylazamethylene)-3-benzyl-1,3-thiazoline", "C(N1C(=CSC1=Nc1ccccc1)c1ccccc1)c1ccccc1");
+    same("3-acetyl-2-(phenylazamethylene)-1,3-thiazolin-4-yl acetate", "CC(=O)OC1=CSC(=Nc2ccccc2)N1C(C)=O");
+    same("5-phenyl-1,3,4-oxadiazolin-2-one", "O=c1[nH]nc(o1)-c1ccccc1");
+    // ChemDiv の縮合名と数のない hydro
+    same("2H-benzo[3,4-d]1,3-dioxolen-5-ylmethanol", "OCc1ccc2OCOc2c1");
+    same("5-(2-oxobenzo[d]azolin-3-ylidene)-2-phenyl-1,3-thiazolin-4-one", "O=C1Nc2ccccc2C1=C1SC(=NC1=O)c1ccccc1");
+    same("1-(4-Nitrophenyl)-5-phenylhydropyrazin-2-one", "O=c1cnc(cn1-c1ccc(cc1)[N+](=O)[O-])-c1ccccc1");
+}

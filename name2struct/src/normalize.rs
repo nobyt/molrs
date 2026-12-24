@@ -171,6 +171,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphenated_ester_alkyl(n);
     n = thiobenzoic(n);
     n = bare_carboxamide(n);
+    n = bare_mono_hydro(n);
     n = ent_to_parent(n);
     n = ent_glue(n);
     n = dot_salt_suffix(n);
@@ -443,7 +444,79 @@ fn elided_one_yl(n: Normalized) -> Normalized {
 /// 数字のない `imidazoline`, `oxazoline`, `thiazoline`, `pyrazoline` は 2- のもの
 type OlineRow = (&'static str, &'static str, &'static [(u8, &'static str)]);
 
+/// ヘテロ原子のロカントの付いた `-oline` (ChemDiv 風の `2-aryl-1,3-oxazolin-5-one`, `1,3-thiazolin-2-ylidene`,
+/// `N-(1,3-thiazolin-2-yl)`, `...-1,3-thiazoline`): 環の二重結合 1 つ。接尾語 (=O, =S, ylidene) の付く位置 p の
+/// 隣の炭素 (なければ窒素) に付加水素を置く `p(qH)` の名前にする (`1,3-oxazol-5(4H)-one`, `1,3-thiazol-2(3H)-ylidene`)。
+fn hetero_oline(n: Normalized) -> Normalized {
+    // (語幹, ヘテロ原子のロカント, 母体, 環の原子 1..5 の元素)
+    const RINGS: &[(&str, &str, &str, [u8; 5])] = &[
+        ("oxazolin", "1,3-", "1,3-oxazol", *b"OCNCC"),
+        ("thiazolin", "1,3-", "1,3-thiazol", *b"SCNCC"),
+        ("oxadiazolin", "1,3,4-", "1,3,4-oxadiazol", *b"OCNNC"),
+        ("thiadiazolin", "1,3,4-", "1,3,4-thiadiazol", *b"SCNNC"),
+        ("oxadiazolin", "1,2,4-", "1,2,4-oxadiazol", *b"ONCNC"),
+        ("thiadiazolin", "1,2,4-", "1,2,4-thiadiazol", *b"SNCNC"),
+        ("triazolin", "1,2,4-", "1,2,4-triazol", *b"NNCNC"),
+        ("selenazolin", "1,3-", "1,3-selenazol", *b"[CNCC"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for &(stem, locs, base, atoms) in RINGS {
+        let pat = format!("{locs}{stem}");
+        let Some(i) = lo.find(&pat) else { continue };
+        // ロカントの前は語の区切り (`2,4-dimethyl-1,3-thiazoline` の `-`, 括弧, 先頭)
+        if i > 0 && !matches!(lo.as_bytes()[i - 1], b'-' | b'(' | b'[' | b' ') {
+            continue;
+        }
+        let e = i + pat.len();
+        let rest = &lo[e..];
+        // `-5-one`, `-2-thione`, `-2-ylidene`, `-2-imine`
+        let pos = |r: &str| -> Option<(usize, usize)> {
+            let r = r.strip_prefix('-')?;
+            let d = r.as_bytes().first().filter(|c| (b'1'..=b'5').contains(c))?;
+            r.as_bytes().get(1).filter(|c| **c == b'-')?;
+            Some(((d - b'0') as usize, 3))
+        };
+        let lit;
+        let end;
+        if let Some((p, skip)) = pos(rest).filter(|(_, k)| ["one", "thione", "ylidene", "imine", "selone"].iter().any(|w| rest[*k..].starts_with(w))) {
+            let el = |k: usize| atoms[(k + 4) % 5];
+            if el(p) != b'C' {
+                continue;
+            }
+            let (a, b) = (if p == 1 { 5 } else { p - 1 }, if p == 5 { 1 } else { p + 1 });
+            let q = if el(b) == b'C' { b } else if el(a) == b'C' { a } else if el(b) == b'N' { b } else if el(a) == b'N' { a } else { continue };
+            lit = format!("{base}-{p}({q}H)-");
+            end = e + skip;
+        } else if let Some((p, skip)) = pos(rest).filter(|(_, k)| rest[*k..].starts_with("yl") && !rest[*k..].starts_with("ylidene")) {
+            // `N-(1,3-thiazolin-2-yl)` = 4,5-dihydro-1,3-thiazol-2-yl、`3-acetyl-2-(arylimino)-1,3-thiazolin-4-yl acetate` = 2,3-dihydro-...-4-yl
+            if !matches!(stem, "oxazolin" | "thiazolin") {
+                continue;
+            }
+            let pre = &lo[..i];
+            let two_ene = p != 2 && (pre.contains("ylidene") || pre.contains("imino") || pre.contains("azamethylene") || pre.contains("2-oxo") || pre.contains("2-thioxo"));
+            lit = format!("{}{base}-{p}-", if two_ene { "2,3-dihydro-" } else { "4,5-dihydro-" });
+            end = e + skip;
+        } else if rest.starts_with('e') && !rest.starts_with("es") {
+            // 語末の `...-1,3-thiazoline`: 2 位に ylidene / 2-oxo などがあれば 2,3-ジヒドロ (Δ4)、なければ 4,5-ジヒドロ (Δ2)
+            if !matches!(stem, "oxazolin" | "thiazolin") {
+                continue;
+            }
+            let pre = &lo[..i];
+            let two_ene = pre.contains("ylidene") || pre.contains("imino") || pre.contains("azamethylene") || pre.contains("2-oxo") || pre.contains("2-thioxo") || pre.contains("2-sulfanylidene");
+            lit = format!("{}{base}e", if two_ene { "2,3-dihydro-" } else { "4,5-dihydro-" });
+            end = e + 1;
+        } else {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(end..t.len())];
+        return hetero_oline(assemble(&n, &pieces));
+    }
+    n
+}
+
 fn oline_rings(n: Normalized) -> Normalized {
+    let n = hetero_oline(n);
     const TABLE: &[OlineRow] = &[
         ("pyrrolin", "pyrrol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "2,3-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
         ("pyrazolin", "pyrazol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "4,5-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
@@ -2199,6 +2272,17 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS 旧名の略記・綴り
         ("carbamyl", "carbamoyl", false, false, ""),
         ("oicacid", "oic acid", false, false, ""),
+        // ChemDiv 風: `2-(phenylazamethylene)` = 2-(phenylimino) (=N-R)、`(...ylidene)azamethyl` = (...ylidene)amino
+        ("azamethylene", "imino", true, false, ""),
+        ("ylidene]azamethyl", "ylidene]amino", true, false, ""),
+        ("ylidene)azamethyl", "ylidene)amino", true, false, ""),
+        ("ylidene}azamethyl", "ylidene}amino", true, false, ""),
+        // ChemDiv 風の縮合名 `2H-benzo[3,4-d]1,3-dioxolen-5-yl` = 2H-1,3-benzodioxol-5-yl, `2-oxobenzo[d]azolin-3-ylidene` = 2-oxoindolin-3-ylidene
+        ("benzo[3,4-d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
+        ("benzo[3,4-d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
+        ("benzo[d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
+        ("benzo[d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
+        ("benzo[d]azolin", "indolin", false, false, ""),
         // CAS の古い丸括弧 `(1)benzothieno(2,3-d)pyrimidine`
         ("(1)benzo", "[1]benzo", true, false, ""),
         ("(2)benzo", "[2]benzo", true, false, ""),
@@ -4676,6 +4760,34 @@ fn bare_carboxamide(n: Normalized) -> Normalized {
                 return assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i)]);
             }
         }
+    }
+    n
+}
+
+/// ChemDiv 風の数のない `hydro` (`1,6-dimethylhydropyridin-2-one`, `1-ethylhydroquinolin-2-one`, `2,6-dioxohydropyridine`):
+/// 接尾語の =O や oxo の分の指示水素 1 つ。名前から外す (`pyridin-2-one` は 2(1H) になる)。
+fn bare_mono_hydro(n: Normalized) -> Normalized {
+    const RINGS: &[&str] = &["pyridin", "quinolin", "isoquinolin", "pyrimidin", "quinazolin", "pyrazin", "pyridazin", "quinoxalin", "phthalazin", "cinnolin", "naphthalen", "chromen", "pyran"];
+    const MULTS: &[&str] = &["di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca", "undeca", "dodeca", "per", "de"];
+    let lo = n.text.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("hydro") {
+        let i = from + off;
+        from = i + 5;
+        let rest = &lo[i + 5..];
+        if !RINGS.iter().any(|r| rest.starts_with(r)) {
+            continue;
+        }
+        // 前は英字か括弧 (数字・ロカントや倍数は数のある hydro)
+        if i == 0 || !(b[i - 1].is_ascii_alphabetic() || matches!(b[i - 1], b')' | b']')) || MULTS.iter().any(|m| lo[..i].ends_with(m)) {
+            continue;
+        }
+        // =O / oxo / ylidene がある名前だけ
+        if !(lo.contains("one") || lo.contains("oxo") || lo.contains("thione") || lo.contains("thioxo")) {
+            continue;
+        }
+        return bare_mono_hydro(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 5..n.text.len())]));
     }
     n
 }
