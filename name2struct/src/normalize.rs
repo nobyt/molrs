@@ -4401,7 +4401,8 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         while e < b.len() && b[e].is_ascii_digit() {
             e += 1;
         }
-        if e == i + 1 || !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ')) {
+        // `pyrimidin-5,6-d2-2-amine`: 後ろに接尾語のロカント
+        if e == i + 1 || !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ') || b[e] == b'-' && b.get(e + 1).is_some_and(|c| c.is_ascii_digit())) {
             continue;
         }
         let count = &t[i + 1..e];
@@ -4415,14 +4416,22 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         while ws > 0 && b[ws - 1].is_ascii_alphabetic() {
             ws -= 1;
         }
-        if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-') {
+        if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-' | b')' | b']') {
             continue;
         }
         if !locs.is_empty() && locs.split(',').count() != count.parse::<usize>().unwrap_or(0) {
             continue;
         }
         let lit = if locs.is_empty() { format!("(2H{count})") } else { format!("({locs}-2H{count})") };
-        let pieces = [Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(ws..word_end), Piece::Src(e..b.len())];
+        // `2-methoxypyridine-4,5-d2`: 母体は語の途中から (`2-methoxy(4,5-2H2)pyridine`)。読めなければ lib.rs が
+        // 挿入位置を右へずらして読み直す
+        let shift = DEUT_SHIFT.with(|c| c.get());
+        let at = if locs.is_empty() || shift == 0 { ws } else { ws + shift };
+        if at >= word_end {
+            DEUT_SHIFT.with(|c| c.set(usize::MAX));
+            return n;
+        }
+        let pieces = [Piece::Src(0..at), Piece::Lit(&lit, at), Piece::Src(at..word_end), Piece::Src(e..b.len())];
         return cas_deuterium(assemble(&n, &pieces));
     }
     n
@@ -4815,6 +4824,11 @@ fn thiobenzoic(n: Normalized) -> Normalized {
         return assemble(&n, &pieces);
     }
     n
+}
+
+thread_local! {
+    /// `cas_deuterium` の挿入位置のずれ (語頭から)。`usize::MAX` は語の外に出たしるし。
+    pub static DEUT_SHIFT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 thread_local! {

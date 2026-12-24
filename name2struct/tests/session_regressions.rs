@@ -1197,3 +1197,11 @@ fn chemdiv_oline_and_hydro() {
     same("Methyl2-[(4-benzyl-1-piperazinyl)carbonyl]phenylcarbamate", "COC(=O)Nc1ccccc1C(=O)N1CCN(Cc2ccccc2)CC1");
     same("Methyl3,4-dimethoxybenzoate", "COC(=O)c1ccc(OC)c(OC)c1");
 }
+
+#[test]
+fn cas_deuterium_on_prefixed_parent() {
+    // `2-methoxypyridine-4,5-d2` の重水素は母体 (pyridine) の位置
+    same("3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2", "[2H]c1c([2H])c(F)nc(OC)c1Br");
+    same("2-Bromo-4-chloro-3-(methyl-d3)pyridine-5,6-d2", "[2H]c1nc(Br)c(C([2H])([2H])[2H])c(Cl)c1[2H]");
+    same("2,6-Dimethylpiperazine-2,5,5-d3", "[2H]C1(C)CNC([2H])([2H])C(C)N1");
+}

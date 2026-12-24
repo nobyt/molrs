@@ -61,6 +61,20 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
+    // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
+    if matches!(err, BuildError::Locant(_)) && name.contains("-d") {
+        for shift in 1..40 {
+            normalize::DEUT_SHIFT.with(|c| c.set(shift));
+            let r = parse_single(name);
+            let out = normalize::DEUT_SHIFT.with(|c| c.replace(0)) == usize::MAX;
+            if let Ok(r) = r {
+                return Ok(r);
+            }
+            if out {
+                break;
+            }
+        }
+    }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
     let b = name.as_bytes();
