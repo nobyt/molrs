@@ -19,6 +19,9 @@ pub(crate) const UNDEF: u8 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub(crate) enum Site {
+    /// 同位体を持つ原子。`parity` には同位体の種類の番号 ([`UNDEF`] より大きい
+    /// 値) を入れる。番号付けでは立体より先に最小化される。
+    Isotope(usize),
     /// (大きい番号, 小さい番号)
     Bond(usize, usize),
     Center(usize),
@@ -51,7 +54,13 @@ pub(crate) struct StereoGraph {
 const BUDGET: usize = 200_000;
 
 impl StereoGraph {
-    pub(crate) fn new(g: &MoleculeGraph, comp: &Component, tgroup: &[bool]) -> Self {
+    /// `label` は原子 (元の idx) ごとの追加の色。同位体を区別するときに使う。
+    pub(crate) fn new(
+        g: &MoleculeGraph,
+        comp: &Component,
+        tgroup: &[bool],
+        label: impl Fn(usize) -> u8,
+    ) -> Self {
         let n = comp.inv.len();
         let total = n + comp.mobile.len();
         let mut adj = comp.adj.clone();
@@ -66,7 +75,13 @@ impl StereoGraph {
             } else {
                 a.formal_charge
             };
-            keys[c] = format!("{}|{charge}|{}|{}", a.symbol, comp.fixed_h[c], tgroup[orig]);
+            keys[c] = format!(
+                "{}|{charge}|{}|{}|{}",
+                a.symbol,
+                comp.fixed_h[c],
+                tgroup[orig],
+                label(orig)
+            );
         }
         for (k, (mh, neg, members)) in comp.mobile.iter().enumerate() {
             let node = n + 1 + k;
@@ -106,12 +121,20 @@ impl StereoGraph {
         let mut is_site = vec![false; total + 1];
         for e in elements {
             match e.site {
-                Site::Center(c) => is_site[c] = true,
+                Site::Center(c) | Site::Isotope(c) => is_site[c] = true,
                 Site::Bond(a, b) => {
                     is_site[a] = true;
                     is_site[b] = true;
                 }
             }
+        }
+        // 要素の写り先になりうる原子も含めて、核を自己同型で閉じた集合にする
+        let site_colors: std::collections::HashSet<usize> = (1..=total)
+            .filter(|&c| is_site[c])
+            .map(|c| self.color[c])
+            .collect();
+        for c in 1..=total {
+            is_site[c] = site_colors.contains(&self.color[c]);
         }
         let mut core = vec![true; total + 1];
         core[0] = false;
@@ -166,6 +189,7 @@ impl StereoGraph {
     /// 要素の写り先と、番号の大小関係の変化でパリティが反転するか。
     fn apply(&self, core: &[bool], pi: &[usize], site: Site) -> (Site, bool) {
         match site {
+            Site::Isotope(c) => (Site::Isotope(pi[c]), false),
             Site::Center(c) => {
                 let mut nbs: Vec<usize> = self.heavy(c).collect();
                 nbs.sort_unstable();
@@ -287,6 +311,7 @@ impl StereoGraph {
         let by_twins = match elements[x].site {
             Site::Center(c) => twin_branches(c, 0),
             Site::Bond(a, b) => twin_branches(a, b) || twin_branches(b, a),
+            Site::Isotope(_) => false,
         };
         if by_twins {
             return true;
@@ -306,11 +331,17 @@ impl StereoGraph {
         })
     }
 
-    /// 未定義の候補から、立体源性でないものを固定点まで取り除く。
+    /// 節点の色 (同じ色 = 自己同型で移りうる)
+    pub(crate) fn color(&self, c: usize) -> usize {
+        self.color[c]
+    }
+
+    /// 立体源性でないものを固定点まで取り除く。定義済みの中心も対象で、同位体
+    /// だけで区別される中心 (`[13CH3][C@H](O)C`) が主層から落ちる。
     pub(crate) fn prune_nonstereo(&self, elements: &mut Vec<Element>) {
         loop {
             let hit = (0..elements.len())
-                .find(|&i| elements[i].parity == UNDEF && self.is_nonstereo(elements, i));
+                .find(|&i| self.is_nonstereo(elements, i));
             match hit {
                 Some(i) => {
                     elements.remove(i);

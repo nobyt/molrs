@@ -8,9 +8,10 @@
 //! 立体・立体中心の相互依存 (擬似不斉) は未対応。
 
 use crate::graph::MoleculeGraph;
-use crate::stereo::cip_ranks;
+use crate::stereo::StereoReference;
 
 use super::automorph::{Descriptor, Element, Site, StereoGraph, EVEN, ODD, UNDEF};
+use super::isotope::Isotopes;
 use super::layers::Component;
 
 /// 原子 → 正準番号 (1..=n) を単一成分の Component から引く。
@@ -19,26 +20,47 @@ fn canon_of(comp: &Component, orig: usize) -> usize {
 }
 
 /// 二重結合の一端 `end` (相手 `other`) の非水素・非相手隣接一覧。
-fn ez_neighbors(g: &MoleculeGraph, end: usize, other: usize) -> Vec<usize> {
-    g.adjacency[end]
-        .iter()
-        .copied()
-        .filter(|&nb| nb != other && g.atoms[nb].symbol != "H")
-        .collect()
+///
+/// 同位体層 (`iso`) では、非水素の隣接が無い端 (`CHD=`) の D/T も数える。
+fn ez_neighbors(g: &MoleculeGraph, end: usize, other: usize, iso: Option<&Isotopes>) -> Vec<usize> {
+    let pick = |keep: &dyn Fn(usize) -> bool| -> Vec<usize> {
+        g.adjacency[end]
+            .iter()
+            .copied()
+            .filter(|&nb| nb != other && keep(nb))
+            .collect()
+    };
+    let heavy = pick(&|nb| g.atoms[nb].symbol != "H");
+    if !heavy.is_empty() || iso.is_none() {
+        return heavy;
+    }
+    let labelled = pick(&|nb| Isotopes::hydrogen(g, nb).is_some());
+    if labelled.len() == 1 {
+        labelled
+    } else {
+        heavy
+    }
 }
 
 /// 定義済み二重結合立体 (`/b` の `?` を含まない部分) を `(hi, lo, parity)` で返す。
 /// `double_bond_layer` と [`is_achiral`] (鏡像自己同型探索で E/Z 保存を検証する
 /// ために使う) の両方から呼ぶ共通ロジック。
-fn defined_double_bonds(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize, char)> {
-    let ranks = cip_ranks(g);
+fn defined_double_bonds(
+    g: &MoleculeGraph,
+    comp: &Component,
+    reference: &StereoReference,
+    iso: Option<&Isotopes>,
+) -> Vec<(usize, usize, char)> {
+    let ranks = &reference.ranks;
     let tgroup = super::number::tautomer_group_members(g);
     let nitro_hubs = super::number::nitro_relay_hub_atoms(g);
     let mut entries: Vec<(usize, usize, char)> = Vec::new();
 
     for b in &g.bonds {
-        let Some(ez) = b.stereo else { continue };
         let (a, c) = (b.begin_idx, b.end_idx);
+        let Some(&ez) = reference.bonds.get(&(a.min(c), a.max(c))) else {
+            continue;
+        };
         // 成分内かつ番号付け済み
         if comp.num.get(a).copied().unwrap_or(0) == 0 || comp.num.get(c).copied().unwrap_or(0) == 0
         {
@@ -52,8 +74,8 @@ fn defined_double_bonds(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usiz
         if tgroup[a] || tgroup[c] || nitro_hubs.contains(&a) || nitro_hubs.contains(&c) {
             continue;
         }
-        let na = ez_neighbors(g, a, c);
-        let nc = ez_neighbors(g, c, a);
+        let na = ez_neighbors(g, a, c, iso);
+        let nc = ez_neighbors(g, c, a, iso);
         if na.is_empty() || nc.is_empty() {
             continue;
         }
@@ -76,10 +98,15 @@ fn defined_double_bonds(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usiz
 
 /// 定義済みと、定義済みが 1 つでもあるときは未定義 (`?`) 候補の二重結合。
 /// 候補が本当に立体源性かは [`StereoGraph::prune_nonstereo`] が決める。
-fn double_bond_entries(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize, char)> {
+fn double_bond_entries(
+    g: &MoleculeGraph,
+    comp: &Component,
+    reference: &StereoReference,
+    iso: Option<&Isotopes>,
+) -> Vec<(usize, usize, char)> {
     let tgroup = super::number::tautomer_group_members(g);
     let nitro_hubs = super::number::nitro_relay_hub_atoms(g);
-    let mut entries = defined_double_bonds(g, comp);
+    let mut entries = defined_double_bonds(g, comp, reference, iso);
 
     // 未定義の立体源性二重結合 (`?`): 定義済みの立体二重結合が 1 つでも
     // ある場合のみ、立体源性だが SMILES で構成が指定されていない二重結合
@@ -89,7 +116,7 @@ fn double_bond_entries(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize
         let listed: std::collections::HashSet<(usize, usize)> =
             entries.iter().map(|&(hi, lo, _)| (hi, lo)).collect();
         for (bi, b) in g.bonds.iter().enumerate() {
-            if b.stereo.is_some() || g.kekule_bond_orders[bi] != 2.0 {
+            if g.kekule_bond_orders[bi] != 2.0 {
                 continue;
             }
             let (a, c) = (b.begin_idx, b.end_idx);
@@ -131,7 +158,7 @@ fn double_bond_entries(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize
             // が互いに異なる) であること。
             let end_stereogenic = |end: usize, other: usize| -> bool {
                 let sym = g.atoms[end].symbol.as_str();
-                let heavy = ez_neighbors(g, end, other);
+                let heavy = ez_neighbors(g, end, other, None);
                 let n_h = g.adjacency[end]
                     .iter()
                     .filter(|&&x| g.atoms[x].symbol == "H")
@@ -141,6 +168,7 @@ fn double_bond_entries(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize
                     // =CH2 (H 2 個) は非立体源性。
                     ("C", 2) => true,
                     ("C", 1) => n_h == 1,
+                    ("C", 0) => ez_neighbors(g, end, other, iso).len() == 1,
                     // N: 孤立電子対が 2 つ目の置換基となるため、置換基
                     // (重原子または H) が 1 個なら常に立体源性。
                     ("N", 1) => n_h == 0,
@@ -178,56 +206,56 @@ pub(crate) fn perm_parity(src: &[usize], dst: &[usize]) -> usize {
 
 /// 四面体中心 1 個の生パリティ ('+'/'-')。四面体中心でなければ None。
 /// raw = '-' iff (rs_bit XOR perm(CIP昇順→正準昇順)) == 1。
-/// H は正準番号最大・CIP 最下位の仮想隣接として 4 番目に加える。
+/// 暗黙 H と孤立電子対は正準番号最大・CIP 最下位の仮想隣接として 4 番目に
+/// 加える。同位体 H (D/T) は CIP ランクを持つ本物の隣接で、正準順では重原子の
+/// 前に質量の昇順で来る。D/T を H と区別しない主層 (`iso == None`) では、
+/// 重原子が 3 個未満の中心は対象にならない。
 fn tetra_raw_parity(
     g: &MoleculeGraph,
     comp: &Component,
-    ranks: &[usize],
+    reference: &StereoReference,
     center: usize,
+    iso: Option<&Isotopes>,
 ) -> Option<char> {
-    let rs = g.atoms[center].chiral_tag?;
-    let heavy: Vec<usize> = g.adjacency[center]
-        .iter()
-        .copied()
-        .filter(|&nb| g.atoms[nb].symbol != "H")
-        .collect();
-    let n_h = g.adjacency[center]
-        .iter()
-        .filter(|&&nb| g.atoms[nb].symbol == "H")
-        .count();
-    // 4 heavy、3 heavy + 1 H、または 3 heavy + 孤立電子対 (スルホキシド等)。
-    let mut items: Vec<(i64, i64, usize)> = heavy
-        .iter()
-        .map(|&nb| (canon_of(comp, nb) as i64, ranks[nb] as i64, nb))
-        .collect();
-    if heavy.len() == 3 {
-        // 仮想の 4 番目: 暗黙 H、または孤立電子対 (I34)。どちらも CIP 最下位・
-        // 正準番号最大として扱う。スルホキシド `[S@](=O)` のような孤立電子対
-        // 中心は R/S 側 (`assign_atom_chiral_codes` の `legal`) が既にタグを
-        // 付けているので、ここで受け入れれば `/t` に載る。
-        items.push((i64::MAX, -1, usize::MAX));
-    } else if heavy.len() != 4 {
+    let rs = reference.atoms[center]?;
+    let ranks = &reference.ranks;
+    let labelled = |x: usize| Isotopes::hydrogen(g, x);
+    let mut items: Vec<(i64, i64, usize)> = Vec::new();
+    let (mut n_heavy, mut plain_h) = (0, 0);
+    for &nb in &g.adjacency[center] {
+        if g.atoms[nb].symbol != "H" {
+            n_heavy += 1;
+            items.push((canon_of(comp, nb) as i64, ranks[nb] as i64, nb));
+        } else if let Some(mass) = labelled(nb) {
+            items.push((i64::from(mass) - 10, ranks[nb] as i64, nb));
+        } else {
+            plain_h += 1;
+        }
+    }
+    if n_heavy < 3 && iso.is_none() {
         return None;
+    }
+    let explicit = items.len();
+    match explicit {
+        3 => items.push((i64::MAX, -1, usize::MAX)),
+        4 => {}
+        _ => return None,
     }
     // CIP 昇順・正準昇順の原子 id 列
     let mut cip_asc = items.clone();
     cip_asc.sort_by_key(|&(_, r, id)| (r, id as i64));
-    let mut canon_asc = items.clone();
+    let mut canon_asc = items;
     canon_asc.sort_by_key(|&(c, _, id)| (c, id as i64));
     let src: Vec<usize> = cip_asc.iter().map(|&(_, _, id)| id).collect();
     let dst: Vec<usize> = canon_asc.iter().map(|&(_, _, id)| id).collect();
     let pp = perm_parity(&src, &dst);
-    let rs_bit = if rs == 'R' { 1 } else { 0 };
+    let rs_bit = usize::from(rs == 'R');
     // R/S 側 (`crate::stereo::assign_atom_chiral_codes`) は **隣接 3 個 + 暗黙 H**
     // のときだけ `n_swaps += 1` の補正を入れる。こちらの仮想 4 番目 (CIP 最下位 =
     // 並びの先頭、正準番号最大 = 並びの末尾) を 4 要素の置換に含めると、その
-    // 補正とちょうど打ち消し合う。よって R/S 側が補正を入れなかった場合
-    // — 重原子 4 個 (第四級) と、3 重原子 + 孤立電子対 (スルホキシド) —
-    // だけ、打ち消す相手がないぶん符号が 1 つずれるので反転する (I30/I34)。
-    //
-    // 最小再現: `C[C@](N)(O)CC` は実 InChI が `/t4-/m0/s1`、補正なしだと
-    // `/m1` になる。`C[C@H](N)C(=O)O` (3 重原子 + H) は補正なしで正しい。
-    let needs_flip = usize::from(!(heavy.len() == 3 && n_h == 1));
+    // 補正とちょうど打ち消し合う。補正が入らなかった場合 — 隣接 4 個と、
+    // 3 個 + 孤立電子対 — だけ符号が 1 つずれるので反転する (I30/I34)。
+    let needs_flip = usize::from(!(explicit == 3 && plain_h == 1));
     Some(if (rs_bit ^ pp ^ needs_flip) == 1 {
         '-'
     } else {
@@ -235,14 +263,14 @@ fn tetra_raw_parity(
     })
 }
 
-/// SMILES で配置が指定されていない四面体中心の**候補**か (I30)。
+/// 四面体立体中心の**候補**か (I30)。
 ///
 /// 元素・接続数だけを見る。実 InChI は立体源性のものを `/t` に `12?` と
 /// 列挙するが、置換基が区別できるかは [`StereoGraph::prune_nonstereo`] が
 /// 自己同型で判定する (I129)。
-fn is_undefined_tetra(g: &MoleculeGraph, center: usize) -> bool {
+fn can_be_stereocenter(g: &MoleculeGraph, center: usize, iso: Option<&Isotopes>) -> bool {
     let a = &g.atoms[center];
-    if a.chiral_tag.is_some() || a.is_aromatic {
+    if a.is_aromatic {
         return false;
     }
     let heavy: Vec<usize> = g.adjacency[center]
@@ -281,7 +309,15 @@ fn is_undefined_tetra(g: &MoleculeGraph, center: usize) -> bool {
         "As" => (matches!(shape, (1, 4, 4) | (0, 3, 3)), shape.1 == 4),
         _ => (false, false),
     };
-    if !listed || n_h > usize::from(!no_h) {
+    // H は 1 個まで。同位体層では H・D・T が 1 個ずつなら互いに区別できる。
+    let mut masses: Vec<Option<u16>> = g.adjacency[center]
+        .iter()
+        .filter(|&&x| g.atoms[x].symbol == "H")
+        .map(|&x| iso.and_then(|_| Isotopes::hydrogen(g, x)))
+        .collect();
+    masses.sort_unstable();
+    masses.dedup();
+    if !listed || masses.len() < n_h || (no_h && n_h > 0) {
         return false;
     }
     if matches!(a.symbol.as_str(), "C" | "Si" | "Ge" | "Sn" | "B") {
@@ -308,10 +344,11 @@ fn in_three_ring(g: &MoleculeGraph, heavy: &[usize]) -> bool {
         .any(|(i, &x)| heavy[i + 1..].iter().any(|&y| g.adjacency[x].contains(&y)))
 }
 
-/// 1 成分ぶんの立体層。`/m` は `None` なら鏡像と一致 (メソ体) か中心なし。
+/// 1 成分ぶんの立体層 (主層、または同位体込みの層)。
 pub(crate) struct StereoLayers {
     /// 出力する (小さい方の) 記述子
     pub descriptor: Descriptor,
+    /// `/m` の値。`None` なら鏡像と一致 (メソ体) か、中心なし
     pub m: Option<char>,
 }
 
@@ -320,7 +357,7 @@ impl StereoLayers {
     pub fn b(&self) -> String {
         self.render(|site| match site {
             Site::Bond(hi, lo) => Some(format!("{hi}-{lo}")),
-            Site::Center(_) => None,
+            _ => None,
         })
     }
 
@@ -328,7 +365,7 @@ impl StereoLayers {
     pub fn t(&self) -> String {
         self.render(|site| match site {
             Site::Center(c) => Some(c.to_string()),
-            Site::Bond(..) => None,
+            _ => None,
         })
     }
 
@@ -347,78 +384,123 @@ impl StereoLayers {
             .join(",")
     }
 
-    /// 成分の並べ替えで接続表・H まで一致したときの比較
-    /// (`ichimake.c` の `CompareInchiStereo`、大きい方が先)。
-    pub fn cmp_for_order(&self, other: &Self) -> std::cmp::Ordering {
-        let split = |d: &Descriptor| -> (Descriptor, Descriptor) {
-            d.iter().partition(|(s, _)| matches!(s, Site::Bond(..)))
-        };
-        let (ab, at) = split(&self.descriptor);
-        let (bb, bt) = split(&other.descriptor);
-        // 片方だけ立体を持つなら、持つ方が先
+    /// 同位体を持つ原子の (正準番号, 種類)
+    pub fn isotopes(&self) -> Vec<(usize, u8)> {
         self.descriptor
-            .is_empty()
-            .cmp(&other.descriptor.is_empty())
-            .then_with(|| bb.cmp(&ab))
-            .then_with(|| bt.cmp(&at))
+            .iter()
+            .filter_map(|&(site, k)| match site {
+                Site::Isotope(c) => Some((c, k)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// 成分の並べ替えで接続表・H まで一致したときの比較 (`ichimake.c` の
+    /// `CompareInchiStereo` と同位体の比較、どちらも大きい方が先)。
+    pub fn cmp_for_order(&self, other: &Self) -> std::cmp::Ordering {
+        let part = |d: &Descriptor, k: usize| -> Descriptor {
+            d.iter()
+                .copied()
+                .filter(|(s, _)| {
+                    k == match s {
+                        Site::Isotope(_) => 0,
+                        Site::Bond(..) => 1,
+                        Site::Center(_) => 2,
+                    }
+                })
+                .collect()
+        };
+        let (a, b) = (&self.descriptor, &other.descriptor);
+        // 同位体の多い方、立体を持つ方が先
+        part(b, 0)
+            .len()
+            .cmp(&part(a, 0).len())
+            .then_with(|| part(b, 0).cmp(&part(a, 0)))
+            .then_with(|| a.is_empty().cmp(&b.is_empty()))
+            .then_with(|| part(b, 1).cmp(&part(a, 1)))
+            .then_with(|| part(b, 2).cmp(&part(a, 2)))
             .then_with(|| (other.m == Some('1')).cmp(&(self.m == Some('1'))))
     }
 }
 
-/// `/b`・`/t`・`/m` を求める (I129)。
+/// `/b`・`/t`・`/m` を求める (I129)。`iso` を渡すと同位体も区別する (I132)。
 ///
 /// 実 InChI と同じく、構造と鏡像のそれぞれについて、接続表を変えない番号の
 /// 付け替えの中で最小の記述子を求め、小さい方を出力する。鏡像側が小さければ
 /// `/m1`、元の構造側なら `/m0`、一致すれば (メソ体) `/m`・`/s` は出ない。
-pub(crate) fn stereo_layers(g: &MoleculeGraph, comp: &Component, tgroup: &[bool]) -> StereoLayers {
+pub(crate) fn stereo_layers(
+    g: &MoleculeGraph,
+    comp: &Component,
+    reference: &StereoReference,
+    tgroup: &[bool],
+    iso: Option<&Isotopes>,
+) -> StereoLayers {
     let code = |p: char| match p {
         '-' => ODD,
         '+' => EVEN,
         _ => UNDEF,
     };
-    let mut elements: Vec<Element> = double_bond_entries(g, comp)
+    let mut elements: Vec<Element> = double_bond_entries(g, comp, reference, iso)
         .into_iter()
         .map(|(hi, lo, p)| Element {
             site: Site::Bond(hi, lo),
             parity: code(p),
         })
         .collect();
-    // 未定義の中心は、定義済みの中心が 1 つでもある場合のみ併記する (I30)。
-    // `CC(CN)O` の実 InChI に `/t3?` は付かない。`/b` 側も同じ規則。
-    let ranks = cip_ranks(g);
-    let mut centers = Vec::new();
-    let mut any_defined = false;
     for &orig in &comp.inv {
-        let parity = match tetra_raw_parity(g, comp, &ranks, orig) {
-            Some(p) => {
-                any_defined = true;
-                code(p)
-            }
-            None if is_undefined_tetra(g, orig) => UNDEF,
-            None => continue,
-        };
-        centers.push(Element {
+        if !can_be_stereocenter(g, orig, iso) {
+            continue;
+        }
+        let parity = tetra_raw_parity(g, comp, reference, orig, iso).map_or(UNDEF, code);
+        elements.push(Element {
             site: Site::Center(canon_of(comp, orig)),
             parity,
         });
     }
-    if any_defined {
-        elements.extend(centers);
+    // 未定義の中心は、定義済みの中心が 1 つでもある場合のみ併記する (I30)。
+    // `CC(CN)O` の実 InChI に `/t3?` は付かない。二重結合も同じ規則。
+    let drop_all_undefined = |elements: &mut Vec<Element>| {
+        for bond in [false, true] {
+            let kind = |e: &Element| matches!(e.site, Site::Bond(..)) == bond;
+            if !elements.iter().any(|e| kind(e) && e.parity != UNDEF) {
+                elements.retain(|e| !kind(e));
+            }
+        }
+    };
+    drop_all_undefined(&mut elements);
+    let label = |orig: usize| iso.map_or(0, |i| i.kind[orig]);
+    if !elements.is_empty() {
+        StereoGraph::new(g, comp, tgroup, label).prune_nonstereo(&mut elements);
+        drop_all_undefined(&mut elements);
     }
-    if elements.is_empty() {
-        return StereoLayers {
-            descriptor: Vec::new(),
-            m: None,
-        };
+    // 番号の付け替えは同位体を区別しない自己同型で行い、まず同位体の付いた
+    // 番号を最小にする。
+    let graph = StereoGraph::new(g, comp, tgroup, |_| 0);
+    let mut fixed: Descriptor = Vec::new();
+    if iso.is_some() {
+        let kind_at = |c: usize| label(comp.inv[c - 1]);
+        for c in (1..=comp.inv.len()).filter(|&c| kind_at(c) != 0) {
+            let same_class = (1..=comp.inv.len()).filter(|&x| graph.color(x) == graph.color(c));
+            // 移りうる原子が全部同じ同位体なら番号の選択に効かない
+            // (重水素化フェニルが多い分子で探索が膨らむのを防ぐ)
+            if same_class.clone().all(|x| kind_at(x) == kind_at(c)) {
+                fixed.push((Site::Isotope(c), kind_at(c)));
+            } else {
+                elements.push(Element {
+                    site: Site::Isotope(c),
+                    parity: kind_at(c),
+                });
+            }
+        }
     }
-    let graph = StereoGraph::new(g, comp, tgroup);
-    graph.prune_nonstereo(&mut elements);
     let (abs, inv) = graph.minimal(&elements);
-    let (descriptor, m) = match inv.cmp(&abs) {
+    let (mut descriptor, m) = match inv.cmp(&abs) {
         std::cmp::Ordering::Less => (inv, Some('1')),
         std::cmp::Ordering::Greater => (abs, Some('0')),
         std::cmp::Ordering::Equal => (abs, None),
     };
+    descriptor.extend(fixed);
+    descriptor.sort_unstable();
     StereoLayers { descriptor, m }
 }
 
@@ -432,7 +514,8 @@ mod tests {
         let g = build_molecule_graph(smiles).unwrap();
         let comps = build_components(&g);
         let tgroup = super::super::number::tautomer_group_members(&g);
-        stereo_layers(&g, &comps[0], &tgroup)
+        let reference = crate::stereo::stereo_reference(&g);
+        stereo_layers(&g, &comps[0], &reference, &tgroup, None)
     }
 
     fn b_layer(smiles: &str) -> String {

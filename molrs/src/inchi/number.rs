@@ -2633,148 +2633,15 @@ fn refine(atoms: &[NAtom], ranks: &mut [usize]) -> usize {
 }
 
 /// (辺シグネチャ, 番号付け) — 最小化の候補。
-/// 番号付けの比較キー: (c 層, h 層, q 層, b 層, t 層) の順。InChI が層を
+/// 番号付けの比較キー: (c 層, h 層, q 層) の順。立体による選択は
+/// [`super::automorph`] が後から行う (I133)。InChI が層を
 /// 並べる順序と同じで、前の層で差が付かない番号付けだけが次の層で比較される。
 type CandKey = (
     Vec<(usize, usize)>,
     Vec<u8>,
     Vec<(i8, Vec<usize>)>,
-    Vec<(usize, usize, u8)>,
-    Vec<(usize, u8)>,
 );
 type Candidate = (CandKey, Vec<usize>);
-
-/// `/b` 層のタイブレークに使う二重結合立体の情報 (すべてローカル idx)。
-///
-/// パリティは「正準番号が最大の隣接どうしが二重結合の同じ側か反対側か」で
-/// 決まる ([`super::stereo::double_bond_layer`] と同じ規則) ため、番号付けに
-/// 依存する。候補ごとに再計算できるよう、番号非依存の材料だけを持つ。
-struct BStereo {
-    a: usize,
-    c: usize,
-    /// a 側の非 H・非 c 隣接 (ローカル idx)
-    na: Vec<usize>,
-    nc: Vec<usize>,
-    /// CIP ランク最大の隣接 (molrs の E/Z の基準)
-    cip_hi_a: usize,
-    cip_hi_c: usize,
-    /// CIP 基準で最高隣接が反対側か (E なら true)
-    opposite_cip: bool,
-}
-
-/// 番号付け → b 層の比較キー。
-///
-/// 印字は `hi-lo{+|-}` を (hi, lo) 昇順に並べたもの。InChI の内部パリティは
-/// 奇 (`-`) = 1 < 偶 (`+`) = 2 なので、同じ番号なら `-` の側が小さい。
-fn b_signature(bs: &[BStereo], numbering: &[usize]) -> Vec<(usize, usize, u8)> {
-    let mut e: Vec<(usize, usize, u8)> = bs
-        .iter()
-        .map(|b| {
-            let canon_hi =
-                |ns: &[usize]| *ns.iter().max_by_key(|&&x| numbering[x]).expect("nonempty");
-            let flip = (b.cip_hi_a != canon_hi(&b.na)) ^ (b.cip_hi_c != canon_hi(&b.nc));
-            let opposite_canon = b.opposite_cip ^ flip;
-            let (ca, cc) = (numbering[b.a], numbering[b.c]);
-            (ca.max(cc), ca.min(cc), u8::from(opposite_canon))
-        })
-        .collect();
-    e.sort_unstable();
-    e
-}
-
-/// `/t` 層のタイブレークに使う四面体立体の情報 (すべてローカル idx)。
-///
-/// [`BStereo`] と同じ考え方: 番号付けに依存しない材料 (CIP ランク・R/S・
-/// 仮想 4 番目の有無) だけを持ち、正準昇順は候補ごとに [`t_signature`] で
-/// 計算する。パリティの計算式自体は
-/// [`super::stereo::tetra_raw_parity`] と同一 (I73 の反証で確認済みの通り、
-/// 中間順序に CIP ランクを使うこと自体は無害) だが、そちらは確定した
-/// [`super::layers::Component`] の正準番号を使うのに対し、こちらは候補
-/// numbering を使う点だけが違う。
-struct TStereo {
-    center: usize,
-    /// 重原子隣接 (ローカル idx)。CIP ランク (グローバル) と対で持つ。
-    heavy: Vec<usize>,
-    heavy_cip: Vec<i64>,
-    /// 重原子 3 個 (暗黙 H か孤立電子対を仮想 4 番目として補う) か
-    virtual_4th: bool,
-    rs_bit: usize,
-    needs_flip: usize,
-}
-
-fn build_tstereo(g: &MoleculeGraph, atoms: &[usize], cip: &[usize]) -> Vec<TStereo> {
-    let mut local = std::collections::HashMap::new();
-    for (li, &gi) in atoms.iter().enumerate() {
-        local.insert(gi, li);
-    }
-    let mut out = Vec::new();
-    for (li, &gi) in atoms.iter().enumerate() {
-        let Some(rs) = g.atoms[gi].chiral_tag else {
-            continue;
-        };
-        let heavy_g: Vec<usize> = g.adjacency[gi]
-            .iter()
-            .copied()
-            .filter(|&nb| g.atoms[nb].symbol != "H")
-            .collect();
-        let n_h = g.adjacency[gi].len() - heavy_g.len();
-        let virtual_4th = match heavy_g.len() {
-            4 => false,
-            3 => true,
-            _ => continue,
-        };
-        let heavy: Vec<usize> = heavy_g.iter().filter_map(|&nb| local.get(&nb).copied()).collect();
-        if heavy.len() != heavy_g.len() {
-            continue;
-        }
-        let heavy_cip: Vec<i64> = heavy_g.iter().map(|&nb| cip[nb] as i64).collect();
-        let rs_bit = usize::from(rs == 'R');
-        let needs_flip = usize::from(!(heavy_g.len() == 3 && n_h == 1));
-        out.push(TStereo {
-            center: li,
-            heavy,
-            heavy_cip,
-            virtual_4th,
-            rs_bit,
-            needs_flip,
-        });
-    }
-    out
-}
-
-/// 番号付け → t 層の比較キー。
-///
-/// 印字は `/m` 正規化 (先頭定義済み中心が '+' なら全反転) を経るが、その
-/// 反転は全中心に一様にかかるため候補間の相対順序を変えない — 生パリティ
-/// (未反転) をそのまま比較材料に使ってよい。`/b` と同じ内部規約
-/// (`-`=1 < `+`=2) に合わせ、`-` を 0、`+` を 1 とする。
-fn t_signature(ts: &[TStereo], numbering: &[usize]) -> Vec<(usize, u8)> {
-    let mut v: Vec<(usize, u8)> = ts
-        .iter()
-        .map(|t| {
-            let mut items: Vec<(i64, i64, usize)> = t
-                .heavy
-                .iter()
-                .zip(t.heavy_cip.iter())
-                .map(|(&li, &r)| (numbering[li] as i64, r, li))
-                .collect();
-            if t.virtual_4th {
-                items.push((i64::MAX, -1, usize::MAX));
-            }
-            let mut cip_asc = items.clone();
-            cip_asc.sort_by_key(|&(_, r, id)| (r, id as i64));
-            let mut canon_asc = items.clone();
-            canon_asc.sort_by_key(|&(c, _, id)| (c, id as i64));
-            let src: Vec<usize> = cip_asc.iter().map(|&(_, _, id)| id).collect();
-            let dst: Vec<usize> = canon_asc.iter().map(|&(_, _, id)| id).collect();
-            let pp = super::stereo::perm_parity(&src, &dst);
-            let is_minus = (t.rs_bit ^ pp ^ t.needs_flip) == 1;
-            (numbering[t.center], u8::from(!is_minus))
-        })
-        .collect();
-    v.sort_unstable();
-    v
-}
 
 /// 番号付け → h 層の比較キー (I131)。
 ///
@@ -2826,8 +2693,6 @@ fn edge_signature(atoms: &[NAtom], numbering: &[usize]) -> Vec<(usize, usize)> {
 /// 各メンバーで分岐し、辺シグネチャが辞書順最小となる番号付けを採る。
 fn resolve(
     atoms: &[NAtom],
-    bs: &[BStereo],
-    ts: &[TStereo],
     twins: &[Option<usize>],
     ranks: &[usize],
     budget: &mut usize,
@@ -2844,8 +2709,6 @@ fn resolve(
             edge_signature(atoms, &numbering),
             h_signature(atoms, &numbering),
             q_signature(atoms, &numbering),
-            b_signature(bs, &numbering),
-            t_signature(ts, &numbering),
         );
         if best.as_ref().map(|(k, _)| &key < k).unwrap_or(true) {
             *best = Some((key, numbering));
@@ -2884,7 +2747,7 @@ fn resolve(
                 *r += 1;
             }
         }
-        resolve(atoms, bs, ts, twins, &branched, budget, best);
+        resolve(atoms, twins, &branched, budget, best);
     }
 }
 
@@ -2921,7 +2784,7 @@ fn ranks_from_keys<K: Ord>(keys: &[K]) -> Vec<usize> {
 /// 文字列最小化として扱えば両方とも自然に出る。電荷も同様で、層の順序が
 /// c → h → q なので、メチルイソシアニド `[C-]#[N+]C` は電荷ではなく先に
 /// h 層で決まり `h1H3` (CH3 が 1 番) になる。
-fn number_component(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<usize> {
+fn number_component(atoms: &[NAtom]) -> Vec<usize> {
     // 段 1: (元素, 次数)
     let keys1: Vec<(&(u8, String), usize)> =
         atoms.iter().map(|a| (&a.elem_key, a.degree)).collect();
@@ -2935,10 +2798,10 @@ fn number_component(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<usiz
         .collect();
     ranks = ranks_from_keys(&keys2);
     refine(atoms, &mut ranks);
-    let twins = twin_leaf_groups(atoms, bs, ts);
+    let twins = twin_leaf_groups(atoms);
     let mut budget = 5000usize;
     let mut best: Option<Candidate> = None;
-    resolve(atoms, bs, ts, &twins, &ranks, &mut budget, &mut best);
+    resolve(atoms, &twins, &ranks, &mut budget, &mut best);
     best.map(|(_, num)| num).unwrap_or_else(|| {
         let mut r = ranks.clone();
         refine(atoms, &mut r);
@@ -2957,25 +2820,12 @@ fn number_component(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<usiz
 /// 結果が入力の原子順で変わる (長いパーフルオロアルキル基のメタクリル酸
 /// エステルで `/h2-12H2,1H3` と正しい `/h1,3-12H2,2H3` が入れ替わっていた)。
 ///
-/// 立体 (b/t 層) の材料に現れる原子は、互換で立体の印字が変わりうるので
-/// 対象にしない。組が 1 個だけの葉は `None`。
-fn twin_leaf_groups(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<Option<usize>> {
+/// 組が 1 個だけの葉は `None`。
+fn twin_leaf_groups(atoms: &[NAtom]) -> Vec<Option<usize>> {
     let n = atoms.len();
-    let mut in_stereo = vec![false; n];
-    for b in bs {
-        for &i in [b.a, b.c, b.cip_hi_a, b.cip_hi_c].iter().chain(&b.na).chain(&b.nc) {
-            in_stereo[i] = true;
-        }
-    }
-    for t in ts {
-        in_stereo[t.center] = true;
-        for &i in &t.heavy {
-            in_stereo[i] = true;
-        }
-    }
     let mut groups: std::collections::BTreeMap<_, Vec<usize>> = std::collections::BTreeMap::new();
     for (i, a) in atoms.iter().enumerate() {
-        if a.nbrs.len() != 1 || in_stereo[i] {
+        if a.nbrs.len() != 1 {
             continue;
         }
         let key = (a.nbrs[0], a.elem_key.clone(), a.n_h, a.charge, a.in_tgroup);
@@ -2990,64 +2840,17 @@ fn twin_leaf_groups(atoms: &[NAtom], bs: &[BStereo], ts: &[TStereo]) -> Vec<Opti
     out
 }
 
-/// 成分内の立体二重結合を [`BStereo`] (ローカル idx) に変換する。
-///
-/// 対象は [`super::stereo::double_bond_layer`] が `/b` に出すものと同じ
-/// 「構成が定義済み (`b.stereo`) で両端に非 H 隣接がある」二重結合だけ。
-/// 未定義 (`?`) の立体源性二重結合は番号付けに依らず `?` と印字されるので
-/// タイブレークには効かない。
-fn build_bstereo(g: &MoleculeGraph, atoms: &[usize], cip: &[usize]) -> Vec<BStereo> {
-    let mut local = std::collections::HashMap::new();
-    for (li, &gi) in atoms.iter().enumerate() {
-        local.insert(gi, li);
-    }
-    let ez_nbrs = |end: usize, other: usize| -> Vec<usize> {
-        g.adjacency[end]
-            .iter()
-            .filter(|&&nb| nb != other && g.atoms[nb].symbol != "H")
-            .filter_map(|nb| local.get(nb).copied())
-            .collect::<Vec<_>>()
-    };
-    let mut out = Vec::new();
-    for b in &g.bonds {
-        let Some(ez) = b.stereo else { continue };
-        let (a, c) = (b.begin_idx, b.end_idx);
-        let (Some(&la), Some(&lc)) = (local.get(&a), local.get(&c)) else {
-            continue;
-        };
-        let na = ez_nbrs(a, c);
-        let nc = ez_nbrs(c, a);
-        if na.is_empty() || nc.is_empty() {
-            continue;
-        }
-        let cip_hi = |ns: &[usize]| *ns.iter().max_by_key(|&&x| cip[atoms[x]]).expect("nonempty");
-        out.push(BStereo {
-            a: la,
-            c: lc,
-            cip_hi_a: cip_hi(&na),
-            cip_hi_c: cip_hi(&nc),
-            na,
-            nc,
-            opposite_cip: ez == 'E',
-        });
-    }
-    out
-}
-
 /// 分子全体の正準番号付け。返り値は成分ごとに
 /// `canonical番号 (1 始まり) → 元の原子インデックス (0 始まり)` のベクタ。
 /// RDKit AuxInfo `/N:` と同じ形式 (成分順は connected_components 準拠)。
 pub fn canonical_numbering(g: &MoleculeGraph) -> Vec<Vec<usize>> {
     let tgroup = tautomer_group_members(g);
-    let cip = crate::stereo::cip_ranks(g);
     connected_components(g)
         .iter()
         .map(|atoms| {
             let natoms = build_natoms(g, atoms, &tgroup);
-            let bs = build_bstereo(g, atoms, &cip);
-            let ts = build_tstereo(g, atoms, &cip);
-            let numbering = number_component(&natoms, &bs, &ts); // local idx → 0-based canon
-                                                            // canon番号 → 元の原子 idx
+            let numbering = number_component(&natoms); // local idx → 0-based canon
+            // canon番号 → 元の原子 idx
             let mut inv = vec![0usize; atoms.len()];
             for (li, &cn) in numbering.iter().enumerate() {
                 inv[cn] = atoms[li];
