@@ -2395,6 +2395,10 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if !def.allow_suffix && !s.suffixes.is_empty() {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
+            // f 元素などは単独の元素としてだけ (`tris(methylcyclopentadienyl)gadolinium` は共有結合でなくイオン)
+            if !s.prefixes.is_empty() && crate::lexicon::rings::F_BLOCK.contains(&def.name) {
+                return Err(BuildError::Semantic(format!("{} takes no substituents", def.name)));
+            }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
             if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony")
                 || crate::lexicon::rings::F_BLOCK.contains(&def.name) {

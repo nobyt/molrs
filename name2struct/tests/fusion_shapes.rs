@@ -15,9 +15,16 @@ fn medium_ring_numbering() {
         ("2,3,4,12,13,13a-hexahydro-1H-pyrido[2,1-d][1,5]benzoxazocin-6-one", "C1CCN2C(C1)CCOC3=C(C2=O)C=CC=C3"),
         ("indigane", "[InH3]"),
         ("uranium", "[U]"),
+        ("sulfur dioxide", "O=S=O"),
         ("diiodine", "II"),
     ] {
         let got = name2struct::parse(name).unwrap_or_else(|e| panic!("{name}: {e}")).to_smiles().unwrap();
         assert_eq!(inchi_of(&got).unwrap(), inchi_of(smiles).unwrap(), "{name} -> {got}");
     }
+}
+
+/// 希土類の有機金属は共有結合で組み立てない (PubChem の構造はイオン)。
+#[test]
+fn f_block_takes_no_substituents() {
+    assert!(name2struct::parse("Tris(methylcyclopentadienyl)gadolinium").is_err());
 }
