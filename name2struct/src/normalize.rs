@@ -1856,6 +1856,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // 縮合の母体 `benzocycloheptene` (1993 以前) = benzo[7]annulene (`dibenzo[a,d]cycloheptene` は fused_cycloalkene)
         ("benzocyclohepten", "benzo[7]annulen", false, false, ""),
         ("benzocycloocten", "benzo[8]annulen", false, false, ""),
+        ("dibenzothienyl", "dibenzothiophenyl", false, false, ""),
         ("benzo[b]thienyl", "1-benzothiophenyl", false, false, ""),
         ("oxazolin-2-yl", "4,5-dihydro-1,3-oxazol-2-yl", false, false, ""),
         ("thiazolin-2-yl", "4,5-dihydro-1,3-thiazol-2-yl", false, false, ""),

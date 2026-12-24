@@ -1324,6 +1324,31 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                 ClassWord::Isocyanide => ("[N+]#[C-]", 1),
                 _ => ("S(=O)=O", 2),
             };
+            // `methionine sulfoxide`, `fenthion sulfone`: 化合物の語 1 つなら、その中のスルフィドの S を酸化する
+            if matches!(word, ClassWord::Sulfoxide | ClassWord::Sulfone) && cmult == 1 && head.len() == 1 {
+                if let WordAst::Subst(s0) = head[0] {
+                    if !s0.is_substituent() && s0.word_mult == 1 {
+                        let mut f = build_subst(s0, ctx)?;
+                        let ss: Vec<usize> = (0..f.atoms.len())
+                            .filter(|&i| {
+                                let a = &f.atoms[i];
+                                let nb = f.neighbors(i);
+                                a.elem == "S" && a.charge == 0 && a.lambda.is_none() && nb.len() == 2 && nb.iter().all(|&x| f.atoms[x].elem == "C" && f.bond_order(i, x) == 1)
+                            })
+                            .collect();
+                        if ss.len() != 1 {
+                            return Err(BuildError::Semantic("sulfoxide of a compound needs one sulfide".into()));
+                        }
+                        let n_o = if word == ClassWord::Sulfoxide { 1 } else { 2 };
+                        for _ in 0..n_o {
+                            let o = f.add_atom(crate::build::frag::BAtom::new("O"));
+                            f.add_bond(ss[0], o, 2);
+                        }
+                        ctx.feature(FeatureKind::FunctionalClass("sulfoxide".into()), span_all, DialectSet::of(&[Dialect::PubChem, Dialect::Cas]), "sulfoxide/sulfone of a named sulfide");
+                        return Ok(f);
+                    }
+                }
+            }
             // `leucine chloromethyl ketone`, `N-tosyl-L-alanine diazomethyl ketone`: 酸のカルボキシの
             // 炭素がケトンの炭素になる
             if word == ClassWord::Ketone && cmult == 1 && head.len() == 2 {

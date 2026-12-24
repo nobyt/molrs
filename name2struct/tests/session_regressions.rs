@@ -661,3 +661,10 @@ fn locants_distribute_onto_unlocanted_diaryl() {
     same("4,4'-Bis(glycidylamino)-3,3'-dichlorodiphenylmethane", "C(C1=CC(=C(C=C1)NCC1CO1)Cl)C1=CC(=C(C=C1)NCC1CO1)Cl");
     same("Aluminum, (1E)-1-decenyldioctyl-", "CCCCCCCCC=C[Al](CCCCCCCC)CCCCCCCC");
 }
+
+#[test]
+fn sulfoxide_of_named_sulfide_and_dibenzothienyl() {
+    same("methionine sulfoxide", "CS(=O)CCC(N)C(=O)O");
+    same("methionine sulfone", "CS(=O)(=O)CCC(N)C(=O)O");
+    same("Acetamide, N-3-dibenzothienyl-, S,S-dioxide", "CC(=O)NC=1C=CC2=C(S(C3=C2C=CC=C3)(=O)=O)C1");
+}
