@@ -885,3 +885,10 @@ fn repeated_locant_ester_and_lambda_star() {
     same("4-(4'-Methoxy-biphenyl-4-sulfonylamino)-piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester", "COC(=O)C1(CCN(CC1)C(=O)OC(C)(C)C)NS(=O)(=O)C1=CC=C(C=C1)C1=CC=C(OC)C=C1");
     same("1,1-dioxo-1lambda*6*-[1,2]thiazinane-3-carboxylic acid tert-butyl ester", "CC(C)(C)OC(=O)C1CCCS(=O)(=O)N1");
 }
+
+#[test]
+fn symmetric_ester_locants_and_bis_anion() {
+    same("1,3-Bis(phenylmethyl) 2-(phenylmethylene)propanedioate", "O=C(OCC1=CC=CC=C1)C(=CC1=CC=CC=C1)C(=O)OCC1=CC=CC=C1");
+    same("5-Iodo-isophthalic acid 3-ethoxy-propyl ester methyl ester", "CCOCCCOC(=O)C1=CC(=CC(I)=C1)C(=O)OC");
+    same("Tetraethyl carbonylbisphosphonate", "CCOP(=O)(OCC)C(=O)P(=O)(OCC)OCC");
+}

@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
+    n = symmetric_ester_locants(n);
     n = glued_bracket_pair_class(n);
     n = glued_acid_amide(n);
     n = boronic_b_locant(n);
@@ -4431,6 +4432,39 @@ fn phosphorane(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `1,3-Bis(phenylmethyl) 2-(phenylmethylene)propanedioate`, `1,4-diethyl butanedioate` (CAS): 同じ基の
+/// エステルの語の位置番号は酸の基の番号で、どれも同じなので外す → `bis(phenylmethyl) ...propanedioate`
+fn symmetric_ester_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.find(' ') else { return n };
+    let w = &t[..sp];
+    let last = t.rsplit(' ').next().unwrap_or("").to_ascii_lowercase();
+    if !(last.ends_with("dioate") || last.ends_with("trioate") || last.ends_with("dicarboxylate") || last.ends_with("tricarboxylate")) || t[sp + 1..].contains(' ') {
+        return n;
+    }
+    let Some(dash) = w.find('-') else { return n };
+    let locs = &w[..dash];
+    if !locs.contains(',') || !locs.split(',').all(|l| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit())) {
+        return n;
+    }
+    let k = locs.split(',').count();
+    // 部分エステル (`1,2-dimethyl ...tricarboxylate`) は位置が意味を持つ
+    let acids = if last.ends_with("dioate") || last.ends_with("dicarboxylate") { 2 } else { 3 };
+    if k != acids {
+        return n;
+    }
+    let rest = w[dash + 1..].to_ascii_lowercase();
+    let mults: &[&str] = match k {
+        2 => &["di", "bis"],
+        3 => &["tri", "tris"],
+        _ => return n,
+    };
+    if !mults.iter().any(|m| rest.starts_with(m)) || !(rest.ends_with("yl") || rest.ends_with("yl)")) {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(dash + 1..t.len())])
+}
+
 /// `piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester` → `... acid 1-tert-butyl 4-methyl ester`
 fn repeated_locant_ester(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -4440,7 +4474,9 @@ fn repeated_locant_ester(n: Normalized) -> Normalized {
     }
     let b = lo.as_bytes();
     for (k, _) in lo.match_indices(" ester ") {
-        if b.get(k + 7).is_some_and(|c| c.is_ascii_digit()) && lo[..k].contains(" acid ") {
+        // `... acid 3-ethoxy-propyl ester methyl ester`: 後ろが 1 語の基 + ester でも
+        let next_alkyl = lo[k + 7..].strip_suffix(" ester").is_some_and(|w| !w.contains(' ') && w.ends_with("yl"));
+        if (b.get(k + 7).is_some_and(|c| c.is_ascii_digit()) || next_alkyl) && lo[..k].contains(" acid ") {
             return repeated_locant_ester(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 6..t.len())]));
         }
     }

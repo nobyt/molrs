@@ -180,6 +180,30 @@ fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -
 /// bis/tris の後の母体を括弧に入れて読む (`4,4'-azobis(benzoic acid)`)
 fn parse_unbracketed_mult(name: &str) -> Option<ParseResult> {
     let lc = name.to_ascii_lowercase();
+    // `Tetraethyl carbonylbisphosphonate`, `methylenebisphosphonic acid`: 最後の語 (陰イオン・酸) の bis の後を括る
+    {
+        let (w0, acid) = match lc.strip_suffix(" acid") {
+            Some(h) => (h.rfind(' ').map_or(0, |k| k + 1), true),
+            None => (lc.rfind(' ').map_or(0, |k| k + 1), false),
+        };
+        let w = &lc[w0..];
+        if (acid || w.ends_with("ate")) && !w.contains('(') {
+            for m in ["tris", "bis"] {
+                if let Some(k) = w.find(m) {
+                    let pre = &w[..k];
+                    if k > 2 && (pre.ends_with("yl") || pre.ends_with("ylene") || pre.ends_with("ylidene") || pre.ends_with("oxy") || pre.ends_with("imino")) {
+                        let st = w0 + k + m.len();
+                        let cand = format!("{}({})", &name[..st], &name[st..]);
+                        if let Ok(mut r) = parse_single(&cand) {
+                            r.name = name.to_string();
+                            r.warnings.push("read an unbracketed multiplied parent".into());
+                            return Some(r);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let first_end = lc.find(' ').unwrap_or(lc.len());
     let dash = lc.find('-')?;
     if !lc[..dash].contains('\'') || dash >= first_end {
