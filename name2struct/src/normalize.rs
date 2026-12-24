@@ -2250,6 +2250,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("thiodiglycolic acid", "2,2'-sulfanediyldiacetic acid", false, false, ""),
+        ("thiodiglycolate", "2,2'-sulfanediyldiacetate", false, false, ""),
+        ("diglycolic acid", "2,2'-oxydiacetic acid", false, false, ""),
+        ("diglycolate", "2,2'-oxydiacetate", false, false, ""),
         ("ylideno)", "ylidene)", false, false, ""),
         ("phosphorothioic triamide", "phosphorothioic-triamide", false, false, ""),
         ("phosphoramidic dichloride", "phosphoramidic-dichloride", false, false, ""),
@@ -3278,6 +3282,53 @@ fn uninvert(n: Normalized) -> Normalized {
                     pieces.push(Piece::Lit("yl hydrogen sulfate", head.end));
                     return assemble(&n, &pieces);
                 }
+            }
+        }
+        // `1-tetradecanol, hydrogen sulfate, sodium salt`, `1-Naphthalenol, dihydrogen phosphate, disodium salt`,
+        // `9-Octadecen-1-ol, hydrogen phosphate` (= ジエステル), `Cholestan-3-ol, dihydrogen phosphate`:
+        // アルコールの OH のエステル → `1-tetradecanyl hydrogen sulfate sodium salt`
+        if let [m] = mods.as_slice() {
+            let x = t[m.clone()].to_ascii_lowercase();
+            let h = t[head.clone()].to_ascii_lowercase();
+            let acid = match x.trim_end_matches(" (ester)").trim_end_matches(" ester") {
+                "hydrogen sulfate" => Some(("hydrogen sulfate", false)),
+                "dihydrogen phosphate" => Some(("dihydrogen phosphate", false)),
+                "hydrogen phosphate" => Some(("hydrogen phosphate", true)),
+                _ => None,
+            };
+            // 1 価の金属・アンモニウムの塩だけ (2 価は酸 2 つ)
+            let salt_ok = salts.len() <= 1
+                && salts.iter().all(|r| {
+                    let w = t[r.clone()].to_ascii_lowercase();
+                    let w = w.trim_start_matches("mono").trim_start_matches("di");
+                    matches!(w, "sodium" | "potassium" | "lithium" | "ammonium")
+                });
+            let yl_cut = if h == "phenol"
+                || !h.contains(' ') && h.bytes().all(|c| c.is_ascii_alphanumeric() || b"-,()'".contains(&c)) && (h.ends_with("anol") || h.ends_with("enol") && !h.ends_with("phenol") || h.ends_with("-ol") || h.ends_with("thalenol")) {
+                Some(head.end - 2)
+            } else {
+                None
+            };
+            if let (Some((aw, diester)), true, Some(cut), true) = (acid, salt_ok, yl_cut, stereo.is_empty() && esters.is_empty()) {
+                if x.starts_with("hydrogen sulfate") && h.ends_with("thiol") {
+                    return n;
+                }
+                if diester {
+                    pieces.push(Piece::Lit("bis(", head.start));
+                }
+                if let Some(sb) = &subs {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                }
+                pieces.push(Piece::Src(head.start..cut));
+                let tail = if diester { format!("yl) {aw}") } else { format!("yl {aw}") };
+                pieces.push(Piece::Lit(&tail, head.end));
+                let sw: String;
+                if let Some(r) = salts.first() {
+                    sw = format!(" {} salt", &t[r.clone()]);
+                    pieces.push(Piece::Lit(&sw, r.start));
+                    return assemble(&n, &pieces);
+                }
+                return assemble(&n, &pieces);
             }
         }
         // `Phenol, 2,6-dichloro-, 1-acetate`, `Ethanol, 2-chloro-, 1-benzoate`, `Benzenemethanol, 4-chloro-, 1-acetate`:

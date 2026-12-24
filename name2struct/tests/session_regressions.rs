@@ -853,3 +853,13 @@ fn dot_salt_suffixes() {
     same("aniline.HCl.MeOH", "Cl.CO.NC1=CC=CC=C1");
     same("aniline.TFA", "NC1=CC=CC=C1.OC(=O)C(F)(F)F");
 }
+
+#[test]
+fn cas_alcohol_hydrogen_esters() {
+    same("1-tetradecanol, hydrogen sulfate, sodium salt", "CCCCCCCCCCCCCCOS(=O)(=O)[O-].[Na+]");
+    same("1-Naphthalenol, dihydrogen phosphate, disodium salt", "[O-]P(=O)([O-])OC1=CC=CC2=CC=CC=C12.[Na+].[Na+]");
+    same("9-Octadecen-1-ol, hydrogen phosphate", "CCCCCCCCC=CCCCCCCCCOP(=O)(O)OCCCCCCCCC=CCCCCCCCC");
+    same("Phenol, 4-nitro-, hydrogen sulfate (ester), potassium salt", "[O-]S(=O)(=O)OC1=CC=C(C=C1)[N+](=O)[O-].[K+]");
+    same("Diglycolic acid, calcium salt", "[Ca+2].[O-]C(=O)COCC([O-])=O");
+    same("thiodiglycolic acid", "OC(=O)CSCC(O)=O");
+}
