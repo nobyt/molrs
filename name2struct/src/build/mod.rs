@@ -2363,7 +2363,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
-            if def.name == "tin" {
+            if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony") {
                 f.atoms[0].bare = true;
             }
             // phosphinic acid など: P(=O)(OH) の P は 5 価

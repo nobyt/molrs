@@ -608,3 +608,13 @@ fn covalent_organometal_halides_and_bare_tin() {
     same("dibutyltin dichloride", "CCCC[Sn](CCCC)(Cl)Cl");
     same("Dihexoxytin", "CCCCCCO[Sn]OCCCCCC");
 }
+
+#[test]
+fn pubchem_bare_metal_parents() {
+    same("Chloronickel", "Cl[Ni]");
+    same("dichloropalladium", "Cl[Pd]Cl");
+    same("Chlorodimethoxyantimony", "CO[Sb](OC)Cl");
+    same("(2,4,6-Trimethylphenyl)iminocobalt", "CC1=CC(=C(C(=C1)C)N=[Co])C");
+    same("Tetrathiocyanatocobalt", "[Co](SC#N)(SC#N)(SC#N)SC#N");
+    same("copper(II) chloride", "[Cu+2].[Cl-].[Cl-]");
+}

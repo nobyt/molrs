@@ -2010,6 +2010,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thio-glycolate", "sulfanylacetate", false, false, ""),
         ("thioglycolate", "sulfanylacetate", false, false, ""),
         ("thioglycolic acid", "sulfanylacetic acid", false, false, ""),
+        // `tetrathiocyanato` は tetra(thio)cyanato ではない
+        ("tetrathiocyanato", "tetrakis(thiocyanato)", false, false, ""),
+        ("trithiocyanato", "tris(thiocyanato)", false, false, ""),
+        ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
         ("pyrazyl", "pyrazinyl", false, false, ""),
         ("fiuoro", "fluoro", false, false, ""),
         ("perfluoris", "perfluorois", false, false, ""),

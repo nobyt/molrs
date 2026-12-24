@@ -325,6 +325,8 @@ impl Frag {
         let v = at.lambda.or_else(|| vals.iter().copied().find(|&v| v >= used + pending).or(vals.first().copied()));
         match v {
             Some(v) => v.saturating_sub(used + pending),
+            // 元素名の母体の遷移金属 (`dichloropalladium`): 原子価の表がないので 8 まで
+            None if at.bare => 8u8.saturating_sub(used + pending),
             None => 0,
         }
     }
