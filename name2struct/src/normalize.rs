@@ -27,7 +27,10 @@ impl Normalized {
 
 fn map_char(c: char) -> Option<&'static str> {
     Some(match c {
-        '\u{2032}' | '\u{2019}' | '\u{00B4}' | '`' => "'",
+        '\u{2032}' | '\u{2019}' | '\u{2018}' | '\u{00B4}' | '`' => "'",
+        '\u{201C}' | '\u{201D}' => "''",
+        // 幅のない空白・BOM は捨てる
+        '\u{200B}' | '\u{FEFF}' | '\u{200C}' | '\u{200D}' | '\u{00AD}' => "",
         // `4"-trifluoromethyl` (ASCII の二重引用符を二重プライムに)
         '\u{2033}' | '"' => "''",
         '\u{2034}' => "'''",
@@ -164,6 +167,11 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    // 写像で ASCII にならない文字 (`Süchembl...`, `☆`, `™`) が残れば書き換えはしない: 以下の書き換えは
+    // バイト位置で切るので文字の途中で切って panic しうる。parser はその文字を読めずに失敗する
+    if !n.text.is_ascii() {
+        return n;
+    }
     n = pdb_italic_braces(n);
     n = carbohydrates(n);
     n = lipid_shorthand(n);

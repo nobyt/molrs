@@ -883,6 +883,10 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     if n.text.is_empty() {
         return Err(BuildError::Syntax("empty name".into()));
     }
+    // 写像で ASCII にならない文字は読めない (parser はバイト位置で切るので先に断る)
+    if let Some(c) = n.text.chars().find(|c| !c.is_ascii()) {
+        return Err(BuildError::Syntax(format!("unsupported character '{c}'")));
+    }
     // 末尾の成分比 `sulfate (2:1)`, `ethanedioate (1:3)`, `(1:1:1)`: 外して組み立て、成分の数が
     // 比の項数と同じなら各成分の個数にする
     let (body, mut ratio) = split_ratio(&n.text);

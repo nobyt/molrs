@@ -1461,3 +1461,19 @@ fn glycosidic_linkages_and_trivial_sugars() {
     same("Raffinose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H]([C@H](O2)O[C@]3([C@H]([C@@H]([C@H](O3)CO)O)O)CO)O)O)O)O)O)O)O");
     same("Lactulose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@@]([C@H]2O)(CO)O)CO)O)O)O)O");
 }
+
+#[test]
+fn non_ascii_characters_do_not_panic() {
+    // 写像で ASCII にならない文字は失敗で返す (以前はバイト位置の切り出しで panic)
+    for name in [
+        "Süchembl28583513",
+        "(R)-ücyclohexyl-[5-[[3-(phenoxymethyl)-1-azoniabicyclo[2.2.2]octan-1-yl]methyl]-1,3-oxazol-2-yl]-phenylmethanol bromide",
+        "tricyclo[5.2.1.02中,6]decane-1,2-diol",
+        "Trichloro-[chloro(methyl)silyl]silane™",
+        "ent-x→y",
+    ] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+    // 幅のない空白は捨てる、‘’“” は prime
+    same("eth\u{200B}anol", "CCO");
+}
