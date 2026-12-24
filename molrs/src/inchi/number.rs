@@ -2637,7 +2637,7 @@ fn refine(atoms: &[NAtom], ranks: &mut [usize]) -> usize {
 /// 並べる順序と同じで、前の層で差が付かない番号付けだけが次の層で比較される。
 type CandKey = (
     Vec<(usize, usize)>,
-    Vec<(u8, Vec<usize>)>,
+    Vec<u8>,
     Vec<(i8, Vec<usize>)>,
     Vec<(usize, usize, u8)>,
     Vec<(usize, u8)>,
@@ -2776,25 +2776,17 @@ fn t_signature(ts: &[TStereo], numbering: &[usize]) -> Vec<(usize, u8)> {
     v
 }
 
-/// 番号付け → h 層の比較キー。
+/// 番号付け → h 層の比較キー (I131)。
 ///
-/// h 層は固定 H 数の昇順にグループ化され (`1-3H,4H2,5H3`)、各グループ内は
-/// 番号の昇順に並ぶ。**H を持たない原子は現れない**。番号付けは置換なので
-/// 「どの H 数がいくつ現れるか」は候補間で不変であり、(H 数, 番号昇順リスト)
-/// を H 数昇順に並べた列の辞書順比較が、印字される文字列の比較と一致する。
-fn h_signature(atoms: &[NAtom], numbering: &[usize]) -> Vec<(u8, Vec<usize>)> {
-    let mut by_k: std::collections::BTreeMap<u8, Vec<usize>> = std::collections::BTreeMap::new();
-    for (i, a) in atoms.iter().enumerate() {
-        if a.n_h > 0 {
-            by_k.entry(a.n_h).or_default().push(numbering[i]);
-        }
+/// 実 InChI は印字される文字列ではなく、正準番号順に並べた**原子ごとの固定
+/// H 数の列**を比較する。H の少ない方が先だが、H を持たない原子は最後。
+/// 1-ブチン `h1H,4H2,2H3` もシアナミド `h2H2` もこの規則で決まる。
+fn h_signature(atoms: &[NAtom], numbering: &[usize]) -> Vec<u8> {
+    let mut v = vec![0u8; atoms.len()];
+    for (a, &k) in atoms.iter().zip(numbering) {
+        v[k] = if a.n_h == 0 { u8::MAX } else { a.n_h };
     }
-    by_k.into_iter()
-        .map(|(k, mut v)| {
-            v.sort_unstable();
-            (k, v)
-        })
-        .collect()
+    v
 }
 
 /// 番号付け → q (電荷) 層の比較キー。h 層と同じ作りで、電荷 0 の原子は現れない。
