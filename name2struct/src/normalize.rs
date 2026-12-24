@@ -172,6 +172,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mono_after_locant(n);
     n = alcohol_ether_derivative(n);
     n = hydroxy_alcohol_bis_ester(n);
+    n = primed_ester_locants(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -770,6 +771,33 @@ fn lipid_ez_acyl(n: Normalized) -> Normalized {
         let wrap = !(i > 0 && b[i - 1] == b'(' && we < b.len() && b[we] == b')') && lw[k..].contains("yl");
         let lit = if wrap { format!("({desc}{body})") } else { format!("{desc}{body}") };
         return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
+    }
+    n
+}
+
+/// CAS の乗法名 `Ethanol, 2,2',2''-nitrilotris-, 1,1',1''-triacetate`, `Phenol, 4,4'-(1,2-ethanediyl)bis-, 1,1'-diacetate`:
+/// 各単位の 1 位の OH のエステルなのでロカントを外す (`..., triacetate`)
+fn primed_ester_locants(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for (loc, rep) in [("bis-, 1,1'-di", "bis-, di"), ("tris-, 1,1',1''-tri", "tris-, tri")] {
+        let Some(k) = lo.find(loc) else { continue };
+        let rest = &lo[k + loc.len()..];
+        let w = rest.split([',', ' ']).next().unwrap_or("");
+        if w.ends_with("ate") && !w.contains('(') {
+            // `2,2',2''-nitrilotris(ethanol) triacetate` だと塩と読まれるので `...nitrilotriethyl triacetate` に
+            {
+                if let Some(c) = lo.find(", ").filter(|&c| c < k) {
+                    let h = &lo[..c];
+                    let yl = if h == "phenol" { Some("phenyl".to_string()) } else { h.strip_suffix("anol").filter(|r| r.bytes().all(|b| b.is_ascii_lowercase())).map(|r| format!("{r}yl")) };
+                    if let Some(yl) = yl {
+                        let m = if rep.starts_with("tris") { "tri" } else { "di" };
+                        let mid = format!("{m}{yl} {m}");
+                        return assemble(&n, &[Piece::Src(c + 2..k), Piece::Lit(&mid, k), Piece::Src(k + loc.len()..n.text.len())]);
+                    }
+                }
+            }
+            return assemble(&n, &[Piece::Src(0..k), Piece::Lit(rep, k), Piece::Src(k + loc.len()..n.text.len())]);
+        }
     }
     n
 }
@@ -2024,6 +2052,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("gamma-", "gamma-", false, false, ""),
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
+        ("biphen-", "biphenyl-", false, false, ""),
         ("benzalacetophenone", "chalcone", false, false, ""),
         ("thianaphthene", "1-benzothiophene", false, false, ""),
         ("dibenzosuberane", "10,11-dihydro-5H-dibenzo[a,d][7]annulene", false, false, ""),
