@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = boronic_b_locant(n);
     n = cas_salt_word(n);
+    n = multiplied_phosphine_oxide(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
@@ -848,6 +849,42 @@ fn mono_after_locant(n: Normalized) -> Normalized {
         if k > 0 && b[k - 1].is_ascii_digit() && lo[k + 5..].starts_with(|c: char| c.is_ascii_lowercase()) && !lo[k + 5..].starts_with("x") {
             return mono_after_locant(assemble(&n, &[Piece::Src(0..k + 1), Piece::Src(k + 5..n.text.len())]));
         }
+    }
+    n
+}
+
+/// `ethane-1,2-diylbis(diphenylphosphine oxide)`, `1,4-phenylenebis(diphenylphosphine oxide)`: 乗法の括弧の中の
+/// 官能種類の語を外に出す → `...bis(diphenylphosphine) dioxide`
+fn multiplied_phosphine_oxide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (w, out) in [(" oxide)", "oxide"), (" sulfide)", "sulfide")] {
+        let Some(inner) = lo.strip_suffix(w) else { continue };
+        if !inner.ends_with("phosphine") && !inner.ends_with("phosphane") && !inner.ends_with("arsine") {
+            continue;
+        }
+        // 対応する開き括弧
+        let b = lo.as_bytes();
+        let mut depth = 0i32;
+        let mut open = None;
+        for i in (0..lo.len()).rev() {
+            match b[i] {
+                b')' => depth += 1,
+                b'(' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        open = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(o) = open else { continue };
+        let m = if lo[..o].ends_with("bis") { "di" } else if lo[..o].ends_with("tris") { "tri" } else if lo[..o].ends_with("tetrakis") { "tetra" } else { continue };
+        let k = inner.len();
+        let lit = format!(") {m}{out}");
+        return assemble(&n, &[Piece::Src(0..k), Piece::Lit(&lit, k)]);
     }
     n
 }
@@ -1804,6 +1841,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("hydrochloride salt", "hydrochloride", false, true, ""),
         // `2-furoic acid`, `2-thenoyl`: 慣用の酸を CAS の carboxylic 形に開く
         ("furoic acid", "furancarboxylic acid", false, false, ""),
+        ("furoic anhydride", "furancarboxylic anhydride", false, false, ""),
         ("furoate", "furancarboxylate", false, false, ""),
         ("furoyl", "furancarbonyl", false, false, ""),
         ("thenoic acid", "thiophenecarboxylic acid", false, false, ""),
@@ -2322,6 +2360,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("fiuoro", "fluoro", false, false, ""),
         ("perfluoris", "perfluorois", false, false, ""),
         ("sorbic acid", "(2E,4E)-hexa-2,4-dienoic acid", false, false, ""),
+        ("sorbic anhydride", "(2E,4E)-hexa-2,4-dienoic anhydride", false, false, ""),
         ("sorbate", "(2E,4E)-hexa-2,4-dienoate", false, false, ""),
         ("p-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
         ("4-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
@@ -2649,6 +2688,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         ("tiglic acid", "(2E)-2-methylbut-2-enoic acid"),
         ("tiglic anhydride", "(2E)-2-methylbut-2-enoic anhydride"),
         ("angelic acid", "(2Z)-2-methylbut-2-enoic acid"),
+        ("angelic anhydride", "(2Z)-2-methylbut-2-enoic anhydride"),
         ("acetoin", "3-hydroxybutan-2-one"),
         ("spermine", "N,N'-bis(3-aminopropyl)butane-1,4-diamine"),
         ("spermidine", "N-(3-aminopropyl)butane-1,4-diamine"),

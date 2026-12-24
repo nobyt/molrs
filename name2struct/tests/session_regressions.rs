@@ -776,3 +776,11 @@ fn cas_salt_word_and_glued_rotation() {
     same("Furfurylamine, N-(alpha-methylphenethyl)-, acetate (+-)-", "N(C(CC1=CC=CC=C1)C)CC1=CC=CO1.CC(=O)O");
     same("Alpha,alpha-dimethyl-4-nitrobenzyl phenyl sulfone", "S(=O)(=O)(C(C1=CC=C(C=C1)[N+](=O)[O-])(C)C)C1=CC=CC=C1");
 }
+
+#[test]
+fn multiplied_phosphine_oxides_and_trivial_anhydrides() {
+    same("Ethane-1,2-diylbis(diphenylphosphine oxide)", "C(CP(=O)(C1=CC=CC=C1)C1=CC=CC=C1)P(=O)(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("1,4-Phenylenebis(diphenylphosphine oxide)", "O=P(c1ccccc1)(c1ccccc1)c1ccc(cc1)P(=O)(c1ccccc1)c1ccccc1");
+    same("Angelic Anhydride", "O(C(/C(=C\\C)C)=O)C(/C(=C\\C)C)=O");
+    same("5-Methyl-furoic anhydride", "O(C(=O)C=1OC(=CC1)C)C(=O)C=1OC(=CC1)C");
+}
