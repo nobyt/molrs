@@ -1609,3 +1609,12 @@ fn unconfigured_sugars() {
     same("3-[(2,6-dideoxyhexopyranosyl)oxy]propan-1-ol", "CC1OC(OCCCO)CC(O)C1O");
     same("9-(5-O-Phosphonopentofuranosyl)-1,9-dihydro-6H-purin-6-one", "O=c1[nH]cnc2c1ncn2C1OC(COP(=O)(O)O)C(O)C1O");
 }
+
+#[test]
+fn multiplied_unit_primed_locants_per_copy() {
+    // `N,N'-...diurea`: 1 つ目の写しの N, N' に読むと 2 つ目の写しが離れる。写しごとに 1 つ
+    same("N,N'-(1,4-phenylene)diurea", "NC(=O)Nc1ccc(NC(N)=O)cc1");
+    same("N,N''-(1,4-phenylene)diurea", "NC(=O)Nc1ccc(NC(N)=O)cc1");
+    same("N,N'-(cyclohexane-1,3-diyl)diguanidine", "N=C(N)NC1CCCC(NC(=N)N)C1");
+    same("N,N'-(propane-1,3-diyl)diacetamide", "CC(=O)NCCCNC(C)=O");
+}

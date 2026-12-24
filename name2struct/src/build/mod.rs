@@ -3414,6 +3414,22 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
                 _ => pos.push(atom_at(&f, l)?),
             }
         }
+        // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')
+        // に読むと 1 つ目の写しに両方付いて 2 つ目が離れる。写しごとに 1 つなら k 番目は k 番目の写しの (プライムを除いた) 位置
+        let covered = |pos: &[usize]| maps.iter().all(|m| pos.iter().any(|p| m.contains(p)));
+        if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
+            let alt: Option<Vec<usize>> = unit_locants
+                .iter()
+                .enumerate()
+                .map(|(k, l)| {
+                    let base = Locant { text: l.text.trim_end_matches('\'').to_string(), ..l.clone() };
+                    atom_at(&u, &base).ok().map(|a| maps[k][a])
+                })
+                .collect();
+            if let Some(alt) = alt {
+                pos = alt;
+            }
+        }
     }
     let off = f.absorb(&lk);
     for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
