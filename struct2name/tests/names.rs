@@ -34,6 +34,22 @@ fn names() {
         ("[U]", "uranium"),
         ("[InH3]", "indigane"),
         ("O=S=O.FF", "difluorine sulfur dioxide"),
+        // ラジカルとカルベン: 置換基の名前がそのまま名前になる
+        ("[CH3]", "methyl"),
+        ("C[CH]C", "propan-2-yl"),
+        ("C[C]=O", "acetyl"),
+        ("CC1(C)CCCC(C)(C)N1[O]", "(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl"),
+        ("CO[O]", "methyldioxidanyl"),
+        ("CC[NH]", "ethylazanyl"),
+        ("C[C]OC", "1-methoxyethylidene"),
+        // 金属の陽イオン・13 族の陰イオン・硫黄の鎖
+        ("Cl[Pt+]", "chloroplatinum(1+)"),
+        ("Cl[Zr+2]Cl.[Cl-].[Cl-]", "dichlorozirconium(2+) dichloride"),
+        ("Cl[Al-](Cl)(Cl)Cl.[Na+]", "sodium(1+) tetrachloroalumanuide"),
+        ("CC[Ga-](Cl)(Cl)Cl.[Na+]", "sodium(1+) trichloro(ethyl)gallanuide"),
+        ("[c-]1ccccc1.[Li+]", "lithium(1+) benzenide"),
+        ("CSSSSSC", "(methylpentasulfanyl)methane"),
+        ("NS", "thiohydroxylamine"),
         // 同位体・塩
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
         ("CCN.Cl", "ethanamine hydrochloride"),
@@ -67,6 +83,8 @@ fn no_panic() {
 
 #[test]
 fn errors() {
+    // ラジカルが 2 か所以上あるものは命名しない
+    assert!(matches!(smiles_to_iupac("[CH2]CC[CH2]"), Err(NameError::Unsupported(_))));
     assert!(matches!(smiles_to_iupac("C1CC"), Err(NameError::InvalidSmiles(_))));
     assert!(matches!(smiles_to_iupac("*CC"), Err(NameError::Unsupported(_))));
     assert!(verify("propan-2-ol", "CC(C)O").is_ok());

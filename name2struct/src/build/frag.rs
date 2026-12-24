@@ -93,7 +93,7 @@ pub struct Frag {
 pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     let e = match (elem, charge) {
         (e, 0) => e,
-        ("N", 1) | ("B", -1) => "C",
+        ("N", 1) | ("B" | "Al" | "Ga" | "In" | "Tl", -1) => "C",
         ("P", 1) | ("As", 1) | ("Sb", 1) => "Si",
         ("N", -1) => "O",
         // 価数 2 (phosphanide) と 6 (hexafluorophosphate)

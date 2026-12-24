@@ -648,6 +648,18 @@ fn piece(comp: Component, count: u32, explicit: bool) -> Piece {
     Piece { comp, count, explicit }
 }
 
+/// ラジカルとして読める基: 結合点が 1 つ (`sulfonyl` のような S, P の 2 価の基は除く)、または `boron`。
+fn one_centre(f: &Frag) -> bool {
+    match f.attach[..] {
+        [(a, o)] => {
+            let n = f.neighbors(a);
+            let bare = !n.is_empty() && n.iter().all(|&b| f.bond_order(a, b) == 2);
+            !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 || bare))
+        }
+        _ => f.atoms.len() == 1 && f.atoms[0].elem == "B" && !f.attach.is_empty(),
+    }
+}
+
 fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     let mut out = Vec::new();
     let mut words: Vec<&WordAst> = words.to_vec();
@@ -913,6 +925,18 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 let t = rest.remove(k);
                 rest.push(t);
             }
+        }
+        // 置換基の名前だけの成分はラジカル: `(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `propan-2-yl`
+        // (`9,9'-bifluorenylidene` は環集合の二重結合で、位置のない環の ylidene はカルベンと読まない)
+        let yl_word = matches!(words[..], [WordAst::Subst(s)] if s.suffixes.last().is_none_or(|x| x.def.attach_order.is_some_and(|o| o == 1 || !x.locants.is_empty())))
+            || yls.len() == 1 && yls[0].0.attach.iter().all(|t| !yls[0].0.atoms[t.0].mancude);
+        if RADICALS.with(|c| c.get()) && yl_word && rest.is_empty() && yls.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) && out.is_empty() && one_centre(&yls[0].0) {
+            let (mut f, _) = yls.remove(0);
+            for (a, o) in std::mem::take(&mut f.attach) {
+                f.atoms[a].radical += o;
+            }
+            out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+            return Ok(out);
         }
         let Some((target_w, mut target)) = rest.pop() else {
             return Err(BuildError::Semantic("substituent without parent".into()));
@@ -1983,6 +2007,8 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
 }
 
 thread_local! {
+    /// 置換基の名前だけの成分をラジカルとして読む (ほかの読みが全部だめなときの再試行)。
+    pub static RADICALS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 末端の bare な sulfonyl/sulfinyl/carbonyl を =X として読む (ほかの読みが全部だめなときの再試行)。
     pub static BARE_LINKER_YLIDENE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 乗法命名の単位を組み立てている最中 (`...diyl)bis(phenylmethanone)` の methanone は単位の結合点で 2 つ目の置換基を得る)
@@ -2400,8 +2426,12 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no substituents", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
-            if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony")
+            if crate::lexicon::rings::BARE.contains(&def.name)
                 || crate::lexicon::rings::F_BLOCK.contains(&def.name) {
+                f.atoms[0].bare = true;
+            }
+            if let Some(c) = s.charge {
+                f.atoms[0].charge = c;
                 f.atoms[0].bare = true;
             }
             // 元素名の母体 `indium` と違って、水素化物の名前なら水素が付く
@@ -5011,7 +5041,9 @@ fn apply_suffix(
                 } else if def.charge < 0 {
                     // `methanide`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
-                    if cands.len() == 1 { Some(cands[0]) } else { None }
+                    // `benzenide` はどの位置でも同じ
+                    let benzene = cands.len() == 6 && f.atoms.len() == 6 && f.atoms.iter().all(|a| a.elem == "C" && a.mancude && a.charge == 0);
+                    if cands.len() == 1 || benzene { Some(cands[0]) } else { None }
                 } else if def.attach_order.is_some() && def.groups.is_empty() {
                     // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
                     pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))

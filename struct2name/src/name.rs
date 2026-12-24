@@ -118,6 +118,12 @@ impl<'a> Namer<'a> {
 
     pub fn component(&self) -> R<String> {
         let m = self.m;
+        let rad: Vec<usize> = (0..m.atoms.len()).filter(|&a| m.atoms[a].rad > 0).collect();
+        match rad[..] {
+            [] => {}
+            [a] => return self.radical(a),
+            _ => return Err(NameError::Unsupported("more than one radical centre".into())),
+        }
         let gs = groups::detect(m);
         // 候補: (順位, 種類)
         let mut kinds: Vec<(u32, Cand)> = Vec::new();
@@ -162,6 +168,26 @@ impl<'a> Namer<'a> {
         }
         names.sort_by_key(|n| (n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
         names.into_iter().next().ok_or_else(|| err.unwrap())
+    }
+
+    /// 不対電子を持つ原子 `a` を根とする置換基の名前がラジカルの名前になる。
+    fn radical(&self, a: usize) -> R<String> {
+        let m = self.m;
+        let none = usize::MAX;
+        if m.is_c(a) || m.in_ring(a) {
+            return Ok(self.sub(a, none, m.atoms[a].rad, None)?.text);
+        }
+        // `(…)oxidanyl`, `(…)dioxidanyl`, `(…)azanyl` (`…oxy`, `…amino` は置換基としての名前)
+        if let ("O", &[(x, 1)]) = (m.el(a), &m.adj[a][..]) {
+            if m.el(x) == "O" && !m.in_ring(x) && m.atoms[x].q == 0 {
+                return Ok(match m.others(x, a)[..] {
+                    [] => "dioxidanyl".into(),
+                    [(y, o)] => format!("{}dioxidanyl", self.sub(y, x, o, None)?.enc()),
+                    _ => return Err(NameError::Unsupported("oxygen chain".into())),
+                });
+            }
+        }
+        Ok(self.hetero_sub(a, none, m.atoms[a].rad)?.text)
     }
 
     fn plain(&self) -> R<String> {
@@ -1413,6 +1439,12 @@ impl<'a> Namer<'a> {
 
     fn hydride(&self, a: usize) -> R<(&'static str, String)> {
         let m = self.m;
+        // `chloroplatinum(1+)`, `butyltin(3+)`: 陽イオンの金属は元素名
+        if m.atoms[a].q > 0 && m.atoms[a].h == 0 && m.el(a) != "Bi" {
+            if let Some(n) = crate::inorganic::metal(m.el(a)) {
+                return Ok((n, String::new()));
+            }
+        }
         let (h, _): (&str, u8) = match m.el(a) {
             "N" => ("azane", 3),
             "P" => ("phosphane", 3),
@@ -1425,6 +1457,9 @@ impl<'a> Namer<'a> {
             "Pb" => ("plumbane", 4),
             "B" => ("borane", 3),
             "Al" => ("alumane", 3),
+            "Ga" if m.atoms[a].q < 0 => ("gallane", 3),
+            "In" if m.atoms[a].q < 0 => ("indigane", 3),
+            "Tl" if m.atoms[a].q < 0 => ("thallane", 3),
             "O" => ("oxidane", 2),
             "S" => ("sulfane", 2),
             "Se" => ("selane", 2),
@@ -1482,7 +1517,7 @@ impl<'a> Namer<'a> {
                 _ => format!("{root}yl"),
             },
             1 => format!("{root}iumyl"),
-            -1 if h == "borane" || h == "alumane" => format!("{root}uidyl"),
+            -1 if matches!(h, "borane" | "alumane" | "gallane" | "indigane" | "thallane") => format!("{root}uidyl"),
             -1 => format!("{root}idyl"),
             _ => return Err(NameError::Unsupported("multiply charged atom".into())),
         };
@@ -1512,7 +1547,9 @@ impl<'a> Namer<'a> {
         if q != 0 && !pair {
             let v = match el {
                 "N" | "P" | "As" | "Sb" | "S" | "Se" | "Te" | "O" | "I" | "Bi" => true,
-                "B" | "Al" => q < 0,
+                "B" | "Al" | "Ga" | "In" | "Tl" => q < 0,
+                // `chloroplatinum(1+)`
+                e if q > 0 && m.atoms[a].h == 0 && crate::inorganic::metal(e).is_some() => return Some(0),
                 _ => false,
             };
             if el == "O" || m.adj[a].iter().any(|x| x.1 == 3) {
@@ -1559,8 +1596,9 @@ impl<'a> Namer<'a> {
         let root = &h[..h.len() - 1];
         let base = match m.atoms[a].q {
             0 => h.to_string(),
+            q if q > 0 && !h.ends_with("ane") => format!("{h}({q}+)"),
             1 => format!("{root}ium"),
-            -1 if h == "borane" || h == "alumane" => format!("{root}uide"),
+            -1 if matches!(h, "borane" | "alumane" | "gallane" | "indigane" | "thallane") => format!("{root}uide"),
             -1 => format!("{root}ide"),
             _ => return Err(NameError::Unsupported("multiply charged atom".into())),
         };

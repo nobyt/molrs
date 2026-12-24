@@ -43,6 +43,16 @@ const fn steroid(name: &'static str, stem: &'static str, unsat: &'static str, sm
     RingDef { unsat_stem: Some(unsat), ..r(name, stem, smiles, labels, sets::NOT_PIN) }
 }
 
+/// 水素を補わない元素名の母体。
+pub static BARE: &[&str] = &[
+    "tin", "lead", "nickel", "palladium", "platinum", "cobalt", "iron", "copper", "rhodium", "ruthenium", "iridium", "osmium", "manganese", "chromium", "molybdenum", "tungsten", "titanium", "zirconium", "hafnium", "vanadium", "niobium", "tantalum", "rhenium", "silver", "gold", "antimony",
+];
+
+/// `chloroplatinum(1+)` のように電荷を書ける元素名。
+pub fn is_bare_metal(name: &str) -> bool {
+    BARE.contains(&name) || matches!(name, "zinc" | "mercury" | "aluminum" | "aluminium" | "gallium" | "indium" | "thallium")
+}
+
 /// 水素を補わない f 元素など (元素名の母体)。
 pub static F_BLOCK: &[&str] = &[
     "scandium", "yttrium", "lanthanum", "cerium", "praseodymium", "neodymium", "promethium", "samarium", "europium", "gadolinium", "terbium", "dysprosium", "holmium", "erbium", "thulium", "ytterbium", "lutetium", "technetium", "radium", "francium", "actinium", "thorium", "protactinium", "uranium", "neptunium", "plutonium", "americium", "curium", "berkelium", "californium", "einsteinium", "fermium", "mendelevium", "nobelium", "lawrencium", "rutherfordium",
@@ -280,6 +290,10 @@ pub static RINGS: &[RingDef] = &[
     r("chlorane", "chloran", "Cl", "-", ALL),
     r("fluorane", "fluoran", "F", "-", ALL),
     r("boranuide", "boranuid", "[B-]", "-", ALL),
+    r("alumanuide", "alumanuid", "[Al-]", "-", ALL),
+    r("gallanuide", "gallanuid", "[Ga-]", "-", ALL),
+    r("indiganuide", "indiganuid", "[In-]", "-", ALL),
+    r("thallanuide", "thallanuid", "[Tl-]", "-", ALL),
     r("azanide", "azanid", "[N-]", "-", ALL),
     r("oxidanium", "oxidanium", "[O+]", "-", ALL),
     r("tellane", "tellan", "[Te]", "-", ALL),
@@ -335,6 +349,13 @@ pub static RINGS: &[RingDef] = &[
     r("nonasilane", "nonasilan", "[Si][Si][Si][Si][Si][Si][Si][Si][Si]", "1 2 3 4 5 6 7 8 9", ALL),
     r("decasilane", "decasilan", "[Si][Si][Si][Si][Si][Si][Si][Si][Si][Si]", "1 2 3 4 5 6 7 8 9 10", ALL),
     r("trisulfane", "trisulfan", "SSS", "1 2 3", ALL),
+    r("tetrasulfane", "tetrasulfan", "SSSS", "1 2 3 4", ALL),
+    r("pentasulfane", "pentasulfan", "SSSSS", "1 2 3 4 5", ALL),
+    r("hexasulfane", "hexasulfan", "SSSSSS", "1 2 3 4 5 6", ALL),
+    r("heptasulfane", "heptasulfan", "SSSSSSS", "1 2 3 4 5 6 7", ALL),
+    r("octasulfane", "octasulfan", "SSSSSSSS", "1 2 3 4 5 6 7 8", ALL),
+    r("nonasulfane", "nonasulfan", "SSSSSSSSS", "1 2 3 4 5 6 7 8 9", ALL),
+    r("decasulfane", "decasulfan", "SSSSSSSSSS", "1 2 3 4 5 6 7 8 9 10", ALL),
     r("distannane", "distannan", "[Sn][Sn]", "1 2", ALL),
     r("digermane", "digerman", "[Ge][Ge]", "1 2", ALL),
     r("thiochromane", "thiochroman", "S1CCCc2ccccc12", NAPH, sets::TRADITIONAL),

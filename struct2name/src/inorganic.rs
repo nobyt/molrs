@@ -21,7 +21,7 @@ pub fn metal(el: &str) -> Option<&'static str> {
 
 /// 成分が表にあるもの (1 原子か、決まった小分子) ならその名前。
 pub fn name(m: &Mol) -> Option<String> {
-    if m.atoms.iter().any(|a| a.iso.is_some()) {
+    if m.atoms.iter().any(|a| a.iso.is_some() || a.rad > 0) {
         return None;
     }
     if let [a] = &m.atoms[..] {
@@ -103,6 +103,7 @@ pub fn name(m: &Mol) -> Option<String> {
         ("N", 1, "=N- =N-") => "azide",
         ("C", 0, "=O =O") => "carbon dioxide",
         ("S", 0, "=O =O") => "sulfur dioxide",
+        ("N", 0, "-SH") | ("S", 0, "-NH") => "thiohydroxylamine",
         ("Mn", 0, "-O- -O- =O =O") => "manganate",
         ("Mn", 0, "-O- =O =O =O") => "permanganate",
         _ => return None,

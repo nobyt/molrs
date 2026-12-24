@@ -65,7 +65,24 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).ok_or(err)
+    parse_joined(name)
+        .or_else(|| parse_split_class(name))
+        .or_else(|| parse_unbracketed_mult(name))
+        .or_else(|| parse_ester_with(name))
+        .or_else(|| parse_radical(name))
+        .ok_or(err)
+}
+
+/// 置換基の名前だけの成分 (`(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `...; boron`) をラジカルとして読む。
+fn parse_radical(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    if !lc.split(';').any(|p| ["yl", "ylidene", "ylidyne", "boron"].iter().any(|e| p.trim_end_matches([' ', ')', ']', '}']).ends_with(e))) {
+        return None;
+    }
+    build::RADICALS.with(|c| c.set(true));
+    let r = parse_single(name);
+    build::RADICALS.with(|c| c.set(false));
+    r.ok()
 }
 
 /// CAS `Phosphorothioic acid, O,O-diethyl ester, O-ester with 3-hydroxycumarin`, `Carbonic acid, methyl ester,
@@ -439,6 +456,14 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         }
         Err(e) => return Err(e),
     };
+    // PubChem の `...;methylidenezirconium(2+);cyclopenta-1,3-diene;dichloride` は配位子の陰イオン (-ide) を
+    // 書いていない。どの炭素が負かも名前からは決まらないので、中性のジエンにせず誤りにする
+    let charged_metal = built.ast.parts.iter().flat_map(|p| &p.words).any(|w| matches!(w, ast::WordAst::Subst(s) if s.charge.is_some()));
+    if charged_metal
+        && body.to_ascii_lowercase().split(';').any(|p| ["1,3", "1,4", "2,4"].iter().any(|l| p.contains(&format!("cyclopenta-{l}-dien"))) && !p.contains("-id"))
+    {
+        return Err(BuildError::Semantic("cyclopentadiene ligand of a metal cation has no charge".into()));
+    }
     if let Some((elem, q, mult)) = metal_salt {
         metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
     }

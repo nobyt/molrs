@@ -38,7 +38,7 @@ impl<'a> Lexer<'a> {
     /// 同位体の記述子 `(18F)`, `(2H3)`, `(13C2,15N)` と、その後ろの位置。後ろは英小文字の語。
     pub fn isotope_spec(&self, p: usize, end: usize) -> Option<(Vec<crate::ast::IsotopeSpec>, usize)> {
         let b = self.s.as_bytes();
-        if b.get(p) != Some(&b'(') {
+        if p >= end || b.get(p) != Some(&b'(') {
             return None;
         }
         let close = p + 1 + b[p + 1..end.min(b.len())].iter().position(|&c| c == b')')?;
