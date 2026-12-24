@@ -1594,3 +1594,9 @@ fn cas_absolute_plus_ring_cis_trans() {
     same("Cyclohexanol, 2-methyl-, [1S-cis]-", "C[C@@H]1CCCC[C@@H]1O");
     same("(1R,trans)-2-methylcyclohexan-1-ol", "C[C@@H]1CCCC[C@H]1O");
 }
+
+#[test]
+fn trideoxy_sugar_configuration() {
+    // `3-amino-2,3,6-trideoxy-L-lyxo-hexo` (daunosamine): C3 は置換基があるので立体中心のまま、2-deoxy の lyxo = galacto
+    same("methyl 3-amino-2,3,6-trideoxy-alpha-L-lyxo-hexopyranoside", "CO[C@H]1C[C@H](N)[C@H](O)[C@H](C)O1");
+}

@@ -9375,10 +9375,30 @@ fn carbohydrates(n: Normalized) -> Normalized {
             }
         }
         // デオキシ糖の立体の接頭語 (2-Carb-9): 2-deoxy の `D-erythro-pento` = D-ribo、`D-arabino-hexo` = D-gluco など
-        let deoxy2 = lo.contains("2-deoxy") || lo.contains("2,3-dideoxy") || lo.contains("2,6-dideoxy");
-        let dideoxy23 = lo.contains("2,3-dideoxy");
+        // deoxy の位置 (`2-deoxy`, `2,6-dideoxy`, `3-amino-2,3,6-trideoxy`)
+        let mut dx: Vec<u32> = vec![];
+        for (k, _) in lo.match_indices("deoxy") {
+            let mut h = &lo[..k];
+            for m in ["di", "tri", "tetra"] {
+                if let Some(x) = h.strip_suffix(m) {
+                    h = x;
+                    break;
+                }
+            }
+            let Some(h) = h.strip_suffix('-') else { continue };
+            let st = h.rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+            // (`13-deoxy` などの大きい位置はアグリコンのもの)
+            if st > 0 && h.as_bytes()[st - 1].is_ascii_alphanumeric() {
+                continue;
+            }
+            dx.extend(h[st..].split(',').filter_map(|x| x.parse::<u32>().ok()).filter(|&x| x <= 6));
+        }
+        let deoxy2 = dx.contains(&2);
+        // 2,3-dideoxy: C3 に置換基 (`3-amino-2,3,6-trideoxy`) があれば立体中心のまま (C2 だけ外れる)
+        let sub3 = ["3-amino", "3-acetamido", "3-azido", "3-fluoro", "3-c-methyl", "3-(dimethylamino)", "3-dimethylamino", "3-(methylamino)", "3-o-"].iter().any(|x| lo.contains(x)) || lo.contains("-3-(") && lo.contains("amino)") ;
+        let dideoxy23 = deoxy2 && dx.contains(&3) && !sub3;
         // 3-deoxy だけ: 残る C2, C4 (, C5) の配置。erythro-pento (C2, C4 同じ側) = ribo、threo = arabino
-        let deoxy3 = !deoxy2 && (lo.contains("3-deoxy") && !lo.contains("13-deoxy") || lo.contains("3,6-dideoxy") || lo.contains("3,5-dideoxy"));
+        let deoxy3 = !deoxy2 && dx.contains(&3);
         const CFG: &[(&str, &str, u8)] = &[
             ("erythro-pento", "ribo", 1), ("threo-pento", "xylo", 1), ("glycero-pento", "ribo", 2),
             ("arabino-hexo", "gluco", 1), ("lyxo-hexo", "galacto", 1), ("ribo-hexo", "allo", 1), ("xylo-hexo", "gulo", 1),
