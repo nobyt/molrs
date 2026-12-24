@@ -838,7 +838,10 @@ impl<'a> Parser<'a> {
                         // chloro(trimethyl)silane: 括弧の中が倍数付きの単純接頭語
                         if m == 1 {
                             for (pre, q) in self.prefix(p2 + 1, close) {
-                                let bare = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.is_empty());
+                                // `(dihexyloxy)methane`: 倍数の後が複合の基 (hexyloxy) の読みも (後ろの候補として)
+                                let bare = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.is_empty()
+                                    || x.prefixes.iter().all(|y| y.mult == 1 && y.locants.is_empty() && matches!(&y.body, PrefixBody::Subst(z) if z.prefixes.is_empty() && matches!(z.parent.kind, ParentKind::Chain(_))))
+                                        && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "oxy" || g.names[0] == "sulfanyl" || g.names[0] == "thio"));
                                 if q != close || pre.mult < 2 || !bare {
                                     continue;
                                 }

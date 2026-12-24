@@ -710,3 +710,10 @@ fn capitalized_greek_and_quinazolyl() {
     same("Alpha-((diethylamino)methyl)phenethyl alcohol", "OC(CC1=CC=CC=C1)CN(CC)CC");
     same("2-(2-Quinazolylmethoxy)benzyl alcohol", "OCC1=C(C=CC=C1)OCC1=NC2=CC=CC=C2C=N1");
 }
+
+#[test]
+fn bracketed_di_alkyloxy() {
+    same("Ethenyl(dioctoxy)borane", "B(C=C)(OCCCCCCCC)OCCCCCCCC");
+    same("(dihexyloxy)methane", "C(OCCCCCC)OCCCCCC");
+    same("tris(dimethylamino)phosphine", "P(N(C)C)(N(C)C)N(C)C");
+}
