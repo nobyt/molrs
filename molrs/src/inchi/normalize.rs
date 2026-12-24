@@ -79,7 +79,7 @@ fn load(g: &MoleculeGraph, n_heavy: usize) -> Vec<Atom> {
     let mut at: Vec<Atom> = (0..n_heavy)
         .map(|i| {
             let mut a = Atom {
-                el: g.atoms[i].atomic_num as u8,
+                el: g.atoms[i].atomic_num,
                 charge: i32::from(g.atoms[i].formal_charge),
                 ..Atom::default()
             };

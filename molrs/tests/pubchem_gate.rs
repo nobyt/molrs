@@ -271,5 +271,7 @@ fn pubchem_full_inchi() {
     //               不一致を修正)。
     // 残る不一致は RUST_INCHI_I29_PLAN.md を参照。
     // I135 で 18537/18563 = 0.99860
-    assert!(acc >= 0.9985, "pubchem InChI accuracy {acc:.4} < 0.9985");
+    // I136 (可動 H・電荷の正規化と番号付けを公式実装の移植に置換) で全件一致。
+    // 1 件でも外れたら後退とみなす。
+    assert_eq!(ok, n, "pubchem InChI accuracy {acc:.5} < 1");
 }
