@@ -252,9 +252,10 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
             && (ns.iter().any(|&(x, _)| base.atoms[x].element == "C" && nb(base, x).iter().any(|&(y, o)| o == 2 && base.atoms[y].element == "O"))
                 || ns.iter().filter(|&&(x, _)| has_double(x)).count() >= 2)
     };
-    if base.atoms.iter().enumerate().any(|(i, a)| a.element == "N" && !nonbasic_n(i) || a.charge != 0) {
+    if base.atoms.iter().any(|a| a.charge != 0) {
         return false;
     }
+    let basic_n = base.atoms.iter().enumerate().filter(|(i, a)| a.element == "N" && !nonbasic_n(*i)).count();
     // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)。その後にフェノールの O (`2,6-diiodophenol acetate`)
     let oh_on = |sp3: bool| -> Vec<usize> {
         (0..base.atoms.len())
@@ -299,6 +300,10 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
         acyls.push((i, *o));
     }
     let n_sp3 = oh_on(true).len();
+    // 塩基性の N があっても、酸の数が N より多く OH の数と同じなら (`aporphine-10,11-diol, diacetate`) エステル
+    if basic_n > 0 && !(need >= 2 && need > basic_n && ohs.len() == need) {
+        return false;
+    }
     if need == 0 || ohs.len() < need || ps[bi].count != 1 || need > n_sp3 && need == 1 && !aromatic_one {
         return false;
     }
@@ -3945,7 +3950,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     };
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.labels.contains("O4'"))
+    // (テルペンの `2-pinanol`, `3-pinanone` は CAS の前置のロカント)
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
         && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
             || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
             || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))
@@ -4190,9 +4196,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
         let is_epoxy = |p: &PrefixAst| matches!(p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
         // (epoxy 以外の橋もあるときだけ。`2,3-epoxypropyl4-methoxyphenyl` を bridged benzene と読まない)
-        let i = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_)) && !is_epoxy(p)).unwrap_or(i);
+        // hydro で橋頭を飽和するとき (`3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran`) も epoxy は分離できる
+        let hydro = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro));
+        let i = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_)) && !is_epoxy(p)).unwrap_or(if hydro { s.prefixes.len() } else { i });
         // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
-        if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
+        if !detachable && i < s.prefixes.len() && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
@@ -5322,7 +5330,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 5] = [
+const FACE_SYSTEMS: [FaceSystem; 9] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5367,6 +5375,42 @@ const FACE_SYSTEMS: [FaceSystem; 5] = [
         ref_atom: "1",
         ref_up: None,
         ref_down: Some("7"),
+    },
+    // 五環性トリテルペン (A..D はステロイドと同じ並び; C10 の C25 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17", "18"], &["18", "17", "22", "21", "20", "19"]],
+        bonds: &[("5", "10"), ("8", "14"), ("13", "18"), ("17", "18"), ("10", "25"), ("18", "19"), ("20", "21"), ("17", "22")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("25"),
+        ref_down: Some("9"),
+    },
+    // 五環性トリテルペン (A..D はステロイドと同じ並び; C10 の C25 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17", "18"], &["18", "17", "22", "21", "19"]],
+        bonds: &[("5", "10"), ("8", "14"), ("13", "18"), ("17", "18"), ("10", "25"), ("18", "19"), ("19", "21"), ("17", "22")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("25"),
+        ref_down: Some("9"),
+    },
+    // 五環性トリテルペン (A..D はステロイドと同じ並び; C10 の C25 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17", "18"], &["18", "17", "21", "20", "19"]],
+        bonds: &[("5", "10"), ("8", "14"), ("13", "18"), ("17", "18"), ("10", "25"), ("18", "19"), ("17", "21"), ("20", "21")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("25"),
+        ref_down: Some("9"),
+    },
+    // カウラン (CAS の母体 = ent の骨格。C10 の C20 は α)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["14", "8", "15", "16", "13"]],
+        bonds: &[("5", "10"), ("8", "15"), ("13", "16"), ("8", "14"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("9"),
+        ref_down: Some("20"),
     },
 ];
 
@@ -5481,6 +5525,9 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
                 (*a, *b)
             } else if side(*b) || het(*b) && !het(*a) {
                 (*b, *a)
+            } else if let (Some(la), Some(lb)) = (skel_num(f, *a), skel_num(f, *b)) {
+                // 母体の 2 つのメチル (`(4alpha)-kaur-16-en-18-oic acid`): 記述子は番号の小さい炭素 (C18)
+                if la < lb { (*a, *b) } else { (*b, *a) }
             } else {
                 return Err("two substituents");
             }
@@ -5491,6 +5538,11 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
     f.stereo.retain(|d| !matches!(d, StereoDescriptor::Spatial { atom, .. } if *atom == k));
     f.stereo.push(StereoDescriptor::Spatial { atom: k, nbrs: [Some(p), Some(q), Some(x), Some(y)], cw });
     Ok(())
+}
+
+/// 母体の骨格の原子の番号 (数字だけのロカント)
+fn skel_num(f: &Frag, x: usize) -> Option<u32> {
+    (x < frag::SLOT_VACANT && f.atoms[x].scope == 0).then(|| f.atoms[x].label.parse().ok()).flatten()
 }
 
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
@@ -5549,6 +5601,8 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // 母体の飽和の原子が立体中心になれない (`(1S,9aR)-octahydro-2H-quinolizin-1-ylmethanol` の methanol の 1)
                 Some(a) if tetra && f.atoms[a].elem == "C" && !f.atoms[a].mancude && !fits(a) && fit.len() == 1 => Some(fit[0]),
                 Some(a) => Some(a),
+                // この階層の原子の読み替え (`(2E)-2-butylidenehydrazinyl` の 2 は hydrazinyl の N') が当てはまればそれ
+                None if atom_at(f, l).is_ok_and(|a| f.atoms[a].scope == 0 && fits(a)) => atom_at(f, l).ok(),
                 None if inner.len() == 1 => Some(inner[0]),
                 None if fit.len() == 1 => Some(fit[0]),
                 // 内側に同じ番号が複数 (`(2S,3R)-2-(2-methylpropanoylamino)-3-hydroxyoctadecoxy` の

@@ -976,3 +976,92 @@ fn radicals_and_charged_metals() {
         assert!(name2struct::parse(n).is_err(), "{n}");
     }
 }
+
+#[test]
+fn terpene_parents() {
+    same("pin-2-ene", "CC1=CCC2CC1C2(C)C");
+    same("beta-pinene", "C=C1CCC2CC1C2(C)C");
+    same("car-3-ene", "CC1=CCC2C(C1)C2(C)C");
+    same("p-menth-1-en-8-ol", "CC1=CCC(CC1)C(C)(C)O");
+    same("2-Pinanol", "CC1(O)CCC2CC1C2(C)C");
+    same("6,6-dimethylnorpinan-2-one", "CC1(C)C2CCC(=O)C1C2");
+    same("Pinanediol", "CC1(O)C(O)CC2CC1C2(C)C");
+    same("(3R,4S)-6-acetyl-3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran", "CC(=O)C1=CC2=C(C=C1)OC([C@H]3[C@H]2O3)(C)C");
+}
+
+#[test]
+fn aporphine_and_diyl_esters() {
+    // アポモルヒネ, グラウシン
+    same("(6aR)-aporphine-10,11-diol", "CN1CCC2=C3[C@H]1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("(S)-1,2,9,10-tetramethoxyaporphine", "CN1CCC2=CC(=C(C3=C2[C@@H]1CC4=CC(=C(C=C43)OC)OC)OC)OC");
+    same("S(+)-10,11-dihydroxyaporphine", "CN1CCC2=C3[C@@H]1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("N-propylaporphine-10,11-diol", "CCCN1CCC2=C3C1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("6a,7-dehydroaporphine", "CN1CCC2=C3C1=CC4=C(C3=CC=C2)C=CC=C4");
+    same("Aporphine-10,11-diol, diacetate", "CN1CCC2=C3C1CC4=C(C3=CC=C2)C(=C(C=C4)OC(C)=O)OC(C)=O");
+    same("Carbamic acid, dimethyl-, 1,2-phenylene ester", "CN(C)C(=O)OC1=CC=CC=C1OC(=O)N(C)C");
+    same("1,4-phenylene bis(benzoate)", "O=C(OC1=CC=C(OC(=O)C2=CC=CC=C2)C=C1)C3=CC=CC=C3");
+}
+
+#[test]
+fn spirostan_furostan() {
+    // チゴゲニン, ジオスゲニン
+    same("(3beta,5alpha,25R)-spirostan-3-ol", "C[C@@H]1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC[C@@H]6[C@@]5(CC[C@@H](C6)O)C)C)C)OC1");
+    same("(3beta,25R)-spirost-5-en-3-ol", "C[C@@H]1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC=C6[C@@]5(CC[C@@H](C6)O)C)C)C)OC1");
+    same("furostan", "C[C@H]1[C@H]2[C@H](C[C@@H]3[C@@]2(CC[C@H]4[C@H]3CCC5[C@@]4(CCCC5)C)C)OC1CCC(C)C");
+    assert!(name2struct::parse("(25R)-5alpha-Spirostan-3-one").is_ok());
+}
+
+#[test]
+fn cardenolide_bufadienolide() {
+    // ジギトキシゲニン (3S,5R,8R,9S,10S,13R,14S,17R), ブファリン
+    same("3beta,14-dihydroxy-5beta-card-20(22)-enolide", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=CC(=O)OC5)O)C)O");
+    same("Card-20(22)-enolide, 3,14-dihydroxy-, (3beta,5beta)-", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=CC(=O)OC5)O)C)O");
+    same("3beta,14-dihydroxy-5beta-bufa-20,22-dienolide", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=COC(=O)C=C5)O)C)O");
+    assert!(name2struct::parse("Hydroxycardenolide").is_err());
+}
+
+#[test]
+fn lanostane_parent() {
+    // ラノステロール
+    same("lanosta-8,24-dien-3beta-ol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)C");
+    // 30 は 14α のメチル
+    same("Lanost-8-ene-3,30-diol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CCC(C4(C)C)O)C)C)CO");
+}
+
+#[test]
+fn pentacyclic_triterpenes() {
+    same("oleanolic acid", "C[C@]12CC[C@@H](C([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)C)(C)C)O");
+    same("alpha-amyrin", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CC[C@@H](C5(C)C)O)C)C)[C@@H]2[C@H]1C)C)C");
+    same("betulinic acid", "CC(=C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CC[C@@H](C([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)O)C)C(=O)O");
+    same("hopane", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCCC5(C)C)C)C)C)C");
+    // C23 は 4α (ヘデラゲニン)
+    same("hederagenin", "C[C@]12CC[C@@H]([C@@]([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)C)(C)CO)O");
+    // 閉じ括弧で終わる名前 (inline_greek_stereo の範囲外の添字)
+    assert!(name2struct::parse("momordin II (Oleanolic Acid)").is_err());
+}
+
+#[test]
+fn kaurane_dammarane() {
+    // カウレン酸: IUPAC の ent- と CAS の kaurane (= ent の骨格) は同じ化合物
+    let kaurenoic = "C[C@@]12CCC[C@@]([C@H]1CC[C@]34[C@H]2CC[C@H](C3)C(=C)C4)(C)C(=O)O";
+    same("ent-kaur-16-en-19-oic acid", kaurenoic);
+    same("(4alpha)-kaur-16-en-18-oic acid", kaurenoic);
+    // ステビオール
+    same("13-hydroxy-ent-kaur-16-en-19-oic acid", "C[C@@]12CCC[C@@]([C@H]1CC[C@]34[C@H]2CC[C@](C3)(C(=C)C4)O)(C)C(=O)O");
+    same("dammarane", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C");
+}
+
+#[test]
+fn cyclopentadienyl_and_3_thenyl() {
+    same("Cyclopentadienylmercury iodide", "C1(C=CC=C1)[Hg]I");
+    // α は 3-thenyl の CH2
+    same("alpha-methyl-3-thenylamine", "CC(N)C1=CSC=C1");
+    same("5-chloro-3-thenylamine", "NCC1=CSC(Cl)=C1");
+}
+
+#[test]
+fn hydrazinyl_ez_locant() {
+    // (2E) の 2 は hydrazinyl の N' (内側の butylidene の C2 ではない)
+    same("2-[(2E)-2-butylidenehydrazino]acetamide", "NC(=O)CN/N=C/CCC");
+    same("2-[(2E)-2-(1,2-dimethylbutylidene)hydrazino]acetamide", "NC(=O)CN/N=C(\\C)C(C)CC");
+}

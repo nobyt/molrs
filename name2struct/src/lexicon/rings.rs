@@ -551,6 +551,27 @@ pub static RINGS: &[RingDef] = &[
     steroid("androstane", "androstan", "androst", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@]4([C@H]3CC2)C", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12 19"),
     steroid("pregnane", "pregnan", "pregn", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("cholane", "cholan", "chol", "CCC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    // スピロスタン (16S,17R,20S,22R のスピロケタール; C25 と C5 は名前で決める)。環の O に番号はない
+    steroid("spirostan", "spirostan", "spirost", "CC1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C)OC1", "27 25 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21 - 26"),
+    // カルデノリド (card-20(22)-enolide; 17β のブテノリド, 天然の 14β)
+    RingDef { default_h: None, ..r("cardenolide", "cardenolid", "O=C5OCC(=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 23 - 21 20 22 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
+    // ブファジエノリド (bufa-20,22-dienolide; 17β の 2-ピラノン, 14β)
+    RingDef { default_h: None, ..r("bufadienolide", "bufadienolid", "O=C5OC=C(C=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 24 - 21 20 22 23 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
+    // 五環性トリテルペン (PubChem の母体の立体; 面は C10 の C25 が β)。C4 の C23 は α、オレアナンの C20 の C30 は
+    // グリチルレチン酸の向き (置換したときだけ立体中心)
+    RingDef { unsat_stem: Some("olean"), ..r("oleanane", "oleanan", "C[C@@]12CC[C@@]3([C@@H]([C@@H]1C[C@@](CC2)(C)C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C", "28 17 16 15 14 13 18 19 20 21 22 29 30 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("urs"), ..r("ursane", "ursan", "C[C@@H]1CC[C@@]2(CC[C@@]3([C@@H]([C@@H]2[C@H]1C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "30 20 21 22 17 16 15 14 13 18 19 29 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("lup"), ..r("lupane", "lupan", "CC(C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CCC[C@]([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)C)C", "30 20 29 19 21 22 17 18 13 12 11 9 10 1 2 3 4 5 6 7 8 14 15 16 27 26 23 24 25 28", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("hop"), ..r("hopane", "hopan", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
+    // カウラン: CAS の立体母体 (IUPAC の ent-カウラン; C20 は α)。IUPAC の `ent-...kaurane` は normalize で
+    // ent- を除き α/β を入れ替えて読む。C4 の C19 はカウレン酸 (ent-kaur-16-en-19-oic acid) の向き
+    RingDef { unsat_stem: Some("kaur"), ..r("kaurane", "kauran", "C[C@H]1C[C@@]23CC[C@H]4[C@]([C@@H]2CC[C@@H]1C3)(CCC[C@@]4(C)C)C", "17 16 15 8 7 6 5 10 9 11 12 13 14 1 2 3 4 18 19 20", sets::NOT_PIN) },
+    // ダンマラン (ステロイドの番号; C18 は C8, C30 は C14 の上)
+    steroid("dammarane", "dammaran", "dammar", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18 30"),
+    // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
+    steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
+    // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)
+    steroid("lanostane", "lanostan", "lanost", "C[C@H](CCCC(C)C)[C@H]1CC[C@]2(C)[C@@]1(CC[C@H]3[C@H]2CC[C@@H]4[C@@]3(CCCC4(C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 30 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18"),
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),
@@ -599,7 +620,18 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("resorcinol", "resorcinol", "Oc1cc(O)ccc1", "- 1 2 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydroquinone", "hydroquinone", "Oc1ccc(O)cc1", "- 1 2 3 4 - 5 6", sets::NOT_PIN) },
     // bornane = 1,7,7-trimethylbicyclo[2.2.1]heptane (C10 は 1 位の、C8・C9 は 7 位のメチル)
-    r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL),
+    // アポルフィン (6-メチル-5,6,6a,7-テトラヒドロ-4H-ジベンゾ[de,g]キノリンと同じ番号; 11c は内部の原子)
+    r("aporphine", "aporphin", "CN1CCC2=C3C1CC4=C(C3=CC=C2)C=CC=C4", "- 6 5 4 3a 11c 6a 7 7a 11a 11b 1 2 3 11 10 9 8", sets::TRADITIONAL),
+    r("noraporphine", "noraporphin", "N1CCC2=C3C1CC4=C(C3=CC=C2)C=CC=C4", "6 5 4 3a 11c 6a 7 7a 11a 11b 1 2 3 11 10 9 8", sets::TRADITIONAL),
+    // ピナン (2,6,6-トリメチルビシクロ[3.1.1]ヘプタン; C10 は C2 の, C8/C9 は C6 のメチル)
+    RingDef { unsat_stem: Some("pin"), ..r("pinane", "pinan", "C12C(C)CCC(C1)C2(C)C", "1 2 10 3 4 5 7 6 8 9", sets::TRADITIONAL) },
+    // ノルピナン (ビシクロ[3.1.1]ヘプタン)
+    RingDef { unsat_stem: Some("norpin"), ..r("norpinane", "norpinan", "C12CCCC(C1)C2", "1 2 3 4 5 7 6", sets::TRADITIONAL) },
+    // カラン (3,7,7-トリメチルビシクロ[4.1.0]ヘプタン)
+    RingDef { unsat_stem: Some("car"), ..r("carane", "caran", "C12CC(C)CCC1C2(C)C", "1 2 3 10 4 5 6 7 8 9", sets::TRADITIONAL) },
+    // p-メンタン (1-メチル-4-イソプロピルシクロヘキサン; C7 は C1 の, C8 (C9, C10) は C4 の基)
+    RingDef { unsat_stem: Some("menth"), ..r("menthane", "menthan", "C1(C)CCC(CC1)C(C)C", "1 7 2 3 4 5 6 8 9 10", sets::TRADITIONAL) },
+    RingDef { unsat_stem: Some("born"), ..r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL) },
     // tropane = 8-methyl-8-azabicyclo[3.2.1]octane
     r("tropane", "tropan", "[C@H]12CCC[C@H](CC1)N2C", "1 2 3 4 5 6 7 8 -", sets::TRADITIONAL),
     r("nortropane", "nortropan", "[C@H]12CCC[C@H](CC1)N2", "1 2 3 4 5 6 7 8", sets::TRADITIONAL),
