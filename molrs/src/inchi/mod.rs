@@ -9,6 +9,7 @@
 //! InChIKey は標準 InChI 文字列の SHA-256 ハッシュ (base-26 符号化) なので、
 //! 依存クレートゼロを保つため SHA-256 を自前実装している ([`sha256`])。
 
+mod automorph;
 pub mod base26;
 pub(crate) mod blossom;
 pub(crate) mod bns;
@@ -126,7 +127,19 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     // `[H+].[H-]` は `H` の式 + `/q-1/p+1` が実 InChI の出力)。
     let p = p + disconnect::bare_proton_charge(g);
 
-    let comps = layers::build_components(g);
+    // 接続表・H まで一致する成分 (立体異性体の混合物) は立体で並べる (I129)
+    let tgroup = number::tautomer_group_members(g);
+    let mut parts: Vec<(layers::Component, stereo::StereoLayers)> = layers::build_components(g)
+        .into_iter()
+        .map(|c| {
+            let s = stereo::stereo_layers(g, &c, &tgroup);
+            (c, s)
+        })
+        .collect();
+    parts.sort_by(|(a, sa), (b, sb)| {
+        layers::compare_components(g, a, b).then_with(|| sa.cmp_for_order(sb))
+    });
+    let (comps, stereo): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
     // 重原子を含まない H だけの成分 (常に末尾)。c/立体層には何も寄与せず、
     // h 層だけ水素分子 `[H][H]` が `1H` を出す。q 層は通常空欄だが、`[H-]`
     // のように孤立 H 自体が電荷を持つ入力では例外的に寄与する。
@@ -181,15 +194,8 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
         .chain(h_charges.iter().map(|&c| fmt_q(c)))
         .collect();
     let q = join_components(&q_parts);
-    let b = join_components(&pad(comps
-        .iter()
-        .map(|c| stereo::double_bond_layer(g, c))
-        .collect()));
-    let tms: Vec<(String, Option<char>, Option<char>)> = comps
-        .iter()
-        .map(|c| stereo::tetrahedral_layers(g, c))
-        .collect();
-    let t = join_components(&pad(tms.iter().map(|x| x.0.clone()).collect()));
+    let b = join_components(&pad(stereo.iter().map(|x| x.b()).collect()));
+    let t = join_components(&pad(stereo.iter().map(|x| x.t()).collect()));
     // /m は成分ごとの値を**区切り無しで連結**する (`;` でも、成分ごとに
     // `.` で区切るのでもない、I43)。立体中心の無い成分だけ `.` を
     // プレースホルダとして置く — 定義済みの値どうしは隣り合っても区切りを
@@ -197,9 +203,9 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     // 2 成分が未定義なら `/m11111..`、1 番目が未定義・2〜3 番目が定義済み
     // なら `/m.10` のようになる (以前は `join(".")` で定義済みどうしの間にも
     // 余計な `.` が挟まっていた)。
-    let m_parts = pad(tms
+    let m_parts = pad(stereo
         .iter()
-        .map(|x| x.1.map(String::from).unwrap_or_default())
+        .map(|x| x.m.map(String::from).unwrap_or_default())
         .collect());
     let m = if m_parts.iter().all(|s| s.is_empty()) {
         String::new()
@@ -211,11 +217,11 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     };
     // /s は**構造全体で 1 個**であって成分ごとではない (コーパス 2,115 件すべて
     // `/s1`)。従来は成分ごとに並べて `/s1;` のようにしていた。
-    let s_char = tms
-        .iter()
-        .find_map(|x| x.2)
-        .map(String::from)
-        .unwrap_or_default();
+    let s_char = if stereo.iter().any(|x| x.m.is_some()) {
+        "1"
+    } else {
+        ""
+    };
 
     // 式が完全に空になるのは「入力全体が裸のプロトンだけ」のとき
     // (I64) — `InChI=1S/p+1` のように式区切りの `/` 自体を出さない。
@@ -255,7 +261,7 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     }
     if !s_char.is_empty() {
         out.push_str("/s");
-        out.push_str(&s_char);
+        out.push_str(s_char);
     }
     // 同位体層 (立体層の後、I37)
     let iso = join_components(&pad(comps

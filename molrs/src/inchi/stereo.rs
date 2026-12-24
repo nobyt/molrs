@@ -10,6 +10,7 @@
 use crate::graph::MoleculeGraph;
 use crate::stereo::cip_ranks;
 
+use super::automorph::{Descriptor, Element, Site, StereoGraph, EVEN, ODD, UNDEF};
 use super::layers::Component;
 
 /// 原子 → 正準番号 (1..=n) を単一成分の Component から引く。
@@ -73,9 +74,9 @@ fn defined_double_bonds(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usiz
     entries
 }
 
-/// `/b` 層 (先頭の `b` は含めない)。空なら空文字列。
-pub(crate) fn double_bond_layer(g: &MoleculeGraph, comp: &Component) -> String {
-    let ranks = cip_ranks(g);
+/// 定義済みと、定義済みが 1 つでもあるときは未定義 (`?`) 候補の二重結合。
+/// 候補が本当に立体源性かは [`StereoGraph::prune_nonstereo`] が決める。
+fn double_bond_entries(g: &MoleculeGraph, comp: &Component) -> Vec<(usize, usize, char)> {
     let tgroup = super::number::tautomer_group_members(g);
     let nitro_hubs = super::number::nitro_relay_hub_atoms(g);
     let mut entries = defined_double_bonds(g, comp);
@@ -136,9 +137,9 @@ pub(crate) fn double_bond_layer(g: &MoleculeGraph, comp: &Component) -> String {
                     .filter(|&&x| g.atoms[x].symbol == "H")
                     .count();
                 match (sym, heavy.len()) {
-                    // C: 置換基 2 個が異なるとき (CIP ランクで判定)。
+                    // C: 置換基 2 個が等価かは自己同型で判定する (I129)。
                     // =CH2 (H 2 個) は非立体源性。
-                    ("C", 2) => ranks[heavy[0]] != ranks[heavy[1]],
+                    ("C", 2) => true,
                     ("C", 1) => n_h == 1,
                     // N: 孤立電子対が 2 つ目の置換基となるため、置換基
                     // (重原子または H) が 1 個なら常に立体源性。
@@ -158,12 +159,7 @@ pub(crate) fn double_bond_layer(g: &MoleculeGraph, comp: &Component) -> String {
         }
     }
 
-    entries.sort_unstable();
     entries
-        .iter()
-        .map(|(hi, lo, p)| format!("{hi}-{lo}{p}"))
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 /// 置換のパリティ (偶=0/奇=1)。src, dst は同一要素の並び。
@@ -239,21 +235,13 @@ fn tetra_raw_parity(
     })
 }
 
-/// **立体源性だが SMILES で配置が指定されていない**四面体中心か (I30)。
+/// SMILES で配置が指定されていない四面体中心の**候補**か (I30)。
 ///
-/// 実 InChI はこの中心を `/t` に `12?` として列挙する。molrs は
-/// [`tetra_raw_parity`] が `chiral_tag` 無しで `None` を返すため、従来は
-/// 完全に脱落していた (PubChem 実データで 239 件の不一致の原因)。
-///
-/// 置換基が互いに異なるかは **1-WL 精緻化色** ([`refined_colors`]) で見る。
-/// CIP ランクは同順位をほとんど作らない全順序に近く、これで判定すると sp3
-/// 炭素が軒並み立体源性になってしまう (実測 94.66% → 61.76% に悪化した)。
-/// 1-WL 色は対称な枝 (イソプロピルの 2 つのメチル等) に同じ色を与えるので、
-/// 「4 つの置換基が構成的に区別できるか」を正しく表す。
+/// 元素・接続数だけを見る。実 InChI は立体源性のものを `/t` に `12?` と
+/// 列挙するが、置換基が区別できるかは [`StereoGraph::prune_nonstereo`] が
+/// 自己同型で判定する (I129)。
 fn is_undefined_tetra(
     g: &MoleculeGraph,
-    comp: &Component,
-    colors: &[usize],
     center: usize,
 ) -> bool {
     let a = &g.atoms[center];
@@ -332,284 +320,121 @@ fn is_undefined_tetra(
     if !(heavy.len() == 4 && n_h == 0 || heavy.len() == 3 && n_h <= 1) {
         return false;
     }
-    // 重原子置換基の 1-WL 色が互いに相異なること (H は 1 個までなので
-    // 重原子とは必ず区別できる)
-    let mut cs: Vec<usize> = heavy.iter().map(|&nb| colors[canon_of(comp, nb)]).collect();
-    cs.sort_unstable();
-    let before = cs.len();
-    cs.dedup();
-    cs.len() == before
+    true
 }
 
-/// 正準番号空間の色 (自己同型が保たなければならない原子の不変量) を
-/// 1-WL 精緻化で求める。返り値は 1-indexed (添字 0 は未使用)。
+/// 1 成分ぶんの立体層。`/m` は `None` なら鏡像と一致 (メソ体) か中心なし。
+pub(crate) struct StereoLayers {
+    /// 出力する (小さい方の) 記述子
+    pub descriptor: Descriptor,
+    pub m: Option<char>,
+}
+
+impl StereoLayers {
+    /// `/b` 層の本体
+    pub fn b(&self) -> String {
+        self.render(|site| match site {
+            Site::Bond(hi, lo) => Some(format!("{hi}-{lo}")),
+            Site::Center(_) => None,
+        })
+    }
+
+    /// `/t` 層の本体
+    pub fn t(&self) -> String {
+        self.render(|site| match site {
+            Site::Center(c) => Some(c.to_string()),
+            Site::Bond(..) => None,
+        })
+    }
+
+    fn render(&self, label: impl Fn(Site) -> Option<String>) -> String {
+        self.descriptor
+            .iter()
+            .filter_map(|&(site, p)| {
+                let sign = match p {
+                    ODD => '-',
+                    EVEN => '+',
+                    _ => '?',
+                };
+                label(site).map(|l| format!("{l}{sign}"))
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// 成分の並べ替えで接続表・H まで一致したときの比較
+    /// (`ichimake.c` の `CompareInchiStereo`、大きい方が先)。
+    pub fn cmp_for_order(&self, other: &Self) -> std::cmp::Ordering {
+        let split = |d: &Descriptor| -> (Descriptor, Descriptor) {
+            d.iter().partition(|(s, _)| matches!(s, Site::Bond(..)))
+        };
+        let (ab, at) = split(&self.descriptor);
+        let (bb, bt) = split(&other.descriptor);
+        // 片方だけ立体を持つなら、持つ方が先
+        self.descriptor
+            .is_empty()
+            .cmp(&other.descriptor.is_empty())
+            .then_with(|| bb.cmp(&ab))
+            .then_with(|| bt.cmp(&at))
+            .then_with(|| (other.m == Some('1')).cmp(&(self.m == Some('1'))))
+    }
+}
+
+/// `/b`・`/t`・`/m` を求める (I129)。
 ///
-/// [`is_achiral`] の対称性探索が使う場合は、鏡像自己同型 (全パリティ反転)
-/// を見つける必要があるため色に既知の立体を含めてはいけない
-/// ([`refined_colors`] を直接呼ぶ)。
-fn refined_colors(g: &MoleculeGraph, comp: &Component) -> Vec<usize> {
-    refined_colors_seeded(g, comp, |_| String::new())
-}
-
-/// [`refined_colors`] と同じ 1-WL 精緻化だが、初期色に追加の鍵
-/// (`extra_key`) を混ぜる。[`is_undefined_tetra`] は既に配置が定まった
-/// 中心を区別に使いたい (トポロジーだけでは対称な 2 つの環分岐が、
-/// 一方にだけ定義済み立体中心があるために実際には区別できるケースを
-/// 拾うため) ので、そちらだけこの経路を使う (I40)。
-fn refined_colors_seeded(
-    g: &MoleculeGraph,
-    comp: &Component,
-    extra_key: impl Fn(usize) -> String,
-) -> Vec<usize> {
-    let n = comp.inv.len();
-    // 初期色: 元素・電荷・固定 H 数・次数 (正準番号付けが使う不変量と同じ粒度)
-    // + extra_key (既知の立体を区別に混ぜたいときだけ空でない)
-    let mut keys: Vec<String> = (0..=n)
-        .map(|c| {
-            if c == 0 {
-                return String::new();
-            }
-            let orig = comp.inv[c - 1];
-            let a = &g.atoms[orig];
-            format!(
-                "{}|{}|{}|{}|{}",
-                a.symbol,
-                a.formal_charge,
-                comp.fixed_h[c],
-                comp.adj[c].len(),
-                extra_key(orig)
-            )
+/// 実 InChI と同じく、構造と鏡像のそれぞれについて、接続表を変えない番号の
+/// 付け替えの中で最小の記述子を求め、小さい方を出力する。鏡像側が小さければ
+/// `/m1`、元の構造側なら `/m0`、一致すれば (メソ体) `/m`・`/s` は出ない。
+pub(crate) fn stereo_layers(g: &MoleculeGraph, comp: &Component, tgroup: &[bool]) -> StereoLayers {
+    let code = |p: char| match p {
+        '-' => ODD,
+        '+' => EVEN,
+        _ => UNDEF,
+    };
+    let mut elements: Vec<Element> = double_bond_entries(g, comp)
+        .into_iter()
+        .map(|(hi, lo, p)| Element {
+            site: Site::Bond(hi, lo),
+            parity: code(p),
         })
         .collect();
-    let mut color = assign_ids(&keys);
-    for _ in 0..n {
-        let next_keys: Vec<String> = (0..=n)
-            .map(|c| {
-                if c == 0 {
-                    return String::new();
-                }
-                let mut nb: Vec<usize> = comp.adj[c].iter().map(|&x| color[x]).collect();
-                nb.sort_unstable();
-                format!("{}|{nb:?}", color[c])
-            })
-            .collect();
-        let next = assign_ids(&next_keys);
-        if next == color {
-            break;
-        }
-        color = next;
-        keys = next_keys;
-    }
-    let _ = keys;
-    color
-}
-
-/// 文字列キー列 → 辞書順に基づく連番 ID 列。
-fn assign_ids(keys: &[String]) -> Vec<usize> {
-    let mut uniq: Vec<&String> = keys.iter().collect();
-    uniq.sort_unstable();
-    uniq.dedup();
-    keys.iter()
-        .map(|k| uniq.binary_search(&k).unwrap())
-        .collect()
-}
-
-/// 分子がアキラル (メソ体など、鏡像が自分自身と一致する) かどうか。
-///
-/// 実 InChI は構造とその鏡像を両方正準化し、結果が同一なら `/m`・`/s` を
-/// 出力しない (メソ酒石酸 `.../t1-,2+` に `/m` が付かないのはこのため)。
-/// 鏡像は全ての生パリティを反転したものなので、条件は「グラフの自己同型 π が
-/// 存在して、π で番号を付け替えた割り当てが全反転した割り当てと一致する」。
-///
-/// π で付け替えると、中心 c のパリティは隣接の正準昇順が π によって並べ替わる
-/// 分だけ反転する (`new(π(c)) = old(c) XOR σ_c`、σ_c はその置換のパリティ)。
-/// CIP ランクと R/S は自己同型で不変なのでこの項だけが効く。したがって
-/// 求める条件は全ての中心で `old(c) XOR σ_c == !old(π(c))`。
-///
-/// 探索は色クラス内のバックトラッキング。ノード数に上限を設け、超えた場合は
-/// 「アキラルと証明できなかった」= false を返す (安全側 — `/m` は出力される)。
-fn is_achiral(
-    g: &MoleculeGraph,
-    comp: &Component,
-    centers: &[(usize, char)],
-    dbonds: &[(usize, usize, char)],
-) -> bool {
-    let n = comp.inv.len();
-    let color = refined_colors(g, comp);
-    // 中心の正準番号 → パリティ (0/1)
-    let mut parity: Vec<Option<usize>> = vec![None; n + 1];
-    for &(c, p) in centers {
-        parity[c] = Some(usize::from(p == '-'));
-    }
-    // 各中心の置換基正準番号 (H は仮想的に最大値)
-    let subs = |c: usize| -> Vec<usize> {
-        let mut v = comp.adj[c].clone();
-        let orig = comp.inv[c - 1];
-        let n_h = g.adjacency[orig]
-            .iter()
-            .filter(|&&x| g.atoms[x].symbol == "H")
-            .count();
-        if v.len() == 3 && n_h == 1 {
-            v.push(usize::MAX);
-        }
-        v
-    };
-
-    let mut pi = vec![0usize; n + 1];
-    let mut used = vec![false; n + 1];
-    let mut budget = 200_000usize;
-    // 局所的な再帰ヘルパ。状態をまとめた構造体を切るより引数のままの方が
-    // 読みやすいので、引数個数の lint はここでは無効化する。
-    #[allow(clippy::too_many_arguments)]
-    fn search(
-        c: usize,
-        n: usize,
-        color: &[usize],
-        adj: &[Vec<usize>],
-        pi: &mut Vec<usize>,
-        used: &mut Vec<bool>,
-        budget: &mut usize,
-        check: &dyn Fn(&[usize]) -> bool,
-    ) -> bool {
-        if c > n {
-            return check(pi);
-        }
-        for cand in 1..=n {
-            if *budget == 0 {
-                return false;
-            }
-            *budget -= 1;
-            if used[cand] || color[cand] != color[c] {
-                continue;
-            }
-            // 既に割り当て済みの原子との隣接関係が保たれるか
-            if !(1..c).all(|k| adj[c].contains(&k) == adj[cand].contains(&pi[k])) {
-                continue;
-            }
-            pi[c] = cand;
-            used[cand] = true;
-            if search(c + 1, n, color, adj, pi, used, budget, check) {
-                return true;
-            }
-            used[cand] = false;
-        }
-        false
-    }
-
-    // 二重結合 E/Z は鏡映で反転しない (平面的な幾何なので鏡像でも同じ配置)。
-    // 鏡像自己同型 π が正当であるためには、四面体中心のパリティは反転する
-    // 一方、既知の二重結合はどれも π で写した先に**同じ**パリティの二重結合が
-    // 存在しなければならない。
-    let mut bond_parity: std::collections::HashMap<(usize, usize), char> =
-        std::collections::HashMap::new();
-    for &(hi, lo, p) in dbonds {
-        bond_parity.insert((hi, lo), p);
-    }
-
-    let check = |pi: &[usize]| -> bool {
-        for &(c, _) in centers {
-            let img = pi[c];
-            let (Some(pc), Some(pimg)) = (parity[c], parity[img]) else {
-                return false;
-            };
-            let s = subs(c);
-            let mut a = s.clone();
-            a.sort_unstable();
-            let mut b = s.clone();
-            b.sort_by_key(|&x| if x == usize::MAX { usize::MAX } else { pi[x] });
-            let sigma = perm_parity(&a, &b);
-            if (pc ^ sigma) != 1 - pimg {
-                return false;
-            }
-        }
-        for (&(u, v), &p) in &bond_parity {
-            let (pu, pv) = (pi[u], pi[v]);
-            let key = (pu.max(pv), pu.min(pv));
-            if bond_parity.get(&key) != Some(&p) {
-                return false;
-            }
-        }
-        true
-    };
-
-    search(
-        1,
-        n,
-        &color,
-        &comp.adj,
-        &mut pi,
-        &mut used,
-        &mut budget,
-        &check,
-    )
-}
-
-/// `/t`・`/m`・`/s` 層。返り値は (t本体, mありなら Some(m文字), sありなら Some(s文字))。
-/// 立体中心がなければ (空, None, None)。
-pub(crate) fn tetrahedral_layers(
-    g: &MoleculeGraph,
-    comp: &Component,
-) -> (String, Option<char>, Option<char>) {
+    // 未定義の中心は、定義済みの中心が 1 つでもある場合のみ併記する (I30)。
+    // `CC(CN)O` の実 InChI に `/t3?` は付かない。`/b` 側も同じ規則。
     let ranks = cip_ranks(g);
-    let mut centers: Vec<(usize, char)> = Vec::new();
+    let mut centers = Vec::new();
+    let mut any_defined = false;
     for &orig in &comp.inv {
-        if let Some(raw) = tetra_raw_parity(g, comp, &ranks, orig) {
-            centers.push((canon_of(comp, orig), raw));
-        }
+        let parity = match tetra_raw_parity(g, comp, &ranks, orig) {
+            Some(p) => {
+                any_defined = true;
+                code(p)
+            }
+            None if is_undefined_tetra(g, orig) => UNDEF,
+            None => continue,
+        };
+        centers.push(Element {
+            site: Site::Center(canon_of(comp, orig)),
+            parity,
+        });
     }
-    if centers.is_empty() {
-        return (String::new(), None, None);
+    if any_defined {
+        elements.extend(centers);
     }
-    // 未定義の立体源性中心 (`?`): **定義済みの中心が 1 つでもある場合のみ**
-    // 併記する (I30)。全て未定義の分子では `/t` 層自体が省略される —
-    // `CC(CN)O` の実 InChI に `/t3?` が付かないのがこれで、`/b` 側の未定義
-    // 二重結合とまったく同じ規則。
-    let mut defined = centers.clone();
-    defined.sort_unstable();
-    // 未定義候補の置換基比較には、**既に配置が定まった中心の生パリティ**も
-    // 色に混ぜる (I40)。トポロジーだけで対称な 2 つの環分岐が、片方だけに
-    // 定義済み立体中心を持つために実際には区別できる (ジアステレオトピック)
-    // ケースを拾うため — is_achiral の対称性探索はこの色を使わない
-    // ([`refined_colors`] を直接呼ぶ) ので影響しない。
-    let colors = refined_colors_seeded(g, comp, |orig| {
-        tetra_raw_parity(g, comp, &ranks, orig)
-            .map(|c| c.to_string())
-            .unwrap_or_default()
-    });
-    for &orig in &comp.inv {
-        if is_undefined_tetra(g, comp, &colors, orig) {
-            centers.push((canon_of(comp, orig), '?'));
-        }
+    if elements.is_empty() {
+        return StereoLayers {
+            descriptor: Vec::new(),
+            m: None,
+        };
     }
-    centers.sort_unstable();
-    // /m 正規化: 最初の**定義済み**中心の生パリティが '+' なら全反転して
-    // '-' に、m=1。未定義中心 (`?`) は反転の対象にも基準にもならない。
-    let invert = defined[0].1 == '+';
-    // メソ体 (鏡像が自分自身と一致) では実 InChI は /m・/s を出さない。
-    let dbonds = defined_double_bonds(g, comp);
-    let m = if is_achiral(g, comp, &defined, &dbonds) {
-        None
-    } else {
-        Some(if invert { '1' } else { '0' })
+    let graph = StereoGraph::new(g, comp, tgroup);
+    graph.prune_nonstereo(&mut elements);
+    let (abs, inv) = graph.minimal(&elements);
+    let (descriptor, m) = match inv.cmp(&abs) {
+        std::cmp::Ordering::Less => (inv, Some('1')),
+        std::cmp::Ordering::Greater => (abs, Some('0')),
+        std::cmp::Ordering::Equal => (abs, None),
     };
-    let t = centers
-        .iter()
-        .map(|&(c, p)| {
-            let shown = if invert && p != '?' {
-                if p == '+' {
-                    '-'
-                } else {
-                    '+'
-                }
-            } else {
-                p
-            };
-            format!("{c}{shown}")
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    let s = m.map(|_| '1');
-    (t, m, s)
+    StereoLayers { descriptor, m }
 }
 
 #[cfg(test)]
@@ -618,27 +443,58 @@ mod tests {
     use super::*;
     use crate::graph::build_molecule_graph;
 
-    fn b_layer(smiles: &str) -> String {
+    fn layers_of(smiles: &str) -> StereoLayers {
         let g = build_molecule_graph(smiles).unwrap();
         let comps = build_components(&g);
-        double_bond_layer(&g, &comps[0])
+        let tgroup = super::super::number::tautomer_group_members(&g);
+        stereo_layers(&g, &comps[0], &tgroup)
+    }
+
+    fn b_layer(smiles: &str) -> String {
+        layers_of(smiles).b()
     }
 
     fn tms(smiles: &str) -> String {
-        let g = build_molecule_graph(smiles).unwrap();
-        let comps = build_components(&g);
-        let (t, m, s) = tetrahedral_layers(&g, &comps[0]);
+        let l = layers_of(smiles);
         let mut out = String::new();
-        if !t.is_empty() {
-            out.push_str(&format!("t{t}"));
+        if !l.t().is_empty() {
+            out.push_str(&format!("t{}", l.t()));
         }
-        if let Some(m) = m {
-            out.push_str(&format!("/m{m}"));
-        }
-        if let Some(s) = s {
-            out.push_str(&format!("/s{s}"));
+        if let Some(m) = l.m {
+            out.push_str(&format!("/m{m}/s1"));
         }
         out
+    }
+
+    /// 期待値はすべて公式 `inchi-1` の出力 (I129)。
+    #[test]
+    fn undefined_center_depends_on_the_other_centers() {
+        // 4-メチルシクロヘキシルの C1/C4 は互いがあるから立体源性
+        assert_eq!(tms("C[C@H](N)C(=O)OC1CCC(C)CC1"), "t7?,8-,9?/m0/s1");
+        assert_eq!(tms("C[C@H](N)C(=O)OC1CCCCC1"), "t7-/m0/s1");
+        // 中央の炭素: 両隣が未定義なら ?、同じ配置なら非立体、逆なら ?
+        assert_eq!(tms("C[C@H](N)C(=O)OC(C(C)O)C(C)O"), "t4-,5?,6?,7?/m0/s1");
+        assert_eq!(
+            tms("C[C@H](N)C(=O)OC([C@@H](C)O)[C@@H](C)O"),
+            "t4-,5+,6+/m0/s1"
+        );
+        assert_eq!(
+            tms("C[C@H](N)C(=O)OC([C@@H](C)O)[C@H](C)O"),
+            "t4-,5-,6+,7?/m0/s1"
+        );
+    }
+
+    #[test]
+    fn equivalent_numberings_pick_the_smallest_descriptor() {
+        // 対称な番号付けの選択が構造と鏡像で異なる例 (PubChem)
+        assert_eq!(
+            tms("C[C@@H]1CN(C[C@@H](S1)C)C(=O)N[C@H](C)C2=CSC(=N2)C3CC3"),
+            "t9-,10+,11-/m1/s1"
+        );
+        assert_eq!(
+            tms("C1C[C@@H]2CN(C[C@H](C1)C2O)C(=O)[C@@H]3C[C@@H]3C4=CC=C(C=C4)F"),
+            "t12-,13+,15-,16-,17?/m1/s1"
+        );
     }
 
     #[test]
