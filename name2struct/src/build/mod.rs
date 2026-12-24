@@ -3955,6 +3955,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         f.atoms[a].sat = true;
                         chosen += 1;
                     }
+                    // PubChem `1,3,3-trioxooctahydro-1H-3λ6-pyrrolo[2,1-d][1,2,5]thiadiazepine`: 指示水素が
+                    // 余分で 1 つ足りないだけで全部飽和するなら、そのまま全飽和にする
+                    let has_ih = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::IndicatedH) && !p.locants.is_empty());
+                    if chosen + 1 == pre.mult && has_ih && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
+                        ctx.warnings.push("indicated hydrogen plus hydro prefixes overcount; fully saturated".into());
+                        continue;
+                    }
                     if chosen != pre.mult {
                         return Err(BuildError::Semantic("cannot place hydro prefixes".into()));
                     }

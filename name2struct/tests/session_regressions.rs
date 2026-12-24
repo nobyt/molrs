@@ -594,3 +594,8 @@ fn organozinc_halide_reagent() {
 fn glued_molarity_tail() {
     same("2-n-Hexyloxyphenylmagnesium bromide, 0.5M in THF", "[Mg+2].[Br-].[C-]1=C(C=CC=C1)OCCCCCC");
 }
+
+#[test]
+fn overcounted_indicated_hydrogen_with_hydro() {
+    same("N-(5,5-dioxohexahydro-2H-5lambda6-thieno[3,4-d][1,3]thiazol-2-yliden)propanamide", "C(CC)(=O)N=C1SC2C(N1)CS(C2)(=O)=O");
+}
