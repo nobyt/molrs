@@ -1402,3 +1402,15 @@ fn carbohydrate_templates() {
     same("Adenosine, 5'-(dihydrogen phosphate), disodium salt", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])[O-])[C@@H](O)[C@H]1O.[Na+].[Na+]");
     same("Adenosine 5'-(tetrahydrogen triphosphate)", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)[C@@H](O)[C@H]1O");
 }
+
+#[test]
+fn carbohydrate_abbreviations_and_deoxy_configs() {
+    // `2-deoxy-D-erythro-pentofuranosyl` = 2-deoxy-D-ribofuranosyl, `b-D-`, `2-C-methyl`, `9H-(glycosyl)`
+    same("1-(2-deoxy-beta-D-erythro-pentofuranosyl)thymine", "CC1=CN([C@H]2C[C@H](O)[C@@H](CO)O2)C(=O)NC1=O");
+    same("2-deoxy-D-arabino-hexopyranose", "OC1C[C@@H](O)[C@H](O)[C@@H](CO)O1");
+    same("2,3,4,6-tetra-O-acetyl-b-D-glucopyranose", "CC(=O)OC[C@H]1O[C@@H](O)[C@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H]1OC(C)=O");
+    same(
+        "N6-Cyclopentyl-9H-(2-C-methyl-5-chloro-5-deoxy-beta-D-ribofuranosyl)adenine",
+        "C[C@@]1(O)[C@H](O)[C@@H](CCl)O[C@H]1n1cnc2c(NC3CCCC3)ncnc21",
+    );
+}

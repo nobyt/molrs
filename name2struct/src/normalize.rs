@@ -8797,6 +8797,78 @@ const SUGAR_STEMS: &[(&str, bool)] = &[
 fn carbohydrates(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
+    if lo.contains("pyranos") || lo.contains("furanos") {
+        // `b-D-galactopyranosyl` → `beta-D-...`, `2-C-methyl` (C 上の置換 = H の置き換え) → `2-methyl`,
+        // `pento-furanosyl` → `pentofuranosyl`
+        let b = lo.as_bytes();
+        for i in 0..b.len() {
+            let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+            if lead && (lo[i..].starts_with("b-d-") || lo[i..].starts_with("b-l-") || lo[i..].starts_with("a-d-") || lo[i..].starts_with("a-l-")) {
+                let w = if b[i] == b'b' { "beta" } else { "alpha" };
+                return carbohydrates(assemble(&n, &[Piece::Src(0..i), Piece::Lit(w, i), Piece::Src(i + 1..t.len())]));
+            }
+            if i > 0 && b[i - 1].is_ascii_digit() && lo[i..].starts_with("-c-") && lo[i + 3..].starts_with(|c: char| c.is_ascii_lowercase() || c == '(') {
+                return carbohydrates(assemble(&n, &[Piece::Src(0..i + 1), Piece::Src(i + 3..t.len())]));
+            }
+        }
+        // `9H-(2-C-methyl-beta-D-ribofuranosyl)adenine`: 指示水素の形の位置 = glycosyl の付く N
+        for i in 1..b.len().saturating_sub(3) {
+            if b[i - 1].is_ascii_digit() && lo[i..].starts_with("h-(") && (i < 2 || !b[i - 2].is_ascii_digit()) {
+                let close = {
+                    let mut d = 0;
+                    let mut e = None;
+                    for (k, c) in lo[i + 2..].char_indices() {
+                        match c {
+                            '(' | '[' => d += 1,
+                            ')' | ']' => {
+                                d -= 1;
+                                if d == 0 {
+                                    e = Some(i + 2 + k);
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    e
+                };
+                if let Some(e) = close {
+                    if lo[i + 3..e].ends_with("osyl") || lo[i + 3..e].ends_with("os-1-yl") {
+                        return carbohydrates(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+                    }
+                }
+            }
+        }
+        for w in ["pento-furanos", "pento-pyranos", "hexo-pyranos", "hexo-furanos"] {
+            if let Some(i) = lo.find(w) {
+                let h = w.find('-').unwrap();
+                return carbohydrates(assemble(&n, &[Piece::Src(0..i + h), Piece::Src(i + h + 1..t.len())]));
+            }
+        }
+        // デオキシ糖の立体の接頭語 (2-Carb-9): 2-deoxy の `D-erythro-pento` = D-ribo、`D-arabino-hexo` = D-gluco など
+        let deoxy2 = lo.contains("2-deoxy") || lo.contains("2,3-dideoxy") || lo.contains("2,6-dideoxy");
+        let dideoxy23 = lo.contains("2,3-dideoxy");
+        const CFG: &[(&str, &str, u8)] = &[
+            ("erythro-pento", "ribo", 1), ("threo-pento", "xylo", 1), ("glycero-pento", "ribo", 2),
+            ("arabino-hexo", "gluco", 1), ("lyxo-hexo", "galacto", 1), ("ribo-hexo", "allo", 1), ("xylo-hexo", "gulo", 1),
+            ("erythro-hexo", "gluco", 2), ("threo-hexo", "galacto", 2),
+        ];
+        for &(w, stem, need) in CFG {
+            let ok = if need == 1 { deoxy2 } else { dideoxy23 };
+            if !ok {
+                continue;
+            }
+            for ring in ["pyranos", "furanos"] {
+                let pat = format!("{w}{ring}");
+                if let Some(i) = lo.find(&pat) {
+                    if i >= 2 && (lo[..i].ends_with("d-") || lo[..i].ends_with("l-")) {
+                        let lit = format!("{stem}{ring}");
+                        return carbohydrates(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(i + pat.len()..t.len())]));
+                    }
+                }
+            }
+        }
+    }
     // 二糖の慣用名 (語全体)
     const DISACCH: &[(&str, &str)] = &[
         ("lactose", "4-O-beta-D-galactopyranosyl-D-glucopyranose"),
