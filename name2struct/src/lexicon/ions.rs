@@ -121,8 +121,6 @@ pub static IONS: &[IonDef] = &[
     i(&["phosphorotrithioate", "trithiophosphate"], "[S-]P(=O)([S-])[S-]", ION),
     i(&["phosphorochloridothioate"], "ClP(=S)([O-])[O-]", ION),
     i(&["phosphorochloridate"], "ClP(=O)([O-])[O-]", ION),
-    i(&["phosphoramidate"], "NP(=O)([O-])[O-]", ION),
-    i(&["phosphoramidothioate"], "NP(=S)([O-])[O-]", ION),
     i(&["diphosphate", "pyrophosphate"], "[O-]P(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["triphosphate"], "[O-]P(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["carbonate"], "[O-]C(=O)[O-]", ION),

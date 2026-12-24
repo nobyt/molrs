@@ -2104,6 +2104,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
         ("a-", "alpha-", false, true, ""),
         // `N-methylphosphoric triamide`: 接頭語の付いた 2 語の母体は 1 語に
+        ("thiophosphoric triamide", "phosphorothioic-triamide", false, false, ""),
         ("phosphoric triamide", "phosphoramide", true, false, ""),
         // `1-triazene`, `triaz-1-ene` (CAS)
         ("-1-triazene", "triazene", false, false, ""),
@@ -2171,6 +2172,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("phosphorothioic triamide", "phosphorothioic-triamide", false, false, ""),
+        ("phosphoramidic dichloride", "phosphoramidic-dichloride", false, false, ""),
+        ("phosphoramidic difluoride", "phosphoramidic-difluoride", false, false, ""),
         // NIST の `picolinyloxydimethylsilyl ether`: picolinyl は 3-ピリジルメチル (3-picolyl)
         ("picolinyloxy", "(pyridin-3-ylmethoxy)", false, false, ""),
         (", o-tert-butyldimethylsilyl ether", ", tert-butyldimethylsilyl ether", false, false, ""),

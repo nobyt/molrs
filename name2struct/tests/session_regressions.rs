@@ -812,3 +812,13 @@ fn thiophosphate_esters() {
     same("O,O-diethyl hydrogen phosphorodithioate", "CCOP(=S)(OCC)S");
     same("S,S-dimethyl carbonodithioate", "CSC(=O)SC");
 }
+
+#[test]
+fn phosphoramidates_and_phosphonodithioates() {
+    same("O-ethyl S-phenyl ethylphosphonodithioate", "CCOP(=S)(CC)SC1=CC=CC=C1");
+    same("N-(n-butyl)thiophosphoric triamide", "CCCCNP(N)(N)=S");
+    same("Phosphoramidic dichloride, bis(2-chloroethyl)-", "ClCCN(CCCl)P(=O)(Cl)Cl");
+    same("Phosphoramidic acid, propyl-, dimethyl ester", "CCCNP(=O)(OC)OC");
+    same("diethyl N-phenylphosphoramidate", "CCOP(=O)(NC1=CC=CC=C1)OCC");
+    same("hexamethylphosphoric triamide", "CN(C)P(=O)(N(C)C)N(C)C");
+}
