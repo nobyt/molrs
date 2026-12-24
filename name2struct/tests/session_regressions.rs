@@ -575,3 +575,9 @@ fn oxoanions_and_carbinol() {
     same("methylphenylcarbinol", "CC(O)C1=CC=CC=C1");
     same("triphenylcarbinol", "OC(C1=CC=CC=C1)(C1=CC=CC=C1)C1=CC=CC=C1");
 }
+
+#[test]
+fn lowercase_n_locant() {
+    same("Benzamide, n-(2-bromo-5-fluorophenyl)-2-methoxy-", "C(C1=C(C=CC=C1)OC)(=O)NC1=C(C=CC(=C1)F)Br");
+    same("n-butylbenzamide", "CCCCC1=CC=CC=C1C(N)=O");
+}

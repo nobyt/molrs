@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = boronic_b_locant(n);
+    n = lower_n_locant(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -663,6 +664,60 @@ fn sec_alkyl(n: Normalized) -> Normalized {
         let body = format!("{stem}an-2-yl");
         let lit = if wrap { format!("({body})") } else { body };
         return sec_alkyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..n.text.len())]));
+    }
+    n
+}
+
+/// 小文字にされた N ロカント `n-(2-bromophenyl)benzamide`, `n,n'-...`, `n-hydroxy` → `N-`
+/// (`n-butyl` などの直鎖の n は残す)
+fn lower_n_locant(n: Normalized) -> Normalized {
+    const CHAIN: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "eicos", "docos", "amyl", "alk", "acyl", "paraffin"];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if b[i] != b'n' || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',') {
+            continue;
+        }
+        // `n-`, `n'-`, `n,n-`, `n,n'-` の並び
+        let mut k = i;
+        let mut ns = vec![];
+        loop {
+            if b.get(k) != Some(&b'n') {
+                break;
+            }
+            ns.push(k);
+            k += 1;
+            while b.get(k) == Some(&b'\'') {
+                k += 1;
+            }
+            if b.get(k) == Some(&b',') && b.get(k + 1) == Some(&b'n') {
+                k += 1;
+                continue;
+            }
+            break;
+        }
+        if ns.is_empty() || b.get(k) != Some(&b'-') {
+            continue;
+        }
+        let rest = t[k + 1..].to_ascii_lowercase();
+        if CHAIN.iter().any(|c| rest.starts_with(c)) || rest.is_empty() || rest.starts_with(' ') || ns.len() == 1 && rest.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        // 括弧の基でなければ、N の付く母体のある名前だけ (`n-Methylpyridyl ether` は残す)
+        const NWORDS: &[&str] = &["amide", "amin", "urea", "anilin", "carbamate", "hydrazide", "imide", "glycin", "alanin", "glutamin", "leucin", "valin", "serin", "prolin", "purin", "amidine", "guanidin"];
+        let lo = t.to_ascii_lowercase();
+        if !rest.starts_with(['(', '[', '{']) && !NWORDS.iter().any(|w| lo.contains(w)) {
+            continue;
+        }
+        let mut pieces = vec![];
+        let mut last = 0;
+        for &q in &ns {
+            pieces.push(Piece::Src(last..q));
+            pieces.push(Piece::Lit("N", q));
+            last = q + 1;
+        }
+        pieces.push(Piece::Src(last..t.len()));
+        return lower_n_locant(assemble(&n, &pieces));
     }
     n
 }
