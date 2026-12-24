@@ -768,3 +768,11 @@ fn onium_oxoanion_one_to_one_is_acid_salt() {
     same("tetrabutylammonium sulfate (1:1)", "CCCC[N+](CCCC)(CCCC)CCCC.OS(=O)(=O)[O-]");
     same("magnesium sulfate (1:1)", "[Mg+2].[O-]S(=O)(=O)[O-]");
 }
+
+#[test]
+fn cas_salt_word_and_glued_rotation() {
+    same("Benzenemethanol, alpha-(((1,1-dimethylethyl)amino)methyl)-, methanesulfonate (salt)", "CC(C)(C)NCC(C1=CC=CC=C1)O.CS(=O)(=O)O");
+    same("Phosphonium, tetrakis(hydroxymethyl)-, formate (salt)", "C(O)[P+](CO)(CO)CO.C(=O)[O-]");
+    same("Furfurylamine, N-(alpha-methylphenethyl)-, acetate (+-)-", "N(C(CC1=CC=CC=C1)C)CC1=CC=CO1.CC(=O)O");
+    same("Alpha,alpha-dimethyl-4-nitrobenzyl phenyl sulfone", "S(=O)(=O)(C(C1=CC=C(C=C1)[N+](=O)[O-])(C)C)C1=CC=CC=C1");
+}

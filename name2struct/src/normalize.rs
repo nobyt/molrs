@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = boronic_b_locant(n);
+    n = cas_salt_word(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
@@ -849,6 +850,39 @@ fn mono_after_locant(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// CAS `Benzenemethanol, ..., methanesulfonate (salt)`, `Ethanamine, ..., ethanedioate (salt)`: 中性の塩基と酸の
+/// 塩 → `..., compd. with methanesulfonic acid` (成分の並び)。陽イオンの母体 (`Phosphonium, ..., formate (salt)`)
+/// は陰イオンのまま。`..., acetate (+-)-` (コンマのない旋光の記号) は `..., acetate, (+-)-` に
+fn cas_salt_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for r in [" (+-)-", " (+/-)-", " (+)-", " (-)-"] {
+        if let Some(body) = t.strip_suffix(r) {
+            let last = body.rsplit(", ").next().unwrap_or("");
+            if body.contains(", ") && !last.contains(' ') && (last.ends_with("ate") || last.ends_with("ide")) {
+                let k = body.len();
+                return cas_salt_word(assemble(&n, &[Piece::Src(0..k), Piece::Lit(",", k), Piece::Src(k..t.len())]));
+            }
+        }
+    }
+    let Some(body) = t.strip_suffix(" (salt)") else { return n };
+    let Some(c) = body.rfind(", ") else { return n };
+    let y = &body[c + 2..];
+    let head = body.split(", ").next().unwrap_or("").to_ascii_lowercase();
+    if head.ends_with("ium") {
+        return assemble(&n, &[Piece::Src(0..body.len())]);
+    }
+    let ly = y.to_ascii_lowercase();
+    let acid = match ly.as_str() {
+        "sulfate" => "sulfuric acid".to_string(),
+        "phosphate" => "phosphoric acid".to_string(),
+        "tartrate" => "tartaric acid".to_string(),
+        _ if !ly.contains(' ') && ly.ends_with("ate") && ly.len() > 4 => format!("{}ic acid", &y[..y.len() - 3]),
+        _ => return n,
+    };
+    let lit = format!(", compd. with {acid}");
+    assemble(&n, &[Piece::Src(0..c), Piece::Lit(&lit, c)])
 }
 
 /// イオン液体の陰イオン `... bis(trifluoromethylsulfonyl)imide`, `bis(fluorosulfonyl)amide`, `triflimide`
@@ -2048,6 +2082,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
         // 語頭の大文字のギリシャ文字 `Alpha-((diethylamino)methyl)phenethyl alcohol`
         ("alpha-", "alpha-", false, false, ""),
+        ("alpha,alpha", "alpha,alpha", false, false, ""),
         ("beta-", "beta-", false, false, ""),
         ("gamma-", "gamma-", false, false, ""),
         ("omega-", "omega-", false, false, ""),
