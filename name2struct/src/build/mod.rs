@@ -3392,6 +3392,16 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && chain_based(&ps[c - 1]) && plain_chain(&ps[c]) {
             continue;
         }
+        // `methyloctanoylamino`, `methylbenzoylamino` は methyl(octanoyl)amino (OPSIN と同じ): ロカントのない
+        // アルキルをアシルに入れ子にしない
+        let acyl = |p: &PrefixAst| {
+            matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && (
+                matches!(x.parent.kind, ParentKind::Chain(_)) && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["oyl"]
+                || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "acetyl" | "propionyl" | "butyryl" | "isobutyryl" | "valeryl" | "benzoyl"))))
+        };
+        if matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "amino") && c == ps.len() - 1 && !bracketed && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && plain_chain(&ps[c - 1]) && acyl(&ps[c]) {
+            continue;
+        }
         let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         let benzylic = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         if n_carrier

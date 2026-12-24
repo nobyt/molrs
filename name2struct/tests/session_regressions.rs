@@ -520,3 +520,8 @@ fn conjunctive_trivial_acyloxy() {
     same("4-(cyclohexanebutyryloxy)phenol", "OC1=CC=C(C=C1)OC(CCCC1CCCCC1)=O");
     same("4-(benzeneacetoxy)phenol", "OC1=CC=C(C=C1)OC(CC1=CC=CC=C1)=O");
 }
+
+#[test]
+fn unlocanted_alkyl_then_acyl_on_amino() {
+    same("(methyloctanoylamino)methylbenzene", "C1(=CC=CC=C1)CN(C)C(CCCCCCC)=O");
+}
