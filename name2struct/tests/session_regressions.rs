@@ -684,3 +684,9 @@ fn lipid_inline_ez_and_sn_glycerol() {
     same("2E-hexenal", "CCC/C=C/C=O");
     same("1,2-Dicervonoylglycerol", "CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CCC(=O)OCC(CO)OC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC");
 }
+
+#[test]
+fn sulfonyl_imide_anions() {
+    same("1-(3-Methoxypropyl)-1-methylpiperidinium bis(trifluoromethylsulfonyl)imide", "C[N+]1(CCCCC1)CCCOC.C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F");
+    same("Silver triflimide", "C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F.[Ag+]");
+}

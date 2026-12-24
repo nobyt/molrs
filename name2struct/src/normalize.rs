@@ -168,6 +168,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_greek_locant(n);
     n = lipid_ez_acyl(n);
     n = hyphen_glycerol(n);
+    n = sulfonyl_imide_anion(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -766,6 +767,25 @@ fn lipid_ez_acyl(n: Normalized) -> Normalized {
         let wrap = !(i > 0 && b[i - 1] == b'(' && we < b.len() && b[we] == b')') && lw[k..].contains("yl");
         let lit = if wrap { format!("({desc}{body})") } else { format!("{desc}{body}") };
         return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
+    }
+    n
+}
+
+/// イオン液体の陰イオン `... bis(trifluoromethylsulfonyl)imide`, `bis(fluorosulfonyl)amide`, `triflimide`
+/// → `...azanide` (後ろの語のとき)
+fn sulfonyl_imide_anion(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(sp) = lo.rfind(' ') else { return n };
+    let w = &lo[sp + 1..];
+    if w == "triflimide" {
+        return assemble(&n, &[Piece::Src(0..sp + 1), Piece::Lit("bis(trifluoromethylsulfonyl)azanide", sp + 1)]);
+    }
+    for suf in ["sulfonyl)imide", "sulfonyl)amide", "sulfonyl))imide", "sulfonyl))amide"] {
+        if w.starts_with("bis(") && w.ends_with(suf) {
+            let cut = t.len() - 5;
+            return assemble(&n, &[Piece::Src(0..cut), Piece::Lit("azanide", cut)]);
+        }
     }
     n
 }
