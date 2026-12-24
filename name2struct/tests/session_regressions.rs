@@ -1485,3 +1485,11 @@ fn pubchem_semicolon_alkali_metals_stay_cations() {
     same("lithium;fluoroethane;methane", "[Li+].CCF.C");
     same("Calcium;lutetium", "[Ca].[Lu]");
 }
+
+#[test]
+fn out_of_alphabetical_order_prefixes_nest() {
+    // `methyliminophosphane` = (methylimino)phosphane: 兄弟なら imino(methyl) と書くので入れ子 (PubChem)
+    same("methyliminophosphane", "CN=P");
+    same("phenyliminophosphane", "P=Nc1ccccc1");
+    same("ethylmethylphosphane", "CCPC");
+}

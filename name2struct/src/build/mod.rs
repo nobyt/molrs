@@ -3113,7 +3113,25 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // (O, N の陽イオン・陰イオン `oxidanium`, `azanide` は入れ子のまま)
     let mono_lambda = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-"
         && ["S", "Se", "Te", "P", "As", "Sb", "Si", "Ge", "Sn", "B", "I"].iter().any(|e| d.smiles.trim_matches(|c| c == '[' || c == ']') == *e || d.smiles.starts_with(&format!("[{e}H")) || d.smiles.starts_with(&format!("{e}(=")) || d.smiles.starts_with(&format!("[{e}+")) ));
-    if !plain_first && mono_lambda {
+    // `methyliminophosphane` = (methylimino)phosphane (PubChem): 括弧のない接頭語がアルファベット順でなければ
+    // 兄弟の並びではない (兄弟なら imino(methyl) と書く) ので、前のものは後ろのものへ入れ子
+    let alpha_name = |p: &PrefixAst| -> Option<String> {
+        let PrefixBody::Subst(x) = &p.body else { return None };
+        if !x.prefixes.is_empty() || p.mult != 1 || !p.locants.is_empty() {
+            return None;
+        }
+        match &x.parent.kind {
+            ParentKind::Group(g) => Some(g.names[0].to_string()),
+            ParentKind::Chain(n) if x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"] && x.parent.unsat.is_empty() => {
+                ["meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec"].get((*n as usize).wrapping_sub(1)).map(|st| format!("{st}yl"))
+            }
+            _ => None,
+        }
+    };
+    let out_of_order = s.prefixes.windows(2).any(|w| {
+        w[0].span.end == w[1].span.start && matches!((alpha_name(&w[0]), alpha_name(&w[1])), (Some(a), Some(b)) if a > b)
+    });
+    if !plain_first && mono_lambda && !out_of_order {
         if let Ok(f) = build_subst_plain(s, ctx) {
             let center = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem != "C" && f.atoms[i].elem != "H");
             if center.is_some_and(|c| f.free_valence_strict(c) == 0) {
