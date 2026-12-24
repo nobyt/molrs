@@ -822,3 +822,11 @@ fn phosphoramidates_and_phosphonodithioates() {
     same("diethyl N-phenylphosphoramidate", "CCOP(=O)(NC1=CC=CC=C1)OCC");
     same("hexamethylphosphoric triamide", "CN(C)P(=O)(N(C)C)N(C)C");
 }
+
+#[test]
+fn cas_ester_with() {
+    same("Carbonic acid, methyl ester, ester with 4'-hydroxyacetanilide", "CC(=O)NC1=CC=C(C=C1)OC(=O)OC");
+    same("Phosphorodithioic acid, O,O-diethyl ester, S-ester with 2-mercaptoacetamide", "CCOP(=S)(OCC)SCC(N)=O");
+    same("Phosphorothioic acid, O,O-diethyl ester, S-ester with 2-(mercaptomethyl)-3(2H)-pyridazinone", "CCOP(=O)(OCC)SCN1C(=O)C=CC=N1");
+    same("Glutaric acid, 3-mercapto-, diethyl ester, S-ester with O,O-diethyl phosphorothioate", "CCOC(=O)CC(CC(=O)OCC)SP(=O)(OCC)OCC");
+}

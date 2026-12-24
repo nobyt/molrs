@@ -65,7 +65,115 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).ok_or(err)
+    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).ok_or(err)
+}
+
+/// CAS `Phosphorothioic acid, O,O-diethyl ester, O-ester with 3-hydroxycumarin`, `Carbonic acid, methyl ester,
+/// ester with 4'-hydroxyacetanilide`, `..., S-ester with 2-mercaptoacetamide`: 前半の酸 (の残りの酸の OH) と後半の
+/// 化合物のただ 1 つの OH (S-ester なら SH) でエステルを作る。酸の側の O (S) を外し、後半の O (S) に付ける。
+fn parse_ester_with(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    let (k, kw, het) = [(", o-ester with ", "O"), (", s-ester with ", "S"), (", ester with ", "O")]
+        .iter()
+        .filter_map(|(w, h)| lc.rfind(w).map(|k| (k, w.len(), *h)))
+        .max_by_key(|x| x.0)?;
+    let (acid_name, x_name) = (&name[..k], &name[k + kw..]);
+    if x_name.contains(", ") {
+        return None;
+    }
+    let a = parse(acid_name).ok()?;
+    let x = parse(x_name).ok()?;
+    if a.structure.components.len() != 1 || x.structure.components.len() != 1 {
+        return None;
+    }
+    // `Glutaric acid, 3-mercapto-, diethyl ester, S-ester with O,O-diethyl phosphorothioate`: 後半が酸
+    let (comp, a, x) = match ester_join(&a.structure.components[0], &x.structure.components[0], het) {
+        Some(c) => (c, a, x),
+        None => (ester_join(&x.structure.components[0], &a.structure.components[0], het)?, x, a),
+    };
+    let mut r = x;
+    r.name = name.to_string();
+    r.structure.components = vec![comp];
+    r.warnings.extend(a.warnings);
+    r.warnings.push(format!("joined '{acid_name}' as an {het}-ester of '{x_name}'"));
+    Some(r)
+}
+
+/// 酸 `ac` の OH (O-, S-ester なら SH) と `xc` のただ 1 つの OH (SH) でエステルにする。
+fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -> Option<structure::Component> {
+    use structure::{Bond, BondOrder, StereoDescriptor};
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    // 酸の OH / O- (S-ester なら SH / S- も): 中心原子 (C, P, S) に単結合で、中心は =O か =S を持つ
+    let find_site = |el: &str| (0..ac.atoms.len()).find(|&i| {
+        let at = &ac.atoms[i];
+        let el_ok = at.element == el;
+        let n = nb(ac, i);
+        el_ok && (at.hydrogens == 1 && at.charge == 0 || at.hydrogens == 0 && at.charge == -1) && n.len() == 1 && n[0].1 == BondOrder::Single && {
+            let c = n[0].0;
+            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
+        }
+    });
+    // S-ester: 酸の SH (S-) を外す。チオ酸 (`phosphorothioic acid`) で単結合の S がなければ =S を =O にして OH を外す
+    // (CAS: 成分の S が酸の S の代わり。`P(=O)(OEt)2-S-R`)
+    let mut ac = ac.clone();
+    let acid_site = if het == "S" {
+        match find_site("S") {
+            Some(i) => i,
+            None => {
+                let i = find_site("O")?;
+                let c = nb(&ac, i)[0].0;
+                let dbl = nb(&ac, c).into_iter().find(|&(o, ord)| ord == BondOrder::Double && ac.atoms[o].element == "S").map(|x| x.0)?;
+                ac.atoms[dbl].element = "O".into();
+                i
+            }
+        }
+    } else {
+        find_site("O")?
+    };
+    let ac = &ac;
+    let center = nb(ac, acid_site)[0].0;
+    // 後半のただ 1 つの OH (SH): 炭素に付いたもの
+    let sites: Vec<usize> = (0..xc.atoms.len())
+        .filter(|&i| xc.atoms[i].element == het && xc.atoms[i].hydrogens == 1 && xc.atoms[i].charge == 0 && {
+            let n = nb(xc, i);
+            n.len() == 1 && xc.atoms[n[0].0].element == "C" && !nb(xc, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && xc.atoms[o].element == "O")
+        })
+        .collect();
+    if sites.len() != 1 {
+        return None;
+    }
+    let xs = sites[0];
+    // 成分を合わせる: 後半の原子のあとに酸の原子 (acid_site は除く)
+    let mut comp = xc.clone();
+    comp.atoms[xs].hydrogens = 0;
+    let off = comp.atoms.len();
+    let map = |i: usize| -> usize { if i < acid_site { off + i } else { off + i - 1 } };
+    for (i, at) in ac.atoms.iter().enumerate() {
+        if i != acid_site {
+            comp.atoms.push(at.clone());
+        }
+    }
+    for b in &ac.bonds {
+        if b.a == acid_site || b.b == acid_site {
+            continue;
+        }
+        comp.bonds.push(Bond { a: map(b.a), b: map(b.b), order: b.order });
+    }
+    comp.bonds.push(Bond { a: xs, b: map(center), order: BondOrder::Single });
+    for st in &ac.stereo {
+        let refs = |i: usize| i == acid_site;
+        let s2 = match st {
+            StereoDescriptor::Tetrahedral { atom, cip, mode } if !refs(*atom) => StereoDescriptor::Tetrahedral { atom: map(*atom), cip: *cip, mode: *mode },
+            StereoDescriptor::DoubleBond { a, b, cip, cis_trans } if !refs(*a) && !refs(*b) => StereoDescriptor::DoubleBond { a: map(*a), b: map(*b), cip: *cip, cis_trans: cis_trans.clone() },
+            StereoDescriptor::RingRelative { a, b, cis } if !refs(*a) && !refs(*b) => StereoDescriptor::RingRelative { a: map(*a), b: map(*b), cis: *cis },
+            StereoDescriptor::Unresolved { .. } => st.clone(),
+            _ => return None,
+        };
+        comp.stereo.push(s2);
+    }
+    Some(comp)
 }
 
 /// `4,4'-Azobisbenzoic acid`, `4,4'-methylenebisphenol`, `N,N'-ethylenebisbenzenesulfonamide` (括弧のない乗法名):
