@@ -532,3 +532,10 @@ fn croton_implies_e() {
     same("3-methylcrotonic acid", "CC(=CC(=O)O)C");
     same("Urea, 1-(2-methylcrotonoyl)-", "N(C(=O)N)C(\\C(=C\\C)C)=O");
 }
+
+#[test]
+fn sorbic_coumaric() {
+    same("sorbic acid", "C/C=C/C=C/C(=O)O");
+    same("Sorbanilide", "C/C=C/C=C/C(=O)NC1=CC=CC=C1");
+    same("p-coumaric acid", "OC(=O)/C=C/C1=CC=C(O)C=C1");
+}
