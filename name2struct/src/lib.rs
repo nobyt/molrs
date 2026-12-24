@@ -46,6 +46,17 @@ pub struct ParseResult {
 /// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     let err = match parse_single(name) {
+        // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
+        // エステル全体の前に置いて読み直す
+        Ok(r) if (name.starts_with("(S)-") || name.starts_with("(R)-")) && name.to_ascii_lowercase().contains(" ester") && unresolved_rs(&r) => {
+            normalize::LEAD_STEREO_FRONT.with(|c| c.set(true));
+            let r2 = parse_single(name);
+            normalize::LEAD_STEREO_FRONT.with(|c| c.set(false));
+            return Ok(match r2 {
+                Ok(r2) if !unresolved_rs(&r2) => r2,
+                _ => r,
+            });
+        }
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
@@ -66,6 +77,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).ok_or(err)
+}
+
+/// 解決できなかった R/S があるか。
+fn unresolved_rs(r: &ParseResult) -> bool {
+    r.structure.components.iter().any(|c| c.stereo.iter().any(|d| matches!(d, structure::StereoDescriptor::Unresolved { text, .. } if text == "R" || text == "S")))
 }
 
 /// CAS `Phosphorothioic acid, O,O-diethyl ester, O-ester with 3-hydroxycumarin`, `Carbonic acid, methyl ester,

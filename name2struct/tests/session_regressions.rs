@@ -1112,3 +1112,17 @@ fn hetero_alkyl_nesting() {
     // 2 つのアルキルは平ら
     same("ethylmethylamine", "CCNC");
 }
+
+#[test]
+fn hyphenated_ester_and_misc() {
+    // PubChem `Ethyl-4-bromobutyrate`: ハイフンでつないだエステルのアルキル
+    same("Methyl-4-butoxybutyrate", "CCCCOCCCC(=O)OC");
+    same("tert-Butyl-4-hydroxypiperidine-1-carboxylate", "CC(C)(C)OC(=O)N1CCC(O)CC1");
+    // 陽イオンの塩は対象外
+    same("Benzyl-2-hydroxydodecyldimethylammonium benzoate", "CCCCCCCCCCC(C[N+](C)(C)Cc1ccccc1)O.[O-]C(=O)c1ccccc1");
+    // thioanisole, thioisocyanato
+    same("4-chlorothioanisole", "CSc1ccc(Cl)cc1");
+    same("2-thioisocyanato-5-methylpyridine", "Cc1ccc(N=C=S)nc1");
+    // 先頭の R/S が酸の側に立体中心を見つけられなければエステル全体に
+    same("(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester", "Cc1ccc(cc1)S(=O)(=O)O[C@H]1CCNC1");
+}

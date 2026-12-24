@@ -168,6 +168,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = aporphine_n_substituent(n);
     n = phenylene_ester(n);
     n = olide_lactone(n);
+    n = hyphenated_ester_alkyl(n);
     n = ent_to_parent(n);
     n = ent_glue(n);
     n = dot_salt_suffix(n);
@@ -2196,6 +2197,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS 旧名の略記・綴り
         ("carbamyl", "carbamoyl", false, false, ""),
         ("oicacid", "oic acid", false, false, ""),
+        // `3-thioisocyanato-5-(trifluoromethyl)phenoxy` (PubChem, OPSIN): isothiocyanato (-N=C=S)
+        ("thioisocyanato", "isothiocyanato", true, false, ""),
         ("pyrimid-2-yl", "pyrimidin-2-yl", false, false, ""),
         ("pyrimid-4-yl", "pyrimidin-4-yl", false, false, ""),
         ("pyrimid-5-yl", "pyrimidin-5-yl", false, false, ""),
@@ -3685,7 +3688,16 @@ fn uninvert(n: Normalized) -> Normalized {
         let head = t.rfind(" acid ").map(|k| 0..k + 5).or_else(|| t.find(' ').map(|k| 0..k));
         if let Some(head) = head.filter(|h| h.end < ester_end) {
             let est = head.end + 1..ester_end;
+            // 先頭の立体記述子 `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester` は全体の前に残す
+            // (どちらの語の立体中心かは組み立てで決まる)
+            // ロカントのない R/S 1 つだけ (`(2S,4R)-` は酸の側の番号、`(E)-` は酸の側の二重結合のことが多い)。
+            // 酸の側で立体中心が見つからなかったときの読み直し (LEAD_STEREO_FRONT) でだけ
+            let lead = if LEAD_STEREO_FRONT.with(|c| c.get()) && (t.starts_with("(S)-") || t.starts_with("(R)-")) { 4 } else { 0 };
+            let head = lead..head.end;
             if let Some((keep, ending)) = acid_to_ate(&t, head) {
+                if lead > 0 {
+                    pieces.push(Piece::Src(0..lead));
+                }
                 pieces.push(Piece::Src(est));
                 pieces.push(Piece::Lit(" ", 0));
                 pieces.push(Piece::Src(keep.clone()));
@@ -4622,6 +4634,42 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     let Some(c) = cut else { return n };
     let k = w0 + c;
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+thread_local! {
+    /// `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S をエステルの名前全体の前に置いて読み直す
+    pub static LEAD_STEREO_FRONT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// PubChem の `Ethyl-4-bromobutyrate`, `tert-Butyl-4-(...)piperidine-1-carboxylate`, `Methyl-2-(...)acetate`:
+/// エステルのアルキルと陰イオンの語がハイフンでつながっている。名前の頭のアルキルの後に位置番号が続き、
+/// 全体が `-ate` で終わるなら、ハイフンを空白にしてエステルとして読む。
+fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
+    const ALKYL: &[&str] = &[
+        "methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "sec-butyl", "tert-butyl", "t-butyl", "pentyl", "hexyl", "heptyl", "octyl", "benzyl", "allyl", "phenyl", "vinyl",
+        "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl",
+    ];
+    let lc = n.text.to_ascii_lowercase();
+    let Some(a) = ALKYL.iter().filter(|a| lc.starts_with(*a) && lc.as_bytes().get(a.len()) == Some(&b'-')).max_by_key(|a| a.len()) else { return n };
+    let k = a.len();
+    if !lc.as_bytes().get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
+        return n;
+    }
+    // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。
+    // 2 語なら後ろが `carboxylate` などの接尾語の語 (`Ethyl-2-isopropyl-5-pyrimidine carboxylate`)
+    let words: Vec<&str> = lc.split(' ').filter(|w| !matches!(*w, "hydrochloride" | "hydrobromide" | "dihydrochloride" | "salt" | "hydrate")).collect();
+    let ate = |w: &str| w.ends_with("ate") && !w.ends_with("hydrate");
+    let ok = match words.as_slice() {
+        [w] => ate(w),
+        [_, w] => ["carboxylate", "sulfonate", "carbodithioate", "carbothioate"].iter().any(|x| w.ends_with(x)),
+        _ => false,
+    };
+    // 陽イオン (`Benzyl-2-hydroxydodecyldimethylammonium benzoate`) や別のエステルの語があれば対象外
+    if !ok || lc.contains("ium") || lc.contains(" ester") || lc.contains(" acid") {
+        return n;
+    }
+    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 1..n.text.len())];
+    assemble(&n, &pieces)
 }
 
 /// ラクトンの接尾語 `-olide` (P-65.6.3.5.1): `pimara-7,15-dien-19,6-olide` は C19 のカルボキシ基と C6 の O の環状エステル。
