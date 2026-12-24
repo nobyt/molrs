@@ -8988,6 +8988,62 @@ fn kis_charged_ion(n: Normalized) -> Normalized {
     n
 }
 
+/// `estradiol 3-glucuronide`, `Morphine 3-O-beta-D-glucuronide`, `phenyl beta-D-glucopyranosiduronic acid`:
+/// β-D-グルクロン酸の配糖体 (語のない立体は β-D、PubChem の既定)
+fn glucuronide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // `R beta-D-glucopyranosiduronic acid` → `1-O-R-beta-D-glucopyranuronic acid`
+    for (w, rep) in [
+        ("beta-d-glucopyranosiduronic acid", "beta-D-glucopyranuronic acid"),
+        ("alpha-d-glucopyranosiduronic acid", "alpha-D-glucopyranuronic acid"),
+        ("beta-d-galactopyranosiduronic acid", "beta-D-galactopyranuronic acid"),
+    ] {
+        if let Some(k) = lo.find(w) {
+            if k > 1 && matches!(lo.as_bytes()[k - 1], b' ' | b'-') && k + w.len() == lo.len() {
+                let ag = &t[..k - 1];
+                if !ag.contains(' ') && ag.to_ascii_lowercase().ends_with("yl") {
+                    let ag_l = if ag.contains(['-', ',', '(', '[']) { format!("({ag})") } else { ag.to_string() };
+                    let lit = format!("1-O-{ag_l}-{rep}");
+                    return assemble(&n, &[Piece::Lit(&lit, 0)]);
+                }
+            }
+        }
+    }
+    // `A 3-glucuronide`, `A 3-O-glucuronide`, `A 3-beta-D-glucuronide`, `A-3-glucuronide`
+    if !lo.ends_with("glucuronide") {
+        return n;
+    }
+    let cut = lo.len() - "glucuronide".len();
+    let mut head = &lo[..cut];
+    for p in ["beta-d-", "b-d-", "beta-", "o-"] {
+        if let Some(h) = head.strip_suffix(p) {
+            head = h;
+        }
+    }
+    // `5beta-pregnan-3alpha-yl beta-D-glucuronide`, `...-YL-beta-D-glucuronide`: アルキルの語は 1-O-R
+    if let Some(h1) = head.strip_suffix(' ').or_else(|| head.strip_suffix('-')).filter(|h| h.ends_with("yl") && !h.contains(' ')) {
+        let ag = &t[..h1.len()];
+        let ag_l = if ag.contains(['-', ',', '(', '[']) { format!("({ag})") } else { ag.to_string() };
+        let lit = format!("1-O-{ag_l}-beta-D-glucopyranuronic acid");
+        return assemble(&n, &[Piece::Lit(&lit, 0)]);
+    }
+    // 位置 `3-` / `3'-` / `17-` (前は空白かハイフン)
+    let Some(h1) = head.strip_suffix('-') else { return n };
+    let ls = h1.trim_end_matches(|c: char| c.is_ascii_digit() || c == '\'' || c == 'a' || c == 'b');
+    let loc = &t[ls.len()..h1.len()];
+    if loc.is_empty() || !loc.starts_with(|c: char| c.is_ascii_digit()) || !(ls.ends_with(' ') || ls.ends_with('-')) {
+        return n;
+    }
+    let ag = &t[..ls.len() - 1];
+    // (`Chenodeoxycholic acid 3-glucuronide`: 酸の名前の 2 語は可)
+    if ag.is_empty() || ag.contains(' ') && !(ag.to_ascii_lowercase().ends_with(" acid") && ag.matches(' ').count() == 1) {
+        return n;
+    }
+    let lit = format!("{loc}-O-(1-deoxy-beta-D-glucopyranuronos-1-yl){ag}");
+    assemble(&n, &[Piece::Lit(&lit, 0)])
+}
+
 /// 糖の結合 `-(1->4)-` (`(1-4)`, `-(2->1)-` も) を `i` から読む: (終わりの位置, 受け手の位置番号)
 fn glyco_linkage(t: &str, i: usize) -> Option<(usize, String)> {
     let b = t.as_bytes();
@@ -9158,6 +9214,7 @@ fn glyco_chain(n: Normalized) -> Normalized {
 /// - `D-glucose` → `D-glucopyranose`, `lactose` などの二糖
 fn carbohydrates(n: Normalized) -> Normalized {
     let n = if n.text.contains("osyl-(") || n.text.contains("osyl(") { glyco_chain(n) } else { n };
+    let n = glucuronide(n);
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     if lo.contains("pyranos") || lo.contains("furanos") {

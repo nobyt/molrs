@@ -1538,3 +1538,11 @@ fn substituted_metal_cations() {
     // ローマ数字 (酸化数) は金属の電荷にしない、`bis(ethylaluminum(2+))` は diethyl にしない
     assert!(name2struct::parse("Tris(butan-1-olate);bis(ethylaluminum(2+))").map_or(true, |r| r.to_smiles().unwrap() != "C(CCC)[O-].C(CCC)[O-].C(CCC)[O-].[Al+2](CC)CC"));
 }
+
+#[test]
+fn glucuronides() {
+    // `A 3-glucuronide` = 3-O-(β-D-グルクロノシル)、`R beta-D-glucopyranosiduronic acid` = 1-O-R
+    same("estradiol 3-glucuronide", "C[C@]12CC[C@H]3[C@@H](CCc4cc(O[C@@H]5O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]5O)ccc43)[C@@H]1CC[C@@H]2O");
+    same("phenyl beta-D-glucopyranosiduronic acid", "O=C(O)[C@H]1O[C@@H](Oc2ccccc2)[C@H](O)[C@@H](O)[C@@H]1O");
+    same("Methyl-beta-D-glucopyranosiduronic acid", "CO[C@@H]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O");
+}
