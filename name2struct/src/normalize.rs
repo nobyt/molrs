@@ -1863,6 +1863,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
         // テルペンの母体: `p-menthane` (= menthane), CAS の古い形 `2-pinene` (= pin-2-ene), `alpha-pinene`
         ("p-menth", "menth", false, false, ""),
+        ("spirostane", "spirostan", false, false, ""),
+        ("furostane", "furostan", false, false, ""),
         // 括弧のない `S(+)-`, `R(-)-` (語頭)
         ("s(+)-", "(S)-", false, true, ""),
         ("s(-)-", "(S)-", false, true, ""),
@@ -5681,7 +5683,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "spirost", "furost", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }

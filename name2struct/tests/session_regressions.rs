@@ -980,3 +980,12 @@ fn aporphine_and_diyl_esters() {
     same("Carbamic acid, dimethyl-, 1,2-phenylene ester", "CN(C)C(=O)OC1=CC=CC=C1OC(=O)N(C)C");
     same("1,4-phenylene bis(benzoate)", "O=C(OC1=CC=C(OC(=O)C2=CC=CC=C2)C=C1)C3=CC=CC=C3");
 }
+
+#[test]
+fn spirostan_furostan() {
+    // チゴゲニン, ジオスゲニン
+    same("(3beta,5alpha,25R)-spirostan-3-ol", "C[C@@H]1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC[C@@H]6[C@@]5(CC[C@@H](C6)O)C)C)C)OC1");
+    same("(3beta,25R)-spirost-5-en-3-ol", "C[C@@H]1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC=C6[C@@]5(CC[C@@H](C6)O)C)C)C)OC1");
+    same("furostan", "C[C@H]1[C@H]2[C@H](C[C@@H]3[C@@]2(CC[C@H]4[C@H]3CCC5[C@@]4(CCCC5)C)C)OC1CCC(C)C");
+    assert!(name2struct::parse("(25R)-5alpha-Spirostan-3-one").is_ok());
+}

@@ -481,6 +481,10 @@ pub static RINGS: &[RingDef] = &[
     steroid("androstane", "androstan", "androst", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@]4([C@H]3CC2)C", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12 19"),
     steroid("pregnane", "pregnan", "pregn", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("cholane", "cholan", "chol", "CCC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    // スピロスタン (16S,17R,20S,22R のスピロケタール; C25 と C5 は名前で決める)。環の O に番号はない
+    steroid("spirostan", "spirostan", "spirost", "CC1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C)OC1", "27 25 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21 - 26"),
+    // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
+    steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),
