@@ -869,3 +869,13 @@ fn flavonoid_ether_case() {
     same("Quercetin 3,7-Dimethyl Ether", "COC1=CC(O)=C2C(=O)C(OC)=C(OC2=C1)C1=CC(O)=C(O)C=C1");
     same("Allyl o-iso-propenyloxyphenyl ether", "C=CCOC1=CC=CC=C1OC(C)=C");
 }
+
+#[test]
+fn glued_pair_ketone_and_old_prefixes() {
+    same("[4-(Trifluoromethyl)phenyl](1H-indole-2-yl) ketone", "FC(F)(F)C1=CC=C(C=C1)C(=O)C1=CC2=CC=CC=C2N1");
+    same("4-(Azetidinomethyl)phenyl cyclopentyl ketone", "O=C(C1CCCC1)C1=CC=C(CN2CCC2)C=C1");
+    same("a,a-Difluoropropargyl alcohol", "OC(F)(F)C#C");
+    same("a,a,a-trifluorotoluene", "FC(F)(F)C1=CC=CC=C1");
+    same("3-Triisopropylsilanoxy-benzyl alcohol", "CC(C)[Si](OC1=CC=CC(CO)=C1)(C(C)C)C(C)C");
+    same("4-Fluorophenyl 1,5-naphtyridin-3-yl ketone", "FC1=CC=C(C=C1)C(=O)C1=CN=C2C=CC=NC2=C1");
+}

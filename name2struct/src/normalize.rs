@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = dot_salt_suffix(n);
+    n = glued_bracket_pair_class(n);
     n = glued_acid_amide(n);
     n = boronic_b_locant(n);
     n = cas_salt_word(n);
@@ -2180,6 +2181,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("arachidic acid", "icosanoic acid", false, false, ""),
         ("methoxylphenyl", "methoxyphenyl", false, false, ""),
         // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
+        ("a,a,a-", "alpha,alpha,alpha-", false, true, ""),
+        ("a,a-", "alpha,alpha-", false, true, ""),
         ("a-", "alpha-", false, true, ""),
         // `N-methylphosphoric triamide`: 接頭語の付いた 2 語の母体は 1 語に
         ("thiophosphoric triamide", "phosphorothioic-triamide", false, false, ""),
@@ -2250,6 +2253,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("naphtyridin", "naphthyridin", false, false, ""),
+        ("silanoxy", "silyloxy", false, false, ""),
         ("iso-propenyl", "isopropenyl", false, false, ""),
         ("thiodiglycolic acid", "2,2'-sulfanediyldiacetic acid", false, false, ""),
         ("thiodiglycolate", "2,2'-sulfanediyldiacetate", false, false, ""),
@@ -4418,6 +4423,41 @@ fn phosphorane(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// `[4-(trifluoromethyl)phenyl](1H-indol-2-yl) ketone`: 2 つの括弧の基を 1 語にした官能種類名 → 2 語
+fn glued_bracket_pair_class(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let class = t[sp + 1..].to_ascii_lowercase();
+    if !matches!(class.as_str(), "ketone" | "ether" | "sulfide" | "sulfone" | "sulfoxide") {
+        return n;
+    }
+    let w0 = t[..sp].rfind(' ').map_or(0, |k| k + 1);
+    let w = &t.as_bytes()[w0..sp];
+    if !matches!(w.first(), Some(b'(' | b'[')) || !matches!(w.last(), Some(b')' | b']')) {
+        return n;
+    }
+    let mut depth = 0i32;
+    let mut cut = None;
+    for (i, &c) in w.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 && i + 1 < w.len() {
+                    if cut.is_some() || !matches!(w[i + 1], b'(' | b'[') {
+                        return n;
+                    }
+                    cut = Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(c) = cut else { return n };
+    let k = w0 + c;
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
 }
 
 /// `...spiro[...]-4-one.hydrochloride`, `X.HCl`, `X.TFA`, `X.H2O`: 点でつないだ塩・付加物 → 語

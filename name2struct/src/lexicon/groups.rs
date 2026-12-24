@@ -259,6 +259,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["thiomorpholino"], "N1CCSCC1", Some("4 3 2 1 6 5"), sets::OLD, Retained),
     g(&["piperazino"], "N1CCNCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["pyrrolidino"], "N1CCCC1", Some("1 2 3 4 5"), sets::OLD, Retained),
+    g(&["azetidino"], "N1CCC1", Some("1 2 3 4"), sets::OLD, Retained),
+    g(&["hexamethyleneimino"], "N1CCCCCC1", Some("1 2 3 4 5 6 7"), sets::OLD, Retained),
     g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
     g(&["piperidino"], "N1CCCCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["phosphonato"], "P(=O)([O-])[O-]", None, ALL, Plain),
