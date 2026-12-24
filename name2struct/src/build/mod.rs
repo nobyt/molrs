@@ -4145,6 +4145,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
             || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.name == "morphinan")
             || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
+        // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
+        let is_epoxy = |p: &PrefixAst| matches!(p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
+        // (epoxy 以外の橋もあるときだけ。`2,3-epoxypropyl4-methoxyphenyl` を bridged benzene と読まない)
+        let i = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_)) && !is_epoxy(p)).unwrap_or(i);
         // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
         if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
@@ -5262,23 +5266,85 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
 /// ステロイドの環 (向きをそろえた並び: 隣り合う環は共有する辺を逆向きにたどる)。
 const STEROID_RINGS: [&[&str]; 4] = [&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17"]];
 
-/// エルゴリンの環 (同じ向きのそろえ方)。D 環 (5..10) と C 環 (5, 10, 11, 16, 3, 4)。
-const ERGOLINE_RINGS: [&[&str]; 2] = [&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]];
-
-fn is_ergoline(f: &Frag) -> bool {
-    [("5", "10"), ("3", "16"), ("11", "16"), ("5", "6"), ("10", "11")]
-        .iter()
-        .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
-        && f.find_label("6").is_some_and(|x| f.atoms[x].elem == "N")
-        && !is_steroid(f)
+/// ステロイド以外の環の面の系: 環 (隣り合う環は共有する辺を逆向きにたどる)、判定用の結合と N の位置、
+/// 面の基準の原子・その環外の環原子・基準の原子の H が β か。
+struct FaceSystem {
+    rings: &'static [&'static [&'static str]],
+    bonds: &'static [(&'static str, &'static str)],
+    nitrogens: &'static [&'static str],
+    ref_atom: &'static str,
+    /// 基準の原子の β / α の手 (None は H)
+    ref_up: Option<&'static str>,
+    ref_down: Option<&'static str>,
 }
 
-/// 環の面の基準の系 (ステロイドかエルゴリン)。
+const FACE_SYSTEMS: [FaceSystem; 5] = [
+    // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
+    FaceSystem {
+        rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
+        bonds: &[("5", "10"), ("3", "16"), ("11", "16"), ("5", "6"), ("10", "11")],
+        nitrogens: &["6"],
+        ref_atom: "5",
+        ref_up: None,
+        ref_down: Some("4"),
+    },
+    // ヨヒンバン: D 環 (3, 4, 21, 20, 15, 14), E 環, C 環。H-15 が α
+    FaceSystem {
+        rings: &[&["3", "4", "21", "20", "15", "14"], &["15", "20", "19", "18", "17", "16"], &["4", "3", "2", "7", "6", "5"]],
+        bonds: &[("3", "14"), ("15", "20"), ("2", "7"), ("3", "4"), ("20", "21")],
+        nitrogens: &["1", "4"],
+        ref_atom: "15",
+        ref_up: Some("16"),
+        ref_down: None,
+    },
+    // モルヒナン: C 環 (13, 5, 6, 7, 8, 14), B 環, D 環。C13 のエタンアミンの橋 (C15) が β
+    FaceSystem {
+        rings: &[&["13", "5", "6", "7", "8", "14"], &["13", "14", "9", "10", "11", "12"], &["9", "14", "13", "15", "16", "17"]],
+        bonds: &[("13", "5"), ("13", "15"), ("9", "17"), ("14", "9"), ("4", "12")],
+        nitrogens: &["17"],
+        ref_atom: "13",
+        ref_up: Some("15"),
+        ref_down: Some("12"),
+    },
+    // シンコナン: キヌクリジンの環 (8, 1, 2, 3, 4, 7)。C4 の C5 の橋を基準に (8α = キニーネの C8)
+    FaceSystem {
+        rings: &[&["8", "1", "2", "3", "4", "7"]],
+        bonds: &[("8", "9"), ("4", "7"), ("3", "10"), ("1", "8"), ("4", "5")],
+        nitrogens: &["1", "1'"],
+        ref_atom: "4",
+        ref_up: None,
+        ref_down: Some("5"),
+    },
+    // トロパン: ピペリジン環 (1..5, 8) とピロリジン環。C1 の C7 (2 炭素の橋) を基準に
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "8"], &["1", "7", "6", "5", "8"]],
+        bonds: &[("1", "2"), ("1", "7"), ("5", "6"), ("6", "7"), ("1", "8"), ("5", "8")],
+        nitrogens: &["8"],
+        ref_atom: "1",
+        ref_up: None,
+        ref_down: Some("7"),
+    },
+];
+
+fn face_system(f: &Frag) -> Option<&'static FaceSystem> {
+    if is_steroid(f) {
+        return None;
+    }
+    FACE_SYSTEMS.iter().find(|sys| {
+        sys.bonds.iter().all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
+            && sys.nitrogens.iter().all(|l| f.find_label(l).is_some_and(|x| f.atoms[x].elem == "N"))
+    })
+}
+
+fn is_ergoline(f: &Frag) -> bool {
+    face_system(f).is_some()
+}
+
+/// 環の面の基準の系 (ステロイドか FACE_SYSTEMS)。
 fn face_rings(f: &Frag) -> &'static [&'static [&'static str]] {
-    if is_ergoline(f) {
-        &ERGOLINE_RINGS
-    } else {
-        &STEROID_RINGS
+    match face_system(f) {
+        Some(sys) => sys.rings,
+        None => &STEROID_RINGS,
     }
 }
 
@@ -5321,14 +5387,20 @@ fn steroid_beta_cw(f: &Frag) -> Option<bool> {
     })
 }
 
-/// エルゴリンの `[p, q, β, α]` の手: 母体に固定された C5 の H が β (天然の 5R,10R)。
+/// FACE_SYSTEMS の `[p, q, β, α]` の手: 母体に固定された基準の原子の H の向きから決める。
 fn ergoline_beta_cw(f: &Frag) -> Option<bool> {
-    let c5 = f.find_label("5")?;
-    let (p, q) = steroid_ring_nbrs(f, c5)?;
-    let c4 = f.find_label("4").filter(|&x| f.bond_index(c5, x).is_some())?;
-    let want = [Some(p), Some(q), Some(frag::SLOT_H), Some(c4)];
+    let sys = face_system(f)?;
+    let c = f.find_label(sys.ref_atom)?;
+    let (p, q) = steroid_ring_nbrs(f, c)?;
+    let hand = |l: Option<&str>| -> Option<usize> {
+        match l {
+            None => Some(frag::SLOT_H),
+            Some(l) => f.find_label(l).filter(|&x| f.bond_index(c, x).is_some()),
+        }
+    };
+    let want = [Some(p), Some(q), Some(hand(sys.ref_up)?), Some(hand(sys.ref_down)?)];
     f.stereo.iter().find_map(|d| match d {
-        StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c5 => {
+        StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c => {
             let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;
             let inv = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).filter(|&(i, j)| idx[i] > idx[j]).count();
             Some(*cw ^ (inv % 2 == 1))

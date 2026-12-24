@@ -162,8 +162,11 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = greek_carbinol_stereo(n);
+    n = hyphenated_face_locant(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
+    n = pubchem_yohimban(n);
     n = ene_before_yne(n);
     n = symmetric_ester_locants(n);
     n = glued_bracket_pair_class(n);
@@ -2256,6 +2259,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("alpha)", "alpha)", false, false, ""),
+        ("beta)", "beta)", false, false, ""),
         ("diselenobis", "diselanediylbis", false, false, ""),
         ("selenobis", "selanediylbis", false, false, ""),
         ("lambda*2*", "lambda2", false, false, ""),
@@ -4468,6 +4473,25 @@ fn symmetric_ester_locants(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(dash + 1..t.len())])
 }
 
+/// PubChem のヨヒンバン (mancude, 別の番号): `...-dodecahydroyohimban`, `decahydro-1H-yohimban`, `2H-yohimban-13-ium`
+/// → `yohimban-pc`。`16,17-didehydroyohimban` (CAS の飽和の母体) はそのまま
+fn pubchem_yohimban(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("yohimban") else { return n };
+    if lo[k..].starts_with("yohimban-pc") {
+        return n;
+    }
+    let before = &lo[..k];
+    let hydro = before.ends_with("hydro") && !before.ends_with("dehydro");
+    let ind_h = before.ends_with("h-") && before[..before.len() - 2].ends_with(|c: char| c.is_ascii_digit());
+    if !hydro && !ind_h {
+        return n;
+    }
+    let e = k + "yohimban".len();
+    assemble(&n, &[Piece::Src(0..e), Piece::Lit("-pc", e), Piece::Src(e..t.len())])
+}
+
 /// `hexa-1,5-diene-3-yne`: yne の前の ene の e の残り → `hexa-1,5-dien-3-yne`
 fn ene_before_yne(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -4543,6 +4567,65 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     let Some(c) = cut else { return n };
     let k = w0 + c;
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+/// アルカロイドの母体の名前の `3-alpha-(4-chlorophenyl)tropane`, `2-beta-carbomethoxy`: ロカントと面の記述子の間の
+/// ハイフンを除く (`3alpha-(4-chlorophenyl)`)。母体が面の系のときだけ
+fn hyphenated_face_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !["tropan", "morphinan", "cinchonan", "ergolin", "yohimban"].iter().any(|p| lo.contains(p)) {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for (k, _) in lo.match_indices('-') {
+        if k == 0 || !b[k - 1].is_ascii_digit() || k >= 2 && b[k - 2].is_ascii_alphabetic() {
+            continue;
+        }
+        let Some(g) = ["alpha-", "beta-"].iter().find(|g| lo[k + 1..].starts_with(**g)) else { continue };
+        // `alpha-` の後は基の名前 (文字か括弧)
+        if !lo[k + 1 + g.len()..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '(' || c == '[') {
+            continue;
+        }
+        pieces.push(Piece::Src(last..k));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の `[5alpha,7alpha(R)]-`, `(5-alpha,7-alpha(R))-`: 7α の置換基の α 炭素 (`7-methanol` の C) の R/S
+/// → `(5alpha,7alpha,alphaR)-`
+fn greek_carbinol_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for pat in ["alpha(r)", "alpha(s)", "beta(r)", "beta(s)"] {
+        let Some(k) = lo.find(pat) else { continue };
+        // 前は数字 (`7alpha(R)`, `7-alpha(R)`)
+        let pre = lo[..k].trim_end_matches('-');
+        if !pre.ends_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let g = &pat[..pat.len() - 3];
+        let e = k + pat.len();
+        let cip = t[e - 2..e - 1].to_ascii_uppercase();
+        let lit = format!("{g},alpha{cip}");
+        let mut pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k)];
+        // 外側の角括弧 `[5alpha,...]-` は丸括弧に
+        let open = lo[..k].rfind('[').filter(|&o| !lo[o..k].contains(']') && lo[e..].starts_with("]"));
+        if let Some(o) = open {
+            pieces = vec![Piece::Src(0..o), Piece::Lit("(", o), Piece::Src(o + 1..k), Piece::Lit(&lit, k), Piece::Lit(")", e), Piece::Src(e + 1..t.len())];
+            return greek_carbinol_stereo(assemble(&n, &pieces));
+        }
+        pieces.push(Piece::Src(e..t.len()));
+        return greek_carbinol_stereo(assemble(&n, &pieces));
+    }
+    n
 }
 
 /// `...spiro[...]-4-one.hydrochloride`, `X.HCl`, `X.TFA`, `X.H2O`: 点でつないだ塩・付加物 → 語
@@ -5498,7 +5581,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -5593,7 +5676,7 @@ fn stereo_block(x: &str) -> bool {
         && inner.split(',').all(|it| {
             let it = it.trim_start_matches(|c: char| c.is_ascii_digit());
             let it = it.trim_start_matches('\'');
-            matches!(it, "R" | "S" | "E" | "Z" | "R*" | "S*" | "RS" | "SR" | "alpha" | "beta" | "xi")
+            matches!(it, "R" | "S" | "E" | "Z" | "R*" | "S*" | "RS" | "SR" | "alpha" | "beta" | "xi" | "alphaR" | "alphaS")
         })
 }
 

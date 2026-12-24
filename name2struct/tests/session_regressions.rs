@@ -912,3 +912,46 @@ fn ergoline_retained_with_faces() {
     same("6-methylergoline-8beta-carboxylic acid", "CN1C[C@@H](C[C@H]2[C@H]1CC1=CNC3=CC=CC2=C13)C(O)=O");
     same("Ergoline-1-methanol, 6,8-dimethyl-, (8-beta)-", "C[C@@H]1C[C@H]2[C@@H](CC3=CN(C4=CC=CC2=C34)CO)N(C1)C");
 }
+
+#[test]
+fn yohimban_cas_and_pubchem() {
+    // CAS: 飽和の母体 (3α,15α,20β) と α/β の面
+    same("Yohimban-17-ol, (17beta)-", "C1C[C@H]2CN3CCC4=C([C@@H]3C[C@@H]2C[C@@H]1O)NC5=CC=CC=C45");
+    same("Yohimban-17-ol, 16-(chloromethyl)-, (16alpha,17alpha)-", "C1C[C@@H]([C@@H]([C@@H]2[C@@H]1CN3CCC4=C([C@@H]3C2)NC5=CC=CC=C45)CCl)O");
+    // PubChem: mancude の母体と別の番号
+    same("1,3,11,12,14,15,16,17,18,19,20,21-Dodecahydroyohimban-19-carboxylic acid", "C1CC2CN3CCC4=C(C3CC2C(C1)C(=O)O)NC5=CC=CC=C45");
+    same("1,3,11,12,14,17,18,19,20,21-Decahydroyohimban", "C1CC=C2CN3CCC4=C(C3CC2C1)NC5=CC=CC=C45");
+}
+
+#[test]
+fn morphinan_faces() {
+    // モルヒネ
+    same("(5alpha,6alpha)-7,8-didehydro-4,5-epoxy-17-methylmorphinan-3,6-diol", "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O");
+}
+
+#[test]
+fn ethenomorphinan_epoxy_and_carbinol_stereo() {
+    same("(5Alpha)-7,8-didehydro-4,5-epoxy-3-methoxy-17-methylmorphinan-14-ol", "C1=CC(=C2C=3[C@@]45[C@H](CC=C[C@]4([C@@H](CC13)N(CC5)C)O)O2)OC");
+    // 7α の基の α 炭素の R/S (`7alpha(R)`)
+    let r = name2struct::parse("6,14-Ethenomorphinan-7-methanol, 3,6-dimethoxy-alpha,17-dimethyl-4,5-epoxy-alpha-propyl-, (5-alpha,7-alpha(R))-");
+    assert!(r.is_ok());
+    same("2,3-Epoxypropyl4-methoxyphenyl ether", "COC1=CC(=C(C=C1)OC2=C(C=C(C=C2)OC)CC3CO3)CC4CO4");
+}
+
+#[test]
+fn cinchonan_retained_parent() {
+    // キニジン (9S) とキニーネ (8alpha,9R)
+    same("(9S)-6'-methoxycinchonan-9-ol", "COC1=CC2=C(C=CN=C2C=C1)[C@@H]([C@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("(8alpha,9R)-6'-methoxycinchonan-9-ol", "COC1=CC2=C(C=CN=C2C=C1)[C@H]([C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    // 母体の直前の記述子
+    assert!(name2struct::parse("(9R)-6'-Methoxy-8alpha-cinchonan-9-yl 2,2-dimethylpropanoate").is_ok());
+}
+
+#[test]
+fn tropane_faces() {
+    // コカイン (2β, 3β)
+    same("methyl 3beta-(benzoyloxy)tropane-2beta-carboxylate", "CN1[C@H]2CC[C@@H]1[C@H]([C@H](C2)OC(=O)C3=CC=CC=C3)C(=O)OC");
+    // `3-alpha-` (ハイフンつき), nortropane
+    assert!(name2struct::parse("3-alpha-(4-Methylphenyl)-2-beta-(3,4-dimethoxyphenyl)tropane").is_ok());
+    same("3-phenylnortropane", "[C@H]12CC(C[C@H](CC1)N2)C1=CC=CC=C1");
+}
