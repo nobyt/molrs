@@ -32,6 +32,8 @@ pub struct BAtom {
     pub scope: u32,
     /// 名前空間ごとの通し番号 (LocantLabel 用)。
     pub scope_id: u32,
+    /// 水素を補わない (PubChem の元素名の母体 `dihexoxytin` = `[Sn](OR)OR`)。
+    pub bare: bool,
 }
 
 impl BAtom {
@@ -50,6 +52,7 @@ impl BAtom {
             alias: String::new(),
             scope: 0,
             scope_id: 0,
+            bare: false,
         }
     }
 }
@@ -688,7 +691,7 @@ impl Frag {
                 None => {
                     let vals = valences(&a.elem, a.charge);
                     // 金属 (`cyclohexylmercury`) には水素を補わない
-                    if vals.is_empty() || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
+                    if vals.is_empty() || a.bare || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

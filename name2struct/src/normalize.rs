@@ -928,8 +928,32 @@ fn metal_parent_halide(n: Normalized) -> Normalized {
     let mut it = lo.splitn(3, ' ');
     let (Some(w), Some(cls)) = (it.next(), it.next()) else { return n };
     let metal = ["aluminum", "aluminium", "gallium", "indium", "thallium"].iter().find(|m| w.ends_with(*m) && w.len() > m.len());
+    // `phenylmercury chloride`, `trimethyltin chloride`, `2-ethoxyethylthiomercury chloride`, `phenylmercury acetate`:
+    // PubChem は共有結合 (`C[Hg]Cl`, `CC(=O)O[Hg]c1ccccc1`)。`chloro(phenyl)mercury` にする
     if metal.is_none() {
-        return n;
+        let Some(m) = ["mercury", "tin", "lead"].iter().find(|m| w.ends_with(*m)) else { return n };
+        let head = &w[..w.len() - m.len()];
+        if !(head.ends_with("yl") || head.ends_with("yl)") || head.ends_with("yl]") || head.ends_with("ylthio")) {
+            return n;
+        }
+        let x = match cls {
+            "chloride" => "chloro",
+            "dichloride" => "dichloro",
+            "trichloride" => "trichloro",
+            "bromide" => "bromo",
+            "dibromide" => "dibromo",
+            "iodide" => "iodo",
+            "fluoride" => "fluoro",
+            "acetate" => "(acetyloxy)",
+            _ => return n,
+        };
+        if cls != "chloride" && cls != "bromide" && cls != "iodide" && *m != "tin" && cls != "acetate" {
+            return n;
+        }
+        let rest = w.len() + 1 + cls.len();
+        let lit = format!("{x}(");
+        let pieces = [Piece::Lit(&lit, 0), Piece::Src(0..head.len()), Piece::Lit(")", head.len()), Piece::Src(head.len()..w.len()), Piece::Src(rest..t.len())];
+        return assemble(&n, &pieces);
     }
     let (mult, x) = match cls {
         "chloride" => ("", "chloro"),

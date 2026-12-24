@@ -2363,6 +2363,9 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
+            if def.name == "tin" {
+                f.atoms[0].bare = true;
+            }
             // phosphinic acid など: P(=O)(OH) の P は 5 価
             if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || def.name == "hypophosphorous acid") && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
                 f.atoms[0].lambda = Some(5);

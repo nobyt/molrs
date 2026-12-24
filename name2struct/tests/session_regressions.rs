@@ -599,3 +599,12 @@ fn glued_molarity_tail() {
 fn overcounted_indicated_hydrogen_with_hydro() {
     same("N-(5,5-dioxohexahydro-2H-5lambda6-thieno[3,4-d][1,3]thiazol-2-yliden)propanamide", "C(CC)(=O)N=C1SC2C(N1)CS(C2)(=O)=O");
 }
+
+#[test]
+fn covalent_organometal_halides_and_bare_tin() {
+    same("phenylmercury chloride", "C1=CC=C(C=C1)[Hg]Cl");
+    same("phenylmercury acetate", "CC(=O)O[Hg]C1=CC=CC=C1");
+    same("trimethyltin chloride", "C[Sn](C)(C)Cl");
+    same("dibutyltin dichloride", "CCCC[Sn](CCCC)(Cl)Cl");
+    same("Dihexoxytin", "CCCCCCO[Sn]OCCCCCC");
+}

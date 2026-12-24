@@ -190,6 +190,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("indium", "indium", "[In]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("thallium", "thallium", "[Tl]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("lead", "lead", "[Pb]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("tin", "tin", "[Sn]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("bismuth", "bismuth", "[Bi]", "-", ALL) },
     // `butyllithium`, `methylmagnesium bromide`, CAS `Lithium, (2-methyl-1-propenyl)-`: 組み立てた後で
     // イオンに分ける ([Li+] と炭素アニオン。PubChem と同じ)
