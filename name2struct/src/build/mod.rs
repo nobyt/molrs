@@ -3881,7 +3881,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     };
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.labels.contains("O4'"))
+    // (テルペンの `2-pinanol`, `3-pinanone` は CAS の前置のロカント)
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || d.labels.contains("O4'"))
         && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
             || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
             || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))
@@ -4126,9 +4127,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
         let is_epoxy = |p: &PrefixAst| matches!(p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
         // (epoxy 以外の橋もあるときだけ。`2,3-epoxypropyl4-methoxyphenyl` を bridged benzene と読まない)
-        let i = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_)) && !is_epoxy(p)).unwrap_or(i);
+        // hydro で橋頭を飽和するとき (`3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran`) も epoxy は分離できる
+        let hydro = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro));
+        let i = s.prefixes.iter().position(|p| matches!(p.body, PrefixBody::Bridge(_)) && !is_epoxy(p)).unwrap_or(if hydro { s.prefixes.len() } else { i });
         // (`4,7-methano-1H-indene`: 指示水素は母体の一部)
-        if !detachable && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
+        if !detachable && i < s.prefixes.len() && s.prefixes[i + 1..].iter().any(|p| !matches!(p.body, PrefixBody::Bridge(_) | PrefixBody::IndicatedH)) {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }

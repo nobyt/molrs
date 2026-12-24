@@ -529,7 +529,15 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("resorcinol", "resorcinol", "Oc1cc(O)ccc1", "- 1 2 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydroquinone", "hydroquinone", "Oc1ccc(O)cc1", "- 1 2 3 4 - 5 6", sets::NOT_PIN) },
     // bornane = 1,7,7-trimethylbicyclo[2.2.1]heptane (C10 は 1 位の、C8・C9 は 7 位のメチル)
-    r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL),
+    // ピナン (2,6,6-トリメチルビシクロ[3.1.1]ヘプタン; C10 は C2 の, C8/C9 は C6 のメチル)
+    RingDef { unsat_stem: Some("pin"), ..r("pinane", "pinan", "C12C(C)CCC(C1)C2(C)C", "1 2 10 3 4 5 7 6 8 9", sets::TRADITIONAL) },
+    // ノルピナン (ビシクロ[3.1.1]ヘプタン)
+    RingDef { unsat_stem: Some("norpin"), ..r("norpinane", "norpinan", "C12CCCC(C1)C2", "1 2 3 4 5 7 6", sets::TRADITIONAL) },
+    // カラン (3,7,7-トリメチルビシクロ[4.1.0]ヘプタン)
+    RingDef { unsat_stem: Some("car"), ..r("carane", "caran", "C12CC(C)CCC1C2(C)C", "1 2 3 10 4 5 6 7 8 9", sets::TRADITIONAL) },
+    // p-メンタン (1-メチル-4-イソプロピルシクロヘキサン; C7 は C1 の, C8 (C9, C10) は C4 の基)
+    RingDef { unsat_stem: Some("menth"), ..r("menthane", "menthan", "C1(C)CCC(CC1)C(C)C", "1 7 2 3 4 5 6 8 9 10", sets::TRADITIONAL) },
+    RingDef { unsat_stem: Some("born"), ..r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL) },
     // tropane = 8-methyl-8-azabicyclo[3.2.1]octane
     r("tropane", "tropan", "[C@H]12CCC[C@H](CC1)N2C", "1 2 3 4 5 6 7 8 -", sets::TRADITIONAL),
     r("nortropane", "nortropan", "[C@H]12CCC[C@H](CC1)N2", "1 2 3 4 5 6 7 8", sets::TRADITIONAL),

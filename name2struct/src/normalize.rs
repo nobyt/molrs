@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
+    n = bare_pinanediol(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -1856,6 +1857,15 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
+        // テルペンの母体: `p-menthane` (= menthane), CAS の古い形 `2-pinene` (= pin-2-ene), `alpha-pinene`
+        ("p-menth", "menth", false, false, ""),
+        ("alpha-pinene", "pin-2-ene", false, false, ""),
+        ("beta-pinene", "pin-2(10)-ene", false, false, ""),
+        ("2(10)-pinene", "pin-2(10)-ene", false, false, ""),
+        ("2-pinene", "pin-2-ene", false, false, ""),
+        ("3-carene", "car-3-ene", false, false, ""),
+        ("2-carene", "car-2-ene", false, false, ""),
+        ("2-bornene", "born-2-ene", false, false, ""),
         ("siloxy", "silyloxy", true, false, ""),
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
@@ -4567,6 +4577,19 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     let Some(c) = cut else { return n };
     let k = w0 + c;
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+/// ロカントのない `pinanediol` (ボロン酸のエステルの (+)-pinanediol) は pinane-2,3-diol
+fn bare_pinanediol(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(k) = lo.find("pinanediol") else { return n };
+    // (`2,3-pinanediol` はそのまま。立体の部分 `(1S,...)-` の後は置き換える)
+    let b = lo.as_bytes();
+    if k > 0 && (b[k - 1].is_ascii_lowercase() || b[k - 1] == b'-' && !(k >= 2 && b[k - 2] == b')')) {
+        return n;
+    }
+    let e = k + "pinanediol".len();
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit("pinane-2,3-diol", k), Piece::Src(e..n.text.len())])
 }
 
 /// アルカロイドの母体の名前の `3-alpha-(4-chlorophenyl)tropane`, `2-beta-carbomethoxy`: ロカントと面の記述子の間の

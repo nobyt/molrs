@@ -955,3 +955,15 @@ fn tropane_faces() {
     assert!(name2struct::parse("3-alpha-(4-Methylphenyl)-2-beta-(3,4-dimethoxyphenyl)tropane").is_ok());
     same("3-phenylnortropane", "[C@H]12CC(C[C@H](CC1)N2)C1=CC=CC=C1");
 }
+
+#[test]
+fn terpene_parents() {
+    same("pin-2-ene", "CC1=CCC2CC1C2(C)C");
+    same("beta-pinene", "C=C1CCC2CC1C2(C)C");
+    same("car-3-ene", "CC1=CCC2C(C1)C2(C)C");
+    same("p-menth-1-en-8-ol", "CC1=CCC(CC1)C(C)(C)O");
+    same("2-Pinanol", "CC1(O)CCC2CC1C2(C)C");
+    same("6,6-dimethylnorpinan-2-one", "CC1(C)C2CCC(=O)C1C2");
+    same("Pinanediol", "CC1(O)C(O)CC2CC1C2(C)C");
+    same("(3R,4S)-6-acetyl-3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran", "CC(=O)C1=CC2=C(C=C1)OC([C@H]3[C@H]2O3)(C)C");
+}
