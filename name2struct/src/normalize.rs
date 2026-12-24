@@ -169,6 +169,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = phenylene_ester(n);
     n = olide_lactone(n);
     n = ent_to_parent(n);
+    n = ent_glue(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -1097,12 +1098,18 @@ fn hyphen_glycerol(n: Normalized) -> Normalized {
     n
 }
 
+/// ステロイドと同じ扱いの骨格の母体 (テルペノイド)。語幹の部分一致で見る
+const TERPENE_STEMS: &[&str] = &[
+    "abiet", "podocarp", "pimar", "labd", "drim", "eudesm", "eremophil", "germacr", "guaian", "guai-", "guaia-", "cycloart", "cucurbit", "trichothec", "lanost", "dammar", "kaur", "olean",
+    "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost",
+];
+
 /// ステロイド・モルフィナンなどの CAS・PubChem `4,5-alpha-epoxy`, `17-beta-hydroxy`, `5-alpha-pregnan`,
 /// `16-alpha-YL` → `4,5alpha-epoxy`, `17beta-hydroxy` (環の立体の位置)。`1-alpha-carboxybenzyl` (α 炭素) は残す
 fn hyphen_greek_locant(n: Normalized) -> Normalized {
     const STEMS: &[&str] = &["morphinan", "pregn", "androst", "cholest", "estra", "estr-", "ergolin", "olean", "lupan", "lup-", "ursan", "urs-", "gonan", "cardanolide", "card-", "spirost", "furost", "bufa", "yohimban", "stigmast", "ergost", "campest", "lanost", "cholan", "chol-", "kauran", "gibban", "abietan", "labdan"];
     let lo = n.text.to_ascii_lowercase();
-    if !STEMS.iter().any(|s| lo.contains(s)) {
+    if !STEMS.iter().chain(TERPENE_STEMS).any(|s| lo.contains(s)) {
         return n;
     }
     let b = lo.as_bytes();
@@ -4639,6 +4646,8 @@ fn olide_lactone(n: Normalized) -> Normalized {
     };
     let (prefix, one) = match parts.as_slice() {
         [a, b] if num(a) && face(b) => (format!("{},{}-epoxy-", &t[j + 1 + a.len() + 1..i], a), a.to_string()),
+        // 逆順 (`eremophil-7(11)-en-8beta,12-olide`): 面の記述子の付いた方が O の炭素、番号だけの方がカルボニル
+        [a, b] if num(b) && face(a) && !num(a) => (format!("{},{}-epoxy-", &t[j + 1..j + 1 + a.len()], b), b.to_string()),
         [a] if num(a) && lc[..j].ends_with('n') => (format!("1,{a}-epoxy-"), "1".to_string()),
         _ => return n,
     };
@@ -4669,6 +4678,29 @@ fn olide_lactone(n: Normalized) -> Normalized {
     };
     let suffix = format!("{one}-one");
     let pieces = [Piece::Src(0..ins), Piece::Lit(&prefix, ins), Piece::Src(ins..j + 1), Piece::Lit(&suffix, j + 1), Piece::Src(e..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// `ent-3beta-hydroxypimar-8(14)-ene`, `7-oxo-ent-abieta-8,11,13-triene`: 鏡像の母体。`ent-` を母体の語幹の直前に
+/// 寄せて `entpimar` とし、parser が鏡像の母体として読む (kaurane は CAS の母体が ent なので ent_to_parent で済む)
+fn ent_glue(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &[
+        "isopimar", "pimar", "abiet", "podocarp", "labd", "drim", "eudesm", "eremophil", "germacr", "cycloart", "cucurbit", "trichothec", "olean", "urs", "lup", "hop",
+        "lanost", "dammar",
+    ];
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = lc.as_bytes();
+    let Some(i) = (0..lc.len()).find(|&k| lc[k..].starts_with("ent-") && (k == 0 || !b[k - 1].is_ascii_alphabetic())) else { return n };
+    let rest = &lc[i + 4..];
+    // 語幹の最初の出現 (語の途中の `labd` などは前が英字でも置換基の後ろなので可)
+    let Some((off, _)) = STEMS.iter().filter_map(|st| rest.find(st).map(|o| (o, st))).min_by_key(|x| x.0) else { return n };
+    // 間に空白 (別の語) があれば対象外
+    if rest[..off].contains(' ') {
+        return n;
+    }
+    let at = i + 4 + off;
+    let pieces = [Piece::Src(0..i), Piece::Src(i + 4..at), Piece::Lit("ent", at), Piece::Src(at..t.len())];
     assemble(&n, &pieces)
 }
 
@@ -6352,7 +6384,7 @@ fn steroid_ether_word(n: Normalized) -> Normalized {
     let Some(sp) = body.rfind(' ') else { return n };
     let (base, word) = (&body[..sp], &body[sp + 1..]);
     let lc = base.to_ascii_lowercase();
-    if base.contains(' ') || !["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
+    if base.contains(' ') || !["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().chain(TERPENE_STEMS).any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
         return n;
     }
     let (loc, alkyl) = match word.split_once('-') {
@@ -7950,7 +7982,7 @@ fn primed_ester_word(n: Normalized) -> Normalized {
     let lc = base.to_ascii_lowercase();
     let nucleoside = ["uridine", "thymidine", "cytidine", "adenosine", "guanosine", "inosine", "xanthosine"].iter().any(|x| lc.ends_with(x));
     // ステロイド (系統名にした慣用名を含む): ' のないロカントも O の位置
-    let steroid = ["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
+    let steroid = ["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().chain(TERPENE_STEMS).any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
     // ロカント
     let b = word.as_bytes();
     let mut q = 0;
@@ -8044,7 +8076,13 @@ fn primed_ester_word(n: Normalized) -> Normalized {
         _ => "tetra",
     };
     let pre = format!("{}-{mult_s}{yl}-", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
-    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    // 全体の立体 `(3beta,17beta)-Androst-5-ene-3,17-diol` はその後ろに入れる
+    let st = if base.starts_with('(') {
+        base.find(")-").filter(|&c| base[1..c].chars().all(|ch| ch.is_ascii_alphanumeric() || ",'*".contains(ch))).map_or(0, |c| c + 2)
+    } else {
+        0
+    };
+    let pieces = [Piece::Src(0..st), Piece::Lit(&pre, st), Piece::Src(st..sp)];
     assemble(&n, &pieces)
 }
 

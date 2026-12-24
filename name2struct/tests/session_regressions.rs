@@ -1079,3 +1079,16 @@ fn sesquiterpene_parents() {
     same("3alpha,7alpha,15-trihydroxy-12,13-epoxytrichothec-9-en-8-one", "CC1=C[C@@H]2[C@]([C@@H](C1=O)O)([C@]3(C[C@H]([C@H]([C@@]34CO4)O2)O)C)CO");
     same("eremophila-1(10),11-dien-9-one", "C[C@H]1CCC=C2[C@@]1(C[C@@H](CC2=O)C(=C)C)C");
 }
+
+#[test]
+fn ent_terpene_and_cas_ester_words() {
+    // ent- は母体の鏡像 (α/β は鏡像の骨格の面で読む)
+    same("ent-abietane", "CC(C)[C@@H]1CC[C@@H]2[C@@H](C1)CC[C@H]1[C@]2(CCC[C@@]1(C)C)C");
+    // 逆順の olide (面の記述子の付いた方が O の炭素)
+    same("eremophil-7(11)-en-8beta,12-olide", "C[C@H]1CCC[C@H]2[C@]1(C)CC1=C(C(OC1C2)=O)C");
+    // CAS の `diol, 17-acetate, (3beta,17beta)-`: O-アシルは全体の立体の後ろ
+    same("Androst-5-ene-3,17-diol, 17-acetate, (3beta,17beta)-", "C[C@@]12[C@H](CC[C@H]1[C@@H]1CC=C3C[C@H](CC[C@@]3([C@H]1CC2)C)O)OC(C)=O");
+    same("Trichothec-9-ene-3,4,15-triol, 12,13-epoxy-, 4-acetate, (3alpha,4beta)-", "C1[C@@]2([C@H]3[C@@H]([C@H]([C@]2(C)[C@@]2(CO)CCC(C)=C[C@H]2O3)OC(C)=O)O)O1");
+    // guaiacol はテルペンではない
+    same("Guaiacol, 2-methylpropyl ether", "CC(C)COc1ccccc1OC");
+}

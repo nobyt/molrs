@@ -2395,6 +2395,14 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
+            // `ent-pimarane` (normalize で `entpimar...`): 母体の空間配置を鏡像にする。α/β は鏡像の骨格の面で読む
+            if s.parent.spelling == Some("ent") {
+                for d in f.stereo.iter_mut() {
+                    if let StereoDescriptor::Spatial { cw, .. } = d {
+                        *cw = !*cw;
+                    }
+                }
+            }
             if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony") {
                 f.atoms[0].bare = true;
             }
@@ -3887,7 +3895,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
     // (テルペンの `2-pinanol`, `3-pinanone` は CAS の前置のロカント)
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane" | "guaiane" | "germacrane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
         && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
             || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
             || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))

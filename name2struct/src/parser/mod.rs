@@ -1410,6 +1410,21 @@ impl<'a> Parser<'a> {
                 let pe = p + def.stem.len();
                 out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
             }
+            // `entpimar-8(14)-ene` (normalize が `ent-` を母体の前に寄せたもの): 鏡像の母体
+            if def.unsat_stem.is_some() && def.smiles.contains('@') && self.lx.at(p, "ent") {
+                let q = p + 3;
+                if self.lx.at(q, def.stem) {
+                    let pe = q + def.stem.len();
+                    out.push((mk(ParentKind::Ring(def), vec![], vec![], Some("ent"), pe), pe, false));
+                }
+                if let Some(u) = def.unsat_stem.filter(|u| self.lx.at(q, u)) {
+                    for (unsat, q2) in self.chain_tail(q + u.len(), end) {
+                        if !unsat.is_empty() {
+                            out.push((mk(ParentKind::Ring(def), vec![], unsat, Some("ent"), q2), q2, false));
+                        }
+                    }
+                }
+            }
             // `androst-4-ene-3,17-dione`, `pregna-1,4-diene`, `cholest-5-en-3-ol`
             if let Some(u) = def.unsat_stem {
                 if self.lx.at(p, u) {
