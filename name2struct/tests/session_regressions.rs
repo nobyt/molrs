@@ -1191,4 +1191,6 @@ fn chemdiv_oline_and_hydro() {
     same("2H-benzo[3,4-d]1,3-dioxolen-5-ylmethanol", "OCc1ccc2OCOc2c1");
     same("5-(2-oxobenzo[d]azolin-3-ylidene)-2-phenyl-1,3-thiazolin-4-one", "O=C1Nc2ccccc2C1=C1SC(=NC1=O)c1ccccc1");
     same("1-(4-Nitrophenyl)-5-phenylhydropyrazin-2-one", "O=c1cnc(cn1-c1ccc(cc1)[N+](=O)[O-])-c1ccccc1");
+    // カタログ式の `5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)`: 角括弧の後の括弧の環の基
+    same("N-{5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)}acetamide", "CC(=O)Nc1ncc(Cc2ccccc2Cl)s1");
 }

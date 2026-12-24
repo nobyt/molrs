@@ -665,7 +665,8 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut last = 0;
     for i in 1..b.len() {
-        if b[i] != b'(' || !(b[i - 1].is_ascii_lowercase() || b[i - 1] == b')') {
+        // `5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)`: 前が角括弧でも
+        if b[i] != b'(' || !(b[i - 1].is_ascii_lowercase() || matches!(b[i - 1], b')' | b']' | b'}')) {
             continue;
         }
         // `bis(5-phenyl-1H-1,2,4-triazol-3-yl)`: 倍数の括弧
