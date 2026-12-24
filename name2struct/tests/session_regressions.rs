@@ -899,3 +899,9 @@ fn acetoxy_locants_diseleno_and_ring_thioate() {
     same("Pyridine, 2,2'-diselenobis[5-methyl-", "CC1=CN=C(C=C1)[Se][Se]C1=NC=C(C)C=C1");
     same("S-Propyl 4'-pentyl[1,1'-biphenyl]-4-carbothioate", "CCCCCC1=CC=C(C=C1)C1=CC=C(C=C1)C(=O)SCCC");
 }
+
+#[test]
+fn ene_before_yne_elision() {
+    same("Hexa-1,5-diene-3-yne, 2,5-dimethyl-", "CC(=C)C#CC(C)=C");
+    same("Dec-5-ene-3,7-diyne-1,9-diol", "CC(O)C#CC=CC#CCCO");
+}

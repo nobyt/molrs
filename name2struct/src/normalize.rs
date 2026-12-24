@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
+    n = ene_before_yne(n);
     n = symmetric_ester_locants(n);
     n = glued_bracket_pair_class(n);
     n = glued_acid_amide(n);
@@ -4465,6 +4466,30 @@ fn symmetric_ester_locants(n: Normalized) -> Normalized {
         return n;
     }
     assemble(&n, &[Piece::Src(dash + 1..t.len())])
+}
+
+/// `hexa-1,5-diene-3-yne`: yne の前の ene の e の残り → `hexa-1,5-dien-3-yne`
+fn ene_before_yne(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices("ene-") {
+        let mut j = k + 4;
+        if !b.get(j).is_some_and(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') {
+            continue;
+        }
+        let r = &lo[j + 1..];
+        if ["yn", "diyn", "triyn", "tetrayn"].iter().any(|y| r.starts_with(y)) {
+            return ene_before_yne(assemble(&n, &[Piece::Src(0..k + 2), Piece::Src(k + 3..t.len())]));
+        }
+    }
+    n
 }
 
 /// `piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester` → `... acid 1-tert-butyl 4-methyl ester`
