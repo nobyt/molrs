@@ -489,6 +489,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { default_h: None, ..r("bufadienolide", "bufadienolid", "O=C5OC=C(C=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 24 - 21 20 22 23 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
     // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
     steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
+    // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)
+    steroid("lanostane", "lanostan", "lanost", "C[C@H](CCCC(C)C)[C@H]1CC[C@]2(C)[C@@]1(CC[C@H]3[C@H]2CC[C@@H]4[C@@]3(CCCC4(C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 30 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18"),
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),

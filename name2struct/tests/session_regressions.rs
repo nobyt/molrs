@@ -998,3 +998,11 @@ fn cardenolide_bufadienolide() {
     same("3beta,14-dihydroxy-5beta-bufa-20,22-dienolide", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=COC(=O)C=C5)O)C)O");
     assert!(name2struct::parse("Hydroxycardenolide").is_err());
 }
+
+#[test]
+fn lanostane_parent() {
+    // ラノステロール
+    same("lanosta-8,24-dien-3beta-ol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)C");
+    // 30 は 14α のメチル
+    same("Lanost-8-ene-3,30-diol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CCC(C4(C)C)O)C)C)CO");
+}
