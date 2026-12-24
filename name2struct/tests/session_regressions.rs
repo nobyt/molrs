@@ -1555,3 +1555,17 @@ fn garbled_beta_and_3_deoxy_sugars() {
     same("5-(3-Deoxy-beta-D-erythro-pentofuranosyl)-2,4(1H,3H)-pyrimidinedione", "O=c1[nH]cc([C@@H]2O[C@H](CO)C[C@H]2O)c(=O)[nH]1");
     same("7-(2,4-Di-C-methyl-beta-D-ribofuranosyl)-7H-pyrrolo[2,3-d]pyrimidin-4-amine", "C[C@]1(O)[C@H](n2ccc3c(N)ncnc32)O[C@](C)(CO)[C@H]1O");
 }
+
+#[test]
+fn hydroxamic_acids_and_alcohol_ethers() {
+    // ヒドロキサム酸 = N-ヒドロキシアミド
+    same("Benzohydroxamic acid", "O=C(NO)c1ccccc1");
+    same("N-Methylacetohydroxamic acid", "CC(=O)N(C)O");
+    same("Acetohydroxamic acid, 2-(4-butoxyphenyl)-", "CCCCOc1ccc(CC(=O)NO)cc1");
+    same("Suberohydroxamic acid", "O=C(CCCCCCC(=O)NO)NO");
+    same("2,4-Pyridinedicarbohydroxamic acid", "O=C(NO)c1ccnc(C(=O)NO)c1");
+    same("2-methyl-1,2,3,4-tetrahydroisoquinoline-3-hydroxamic acid", "CN1Cc2ccccc2CC1C(=O)NO");
+    // `benzyl alcohol methyl ether` は 1 つの ether
+    same("benzyl alcohol methyl ether", "COCc1ccccc1");
+    same("Gossypetin 3,7,8,3',4'-pentamethyl ether", "COc1ccc(-c2oc3c(OC)c(OC)cc(O)c3c(=O)c2OC)cc1OC");
+}

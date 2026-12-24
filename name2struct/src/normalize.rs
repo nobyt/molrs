@@ -185,6 +185,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
+    n = hydroxamic_acid(n);
     n = kis_components(n);
     n = carbohydrates(n);
     n = lipid_shorthand(n);
@@ -960,7 +961,9 @@ fn hydroxy_alcohol_bis_ester(n: Normalized) -> Normalized {
 fn alcohol_ether_derivative(n: Normalized) -> Normalized {
     let lo = n.text.to_ascii_lowercase();
     let w: Vec<&str> = lo.split(' ').collect();
-    if w.len() == 4 && w[1] == "alcohol" && w[3] == "ether" && w[0].ends_with("yl") && w[2].ends_with("silyl") {
+    // (`benzyl alcohol methyl ether` = benzyl methyl ether; 2 語の成分にしない。
+    // `Isopropyl alcohol isopropyl ether` は 2 つの化合物の混合物)
+    if w.len() == 4 && w[1] == "alcohol" && w[3] == "ether" && w[0].ends_with("yl") && (w[2].ends_with("silyl") || w[2].ends_with("yl") && w[0] != w[2]) {
         let k = w[0].len();
         return assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 8..n.text.len())]);
     }
@@ -8665,6 +8668,8 @@ fn flavonoid_ether_word(n: Normalized) -> Normalized {
         2 => "di",
         3 => "tri",
         4 => "tetra",
+        5 => "penta",
+        6 => "hexa",
         _ => return n,
     };
     let alkyl = alkyl.to_ascii_lowercase();
@@ -8997,6 +9002,49 @@ fn kis_charged_ion(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// `Acetohydroxamic acid`, `N-methylbenzohydroxamic acid`, `adamantanecarbohydroxamic acid`,
+/// `...-3-hydroxamic acid`: ヒドロキサム酸 = N-ヒドロキシアミド (`N-hydroxy` は語の頭に)
+fn hydroxamic_acid(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(k) = lo.find("hydroxamic acid") else { return n };
+    let end = k + "hydroxamic acid".len();
+    // (語の終わり)
+    if lo[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) || lo[end..].starts_with('-') && !lo[end..].starts_with("-,") {
+        return n;
+    }
+    let ws = lo[..k].rfind(' ').map_or(0, |i| i + 1);
+    let stem = &lo[ws..k];
+    if stem.is_empty() {
+        return n;
+    }
+    let t = &n.text;
+    // `2,4-pyridinedicarbohydroxamic acid`, `suberohydroxamic acid` (二塩基酸): 両方の N-ヒドロキシアミド
+    const DIOIC: &[(&str, &str)] = &[
+        ("oxalo", "ethanediamide"), ("malono", "propanediamide"), ("succino", "butanediamide"), ("glutaro", "pentanediamide"),
+        ("adipo", "hexanediamide"), ("pimelo", "heptanediamide"), ("subero", "octanediamide"), ("azelao", "nonanediamide"), ("sebaco", "decanediamide"),
+    ];
+    if let Some(&(_, diamide)) = DIOIC.iter().find(|(w, _)| stem == *w) {
+        return assemble(&n, &[Piece::Src(0..ws), Piece::Lit("N,N'-dihydroxy", ws), Piece::Lit(diamide, ws), Piece::Src(end..t.len())]);
+    }
+    if let Some(s2) = stem.strip_suffix("dicarbo") {
+        let cut = ws + s2.len();
+        return assemble(&n, &[Piece::Src(0..ws), Piece::Lit("N,N'-dihydroxy-", ws), Piece::Src(ws..cut), Piece::Lit("dicarboxamide", cut), Piece::Src(end..t.len())]);
+    }
+    // 語幹: `aceto` → acetamide, `carbo` → carboxamide, `-3-` → -3-carboxamide, `salicyl` → salicylamide
+    let (cut, amide) = if let Some(s2) = stem.strip_suffix("carbo") {
+        (ws + s2.len(), "carboxamide")
+    } else if stem.ends_with('-') && stem[..stem.len() - 1].ends_with(|c: char| c.is_ascii_digit()) {
+        (k, "carboxamide")
+    } else if let Some(s2) = stem.strip_suffix('o') {
+        (ws + s2.len(), "amide")
+    } else if stem.ends_with("yl") || stem.ends_with("ic") || stem.ends_with("ion") {
+        (k, "amide")
+    } else {
+        return n;
+    };
+    assemble(&n, &[Piece::Src(0..ws), Piece::Lit("N-hydroxy-", ws), Piece::Src(ws..cut), Piece::Lit(amide, cut), Piece::Src(end..t.len())])
 }
 
 /// `estradiol 3-glucuronide`, `Morphine 3-O-beta-D-glucuronide`, `phenyl beta-D-glucopyranosiduronic acid`:
