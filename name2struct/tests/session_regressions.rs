@@ -1546,3 +1546,12 @@ fn glucuronides() {
     same("phenyl beta-D-glucopyranosiduronic acid", "O=C(O)[C@H]1O[C@@H](Oc2ccccc2)[C@H](O)[C@@H](O)[C@@H]1O");
     same("Methyl-beta-D-glucopyranosiduronic acid", "CO[C@@H]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O");
 }
+
+#[test]
+fn garbled_beta_and_3_deoxy_sugars() {
+    // PubChem の `|A-D-` は β、`|A-Darabino` はハイフンも落ちている
+    same("9-(|A-D-arabinofuranosyl)adenine", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@@H]1O");
+    // 3-deoxy の erythro-pento = ribo (C2, C4 が同じ側)
+    same("5-(3-Deoxy-beta-D-erythro-pentofuranosyl)-2,4(1H,3H)-pyrimidinedione", "O=c1[nH]cc([C@@H]2O[C@H](CO)C[C@H]2O)c(=O)[nH]1");
+    same("7-(2,4-Di-C-methyl-beta-D-ribofuranosyl)-7H-pyrrolo[2,3-d]pyrimidin-4-amine", "C[C@]1(O)[C@H](n2ccc3c(N)ncnc32)O[C@](C)(CO)[C@H]1O");
+}

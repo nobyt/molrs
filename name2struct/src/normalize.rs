@@ -68,10 +68,21 @@ pub fn normalize(name: &str) -> Normalized {
     let mut to_orig = Vec::new();
     let mut last_space = true; // 先頭の空白を捨てる
     let mut n_chars = 0usize;
-    for (ci, c) in name.chars().enumerate() {
+    let chars: Vec<char> = name.chars().collect();
+    let mut skip = false;
+    for (ci, &c) in chars.iter().enumerate() {
         n_chars = ci + 1;
+        if std::mem::take(&mut skip) {
+            continue;
+        }
         let mut buf = [0u8; 4];
-        let rep: &str = if let Some(r) = map_char(c) {
+        // PubChem の文字化け `|A-D-arabinofuranosyl` (β の崩れ; 参照構造では β が多数)。
+        // `|A-Darabino` はハイフンも落ちている
+        let bar_a = c == '|' && chars.get(ci + 1) == Some(&'A') && chars.get(ci + 2) == Some(&'-') && matches!(chars.get(ci + 3), Some('D' | 'L'));
+        let rep: &str = if bar_a {
+            skip = true;
+            "beta"
+        } else if let Some(r) = map_char(c) {
             r
         } else if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
             // 全角 ASCII
@@ -9227,6 +9238,20 @@ fn carbohydrates(n: Normalized) -> Normalized {
                 let w = if b[i] == b'b' { "beta" } else { "alpha" };
                 return carbohydrates(assemble(&n, &[Piece::Src(0..i), Piece::Lit(w, i), Piece::Src(i + 1..t.len())]));
             }
+            // `beta-Darabinofuranosyl` (ハイフン落ち) → `beta-D-arabinofuranosyl`
+            if lo[i..].starts_with("a-d") || lo[i..].starts_with("a-l") {
+                let r = &lo[i + 3..];
+                if (lo[..i].ends_with("bet") || lo[..i].ends_with("alph")) && ["arabino", "ribo", "xylo", "lyxo", "gluco", "galacto", "manno", "erythro", "threo"].iter().any(|p| r.starts_with(p)) {
+                    return carbohydrates(assemble(&n, &[Piece::Src(0..i + 3), Piece::Lit("-", i + 3), Piece::Src(i + 3..t.len())]));
+                }
+            }
+            // `2,4-di-C-methyl` → `2,4-dimethyl`
+            for m in ["di-c-", "tri-c-", "bis-c-"] {
+                if i > 1 && b[i - 1] == b'-' && b[i - 2].is_ascii_digit() && lo[i..].starts_with(m) && lo[i + m.len()..].starts_with(|c: char| c.is_ascii_lowercase() || c == '(') {
+                    let k = m.len() - 3;
+                    return carbohydrates(assemble(&n, &[Piece::Src(0..i + k), Piece::Src(i + m.len()..t.len())]));
+                }
+            }
             if i > 0 && b[i - 1].is_ascii_digit() && lo[i..].starts_with("-c-") && lo[i + 3..].starts_with(|c: char| c.is_ascii_lowercase() || c == '(') {
                 return carbohydrates(assemble(&n, &[Piece::Src(0..i + 1), Piece::Src(i + 3..t.len())]));
             }
@@ -9268,13 +9293,21 @@ fn carbohydrates(n: Normalized) -> Normalized {
         // デオキシ糖の立体の接頭語 (2-Carb-9): 2-deoxy の `D-erythro-pento` = D-ribo、`D-arabino-hexo` = D-gluco など
         let deoxy2 = lo.contains("2-deoxy") || lo.contains("2,3-dideoxy") || lo.contains("2,6-dideoxy");
         let dideoxy23 = lo.contains("2,3-dideoxy");
+        // 3-deoxy だけ: 残る C2, C4 (, C5) の配置。erythro-pento (C2, C4 同じ側) = ribo、threo = arabino
+        let deoxy3 = !deoxy2 && (lo.contains("3-deoxy") && !lo.contains("13-deoxy") || lo.contains("3,6-dideoxy") || lo.contains("3,5-dideoxy"));
         const CFG: &[(&str, &str, u8)] = &[
             ("erythro-pento", "ribo", 1), ("threo-pento", "xylo", 1), ("glycero-pento", "ribo", 2),
             ("arabino-hexo", "gluco", 1), ("lyxo-hexo", "galacto", 1), ("ribo-hexo", "allo", 1), ("xylo-hexo", "gulo", 1),
             ("erythro-hexo", "gluco", 2), ("threo-hexo", "galacto", 2),
+            ("erythro-pento", "ribo", 3), ("threo-pento", "arabino", 3),
+            ("arabino-hexo", "manno", 3), ("ribo-hexo", "gluco", 3), ("xylo-hexo", "galacto", 3), ("lyxo-hexo", "talo", 3),
         ];
         for &(w, stem, need) in CFG {
-            let ok = if need == 1 { deoxy2 } else { dideoxy23 };
+            let ok = match need {
+                1 => deoxy2,
+                2 => dideoxy23,
+                _ => deoxy3,
+            };
             if !ok {
                 continue;
             }
