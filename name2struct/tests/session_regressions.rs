@@ -746,3 +746,10 @@ fn dimethyl_alkyl_silyl_is_flat() {
     same("Dimethylbutylsilyloxyethane", "C(C)O[Si](C)(C)CCCC");
     same("tert-butyldimethylsilyloxybenzene", "C1(=CC=CC=C1)O[Si](C(C)(C)C)(C)C");
 }
+
+#[test]
+fn nist_picolinyloxy_silyl_ethers() {
+    same("1-Heptanol, picolinyloxydimethylsilyl ether", "CCCCCCCO[Si](C)(C)OCC1=CN=CC=C1");
+    same("Allyl alcohol, picolinyloxydimethylsilyl ether", "C[Si](C)(OCC=C)OCC1=CN=CC=C1");
+    same("3-Ethylbutanol, O-tert-butyldimethylsilyl ether", "CCC(C)CCO[Si](C)(C)C(C)(C)C");
+}

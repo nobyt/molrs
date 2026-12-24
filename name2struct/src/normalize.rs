@@ -2053,6 +2053,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        // NIST の `picolinyloxydimethylsilyl ether`: picolinyl は 3-ピリジルメチル (3-picolyl)
+        ("picolinyloxy", "(pyridin-3-ylmethoxy)", false, false, ""),
+        (", o-tert-butyldimethylsilyl ether", ", tert-butyldimethylsilyl ether", false, false, ""),
+        (", o-trimethylsilyl ether", ", trimethylsilyl ether", false, false, ""),
         ("benzalacetophenone", "chalcone", false, false, ""),
         ("thianaphthene", "1-benzothiophene", false, false, ""),
         ("dibenzosuberane", "10,11-dihydro-5H-dibenzo[a,d][7]annulene", false, false, ""),
