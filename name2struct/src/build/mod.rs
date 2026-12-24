@@ -3,6 +3,8 @@
 pub mod frag;
 pub mod fusion;
 
+use std::collections::HashMap;
+
 use crate::ast::*;
 use crate::dialect::{Dialect, DialectFeature, DialectSet, FeatureKind};
 use crate::lexicon::{AcidForm, IonKind, SufMode};
@@ -65,6 +67,8 @@ struct Ctx {
     /// 括弧なしの入れ子でロカントを外へ移した読みを組み立て中 (`1-methoxyethoxybenzene`):
     /// ロカントのない接頭語を鎖の末端に付ける規則 ([`omega_site`]) を使わない
     no_omega: bool,
+    /// 組み立てに失敗した読み。外側の読みを変えるたびに同じ内側を試し直すと、入れ子の深さに対して指数的になる
+    failed: HashMap<(String, bool, bool, bool), BuildError>,
 }
 
 impl Ctx {
@@ -103,8 +107,10 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         loop {
             tries += 1;
             let words: Vec<&WordAst> = idx.iter().enumerate().map(|(i, &k)| &alts[i][k]).collect();
-            let mut sub = Ctx::default();
-            match build_part(&words, &mut sub) {
+            let mut sub = Ctx { failed: std::mem::take(&mut ctx.failed), ..Ctx::default() };
+            let built = build_part(&words, &mut sub);
+            ctx.failed = std::mem::take(&mut sub.failed);
+            match built {
                 Ok(mut ps) => {
                     if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) && !esterify_cation_salt(&mut ps) {
                         protonate_acid_salt(&words, &mut ps);
@@ -2999,6 +3005,22 @@ fn amine_numbered_prefixes(s: &SubstAst) -> Option<SubstAst> {
 /// 括弧のない接頭語が前の接頭語にハイフンなしで続くときは、前の接頭語をそれに入れ子にした読みを
 /// 先に試し ([`regroup_variants`])、だめなら書かれたままの読みに戻る。
 fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
+    let outside = ctx.pending_oxides.is_some();
+    let flags = (ctx.no_omega, IN_MULT_UNIT.with(|c| c.get()), SI_GROUP_ONE.with(|c| c.get()));
+    let id = || (format!("{s:?}"), flags.0, flags.1, flags.2);
+    if !outside && !ctx.failed.is_empty() {
+        if let Some(e) = ctx.failed.get(&id()) {
+            return Err(e.clone());
+        }
+    }
+    let r = build_subst_uncached(s, ctx);
+    if let (Err(e), false) = (&r, outside) {
+        ctx.failed.insert(id(), e.clone());
+    }
+    r
+}
+
+fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let Some(m) = indicated_h_to_ring_prefix(s) {
         return build_subst(&m, ctx);
     }

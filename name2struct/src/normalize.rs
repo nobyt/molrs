@@ -3645,7 +3645,7 @@ fn uninvert(n: Normalized) -> Normalized {
         let aa = if hyd && !t[..body_end].contains(" acid ") {
             t.find(' ').filter(|&k| {
                 let w = t[..k].to_ascii_lowercase();
-                !t[k + 1..body_end].contains(' ') && ["glycine", "alanine", "valine", "leucine", "proline", "serine", "sarcosine"].iter().any(|a| w.ends_with(a))
+                k < body_end && !t[k + 1..body_end].contains(' ') && ["glycine", "alanine", "valine", "leucine", "proline", "serine", "sarcosine"].iter().any(|a| w.ends_with(a))
             })
         } else {
             None

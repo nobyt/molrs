@@ -30,6 +30,8 @@ pub struct ParsedName {
 }
 
 const MAX_ALTS: usize = 48;
+/// 括弧の中の読みがこれより多ければ順位の高いものだけを残す。
+const CROWDED: usize = 12;
 
 type BodyAlt = (Vec<PrefixAst>, Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>);
 type Memo = HashMap<(usize, usize), Rc<Vec<BodyAlt>>>;
@@ -465,21 +467,28 @@ impl<'a> Parser<'a> {
                 out.push((vec![iso], front, parent, sufs));
             }
         }
-        for (pre, p1) in self.prefix(p, end) {
-            if p1 >= end || per_whole && pre.span.start == p {
-                continue;
-            }
-            for (pres, front, parent, sufs) in self.body(p1, end).iter() {
-                let mut v = vec![pre.clone()];
-                v.extend(pres.iter().cloned());
-                out.push((v, front.clone(), parent.clone(), sufs.clone()));
-                if out.len() >= MAX_ALTS {
-                    break;
-                }
-            }
-            if out.len() >= MAX_ALTS {
-                break;
-            }
+        let heads: Vec<(PrefixAst, Rc<Vec<BodyAlt>>)> = self
+            .prefix(p, end)
+            .into_iter()
+            .filter(|(pre, p1)| *p1 < end && !(per_whole && pre.span.start == p))
+            .map(|(pre, p1)| (pre, self.body(p1, end)))
+            .collect();
+        // 候補が多すぎるときは、接頭語の側も残りの側も順位の高い組から残す。書かれた順に詰めると、
+        // 深い入れ子 (ペプチドの `2-[2-(...)-3-sulfanylpropanamido]-...`) で残りの側の 2 番目以降の読みがなくなる
+        let room = MAX_ALTS.saturating_sub(out.len());
+        let mut keep: Vec<(usize, usize)> = heads.iter().enumerate().flat_map(|(i, (_, b))| (0..b.len()).map(move |j| (i, j))).collect();
+        if keep.len() > room {
+            let mut first = HashMap::new();
+            let at: Vec<usize> = heads.iter().map(|(pre, _)| { let n = first.entry(pre.span.end).or_insert(0usize); *n += 1; *n - 1 }).collect();
+            keep.sort_by_key(|&(i, j)| (at[i] + j, i));
+            keep.truncate(room);
+            keep.sort_unstable();
+        }
+        for (i, j) in keep {
+            let (pres, front, parent, sufs) = &heads[i].1[j];
+            let mut v = vec![heads[i].0.clone()];
+            v.extend(pres.iter().cloned());
+            out.push((v, front.clone(), parent.clone(), sufs.clone()));
         }
         let rc = Rc::new(out);
         self.memo.borrow_mut().insert((p, end), rc.clone());
@@ -840,7 +849,12 @@ impl<'a> Parser<'a> {
                         if close > p2 + 2 && matches!(self.lx.byte(p2 + 1), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p2 + 1, close) == Some(close - 1) {
                             inners.push((p2 + 2, close - 1));
                         }
-                        let alts: Vec<SubstAst> = inners.into_iter().flat_map(|(a, b)| self.subst(a, b)).collect();
+                        let mut alts: Vec<SubstAst> = inners.into_iter().flat_map(|(a, b)| self.subst(a, b)).filter(|s| s.is_substituent()).collect();
+                        if alts.len() > CROWDED {
+                            // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べて、下位は捨てる
+                            alts.sort_by_cached_key(|s| self.subst_rank(s));
+                            alts.truncate(CROWDED);
+                        }
                         for s in alts {
                             if !s.is_substituent() {
                                 continue;
@@ -1369,9 +1383,13 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- 環成分のスピロ `spiro[indene-1,4'-piperidine]` ----
-        if lead.is_none() && self.lx.at(p, "spiro[") {
-            if let Some(close) = self.lx.match_bracket(p + 5, end) {
-                if let Some((comps, links)) = self.spiro_components(p + 6, close) {
+        // (`dispiro[cyclohexane-1,3'-[1,2,4]trioxolane-5',2''-adamantane]` は直線状につながる 3 成分)
+        for (w, n) in [("spiro[", 1), ("dispiro[", 2), ("trispiro[", 3)] {
+            if lead.is_some() || !self.lx.at(p, w) {
+                continue;
+            }
+            if let Some(close) = self.lx.match_bracket(p + w.len() - 1, end) {
+                if let Some((comps, links)) = self.spiro_components(p + w.len(), close).filter(|x| n == 1 || x.1.len() == n) {
                     out.push((mk(ParentKind::SpiroRings { comps, links }, vec![], vec![], None, close + 1), close + 1, false));
                 }
             }
@@ -1756,7 +1774,12 @@ impl<'a> Parser<'a> {
         }
         if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) {
             if let Some(close) = self.lx.match_bracket(p, end) {
-                for s in self.subst(p + 1, close) {
+                let mut alts = self.subst(p + 1, close);
+                if alts.len() > 12 {
+                    // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べておく
+                    alts.sort_by_cached_key(|s| self.subst_rank(s));
+                }
+                for s in alts {
                     if s.is_substituent() {
                         out.push((s, close + 1));
                     }
