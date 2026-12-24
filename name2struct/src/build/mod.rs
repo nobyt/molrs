@@ -82,8 +82,17 @@ struct Piece {
 
 const MAX_TRIES: usize = 4000;
 
+thread_local! {
+    /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup_variants`]) は深い所で
+    /// 失敗すると段ごとに掛け算で増える (600 文字の核酸の名前で終わらない) ので上限で打ち切る
+    static SUBST_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+const MAX_SUBST_STEPS: u32 = 200_000;
+
 /// 構文解析の候補から、構造として成り立つ最初の解釈を組み立てる。
 pub fn build(parsed: &ParsedName) -> R<Built> {
+    SUBST_STEPS.with(|c| c.set(0));
     let mut ctx = Ctx::default();
     let mut pieces: Vec<Piece> = Vec::new();
     let mut parts_ast = Vec::new();
@@ -3031,6 +3040,13 @@ fn amine_numbered_prefixes(s: &SubstAst) -> Option<SubstAst> {
 /// 括弧のない接頭語が前の接頭語にハイフンなしで続くときは、前の接頭語をそれに入れ子にした読みを
 /// 先に試し ([`regroup_variants`])、だめなら書かれたままの読みに戻る。
 fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
+    if SUBST_STEPS.with(|c| {
+        let v = c.get().saturating_add(1);
+        c.set(v);
+        v > MAX_SUBST_STEPS
+    }) {
+        return Err(BuildError::Unsupported("too many regrouping alternatives".into()));
+    }
     if let Some(m) = indicated_h_to_ring_prefix(s) {
         return build_subst(&m, ctx);
     }

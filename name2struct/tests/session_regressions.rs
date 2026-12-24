@@ -1414,3 +1414,12 @@ fn carbohydrate_abbreviations_and_deoxy_configs() {
         "C[C@@]1(O)[C@H](O)[C@@H](CCl)O[C@H]1n1cnc2c(NC3CCCC3)ncnc21",
     );
 }
+
+#[test]
+fn deep_nested_failure_is_bounded() {
+    // 途中で切れた長い核酸複合体の名前: 入れ子の読み直しが段ごとに掛け算で増えて終わらなかった
+    let name = "2-[13-[6-[2-[2-[2-[2-[3-[3-[[6-[(3',6'-dihydroxy-3-oxospiro[2-benzofuran-1,9'-xanthene]-5-carbonyl)amino]-2-[[hydroxy-[3-[hydroxy-[3-[hydroxy-[[(2S,3S)-3-[hydroxy-[[(2R)-3-[hydroxy-[[(2S,3S)-3-hydroxyoxolan-2-yl]methoxy]phosphinothioyl]oxyoxolan-2-yl]methoxy]phosphinothioyl]oxyoxolan-2-yl]methoxy]phosphoryl]oxypropoxy]phosphoryl]oxypropoxy]phosphoryl]oxymethyl]hexoxy]-hydroxyphosphoryl]oxypropoxy-hydroxyphosphoryl]oxypropoxy-hydroxyphosphoryl]oxyethoxy]ethoxy]ethoxy]ethylamino]-6-oxohexanoyl]-3,4,5,13-tetrazatetracyclo[13.4.0.02,6.07,12]nonadeca-1(19),4,7,9,11,15,17-heptaen-3-yl]ethyl propanoate";
+    let t = std::time::Instant::now();
+    let _ = name2struct::parse(name);
+    assert!(t.elapsed() < std::time::Duration::from_secs(30), "took {:?}", t.elapsed());
+}
