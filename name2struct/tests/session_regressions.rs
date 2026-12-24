@@ -1163,3 +1163,13 @@ fn ylthioacetamide_and_methanethione() {
     // メタンチオンも置換基 2 つ
     same("(4-chlorophenyl)piperidin-1-ylmethanethione", "S=C(c1ccc(Cl)cc1)N1CCCCC1");
 }
+
+#[test]
+fn bare_carboxamide_and_more_dehyphen() {
+    // PubChem `(X)-N-(Y)carboxamide`: 母体のない carboxamide = X-C(=O)NH-Y
+    same("(2,5-difluorophenyl)-N-(4-phenoxyphenyl)carboxamide", "O=C(Nc1ccc(Oc2ccccc2)cc1)c1cc(F)ccc1F");
+    same("[(4-chlorophenyl)amino]-N-(1,3,4-thiadiazol-2-yl)carboxamide", "O=C(Nc1nncs1)Nc1ccc(Cl)cc1");
+    // 複数の指示水素 (Lexichem `4H,5H,6H,7H,8H-`), 橋の 2 ロカント, 小文字の n ロカント
+    same("910Dihydro910ethenoanthracene11carboxylicacid", "OC(=O)C1=CC2c3ccccc3C1c1ccccc21");
+    same("N((2oxo1Hquinolin3yl)methyl)npropan2ylacetamide", "CC(C)N(Cc1cc2ccccc2[nH]c1=O)C(C)=O");
+}

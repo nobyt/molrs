@@ -170,6 +170,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = olide_lactone(n);
     n = hyphenated_ester_alkyl(n);
     n = thiobenzoic(n);
+    n = bare_carboxamide(n);
     n = ent_to_parent(n);
     n = ent_glue(n);
     n = dot_salt_suffix(n);
@@ -4665,6 +4666,20 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
 /// `4-chlorothiobenzoic acid`, `S-phenyl p-nitrothiobenzoate`, `2-hydroxydithiobenzoic acid`: チオ安息香酸 (PubChem では
 /// S-酸 C(=O)SH、エステルは S-エステル)。`4-(chlorothio)benzoic acid` と読まない。アルキル・アリールの後
 /// (`4-phenylthiobenzoate` = 4-(phenylsulfanyl)benzoate) はそのまま
+/// PubChem `(2,5-difluorophenyl)-N-(4-phenoxyphenyl)carboxamide`: 母体のない carboxamide は C(=O)N (formamide の C に置換)。
+fn bare_carboxamide(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for (suf, to) in [("carboxamide", "formamide"), ("carbothioamide", "methanethioamide")] {
+        if lo.ends_with(suf) {
+            let i = lo.len() - suf.len();
+            if i > 0 && matches!(lo.as_bytes()[i - 1], b')' | b']') && !lo.contains(' ') {
+                return assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i)]);
+            }
+        }
+    }
+    n
+}
+
 fn thiobenzoic(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();

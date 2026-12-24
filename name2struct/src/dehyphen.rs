@@ -29,7 +29,10 @@ const HETERO_RINGS: &[&str] = &[
 ];
 
 /// 元素ロカント N の後に来るアルキル・アシルの頭 (`dimethoxynmethylsulfonyl`)
-const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "isopropyl", "hydroxy", "methoxy"];
+const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "cyclopentyl", "isopropyl", "hydroxy", "methoxy", "propan", "butan", "ptolyl", "mtolyl", "otolyl", "pyridin", "furan", "thiophen", "naphthalen", "benzoyl", "tertbutyl", "adamantan"];
+
+/// 2 つのロカントを取る橋の接頭語 (`910ethenoanthracene` = 9,10-etheno)
+const BRIDGES: &[&str] = &["etheno", "ethano", "methano", "epoxy", "epithio", "benzeno", "propano", "butano", "epimino", "epidioxy"];
 
 /// エステルのアルキルの語 (`Ethyl5acetyl...carboxylate` = ethyl 5-acetyl-...)
 const ESTER_ALKYLS: &[&str] = &["dimethyl", "diethyl", "dipropyl", "dibutyl", "dibenzyl", "methyl", "ethyl", "propyl", "isopropyl", "butyl", "benzyl", "phenyl", "allyl", "tertbutyl"];
@@ -104,7 +107,7 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
         if k > st && k < c.len() && c[k].is_ascii_lowercase() && "abc".contains(c[k]) && k + 1 < c.len() && "RSEZ".contains(c[k + 1]) {
             k += 1;
         }
-        if k < c.len() && "RSEZ".contains(c[k]) {
+        if k < c.len() && ("RSEZ".contains(c[k]) || k > st && "rs".contains(c[k]) && c.get(k + 1).is_none_or(|x| x.is_ascii_digit())) {
             k += 1;
             parts.push(c[st..k].iter().collect::<String>());
         } else {
@@ -148,7 +151,7 @@ pub fn candidates(name: &str) -> Vec<String> {
     }
     let mut t = name.to_string();
     // `carboxylicacid`, `benzoicacid`
-    for (f, r) in [("icacid", "ic acid"), ("icAcid", "ic acid")] {
+    for (f, r) in [("icacid", "ic acid"), ("icAcid", "ic acid"), ("betacarbolin", "beta-carbolin"), ("alphacarbolin", "alpha-carbolin"), ("gammacarbolin", "gamma-carbolin")] {
         if let Some(k) = t.rfind(f) {
             t = format!("{}{}{}", &t[..k], r, &t[k + f.len()..]);
         }
@@ -269,7 +272,34 @@ fn sulfonyl_alkylamino(s: String) -> String {
 }
 
 fn rehyphen(name: &str) -> String {
-    sulfonyl_alkylamino(rehyphen0(name))
+    join_indicated_h(sulfonyl_alkylamino(rehyphen0(name)))
+}
+
+/// `4H-5H-6H-7H-8H-cyclohepta` (Lexichem の `4H,5H,6H,7H,8H-`) を 1 つの指示水素の並びに戻す。
+fn join_indicated_h(s: String) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'H' && b.get(i + 1) == Some(&b'-') && i > 0 && b[i - 1].is_ascii_alphanumeric() {
+            // 続くのが `<数字>[a-c]?H-` なら `,`
+            let mut j = i + 2;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < b.len() && b[j] == b'a' {
+                j += 1;
+            }
+            if j > i + 2 && b.get(j) == Some(&b'H') && matches!(b.get(j + 1), Some(b'-')) {
+                out.push_str("H,");
+                i += 2;
+                continue;
+            }
+        }
+        out.push(b[i] as char);
+        i += 1;
+    }
+    out
 }
 
 fn rehyphen0(name: &str) -> String {
@@ -341,7 +371,7 @@ fn rehyphen0(name: &str) -> String {
                 }
                 units.push((d, l));
             }
-            let mult = multiplier_at(&lc, j);
+            let mult = multiplier_at(&lc, j).or_else(|| BRIDGES.iter().any(|w| starts(&lc, j, w)).then_some(2));
             let hetero = HETERO_RINGS.iter().any(|w| starts(&lc, j, w));
             let locs = mult
                 .and_then(|m| split_locants(&units, m))
@@ -356,7 +386,7 @@ fn rehyphen0(name: &str) -> String {
             o.extend(locs.join(",").chars());
             i = j;
             // 指示水素 `4hpyridine`, `5Hcyclohepta`
-            if i + 1 < n && lc[i] == 'h' && c[i + 1].is_ascii_alphabetic() && !"ye".contains(lc[i + 1]) {
+            if i + 1 < n && lc[i] == 'h' && (c[i + 1].is_ascii_alphabetic() && !"ye".contains(lc[i + 1]) || c[i + 1] == '[' || c[i + 1].is_ascii_digit()) {
                 o.push('H');
                 o.push('-');
                 i += 1;
@@ -390,7 +420,16 @@ fn rehyphen0(name: &str) -> String {
             let prev = o.last().copied();
             let at_start = prev.is_none() || matches!(prev, Some('(') | Some('[') | Some('-'));
             let after_prefix = prev.is_some_and(|p| "oly".contains(p)) && o.len() >= 3;
-            let after_close = matches!(prev, Some(')') | Some(']')) && ch == 'N';
+            let after_close = matches!(prev, Some(')') | Some(']')) && (ch == 'N' || N_ALKYL.iter().any(|w| starts(&lc, i + 1, w)) || c.get(i + 1) == Some(&'('));
+            // `nnntrimethyl` = N,N,N-trimethyl
+            if (at_start || after_prefix || after_close) && i + 3 < n && lc[i + 1] == 'n' && lc[i + 2] == 'n' && multiplier_at(&lc, i + 3).is_some() {
+                if after_prefix || after_close {
+                    o.push('-');
+                }
+                o.extend("N,N,N-".chars());
+                i += 3;
+                continue;
+            }
             // `Nndibenzyl` = N,N-dibenzyl
             if (at_start || after_prefix) && i + 2 < n && lc[i + 1] == 'n' && (multiplier_at(&lc, i + 2).is_some() || N_ALKYL.iter().any(|w| starts(&lc, i + 2, w))) {
                 if after_prefix {
@@ -408,8 +447,8 @@ fn rehyphen0(name: &str) -> String {
                 i += 1;
                 continue;
             }
-            if (after_prefix || (at_start && ch == 'N')) && N_ALKYL.iter().any(|w| starts(&lc, i + 1, w)) && !starts(&lc, i, "naphth") {
-                if after_prefix {
+            if (after_prefix || after_close || at_start) && N_ALKYL.iter().any(|w| starts(&lc, i + 1, w)) && !starts(&lc, i, "naphth") {
+                if after_prefix || after_close {
                     o.push('-');
                 }
                 o.extend("N-".chars());
@@ -418,12 +457,13 @@ fn rehyphen0(name: &str) -> String {
             }
         }
         // `ptolyl` = p-tolyl
-        if lc[i] == 'p' && (starts(&lc, i + 1, "tolyl") || starts(&lc, i + 1, "chlorophenyl") || starts(&lc, i + 1, "methoxyphenyl")) {
+        if ("omp".contains(lc[i]) && starts(&lc, i + 1, "tolyl") || lc[i] == 'p' && (starts(&lc, i + 1, "chlorophenyl") || starts(&lc, i + 1, "methoxyphenyl"))) && !o.last().is_some_and(|x| x.is_ascii_alphabetic() && !o.ends_with(&['d', 'i'])) {
             // `5ptolyl` = 5-p-tolyl, `14diptolyl` = 1,4-di-p-tolyl
             if need_hyphen(&o) {
                 o.push('-');
             }
-            o.extend("p-".chars());
+            o.push(lc[i]);
+            o.push('-');
             i += 1;
             continue;
         }
@@ -464,6 +504,11 @@ mod tests {
         assert_eq!(last("N(4Bromo3methylphenyl)4((4methoxyphenyl)sulfonylmethylamino)benzamide"), "N-(4-bromo-3-methylphenyl)-4-((4-methoxyphenyl)sulfonyl-methylamino)benzamide");
         assert_eq!(last("N(5Nitro2oxoindol3YL)quinoline2carbohydrazide"), "N'-(5-nitro-2-oxoindol-3-yl)quinoline-2-carbohydrazide");
         assert_eq!(last("NNbis(3nitrophenyl)benzene13dicarboxamide"), "N,N'-bis(3-nitrophenyl)benzene-1,3-dicarboxamide");
+        assert_eq!(last("propan2yl2(2methylfuran3amido)4h5h6h7h8Hcyclohepta(b)thiophene3carboxylate"), "propan-2-yl-2-(2-methylfuran-3-amido)-4H,5H,6H,7H,8H-cyclohepta[b]thiophene-3-carboxylate");
+        assert_eq!(last("910Dihydro910ethenoanthracene11carboxylicacid"), "9,10-dihydro-9,10-ethenoanthracene-11-carboxylic acid");
+        assert_eq!(last("N((2oxo1Hquinolin3yl)methyl)npropan2ylacetamide"), "N-((2-oxo-1H-quinolin-3-yl)methyl)-N-propan-2-ylacetamide");
+        assert_eq!(last("2(benzenesulfonyl(3chloro4methoxyphenyl)amino)nptolylacetamide"), "2-(benzenesulfonyl(3-chloro-4-methoxyphenyl)amino)-N-p-tolylacetamide");
+        assert_eq!(last("(1r4r)4methylcyclohexane1carboxylicacid"), "(1r,4r)-4-methylcyclohexane-1-carboxylic acid");
         assert!(candidates("propan-2-ol").is_empty());
     }
 }
