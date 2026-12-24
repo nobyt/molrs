@@ -1577,3 +1577,12 @@ fn glued_sulfonic_acid_and_organotin_diacetates() {
     same("dibutyltin diacetate", "CCCC[Sn](CCCC)(OC(C)=O)OC(C)=O");
     same("Lead, dipentyl-, diacetate", "CCCCC[Pb](CCCCC)(OC(C)=O)OC(C)=O");
 }
+
+#[test]
+fn cas_phenol_ester_word() {
+    // CAS の索引名 `Phenol, X-, acetate` はエステル (PubChem の参照は混合物とエステルが半々)
+    same("Phenol, 2,6-diiodo-, acetate", "CC(=O)Oc1c(I)cccc1I");
+    same("Phenol, 4-chloro-, benzoate", "O=C(Oc1ccc(Cl)cc1)c1ccccc1");
+    // 塩の語はエステルにしない
+    same("Phenol, 4-nitro-, hydrochloride", "Cl.Oc1ccc([N+](=O)[O-])cc1");
+}

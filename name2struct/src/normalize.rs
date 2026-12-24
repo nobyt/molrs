@@ -3657,8 +3657,9 @@ fn uninvert(n: Normalized) -> Normalized {
                 _ if x.starts_with("1-") => (2, x.strip_prefix("1-")),
                 // `Benzenepropanol, ...-, alpha-acetate`: α 位 (= 1 位) の OH
                 _ if x.starts_with("alpha-") && h.ends_with("anol") => (6, x.strip_prefix("alpha-")),
-                // phenol の `Phenol, 4-butyl-, acetate` は PubChem では多くが混合物 (フェノール + 酢酸) なので alkanol だけ
-                _ if bare(x) && h.ends_with("anol") && !salt_word(x) => (0, Some(x)),
+                // `Phenol, 4-butyl-, acetate`: CAS の索引名ではエステル (4-butylphenyl acetate)。PubChem の参照は
+                // 混合物 (フェノール + 酢酸) とエステルがほぼ半々 (48:41) だが、命名の規則に従ってエステルにする
+                _ if bare(x) && (h.ends_with("anol") || h == "phenol") && !salt_word(x) => (0, Some(x)),
                 // ただしカルバマート・炭酸エステル・置換された酸 (`methylcarbamate`, `2-chloroethylcarbonate`,
                 // `2,6-dimethylbenzoate`, `p-methoxybenzoate`) はエステル (PubChem)
                 _ if h == "phenol"
