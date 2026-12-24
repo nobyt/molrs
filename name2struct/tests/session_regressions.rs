@@ -879,3 +879,9 @@ fn glued_pair_ketone_and_old_prefixes() {
     same("3-Triisopropylsilanoxy-benzyl alcohol", "CC(C)[Si](OC1=CC=CC(CO)=C1)(C(C)C)C(C)C");
     same("4-Fluorophenyl 1,5-naphtyridin-3-yl ketone", "FC1=CC=C(C=C1)C(=O)C1=CN=C2C=CC=NC2=C1");
 }
+
+#[test]
+fn repeated_locant_ester_and_lambda_star() {
+    same("4-(4'-Methoxy-biphenyl-4-sulfonylamino)-piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester", "COC(=O)C1(CCN(CC1)C(=O)OC(C)(C)C)NS(=O)(=O)C1=CC=C(C=C1)C1=CC=C(OC)C=C1");
+    same("1,1-dioxo-1lambda*6*-[1,2]thiazinane-3-carboxylic acid tert-butyl ester", "CC(C)(C)OC(=O)C1CCCS(=O)(=O)N1");
+}

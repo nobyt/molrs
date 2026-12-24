@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = dot_salt_suffix(n);
+    n = repeated_locant_ester(n);
     n = glued_bracket_pair_class(n);
     n = glued_acid_amide(n);
     n = boronic_b_locant(n);
@@ -2253,6 +2254,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("lambda*2*", "lambda2", false, false, ""),
+        ("lambda*3*", "lambda3", false, false, ""),
+        ("lambda*4*", "lambda4", false, false, ""),
+        ("lambda*5*", "lambda5", false, false, ""),
+        ("lambda*6*", "lambda6", false, false, ""),
         ("naphtyridin", "naphthyridin", false, false, ""),
         ("silanoxy", "silyloxy", false, false, ""),
         ("iso-propenyl", "isopropenyl", false, false, ""),
@@ -4423,6 +4429,22 @@ fn phosphorane(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// `piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester` → `... acid 1-tert-butyl 4-methyl ester`
+fn repeated_locant_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.ends_with(" ester") || !lo.contains(" acid ") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices(" ester ") {
+        if b.get(k + 7).is_some_and(|c| c.is_ascii_digit()) && lo[..k].contains(" acid ") {
+            return repeated_locant_ester(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 6..t.len())]));
+        }
+    }
+    n
 }
 
 /// `[4-(trifluoromethyl)phenyl](1H-indol-2-yl) ketone`: 2 つの括弧の基を 1 語にした官能種類名 → 2 語
