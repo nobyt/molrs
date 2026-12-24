@@ -172,12 +172,20 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             for p in &mut pieces {
                 if p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0 {
                     let el = p.comp.atoms[0].element.clone();
-                    if bare.iter().any(|s| s.trim_start_matches('[').starts_with(el.as_str())) {
+                    if bare.iter().any(|s| s.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).starts_with(el.as_str())) {
                         p.comp.atoms[0].charge = 0;
                     }
                 }
             }
-            if pieces.iter().any(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].element != "C" && p.comp.atoms[0].charge > 1) {
+            // `sodium(1+); methyl phosphate`: 電荷まで書いてあれば個数も書いたとおり
+            let mut cations = parts_ast.iter().flat_map(|p| p.words.iter()).filter_map(|w| match w {
+                WordAst::Ion { def, charge, .. } if def.kind == IonKind::Cation => Some(charge.is_some()),
+                // `chlorocobalt(2+); ethanethiolate`
+                WordAst::Subst(s) if s.charge.is_some() => Some(true),
+                _ => None,
+            });
+            let written = cations.next().is_some_and(|c| c) && cations.all(|c| c);
+            if written || pieces.iter().any(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].element != "C" && p.comp.atoms[0].charge > 1) {
                 ctx.warnings.push(format!("net charge {:+}", pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum::<i32>()));
             } else {
                 balance(&mut pieces, &mut ctx);
@@ -469,6 +477,15 @@ fn advance(idx: &mut [usize], alts: &[Vec<WordAst>]) -> bool {
     false
 }
 
+/// 置換基のないエタン・単環のシクロアルカン: どの位置に電荷を置いても同じ (`ethanide`, `cyclohexanide`)。
+fn all_same(f: &Frag, cands: &[usize]) -> bool {
+    let n = f.atoms.len();
+    cands.len() == n
+        && f.atoms.iter().all(|a| a.elem == "C" && a.charge == 0 && !a.mancude)
+        && f.bonds.iter().all(|b| b.order == 1)
+        && (n == 2 || f.bonds.len() == n && (0..n).all(|a| f.neighbors(a).len() == 2))
+}
+
 /// 塩の個数をそろえる (個数が書かれていないときだけ)。
 fn balance(pieces: &mut [Piece], ctx: &mut Ctx) {
     let total: i32 = pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum();
@@ -663,6 +680,13 @@ fn one_centre(f: &Frag) -> bool {
         }
         _ => f.atoms.len() == 1 && matches!(f.atoms[0].elem.as_str(), "B" | "C" | "P" | "As") && !f.attach.is_empty(),
     }
+}
+
+/// 位置を書いた 2 つ以上の遊離原子価 (`cyclopentane-1,2,3,4,5-pentayl`): 複数の中心をもつラジカル。
+fn many_centres(w: &WordAst, f: &Frag) -> bool {
+    f.attach.len() > 1
+        && f.attach.iter().all(|x| x.1 == 1)
+        && matches!(w, WordAst::Subst(s) if matches!(&s.suffixes[..], [.., x] if x.locants.len() == f.attach.len() && x.def.attach_order == Some(1)))
 }
 
 fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
@@ -886,6 +910,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 let mut t = template(def.smiles)?;
                 if let Some(c) = charge {
                     t.atoms[0].charge = *c;
+                    // `lead(0)` に水素を補わない
+                    t.atoms[0].bare = t.atoms.len() == 1 && !smiles_has_h(def.smiles);
                 }
                 rest.push((w, t))
             }
@@ -941,7 +967,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // (`9,9'-bifluorenylidene` は環集合の二重結合で、位置のない環の ylidene はカルベンと読まない)
         let yl_word = matches!(words[..], [WordAst::Subst(s)] if s.suffixes.last().is_none_or(|x| x.def.attach_order.is_some_and(|o| o == 1 || !x.locants.is_empty())))
             || yls.len() == 1 && yls[0].0.attach.iter().all(|t| !yls[0].0.atoms[t.0].mancude);
-        if RADICALS.with(|c| c.get()) && yl_word && rest.is_empty() && yls.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) && out.is_empty() && one_centre(&yls[0].0) {
+        if RADICALS.with(|c| c.get()) && yl_word && rest.is_empty() && yls.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) && out.is_empty() && (one_centre(&yls[0].0) || many_centres(words[0], &yls[0].0)) {
             let (mut f, _) = yls.remove(0);
             for (a, o) in std::mem::take(&mut f.attach) {
                 f.atoms[a].radical += o;
@@ -2017,9 +2043,23 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     f.neighbors(n).into_iter().find(|&b| b != host && hit(b))
 }
 
+/// `f` の中で読む環の名前は、骨格と番号だけを正しく組み立てる (指示水素の足りない縮合環の名前も読める)。
+pub fn skeleton<T>(f: impl FnOnce() -> T) -> T {
+    let prev = SKELETON.with(|c| c.replace(true));
+    let r = f();
+    SKELETON.with(|c| c.set(prev));
+    r
+}
+
+pub(crate) fn skeleton_only() -> bool {
+    SKELETON.with(|c| c.get())
+}
+
 thread_local! {
     /// 置換基の名前だけの成分をラジカルとして読む (ほかの読みが全部だめなときの再試行)。
     pub static RADICALS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 環の骨格と番号だけが要るとき: 二重結合を割り当てられない環を飽和のまま組み立てる ([`skeleton`])。
+    static SKELETON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 末端の bare な sulfonyl/sulfinyl/carbonyl を =X として読む (ほかの読みが全部だめなときの再試行)。
     pub static BARE_LINKER_YLIDENE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 乗法命名の単位を組み立てている最中 (`...diyl)bis(phenylmethanone)` の methanone は単位の結合点で 2 つ目の置換基を得る)
@@ -2434,7 +2474,13 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             // f 元素などは単独の元素としてだけ (`tris(methylcyclopentadienyl)gadolinium` は共有結合でなくイオン)
             // (`oxotechnetium(3+)` は電荷まで書いてあるので読む)
-            if !s.prefixes.is_empty() && s.charge.is_none() && crate::lexicon::rings::F_BLOCK.contains(&def.name) {
+            // (`trichlorolanthanum` のハロゲンや `dioxouranium(2+)` の酸素は共有結合と読む)
+            let halide = |p: &PrefixAst| {
+                matches!(p.body, PrefixBody::Isotope(_)) || p.locants.is_empty()
+                    && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.is_empty()
+                        && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "fluoro" | "chloro" | "bromo" | "iodo" | "oxo" | "oxido" | "hydroxy")))
+            };
+            if !s.prefixes.is_empty() && s.charge.is_none() && crate::lexicon::rings::F_BLOCK.contains(&def.name) && !s.prefixes.iter().all(halide) {
                 return Err(BuildError::Semantic(format!("{} takes no substituents", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
@@ -5049,7 +5095,7 @@ fn apply_suffix(
                 let a = if def.charge > 0 && def.names[0] == "ylium" {
                     // `methylium`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
-                    if cands.len() == 1 { Some(cands[0]) } else { None }
+                    if cands.len() == 1 || all_same(f, &cands) { Some(cands[0]) } else { None }
                 } else if def.charge > 0 {
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
@@ -5064,7 +5110,7 @@ fn apply_suffix(
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
                     // `benzenide` はどの位置でも同じ
                     let benzene = cands.len() == 6 && f.atoms.len() == 6 && f.atoms.iter().all(|a| a.elem == "C" && a.mancude && a.charge == 0);
-                    if cands.len() == 1 || benzene { Some(cands[0]) } else { None }
+                    if cands.len() == 1 || benzene || all_same(f, &cands) { Some(cands[0]) } else { None }
                 } else if def.attach_order.is_some() && def.groups.is_empty() {
                     // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
                     pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))

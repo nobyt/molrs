@@ -144,7 +144,7 @@ impl Mol {
                     _ => s - q,
                 };
                 // 水素の足りない B, Si など (PubChem の `[B]OC`) は `lambda1-borane` と書ける
-                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se");
+                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se" | "Te" | "Ga" | "In" | "Tl" | "Bi");
                 // 水素の足りない C, N, O はラジカル (`…yl`, `…oxidanyl`)
                 if matches!(a.el.as_str(), "C" | "N" | "O") && q == 0 && n < std as i32 && n > 0 {
                     a.rad = (std as i32 - n) as u8;

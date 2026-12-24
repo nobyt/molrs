@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::loc::Loc;
 use crate::mol::{key, Mol};
+use crate::text::di;
 use crate::{bridged, fused, NameError};
 
 /// 環の名前の作り方 (不飽和の書き方が違う)。
@@ -188,8 +189,6 @@ pub fn hetero_key(m: &Mol, num: &Num) -> (Vec<Loc>, Vec<(usize, Loc)>) {
     (all, by)
 }
 
-const MULT: [&str; 13] = ["", "", "di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca", "undeca", "dodeca"];
-
 /// 骨格置換の接頭部 (`1,4-dioxa-8-aza`)。
 pub fn replacement_prefix(m: &Mol, num: &Num) -> Option<String> {
     let mut by: Vec<(usize, bool, Loc, String, &'static str)> = Vec::new();
@@ -209,7 +208,7 @@ pub fn replacement_prefix(m: &Mol, num: &Num) -> Option<String> {
         }
         out.push_str(&by[i..j].iter().map(|x| x.3.as_str()).collect::<Vec<_>>().join(","));
         out.push('-');
-        out.push_str(MULT.get(j - i)?);
+        out.push_str(&di(j - i));
         if by[i].1 {
             out.push_str(&by[i].4[..by[i].4.len() - 1]);
             out.push_str("onia");
@@ -295,11 +294,11 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     while i < h.len() {
         let j = (i..h.len()).find(|&j| h[j].0 != h[i].0).unwrap_or(h.len());
         let t = a_prefix(els[i])?;
-        pre.push_str(MULT.get(j - i)?);
+        pre.push_str(&di(j - i));
         // 次が母音で始まる a 接頭語 (`oxaza`, `thiaza`) なら a を落とす
         pre.push_str(&t[..t.len() - 1]);
         if j < h.len() {
-            let next = format!("{}{}", MULT[(j..h.len()).find(|&k| h[k].0 != h[j].0).unwrap_or(h.len()) - j], a_prefix(els[j])?);
+            let next = format!("{}{}", di((j..h.len()).find(|&k| h[k].0 != h[j].0).unwrap_or(h.len()) - j), a_prefix(els[j])?);
             if !next.starts_with(['a', 'o', 'i']) {
                 pre.push('a');
             }
@@ -414,7 +413,7 @@ pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError>
     if nr == 1 {
         return mono(m, atoms);
     }
-    if atoms.len() > 90 {
+    if atoms.len() > 400 {
         return Err(NameError::Unsupported("ring system too large".into()));
     }
     let mut out = Vec::new();
@@ -424,7 +423,7 @@ pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError>
             let dbl = m.adj[a].iter().filter(|x| x.1 == 2 && set.contains(&x.0)).count();
             dbl <= usize::from(capable(m, a))
         });
-    if plain {
+    if plain && atoms.len() <= 90 {
         for (name, nums) in fused::names(m, atoms) {
             out.push(RingName::single(atoms.to_vec(), name, Style::Mancude, nums));
         }
@@ -525,10 +524,111 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
     Ok(out.into_iter().map(|x| x.1).collect())
 }
 
-/// 単環だけのスピロ (`spiro[4.5]decane`, `dispiro[4.1.5^{7}.2^{5}]...` は 1 列につながったものだけ)。
+/// 単環を 3 つ以上つないだスピロ (`dispiro[4.2.4^{8}.2^{5}]tetradecane`)。端の環のスピロ原子の隣から番号を
+/// 付け、スピロ原子では先の環を回り終えてから残りを戻る。
+fn poly_spiro(m: &Mol, bl: &[Vec<usize>]) -> Option<RingName> {
+    let cyc: Vec<Vec<usize>> = bl.iter().map(|b| cycle_order(m, b)).collect();
+    let rings_of = |a: usize| -> Vec<usize> { (0..bl.len()).filter(|&r| bl[r].contains(&a)).collect() };
+    let mut spiros: BTreeSet<usize> = BTreeSet::new();
+    for b in bl {
+        for &a in b {
+            match rings_of(a).len() {
+                1 => {}
+                2 => {
+                    spiros.insert(a);
+                }
+                _ => return None,
+            }
+        }
+    }
+    if spiros.len() + 1 != bl.len() {
+        return None;
+    }
+    struct Walk<'a> {
+        cyc: &'a [Vec<usize>],
+        spiros: &'a BTreeSet<usize>,
+        order: Vec<usize>,
+        items: Vec<(usize, Option<usize>)>,
+        out: Vec<(Vec<usize>, Vec<(usize, Option<usize>)>)>,
+        budget: usize,
+    }
+    impl Walk<'_> {
+        /// `stack`: 回っている途中の環 (環, 向き, 入った原子, 今の原子)
+        fn go(&mut self, stack: Vec<(usize, usize, usize, usize)>, run: usize) {
+            if self.budget == 0 {
+                return;
+            }
+            self.budget -= 1;
+            let mut stack = stack;
+            let Some(&(r, dir, entry, at)) = stack.last() else {
+                self.out.push((self.order.clone(), self.items.clone()));
+                return;
+            };
+            let c = &self.cyc[r];
+            let i = c.iter().position(|&x| x == at).unwrap();
+            let next = c[(i + dir) % c.len()];
+            let (no, ni) = (self.order.len(), self.items.len());
+            if next == entry {
+                // 環を回り終えた: 入ってきたスピロ原子へ戻り、前の環の続きへ
+                let l = self.order.iter().position(|&x| x == entry).unwrap() + 1;
+                self.items.push((run, Some(l)));
+                stack.pop();
+                self.go(stack, 0);
+            } else {
+                stack.last_mut().unwrap().3 = next;
+                self.order.push(next);
+                if self.spiros.contains(&next) {
+                    self.items.push((run, None));
+                    let r2 = (0..self.cyc.len()).find(|&x| x != r && self.cyc[x].contains(&next)).unwrap();
+                    for d in [1, self.cyc[r2].len() - 1] {
+                        let mut s = stack.clone();
+                        s.push((r2, d, next, next));
+                        self.go(s, 0);
+                    }
+                } else {
+                    self.go(stack, run + 1);
+                }
+            }
+            self.order.truncate(no);
+            self.items.truncate(ni);
+        }
+    }
+    let mut w = Walk { cyc: &cyc, spiros: &spiros, order: vec![], items: vec![], out: vec![], budget: 200_000 };
+    for (r, c) in cyc.iter().enumerate() {
+        let on: Vec<usize> = c.iter().copied().filter(|a| spiros.contains(a)).collect();
+        let [sp] = on[..] else { continue };
+        let i = c.iter().position(|&x| x == sp).unwrap();
+        for dir in [1, c.len() - 1] {
+            // 端の環: スピロ原子の隣から始め、スピロ原子に着いて終わる
+            let mut order: Vec<usize> = (1..=c.len()).map(|k| c[(i + k * dir) % c.len()]).collect();
+            std::mem::swap(&mut order, &mut w.order);
+            w.items = vec![(c.len() - 1, None)];
+            let r2 = (0..cyc.len()).find(|&x| x != r && cyc[x].contains(&sp)).unwrap();
+            for d in [1, cyc[r2].len() - 1] {
+                w.go(vec![(r2, d, sp, sp)], 0);
+            }
+        }
+    }
+    // スピロ原子を低く、つぎに記述子の数を低く、つぎにヘテロ原子を低く
+    let score = |o: &(Vec<usize>, Vec<(usize, Option<usize>)>)| {
+        let sp: Vec<usize> = (0..o.0.len()).filter(|&i| spiros.contains(&o.0[i])).collect();
+        (sp, o.1.clone())
+    };
+    let best = w.out.iter().map(score).min()?;
+    let mut nums: Vec<Num> = w.out.iter().filter(|o| score(o) == best).map(|o| to_num(&o.0)).collect();
+    let hk = nums.iter().map(|n| hetero_key(m, n)).min()?;
+    nums.retain(|n| hetero_key(m, n) == hk);
+    let d: Vec<String> = best.1.iter().map(|(n, s)| s.map_or(n.to_string(), |s| format!("{n}^{{{s}}}"))).collect();
+    let pre = replacement_prefix(m, &nums[0])?;
+    let name = format!("{pre}{}spiro[{}]{}", di(spiros.len()), d.join("."), name2struct::lexicon::stem(nums[0].len() as u32));
+    let atoms = nums[0].keys().copied().collect();
+    Some(RingName::single(atoms, name, Style::Ene, nums))
+}
+
+/// 単環だけのスピロ (`spiro[4.5]decane`, 3 環以上は [`poly_spiro`])。
 fn mono_spiro(m: &Mol, bl: &[Vec<usize>]) -> Option<RingName> {
     if bl.len() != 2 {
-        return None;
+        return poly_spiro(m, bl);
     }
     let sp = *bl[0].iter().find(|x| bl[1].contains(x))?;
     let (a, b) = if bl[0].len() <= bl[1].len() { (&bl[0], &bl[1]) } else { (&bl[1], &bl[0]) };

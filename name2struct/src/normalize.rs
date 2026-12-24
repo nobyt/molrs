@@ -6686,13 +6686,38 @@ fn ester_word_stereo(n: Normalized) -> Normalized {
 fn ester_word_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    let last = lo.rsplit(' ').next().unwrap_or("");
-    if !["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) || lo.contains(';') {
+    // 混合物 (`…butanedioate; ethane`) は成分ごとに
+    let mut hits: Vec<usize> = vec![];
+    let mut base = 0;
+    for part in lo.split(';') {
+        let lead = part.len() - part.trim_start().len();
+        hits.extend(ester_word_hits(part.trim()).into_iter().map(|h| base + lead + h));
+        base += part.len() + 1;
+    }
+    if hits.is_empty() {
         return n;
     }
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last_i = 0;
+    for h in hits {
+        pieces.push(Piece::Src(last_i..h + 1));
+        pieces.push(Piece::Lit("O-", h + 1));
+        last_i = h + 1;
+    }
+    pieces.push(Piece::Src(last_i..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `O-` を入れるハイフンの位置。
+fn ester_word_hits(lo: &str) -> Vec<usize> {
+    let last = lo.rsplit(' ').next().unwrap_or("");
+    if !["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) {
+        return vec![];
+    }
     // 先頭から続く `<数字>-<アルキル>` の語
-    let mut words: Vec<(usize, usize)> = vec![]; // (ロカントのハイフンの位置, 語の終わり)
+    let mut words: Vec<usize> = vec![];
     let mut p = 0;
+    let mut nested = false;
     while let Some(sp) = lo[p..].find(' ').map(|k| p + k) {
         let w = &lo[p..sp];
         let mut d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
@@ -6705,24 +6730,29 @@ fn ester_word_locants(n: Normalized) -> Normalized {
         }
         let body = &w[(d + 1).min(w.len())..];
         let yl = body.trim_start_matches('(').trim_end_matches(')');
-        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") || body.contains(['[', ' ']) || yl.contains('(') {
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") {
             break;
         }
-        words.push((p + d, sp));
+        // `10-(2-methylbicyclo[3.2.0]heptan-3-yl)`: 語全体が括弧の中
+        if body.contains('[') || yl.contains('(') {
+            let mut depth = 0i32;
+            let whole = body.starts_with(['(', '[', '{']) && body.char_indices().all(|(k, c)| {
+                depth += matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32;
+                depth > 0 || k + 1 == body.len()
+            });
+            if !whole {
+                break;
+            }
+            nested = true;
+        }
+        words.push(p + d);
         p = sp + 1;
     }
-    if words.len() < 2 || p >= lo.len() {
-        return n;
+    // 括弧の語を含むときは、残りが酸の語だけの形に限る
+    if words.len() < 2 || p >= lo.len() || nested && lo[p..].contains(' ') {
+        return vec![];
     }
-    let mut pieces: Vec<Piece> = vec![];
-    let mut last_i = 0;
-    for &(h, _) in &words {
-        pieces.push(Piece::Src(last_i..h + 1));
-        pieces.push(Piece::Lit("O-", h + 1));
-        last_i = h + 1;
-    }
-    pieces.push(Piece::Src(last_i..t.len()));
-    assemble(&n, &pieces)
+    words
 }
 
 /// プライムの後に語がそのまま続く `5'Bromo-2,2'-bifuran`, `2'fluoro-5-...`: ハイフンを入れる。

@@ -111,20 +111,30 @@ impl Reference {
 
 /// 名前 `name` を name2struct で読むと `smiles` と同じ構造になるか。
 pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
+    let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     Reference::new(smiles, &g)?.check(name).map_err(|reason| NameError::NotVerified { name: name.into(), reason })
 }
 
+/// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
+fn halogen_oxides(smiles: &str) -> String {
+    let mut s = smiles.to_string();
+    for x in ["Cl", "Br", "I"] {
+        s = s.replace(&format!("[{x}+3]([O-])([O-])[O-]"), &format!("{x}(=O)(=O)=O"));
+    }
+    s
+}
+
 /// SMILES から IUPAC 名を作る。返す名前は name2struct で元の構造に戻ることを確かめてある。
 pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
-    let smiles = smiles.trim();
+    let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let reference = Reference::new(smiles, &g)?;
     let parts = Mol::from_graph(&g)?;
     let mut first: Option<NameError> = None;
     let mut tried: Vec<String> = Vec::new();
     for opt in variants() {
-        for joined in [false, true] {
+        for joined in [Join::Words, Join::Semicolon, Join::Neutral] {
             let name = match assemble(&parts, opt, joined) {
                 Ok(n) => n,
                 Err(e) => {
@@ -152,7 +162,7 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
 /// 確かめる前の名前 (規則どおりの第一候補)。開発・診断用。
 pub fn first_candidate(smiles: &str) -> Result<String, NameError> {
     let g = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
-    assemble(&Mol::from_graph(&g)?, Options::default(), false)
+    assemble(&Mol::from_graph(&g)?, Options::default(), Join::Words)
 }
 
 /// 試す書き方の順。
@@ -178,12 +188,27 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     Namer::new(m, opt).component()
 }
 
+/// 成分のつなぎ方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Join {
+    /// `sodium(1+) acetate`
+    Words,
+    /// `sodium(1+); acetate`
+    Semicolon,
+    /// 陰イオンと並ぶ中性の金属を `copper(0)` と書く (`copper` だけではイオンとも読める)
+    Neutral,
+}
+
 /// 成分の名前をつなぐ。塩は陽イオン → 陰イオン、付加物は `hydrochloride` などの語。
-fn assemble(parts: &[Mol], opt: Options, semicolon: bool) -> Result<String, NameError> {
+fn assemble(parts: &[Mol], opt: Options, join: Join) -> Result<String, NameError> {
     let mut names: Vec<(i32, bool, String, usize)> = Vec::new();
     for m in parts {
         let q: i32 = m.atoms.iter().map(|a| a.q as i32).sum();
-        let n = one(m, opt)?;
+        // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
+        let mut n = one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e))?;
+        if join == Join::Neutral && m.atoms.len() == 1 && q == 0 && inorganic::metal(&m.atoms[0].el).is_some() {
+            n.push_str("(0)");
+        }
         let small = inorganic::name(m).is_some();
         match names.iter_mut().find(|x| x.2 == n) {
             Some(x) => x.3 += 1,
@@ -193,7 +218,7 @@ fn assemble(parts: &[Mol], opt: Options, semicolon: bool) -> Result<String, Name
     if names.len() == 1 && names[0].3 == 1 {
         return Ok(names.remove(0).2);
     }
-    if semicolon {
+    if join != Join::Words {
         // 陽イオン、大きい成分、付加物の順
         names.sort_by_key(|x| (x.0 <= 0, x.0 == 0 && x.1, x.2.clone()));
         return Ok(names.iter().flat_map(|x| std::iter::repeat_n(x.2.as_str(), x.3)).collect::<Vec<_>>().join("; "));
@@ -206,10 +231,10 @@ fn assemble(parts: &[Mol], opt: Options, semicolon: bool) -> Result<String, Name
     }
     let mut out = Vec::new();
     for (_, _, n, k) in &names {
-        // `diazanium` はヒドラジンの陽イオンの名前でもある
+        // `diazanium` `triazanide` `disulfanide` は鎖の母体の名前でもある
         out.push(match *k {
             1 => n.clone(),
-            k if n.ends_with("anium") => format!("{}({n})", text::bis(k)),
+            k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             k => format!("{}{n}", text::di(k)),
         });
     }

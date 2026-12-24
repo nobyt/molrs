@@ -33,12 +33,34 @@ pub fn name(m: &Mol) -> Option<String> {
             _ => {}
         }
     }
+    // `(99Tc)technetium(4+)`
+    if let [a] = &m.atoms[..] {
+        if let (Some(i), Some(n), 0) = (a.iso, metal(&a.el), a.h) {
+            let q = match a.q { 0 => String::new(), q if q > 0 => format!("({q}+)"), _ => return None };
+            return Some(format!("({i}{}){n}{q}", a.el));
+        }
+        // `(34S)sulfane`, `(29Si)silane`
+        if let (Some(i), 0) = (a.iso, a.q) {
+            let n = match (a.el.as_str(), a.h) {
+                ("Si", 4) => "silane",
+                ("Ge", 4) => "germane",
+                ("Sn", 4) => "stannane",
+                ("P", 3) => "phosphane",
+                ("As", 3) => "arsane",
+                ("S", 2) => "sulfane",
+                ("Se", 2) => "selane",
+                ("Te", 2) => "tellane",
+                _ => return None,
+            };
+            return Some(format!("({i}{}){n}", a.el));
+        }
+    }
     if m.atoms.iter().any(|a| a.iso.is_some() || a.rad > 0) {
         return None;
     }
     if let [a] = &m.atoms[..] {
         if let Some(n) = metal(&a.el).filter(|_| a.h == 0) {
-            return Some(if a.q == 0 { n.to_string() } else if a.q > 0 { format!("{n}({}+)", a.q) } else { return None });
+            return Some(if a.q == 0 { n.to_string() } else if a.q > 0 { format!("{n}({}+)", a.q) } else { format!("{n}({}-)", -a.q) });
         }
         let t = match (a.el.as_str(), a.q, a.h) {
             ("F", -1, 0) => "fluoride",
@@ -77,6 +99,15 @@ pub fn name(m: &Mol) -> Option<String> {
             ("Xe", 0, 0) => "xenon",
             ("Se", -2, 0) => "selenide",
             ("Te", -2, 0) => "telluride",
+            ("N", -3, 0) => "azanetriide",
+            ("N", -2, 1) => "azanediide",
+            ("P", -3, 0) => "phosphanetriide",
+            ("P", -2, 1) => "phosphanediide",
+            ("P", -1, 2) => "phosphanide",
+            ("As", -3, 0) => "arsanetriide",
+            ("Sb", 0, 0) => "antimony",
+            ("Si", 4, 0) => "silicon(4+)",
+            ("Ge", 4, 0) => "germanium(4+)",
             ("P", 0, 3) => "phosphane",
             ("C", 0, 4) => "methane",
             ("P", 1, 4) => "phosphanium",
@@ -87,6 +118,10 @@ pub fn name(m: &Mol) -> Option<String> {
             ("Ga", 0, 3) => "gallane",
             ("In", 0, 3) => "indigane",
             ("Tl", 0, 3) => "thallane",
+            ("Bi", 0, 1) => "lambda1-bismuthane",
+            ("Sn", 0, 1) => "lambda1-stannane",
+            ("Sn", 0, 3) => "lambda3-stannane",
+            ("Si", 0, 3) => "lambda3-silane",
             ("Pb", 0, 2) => "lambda2-plumbane",
             ("Sn", 0, 2) => "lambda2-stannane",
             ("Si", 0, 4) => "silane",
@@ -97,6 +132,9 @@ pub fn name(m: &Mol) -> Option<String> {
             ("Sb", 0, 3) => "stibane",
             ("Bi", 0, 3) => "bismuthane",
             ("Se", 0, 2) => "selane",
+            ("I", 1, 2) => "iodanium",
+            ("Br", 1, 2) => "bromanium",
+            ("Cl", 1, 2) => "chloranium",
             ("Te", 0, 2) => "tellane",
             _ => return None,
         };
@@ -116,10 +154,15 @@ pub fn name(m: &Mol) -> Option<String> {
         return Some("hydrogen peroxide".into());
     }
     if m.atoms.len() == 2 && m.atoms[0].el == m.atoms[1].el && m.atoms.iter().all(|a| a.h == 0 && a.q == 0) {
-        let t = match m.el(0) { "F" => "difluorine", "Cl" => "dichlorine", "Br" => "dibromine", "I" => "diiodine", "O" if m.order(0, 1) == 2 => "dioxygen", "N" if m.order(0, 1) == 3 => "dinitrogen", _ => return None };
+        let t = match m.el(0) { "F" => "difluorine", "Cl" => "dichlorine", "Br" => "dibromine", "I" => "diiodine", "O" if m.order(0, 1) == 2 => "dioxygen", "S" if m.order(0, 1) == 2 => "disulfur", "N" if m.order(0, 1) == 3 => "dinitrogen", _ => return None };
         return Some(t.into());
     }
+    if m.el(c) == "N" && m.atoms[c].h == 1 && m.atoms[c].q == 0 && l == ["=O"] {
+        return Some("azanone".into());
+    }
     let t = match (m.el(c), m.atoms[c].q, l.join(" ").as_str()) {
+        ("N", 0, "-F -F -F") => "trifluoroazane",
+        ("N", 0, "-Cl -Cl -Cl") => "trichloroazane",
         ("P", -1, "-F -F -F -F -F -F") => "hexafluorophosphate",
         ("Sb", -1, "-F -F -F -F -F -F") => "hexafluoroantimonate",
         ("As", -1, "-F -F -F -F -F -F") => "hexafluoroarsenate",
@@ -134,10 +177,44 @@ pub fn name(m: &Mol) -> Option<String> {
         ("C", -1, "#N") | ("N", 0, "#C-") => "cyanide",
         ("C", 0, "#N -O-" | "-O- #N") => "cyanate",
         ("C", 0, "#N -S-" | "-S- #N") => "thiocyanate",
+        ("C", 0, "#N -OH" | "-OH #N") => "cyanic acid",
+        ("C", 0, "#N -SH" | "-SH #N") => "thiocyanic acid",
+        ("C", 0, "#N -Cl") => "cyanogen chloride",
+        ("C", 0, "#N -Br") => "cyanogen bromide",
+        ("C", 0, "#N -I") => "cyanogen iodide",
+        ("S", 0, "-Cl -Cl =O") => "thionyl dichloride",
+        ("S", 0, "=S") => "disulfur",
+        ("O", 1, "-O- =O") => "ozone",
+        ("N", 1, "=N- =NH") => "hydrazoic acid",
         ("N", 0, "-O- =O") => "nitrite",
         ("S", 0, "=O =O =O") => "sulfur trioxide",
         ("S", 0, "=O") | ("O", 0, "=S") => "sulfur monoxide",
         ("I", 0, "-Cl") | ("Cl", 0, "-I") => "iodine monochloride",
+        ("S", 0, "-O- -OH =O" | "-OH -O- =O") => "hydrogen sulfite",
+        ("S", 0, "-O- -O- =O") => "sulfite",
+        ("S", 0, "-Br -Br =O") => "thionyl dibromide",
+        ("S", 0, "-Cl -Cl =O =O") => "sulfuryl dichloride",
+        ("S", 0, "-OH -OH =O =S" | "-OH -SH =O =O") => return Some(if l.contains(&"=S".into()) { "thiosulfuric O-acid" } else { "thiosulfuric S-acid" }.into()),
+        ("C", 0, "=S =S") => "carbon disulfide",
+        ("C", 0, "=O =S") => "carbonyl sulfide",
+        ("B", 0, "-OH -OH -OH") => "boric acid",
+        ("B", 0, "-O- -O- -O-") => "borate",
+        ("B", -1, "-F -F -F -F") => "tetrafluoroborate",
+        ("Si", 0, "-O- -O- -O- -O-") => "silicate",
+        ("S", 0, "-O- -O- =O =S") => "thiosulfate",
+        ("P", 0, "-Cl -Cl -Cl =O") => "phosphoryl trichloride",
+        ("Cl", 0, "-OH =O =O =O") => "perchloric acid",
+        ("Cl", 0, "-O- =O =O") => "chlorate",
+        ("Cl", 0, "-O- =O") => "chlorite",
+        ("Br", 0, "-O- =O =O") => "bromate",
+        ("I", 0, "-O- =O =O") => "iodate",
+        ("I", 0, "-O- =O =O =O") => "periodate",
+        ("O", -1, "-Cl") | ("Cl", 0, "-O-") => "hypochlorite",
+        ("O", -1, "-Br") | ("Br", 0, "-O-") => "hypobromite",
+        ("O", -1, "-I") | ("I", 0, "-O-") => "hypoiodite",
+        ("N", 0, "-Cl =O") => "nitrosyl chloride",
+        ("O", -1, "-O-") => "dioxidanediide",
+        ("S", -1, "-S-") => "disulfanediide",
         ("Mn", 0, "-O- -O- =O =O") => "manganate",
         ("Mn", 0, "-O- =O =O =O") => "permanganate",
         _ => return None,

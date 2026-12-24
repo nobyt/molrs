@@ -76,6 +76,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["chloro"], "Cl", None, ALL, Plain),
     g(&["bromo"], "Br", None, ALL, Plain),
     g(&["iodo"], "I", None, ALL, Plain),
+    g(&["astatanyl"], "[At]", None, ALL, Plain),
     g(&["hydroxy"], "O", None, ALL, Plain),
     g(&["oxidanyl"], "O", None, sets::IUPAC2013, Spelling),
     g2(&["oxo"], "O", None, ALL, Plain),

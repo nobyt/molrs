@@ -45,10 +45,16 @@ pub struct ParseResult {
 /// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
 /// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
-    let err = match parse_single(name) {
+    let (first, cut) = parser::watch_cut(|| parse_single(name));
+    let err = match first {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
+    if cut {
+        if let Ok(r) = parser::wide(3, || parse_single(name)) {
+            return Ok(r);
+        }
+    }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
     let b = name.as_bytes();

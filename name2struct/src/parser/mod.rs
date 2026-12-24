@@ -29,9 +29,66 @@ pub struct ParsedName {
     pub semicolons: Vec<Span>,
 }
 
-const MAX_ALTS: usize = 48;
+thread_local! {
+    /// 候補の上限を広げて読んでいる最中 ([`wide`])。
+    static WIDE: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+    /// 上限で候補を捨てた (正しい読みもその中にあったかもしれない)。
+    static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn max_alts() -> usize {
+    48 * WIDE.with(|c| c.get())
+}
+
 /// 括弧の中の読みがこれより多ければ順位の高いものだけを残す。
-const CROWDED: usize = 12;
+fn crowded() -> usize {
+    12 * WIDE.with(|c| c.get())
+}
+
+fn cut() {
+    CUT.with(|c| c.set(true));
+}
+
+/// `f` で候補を捨てたかどうかも返す。
+pub(crate) fn watch_cut<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    CUT.with(|c| c.set(false));
+    let r = f();
+    (r, CUT.with(|c| c.get()))
+}
+
+/// 候補の上限を広げて読む。深い入れ子の長い名前では、ふだんの上限で正しい読みが捨てられることがある。
+pub(crate) fn wide<T>(times: usize, f: impl FnOnce() -> T) -> T {
+    // panic しても元の上限に戻す
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WIDE.with(|c| c.set(1));
+        }
+    }
+    WIDE.with(|c| c.set(times));
+    let _restore = Restore;
+    f()
+}
+
+/// `(tert-butoxycarbonyl)` には同じ構造になる読みが 3 つある: 基 carbonyl に tert-butoxy、`carbon` + `yl`、
+/// 接尾語 carbonyl (酸素の基には付かないので組み立てられない)。括弧ごとに 3 倍になり、深い入れ子で
+/// 正しい読みが押し出されるので、基 carbonyl の読みがあればそれだけを残す。
+fn drop_same_carbonyl(alts: &mut Vec<SubstAst>) {
+    let group = |s: &SubstAst, name: &str| matches!(&s.parent.kind, ParentKind::Group(g) if g.names.contains(&name));
+    if !alts.iter().any(|s| group(s, "carbonyl") && s.suffixes.is_empty()) {
+        return;
+    }
+    alts.retain(|s| {
+        let bare = s.prefixes.is_empty() && s.stereo.is_empty();
+        let oxy = matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0].ends_with("oxy"));
+        match s.suffixes.as_slice() {
+            [x] if x.locants.is_empty() && x.mult == 1 => {
+                !(group(s, "carbon") && x.def.names.contains(&"yl") || bare && oxy && x.def.names.contains(&"carbonyl"))
+            }
+            _ => true,
+        }
+    });
+}
 
 type BodyAlt = (Vec<PrefixAst>, Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>);
 type Memo = HashMap<(usize, usize), Rc<Vec<BodyAlt>>>;
@@ -214,8 +271,20 @@ impl<'a> Parser<'a> {
                     out.push(WordAst::Class { word: cw, mult: m, locants: vec![], prefixes: vec![], span: st..en });
                 }
             }
+            // `(43K)potassium(1+)`
+            let (iso, p) = match self.lx.isotope_spec(p, en) {
+                Some((specs, q)) if matches!(specs.as_slice(), [(_, _, 1, l)] if l.is_empty()) => (Some((specs[0].1.clone(), specs[0].0)), q),
+                _ => (None, p),
+            };
             let lo = self.lx.lo(p, en);
             for def in IONS {
+                let def = match &iso {
+                    None => def,
+                    Some((el, mass)) => match crate::lexicon::ions::isotopic_cation(def, el, *mass) {
+                        Some(d) => d,
+                        None => continue,
+                    },
+                };
                 if def.names.contains(&lo) {
                     out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
                 }
@@ -358,7 +427,9 @@ impl<'a> Parser<'a> {
             if let Some((cut, c)) = lo.strip_suffix("+)").or_else(|| lo.strip_suffix("-)")).and_then(|r| r.rfind('(')).and_then(|k| Some((k, charge_text(&lo[k + 1..lo.len() - 1])?))) {
                 for mut s in self.subst(st, st + cut) {
                     let metal = matches!(&s.parent.kind, ParentKind::Ring(def) if crate::lexicon::rings::is_bare_metal(def.name));
-                    if metal && !s.prefixes.is_empty() && s.suffixes.is_empty() {
+                    // 置換基のない `germanium(4+)`, `tantalum(5+)`: イオンの表にないものだけ
+                    let lone = || !IONS.iter().any(|d| d.names.contains(&lo[..cut].trim()));
+                    if metal && s.suffixes.is_empty() && (!s.prefixes.is_empty() || lone()) {
                         s.charge = Some(c);
                         s.span = st..en;
                         subs.push(s);
@@ -383,7 +454,10 @@ impl<'a> Parser<'a> {
         // amine) では、全部の接頭語がその原子に付く平らな読みを先にする。
         subs.sort_by_key(|s| self.subst_rank(s));
         out.extend(subs.into_iter().map(WordAst::Subst));
-        out.truncate(MAX_ALTS);
+        if out.len() > max_alts() {
+            cut();
+            out.truncate(max_alts());
+        }
         out
     }
 
@@ -412,7 +486,8 @@ impl<'a> Parser<'a> {
                     suffixes,
                     span: p..end,
                 });
-                if out.len() >= MAX_ALTS {
+                if out.len() >= max_alts() {
+                    cut();
                     return out;
                 }
             }
@@ -475,8 +550,9 @@ impl<'a> Parser<'a> {
             }
         }
         // `(11C)cyanamide`, `(13C)methanol`: 母体の同位体
+        // (`(5-14C)-1,3-dioxane`: 後ろのロカントの前のハイフンも)
         if let Some((specs, q)) = self.lx.isotope_spec(p, end) {
-            for (front, parent, sufs) in self.parent_and_suffixes(q, end) {
+            for (front, parent, sufs) in self.parent_and_suffixes(self.skip_hyphen(q, end), end) {
                 let iso = PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Isotope(specs.clone()), span: p..q };
                 out.push((vec![iso], front, parent, sufs));
             }
@@ -489,9 +565,10 @@ impl<'a> Parser<'a> {
             .collect();
         // 候補が多すぎるときは、接頭語の側も残りの側も順位の高い組から残す。書かれた順に詰めると、
         // 深い入れ子 (ペプチドの `2-[2-(...)-3-sulfanylpropanamido]-...`) で残りの側の 2 番目以降の読みがなくなる
-        let room = MAX_ALTS.saturating_sub(out.len());
+        let room = max_alts().saturating_sub(out.len());
         let mut keep: Vec<(usize, usize)> = heads.iter().enumerate().flat_map(|(i, (_, b))| (0..b.len()).map(move |j| (i, j))).collect();
         if keep.len() > room {
+            cut();
             let mut first = HashMap::new();
             let at: Vec<usize> = heads.iter().map(|(pre, _)| { let n = first.entry(pre.span.end).or_insert(0usize); *n += 1; *n - 1 }).collect();
             keep.sort_by_key(|&(i, j)| (at[i] + j, i));
@@ -867,10 +944,12 @@ impl<'a> Parser<'a> {
                             inners.push((p2 + 2, close - 1));
                         }
                         let mut alts: Vec<SubstAst> = inners.into_iter().flat_map(|(a, b)| self.subst(a, b)).filter(|s| s.is_substituent()).collect();
-                        if alts.len() > CROWDED {
+                        drop_same_carbonyl(&mut alts);
+                        if alts.len() > crowded() {
+                            cut();
                             // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べて、下位は捨てる
                             alts.sort_by_cached_key(|s| self.subst_rank(s));
-                            alts.truncate(CROWDED);
+                            alts.truncate(crowded());
                         }
                         for s in alts {
                             if !s.is_substituent() {
@@ -1243,6 +1322,20 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
+            // `benzene-1,2-bis(thiolate)`: `dithio…` と紛れない書き方
+            for (m, q1) in self.lx.mults(p1, COMPLEX_MULT) {
+                if m < 2 || self.lx.byte(q1) != Some(b'(') {
+                    continue;
+                }
+                for def in SUFFIXES.iter().filter(|d| d.names.iter().any(|n| n.starts_with("thiol") || n.starts_with("selenol") || n.starts_with("tellurol"))) {
+                    for name in def.names {
+                        let q2 = q1 + 1 + name.len();
+                        if self.lx.at(q1 + 1, name) && q2 < end && self.lx.byte(q2) == Some(b')') {
+                            out.push((SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), span: p..q2 + 1 }, q2 + 1));
+                        }
+                    }
+                }
+            }
             for (m, p2) in mults {
                 for def in SUFFIXES {
                     for name in def.names {
@@ -1547,7 +1640,9 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- Hantzsch–Widman ----
-        for (reps, q) in self.a_prefix_seq(p, end, true, lead) {
+        // 元素の名前 (六員環の `iod` + `ine` ではない)
+        let halogen = ["iodine", "bromine", "chlorine"].iter().any(|n| self.lx.at(p, n));
+        for (reps, q) in self.a_prefix_seq(p, end, true, lead).into_iter().filter(|_| !halogen) {
             // ヘテロ原子 1 つの単環は 1 位: `2-azepanone` の 2 はヘテロ原子のロカントでない
             let one_hetero = reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() == 1;
             let mut reps = reps;
@@ -2061,9 +2156,10 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        for (rings, w) in [(3usize, "tri"), (4, "tetra"), (5, "penta"), (6, "hexa"), (7, "hepta"), (8, "octa"), (9, "nona"), (10, "deca")] {
-            if self.lx.at(p, w) && self.lx.at(p + w.len(), "cyclo[") {
-                for (main, sec, n, q) in self.lx.vb_descriptor(p + w.len() + 5, end, rings) {
+        // `tricyclo[…]` から `triacontacyclo[…]` まで
+        for (rings, w) in self.lx.mults(p, BASIC_MULT) {
+            if rings >= 3 && self.lx.at(w, "cyclo[") {
+                for (main, sec, n, q) in self.lx.vb_descriptor(w + 5, end, rings as usize) {
                     for (m, q2, legacy) in stems(q) {
                         if m == n {
                             out.push((ParentKind::Polycyclo { main, sec: sec.clone() }, q2, sp(legacy)));
@@ -2072,9 +2168,9 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        for (k, w) in [(2u32, "dispiro["), (3, "trispiro["), (4, "tetraspiro["), (5, "pentaspiro[")] {
-            if self.lx.at(p, w) {
-                for (items, n, q) in self.lx.polyspiro_descriptor(p + w.len() - 1, end, k) {
+        for (k, w) in self.lx.mults(p, BASIC_MULT) {
+            if self.lx.at(w, "spiro[") {
+                for (items, n, q) in self.lx.polyspiro_descriptor(w + 5, end, k) {
                     for (m, q2, legacy) in stems(q) {
                         if m == n {
                             out.push((ParentKind::PolySpiro { items: items.clone(), k }, q2, sp(legacy)));

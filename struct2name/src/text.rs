@@ -142,7 +142,8 @@ pub fn glue(a: &mut String, b: &str) {
 
 /// 語幹に接尾語を付ける。母音で始まる接尾語の前では語幹の終わりの e を落とす。
 pub fn attach(stem: &str, locs: &str, word: &str) -> String {
-    let s = if stem.ends_with('e') && word.starts_with(['a', 'e', 'i', 'o', 'y']) { &stem[..stem.len() - 1] } else { stem };
+    // 倍数詞 `octa` の前では落とさない (`cyclooctane-1,2,3,4,5,6,7,8-octol`)
+    let s = if stem.ends_with('e') && word.starts_with(['a', 'e', 'i', 'o', 'y']) && !word.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
     if locs.is_empty() {
         format!("{s}{word}")
     } else {
@@ -154,7 +155,7 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
-    if n > 1 && s.starts_with("thio") {
+    if n > 1 && s.starts_with("thio") && !s.starts_with("thiol") {
         return format!("{}({s})", bis(n));
     }
     if d.ends_with('a') && s.starts_with(['a', 'o']) {
@@ -215,7 +216,11 @@ impl Prefixes {
                     At::Loc(l) => (!omit).then(|| l.to_string()),
                 })
                 .collect();
-            let body = if s.simple { format!("{}{}", di(n), s.text) } else { format!("{}{}", bis(n), wrap(&s.text)) };
+            // `disulfanyl` は S-S、`diphosphanyl` は P-P の基の名前
+            let chainy = n > 1 && (s.text.ends_with("asulfanyl") || s.text == "disulfanyl" || s.text == "trisulfanyl" || matches!(s.text.as_str(), "sulfanyl" | "selanyl" | "tellanyl" | "phosphanyl" | "arsanyl" | "stibanyl" | "boranyl" | "silanyl" | "sulfanylidene" | "selanylidene" | "tellanylidene" | "phosphanylidene" | "silanylidene" | "boranylidene"));
+            // `tridecyl` は炭素 13 個、`tetradecyl` は 14 個の基なので `tris(decyl)` (P-16.3.4)
+            let chainy = chainy || n > 2 && s.text.starts_with("dec");
+            let body = if s.simple && !chainy { format!("{}{}", di(n), s.text) } else { format!("{}{}", bis(n), wrap(&s.text)) };
             if locs.is_empty() {
                 // ロカントなしの 2 つ目以降の単純な基は括弧に入れる (`ethyl(methyl)amino`)
                 if s.simple && !out.is_empty() {
