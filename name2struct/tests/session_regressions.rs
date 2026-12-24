@@ -1292,3 +1292,18 @@ fn pdb_ligand_italics_and_lambda() {
     same("~{N}-methyl-1~{H}-indol-3-amine", "CNc1c[nH]c2ccccc12");
     same("1,1-bis(oxidanylidene)-3,4-dihydro-5,1$l^{6},2-benzoxathiazepine", "O=S1(=O)NCCOc2ccccc21");
 }
+
+#[test]
+fn three_letter_peptides_extended() {
+    // Asp/Glu (alpha)、保護基、C 末端の形、非標準の残基
+    same("H-Asp-Phe-OH", "N[C@@H](CC(=O)O)C(=O)N[C@@H](Cc1ccccc1)C(=O)O");
+    same("L-aspartyl-L-phenylalanine", "N[C@@H](CC(=O)O)C(=O)N[C@@H](Cc1ccccc1)C(=O)O");
+    same("Fmoc-Pro-D-Phe-OH", "O=C(O)[C@@H](Cc1ccccc1)NC(=O)[C@@H]1CCCN1C(=O)OCC1c2ccccc2-c2ccccc21");
+    same("Boc-Ala-OMe", "COC(=O)[C@H](C)NC(=O)OC(C)(C)C");
+    same("Ac-Ala-NH2", "C[C@H](NC(C)=O)C(N)=O");
+    same("Ac-Pro-NH2", "CC(=O)N1CCC[C@H]1C(N)=O");
+    same("L-valyl-L-prolinamide", "CC(C)[C@H](N)C(=O)N1CCC[C@H]1C(N)=O");
+    same("Boc-Ile-Aib-Ile-OMe", "CC[C@H](C)[C@H](NC(=O)OC(C)(C)C)C(=O)NC(C)(C)C(=O)N[C@@H]([C@@H](C)CC)C(=O)OC");
+    same("Val-Tyr-Val", "CC(C)[C@H](N)C(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)N[C@@H](C(C)C)C(=O)O");
+    same("H-Asn-Gln-NH2", "NC(=O)C[C@H](N)C(=O)N[C@@H](CCC(N)=O)C(N)=O");
+}

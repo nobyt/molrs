@@ -2337,6 +2337,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzopyrylium", "chromenylium", false, false, ""),
         ("flavylium", "2-phenylchromenylium", false, false, ""),
         ("xanthylium", "xanthen-10-ium", false, false, ""),
+        // ペプチドの `L-alpha-aspartyl` = `L-aspartyl` (OPSIN と同じ)
+        ("alpha-aspartyl", "aspartyl", false, false, ""),
+        ("alpha-glutamyl", "glutamyl", false, false, ""),
+        ("α-aspartyl", "aspartyl", false, false, ""),
+        ("α-glutamyl", "glutamyl", false, false, ""),
         // CAS の古い丸括弧 `(1)benzothieno(2,3-d)pyrimidine`
         ("(1)benzo", "[1]benzo", true, false, ""),
         ("(2)benzo", "[2]benzo", true, false, ""),
@@ -5689,6 +5694,8 @@ fn aa_yl(stem: &str) -> String {
         "arginin" => "arginyl".into(),
         "citrullin" => "citrullyl".into(),
         "asparagin" | "glutamin" | "cystein" | "homocystein" => format!("{stem}yl"),
+        // `L-aspartyl`, `L-glutamyl` = alpha (OPSIN と同じ)
+        "aspart" | "glutam" => format!("{stem}yl"),
         s if s.ends_with("in") => format!("{}yl", &s[..s.len() - 2]),
         _ => String::new(),
     }
@@ -5817,77 +5824,168 @@ fn aminoacyl_config(n: Normalized) -> Normalized {
 /// 3 文字略号のペプチド `H-Ser-Met-Val-Tyr-OH`, `H-DL-Val-DL-Leu-OH`, `H-Val-Arg-Lys-Gly-Tyr-NH2` を
 /// `L-seryl-L-methionyl-L-valyl-L-tyrosine` にする (略号だけなら L、`DL-`・`xi` は立体なし)。
 fn three_letter_peptide(n: Normalized) -> Normalized {
-    const CODES: &[(&str, &str, &str)] = &[
-        ("Ala", "alanyl", "alanine"),
-        ("Arg", "arginyl", "arginine"),
-        ("Asn", "asparaginyl", "asparagine"),
-        ("Asp", "", "aspartic acid"),
-        ("Cys", "cysteinyl", "cysteine"),
-        ("Gln", "glutaminyl", "glutamine"),
-        ("Glu", "", "glutamic acid"),
-        ("Gly", "glycyl", "glycine"),
-        ("His", "histidyl", "histidine"),
-        ("Ile", "isoleucyl", "isoleucine"),
-        ("Leu", "leucyl", "leucine"),
-        ("Lys", "lysyl", "lysine"),
-        ("Met", "methionyl", "methionine"),
-        ("Phe", "phenylalanyl", "phenylalanine"),
-        ("Pro", "prolyl", "proline"),
-        ("Ser", "seryl", "serine"),
-        ("Thr", "threonyl", "threonine"),
-        ("Trp", "tryptophyl", "tryptophan"),
-        ("Tyr", "tyrosyl", "tyrosine"),
-        ("Val", "valyl", "valine"),
+    // (三文字記号, アシル名, 母体名, キラルか)。`{c}` は L-/D-/DL- の位置
+    const CODES: &[(&str, &str, &str, bool)] = &[
+        ("Ala", "{c}alanyl", "{c}alanine", true),
+        ("Arg", "{c}arginyl", "{c}arginine", true),
+        ("Asn", "{c}asparaginyl", "{c}asparagine", true),
+        ("Asp", "{c}aspartyl", "{c}aspartic acid", true),
+        ("Cys", "{c}cysteinyl", "{c}cysteine", true),
+        ("Gln", "{c}glutaminyl", "{c}glutamine", true),
+        ("Glu", "{c}glutamyl", "{c}glutamic acid", true),
+        ("Gly", "glycyl", "glycine", false),
+        ("His", "{c}histidyl", "{c}histidine", true),
+        ("Ile", "{c}isoleucyl", "{c}isoleucine", true),
+        ("Leu", "{c}leucyl", "{c}leucine", true),
+        ("Lys", "{c}lysyl", "{c}lysine", true),
+        ("Met", "{c}methionyl", "{c}methionine", true),
+        ("Phe", "{c}phenylalanyl", "{c}phenylalanine", true),
+        ("Pro", "{c}prolyl", "{c}proline", true),
+        ("Ser", "{c}seryl", "{c}serine", true),
+        ("Thr", "{c}threonyl", "{c}threonine", true),
+        ("Trp", "{c}tryptophyl", "{c}tryptophan", true),
+        ("Tyr", "{c}tyrosyl", "{c}tyrosine", true),
+        ("Val", "{c}valyl", "{c}valine", true),
+        // 非標準の残基
+        ("Nle", "{c}norleucyl", "{c}norleucine", true),
+        ("Nva", "{c}norvalyl", "{c}norvaline", true),
+        ("Orn", "{c}ornithyl", "{c}ornithine", true),
+        ("Cit", "{c}citrullyl", "{c}citrulline", true),
+        ("Cha", "3-cyclohexyl-{c}alanyl", "3-cyclohexyl-{c}alanine", true),
+        ("Aib", "2-methylalanyl", "2-methylalanine", false),
+        ("Sar", "sarcosyl", "sarcosine", false),
+    ];
+    // N 末端の保護基
+    const CAPS: &[(&str, &str)] = &[
+        ("H", ""),
+        ("Ac", "N-acetyl-"),
+        ("Boc", "N-(tert-butoxycarbonyl)-"),
+        ("Z", "N-[(benzyloxy)carbonyl]-"),
+        ("Cbz", "N-[(benzyloxy)carbonyl]-"),
+        ("Fmoc", "N-[(9H-fluoren-9-ylmethoxy)carbonyl]-"),
+    ];
+    // C 末端: (記号, 前に付ける語, 母体の語尾の形)
+    // 0 = 酸, 1 = アミド, 2 = エステル (`methyl ...ate`), 3 = N-メチルアミド, 4 = ヒドラジド
+    const ENDS: &[(&str, &str, u8)] = &[
+        ("OH", "", 0),
+        ("NH2", "", 1),
+        ("OMe", "methyl ", 2),
+        ("OEt", "ethyl ", 2),
+        ("OBzl", "benzyl ", 2),
+        ("OBn", "benzyl ", 2),
+        ("OtBu", "tert-butyl ", 2),
+        ("NHMe", "", 3),
+        ("NHNH2", "", 4),
     ];
     let t = n.text.clone();
-    let Some(body) = t.strip_prefix("H-") else { return n };
-    let (body, amide) = if let Some(b) = body.strip_suffix("-OH") {
-        (b, false)
-    } else if let Some(b) = body.strip_suffix("-NH2") {
-        (b, true)
-    } else {
+    if t.contains([' ', ',', '(', '[', '.']) || !t.contains('-') {
         return n;
-    };
-    let toks: Vec<&str> = body.split('-').collect();
-    let mut res: Vec<(&str, &str, &str)> = Vec::new(); // (配置, yl, 母体)
+    }
+    let mut toks: Vec<&str> = t.split('-').collect();
+    let mut cap = "";
+    if let Some(&(_, c)) = CAPS.iter().find(|c| c.0 == toks[0]) {
+        cap = c;
+        toks.remove(0);
+    }
+    let mut end = ("", "", 0u8);
+    if let Some(&e) = toks.last().and_then(|l| ENDS.iter().find(|e| e.0 == *l)) {
+        end = e;
+        toks.pop();
+    }
+    let explicit = !cap.is_empty() || t.starts_with("H-") || !end.0.is_empty();
+    let mut res: Vec<(String, String, bool)> = Vec::new(); // (yl, 母体, 酸の母体か)
     let mut cfg = "L-";
+    let mut set = false;
     for tok in toks {
         match tok {
-            "D" => cfg = "D-",
-            "L" => cfg = "L-",
-            "DL" => cfg = "DL-",
-            _ => {
-                let (c, code) = match tok.strip_prefix("xi") {
-                    Some(x) => ("DL-", x),
-                    None => (cfg, tok),
+            "D" | "L" | "DL" => {
+                cfg = match tok {
+                    "D" => "D-",
+                    "L" => "L-",
+                    _ => "DL-",
                 };
-                let Some(&(_, yl, parent)) = CODES.iter().find(|r| r.0 == code) else { return n };
-                res.push((if code == "Gly" { "" } else { c }, yl, parent));
+                set = true;
+            }
+            _ => {
+                // `DVal`, `DAla` (D- を詰めたもの), `xiIle`
+                let (c, code) = if let Some(x) = tok.strip_prefix("xi") {
+                    ("DL-", x)
+                } else if let Some(x) = tok.strip_prefix('D').filter(|x| x.len() == 3 && x.starts_with(|c: char| c.is_ascii_uppercase())) {
+                    ("D-", x)
+                } else {
+                    (cfg, tok)
+                };
+                let Some(&(_, yl, parent, chiral)) = CODES.iter().find(|r| r.0 == code) else { return n };
+                let c = if chiral { c } else { "" };
+                res.push((yl.replace("{c}", c), parent.replace("{c}", c), parent.ends_with(" acid")));
                 cfg = "L-";
+                set = false;
             }
         }
     }
-    if res.len() < 2 || cfg != "L-" {
+    // 記号だけの並び (`Val-Tyr-Val`) は 3 残基以上、または H-/-OH などのある形
+    // `Ac-Ala-NH2` (1 残基) は保護基と末端の両方があるときだけ
+    let single_ok = res.len() == 1 && !cap.is_empty() && !end.0.is_empty();
+    if set || res.len() < 2 && !single_ok || !explicit && res.len() < 3 {
         return n;
     }
-    let mut out = String::new();
-    for (k, &(c, yl, parent)) in res.iter().enumerate() {
-        out.push_str(c);
-        if k + 1 < res.len() {
-            if yl.is_empty() {
-                return n;
-            }
-            out.push_str(yl);
-            out.push('-');
+    // ヒドラジドの官能種類名では保護基の N が決まらない
+    if end.2 == 4 && !cap.is_empty() {
+        return n;
+    }
+    // 入れ子の N-アシル名を内側から組む: `N2-[N-[N-acetyl-L-alanyl]-L-prolyl]-L-alaninamide`
+    // (`2-methylalanyl` のような接頭語付きの残基でも外側の N が決まる)
+    let join = |loc: &str, inner: &str, word: &str| -> String {
+        let sep = if word.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '(') { "-" } else { "" };
+        format!("{loc}[{inner}]{sep}{word}")
+    };
+    let n_loc = |word: &str, amide: bool| -> &'static str {
+        if word.ends_with("prolyl") || word.ends_with("proline") || word.ends_with("prolinamide") || word.ends_with("prolinate") {
+            "1-"
         } else if amide {
-            if parent.ends_with(" acid") {
-                return n;
-            }
-            out.push_str(parent.trim_end_matches('e'));
-            out.push_str("amide");
+            "N2-"
         } else {
-            out.push_str(parent);
+            "N-"
         }
+    };
+    let last = res.len() - 1;
+    if res[last].2 && end.2 != 0 {
+        return n;
+    }
+    let parent = {
+        let p = &res[last].1;
+        match end.2 {
+            0 => p.clone(),
+            1 => format!("{}amide", p.trim_end_matches('e')),
+            3 => format!("N-methyl-{}amide", p.trim_end_matches('e')),
+            2 => format!("{}ate", p.trim_end_matches('e')),
+            _ => format!("{p} hydrazide"),
+        }
+    };
+    let amide = matches!(end.2, 1 | 3);
+    let mut out = String::new();
+    if end.2 == 2 {
+        out.push_str(end.1);
+    }
+    // 接頭語付きの残基 (`2-methylalanyl`, `3-cyclohexyl-L-alanyl`) が 2 番目以降になければ平らな並び
+    // (`N-acetyl-L-alanyl-L-prolyl-L-alaninamide`; 入れ子は後の peptides で作る)
+    let flat = res[1..].iter().all(|r| !r.0.starts_with(|c: char| c.is_ascii_digit() || c == '('));
+    if res.len() == 1 {
+        out.push_str(&cap.replacen("N-", n_loc(&parent, amide), 1));
+        out.push_str(&parent);
+    } else if flat {
+        out.push_str(cap);
+        for r in &res[..last] {
+            out.push_str(&r.0);
+            out.push('-');
+        }
+        out.push_str(&parent);
+    } else {
+        let mut inner = format!("{cap}{}", res[0].0);
+        for r in &res[1..last] {
+            inner = join(n_loc(&r.0, false), &inner, &r.0);
+        }
+        out.push_str(&join(n_loc(&parent, amide), &inner, &parent));
     }
     assemble(&n, &[Piece::Lit(&out, 0)])
 }
@@ -5917,7 +6015,7 @@ fn peptides(n: Normalized) -> Normalized {
             let (cfg, r) = aa_cfg(&t[pos..]);
             let off = t.len() - r.len();
             let r = &lc[off..];
-            let yl = AA.iter().filter(|row| !row.0.starts_with("aspart") && !row.0.starts_with("glutam") || *row.0 == *"glutamin").find_map(|row| {
+            let yl = AA.iter().find_map(|row| {
                 let y = aa_yl(row.0);
                 (!y.is_empty() && r.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
             });
@@ -6003,7 +6101,9 @@ fn peptides(n: Normalized) -> Normalized {
         }
         let mut r = pdesc + head;
         // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
-        let outer = if parent_text.to_ascii_lowercase().ends_with("amide") { "N2-[" } else { "N-[" };
+        // prolinamide の環の N は 1 位
+        let pl = parent_text.to_ascii_lowercase();
+        let outer = if pl.ends_with("prolinamide") { "1-[" } else if pl.ends_with("amide") { "N2-[" } else { "N-[" };
         for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
             r.push_str(if k == 0 { outer } else { "N-[" });
             r.push_str(d);
