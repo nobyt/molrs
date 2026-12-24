@@ -520,8 +520,10 @@ pub static RINGS: &[RingDef] = &[
     r("triptycene", "triptycen", "C12c3ccccc3C(c3ccccc31)c3ccccc32", "9 9a 1 2 3 4 4a 10 10a 5 6 7 8 8a 14a 14 13 12 11 10b", sets::TRADITIONAL),
     RingDef { allow_suffix: false, ..r("chalcone", "chalcon", "O=C(/C=C/c1ccccc1)c1ccccc1", "- - alpha beta 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },
-    RingDef { allow_suffix: false, ..r("bisphenol a", "bisphenol a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
-    RingDef { allow_suffix: false, ..r("bisphenol f", "bisphenol f", "C(c1ccc(O)cc1)c1ccc(O)cc1", "- 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol-a", "bisphenol-a", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol-s", "bisphenol-s", "O=S(=O)(c1ccc(O)cc1)c1ccc(O)cc1", "- - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol-af", "bisphenol-af", "FC(F)(F)C(c1ccc(O)cc1)(c1ccc(O)cc1)C(F)(F)F", "- - - - - 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6' - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("bisphenol-f", "bisphenol-f", "C(c1ccc(O)cc1)c1ccc(O)cc1", "- 1 2 3 4 - 5 6 1' 2' 3' 4' - 5' 6'", sets::OLD) },
     // CAS `Glycidamide, 3-chloro-2-aryl-`: 番号はグリシド酸のもの (1 が C=O)
     RingDef { allow_suffix: false, ..r("glycidamide", "glycidamide", "NC(=O)C1CO1", "N 1 - 2 3 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("glycidol", "glycidol", "OCC1CO1", "- 1 2 3 -", sets::OLD) },

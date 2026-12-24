@@ -784,3 +784,13 @@ fn multiplied_phosphine_oxides_and_trivial_anhydrides() {
     same("Angelic Anhydride", "O(C(/C(=C\\C)C)=O)C(/C(=C\\C)C)=O");
     same("5-Methyl-furoic anhydride", "O(C(=O)C=1OC(=CC1)C)C(=O)C=1OC(=CC1)C");
 }
+
+#[test]
+fn unbracketed_multiplied_parents_and_bisphenols() {
+    same("4,4'-Azobisbenzoic acid", "C(C1=CC=C(C=C1)N=NC1=CC=C(C(=O)O)C=C1)(=O)O");
+    same("N,N'-Ethylenebisbenzenesulfonamide", "C1(=CC=CC=C1)S(=O)(=O)NCCNS(=O)(=O)C1=CC=CC=C1");
+    same("4,4',4''-Methylidynetrisphenol", "OC1=CC=C(C=C1)C(C1=CC=C(O)C=C1)C1=CC=C(O)C=C1");
+    same("Tetrabromobisphenol A", "CC(C)(C1=CC(=C(C(=C1)Br)O)Br)C2=CC(=C(C(=C2)Br)O)Br");
+    same("3,3'-Dichlorobisphenol A", "CC(C)(C1=CC(=C(C=C1)O)Cl)C2=CC(=C(C=C2)O)Cl");
+    same("Bisphenol S", "O=S(=O)(C1=CC=C(O)C=C1)C1=CC=C(O)C=C1");
+}

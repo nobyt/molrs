@@ -65,7 +65,40 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).ok_or(err)
+    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).ok_or(err)
+}
+
+/// `4,4'-Azobisbenzoic acid`, `4,4'-methylenebisphenol`, `N,N'-ethylenebisbenzenesulfonamide` (括弧のない乗法名):
+/// bis/tris の後の母体を括弧に入れて読む (`4,4'-azobis(benzoic acid)`)
+fn parse_unbracketed_mult(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    let first_end = lc.find(' ').unwrap_or(lc.len());
+    let dash = lc.find('-')?;
+    if !lc[..dash].contains('\'') || dash >= first_end {
+        return None;
+    }
+    for m in ["tris", "bis"] {
+        let mut from = dash + 1;
+        while let Some(k) = lc[from..first_end].find(m).map(|x| x + from) {
+            from = k + 1;
+            let st = k + m.len();
+            if st >= first_end || !lc.as_bytes()[st].is_ascii_lowercase() || !lc.as_bytes()[k - 1].is_ascii_alphabetic() {
+                continue;
+            }
+            let rest = &name[first_end..];
+            let (inner_end, tail) = match rest.strip_prefix(" acid").or_else(|| rest.strip_prefix(" Acid")) {
+                Some(t) => (first_end + 5, t),
+                None => (first_end, rest),
+            };
+            let cand = format!("{}({}){}", &name[..st], &name[st..inner_end], tail);
+            if let Ok(mut r) = parse_single(&cand) {
+                r.name = name.to_string();
+                r.warnings.push("read an unbracketed multiplied parent".into());
+                return Some(r);
+            }
+        }
+    }
+    None
 }
 
 /// `Cyclohexylmethyl-(4-(4-thiazolylmethoxy)phenyl) ketone`: 官能種類名の前の 2 つの基がハイフンで
