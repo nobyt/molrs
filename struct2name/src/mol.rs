@@ -7,6 +7,7 @@ use molrs::graph::MoleculeGraph;
 use molrs::smiles::{BondKind, Chirality};
 use name2struct::structure::{Atom as SAtom, Bond as SBond, BondOrder, Component};
 use name2struct::writers::cip::Cip;
+use name2struct::writers::cip_stereo::{Centre, Hand, Labeller};
 
 use crate::NameError;
 
@@ -33,6 +34,8 @@ pub struct Mol {
     /// 環系 (環の結合でつながった原子。スピロも 1 つの環系)。
     pub systems: Vec<Vec<usize>>,
     pub sys_of: Vec<Option<usize>>,
+    /// `@` が書いてあっても立体中心でない橋頭 (SMILES の原子の番号)。[`Mol::is_cage_head`]
+    pub idle: Vec<usize>,
 }
 
 pub fn key(a: usize, b: usize) -> (usize, usize) {
@@ -183,7 +186,9 @@ impl Mol {
         let cip = Cip::new(&comp);
         let p = &g.parsed;
         let to_new = |pi: usize| -> Option<usize> { g.parser_to_graph[pi].map(|x| map[x]) };
-        // ---- 四面体 ----
+        // ---- 四面体 (向きだけ集め、R/S は二重結合の E/Z が決まってから) ----
+        let mut hands: HashMap<usize, Hand> = HashMap::new();
+        let mut legacy: HashMap<usize, (Option<char>, usize)> = HashMap::new();
         for (pi, a) in p.atoms.iter().enumerate() {
             let (Some(ch), Some(gi)) = (a.chirality, g.parser_to_graph[pi]) else { continue };
             let me = map[gi];
@@ -197,26 +202,27 @@ impl Mol {
                 }
                 order.push(to_new(other));
             }
+            let mut flip = false;
             if order.len() == 3 {
-                order.insert(usize::from(has_prev), None);
+                // H は書かれた位置 (先頭の原子なら最初)、孤立電子対はいつも 2 番目
+                let lone_pair = a.explicit_h.unwrap_or(0) == 0;
+                order.insert(usize::from(has_prev || lone_pair), None);
+                // 環を閉じる 3 配位の P・As (`C[P@@]1CCO1`) は孤立電子対の位置が
+                // 1 つずれる (molrs・RDKit と同じ読み方)
+                let mine = || p.neighbor_order[pi].iter().map(|&bi| &p.bonds[bi]);
+                flip = lone_pair
+                    && !p.neighbor_order[pi].iter().any(|&bi| {
+                        let b = &p.bonds[bi];
+                        p.atoms[if b.a == pi { b.b } else { b.a }].symbol == "H"
+                    })
+                    && mine().filter(|b| b.ring_closure.is_some()).count() == 1
+                    && !mine().any(|b| matches!(b.kind, BondKind::Double | BondKind::Triple | BondKind::Quadruple | BondKind::Aromatic));
             }
             if order.len() != 4 || order.iter().filter(|x| x.is_none()).count() > 1 {
                 continue;
             }
-            let legacy = g.atoms[gi].chiral_tag;
-            self.atoms[me].rs = match cip.rank_neighbors(me, &order) {
-                Some(want) => {
-                    let perm: Vec<usize> = want.iter().map(|w| order.iter().position(|o| o == w).unwrap()).collect();
-                    let mut odd = false;
-                    for i in 0..4 {
-                        for j in i + 1..4 {
-                            odd ^= perm[i] > perm[j];
-                        }
-                    }
-                    Some(if (ch == Chirality::Clockwise) ^ odd { 'R' } else { 'S' })
-                }
-                None => legacy,
-            };
+            hands.insert(me, Hand { order, cw: (ch == Chirality::Clockwise) ^ flip });
+            legacy.insert(me, (g.atoms[gi].chiral_tag, pi));
         }
         // ---- 二重結合 ----
         // 原子 x から見て隣 y が上 (+1) か下 (-1) か
@@ -279,9 +285,26 @@ impl Mol {
                 }
             }
         }
+        let labeller = Labeller::new(&cip, self.ez.clone());
+        for &me in hands.keys() {
+            let c = labeller.centre(me, &hands);
+            self.atoms[me].rs = match c {
+                Centre::Label(c) => Some(c),
+                _ => legacy[&me].0,
+            };
+            if c == Centre::Symmetric && self.atoms[me].rs.is_none() && self.is_cage_head(me) {
+                self.idle.push(legacy[&me].1);
+            }
+        }
     }
 
     /// 結合 x-y を含む最小の環の大きさ。
+    /// 小さいかご (ビシクロ[1.1.1]ペンタン、アダマンタン) の橋頭か。3 本の橋がどれも 8 員環
+    /// 以下に入っていれば、橋頭の向きは 1 通りしか作れない。
+    fn is_cage_head(&self, a: usize) -> bool {
+        self.adj[a].iter().filter(|&&(b, _)| self.ring_size(a, b).is_some_and(|n| n <= 8)).count() == 3
+    }
+
     pub fn ring_size(&self, x: usize, y: usize) -> Option<usize> {
         let mut dist = vec![usize::MAX; self.atoms.len()];
         dist[x] = 0;
@@ -405,6 +428,8 @@ impl Mol {
                 atoms: c.iter().map(|&a| self.atoms[a].clone()).collect(),
                 adj: c.iter().map(|&a| self.adj[a].iter().map(|&(b, o)| (idx[&b], o)).collect()).collect(),
                 sys_of: vec![None; c.len()],
+                // 分子全体の分を最初の成分に持たせる
+                idle: if out.is_empty() { self.idle.clone() } else { vec![] },
                 ..Default::default()
             };
             for (&(a, b), &z) in &self.ez {

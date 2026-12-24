@@ -14,6 +14,7 @@ pub mod build;
 mod detect;
 pub mod dialect;
 pub mod lexicon;
+pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
 pub mod structure;
@@ -45,6 +46,9 @@ pub struct ParseResult {
 /// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
 /// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    if let Some(r) = parse_mononuclear(name, true) {
+        return Ok(r);
+    }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
     let err = match first {
         Ok(r) => return Ok(r),
@@ -68,7 +72,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ
-    if let Some(r) = parse_mixture(name) {
+    if let Some(r) = parse_mixture(name).or_else(|| parse_mononuclear(name, false)) {
         return Ok(r);
     }
     parse_joined(name)
@@ -77,6 +81,53 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_ester_with(name))
         .or_else(|| parse_radical(name))
         .ok_or(err)
+}
+
+/// 1 原子だけの化学種 (`dihydridoplatinum`, `(14O)oxygen`)。`whole` なら名前全体、そうでなければ
+/// `;` で区切った成分のうち 1 原子のものを別に読み、残りをふつうに読んで合わせる。
+fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> {
+    // 質量数も電荷もない元素名 (`oxygen`, `iron`) は、これまでどおりの読み方が先
+    let read = |t: &str| mononuclear::read(t, !whole);
+    let parts: Vec<&str> = name.split(';').collect();
+    if whole && parts.len() > 1 {
+        return None;
+    }
+    let (rest, atoms): (Vec<&str>, Vec<structure::Atom>) = parts.iter().fold(Default::default(), |mut acc: (Vec<&str>, Vec<_>), t| {
+        match read(t) {
+            Some(a) => acc.1.push(a),
+            None => acc.0.push(t),
+        }
+        acc
+    });
+    if atoms.is_empty() {
+        return None;
+    }
+    let mut r = if rest.is_empty() {
+        ParseResult {
+            name: String::new(),
+            normalized: name.trim().to_string(),
+            ast: Default::default(),
+            structure: Default::default(),
+            features: vec![],
+            dialects: DialectSet::ALL,
+            warnings: vec![],
+        }
+    } else {
+        parse_single(&rest.join(";")).ok()?
+    };
+    r.name = name.to_string();
+    // ふつうに読んでも同じ原子なら、方言の情報 (`phosphane`) があるそちらを使う
+    if let (true, [a]) = (whole, &atoms[..]) {
+        let same = |s: &Structure| matches!(&s.components[..], [c] if c.count == 1 && matches!(&c.atoms[..],
+            [b] if (&b.element, b.isotope, b.charge, b.hydrogens) == (&a.element, a.isotope, a.charge, a.hydrogens)));
+        if let Some(p) = parse_single(name).ok().filter(|p| same(&p.structure)) {
+            return Some(p);
+        }
+    }
+    for a in atoms {
+        r.structure.components.push(structure::Component { atoms: vec![a], count: 1, ..Default::default() });
+    }
+    Some(r)
 }
 
 /// 置換基の名前だけの成分 (`(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `...; boron`) をラジカルとして読む。

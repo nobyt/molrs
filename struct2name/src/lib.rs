@@ -69,12 +69,40 @@ impl std::error::Error for NameError {}
 /// InChI だけでは互変異性体を区別しないので、水素の位置まで見る正準 SMILES も比べる。
 struct Reference {
     inchi: String,
+    /// 立体中心でない橋頭の `@` を外したときの InChI。InChI はアダマンタンのような橋頭にも
+    /// 印を付けるが、CIP の記述子がないので名前には書けない
+    bare: Option<String>,
     flat: String,
 }
 
 fn strip_stereo(smiles: &str) -> String {
     // 立体を表す記号は角括弧の中の @ と、結合の / \ だけ
     smiles.chars().filter(|c| !matches!(c, '@' | '/' | '\\')).collect()
+}
+
+/// `atoms` 番目の原子の `@` を消した SMILES。
+fn without_marks(smiles: &str, atoms: &[usize]) -> String {
+    let mut out = String::new();
+    let mut n = 0;
+    let mut bracket = false;
+    let mut chars = smiles.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '[' => bracket = true,
+            ']' => {
+                bracket = false;
+                n += 1;
+            }
+            '@' if bracket && atoms.contains(&n) => continue,
+            _ if bracket => {}
+            'C' if chars.peek() == Some(&'l') => n += 1,
+            'B' if chars.peek() == Some(&'r') => n += 1,
+            'B' | 'C' | 'N' | 'O' | 'P' | 'S' | 'F' | 'I' | 'b' | 'c' | 'n' | 'o' | 'p' | 's' | '*' => n += 1,
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn flat(smiles: &str) -> Option<String> {
@@ -91,7 +119,16 @@ fn no_stereo(i: &str) -> String {
 impl Reference {
     fn new(smiles: &str, g: &MoleculeGraph) -> Result<Reference, NameError> {
         let inchi = molrs::inchi::to_inchi(g).map_err(|e| NameError::Unsupported(format!("InChI: {e}")))?;
-        Ok(Reference { inchi, flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
+        Ok(Reference { inchi, bare: None, flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
+    }
+
+    /// 立体中心でない橋頭 (`idle`) の印を外した形でも照合できるようにする。
+    fn ignoring(mut self, smiles: &str, parts: &[Mol]) -> Reference {
+        let idle: Vec<usize> = parts.iter().flat_map(|m| m.idle.iter().copied()).collect();
+        if !idle.is_empty() {
+            self.bare = molrs::inchi::inchi_of(&without_marks(smiles, &idle)).ok();
+        }
+        self
     }
 
     fn check(&self, name: &str) -> Result<(), Mismatch> {
@@ -102,7 +139,7 @@ impl Reference {
         if no_stereo(&i) != no_stereo(&self.inchi) || flat(&s).as_deref() != Some(&self.flat) {
             return Err(Mismatch::Constitution);
         }
-        if i != self.inchi {
+        if i != self.inchi && self.bare.as_ref() != Some(&i) {
             return Err(Mismatch::Stereo);
         }
         Ok(())
@@ -113,7 +150,8 @@ impl Reference {
 pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
     let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
-    Reference::new(smiles, &g)?.check(name).map_err(|reason| NameError::NotVerified { name: name.into(), reason })
+    let parts = Mol::from_graph(&g).unwrap_or_default();
+    Reference::new(smiles, &g)?.ignoring(smiles, &parts).check(name).map_err(|reason| NameError::NotVerified { name: name.into(), reason })
 }
 
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
@@ -129,8 +167,8 @@ fn halogen_oxides(smiles: &str) -> String {
 pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
     let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
-    let reference = Reference::new(smiles, &g)?;
     let parts = Mol::from_graph(&g)?;
+    let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
     let mut first: Option<NameError> = None;
     let mut tried: Vec<String> = Vec::new();
     for opt in variants() {
@@ -179,6 +217,14 @@ fn variants() -> Vec<Options> {
 }
 
 fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
+    // 1 原子だけの化学種: 慣用の名前が読み戻せなければ (第 2 候補から)、元素名か水素化物の語尾で書く
+    let single = || match &m.atoms[..] {
+        [a] => name2struct::mononuclear::name(&a.el, a.iso, i32::from(a.q), i32::from(a.h)),
+        _ => None,
+    };
+    if let Some(n) = single().filter(|_| opt.skip > 0) {
+        return Ok(n);
+    }
     if let Some(n) = inorganic::name(m) {
         return Ok(n);
     }

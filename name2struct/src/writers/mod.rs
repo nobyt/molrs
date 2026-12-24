@@ -4,6 +4,7 @@
 //! その SMILES を molrs の分子グラフに読み直して molrs の機能で作る。
 
 pub mod cip;
+pub mod cip_stereo;
 mod json;
 mod smiles;
 

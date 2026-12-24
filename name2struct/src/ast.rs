@@ -19,7 +19,7 @@ pub struct Locant {
 }
 
 /// 名前全体。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct NameAst {
     /// `;` で区切られた部分 (PubChem 方言)。区切りがなければ 1 つ。
     pub parts: Vec<PartAst>,

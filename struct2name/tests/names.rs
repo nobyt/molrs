@@ -105,6 +105,56 @@ fn names() {
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
 
+fn check(cases: &[(&str, &str)]) {
+    for (smi, want) in cases {
+        assert_eq!(smiles_to_iupac(smi).as_deref(), Ok(*want), "{smi}");
+    }
+}
+
+/// ほかの中心の立体で決まる中心 (擬似不斉は小文字)。ラベルは RDKit の新しい CIP の実装と同じ。
+#[test]
+fn stereo_dependent_centres() {
+    check(&[
+        ("C[C@H]1CC[C@H](O)CC1", "(1r,4r)-4-methylcyclohexan-1-ol"),
+        ("C[C@H]1CC[C@@H](O)CC1", "(1s,4s)-4-methylcyclohexan-1-ol"),
+        ("CN1[C@@H]2CC[C@H]1C[C@@H](O)C2", "(1R,3r,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
+        ("CN1[C@@H]2CC[C@H]1C[C@H](O)C2", "(1R,3s,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
+        ("C[C@@H](O)[C@H](Cl)[C@H](C)O", "(2R,3r,4S)-3-chloropentane-2,4-diol"),
+        ("O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O", "(1R,2S,3s,4R,5S,6r)-cyclohexane-1,2,3,4,5,6-hexol"),
+        // 等価な枝が 3 本ある橋頭の `@` は立体ではない
+        ("CC(=O)N[C@]12C[C@](C)(C1)C2", "N-(3-methylbicyclo[1.1.1]pentan-1-yl)acetamide"),
+    ]);
+}
+
+/// 孤立電子対のある中心は、SMILES のどこから書き始めても同じ記述子。
+#[test]
+fn lone_pair_centres() {
+    for smi in ["C[P@]1CCCO1", "[P@@]1(C)CCCO1", "O1CCC[P@@]1C", "C1C[P@@](C)OC1"] {
+        assert_eq!(smiles_to_iupac(smi).as_deref(), Ok("(2R)-2-methyl-1,2-oxaphospholane"), "{smi}");
+    }
+    check(&[
+        ("O=[S@]1CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
+        ("[S@@]1(=O)CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
+        ("C[P@]1C[C@H](O)[C@H](O)C1", "(1s,3R,4S)-1-methylphospholane-3,4-diol"),
+    ]);
+}
+
+#[test]
+fn small_species() {
+    check(&[
+        ("C/N=[N+](/C)[O-]", "[(Z)-(methylimino)(oxido)azaniumyl]methane"),
+        ("CC(=O)[OH2+]", "acetyloxidanium"),
+        ("N(F)F", "difluoroazane"),
+        ("[Rn]", "radon"),
+        ("[Cl]", "chloranyl"),
+        ("[Sb+5]", "antimony(5+)"),
+        ("[115Sb]", "(115Sb)antimony"),
+        ("[SH+]", "sulfanylium"),
+        ("[SnH2+2]", "stannanediylium"),
+        ("CC(=O)O.[OsH2]", "acetic acid; dihydridoosmium"),
+    ]);
+}
+
 /// 長いペプチドでも読み戻しが指数的に遅くならない (name2struct の候補の打ち切りと失敗のメモ)。
 #[test]
 fn long_cysteine_peptide() {

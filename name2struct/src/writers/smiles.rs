@@ -10,6 +10,7 @@ use molrs::graph::build_molecule_graph;
 
 use crate::structure::{Atom, Component, StereoDescriptor, StereoMode, Structure};
 
+use super::cip_stereo::{Hand, Labeller};
 use super::WriteError;
 
 const ORGANIC: &[&str] = &["B", "C", "N", "O", "P", "S", "F", "Cl", "Br", "I"];
@@ -213,6 +214,14 @@ impl<'a> Writer<'a> {
         for &(v, _) in &kids {
             self.nbr[u].push(Some(v));
         }
+        // 3 配位の中心 (P・As・スルフィニル): 孤立電子対は 2 番目に置く (SMILES の先頭の原子でも)。
+        // ただし環を 1 つ閉じる中心で多重結合がなければ、molrs・RDKit の読み方では向きが逆になる
+        if self.nbr[u].len() == 3 && self.c.atoms[u].hydrogens == 0 && self.marks.chiral.contains_key(&u) {
+            self.nbr[u].insert(1, None);
+            if self.ring_bonds[u].len() == 1 && self.adj[u].iter().all(|&(_, bi)| self.c.bonds[bi].order.as_u8() == 1) {
+                self.nbr[u].swap(1, 2);
+            }
+        }
         for (k, (v, bi)) in kids.into_iter().enumerate() {
             let sym = self.bond_sym(bi, u);
             if k + 1 < n {
@@ -401,17 +410,87 @@ fn solve_dirs(c: &Component, cip: &super::cip::Cip, dbs: &[(usize, usize, usize,
     Some(val.into_iter().collect())
 }
 
-/// 書いた @/@@ と自前の CIP 順位からの R/S。決められなければ None。
-fn own_label(c: &Component, cip: &super::cip::Cip, atom: usize, nbr: &NbrOrder, marks: &StereoMarks) -> Option<char> {
-    let order = &nbr[atom];
-    if order.len() != 4 || c.atoms[atom].hydrogens > 1 {
-        return None;
+/// 成分の立体中心の向き。
+fn hands_of(c: &Component, nbr: &NbrOrder, marks: &StereoMarks) -> HashMap<usize, Hand> {
+    let ok = |a: usize| nbr[a].len() == 4 && c.atoms[a].hydrogens <= 1;
+    marks.chiral.iter().filter(|x| ok(*x.0)).map(|(&a, &cw)| (a, Hand { order: nbr[a].clone(), cw })).collect()
+}
+
+/// 名前に書かれた二重結合の E/Z。
+fn ez_of(c: &Component) -> HashMap<(usize, usize), char> {
+    let f = |d: &StereoDescriptor| match d {
+        StereoDescriptor::DoubleBond { a, b, cip, .. } => Some(((*a.min(b), *a.max(b)), *cip)),
+        _ => None,
+    };
+    c.stereo.iter().filter_map(f).collect()
+}
+
+/// 書いた @/@@ と自前の CIP 順位からの R/S (擬似不斉も大文字で)。決められなければ None。
+fn own_label(c: &Component, lab: &Labeller, atom: usize, nbr: &NbrOrder, marks: &StereoMarks) -> Option<char> {
+    lab.label(atom, &hands_of(c, nbr, marks)).map(|l| l.to_ascii_uppercase())
+}
+
+/// 総当たりで向きを探す、互いに依存する中心の数の上限。
+const MAX_COUPLED: usize = 8;
+
+/// 立体中心の印を、記述子に合うように決める。
+///
+/// 規則 1a・2 で順位の決まる中心は単独で決まる。ほかの中心の立体に依存する中心
+/// (擬似不斉、イノシトール) は、合わないものを順に反転し、それで決まらなければ総当たりする。
+/// どの組み合わせも合わなければ `marks` を変えない。
+fn solve_centres(c: &Component, lab: &Labeller, nbr: &NbrOrder, marks: &mut StereoMarks) {
+    let mut coupled: Vec<(usize, char)> = vec![];
+    let mut hands = hands_of(c, nbr, marks);
+    for d in &c.stereo {
+        let StereoDescriptor::Tetrahedral { atom, cip: want, .. } = d else { continue };
+        let Some(h) = hands.get_mut(atom) else { continue };
+        match lab.plain_label(*atom, h) {
+            Some(l) => h.cw ^= l != want.to_ascii_uppercase(),
+            None => coupled.push((*atom, *want)),
+        }
     }
-    let cw = *marks.chiral.get(&atom)?;
-    let ranked = cip.rank_neighbors(atom, order)?;
-    let want = [ranked[3], ranked[0], ranked[1], ranked[2]];
-    let h = handedness(order, cw, &want)?;
-    Some(if h > 0 { 'R' } else { 'S' })
+    if coupled.is_empty() {
+        return;
+    }
+    // 大文字の中心が決まってから小文字の中心が決まる
+    coupled.sort_by_key(|x| x.1.is_ascii_lowercase());
+    let label = |hands: &HashMap<usize, Hand>, a: usize| lab.label(a, hands);
+    // 大文字・小文字も合うのが正しいが、古い名前は擬似不斉も大文字で書く
+    let fits = |hands: &HashMap<usize, Hand>, exact: bool| {
+        coupled.iter().all(|&(a, w)| label(hands, a).is_some_and(|l| if exact { l == w } else { l.eq_ignore_ascii_case(&w) }))
+    };
+    let start = hands.clone();
+    let mut found = false;
+    for _ in 0..=coupled.len() {
+        if fits(&hands, true) {
+            found = true;
+            break;
+        }
+        for &(a, w) in &coupled {
+            if label(&hands, a).is_some_and(|l| !l.eq_ignore_ascii_case(&w)) {
+                hands.get_mut(&a).unwrap().cw ^= true;
+            }
+        }
+    }
+    if !found && coupled.len() <= MAX_COUPLED {
+        'search: for exact in [true, false] {
+            for bits in 0u32..1 << coupled.len() {
+                hands = start.clone();
+                for (i, &(a, _)) in coupled.iter().enumerate() {
+                    hands.get_mut(&a).unwrap().cw = bits >> i & 1 == 1;
+                }
+                if fits(&hands, exact) {
+                    found = true;
+                    break 'search;
+                }
+            }
+        }
+    }
+    if found {
+        for (a, h) in hands {
+            marks.chiral.insert(a, h.cw);
+        }
+    }
 }
 
 /// 環の cis/trans を満たすか (満たさなければ b を反転すればよい)。判定できなければ None。
@@ -558,6 +637,12 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
     if !has_stereo {
         return Ok((write_all(s, &marks).0, warnings));
     }
+    let (_, _, nbrs) = write_all_full(s, &marks);
+    let cips: Vec<super::cip::Cip> = s.components.iter().map(super::cip::Cip::new).collect();
+    let labs: Vec<Labeller> = s.components.iter().zip(&cips).map(|(c, cip)| Labeller::new(cip, ez_of(c))).collect();
+    for (ci, c) in s.components.iter().enumerate() {
+        solve_centres(c, &labs[ci], &nbrs[ci], &mut marks[ci]);
+    }
     for _ in 0..12 {
         // 環の cis/trans: CIP によらず、書いた @/@@ の向きで b を合わせる
         let (_, _, nbrs) = write_all_full(s, &marks);
@@ -582,7 +667,6 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
         }
         let (smi, maps, nbrs) = write_all_full(s, &marks);
         let g = build_molecule_graph(&smi).map_err(|e| WriteError::Invalid(format!("{smi}: {e}")))?;
-        let cips: Vec<super::cip::Cip> = s.components.iter().map(super::cip::Cip::new).collect();
         let mut changed = false;
         let mut unmatched = vec![];
         for (ci, c) in s.components.iter().enumerate() {
@@ -593,7 +677,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                         let want = cip.to_ascii_uppercase();
                         // 自前の CIP (階層的な有向グラフ) で決まればそれを使う。R/S (大文字) だけ
                         if cip.is_ascii_uppercase() || cip.is_ascii_lowercase() {
-                            if let Some(mine) = own_label(c, &cips[ci], *atom, &nbrs[ci], &marks[ci]) {
+                            if let Some(mine) = own_label(c, &labs[ci], *atom, &nbrs[ci], &marks[ci]) {
                                 if mine != want {
                                     if let Some(e) = marks[ci].chiral.get_mut(atom) {
                                         *e = !*e;
@@ -655,7 +739,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                 }) else {
                     continue;
                 };
-                if own_label(c, &cips[ci], first, &nbrs[ci], &marks[ci]) == Some('S') {
+                if own_label(c, &labs[ci], first, &nbrs[ci], &marks[ci]) == Some('S') {
                     for v in marks[ci].chiral.values_mut() {
                         *v = !*v;
                     }

@@ -32,6 +32,32 @@ fn same_isotopomer(a_smi: &str, a: &str, b_smi: &str, b: &str) -> bool {
     can(a_smi).is_some() && can(a_smi) == can(b_smi)
 }
 
+/// PubChem の SMILES は擬似不斉の中心 (小文字の r/s) を記録しない (`(1R,3r,5S)-…octane` の 3 位)。
+/// 名前から小文字の記述子だけを除く。
+fn without_pseudo(name: &str) -> String {
+    let mut out = String::new();
+    let mut rest = name;
+    while let Some(open) = rest.find('(') {
+        let Some(len) = rest[open..].find(')') else { break };
+        let inner = &rest[open + 1..open + len];
+        let is = |t: &str, ends: &[char]| t.starts_with(|c: char| c.is_ascii_digit()) && t.ends_with(ends);
+        if !inner.is_empty() && inner.split(',').all(|t| is(t, &['r', 's', 'R', 'S', 'E', 'Z'])) {
+            let kept: Vec<&str> = inner.split(',').filter(|t| !is(t, &['r', 's'])).collect();
+            out.push_str(&rest[..open]);
+            rest = &rest[open + len + 1..];
+            if kept.is_empty() {
+                rest = rest.strip_prefix('-').unwrap_or(rest);
+            } else {
+                out.push_str(&format!("({})", kept.join(",")));
+            }
+        } else {
+            out.push_str(&rest[..=open]);
+            rest = &rest[open + 1..];
+        }
+    }
+    out + rest
+}
+
 fn no_stereo(i: &str) -> String {
     i.split('/').filter(|l| !matches!(l.chars().next(), Some('t' | 'm' | 's' | 'b'))).collect::<Vec<_>>().join("/")
 }
@@ -52,10 +78,15 @@ fn pubchem_gate() {
             skipped += 1;
             continue;
         };
-        let got = name2struct::parse(name)
-            .ok()
-            .and_then(|r| r.to_smiles().ok())
-            .and_then(|s| molrs::inchi::inchi_of(&s).ok().map(|i| (s, i)));
+        let read = |name: &str| {
+            let s = name2struct::parse(name).ok()?.to_smiles().ok()?;
+            let i = molrs::inchi::inchi_of(&s).ok()?;
+            Some((s, i))
+        };
+        let got = read(name).map(|g| match without_pseudo(name) {
+            bare if g.1 != want && bare != name => read(&bare).filter(|b| b.1 == want).unwrap_or(g),
+            _ => g,
+        });
         let k = match got {
             Some((s, i)) if i == want || same_isotopomer(&s, &i, smiles, &want) => 0,
             Some((_, i)) if no_stereo(&i) == no_stereo(&want) => 1,

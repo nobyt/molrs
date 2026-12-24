@@ -409,6 +409,15 @@ fn number_component(atoms: &[NAtom], groups: &[MobileGroup]) -> Vec<usize> {
         atoms.iter().map(|a| (&a.elem_key, a.degree)).collect();
     let mut ranks = ranks_from_keys(&keys);
     refine(atoms, &mut ranks);
+    if let Some(orbits) = skeleton_orbits(atoms, &ranks) {
+        ranks = orbits;
+    }
+    let s = search(atoms, groups, &ranks);
+    s.best.expect("the first path always reaches a leaf").1
+}
+
+/// `ranks` から始めて分岐を調べ尽くす。
+fn search<'a>(atoms: &'a [NAtom], groups: &'a [MobileGroup], ranks: &[usize]) -> Search<'a> {
     let mut s = Search {
         atoms,
         groups,
@@ -420,8 +429,61 @@ fn number_component(atoms: &[NAtom], groups: &[MobileGroup]) -> Vec<usize> {
         path: Vec::new(),
         autos: Vec::new(),
     };
-    resolve(&mut s, &ranks, &mut Vec::new(), 0);
-    s.best.expect("the first path always reaches a leaf").1
+    resolve(&mut s, ranks, &mut Vec::new(), 0);
+    s
+}
+
+/// 骨格だけ (H・電荷・可動 H なし) の番号付けから求めた対称軌道のランク。
+///
+/// 実 InChI は骨格の番号付けを先に行い、その対称軌道を次の番号付けの出発点にする。
+/// ふつうは精緻化の同値類と軌道が一致するが、フタロシアニンの環内の N のように、
+/// 隣接ランクでは区別できない原子が軌道では分かれることがある。軌道の順は、骨格の
+/// 番号の最小値の順。同値類と軌道が同じか、探索を打ち切ったときは `None`。
+fn skeleton_orbits(atoms: &[NAtom], ranks: &[usize]) -> Option<Vec<usize>> {
+    let n = atoms.len();
+    let n_classes = ranks.iter().max().map_or(0, |m| m + 1);
+    if n_classes == n {
+        return None;
+    }
+    let bare: Vec<NAtom> = atoms
+        .iter()
+        .map(|a| NAtom { elem_key: a.elem_key.clone(), nbrs: a.nbrs.clone(), degree: a.degree, n_h: 0, charge: 0, group: 0 })
+        .collect();
+    let s = search(&bare, &[], ranks);
+    if s.budget == 0 || s.autos.len() >= MAX_AUTOS {
+        return None;
+    }
+    let number = &s.best.as_ref()?.1;
+    // 自己同型と双子の入れ替えで移り合う原子を 1 つの軌道にまとめる
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut x: usize) -> usize {
+        while root[x] != x {
+            root[x] = root[root[x]];
+            x = root[x];
+        }
+        x
+    }
+    let mut join = |a: usize, b: usize| {
+        let (a, b) = (find(&mut root, a), find(&mut root, b));
+        root[a] = b;
+    };
+    for pi in &s.autos {
+        pi.iter().enumerate().for_each(|(i, &j)| join(i, j));
+    }
+    let mut twin = std::collections::HashMap::new();
+    for (i, t) in s.twins.iter().enumerate() {
+        if let Some(t) = t {
+            join(i, *twin.entry(*t).or_insert(i));
+        }
+    }
+    let mut least = vec![usize::MAX; n];
+    for i in 0..n {
+        let r = find(&mut root, i);
+        least[r] = least[r].min(number[i]);
+    }
+    let keys: Vec<usize> = (0..n).map(|i| least[find(&mut root, i)]).collect();
+    let orbits = ranks_from_keys(&keys);
+    (orbits.iter().max().map_or(0, |m| m + 1) > n_classes).then_some(orbits)
 }
 
 /// 同じ原子に付いた、互いに区別できない葉 (重原子次数 1) の「双子」の組 id。
@@ -539,6 +601,27 @@ mod tests {
             numbering_1based("C(/C=C/C)CC"),
             vec![vec![4, 6, 3, 5, 2, 1]]
         );
+    }
+
+    /// 末端がないときの `/c` は、次数が最小の原子 (ここでは 5 番の S) から書き始める
+    #[test]
+    fn cage_string_starts_at_the_least_connected_atom() {
+        assert_eq!(
+            crate::inchi::inchi_of("S1C2SC3SC1SC(S2)S3").unwrap(),
+            "InChI=1S/C4H4S6/c5-1-6-3-8-2(5)9-4(7-1)10-3/h1-4H"
+        );
+    }
+
+    /// フタロシアニンの骨格: 環内の 2 種類の N は隣接ランクでは区別できず、対称軌道で分かれる
+    #[test]
+    fn orbits_of_the_skeleton_come_first() {
+        let want = "InChI=1S/C32H56N8/c1-2-10-18-17(9-1)25-33-26(18)38-28-21-13-5-6-14-22(21)30(35-28)40-32-24-16-8-7-15-23(24)31(36-32)39-29-20-12-4-3-11-19(20)27(34-29)37-25/h17-40H,1-16H2";
+        for smiles in [
+            "C1CCC2C(C1)C3NC4C5CCCCC5C(N4)NC6C7CCCCC7C(N6)NC8C9CCCCC9C(N8)NC2N3",
+            "N1C2C3CCCCC3C1NC1C3CCCCC3C(N1)NC1C3CCCCC3C(N1)NC1C3CCCCC3C(N1)N2",
+        ] {
+            assert_eq!(crate::inchi::inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
     }
 
     #[test]
