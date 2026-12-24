@@ -172,6 +172,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = thiobenzoic(n);
     n = bare_carboxamide(n);
     n = bare_mono_hydro(n);
+    n = mult_di_paren(n);
     n = ent_to_parent(n);
     n = ent_glue(n);
     n = dot_salt_suffix(n);
@@ -8374,6 +8375,38 @@ fn primed_ester_word(n: Normalized) -> Normalized {
     };
     let pieces = [Piece::Src(0..st), Piece::Lit(&pre, st), Piece::Src(st..sp)];
     assemble(&n, &pieces)
+}
+
+/// CAS/PubChem の乗法名 `2,2'-azanediyldi(ethan-1-ol)`, `2,2'-oxydi(ethan-1-ol)`, `2,2',2''-nitrilotri(ethan-1-ol)`:
+/// 連結基の後の `di(` / `tri(` / `tetra(` は `bis(` / `tris(` / `tetrakis(`
+fn mult_di_paren(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "azo", "sulfanyl", "peroxy"];
+    let mut pieces = Vec::new();
+    for (m, rep) in [("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis(")] {
+        for (k, _) in lo.match_indices(m) {
+            if LINK_ENDS.iter().any(|e| lo[..k].ends_with(e)) {
+                pieces.push((k, m.len(), rep));
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.sort();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    for (k, l, rep) in pieces {
+        if k < pos {
+            continue;
+        }
+        out.push(Piece::Src(pos..k));
+        out.push(Piece::Lit(rep, k));
+        pos = k + l;
+    }
+    out.push(Piece::Src(pos..t.len()));
+    assemble(&n, &out)
 }
 
 #[cfg(test)]

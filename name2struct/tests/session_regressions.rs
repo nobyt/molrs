@@ -1230,3 +1230,12 @@ fn cas_adduct_ratio_components() {
     same("2-Methylpyridin-1-ium--4-methylbenzene-1-sulfonate (1/1)", "Cc1cccc[nH+]1.Cc1ccc(S(=O)(=O)[O-])cc1");
     same("N-(2,4-Dimethylphenyl)-5-ethyl-12-oxo-5H,5AH,6H,7H,8H,9H,10H,12H-azepino[2,1-B]quinazoline-3-carboxamide", "CCN1C2CCCCCN2C(=O)c2ccc(C(=O)Nc3ccc(C)cc3C)cc21");
 }
+
+#[test]
+fn carbamimidamido_and_multiplicative_di_paren() {
+    same("3-carbamimidamidopropan-1-ol", "NC(=N)NCCCO");
+    same("2,2'-azanediyldi(ethan-1-ol)", "OCCNCCO");
+    same("2,2',2''-nitrilotri(ethan-1-ol)", "OCCN(CCO)CCO");
+    same("4,4'-methylenedi(cyclohexan-1-amine)", "NC1CCC(CC2CCC(N)CC2)CC1");
+    same("methanetetrayltetra(benzene)", "c1ccc(C(c2ccccc2)(c2ccccc2)c2ccccc2)cc1");
+}

@@ -180,6 +180,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["ureido"], "NC(=O)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["thioureido"], "NC(=S)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["guanidino"], "NC(=N)N", None, OLD_GIN, Retained),
+    g(&["carbamimidamido"], "NC(=N)N", None, sets::MODERN, Spelling),
     g(&["oxido"], "[O-]", None, ALL, Plain),
     g(&["sulfido"], "[S-]", None, ALL, Plain),
     // ---- アルコキシ・アシル系の慣用 ----
