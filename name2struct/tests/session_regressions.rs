@@ -725,3 +725,9 @@ fn old_retained_thexyl_thianaphthene_benzalacetophenone() {
     same("3-Bromobenzalacetophenone", "C1=CC=C(C=C1)C(=O)C=CC2=CC(=CC=C2)Br");
     same("5-Phenyldibenzosuberane", "C1CC2=CC=CC=C2C(C3=CC=CC=C31)C4=CC=CC=C4");
 }
+
+#[test]
+fn nist_hydroxy_alcohol_bis_esters() {
+    same("2-Hydroxybenzyl alcohol, bis(trifluoroacetate)", "C1=CC=C(C(=C1)COC(=O)C(F)(F)F)OC(=O)C(F)(F)F");
+    same("4-Hydroxy-3-methoxybenzyl alcohol, bis(heptafluorobutyrate)", "COC1=C(C=CC(=C1)COC(=O)C(C(C(F)(F)F)(F)F)(F)F)OC(=O)C(C(C(F)(F)F)(F)F)(F)F");
+}

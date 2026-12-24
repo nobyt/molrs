@@ -171,6 +171,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = sulfonyl_imide_anion(n);
     n = mono_after_locant(n);
     n = alcohol_ether_derivative(n);
+    n = hydroxy_alcohol_bis_ester(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -771,6 +772,30 @@ fn lipid_ez_acyl(n: Normalized) -> Normalized {
         return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
     }
     n
+}
+
+/// NIST `2-hydroxybenzyl alcohol, bis(trifluoroacetate)`: 2 つの OH を両方エステルに
+/// → `2-(trifluoroacetyloxy)benzyl trifluoroacetate`
+fn hydroxy_alcohol_bis_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find(" alcohol, bis(") else { return n };
+    let Some(acid) = lo[k + 14..].strip_suffix("ate)") else { return n };
+    if acid.len() < 3 || !acid.bytes().all(|c| c.is_ascii_lowercase()) {
+        return n;
+    }
+    let head = &lo[..k];
+    if head.matches("hydroxy").count() != 1 || !head.ends_with("yl") || head.contains(' ') {
+        return n;
+    }
+    let h = head.find("hydroxy").unwrap();
+    // ロカントの後 (`2-hydroxy`) か語頭のみ
+    if h > 0 && lo.as_bytes()[h - 1] != b'-' {
+        return n;
+    }
+    let acyl = format!("({acid}yloxy)");
+    let ester = format!(" {acid}ate");
+    assemble(&n, &[Piece::Src(0..h), Piece::Lit(&acyl, h), Piece::Src(h + 7..k), Piece::Lit(&ester, k)])
 }
 
 /// NIST `2-fluorobenzyl alcohol trimethylsilyl ether`: alcohol の語を落として 2 つの基の ether にする
