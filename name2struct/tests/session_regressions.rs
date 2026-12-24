@@ -989,3 +989,12 @@ fn spirostan_furostan() {
     same("furostan", "C[C@H]1[C@H]2[C@H](C[C@@H]3[C@@]2(CC[C@H]4[C@H]3CCC5[C@@]4(CCCC5)C)C)OC1CCC(C)C");
     assert!(name2struct::parse("(25R)-5alpha-Spirostan-3-one").is_ok());
 }
+
+#[test]
+fn cardenolide_bufadienolide() {
+    // ジギトキシゲニン (3S,5R,8R,9S,10S,13R,14S,17R), ブファリン
+    same("3beta,14-dihydroxy-5beta-card-20(22)-enolide", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=CC(=O)OC5)O)C)O");
+    same("Card-20(22)-enolide, 3,14-dihydroxy-, (3beta,5beta)-", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=CC(=O)OC5)O)C)O");
+    same("3beta,14-dihydroxy-5beta-bufa-20,22-dienolide", "C[C@]12CC[C@@H](C[C@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@@]3(CC[C@@H]4C5=COC(=O)C=C5)O)C)O");
+    assert!(name2struct::parse("Hydroxycardenolide").is_err());
+}

@@ -483,6 +483,10 @@ pub static RINGS: &[RingDef] = &[
     steroid("cholane", "cholan", "chol", "CCC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     // スピロスタン (16S,17R,20S,22R のスピロケタール; C25 と C5 は名前で決める)。環の O に番号はない
     steroid("spirostan", "spirostan", "spirost", "CC1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C)OC1", "27 25 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21 - 26"),
+    // カルデノリド (card-20(22)-enolide; 17β のブテノリド, 天然の 14β)
+    RingDef { default_h: None, ..r("cardenolide", "cardenolid", "O=C5OCC(=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 23 - 21 20 22 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
+    // ブファジエノリド (bufa-20,22-dienolide; 17β の 2-ピラノン, 14β)
+    RingDef { default_h: None, ..r("bufadienolide", "bufadienolid", "O=C5OC=C(C=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 24 - 21 20 22 23 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
     // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
     steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),

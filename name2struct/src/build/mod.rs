@@ -3887,7 +3887,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
     // (テルペンの `2-pinanol`, `3-pinanone` は CAS の前置のロカント)
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || d.labels.contains("O4'"))
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
         && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
             || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
             || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))
