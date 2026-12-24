@@ -5240,10 +5240,30 @@ fn ring_pair(f: &Frag) -> Option<(usize, usize)> {
 /// ステロイドの環 (向きをそろえた並び: 隣り合う環は共有する辺を逆向きにたどる)。
 const STEROID_RINGS: [&[&str]; 4] = [&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["13", "14", "15", "16", "17"]];
 
+/// エルゴリンの環 (同じ向きのそろえ方)。D 環 (5..10) と C 環 (5, 10, 11, 16, 3, 4)。
+const ERGOLINE_RINGS: [&[&str]; 2] = [&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]];
+
+fn is_ergoline(f: &Frag) -> bool {
+    [("5", "10"), ("3", "16"), ("11", "16"), ("5", "6"), ("10", "11")]
+        .iter()
+        .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
+        && f.find_label("6").is_some_and(|x| f.atoms[x].elem == "N")
+        && !is_steroid(f)
+}
+
+/// 環の面の基準の系 (ステロイドかエルゴリン)。
+fn face_rings(f: &Frag) -> &'static [&'static [&'static str]] {
+    if is_ergoline(f) {
+        &ERGOLINE_RINGS
+    } else {
+        &STEROID_RINGS
+    }
+}
+
 /// 原子 `k` の環の前後の原子 (最初に含む環の向きで)。
 fn steroid_ring_nbrs(f: &Frag, k: usize) -> Option<(usize, usize)> {
     let lab = &f.atoms[k].label;
-    for ring in STEROID_RINGS {
+    for ring in face_rings(f) {
         let Some(i) = ring.iter().position(|x| x == lab) else { continue };
         let n = ring.len();
         let (p, q) = (f.find_label(ring[(i + n - 1) % n])?, f.find_label(ring[(i + 1) % n])?);
@@ -5260,6 +5280,9 @@ fn is_steroid(f: &Frag) -> bool {
 
 /// `[p, q, β, α]` の並びの手 (SMILES の @@ なら true)。母体に固定された C13 の C18 (β) から決める。
 fn steroid_beta_cw(f: &Frag) -> Option<bool> {
+    if is_ergoline(f) {
+        return ergoline_beta_cw(f);
+    }
     let c13 = f.find_label("13")?;
     let (p, q) = steroid_ring_nbrs(f, c13)?;
     let other = f.find_label("17").filter(|&x| f.bond_index(c13, x).is_some())?;
@@ -5268,6 +5291,22 @@ fn steroid_beta_cw(f: &Frag) -> Option<bool> {
     let want = [Some(p), Some(q), c18, Some(other)];
     f.stereo.iter().find_map(|d| match d {
         StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c13 => {
+            let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;
+            let inv = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).filter(|&(i, j)| idx[i] > idx[j]).count();
+            Some(*cw ^ (inv % 2 == 1))
+        }
+        _ => None,
+    })
+}
+
+/// エルゴリンの `[p, q, β, α]` の手: 母体に固定された C5 の H が β (天然の 5R,10R)。
+fn ergoline_beta_cw(f: &Frag) -> Option<bool> {
+    let c5 = f.find_label("5")?;
+    let (p, q) = steroid_ring_nbrs(f, c5)?;
+    let c4 = f.find_label("4").filter(|&x| f.bond_index(c5, x).is_some())?;
+    let want = [Some(p), Some(q), Some(frag::SLOT_H), Some(c4)];
+    f.stereo.iter().find_map(|d| match d {
+        StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c5 => {
             let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;
             let inv = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).filter(|&(i, j)| idx[i] > idx[j]).count();
             Some(*cw ^ (inv % 2 == 1))
@@ -5286,7 +5325,8 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
     if heavy > 2 || f.bonds.iter().any(|b| (b.a == k || b.b == k) && b.order >= 2 && !b.mancude) {
         return Err("not a stereocentre");
     }
-    let ring_atom = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && STEROID_RINGS.iter().any(|r| r.contains(&f.atoms[x].label.as_str()));
+    let rings = face_rings(f);
+    let ring_atom = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && rings.iter().any(|r| r.contains(&f.atoms[x].label.as_str()));
     // 記述子の指す基: 環外の重原子が 1 つならそれ。2 つなら側鎖の C20 (CAS の pregnane の 17α)、なければヘテロ原子
     let (x, y) = match exo.as_slice() {
         [] => return Err("two hydrogens"),
@@ -5319,7 +5359,7 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
     if matches!(d, "alpha" | "beta" | "xi") {
-        let Some(k) = st.locant.as_ref().and_then(|l| f.find_label(&l.text)).filter(|_| is_steroid(f)) else {
+        let Some(k) = st.locant.as_ref().and_then(|l| f.find_label(&l.text)).filter(|_| is_steroid(f) || is_ergoline(f)) else {
             f.stereo.push(unresolved("alpha/beta outside a steroid"));
             return;
         };

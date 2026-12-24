@@ -905,3 +905,10 @@ fn ene_before_yne_elision() {
     same("Hexa-1,5-diene-3-yne, 2,5-dimethyl-", "CC(=C)C#CC(C)=C");
     same("Dec-5-ene-3,7-diyne-1,9-diol", "CC(O)C#CC=CC#CCCO");
 }
+
+#[test]
+fn ergoline_retained_with_faces() {
+    // 5R,8R,10R (ジヒドロリゼルグ酸)
+    same("6-methylergoline-8beta-carboxylic acid", "CN1C[C@@H](C[C@H]2[C@H]1CC1=CNC3=CC=CC2=C13)C(O)=O");
+    same("Ergoline-1-methanol, 6,8-dimethyl-, (8-beta)-", "C[C@@H]1C[C@H]2[C@@H](CC3=CN(C4=CC=CC2=C34)CO)N(C1)C");
+}
