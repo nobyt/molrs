@@ -838,3 +838,11 @@ fn diyl_lead_locant_and_unbracketed_ring_yl() {
     same("N-1,3,4-thiadiazol-2-ylpropanamide", "CCC(=O)NC1=NN=CS1");
     same("6-(2-acetoxy-3,5-dibromo-4-methylphenyl)-3(2H)pyridazinone", "CC(=O)OC1=C(C=C(Br)C(C)=C1Br)C1=NNC(=O)C=C1");
 }
+
+#[test]
+fn glued_brackets_and_rotation() {
+    same("(+/-)Linalool, benzyldimethylsilyl ether", "C=CC(C)(O[Si](C)(C)CC1=CC=CC=C1)CCC=C(C)C");
+    same("2-(4-Iodobenzylidene)(1,3)thiazolo(3,2-A)benzimidazol-3(2H)-one", "IC1=CC=C(C=C2SC3=NC4=CC=CC=C4N3C2=O)C=C1");
+    same("2,5-Dihydro-1-(3-methylphenyl)-5-oxo-1H-1,2,4-triazole-3-carboxylic acid(2-chlorophenyl)amide", "CC1=CC(=CC=C1)N1NC(=NC1=O)C(=O)NC1=CC=CC=C1Cl");
+    same("Benzhydrazide, 4-chloro-N2-(3-phenoxybenzylideno)-", "ClC1=CC=C(C=C1)C(=O)NN=CC1=CC(OC2=CC=CC=C2)=CC=C1");
+}

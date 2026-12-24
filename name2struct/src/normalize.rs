@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = glued_acid_amide(n);
     n = boronic_b_locant(n);
     n = cas_salt_word(n);
     n = multiplied_phosphine_oxide(n);
@@ -1513,7 +1514,8 @@ fn case_fixes(mut n: Normalized) -> Normalized {
     // ヘテロ原子のロカントの丸括弧 `pyrido[3,2-b](1,4)benzothiazine`, `(1,2,4)triazolo(4,3-a)pyridine` → 角括弧
     for i in 0..len {
         // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
-        let after_hyphen = i > 0 && b[i - 1] == b'-';
+        // `2-(4-iodobenzylidene)(1,3)thiazolo(3,2-a)benzimidazole`: 置換基の括弧の後も (後ろが縮合の接頭語のときだけ)
+        let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')');
         if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen) {
             continue;
         }
@@ -2247,6 +2249,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("ylideno)", "ylidene)", false, false, ""),
         ("phosphorothioic triamide", "phosphorothioic-triamide", false, false, ""),
         ("phosphoramidic dichloride", "phosphoramidic-dichloride", false, false, ""),
         ("phosphoramidic difluoride", "phosphoramidic-difluoride", false, false, ""),
@@ -4364,9 +4367,43 @@ fn phosphorane(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `...-3-carboxylic acid(2-chlorophenyl)amide`: 空白の抜け → `... acid (2-chlorophenyl)amide`
+fn glued_acid_amide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("acid(") else { return n };
+    let p = k + 4;
+    let b = lo.as_bytes();
+    let mut depth = 0;
+    for (j, &c) in b.iter().enumerate().skip(p) {
+        match c {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    if lo[j + 1..].starts_with("amide") {
+                        return assemble(&n, &[Piece::Src(0..p), Piece::Lit(" ", p), Piece::Src(p..t.len())]);
+                    }
+                    return n;
+                }
+            }
+            _ => {}
+        }
+    }
+    n
+}
+
 /// 複数語の名前の先頭の旋光の記号 `(+/-)-Bis(2-butyl) ether` は外す (構造には関わらない)。
 fn leading_rotation(n: Normalized) -> Normalized {
     let t = n.text.clone();
+    // `(+/-)Linalool, ...`: ハイフンの抜け
+    for r in ["(+)", "(-)", "(+/-)", "(+-)"] {
+        if let Some(rest) = t.strip_prefix(r) {
+            if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_uppercase()) && rest[1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+                return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+            }
+        }
+    }
     for r in ["(+)-", "(-)-", "(+/-)-", "(+-)-"] {
         if let Some(rest) = t.strip_prefix(r) {
             if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
