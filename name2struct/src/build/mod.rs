@@ -3887,7 +3887,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // ステロイド・ヌクレオシドの母体ではロカントを省略しない (`cholestanone`, `stigmastenol`, `bromocytidine` は
     // 位置が決まらない。PubChem の構造も 1' 位などまちまち)
     // (テルペンの `2-pinanol`, `3-pinanone` は CAS の前置のロカント)
-    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
+    if matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() && !matches!(d.name, "pinane" | "carane" | "menthane" | "bornane" | "norpinane" | "guaiane" | "germacrane") || matches!(d.name, "cardenolide" | "bufadienolide") || d.labels.contains("O4'"))
         && (s.parent.unsat.iter().any(|u| u.locants.is_empty())
             || s.suffixes.iter().any(|x| x.locants.is_empty() && x.def.attach_order.is_none())
             || s.prefixes.iter().any(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_) | PrefixBody::Hydro | PrefixBody::Bridge(_))))
@@ -5264,7 +5264,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 9] = [
+const FACE_SYSTEMS: [FaceSystem; 12] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5346,6 +5346,33 @@ const FACE_SYSTEMS: [FaceSystem; 9] = [
         ref_up: Some("9"),
         ref_down: Some("20"),
     },
+    // 三環性ジテルペン (アビエタン、ピマラン、ポドカルパン; C10 の C20 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"]],
+        bonds: &[("5", "10"), ("8", "14"), ("13", "14"), ("9", "11"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("20"),
+        ref_down: Some("9"),
+    },
+    // ラブダン (C9 の側鎖 C11, C8 の C17)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("9", "11"), ("8", "17"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("20"),
+        ref_down: Some("9"),
+    },
+    // ドリマン (C10 の C15 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("9", "11"), ("8", "12"), ("10", "15")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("15"),
+        ref_down: Some("9"),
+    },
 ];
 
 fn face_system(f: &Frag) -> Option<&'static FaceSystem> {
@@ -5383,7 +5410,8 @@ fn steroid_ring_nbrs(f: &Frag, k: usize) -> Option<(usize, usize)> {
 }
 
 fn is_steroid(f: &Frag) -> bool {
-    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10")]
+    // D 環 (14-15, 16-17) まで見る (ピマランは C13 に C17 のメチルがあるが D 環はない)
+    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10"), ("14", "15"), ("16", "17")]
         .iter()
         .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
 }

@@ -167,6 +167,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bare_pinanediol(n);
     n = aporphine_n_substituent(n);
     n = phenylene_ester(n);
+    n = olide_lactone(n);
     n = ent_to_parent(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
@@ -4616,6 +4617,61 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
 }
 
+/// ラクトンの接尾語 `-olide` (P-65.6.3.5.1): `pimara-7,15-dien-19,6-olide` は C19 のカルボキシ基と C6 の O の環状エステル。
+/// `6,19-epoxypimara-7,15-dien-19-one` と同じ構造なので、そう書き直す。鎖の `butan-4-olide` は 1 と 4 の間
+/// (`1,4-epoxybutan-1-one`)。
+fn olide_lactone(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let Some(i) = lc.find("-olide") else { return n };
+    let e = i + "-olide".len();
+    if lc.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphanumeric()) {
+        return n;
+    }
+    // 位置番号の始まり (前の `-`)
+    let Some(j) = lc[..i].rfind('-') else { return n };
+    let loc = &lc[j + 1..i];
+    let parts: Vec<&str> = loc.split(',').collect();
+    let num = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit());
+    let face = |x: &str| {
+        let d = x.find(|c: char| !c.is_ascii_digit()).unwrap_or(x.len());
+        d > 0 && matches!(&x[d..], "" | "alpha" | "beta")
+    };
+    let (prefix, one) = match parts.as_slice() {
+        [a, b] if num(a) && face(b) => (format!("{},{}-epoxy-", &t[j + 1 + a.len() + 1..i], a), a.to_string()),
+        [a] if num(a) && lc[..j].ends_with('n') => (format!("1,{a}-epoxy-"), "1".to_string()),
+        _ => return n,
+    };
+    // 語の始め。全体の立体 `(1beta,4E,...)-` の後ろに入れる
+    let w = lc[..j].rfind(' ').map_or(0, |k| k + 1);
+    let ins = if lc[w..].starts_with('(') {
+        let mut depth = 0;
+        let mut close = None;
+        for (k, c) in lc[w..j].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(w + k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match close {
+            Some(c) if lc.as_bytes().get(c + 1) == Some(&b'-') && lc[w + 1..c].chars().all(|ch| ch.is_ascii_alphanumeric() || ",'*".contains(ch)) => c + 2,
+            _ => w,
+        }
+    } else {
+        w
+    };
+    let suffix = format!("{one}-one");
+    let pieces = [Piece::Src(0..ins), Piece::Lit(&prefix, ins), Piece::Src(ins..j + 1), Piece::Lit(&suffix, j + 1), Piece::Src(e..t.len())];
+    assemble(&n, &pieces)
+}
+
 /// IUPAC の `ent-...kaurane` (`ent-6alpha,9alpha-dihydroxy-15-oxokaur-16-en-19-oic acid`, `16beta-hydroxy-ent-kauran-19-oic acid`):
 /// CAS の kaurane が ent の骨格なので、`ent-` を除き番号の付いた α/β を入れ替える (R/S はそのまま)
 fn ent_to_parent(n: Normalized) -> Normalized {
@@ -5729,7 +5785,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -6202,6 +6258,19 @@ fn glued_locants(n: Normalized) -> Normalized {
 /// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
 const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    // ジテルペン (長い名前を先に)
+    ("dehydroabietic acid", "abieta-8,11,13-trien-18-oic acid"),
+    ("neoabietic acid", "abieta-8(14),13(15)-dien-18-oic acid"),
+    ("levopimaric acid", "abieta-8(14),12-dien-18-oic acid"),
+    ("palustric acid", "abieta-8,13-dien-18-oic acid"),
+    ("abietic acid", "abieta-7,13-dien-18-oic acid"),
+    ("sandaracopimaric acid", "isopimara-8(14),15-dien-18-oic acid"),
+    ("isopimaric acid", "isopimara-7,15-dien-18-oic acid"),
+    ("pimaric acid", "pimara-8(14),15-dien-18-oic acid"),
+    ("podocarpic acid", "12-hydroxypodocarpa-8,11,13-trien-16-oic acid"),
+    ("dehydroabietylamine", "abieta-8,11,13-trien-18-amine"),
+    ("cycloartenol", "cycloart-24-en-3beta-ol"),
+    ("sclareol", "labd-14-ene-8,13-diol"),
     // ステロール
     ("brassicasterol", "(22E)-ergosta-5,22-dien-3beta-ol"),
     ("campesterol", "(24R)-ergost-5-en-3beta-ol"),
@@ -6247,7 +6316,13 @@ const STEROID_TRIVIAL: &[(&str, &str)] = &[
 fn steroid_trivial(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();
-    for (name, sys) in STEROID_TRIVIAL {
+    // `oleanolic acid` の陰イオン・エステルの語 (`methyl oleanolate`): `-oic acid` を `-oate` にする
+    let ates: Vec<(String, String)> = STEROID_TRIVIAL
+        .iter()
+        .filter_map(|(name, sys)| Some((format!("{}ate", name.strip_suffix("ic acid")?), format!("{}ate", sys.strip_suffix("ic acid")?))))
+        .collect();
+    let all = STEROID_TRIVIAL.iter().map(|&(a, b)| (a, b)).chain(ates.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+    for (name, sys) in all {
         let Some(i) = lc.find(name) else { continue };
         let e = i + name.len();
         // 語の終わり (`estradiol 3-methyl ether`, `cholesteryl` は別)

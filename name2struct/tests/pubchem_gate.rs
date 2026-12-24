@@ -18,7 +18,8 @@ const MIN_OK: usize = 10573;
 /// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物)、
 /// `...thiopheno[2,3-d]pyrimi din-4-ol` (参照は別の位置の置換基)、
 /// `1,4-Dihydroinden-7a-ylium-4-ide` (参照はアレンを含む) など。
-const MAX_WRONG: usize = 207;
+// 208: `6,9-Guaiadiene` は参照の SMILES の二重結合が 1(5) にあり名前と合わない (guaiane を足して fail から wrong へ)
+const MAX_WRONG: usize = 208;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
 /// 同位体層だけが違うときは molrs の正準 SMILES で比べる。

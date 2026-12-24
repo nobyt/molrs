@@ -1052,3 +1052,22 @@ fn ergostane_c24_and_sterols() {
     same("ergosterol", "C[C@H](/C=C/[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
     same("campesterol", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
 }
+
+#[test]
+fn diterpene_parents() {
+    // PubChem の母体と天然物 (アビエチン酸、ピマル酸、ポドカルプ酸、スクラレオール、シクロアルテノール)
+    same("abieta-7,13-dien-18-oic acid", "CC(C)C1=CC2=CC[C@@H]3[C@@]([C@H]2CC1)(CCC[C@@]3(C)C(=O)O)C");
+    same("isopimara-7,15-dien-18-oic acid", "C[C@@]1(CC[C@H]2C(=CC[C@@H]3[C@@]2(CCC[C@@]3(C)C(=O)O)C)C1)C=C");
+    same("Methyl dehydroabietate", "CC(C)C1=CC2=C(C=C1)[C@]3(CCC[C@@]([C@@H]3CC2)(C)C(=O)OC)C");
+    same("Podocarpic acid", "C[C@]12CCC[C@]([C@@H]1CCC3=C2C=C(C=C3)O)(C)C(=O)O");
+    same("labd-14-ene-8,13-diol", "C[C@]12CCCC([C@@H]1CC[C@@]([C@@H]2CC[C@](C)(C=C)O)(C)O)(C)C");
+    same("cycloart-24-en-3beta-ol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CC[C@@H](C5(C)C)O)C)C");
+    // ピマランは C13 に C17 があってもステロイドではない: 13alpha はイソピマラン
+    same("(13alpha)-pimarane", "CC[C@]1(CC[C@H]2[C@H](C1)CC[C@@H]3[C@@]2(CCC[C@]3(C)C)C)C");
+}
+
+#[test]
+fn olide_lactone() {
+    same("butan-4-olide", "O=C1CCCO1");
+    same("pimara-7,15-dien-19,6-olide", "C=C[C@@]1(CC[C@H]2C(C1)=CC1[C@@H]3[C@@]2(CCC[C@]3(C)C(O1)=O)C)C");
+}

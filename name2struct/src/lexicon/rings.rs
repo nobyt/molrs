@@ -498,6 +498,19 @@ pub static RINGS: &[RingDef] = &[
     RingDef { unsat_stem: Some("kaur"), ..r("kaurane", "kauran", "C[C@H]1C[C@@]23CC[C@H]4[C@]([C@@H]2CC[C@@H]1C3)(CCC[C@@]4(C)C)C", "17 16 15 8 7 6 5 10 9 11 12 13 14 1 2 3 4 18 19 20", sets::NOT_PIN) },
     // ダンマラン (ステロイドの番号; C18 は C8, C30 は C14 の上)
     steroid("dammarane", "dammaran", "dammar", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18 30"),
+    // 二環・三環性ジテルペン (PubChem の母体の立体; C10 の C20 が β。C4 の C18 はアビエチン酸の COOH の向き)
+    RingDef { unsat_stem: Some("abiet"), ..r("abietane", "abietan", "CC(C)[C@H]1CC[C@H]2[C@H](C1)CC[C@@H]3[C@@]2(CCC[C@]3(C)C)C", "16 15 17 13 12 11 9 8 14 7 6 5 10 1 2 3 4 18 19 20", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("podocarp"), ..r("podocarpane", "podocarpan", "C[C@]12CCC[C@]([C@@H]1CC[C@@H]3[C@@H]2CCCC3)(C)C", "17 10 1 2 3 4 5 6 7 8 9 11 12 13 14 15 16", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("pimar"), ..r("pimarane", "pimaran", "CC[C@@]1(CC[C@H]2[C@H](C1)CC[C@@H]3[C@@]2(CCC[C@]3(C)C)C)C", "16 15 13 12 11 9 8 14 7 6 5 10 1 2 3 4 18 19 20 17", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("isopimar"), ..r("isopimarane", "isopimaran", "CC[C@]1(CC[C@H]2[C@H](C1)CC[C@@H]3[C@@]2(CCC[C@]3(C)C)C)C", "16 15 13 12 11 9 8 14 7 6 5 10 1 2 3 4 18 19 20 17", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("labd"), ..r("labdane", "labdan", "CC[C@@H](C)CC[C@H]1[C@H](CC[C@@H]2[C@@]1(CCC[C@]2(C)C)C)C", "15 14 13 16 12 11 9 8 7 6 5 10 1 2 3 4 18 19 20 17", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("drim"), ..r("drimane", "driman", "C[C@H]1CC[C@@H]2[C@@]([C@H]1C)(CCCC2(C)C)C", "12 8 7 6 5 10 9 11 1 2 3 4 13 14 15", sets::NOT_PIN) },
+    // セスキテルペン
+    RingDef { unsat_stem: Some("guai"), ..r("guaiane", "guaian", "CC1CCC(CC2C1CCC2C)C(C)C", "14 10 9 8 7 6 5 1 2 3 4 15 11 12 13", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("germacr"), ..r("germacrane", "germacran", "C[C@@H]1CCC[C@@H](CCC(CC1)C(C)C)C", "14 10 1 2 3 4 5 6 7 8 9 11 12 13 15", sets::NOT_PIN) },
+    // 9,19-シクロラノスタン (シクロアルタン) とククルビタン (ステロイドの番号)
+    steroid("cycloartane", "cycloartan", "cycloart", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CCCC5(C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 19 1 2 3 4 28 29 18 30"),
+    steroid("cucurbitane", "cucurbitan", "cucurbit", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@@]3([C@H]2CCC4[C@H]3CCCC4(C)C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18 30"),
     // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
     steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
     // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)
