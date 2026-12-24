@@ -676,3 +676,11 @@ fn hyphenated_greek_ring_locants() {
         same(a, &want);
     }
 }
+
+#[test]
+fn lipid_inline_ez_and_sn_glycerol() {
+    same("1-(9Z-pentadecenoyl)-2-octadecanoyl-3-9Z-nonadecenoyl-sn-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCCC)COC(=O)CCCCCCC/C=C\\CCCCCCCCC");
+    same("9Z-octadecenoic acid", "CCCCCCCC/C=C\\CCCCCCCC(=O)O");
+    same("2E-hexenal", "CCC/C=C/C=O");
+    same("1,2-Dicervonoylglycerol", "CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CCC(=O)OCC(CO)OC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC");
+}

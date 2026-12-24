@@ -543,6 +543,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("benzotrifluoride", "benzotrifluorid", "c1(C(F)(F)F)ccccc1", "1 - - - - 2 3 4 5 6", sets::OLD) },
     // 接頭語の付く glycerol (`1-acetylglycerol`, `1-O-hexadecylglycerol`): 1, 2, 3 は O の位置 (単独の glycerol は体系名にする)
     RingDef { allow_suffix: false, ..r("glycerol", "glycerol", "OCC(O)CO", "1 - - 2 - 3", sets::OLD) },
+    // `1,2-dioleoyl-sn-glycerol`: 立体特異的番号 (sn)。sn-glycerol 3-phosphate が (R) になる向き
+    RingDef { allow_suffix: false, ..r("sn-glycerol", "sn-glycerol", "OC[C@@H](O)CO", "1 - - 2 - 3", sets::OLD) },
     // sydnone = 1,2,3-oxadiazol-3-ium-5-olate (メソイオン)
     RingDef { allow_suffix: false, ..r("sydnone", "sydnon", "[O-]c1c[nH+]no1", "- 5 4 3 2 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("linalool", "linalool", "C=CC(C)(O)CCC=C(C)C", "1 2 3 - - 4 5 6 7 8 -", sets::OLD) },

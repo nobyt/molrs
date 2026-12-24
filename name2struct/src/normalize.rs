@@ -166,6 +166,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
+    n = lipid_ez_acyl(n);
+    n = hyphen_glycerol(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -694,6 +696,95 @@ fn reagent_solution(n: Normalized) -> Normalized {
     if let Some(head) = lo.strip_suffix(" solution") {
         if head.contains(' ') {
             return assemble(&n, &[Piece::Src(0..head.len())]);
+        }
+    }
+    n
+}
+
+/// LIPID MAPS 風の `9Z-octadecenoyl`, `11Z,14Z-eicosadienoyl`, `5Z,8Z,11Z,14Z-eicosatetraenoic acid`
+/// → `((9Z)-octadec-9-enoyl)`, `((11Z,14Z)-eicosa-11,14-dienoyl)`
+fn lipid_ez_acyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'\'') {
+            i += 1;
+            continue;
+        }
+        // 位置と E/Z の並び
+        let mut j = i;
+        let mut locs: Vec<&str> = Vec::new();
+        let mut ok = false;
+        loop {
+            let s0 = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == s0 || j >= b.len() || !matches!(b[j], b'E' | b'Z') {
+                break;
+            }
+            locs.push(&t[s0..j]);
+            j += 1;
+            if j < b.len() && b[j] == b',' {
+                j += 1;
+                continue;
+            }
+            ok = j < b.len() && b[j] == b'-';
+            break;
+        }
+        if !ok {
+            i += 1;
+            continue;
+        }
+        let ws = j + 1;
+        let we = t[ws..].find(|c: char| !c.is_ascii_alphabetic()).map_or(t.len(), |x| x + ws);
+        let w = &t[ws..we];
+        let lw = w.to_ascii_lowercase();
+        let mult = ["", "", "di", "tri", "tetra", "penta", "hexa"].get(locs.len()).copied();
+        let Some(mult) = mult else {
+            i += 1;
+            continue;
+        };
+        // 不飽和の語の位置: `dec` + `enoyl`, `eicosa` + `dienoyl`
+        let key = format!("{mult}en");
+        let tails = ["oyl", "oic", "oate", "yl", "e", "ol", "al", "amide", "amine"];
+        let at = lw.match_indices(&key).map(|(k, _)| k).find(|&k| k >= 3 && tails.iter().any(|x| lw[k + key.len()..].starts_with(x)));
+        let Some(k) = at else {
+            i += 1;
+            continue;
+        };
+        let head = &w[..k];
+        // 1 つなら語幹は子音で終わる (`octadec`)、複数なら `a` で終わる (`eicosa`)
+        if mult.is_empty() == head.ends_with('a') {
+            i += 1;
+            continue;
+        }
+        let ez: Vec<String> = locs.iter().zip(t[i..j].split(',')).map(|(_, d)| d.to_string()).collect();
+        let desc = format!("({})-", ez.join(","));
+        let body = format!("{head}-{}-{}", locs.join(","), &w[k..]);
+        let wrap = !(i > 0 && b[i - 1] == b'(' && we < b.len() && b[we] == b')') && lw[k..].contains("yl");
+        let lit = if wrap { format!("({desc}{body})") } else { format!("{desc}{body}") };
+        return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
+    }
+    n
+}
+
+/// `1-myristoyl-2-behenoyl-3-pentadecanoyl-glycerol`, `...-sn-glycerol`: ハイフンの後の glycerol も接頭語の付く母体
+fn hyphen_glycerol(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for pat in ["-sn-glycerol", "-glycerol"] {
+        if let Some(k) = lo.find(pat) {
+            let end = k + pat.len();
+            if lo[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                continue;
+            }
+            let pre = &lo[..k];
+            if pre.ends_with("yl") || pre.ends_with(')') || pre.ends_with(']') {
+                // `-sn-glycerol` は立体の決まった母体 `sn-glycerol`
+                let g = if pat == "-sn-glycerol" { k + 1 } else { end - "glycerol".len() };
+                return assemble(&n, &[Piece::Src(0..k), Piece::Src(g..n.text.len())]);
+            }
         }
     }
     n
@@ -1928,6 +2019,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphorin,", "phosphinine,", false, false, ""),
         ("arachidate", "icosanoate", false, false, ""),
         ("behenic acid", "docosanoic acid", false, false, ""),
+        ("behenoyl", "docosanoyl", false, false, ""),
+        ("arachidoyl", "icosanoyl", false, false, ""),
+        ("lignoceroyl", "tetracosanoyl", false, false, ""),
+        ("cerotoyl", "hexacosanoyl", false, false, ""),
+        ("osbondoyl", "((4Z,7Z,10Z,13Z,16Z)-docosa-4,7,10,13,16-pentaenoyl)", false, false, ""),
+        ("adrenoyl", "((7Z,10Z,13Z,16Z)-docosa-7,10,13,16-tetraenoyl)", false, false, ""),
+        ("cervonoyl", "((4Z,7Z,10Z,13Z,16Z,19Z)-docosa-4,7,10,13,16,19-hexaenoyl)", false, false, ""),
         ("behenate", "docosanoate", false, false, ""),
         ("lignoceric acid", "tetracosanoic acid", false, false, ""),
         ("cerotic acid", "hexacosanoic acid", false, false, ""),
@@ -2437,7 +2535,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
         let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
         // `1-((9Z)-octadec-9-enoyl)glycerol`: 括弧の後の glycerol は接頭語の付く母体 (O の位置)
-        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && matches!(lo.as_bytes()[i - 1], b')' | b']')));
+        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-"))));
         if let Some((f, r)) = hit {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(r, i));
