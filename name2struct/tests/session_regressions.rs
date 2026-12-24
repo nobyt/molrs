@@ -539,3 +539,9 @@ fn sorbic_coumaric() {
     same("Sorbanilide", "C/C=C/C=C/C(=O)NC1=CC=CC=C1");
     same("p-coumaric acid", "OC(=O)/C=C/C1=CC=C(O)C=C1");
 }
+
+#[test]
+fn unlocanted_centre_phenyl_vs_cyclohexyl() {
+    same("(S)-cyclohexyl(phenyl)methanol", "[C@H](O)(C1CCCCC1)C1=CC=CC=C1");
+    same("Benzenepropanamine, gamma-cyclohexyl-N,N-dimethyl-, (S)-", "C1(=CC=CC=C1)[C@@H](CCN(C)C)C1CCCCC1");
+}

@@ -5021,7 +5021,8 @@ fn sym_classes(f: &Frag) -> Vec<u64> {
         .map(|i| {
             let a = &f.atoms[i];
             let att = f.attach.iter().filter(|t| t.0 == i).count();
-            h(&|s| (a.elem.as_str(), a.charge, a.isotope, f.neighbors(i).len(), att, i * usize::from(att > 0)).hash(s))
+            // (mancude の環は結合次数がまだ決まっていないので、phenyl と cyclohexyl を分けるのに印を使う)
+            h(&|s| (a.elem.as_str(), a.charge, a.isotope, f.neighbors(i).len(), att, i * usize::from(att > 0), a.mancude && !a.sat).hash(s))
         })
         .collect();
     for _ in 0..f.atoms.len().min(12) {
