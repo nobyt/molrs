@@ -8976,8 +8976,10 @@ fn kis_charged_ion(n: Normalized) -> Normalized {
             if !(b.get(r).is_some_and(|c| matches!(c, b'+' | b'-')) && b.get(r + 1) == Some(&b')') && b.get(r + 2) == Some(&b')')) {
                 continue;
             }
-            // 中身はイオンの語 1 つ: `bis(oxygen(2-))` などは別の行で読む
-            if lo[ws..q].ends_with("ygen") {
+            // 中身は陽イオンの語 1 つ (`bis(ethylaluminum(2+))` は置換基の付いた金属なので対象外)。
+            // `bis(oxygen(2-))` などは別の行で読む
+            let word = &lo[ws..q];
+            if !crate::lexicon::IONS.iter().any(|d| d.names.contains(&word)) {
                 continue;
             }
             return kis_charged_ion(assemble(&n, &[Piece::Src(0..i), Piece::Lit(m, i), Piece::Src(ws..r + 2), Piece::Src(r + 3..t.len())]));

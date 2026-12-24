@@ -228,6 +228,26 @@ impl<'a> Parser<'a> {
             }
         }
         let mut subs: Vec<SubstAst> = Vec::new();
+        // `chlorozinc(1+)`, `dimethylsilylidenezirconium(2+)`, `dichloroplatinum(2+)`: 置換基の付いた単核の金属の
+        // 母体に電荷 (PubChem)
+        if self.lx.byte(en - 1) == Some(b')') {
+            let lo = self.lx.lo(st, en);
+            if let Some(k) = lo.rfind('(') {
+                // (ローマ数字は配位化合物の酸化数で、配位子が陰イオンなので金属の電荷ではない)
+                let ct = &lo[k + 1..lo.len() - 1];
+                if let Some(c) = charge_text(ct).filter(|&c| c != 0 && (ct.ends_with('+') || ct.ends_with('-'))) {
+                    for mut s in self.subst(st, st + k) {
+                        let metal = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && d.smiles.starts_with('[') && d.smiles.ends_with(']') && d.smiles[1..d.smiles.len() - 1].chars().all(|c| c.is_ascii_alphabetic()));
+                        if !metal || s.prefixes.is_empty() || !s.suffixes.is_empty() || s.charge.is_some() {
+                            continue;
+                        }
+                        s.charge = Some(c);
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         // [(2E)-but-2-en-1-yl], (propan-2-yl), S-(pyridin-2-yl): 語全体の括弧
         {
             let mut q = st;
@@ -396,6 +416,7 @@ impl<'a> Parser<'a> {
                     stereo_qualifier: q,
                     word_mult: 1,
                     acid_h: 0,
+                    charge: None,
                     prefixes,
                     front_locants: front,
                     parent,
@@ -949,6 +970,7 @@ impl<'a> Parser<'a> {
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
                                 acid_h: 0,
+                                charge: None,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
                                 parent: parent.clone(),
@@ -1040,6 +1062,7 @@ impl<'a> Parser<'a> {
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
                 acid_h: 0,
+                charge: None,
                 prefixes: vec![],
                 front_locants: None,
                 parent,
@@ -1329,6 +1352,7 @@ impl<'a> Parser<'a> {
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
                             acid_h: 0,
+                            charge: None,
                             prefixes: vec![],
                             front_locants: None,
                             parent,
@@ -1710,6 +1734,7 @@ impl<'a> Parser<'a> {
                         stereo_qualifier: StereoQualifier::None,
                         word_mult: 1,
                         acid_h: 0,
+                        charge: None,
                         prefixes: vec![],
                         front_locants: None,
                         parent,
@@ -1747,6 +1772,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            charge: None,
             prefixes: vec![],
             front_locants: front,
             parent,
@@ -1854,6 +1880,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            charge: None,
             prefixes: vec![],
             front_locants: None,
             parent,

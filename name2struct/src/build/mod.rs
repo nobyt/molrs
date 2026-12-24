@@ -885,7 +885,16 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 for _ in 0..s.acid_h {
                     acid_h.push(());
                 }
-                rest.push((w, build_subst(s, ctx)?))
+                let mut f = build_subst(s, ctx)?;
+                // `chlorozinc(1+)`: 書いた電荷は母体の金属の原子に
+                if let (Some(c), ParentKind::Ring(d)) = (s.charge, &s.parent.kind) {
+                    let el = d.smiles.trim_matches(|c| c == '[' || c == ']');
+                    let Some(i) = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == el) else {
+                        return Err(BuildError::Semantic("charged metal parent not found".into()));
+                    };
+                    f.atoms[i].charge = c;
+                }
+                rest.push((w, f))
             }
             WordAst::Ion { def, charge, .. } => {
                 let mut t = template(def.smiles)?;
@@ -3456,7 +3465,7 @@ fn innermost(pre: &mut PrefixAst) -> &mut SubstAst {
 /// 先頭のロカントをまとめた接頭語に移す読み (A) を両方作る。
 /// `silyl`, `stannyl` (と `silyloxy` = oxy に silyl を入れ子にした形): 前のアルキルを全部受ける基。
 fn is_silyl_carrier(p: &PrefixAst) -> bool {
-    let silyl = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl"));
+    let silyl = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl" | "silylidene" | "germylidene"));
     matches!(&p.body, PrefixBody::Subst(x) if silyl(x)
         || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio"))
             && matches!(x.prefixes.as_slice(), [q] if q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(y) if silyl(y))))

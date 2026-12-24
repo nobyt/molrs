@@ -88,6 +88,9 @@ pub static GROUPS: &[GroupDef] = &[
     // CAS・1979 の `hydrazono` (= hydrazinylidene)
     g2(&["hydrazono"], "NN", Some("1 2"), sets::OLD, Spelling),
     g2(&["azanylidene"], "N", None, sets::IUPAC2013, Spelling),
+    // PubChem `dimethylsilylidenezirconium(2+)`, `germylidene`
+    g2(&["silylidene"], "[SiH2]", None, ALL, Plain),
+    g2(&["germylidene"], "[GeH2]", None, ALL, Plain),
     g(&["amino"], "N", Some("N"), ALL, Plain),
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),

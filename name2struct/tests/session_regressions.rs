@@ -1527,3 +1527,14 @@ fn pubchem_component_multipliers_and_small_acids() {
     same("perchloric acid", "OCl(=O)(=O)=O");
     same("oxaldehyde", "O=CC=O");
 }
+
+#[test]
+fn substituted_metal_cations() {
+    // PubChem `chlorozinc(1+)`, `dimethylsilylidenezirconium(2+)`: 置換基の付いた単核の金属に電荷
+    same("chlorozinc(1+)", "Cl[Zn+]");
+    same("dichloroplatinum(2+)", "Cl[Pt+2]Cl");
+    same("dimethylsilylidenezirconium(2+);dichloride", "C[Si](C)=[Zr+2].[Cl-].[Cl-]");
+    same("Cyclohexylidenezirconium(2+)", "[Zr+2]=C1CCCCC1");
+    // ローマ数字 (酸化数) は金属の電荷にしない、`bis(ethylaluminum(2+))` は diethyl にしない
+    assert!(name2struct::parse("Tris(butan-1-olate);bis(ethylaluminum(2+))").map_or(true, |r| r.to_smiles().unwrap() != "C(CCC)[O-].C(CCC)[O-].C(CCC)[O-].[Al+2](CC)CC"));
+}
