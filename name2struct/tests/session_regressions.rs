@@ -704,3 +704,9 @@ fn cas_phenol_carbamate_esters() {
     same("Phenol, 2-((ethylsulfonyl)methyl)-, methylcarbamate", "CNC(=O)OC1=C(C=CC=C1)CS(=O)(=O)CC");
     same("Phenol, p-(bis(2-chloroethyl)amino)-, 2,6-dimethylbenzoate", "CC1=C(C(=O)OC2=CC=C(C=C2)N(CCCl)CCCl)C(=CC=C1)C");
 }
+
+#[test]
+fn capitalized_greek_and_quinazolyl() {
+    same("Alpha-((diethylamino)methyl)phenethyl alcohol", "OC(CC1=CC=CC=C1)CN(CC)CC");
+    same("2-(2-Quinazolylmethoxy)benzyl alcohol", "OCC1=C(C=CC=C1)OCC1=NC2=CC=CC=C2C=N1");
+}

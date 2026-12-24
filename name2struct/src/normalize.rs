@@ -1993,6 +1993,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("7-benzofuryl", "1-benzofuran-7-yl", false, false, ""),
         ("furazano[", "[1,2,5]oxadiazolo[", false, false, ""),
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
+        // 語頭の大文字のギリシャ文字 `Alpha-((diethylamino)methyl)phenethyl alcohol`
+        ("alpha-", "alpha-", false, false, ""),
+        ("beta-", "beta-", false, false, ""),
+        ("gamma-", "gamma-", false, false, ""),
+        ("omega-", "omega-", false, false, ""),
+        ("quinazolyl", "quinazolinyl", false, false, ""),
         (" alcohol, tms derivative", " alcohol, trimethylsilyl ether", false, false, ""),
         (" alcohol, tbdms derivative", " alcohol, tert-butyldimethylsilyl ether", false, false, ""),
         (" tbdms ether", " tert-butyldimethylsilyl ether", false, false, ""),
