@@ -1738,7 +1738,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // 慣用の置換基名: 2-thenyl = thiophen-2-ylmethyl, o-anisyl = 2-methoxyphenyl,
         // 1-anthraquinonyl = 9,10-dioxoanthracen-1-yl, 2-bornyl = 1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl
         ("2-thenyl", "(thiophen-2-ylmethyl)", false, true, ""),
-        ("3-thenyl", "(thiophen-3-ylmethyl)", false, true, ""),
+        ("3-thenyl", "thenyl3", false, true, ""),
         ("di-o-anisyl", "bis(2-methoxyphenyl)", false, false, ""),
         ("di-m-anisyl", "bis(3-methoxyphenyl)", false, false, ""),
         ("di-p-anisyl", "bis(4-methoxyphenyl)", false, false, ""),
@@ -1865,6 +1865,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // テルペンの母体: `p-menthane` (= menthane), CAS の古い形 `2-pinene` (= pin-2-ene), `alpha-pinene`
         ("p-menth", "menth", false, false, ""),
         ("spirostane", "spirostan", false, false, ""),
+        // 位置のない `cyclopentadienyl` は C5H5 (cyclopenta-2,4-dien-1-yl)
+        ("cyclopentadienyl", "cyclopenta-2,4-dien-1-yl", false, false, ""),
         ("card-20(22)-enolide", "cardenolide", false, false, ""),
         ("bufa-20,22-dienolide", "bufadienolide", false, false, ""),
         ("furostane", "furostan", false, false, ""),
@@ -2497,7 +2499,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("sulfamyl", "sulfamoyl", false, false, ""),
         // thenyl は 2-thenyl (thiophen-2-ylmethyl)
         ("2-thenyl", "thenyl", false, false, ""),
-        ("3-thenyl", "thiophen-3-ylmethyl", false, false, ""),
+        ("3-thenyl", "thenyl3", false, false, ""),
         ("carbobenzyloxy", "benzyloxycarbonyl", false, false, ""),
         ("carbobenzoxy", "benzyloxycarbonyl", false, false, ""),
         ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),

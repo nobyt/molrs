@@ -1029,3 +1029,11 @@ fn kaurane_dammarane() {
     same("13-hydroxy-ent-kaur-16-en-19-oic acid", "C[C@@]12CCC[C@@]([C@H]1CC[C@]34[C@H]2CC[C@](C3)(C(=C)C4)O)(C)C(=O)O");
     same("dammarane", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C");
 }
+
+#[test]
+fn cyclopentadienyl_and_3_thenyl() {
+    same("Cyclopentadienylmercury iodide", "C1(C=CC=C1)[Hg]I");
+    // α は 3-thenyl の CH2
+    same("alpha-methyl-3-thenylamine", "CC(N)C1=CSC=C1");
+    same("5-chloro-3-thenylamine", "NCC1=CSC(Cl)=C1");
+}
