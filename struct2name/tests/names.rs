@@ -94,6 +94,8 @@ fn names() {
         ("O=[U+2]=O", "dioxouranium(2+)"),
         ("FN(F)F", "trifluoroazane"),
         ("N=O", "azanone"),
+        ("C[Si]#CC", "ethylidyne(methyl)silane"),
+        ("O=C1NCCC[CH-][N-]1", "1,3-diazepane-1,7-diid-2-one"),
         ("CSSCCSSC", "1,2-bis(methyldisulfanyl)ethane"),
     ];
     let bad: Vec<String> = cases
@@ -200,6 +202,9 @@ fn isotopes() {
         ("CS(=O)(=[18O])NC", "N-methylmethane(18O)sulfonamide"),
         ("CCOC(=[18O])NC", "ethyl N-methyl(18O)carbamate"),
         ("OCC1CC1[18OH]", "2-(hydroxymethyl)cyclopropan-1-(18O)ol"),
+        ("CN[15NH]c1ccccc1C(=O)O", "2-[2-methyl(1-15N)hydrazin-1-yl]benzoic acid"),
+        ("OC(=O)c1ccccc1N=[15N]C", "2-[methyl(2-15N)diazenyl]benzoic acid"),
+        ("Cc1nnc2n1[13cH]ccc2", "3-methyl(5-13C)[1,2,4]triazolo[4,3-a]pyridine"),
         ("FC([18F])([18F])c1ccccc1", "{fluorobis[(18F)fluoro]methyl}benzene"),
         ("CC(C)(C)[18O]Cc1ccccc1", "{[tert-butyl(18O)oxy]methyl}benzene"),
     ]);

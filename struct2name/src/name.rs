@@ -788,14 +788,14 @@ impl<'a> Namer<'a> {
         let saturated = dbl.is_empty() && trp.is_empty();
         let mut base = base;
         // 電荷
-        for (el_c, neg, word) in [(false, false, "ium"), (true, false, "ylium"), (false, true, "ide"), (true, true, "ide")] {
+        for (el_c, neg, word) in [(Some(false), false, "ium"), (Some(true), false, "ylium"), (None, true, "ide")] {
             let mut v: Vec<Loc> = Vec::new();
             for &a in &charged {
                 let q = m.atoms[a].q;
                 if rings::is_onia(m, a) && ring.as_ref().is_some_and(|r| r.comps.iter().any(|c| c.style == Style::Ene && c.atoms.contains(&a))) {
                     continue;
                 }
-                if m.is_c(a) == el_c && (q < 0) == neg {
+                if el_c.is_none_or(|c| c == m.is_c(a)) && (q < 0) == neg {
                     for _ in 0..q.abs() {
                         v.push(at(&n, a));
                     }
@@ -1042,7 +1042,9 @@ impl<'a> Namer<'a> {
             return self.ring_yl(r, from, order, z);
         }
         let s = self.sub_plain(r, from, order, z)?;
-        if matches!(a.el.as_str(), "H" | "C") {
+        // ヒドラジニル・ジアゼニルはロカント付きで書いてある
+        let numbered = ["hydrazin-1-yl", "hydrazin-1-ylidene", "diazenyl"].iter().any(|w| s.text.ends_with(w));
+        if matches!(a.el.as_str(), "H" | "C") || numbered {
             return Ok(s);
         }
         // `(18F)fluoro`, `(18O)hydroxy`: その語が表す原子の同位体
@@ -1394,7 +1396,8 @@ impl<'a> Namer<'a> {
             if m.plain_n(r) && m.plain_n(b) && m.el(b) == "N" {
                 let st = m.ez.get(&key(r, b)).map(|z| format!("({z})-")).unwrap_or_default();
                 let t = self.joined(b, r)?;
-                return Ok(Sub { simple: t.is_empty(), text: format!("{st}{t}diazenyl"), amido: None });
+                let bare = t.is_empty() && self.mark(&[r, b]).is_empty();
+                return Ok(Sub { simple: bare, text: format!("{st}{t}{}diazenyl", self.numbered([r, b])), amido: None });
             }
         }
         // ヒドラジニル
@@ -1410,7 +1413,7 @@ impl<'a> Namer<'a> {
                         l.push((At::Loc(Loc::num(k)), self.sub(x, n, o, z)?));
                     }
                 }
-                let t = Prefixes::new(l).text(false);
+                let t = Prefixes::new(l).text(false) + &self.numbered([r, b]);
                 return Ok(match (t.is_empty(), order) {
                     (true, 1) => Sub::simple("hydrazinyl"),
                     (true, _) => Sub::simple("hydrazinylidene"),

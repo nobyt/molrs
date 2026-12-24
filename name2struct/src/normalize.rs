@@ -7025,7 +7025,6 @@ fn misplaced_locant_bracket(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
-/// `2,2,2-tri(18F)fluoro`, `8,9-di(18F)fluoro`: 倍数の後の同位体の記述を前に (`(18F)trifluoro`)。
 /// `i` 番目の文字が、核種を並べた括弧 `(3-13C,6-14C)` の中の元素記号か。
 fn in_isotopes(b: &[u8], i: usize) -> bool {
     let Some(open) = b[..i].iter().rposition(|&c| matches!(c, b'(' | b')')).filter(|&k| b[k] == b'(') else { return false };
@@ -7048,6 +7047,7 @@ fn in_isotopes(b: &[u8], i: usize) -> bool {
     any
 }
 
+/// `2,2,2-tri(18F)fluoro`, `8,9-di(18F)fluoro`: 倍数の後の同位体の記述を前に (`(18F)trifluoro`)。
 fn isotope_after_mult(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();

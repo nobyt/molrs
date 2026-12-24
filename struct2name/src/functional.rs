@@ -461,7 +461,7 @@ impl Namer<'_> {
     }
 
     /// 番号 1, 2 の窒素の同位体 (`(1-15N)hydrazine`)。
-    fn numbered(&self, n: [usize; 2]) -> String {
+    pub fn numbered(&self, n: [usize; 2]) -> String {
         let i = n.map(|a| self.m.atoms[a].iso);
         match i {
             [None, None] => String::new(),
