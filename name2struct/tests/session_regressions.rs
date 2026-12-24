@@ -625,3 +625,8 @@ fn large_cyclo_fusion_prefix_and_carbothialdehyde() {
     same("Cyclopropenecarbothialdehyde", "C1(=CC1)C=S");
     same("1-Naphthyl isopentenyl ether", "C(CC(=C)C)OC1=CC=CC2=CC=CC=C12");
 }
+
+#[test]
+fn deuterio_nests_into_isotope_labelled_group() {
+    same("1-(4-ethylphenyl)-2-(trideuterio(113C)methylamino)propan-1-one", "C(C(C)N[13C]([2H])([2H])[2H])(=O)C1=CC=C(C=C1)CC");
+}

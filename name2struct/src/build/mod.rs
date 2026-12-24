@@ -3310,7 +3310,8 @@ fn is_oxido(s: &SubstAst) -> bool {
 
 /// 括弧なしで書かれた、他の接頭語の入れ子を受ける接頭語 (ロカントなし・倍数なし・括弧なし)。
 fn is_carrier(pre: &PrefixAst) -> bool {
-    matches!(&pre.body, PrefixBody::Subst(x) if pre.locants.is_empty() && pre.mult == 1 && x.span == pre.span && !branched_group(x))
+    // (`(13C)methyl`: 同位体の記述子だけを前に持つ基も受ける)
+    matches!(&pre.body, PrefixBody::Subst(x) if pre.locants.is_empty() && pre.mult == 1 && (x.span == pre.span || x.span.end == pre.span.end && !x.prefixes.is_empty() && x.prefixes.iter().all(|q| matches!(q.body, PrefixBody::Isotope(_)))) && !branched_group(x))
 }
 
 /// 番号のない枝分かれの慣用基 (isobutyl, isohexyloxy): 入れ子を受けない
@@ -3382,7 +3383,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let bracketed = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end < ps[c - 1].span.end);
         // `tert-butyldimethylsilyloxy`, `triethylsilyloxy`: silyl の基の前の倍数付きアルキルは silyl のもの
         let silyl_carrier = is_silyl_carrier(&ps[c]);
-        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier {
+        // (`trideuterio(13C)methylamino`: 重水素は続く基のもの)
+        let deut = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "deuterio" | "tritio")));
+        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier && !deut {
             continue;
         }
         // `ethylmethylamino` は ethyl(methyl)amino: 鎖のアルキルを鎖のアルキルに入れ子にすると
