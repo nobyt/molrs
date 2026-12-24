@@ -317,6 +317,8 @@ pub static RINGS: &[RingDef] = &[
     r("2-benzofuran", "2-benzofuran", "c1occ2ccccc12", "1 2 3 3a 4 5 6 7 7a", ALL),
     // ---- 単核の陽イオン母体 ----
     r("ammonium", "ammonium", "[N+]", "-", ALL),
+    RingDef { allow_suffix: false, ..r("nitronium", "nitronium", "O=[N+]=O", "- - -", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("nitrosonium", "nitrosonium", "N#[O+]", "- -", sets::NOT_PIN) },
     r("phosphonium", "phosphonium", "[P+]", "-", ALL),
     r("arsonium", "arsonium", "[As+]", "-", ALL),
     r("sulfonium", "sulfonium", "[S+]", "-", ALL),

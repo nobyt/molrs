@@ -556,3 +556,12 @@ fn hw_front_locants_without_one_go_to_suffix() {
 fn cas_bare_l_d_modifier() {
     same("Tyrosine, D-", "OC1=CC=C(C=C1)C[C@@H](N)C(=O)O");
 }
+
+#[test]
+fn ic_ous_metals_sec_alkyl_nitronium_thioglycolate() {
+    same("Ferric chloride trihydrate", "O.O.O.[Fe+3].[Cl-].[Cl-].[Cl-]");
+    same("Stannous chloride dihydrate", "O.O.[Sn+2].[Cl-].[Cl-]");
+    same("4-sec-octylphenol", "OC1=CC=C(C=C1)C(C)CCCCCC");
+    same("nitronium tetrafluoroborate", "O=[N+]=O.F[B-](F)(F)F");
+    same("thioglycolic acid", "C(C(=O)O)S");
+}

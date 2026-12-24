@@ -163,6 +163,8 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = boronic_b_locant(n);
+    n = metal_ic_ous(n);
+    n = sec_alkyl(n);
     n = case_fixes(n);
     n = class_word_case(n);
     n = stacked_stereo(n);
@@ -641,6 +643,50 @@ fn cas_bracket_then_yl(n: Normalized) -> Normalized {
         }
         let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
         return cas_bracket_then_yl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `sec-octyl` → `octan-2-yl` (sec-butyl は辞書にある)。後ろに名前が続くなら括弧で囲む
+fn sec_alkyl(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "eicos"];
+    let lo = n.text.to_ascii_lowercase();
+    for (i, _) in lo.match_indices("sec-") {
+        if i > 0 && lo.as_bytes()[i - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let r = &lo[i + 4..];
+        // 長い語幹を先に (`hexadec` を `hex` と読まない)
+        let Some(stem) = STEMS.iter().filter(|st| r.starts_with(&format!("{st}yl"))).max_by_key(|st| st.len()) else { continue };
+        let e = i + 4 + stem.len() + 2;
+        let wrap = lo.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphabetic());
+        let body = format!("{stem}an-2-yl");
+        let lit = if wrap { format!("({body})") } else { body };
+        return sec_alkyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..n.text.len())]));
+    }
+    n
+}
+
+/// 旧式の金属の酸化数の語 `ferric chloride` → `iron(3+) chloride`, `stannous chloride` → `tin(2+) chloride`
+fn metal_ic_ous(n: Normalized) -> Normalized {
+    const W: &[(&str, &str)] = &[
+        ("ferric", "iron(3+)"), ("ferrous", "iron(2+)"), ("cupric", "copper(2+)"), ("cuprous", "copper(1+)"),
+        ("stannic", "tin(4+)"), ("stannous", "tin(2+)"), ("mercuric", "mercury(2+)"), ("mercurous", "mercury(1+)"),
+        ("cobaltic", "cobalt(3+)"), ("cobaltous", "cobalt(2+)"), ("manganic", "manganese(3+)"), ("manganous", "manganese(2+)"),
+        ("nickelous", "nickel(2+)"), ("auric", "gold(3+)"), ("aurous", "gold(1+)"), ("plumbic", "lead(4+)"), ("plumbous", "lead(2+)"),
+        ("chromic", "chromium(3+)"), ("chromous", "chromium(2+)"), ("titanous", "titanium(3+)"), ("ceric", "cerium(4+)"), ("cerous", "cerium(3+)"),
+    ];
+    let lo = n.text.to_ascii_lowercase();
+    let mut st = 0;
+    for w in lo.split(' ') {
+        let en = st + w.len();
+        if let Some((_, to)) = W.iter().find(|(f, _)| *f == w) {
+            // 後ろに語が続くときだけ (`Cobaltic cation` も)
+            if en < lo.len() {
+                return metal_ic_ous(assemble(&n, &[Piece::Src(0..st), Piece::Lit(to, st), Piece::Src(en..n.text.len())]));
+            }
+        }
+        st = en + 1;
     }
     n
 }
@@ -1852,6 +1898,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("enebutyryloxy", "enebutanoyloxy", false, false, ""),
         ("p-coumaric anhydride", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic anhydride", false, false, ""),
         ("sorbanilide", "(2E,4E)-N-phenylhexa-2,4-dienamide", false, false, ""),
+        ("thio-glycolate", "sulfanylacetate", false, false, ""),
+        ("thioglycolate", "sulfanylacetate", false, false, ""),
+        ("thioglycolic acid", "sulfanylacetic acid", false, false, ""),
         ("sorbic acid", "(2E,4E)-hexa-2,4-dienoic acid", false, false, ""),
         ("sorbate", "(2E,4E)-hexa-2,4-dienoate", false, false, ""),
         ("p-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
