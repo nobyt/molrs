@@ -1507,3 +1507,12 @@ fn element_components_and_small_inorganics() {
     assert!(name2struct::parse("uranium hexafluoride").is_err());
     assert!(name2struct::parse("xenon difluoride").is_err());
 }
+
+#[test]
+fn high_multipliers_and_kis_charged_ions() {
+    // 11 以上の -kis と 21 以上の倍数、`tris(platinum(2+))` = 3 [Pt+2]
+    same("undecakis(2-methylpropane)", &["CC(C)C"; 11].join("."));
+    same("henicosakis(methane)", &["C"; 21].join("."));
+    same("tris(platinum(2+))", "[Pt+2].[Pt+2].[Pt+2]");
+    same("bis(iron(3+))", "[Fe+3].[Fe+3]");
+}

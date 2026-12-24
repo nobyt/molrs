@@ -173,6 +173,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = pdb_italic_braces(n);
+    n = kis_charged_ion(n);
     n = carbohydrates(n);
     n = lipid_shorthand(n);
     n = sphingoid(n);
@@ -8854,6 +8855,55 @@ const SUGAR_STEMS: &[(&str, bool)] = &[
     ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
     ("quinovo", false), ("fructo", true),
 ];
+
+/// PubChem `tris(platinum(2+))`, `bis(iron(3+))`: 電荷を書いた単原子イオンの複合倍数 → `triplatinum(2+)`
+fn kis_charged_ion(n: Normalized) -> Normalized {
+    const KIS: &[(&str, &str)] = &[
+        ("bis(", "di"),
+        ("tris(", "tri"),
+        ("tetrakis(", "tetra"),
+        ("pentakis(", "penta"),
+        ("hexakis(", "hexa"),
+        ("heptakis(", "hepta"),
+        ("octakis(", "octa"),
+        ("nonakis(", "nona"),
+        ("decakis(", "deca"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for &(k, m) in KIS {
+        let mut from = 0;
+        while let Some(i) = lo[from..].find(k).map(|x| x + from) {
+            from = i + 1;
+            if i > 0 && !matches!(b[i - 1], b';' | b' ' | b'.') {
+                continue;
+            }
+            let ws = i + k.len();
+            let mut q = ws;
+            while q < b.len() && b[q].is_ascii_lowercase() {
+                q += 1;
+            }
+            if q - ws < 3 || b.get(q) != Some(&b'(') {
+                continue;
+            }
+            let cs = q + 1;
+            let mut r = cs;
+            while r < b.len() && b[r].is_ascii_digit() {
+                r += 1;
+            }
+            if !(b.get(r).is_some_and(|c| matches!(c, b'+' | b'-')) && b.get(r + 1) == Some(&b')') && b.get(r + 2) == Some(&b')')) {
+                continue;
+            }
+            // 中身はイオンの語 1 つ: `bis(oxygen(2-))` などは別の行で読む
+            if lo[ws..q].ends_with("ygen") {
+                continue;
+            }
+            return kis_charged_ion(assemble(&n, &[Piece::Src(0..i), Piece::Lit(m, i), Piece::Src(ws..r + 2), Piece::Src(r + 3..t.len())]));
+        }
+    }
+    n
+}
 
 /// 糖の結合 `-(1->4)-` (`(1-4)`, `-(2->1)-` も) を `i` から読む: (終わりの位置, 受け手の位置番号)
 fn glyco_linkage(t: &str, i: usize) -> Option<(usize, String)> {
