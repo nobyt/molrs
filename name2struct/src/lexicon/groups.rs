@@ -80,6 +80,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["oxidanyl"], "O", None, sets::IUPAC2013, Spelling),
     g2(&["oxo"], "O", None, ALL, Plain),
     g2(&["thioxo"], "S", None, OLD_GIN, Spelling),
+    g2(&["silylidene"], "[Si]", None, ALL, Plain),
+    g2(&["germylidene"], "[Ge]", None, ALL, Plain),
+    g2(&["stannylidene"], "[Sn]", None, ALL, Plain),
     g2(&["sulfanylidene"], "S", None, sets::IUPAC2013, Spelling),
     g2(&["imino"], "N", None, ALL, Plain),
     // CAS・1979 の `hydrazono` (= hydrazinylidene)
@@ -170,6 +173,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["amidino"], "C(=N)N", Some("- N' N"), sets::OLD, Retained),
     g(&["hydroperoxy"], "OO", None, ALL, Plain),
     g(&["trioxidanyl"], "OOO", None, ALL, Plain),
+    g(&["dioxidanyl"], "OO", None, ALL, Plain),
     g(&["silyl"], "[SiH3]", None, ALL, Plain),
     g(&["stannyl"], "[SnH3]", None, ALL, Plain),
     g(&["germyl"], "[GeH3]", None, ALL, Plain),

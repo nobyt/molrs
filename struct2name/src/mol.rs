@@ -17,6 +17,8 @@ pub struct Atom {
     pub iso: Option<u16>,
     /// 普通の水素の数 (重水素・三重水素は原子として持つ)。
     pub h: u8,
+    /// ラジカルの不対電子の数 (カルベンは 2)。
+    pub rad: u8,
     /// CIP の R/S (擬不斉は r/s)。
     pub rs: Option<char>,
 }
@@ -71,7 +73,7 @@ impl Mol {
 
     /// 結合次数の和 (水素を含む)。
     pub fn bond_sum(&self, a: usize) -> i32 {
-        self.adj[a].iter().map(|x| x.1 as i32).sum::<i32>() + self.atoms[a].h as i32
+        self.adj[a].iter().map(|x| x.1 as i32).sum::<i32>() + self.atoms[a].h as i32 + self.atoms[a].rad as i32
     }
 
     /// 電荷を外したときの結合数 (λ 標記の n)。
@@ -111,7 +113,7 @@ impl Mol {
             map[i] = atoms.len();
             let h = g.adjacency[i].iter().filter(|&&j| !keep[j]).count() as u8;
             let iso = back[i].and_then(|p| g.parsed.atoms[p].isotope);
-            atoms.push(Atom { el: g.atoms[i].symbol.clone(), q: g.atoms[i].formal_charge, iso, h, rs: None });
+            atoms.push(Atom { el: g.atoms[i].symbol.clone(), q: g.atoms[i].formal_charge, iso, h, rad: 0, rs: None });
         }
         let mut adj = vec![vec![]; atoms.len()];
         for (bi, b) in g.bonds.iter().enumerate() {
@@ -122,11 +124,15 @@ impl Mol {
                 adj[y].push((x, o));
             }
         }
-        for (i, a) in atoms.iter().enumerate() {
+        for (i, a) in atoms.iter_mut().enumerate() {
             if a.el == "*" {
                 return Err(NameError::Unsupported("wildcard atom".into()));
             }
             if adj[i].is_empty() {
+                // `methyl`, `methylidene`, `oxidanyl`
+                if let (true, 0, 1.., Some(std)) = (matches!(a.el.as_str(), "C" | "N" | "O"), a.q, a.h, std_valence(&a.el)) {
+                    a.rad = std.saturating_sub(a.h);
+                }
                 continue;
             }
             if let Some(std) = std_valence(&a.el) {
@@ -139,6 +145,11 @@ impl Mol {
                 };
                 // 水素の足りない B, Si など (PubChem の `[B]OC`) は `lambda1-borane` と書ける
                 let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se");
+                // 水素の足りない C, N, O はラジカル (`…yl`, `…oxidanyl`)
+                if matches!(a.el.as_str(), "C" | "N" | "O") && q == 0 && n < std as i32 && n > 0 {
+                    a.rad = (std as i32 - n) as u8;
+                    continue;
+                }
                 if !odd && ((n - std as i32) % 2 != 0 || n < std as i32) || n < 1 {
                     return Err(NameError::Unsupported(format!("radical or unusual valence on {}", a.el)));
                 }
@@ -154,7 +165,7 @@ impl Mol {
         let atoms = self
             .atoms
             .iter()
-            .map(|a| SAtom { element: a.el.clone(), isotope: a.iso, charge: a.q, hydrogens: a.h, radical: 0, lambda: None })
+            .map(|a| SAtom { element: a.el.clone(), isotope: a.iso, charge: a.q, hydrogens: a.h, radical: a.rad, lambda: None })
             .collect();
         let mut bonds = Vec::new();
         for (a, l) in self.adj.iter().enumerate() {

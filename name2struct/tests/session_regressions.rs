@@ -957,6 +957,27 @@ fn tropane_faces() {
 }
 
 #[test]
+fn radicals_and_charged_metals() {
+    // PubChem の表題の書き方
+    same("(3-bromo-4-formyl-2,2,5,5-tetramethyl-2,5-dihydro-1H-pyrrol-1-yl)oxidanyl", "CC1(C(=C(C(N1[O])(C)C)Br)C=O)C");
+    same("(2-Chloroethyl)dioxidanyl", "C(CCl)O[O]");
+    same("Octanoyloxidanyl", "CCCCCCCC(=O)[O]");
+    same("Trichloro(ethyl)alumanuide", "CC[Al-](Cl)(Cl)Cl");
+    same("Tetrakis(2,3,4,5,6-pentafluorophenyl)gallanuide", "C1(=C(C(=C(C(=C1F)F)[Ga-](C2=C(C(=C(C(=C2F)F)F)F)F)(C3=C(C(=C(C(=C3F)F)F)F)F)C4=C(C(=C(C(=C4F)F)F)F)F)F)F)F");
+    same("Chloroplatinum(1+);2-(4-methylpiperidin-1-yl)ethanethiolate;dihydrate", "CC1CCN(CC1)CC[S-].O.O.Cl[Pt+]");
+    same("methane; boron", "C.[B]");
+    same("di(propan-2-yl)silylidenezirconium(2+)", "CC(C)[Si](=[Zr+2])C(C)C");
+    same("2,4-dioxidaniumylidenepentane", "CC(=[OH+])CC(=[OH+])C");
+    // ほかに読み方があればラジカルにしない
+    same("methylphosphonic acid", "CP(=O)(O)O");
+    same("phenylboronic acid", "OB(O)c1ccccc1");
+    // 位置のない環の ylidene、2 価の基、電荷の書かれていない配位子は読まない
+    for n in ["9,9'-bifluorenylidene", "sulfonyl", "propane-1,3-diyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}
+
+#[test]
 fn terpene_parents() {
     same("pin-2-ene", "CC1=CCC2CC1C2(C)C");
     same("beta-pinene", "C=C1CCC2CC1C2(C)C");

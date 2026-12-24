@@ -352,6 +352,20 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `chloroplatinum(1+)`, `dichlorozirconium(2+)`: 置換基の付いた元素名の後ろの電荷
+        {
+            let lo = self.lx.lo(st, en);
+            if let Some((cut, c)) = lo.strip_suffix("+)").and_then(|r| r.rfind('(')).and_then(|k| Some((k, charge_text(&lo[k + 1..lo.len() - 1])?))) {
+                for mut s in self.subst(st, st + cut) {
+                    let metal = matches!(&s.parent.kind, ParentKind::Ring(def) if crate::lexicon::rings::is_bare_metal(def.name));
+                    if metal && !s.prefixes.is_empty() && s.suffixes.is_empty() {
+                        s.charge = Some(c);
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         for &(m, p) in &starts {
             for mut s in self.subst(p, en) {
                 // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く。`calcium diacetate` の陰イオンの語も
@@ -379,7 +393,7 @@ impl<'a> Parser<'a> {
         // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
-        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + split_ylidene_on_metal(self.lx.text(), s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -391,7 +405,7 @@ impl<'a> Parser<'a> {
                     stereo: stereo.clone(),
                     stereo_qualifier: q,
                     word_mult: 1,
-                    acid_h: 0,
+                    acid_h: 0, charge: None,
                     prefixes,
                     front_locants: front,
                     parent,
@@ -956,7 +970,7 @@ impl<'a> Parser<'a> {
                                 stereo: vec![],
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
-                                acid_h: 0,
+                                acid_h: 0, charge: None,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
                                 parent: parent.clone(),
@@ -1045,7 +1059,7 @@ impl<'a> Parser<'a> {
                 stereo: vec![],
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
-                acid_h: 0,
+                acid_h: 0, charge: None,
                 prefixes: vec![],
                 front_locants: None,
                 parent,
@@ -1334,7 +1348,7 @@ impl<'a> Parser<'a> {
                             stereo: vec![],
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
-                            acid_h: 0,
+                            acid_h: 0, charge: None,
                             prefixes: vec![],
                             front_locants: None,
                             parent,
@@ -1704,7 +1718,7 @@ impl<'a> Parser<'a> {
                         stereo: vec![],
                         stereo_qualifier: StereoQualifier::None,
                         word_mult: 1,
-                        acid_h: 0,
+                        acid_h: 0, charge: None,
                         prefixes: vec![],
                         front_locants: None,
                         parent,
@@ -1741,7 +1755,7 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
-            acid_h: 0,
+            acid_h: 0, charge: None,
             prefixes: vec![],
             front_locants: front,
             parent,
@@ -1853,7 +1867,7 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
-            acid_h: 0,
+            acid_h: 0, charge: None,
             prefixes: vec![],
             front_locants: None,
             parent,
@@ -2447,6 +2461,18 @@ fn alkyl_nested_before_silyl(src: &str, s: &SubstAst) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// `dimethylsilylidenezirconium(2+)`, `dichloromethylidenezirconium` (PubChem): 括弧なしで直前にある基は金属でなく
+/// ylidene の原子に付くので、金属に並べて付ける読みは後回し。
+fn split_ylidene_on_metal(src: &str, s: &SubstAst) -> usize {
+    if !matches!(&s.parent.kind, ParentKind::Ring(d) if crate::lexicon::rings::is_bare_metal(d.name)) {
+        return 0;
+    }
+    s.prefixes
+        .windows(2)
+        .filter(|w| w[0].span.end == w[1].span.start && ["silylidene", "germylidene", "stannylidene", "methylidene"].iter().any(|t| src.get(w[1].span.clone()).is_some_and(|x| x.eq_ignore_ascii_case(t))))
+        .count()
 }
 
 fn inner_unlocanted(s: &SubstAst) -> usize {
