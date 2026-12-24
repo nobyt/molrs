@@ -131,6 +131,11 @@ fn sec_score(sec: &[(usize, usize, usize)], sup: &[usize]) -> Vec<(usize, usize,
 
 /// 主環の探索の手数の上限。フラーレンのような大きい網目では打ち切り、見つけた中で最大の環を使う。
 const RING_BUDGET: usize = 3_000_000;
+/// 打ち切ったときに、原子の順を変えて探し直す回数と、1 回の手数。
+const RETRIES: usize = 60;
+const RETRY_BUDGET: usize = 60_000;
+/// 探し直しで集める環の数の上限。
+const MANY_RINGS: usize = 300;
 
 /// 枝分かれのない鎖を 1 本の辺にまとめたグラフの辺。
 struct Chain {
@@ -190,8 +195,43 @@ impl Search<'_> {
     }
 }
 
-/// 最大の環 (長さが最大の単純閉路) を全部。
+/// 最大の環。小さい環系では全部。大きい網目では探索を打ち切り、深さ優先の運に左右されない
+/// ように、原子の順を変えて何度か探した中の最大のもの。
 fn main_rings(n: usize, adj: &[Vec<(usize, usize)>]) -> Option<Vec<Vec<usize>>> {
+    let (mut rings, whole) = rings_within(n, adj, RING_BUDGET)?;
+    if whole {
+        return Some(rings);
+    }
+    let mut seed = 1usize;
+    for _ in 0..RETRIES {
+        let mut at: Vec<usize> = (0..n).collect();
+        for i in (1..n).rev() {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff;
+            at.swap(i, (seed >> 8) % (i + 1));
+        }
+        // at[i]: 新しい番号 i の原子
+        let mut new = vec![0; n];
+        for (i, &a) in at.iter().enumerate() {
+            new[a] = i;
+        }
+        let moved: Vec<Vec<(usize, usize)>> = at.iter().map(|&a| adj[a].iter().map(|&(b, e)| (new[b], e)).collect()).collect();
+        let Some((more, _)) = rings_within(n, &moved, RETRY_BUDGET) else { continue };
+        if more[0].len() > rings[0].len() {
+            rings.clear();
+        } else if more[0].len() < rings[0].len() {
+            continue;
+        }
+        rings.extend(more.into_iter().map(|r| r.into_iter().map(|i| at[i]).collect::<Vec<_>>()));
+        if rings.len() >= MANY_RINGS {
+            rings.truncate(MANY_RINGS);
+            break;
+        }
+    }
+    Some(rings)
+}
+
+/// 手数の上限の中で見つかった最大の環と、調べ尽くしたかどうか。
+fn rings_within(n: usize, adj: &[Vec<(usize, usize)>], budget: usize) -> Option<(Vec<Vec<usize>>, bool)> {
     let hub = |a: usize| adj[a].len() > 2;
     let mut chains: Vec<Chain> = Vec::new();
     for a in (0..n).filter(|&a| hub(a)) {
@@ -220,7 +260,7 @@ fn main_rings(n: usize, adj: &[Vec<(usize, usize)>]) -> Option<Vec<Vec<usize>>> 
         at[a].sort_by_key(|&c: &usize| std::cmp::Reverse(chains[c].inner.len()));
         gain[a] = at[a].iter().take(2).map(|&c| chains[c].inner.len() + 1).sum();
     }
-    let mut s = Search { chains: &chains, at: &at, gain: &gain, start: 0, used: vec![false; n], path: vec![], best: 3, out: vec![], budget: RING_BUDGET };
+    let mut s = Search { chains: &chains, at: &at, gain: &gain, start: 0, used: vec![false; n], path: vec![], best: 3, out: vec![], budget };
     let mut room: usize = gain.iter().sum();
     for a in (0..n).filter(|&a| hub(a)) {
         s.start = a;
@@ -250,7 +290,8 @@ fn main_rings(n: usize, adj: &[Vec<(usize, usize)>]) -> Option<Vec<Vec<usize>>> 
             cyc
         })
         .collect();
-    (!rings.is_empty()).then_some(rings)
+    let whole = s.budget > 0;
+    (!rings.is_empty()).then_some((rings, whole))
 }
 
 /// `p` から環の外だけを通って別の環の原子へ行く単純路 (両方の向きで出る)。
@@ -313,11 +354,12 @@ fn secondary(eb: &[(usize, usize)], adj: &[Vec<(usize, usize)>], order: Vec<usiz
     loop {
         let mut best: Option<Vec<usize>> = None;
         let mut best_key = (0usize, false, usize::MAX);
-        let mut budget = 20_000usize;
         for s in 0..n {
             if !fixed[s] {
                 continue;
             }
+            // 打ち切りは始点ごと (どの始点も必ず調べ、書き残す結合を作らない)
+            let mut budget = 5_000usize;
             let mut st: Vec<Vec<usize>> = vec![vec![s]];
             while let Some(p) = st.pop() {
                 if budget == 0 {

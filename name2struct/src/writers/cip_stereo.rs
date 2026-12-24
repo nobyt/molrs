@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use super::cip::Cip;
+use super::cip::{Cip, UNIT};
 
 /// 木の節の数の上限 (縮合環では枝分かれが急に増える)。
 const MAX_TREE: usize = 30_000;
@@ -107,8 +107,10 @@ impl Tree {
                 let extra = if cip.no_dup(atom, m) { 0 } else { o.saturating_sub(1) };
                 let copies = usize::from(extra) + usize::from(Some(m) != parent);
                 for k in 0..copies {
-                    let dup = path.contains(&m) || k > 0;
-                    let mut n = new(m, dup, cip.z(m), cip.mass(m), i);
+                    let copy = k > 0 || Some(m) == parent;
+                    let dup = path.contains(&m) || copy;
+                    let (z, mass) = if copy { cip.copy_of(atom, m) } else { (cip.z(m), cip.mass(m)) };
+                    let mut n = new(m, dup, z, mass, i);
                     if !dup && o == 2 {
                         n.ez = ez.get(&(atom.min(m), atom.max(m))).copied();
                     }
@@ -118,7 +120,7 @@ impl Tree {
                 }
             }
             for _ in 0..cip.hydrogens(atom) {
-                nodes.push(new(NONE, true, 1, 0, i));
+                nodes.push(new(NONE, true, UNIT, 0, i));
                 let id = nodes.len() - 1;
                 nodes[i].children.push(id);
             }
