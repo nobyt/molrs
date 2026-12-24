@@ -1,0 +1,17 @@
+[package]
+name = "struct2name"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Structure (SMILES) to systematic IUPAC name, verified by reading the name back with name2struct"
+
+[dependencies]
+molrs = { path = "../molrs" }
+name2struct = { path = "../name2struct" }
+
+[dev-dependencies]
+flate2 = "1"
+
+[[bin]]
+name = "struct2name"
+path = "src/main.rs"

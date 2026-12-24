@@ -1,0 +1,212 @@
+//! struct2name: 構造 (SMILES) から系統的な IUPAC 名を作る。[`name2struct`] の逆変換。
+//!
+//! 名前は必ず name2struct で読み戻し、入力と同じ構造になることを確かめてから返す。
+//! 書き方の候補をすべて試しても元に戻らないときは、誤った名前を返さずエラーにする。
+//!
+//! ```
+//! assert_eq!(struct2name::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
+//! ```
+
+mod bridged;
+mod functional;
+mod fused;
+mod groups;
+mod inorganic;
+mod loc;
+mod mol;
+mod name;
+mod rings;
+mod text;
+
+use molrs::graph::{build_molecule_graph, MoleculeGraph};
+
+use mol::Mol;
+use name::{Namer, Options};
+
+/// 命名できなかった理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameError {
+    /// SMILES として読めない。
+    InvalidSmiles(String),
+    /// この構造の命名には対応していない。
+    Unsupported(String),
+    /// 作った名前を読み戻すと別の構造になった (最初に作った名前)。
+    NotVerified { name: String, reason: Mismatch },
+}
+
+/// 読み戻した構造と入力の違い。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mismatch {
+    /// 名前が読めない。
+    Unreadable(String),
+    /// 結合・水素数・電荷・同位体のどれかが違う。
+    Constitution,
+    /// 立体だけが違う。
+    Stereo,
+}
+
+impl std::fmt::Display for NameError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NameError::InvalidSmiles(s) => write!(f, "invalid SMILES: {s}"),
+            NameError::Unsupported(s) => write!(f, "unsupported structure: {s}"),
+            NameError::NotVerified { name, reason } => {
+                let r = match reason {
+                    Mismatch::Unreadable(e) => format!("cannot be read back ({e})"),
+                    Mismatch::Constitution => "reads back as a different structure".into(),
+                    Mismatch::Stereo => "reads back with different stereochemistry".into(),
+                };
+                write!(f, "generated name '{name}' {r}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for NameError {}
+
+/// 比べるための正規形: 立体込みの InChI と、立体を除いた正準 SMILES。
+///
+/// InChI だけでは互変異性体を区別しないので、水素の位置まで見る正準 SMILES も比べる。
+struct Reference {
+    inchi: String,
+    flat: String,
+}
+
+fn strip_stereo(smiles: &str) -> String {
+    // 立体を表す記号は角括弧の中の @ と、結合の / \ だけ
+    smiles.chars().filter(|c| !matches!(c, '@' | '/' | '\\')).collect()
+}
+
+fn flat(smiles: &str) -> Option<String> {
+    let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
+    let mut parts: Vec<String> = molrs::canon::to_canonical_smiles(&g).split('.').map(str::to_string).collect();
+    parts.sort();
+    Some(parts.join("."))
+}
+
+fn no_stereo(i: &str) -> String {
+    i.split('/').filter(|l| !matches!(l.chars().next(), Some('t' | 'm' | 's' | 'b'))).collect::<Vec<_>>().join("/")
+}
+
+impl Reference {
+    fn new(smiles: &str, g: &MoleculeGraph) -> Result<Reference, NameError> {
+        let inchi = molrs::inchi::to_inchi(g).map_err(|e| NameError::Unsupported(format!("InChI: {e}")))?;
+        Ok(Reference { inchi, flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
+    }
+
+    fn check(&self, name: &str) -> Result<(), Mismatch> {
+        let bad = |e: String| Mismatch::Unreadable(e);
+        let r = name2struct::parse(name).map_err(|e| bad(e.to_string()))?;
+        let s = r.to_smiles().map_err(|e| bad(e.to_string()))?;
+        let i = molrs::inchi::inchi_of(&s).map_err(|e| bad(e.to_string()))?;
+        if no_stereo(&i) != no_stereo(&self.inchi) || flat(&s).as_deref() != Some(&self.flat) {
+            return Err(Mismatch::Constitution);
+        }
+        if i != self.inchi {
+            return Err(Mismatch::Stereo);
+        }
+        Ok(())
+    }
+}
+
+/// 名前 `name` を name2struct で読むと `smiles` と同じ構造になるか。
+pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
+    let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    Reference::new(smiles, &g)?.check(name).map_err(|reason| NameError::NotVerified { name: name.into(), reason })
+}
+
+/// SMILES から IUPAC 名を作る。返す名前は name2struct で元の構造に戻ることを確かめてある。
+pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
+    let smiles = smiles.trim();
+    let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    let reference = Reference::new(smiles, &g)?;
+    let parts = Mol::from_graph(&g)?;
+    let mut first: Option<NameError> = None;
+    let mut tried: Vec<String> = Vec::new();
+    for opt in variants() {
+        for joined in [false, true] {
+            let name = match assemble(&parts, opt, joined) {
+                Ok(n) => n,
+                Err(e) => {
+                    first.get_or_insert(e);
+                    continue;
+                }
+            };
+            if tried.contains(&name) {
+                continue;
+            }
+            match reference.check(&name) {
+                Ok(()) => return Ok(name),
+                Err(reason) => {
+                    if !matches!(first, Some(NameError::NotVerified { .. })) {
+                        first = Some(NameError::NotVerified { name: name.clone(), reason });
+                    }
+                }
+            }
+            tried.push(name);
+        }
+    }
+    Err(first.unwrap_or_else(|| NameError::Unsupported("empty structure".into())))
+}
+
+/// 確かめる前の名前 (規則どおりの第一候補)。開発・診断用。
+pub fn first_candidate(smiles: &str) -> Result<String, NameError> {
+    let g = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    assemble(&Mol::from_graph(&g)?, Options::default(), false)
+}
+
+/// 試す書き方の順。
+fn variants() -> Vec<Options> {
+    let mut v = Vec::new();
+    for skip in 0..3 {
+        for ring_alt in 0..2 {
+            for plain_h in [false, true] {
+                v.push(Options { ring_alt, plain_h, skip });
+            }
+        }
+    }
+    v
+}
+
+fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
+    if let Some(n) = inorganic::name(m) {
+        return Ok(n);
+    }
+    if m.atoms.len() > 400 {
+        return Err(NameError::Unsupported("too many atoms".into()));
+    }
+    Namer::new(m, opt).component()
+}
+
+/// 成分の名前をつなぐ。塩は陽イオン → 陰イオン、付加物は `hydrochloride` などの語。
+fn assemble(parts: &[Mol], opt: Options, semicolon: bool) -> Result<String, NameError> {
+    let mut names: Vec<(i32, bool, String, usize)> = Vec::new();
+    for m in parts {
+        let q: i32 = m.atoms.iter().map(|a| a.q as i32).sum();
+        let n = one(m, opt)?;
+        let small = inorganic::name(m).is_some();
+        match names.iter_mut().find(|x| x.2 == n) {
+            Some(x) => x.3 += 1,
+            None => names.push((q, small, n, 1)),
+        }
+    }
+    if names.len() == 1 && names[0].3 == 1 {
+        return Ok(names.remove(0).2);
+    }
+    if semicolon {
+        // 陽イオン、大きい成分、付加物の順
+        names.sort_by_key(|x| (x.0 <= 0, x.0 == 0 && x.1, x.2.clone()));
+        return Ok(names.iter().flat_map(|x| std::iter::repeat_n(x.2.as_str(), x.3)).collect::<Vec<_>>().join("; "));
+    }
+    let salt = names.iter().any(|x| x.0 > 0) && names.iter().any(|x| x.0 < 0);
+    names.sort_by_key(|x| (if x.0 > 0 { 0 } else if x.0 < 0 { 1 } else if !x.1 { if salt { 3 } else { 0 } } else { 2 }, x.2.clone()));
+    let organics = names.iter().filter(|x| !x.1).count();
+    if organics > 1 && !salt || names.iter().any(|x| x.3 > 1 && !x.1) || salt && names.iter().any(|x| x.0 == 0 && !x.1) {
+        return Err(NameError::Unsupported("mixture".into()));
+    }
+    let mut out = Vec::new();
+    for (_, _, n, k) in &names {
+        out.push(if *k > 1 { format!("{}{n}", text::di(*k)) } else { n.clone() });
+    }
+    Ok(out.join(" "))
+}

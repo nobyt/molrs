@@ -1,0 +1,368 @@
+//! von Baeyer 命名 (P-23.2): 主環・主橋・副橋を選んで番号を付ける。
+
+use std::collections::{BTreeSet, HashMap};
+
+use crate::loc::Loc;
+use crate::mol::Mol;
+use crate::rings::{hetero_key, replacement_prefix, Num};
+
+type Cand = (Vec<usize>, [usize; 3], Vec<(usize, usize, usize)>);
+
+/// (不飽和の語尾の前までの名前, 同じ名前になる番号付け)
+pub fn von_baeyer(m: &Mol, atoms: &[usize], bonds: &[(usize, usize)]) -> Option<(String, Vec<Num>)> {
+    let n = atoms.len();
+    let nr = bonds.len() + 1 - n;
+    if nr > 11 || bonds.len() > 120 {
+        return None;
+    }
+    let idx: HashMap<usize, usize> = atoms.iter().enumerate().map(|(i, &a)| (a, i)).collect();
+    let eb: Vec<(usize, usize)> = bonds.iter().map(|&(a, b)| (idx[&a], idx[&b])).collect();
+    let mut adj = vec![vec![]; n];
+    for (e, &(a, b)) in eb.iter().enumerate() {
+        adj[a].push((b, e));
+        adj[b].push((a, e));
+    }
+    let cycles = main_rings(n, &eb, &adj, nr)?;
+    // ---- 主環と主橋 ----
+    let mut best_bridge = 0usize;
+    let mut picks: Vec<(Vec<usize>, Vec<usize>)> = Vec::new(); // (環の順, 橋: p, 橋の原子.., q)
+    for cyc in &cycles {
+        let on: BTreeSet<usize> = cyc.iter().copied().collect();
+        let mut paths: Vec<Vec<usize>> = Vec::new();
+        let mut budget = 200_000usize;
+        for &p in cyc {
+            let mut path = vec![p];
+            bridge_paths(&adj, &on, cyc, p, &mut path, &mut paths, &mut budget);
+        }
+        for p in paths {
+            let l = p.len() - 2;
+            if l > best_bridge {
+                best_bridge = l;
+                picks.clear();
+            }
+            if l == best_bridge {
+                picks.push((cyc.clone(), p));
+            }
+        }
+    }
+    let main = cycles[0].len();
+    let split = |cyc: &Vec<usize>, br: &Vec<usize>| -> usize {
+        let i = cyc.iter().position(|x| *x == br[0]).unwrap();
+        let j = cyc.iter().position(|x| x == br.last().unwrap()).unwrap();
+        let d = i.abs_diff(j);
+        d.max(main - d) - 1
+    };
+    let bal = picks.iter().map(|(c, b)| split(c, b)).min()?;
+    picks.retain(|(c, b)| split(c, b) == bal);
+    if picks.len() > 4000 {
+        picks.truncate(4000);
+    }
+    // ---- 番号付け ----
+    let mut best: Option<Vec<(usize, usize, usize)>> = None;
+    let mut keep: Vec<Cand> = Vec::new();
+    for (cyc, br) in &picks {
+        // br は両方の向きで列挙されているので、p = br[0] を主橋頭 1 とする
+        let i = cyc.iter().position(|x| *x == br[0]).unwrap();
+        for dir in [1usize, main - 1] {
+            let order: Vec<usize> = (0..main).map(|k| cyc[(i + k * dir) % main]).collect();
+            if order[bal + 1] != *br.last().unwrap() {
+                continue;
+            }
+            let mut order = order;
+            order.extend(&br[1..br.len() - 1]);
+            for (ord, sec) in secondary(&eb, &adj, order, br) {
+                let mut k = sec.clone();
+                // 上付きの番号: 全部を低い順に比べる
+                k.sort_by_key(|&(l, lo, hi)| (std::cmp::Reverse(l), lo, hi));
+                let mut sup: Vec<usize> = sec.iter().flat_map(|x| [x.1, x.2]).collect();
+                sup.sort();
+                let score: Vec<(usize, usize, usize)> = sec_score(&sec, &sup);
+                match best.as_ref().map(|b| score.cmp(b)) {
+                    Some(std::cmp::Ordering::Greater) => continue,
+                    Some(std::cmp::Ordering::Equal) => {}
+                    _ => {
+                        best = Some(score);
+                        keep.clear();
+                    }
+                }
+                keep.push((ord, [bal, main - 2 - bal, best_bridge], sec));
+            }
+        }
+    }
+    let to_num = |o: &[usize]| -> Num { o.iter().enumerate().map(|(i, &a)| (atoms[a], Loc::num(i + 1))).collect() };
+    let mut nums: Vec<(Num, String)> = Vec::new();
+    for (o, mainb, sec) in &keep {
+        let mut s: Vec<(usize, usize, usize)> = sec.clone();
+        let base = mainb.iter().sum::<usize>() + 2;
+        // 独立の副橋を先に、大きい橋から、番号の低いものから
+        s.sort_by_key(|&(l, lo, hi)| (hi > base, std::cmp::Reverse(l), lo, hi));
+        let mut d = format!("{}.{}.{}", mainb[0], mainb[1], mainb[2]);
+        for (l, lo, hi) in s {
+            d.push_str(&format!(".{l}^{{{lo},{hi}}}"));
+        }
+        nums.push((to_num(o), d));
+    }
+    let hk = nums.iter().map(|x| hetero_key(m, &x.0)).min()?;
+    nums.retain(|x| hetero_key(m, &x.0) == hk);
+    let d = nums.iter().map(|x| x.1.clone()).min()?;
+    nums.retain(|x| x.1 == d);
+    let mut out: Vec<Num> = Vec::new();
+    for (x, _) in nums {
+        if !out.contains(&x) {
+            out.push(x);
+        }
+        if out.len() >= 64 {
+            break;
+        }
+    }
+    let ring = ["", "", "bi", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca", "undeca", "dodeca"].get(nr)?;
+    let pre = replacement_prefix(m, &out[0])?;
+    Some((format!("{pre}{ring}cyclo[{d}]{}", name2struct::lexicon::stem(n as u32)), out))
+}
+
+fn sec_score(sec: &[(usize, usize, usize)], sup: &[usize]) -> Vec<(usize, usize, usize)> {
+    // 大きい副橋を優先し (P-23.2.5.1.1)、つぎに上付きの番号を低く
+    let mut lens: Vec<usize> = sec.iter().map(|x| x.0).collect();
+    lens.sort_by(|a, b| b.cmp(a));
+    let mut v: Vec<(usize, usize, usize)> = lens.iter().map(|&l| (usize::MAX - l, 0, 0)).collect();
+    v.extend(sup.iter().map(|&s| (s, 0, 0)));
+    let mut s: Vec<(usize, usize, usize)> = sec.to_vec();
+    s.sort_by_key(|&(l, lo, hi)| (std::cmp::Reverse(l), lo, hi));
+    v.extend(s.iter().map(|x| (x.1, x.2, 0)));
+    v
+}
+
+/// 最大の環 (長さが最大の単純閉路) を全部。
+fn main_rings(n: usize, eb: &[(usize, usize)], adj: &[Vec<(usize, usize)>], nr: usize) -> Option<Vec<Vec<usize>>> {
+    // 全域木からの基本閉路
+    let mut par = vec![(usize::MAX, usize::MAX); n];
+    let mut seen = vec![false; n];
+    let mut depth = vec![0; n];
+    let mut tree = vec![false; eb.len()];
+    let mut st = vec![0];
+    seen[0] = true;
+    while let Some(u) = st.pop() {
+        for &(v, e) in &adj[u] {
+            if !seen[v] {
+                seen[v] = true;
+                par[v] = (u, e);
+                depth[v] = depth[u] + 1;
+                tree[e] = true;
+                st.push(v);
+            }
+        }
+    }
+    let mut basis: Vec<u128> = Vec::new();
+    for (e, &(a, b)) in eb.iter().enumerate() {
+        if tree[e] {
+            continue;
+        }
+        let mut bits = 1u128 << e;
+        let (mut x, mut y) = (a, b);
+        while x != y {
+            if depth[x] < depth[y] {
+                std::mem::swap(&mut x, &mut y);
+            }
+            bits ^= 1u128 << par[x].1;
+            x = par[x].0;
+        }
+        basis.push(bits);
+    }
+    if basis.len() != nr {
+        return None;
+    }
+    let mut best = 0;
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut cur = 0u128;
+    // グレイ符号で全部の組合せ
+    for g in 1u64..(1 << nr) {
+        cur ^= basis[g.trailing_zeros() as usize];
+        let len = cur.count_ones() as usize;
+        if len < best || len < 3 {
+            continue;
+        }
+        // 次数 2 で連結か
+        let mut deg = vec![0u8; n];
+        let mut ok = true;
+        let mut first = usize::MAX;
+        for (e, &(a, b)) in eb.iter().enumerate() {
+            if cur >> e & 1 == 1 {
+                deg[a] += 1;
+                deg[b] += 1;
+                first = a;
+                if deg[a] > 2 || deg[b] > 2 {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let mut cyc = vec![first];
+        let mut last = usize::MAX;
+        loop {
+            let u = *cyc.last().unwrap();
+            let Some(&(v, e)) = adj[u].iter().find(|x| cur >> x.1 & 1 == 1 && x.1 != last) else { break };
+            last = e;
+            if v == first {
+                break;
+            }
+            cyc.push(v);
+        }
+        if cyc.len() != len {
+            continue;
+        }
+        if len > best {
+            best = len;
+            out.clear();
+        }
+        out.push(cyc);
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+/// `p` から環の外だけを通って別の環の原子へ行く単純路 (両方の向きで出る)。
+fn bridge_paths(adj: &[Vec<(usize, usize)>], on: &BTreeSet<usize>, cyc: &[usize], p: usize, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>, budget: &mut usize) {
+    let u = *path.last().unwrap();
+    for &(v, _) in &adj[u] {
+        if *budget == 0 {
+            return;
+        }
+        *budget -= 1;
+        if on.contains(&v) {
+            if v == p {
+                continue;
+            }
+            if path.len() == 1 {
+                // 環の辺そのものは橋でない
+                let n = cyc.len();
+                let i = cyc.iter().position(|x| *x == p).unwrap();
+                if cyc[(i + 1) % n] == v || cyc[(i + n - 1) % n] == v {
+                    continue;
+                }
+            }
+            let mut q = path.clone();
+            q.push(v);
+            out.push(q);
+        } else if !path.contains(&v) {
+            path.push(v);
+            bridge_paths(adj, on, cyc, p, path, out, budget);
+            path.pop();
+        }
+    }
+}
+
+type Numbered = (Vec<usize>, Vec<(usize, usize, usize)>);
+
+/// 残りの結合を副橋に分けて番号を付ける。`order` は主環 + 主橋の番号順。
+fn secondary(eb: &[(usize, usize)], adj: &[Vec<(usize, usize)>], order: Vec<usize>, br: &[usize]) -> Vec<Numbered> {
+    let n = adj.len();
+    let mut pos = vec![usize::MAX; n];
+    for (i, &a) in order.iter().enumerate() {
+        pos[a] = i + 1;
+    }
+    let mut used = vec![false; eb.len()];
+    let main = order.len() - (br.len() - 2);
+    let mark = |a: usize, b: usize, used: &mut Vec<bool>| {
+        if let Some(&(_, e)) = adj[a].iter().find(|x| x.0 == b) {
+            used[e] = true;
+        }
+    };
+    for k in 0..main {
+        mark(order[k], order[(k + 1) % main], &mut used);
+    }
+    for w in br.windows(2) {
+        mark(w[0], w[1], &mut used);
+    }
+    // 橋の分解: 番号付き原子どうしを結ぶ最長の路をくり返し取る (番号の付く前に路だけ決める)
+    let mut fixed: Vec<bool> = pos.iter().map(|&p| p != usize::MAX).collect();
+    let mut bridges: Vec<(Vec<usize>, bool)> = Vec::new(); // (路, 独立か)
+    let mut dep: Vec<bool> = vec![false; n]; // 副橋の上の原子
+    loop {
+        let mut best: Option<Vec<usize>> = None;
+        let mut best_key = (0usize, false, usize::MAX);
+        let mut budget = 20_000usize;
+        for s in 0..n {
+            if !fixed[s] {
+                continue;
+            }
+            let mut st: Vec<Vec<usize>> = vec![vec![s]];
+            while let Some(p) = st.pop() {
+                if budget == 0 {
+                    break;
+                }
+                budget -= 1;
+                let u = *p.last().unwrap();
+                for &(v, e) in &adj[u] {
+                    if used[e] || p.contains(&v) {
+                        continue;
+                    }
+                    let mut q = p.clone();
+                    q.push(v);
+                    if fixed[v] {
+                        let ind = !dep[s] && !dep[v];
+                        // 長い橋 → 独立 → 端の番号が低い
+                        let ends = if pos[s] != usize::MAX && pos[v] != usize::MAX { pos[s] + pos[v] } else { usize::MAX - 1 };
+                        let k = (q.len() - 1, ind, usize::MAX - ends);
+                        if best.is_none() || k > best_key {
+                            best_key = k;
+                            best = Some(q);
+                        }
+                    } else {
+                        st.push(q);
+                    }
+                }
+            }
+        }
+        let Some(p) = best else { break };
+        let ind = !dep[p[0]] && !dep[*p.last().unwrap()];
+        for w in p.windows(2) {
+            mark(w[0], w[1], &mut used);
+        }
+        for &a in &p[1..p.len() - 1] {
+            fixed[a] = true;
+            dep[a] = true;
+        }
+        bridges.push((p, ind));
+    }
+    if used.iter().any(|u| !u) {
+        return vec![];
+    }
+    // 番号: 独立の橋から、番号の大きい橋頭をもつ順に、その橋頭に近い端から
+    let mut order = order;
+    let mut sec: Vec<(usize, usize, usize)> = Vec::new();
+    let mut left = bridges;
+    while !left.is_empty() {
+        let any_ind = left.iter().any(|b| b.1);
+        let mut pick: Option<(usize, (usize, usize))> = None;
+        for (i, (p, ind)) in left.iter().enumerate() {
+            if any_ind && !ind {
+                continue;
+            }
+            let (a, b) = (pos[p[0]], pos[*p.last().unwrap()]);
+            if a == usize::MAX || b == usize::MAX {
+                continue;
+            }
+            let k = (a.max(b), a.min(b));
+            if pick.is_none_or(|x| k > x.1) {
+                pick = Some((i, k));
+            }
+        }
+        let Some((i, (hi, lo))) = pick else { return vec![] };
+        let (mut p, _) = left.remove(i);
+        if pos[p[0]] != hi {
+            p.reverse();
+        }
+        for &a in &p[1..p.len() - 1] {
+            order.push(a);
+            pos[a] = order.len();
+        }
+        sec.push((p.len() - 2, lo, hi));
+    }
+    vec![(order, sec)]
+}
