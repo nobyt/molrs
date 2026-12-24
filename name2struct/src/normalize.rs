@@ -3024,6 +3024,19 @@ fn uninvert(n: Normalized) -> Normalized {
                 _ if x.starts_with("alpha-") && h.ends_with("anol") => (6, x.strip_prefix("alpha-")),
                 // phenol の `Phenol, 4-butyl-, acetate` は PubChem では多くが混合物 (フェノール + 酢酸) なので alkanol だけ
                 _ if bare(x) && h.ends_with("anol") && !salt_word(x) => (0, Some(x)),
+                // ただしカルバマート・炭酸エステル・置換された酸 (`methylcarbamate`, `2-chloroethylcarbonate`,
+                // `2,6-dimethylbenzoate`, `p-methoxybenzoate`) はエステル (PubChem)
+                _ if h == "phenol"
+                    && !x.contains(' ')
+                    && !x.starts_with("di")
+                    && !x.starts_with("bis")
+                    && !x.starts_with("tri")
+                    && !x.contains("carboxylate")
+                    && (x.ends_with("carbamate") || x.ends_with("carbonate") || x.contains('-'))
+                    && !salt_word(x) =>
+                {
+                    (0, Some(x))
+                }
                 _ => (2, None),
             };
             let acyl_ok = acyl.is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));

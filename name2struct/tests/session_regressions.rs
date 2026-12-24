@@ -698,3 +698,9 @@ fn nist_silyl_derivatives() {
     same("4-chlorophenol tBDMS ether", "O(C1=CC=C(C=C1)Cl)[Si](C(C)(C)C)(C)C");
     same("2-Monohexadecenoylglycerol", "OCC(OC(C=CCCCCCCCCCCCCC)=O)CO");
 }
+
+#[test]
+fn cas_phenol_carbamate_esters() {
+    same("Phenol, 2-((ethylsulfonyl)methyl)-, methylcarbamate", "CNC(=O)OC1=C(C=CC=C1)CS(=O)(=O)CC");
+    same("Phenol, p-(bis(2-chloroethyl)amino)-, 2,6-dimethylbenzoate", "CC1=C(C(=O)OC2=CC=C(C=C2)N(CCCl)CCCl)C(=CC=C1)C");
+}
