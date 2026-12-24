@@ -84,6 +84,17 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             return Ok(r);
         }
     }
+    // `trans-[2-(4-chloro-2-nitroanilino)-2-oxoethyl] (1S,2S)-2-methylcyclopropane-1-carboxylate`: エステルの
+    // アルキルの括弧の前の cis/trans (後ろの (R,S) と同じ環の相対配置) は読み捨てる
+    for p in ["cis-", "trans-", "Cis-", "Trans-"] {
+        if let Some(rest) = name.strip_prefix(p).filter(|r| r.starts_with(['[', '(']) && r.contains(") ") || r.contains("] ")) {
+            if let Ok(mut r) = parse_single(rest) {
+                r.name = name.to_string();
+                r.warnings.push(format!("ignored the leading '{p}' before an ester group"));
+                return Ok(r);
+            }
+        }
+    }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
     let b = name.as_bytes();

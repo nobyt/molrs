@@ -415,6 +415,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=S)[O-]", "N - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbamodithioate", "carbamodithioate", "NC(=S)[S-]", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamate", "carbamate", "NC(=O)[O-]", "N - - O", ALL) },
+    // `methyl hydrogen phenylcarbonimidate`, `ethyl hydrogen benzylidenecarbonohydrazonate` (PubChem):
+    // 炭酸の =O を =N-R / =N-NH-R にしたもの。ヒドラゾンの N は末端が N (hydrazonoyl と同じ)
+    RingDef { allow_suffix: false, ..r("carbonimidate", "carbonimidate", "[O-]C(=N)[O-]", "O - N O'", sets::PUBCHEM) },
+    RingDef { allow_suffix: false, ..r("carbonohydrazonate", "carbonohydrazonate", "[O-]C(=NN)[O-]", "O - - N O'", sets::PUBCHEM) },
     RingDef { allow_suffix: false, ..r("carbonothioate", "carbonothioate", "[O-]C(=S)[O-]", "O - - O'", ALL) },
     RingDef { allow_suffix: false, ..r("carbonothioate", "carbonothioate", "[O-]C(=O)[S-]", "O - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbonodithioate", "carbonodithioate", "[O-]C(=S)[S-]", "O - - S", ALL) },

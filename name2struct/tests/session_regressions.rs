@@ -1253,3 +1253,13 @@ fn hydrazonoyl_imidamide_pyrylium() {
     same("flavylium", "c1ccc(-c2ccc3ccccc3[o+]2)cc1");
     same("9-phenylxanthylium", "c1ccc(-c2c3ccccc3[o+]c3ccccc23)cc1");
 }
+
+#[test]
+fn hydrazonic_carbonimidate_cis_ester() {
+    same("methyl N-[(3-chlorophenyl)methylidene]pyridine-4-carbohydrazonate", "COC(=NN=Cc1cccc(Cl)c1)c1ccncc1");
+    same("3,5-Dichloro-4-methoxy-N-propylbenzene-1-carbohydrazonic acid", "CCCNN=C(O)c1cc(Cl)c(OC)c(Cl)c1");
+    same("methyl hydrogen phenylcarbonimidate", "COC(O)=Nc1ccccc1");
+    same("Ethyl hydrogen benzylidenecarbonohydrazonate", "CCOC(O)=NN=Cc1ccccc1");
+    same("Benzyl hydrogen bis(2-chloroethyl)carbonohydrazonate", "OC(=NN(CCCl)CCCl)OCc1ccccc1");
+    same("trans-[2-(4-chloro-2-nitroanilino)-2-oxoethyl] (1S,2S)-2-methylcyclopropane-1-carboxylate", "C[C@H]1C[C@@H]1C(=O)OCC(=O)Nc1ccc(Cl)cc1[N+](=O)[O-]");
+}
