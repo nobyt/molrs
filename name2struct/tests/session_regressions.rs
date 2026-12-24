@@ -1516,3 +1516,14 @@ fn high_multipliers_and_kis_charged_ions() {
     same("tris(platinum(2+))", "[Pt+2].[Pt+2].[Pt+2]");
     same("bis(iron(3+))", "[Fe+3].[Fe+3]");
 }
+
+#[test]
+fn pubchem_component_multipliers_and_small_acids() {
+    // `;` の成分全体の `(yttrium)` と、空白を含む成分の `bis(...)`
+    same("bis(yttrium);methane", "[Y].[Y].C");
+    same("(yttrium);ethane", "[Y].CC");
+    same("bis(methyl prop-2-enoate);sodium", "C=CC(=O)OC.C=CC(=O)OC.[Na+]");
+    same("hypochlorous acid;sodium", "OCl.[Na+]");
+    same("perchloric acid", "OCl(=O)(=O)=O");
+    same("oxaldehyde", "O=CC=O");
+}

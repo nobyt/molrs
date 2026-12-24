@@ -174,6 +174,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
+    n = kis_components(n);
     n = carbohydrates(n);
     n = lipid_shorthand(n);
     n = sphingoid(n);
@@ -8855,6 +8856,86 @@ const SUGAR_STEMS: &[(&str, bool)] = &[
     ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
     ("quinovo", false), ("fructo", true),
 ];
+
+/// PubChem の `;` の成分全体の `(yttrium)` は括弧を外し、`bis(methyl prop-2-enoate)` (空白を含む成分の
+/// 複合倍数) は `methyl prop-2-enoate;methyl prop-2-enoate` に並べる (parser の複合倍数は 1 語の中だけ)
+fn kis_components(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains(';') {
+        return n;
+    }
+    let b = t.as_bytes();
+    // 深さ 0 の `;` で切る
+    let mut comps = vec![];
+    let mut d = 0i32;
+    let mut st = 0;
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => d += 1,
+            b')' | b']' | b'}' => d -= 1,
+            b';' if d == 0 => {
+                comps.push((st, i));
+                st = i + 1;
+            }
+            _ => {}
+        }
+    }
+    comps.push((st, b.len()));
+    // 先頭の開き括弧に対応する閉じ括弧が成分の最後か
+    let wraps = |a: usize, z: usize| -> bool {
+        let mut d = 0i32;
+        for (k, &c) in b[a..z].iter().enumerate() {
+            match c {
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => {
+                    d -= 1;
+                    if d == 0 {
+                        return a + k == z - 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
+    };
+    for &(a, z) in &comps {
+        let a = a + b[a..z].iter().take_while(|c| **c == b' ').count();
+        if z <= a + 2 {
+            continue;
+        }
+        if b[a] == b'(' && wraps(a, z) {
+            let inner = &t[a + 1..z - 1];
+            // `(yttrium)`, `(2S)-...` は除く (括弧の後に何もないものだけ)。中に空白・`;` のない 1 語
+            if inner.bytes().all(|c| c.is_ascii_alphabetic()) {
+                return kis_components(assemble(&n, &[Piece::Src(0..a), Piece::Src(a + 1..z - 1), Piece::Src(z..t.len())]));
+            }
+        }
+        let lo = t[a..z].to_ascii_lowercase();
+        if let Some(&(m, k)) = crate::lexicon::COMPLEX_MULT.iter().find(|(m, _)| lo.starts_with(&format!("{m}("))) {
+            let ps = a + m.len();
+            if !wraps(ps, z) {
+                continue;
+            }
+            let inner = &t[ps + 1..z - 1];
+            // 括弧の外の空白がある (複数語の) 成分だけ
+            let mut dd = 0i32;
+            let spaced = inner.bytes().any(|c| {
+                match c {
+                    b'(' | b'[' | b'{' => dd += 1,
+                    b')' | b']' | b'}' => dd -= 1,
+                    _ => {}
+                }
+                c == b' ' && dd == 0
+            });
+            if !spaced || k > 12 {
+                continue;
+            }
+            let rep = vec![inner; k as usize].join(";");
+            return kis_components(assemble(&n, &[Piece::Src(0..a), Piece::Lit(&rep, a), Piece::Src(z..t.len())]));
+        }
+    }
+    n
+}
 
 /// PubChem `tris(platinum(2+))`, `bis(iron(3+))`: 電荷を書いた単原子イオンの複合倍数 → `triplatinum(2+)`
 fn kis_charged_ion(n: Normalized) -> Normalized {
