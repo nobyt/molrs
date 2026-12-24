@@ -739,3 +739,10 @@ fn cas_multiplicative_primed_esters_and_siloxanes() {
     same("Phenol, 4,4'-(1,2-ethanediyl)bis-, 1,1'-diacetate", "C1(=CC=C(C=C1)CCC1=CC=C(C=C1)OC(C)=O)OC(C)=O");
     same("Decasiloxane, docosamethyl-", "C[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)C");
 }
+
+#[test]
+fn dimethyl_alkyl_silyl_is_flat() {
+    same("2-Dimethylisopropylsilyloxyadamantane", "C[Si](OC1C2CC3CC(CC1C3)C2)(C(C)C)C");
+    same("Dimethylbutylsilyloxyethane", "C(C)O[Si](C)(C)CCCC");
+    same("tert-butyldimethylsilyloxybenzene", "C1(=CC=CC=C1)O[Si](C(C)(C)C)(C)C");
+}

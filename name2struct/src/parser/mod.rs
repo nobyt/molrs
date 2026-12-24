@@ -356,7 +356,7 @@ impl<'a> Parser<'a> {
         // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
-        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -2357,6 +2357,28 @@ fn flat_style_compound(s: &SubstAst) -> usize {
                     && !x.prefixes.is_empty()
                     && x.prefixes.iter().all(|q| q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(c) if plain_chain(c)));
                 usize::from(own) + usize::from(n_nest) + flat_style_compound(x)
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
+/// `dimethylethylsilyloxy`, `dimethylisopropylsilyl` (PubChem): silyl の直前のアルキルにロカントのない
+/// 倍数付きアルキルを入れ子にした読み ((1,1-dimethylethyl)silyl) は後回し (ethyldimethylsilyl)
+fn alkyl_nested_before_silyl(src: &str, s: &SubstAst) -> usize {
+    s.prefixes
+        .iter()
+        .map(|p| match &p.body {
+            PrefixBody::Subst(x) => {
+                let next = src.get(p.span.end..).unwrap_or("").to_ascii_lowercase();
+                let own = p.locants.len() <= 1
+                    && p.mult == 1
+                    && x.span.end == p.span.end
+                    && matches!(x.parent.kind, ParentKind::Chain(_) | ParentKind::Group(_))
+                    && !x.prefixes.is_empty()
+                    && x.prefixes.iter().all(|q| q.locants.is_empty() && q.mult > 1 && matches!(&q.body, PrefixBody::Subst(c) if c.prefixes.is_empty() && matches!(c.parent.kind, ParentKind::Chain(_))))
+                    && ["silyl", "stannyl", "germyl"].iter().any(|w| next.starts_with(w));
+                usize::from(own) + alkyl_nested_before_silyl(src, x)
             }
             _ => 0,
         })
