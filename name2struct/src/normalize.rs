@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = pdb_italic_braces(n);
+    n = lipid_shorthand(n);
     n = lipid_sn(n);
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
@@ -8769,6 +8770,116 @@ fn acyl_choline(n: Normalized) -> Normalized {
     }
     let lit = format!("2-[({acyl})oxy]-N,N,N-trimethylethan-1-aminium");
     assemble(&n, &[Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(e..t.len())])
+}
+
+/// 炭素数 n のアルカンの語幹 (`hexadec`, `icos`, `docos`)。
+fn alkane_stem(n: u32) -> Option<&'static str> {
+    const STEMS: &[&str] = &[
+        "", "meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec",
+        "pentadec", "hexadec", "heptadec", "octadec", "nonadec", "icos", "henicos", "docos", "tricos", "tetracos", "pentacos",
+        "hexacos", "heptacos", "octacos", "nonacos", "triacont", "hentriacont", "dotriacont", "tritriacont", "tetratriacont",
+        "pentatriacont", "hexatriacont", "heptatriacont", "octatriacont", "nonatriacont", "tetracont",
+    ];
+    STEMS.get(n as usize).copied().filter(|s| !s.is_empty())
+}
+
+/// LIPID MAPS の鎖 `18:1(9Z)` → アシル名 `[(9Z)-octadec-9-enoyl]` (alkyl なら `en-1-yl`)。
+/// `0:0` は None (OH のまま)。`P-` は 1 位のビニルエーテル (1Z) を足す
+fn lipid_chain(c: &str) -> Option<Option<String>> {
+    if c == "0:0" {
+        return Some(None);
+    }
+    let (kind, c) = if let Some(x) = c.strip_prefix("O-").or_else(|| c.strip_prefix("o-")) {
+        (1, x)
+    } else if let Some(x) = c.strip_prefix("P-") {
+        (2, x)
+    } else {
+        (0, c)
+    };
+    let (head, dbs) = match c.find('(') {
+        Some(k) => {
+            let d = c[k + 1..].strip_suffix(')')?;
+            (&c[..k], d.split(',').collect::<Vec<_>>())
+        }
+        None => (c, Vec::new()),
+    };
+    let (nc, nd) = head.split_once(':')?;
+    let nc: u32 = nc.parse().ok()?;
+    let nd: usize = nd.parse().ok()?;
+    let mut dbs: Vec<(u32, char)> = dbs
+        .iter()
+        .map(|d| {
+            let (l, e) = d.split_at(d.len().checked_sub(1)?);
+            Some((l.parse().ok()?, e.chars().next().filter(|c| matches!(c, 'Z' | 'E'))?))
+        })
+        .collect::<Option<_>>()?;
+    if dbs.len() != nd || nc < 2 {
+        return None;
+    }
+    if kind == 2 {
+        dbs.insert(0, (1, 'Z'));
+    }
+    let stem = alkane_stem(nc)?;
+    let end = if kind == 0 { "oyl" } else { "yl" };
+    if dbs.is_empty() {
+        return Some(Some(if kind == 0 { format!("{stem}anoyl") } else { format!("{stem}yl") }));
+    }
+    let desc: Vec<String> = dbs.iter().map(|(l, e)| format!("{l}{e}")).collect();
+    let locs: Vec<String> = dbs.iter().map(|(l, _)| l.to_string()).collect();
+    let mult = match dbs.len() {
+        1 => "",
+        2 => "di",
+        3 => "tri",
+        4 => "tetra",
+        5 => "penta",
+        6 => "hexa",
+        _ => return None,
+    };
+    let a = if dbs.len() > 1 { "a" } else { "" };
+    let tail = if kind == 0 { format!("en{end}") } else { "en-1-yl".to_string() };
+    Some(Some(format!("[({})-{stem}{a}-{}-{mult}{tail}]", desc.join(","), locs.join(","))))
+}
+
+/// LIPID MAPS の略記 `PC(16:0/18:1(9Z))`, `TG(16:0/18:1(9Z)/18:2(9Z,12Z))`, `DG(16:0/0:0/18:1(9Z))`
+/// を `1-hexadecanoyl-2-[(9Z)-octadec-9-enoyl]-sn-glycero-3-phosphocholine` に。`/` は sn の位置が決まっている形
+fn lipid_shorthand(n: Normalized) -> Normalized {
+    let mut t = n.text.clone();
+    // `TG(16:0/14:0/18:1(9Z))[iso6]`: 異性体の数の注記 (参照は書かれた並びのもの)
+    if let Some(k) = t.rfind("[iso") {
+        if t.ends_with(']') && t[k + 4..t.len() - 1].bytes().all(|c| c.is_ascii_digit()) {
+            t.truncate(k);
+        }
+    }
+    let Some(k) = t.find('(') else { return n };
+    let head = match &t[..k] {
+        "PC" => "sn-glycero-3-phosphocholine",
+        "PE" => "sn-glycero-3-phosphoethanolamine",
+        "PS" => "sn-glycero-3-phosphoserine",
+        "PG" => "sn-glycero-3-phospho-(1'-sn-glycerol)",
+        "PI" => "sn-glycero-3-phospho-(1'-myo-inositol)",
+        "PA" => "sn-glycero-3-phosphate",
+        "TG" | "DG" | "MG" => "sn-glycerol",
+        _ => return n,
+    };
+    let Some(body) = t[k + 1..].strip_suffix(')') else { return n };
+    // 鎖を `/` で分ける (括弧の中の , は鎖の中)
+    let chains: Vec<&str> = body.split('/').collect();
+    let want = if head == "sn-glycerol" { 3 } else { 2 };
+    if chains.len() != want || body.contains('_') {
+        return n;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for (i, c) in chains.iter().enumerate() {
+        let Some(acyl) = lipid_chain(c) else { return n };
+        if let Some(a) = acyl {
+            parts.push(format!("{}-{a}", i + 1));
+        }
+    }
+    if parts.is_empty() {
+        return n;
+    }
+    let out = format!("{}-{head}", parts.join("-"));
+    assemble(&n, &[Piece::Lit(&out, 0)])
 }
 
 /// LIPID MAPS の `1-X-2-Y-glycero-3-phosphocholine` (sn を書かない形) は sn の立体 (PubChem の参照も同じ)

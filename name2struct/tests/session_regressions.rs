@@ -1351,3 +1351,24 @@ fn glycerophospholipids_and_choline_esters() {
     same("exo-3-Fluoro-8-azabicyclo-[3.2.1]octane hydrochloride", "FC1CC2CCC(C1)N2.Cl");
     same("trans 4-Isobutoxycyclohexanamine hydrochloride", "CC(C)CO[C@H]1CC[C@H](N)CC1.Cl");
 }
+
+#[test]
+fn lipid_maps_shorthand() {
+    // `PC(sn1/sn2)`, `TG(sn1/sn2/sn3)`, `DG(.../0:0)`, O-/P- (エーテル・プラスマロゲン), `[isoN]`
+    same(
+        "PC(24:1(15Z)/18:1(11Z))",
+        "CCCCCCCC/C=C\\CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCC/C=C\\CCCCCC",
+    );
+    same("PS(17:0/17:0)", "CCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCCCCCCCCCCCCC");
+    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
+    same(
+        "DG(22:4(7Z,10Z,13Z,16Z)/20:1(11Z)/0:0)",
+        "CCCCCCCC/C=C\\CCCCCCCCCC(=O)O[C@@H](CO)COC(=O)CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC",
+    );
+    same(
+        "PI(20:4(5Z,8Z,11Z,14Z)/0:0)",
+        "CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCC(=O)OC[C@H](COP(=O)(O)OC1C([C@@H](C(C(C1O)O)O)O)O)O",
+    );
+    same("TG(16:0/14:0/18:1(9Z))[iso6]", "CCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCCCCCC)OC(=O)CCCCCCCCCCCCC");
+    same("PE(O-16:0/0:0)", "CCCCCCCCCCCCCCCCOC[C@@H](O)COP(=O)(O)OCCN");
+}
