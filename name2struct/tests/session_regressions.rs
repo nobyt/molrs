@@ -1220,3 +1220,13 @@ fn cas_locant_esters() {
     same("2-Thiazolidinethione, 3-benzyl-4-hydroxy-5-(2-hydroxyethyl)-4-methyl-, 5-acetate", "CC(=O)OCCC1SC(=S)N(Cc2ccccc2)C1(C)O");
     same("Silanetriol, 1-phenyl-, 1,1,1-triacetate", "CC(=O)O[Si](OC(C)=O)(OC(C)=O)c1ccccc1");
 }
+
+#[test]
+fn cas_adduct_ratio_components() {
+    // CAS `A--B (m/n)`: `;` 区切りの成分にして比の数だけ並べる
+    same("5,7-Dibromo-2-methylquinolin-8-yl benzoate--5,7-dibromoquinolin-8-ol (1/1)", "Cc1ccc2c(Br)cc(Br)c(OC(=O)c3ccccc3)c2n1.Oc1c(Br)cc(Br)c2cccnc12");
+    same("Sulfuric acid--quinoline (1/2)", "OS(=O)(=O)O.c1ccc2ncccc2c1.c1ccc2ncccc2c1");
+    same("Quinoline--hydrogen chloride (1/2)", "Cl.Cl.c1ccc2ncccc2c1");
+    same("2-Methylpyridin-1-ium--4-methylbenzene-1-sulfonate (1/1)", "Cc1cccc[nH+]1.Cc1ccc(S(=O)(=O)[O-])cc1");
+    same("N-(2,4-Dimethylphenyl)-5-ethyl-12-oxo-5H,5AH,6H,7H,8H,9H,10H,12H-azepino[2,1-B]quinazoline-3-carboxamide", "CCN1C2CCCCCN2C(=O)c2ccc(C(=O)Nc3ccc(C)cc3C)cc21");
+}

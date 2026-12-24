@@ -1699,6 +1699,8 @@ fn case_fixes(mut n: Normalized) -> Normalized {
             let next = b.get(i + 1).copied();
             let after_ok = match next {
                 None => true,
+                // `5H,5AH,6H-`: 指示水素の位置
+                Some(b'H') => b.get(i + 2).is_some_and(|d| matches!(d, b',' | b'-' | b')')),
                 Some(c) => matches!(c, b'R' | b'S' | b',' | b')' | b'(' | b'-' | b'~' | b'\'' | b' ') && !(matches!(c, b'R' | b'S') && b.get(i + 2).is_some_and(|d| d.is_ascii_alphabetic())),
             };
             if before_ok && after_ok {
@@ -5431,10 +5433,47 @@ fn drop_one_to_one(n: Normalized) -> Normalized {
                     pieces.push(Piece::Src(k + 11..body.len()));
                     return assemble(&n, &pieces);
                 }
-            } else if !b.contains(' ') {
-                pieces.push(Piece::Src(k + 2..body.len()));
-                return assemble(&n, &pieces);
             }
+        }
+    }
+    // CAS の付加物の一般形 `A--B (1/2)`, `5,7-Dibromo-2-methylquinolin-8-yl benzoate--5,7-dibromoquinolin-8-ol (1/1)`:
+    // `;` 区切りの成分にして比の数だけ並べる (`hydrogen chloride` は `chlorane`)。空白で並べると
+    // 前の成分の最後の語 (`benzoate`) と次の成分が 1 つの名前に読まれる
+    if let Some(open) = t.rfind(" (").filter(|_| t.ends_with(')') && t.contains("--")) {
+        let ratio: Vec<usize> = t[open + 2..t.len() - 1].split('/').map(|x| x.parse().unwrap_or(0)).collect();
+        let body = &t[..open];
+        let parts: Vec<(usize, usize)> = {
+            let mut v = Vec::new();
+            let mut st = 0;
+            for (k, _) in body.match_indices("--") {
+                v.push((st, k));
+                st = k + 2;
+            }
+            v.push((st, body.len()));
+            v
+        };
+        if ratio.len() >= 2 && ratio.len() == parts.len() && ratio.iter().all(|&r| (1..=6).contains(&r)) && parts.iter().all(|&(a, b)| b > a) {
+            let mut pieces = Vec::new();
+            for (&(a, b), &r) in parts.iter().zip(&ratio) {
+                let lo = body[a..b].to_ascii_lowercase();
+                let hx = match lo.as_str() {
+                    "hydrogen chloride" => Some("chlorane"),
+                    "hydrogen bromide" => Some("bromane"),
+                    "hydrogen iodide" => Some("iodane"),
+                    "hydrogen fluoride" => Some("fluorane"),
+                    _ => None,
+                };
+                for _ in 0..r {
+                    if !pieces.is_empty() {
+                        pieces.push(Piece::Lit(";", a));
+                    }
+                    match hx {
+                        Some(h) => pieces.push(Piece::Lit(h, a)),
+                        None => pieces.push(Piece::Src(a..b)),
+                    }
+                }
+            }
+            return assemble(&n, &pieces);
         }
     }
     // CAS の 1 価の陽イオン `Benzenediazonium, 2-methoxy-, sulfate (1:1)`: 1:1 なので硫酸水素イオン
