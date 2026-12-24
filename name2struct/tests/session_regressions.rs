@@ -643,3 +643,8 @@ fn pheno_selenium_arsenic_rings() {
     same("10-chloro-2-fluoro-8-methoxy-5H-phenarsazinine", "COC1=CC2=C(C=C1)NC3=C([As]2Cl)C=C(C=C3)F");
     same("5,5-Dibromoselenanthrene", "C1=CC=C2C(=C1)[Se]C3=CC=CC=C3[Se]2(Br)Br");
 }
+
+#[test]
+fn n_hydroxy_amine_oxide() {
+    same("N-hydroxypyridin-3-amine oxide", "N1=CC(=CC=C1)[NH+](O)[O-]");
+}
