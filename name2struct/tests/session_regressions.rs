@@ -1618,3 +1618,18 @@ fn multiplied_unit_primed_locants_per_copy() {
     same("N,N'-(cyclohexane-1,3-diyl)diguanidine", "N=C(N)NC1CCCC(NC(=N)N)C1");
     same("N,N'-(propane-1,3-diyl)diacetamide", "CC(=O)NCCCNC(C)=O");
 }
+
+#[test]
+fn salt_ratios_hydrates_and_acid_tails() {
+    // `X, hydrochloride, hydrate (1:2:2)`: 比は名前の順 (化合物 : HCl : 水)
+    same("Acetamide, N-methyl-, hydrochloride, hydrate (1:2:2)", "CNC(C)=O.Cl.Cl.O.O");
+    same("Methanone, diphenyl-, hydrochloride, hydrate (2:2:1)", "O=C(c1ccccc1)c1ccccc1.O=C(c1ccccc1)c1ccccc1.Cl.Cl.O");
+    // 水和の語があっても中性の塩基の付加物は中性の酸
+    same("Guanidine, 1-methyl-, sulfate, hydrate", "CNC(=N)N.O=S(=O)(O)O.O");
+    // `methyl X-benzoate formate`: methyl は隣のエステルの語に付き、最後の酸付加の語は中性の酸
+    same("methyl 4-aminobenzoate formate", "COC(=O)c1ccc(N)cc1.O=CO");
+    same("ethyl 4-aminobenzoate trifluoroacetate", "CCOC(=O)c1ccc(N)cc1.O=C(O)C(F)(F)F");
+    // 陽イオンのエステルの後は対イオンのまま
+    same("1-methylpyridin-1-ium-4-yl acetate formate", "CC(=O)Oc1cc[n+](C)cc1.O=C[O-]");
+    same("sodium dithionate", "[Na+].[Na+].O=S(=O)([O-])S(=O)(=O)[O-]");
+}

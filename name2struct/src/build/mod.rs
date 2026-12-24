@@ -444,7 +444,9 @@ fn esterify_cation_salt(ps: &mut Vec<Piece>) -> bool {
 fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     let anion_words = words.iter().filter(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == (IonKind::Anion { covalent: false }))).count();
     let base_words = words.iter().filter(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())).count();
-    if words.len() < 2 || anion_words + base_words != words.len() {
+    // (`Guanidine, ..., sulfate, hydrate`: 水和の語は数えない)
+    let hydrate_words = words.iter().filter(|w| matches!(w, WordAst::Class { word: ClassWord::Hydrate, .. })).count();
+    if words.len() < 2 || anion_words + base_words + hydrate_words != words.len() {
         return;
     }
     // 陽イオンの成分があれば塩のまま (ニトロ基の N+ は数えない: 正味の電荷で見る)
@@ -943,12 +945,34 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // 対イオン (perchlorate, tetrafluoroborate) も同じ
         let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate"));
         let cationic = |f: &Frag| f.atoms.iter().any(|a| a.charge > 0 && !(a.elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2));
+        // `methyl 4-aminobenzoate formate`, `ethyl ...-carboxylate trifluoroacetate`: 最後の酸付加の語は対の酸
+        // (置換基は隣の陰イオン = エステルの語に付く)
+        let acid_addition = |w: &WordAst| match w {
+            WordAst::Ion { def, .. } => matches!(def.names[0], "formate" | "acetate" | "trifluoroacetate" | "oxalate"),
+            // `trifluoroacetate` (acetate の置換体)
+            WordAst::Subst(s) => s.suffixes.is_empty() && matches!(&s.parent.kind, ParentKind::Acid(a, _) if matches!(a.ate, "formate" | "acetate" | "oxalate")) && s.prefixes.iter().all(|p| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "fluoro"))),
+            _ => false,
+        };
+        let acid_tail = rest.len() >= 2 && yls.len() == 1 && rest.last().is_some_and(|(w, _)| acid_addition(w));
+        let acid_neutral = acid_tail && !rest.iter().any(|(_, f)| cationic(f)) && !yls.iter().any(|(f, _)| cationic(f));
         let last_counter = rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. }))
+            || acid_tail
             || rest.last().is_some_and(|(w, _)| counter_ion(w)) && (rest[..rest.len() - 1].iter().any(|(_, f)| cationic(f)) || yls.iter().any(|(f, _)| cationic(f)));
         if rest.len() >= 2 && last_counter {
             if let Some(k) = (0..rest.len() - 1).rev().chain(std::iter::once(rest.len() - 1)).find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
                 let t = rest.remove(k);
                 rest.push(t);
+            }
+            // 陽イオンのない塩基 (アミノ基のエステル) に付いた酸付加の語は中性の酸 (PubChem の構造も)
+            if acid_neutral {
+                let n = rest.len();
+                for (w, f) in rest[..n - 1].iter_mut() {
+                    if acid_addition(w) {
+                        for a in f.atoms.iter_mut().filter(|a| a.charge < 0) {
+                            a.charge = 0;
+                        }
+                    }
+                }
             }
         }
         let Some((target_w, mut target)) = rest.pop() else {

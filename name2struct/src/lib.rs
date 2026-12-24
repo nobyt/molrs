@@ -932,7 +932,9 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         // 先頭に来るので、炭素のない成分が先で炭素のある成分が後なら逆にあてる
         let comps = &built.structure.components;
         let has_c = |c: &structure::Component| c.atoms.iter().any(|a| a.element == "C");
-        if r.len() == 2 && comps.len() == 2 && !has_c(&comps[0]) && has_c(&comps[1]) && comps[0].charge() == 0 && comps[1].charge() == 0 {
+        // (`X, hydrochloride, hydrate (1:2:2)` の成分は water, HCl, X の順 = 名前の逆)
+        let k = comps.len();
+        if r.len() == k && k >= 2 && has_c(&comps[k - 1]) && comps[..k - 1].iter().all(|c| !has_c(c)) && comps.iter().all(|c| c.charge() == 0) {
             r.reverse();
         }
         // `... chloride hemihydrate` → `... chloride hydrate (2:1)`: 水が 1 つ、ほかの成分 (塩) は 2 倍
