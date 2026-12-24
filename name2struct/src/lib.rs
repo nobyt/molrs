@@ -289,7 +289,115 @@ fn parse_inner_salt(name: &str) -> Option<ParseResult> {
 /// CAS `1,2-Butanediol, 2-butoxy-, 1-acetate`, `1,3-Propanediol, 1,3-dibenzoate`, `Methanediol, 1,1-dinitrate`,
 /// `5beta-Bufa-20,22-dienolide, 3beta,5,14-trihydroxy-19-oxo-, 3-acetate`: 前半のアルコールの、ロカントの位置の OH を
 /// 後ろの陰イオンの酸でエステルにする。
+/// 位置付きのリン酸・硫酸エステル: `beta-D-Fructofuranose, 6-(dihydrogen phosphate), disodium salt`,
+/// `Adenosine, 5'-(trihydrogen diphosphate)`, `D-glucose 6-phosphate`, `..., 1,6-bis(dihydrogen phosphate)`。
+/// その位置の OH に酸を付け、後ろの金属塩は酸の OH から H+ を外す
+fn parse_locant_oxoacid_ester(name: &str) -> Option<ParseResult> {
+    let mut body = name;
+    let mut metal: Option<(&str, i8, u32)> = None;
+    if let Some(k) = name.rfind(", ") {
+        let tail = name[k + 2..].to_ascii_lowercase();
+        if let Some(w) = tail.strip_suffix(" salt") {
+            let (m, cnt) = [("tri", 3), ("di", 2), ("mono", 1), ("", 1)].iter().find_map(|(p, c)| w.strip_prefix(p).map(|r| (r, *c)))?;
+            let el = match m {
+                "sodium" => "Na",
+                "potassium" => "K",
+                "lithium" => "Li",
+                _ => return None,
+            };
+            metal = Some((el, 1, cnt));
+            body = &name[..k];
+        }
+    }
+    // 区切り: 最後の `, ` か、括弧の外の最後の空白 (`Adenosine 5'-(tetrahydrogen triphosphate)`)
+    let outer_space = || {
+        let mut d = 0i32;
+        let mut last = None;
+        for (i, c) in body.char_indices() {
+            match c {
+                '(' | '[' => d += 1,
+                ')' | ']' => d -= 1,
+                ' ' if d == 0 => last = Some(i),
+                _ => {}
+            }
+        }
+        last
+    };
+    let k = body.rfind(", ").map(|k| (k, 2)).or_else(|| outer_space().map(|k| (k, 1)))?;
+    let (head, tail) = (&body[..k.0], &body[k.0 + k.1..]);
+    let (locs, word) = tail.split_once('-')?;
+    let locs: Vec<&str> = locs.split(',').collect();
+    if !locs.iter().all(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '\'')) {
+        return None;
+    }
+    let lw = word.to_ascii_lowercase();
+    let lw = lw.trim_start_matches('(').trim_end_matches(')');
+    let (mult, acid_word) = match lw.strip_prefix("bis(") {
+        Some(r) => (2, r.trim_end_matches(')')),
+        None => (1, lw),
+    };
+    let (acid, het) = match acid_word {
+        "dihydrogen phosphate" | "phosphate" => ("phosphoric acid", "P"),
+        "trihydrogen diphosphate" | "diphosphate" | "pyrophosphate" => ("phosphono dihydrogen phosphate", "P"),
+        "tetrahydrogen triphosphate" | "triphosphate" => ("[hydroxy(phosphonooxy)phosphoryl] dihydrogen phosphate", "P"),
+        "hydrogen sulfate" | "sulfate" => ("sulfuric acid", "S"),
+        _ => return None,
+    };
+    if mult != locs.len() {
+        return None;
+    }
+    let mut r = parse(head).ok()?;
+    let a = parse(acid).ok()?;
+    if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
+        return None;
+    }
+    let ac = a.structure.components[0].clone();
+    let mut comp = r.structure.components[0].clone();
+    let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
+    for l in &locs {
+        // ロカントの C の OH か、`O6` のラベルの O
+        let la = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent)?.atom;
+        let site = if is_oh(&comp, la) {
+            la
+        } else {
+            let ol = format!("O{l}");
+            match comp.locants.iter().find(|x| x.label == ol).map(|x| x.atom).filter(|&o| is_oh(&comp, o)) {
+                Some(o) => o,
+                None => nbs(&comp, la).into_iter().find(|&o| is_oh(&comp, o))?,
+            }
+        };
+        comp = ester_join_at(&ac, &comp, het, Some(site))?;
+    }
+    if let Some((el, q, cnt)) = metal {
+        let sites = acidic_sites(&comp);
+        if sites.len() < cnt as usize {
+            return None;
+        }
+        for &s in &sites[..cnt as usize] {
+            comp.atoms[s].hydrogens -= 1;
+            comp.atoms[s].charge -= 1;
+        }
+        r.structure.components = vec![
+            comp,
+            structure::Component {
+                atoms: vec![structure::Atom { element: el.to_string(), isotope: None, charge: q, hydrogens: 0, radical: 0, lambda: None }],
+                count: cnt,
+                ..Default::default()
+            },
+        ];
+    } else {
+        r.structure.components[0] = comp;
+    }
+    r.name = name.to_string();
+    r.warnings.push("locant oxoacid ester: esterified the OH at the given locants".into());
+    Some(r)
+}
+
 fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
+    if let Some(r) = parse_locant_oxoacid_ester(name) {
+        return Some(r);
+    }
     let k = name.rfind(", ")?;
     let (head, tail) = (&name[..k], &name[k + 2..]);
     let (locs, word) = tail.split_once('-')?;

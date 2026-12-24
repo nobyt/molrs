@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = pdb_italic_braces(n);
+    n = carbohydrates(n);
     n = lipid_shorthand(n);
     n = sphingoid(n);
     n = lipid_sn(n);
@@ -3511,6 +3512,14 @@ fn uninvert(n: Normalized) -> Normalized {
                 mods.push(r.clone());
             }
         }
+        // `beta-D-Fructofuranose, 6-(dihydrogen phosphate), disodium salt`: 位置付きのリン酸・硫酸エステルは
+        // ここでは読まない (lib の parse_cas_locant_ester が読む。捨てて塩だけ読むと別物になる)
+        if !salts.is_empty() && mods.iter().any(|m| {
+            let x = t[m.clone()].to_ascii_lowercase();
+            x.starts_with(|c: char| c.is_ascii_digit()) && (x.contains("phosphate") || x.contains("sulfate"))
+        }) {
+            return n;
+        }
         // `Ethanethiol, 2-propylamino-, hydrogen sulfate (ester)` = R-S-SO3H (S-sulfo)、
         // `Ethanol, 2-...-, 1-(hydrogen sulfate)` = 2-...ethyl hydrogen sulfate
         if let [m] = mods.as_slice() {
@@ -6561,7 +6570,8 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
             while q < b.len() && b[q] == b'\'' {
                 q += 1;
             }
-            if d == st || q == d {
+            // 単糖 (`2,3,4,6-tetra-O-acetyl`) はプライムなし
+            if d == st {
                 locs.clear();
                 break;
             }
@@ -8773,6 +8783,116 @@ fn acyl_choline(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(e..t.len())])
 }
 
+/// 単糖の語幹 (環形のテンプレートがあるもの)。ケトースは 2 位がアノマー炭素
+const SUGAR_STEMS: &[(&str, bool)] = &[
+    ("gluco", false), ("manno", false), ("galacto", false), ("allo", false), ("altro", false), ("gulo", false), ("ido", false),
+    ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
+    ("quinovo", false), ("fructo", true),
+];
+
+/// 単糖・配糖体を環形テンプレートの名前に:
+/// - `alpha-D-glucopyranosyl` → `1-deoxy-alpha-D-glucopyranos-1-yl` (1 位の OH を外した所に付く; 立体はテンプレートのまま)
+/// - `methyl beta-D-glucopyranoside` → `1-O-methyl-beta-D-glucopyranose`
+/// - `D-glucose` → `D-glucopyranose`, `lactose` などの二糖
+fn carbohydrates(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // 二糖の慣用名 (語全体)
+    const DISACCH: &[(&str, &str)] = &[
+        ("lactose", "4-O-beta-D-galactopyranosyl-D-glucopyranose"),
+        ("maltose", "4-O-alpha-D-glucopyranosyl-D-glucopyranose"),
+        ("cellobiose", "4-O-beta-D-glucopyranosyl-D-glucopyranose"),
+        ("sucrose", "beta-D-fructofuranosyl alpha-D-glucopyranoside"),
+        ("trehalose", "alpha-D-glucopyranosyl alpha-D-glucopyranoside"),
+        ("d-glucosamine", "2-amino-2-deoxy-D-glucopyranose"),
+        ("glucosamine", "2-amino-2-deoxy-D-glucopyranose"),
+        ("n-acetyl-d-glucosamine", "2-acetamido-2-deoxy-D-glucopyranose"),
+        ("n-acetylglucosamine", "2-acetamido-2-deoxy-D-glucopyranose"),
+        ("d-galactosamine", "2-amino-2-deoxy-D-galactopyranose"),
+        ("n-acetyl-d-galactosamine", "2-acetamido-2-deoxy-D-galactopyranose"),
+        ("2-deoxy-d-ribose", "2-deoxy-D-ribopyranose"),
+        ("d-glucuronic acid", "D-glucopyranuronic acid"),
+    ];
+    for &(w, rep) in DISACCH {
+        if lo == w {
+            return carbohydrates(assemble(&n, &[Piece::Lit(rep, 0)]));
+        }
+        for tail in [" hydrochloride", " monohydrate", " hydrate"] {
+            if lo.strip_suffix(tail) == Some(w) {
+                return carbohydrates(assemble(&n, &[Piece::Lit(rep, 0), Piece::Src(w.len()..t.len())]));
+            }
+        }
+    }
+    let b = lo.as_bytes();
+    for &(stem, keto) in SUGAR_STEMS {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(stem).map(|k| k + from) {
+            from = k + stem.len();
+            // 直前は `D-`/`L-`
+            if k < 2 || !(lo[..k].ends_with("d-") || lo[..k].ends_with("l-")) {
+                continue;
+            }
+            let rest = &lo[k + stem.len()..];
+            let pos = if keto { "2" } else { "1" };
+            // glycosyl
+            for ring in ["pyranosyl", "furanosyl"] {
+                if rest.starts_with(ring) {
+                    let e = k + stem.len() + ring.len();
+                    // 置換基の始まり (`alpha-`/`beta-` を含む)
+                    let mut st = k - 2;
+                    for an in ["alpha-", "beta-"] {
+                        if lo[..st].ends_with(an) {
+                            st -= an.len();
+                        }
+                    }
+                    // `...pyranosyl` → `...pyranos`
+                    let core = &t[st..e - 2];
+                    let next = b.get(e).copied();
+                    let bare = matches!(next, None | Some(b' ' | b')' | b']' | b'}'));
+                    let lit = if bare {
+                        format!("{pos}-deoxy-{core}-{pos}-yl")
+                    } else {
+                        format!("({pos}-deoxy-{core}-{pos}-yl)")
+                    };
+                    return carbohydrates(assemble(&n, &[Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())]));
+                }
+            }
+            // `D-glucose` → `D-glucopyranose` (`alpha-D-glucose` も)
+            if rest.starts_with("se") && !rest[2..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                let e = k + stem.len();
+                return carbohydrates(assemble(&n, &[Piece::Src(0..e), Piece::Lit("pyranose", e), Piece::Src(e + 2..t.len())]));
+            }
+            // glycoside `methyl beta-D-glucopyranoside`
+            for ring in ["pyranoside", "furanoside"] {
+                if rest.starts_with(ring) && !rest[ring.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                    // 前の語がアグリコン
+                    let mut st = k - 2;
+                    for an in ["alpha-", "beta-"] {
+                        if lo[..st].ends_with(an) {
+                            st -= an.len();
+                        }
+                    }
+                    // 糖の接頭語 (`2,3,4,6-tetra-O-acetyl-`) は糖の語の頭から
+                    let ws = lo[..st].rfind(' ');
+                    let Some(ws) = ws else { continue };
+                    let ag_st = lo[..ws].rfind(' ').map_or(0, |x| x + 1);
+                    let ag = &t[ag_st..ws];
+                    if ag.is_empty() || !ag.to_ascii_lowercase().ends_with("yl") {
+                        continue;
+                    }
+                    let e = k + stem.len() + ring.len();
+                    // `...pyranoside` → `...pyranose`
+                    let sugar = format!("{}e", &t[ws + 1..e - 3]);
+                    let ag_l = if ag.contains(['-', ',', '(', '[', ' ']) { format!("({ag})") } else { ag.to_string() };
+                    let lit = format!("{pos}-O-{ag_l}-{sugar}");
+                    return carbohydrates(assemble(&n, &[Piece::Src(0..ag_st), Piece::Lit(&lit, ag_st), Piece::Src(e..t.len())]));
+                }
+            }
+        }
+    }
+    n
+}
+
 /// 炭素数 n のアルカンの語幹 (`hexadec`, `icos`, `docos`)。
 fn alkane_stem(n: u32) -> Option<&'static str> {
     const STEMS: &[&str] = &[
@@ -9116,6 +9236,18 @@ fn sphingoid(n: Normalized) -> Normalized {
 
 /// LIPID MAPS の `1-X-2-Y-glycero-3-phosphocholine` (sn を書かない形) は sn の立体 (PubChem の参照も同じ)
 fn lipid_sn(n: Normalized) -> Normalized {
+    // `1-O-palmityl-2-O-acyl-sn-glycero-...`: glycerol の 1, 2, 3 は O の位置なので O は書かなくてよい
+    if n.text.contains("sn-glycer") {
+        let t = n.text.clone();
+        for k in ["1-O-", "2-O-", "3-O-"] {
+            if let Some(i) = t.find(k) {
+                if i == 0 || matches!(t.as_bytes()[i - 1], b'-' | b'(' | b'[' | b',') {
+                    let n2 = assemble(&n, &[Piece::Src(0..i + 2), Piece::Src(i + 4..t.len())]);
+                    return lipid_sn(n2);
+                }
+            }
+        }
+    }
     let t = &n.text;
     let Some(i) = t.find("-glycero-3-phospho") else { return n };
     let before = &t[..i];

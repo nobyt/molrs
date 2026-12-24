@@ -1385,3 +1385,20 @@ fn sphingoid_bases() {
     same("N-(2-hydroxy-tetracosanoyl)-4E,6E-hexadecasphingadienine-1-phosphoethanolamine", "CCCCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](COP(=O)(O)OCCN)[C@@H](/C=C/C=C/CCCCCCCCC)O)O");
     same("phytosphingosine", "CCCCCCCCCCCCCC[C@@H](O)[C@@H](O)[C@@H](N)CO");
 }
+
+#[test]
+fn carbohydrate_templates() {
+    // 単糖の環形 (PubChem の参照)、アノマー未指定、慣用名、配糖体、glycosyl、O-置換、deoxy
+    same("D-Glucose", "C([C@@H]1[C@H]([C@@H]([C@H](C(O1)O)O)O)O)O");
+    same("beta-D-Galactopyranose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O)O)O)O)O");
+    same("alpha-L-Arabinofuranose", "C([C@H]1[C@@H]([C@H]([C@@H](O1)O)O)O)O");
+    same("L-Rhamnose", "C[C@H]1[C@@H]([C@H]([C@H](C(O1)O)O)O)O");
+    same("N-Acetyl-D-Glucosamine", "CC(=O)N[C@@H]1[C@H]([C@@H]([C@H](OC1O)CO)O)O");
+    same("Methyl beta-D-glucopyranoside", "CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O");
+    same("Sucrose", "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O");
+    same("Maltose", "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@@H]2[C@H](OC([C@@H]([C@H]2O)O)O)CO)O)O)O)O");
+    same("2,3,4,6-tetra-O-acetyl-beta-D-glucopyranose", "CC(=O)OC[C@H]1O[C@@H](O)[C@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H]1OC(C)=O");
+    // 位置付きのリン酸エステルと金属塩 (以前は塩だけ読んでリン酸を捨てていた)
+    same("Adenosine, 5'-(dihydrogen phosphate), disodium salt", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])[O-])[C@@H](O)[C@H]1O.[Na+].[Na+]");
+    same("Adenosine 5'-(tetrahydrogen triphosphate)", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)[C@@H](O)[C@H]1O");
+}
