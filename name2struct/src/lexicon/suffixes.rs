@@ -131,5 +131,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { charge: 1, ..s(&["ium"], OnAtom, &[]) },
     // 炭素陰イオン `benzen-1-ide`, `propan-2-ide`, `quinolin-8-id-7-yl` (H+ を除く)
     SuffixDef { charge: -1, ..s(&["ide", "id"], OnAtom, &[]) },
+    // ヒドリドの付加 `hexafluoro-lambda5-phosphanuide`, `silolan-1-uide`
+    SuffixDef { charge: -1, ..s(&["uide", "uid"], OnAtom, &[]) },
     s(&["diazonium"], OnAtom, &[("[N+]#N", 1)]),
 ];

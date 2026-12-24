@@ -21,6 +21,18 @@ pub fn metal(el: &str) -> Option<&'static str> {
 
 /// 成分が表にあるもの (1 原子か、決まった小分子) ならその名前。
 pub fn name(m: &Mol) -> Option<String> {
+    // 水素分子の同位体
+    if m.atoms.iter().all(|a| a.el == "H" && a.q == 0) {
+        let mut v: Vec<u16> = m.atoms.iter().flat_map(|a| std::iter::once(a.iso.unwrap_or(1)).chain(std::iter::repeat_n(1, a.h as usize))).collect();
+        v.sort();
+        match v[..] {
+            [2, 2] => return Some("deuterium".into()),
+            [1, 2] => return Some("deuterium hydride".into()),
+            [1, 3] => return Some("tritium hydride".into()),
+            [3, 3] => return Some("tritium".into()),
+            _ => {}
+        }
+    }
     if m.atoms.iter().any(|a| a.iso.is_some() || a.rad > 0) {
         return None;
     }
@@ -50,6 +62,21 @@ pub fn name(m: &Mol) -> Option<String> {
             ("H", 1, 0) => "hydron",
             ("H", -1, 0) => "hydride",
             ("B", 0, 0) => "boron",
+            ("Si", 0, 0) => "silicon",
+            ("Ge", 0, 0) => "germanium",
+            ("Se", 0, 0) => "selenium",
+            ("Te", 0, 0) => "tellurium",
+            ("S", 0, 0) => "sulfur",
+            ("P", 0, 0) => "phosphorus",
+            ("As", 0, 0) => "arsenic",
+            ("C", 0, 0) => "carbon",
+            ("He", 0, 0) => "helium",
+            ("Ne", 0, 0) => "neon",
+            ("Ar", 0, 0) => "argon",
+            ("Kr", 0, 0) => "krypton",
+            ("Xe", 0, 0) => "xenon",
+            ("Se", -2, 0) => "selenide",
+            ("Te", -2, 0) => "telluride",
             ("P", 0, 3) => "phosphane",
             ("C", 0, 4) => "methane",
             ("P", 1, 4) => "phosphanium",
@@ -104,6 +131,13 @@ pub fn name(m: &Mol) -> Option<String> {
         ("C", 0, "=O =O") => "carbon dioxide",
         ("S", 0, "=O =O") => "sulfur dioxide",
         ("N", 0, "-SH") | ("S", 0, "-NH") => "thiohydroxylamine",
+        ("C", -1, "#N") | ("N", 0, "#C-") => "cyanide",
+        ("C", 0, "#N -O-" | "-O- #N") => "cyanate",
+        ("C", 0, "#N -S-" | "-S- #N") => "thiocyanate",
+        ("N", 0, "-O- =O") => "nitrite",
+        ("S", 0, "=O =O =O") => "sulfur trioxide",
+        ("S", 0, "=O") | ("O", 0, "=S") => "sulfur monoxide",
+        ("I", 0, "-Cl") | ("Cl", 0, "-I") => "iodine monochloride",
         ("Mn", 0, "-O- -O- =O =O") => "manganate",
         ("Mn", 0, "-O- =O =O =O") => "permanganate",
         _ => return None,

@@ -1065,3 +1065,26 @@ fn hydrazinyl_ez_locant() {
     same("2-[(2E)-2-butylidenehydrazino]acetamide", "NC(=O)CN/N=C/CCC");
     same("2-[(2E)-2-(1,2-dimethylbutylidene)hydrazino]acetamide", "NC(=O)CN/N=C(\\C)C(C)CC");
 }
+
+#[test]
+fn lambda_with_charge_and_small_inorganics() {
+    // λ は電荷を付ける前の結合数 (-ide は 1 減り、-uide と -ium は 1 増える)
+    same("dimethyl-lambda3-iodanide", "C[I-]C");
+    same("1-Methyliodanuidyloctane", "CCCCCCCC[I-]C");
+    same("potassium; hexafluoro-lambda5-phosphanuide", "[K+].F[P-](F)(F)(F)(F)F");
+    same("pentafluorosilanuide", "F[Si-](F)(F)(F)F");
+    same("Potassium cyanate", "C(#N)[O-].[K+]");
+    same("Potassium thiocyanate", "C(#N)[S-].[K+]");
+    same("methyl thiocyanate", "CSC#N");
+    same("Silver telluride", "[Ag+].[Ag+].[Te-2]");
+    // 以前はヨードベンゼンと塩化物、GeH3+ と読んでいた
+    same("Iodine monochloride", "ClI");
+    same("Germanium", "[Ge]");
+    same("Sulfur trioxide", "O=S(=O)=O");
+    same("Deuterium hydride", "[2HH]");
+    same("hexafluorogermanium(2-)", "F[Ge-2](F)(F)(F)(F)F");
+    // 元素名と陰イオンの並びにはしない
+    for n in ["sulfur hexafluoride", "silicon tetrachloride", "germanium tetrachloride"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}

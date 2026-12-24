@@ -50,6 +50,19 @@ fn names() {
         ("[c-]1ccccc1.[Li+]", "lithium(1+) benzenide"),
         ("CSSSSSC", "(methylpentasulfanyl)methane"),
         ("NS", "thiohydroxylamine"),
+        // λ は電荷を付ける前の結合数。ハロゲン・Si・P(6 価) の陰イオンは PubChem と同じ -uide
+        ("CCCCCCCC[I-]C", "methyl(octyl)iodanuide"),
+        ("C.Cl[I-](Cl)(Cl)Cl", "tetrachloro-lambda3-iodanuide; methane"),
+        ("C[S+](C)(C)=O", "trimethyl(oxo)-lambda4-sulfanium"),
+        ("O=[Tc+3]", "oxotechnetium(3+)"),
+        // 小さい無機物
+        ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
+        ("[K+].N#C[S-]", "potassium(1+) thiocyanate"),
+        ("[Si]", "silicon"),
+        ("O=S(=O)=O", "sulfur trioxide"),
+        ("[2H][2H]", "deuterium"),
+        ("[2HH]", "deuterium hydride"),
+        ("[Cl-].Cl[Zn-](Cl)Cl.[Zn+2]", "zinc(2+) chloride trichlorozinc(1-)"),
         // 同位体・塩
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
         ("CCN.Cl", "ethanamine hydrochloride"),
