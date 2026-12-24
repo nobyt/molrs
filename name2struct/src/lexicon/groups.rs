@@ -206,6 +206,9 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'"), sets::TRADITIONAL, Retained),
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6' 1'' 2'' 3'' 4'' 5'' 6''"), sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
+    // PubChem の a 命名の基 `2-azavinyl` (-CH=N-), `1-azavinyl` (-N=CH-)
+    g(&["azavinyl"], "C=N", Some("1 2"), sets::PUBCHEM, Retained),
+    g(&["azavinyl1"], "N=C", Some("1 2"), sets::PUBCHEM, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
     // `propargyl` = prop-2-yn-1-yl, `crotyl` = but-2-en-1-yl, `isobutenyl` = 2-methylprop-1-en-1-yl
     g(&["propargyl"], "CC#C", Some("1 2 3"), sets::TRADITIONAL, Retained),

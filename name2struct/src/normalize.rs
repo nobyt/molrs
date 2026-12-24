@@ -2198,6 +2198,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS 旧名の略記・綴り
         ("carbamyl", "carbamoyl", false, false, ""),
         ("oicacid", "oic acid", false, false, ""),
+        // CAS の古い丸括弧 `(1)benzothieno(2,3-d)pyrimidine`
+        ("(1)benzo", "[1]benzo", true, false, ""),
+        ("(2)benzo", "[2]benzo", true, false, ""),
+        // PubChem の `2-(benzothiazol-2-ylamino)-2-azavinyl` (-CH=N-), `1-azavinyl` (-N=CH-)
+        ("2-azavinyl", "azavinyl", true, false, ""),
+        ("1-azavinyl", "azavinyl1", true, false, ""),
         // `3-thioisocyanato-5-(trifluoromethyl)phenoxy` (PubChem, OPSIN): isothiocyanato (-N=C=S)
         ("thioisocyanato", "isothiocyanato", true, false, ""),
         ("pyrimid-2-yl", "pyrimidin-2-yl", false, false, ""),

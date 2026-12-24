@@ -1136,3 +1136,11 @@ fn thiobenzoic_acid() {
     // アリールの後は置換基 (phenylthio)
     same("4-phenylthiobenzoic acid", "OC(=O)c1ccc(Sc2ccccc2)cc1");
 }
+
+#[test]
+fn tetralin_azavinyl_round_bracket_benzo() {
+    same("6-acetylaminotetralin", "CC(=O)Nc1ccc2CCCCc2c1");
+    same("2-[(1Z)-2-(benzothiazol-2-ylamino)-2-azavinyl]phenol", "Oc1ccccc1/C=N\\Nc1nc2ccccc2s1");
+    same("N-{(1Z)-2-(2-furyl)-1-azavinyl}acetamide", "CC(=O)N/N=C\\c1ccco1");
+    same("2-thioxo-2,3-dihydro(1)benzothieno(2,3-d)pyrimidin-4(1H)-one", "O=c1[nH]c(=S)[nH]c2sc3ccccc3c12");
+}

@@ -692,6 +692,8 @@ pub static RINGS: &[RingDef] = &[
         ..r("benzophenone", "benzophenon", "O=C(c1ccccc1)c1ccccc1", "- - 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::NOT_PIN)
     },
     RingDef { allow_suffix: false, ..r("anisole", "anisol", "COc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },
+    // `6-acetylaminotetralin`: 1,2,3,4-テトラヒドロナフタレン (ナフタレンの番号)
+    r("tetralin", "tetralin", "C1CCc2ccccc2C1", "2 3 4 4a 5 6 7 8 8a 1", sets::TRADITIONAL),
     // `4-chlorothioanisole` (PubChem): (メチルスルファニル)ベンゼン。S の付く環の炭素が 1
     RingDef { allow_suffix: false, ..r("thioanisole", "thioanisol", "CSc1ccccc1", "- - 1 2 3 4 5 6", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("styrene", "styren", "C=Cc1ccccc1", "beta alpha 1 2 3 4 5 6", sets::TRADITIONAL) },
