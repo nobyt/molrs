@@ -717,3 +717,11 @@ fn bracketed_di_alkyloxy() {
     same("(dihexyloxy)methane", "C(OCCCCCC)OCCCCCC");
     same("tris(dimethylamino)phosphine", "P(N(C)C)(N(C)C)N(C)C");
 }
+
+#[test]
+fn old_retained_thexyl_thianaphthene_benzalacetophenone() {
+    same("1-Dimethylthexylsilyloxydecane", "CCCCCCCCCCO[Si](C)(C)C(C)(C)C(C)C");
+    same("2,3-Dichlorothianaphthene", "C1=CC=C2C(=C1)C(=C(S2)Cl)Cl");
+    same("3-Bromobenzalacetophenone", "C1=CC=C(C=C1)C(=O)C=CC2=CC(=CC=C2)Br");
+    same("5-Phenyldibenzosuberane", "C1CC2=CC=CC=C2C(C3=CC=CC=C31)C4=CC=CC=C4");
+}
