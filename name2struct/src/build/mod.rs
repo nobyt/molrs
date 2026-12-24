@@ -2396,8 +2396,13 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
-            if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony") {
+            if matches!(def.name, "tin" | "lead" | "nickel" | "palladium" | "platinum" | "cobalt" | "iron" | "copper" | "rhodium" | "ruthenium" | "iridium" | "osmium" | "manganese" | "chromium" | "molybdenum" | "tungsten" | "titanium" | "zirconium" | "hafnium" | "vanadium" | "niobium" | "tantalum" | "rhenium" | "silver" | "gold" | "antimony")
+                || crate::lexicon::rings::F_BLOCK.contains(&def.name) {
                 f.atoms[0].bare = true;
+            }
+            // 元素名の母体 `indium` と違って、水素化物の名前なら水素が付く
+            if matches!(def.name, "indigane" | "thallane") {
+                f.atoms[0].lambda = Some(3);
             }
             // phosphinic acid など: P(=O)(OH) の P は 5 価
             if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || def.name == "hypophosphorous acid") && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
@@ -2840,7 +2845,10 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
         }
         next_labels = Some(my_labels);
     }
-    relabel_fused(&mut f)?;
+    fusion::ANY_ROW.with(|c| c.set(matches!(base, FusionComp::BenzoHw { size, .. } if *size >= 8)));
+    let r = relabel_fused(&mut f);
+    fusion::ANY_ROW.with(|c| c.set(false));
+    r?;
     if pubchem_676 {
         pubchem_676_numbering(&mut f);
     }

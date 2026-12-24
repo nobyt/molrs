@@ -23,6 +23,17 @@ fn names() {
         ("C1CCC2(CC1)OCCO2", "1,4-dioxaspiro[4.5]decane"),
         // 括弧の段と 1 炭素の母体のロカント
         ("CNCc1ccccn1", "N-methyl-1-(pyridin-2-yl)methanamine"),
+        // ほかの読み手 (OPSIN) とも一致する書き方
+        ("CC1=NC2=CC=CC=C2OC3=CC=CC=C31", "11-methyldibenzo[b,f][1,4]oxazepine"),
+        ("CCN(C)C(=C)N", "N-ethyl-N-methylethene-1,1-diamine"),
+        ("CNC(=C(C)N)NC", "N1,N'1-dimethylprop-1-ene-1,1,2-triamine"),
+        ("SC(=O)CCC(=O)S", "butanebis(thioic S-acid)"),
+        ("O/N=C(/N)\\c1ccccc1", "(E)-N'-hydroxybenzenecarboximidamide"),
+        ("[NH4+].[NH4+].OP(=O)([O-])[O-]", "bis(azanium) hydrogen phosphate"),
+        // 元素・小さい無機物
+        ("[U]", "uranium"),
+        ("[InH3]", "indigane"),
+        ("O=S=O.FF", "difluorine sulfur dioxide"),
         // 同位体・塩
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
         ("CCN.Cl", "ethanamine hydrochloride"),

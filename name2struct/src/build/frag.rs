@@ -693,7 +693,7 @@ impl Frag {
                 None => {
                     let vals = valences(&a.elem, a.charge);
                     // 金属 (`cyclohexylmercury`) には水素を補わない
-                    if vals.is_empty() || a.bare || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
+                    if vals.is_empty() || a.bare || a.lambda.is_none() && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

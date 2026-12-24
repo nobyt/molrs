@@ -7,7 +7,7 @@
 mod acids;
 mod groups;
 mod ions;
-mod rings;
+pub(crate) mod rings;
 mod suffixes;
 
 pub use acids::ACIDS;
