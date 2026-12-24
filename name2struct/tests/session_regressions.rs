@@ -1214,4 +1214,9 @@ fn cas_locant_esters() {
     same("Methanediol, 1,1-dinitrate", "[O-][N+](=O)OCO[N+](=O)[O-]");
     same("1-Butanol, 4-chloro-, 1-acetate", "CC(=O)OCCCCCl");
     same("2-Butyne-1,4-diol, 1,4-dimethanesulfonate", "CS(=O)(=O)OCC#CCOS(C)(=O)=O");
+    // 接合名: 環の位置からいちばん近い OH。母体の他の位置は通らない
+    same("2-Furanmethanol, 5-nitro-, 2-propanoate", "CCC(=O)OCc1ccc(o1)[N+](=O)[O-]");
+    same("1,4-Benzenedimethanol, 1,4-dibenzoate", "O=C(OCc1ccc(COC(=O)c2ccccc2)cc1)c1ccccc1");
+    same("2-Thiazolidinethione, 3-benzyl-4-hydroxy-5-(2-hydroxyethyl)-4-methyl-, 5-acetate", "CC(=O)OCCC1SC(=S)N(Cc2ccccc2)C1(C)O");
+    same("Silanetriol, 1-phenyl-, 1,1,1-triacetate", "CC(=O)O[Si](OC(C)=O)(OC(C)=O)c1ccccc1");
 }

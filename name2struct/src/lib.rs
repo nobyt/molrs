@@ -121,12 +121,45 @@ fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
     let ac = a.structure.components[0].clone();
     let mut comp = r.structure.components[0].clone();
     let mut used: Vec<usize> = Vec::new();
+    let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
     for l in &locs {
-        // ロカントの原子 (母体のもの)、その OH
-        let la = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent).map(|x| x.atom)?;
-        let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
-        let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
-        let site = if is_oh(&comp, la) { Some(la) } else { nbs(&comp, la).into_iter().find(|&o| is_oh(&comp, o) && !used.contains(&o)) }?;
+        // ロカントの原子 (母体のもの) の OH。接合名 (`2-Furanmethanol, ..., 2-acetate`) では環の 2 位から
+        // いちばん近い OH。単核の母体 (`Silanetriol, 1-phenyl-, 1,1,1-triacetate`) でロカントがなければ中心の OH
+        let lent = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent);
+        let la = match lent {
+            Some(x) => x.atom,
+            None => (0..comp.atoms.len()).find(|&i| comp.atoms[i].element != "H" && nbs(&comp, i).iter().filter(|&&o| is_oh(&comp, o)).count() >= locs.len())?,
+        };
+        // 探すときに通らない母体の他の位置の原子 (`2-Thiazolidinethione, 4-hydroxy-5-(2-hydroxyethyl)-, 5-acetate` は
+        // 4 位の OH ではなく 5 位の置換基の OH)
+        let parent_atoms: Vec<usize> = lent.map(|x| comp.locants.iter().filter(|y| y.parent == x.parent && y.atom != la && y.label.starts_with(|c: char| c.is_ascii_digit())).map(|y| y.atom).collect()).unwrap_or_default();
+        let site = if is_oh(&comp, la) && !used.contains(&la) {
+            la
+        } else {
+            // 幅優先で近い OH
+            let mut dist = vec![usize::MAX; comp.atoms.len()];
+            let mut q = std::collections::VecDeque::from([la]);
+            dist[la] = 0;
+            let mut found = None;
+            while let Some(i) = q.pop_front() {
+                if i != la && is_oh(&comp, i) && !used.contains(&i) {
+                    found = Some(i);
+                    break;
+                }
+                // OH は 1 つの C を越えた先まで (アルコールの C は環の外の鎖)
+                if dist[i] >= 4 {
+                    continue;
+                }
+                for j in nbs(&comp, i) {
+                    if dist[j] == usize::MAX && !parent_atoms.contains(&j) {
+                        dist[j] = dist[i] + 1;
+                        q.push_back(j);
+                    }
+                }
+            }
+            found?
+        };
         used.push(site);
         comp = ester_join_at(&ac, &comp, "O", Some(site))?;
     }
