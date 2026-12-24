@@ -1193,4 +1193,7 @@ fn chemdiv_oline_and_hydro() {
     same("1-(4-Nitrophenyl)-5-phenylhydropyrazin-2-one", "O=c1cnc(cn1-c1ccc(cc1)[N+](=O)[O-])-c1ccccc1");
     // カタログ式の `5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)`: 角括弧の後の括弧の環の基
     same("N-{5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)}acetamide", "CC(=O)Nc1ncc(Cc2ccccc2Cl)s1");
+    // `Methyl2-[...]phenylcarbamate`: エステルのアルキルの語がロカントに続く
+    same("Methyl2-[(4-benzyl-1-piperazinyl)carbonyl]phenylcarbamate", "COC(=O)Nc1ccccc1C(=O)N1CCN(Cc2ccccc2)CC1");
+    same("Methyl3,4-dimethoxybenzoate", "COC(=O)c1ccc(OC)c(OC)c1");
 }

@@ -4831,9 +4831,17 @@ fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
         "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl",
     ];
     let lc = n.text.to_ascii_lowercase();
-    let Some(a) = ALKYL.iter().filter(|a| lc.starts_with(*a) && lc.as_bytes().get(a.len()) == Some(&b'-')).max_by_key(|a| a.len()) else { return n };
+    // `Methyl2-[(4-benzylpiperazin-1-yl)carbonyl]phenylcarbamate`: 空白もハイフンもなくロカントに続く
+    let glued = ALKYL.iter().filter(|a| lc.starts_with(*a) && lc.as_bytes().get(a.len()).is_some_and(|c| c.is_ascii_digit())).max_by_key(|a| a.len());
+    let (a, gap) = match glued {
+        Some(a) if lc[a.len()..].trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(['-', ',', '\'']) => (a, 0),
+        _ => {
+            let Some(a) = ALKYL.iter().filter(|a| lc.starts_with(*a) && lc.as_bytes().get(a.len()) == Some(&b'-')).max_by_key(|a| a.len()) else { return n };
+            (a, 1)
+        }
+    };
     let k = a.len();
-    if !lc.as_bytes().get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
+    if !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。
@@ -4849,7 +4857,7 @@ fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     if !ok || lc.contains("ium") || lc.contains(" ester") || lc.contains(" acid") {
         return n;
     }
-    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 1..n.text.len())];
+    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + gap..n.text.len())];
     assemble(&n, &pieces)
 }
 
