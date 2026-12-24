@@ -61,6 +61,9 @@ pub static ACIDS: &[AcidDef] = &[
     // ペプチドの `L-aspartyl` = L-alpha-aspartyl (OPSIN と同じ)。側鎖のカルボキシは残る
     a("alpha-aspartic", "alpha-aspartate", "aspartyl", None, None, None, "CC(N)CC(=O)O", &[0], "1 2 N 3 4 - -", ALL),
     a("alpha-glutamic", "alpha-glutamate", "glutamyl", None, None, None, "CC(N)CCC(=O)O", &[0], "1 2 N 3 4 5 - -", ALL),
+    // `L-gamma-glutamyl` (グルタチオン): 5 位のアシル基
+    a("gamma-glutamic", "gamma-glutamate", "gamma-glutamyl", None, None, None, "C(N)(CCC)C(=O)O", &[4], "2 N 3 4 5 1 - -", ALL),
+    a("beta-aspartic", "beta-aspartate", "beta-aspartyl", None, None, None, "C(N)(CC)C(=O)O", &[3], "2 N 3 4 1 - -", ALL),
     a("salicylic", "salicylate", "salicyloyl", Some("salicylamide"), None, Some("salicylaldehyde"), "Cc1ccccc1O", &[0], "- 1 6 5 4 3 2 -", TRAD),
     a("anthranilic", "anthranilate", "anthraniloyl", Some("anthranilamide"), Some("anthranilonitrile"), None, "Cc1ccccc1N", &[0], "- 1 6 5 4 3 2 N", TRAD),
     a("glycolic", "glycolate", "glycoloyl", Some("glycolamide"), None, None, "CCO", &[0], "1 2 -", TRAD),

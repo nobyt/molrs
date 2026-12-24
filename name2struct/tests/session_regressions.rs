@@ -1307,3 +1307,18 @@ fn three_letter_peptides_extended() {
     same("Val-Tyr-Val", "CC(C)[C@H](N)C(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)N[C@@H](C(C)C)C(=O)O");
     same("H-Asn-Gln-NH2", "NC(=O)C[C@H](N)C(=O)N[C@@H](CCC(N)=O)C(N)=O");
 }
+
+#[test]
+fn peptides_gamma_glutamyl_nonstandard_salts() {
+    // グルタチオン (gamma-glutamyl)、入れ子の中の L-glutamyl
+    same("L-gamma-glutamyl-L-cysteinylglycine", "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O");
+    same("N-[L-glutamyl]-L-valine", "CC(C)[C@H](NC(=O)[C@@H](N)CCC(=O)O)C(=O)O");
+    // 慣用名のない残基、pyroglutamyl、Hyp
+    same("H-Ala-Abu-OH", "CC[C@H](NC(=O)[C@H](C)N)C(=O)O");
+    same("Pyr-His-Pro-NH2", "O=C1CC[C@H](N1)C(=O)N[C@@H](Cc1cnc[nH]1)C(=O)N1CCC[C@H]1C(N)=O");
+    same("H-Pro-Hyp-Gly-OH", "OC(=O)CNC(=O)[C@@H]1C[C@@H](O)CN1C(=O)[C@@H]1CCCN1");
+    same("H-Ala-betaAla-OH", "C[C@H](N)C(=O)NCCC(=O)O");
+    // N 置換アミドの末端と塩
+    same("L-alanyl-N-(4-nitrophenyl)-L-alaninamide", "C[C@H](N)C(=O)N[C@@H](C)C(=O)Nc1ccc(cc1)[N+](=O)[O-]");
+    same("Leu-Nle-NH2.HCl", "CCCC[C@H](NC(=O)[C@@H](N)CC(C)C)C(N)=O.Cl");
+}
