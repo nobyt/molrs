@@ -487,6 +487,12 @@ pub static RINGS: &[RingDef] = &[
     RingDef { default_h: None, ..r("cardenolide", "cardenolid", "O=C5OCC(=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 23 - 21 20 22 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
     // ブファジエノリド (bufa-20,22-dienolide; 17β の 2-ピラノン, 14β)
     RingDef { default_h: None, ..r("bufadienolide", "bufadienolid", "O=C5OC=C(C=C5)[C@H]1CC[C@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "- 24 - 21 20 22 23 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18", sets::NOT_PIN) },
+    // 五環性トリテルペン (PubChem の母体の立体; 面は C10 の C25 が β)。C4 の C23 は α、オレアナンの C20 の C30 は
+    // グリチルレチン酸の向き (置換したときだけ立体中心)
+    RingDef { unsat_stem: Some("olean"), ..r("oleanane", "oleanan", "C[C@@]12CC[C@@]3([C@@H]([C@@H]1C[C@@](CC2)(C)C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C", "28 17 16 15 14 13 18 19 20 21 22 29 30 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("urs"), ..r("ursane", "ursan", "C[C@@H]1CC[C@@]2(CC[C@@]3([C@@H]([C@@H]2[C@H]1C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "30 20 21 22 17 16 15 14 13 18 19 29 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("lup"), ..r("lupane", "lupan", "CC(C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CCC[C@]([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)C)C", "30 20 29 19 21 22 17 18 13 12 11 9 10 1 2 3 4 5 6 7 8 14 15 16 27 26 23 24 25 28", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("hop"), ..r("hopane", "hopan", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
     steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
     // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)

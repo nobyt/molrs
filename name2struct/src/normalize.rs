@@ -5677,7 +5677,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         };
         let e = q + g.len();
         // 立体の部分 `(3beta,5alpha)-` の中は除く
-        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e) && stereo_block(&t[o..o + t[o..].find(')').unwrap() + 2]));
+        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e && t.get(o..o + c + 2).is_some_and(stereo_block)));
         if !matches!(b.get(e), Some(b'-' | b',')) || in_block {
             i = e;
             continue;
@@ -5685,7 +5685,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -6158,6 +6158,19 @@ fn glued_locants(n: Normalized) -> Normalized {
 /// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
 const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    // 五環性トリテルペン
+    ("oleanolic acid", "3beta-hydroxyolean-12-en-28-oic acid"),
+    ("ursolic acid", "3beta-hydroxyurs-12-en-28-oic acid"),
+    ("betulinic acid", "3beta-hydroxylup-20(29)-en-28-oic acid"),
+    ("maslinic acid", "2alpha,3beta-dihydroxyolean-12-en-28-oic acid"),
+    ("corosolic acid", "2alpha,3beta-dihydroxyurs-12-en-28-oic acid"),
+    ("asiatic acid", "2alpha,3beta,23-trihydroxyurs-12-en-28-oic acid"),
+    ("hederagenin", "3beta,23-dihydroxyolean-12-en-28-oic acid"),
+    ("glycyrrhetinic acid", "3beta-hydroxy-11-oxoolean-12-en-30-oic acid"),
+    ("betulin", "lup-20(29)-ene-3beta,28-diol"),
+    ("lupeol", "lup-20(29)-en-3beta-ol"),
+    ("beta-amyrin", "olean-12-en-3beta-ol"),
+    ("alpha-amyrin", "urs-12-en-3beta-ol"),
     ("epiandrosterone", "3beta-hydroxy-5alpha-androstan-17-one"),
     ("androsterone", "3alpha-hydroxy-5alpha-androstan-17-one"),
     ("androstenedione", "androst-4-ene-3,17-dione"),

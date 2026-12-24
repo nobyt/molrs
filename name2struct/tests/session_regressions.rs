@@ -1006,3 +1006,15 @@ fn lanostane_parent() {
     // 30 は 14α のメチル
     same("Lanost-8-ene-3,30-diol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CCC(C4(C)C)O)C)C)CO");
 }
+
+#[test]
+fn pentacyclic_triterpenes() {
+    same("oleanolic acid", "C[C@]12CC[C@@H](C([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)C)(C)C)O");
+    same("alpha-amyrin", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CC[C@@H](C5(C)C)O)C)C)[C@@H]2[C@H]1C)C)C");
+    same("betulinic acid", "CC(=C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CC[C@@H](C([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)O)C)C(=O)O");
+    same("hopane", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCCC5(C)C)C)C)C)C");
+    // C23 は 4α (ヘデラゲニン)
+    same("hederagenin", "C[C@]12CC[C@@H]([C@@]([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)C)(C)CO)O");
+    // 閉じ括弧で終わる名前 (inline_greek_stereo の範囲外の添字)
+    assert!(name2struct::parse("momordin II (Oleanolic Acid)").is_err());
+}
