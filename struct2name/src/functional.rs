@@ -467,7 +467,7 @@ impl Namer<'_> {
         }
         // N-O: ヒドロキシルアミン (炭素の付かない N だけ。N-炭素があればアミン)
         if m.adj[n].iter().all(|x| x.1 == 1 && !m.is_c(x.0) && !m.in_ring(x.0)) {
-            if let Some(&(o, _)) = m.adj[n].iter().find(|x| m.el(x.0) == "O") {
+            if let Some(&(o, _)) = m.adj[n].iter().find(|x| m.el(x.0) == "O" && m.atoms[x.0].q == 0) {
                 let v = self.tagged(&[(n, o, At::Tag("N".into())), (o, n, At::Tag("O".into()))])?;
                 return Ok(Some((rank::NITROGEN + 2, format!("{}hydroxylamine", Prefixes::new(v).text(false)))));
             }

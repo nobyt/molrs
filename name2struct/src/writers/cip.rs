@@ -2,7 +2,8 @@
 //!
 //! molrs の立体 (RDKit のレガシー CIP の移植) は橋かけ環などで R/S を誤ることがあるので、
 //! SMILES writer が書いた @/@@ を名前の記述子と照合するときは、こちらで順位を決める。
-//! 決められないとき (枝が同順位、3 配位の中心など) は `None` を返し、呼び出し側は molrs に任せる。
+//! 枝の違いが立体だけのとき (擬似不斉など) は [`super::cip_stereo`] の規則 3〜5 で決める。
+//! それでも決められなければ `None` を返し、呼び出し側は molrs に任せる。
 //!
 //! 有向グラフ: 中心から各枝をたどり、多重結合の相手には複製原子を、環をひと回りして
 //! 祖先に戻ったところには複製原子を置く。複製原子の子はすべて原子番号 0 (幻影原子)。
@@ -16,7 +17,7 @@ use crate::structure::Component;
 /// 探索する球の数の上限 (これ以上は同順位と見なす)。
 const MAX_DEPTH: usize = 12;
 /// 1 回の比較で作る節の上限。
-const MAX_NODES: usize = 20000;
+const MAX_NODES: usize = 150_000;
 
 #[derive(Clone)]
 struct Node {
@@ -56,17 +57,26 @@ impl<'a> Cip<'a> {
         Cip { c, adj, budget: std::cell::Cell::new(0) }
     }
 
-    fn z(&self, a: usize) -> u32 {
+    /// 隣の (原子, 結合次数)。
+    pub(super) fn neighbors(&self, a: usize) -> &[(usize, u8)] {
+        &self.adj[a]
+    }
+
+    pub(super) fn hydrogens(&self, a: usize) -> usize {
+        usize::from(self.c.atoms[a].hydrogens)
+    }
+
+    pub(super) fn z(&self, a: usize) -> u32 {
         atomic_number(&self.c.atoms[a].element)
     }
 
-    fn mass(&self, a: usize) -> u32 {
+    pub(super) fn mass(&self, a: usize) -> u32 {
         // 同位体の指定がなければ 0 (指定のある原子が重い: 規則 2 は同位体の付いたものだけ区別できればよい)
         self.c.atoms[a].isotope.map_or(0, u32::from)
     }
 
     /// 多重結合の相手を複製しない S=O / P=O / S=N (CIP 2013 P-92.1.4.4: S+–O− として扱う)
-    fn no_dup(&self, a: usize, b: usize) -> bool {
+    pub(super) fn no_dup(&self, a: usize, b: usize) -> bool {
         let hyper = |x: usize| matches!(self.c.atoms[x].element.as_str(), "S" | "Se" | "P") && matches!(self.adj[x].len(), 3 | 4);
         // スルホキシミン S=N も同じ (PubChem の参照もそう読む)
         hyper(a) && self.c.atoms[b].element != "C" || hyper(b) && self.c.atoms[a].element != "C"

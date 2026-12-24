@@ -136,7 +136,7 @@ impl<'a> Namer<'a> {
             if let Some((r, f)) = self.functional(a)? {
                 kinds.push((r, Cand::Text(f)));
             }
-            if let Some(r) = self.hetero_rank(a) {
+            if let Some(r) = self.hetero_rank(a).or_else(|| self.last_resort(a)) {
                 kinds.push((r, Cand::Hetero(a)));
             }
         }
@@ -1591,8 +1591,23 @@ impl<'a> Namer<'a> {
         if !l.is_empty() && !t.is_empty() && !t.ends_with('-') {
             t.push('-');
         }
+        // `(Z)-(メトキシイミノ)(オキシド)アザニウミル`: イミノの側には E/Z を書く場所がない
+        let ez = m.others(r, from).iter().find(|b| b.1 == 2 && m.el(b.0) == "N").and_then(|b| m.ez.get(&key(r, b.0)));
+        let ez = ez.map(|z| format!("({z})-")).unwrap_or_default();
         let simple = t.is_empty() && l.is_empty();
-        Ok(Sub { text: format!("{t}{l}{base}"), simple, amido: None })
+        Ok(Sub { text: format!("{ez}{t}{l}{base}"), simple, amido: None })
+    }
+
+    /// ほかに母体がないときだけ母体にする原子: 炭素のない小分子 (`difluoroazane`,
+    /// `aminooxidanide`, `oxosilicon(2+)`) と、プロトン化した OH (`acetyloxidanium`)。
+    fn last_resort(&self, a: usize) -> Option<u32> {
+        let m = self.m;
+        if m.in_ring(a) || m.is_c(a) || m.adj[a].is_empty() || m.adj[a].iter().any(|x| x.1 == 3) {
+            return None;
+        }
+        let protonated = m.el(a) == "O" && m.atoms[a].q == 1 && m.atoms[a].h > 0;
+        let inorganic = !m.atoms.iter().any(|x| x.el == "C") && (m.el(a) == "N" || m.atoms[a].q != 0);
+        (protonated || inorganic).then_some(rank::NONE + if m.el(a) == "N" { 1 } else { 2 })
     }
 
     /// ヘテロ原子が母体になれるときの順位。

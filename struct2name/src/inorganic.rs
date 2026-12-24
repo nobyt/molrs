@@ -83,6 +83,10 @@ pub fn name(m: &Mol) -> Option<String> {
             ("H", 0, 1) => "molecular hydrogen",
             ("H", 1, 0) => "hydron",
             ("H", -1, 0) => "hydride",
+            // `chlorine` は分子
+            ("Cl", 0, 0) => "chloranyl",
+            ("Br", 0, 0) => "bromanyl",
+            ("I", 0, 0) => "iodanyl",
             ("B", 0, 0) => "boron",
             ("Si", 0, 0) => "silicon",
             ("Ge", 0, 0) => "germanium",
