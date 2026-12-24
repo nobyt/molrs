@@ -90,6 +90,12 @@ thread_local! {
 
 const MAX_SUBST_STEPS: u32 = 200_000;
 
+/// 陽イオンの表にない元素の中性の原子 (PubChem の `argon;...`, `uranium;...` の成分名)
+const BARE_ONLY_ELEMENTS: &[&str] = &[
+    "He", "Ne", "Ar", "Kr", "Xe", "Rn", "Tc", "Po", "At", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", "Rf", "Db",
+    "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
+];
+
 /// 構文解析の候補から、構造として成り立つ最初の解釈を組み立てる。
 pub fn build(parsed: &ParsedName) -> R<Built> {
     SUBST_STEPS.with(|c| c.set(0));
@@ -114,6 +120,13 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             let words: Vec<&WordAst> = idx.iter().enumerate().map(|(i, &k)| &alts[i][k]).collect();
             let mut sub = Ctx::default();
             match build_part(&words, &mut sub) {
+                // `uranium hexafluoride`, `xenon difluoride`: 陽イオンの表にない元素の原子 (PubChem の成分名) と
+                // 陰イオンの語の組み合わせは塩ではない (共有結合の化合物)。読めないことにする
+                Ok(ps) if ps.iter().any(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge == 0 && BARE_ONLY_ELEMENTS.contains(&p.comp.atoms[0].element.as_str()))
+                    && ps.iter().any(|p| p.comp.charge() < 0) =>
+                {
+                    last_err = BuildError::Semantic("element name with an anion word".into());
+                }
                 Ok(mut ps) => {
                     if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) && !esterify_cation_salt(&mut ps) {
                         protonate_acid_salt(&words, &mut ps);

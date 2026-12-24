@@ -1493,3 +1493,17 @@ fn out_of_alphabetical_order_prefixes_nest() {
     same("phenyliminophosphane", "P=Nc1ccccc1");
     same("ethylmethylphosphane", "CCPC");
 }
+
+#[test]
+fn element_components_and_small_inorganics() {
+    // PubChem の成分の元素名は中性の原子、`bis(oxygen(2-))` は酸化物イオン、無機の小分子
+    same("argon;methane", "[Ar].C");
+    same("uranium;vanadium", "[U].[V]");
+    same("bis(oxygen(2-));chromium(3+)", "[O-2].[O-2].[Cr+3]");
+    same("sulfur trioxide;pyridine", "O=S(=O)=O.c1ccncc1");
+    same("deuterium monohydride", "[2H][H]");
+    same("radium chloride", "[Ra+2].[Cl-].[Cl-]");
+    // 陽イオンの表にない元素 + 陰イオンの語は塩にしない (共有結合の化合物)
+    assert!(name2struct::parse("uranium hexafluoride").is_err());
+    assert!(name2struct::parse("xenon difluoride").is_err());
+}
