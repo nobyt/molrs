@@ -8879,6 +8879,8 @@ const SUGAR_STEMS: &[(&str, bool)] = &[
     ("gluco", false), ("manno", false), ("galacto", false), ("allo", false), ("altro", false), ("gulo", false), ("ido", false),
     ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
     ("quinovo", false), ("fructo", true),
+    // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
+    ("hexo", false), ("pento", false),
 ];
 
 /// PubChem の `;` の成分全体の `(yttrium)` は括弧を外し、`bis(methyl prop-2-enoate)` (空白を含む成分の
@@ -9485,10 +9487,24 @@ fn carbohydrates(n: Normalized) -> Normalized {
         let mut from = 0;
         while let Some(k) = lo[from..].find(stem).map(|k| k + from) {
             from = k + stem.len();
-            // 直前は `D-`/`L-`
-            if k < 2 || !(lo[..k].ends_with("d-") || lo[..k].ends_with("l-")) {
+            // 直前は `D-`/`L-`。`hexo`/`pento` は立体なしでも (`2,6-dideoxyhexopyranosyl`, `(pentofuranosyl)`):
+            // ただし配置の接頭語 (`erythro-pento`) が前にあるものは別
+            let bare_stem = matches!(stem, "hexo" | "pento");
+            let plen = if k >= 2 && (lo[..k].ends_with("d-") || lo[..k].ends_with("l-")) {
+                2
+            } else if bare_stem
+                && (lo[k + stem.len()..].starts_with("pyranos") || lo[k + stem.len()..].starts_with("furanos"))
+                && (!lo[..k].ends_with("o-") || lo[..k].ends_with("-o-"))
+            {
+                0
+            } else {
+                continue;
+            };
+            if bare_stem && plen == 2 {
                 continue;
             }
+            // 糖の語の前に続く `deoxy` (`2,6-dideoxyhexo...`) は別の接頭語にする
+            let glue = if plen == 0 && k > 0 && (b[k - 1].is_ascii_alphabetic() || matches!(b[k - 1], b')' | b']')) { "-" } else { "" };
             let rest = &lo[k + stem.len()..];
             let pos = if keto { "2" } else { "1" };
             // glycosyl
@@ -9496,7 +9512,7 @@ fn carbohydrates(n: Normalized) -> Normalized {
                 if rest.starts_with(ring) {
                     let e = k + stem.len() + ring.len();
                     // 置換基の始まり (`alpha-`/`beta-` を含む)
-                    let mut st = k - 2;
+                    let mut st = k - plen;
                     for an in ["alpha-", "beta-"] {
                         if lo[..st].ends_with(an) {
                             st -= an.len();
@@ -9507,9 +9523,9 @@ fn carbohydrates(n: Normalized) -> Normalized {
                     let next = b.get(e).copied();
                     let bare = matches!(next, None | Some(b' ' | b')' | b']' | b'}'));
                     let lit = if bare {
-                        format!("{pos}-deoxy-{core}-{pos}-yl")
+                        format!("{glue}{pos}-deoxy-{core}-{pos}-yl")
                     } else {
-                        format!("({pos}-deoxy-{core}-{pos}-yl)")
+                        format!("{glue}({pos}-deoxy-{core}-{pos}-yl)")
                     };
                     return carbohydrates(assemble(&n, &[Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())]));
                 }
@@ -9523,7 +9539,7 @@ fn carbohydrates(n: Normalized) -> Normalized {
             for ring in ["pyranoside", "furanoside"] {
                 if rest.starts_with(ring) && !rest[ring.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
                     // 前の語がアグリコン
-                    let mut st = k - 2;
+                    let mut st = k - plen;
                     for an in ["alpha-", "beta-"] {
                         if lo[..st].ends_with(an) {
                             st -= an.len();

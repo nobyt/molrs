@@ -867,6 +867,11 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("d-fucopyranose", "d-fucopyranos", "O[CH]1O[C@H](C)[C@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-galactopyranose", "d-galactopyranos", "O[CH]1O[C@H](CO)[C@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-galactopyranuronic acid", "d-galactopyranuronic acid", "O[CH]1O[C@H](C(=O)O)[C@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
+    // 立体を書かない `hexopyranosyl`, `2,6-dideoxyhexopyranosyl`, `9-pentofuranosyl-...purin`
+    RingDef { allow_suffix: true, ..r("hexopyranose", "hexopyranos", "OC1OC(CO)C(O)C(O)C1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("hexofuranose", "hexofuranos", "OC1OC(C(O)CO)C(O)C1O", "O1 1 O4 4 5 O5 6 O6 3 O3 2 O2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("pentofuranose", "pentofuranos", "OC1OC(CO)C(O)C1O", "O1 1 O4 4 5 O5 3 O3 2 O2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("pentopyranose", "pentopyranos", "OC1OCC(O)C(O)C1O", "O1 1 O5 5 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-glucopyranose", "d-glucopyranos", "O[CH]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-glucopyranuronic acid", "d-glucopyranuronic acid", "O[CH]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-gulopyranose", "d-gulopyranos", "O[CH]1O[C@H](CO)[C@H](O)[C@@H](O)[C@H]1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },

@@ -1600,3 +1600,12 @@ fn trideoxy_sugar_configuration() {
     // `3-amino-2,3,6-trideoxy-L-lyxo-hexo` (daunosamine): C3 は置換基があるので立体中心のまま、2-deoxy の lyxo = galacto
     same("methyl 3-amino-2,3,6-trideoxy-alpha-L-lyxo-hexopyranoside", "CO[C@H]1C[C@H](N)[C@H](O)[C@H](C)O1");
 }
+
+#[test]
+fn unconfigured_sugars() {
+    // D-/L- のない `hexopyranosyl`, `pentofuranosyl` (立体なし)。1 位の OH は外す
+    same("9-pentofuranosyl-9H-purin-6-amine", "Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
+    same("methyl hexopyranoside", "COC1OC(CO)C(O)C(O)C1O");
+    same("3-[(2,6-dideoxyhexopyranosyl)oxy]propan-1-ol", "CC1OC(OCCCO)CC(O)C1O");
+    same("9-(5-O-Phosphonopentofuranosyl)-1,9-dihydro-6H-purin-6-one", "O=c1[nH]cnc2c1ncn2C1OC(COP(=O)(O)O)C(O)C1O");
+}
