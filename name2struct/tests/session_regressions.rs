@@ -589,3 +589,8 @@ fn organozinc_halide_reagent() {
     same("diethylzinc", "CC[Zn]CC");
     same("1,1-Dimethylprop-2-en-1-yl 3-(trifiuoromethyl)phenyl sulfone", "S(=O)(=O)(C(C=C)(C)C)C1=CC(=CC=C1)C(F)(F)F");
 }
+
+#[test]
+fn glued_molarity_tail() {
+    same("2-n-Hexyloxyphenylmagnesium bromide, 0.5M in THF", "[Mg+2].[Br-].[C-]1=C(C=CC=C1)OCCCCCC");
+}

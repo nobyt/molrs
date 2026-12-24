@@ -672,12 +672,22 @@ fn sec_alkyl(n: Normalized) -> Normalized {
 /// 試薬の溶液の表示 `tert-Butylzinc bromide solution`, `quinolin-2-ylzinc bromide, 0.25 M in THF` を落とす
 fn reagent_solution(n: Normalized) -> Normalized {
     let lo = n.text.to_ascii_lowercase();
-    if let Some(i) = lo.rfind(", ") {
-        let tail = &lo[i + 2..];
+    // `, 0.50 M in THF`, `, 0.5M in THF`, ` 0.32M in THF` (その後ろの説明も)
+    for (i, _) in lo.match_indices(' ') {
+        let tail = &lo[i + 1..];
         let mut it = tail.split(' ');
-        let num = it.next().is_some_and(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit() || c == b'.'));
-        if num && it.next() == Some("m") && it.next() == Some("in") && it.next().is_some() && it.next().is_none() {
-            return reagent_solution(assemble(&n, &[Piece::Src(0..i)]));
+        let Some(w) = it.next() else { continue };
+        let (num, m_glued) = match w.strip_suffix('m') {
+            Some(x) => (x, true),
+            None => (w, false),
+        };
+        if num.is_empty() || !num.bytes().all(|c| c.is_ascii_digit() || c == b'.') || !num.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let ok = if m_glued { it.next() == Some("in") } else { it.next() == Some("m") && it.next() == Some("in") };
+        if ok && it.next().is_some() {
+            let cut = if lo[..i].ends_with(',') { i - 1 } else { i };
+            return reagent_solution(assemble(&n, &[Piece::Src(0..cut)]));
         }
     }
     if let Some(head) = lo.strip_suffix(" solution") {
