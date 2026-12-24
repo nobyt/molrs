@@ -164,6 +164,10 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
+    n = bare_pinanediol(n);
+    n = aporphine_n_substituent(n);
+    n = phenylene_ester(n);
+    n = ent_to_parent(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -304,6 +308,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = croton_e(n);
     n = primed_locant_paren(n);
     n = mid_bracket_ez(n);
+    // CAS の `Benzoic acid, 1,2-phenylene ester` から作られた形も
+    n = phenylene_ester(n);
     n
 }
 
@@ -1732,7 +1738,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // 慣用の置換基名: 2-thenyl = thiophen-2-ylmethyl, o-anisyl = 2-methoxyphenyl,
         // 1-anthraquinonyl = 9,10-dioxoanthracen-1-yl, 2-bornyl = 1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl
         ("2-thenyl", "(thiophen-2-ylmethyl)", false, true, ""),
-        ("3-thenyl", "(thiophen-3-ylmethyl)", false, true, ""),
+        ("3-thenyl", "thenyl3", false, true, ""),
         ("di-o-anisyl", "bis(2-methoxyphenyl)", false, false, ""),
         ("di-m-anisyl", "bis(3-methoxyphenyl)", false, false, ""),
         ("di-p-anisyl", "bis(4-methoxyphenyl)", false, false, ""),
@@ -1861,6 +1867,26 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
         ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
+        // テルペンの母体: `p-menthane` (= menthane), CAS の古い形 `2-pinene` (= pin-2-ene), `alpha-pinene`
+        ("p-menth", "menth", false, false, ""),
+        ("spirostane", "spirostan", false, false, ""),
+        // 位置のない `cyclopentadienyl` は C5H5 (cyclopenta-2,4-dien-1-yl)
+        ("cyclopentadienyl", "cyclopenta-2,4-dien-1-yl", false, false, ""),
+        ("card-20(22)-enolide", "cardenolide", false, false, ""),
+        ("bufa-20,22-dienolide", "bufadienolide", false, false, ""),
+        ("furostane", "furostan", false, false, ""),
+        // 括弧のない `S(+)-`, `R(-)-` (語頭)
+        ("s(+)-", "(S)-", false, true, ""),
+        ("s(-)-", "(S)-", false, true, ""),
+        ("r(+)-", "(R)-", false, true, ""),
+        ("r(-)-", "(R)-", false, true, ""),
+        ("alpha-pinene", "pin-2-ene", false, false, ""),
+        ("beta-pinene", "pin-2(10)-ene", false, false, ""),
+        ("2(10)-pinene", "pin-2(10)-ene", false, false, ""),
+        ("2-pinene", "pin-2-ene", false, false, ""),
+        ("3-carene", "car-3-ene", false, false, ""),
+        ("2-carene", "car-2-ene", false, false, ""),
+        ("2-bornene", "born-2-ene", false, false, ""),
         ("siloxy", "silyloxy", true, false, ""),
         ("thien-", "thiophen-", false, false, ""),
         ("pyrrolidone", "pyrrolidinone", false, false, ""),
@@ -2478,7 +2504,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("sulfamyl", "sulfamoyl", false, false, ""),
         // thenyl は 2-thenyl (thiophen-2-ylmethyl)
         ("2-thenyl", "thenyl", false, false, ""),
-        ("3-thenyl", "thiophen-3-ylmethyl", false, false, ""),
+        ("3-thenyl", "thenyl3", false, false, ""),
         ("carbobenzyloxy", "benzyloxycarbonyl", false, false, ""),
         ("carbobenzoxy", "benzyloxycarbonyl", false, false, ""),
         ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),
@@ -3509,10 +3535,31 @@ fn uninvert(n: Normalized) -> Normalized {
                 }
                 pieces.push(Piece::Src(e.clone()));
             }
+            // `Carbamic acid, dimethyl-, 1,2-phenylene ester`: 2 価・3 価のアルコールの基は酸の数を明示する
+            // (`1,2-phenylene bis(dimethylcarbamate)`; `dimethylcarbamate` の di を倍数と読まない)
+            let mult = match esters.as_slice() {
+                [e] if salts.is_empty() && !t[e.clone()].contains(' ') => {
+                    let w = t[e.clone()].to_ascii_lowercase();
+                    if w.ends_with("triyl") {
+                        Some("tris(")
+                    } else if w.ends_with("diyl") || w.ends_with("ylene") {
+                        Some("bis(")
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
             pieces.push(Piece::Lit(" ", head.start));
+            if let Some(m) = mult {
+                pieces.push(Piece::Lit(m, head.start));
+            }
             front(&mut pieces);
             pieces.push(Piece::Src(keep.clone()));
             pieces.push(Piece::Lit(ending, keep.end));
+            if mult.is_some() {
+                pieces.push(Piece::Lit(")", keep.end));
+            }
         } else if let Some((sb, close_at)) = subs.clone().and_then(|sb| closed_mult(&t[sb.clone()]).map(|c| (sb.clone(), sb.start + c))) {
             // `Piperazine, 1,1'-methylenebis(4-phenyl)-` → 1,1'-methylenebis(4-phenylpiperazine)
             for st in &stereo {
@@ -4574,6 +4621,107 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
 }
 
+/// IUPAC の `ent-...kaurane` (`ent-6alpha,9alpha-dihydroxy-15-oxokaur-16-en-19-oic acid`, `16beta-hydroxy-ent-kauran-19-oic acid`):
+/// CAS の kaurane が ent の骨格なので、`ent-` を除き番号の付いた α/β を入れ替える (R/S はそのまま)
+fn ent_to_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("kaur") {
+        return n;
+    }
+    let Some(k) = lo.find("ent-").filter(|&k| k == 0 || matches!(lo.as_bytes()[k - 1], b'-' | b'(' | b' ')) else { return n };
+    let b = lo.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if i == k {
+            pieces.push(Piece::Src(last..k));
+            last = k + 4;
+            i = k + 4;
+            continue;
+        }
+        let digit_before = i > 0 && (b[i - 1].is_ascii_digit() || b[i - 1] == b'-' && i >= 2 && b[i - 2].is_ascii_digit() || b[i - 1] == b',' || b[i - 1] == b'(');
+        let g = if lo[i..].starts_with("alpha") { Some(("alpha", "beta")) } else if lo[i..].starts_with("beta") { Some(("beta", "alpha")) } else { None };
+        // 番号の付いた記述子 (`7alpha`, `(4beta,7beta)`) だけ。糖の `beta-D-` は除く
+        if let (Some((from, to)), true) = (g, digit_before) {
+            let e = i + from.len();
+            let sugar = lo[e..].starts_with("-d-") || lo[e..].starts_with("-l-");
+            let numbered = b[i - 1].is_ascii_digit() || b[i - 1] == b'-' || lo[..i].ends_with("(") && lo[e..].starts_with([',', ')']);
+            if !sugar && numbered {
+                pieces.push(Piece::Src(last..i));
+                pieces.push(Piece::Lit(to, i));
+                last = e;
+                i = e;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// エステルのアルコールの語 `1,2-phenylene diacetate`, `1,4-phenylene bis(benzoate)` → `benzene-1,4-diyl ...`
+fn phenylene_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("-phenylene ") else { return n };
+    // 前はロカントの組 `1,4` (語頭)
+    let st = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+    let locs = &lo[st..k];
+    if locs.len() != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
+        return n;
+    }
+    let after = &lo[k + "-phenylene ".len()..];
+    let word = after.split(' ').next().unwrap_or("");
+    if !(word.ends_with("ate") || word.ends_with("ate)")) || after.contains(' ') {
+        return n;
+    }
+    let lit = format!("benzene-{}-diyl ", &t[st..k]);
+    assemble(&n, &[Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(k + "-phenylene ".len()..t.len())])
+}
+
+/// aporphine は 6-メチル (N-メチル) を含む: `2-methoxy-N-methylaporphine` の `N-methyl` は母体のもの。
+/// N (6 位) の別の置換基 (`6-formyl-...aporphine`, `N-propylaporphine`) は noraporphine の置換基
+fn aporphine_n_substituent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("aporphin") else { return n };
+    if lo[..k].ends_with("nor") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let site = (0..k).find(|&j| {
+        (lo[j..].starts_with("n-") || lo[j..].starts_with("6-"))
+            && (j == 0 || matches!(b[j - 1], b'-' | b'(' | b' '))
+            && lo[j + 2..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '(')
+            && !lo[j + 2..].starts_with("n-")
+    });
+    let Some(j) = site else { return n };
+    let me = j + 2 + "methyl".len();
+    if lo[j + 2..].starts_with("methyl") && !lo[me..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        // `N-methyl` を除く (後のハイフンも)
+        let e = if lo[me..].starts_with('-') { me + 1 } else { me };
+        let s0 = if e == me && j > 0 && b[j - 1] == b'-' { j - 1 } else { j };
+        return assemble(&n, &[Piece::Src(0..s0), Piece::Src(e..t.len())]);
+    }
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit("nor", k), Piece::Src(k..t.len())])
+}
+
+/// ロカントのない `pinanediol` (ボロン酸のエステルの (+)-pinanediol) は pinane-2,3-diol
+fn bare_pinanediol(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(k) = lo.find("pinanediol") else { return n };
+    // (`2,3-pinanediol` はそのまま。立体の部分 `(1S,...)-` の後は置き換える)
+    let b = lo.as_bytes();
+    if k > 0 && (b[k - 1].is_ascii_lowercase() || b[k - 1] == b'-' && !(k >= 2 && b[k - 2] == b')')) {
+        return n;
+    }
+    let e = k + "pinanediol".len();
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit("pinane-2,3-diol", k), Piece::Src(e..n.text.len())])
+}
+
 /// アルカロイドの母体の名前の `3-alpha-(4-chlorophenyl)tropane`, `2-beta-carbomethoxy`: ロカントと面の記述子の間の
 /// ハイフンを除く (`3alpha-(4-chlorophenyl)`)。母体が面の系のときだけ
 fn hyphenated_face_locant(n: Normalized) -> Normalized {
@@ -5578,7 +5726,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         };
         let e = q + g.len();
         // 立体の部分 `(3beta,5alpha)-` の中は除く
-        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e) && stereo_block(&t[o..o + t[o..].find(')').unwrap() + 2]));
+        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e && t.get(o..o + c + 2).is_some_and(stereo_block)));
         if !matches!(b.get(e), Some(b'-' | b',')) || in_block {
             i = e;
             continue;
@@ -5586,7 +5734,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -6059,6 +6207,19 @@ fn glued_locants(n: Normalized) -> Normalized {
 /// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
 const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    // 五環性トリテルペン
+    ("oleanolic acid", "3beta-hydroxyolean-12-en-28-oic acid"),
+    ("ursolic acid", "3beta-hydroxyurs-12-en-28-oic acid"),
+    ("betulinic acid", "3beta-hydroxylup-20(29)-en-28-oic acid"),
+    ("maslinic acid", "2alpha,3beta-dihydroxyolean-12-en-28-oic acid"),
+    ("corosolic acid", "2alpha,3beta-dihydroxyurs-12-en-28-oic acid"),
+    ("asiatic acid", "2alpha,3beta,23-trihydroxyurs-12-en-28-oic acid"),
+    ("hederagenin", "3beta,23-dihydroxyolean-12-en-28-oic acid"),
+    ("glycyrrhetinic acid", "3beta-hydroxy-11-oxoolean-12-en-30-oic acid"),
+    ("betulin", "lup-20(29)-ene-3beta,28-diol"),
+    ("lupeol", "lup-20(29)-en-3beta-ol"),
+    ("beta-amyrin", "olean-12-en-3beta-ol"),
+    ("alpha-amyrin", "urs-12-en-3beta-ol"),
     ("epiandrosterone", "3beta-hydroxy-5alpha-androstan-17-one"),
     ("androsterone", "3alpha-hydroxy-5alpha-androstan-17-one"),
     ("androstenedione", "androst-4-ene-3,17-dione"),
