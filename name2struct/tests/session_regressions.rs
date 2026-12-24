@@ -1423,3 +1423,17 @@ fn deep_nested_failure_is_bounded() {
     let _ = name2struct::parse(name);
     assert!(t.elapsed() < std::time::Duration::from_secs(30), "took {:?}", t.elapsed());
 }
+
+#[test]
+fn sugar_acetals_furanoses_aglycone_glycosides() {
+    // `2,3-O-isopropylidene` = O2 と O3 を橋かけ、`1,2:5,6-di-O-` は対ごと、アルドヘキソフラノース
+    same("2,3-O-isopropylidene-beta-D-ribofuranose", "CC1(C)O[C@@H]2[C@H](O1)[C@@H](CO)O[C@H]2O");
+    same("4,6-O-benzylidene-D-glucopyranose", "OC1O[C@@H]2COC(c3ccccc3)O[C@H]2[C@H](O)[C@H]1O");
+    same("alpha-D-glucofuranose", "C([C@H]([C@@H]1[C@@H]([C@H]([C@H](O1)O)O)O)O)O");
+    same("beta-D-galactofuranose", "C([C@H]([C@H]1[C@@H]([C@H]([C@@H](O1)O)O)O)O)O");
+    same("1,2:5,6-Di-O-isopropylidene-alpha-D-glucofuranose", "CC1(C)O[C@H]2O[C@H]([C@H]3COC(C)(C)O3)[C@H](O)[C@H]2O1");
+    // アグリコンの位置の O-グリコシド
+    same("Kaempferol 7-O-beta-D-glucopyranoside", "OC[C@H]1O[C@@H](Oc2cc(O)c3c(=O)c(O)c(-c4ccc(O)cc4)oc3c2)[C@H](O)[C@@H](O)[C@@H]1O");
+    // 糖の `5-O-toluoyl` は o-toluoyl ではない (C に付けていた)
+    assert!(name2struct::parse("Methyl 2-deoxy-5-O-toluoyl-L-ribofuranoside").is_err());
+}

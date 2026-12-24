@@ -2853,6 +2853,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
             if inner && prev.is_none_or(|c| matches!(c, ' ' | '(' | '[' | '{')) {
                 continue;
             }
+            // `5-O-toluoyl`, `3,5-di-O-toluoyl`: 大文字の O- は糖の O の位置 (o-toluoyl ではない)
+            if from.starts_with("o-") && t.as_bytes()[i] == b'O' && i >= 2 && t.as_bytes()[i - 1] == b'-' && (t.as_bytes()[i - 2].is_ascii_digit() || lo[..i].ends_with("di-") || lo[..i].ends_with("tri-") || lo[..i].ends_with("tetra-")) {
+                continue;
+            }
             if head && !at_word_start {
                 continue;
             }
@@ -6549,6 +6553,40 @@ fn stereo_block(x: &str) -> bool {
 fn sugar_o_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
+    // `1,2:5,6-di-O-isopropylidene` → `O1,O2-isopropylidene-O5,O6-isopropylidene`: 対ごとに橋かけの基
+    for i in 0..b.len() {
+        if !(b[i].is_ascii_digit() && (i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' '))) {
+            continue;
+        }
+        let r = &t[i..];
+        let Some(dash) = r.find("-di-O-").or_else(|| r.find("-Di-O-")).or_else(|| r.find("-bis-O-")) else { continue };
+        let pairs: Vec<Vec<&str>> = r[..dash].split(':').map(|p| p.split(',').collect()).collect();
+        if pairs.len() != 2 || !pairs.iter().all(|p| p.len() == 2 && p.iter().all(|l| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit()))) {
+            continue;
+        }
+        let gst = i + dash + if r[dash..].starts_with("-di-") || r[dash..].starts_with("-Di-") { 6 } else { 7 };
+        // 基の語: 括弧の外の次の `-` まで
+        let mut d = 0i32;
+        let mut ge = None;
+        for (k, c) in t[gst..].char_indices() {
+            match c {
+                '(' | '[' | '{' => d += 1,
+                ')' | ']' | '}' => d -= 1,
+                '-' if d == 0 => {
+                    ge = Some(gst + k);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(ge) = ge else { continue };
+        let g = &t[gst..ge];
+        if !g.ends_with("ylidene") && !g.ends_with("ylidene)") {
+            continue;
+        }
+        let lit = format!("O{},O{}-{g}-O{},O{}-{g}", pairs[0][0], pairs[0][1], pairs[1][0], pairs[1][1]);
+        return sugar_o_locants(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(ge..t.len())]));
+    }
     let mut pieces = vec![];
     let mut lits: Vec<(String, usize, usize)> = vec![]; // (文字列, 始め, 終わり)
     let mut i = 0;
@@ -6587,6 +6625,13 @@ fn sugar_o_locants(n: Normalized) -> Normalized {
             continue;
         }
         let rest = &t[q + 1..];
+        // `2,3-O-isopropylidene`, `4,6-O-benzylidene`: 倍数のない 2 つの O の位置 = 2 つの O を橋かけする 1 つの基
+        if locs.len() == 2 && rest.starts_with("O-") && !locs.iter().any(|l| l.contains('\'')) {
+            let ls = format!("O{},O{}", locs[0], locs[1]);
+            lits.push((ls, i, q + 2));
+            i = q + 3;
+            continue;
+        }
         let Some(m) = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].iter().find(|m| rest.starts_with(&format!("{m}-O-"))) else {
             i = q;
             continue;
@@ -8947,12 +8992,31 @@ fn carbohydrates(n: Normalized) -> Normalized {
                     // 糖の接頭語 (`2,3,4,6-tetra-O-acetyl-`) は糖の語の頭から
                     let ws = lo[..st].rfind(' ');
                     let Some(ws) = ws else { continue };
+                    let e = k + stem.len() + ring.len();
+                    // `Quercetin 3-O-alpha-D-arabinopyranoside`, `Kaempferol 7-O-beta-D-glucopyranoside`:
+                    // 糖の語がロカント (+ O-) で始まるならその位置の O-グリコシル → `3-O-(...pyranosyl)quercetin`
+                    {
+                        let w = &t[ws + 1..e];
+                        let lw = w.as_bytes();
+                        let mut q = 0;
+                        while q < lw.len() && (lw[q].is_ascii_digit() || lw[q] == b'\'') {
+                            q += 1;
+                        }
+                        let ag = &t[..ws];
+                        if q > 0 && lw.get(q) == Some(&b'-') && !ag.contains(' ') && !ag.is_empty() && !ag.to_ascii_lowercase().ends_with("yl") && e == t.len() {
+                            let loc = &w[..q];
+                            let body = w[q + 1..].strip_prefix("O-").unwrap_or(&w[q + 1..]);
+                            // `...pyranoside` → `...pyranosyl`
+                            let gly = format!("{}yl", &body[..body.len() - 3]);
+                            let lit = format!("{loc}-O-({gly})");
+                            return carbohydrates(assemble(&n, &[Piece::Lit(&lit, 0), Piece::Src(0..ws)]));
+                        }
+                    }
                     let ag_st = lo[..ws].rfind(' ').map_or(0, |x| x + 1);
                     let ag = &t[ag_st..ws];
                     if ag.is_empty() || !ag.to_ascii_lowercase().ends_with("yl") {
                         continue;
                     }
-                    let e = k + stem.len() + ring.len();
                     // `...pyranoside` → `...pyranose`
                     let sugar = format!("{}e", &t[ws + 1..e - 3]);
                     let ag_l = if ag.contains(['-', ',', '(', '[', ' ']) { format!("({ag})") } else { ag.to_string() };
