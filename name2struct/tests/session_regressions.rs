@@ -1477,3 +1477,11 @@ fn non_ascii_characters_do_not_panic() {
     // 幅のない空白は捨てる、‘’“” は prime
     same("eth\u{200B}anol", "CCO");
 }
+
+#[test]
+fn pubchem_semicolon_alkali_metals_stay_cations() {
+    // PubChem の `;` の成分のアルカリ・アルカリ土類金属は、全体がつり合わなくても陽イオン。金属だけなら中性
+    same("sodium;2-methylpropane", "[Na+].CC(C)C");
+    same("lithium;fluoroethane;methane", "[Li+].CCF.C");
+    same("Calcium;lutetium", "[Ca].[Lu]");
+}

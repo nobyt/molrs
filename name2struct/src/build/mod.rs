@@ -172,9 +172,16 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     _ => None,
                 })
                 .collect();
+            // 金属だけの名前 (`Calcium;lutetium`, 合金) はすべて中性
+            let all_metal = pieces.iter().all(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0);
             for p in &mut pieces {
                 if p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0 {
                     let el = p.comp.atoms[0].element.clone();
+                    // アルカリ・アルカリ土類金属と Al は、つり合わなくても PubChem では常に陽イオン
+                    // (100k 件の標本で sodium 1201/1201, lithium 530/530, magnesium 218/218)
+                    if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al") {
+                        continue;
+                    }
                     if bare.iter().any(|s| s.trim_start_matches('[').starts_with(el.as_str())) {
                         p.comp.atoms[0].charge = 0;
                     }
