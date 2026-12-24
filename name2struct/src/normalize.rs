@@ -2017,6 +2017,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
         ("isopentenyl", "3-methylbut-3-en-1-yl", false, false, ""),
         ("trifluoacetyl", "trifluoroacetyl", false, false, ""),
+        // CAS の比の不明 `sulfate (1:?)`
+        (" (1:?)", "", false, false, ""),
         ("pyrazyl", "pyrazinyl", false, false, ""),
         ("fiuoro", "fluoro", false, false, ""),
         ("perfluoris", "perfluorois", false, false, ""),

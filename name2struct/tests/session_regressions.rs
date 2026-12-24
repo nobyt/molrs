@@ -636,3 +636,10 @@ fn histidine_ring_locants() {
     same("Histidine, 4-nitro-", "C1=NC(=C(N1)[N+](=O)[O-])CC(C(=O)O)N");
     same("1-benzylhistidine", "C1=CC=C(C=C1)CN2C=C(N=C2)CC(C(=O)O)N");
 }
+
+#[test]
+fn pheno_selenium_arsenic_rings() {
+    same("10-butyl-10H-phenoselenazin-10-ium", "CCCC[NH+]1C2=CC=CC=C2[Se]C3=CC=CC=C31");
+    same("10-chloro-2-fluoro-8-methoxy-5H-phenarsazinine", "COC1=CC2=C(C=C1)NC3=C([As]2Cl)C=C(C=C3)F");
+    same("5,5-Dibromoselenanthrene", "C1=CC=C2C(=C1)[Se]C3=CC=CC=C3[Se]2(Br)Br");
+}
