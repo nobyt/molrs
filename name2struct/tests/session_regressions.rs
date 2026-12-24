@@ -653,3 +653,11 @@ fn n_hydroxy_amine_oxide() {
 fn cas_anion_charge_annotation() {
     same("Pyrylium, 2,4,6-trimethyl-, tetrafluoroborate(1-) (1:1)", "[B-](F)(F)(F)F.CC1=CC(=[O+]C(=C1)C)C");
 }
+
+#[test]
+fn locants_distribute_onto_unlocanted_diaryl() {
+    same("4,4'-dichlorodiphenylamine", "N(C1=CC=C(C=C1)Cl)C1=CC=C(C=C1)Cl");
+    same("4-nitrodiphenylamine", "N(C1=CC=C(C=C1)[N+](=O)[O-])C1=CC=CC=C1");
+    same("4,4'-Bis(glycidylamino)-3,3'-dichlorodiphenylmethane", "C(C1=CC(=C(C=C1)NCC1CO1)Cl)C1=CC(=C(C=C1)NCC1CO1)Cl");
+    same("Aluminum, (1E)-1-decenyldioctyl-", "CCCCCCCCC=C[Al](CCCCCCCC)CCCCCCCC");
+}

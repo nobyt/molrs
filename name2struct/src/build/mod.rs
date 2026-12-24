@@ -3752,6 +3752,63 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     } else {
         s
     };
+    // `4,4'-dichlorodiphenylamine`, `3,3'-dichloro-4,4'-bis(...)diphenylmethane`: 母体に無い番号は、ロカントのない
+    // di の基 (phenyl) の 1 つ目 (プライムなし) と 2 つ目 (プライム) のもの
+    let s_dup;
+    let s = {
+        let num = |t: &str| {
+            let b = t.trim_end_matches('\'');
+            t.len() - b.len() <= 1 && !b.is_empty() && b.chars().all(|c| c.is_ascii_digit())
+        };
+        let dup = s.prefixes.iter().position(|p| {
+            p.mult == 2 && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.is_substituent() && !matches!(x.parent.kind, ParentKind::Chain(_)) && !matches!(&x.parent.kind, ParentKind::Group(g) if g.labels.is_none()))
+        });
+        let others: Vec<usize> = (0..s.prefixes.len()).filter(|&i| Some(i) != dup).collect();
+        let ok = dup.is_some()
+            && !others.is_empty()
+            && others.iter().all(|&i| {
+                let p = &s.prefixes[i];
+                matches!(p.body, PrefixBody::Subst(_)) && !p.locants.is_empty() && p.locants.len() == p.mult as usize && p.locants.iter().all(|l| num(&l.text))
+            })
+            && others.iter().flat_map(|&i| s.prefixes[i].locants.iter()).all(|l| atom_at(&f, l).is_err());
+        if let (true, Some(d)) = (ok, dup) {
+            let mut c = s.clone();
+            let PrefixBody::Subst(x) = &s.prefixes[d].body else { unreachable!() };
+            let (mut xa, mut xb) = (x.clone(), x.clone());
+            for &i in &others {
+                let p = &s.prefixes[i];
+                let (pr, un): (Vec<Locant>, Vec<Locant>) = p.locants.iter().cloned().partition(|l| l.text.ends_with('\''));
+                for (dst, mut ls) in [(&mut xa, un), (&mut xb, pr)] {
+                    if ls.is_empty() {
+                        continue;
+                    }
+                    for l in ls.iter_mut() {
+                        l.text = l.text.trim_end_matches('\'').to_string();
+                    }
+                    let mut q = p.clone();
+                    q.mult = ls.len() as u32;
+                    if q.mult == 1 {
+                        q.mult_form = MultForm::None;
+                    } else if q.mult_form == MultForm::None {
+                        q.mult_form = MultForm::Basic;
+                    }
+                    q.locants = ls;
+                    dst.prefixes.push(q);
+                }
+            }
+            let mut pa = s.prefixes[d].clone();
+            pa.mult = 1;
+            pa.mult_form = MultForm::None;
+            let mut pb = pa.clone();
+            pa.body = PrefixBody::Subst(xa);
+            pb.body = PrefixBody::Subst(xb);
+            c.prefixes = vec![pa, pb];
+            s_dup = c;
+            &s_dup
+        } else {
+            s
+        }
+    };
     // `O21-acetyl-3beta,21-dihydroxy...`, `N-methyl-4-aminobenzoic acid`: 元素のロカントの接頭語が
     // 後の hydroxy / amino の原子を指すなら、その後に付ける
     let s_moved;
