@@ -863,3 +863,9 @@ fn cas_alcohol_hydrogen_esters() {
     same("Diglycolic acid, calcium salt", "[Ca+2].[O-]C(=O)COCC([O-])=O");
     same("thiodiglycolic acid", "OC(=O)CSCC(O)=O");
 }
+
+#[test]
+fn flavonoid_ether_case() {
+    same("Quercetin 3,7-Dimethyl Ether", "COC1=CC(O)=C2C(=O)C(OC)=C(OC2=C1)C1=CC(O)=C(O)C=C1");
+    same("Allyl o-iso-propenyloxyphenyl ether", "C=CCOC1=CC=CC=C1OC(C)=C");
+}

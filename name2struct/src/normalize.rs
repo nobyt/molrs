@@ -2250,6 +2250,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("iso-propenyl", "isopropenyl", false, false, ""),
         ("thiodiglycolic acid", "2,2'-sulfanediyldiacetic acid", false, false, ""),
         ("thiodiglycolate", "2,2'-sulfanediyldiacetate", false, false, ""),
         ("diglycolic acid", "2,2'-oxydiacetic acid", false, false, ""),
@@ -7476,6 +7477,7 @@ fn flavonoid_ether_word(n: Normalized) -> Normalized {
         4 => "tetra",
         _ => return n,
     };
+    let alkyl = alkyl.to_ascii_lowercase();
     let Some(r) = alkyl.strip_prefix(mult) else { return n };
     if !["methyl", "ethyl", "propyl", "butyl", "benzyl", "acetyl"].contains(&r) {
         return n;
