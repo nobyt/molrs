@@ -846,3 +846,10 @@ fn glued_brackets_and_rotation() {
     same("2,5-Dihydro-1-(3-methylphenyl)-5-oxo-1H-1,2,4-triazole-3-carboxylic acid(2-chlorophenyl)amide", "CC1=CC(=CC=C1)N1NC(=NC1=O)C(=O)NC1=CC=CC=C1Cl");
     same("Benzhydrazide, 4-chloro-N2-(3-phenoxybenzylideno)-", "ClC1=CC=C(C=C1)C(=O)NN=CC1=CC(OC2=CC=CC=C2)=CC=C1");
 }
+
+#[test]
+fn dot_salt_suffixes() {
+    same("3,4-dihydro-1'-[2-(2-pyridyl)ethyl]spiro[2H-1-benzothiopyran-2,4'-piperidin]-4-one.hydrochloride", "Cl.O=C1CC2(CCN(CCC3=NC=CC=C3)CC2)SC2=CC=CC=C12");
+    same("aniline.HCl.MeOH", "Cl.CO.NC1=CC=CC=C1");
+    same("aniline.TFA", "NC1=CC=CC=C1.OC(=O)C(F)(F)F");
+}

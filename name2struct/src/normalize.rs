@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = dot_salt_suffix(n);
     n = glued_acid_amide(n);
     n = boronic_b_locant(n);
     n = cas_salt_word(n);
@@ -4365,6 +4366,42 @@ fn phosphorane(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// `...spiro[...]-4-one.hydrochloride`, `X.HCl`, `X.TFA`, `X.H2O`: 点でつないだ塩・付加物 → 語
+fn dot_salt_suffix(n: Normalized) -> Normalized {
+    const MAP: &[(&str, &str)] = &[
+        ("HCl", "hydrochloride"),
+        ("2HCl", "dihydrochloride"),
+        ("3HCl", "trihydrochloride"),
+        ("hydrochloride", "hydrochloride"),
+        ("dihydrochloride", "dihydrochloride"),
+        ("HBr", "hydrobromide"),
+        ("2HBr", "dihydrobromide"),
+        ("hydrobromide", "hydrobromide"),
+        ("HI", "hydroiodide"),
+        ("H2O", "hydrate"),
+        ("TFA", "compd. with trifluoroacetic acid"),
+        ("CH3CO2H", "compd. with acetic acid"),
+        ("AcOH", "compd. with acetic acid"),
+        ("H2SO4", "compd. with sulfuric acid"),
+        ("TsOH", "compd. with 4-methylbenzenesulfonic acid"),
+        ("NH3", "compd. with ammonia"),
+        ("MeOH", "compd. with methanol"),
+    ];
+    let t = n.text.clone();
+    let Some(k) = t.rfind('.') else { return n };
+    let tail = &t[k + 1..];
+    let Some(&(_, word)) = MAP.iter().find(|(a, _)| *a == tail) else { return n };
+    let before = t[..k].bytes().last();
+    if k == 0 || !before.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b')' | b']')) || t[..k].ends_with("compd") {
+        return n;
+    }
+    // `.MeOH` の前にも点の付加物があれば繰り返す。語に直したものは後ろに並べる
+    let head = dot_salt_suffix(assemble(&n, &[Piece::Src(0..k)]));
+    let w = format!(" {word}");
+    let hl = head.text.len();
+    assemble(&head, &[Piece::Src(0..hl), Piece::Lit(&w, hl)])
 }
 
 /// `...-3-carboxylic acid(2-chlorophenyl)amide`: 空白の抜け → `... acid (2-chlorophenyl)amide`
