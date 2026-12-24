@@ -1098,3 +1098,17 @@ fn taxane_parent() {
     // 4alpha は C4 の OH (C20 はステロイドのときだけ側鎖として優先)
     same("4alpha,10beta-Dihydroxy-5beta,20-epoxytax-11-en-9-one", "CC1=C2[C@H](C(=O)[C@@]3(CC[C@@H]4[C@]([C@H]3C[C@@H](C2(C)C)CC1)(CO4)O)C)O");
 }
+
+#[test]
+fn hetero_alkyl_nesting() {
+    // 元素記号のロカントは内側の鎖のものではない: 複合置換基に付け、内側は末端に (OPSIN・PubChem と同じ)
+    same("N-hydroxyethylurea", "NC(=O)NCCO");
+    same("N-chloroethylacetamide", "CC(=O)NCCCl");
+    same("N-vinyloxyethylurea", "C=COCCNC(N)=O");
+    // アミン: ヘテロ原子の基・位置番号付きの環の基の後のアルキルは入れ子
+    same("methoxyethylamine", "COCCN");
+    same("pyrrolidin-2-ylmethyl-amine", "NCC1CCCN1");
+    same("Benzo[1,3]dioxol-5-ylmethyl-quinolin-8-yl-amine", "C(Nc1cccc2cccnc12)c1ccc2OCOc2c1");
+    // 2 つのアルキルは平ら
+    same("ethylmethylamine", "CCNC");
+}

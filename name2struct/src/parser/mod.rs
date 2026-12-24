@@ -377,7 +377,13 @@ impl<'a> Parser<'a> {
         // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
-        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+        (
+            basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + flat_hetero_alkyl_amine(s),
+            inner_front_locants(self.lx.text(), s),
+            primary,
+            inner_unlocanted(s),
+            s.suffixes.len(),
+        )
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -961,7 +967,9 @@ impl<'a> Parser<'a> {
                     for (s, p3) in self.simple_substituent(p2, end) {
                         // `2-methoxyethoxy` のロカントは内側 (ethoxy の 2 位) のもの: 外側に位置が複数ある
                         // 複合置換基にロカントを付けた読みは作らない (入れ子の読みは build 側で作る)
-                        if !locs.is_empty() && !s.prefixes.is_empty() && multi_position(&s.parent.kind) {
+                        // 元素記号のロカント (`N-methoxyethylurea` の N) は内側の鎖のものになれないので、外側の複合置換基に付ける
+                        let elem_locs = !locs.is_empty() && locs.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+                        if !locs.is_empty() && !s.prefixes.is_empty() && multi_position(&s.parent.kind) && !elem_locs {
                             continue;
                         }
                         out.push((
@@ -2559,6 +2567,38 @@ fn acyl_then_alkyl(s: &SubstAst) -> bool {
             && w[1].mult == 1
             && matches!((&w[0].body, &w[1].body), (PrefixBody::Subst(a), PrefixBody::Subst(b)) if acyl(a) && alkyl(b))
     })
+}
+
+/// アミンの平らな読みで、ヘテロ原子の基 (`methoxy`, `chloro`, `hydroxy`) か位置番号付きの環の基 (`pyrrolidin-2-yl`) の
+/// すぐ後にロカントのないアルキルが続くもの (`methoxyethylamine` = 2-methoxyethylamine, `pyrrolidin-2-ylmethyl-amine`
+/// = 1-(pyrrolidin-2-yl)methanamine: OPSIN・PubChem と同じ入れ子)。`ethylmethylamine`, `benzylmethylamine` は平ら。
+fn flat_hetero_alkyl_amine(s: &SubstAst) -> usize {
+    if !matches!(s.parent.kind, ParentKind::Amine) {
+        return 0;
+    }
+    // (`methoxy` は `methyl` + `oxy` の入れ子の読みもある)
+    let hetero = |x: &SubstAst| match &x.parent.kind {
+        ParentKind::Group(g) => x.suffixes.is_empty() && !g.names[0].ends_with("yl") && !g.names[0].ends_with("ylidene"),
+        k => x.prefixes.is_empty() && ring_kind(k) && x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "yl" && !x.suffixes[0].locants.is_empty(),
+    };
+    let alkyl = |x: &SubstAst| {
+        x.prefixes.is_empty()
+            && match &x.parent.kind {
+                ParentKind::Chain(_) => x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "yl" && x.suffixes[0].locants.is_empty(),
+                ParentKind::Group(g) => x.suffixes.is_empty() && matches!(g.names[0], "methyl" | "ethyl"),
+                _ => false,
+            }
+    };
+    s.prefixes
+        .windows(2)
+        .filter(|w| {
+            w[0].mult == 1
+                && w[1].mult == 1
+                && w[1].locants.is_empty()
+                && w[0].locants.is_empty()
+                && matches!((&w[0].body, &w[1].body), (PrefixBody::Subst(a), PrefixBody::Subst(b)) if hetero(a) && alkyl(b))
+        })
+        .count()
 }
 
 fn single_atom_parent(k: &ParentKind) -> bool {

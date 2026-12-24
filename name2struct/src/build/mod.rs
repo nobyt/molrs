@@ -4442,7 +4442,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // `1-fluoropropoxycyclohexane` (PubChem): 括弧のない入れ子の接頭語の前のロカントは
         // 内側の接頭語のものかもしれない。その中では末端に付ける規則を使わない
         let outer_omega = ctx.no_omega;
-        let maybe_inner = !pre.locants.is_empty() && sub_ast.span.end == pre.span.end;
+        // 元素記号のロカント (`N-hydroxyethylurea` の N) は内側の鎖のものではない
+        let elem_locs = pre.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+        let maybe_inner = !pre.locants.is_empty() && !elem_locs && sub_ast.span.end == pre.span.end;
         // `3-chloropropoxycyclobutane` (PubChem, OPSIN): 位置の区別のない環 (置換基 1 つのシクロアルカン) の
         // ロカントは意味がないので、内側の最初の接頭語のもの (3-chloropropoxy)
         let equivalent_ring = s.prefixes.len() == 1
