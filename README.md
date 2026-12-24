@@ -41,6 +41,8 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 - 結合長の基準はこのクレートの UFF 配座に合わせてある。実測や量子化学計算の座標での
   一致率は測っていない。
 
+大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
+
 ## テスト
 
 ```bash
