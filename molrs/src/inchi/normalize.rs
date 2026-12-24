@@ -195,6 +195,44 @@ fn is_deprotonatable(g: &MoleculeGraph, atom: usize) -> bool {
     true
 }
 
+/// `from` から二重結合で始まり、単・二重を交互に通って単結合で `to` に着く
+/// 最短の単純路 (結合 idx の列)。全部反転すると二重結合が `to` 側へ移る。
+fn alternating_path(
+    bonds: &[BondInfo],
+    kekule: &[f64],
+    from: usize,
+    to: usize,
+) -> Option<Vec<usize>> {
+    let mut paths = std::collections::VecDeque::from([(from, vec![from], Vec::new())]);
+    let mut budget = 10_000usize;
+    while let Some((at, atoms, path)) = paths.pop_front() {
+        budget = budget.checked_sub(1)?;
+        let want = if path.len() % 2 == 0 { 2.0 } else { 1.0 };
+        for (bi, b) in bonds.iter().enumerate() {
+            let next = match at {
+                x if x == b.begin_idx => b.end_idx,
+                x if x == b.end_idx => b.begin_idx,
+                _ => continue,
+            };
+            if kekule[bi] != want || atoms.contains(&next) {
+                continue;
+            }
+            let mut path: Vec<usize> = path.clone();
+            path.push(bi);
+            if next == to {
+                if want == 1.0 {
+                    return Some(path);
+                }
+                continue;
+            }
+            let mut atoms = atoms.clone();
+            atoms.push(next);
+            paths.push_back((next, atoms, path));
+        }
+    }
+    None
+}
+
 /// 重原子の連結成分 id (重原子 idx → 成分 id)。電荷の中性化は成分ごとに
 /// 行うため ([`neutralize`])、`inchi::number::connected_components` を待たずに
 /// ここで求める必要がある。
@@ -312,6 +350,7 @@ pub(crate) fn neutralize(
         }
     }
     let mut relay_debt = vec![0i32; n_heavy];
+    let mut relayed: Vec<(usize, usize)> = Vec::new();
 
     // 第 1 段 (I134): プロトン付き陽イオンからは、成分の正味電荷に関係なく
     // **必ず** H+ を外す (`ichi_bns.c` の `SimpleRemoveHplusNPO`)。その後の
@@ -355,6 +394,7 @@ pub(crate) fn neutralize(
             final_h[i] = h;
             new_charge[i] = (ch - rem) as i8;
             relay_debt[relay_donor[&i]] += rem;
+            relayed.push((i, relay_donor[&i]));
         } else {
             // 中性化不能 (四級 N・金属など)、または成分が既に正味中性
             final_h[i] = h;
@@ -518,6 +558,16 @@ pub(crate) fn neutralize(
         if b.begin_idx < n_heavy && b.end_idx < n_heavy {
             bonds.push(b.clone());
             kekule.push(g.kekule_bond_orders[bi]);
+        }
+    }
+    // リレーで消えた陽電荷の分だけ二重結合を動かす (I135)。`[N+]1=C(...)N` は
+    // `N1C(...)=N` になり、環内 N は飽和して互変異性の端点ではなくなる。
+    for &(cation, donor) in &relayed {
+        for bi in alternating_path(&bonds, &kekule, cation, donor).unwrap_or_default() {
+            kekule[bi] = 3.0 - kekule[bi];
+            if bonds[bi].bond_order != 1.5 {
+                bonds[bi].bond_order = kekule[bi];
+            }
         }
     }
     // H ノードを再付加。`crate::stereo::build_ctx` は「明示的に解析された原子
