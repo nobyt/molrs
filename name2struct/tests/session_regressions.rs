@@ -618,3 +618,10 @@ fn pubchem_bare_metal_parents() {
     same("Tetrathiocyanatocobalt", "[Co](SC#N)(SC#N)(SC#N)SC#N");
     same("copper(II) chloride", "[Cu+2].[Cl-].[Cl-]");
 }
+
+#[test]
+fn large_cyclo_fusion_prefix_and_carbothialdehyde() {
+    same("cyclodeca[b]pyridine", "N1=C2C(=CC=C1)C=CC=CC=CC=C2");
+    same("Cyclopropenecarbothialdehyde", "C1(=CC1)C=S");
+    same("1-Naphthyl isopentenyl ether", "C(CC(=C)C)OC1=CC=CC2=CC=CC=C12");
+}

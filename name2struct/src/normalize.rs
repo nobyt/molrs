@@ -1024,7 +1024,8 @@ fn class_word_case(n: Normalized) -> Normalized {
         if k > 0 && k + 1 == words.len() {
             let rep = match *w {
                 "HCl" => "hydrochloride",
-                "2HCl" => "dihydrochloride",
+                "2HCl" | "diHCl" | "2HCL" => "dihydrochloride",
+                "HCL" => "hydrochloride",
                 "HBr" => "hydrobromide",
                 _ => "",
             };
@@ -2014,6 +2015,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tetrathiocyanato", "tetrakis(thiocyanato)", false, false, ""),
         ("trithiocyanato", "tris(thiocyanato)", false, false, ""),
         ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
+        ("isopentenyl", "3-methylbut-3-en-1-yl", false, false, ""),
         ("pyrazyl", "pyrazinyl", false, false, ""),
         ("fiuoro", "fluoro", false, false, ""),
         ("perfluoris", "perfluorois", false, false, ""),

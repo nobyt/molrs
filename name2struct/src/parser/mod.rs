@@ -2122,7 +2122,7 @@ impl<'a> Parser<'a> {
                 out.push((FusionComp::Ring(benzene, vec![]), p + b.len()));
             }
         }
-        for (name, n) in [("cyclopropa", 3), ("cyclobuta", 4), ("cyclopenta", 5), ("cyclohepta", 7), ("cycloocta", 8)] {
+        for (name, n) in [("cyclopropa", 3), ("cyclobuta", 4), ("cyclopenta", 5), ("cyclohepta", 7), ("cycloocta", 8), ("cyclonona", 9), ("cyclodeca", 10), ("cycloundeca", 11), ("cyclododeca", 12), ("cyclotrideca", 13), ("cyclotetradeca", 14)] {
             if self.lx.at(p, name) {
                 out.push((FusionComp::Carbo(n), p + name.len()));
             }
