@@ -169,6 +169,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = phenylene_ester(n);
     n = olide_lactone(n);
     n = hyphenated_ester_alkyl(n);
+    n = thiobenzoic(n);
     n = ent_to_parent(n);
     n = ent_glue(n);
     n = dot_salt_suffix(n);
@@ -4634,6 +4635,33 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     let Some(c) = cut else { return n };
     let k = w0 + c;
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+/// `4-chlorothiobenzoic acid`, `S-phenyl p-nitrothiobenzoate`, `2-hydroxydithiobenzoic acid`: チオ安息香酸 (PubChem では
+/// S-酸 C(=O)SH、エステルは S-エステル)。`4-(chlorothio)benzoic acid` と読まない。アルキル・アリールの後
+/// (`4-phenylthiobenzoate` = 4-(phenylsulfanyl)benzoate) はそのまま
+fn thiobenzoic(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    for (from, to) in [
+        ("dithiobenzoic acid", "benzenecarbodithioic acid"),
+        ("dithiobenzoate", "benzenecarbodithioate"),
+        ("thiobenzoic acid", "benzenecarbothioic S-acid"),
+        ("thiobenzoate", "benzenecarbothioate"),
+    ] {
+        let Some(i) = lc.find(from) else { continue };
+        let e = i + from.len();
+        if lc.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        let before = lc[..i].trim_end_matches('-');
+        if before.ends_with("yl") || before.ends_with("di") || before.ends_with("tri") {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit(to, i), Piece::Src(e..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
 }
 
 thread_local! {

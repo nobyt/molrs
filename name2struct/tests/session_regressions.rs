@@ -1126,3 +1126,13 @@ fn hyphenated_ester_and_misc() {
     // 先頭の R/S が酸の側に立体中心を見つけられなければエステル全体に
     same("(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester", "Cc1ccc(cc1)S(=O)(=O)O[C@H]1CCNC1");
 }
+
+#[test]
+fn thiobenzoic_acid() {
+    // PubChem: チオ安息香酸は S-酸、S-エステル。`4-(chlorothio)benzoic acid` と読まない
+    same("4-nitrothiobenzoic acid", "OC(=S)c1ccc(cc1)[N+](=O)[O-]".replace("OC(=S)", "SC(=O)").as_str());
+    same("S-Phenyl p-nitrothiobenzoate", "O=C(Sc1ccccc1)c1ccc(cc1)[N+](=O)[O-]");
+    same("2-Hydroxydithiobenzoic acid", "SC(=S)c1ccccc1O");
+    // アリールの後は置換基 (phenylthio)
+    same("4-phenylthiobenzoic acid", "OC(=O)c1ccc(Sc2ccccc2)cc1");
+}
