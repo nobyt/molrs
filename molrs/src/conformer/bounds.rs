@@ -16,7 +16,6 @@ use crate::conformer::params::{
     ideal_angle_for, ideal_bond_length, perceive_hybridization, vdw_radius, Hybridization,
 };
 use crate::graph::MoleculeGraph;
-use crate::stereo::cip_ranks;
 
 /// 距離境界行列 (対称)。
 pub struct BoundsMatrix {
@@ -48,6 +47,22 @@ impl BoundsMatrix {
         self.lower[j * self.n + i] = lo;
         self.upper[i * self.n + j] = up;
         self.upper[j * self.n + i] = up;
+    }
+
+    /// 一部の原子だけの境界行列。
+    pub(crate) fn submatrix(&self, atoms: &[usize]) -> BoundsMatrix {
+        let pick = |m: &[f64]| {
+            atoms
+                .iter()
+                .flat_map(|&i| atoms.iter().map(move |&j| (i, j)))
+                .map(|(i, j)| m[i * self.n + j])
+                .collect()
+        };
+        BoundsMatrix {
+            n: atoms.len(),
+            lower: pick(&self.lower),
+            upper: pick(&self.upper),
+        }
     }
 
     /// 既存より狭い場合のみ更新する。
@@ -235,6 +250,8 @@ pub fn build_bounds(g: &MoleculeGraph) -> BoundsMatrix {
                 let r1 = bond_len(i, j, o_ij);
                 let r2 = bond_len(j, k, o_jk);
                 let (lo_ang, hi_ang) = match ring_interior(i, j, k) {
+                    // 5 配位以上 (PF5・SF6・金属): 90° も 180° もある
+                    _ if nbrs.len() > 4 => (65f64.to_radians(), std::f64::consts::PI),
                     Some(interior) => {
                         if bridged[j] {
                             // 橋かけ環: 橋頭 93° 等を実現可能に保つ広い範囲
@@ -385,14 +402,13 @@ pub fn build_bounds(g: &MoleculeGraph) -> BoundsMatrix {
     }
 
     // ---- 1-4 ----
-    // E/Z 指定二重結合の高位置換基 (CIP ランク最高の隣接) を特定
-    let n_kept = g.parser_to_graph.iter().flatten().count();
-    let has_stereo_bonds = g.bonds.iter().any(|b| b.stereo.is_some());
-    let ranks = if has_stereo_bonds {
-        cip_ranks(g)
-    } else {
-        Vec::new()
-    };
+    // E/Z 指定二重結合: (j, k) → (基準の置換基 i, l, 同じ側か)
+    let written: std::collections::HashMap<(usize, usize), (usize, usize, bool)> =
+        crate::stereo::written_stereo(g)
+            .bonds
+            .into_iter()
+            .map(|([i, j, k, l], cis)| ((j, k), (i, l, cis)))
+            .collect();
 
     for b in &g.bonds {
         let (j, k) = (b.begin_idx, b.end_idx);
@@ -435,30 +451,10 @@ pub fn build_bounds(g: &MoleculeGraph) -> BoundsMatrix {
                     theta_j,
                     theta_k,
                 );
-                match b.stereo {
-                    Some(ez) => {
-                        // E/Z の基準は両側の CIP 最高位置換基
-                        let hi_j = adj[j]
-                            .iter()
-                            .filter(|&&(x, _)| x != k && x < n_kept)
-                            .max_by_key(|&&(x, _)| ranks[x])
-                            .map(|&(x, _)| x);
-                        let hi_k = adj[k]
-                            .iter()
-                            .filter(|&&(x, _)| x != j && x < n_kept)
-                            .max_by_key(|&&(x, _)| ranks[x])
-                            .map(|&(x, _)| x);
-                        let (Some(hi_j), Some(hi_k)) = (hi_j, hi_k) else {
-                            bm.tighten(i, l, cis - 0.1, trans + 0.1);
-                            continue;
-                        };
-                        // (i,l) が高位対と同側か
-                        let same_as_reference = (i == hi_j) == (l == hi_k);
-                        let want_cis = match ez {
-                            'Z' => same_as_reference,
-                            _ => !same_as_reference, // 'E'
-                        };
-                        if want_cis {
+                match written.get(&(j, k)) {
+                    Some(&(ref_i, ref_l, ref_cis)) => {
+                        // (i,l) が基準の対と同じ関係か
+                        if ((i == ref_i) == (l == ref_l)) == ref_cis {
                             bm.tighten(i, l, cis - 0.05, cis + 0.05);
                         } else {
                             bm.tighten(i, l, trans - 0.05, trans + 0.05);

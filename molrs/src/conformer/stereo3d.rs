@@ -1,8 +1,8 @@
 //! 立体化学の 3D 拘束と検証 (RUST_3D_PLAN.md C6)。
 //!
-//! - キラル体積拘束: CIP タグ付き原子について、近傍を CIP ランク降順
-//!   (明示 H は最下位) に並べた 4 点の符号付き体積
-//!   V = (p1−p4)·((p2−p4)×(p3−p4)) の符号を固定する。R → V < 0, S → V > 0
+//! - キラル体積拘束: `@`/`@@` の付いた原子の 4 近傍の符号付き体積
+//!   V = (p1−p4)·((p2−p4)×(p3−p4)) の符号を [`crate::stereo::written_stereo`] の
+//!   向きに固定する。検証では近傍を CIP ランク降順に並べ、R → V < 0, S → V > 0
 //!   (正四面体配置での解析値と一致することをテストで固定)。
 //! - 平面項: sp2 中心 (3 配位) の [n1, n2, n3, 中心] 体積 → 0。
 //!   面外変位は距離に二次でしか効かないため、芳香環の平面性はこの項が担保する。
@@ -53,18 +53,14 @@ fn chiral_quads(g: &MoleculeGraph, ranks: &[usize]) -> Vec<(usize, [usize; 4], c
 
 /// 体積拘束一式を作る (キラル + 平面)。
 pub(crate) fn build_volume_constraints(g: &MoleculeGraph) -> Vec<VolumeConstraint> {
-    let ranks = extended_ranks(g);
     let hyb = perceive_hybridization(g);
     let mut out = Vec::new();
 
     // キラル体積 (典型値 |V| ≈ 3〜10 Å³)
-    for (_, quad, tag) in chiral_quads(g, &ranks) {
-        let (lower, upper) = match tag {
-            'R' => (-30.0, -0.5),
-            _ => (0.5, 30.0), // 'S'
-        };
+    for (_, atoms, positive) in crate::stereo::written_stereo(g).centers {
+        let (lower, upper) = if positive { (0.5, 30.0) } else { (-30.0, -0.5) };
         out.push(VolumeConstraint {
-            atoms: quad,
+            atoms,
             lower,
             upper,
             weight: 3.0,
@@ -113,10 +109,11 @@ pub(crate) fn build_volume_constraints(g: &MoleculeGraph) -> Vec<VolumeConstrain
 
     // 非芳香族二重結合の置換基クアッド (ねじれ防止)
     for b in &g.bonds {
-        if b.bond_order != 2.0 {
+        let (j, k) = (b.begin_idx, b.end_idx);
+        // N=P(R)3 や Ru=C のように片側が四面体なら、平面には置けない
+        if b.bond_order != 2.0 || [j, k].iter().any(|&a| hyb[a] != Hybridization::Sp2) {
             continue;
         }
-        let (j, k) = (b.begin_idx, b.end_idx);
         for &i in &g.adjacency[j] {
             if i == k {
                 continue;
@@ -211,6 +208,32 @@ pub(crate) fn verify_bond_stereo(g: &MoleculeGraph, coords: &[Vec3]) -> Vec<(usi
         out.push((ei, code));
     }
     out
+}
+
+/// SMILES に書かれた立体と、そこから決まる R/S・E/Z を座標が全て満たすか。
+pub(crate) fn stereo_ok(g: &MoleculeGraph, coords: &[Vec3]) -> bool {
+    let written = crate::stereo::written_stereo(g);
+    let same_side = |[i, j, k, l]: [usize; 4]| {
+        let Some(axis) = (coords[k] - coords[j]).normalized() else {
+            return 0.0;
+        };
+        let off = |w: Vec3| w - axis * w.dot(axis);
+        off(coords[i] - coords[j]).dot(off(coords[l] - coords[k]))
+    };
+    written
+        .centers
+        .iter()
+        .all(|(_, q, positive)| (signed_volume(coords, q) > 0.0) == *positive)
+        && written
+            .bonds
+            .iter()
+            .all(|&(q, cis)| (same_side(q) > 0.0) == cis)
+        && verify_atom_stereo(g, coords)
+            .iter()
+            .all(|&(idx, code)| g.atoms[idx].chiral_tag == Some(code))
+        && verify_bond_stereo(g, coords)
+            .iter()
+            .all(|&(ei, code)| g.bonds[ei].stereo == Some(code))
 }
 
 #[cfg(test)]

@@ -652,6 +652,91 @@ pub(crate) fn stereo_reference(g: &MoleculeGraph) -> StereoReference {
     }
 }
 
+/// SMILES に書かれた立体を、CIP 順位を介さず原子 idx だけで表したもの。
+///
+/// 付加 H や孤立電子対を含む中心、CIP で同順位の中心 (1,4-二置換シクロヘキサン)、
+/// `[H]/N=C(...)` のように H を基準にした二重結合も落とさない。
+#[derive(Debug, Clone, Default)]
+pub struct WrittenStereo {
+    /// (中心, 4 点, 向き)。4 点の符号付き体積 (p1−p4)·((p2−p4)×(p3−p4)) が
+    /// 正なら `true`。3 配位の中心では第 4 点が中心自身。
+    pub centers: Vec<(usize, [usize; 4], bool)>,
+    /// (i, j, k, l) は i−j=k−l。i と l が同じ側なら `true`。
+    pub bonds: Vec<([usize; 4], bool)>,
+}
+
+/// SMILES の `@` と `/` `\` をグラフの原子 idx に対する向きとして読む。
+pub fn written_stereo(g: &MoleculeGraph) -> WrittenStereo {
+    let mut out = WrittenStereo::default();
+    let ctx = build_ctx(g);
+    let the_h = |a: usize| {
+        let mut hs = g.adjacency[a].iter().copied().filter(|&x| x >= ctx.n);
+        match (hs.next(), hs.next()) {
+            (Some(h), None) => Some(h),
+            _ => None,
+        }
+    };
+    let mut tags: Vec<(usize, Chirality)> = adjusted_chiral_tags(g, &ctx).into_iter().collect();
+    tags.sort_unstable_by_key(|t| t.0);
+    for (c, tag) in tags {
+        let kept: Vec<usize> = g.adjacency[c]
+            .iter()
+            .copied()
+            .filter(|&x| x < ctx.n)
+            .collect();
+        let ccw = tag == Chirality::Anticlockwise;
+        match kept[..] {
+            [a, b, x, y] if g.adjacency[c].len() == 4 => out.centers.push((c, [y, x, b, a], ccw)),
+            [a, b, x] => match g.adjacency[c].len() {
+                3 => out.centers.push((c, [x, b, a, c], !ccw)),
+                4 => {
+                    let h = the_h(c).expect("one H");
+                    out.centers.push((c, [x, b, a, h], !ccw));
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    // 原子から見て上側 (`/` で出ていく) の置換基か: 原子 → (置換基, 上か)
+    let mut side: HashMap<usize, (usize, bool)> = HashMap::new();
+    for b in &g.parsed.bonds {
+        let up = match b.kind {
+            BondKind::Up => true,
+            BondKind::Down => false,
+            _ => continue,
+        };
+        let map = |p: usize, other: usize| {
+            g.parser_to_graph[p].or_else(|| g.parser_to_graph[other].and_then(the_h))
+        };
+        let (Some(x), Some(y)) = (map(b.a, b.b), map(b.b, b.a)) else {
+            continue;
+        };
+        side.entry(x).or_insert((y, up));
+        side.entry(y).or_insert((x, !up));
+    }
+    for (ei, b) in g.bonds.iter().enumerate() {
+        if b.bond_order != 2.0
+            || ctx
+                .min_bond_ring
+                .get(ei)
+                .copied()
+                .flatten()
+                .is_some_and(|s| s < 8)
+        {
+            continue;
+        }
+        let (j, k) = (b.begin_idx, b.end_idx);
+        if let (Some(&(i, u)), Some(&(l, v))) = (side.get(&j), side.get(&k)) {
+            if i != k && l != j && i != l {
+                out.bonds.push(([i, j, k, l], u == v));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use crate::graph::build_molecule_graph;
@@ -689,10 +774,18 @@ mod tests {
     fn explicit_hydrogen_neighbor_keeps_chirality() {
         let inchi = |s: &str| crate::inchi::inchi_of(s).unwrap();
         let base = inchi("N[C@H](C)O");
-        for same in ["N[C@]([H])(C)O", "N[C@](C)(O)[H]", "N[C@@](C)([H])O", "[H][C@](N)(O)C"] {
+        for same in [
+            "N[C@]([H])(C)O",
+            "N[C@](C)(O)[H]",
+            "N[C@@](C)([H])O",
+            "[H][C@](N)(O)C",
+        ] {
             assert_eq!(inchi(same), base, "{same}");
         }
-        assert_eq!(inchi("O1C[C@]1(C)[H]"), "InChI=1S/C3H6O/c1-3-2-4-3/h3H,2H2,1H3/t3-/m1/s1");
+        assert_eq!(
+            inchi("O1C[C@]1(C)[H]"),
+            "InChI=1S/C3H6O/c1-3-2-4-3/h3H,2H2,1H3/t3-/m1/s1"
+        );
     }
 
     #[test]
