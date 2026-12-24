@@ -3005,6 +3005,8 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenyl")));
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
         || amino_bracket
+        // `methylphenylcarbinol` = 1-phenylethanol: carbinol の前の基は全部その炭素に
+        || matches!(s.parent.kind, ParentKind::Ring(d) if d.name == "carbinol") && s.prefixes.iter().all(|p| p.locants.is_empty())
         // (`2-ethylhexyldichlorosilane`: 単核の母体に 1 以外の番号はないので、番号付きの接頭語は入れ子に)
         // (`diphenylmethylsilyl`: silyl の 3 つの位置が埋まる)
         // (`chlorohexylmethylsilyl` は (6-chlorohexyl)methylsilyl: 炭化水素の基だけのとき)

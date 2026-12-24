@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 10539;
+const MIN_OK: usize = 10541;
 /// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物)、
 /// `...thiopheno[2,3-d]pyrimi din-4-ol` (参照は別の位置の置換基)、
 /// `1,4-Dihydroinden-7a-ylium-4-ide` (参照はアレンを含む) など。

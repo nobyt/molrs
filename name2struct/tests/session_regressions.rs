@@ -565,3 +565,13 @@ fn ic_ous_metals_sec_alkyl_nitronium_thioglycolate() {
     same("nitronium tetrafluoroborate", "O=[N+]=O.F[B-](F)(F)F");
     same("thioglycolic acid", "C(C(=O)O)S");
 }
+
+#[test]
+fn oxoanions_and_carbinol() {
+    same("sodium chlorite", "[Na+].[O-]Cl=O");
+    same("Perbromate", "[O-]Br(=O)(=O)=O");
+    same("sodium metabisulfite", "[Na+].[Na+].[O-]S(=O)S(=O)(=O)[O-]");
+    same("sodium arsenate", "[Na+].[Na+].[Na+].[O-][As](=O)([O-])[O-]");
+    same("methylphenylcarbinol", "CC(O)C1=CC=CC=C1");
+    same("triphenylcarbinol", "OC(C1=CC=CC=C1)(C1=CC=CC=C1)C1=CC=CC=C1");
+}

@@ -2483,7 +2483,7 @@ fn acyl_then_alkyl(s: &SubstAst) -> bool {
 fn single_atom_parent(k: &ParentKind) -> bool {
     match k {
         ParentKind::Amine => true,
-        ParentKind::Ring(def) => def.labels == "-",
+        ParentKind::Ring(def) => def.labels == "-" || def.name == "carbinol",
         // `dimethylcyclohexylsilyl chloride`: silyl, stannyl などの単核の基
         ParentKind::Group(g) => matches!(g.smiles, "[SiH3]" | "[SnH3]" | "[GeH3]" | "[PbH3]"),
         _ => false,
