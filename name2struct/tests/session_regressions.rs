@@ -1071,3 +1071,11 @@ fn olide_lactone() {
     same("butan-4-olide", "O=C1CCCO1");
     same("pimara-7,15-dien-19,6-olide", "C=C[C@@]1(CC[C@H]2C(C1)=CC1[C@@H]3[C@@]2(CCC[C@]3(C)C(O1)=O)C)C");
 }
+
+#[test]
+fn sesquiterpene_parents() {
+    // β-オイデスモール、デオキシニバレノール (3α,7α)、エレモフィロン
+    same("eudesm-4(15)-en-11-ol", "C[C@]12CCCC(=C)[C@@H]1C[C@@H](CC2)C(C)(C)O");
+    same("3alpha,7alpha,15-trihydroxy-12,13-epoxytrichothec-9-en-8-one", "CC1=C[C@@H]2[C@]([C@@H](C1=O)O)([C@]3(C[C@H]([C@H]([C@@]34CO4)O2)O)C)CO");
+    same("eremophila-1(10),11-dien-9-one", "C[C@H]1CCC=C2[C@@]1(C[C@@H](CC2=O)C(=C)C)C");
+}

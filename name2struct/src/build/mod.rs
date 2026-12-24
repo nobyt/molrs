@@ -5264,7 +5264,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 12] = [
+const FACE_SYSTEMS: [FaceSystem; 14] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5372,6 +5372,24 @@ const FACE_SYSTEMS: [FaceSystem; 12] = [
         ref_atom: "10",
         ref_up: Some("15"),
         ref_down: Some("9"),
+    },
+    // オイデスマン (C10 の C14 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("10", "14"), ("7", "11"), ("4", "15")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("14"),
+        ref_down: Some("9"),
+    },
+    // トリコテカン
+    FaceSystem {
+        rings: &[&["6", "7", "8", "9", "10", "11"], &["2", "1", "11", "6", "5", "12"], &["2", "3", "4", "5", "12"]],
+        bonds: &[("5", "14"), ("6", "15"), ("12", "13"), ("9", "16")],
+        nitrogens: &[],
+        ref_atom: "6",
+        ref_up: Some("15"),
+        ref_down: Some("7"),
     },
 ];
 
