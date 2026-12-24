@@ -19,3 +19,16 @@ cargo test                             # 全ゲート (rdkit_compat 7453 分子 
 cargo test --release --test conformer_gate  # 3D 性質ゲート (release のみ)
 cargo clippy --all-targets -- -D warnings
 ```
+
+## 位相指数
+
+`molrs::topology` は 1570 個の位相指数 (Wiener, Zagreb, Randić, Balaban J, Hosoya Z,
+Kier-Hall χ/κ, Szeged, Kirchhoff, 情報量, 行列スペクトル, 自己相関, E-state, ETA など 11 族)
+を計算する。定義の規約と、mordred / RDKit との意図的な相違点はモジュールの rustdoc を参照。
+
+```bash
+cargo run --release --example topological_indices -- 'CC(C)C'   # JSON Lines で出力
+cargo test --release --test topological_gate                    # mordred / RDKit / 参照実装との照合
+```
+
+フィクスチャ `corpus/topological_indices.jsonl.gz` は `tools/topological_oracle.py` で採取する。

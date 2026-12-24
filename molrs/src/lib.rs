@@ -24,6 +24,7 @@ pub mod smarts;
 pub mod smiles;
 mod stereo;
 pub mod substructure;
+pub mod topology;
 
 /// molrs 全体のエラー型。
 #[derive(Debug, Clone, PartialEq, Eq)]
