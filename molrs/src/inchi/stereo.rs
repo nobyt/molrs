@@ -43,6 +43,13 @@ fn ez_neighbors(g: &MoleculeGraph, end: usize, other: usize, iso: Option<&Isotop
     }
 }
 
+/// 二重結合の炭素端 `end` の置換基が (H を含めて) 1 個だけか。金属を切り離した
+/// ビニルスズ `C=C(C)[Sn]` などで起こり、構成が書かれていても向きは決まらない。
+/// N は孤立電子対が 2 つ目の置換基になるので含めない。
+fn lone_substituent(g: &MoleculeGraph, end: usize, other: usize) -> bool {
+    g.atoms[end].symbol != "N" && g.adjacency[end].iter().filter(|&&x| x != other).count() == 1
+}
+
 /// 定義済み二重結合立体 (`/b` の `?` を含まない部分) を `(hi, lo, parity)` で返す。
 /// `double_bond_layer` と [`is_achiral`] (鏡像自己同型探索で E/Z 保存を検証する
 /// ために使う) の両方から呼ぶ共通ロジック。
@@ -75,6 +82,10 @@ fn defined_double_bonds(
         if na.is_empty() || nc.is_empty() {
             continue;
         }
+        // 向きの決まらない端は未定義 (`double_bond_entries` が `?` として加える)
+        if lone_substituent(g, a, c) || lone_substituent(g, c, a) {
+            continue;
+        }
         // CIP 最高隣接 (molrs の E/Z の基準)
         let cip_hi = |ns: &[usize]| *ns.iter().max_by_key(|&&x| ranks[x]).unwrap();
         // 正準番号最高隣接 (InChI の基準)
@@ -92,7 +103,31 @@ fn defined_double_bonds(
     entries
 }
 
-/// 定義済みと、定義済みが 1 つでもあるときは未定義 (`?`) 候補の二重結合。
+/// 結合 `a-c` が 7 員以下の環に入るか (結合を除いた最短経路が 6 本以下)。
+fn in_small_ring(g: &MoleculeGraph, a: usize, c: usize) -> bool {
+    let mut seen = HashSet::from([a]);
+    let mut front = vec![a];
+    for step in 0..6 {
+        let mut next = Vec::new();
+        for &x in &front {
+            for &y in &g.adjacency[x] {
+                if step == 0 && y == c {
+                    continue;
+                }
+                if y == c {
+                    return true;
+                }
+                if seen.insert(y) {
+                    next.push(y);
+                }
+            }
+        }
+        front = next;
+    }
+    false
+}
+
+/// 定義済みと未定義 (`?`) 候補の二重結合。
 /// 候補が本当に立体源性かは [`StereoGraph::prune_nonstereo`] が決める。
 fn double_bond_entries(
     g: &MoleculeGraph,
@@ -103,71 +138,60 @@ fn double_bond_entries(
 ) -> Vec<(usize, usize, char)> {
     let mut entries = defined_double_bonds(g, comp, reference, stereo_bonds, iso);
 
-    // 未定義の立体源性二重結合 (`?`): 定義済みの立体二重結合が 1 つでも
-    // ある場合のみ、立体源性だが SMILES で構成が指定されていない二重結合
-    // (代表例: イミン/ヒドラゾンの C=N) を `hi-lo?` として併記する
-    // (実 InChI/RDKit の挙動。未定義のみの分子では /b 層自体が省略される)。
-    if !entries.is_empty() {
-        let listed: std::collections::HashSet<(usize, usize)> =
-            entries.iter().map(|&(hi, lo, _)| (hi, lo)).collect();
-        for (bi, b) in g.bonds.iter().enumerate() {
-            if g.kekule_bond_orders[bi] != 2.0 {
-                continue;
+    // 未定義の立体源性二重結合 (代表例: イミン/ヒドラゾンの C=N) を `hi-lo?` の
+    // 候補として加える。定義済みが 1 つもなければ [`stereo_layers`] が後で捨てる。
+    let listed: std::collections::HashSet<(usize, usize)> =
+        entries.iter().map(|&(hi, lo, _)| (hi, lo)).collect();
+    for b in &g.bonds {
+        let (a, c) = (b.begin_idx, b.end_idx);
+        // `stereo_bonds` は二重結合のほか、大環 (シクロオクタテトラエン・
+        // ポルフィリン) の交替結合も含む。後者は単結合の側も候補になる。
+        if !stereo_bonds.contains(&(a.min(c), a.max(c))) {
+            continue;
+        }
+        // 小環内二重結合は対象外 (8 員未満は幾何学的に E/Z を持てない)。
+        // 8 員以上の大環 (マクロ環) は実 InChI も E/Z を認識するため除外
+        // しない。
+        if in_small_ring(g, a, c) {
+            continue;
+        }
+        if comp.num.get(a).copied().unwrap_or(0) == 0
+            || comp.num.get(c).copied().unwrap_or(0) == 0
+        {
+            continue;
+        }
+        // 両端がそれぞれ立体源性 (2 つの置換基 — H・孤立電子対を含む —
+        // が互いに異なる) であること。
+        let end_stereogenic = |end: usize, other: usize| -> bool {
+            if lone_substituent(g, end, other) {
+                return true;
             }
-            let (a, c) = (b.begin_idx, b.end_idx);
-            if g.atoms[a].is_aromatic || g.atoms[c].is_aromatic {
-                continue;
-            }
-            if !stereo_bonds.contains(&(a.min(c), a.max(c))) {
-                continue;
-            }
-            // 小環内二重結合は対象外 (8 員未満は幾何学的に E/Z を持てない)。
-            // 8 員以上の大環 (マクロ環) は実 InChI も E/Z を認識するため除外
-            // しない。
-            let smallest_ring_size = g
-                .ring_atom_sets
+            let sym = g.atoms[end].symbol.as_str();
+            let heavy = ez_neighbors(g, end, other, None);
+            let n_h = g.adjacency[end]
                 .iter()
-                .filter(|ring| ring.contains(&a) && ring.contains(&c))
-                .map(|ring| ring.len())
-                .min();
-            if smallest_ring_size.is_some_and(|n| n < 8) {
-                continue;
+                .filter(|&&x| g.atoms[x].symbol == "H")
+                .count();
+            match (sym, heavy.len()) {
+                // C: 置換基 2 個が等価かは自己同型で判定する (I129)。
+                // =CH2 (H 2 個) は非立体源性。
+                ("C", 2) => true,
+                ("C", 1) => n_h == 1,
+                ("C", 0) => ez_neighbors(g, end, other, iso).len() == 1,
+                // N: 孤立電子対が 2 つ目の置換基となるため、置換基
+                // (重原子または H) が 1 個なら常に立体源性。
+                ("N", 1) => n_h == 0,
+                ("N", 0) => n_h == 1,
+                _ => false,
             }
-            if comp.num.get(a).copied().unwrap_or(0) == 0
-                || comp.num.get(c).copied().unwrap_or(0) == 0
-            {
-                continue;
-            }
-            // 両端がそれぞれ立体源性 (2 つの置換基 — H・孤立電子対を含む —
-            // が互いに異なる) であること。
-            let end_stereogenic = |end: usize, other: usize| -> bool {
-                let sym = g.atoms[end].symbol.as_str();
-                let heavy = ez_neighbors(g, end, other, None);
-                let n_h = g.adjacency[end]
-                    .iter()
-                    .filter(|&&x| g.atoms[x].symbol == "H")
-                    .count();
-                match (sym, heavy.len()) {
-                    // C: 置換基 2 個が等価かは自己同型で判定する (I129)。
-                    // =CH2 (H 2 個) は非立体源性。
-                    ("C", 2) => true,
-                    ("C", 1) => n_h == 1,
-                    ("C", 0) => ez_neighbors(g, end, other, iso).len() == 1,
-                    // N: 孤立電子対が 2 つ目の置換基となるため、置換基
-                    // (重原子または H) が 1 個なら常に立体源性。
-                    ("N", 1) => n_h == 0,
-                    ("N", 0) => n_h == 1,
-                    _ => false,
-                }
-            };
-            if !end_stereogenic(a, c) || !end_stereogenic(c, a) {
-                continue;
-            }
-            let (ca, cc) = (canon_of(comp, a), canon_of(comp, c));
-            let (hi, lo) = (ca.max(cc), ca.min(cc));
-            if !listed.contains(&(hi, lo)) {
-                entries.push((hi, lo, '?'));
-            }
+        };
+        if !end_stereogenic(a, c) || !end_stereogenic(c, a) {
+            continue;
+        }
+        let (ca, cc) = (canon_of(comp, a), canon_of(comp, c));
+        let (hi, lo) = (ca.max(cc), ca.min(cc));
+        if !listed.contains(&(hi, lo)) {
+            entries.push((hi, lo, '?'));
         }
     }
 
@@ -444,19 +468,17 @@ pub(crate) fn stereo_layers(
     }
     // 未定義の中心は、定義済みの中心が 1 つでもある場合のみ併記する (I30)。
     // `CC(CN)O` の実 InChI に `/t3?` は付かない。二重結合も同じ規則。
-    let drop_all_undefined = |elements: &mut Vec<Element>| {
-        for bond in [false, true] {
-            let kind = |e: &Element| matches!(e.site, Site::Bond(..)) == bond;
-            if !elements.iter().any(|e| kind(e) && e.parity != UNDEF) {
-                elements.retain(|e| !kind(e));
-            }
-        }
-    };
-    drop_all_undefined(&mut elements);
+    // 未定義どうしが互いを支えることがある (4-メチルシクロヘキシリデンの環の
+    // 二重結合と 4 位) ので、立体源性の判定を済ませてから捨てる。
     let label = |orig: usize| iso.map_or(0, |i| i.kind[orig]);
-    if !elements.is_empty() {
+    if elements.iter().any(|e| e.parity != UNDEF) {
         StereoGraph::new(g, comp, tgroup, label).prune_nonstereo(&mut elements);
-        drop_all_undefined(&mut elements);
+    }
+    for bond in [false, true] {
+        let kind = |e: &Element| matches!(e.site, Site::Bond(..)) == bond;
+        if !elements.iter().any(|e| kind(e) && e.parity != UNDEF) {
+            elements.retain(|e| !kind(e));
+        }
     }
     // 番号の付け替えは同位体を区別しない自己同型で行い、まず同位体の付いた
     // 番号を最小にする。

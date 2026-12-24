@@ -69,14 +69,9 @@ impl StereoGraph {
         for c in 1..=n {
             let orig = comp.inv[c - 1];
             let a = &g.atoms[orig];
-            // 群の中の負電荷は番号付けと同じく無視する (カルボキシラート)
-            let charge = if tgroup[orig] && a.formal_charge < 0 {
-                0
-            } else {
-                a.formal_charge
-            };
+            // 電荷は区別に使わない (アリルアニオン `C-C=C-[CH-]-C` の両端は対等)
             keys[c] = format!(
-                "{}|{charge}|{}|{}|{}",
+                "{}|{}|{}|{}",
                 a.symbol,
                 comp.fixed_h[c],
                 tgroup[orig],

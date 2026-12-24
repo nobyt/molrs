@@ -244,6 +244,9 @@ fn electron_contribution(atoms: &[AromAtom<'_>], bonds: &[AromBond], i: usize) -
     }
 }
 
+/// 縮合環として合算する環の大きさの上限 (RDKit の `maxFusedAromaticRingSize`)。
+const MAX_FUSED_RING_SIZE: usize = 24;
+
 /// 芳香族認識。返り値: (原子ごとの芳香族フラグ, 結合ごとの芳香族フラグ)。
 /// `rings` は SSSR (原子列)。
 pub(crate) fn perceive_aromaticity(
@@ -345,16 +348,21 @@ pub(crate) fn perceive_aromaticity(
     // - ペア (2 環) のみ試す。3 環以上のユニオンは行わない
     //   (ペリミジンのアミジン環がナフタレン全体と合算されて 14 電子で
     //    合格してしまうのを防ぐ。アズレン・インドリジンはペアで足りる)
+    // - 縮合とみなすのは結合をちょうど 1 本共有する環どうし。大環に架橋した
+    //   ピロール (N を挟む 2 本を共有) は大環と合算しない。NH が 4 つの
+    //   ポルフィリン (大環 20 電子) の大環はこのため芳香族にならない
     // - 合格したユニオンは原子と周縁結合 (ちょうど 1 つのメンバー環に属する
     //   結合) をマークする。共有結合は単結合のまま (アズレンの縮合結合)
     if nr >= 2 {
         for i in 0..nr {
             for j in i + 1..nr {
-                let shares_bond = ring_infos[i]
+                let shared = ring_infos[i]
                     .bond_set
                     .iter()
-                    .any(|b| ring_infos[j].bond_set.contains(b));
-                if !shares_bond {
+                    .filter(|b| ring_infos[j].bond_set.contains(b))
+                    .count();
+                let size = ring_infos[i].bond_set.len().max(ring_infos[j].bond_set.len());
+                if shared != 1 || size > MAX_FUSED_RING_SIZE {
                     continue;
                 }
                 let mut atom_set: Vec<usize> = ring_infos[i]
