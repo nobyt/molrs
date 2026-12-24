@@ -1044,3 +1044,11 @@ fn hydrazinyl_ez_locant() {
     same("2-[(2E)-2-butylidenehydrazino]acetamide", "NC(=O)CN/N=C/CCC");
     same("2-[(2E)-2-(1,2-dimethylbutylidene)hydrazino]acetamide", "NC(=O)CN/N=C(\\C)C(C)CC");
 }
+
+#[test]
+fn ergostane_c24_and_sterols() {
+    // ergostane は 24S (PubChem の母体)。エルゴステロールの 24R は 22-ene で CIP が変わるだけ
+    same("Ergostane", "C[C@H](CC[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C");
+    same("ergosterol", "C[C@H](/C=C/[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("campesterol", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+}

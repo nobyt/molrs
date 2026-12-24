@@ -503,7 +503,7 @@ pub static RINGS: &[RingDef] = &[
     // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)
     steroid("lanostane", "lanostan", "lanost", "C[C@H](CCCC(C)C)[C@H]1CC[C@]2(C)[C@@]1(CC[C@H]3[C@H]2CC[C@@H]4[C@@]3(CCCC4(C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 30 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18"),
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
-    steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),
     // ---- ヌクレオシド (β-D-リボフラノシド。糖の立体は空間配置で固定) ----
     RingDef { allow_suffix: false, ..r("uridine", "uridin", "C1=CN(C(=O)NC1=O)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", URIDINE, sets::NOT_PIN) },

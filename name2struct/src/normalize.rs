@@ -6202,6 +6202,13 @@ fn glued_locants(n: Normalized) -> Normalized {
 /// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
 const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    // ステロール
+    ("brassicasterol", "(22E)-ergosta-5,22-dien-3beta-ol"),
+    ("campesterol", "(24R)-ergost-5-en-3beta-ol"),
+    ("ergosterol", "(22E)-ergosta-5,7,22-trien-3beta-ol"),
+    ("stigmasterol", "(22E)-stigmasta-5,22-dien-3beta-ol"),
+    ("beta-sitosterol", "stigmast-5-en-3beta-ol"),
+    ("sitosterol", "stigmast-5-en-3beta-ol"),
     // 五環性トリテルペン
     ("oleanolic acid", "3beta-hydroxyolean-12-en-28-oic acid"),
     ("ursolic acid", "3beta-hydroxyurs-12-en-28-oic acid"),
