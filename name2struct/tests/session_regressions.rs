@@ -1569,3 +1569,11 @@ fn hydroxamic_acids_and_alcohol_ethers() {
     same("benzyl alcohol methyl ether", "COCc1ccccc1");
     same("Gossypetin 3,7,8,3',4'-pentamethyl ether", "COc1ccc(-c2oc3c(OC)c(OC)cc(O)c3c(=O)c2OC)cc1OC");
 }
+
+#[test]
+fn glued_sulfonic_acid_and_organotin_diacetates() {
+    same("1,5-Naphthalenedisulfonicacid, 3-isothiocyanato-", "O=S(=O)(O)c1cc(N=C=S)cc2c(S(=O)(=O)O)cccc12");
+    // 単数の `tributyltin acetate` と同じく共有結合 (中性の酢酸を別成分にしない)
+    same("dibutyltin diacetate", "CCCC[Sn](CCCC)(OC(C)=O)OC(C)=O");
+    same("Lead, dipentyl-, diacetate", "CCCCC[Pb](CCCCC)(OC(C)=O)OC(C)=O");
+}

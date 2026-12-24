@@ -1514,9 +1514,12 @@ fn metal_parent_halide(n: Normalized) -> Normalized {
             "iodide" => "iodo",
             "fluoride" => "fluoro",
             "acetate" => "(acetyloxy)",
+            // `dibutyltin diacetate`, `Lead, dipentyl-, diacetate` (単数の acetate と同じく共有結合)
+            "diacetate" => "bis(acetyloxy)",
+            "triacetate" => "tris(acetyloxy)",
             _ => return n,
         };
-        if cls != "chloride" && cls != "bromide" && cls != "iodide" && *m != "tin" && cls != "acetate" {
+        if cls != "chloride" && cls != "bromide" && cls != "iodide" && *m != "tin" && !cls.ends_with("acetate") {
             return n;
         }
         let rest = w.len() + 1 + cls.len();
@@ -2439,6 +2442,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("propiononitrile", "propionitrile", false, false, ""),
         // `imidazole-2-carboxylicacid` (空白の抜け)
         ("carboxylicacid", "carboxylic acid", false, false, ""),
+    ("sulfonicacid", "sulfonic acid", false, false, ""),
+    ("phosphonicacid", "phosphonic acid", false, false, ""),
+    ("sulfinicacid", "sulfinic acid", false, false, ""),
         ("bipyrid-", "bipyridin-", false, false, ""),
         ("spirobiindane", "spirobi[indane]", false, false, ""),
         ("-tertiary-butyl", "-tert-butyl", false, false, ""),
