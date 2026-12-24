@@ -2287,6 +2287,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzo[d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]azolin", "indolin", false, false, ""),
+        // CAS/慣用のピリリウム陽イオン: `1-Benzopyrylium, 2-phenyl-` (= chromenylium, O+ が 1 位), `flavylium`,
+        // `xanthylium` (9 位の炭素陽イオン = 10 位の oxonium の共鳴形)
+        ("1-benzopyrylium", "chromenylium", false, false, ""),
+        ("2-benzopyrylium", "isochromenylium", false, false, ""),
+        ("benzopyrylium", "chromenylium", false, false, ""),
+        ("flavylium", "2-phenylchromenylium", false, false, ""),
+        ("xanthylium", "xanthen-10-ium", false, false, ""),
         // CAS の古い丸括弧 `(1)benzothieno(2,3-d)pyrimidine`
         ("(1)benzo", "[1]benzo", true, false, ""),
         ("(2)benzo", "[2]benzo", true, false, ""),
@@ -2786,6 +2793,16 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
             }
             if head && !at_word_start {
                 continue;
+            }
+            // `dibenzo[c,h]xanthylium`: 縮合名の xanthylium は 10 位が O ではない
+            if from == "xanthylium" && matches!(prev, Some(']' | ')')) {
+                let close = if prev == Some(']') { '[' } else { '(' };
+                if let Some(o) = lo[..i - 1].rfind(close) {
+                    let inner = &lo[o + 1..i - 1];
+                    if inner.len() <= 24 && !inner.contains("yl") && !inner.contains('(') {
+                        continue;
+                    }
+                }
             }
             if !not_after.is_empty() && lo[i + from.len()..].starts_with(not_after) {
                 continue;

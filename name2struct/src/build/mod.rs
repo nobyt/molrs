@@ -1842,6 +1842,25 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             f.find_label(x).filter(|&a| f.atoms[a].elem == "C")
         })
         .or_else(|| {
+            // `N'1,N'2-...ethanediimidamide` (`1-N',2-N'-`): 主鎖の k 位の炭素に付いた接尾語の N のうちプライムの付いた方
+            let r = t.strip_prefix('N')?;
+            let np = r.len() - r.trim_start_matches('\'').len();
+            let k = &r[np..];
+            if np == 0 || k.is_empty() || !k.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let c = f.find_label(k)?;
+            let primes = |l: &str| l.len() - l.trim_end_matches('\'').len();
+            let mut ns: Vec<(usize, usize)> = f
+                .neighbors(c)
+                .into_iter()
+                .filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N') && f.atoms[i].label[1..].bytes().all(|b| b == b'\''))
+                .map(|i| (primes(&f.atoms[i].label), i))
+                .collect();
+            ns.sort();
+            ns.get(np).map(|x| x.1)
+        })
+        .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
             let n: usize = t.strip_prefix('N')?.parse().ok()?;
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()

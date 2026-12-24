@@ -1239,3 +1239,17 @@ fn carbamimidamido_and_multiplicative_di_paren() {
     same("4,4'-methylenedi(cyclohexan-1-amine)", "NC1CCC(CC2CCC(N)CC2)CC1");
     same("methanetetrayltetra(benzene)", "c1ccc(C(c2ccccc2)(c2ccccc2)c2ccccc2)cc1");
 }
+
+#[test]
+fn hydrazonoyl_imidamide_pyrylium() {
+    // carbonohydrazonoyl (C- は炭素、2 は末端の N)、hydrazonoyl の N' = 末端の N
+    same("4-chloro-2-(C-phenylcarbonohydrazonoyl)aniline", "NN=C(c1ccccc1)c1cc(Cl)ccc1N");
+    same("Methyl 4-{2-[hydroxy(phenyl)acetyl]carbonohydrazonoyl}benzoate", "COC(=O)c1ccc(C=NNC(=O)C(O)c2ccccc2)cc1");
+    same("N'-(3-fluorophenyl)-4-phenylthiazole-2-carbohydrazonoyl cyanide", "N#CC(=NNc1cccc(F)c1)c1nc(-c2ccccc2)cs1");
+    // `1-N',2-N'-`: k 位の炭素の接尾語の N'
+    same("1-N',2-N'-dipyridin-2-ylethanediimidamide", "NC(=Nc1ccccn1)C(N)=Nc1ccccn1");
+    // ピリリウム陽イオンの慣用名
+    same("1-Benzopyrylium, 2-phenyl-, perchlorate (1:1)", "c1ccc(-c2ccc3ccccc3[o+]2)cc1.[O-]Cl(=O)(=O)=O");
+    same("flavylium", "c1ccc(-c2ccc3ccccc3[o+]2)cc1");
+    same("9-phenylxanthylium", "c1ccc(-c2c3ccccc3[o+]c3ccccc23)cc1");
+}

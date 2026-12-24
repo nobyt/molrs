@@ -60,6 +60,9 @@ pub static GROUPS: &[GroupDef] = &[
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
     g(&["carbohydrazonoyl"], "C=NN", Some("- 1 2"), ALL, Plain),
+    // `2-[C-(4-chlorophenyl)carbonohydrazonoyl]`, `2-(4-methylbenzoyl)carbonohydrazonoyl` (2 = 末端の N)
+    g(&["carbonohydrazonoyl"], "C=NN", Some("C 1 2"), sets::PUBCHEM, Spelling),
+    g(&["carbamohydrazonoyl"], "C(=NN)N", None, sets::PUBCHEM, Spelling),
     g(&["formamido"], "NC=O", Some("N 1 -"), sets::NOT_PIN, Retained),
     g(&["methanesulfonamido"], "NS(=O)(=O)C", Some("N - - - -"), sets::NOT_PIN, Retained),
     g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),

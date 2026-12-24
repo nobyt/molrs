@@ -75,6 +75,15 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             }
         }
     }
+    // `(Z)-N'-(p-tolyl)thiazole-2-carbohydrazonoyl cyanide`: hydrazonoyl の末端の N を N' と書いたもの
+    // (`=N-` には置換できないので N' は末端の N のこと)
+    if matches!(&err, BuildError::Locant(m) if m.contains("no position N'")) && name.contains("hydrazonoyl") && !name.contains("N-") {
+        if let Ok(mut r) = parse_single(&name.replace("N'-", "N-")) {
+            r.name = name.to_string();
+            r.warnings.push("read N' of a hydrazonoyl group as its terminal N".into());
+            return Ok(r);
+        }
+    }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
     let b = name.as_bytes();
