@@ -82,7 +82,22 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
 
 /// PubChem のハイフンの抜けた登録名 (`3(4Bromophenyl)1methylurea`): 区切りを戻した候補で読み直す。
 fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
-    dehyphen::candidates(name).into_iter().find_map(|c| {
+    thread_local! {
+        static IN_DEHYPHEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    // 候補をさらに戻すことはしない (区切りの増えない候補で無限に再帰しない)
+    if IN_DEHYPHEN.with(|c| c.replace(true)) {
+        return None;
+    }
+    // panic しても印を戻す
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_DEHYPHEN.with(|c| c.set(false));
+        }
+    }
+    let _reset = Reset;
+    dehyphen::candidates(name).into_iter().filter(|c| c != name).find_map(|c| {
         let mut r = parse(&c).ok()?;
         r.name = name.to_string();
         r.warnings.push(format!("read with hyphens restored as `{c}`"));

@@ -180,7 +180,7 @@ pub fn candidates(name: &str) -> Vec<String> {
                 b')' | b']' => {
                     depth -= 1;
                     // `(4-(...)phenyl)` の後
-                    if depth == 0 && bb[0] == b'(' && lc[..k].ends_with("yl") && k + 1 < bb.len() && (bb[k + 1].is_ascii_alphanumeric() || bb[k + 1] == b'-') && is_outer_group(&base, k) {
+                    if depth == 0 && bb[0] == b'(' && lc[..k].ends_with("yl") && k + 1 < bb.len() && (bb[k + 1].is_ascii_alphanumeric() || bb[k + 1] == b'-') && is_outer_group(&base, k) && !lc[k + 1..].contains("yl-") {
                         out.push(format!("{} {}", &base[..=k], base[k + 1..].trim_start_matches('-')));
                         splits += 1;
                     }
@@ -509,6 +509,7 @@ mod tests {
         assert_eq!(last("N((2oxo1Hquinolin3yl)methyl)npropan2ylacetamide"), "N-((2-oxo-1H-quinolin-3-yl)methyl)-N-propan-2-ylacetamide");
         assert_eq!(last("2(benzenesulfonyl(3chloro4methoxyphenyl)amino)nptolylacetamide"), "2-(benzenesulfonyl(3-chloro-4-methoxyphenyl)amino)-N-p-tolylacetamide");
         assert_eq!(last("(1r4r)4methylcyclohexane1carboxylicacid"), "(1r,4r)-4-methylcyclohexane-1-carboxylic acid");
+        assert_eq!(candidates("(3(4(Trifluoromethoxy)phenyl)124oxadiazol5yl)methyl35difluorobenzoate")[0], "(3-(4-(trifluoromethoxy)phenyl)-1,2,4-oxadiazol-5-yl)methyl 3,5-difluorobenzoate");
         assert!(candidates("propan-2-ol").is_empty());
     }
 }

@@ -4744,7 +4744,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // `(4-chlorophenyl)phenylmethanone`: methanone は置換基 2 つ (1 つなら -al の名前になる)
     if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && !IN_MULT_UNIT.with(|c| c.get()) && suffixes.iter().any(|x| x.def.names.contains(&"one") || x.def.names.contains(&"thione")) {
         if let Some(c) = f.find_label("1") {
-            if f.free_valence(c) == 1 {
+            // 置換基のない `methanone` も読まない (PubChem `Iron(5+);methanone` の methanone は CO 配位子)
+            if f.free_valence(c) > 0 {
                 return Err(BuildError::Semantic("methanone with one substituent".into()));
             }
         }
