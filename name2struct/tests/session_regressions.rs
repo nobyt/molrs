@@ -1372,3 +1372,16 @@ fn lipid_maps_shorthand() {
     same("TG(16:0/14:0/18:1(9Z))[iso6]", "CCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCCCCCC)OC(=O)CCCCCCCCCCCCC");
     same("PE(O-16:0/0:0)", "CCCCCCCCCCCCCCCCOC[C@@H](O)COP(=O)(O)OCCN");
 }
+
+#[test]
+fn sphingoid_bases() {
+    // D-erythro (2S,3R)、phyto は 4-OH で (2S,3S,4R)、鎖長の語、1-頭部
+    same("sphingosine", "CCCCCCCCCCCCC/C=C/[C@@H](O)[C@@H](N)CO");
+    same("N-icosanoyl-15-methylhexadecasphing-4-enine", "CCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO)[C@@H](/C=C/CCCCCCCCCC(C)C)O");
+    same(
+        "N-(tetracosanoyl)-sphing-4-enine-1-phosphocholine",
+        "CCCCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)([O-])OCC[N+](C)(C)C)[C@@H](/C=C/CCCCCCCCCCCCC)O",
+    );
+    same("N-(2-hydroxy-tetracosanoyl)-4E,6E-hexadecasphingadienine-1-phosphoethanolamine", "CCCCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](COP(=O)(O)OCCN)[C@@H](/C=C/C=C/CCCCCCCCC)O)O");
+    same("phytosphingosine", "CCCCCCCCCCCCCC[C@@H](O)[C@@H](O)[C@@H](N)CO");
+}

@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = pdb_italic_braces(n);
     n = lipid_shorthand(n);
+    n = sphingoid(n);
     n = lipid_sn(n);
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
@@ -8879,6 +8880,237 @@ fn lipid_shorthand(n: Normalized) -> Normalized {
         return n;
     }
     let out = format!("{}-{head}", parts.join("-"));
+    assemble(&n, &[Piece::Lit(&out, 0)])
+}
+
+/// LIPID MAPS のスフィンゴイド塩基 `N-hexadecanoyl-15-methylhexadecasphing-4-enine`,
+/// `N-(octadecanoyl)-4R-hydroxysphinganine-1-phosphocholine`, `1-O-beta-D-glucosyl-...`, `phytosphingosine`
+/// を体系名 `(2S,3R,4E)-2-[(hexadecanoyl)amino]-15-methylhexadec-4-ene-1,3-diol` に (D-erythro)
+fn sphingoid(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(si) = t.find("sphing") else { return n };
+    if t.contains(' ') && !t.ends_with("sphingosine") {
+        return n;
+    }
+    let (mut pre, q) = (&t[..si], &t[si..]);
+    // 塩基の形と 1 位の頭部
+    let (base, head) = {
+        let (b, h) = match q.find("-1-phospho") {
+            Some(k) => (&q[..k], &q[k + 3..]),
+            None => (q, ""),
+        };
+        (b, h)
+    };
+    let head = match head {
+        "" => "",
+        "phosphocholine" => "2-(trimethylazaniumyl)ethyl phosphate",
+        "phosphoethanolamine" => "2-aminoethyl hydrogen phosphate",
+        _ => return n,
+    };
+    let mut h4 = false;
+    if let Some(x) = pre.strip_suffix("phyto") {
+        pre = x;
+        h4 = true;
+    }
+    let mut dbl: Vec<(u32, char)> = Vec::new();
+    let mut want_dbl = 0;
+    match base {
+        "sphinganine" => {}
+        "sphing-4-enine" => dbl.push((4, 'E')),
+        "sphingosine" => {
+            if h4 {
+            } else {
+                dbl.push((4, 'E'));
+            }
+        }
+        "sphingadienine" => want_dbl = 2,
+        _ => return n,
+    }
+    if h4 && base != "sphingosine" {
+        return n;
+    }
+    // 鎖長の語 (`hexadeca`) は塩基の直前
+    const LEN: &[(&str, u32)] = &[
+        ("tetradeca", 14), ("pentadeca", 15), ("hexadeca", 16), ("heptadeca", 17), ("octadeca", 18), ("nonadeca", 19),
+        ("eicosa", 20), ("icosa", 20), ("heneicosa", 21), ("henicosa", 21), ("docosa", 22),
+    ];
+    let mut len = 18;
+    if let Some(&(w, l)) = LEN.iter().find(|(w, _)| pre.ends_with(w)) {
+        len = l;
+        pre = &pre[..pre.len() - w.len()];
+    }
+    // 接頭語を前から読む
+    let mut acyl: Option<String> = None;
+    let mut gly: Option<String> = None;
+    let mut methyl: Vec<u32> = Vec::new();
+    let mut r = pre;
+    while !r.is_empty() {
+        if let Some(x) = r.strip_prefix("N-(") {
+            let mut d = 1;
+            let mut e = None;
+            for (k, c) in x.char_indices() {
+                match c {
+                    '(' | '[' => d += 1,
+                    ')' | ']' => {
+                        d -= 1;
+                        if d == 0 {
+                            e = Some(k);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let Some(e) = e else { return n };
+            acyl = Some(x[..e].to_string());
+            r = x[e + 1..].trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("N-") {
+            let e = x.find('-').unwrap_or(x.len());
+            if !x[..e].ends_with("yl") {
+                return n;
+            }
+            acyl = Some(x[..e].to_string());
+            r = x[e..].trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("2-N-") {
+            // `2-N-trifluoroacetyl-`
+            r = &r[r.len() - x.len() - 2..];
+        } else if let Some(x) = r.strip_prefix("1-O-(").or_else(|| r.strip_prefix("1-O-[")) {
+            let Some(e) = x.find([')', ']']) else { return n };
+            if x[..e].contains(['(', '[']) {
+                return n;
+            }
+            gly = Some(x[..e].to_string());
+            r = x[e + 1..].trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("1-O-").or_else(|| r.strip_prefix("1-").filter(|x| x.starts_with("beta-") || x.starts_with("alpha-"))) {
+            // `beta-D-glucosyl-`
+            let mut k = 0;
+            for p in ["alpha-", "beta-"] {
+                if x.starts_with(p) {
+                    k = p.len();
+                }
+            }
+            for p in ["D-", "L-"] {
+                if x[k..].starts_with(p) {
+                    k += p.len();
+                }
+            }
+            let e = x[k..].find('-').map_or(x.len(), |e| k + e);
+            let g = &x[..e];
+            if !g.ends_with("yl") {
+                return n;
+            }
+            gly = Some(g.to_string());
+            r = x[e..].trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("4R-hydroxy").or_else(|| r.strip_prefix("4-hydroxy")) {
+            h4 = true;
+            r = x.trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("D-erythro-").or_else(|| r.strip_prefix("D-ribo-")).or_else(|| r.strip_prefix("(4R)-")) {
+            r = x;
+        } else {
+            // `15-methyl`, `4E,6E-`
+            let e = r.find('-').unwrap_or(r.len());
+            let tok = &r[..e];
+            if let Some(m) = tok.strip_suffix("methyl") {
+                let Ok(l) = m.trim_end_matches('-').parse::<u32>() else { return n };
+                methyl.push(l);
+                r = r[e..].trim_start_matches('-');
+                let _ = l;
+                continue;
+            }
+            if e < r.len() && r[e + 1..].starts_with("methyl") {
+                let Ok(l) = tok.parse::<u32>() else { return n };
+                methyl.push(l);
+                r = r[e + 1 + "methyl".len()..].trim_start_matches('-');
+                continue;
+            }
+            let locs: Option<Vec<(u32, char)>> = tok
+                .split(',')
+                .map(|d| {
+                    let c = d.chars().last()?;
+                    matches!(c, 'E' | 'Z').then_some(())?;
+                    Some((d[..d.len() - 1].parse().ok()?, c))
+                })
+                .collect();
+            let Some(locs) = locs else { return n };
+            dbl = locs;
+            r = r[e..].trim_start_matches('-');
+        }
+    }
+    if want_dbl > 0 && dbl.len() != want_dbl || h4 && !dbl.is_empty() {
+        return n;
+    }
+    let Some(stem) = alkane_stem(len) else { return n };
+    // 立体: D-erythro は (2S,3R)。4-OH があると 3 位の順位が変わって (2S,3S,4R)
+    let mut desc = vec!["2S".to_string(), if h4 { "3S".into() } else { "3R".into() }];
+    if h4 {
+        desc.push("4R".into());
+    }
+    for (l, c) in &dbl {
+        desc.push(format!("{l}{c}"));
+    }
+    let amino = match &acyl {
+        Some(a) => format!("2-[({a})amino]"),
+        None => "2-amino".to_string(),
+    };
+    let me = if methyl.is_empty() {
+        String::new()
+    } else {
+        let l: Vec<String> = methyl.iter().map(|x| x.to_string()).collect();
+        let m = ["", "", "di", "tri"].get(methyl.len()).copied().unwrap_or("");
+        format!("{}-{m}methyl", l.join(","))
+    };
+    let chain = |yl: bool| -> String {
+        if dbl.is_empty() {
+            if yl { format!("{stem}an-1-yl") } else { format!("{stem}ane") }
+        } else {
+            let l: Vec<String> = dbl.iter().map(|x| x.0.to_string()).collect();
+            let (a, m) = if dbl.len() == 2 { ("a", "di") } else { ("", "") };
+            if yl { format!("{stem}{a}-{}-{m}en-1-yl", l.join(",")) } else { format!("{stem}{a}-{}-{m}ene", l.join(",")) }
+        }
+    };
+    let pfx = |extra: &str| -> String {
+        let mut v = vec![amino.clone()];
+        if !extra.is_empty() {
+            v.push(extra.to_string());
+        }
+        if !me.is_empty() {
+            v.push(me.clone());
+        }
+        v.join("-")
+    };
+    let d = format!("({})", desc.join(","));
+    let out = if !head.is_empty() {
+        if gly.is_some() {
+            return n;
+        }
+        let oh = if h4 { "3,4-dihydroxy" } else { "3-hydroxy" };
+        format!("[{d}-{}{}] {head}", pfx(oh), chain(true))
+    } else {
+        let (gp, ohs): (String, Vec<&str>) = match &gly {
+            Some(g) => {
+                // `beta-D-glucosyl` → `beta-D-glucopyranosyl` (D がなければ D)
+                let mut g = g.clone();
+                for (a, b) in [("glucosyl", "glucopyranosyl"), ("galactosyl", "galactopyranosyl"), ("mannosyl", "mannopyranosyl")] {
+                    if g.ends_with(a) {
+                        g = format!("{}{b}", &g[..g.len() - a.len()]);
+                    }
+                }
+                for an in ["alpha-", "beta-"] {
+                    if let Some(rest) = g.strip_prefix(an) {
+                        if !rest.starts_with("D-") && !rest.starts_with("L-") {
+                            g = format!("{an}D-{rest}");
+                        }
+                    }
+                }
+                (format!("1-[({g})oxy]"), if h4 { vec!["3", "4"] } else { vec!["3"] })
+            }
+            None => (String::new(), if h4 { vec!["1", "3", "4"] } else { vec!["1", "3"] }),
+        };
+        let mult = ["", "", "di", "tri"][ohs.len()];
+        let c = chain(false);
+        let c = if ohs.len() == 1 { c.trim_end_matches('e').to_string() } else { c };
+        format!("{d}-{}{}-{}-{mult}ol", pfx(&gp), c, ohs.join(","))
+    };
     assemble(&n, &[Piece::Lit(&out, 0)])
 }
 
