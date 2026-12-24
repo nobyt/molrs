@@ -513,6 +513,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { unsat_stem: Some("eremophil"), ..r("eremophilane", "eremophilan", "C[C@H]1CCC[C@H]2[C@]1(C)C[C@H](C(C)C)CC2", "15 4 3 2 1 10 5 14 6 7 11 12 13 8 9", sets::NOT_PIN) },
     // トリコテカン (PubChem の母体; O1, C12 に C13)
     RingDef { unsat_stem: Some("trichothec"), ..r("trichothecane", "trichothecan", "C[C@@H]1[C@H]2CC[C@]1(C)[C@@]1(C)CCC(C)C[C@H]1O2", "13 12 2 3 4 5 14 6 15 7 8 9 16 10 11 1", sets::NOT_PIN) },
+    // タキサン (PubChem の母体; C15 に C16, C17、C12 に C18、C8 に C19、C4 に C20)
+    RingDef { unsat_stem: Some("tax"), ..r("taxane", "taxan", "C[C@@H]1CCC[C@]2(C)[C@@H]1C[C@@H]1CC[C@@H](C)[C@@H](C1(C)C)CC2", "20 4 5 6 7 8 19 3 2 1 14 13 12 18 11 15 16 17 10 9", sets::NOT_PIN) },
     // 9,19-シクロラノスタン (シクロアルタン) とククルビタン (ステロイドの番号)
     steroid("cycloartane", "cycloartan", "cycloart", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CCCC5(C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 19 1 2 3 4 28 29 18 30"),
     steroid("cucurbitane", "cucurbitan", "cucurbit", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@@]3([C@H]2CCC4[C@H]3CCCC4(C)C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18 30"),

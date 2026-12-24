@@ -1092,3 +1092,9 @@ fn ent_terpene_and_cas_ester_words() {
     // guaiacol はテルペンではない
     same("Guaiacol, 2-methylpropyl ether", "CC(C)COc1ccccc1OC");
 }
+
+#[test]
+fn taxane_parent() {
+    // 4alpha は C4 の OH (C20 はステロイドのときだけ側鎖として優先)
+    same("4alpha,10beta-Dihydroxy-5beta,20-epoxytax-11-en-9-one", "CC1=C2[C@H](C(=O)[C@@]3(CC[C@@H]4[C@]([C@H]3C[C@@H](C2(C)C)CC1)(CO4)O)C)O");
+}

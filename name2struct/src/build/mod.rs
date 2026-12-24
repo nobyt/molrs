@@ -5272,7 +5272,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 14] = [
+const FACE_SYSTEMS: [FaceSystem; 15] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5399,6 +5399,15 @@ const FACE_SYSTEMS: [FaceSystem; 14] = [
         ref_up: Some("15"),
         ref_down: Some("7"),
     },
+    // タキサン (C8 の C19 が β)
+    FaceSystem {
+        rings: &[&["3", "4", "5", "6", "7", "8"], &["1", "2", "3", "8", "9", "10", "11", "15"], &["1", "15", "11", "12", "13", "14"]],
+        bonds: &[("8", "19"), ("4", "20"), ("12", "18"), ("15", "16")],
+        nitrogens: &[],
+        ref_atom: "8",
+        ref_up: Some("19"),
+        ref_down: Some("9"),
+    },
 ];
 
 fn face_system(f: &Frag) -> Option<&'static FaceSystem> {
@@ -5507,7 +5516,8 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
         [a, b] if ring_atom(*b) => (*a, *b),
         [a, b] if ring_atom(*a) => (*b, *a),
         [a, b] => {
-            let side = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
+            let steroid = is_steroid(f);
+            let side = |x: usize| steroid && x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
             let het = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].elem != "C";
             if side(*a) || !side(*b) && het(*a) && !het(*b) {
                 (*a, *b)
