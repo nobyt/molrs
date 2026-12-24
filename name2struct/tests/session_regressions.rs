@@ -912,3 +912,13 @@ fn ergoline_retained_with_faces() {
     same("6-methylergoline-8beta-carboxylic acid", "CN1C[C@@H](C[C@H]2[C@H]1CC1=CNC3=CC=CC2=C13)C(O)=O");
     same("Ergoline-1-methanol, 6,8-dimethyl-, (8-beta)-", "C[C@@H]1C[C@H]2[C@@H](CC3=CN(C4=CC=CC2=C34)CO)N(C1)C");
 }
+
+#[test]
+fn yohimban_cas_and_pubchem() {
+    // CAS: 飽和の母体 (3α,15α,20β) と α/β の面
+    same("Yohimban-17-ol, (17beta)-", "C1C[C@H]2CN3CCC4=C([C@@H]3C[C@@H]2C[C@@H]1O)NC5=CC=CC=C45");
+    same("Yohimban-17-ol, 16-(chloromethyl)-, (16alpha,17alpha)-", "C1C[C@@H]([C@@H]([C@@H]2[C@@H]1CN3CCC4=C([C@@H]3C2)NC5=CC=CC=C45)CCl)O");
+    // PubChem: mancude の母体と別の番号
+    same("1,3,11,12,14,15,16,17,18,19,20,21-Dodecahydroyohimban-19-carboxylic acid", "C1CC2CN3CCC4=C(C3CC2C(C1)C(=O)O)NC5=CC=CC=C45");
+    same("1,3,11,12,14,17,18,19,20,21-Decahydroyohimban", "C1CC=C2CN3CCC4=C(C3CC2C1)NC5=CC=CC=C45");
+}

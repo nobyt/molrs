@@ -467,6 +467,11 @@ pub static RINGS: &[RingDef] = &[
     // エルゴリン (インドールの N1-H; C 環・D 環は飽和)
     // 5R,10R (天然の配置, C/D 環のトランス縮合) を空間配置として持つ
     RingDef { default_h: Some("1"), ..r("ergoline", "ergolin", "C1C[C@H]2[C@@H](Cc3cnc4cccc2c34)NC1", "8 9 10 5 4 3 2 1 15 14 13 12 11 16 6 7", sets::NOT_PIN) },
+    // ヨヒンバン (インドールの N1-H)。母体の 3α,15α,20β (PubChem `Yohimban`) を空間配置として持つ
+    RingDef { default_h: Some("1"), ..r("yohimban", "yohimban", "C1CC[C@H]2CN3CCc4c([C@@H]3C[C@@H]2C1)nc5ccccc45", "17 18 19 20 21 4 5 6 7 2 3 14 15 16 1 13 12 11 10 9 8", sets::NOT_PIN) },
+    // PubChem (LexiChem) のヨヒンバン: mancude の母体で番号が違う (`1,3,11,12,14,...,21-dodecahydroyohimban`)。
+    // 正規化で `hydro` / 指示水素の付いたものだけをこの名前にする
+    r("yohimban-pc", "yohimban-pc", "c12c3nc4ccccc4c3ccn1cc5ccccc5c2", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21", sets::NOT_PIN),
     r("morphinan", "morphinan", "c1cccc2[C@@]34CCCC[C@H]3[C@@H](Cc12)NCC4", "1 2 3 4 12 13 5 6 7 8 14 9 10 11 17 16 15", sets::NOT_PIN),
     steroid("estrane", "estran", "estr", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
     // gonane = estrane から 13 のメチルを除いたもの

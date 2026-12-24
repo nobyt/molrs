@@ -164,6 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
     let mut n = Normalized { text, to_orig };
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
+    n = pubchem_yohimban(n);
     n = ene_before_yne(n);
     n = symmetric_ester_locants(n);
     n = glued_bracket_pair_class(n);
@@ -4466,6 +4467,25 @@ fn symmetric_ester_locants(n: Normalized) -> Normalized {
         return n;
     }
     assemble(&n, &[Piece::Src(dash + 1..t.len())])
+}
+
+/// PubChem のヨヒンバン (mancude, 別の番号): `...-dodecahydroyohimban`, `decahydro-1H-yohimban`, `2H-yohimban-13-ium`
+/// → `yohimban-pc`。`16,17-didehydroyohimban` (CAS の飽和の母体) はそのまま
+fn pubchem_yohimban(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("yohimban") else { return n };
+    if lo[k..].starts_with("yohimban-pc") {
+        return n;
+    }
+    let before = &lo[..k];
+    let hydro = before.ends_with("hydro") && !before.ends_with("dehydro");
+    let ind_h = before.ends_with("h-") && before[..before.len() - 2].ends_with(|c: char| c.is_ascii_digit());
+    if !hydro && !ind_h {
+        return n;
+    }
+    let e = k + "yohimban".len();
+    assemble(&n, &[Piece::Src(0..e), Piece::Lit("-pc", e), Piece::Src(e..t.len())])
 }
 
 /// `hexa-1,5-diene-3-yne`: yne の前の ene の e の残り → `hexa-1,5-dien-3-yne`
