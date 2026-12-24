@@ -21,11 +21,9 @@ pub(super) enum BnsErr {
     Program,
     Bond,
     SetAltp,
-    CPoint,
     CantSetBond,
     CapFlow,
     Radical,
-    AltBond,
     TautGroup,
 }
 pub(super) type Res<T> = Result<T, BnsErr>;
@@ -44,7 +42,6 @@ const VT_ANY_GROUP: u32 = VT_TGROUP | VT_C_GROUP | VT_SUPER_TGROUP;
 
 // 流れの変更方法
 pub(super) const EF_CHNG_FLOW: u32 = 1;
-pub(super) const EF_RSTR_FLOW: u32 = 2;
 pub(super) const EF_CHNG_RSTR: u32 = 3;
 pub(super) const EF_CHNG_BONDS: u32 = 4;
 pub(super) const EF_ALTR_BONDS: u32 = 8;
@@ -168,17 +165,10 @@ struct Apc {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RadMode {
-    Norm,
-    FromFict,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PathMode {
     Tautom,
     Charge,
     Salt4,
-    Salt4v2,
     Rem2hChg,
     Add2hChg,
     Rem2hTst,
@@ -188,8 +178,6 @@ pub(super) enum PathMode {
 
 pub(super) enum SetPath {
     NoPath,
-    SameTGroup,
-    SameVertex,
     Ok,
 }
 
@@ -211,7 +199,6 @@ pub(super) struct Net {
     sw: Vec<(i32, i32)>,
     tree: Vec<u8>,
     scanq: Vec<i32>,
-    rad_mode: RadMode,
     rad_endp: Vec<(i32, i32)>,
     rad_edges: Vec<usize>,
 }
@@ -321,7 +308,6 @@ impl Net {
             sw: Vec::new(),
             tree: Vec::new(),
             scanq: Vec::new(),
-            rad_mode: RadMode::Norm,
             rad_endp: Vec::new(),
             rad_edges: Vec::new(),
         }
@@ -477,7 +463,7 @@ impl Net {
             i += 1;
             w = pu[i as usize];
         }
-        let mut enqueue = |net: &mut Net, pz: i32, from: i32| {
+        let enqueue = |net: &mut Net, pz: i32, from: i32| {
             if !net.reachable(pz) {
                 net.sw[pz as usize] = (from, iuv);
                 net.scanq.push(pz);
@@ -706,12 +692,10 @@ impl Net {
             self.tree.resize(size, NOT_IN_M);
         }
         let rad_search = cf & EF_RAD_SRCH != 0;
-        let mut mode = RadMode::Norm;
         let mut prelim = false;
         if rad_search {
             self.rad_endp.clear();
-            mode = self.rad_mode;
-            prelim = self.type_tacn != 0 && mode == RadMode::Norm;
+            prelim = self.type_tacn != 0;
         }
         let na = self.num_atoms as i32;
         self.scanq.clear();
@@ -726,9 +710,6 @@ impl Net {
             let mut n = 0;
             for i in 0..self.vertex_degree(u) {
                 let Some((v, iuv)) = self.vertex_neighbor(u, i) else { continue };
-                if k == 0 && mode == RadMode::FromFict && v / 2 <= na {
-                    continue;
-                }
                 if prelim && v / 2 > na {
                     continue;
                 }
@@ -817,64 +798,39 @@ impl Net {
     fn register_rad_endpoint(&mut self, u0: i32) {
         let na = self.num_atoms as i32;
         let prev = |net: &Net, x: i32| net.prev_vertex(x).map_or(NO_VERTEX, |p| p.0);
-        match self.rad_mode {
-            RadMode::Norm => {
-                let mut u = u0;
-                while u > T && (u % 2 != 0 || u / 2 > na) {
-                    u = prev(self, u);
-                }
-                let w = u / 2 - 1;
-                if u <= T || w >= na || self.free(w) != 0 {
-                    return;
-                }
-                let u_last = u;
-                let mut v = u;
-                while v > T {
-                    u = v;
-                    v = prev(self, u);
-                }
-                if u % 2 != 0 || u <= T {
-                    return;
-                }
-                let u = u / 2 - 1;
-                if u >= na || self.free(u) <= 0 {
-                    return;
-                }
-                let mut v = u_last;
-                while v > T {
-                    let v2 = v / 2 - 1;
-                    if v % 2 == 0
-                        && v2 < na
-                        && self.free(v2) == 0
-                        && !(self.type_tacn != 0 && self.rad_changes_type(v))
-                        && !self.rad_endp.contains(&(u, v2))
-                    {
-                        self.rad_endp.push((u, v2));
-                    }
-                    v = prev(self, v);
-                }
+        let mut u = u0;
+        while u > T && (u % 2 != 0 || u / 2 > na) {
+            u = prev(self, u);
+        }
+        let w = u / 2 - 1;
+        if u <= T || w >= na || self.free(w) != 0 {
+            return;
+        }
+        let u_last = u;
+        let mut v = u;
+        while v > T {
+            u = v;
+            v = prev(self, u);
+        }
+        if u % 2 != 0 || u <= T {
+            return;
+        }
+        let u = u / 2 - 1;
+        if u >= na || self.free(u) <= 0 {
+            return;
+        }
+        let mut v = u_last;
+        while v > T {
+            let v2 = v / 2 - 1;
+            if v % 2 == 0
+                && v2 < na
+                && self.free(v2) == 0
+                && !(self.type_tacn != 0 && self.rad_changes_type(v))
+                && !self.rad_endp.contains(&(u, v2))
+            {
+                self.rad_endp.push((u, v2));
             }
-            RadMode::FromFict => {
-                let (mut v, mut w, mut u) = (u0, NO_VERTEX, NO_VERTEX);
-                while v > T {
-                    u = v;
-                    if v % 2 == 0 && v / 2 <= na && self.free(v / 2 - 1) < 2 {
-                        w = v;
-                    }
-                    v = prev(self, u);
-                }
-                if w == NO_VERTEX || u == NO_VERTEX || w % 2 != 0 || u == w {
-                    return;
-                }
-                let v = u / 2 - 1;
-                let w = w / 2 - 1;
-                if v < na || self.free(v) == 0 || w >= na {
-                    return;
-                }
-                if !self.rad_endp.contains(&(v, w)) {
-                    self.rad_endp.push((v, w));
-                }
-            }
+            v = prev(self, v);
         }
     }
 
@@ -965,28 +921,14 @@ impl Net {
         groups.len()
     }
 
-    fn rad_pass(&mut self, mode: RadMode) -> Res<i32> {
+    fn rad_pass(&mut self) -> Res<i32> {
         self.rad_endp.clear();
         self.rad_edges.clear();
-        self.rad_mode = mode;
         self.cur = 0;
         let r = self.balanced_search(EF_RAD_SRCH);
         self.reinit_search();
         self.reinit_altp();
-        self.rad_mode = RadMode::Norm;
         r
-    }
-
-    pub fn set_rad_endpoints(&mut self, mode: RadMode) -> Res<usize> {
-        if self.tot_cap <= self.tot_flow {
-            return Ok(0);
-        }
-        let r = self.rad_pass(mode)?;
-        if r == 0 && !self.rad_endp.is_empty() {
-            self.rad_endp.sort();
-            return Ok(self.attach_radicals());
-        }
-        Ok(0)
     }
 
     fn set_rad_endpoints2(&mut self) -> Res<()> {
@@ -1010,7 +952,7 @@ impl Net {
             }
             self.vert[i].cap += 1;
             self.tot_cap += 1;
-            let r = self.rad_pass(RadMode::Norm);
+            let r = self.rad_pass();
             self.vert[i].cap -= 1;
             self.tot_cap -= 1;
             match r {
@@ -1111,7 +1053,6 @@ impl Net {
                 }
             }
         }
-        self.rad_mode = RadMode::Norm;
         Ok(())
     }
 
@@ -1893,41 +1834,6 @@ impl Net {
         let check = |d: i32| {
             if d < 0 || d % 2 != 0 { Err(BnsErr::SetAltp) } else { Ok(SetPath::Ok) }
         };
-        if mode == Salt4v2 && ty & VT_ENDPOINT != 0 {
-            if v1 == v2 {
-                return Ok(SetPath::SameVertex);
-            }
-            let open = self.vert[v1].iedge.iter().any(|&ie| {
-                let v = self.other(ie, v1);
-                v != v2 && self.vert[v].cap > 0
-            });
-            if !open {
-                return Ok(SetPath::NoPath);
-            }
-            let grp = |net: &Net, v: usize| -> Res<Option<usize>> {
-                if net.vert[v].ty & ty == ty { net.group_vertex(v, ty) } else { Ok(None) }
-            };
-            let v1t = grp(self, v1)?;
-            let v2t = grp(self, v2)?;
-            if v1t.is_some() && v1t == v2t {
-                return Ok(SetPath::SameTGroup);
-            }
-            if let Some(t) = v1t {
-                let x = self.add_new_vertex(t, 1, 0, dots);
-                apc.new_vert.push(x);
-            }
-            if v2t.is_none() {
-                let x = self.add_new_vertex(v2, 1, 0, dots);
-                apc.new_vert.push(x);
-            }
-            if v1t.is_none() {
-                self.add_st_cap(v1, v2t.unwrap_or(v2), dots, false, apc);
-            }
-            if let Some(t) = v2t {
-                self.add_st_cap(t, v1t.unwrap_or(v1), dots, false, apc);
-            }
-            return check(*dots);
-        }
         if two_h {
             let donors = matches!(mode, Rem2hChg | Rem2hTst);
             let probe = |net: &Net, a: usize, b: usize| {
@@ -2061,7 +1967,7 @@ impl Net {
         let (ty, cf) = match mode {
             Tautom => (VT_ENDPOINT, EF_CHNG_RSTR),
             Charge => (VT_C_POINT, EF_CHNG_RSTR | EF_ALTR_BONDS),
-            Salt4 | Salt4v2 | Rem2hChg | Add2hChg => (VT_ENDPOINT, EF_CHNG_RSTR | EF_ALTR_BONDS),
+            Salt4 | Rem2hChg | Add2hChg => (VT_ENDPOINT, EF_CHNG_RSTR | EF_ALTR_BONDS),
             Rem2hTst | Add2hTst => (VT_ENDPOINT, EF_CHNG_RSTR),
             RemProton => (0, EF_SAVE_ALL | EF_UPD_H_CHARGE | EF_ALTR_NS),
         };
@@ -2093,15 +1999,10 @@ impl Net {
                 self.remove_rad_endpoints(None)?;
                 return Ok(0);
             }
-            Ok(SetPath::SameVertex) => {
-                self.remove_rad_endpoints(None)?;
-                return Ok(1);
-            }
-            Ok(SetPath::SameTGroup) => success = 1,
             Err(BnsErr::CantSetBond) => {}
             Err(e) => return Err(e),
             Ok(SetPath::Ok) => {
-                match self.path_search(at, vd, vs, cf, dots, &fcd, adjust_rad, hook) {
+                match self.path_search(at, cf, dots, &fcd, adjust_rad, hook) {
                     Ok((s, d)) => {
                         success = s;
                         n_delta = d;
@@ -2125,8 +2026,6 @@ impl Net {
     fn path_search(
         &mut self,
         at: &mut Vec<Atom>,
-        vd: usize,
-        vs: usize,
         cf: u32,
         dots: i32,
         fcd: &[FlowChange],
@@ -2146,28 +2045,26 @@ impl Net {
             if upd {
                 hook.move_h_charge(at, &moves);
             }
-            if upd || hook.accept(self, vs, vd)? {
-                let a = self.set_bonds_one_bond(fcd, -1, at, cf);
-                let b = self.set_bonds_from_flow(at, cf);
-                match (a, b) {
-                    (Ok(a), Ok(b)) => {
-                        if !a && b & 1 == 0 {
-                            success = 1;
-                        } else if cf & (EF_ALTR_BONDS | EF_UPD_H_CHARGE) != 0 {
-                            success = 3;
-                        } else {
-                            err = Some(BnsErr::Bond);
-                        }
+            let a = self.set_bonds_one_bond(fcd, -1, at, cf);
+            let b = self.set_bonds_from_flow(at, cf);
+            match (a, b) {
+                (Ok(a), Ok(b)) => {
+                    if !a && b & 1 == 0 {
+                        success = 1;
+                    } else if cf & (EF_ALTR_BONDS | EF_UPD_H_CHARGE) != 0 {
+                        success = 3;
+                    } else {
+                        err = Some(BnsErr::Bond);
                     }
-                    (Err(e), _) | (_, Err(e)) => err = Some(e),
                 }
-                if err.is_none() && upd {
-                    if adjust_rad {
-                        self.restore_radicals_only(at);
-                    }
-                    hook.retype(at, &moves);
-                    self.eliminate_plus_minus();
+                (Err(e), _) | (_, Err(e)) => err = Some(e),
+            }
+            if err.is_none() && upd {
+                if adjust_rad {
+                    self.restore_radicals_only(at);
                 }
+                hook.retype(at, &moves);
+                self.eliminate_plus_minus();
             }
         }
         self.restore_flow(cf & EF_CHNG_RSTR)?;
@@ -2253,73 +2150,6 @@ impl Net {
         }
     }
 
-    /// `MarkAtomsAtTautGroups`: 塩型の移動で経路の端になる 4 原子を求める。
-    /// ちょうど 4 原子でなければ None。
-    pub fn atoms_at_t_groups(
-        &self,
-        marked: &dyn Fn(usize) -> bool,
-        end1: usize,
-        end2: usize,
-    ) -> Res<Option<Vec<usize>>> {
-        let na = self.num_atoms as i32;
-        let (mut end1, mut end2) = (end1 as i32, end2 as i32);
-        let mut deltas: Vec<(i32, usize)> = Vec::new();
-        let mut found: Vec<usize> = Vec::new();
-        for pass in (0..self.num_altp).rev() {
-            let ap = &self.altp[pass];
-            found.clear();
-            if end1 != ap.start && end1 != ap.end {
-                end1 = -1;
-            }
-            if end2 != ap.start && end2 != ap.end {
-                end2 = -1;
-            }
-            let mut v1 = ap.start;
-            let mut delta = ap.delta;
-            let grp = |v: i32| v >= na && self.vert[v as usize].ty & (VT_TGROUP | VT_TEMP) != 0;
-            for &(n1, _) in &ap.path {
-                let v2 = self.other(self.vert[v1 as usize].iedge[n1], v1 as usize) as i32;
-                if grp(v1) && v2 < na {
-                    deltas.push((delta, v2 as usize));
-                } else if grp(v2) && v1 < na {
-                    deltas.push((delta, v1 as usize));
-                } else if v1 == end1 || (v1 == end2 && v2 < na) {
-                    deltas.push((-delta, v1 as usize));
-                } else if v2 == end1 || (v2 == end2 && v1 < na) {
-                    deltas.push((-delta, v2 as usize));
-                }
-                delta = -delta;
-                v1 = v2;
-            }
-            if v1 != ap.end {
-                return Err(BnsErr::Program);
-            }
-            let mut last = None;
-            let mut pairs = Vec::new();
-            let mut num = 0;
-            for i in 1..deltas.len() {
-                if deltas[i - 1].0.signum() * deltas[i].0.signum() > 0 {
-                    if last == Some(i - 1) {
-                        return Ok(None);
-                    }
-                    for v in [deltas[i - 1].1, deltas[i].1] {
-                        num += i32::from(!marked(v));
-                        pairs.push(v);
-                    }
-                    last = Some(i);
-                }
-            }
-            if num != 4 {
-                return Ok(None);
-            }
-            for v in pairs {
-                if !marked(v) && !found.contains(&v) {
-                    found.push(v);
-                }
-            }
-        }
-        Ok(Some(found))
-    }
 }
 
 /// 交互路探索から化学的な判断を呼び出すための窓口。
@@ -2330,10 +2160,6 @@ pub(super) trait PathHook {
     fn move_h_charge(&mut self, _at: &mut [Atom], _moves: &[(usize, i32, i32)]) {}
     /// 動かした原子の種別を数え直す。
     fn retype(&mut self, _at: &mut [Atom], _moves: &[(usize, i32, i32)]) {}
-    /// 経路を採用するか (塩型の移動で 4 原子を記録する)。
-    fn accept(&mut self, _net: &Net, _vs: usize, _vd: usize) -> Res<bool> {
-        Ok(true)
-    }
 }
 
 fn set_radical_from_free(a: &mut Atom, d: i32) {

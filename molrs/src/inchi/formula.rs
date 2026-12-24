@@ -186,7 +186,6 @@ pub(crate) fn formula_layer(g: &MoleculeGraph, groups: &[MobileGroup]) -> String
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::graph::build_molecule_graph;
 
     fn formula(smiles: &str) -> String {

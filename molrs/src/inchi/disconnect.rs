@@ -4,7 +4,7 @@
 //! (再結合形 `/r` 層は非標準オプション `RecMet` 専用なので標準には現れない)。
 //! 例: `C[Hg]C` → `InChI=1S/2CH3.Hg`、`[BiH3]` → `InChI=1S/Bi.3H`。
 //!
-//! 切断時の電荷配分は結合相手の電気陰性度で決まる (コーパス実測):
+//! 切断時の電荷配分は結合相手の電気陰性度で決まる ([`super::preclean`]):
 //! - 金属-C / 金属-H → **等方開裂**。双方中性のまま (メチルラジカル等)。
 //!   `C[Hg]C` に `/q` が付かないのはこのため。
 //! - 金属-ヘテロ原子 (ハロゲン・O・N・S 等) → **異方開裂**。配位子が
@@ -15,8 +15,7 @@
 //! 金属-H の切断で生じた H は、どの重原子にも結合しない**独立した H 成分**に
 //! なる (`[BiH3]` の式 `Bi.3H`)。この孤立 H 成分は c/h 層には何も寄与しない。
 
-use crate::graph::{BondInfo, MoleculeGraph};
-use std::collections::HashMap;
+use crate::graph::MoleculeGraph;
 
 /// 金属原子に接続する全ての結合を切断したグラフを返す。電荷は動かさない
 /// ([`super::preclean::disconnect_metals`] が決める)。
@@ -142,53 +141,23 @@ pub(crate) fn hydrogen_component_h_layer(size: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inchi::inchi_of;
     use crate::graph::build_molecule_graph;
 
     #[test]
-    fn metal_carbon_bonds_break_without_charges() {
-        let g = build_molecule_graph("C[Hg]C").unwrap();
-        let d = disconnect_metals(&g).graph;
-        assert!(d.atoms.iter().all(|a| a.formal_charge == 0));
-        // Hg が孤立している
-        let hg = d.atoms.iter().position(|a| a.symbol == "Hg").unwrap();
-        assert!(d.adjacency[hg].is_empty());
-    }
-
-    #[test]
-    fn metal_halogen_bond_breaks_heterolytically() {
-        let g = build_molecule_graph("C[Hg]Cl").unwrap();
-        let d = disconnect_metals(&g).graph;
-        let hg = d.atoms.iter().position(|a| a.symbol == "Hg").unwrap();
-        let cl = d.atoms.iter().position(|a| a.symbol == "Cl").unwrap();
-        assert_eq!(d.atoms[hg].formal_charge, 1);
-        assert_eq!(d.atoms[cl].formal_charge, -1);
-    }
-
-    #[test]
-    fn metal_chalcogen_double_bond_breaks_neutral() {
-        // 多重結合の金属=カルコゲンは中性で切る (I71)。
-        // 実 InChI: `S=[Mo]` → `Mo.S` (電荷なし)、単結合の `CO[Mo]` は
-        // 従来どおり異方開裂して `/q-1;+1`。
-        let g = build_molecule_graph("S=[Mo]").unwrap();
-        let d = disconnect_metals(&g).graph;
-        assert!(d.atoms.iter().all(|a| a.formal_charge == 0));
-        let s = d.atoms.iter().position(|a| a.symbol == "S").unwrap();
-        assert!(d.adjacency[s].is_empty());
-
-        // 単結合カルコゲン化物は引き続き異方開裂 (回帰防止)。
-        let g = build_molecule_graph("CO[Mo]").unwrap();
-        let d = disconnect_metals(&g);
-        let o = d.graph.atoms.iter().position(|a| a.symbol == "O").unwrap();
-        let mo = d.graph.atoms.iter().position(|a| a.symbol == "Mo").unwrap();
-        assert_eq!(d.graph.atoms[o].formal_charge, -1);
-        assert_eq!(d.graph.atoms[mo].formal_charge, 1);
-        assert!(d.metal_locked_ligands.contains(&o));
+    fn metal_ligand_charges() {
+        // 等方開裂: 電荷なし。多重結合のカルコゲンも中性 (I71)
+        assert_eq!(inchi_of("C[Hg]C").unwrap(), "InChI=1S/2CH3.Hg/h2*1H3;");
+        assert_eq!(inchi_of("S=[Mo]").unwrap(), "InChI=1S/Mo.S");
+        // 異方開裂: 配位子が陰イオン、金属が陽イオン
+        assert_eq!(inchi_of("C[Hg]Cl").unwrap(), "InChI=1S/CH3.ClH.Hg/h1H3;1H;/q;;+1/p-1");
+        assert!(inchi_of("CO[Mo]").unwrap().ends_with("/q-1;+1"));
     }
 
     #[test]
     fn metal_hydride_yields_lone_hydrogens() {
         let g = build_molecule_graph("[BiH3]").unwrap();
-        let d = disconnect_metals(&g).graph;
+        let d = disconnect_metals(&g);
         assert_eq!(hydrogen_component_sizes(&d), vec![1, 1, 1]);
         assert!(d.atoms.iter().all(|a| a.formal_charge == 0));
     }
@@ -197,7 +166,7 @@ mod tests {
     fn non_metals_are_left_connected() {
         for smi in ["Br[SiH2]C", "CC[AsH2]", "CB(O)O"] {
             let g = build_molecule_graph(smi).unwrap();
-            let d = disconnect_metals(&g).graph;
+            let d = disconnect_metals(&g);
             assert_eq!(d.bonds.len(), g.bonds.len(), "{smi}");
         }
     }

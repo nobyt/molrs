@@ -406,7 +406,8 @@ mod tests {
 
     fn layers(smiles: &str) -> (String, String) {
         let g = build_molecule_graph(smiles).unwrap();
-        let comps = build_components(&g);
+        let n = super::super::normalize::normalize(&g, &g);
+        let comps = build_components(&n.graph, &n.groups);
         assert_eq!(comps.len(), 1, "multi-component in test");
         (connection_layer(&comps[0]), hydrogen_layer(&comps[0]))
     }

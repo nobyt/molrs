@@ -16,8 +16,6 @@ pub(crate) mod preclean;
 mod taut;
 mod valence;
 pub mod base26;
-pub(crate) mod blossom;
-pub(crate) mod bns;
 pub(crate) mod disconnect;
 pub(crate) mod formula;
 pub(crate) mod layers;
