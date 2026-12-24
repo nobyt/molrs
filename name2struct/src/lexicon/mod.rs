@@ -6,7 +6,7 @@
 
 mod acids;
 mod groups;
-mod ions;
+pub(crate) mod ions;
 pub(crate) mod rings;
 mod suffixes;
 
@@ -206,6 +206,20 @@ pub const COMPLEX_MULT: &[(&str, u32)] = &[
     ("octakis", 8),
     ("nonakis", 9),
     ("decakis", 10),
+    ("undecakis", 11),
+    ("dodecakis", 12),
+    ("tridecakis", 13),
+    ("tetradecakis", 14),
+    ("pentadecakis", 15),
+    ("hexadecakis", 16),
+    ("heptadecakis", 17),
+    ("octadecakis", 18),
+    ("nonadecakis", 19),
+    ("icosakis", 20),
+    ("henicosakis", 21),
+    ("docosakis", 22),
+    ("tricosakis", 23),
+    ("tetracosakis", 24),
 ];
 
 /// 骨格置換 (a 命名) の接頭語と元素。HW 名でも同じ語を使う。
@@ -225,6 +239,10 @@ pub const A_PREFIXES: &[(&str, &str)] = &[
     ("stanna", "Sn"),
     ("plumba", "Pb"),
     ("bora", "B"),
+    ("aluma", "Al"),
+    ("galla", "Ga"),
+    ("indiga", "In"),
+    ("thalla", "Tl"),
     ("azonia", "N+"),
     ("phosphonia", "P+"),
     ("oxonia", "O+"),
@@ -243,24 +261,12 @@ pub const A_PREFIXES: &[(&str, &str)] = &[
 pub fn chain_stems() -> &'static [(String, u32, bool)] {
     static T: OnceLock<Vec<(String, u32, bool)>> = OnceLock::new();
     T.get_or_init(|| {
-        let mut v: Vec<(String, u32, bool)> = (1..=99).map(|n| (stem(n), n, false)).collect();
+        let mut v: Vec<(String, u32, bool)> = (1..400).map(|n| (stem(n), n, false)).collect();
         v.push(("eicos".into(), 20, true));
         v.push(("heneicos".into(), 21, true));
-        v.push(("hect".into(), 100, false));
         // `tricontane` (CAS 以前の綴り)
         for n in 30..40 {
             v.push((stem(n).replace("triacont", "tricont"), n, true));
-        }
-        // 101..199: `dohectane`, `undecahectane`, `pentapentacontahectane`
-        for n in 101..200 {
-            let k = n - 100;
-            let head = match k {
-                1 => "hen".to_string(),
-                2 => "do".to_string(),
-                3..=9 => ["tri", "tetra", "penta", "hexa", "hepta", "octa", "nona"][k as usize - 3].to_string(),
-                _ => format!("{}a", stem(k)),
-            };
-            v.push((format!("{head}hect"), n, false));
         }
         v.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.1.cmp(&b.1)));
         v
@@ -285,6 +291,18 @@ pub fn stem(n: u32) -> String {
         20 => "icos".into(),
         21 => "henicos".into(),
         22 => "docos".into(),
+        // `hectane`, `dohectane`, `undecahectane`, `octacontahectane`, `dictane`, `trictane`
+        100..=399 => {
+            let hundred = ["hect", "dict", "trict"][n as usize / 100 - 1];
+            let head = match n % 100 {
+                0 => String::new(),
+                1 => "hen".into(),
+                2 => "do".into(),
+                k @ 3..=9 => ["tri", "tetra", "penta", "hexa", "hepta", "octa", "nona"][k as usize - 3].into(),
+                k => format!("{}a", stem(k)),
+            };
+            format!("{head}{hundred}")
+        }
         _ => {
             let unit = match n % 10 {
                 0 => "",
@@ -330,6 +348,9 @@ mod tests {
         assert_eq!(stem(24), "tetracos");
         assert_eq!(stem(31), "hentriacont");
         assert_eq!(stem(45), "pentatetracont");
+        assert_eq!(stem(100), "hect");
+        assert_eq!(stem(150), "pentacontahect");
+        assert_eq!(stem(202), "dodict");
     }
 
     #[test]

@@ -78,7 +78,7 @@ impl<'a> Lexer<'a> {
             }
             let el = &item[i..j];
             let count: u8 = if j == ib.len() { 1 } else { item[j..].parse().ok()? };
-            if !matches!(el, "H" | "B" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "Ga" | "Tc" | "In" | "Cu") {
+            if !matches!(el, "H" | "B" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "Ga" | "Tc" | "In" | "Cu" | "Ge" | "As" | "Sn" | "Te" | "At") && crate::writers::cip::atomic_number(el) == 0 {
                 return None;
             }
             // PubChem の `trideuterio(113C)methyl` = (1-13C): 質量数がありえなければ前の数字はロカント
@@ -90,7 +90,7 @@ impl<'a> Lexer<'a> {
                     "N" => 12..=17,
                     "O" => 14..=20,
                     "F" => 17..=20,
-                    "Si" => 26..=32,
+                    "Si" => 22..=36,
                     "P" => 28..=35,
                     "S" => 31..=38,
                     "Cl" => 33..=40,
@@ -100,7 +100,17 @@ impl<'a> Lexer<'a> {
                     "Br" => 74..=84,
                     "Tc" => 93..=101,
                     "In" => 108..=117,
-                    _ => 117..=135,
+                    "Ge" => 64..=78,
+                    "As" => 68..=79,
+                    "Sn" => 108..=128,
+                    "Te" => 114..=136,
+                    "At" => 205..=219,
+                    "I" => 117..=135,
+                    // ほかの元素: 陽子数の 2 倍から 3 倍
+                    _ => {
+                        let z = crate::writers::cip::atomic_number(el) as u16;
+                        2 * z..=3 * z
+                    }
                 };
                 r.contains(&m)
             };
@@ -116,7 +126,10 @@ impl<'a> Lexer<'a> {
             return None;
         }
         let q = close + 1;
-        if out.is_empty() || !self.lo.as_bytes().get(q).is_some_and(|c| c.is_ascii_lowercase()) || q >= end {
+        let b = self.lo.as_bytes();
+        // `(5-14C)-1,3-dioxane`: 後ろのロカントの前のハイフン
+        let hyphen = b.get(q) == Some(&b'-') && b.get(q + 1).is_some_and(|c| c.is_ascii_digit());
+        if out.is_empty() || !(hyphen || b.get(q).is_some_and(|c| c.is_ascii_lowercase())) || q >= end {
             return None;
         }
         Some((out, q))
@@ -195,7 +208,7 @@ impl<'a> Lexer<'a> {
         // 21 以上の倍数 (`henicosaoxa`, `triacontamethyl`) は鎖の語幹 + a
         if table.first() == Some(&("di", 2)) {
             static BIG: std::sync::OnceLock<Vec<(String, u32)>> = std::sync::OnceLock::new();
-            let big = BIG.get_or_init(|| (21..100).map(|n| (format!("{}a", crate::lexicon::stem(n)), n)).collect());
+            let big = BIG.get_or_init(|| (21..400).map(|n| (format!("{}a", crate::lexicon::stem(n)), n)).collect());
             out.extend(big.iter().filter(|(n, _)| self.at(p, n)).map(|(n, m)| (*m, p + n.len())));
         }
         out
@@ -410,8 +423,11 @@ impl<'a> Lexer<'a> {
             return out;
         }
         let Some(close) = self.match_bracket(p, end) else { return out };
-        let inner: String = self.s[p + 1..close].chars().filter(|c| !"^{}()~<>*".contains(*c)).collect();
+        const MARK: &str = "^{}()~<>*";
+        let inner: String = self.s[p + 1..close].chars().filter(|c| !MARK.contains(*c)).collect();
         let items: Vec<&str> = inner.split('.').collect();
+        // 上付きの印の位置 (`1^{3,95}`)。印があれば橋の長さとの境は決まっている
+        let marks: Vec<Option<usize>> = self.s[p + 1..close].split('.').map(|x| x.find(|c| MARK.contains(c)).filter(|&k| k > 0)).collect();
         if items.len() != rings + 1 {
             return out;
         }
@@ -419,11 +435,14 @@ impl<'a> Lexer<'a> {
         let Some(main) = main else { return out };
         // 副橋ごとの読み (長さ, x, y)
         let mut alts: Vec<Vec<[u32; 3]>> = Vec::new();
-        for it in &items[3..] {
+        for (it, mark) in items[3..].iter().zip(&marks[3..]) {
             let mut v = Vec::new();
             let Some((pre, y)) = it.split_once(',') else { return out };
             let Ok(y) = y.parse::<u32>() else { return out };
             for k in 1..pre.len() {
+                if mark.is_some_and(|m| m < pre.len() && m != k) {
+                    continue;
+                }
                 let (l, x) = pre.split_at(k);
                 if (l.len() > 1 && l.starts_with('0')) || x.starts_with('0') {
                     continue;
@@ -436,6 +455,10 @@ impl<'a> Lexer<'a> {
                 return out;
             }
             alts.push(v);
+        }
+        // 印のない上付きの読みの組が多すぎる
+        if alts.iter().map(|v| v.len() as f64).product::<f64>() > 1e6 {
+            return out;
         }
         let mut idx = vec![0usize; alts.len()];
         loop {
@@ -496,7 +519,7 @@ impl<'a> Lexer<'a> {
             }
             alts.push(v);
         }
-        if alts.len() < 2 * k as usize || alts.len() > 2 * k as usize + 1 {
+        if alts.iter().any(|a| a.is_empty()) || alts.len() < 2 * k as usize || alts.len() > 2 * k as usize + 1 {
             return out;
         }
         let mut idx = vec![0usize; alts.len()];

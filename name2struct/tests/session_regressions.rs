@@ -971,8 +971,8 @@ fn radicals_and_charged_metals() {
     // ほかに読み方があればラジカルにしない
     same("methylphosphonic acid", "CP(=O)(O)O");
     same("phenylboronic acid", "OB(O)c1ccccc1");
-    // 位置のない環の ylidene、2 価の基、電荷の書かれていない配位子は読まない
-    for n in ["9,9'-bifluorenylidene", "sulfonyl", "propane-1,3-diyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
+    // 位置のない環の ylidene、位置のない 2 価の基、電荷の書かれていない配位子は読まない
+    for n in ["9,9'-bifluorenylidene", "sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
         assert!(name2struct::parse(n).is_err(), "{n}");
     }
 }
@@ -1087,4 +1087,65 @@ fn lambda_with_charge_and_small_inorganics() {
     for n in ["sulfur hexafluoride", "silicon tetrachloride", "germanium tetrachloride"] {
         assert!(name2struct::parse(n).is_err(), "{n}");
     }
+}
+
+#[test]
+fn large_polycycles_and_charge_zero() {
+    same("undecacyclo[9.9.0.0^{2,9}.0^{3,7}.0^{4,20}.0^{5,18}.0^{6,16}.0^{8,15}.0^{10,14}.0^{12,19}.0^{13,17}]icosane", "C12C3C4C5C1C6C7C5C8C4C9C3C1C2C6C2C7C8C9C12");
+    // 上付きの印があれば、橋の長さとの境は 1 通り
+    same("tricyclo[2.2.1.0^{2,6}]heptane", "C1C2CC3C1C3C2");
+    same("benzene-1,2-bis(thiolate)", "[S-]c1ccccc1[S-]");
+    same("cyclohexanide", "C1CC[CH-]CC1");
+    same("ethanide", "C[CH2-]");
+    same("lead(0)", "[Pb]");
+    same("tantalum(5+)", "[Ta+5]");
+    same("(5-14C)-1,3-dioxane", "C1[14CH2]COCO1");
+    // 電荷まで書いてあれば個数も書いたとおり
+    same("sodium(1+); methyl phosphate", "[Na+].COP(=O)([O-])[O-]");
+    same("10-(2-methylbicyclo[3.2.0]heptan-3-yl) 1-methyl decanedioate", "COC(=O)CCCCCCCCC(=O)OC1CC2CCC2C1C");
+    same("4-tert-butyl 1-methyl 2-acetamidobutanedioate; ethane", "COC(=O)C(NC(C)=O)CC(=O)OC(C)(C)C.CC");
+    // 以前は六員環 (`iod` + `ine`) と読んでいた
+    same("Iodine", "II");
+    same("Bromine", "BrBr");
+    same("Chlorine", "ClCl");
+}
+
+#[test]
+fn polyradicals_and_small_inorganics() {
+    same("cyclopentane-1,2,3,4,5-pentayl; iron", "[CH]1[CH][CH][CH][CH]1.[Fe]");
+    same("ethane-1,2-diyl", "[CH2][CH2]");
+    same("trichlorolanthanum; samarium", "Cl[La](Cl)Cl.[Sm]");
+    same("thiosulfuric acid", "OS(=O)(=S)O");
+    same("perchloric acid", "OCl(=O)(=O)=O");
+    same("disulfanediide", "[S-][S-]");
+    same("dioxidanediide", "[O-][O-]");
+    // 位置を書いた 2 つ以上の遊離原子価は多価ラジカル (P-71.2.3)
+    same("propane-1,3-diyl", "[CH2]C[CH2]");
+    same("(139La)lanthanum", "[139La]");
+    same("(34S)sulfane", "[34SH2]");
+    same("(43K)potassium(1+)", "[43K+]");
+    same("(22Na)sodium(1+) chloride", "[22Na+].[Cl-]");
+    same("(43K)potassium", "[43K]");
+    // 電荷を書いた金属の錯体は個数も書いたとおり
+    same("chlorocobalt(2+); ethanethiolate; ethanethiolate", "[Co+2]Cl.CC[S-].CC[S-]");
+    same("4-(benzeneseleninyl)benzoic acid", "OC(=O)c1ccc(cc1)[Se](=O)c1ccccc1");
+    same("astatanylbenzene", "[At]c1ccccc1");
+    same("dioxouranium(2+)", "O=[U+2]=O");
+}
+
+/// 100 以上の語幹、11 以上の `...kis`、読みの候補が多い深い入れ子。
+#[test]
+fn large_numbers_and_deep_nesting() {
+    same("hectane", &"C".repeat(100));
+    same("pentacontahectane", &"C".repeat(150));
+    same("dodictane", &"C".repeat(202));
+    // Boc で保護した Lys の 8 残基: `(tert-butoxycarbonyl)` の読みが括弧ごとに 3 倍になっていた
+    let name = "2-[2-(2-{2-[2-(2-{2-[2-acetamido-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanamido}-6-[(tert-butoxycarbonyl)amino]hexanamido)-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanamido}-6-[(tert-butoxycarbonyl)amino]hexanamido)-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanoic acid";
+    same(name, &format!("CC(=O){}O", "NC(CCCCNC(=O)OC(C)(C)C)C(=O)".repeat(8)));
+    let ring = format!("C1{}CC1", "C(OC)".repeat(11));
+    same("1,2,3,4,5,6,7,8,9,10,11-undecakis(methoxy)cyclotetradecane", &ring);
+    same(
+        "{4-[(4-{[3-({2-[(2-{3-[(4-aminobutyl)(methyl)amino]propanamido}ethyl)disulfanyl]ethyl}amino)-3-oxopropyl][3-({2-[(2-butanamidoethyl)disulfanyl]ethyl}amino)-3-oxopropyl]amino}butyl)carbamoyl]phenyl}boronic acid",
+        "OB(O)c1ccc(cc1)C(=O)NCCCCN(CCC(=O)NCCSSCCNC(=O)CCC)CCC(=O)NCCSSCCNC(=O)CCN(C)CCCCN",
+    );
 }

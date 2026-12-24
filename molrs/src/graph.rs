@@ -241,7 +241,10 @@ pub fn build_molecule_graph(smiles: &str) -> Result<MoleculeGraph, ChemError> {
                     };
                 }
             }
-            let v = if a.aromatic && aromatic_takes_double_bond(&a.symbol) {
+            // 3 配位の芳香族 `p` (`c1ccp(C)c1`) は `n(C)` と同じく孤立電子対を出す側で、
+            // 二重結合を受け持たない (5 価のリンと見て H を補わない)
+            let donor = a.symbol == "P" && base == 3;
+            let v = if a.aromatic && aromatic_takes_double_bond(&a.symbol) && !donor {
                 base + 1
             } else {
                 base

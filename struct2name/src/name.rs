@@ -122,7 +122,7 @@ impl<'a> Namer<'a> {
         match rad[..] {
             [] => {}
             [a] => return self.radical(a),
-            _ => return Err(NameError::Unsupported("more than one radical centre".into())),
+            _ => return self.radicals(&rad),
         }
         let gs = groups::detect(m);
         // 候補: (順位, 種類)
@@ -188,6 +188,29 @@ impl<'a> Namer<'a> {
             }
         }
         Ok(self.hetero_sub(a, none, m.atoms[a].rad)?.text)
+    }
+
+    /// 1 つの母体の上の複数の不対電子: `cyclopentane-1,2,3,4,5-pentayl` (P-71.2.3)。
+    fn radicals(&self, rad: &[usize]) -> R<String> {
+        let m = self.m;
+        let far = || NameError::Unsupported("more than one radical centre".into());
+        if !rad.iter().all(|&a| m.is_c(a) || m.in_ring(a)) {
+            return Err(far());
+        }
+        let suf = Suffix { rank: 0, on: "yl", ..Suffix::default() };
+        let gs: Vec<Group> = rad
+            .iter()
+            .flat_map(|&a| std::iter::repeat_n(a, m.atoms[a].rad as usize))
+            .map(|a| Group { suf: suf.clone(), c: None, anchors: vec![a], core: vec![], tags: vec![], esters: vec![], ez: None })
+            .collect();
+        let refs: Vec<&Group> = gs.iter().collect();
+        // すべてが 1 つの環系か 1 本の鎖の上にあるときだけ
+        match m.sys_of[rad[0]] {
+            Some(s) if rad.iter().all(|&a| m.sys_of[a] == Some(s)) => {}
+            None if rad.iter().all(|&a| m.sys_of[a].is_none()) => {}
+            _ => return Err(far()),
+        }
+        self.with_suffix(&refs, &suf)
     }
 
     fn plain(&self) -> R<String> {
@@ -696,11 +719,15 @@ impl<'a> Namer<'a> {
                 }
             }
             by.sort();
-            for (t, mut l) in by {
-                l.sort();
-                let c = if l.len() > 1 { l.len().to_string() } else { String::new() };
-                if one { body.push_str(&format!("({t})")) } else { body.push_str(&format!("({}-{t}{c})", join(&l))) }
-            }
+            let all: Vec<String> = by
+                .into_iter()
+                .map(|(t, mut l)| {
+                    l.sort();
+                    let c = if l.len() > 1 { l.len().to_string() } else { String::new() };
+                    if one { t } else { format!("{}-{t}{c}", join(&l)) }
+                })
+                .collect();
+            body.push_str(&format!("({})", all.join(",")));
         }
         // 母体
         let base = match &ring {
@@ -981,10 +1008,13 @@ impl<'a> Namer<'a> {
         if let (Some(n), false) = (a.iso, matches!(a.el.as_str(), "H" | "C")) {
             // `(18F)fluoro`, `(18O)hydroxy`: 1 語の接頭語だけに付けられる
             let s = self.sub_plain(r, from, order, z)?;
-            if !s.simple || s.text.contains('-') {
+            // 置換されていれば、その原子を表す最後の語の前 (`phenyl(15N)amino`)
+            const LAST: &[&str] = &["amino", "imino", "oxy", "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "silyl", "stannyl", "germyl", "phosphono", "phosphoryl", "sulfonyl", "sulfinyl", "phosphorothioyl"];
+            let cut = if s.simple && !s.text.contains('-') { Some(0) } else { LAST.iter().find_map(|w| s.text.strip_suffix(w).map(str::len)) };
+            let Some(k) = cut else {
                 return Err(NameError::Unsupported("isotope on a substituted atom".into()));
-            }
-            return Ok(Sub { text: format!("({n}{}){}", a.el, s.text), amido: None, ..s });
+            };
+            return Ok(Sub { text: format!("{}({n}{}){}", &s.text[..k], a.el, &s.text[k..]), amido: None, ..s });
         }
         self.sub_plain(r, from, order, z)
     }
@@ -1273,7 +1303,7 @@ impl<'a> Namer<'a> {
             }
             return self.hetero_sub(r, from, order);
         }
-        if a.q != 0 {
+        if a.q != 0 || order == 3 {
             return self.hetero_sub(r, from, order);
         }
         if let (&[(b, 2)], 1) = (&o[..], order) {
@@ -1482,9 +1512,9 @@ impl<'a> Namer<'a> {
             "Pb" => ("plumbane", 4),
             "B" => ("borane", 3),
             "Al" => ("alumane", 3),
-            "Ga" if m.atoms[a].q < 0 => ("gallane", 3),
-            "In" if m.atoms[a].q < 0 => ("indigane", 3),
-            "Tl" if m.atoms[a].q < 0 => ("thallane", 3),
+            "Ga" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("gallane", 3),
+            "In" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("indigane", 3),
+            "Tl" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("thallane", 3),
             "O" => ("oxidane", 2),
             "S" => ("sulfane", 2),
             "Se" => ("selane", 2),
@@ -1492,6 +1522,8 @@ impl<'a> Namer<'a> {
             "I" => ("iodane", 1),
             "Br" => ("bromane", 1),
             "Cl" => ("chlorane", 1),
+            "F" => ("fluorane", 1),
+            "At" => ("astatane", 1),
             e => match crate::inorganic::metal(e) {
                 // 配位子の数は決まっていないので、水素のない中性の金属だけ (`dichloroplatinum`)
                 Some(n) if m.atoms[a].q == 0 && m.atoms[a].h == 0 => return Ok((n, String::new())),
@@ -1512,9 +1544,6 @@ impl<'a> Namer<'a> {
     fn hetero_sub(&self, r: usize, from: usize, order: u8) -> R<Sub> {
         let m = self.m;
         let a = &m.atoms[r];
-        if a.iso.is_some() {
-            return Err(NameError::Unsupported("isotope on a substituent atom".into()));
-        }
         let subs = self.joined(r, from)?;
         if a.el == "P" && order == 1 && a.q == 0 {
             let o = m.others(r, from);
@@ -1579,6 +1608,8 @@ impl<'a> Namer<'a> {
         if q != 0 && !pair {
             let v = match el {
                 "N" | "P" | "As" | "Sb" | "S" | "Se" | "Te" | "O" | "I" | "Bi" => true,
+                // `butylaluminum(2+)`
+                "Al" | "Ga" | "In" | "Tl" if q > 0 && m.atoms[a].h == 0 => return Some(0),
                 "B" | "Al" | "Ga" | "In" | "Tl" => q < 0,
                 // `chloroplatinum(1+)`
                 "Si" | "Ge" => q < 0,
@@ -1599,7 +1630,7 @@ impl<'a> Namer<'a> {
         }
         if crate::inorganic::metal(el).is_some() && el != "Al" && el != "Sn" && el != "Pb" && el != "Bi" {
             // 置換基の名前がないので、いつも母体にする
-            return (m.atoms[a].h == 0).then_some(0);
+            return (m.atoms[a].h == 0 || matches!(el, "Ga" | "In" | "Tl")).then_some(0);
         }
         Some(match el {
             "N" => return None,
@@ -1614,6 +1645,8 @@ impl<'a> Namer<'a> {
             "B" => rank::HETERO + 8,
             "Al" => rank::HETERO + 9,
             "S" | "Se" | "Te" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
+            // 2 原子だけの成分 (`fluorobromane`, `deuteriochlorane`)
+            "I" | "Br" | "Cl" | "F" if m.atoms.len() == 2 => rank::NONE + 10 + ["I", "Br", "Cl", "F"].iter().position(|x| *x == el).unwrap() as u32,
             "O" | "S" | "Se" | "Te" if m.adj[a].len() == 2 || m.atoms[a].h > 0 => rank::NONE + 2,
             _ => return None,
         })
@@ -1621,10 +1654,10 @@ impl<'a> Namer<'a> {
 
     fn hetero_parent(&self, a: usize) -> R<String> {
         let m = self.m;
-        if m.atoms[a].iso.is_some() {
-            return Err(NameError::Unsupported("isotope on a parent atom".into()));
-        }
         let mut t = self.joined(a, usize::MAX)?;
+        if let Some(n) = m.atoms[a].iso {
+            t.push_str(&format!("({n}{})", m.el(a)));
+        }
         let (h, l) = self.hydride(a)?;
         let root = &h[..h.len() - 1];
         let base = match m.atoms[a].q {

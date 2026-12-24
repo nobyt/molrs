@@ -64,15 +64,7 @@ fn build_template(name: &str) -> Option<Template> {
         }
         Some(Template { els: c.atoms.iter().map(|a| a.element.clone()).collect(), adj, bonds: c.bonds.len(), labels })
     };
-    if let Some(t) = try_one(name) {
-        return Some(t);
-    }
-    for h in ["1H", "2H", "3H", "4H", "5H", "6H", "7H", "8H", "9H", "10H", "11H", "12H"] {
-        if let Some(t) = try_one(&format!("{h}-{name}")) {
-            return Some(t);
-        }
-    }
-    None
+    name2struct::build::skeleton(|| try_one(name))
 }
 
 /// 骨格 `t` を `atoms` に重ねる (元素と結合だけを見る)。すべての重ね方のロカント。

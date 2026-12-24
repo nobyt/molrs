@@ -144,6 +144,10 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
             (c, main, iso)
         })
         .collect();
+    let charge_key = |c: &layers::Component| {
+        let q: i32 = c.inv.iter().map(|&i| g.atoms[i].formal_charge as i32).sum();
+        (q != 0, q)
+    };
     parts.sort_by(|(a, sa, ia), (b, sb, ib)| {
         layers::compare_components(g, a, b)
             .then_with(|| sa.cmp_for_order(sb))
@@ -151,6 +155,8 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
                 (Some(ia), Some(ib)) => ia.cmp_for_order(ib),
                 _ => std::cmp::Ordering::Equal,
             })
+            // 最後に電荷: 中性が先、次に値の小さい順
+            .then_with(|| charge_key(a).cmp(&charge_key(b)))
     });
     let mut comps = Vec::new();
     let mut stereo = Vec::new();
@@ -181,12 +187,11 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     let formula = formula::formula_layer(g, &groups);
     let c = join_components(&pad(comps.iter().map(layers::connection_layer).collect()));
     // /h の N* 圧縮は文字列一致だけでなく成分の重原子数一致も要る (I46)。
-    // 末尾の H のみ成分には実成分と衝突しない番兵として 0 を割り当てる
-    // (どの実成分も重原子数 >= 1 を持つ)。
+    // 末尾の H のみ成分は骨格原子 1 個 (`HI` の `1H` と `H2` の `1H` は 1 つにまとまる)。
     let h_keys: Vec<usize> = comps
         .iter()
         .map(|c| c.inv.len())
-        .chain(h_sizes.iter().map(|_| 0))
+        .chain(h_sizes.iter().map(|_| 1))
         .collect();
     let h = join_components_keyed(
         &pad_h(comps.iter().map(layers::hydrogen_layer).collect()),
@@ -285,7 +290,9 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
             join_components(&pad(iso_stereo.iter().map(f).collect()))
         };
         out.push_str("/i");
-        out.push_str(&rows(&|x| isotopes.render(&x.isotopes())));
+        let mut labels: Vec<String> = iso_stereo.iter().map(|x| isotopes.render(&x.isotopes())).collect();
+        labels.extend(disconnect::hydrogen_component_isotopes(g));
+        out.push_str(&join_components(&labels));
         let iso_m = m_layer(&iso_stereo);
         let iso_s = if iso_m.is_empty() { "" } else { "1" };
         for (tag, value, main) in [
@@ -328,6 +335,31 @@ pub fn inchi_key_of(smiles: &str) -> Result<String, InchiError> {
 mod tests {
     use super::*;
     use crate::graph::build_molecule_graph;
+
+    /// 電荷だけ違う成分の順は入力の順によらない。同位体差の基準は `eldata.c` の質量数
+    #[test]
+    fn component_charges_and_isotope_masses() {
+        for (smiles, want) in [
+            ("[Cu+2].[Cu+].[Cu]", "InChI=1S/3Cu/q;+1;+2"),
+            ("[Fe+3].[Fe+2].[Fe-2].[Fe-].[Fe]", "InChI=1S/5Fe/q;-2;-1;+2;+3"),
+            ("[CH3+].[CH3-]", "InChI=1S/2CH3/h2*1H3/q-1;+1"),
+            ("[Sr+2].[Cr]([O-])([O-])(=O)=O", "InChI=1S/Cr.4O.Sr/q;;;2*-1;+2"),
+            ("[O-][Cr](=O)(=O)[O-].[Sr+2]", "InChI=1S/Cr.4O.Sr/q;;;2*-1;+2"),
+            ("[Cu+2].[63Cu].[Cu+]", "InChI=1S/3Cu/q;+1;+2/i1-1;;"),
+            ("[63Cu+2].[Cu].[63Cu]", "InChI=1S/3Cu/q;+2;/i2*1-1;"),
+            ("[79Br]CC", "InChI=1S/C2H5Br/c1-2-3/h2H2,1H3/i3-1"),
+            ("[81Br]CC", "InChI=1S/C2H5Br/c1-2-3/h2H2,1H3/i3+1"),
+            ("[80Se]", "InChI=1S/Se/i1+1"),
+            ("[2H][2H].[HH].[3HH].[2HH]", "InChI=1S/4H2/h4*1H/i1+2;1+1D;1+1;"),
+            ("[H-].[H].[HH].[Na+]", "InChI=1S/Na.H2.2H/h;1H;;/q+1;;;-1"),
+            ("[2H+]", "InChI=1S/p+1/i/hD"),
+            ("I.I.[HH]", "InChI=1S/2HI.H2/h3*1H"),
+            ("[1H][1H]", "InChI=1S/H2/h1H/i1+0H"),
+            ("C[2H].[2H][Sn]([2H])[H]", "InChI=1S/CH4.Sn.3H/h1H4;;;;/i1D;;2*1+1;"),
+        ] {
+            assert_eq!(inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
+    }
 
     #[test]
     fn formula_public_api() {

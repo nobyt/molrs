@@ -53,7 +53,7 @@ pub static BARE: &[&str] = &[
 
 /// `chloroplatinum(1+)` のように電荷を書ける元素名。
 pub fn is_bare_metal(name: &str) -> bool {
-    BARE.contains(&name) || matches!(name, "technetium" | "silicon" | "germanium" | "zinc" | "mercury" | "aluminum" | "aluminium" | "gallium" | "indium" | "thallium")
+    BARE.contains(&name) || F_BLOCK.contains(&name) || matches!(name, "silicon" | "germanium" | "zinc" | "mercury" | "aluminum" | "aluminium" | "gallium" | "indium" | "thallium")
 }
 
 /// 水素を補わない f 元素など (元素名の母体)。
@@ -461,6 +461,12 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("nitrous oxide", "nitrous oxide", "[N-]=[N+]=O", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("iodine monochloride", "iodine monochloride", "ClI", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("iodine monobromide", "iodine monobromide", "BrI", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("iodine", "iodine", "II", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("bromine", "bromine", "BrBr", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("chlorine", "chlorine", "ClCl", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("disulfur", "disulfur", "S=S", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("ozone", "ozone", "[O-][O+]=O", "- - -", ALL) },
+    RingDef { allow_suffix: false, ..r("hydrazoic acid", "hydrazoic acid", "N=[N+]=[N-]", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("difluorine", "difluorine", "FF", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dichlorine", "dichlorine", "ClCl", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dibromine", "dibromine", "BrBr", "- -", ALL) },
@@ -471,6 +477,15 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("dinitrogen", "dinitrogen", "N#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dihydrogen", "dihydrogen", "[HH]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("sulfuric acid", "sulfuric acid", "OS(=O)(=O)O", "- - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("perchloric acid", "perchloric acid", "OCl(=O)(=O)=O", "- - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("chloric acid", "chloric acid", "OCl(=O)=O", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("hypochlorous acid", "hypochlorous acid", "OCl", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("iodic acid", "iodic acid", "OI(=O)=O", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("periodic acid", "periodic acid", "OI(=O)(=O)=O", "- - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("bromic acid", "bromic acid", "OBr(=O)=O", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("thiosulfuric acid", "thiosulfuric acid", "OS(=O)(=S)O", "- - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("thiosulfuric o-acid", "thiosulfuric o-acid", "OS(=O)(=S)O", "- - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("thiosulfuric s-acid", "thiosulfuric s-acid", "OS(=O)(=O)S", "- - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("sulfurous acid", "sulfurous acid", "OS(=O)O", "- - - -", ALL) },
     RingDef { allow_suffix: false, ..r("nitric acid", "nitric acid", "O[N+](=O)[O-]", "- - - -", ALL) },
     RingDef { allow_suffix: false, ..r("nitrous acid", "nitrous acid", "ON=O", "- - -", ALL) },

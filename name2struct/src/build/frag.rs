@@ -454,6 +454,10 @@ impl Frag {
             self.apply_matching(&p);
             return Ok(());
         }
+        if super::skeleton_only() {
+            self.clear_mancude();
+            return Ok(());
+        }
         let mut cands: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].hcand).collect();
         // 同じ優先度なら最小のロカント (`pyrazolo[3,4-b]pyridine` は 1H。原子の順ではない)
         // (指示水素・付加水素が書かれていれば、その残りの水素は原子の順のまま)

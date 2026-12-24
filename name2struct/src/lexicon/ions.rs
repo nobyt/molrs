@@ -12,6 +12,22 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
     IonDef { names, smiles, kind, dialects: ALL }
 }
 
+/// `(43K)potassium(1+)`: 質量数を書いた単原子の陽イオン。綴りと質量数の組は少ないので作ったものを使い回す。
+pub fn isotopic_cation(def: &'static IonDef, element: &str, mass: u16) -> Option<&'static IonDef> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<HashMap<(&'static str, u16), &'static IonDef>>> = OnceLock::new();
+    let rest = def.smiles.strip_prefix('[')?.strip_prefix(element)?;
+    if def.kind != Cation || !rest.starts_with('+') {
+        return None;
+    }
+    let mut made = MADE.get_or_init(Default::default).lock().ok()?;
+    Some(*made.entry((def.smiles, mass)).or_insert_with(|| {
+        let smiles = Box::leak(format!("[{mass}{element}{rest}").into_boxed_str());
+        Box::leak(Box::new(IonDef { smiles, ..*def }))
+    }))
+}
+
 pub static IONS: &[IonDef] = &[
     i(&["lithium"], "[Li+]", Cation),
     i(&["sodium"], "[Na+]", Cation),
@@ -107,6 +123,8 @@ pub static IONS: &[IonDef] = &[
     i(&["nitrate"], "[O-][N+](=O)[O-]", ION),
     i(&["sulfite"], "[O-]S(=O)[O-]", ION),
     i(&["hydrogen sulfite", "bisulfite"], "OS(=O)[O-]", ION),
+    i(&["dioxidanediide"], "[O-][O-]", ION),
+    i(&["disulfanediide"], "[S-][S-]", ION),
     i(&["thiosulfate"], "[O-]S(=O)(=S)[O-]", ION),
     i(&["phosphite"], "[O-]P([O-])[O-]", ION),
     i(&["hydrogen phosphate"], "OP(=O)([O-])[O-]", ION),

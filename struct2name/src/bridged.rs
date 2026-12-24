@@ -12,9 +12,6 @@ type Cand = (Vec<usize>, [usize; 3], Vec<(usize, usize, usize)>);
 pub fn von_baeyer(m: &Mol, atoms: &[usize], bonds: &[(usize, usize)]) -> Option<(String, Vec<Num>)> {
     let n = atoms.len();
     let nr = bonds.len() + 1 - n;
-    if nr > 11 || bonds.len() > 120 {
-        return None;
-    }
     let idx: HashMap<usize, usize> = atoms.iter().enumerate().map(|(i, &a)| (a, i)).collect();
     let eb: Vec<(usize, usize)> = bonds.iter().map(|&(a, b)| (idx[&a], idx[&b])).collect();
     let mut adj = vec![vec![]; n];
@@ -22,7 +19,7 @@ pub fn von_baeyer(m: &Mol, atoms: &[usize], bonds: &[(usize, usize)]) -> Option<
         adj[a].push((b, e));
         adj[b].push((a, e));
     }
-    let cycles = main_rings(n, &eb, &adj, nr)?;
+    let cycles = main_rings(n, &adj)?;
     // ---- 主環と主橋 ----
     let mut best_bridge = 0usize;
     let mut picks: Vec<(Vec<usize>, Vec<usize>)> = Vec::new(); // (環の順, 橋: p, 橋の原子.., q)
@@ -115,7 +112,7 @@ pub fn von_baeyer(m: &Mol, atoms: &[usize], bonds: &[(usize, usize)]) -> Option<
             break;
         }
     }
-    let ring = ["", "", "bi", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca", "undeca", "dodeca"].get(nr)?;
+    let ring = if nr == 2 { "bi".to_string() } else { crate::text::di(nr) };
     let pre = replacement_prefix(m, &out[0])?;
     Some((format!("{pre}{ring}cyclo[{d}]{}", name2struct::lexicon::stem(n as u32)), out))
 }
@@ -132,98 +129,128 @@ fn sec_score(sec: &[(usize, usize, usize)], sup: &[usize]) -> Vec<(usize, usize,
     v
 }
 
+/// 主環の探索の手数の上限。フラーレンのような大きい網目では打ち切り、見つけた中で最大の環を使う。
+const RING_BUDGET: usize = 3_000_000;
+
+/// 枝分かれのない鎖を 1 本の辺にまとめたグラフの辺。
+struct Chain {
+    /// 両端 (次数 3 以上の原子) と、その間の原子 (`a` から `b` の順)
+    ends: [usize; 2],
+    inner: Vec<usize>,
+}
+
+struct Search<'a> {
+    chains: &'a [Chain],
+    at: &'a [Vec<usize>],
+    /// 原子ごとの、環に入ったときの長さへの寄与の上限の 2 倍
+    gain: &'a [usize],
+    start: usize,
+    used: Vec<bool>,
+    path: Vec<usize>,
+    best: usize,
+    out: Vec<Vec<usize>>,
+    budget: usize,
+}
+
+impl Search<'_> {
+    /// `len` は今までの長さ、`room` は `start` と、まだ通っていない原子の寄与の合計。
+    fn go(&mut self, u: usize, len: usize, room: usize) {
+        for &c in &self.at[u] {
+            if self.budget == 0 {
+                return;
+            }
+            self.budget -= 1;
+            let ch = &self.chains[c];
+            let v = if ch.ends[0] == u { ch.ends[1] } else { ch.ends[0] };
+            let l = len + ch.inner.len() + 1;
+            if v == self.start {
+                // 逆回りは同じ環
+                if self.path.is_empty() || self.path[0] >= c || l < self.best {
+                    continue;
+                }
+                if l > self.best {
+                    self.best = l;
+                    self.out.clear();
+                }
+                let mut p = self.path.clone();
+                p.push(c);
+                self.out.push(p);
+            } else if v > self.start && !self.used[v] {
+                // 残りの原子を全部通っても届かないなら捨てる
+                if 2 * l + room < 2 * self.best {
+                    continue;
+                }
+                self.used[v] = true;
+                self.path.push(c);
+                self.go(v, l, room - self.gain[v]);
+                self.path.pop();
+                self.used[v] = false;
+            }
+        }
+    }
+}
+
 /// 最大の環 (長さが最大の単純閉路) を全部。
-fn main_rings(n: usize, eb: &[(usize, usize)], adj: &[Vec<(usize, usize)>], nr: usize) -> Option<Vec<Vec<usize>>> {
-    // 全域木からの基本閉路
-    let mut par = vec![(usize::MAX, usize::MAX); n];
-    let mut seen = vec![false; n];
-    let mut depth = vec![0; n];
-    let mut tree = vec![false; eb.len()];
-    let mut st = vec![0];
-    seen[0] = true;
-    while let Some(u) = st.pop() {
-        for &(v, e) in &adj[u] {
-            if !seen[v] {
-                seen[v] = true;
-                par[v] = (u, e);
-                depth[v] = depth[u] + 1;
-                tree[e] = true;
-                st.push(v);
+fn main_rings(n: usize, adj: &[Vec<(usize, usize)>]) -> Option<Vec<Vec<usize>>> {
+    let hub = |a: usize| adj[a].len() > 2;
+    let mut chains: Vec<Chain> = Vec::new();
+    for a in (0..n).filter(|&a| hub(a)) {
+        for &(first, _) in &adj[a] {
+            let (mut prev, mut u) = (a, first);
+            let mut inner = Vec::new();
+            while !hub(u) {
+                inner.push(u);
+                let v = adj[u].iter().find(|x| x.0 != prev)?.0;
+                (prev, u) = (u, v);
+            }
+            // 両端から 1 度ずつ見つかる
+            if a < u {
+                chains.push(Chain { ends: [a, u], inner });
             }
         }
     }
-    let mut basis: Vec<u128> = Vec::new();
-    for (e, &(a, b)) in eb.iter().enumerate() {
-        if tree[e] {
-            continue;
-        }
-        let mut bits = 1u128 << e;
-        let (mut x, mut y) = (a, b);
-        while x != y {
-            if depth[x] < depth[y] {
-                std::mem::swap(&mut x, &mut y);
-            }
-            bits ^= 1u128 << par[x].1;
-            x = par[x].0;
-        }
-        basis.push(bits);
+    let mut at = vec![vec![]; n];
+    for (i, c) in chains.iter().enumerate() {
+        at[c.ends[0]].push(i);
+        at[c.ends[1]].push(i);
     }
-    if basis.len() != nr {
-        return None;
+    let mut gain = vec![0; n];
+    for a in 0..n {
+        // 長い鎖から試すと早くよい上限がつく
+        at[a].sort_by_key(|&c: &usize| std::cmp::Reverse(chains[c].inner.len()));
+        gain[a] = at[a].iter().take(2).map(|&c| chains[c].inner.len() + 1).sum();
     }
-    let mut best = 0;
-    let mut out: Vec<Vec<usize>> = Vec::new();
-    let mut cur = 0u128;
-    // グレイ符号で全部の組合せ
-    for g in 1u64..(1 << nr) {
-        cur ^= basis[g.trailing_zeros() as usize];
-        let len = cur.count_ones() as usize;
-        if len < best || len < 3 {
-            continue;
-        }
-        // 次数 2 で連結か
-        let mut deg = vec![0u8; n];
-        let mut ok = true;
-        let mut first = usize::MAX;
-        for (e, &(a, b)) in eb.iter().enumerate() {
-            if cur >> e & 1 == 1 {
-                deg[a] += 1;
-                deg[b] += 1;
-                first = a;
-                if deg[a] > 2 || deg[b] > 2 {
-                    ok = false;
-                    break;
+    let mut s = Search { chains: &chains, at: &at, gain: &gain, start: 0, used: vec![false; n], path: vec![], best: 3, out: vec![], budget: RING_BUDGET };
+    let mut room: usize = gain.iter().sum();
+    for a in (0..n).filter(|&a| hub(a)) {
+        s.start = a;
+        s.go(a, 0, room);
+        room -= gain[a];
+    }
+    let rings: Vec<Vec<usize>> = s
+        .out
+        .iter()
+        .map(|p| {
+            let c0 = &chains[p[0]];
+            // 始点は最初の鎖と最後の鎖が共有する原子
+            let last = &chains[*p.last().unwrap()];
+            let mut u = if p.len() == 2 { c0.ends[0] } else if last.ends.contains(&c0.ends[0]) { c0.ends[0] } else { c0.ends[1] };
+            let mut cyc = Vec::new();
+            for &c in p {
+                cyc.push(u);
+                let ch = &chains[c];
+                if ch.ends[0] == u {
+                    cyc.extend(&ch.inner);
+                    u = ch.ends[1];
+                } else {
+                    cyc.extend(ch.inner.iter().rev());
+                    u = ch.ends[0];
                 }
             }
-        }
-        if !ok {
-            continue;
-        }
-        let mut cyc = vec![first];
-        let mut last = usize::MAX;
-        loop {
-            let u = *cyc.last().unwrap();
-            let Some(&(v, e)) = adj[u].iter().find(|x| cur >> x.1 & 1 == 1 && x.1 != last) else { break };
-            last = e;
-            if v == first {
-                break;
-            }
-            cyc.push(v);
-        }
-        if cyc.len() != len {
-            continue;
-        }
-        if len > best {
-            best = len;
-            out.clear();
-        }
-        out.push(cyc);
-    }
-    if out.is_empty() {
-        None
-    } else {
-        Some(out)
-    }
+            cyc
+        })
+        .collect();
+    (!rings.is_empty()).then_some(rings)
 }
 
 /// `p` から環の外だけを通って別の環の原子へ行く単純路 (両方の向きで出る)。

@@ -55,6 +55,27 @@ fn names() {
         ("C.Cl[I-](Cl)(Cl)Cl", "tetrachloro-lambda3-iodanuide; methane"),
         ("C[S+](C)(C)=O", "trimethyl(oxo)-lambda4-sulfanium"),
         ("O=[Tc+3]", "oxotechnetium(3+)"),
+        // 12 環以上の von Baeyer 名、単環だけのポリスピロ、Al を含む環、指示水素が 4 つ要る縮合環
+        ("C12C3C4C5C1C6C7C5(C8C4C9(C3C1C2C6(C2C7C8C9C12Br)Br)Br)Br", "1,3,6,14-tetrabromoundecacyclo[9.9.0.0^{2,9}.0^{3,7}.0^{4,20}.0^{5,18}.0^{6,16}.0^{8,15}.0^{10,14}.0^{12,19}.0^{13,17}]icosane"),
+        ("CCC1CCC2(CC1)OCC3(CO2)COC4(CCC(CC4)CC)OC3", "3,15-diethyl-7,11,18,21-tetraoxatrispiro[5.2.2.5^{12}.2^{9}.2^{6}]henicosane"),
+        ("C1CO[Al]C1", "1,2lambda2-oxalumolane"),
+        // `disulfanyl` は S-S の基
+        ("SC(S)c1ccccc1", "phenylmethanedithiol"),
+        ("CC1=CC(=CC(=C1O)C)C(S)S", "4-[bis(sulfanyl)methyl]-2,6-dimethylphenol"),
+        ("[H-].[H-].[Pb]", "hydride; hydride; lead(0)"),
+        ("COP(=O)([O-])[O-].[Na+]", "sodium(1+); methyl phosphate"),
+        ("C1CC[CH-]CC1.[Li+]", "lithium(1+) cyclohexanide"),
+        ("CC1(OC(=O)[14CH2]C(=O)O1)C", "2,2-dimethyl(5-14C)-1,3-dioxane-4,6-dione"),
+        ("c1ccccc1[15NH]c1ccccc1", "[phenyl(15N)amino]benzene"),
+        // 多価ラジカル
+        ("[CH]1[CH][CH][CH][C]1C.[Fe]", "1-methylcyclopentane-1,2,3,4,5-pentayl; iron"),
+        ("C[CH][CH][C]([CH2])C1=CC=C(C=C1)OC", "2-(4-methoxyphenyl)pentane-1,2,3,4-tetrayl"),
+        ("OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O", "cyclooctane-1,2,3,4,5,6,7,8-octol"),
+        ("S=C1C(=S)CCCC1", "1,2-bis(sulfanylidene)cyclohexane"),
+        // 候補の順位は成分ごと
+        ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
+        ("[NH2-].[NH2-].[Mg+2]", "magnesium(2+) bis(azanide)"),
+        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
         // 小さい無機物
         ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
         ("[K+].N#C[S-]", "potassium(1+) thiocyanate"),
@@ -67,6 +88,12 @@ fn names() {
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
         ("CCN.Cl", "ethanamine hydrochloride"),
         ("CC(=O)[O-].[Na+]", "sodium(1+) acetate"),
+        ("[43K+]", "(43K)potassium(1+)"),
+        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "tetrakis(decyl)azanium"),
+        ("O=[U+2]=O", "dioxouranium(2+)"),
+        ("FN(F)F", "trifluoroazane"),
+        ("N=O", "azanone"),
+        ("CSSCCSSC", "1,2-bis(methyldisulfanyl)ethane"),
     ];
     let bad: Vec<String> = cases
         .iter()
@@ -96,8 +123,8 @@ fn no_panic() {
 
 #[test]
 fn errors() {
-    // ラジカルが 2 か所以上あるものは命名しない
-    assert!(matches!(smiles_to_iupac("[CH2]CC[CH2]"), Err(NameError::Unsupported(_))));
+    // 1 つの母体の上にない 2 か所以上のラジカルは命名しない
+    assert!(matches!(smiles_to_iupac("[O]CCC[O]"), Err(NameError::Unsupported(_))));
     assert!(matches!(smiles_to_iupac("C1CC"), Err(NameError::InvalidSmiles(_))));
     assert!(matches!(smiles_to_iupac("*CC"), Err(NameError::Unsupported(_))));
     assert!(verify("propan-2-ol", "CC(C)O").is_ok());
