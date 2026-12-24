@@ -1037,3 +1037,10 @@ fn cyclopentadienyl_and_3_thenyl() {
     same("alpha-methyl-3-thenylamine", "CC(N)C1=CSC=C1");
     same("5-chloro-3-thenylamine", "NCC1=CSC(Cl)=C1");
 }
+
+#[test]
+fn hydrazinyl_ez_locant() {
+    // (2E) の 2 は hydrazinyl の N' (内側の butylidene の C2 ではない)
+    same("2-[(2E)-2-butylidenehydrazino]acetamide", "NC(=O)CN/N=C/CCC");
+    same("2-[(2E)-2-(1,2-dimethylbutylidene)hydrazino]acetamide", "NC(=O)CN/N=C(\\C)C(C)CC");
+}

@@ -5535,6 +5535,8 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // 母体の飽和の原子が立体中心になれない (`(1S,9aR)-octahydro-2H-quinolizin-1-ylmethanol` の methanol の 1)
                 Some(a) if tetra && f.atoms[a].elem == "C" && !f.atoms[a].mancude && !fits(a) && fit.len() == 1 => Some(fit[0]),
                 Some(a) => Some(a),
+                // この階層の原子の読み替え (`(2E)-2-butylidenehydrazinyl` の 2 は hydrazinyl の N') が当てはまればそれ
+                None if atom_at(f, l).is_ok_and(|a| f.atoms[a].scope == 0 && fits(a)) => atom_at(f, l).ok(),
                 None if inner.len() == 1 => Some(inner[0]),
                 None if fit.len() == 1 => Some(fit[0]),
                 // 内側に同じ番号が複数 (`(2S,3R)-2-(2-methylpropanoylamino)-3-hydroxyoctadecoxy` の
