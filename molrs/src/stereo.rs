@@ -307,12 +307,17 @@ fn adjusted_chiral_tags(g: &MoleculeGraph, ctx: &Ctx) -> HashMap<usize, Chiralit
         // SMILES 出現順のグラフ結合 id 列
         let mut smiles_order: Vec<usize> = Vec::new();
         let mut ok = true;
-        for &pb in &g.parsed.neighbor_order[pi] {
+        // 原子に吸収された `[H]` の並びの位置
+        let mut merged_h: Option<usize> = None;
+        for (pos, &pb) in g.parsed.neighbor_order[pi].iter().enumerate() {
             let b = &g.parsed.bonds[pb];
             let (pa_i, pb_i) = (b.a, b.b);
             let (Some(x), Some(y)) = (g.parser_to_graph[pa_i], g.parser_to_graph[pb_i]) else {
-                ok = false; // マージされた H が近傍 (コーパスには出現しない)
-                break;
+                if merged_h.replace(pos).is_some() {
+                    ok = false; // H が 2 個なら立体中心ではない
+                    break;
+                }
+                continue;
             };
             match bond_map.get(&(x.min(y), x.max(y))) {
                 Some(&ei) => smiles_order.push(ei),
@@ -347,7 +352,10 @@ fn adjusted_chiral_tags(g: &MoleculeGraph, ctx: &Ctx) -> HashMap<usize, Chiralit
                 BondKind::Double | BondKind::Triple | BondKind::Quadruple | BondKind::Aromatic
             )
         });
-        if degree == 3
+        if let Some(pos) = merged_h {
+            // 残り 3 個に対する向きは `X[C@H](Y)Z` (H が 2 番目) が基準
+            n_swaps += (pos + 1) % 2;
+        } else if degree == 3
             && ((is_first && explicit_h == 1)
                 || (!has_fourth_valence && n_closures == 1 && !unsaturated))
         {
@@ -367,8 +375,9 @@ fn adjusted_chiral_tags(g: &MoleculeGraph, ctx: &Ctx) -> HashMap<usize, Chiralit
     tags
 }
 
-/// assignAtomChiralCodes 相当。atoms[gi].chiral_tag に 'R'/'S' を設定。
-fn assign_atom_chiral_codes(g: &mut MoleculeGraph, ctx: &Ctx, ranks: &[usize]) {
+/// assignAtomChiralCodes 相当。(原子 idx, 'R'/'S') を返す。
+fn atom_chiral_codes(g: &MoleculeGraph, ctx: &Ctx, ranks: &[usize]) -> Vec<(usize, char)> {
+    let mut codes = Vec::new();
     let tags = adjusted_chiral_tags(g, ctx);
     for (&gi, &tag) in &tags {
         let nz_degree = ctx.atom_bonds[gi].len();
@@ -441,15 +450,18 @@ fn assign_atom_chiral_codes(g: &mut MoleculeGraph, ctx: &Ctx, ranks: &[usize]) {
                 Chirality::Clockwise => Chirality::Anticlockwise,
             };
         }
-        g.atoms[gi].chiral_tag = Some(match tag {
+        let code = match tag {
             Chirality::Anticlockwise => 'S',
             Chirality::Clockwise => 'R',
-        });
+        };
+        codes.push((gi, code));
     }
+    codes
 }
 
-/// assignBondStereoCodes 相当。bonds[ei].stereo に 'E'/'Z' を設定。
-fn assign_bond_stereo_codes(g: &mut MoleculeGraph, ctx: &Ctx, ranks: &[usize]) {
+/// assignBondStereoCodes 相当。(結合 idx, 'E'/'Z') を返す。
+fn bond_stereo_codes(g: &MoleculeGraph, ctx: &Ctx, ranks: &[usize]) -> Vec<(usize, char)> {
+    let mut codes = Vec::new();
     // 方向結合 (グラフ結合 id → begin→end 向きの Up/Down)
     let mut dirs: Vec<Option<BondKind>> = vec![None; ctx.bonds.len()];
     {
@@ -562,8 +574,9 @@ fn assign_bond_stereo_codes(g: &mut MoleculeGraph, ctx: &Ctx, ranks: &[usize]) {
         }
         let (_, beg_dir) = pick(&beg_nbrs);
         let (_, end_dir) = pick(&end_nbrs);
-        g.bonds[ei].stereo = Some(if beg_dir == end_dir { 'Z' } else { 'E' });
+        codes.push((ei, if beg_dir == end_dir { 'Z' } else { 'E' }));
     }
+    codes
 }
 
 /// CIP ランクを返す (kept 原子のみ)。
@@ -587,10 +600,55 @@ pub(crate) fn assign_stereochemistry(g: &mut MoleculeGraph) {
     let ctx = build_ctx(g);
     let ranks = assign_cip_ranks(&ctx);
     if has_chirality {
-        assign_atom_chiral_codes(g, &ctx, &ranks);
+        for (atom, code) in atom_chiral_codes(g, &ctx, &ranks) {
+            g.atoms[atom].chiral_tag = Some(code);
+        }
     }
     if has_dirs {
-        assign_bond_stereo_codes(g, &ctx, &ranks);
+        for (bond, code) in bond_stereo_codes(g, &ctx, &ranks) {
+            g.bonds[bond].stereo = Some(code);
+        }
+    }
+}
+
+/// SMILES で指定された立体を、同順位の無い順位に対する R/S・E/Z で表したもの。
+///
+/// CIP で同順位の置換基を持つ中心 (1,4-二置換シクロヘキサンの cis/trans など) は
+/// R/S を持たず `chiral_tag` に残らないが、InChI はそこも区別する。順位の同点を
+/// 原子 idx で割ってしまえば、どの中心も「この順位に対する R/S」で表せる。
+/// 同順位の無い中心では CIP の値そのものになる。
+pub(crate) struct StereoReference {
+    pub ranks: Vec<usize>,
+    pub atoms: Vec<Option<char>>,
+    pub bonds: HashMap<(usize, usize), char>,
+}
+
+pub(crate) fn stereo_reference(g: &MoleculeGraph) -> StereoReference {
+    let ctx = build_ctx(g);
+    let n = ctx.n;
+    let ranks: Vec<usize> = assign_cip_ranks(&ctx)
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| r * n + i)
+        .collect();
+    let mut atoms: Vec<Option<char>> = g.atoms.iter().map(|a| a.chiral_tag).collect();
+    for (atom, code) in atom_chiral_codes(g, &ctx, &ranks) {
+        atoms[atom].get_or_insert(code);
+    }
+    let key = |bi: usize| {
+        let b = &g.bonds[bi];
+        (b.begin_idx.min(b.end_idx), b.begin_idx.max(b.end_idx))
+    };
+    let mut bonds: HashMap<(usize, usize), char> = (0..g.bonds.len())
+        .filter_map(|bi| g.bonds[bi].stereo.map(|c| (key(bi), c)))
+        .collect();
+    for (bond, code) in bond_stereo_codes(g, &ctx, &ranks) {
+        bonds.entry(key(bond)).or_insert(code);
+    }
+    StereoReference {
+        ranks,
+        atoms,
+        bonds,
     }
 }
 
@@ -625,6 +683,16 @@ mod tests {
         assert_eq!(cip("[C@@H](Cl)(F)Br"), vec![(0, 'S')]);
         assert_eq!(cip("Cl[C@@H](F)Br"), vec![(1, 'R')]);
         assert_eq!(cip("Cl[C@H](F)Br"), vec![(1, 'S')]);
+    }
+
+    #[test]
+    fn explicit_hydrogen_neighbor_keeps_chirality() {
+        let inchi = |s: &str| crate::inchi::inchi_of(s).unwrap();
+        let base = inchi("N[C@H](C)O");
+        for same in ["N[C@]([H])(C)O", "N[C@](C)(O)[H]", "N[C@@](C)([H])O", "[H][C@](N)(O)C"] {
+            assert_eq!(inchi(same), base, "{same}");
+        }
+        assert_eq!(inchi("O1C[C@]1(C)[H]"), "InChI=1S/C3H6O/c1-3-2-4-3/h3H,2H2,1H3/t3-/m1/s1");
     }
 
     #[test]

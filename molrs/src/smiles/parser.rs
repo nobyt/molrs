@@ -463,13 +463,16 @@ impl<'a> Parser<'a> {
 }
 
 /// 環閉じの両端で指定された結合記号をマージする。矛盾する場合 None。
-fn merge_ring_bond_kind(a: BondKind, b: BondKind) -> Option<BondKind> {
+/// 結果は開き側 → 閉じ側の向き。
+fn merge_ring_bond_kind(open: BondKind, close: BondKind) -> Option<BondKind> {
     use BondKind::*;
-    match (a, b) {
+    match (open, close) {
+        // 閉じ側の記号は閉じ側の原子から見た向きなので反転する。両側に
+        // 書かれて食い違うときは閉じ側を採る (RDKit と同じ)
+        (Elided | Up | Down, Up) => Some(Down),
+        (Elided | Up | Down, Down) => Some(Up),
         (Elided, x) | (x, Elided) => Some(x),
         (x, y) if x == y => Some(x),
-        // 方向付き結合は両端から見て相補 (/ と \) になる。開き側の向きを採用。
-        (Up, Down) | (Down, Up) => Some(a),
         _ => None,
     }
 }
@@ -589,6 +592,19 @@ mod tests {
         let m = parse("c:1:c:c:c:c:c:1");
         assert_eq!(m.atoms.len(), 6);
         assert!(m.bonds.iter().all(|b| b.kind == Aromatic));
+    }
+
+    #[test]
+    fn ring_bond_direction_is_seen_from_the_written_side() {
+        let last = |s: &str| parse(s).bonds.last().unwrap().kind;
+        let closing = |s: &str| {
+            let m = parse(s);
+            m.bonds.iter().find(|b| b.ring_closure.is_some()).unwrap().kind
+        };
+        assert_eq!(closing("C/2(C)CCCCC2=N/O"), Up);
+        assert_eq!(closing("C2(C)CCCCC/2=N/O"), Down);
+        assert_eq!(closing(r"C\2(C)CCCCC/2=N/O"), Down);
+        assert_eq!(last("C2(C)CCCCC/2=N/O"), Up);
     }
 
     #[test]
