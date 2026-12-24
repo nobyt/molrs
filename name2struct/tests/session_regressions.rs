@@ -1277,3 +1277,10 @@ fn inner_salt_lowercase_n_and_ring_ium() {
     same("1-ethyl-3-methyl-1H-imidazolium", "CCn1cc[n+](C)c1");
     same("1,3-dimethyl-1H-benzimidazolium", "Cn1c[n+](C)c2ccccc21");
 }
+
+#[test]
+fn heptalene_fusion_atoms() {
+    // heptalene の 5a, 10a は縮合原子 (colchicine の benzo[a]heptalene)
+    same("benzo[a]heptalene", "C1=CC=C2C=CC=c3ccccc3=C2C=C1");
+    same("N-[(7S)-1,2,3,10-tetramethoxy-9-oxo-6,7-dihydro-5H-benzo[a]heptalen-7-yl]acetamide", "COc1ccc2c(cc1=O)[C@@H](NC(C)=O)CCc1cc(OC)c(OC)c(OC)c1-2");
+}
