@@ -30,6 +30,7 @@ pub fn aromatic_symbol(lower: &str) -> Option<&'static str> {
         "o" => Some("O"),
         "p" => Some("P"),
         "s" => Some("S"),
+        "si" => Some("Si"),
         "se" => Some("Se"),
         "as" => Some("As"),
         "te" => Some("Te"),

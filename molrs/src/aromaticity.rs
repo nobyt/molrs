@@ -37,7 +37,7 @@ pub(crate) struct AromBond {
 /// `edit` モジュール (I45) も帯電原子の暗黙 H 再計算に再利用する。
 pub(crate) fn adjusted_valence(symbol: &str, charge: i8) -> Option<i32> {
     let v = match symbol {
-        "C" => 4 - charge.abs() as i32,
+        "C" | "Si" => 4 - charge.abs() as i32,
         "N" | "P" | "As" => 3 + charge as i32,
         "O" | "S" | "Se" | "Te" => 2 + charge as i32,
         "B" => 3 - charge as i32,
@@ -63,7 +63,7 @@ fn outer_electrons(symbol: &str) -> Option<i32> {
 fn arom_allowed(symbol: &str) -> bool {
     matches!(
         symbol,
-        "C" | "N" | "O" | "S" | "Se" | "Te" | "P" | "As" | "B"
+        "C" | "Si" | "N" | "O" | "S" | "Se" | "Te" | "P" | "B"
     )
 }
 
@@ -184,68 +184,79 @@ fn backtrack_matching(
 
 /// 電子供与タイプ: 原子が環系に供出する π 電子数。None = 芳香族になれない。
 ///
-/// RDKit 実測に基づく規則:
-/// - 環内二重結合 (どの環かは問わずグラフ上の環に属する結合) → 1 電子。
+/// RDKit の `isAtomCandForArom`・`countAtomElec`・`getAtomDonorTypeArom` と同じ規則:
+/// - 原子価がその元素の標準 (電荷込み) を超える原子 (スルホキシドの S)、多重結合を
+///   2 本以上持つ原子、ヘテロ原子や荷電炭素のラジカルは候補外。
+/// - 環内の多重結合 (どの環かは問わない) → 1 電子。三重結合も 1 電子。
 ///   アントラセン中央環の原子は二重結合が外環側にあっても 1 電子と数える。
-/// - 環に属さない二重結合 → 相手がより電気陰性 (最外殻電子数が多い) なら
-///   0 電子 (キノンの C=O)、そうでなければ候補外 (フルベンの C=C)。
-/// - 多重結合なし → 孤立電子対から固定値 (ピロール N は常に 2 電子。
-///   これにより 2H-キノリジンの sp2 環は 7 電子で不合格になる)。
+/// - 環に属さない二重結合 → 相手がより電気陰性なら 0 電子 (キノンの C=O)、
+///   そうでなければ 1 電子 (p-キノジメタンの C=C。このため `C=C1C=CC(=C)C=C1` の
+///   環は 6 電子で芳香族になる)。
+/// - 多重結合なし → 孤立電子対の 2 電子 (ピロール N)、カチオン炭素は 0 電子
+///   (トロピリウム)。電子も多重結合もない原子 (3 配位の B) は候補外。
 fn electron_contribution(atoms: &[AromAtom<'_>], bonds: &[AromBond], i: usize) -> Option<u32> {
     let a = &atoms[i];
     if !arom_allowed(a.symbol) {
         return None;
     }
-    // sp2 条件: 重原子次数 + H ≤ 3
-    let heavy_deg = bonds.iter().filter(|b| b.a == i || b.b == i).count();
-    if heavy_deg + a.num_hs as usize > 3 {
-        return None;
-    }
-
-    // 多重結合の分類
-    let mut ring_multiple = 0usize;
-    let mut exo_partner: Option<usize> = None;
-    let mut n_multiple = 0usize;
-    for b in bonds.iter() {
-        if b.a != i && b.b != i {
-            continue;
-        }
+    let mut degree = i32::from(a.num_hs);
+    let mut valence = degree;
+    let mut n_multiple = 0;
+    let mut in_ring_multiple = false;
+    let mut exo_partner = None;
+    for b in bonds.iter().filter(|b| b.a == i || b.b == i) {
+        degree += 1;
+        valence += b.order as i32;
         if b.order >= 2.0 {
             n_multiple += 1;
-            if b.order >= 3.0 {
-                return None; // 三重結合
-            }
             if b.in_ring {
-                ring_multiple += 1;
+                in_ring_multiple = true;
             } else {
                 exo_partner = Some(if b.a == i { b.b } else { b.a });
             }
         }
     }
-    if n_multiple > 1 {
-        return None; // 累積二重結合 (例: 芳香族表記のスルホン S)
+    let charge = i32::from(a.charge);
+    let normal = adjusted_valence(a.symbol, a.charge)?;
+    let radicals = (normal - valence).max(0);
+    if degree > 3
+        || n_multiple > 1
+        || valence > normal
+        || (radicals > 0 && (a.symbol != "C" || charge != 0))
+    {
+        return None;
     }
-    if ring_multiple == 1 {
-        return Some(1);
+    // σ 結合に使わない電子の数
+    let neutral = adjusted_valence(a.symbol, 0)?;
+    let lone = (outer_electrons(a.symbol)? - neutral - charge).max(0);
+    let mut electrons = neutral - degree + lone - radicals;
+    if electrons > 1 && valence - degree > 1 {
+        electrons = 1; // 三重結合
     }
-    if let Some(p) = exo_partner {
-        let oe_i = outer_electrons(a.symbol)?;
-        let oe_p = outer_electrons(atoms[p].symbol)?;
-        return if oe_p > oe_i { Some(0) } else { None };
-    }
-    // 多重結合なし: 孤立電子対 (RDKit countAtomElec 相当)
-    let oe = outer_electrons(a.symbol)?;
-    let nelec = oe - a.charge as i32 - (heavy_deg as i32 + a.num_hs as i32);
-    match nelec {
+    let steals = |p: usize| match (outer_electrons(atoms[p].symbol), outer_electrons(a.symbol)) {
+        (Some(p), Some(a)) => p > a,
+        _ => true,
+    };
+    match electrons {
         i32::MIN..=-1 => None,
-        0 => Some(0), // 空軌道 (B, C+ など)
-        1 => Some(1),
-        _ => Some(2),
+        0 if exo_partner.is_some() => Some(0),
+        0 => in_ring_multiple.then_some(1),
+        1 => match exo_partner {
+            Some(p) => Some(u32::from(!steals(p))),
+            None if n_multiple > 0 => Some(1),
+            None => (charge == 1).then_some(0),
+        },
+        _ => {
+            let left = electrons - i32::from(exo_partner.is_some_and(steals));
+            Some(if left % 2 == 1 { 1 } else { 2 })
+        }
     }
 }
 
 /// 縮合環として合算する環の大きさの上限 (RDKit の `maxFusedAromaticRingSize`)。
 const MAX_FUSED_RING_SIZE: usize = 24;
+/// 合算する環の個数の上限 (RDKit の `maxNumFusedRings`)。
+const MAX_FUSED_RINGS: usize = 6;
 
 /// 芳香族認識。返り値: (原子ごとの芳香族フラグ, 結合ごとの芳香族フラグ)。
 /// `rings` は SSSR (原子列)。
@@ -302,97 +313,120 @@ pub(crate) fn perceive_aromaticity(
         .map(|i| electron_contribution(atoms, bonds, i))
         .collect();
 
-    // Hückel 判定: 全原子が候補で π 電子和 ≡ 2 mod 4。
-    //
-    // ただし π 電子総和が最小値の 2 で通るのは 3 員環 (シクロプロペニル
-    // カチオン型) だけに限る (I49)。4 員環以上で電子数 2 は「環内の実二重
-    // 結合 1 本だけがあり、残りの環メンバーは全員が環外二重結合で 0 電子
-    // 寄与」というだけの局所的な状況を意味し、環全体で電子が非局在化して
-    // いるわけではない — トロポン型 (7 員環、環外 C=O が 0 電子、残り 6 個の
-    // 環メンバーが環内で完全に交互する 3 本の二重結合を持ち計 6 電子) の
-    // ような正当な芳香族性とは違う。例: シクロブテン-1,2-ジオン環に
-    // アミノ・ヒドロキシ置換基が付いた分子 (`CCNC1=C(O)C(=O)C1=O`、
-    // スクエア酸誘導体) は環内二重結合が 1 本だけで残り 2 個の環員は環外
-    // C=O が 0 電子寄与するだけなので電子数 2 で誤って芳香族と判定され、
-    // 可動 H 検出のブリッジ探索が誤発火して本来固定のはずの環外 NH/OH を
-    // 環内カルボニルと誤併合していた (実 InChI はこの環を非芳香族・非可動
-    // として扱う)。
+    // Hückel 判定: 全原子が候補で π 電子和 ≡ 2 mod 4 (2 電子を含む)。
     let huckel = |atom_set: &[usize]| -> bool {
-        let mut total = 0u32;
-        for &i in atom_set {
-            match contrib[i] {
-                Some(c) => total += c,
-                None => return false,
-            }
-        }
-        if total == 2 {
-            return atom_set.len() <= 3;
-        }
-        total >= 2 && (total - 2).is_multiple_of(4)
+        let total: Option<u32> = atom_set.iter().map(|&i| contrib[i]).sum();
+        total.is_some_and(|t| t % 4 == 2)
     };
-
-    // 単環: 合格した環は全結合をマーク (ナフタレンの縮合結合はここで芳香族になる)
-    let nr = ring_infos.len();
-    for r in &ring_infos {
-        if huckel(&r.atom_set) {
-            for &i in &r.atom_set {
-                atom_arom[i] = true;
-            }
-            for &bi in &r.bond_set {
-                bond_arom[bi] = true;
-            }
-        }
-    }
-
-    // 縮合環ペアのユニオン (RDKit 実測に基づく規則):
-    // - ペア (2 環) のみ試す。3 環以上のユニオンは行わない
-    //   (ペリミジンのアミジン環がナフタレン全体と合算されて 14 電子で
-    //    合格してしまうのを防ぐ。アズレン・インドリジンはペアで足りる)
+    // 縮合環系 (RDKit の `applyHuckelToFused`): 環 1 個から始めて、つながった環の
+    // 組を小さい順に最大 6 個まで試す。
     // - 縮合とみなすのは結合をちょうど 1 本共有する環どうし。大環に架橋した
     //   ピロール (N を挟む 2 本を共有) は大環と合算しない。NH が 4 つの
     //   ポルフィリン (大環 20 電子) の大環はこのため芳香族にならない
-    // - 合格したユニオンは原子と周縁結合 (ちょうど 1 つのメンバー環に属する
-    //   結合) をマークする。共有結合は単結合のまま (アズレンの縮合結合)
-    if nr >= 2 {
-        for i in 0..nr {
-            for j in i + 1..nr {
-                let shared = ring_infos[i]
-                    .bond_set
-                    .iter()
-                    .filter(|b| ring_infos[j].bond_set.contains(b))
-                    .count();
-                let size = ring_infos[i].bond_set.len().max(ring_infos[j].bond_set.len());
-                if shared != 1 || size > MAX_FUSED_RING_SIZE {
-                    continue;
-                }
-                let mut atom_set: Vec<usize> = ring_infos[i]
-                    .atom_set
-                    .iter()
-                    .chain(ring_infos[j].atom_set.iter())
-                    .copied()
-                    .collect();
-                atom_set.sort_unstable();
-                atom_set.dedup();
-                if !huckel(&atom_set) {
-                    continue;
-                }
-                for &a in &atom_set {
-                    atom_arom[a] = true;
-                }
-                // 周縁結合 = どちらか一方の環だけに属する結合
-                for &bi in &ring_infos[i].bond_set {
-                    if !ring_infos[j].bond_set.contains(&bi) {
-                        bond_arom[bi] = true;
-                    }
-                }
-                for &bi in &ring_infos[j].bond_set {
-                    if !ring_infos[i].bond_set.contains(&bi) {
-                        bond_arom[bi] = true;
-                    }
+    // - 組の 3 個以上の環に属する原子 (フェナレンの中心) は電子に数えない
+    // - 合格した組は原子と周縁結合 (ちょうど 1 つの環に属する結合) をマークする。
+    //   共有結合は単結合のまま (アズレンの縮合結合)
+    // - 環系の結合がすべて芳香族になったら打ち切る
+    ring_infos.retain(|r| r.atom_set.iter().all(|&i| contrib[i].is_some()));
+    let nr = ring_infos.len();
+    let fused = |i: usize, j: usize| {
+        let (a, b) = (&ring_infos[i].bond_set, &ring_infos[j].bond_set);
+        a.len().max(b.len()) <= MAX_FUSED_RING_SIZE
+            && a.iter().filter(|x| b.contains(x)).count() == 1
+    };
+    let neighbors: Vec<Vec<usize>> = (0..nr)
+        .map(|i| (0..nr).filter(|&j| j != i && fused(i, j)).collect())
+        .collect();
+    let mut seen = vec![false; nr];
+    for start in 0..nr {
+        if seen[start] {
+            continue;
+        }
+        // 縮合環系を 1 つ集める
+        let mut system = vec![start];
+        seen[start] = true;
+        let mut k = 0;
+        while k < system.len() {
+            for &j in &neighbors[system[k]] {
+                if !std::mem::replace(&mut seen[j], true) {
+                    system.push(j);
                 }
             }
+            k += 1;
+        }
+        let mut open: std::collections::HashSet<usize> =
+            system.iter().flat_map(|&r| ring_infos[r].bond_set.iter().copied()).collect();
+        let mut level: std::collections::BTreeSet<Vec<usize>> =
+            system.iter().map(|&r| vec![r]).collect();
+        for size in 1..=system.len().min(MAX_FUSED_RINGS) {
+            for combo in &level {
+                let mut atom_count = std::collections::BTreeMap::new();
+                let mut bond_count = std::collections::BTreeMap::new();
+                for &r in combo {
+                    for &a in &ring_infos[r].atom_set {
+                        *atom_count.entry(a).or_insert(0) += 1;
+                    }
+                    for &b in &ring_infos[r].bond_set {
+                        *bond_count.entry(b).or_insert(0) += 1;
+                    }
+                }
+                let counted: Vec<usize> =
+                    atom_count.iter().filter(|&(_, &c)| c <= 2).map(|(&a, _)| a).collect();
+                if !huckel(&counted) {
+                    continue;
+                }
+                for &a in atom_count.keys() {
+                    atom_arom[a] = true;
+                }
+                for (&b, _) in bond_count.iter().filter(|&(_, &c)| c == 1) {
+                    bond_arom[b] = true;
+                    open.remove(&b);
+                }
+            }
+            if open.is_empty() || size == system.len().min(MAX_FUSED_RINGS) {
+                break;
+            }
+            level = level
+                .iter()
+                .flat_map(|combo| {
+                    combo.iter().flat_map(|&r| &neighbors[r]).filter(|j| !combo.contains(j)).map(|&j| {
+                        let mut next = combo.clone();
+                        next.push(j);
+                        next.sort_unstable();
+                        next
+                    })
+                })
+                .collect();
         }
     }
-
     (atom_arom, bond_arom)
+}
+
+#[cfg(test)]
+mod tests {
+    /// 芳香族原子の数。期待値は RDKit。
+    #[test]
+    fn aromatic_atom_counts_match_rdkit() {
+        for (smiles, want) in [
+            ("C=C1C=CC(=C)C=C1", 6),                            // p-キノジメタン
+            ("C=C1C=CC=C1", 0),                                 // フルベン
+            ("O=C1C=CC(=O)C=C1", 0),                            // キノン
+            ("C=C1SC2=NC=CN2C1=O", 8),                          // 環外 C=C のチアゾロン
+            ("CN1C=CS2=C1C=NC=N2", 0),                          // 原子価超過の S
+            ("C1=CC=S(C)C=C1", 0),
+            ("C1=CC=C([As]2C=CC=C2)C=C1", 6),                   // As は対象外
+            ("C1=CC=[SiH]C=C1", 6),
+            ("c1cc[siH]cc1", 6),
+            ("B1C=CC=CN1", 0),                                  // 3 配位の B
+            ("C1=CC=C2C=CC=C2C=C1", 10),                        // アズレン
+            ("C1=CC2=CC=CC3=CC=CC(=C1)[C+]23", 0),              // フェナレニル
+            ("CC1=C(O)C(=O)C1=O", 4),                           // スクエア酸 (2 電子)
+            ("C1#CC=CC=C1", 6),                                 // ベンザイン
+            // NH が 4 つのポルフィリンの大環は芳香族でない
+            ("C1=CC2=CC3=CC=C(N3)C=C3C=CC(N3)=CC3=CC=C(N3)C=C1N2", 20),
+        ] {
+            let g = crate::graph::build_molecule_graph(smiles).unwrap();
+            assert_eq!(g.atoms.iter().filter(|a| a.is_aromatic).count(), want, "{smiles}");
+        }
+    }
 }
