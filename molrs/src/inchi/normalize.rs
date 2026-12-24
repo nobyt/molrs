@@ -313,54 +313,26 @@ pub(crate) fn neutralize(
     }
     let mut relay_debt = vec![0i32; n_heavy];
 
-    // I84: 三級アンモニウム (重原子隣接 3 個・H を厳密に 1 個だけ持つ N+)
-    // と、同じ成分内の酸性アニオンとの対は、成分の正味電荷が既に 0 でも
-    // 直接ペアで中和される。`CC[NH+](CC)CCCS(=O)(=O)[O-]` などを
-    // `inchi-1` で確認したところ、環状/非環状・N-アニオン間の距離を問わず
-    // 4/4 例で常にペア中和が起きた (テトラヒドロキノリニウム-プロパン
-    // スルホン酸分子内塩の PubChem 実例もこの形)。四級 (H0) は対象外
-    // (下の通常経路で「中性化不能」のまま残る、budget=0 なので当然)。
-    // 一級 (H3 個) アンモニウムは同じ条件でもペアになるかどうかが分子
-    // 構造依存で未解明 (I81 参照) なので、H が厳密に 1 個の場合だけに
-    // 絞る — 主鎖の budget 機構 (下のメインループ) には一切触れない。
-    let mut relay_paired: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    #[allow(clippy::needless_range_loop)]
-    for c in 0..n_comps {
-        if budget[c] != 0 {
-            continue;
+    // 第 1 段 (I134): プロトン付き陽イオンからは、成分の正味電荷に関係なく
+    // **必ず** H+ を外す (`ichi_bns.c` の `SimpleRemoveHplusNPO`)。その後の
+    // 正味電荷に応じて、下の本ループが酸点へプロトンを足すか外すかを決める。
+    // 双性イオン `[NH3+]CC(=O)[O-]` は、ここで外した H+ がカルボキシラートに
+    // 戻って中性形になる。酸点が無い `[NH3+]CC[O-]` は `/q-1/p+1` になる。
+    let mut stripped = vec![0i32; n_heavy];
+    for i in 0..n_heavy {
+        let ch = g.atoms[i].formal_charge as i32;
+        if ch > 0 && is_deprotonatable(g, i) && !has_opposite_charged_neighbor(i) {
+            let rem = ch.min(cur_h(i));
+            stripped[i] = rem;
+            n_remove += rem;
+            budget[comp_of[i]] -= rem;
         }
-        let cation = (0..n_heavy).find(|&i| {
-            comp_of[i] == c
-                && g.atoms[i].symbol == "N"
-                && g.atoms[i].formal_charge > 0
-                && cur_h(i) == 1
-                && !has_opposite_charged_neighbor(i)
-                && is_deprotonatable(g, i)
-        });
-        let Some(i) = cation else { continue };
-        let anion = (0..n_heavy).find(|&j| {
-            j != i
-                && comp_of[j] == c
-                && g.atoms[j].formal_charge < 0
-                && !has_opposite_charged_neighbor(j)
-                && is_protonatable(g, j, metal_locked)
-        });
-        let Some(j) = anion else { continue };
-        final_h[i] = cur_h(i) - 1;
-        new_charge[i] = 0;
-        final_h[j] = cur_h(j) + 1;
-        new_charge[j] = 0;
-        relay_paired.insert(i);
-        relay_paired.insert(j);
     }
 
     for i in 0..n_heavy {
-        if relay_paired.contains(&i) {
-            continue;
-        }
         let a = &g.atoms[i];
-        let h = cur_h(i);
-        let ch = a.formal_charge as i32;
+        let h = cur_h(i) - stripped[i];
+        let ch = a.formal_charge as i32 - stripped[i];
         let b = &mut budget[comp_of[i]];
         if ch != 0 && has_opposite_charged_neighbor(i) {
             // 電荷分離 (ニトロ・N-オキシド等) → 触らない
@@ -373,13 +345,6 @@ pub(crate) fn neutralize(
             *b += add;
             final_h[i] = h + add;
             new_charge[i] = (ch + add) as i8;
-        } else if ch > 0 && is_deprotonatable(g, i) && h > 0 && *b > 0 {
-            // プロトン付き陽イオン → 除去で中性化
-            let rem = ch.min(h).min(*b);
-            n_remove += rem;
-            *b -= rem;
-            final_h[i] = h - rem;
-            new_charge[i] = (ch - rem) as i8;
         } else if ch > 0 && h == 0 && *b > 0 && relay_donor.contains_key(&i) {
             // アミジニウム/グアニジニウム型リレー: 自分自身は H を持たないが
             // 可動 H 群のドナー端点が H を持つ。電荷はここで消し、H の除去は
@@ -393,7 +358,7 @@ pub(crate) fn neutralize(
         } else {
             // 中性化不能 (四級 N・金属など)、または成分が既に正味中性
             final_h[i] = h;
-            new_charge[i] = a.formal_charge;
+            new_charge[i] = ch as i8;
         }
     }
     // リレーの借りをドナー側に適用 (訪問順に依存しないよう、ここでまとめて)
@@ -531,7 +496,6 @@ pub(crate) fn neutralize(
     if n_add == 0
         && n_remove == 0
         && consumed_lone_h_plus.is_empty()
-        && relay_paired.is_empty()
         && q == g.atoms.iter().map(|a| a.formal_charge as i32).sum::<i32>()
     {
         // 変化なし (かつ元から電荷なし) ならクローン省略のため元を返す
