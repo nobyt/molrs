@@ -892,3 +892,10 @@ fn symmetric_ester_locants_and_bis_anion() {
     same("5-Iodo-isophthalic acid 3-ethoxy-propyl ester methyl ester", "CCOCCCOC(=O)C1=CC(=CC(I)=C1)C(=O)OC");
     same("Tetraethyl carbonylbisphosphonate", "CCOP(=O)(OCC)C(=O)P(=O)(OCC)OCC");
 }
+
+#[test]
+fn acetoxy_locants_diseleno_and_ring_thioate() {
+    same("5-Cyclopropyl-2-fluoro-4-((3-(2,2,2-trifluoroacetoxy)adamantan-1-yl)methoxy)benzoic acid", "OC(=O)C1=C(F)C=C(OCC23CC4CC(C2)CC(C4)(C3)OC(=O)C(F)(F)F)C(=C1)C1CC1");
+    same("Pyridine, 2,2'-diselenobis[5-methyl-", "CC1=CN=C(C=C1)[Se][Se]C1=NC=C(C)C=C1");
+    same("S-Propyl 4'-pentyl[1,1'-biphenyl]-4-carbothioate", "CCCCCC1=CC=C(C=C1)C1=CC=C(C=C1)C(=O)SCCC");
+}

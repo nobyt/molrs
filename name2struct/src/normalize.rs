@@ -2255,6 +2255,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("omega-", "omega-", false, false, ""),
         ("quinazolyl", "quinazolinyl", false, false, ""),
         ("biphen-", "biphenyl-", false, false, ""),
+        ("diselenobis", "diselanediylbis", false, false, ""),
+        ("selenobis", "selanediylbis", false, false, ""),
         ("lambda*2*", "lambda2", false, false, ""),
         ("lambda*3*", "lambda3", false, false, ""),
         ("lambda*4*", "lambda4", false, false, ""),
@@ -7652,6 +7654,10 @@ fn primed_ester_word(n: Normalized) -> Normalized {
             return n;
         }
     } else {
+        // `S-propyl 4'-pentyl[1,1'-biphenyl]-4-carbothioate`: 置換基 + 環の名前の陰イオンはエステルの語でない
+        if acyl.contains('[') || acyl.contains(|c: char| c.is_ascii_digit()) {
+            return n;
+        }
         let yl = if let Some(x) = acyl.strip_suffix("oate") {
             format!("{x}oyl")
         } else if let Some(x) = acyl.strip_suffix("sulfonate") {

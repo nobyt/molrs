@@ -192,7 +192,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["tert-butoxy", "t-butoxy"], "OC(C)(C)C", None, OLD_PUBCHEM_GIN, Retained),
     g(&["acetamido"], "NC(=O)C", Some("N 1 - 2"), sets::NOT_PIN, Retained),
     g(&["benzamido"], "NC(=O)c1ccccc1", Some("N - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
-    g(&["acetoxy"], "OC(=O)C", None, OLD_GIN, Retained),
+    g(&["acetoxy"], "OC(=O)C", Some("- 1 - 2"), OLD_GIN, Retained),
     g(&["tosyl"], "S(=O)(=O)c1ccc(C)cc1", None, sets::TRADITIONAL, Retained),
     g(&["mesyl"], "S(=O)(=O)C", None, sets::OLD, Retained),
     // ---- 炭化水素基 ----
