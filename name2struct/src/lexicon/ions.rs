@@ -130,6 +130,10 @@ pub static IONS: &[IonDef] = &[
     i(&["permanganate"], "[O-][Mn](=O)(=O)=O", ION),
     i(&["oxide"], "[O-2]", ION),
     i(&["sulfide"], "[S-2]", ION),
+    i(&["cyanate"], "[O-]C#N", ION),
+    i(&["thiocyanate"], "[S-]C#N", ION),
+    i(&["selenide"], "[Se-2]", ION),
+    i(&["telluride"], "[Te-2]", ION),
     i(&["nitrite"], "[O-]N=O", ION),
     i(&["phosphate"], "[O-]P(=O)([O-])[O-]", ION),
     // チオリン酸エステル `O,O-diethyl O-(4-nitrophenyl) phosphorothioate`, `S-methyl O,O-diethyl phosphorodithioate`:

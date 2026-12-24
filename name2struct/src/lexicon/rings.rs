@@ -43,6 +43,9 @@ const fn steroid(name: &'static str, stem: &'static str, unsat: &'static str, sm
     RingDef { unsat_stem: Some(unsat), ..r(name, stem, smiles, labels, sets::NOT_PIN) }
 }
 
+/// 成分 1 つの全体としてだけ読む元素名 (`silicon tetrachloride`, `sulfur hexafluoride` の語は読まない)。
+pub static LONE: &[&str] = &["silicon", "germanium", "selenium", "tellurium", "sulfur", "polonium", "helium", "neon", "argon", "krypton", "xenon", "radon"];
+
 /// 水素を補わない元素名の母体。
 pub static BARE: &[&str] = &[
     "tin", "lead", "nickel", "palladium", "platinum", "cobalt", "iron", "copper", "rhodium", "ruthenium", "iridium", "osmium", "manganese", "chromium", "molybdenum", "tungsten", "titanium", "zirconium", "hafnium", "vanadium", "niobium", "tantalum", "rhenium", "silver", "gold", "antimony",
@@ -50,7 +53,7 @@ pub static BARE: &[&str] = &[
 
 /// `chloroplatinum(1+)` のように電荷を書ける元素名。
 pub fn is_bare_metal(name: &str) -> bool {
-    BARE.contains(&name) || matches!(name, "zinc" | "mercury" | "aluminum" | "aluminium" | "gallium" | "indium" | "thallium")
+    BARE.contains(&name) || matches!(name, "technetium" | "silicon" | "germanium" | "zinc" | "mercury" | "aluminum" | "aluminium" | "gallium" | "indium" | "thallium")
 }
 
 /// 水素を補わない f 元素など (元素名の母体)。
@@ -437,6 +440,27 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("hydrogen cyanide", "hydrogen cyanide", "C#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("carbon dioxide", "carbon dioxide", "O=C=O", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("sulfur dioxide", "sulfur dioxide", "O=S=O", "- - -", ALL) },
+    RingDef { allow_suffix: false, ..r("silicon", "silicon", "[Si]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("germanium", "germanium", "[Ge]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("selenium", "selenium", "[Se]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("tellurium", "tellurium", "[Te]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("sulfur", "sulfur", "[S]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("polonium", "polonium", "[Po]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("deuterium", "deuterium", "[2H][2H]", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("tritium", "tritium", "[3H][3H]", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("deuterium hydride", "deuterium hydride", "[2HH]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("tritium hydride", "tritium hydride", "[3HH]", "-", ALL) },
+    RingDef { allow_suffix: false, ..r("helium", "helium", "[He]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("neon", "neon", "[Ne]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("argon", "argon", "[Ar]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("krypton", "krypton", "[Kr]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("xenon", "xenon", "[Xe]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("radon", "radon", "[Rn]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("sulfur trioxide", "sulfur trioxide", "O=S(=O)=O", "- - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfur monoxide", "sulfur monoxide", "O=S", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("nitrous oxide", "nitrous oxide", "[N-]=[N+]=O", "- - -", ALL) },
+    RingDef { allow_suffix: false, ..r("iodine monochloride", "iodine monochloride", "ClI", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("iodine monobromide", "iodine monobromide", "BrI", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("difluorine", "difluorine", "FF", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dichlorine", "dichlorine", "ClCl", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dibromine", "dibromine", "BrBr", "- -", ALL) },

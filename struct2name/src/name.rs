@@ -8,7 +8,7 @@ use name2struct::lexicon::stem;
 
 use crate::groups::{self, rank, Group, Suffix};
 use crate::loc::{join, Loc};
-use crate::mol::{key, Mol};
+use crate::mol::{key, std_valence, Mol};
 use crate::rings::{self, capable, is_sat, Num, RingName, Style};
 use crate::text::{attach, bis, di, glue, mult_suffix, wrap, At, Prefixes, Sub};
 use crate::NameError;
@@ -1437,8 +1437,33 @@ impl<'a> Namer<'a> {
     // ヘテロ原子の母体 (azane, silane, phosphane, ...)
     // ------------------------------------------------------------------
 
+    /// 陰イオンの原子を -uide (ヒドリドの付加) で書くか。13 族、`methyliodanuide`、`pentafluorosilanuide`、
+    /// `hexafluoro-lambda5-phosphanuide`。ほかは -ide (H+ を除く)。
+    fn hydride_added(&self, a: usize) -> bool {
+        let m = self.m;
+        m.atoms[a].q == -1
+            && match m.el(a) {
+                "B" | "Al" | "Ga" | "In" | "Tl" => true,
+                "Cl" | "Br" | "I" => m.bond_sum(a) >= 2,
+                "Si" | "Ge" | "Sn" | "Pb" => m.bond_sum(a) == 5,
+                "P" | "As" | "Sb" => m.bond_sum(a) == 6,
+                _ => false,
+            }
+    }
+
     fn hydride(&self, a: usize) -> R<(&'static str, String)> {
         let m = self.m;
+        // `trichlorozinc(1-)`, `hexafluorogermanium(2-)`
+        if m.atoms[a].h == 0 && (m.atoms[a].q == -1 && !matches!(m.el(a), "Al" | "Ga" | "In" | "Tl" | "Sn" | "Pb" | "Bi") || m.atoms[a].q < -1) {
+            let n = match m.el(a) {
+                "Si" => Some("silicon"),
+                "Ge" => Some("germanium"),
+                e => crate::inorganic::metal(e),
+            };
+            if let Some(n) = n.filter(|_| m.atoms[a].q < -1 || !matches!(m.el(a), "Si" | "Ge")) {
+                return Ok((n, String::new()));
+            }
+        }
         // `chloroplatinum(1+)`, `butyltin(3+)`: 陽イオンの金属は元素名
         if m.atoms[a].q > 0 && m.atoms[a].h == 0 && m.el(a) != "Bi" {
             if let Some(n) = crate::inorganic::metal(m.el(a)) {
@@ -1473,7 +1498,14 @@ impl<'a> Namer<'a> {
                 _ => return Err(NameError::Unsupported(format!("element {e}"))),
             },
         };
-        let l = m.lambda(a).map(|n| format!("lambda{n}-")).unwrap_or_default();
+        // -uide の λ はヒドリドを加える前の結合数
+        let l = if self.hydride_added(a) && !matches!(std_valence(m.el(a)), Some(3)) || self.hydride_added(a) && matches!(m.el(a), "P" | "As" | "Sb") {
+            let n = m.bond_sum(a) - 1;
+            (Some(n) != std_valence(m.el(a)).map(i32::from)).then_some(n)
+        } else {
+            m.lambda(a)
+        };
+        let l = l.map(|n| format!("lambda{n}-")).unwrap_or_default();
         Ok((h, l))
     }
 
@@ -1517,7 +1549,7 @@ impl<'a> Namer<'a> {
                 _ => format!("{root}yl"),
             },
             1 => format!("{root}iumyl"),
-            -1 if matches!(h, "borane" | "alumane" | "gallane" | "indigane" | "thallane") => format!("{root}uidyl"),
+            -1 if self.hydride_added(r) => format!("{root}uidyl"),
             -1 => format!("{root}idyl"),
             _ => return Err(NameError::Unsupported("multiply charged atom".into())),
         };
@@ -1549,7 +1581,8 @@ impl<'a> Namer<'a> {
                 "N" | "P" | "As" | "Sb" | "S" | "Se" | "Te" | "O" | "I" | "Bi" => true,
                 "B" | "Al" | "Ga" | "In" | "Tl" => q < 0,
                 // `chloroplatinum(1+)`
-                e if q > 0 && m.atoms[a].h == 0 && crate::inorganic::metal(e).is_some() => return Some(0),
+                "Si" | "Ge" => q < 0,
+                e if m.atoms[a].h == 0 && crate::inorganic::metal(e).is_some() => return Some(0),
                 _ => false,
             };
             if el == "O" || m.adj[a].iter().any(|x| x.1 == 3) {
@@ -1597,8 +1630,9 @@ impl<'a> Namer<'a> {
         let base = match m.atoms[a].q {
             0 => h.to_string(),
             q if q > 0 && !h.ends_with("ane") => format!("{h}({q}+)"),
+            q if q < 0 && !h.ends_with("ane") => format!("{h}({}-)", -q),
             1 => format!("{root}ium"),
-            -1 if matches!(h, "borane" | "alumane" | "gallane" | "indigane" | "thallane") => format!("{root}uide"),
+            -1 if self.hydride_added(a) => format!("{root}uide"),
             -1 => format!("{root}ide"),
             _ => return Err(NameError::Unsupported("multiply charged atom".into())),
         };

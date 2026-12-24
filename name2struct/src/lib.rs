@@ -76,7 +76,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
 /// 置換基の名前だけの成分 (`(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `...; boron`) をラジカルとして読む。
 fn parse_radical(name: &str) -> Option<ParseResult> {
     let lc = name.to_ascii_lowercase();
-    if !lc.split(';').any(|p| ["yl", "ylidene", "ylidyne", "boron"].iter().any(|e| p.trim_end_matches([' ', ')', ']', '}']).ends_with(e))) {
+    if !lc.split(';').any(|p| ["yl", "ylidene", "ylidyne", "boron", "carbon", "phosphorus", "arsenic"].iter().any(|e| p.trim_end_matches([' ', ')', ']', '}']).ends_with(e))) {
         return None;
     }
     build::RADICALS.with(|c| c.set(true));

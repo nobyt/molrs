@@ -355,7 +355,7 @@ impl<'a> Parser<'a> {
         // `chloroplatinum(1+)`, `dichlorozirconium(2+)`: 置換基の付いた元素名の後ろの電荷
         {
             let lo = self.lx.lo(st, en);
-            if let Some((cut, c)) = lo.strip_suffix("+)").and_then(|r| r.rfind('(')).and_then(|k| Some((k, charge_text(&lo[k + 1..lo.len() - 1])?))) {
+            if let Some((cut, c)) = lo.strip_suffix("+)").or_else(|| lo.strip_suffix("-)")).and_then(|r| r.rfind('(')).and_then(|k| Some((k, charge_text(&lo[k + 1..lo.len() - 1])?))) {
                 for mut s in self.subst(st, st + cut) {
                     let metal = matches!(&s.parent.kind, ParentKind::Ring(def) if crate::lexicon::rings::is_bare_metal(def.name));
                     if metal && !s.prefixes.is_empty() && s.suffixes.is_empty() {

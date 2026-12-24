@@ -661,13 +661,19 @@ fn one_centre(f: &Frag) -> bool {
             let bare = !n.is_empty() && n.iter().all(|&b| f.bond_order(a, b) == 2);
             !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 || bare))
         }
-        _ => f.atoms.len() == 1 && f.atoms[0].elem == "B" && !f.attach.is_empty(),
+        _ => f.atoms.len() == 1 && matches!(f.atoms[0].elem.as_str(), "B" | "C" | "P" | "As") && !f.attach.is_empty(),
     }
 }
 
 fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     let mut out = Vec::new();
     let mut words: Vec<&WordAst> = words.to_vec();
+    let lone = |w: &&WordAst| matches!(w, WordAst::Subst(s) if matches!(&s.parent.kind, ParentKind::Ring(d) if crate::lexicon::rings::LONE.contains(&d.name) && s.charge.is_none() && (words.len() > 1 || !s.prefixes.is_empty())
+        // `germanium tetrachloride` の germanium は germane の陽イオンでない
+        || d.name == "germane" && words.len() > 1 && s.prefixes.is_empty() && s.suffixes.iter().any(|x| x.def.names[0] == "ium" && x.locants.is_empty())));
+    if words.iter().any(lone) {
+        return Err(BuildError::Semantic("element name used as a parent".into()));
+    }
     for w in &words {
         if let WordAst::Subst(s) = w {
             reject_duplicate_prefixes(s)?;
@@ -2427,12 +2433,14 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no suffix", def.name)));
             }
             // f 元素などは単独の元素としてだけ (`tris(methylcyclopentadienyl)gadolinium` は共有結合でなくイオン)
-            if !s.prefixes.is_empty() && crate::lexicon::rings::F_BLOCK.contains(&def.name) {
+            // (`oxotechnetium(3+)` は電荷まで書いてあるので読む)
+            if !s.prefixes.is_empty() && s.charge.is_none() && crate::lexicon::rings::F_BLOCK.contains(&def.name) {
                 return Err(BuildError::Semantic(format!("{} takes no substituents", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
             if crate::lexicon::rings::BARE.contains(&def.name)
-                || crate::lexicon::rings::F_BLOCK.contains(&def.name) {
+                || crate::lexicon::rings::F_BLOCK.contains(&def.name)
+                || crate::lexicon::rings::LONE.contains(&def.name) {
                 f.atoms[0].bare = true;
             }
             if let Some(c) = s.charge {
@@ -4156,7 +4164,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             PrefixBody::Lambda(n) => {
                 if pre.locants.is_empty() {
                     let a = (0..f.atoms.len()).find(|&i| f.atoms[i].elem != "C").unwrap_or(0);
-                    f.atoms[a].lambda = Some(n);
+                    // `lambda1-boranuide`: 母体名が既に -uide
+                    let uide = f.atoms[a].charge < 0 && matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("anuide"));
+                    // (`lambda2-ruthenium(2+)`: 水素を補わない金属では λ は形だけ)
+                    if !f.atoms[a].bare {
+                        f.atoms[a].lambda = Some(n + u8::from(uide));
+                    }
                 } else {
                     for l in &pre.locants {
                         let a = atom_at(&f, l)?;
@@ -5098,6 +5111,18 @@ fn apply_suffix(
     for a in atoms {
         if def.charge != 0 {
             f.atoms[a].charge += def.charge;
+            // λ は電荷を付ける前の母体の結合数: -ide は H+ を、-ylium は H- を除き、-ium は H+ を、-uide は H- を加える
+            // (`dimethyl-lambda3-iodanide` = C[I-]C, `hexafluoro-lambda5-phosphanuide` = PF6-)
+            let uide = def.names[0] == "uide";
+            if uide && matches!(f.atoms[a].elem.as_str(), "C" | "N" | "O") {
+                return Err(BuildError::Semantic("-uide needs an atom that can take a hydride".into()));
+            }
+            if uide && f.atoms[a].lambda.is_none() {
+                f.atoms[a].lambda = frag::valences(&f.atoms[a].elem, 0).first().copied();
+            }
+            if let Some(l) = f.atoms[a].lambda {
+                f.atoms[a].lambda = Some(if uide || def.names[0] == "ium" { l + 1 } else { l.saturating_sub(1) });
+            }
         }
         // PubChem の `2H-dibenzofuran-2-ide` はアリール陰イオン: 指示水素で飽和にした原子を
         // mancude に戻し、Kekulé 化で二重結合が割り当てられないときだけ (9H-fluoren-9-ide) 飽和にする
