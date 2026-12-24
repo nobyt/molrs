@@ -49,6 +49,17 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
+    // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
+    // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
+    let b = name.as_bytes();
+    if b.len() > 80 && b[78] == b' ' && b[77].is_ascii_alphabetic() && b[79].is_ascii_lowercase() {
+        let joined = format!("{}{}", &name[..78], &name[79..]);
+        if let Ok(mut r) = parse(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("read with a line-wrap space at column 78 removed".into());
+            return Ok(r);
+        }
+    }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ
     if let Some(r) = parse_mixture(name) {

@@ -753,3 +753,11 @@ fn nist_picolinyloxy_silyl_ethers() {
     same("Allyl alcohol, picolinyloxydimethylsilyl ether", "C[Si](C)(OCC=C)OCC1=CN=CC=C1");
     same("3-Ethylbutanol, O-tert-butyldimethylsilyl ether", "CCC(C)CCO[Si](C)(C)C(C)(C)C");
 }
+
+#[test]
+fn pubchem_line_wrap_space_at_column_78() {
+    same(
+        "5-{Bis[(4-methylphenyl)sulfonyl]amino}-2-{[(4-methylphenyl)sulfonyl]amino}phen yl phenyl ketone",
+        "C(=O)(C1=C(C=CC(=C1)N(S(=O)(=O)C1=CC=C(C=C1)C)S(=O)(=O)C1=CC=C(C=C1)C)NS(=O)(=O)C1=CC=C(C=C1)C)C1=CC=CC=C1",
+    );
+}
