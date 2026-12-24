@@ -167,6 +167,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = multiplied_phosphine_oxide(n);
     n = primed_omp_locants(n);
     n = element_locant_word_yl(n);
+    n = n_locant_ring_yl(n);
+    n = indicated_h_hyphen(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
@@ -881,6 +883,79 @@ fn element_locant_word_yl(n: Normalized) -> Normalized {
             continue;
         }
         return element_locant_word_yl(assemble(&n, &[Piece::Src(0..ws + 2), Piece::Lit("(", ws + 2), Piece::Src(ws + 2..ws + w.len()), Piece::Lit(")", ws + w.len()), Piece::Src(ws + w.len()..t.len())]));
+    }
+    n
+}
+
+/// `N-1,3,4-thiadiazol-2-ylpropanamide`, `N-1,3-thiazol-2-ylacetamide`: N のロカントの後のロカント付きの環の基を
+/// 括弧に入れる → `N-(1,3,4-thiadiazol-2-yl)propanamide`。基の後に名前が続くときだけ
+fn n_locant_ring_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i + 3 < b.len() {
+        let at_start = i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[');
+        if !(at_start && b[i] == b'N' && b[i + 1] == b'-' && b[i + 2].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let st = i + 2;
+        // ロカントの並び `1,3,4-` (2 つ以上)
+        let mut j = st;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') || !t[st..j].contains(',') {
+            i += 1;
+            continue;
+        }
+        // 環の名前 (英字のみ) の後に `-\d+-yl`
+        let mut k = j + 1;
+        while k < b.len() && b[k].is_ascii_lowercase() {
+            k += 1;
+        }
+        let mut m = k + 1;
+        if b.get(k) == Some(&b'-') {
+            while m < b.len() && b[m].is_ascii_digit() {
+                m += 1;
+            }
+        }
+        if k > j + 3 && m > k + 1 && t.get(m..m + 3) == Some("-yl") && b.get(m + 3).is_some_and(|c| c.is_ascii_lowercase()) {
+            let e = m + 3;
+            // `-ylidene`, `-ylene` は対象外
+            if t[e..].starts_with("idene") || t[e..].starts_with("ene") {
+                i += 1;
+                continue;
+            }
+            return n_locant_ring_yl(assemble(&n, &[Piece::Src(0..st), Piece::Lit("(", st), Piece::Src(st..e), Piece::Lit(")", e), Piece::Src(e..t.len())]));
+        }
+        i += 1;
+    }
+    n
+}
+
+/// `3(2H)pyridazinone`: 指示水素の括弧の後のハイフンの抜け → `3(2H)-pyridazinone`
+fn indicated_h_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(4) {
+        if b[i] == b'(' && b[i - 1].is_ascii_digit() {
+            let mut j = i + 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > i + 1 && b.get(j) == Some(&b'H') && b.get(j + 1) == Some(&b')') && b.get(j + 2).is_some_and(|c| c.is_ascii_lowercase()) {
+                let e = j + 2;
+                // ロカントだけが前にある (`6-...-3(2H)pyridazinone`, 語頭の `3(2H)pyridazinone`)
+                let mut s0 = i - 1;
+                while s0 > 0 && b[s0 - 1].is_ascii_digit() {
+                    s0 -= 1;
+                }
+                if s0 == 0 || matches!(b[s0 - 1], b'-' | b' ' | b'(') {
+                    return indicated_h_hyphen(assemble(&n, &[Piece::Src(0..e), Piece::Lit("-", e), Piece::Src(e..t.len())]));
+                }
+            }
+        }
     }
     n
 }

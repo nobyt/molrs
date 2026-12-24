@@ -1279,7 +1279,9 @@ impl<'a> Parser<'a> {
         let busy = self.mult_busy.borrow().contains(&(p, end));
         let rest = self.lx.lo(p, end);
         let has_mult = ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
-        if !busy && has_mult && lead.is_none_or(|l| l.len() >= 2) {
+        // `2-butyne-1,4-diylbis(diphenylphosphine)` (CAS): 前のロカント 1 つは連結基の不飽和のもの
+        let diyl_lead = lead.is_some_and(|l| l.len() == 1) && (rest.contains("ne-1,") || rest.contains("ene-") || rest.contains("yne-")) && rest.contains("diyl");
+        if !busy && has_mult && (lead.is_none_or(|l| l.len() >= 2) || diyl_lead) {
             let cached = self.linker_memo.borrow().get(&(p, end)).cloned();
             let linkers = match cached {
                 Some(v) => v,
@@ -1778,6 +1780,21 @@ impl<'a> Parser<'a> {
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() {
                     out.push((s, q));
+                }
+            }
+            // `2-butyne-1,4-diyl` (CAS): 前のロカントは不飽和のもの。diyl までを 1 つの置換基として読む
+            if self.lx.locant_list(p, end).is_some_and(|(l, q1)| l.len() == 1 && self.lx.byte(q1) == Some(b'-')) {
+                let lo = self.lx.lo(p, end);
+                for (i, _) in lo.match_indices("diyl") {
+                    let cut = p + i + 4;
+                    if cut >= end {
+                        continue;
+                    }
+                    for s in self.subst(p, cut) {
+                        if s.is_substituent() && s.prefixes.is_empty() {
+                            out.push((s, cut));
+                        }
+                    }
                 }
             }
         } else {

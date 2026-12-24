@@ -830,3 +830,11 @@ fn cas_ester_with() {
     same("Phosphorothioic acid, O,O-diethyl ester, S-ester with 2-(mercaptomethyl)-3(2H)-pyridazinone", "CCOP(=O)(OCC)SCN1C(=O)C=CC=N1");
     same("Glutaric acid, 3-mercapto-, diethyl ester, S-ester with O,O-diethyl phosphorothioate", "CCOC(=O)CC(CC(=O)OCC)SP(=O)(OCC)OCC");
 }
+
+#[test]
+fn diyl_lead_locant_and_unbracketed_ring_yl() {
+    same("Phosphine, 2-butyne-1,4-diylbis(diphenyl-", "C(C#CCP(C1=CC=CC=C1)C1=CC=CC=C1)P(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("2-butene-1,4-diylbis(phosphonic acid)", "OP(O)(=O)CC=CCP(O)(O)=O");
+    same("N-1,3,4-thiadiazol-2-ylpropanamide", "CCC(=O)NC1=NN=CS1");
+    same("6-(2-acetoxy-3,5-dibromo-4-methylphenyl)-3(2H)pyridazinone", "CC(=O)OC1=C(C=C(Br)C(C)=C1Br)C1=NNC(=O)C=C1");
+}
