@@ -761,3 +761,10 @@ fn pubchem_line_wrap_space_at_column_78() {
         "C(=O)(C1=C(C=CC(=C1)N(S(=O)(=O)C1=CC=C(C=C1)C)S(=O)(=O)C1=CC=C(C=C1)C)NS(=O)(=O)C1=CC=C(C=C1)C)C1=CC=CC=C1",
     );
 }
+
+#[test]
+fn onium_oxoanion_one_to_one_is_acid_salt() {
+    same("Tetramethylammonium phosphate (1:1)", "P(=O)([O-])(O)O.C[N+](C)(C)C");
+    same("tetrabutylammonium sulfate (1:1)", "CCCC[N+](CCCC)(CCCC)CCCC.OS(=O)(=O)[O-]");
+    same("magnesium sulfate (1:1)", "[Mg+2].[O-]S(=O)(=O)[O-]");
+}

@@ -4423,6 +4423,19 @@ fn drop_one_to_one(n: Normalized) -> Normalized {
             }
         }
     }
+    // `Tetramethylammonium phosphate (1:1)`, `tetrabutylammonium sulfate (1:1)`: 1 語の 1 価の陽イオンも同じ
+    for (an, h) in [("sulfate", "hydrogen "), ("carbonate", "hydrogen "), ("sulfite", "hydrogen "), ("phosphate", "dihydrogen ")] {
+        let suf = format!(" {an} (1:1)");
+        if let Some(body) = t.strip_suffix(suf.as_str()) {
+            let lo = body.to_ascii_lowercase();
+            let mono = ["onium", "inium", "olium", "azolium", "idinium", "aminium"].iter().any(|x| lo.ends_with(x))
+                || ["sodium", "potassium", "lithium", "cesium", "caesium", "rubidium"].contains(&lo.as_str());
+            if !body.contains([' ', ',', ';']) && mono && !lo.ends_with("diium") && !lo.ends_with("triium") && !lo.contains("bis(") {
+                let k = body.len();
+                return assemble(&n, &[Piece::Src(0..k + 1), Piece::Lit(h, k + 1), Piece::Src(k + 1..k + 1 + an.len())]);
+            }
+        }
+    }
     // `Quinolinium, 1-ethyl-, triiodide`: 陽イオンの後の triiodide は I3- (`phosphorus triiodide` は PI3)
     for pat in ["ium, triiodide", "ium triiodide"] {
         let cas = pat.contains(',') && t.split(',').next().is_some_and(|h| !h.contains(' ') && h.ends_with("ium")) && t.ends_with(", triiodide");
