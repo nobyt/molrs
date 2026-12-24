@@ -937,3 +937,12 @@ fn ethenomorphinan_epoxy_and_carbinol_stereo() {
     assert!(r.is_ok());
     same("2,3-Epoxypropyl4-methoxyphenyl ether", "COC1=CC(=C(C=C1)OC2=C(C=C(C=C2)OC)CC3CO3)CC4CO4");
 }
+
+#[test]
+fn cinchonan_retained_parent() {
+    // キニジン (9S) とキニーネ (8alpha,9R)
+    same("(9S)-6'-methoxycinchonan-9-ol", "COC1=CC2=C(C=CN=C2C=C1)[C@@H]([C@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("(8alpha,9R)-6'-methoxycinchonan-9-ol", "COC1=CC2=C(C=CN=C2C=C1)[C@H]([C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    // 母体の直前の記述子
+    assert!(name2struct::parse("(9R)-6'-Methoxy-8alpha-cinchonan-9-yl 2,2-dimethylpropanoate").is_ok());
+}

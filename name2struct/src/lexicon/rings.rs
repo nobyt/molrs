@@ -472,6 +472,8 @@ pub static RINGS: &[RingDef] = &[
     // PubChem (LexiChem) のヨヒンバン: mancude の母体で番号が違う (`1,3,11,12,14,...,21-dodecahydroyohimban`)。
     // 正規化で `hydro` / 指示水素の付いたものだけをこの名前にする
     r("yohimban-pc", "yohimban-pc", "c12c3nc4ccccc4c3ccn1cc5ccccc5c2", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21", sets::NOT_PIN),
+    // シンコナン (CAS の立体母体; キニジンの 3R,4S,8R)。キノリンは ' の番号, C9 は C8 と C4' をつなぐ
+    r("cinchonan", "cinchonan", "c1ccc2c(c1)c(ccn2)C[C@H]3C[C@@H]4CCN3C[C@@H]4C=C", "6' 7' 8' 8a' 4a' 5' 4' 3' 2' 1' 9 8 7 4 5 6 1 2 3 10 11", sets::NOT_PIN),
     r("morphinan", "morphinan", "c1cccc2[C@@]34CCCC[C@H]3[C@@H](Cc12)NCC4", "1 2 3 4 12 13 5 6 7 8 14 9 10 11 17 16 15", sets::NOT_PIN),
     steroid("estrane", "estran", "estr", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
     // gonane = estrane から 13 のメチルを除いたもの
