@@ -28,7 +28,8 @@ impl Normalized {
 fn map_char(c: char) -> Option<&'static str> {
     Some(match c {
         '\u{2032}' | '\u{2019}' | '\u{00B4}' | '`' => "'",
-        '\u{2033}' => "''",
+        // `4"-trifluoromethyl` (ASCII の二重引用符を二重プライムに)
+        '\u{2033}' | '"' => "''",
         '\u{2034}' => "'''",
         '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}'
         | '\u{FE63}' | '\u{FF0D}' => "-",
@@ -273,6 +274,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = metal_parent_halide(n);
     n = locant_then_biphenylyl(n);
     n = cycloalkanoyl(n);
+    n = primed_locant_paren(n);
     n = mid_bracket_ez(n);
     n
 }
@@ -661,6 +663,33 @@ fn boronic_b_locant(n: Normalized) -> Normalized {
         return n;
     }
     assemble(&n, &[Piece::Src(2..n.text.len())])
+}
+
+/// `4'(3-methyl-1,2,4-oxadiazol-5-yl)-biphenyl`: プライム付きのロカントと括弧の間のハイフンの抜け
+/// (`4'(1H)` のような指示水素は除く)
+fn primed_locant_paren(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 2..b.len() {
+        if b[i] != b'(' || b[i - 1] != b'\'' {
+            continue;
+        }
+        let mut k = i - 1;
+        while k > 0 && b[k] == b'\'' {
+            k -= 1;
+        }
+        if !b[k].is_ascii_digit() || k > 0 && b[k - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let Some(c) = match_close(&t, i) else { continue };
+        let inner = &t[i + 1..c];
+        let ih = inner.split(',').all(|q| q.ends_with(['H', 'h']) && q[..q.len() - 1].bytes().all(|x| x.is_ascii_digit() || x == b'\'' || x.is_ascii_lowercase()));
+        if ih || !inner.bytes().next().is_some_and(|x| x.is_ascii_alphanumeric()) || inner.len() < 3 {
+            continue;
+        }
+        return primed_locant_paren(assemble(&n, &[Piece::Src(0..i), Piece::Lit("-", i), Piece::Src(i..t.len())]));
+    }
+    n
 }
 
 /// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)
@@ -1155,6 +1184,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-1-triazeno", "triazen-1-yl", false, false, ""),
         ("(1-triazeno)", "(triazen-1-yl)", false, false, ""),
         ("triaz-1-en-1-yl", "triazen-1-yl", false, false, ""),
+        ("nedi-yl", "nediyl", false, false, ""),
         // CAS `3-phenyl-2-triazenyl` = 3-phenyltriaz-2-en-1-yl (ロカント 2 は二重結合のもの)
         ("-2-triazenyl", "triaz-2-en-1-yl", false, false, ""),
         ("-1-triazenyl", "triazen-1-yl", false, false, ""),

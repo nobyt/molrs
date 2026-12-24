@@ -507,3 +507,10 @@ fn boronic_b_locant_and_cas_triazenyl() {
     same("Boronic acid, b-(9-[1,1'-biphenyl]-4-yl-9h-carbazol-2-yl)-", "B(O)(O)C1=CC=2N(C3=CC=CC=C3C2C=C1)C1=CC=C(C=C1)C1=CC=CC=C1");
     same("2-[(2E)-3-[1,1'-biphenyl]-2-yl-2-triazenyl]-1,1'-biphenyl", "C1(=C(C=CC=C1)/N=N/NC1=C(C=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1");
 }
+
+#[test]
+fn ascii_double_prime_diyl_hyphen_primed_paren() {
+    same("4\"-methyl-1,1':4',1\"-terphenyl", "C1(=CC=CC=C1)C1=CC=C(C=C1)C1=CC=C(C=C1)C");
+    same("6-Methyl-4'(3-methyl-[1,2,4]oxadiazol-5-yl)-biphenyl-3-carboxylic acid cyclopropylamide", "C1(=CC(=CC=C1C)C(=O)NC1CC1)C1=CC=C(C=C1)C1=NC(=NO1)C");
+    same("2,2'-[Biphenyl-4,4'-diylbis(methylenesulfanedi-yl)]bis(4,6-dimethylquinoline)", "Cc1cc(C)c2cc(ccc2n1)C".replace("Cc1cc(C)c2cc(ccc2n1)C", "CC1=CC(=NC2=CC=C(C)C=C12)SCC1=CC=C(C=C1)C1=CC=C(C=C1)CSC1=NC2=CC=C(C)C=C2C(C)=C1").as_str());
+}
