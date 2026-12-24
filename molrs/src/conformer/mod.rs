@@ -22,14 +22,24 @@ use crate::geometry::{SeededRng, Vec3};
 /// 距離違反の最大値がこの値未満なら埋め込み成功とみなす (Å)。試行ごとに緩める。
 pub(crate) const ACCEPT_MAX_VIOLATION: f64 = 0.08;
 
-/// 1 回の埋め込み + 最小化。返り値は (座標, 最大距離違反, 体積拘束を満たすか)。
+/// 体積拘束の満たし方 (悪い順)。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Volumes {
+    /// 立体中心の向きが違う
+    Broken,
+    /// 立体は合うが、平面のはずの原子が曲がっている (フラーレンなどでは避けられない)
+    Bent,
+    Good,
+}
+
+/// 1 回の埋め込み + 最小化。返り値は (座標, 最大距離違反, 体積拘束の満たし方)。
 ///
 /// 4 次元で緩和してから 3 次元へ潰し、最後に 3 次元で仕上げる。
 fn embed_once(
     field: &minimize::ErrorField<'_>,
     rng: &mut SeededRng,
     max_iter: usize,
-) -> Option<(Vec<Vec3>, f64, bool)> {
+) -> Option<(Vec<Vec3>, f64, Volumes)> {
     let bm = field.bounds;
     let mut x = embed::embed_4d(bm, rng)?;
     minimize::minimize_4d(field, &mut x, 0.05, 1.0, max_iter);
@@ -46,17 +56,30 @@ fn embed_once(
             maxv = maxv.max(d - bm.upper(i, j)).max(bm.lower(i, j) - d);
         }
     }
-    let ok_volumes = field.volumes.iter().all(|vc| {
+    let kept = |vc: &&minimize::VolumeConstraint| {
         let (v, _) = minimize::signed_volume_of(&coords, &vc.atoms);
         v >= vc.lower - 0.15 && v <= vc.upper + 0.15
-    });
-    maxv.is_finite().then_some((coords, maxv, ok_volumes))
+    };
+    let planar = |vc: &&minimize::VolumeConstraint| vc.lower < 0.0 && vc.upper > 0.0;
+    let volumes = if field.volumes.iter().all(|vc| kept(&vc)) {
+        Volumes::Good
+    } else if field
+        .volumes
+        .iter()
+        .filter(|vc| !planar(vc))
+        .all(|vc| kept(&vc))
+    {
+        Volumes::Bent
+    } else {
+        Volumes::Broken
+    };
+    maxv.is_finite().then_some((coords, maxv, volumes))
 }
 
 /// 埋め込み + 最小化をリトライつきで行う内部ヘルパ。
 /// 成功時は (座標, 最大距離違反)。試行ごとにシードを変えて再サンプリングする。
-/// 受理できる座標が無ければ、体積拘束を満たす中で最も違反の小さい座標を返す
-/// (歪んだ多環は理想角の境界を満たせないことがあり、仕上げは UFF に任せる)。
+/// 受理できる座標が無ければ、体積拘束を最もよく満たす中で違反の小さい座標を返す
+/// (歪んだ多環は理想角や平面の拘束を満たせないことがあり、仕上げは UFF に任せる)。
 pub(crate) fn embed_and_refine(
     bm: &bounds::BoundsMatrix,
     volumes: &[minimize::VolumeConstraint],
@@ -68,28 +91,34 @@ pub(crate) fn embed_and_refine(
         bounds: bm,
         volumes: volumes.to_vec(),
     };
-    let mut best: Option<(Vec<Vec3>, f64)> = None;
+    let mut best: Option<(Vec<Vec3>, f64, Volumes)> = None;
     for attempt in 0..max_attempts {
         let mut rng = SeededRng::new(
             seed.wrapping_add(attempt as u64)
                 .wrapping_mul(0x9E3779B97F4A7C15)
                 .wrapping_add(attempt as u64),
         );
-        let Some((coords, maxv, ok_volumes)) = embed_once(&field, &mut rng, max_iter) else {
+        let Some((coords, maxv, volumes)) = embed_once(&field, &mut rng, max_iter) else {
             continue;
         };
-        if ok_volumes && best.as_ref().is_none_or(|b| maxv < b.1) {
-            best = Some((coords, maxv));
+        if best
+            .as_ref()
+            .is_none_or(|b| volumes > b.2 || (volumes == b.2 && maxv < b.1))
+        {
+            best = Some((coords, maxv, volumes));
         }
         // 理想角の境界を満たせない歪んだ環や、鎖が触れ合う大きな分子で粘っても
         // 改善しないので、徐々に緩める。残りは UFF が解く
         let size = (bm.n as f64 / 150.0).max(1.0);
         let accept = ACCEPT_MAX_VIOLATION * (1.0 + (attempt as f64).powi(2) * size);
-        if best.as_ref().is_some_and(|b| b.1 < accept) {
+        if best
+            .as_ref()
+            .is_some_and(|b| b.2 == Volumes::Good && b.1 < accept)
+        {
             break;
         }
     }
-    best
+    best.map(|b| (b.0, b.1))
 }
 
 /// 各原子が属する連結成分の番号 (付加 H を含む全原子)。
@@ -210,9 +239,15 @@ pub fn embed_molecule(
     // 作り直す。どうしても残るひずみは最も小さいものを採る
     // 作り直しが効くのは小さなかご型分子なので、大きい分子では深追いしない
     let max_rounds = if g.atoms.len() < 150 { 8 } else { 2 };
+    // 立体が崩れたままなら別の分子になってしまうので、もう少し粘る
+    const EXTRA_FOR_STEREO: u64 = 4;
+    const WRONG_STEREO: f64 = 100.0;
     const GOOD_LENGTH: f64 = 0.08;
     let mut best: Option<(f64, Vec<Vec3>)> = None;
-    for round in 0..max_rounds {
+    for round in 0..max_rounds * EXTRA_FOR_STEREO {
+        if round >= max_rounds && best.as_ref().is_some_and(|b| b.0 < WRONG_STEREO) {
+            break;
+        }
         let seed = params.seed.wrapping_add(round * 0x5EED);
         let mut coords = vec![Vec3::ZERO; g.atoms.len()];
         for m in &members {
@@ -254,7 +289,7 @@ pub fn embed_molecule(
             score = field.worst_length(&coords);
         }
         if !stereo3d::stereo_ok(g, &coords) {
-            score += 100.0;
+            score += WRONG_STEREO;
         }
         if best.as_ref().is_none_or(|b| score < b.0) {
             best = Some((score, coords));

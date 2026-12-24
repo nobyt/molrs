@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use crate::charge_counts::CHARGE_COUNTS;
 use crate::conformer::uff::typical_length;
 use crate::elements::{covalent_radius, SYMBOLS};
 use crate::geometry::Vec3;
@@ -182,17 +183,79 @@ enum Shape {
     /// 3 配位の炭素で、3 配位の炭素 2 個以上と単結合の長さで並ぶ: 局在したラジカル
     /// (PubChem は η5-シクロペンタジエニルを `[CH]1[CH][CH][CH][CH]1` と書くことがある)
     AllSingle,
+    /// 孤立した Sn・Hg と一緒に居る炭素。PubChem はこの 2 元素のアルキル・アリールだけを
+    /// ラジカルで書き (Sn では 97%)、他の金属ではカルバニオンで書く
+    Radical,
+    /// [`Shape::Radical`] かつ [`Shape::Bent`]
+    BentRadical,
+}
+
+/// 孤立原子と金属の (形式電荷, 罰則)。PubChem での頻度の、最頻の電荷に対する比の
+/// 対数で決める (結合次数の選び方には影響しないよう、最頻の電荷を基準にする)。
+/// 数えられていない電荷も、全電荷を合わせるために高い罰則で許す。
+fn counted_states(z: u8, v: u8) -> Option<Vec<(i8, f64)>> {
+    let row = CHARGE_COUNTS
+        .binary_search_by_key(&(z, v), |r| (r.0, r.1))
+        .ok()?;
+    let counts = CHARGE_COUNTS[row].2;
+    let (usual, most) = counts[0];
+    Some(
+        (-6..=8)
+            .map(|q: i8| {
+                let cost = match counts.iter().find(|c| c.0 == q) {
+                    Some(c) => -0.7 * (c.1 as f64 / most as f64).ln(),
+                    None => 9.0 + (q - usual).abs() as f64,
+                };
+                // 孤立した金属の 0 価の多くは、他の成分も中性に書かれた分子にある。
+                // 電荷を受け取れる配位子が居るなら、金属はイオンのほうがずっと多い
+                let neutral = v == 0 && q == 0 && is_metal(z);
+                (q, 1.0 + cost + if neutral { 1.0 } else { 0.0 })
+            })
+            .collect(),
+    )
+}
+
+/// 同じ元素の孤立原子 `n` 個をまとめて、電荷の合計 → (罰則, 電荷 `a` の個数, `a`, 残りの `b`)。
+/// PubChem では 95% の分子で同じ金属の電荷が揃っているので、2 種類に分かれるなら罰則を足す。
+fn isolated_group(z: u8, n: usize) -> BTreeMap<i32, (f64, usize, i8, i8)> {
+    const MIXED: f64 = 2.0;
+    let options = states(z, 0, 0, Shape::Plain);
+    let mut out: BTreeMap<i32, (f64, usize, i8, i8)> = BTreeMap::new();
+    for &(a, ca) in &options {
+        for &(b, cb) in &options {
+            for k in 1..=n {
+                if (a == b) != (k == n) {
+                    continue;
+                }
+                let rest = n - k;
+                let q = a as i32 * k as i32 + b as i32 * rest as i32;
+                let cost = ca * k as f64 + cb * rest as f64 + if rest > 0 { MIXED } else { 0.0 };
+                if out.get(&q).is_none_or(|x| cost < x.0 - 1e-9) {
+                    out.insert(q, (cost, k, a, b));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// 原子番号 `z`、結合次数の和 `v` の原子が取り得る (形式電荷, 罰則)。
 fn states(z: u8, v: u8, degree: usize, shape: Shape) -> Vec<(i8, f64)> {
-    if matches!(shape, Shape::Bent | Shape::Aromatic) && v >= 4 {
+    if matches!(shape, Shape::Bent | Shape::BentRadical | Shape::Aromatic) && v >= 4 {
         return states(z, v, degree, Shape::Plain)
             .into_iter()
             .map(|(q, c)| (q, c + 6.0))
             .collect();
     }
+    if degree == 0 || is_metal(z) {
+        if let Some(s) = counted_states(z, v) {
+            return s;
+        }
+    }
     let table: &[(i8, f64)] = match (z, v) {
+        (6, 3) if matches!(shape, Shape::Radical | Shape::BentRadical) => {
+            &[(0, 3.0), (-1, 6.0), (1, 6.0)]
+        }
         (6, 3) if shape == Shape::AllSingle => &[(0, 2.5), (-1, 4.0), (1, 5.5)],
         (0, _) => &[(0, 0.0)],
         (1, 0) => &[(1, 2.0), (-1, 2.5), (0, 4.0)],
@@ -227,11 +290,12 @@ fn states(z: u8, v: u8, degree: usize, shape: Shape) -> Vec<(i8, f64)> {
         (16 | 34 | 52, 2) => &[(0, 0.0)],
         (16 | 34 | 52, 4) => &[(0, 1.0)],
         (16 | 34 | 52, 6) => &[(0, 1.0)],
-        (16 | 34 | 52, 1) => &[(-1, 1.5), (0, 4.5)],
+        (16 | 34 | 52, 1) => &[(-1, 1.5), (0, 5.5)],
         (16 | 34 | 52, 3) => &[(1, 2.5), (-1, 5.0), (0, 6.0)],
         (16 | 34 | 52, 5) => &[(1, 3.5), (-1, 4.0), (0, 6.0)],
         (16 | 34 | 52, 0) => &[(-2, 3.0), (0, 5.0)],
-        (15 | 33 | 51 | 83, 3 | 5) => &[(0, 0.0)],
+        (15 | 33 | 51 | 83, 3) => &[(0, 0.0), (1, 9.0)],
+        (15 | 33 | 51 | 83, 5) => &[(0, 0.0)],
         (15 | 33 | 51 | 83, 4) => &[(1, 1.5), (-1, 5.0), (0, 6.0)],
         (15 | 33 | 51 | 83, 2) => &[(-1, 2.5), (1, 5.0), (0, 5.0)],
         (15 | 33 | 51 | 83, 6) => &[(-1, 2.0)],
@@ -339,6 +403,7 @@ fn assign_orders(
                     .any(|&(q, _)| q != x && adj[y].iter().any(|r| r.0 == q && q != a))
         })
     };
+    let radicals = (0..n).any(|a| adj[a].is_empty() && matches!(xyz.atoms[a], 50 | 80));
     let shapes: Vec<Shape> = (0..n)
         .map(|a| match adj[a][..] {
             [(x, e), (y, f)] => {
@@ -356,6 +421,8 @@ fn assign_orders(
                     && in_five_ring(a, x, y)
                 {
                     Shape::Aromatic
+                } else if radicals && xyz.atoms[a] == 6 {
+                    Shape::BentRadical
                 } else {
                     Shape::Bent
                 }
@@ -372,6 +439,8 @@ fn assign_orders(
                     && adj[a].iter().filter(|x| xyz.atoms[x.0] != 1).all(single)
                 {
                     Shape::AllSingle
+                } else if radicals {
+                    Shape::Radical
                 } else {
                     Shape::Plain
                 }
@@ -384,14 +453,39 @@ fn assign_orders(
     let mut seen = vec![false; n];
     let mut log: Vec<(usize, Choice)> = vec![(0, Choice::Start)];
     let mut total: BTreeMap<i32, (f64, Vec<usize>)> = BTreeMap::from([(0, (0.0, Vec::new()))]);
+    let mut isolated: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+    for a in (0..n).filter(|&a| adj[a].is_empty()) {
+        isolated.entry(xyz.atoms[a]).or_default().push(a);
+        seen[a] = true;
+    }
+    let mut parts: Vec<BTreeMap<i32, (f64, usize)>> = Vec::new();
+    for (z, atoms) in isolated {
+        let part = isolated_group(z, atoms.len())
+            .into_iter()
+            .map(|(q, (cost, k, a, b))| {
+                let mut at = 0;
+                for (i, &atom) in atoms.iter().enumerate() {
+                    let charge = if i < k { a } else { b };
+                    log.push((at, Choice::Charge { atom, charge }));
+                    at = log.len() - 1;
+                }
+                (q, (cost, at))
+            })
+            .collect();
+        parts.push(part);
+    }
     for start in 0..n {
         if seen[start] {
             continue;
         }
-        let part = solve_component(xyz, &adj, &options, &shapes, start, &mut seen, &mut log)?;
+        parts.push(solve_component(
+            xyz, &adj, &options, &shapes, start, &mut seen, &mut log,
+        )?);
+    }
+    for part in &parts {
         let mut next: BTreeMap<i32, (f64, Vec<usize>)> = BTreeMap::new();
         for (q0, (c0, h0)) in &total {
-            for (&q1, &(c1, h1)) in &part {
+            for (&q1, &(c1, h1)) in part {
                 let (q, c) = (q0 + q1, c0 + c1);
                 if next.get(&q).is_none_or(|x| c < x.0 - 1e-9) {
                     let mut h = h0.clone();

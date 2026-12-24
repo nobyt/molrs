@@ -46,9 +46,30 @@ fn representative_structures_come_back_exactly() {
         // 局在したラジカルとして書かれた η5-シクロペンタジエニル
         "[CH]1[CH][CH][CH][CH]1.[CH]1[CH][CH][CH][CH]1.[Fe]",
         "[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]",
+        // 孤立原子の電荷: 元素ごとに実在する電荷だけを使い、同じ金属なら揃える
+        "[Ir].[Ir].[Ir+3]",
+        "[Pt].[Pt+2]",
+        "[Cu+].[Cu+].[Cl-].[Cl-]",
+        "[H+].[H+].Cl[Pt-2](Cl)(Cl)(Cl)(Cl)Cl",
+        // Sn の相手のアルキルはラジカルで、Zn の相手はカルバニオンで書かれる
+        "CCC[CH2].CCC[CH2].CCC[CH2].CCC[CH2].[Sn]",
+        "C[CH2-].C[CH2-].[Zn+2]",
+        "C[Sb+](C)C.C[Sb+](C)C",
     ] {
         assert_eq!(agreement(smiles), Ok(Agreement::Exact), "{smiles}");
     }
+}
+
+/// 平面のはずの原子が曲がらざるを得ない分子でも座標を作れる (C60 の付加体)。
+#[test]
+#[cfg_attr(debug_assertions, ignore = "slow in debug builds")]
+fn fullerene_adduct_comes_back() {
+    let smiles = "C[N+]1(CC23C4=C5C6=C7C8=C9C%10=C%11C%12=C%13C%14=C%10C8=C8C%10=C%15C%16=C%17C(=C%14%10)C%13=C%10C%13=C%12C%12=C%11C%11=C9C6=C6C%11=C9C%12=C%11C%13=C%12C%10=C%17C%10=C%16C%13=C(C2(C1)C1=C%13C%15=C8C7=C51)C1=C%10C%12=C2C%11=C9C(=C64)C3=C21)CCCOCCOCCOCCCN";
+    let got = agreement(smiles);
+    assert!(
+        matches!(got, Ok(Agreement::Exact | Agreement::Resonance)),
+        "{got:?}"
+    );
 }
 
 /// 等価な極限構造は選びようがないが、別の分子とは区別する。
