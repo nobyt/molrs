@@ -162,6 +162,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = pdb_italic_braces(n);
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
     n = bare_pinanediol(n);
@@ -8463,6 +8464,43 @@ fn mult_di_paren(n: Normalized) -> Normalized {
         out.push(Piece::Src(pos..k));
         out.push(Piece::Lit(rep, k));
         pos = k + l;
+    }
+    out.push(Piece::Src(pos..t.len()));
+    assemble(&n, &out)
+}
+
+/// wwPDB の配位子名 `(2~{R},3~{S})-...`, `~{N}-(2-chloranyl-6-methylphenyl)`, `1~{H}-indol`: `~{...}` はイタリック。
+/// 中身だけ残す (1 文字の記述子 r/s/n/e/z/h は大文字)
+fn pdb_italic_braces(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    // `5,1$l^{6},2-benzoxathiazepin`, `1$l^{4}-benzothiepine`: λ の標記
+    if let Some(k) = t.find("$l^{") {
+        if let Some(e) = t[k..].find('}').map(|e| e + k) {
+            let d = &t[k + 4..e];
+            if !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()) {
+                let lit = format!("lambda{d}");
+                return pdb_italic_braces(assemble(&n, &[Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(e + 1..t.len())]));
+            }
+        }
+    }
+    if !t.contains("~{") {
+        return n;
+    }
+    let mut pieces = Vec::new();
+    let mut pos = 0;
+    let mut lits: Vec<(usize, String)> = Vec::new();
+    while let Some(k) = t[pos..].find("~{").map(|k| k + pos) {
+        let Some(e) = t[k..].find('}').map(|e| e + k) else { break };
+        let inner = &t[k + 2..e];
+        let rep = if inner.len() == 1 && "rsnezhRSNEZH".contains(inner) { inner.to_ascii_uppercase() } else { inner.to_string() };
+        lits.push((k, rep));
+        pieces.push((pos, k, e + 1));
+        pos = e + 1;
+    }
+    let mut out = Vec::new();
+    for (i, &(st, k, _)) in pieces.iter().enumerate() {
+        out.push(Piece::Src(st..k));
+        out.push(Piece::Lit(&lits[i].1, k));
     }
     out.push(Piece::Src(pos..t.len()));
     assemble(&n, &out)

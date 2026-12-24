@@ -1284,3 +1284,11 @@ fn heptalene_fusion_atoms() {
     same("benzo[a]heptalene", "C1=CC=C2C=CC=c3ccccc3=C2C=C1");
     same("N-[(7S)-1,2,3,10-tetramethoxy-9-oxo-6,7-dihydro-5H-benzo[a]heptalen-7-yl]acetamide", "COc1ccc2c(cc1=O)[C@@H](NC(C)=O)CCc1cc(OC)c(OC)c(OC)c1-2");
 }
+
+#[test]
+fn pdb_ligand_italics_and_lambda() {
+    // wwPDB の配位子名: `~{R}` はイタリック、`$l^{6}` は λ6
+    same("(2~{r},3~{r})-2,3-bis(oxidanyl)butanedioic acid", "C([C@@H]([C@H](C(=O)O)O)O)(=O)O");
+    same("~{N}-methyl-1~{H}-indol-3-amine", "CNc1c[nH]c2ccccc12");
+    same("1,1-bis(oxidanylidene)-3,4-dihydro-5,1$l^{6},2-benzoxathiazepine", "O=S1(=O)NCCOc2ccccc21");
+}
