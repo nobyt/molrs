@@ -165,6 +165,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = boronic_b_locant(n);
     n = cas_salt_word(n);
     n = multiplied_phosphine_oxide(n);
+    n = primed_omp_locants(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
@@ -848,6 +849,19 @@ fn mono_after_locant(n: Normalized) -> Normalized {
         from = k + 1;
         if k > 0 && b[k - 1].is_ascii_digit() && lo[k + 5..].starts_with(|c: char| c.is_ascii_lowercase()) && !lo[k + 5..].starts_with("x") {
             return mono_after_locant(assemble(&n, &[Piece::Src(0..k + 1), Piece::Src(k + 5..n.text.len())]));
+        }
+    }
+    n
+}
+
+/// `p,p'-octylidenebisphenol`, `o,p'-DDT`: 2 つの環の o/m/p (小文字だけ。`O,O'-`, `P,P'-` は元素のロカント)
+fn primed_omp_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for (w, to) in [("p,p'-", "4,4'-"), ("m,m'-", "3,3'-"), ("o,o'-", "2,2'-"), ("o,p'-", "2,4'-")] {
+        if let Some(k) = t.find(w) {
+            if k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b'(' | b'[' | b'-') {
+                return primed_omp_locants(assemble(&n, &[Piece::Src(0..k), Piece::Lit(to, k), Piece::Src(k + w.len()..t.len())]));
+            }
         }
     }
     n

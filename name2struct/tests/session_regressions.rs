@@ -794,3 +794,9 @@ fn unbracketed_multiplied_parents_and_bisphenols() {
     same("3,3'-Dichlorobisphenol A", "CC(C)(C1=CC(=C(C=C1)O)Cl)C2=CC(=C(C=C2)O)Cl");
     same("Bisphenol S", "O=S(=O)(C1=CC=C(O)C=C1)C1=CC=C(O)C=C1");
 }
+
+#[test]
+fn lowercase_primed_omp_locants() {
+    same("p,p'-Octylidenebisphenol", "OC1=CC=C(C=C1)C(CCCCCCC)C1=CC=C(O)C=C1");
+    same("p,p'-dichlorobenzophenone", "O=C(C1=CC=C(C=C1)Cl)C1=CC=C(C=C1)Cl");
+}
