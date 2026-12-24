@@ -11,6 +11,10 @@
 
 mod automorph;
 mod isotope;
+mod network;
+pub(crate) mod preclean;
+mod taut;
+mod valence;
 pub mod base26;
 pub(crate) mod blossom;
 pub(crate) mod bns;
@@ -48,7 +52,7 @@ impl std::error::Error for InchiError {}
 
 /// 分子グラフの Hill 式層を返す (I2)。式のみが必要な場合の公開 API。
 pub fn formula(g: &MoleculeGraph) -> String {
-    formula::formula_layer(g)
+    formula::formula_layer(g, &normalize::normalize(g, g).groups)
 }
 
 /// 成分ごとの層文字列を `;` で連結する (I20)。
@@ -121,9 +125,8 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     // 金属結合の切断 (標準 InChI は disconnected-metal 表現) → 電荷正規化
     let disconnected = disconnect::disconnect_metals(g);
     // 電荷正規化 (負の酸点を中性化・陽イオンを脱プロトン、残余 → q、移動 → p)
-    let (ng, _q, p) =
-        normalize::neutralize(&disconnected.graph, &disconnected.metal_locked_ligands);
-    let g = &ng;
+    let normalize::Normalized { graph, p, groups, stereo_bonds } = normalize::normalize(g, &disconnected);
+    let g = &graph;
     // 他に結合先の重原子を持たない裸のプロトン (`[H+]`) は物質として
     // 数えず、丸ごと /p に繰り込む (I64: `[H+]` 単独は `InChI=1S/p+1`、
     // `[H+].[H-]` は `H` の式 + `/q-1/p+1` が実 InChI の出力)。
@@ -131,15 +134,15 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
 
     // 接続表・H まで一致する成分 (立体異性体の混合物) は立体で並べ (I129)、
     // それも同じなら同位体で並べる
-    let tgroup = number::tautomer_group_members(g);
-    let isotopes = isotope::Isotopes::new(&disconnected.graph, g, &tgroup);
-    let mut parts: Vec<_> = layers::build_components(g)
+    let tgroup = number::tautomer_group_members(g, &groups);
+    let isotopes = isotope::Isotopes::new(&disconnected, g, &tgroup);
+    let mut parts: Vec<_> = layers::build_components(g, &groups)
         .into_iter()
         .map(|c| {
-            let main = stereo::stereo_layers(g, &c, &reference, &tgroup, None);
+            let main = stereo::stereo_layers(g, &c, &reference, &tgroup, &stereo_bonds, None);
             let iso = isotopes
                 .as_ref()
-                .map(|i| stereo::stereo_layers(g, &c, &reference, &tgroup, Some(i)));
+                .map(|i| stereo::stereo_layers(g, &c, &reference, &tgroup, &stereo_bonds, Some(i)));
             (c, main, iso)
         })
         .collect();
@@ -177,7 +180,7 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
         v
     };
 
-    let formula = formula::formula_layer(g);
+    let formula = formula::formula_layer(g, &groups);
     let c = join_components(&pad(comps.iter().map(layers::connection_layer).collect()));
     // /h の N* 圧縮は文字列一致だけでなく成分の重原子数一致も要る (I46)。
     // 末尾の H のみ成分には実成分と衝突しない番兵として 0 を割り当てる

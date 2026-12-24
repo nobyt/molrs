@@ -5,7 +5,8 @@
 
 use crate::graph::MoleculeGraph;
 
-use super::number::{canonical_numbering, tautomer_group_members};
+use super::normalize::MobileGroup;
+use super::number::{number_components, tautomer_group_members};
 
 /// 1 成分の正準情報 (番号付け結果から構築)。
 pub(crate) struct Component {
@@ -23,10 +24,9 @@ pub(crate) struct Component {
 }
 
 /// 分子を成分ごとに正準情報へ分解する。
-pub(crate) fn build_components(g: &MoleculeGraph) -> Vec<Component> {
-    let tgroup = tautomer_group_members(g);
-    let all_groups = super::number::mobile_groups(g); // (端点原子, 可動 H 数)
-    let numbering = canonical_numbering(g);
+pub(crate) fn build_components(g: &MoleculeGraph, all_groups: &[MobileGroup]) -> Vec<Component> {
+    let tgroup = tautomer_group_members(g, all_groups);
+    let numbering = number_components(g, all_groups);
     let n_h_of = |i: usize| {
         g.adjacency[i]
             .iter()

@@ -12,6 +12,7 @@
 
 use super::blossom;
 use super::bns;
+use super::normalize::MobileGroup;
 use crate::graph::MoleculeGraph;
 
 /// 重原子 (非 H) のインデックス一覧。番号付け本体 (I3) で使用する。
@@ -70,8 +71,8 @@ struct NAtom {
     n_h: u8,
     /// 電荷 (可動群で相殺されるものは 0)
     charge: i8,
-    /// 可動 H 群 (t-group) のメンバーか
-    in_tgroup: bool,
+    /// 可動 H 群の番号 + 1 (0 は群に入らない)
+    group: usize,
     /// 成分内ローカル隣接 (ローカル idx)
     nbrs: Vec<usize>,
 }
@@ -2548,11 +2549,10 @@ fn merge_charged_groups(g: &MoleculeGraph, groups: &mut Vec<(Vec<usize>, u8, u8)
 }
 
 /// 可動 H 群のメンバー原子の bool マップ (番号付けの等価化に使う)。
-pub(crate) fn tautomer_group_members(g: &MoleculeGraph) -> Vec<bool> {
-    let n = g.atoms.len();
-    let mut member = vec![false; n];
-    for (eps, _, _) in mobile_groups(g) {
-        for e in eps {
+pub(crate) fn tautomer_group_members(g: &MoleculeGraph, groups: &[MobileGroup]) -> Vec<bool> {
+    let mut member = vec![false; g.atoms.len()];
+    for (eps, _, _) in groups {
+        for &e in eps {
             member[e] = true;
         }
     }
@@ -2560,7 +2560,7 @@ pub(crate) fn tautomer_group_members(g: &MoleculeGraph) -> Vec<bool> {
 }
 
 /// 成分 (重原子ローカル集合) の番号付けデータを作る。
-fn build_natoms(g: &MoleculeGraph, atoms: &[usize], tgroup: &[bool]) -> Vec<NAtom> {
+fn build_natoms(g: &MoleculeGraph, atoms: &[usize], group_of: &[usize]) -> Vec<NAtom> {
     let mut local = std::collections::HashMap::new();
     for (li, &gi) in atoms.iter().enumerate() {
         local.insert(gi, li);
@@ -2569,7 +2569,7 @@ fn build_natoms(g: &MoleculeGraph, atoms: &[usize], tgroup: &[bool]) -> Vec<NAto
         .iter()
         .map(|&gi| {
             let a = &g.atoms[gi];
-            let in_tgroup = tgroup[gi];
+            let in_tgroup = group_of[gi] != 0;
             let n_h = if in_tgroup {
                 0 // 可動 H はメンバー間で等価化 (群レベルで h 層に出る)
             } else {
@@ -2600,7 +2600,7 @@ fn build_natoms(g: &MoleculeGraph, atoms: &[usize], tgroup: &[bool]) -> Vec<NAto
                 degree: nbrs.len(),
                 n_h,
                 charge,
-                in_tgroup,
+                group: group_of[gi],
                 nbrs,
             }
         })
@@ -2632,16 +2632,44 @@ fn refine(atoms: &[NAtom], ranks: &mut [usize]) -> usize {
     }
 }
 
-/// (辺シグネチャ, 番号付け) — 最小化の候補。
-/// 番号付けの比較キー: (c 層, h 層, q 層) の順。立体による選択は
-/// [`super::automorph`] が後から行う (I133)。InChI が層を
-/// 並べる順序と同じで、前の層で差が付かない番号付けだけが次の層で比較される。
-type CandKey = (
-    Vec<(usize, usize)>,
-    Vec<u8>,
-    Vec<(i8, Vec<usize>)>,
-);
+/// 番号付けの比較キー: (c 層, h 層, 可動 H 群, q 層) の順。前の層で差が
+/// 付かない番号付けだけが次の層で比較される。立体による選択は
+/// [`super::automorph`] が後から行う (I133)。
+type CandKey = (Vec<Level>, Vec<u8>, Vec<GroupRow>, Vec<(i8, Vec<usize>)>);
 type Candidate = (CandKey, Vec<usize>);
+
+/// 分割の 1 段階で番号が確定した部分の接続表 (`CtPartFill`・`CtPartCompare`)。
+///
+/// 実 InChI は接続表全体の辞書順ではなく、同値類を 1 つ割るごとに比較する。
+/// 同じ段階なら確定した部分が長い方が先で、同じ長さなら内容が小さい方が先。
+type Level = (std::cmp::Reverse<usize>, Vec<(usize, usize)>);
+
+/// 可動 H 群の行: (端点数, 可動 H と負電荷の合計, 負電荷, 端点の番号)
+type GroupRow = (usize, u8, u8, Vec<usize>);
+
+/// 番号付け → 可動 H 群の比較キー。
+fn group_signature(
+    atoms: &[NAtom],
+    groups: &[MobileGroup],
+    numbering: &[usize],
+) -> Vec<GroupRow> {
+    let mut rows: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for (a, &k) in atoms.iter().zip(numbering) {
+        if a.group != 0 {
+            rows.entry(a.group).or_default().push(k);
+        }
+    }
+    let mut out: Vec<GroupRow> = rows
+        .into_iter()
+        .map(|(g, mut v)| {
+            v.sort_unstable();
+            let (_, h, neg) = groups[g - 1];
+            (v.len(), h + neg, neg, v)
+        })
+        .collect();
+    out.sort_unstable();
+    out
+}
 
 /// 番号付け → h 層の比較キー (I131)。
 ///
@@ -2672,83 +2700,78 @@ fn q_signature(atoms: &[NAtom], numbering: &[usize]) -> Vec<(i8, Vec<usize>)> {
         .collect()
 }
 
-/// 番号付け → InChI 接続表の比較キー。
-/// InChI の c 層は「原子 k (2..n) ごとに、より小さい番号の隣接」を並べる。
-/// 辺 (j,k) j<k は k のグループに現れるため、比較順は (大きい端点, 小さい端点)。
-fn edge_signature(atoms: &[NAtom], numbering: &[usize]) -> Vec<(usize, usize)> {
-    let mut edges = Vec::new();
+/// クラス `ranks` のうち、番号 `from` 以降で確定している原子の接続表と、
+/// 次に確定すべき番号。c 層は「原子 k ごとに、より小さい番号の隣接」を並べる。
+fn level_of(atoms: &[NAtom], ranks: &[usize], first_tied: usize, from: usize) -> Level {
+    let mut rows = Vec::new();
     for (i, a) in atoms.iter().enumerate() {
-        for &j in &a.nbrs {
-            if i < j {
-                let (u, v) = (numbering[i], numbering[j]);
-                edges.push((u.max(v), u.min(v)));
-            }
+        if (from..first_tied).contains(&ranks[i]) {
+            rows.extend(a.nbrs.iter().filter(|&&j| ranks[j] < ranks[i]).map(|&j| (ranks[i], ranks[j])));
         }
     }
-    edges.sort_unstable();
-    edges
+    rows.sort_unstable();
+    (std::cmp::Reverse(first_tied + rows.len()), rows)
+}
+
+/// [`resolve`] の探索の状態。
+struct Search<'a> {
+    atoms: &'a [NAtom],
+    groups: &'a [MobileGroup],
+    twins: Vec<Option<usize>>,
+    budget: usize,
+    best: Option<Candidate>,
 }
 
 /// 精緻化されたランクから正準番号を確定する。同値類が残る場合は
-/// 各メンバーで分岐し、辺シグネチャが辞書順最小となる番号付けを採る。
-fn resolve(
-    atoms: &[NAtom],
-    twins: &[Option<usize>],
-    ranks: &[usize],
-    budget: &mut usize,
-    best: &mut Option<Candidate>,
-) {
-    let n = atoms.len();
+/// 各メンバーで分岐し、キーが最小となる番号付けを採る。
+/// `levels` はここまでの段階の接続表、`from` は確定済みの原子数。
+fn resolve(s: &mut Search, ranks: &[usize], levels: &mut Vec<Level>, from: usize) {
+    let n = s.atoms.len();
     let mut ranks = ranks.to_vec();
-    let n_classes = refine(atoms, &mut ranks);
-
-    if n_classes == n {
-        // 全原子が一意ランク → ランク昇順に 0..n を割り当て
-        let numbering = ranks.clone(); // rank i (0..n) = canonical番号
-        let key = (
-            edge_signature(atoms, &numbering),
-            h_signature(atoms, &numbering),
-            q_signature(atoms, &numbering),
-        );
-        if best.as_ref().map(|(k, _)| &key < k).unwrap_or(true) {
-            *best = Some((key, numbering));
-        }
-        return;
-    }
-    if *budget == 0 {
-        return;
-    }
-
+    let n_classes = refine(s.atoms, &mut ranks);
     let mut class_size = vec![0usize; n_classes];
     for &r in &ranks {
         class_size[r] += 1;
     }
-    let target = (0..n_classes)
-        .find(|&c| class_size[c] > 1)
-        .expect("tied class");
-    let members: Vec<usize> = (0..n).filter(|&i| ranks[i] == target).collect();
-    // 双子 (twin_leaf_groups) は入れ替えが自己同型なので、組ごとに最初の 1 個
-    // だけで分岐すれば足りる (他の分岐は同じキーの部分木の写像)。
-    let mut seen_twin = std::collections::HashSet::new();
-    let members: Vec<usize> = members
-        .into_iter()
-        .filter(|&i| twins[i].is_none_or(|g| seen_twin.insert(g)))
-        .collect();
-    for &m in &members {
-        if *budget == 0 {
-            break;
+    let target = (0..n_classes).find(|&c| class_size[c] > 1).unwrap_or(n);
+    levels.push(level_of(s.atoms, &ranks, target, from));
+    let worse = s
+        .best
+        .as_ref()
+        .is_some_and(|((b, ..), _)| levels[..] > b[..levels.len().min(b.len())]);
+    if !worse && n_classes == n {
+        let key = (
+            levels.clone(),
+            h_signature(s.atoms, &ranks),
+            group_signature(s.atoms, s.groups, &ranks),
+            q_signature(s.atoms, &ranks),
+        );
+        if s.best.as_ref().is_none_or(|(k, _)| &key < k) {
+            s.best = Some((key, ranks));
         }
-        *budget -= 1;
-        // m を target クラスの先頭に固定 (rank を 1 つ下げる)
-        let mut branched = ranks.clone();
-        branched[m] = target; // 保持
-        for (i, r) in branched.iter_mut().enumerate() {
-            if i != m && ranks[i] >= target {
-                *r += 1;
+    } else if !worse {
+        // 双子 (twin_leaf_groups) は入れ替えが自己同型なので、組ごとに最初の
+        // 1 個だけで分岐すれば足りる (他の分岐は同じキーの部分木の写像)。
+        let mut seen_twin = std::collections::HashSet::new();
+        for m in (0..n).filter(|&i| ranks[i] == target) {
+            if s.budget == 0 {
+                break;
             }
+            if s.twins[m].is_some_and(|g| !seen_twin.insert(g)) {
+                continue;
+            }
+            s.budget -= 1;
+            // m を target クラスの先頭に固定
+            let mut branched = ranks.clone();
+            for (i, r) in branched.iter_mut().enumerate() {
+                if i != m && ranks[i] >= target {
+                    *r += 1;
+                }
+            }
+            resolve(s, &branched, levels, target);
         }
-        resolve(atoms, twins, &branched, budget, best);
     }
+    levels.pop();
 }
 
 /// 色キー列からランク (0 始まりクラス id) を作る。
@@ -2763,10 +2786,9 @@ fn ranks_from_keys<K: Ord>(keys: &[K]) -> Vec<usize> {
 
 /// 成分の正準番号 (ローカル idx → 0 始まり正準番号)。
 ///
-/// InChI の多段正準化 (実測から再構成):
+/// InChI の多段正準化 (`GetBaseCanonRanking`):
 /// 1. トポロジーのみ (元素 + 次数、結合次数なし) で精緻化
-/// 2. t-group フラグを加えて精緻化
-/// 3. 残る同値類は分岐し、(c 層, h 層, q 層) が辞書順最小の番号を採用
+/// 2. 残る同値類は分岐し、(c 層, h 層, 可動 H 群, q 層) が最小の番号を採用
 ///
 /// **固定 H 数と電荷は精緻化の順序キーには使わない**。これらは「同値類内で
 /// どちらが小さい番号か」を per-atom に決めてしまうが、実 InChI は骨格
@@ -2784,29 +2806,15 @@ fn ranks_from_keys<K: Ord>(keys: &[K]) -> Vec<usize> {
 /// 文字列最小化として扱えば両方とも自然に出る。電荷も同様で、層の順序が
 /// c → h → q なので、メチルイソシアニド `[C-]#[N+]C` は電荷ではなく先に
 /// h 層で決まり `h1H3` (CH3 が 1 番) になる。
-fn number_component(atoms: &[NAtom]) -> Vec<usize> {
-    // 段 1: (元素, 次数)
-    let keys1: Vec<(&(u8, String), usize)> =
+fn number_component(atoms: &[NAtom], groups: &[MobileGroup]) -> Vec<usize> {
+    let keys: Vec<(&(u8, String), usize)> =
         atoms.iter().map(|a| (&a.elem_key, a.degree)).collect();
-    let mut ranks = ranks_from_keys(&keys1);
+    let mut ranks = ranks_from_keys(&keys);
     refine(atoms, &mut ranks);
-    // 段 2: + t-group フラグ (可動 H 群のメンバーは非メンバーと区別される)
-    let keys2: Vec<(usize, bool)> = atoms
-        .iter()
-        .enumerate()
-        .map(|(i, a)| (ranks[i], a.in_tgroup))
-        .collect();
-    ranks = ranks_from_keys(&keys2);
-    refine(atoms, &mut ranks);
-    let twins = twin_leaf_groups(atoms);
-    let mut budget = 5000usize;
-    let mut best: Option<Candidate> = None;
-    resolve(atoms, &twins, &ranks, &mut budget, &mut best);
-    best.map(|(_, num)| num).unwrap_or_else(|| {
-        let mut r = ranks.clone();
-        refine(atoms, &mut r);
-        r
-    })
+    let mut s =
+        Search { atoms, groups, twins: twin_leaf_groups(atoms), budget: 5000, best: None };
+    resolve(&mut s, &ranks, &mut Vec::new(), 0);
+    s.best.expect("the first path always reaches a leaf").1
 }
 
 /// 同じ原子に付いた、互いに区別できない葉 (重原子次数 1) の「双子」の組 id。
@@ -2828,7 +2836,7 @@ fn twin_leaf_groups(atoms: &[NAtom]) -> Vec<Option<usize>> {
         if a.nbrs.len() != 1 {
             continue;
         }
-        let key = (a.nbrs[0], a.elem_key.clone(), a.n_h, a.charge, a.in_tgroup);
+        let key = (a.nbrs[0], a.elem_key.clone(), a.n_h, a.charge, a.group);
         groups.entry(key).or_default().push(i);
     }
     let mut out = vec![None; n];
@@ -2844,12 +2852,24 @@ fn twin_leaf_groups(atoms: &[NAtom]) -> Vec<Option<usize>> {
 /// `canonical番号 (1 始まり) → 元の原子インデックス (0 始まり)` のベクタ。
 /// RDKit AuxInfo `/N:` と同じ形式 (成分順は connected_components 準拠)。
 pub fn canonical_numbering(g: &MoleculeGraph) -> Vec<Vec<usize>> {
-    let tgroup = tautomer_group_members(g);
+    let groups = super::normalize::normalize(g, g).groups;
+    number_components(g, &groups)
+}
+
+/// [`canonical_numbering`] の本体 (可動 H 群は計算済み)。
+pub(crate) fn number_components(g: &MoleculeGraph, groups: &[MobileGroup]) -> Vec<Vec<usize>> {
+    // 原子 → 群の番号 + 1 (0 は群に入らない)
+    let mut group_of = vec![0; g.atoms.len()];
+    for (k, (eps, _, _)) in groups.iter().enumerate() {
+        for &e in eps {
+            group_of[e] = k + 1;
+        }
+    }
     connected_components(g)
         .iter()
         .map(|atoms| {
-            let natoms = build_natoms(g, atoms, &tgroup);
-            let numbering = number_component(&natoms); // local idx → 0-based canon
+            let natoms = build_natoms(g, atoms, &group_of);
+            let numbering = number_component(&natoms, groups); // local idx → 0-based canon
             // canon番号 → 元の原子 idx
             let mut inv = vec![0usize; atoms.len()];
             for (li, &cn) in numbering.iter().enumerate() {

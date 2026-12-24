@@ -18,198 +18,29 @@
 use crate::graph::{BondInfo, MoleculeGraph};
 use std::collections::HashMap;
 
-/// InChI が「金属」とみなす元素 (公式 InChI ソース `util.c` の金属表)。
-///
-/// 半金属のうち Sb・Sn・Bi・Po は金属側、B・Si・Ge・As・Te は非金属側に
-/// 分類される点に注意 (コーパスでも `CC[AsH2]` や `Br[SiH2]C` は連結の
-/// まま、`C[SbH2]` は切断されることを確認済み)。
-pub(crate) fn is_metal(sym: &str) -> bool {
-    matches!(
-        sym,
-        "Li" | "Be"
-            | "Na"
-            | "Mg"
-            | "Al"
-            | "K"
-            | "Ca"
-            | "Sc"
-            | "Ti"
-            | "V"
-            | "Cr"
-            | "Mn"
-            | "Fe"
-            | "Co"
-            | "Ni"
-            | "Cu"
-            | "Zn"
-            | "Ga"
-            | "Rb"
-            | "Sr"
-            | "Y"
-            | "Zr"
-            | "Nb"
-            | "Mo"
-            | "Tc"
-            | "Ru"
-            | "Rh"
-            | "Pd"
-            | "Ag"
-            | "Cd"
-            | "In"
-            | "Sn"
-            | "Sb"
-            | "Cs"
-            | "Ba"
-            | "La"
-            | "Ce"
-            | "Pr"
-            | "Nd"
-            | "Pm"
-            | "Sm"
-            | "Eu"
-            | "Gd"
-            | "Tb"
-            | "Dy"
-            | "Ho"
-            | "Er"
-            | "Tm"
-            | "Yb"
-            | "Lu"
-            | "Hf"
-            | "Ta"
-            | "W"
-            | "Re"
-            | "Os"
-            | "Ir"
-            | "Pt"
-            | "Au"
-            | "Hg"
-            | "Tl"
-            | "Pb"
-            | "Bi"
-            | "Po"
-            | "Fr"
-            | "Ra"
-            | "Ac"
-            | "Th"
-            | "Pa"
-            | "U"
-            | "Np"
-            | "Pu"
-            | "Am"
-            | "Cm"
-            | "Bk"
-            | "Cf"
-            | "Es"
-            | "Fm"
-            | "Md"
-            | "No"
-            | "Lr"
-    )
-}
-
-/// 金属結合の切断結果。`metal_locked_ligands` は異方開裂で電荷を得た配位子
-/// のうちハロゲン**以外** (O/N/S 等) の原子集合 ([`normalize`] 参照)。
-pub(crate) struct Disconnected {
-    pub(crate) graph: MoleculeGraph,
-    pub(crate) metal_locked_ligands: std::collections::HashSet<usize>,
-}
-
-/// 金属原子に接続する全ての結合を切断したグラフを返す。
-/// 金属結合がなければ元のグラフをそのまま複製して返す。
-pub(crate) fn disconnect_metals(g: &MoleculeGraph) -> Disconnected {
-    let is_m = |i: usize| is_metal(g.atoms[i].symbol.as_str());
+/// 金属原子に接続する全ての結合を切断したグラフを返す。電荷は動かさない
+/// ([`super::preclean::disconnect_metals`] が決める)。
+pub(crate) fn disconnect_metals(g: &MoleculeGraph) -> MoleculeGraph {
+    let mut out = g.clone();
+    let is_m = |i: usize| super::preclean::is_metal(g.atoms[i].atomic_num);
     if !g.bonds.iter().any(|b| is_m(b.begin_idx) || is_m(b.end_idx)) {
-        return Disconnected {
-            graph: g.clone(),
-            metal_locked_ligands: std::collections::HashSet::new(),
-        };
+        return out;
     }
-
-    let mut charges: Vec<i8> = g.atoms.iter().map(|a| a.formal_charge).collect();
-    let mut bonds: Vec<BondInfo> = Vec::with_capacity(g.bonds.len());
-    let mut kekule: Vec<f64> = Vec::with_capacity(g.bonds.len());
-    let mut metal_locked_ligands = std::collections::HashSet::new();
-
-    for (bi, b) in g.bonds.iter().enumerate() {
+    let keep: Vec<bool> =
+        g.bonds.iter().map(|b| !is_m(b.begin_idx) && !is_m(b.end_idx)).collect();
+    let mut k = keep.iter();
+    out.bonds.retain(|_| *k.next().expect("one flag per bond"));
+    let mut k = keep.iter();
+    out.kekule_bond_orders.retain(|_| *k.next().expect("one flag per bond"));
+    out.adjacency = vec![Vec::new(); g.atoms.len()];
+    out.bond_orders.clear();
+    for b in &out.bonds {
         let (i, j) = (b.begin_idx, b.end_idx);
-        let (mi, mj) = (is_m(i), is_m(j));
-        if !mi && !mj {
-            bonds.push(b.clone());
-            kekule.push(g.kekule_bond_orders[bi]);
-            continue;
-        }
-        // 金属-金属結合は双方中性のまま切るだけ (電荷配分の非対称性がない)。
-        if mi && mj {
-            continue;
-        }
-        let (metal, ligand) = if mi { (i, j) } else { (j, i) };
-        let lsym = g.atoms[ligand].symbol.as_str();
-        let order = b.bond_order.round().max(1.0) as i8;
-        // 多重結合 (order ≥ 2) の金属=配位子は**均等開裂**で中性に切る。
-        // 実 InChI: `S=[Mo]` → `Mo.S` (電荷なし)、`O=[Mo]=O` → `Mo.2O`、
-        // クロム酸 `O=[Cr](=O)([O-])[O-]` の `=O` も中性 O になる。電荷を
-        // 移すのは order 1 の配位結合だけ。単結合カルコゲン化物 (`CO[Mo]`
-        // → `/q-1;+1`) や `COCCO[Hg]` (I41) は従来どおり異方開裂する。
-        if lsym != "C" && lsym != "H" && order == 1 {
-            // 異方開裂: 結合次数分の電荷を配位子(−)と金属(+)に振る
-            charges[ligand] -= order;
-            charges[metal] += order;
-            // ハロゲン化物イオンは通常どおりプロトン化 (`C[Hg]Cl` → HCl/p-1
-            // が既に検証済み)。O/N/S 等は金属由来の電荷を**恒久**として残す
-            // (`COCCO[Hg]` の実 InChI は `/q-1;+1` で O をプロトン化しない、
-            // I41)。ただし配位子が「金属以外の重原子を持たない中性の
-            // -OH/-SH」("aqua"/"sulfido-H" 型配位子、`inchi-1` で
-            // `O[W](=O)(=O)O` → `2H2O.2O.W/q;;;;+2/p-2` などを確認済み)
-            // の場合は例外: 金属に結合する前の原子価がちょうど H だけで
-            // 満たされていた (=他の重原子置換基がゼロ、金属結合前は電荷
-            // なし) ので、切断後は H2O/H2S に中性化させる (`is_protonatable`
-            // に任せる) — アルコキシド `CO[Mo]` (炭素置換基を持つ) や
-            // 既に電荷を持っていた配位子 `[O-][Fe]` (`inchi-1` で確認:
-            // こちらは中性化されない) とはこの重原子置換基の有無と
-            // 事前電荷の有無で区別する。
-            let is_aqua_ligand = matches!(lsym, "O" | "S")
-                && g.atoms[ligand].formal_charge == 0
-                && g.adjacency[ligand]
-                    .iter()
-                    .filter(|&&nb| nb != metal)
-                    .all(|&nb| g.atoms[nb].symbol == "H")
-                && g.adjacency[ligand].iter().any(|&nb| nb != metal);
-            if !matches!(lsym, "F" | "Cl" | "Br" | "I") && !is_aqua_ligand {
-                metal_locked_ligands.insert(ligand);
-            }
-        }
+        out.adjacency[i].push(j);
+        out.adjacency[j].push(i);
+        out.bond_orders.insert((i.min(j), i.max(j)), b.bond_order);
     }
-
-    let mut atoms = g.atoms.clone();
-    for (a, &c) in atoms.iter_mut().zip(charges.iter()) {
-        a.formal_charge = c;
-    }
-
-    let mut adjacency = vec![Vec::new(); atoms.len()];
-    let mut bond_orders = HashMap::new();
-    for b in &bonds {
-        adjacency[b.begin_idx].push(b.end_idx);
-        adjacency[b.end_idx].push(b.begin_idx);
-        bond_orders.insert(
-            (b.begin_idx.min(b.end_idx), b.begin_idx.max(b.end_idx)),
-            b.bond_order,
-        );
-    }
-
-    Disconnected {
-        graph: MoleculeGraph {
-            atoms,
-            bonds,
-            adjacency,
-            bond_orders,
-            ring_atom_sets: g.ring_atom_sets.clone(),
-            kekule_bond_orders: kekule,
-            parsed: g.parsed.clone(),
-            parser_to_graph: g.parser_to_graph.clone(),
-        },
-        metal_locked_ligands,
-    }
+    out
 }
 
 /// 重原子を一切含まない H だけの連結成分のサイズ一覧 (H 原子数)。

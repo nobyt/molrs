@@ -13,6 +13,7 @@ use crate::stereo::StereoReference;
 use super::automorph::{Descriptor, Element, Site, StereoGraph, EVEN, ODD, UNDEF};
 use super::isotope::Isotopes;
 use super::layers::Component;
+use std::collections::HashSet;
 
 /// 原子 → 正準番号 (1..=n) を単一成分の Component から引く。
 fn canon_of(comp: &Component, orig: usize) -> usize {
@@ -49,11 +50,10 @@ fn defined_double_bonds(
     g: &MoleculeGraph,
     comp: &Component,
     reference: &StereoReference,
+    stereo_bonds: &HashSet<(usize, usize)>,
     iso: Option<&Isotopes>,
 ) -> Vec<(usize, usize, char)> {
     let ranks = &reference.ranks;
-    let tgroup = super::number::tautomer_group_members(g);
-    let nitro_hubs = super::number::nitro_relay_hub_atoms(g);
     let mut entries: Vec<(usize, usize, char)> = Vec::new();
 
     for b in &g.bonds {
@@ -66,12 +66,8 @@ fn defined_double_bonds(
         {
             continue;
         }
-        // 可動 H 群のメンバーを端点に持つ二重結合 (アミジン/グアニジンの C=N
-        // 等) は、二重結合の位置自体が互変異性で動くので E/Z を持たない
-        // (I32)。従来この除外は未定義 (`?`) 側にしか掛かっておらず、SMILES で
-        // `/N=C(\c1ccccc1)/N` のように**構成が明示されていても** `/b` に出して
-        // しまっていた。実 InChI はこの結合を `/b` に載せない。
-        if tgroup[a] || tgroup[c] || nitro_hubs.contains(&a) || nitro_hubs.contains(&c) {
+        // 可動 H・可動電荷で位置が動く二重結合は、構成が書かれていても載せない
+        if !stereo_bonds.contains(&(a.min(c), a.max(c))) {
             continue;
         }
         let na = ez_neighbors(g, a, c, iso);
@@ -102,11 +98,10 @@ fn double_bond_entries(
     g: &MoleculeGraph,
     comp: &Component,
     reference: &StereoReference,
+    stereo_bonds: &HashSet<(usize, usize)>,
     iso: Option<&Isotopes>,
 ) -> Vec<(usize, usize, char)> {
-    let tgroup = super::number::tautomer_group_members(g);
-    let nitro_hubs = super::number::nitro_relay_hub_atoms(g);
-    let mut entries = defined_double_bonds(g, comp, reference, iso);
+    let mut entries = defined_double_bonds(g, comp, reference, stereo_bonds, iso);
 
     // 未定義の立体源性二重結合 (`?`): 定義済みの立体二重結合が 1 つでも
     // ある場合のみ、立体源性だが SMILES で構成が指定されていない二重結合
@@ -123,7 +118,7 @@ fn double_bond_entries(
             if g.atoms[a].is_aromatic || g.atoms[c].is_aromatic {
                 continue;
             }
-            if tgroup[a] || tgroup[c] || nitro_hubs.contains(&a) || nitro_hubs.contains(&c) {
+            if !stereo_bonds.contains(&(a.min(c), a.max(c))) {
                 continue;
             }
             // 小環内二重結合は対象外 (8 員未満は幾何学的に E/Z を持てない)。
@@ -141,17 +136,6 @@ fn double_bond_entries(
             if comp.num.get(a).copied().unwrap_or(0) == 0
                 || comp.num.get(c).copied().unwrap_or(0) == 0
             {
-                continue;
-            }
-            // 累積二重結合 (アレン等) の中心は対象外
-            let has_other_multiple = |end: usize| {
-                g.bonds.iter().enumerate().any(|(bj, bb)| {
-                    bj != bi
-                        && (bb.begin_idx == end || bb.end_idx == end)
-                        && g.kekule_bond_orders[bj] >= 2.0
-                })
-            };
-            if has_other_multiple(a) || has_other_multiple(c) {
                 continue;
             }
             // 両端がそれぞれ立体源性 (2 つの置換基 — H・孤立電子対を含む —
@@ -433,6 +417,7 @@ pub(crate) fn stereo_layers(
     comp: &Component,
     reference: &StereoReference,
     tgroup: &[bool],
+    stereo_bonds: &HashSet<(usize, usize)>,
     iso: Option<&Isotopes>,
 ) -> StereoLayers {
     let code = |p: char| match p {
@@ -440,7 +425,7 @@ pub(crate) fn stereo_layers(
         '+' => EVEN,
         _ => UNDEF,
     };
-    let mut elements: Vec<Element> = double_bond_entries(g, comp, reference, iso)
+    let mut elements: Vec<Element> = double_bond_entries(g, comp, reference, stereo_bonds, iso)
         .into_iter()
         .map(|(hi, lo, p)| Element {
             site: Site::Bond(hi, lo),
@@ -512,10 +497,11 @@ mod tests {
 
     fn layers_of(smiles: &str) -> StereoLayers {
         let g = build_molecule_graph(smiles).unwrap();
-        let comps = build_components(&g);
-        let tgroup = super::super::number::tautomer_group_members(&g);
+        let n = super::super::normalize::normalize(&g, &g);
+        let comps = build_components(&n.graph, &n.groups);
+        let tgroup = super::super::number::tautomer_group_members(&n.graph, &n.groups);
         let reference = crate::stereo::stereo_reference(&g);
-        stereo_layers(&g, &comps[0], &reference, &tgroup, None)
+        stereo_layers(&n.graph, &comps[0], &reference, &tgroup, &n.stereo_bonds, None)
     }
 
     fn b_layer(smiles: &str) -> String {

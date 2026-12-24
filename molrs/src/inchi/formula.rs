@@ -9,6 +9,7 @@
 //! そのまま数えるため、正規化で組成が変わる分子は normalize.rs (I4) を
 //! 通した後に呼ぶこと。
 
+use super::normalize::MobileGroup;
 use crate::graph::MoleculeGraph;
 
 /// [`component_sort_key`] の主キー 1 要素分: Hill 式 (H を除く) を要素記号
@@ -144,14 +145,14 @@ pub(crate) fn component_formula(g: &MoleculeGraph, atoms: &[usize]) -> String {
 }
 
 /// 分子全体の式層 (先頭の `InChI=1S/` と最初の `/` の間の部分)。
-pub(crate) fn formula_layer(g: &MoleculeGraph) -> String {
+pub(crate) fn formula_layer(g: &MoleculeGraph, groups: &[MobileGroup]) -> String {
     // 成分順序は c/h/q 層と厳密に同じ並び (`layers::build_components`) を
     // 再利用する。かつては独自に `connected_components` + 主キーだけの
     // ソートを行っていたが、conn table による副次タイブレーク
     // (`compare_conn_table_numeric`, I56) を経由しないため、Hill 式 (H 抜き)
     // が同じ複数成分 (例: 同じ骨格の飽和/不飽和対) で c/h 層と順序が食い違い、
     // F 層だけ誤ってまとめて `N*式` 表記にしてしまう分子があった。
-    let comps = super::layers::build_components(g);
+    let comps = super::layers::build_components(g, groups);
     let mut formulas: Vec<String> = comps
         .iter()
         .map(|c| component_formula(g, &c.inv))
@@ -189,7 +190,7 @@ mod tests {
     use crate::graph::build_molecule_graph;
 
     fn formula(smiles: &str) -> String {
-        formula_layer(&build_molecule_graph(smiles).unwrap())
+        super::super::formula(&build_molecule_graph(smiles).unwrap())
     }
 
     #[test]
