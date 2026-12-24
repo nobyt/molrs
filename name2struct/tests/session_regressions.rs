@@ -1586,3 +1586,11 @@ fn cas_phenol_ester_word() {
     // 塩の語はエステルにしない
     same("Phenol, 4-nitro-, hydrochloride", "Cl.Oc1ccc([N+](=O)[O-])cc1");
 }
+
+#[test]
+fn cas_absolute_plus_ring_cis_trans() {
+    // CAS `(1R-trans)-`: 1 位の絶対配置 + 環の相対配置
+    same("Cyclohexanol, 2-methyl-, (1R-trans)-", "C[C@@H]1CCCC[C@H]1O");
+    same("Cyclohexanol, 2-methyl-, [1S-cis]-", "C[C@@H]1CCCC[C@@H]1O");
+    same("(1R,trans)-2-methylcyclohexan-1-ol", "C[C@@H]1CCCC[C@H]1O");
+}

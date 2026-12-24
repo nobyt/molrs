@@ -185,6 +185,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
+    n = cas_abs_cis_trans(n);
     n = hydroxamic_acid(n);
     n = kis_components(n);
     n = carbohydrates(n);
@@ -9006,6 +9007,34 @@ fn kis_charged_ion(n: Normalized) -> Normalized {
                 continue;
             }
             return kis_charged_ion(assemble(&n, &[Piece::Src(0..i), Piece::Lit(m, i), Piece::Src(ws..r + 2), Piece::Src(r + 3..t.len())]));
+        }
+    }
+    n
+}
+
+/// CAS `(1R-trans)-`, `[1S-cis]-`: 1 位の絶対配置 + 環の 2 つの中心の相対配置 → `(1R,trans)`
+fn cas_abs_cis_trans(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if !matches!(b[i], b'(' | b'[') {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j == i + 1 || !matches!(b.get(j), Some(b'R' | b'S')) || b.get(j + 1) != Some(&b'-') {
+            continue;
+        }
+        let r = &t[j + 2..];
+        let close = if b[i] == b'(' { ')' } else { ']' };
+        for w in ["trans", "cis"] {
+            if r.starts_with(w) && r[w.len()..].starts_with(close) {
+                let lit = format!("({},{w})", &t[i + 1..j + 1]);
+                let e = j + 2 + w.len() + 1;
+                return cas_abs_cis_trans(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..t.len())]));
+            }
         }
     }
     n
