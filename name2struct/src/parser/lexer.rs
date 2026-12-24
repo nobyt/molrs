@@ -41,7 +41,7 @@ impl<'a> Lexer<'a> {
         if b.get(p) != Some(&b'(') {
             return None;
         }
-        let close = p + 1 + b[p + 1..end.min(b.len())].iter().position(|&c| c == b')')?;
+        let close = p + 1 + b.get(p + 1..end.min(b.len()))?.iter().position(|&c| c == b')')?;
         let mut out = Vec::new();
         // `(2,3,4,5,6-2H5)`, `(2,3-13C2)`: 前にロカント
         let mut locs: Vec<String> = Vec::new();

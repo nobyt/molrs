@@ -11,6 +11,7 @@
 
 pub mod ast;
 pub mod build;
+pub mod dehyphen;
 mod detect;
 pub mod dialect;
 pub mod lexicon;
@@ -76,7 +77,17 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).ok_or(err)
+    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).or_else(|| parse_dehyphenated(name)).ok_or(err)
+}
+
+/// PubChem のハイフンの抜けた登録名 (`3(4Bromophenyl)1methylurea`): 区切りを戻した候補で読み直す。
+fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
+    dehyphen::candidates(name).into_iter().find_map(|c| {
+        let mut r = parse(&c).ok()?;
+        r.name = name.to_string();
+        r.warnings.push(format!("read with hyphens restored as `{c}`"));
+        Some(r)
+    })
 }
 
 /// 解決できなかった R/S があるか。

@@ -2704,6 +2704,13 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
             if i < last {
                 continue;
             }
+            // `N-benzyl-2-pyrimidin-2-ylthioacetamide` (PubChem): 2 位の ...ylthio (スルファニル) 基。チオアミドにしない
+            if from == "thioacetamide" && yl_thio_at_2(&lo[..i]) {
+                pieces.push(Piece::Src(last..i));
+                pieces.push(Piece::Lit("sulfanylacetamide", i));
+                last = i + from.len();
+                continue;
+            }
             // `dipentoxyphosphoryl`, `dioctadecoxy`: 倍数の付いたものはそのまま (alkyloxy に開くと読めない)
             if to.ends_with("yloxy") && from != "siloxy" {
                 let chunk_start = lo[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
@@ -2723,6 +2730,18 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// `...-2-phenyl` / `2-pyrimidin-2-yl`: 直前が 2 位に付いた括弧なしの ...yl 基か。
+fn yl_thio_at_2(pre: &str) -> bool {
+    if !pre.ends_with("yl") {
+        return false;
+    }
+    let seg = &pre[pre.rfind([')', ']', '(', '[', ' ']).map_or(0, |k| k + 1)..];
+    let b = seg.as_bytes();
+    (0..b.len()).any(|p| {
+        seg[p..].starts_with("2-") && (p == 0 || b[p - 1] == b'-') && !seg[p + 2..].starts_with("yl") && !seg[p + 2..].contains("yl-") && seg[p + 2..].starts_with(|c: char| c.is_ascii_alphabetic())
+    })
 }
 
 /// `2-ethylhexoxy`, `octa-3,5,7-trienoxy`: 鎖の語幹 + oxy の縮約を `...yloxy` にする

@@ -1130,7 +1130,7 @@ fn hyphenated_ester_and_misc() {
 #[test]
 fn thiobenzoic_acid() {
     // PubChem: チオ安息香酸は S-酸、S-エステル。`4-(chlorothio)benzoic acid` と読まない
-    same("4-nitrothiobenzoic acid", "OC(=S)c1ccc(cc1)[N+](=O)[O-]".replace("OC(=S)", "SC(=O)").as_str());
+    same("4-nitrothiobenzoic acid", "SC(=O)c1ccc(cc1)[N+](=O)[O-]");
     same("S-Phenyl p-nitrothiobenzoate", "O=C(Sc1ccccc1)c1ccc(cc1)[N+](=O)[O-]");
     same("2-Hydroxydithiobenzoic acid", "SC(=S)c1ccccc1O");
     // アリールの後は置換基 (phenylthio)
@@ -1143,4 +1143,23 @@ fn tetralin_azavinyl_round_bracket_benzo() {
     same("2-[(1Z)-2-(benzothiazol-2-ylamino)-2-azavinyl]phenol", "Oc1ccccc1/C=N\\Nc1nc2ccccc2s1");
     same("N-{(1Z)-2-(2-furyl)-1-azavinyl}acetamide", "CC(=O)N/N=C\\c1ccco1");
     same("2-thioxo-2,3-dihydro(1)benzothieno(2,3-d)pyrimidin-4(1H)-one", "O=c1[nH]c(=S)[nH]c2sc3ccccc3c12");
+}
+
+#[test]
+fn dehyphenated_pubchem_titles() {
+    // PubChem のハイフン・カンマの抜けた登録名
+    same("3(4Bromophenyl)1(4methoxybenzyl)1methylurea", "COc1ccc(CN(C)C(=O)Nc2ccc(Br)cc2)cc1");
+    same("13Dimethyl7phenacyl8sulfanylidene9hpurine26dione", "Cn1c(=O)c2c([nH]c(=S)n2CC(=O)c2ccccc2)n(C)c1=O");
+    same("2hydroxyN(4methoxyphenyl)5678tetrahydroquinoline3carboxamide", "COc1ccc(NC(=O)c2cc3CCCCc3nc2O)cc1");
+    same("(4(Pyrrolidine1carbothioyl)phenyl)24dichlorobenzoate", "Clc1ccc(C(=O)Oc2ccc(cc2)C(=S)N2CCCC2)c(Cl)c1");
+    same("N(2Ethoxyphenyl)N(5propan2YL134thiadiazol2YL)butanediamide", "CCOc1ccccc1NC(=O)CCC(=O)Nc1nnc(s1)C(C)C");
+}
+
+#[test]
+fn ylthioacetamide_and_methanethione() {
+    // PubChem: `2-pyrimidin-2-ylthioacetamide` は 2-(ピリミジン-2-イルスルファニル)アセトアミド
+    same("N-benzyl-2-pyrimidin-2-ylthioacetamide", "O=C(CSc1ncccn1)NCc1ccccc1");
+    same("N-phenylthioacetamide", "CC(=S)Nc1ccccc1");
+    // メタンチオンも置換基 2 つ
+    same("(4-chlorophenyl)piperidin-1-ylmethanethione", "S=C(c1ccc(Cl)cc1)N1CCCCC1");
 }
