@@ -648,3 +648,8 @@ fn pheno_selenium_arsenic_rings() {
 fn n_hydroxy_amine_oxide() {
     same("N-hydroxypyridin-3-amine oxide", "N1=CC(=CC=C1)[NH+](O)[O-]");
 }
+
+#[test]
+fn cas_anion_charge_annotation() {
+    same("Pyrylium, 2,4,6-trimethyl-, tetrafluoroborate(1-) (1:1)", "[B-](F)(F)(F)F.CC1=CC(=[O+]C(=C1)C)C");
+}

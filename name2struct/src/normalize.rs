@@ -2017,6 +2017,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
         ("isopentenyl", "3-methylbut-3-en-1-yl", false, false, ""),
         ("trifluoacetyl", "trifluoroacetyl", false, false, ""),
+        // CAS の陰イオンの電荷 `tetrafluoroborate(1-) (1:1)`
+        ("tetrafluoroborate(1-)", "tetrafluoroborate", false, false, ""),
+        ("hexafluorophosphate(1-)", "hexafluorophosphate", false, false, ""),
+        ("hexafluoroantimonate(1-)", "hexafluoroantimonate", false, false, ""),
+        ("hexafluoroarsenate(1-)", "hexafluoroarsenate", false, false, ""),
+        ("perchlorate(1-)", "perchlorate", false, false, ""),
         // CAS の比の不明 `sulfate (1:?)`
         (" (1:?)", "", false, false, ""),
         ("pyrazyl", "pyrazinyl", false, false, ""),
