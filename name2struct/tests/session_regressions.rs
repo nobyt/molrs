@@ -551,3 +551,8 @@ fn hw_front_locants_without_one_go_to_suffix() {
     same("5-methyl-2,4-thiazolidinedione", "S1C(NC(C1C)=O)=O");
     same("1-Fluoro-4,4-bis(trifluoromethyl)-2,3,5-trioxolanyl methyl ether", "O(C1(OOC(O1)(C(F)(F)F)C(F)(F)F)F)C");
 }
+
+#[test]
+fn cas_bare_l_d_modifier() {
+    same("Tyrosine, D-", "OC1=CC=C(C=C1)C[C@@H](N)C(=O)O");
+}

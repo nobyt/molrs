@@ -2591,7 +2591,9 @@ fn uninvert(n: Normalized) -> Normalized {
         let mut subs: Option<std::ops::Range<usize>> = None;
         // `Bis(2-butyl) ether, (+/-)-`: 旋光の記号だけの部分は置換基でなく立体
         let rot = |x: &str| matches!(x, "(+)-" | "(-)-" | "(+/-)-" | "(+-)-" | "(+)/(-)-");
-        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) && !stereo_block(&t[rest[0].clone()]) {
+        // (`Tyrosine, D-`: L/D だけの部分も立体)
+        let ld_only = |x: &str| matches!(x, "L-" | "D-" | "DL-");
+        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) && !stereo_block(&t[rest[0].clone()]) && !ld_only(&t[rest[0].clone()]) {
             subs = Some(rest[0].clone());
             rest = &rest[1..];
         }
