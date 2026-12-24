@@ -91,7 +91,49 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mixture(name) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).or_else(|| parse_dehyphenated(name)).ok_or(err)
+    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).or_else(|| parse_cas_locant_ester(name)).or_else(|| parse_dehyphenated(name)).ok_or(err)
+}
+
+/// CAS `1,2-Butanediol, 2-butoxy-, 1-acetate`, `1,3-Propanediol, 1,3-dibenzoate`, `Methanediol, 1,1-dinitrate`,
+/// `5beta-Bufa-20,22-dienolide, 3beta,5,14-trihydroxy-19-oxo-, 3-acetate`: 前半のアルコールの、ロカントの位置の OH を
+/// 後ろの陰イオンの酸でエステルにする。
+fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
+    let k = name.rfind(", ")?;
+    let (head, tail) = (&name[..k], &name[k + 2..]);
+    let (locs, word) = tail.split_once('-')?;
+    let locs: Vec<&str> = locs.split(',').collect();
+    if locs.is_empty() || !locs.iter().all(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '\'')) {
+        return None;
+    }
+    let lw = word.to_ascii_lowercase();
+    if !lw.ends_with("ate") || lw.contains(' ') {
+        return None;
+    }
+    let (mult, acyl) = [("tetra", 4), ("tri", 3), ("di", 2)].iter().find_map(|(m, n)| lw.strip_prefix(m).filter(|r| r.len() > 3).map(|r| (*n, r.to_string()))).unwrap_or((1, lw.clone()));
+    if mult != locs.len() {
+        return None;
+    }
+    let mut r = parse(head).ok()?;
+    let a = parse(&acyl).ok()?;
+    if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
+        return None;
+    }
+    let ac = a.structure.components[0].clone();
+    let mut comp = r.structure.components[0].clone();
+    let mut used: Vec<usize> = Vec::new();
+    for l in &locs {
+        // ロカントの原子 (母体のもの)、その OH
+        let la = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent).map(|x| x.atom)?;
+        let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+        let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
+        let site = if is_oh(&comp, la) { Some(la) } else { nbs(&comp, la).into_iter().find(|&o| is_oh(&comp, o) && !used.contains(&o)) }?;
+        used.push(site);
+        comp = ester_join_at(&ac, &comp, "O", Some(site))?;
+    }
+    r.structure.components[0] = comp;
+    r.name = name.to_string();
+    r.warnings.push("CAS locant ester: esterified the OH at the given locants".into());
+    Some(r)
 }
 
 /// PubChem のハイフンの抜けた登録名 (`3(4Bromophenyl)1methylurea`): 区切りを戻した候補で読み直す。
@@ -157,6 +199,11 @@ fn parse_ester_with(name: &str) -> Option<ParseResult> {
 
 /// 酸 `ac` の OH (O-, S-ester なら SH) と `xc` のただ 1 つの OH (SH) でエステルにする。
 fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -> Option<structure::Component> {
+    ester_join_at(ac, xc, het, None)
+}
+
+/// `ester_join` で、後半の OH (SH) を `site` に決めたもの。
+fn ester_join_at(ac: &structure::Component, xc: &structure::Component, het: &str, site: Option<usize>) -> Option<structure::Component> {
     use structure::{Bond, BondOrder, StereoDescriptor};
     let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
         c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
@@ -168,7 +215,7 @@ fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -
         let n = nb(ac, i);
         el_ok && (at.hydrogens == 1 && at.charge == 0 || at.hydrogens == 0 && at.charge == -1) && n.len() == 1 && n[0].1 == BondOrder::Single && {
             let c = n[0].0;
-            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
+            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S" | "N") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
         }
     });
     // S-ester: 酸の SH (S-) を外す。チオ酸 (`phosphorothioic acid`) で単結合の S がなければ =S を =O にして OH を外す
@@ -197,10 +244,11 @@ fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -
             n.len() == 1 && xc.atoms[n[0].0].element == "C" && !nb(xc, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && xc.atoms[o].element == "O")
         })
         .collect();
-    if sites.len() != 1 {
-        return None;
-    }
-    let xs = sites[0];
+    let xs = match site {
+        Some(x) => x,
+        None if sites.len() == 1 => sites[0],
+        None => return None,
+    };
     // 成分を合わせる: 後半の原子のあとに酸の原子 (acid_site は除く)
     let mut comp = xc.clone();
     comp.atoms[xs].hydrogens = 0;

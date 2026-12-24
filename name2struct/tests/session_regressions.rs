@@ -1205,3 +1205,13 @@ fn cas_deuterium_on_prefixed_parent() {
     same("2-Bromo-4-chloro-3-(methyl-d3)pyridine-5,6-d2", "[2H]c1nc(Br)c(C([2H])([2H])[2H])c(Cl)c1[2H]");
     same("2,6-Dimethylpiperazine-2,5,5-d3", "[2H]C1(C)CNC([2H])([2H])C(C)N1");
 }
+
+#[test]
+fn cas_locant_esters() {
+    // CAS `X-ol, ..., N-acetate`: N 位の OH のエステル
+    same("1,2-Butanediol, 2-butoxy-, 1-acetate", "CCCCOC(O)(CC)COC(C)=O");
+    same("1,3-Propanediol, 1,3-dibenzoate", "O=C(OCCCOC(=O)c1ccccc1)c1ccccc1");
+    same("Methanediol, 1,1-dinitrate", "[O-][N+](=O)OCO[N+](=O)[O-]");
+    same("1-Butanol, 4-chloro-, 1-acetate", "CC(=O)OCCCCCl");
+    same("2-Butyne-1,4-diol, 1,4-dimethanesulfonate", "CS(=O)(=O)OCC#CCOS(C)(=O)=O");
+}
