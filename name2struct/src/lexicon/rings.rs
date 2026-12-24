@@ -239,6 +239,7 @@ pub static RINGS: &[RingDef] = &[
     r("hydrazine", "hydrazin", "NN", "N N'", ALL),
     r("triazane", "triazan", "NNN", "1 2 3", ALL),
     r("triazene", "triazen", "N=NN", "1 2 3", ALL),
+    r("triaz-2-ene", "triaz-2-en", "NN=N", "1 2 3", ALL),
     RingDef { allow_suffix: false, ..r("boronic acid", "boronic acid", "B(O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("borinic acid", "borinic acid", "BO", "1 -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonic acid", "phosphonic acid", "P(=O)(O)O", "1 - - -", ALL) },

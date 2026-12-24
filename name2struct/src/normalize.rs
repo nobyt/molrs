@@ -161,6 +161,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
+    n = boronic_b_locant(n);
     n = case_fixes(n);
     n = class_word_case(n);
     n = stacked_stereo(n);
@@ -639,6 +640,27 @@ fn cas_bracket_then_yl(n: Normalized) -> Normalized {
         return cas_bracket_then_yl(assemble(&n, &pieces));
     }
     n
+}
+
+/// CAS `B-(2-cyano-4-thiazolyl)boronic acid`: boronic acid の置換基の B ロカントは要らない
+fn boronic_b_locant(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    // CAS の倒置 `Boronic acid, B-(4-methylphenyl)-`
+    if let Some(r) = lo.strip_prefix("boronic acid, ") {
+        if r.starts_with("b-(") || r.starts_with("b-[") {
+            let i = "boronic acid, ".len();
+            return assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..n.text.len())]);
+        }
+        return n;
+    }
+    if !lo.starts_with("b-(") && !lo.starts_with("b-[") {
+        return n;
+    }
+    let Some(c) = match_close(&n.text, 2) else { return n };
+    if !lo[c + 1..].starts_with("boronic acid") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(2..n.text.len())])
 }
 
 /// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)
@@ -1133,6 +1155,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-1-triazeno", "triazen-1-yl", false, false, ""),
         ("(1-triazeno)", "(triazen-1-yl)", false, false, ""),
         ("triaz-1-en-1-yl", "triazen-1-yl", false, false, ""),
+        // CAS `3-phenyl-2-triazenyl` = 3-phenyltriaz-2-en-1-yl (ロカント 2 は二重結合のもの)
+        ("-2-triazenyl", "triaz-2-en-1-yl", false, false, ""),
+        ("-1-triazenyl", "triazen-1-yl", false, false, ""),
         // 縮合接頭語の位置番号を括弧なしで書いたもの `6-chloro-1,2,4-triazolo[4,3-b]pyridazine`
         ("1,2,4-triazolo[", "[1,2,4]triazolo[", false, false, ""),
         ("1,2,3-triazolo[", "[1,2,3]triazolo[", false, false, ""),

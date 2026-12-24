@@ -500,3 +500,10 @@ fn hydrazine_n_locants_imino_linker_mono_unit() {
     same("Silane, 1,1'-(1,2-ethanediyl)bis(1,1-dichloro-1-methyl-", "C[Si](Cl)(Cl)CC[Si](C)(Cl)Cl");
     same("N-(4-cyclohexylphenyl)-S-methyl-isothiourea", "CSC(=N)NC1=CC=C(C=C1)C1CCCCC1");
 }
+
+#[test]
+fn boronic_b_locant_and_cas_triazenyl() {
+    same("B-(2-cyano-4-thiazolyl)Boronic acid", "B(O)(O)C=1N=C(SC1)C#N");
+    same("Boronic acid, b-(9-[1,1'-biphenyl]-4-yl-9h-carbazol-2-yl)-", "B(O)(O)C1=CC=2N(C3=CC=CC=C3C2C=C1)C1=CC=C(C=C1)C1=CC=CC=C1");
+    same("2-[(2E)-3-[1,1'-biphenyl]-2-yl-2-triazenyl]-1,1'-biphenyl", "C1(=C(C=CC=C1)/N=N/NC1=C(C=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1");
+}
