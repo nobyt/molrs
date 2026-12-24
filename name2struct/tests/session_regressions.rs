@@ -1,0 +1,914 @@
+//! 個々の読みの回帰テスト。期待値は OPSIN と PubChem が一致する構造 (InChI で比べる)。
+
+fn same(name: &str, want: &str) {
+    let got = name2struct::parse(name).unwrap_or_else(|e| panic!("{name}: {e}")).to_smiles().unwrap();
+    let (a, b) = (molrs::inchi::inchi_of(&got).unwrap(), molrs::inchi::inchi_of(want).unwrap());
+    assert_eq!(a, b, "{name}: got {got}, want {want}");
+}
+
+#[test]
+fn replacement_locant_belongs_to_the_ring_substituent() {
+    same("2-azaspiro[3.3]heptan-6-ylbenzene", "C1NCC12CC(C2)C2=CC=CC=C2");
+    same("3-azabicyclo[3.1.0]hexan-6-ylbenzene", "C12CNCC2C1C1=CC=CC=C1");
+    same("[2-azaspiro[3.3]heptan-6-ylidene(phenyl)methyl]benzene", "C1NCC12CC(=C(C3=CC=CC=C3)C3=CC=CC=C3)C2");
+    same("4-[2-adamantylidene(phenyl)methyl]phenol", "OC1=CC=C(C=C1)C(=C1C2CC3CC1CC(C3)C2)C1=CC=CC=C1");
+}
+
+#[test]
+fn purine_bases_take_substituents_at_n9() {
+    same("9-methylxanthine", "CN1C=NC2=C1NC(=O)NC2=O");
+    same("9-methylguanine", "CN1C=NC2=C1N=C(N)NC2=O");
+    same("9-methyladenine", "CN1C=NC2=C(N)N=CN=C21");
+}
+
+#[test]
+fn bare_terminal_sulfonyl_is_a_double_bond() {
+    same("1-sulfonylheptane", "CCCCCCC=S(=O)=O");
+}
+
+#[test]
+fn gem_suffix_on_a_mancude_carbon() {
+    same("6-methyl-7-nitro-2-(trifluoromethyl)benzo[h][1,6]naphthyridine-5,5-diol", "CN1C(C=2C=CC(=NC2C2=C1C(=CC=C2)[N+](=O)[O-])C(F)(F)F)(O)O");
+}
+
+#[test]
+fn locant_before_a_nested_prefix_on_a_monosubstituted_cycloalkane() {
+    same("3-chloropropoxycyclobutane", "ClCCCOC1CCC1");
+    same("2-iodoethoxycyclopropane", "ICCOC1CC1");
+    same("1-fluoropropoxycyclohexane", "FC(CC)OC1CCCCC1");
+}
+
+#[test]
+fn acyl_alkyl_prefix_on_an_amine_is_nested() {
+    same("Benzylamine, N-benzoylmethyl-N-(2-chloroethyl)-", "C(C1=CC=CC=C1)(=O)CN(CCCl)CC1=CC=CC=C1");
+    same("N-acetylmethylamine", "CC(=O)NC");
+}
+
+#[test]
+fn thioxanthene_is_not_thio_plus_xanthene() {
+    same("N,N-diallylthioxanthene-9-propylamine", "C(C=C)N(CCCC1C2=CC=CC=C2SC=2C=CC=CC12)CC=C");
+    same("selenoxanthen-9-one", "O=C1C2=CC=CC=C2[Se]C2=CC=CC=C12");
+}
+
+#[test]
+fn bracketed_prefix_then_benzyl_on_amino_both_on_n() {
+    same("2-[(phenylsulfonyl)benzylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)N(C1=C(C(=O)O)C=CC=C1)CC1=CC=CC=C1");
+    same("2-[(phenylsulfonyl)methylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)CNC1=C(C(=O)O)C=CC=C1");
+}
+
+#[test]
+fn older_fusion_and_retained_substituent_forms() {
+    same("dibenzo[a,d]cyclohepten-5-one", "O=C1C2=CC=CC=C2C=CC2=CC=CC=C12");
+    same("2-(4,4-dimethyloxazolin-2-yl)benzoic acid", "CC1(C)COC(=N1)C1=CC=CC=C1C(=O)O");
+    same("N-(4-chloro-L-phenylalanyl)glycine", "N[C@@H](CC1=CC=C(Cl)C=C1)C(=O)NCC(=O)O");
+    same("6-chloro-3,4-dihydro-2H-(1,3)oxazino(5,6-h)quinoline", "N1=CC=CC2=C(C=C3C(=C12)OCNC3)Cl");
+}
+
+#[test]
+fn pubchem_spacing_and_hyphen_quirks() {
+    same("4-(6-chloropyridazine-3-amido)benzoic acid", "OC(=O)C1=CC=C(NC(=O)C2=NN=C(Cl)C=C2)C=C1");
+    same("4(aminomethyl)phenol", "NCC1=CC=C(O)C=C1");
+    same("4-[4-(bromomethyl) benzoyl]phenol", "OC1=CC=C(C=C1)C(=O)C1=CC=C(CBr)C=C1");
+    same("4,6-bis (1,1-dimethylethyl)phenol", "OC1=CC=C(C=C1C(C)(C)C)C(C)(C)C");
+    same("(S)-methyl-2-amino-3-phenylpropanoate", "COC(=O)[C@@H](N)CC1=CC=CC=C1");
+}
+
+#[test]
+fn cas_trivalent_linkers_and_open_multiplication() {
+    same("Ethanol, 2,2',2''-nitrilotris-", "OCCN(CCO)CCO");
+    same("Ammonium, (2-butynylene)bis(triethyl-, dichloride", "CC[N+](CC)(CC)CC#CC[N+](CC)(CC)CC.[Cl-].[Cl-]");
+    same("3-quinuclidinol", "OC1CN2CCC1CC2");
+    same("Quinuclidine, 3-(2-imidazolinyl)-", "C1CN2CCC1C(C2)C1=NCCN1");
+}
+
+#[test]
+fn gonane_and_its_alpha_beta_descriptors() {
+    same("13-ethylgon-4-en-3-one", "C(C)[C@]12CCC[C@H]2[C@H]2[C@H](CC1)[C@H]1CCC(C=C1CC2)=O");
+    same("14beta-gonane", "C1C[C@H]2CC[C@H]3[C@@H](CCC4CCCC[C@H]34)[C@H]2C1");
+    same("Gona-1,3,5,7,9-pentaen-17-one, 13-ethyl-3-hydroxy-, (13alpha)-", "CC[C@@]12CCC3=C([C@@H]1CCC2=O)C=CC4=C3C=CC(=C4)O");
+}
+
+#[test]
+fn cas_front_locants_on_a_steroid_are_the_double_bonds() {
+    same("4-androstene-3,17-dione", "C[C@@]12C(CC[C@H]1[C@@H]1CCC3=CC(CC[C@@]3([C@H]1CC2)C)=O)=O");
+    same("1,3,5(10)-estratriene-16-one", "C[C@@]12CC(C[C@H]1[C@@H]1CCC=3C=CC=CC3[C@H]1CC2)=O");
+}
+
+#[test]
+fn ester_word_locants_and_cas_ol_esters() {
+    same("[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate", "CC(=O)OC1=CC=C(C=C1)C1=CC=C(C=C1)F");
+    same("1-benzyl 6-tert-butyl 4a-ethyl hexahydro-1H-pyrrolo[3,4-b]pyridine-1,4a,6(2H)-tricarboxylate", "N1(C2C(CCC1)(CN(C2)C(=O)OC(C)(C)C)C(=O)OCC)C(=O)OCC1=CC=CC=C1");
+}
+
+#[test]
+fn benzo_heteromonocycle_fusion_prefixes() {
+    same("6,7,8,10-tetrahydro-5H-[1,3]benzodioxolo[5,6-b]quinolin-9-one", "O1COC=2C1=CC1=C(NC=3CCCC(C3C1)=O)C2");
+    same("[1,3]benzothiazolo[3,2-a]pyridine", "C1C=CC=C2N1C1=C(S2)C=CC=C1");
+    same("[1,4]benzodioxino[2,3-a]carbazole", "C1=CC=CC2=C1OC=1C(=CC=C3C4=CC=CC=C4NC13)O2");
+}
+
+#[test]
+fn azobis_phosphinidene_linkers_and_oxanthrene() {
+    same("2,2'-azobis(2-methylpropanenitrile)", "CC(C)(C#N)N=NC(C)(C)C#N");
+    same("4,4'-azodibenzoic acid", "OC(=O)c1ccc(cc1)N=Nc1ccc(cc1)C(O)=O");
+    same("Benzenamine, 2,2'-(phenylphosphinidene)bis-", "Nc1ccccc1P(c1ccccc1)c1ccccc1N");
+    same("2,3,7,8-tetrachlorooxanthrene", "ClC1=CC=2OC3=CC(=C(C=C3OC2C=C1Cl)Cl)Cl");
+}
+
+#[test]
+fn o_locant_ester_word_with_its_own_yl_locant() {
+    same("1-O-(1-adamantyl) 2-O-methyl oxalate", "COC(=O)C(=O)OC12CC3CC(C1)CC(C3)C2");
+    same("1-O-(2-methyl-2-adamantyl) 5-O-methyl pentanedioate", "COC(=O)CCCC(=O)OC1(C)C2CC3CC1CC(C3)C2");
+}
+
+#[test]
+fn oxaldehydoyl_and_oxalo() {
+    same("N-glyoxyloylglycine", "C(C=O)(=O)NCC(=O)O");
+    same("4-oxalocyclohexanecarboxylic acid", "C(=O)(C(=O)O)C1CCC(CC1)C(=O)O");
+}
+
+#[test]
+fn mandelic_caffeic_lanthanides() {
+    same("2,4-Dichloro-6-methylmandelic acid", "ClC1=C(C(C(=O)O)O)C(=CC(=C1)Cl)C");
+    same("caffeic acid phenethyl ester", "C(CC1=CC=CC=C1)OC(\\C=C\\C1=CC(O)=C(O)C=C1)=O");
+    same("ethyl ferulate", "C(\\C=C\\C1=CC(OC)=C(O)C=C1)(=O)OCC");
+    same("Thulium hydroxide", "[OH-].[Tm+3].[OH-].[OH-]");
+    same("1,2-Benzoisothiazol-3-yl methyl ketone", "CC(=O)C1=NSC2=C1C=CC=C2");
+}
+
+#[test]
+fn cas_inverted_parent_with_only_an_oxide_word() {
+    same("1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide", "O1S(NC(C=C1)=O)(=O)=O");
+    same("Pyridine, 1-oxide", "[O-][n+]1ccccc1");
+}
+
+#[test]
+fn cas_ethylene_after_bracketed_prefix_and_isovaline() {
+    same("Ethylene, 1,1-diphenyl-2-(p-fluorophenyl)-", "C(=CC1=CC=C(C=C1)F)(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("N-acetylisovaline", "CCC(C)(NC(C)=O)C(=O)O");
+}
+
+#[test]
+fn cas_alkanol_ester_with_trailing_salt_and_mononitrate() {
+    same("Ethanol, 2-(2-(4-(p-chloro-alpha-phenylbenzyl)-1-piperazinyl)ethoxy)-, 3,4,5-trimethoxybenzoate, dihydrochloride", "Cl.Cl.COC=1C=C(C(=O)OCCOCCN2CCN(CC2)C(C2=CC=C(C=C2)Cl)C2=CC=CC=C2)C=C(C1OC)OC");
+    same("Benzamidine, m-chloro-, mononitrate", "[N+](=O)(O)[O-].ClC=1C=C(C(=N)N)C=CC1");
+}
+
+#[test]
+fn unbracketed_alkyls_before_silyl_belong_to_the_silyl() {
+    same("tert-butyldimethylsilyloxybenzene", "CC(C)(C)[Si](C)(C)Oc1ccccc1");
+    same("1-Cyclohexyldimethylsilyloxydecane", "C1(CCCCC1)[Si](OCCCCCCCCCC)(C)C");
+    same("4-tert-butyldimethylsilyloxybutanol", "OCCCCO[Si](C)(C)C(C)(C)C");
+    same("dimethylphenylsilylmethanol", "OC[Si](C)(C)c1ccccc1");
+    same("trimethylpropoxysilane", "C[Si](C)(C)OCCC");
+}
+
+#[test]
+fn unlocanted_prefix_on_benzyl_goes_to_alpha_when_it_fits() {
+    same("phenoxybenzyl alcohol", "O(C1=CC=CC=C1)C(C1=CC=CC=C1)O");
+    same("Dibenzyloxybenzyl alcohol", "C1=CC=C(C=C1)COC(C2=CC=CC=C2)(O)OCC3=CC=CC=C3");
+    same("pentafluorobenzyl bromide", "BrCc1c(F)c(F)c(F)c(F)c1F");
+    same("4-chlorobenzyl alcohol", "OCc1ccc(Cl)cc1");
+}
+
+#[test]
+fn pubchem_k_n_prime_locant_is_the_amine_on_k_prime() {
+    same("3-N'-phenyl-9,9'-spirobi[fluorene]-3,3'-diamine", "C1=CC(=CC=2C3=CC=CC=C3C3(C12)C1=CC=CC=C1C=1C=C(C=CC31)NC1=CC=CC=C1)N");
+}
+
+#[test]
+fn primed_ester_word_locants_and_cas_alpha_ester() {
+    same("Benzenepropanol, 4-hydroxy-3-methoxy-, alpha-acetate", "CC(=O)OCCCC1=CC(=C(C=C1)O)OC");
+    same("1'-Tert-butyl 6A-methyl hexahydro-1H-spiro[cyclopenta[C]pyrrole-4,4'-piperidine]-1',6A-dicarboxylate", "N1CC2(C(C1)C1(CC2)CCN(CC1)C(=O)OC(C)(C)C)C(=O)OC");
+}
+
+#[test]
+fn dioxime_multiplier_and_cas_salt_then_oxime() {
+    same("terephthalaldehyde dioxime", "C(C1=CC=C(C=NO)C=C1)=NO");
+    same("cyclohexane-1,2-dione dioxime", "C1(C(CCCC1)=NO)=NO");
+    same("benzil monoxime", "C1(=CC=CC=C1)C(C(=O)C1=CC=CC=C1)=NO");
+    same("Pyridinium, 1,1'-pentamethylenebis(4-formyl-, diiodide, dioxime", "[N+]1(=CC=C(C=C1)C=NO)CCCCC[N+]1=CC=C(C=C1)C=NO.[I-].[I-]");
+    same("Benzoyl chloride phenylhydrazone", "ClC(=NNc1ccccc1)c1ccccc1");
+}
+
+#[test]
+fn element_locant_on_a_multiplied_prefix_belongs_to_the_nested_acyl() {
+    same("N-pentadecafluorooctanoylglycine", "OC(=O)CNC(=O)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)F");
+    same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
+}
+
+#[test]
+fn unbracketed_hetero_locants_after_fusion_descriptor_benzothiopyrano_amidoxime() {
+    same("2H,3H-benzo[e]1,4-thiazin-4-yl 4-fluorophenyl ketone", "C(=O)(N1CCSC2=C1C=CC=C2)C1=CC=C(C=C1)F");
+    same("2H,3H,4H-benzo[b]1,4-dioxepin-7-yl 4-chlorophenyl ketone", "C(=O)(C1=CC2=C(OCCCO2)C=C1)C1=CC=C(C=C1)Cl");
+    same("5H-[1]benzothiopyrano[2,3-b]pyridin-5-one", "N1=C2C(=CC=C1)C(C1=CC=CC=C1S2)=O");
+    same("benzamidoxime", "C(C1=CC=CC=C1)(=NO)N");
+}
+
+#[test]
+fn unlocanted_sulfonyl_on_anilino_goes_to_n() {
+    same("2-[4-chloro(methylsulfonyl)anilino]acetic acid", "C(C(=O)O)N(C1=CC=C(C=C1)Cl)S(=O)(=O)C");
+    same("2-(4-chloroanilino)acetic acid", "OC(=O)CNc1ccc(Cl)cc1");
+}
+
+#[test]
+fn stilbene_suffixes_and_unspecified_ez() {
+    same("4,4'-diaminostilbene-2,2'-disulfonic acid", "NC=1C=C(C(=CC1)C=CC=1C(=CC(=CC1)N)S(=O)(=O)O)S(=O)(=O)O");
+    same("stilbene-4-carboxylic acid", "C1(=CC=C(C=C1)C(=O)O)C=CC1=CC=CC=C1");
+    same("(2S,4EZ)-4-(methoxyimino)pyrrolidine-2-carboxylic acid", "CON=C1C[C@H](NC1)C(=O)O");
+    same("(E/Z)-but-2-ene", "CC=CC");
+}
+
+#[test]
+fn unlocanted_acyl_on_aromatic_amino_acid_goes_to_alpha_n_and_lowercase_fischer() {
+    same("acetyl-L-phenylalanine", "C(C)(=O)N[C@@H](CC1=CC=CC=C1)C(=O)O");
+    same("nitrotyrosine", "[N+](=O)([O-])NC(CC1=CC=C(C=C1)O)C(=O)O");
+    same("Glycyl-N-(4-nitrophenyl)prolinamide", "N1(CCCC1C(=O)NC1=CC=C(C=C1)[N+](=O)[O-])C(CN)=O");
+    same("Trimethoxybenzohydrazide", "C(C1=C(C(=C(C=C1)OC)OC)OC)(=O)NN");
+    same("d-Alanine, N-acetyl-", "C[C@@H](NC(C)=O)C(=O)O");
+    same("Isonipecotic acid, N-isobutoxycarbonyl-, pentadecyl ester", "C(C(C)C)OC(=O)N1CCC(C(=O)OCCCCCCCCCCCCCCC)CC1");
+    same("L-allylglycine", "C=CC[C@H](N)C(=O)O");
+}
+
+#[test]
+fn stibine_arsine_chalcogenides_terminal_ketone_and_ethan2yl() {
+    same("Stibine oxide, triphenyl-", "C1(=CC=CC=C1)[Sb](C1=CC=CC=C1)(C1=CC=CC=C1)=O");
+    same("Arsine sulfide, dimethylphenyl-", "C[As](C1=CC=CC=C1)(C)=S");
+    same("1,8-Dichlorooctanone", "ClCC(CCCCCCCl)=O");
+    same("1-hydroxypropanone", "OCC(C)=O");
+    same("1-phenylbutanone", "C(CCC)(=O)C1=CC=CC=C1");
+    same("2-Ethylhexyldichlorosilane", "C(C)C(C[SiH](Cl)Cl)CCCC");
+    same("2-Ethylbutylidenephosphane", "C(C)C(C=P)CC");
+}
+
+#[test]
+fn benzanilide_numbering_phosphinylidene_thiomorpholinyl_polyacid_salt() {
+    same("4-nitrobenzanilide", "[N+](=O)([O-])C1=CC=C(C(=O)NC2=CC=CC=C2)C=C1");
+    same("Pyridine, 2,2'-(phenylphosphinylidene)bis-", "C1(=CC=CC=C1)P(=O)(C1=NC=CC=C1)C1=NC=CC=C1");
+    same("4-(4-thiomorpholinylmethyl)aniline", "N1(CCSCC1)CC1=CC=C(N)C=C1");
+    same("Glycine, N,N-bis(carboxymethyl)-, dilithium salt", "[Li+].[Li+].C(=O)([O-])CN(CC(=O)O)CC(=O)[O-]");
+    same("trisodium citrate", "[Na+].[Na+].[Na+].C(C(CC(=O)[O-])(C(=O)[O-])O)C(=O)[O-]");
+}
+
+#[test]
+fn hydrocarbyl_groups_on_silicon_are_siblings() {
+    same("Hydrazine, 2-(butylmethylphenylsilyl)-1,1-dimethyl-", "C(CCC)[Si](NN(C)C)(C1=CC=CC=C1)C");
+    same("Ethylamine, 2-(p-chlorophenylmethylphenylsiloxy)-N,N-diethyl-", "CCN(CC)CCO[Si](C)(C1=CC=CC=C1)C2=CC=C(C=C2)Cl");
+    same("Benzene, (chlorohexylmethylsilyl)-", "C[SiH](CCCCCCCl)C1=CC=CC=C1");
+    same("methylphenylsilane", "C[SiH2]C1=CC=CC=C1");
+}
+
+#[test]
+fn organolithium_grignard_ionic_and_substituent_synonyms() {
+    same("butyllithium", "[Li+].[CH2-]CCC");
+    same("Lithium, 1-pentadecynyl-", "[Li+].CCCCCCCCCCCCCC#[C-]");
+    same("phenylmagnesium bromide", "[Mg+2].[Br-].[C-]1=CC=CC=C1");
+    same("Magnesium, chloro[2-(1,3-dioxolan-2-yl)ethyl]-", "[CH2-]CC1OCCO1.[Mg+2].[Cl-]");
+    same("lithium acetate", "[Li+].CC(=O)[O-]");
+    same("tetrahydrofurfuryloxybenzene", "C(C1CCCO1)OC1=CC=CC=C1");
+    same("sec-butoxycarbonylaminobenzene", "C(C)(CC)OC(=O)NC1=CC=CC=C1");
+    same("pivalyl chloride", "C(C(C)(C)C)(=O)Cl");
+    same("triflylbenzene", "S(=O)(=O)(C(F)(F)F)C1=CC=CC=C1");
+    same("beta-naphthyloxyacetic acid", "C1=C(C=CC2=CC=CC=C12)OCC(=O)O");
+    same("acetonylbenzene", "C(C(=O)C)C1=CC=CC=C1");
+    same("phenylglyoxylyl chloride", "C1(=CC=CC=C1)C(C(=O)Cl)=O");
+}
+
+#[test]
+fn ratio_in_name_order_hemihydrate_and_trivial_names() {
+    same("glycine hydrochloride (2:1)", "Cl.NCC(=O)O.NCC(=O)O");
+    same("glycine hemihydrate", "O.NCC(=O)O.NCC(=O)O");
+    same("Guanidine, (2-((2-(methylthio)ethyl)amino)ethyl)-, sulfate (2:1)", "N(C(=N)N)CCNCCSC.N(C(=N)N)CCNCCSC.OS(=O)(=O)O");
+    same("3-methyl-1,3-thiazol-2(3H)-ylidenamine", "CN1C(SC=C1)=N");
+    same("5-sulfamylbenzyl alcohol", "OCC1=CC=CC(=C1)S(=O)(=O)N");
+    same("tetralin", "C1CCCC2=CC=CC=C12");
+    same("N-carbobenzyloxyglycine", "C(=O)(OCC1=CC=CC=C1)NCC(=O)O");
+    same("Tiglic Anhydride", "C(\\C(\\C)=C\\C)(=O)OC(\\C(\\C)=C\\C)=O");
+    same("p-toluenesulfonhydrazide", "CC1=CC=C(C=C1)S(=O)(=O)NN");
+    same("spermine", "NCCCNCCCCNCCCN");
+    same("maleimide", "C1(C=CC(N1)=O)=O");
+}
+
+#[test]
+fn benzhydryl_amyl_methylene_labels_thenyl_silanediol_cas_1_acetate() {
+    same("2,3,4,5,6-Pentafluorobenzhydryl alcohol", "OC(C1=C(C(=C(C(=C1F)F)F)F)F)C1=CC=CC=C1");
+    same("Benzyl 5-Bromoamyl Ether", "O(CC1=CC=CC=C1)CCCCCBr");
+    same("5-chloro-2-thenylamine", "NCC1=CC=C(S1)Cl");
+    same("1,1-dimethylsilanediol", "C[Si](C)(O)O");
+    same("1-(5-Hydroxy-2-phenylpentan-2-yl)oxysilylbut-2-en-1-one", "CC=CC(=O)[SiH2]OC(C)(CCCO)C1=CC=CC=C1");
+    same("Cyclohexanol, 1-acetate", "CC(=O)OC1CCCCC1");
+}
+
+#[test]
+fn multiplied_methanone_charged_ring_group_alcohol_ester_word() {
+    same("(1,4-phenylene)bis(phenylmethanone)", "O=C(C1=CC=CC=C1)C1=CC=C(C=C1)C(=O)C1=CC=CC=C1");
+    same("4-(1,3-thiazol-3-ium-3-ylmethyl)aniline", "NC1=CC=C(C=C1)C[N+]1=CSC=C1");
+    same("4-Hydroxybenzyl alcohol 2-naphthoate", "C1=C(C=CC2=CC=CC=C12)C(=O)OCC1=CC=C(C=C1)O");
+    same("Phenethyl alcohol, m-chloro-, acetate", "CC(=O)OCCC1=CC(=CC=C1)Cl");
+    same("Silanol, 1,1,1-triethyl-, 1-acetate", "CC(=O)O[Si](CC)(CC)CC");
+}
+
+#[test]
+fn isotope_on_characteristic_carbon_and_nested_aminoacyl_stereo() {
+    same("3-iodo(13C)benzonitrile", "C1=CC(=CC(=C1)I)[13C]#N");
+    same("N-hexyl-4-methoxy(14C)benzamide", "CCCCCCN[14C](=O)C1=CC=C(C=C1)OC");
+    same("N-glycylglycine", "NCC(=O)NCC(=O)O");
+    same("N-[N-acetyl-L-alanyl]glycine", "CC(=O)N[C@@H](C)C(=O)NCC(=O)O");
+    same("Glycine, N-(1-(1-((phenylmethoxy)carbonyl)-L-prolyl)-L-prolyl)-", "C(=O)(O)CNC(=O)[C@@H]1CCCN1C(=O)[C@@H]1CCCN1C(=O)OCC1=CC=CC=C1");
+    same("Anisyl isovalerate", "CC(C)CC(=O)OCC1=CC=C(C=C1)OC");
+}
+
+#[test]
+fn substituted_phenylene_and_unprimed_unit_locants() {
+    same("(2-methyl-1,4-phenylene)bis(methanol)", "OCC1=CC(C)=C(CO)C=C1");
+    same("Acetamide, N,N'-(2-methyl-5-nitro-1,4-phenylene)bis-", "CC(=O)NC1=CC(=C(C=C1C)NC(C)=O)[N+](=O)[O-]");
+    same("(2,3,5,6-Tetramethyl-1,4-phenylene)diboronic acid", "B(O)(O)C1=C(C)C(C)=C(B(O)O)C(C)=C1C");
+    same("Urea, 1,3-(4-methyl-1,3-phenylene)bis(2-thio-", "CC1=C(C=C(C=C1)NC(=S)N)NC(=S)N");
+}
+
+#[test]
+fn bracketed_assembly_indicated_h_and_propiolic() {
+    same("4-Ethyl-1'-methyl-1-phenyl[3,4'-bi-1H-pyrazol]-5-amine", "CCC1=C(N(N=C1C1=CN(N=C1)C)C1=CC=CC=C1)N");
+    same("Methyl 3-(4-formylphenyl)propiolate", "COC(=O)C#CC1=CC=C(C=C1)C=O");
+}
+
+#[test]
+fn glycol_trivial_names() {
+    same("Neopentyl glycol dicaprylate", "CCCCCCCC(=O)OCC(C)(C)COC(=O)CCCCCCC");
+    same("Hexamethylene glycol dibenzyl ether", "C(CCCOCC1=CC=CC=C1)CCOCC1=CC=CC=C1");
+}
+
+#[test]
+fn cas_lowercase_n_locant_and_alcohol_alkyl_ether() {
+    same("Sarcosine, n-pentafluorobenzoyl-, octyl ester", "CN(CC(=O)OCCCCCCCC)C(=O)C1=C(F)C(F)=C(F)C(F)=C1F");
+    same("Aniline, n-isobutyl-2-tert-butyl-", "CC(C)CNC1=CC=CC=C1C(C)(C)C");
+    same("2,5-Difluorobenzyl alcohol, n-pentyl", "CCCCCOCC1=C(C=CC(=C1)F)F");
+    same("Butyric acid, n-butyl ester", "CCCCOC(=O)CCC");
+}
+
+#[test]
+fn cholesteryl_coniferyl_hydriodide_ditosylate() {
+    same("Coniferyl ethyl ether", "CCOC/C=C/C1=CC(=C(C=C1)O)OC");
+    same("Pyridine, 4-(phenylthio)-, hydriodide", "I.C1=CC=C(C=C1)SC1=CC=NC=C1");
+    same("4,6-Ditertbutylaminophenol", "CC(C)(C)NC1=CC(=C(C=C1)O)NC(C)(C)C");
+    same("cholesteryl acetate", "CC(=O)O[C@H]1CC[C@@]2([C@H]3CC[C@]4([C@H]([C@@H]3CC=C2C1)CC[C@@H]4[C@H](C)CCCC(C)C)C)C");
+}
+
+#[test]
+fn acid_hydrazide_locant_list_and_ester_word_stereo() {
+    same("benzoic acid N'-acetyl-N'-isopropyl-hydrazide", "CC(=O)N(NC(=O)C1=CC=CC=C1)C(C)C");
+    same("(S)-1-tert-butyl 2-methyl pyrrolidine-1,2-dicarboxylate", "COC(=O)[C@@H]1CCCN1C(=O)OC(C)(C)C");
+    same("4-ethyl 4'-hydroxy-[1,1'-biphenyl]-4-carboxylate", "CCOC(=O)C1=CC=C(C=C1)C1=CC=C(O)C=C1");
+    same("2-methylpropyl 3-chlorobenzoate", "CC(C)COC(=O)C1=CC(Cl)=CC=C1");
+}
+
+#[test]
+fn element_locant_parens_cas_ez_benzimidamide_indanone() {
+    same("Glycine, N-cyclohexyl-N-(9Z)-9-octadecen-1-yl-", "N(CC(=O)O)(C1CCCCC1)CCCCCCCC/C=C\\CCCCCCCC");
+    same("2-Hydroxy-6-methoxybenzimidamide hydrochloride", "Cl.C1(=C(C=CC=C1OC)O)C(N)=N");
+    same("2-methyl-1-indanone", "CC1CC2=CC=CC=C2C1=O");
+    same("3-ethyl-1,3-benzoselenazol-3-ium", "CC[N+]1=C[Se]C2=CC=CC=C21");
+    same("4'-Benzyloxy-biphenyl-3,4-dicarboxylic acid bis-(3-benzyloxypropyl)ester", "C1(=CC(=C(C=C1)C(=O)OCCCOCC1=CC=CC=C1)C(=O)OCCCOCC1=CC=CC=C1)C1=CC=C(C=C1)OCC1=CC=CC=C1");
+}
+
+#[test]
+fn capitalised_class_words_and_hcl() {
+    same("3-(2-Bromo-cyclopent-1-enyl)benzoic Acid Ethyl Ester", "CCOC(=O)C1=CC=CC(=C1)C1=C(Br)CCC1");
+    same("pyridine 2HCl", "Cl.Cl.C1=CC=NC=C1");
+    same("Benzyl Alcohol", "OCC1=CC=CC=C1");
+}
+
+#[test]
+fn stacked_leading_stereo() {
+    same("(E)-(S)-2-ethoxy-3-phenylpent-3-enoic acid", "C(=O)(O)[C@H](/C(=C/C)C1=CC=CC=C1)OCC");
+}
+
+#[test]
+fn hw_front_locants_and_bare_e_chain() {
+    same("4-thianone", "O=C1CCSCC1");
+    same("4,5-thiepanedione", "O=C1CCSCCC1=O");
+}
+
+#[test]
+fn spiro_conjunctive_bis_hyphen_cumin() {
+    same("spiro[4.5]decane-6-acetic acid", "OC(=O)CC1CCCCC11CCCC1");
+    same("bicyclo[2.2.1]heptane-2-methanol", "OCC1CC2CCC1C2");
+    same("1,1'-(1,4-phenylene)bis-ethanone", "CC(=O)C1=CC=C(C=C1)C(C)=O");
+    same("Cuminaldehyde", "CC(C)C1=CC=C(C=O)C=C1");
+    same("Mandelanilide", "OC(C(=O)NC1=CC=CC=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn cyclosiloxane_numbering_tert_octyl() {
+    same("2,2,4,4,6,6-hexamethylcyclotrisiloxane", "C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O1");
+    same("4-tert-octylphenol", "OC1=CC=C(C=C1)C(C)(C)CC(C)(C)C");
+}
+
+#[test]
+fn glued_cycloalkyl_locant_and_cas_bracket_methyl() {
+    same("1,1'-[3-(2-cyclopentylpropyl)pentane-1,5-diyl]dibenzene", "C1(=CC=CC=C1)CCC(CCC1=CC=CC=C1)CC(C)C1CCCC1");
+    same("Tetrazol-5-amine, 1-(2-methyl-1-naphthyl)methyl-", "CC1=C(C2=CC=CC=C2C=C1)CN1N=NN=C1N");
+    same("1,1'-[3-(2-cyclopentylpropyl)-1,5-pentanediyl]bis-cyclohexane", "C1(CCCCC1)CCC(CCC1CCCCC1)CC(C)C1CCCC1");
+}
+
+#[test]
+fn bracketed_acyl_methylamino_and_bracketed_phosphite() {
+    same("2-[(chloroacetyl)methylamino]ethanol", "ClCC(=O)N(CCO)C");
+    same("(2,2-Dimethyl-3-phenoxypropyl) dihydrogen phosphite", "P(O)(O)OCC(COC1=CC=CC=C1)(C)C");
+}
+
+#[test]
+fn one_carbon_carrier_inner_locant() {
+    same("2-[(1-oxo-1-phenylmethoxypropan-2-yl)amino]acetic acid", "O=C(C(C)NCC(=O)O)OCC1=CC=CC=C1");
+}
+
+#[test]
+fn unlocanted_prefix_skips_ring_carbon_named_later() {
+    same("cyclohexyl-2-methylphenyl acetate", "CC(=O)OC1=C(C(=CC=C1)C1CCCCC1)C");
+}
+
+#[test]
+fn cas_peptide_parent_prefixes_and_n_hydrazide() {
+    same("Alanine, 3-phenyl-N-tryptophyl-, L-", "C1(=CC=CC=C1)C[C@H](NC(C(N)CC1=CNC2=CC=CC=C12)=O)C(=O)O");
+    same("quinoxaline-6-carboxylic acid N-methylhydrazide", "CN(N)C(=O)C=1C=C2N=CC=NC2=CC1");
+}
+
+#[test]
+fn seleno_linker_and_amine_numbered_prefixes() {
+    same("Benzenamine, 4,4'-selenobis-", "NC1=CC=C(C=C1)[Se]C1=CC=C(N)C=C1");
+    same("Allylamine, N-ethyl-2-methyl-N-nitroso-", "C(C)N(N=O)CC(=C)C");
+    same("Indene-3-ethylamine, 2-benzyl-N,N-diethyl-", "N(CC)(CC)CCC1=C(CC2=CC=CC=C12)CC1=CC=CC=C1");
+}
+
+#[test]
+fn anthranilic_metal_parents_pyridone() {
+    same("N-methylanthranilic acid", "CNC1=CC=CC=C1C(=O)O");
+    same("2-Pyridone", "O=C1NC=CC=C1");
+    same("triethylaluminium", "CC[Al](CC)CC");
+    same("Diisobutylaluminum chloride water", "CC(C)C[Al](CC(C)C)Cl.O");
+    same("Gallium, triphenyl-", "C1=CC=C(C=C1)[Ga](C1=CC=CC=C1)C1=CC=CC=C1");
+    same("Cyclooct[d]isoxazole, 4,5,8,9-tetrahydro-3-methyl-", "O1N=C(C2=C1CCC=CCC2)C");
+}
+
+#[test]
+fn cas_alcohol_ester_n_substituted_acid_and_saturated_conjunctive() {
+    same("Piperazineethanol, 4-phenyl-, N-methylanthranilate", "C(C1=CC=CC=C1NC)(=O)OCCN1CCN(CC1)C1=CC=CC=C1");
+}
+
+#[test]
+fn amate_mid_ez_cyclohept_paren() {
+    same("methyl malonamate", "COC(=O)CC(N)=O");
+    same("Cyclohexene, 3,5,5-trimethyl-3-[2-(trimethylsilyl)-(1E)-vinyl]-1-(trimethylsilyloxy)-", "C1(=CC(CC(C1)(C)C)(C)/C=C/[Si](C)(C)C)O[Si](C)(C)C");
+    same("Methanesulfonamide, N-(5,6,7,8,9,10-hexahydrocyclohept(b)indol-4-yl)-1,1,1-trifluoro-", "C(S(=O)(=O)NC=1C=CC=C2C3=C(NC12)CCCCC3)(F)(F)F");
+    same("3-p-biphenylylbutan-2-ol", "CC(C(C)C1=CC=C(C=C1)C1=CC=CC=C1)O");
+}
+
+#[test]
+fn cas_greek_locant_stereo() {
+    same("Benzenemethanol, alpha-methyl-, (alphaR)-", "C[C@@H](O)C1=CC=CC=C1");
+}
+
+#[test]
+fn methyl_parent_one_locant_goes_to_ring() {
+    same("(1-phenylmethyl-1H-imidazol-4-ylmethyl)amine", "NCC=1N=CN(C1)CC1=CC=CC=C1");
+}
+
+#[test]
+fn glued_ester_several_brackets() {
+    same("Methyl(5,6,7,8-tetrahydro-2-naphthyloxy){p-[3-(p-chlorophenoxy)propoxy]phenyl}acetate", "C(C(=O)OC)(OC1=CC=2CCCCC2C=C1)C1=CC=C(C=C1)OCCCOC1=CC=C(C=C1)Cl");
+}
+
+#[test]
+fn cycloalkanoyl_and_bracketed_benzoquinone() {
+    same("2-methylcyclohexanoyl chloride", "CC1CCCCC1C(=O)Cl");
+    same("4,5-Di-morpholin-4-yl-[1,2]benzoquinone", "C1(C(C=C(C(=C1)N1CCOCC1)N1CCOCC1)=O)=O");
+}
+
+#[test]
+fn furazane_mesitol_sulfolane_rel_lower() {
+    same("3,4-Dimethoxyfurazane", "O1N=C(C(=N1)OC)OC");
+    same("mesitol", "Cc1cc(C)c(O)c(C)c1");
+    same("3-methylsulfolane", "CC1CCS(=O)(=O)C1");
+    same("(1r*,3s*)-3-(Biphenyl-4-yloxy)-cyclohexanol", "[C@@H]1(C[C@H](CCC1)OC1=CC=C(C=C1)C1=CC=CC=C1)O");
+}
+
+#[test]
+fn hydrazine_n_locants_imino_linker_mono_unit() {
+    same("N-methyl-N'-phenylhydrazine", "CNNC1=CC=CC=C1");
+    same("N'-hydrazinylbenzenecarboximidamide", "NNN=C(N)C1=CC=CC=C1");
+    same("Ethanethiol, 2,2'-[1,3-propanediylbis(methylimino)]bis-", "C(CN(C)CCCN(C)CCS)S");
+    same("Silane, 1,1'-(1,2-ethanediyl)bis(1,1-dichloro-1-methyl-", "C[Si](Cl)(Cl)CC[Si](C)(Cl)Cl");
+    same("N-(4-cyclohexylphenyl)-S-methyl-isothiourea", "CSC(=N)NC1=CC=C(C=C1)C1CCCCC1");
+}
+
+#[test]
+fn boronic_b_locant_and_cas_triazenyl() {
+    same("B-(2-cyano-4-thiazolyl)Boronic acid", "B(O)(O)C=1N=C(SC1)C#N");
+    same("Boronic acid, b-(9-[1,1'-biphenyl]-4-yl-9h-carbazol-2-yl)-", "B(O)(O)C1=CC=2N(C3=CC=CC=C3C2C=C1)C1=CC=C(C=C1)C1=CC=CC=C1");
+    same("2-[(2E)-3-[1,1'-biphenyl]-2-yl-2-triazenyl]-1,1'-biphenyl", "C1(=C(C=CC=C1)/N=N/NC1=C(C=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn ascii_double_prime_diyl_hyphen_primed_paren() {
+    same("4\"-methyl-1,1':4',1\"-terphenyl", "C1(=CC=CC=C1)C1=CC=C(C=C1)C1=CC=C(C=C1)C");
+    same("6-Methyl-4'(3-methyl-[1,2,4]oxadiazol-5-yl)-biphenyl-3-carboxylic acid cyclopropylamide", "C1(=CC(=CC=C1C)C(=O)NC1CC1)C1=CC=C(C=C1)C1=NC(=NO1)C");
+    same("2,2'-[Biphenyl-4,4'-diylbis(methylenesulfanedi-yl)]bis(4,6-dimethylquinoline)", "CC1=CC(=NC2=CC=C(C)C=C12)SCC1=CC=C(C=C1)C1=CC=C(C=C1)CSC1=NC2=CC=C(C)C=C2C(C)=C1");
+}
+
+#[test]
+fn conjunctive_trivial_acyloxy() {
+    same("4-(cyclohexanebutyryloxy)phenol", "OC1=CC=C(C=C1)OC(CCCC1CCCCC1)=O");
+    same("4-(benzeneacetoxy)phenol", "OC1=CC=C(C=C1)OC(CC1=CC=CC=C1)=O");
+}
+
+#[test]
+fn unlocanted_alkyl_then_acyl_on_amino() {
+    same("(methyloctanoylamino)methylbenzene", "C1(=CC=CC=C1)CN(C)C(CCCCCCC)=O");
+}
+
+#[test]
+fn croton_implies_e() {
+    same("methyl crotonate", "C/C=C/C(=O)OC");
+    same("3-methylcrotonic acid", "CC(=CC(=O)O)C");
+    same("Urea, 1-(2-methylcrotonoyl)-", "N(C(=O)N)C(\\C(=C\\C)C)=O");
+}
+
+#[test]
+fn sorbic_coumaric() {
+    same("sorbic acid", "C/C=C/C=C/C(=O)O");
+    same("Sorbanilide", "C/C=C/C=C/C(=O)NC1=CC=CC=C1");
+    same("p-coumaric acid", "OC(=O)/C=C/C1=CC=C(O)C=C1");
+}
+
+#[test]
+fn unlocanted_centre_phenyl_vs_cyclohexyl() {
+    same("(S)-cyclohexyl(phenyl)methanol", "[C@H](O)(C1CCCCC1)C1=CC=CC=C1");
+    same("Benzenepropanamine, gamma-cyclohexyl-N,N-dimethyl-, (S)-", "C1(=CC=CC=C1)[C@@H](CCN(C)C)C1CCCCC1");
+}
+
+#[test]
+fn hw_front_locants_without_one_go_to_suffix() {
+    same("5-methyl-2,4-thiazolidinedione", "S1C(NC(C1C)=O)=O");
+    same("1-Fluoro-4,4-bis(trifluoromethyl)-2,3,5-trioxolanyl methyl ether", "O(C1(OOC(O1)(C(F)(F)F)C(F)(F)F)F)C");
+}
+
+#[test]
+fn cas_bare_l_d_modifier() {
+    same("Tyrosine, D-", "OC1=CC=C(C=C1)C[C@@H](N)C(=O)O");
+}
+
+#[test]
+fn ic_ous_metals_sec_alkyl_nitronium_thioglycolate() {
+    same("Ferric chloride trihydrate", "O.O.O.[Fe+3].[Cl-].[Cl-].[Cl-]");
+    same("Stannous chloride dihydrate", "O.O.[Sn+2].[Cl-].[Cl-]");
+    same("4-sec-octylphenol", "OC1=CC=C(C=C1)C(C)CCCCCC");
+    same("nitronium tetrafluoroborate", "O=[N+]=O.F[B-](F)(F)F");
+    same("thioglycolic acid", "C(C(=O)O)S");
+}
+
+#[test]
+fn oxoanions_and_carbinol() {
+    same("sodium chlorite", "[Na+].[O-]Cl=O");
+    same("Perbromate", "[O-]Br(=O)(=O)=O");
+    same("sodium metabisulfite", "[Na+].[Na+].[O-]S(=O)S(=O)(=O)[O-]");
+    same("sodium arsenate", "[Na+].[Na+].[Na+].[O-][As](=O)([O-])[O-]");
+    same("methylphenylcarbinol", "CC(O)C1=CC=CC=C1");
+    same("triphenylcarbinol", "OC(C1=CC=CC=C1)(C1=CC=CC=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn lowercase_n_locant() {
+    same("Benzamide, n-(2-bromo-5-fluorophenyl)-2-methoxy-", "C(C1=C(C=CC=C1)OC)(=O)NC1=C(C=CC(=C1)F)Br");
+    same("n-butylbenzamide", "CCCCC1=CC=CC=C1C(N)=O");
+}
+
+#[test]
+fn organozinc_halide_reagent() {
+    same("phenylzinc bromide", "[Zn+2].[C-]1=CC=CC=C1.[Br-]");
+    same("quinolin-2-ylzinc bromide, 0.25 M in THF", "C1=CC=C2C(=C1)C=C[C-]=N2.[Zn+]Br");
+    same("diethylzinc", "CC[Zn]CC");
+    same("1,1-Dimethylprop-2-en-1-yl 3-(trifiuoromethyl)phenyl sulfone", "S(=O)(=O)(C(C=C)(C)C)C1=CC(=CC=C1)C(F)(F)F");
+}
+
+#[test]
+fn glued_molarity_tail() {
+    same("2-n-Hexyloxyphenylmagnesium bromide, 0.5M in THF", "[Mg+2].[Br-].[C-]1=C(C=CC=C1)OCCCCCC");
+}
+
+#[test]
+fn overcounted_indicated_hydrogen_with_hydro() {
+    same("N-(5,5-dioxohexahydro-2H-5lambda6-thieno[3,4-d][1,3]thiazol-2-yliden)propanamide", "C(CC)(=O)N=C1SC2C(N1)CS(C2)(=O)=O");
+}
+
+#[test]
+fn covalent_organometal_halides_and_bare_tin() {
+    same("phenylmercury chloride", "C1=CC=C(C=C1)[Hg]Cl");
+    same("phenylmercury acetate", "CC(=O)O[Hg]C1=CC=CC=C1");
+    same("trimethyltin chloride", "C[Sn](C)(C)Cl");
+    same("dibutyltin dichloride", "CCCC[Sn](CCCC)(Cl)Cl");
+    same("Dihexoxytin", "CCCCCCO[Sn]OCCCCCC");
+}
+
+#[test]
+fn pubchem_bare_metal_parents() {
+    same("Chloronickel", "Cl[Ni]");
+    same("dichloropalladium", "Cl[Pd]Cl");
+    same("Chlorodimethoxyantimony", "CO[Sb](OC)Cl");
+    same("(2,4,6-Trimethylphenyl)iminocobalt", "CC1=CC(=C(C(=C1)C)N=[Co])C");
+    same("Tetrathiocyanatocobalt", "[Co](SC#N)(SC#N)(SC#N)SC#N");
+    same("copper(II) chloride", "[Cu+2].[Cl-].[Cl-]");
+}
+
+#[test]
+fn large_cyclo_fusion_prefix_and_carbothialdehyde() {
+    same("cyclodeca[b]pyridine", "N1=C2C(=CC=C1)C=CC=CC=CC=C2");
+    same("Cyclopropenecarbothialdehyde", "C1(=CC1)C=S");
+    same("1-Naphthyl isopentenyl ether", "C(CC(=C)C)OC1=CC=CC2=CC=CC=C12");
+}
+
+#[test]
+fn deuterio_nests_into_isotope_labelled_group() {
+    same("1-(4-ethylphenyl)-2-(trideuterio(113C)methylamino)propan-1-one", "C(C(C)N[13C]([2H])([2H])[2H])(=O)C1=CC=C(C=C1)CC");
+}
+
+#[test]
+fn histidine_ring_locants() {
+    same("Histidine, 4-nitro-", "C1=NC(=C(N1)[N+](=O)[O-])CC(C(=O)O)N");
+    same("1-benzylhistidine", "C1=CC=C(C=C1)CN2C=C(N=C2)CC(C(=O)O)N");
+}
+
+#[test]
+fn pheno_selenium_arsenic_rings() {
+    same("10-butyl-10H-phenoselenazin-10-ium", "CCCC[NH+]1C2=CC=CC=C2[Se]C3=CC=CC=C31");
+    same("10-chloro-2-fluoro-8-methoxy-5H-phenarsazinine", "COC1=CC2=C(C=C1)NC3=C([As]2Cl)C=C(C=C3)F");
+    same("5,5-Dibromoselenanthrene", "C1=CC=C2C(=C1)[Se]C3=CC=CC=C3[Se]2(Br)Br");
+}
+
+#[test]
+fn n_hydroxy_amine_oxide() {
+    same("N-hydroxypyridin-3-amine oxide", "N1=CC(=CC=C1)[NH+](O)[O-]");
+}
+
+#[test]
+fn cas_anion_charge_annotation() {
+    same("Pyrylium, 2,4,6-trimethyl-, tetrafluoroborate(1-) (1:1)", "[B-](F)(F)(F)F.CC1=CC(=[O+]C(=C1)C)C");
+}
+
+#[test]
+fn locants_distribute_onto_unlocanted_diaryl() {
+    same("4,4'-dichlorodiphenylamine", "N(C1=CC=C(C=C1)Cl)C1=CC=C(C=C1)Cl");
+    same("4-nitrodiphenylamine", "N(C1=CC=C(C=C1)[N+](=O)[O-])C1=CC=CC=C1");
+    same("4,4'-Bis(glycidylamino)-3,3'-dichlorodiphenylmethane", "C(C1=CC(=C(C=C1)NCC1CO1)Cl)C1=CC(=C(C=C1)NCC1CO1)Cl");
+    same("Aluminum, (1E)-1-decenyldioctyl-", "CCCCCCCCC=C[Al](CCCCCCCC)CCCCCCCC");
+}
+
+#[test]
+fn sulfoxide_of_named_sulfide_and_dibenzothienyl() {
+    same("methionine sulfoxide", "CS(=O)CCC(N)C(=O)O");
+    same("methionine sulfone", "CS(=O)(=O)CCC(N)C(=O)O");
+    same("Acetamide, N-3-dibenzothienyl-, S,S-dioxide", "CC(=O)NC=1C=CC2=C(S(C3=C2C=CC=C3)(=O)=O)C1");
+}
+
+#[test]
+fn hyphenated_greek_ring_locants() {
+    for (a, b) in [("Pregn-4-ene-3,20-dione, 12-alpha-chloro-11-beta-hydroxy-", "Pregn-4-ene-3,20-dione, 12alpha-chloro-11beta-hydroxy-"), ("17-beta-hydroxyandrost-4-en-3-one", "17beta-hydroxyandrost-4-en-3-one")] {
+        let want = name2struct::parse(b).unwrap().to_smiles().unwrap();
+        same(a, &want);
+    }
+}
+
+#[test]
+fn lipid_inline_ez_and_sn_glycerol() {
+    same("1-(9Z-pentadecenoyl)-2-octadecanoyl-3-9Z-nonadecenoyl-sn-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCCC)COC(=O)CCCCCCC/C=C\\CCCCCCCCC");
+    same("9Z-octadecenoic acid", "CCCCCCCC/C=C\\CCCCCCCC(=O)O");
+    same("2E-hexenal", "CCC/C=C/C=O");
+    same("1,2-Dicervonoylglycerol", "CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CCC(=O)OCC(CO)OC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC");
+}
+
+#[test]
+fn sulfonyl_imide_anions() {
+    same("1-(3-Methoxypropyl)-1-methylpiperidinium bis(trifluoromethylsulfonyl)imide", "C[N+]1(CCCCC1)CCCOC.C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F");
+    same("Silver triflimide", "C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F.[Ag+]");
+}
+
+#[test]
+fn nist_silyl_derivatives() {
+    same("2-Fluorobenzyl alcohol, TMS derivative", "O(CC1=C(C=CC=C1)F)[Si](C)(C)C");
+    same("2-Fluorobenzyl alcohol trimethylsilyl ether", "O(CC1=C(C=CC=C1)F)[Si](C)(C)C");
+    same("4-chlorophenol tBDMS ether", "O(C1=CC=C(C=C1)Cl)[Si](C(C)(C)C)(C)C");
+    same("2-Monohexadecenoylglycerol", "OCC(OC(C=CCCCCCCCCCCCCC)=O)CO");
+}
+
+#[test]
+fn cas_phenol_carbamate_esters() {
+    same("Phenol, 2-((ethylsulfonyl)methyl)-, methylcarbamate", "CNC(=O)OC1=C(C=CC=C1)CS(=O)(=O)CC");
+    same("Phenol, p-(bis(2-chloroethyl)amino)-, 2,6-dimethylbenzoate", "CC1=C(C(=O)OC2=CC=C(C=C2)N(CCCl)CCCl)C(=CC=C1)C");
+}
+
+#[test]
+fn capitalized_greek_and_quinazolyl() {
+    same("Alpha-((diethylamino)methyl)phenethyl alcohol", "OC(CC1=CC=CC=C1)CN(CC)CC");
+    same("2-(2-Quinazolylmethoxy)benzyl alcohol", "OCC1=C(C=CC=C1)OCC1=NC2=CC=CC=C2C=N1");
+}
+
+#[test]
+fn bracketed_di_alkyloxy() {
+    same("Ethenyl(dioctoxy)borane", "B(C=C)(OCCCCCCCC)OCCCCCCCC");
+    same("(dihexyloxy)methane", "C(OCCCCCC)OCCCCCC");
+    same("tris(dimethylamino)phosphine", "P(N(C)C)(N(C)C)N(C)C");
+}
+
+#[test]
+fn old_retained_thexyl_thianaphthene_benzalacetophenone() {
+    same("1-Dimethylthexylsilyloxydecane", "CCCCCCCCCCO[Si](C)(C)C(C)(C)C(C)C");
+    same("2,3-Dichlorothianaphthene", "C1=CC=C2C(=C1)C(=C(S2)Cl)Cl");
+    same("3-Bromobenzalacetophenone", "C1=CC=C(C=C1)C(=O)C=CC2=CC(=CC=C2)Br");
+    same("5-Phenyldibenzosuberane", "C1CC2=CC=CC=C2C(C3=CC=CC=C31)C4=CC=CC=C4");
+}
+
+#[test]
+fn nist_hydroxy_alcohol_bis_esters() {
+    same("2-Hydroxybenzyl alcohol, bis(trifluoroacetate)", "C1=CC=C(C(=C1)COC(=O)C(F)(F)F)OC(=O)C(F)(F)F");
+    same("4-Hydroxy-3-methoxybenzyl alcohol, bis(heptafluorobutyrate)", "COC1=C(C=CC(=C1)COC(=O)C(C(C(F)(F)F)(F)F)(F)F)OC(=O)C(C(C(F)(F)F)(F)F)(F)F");
+}
+
+#[test]
+fn cas_multiplicative_primed_esters_and_siloxanes() {
+    same("Ethanol, 2,2',2''-nitrilotris-, 1,1',1''-triacetate", "C(CN(CCOC(C)=O)CCOC(C)=O)OC(C)=O");
+    same("Ethanol, 2,2'-[(3-chlorophenyl)imino]bis-, 1,1'-diacetate", "C(CN(C1=CC(=CC=C1)Cl)CCOC(C)=O)OC(C)=O");
+    same("Phenol, 4,4'-(1,2-ethanediyl)bis-, 1,1'-diacetate", "C1(=CC=C(C=C1)CCC1=CC=C(C=C1)OC(C)=O)OC(C)=O");
+    same("Decasiloxane, docosamethyl-", "C[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)C");
+}
+
+#[test]
+fn dimethyl_alkyl_silyl_is_flat() {
+    same("2-Dimethylisopropylsilyloxyadamantane", "C[Si](OC1C2CC3CC(CC1C3)C2)(C(C)C)C");
+    same("Dimethylbutylsilyloxyethane", "C(C)O[Si](C)(C)CCCC");
+    same("tert-butyldimethylsilyloxybenzene", "C1(=CC=CC=C1)O[Si](C(C)(C)C)(C)C");
+}
+
+#[test]
+fn nist_picolinyloxy_silyl_ethers() {
+    same("1-Heptanol, picolinyloxydimethylsilyl ether", "CCCCCCCO[Si](C)(C)OCC1=CN=CC=C1");
+    same("Allyl alcohol, picolinyloxydimethylsilyl ether", "C[Si](C)(OCC=C)OCC1=CN=CC=C1");
+    same("3-Ethylbutanol, O-tert-butyldimethylsilyl ether", "CCC(C)CCO[Si](C)(C)C(C)(C)C");
+}
+
+#[test]
+fn pubchem_line_wrap_space_at_column_78() {
+    same(
+        "5-{Bis[(4-methylphenyl)sulfonyl]amino}-2-{[(4-methylphenyl)sulfonyl]amino}phen yl phenyl ketone",
+        "C(=O)(C1=C(C=CC(=C1)N(S(=O)(=O)C1=CC=C(C=C1)C)S(=O)(=O)C1=CC=C(C=C1)C)NS(=O)(=O)C1=CC=C(C=C1)C)C1=CC=CC=C1",
+    );
+}
+
+#[test]
+fn onium_oxoanion_one_to_one_is_acid_salt() {
+    same("Tetramethylammonium phosphate (1:1)", "P(=O)([O-])(O)O.C[N+](C)(C)C");
+    same("tetrabutylammonium sulfate (1:1)", "CCCC[N+](CCCC)(CCCC)CCCC.OS(=O)(=O)[O-]");
+    same("magnesium sulfate (1:1)", "[Mg+2].[O-]S(=O)(=O)[O-]");
+}
+
+#[test]
+fn cas_salt_word_and_glued_rotation() {
+    same("Benzenemethanol, alpha-(((1,1-dimethylethyl)amino)methyl)-, methanesulfonate (salt)", "CC(C)(C)NCC(C1=CC=CC=C1)O.CS(=O)(=O)O");
+    same("Phosphonium, tetrakis(hydroxymethyl)-, formate (salt)", "C(O)[P+](CO)(CO)CO.C(=O)[O-]");
+    same("Furfurylamine, N-(alpha-methylphenethyl)-, acetate (+-)-", "N(C(CC1=CC=CC=C1)C)CC1=CC=CO1.CC(=O)O");
+    same("Alpha,alpha-dimethyl-4-nitrobenzyl phenyl sulfone", "S(=O)(=O)(C(C1=CC=C(C=C1)[N+](=O)[O-])(C)C)C1=CC=CC=C1");
+}
+
+#[test]
+fn multiplied_phosphine_oxides_and_trivial_anhydrides() {
+    same("Ethane-1,2-diylbis(diphenylphosphine oxide)", "C(CP(=O)(C1=CC=CC=C1)C1=CC=CC=C1)P(=O)(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("1,4-Phenylenebis(diphenylphosphine oxide)", "O=P(c1ccccc1)(c1ccccc1)c1ccc(cc1)P(=O)(c1ccccc1)c1ccccc1");
+    same("Angelic Anhydride", "O(C(/C(=C\\C)C)=O)C(/C(=C\\C)C)=O");
+    same("5-Methyl-furoic anhydride", "O(C(=O)C=1OC(=CC1)C)C(=O)C=1OC(=CC1)C");
+}
+
+#[test]
+fn unbracketed_multiplied_parents_and_bisphenols() {
+    same("4,4'-Azobisbenzoic acid", "C(C1=CC=C(C=C1)N=NC1=CC=C(C(=O)O)C=C1)(=O)O");
+    same("N,N'-Ethylenebisbenzenesulfonamide", "C1(=CC=CC=C1)S(=O)(=O)NCCNS(=O)(=O)C1=CC=CC=C1");
+    same("4,4',4''-Methylidynetrisphenol", "OC1=CC=C(C=C1)C(C1=CC=C(O)C=C1)C1=CC=C(O)C=C1");
+    same("Tetrabromobisphenol A", "CC(C)(C1=CC(=C(C(=C1)Br)O)Br)C2=CC(=C(C(=C2)Br)O)Br");
+    same("3,3'-Dichlorobisphenol A", "CC(C)(C1=CC(=C(C=C1)O)Cl)C2=CC(=C(C=C2)O)Cl");
+    same("Bisphenol S", "O=S(=O)(C1=CC=C(O)C=C1)C1=CC=C(O)C=C1");
+}
+
+#[test]
+fn lowercase_primed_omp_locants() {
+    same("p,p'-Octylidenebisphenol", "OC1=CC=C(C=C1)C(CCCCCCC)C1=CC=C(O)C=C1");
+    same("p,p'-dichlorobenzophenone", "O=C(C1=CC=C(C=C1)Cl)C1=CC=C(C=C1)Cl");
+}
+
+#[test]
+fn thiophosphate_esters() {
+    same("O,O-dimethyl O-(4-nitrophenyl) phosphorothioate", "COP(=S)(OC)OC1=CC=C(C=C1)[N+](=O)[O-]");
+    same("O,O-diethyl S-methyl phosphorodithioate", "CCOP(=S)(OCC)SC");
+    same("S,S,S-tributyl phosphorotrithioate", "CCCCSP(=O)(SCCCC)SCCCC");
+    same("O,S-dimethyl phosphoramidothioate", "COP(N)(=O)SC");
+    same("Phosphorothioic acid, S-(2-(dibutylamino)-2-oxoethyl) O,O-diethyl ester", "CCCCN(CCCC)C(=O)CSP(=O)(OCC)OCC");
+    same("Phosphorodithioic acid, O,O-dimethyl S-9-thiabicyclo(3.3.1)non-6-en-2-yl ester", "COP(=S)(OC)SC1CCC2C=CCC1S2");
+    same("O,O-diethyl hydrogen phosphorodithioate", "CCOP(=S)(OCC)S");
+    same("S,S-dimethyl carbonodithioate", "CSC(=O)SC");
+}
+
+#[test]
+fn phosphoramidates_and_phosphonodithioates() {
+    same("O-ethyl S-phenyl ethylphosphonodithioate", "CCOP(=S)(CC)SC1=CC=CC=C1");
+    same("N-(n-butyl)thiophosphoric triamide", "CCCCNP(N)(N)=S");
+    same("Phosphoramidic dichloride, bis(2-chloroethyl)-", "ClCCN(CCCl)P(=O)(Cl)Cl");
+    same("Phosphoramidic acid, propyl-, dimethyl ester", "CCCNP(=O)(OC)OC");
+    same("diethyl N-phenylphosphoramidate", "CCOP(=O)(NC1=CC=CC=C1)OCC");
+    same("hexamethylphosphoric triamide", "CN(C)P(=O)(N(C)C)N(C)C");
+}
+
+#[test]
+fn cas_ester_with() {
+    same("Carbonic acid, methyl ester, ester with 4'-hydroxyacetanilide", "CC(=O)NC1=CC=C(C=C1)OC(=O)OC");
+    same("Phosphorodithioic acid, O,O-diethyl ester, S-ester with 2-mercaptoacetamide", "CCOP(=S)(OCC)SCC(N)=O");
+    same("Phosphorothioic acid, O,O-diethyl ester, S-ester with 2-(mercaptomethyl)-3(2H)-pyridazinone", "CCOP(=O)(OCC)SCN1C(=O)C=CC=N1");
+    same("Glutaric acid, 3-mercapto-, diethyl ester, S-ester with O,O-diethyl phosphorothioate", "CCOC(=O)CC(CC(=O)OCC)SP(=O)(OCC)OCC");
+}
+
+#[test]
+fn diyl_lead_locant_and_unbracketed_ring_yl() {
+    same("Phosphine, 2-butyne-1,4-diylbis(diphenyl-", "C(C#CCP(C1=CC=CC=C1)C1=CC=CC=C1)P(C1=CC=CC=C1)C1=CC=CC=C1");
+    same("2-butene-1,4-diylbis(phosphonic acid)", "OP(O)(=O)CC=CCP(O)(O)=O");
+    same("N-1,3,4-thiadiazol-2-ylpropanamide", "CCC(=O)NC1=NN=CS1");
+    same("6-(2-acetoxy-3,5-dibromo-4-methylphenyl)-3(2H)pyridazinone", "CC(=O)OC1=C(C=C(Br)C(C)=C1Br)C1=NNC(=O)C=C1");
+}
+
+#[test]
+fn glued_brackets_and_rotation() {
+    same("(+/-)Linalool, benzyldimethylsilyl ether", "C=CC(C)(O[Si](C)(C)CC1=CC=CC=C1)CCC=C(C)C");
+    same("2-(4-Iodobenzylidene)(1,3)thiazolo(3,2-A)benzimidazol-3(2H)-one", "IC1=CC=C(C=C2SC3=NC4=CC=CC=C4N3C2=O)C=C1");
+    same("2,5-Dihydro-1-(3-methylphenyl)-5-oxo-1H-1,2,4-triazole-3-carboxylic acid(2-chlorophenyl)amide", "CC1=CC(=CC=C1)N1NC(=NC1=O)C(=O)NC1=CC=CC=C1Cl");
+    same("Benzhydrazide, 4-chloro-N2-(3-phenoxybenzylideno)-", "ClC1=CC=C(C=C1)C(=O)NN=CC1=CC(OC2=CC=CC=C2)=CC=C1");
+}
+
+#[test]
+fn dot_salt_suffixes() {
+    same("3,4-dihydro-1'-[2-(2-pyridyl)ethyl]spiro[2H-1-benzothiopyran-2,4'-piperidin]-4-one.hydrochloride", "Cl.O=C1CC2(CCN(CCC3=NC=CC=C3)CC2)SC2=CC=CC=C12");
+    same("aniline.HCl.MeOH", "Cl.CO.NC1=CC=CC=C1");
+    same("aniline.TFA", "NC1=CC=CC=C1.OC(=O)C(F)(F)F");
+}
+
+#[test]
+fn cas_alcohol_hydrogen_esters() {
+    same("1-tetradecanol, hydrogen sulfate, sodium salt", "CCCCCCCCCCCCCCOS(=O)(=O)[O-].[Na+]");
+    same("1-Naphthalenol, dihydrogen phosphate, disodium salt", "[O-]P(=O)([O-])OC1=CC=CC2=CC=CC=C12.[Na+].[Na+]");
+    same("9-Octadecen-1-ol, hydrogen phosphate", "CCCCCCCCC=CCCCCCCCCOP(=O)(O)OCCCCCCCCC=CCCCCCCCC");
+    same("Phenol, 4-nitro-, hydrogen sulfate (ester), potassium salt", "[O-]S(=O)(=O)OC1=CC=C(C=C1)[N+](=O)[O-].[K+]");
+    same("Diglycolic acid, calcium salt", "[Ca+2].[O-]C(=O)COCC([O-])=O");
+    same("thiodiglycolic acid", "OC(=O)CSCC(O)=O");
+}
+
+#[test]
+fn flavonoid_ether_case() {
+    same("Quercetin 3,7-Dimethyl Ether", "COC1=CC(O)=C2C(=O)C(OC)=C(OC2=C1)C1=CC(O)=C(O)C=C1");
+    same("Allyl o-iso-propenyloxyphenyl ether", "C=CCOC1=CC=CC=C1OC(C)=C");
+}
+
+#[test]
+fn glued_pair_ketone_and_old_prefixes() {
+    same("[4-(Trifluoromethyl)phenyl](1H-indole-2-yl) ketone", "FC(F)(F)C1=CC=C(C=C1)C(=O)C1=CC2=CC=CC=C2N1");
+    same("4-(Azetidinomethyl)phenyl cyclopentyl ketone", "O=C(C1CCCC1)C1=CC=C(CN2CCC2)C=C1");
+    same("a,a-Difluoropropargyl alcohol", "OC(F)(F)C#C");
+    same("a,a,a-trifluorotoluene", "FC(F)(F)C1=CC=CC=C1");
+    same("3-Triisopropylsilanoxy-benzyl alcohol", "CC(C)[Si](OC1=CC=CC(CO)=C1)(C(C)C)C(C)C");
+    same("4-Fluorophenyl 1,5-naphtyridin-3-yl ketone", "FC1=CC=C(C=C1)C(=O)C1=CN=C2C=CC=NC2=C1");
+}
+
+#[test]
+fn repeated_locant_ester_and_lambda_star() {
+    same("4-(4'-Methoxy-biphenyl-4-sulfonylamino)-piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester", "COC(=O)C1(CCN(CC1)C(=O)OC(C)(C)C)NS(=O)(=O)C1=CC=C(C=C1)C1=CC=C(OC)C=C1");
+    same("1,1-dioxo-1lambda*6*-[1,2]thiazinane-3-carboxylic acid tert-butyl ester", "CC(C)(C)OC(=O)C1CCCS(=O)(=O)N1");
+}
+
+#[test]
+fn symmetric_ester_locants_and_bis_anion() {
+    same("1,3-Bis(phenylmethyl) 2-(phenylmethylene)propanedioate", "O=C(OCC1=CC=CC=C1)C(=CC1=CC=CC=C1)C(=O)OCC1=CC=CC=C1");
+    same("5-Iodo-isophthalic acid 3-ethoxy-propyl ester methyl ester", "CCOCCCOC(=O)C1=CC(=CC(I)=C1)C(=O)OC");
+    same("Tetraethyl carbonylbisphosphonate", "CCOP(=O)(OCC)C(=O)P(=O)(OCC)OCC");
+}
+
+#[test]
+fn acetoxy_locants_diseleno_and_ring_thioate() {
+    same("5-Cyclopropyl-2-fluoro-4-((3-(2,2,2-trifluoroacetoxy)adamantan-1-yl)methoxy)benzoic acid", "OC(=O)C1=C(F)C=C(OCC23CC4CC(C2)CC(C4)(C3)OC(=O)C(F)(F)F)C(=C1)C1CC1");
+    same("Pyridine, 2,2'-diselenobis[5-methyl-", "CC1=CN=C(C=C1)[Se][Se]C1=NC=C(C)C=C1");
+    same("S-Propyl 4'-pentyl[1,1'-biphenyl]-4-carbothioate", "CCCCCC1=CC=C(C=C1)C1=CC=C(C=C1)C(=O)SCCC");
+}
+
+#[test]
+fn ene_before_yne_elision() {
+    same("Hexa-1,5-diene-3-yne, 2,5-dimethyl-", "CC(=C)C#CC(C)=C");
+    same("Dec-5-ene-3,7-diyne-1,9-diol", "CC(O)C#CC=CC#CCCO");
+}
+
+#[test]
+fn ergoline_retained_with_faces() {
+    // 5R,8R,10R (ジヒドロリゼルグ酸)
+    same("6-methylergoline-8beta-carboxylic acid", "CN1C[C@@H](C[C@H]2[C@H]1CC1=CNC3=CC=CC2=C13)C(O)=O");
+    same("Ergoline-1-methanol, 6,8-dimethyl-, (8-beta)-", "C[C@@H]1C[C@H]2[C@@H](CC3=CN(C4=CC=CC2=C34)CO)N(C1)C");
+}

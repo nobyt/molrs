@@ -1,0 +1,645 @@
+//! name2struct: IUPAC 名 → フォーマット非依存の内部表現。
+//!
+//! IUPAC 1993 Guide・2013 勧告 (PIN / GIN)・PubChem の書き方に対応し、
+//! 名前のどの特徴がどの方言に由来するかも返す。
+//!
+//! ```
+//! let r = name2struct::parse("propan-2-ol").unwrap();
+//! assert_eq!(r.to_smiles().unwrap(), "CC(C)O");
+//! assert!(r.dialects.contains(name2struct::dialect::Dialect::Iupac2013Pin));
+//! ```
+
+pub mod ast;
+pub mod build;
+mod detect;
+pub mod dialect;
+pub mod lexicon;
+pub mod normalize;
+pub mod parser;
+pub mod structure;
+pub mod writers;
+
+pub use build::BuildError;
+pub use dialect::{Dialect, DialectFeature, DialectSet, FeatureKind};
+pub use structure::Structure;
+pub use writers::WriteError;
+
+/// 名前の解析結果。
+#[derive(Debug, Clone)]
+pub struct ParseResult {
+    /// 入力そのまま。
+    pub name: String,
+    /// 正規化した名前 (AST の span はこの文字列のバイト位置)。
+    pub normalized: String,
+    pub ast: ast::NameAst,
+    pub structure: Structure,
+    /// 方言の特徴 (span は入力の文字位置)。
+    pub features: Vec<DialectFeature>,
+    /// すべての特徴と両立する方言。
+    pub dialects: DialectSet,
+    pub warnings: Vec<String>,
+}
+
+/// 名前を解析して内部表現を作る。
+///
+/// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
+/// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
+pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    let err = match parse_single(name) {
+        Ok(r) => return Ok(r),
+        Err(e) => e,
+    };
+    // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
+    // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
+    let b = name.as_bytes();
+    if b.len() > 80 && b[78] == b' ' && b[77].is_ascii_alphabetic() && b[79].is_ascii_lowercase() {
+        let joined = format!("{}{}", &name[..78], &name[79..]);
+        if let Ok(mut r) = parse(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("read with a line-wrap space at column 78 removed".into());
+            return Ok(r);
+        }
+    }
+    // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
+    // 空白を 1 つ詰めて読めればそれ
+    if let Some(r) = parse_mixture(name) {
+        return Ok(r);
+    }
+    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).ok_or(err)
+}
+
+/// CAS `Phosphorothioic acid, O,O-diethyl ester, O-ester with 3-hydroxycumarin`, `Carbonic acid, methyl ester,
+/// ester with 4'-hydroxyacetanilide`, `..., S-ester with 2-mercaptoacetamide`: 前半の酸 (の残りの酸の OH) と後半の
+/// 化合物のただ 1 つの OH (S-ester なら SH) でエステルを作る。酸の側の O (S) を外し、後半の O (S) に付ける。
+fn parse_ester_with(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    let (k, kw, het) = [(", o-ester with ", "O"), (", s-ester with ", "S"), (", ester with ", "O")]
+        .iter()
+        .filter_map(|(w, h)| lc.rfind(w).map(|k| (k, w.len(), *h)))
+        .max_by_key(|x| x.0)?;
+    let (acid_name, x_name) = (&name[..k], &name[k + kw..]);
+    if x_name.contains(", ") {
+        return None;
+    }
+    let a = parse(acid_name).ok()?;
+    let x = parse(x_name).ok()?;
+    if a.structure.components.len() != 1 || x.structure.components.len() != 1 {
+        return None;
+    }
+    // `Glutaric acid, 3-mercapto-, diethyl ester, S-ester with O,O-diethyl phosphorothioate`: 後半が酸
+    let (comp, a, x) = match ester_join(&a.structure.components[0], &x.structure.components[0], het) {
+        Some(c) => (c, a, x),
+        None => (ester_join(&x.structure.components[0], &a.structure.components[0], het)?, x, a),
+    };
+    let mut r = x;
+    r.name = name.to_string();
+    r.structure.components = vec![comp];
+    r.warnings.extend(a.warnings);
+    r.warnings.push(format!("joined '{acid_name}' as an {het}-ester of '{x_name}'"));
+    Some(r)
+}
+
+/// 酸 `ac` の OH (O-, S-ester なら SH) と `xc` のただ 1 つの OH (SH) でエステルにする。
+fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -> Option<structure::Component> {
+    use structure::{Bond, BondOrder, StereoDescriptor};
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    // 酸の OH / O- (S-ester なら SH / S- も): 中心原子 (C, P, S) に単結合で、中心は =O か =S を持つ
+    let find_site = |el: &str| (0..ac.atoms.len()).find(|&i| {
+        let at = &ac.atoms[i];
+        let el_ok = at.element == el;
+        let n = nb(ac, i);
+        el_ok && (at.hydrogens == 1 && at.charge == 0 || at.hydrogens == 0 && at.charge == -1) && n.len() == 1 && n[0].1 == BondOrder::Single && {
+            let c = n[0].0;
+            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
+        }
+    });
+    // S-ester: 酸の SH (S-) を外す。チオ酸 (`phosphorothioic acid`) で単結合の S がなければ =S を =O にして OH を外す
+    // (CAS: 成分の S が酸の S の代わり。`P(=O)(OEt)2-S-R`)
+    let mut ac = ac.clone();
+    let acid_site = if het == "S" {
+        match find_site("S") {
+            Some(i) => i,
+            None => {
+                let i = find_site("O")?;
+                let c = nb(&ac, i)[0].0;
+                let dbl = nb(&ac, c).into_iter().find(|&(o, ord)| ord == BondOrder::Double && ac.atoms[o].element == "S").map(|x| x.0)?;
+                ac.atoms[dbl].element = "O".into();
+                i
+            }
+        }
+    } else {
+        find_site("O")?
+    };
+    let ac = &ac;
+    let center = nb(ac, acid_site)[0].0;
+    // 後半のただ 1 つの OH (SH): 炭素に付いたもの
+    let sites: Vec<usize> = (0..xc.atoms.len())
+        .filter(|&i| xc.atoms[i].element == het && xc.atoms[i].hydrogens == 1 && xc.atoms[i].charge == 0 && {
+            let n = nb(xc, i);
+            n.len() == 1 && xc.atoms[n[0].0].element == "C" && !nb(xc, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && xc.atoms[o].element == "O")
+        })
+        .collect();
+    if sites.len() != 1 {
+        return None;
+    }
+    let xs = sites[0];
+    // 成分を合わせる: 後半の原子のあとに酸の原子 (acid_site は除く)
+    let mut comp = xc.clone();
+    comp.atoms[xs].hydrogens = 0;
+    let off = comp.atoms.len();
+    let map = |i: usize| -> usize { if i < acid_site { off + i } else { off + i - 1 } };
+    for (i, at) in ac.atoms.iter().enumerate() {
+        if i != acid_site {
+            comp.atoms.push(at.clone());
+        }
+    }
+    for b in &ac.bonds {
+        if b.a == acid_site || b.b == acid_site {
+            continue;
+        }
+        comp.bonds.push(Bond { a: map(b.a), b: map(b.b), order: b.order });
+    }
+    comp.bonds.push(Bond { a: xs, b: map(center), order: BondOrder::Single });
+    for st in &ac.stereo {
+        let refs = |i: usize| i == acid_site;
+        let s2 = match st {
+            StereoDescriptor::Tetrahedral { atom, cip, mode } if !refs(*atom) => StereoDescriptor::Tetrahedral { atom: map(*atom), cip: *cip, mode: *mode },
+            StereoDescriptor::DoubleBond { a, b, cip, cis_trans } if !refs(*a) && !refs(*b) => StereoDescriptor::DoubleBond { a: map(*a), b: map(*b), cip: *cip, cis_trans: cis_trans.clone() },
+            StereoDescriptor::RingRelative { a, b, cis } if !refs(*a) && !refs(*b) => StereoDescriptor::RingRelative { a: map(*a), b: map(*b), cis: *cis },
+            StereoDescriptor::Unresolved { .. } => st.clone(),
+            _ => return None,
+        };
+        comp.stereo.push(s2);
+    }
+    Some(comp)
+}
+
+/// `4,4'-Azobisbenzoic acid`, `4,4'-methylenebisphenol`, `N,N'-ethylenebisbenzenesulfonamide` (括弧のない乗法名):
+/// bis/tris の後の母体を括弧に入れて読む (`4,4'-azobis(benzoic acid)`)
+fn parse_unbracketed_mult(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    // `Tetraethyl carbonylbisphosphonate`, `methylenebisphosphonic acid`: 最後の語 (陰イオン・酸) の bis の後を括る
+    {
+        let (w0, acid) = match lc.strip_suffix(" acid") {
+            Some(h) => (h.rfind(' ').map_or(0, |k| k + 1), true),
+            None => (lc.rfind(' ').map_or(0, |k| k + 1), false),
+        };
+        let w = &lc[w0..];
+        if (acid || w.ends_with("ate")) && !w.contains('(') {
+            for m in ["tris", "bis"] {
+                if let Some(k) = w.find(m) {
+                    let pre = &w[..k];
+                    if k > 2 && (pre.ends_with("yl") || pre.ends_with("ylene") || pre.ends_with("ylidene") || pre.ends_with("oxy") || pre.ends_with("imino")) {
+                        let st = w0 + k + m.len();
+                        let cand = format!("{}({})", &name[..st], &name[st..]);
+                        if let Ok(mut r) = parse_single(&cand) {
+                            r.name = name.to_string();
+                            r.warnings.push("read an unbracketed multiplied parent".into());
+                            return Some(r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let first_end = lc.find(' ').unwrap_or(lc.len());
+    let dash = lc.find('-')?;
+    if !lc[..dash].contains('\'') || dash >= first_end {
+        return None;
+    }
+    for m in ["tris", "bis"] {
+        let mut from = dash + 1;
+        while let Some(k) = lc[from..first_end].find(m).map(|x| x + from) {
+            from = k + 1;
+            let st = k + m.len();
+            if st >= first_end || !lc.as_bytes()[st].is_ascii_lowercase() || !lc.as_bytes()[k - 1].is_ascii_alphabetic() {
+                continue;
+            }
+            let rest = &name[first_end..];
+            let (inner_end, tail) = match rest.strip_prefix(" acid").or_else(|| rest.strip_prefix(" Acid")) {
+                Some(t) => (first_end + 5, t),
+                None => (first_end, rest),
+            };
+            let cand = format!("{}({}){}", &name[..st], &name[st..inner_end], tail);
+            if let Ok(mut r) = parse_single(&cand) {
+                r.name = name.to_string();
+                r.warnings.push("read an unbracketed multiplied parent".into());
+                return Some(r);
+            }
+        }
+    }
+    None
+}
+
+/// `Cyclohexylmethyl-(4-(4-thiazolylmethoxy)phenyl) ketone`: 官能種類名の前の 2 つの基がハイフンで
+/// つながったもの。`yl-` の所で語を分けて読めればそれ (分け目は 1 つ)。
+fn parse_split_class(name: &str) -> Option<ParseResult> {
+    const CLASS: &[&str] = &[" ketone", " ether", " sulfide", " sulfone", " sulfoxide"];
+    let lc = name.to_ascii_lowercase();
+    let cw = CLASS.iter().find(|c| lc.ends_with(*c))?;
+    let head = &name[..name.len() - cw.len()];
+    if head.contains(' ') || head.contains(';') || head.contains(',') && head.contains(", ") {
+        return None;
+    }
+    let b = head.as_bytes();
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        // `4-Butylphenyl(difluoromethyl) ether`, `Trifluoromethyl(4-phenoxybutyl) ketone`: 末尾までの括弧の基は 2 つ目の基
+        if depth == 0 && matches!(b[i], b'(' | b'[') && i >= 2 && &lc[i - 2..i] == "yl" && closes_at_end(b, i) {
+            let inner = &head[i + 1..head.len() - 1];
+            let split = format!("{} {}{}", &head[..i], inner, cw);
+            if let Ok(mut r) = parse_single(&split) {
+                r.name = name.to_string();
+                r.warnings.push("read a bracketed second group as a separate word".into());
+                return Some(r);
+            }
+        }
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i >= 2 && &lc[i - 2..i] == "yl" && i + 1 < b.len() && !lc[i + 1..].starts_with("yl") => {
+                // 後ろが基の名前で始まる (`2-...`, `p-...`, 英字) ときだけ。`-1-yl` のような位置番号の続きは除く
+                // PubChem は `Cyclopentyl-2,5-dimethylphenyl ketone` を 1 つの基 (対称のケトン) と読むので、
+                // 分けるのは後ろが括弧の基 (`Cyclohexylmethyl-(4-...phenyl) ketone`) のときだけ
+                if b[i + 1] != b'(' {
+                    continue;
+                }
+                let split = format!("{} {}{}", &head[..i], &head[i + 1..], cw);
+                if let Ok(mut r) = parse_single(&split) {
+                    r.name = name.to_string();
+                    r.warnings.push("read with a hyphen as a word break".into());
+                    return Some(r);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `b[open]` の括弧が文字列の最後で閉じる。
+fn closes_at_end(b: &[u8], open: usize) -> bool {
+    let mut depth = 0i32;
+    for (k, &c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return k == b.len() - 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn parse_joined(name: &str) -> Option<ParseResult> {
+    let spaces: Vec<usize> = name.match_indices(' ').map(|(i, _)| i).collect();
+    if spaces.is_empty() || spaces.len() > 8 || name.contains(';') || name.contains(", ") {
+        return None;
+    }
+    for &i in &spaces {
+        let (a, b) = (&name[..i], &name[i + 1..]);
+        // 語の頭が小文字か数字 (`carboxylic acid`, `anthracene`) で、前の語が完結した名前の終わりでないもの
+        if !b.starts_with(|c: char| c.is_ascii_lowercase()) {
+            continue;
+        }
+        // 官能種類命名の語 (`methyl ketone`, `ethyl ether`) を含む名前は詰めない
+        const CLASS: &[&str] = &["ether", "ketone", "alcohol", "ester", "anhydride", "sulfide", "sulfone", "sulfoxide", "oxime", "hydrazone", "glycolate", "amine", "ate"];
+        let lc = name.to_ascii_lowercase();
+        if lc.split(' ').skip(1).any(|w| CLASS.iter().any(|c| w == *c || *c == "ate" && w.ends_with("ate") && !w.starts_with("carbox"))) {
+            continue;
+        }
+        // 前の語が接頭語だけ (`dinitro`, `hydroxyimino`, `phenoxybutoxy`) なら位置が書かれていないので詰めない
+        let last_a = a.rsplit(' ').next().unwrap_or(a).to_ascii_lowercase();
+        if !last_a.contains(|c: char| c.is_ascii_digit()) && ["o", "oxy", "yl", "ino"].iter().any(|x| last_a.ends_with(x)) {
+            continue;
+        }
+        let joined = format!("{a}{b}");
+        if let Ok(mut r) = parse_single(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("read with a space removed".into());
+            return Some(r);
+        }
+    }
+    None
+}
+
+/// 空白で区切った語を、それぞれ単独で読める化合物名のまとまりに分ける (まとまりの少ない順)。
+fn parse_mixture(name: &str) -> Option<ParseResult> {
+    if name.contains(',') || name.contains(';') {
+        return None;
+    }
+    // 語の位置 (バイト)
+    let mut words: Vec<(usize, usize)> = vec![];
+    let mut st = None;
+    for (i, c) in name.char_indices() {
+        if c == ' ' {
+            if let Some(s0) = st.take() {
+                words.push((s0, i));
+            }
+        } else if st.is_none() {
+            st = Some(i);
+        }
+    }
+    if let Some(s0) = st {
+        words.push((s0, name.len()));
+    }
+    let n = words.len();
+    if !(2..=6).contains(&n) {
+        return None;
+    }
+    // 括弧が語をまたぐなら分けない
+    let balanced = |t: &str| t.chars().map(|c| matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32).sum::<i32>() == 0;
+    let mut memo: std::collections::HashMap<(usize, usize), Option<ParseResult>> = Default::default();
+    let mut one = |a: usize, b: usize| -> Option<ParseResult> {
+        memo.entry((a, b))
+            .or_insert_with(|| {
+                let t = &name[words[a].0..words[b - 1].1];
+                if !balanced(t) {
+                    return None;
+                }
+                let r = parse_single(t).ok()?;
+                // 置換基だけの語 (`ethyl`) や陰イオン・陽イオンだけの語は成分にしない
+                (r.structure.components.iter().all(|c| c.charge() == 0) && !r.structure.components.is_empty()).then_some(r)
+            })
+            .clone()
+    };
+    // 語の間 (n-1 か所) の区切り方。まとまりの少ない順 (最大 4 つ)
+    let mut masks: Vec<u32> = (1..1u32 << (n - 1)).filter(|m| m.count_ones() <= 3).collect();
+    masks.sort_by_key(|m| m.count_ones());
+    for m in masks {
+        let bounds: Vec<usize> = std::iter::once(0).chain((1..n).filter(|g| m & (1 << (g - 1)) != 0)).chain(std::iter::once(n)).collect();
+        let k = bounds.len() - 1;
+        let Some(parts) = bounds.windows(2).map(|w| one(w[0], w[1])).collect::<Option<Vec<ParseResult>>>() else { continue };
+        let mut out = parts[0].clone();
+        out.name = name.to_string();
+        for (j, r) in parts.iter().enumerate().skip(1) {
+            let off = name[..words[bounds[j]].0].chars().count();
+            out.normalized.push(' ');
+            out.normalized.push_str(&r.normalized);
+            out.ast.parts.extend(r.ast.parts.iter().cloned());
+            out.structure.components.extend(r.structure.components.iter().cloned());
+            out.features.extend(r.features.iter().cloned().map(|mut f| {
+                f.span = f.span.start + off..f.span.end + off;
+                f
+            }));
+            out.warnings.extend(r.warnings.iter().cloned());
+        }
+        out.warnings.push(format!("read as a mixture of {k} compounds (AST spans are relative to each compound)"));
+        out.dialects = dialect::overall(&out.features);
+        return Some(out);
+    }
+    None
+}
+
+fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
+    let n = normalize::normalize(name);
+    if n.text.is_empty() {
+        return Err(BuildError::Syntax("empty name".into()));
+    }
+    // 末尾の成分比 `sulfate (2:1)`, `ethanedioate (1:3)`, `(1:1:1)`: 外して組み立て、成分の数が
+    // 比の項数と同じなら各成分の個数にする
+    let (body, mut ratio) = split_ratio(&n.text);
+    // `Octanamide, N-hydroxy-, potassium salt`, `N-acetylmethionine magnesium salt (2:1)`:
+    // 金属の塩は、中性の化合物から最も酸性の H を除いた陰イオンと金属イオン
+    let (body, metal_salt) = split_metal_salt(body);
+    let p = parser::Parser::new(body);
+    let parsed = p.parse();
+    let mut built = match build::build(&parsed) {
+        Ok(b) => b,
+        // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
+        // 見つからなければ、配向規則を満たす他の番号付けを順に試す
+        Err(BuildError::Locant(m)) if m.starts_with("no position") && body.contains('[') => {
+            let mut res = Err(BuildError::Locant(m));
+            for k in 1..6 {
+                build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+                let r = build::build(&parsed);
+                build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+                if let Ok(b) = r {
+                    res = Ok(b);
+                    break;
+                }
+                if matches!(&r, Err(BuildError::Locant(x)) if x.starts_with("no alternative")) {
+                    break;
+                }
+            }
+            res?
+        }
+        // `1-sulfonylheptane`, `1,5-disulfonylnaphthalene`: 末端の sulfonyl を =S(=O)=O として読み直す
+        Err(BuildError::Semantic(m)) if ["sulfonyl", "sulfinyl", "carbonyl"].iter().any(|x| m == format!("bare linker {x} as a terminal prefix")) => {
+            build::BARE_LINKER_YLIDENE.with(|c| c.set(true));
+            let r = build::build(&parsed);
+            build::BARE_LINKER_YLIDENE.with(|c| c.set(false));
+            r.map_err(|_| BuildError::Semantic(m))?
+        }
+        Err(e) => return Err(e),
+    };
+    if let Some((elem, q, mult)) = metal_salt {
+        metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
+    }
+    if let Some(mut r) = ratio {
+        // `glycine hydrate (2:1)`, `... hydrochloride (2:1)`: 比は名前の順 (化合物 : 付加物)。水・HCl は成分の
+        // 先頭に来るので、炭素のない成分が先で炭素のある成分が後なら逆にあてる
+        let comps = &built.structure.components;
+        let has_c = |c: &structure::Component| c.atoms.iter().any(|a| a.element == "C");
+        if r.len() == 2 && comps.len() == 2 && !has_c(&comps[0]) && has_c(&comps[1]) && comps[0].charge() == 0 && comps[1].charge() == 0 {
+            r.reverse();
+        }
+        // `... chloride hemihydrate` → `... chloride hydrate (2:1)`: 水が 1 つ、ほかの成分 (塩) は 2 倍
+        let is_water = |c: &structure::Component| c.atoms.len() == 1 && c.atoms[0].element == "O" && c.atoms[0].hydrogens == 2;
+        let n_water = built.structure.components.iter().filter(|c| is_water(c)).count();
+        if r.len() == 2 && built.structure.components.len() > 2 && n_water == 1 {
+            for c in built.structure.components.iter_mut() {
+                c.count = if is_water(c) { r[1] } else { c.count * r[0] };
+            }
+        } else if r.len() == built.structure.components.len() {
+            for (c, k) in built.structure.components.iter_mut().zip(r) {
+                c.count = k;
+            }
+        } else if r.iter().any(|&k| k != 1) {
+            built.warnings.push(format!("ratio with {} terms for {} components ignored", r.len(), built.structure.components.len()));
+        }
+    }
+    let mut features = detect::detect(&built.ast, &n.text);
+    features.extend(built.features);
+    let mut seen = std::collections::HashSet::new();
+    features.retain(|f| seen.insert((format!("{:?}", f.kind), f.span.clone())));
+    for f in &mut features {
+        f.span = n.orig_span(f.span.clone());
+    }
+    features.sort_by_key(|f| (f.span.start, f.span.end));
+    let dialects = dialect::overall(&features);
+    Ok(ParseResult {
+        name: name.to_string(),
+        normalized: n.text,
+        ast: built.ast,
+        structure: built.structure,
+        features,
+        dialects,
+        warnings: built.warnings,
+    })
+}
+
+/// 末尾の `sodium salt`, `, disodium salt`, `potassium salt` を外す (元素, 電荷, 個数)。
+fn split_metal_salt(t: &str) -> (&str, Option<(&'static str, i8, u32)>) {
+    const METALS: &[(&str, &str, i8)] = &[
+        ("sodium", "Na", 1),
+        ("potassium", "K", 1),
+        ("lithium", "Li", 1),
+        ("cesium", "Cs", 1),
+        ("caesium", "Cs", 1),
+        ("rubidium", "Rb", 1),
+        ("silver", "Ag", 1),
+        ("calcium", "Ca", 2),
+        ("magnesium", "Mg", 2),
+        ("barium", "Ba", 2),
+        ("strontium", "Sr", 2),
+        ("zinc", "Zn", 2),
+    ];
+    let lo = t.to_ascii_lowercase();
+    let Some(rest) = lo.strip_suffix(" salt") else { return (t, None) };
+    for &(name, el, q) in METALS {
+        for (pre, mult) in [("", 1u32), ("mono", 1), ("di", 2), ("tri", 3)] {
+            let w = format!("{pre}{name}");
+            if let Some(head) = rest.strip_suffix(w.as_str()) {
+                if head.ends_with(' ') {
+                    let body = t[..head.len()].trim_end().trim_end_matches(',');
+                    if !body.is_empty() {
+                        return (body, Some((el, q, mult)));
+                    }
+                }
+            }
+        }
+    }
+    (t, None)
+}
+
+/// 中性の成分 1 つから H+ を除き、金属イオンを加える。比 `(2:1)` は (有機, 金属) の個数。
+fn metal_salt_components(built: &mut build::Built, elem: &str, q: i8, mult: u32, ratio: Option<Vec<u32>>) -> Result<(), BuildError> {
+    let comps = &mut built.structure.components;
+    if comps.len() != 1 || comps[0].charge() != 0 {
+        return Err(BuildError::Semantic("metal salt needs one neutral compound".into()));
+    }
+    let (n_org, n_metal) = match ratio.as_deref() {
+        Some([a, b]) => (*a, *b),
+        Some(_) => return Err(BuildError::Semantic("salt ratio".into())),
+        None => (1, mult),
+    };
+    let total = q as u32 * n_metal;
+    if n_org == 0 || !total.is_multiple_of(n_org) {
+        return Err(BuildError::Semantic("salt charge does not divide".into()));
+    }
+    let k = (total / n_org) as usize;
+    let sites = acidic_sites(&comps[0]);
+    if sites.len() < k {
+        return Err(BuildError::Semantic("not enough acidic hydrogens for the salt".into()));
+    }
+    for &a in &sites[..k] {
+        comps[0].atoms[a].hydrogens -= 1;
+        comps[0].atoms[a].charge -= 1;
+    }
+    comps[0].count = n_org;
+    comps.push(structure::Component {
+        atoms: vec![structure::Atom { element: elem.to_string(), isotope: None, charge: q, hydrogens: 0, radical: 0, lambda: None }],
+        count: n_metal,
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// H を持つヘテロ原子を酸性の強い順に: S/P の酸 OH, カルボン酸 OH, ヒドロキサム酸 OH,
+/// スルホンアミド・イミドの NH, sp2 炭素の OH (フェノール・エノール), SH, その他の OH。
+fn acidic_sites(c: &structure::Component) -> Vec<usize> {
+    let nb = |a: usize| -> Vec<(usize, u8)> {
+        c.bonds
+            .iter()
+            .filter_map(|b| if b.a == a { Some((b.b, b.order.as_u8())) } else if b.b == a { Some((b.a, b.order.as_u8())) } else { None })
+            .collect()
+    };
+    let has_oxo = |x: usize| nb(x).iter().any(|&(y, o)| o == 2 && matches!(c.atoms[y].element.as_str(), "O" | "S"));
+    let has_double = |x: usize| nb(x).iter().any(|&(_, o)| o == 2);
+    let mut scored: Vec<(u8, usize)> = Vec::new();
+    for (i, a) in c.atoms.iter().enumerate() {
+        if a.hydrogens == 0 || a.charge != 0 {
+            continue;
+        }
+        let ns = nb(i);
+        let score = match a.element.as_str() {
+            "O" => {
+                if ns.iter().any(|&(y, _)| matches!(c.atoms[y].element.as_str(), "S" | "P" | "Se" | "As") && has_oxo(y)) {
+                    1
+                } else if ns.iter().any(|&(y, _)| c.atoms[y].element == "C" && has_oxo(y)) {
+                    2
+                } else if ns.iter().any(|&(y, _)| c.atoms[y].element == "N" && nb(y).iter().any(|&(z, _)| z != i && c.atoms[z].element == "C" && has_oxo(z))) {
+                    3
+                } else if ns.iter().any(|&(y, _)| c.atoms[y].element == "C" && has_double(y)) {
+                    5
+                } else {
+                    8
+                }
+            }
+            "N" => {
+                let acyl = ns.iter().filter(|&&(y, _)| matches!(c.atoms[y].element.as_str(), "C" | "S") && has_oxo(y)).count();
+                let sulfonyl = ns.iter().any(|&(y, _)| c.atoms[y].element == "S" && has_oxo(y));
+                if sulfonyl || acyl >= 2 {
+                    4
+                } else {
+                    continue;
+                }
+            }
+            "S" => 6,
+            _ => continue,
+        };
+        scored.push((score, i));
+    }
+    scored.sort();
+    scored.into_iter().map(|(_, i)| i).collect()
+}
+
+/// `... sulfate (2:1)` → (`... sulfate`, [2, 1])。比は 2 項以上で各項 1..=9。
+fn split_ratio(t: &str) -> (&str, Option<Vec<u32>>) {
+    let Some(inner) = t.strip_suffix(')') else { return (t, None) };
+    let Some(k) = inner.rfind(" (") else { return (t, None) };
+    let terms: Vec<&str> = inner[k + 2..].split(':').collect();
+    if terms.len() < 2 || !terms.iter().all(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_digit() && *s != "0") {
+        return (t, None);
+    }
+    let body = t[..k].trim_end_matches(',');
+    (body, Some(terms.iter().map(|s| s.parse().unwrap_or(1)).collect()))
+}
+
+impl ParseResult {
+    /// SMILES (内部表現から直接書く。立体は molrs で確かめて決める)。
+    pub fn to_smiles(&self) -> Result<String, WriteError> {
+        writers::to_smiles(&self.structure).map(|x| x.0)
+    }
+
+    pub fn to_canonical_smiles(&self) -> Result<String, WriteError> {
+        writers::to_canonical_smiles(&self.structure)
+    }
+
+    pub fn to_inchi(&self) -> Result<String, WriteError> {
+        writers::to_inchi(&self.structure)
+    }
+
+    pub fn to_inchi_key(&self) -> Result<String, WriteError> {
+        writers::to_inchi_key(&self.structure)
+    }
+
+    pub fn to_molfile(&self) -> Result<String, WriteError> {
+        writers::to_molfile(&self.structure, &self.name)
+    }
+
+    pub fn to_json(&self) -> String {
+        let mut warnings = self.warnings.clone();
+        if let Ok((_, w)) = writers::to_smiles(&self.structure) {
+            warnings.extend(w);
+        }
+        writers::to_json(&self.name, &self.structure, &self.features, self.dialects, &warnings)
+    }
+}

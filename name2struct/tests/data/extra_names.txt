@@ -1,0 +1,470 @@
+# Extra names for the OPSIN oracle fixture (tools/opsin_fixture.py): dialect variants,
+# fusion nomenclature and functional classes not covered by corpus/names.jsonl.
+(2E)-N'-methylbut-2-enohydrazide
+(2E)-diethyl but-2-enedioate
+1,10-phenanthroline
+1,2-dimethylhydrazine
+1-benzothiepine
+1-methyladamantane
+11H-benzo[a]fluorene
+12-methylbenz[c]acridine
+1H-benzotriazole
+1H-perimidine
+1H-phenalene
+1H-pyrazolo[3,4-b]pyridine
+1H-pyrazolo[3,4-c]pyridine
+1H-pyrrolo[2,3-b]pyridine
+2,3,4,5-tetrahydro-1H-2-benzazepine
+2-methyl-4,7-phenanthroline
+2-methyladamantane
+2-methylchrysene
+2-methylindane-1,3-dione
+2-methylthieno[3,2-d]pyrimidine
+2-methyltriphenylene
+2H-1,4-benzothiazine
+3-benzazepine
+3-methyl-1H-pyrazolo[3,4-c]pyridine
+3-methylfluoranthene
+4,7-phenanthroline
+4-methylbenzo[f]quinoline
+4H-quinolizine
+5-methyl-1H-benzotriazole
+5-methyl[1,3]oxazolo[5,4-b]pyridine
+5-methyltetracene
+5H-benzo[7]annulene
+5H-cyclopenta[b]pyridine
+6,7,8,9-tetrahydro-5H-benzo[7]annulene
+6,7-dihydro-5H-cyclopenta[b]pyridine
+6-methyl-2,1-benzisothiazole
+6-methylthieno[2,3-d]pyrimidine
+7-methyl-3,4-dihydro-2H-1,4-benzothiazine
+7-methylchromone
+7H-pyrrolo[2,3-d]pyrimidine
+9H-fluorene
+9H-pyrido[3,4-b]indole
+N,N-dimethylcyanamide
+N-[(2E)-but-2-en-1-yl]sulfamic acid
+N-methylsulfamide
+O-ethyl N-methylcarbamothioate
+S-(pyridin-2-yl) ethanethioate
+S-ethyl N,N-dimethylcarbamothioate
+S-ethyl ethanedithioate
+S-ethyl ethanethioate
+[(2E)-but-2-en-1-yl] methyl sulfide
+[1,2,4]triazolo[1,5-a]pyrimidine
+[1,2,4]triazolo[4,3-a]pyrazine
+acenaphthylene
+acetic butanoic anhydride
+acetoacetic acid
+acetohydrazide
+alanine
+ammonia
+benz[a]anthracene
+benz[c]acridine
+benzo[a]pyrene
+benzo[b][1,8]naphthyridine
+benzo[b]selenophene
+benzo[c]cinnoline
+benzo[f]quinoline
+benzo[g]quinoline
+benzo[g]quinoxalin-6(5H)-one
+benzo[h]isoquinoline
+benzo[h]quinoline
+benzothiohydrazide
+but-2-enethioic S-acid
+butyl isothiocyanate
+carbon dioxide
+carbon tetrachloride
+chloro(trimethyl)silane
+chromone
+cubane
+cyanamide
+diazomethane
+dibenz[a,h]anthracene
+dibenzo[b,d]furan
+diethylarsinic acid
+dimethyl carbonothioate
+dimethyl methylboronate
+dimethyl methylphosphonate
+dimethyl sulfite
+dimethylphosphinous acid
+ethaneselenoamide
+ethanesulfenic acid
+ethanimidic acid
+ethyl dihydrogen phosphate
+ethyl methyl selenide
+ethyl pyridine-2-carboperoxoate
+ethylboronic acid
+fluoranthene
+furo[2,3-c]pyridine
+hydrogen peroxide
+imidazo[1,2-a]pyridine
+imidazo[1,2-b]pyridazine
+imidazo[1,5-a]pyridin-1(2H)-one
+imidazo[1,5-a]pyridine
+indan-2-one
+indolizin-3(4H)-one
+indolizine
+isobenzofuran-1,3-dione
+methanediazonium
+methanesulfenyl bromide
+methanesulfinamide
+methanethial
+methanethiohydrazide
+methyl (propan-2-yl) sulfide
+methyl alaninate
+methyl carbonochloridate
+methyl dimethylphosphinate
+methyl ethaneperoxoate
+methyl ethanimidate
+methyl glycinate
+methyl hydrazinecarboxylate
+methyl salicylate
+naphtho[1,2-b]furan
+naphtho[2,1-b]furan
+phenazine
+phosphorus trichloride
+phosphoryl trichloride
+prop-2-enoic anhydride
+pyrazino[2,3-b]quinoline
+pyrazolo[1,5-a]pyrimidine
+pyridine-2-carboxylic anhydride
+pyridine-3-carbothioic S-acid
+pyridine-4-carboximidic acid
+pyrido[2,3-b]pyrazine
+pyrido[2,3-d]pyridazine
+pyruvic acid
+semicarbazide
+sulfuric acid
+sulfuryl chloride
+tetramethylammonium chloride
+tetrazolo[1,5-a]pyridine
+thianthrene
+thiazolo[4,5-d]pyrimidine
+thieno[2,3-b]pyridine
+thieno[3,2-b]pyridine
+thionyl chloride
+trimethylsulfonium
+water
+propan-2-ol
+2-propanol
+isopropyl alcohol
+butan-2-one
+2-butanone
+methyl ethyl ketone
+but-2-ene
+2-butene
+(2E)-but-2-ene
+trans-2-butene
+(2Z)-but-2-enoic acid
+(2R)-butan-2-ol
+(2S,3R)-3-aminobutan-2-ol
+1,2,3,4-tetrahydro-6-methoxynaphthalene
+6-methoxy-1,2,3,4-tetrahydronaphthalene
+2-hydroxybenzoic acid
+4-aminobenzoic acid
+4-(dimethylamino)benzaldehyde
+2-(dimethylamino)ethanol
+2-mercaptoethanol
+2-sulfanylethan-1-ol
+ethane-1,2-diol
+propane-1,2,3-triol
+cyclohexanone
+cyclohex-2-en-1-one
+2-cyclohexen-1-one
+benzene-1,4-diol
+1,4-benzenediol
+naphthalen-2-ol
+2-naphthol
+1H-indole-3-carbaldehyde
+indole-3-carboxaldehyde
+quinolin-8-ol
+8-quinolinol
+pyridine-2-carboxylic acid
+2-pyridinecarboxylic acid
+N,N-dimethylformamide
+N-methylacetamide
+N-phenylacetamide
+acetanilide
+ethyl acetate
+methyl benzoate
+phenyl acetate
+diethyl malonate
+dimethyl sulfoxide
+diethyl ether
+ethoxyethane
+anisole
+methoxybenzene
+toluene
+methylbenzene
+styrene
+ethenylbenzene
+acetone
+propan-2-one
+acetonitrile
+benzonitrile
+benzaldehyde
+acetophenone
+1-phenylethan-1-one
+benzophenone
+diphenylmethanone
+sodium acetate
+sodium;acetate
+calcium chloride
+potassium carbonate
+ammonium chloride
+azanium;chloride
+pyridin-1-ium chloride
+pyridine hydrochloride
+2-aminoethanol hydrochloride
+copper(2+) sulfate
+tetrahydrofuran
+oxolane
+1,4-dioxane
+morpholine
+piperidine
+piperazine
+pyrrolidine
+pyrrolidin-2-one
+2-pyrrolidinone
+imidazole
+1H-imidazole
+1-methyl-1H-imidazole
+1H-pyrazole
+1,2,4-triazole
+1H-1,2,4-triazole
+1H-tetrazole
+thiazole
+1,3-thiazole
+oxazole
+isoxazole
+1,2-oxazole
+pyrimidine
+pyrazine
+pyridazine
+1,3,5-triazine
+quinoline
+isoquinoline
+quinazoline
+quinoxaline
+phthalazine
+cinnoline
+pteridine
+purine
+7H-purine
+acridine
+phenothiazine
+10H-phenothiazine
+carbazole
+9H-carbazole
+dibenzofuran
+xanthene
+9H-xanthene
+anthracene
+phenanthrene
+naphthalene
+azulene
+biphenyl
+1,1'-biphenyl
+4-methyl-1,1'-biphenyl
+bicyclo[2.2.1]heptane
+bicyclo[2.2.2]octane
+7-oxabicyclo[2.2.1]heptane
+spiro[4.5]decane
+1-azaspiro[4.5]decane
+cyclopropane
+cyclopropanecarboxylic acid
+cyclohexanecarboxylic acid
+cyclohexylmethanol
+2-methylpropan-1-ol
+isobutanol
+2-methylpropan-2-ol
+tert-butyl alcohol
+tert-butanol
+3-methylbutan-1-ol
+pentan-1-amine
+N-ethylethanamine
+diethylamine
+triethylamine
+N,N-diethylethanamine
+aniline
+benzenamine
+N-methylaniline
+4-nitroaniline
+4-nitrobenzenamine
+2,4,6-trinitrotoluene
+1,3,5-trimethylbenzene
+mesitylene
+1,2-dichloroethane
+dichloromethane
+trichloromethane
+chloroform
+tetrachloromethane
+bromoethane
+ethyl bromide
+iodomethane
+methyl iodide
+chlorobenzene
+fluorobenzene
+1-chloro-4-nitrobenzene
+benzoyl chloride
+acetyl chloride
+acetic anhydride
+benzoic anhydride
+succinic anhydride
+oxolane-2,5-dione
+urea
+thiourea
+guanidine
+hydrazine
+phenylhydrazine
+acetone oxime
+propan-2-one oxime
+benzaldehyde oxime
+acetaldehyde hydrazone
+propanal
+propionaldehyde
+butanoic acid
+butyric acid
+hexanoic acid
+octadecanoic acid
+stearic acid
+hexadecanoic acid
+icosane
+eicosane
+docosane
+tetracosane
+hex-1-yne
+hexa-1,3-diene
+1,3-butadiene
+buta-1,3-diene
+prop-2-en-1-ol
+allyl alcohol
+prop-2-yn-1-ol
+propargyl alcohol
+vinyl acetate
+ethenyl acetate
+benzyl alcohol
+phenylmethanol
+benzylamine
+phenylmethanamine
+2-phenylethanol
+2-phenylethan-1-ol
+4-methylphenol
+p-cresol
+2,6-di-tert-butyl-4-methylphenol
+4-hydroxy-3-methoxybenzaldehyde
+3,4-dihydroxybenzoic acid
+4-chloro-3-methylphenol
+nitromethane
+nitrobenzene
+methanesulfonic acid
+benzenesulfonic acid
+4-methylbenzenesulfonic acid
+benzenesulfonamide
+4-aminobenzenesulfonamide
+methanethiol
+ethanethiol
+thiophenol
+benzenethiol
+dimethyl sulfide
+dimethyl disulfide
+diphenyl ether
+phenoxybenzene
+triphenylphosphane
+triphenylphosphine
+trimethylsilane
+tetramethylsilane
+trimethyl borate
+boric acid
+phenylboronic acid
+pyridine 1-oxide
+pyridine N-oxide
+trimethylamine N-oxide
+9H-fluoren-9-one
+fluoren-9-one
+anthracene-9,10-dione
+anthraquinone
+naphthalene-1,4-dione
+1,4-naphthoquinone
+cyclohexa-2,5-diene-1,4-dione
+1,4-benzoquinone
+coumarin
+2H-chromen-2-one
+2H-1-benzopyran-2-one
+chroman
+3,4-dihydro-2H-chromene
+4H-chromen-4-one
+thiophene-2-carboxylic acid
+furan-2-carbaldehyde
+furfural
+1-methylpyrrolidin-2-one
+N-methyl-2-pyrrolidone
+caprolactam
+azepan-2-one
+3,4-dihydroquinolin-2(1H)-one
+quinolin-2(1H)-one
+pyrimidine-2,4(1H,3H)-dione
+uracil
+5-methylpyrimidine-2,4(1H,3H)-dione
+4-aminopyrimidin-2(1H)-one
+1,3-dimethyl-7H-purine-2,6-dione
+7H-purin-6-amine
+9H-purin-6-amine
+1H-benzimidazole
+benzimidazole
+1,3-benzoxazole
+benzoxazole
+1,3-benzothiazole
+benzothiazole
+1-benzothiophene
+benzo[b]thiophene
+1-benzofuran
+benzofuran
+2H-1,4-benzoxazine
+3,4-dihydro-2H-1,4-benzoxazine
+1,4-benzodioxine
+2,3-dihydro-1,4-benzodioxine
+1,3-benzodioxole
+2H-1,3-benzodioxole
+thieno[3,2-c]pyridine
+furo[3,2-b]pyridine
+oxazolo[4,5-b]pyridine
+[1,3]oxazolo[4,5-b]pyridine
+imidazo[4,5-b]pyridine
+3H-imidazo[4,5-b]pyridine
+1H-imidazo[4,5-c]pyridine
+pyrido[2,3-d]pyrimidine
+pyrimido[4,5-d]pyrimidine
+pteridin-4(3H)-one
+pyrazolo[1,5-a]pyridine
+[1,2,4]triazolo[1,5-a]pyridine
+[1,2,4]triazolo[4,3-b]pyridazine
+imidazo[2,1-b][1,3]thiazole
+imidazo[2,1-b]thiazole
+thieno[2,3-d]pyrimidin-4(3H)-one
+5H-pyrrolo[3,2-d]pyrimidine
+1H-pyrrolo[3,2-b]pyridine
+naphtho[2,3-b]furan
+naphtho[2,1-b]thiophene
+benzo[c]phenanthrene
+benzo[a]anthracene
+dibenzo[a,h]anthracene
+dibenzo[b,f]oxepine
+dibenzo[b,e][1,4]dioxine
+dibenzo-p-dioxin
+5H-dibenzo[b,f]azepine
+10,11-dihydro-5H-dibenzo[b,f]azepine
+6H-benzo[c]chromene
+benzo[g]isoquinoline
+indeno[1,2-b]pyridine
+5H-indeno[1,2-b]pyridine
+cyclopenta[b]pyran
+2,3-dihydro-1H-indene
+1H-indene
+1H-indene-1,3(2H)-dione
+1H-isoindole-1,3(2H)-dione
+isoindoline-1,3-dione
+phthalimide
+2-benzofuran-1,3-dione
+phthalic anhydride

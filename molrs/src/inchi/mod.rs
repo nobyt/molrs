@@ -9,8 +9,13 @@
 //! InChIKey は標準 InChI 文字列の SHA-256 ハッシュ (base-26 符号化) なので、
 //! 依存クレートゼロを保つため SHA-256 を自前実装している ([`sha256`])。
 
+mod automorph;
+mod isotope;
+mod network;
+pub(crate) mod preclean;
+mod taut;
+mod valence;
 pub mod base26;
-pub(crate) mod blossom;
 pub(crate) mod disconnect;
 pub(crate) mod formula;
 pub(crate) mod layers;
@@ -45,7 +50,7 @@ impl std::error::Error for InchiError {}
 
 /// 分子グラフの Hill 式層を返す (I2)。式のみが必要な場合の公開 API。
 pub fn formula(g: &MoleculeGraph) -> String {
-    formula::formula_layer(g)
+    formula::formula_layer(g, &normalize::normalize(g, g).groups)
 }
 
 /// 成分ごとの層文字列を `;` で連結する (I20)。
@@ -114,18 +119,47 @@ fn join_components_keyed(parts: &[String], keys: Option<&[usize]>) -> String {
 /// (I20、[`disconnect`])、多成分は `;` 区切りで直列化する。多中心の環互変異性の
 /// 一部は未対応。
 pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
+    let reference = crate::stereo::stereo_reference(g);
     // 金属結合の切断 (標準 InChI は disconnected-metal 表現) → 電荷正規化
     let disconnected = disconnect::disconnect_metals(g);
     // 電荷正規化 (負の酸点を中性化・陽イオンを脱プロトン、残余 → q、移動 → p)
-    let (ng, _q, p) =
-        normalize::neutralize(&disconnected.graph, &disconnected.metal_locked_ligands);
-    let g = &ng;
+    let normalize::Normalized { graph, p, groups, stereo_bonds } = normalize::normalize(g, &disconnected);
+    let g = &graph;
     // 他に結合先の重原子を持たない裸のプロトン (`[H+]`) は物質として
     // 数えず、丸ごと /p に繰り込む (I64: `[H+]` 単独は `InChI=1S/p+1`、
     // `[H+].[H-]` は `H` の式 + `/q-1/p+1` が実 InChI の出力)。
     let p = p + disconnect::bare_proton_charge(g);
 
-    let comps = layers::build_components(g);
+    // 接続表・H まで一致する成分 (立体異性体の混合物) は立体で並べ (I129)、
+    // それも同じなら同位体で並べる
+    let tgroup = number::tautomer_group_members(g, &groups);
+    let isotopes = isotope::Isotopes::new(&disconnected, g, &tgroup);
+    let mut parts: Vec<_> = layers::build_components(g, &groups)
+        .into_iter()
+        .map(|c| {
+            let main = stereo::stereo_layers(g, &c, &reference, &tgroup, &stereo_bonds, None);
+            let iso = isotopes
+                .as_ref()
+                .map(|i| stereo::stereo_layers(g, &c, &reference, &tgroup, &stereo_bonds, Some(i)));
+            (c, main, iso)
+        })
+        .collect();
+    parts.sort_by(|(a, sa, ia), (b, sb, ib)| {
+        layers::compare_components(g, a, b)
+            .then_with(|| sa.cmp_for_order(sb))
+            .then_with(|| match (ia, ib) {
+                (Some(ia), Some(ib)) => ia.cmp_for_order(ib),
+                _ => std::cmp::Ordering::Equal,
+            })
+    });
+    let mut comps = Vec::new();
+    let mut stereo = Vec::new();
+    let mut iso_stereo = Vec::new();
+    for (c, main, iso) in parts {
+        comps.push(c);
+        stereo.push(main);
+        iso_stereo.extend(iso);
+    }
     // 重原子を含まない H だけの成分 (常に末尾)。c/立体層には何も寄与せず、
     // h 層だけ水素分子 `[H][H]` が `1H` を出す。q 層は通常空欄だが、`[H-]`
     // のように孤立 H 自体が電荷を持つ入力では例外的に寄与する。
@@ -144,7 +178,7 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
         v
     };
 
-    let formula = formula::formula_layer(g);
+    let formula = formula::formula_layer(g, &groups);
     let c = join_components(&pad(comps.iter().map(layers::connection_layer).collect()));
     // /h の N* 圧縮は文字列一致だけでなく成分の重原子数一致も要る (I46)。
     // 末尾の H のみ成分には実成分と衝突しない番兵として 0 を割り当てる
@@ -180,15 +214,8 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
         .chain(h_charges.iter().map(|&c| fmt_q(c)))
         .collect();
     let q = join_components(&q_parts);
-    let b = join_components(&pad(comps
-        .iter()
-        .map(|c| stereo::double_bond_layer(g, c))
-        .collect()));
-    let tms: Vec<(String, Option<char>, Option<char>)> = comps
-        .iter()
-        .map(|c| stereo::tetrahedral_layers(g, c))
-        .collect();
-    let t = join_components(&pad(tms.iter().map(|x| x.0.clone()).collect()));
+    let b = join_components(&pad(stereo.iter().map(|x| x.b()).collect()));
+    let t = join_components(&pad(stereo.iter().map(|x| x.t()).collect()));
     // /m は成分ごとの値を**区切り無しで連結**する (`;` でも、成分ごとに
     // `.` で区切るのでもない、I43)。立体中心の無い成分だけ `.` を
     // プレースホルダとして置く — 定義済みの値どうしは隣り合っても区切りを
@@ -196,25 +223,21 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     // 2 成分が未定義なら `/m11111..`、1 番目が未定義・2〜3 番目が定義済み
     // なら `/m.10` のようになる (以前は `join(".")` で定義済みどうしの間にも
     // 余計な `.` が挟まっていた)。
-    let m_parts = pad(tms
-        .iter()
-        .map(|x| x.1.map(String::from).unwrap_or_default())
-        .collect());
-    let m = if m_parts.iter().all(|s| s.is_empty()) {
-        String::new()
-    } else {
-        m_parts
-            .iter()
-            .map(|s| if s.is_empty() { "." } else { s.as_str() })
-            .collect::<String>()
+    let m_layer = |layers: &[stereo::StereoLayers]| -> String {
+        if layers.iter().all(|x| x.m.is_none()) {
+            return String::new();
+        }
+        let blanks = std::iter::repeat_n('.', h_sizes.len());
+        layers.iter().map(|x| x.m.unwrap_or('.')).chain(blanks).collect()
     };
+    let m = m_layer(&stereo);
     // /s は**構造全体で 1 個**であって成分ごとではない (コーパス 2,115 件すべて
     // `/s1`)。従来は成分ごとに並べて `/s1;` のようにしていた。
-    let s_char = tms
-        .iter()
-        .find_map(|x| x.2)
-        .map(String::from)
-        .unwrap_or_default();
+    let s_char = if stereo.iter().any(|x| x.m.is_some()) {
+        "1"
+    } else {
+        ""
+    };
 
     // 式が完全に空になるのは「入力全体が裸のプロトンだけ」のとき
     // (I64) — `InChI=1S/p+1` のように式区切りの `/` 自体を出さない。
@@ -254,16 +277,30 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     }
     if !s_char.is_empty() {
         out.push_str("/s");
-        out.push_str(&s_char);
+        out.push_str(s_char);
     }
-    // 同位体層 (立体層の後、I37)
-    let iso = join_components(&pad(comps
-        .iter()
-        .map(|c| layers::isotope_layer(g, c))
-        .collect()));
-    if !iso.is_empty() {
+    // 同位体層 (立体層の後、I37)。立体は主層と違うものだけを出す (I132)
+    if let Some(isotopes) = &isotopes {
+        let rows = |f: &dyn Fn(&stereo::StereoLayers) -> String| {
+            join_components(&pad(iso_stereo.iter().map(f).collect()))
+        };
         out.push_str("/i");
-        out.push_str(&iso);
+        out.push_str(&rows(&|x| isotopes.render(&x.isotopes())));
+        let iso_m = m_layer(&iso_stereo);
+        let iso_s = if iso_m.is_empty() { "" } else { "1" };
+        for (tag, value, main) in [
+            ('h', isotopes.exchangeable_h(), ""),
+            ('b', rows(&|x| x.b()), b.as_str()),
+            ('t', rows(&|x| x.t()), t.as_str()),
+            ('m', iso_m, m.as_str()),
+            ('s', iso_s.to_string(), s_char),
+        ] {
+            if !value.is_empty() && value != main {
+                out.push('/');
+                out.push(tag);
+                out.push_str(&value);
+            }
+        }
     }
     Ok(out)
 }

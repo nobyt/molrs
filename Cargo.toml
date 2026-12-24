@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["molrs", "smiles2iupac"]
+members = ["molrs", "smiles2iupac", "name2struct", "struct2name"]
 
 [workspace.package]
 version = "0.1.0"

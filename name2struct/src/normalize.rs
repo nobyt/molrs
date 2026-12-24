@@ -1,0 +1,7742 @@
+//! 入力名の正規化。
+//!
+//! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
+//! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
+
+/// 正規化した名前と、元の文字位置への対応表。
+#[derive(Debug, Clone)]
+pub struct Normalized {
+    /// 正規化後の文字列。
+    pub text: String,
+    /// 正規化後のバイト位置 → 元の文字位置 (char 単位)。長さは text.len() + 1。
+    pub to_orig: Vec<usize>,
+}
+
+impl Normalized {
+    /// 正規化後のバイト範囲を元の文字範囲へ戻す。
+    pub fn orig_span(&self, r: std::ops::Range<usize>) -> std::ops::Range<usize> {
+        let last = self.to_orig.len() - 1;
+        let s = self.to_orig[r.start.min(last)];
+        if r.end <= r.start {
+            return s..s;
+        }
+        let e = self.to_orig[(r.end - 1).min(last)] + 1;
+        s..e.max(s)
+    }
+}
+
+fn map_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        '\u{2032}' | '\u{2019}' | '\u{00B4}' | '`' => "'",
+        // `4"-trifluoromethyl` (ASCII の二重引用符を二重プライムに)
+        '\u{2033}' | '"' => "''",
+        '\u{2034}' => "'''",
+        '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}'
+        | '\u{FE63}' | '\u{FF0D}' => "-",
+        '\u{00A0}' | '\u{2009}' | '\u{3000}' | '\t' | '\n' | '\r' => " ",
+        '\u{00B7}' | '\u{2022}' | '\u{22C5}' => ".",
+        '\u{00B1}' => "+-",
+        'α' => "alpha",
+        'β' => "beta",
+        'γ' => "gamma",
+        'δ' => "delta",
+        'ω' => "omega",
+        'ξ' => "xi",
+        'Λ' | 'λ' => "lambda",
+        '⁰' | '₀' => "0",
+        '¹' | '₁' => "1",
+        '²' | '₂' => "2",
+        '³' | '₃' => "3",
+        '⁴' | '₄' => "4",
+        '⁵' | '₅' => "5",
+        '⁶' | '₆' => "6",
+        '⁷' | '₇' => "7",
+        '⁸' | '₈' => "8",
+        '⁹' | '₉' => "9",
+        _ => return None,
+    })
+}
+
+/// 名前を正規化する。前後の空白を除き、連続する空白は 1 つにまとめる。
+pub fn normalize(name: &str) -> Normalized {
+    let mut text = String::new();
+    let mut to_orig = Vec::new();
+    let mut last_space = true; // 先頭の空白を捨てる
+    let mut n_chars = 0usize;
+    for (ci, c) in name.chars().enumerate() {
+        n_chars = ci + 1;
+        let mut buf = [0u8; 4];
+        let rep: &str = if let Some(r) = map_char(c) {
+            r
+        } else if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
+            // 全角 ASCII
+            let a = char::from_u32(c as u32 - 0xFEE0).unwrap_or(c);
+            a.encode_utf8(&mut buf)
+        } else {
+            c.encode_utf8(&mut buf)
+        };
+        let rep = rep.to_string();
+        if rep == " " {
+            if last_space {
+                continue;
+            }
+            last_space = true;
+        } else {
+            last_space = false;
+        }
+        for _ in 0..rep.len() {
+            to_orig.push(ci);
+        }
+        text.push_str(&rep);
+    }
+    while text.ends_with(' ') {
+        text.pop();
+        to_orig.pop();
+    }
+    // λ の上付き数字の書き方 `lambda~6~`, `lambda*6*`, `lambda(6)`, `lambda^6`, `lambda{6}` → `lambda6`
+    let mut i = 0;
+    while let Some(off) = text[i..].find("lambda") {
+        let p = i + off + 6;
+        let b = text.as_bytes();
+        let open = b.get(p).copied();
+        let close = match open {
+            Some(b'~') => Some(b'~'),
+            Some(b'*') => Some(b'*'),
+            Some(b'(') => Some(b')'),
+            Some(b'{') => Some(b'}'),
+            Some(b'^') => None,
+            _ => {
+                i = p;
+                continue;
+            }
+        };
+        let mut q = p + 1;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        if q == p + 1 {
+            i = p;
+            continue;
+        }
+        let mut del = vec![p];
+        if let Some(c) = close {
+            if b.get(q) != Some(&c) {
+                i = p;
+                continue;
+            }
+            del.push(q);
+        }
+        for &d in del.iter().rev() {
+            text.remove(d);
+            to_orig.remove(d);
+        }
+        i = p;
+    }
+    // 元素ロカントの上付き `N~1~`, `N~3a~`, `O~2~`, `N^3^` → `N1`, `N3a`, `O2`, `N3`
+    let mut i = 1;
+    while i + 2 < text.len() {
+        let b = text.as_bytes();
+        let c = b[i];
+        // `N'~1~` (hydrazide の N') も
+        let mut e = i;
+        while e > 1 && b[e - 1] == b'\'' {
+            e -= 1;
+        }
+        if (c == b'~' || c == b'^') && b[e - 1].is_ascii_alphabetic() && (b[e - 1].is_ascii_uppercase() || b.get(e.wrapping_sub(2)).is_some_and(|x| x.is_ascii_uppercase())) {
+            let mut q = i + 1;
+            while q < b.len() && (b[q].is_ascii_alphanumeric() || b[q] == b'\'') {
+                q += 1;
+            }
+            if q > i + 1 && b[i + 1].is_ascii_digit() && b.get(q) == Some(&c) {
+                // `N~3A~`: ロカントの文字は小文字
+                let low = text[i + 1..q].to_ascii_lowercase();
+                text.replace_range(i + 1..q, &low);
+                text.remove(q);
+                to_orig.remove(q);
+                text.remove(i);
+                to_orig.remove(i);
+                continue;
+            }
+        }
+        i += 1;
+    }
+    to_orig.push(n_chars);
+    let mut n = Normalized { text, to_orig };
+    n = dot_salt_suffix(n);
+    n = repeated_locant_ester(n);
+    n = ene_before_yne(n);
+    n = symmetric_ester_locants(n);
+    n = glued_bracket_pair_class(n);
+    n = glued_acid_amide(n);
+    n = boronic_b_locant(n);
+    n = cas_salt_word(n);
+    n = multiplied_phosphine_oxide(n);
+    n = primed_omp_locants(n);
+    n = element_locant_word_yl(n);
+    n = n_locant_ring_yl(n);
+    n = indicated_h_hyphen(n);
+    n = reagent_solution(n);
+    n = lower_n_locant(n);
+    n = hyphen_greek_locant(n);
+    n = lipid_ez_acyl(n);
+    n = hyphen_glycerol(n);
+    n = sulfonyl_imide_anion(n);
+    n = mono_after_locant(n);
+    n = alcohol_ether_derivative(n);
+    n = hydroxy_alcohol_bis_ester(n);
+    n = primed_ester_locants(n);
+    n = metal_ic_ous(n);
+    n = sec_alkyl(n);
+    n = case_fixes(n);
+    n = class_word_case(n);
+    n = stacked_stereo(n);
+    n = comma_hydrate(n);
+    n = strip_solvate(n);
+    n = lambda_missing_digit(n);
+    n = hyphen_mult_ring_yl(n);
+    n = cas_cycloalkenyl(n);
+    n = cas_alkanonyl(n);
+    n = elem_locant_paren(n);
+    n = alkyl_phenyl_silyl(n);
+    n = n_alkyl_acylamino(n);
+    n = trivial_double_bond_config(n);
+    n = isotope_after_mult(n);
+    n = misplaced_locant_bracket(n);
+    n = fused_cycloalkene(n);
+    n = cas_open_multiplied(n);
+    n = ring_amido(n);
+    n = locant_paren_hyphen(n);
+    n = vendor_ring_brackets(n);
+    n = cas_benzofuranyl(n);
+    n = oline_rings(n);
+    n = elided_one_yl(n);
+    n = ethylene_parent(n);
+    n = di_bracket(n);
+    n = alkoxy_contraction(n);
+    n = isatoic_locants(n);
+    n = halide_acid_salt(n);
+    n = spelling_variants(n);
+    n = glued_locants(n);
+    n = yl_dithio(n);
+    n = cas_added_h_yl(n);
+    n = pinacol_boronate(n);
+    n = bis_hyphen(n);
+    n = ene_quinone(n);
+    n = spaced_locants(n);
+    n = bare_ez(n);
+    n = trivial_phrases(n);
+    n = hyphen_oxide(n);
+    n = paired_class_groups(n);
+    n = spirobi(n);
+    n = vb_descriptor_spacing(n);
+    n = vb_old_superscripts(n);
+    n = fusion_bracket_hyphens(n);
+    n = drop_cas_index(n);
+    n = drop_one_to_one(n);
+    n = glued_ester(n);
+    n = alkyl_style_prefixes(n);
+    n = a_prefix_hyphen(n);
+    n = cas_deuterium(n);
+    n = cas_fusion_locants(n);
+    n = di_locant_word(n);
+    n = bi_indicated_h(n);
+    n = bracketed_ring_locants(n);
+    n = cas_element_locant_yl(n);
+    n = cas_comma_space(n);
+    n = greek_abbrev(n);
+    n = cas_thioamide(n);
+    n = unspecified_ez(n);
+    n = lowercase_fischer(n);
+    n = grignard(n);
+    n = misc_spellings(n);
+    n = uninvert(n);
+    n = cas_after_uninvert(n);
+    n = ol_locant_ester(n);
+    n = alcohol_ester_word(n);
+    n = bare_fusion_hetero_locants(n);
+    n = element_locant_parens(n);
+    // CAS `Ethylene, 1,1-diphenyl-2-methyl-` は戻した後に
+    n = ethylene_parent(n);
+    n = compound_with(n);
+    n = sugar_o_locants(n);
+    n = steroid_trivial(n);
+    n = steroid_ether_word(n);
+    n = flavonoid_glycoside_word(n);
+    n = flavonoid_ether_word(n);
+    n = glycerol_o_locants(n);
+    n = unlocanted_bi(n);
+    n = inline_vinyl_stereo(n);
+    n = added_h_gap(n);
+    n = fusion_hetero_locants(n);
+    n = cas_spiro_added_h(n);
+    n = mono_class_word(n);
+    n = dihydrogen_phosphite(n);
+    n = mixed_n_locant_ylamine(n);
+    n = hyphen_ester_alkyl(n);
+    n = primed_locant_hyphen(n);
+    n = n_locant_aryl(n);
+    n = ester_word_stereo(n);
+    n = ester_word_locants(n);
+    n = primed_ester_word(n);
+    n = inline_greek_stereo(n);
+    n = cas_thio_urea(n);
+    n = cas_phenylacet_heading(n);
+    n = phosphine_sulfide(n);
+    n = leading_rotation(n);
+    n = omp_locants(n);
+    n = substituted_phenylene(n);
+    n = three_letter_peptide(n);
+    n = peptides(n);
+    n = aminoacyl_config(n);
+    n = amino_acid_config(n);
+    n = bi_brackets(n);
+    n = bracket_assembly_locants(n);
+    n = bracket_assembly_diyl(n);
+    n = stacked_stereo(n);
+    n = bis_hyphen_word(n);
+    n = cas_bracket_then_yl(n);
+    n = metal_parent_halide(n);
+    n = locant_then_biphenylyl(n);
+    n = cycloalkanoyl(n);
+    n = croton_e(n);
+    n = primed_locant_paren(n);
+    n = mid_bracket_ez(n);
+    n
+}
+
+/// `1,2-thiazinane-1,1-dioxide`, `phenothiazine-5,5-dioxide` (語の末尾): oxide は別の語 → `... 1,1-dioxide`
+fn hyphen_oxide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for m in ["-tetroxide", "-trioxide", "-dioxide", "-oxide"] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(m) {
+            let e = from + off;
+            from = e + 1;
+            let after = e + m.len();
+            if !(after == b.len() || matches!(b[after], b' ' | b',')) {
+                continue;
+            }
+            // 前はロカントの並び (数字・プライム・コンマ・N) で、その前がハイフンと英字
+            let mut k = e;
+            while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'\'' | b'N')) {
+                k -= 1;
+            }
+            if k == e || k < 2 || b[k - 1] != b'-' || !b[k - 2].is_ascii_lowercase() {
+                continue;
+            }
+            let pieces = [Piece::Src(0..k - 1), Piece::Lit(" ", k - 1), Piece::Src(k..b.len())];
+            return hyphen_oxide(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// `3-diethylaminopropyl chloride maleate`, `benzenesulfonyl chloride sulfate`: ハロゲン化物の後の酸の陰イオン名は
+/// 別の成分の酸 (塩基性の部分との塩。PubChem と OPSIN) → `3-diethylaminopropyl chloride;maleic acid`。
+fn halide_acid_salt(n: Normalized) -> Normalized {
+    const ACIDS: &[(&str, &str)] = &[
+        ("maleate", "maleic acid"),
+        ("fumarate", "fumaric acid"),
+        ("oxalate", "oxalic acid"),
+        ("sulfate", "sulfuric acid"),
+        ("tosylate", "4-methylbenzenesulfonic acid"),
+        ("mesylate", "methanesulfonic acid"),
+        ("succinate", "succinic acid"),
+        ("tartrate", "tartaric acid"),
+        ("citrate", "citric acid"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let words: Vec<&str> = lo.split(' ').collect();
+    if words.len() < 2 || t.contains(';') {
+        return n;
+    }
+    let hal = ["chloride", "bromide", "iodide"];
+    if words.len() != 3 || !hal.contains(&words[1]) || !(words[0].ends_with("yl") || words[0].ends_with("yl)")) {
+        return n;
+    }
+    let Some(&(_, acid)) = ACIDS.iter().find(|(a, _)| words[2] == *a) else { return n };
+    let at = words[0].len() + 1 + words[1].len();
+    assemble(&n, &[Piece::Src(0..at), Piece::Lit(";", at), Piece::Lit(acid, at + 1)])
+}
+
+/// CAS・PubChem の `2-benzofuranyl`, `3-benzothienyl` は benzofuran-2-yl (`2-benzofuran` = isobenzofuran と読まない)
+fn cas_benzofuranyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for stem in ["benzofuranyl", "benzothienyl", "benzothiophenyl"] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            if i < 2 || b[i - 1] != b'-' || !matches!(b[i - 2], b'2'..=b'7') || (i >= 3 && (b[i - 3].is_ascii_alphanumeric() || b[i - 3] == b',')) {
+                continue;
+            }
+            let base = &stem[..stem.len() - 2];
+            let base = if base == "benzothien" { "benzothiophen" } else { base };
+            let lit = format!("1-{base}-{}-yl", b[i - 2] as char);
+            let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(i + stem.len()..t.len())];
+            return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
+    // `2-benzofuranol`, `3-benzothiophenecarboxylic acid` (CAS): 接尾語が続く。`2-benzofuran` (isobenzofuran) ではない
+    for (stem, base) in [("benzofuran", "benzofuran"), ("benzothiophene", "benzothiophen"), ("benzothiophen", "benzothiophen")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            let j = i + stem.len();
+            if i < 2 || b[i - 1] != b'-' || !matches!(b[i - 2], b'2'..=b'7') || (i >= 3 && (b[i - 3].is_ascii_alphanumeric() || b[i - 3] == b',')) {
+                continue;
+            }
+            let rest = &lo[j..];
+            if !rest.starts_with(|c: char| c.is_ascii_lowercase()) || rest.starts_with("yl") || rest.starts_with('e') || rest.starts_with("one") {
+                continue;
+            }
+            let lit = format!("1-{base}-{}-", b[i - 2] as char);
+            let pieces = [Piece::Src(0..i - 2), Piece::Lit(&lit, i - 2), Piece::Src(j..t.len())];
+            return cas_benzofuranyl(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// `pyridazin-3(2H)-on-6-yl`, `isoxazol-5-on-4-yl`: 母音の落ちた one の後の基の接尾語 → `-one-6-yl`
+fn elided_one_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = t[from..].find("-on-") {
+        let i = from + off;
+        from = i + 1;
+        let mut j = i + 4;
+        while j < b.len() && (b[j].is_ascii_digit() || matches!(b[j], b',' | b'\'') || (b[j].is_ascii_lowercase() && j > i + 4 && b[j - 1].is_ascii_digit() && b.get(j + 1) == Some(&b'-'))) {
+            j += 1;
+        }
+        if j > i + 4 && b.get(j) == Some(&b'-') && t[j + 1..].starts_with("yl") {
+            let pieces = [Piece::Src(0..i + 3), Piece::Lit("e", i + 3), Piece::Src(i + 3..t.len())];
+            return elided_one_yl(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 旧名の部分飽和の 5 員環 `2-pyrazoline`, `3-pyrrolin-2-one`, `2-imidazolin-2-yl`, `(2-pyrazolinyl)`:
+/// 位置の数字は残る二重結合。hydro と指示水素の名前にする (`2-pyrazolin` = `4,5-dihydro-1H-pyrazol`)。
+/// 数字のない `imidazoline`, `oxazoline`, `thiazoline`, `pyrazoline` は 2- のもの
+type OlineRow = (&'static str, &'static str, &'static [(u8, &'static str)]);
+
+fn oline_rings(n: Normalized) -> Normalized {
+    const TABLE: &[OlineRow] = &[
+        ("pyrrolin", "pyrrol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "2,3-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
+        ("pyrazolin", "pyrazol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "4,5-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
+        ("imidazolin", "imidazol", &[(b'2', "4,5-dihydro-1H-"), (b'3', "2,5-dihydro-1H-"), (b'4', "2,3-dihydro-1H-")]),
+        ("isoxazolin", "1,2-oxazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("isothiazolin", "1,2-thiazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("oxazolin", "1,3-oxazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+        ("thiazolin", "1,3-thiazol", &[(b'2', "4,5-dihydro-"), (b'3', "2,5-dihydro-"), (b'4', "2,3-dihydro-")]),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    for &(stem, base, forms) in TABLE {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let i = from + off;
+            from = i + 1;
+            // `isoxazolin` の中の `oxazolin` は別の行で扱う
+            if i >= 3 && &lo[i - 3..i] == "iso" && !stem.starts_with("iso") {
+                continue;
+            }
+            let rest = &lo[i + stem.len()..];
+            // 後ろは -e (語末), -yl, -ylidene, -one, -2-one, -2-thione, -1-yl
+            let tail_ok = rest.starts_with("e") && !rest.starts_with("es") || rest.starts_with("yl") || rest.starts_with("-") || rest.starts_with("one");
+            if !tail_ok {
+                continue;
+            }
+            // 前の位置番号 `2-` (前が英数字でない)
+            let (cut, prefix) = if i >= 2 && b[i - 1] == b'-' && b[i - 2].is_ascii_digit() && (i < 3 || !b[i - 3].is_ascii_alphanumeric() && b[i - 3] != b',') {
+                match forms.iter().find(|f| f.0 == b[i - 2]) {
+                    Some(f) => (i - 2, f.1),
+                    None => continue,
+                }
+            } else if i == 0 || !b[i - 1].is_ascii_digit() {
+                // 数字なし: 2- (pyrroline は曖昧、`isothiazolinone` は 4-isothiazolin-3-one なので扱わない)
+                if stem == "pyrrolin" || rest.starts_with("one") || (i > 0 && b[i - 1].is_ascii_alphanumeric() && (!rest.starts_with('e') || !lo[..i].ends_with("yl"))) {
+                    continue;
+                }
+                match forms.iter().find(|f| f.0 == b'2') {
+                    Some(f) => (i, f.1),
+                    None => continue,
+                }
+            } else {
+                continue;
+            };
+            // `tetramethylimidazoline`: 前が英字ならハイフンを入れる
+            let hy = if cut > 0 && b[cut - 1].is_ascii_alphabetic() { "-" } else { "" };
+            // `3-(2-imidazolinyl)`, `2-oxazolinyl` (PubChem): 2-イミダゾリンの 2 位の基 (imidazolin-2-yl)
+            let two_yl = cut + 2 == i && b[i - 2] == b'2' && rest.starts_with("yl") && !rest.starts_with("ylidene") && matches!(stem, "imidazolin" | "oxazolin" | "thiazolin");
+            let lit = if two_yl { format!("{hy}{prefix}{base}-2-") } else { format!("{hy}{prefix}{base}") };
+            let pieces = [Piece::Src(0..cut), Piece::Lit(&lit, cut), Piece::Src(i + stem.len()..t.len())];
+            return oline_rings(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 語末の `ethylene` を置換基のついた母体として読む: `1,2-dichloroethylene`, `tetrafluoroethylene`,
+/// `1,1-diphenylethylene` = ethene (`polyethylene`, `vinylethylene` は扱わない)
+fn ethylene_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("ethylene") {
+        let i = from + off;
+        from = i + 1;
+        let end = i + "ethylene".len();
+        if end < b.len() && !matches!(b[end], b' ' | b',' | b';') {
+            continue;
+        }
+        // 戻した CAS `1,1-diphenyl-2-(4-fluorophenyl)Ethylene`: 括弧の置換基の直後
+        let paren = i > 0 && b[i - 1] == b')' && b[lo[..i].rfind(' ').map_or(0, |k| k + 1)].is_ascii_digit() && b[i].is_ascii_uppercase();
+        if paren {
+            let pieces = [Piece::Src(0..i), Piece::Lit("ethene", i), Piece::Src(end..t.len())];
+            return ethylene_parent(assemble(&n, &pieces));
+        }
+        if i == 0 || !b[i - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |k| k + 1);
+        let head = &lo[ws..i];
+        if ["poly", "vinyl", "di", "tri", "tetra", "m", "cyclo"].contains(&head) || !(head.ends_with('o') || head.ends_with("yl")) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit("ethene", i), Piece::Src(end..t.len())];
+        return ethylene_parent(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
+/// 括弧の前の di/tri は bis/tris
+fn di_bracket(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let start_ok = i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[' | b',');
+        let word_start = i == 0 || b[i - 1] == b' ';
+        let mut hit = None;
+        for (m, rep) in [("di", "bis"), ("tri", "tris")] {
+            if !start_ok || !lo[i..].starts_with(m) {
+                continue;
+            }
+            let k = i + m.len();
+            let hy = b.get(k) == Some(&b'-') && matches!(b.get(k + 1), Some(b'(' | b'['));
+            let bare = word_start && b.get(k) == Some(&b'(');
+            if hy || bare {
+                hit = Some((rep, k + usize::from(hy)));
+            }
+        }
+        if let Some((rep, br)) = hit {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(rep, i));
+            last = br;
+            i = br;
+            continue;
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 化合物カタログ式の `5-methyl(2-furyl)`, `1-benzyl(4-piperidyl)`, `5-(2,5-dichlorophenyl)(2-furyl)`,
+/// `1-phenyl(1,2,3,4-tetraazol-5-ylthio)`: 括弧の環の基は、その前に書いた (ロカント付きの) 接頭語を受ける。
+/// 括弧を外して `5-methyl-2-furyl` にする。前の接頭語にロカントがなく (`dimethyl(2-pyridyl)silane`)、
+/// あるいは括弧の後に文字が続く (`bis(4-chlorophenyl)(2-pyridyl)methanol`) ときは兄弟の並びなので触らない。
+fn vendor_ring_brackets(n: Normalized) -> Normalized {
+    const RINGS: &[&str] = &[
+        "fur", "thien", "thiophen", "pyrid", "piperid", "piperazin", "pyrrol", "pyrazol", "imidazol", "thiazol", "oxazol", "isoxazol",
+        "isothiazol", "triazol", "tetrazol", "tetraazol", "pyrimid", "pyrazin", "pyridazin", "quinol", "isoquinol", "indol", "naphth",
+        "morpholin", "benzimidazol", "benzothiazol", "benzoxazol", "benzofur", "benzothien", "thiadiazol", "oxadiazol", "pyran",
+        "azepan", "azetidin", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "1,3-dithiol", "dithiol",
+        "thiolan", "oxolan", "dioxolan", "pyrrolidin",
+    ];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 1..b.len() {
+        if b[i] != b'(' || !(b[i - 1].is_ascii_lowercase() || b[i - 1] == b')') {
+            continue;
+        }
+        // `bis(5-phenyl-1H-1,2,4-triazol-3-yl)`: 倍数の括弧
+        let lo_before = t[..i].to_ascii_lowercase();
+        if ["bis", "kis", "tris", "di", "tri"].iter().any(|m| lo_before.ends_with(m)) {
+            continue;
+        }
+        let Some(j) = (i + 1..b.len()).find(|&k| matches!(b[k], b'(' | b')' | b'[' | b']' | b'{' | b'}' | b' ')) else { continue };
+        if b[j] != b')' || b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let content = t[i + 1..j].to_ascii_lowercase();
+        if !content.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let Some(dash) = content.find('-') else { continue };
+        let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
+        let ylish = ["yl", "ylthio", "yloxy", "ylsulfanyl", "ylsulfonyl", "ylcarbonyl", "ylmethyl", "ylamino"].iter().any(|e| content.ends_with(e));
+        if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
+            continue;
+        }
+        // 前の接頭語の並びの頭 (同じ括弧の深さで直前の開き括弧・空白・語頭) がロカントで始まること
+        let mut depth = 0i32;
+        let mut k = i;
+        while k > 0 {
+            match b[k - 1] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => break,
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => break,
+                _ => {}
+            }
+            k -= 1;
+        }
+        if !b[k].is_ascii_digit() || k + 1 >= i {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i));
+        pieces.push(Piece::Lit("-", i));
+        pieces.push(Piece::Src(i + 1..j));
+        last = j + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 大文字小文字の崩れを直す (長さは変えない): `[3,4-D]` の縮合文字、`-YL`, `3AR`, `N~3A~` の
+/// ロカント文字、`1h-indole` の指示水素。
+/// CAS の転置後の `1-(2-methyl-1-naphthyl)methylTetrazol-5-amine` → `1-[(2-methyl-1-naphthyl)methyl]Tetrazol-5-amine`
+fn cas_bracket_then_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if i < 2 || b[i] != b'(' || b[i - 1] != b'-' || !b[i - 2].is_ascii_digit() {
+            continue;
+        }
+        if i >= 3 && !matches!(b[i - 3], b'(' | b'[' | b',' | b'-' | b' ') && !b[i - 3].is_ascii_digit() {
+            continue;
+        }
+        let mut d = 0i32;
+        let mut close = None;
+        for (j, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' => d += 1,
+                b')' | b']' => {
+                    d -= 1;
+                    if d == 0 {
+                        close = Some(j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(c) = close else { continue };
+        let w = b[c + 1..].iter().take_while(|x| x.is_ascii_lowercase()).count();
+        let e = c + 1 + w;
+        let word = &t[c + 1..e];
+        if !["methyl", "ethyl", "propyl", "butyl", "carbonyl", "sulfonyl", "oxy", "thio", "amino"].contains(&word) || !b.get(e).is_some_and(|x| x.is_ascii_uppercase()) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
+        return cas_bracket_then_yl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `sec-octyl` → `octan-2-yl` (sec-butyl は辞書にある)。後ろに名前が続くなら括弧で囲む
+fn sec_alkyl(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "eicos"];
+    let lo = n.text.to_ascii_lowercase();
+    for (i, _) in lo.match_indices("sec-") {
+        if i > 0 && lo.as_bytes()[i - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let r = &lo[i + 4..];
+        // 長い語幹を先に (`hexadec` を `hex` と読まない)
+        let Some(stem) = STEMS.iter().filter(|st| r.starts_with(&format!("{st}yl"))).max_by_key(|st| st.len()) else { continue };
+        let e = i + 4 + stem.len() + 2;
+        let wrap = lo.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphabetic());
+        let body = format!("{stem}an-2-yl");
+        let lit = if wrap { format!("({body})") } else { body };
+        return sec_alkyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..n.text.len())]));
+    }
+    n
+}
+
+/// 試薬の溶液の表示 `tert-Butylzinc bromide solution`, `quinolin-2-ylzinc bromide, 0.25 M in THF` を落とす
+fn reagent_solution(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    // `, 0.50 M in THF`, `, 0.5M in THF`, ` 0.32M in THF` (その後ろの説明も)
+    for (i, _) in lo.match_indices(' ') {
+        let tail = &lo[i + 1..];
+        let mut it = tail.split(' ');
+        let Some(w) = it.next() else { continue };
+        let (num, m_glued) = match w.strip_suffix('m') {
+            Some(x) => (x, true),
+            None => (w, false),
+        };
+        if num.is_empty() || !num.bytes().all(|c| c.is_ascii_digit() || c == b'.') || !num.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let ok = if m_glued { it.next() == Some("in") } else { it.next() == Some("m") && it.next() == Some("in") };
+        if ok && it.next().is_some() {
+            let cut = if lo[..i].ends_with(',') { i - 1 } else { i };
+            return reagent_solution(assemble(&n, &[Piece::Src(0..cut)]));
+        }
+    }
+    if let Some(head) = lo.strip_suffix(" solution") {
+        if head.contains(' ') {
+            return assemble(&n, &[Piece::Src(0..head.len())]);
+        }
+    }
+    n
+}
+
+/// LIPID MAPS 風の `9Z-octadecenoyl`, `11Z,14Z-eicosadienoyl`, `5Z,8Z,11Z,14Z-eicosatetraenoic acid`
+/// → `((9Z)-octadec-9-enoyl)`, `((11Z,14Z)-eicosa-11,14-dienoyl)`
+fn lipid_ez_acyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'\'') {
+            i += 1;
+            continue;
+        }
+        // 位置と E/Z の並び
+        let mut j = i;
+        let mut locs: Vec<&str> = Vec::new();
+        let mut ok = false;
+        loop {
+            let s0 = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == s0 || j >= b.len() || !matches!(b[j], b'E' | b'Z') {
+                break;
+            }
+            locs.push(&t[s0..j]);
+            j += 1;
+            if j < b.len() && b[j] == b',' {
+                j += 1;
+                continue;
+            }
+            ok = j < b.len() && b[j] == b'-';
+            break;
+        }
+        if !ok {
+            i += 1;
+            continue;
+        }
+        let ws = j + 1;
+        let we = t[ws..].find(|c: char| !c.is_ascii_alphabetic()).map_or(t.len(), |x| x + ws);
+        let w = &t[ws..we];
+        let lw = w.to_ascii_lowercase();
+        let mult = ["", "", "di", "tri", "tetra", "penta", "hexa"].get(locs.len()).copied();
+        let Some(mult) = mult else {
+            i += 1;
+            continue;
+        };
+        // 不飽和の語の位置: `dec` + `enoyl`, `eicosa` + `dienoyl`
+        let key = format!("{mult}en");
+        let tails = ["oyl", "oic", "oate", "yl", "e", "ol", "al", "amide", "amine"];
+        let at = lw.match_indices(&key).map(|(k, _)| k).find(|&k| k >= 3 && tails.iter().any(|x| lw[k + key.len()..].starts_with(x)));
+        let Some(k) = at else {
+            i += 1;
+            continue;
+        };
+        let head = &w[..k];
+        // 1 つなら語幹は子音で終わる (`octadec`)、複数なら `a` で終わる (`eicosa`)
+        if mult.is_empty() == head.ends_with('a') {
+            i += 1;
+            continue;
+        }
+        let ez: Vec<String> = locs.iter().zip(t[i..j].split(',')).map(|(_, d)| d.to_string()).collect();
+        let desc = format!("({})-", ez.join(","));
+        let body = format!("{head}-{}-{}", locs.join(","), &w[k..]);
+        let wrap = !(i > 0 && b[i - 1] == b'(' && we < b.len() && b[we] == b')') && lw[k..].contains("yl");
+        let lit = if wrap { format!("({desc}{body})") } else { format!("{desc}{body}") };
+        return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
+    }
+    n
+}
+
+/// CAS の乗法名 `Ethanol, 2,2',2''-nitrilotris-, 1,1',1''-triacetate`, `Phenol, 4,4'-(1,2-ethanediyl)bis-, 1,1'-diacetate`:
+/// 各単位の 1 位の OH のエステルなのでロカントを外す (`..., triacetate`)
+fn primed_ester_locants(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for (loc, rep) in [("bis-, 1,1'-di", "bis-, di"), ("tris-, 1,1',1''-tri", "tris-, tri")] {
+        let Some(k) = lo.find(loc) else { continue };
+        let rest = &lo[k + loc.len()..];
+        let w = rest.split([',', ' ']).next().unwrap_or("");
+        if w.ends_with("ate") && !w.contains('(') {
+            // `2,2',2''-nitrilotris(ethanol) triacetate` だと塩と読まれるので `...nitrilotriethyl triacetate` に
+            {
+                if let Some(c) = lo.find(", ").filter(|&c| c < k) {
+                    let h = &lo[..c];
+                    let yl = if h == "phenol" { Some("phenyl".to_string()) } else { h.strip_suffix("anol").filter(|r| r.bytes().all(|b| b.is_ascii_lowercase())).map(|r| format!("{r}yl")) };
+                    if let Some(yl) = yl {
+                        let m = if rep.starts_with("tris") { "tri" } else { "di" };
+                        let mid = format!("{m}{yl} {m}");
+                        return assemble(&n, &[Piece::Src(c + 2..k), Piece::Lit(&mid, k), Piece::Src(k + loc.len()..n.text.len())]);
+                    }
+                }
+            }
+            return assemble(&n, &[Piece::Src(0..k), Piece::Lit(rep, k), Piece::Src(k + loc.len()..n.text.len())]);
+        }
+    }
+    n
+}
+
+/// NIST `2-hydroxybenzyl alcohol, bis(trifluoroacetate)`: 2 つの OH を両方エステルに
+/// → `2-(trifluoroacetyloxy)benzyl trifluoroacetate`
+fn hydroxy_alcohol_bis_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find(" alcohol, bis(") else { return n };
+    let Some(acid) = lo[k + 14..].strip_suffix("ate)") else { return n };
+    if acid.len() < 3 || !acid.bytes().all(|c| c.is_ascii_lowercase()) {
+        return n;
+    }
+    let head = &lo[..k];
+    if head.matches("hydroxy").count() != 1 || !head.ends_with("yl") || head.contains(' ') {
+        return n;
+    }
+    let h = head.find("hydroxy").unwrap();
+    // ロカントの後 (`2-hydroxy`) か語頭のみ
+    if h > 0 && lo.as_bytes()[h - 1] != b'-' {
+        return n;
+    }
+    let acyl = format!("({acid}yloxy)");
+    let ester = format!(" {acid}ate");
+    assemble(&n, &[Piece::Src(0..h), Piece::Lit(&acyl, h), Piece::Src(h + 7..k), Piece::Lit(&ester, k)])
+}
+
+/// NIST `2-fluorobenzyl alcohol trimethylsilyl ether`: alcohol の語を落として 2 つの基の ether にする
+fn alcohol_ether_derivative(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let w: Vec<&str> = lo.split(' ').collect();
+    if w.len() == 4 && w[1] == "alcohol" && w[3] == "ether" && w[0].ends_with("yl") && w[2].ends_with("silyl") {
+        let k = w[0].len();
+        return assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 8..n.text.len())]);
+    }
+    n
+}
+
+/// `1-Monooleoylglycerol`, `2-monohexadecenoylglycerol`: ロカントの後の mono は落とす
+fn mono_after_locant(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("-mono").map(|x| x + from) {
+        from = k + 1;
+        if k > 0 && b[k - 1].is_ascii_digit() && lo[k + 5..].starts_with(|c: char| c.is_ascii_lowercase()) && !lo[k + 5..].starts_with("x") {
+            return mono_after_locant(assemble(&n, &[Piece::Src(0..k + 1), Piece::Src(k + 5..n.text.len())]));
+        }
+    }
+    n
+}
+
+/// エステルの語 `S-1-hexynyl`, `O-2-propenyl`, `S-9-thiabicyclo(3.3.1)non-6-en-2-yl` (CAS): 元素のロカントの後の
+/// 置換基のロカントを括弧に入れる → `S-(1-hexynyl)`
+fn element_locant_word_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut start = 0;
+    for w in t.split(' ') {
+        let ws = start;
+        start += w.len() + 1;
+        let wb = w.as_bytes();
+        if wb.len() < 6 || !matches!(wb[0], b'O' | b'S') || wb[1] != b'-' || !wb[2].is_ascii_digit() {
+            continue;
+        }
+        let lo = w.to_ascii_lowercase();
+        if !lo.ends_with("yl") || ws + w.len() >= b.len() {
+            continue;
+        }
+        // ロカントの後のハイフン
+        let mut j = 2;
+        while j < wb.len() && (wb[j].is_ascii_digit() || wb[j] == b',' || wb[j] == b'\'') {
+            j += 1;
+        }
+        if wb.get(j) != Some(&b'-') || !wb.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        return element_locant_word_yl(assemble(&n, &[Piece::Src(0..ws + 2), Piece::Lit("(", ws + 2), Piece::Src(ws + 2..ws + w.len()), Piece::Lit(")", ws + w.len()), Piece::Src(ws + w.len()..t.len())]));
+    }
+    n
+}
+
+/// `N-1,3,4-thiadiazol-2-ylpropanamide`, `N-1,3-thiazol-2-ylacetamide`: N のロカントの後のロカント付きの環の基を
+/// 括弧に入れる → `N-(1,3,4-thiadiazol-2-yl)propanamide`。基の後に名前が続くときだけ
+fn n_locant_ring_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i + 3 < b.len() {
+        let at_start = i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[');
+        if !(at_start && b[i] == b'N' && b[i + 1] == b'-' && b[i + 2].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let st = i + 2;
+        // ロカントの並び `1,3,4-` (2 つ以上)
+        let mut j = st;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') || !t[st..j].contains(',') {
+            i += 1;
+            continue;
+        }
+        // 環の名前 (英字のみ) の後に `-\d+-yl`
+        let mut k = j + 1;
+        while k < b.len() && b[k].is_ascii_lowercase() {
+            k += 1;
+        }
+        let mut m = k + 1;
+        if b.get(k) == Some(&b'-') {
+            while m < b.len() && b[m].is_ascii_digit() {
+                m += 1;
+            }
+        }
+        if k > j + 3 && m > k + 1 && t.get(m..m + 3) == Some("-yl") && b.get(m + 3).is_some_and(|c| c.is_ascii_lowercase()) {
+            let e = m + 3;
+            // `-ylidene`, `-ylene` は対象外
+            if t[e..].starts_with("idene") || t[e..].starts_with("ene") {
+                i += 1;
+                continue;
+            }
+            return n_locant_ring_yl(assemble(&n, &[Piece::Src(0..st), Piece::Lit("(", st), Piece::Src(st..e), Piece::Lit(")", e), Piece::Src(e..t.len())]));
+        }
+        i += 1;
+    }
+    n
+}
+
+/// `3(2H)pyridazinone`: 指示水素の括弧の後のハイフンの抜け → `3(2H)-pyridazinone`
+fn indicated_h_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(4) {
+        if b[i] == b'(' && b[i - 1].is_ascii_digit() {
+            let mut j = i + 1;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > i + 1 && b.get(j) == Some(&b'H') && b.get(j + 1) == Some(&b')') && b.get(j + 2).is_some_and(|c| c.is_ascii_lowercase()) {
+                let e = j + 2;
+                // ロカントだけが前にある (`6-...-3(2H)pyridazinone`, 語頭の `3(2H)pyridazinone`)
+                let mut s0 = i - 1;
+                while s0 > 0 && b[s0 - 1].is_ascii_digit() {
+                    s0 -= 1;
+                }
+                if s0 == 0 || matches!(b[s0 - 1], b'-' | b' ' | b'(') {
+                    return indicated_h_hyphen(assemble(&n, &[Piece::Src(0..e), Piece::Lit("-", e), Piece::Src(e..t.len())]));
+                }
+            }
+        }
+    }
+    n
+}
+
+/// `p,p'-octylidenebisphenol`, `o,p'-DDT`: 2 つの環の o/m/p (小文字だけ。`O,O'-`, `P,P'-` は元素のロカント)
+fn primed_omp_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for (w, to) in [("p,p'-", "4,4'-"), ("m,m'-", "3,3'-"), ("o,o'-", "2,2'-"), ("o,p'-", "2,4'-")] {
+        if let Some(k) = t.find(w) {
+            if k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b'(' | b'[' | b'-') {
+                return primed_omp_locants(assemble(&n, &[Piece::Src(0..k), Piece::Lit(to, k), Piece::Src(k + w.len()..t.len())]));
+            }
+        }
+    }
+    n
+}
+
+/// `ethane-1,2-diylbis(diphenylphosphine oxide)`, `1,4-phenylenebis(diphenylphosphine oxide)`: 乗法の括弧の中の
+/// 官能種類の語を外に出す → `...bis(diphenylphosphine) dioxide`
+fn multiplied_phosphine_oxide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (w, out) in [(" oxide)", "oxide"), (" sulfide)", "sulfide")] {
+        let Some(inner) = lo.strip_suffix(w) else { continue };
+        if !inner.ends_with("phosphine") && !inner.ends_with("phosphane") && !inner.ends_with("arsine") {
+            continue;
+        }
+        // 対応する開き括弧
+        let b = lo.as_bytes();
+        let mut depth = 0i32;
+        let mut open = None;
+        for i in (0..lo.len()).rev() {
+            match b[i] {
+                b')' => depth += 1,
+                b'(' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        open = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(o) = open else { continue };
+        let m = if lo[..o].ends_with("bis") { "di" } else if lo[..o].ends_with("tris") { "tri" } else if lo[..o].ends_with("tetrakis") { "tetra" } else { continue };
+        let k = inner.len();
+        let lit = format!(") {m}{out}");
+        return assemble(&n, &[Piece::Src(0..k), Piece::Lit(&lit, k)]);
+    }
+    n
+}
+
+/// CAS `Benzenemethanol, ..., methanesulfonate (salt)`, `Ethanamine, ..., ethanedioate (salt)`: 中性の塩基と酸の
+/// 塩 → `..., compd. with methanesulfonic acid` (成分の並び)。陽イオンの母体 (`Phosphonium, ..., formate (salt)`)
+/// は陰イオンのまま。`..., acetate (+-)-` (コンマのない旋光の記号) は `..., acetate, (+-)-` に
+fn cas_salt_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for r in [" (+-)-", " (+/-)-", " (+)-", " (-)-"] {
+        if let Some(body) = t.strip_suffix(r) {
+            let last = body.rsplit(", ").next().unwrap_or("");
+            if body.contains(", ") && !last.contains(' ') && (last.ends_with("ate") || last.ends_with("ide")) {
+                let k = body.len();
+                return cas_salt_word(assemble(&n, &[Piece::Src(0..k), Piece::Lit(",", k), Piece::Src(k..t.len())]));
+            }
+        }
+    }
+    let Some(body) = t.strip_suffix(" (salt)") else { return n };
+    let Some(c) = body.rfind(", ") else { return n };
+    let y = &body[c + 2..];
+    let head = body.split(", ").next().unwrap_or("").to_ascii_lowercase();
+    if head.ends_with("ium") {
+        return assemble(&n, &[Piece::Src(0..body.len())]);
+    }
+    let ly = y.to_ascii_lowercase();
+    let acid = match ly.as_str() {
+        "sulfate" => "sulfuric acid".to_string(),
+        "phosphate" => "phosphoric acid".to_string(),
+        "tartrate" => "tartaric acid".to_string(),
+        _ if !ly.contains(' ') && ly.ends_with("ate") && ly.len() > 4 => format!("{}ic acid", &y[..y.len() - 3]),
+        _ => return n,
+    };
+    let lit = format!(", compd. with {acid}");
+    assemble(&n, &[Piece::Src(0..c), Piece::Lit(&lit, c)])
+}
+
+/// イオン液体の陰イオン `... bis(trifluoromethylsulfonyl)imide`, `bis(fluorosulfonyl)amide`, `triflimide`
+/// → `...azanide` (後ろの語のとき)
+fn sulfonyl_imide_anion(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(sp) = lo.rfind(' ') else { return n };
+    let w = &lo[sp + 1..];
+    if w == "triflimide" {
+        return assemble(&n, &[Piece::Src(0..sp + 1), Piece::Lit("bis(trifluoromethylsulfonyl)azanide", sp + 1)]);
+    }
+    for suf in ["sulfonyl)imide", "sulfonyl)amide", "sulfonyl))imide", "sulfonyl))amide"] {
+        if w.starts_with("bis(") && w.ends_with(suf) {
+            let cut = t.len() - 5;
+            return assemble(&n, &[Piece::Src(0..cut), Piece::Lit("azanide", cut)]);
+        }
+    }
+    n
+}
+
+/// `1-myristoyl-2-behenoyl-3-pentadecanoyl-glycerol`, `...-sn-glycerol`: ハイフンの後の glycerol も接頭語の付く母体
+fn hyphen_glycerol(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for pat in ["-sn-glycerol", "-glycerol"] {
+        if let Some(k) = lo.find(pat) {
+            let end = k + pat.len();
+            if lo[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+                continue;
+            }
+            let pre = &lo[..k];
+            if pre.ends_with("yl") || pre.ends_with(')') || pre.ends_with(']') {
+                // `-sn-glycerol` は立体の決まった母体 `sn-glycerol`
+                let g = if pat == "-sn-glycerol" { k + 1 } else { end - "glycerol".len() };
+                return assemble(&n, &[Piece::Src(0..k), Piece::Src(g..n.text.len())]);
+            }
+        }
+    }
+    n
+}
+
+/// ステロイド・モルフィナンなどの CAS・PubChem `4,5-alpha-epoxy`, `17-beta-hydroxy`, `5-alpha-pregnan`,
+/// `16-alpha-YL` → `4,5alpha-epoxy`, `17beta-hydroxy` (環の立体の位置)。`1-alpha-carboxybenzyl` (α 炭素) は残す
+fn hyphen_greek_locant(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["morphinan", "pregn", "androst", "cholest", "estra", "estr-", "ergolin", "olean", "lupan", "lup-", "ursan", "urs-", "gonan", "cardanolide", "card-", "spirost", "furost", "bufa", "yohimban", "stigmast", "ergost", "campest", "lanost", "cholan", "chol-", "kauran", "gibban", "abietan", "labdan"];
+    let lo = n.text.to_ascii_lowercase();
+    if !STEMS.iter().any(|s| lo.contains(s)) {
+        return n;
+    }
+    let b = lo.as_bytes();
+    for g in ["-alpha-", "-beta-", "-alpha,", "-beta,", "-alpha)", "-beta)"] {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(g).map(|x| x + from) {
+            from = k + 1;
+            if k == 0 || !b[k - 1].is_ascii_alphanumeric() {
+                continue;
+            }
+            // 直前はロカント (`5`, `4a`, `3,4` の 4) で、その前は語の区切り
+            let mut j = k;
+            while j > 0 && b[j - 1].is_ascii_alphanumeric() {
+                j -= 1;
+            }
+            let loc = &lo[j..k];
+            if !loc.starts_with(|c: char| c.is_ascii_digit()) || loc.len() > 3 || !(j == 0 || matches!(b[j - 1], b'-' | b',' | b'(' | b'[' | b' ')) {
+                continue;
+            }
+            // `-alpha-` の後は接頭語・母体の語。`1-alpha-carboxybenzyl` のように後が置換基の語で母体でもないものは避けにくいので、
+            // ロカントの前が `,` か名前の先頭・`-`・`(` で、後ろがステロイド位置らしい (数字 1-3 桁) ものに限る
+            let after = &lo[k + g.len()..];
+            if g.ends_with('-') && after.starts_with("carboxy") {
+                continue;
+            }
+            return hyphen_greek_locant(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 1..n.text.len())]));
+        }
+    }
+    n
+}
+
+/// 小文字にされた N ロカント `n-(2-bromophenyl)benzamide`, `n,n'-...`, `n-hydroxy` → `N-`
+/// (`n-butyl` などの直鎖の n は残す)
+fn lower_n_locant(n: Normalized) -> Normalized {
+    const CHAIN: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "eicos", "docos", "amyl", "alk", "acyl", "paraffin"];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if b[i] != b'n' || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',') {
+            continue;
+        }
+        // `n-`, `n'-`, `n,n-`, `n,n'-` の並び
+        let mut k = i;
+        let mut ns = vec![];
+        loop {
+            if b.get(k) != Some(&b'n') {
+                break;
+            }
+            ns.push(k);
+            k += 1;
+            while b.get(k) == Some(&b'\'') {
+                k += 1;
+            }
+            if b.get(k) == Some(&b',') && b.get(k + 1) == Some(&b'n') {
+                k += 1;
+                continue;
+            }
+            break;
+        }
+        if ns.is_empty() || b.get(k) != Some(&b'-') {
+            continue;
+        }
+        let rest = t[k + 1..].to_ascii_lowercase();
+        if CHAIN.iter().any(|c| rest.starts_with(c)) || rest.is_empty() || rest.starts_with(' ') || ns.len() == 1 && rest.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        // 括弧の基でなければ、N の付く母体のある名前だけ (`n-Methylpyridyl ether` は残す)
+        const NWORDS: &[&str] = &["amide", "amin", "urea", "anilin", "carbamate", "hydrazide", "imide", "glycin", "alanin", "glutamin", "leucin", "valin", "serin", "prolin", "purin", "amidine", "guanidin"];
+        let lo = t.to_ascii_lowercase();
+        if !rest.starts_with(['(', '[', '{']) && !NWORDS.iter().any(|w| lo.contains(w)) {
+            continue;
+        }
+        let mut pieces = vec![];
+        let mut last = 0;
+        for &q in &ns {
+            pieces.push(Piece::Src(last..q));
+            pieces.push(Piece::Lit("N", q));
+            last = q + 1;
+        }
+        pieces.push(Piece::Src(last..t.len()));
+        return lower_n_locant(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 旧式の金属の酸化数の語 `ferric chloride` → `iron(3+) chloride`, `stannous chloride` → `tin(2+) chloride`
+fn metal_ic_ous(n: Normalized) -> Normalized {
+    const W: &[(&str, &str)] = &[
+        ("ferric", "iron(3+)"), ("ferrous", "iron(2+)"), ("cupric", "copper(2+)"), ("cuprous", "copper(1+)"),
+        ("stannic", "tin(4+)"), ("stannous", "tin(2+)"), ("mercuric", "mercury(2+)"), ("mercurous", "mercury(1+)"),
+        ("cobaltic", "cobalt(3+)"), ("cobaltous", "cobalt(2+)"), ("manganic", "manganese(3+)"), ("manganous", "manganese(2+)"),
+        ("nickelous", "nickel(2+)"), ("auric", "gold(3+)"), ("aurous", "gold(1+)"), ("plumbic", "lead(4+)"), ("plumbous", "lead(2+)"),
+        ("chromic", "chromium(3+)"), ("chromous", "chromium(2+)"), ("titanous", "titanium(3+)"), ("ceric", "cerium(4+)"), ("cerous", "cerium(3+)"),
+    ];
+    let lo = n.text.to_ascii_lowercase();
+    let mut st = 0;
+    for w in lo.split(' ') {
+        let en = st + w.len();
+        if let Some((_, to)) = W.iter().find(|(f, _)| *f == w) {
+            // 後ろに語が続くときだけ (`Cobaltic cation` も)
+            if en < lo.len() {
+                return metal_ic_ous(assemble(&n, &[Piece::Src(0..st), Piece::Lit(to, st), Piece::Src(en..n.text.len())]));
+            }
+        }
+        st = en + 1;
+    }
+    n
+}
+
+/// CAS `B-(2-cyano-4-thiazolyl)boronic acid`: boronic acid の置換基の B ロカントは要らない
+fn boronic_b_locant(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    // CAS の倒置 `Boronic acid, B-(4-methylphenyl)-`
+    if let Some(r) = lo.strip_prefix("boronic acid, ") {
+        if r.starts_with("b-(") || r.starts_with("b-[") {
+            let i = "boronic acid, ".len();
+            return assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..n.text.len())]);
+        }
+        return n;
+    }
+    if !lo.starts_with("b-(") && !lo.starts_with("b-[") {
+        return n;
+    }
+    let Some(c) = match_close(&n.text, 2) else { return n };
+    if !lo[c + 1..].starts_with("boronic acid") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(2..n.text.len())])
+}
+
+/// `4'(3-methyl-1,2,4-oxadiazol-5-yl)-biphenyl`: プライム付きのロカントと括弧の間のハイフンの抜け
+/// (`4'(1H)` のような指示水素は除く)
+fn primed_locant_paren(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 2..b.len() {
+        if b[i] != b'(' || b[i - 1] != b'\'' {
+            continue;
+        }
+        let mut k = i - 1;
+        while k > 0 && b[k] == b'\'' {
+            k -= 1;
+        }
+        if !b[k].is_ascii_digit() || k > 0 && b[k - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let Some(c) = match_close(&t, i) else { continue };
+        let inner = &t[i + 1..c];
+        let ih = inner.split(',').all(|q| q.ends_with(['H', 'h']) && q[..q.len() - 1].bytes().all(|x| x.is_ascii_digit() || x == b'\'' || x.is_ascii_lowercase()));
+        if ih || !inner.bytes().next().is_some_and(|x| x.is_ascii_alphanumeric()) || inner.len() < 3 {
+            continue;
+        }
+        return primed_locant_paren(assemble(&n, &[Piece::Src(0..i), Piece::Lit("-", i), Piece::Src(i..t.len())]));
+    }
+    n
+}
+
+/// crotonic acid は (E)-but-2-enoic acid (OPSIN、PubChem の多く)。E/Z の書かれていない名前の
+/// `croton...` の語 (接頭語を含む) の頭に `(E)-` を足す
+fn croton_e(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(i) = lo.find("croton") else { return n };
+    if lo.contains("isocroton") || lo.contains("trans") || lo.contains("cis") || lo.contains("rel-") || lo.contains("crotonyl") || lo[i..].starts_with("crotonitrile") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    // E/Z の記述子 `(E)`, `(2E)`, `(E,S)`, `,E)`
+    for k in 0..b.len() {
+        if matches!(b[k], b'e' | b'z') && k > 0 && matches!(b[k - 1], b'(' | b',' | b'0'..=b'9') && matches!(b.get(k + 1), Some(b')' | b',')) {
+            return n;
+        }
+    }
+    // 語の頭 (空白・開き括弧の直後、文字列の頭)
+    let mut st = i;
+    while st > 0 && !matches!(b[st - 1], b' ' | b'(' | b'[' | b'{') {
+        st -= 1;
+    }
+    // `3-methylcrotonic acid` は立体のない二重結合
+    if lo[st..i].contains("3-") || lo[st..i].contains("3,") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..st), Piece::Lit("(E)-", st), Piece::Src(st..n.text.len())])
+}
+
+/// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)
+fn cycloalkanoyl(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for stem in ["cyclopropan", "cyclobutan", "cyclopentan", "cyclohexan", "cycloheptan", "cyclooctan"] {
+        let pat = format!("{stem}oyl");
+        if let Some(i) = lo.find(&pat) {
+            let j = i + stem.len();
+            return cycloalkanoyl(assemble(&n, &[Piece::Src(0..j), Piece::Lit("ecarbon", j), Piece::Src(j + 1..n.text.len())]));
+        }
+    }
+    n
+}
+
+/// `3-4-biphenylylbutan-2-ol` (`3-p-biphenylyl` から) → `3-(4-biphenylyl)butan-2-ol`
+fn locant_then_biphenylyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for (i, _) in t.match_indices("-biphenylyl") {
+        if i < 3 || !matches!(b[i - 1], b'2' | b'3' | b'4') || b[i - 2] != b'-' || !b[i - 3].is_ascii_digit() {
+            continue;
+        }
+        let s0 = i - 1;
+        let e = i + "-biphenylyl".len();
+        let pieces = [Piece::Src(0..s0), Piece::Lit("(", s0), Piece::Src(s0..e), Piece::Lit(")", e), Piece::Src(e..t.len())];
+        return locant_then_biphenylyl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `[2-(trimethylsilyl)-(1E)-vinyl]` → `[(1E)-2-(trimethylsilyl)vinyl]`: 括弧の中の途中の E/Z を括弧の頭へ
+fn mid_bracket_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let is_ez = |x: &str| !x.is_empty() && x.split(',').all(|d| d.len() >= 2 && d.ends_with(['E', 'Z']) && d[..d.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+    for i in 1..b.len() {
+        if b[i] != b'(' || b[i - 1] != b'-' {
+            continue;
+        }
+        let Some(c) = t[i..].find(')').map(|x| x + i) else { continue };
+        if !is_ez(&t[i + 1..c]) || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(|x| x.is_ascii_lowercase()) {
+            continue;
+        }
+        // 直前の開き括弧 (同じ深さ)
+        let mut d = 0i32;
+        let mut open = None;
+        for k in (0..i - 1).rev() {
+            match b[k] {
+                b')' | b']' => d += 1,
+                b'(' | b'[' if d == 0 => {
+                    open = Some(k);
+                    break;
+                }
+                b'(' | b'[' => d -= 1,
+                b' ' => break,
+                _ => {}
+            }
+        }
+        let Some(o) = open else { continue };
+        if o + 1 >= i - 1 || t[o + 1..i].starts_with('(') && t[o + 1..i].contains(")-(") {
+            continue;
+        }
+        let desc = &t[i..c + 2];
+        let pieces = [Piece::Src(0..o + 1), Piece::Lit(desc, o + 1), Piece::Src(o + 1..i - 1), Piece::Src(c + 2..t.len())];
+        return mid_bracket_ez(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `diethylaluminum chloride` → `chlorodiethylaluminum`, `diethoxyaluminum hydride` → `diethoxyaluminum`:
+/// 有機の 13・14・15 族金属の母体の後のハロゲン化物は共有結合 (PubChem)
+fn metal_parent_halide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // 最初の 2 語 (`Diisobutylaluminum chloride water` の water は残す)
+    let mut it = lo.splitn(3, ' ');
+    let (Some(w), Some(cls)) = (it.next(), it.next()) else { return n };
+    let metal = ["aluminum", "aluminium", "gallium", "indium", "thallium"].iter().find(|m| w.ends_with(*m) && w.len() > m.len());
+    // `phenylmercury chloride`, `trimethyltin chloride`, `2-ethoxyethylthiomercury chloride`, `phenylmercury acetate`:
+    // PubChem は共有結合 (`C[Hg]Cl`, `CC(=O)O[Hg]c1ccccc1`)。`chloro(phenyl)mercury` にする
+    if metal.is_none() {
+        let Some(m) = ["mercury", "tin", "lead"].iter().find(|m| w.ends_with(*m)) else { return n };
+        let head = &w[..w.len() - m.len()];
+        if !(head.ends_with("yl") || head.ends_with("yl)") || head.ends_with("yl]") || head.ends_with("ylthio")) {
+            return n;
+        }
+        let x = match cls {
+            "chloride" => "chloro",
+            "dichloride" => "dichloro",
+            "trichloride" => "trichloro",
+            "bromide" => "bromo",
+            "dibromide" => "dibromo",
+            "iodide" => "iodo",
+            "fluoride" => "fluoro",
+            "acetate" => "(acetyloxy)",
+            _ => return n,
+        };
+        if cls != "chloride" && cls != "bromide" && cls != "iodide" && *m != "tin" && cls != "acetate" {
+            return n;
+        }
+        let rest = w.len() + 1 + cls.len();
+        let lit = format!("{x}(");
+        let pieces = [Piece::Lit(&lit, 0), Piece::Src(0..head.len()), Piece::Lit(")", head.len()), Piece::Src(head.len()..w.len()), Piece::Src(rest..t.len())];
+        return assemble(&n, &pieces);
+    }
+    let (mult, x) = match cls {
+        "chloride" => ("", "chloro"),
+        "dichloride" => ("di", "chloro"),
+        "bromide" => ("", "bromo"),
+        "dibromide" => ("di", "bromo"),
+        "iodide" => ("", "iodo"),
+        "fluoride" => ("", "fluoro"),
+        "hydride" => ("", ""),
+        _ => return n,
+    };
+    let lit = format!("{mult}{x}");
+    let rest = w.len() + 1 + cls.len();
+    let pieces = [Piece::Lit(&lit, 0), Piece::Src(0..w.len()), Piece::Src(rest..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// 乗法命名の `1,1'-(1,4-phenylene)bis-ethanone` → `bis(ethanone)` (語の終わりまでが単位)
+fn bis_hyphen_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    for m in [")bis-", ")tris-", "]bis-", "]tris-"] {
+        let Some(i) = t.find(m) else { continue };
+        let s = i + m.len();
+        let e = t[s..].find(' ').map_or(t.len(), |x| x + s);
+        let w = &t[s..e];
+        if w.len() < 4 || !w.bytes().all(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        let pieces = [Piece::Src(0..s - 1), Piece::Lit("(", s - 1), Piece::Src(s..e), Piece::Lit(")", e), Piece::Src(e..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}
+
+/// 名前の先頭で続く立体記述子 `(E)-(S)-ethyl ...` → `(E,S)-ethyl ...`
+fn stacked_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let is_desc = |x: &str| !x.is_empty() && x.split(',').all(|d| {
+        let d = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*" | "alpha" | "beta")
+    });
+    if !t.starts_with('(') {
+        return n;
+    }
+    let Some(c1) = t.find(")-(") else { return n };
+    let Some(c2) = t[c1 + 3..].find(")-").map(|x| x + c1 + 3) else { return n };
+    if !is_desc(&t[1..c1]) || !is_desc(&t[c1 + 3..c2]) {
+        return n;
+    }
+    let pieces = [Piece::Src(0..c1), Piece::Lit(",", c1), Piece::Src(c1 + 3..t.len())];
+    stacked_stereo(assemble(&n, &pieces))
+}
+
+/// 2 語目以降の大文字の官能種類の語 `benzoic Acid Ethyl Ester` を小文字に。末尾の `HCl`, `2HCl`, `HBr` は塩の語に。
+fn class_word_case(n: Normalized) -> Normalized {
+    const WORDS: &[&str] = &[
+        "acid", "ester", "ether", "ketone", "anhydride", "amide", "hydrazide", "oxime", "salt", "hydrate", "alcohol", "aldehyde",
+        "hydrochloride", "hydrobromide", "dihydrochloride", "sulfide", "sulfone", "sulfoxide", "chloride", "bromide", "iodide",
+    ];
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    let mut pos = 0;
+    let words: Vec<&str> = t.split(' ').collect();
+    // 前の語が ...ic (`benzoic`) か、ester/ether の前の基の語
+    for (k, w) in words.iter().enumerate() {
+        let start = pos;
+        pos += w.len() + 1;
+        if k > 0 && k + 1 == words.len() {
+            let rep = match *w {
+                "HCl" => "hydrochloride",
+                "2HCl" | "diHCl" | "2HCL" => "dihydrochloride",
+                "HCL" => "hydrochloride",
+                "HBr" => "hydrobromide",
+                _ => "",
+            };
+            if !rep.is_empty() {
+                hits.push((start, start + w.len(), rep.to_string()));
+                continue;
+            }
+        }
+        if k == 0 || !w.starts_with(|c: char| c.is_ascii_uppercase()) {
+            continue;
+        }
+        let lw = w.to_ascii_lowercase();
+        if WORDS.contains(&lw.as_str()) && w[1..].bytes().all(|c| c.is_ascii_lowercase()) || WORDS.contains(&lw.as_str()) && w.bytes().all(|c| c.is_ascii_uppercase()) {
+            hits.push((start, start + w.len(), lw));
+        } else if k + 1 < words.len() && ["ester", "ether"].contains(&words[k + 1].to_ascii_lowercase().as_str()) && lw.ends_with("yl") && w[1..].bytes().all(|c| c.is_ascii_lowercase()) {
+            // `Ethyl Ester`
+            hits.push((start, start + w.len(), lw));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+fn case_fixes(mut n: Normalized) -> Normalized {
+    let mut b: Vec<u8> = n.text.clone().into_bytes();
+    let len = b.len();
+    // PubChem の `3'a` (プライムが文字の前) → `3a'`
+    for i in 1..len {
+        if !b[i - 1].is_ascii_digit() || b[i] != b'\'' {
+            continue;
+        }
+        let mut j = i;
+        while j < len && b[j] == b'\'' {
+            j += 1;
+        }
+        // `2'h-` は小文字の指示水素 (下で 2'H にする)
+        if j + 1 < len && matches!(b[j], b'a'..=b'g') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\'') {
+            let letter = b[j];
+            b.copy_within(i..j, i + 1);
+            b[i] = letter;
+        }
+    }
+    // CAS の丸括弧の縮合記述子 `benzo(b)thiophene`, `thieno(2,3-b)pyridine` → 角括弧
+    for i in 1..len {
+        // `cyclopenta(c)pyran`, `benz(a)anthracene` も
+        if b[i] != b'(' || !matches!(b[i - 1], b'o' | b'a' | b'z' | b't') {
+            continue;
+        }
+        let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
+        let j = i + 1 + off;
+        let inner = std::str::from_utf8(&b[i + 1..j]).unwrap_or("");
+        let (nums, letters) = match inner.rsplit_once('-') {
+            Some((n, l)) => (Some(n), l),
+            None => (None, inner),
+        };
+        let nums_ok = nums.is_none_or(|n| !n.is_empty() && n.split(',').all(|x| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit())));
+        let letters_ok = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_alphabetic());
+        if nums_ok && letters_ok && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase() || matches!(c, b'(' | b'[') && nums.is_some()) {
+            b[i] = b'[';
+            b[j] = b']';
+        }
+    }
+    // ヘテロ原子のロカントの丸括弧 `pyrido[3,2-b](1,4)benzothiazine`, `(1,2,4)triazolo(4,3-a)pyridine` → 角括弧
+    for i in 0..len {
+        // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
+        // `2-(4-iodobenzylidene)(1,3)thiazolo(3,2-a)benzimidazole`: 置換基の括弧の後も (後ろが縮合の接頭語のときだけ)
+        let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')');
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen) {
+            continue;
+        }
+        let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
+        let j = i + 1 + off;
+        let inner = &b[i + 1..j];
+        let ok = inner.len() >= 3 && inner.split(|&c| c == b',').all(|x| x.len() == 1 && x[0].is_ascii_digit());
+        // 後ろは環の名前 (縮合の接頭語 `triazolo` か、`benzothiazine` のような語)
+        let w = &b[j + 1..];
+        let word_end = w.iter().position(|c| !c.is_ascii_lowercase()).unwrap_or(w.len());
+        let ring = word_end >= 5
+            && (w[..word_end].ends_with(b"o") && b.get(j + 1 + word_end) == Some(&b'[')
+                || !after_hyphen && (w[..word_end].ends_with(b"o") || ["benz", "azin", "azol", "azep", "oxin", "thiin", "ine", "ole"].iter().any(|k| w[..word_end].windows(k.len()).any(|x| x == k.as_bytes()))));
+        if ok && ring {
+            b[i] = b'[';
+            b[j] = b']';
+        }
+    }
+    // 縮合記述子: 角括弧の中が数字・コンマ・プライム・ハイフン・コロン・1 文字ずつの英字だけ
+    let mut i = 0;
+    while i < len {
+        if b[i] == b'[' {
+            if let Some(off) = b[i + 1..].iter().position(|&c| c == b']') {
+                let j = i + 1 + off;
+                let inner = &b[i + 1..j];
+                let ok = !inner.is_empty()
+                    && inner.iter().all(|&c| c.is_ascii_digit() || b",'-:".contains(&c) || c.is_ascii_alphabetic())
+                    // `[3,2,1-IJ]`, `[4,3-FG]`: 周辺の辺の文字は 3 つまで続く
+                    && inner.windows(4).all(|w| !w.iter().all(|c| c.is_ascii_alphabetic()))
+                    && inner.iter().any(|c| c.is_ascii_uppercase());
+                // `4-[(hexahydropyrrolo[1,2-A]...)methyl]`: 外側の括弧なら中の記述子を見るため先へ飛ばない
+                if ok {
+                    for c in &mut b[i + 1..j] {
+                        *c = c.to_ascii_lowercase();
+                    }
+                    i = j;
+                }
+            }
+        }
+        i += 1;
+    }
+    // `-YL`, `-YLIDENE`, `-ONE` など: 大文字だけの接尾語
+    const SUFFIX_WORDS: &[&str] = &["ylidene", "ylidyne", "ylene", "yl", "ol", "one", "amine", "amide", "ium", "ide", "ate", "oate", "oic"];
+    let mut i = 0;
+    while i < len {
+        if b[i].is_ascii_uppercase() && i > 0 && matches!(b[i - 1], b'-' | b')' | b']') {
+            let mut j = i;
+            while j < len && b[j].is_ascii_uppercase() {
+                j += 1;
+            }
+            let word = String::from_utf8_lossy(&b[i..j]).to_ascii_lowercase();
+            let lower_follows = j < len && b[j].is_ascii_lowercase();
+            if j - i >= 2 && !lower_follows && SUFFIX_WORDS.contains(&word.as_str()) {
+                for c in &mut b[i..j] {
+                    *c = c.to_ascii_lowercase();
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    // ロカントの文字 `3AR`, `3A(1H)`, `N~3A~`, `9AR,`: 数字 + 大文字 A-G + (R|S|区切り)
+    for i in 1..len {
+        if b[i - 1].is_ascii_digit() && matches!(b[i], b'A'..=b'D' | b'F' | b'G') {
+            let before_ok = i < 2 || !b[i - 2].is_ascii_alphabetic();
+            // 同位体 `(13C)`, `(18F)`, `(13C2)` はそのまま
+            let mut k = i - 1;
+            while k > 0 && b[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            // `(1-13C)`, `(2,3-13C2)`: ロカントの後ろ
+            let mut open = k;
+            if open > 0 && b[open - 1] == b'-' {
+                open -= 1;
+                while open > 0 && (b[open - 1].is_ascii_digit() || matches!(b[open - 1], b',' | b'\'')) {
+                    open -= 1;
+                }
+            }
+            let isotope = open > 0 && b[open - 1] == b'(' && b[i + 1..].iter().position(|&c| !c.is_ascii_digit()).is_some_and(|o| matches!(b[i + 1 + o], b')' | b','));
+            let before_ok = before_ok && !isotope;
+            let next = b.get(i + 1).copied();
+            let after_ok = match next {
+                None => true,
+                Some(c) => matches!(c, b'R' | b'S' | b',' | b')' | b'(' | b'-' | b'~' | b'\'' | b' ') && !(matches!(c, b'R' | b'S') && b.get(i + 2).is_some_and(|d| d.is_ascii_alphabetic())),
+            };
+            if before_ok && after_ok {
+                b[i] = b[i].to_ascii_lowercase();
+            }
+        }
+    }
+    // `1h-indole`, `4(3h)-one`, `1h,2'h-`: 指示水素
+    for i in 1..len {
+        let mut d = i - 1;
+        while d > 0 && b[d] == b'\'' {
+            d -= 1;
+        }
+        if b[i] == b'h' && b[d].is_ascii_digit() && b.get(i + 1).is_none_or(|&c| matches!(c, b'-' | b')' | b',')) {
+            let mut k = d;
+            while k > 0 && b[k - 1].is_ascii_digit() {
+                k -= 1;
+            }
+            if k == 0 || matches!(b[k - 1], b'-' | b'(' | b',' | b' ' | b'[') {
+                b[i] = b'H';
+            }
+        }
+    }
+    // 小文字にされた二重結合の記述子 `(z)-`, `(2e,4z)-`, `(e)-N'-...`: e/z に別の意味はないので大文字に
+    // (r/s は擬似不斉の記述子なので触らない)
+    let mut i = 0;
+    while i < len {
+        if b[i] == b'(' && (i == 0 || matches!(b[i - 1], b'-' | b'[' | b'(' | b' ' | b'{')) {
+            let mut j = i + 1;
+            while j < len && (b[j].is_ascii_digit() || matches!(b[j], b'e' | b'z' | b'E' | b'Z' | b',' | b'\'' | b'a'..=b'd')) {
+                j += 1;
+            }
+            let body = &b[i + 1..j];
+            let has_ez = body.iter().any(|&c| c == b'e' || c == b'z');
+            // 文字は e/z か、数字の後の a-d (`4ae`) だけ
+            let letters_ok = body.iter().enumerate().all(|(k, &c)| !matches!(c, b'a'..=b'd') || k > 0 && body[k - 1].is_ascii_digit());
+            if j < len && b[j] == b')' && j + 1 < len && b[j + 1] == b'-' && has_ez && letters_ok {
+                for c in &mut b[i + 1..j] {
+                    if *c == b'e' || *c == b'z' {
+                        *c = c.to_ascii_uppercase();
+                    }
+                }
+            }
+            i = j.max(i + 1);
+            continue;
+        }
+        i += 1;
+    }
+    n.text = String::from_utf8(b).unwrap_or_else(|_| n.text.clone());
+    n
+}
+
+/// 綴りの異形を一つに揃える (`sulphate`, `carboxaldehyde`, `furan-2-carboxamido`, `2,6-xylyl`)。
+fn spelling_variants(mut n: Normalized) -> Normalized {
+    // (異形, 置き換え, 語の途中にあること, 語の頭にあること, 後ろに続いてはならない文字列)
+    const TABLE: &[(&str, &str, bool, bool, &str)] = &[
+        ("sulph", "sulf", false, false, ""),
+        ("anilinium", "benzenaminium", false, false, ""),
+        ("o-toluidin", "2-methylanilin", false, false, ""),
+        ("m-toluidin", "3-methylanilin", false, false, ""),
+        ("p-toluidin", "4-methylanilin", false, false, ""),
+        // `di-o-tolyl`, `2,2'-Di-ortho-tolyl` (倍数の後の o-/m-/p-)
+        ("ortho-tolyl", "o-tolyl", false, false, ""),
+        ("meta-tolyl", "m-tolyl", false, false, ""),
+        ("para-tolyl", "p-tolyl", false, false, ""),
+        ("di-o-tolyl", "bis(2-methylphenyl)", false, false, ""),
+        ("tri-o-tolyl", "tris(2-methylphenyl)", false, false, ""),
+        ("di-m-tolyl", "bis(3-methylphenyl)", false, false, ""),
+        ("tri-m-tolyl", "tris(3-methylphenyl)", false, false, ""),
+        ("di-p-tolyl", "bis(4-methylphenyl)", false, false, ""),
+        ("tri-p-tolyl", "tris(4-methylphenyl)", false, false, ""),
+        // `2-p-phenetidino` (ロカントの後の基)
+        ("-o-phenetidino", "-(2-ethoxyanilino)", false, false, ""),
+        ("-m-phenetidino", "-(3-ethoxyanilino)", false, false, ""),
+        ("-p-phenetidino", "-(4-ethoxyanilino)", false, false, ""),
+        ("o-phenetidin", "2-ethoxyanilin", false, false, ""),
+        ("m-phenetidin", "3-ethoxyanilin", false, false, ""),
+        ("p-phenetidin", "4-ethoxyanilin", false, false, ""),
+        // norbornane = bicyclo[2.2.1]heptane (CAS は 5-ene の番号)
+        ("5-norbornen-2-yl", "bicyclo[2.2.1]hept-5-en-2-yl", false, false, ""),
+        ("5-norbornene", "bicyclo[2.2.1]hept-5-ene", false, false, ""),
+        ("norborn-5-en", "bicyclo[2.2.1]hept-5-en", false, false, ""),
+        ("norborn-2-en", "bicyclo[2.2.1]hept-2-en", false, false, ""),
+        ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
+        ("norbornadiene", "bicyclo[2.2.1]hepta-2,5-diene", false, false, ""),
+        ("norbornan", "bicyclo[2.2.1]heptan", false, false, ""),
+        ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
+        ("nitrous amide", "nitrousamide", false, false, ""),
+        // D/L のヒドロキシ酸
+        ("l-lactic", "(S)-lactic", false, true, ""),
+        ("d-lactic", "(R)-lactic", false, true, ""),
+        ("l-lactate", "(S)-lactate", false, true, ""),
+        ("d-lactate", "(R)-lactate", false, true, ""),
+        ("l-malic", "(S)-malic", false, true, ""),
+        ("d-malic", "(R)-malic", false, true, ""),
+        ("l-malate", "(S)-malate", false, true, ""),
+        ("d-malate", "(R)-malate", false, true, ""),
+        ("l-tartaric", "(2R,3R)-tartaric", false, true, ""),
+        ("d-tartaric", "(2S,3S)-tartaric", false, true, ""),
+        ("l-tartrate", "(2R,3R)-tartrate", false, true, ""),
+        ("d-tartrate", "(2S,3S)-tartrate", false, true, ""),
+        ("dl-lactic", "lactic", false, true, ""),
+        ("dl-lactate", "lactate", false, true, ""),
+        ("dl-malic", "malic", false, true, ""),
+        ("dl-malate", "malate", false, true, ""),
+        ("dl-tartaric", "tartaric", false, true, ""),
+        ("dl-tartrate", "tartrate", false, true, ""),
+        ("l-(+)-tartaric", "(2R,3R)-tartaric", false, true, ""),
+        ("d-(-)-tartaric", "(2S,3S)-tartaric", false, true, ""),
+        ("l-(-)-malic", "(S)-malic", false, true, ""),
+        ("d-(+)-malic", "(R)-malic", false, true, ""),
+        ("l-(+)-lactic", "(S)-lactic", false, true, ""),
+        ("d-(-)-lactic", "(R)-lactic", false, true, ""),
+        ("meso-tartaric", "(2R,3S)-tartaric", false, true, ""),
+        ("meso-tartrate", "(2R,3S)-tartrate", false, true, ""),
+        // 位置付きの旧名のケトン (`6-methoxy-1-tetralone`, `2,7-dibromo-9-fluorenone`)
+        ("alpha-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("beta-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("1-tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("2-tetralone", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        // `5-methoxybenzoxazolone` = 1,3-benzoxazol-2(3H)-one (`benzimidazolone` は PubChem では 2H-...-2-one のまま)
+        // 慣用の置換基名: 2-thenyl = thiophen-2-ylmethyl, o-anisyl = 2-methoxyphenyl,
+        // 1-anthraquinonyl = 9,10-dioxoanthracen-1-yl, 2-bornyl = 1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl
+        ("2-thenyl", "(thiophen-2-ylmethyl)", false, true, ""),
+        ("3-thenyl", "(thiophen-3-ylmethyl)", false, true, ""),
+        ("di-o-anisyl", "bis(2-methoxyphenyl)", false, false, ""),
+        ("di-m-anisyl", "bis(3-methoxyphenyl)", false, false, ""),
+        ("di-p-anisyl", "bis(4-methoxyphenyl)", false, false, ""),
+        ("o-anisyl", "(2-methoxyphenyl)", false, false, ""),
+        ("m-anisyl", "(3-methoxyphenyl)", false, false, ""),
+        ("p-anisyl", "(4-methoxyphenyl)", false, false, ""),
+        ("1-anthraquinonyl", "(9,10-dioxoanthracen-1-yl)", false, true, ""),
+        ("2-anthraquinonyl", "(9,10-dioxoanthracen-2-yl)", false, true, ""),
+        ("2-bornyl", "(1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl)", false, false, ""),
+        (")carbamamido", ")carbamoylamino", false, false, ""),
+        // `1-benzothiopyran` は語幹にロカントを含むので λ を付けられない: thiochromene で読む
+        ("1lambda6-benzothiopyran", "1lambda6-thiochromen", false, false, ""),
+        ("1lambda4-benzothiopyran", "1lambda4-thiochromen", false, false, ""),
+        ("2lambda6-benzothiopyran", "2lambda6-isothiochromen", false, false, ""),
+        ("2lambda4-benzothiopyran", "2lambda4-isothiochromen", false, false, ""),
+        ("dideutero", "dideuterio", false, false, ""),
+        ("trideutero", "trideuterio", false, false, ""),
+        ("3-sulfolene", "2,5-dihydrothiophene 1,1-dioxide", false, true, ""),
+        ("2-sulfolene", "2,3-dihydrothiophene 1,1-dioxide", false, true, ""),
+        // フラノシル (N-グリコシド、ヌクレオシドの糖): oxolan-2-yl
+        ("2-deoxy-beta-d-ribofuranosyl", "[(2R,4S,5R)-4-hydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
+        ("beta-d-ribofuranosyl", "[(2R,3R,4S,5R)-3,4-dihydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
+        ("beta-d-arabinofuranosyl", "[(2R,3S,4S,5R)-3,4-dihydroxy-5-(hydroxymethyl)oxolan-2-yl]", false, false, ""),
+        // 単糖のグリコシル基 (O-グリコシド): 系統名の oxan-2-yl と CIP 記述子
+        ("beta-d-glucopyranosyloxy", "[(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(beta-d-glucopyranosyl)", "((2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("alpha-d-glucopyranosyloxy", "[(2R,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(alpha-d-glucopyranosyl)", "((2R,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("beta-d-galactopyranosyloxy", "[(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(beta-d-galactopyranosyl)", "((2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("alpha-d-galactopyranosyloxy", "[(2R,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(alpha-d-galactopyranosyl)", "((2R,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("alpha-d-mannopyranosyloxy", "[(2R,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(alpha-d-mannopyranosyl)", "((2R,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("beta-d-mannopyranosyloxy", "[(2S,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy", false, false, ""),
+        ("(beta-d-mannopyranosyl)", "((2S,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl)", false, false, ""),
+        ("beta-d-xylopyranosyloxy", "[(2S,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl]oxy", false, false, ""),
+        ("(beta-d-xylopyranosyl)", "((2S,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl)", false, false, ""),
+        ("alpha-d-xylopyranosyloxy", "[(2R,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl]oxy", false, false, ""),
+        ("(alpha-d-xylopyranosyl)", "((2R,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl)", false, false, ""),
+        ("2(3h)-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
+        ("2(3h)-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
+        ("2-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
+        ("2-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
+        ("2-benzimidazolinone", "benzimidazol-2(3H)-one", false, false, ""),
+        ("benzoxazolone", "benzoxazol-2(3H)-one", false, false, "-"),
+        ("benzothiazolone", "benzothiazol-2(3H)-one", false, false, "-"),
+        (")dithio]", ")disulfanyl]", false, false, ""),
+        (")dithio)", ")disulfanyl)", false, false, ""),
+        // `(S)-(+)-2-butanol`: 記述子の後の旋光の符号は構造に関係しない
+        (")-(+)-", ")-", false, false, ""),
+        (")-(-)-", ")-", false, false, ""),
+        // BINOL `1,1'-bi-2-naphthol` = 1,1'-binaphthalene-2,2'-diol
+        ("bi-2-naphthol", "binaphthalene-2,2'-diol", false, false, ""),
+        ("bi-2-naphthalenol", "binaphthalene-2,2'-diol", false, false, ""),
+        ("-alpha]pyrimidin", "-a]pyrimidin", false, false, ""),
+        ("-alpha]pyridin", "-a]pyridin", false, false, ""),
+        ("'']bipyridin", "']bipyridin", false, false, ""),
+        ("o-cresyl", "2-methylphenyl", false, false, ""),
+        ("m-cresyl", "3-methylphenyl", false, false, ""),
+        ("p-cresyl", "4-methylphenyl", false, false, ""),
+        // CAS `5-(3,3-dimethyl-1-triazeno)` = 3,3-dimethyltriazen-1-yl
+        ("-1-triazeno", "triazen-1-yl", false, false, ""),
+        ("(1-triazeno)", "(triazen-1-yl)", false, false, ""),
+        ("triaz-1-en-1-yl", "triazen-1-yl", false, false, ""),
+        ("nedi-yl", "nediyl", false, false, ""),
+        // CAS `3-phenyl-2-triazenyl` = 3-phenyltriaz-2-en-1-yl (ロカント 2 は二重結合のもの)
+        ("-2-triazenyl", "triaz-2-en-1-yl", false, false, ""),
+        ("-1-triazenyl", "triazen-1-yl", false, false, ""),
+        // 縮合接頭語の位置番号を括弧なしで書いたもの `6-chloro-1,2,4-triazolo[4,3-b]pyridazine`
+        ("1,2,4-triazolo[", "[1,2,4]triazolo[", false, false, ""),
+        ("1,2,3-triazolo[", "[1,2,3]triazolo[", false, false, ""),
+        ("1,2,4-triazino[", "[1,2,4]triazino[", false, false, ""),
+        ("1,3,4-thiadiazolo[", "[1,3,4]thiadiazolo[", false, false, ""),
+        ("1,3,4-oxadiazolo[", "[1,3,4]oxadiazolo[", false, false, ""),
+        ("1,4-dithiino[", "[1,4]dithiino[", false, false, ""),
+        ("1,3-benzodioxolo[", "[1,3]benzodioxolo[", false, false, ""),
+        ("1,3-dioxolo[", "[1,3]dioxolo[", false, false, ""),
+        // 文字化けしたプライム `1,1 inverted exclamation mark-biphenyl` (¡ の文字名)
+        (" inverted exclamation marka", "'", false, false, ""),
+        (" inverted exclamation mark", "'", false, false, ""),
+        ("4(1h)-quinolone", "quinolin-4(1H)-one", false, false, ""),
+        ("2(1h)-quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("1(2h)-isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
+        ("4-quinolone", "quinolin-4(1H)-one", false, false, ""),
+        ("2-quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("9-fluorenone", "fluorenone", false, false, ""),
+        ("9-xanthone", "xanthone", false, false, ""),
+        ("9-anthrone", "anthrone", false, false, ""),
+        ("9-acridone", "acridone", false, false, ""),
+        ("9(10h)-acridone", "acridone", false, false, ""),
+        ("carboxaldehyde", "carbaldehyde", false, false, ""),
+        ("carboxamido", "carbonylamino", true, false, ""),
+        ("sulfonamido", "sulfonylamino", true, false, ""),
+        // PubChem `2-(3-methylbutanamido)`, `hex-5-ynamido`, `methanesulfinamido`: 系統名のアミドの amido は acyl + amino
+        ("anamido", "anoylamino", true, false, ""),
+        ("enamido", "enoylamino", true, false, ""),
+        ("ynamido", "ynoylamino", true, false, ""),
+        ("sulfinamido", "sulfinylamino", true, false, ""),
+        // `sodium dimethyldithiocarbamate` = carbamodithioate (di + thio の置換接頭語ではない)
+        ("dithiocarbamate", "carbamodithioate", false, false, ""),
+        ("dithiocarbamic acid", "carbamodithioic acid", false, false, ""),
+        // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
+        // 使えるようにアミンを母体にする
+        ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),
+        ("diethanolamine", "bis(2-hydroxyethyl)amine", false, false, ""),
+        ("isopropanolamine", "2-hydroxypropylamine", false, true, ""),
+        ("ethanolamine", "2-hydroxyethylamine", false, false, ""),
+        ("propanolamine", "3-hydroxypropylamine", false, false, ""),
+        ("picolinamido", "picolinoylamino", false, false, ""),
+        ("isonicotinamido", "isonicotinoylamino", false, false, ""),
+        ("nicotinamido", "nicotinoylamino", false, false, ""),
+        ("pivalamido", "pivaloylamino", false, false, ""),
+        // `phenylglyoxylyl chloride` = 2-oxo-2-phenylacetyl chloride
+        ("glyoxalyl chloride", "oxoacetyl chloride", false, false, ""),
+        ("glyoxylyl chloride", "oxoacetyl chloride", false, false, ""),
+        ("glyoxalyl", "glyoxylyl", false, false, ""),
+        ("alpha-naphthol", "naphthalen-1-ol", false, false, ""),
+        ("beta-naphthol", "naphthalen-2-ol", false, false, ""),
+        ("xylyl", "dimethylphenyl", false, false, "ene"),
+        ("o-xylene", "1,2-dimethylbenzene", false, true, ""),
+        ("m-xylene", "1,3-dimethylbenzene", false, true, ""),
+        ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
+        ("siloxy", "silyloxy", true, false, ""),
+        ("thien-", "thiophen-", false, false, ""),
+        ("pyrrolidone", "pyrrolidinone", false, false, ""),
+        ("naphthol", "naphthalenol", false, false, ""),
+        // CAS の連結基 `hexamethylenebis(`, `oxydimethylene`
+        // (長いものを先に: `tetradecamethylenedi` を decamethylenedi と読まない)
+        ("undecamethylenebis", "undecane-1,11-diylbis", false, false, ""),
+        ("undecamethylenedi", "undecane-1,11-diyldi", false, false, ""),
+        ("tridecamethylenebis", "tridecane-1,13-diylbis", false, false, ""),
+        ("tridecamethylenedi", "tridecane-1,13-diyldi", false, false, ""),
+        ("tetradecamethylenebis", "tetradecane-1,14-diylbis", false, false, ""),
+        ("tetradecamethylenedi", "tetradecane-1,14-diyldi", false, false, ""),
+        ("pentadecamethylenebis", "pentadecane-1,15-diylbis", false, false, ""),
+        ("pentadecamethylenedi", "pentadecane-1,15-diyldi", false, false, ""),
+        ("hexadecamethylenebis", "hexadecane-1,16-diylbis", false, false, ""),
+        ("hexadecamethylenedi", "hexadecane-1,16-diyldi", false, false, ""),
+        ("heptadecamethylenebis", "heptadecane-1,17-diylbis", false, false, ""),
+        ("heptadecamethylenedi", "heptadecane-1,17-diyldi", false, false, ""),
+        ("octadecamethylenebis", "octadecane-1,18-diylbis", false, false, ""),
+        ("octadecamethylenedi", "octadecane-1,18-diyldi", false, false, ""),
+        ("nonadecamethylenebis", "nonadecane-1,19-diylbis", false, false, ""),
+        ("nonadecamethylenedi", "nonadecane-1,19-diyldi", false, false, ""),
+        ("eicosamethylenebis", "icosane-1,20-diylbis", false, false, ""),
+        ("eicosamethylenedi", "icosane-1,20-diyldi", false, false, ""),
+        ("icosamethylenebis", "icosane-1,20-diylbis", false, false, ""),
+        ("icosamethylenedi", "icosane-1,20-diyldi", false, false, ""),
+        ("trimethylenebis", "propane-1,3-diylbis", false, false, ""),
+        ("trimethylenedi", "propane-1,3-diyldi", false, false, ""),
+        ("tetramethylenebis", "butane-1,4-diylbis", false, false, ""),
+        ("tetramethylenedi", "butane-1,4-diyldi", false, false, ""),
+        ("pentamethylenebis", "pentane-1,5-diylbis", false, false, ""),
+        ("pentamethylenedi", "pentane-1,5-diyldi", false, false, ""),
+        ("hexamethylenebis", "hexane-1,6-diylbis", false, false, ""),
+        ("hexamethylenedi", "hexane-1,6-diyldi", false, false, ""),
+        ("heptamethylenebis", "heptane-1,7-diylbis", false, false, ""),
+        ("heptamethylenedi", "heptane-1,7-diyldi", false, false, ""),
+        ("octamethylenebis", "octane-1,8-diylbis", false, false, ""),
+        ("octamethylenedi", "octane-1,8-diyldi", false, false, ""),
+        ("nonamethylenebis", "nonane-1,9-diylbis", false, false, ""),
+        ("nonamethylenedi", "nonane-1,9-diyldi", false, false, ""),
+        ("decamethylenebis", "decane-1,10-diylbis", false, false, ""),
+        ("decamethylenedi", "decane-1,10-diyldi", false, false, ""),
+        ("dodecamethylenebis", "dodecane-1,12-diylbis", false, false, ""),
+        ("dodecamethylenedi", "dodecane-1,12-diyldi", false, false, ""),
+        // 単独の `2-hydroxytrimethylene`, `oxy(2-hydroxytrimethylene)` も
+        ("trimethylene glycol", "propane-1,3-diol", false, false, ""),
+        ("tetramethylene glycol", "butane-1,4-diol", false, false, ""),
+        ("hexamethylene glycol", "hexane-1,6-diol", false, false, ""),
+        ("eicosamethylene", "icosane-1,20-diyl", false, false, "di"),
+        ("icosamethylene", "icosane-1,20-diyl", false, false, "di"),
+        ("nonadecamethylene", "nonadecane-1,19-diyl", false, false, "di"),
+        ("octadecamethylene", "octadecane-1,18-diyl", false, false, "di"),
+        ("heptadecamethylene", "heptadecane-1,17-diyl", false, false, "di"),
+        ("hexadecamethylene", "hexadecane-1,16-diyl", false, false, "di"),
+        ("pentadecamethylene", "pentadecane-1,15-diyl", false, false, "di"),
+        ("tetradecamethylene", "tetradecane-1,14-diyl", false, false, "di"),
+        ("tridecamethylene", "tridecane-1,13-diyl", false, false, "di"),
+        ("dodecamethylene", "dodecane-1,12-diyl", false, false, "di"),
+        ("undecamethylene", "undecane-1,11-diyl", false, false, "di"),
+        ("decamethylene", "decane-1,10-diyl", false, false, "di"),
+        ("nonamethylene", "nonane-1,9-diyl", false, false, "di"),
+        ("octamethylene", "octane-1,8-diyl", false, false, "di"),
+        ("heptamethylene", "heptane-1,7-diyl", false, false, "di"),
+        ("hexamethylene", "hexane-1,6-diyl", false, false, "di"),
+        ("pentamethylene", "pentane-1,5-diyl", false, false, "di"),
+        ("tetramethylene", "butane-1,4-diyl", false, false, "di"),
+        ("trimethylene", "propane-1,3-diyl", false, false, "di"),
+        // CAS の三価・二価のつなぎの基
+        ("nitrilotris", "azanetriyltris", false, false, ""),
+        ("nitrilotri", "azanetriyltri", false, false, ""),
+        ("phosphinidynetris", "phosphanetriyltris", false, false, ""),
+        // 乗法の `2,2'-azobis(2-methylpropanenitrile)`, `4,4'-azodibenzoic acid` だけ (azo は単独では読まない)
+        ("'-azobis", "'-diazene-1,2-diylbis", false, false, ""),
+        ("'-azodi", "'-diazene-1,2-diyldi", false, false, ""),
+        ("azobis", "diazene-1,2-diylbis", false, true, ""),
+        // CAS の付加塩 `Benzamidine, m-chloro-, mononitrate` (塩基 + HNO3)
+        ("mononitrate", "nitric acid", false, true, ""),
+        ("monoxime", "oxime", false, true, ""),
+        // `acetamidoxime`, `benzamidoxime` = amide oxime (N'-hydroxy...imidamide)
+        ("amidoxime", "amide oxime", false, false, ""),
+        ("monooxime", "oxime", false, true, ""),
+        // CAS `2,2'-(phenylphosphinylidene)bis-` = P(=O) で 2 つをつなぐ
+        ("phosphinylidene)bis", "phosphoryl)bis", false, false, ""),
+        ("phosphinylidenebis", "phosphorylbis", false, false, ""),
+        ("phosphinylidene)di", "phosphoryl)di", false, false, ""),
+        ("phosphinidene)bis", "phosphanediyl)bis", false, false, ""),
+        ("phosphinidenebis", "phosphanediylbis", false, false, ""),
+        ("phosphinidene)di", "phosphanediyl)di", false, false, ""),
+        ("methylidynetris", "methanetriyltris", false, false, ""),
+        ("silylidynetris", "silanetriyltris", false, false, ""),
+        ("(2-butynylene)", "(but-2-yne-1,4-diyl)", false, false, ""),
+        ("(2-butenylene)", "(but-2-ene-1,4-diyl)", false, false, ""),
+        ("2-butynylene", "but-2-yne-1,4-diyl", false, false, ""),
+        ("2-butenylene", "but-2-ene-1,4-diyl", false, false, ""),
+        ("oxydimethylene", "oxybis(methylene)", false, false, ""),
+        ("oxydiethylene", "oxybis(ethylene)", false, false, ""),
+        ("thiodimethylene", "thiobis(methylene)", false, false, ""),
+        ("thiodiethylene", "thiobis(ethylene)", false, false, ""),
+        ("iminodimethylene", "iminobis(methylene)", false, false, ""),
+        ("iminodiethylene", "iminobis(ethylene)", false, false, ""),
+        // `1,1'-bi(cyclohexyl)` → 1,1'-bi(cyclohexane)
+        ("bi(cyclopropyl)", "bi(cyclopropane)", false, false, ""),
+        ("bi(cyclobutyl)", "bi(cyclobutane)", false, false, ""),
+        ("bi(cyclopentyl)", "bi(cyclopentane)", false, false, ""),
+        ("bi(cyclohexyl)", "bi(cyclohexane)", false, false, ""),
+        ("bi(cycloheptyl)", "bi(cycloheptane)", false, false, ""),
+        ("bi(cyclooctyl)", "bi(cyclooctane)", false, false, ""),
+        // PubChem の `1,1-dioxo-1lambda-thiolan-3-yl` (λ の数字が抜けている): スルホンの λ6
+        ("1lambda-thi", "1lambda6-thi", false, false, ""),
+        // PubChem の `...;molecular hydrogen` = H2
+        ("molecular hydrogen", "dihydrogen", false, true, ""),
+        ("trifluoroacetic acid salt", "trifluoroacetate", false, true, ""),
+        ("hydrochloride salt", "hydrochloride", false, true, ""),
+        // `2-furoic acid`, `2-thenoyl`: 慣用の酸を CAS の carboxylic 形に開く
+        ("furoic acid", "furancarboxylic acid", false, false, ""),
+        ("furoic anhydride", "furancarboxylic anhydride", false, false, ""),
+        ("furoate", "furancarboxylate", false, false, ""),
+        ("furoyl", "furancarbonyl", false, false, ""),
+        ("thenoic acid", "thiophenecarboxylic acid", false, false, ""),
+        ("thenoate", "thiophenecarboxylate", false, false, ""),
+        ("thenoyl", "thiophenecarbonyl", false, false, ""),
+        // リンの酸の酸塩化物 (CAS): `ethylphosphonic dichloride`, `diethylphosphinic chloride`
+        ("phosphinic chloride", "phosphinoyl chloride", false, false, ""),
+        ("phosphinothioic chloride", "phosphinothioyl chloride", false, false, ""),
+        ("phosphinothioic bromide", "phosphinothioyl bromide", false, false, ""),
+        ("phosphinoselenoic chloride", "phosphinoselenoyl chloride", false, false, ""),
+        ("phosphonic dichloride", "phosphoryl dichloride", false, false, ""),
+        ("phosphonic difluoride", "phosphoryl difluoride", false, false, ""),
+        ("phosphonic dibromide", "phosphoryl dibromide", false, false, ""),
+        ("phosphinic fluoride", "phosphinoyl fluoride", false, false, ""),
+        ("phosphinic bromide", "phosphinoyl bromide", false, false, ""),
+        ("phosphonothioic difluoride", "phosphorothioyl difluoride", false, false, ""),
+        ("benzenecarbonothioyl", "benzenecarbothioyl", false, false, ""),
+        ("phosphonothioic dichloride", "phosphorothioyl dichloride", false, false, ""),
+        ("carbamimidic chloride", "carbamimidoyl chloride", false, false, ""),
+        // 硫化カルボニル O=C=S
+        ("carbonyl sulfide", "oxomethanethione", false, true, ""),
+        // CAS の `phosphinyl` は H2P(=O)- (phosphinoyl)。PH2- は phosphanyl/phosphino
+        ("phosphinyl", "phosphinoyl", false, false, "idene"),
+        // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)
+        ("toluene-4-sulfon", "4-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-3-sulfon", "3-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-2-sulfon", "2-methylbenzene-1-sulfon", false, true, ""),
+        ("toluene-4-sulfin", "4-methylbenzene-1-sulfin", false, true, ""),
+        // `1-naphthoic acid`, `2-naphthamide`: CAS の naphthalenecarboxylic 形に開く
+        // `1,8-naphthalic anhydride` は環状。PubChem: `4-aminonaphthalic anhydride` は 4-amino-1-naphthoic 酸の (非環状の) 無水物
+        ("1,8-naphthalic", "naphthalene-1,8-dicarboxylic", false, true, ""),
+        ("naphthalic", "naphthalene-1-carboxylic", false, false, ""),
+        ("isovanillic", "3-hydroxy-4-methoxybenzoic", false, false, ""),
+        ("vanillic", "4-hydroxy-3-methoxybenzoic", false, false, ""),
+        ("isovanillate", "3-hydroxy-4-methoxybenzoate", false, false, ""),
+        ("vanillate", "4-hydroxy-3-methoxybenzoate", false, false, ""),
+        ("o-vanillin", "2-hydroxy-3-methoxybenzaldehyde", false, true, ""),
+        ("isovanillin", "3-hydroxy-4-methoxybenzaldehyde", false, false, ""),
+        ("vanillin", "4-hydroxy-3-methoxybenzaldehyde", false, false, ""),
+        ("naphthoic", "naphthalenecarboxylic", false, false, ""),
+        ("naphthoate", "naphthalenecarboxylate", false, false, ""),
+        ("naphthoyl", "naphthalenecarbonyl", false, false, ""),
+        ("naphthamido", "naphthalenecarbonylamino", false, false, ""),
+        ("naphthamide", "naphthalenecarboxamide", false, false, ""),
+        ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
+        ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
+        // 保持名 (置換接頭語が付くもの)
+        ("9,10-anthraquinone", "anthracene-9,10-dione", false, false, ""),
+        ("anthraquinone", "anthracene-9,10-dione", false, false, ""),
+        ("1,4-naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
+        ("1,2-naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
+        ("1,4-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("p-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("[1,2]benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("[1,4]benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("1,2-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("o-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("uracil", "pyrimidine-2,4(1H,3H)-dione", false, false, ""),
+        ("thymine", "5-methylpyrimidine-2,4(1H,3H)-dione", false, false, ""),
+        ("cytosine", "4-aminopyrimidin-2(1H)-one", false, false, ""),
+        ("furfural", "furan-2-carbaldehyde", false, false, ""),
+        ("naphthalimide", "1H-benzo[de]isoquinoline-1,3(2H)-dione", false, false, ""),
+        ("caprolactam", "azepan-2-one", false, false, ""),
+        ("phthalimido", "(1,3-dioxoisoindol-2-yl)", false, false, ""),
+        ("phthalimide", "isoindole-1,3-dione", false, false, ""),
+        ("mesitylene", "1,3,5-trimethylbenzene", false, true, ""),
+        ("cresol", "methylphenol", false, false, ""),
+        ("aldoxime", "aldehyde oxime", false, false, ""),
+        ("benzooxazol", "benzoxazol", false, false, ""),
+        ("ylazo)", "yldiazenyl)", false, false, ""),
+        ("ylazo]", "yldiazenyl]", false, false, ""),
+        ("ylazo-", "yldiazenyl-", false, false, ""),
+    (")azo)", ")diazenyl)", false, false, ""),
+    ("carbamic chloride", "carbamoyl chloride", false, false, ""),
+    ("allene", "propadiene", true, false, ""),
+    ("thiophenoxide", "benzenethiolate", false, false, ""),
+    ("tert.-", "tert-", false, false, ""),
+    ("sec.-", "sec-", false, false, ""),
+    ("tert.", "tert-", false, false, ""),
+    ("ditosylate", "bis(4-methylbenzenesulfonate)", false, false, ""),
+    ("monohydriodide", "hydroiodide", false, false, ""),
+    ("hydriodide", "hydroiodide", false, false, ""),
+    ("tertbutyl", "tert-butyl", false, false, ""),
+    ("tosylate", "4-methylbenzenesulfonate", false, false, ""),
+    ("triflate", "trifluoromethanesulfonate", false, false, ""),
+    ("bisulfate", "hydrogen sulfate", false, false, ""),
+    ("valproate", "2-propylpentanoate", false, false, ""),
+    // 慣用名の陰イオン (塩の語) など
+    ("maleate", "(2Z)-but-2-enedioate", false, true, ""),
+    ("fumarate", "(2E)-but-2-enedioate", false, true, ""),
+    ("caffeate", "(2E)-3-(3,4-dihydroxyphenyl)prop-2-enoate", false, true, ""),
+    ("ferulate", "(2E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-enoate", false, true, ""),
+    ("citrate", "2-hydroxypropane-1,2,3-tricarboxylate", false, true, ""),
+    ("stearate", "octadecanoate", false, true, ""),
+    ("palmitate", "hexadecanoate", false, true, ""),
+    ("laurate", "dodecanoate", false, true, ""),
+    ("myristate", "tetradecanoate", false, true, ""),
+        // 脂肪酸の慣用名 (酸・塩/エステル・アシル基・無水物)
+        ("gamma-linolenic acid", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoic acid", false, false, ""),
+        ("gamma-linolenic anhydride", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoic anhydride", false, false, ""),
+        ("gamma-linolenate", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoate", false, false, ""),
+        ("gamma-linolenoyl", "((6Z,9Z,12Z)-octadeca-6,9,12-trienoyl)", false, false, ""),
+        ("alpha-linolenic acid", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic acid", false, false, ""),
+        ("alpha-linolenic anhydride", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic anhydride", false, false, ""),
+        ("alpha-linolenate", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoate", false, false, ""),
+        ("alpha-linolenoyl", "((9Z,12Z,15Z)-octadeca-9,12,15-trienoyl)", false, false, ""),
+        ("linolenic acid", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic acid", false, false, ""),
+        ("linolenic anhydride", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic anhydride", false, false, ""),
+        ("linolenate", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoate", false, false, ""),
+        ("linolenoyl", "((9Z,12Z,15Z)-octadeca-9,12,15-trienoyl)", false, false, ""),
+        ("linoleic acid", "(9Z,12Z)-octadeca-9,12-dienoic acid", false, false, ""),
+        ("linoleic anhydride", "(9Z,12Z)-octadeca-9,12-dienoic anhydride", false, false, ""),
+        ("linoleate", "(9Z,12Z)-octadeca-9,12-dienoate", false, false, ""),
+        ("linoleoyl", "((9Z,12Z)-octadeca-9,12-dienoyl)", false, false, ""),
+        ("arachidonic acid", "(5Z,8Z,11Z,14Z)-icosa-5,8,11,14-tetraenoic acid", false, false, ""),
+        ("arachidonic anhydride", "(5Z,8Z,11Z,14Z)-icosa-5,8,11,14-tetraenoic anhydride", false, false, ""),
+        ("arachidonate", "(5Z,8Z,11Z,14Z)-icosa-5,8,11,14-tetraenoate", false, false, ""),
+        ("arachidonoyl", "((5Z,8Z,11Z,14Z)-icosa-5,8,11,14-tetraenoyl)", false, false, ""),
+        ("erucic acid", "(13Z)-docos-13-enoic acid", false, false, ""),
+        ("erucic anhydride", "(13Z)-docos-13-enoic anhydride", false, false, ""),
+        ("erucate", "(13Z)-docos-13-enoate", false, false, ""),
+        ("erucoyl", "((13Z)-docos-13-enoyl)", false, false, ""),
+        ("elaidic acid", "(9E)-octadec-9-enoic acid", false, false, ""),
+        ("elaidic anhydride", "(9E)-octadec-9-enoic anhydride", false, false, ""),
+        ("elaidate", "(9E)-octadec-9-enoate", false, false, ""),
+        ("elaidoyl", "((9E)-octadec-9-enoyl)", false, false, ""),
+        ("palmitoleic acid", "(9Z)-hexadec-9-enoic acid", false, false, ""),
+        ("palmitoleic anhydride", "(9Z)-hexadec-9-enoic anhydride", false, false, ""),
+        ("palmitoleate", "(9Z)-hexadec-9-enoate", false, false, ""),
+        ("palmitoleoyl", "((9Z)-hexadec-9-enoyl)", false, false, ""),
+        ("nervonic acid", "(15Z)-tetracos-15-enoic acid", false, false, ""),
+        ("nervonic anhydride", "(15Z)-tetracos-15-enoic anhydride", false, false, ""),
+        ("nervonate", "(15Z)-tetracos-15-enoate", false, false, ""),
+        ("nervonoyl", "((15Z)-tetracos-15-enoyl)", false, false, ""),
+        ("ricinoleic acid", "(9Z,12R)-12-hydroxyoctadec-9-enoic acid", false, false, ""),
+        ("ricinoleic anhydride", "(9Z,12R)-12-hydroxyoctadec-9-enoic anhydride", false, false, ""),
+        ("ricinoleate", "(9Z,12R)-12-hydroxyoctadec-9-enoate", false, false, ""),
+        ("ricinoleoyl", "((9Z,12R)-12-hydroxyoctadec-9-enoyl)", false, false, ""),
+        ("margaric acid", "heptadecanoic acid", false, false, ""),
+        ("margaric anhydride", "heptadecanoic anhydride", false, false, ""),
+        ("margarate", "heptadecanoate", false, false, ""),
+        ("margaroyl", "(heptadecanoyl)", false, false, ""),
+        ("capric acid", "decanoic acid", false, false, ""),
+        ("capric anhydride", "decanoic anhydride", false, false, ""),
+        ("caprylic acid", "octanoic acid", false, false, ""),
+        ("caprylic anhydride", "octanoic anhydride", false, false, ""),
+        ("caproic acid", "hexanoic acid", false, false, ""),
+        ("caproic anhydride", "hexanoic anhydride", false, false, ""),
+        ("caprate", "decanoate", false, false, ""),
+        ("caprylate", "octanoate", false, false, ""),
+        ("caproate", "hexanoate", false, false, ""),
+        ("erucyl", "((13Z)-docos-13-en-1-yl)", false, false, ""),
+        ("erucamide", "(13Z)-docos-13-enamide", false, false, ""),
+        ("glyoxylic acid", "oxoacetic acid", false, false, ""),
+        ("glyoxylate", "oxoacetate", false, false, ""),
+        ("phenylglyoxal", "oxo(phenyl)acetaldehyde", false, false, ""),
+        ("glyoxal", "ethanedial", false, true, "i"),
+        ("oleate", "(9Z)-octadec-9-enoate", false, true, ""),
+    ("mesylate", "methanesulfonate", false, true, ""),
+    ("besylate", "benzenesulfonate", false, true, ""),
+    ("p-toluenesulfon", "4-methylbenzenesulfon", false, false, ""),
+    ("aminoiminomethyl", "carbamimidoyl", false, false, ""),
+    ("1,2-xylene", "1,2-dimethylbenzene", false, true, ""),
+    ("1,3-xylene", "1,3-dimethylbenzene", false, true, ""),
+    ("1,4-xylene", "1,4-dimethylbenzene", false, true, ""),
+    ("1,4-benzodioxan-", "2,3-dihydro-1,4-benzodioxin-", false, false, ""),
+    ("valproic acid", "2-propylpentanoic acid", false, false, ""),
+    ("tfa salt", "trifluoroacetate", false, false, ""),
+    ("[1,1-biphenyl]", "[1,1'-biphenyl]", false, false, ""),
+    ("(1,1-biphenyl)", "(1,1'-biphenyl)", false, false, ""),
+    ("thiophenolate", "benzenethiolate", false, false, ""),
+    // `1-phenyl-1H-1lambda5-phosphindol-1-one`: phosphindole = benzo[b]phosphole (indole と同じ番号)
+    ("benzo[b]phosphindol", "dibenzo[b,d]phosphol", false, false, ""),
+    ("isophosphindol", "benzo[c]phosphol", false, false, ""),
+    ("phosphindol", "benzo[b]phosphol", false, false, "iso"),
+    (")azo]", ")diazenyl]", false, false, ""),
+    ("]azo]", "]diazenyl]", false, false, ""),
+    ("]azo)", "]diazenyl)", false, false, ""),
+    ("]azo}", "]diazenyl}", false, false, ""),
+    (")azo}", ")diazenyl}", false, false, ""),
+        ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
+        // `4-nitrobenzofurazan`
+        ("benzofurazan", "-2,1,3-benzoxadiazole", true, false, ""),
+        // `N-(4-phenyl-3-furazanyl)`
+        ("3-furazanyl", "1,2,5-oxadiazol-3-yl", false, false, ""),
+        ("4-furazanyl", "1,2,5-oxadiazol-4-yl", false, false, ""),
+        ("furazanyl", "1,2,5-oxadiazolyl", false, false, ""),
+        // CAS 旧名の略記・綴り
+        ("carbamyl", "carbamoyl", false, false, ""),
+        ("oicacid", "oic acid", false, false, ""),
+        ("pyrimid-2-yl", "pyrimidin-2-yl", false, false, ""),
+        ("pyrimid-4-yl", "pyrimidin-4-yl", false, false, ""),
+        ("pyrimid-5-yl", "pyrimidin-5-yl", false, false, ""),
+        ("1yl", "1-yl", true, false, ""),
+        ("2yl", "2-yl", true, false, ""),
+        ("3yl", "3-yl", true, false, ""),
+        ("4yl", "4-yl", true, false, ""),
+        ("5yl", "5-yl", true, false, ""),
+        // 業者の書き方 `tert-butyl-dimethyl-silanyloxy`, `biphenyl-4'-oxy`
+        ("tert-butyl-dimethyl-silanyl", "(tert-butyldimethylsilyl)", false, false, ""),
+        ("tert-butyl-diphenyl-silanyl", "(tert-butyldiphenylsilyl)", false, false, ""),
+        ("triisopropyl-silanyl", "(triisopropylsilyl)", false, false, ""),
+        ("trimethyl-silanyl", "(trimethylsilyl)", false, false, ""),
+        ("biphenyl-4'-oxy", "biphenyl-4'-yloxy", false, false, ""),
+        ("biphenyl-4-oxy", "biphenyl-4-yloxy", false, false, ""),
+        ("biphenyl-3-oxy", "biphenyl-3-yloxy", false, false, ""),
+        ("biphenyl-2-oxy", "biphenyl-2-yloxy", false, false, ""),
+        ("-deutero", "-deuterio", false, false, ""),
+        ("morpholyl", "morpholinyl", false, false, ""),
+        ("methylsulfonamide", "methanesulfonamide", false, false, ""),
+        ("acetamidine", "ethanimidamide", false, false, ""),
+        ("acetamino", "acetamido", false, false, ""),
+        ("arachidic acid", "icosanoic acid", false, false, ""),
+        ("methoxylphenyl", "methoxyphenyl", false, false, ""),
+        // `a-methylbenzyl`, `Phenethylamine, a-(bromomethyl)-`: 語頭の a- は alpha
+        ("a,a,a-", "alpha,alpha,alpha-", false, true, ""),
+        ("a,a-", "alpha,alpha-", false, true, ""),
+        ("a-", "alpha-", false, true, ""),
+        // `N-methylphosphoric triamide`: 接頭語の付いた 2 語の母体は 1 語に
+        ("thiophosphoric triamide", "phosphorothioic-triamide", false, false, ""),
+        ("phosphoric triamide", "phosphoramide", true, false, ""),
+        // `1-triazene`, `triaz-1-ene` (CAS)
+        ("-1-triazene", "triazene", false, false, ""),
+        ("1-triazene", "triazene", false, true, ""),
+        ("triaz-1-ene", "triazene", false, false, ""),
+        // `2-oxocyclohexanepropiononitrile`
+        ("propiononitrile", "propionitrile", false, false, ""),
+        // `imidazole-2-carboxylicacid` (空白の抜け)
+        ("carboxylicacid", "carboxylic acid", false, false, ""),
+        ("bipyrid-", "bipyridin-", false, false, ""),
+        ("spirobiindane", "spirobi[indane]", false, false, ""),
+        ("-tertiary-butyl", "-tert-butyl", false, false, ""),
+        ("tertiary-butyl", "tert-butyl", false, true, ""),
+        // `imidazo[1,5-d]-as-triazin-4(3H)-one`
+        ("]-as-triazin", "][1,2,4]triazin", false, false, ""),
+        ("]-s-triazin", "][1,3,5]triazin", false, false, ""),
+        // `Iron (III) Chloride`, `Lanthanum chloride, monohydrate`
+        (" (i) ", "(i) ", true, false, ""),
+        (" (ii) ", "(ii) ", true, false, ""),
+        (" (iii) ", "(iii) ", true, false, ""),
+        (" (iv) ", "(iv) ", true, false, ""),
+        (" (v) ", "(v) ", true, false, ""),
+        (" (vi) ", "(vi) ", true, false, ""),
+        ("benzimidoyl", "benzenecarboximidoyl", false, false, ""),
+        ("acetimidoyl", "ethanimidoyl", false, false, ""),
+        ("hydrogensulfate", "hydrogen sulfate", false, false, ""),
+        (")peroxide", ") peroxide", false, false, ""),
+        ("benzonitrilium", "benzenecarbonitrilium", false, false, ""),
+        ("camphor", "bornan-2-one", false, true, "s"),
+        ("borneol", "bornan-2-ol", false, true, ""),
+        ("o-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("1,2-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),
+        ("p-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("1,4-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
+        ("azobenzol", "azobenzene", false, false, ""),
+        ("styrol", "styrene", false, false, ""),
+        ("isobenzothiophene", "2-benzothiophene", false, false, ""),
+        // リグニンの単量体のアルコール (PubChem・OPSIN は E)
+        ("coniferyl alcohol", "(E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("sinapyl alcohol", "(E)-3-(4-hydroxy-3,5-dimethoxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("p-coumaryl alcohol", "(E)-3-(4-hydroxyphenyl)prop-2-en-1-ol", false, true, ""),
+        ("coniferyl", "(E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-en-1-yl", false, true, ""),
+        // `Cholesteryl-3-iodobenzyl ether`: ハイフンでつないだ 2 つ目の基は別の語
+        ("cholesteryl-", "(3beta)-cholest-5-en-3-yl ", false, true, ""),
+        ("3beta-cholesteryl", "(3beta)-cholest-5-en-3-yl", false, true, ""),
+        ("cholesteryl", "(3beta)-cholest-5-en-3-yl", false, true, ""),
+        // CAS の 2 価の基
+        ("vinylene", "ethene-1,2-diyl", false, false, ""),
+        ("silylene", "silanediyl", false, false, ""),
+        ("cumenyl", "isopropylphenyl", false, false, ""),
+        ("2-benzofuryl", "1-benzofuran-2-yl", false, false, ""),
+        ("3-benzofuryl", "1-benzofuran-3-yl", false, false, ""),
+        ("4-benzofuryl", "1-benzofuran-4-yl", false, false, ""),
+        ("5-benzofuryl", "1-benzofuran-5-yl", false, false, ""),
+        ("6-benzofuryl", "1-benzofuran-6-yl", false, false, ""),
+        ("7-benzofuryl", "1-benzofuran-7-yl", false, false, ""),
+        ("furazano[", "[1,2,5]oxadiazolo[", false, false, ""),
+        // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
+        // 語頭の大文字のギリシャ文字 `Alpha-((diethylamino)methyl)phenethyl alcohol`
+        ("alpha-", "alpha-", false, false, ""),
+        ("alpha,alpha", "alpha,alpha", false, false, ""),
+        ("beta-", "beta-", false, false, ""),
+        ("gamma-", "gamma-", false, false, ""),
+        ("omega-", "omega-", false, false, ""),
+        ("quinazolyl", "quinazolinyl", false, false, ""),
+        ("biphen-", "biphenyl-", false, false, ""),
+        ("diselenobis", "diselanediylbis", false, false, ""),
+        ("selenobis", "selanediylbis", false, false, ""),
+        ("lambda*2*", "lambda2", false, false, ""),
+        ("lambda*3*", "lambda3", false, false, ""),
+        ("lambda*4*", "lambda4", false, false, ""),
+        ("lambda*5*", "lambda5", false, false, ""),
+        ("lambda*6*", "lambda6", false, false, ""),
+        ("naphtyridin", "naphthyridin", false, false, ""),
+        ("silanoxy", "silyloxy", false, false, ""),
+        ("iso-propenyl", "isopropenyl", false, false, ""),
+        ("thiodiglycolic acid", "2,2'-sulfanediyldiacetic acid", false, false, ""),
+        ("thiodiglycolate", "2,2'-sulfanediyldiacetate", false, false, ""),
+        ("diglycolic acid", "2,2'-oxydiacetic acid", false, false, ""),
+        ("diglycolate", "2,2'-oxydiacetate", false, false, ""),
+        ("ylideno)", "ylidene)", false, false, ""),
+        ("phosphorothioic triamide", "phosphorothioic-triamide", false, false, ""),
+        ("phosphoramidic dichloride", "phosphoramidic-dichloride", false, false, ""),
+        ("phosphoramidic difluoride", "phosphoramidic-difluoride", false, false, ""),
+        // NIST の `picolinyloxydimethylsilyl ether`: picolinyl は 3-ピリジルメチル (3-picolyl)
+        ("picolinyloxy", "(pyridin-3-ylmethoxy)", false, false, ""),
+        (", o-tert-butyldimethylsilyl ether", ", tert-butyldimethylsilyl ether", false, false, ""),
+        (", o-trimethylsilyl ether", ", trimethylsilyl ether", false, false, ""),
+        ("tetrabromobisphenol a", "3,3',5,5'-tetrabromobisphenol-a", false, false, ""),
+        ("tetrachlorobisphenol a", "3,3',5,5'-tetrachlorobisphenol-a", false, false, ""),
+        ("bisphenol af", "bisphenol-af", false, false, ""),
+        ("bisphenol a", "bisphenol-a", false, false, ""),
+        ("bisphenol f", "bisphenol-f", false, false, ""),
+        ("bisphenol s", "bisphenol-s", false, false, ""),
+        ("benzalacetophenone", "chalcone", false, false, ""),
+        ("thianaphthene", "1-benzothiophene", false, false, ""),
+        ("dibenzosuberane", "10,11-dihydro-5H-dibenzo[a,d][7]annulene", false, false, ""),
+        ("dibenzosuberone", "10,11-dihydro-5H-dibenzo[a,d][7]annulen-5-one", false, false, ""),
+        ("thexyl", "(2,3-dimethylbutan-2-yl)", false, false, ""),
+        (" alcohol, tms derivative", " alcohol, trimethylsilyl ether", false, false, ""),
+        (" alcohol, tbdms derivative", " alcohol, tert-butyldimethylsilyl ether", false, false, ""),
+        (" tbdms ether", " tert-butyldimethylsilyl ether", false, false, ""),
+        (", tbdms ether", ", tert-butyldimethylsilyl ether", false, false, ""),
+        (" tbs ether", " tert-butyldimethylsilyl ether", false, false, ""),
+        (" tms ether", " trimethylsilyl ether", false, false, ""),
+        (" tms ester", " trimethylsilyl ester", false, false, ""),
+        // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
+        ("thioacetamide", "ethanethioamide", false, false, ""),
+        ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
+        // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
+        ("isochromenylium", "isochromen-2-ylium", false, false, ""),
+        ("chromenylium", "chromen-1-ylium", false, false, ""),
+        // CAS の陽イオン接頭語 `(triethylammonio)`, `dimethylsulfonio`
+        ("ammonio", "azaniumyl", false, false, ""),
+        ("sulfonio", "sulfaniumyl", false, false, ""),
+        ("phosphonio", "phosphaniumyl", false, false, ""),
+        ("geraniol", "(2E)-3,7-dimethylocta-2,6-dien-1-ol", false, true, ""),
+        ("nerol", "(2Z)-3,7-dimethylocta-2,6-dien-1-ol", false, true, "i"),
+        (" 1,2-dicarboxylic", "-1,2-dicarboxylic", false, false, ""),
+        (" 2,3-dicarboxylic", "-2,3-dicarboxylic", false, false, ""),
+        (" 3,4-dicarboxylic", "-3,4-dicarboxylic", false, false, ""),
+        ("pyrid-2-yl", "pyridin-2-yl", false, false, ""),
+        ("pyrid-3-yl", "pyridin-3-yl", false, false, ""),
+        ("pyrid-4-yl", "pyridin-4-yl", false, false, ""),
+        ("]-as-triazine", "][1,2,4]triazine", false, false, ""),
+        ("as-triazine", "1,2,4-triazine", false, false, ""),
+        ("palmitoyl", "hexadecanoyl", false, false, ""),
+        ("stearoyl", "octadecanoyl", false, false, ""),
+        ("myristoyl", "tetradecanoyl", false, false, ""),
+        ("lauroyl", "dodecanoyl", false, false, ""),
+        ("oleoyl", "((9Z)-octadec-9-enoyl)", false, false, ""),
+        ("1-phenylglycerol", "1-phenylpropane-1,2,3-triol", false, false, ""),
+        ("anonitrile", "anenitrile", false, false, ""),
+        ("dicarbomethoxy", "bis(methoxycarbonyl)", false, false, ""),
+        ("dicarboethoxy", "bis(ethoxycarbonyl)", false, false, ""),
+        ("carbomethoxy", "methoxycarbonyl", false, false, ""),
+        ("carboethoxy", "ethoxycarbonyl", false, false, ""),
+        ("p-toluoyl", "(4-methylbenzoyl)", false, false, ""),
+        // PubChem, OPSIN: `toluyl` は tolyl
+        ("p-toluyl", "(4-methylphenyl)", false, false, ""),
+        // 縮合の母体 `benzocycloheptene` (1993 以前) = benzo[7]annulene (`dibenzo[a,d]cycloheptene` は fused_cycloalkene)
+        ("benzocyclohepten", "benzo[7]annulen", false, false, ""),
+        ("benzocycloocten", "benzo[8]annulen", false, false, ""),
+        ("dibenzothienyl", "dibenzothiophenyl", false, false, ""),
+        ("benzo[b]thienyl", "1-benzothiophenyl", false, false, ""),
+        ("oxazolin-2-yl", "4,5-dihydro-1,3-oxazol-2-yl", false, false, ""),
+        ("thiazolin-2-yl", "4,5-dihydro-1,3-thiazol-2-yl", false, false, ""),
+        ("imidazolin-2-yl", "4,5-dihydro-1H-imidazol-2-yl", false, false, ""),
+        ("-2-norpinyl", "bicyclo[3.1.1]heptan-2-yl", false, false, ""),
+        ("-2-norpinanyl", "bicyclo[3.1.1]heptan-2-yl", false, false, ""),
+        ("norpinan", "bicyclo[3.1.1]heptan", false, false, ""),
+        // `2-oxo-3-bornyl` = 2-oxobornan-3-yl, `bornyl` = bornan-2-yl (立体は付けない)
+        ("-3-bornyl", "bornan-3-yl", false, false, ""),
+        ("-2-bornyl", "bornan-2-yl", false, false, ""),
+        ("isobornyl", "bornan-2-yl", false, false, ""),
+        ("bornyl", "bornan-2-yl", false, false, ""),
+        ("m-toluyl", "(3-methylphenyl)", false, false, ""),
+        ("o-toluyl", "(2-methylphenyl)", false, false, ""),
+        ("p-anisoyl", "(4-methoxybenzoyl)", false, false, ""),
+        ("m-anisoyl", "(3-methoxybenzoyl)", false, false, ""),
+        ("o-anisoyl", "(2-methoxybenzoyl)", false, false, ""),
+        ("anisoyl", "(4-methoxybenzoyl)", false, false, ""),
+        // 位置のない anisyl は 4-methoxybenzyl (`Anisyl isovalerate`, `anisylidene`)。o-/m-/p- は上の行 (methoxyphenyl)
+        ("anisyl", "(4-methoxyphenyl)methyl", false, false, ""),
+        ("1-naphthoxy", "naphthalen-1-yloxy", false, false, ""),
+        ("2-naphthoxy", "naphthalen-2-yloxy", false, false, ""),
+        ("naphthoxy", "naphthalen-1-yloxy", false, false, ""),
+        ("m-toluoyl", "(3-methylbenzoyl)", false, false, ""),
+        ("o-toluoyl", "(2-methylbenzoyl)", false, false, ""),
+        ("p-cumenyl", "(4-isopropylphenyl)", false, false, ""),
+        ("(thymyloxy)", "(2-isopropyl-5-methylphenoxy)", false, false, ""),
+        ("phosphorinane", "phosphinane", false, false, ""),
+        ("phosphorine", "phosphinine", false, false, ""),
+        ("phosphorin-", "phosphinin-", false, false, ""),
+        ("phosphorin,", "phosphinine,", false, false, ""),
+        ("arachidate", "icosanoate", false, false, ""),
+        ("behenic acid", "docosanoic acid", false, false, ""),
+        ("behenoyl", "docosanoyl", false, false, ""),
+        ("arachidoyl", "icosanoyl", false, false, ""),
+        ("lignoceroyl", "tetracosanoyl", false, false, ""),
+        ("cerotoyl", "hexacosanoyl", false, false, ""),
+        ("osbondoyl", "((4Z,7Z,10Z,13Z,16Z)-docosa-4,7,10,13,16-pentaenoyl)", false, false, ""),
+        ("adrenoyl", "((7Z,10Z,13Z,16Z)-docosa-7,10,13,16-tetraenoyl)", false, false, ""),
+        ("cervonoyl", "((4Z,7Z,10Z,13Z,16Z,19Z)-docosa-4,7,10,13,16,19-hexaenoyl)", false, false, ""),
+        ("behenate", "docosanoate", false, false, ""),
+        ("lignoceric acid", "tetracosanoic acid", false, false, ""),
+        ("cerotic acid", "hexacosanoic acid", false, false, ""),
+        // NIST `3-Fluorobenzoic acid, 2-biphenyl ester` = biphenyl-2-yl ester
+        (", 2-biphenyl ", ", biphenyl-2-yl ", false, false, ""),
+        (", 3-biphenyl ", ", biphenyl-3-yl ", false, false, ""),
+        (", 4-biphenyl ", ", biphenyl-4-yl ", false, false, ""),
+        // NIST `(2-Fluorophenyl) methanol, 3-methylbutyl ether`
+        (") methanol, ", ")methanol, ", false, false, ""),
+        ("yl methanol, ", "ylmethanol, ", false, false, ""),
+        // `naphth-2-ylmethyl`, `tetrahydronaphth-2-yl`: naphthalen- の省略
+        ("naphth-1-", "naphthalen-1-", false, false, ""),
+        ("naphth-2-", "naphthalen-2-", false, false, ""),
+        ("cholanoic acid", "cholan-24-oic acid", false, false, ""),
+        ("cholanic acid", "cholan-24-oic acid", false, false, ""),
+        // `1-naphthalene-methanol`: 接合名のハイフン
+        ("ene-methanol", "enemethanol", false, false, ""),
+        ("ene-ethanol", "eneethanol", false, false, ""),
+        ("ine-methanol", "inemethanol", false, false, ""),
+        // 環集合 `1,1':4',1''-terphenyl` の成分は benzene (`terbenzene` として組む)
+        ("p-terphenyl", "1,1':4',1''-terbenzene", false, false, ""),
+        ("m-terphenyl", "1,1':3',1''-terbenzene", false, false, ""),
+        ("o-terphenyl", "1,1':2',1''-terbenzene", false, false, ""),
+        ("-terphenyl", "-terbenzene", false, false, ""),
+        ("-quaterphenyl", "-quaterbenzene", false, false, ""),
+        ("-quinquephenyl", "-quinquebenzene", false, false, ""),
+        ("-sexiphenyl", "-sexibenzene", false, false, ""),
+        (" bishydrochloride", " dihydrochloride", false, false, ""),
+        (" bis-hydrochloride", " dihydrochloride", false, false, ""),
+        (" trishydrochloride", " trihydrochloride", false, false, ""),
+        (" bishydrobromide", " dihydrobromide", false, false, ""),
+        // `nonanophenone` = 1-phenylnonan-1-one (番号は鎖)
+        ("tetradecanophenone", "1-phenyltetradecan-1-one", false, false, ""),
+        ("pentadecanophenone", "1-phenylpentadecan-1-one", false, false, ""),
+        ("heptadecanophenone", "1-phenylheptadecan-1-one", false, false, ""),
+        ("hexadecanophenone", "1-phenylhexadecan-1-one", false, false, ""),
+        ("octadecanophenone", "1-phenyloctadecan-1-one", false, false, ""),
+        ("tridecanophenone", "1-phenyltridecan-1-one", false, false, ""),
+        ("undecanophenone", "1-phenylundecan-1-one", false, false, ""),
+        ("dodecanophenone", "1-phenyldodecan-1-one", false, false, ""),
+        ("heptanophenone", "1-phenylheptan-1-one", false, false, ""),
+        ("hexanophenone", "1-phenylhexan-1-one", false, false, ""),
+        ("octanophenone", "1-phenyloctan-1-one", false, false, ""),
+        ("nonanophenone", "1-phenylnonan-1-one", false, false, ""),
+        ("decanophenone", "1-phenyldecan-1-one", false, false, ""),
+        ("acenaphthoquinone", "acenaphthylene-1,2-dione", false, false, ""),
+        ("norcarane", "bicyclo[4.1.0]heptane", false, false, ""),
+        ("norpinane", "bicyclo[3.1.1]heptane", false, false, ""),
+        ("arsabenzene", "arsinine", false, false, ""),
+        ("benzylalcohol", "benzyl alcohol", false, false, ""),
+        // オレイル系 (Z の立体ごと)
+        ("dioleyl", "bis((9Z)-octadec-9-en-1-yl)", false, false, ""),
+        ("linolenyl", "((9Z,12Z,15Z)-octadeca-9,12,15-trien-1-yl)", false, false, ""),
+        ("linoleyl", "((9Z,12Z)-octadeca-9,12-dien-1-yl)", false, false, ""),
+        ("elaidyl", "((9E)-octadec-9-en-1-yl)", false, false, ""),
+        ("oleyl", "((9Z)-octadec-9-en-1-yl)", false, false, ""),
+        ("isonicotinamidine", "pyridine-4-carboximidamide", false, false, ""),
+        ("nicotinamidine", "pyridine-3-carboximidamide", false, false, ""),
+        ("carboxamidine", "carboximidamide", false, false, ""),
+        ("anamidine", "animidamide", false, false, ""),
+        // 業者の `4-thiomethylphenyl` = 4-(methylthio)phenyl
+        ("-thiomethylphenyl", "-(methylthio)phenyl", false, false, ""),
+        ("-thiomethylbenzyl", "-(methylthio)benzyl", false, false, ""),
+        // `2-propylthiophenyl` は 2-(propylthio)phenyl (チオフェンなら thienyl と書く)
+        ("-methylthiophenyl", "-(methylthio)phenyl", false, false, ""),
+        ("-ethylthiophenyl", "-(ethylthio)phenyl", false, false, ""),
+        ("-propylthiophenyl", "-(propylthio)phenyl", false, false, ""),
+        ("-butylthiophenyl", "-(butylthio)phenyl", false, false, ""),
+        ("pyromellitic dianhydride", "benzene-1,2,4,5-tetracarboxylic dianhydride", false, false, ""),
+        ("diphthalic anhydride", "diphthalic dianhydride", false, false, ""),
+        ("methylsulfonate", "methanesulfonate", false, false, ""),
+        ("aneethylamine", "aneethanamine", false, false, ""),
+        ("eneethylamine", "eneethanamine", false, false, ""),
+        ("acetimidoyl", "ethanimidoyl", false, false, ""),
+        ("acenaphthenequinone", "acenaphthylene-1,2-dione", false, false, ""),
+        ("2-furamide", "furan-2-carboxamide", false, false, ""),
+        ("3-furamide", "furan-3-carboxamide", false, false, ""),
+        ("carboxyl-", "carboxy-", false, false, ""),
+        ("sulfonylfluoride", "sulfonyl fluoride", false, false, ""),
+        ("sulfonylchloride", "sulfonyl chloride", false, false, ""),
+        ("carbonylchloride", "carbonyl chloride", false, false, ""),
+        ("carbonylfluoride", "carbonyl fluoride", false, false, ""),
+        // `chloroacetic-trifluoroacetic anhydride` = 混合酸無水物
+        ("ic-trifluoroacetic anhydride", "ic trifluoroacetic anhydride", false, false, ""),
+        ("ic-acetic anhydride", "ic acetic anhydride", false, false, ""),
+        ("ic-formic anhydride", "ic formic anhydride", false, false, ""),
+        // 慣用のケトン (PubChem/OPSIN と同じ位置)
+        ("isoquinolone", "isoquinolin-1(2H)-one", false, false, ""),
+        ("quinolone", "quinolin-2(1H)-one", false, false, ""),
+        ("tetralin-1-one", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("tetralin-2-one", "3,4-dihydronaphthalen-2(1H)-one", false, false, ""),
+        ("sulfamyl", "sulfamoyl", false, false, ""),
+        // thenyl は 2-thenyl (thiophen-2-ylmethyl)
+        ("2-thenyl", "thenyl", false, false, ""),
+        ("3-thenyl", "thiophen-3-ylmethyl", false, false, ""),
+        ("carbobenzyloxy", "benzyloxycarbonyl", false, false, ""),
+        ("carbobenzoxy", "benzyloxycarbonyl", false, false, ""),
+        ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),
+        ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
+        ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
+        ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
+        ("tert-octyl", "(2,4,4-trimethylpentan-2-yl)", false, false, ""),
+        ("2-pyridone", "pyridin-2(1H)-one", false, false, ""),
+        ("4-pyridone", "pyridin-4(1H)-one", false, false, ""),
+        ("benzanthrone", "7H-benz[de]anthracen-7-one", false, false, ""),
+        ("farnesol", "3,7,11-trimethyldodeca-2,6,10-trien-1-ol", false, false, ""),
+        ("cyclooct[", "cycloocta[", false, false, ""),
+        ("cyclohept[", "cyclohepta[", false, false, ""),
+        // 接合命名のアシルオキシ `cycloheptanepropionyloxy` (慣用のアシル名を系統名に)
+        ("anepropionyloxy", "anepropanoyloxy", false, false, ""),
+        ("aneacetyloxy", "aneethanoyloxy", false, false, ""),
+        ("aneacetoxy", "aneethanoyloxy", false, false, ""),
+        ("anebutyryloxy", "anebutanoyloxy", false, false, ""),
+        ("enepropionyloxy", "enepropanoyloxy", false, false, ""),
+        ("eneacetyloxy", "eneethanoyloxy", false, false, ""),
+        ("eneacetoxy", "eneethanoyloxy", false, false, ""),
+        ("enebutyryloxy", "enebutanoyloxy", false, false, ""),
+        ("p-coumaric anhydride", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic anhydride", false, false, ""),
+        ("sorbanilide", "(2E,4E)-N-phenylhexa-2,4-dienamide", false, false, ""),
+        ("thio-glycolate", "sulfanylacetate", false, false, ""),
+        ("thioglycolate", "sulfanylacetate", false, false, ""),
+        ("thioglycolic acid", "sulfanylacetic acid", false, false, ""),
+        // `tetrathiocyanato` は tetra(thio)cyanato ではない
+        ("tetrathiocyanato", "tetrakis(thiocyanato)", false, false, ""),
+        ("trithiocyanato", "tris(thiocyanato)", false, false, ""),
+        ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
+        ("isopentenyl", "3-methylbut-3-en-1-yl", false, false, ""),
+        ("trifluoacetyl", "trifluoroacetyl", false, false, ""),
+        // CAS の陰イオンの電荷 `tetrafluoroborate(1-) (1:1)`
+        ("tetrafluoroborate(1-)", "tetrafluoroborate", false, false, ""),
+        ("hexafluorophosphate(1-)", "hexafluorophosphate", false, false, ""),
+        ("hexafluoroantimonate(1-)", "hexafluoroantimonate", false, false, ""),
+        ("hexafluoroarsenate(1-)", "hexafluoroarsenate", false, false, ""),
+        ("perchlorate(1-)", "perchlorate", false, false, ""),
+        // CAS の比の不明 `sulfate (1:?)`
+        (" (1:?)", "", false, false, ""),
+        ("pyrazyl", "pyrazinyl", false, false, ""),
+        ("fiuoro", "fluoro", false, false, ""),
+        ("perfluoris", "perfluorois", false, false, ""),
+        ("sorbic acid", "(2E,4E)-hexa-2,4-dienoic acid", false, false, ""),
+        ("sorbic anhydride", "(2E,4E)-hexa-2,4-dienoic anhydride", false, false, ""),
+        ("sorbate", "(2E,4E)-hexa-2,4-dienoate", false, false, ""),
+        ("p-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
+        ("4-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
+        ("coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
+        ("cuminaldehyde", "4-(propan-2-yl)benzaldehyde", false, false, ""),
+        ("cuminic acid", "4-(propan-2-yl)benzoic acid", false, false, ""),
+        ("mandelanilide", "2-hydroxy-N,2-diphenylacetamide", false, false, ""),
+        ("1-indanone", "2,3-dihydro-1H-inden-1-one", false, false, ""),
+        ("2-indanone", "1,3-dihydro-2H-inden-2-one", false, false, ""),
+        ("benzimidamide", "benzenecarboximidamide", false, false, ""),
+        (")ester", ") ester", false, false, ""),
+        ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
+        // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
+        ("tetraphene", "benzo[a]anthracene", false, false, ""),
+        ("furazane", "1,2,5-oxadiazole", false, false, ""),
+        ("mesitol", "2,4,6-trimethylphenol", false, false, ""),
+        ("sulfolane", "1lambda6-thiolane-1,1-dione", false, false, ""),
+        ("furazan", "1,2,5-oxadiazole", false, false, ""),
+        ("s-triazin", "1,3,5-triazin", false, true, ""),
+        ("-s-triazin", "-1,3,5-triazin", false, false, ""),
+        ("ine-1-oxide", "ine 1-oxide", false, false, ""),
+        ("ine-n-oxide", "ine N-oxide", false, false, ""),
+        ("ine-1,1'-dioxide", "ine 1,1'-dioxide", false, false, ""),
+        ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
+        ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
+        ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
+        // `4-methoxypentoxy`: 接頭語は内側のアルキルに付くので alkyloxy に開く
+        ("pentoxy", "pentyloxy", false, false, ""),
+        ("hexoxy", "hexyloxy", false, false, ""),
+        ("heptoxy", "heptyloxy", false, false, ""),
+        ("octoxy", "octyloxy", false, false, ""),
+        ("nonoxy", "nonyloxy", false, false, ""),
+        ("decoxy", "decyloxy", false, false, ""),
+        // PubChem は縮合位置の炭素を 8 と書く (IUPAC は 7a)
+        ("hydropyrrolizin-8-", "hydropyrrolizin-7a-", false, false, ""),
+        ("hydro-1h-pyrrolizin-8-", "hydro-1h-pyrrolizin-7a-", false, false, ""),
+        ("benzoimidazol", "benzimidazol", false, false, ""),
+        // `1H-1,3-benzimidazole`: 保持名に要らない複素原子のロカント
+        ("1,3-benzimidazol", "benzimidazol", false, false, ""),
+        ("benzoisoxazol", "1,2-benzisoxazol", false, true, ""),
+        ("1,2-benzoisothiazol", "1,2-benzisothiazol", false, false, ""),
+        ("1,2-benzoisoxazol", "1,2-benzisoxazol", false, false, ""),
+        ("benzoisothiazol", "1,2-benzisothiazol", false, true, ""),
+        ("benzisoxazol", "1,2-benzisoxazol", false, true, ""),
+        ("benzisothiazol", "1,2-benzisothiazol", false, true, ""),
+        ("bis-(", "bis(", false, false, ""),
+        ("tris-(", "tris(", false, false, ""),
+        ("bis-[", "bis[", false, false, ""),
+        ("benzothioamide", "benzenecarbothioamide", false, true, ""),
+        ("benzothiohydrazide", "benzenecarbothiohydrazide", false, true, ""),
+        ("benzhydrazide", "benzohydrazide", false, false, ""),
+        ("furohydrazide", "furancarbohydrazide", false, false, ""),
+        ("benzeneselenoamide", "benzenecarboselenoamide", false, true, ""),
+        ("benzeneperoxoic acid", "benzenecarboperoxoic acid", false, true, ""),
+        ("piperidone", "piperidinone", false, false, ""),
+        ("isatoic anhydride", "2H-3,1-benzoxazine-2,4(1H)-dione", false, false, ""),
+        ("iso-propyl", "isopropyl", false, false, ""),
+        ("iso-butyl", "isobutyl", false, false, ""),
+        ("iso-pentyl", "isopentyl", false, false, ""),
+        ("iso-propoxy", "isopropoxy", false, false, ""),
+        ("iso-butoxy", "isobutoxy", false, false, ""),
+        ("pivalyl", "pivaloyl", false, false, ""),
+        ("triflyl", "(trifluoromethyl)sulfonyl", false, false, ""),
+        ("alpha-naphthyl", "naphthalen-1-yl", false, false, ""),
+        ("beta-naphthyl", "naphthalen-2-yl", false, false, ""),
+        ("tetrahydrofurfuryl", "oxolan-2-ylmethyl", false, false, ""),
+        ("nitryloxy", "nitrooxy", false, false, ""),
+        ("iso-amyl", "isoamyl", false, false, ""),
+        ("iso-octyl", "isooctyl", false, false, ""),
+        // ピコリル = ピリジルメチル, ゲンチシル = 2,5-ジヒドロキシベンジル
+        ("2-picolyl", "pyridin-2-ylmethyl", false, false, ""),
+        ("3-picolyl", "pyridin-3-ylmethyl", false, false, ""),
+        ("4-picolyl", "pyridin-4-ylmethyl", false, false, ""),
+        ("gentisyl", "2,5-dihydroxybenzyl", false, true, ""),
+        // `b-chlorovinyl`: 語頭の b- は beta
+        ("b-", "beta-", false, true, ""),
+        ("norbornadiene", "bicyclo[2.2.1]hepta-2,5-diene", false, false, ""),
+        ("norbornene", "bicyclo[2.2.1]hept-2-ene", false, false, ""),
+        ("norbornane", "bicyclo[2.2.1]heptane", false, false, ""),
+        ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
+        // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
+        ("carboxylic acid azide", "carbonyl azide", false, false, ""),
+        ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
+        ("carboxylic acid bromide", "carbonyl bromide", false, false, ""),
+        ("carboxylic acid fluoride", "carbonyl fluoride", false, false, ""),
+        ("sulfonic acid chloride", "sulfonyl chloride", false, false, ""),
+        ("sulfonic acid fluoride", "sulfonyl fluoride", false, false, ""),
+        ("oic acid chloride", "oyl chloride", false, false, ""),
+        ("nicotinic acid chloride", "nicotinoyl chloride", false, false, ""),
+        ("picolinic acid chloride", "picolinoyl chloride", false, false, ""),
+        // `hexaphenylbenzene` は hexaphene-yl ではなく 6 個の phenyl
+        ("pentaphenyl", "pentakis(phenyl)", false, false, "ene"),
+        ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
+        ("heptaphenyl", "heptakis(phenyl)", false, false, " ether"),
+        ("thiosalicyloyl", "2-sulfanylbenzoyl", false, false, ""),
+        // CAS `5H-benzocycloheptene` = benzo[7]annulene (番号も同じ)
+        ("benzocyclohepten", "benzo[7]annulen", false, false, ""),
+        ("benzocycloocten", "benzo[8]annulen", false, false, ""),
+        ("dimethylethyl)dioxy", "dimethylethyl)peroxy", false, false, ""),
+        ("tert-butyldioxy", "tert-butylperoxy", false, false, ""),
+        ("(biphenyloxy)", "(biphenyl-2-yloxy)", false, false, ""),
+        ("(2-biphenyloxy)", "(biphenyl-2-yloxy)", false, false, ""),
+        ("isobutyramido", "(2-methylpropanoyl)amino", false, false, ""),
+        ("isovaleramido", "(3-methylbutanoyl)amino", false, false, ""),
+        ("propionamido", "propanoylamino", false, false, ""),
+        ("butyramido", "butanoylamino", false, false, ""),
+        ("valeramido", "pentanoylamino", false, false, ""),
+        ("methylnitrosamino", "[methyl(nitroso)amino]", false, false, ""),
+        ("cyanimino", "cyanoimino", false, false, ""),
+        ("pyrolidin", "pyrrolidin", false, false, ""),
+        ("4-toluidin", "4-methylanilin", false, true, ""),
+        ("3-toluidin", "3-methylanilin", false, true, ""),
+        ("2-toluidin", "2-methylanilin", false, true, ""),
+        ("oic acid azide", "oyl azide", false, false, ""),
+    ];
+    for &(from, to, inner, head, not_after) in TABLE {
+        let t = n.text.clone();
+        let lo = t.to_ascii_lowercase();
+        // `4-(3-carbamoylpyridin-1-ium-1-yl)butanoic acid chloride`: 陽イオンがあれば酸と塩化物イオンの塩
+        // (PubChem の書き方)。酸ハロゲン化物にしない
+        if (from.contains("acid chloride") || from.contains("acid bromide")) && lo.contains("ium") {
+            continue;
+        }
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut last = 0;
+        for (i, _) in lo.match_indices(from) {
+            let prev = lo[..i].chars().next_back();
+            let at_word_start = prev.is_none_or(|c| !c.is_ascii_alphanumeric() && c != '-' || c == ' ');
+            if inner && prev.is_none_or(|c| matches!(c, ' ' | '(' | '[' | '{')) {
+                continue;
+            }
+            if head && !at_word_start {
+                continue;
+            }
+            if !not_after.is_empty() && lo[i + from.len()..].starts_with(not_after) {
+                continue;
+            }
+            if i < last {
+                continue;
+            }
+            // `dipentoxyphosphoryl`, `dioctadecoxy`: 倍数の付いたものはそのまま (alkyloxy に開くと読めない)
+            if to.ends_with("yloxy") && from != "siloxy" {
+                let chunk_start = lo[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+                let chunk = &lo[chunk_start..i];
+                const STEMS: &[&str] = &["", "un", "do", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "icosa"];
+                if ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| chunk.strip_prefix(m).is_some_and(|r| STEMS.contains(&r))) {
+                    continue;
+                }
+            }
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(to, i));
+            last = i + from.len();
+        }
+        if !pieces.is_empty() {
+            pieces.push(Piece::Src(last..t.len()));
+            n = assemble(&n, &pieces);
+        }
+    }
+    n
+}
+
+/// `2-ethylhexoxy`, `octa-3,5,7-trienoxy`: 鎖の語幹 + oxy の縮約を `...yloxy` にする
+/// (`hexoxy` だけなら接頭語で読めるが、前に接頭語・ロカントがつくと母体として読む必要がある)。
+fn alkoxy_contraction(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    const STEMS: &[&str] = &[
+        "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec",
+        "nonadec", "icos", "eicos", "henicos", "docos", "tricos", "tetracos", "pentacos", "hexacos", "heptacos", "octacos", "nonacos",
+        "triacont", "hentriacont", "dotriacont", "tetratriacont", "hexatriacont", "ethen", "propen",
+    ];
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("oxy") {
+        let head = &lo[..i];
+        let stem_hit = STEMS.iter().any(|st| {
+            head.ends_with(st) && {
+                // 語幹の前は語の切れ目か接頭語 (`2-ethylhexoxy`, `(octoxy)`): 前の文字が英字なら
+                // `cyclohexoxy` などは除かない。`phenoxy` などの他の語は語幹が合わない
+                let k = head.len() - st.len();
+                k == 0
+                    || !lo.as_bytes()[k - 1].is_ascii_alphabetic()
+                    || head[..k].ends_with("yl")
+                    || head[..k].ends_with("cyclo")
+                    || (st.ends_with("en") && ["fluoro", "chloro", "bromo", "iodo"].iter().any(|h| head[..k].ends_with(h)))
+            }
+        });
+        // `octa-3,5,7-trienoxy`, `prop-2-ynoxy`
+        let unsat = (head.ends_with("en") || head.ends_with("yn")) && {
+            let h2 = head.trim_end_matches("en").trim_end_matches("yn");
+            let h2 = h2.trim_end_matches("di").trim_end_matches("tri").trim_end_matches("tetra");
+            h2.ends_with('-') && h2[..h2.len() - 1].ends_with(|c: char| c.is_ascii_digit())
+        };
+        // 後ろに語が続くとき (`2-ethylhexoxymethylsilane`) は書き換えない: 接頭語の縮約として読める
+        let closed = !lo[i + 3..].starts_with(|c: char| c.is_ascii_alphabetic());
+        if (stem_hit || unsat) && closed && i > last {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("yl", i));
+            last = i;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の索引の版 `(9CI)`, `(8CI)` を落とす。
+fn drop_cas_index(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut pieces = Vec::new();
+    let mut last = 0;
+    for ci in ["(9CI)", "(8CI)", "(7CI)", "(6CI)", "(5CI)"] {
+        if let Some(k) = t.find(ci) {
+            let start = if k > 0 && t.as_bytes()[k - 1] == b' ' { k - 1 } else { k };
+            if start >= last {
+                pieces.push(Piece::Src(last..start));
+                last = k + ci.len();
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 倒置を戻した後の CAS の形: 後ろに置いた `(3R,4R)-rel-` を前へ、`hydrochloride (1:2)` を
+/// `dihydrochloride` に、`...dimethylPropylamine` (頭の語) を `propan-1-amine` にする。
+fn cas_after_uninvert(mut n: Normalized) -> Normalized {
+    // `(3R,4R)-rel-3-methyl...` → `rel-(3R,4R)-3-methyl...`
+    {
+        let t = n.text.clone();
+        if t.starts_with('(') {
+            if let Some(c) = matching_close(&t) {
+                for q in ["-rel-", "-rac-"] {
+                    if t[c + 1..].starts_with(q) {
+                        let pieces = [Piece::Lit(&q[1..], 0), Piece::Src(0..c + 2), Piece::Src(c + 1 + q.len()..t.len())];
+                        n = assemble(&n, &pieces);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (salt, mult) in [(" hydrochloride (1:2)", "di"), (" hydrochloride (1:3)", "tri"), (" hydrobromide (1:2)", "di")] {
+        let t = n.text.clone();
+        if let Some(k) = t.find(salt) {
+            let word = &salt[1..salt.len() - 6];
+            let pieces = [Piece::Src(0..k + 1), Piece::Lit(mult, k + 1), Piece::Lit(word, k + 1), Piece::Src(k + salt.len()..t.len())];
+            n = assemble(&n, &pieces);
+        }
+    }
+    for (head, to) in [("Methylamine", "methanamine"), ("Ethylamine", "ethanamine"), ("Propylamine", "propan-1-amine"), ("Butylamine", "butan-1-amine")] {
+        let t = n.text.clone();
+        if let Some(k) = t.find(head) {
+            let end = k + head.len();
+            let closed = t[end..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric());
+            if k > 0 && closed {
+                n = assemble(&n, &[Piece::Src(0..k), Piece::Lit(to, k), Piece::Src(end..t.len())]);
+            }
+        }
+    }
+    n
+}
+
+/// `(trifluoromethyl)(4-methylphenyl) sulfone`: 括弧で並べた 2 つの基を語に分ける。
+fn paired_class_groups(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    const CLASS: &[&str] = &[" sulfone", " sulfoxide", " sulfide", " ether", " ketone", " selenide", " disulfide"];
+    let Some(cw) = CLASS.iter().find(|c| lo.ends_with(*c)) else { return n };
+    let w_end = t.len() - cw.len();
+    if !t.starts_with('(') || t[..w_end].contains(' ') {
+        return n;
+    }
+    let Some(c1) = matching_close(&t[..w_end]) else { return n };
+    if t.as_bytes().get(c1 + 1) != Some(&b'(') {
+        return n;
+    }
+    let Some(c2) = matching_close(&t[c1 + 1..w_end]).map(|k| k + c1 + 1) else { return n };
+    if c2 + 1 != w_end {
+        return n;
+    }
+    let pieces = [
+        Piece::Src(1..c1),
+        Piece::Lit(" ", c1),
+        Piece::Src(c1 + 2..c2),
+        Piece::Src(w_end..t.len()),
+    ];
+    assemble(&n, &pieces)
+}
+
+/// 慣用の句 (`ethylene glycol`, `molecular hydrogen`) を体系名にする。
+fn trivial_phrases(n: Normalized) -> Normalized {
+    const PHRASES: &[(&str, &str)] = &[
+        ("dodecaethylene glycol", "3,6,9,12,15,18,21,24,27,30,33-undecaoxapentatriacontane-1,35-diol"),
+        ("undecaethylene glycol", "3,6,9,12,15,18,21,24,27,30-decaoxadotriacontane-1,32-diol"),
+        ("decaethylene glycol", "3,6,9,12,15,18,21,24,27-nonaoxanonacosane-1,29-diol"),
+        ("nonaethylene glycol", "3,6,9,12,15,18,21,24-octaoxahexacosane-1,26-diol"),
+        ("octaethylene glycol", "3,6,9,12,15,18,21-heptaoxatricosane-1,23-diol"),
+        ("heptaethylene glycol", "3,6,9,12,15,18-hexaoxaicosane-1,20-diol"),
+        ("hexaethylene glycol", "3,6,9,12,15-pentaoxaheptadecane-1,17-diol"),
+        ("pentaethylene glycol", "3,6,9,12-tetraoxatetradecane-1,14-diol"),
+        ("tetraethylene glycol", "3,6,9-trioxaundecane-1,11-diol"),
+        ("triethylene glycol", "3,6-dioxaoctane-1,8-diol"),
+        ("glycerol", "propane-1,2,3-triol"),
+        ("diethylene glycol", "2,2'-oxydiethanol"),
+        ("ethylene glycol", "ethane-1,2-diol"),
+        ("hexapropylene glycol", "2-(2-{2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propoxy}propoxy)propan-1-ol"),
+        ("pentapropylene glycol", "2-(2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propoxy)propan-1-ol"),
+        ("tetrapropylene glycol", "2-{2-[2-(2-hydroxypropoxy)propoxy]propoxy}propan-1-ol"),
+        ("tripropylene glycol", "2-[2-(2-hydroxypropoxy)propoxy]propan-1-ol"),
+        ("dipropylene glycol", "2-(2-hydroxypropoxy)propan-1-ol"),
+        ("neopentyl glycol", "2,2-dimethylpropane-1,3-diol"),
+        ("propylene glycol", "propane-1,2-diol"),
+        // `glycol monobutyl ether`, `glycol diglycidyl ether`
+        ("glycol", "ethane-1,2-diol"),
+        ("chloroform", "trichloromethane"),
+        ("isobutanol", "2-methylpropan-1-ol"),
+        ("tert-butanol", "2-methylpropan-2-ol"),
+        ("propargyl alcohol", "prop-2-yn-1-ol"),
+        ("tiglic acid", "(2E)-2-methylbut-2-enoic acid"),
+        ("tiglic anhydride", "(2E)-2-methylbut-2-enoic anhydride"),
+        ("angelic acid", "(2Z)-2-methylbut-2-enoic acid"),
+        ("angelic anhydride", "(2Z)-2-methylbut-2-enoic anhydride"),
+        ("acetoin", "3-hydroxybutan-2-one"),
+        ("spermine", "N,N'-bis(3-aminopropyl)butane-1,4-diamine"),
+        ("spermidine", "N-(3-aminopropyl)butane-1,4-diamine"),
+        ("maleimide", "1H-pyrrole-2,5-dione"),
+        ("veratrole", "1,2-dimethoxybenzene"),
+        ("tetralin", "1,2,3,4-tetrahydronaphthalene"),
+        ("maleic anhydride", "furan-2,5-dione"),
+        ("citraconic anhydride", "3-methylfuran-2,5-dione"),
+        ("homophthalic anhydride", "1H-isochromene-1,3(4H)-dione"),
+        ("diglycolic anhydride", "1,4-dioxane-2,6-dione"),
+        ("lauric anhydride", "dodecanoic anhydride"),
+        ("myristic anhydride", "tetradecanoic anhydride"),
+        ("palmitic anhydride", "hexadecanoic anhydride"),
+        ("stearic anhydride", "octadecanoic anhydride"),
+        ("oleic anhydride", "(9Z)-octadec-9-enoic anhydride"),
+        ("palmitoleic anhydride", "(9Z)-hexadec-9-enoic anhydride"),
+        ("maleic acid", "(2Z)-but-2-enedioic acid"),
+        ("fumaric acid", "(2E)-but-2-enedioic acid"),
+        ("caffeic acid", "(2E)-3-(3,4-dihydroxyphenyl)prop-2-enoic acid"),
+        ("ferulic acid", "(2E)-3-(4-hydroxy-3-methoxyphenyl)prop-2-enoic acid"),
+        ("sinapic acid", "(2E)-3-(4-hydroxy-3,5-dimethoxyphenyl)prop-2-enoic acid"),
+        ("citric acid", "2-hydroxypropane-1,2,3-tricarboxylic acid"),
+        ("mellitic acid", "benzenehexacarboxylic acid"),
+        ("lauric acid", "dodecanoic acid"),
+        ("myristic acid", "tetradecanoic acid"),
+        ("palmitic acid", "hexadecanoic acid"),
+        ("stearic acid", "octadecanoic acid"),
+        ("oleic acid", "(9Z)-octadec-9-enoic acid"),
+        ("hexamethyldisilazane", "1,1,1-trimethyl-N-(trimethylsilyl)silanamine"),
+        ("dibenzo-p-dioxin", "dibenzo[b,e][1,4]dioxine"),
+        ("racemic-", "rac-"),
+        ("racemic ", "rac-"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut i = 0;
+    let mut last = 0;
+    while i < lo.len() {
+        let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
+        let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
+        // `1-((9Z)-octadec-9-enoyl)glycerol`: 括弧の後の glycerol は接頭語の付く母体 (O の位置)
+        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-"))));
+        if let Some((f, r)) = hit {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit(r, i));
+            i += f.len();
+            last = i;
+        } else {
+            i += 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `9,9'-spirobi[fluorene]` → `spiro[fluorene-9,9'-fluorene]`。
+/// von Baeyer / スピロ記述子のまわりの空白・ハイフンと区切りのコンマ:
+/// `bicyclo [3.1.0] hexane`, `bicyclo-[4,2,0]octane`, `spiro [4.5]decane` → `bicyclo[3.1.0]hexane`。
+/// コンマを点にするのは数字 3 つ (bicyclo) か 2 つ (spiro) のときだけ (上付きのコンマと区別)。
+fn vb_descriptor_spacing(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut cands: Vec<usize> = Vec::new();
+    for kw in ["cyclo", "spiro"] {
+        let mut s = 0;
+        while let Some(k) = lo[s..].find(kw) {
+            cands.push(s + k + kw.len());
+            s += k + kw.len();
+        }
+    }
+    cands.sort_unstable();
+    for e in cands {
+        let mut o = e;
+        if matches!(b.get(o), Some(b' ' | b'-')) {
+            o += 1;
+        }
+        let paren = b.get(o) == Some(&b'(');
+        if b.get(o) != Some(&b'[') && !paren {
+            continue;
+        }
+        let Some(c) = t[o..].find(if paren { ')' } else { ']' }).map(|x| x + o) else { continue };
+        let inner = &t[o + 1..c];
+        if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || x == b'.' || x == b',') {
+            continue;
+        }
+        // CAS の丸括弧 `spiro(3.4)octane` は点で区切った数字のときだけ
+        if paren && (!inner.contains('.') || !b.get(c + 1).is_some_and(|x| x.is_ascii_lowercase())) {
+            continue;
+        }
+        let parts: Vec<&str> = inner.split(',').collect();
+        let comma_dots = !inner.contains('.') && (parts.len() == 3 || (parts.len() == 2 && lo[..e].ends_with("spiro")));
+        let space_after = b.get(c + 1) == Some(&b' ') && b.get(c + 2).is_some_and(|x| x.is_ascii_lowercase());
+        if o == e && !comma_dots && !space_after && !paren {
+            continue;
+        }
+        let new_inner = if comma_dots { inner.replace(',', ".") } else { inner.to_string() };
+        let lit = format!("[{new_inner}]");
+        let rest = if space_after { c + 2 } else { c + 1 };
+        let pieces = vec![Piece::Src(0..e), Piece::Lit(&lit, o), Piece::Src(rest..t.len())];
+        return vb_descriptor_spacing(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 上付きのない古い von Baeyer・スピロの書き方: `tricyclo[6.2.1.0,2,6]`, `tricyclo[4.4.0.0(4,9)]` →
+/// `0^2,6`。`dispiro[2.1.2.4]` (1979 SP-2: 末端環・中の環の片側・末端環・もう片側) →
+/// `dispiro[2.1.2^5.4^3]`。
+fn vb_old_superscripts(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for kw in ["cyclo[", "spiro["] {
+        let mut s = 0;
+        while let Some(k) = lo[s..].find(kw) {
+            let o = s + k + kw.len() - 1;
+            s = o + 1;
+            let Some(c) = t[o..].find(']').map(|x| x + o) else { continue };
+            let inner = &t[o + 1..c];
+            if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || matches!(x, b'.' | b',' | b'(' | b')')) {
+                continue;
+            }
+            let parts: Vec<&str> = inner.split('.').collect();
+            let num = |x: &str| -> Option<u32> { (!x.is_empty() && x.bytes().all(|b| b.is_ascii_digit())).then(|| x.parse().ok()).flatten() };
+            let new_inner = if kw == "spiro[" {
+                if !lo[..o].ends_with("dispiro") || parts.len() != 4 {
+                    continue;
+                }
+                let Some(v) = parts.iter().map(|p| num(p)).collect::<Option<Vec<u32>>>() else { continue };
+                // PubChem の上付きを詰めた形 `dispiro[4.2.48.25]` (= 4.2.4^8.2^5) はそのまま
+                let compact = |p: &str, sup: u32| p.len() > sup.to_string().len() && p.ends_with(&sup.to_string());
+                if compact(parts[2], v[0] + v[1] + 2) && compact(parts[3], v[0] + 1) {
+                    continue;
+                }
+                format!("{}.{}.{}^{}.{}^{}", v[0], v[1], v[2], v[0] + v[1] + 2, v[3], v[0] + 1)
+            } else {
+                if parts.len() < 4 {
+                    continue;
+                }
+                let mut changed = false;
+                let mut out: Vec<String> = parts[..3].iter().map(|x| x.to_string()).collect();
+                for p in &parts[3..] {
+                    let q: Vec<&str> = p.split(',').collect();
+                    if q.len() == 3 && q.iter().all(|x| num(x).is_some()) {
+                        out.push(format!("{}^{},{}", q[0], q[1], q[2]));
+                        changed = true;
+                    } else if let Some((a, rest)) = p.split_once('(') {
+                        let Some(inside) = rest.strip_suffix(')') else { break };
+                        let r: Vec<&str> = inside.split(',').collect();
+                        if num(a).is_none() || r.len() != 2 || r.iter().any(|x| num(x).is_none()) {
+                            break;
+                        }
+                        out.push(format!("{a}^{},{}", r[0], r[1]));
+                        changed = true;
+                    } else {
+                        out.push(p.to_string());
+                    }
+                }
+                if !changed || out.len() != parts.len() {
+                    continue;
+                }
+                out.join(".")
+            };
+            let lit = format!("[{new_inner}]");
+            let pieces = vec![Piece::Src(0..o), Piece::Lit(&lit, o), Piece::Src(c + 1..t.len())];
+            return vb_old_superscripts(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 縮合名の角括弧のまわりの余分なハイフン: `[1,2,4]-triazolo-[3,4-b][1,3,4]-thiadiazole`
+/// → `[1,2,4]triazolo[3,4-b][1,3,4]thiadiazole`。`]-` は中身が数字とコンマだけで後ろが英小文字、
+/// `o-[` は中身が縮合記述子 (`3,4-b`, `b`) のとき。
+fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(1) {
+        if b[i] != b'-' {
+            continue;
+        }
+        if b[i - 1] == b']' && b[i + 1].is_ascii_lowercase() {
+            let Some(o) = t[..i - 1].rfind('[') else { continue };
+            let inner = &t[o + 1..i - 1];
+            if !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c == b',') && inner.contains(',') {
+                return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+            }
+        }
+        if b[i - 1] == b'o' && b[i + 1] == b'[' {
+            let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
+            let inner = &t[i + 2..c];
+            let letters = inner.rsplit('-').next().unwrap_or("");
+            let desc = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase());
+            if desc && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, b',' | b'-' | b'\'' | b':')) {
+                return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+            }
+        }
+    }
+    n
+}
+
+fn spirobi(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find("spirobi[") else { return n };
+    let b = t.as_bytes();
+    let mut depth = 0;
+    let mut j = None;
+    for (k, &c) in b.iter().enumerate().skip(i + 7) {
+        match c {
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    j = Some(k);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(j) = j else { return n };
+    // 前のロカント `9,9'-`
+    if i < 2 || b[i - 1] != b'-' {
+        return n;
+    }
+    let mut k = i - 1;
+    while k > 0 && (b[k - 1].is_ascii_alphanumeric() || matches!(b[k - 1], b',' | b'\'')) {
+        k -= 1;
+    }
+    let locs = &t[k..i - 1];
+    if !locs.contains(',') || !locs.contains('\'') || !locs.as_bytes()[0].is_ascii_digit() {
+        return n;
+    }
+    let x = &t[i + 8..j];
+    let lit = format!("spiro[{x}-{locs}-{x}]");
+    let pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(j + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置)。
+enum Piece<'a> {
+    Src(std::ops::Range<usize>),
+    Lit(&'a str, usize),
+}
+
+fn assemble(n: &Normalized, pieces: &[Piece]) -> Normalized {
+    let mut text = String::new();
+    let mut to_orig = Vec::new();
+    for p in pieces {
+        match p {
+            Piece::Src(r) => {
+                text.push_str(&n.text[r.clone()]);
+                to_orig.extend_from_slice(&n.to_orig[r.clone()]);
+            }
+            Piece::Lit(s, at) => {
+                text.push_str(s);
+                let o = n.to_orig[(*at).min(n.to_orig.len() - 1)];
+                to_orig.extend(std::iter::repeat_n(o, s.len()));
+            }
+        }
+    }
+    to_orig.push(*n.to_orig.last().unwrap_or(&0));
+    Normalized { text, to_orig }
+}
+
+/// 括弧の外の `sep` で分ける (バイト範囲)。
+fn split_top(t: &str, sep: &str) -> Vec<std::ops::Range<usize>> {
+    let b = t.as_bytes();
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut st = 0;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ => {}
+        }
+        // CAS の閉じていない置換基の部分 `bis(4-methyl-, dichloride` の後でも切る
+        if (depth == 0 || depth == 1 && i > 0 && b[i - 1] == b'-' && sep == ", ") && t[i..].starts_with(sep) {
+            depth = 0;
+            out.push(st..i);
+            i += sep.len();
+            st = i;
+            continue;
+        }
+        i += 1;
+    }
+    out.push(st..b.len());
+    out
+}
+
+/// `X acid` → `X-ate` の語尾 (ic → ate, ous → ite)。戻り値は (残す範囲, 付ける語尾)。
+fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<usize>, &'static str)> {
+    let h = &t[r.clone()];
+    // アミノ酸 `glycine` → glycinate, `tryptophan` → tryptophanate
+    if !h.contains(' ') {
+        let h = h.to_ascii_lowercase();
+        for row in AA {
+            if h.ends_with(&format!("{}e", row.0)) && row.0.ends_with("in") {
+                return Some((r.start..r.end - 1, "ate"));
+            }
+            if h.ends_with(row.0) && row.0 == "tryptophan" {
+                return Some((r.clone(), "ate"));
+            }
+        }
+    }
+    // `Phenol, 4-bromo-, sodium salt` → sodium 4-bromophenolate
+    if !h.contains(' ') && h.ends_with("ol") {
+        return Some((r, "ate"));
+    }
+    let stem = h.strip_suffix(" acid")?;
+    if stem.ends_with("ic") {
+        Some((r.start..r.start + stem.len() - 2, "ate"))
+    } else if stem.ends_with("ous") {
+        Some((r.start..r.start + stem.len() - 3, "ite"))
+    } else {
+        None
+    }
+}
+
+/// CAS の倒置名 `Decanal, 10-fluoro-`, `Pyridine, 3-fluoro-, 1-oxide`,
+/// `Benzoic acid, 4-methyl-, ethyl ester`, `X acid methyl ester` を普通の順に直す。
+/// 閉じていない ( で終わる置換基の部分 (`bis(4-chloro-`)。
+fn open_bracket(x: &str) -> bool {
+    let mut depth = 0i32;
+    for c in x.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    depth == 1 && x.ends_with('-')
+}
+
+/// CAS `Benzamide, 3,4-dimethoxy-N-(3-dimethylaminopropyl)thio-`: 置換基の最後の `thio-` はアミドの O を S に
+/// 業者の `Z-2-(benzoylamino)...prop-2-enoic acid`, `E-4-fluorostyryl`: 括弧のない E/Z の立体記号
+/// (語頭で、後ろが数字か小文字)。`Z-Ala` (ベンジルオキシカルボニル) は大文字が続くので除く。
+fn bare_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for i in 0..b.len().saturating_sub(2) {
+        if matches!(b[i], b'E' | b'Z') && b[i + 1] == b'-' && (i == 0 || matches!(b[i - 1], b' ' | b'(' | b'[')) && (b[i + 2].is_ascii_digit() || b[i + 2].is_ascii_lowercase()) {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("(", i));
+            pieces.push(Piece::Src(i..i + 1));
+            pieces.push(Piece::Lit(")", i + 1));
+            last = i + 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 置き換える (thiobenzamide)。`)thio-` と `-oxythio-` (`p-propoxythio-`) のときだけ。
+fn cas_thioamide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(", ") else { return n };
+    let head = &t[..k];
+    let hl = head.to_ascii_lowercase();
+    if !head.bytes().all(|c| c.is_ascii_alphanumeric()) {
+        return n;
+    }
+    let new_head: String = if hl == "benzamide" {
+        "benzenecarbothioamide".into()
+    } else if hl == "acetamide" {
+        "ethanethioamide".into()
+    } else if let Some(r) = hl.strip_suffix("carboxamide") {
+        format!("{r}carbothioamide")
+    } else if let Some(r) = hl.strip_suffix("anamide") {
+        format!("{r}anethioamide")
+    } else {
+        return n;
+    };
+    let rest = &t[k + 2..];
+    let end = rest.find(", ").unwrap_or(rest.len());
+    let subs = &rest[..end];
+    let Some(body) = subs.strip_suffix("thio-") else { return n };
+    if !(body.ends_with(')') || body.ends_with("oxy")) || body.contains(' ') {
+        return n;
+    }
+    let s0 = k + 2;
+    let pieces = vec![
+        Piece::Lit(&new_head, 0),
+        Piece::Src(k..s0 + body.len()),
+        Piece::Lit("-", s0 + body.len()),
+        Piece::Src(s0 + subs.len()..t.len()),
+    ];
+    assemble(&n, &pieces)
+}
+
+fn uninvert(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let parts = split_top(&t, ", ");
+    let mut pieces: Vec<Piece> = Vec::new();
+    if parts.len() >= 2 {
+        let head = parts[0].clone();
+        let mut rest = &parts[1..];
+        let mut subs: Option<std::ops::Range<usize>> = None;
+        // `Bis(2-butyl) ether, (+/-)-`: 旋光の記号だけの部分は置換基でなく立体
+        let rot = |x: &str| matches!(x, "(+)-" | "(-)-" | "(+/-)-" | "(+-)-" | "(+)/(-)-");
+        // (`Tyrosine, D-`: L/D だけの部分も立体)
+        let ld_only = |x: &str| matches!(x, "L-" | "D-" | "DL-");
+        if t[rest[0].clone()].ends_with('-') && !t[rest[0].clone()].contains(' ') && !rot(&t[rest[0].clone()]) && !stereo_block(&t[rest[0].clone()]) && !ld_only(&t[rest[0].clone()]) {
+            subs = Some(rest[0].clone());
+            rest = &rest[1..];
+        }
+        let mut stereo = Vec::new();
+        let mut esters = Vec::new();
+        let mut salts = Vec::new();
+        let mut mods = Vec::new();
+        for r in rest {
+            let x = &t[r.clone()];
+            if let Some(e) = x.strip_suffix(" ester") {
+                esters.push(r.start..r.start + e.len());
+            } else if let Some(c) = x.strip_suffix(" salt") {
+                salts.push(r.start..r.start + c.len());
+            } else if x.ends_with('-') && !x.contains(' ') {
+                stereo.push(r.clone());
+            } else {
+                mods.push(r.clone());
+            }
+        }
+        // `Ethanethiol, 2-propylamino-, hydrogen sulfate (ester)` = R-S-SO3H (S-sulfo)、
+        // `Ethanol, 2-...-, 1-(hydrogen sulfate)` = 2-...ethyl hydrogen sulfate
+        if let [m] = mods.as_slice() {
+            let x = &t[m.clone()];
+            let h = t[head.clone()].to_ascii_lowercase();
+            if matches!(x, "hydrogen sulfate (ester)" | "1-(hydrogen sulfate)" | "hydrogen sulfate") && stereo.is_empty() && esters.is_empty() && salts.is_empty() {
+                if h.ends_with("thiol") && !h.contains(' ') {
+                    pieces.push(Piece::Lit("S-sulfo-", head.start));
+                    if let Some(sb) = &subs {
+                        pieces.push(Piece::Src(sb.clone()));
+                    }
+                    pieces.push(Piece::Src(head.clone()));
+                    return assemble(&n, &pieces);
+                }
+                if h.ends_with("anol") && !h.contains(' ') {
+                    if let Some(sb) = &subs {
+                        pieces.push(Piece::Src(sb.start..sb.end - 1));
+                    }
+                    pieces.push(Piece::Src(head.start..head.end - 2));
+                    pieces.push(Piece::Lit("yl hydrogen sulfate", head.end));
+                    return assemble(&n, &pieces);
+                }
+            }
+        }
+        // `1-tetradecanol, hydrogen sulfate, sodium salt`, `1-Naphthalenol, dihydrogen phosphate, disodium salt`,
+        // `9-Octadecen-1-ol, hydrogen phosphate` (= ジエステル), `Cholestan-3-ol, dihydrogen phosphate`:
+        // アルコールの OH のエステル → `1-tetradecanyl hydrogen sulfate sodium salt`
+        if let [m] = mods.as_slice() {
+            let x = t[m.clone()].to_ascii_lowercase();
+            let h = t[head.clone()].to_ascii_lowercase();
+            let acid = match x.trim_end_matches(" (ester)").trim_end_matches(" ester") {
+                "hydrogen sulfate" => Some(("hydrogen sulfate", false)),
+                "dihydrogen phosphate" => Some(("dihydrogen phosphate", false)),
+                "hydrogen phosphate" => Some(("hydrogen phosphate", true)),
+                _ => None,
+            };
+            // 1 価の金属・アンモニウムの塩だけ (2 価は酸 2 つ)
+            let salt_ok = salts.len() <= 1
+                && salts.iter().all(|r| {
+                    let w = t[r.clone()].to_ascii_lowercase();
+                    let w = w.trim_start_matches("mono").trim_start_matches("di");
+                    matches!(w, "sodium" | "potassium" | "lithium" | "ammonium")
+                });
+            let yl_cut = if h == "phenol"
+                || !h.contains(' ') && h.bytes().all(|c| c.is_ascii_alphanumeric() || b"-,()'".contains(&c)) && (h.ends_with("anol") || h.ends_with("enol") && !h.ends_with("phenol") || h.ends_with("-ol") || h.ends_with("thalenol")) {
+                Some(head.end - 2)
+            } else {
+                None
+            };
+            if let (Some((aw, diester)), true, Some(cut), true) = (acid, salt_ok, yl_cut, stereo.is_empty() && esters.is_empty()) {
+                if x.starts_with("hydrogen sulfate") && h.ends_with("thiol") {
+                    return n;
+                }
+                if diester {
+                    pieces.push(Piece::Lit("bis(", head.start));
+                }
+                if let Some(sb) = &subs {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                }
+                pieces.push(Piece::Src(head.start..cut));
+                let tail = if diester { format!("yl) {aw}") } else { format!("yl {aw}") };
+                pieces.push(Piece::Lit(&tail, head.end));
+                let sw: String;
+                if let Some(r) = salts.first() {
+                    sw = format!(" {} salt", &t[r.clone()]);
+                    pieces.push(Piece::Lit(&sw, r.start));
+                    return assemble(&n, &pieces);
+                }
+                return assemble(&n, &pieces);
+            }
+        }
+        // `Phenol, 2,6-dichloro-, 1-acetate`, `Ethanol, 2-chloro-, 1-benzoate`, `Benzenemethanol, 4-chloro-, 1-acetate`:
+        // 位置付きの酸の陰イオン名はその OH のエステル → `2,6-dichlorophenyl acetate`
+        // `Ethanol, ...-, 3,4,5-trimethoxybenzoate, dihydrochloride`:
+        // 位置のない陰イオン名も (後ろの付加塩の語はそのまま残す)
+        let salt_word = |x: &str| matches!(x.to_ascii_lowercase().as_str(), "hydrochloride" | "monohydrochloride" | "dihydrochloride" | "hydrobromide" | "monohydrobromide");
+        let tail_salts = mods.iter().skip(1).all(|m| salt_word(&t[m.clone()]));
+        if let Some(m) = mods.first().filter(|_| tail_salts) {
+            let x = &t[m.clone()];
+            let h = t[head.clone()].to_ascii_lowercase();
+            // CAS `Ethanol, 2-...-, benzoate (ester)`, `..., methylcarbamate (ester)` も同じ (1 つの OH)
+            let bare = |r: &str| !r.starts_with("di") && !r.starts_with("bis") && !r.starts_with("tri") && !r.contains(' ')
+                // (`N-(7-chloro-4-quinolyl)anthranilate`: 酸の N の置換は可)
+                && (!r.starts_with(|c: char| c.is_ascii_uppercase()) || r.starts_with("N-") || r.starts_with("N,N-"))
+                // `2-acetate` は別の OH の位置。`3,4,5-trimethoxybenzoate` (複数のロカント + 置換基) は酸の側の置換
+                && (!r.starts_with(|c: char| c.is_ascii_digit()) || r.split_once('-').is_some_and(|(l, _)| l.contains(',')));
+            let (skip, acyl) = match x.strip_suffix(" (ester)") {
+                Some(r) if bare(r) => (0, Some(r)),
+                _ if x.starts_with("1-") => (2, x.strip_prefix("1-")),
+                // `Benzenepropanol, ...-, alpha-acetate`: α 位 (= 1 位) の OH
+                _ if x.starts_with("alpha-") && h.ends_with("anol") => (6, x.strip_prefix("alpha-")),
+                // phenol の `Phenol, 4-butyl-, acetate` は PubChem では多くが混合物 (フェノール + 酢酸) なので alkanol だけ
+                _ if bare(x) && h.ends_with("anol") && !salt_word(x) => (0, Some(x)),
+                // ただしカルバマート・炭酸エステル・置換された酸 (`methylcarbamate`, `2-chloroethylcarbonate`,
+                // `2,6-dimethylbenzoate`, `p-methoxybenzoate`) はエステル (PubChem)
+                _ if h == "phenol"
+                    && !x.contains(' ')
+                    && !x.starts_with("di")
+                    && !x.starts_with("bis")
+                    && !x.starts_with("tri")
+                    && !x.contains("carboxylate")
+                    && (x.ends_with("carbamate") || x.ends_with("carbonate") || x.contains('-'))
+                    && !salt_word(x) =>
+                {
+                    (0, Some(x))
+                }
+                _ => (2, None),
+            };
+            let acyl_ok = acyl.is_some_and(|r| r.ends_with("ate") && r.len() > 4 && r.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),-'".contains(&c)));
+            let yl: Option<(usize, &str)> = if h == "phenol" {
+                Some((0, "phenyl"))
+            } else if h == "benzenemethanol" || h == "benzyl alcohol" {
+                Some((0, "benzyl"))
+            } else if h.ends_with("anol") && h.bytes().all(|c| c.is_ascii_lowercase()) {
+                Some((h.len() - 4, "yl"))
+            } else {
+                None
+            };
+            if let (true, Some((keep, lit)), true, true) = (acyl_ok, yl, stereo.is_empty(), esters.is_empty() && salts.is_empty()) {
+                if let Some(sb) = &subs {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                }
+                if keep > 0 {
+                    pieces.push(Piece::Src(head.start..head.start + keep));
+                }
+                pieces.push(Piece::Lit(lit, head.end));
+                pieces.push(Piece::Lit(" ", m.start));
+                pieces.push(Piece::Src(m.start + skip..m.start + skip + acyl.map_or(0, str::len)));
+                for m2 in mods.iter().skip(1) {
+                    pieces.push(Piece::Lit(" ", m2.start));
+                    pieces.push(Piece::Src(m2.clone()));
+                }
+                return assemble(&n, &pieces);
+            }
+        }
+        // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
+        // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
+        if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
+            let h_is_alcohol = t[head.clone()].ends_with(" alcohol");
+            let deriv = |x: &str| -> Option<(usize, &'static str)> {
+                if x.contains(' ') {
+                    let r = x.strip_suffix(" ether")?;
+                    return (!r.is_empty() && !r.contains(' ')).then_some((r.len(), ""));
+                }
+                // `2,5-difluorobenzyl alcohol, n-pentyl`: アルキルの語だけなら ether
+                if h_is_alcohol && x.len() > 4 && x.ends_with("yl") && x.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') && !x.ends_with("oyl") && !x.ends_with("carbonyl") {
+                    return Some((x.len(), ""));
+                }
+                match x {
+                    "TMS" | "TMS derivative" => return Some((0, "trimethylsilyl")),
+                    "TBDMS" => return Some((0, "tert-butyldimethylsilyl")),
+                    _ => {}
+                }
+                let r = x.strip_suffix("ate")?;
+                (r.len() > 2 && r.chars().all(|c| c.is_ascii_alphanumeric() || "()-,'".contains(c))).then_some((r.len(), "yl"))
+            };
+            let ds: Vec<Option<(usize, &str)>> = mods.iter().map(|m| deriv(&t[m.clone()])).collect();
+            if ds.iter().all(|d| d.is_some()) {
+                let h = &t[head.clone()];
+                let hend = if h.ends_with(" alcohol") { head.end - 8 } else { head.end };
+                pieces.push(Piece::Src(head.start..hend));
+                for (m, d) in mods.iter().zip(&ds) {
+                    let (len, lit) = d.unwrap();
+                    pieces.push(Piece::Lit(" ", m.start));
+                    if len > 0 {
+                        pieces.push(Piece::Src(m.start..m.start + len));
+                    }
+                    if !lit.is_empty() {
+                        pieces.push(Piece::Lit(lit, m.start + len));
+                    }
+                }
+                pieces.push(Piece::Lit(" ether", head.end));
+                return assemble(&n, &pieces);
+            }
+        }
+        let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic())
+            && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x));
+        // `Benzylphenethylamine, N-methoxycarbonyl-`: 母体が置換基で始まるならハイフンを残す
+        // (methoxycarbonylbenzyl とつながらないように)
+        let head_is_prefixed = {
+            let h = t[head.clone()].to_ascii_lowercase();
+            ["benzyl", "phenethyl"].iter().any(|p| h.starts_with(p) && h.len() > p.len() + 7)
+                && t[subs.clone().unwrap_or(0..0)].trim_end_matches('-').ends_with(|c: char| c.is_ascii_lowercase())
+        };
+        // `Glycine, N-acetyl-, L-` → N-acetyl-L-glycine: アミノ酸の L/D は母体の直前
+        let is_ld = |r: &std::ops::Range<usize>| matches!(&t[r.clone()], "L-" | "D-" | "DL-");
+        let front = |pieces: &mut Vec<Piece>| {
+            for st in stereo.iter().filter(|r| !is_ld(r)) {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            let ld: Vec<_> = stereo.iter().filter(|r| is_ld(r)).collect();
+            if let Some(sb) = &subs {
+                if !ld.is_empty() {
+                    pieces.push(Piece::Src(sb.clone()));
+                } else if head_letter && !head_is_prefixed {
+                    pieces.push(Piece::Src(sb.start..sb.end - 1));
+                } else {
+                    pieces.push(Piece::Src(sb.clone()));
+                }
+            }
+            for st in ld {
+                pieces.push(Piece::Src(st.clone()));
+            }
+        };
+        if esters.is_empty() && !salts.is_empty() && acid_to_ate(&t, head.clone()).is_none() {
+            // 酸でない母体 `Octanamide, N-hydroxy-, potassium salt` → `N-hydroxyOctanamide potassium salt`
+            // (金属の塩は組み立ての後で最も酸性の H を除く)
+            front(&mut pieces);
+            pieces.push(Piece::Src(head.clone()));
+            for sl in &salts {
+                pieces.push(Piece::Lit(" ", sl.start));
+                pieces.push(Piece::Src(sl.start..sl.end + 5));
+            }
+            return assemble(&n, &pieces);
+        }
+        if !esters.is_empty() || !salts.is_empty() {
+            let Some((keep, ending)) = acid_to_ate(&t, head.clone()) else { return n };
+            for (i, e) in esters.iter().chain(salts.iter()).enumerate() {
+                if i > 0 {
+                    pieces.push(Piece::Lit(" ", e.start));
+                }
+                pieces.push(Piece::Src(e.clone()));
+            }
+            pieces.push(Piece::Lit(" ", head.start));
+            front(&mut pieces);
+            pieces.push(Piece::Src(keep.clone()));
+            pieces.push(Piece::Lit(ending, keep.end));
+        } else if let Some((sb, close_at)) = subs.clone().and_then(|sb| closed_mult(&t[sb.clone()]).map(|c| (sb.clone(), sb.start + c))) {
+            // `Piperazine, 1,1'-methylenebis(4-phenyl)-` → 1,1'-methylenebis(4-phenylpiperazine)
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            pieces.push(Piece::Src(sb.start..close_at));
+            pieces.push(Piece::Src(head.clone()));
+            pieces.push(Piece::Src(close_at..close_at + 1));
+        } else if let Some(sb) = subs.clone().filter(|sb| {
+            let x = &t[sb.clone()];
+            ["bis-", "tris-", "tetrakis-"].iter().any(|m| x.ends_with(m)) || open_bracket(x)
+        }) {
+            // CAS の乗法 `Benzene, 1,1'-methylenebis-` → 1,1'-methylenebis(benzene);
+            // `Benzamide, N,N'-(...)bis(4-chloro-` → ...bis(4-chlorobenzamide)
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            if open_bracket(&t[sb.clone()]) {
+                // 閉じる括弧は開いた括弧に合わせる (`6,6'-oxybis[2,3-diphenyl-`)
+                let x = &t[sb.clone()];
+                let mut depth = 0i32;
+                let mut close = ")";
+                for c in x.chars().rev() {
+                    match c {
+                        ')' | ']' | '}' => depth += 1,
+                        '(' | '[' | '{' if depth == 0 => {
+                            close = match c {
+                                '[' => "]",
+                                '{' => "}",
+                                _ => ")",
+                            };
+                            break;
+                        }
+                        '(' | '[' | '{' => depth -= 1,
+                        _ => {}
+                    }
+                }
+                // `bis[trimethyl-` + Silane → bis[trimethylsilane] (語の末尾のハイフンは落とす)
+                let xb = x.as_bytes();
+                let drop_hy = head_letter && xb.len() >= 2 && xb[xb.len() - 1] == b'-' && xb[xb.len() - 2].is_ascii_lowercase();
+                pieces.push(Piece::Src(sb.start..sb.end - usize::from(drop_hy)));
+                pieces.push(Piece::Src(head.clone()));
+                pieces.push(Piece::Lit(close, head.end));
+            } else {
+                pieces.push(Piece::Src(sb.start..sb.end - 1));
+                pieces.push(Piece::Lit("(", head.start));
+                pieces.push(Piece::Src(head.clone()));
+                pieces.push(Piece::Lit(")", head.end));
+            }
+        } else if matches!(
+            t[head.clone()].to_ascii_lowercase().as_str(),
+            "ether" | "ketone" | "sulfide" | "disulfide" | "sulfone" | "sulfoxide" | "peroxide" | "selenide"
+        ) && (subs.is_some() || !mods.is_empty())
+        {
+            // `Ether, bis(m-nitrobenzyl)-` → bis(m-nitrobenzyl) ether; `Ketone, methyl phenyl`
+            for st in &stereo {
+                pieces.push(Piece::Src(st.clone()));
+            }
+            if let Some(sb) = &subs {
+                pieces.push(Piece::Src(sb.start..sb.end - 1));
+                pieces.push(Piece::Lit(" ", sb.end));
+            }
+            for m in &mods {
+                pieces.push(Piece::Src(m.clone()));
+                pieces.push(Piece::Lit(" ", m.end));
+            }
+            pieces.push(Piece::Src(head.clone()));
+            return assemble(&n, &pieces);
+        } else if subs.is_some() || !stereo.is_empty() {
+            front(&mut pieces);
+            pieces.push(Piece::Src(head.clone()));
+        } else if !mods.is_empty()
+            && mods.iter().all(|m| {
+                // `Pyridine, 1-oxide`, `1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide`: 置換基なしで N-オキシドだけ
+                let x = t[m.clone()].to_ascii_lowercase();
+                x.split_once('-').is_some_and(|(l, w)| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || c == b',' || c == b'\'') && matches!(w, "oxide" | "dioxide" | "trioxide" | "tetraoxide"))
+            })
+        {
+            pieces.push(Piece::Src(head.clone()));
+        } else {
+            return n;
+        }
+        let hyd_mod = mods.len() == 1 && t[mods[0].clone()].ends_with("hydrazide");
+        for m in mods {
+            pieces.push(Piece::Lit(" ", m.start));
+            pieces.push(Piece::Src(m));
+        }
+        let out = assemble(&n, &pieces);
+        // `Glycine, N-methyl-, 2-(benzylidene)hydrazide`: 戻した名前をアミノ酸のヒドラジドに
+        if hyd_mod && !out.text.contains(", ") {
+            return uninvert(out);
+        }
+        return out;
+    }
+    // `5-ethylthiophene-2-carboxylic acid methyl ester`, `glycine ethyl ester hydrochloride`
+    let salt_tail = [" hydrochloride", " hydrobromide", " monohydrochloride", " dihydrochloride", " tosylate", " p-toluenesulfonate", " trifluoroacetate"]
+        .iter()
+        .find(|s| t.ends_with(*s))
+        .copied()
+        .unwrap_or("");
+    let body_end = t.len() - salt_tail.len();
+    // `4-(...)butyric acid sodium salt` → sodium 4-(...)butyrate
+    for cat in ["sodium", "potassium", "lithium", "disodium", "dipotassium", "calcium", "magnesium", "ammonium"] {
+        let tail = format!(" {cat} salt");
+        if let Some(body) = t.strip_suffix(tail.as_str()) {
+            if body.ends_with(" acid") && !body[..body.len() - 5].contains(' ') {
+                if let Some((keep, ending)) = acid_to_ate(&t, 0..body.len()) {
+                    let cat_r = body.len() + 1..body.len() + 1 + cat.len();
+                    pieces.push(Piece::Src(cat_r));
+                    pieces.push(Piece::Lit(" ", 0));
+                    pieces.push(Piece::Src(keep.clone()));
+                    pieces.push(Piece::Lit(ending, keep.end));
+                    return assemble(&n, &pieces);
+                }
+            }
+        }
+    }
+    if t[..body_end].ends_with(" ester") {
+        let ester_end = body_end - 6;
+        let head = t.rfind(" acid ").map(|k| 0..k + 5).or_else(|| t.find(' ').map(|k| 0..k));
+        if let Some(head) = head.filter(|h| h.end < ester_end) {
+            let est = head.end + 1..ester_end;
+            if let Some((keep, ending)) = acid_to_ate(&t, head) {
+                pieces.push(Piece::Src(est));
+                pieces.push(Piece::Lit(" ", 0));
+                pieces.push(Piece::Src(keep.clone()));
+                pieces.push(Piece::Lit(ending, keep.end));
+                pieces.push(Piece::Src(body_end..t.len()));
+                return assemble(&n, &pieces);
+            }
+        }
+    }
+    // `thiophene-2-carboxylic acid (2-p-tolyl-ethyl)-amide`, `benzoic acid cyclopropylamide`,
+    // `propane-2-sulfonic acid phenylamide`: N 置換アミドに直す
+    // `benzoic acid [benzylidene]-hydrazide`, `acetic acid 2-phenylhydrazide`: N'-置換ヒドラジド
+    let hyd = t[..body_end].ends_with("hydrazide");
+    if t[..body_end].ends_with("amide") || hyd {
+        // `N-methylglycine 2-(benzylidene)hydrazide` → 1-(N-methylglycyl)-2-(benzylidene)hydrazine
+        // (glycine の N と hydrazide の N を分けるためアシルにする)
+        let aa = if hyd && !t[..body_end].contains(" acid ") {
+            t.find(' ').filter(|&k| {
+                let w = t[..k].to_ascii_lowercase();
+                k < body_end && !t[k + 1..body_end].contains(' ') && ["glycine", "alanine", "valine", "leucine", "proline", "serine", "sarcosine"].iter().any(|a| w.ends_with(a))
+            })
+        } else {
+            None
+        };
+        if let Some(k) = aa {
+            let mut r0 = k + 1;
+            if t[r0..].starts_with("2-") || t[r0..].starts_with("N'-") {
+                r0 = t[r0..].find('-').map_or(r0, |x| r0 + x + 1);
+            }
+            let mut r1 = body_end - 9;
+            if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
+                r1 -= 1;
+            }
+            // 先頭の立体記述子 `(Z)-` は前に残す
+            let mut lead = 0;
+            if t.starts_with('(') {
+                if let Some(c) = t.find(")-") {
+                    if t[1..c].chars().all(|ch| ch.is_ascii_digit() || "RSEZrs,'* ".contains(ch)) {
+                        lead = c + 2;
+                    }
+                }
+            }
+            pieces.push(Piece::Src(0..lead));
+            pieces.push(Piece::Lit("1-(", lead));
+            pieces.push(Piece::Src(lead..k - 3));
+            pieces.push(Piece::Lit("yl)", k - 3));
+            if r1 > r0 {
+                pieces.push(Piece::Lit("-2-(", r0));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit(")", r1));
+            }
+            pieces.push(Piece::Lit("hydrazine", body_end));
+            pieces.push(Piece::Src(body_end..t.len()));
+            return assemble(&n, &pieces);
+        }
+        // `biphenyl-4-sulfonic acid-(4-hydroxybutyl)-methyl-amide`: acid の後の空白がハイフン
+        if let Some(k) = t[..body_end].rfind(" acid ").or_else(|| t[..body_end].rfind(" acid-").filter(|&k| !hyd && t[k + 6..body_end].contains(|c: char| c.is_ascii_lowercase()))) {
+            let stem = &t[..k];
+            let lo = stem.to_ascii_lowercase();
+            let (cut, ending) = if lo.ends_with("carboxylic") {
+                if hyd { (k - 6, "ohydrazide") } else { (k - 4, "amide") }
+            } else if lo.ends_with("sulfonic") {
+                (k - 2, if hyd { "ohydrazide" } else { "amide" })
+            } else if lo.ends_with("oic") && !lo.ends_with("carbamic") {
+                (k - 3, if hyd { "ohydrazide" } else { "amide" })
+            } else if lo.ends_with("ic") && !lo.ends_with("carbamic") && !lo.ends_with("sulfamic") && !lo.ends_with("carbonic") {
+                (k - 2, if hyd { "ohydrazide" } else { "amide" })
+            } else {
+                return n;
+            };
+            let mut r0 = k + 6;
+            if hyd && t[r0..].starts_with("2-") {
+                r0 += 2;
+            }
+            // `acetic acid N'-(3-chloro-2-methylphenyl)hydrazide`: N' は書き足すので落とす
+            if hyd && t[r0..].starts_with("N'-") {
+                r0 += 3;
+            }
+            let mut r1 = body_end - if hyd { 9 } else { 5 };
+            if r1 > r0 && t.as_bytes()[r1 - 1] == b'-' {
+                r1 -= 1;
+            }
+            let r = &t[r0..r1.max(r0)];
+            if r.contains(' ') {
+                return n;
+            }
+            // 先頭の立体記述子 `(2S,5R)-` の後に N-置換基を置く
+            let mut lead = 0;
+            if t.starts_with('(') {
+                if let Some(c) = t.find(")-") {
+                    let inner = &t[1..c];
+                    if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "RSEZrsac,'* ".contains(ch)) {
+                        lead = c + 2;
+                    }
+                }
+            }
+            pieces.push(Piece::Src(0..lead));
+            // `acid (2-hydroxy-ethyl)-methyl-amide`, `acid isobutyl-[2-(...)ethyl]-amide`: 置換基 2 つ (N,N)
+            let parts = amide_n_parts(r);
+            if !hyd && parts.len() == 2 {
+                for (a, b) in &parts {
+                    let x = &r[*a..*b];
+                    let wrapped = matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1);
+                    pieces.push(Piece::Lit("N-", lead));
+                    if !wrapped {
+                        pieces.push(Piece::Lit("(", lead));
+                    }
+                    pieces.push(Piece::Src(r0 + a..r0 + b));
+                    if !wrapped {
+                        pieces.push(Piece::Lit(")", lead));
+                    }
+                    pieces.push(Piece::Lit("-", lead));
+                }
+            } else if !hyd && (r.starts_with("di") && !r.starts_with("diphenylmethyl") || r.starts_with("bis")) && !r[2..].contains('-') {
+                // `acid dimethylamide`, `acid diethyl-amide` = N,N-
+                pieces.push(Piece::Lit("N,N-", lead));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
+            } else if hyd && ["N-", "N'-", "N,N-", "N',N'-", "N,N'-"].iter().any(|x| r.starts_with(x)) {
+                // `quinoxaline-6-carboxylic acid N-methylhydrazide`: 自分のロカントを持つ
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
+            } else if hyd && (r.contains("-N'-") || r.contains("-N-")) {
+                // `benzoic acid N'-acetyl-N'-isopropyl-hydrazide`: 置換基の並びにロカントがある
+                pieces.push(Piece::Lit("N'-", lead));
+                pieces.push(Piece::Src(r0..r1));
+                pieces.push(Piece::Lit("-", lead));
+            } else if !r.is_empty() {
+                let wrapped = matches!(r.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(r) == Some(r.len() - 1);
+                pieces.push(Piece::Lit(if hyd { "N'-" } else { "N-" }, lead));
+                if !wrapped {
+                    pieces.push(Piece::Lit("(", lead));
+                }
+                pieces.push(Piece::Src(r0..r1));
+                if !wrapped {
+                    pieces.push(Piece::Lit(")", lead));
+                }
+                pieces.push(Piece::Lit("-", lead));
+            }
+            pieces.push(Piece::Src(lead..cut));
+            pieces.push(Piece::Lit(ending, cut));
+            pieces.push(Piece::Src(body_end..t.len()));
+            return assemble(&n, &pieces);
+        }
+    }
+    n
+}
+
+/// アミドの語の N 置換基 `(2-hydroxy-ethyl)-methyl` を最上位の `-` で分ける。
+/// 分けた各部分は括弧で包まれているか、数字を含まない `...yl` であること。
+fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
+    let b = r.as_bytes();
+    let mut depth = 0i32;
+    let mut cuts = vec![];
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i + 1 < b.len() && (b[i + 1].is_ascii_lowercase() || matches!(b[i + 1], b'(' | b'[')) => cuts.push(i),
+            _ => {}
+        }
+    }
+    let mut parts = vec![];
+    let mut last = 0;
+    for c in cuts.into_iter().chain(std::iter::once(b.len())) {
+        parts.push((last, c));
+        last = c + 1;
+    }
+    let ok = |&(a, e): &(usize, usize)| {
+        let x = &r[a..e];
+        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || x.ends_with("yl") && !x.contains(|c: char| c.is_ascii_digit() || c == '-'))
+    };
+    if parts.len() >= 2 && parts.iter().all(ok) {
+        parts
+    } else {
+        vec![]
+    }
+}
+
+/// 先頭の括弧に対応する閉じ括弧の位置。
+fn matching_close(x: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in x.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// o-, m-, p- のロカント (ベンゼン環の 2, 3, 4 位) を数字にする。
+/// `[2,3']bipyridinyl` (ロカントだけを括弧に入れた環集合) → `2,3'-bipyridinyl`。
+fn bracket_assembly_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'[' || b[i] == b'(' || b[i] == b'{' {
+            let close = match b[i] {
+                b'[' => ']',
+                b'{' => '}',
+                _ => ')',
+            };
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',' || b[j] == b'\'') {
+                j += 1;
+            }
+            // `[2,2'-bipyridine]-4,4'-diol`, `[1,4'-bipiperidine]-1'-yl`, `(1,1'-Biphenyl)-4-yl`: 環集合の名前を囲む括弧を外す
+            if j > i + 1 && j + 3 < b.len() && b[j] == b'-' && t[i + 1..j].contains(',') && (lc[j + 1..].starts_with("bi") || lc[j + 1..].starts_with("ter")) {
+                if let Some(k) = t[j..].find(close).map(|k| j + k) {
+                    let inner = &t[j + 1..k];
+                    let after = t[k + 1..].chars().next();
+                    // `(1,4'-bipiperidin-1'-yl)` は置換基の括弧なので外さない
+                    let plain = close != ')' || !inner.contains('-');
+                    // `[1,1'-Biphenyl]2-yl`: 閉じ括弧の直後のロカントの前にハイフンを入れる
+                    let digit_after = close != ')' && after.is_some_and(|c| c.is_ascii_digit());
+                    if plain && !inner.contains(['[', '(', ' ']) && (matches!(after, None | Some('-' | ' ' | ',' | ')')) || digit_after) {
+                        pieces.push(Piece::Src(last..i));
+                        // `dimethoxy[1,1'-biphenyl]` → dimethoxy-1,1'-biphenyl
+                        // (倍数 `Di[1,1'-biphenyl]-2-yl` の後には入れない)
+                        let word = lc[..i].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
+                        let mult = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].contains(&word);
+                        if i > 0 && b[i - 1].is_ascii_alphabetic() && !mult {
+                            pieces.push(Piece::Lit("-", i));
+                        }
+                        pieces.push(Piece::Src(i + 1..k));
+                        if digit_after {
+                            pieces.push(Piece::Lit("-", k));
+                        }
+                        last = k + 1;
+                        i = k + 1;
+                        continue;
+                    }
+                }
+            }
+            // `[2,3']bipyridinyl`, `(1,1')binaphthalenyl`
+            if j > i + 1 && j + 2 < b.len() && b[j] == close as u8 && &lc[j + 1..j + 3] == "bi" && t[i + 1..j].contains(',') {
+                pieces.push(Piece::Src(last..i));
+                pieces.push(Piece::Src(i + 1..j));
+                pieces.push(Piece::Lit("-", j));
+                last = j + 1;
+                i = j + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// `2,2'-bithiophene-5,5'-diyldimethanol`: 乗法命名の結合子になる環集合を括弧で囲む
+/// (`[2,2'-bithiophene]-5,5'-diyl`)。
+fn bracket_assembly_diyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (k, _) in lo.match_indices("'-bi") {
+        // 前のロカント `2,2` の始まり
+        let mut s = k;
+        while s > 0 && (b[s - 1].is_ascii_digit() || b[s - 1] == b',' || b[s - 1] == b'\'') {
+            s -= 1;
+        }
+        if s == k || s < last || !(s == 0 || matches!(b[s - 1], b'(' | b'[' | b' ')) || !lo[s..k].contains(',') {
+            continue;
+        }
+        // 環集合の名前の終わり (`-` + ロカント + `-diyl`/`-triyl`)
+        let name_start = k + 2;
+        let Some(dash) = lo[name_start..].find('-').map(|d| d + name_start) else { continue };
+        let mut q = dash + 1;
+        while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',' || b[q] == b'\'') {
+            q += 1;
+        }
+        if q == dash + 1 || !(lo[q..].starts_with("-diyl") || lo[q..].starts_with("-triyl") || lo[q..].starts_with("-tetrayl")) {
+            continue;
+        }
+        if lo[name_start..dash].contains(['(', '[', ' ']) {
+            continue;
+        }
+        // biphenyl は保持名の環: `1,1'-biphenyl-4,4'-diylbis(oxy)` → biphenyl-4,4'-diylbis(oxy)
+        if &lo[name_start..dash] == "biphenyl" {
+            if &lo[s..k] == "1,1" {
+                pieces.push(Piece::Src(last..s));
+                last = name_start;
+            }
+            continue;
+        }
+        pieces.push(Piece::Src(last..s));
+        pieces.push(Piece::Lit("[", s));
+        pieces.push(Piece::Src(s..dash));
+        pieces.push(Piece::Lit("]", dash));
+        last = dash;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 置換基の付いた phenylene `(2-methyl-1,4-phenylene)bis(...)`, `2,3,5,6-tetramethyl-1,4-phenylenediboronic acid`:
+/// `benzene-1,4-diyl` にする (phenylene は置換基を持たない二価の基としてしか読まないので)。
+/// 括弧に入っていなければ括弧で囲む。
+fn substituted_phenylene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("phenylene") {
+        let k = from + off;
+        from = k + "phenylene".len();
+        if lo[from..].starts_with("di") && lo[from..].starts_with("diyl") {
+            continue;
+        }
+        // 直前の `1,4-`
+        if k < 5 || b[k - 1] != b'-' {
+            continue;
+        }
+        let ls = t[..k - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |x| x + 1);
+        let locs = &t[ls..k - 1];
+        if locs.split(',').count() != 2 || locs.split(',').any(|x| x.is_empty()) || ls < 2 || b[ls - 1] != b'-' {
+            continue;
+        }
+        // 直前は置換基の接頭語 (`2-methyl-`, `2,5-dichloro-`, `tetramethyl-`)。`imino-p-phenyleneimino`,
+        // `tetramethylenedi-p-phenylene` のような連結の語は除く
+        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl"];
+        let w0 = lo[..ls - 1].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |x| x + 1);
+        let chunk = &lo[w0..ls - 1];
+        let chunk = ["di", "tri", "tetra", "bis"].iter().find_map(|m| chunk.strip_prefix(m)).unwrap_or(chunk);
+        if !SUBS.contains(&chunk) {
+            continue;
+        }
+        // 置換基の始まり: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut st = 0;
+        for x in (0..ls).rev() {
+            match b[x] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    st = x + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b',' if depth == 0 && b[x] == b' ' => {
+                    st = x + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let e = from;
+        let closed = st > 0 && matches!(b[st - 1], b'(' | b'[' | b'{') && matches!(b.get(e), Some(b')' | b']' | b'}'));
+        let follows_word = b.get(e).is_some_and(|c| c.is_ascii_alphabetic());
+        let body = format!("{}benzene-{locs}-diyl", &t[st..ls - 1]);
+        let lit = if !closed && follows_word { format!("({body})") } else { body };
+        let pieces = [Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())];
+        return substituted_phenylene(assemble(&n, &pieces));
+    }
+    n
+}
+
+fn omp_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 0..b.len().saturating_sub(2) {
+        let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
+        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) {
+            pieces.push(Piece::Src(last..i));
+            // `p-phenylene` は二価: 1,4-phenylene
+            let phenylene = t[i + 2..].to_ascii_lowercase().starts_with("phenylene");
+            pieces.push(Piece::Lit(
+                match (b[i], phenylene) {
+                    (b'o', false) => "2",
+                    (b'm', false) => "3",
+                    (_, false) => "4",
+                    (b'o', true) => "1,2",
+                    (b'm', true) => "1,3",
+                    (_, true) => "1,4",
+                },
+                i,
+            ));
+            last = i + 1;
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
+const AA: &[(&str, &str, &str)] = &[
+    ("allylglycin", "2S", "2R"),
+    ("glycin", "", ""),
+    ("sarcosin", "", ""),
+    ("phenylalanin", "S", "R"),
+    ("isoleucin", "2S,3S", "2R,3R"),
+    ("norleucin", "2S", "2R"),
+    ("leucin", "2S", "2R"),
+    ("norvalin", "2S", "2R"),
+    ("valin", "2S", "2R"),
+    ("alanin", "2S", "2R"),
+    ("homoserin", "2S", "2R"),
+    ("serin", "2S", "2R"),
+    ("threonin", "2S,3R", "2R,3S"),
+    ("methionin", "2S", "2R"),
+    ("homocystein", "2S", "2R"),
+    ("cystein", "2R", "2S"),
+    ("tyrosin", "S", "R"),
+    ("tryptophan", "S", "R"),
+    ("histidin", "S", "R"),
+    ("prolin", "2S", "2R"),
+    ("lysin", "2S", "2R"),
+    ("ornithin", "2S", "2R"),
+    ("arginin", "2S", "2R"),
+    ("asparagin", "2S", "2R"),
+    ("glutamin", "2S", "2R"),
+    ("citrullin", "2S", "2R"),
+    ("aspart", "2S", "2R"),
+    ("glutam", "2S", "2R"),
+];
+
+/// `n-butyl` (直鎖の n), `t-butyl`/`s-butyl`/`i-propyl` の略記と、倍数の後のハイフン
+/// (`di-tert-butyl`, `di-n-octyl`) を直す。
+fn alkyl_style_prefixes(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    // `2-n-Butyl`, `N-t-Butyl`: 判定は小文字で
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let boundary = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',' | b';');
+    for i in 0..b.len() {
+        if !boundary(i) {
+            continue;
+        }
+        let r = &lo[i..];
+        if r.len() > 1 && b[i].is_ascii_uppercase() && b[i + 1] == b'-' {
+            // `N-methyl` の N はロカント
+            continue;
+        }
+        // 直鎖の n-
+        // (アルキルの語幹 + yl/ane/oxy/ene/anol... のときだけ: `n-pentadecafluorooctanoyl` の n は N)
+        const STEMS: &[&str] = &[
+            "nonadec", "octadec", "heptadec", "hexadec", "pentadec", "tetradec", "tridec", "dodec", "undec", "eicos", "icos", "meth", "eth", "prop", "but",
+            "pent", "hex", "hept", "oct", "non", "dec", "amyl",
+        ];
+        let alkyl = r.strip_prefix("n-").and_then(|x| STEMS.iter().find_map(|s| x.strip_prefix(s))).is_some_and(|x| {
+            x.is_empty() || ["yl", "an", "oxy", "en", "yn", "oate", "oic", "oyl", "al", "yr"].iter().any(|e| x.starts_with(e)) || r.starts_with("n-amyl")
+        });
+        // CAS の置換基の並び `Sarcosine, n-propargyloxycarbonyl-`, `Glutamine, n-hydroxy-`, `Aniline, n-isobutyl-`:
+        // アルキルでない語の前の n- は小文字にされた N-
+        if !alkyl && r.starts_with("n-") && r.as_bytes().get(2).is_some_and(|c| c.is_ascii_lowercase()) && i >= 1 && matches!(b[i - 1], b' ' | b'-') && lo.contains(", ") {
+            let w: String = r[2..].chars().take_while(|c| c.is_ascii_lowercase() || *c == '-').collect();
+            if w.contains('-') || w.ends_with("yl") || w.ends_with("oxy") || w.ends_with("o") {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
+            }
+        }
+        if alkyl {
+            // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-
+            if r[2..].starts_with("meth") || r[2..].starts_with("eth") {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
+            }
+            // `N-ethyl-n-propoxycarbonyl`: 前が接頭語なら、外すとつながって入れ子に読める
+            // (`ethylpropoxycarbonyl`)。括弧で区切る
+            if i >= 2 && b[i - 1] == b'-' && b[i - 2].is_ascii_alphabetic() {
+                let mut e = i + 2;
+                while e < b.len() && b[e].is_ascii_alphabetic() {
+                    e += 1;
+                }
+                // 後ろにまだ接頭語が続くときだけ (`1-methyl-n-butylamine` は 1-methylbutyl)
+                if matches!(b.get(e), Some(b'-' | b',')) {
+                    return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("(", i), Piece::Src(i + 2..e), Piece::Lit(")", e), Piece::Src(e..b.len())]));                }
+            }
+            return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 2..b.len())]));
+        }
+        for (from, to) in [("t-but", "tert-but"), ("t-amyl", "tert-pentyl"), ("t-pent", "tert-pent"), ("s-but", "sec-but"), ("i-prop", "isoprop"), ("i-but", "isobut")] {
+            if r.starts_with(from) {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i), Piece::Src(i + from.len()..b.len())]));
+            }
+        }
+        // 倍数の後のハイフン `di-tert-butyl`, `tri-isopropyl`
+        for m in ["di-", "tri-", "tetra-", "penta-", "hexa-"] {
+            let rest = &r[m.len().min(r.len())..];
+            if r.starts_with(m) && rest.starts_with(|c: char| c.is_ascii_lowercase()) && !rest.starts_with("yl") && rest.as_bytes().get(1) != Some(&b'-') {
+                let k = i + m.len() - 1;
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 1..b.len())]));
+            }
+        }
+    }
+    n
+}
+
+/// CAS の `2,5'-bi-1H-benzimidazole` → `1H,1'H-2,5'-bibenzimidazole` (環集合の指示水素は前に)。
+fn bi_indicated_h(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    // `3,3'-bi(1H-1,2,4-triazole)`, `3,3'-bi(1H-pyrazole)` も (括弧は外す)
+    // `5,5'-Bi-1H-pyrazole`, `5,5'-bi[1H-pyrazole]` も
+    let lc = t.to_ascii_lowercase();
+    let next_bi = |from: usize| -> Option<usize> { ["-bi-", "-bi(", "-bi["].iter().filter_map(|pat| lc[from..].find(pat).map(|x| x + from)).min() };
+    while let Some(i) = next_bi(from) {
+        from = i + 1;
+        let paren = matches!(b[i + 3], b'(' | b'[');
+        let j = i + 4;
+        let mut d = j;
+        while d < b.len() && b[d].is_ascii_digit() {
+            d += 1;
+        }
+        // `2,2'-Bi-pyridine`: ハイフンだけ外す
+        if d == j && !paren && b.get(j).is_some_and(|c| c.is_ascii_lowercase()) && t[..i].ends_with(|c: char| c.is_ascii_digit() || c == '\'') {
+            let pieces = [Piece::Src(0..i + 3), Piece::Src(j..b.len())];
+            return bi_indicated_h(assemble(&n, &pieces));
+        }
+        // `1H-1,2,4-triazole`: 指示水素の後に元素のロカント
+        let mut e = d + 2;
+        while e < b.len() && (b[e].is_ascii_digit() || b[e] == b',') {
+            e += 1;
+        }
+        let loc_ring = e > d + 2 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(|c| c.is_ascii_lowercase());
+        if d == j || !t[d..].starts_with("H-") || !(b.get(d + 2).is_some_and(|c| c.is_ascii_lowercase()) || loc_ring) {
+            continue;
+        }
+        let close = if paren {
+            let Some(c) = (d + 2..b.len()).find(|&x| matches!(b[x], b'(' | b')' | b'[' | b']' | b' ')) else { continue };
+            let want = if b[i + 3] == b'[' { b']' } else { b')' };
+            if b[c] != want || b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic()) {
+                continue;
+            }
+            Some(c)
+        } else {
+            None
+        };
+        let mut k = i;
+        while k > 0 && (b[k - 1].is_ascii_digit() || b[k - 1] == b',' || b[k - 1] == b'\'') {
+            k -= 1;
+        }
+        if k == i || !t[k..i].contains('\'') {
+            continue;
+        }
+        let h = &t[j..d];
+        // `[2,2'-bi-1H-indene]-1,1'-dione`, `1-phenyl[3,4'-bi-1H-pyrazol]-5-amine`: 母体の括弧の外に出す
+        let k = if k > 0 && b[k - 1] == b'[' { k - 1 } else { k };
+        let glue = if k > 0 && b[k] == b'[' && (b[k - 1].is_ascii_alphabetic() || b[k - 1] == b')') { "-" } else { "" };
+        let lit = format!("{glue}{h}H,{h}'H-");
+        let mut pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3)];
+        if loc_ring {
+            pieces.push(Piece::Lit("-", i + 3));
+        }
+        match close {
+            Some(c) => {
+                pieces.push(Piece::Src(d + 2..c));
+                pieces.push(Piece::Src(c + 1..b.len()));
+            }
+            None => pieces.push(Piece::Src(d + 2..b.len())),
+        }
+        return bi_indicated_h(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// CAS の重水素 `phenyl-2,3,4,5,6-d5`, `Propane-1,1,3,3-d4`, `methyl-d3`
+/// → `(2,3,4,5,6-2H5)phenyl`, `(1,1,3,3-2H4)Propane`, `(2H3)methyl`。
+fn cas_deuterium(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if b[i] != b'd' || b[i - 1] != b'-' {
+            continue;
+        }
+        let mut e = i + 1;
+        while e < b.len() && b[e].is_ascii_digit() {
+            e += 1;
+        }
+        if e == i + 1 || !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ')) {
+            continue;
+        }
+        let count = &t[i + 1..e];
+        let j = i - 1;
+        let mut k = j;
+        while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'\'')) {
+            k -= 1;
+        }
+        let (locs, word_end) = if k < j && k > 0 && b[k - 1] == b'-' { (&t[k..j], k - 1) } else { ("", j) };
+        let mut ws = word_end;
+        while ws > 0 && b[ws - 1].is_ascii_alphabetic() {
+            ws -= 1;
+        }
+        if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-') {
+            continue;
+        }
+        if !locs.is_empty() && locs.split(',').count() != count.parse::<usize>().unwrap_or(0) {
+            continue;
+        }
+        let lit = if locs.is_empty() { format!("(2H{count})") } else { format!("({locs}-2H{count})") };
+        let pieces = [Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(ws..word_end), Piece::Src(e..b.len())];
+        return cas_deuterium(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// PubChem の `2,5-dithia-hexane`, `3-oxa-bicyclo[3.1.0]hexane`: a 接頭語と骨格の間のハイフンを外す。
+fn a_prefix_hyphen(n: Normalized) -> Normalized {
+    const A: &[&str] = &["oxa-", "thia-", "aza-", "sila-", "phospha-", "selena-", "bora-", "germa-", "stanna-"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for i in 1..b.len() {
+        let Some(a) = A.iter().find(|a| lo[i..].starts_with(*a)) else { continue };
+        let h = i + a.len() - 1;
+        // 前はロカントのハイフンか倍数 (`di`, `tetra`)、後ろは骨格の小文字 (数字なら次のロカント)
+        let prev_ok = b[i - 1] == b'-' || lo[..i].ends_with("di") || lo[..i].ends_with("tri") || lo[..i].ends_with("tetra");
+        if !prev_ok || !b.get(h + 1).is_some_and(|c| c.is_ascii_lowercase()) || h < last {
+            continue;
+        }
+        pieces.push(Piece::Src(last..h));
+        last = h + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 語頭の `di-2-thienyl ketone`, `Di-2-ethylhexyl phthalate`, `tri-4-tolyl phosphate`
+/// → `bis(2-thienyl) ketone` (倍数の後にロカント付きの置換基)。
+fn di_locant_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if i > 0 && b[i - 1] != b' ' {
+            continue;
+        }
+        let lo = t[i..].to_ascii_lowercase();
+        let Some((m, rep)) = [("di-", "bis("), ("tri-", "tris("), ("tetra-", "tetrakis(")].into_iter().find(|(m, _)| lo.starts_with(m)) else { continue };
+        let j = i + m.len();
+        let mut k = j;
+        while k < b.len() && (b[k].is_ascii_digit() || b[k] == b',' || b[k] == b'\'') {
+            k += 1;
+        }
+        // `di-p-tolyl`
+        if k == j && matches!(b.get(j), Some(b'o' | b'm' | b'p')) && b.get(j + 1) == Some(&b'-') {
+            k = j + 1;
+        }
+        if k == j || b.get(k) != Some(&b'-') || !b.get(k + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let end = t[k..].find(' ').map_or(b.len(), |x| k + x);
+        // 語の中に括弧があれば (`di-2-pyridinyl(...)`) 触らない。語が最後なら置換基ではない
+        if end == b.len() || t[j..end].contains(['(', ')', '[', ']']) || !t[..end].ends_with("yl") {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Lit(rep, i), Piece::Src(j..end), Piece::Lit(")", end), Piece::Src(end..b.len())];
+        return di_locant_word(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// CAS の縮合名 `pyrimido[5,4-e]-1,2,4-triazine` と `imidazo[5,1-f][1,2,4]-triazine` を
+/// `pyrimido[5,4-e][1,2,4]triazine` にする (縮合記述子の後の基本成分の複素原子ロカント)。
+fn cas_fusion_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len() {
+        if b[i - 1] != b']' {
+            continue;
+        }
+        // 直前の `[...]` が縮合記述子 (`5,4-e`, `1,2-a`) または複素原子ロカント (`1,2,4`)
+        let Some(o) = t[..i - 1].rfind('[') else { continue };
+        let inner = &t[o + 1..i - 1];
+        let fusion = inner.rsplit_once('-').is_some_and(|(l, r)| {
+            !l.is_empty() && !r.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'' | b':')) && r.split(',').all(|x| (1..=2).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_lowercase()))
+        });
+        let hetero = !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c == b',');
+        if !fusion && !hetero {
+            continue;
+        }
+        if b[i] == b'-' && fusion {
+            // `]-1,2,4-triazin`
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+                j += 1;
+            }
+            if j > i + 1 && b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+                let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i + 1..j), Piece::Lit("]", j), Piece::Src(j + 1..b.len())];
+                return cas_fusion_locants(assemble(&n, &pieces));
+            }
+        }
+        if b[i] == b'-' && fusion && b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            // `thieno[2,3-b]-pyridine`
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..b.len())];
+            return cas_fusion_locants(assemble(&n, &pieces));
+        }
+        if b[i] == b'-' && hetero && o > 0 && b[o - 1] == b']' && b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            // `[5,1-f][1,2,4]-triazin`
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..b.len())];
+            return cas_fusion_locants(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 環の名前の前の角括弧のロカント `[1,3]thiazolidine`, `[2]benzopyran` (縮合名の成分の書き方)
+/// を `1,3-thiazolidine` にする。縮合の接頭語の後 (`benzo[1,3]dioxole`) と環集合 (`[2,3']bi...`) はそのまま。
+fn bracketed_ring_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len() {
+        if b[i] != b'[' || !(i == 0 || matches!(b[i - 1], b'-' | b'[' | b'(' | b' ' | b'{')) {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if j == i + 1 || b.get(j) != Some(&b']') || !b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            continue;
+        }
+        if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") {
+            continue;
+        }
+        // 縮合の接頭語 `[1,2,4]triazolo[4,3-a]`: 語の後に縮合記述子が続く
+        let w = t[j + 1..].find(|c: char| !c.is_ascii_lowercase()).map_or(b.len(), |k| j + 1 + k);
+        if matches!(b.get(w), Some(b'[' | b'(')) || t[j + 1..w].ends_with('o') && w < b.len() && b[w] != b']' && b[w] != b'-' {
+            continue;
+        }
+        let pieces = [Piece::Src(0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..b.len())];
+        return bracketed_ring_locants(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `triphenylphosphine sulfide` → `triphenyl-lambda5-phosphanethione` (P=S。oxide は別に扱う)。
+fn phosphine_sulfide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (w, r) in [
+        ("phosphine sulfide", "-lambda5-phosphanethione"),
+        ("phosphine selenide", "-lambda5-phosphaneselone"),
+        ("arsine sulfide", "-lambda5-arsanethione"),
+        ("arsine selenide", "-lambda5-arsaneselone"),
+        ("stibine sulfide", "-lambda5-stibanethione"),
+    ] {
+        let Some(i) = lo.find(w) else { continue };
+        let j = i + w.len();
+        let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || lo.as_bytes()[i - 1] == b')');
+        if prev_ok && (j == lo.len() || lo.as_bytes()[j] == b' ') {
+            return assemble(&n, &[Piece::Src(0..i), Piece::Lit(r, i), Piece::Src(j..t.len())]);
+        }
+    }
+    phosphorane(n)
+}
+
+/// `triphenylphosphorane`, `triphenylphosphoranylidene` → `triphenyl-lambda5-phosphane`, `...-lambda5-phosphanylidene`。
+fn phosphorane(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while let Some(off) = lo[i..].find("phosphoran") {
+        let k = i + off;
+        let j = k + "phosphoran".len();
+        let rest = &lo[j..];
+        let tail = if rest.starts_with('e') && !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+            Some(("e", "lambda5-phosphane"))
+        } else if rest.starts_with("yl") {
+            Some(("", "lambda5-phosphan"))
+        } else {
+            None
+        };
+        if let Some((eat, rep)) = tail {
+            let glued = k > 0 && (lo.as_bytes()[k - 1].is_ascii_alphabetic() || lo.as_bytes()[k - 1] == b')');
+            pieces.push(Piece::Src(last..k));
+            if glued {
+                pieces.push(Piece::Lit("-", k));
+            }
+            pieces.push(Piece::Lit(rep, k));
+            last = j + eat.len();
+        }
+        i = j;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `1,3-Bis(phenylmethyl) 2-(phenylmethylene)propanedioate`, `1,4-diethyl butanedioate` (CAS): 同じ基の
+/// エステルの語の位置番号は酸の基の番号で、どれも同じなので外す → `bis(phenylmethyl) ...propanedioate`
+fn symmetric_ester_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.find(' ') else { return n };
+    let w = &t[..sp];
+    let last = t.rsplit(' ').next().unwrap_or("").to_ascii_lowercase();
+    if !(last.ends_with("dioate") || last.ends_with("trioate") || last.ends_with("dicarboxylate") || last.ends_with("tricarboxylate")) || t[sp + 1..].contains(' ') {
+        return n;
+    }
+    let Some(dash) = w.find('-') else { return n };
+    let locs = &w[..dash];
+    if !locs.contains(',') || !locs.split(',').all(|l| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit())) {
+        return n;
+    }
+    let k = locs.split(',').count();
+    // 部分エステル (`1,2-dimethyl ...tricarboxylate`) は位置が意味を持つ
+    let acids = if last.ends_with("dioate") || last.ends_with("dicarboxylate") { 2 } else { 3 };
+    if k != acids {
+        return n;
+    }
+    let rest = w[dash + 1..].to_ascii_lowercase();
+    let mults: &[&str] = match k {
+        2 => &["di", "bis"],
+        3 => &["tri", "tris"],
+        _ => return n,
+    };
+    if !mults.iter().any(|m| rest.starts_with(m)) || !(rest.ends_with("yl") || rest.ends_with("yl)")) {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(dash + 1..t.len())])
+}
+
+/// `hexa-1,5-diene-3-yne`: yne の前の ene の e の残り → `hexa-1,5-dien-3-yne`
+fn ene_before_yne(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices("ene-") {
+        let mut j = k + 4;
+        if !b.get(j).is_some_and(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') {
+            continue;
+        }
+        let r = &lo[j + 1..];
+        if ["yn", "diyn", "triyn", "tetrayn"].iter().any(|y| r.starts_with(y)) {
+            return ene_before_yne(assemble(&n, &[Piece::Src(0..k + 2), Piece::Src(k + 3..t.len())]));
+        }
+    }
+    n
+}
+
+/// `piperidine-1,4-dicarboxylic acid 1-tert-butyl ester 4-methyl ester` → `... acid 1-tert-butyl 4-methyl ester`
+fn repeated_locant_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.ends_with(" ester") || !lo.contains(" acid ") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices(" ester ") {
+        // `... acid 3-ethoxy-propyl ester methyl ester`: 後ろが 1 語の基 + ester でも
+        let next_alkyl = lo[k + 7..].strip_suffix(" ester").is_some_and(|w| !w.contains(' ') && w.ends_with("yl"));
+        if (b.get(k + 7).is_some_and(|c| c.is_ascii_digit()) || next_alkyl) && lo[..k].contains(" acid ") {
+            return repeated_locant_ester(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 6..t.len())]));
+        }
+    }
+    n
+}
+
+/// `[4-(trifluoromethyl)phenyl](1H-indol-2-yl) ketone`: 2 つの括弧の基を 1 語にした官能種類名 → 2 語
+fn glued_bracket_pair_class(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let class = t[sp + 1..].to_ascii_lowercase();
+    if !matches!(class.as_str(), "ketone" | "ether" | "sulfide" | "sulfone" | "sulfoxide") {
+        return n;
+    }
+    let w0 = t[..sp].rfind(' ').map_or(0, |k| k + 1);
+    let w = &t.as_bytes()[w0..sp];
+    if !matches!(w.first(), Some(b'(' | b'[')) || !matches!(w.last(), Some(b')' | b']')) {
+        return n;
+    }
+    let mut depth = 0i32;
+    let mut cut = None;
+    for (i, &c) in w.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 && i + 1 < w.len() {
+                    if cut.is_some() || !matches!(w[i + 1], b'(' | b'[') {
+                        return n;
+                    }
+                    cut = Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(c) = cut else { return n };
+    let k = w0 + c;
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+/// `...spiro[...]-4-one.hydrochloride`, `X.HCl`, `X.TFA`, `X.H2O`: 点でつないだ塩・付加物 → 語
+fn dot_salt_suffix(n: Normalized) -> Normalized {
+    const MAP: &[(&str, &str)] = &[
+        ("HCl", "hydrochloride"),
+        ("2HCl", "dihydrochloride"),
+        ("3HCl", "trihydrochloride"),
+        ("hydrochloride", "hydrochloride"),
+        ("dihydrochloride", "dihydrochloride"),
+        ("HBr", "hydrobromide"),
+        ("2HBr", "dihydrobromide"),
+        ("hydrobromide", "hydrobromide"),
+        ("HI", "hydroiodide"),
+        ("H2O", "hydrate"),
+        ("TFA", "compd. with trifluoroacetic acid"),
+        ("CH3CO2H", "compd. with acetic acid"),
+        ("AcOH", "compd. with acetic acid"),
+        ("H2SO4", "compd. with sulfuric acid"),
+        ("TsOH", "compd. with 4-methylbenzenesulfonic acid"),
+        ("NH3", "compd. with ammonia"),
+        ("MeOH", "compd. with methanol"),
+    ];
+    let t = n.text.clone();
+    let Some(k) = t.rfind('.') else { return n };
+    let tail = &t[k + 1..];
+    let Some(&(_, word)) = MAP.iter().find(|(a, _)| *a == tail) else { return n };
+    let before = t[..k].bytes().last();
+    if k == 0 || !before.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b')' | b']')) || t[..k].ends_with("compd") {
+        return n;
+    }
+    // `.MeOH` の前にも点の付加物があれば繰り返す。語に直したものは後ろに並べる
+    let head = dot_salt_suffix(assemble(&n, &[Piece::Src(0..k)]));
+    let w = format!(" {word}");
+    let hl = head.text.len();
+    assemble(&head, &[Piece::Src(0..hl), Piece::Lit(&w, hl)])
+}
+
+/// `...-3-carboxylic acid(2-chlorophenyl)amide`: 空白の抜け → `... acid (2-chlorophenyl)amide`
+fn glued_acid_amide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("acid(") else { return n };
+    let p = k + 4;
+    let b = lo.as_bytes();
+    let mut depth = 0;
+    for (j, &c) in b.iter().enumerate().skip(p) {
+        match c {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    if lo[j + 1..].starts_with("amide") {
+                        return assemble(&n, &[Piece::Src(0..p), Piece::Lit(" ", p), Piece::Src(p..t.len())]);
+                    }
+                    return n;
+                }
+            }
+            _ => {}
+        }
+    }
+    n
+}
+
+/// 複数語の名前の先頭の旋光の記号 `(+/-)-Bis(2-butyl) ether` は外す (構造には関わらない)。
+fn leading_rotation(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    // `(+/-)Linalool, ...`: ハイフンの抜け
+    for r in ["(+)", "(-)", "(+/-)", "(+-)"] {
+        if let Some(rest) = t.strip_prefix(r) {
+            if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_uppercase()) && rest[1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+                return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+            }
+        }
+    }
+    for r in ["(+)-", "(-)-", "(+/-)-", "(+-)-"] {
+        if let Some(rest) = t.strip_prefix(r) {
+            if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+            }
+            // `(+)-(5S,7S)-...`: 旋光の後に立体記述子 (rac は +/- の意味なので残す)
+            if r != "(+/-)-" && r != "(+-)-" && rest.starts_with('(') {
+                if let Some(c) = rest.find(")-") {
+                    let inner = &rest[1..c];
+                    let stereo = !inner.is_empty()
+                        && inner.split(',').all(|x| {
+                            let d = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && c != 'r' && c != 's');
+                            matches!(d, "R" | "S" | "E" | "Z" | "r" | "s")
+                        });
+                    if stereo {
+                        return assemble(&n, &[Piece::Src(r.len()..t.len())]);
+                    }
+                }
+            }
+        }
+    }
+    n
+}
+
+/// 空白を落としたエステル `tert-Butyl(3-chloro-[1,1'-biphenyl]-2-yl)carbamate` → `tert-Butyl (...)carbamate`
+/// (1 語だけの陰イオンは成分として成り立たないので、先頭のアルキルはエステルの基)。
+fn glued_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if lo.contains(' ') || !lo.ends_with("ate") {
+        return n;
+    }
+    for a in ["tert-butyl", "methyl", "ethyl", "benzyl", "propyl", "isopropyl", "butyl", "allyl"] {
+        if lo.starts_with(a) && matches!(lo.as_bytes().get(a.len()), Some(b'(' | b'[')) {
+            let mut close = match_close(&t, a.len());
+            // `Methyl(X){Y}acetate`: 括弧が続いてもよい
+            while let Some(c) = close.filter(|&c| matches!(t.as_bytes().get(c + 1), Some(b'(' | b'[' | b'{'))) {
+                close = match_close(&t, c + 1);
+            }
+            // 括弧が語の最後の部分 (`...)carbamate`) の前で閉じるときだけ
+            if close.is_some_and(|c| t[c + 1..].bytes().all(|x| x.is_ascii_lowercase())) {
+                return assemble(&n, &[Piece::Src(0..a.len()), Piece::Lit(" ", a.len()), Piece::Src(a.len()..t.len())]);
+            }
+        }
+    }
+    n
+}
+
+fn match_close(t: &str, open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in t.bytes().enumerate().skip(open) {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `5-bromo-6-fluoroisatoic anhydride`: 慣用名の番号はアントラニル酸のもの (N の付く炭素が 2)。
+/// 3,1-ベンゾオキサジンの番号に直す (3→8, 4→7, 5→6, 6→5)。OPSIN・PubChem と同じ。
+fn isatoic_locants(n: Normalized) -> Normalized {
+    const ISATOIC: [&str; 7] = ["", "", "", "8", "7", "6", "5"];
+    // `2-hexyl-3-methylmaleic anhydride`: マレイン酸の 2, 3 は furan-2,5-dione の 3, 4
+    const MALEIC: [&str; 7] = ["", "", "3", "4", "", "", ""];
+    let n = trivial_anhydride_locants(n, "isatoic anhydride", &ISATOIC);
+    let n = trivial_anhydride_locants(n, "maleic anhydride", &MALEIC);
+    // 接頭語の付いた `methylmaleic anhydride` (語の頭でないので慣用句の表では置き換わらない)
+    let lo = n.text.to_ascii_lowercase();
+    match lo.find("maleic anhydride") {
+        Some(k) if k > 0 && n.text.as_bytes()[k - 1].is_ascii_alphabetic() || k > 0 && n.text.as_bytes()[k - 1] == b')' => {
+            let e = k + "maleic anhydride".len();
+            assemble(&n, &[Piece::Src(0..k), Piece::Lit("furan-2,5-dione", k), Piece::Src(e..n.text.len())])
+        }
+        _ => n,
+    }
+}
+
+fn trivial_anhydride_locants(n: Normalized, word: &str, map: &[&'static str; 7]) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(end) = lo.find(word) else { return n };
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let last0 = 0;
+    let mut depth = 0i32;
+    // 同じ語の中だけ (`3,3-dimethoxypropene maleic anhydride` の 3,3 は別の成分)
+    let mut i = {
+        let mut d = 0i32;
+        let mut k = end;
+        while k > 0 {
+            match b[k - 1] {
+                b')' | b']' | b'}' => d += 1,
+                b'(' | b'[' | b'{' => d -= 1,
+                b' ' if d == 0 => break,
+                _ => {}
+            }
+            k -= 1;
+        }
+        k
+    };
+    let mut last = last0;
+    while i < end {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            _ => {}
+        }
+        // 外側の位置番号の並び `5-`, `5,6-`
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b' ');
+        if depth == 0 && lead && b[i].is_ascii_digit() {
+            let mut j = i;
+            while j < end && (b[j].is_ascii_digit() || b[j] == b',') {
+                j += 1;
+            }
+            if b.get(j) == Some(&b'-') && t[i..j].split(',').all(|x| x.parse::<usize>().is_ok_and(|d| d < 7 && !map[d].is_empty())) {
+                for (k, x) in t[i..j].split(',').enumerate() {
+                    let at = i + t[i..j].split(',').take(k).map(|y| y.len() + 1).sum::<usize>();
+                    pieces.push(Piece::Src(last..at));
+                    pieces.push(Piece::Lit(map[x.parse::<usize>().unwrap_or(0)], at));
+                    last = at + 1;
+                }
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の見出し `Phenylacetamide, N-ethyl-N-(3-methylphenyl)-`: 元素のロカントの接頭語だけなら
+/// phenyl は酢酸の 2 位 (`(3-methylphenyl)phenyl` と入れ子に読まない)。
+/// 数字のロカント (`Phenylacetic acid, 4-chloro-`) は環のものなのでそのまま。
+fn cas_phenylacet_heading(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find("Phenylacet") else { return n };
+    if k == 0 {
+        return n;
+    }
+    let head = &t[..k];
+    let mut depth = 0;
+    let mut digit = false;
+    for c in head.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            c if depth == 0 && c.is_ascii_digit() => digit = true,
+            _ => {}
+        }
+    }
+    if digit || head.contains(' ') {
+        return n;
+    }
+    let lit = if head.ends_with('-') { "2-p" } else { "-2-p" };
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit(lit, k), Piece::Src(k + 1..t.len())])
+}
+
+/// CAS の `Urea, 1-phenyl-2-thio-` (= `1-phenyl-2-thiourea`), `Pseudourea, 2-ethyl-2-thio-`:
+/// 2 位 (C=O の O) を S にした urea は thiourea, pseudourea は isothiourea。
+fn cas_thio_urea(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (from, to) in [("2-thiopseudourea", "isothiourea"), ("2-thiourea", "thiourea")] {
+        if let Some(k) = lo.find(from) {
+            if k > 0 && !matches!(t.as_bytes()[k - 1], b'-' | b' ' | b'(' | b'[') {
+                continue;
+            }
+            // 前のハイフンも外す (`1-phenyl-2-thiourea` → `1-phenylthiourea`)
+            let s0 = if k > 0 && t.as_bytes()[k - 1] == b'-' { k - 1 } else { k };
+            return cas_thio_urea(assemble(&n, &[Piece::Src(0..s0), Piece::Lit(to, s0), Piece::Src(k + from.len()..t.len())]));
+        }
+    }
+    // `1-ethyl-2-thio-1-(o-tolyl)urea` (CAS の倒置を戻したもの): 2-thio- が途中にある
+    for (tail, to) in [("pseudourea", "isothiourea"), ("urea", "thiourea")] {
+        if !lo.ends_with(tail) || lo.ends_with(&format!("thio{tail}")) {
+            continue;
+        }
+        let e = t.len() - tail.len();
+        let b = lo.as_bytes();
+        let mut depth = 0i32;
+        let mut hit = None;
+        for i in 0..e {
+            match b[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth == 0 && lo[i..].starts_with("2-thio-") && (i == 0 || b[i - 1] == b'-') && i + 7 <= e {
+                hit = Some(i);
+                break;
+            }
+        }
+        if let Some(i) = hit {
+            return assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 7..e), Piece::Lit(to, e)]);
+        }
+    }
+    n
+}
+
+/// 塩の比 ` (1:1)` (`hydrochloride (1:1)`) は成分 1 つずつなので外す。
+/// CAS の付加物 `A--hydrogen chloride (1/1)` → `A hydrochloride`, `A--bromide (1/1)` → `A bromide`。
+fn drop_one_to_one(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    // `..., hydrochloride salt`, `... sodium salt`: 末尾の salt は成分名に何も足さない
+    if let Some(body) = t.strip_suffix(" salt").or_else(|| t.strip_suffix(" Salt")) {
+        let last = body.rsplit([' ', ',']).next().unwrap_or("").to_ascii_lowercase();
+        if last.ends_with("ide") || last.ends_with("ate") || last.ends_with("ite") {
+            return drop_one_to_one(assemble(&n, &[Piece::Src(0..body.len())]));
+        }
+    }
+    // `2-chloro-5-methylbenzamide, hydrochloride`: コンマの後が陰イオンの語 1 つだけ
+    if t.matches(", ").count() == 1 && !t.contains(';') {
+        let k = t.find(", ").unwrap_or(0);
+        let tail = &t[k + 2..];
+        let lo = tail.to_ascii_lowercase();
+        let anion = !tail.contains([' ', '-', '(', ',']) && (lo.ends_with("chloride") || lo.ends_with("bromide") || lo.ends_with("iodide") || lo.ends_with("fluoride") || lo.ends_with("sulfate") || lo.ends_with("nitrate") || lo.ends_with("maleate") || lo.ends_with("fumarate") || lo.ends_with("tartrate") || lo.ends_with("citrate") || lo.ends_with("mesylate") || lo.ends_with("acetate") || lo.ends_with("oxalate") || lo.ends_with("phosphate"));
+        let head = &t[..k];
+        if anion && !head.ends_with('-') && !head.contains(' ') && head.contains(|c: char| c.is_ascii_digit()) {
+            return drop_one_to_one(assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 2..t.len())]));
+        }
+    }
+    if let Some(body) = t.strip_suffix(" (1/1)") {
+        if body.matches("--").count() == 1 {
+            let k = body.find("--").unwrap_or(0);
+            let b = &body[k + 2..];
+            let mut pieces = vec![Piece::Src(0..k), Piece::Lit(" ", k)];
+            if let Some(rest) = b.strip_prefix("hydrogen ") {
+                if !rest.contains(' ') {
+                    pieces.push(Piece::Lit("hydro", k + 2));
+                    pieces.push(Piece::Src(k + 11..body.len()));
+                    return assemble(&n, &pieces);
+                }
+            } else if !b.contains(' ') {
+                pieces.push(Piece::Src(k + 2..body.len()));
+                return assemble(&n, &pieces);
+            }
+        }
+    }
+    // CAS の 1 価の陽イオン `Benzenediazonium, 2-methoxy-, sulfate (1:1)`: 1:1 なので硫酸水素イオン
+    // `Ethanaminium, ..., carbonate (1:1)` = HCO3-, `phosphate (1:1)` = H2PO4-
+    for (an, h) in [("sulfate", "hydrogen "), ("carbonate", "hydrogen "), ("sulfite", "hydrogen "), ("phosphate", "dihydrogen ")] {
+        let suf = format!(", {an} (1:1)");
+        if let Some(body) = t.strip_suffix(suf.as_str()) {
+            let head = body.split(',').next().unwrap_or("");
+            if !head.contains(' ') && (head.ends_with("ium") || head.ends_with("onium")) && !head.ends_with("diium") {
+                let k = body.len();
+                return assemble(&n, &[Piece::Src(0..k + 2), Piece::Lit(h, k + 2), Piece::Src(k + 2..k + 2 + an.len())]);
+            }
+        }
+    }
+    // `Tetramethylammonium phosphate (1:1)`, `tetrabutylammonium sulfate (1:1)`: 1 語の 1 価の陽イオンも同じ
+    for (an, h) in [("sulfate", "hydrogen "), ("carbonate", "hydrogen "), ("sulfite", "hydrogen "), ("phosphate", "dihydrogen ")] {
+        let suf = format!(" {an} (1:1)");
+        if let Some(body) = t.strip_suffix(suf.as_str()) {
+            let lo = body.to_ascii_lowercase();
+            let mono = ["onium", "inium", "olium", "azolium", "idinium", "aminium"].iter().any(|x| lo.ends_with(x))
+                || ["sodium", "potassium", "lithium", "cesium", "caesium", "rubidium"].contains(&lo.as_str());
+            if !body.contains([' ', ',', ';']) && mono && !lo.ends_with("diium") && !lo.ends_with("triium") && !lo.contains("bis(") {
+                let k = body.len();
+                return assemble(&n, &[Piece::Src(0..k + 1), Piece::Lit(h, k + 1), Piece::Src(k + 1..k + 1 + an.len())]);
+            }
+        }
+    }
+    // `Quinolinium, 1-ethyl-, triiodide`: 陽イオンの後の triiodide は I3- (`phosphorus triiodide` は PI3)
+    for pat in ["ium, triiodide", "ium triiodide"] {
+        let cas = pat.contains(',') && t.split(',').next().is_some_and(|h| !h.contains(' ') && h.ends_with("ium")) && t.ends_with(", triiodide");
+        if let Some(k) = t.rfind(pat).filter(|&k| k + pat.len() == t.len()).or_else(|| cas.then(|| t.len() - pat.len())) {
+            let at = k + pat.len() - "triiodide".len();
+            return assemble(&n, &[Piece::Src(0..at), Piece::Lit("triiodanide", at)]);
+        }
+    }
+    let Some(k) = t.find(" (1:1)") else { return n };
+    let after = &t[k + 6..];
+    if !(after.is_empty() || after.starts_with(',') || after.starts_with(';') || after.starts_with(' ')) {
+        return n;
+    }
+    drop_one_to_one(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 6..t.len())]))
+}
+
+/// CAS の `N-1-naphthalenyl-`, `N'-5-isoquinolinyl-` (元素のロカントの後の置換基が自分の
+/// ロカントを持つ) を `N-(1-naphthalenyl)-` にする。
+fn cas_element_locant_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i + 4 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if !(lead && matches!(b[i], b'N' | b'O' | b'S')) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j] == b'\'' {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let k0 = j + 1;
+        let mut k = k0;
+        while k < b.len() && b[k].is_ascii_digit() {
+            k += 1;
+        }
+        if k == k0 {
+            i += 1;
+            continue;
+        }
+        if k < b.len() && b[k].is_ascii_lowercase() && b.get(k + 1) == Some(&b'-') {
+            k += 1;
+        }
+        if b.get(k) != Some(&b'-') {
+            if b.get(k) == Some(&b',') {
+                if let Some(w) = cas_yl_extent(b, k0) {
+                    let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+                    return cas_element_locant_yl(assemble(&n, &pieces));
+                }
+            }
+            i += 1;
+            continue;
+        }
+        let w0 = k + 1;
+        let mut w = w0;
+        while w < b.len() && b[w].is_ascii_lowercase() {
+            w += 1;
+        }
+        if w - w0 < 4 || !t[w0..w].ends_with("yl") || !matches!(b.get(w), Some(b'-' | b',' | b')' | b']')) {
+            // 置換基がさらにロカントや括弧を含む `N-1-oxa-9-azaspiro[5.5]undec-5-yl-`,
+            // `N-1,1'-bi(cyclopropyl)-1-yl-`: 括弧の外で最初の `yl` + 区切りまで
+            match cas_yl_extent(b, k0) {
+                Some(w) => {
+                    let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+                    return cas_element_locant_yl(assemble(&n, &pieces));
+                }
+                None => {
+                    i += 1;
+                    continue;
+                }
+            }
+        }
+        let pieces = [Piece::Src(0..k0), Piece::Lit("(", k0), Piece::Src(k0..w), Piece::Lit(")", w), Piece::Src(w..b.len())];
+        return cas_element_locant_yl(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// `cas_element_locant_yl` の長い置換基の終わり (`yl` の次)。途中に別の元素ロカント
+/// (`-N-`) や空白があれば None。
+fn cas_yl_extent(b: &[u8], k0: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut w = k0;
+    while w < b.len() {
+        match b[w] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+            }
+            b' ' | b';' => return None,
+            b'-' if depth == 0 && w > k0 && b.get(w + 1).is_some_and(|c| c.is_ascii_uppercase()) => return None,
+            _ => {}
+        }
+        w += 1;
+        if depth == 0 && w - k0 >= 6 && b[w - 2..w] == *b"yl" && matches!(b.get(w), Some(b'-' | b',' | b')' | b']')) {
+            // 中身に英字の語と、少なくとも 1 つ内側のロカントか括弧
+            let inner = &b[k0..w];
+            let has_inner = inner.iter().skip_while(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')).any(|c| c.is_ascii_digit() || matches!(c, b'(' | b'['));
+            return has_inner.then_some(w);
+        }
+    }
+    None
+}
+
+/// アシル基の名前 (`alanyl`) から AA の行へ。
+fn aa_yl(stem: &str) -> String {
+    match stem {
+        "glycin" => "glycyl".into(),
+        "tryptophan" => "tryptophyl".into(),
+        "tyrosin" => "tyrosyl".into(),
+        "histidin" => "histidyl".into(),
+        "methionin" => "methionyl".into(),
+        "threonin" => "threonyl".into(),
+        "prolin" => "prolyl".into(),
+        "lysin" => "lysyl".into(),
+        "ornithin" => "ornithyl".into(),
+        "arginin" => "arginyl".into(),
+        "citrullin" => "citrullyl".into(),
+        "asparagin" | "glutamin" | "cystein" | "homocystein" => format!("{stem}yl"),
+        s if s.ends_with("in") => format!("{}yl", &s[..s.len() - 2]),
+        _ => String::new(),
+    }
+}
+
+/// 立体の `L-`/`D-`/`DL-` と残り。
+fn aa_cfg(r: &str) -> (char, &str) {
+    if let Some(x) = r.strip_prefix("DL-") {
+        ('X', x)
+    } else if let Some(x) = r.strip_prefix("L-") {
+        ('L', x)
+    } else if let Some(x) = r.strip_prefix("D-") {
+        ('D', x)
+    } else {
+        (' ', r)
+    }
+}
+
+fn aa_desc(cfg: char, row: &(&str, &str, &str)) -> String {
+    let d = match cfg {
+        'L' => row.1,
+        'D' => row.2,
+        _ => "",
+    };
+    if d.is_empty() { String::new() } else { format!("({d})-") }
+}
+
+/// `(2S)-...` のような CIP の記述子で始まるか
+fn has_cip_head(r: &str) -> bool {
+    r.starts_with('(') && r.find(")-").is_some_and(|e| e > 1 && r[1..e].chars().all(|c| c.is_ascii_digit() || "RSEZ,'".contains(c)))
+}
+
+/// アミノ酸の母体に続かないアシル基 `1-L-alanylpiperidine`, `N-(D-prolyl)...`: D/L を CIP の記述子に
+/// (`1-[(2S)-alanyl]piperidine`)。ペプチド (`L-alanyl-L-alanine`) は `peptides` で済んでいる。
+fn aminoacyl_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !(t[i..].starts_with("L-") || t[i..].starts_with("D-")) {
+            i += 1;
+            continue;
+        }
+        let (cfg, r) = aa_cfg(&t[i..]);
+        let off = t.len() - r.len();
+        let rl = &lc[off..];
+        let hit = AA.iter().filter(|row| !row.0.starts_with("aspart") && !row.0.starts_with("glutam") || *row.0 == *"glutamin").find_map(|row| {
+            let y = aa_yl(row.0);
+            (!y.is_empty() && rl.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
+        });
+        let Some((d, y)) = hit else {
+            i += 1;
+            continue;
+        };
+        // アシル基の後に語の文字が続けば (`alanylglycine` などは peptides の担当) 括弧で閉じる
+        let end = off + y.len();
+        if d.is_empty() {
+            i += 1;
+            continue;
+        }
+        // `N-[N-acetyl-L-alanyl]glycine`, `N-[N-[(phenylmethoxy)carbonyl]-L-tyrosyl]`: 括弧の最後のアシル基なら
+        // 記述子は括弧の頭に (`N-[(2S)-N-acetylalanyl]`)
+        if matches!(b.get(end), Some(b')' | b']' | b'}')) && i > 0 && b[i - 1] == b'-' {
+            let mut depth = 0i32;
+            let mut bs = None;
+            for k in (0..i).rev() {
+                match b[k] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => {
+                        bs = Some(k + 1);
+                        break;
+                    }
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    b' ' | b';' if depth == 0 => break,
+                    _ => {}
+                }
+            }
+            if let Some(bs) = bs.filter(|&bs| bs < i - 1 && !t[bs..].starts_with('(') || bs < i - 1 && b[bs] == b'(' && !has_cip_head(&t[bs..])) {
+                let head = &t[bs..i - 1];
+                let glue = if head.ends_with(|c: char| c.is_ascii_digit() || c == '\'') { "-" } else { "" };
+                // 入れ子 (`N-(1-(1-(...)-L-prolyl)-L-prolyl)`) は 1 つずつ直す
+                let lit = format!("{d}{head}{glue}{}", &t[off..end]);
+                let pieces = [Piece::Src(0..bs), Piece::Lit(&lit, bs), Piece::Src(end..t.len())];
+                return aminoacyl_config(assemble(&n, &pieces));
+            }
+        }
+        // `N-(4-chloro-D-phenylalanyl)`, `3-methyl-L-valyl`: 前の置換接頭語 1 つ (括弧の頭から) も中に入れる
+        let mut st = i;
+        let mut pre = String::new();
+        if i >= 2 && b[i - 1] == b'-' {
+            let ps = t[..i - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',' || c == '\'' || c == '-')).map_or(0, |k| k + 1);
+            let chunk = &t[ps..i - 1];
+            let head_ok = ps == 0 || matches!(b[ps - 1], b'(' | b'[' | b'{' | b' ');
+            let shape = chunk.split_once('-').is_some_and(|(l, w)| {
+                !l.is_empty()
+                    && l.split(',').all(|x| x.chars().next().is_some_and(|c| c.is_ascii_digit()) && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '\''))
+                    && w.len() >= 4
+                    && w.bytes().all(|c| c.is_ascii_lowercase())
+                    && ["chloro", "fluoro", "bromo", "iodo", "methyl", "ethyl", "hydroxy", "nitro", "amino", "methoxy", "cyano"].iter().any(|x| w.ends_with(x))
+            });
+            if head_ok && shape {
+                st = ps;
+                pre = chunk.to_string();
+            }
+        }
+        hits.push((st, end, format!("[{}{}{}]", d, pre, &t[off..end])));
+        i = end;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 3 文字略号のペプチド `H-Ser-Met-Val-Tyr-OH`, `H-DL-Val-DL-Leu-OH`, `H-Val-Arg-Lys-Gly-Tyr-NH2` を
+/// `L-seryl-L-methionyl-L-valyl-L-tyrosine` にする (略号だけなら L、`DL-`・`xi` は立体なし)。
+fn three_letter_peptide(n: Normalized) -> Normalized {
+    const CODES: &[(&str, &str, &str)] = &[
+        ("Ala", "alanyl", "alanine"),
+        ("Arg", "arginyl", "arginine"),
+        ("Asn", "asparaginyl", "asparagine"),
+        ("Asp", "", "aspartic acid"),
+        ("Cys", "cysteinyl", "cysteine"),
+        ("Gln", "glutaminyl", "glutamine"),
+        ("Glu", "", "glutamic acid"),
+        ("Gly", "glycyl", "glycine"),
+        ("His", "histidyl", "histidine"),
+        ("Ile", "isoleucyl", "isoleucine"),
+        ("Leu", "leucyl", "leucine"),
+        ("Lys", "lysyl", "lysine"),
+        ("Met", "methionyl", "methionine"),
+        ("Phe", "phenylalanyl", "phenylalanine"),
+        ("Pro", "prolyl", "proline"),
+        ("Ser", "seryl", "serine"),
+        ("Thr", "threonyl", "threonine"),
+        ("Trp", "tryptophyl", "tryptophan"),
+        ("Tyr", "tyrosyl", "tyrosine"),
+        ("Val", "valyl", "valine"),
+    ];
+    let t = n.text.clone();
+    let Some(body) = t.strip_prefix("H-") else { return n };
+    let (body, amide) = if let Some(b) = body.strip_suffix("-OH") {
+        (b, false)
+    } else if let Some(b) = body.strip_suffix("-NH2") {
+        (b, true)
+    } else {
+        return n;
+    };
+    let toks: Vec<&str> = body.split('-').collect();
+    let mut res: Vec<(&str, &str, &str)> = Vec::new(); // (配置, yl, 母体)
+    let mut cfg = "L-";
+    for tok in toks {
+        match tok {
+            "D" => cfg = "D-",
+            "L" => cfg = "L-",
+            "DL" => cfg = "DL-",
+            _ => {
+                let (c, code) = match tok.strip_prefix("xi") {
+                    Some(x) => ("DL-", x),
+                    None => (cfg, tok),
+                };
+                let Some(&(_, yl, parent)) = CODES.iter().find(|r| r.0 == code) else { return n };
+                res.push((if code == "Gly" { "" } else { c }, yl, parent));
+                cfg = "L-";
+            }
+        }
+    }
+    if res.len() < 2 || cfg != "L-" {
+        return n;
+    }
+    let mut out = String::new();
+    for (k, &(c, yl, parent)) in res.iter().enumerate() {
+        out.push_str(c);
+        if k + 1 < res.len() {
+            if yl.is_empty() {
+                return n;
+            }
+            out.push_str(yl);
+            out.push('-');
+        } else if amide {
+            if parent.ends_with(" acid") {
+                return n;
+            }
+            out.push_str(parent.trim_end_matches('e'));
+            out.push_str("amide");
+        } else {
+            out.push_str(parent);
+        }
+    }
+    assemble(&n, &[Piece::Lit(&out, 0)])
+}
+
+/// ペプチド `L-alanyl-L-alanine`, `glycylglycine` を入れ子の N-アシルに直す:
+/// `(2S)-N-[(2S)-alanyl]alanine`。
+fn peptides(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        // `N-acetylalanyl-alanine` の alanyl のように接頭語に続くこともある
+        // `N-(tert-butoxycarbonyl)glycyl-...` の閉じ括弧の後も
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b')' | b']') || b[i - 1].is_ascii_lowercase();
+        if !lead {
+            i += 1;
+            continue;
+        }
+        // 残基の並び
+        let mut pos = i;
+        let mut yls: Vec<(String, String)> = Vec::new(); // (記述子, アシル名)
+        let mut parent: Option<(String, usize)> = None;
+        // 残基と母体の間の側鎖の接頭語 (`O-benzyl-`) の範囲
+        let mut mid: Option<(usize, usize)> = None;
+        loop {
+            let (cfg, r) = aa_cfg(&t[pos..]);
+            let off = t.len() - r.len();
+            let r = &lc[off..];
+            let yl = AA.iter().filter(|row| !row.0.starts_with("aspart") && !row.0.starts_with("glutam") || *row.0 == *"glutamin").find_map(|row| {
+                let y = aa_yl(row.0);
+                (!y.is_empty() && r.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
+            });
+            if let Some((d, y)) = yl {
+                let mut q = off + y.len();
+                if t[q..].starts_with('-') {
+                    q += 1;
+                }
+                yls.push((d, y));
+                pos = q;
+                continue;
+            }
+            let find_parent = |cfg: char, r: &str| {
+                AA.iter().find_map(|row| {
+                    let rr = r.strip_prefix(row.0)?;
+                    let tail = ["ic acid", "ate", "amide", "e", ""].iter().find_map(|e| rr.strip_prefix(e))?;
+                    tail.chars()
+                        .next()
+                        .is_none_or(|c| matches!(c, ' ' | ')' | ']' | '}' | ',' | ';'))
+                        .then(|| (aa_desc(cfg, row), t.len() - tail.len()))
+                })
+            };
+            if !yls.is_empty() {
+                parent = find_parent(cfg, r);
+                // `glycyl-O-benzyl-L-tyrosinate`, `alanyl-S-benzyl-L-cysteine`: 母体の側鎖の接頭語を挟む
+                if parent.is_none() {
+                    let el = t[pos..].bytes().take_while(|c| matches!(c, b'O' | b'S' | b'N')).count();
+                    let dg = t[pos + el..].bytes().take_while(|c| c.is_ascii_digit()).count();
+                    if el == 1 && t[pos + el + dg..].starts_with('-') {
+                        let w0 = pos + el + dg + 1;
+                        for (k, _) in t[w0..].match_indices('-') {
+                            let word = &t[w0..w0 + k];
+                            if word.is_empty() || !word.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') {
+                                break;
+                            }
+                            let q2 = w0 + k + 1;
+                            let (cfg2, r2) = aa_cfg(&t[q2..]);
+                            let off2 = t.len() - r2.len();
+                            if let Some(pp) = find_parent(cfg2, &lc[off2..]) {
+                                mid = Some((pos, q2));
+                                parent = Some(pp);
+                                pos = q2;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        let Some((pdesc, pend)) = parent else {
+            i += 1;
+            continue;
+        };
+        // 範囲の先頭: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut start = 0;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b';' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let parent_text = {
+            let (_, r) = aa_cfg(&t[pos..pend]);
+            r.to_string()
+        };
+        // CAS の転置 `Alanine, 3-phenyl-N-tryptophyl-` (= 3-phenyl-N-tryptophylAlanine): `N-` の前の接頭語は母体のもの
+        let mut pre_start = start;
+        let mut head = "";
+        if i >= start + 3 && t[start..i].ends_with("-N-") && !t[start..i - 3].contains(['(', '[', ' ']) {
+            head = &t[start..i - 2];
+            pre_start = i - 2;
+        }
+        let mut r = pdesc + head;
+        // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
+        let outer = if parent_text.to_ascii_lowercase().ends_with("amide") { "N2-[" } else { "N-[" };
+        for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
+            r.push_str(if k == 0 { outer } else { "N-[" });
+            r.push_str(d);
+        }
+        r.push_str(if yls.len() == 1 { outer } else { "N-[" });
+        r.push_str(&yls[0].0);
+        // `N-alanylglycine`: 先頭の N- は母体の N (外側の N-[ と同じ)
+        if &t[pre_start..i] != "N-" {
+            r.push_str(&t[pre_start..i]);
+        }
+        r.push_str(&yls[0].1);
+        r.push(']');
+        for (_, y) in yls.iter().skip(1) {
+            r.push_str(y);
+            r.push(']');
+        }
+        if let Some((m0, m1)) = mid {
+            r.push('-');
+            r.push_str(t[m0..m1].trim_end_matches('-'));
+        }
+        r.push_str(&parent_text);
+        let pieces = [Piece::Src(0..start), Piece::Lit(&r, start), Piece::Src(pend..b.len())];
+        return peptides(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// アミノ酸の `L-`/`D-` (Fischer) を CIP の記述子に直し、その母体の範囲の先頭に置く:
+/// `N-acetyl-L-leucine` → `(S)-N-acetylleucine`, `L-threonine` → `(2S,3R)-threonine`。
+/// `DL-` は外す。
+fn amino_acid_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut edits: Vec<(usize, usize, String)> = Vec::new(); // (挿入位置, 消す範囲の始め, 記述子)
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        let (cfg, len) = if t[i..].starts_with("DL-") {
+            ('X', 3)
+        } else if t[i..].starts_with("L-") {
+            ('L', 2)
+        } else if t[i..].starts_with("D-") {
+            ('D', 2)
+        } else {
+            i += 1;
+            continue;
+        };
+        if !lead {
+            i += 1;
+            continue;
+        }
+        let lc = t[i + len..].to_ascii_lowercase();
+        let rest = lc.as_str();
+        let hit = AA.iter().find_map(|&(stem, l, d)| {
+            let r = rest.strip_prefix(stem)?;
+            let tail = ["ic acid", "ate", "amide", "e", ""].iter().find_map(|e| r.strip_prefix(e))?;
+            tail.chars().next().is_none_or(|c| matches!(c, ' ' | ')' | ']' | '}' | ',' | ';')).then_some(if cfg == 'L' { l } else { d })
+        });
+        let Some(desc) = hit else {
+            i += 1;
+            continue;
+        };
+        // 範囲の先頭: 閉じていない括弧の直後か語の先頭
+        let mut depth = 0i32;
+        let mut start = 0;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' | b';' if depth == 0 => {
+                    start = k + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let desc = if cfg == 'X' || desc.is_empty() { String::new() } else { format!("({desc})-") };
+        edits.push((start, i, desc));
+        i += len;
+    }
+    if edits.is_empty() {
+        return n;
+    }
+    // 同じ範囲に 2 つあれば (ペプチドの `L-alanyl-L-alanine` など) 記述子は付けない
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let starts: Vec<usize> = edits.iter().map(|e| e.0).collect();
+    // 範囲の先頭にすでに立体の記述子 `(2S)-` があればそのまま
+    let has_stereo = |s: usize| {
+        let r = &t[s..];
+        r.starts_with('(')
+            && r.find(")-").is_some_and(|e| e > 1 && r[1..e].chars().all(|c| c.is_ascii_digit() || "RSEZ,'".contains(c)))
+    };
+    // `(4R)-4-hydroxy-L-proline` → `(2S,4R)-`: 範囲の先頭の記述子に α 炭素の分がなければ足す
+    let merges: Vec<Option<String>> = edits
+        .iter()
+        .map(|(start, _, desc)| {
+            let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
+            if desc.is_empty() || dup || !has_stereo(*start) || !desc.starts_with("(2") {
+                return None;
+            }
+            let inner = &desc[1..desc.len() - 2];
+            let e = t[*start..].find(")-")? + start;
+            let stem = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
+            let have: Vec<String> = t[start + 1..e].split(',').map(stem).collect();
+            inner.split(',').all(|x| !have.contains(&stem(x))).then(|| format!("{inner},"))
+        })
+        .collect();
+    for (k, (start, at, desc)) in edits.iter().enumerate() {
+        let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
+        let len = if t[*at..].starts_with("DL-") { 3 } else { 2 };
+        if !desc.is_empty() && !dup && !has_stereo(*start) {
+            pieces.push(Piece::Src(last..*start));
+            pieces.push(Piece::Lit(desc, *start));
+            last = *start;
+        } else if let Some(lit) = &merges[k] {
+            pieces.push(Piece::Src(last..start + 1));
+            pieces.push(Piece::Lit(lit, start + 1));
+            last = start + 1;
+        }
+        pieces.push(Piece::Src(last..*at));
+        last = at + len;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// ステロイドの名前の中の記述子 `17beta-hydroxy`, `3alpha,4beta,7alpha-trihydroxy`, `androstan-17beta-ol`:
+/// ロカントから外して名前の前の立体の部分に集める (`(17beta)-17-hydroxy...`)。
+fn inline_greek_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+
+    let mut found: Vec<String> = vec![];
+    let mut cuts: Vec<(usize, usize)> = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b',' | b'(' | b'[' | b' ');
+        if !lead || !b[i].is_ascii_digit() || i > 0 && b[i - 1].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut q = i;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        let Some(g) = ["alpha", "beta"].iter().find(|g| t[q..].starts_with(**g)) else {
+            i = q;
+            continue;
+        };
+        let e = q + g.len();
+        // 立体の部分 `(3beta,5alpha)-` の中は除く
+        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e) && stereo_block(&t[o..o + t[o..].find(')').unwrap() + 2]));
+        if !matches!(b.get(e), Some(b'-' | b',')) || in_block {
+            i = e;
+            continue;
+        }
+        found.push(t[i..e].to_string());
+        // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
+        let next = t[e + 1..].to_ascii_lowercase();
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast"].iter().any(|x| next.starts_with(x));
+        cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
+        i = e;
+    }
+    if found.is_empty() {
+        return n;
+    }
+    // `17alpha-vinylestradiol` (= 17alpha-vinyl ... 17beta-diol): 同じ位置の記述子は後の (接尾語の) ものを残す。
+    // 環の面の規則が OH を指す基に選び、もう 1 つの基は反対の面になる
+    let loc = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
+    let found: Vec<String> = found.iter().enumerate().filter(|(i, x)| !found[i + 1..].iter().any(|y| loc(y) == loc(x))).map(|(_, x)| x.clone()).collect();
+    let block = format!("({})-", found.join(","));
+    let mut pieces = vec![Piece::Lit(&block, 0)];
+    let mut last = 0;
+    for &(st, en) in &cuts {
+        pieces.push(Piece::Src(last..st));
+        last = en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の見出しの区切りの空白の抜け `Cholestan-6-one,3-hydroxy-, (3b,5a)-`: 語 (小文字 2 字) の後の
+/// `,` + 数字は区切り (ロカントの並び `3,17` や `4a,8a` は数字の後)。後の部分がハイフンで終わるときだけ。
+fn cas_comma_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    if !t.contains(", ") {
+        return n;
+    }
+    let mut at = vec![];
+    for i in 2..b.len().saturating_sub(1) {
+        let depth: i32 = b[..i].iter().map(|&c| matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32).sum();
+        // `alpha,3,3-trimethyl` (CAS の鎖の位置) は区切りでない
+        let word_start = t[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+        let greek = matches!(&t[word_start..i], "alpha" | "beta" | "gamma" | "delta" | "epsilon" | "omega");
+        if depth == 0 && !greek && b[i] == b',' && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase() && b[i + 1].is_ascii_digit() {
+            // 次の区切りまでがハイフンで終わる部分 (置換基の部分)
+            let rest = &t[i + 1..];
+            let seg = rest.find(", ").map_or(rest, |e| &rest[..e]);
+            if seg.ends_with('-') && !seg.contains(' ') {
+                at.push(i + 1);
+            }
+        }
+    }
+    if at.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for &p in &at {
+        pieces.push(Piece::Src(last..p));
+        pieces.push(Piece::Lit(" ", p));
+        last = p;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の略記 `, (3b,5a)-`, `, (11a)-`: ステロイドの α/β に戻す。
+fn greek_abbrev(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(o) = t.rfind(", (") else { return n };
+    let o = o + 2;
+    let Some(c) = t[o..].find(")-").map(|c| o + c) else { return n };
+    if c + 2 != t.len() {
+        return n;
+    }
+    let items: Vec<&str> = t[o + 1..c].split(',').collect();
+    let abbr = |it: &str| {
+        let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        d.len() < it.len() && matches!(d, "a" | "b")
+    };
+    if !items.iter().all(|it| abbr(it)) {
+        return n;
+    }
+    let out: Vec<String> = items
+        .iter()
+        .map(|it| {
+            let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
+            format!("{}{}", &it[..it.len() - d.len()], if d == "a" { "alpha" } else { "beta" })
+        })
+        .collect();
+    let lit = out.join(",");
+    let pieces = [Piece::Src(0..o + 1), Piece::Lit(&lit, o + 1), Piece::Src(c..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// CAS の後置の立体の部分 `(R)-`, `(3beta,5alpha)-`, `(2E,4Z)-` (置換基の部分ではない)。
+fn stereo_block(x: &str) -> bool {
+    let Some(inner) = x.strip_prefix('(').and_then(|r| r.strip_suffix(")-")) else { return false };
+    !inner.is_empty()
+        && inner.split(',').all(|it| {
+            let it = it.trim_start_matches(|c: char| c.is_ascii_digit());
+            let it = it.trim_start_matches('\'');
+            matches!(it, "R" | "S" | "E" | "Z" | "R*" | "S*" | "RS" | "SR" | "alpha" | "beta" | "xi")
+        })
+}
+
+/// CAS の糖・ヌクレオシド `3',5'-bis-O-[(...)silyl]`, `2',3',5'-tri-O-acetyl`: 倍数の後の `O-` を
+/// ロカントに付ける (`O3',O5'-bis[...]`)。
+fn sugar_o_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut lits: Vec<(String, usize, usize)> = vec![]; // (文字列, 始め, 終わり)
+    let mut i = 0;
+    while i < b.len() {
+        // ロカント列の始まり
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut q = i;
+        let mut locs: Vec<&str> = vec![];
+        loop {
+            let st = q;
+            while q < b.len() && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            let d = q;
+            while q < b.len() && b[q] == b'\'' {
+                q += 1;
+            }
+            if d == st || q == d {
+                locs.clear();
+                break;
+            }
+            locs.push(&t[st..q]);
+            if b.get(q) == Some(&b',') {
+                q += 1;
+                continue;
+            }
+            break;
+        }
+        if locs.len() < 2 || b.get(q) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let rest = &t[q + 1..];
+        let Some(m) = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].iter().find(|m| rest.starts_with(&format!("{m}-O-"))) else {
+            i = q;
+            continue;
+        };
+        let lits_s = format!("{}-{m}", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
+        let end = q + 1 + m.len() + 3;
+        // `bis-O-[...]`, `di-O-acetyl`: 括弧のない倍数は続けて書く
+        lits.push((lits_s, i, end));
+        i = end;
+    }
+    if lits.is_empty() {
+        return n;
+    }
+    let mut last = 0;
+    for (k, (_, st, en)) in lits.iter().enumerate() {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(&lits[k].0, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// 括弧の中の `(1, 2, 4-triazol-1-yl)`, `(4 Cyanobenzyl)`: ロカントの間の空白を詰める
+fn spaced_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        // `2,2-difluorobenzo [d][1,3]dioxol-5-yl`, `imidazo [1,2-b]pyrazol-1-yl`: 縮合接頭語と縮合記述子の間の空白
+        if b[i] == b' ' && i >= 4 && i + 1 < b.len() && b[i + 1] == b'[' && b[i - 1].eq_ignore_ascii_case(&b'o') && b[i - 4..i].iter().all(|c| c.is_ascii_alphabetic()) {
+            let close = t[i + 1..].find(']').map(|k| i + 1 + k);
+            let desc_ok = close.is_some_and(|c| {
+                c > i + 2 && t[i + 2..c].bytes().all(|x| x.is_ascii_alphanumeric() || matches!(x, b',' | b'-' | b'\'' | b':')) && b.get(c + 1).is_some_and(|x| x.is_ascii_alphabetic() || *x == b'[')
+            });
+            if desc_ok {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
+        // `4,6-bis (1,1-dimethylethyl)`: 倍数と括弧の間の空白
+        if b[i] == b' ' && i + 1 < b.len() && b[i + 1] == b'(' {
+            let w = t[..i].rsplit(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("").to_ascii_lowercase();
+            if matches!(w.as_str(), "bis" | "tris" | "tetrakis" | "pentakis" | "hexakis") {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
+        // `[4-(bromomethyl) benzoyl]`, `(2-isopropyl phenyl)`, `[t-butyl(dimethyl)silyl] oxybutyl` (括弧の中): 語の切れ目の空白
+        if b[i] == b' ' && depth > 0 && i >= 2 && i + 1 < b.len() && b[i + 1].is_ascii_lowercase() {
+            let prev_bracket = matches!(b[i - 1], b')' | b']');
+            let prev_yl = t[..i].ends_with("yl") && !t[..i].ends_with("acyl");
+            let next_word: String = t[i + 1..].chars().take_while(|c| c.is_ascii_lowercase()).collect();
+            // 次の語全体 (空白か、この括弧の閉じまで): `pentyl prop-2-enoate` のエステルは空白のまま
+            let mut d = 0i32;
+            let tok: String = t[i + 1..]
+                .chars()
+                .take_while(|&c| {
+                    match c {
+                        '(' | '[' | '{' => d += 1,
+                        ')' | ']' | '}' => d -= 1,
+                        _ => {}
+                    }
+                    c != ' ' && d >= 0
+                })
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let class_word = ["acid", "ester", "ether", "ketone", "salt", "and", "or", "compound", "with", "hydrochloride", "acetate", "chloride", "bromide", "iodide"].contains(&next_word.as_str())
+                || ["ate", "ide", "ite"].iter().any(|x| tok.ends_with(x));
+            if (prev_bracket || prev_yl) && !class_word && next_word.len() >= 3 {
+                pieces.push(Piece::Src(last..i));
+                last = i + 1;
+                continue;
+            }
+        }
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b' ' if depth > 0 && i >= 2 && i + 1 < b.len() => {
+                if b[i - 1] == b',' && b[i - 2].is_ascii_digit() && b[i + 1].is_ascii_digit() {
+                    pieces.push(Piece::Src(last..i));
+                    last = i + 1;
+                } else if b[i - 1].is_ascii_digit() && matches!(b[i - 2], b'(' | b'[') && b[i + 1].is_ascii_alphabetic() {
+                    pieces.push(Piece::Src(last..i));
+                    pieces.push(Piece::Lit("-", i));
+                    last = i + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// `5,6-chrysenequinone`, `9,10-phenanthrenequinone` = chrysene-5,6-dione
+fn ene_quinone(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(q) = lo.find("enequinone") else { return n };
+    let e = q + "enequinone".len();
+    // 語幹の始めの前にロカント 2 つ `a,b-`
+    let ws = lo[..q].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |k| k + 1);
+    let Some(lead) = lo[..ws].strip_suffix('-') else { return n };
+    let ls = lead.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |k| k + 1);
+    let locs = &lead[ls..];
+    if locs.split(',').count() != 2 || !locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) || e < lo.len() && lo.as_bytes()[e].is_ascii_alphabetic() {
+        return n;
+    }
+    let pieces = [
+        Piece::Src(0..ls),
+        Piece::Src(ws..q + 3),
+        Piece::Lit("-", q + 3),
+        Piece::Src(ls..ws - 1),
+        Piece::Lit("-dione", e),
+        Piece::Src(e..t.len()),
+    ];
+    assemble(&n, &pieces)
+}
+
+/// 業者の `3,5-bis-benzyloxy`, `3,5-Bis-trifluoromethyl-benzyl`: bis の後のハイフンを除く
+fn bis_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for w in ["bis-", "tris-", "tetrakis-"] {
+        for (i, _) in lo.match_indices(w) {
+            let e = i + w.len();
+            // 語の頭か、ロカントの後 (`3,5-bis-`)、次は小文字
+            let head_ok = i == 0 || matches!(lo.as_bytes()[i - 1], b'-' | b'(' | b'[' | b' ');
+            // `3',5'-bis-O-[...]` (元素のロカント) は残す
+            if !head_ok || !t.as_bytes().get(e).is_some_and(|c| c.is_ascii_lowercase()) || t.as_bytes().get(e + 1) == Some(&b'-') {
+                continue;
+            }
+            pieces.push((e - 1, e));
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.sort();
+    let mut out = vec![];
+    for (a, b) in pieces {
+        out.push(Piece::Src(last..a));
+        last = b;
+    }
+    out.push(Piece::Src(last..t.len()));
+    assemble(&n, &out)
+}
+
+/// `phenylboronic acid pinacol ester`, `imidazole-4-boronic acid pinacol ester`
+/// = 2-(...)-4,4,5,5-tetramethyl-1,3,2-dioxaborolane
+fn pinacol_boronate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(stem) = lo.strip_suffix("boronic acid pinacol ester").or_else(|| lo.strip_suffix("boronic acid, pinacol ester")) else { return n };
+    if stem.is_empty() || stem.contains(' ') {
+        return n;
+    }
+    // 基の名前: `...phenyl` はそのまま、`...imidazole-4-` は `...imidazol-4-yl`
+    let mut pieces = vec![Piece::Lit("2-[", 0)];
+    if stem.ends_with("yl") {
+        pieces.push(Piece::Src(0..stem.len()));
+    } else if let Some(s2) = stem.strip_suffix('-') {
+        let Some(h) = s2.rfind('-') else { return n };
+        let ring = &s2[..h];
+        let cut = if ring.ends_with('e') { h - 1 } else { h };
+        pieces.push(Piece::Src(0..cut));
+        pieces.push(Piece::Src(h..s2.len()));
+        pieces.push(Piece::Lit("-yl", s2.len()));
+    } else {
+        return n;
+    }
+    pieces.push(Piece::Lit("]-4,4,5,5-tetramethyl-1,3,2-dioxaborolane", t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の `3,4-dihydro-1(2H)-quinolinyl` = `3,4-dihydro-2H-quinolin-1-yl` (付加水素付きの環の基)。
+fn cas_added_h_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    // (ロカントの始め, 付加水素, 語幹の始め, 語幹の終わり, ロカント)
+    let mut edits: Vec<(usize, String, usize, usize, String)> = vec![];
+    let mut skip_to: Vec<(usize, usize)> = vec![];
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j < b.len() && b[j].is_ascii_lowercase() && b.get(j + 1) == Some(&b'(') {
+            j += 1;
+        }
+        let Some(rest) = t[j..].strip_prefix('(') else {
+            i = j.max(i + 1);
+            continue;
+        };
+        let Some(close) = rest.find(')') else { break };
+        let h = &rest[..close];
+        let hok = h.len() >= 2 && h.len() <= 4 && h.ends_with('H') && h[..h.len() - 1].bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase());
+        let ws = j + 1 + close + 1;
+        if !hok || b.get(ws) != Some(&b'-') {
+            i = j + 1;
+            continue;
+        }
+        let ws = ws + 1;
+        let wl = t[ws..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let w = &t[ws..ws + wl];
+        // `octahydro-1(2H)-quinolin-1-yl` → octahydro-2H-quinolin-1-yl;
+        // `4-phenyl-1(2H)-phthalazinon-2-yl` → 4-phenyl-1-oxophthalazin-2(1H)-yl
+        let after = &t[ws + wl..];
+        let yl_loc = after.strip_prefix('-').and_then(|r| {
+            let d = r.bytes().take_while(|c| c.is_ascii_digit()).count();
+            (d > 0 && r[d..].starts_with("-yl") && !r[d + 3..].starts_with(|c: char| c.is_ascii_lowercase() && c != 'i' && c != 'a' && c != 'm' && c != 'o' && c != 's' && c != 'c')).then(|| &r[..d])
+        });
+        if let Some(m) = yl_loc {
+            let loc = &t[i..j];
+            if w.len() > 6 && ["in", "en", "ol"].iter().any(|e| w.ends_with(e)) && m == loc {
+                edits.push((i, h.to_string() + "-", ws, ws + wl, String::new()));
+                i = ws + wl;
+                continue;
+            }
+            if w.len() > 8 && ["inon", "olon"].iter().any(|e| w.ends_with(e)) && m != loc && loc.bytes().all(|c| c.is_ascii_digit()) {
+                let end = ws + wl + 1 + m.len() + 3;
+                edits.push((i, format!("{loc}-oxo"), ws, ws + wl - 2, format!("-{m}({loc}H)-yl")));
+                // e.3 からの残りは `-M-yl` の後ろから
+                edits.last_mut().unwrap().3 = ws + wl - 2;
+                skip_to.push((ws + wl - 2, end));
+                i = end;
+                continue;
+            }
+        }
+        // `quinolinyl`, `naphthalenylcarbonyl`: 語幹は in/en/ol で終わり、その後ろが yl
+        let cut = w.find("yl").filter(|&k| k >= 4 && ["in", "en", "ol"].iter().any(|e| w[..k].ends_with(e)) && !["carbon", "sulfon", "acet"].iter().any(|x| w[..k].contains(x)));
+        let Some(k) = cut else {
+            i = j + 1;
+            continue;
+        };
+        edits.push((i, h.to_string() + "-", ws, ws + k, format!("-{}-", &t[i..j])));
+        i = ws + k;
+    }
+    if edits.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for e in &edits {
+        pieces.push(Piece::Src(last..e.0));
+        pieces.push(Piece::Lit(&e.1, e.0));
+        pieces.push(Piece::Src(e.2..e.3));
+        pieces.push(Piece::Lit(&e.4, e.3));
+        last = skip_to.iter().find(|s| s.0 == e.3).map_or(e.3, |s| s.1);
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の `hexyldithio`, `acetyldithio`, `methyldithiomethane` = 二硫化物の基 `-SS-R` (`disulfanyl`)。
+/// `diethyldithiocarbamate` のような dithio 酸は残す。
+fn yl_dithio(n: Normalized) -> Normalized {
+    let t = n.text.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for (i, _) in t.match_indices("yldithio") {
+        let after = &t[i + 8..];
+        let ok = after.is_empty()
+            || after.starts_with([')', ']', '}', ' '])
+            || after.starts_with('-') && !after[1..].starts_with([',', ' ']) && after.len() > 1
+            || ["methane", "ethane", "propane", "butane", "benzene", "methyl", "ethyl"].iter().any(|w| after.starts_with(w));
+        if !ok {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 2));
+        pieces.push(Piece::Lit("disulfanyl", i + 2));
+        last = i + 8;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 置き換えでつながった `2-phenylamino3,4-dihydronaphthalen...`: 小文字の語の直後のロカント列 + `-` の前にハイフンを入れる。
+fn glued_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut at = vec![];
+    for i in 3..b.len() {
+        if !(b[i].is_ascii_digit() && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase() && b[i - 3].is_ascii_lowercase()) {
+            continue;
+        }
+        if t[..i].ends_with("lambda") {
+            continue;
+        }
+        let mut q = i;
+        while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',') {
+            q += 1;
+        }
+        if b.get(q) == Some(&b'-') && b.get(q + 1).is_some_and(|c| c.is_ascii_lowercase()) && b[q - 1].is_ascii_digit() {
+            at.push(i);
+        }
+    }
+    if at.is_empty() {
+        return n;
+    }
+    let mut pieces = vec![];
+    let mut last = 0;
+    for &p in &at {
+        pieces.push(Piece::Src(last..p));
+        pieces.push(Piece::Lit("-", p));
+        last = p;
+    }
+    pieces.push(Piece::Src(last..b.len()));
+    assemble(&n, &pieces)
+}
+
+/// ステロイドの慣用名を系統名にする (立体はステロイドの記述子で書き、後で前にまとめる)。
+const STEROID_TRIVIAL: &[(&str, &str)] = &[
+    ("dehydroepiandrosterone", "3beta-hydroxyandrost-5-en-17-one"),
+    ("epiandrosterone", "3beta-hydroxy-5alpha-androstan-17-one"),
+    ("androsterone", "3alpha-hydroxy-5alpha-androstan-17-one"),
+    ("androstenedione", "androst-4-ene-3,17-dione"),
+    ("testosterone", "17beta-hydroxyandrost-4-en-3-one"),
+    ("estradiol", "estra-1,3,5(10)-triene-3,17beta-diol"),
+    ("oestradiol", "estra-1,3,5(10)-triene-3,17beta-diol"),
+    ("estriol", "estra-1,3,5(10)-triene-3,16alpha,17beta-triol"),
+    ("estrone", "3-hydroxyestra-1,3,5(10)-trien-17-one"),
+    ("oestrone", "3-hydroxyestra-1,3,5(10)-trien-17-one"),
+    ("cholestanol", "5alpha-cholestan-3beta-ol"),
+    ("cholesterol", "cholest-5-en-3beta-ol"),
+    ("pregnenolone", "3beta-hydroxypregn-5-en-20-one"),
+    ("progesterone", "pregn-4-ene-3,20-dione"),
+    ("hydrocortisone", "11beta,17,21-trihydroxypregn-4-ene-3,20-dione"),
+    ("cortisol", "11beta,17,21-trihydroxypregn-4-ene-3,20-dione"),
+    ("cortisone", "17,21-dihydroxypregn-4-ene-3,11,20-trione"),
+    ("corticosterone", "11beta,21-dihydroxypregn-4-ene-3,20-dione"),
+    ("prednisolone", "11beta,17,21-trihydroxypregna-1,4-diene-3,20-dione"),
+    ("prednisone", "17,21-dihydroxypregna-1,4-diene-3,11,20-trione"),
+    ("dexamethasone", "9-fluoro-11beta,17,21-trihydroxy-16alpha-methylpregna-1,4-diene-3,20-dione"),
+];
+
+fn steroid_trivial(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    for (name, sys) in STEROID_TRIVIAL {
+        let Some(i) = lc.find(name) else { continue };
+        let e = i + name.len();
+        // 語の終わり (`estradiol 3-methyl ether`, `cholesteryl` は別)
+        if lc.as_bytes().get(e).is_some_and(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        // `beta-estradiol`, `17beta-estradiol`: 慣用名の立体の重複
+        let mut st = i;
+        for pre in ["17beta-", "17-beta-", "beta-", "17b-", "d-"] {
+            if lc[..i].ends_with(pre) && (i == pre.len() || !lc.as_bytes()[i - pre.len() - 1].is_ascii_alphanumeric()) {
+                st = i - pre.len();
+            }
+        }
+        // 前に接頭語が続く (`2-ethoxyestradiol`, `1-methoxyestrone`): 系統名が数字で始まればハイフンを入れる
+        let glue = st > 0 && lc.as_bytes()[st - 1].is_ascii_alphabetic() && sys.starts_with(|c: char| c.is_ascii_digit());
+        let lit = if glue { format!("-{sys}") } else { sys.to_string() };
+        let pieces = [Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}
+
+/// ステロイドの `X 3-methyl ether`, `X trimethylsilyl ether`: O の位置の接頭語にする (`O3-methyl-X`)。
+fn steroid_ether_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(body) = t.strip_suffix(" ether") else { return n };
+    let Some(sp) = body.rfind(' ') else { return n };
+    let (base, word) = (&body[..sp], &body[sp + 1..]);
+    let lc = base.to_ascii_lowercase();
+    if base.contains(' ') || !["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) || !(lc.ends_with("ol") || lc.ends_with("one")) {
+        return n;
+    }
+    let (loc, alkyl) = match word.split_once('-') {
+        Some((l, a)) if !l.is_empty() && l.chars().all(|c| c.is_ascii_digit()) => (l.to_string(), a),
+        _ => ("3".to_string(), word),
+    };
+    // `diol, dimethyl ether` (両方の O) は既存の読みに任せる
+    if alkyl.is_empty() || !alkyl.ends_with("yl") || ["di", "bis", "tri"].iter().any(|m| alkyl.starts_with(m) && !alkyl.starts_with("dimethyl(")) && !word.contains('-') {
+        return n;
+    }
+    let pre = format!("O{loc}-({alkyl})-");
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// 1 語のエステル `Ethyl-1-(...)cyclopentanecarboxylate`, `Methyl-2'-chloro-2,4'-bipyridine-3-carboxylate`:
+/// 先頭の単純なアルキルの後のハイフンを空白にする (OPSIN・PubChem の読み)。
+fn hyphen_ester_alkyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if lo.contains(' ') || lo.contains(';') || !(lo.ends_with("oate") || lo.ends_with("carboxylate") || lo.ends_with("sulfonate")) || lo.contains("ium") || lo.contains("id-") {
+        return n;
+    }
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "benzyl", "phenyl", "allyl"];
+    // `(S)-methyl-2-amino-3-phenylpropanoate`, `(R,E)-tert-butyl-2-...`: 先頭の立体記述子は酸の語へ移す
+    let st = if lo.starts_with('(') {
+        lo.find(")-").filter(|&c| lo[1..c].bytes().all(|x| matches!(x, b'r' | b's' | b'e' | b'z' | b',' | b'*') || x.is_ascii_digit())).map_or(0, |c| c + 2)
+    } else {
+        0
+    };
+    let body = ["di", "tri", ""].iter().find_map(|m| lo[st..].strip_prefix(m).and_then(|r| ALK.iter().find(|a| r.starts_with(&format!("{a}-"))).map(|a| st + m.len() + a.len())));
+    let Some(k) = body else { return n };
+    if !lo.as_bytes().get(k + 1).is_some_and(|c| c.is_ascii_digit()) {
+        return n;
+    }
+    let pieces = [Piece::Src(st..k), Piece::Lit(" ", k), Piece::Src(0..st), Piece::Src(k + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// `N-2-naphthylbenzamide`, `3-(allyloxy)-N-2-biphenylylbenzamide`: N- の後のロカント付きの基を括弧で囲む。
+fn n_locant_aryl(n: Normalized) -> Normalized {
+    const ARYL: &[&str] = &[
+        "biphenylyl", "naphthyl", "naphthalenyl", "pyridyl", "pyridinyl", "quinolyl", "quinolinyl", "isoquinolyl", "thienyl", "furyl", "anthryl", "phenanthryl",
+        "thiazolyl", "pyrimidinyl", "pyrazinyl", "indolyl", "imidazolyl", "benzothiazolyl", "benzimidazolyl", "fluorenyl", "adamantyl", "norbornyl", "furanyl", "thiophenyl",
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last = 0;
+    let mut i = 0;
+    while i + 4 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if !(lead && t.as_bytes()[i] == b'N' && b[i + 1] == b'-' && b[i + 2].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let mut q = i + 2;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        if b.get(q) != Some(&b'-') {
+            i += 1;
+            continue;
+        }
+        let Some(a) = ARYL.iter().filter(|a| lo[q + 1..].starts_with(**a)).max_by_key(|a| a.len()) else {
+            i += 1;
+            continue;
+        };
+        let e = q + 1 + a.len();
+        // 後ろに母体の語が続く (`...ylbenzamide`); `N-2-naphthyl-` や語末なら不要
+        // `N-3-pyridinylmethylamine` は (ピリジルメチル)アミンとも読めるので触らない
+        if !b.get(e).is_some_and(|c| c.is_ascii_lowercase()) || ["methyl", "ethyl", "propyl", "butyl", "oxy", "thio", "amino", "carbonyl", "sulfonyl"].iter().any(|x| lo[e..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 2));
+        pieces.push(Piece::Lit("(", i + 2));
+        pieces.push(Piece::Src(i + 2..e));
+        pieces.push(Piece::Lit(")", e));
+        last = e;
+        i = e;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 環集合の `2,2'-bi(1,3,4-thiadiazole)`, `4,4'-bi[1,3-dioxolan]-5-yl`, `1,1'-bi(cyclohexane)`: 括弧を外して `bi-` にする。
+fn bi_brackets(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for i in 0..b.len().saturating_sub(4) {
+        if !(lo[i..].starts_with("bi(") || lo[i..].starts_with("bi[")) || i < 2 || !(b[i - 1] == b'-' && (b[i - 2].is_ascii_digit() || b[i - 2] == b'\'')) {
+            continue;
+        }
+        let Some(c) = matching_close(&lo[i + 2..]).map(|c| i + 2 + c) else { continue };
+        let inner = &lo[i + 3..c];
+        if inner.contains(['(', '[', ' ']) || !inner.ends_with(|ch: char| ch.is_ascii_alphabetic()) {
+            continue;
+        }
+        if !matches!(b.get(c + 1), None | Some(b'-' | b' ' | b')' | b']' | b',')) {
+            continue;
+        }
+        let lit = if inner.as_bytes()[0].is_ascii_digit() { "-" } else { "" };
+        let pieces = [Piece::Src(0..i + 2), Piece::Lit(lit, i + 2), Piece::Src(i + 3..c), Piece::Src(c + 1..t.len())];
+        return bi_brackets(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// CAS `[1,1'-Biphenyl]-4-ol, 4'-fluoro-, 4-acetate` (倒置を戻すと `...biphenyl-4-ol 4-acetate`): 同じ位置の
+/// OH のエステル `...biphenyl-4-yl acetate`
+/// `benzo[e]1,4-thiazin-4-yl`, `chromeno[6,7-e]1,3-oxazin-8-one`: 縮合記述子の直後の複素環のロカントを括弧に
+/// (`benzo[e][1,4]thiazin`)
+/// `N(6)-benzoyl` → `N6-benzoyl`; CAS の `N-(9Z)-9-octadecen-1-yl-` → `N-[(9Z)-9-octadecen-1-yl]-`
+/// (置換基の立体記述子が括弧なしで並びの中にある)。
+fn element_locant_parens(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 0..b.len().saturating_sub(3) {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if lead && matches!(b[i], b'N' | b'O' | b'S') && b[i + 1] == b'(' {
+            let d = b[i + 2..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if d > 0 && b.get(i + 2 + d) == Some(&b')') && b.get(i + 3 + d) == Some(&b'-') {
+                let pieces = [Piece::Src(0..i + 1), Piece::Src(i + 2..i + 2 + d), Piece::Src(i + 3 + d..t.len())];
+                return element_locant_parens(assemble(&n, &pieces));
+            }
+        }
+        // `N-(9Z)-9-octadecen-1-yl`
+        if b[i] == b'-' && b[i + 1] == b'(' && i >= 1 && b[i - 1].is_ascii_uppercase() {
+            let Some(c) = t[i + 1..].find(')').map(|x| x + i + 1) else { continue };
+            let inner = &t[i + 2..c];
+            let ez = !inner.is_empty() && inner.split(',').all(|x| x.len() >= 2 && x.ends_with(['E', 'Z']) && x[..x.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+            if !ez || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(|x| x.is_ascii_digit()) {
+                continue;
+            }
+            // 基の終わり: 最初の `yl` の後に `-`・大文字・語の終わりが来るところ
+            let lo = t.to_ascii_lowercase();
+            let mut k = c + 2;
+            let mut end = None;
+            while let Some(off) = lo[k..].find("yl") {
+                let e = k + off + 2;
+                match b.get(e) {
+                    None | Some(b'-' | b' ' | b',') => {
+                        end = Some(e);
+                        break;
+                    }
+                    Some(x) if x.is_ascii_uppercase() => {
+                        end = Some(e);
+                        break;
+                    }
+                    _ => k = e,
+                }
+            }
+            let Some(e) = end else { continue };
+            let pieces = [Piece::Src(0..i + 1), Piece::Lit("[", i + 1), Piece::Src(i + 1..e), Piece::Lit("]", e), Piece::Src(e..t.len())];
+            return element_locant_parens(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+fn bare_fusion_hetero_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    for i in 1..b.len() {
+        if b[i - 1] != b']' || !b[i].is_ascii_digit() {
+            continue;
+        }
+        // 直前の `[...]` が縮合記述子 (文字で終わる: `[e]`, `[6,7-e]`, `[b]`) で、その前が `o`
+        let Some(open) = t[..i - 1].rfind('[') else { continue };
+        let desc = &t[open + 1..i - 1];
+        if !desc.ends_with(|c: char| c.is_ascii_lowercase()) || desc.contains(['[', ']']) || !t[..open].ends_with('o') {
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if j >= b.len() || b[j] != b'-' || !b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) || !t[i..j].contains(',') {
+            continue;
+        }
+        hits.push((i, j + 1, format!("[{}]", &t[i..j])));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `...-2(3H)-yliden]amine` (ドイツ語式の綴り) → ylidene。末尾の `hemihydrate`, `hemioxalate` → `hydrate (2:1)`,
+/// `oxalate (2:1)`、`sesquihydrate` → `hydrate (2:3)`、`urethan` → `urethane`。
+fn misc_spellings(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while let Some(off) = lo[i..].find("yliden") {
+        let k = i + off + "yliden".len();
+        if b.get(k).is_none_or(|c| !c.is_ascii_lowercase()) || lo[k..].starts_with("amin") {
+            hits.push((k, k, "e".to_string()));
+        }
+        i = k;
+    }
+    if let Some(k) = lo.rfind(' ') {
+        let w = &lo[k + 1..];
+        if let Some(rest) = w.strip_prefix("hemi").filter(|r| r.len() > 3 && r.bytes().all(|c| c.is_ascii_lowercase())) {
+            hits.push((k + 1, t.len(), format!("{rest} (2:1)")));
+        } else if w == "sesquihydrate" {
+            hits.push((k + 1, t.len(), "hydrate (2:3)".to_string()));
+        } else if w == "urethan" {
+            hits.push((t.len(), t.len(), "e".to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `4-hydroxybenzyl alcohol 2-naphthoate`, `3-chloro-phenethyl alcohol acetate`: アルコールの後の有機酸の
+/// 陰イオンの語はエステル (`4-hydroxybenzyl 2-naphthoate`)。塩基 (アミン) のある名前・無機酸は塩のまま
+fn alcohol_ester_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.rfind(" alcohol ") else { return n };
+    let w = &lo[k + " alcohol ".len()..];
+    // (`phthalate` などの二酸は半エステルのことがあるので対象外)
+    if w.contains(' ') || !w.ends_with("ate") || w.starts_with("di") || w.starts_with("tri") || ["phthalate", "succinate", "maleate", "fumarate", "oxalate", "malonate", "tartrate", "citrate", "glutarate", "adipate"].iter().any(|x| w.ends_with(x)) {
+        return n;
+    }
+    const INORGANIC: &[&str] = &["sulfate", "bisulfate", "nitrate", "phosphate", "perchlorate", "carbonate", "borate", "chlorate", "silicate"];
+    if INORGANIC.iter().any(|x| w.ends_with(x)) {
+        return n;
+    }
+    let head = &lo[..k];
+    if ["amin", "amido", "pyrid", "piperid", "piperazin", "morpholin", "imidazol", "quinol", "pyrrolid", "azan", "guanid"].iter().any(|x| head.contains(x)) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k, k + " alcohol".len(), String::new())])
+}
+
+/// `methylmagnesium bromide` → `bromo(methyl)magnesium` (Grignard 試薬: ハロゲンも Mg に)。
+fn grignard(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (hal, pre) in [(" bromide", "bromo"), (" chloride", "chloro"), (" iodide", "iodo")] {
+        let w = format!("magnesium{hal}");
+        let Some(i) = lo.find(&w) else { continue };
+        let j = i + w.len();
+        if j != lo.len() || i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphabetic() && lo.as_bytes()[i - 1] != b')' {
+            continue;
+        }
+        let start = lo[..i].rfind(' ').map_or(0, |k| k + 1);
+        if start == i {
+            continue;
+        }
+        let rep = format!("{pre}({})magnesium", &t[start..i]);
+        return replace_hits(n, &t, vec![(start, j, rep)]);
+    }
+    n
+}
+
+/// `d-Allylglycine, N-...`, `l-valine`: 小文字の Fischer 記号 (アミノ酸の語幹が続くときだけ) を大文字に。
+fn lowercase_fischer(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        let len = if t[i..].starts_with("dl-") {
+            3
+        } else if t[i..].starts_with("d-") || t[i..].starts_with("l-") {
+            2
+        } else {
+            0
+        };
+        if !lead || len == 0 {
+            i += 1;
+            continue;
+        }
+        let rest = t[i + len..].to_ascii_lowercase();
+        if AA.iter().any(|row| rest.starts_with(row.0) && !row.2.is_empty()) {
+            hits.push((i, i + len, t[i..i + len].to_ascii_uppercase()));
+        }
+        i += len;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `(2S,4EZ)-`, `(E/Z)-`, `(4EZ)-`: E/Z を決めない記述子は落とす (残りが空なら括弧ごと)。
+fn unspecified_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while let Some(off) = t[i..].find('(') {
+        let open = i + off;
+        i = open + 1;
+        let Some(close_off) = t[open..].find(')') else { break };
+        let close = open + close_off;
+        let inner = &t[open + 1..close];
+        if !(inner.contains("EZ") || inner.contains("E/Z") || inner.contains("ZE")) || inner.contains(['(', ' ']) {
+            continue;
+        }
+        let items: Vec<&str> = inner.split(',').collect();
+        let ez = |x: &str| {
+            let body = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+            let body = body.strip_prefix(|c: char| c.is_ascii_lowercase()).filter(|r| r.starts_with(['E', 'Z'])).unwrap_or(body);
+            matches!(body, "EZ" | "E/Z" | "ZE" | "Z/E")
+        };
+        if !items.iter().any(|x| ez(x)) {
+            continue;
+        }
+        let keep: Vec<&str> = items.iter().copied().filter(|x| !ez(x)).collect();
+        if keep.is_empty() {
+            // `(4EZ)-...`: 後ろのハイフンも
+            let end = if b.get(close + 1) == Some(&b'-') { close + 2 } else { close + 1 };
+            hits.push((open, end, String::new()));
+        } else {
+            hits.push((open + 1, close, keep.join(",")));
+        }
+        i = close;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+fn ol_locant_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(sp) = lo.rfind(' ') else { return n };
+    let (head, tail) = (&lo[..sp], &lo[sp + 1..]);
+    let Some((loc, acid)) = tail.split_once('-') else { return n };
+    if loc.is_empty() || !loc.bytes().all(|c| c.is_ascii_digit()) || !acid.ends_with("ate") || !acid.bytes().all(|c| c.is_ascii_lowercase()) {
+        return n;
+    }
+    let want = format!("-{loc}-ol");
+    if !head.ends_with(&want) {
+        // CAS `Cyclohexanol, 3,3,5-trimethyl-, 1-acetate` → `...cyclohexan-1-yl acetate`
+        if loc == "1" && head.ends_with("anol") {
+            let cut = sp - "ol".len();
+            return replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "-1-yl ".to_string())]);
+        }
+        return n;
+    }
+    let cut = sp - "ol".len();
+    replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
+}
+
+/// エステルの語の前の立体記述子 `(2S,4S)-1-benzyl 2-methyl 4-...pyrrolidine-1,2-dicarboxylate`: 記述子は母体の語のもの。
+/// 一酸のエステルの語のロカント `4-ethyl 4'-hydroxy-[1,1'-biphenyl]-4-carboxylate` は落とす。
+fn ester_word_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(last_sp) = lo.rfind(' ') else { return n };
+    let last = &lo[last_sp + 1..];
+    let ester_end = ["carboxylate", "oate", "sulfonate", "carbothioate"].iter().any(|e| last.ends_with(e));
+    if !ester_end || lo.contains(';') {
+        return n;
+    }
+    let multi = ["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e));
+    let is_ester_word = |w: &str| {
+        let d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        d > 0 && w.as_bytes().get(d) == Some(&b'-') && w[d + 1..].ends_with("yl") && w[d + 1..].bytes().all(|c| c.is_ascii_alphabetic() || c == b'-')
+    };
+    // 先頭の `(2S,4S)-`
+    if lo.starts_with('(') {
+        if let Some(c) = lo.find(")-") {
+            let inner = &lo[1..c];
+            let rest = &t[c + 2..];
+            let w0 = rest.split(' ').next().unwrap_or("");
+            if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "rsez,'*".contains(ch)) && is_ester_word(&w0.to_ascii_lowercase()) && multi {
+                // 最後の語 (母体) の前に移す
+                let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
+                return ester_word_stereo(assemble(&n, &pieces));
+            }
+        }
+    }
+    if !multi {
+        let w0 = lo.split(' ').next().unwrap_or("");
+        // (ロカントが意味を持たない基で、酸の位置と同じときだけ: `2-methylpropyl` の 2 は基のもの)
+        if is_ester_word(w0) && lo.split(' ').count() == 2 {
+            let d = w0.find('-').unwrap();
+            let simple = ["methyl", "ethyl", "tert-butyl", "benzyl", "phenyl"].contains(&&w0[d + 1..]);
+            if simple && last.contains(&format!("-{}-carboxylate", &w0[..d])) {
+                return assemble(&n, &[Piece::Src(d + 1..t.len())]);
+            }
+        }
+    }
+    n
+}
+
+/// 位置を付けたエステルの語 `1-ethyl 3-methyl piperidine-1,3-dicarboxylate`, `2-Tert-butyl 1-methyl ...`:
+/// PubChem の `1-O-ethyl 3-O-methyl` にする (ロカントは酸の位置)。
+fn ester_word_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let last = lo.rsplit(' ').next().unwrap_or("");
+    if !["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) || lo.contains(';') {
+        return n;
+    }
+    // 先頭から続く `<数字>-<アルキル>` の語
+    let mut words: Vec<(usize, usize)> = vec![]; // (ロカントのハイフンの位置, 語の終わり)
+    let mut p = 0;
+    while let Some(sp) = lo[p..].find(' ').map(|k| p + k) {
+        let w = &lo[p..sp];
+        let mut d = w.bytes().take_while(|c| c.is_ascii_digit()).count();
+        // `4a-ethyl` (縮合原子のロカント), `1'-tert-butyl` (スピロの後ろの成分)
+        if d > 0 && w.as_bytes().get(d).is_some_and(|c| c.is_ascii_lowercase()) && w.as_bytes().get(d + 1) == Some(&b'-') {
+            d += 1;
+        }
+        while d > 0 && w.as_bytes().get(d) == Some(&b'\'') {
+            d += 1;
+        }
+        let body = &w[(d + 1).min(w.len())..];
+        let yl = body.trim_start_matches('(').trim_end_matches(')');
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") || body.contains(['[', ' ']) || yl.contains('(') {
+            break;
+        }
+        words.push((p + d, sp));
+        p = sp + 1;
+    }
+    if words.len() < 2 || p >= lo.len() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last_i = 0;
+    for &(h, _) in &words {
+        pieces.push(Piece::Src(last_i..h + 1));
+        pieces.push(Piece::Lit("O-", h + 1));
+        last_i = h + 1;
+    }
+    pieces.push(Piece::Src(last_i..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// プライムの後に語がそのまま続く `5'Bromo-2,2'-bifuran`, `2'fluoro-5-...`: ハイフンを入れる。
+fn primed_locant_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = vec![];
+    let mut last = 0;
+    for k in 1..b.len().saturating_sub(2) {
+        if b[k] != b'\'' || !b[k - 1].is_ascii_digit() || !b[k + 1].is_ascii_alphabetic() || !b[k + 2].is_ascii_lowercase() {
+            continue;
+        }
+        // ロカントの始まり: 語頭か区切りの後 (`1,2'...` の続きも)
+        let mut st = k - 1;
+        while st > 0 && (b[st - 1].is_ascii_digit() || matches!(b[st - 1], b',' | b'\'')) {
+            st -= 1;
+        }
+        if st > 0 && !matches!(b[st - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            continue;
+        }
+        // 語は 3 文字以上の英字 (`1'lambda6` の λ 標記は除く)
+        let run = b[k + 1..].iter().take_while(|c| c.is_ascii_alphabetic()).count();
+        if run < 3 || t[k + 1..].to_ascii_lowercase().starts_with("lambda") {
+            continue;
+        }
+        pieces.push(Piece::Src(last..k + 1));
+        pieces.push(Piece::Lit("-", k + 1));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `Lanthanum chloride, monohydrate`: CAS の倒置のない名前の水和物の前のコンマを外す。
+fn comma_hydrate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(c) = lo.rfind(", ") else { return n };
+    let last = &lo[c + 2..];
+    if !last.ends_with("hydrate") || last.contains(' ') || lo[..c].contains(", ") {
+        return n;
+    }
+    let pieces = [Piece::Src(0..c), Piece::Src(c + 1..t.len())];
+    assemble(&n, &pieces)
+}
+
+/// CAS `5-(3-heptanon-1-yl)` → `5-(3-oxoheptan-1-yl)`。
+fn cas_alkanonyl(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !(b[i].is_ascii_digit() && (i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' '))) {
+            i += 1;
+            continue;
+        }
+        let d = lo[i..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        let q = i + d;
+        let Some(rest) = lo[q..].strip_prefix('-') else {
+            i += 1;
+            continue;
+        };
+        let Some(stem) = STEMS.iter().filter(|st| rest.starts_with(&format!("{st}anon-"))).max_by_key(|st| st.len()) else {
+            i += 1;
+            continue;
+        };
+        let r2 = &rest[stem.len() + 5..];
+        let d2 = r2.bytes().take_while(|c| c.is_ascii_digit()).count();
+        if d2 == 0 || !r2[d2..].starts_with("-yl") || r2[d2 + 3..].starts_with("idene") || r2[d2 + 3..].starts_with("ene") {
+            i += 1;
+            continue;
+        }
+        let end = q + 1 + stem.len() + 5 + d2 + 3;
+        hits.push((i, end, format!("{}-oxo{}an-{}-yl", &lo[i..q], stem, &r2[..d2])));
+        i = end;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の閉じていない乗法 `Ammonium, (2-butynylene)bis(triethyl-, dichloride`,
+/// `Silane, 1,1'-(1,2-ethanediyl)bis(1,1-dichloro-1-methyl-`: 開いた bis( の中に母体を入れて閉じる
+/// (`(2-butynylene)bis(triethylammonium) dichloride`)。後ろの語は対イオンだけ
+fn cas_open_multiplied(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let parts: Vec<&str> = t.split(", ").collect();
+    if parts.len() < 2 {
+        return n;
+    }
+    let parent = parts[0];
+    let subs = parts[1];
+    if parent.is_empty() || !parent.bytes().all(|c| c.is_ascii_alphabetic()) || !subs.ends_with('-') {
+        return n;
+    }
+    // 閉じていない括弧が 1 つで、その前が bis/tris
+    let mut stack: Vec<usize> = Vec::new();
+    for (k, c) in subs.char_indices() {
+        match c {
+            '(' | '[' => stack.push(k),
+            ')' | ']' if stack.pop().is_none() => return n,
+            _ => {}
+        }
+    }
+    let [open] = stack.as_slice() else { return n };
+    let lo = subs[..*open].to_ascii_lowercase();
+    if !["bis", "tris", "tetrakis"].iter().any(|m| lo.ends_with(m)) {
+        return n;
+    }
+    let rest = &parts[2..];
+    let ion = |w: &str| {
+        let w = w.trim().to_ascii_lowercase();
+        let w = ["di-", "tri-", "tetra-", "di", "tri", "tetra"].iter().find_map(|m| w.strip_prefix(m)).unwrap_or(&w).to_string();
+        w.ends_with("ide") || w.ends_with("ate") && !w.contains(' ')
+    };
+    if !rest.iter().all(|w| ion(w)) {
+        return n;
+    }
+    let close = if subs.as_bytes()[*open] == b'(' { ")" } else { "]" };
+    let mut out = format!("{}{}{}", &subs[..subs.len() - 1], parent.to_ascii_lowercase(), close);
+    for w in rest {
+        out.push(' ');
+        out.push_str(w.trim());
+    }
+    // 写像は全体を 1 つの置き換えにする
+    replace_hits(n, &t, vec![(0, t.len(), out)])
+}
+
+/// `6-chloropyridazine-3-amido`, `[1,1'-biphenyl]-4-amido` (PubChem): 環の名前の後の `-3-amido` は
+/// carboxamido (環の C に付く C(=O)NH-)
+fn ring_amido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    let mut from = 0;
+    while let Some(p) = lo[from..].find("-amido").map(|x| x + from) {
+        from = p + 1;
+        // 前は `<環の名前>-<ロカント>`
+        let head = &lo[..p];
+        let ls = head.rfind('-').unwrap_or(0);
+        let loc = &head[ls + 1..];
+        if ls == 0 || loc.is_empty() || !loc.bytes().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let stem = &head[..ls];
+        let ring = stem.ends_with(']') || ["ene", "ine", "ole", "ane", "azine", "azole"].iter().any(|x| stem.ends_with(x)) && !["ethene", "propene", "ethane", "propane", "butane", "pentane", "hexane", "methane"].iter().any(|x| stem.ends_with(x));
+        if ring {
+            hits.push((p + 1, p + 6, "carboxamido".to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `4(aminomethyl)phenyl` (PubChem): ロカントと括弧の間のハイフンの抜け
+fn locant_paren_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for i in 1..b.len().saturating_sub(2) {
+        if b[i] != b'(' || !b[i - 1].is_ascii_digit() || !b[i + 1].is_ascii_lowercase() {
+            continue;
+        }
+        let ds = t[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        if ds > 0 && !matches!(b[ds - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            continue;
+        }
+        // 閉じ括弧の後は語が続く (接頭語)
+        let mut depth = 0;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if close.is_some_and(|c| b.get(c + 1).is_some_and(|x| x.is_ascii_lowercase())) {
+            hits.push((i, i, "-".to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `dibenzo[a,d]cycloheptene` (1993 以前の縮合の母体) = dibenzo[a,d][7]annulene。
+/// 角括弧が縮合記述子 (前が縮合の接頭語 `...o`、中が `a,d` や `1,2-b`) のときだけ
+fn fused_cycloalkene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    for (k, m) in [("cyclohepten", "[7]annulen"), ("cycloocten", "[8]annulen")] {
+        let mut from = 0;
+        while let Some(p) = lo[from..].find(&format!("]{k}")).map(|x| x + from) {
+            from = p + 1;
+            let Some(open) = lo[..p].rfind('[') else { continue };
+            let inner = &lo[open + 1..p];
+            let desc = !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() && inner.len() <= 9 || b",'-".contains(&c)) && inner.split(',').all(|x| x.len() <= 5);
+            if desc && open > 0 && lo.as_bytes()[open - 1] == b'o' {
+                hits.push((p + 1, p + 1 + k.len(), m.to_string()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `[(2-diethylamino)ethyl]`, `(3-trifluoromethyl)phenyl`: ロカント 1 つ + 倍数の基の括弧。
+/// ロカントは外の鎖・環のもの (`2-(diethylamino)ethyl`)。
+fn misplaced_locant_bracket(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 3 < b.len() {
+        // `bis(2-diphenylphosphino)ethyl` の括弧は倍数のもの
+        if b[i] != b'(' || i > 0 && b[i - 1].is_ascii_alphabetic() {
+            i += 1;
+            continue;
+        }
+        let d = lo[i + 1..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        let q = i + 1 + d;
+        if d == 0 || !lo[q..].starts_with('-') || lo[q + 1..].starts_with(|c: char| c.is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let w = &lo[q + 1..];
+        let Some(m) = ["di", "tri", "tetra", "bis", "tris"].iter().find(|m| w.starts_with(*m)) else {
+            i += 1;
+            continue;
+        };
+        let wl = w.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let close = q + 1 + wl;
+        // 倍数の後は語 (`diethylamino`)。閉じ括弧の後は鎖・環の語 (`ethyl`, `phenyl`)
+        if wl <= m.len() + 3 || !lo[close..].starts_with(')') || !lo[close + 1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        // 中は決まった形だけ: `diethylamino`, `trifluoromethyl`, `diphenylphosphino`
+        let inner = &w[m.len()..wl];
+        let alk = ["methyl", "ethyl", "propyl", "isopropyl", "butyl", "benzyl", "phenyl"];
+        let inner_ok = alk.iter().any(|a| inner == format!("{a}amino") || inner == format!("{a}phosphino") || inner == format!("{a}phosphanyl"))
+            || ["fluoromethyl", "chloromethyl", "bromomethyl"].contains(&inner);
+        if !inner_ok {
+            i += 1;
+            continue;
+        }
+        let tail = &lo[close + 1..];
+        let tw = tail.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let word = &tail[..tw];
+        if !["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "pentyl", "hexyl"].iter().any(|x| word.starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        hits.push((i, close + 1, format!("{}-({})", &t[i + 1..q], &t[q + 1..close])));
+        i = close + 1;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `2,2,2-tri(18F)fluoro`, `8,9-di(18F)fluoro`: 倍数の後の同位体の記述を前に (`(18F)trifluoro`)。
+fn isotope_after_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || !b[i - 1].is_ascii_alphabetic();
+        let Some(m) = ["di", "tri", "tetra", "penta", "hexa", "bis", "tris"].iter().filter(|m| lead && lo[i..].starts_with(*m)).max_by_key(|m| m.len()) else {
+            i += 1;
+            continue;
+        };
+        let q = i + m.len();
+        // `(18F)`, `(2H)`: 数字 + 元素記号の括弧
+        let iso = t[q..].strip_prefix('(').and_then(|x| {
+            let d = x.bytes().take_while(|c| c.is_ascii_digit()).count();
+            let e = x[d..].bytes().take_while(|c| c.is_ascii_alphabetic()).count();
+            (d > 0 && (1..=2).contains(&e) && x[d..].starts_with(|c: char| c.is_ascii_uppercase()) && x[d + e..].starts_with(')')).then_some(d + e + 2)
+        });
+        let Some(len) = iso else {
+            i += 1;
+            continue;
+        };
+        // 後ろは元素の接頭語 (`fluoro`, `chloro`, `bromo`, `iodo`)
+        if !["fluoro", "chloro", "bromo", "iodo"].iter().any(|x| lo[q + len..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        let mm = match *m {
+            "bis" => "di",
+            "tris" => "tri",
+            x => x,
+        };
+        hits.push((i, q + len, format!("{}{mm}", &t[q..q + len])));
+        i = q + len;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// 慣用名に含まれる二重結合の配置 (OPSIN・PubChem と同じ): `geranyl` = (E), `neryl` = (Z)。
+/// 名前に E/Z の記述子がもうあれば付けない (`chalcone` は PubChem では立体なしが多いので付けない)。
+fn trivial_double_bond_config(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let has_ez = ["(e)", "(z)", "e)-", "z)-", "e,", "z,", "trans", "cis"].iter().any(|x| lo.contains(x));
+    if has_ez {
+        return n;
+    }
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (name, d) in [("geranyl", "E"), ("neryl", "Z")] {
+        for (k, _) in lo.match_indices(name) {
+            let before = &lo[..k];
+            let after = &lo[k + name.len()..];
+            // `geranylgeranyl` は別 (立体の付け方が違う)
+            if before.ends_with("geranyl") || after.starts_with("geranyl") || before.ends_with(|c: char| c.is_ascii_lowercase() && name == "neryl") {
+                continue;
+            }
+            hits.push((k, k + name.len(), format!("[({d})-{}]", &t[k..k + name.len()])));
+        }
+    }
+    hits.sort_by_key(|h| h.0);
+    replace_hits(n, &t, hits)
+}
+
+/// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
+/// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
+fn n_alkyl_acylamino(n: Normalized) -> Normalized {
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "cyclopropyl", "cyclohexyl", "phenyl", "benzyl", "allyl", "hexyl", "octyl"];
+    const ACYL_END: &[&str] = &["oyl", "acetyl", "formyl", "sulfonyl", "carbonyl"];
+    const BARE: &[&str] = &["sulfonyl", "carbonyl", "sulfinyl", "thiocarbonyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' ');
+        if !(lead && t[i..].starts_with("N-")) {
+            i += 1;
+            continue;
+        }
+        let q = i + 2;
+        // `N-(4-hydroxynaphthalen-1-yl)-[1,1'-biphenyl]-4-ylsulfonamido`: 括弧の基でもよい
+        let bracket_end = (b[q] == b'(').then(|| {
+            let mut d = 0i32;
+            for (k, c) in lo[q..].bytes().enumerate() {
+                match c {
+                    b'(' | b'[' | b'{' => d += 1,
+                    b')' | b']' | b'}' => {
+                        d -= 1;
+                        if d == 0 {
+                            return Some(q + k + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        }).flatten();
+        let alk = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()).copied();
+        let (a, r) = match (bracket_end, alk) {
+            (Some(e), _) if lo[e..].starts_with('-') => ("()", e),
+            (None, Some(a)) => (a, q + a.len()),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        // 次の `amino` (か `sulfonamido`) まで (括弧の中に入らない)
+        let ka = lo[r..].find("amino");
+        let ks = lo[r..].find("sulfonamido").filter(|&x| ka.is_none_or(|y| x < y));
+        let (k, tail, acyl_s) = match (ks, ka) {
+            (Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
+            (None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let acyl_lc = acyl_s.to_ascii_lowercase();
+        let acyl = acyl_lc.as_str();
+        // `[1,1'-biphenyl]-4-yl` の括弧と ' は許す (CAS 風の `biphenyl-4-ylsulfonyl`)
+        let balanced = {
+            let mut d = 0i32;
+            acyl.bytes().all(|c| {
+                if c == b'[' {
+                    d += 1;
+                } else if c == b']' {
+                    d -= 1;
+                }
+                d >= 0
+            }) && d == 0
+        };
+        let plain = !acyl.is_empty()
+            && balanced
+            && !acyl_s.contains(|c: char| c.is_ascii_uppercase())
+            && acyl.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'[' | b']' | b'\''));
+        let ends = ACYL_END.iter().any(|e| acyl.ends_with(e));
+        // `phenylacetylamino` (= phenylacetyl) などアシルに付く読みが普通のものは除く
+        let aryl_acetyl = matches!(a, "phenyl" | "benzyl" | "cyclohexyl" | "cyclopropyl") && matches!(acyl, "acetyl" | "propanoyl" | "butanoyl");
+        let core = acyl.trim_start_matches('-');
+        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) || aryl_acetyl || core.is_empty();
+        if !plain || !ends || bare {
+            i += 1;
+            continue;
+        }
+        let acyl_out = acyl_s.trim_start_matches('-');
+        hits.push((r, r + k + tail, format!("-N-({acyl_out})amino")));
+        i = r + k + tail;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `dimethylphenylsilyl` (OPSIN・PubChem): dimethyl(phenyl)silyl。括弧のない `dimethylphenyl` を
+/// キシリルに読まないように。倍数のあるアルキルの後に `phenyl` + 多価のヘテロ原子の基が続くときだけ。
+fn alkyl_phenyl_silyl(n: Normalized) -> Normalized {
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "hexyl", "octyl", "vinyl", "allyl"];
+    const HET: &[&str] = &["silyl", "stannyl", "germyl", "plumbyl", "silanyl", "stannanyl", "germanyl", "silane", "stannane", "germane"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || !b[i - 1].is_ascii_alphanumeric();
+        let Some(m) = ["di", "tri"].iter().find(|m| lead && lo[i..].starts_with(*m)) else {
+            i += 1;
+            continue;
+        };
+        let q = i + m.len();
+        let Some(a) = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()) else {
+            i += 1;
+            continue;
+        };
+        let r = q + a.len();
+        let pm = ["diphenyl", "phenyl"].iter().find(|p| lo[r..].starts_with(*p)).copied();
+        let Some(pm) = pm else {
+            i += 1;
+            continue;
+        };
+        let h = r + pm.len();
+        if !HET.iter().any(|x| lo[h..].starts_with(x)) {
+            i += 1;
+            continue;
+        }
+        hits.push((r, h, format!("({})", &t[r..h])));
+        i = h;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `N'(2-chloro-4-methylphenyl)-N,N-dimethyl...`: 元素のロカントの後のハイフンの抜け。
+fn elem_locant_paren(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 2 < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b' ' | b'-' | b',');
+        if !(lead && b[i] == b'N') {
+            i += 1;
+            continue;
+        }
+        let p = t[i + 1..].bytes().take_while(|&c| c == b'\'').count();
+        let q = i + 1 + p;
+        if p == 0 || q + 1 >= b.len() || b[q] != b'(' || !(b[q + 1].is_ascii_digit() || b[q + 1].is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        hits.push((q, q, "-".to_string()));
+        i = q + 1;
+    }
+    replace_hits(n, &t, hits)
+}
+
+fn replace_hits(n: Normalized, t: &str, hits: Vec<(usize, usize, String)>) -> Normalized {
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS `2,4-cyclopentadien-1-ylidenemethyl` → `cyclopenta-2,4-dien-1-ylidenemethyl` (前のロカントが
+/// 外の基のものと読まれないように)。括弧に入っていない入れ子のときだけ要る。
+fn cas_cycloalkenyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !(b[i].is_ascii_digit() && (i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b'-' | b' '))) {
+            i += 1;
+            continue;
+        }
+        let ll = lo[i..].bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let locs = &lo[i..i + ll];
+        let q = i + ll;
+        let Some(rest) = lo[q..].strip_prefix("-cyclo") else {
+            i += 1;
+            continue;
+        };
+        let stem_len = rest.bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        let word = &rest[..stem_len];
+        let n_locs = locs.split(',').filter(|x| !x.is_empty()).count();
+        let found = [("trien", 3usize), ("dien", 2), ("en", 1)].iter().find_map(|(e, k)| word.strip_suffix(e).map(|st| (st, *e, *k)));
+        let Some((stem, ending, k)) = found else {
+            i += 1;
+            continue;
+        };
+        // `cyclopentadien` = cyclopenta + dien
+        let stem = if k > 1 { stem.strip_suffix('a').unwrap_or(stem) } else { stem };
+        // 語の後は `-1-yl` / `-1-ylidene`
+        let after = &rest[stem_len..];
+        let yl_ok = after.strip_prefix('-').is_some_and(|x| {
+            let d = x.bytes().take_while(|c| c.is_ascii_digit()).count();
+            d > 0 && x[d..].starts_with("-yl")
+        });
+        if k != n_locs || !yl_ok || !matches!(stem, "prop" | "but" | "pent" | "hex" | "hept" | "oct" | "non" | "dec") {
+            i += 1;
+            continue;
+        }
+        let a = if k > 1 { "a" } else { "" };
+        let end = q + 6 + stem_len;
+        hits.push((i, end, format!("cyclo{stem}{a}-{locs}-{ending}")));
+        i = end;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (st, en, lit) in &hits {
+        pieces.push(Piece::Src(last..*st));
+        pieces.push(Piece::Lit(lit, *st));
+        last = *en;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `di-1H-pyrrol-2-ylmethyl`, `di-morpholin-4-yl`: 倍数の後にハイフンで続く環の基を括弧に入れる
+/// (`di(1H-pyrrol-2-yl)methyl`)。
+fn hyphen_mult_ring_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        let m = ["tri-", "di-"].iter().find(|m| lo[i..].starts_with(**m) && (i == 0 || !b[i - 1].is_ascii_alphabetic()));
+        let Some(m) = m else {
+            i += 1;
+            continue;
+        };
+        let st = i + m.len();
+        let mut q = st;
+        // 指示水素 `1H-`
+        let d = lo[q..].bytes().take_while(|c| c.is_ascii_digit()).count();
+        if d > 0 && lo[q + d..].starts_with("h-") {
+            q += d + 2;
+        }
+        // ヘテロ原子のロカント `1,2,4-triazol`
+        let ll = lo[q..].bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        if ll >= 3 && lo[q..q + ll].contains(',') && lo[q + ll..].starts_with('-') {
+            q += ll + 1;
+        }
+        let w = lo[q..].bytes().take_while(|c| c.is_ascii_lowercase()).count();
+        q += w;
+        // `-2-yl`, `-4-yl`
+        let ok_loc = b.get(q) == Some(&b'-') && {
+            let d2 = lo[q + 1..].bytes().take_while(|c| c.is_ascii_digit()).count();
+            d2 > 0 && lo[q + 1 + d2..].starts_with("-yl") && {
+                q += 1 + d2 + 3;
+                true
+            }
+        };
+        if w < 4 || !ok_loc || lo[q..].starts_with("idene") || lo[q..].starts_with("ene") {
+            i += 1;
+            continue;
+        }
+        pieces.push(Piece::Src(last..st - 1));
+        pieces.push(Piece::Lit("(", st - 1));
+        pieces.push(Piece::Src(st..q));
+        pieces.push(Piece::Lit(")", q));
+        last = q;
+        i = q;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 数字の落ちた λ `1,1-dioxo-1lambda,2-thiazinan-2-yl`: 同じ位置に `1,1-dioxo` (`-1,1-dione`, `1,1-dioxide`)
+/// があれば λ6。
+fn lambda_missing_digit(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("lambda") {
+        let after = i + 6;
+        if after >= b.len() || !matches!(b[after], b',' | b'-') {
+            continue;
+        }
+        let st = lo[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        let loc = &lo[st..i];
+        if loc.is_empty() {
+            continue;
+        }
+        let dioxo = [format!("{loc},{loc}-dioxo"), format!("-{loc},{loc}-dione"), format!("{loc},{loc}-dioxide")];
+        if !dioxo.iter().any(|d| lo.contains(d.as_str())) {
+            continue;
+        }
+        pieces.push(Piece::Src(last..after));
+        pieces.push(Piece::Lit("6", after));
+        last = after;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// CAS の置換基の並びが `...bis(4-phenyl)-` (乗法の括弧を閉じている) なら、その閉じ括弧の位置。
+fn closed_mult(x: &str) -> Option<usize> {
+    let b = x.as_bytes();
+    if b.len() < 4 || b[b.len() - 1] != b'-' || !matches!(b[b.len() - 2], b')' | b']') {
+        return None;
+    }
+    let close = b.len() - 2;
+    let mut depth = 0i32;
+    let mut open = None;
+    for i in (0..=close).rev() {
+        match b[i] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' => {
+                depth -= 1;
+                if depth == 0 {
+                    open = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let open = open?;
+    let pre = x[..open].to_ascii_lowercase();
+    let m = ["bis", "tris", "tetrakis"].iter().find(|m| pre.ends_with(**m))?;
+    // 乗法なら倍数の前に多価の基 (`methylenebis`, `(...diyl)bis`)。`N,N'-bis(4-hydroxyphenyl)-` は置換基
+    let before = pre[..pre.len() - m.len()].bytes().last()?;
+    if !(before.is_ascii_alphabetic() || matches!(before, b')' | b']')) {
+        return None;
+    }
+    // 中身は置換基の接頭語で終わる (`4-phenyl`, `2-chloro`)。`bis(2-chloroethyl)-` のような置換基そのものは除く
+    let inner = &x[open + 1..close];
+    let last = inner.bytes().last()?;
+    if !last.is_ascii_alphabetic() || !inner.contains('-') || !inner.as_bytes()[0].is_ascii_digit() {
+        return None;
+    }
+    // 乗法の母体の前には多価の基 (`methylene`, `(...diyl)`, `oxy`) が要る: `1,1'-` のようにプライム付きの
+    // ロカントで始まる
+    if !x.contains('\'') {
+        return None;
+    }
+    Some(close)
+}
+
+/// `X compound with Y`, CAS `X, compd. with Y (1:1)`: 成分の並び (`X;Y`)。
+fn compound_with(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for pat in [", compd. with ", " compd. with ", ", compound with ", " compound with "] {
+        if let Some(k) = lo.find(pat) {
+            if lo[k + pat.len()..].contains(" with ") {
+                return n;
+            }
+            return assemble(&n, &[Piece::Src(0..k), Piece::Lit(";", k), Piece::Src(k + pat.len()..t.len())]);
+        }
+    }
+    n
+}
+
+/// `X methanol solvate`, `X dimethyl sulfoxide monosolvate`: 溶媒 1 分子との混合物 (`X methanol`) として読む。
+fn strip_solvate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for suf in [" monosolvate", " solvate"] {
+        if lo.ends_with(suf) && lo.len() > suf.len() {
+            return assemble(&n, &[Piece::Src(0..t.len() - suf.len())]);
+        }
+    }
+    n
+}
+
+/// `N,1-dimethylcyclohexylamine` (置換基 + amine の名前): N と環の位置を混ぜた倍数の接頭語は
+/// `N-methyl-1-methylcyclohexylamine` に分ける (amine の N と置換基の環の位置は別の母体)。
+fn mixed_n_locant_ylamine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let body = lo.split(' ').next().unwrap_or("");
+    if !body.ends_with("ylamine") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    // 先頭か区切りの後の `N,1-di` / `1,N-di`
+    for i in 0..b.len() {
+        if i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[') {
+            continue;
+        }
+        let Some(dash) = lo[i..].find('-').map(|k| i + k) else { break };
+        let locs: Vec<&str> = lo[i..dash].split(',').collect();
+        if locs.len() != 2 || !locs.contains(&"n") || !locs.iter().any(|l| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit())) {
+            continue;
+        }
+        let rest = &lo[dash + 1..];
+        let Some(x) = rest.strip_prefix("di") else { continue };
+        // 単純な置換基 (methyl, ethyl, ...) だけ
+        let Some(name) = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "allyl"].into_iter().find(|w| x.starts_with(w)) else { continue };
+        let tail = dash + 3 + name.len();
+        let l0 = &t[i..i + locs[0].len()];
+        let l1 = &t[i + locs[0].len() + 1..dash];
+        let x0 = &t[dash + 3..tail];
+        let s = format!("{l0}-{x0}-{l1}-{x0}");
+        return assemble(&n, &[Piece::Src(0..i), Piece::Lit(&s, i), Piece::Src(tail..t.len())]);
+    }
+    n
+}
+
+/// `oxetan-2-yl dihydrogen phosphite` = P(OR)(OH)2: `dihydroxy(oxetan-2-yloxy)phosphane` にする。
+fn dihydrogen_phosphite(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(w) = lo.strip_suffix(" dihydrogen phosphite") else { return n };
+    // `(2,2-dimethyl-3-phenoxypropyl) dihydrogen phosphite`: 語全体の括弧
+    let (a, z) = if w.starts_with('(') && w.ends_with(')') && match_close(w, 0) == Some(w.len() - 1) { (1, w.len() - 1) } else { (0, w.len()) };
+    let w = &w[a..z];
+    if w.contains(' ') || !w.ends_with("yl") || w.ends_with("diyl") {
+        return n;
+    }
+    let pieces = [Piece::Lit("dihydroxy(", 0), Piece::Src(a..z), Piece::Lit("oxy)phosphane", z)];
+    assemble(&n, &pieces)
+}
+
+/// 官能種類名の `mono(p-nonylphenyl) ether`, `mono-trimethylsilyl ether`: mono の付いた置換基の語から mono と括弧を外す
+/// (`... glycol p-nonylphenyl ether`)。
+fn mono_class_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !(lo.ends_with(" ether") || lo.ends_with(" ester")) {
+        return n;
+    }
+    let end = t.len() - 6;
+    let Some(sp) = lo[..end].rfind(' ') else { return n };
+    let w = &lo[sp + 1..end];
+    let pieces = if w.starts_with("mono(") {
+        if matching_close(&w[4..]) != Some(w.len() - 5) {
+            return n;
+        }
+        vec![Piece::Src(0..sp + 1), Piece::Src(sp + 6..end - 1), Piece::Src(end..t.len())]
+    } else if w.starts_with("mono-") && w.len() > 5 && w.as_bytes()[5].is_ascii_alphanumeric() {
+        vec![Piece::Src(0..sp + 1), Piece::Src(sp + 6..t.len())]
+    } else {
+        return n;
+    };
+    assemble(&n, &pieces)
+}
+
+/// 付加水素の前の空白・ハイフン `naphthyridin-1 (2H)-one`, `3,4-dihydro-1-(2H)-naphthalenone` を詰める。
+fn added_h_gap(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(4) {
+        if !(b[i] == b' ' || b[i] == b'-') || !b[i - 1].is_ascii_digit() || b[i + 1] != b'(' {
+            continue;
+        }
+        // `(2H)`, `(4aH)` の後が `-` か `)`
+        let Some(close) = t[i + 1..].find(')').map(|k| i + 1 + k) else { continue };
+        let inner = &t[i + 2..close];
+        let ok = inner.ends_with('H') && inner.len() >= 2 && inner[..inner.len() - 1].chars().all(|c| c.is_ascii_alphanumeric() || c == ',') && inner.starts_with(|c: char| c.is_ascii_digit());
+        // ハイフンのときは前が `-1-` の形 (`1-(2H)-naphthalenone`)
+        let hy_ok = b[i] == b' ' || (i >= 2 && b[i - 2] == b'-');
+        if ok && hy_ok && matches!(b.get(close + 1), Some(b'-') | Some(b')') | Some(b' ')) {
+            let pieces = [Piece::Src(0..i), Piece::Src(i + 1..t.len())];
+            return added_h_gap(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// 縮合名の `benzo[c]-2,6-naphthyridin`, `pyrido[2,3-d]-1,3-oxazine`: 縮合記述子の後のロカントを角括弧にする。
+/// `3(2H) pyridazinone`: 付加水素の後の空白をハイフンに。
+fn fusion_hetero_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    for i in 1..b.len().saturating_sub(5) {
+        if b[i] == b'-' && b[i - 1] == b']' && b[i + 1].is_ascii_digit() {
+            // 前の [..] は縮合記述子 (英字を含む)
+            let Some(o) = t[..i - 1].rfind('[') else { continue };
+            // `[c]`, `[2,3-d]`: 数字・記号と 1 文字ずつの英字だけ
+            let d = &b[o + 1..i - 1];
+            let desc = d.iter().any(|c| c.is_ascii_lowercase())
+                && d.iter().all(|&c| c.is_ascii_digit() || b",'-:".contains(&c) || c.is_ascii_lowercase())
+                && d.windows(2).all(|w| !(w[0].is_ascii_lowercase() && w[1].is_ascii_lowercase()));
+            if !desc {
+                continue;
+            }
+            let mut q = i + 1;
+            while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',') {
+                q += 1;
+            }
+            if q - (i + 1) < 3 || b.get(q) != Some(&b'-') || !b.get(q + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let pieces = [Piece::Src(0..i), Piece::Lit("[", i), Piece::Src(i + 1..q), Piece::Lit("]", q), Piece::Src(q + 1..t.len())];
+            return fusion_hetero_locants(assemble(&n, &pieces));
+        }
+        if b[i] == b')' && b[i - 1] == b'H' && b.get(i + 1) == Some(&b' ') && b.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()) {
+            // `3(2H) pyridazinone` (直前が `数字(` で始まる付加水素)
+            let Some(o) = t[..i].rfind('(') else { continue };
+            if o == 0 || !b[o - 1].is_ascii_digit() || !t[o + 1..i - 1].bytes().all(|c| c.is_ascii_alphanumeric() || c == b',') {
+                continue;
+            }
+            let lc = t[i + 2..].to_ascii_lowercase();
+            if !(lc.contains("one") || lc.contains("ine") || lc.contains("ol")) || lc.starts_with("hydrochloride") || lc.starts_with("dihydro") {
+                continue;
+            }
+            let pieces = [Piece::Src(0..i + 1), Piece::Lit("-", i + 1), Piece::Src(i + 2..t.len())];
+            return fusion_hetero_locants(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
+/// CAS のスピロの成分に付いた付加水素 `spiro[benzofuran-2(3H),1'-cycloheptane]`,
+/// `spiro[isobenzofuran-1(3H),9'-[9H]xanthen]-3-one`: 括弧の付加水素を名前の頭の指示水素 `3H-spiro[...]` にする。
+fn cas_spiro_added_h(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find("spiro[") else { return n };
+    if lo[..i].ends_with("di") || lo[..i].ends_with("tri") {
+        return n;
+    }
+    let Some(c) = matching_close(&t[i + 5..]).map(|k| i + 5 + k) else { return n };
+    let b = t.as_bytes();
+    let mut ind: Vec<String> = vec![];
+    let mut cuts: Vec<(usize, usize)> = vec![];
+    let mut depth = 0;
+    let mut comp = 0;
+    let mut k = i + 6;
+    while k < c {
+        match b[k] {
+            b'(' | b'[' | b'{' => {
+                // `-2(3H)` / `-[9H]`: 中が `数字[英字]'*H`
+                let close = matching_close(&t[k..]).map(|x| k + x);
+                if let Some(e) = close {
+                    let inner = &t[k + 1..e];
+                    let h = inner.strip_suffix(['H', 'h']).is_some_and(|x| !x.is_empty() && x.starts_with(|ch: char| ch.is_ascii_digit()) && x.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '\''));
+                    let after_loc = b[k] == b'(' && k > 0 && (b[k - 1].is_ascii_digit() || b[k - 1] == b'\'') && matches!(b.get(e + 1), Some(b',' | b']' | b'-'));
+                    let lead = b[k] == b'[' && k > 0 && b[k - 1] == b'-' && b.get(e + 1).is_some_and(|ch| ch.is_ascii_lowercase());
+                    if h && (after_loc || lead) {
+                        if after_loc {
+                            let mut hh = inner.to_string();
+                            if comp > 0 && !hh.contains('\'') {
+                                hh.insert(hh.len() - 1, '\'');
+                            }
+                            ind.push(hh);
+                        }
+                        cuts.push((k, e + 1));
+                        k = e + 1;
+                        continue;
+                    }
+                }
+                depth += 1;
+            }
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 => comp += 1,
+            _ => {}
+        }
+        k += 1;
+    }
+    if cuts.is_empty() {
+        return n;
+    }
+    // 名前の頭 (spiro の前の hydro などを含む語の頭) に指示水素を置く
+    let mut head = 0;
+    let mut dep = 0i32;
+    for (x, ch) in lo[..i].char_indices().rev() {
+        match ch {
+            ')' | ']' | '}' => dep += 1,
+            '(' | '[' | '{' if dep == 0 => {
+                head = x + 1;
+                break;
+            }
+            '(' | '[' | '{' => dep -= 1,
+            ' ' if dep == 0 => {
+                head = x + 1;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let lit = if ind.is_empty() { String::new() } else { format!("{}-", ind.join(",")) };
+    let mut pieces: Vec<Piece> = vec![Piece::Src(0..head), Piece::Lit(&lit, head)];
+    let mut last = head;
+    for &(a, e) in &cuts {
+        pieces.push(Piece::Src(last..a));
+        last = e;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 置換基の途中の E/Z `[2-(4-chlorophenyl)-(E)-vinyl]`: 記述子を置換基の頭へ (`[(E)-2-(4-chlorophenyl)vinyl]`)。
+fn inline_vinyl_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    for pat in ["-(e)-vinyl", "-(z)-vinyl", "-(e)-ethenyl", "-(z)-ethenyl"] {
+        let Some(i) = lc.find(pat) else { continue };
+        let b = t.as_bytes();
+        let mut depth = 0i32;
+        let mut ins = None;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => {
+                    if depth == 0 {
+                        ins = Some(k + 1);
+                        break;
+                    }
+                    depth -= 1;
+                }
+                b' ' if depth == 0 => {
+                    ins = Some(k + 1);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let ins = ins.unwrap_or(0);
+        let d = &t[i + 1..i + 5]; // `(E)-`
+        let pieces = [Piece::Src(0..ins), Piece::Lit(d, ins), Piece::Src(ins..i), Piece::Lit("-", i), Piece::Src(i + 5..t.len())];
+        return inline_vinyl_stereo(assemble(&n, &pieces));
+    }
+    n
+}
+
+/// 位置のない環集合 `2-iodobithiophene`, `bithiophene` → `2,2'-bithiophene` (OPSIN と同じ)。
+fn unlocanted_bi(n: Normalized) -> Normalized {
+    const BI: [&str; 3] = ["bithiophene", "biselenophene", "bifuran"];
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for w in BI {
+        for (i, _) in lc.match_indices(w) {
+            let prev = lc[..i].chars().last();
+            if prev.is_none_or(|c| c.is_ascii_alphabetic() || c == ' ' || c == '(' || c == '[') {
+                pieces.push((i, w));
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.sort();
+    let mut out = vec![];
+    for (i, _) in &pieces {
+        out.push(Piece::Src(last..*i));
+        out.push(Piece::Lit("2,2'-", *i));
+        last = *i;
+    }
+    out.push(Piece::Src(last..t.len()));
+    assemble(&n, &out)
+}
+
+/// 接頭語の付く glycerol の O ロカント `1-O-hexadecylglycerol` → `1-hexadecylglycerol`
+/// (glycerol の 1, 2, 3 は O の位置)。
+fn glycerol_o_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lc = t.to_ascii_lowercase();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut start = 0;
+    for (w_end, _) in lc.match_indices("glycerol") {
+        let end = w_end + "glycerol".len();
+        if w_end == 0 || !lc.as_bytes()[w_end - 1].is_ascii_alphabetic() || lc[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        let ws = lc[..w_end].rfind(' ').map_or(0, |i| i + 1).max(start);
+        let b = t.as_bytes();
+        for i in ws + 1..w_end.saturating_sub(2) {
+            if b[i] == b'-' && b[i + 1] == b'O' && b[i + 2] == b'-' && b[i - 1].is_ascii_digit() {
+                pieces.push(Piece::Src(last..i + 1));
+                last = i + 3;
+            }
+        }
+        start = end;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// フラボノイドの `luteolin 7-methyl ether`, `quercetin 3,4'-dimethyl ether`: O の位置の接頭語にする
+/// (`O7-methylluteolin`, `O3,O4'-dimethylquercetin`)。
+/// フラボノイドの配糖体の語 `Apigenin 7-methyl ether 4'-glucoside`, `Quercetin 3,7-diglucoside`,
+/// `Myricetin 7-rhamnoside-3'-xyloside`: O-グリコシルの接頭語にする。糖は PubChem の既定
+/// (β-D-gluco/galacto/xylopyranosyl, α-L-rhamnopyranosyl, β-D-glucopyranuronosyl) を系統名と CIP で書く。
+fn flavonoid_glycoside_word(n: Normalized) -> Normalized {
+    const SUGARS: [(&str, &str); 5] = [
+        ("glucoside", "(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl"),
+        ("galactoside", "(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl"),
+        ("rhamnoside", "(2S,3R,4R,5R,6S)-3,4,5-trihydroxy-6-methyloxan-2-yl"),
+        ("xyloside", "(2S,3R,4S,5R)-3,4,5-trihydroxyoxan-2-yl"),
+        ("glucuronide", "(2S,3R,4S,5S,6S)-6-carboxy-3,4,5-trihydroxyoxan-2-yl"),
+    ];
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let (base, word) = (&t[..sp], &t[sp + 1..]);
+    let head = base.split(' ').next().unwrap_or("").to_ascii_lowercase();
+    let rest = &base[head.len()..];
+    // 母体は 1 語、続いてよいのは ` 7-methyl ether` だけ
+    if !FLAVONOIDS.iter().any(|x| head.ends_with(x)) || !(rest.is_empty() || rest.ends_with(" ether") && rest.matches(' ').count() == 2) {
+        return n;
+    }
+    let lw = word.to_ascii_lowercase();
+    let mut pre = String::new();
+    let mut q = 0usize;
+    while q < lw.len() {
+        // ロカント
+        let st = q;
+        while q < lw.len() && (lw.as_bytes()[q].is_ascii_digit() || matches!(lw.as_bytes()[q], b'\'' | b',')) {
+            q += 1;
+        }
+        let locs: Vec<&str> = word[st..q].split(',').collect();
+        if q == st || lw.as_bytes().get(q) != Some(&b'-') || !locs.iter().all(|l| !l.is_empty() && !l.starts_with('\'') && l.trim_end_matches('\'').chars().all(|c| c.is_ascii_digit())) {
+            return n;
+        }
+        q += 1;
+        if lw[q..].starts_with("o-") {
+            q += 2;
+        }
+        let mult = match locs.len() {
+            1 => "",
+            2 => "di",
+            3 => "tri",
+            _ => return n,
+        };
+        if !lw[q..].starts_with(mult) {
+            return n;
+        }
+        q += mult.len();
+        let Some(&(name, sys)) = SUGARS.iter().find(|(nm, _)| lw[q..].starts_with(nm)) else { return n };
+        q += name.len();
+        if q < lw.len() {
+            if lw.as_bytes()[q] != b'-' {
+                return n;
+            }
+            q += 1;
+        }
+        let ol = locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(",");
+        let m = match locs.len() {
+            1 => "",
+            2 => "bis",
+            _ => "tris",
+        };
+        pre.push_str(&format!("{ol}-{m}[{sys}]-"));
+    }
+    if pre.is_empty() {
+        return n;
+    }
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+const FLAVONOIDS: [&str; 14] = ["chrysin", "apigenin", "luteolin", "kaempferol", "quercetin", "myricetin", "galangin", "fisetin", "baicalein", "quercetagetin", "gossypetin", "morin", "genistein", "daidzein"];
+
+fn flavonoid_ether_word(n: Normalized) -> Normalized {
+    const FLAV: [&str; 14] = ["chrysin", "apigenin", "luteolin", "kaempferol", "quercetin", "myricetin", "galangin", "fisetin", "baicalein", "quercetagetin", "gossypetin", "morin", "genistein", "daidzein"];
+    let t = n.text.clone();
+    let Some(body) = t.strip_suffix(" ether") else { return n };
+    let Some(sp) = body.rfind(' ') else { return n };
+    let (base, word) = (&body[..sp], &body[sp + 1..]);
+    let lc = base.to_ascii_lowercase();
+    if base.contains(' ') || !FLAV.iter().any(|x| lc.ends_with(x)) {
+        return n;
+    }
+    let Some((locs, alkyl)) = word.split_once('-') else { return n };
+    let locs: Vec<&str> = locs.split(',').collect();
+    if !locs.iter().all(|l| !l.is_empty() && l.trim_end_matches('\'').chars().all(|c| c.is_ascii_digit()) && !l.starts_with('\'')) {
+        return n;
+    }
+    let mult = match locs.len() {
+        1 => "",
+        2 => "di",
+        3 => "tri",
+        4 => "tetra",
+        _ => return n,
+    };
+    let alkyl = alkyl.to_ascii_lowercase();
+    let Some(r) = alkyl.strip_prefix(mult) else { return n };
+    if !["methyl", "ethyl", "propyl", "butyl", "benzyl", "acetyl"].contains(&r) {
+        return n;
+    }
+    let pre = format!("{}-{alkyl}-", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+/// 糖・ヌクレオシドの CAS のエステルの語 `X 3',5'-dibenzoate`, `X 5'-triphosphate`:
+/// O-アシルの接頭語にする (`O3',O5'-dibenzoyl-X`)。
+fn primed_ester_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.rfind(' ') else { return n };
+    let (base, word) = (&t[..sp], &t[sp + 1..]);
+    if base.contains(' ') || base.is_empty() {
+        return n;
+    }
+    let lc = base.to_ascii_lowercase();
+    let nucleoside = ["uridine", "thymidine", "cytidine", "adenosine", "guanosine", "inosine", "xanthosine"].iter().any(|x| lc.ends_with(x));
+    // ステロイド (系統名にした慣用名を含む): ' のないロカントも O の位置
+    let steroid = ["estr", "gona", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| lc.contains(x)) && (lc.ends_with("ol") || lc.ends_with("one"));
+    // ロカント
+    let b = word.as_bytes();
+    let mut q = 0;
+    let mut locs: Vec<&str> = vec![];
+    while q < b.len() && b[q].is_ascii_digit() {
+        let st = q;
+        while q < b.len() && b[q].is_ascii_digit() {
+            q += 1;
+        }
+        let d = q;
+        while q < b.len() && b[q] == b'\'' {
+            q += 1;
+        }
+        if q == d && !steroid {
+            return n;
+        }
+        locs.push(&word[st..q]);
+        if b.get(q) == Some(&b',') {
+            q += 1;
+        }
+    }
+    let body = if locs.is_empty() {
+        if !nucleoside && !steroid {
+            return n;
+        }
+        word
+    } else {
+        let Some(r) = word[q..].strip_prefix('-') else { return n };
+        r
+    };
+    // 倍数
+    let (mult, acyl) = [("tetra", 4), ("tri", 3), ("di", 2), ("mono", 1)]
+        .iter()
+        .find_map(|(m, k)| body.strip_prefix(m).map(|r| (*k, r)))
+        .unwrap_or((1, body));
+    let phos = |k: usize| -> Option<&'static str> {
+        match k {
+            1 => Some("phosphono"),
+            2 => Some("[hydroxy(phosphonooxy)phosphoryl]"),
+            3 => Some("[hydroxy-[hydroxy(phosphonooxy)phosphoryl]oxyphosphoryl]"),
+            _ => None,
+        }
+    };
+    let (yl, k_loc): (String, usize) = if acyl == "phosphate" {
+        // `5'-triphosphate` は 1 つの位置の三リン酸。ロカントがなければ 5'
+        let locs_n = if locs.is_empty() { 1 } else { locs.len() };
+        if locs_n == 1 {
+            (phos(mult).unwrap_or("").to_string(), 1)
+        } else if mult == locs_n {
+            ("phosphono".to_string(), locs_n)
+        } else {
+            return n;
+        }
+    } else {
+        // `S-propyl 4'-pentyl[1,1'-biphenyl]-4-carbothioate`: 置換基 + 環の名前の陰イオンはエステルの語でない
+        if acyl.contains('[') || acyl.contains(|c: char| c.is_ascii_digit()) {
+            return n;
+        }
+        let yl = if let Some(x) = acyl.strip_suffix("oate") {
+            format!("{x}oyl")
+        } else if let Some(x) = acyl.strip_suffix("sulfonate") {
+            format!("{x}sulfonyl")
+        } else {
+            match acyl {
+                "acetate" => "acetyl".into(),
+                "benzoate" => "benzoyl".into(),
+                "formate" => "formyl".into(),
+                "propionate" => "propionyl".into(),
+                "butyrate" => "butyryl".into(),
+                "isobutyrate" => "isobutyryl".into(),
+                "pivalate" => "pivaloyl".into(),
+                "carbamate" => "carbamoyl".into(),
+                "valerate" => "pentanoyl".into(),
+                "propanoate" => "propanoyl".into(),
+                _ => return n,
+            }
+        };
+        if locs.len() != mult {
+            return n;
+        }
+        (yl, mult)
+    };
+    if yl.is_empty() || locs.is_empty() && !nucleoside && !steroid {
+        return n;
+    }
+    let locs: Vec<String> = if locs.is_empty() { vec![if steroid { "3".into() } else { "5'".into() }] } else { locs.iter().map(|x| x.to_string()).collect() };
+    let mult_s = match k_loc {
+        1 => "",
+        2 => "di",
+        3 => "tri",
+        _ => "tetra",
+    };
+    let pre = format!("{}-{mult_s}{yl}-", locs.iter().map(|l| format!("O{l}")).collect::<Vec<_>>().join(","));
+    let pieces = [Piece::Lit(&pre, 0), Piece::Src(0..sp)];
+    assemble(&n, &pieces)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primes_dashes_and_spans() {
+        let n = normalize("  N\u{2032},N\u{2033}\u{2013}dimethyl  ");
+        assert_eq!(n.text, "N',N''-dimethyl");
+        // "dimethyl" は元の文字位置 9.. に対応する
+        let p = n.text.find("dimethyl").unwrap();
+        assert_eq!(n.orig_span(p..p + 8), 8..16);
+    }
+
+    #[test]
+    fn lambda_and_superscripts() {
+        assert_eq!(normalize("1λ⁶-thiane").text, "1lambda6-thiane");
+    }
+}

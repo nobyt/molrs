@@ -1,0 +1,17 @@
+[package]
+name = "name2struct"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "IUPAC name (1993 / 2013 / PubChem dialects) to format-independent structure, with dialect feature tagging"
+
+[dependencies]
+molrs = { path = "../molrs" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+flate2 = "1"
+
+[[bin]]
+name = "name2struct"
+path = "src/main.rs"

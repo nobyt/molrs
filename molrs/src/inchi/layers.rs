@@ -5,7 +5,8 @@
 
 use crate::graph::MoleculeGraph;
 
-use super::number::{canonical_numbering, tautomer_group_members};
+use super::normalize::MobileGroup;
+use super::number::{number_components, tautomer_group_members};
 
 /// 1 成分の正準情報 (番号付け結果から構築)。
 pub(crate) struct Component {
@@ -23,10 +24,9 @@ pub(crate) struct Component {
 }
 
 /// 分子を成分ごとに正準情報へ分解する。
-pub(crate) fn build_components(g: &MoleculeGraph) -> Vec<Component> {
-    let tgroup = tautomer_group_members(g);
-    let all_groups = super::number::mobile_groups(g); // (端点原子, 可動 H 数)
-    let numbering = canonical_numbering(g);
+pub(crate) fn build_components(g: &MoleculeGraph, all_groups: &[MobileGroup]) -> Vec<Component> {
+    let tgroup = tautomer_group_members(g, all_groups);
+    let numbering = number_components(g, all_groups);
     let n_h_of = |i: usize| {
         g.adjacency[i]
             .iter()
@@ -105,25 +105,38 @@ pub(crate) fn build_components(g: &MoleculeGraph) -> Vec<Component> {
     // あった (I46 の節を参照)。`connection_layer` が使う `Component::adj`
     // (正準番号ごとの整数隣接リスト) をそのまま数値比較することで、
     // レンダリングを経由しない忠実な再現にした (I47)。
-    let total_h = |inv: &[usize]| -> usize { inv.iter().map(|&i| n_h_of(i) as usize).sum() };
-    comps.sort_by(|a, b| {
-        super::formula::component_sort_key(g, &a.inv)
-            .cmp(&super::formula::component_sort_key(g, &b.inv))
-            .then_with(|| compare_conn_table_numeric(b, a))
-            // `CompINChI2` は conn table が一致した後、合計 H 数を「多い方が
-            // 先」で比較する (1792〜1798 行、`num_H2 - num_H1`)。骨格
-            // (conn table) が同じ飽和/不飽和対をここで正しく隣接させる。
-            .then_with(|| total_h(&b.inv).cmp(&total_h(&a.inv)))
-            // 合計 H 数まで一致した場合、`CompINChI2` はさらに原子ごとの H 数
-            // (`nNum_H[i]`、可動群メンバーは 0 扱い = `fixed_h` と同じ) を
-            // 正準番号順に比較する (1800〜1812 行): 「H 0 の原子が先、非 0
-            // 同士なら H が多い方が先」(コメント曰く `N < NH3 < NH2 < NH` の
-            // 順、すなわち出力順は N→NH3→NH2→NH)。全く同じ接続表・合計 H を
-            // 持つ構造異性体成分どうし (例: インドール互変異性体の混合物)
-            // が、この段まで来て初めて順序が決まるケースがある (I80)。
-            .then_with(|| per_atom_h_key(a).cmp(&per_atom_h_key(b)))
-    });
+    comps.sort_by(|a, b| compare_components(g, a, b));
     comps
+}
+
+/// 成分の出力順 (`ichimake.c` の `CompINChI2` の立体より前の部分)。
+pub(crate) fn compare_components(
+    g: &MoleculeGraph,
+    a: &Component,
+    b: &Component,
+) -> std::cmp::Ordering {
+    let total_h = |inv: &[usize]| -> usize {
+        inv.iter()
+            .flat_map(|&i| &g.adjacency[i])
+            .filter(|&&x| g.atoms[x].symbol == "H")
+            .count()
+    };
+    super::formula::component_sort_key(g, &a.inv)
+        .cmp(&super::formula::component_sort_key(g, &b.inv))
+        .then_with(|| compare_conn_table_numeric(b, a))
+        // `CompINChI2` は conn table が一致した後、合計 H 数を「多い方が
+        // 先」で比較する (1792〜1798 行、`num_H2 - num_H1`)。骨格
+        // (conn table) が同じ飽和/不飽和対をここで正しく隣接させる。
+        .then_with(|| total_h(&b.inv).cmp(&total_h(&a.inv)))
+        // 合計 H 数まで一致した場合、`CompINChI2` はさらに原子ごとの H 数
+        // (`nNum_H[i]`、可動群メンバーは 0 扱い = `fixed_h` と同じ) を
+        // 正準番号順に比較する (1800〜1812 行): 「H 0 の原子が先、非 0
+        // 同士なら H が多い方が先」(コメント曰く `N < NH3 < NH2 < NH` の
+        // 順、すなわち出力順は N→NH3→NH2→NH)。全く同じ接続表・合計 H を
+        // 持つ構造異性体成分どうし (例: インドール互変異性体の混合物)
+        // が、この段まで来て初めて順序が決まるケースがある (I80)。
+        .then_with(|| per_atom_h_key(a).cmp(&per_atom_h_key(b)))
+
 }
 
 /// [`build_components`] の並べ替え追加タイブレークが使う、`nNum_H[i]` 相当の
@@ -386,99 +399,6 @@ fn compress_ranges(nums: &[usize]) -> String {
     out.join(",")
 }
 
-/// 同位体層 `/i` の本体 (先頭の `i` は含めない)。空なら空文字列 (I37)。
-///
-/// 2 種類のエントリを正準番号の昇順で `,` 区切りに並べる:
-///
-/// - **重原子そのものが同位体**: `{番号}{+|-}{標準質量数との差}` (`4+1` = 13C)
-/// - **同位体水素が付いている**: `{番号}T{個数}D{個数}` (`5T2`、`12D2`、`1TD`)。
-///   個数 1 は省略。T (三重水素) を D より先に書く。
-///
-/// 同位体情報は `AtomInfo` に無く、SMILES パース結果 (`g.parsed`) にしか
-/// 無いので `parser_to_graph` を逆引きして辿る。`[2H]`/`[3H]` は同位体付き
-/// なので `build_molecule_graph` の H マージ対象外で、原子ノードとして残る
-/// (このため電荷正規化も走らず、添字はそのまま使える)。
-pub(crate) fn isotope_layer(g: &MoleculeGraph, comp: &Component) -> String {
-    // グラフ原子 idx → パーサ原子 idx
-    let mut to_parsed = vec![usize::MAX; g.atoms.len()];
-    for (pi, gi) in g.parser_to_graph.iter().enumerate() {
-        if let Some(gi) = gi {
-            if *gi < to_parsed.len() {
-                to_parsed[*gi] = pi;
-            }
-        }
-    }
-    let isotope_of = |gi: usize| -> Option<u16> {
-        let pi = *to_parsed.get(gi)?;
-        g.parsed.atoms.get(pi)?.isotope
-    };
-
-    let mut entries: Vec<(usize, String)> = Vec::new();
-    for (ci, &orig) in comp.inv.iter().enumerate() {
-        let canon = ci + 1;
-        // 1) 重原子自身の同位体 (標準質量数との差)
-        if let (Some(iso), Some(std)) = (isotope_of(orig), standard_mass(&g.atoms[orig].symbol)) {
-            let delta = iso as i32 - std as i32;
-            if delta != 0 {
-                entries.push((canon, format!("{canon}{delta:+}")));
-            }
-        }
-        // 2) 付いている同位体水素 (D = 2H, T = 3H)
-        let (mut d, mut t) = (0usize, 0usize);
-        for &nb in &g.adjacency[orig] {
-            if g.atoms[nb].symbol != "H" {
-                continue;
-            }
-            match isotope_of(nb) {
-                Some(2) => d += 1,
-                Some(3) => t += 1,
-                _ => {}
-            }
-        }
-        if d > 0 || t > 0 {
-            let mut spec = format!("{canon}");
-            let mut push = |sym: char, n: usize| {
-                if n > 0 {
-                    spec.push(sym);
-                    if n > 1 {
-                        spec.push_str(&n.to_string());
-                    }
-                }
-            };
-            push('T', t);
-            push('D', d);
-            entries.push((canon, spec));
-        }
-    }
-    entries.sort_by_key(|&(c, _)| c);
-    entries
-        .into_iter()
-        .map(|(_, s)| s)
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
-/// InChI が同位体差の基準に使う質量数 (最も存在比の高い同位体)。
-fn standard_mass(sym: &str) -> Option<u16> {
-    Some(match sym {
-        "H" => 1,
-        "B" => 11,
-        "C" => 12,
-        "N" => 14,
-        "O" => 16,
-        "F" => 19,
-        "Si" => 28,
-        "P" => 31,
-        "S" => 32,
-        "Cl" => 35,
-        "As" => 75,
-        "Se" => 80,
-        "Br" => 79,
-        "I" => 127,
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,7 +406,8 @@ mod tests {
 
     fn layers(smiles: &str) -> (String, String) {
         let g = build_molecule_graph(smiles).unwrap();
-        let comps = build_components(&g);
+        let n = super::super::normalize::normalize(&g, &g);
+        let comps = build_components(&n.graph, &n.groups);
         assert_eq!(comps.len(), 1, "multi-component in test");
         (connection_layer(&comps[0]), hydrogen_layer(&comps[0]))
     }
