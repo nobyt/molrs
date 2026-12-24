@@ -268,7 +268,6 @@ const MAX_LAYOUTS: usize = 64;
 /// 環を六角格子に並べ、原子座標と環の中心の候補を返す (6 員環でない環の
 /// 歪ませ方ごとに 1 つ)。
 fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
-    let n = f.atoms.len();
     let shared = |a: usize, b: usize| {
         rings
             .iter()
@@ -280,12 +279,28 @@ fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
             > 1
     };
     let first = (0..rings.len()).find(|&i| rings[i].len() == 6).unwrap_or(0);
+    let mut out = Vec::new();
+    embed_from(f, rings, &shared, first, false, &mut out);
+    // 3 つ以上の環が付いた 7 員環以上の奇数員環からも始める: 6 員環から始めると、その環が
+    // 奇数員環の頂点の側に来る形 (`benzo[f]imidazo[1,5-a][1,2,4]triazolo[1,5-d][1,4]diazepine`) が出ない
+    for (i, r) in rings.iter().enumerate() {
+        let k = r.len();
+        if k >= 7 && k % 2 == 1 && (0..k).filter(|&j| shared(r[j], r[(j + 1) % k])).count() >= 3 {
+            embed_from(f, rings, &shared, i, true, &mut out);
+        }
+    }
+    out
+}
+
+/// 環 `first` を最初に置いて配置を作る。`all` なら置き始める原子を全部試す。
+fn embed_from(f: &Frag, rings: &[Vec<usize>], shared: &dyn Fn(usize, usize) -> bool, first: usize, all: bool, out: &mut Vec<Layout>) {
+    let n = f.atoms.len();
+    let limit = out.len() + MAX_LAYOUTS;
     let r0 = &rings[first];
     let c0 = (0.0, 0.0);
     let path: Vec<P> = (0..=6).map(|k| vertex(c0, k)).collect();
     let k0 = r0.len();
     let fused: Vec<bool> = (0..k0).map(|j| shared(r0[j], r0[(j + 1) % k0])).collect();
-    let mut out = Vec::new();
     for rot in 0..k0 {
         let ring: Vec<usize> = (0..k0).map(|j| r0[(j + rot) % k0]).collect();
         let fz: Vec<bool> = (0..k0).map(|j| fused[(j + rot) % k0]).collect();
@@ -301,14 +316,15 @@ fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
                 pos[ring[j + 1]] = Some(p);
             }
             center[first] = Some(c0);
-            grow(rings, &shared, pos, center, &mut out);
-            if out.len() >= MAX_LAYOUTS {
-                return out;
+            grow(rings, shared, pos, center, limit, out);
+            if out.len() >= limit {
+                return;
             }
         }
-        break;
+        if !all {
+            break;
+        }
     }
-    out
 }
 
 fn grow(
@@ -316,9 +332,10 @@ fn grow(
     shared: &dyn Fn(usize, usize) -> bool,
     pos: Vec<Option<P>>,
     center: Vec<Option<P>>,
+    limit: usize,
     out: &mut Vec<Layout>,
 ) {
-    if out.len() >= MAX_LAYOUTS {
+    if out.len() >= limit {
         return;
     }
     // 置かれた環と結合を共有する、まだ置いていない環を 1 つ選ぶ
@@ -380,7 +397,7 @@ fn grow(
             }
             let mut center2 = center.clone();
             center2[ri] = Some(c);
-            grow(rings, shared, pos2, center2, out);
+            grow(rings, shared, pos2, center2, limit, out);
         }
         return;
     }
