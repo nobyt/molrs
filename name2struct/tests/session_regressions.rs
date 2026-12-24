@@ -928,3 +928,12 @@ fn morphinan_faces() {
     // モルヒネ
     same("(5alpha,6alpha)-7,8-didehydro-4,5-epoxy-17-methylmorphinan-3,6-diol", "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O");
 }
+
+#[test]
+fn ethenomorphinan_epoxy_and_carbinol_stereo() {
+    same("(5Alpha)-7,8-didehydro-4,5-epoxy-3-methoxy-17-methylmorphinan-14-ol", "C1=CC(=C2C=3[C@@]45[C@H](CC=C[C@]4([C@@H](CC13)N(CC5)C)O)O2)OC");
+    // 7α の基の α 炭素の R/S (`7alpha(R)`)
+    let r = name2struct::parse("6,14-Ethenomorphinan-7-methanol, 3,6-dimethoxy-alpha,17-dimethyl-4,5-epoxy-alpha-propyl-, (5-alpha,7-alpha(R))-");
+    assert!(r.is_ok());
+    same("2,3-Epoxypropyl4-methoxyphenyl ether", "COC1=CC(=C(C=C1)OC2=C(C=C(C=C2)OC)CC3CO3)CC4CO4");
+}
