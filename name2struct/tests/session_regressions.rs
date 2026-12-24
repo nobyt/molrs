@@ -1437,3 +1437,27 @@ fn sugar_acetals_furanoses_aglycone_glycosides() {
     // 糖の `5-O-toluoyl` は o-toluoyl ではない (C に付けていた)
     assert!(name2struct::parse("Methyl 2-deoxy-5-O-toluoyl-L-ribofuranoside").is_err());
 }
+
+#[test]
+fn glycosidic_linkages_and_trivial_sugars() {
+    // `A-(1->4)-B` は B の 4-O-(A)。矢印 → は -> (以前は normalize が文字の境界で panic)
+    same("beta-D-galactopyranosyl-(1->4)-D-glucopyranose", "OC1O[C@H](CO)[C@@H](O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O)[C@H](O)[C@H]1O");
+    same(
+        "alpha-D-glucopyranosyl-(1→4)-alpha-D-glucopyranosyl-(1→4)-D-glucopyranose",
+        "OC1O[C@H](CO)[C@@H](O[C@H]2O[C@H](CO)[C@@H](O[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@H](O)[C@H]2O)[C@H](O)[C@H]1O",
+    );
+    same("methyl alpha-D-mannopyranosyl-(1-6)-alpha-D-mannopyranoside", "CO[C@H]1O[C@H](CO[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@@H]2O)[C@@H](O)[C@H](O)[C@@H]1O");
+    // フラボノイドの短い糖の語 (PubChem の既定の立体)
+    same(
+        "Kaempferol 3-rhamnosyl-(1->2)-galactoside",
+        "O1C(=C(O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O[C@@H]2O[C@@H](C)[C@H](O)[C@@H](O)[C@H]2O)C(=O)C2=C(O)C=C(O)C=C12)C1=CC=C(O)C=C1",
+    );
+    // アルジトール・アルドン酸・アスコルビン酸 (PubChem の参照)
+    same("Sorbitol", "C([C@H]([C@H]([C@@H]([C@H](CO)O)O)O)O)O");
+    same("D-Mannitol", "C([C@H]([C@H]([C@@H]([C@@H](CO)O)O)O)O)O");
+    same("Galactitol", "C([C@H]([C@@H]([C@@H]([C@H](CO)O)O)O)O)O");
+    same("Gluconic Acid", "C([C@H]([C@H]([C@@H]([C@H](C(=O)O)O)O)O)O)O");
+    same("L-Ascorbic Acid", "C([C@@H]([C@@H]1C(=C(C(=O)O1)O)O)O)O");
+    same("Raffinose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H]([C@H](O2)O[C@]3([C@H]([C@@H]([C@H](O3)CO)O)O)CO)O)O)O)O)O)O)O");
+    same("Lactulose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@@]([C@H]2O)(CO)O)CO)O)O)O)O");
+}

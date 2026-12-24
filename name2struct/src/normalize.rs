@@ -36,6 +36,8 @@ fn map_char(c: char) -> Option<&'static str> {
         '\u{00A0}' | '\u{2009}' | '\u{3000}' | '\t' | '\n' | '\r' => " ",
         '\u{00B7}' | '\u{2022}' | '\u{22C5}' => ".",
         '\u{00B1}' => "+-",
+        // 糖の結合 `(1→4)`
+        '\u{2192}' | '\u{27F6}' => "->",
         'α' => "alpha",
         'β' => "beta",
         'γ' => "gamma",
@@ -5038,7 +5040,7 @@ fn ent_glue(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();
     let b = lc.as_bytes();
-    let Some(i) = (0..lc.len()).find(|&k| lc[k..].starts_with("ent-") && (k == 0 || !b[k - 1].is_ascii_alphabetic())) else { return n };
+    let Some(i) = (0..lc.len()).find(|&k| lc.is_char_boundary(k) && lc[k..].starts_with("ent-") && (k == 0 || !b[k - 1].is_ascii_alphabetic())) else { return n };
     let rest = &lc[i + 4..];
     // 語幹の最初の出現 (語の途中の `labd` などは前が英字でも置換基の後ろなので可)
     let Some((off, _)) = STEMS.iter().filter_map(|st| rest.find(st).map(|o| (o, st))).min_by_key(|x| x.0) else { return n };
@@ -8835,11 +8837,176 @@ const SUGAR_STEMS: &[(&str, bool)] = &[
     ("quinovo", false), ("fructo", true),
 ];
 
+/// 糖の結合 `-(1->4)-` (`(1-4)`, `-(2->1)-` も) を `i` から読む: (終わりの位置, 受け手の位置番号)
+fn glyco_linkage(t: &str, i: usize) -> Option<(usize, String)> {
+    let b = t.as_bytes();
+    let mut q = i;
+    if b.get(q) == Some(&b'-') {
+        q += 1;
+    }
+    if b.get(q) != Some(&b'(') {
+        return None;
+    }
+    q += 1;
+    let a0 = q;
+    while q < b.len() && b[q].is_ascii_digit() {
+        q += 1;
+    }
+    if q == a0 || q - a0 > 1 {
+        return None;
+    }
+    if t[q..].starts_with("->") {
+        q += 2;
+    } else if b.get(q) == Some(&b'-') {
+        q += 1;
+    } else {
+        return None;
+    }
+    let b0 = q;
+    while q < b.len() && b[q].is_ascii_digit() {
+        q += 1;
+    }
+    if q == b0 || q - b0 > 1 || b.get(q) != Some(&b')') {
+        return None;
+    }
+    let loc = t[b0..q].to_string();
+    q += 1;
+    if b.get(q) == Some(&b'-') {
+        q += 1;
+    }
+    Some((q, loc))
+}
+
+/// `beta-D-galactopyranosyl-(1->4)-beta-D-glucopyranose`, `...-(1->6)-...-(1->4)-...oside`: 直鎖の糖の結合を
+/// 右から `4-O-(beta-D-galactopyranosyl)-beta-D-glucopyranose` の入れ子にする (分岐 `[...]` は扱わない)
+fn glyco_chain(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let is_link = |i: usize| lo[..i].ends_with("osyl") && glyco_linkage(&t, i).is_some();
+    let Some(p1) = (4..b.len()).find(|&i| t.is_char_boundary(i) && is_link(i)) else { return n };
+    // 最初の残基の始まり: 括弧の外の空白か、閉じていない括弧の直後か、頭
+    let mut d = 0i32;
+    let mut st = 0;
+    for k in (0..p1).rev() {
+        match b[k] {
+            b')' | b']' | b'}' => d += 1,
+            b'(' | b'[' | b'{' => {
+                if d == 0 {
+                    st = k + 1;
+                    break;
+                }
+                d -= 1;
+            }
+            b' ' if d == 0 => {
+                st = k + 1;
+                break;
+            }
+            _ => {}
+        }
+    }
+    // `Quercetin 3-galactosyl-(1->2)-rhamnoside`: アグリコンの位置 `3-`/`3-O-` は鎖の外に残す
+    if st > 0 && b[st - 1] == b' ' {
+        let mut k = st;
+        while k < p1 && (b[k].is_ascii_digit() || b[k] == b'\'') {
+            k += 1;
+        }
+        if k > st && b.get(k) == Some(&b'-') {
+            k += 1;
+            if t[k..].starts_with("O-") {
+                k += 2;
+            }
+            st = k;
+        }
+    }
+    let mut residues: Vec<(usize, usize)> = vec![(st, p1)];
+    let mut locs: Vec<String> = vec![];
+    let mut q = p1;
+    let end;
+    loop {
+        let (e, loc) = glyco_linkage(&t, q).unwrap();
+        locs.push(loc);
+        // 次の残基: 括弧の外で次の結合か終わりまで
+        let rs = e;
+        let mut d = 0i32;
+        let mut k = rs;
+        let mut next = None;
+        while k < b.len() {
+            match b[k] {
+                b'(' | b'{' => d += 1,
+                b'[' | b']' if d == 0 => return n,
+                b'[' => d += 1,
+                b')' | b'}' | b']' => {
+                    if d == 0 {
+                        break;
+                    }
+                    d -= 1;
+                }
+                b' ' if d == 0 => break,
+                _ => {}
+            }
+            if d == 0 && t.is_char_boundary(k) && k > rs && is_link(k) {
+                next = Some(k);
+                break;
+            }
+            k += 1;
+        }
+        match next {
+            Some(nx) => {
+                residues.push((rs, nx));
+                q = nx;
+            }
+            None => {
+                residues.push((rs, k));
+                end = k;
+                break;
+            }
+        }
+    }
+    if residues.iter().any(|&(a, z)| a >= z) {
+        return n;
+    }
+    // 最後の残基も糖 (`...furanosyl-hydroxyproline` は糖でない母体)、受け手の位置が `4-thio` なら S の結合で別物
+    let last = lo[residues[residues.len() - 1].0..residues[residues.len() - 1].1].to_string();
+    if !["ose", "oside", "osyl", "osid", "uronic acid", "uronate", "onic acid"].iter().any(|x| last.ends_with(x)) {
+        return n;
+    }
+    for (j, &(a, z)) in residues.iter().enumerate().skip(1) {
+        if lo[a..z].contains(&format!("{}-thio", locs[j - 1])) {
+            return n;
+        }
+    }
+    // 立体も環も書いていない糖の語は PubChem の既定 (flavonoid_glycoside_word と同じ):
+    // β-D-gluco/galacto/xylopyranosyl, α-L-rhamnopyranosyl
+    let res_text = |a: usize, z: usize| -> String {
+        let w = &t[a..z];
+        let lw = w.to_ascii_lowercase();
+        let lw = lw.strip_prefix("o-").unwrap_or(&lw);
+        const DEF: &[(&str, &str)] = &[
+            ("glucosyl", "beta-D-glucopyranosyl"),
+            ("galactosyl", "beta-D-galactopyranosyl"),
+            ("xylosyl", "beta-D-xylopyranosyl"),
+            ("rhamnosyl", "alpha-L-rhamnopyranosyl"),
+            ("glucoside", "beta-D-glucopyranoside"),
+            ("galactoside", "beta-D-galactopyranoside"),
+            ("xyloside", "beta-D-xylopyranoside"),
+            ("rhamnoside", "alpha-L-rhamnopyranoside"),
+        ];
+        DEF.iter().find(|(k, _)| lw == *k).map_or_else(|| w.strip_prefix("O-").unwrap_or(w).to_string(), |(_, v)| v.to_string())
+    };
+    let mut acc = res_text(residues[0].0, residues[0].1);
+    for (j, &(a, z)) in residues.iter().enumerate().skip(1) {
+        acc = format!("{}-O-({acc})-{}", locs[j - 1], res_text(a, z));
+    }
+    glyco_chain(assemble(&n, &[Piece::Src(0..st), Piece::Lit(&acc, st), Piece::Src(end..t.len())]))
+}
+
 /// 単糖・配糖体を環形テンプレートの名前に:
 /// - `alpha-D-glucopyranosyl` → `1-deoxy-alpha-D-glucopyranos-1-yl` (1 位の OH を外した所に付く; 立体はテンプレートのまま)
 /// - `methyl beta-D-glucopyranoside` → `1-O-methyl-beta-D-glucopyranose`
 /// - `D-glucose` → `D-glucopyranose`, `lactose` などの二糖
 fn carbohydrates(n: Normalized) -> Normalized {
+    let n = if n.text.contains("osyl-(") || n.text.contains("osyl(") { glyco_chain(n) } else { n };
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     if lo.contains("pyranos") || lo.contains("furanos") {
@@ -8929,6 +9096,34 @@ fn carbohydrates(n: Normalized) -> Normalized {
         ("n-acetyl-d-galactosamine", "2-acetamido-2-deoxy-D-galactopyranose"),
         ("2-deoxy-d-ribose", "2-deoxy-D-ribopyranose"),
         ("d-glucuronic acid", "D-glucopyranuronic acid"),
+        ("d-galacturonic acid", "D-galactopyranuronic acid"),
+        ("d-mannosamine", "2-amino-2-deoxy-D-mannopyranose"),
+        ("d-fructose", "D-fructopyranose"),
+        ("lactulose", "4-O-beta-D-galactopyranosyl-beta-D-fructofuranose"),
+        ("melibiose", "6-O-alpha-D-galactopyranosyl-D-glucopyranose"),
+        ("isomaltose", "6-O-alpha-D-glucopyranosyl-D-glucopyranose"),
+        ("raffinose", "beta-D-fructofuranosyl 6-O-alpha-D-galactopyranosyl-alpha-D-glucopyranoside"),
+        // アルジトール・アルドン酸・アルダル酸 (鎖。CIP は PubChem の参照から)。xylitol, ribitol は
+        // 3 位が擬似不斉 (r/s) で書き出せないので置かない
+        ("d-glucitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("sorbitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("d-sorbitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("galactitol", "(2R,3S,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("dulcitol", "(2R,3S,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("mannitol", "(2R,3R,4R,5R)-hexane-1,2,3,4,5,6-hexol"),
+        ("d-mannitol", "(2R,3R,4R,5R)-hexane-1,2,3,4,5,6-hexol"),
+        ("l-iditol", "(2S,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("d-threitol", "(2R,3R)-butane-1,2,3,4-tetrol"),
+        ("l-threitol", "(2S,3S)-butane-1,2,3,4-tetrol"),
+        ("erythritol", "(2R,3S)-butane-1,2,3,4-tetrol"),
+        ("meso-erythritol", "(2R,3S)-butane-1,2,3,4-tetrol"),
+        ("l-rhamnitol", "(2S,3S,4S,5S)-hexane-1,2,3,4,5-pentol"),
+        ("gluconic acid", "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanoic acid"),
+        ("d-gluconic acid", "(2R,3S,4R,5R)-2,3,4,5,6-pentahydroxyhexanoic acid"),
+        ("glucaric acid", "(2S,3S,4S,5R)-2,3,4,5-tetrahydroxyhexanedioic acid"),
+        ("d-glucaric acid", "(2S,3S,4S,5R)-2,3,4,5-tetrahydroxyhexanedioic acid"),
+        ("ascorbic acid", "(2R)-2-[(1S)-1,2-dihydroxyethyl]-3,4-dihydroxy-2H-furan-5-one"),
+        ("l-ascorbic acid", "(2R)-2-[(1S)-1,2-dihydroxyethyl]-3,4-dihydroxy-2H-furan-5-one"),
     ];
     for &(w, rep) in DISACCH {
         if lo == w {
