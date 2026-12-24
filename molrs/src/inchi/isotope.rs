@@ -27,7 +27,7 @@ impl Isotopes {
     /// `original` は電荷正規化の前のグラフ。正規化で外れるプロトンが D でも、
     /// 個数は `/h` に残る。原子の添字は `g` と共通。同位体が無ければ `None`。
     pub fn new(original: &MoleculeGraph, g: &MoleculeGraph, tgroup: &[bool]) -> Option<Self> {
-        let mut exchangeable = (0, 0);
+        let mut exchangeable = super::disconnect::bare_proton_isotopes(original);
         let mut per_atom: Vec<Option<Label>> = vec![None; g.atoms.len()];
         for (i, slot) in per_atom.iter_mut().enumerate() {
             if g.atoms[i].symbol == "H" {
@@ -55,7 +55,8 @@ impl Isotopes {
         let mut labels: Vec<Label> = per_atom.iter().copied().flatten().collect();
         labels.sort_unstable();
         labels.dedup();
-        if labels.is_empty() && exchangeable == (0, 0) {
+        let hydrogen_only = super::disconnect::hydrogen_component_isotopes(original);
+        if labels.is_empty() && exchangeable == (0, 0) && hydrogen_only.iter().all(String::is_empty) {
             return None;
         }
         let kind = per_atom
@@ -89,7 +90,7 @@ impl Isotopes {
             .map(|&(c, kind)| {
                 let (delta, t, d) = self.labels[(kind - FIRST_KIND) as usize];
                 let delta = delta.map_or(String::new(), |x| format!("{x:+}"));
-                format!("{c}{delta}{}", hydrogens(t, d))
+                format!("{c}{delta}{}", hydrogens(&[('T', t), ('D', d)]))
             })
             .collect::<Vec<_>>()
             .join(",")
@@ -97,12 +98,13 @@ impl Isotopes {
 
     /// 交換性 D/T の `/h` 本体。無ければ空文字列
     pub fn exchangeable_h(&self) -> String {
-        hydrogens(self.exchangeable.0, self.exchangeable.1)
+        hydrogens(&[('T', self.exchangeable.0), ('D', self.exchangeable.1)])
     }
 }
 
-fn hydrogens(t: usize, d: usize) -> String {
-    [('T', t), ('D', d)]
+/// `T2D` のような H の同位体の並び
+pub(super) fn hydrogens(counts: &[(char, usize)]) -> String {
+    counts
         .iter()
         .map(|&(sym, n)| match n {
             0 => String::new(),
@@ -137,28 +139,33 @@ fn has_exchangeable_h(g: &MoleculeGraph, i: usize, tgroup: &[bool]) -> bool {
 
 /// 同位体情報は `AtomInfo` に無く SMILES パース結果にしか無いので逆引きする。
 /// `[2H]`/`[3H]` は `build_molecule_graph` の H マージ対象外で原子として残る。
-fn isotope_of(g: &MoleculeGraph, atom: usize) -> Option<u16> {
+pub(super) fn isotope_of(g: &MoleculeGraph, atom: usize) -> Option<u16> {
     let parsed = g.parser_to_graph.iter().position(|&x| x == Some(atom))?;
     g.parsed.atoms.get(parsed)?.isotope
 }
 
-/// InChI が同位体差の基準に使う質量数 (最も存在比の高い同位体)。
+/// InChI が同位体差の基準に使う質量数: 平均原子量を丸めた値 (`eldata.c` の `nAtMass`)。
+/// 最も多い同位体とは限らない (Br は 80、Cu は 64)。
+const STANDARD_MASS: &[(&str, u16)] = &[
+    ("H", 1), ("He", 4), ("Li", 7), ("Be", 9), ("B", 11), ("C", 12), ("N", 14), ("O", 16),
+    ("F", 19), ("Ne", 20), ("Na", 23), ("Mg", 24), ("Al", 27), ("Si", 28), ("P", 31),
+    ("S", 32), ("Cl", 35), ("Ar", 40), ("K", 39), ("Ca", 40), ("Sc", 45), ("Ti", 48),
+    ("V", 51), ("Cr", 52), ("Mn", 55), ("Fe", 56), ("Co", 59), ("Ni", 59), ("Cu", 64),
+    ("Zn", 65), ("Ga", 70), ("Ge", 73), ("As", 75), ("Se", 79), ("Br", 80), ("Kr", 84),
+    ("Rb", 85), ("Sr", 88), ("Y", 89), ("Zr", 91), ("Nb", 93), ("Mo", 96), ("Tc", 98),
+    ("Ru", 101), ("Rh", 103), ("Pd", 106), ("Ag", 108), ("Cd", 112), ("In", 115), ("Sn", 119),
+    ("Sb", 122), ("Te", 128), ("I", 127), ("Xe", 131), ("Cs", 133), ("Ba", 137), ("La", 139),
+    ("Ce", 140), ("Pr", 141), ("Nd", 144), ("Pm", 145), ("Sm", 150), ("Eu", 152), ("Gd", 157),
+    ("Tb", 159), ("Dy", 163), ("Ho", 165), ("Er", 167), ("Tm", 169), ("Yb", 173), ("Lu", 175),
+    ("Hf", 178), ("Ta", 181), ("W", 184), ("Re", 186), ("Os", 190), ("Ir", 192), ("Pt", 195),
+    ("Au", 197), ("Hg", 201), ("Tl", 204), ("Pb", 207), ("Bi", 209), ("Po", 209), ("At", 210),
+    ("Rn", 222), ("Fr", 223), ("Ra", 226), ("Ac", 227), ("Th", 232), ("Pa", 231), ("U", 238),
+    ("Np", 237), ("Pu", 244), ("Am", 243), ("Cm", 247), ("Bk", 247), ("Cf", 251), ("Es", 252),
+    ("Fm", 257), ("Md", 258), ("No", 259), ("Lr", 260), ("Rf", 261), ("Db", 270), ("Sg", 269),
+    ("Bh", 270), ("Hs", 270), ("Mt", 278), ("Ds", 281), ("Rg", 281), ("Cn", 285), ("Nh", 278),
+    ("Fl", 289), ("Mc", 289), ("Lv", 293), ("Ts", 297), ("Og", 294),
+];
+
 fn standard_mass(sym: &str) -> Option<u16> {
-    Some(match sym {
-        "H" => 1,
-        "B" => 11,
-        "C" => 12,
-        "N" => 14,
-        "O" => 16,
-        "F" => 19,
-        "Si" => 28,
-        "P" => 31,
-        "S" => 32,
-        "Cl" => 35,
-        "As" => 75,
-        "Se" => 80,
-        "Br" => 79,
-        "I" => 127,
-        _ => return None,
-    })
+    STANDARD_MASS.iter().find(|(s, _)| *s == sym).map(|&(_, m)| m)
 }
