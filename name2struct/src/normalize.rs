@@ -165,6 +165,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = boronic_b_locant(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
+    n = hyphen_greek_locant(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -693,6 +694,43 @@ fn reagent_solution(n: Normalized) -> Normalized {
     if let Some(head) = lo.strip_suffix(" solution") {
         if head.contains(' ') {
             return assemble(&n, &[Piece::Src(0..head.len())]);
+        }
+    }
+    n
+}
+
+/// ステロイド・モルフィナンなどの CAS・PubChem `4,5-alpha-epoxy`, `17-beta-hydroxy`, `5-alpha-pregnan`,
+/// `16-alpha-YL` → `4,5alpha-epoxy`, `17beta-hydroxy` (環の立体の位置)。`1-alpha-carboxybenzyl` (α 炭素) は残す
+fn hyphen_greek_locant(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["morphinan", "pregn", "androst", "cholest", "estra", "estr-", "ergolin", "olean", "lupan", "lup-", "ursan", "urs-", "gonan", "cardanolide", "card-", "spirost", "furost", "bufa", "yohimban", "stigmast", "ergost", "campest", "lanost", "cholan", "chol-", "kauran", "gibban", "abietan", "labdan"];
+    let lo = n.text.to_ascii_lowercase();
+    if !STEMS.iter().any(|s| lo.contains(s)) {
+        return n;
+    }
+    let b = lo.as_bytes();
+    for g in ["-alpha-", "-beta-", "-alpha,", "-beta,", "-alpha)", "-beta)"] {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(g).map(|x| x + from) {
+            from = k + 1;
+            if k == 0 || !b[k - 1].is_ascii_alphanumeric() {
+                continue;
+            }
+            // 直前はロカント (`5`, `4a`, `3,4` の 4) で、その前は語の区切り
+            let mut j = k;
+            while j > 0 && b[j - 1].is_ascii_alphanumeric() {
+                j -= 1;
+            }
+            let loc = &lo[j..k];
+            if !loc.starts_with(|c: char| c.is_ascii_digit()) || loc.len() > 3 || !(j == 0 || matches!(b[j - 1], b'-' | b',' | b'(' | b'[' | b' ')) {
+                continue;
+            }
+            // `-alpha-` の後は接頭語・母体の語。`1-alpha-carboxybenzyl` のように後が置換基の語で母体でもないものは避けにくいので、
+            // ロカントの前が `,` か名前の先頭・`-`・`(` で、後ろがステロイド位置らしい (数字 1-3 桁) ものに限る
+            let after = &lo[k + g.len()..];
+            if g.ends_with('-') && after.starts_with("carboxy") {
+                continue;
+            }
+            return hyphen_greek_locant(assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 1..n.text.len())]));
         }
     }
     n

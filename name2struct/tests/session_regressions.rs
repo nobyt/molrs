@@ -668,3 +668,11 @@ fn sulfoxide_of_named_sulfide_and_dibenzothienyl() {
     same("methionine sulfone", "CS(=O)(=O)CCC(N)C(=O)O");
     same("Acetamide, N-3-dibenzothienyl-, S,S-dioxide", "CC(=O)NC=1C=CC2=C(S(C3=C2C=CC=C3)(=O)=O)C1");
 }
+
+#[test]
+fn hyphenated_greek_ring_locants() {
+    for (a, b) in [("Pregn-4-ene-3,20-dione, 12-alpha-chloro-11-beta-hydroxy-", "Pregn-4-ene-3,20-dione, 12alpha-chloro-11beta-hydroxy-"), ("17-beta-hydroxyandrost-4-en-3-one", "17beta-hydroxyandrost-4-en-3-one")] {
+        let want = name2struct::parse(b).unwrap().to_smiles().unwrap();
+        same(a, &want);
+    }
+}
