@@ -2016,6 +2016,7 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("trithiocyanato", "tris(thiocyanato)", false, false, ""),
         ("dithiocyanato", "bis(thiocyanato)", false, false, ""),
         ("isopentenyl", "3-methylbut-3-en-1-yl", false, false, ""),
+        ("trifluoacetyl", "trifluoroacetyl", false, false, ""),
         ("pyrazyl", "pyrazinyl", false, false, ""),
         ("fiuoro", "fluoro", false, false, ""),
         ("perfluoris", "perfluorois", false, false, ""),

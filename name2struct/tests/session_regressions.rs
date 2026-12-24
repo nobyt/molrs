@@ -630,3 +630,9 @@ fn large_cyclo_fusion_prefix_and_carbothialdehyde() {
 fn deuterio_nests_into_isotope_labelled_group() {
     same("1-(4-ethylphenyl)-2-(trideuterio(113C)methylamino)propan-1-one", "C(C(C)N[13C]([2H])([2H])[2H])(=O)C1=CC=C(C=C1)CC");
 }
+
+#[test]
+fn histidine_ring_locants() {
+    same("Histidine, 4-nitro-", "C1=NC(=C(N1)[N+](=O)[O-])CC(C(=O)O)N");
+    same("1-benzylhistidine", "C1=CC=C(C=C1)CN2C=C(N=C2)CC(C(=O)O)N");
+}

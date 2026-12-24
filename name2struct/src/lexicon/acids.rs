@@ -46,7 +46,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("phenylalanine", "phenylalaninate", "phenylalanyl", Some("phenylalaninamide"), None, None, "c1ccc(cc1)CC(N)C", &[9], "4 3 2 1 6 5 - - N -", ALL),
     a("tyrosine", "tyrosinate", "tyrosyl", Some("tyrosinamide"), None, None, "Oc1ccc(cc1)CC(N)C", &[10], "O 4 3 2 1 6 5 - - N -", ALL),
     a("tryptophan", "tryptophanate", "tryptophyl", Some("tryptophanamide"), None, None, "c1ccc2c(c1)c(c[nH]2)CC(N)C", &[12], "5 6 7 7a 3a 4 3 2 1 - - N -", ALL),
-    a("histidine", "histidinate", "histidyl", Some("histidinamide"), None, None, "c1nc[nH]c1CC(N)C", &[8], "- - - - - - - N -", ALL),
+    // 環の番号は PubChem の書き方に合わせる (`4-nitro` は側鎖の隣の CH、`1-benzyl` はその CH の隣の N)
+    a("histidine", "histidinate", "histidyl", Some("histidinamide"), None, None, "c1nc[nH]c1CC(N)C", &[8], "4 1 2 3 5 - - N -", ALL),
     a("proline", "prolinate", "prolyl", Some("prolinamide"), None, None, "N1CCCC1C", &[5], "1 5 4 3 2 -", ALL),
     a("lysine", "lysinate", "lysyl", Some("lysinamide"), None, None, "NCCCCC(N)C", &[7], "N6 6 5 4 3 2 N 1", ALL),
     a("ornithine", "ornithinate", "ornithyl", Some("ornithinamide"), None, None, "NCCCC(N)C", &[6], "N5 5 4 3 2 N 1", ALL),
