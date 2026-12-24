@@ -529,6 +529,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("resorcinol", "resorcinol", "Oc1cc(O)ccc1", "- 1 2 3 - 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydroquinone", "hydroquinone", "Oc1ccc(O)cc1", "- 1 2 3 4 - 5 6", sets::NOT_PIN) },
     // bornane = 1,7,7-trimethylbicyclo[2.2.1]heptane (C10 は 1 位の、C8・C9 は 7 位のメチル)
+    // アポルフィン (6-メチル-5,6,6a,7-テトラヒドロ-4H-ジベンゾ[de,g]キノリンと同じ番号; 11c は内部の原子)
+    r("aporphine", "aporphin", "CN1CCC2=C3C1CC4=C(C3=CC=C2)C=CC=C4", "- 6 5 4 3a 11c 6a 7 7a 11a 11b 1 2 3 11 10 9 8", sets::TRADITIONAL),
+    r("noraporphine", "noraporphin", "N1CCC2=C3C1CC4=C(C3=CC=C2)C=CC=C4", "6 5 4 3a 11c 6a 7 7a 11a 11b 1 2 3 11 10 9 8", sets::TRADITIONAL),
     // ピナン (2,6,6-トリメチルビシクロ[3.1.1]ヘプタン; C10 は C2 の, C8/C9 は C6 のメチル)
     RingDef { unsat_stem: Some("pin"), ..r("pinane", "pinan", "C12C(C)CCC(C1)C2(C)C", "1 2 10 3 4 5 7 6 8 9", sets::TRADITIONAL) },
     // ノルピナン (ビシクロ[3.1.1]ヘプタン)

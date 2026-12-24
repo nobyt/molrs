@@ -246,9 +246,10 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
             && (ns.iter().any(|&(x, _)| base.atoms[x].element == "C" && nb(base, x).iter().any(|&(y, o)| o == 2 && base.atoms[y].element == "O"))
                 || ns.iter().filter(|&&(x, _)| has_double(x)).count() >= 2)
     };
-    if base.atoms.iter().enumerate().any(|(i, a)| a.element == "N" && !nonbasic_n(i) || a.charge != 0) {
+    if base.atoms.iter().any(|a| a.charge != 0) {
         return false;
     }
+    let basic_n = base.atoms.iter().enumerate().filter(|(i, a)| a.element == "N" && !nonbasic_n(*i)).count();
     // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)。その後にフェノールの O (`2,6-diiodophenol acetate`)
     let oh_on = |sp3: bool| -> Vec<usize> {
         (0..base.atoms.len())
@@ -293,6 +294,10 @@ fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> bool {
         acyls.push((i, *o));
     }
     let n_sp3 = oh_on(true).len();
+    // 塩基性の N があっても、酸の数が N より多く OH の数と同じなら (`aporphine-10,11-diol, diacetate`) エステル
+    if basic_n > 0 && !(need >= 2 && need > basic_n && ohs.len() == need) {
+        return false;
+    }
     if need == 0 || ohs.len() < need || ps[bi].count != 1 || need > n_sp3 && need == 1 && !aromatic_one {
         return false;
     }

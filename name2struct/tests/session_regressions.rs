@@ -967,3 +967,16 @@ fn terpene_parents() {
     same("Pinanediol", "CC1(O)C(O)CC2CC1C2(C)C");
     same("(3R,4S)-6-acetyl-3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran", "CC(=O)C1=CC2=C(C=C1)OC([C@H]3[C@H]2O3)(C)C");
 }
+
+#[test]
+fn aporphine_and_diyl_esters() {
+    // アポモルヒネ, グラウシン
+    same("(6aR)-aporphine-10,11-diol", "CN1CCC2=C3[C@H]1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("(S)-1,2,9,10-tetramethoxyaporphine", "CN1CCC2=CC(=C(C3=C2[C@@H]1CC4=CC(=C(C=C43)OC)OC)OC)OC");
+    same("S(+)-10,11-dihydroxyaporphine", "CN1CCC2=C3[C@@H]1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("N-propylaporphine-10,11-diol", "CCCN1CCC2=C3C1CC4=C(C3=CC=C2)C(=C(C=C4)O)O");
+    same("6a,7-dehydroaporphine", "CN1CCC2=C3C1=CC4=C(C3=CC=C2)C=CC=C4");
+    same("Aporphine-10,11-diol, diacetate", "CN1CCC2=C3C1CC4=C(C3=CC=C2)C(=C(C=C4)OC(C)=O)OC(C)=O");
+    same("Carbamic acid, dimethyl-, 1,2-phenylene ester", "CN(C)C(=O)OC1=CC=CC=C1OC(=O)N(C)C");
+    same("1,4-phenylene bis(benzoate)", "O=C(OC1=CC=C(OC(=O)C2=CC=CC=C2)C=C1)C3=CC=CC=C3");
+}

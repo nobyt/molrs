@@ -165,6 +165,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = greek_carbinol_stereo(n);
     n = hyphenated_face_locant(n);
     n = bare_pinanediol(n);
+    n = aporphine_n_substituent(n);
+    n = phenylene_ester(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -305,6 +307,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = croton_e(n);
     n = primed_locant_paren(n);
     n = mid_bracket_ez(n);
+    // CAS の `Benzoic acid, 1,2-phenylene ester` から作られた形も
+    n = phenylene_ester(n);
     n
 }
 
@@ -1859,6 +1863,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("p-xylene", "1,4-dimethylbenzene", false, true, ""),
         // テルペンの母体: `p-menthane` (= menthane), CAS の古い形 `2-pinene` (= pin-2-ene), `alpha-pinene`
         ("p-menth", "menth", false, false, ""),
+        // 括弧のない `S(+)-`, `R(-)-` (語頭)
+        ("s(+)-", "(S)-", false, true, ""),
+        ("s(-)-", "(S)-", false, true, ""),
+        ("r(+)-", "(R)-", false, true, ""),
+        ("r(-)-", "(R)-", false, true, ""),
         ("alpha-pinene", "pin-2-ene", false, false, ""),
         ("beta-pinene", "pin-2(10)-ene", false, false, ""),
         ("2(10)-pinene", "pin-2(10)-ene", false, false, ""),
@@ -3514,10 +3523,31 @@ fn uninvert(n: Normalized) -> Normalized {
                 }
                 pieces.push(Piece::Src(e.clone()));
             }
+            // `Carbamic acid, dimethyl-, 1,2-phenylene ester`: 2 価・3 価のアルコールの基は酸の数を明示する
+            // (`1,2-phenylene bis(dimethylcarbamate)`; `dimethylcarbamate` の di を倍数と読まない)
+            let mult = match esters.as_slice() {
+                [e] if salts.is_empty() && !t[e.clone()].contains(' ') => {
+                    let w = t[e.clone()].to_ascii_lowercase();
+                    if w.ends_with("triyl") {
+                        Some("tris(")
+                    } else if w.ends_with("diyl") || w.ends_with("ylene") {
+                        Some("bis(")
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
             pieces.push(Piece::Lit(" ", head.start));
+            if let Some(m) = mult {
+                pieces.push(Piece::Lit(m, head.start));
+            }
             front(&mut pieces);
             pieces.push(Piece::Src(keep.clone()));
             pieces.push(Piece::Lit(ending, keep.end));
+            if mult.is_some() {
+                pieces.push(Piece::Lit(")", keep.end));
+            }
         } else if let Some((sb, close_at)) = subs.clone().and_then(|sb| closed_mult(&t[sb.clone()]).map(|c| (sb.clone(), sb.start + c))) {
             // `Piperazine, 1,1'-methylenebis(4-phenyl)-` → 1,1'-methylenebis(4-phenylpiperazine)
             for st in &stereo {
@@ -4577,6 +4607,53 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     let Some(c) = cut else { return n };
     let k = w0 + c;
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
+}
+
+/// エステルのアルコールの語 `1,2-phenylene diacetate`, `1,4-phenylene bis(benzoate)` → `benzene-1,4-diyl ...`
+fn phenylene_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("-phenylene ") else { return n };
+    // 前はロカントの組 `1,4` (語頭)
+    let st = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+    let locs = &lo[st..k];
+    if locs.len() != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
+        return n;
+    }
+    let after = &lo[k + "-phenylene ".len()..];
+    let word = after.split(' ').next().unwrap_or("");
+    if !(word.ends_with("ate") || word.ends_with("ate)")) || after.contains(' ') {
+        return n;
+    }
+    let lit = format!("benzene-{}-diyl ", &t[st..k]);
+    assemble(&n, &[Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(k + "-phenylene ".len()..t.len())])
+}
+
+/// aporphine は 6-メチル (N-メチル) を含む: `2-methoxy-N-methylaporphine` の `N-methyl` は母体のもの。
+/// N (6 位) の別の置換基 (`6-formyl-...aporphine`, `N-propylaporphine`) は noraporphine の置換基
+fn aporphine_n_substituent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("aporphin") else { return n };
+    if lo[..k].ends_with("nor") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let site = (0..k).find(|&j| {
+        (lo[j..].starts_with("n-") || lo[j..].starts_with("6-"))
+            && (j == 0 || matches!(b[j - 1], b'-' | b'(' | b' '))
+            && lo[j + 2..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '(')
+            && !lo[j + 2..].starts_with("n-")
+    });
+    let Some(j) = site else { return n };
+    let me = j + 2 + "methyl".len();
+    if lo[j + 2..].starts_with("methyl") && !lo[me..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        // `N-methyl` を除く (後のハイフンも)
+        let e = if lo[me..].starts_with('-') { me + 1 } else { me };
+        let s0 = if e == me && j > 0 && b[j - 1] == b'-' { j - 1 } else { j };
+        return assemble(&n, &[Piece::Src(0..s0), Piece::Src(e..t.len())]);
+    }
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit("nor", k), Piece::Src(k..t.len())])
 }
 
 /// ロカントのない `pinanediol` (ボロン酸のエステルの (+)-pinanediol) は pinane-2,3-diol
