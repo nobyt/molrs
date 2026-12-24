@@ -566,7 +566,8 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     }
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
-    let ionic = f.atoms.iter().enumerate().any(|(i, a)| matches!(a.elem.as_str(), "Li" | "Mg") && a.scope == 0 && !f.neighbors(i).is_empty());
+    // (`phenylzinc bromide`: 結合が 1 つの Zn も。PubChem は R− と [Zn+]Br。`diethylzinc` は共有結合のまま)
+    let ionic = f.atoms.iter().enumerate().any(|(i, a)| (matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 && !f.neighbors(i).is_empty());
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
         ctx.feature(
@@ -590,7 +591,8 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
 
 /// Li・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
 fn ionize_organometal(c: &mut Component) {
-    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| matches!(c.atoms[i].element.as_str(), "Li" | "Mg") && c.atoms[i].charge == 0).collect();
+    let deg = |i: usize| c.bonds.iter().filter(|b| b.a == i || b.b == i).count();
+    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Mg") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
     let mut keep = Vec::new();
     for b in std::mem::take(&mut c.bonds) {
         let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
@@ -603,6 +605,12 @@ fn ionize_organometal(c: &mut Component) {
         }
     }
     c.bonds = keep;
+    // `phenylzinc bromide`: ハロゲン化物の語は別の成分なので Zn は 2+
+    for &m in &metals {
+        if c.atoms[m].element == "Zn" && c.atoms[m].charge == 1 {
+            c.atoms[m].charge = 2;
+        }
+    }
 }
 
 /// PubChem `1-oxo-1λ5-pyridine`, `4-oxo-...-1,4λ5-benzoxazine`: 芳香環の N の λ5 オキソは N-オキシド

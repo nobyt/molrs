@@ -581,3 +581,11 @@ fn lowercase_n_locant() {
     same("Benzamide, n-(2-bromo-5-fluorophenyl)-2-methoxy-", "C(C1=C(C=CC=C1)OC)(=O)NC1=C(C=CC(=C1)F)Br");
     same("n-butylbenzamide", "CCCCC1=CC=CC=C1C(N)=O");
 }
+
+#[test]
+fn organozinc_halide_reagent() {
+    same("phenylzinc bromide", "[Zn+2].[C-]1=CC=CC=C1.[Br-]");
+    same("quinolin-2-ylzinc bromide, 0.25 M in THF", "C1=CC=C2C(=C1)C=C[C-]=N2.[Zn+]Br");
+    same("diethylzinc", "CC[Zn]CC");
+    same("1,1-Dimethylprop-2-en-1-yl 3-(trifiuoromethyl)phenyl sulfone", "S(=O)(=O)(C(C=C)(C)C)C1=CC(=CC=C1)C(F)(F)F");
+}

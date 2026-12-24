@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = boronic_b_locant(n);
+    n = reagent_solution(n);
     n = lower_n_locant(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
@@ -664,6 +665,25 @@ fn sec_alkyl(n: Normalized) -> Normalized {
         let body = format!("{stem}an-2-yl");
         let lit = if wrap { format!("({body})") } else { body };
         return sec_alkyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..n.text.len())]));
+    }
+    n
+}
+
+/// 試薬の溶液の表示 `tert-Butylzinc bromide solution`, `quinolin-2-ylzinc bromide, 0.25 M in THF` を落とす
+fn reagent_solution(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    if let Some(i) = lo.rfind(", ") {
+        let tail = &lo[i + 2..];
+        let mut it = tail.split(' ');
+        let num = it.next().is_some_and(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit() || c == b'.'));
+        if num && it.next() == Some("m") && it.next() == Some("in") && it.next().is_some() && it.next().is_none() {
+            return reagent_solution(assemble(&n, &[Piece::Src(0..i)]));
+        }
+    }
+    if let Some(head) = lo.strip_suffix(" solution") {
+        if head.contains(' ') {
+            return assemble(&n, &[Piece::Src(0..head.len())]);
+        }
     }
     n
 }
@@ -1956,6 +1976,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thio-glycolate", "sulfanylacetate", false, false, ""),
         ("thioglycolate", "sulfanylacetate", false, false, ""),
         ("thioglycolic acid", "sulfanylacetic acid", false, false, ""),
+        ("pyrazyl", "pyrazinyl", false, false, ""),
+        ("fiuoro", "fluoro", false, false, ""),
+        ("perfluoris", "perfluorois", false, false, ""),
         ("sorbic acid", "(2E,4E)-hexa-2,4-dienoic acid", false, false, ""),
         ("sorbate", "(2E,4E)-hexa-2,4-dienoate", false, false, ""),
         ("p-coumaric acid", "(2E)-3-(4-hydroxyphenyl)prop-2-enoic acid", false, false, ""),
