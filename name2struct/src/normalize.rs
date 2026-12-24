@@ -163,6 +163,7 @@ pub fn normalize(name: &str) -> Normalized {
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     n = greek_carbinol_stereo(n);
+    n = hyphenated_face_locant(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -4568,6 +4569,36 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
 }
 
+/// アルカロイドの母体の名前の `3-alpha-(4-chlorophenyl)tropane`, `2-beta-carbomethoxy`: ロカントと面の記述子の間の
+/// ハイフンを除く (`3alpha-(4-chlorophenyl)`)。母体が面の系のときだけ
+fn hyphenated_face_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !["tropan", "morphinan", "cinchonan", "ergolin", "yohimban"].iter().any(|p| lo.contains(p)) {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    for (k, _) in lo.match_indices('-') {
+        if k == 0 || !b[k - 1].is_ascii_digit() || k >= 2 && b[k - 2].is_ascii_alphabetic() {
+            continue;
+        }
+        let Some(g) = ["alpha-", "beta-"].iter().find(|g| lo[k + 1..].starts_with(**g)) else { continue };
+        // `alpha-` の後は基の名前 (文字か括弧)
+        if !lo[k + 1 + g.len()..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '(' || c == '[') {
+            continue;
+        }
+        pieces.push(Piece::Src(last..k));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
 /// CAS の `[5alpha,7alpha(R)]-`, `(5-alpha,7-alpha(R))-`: 7α の置換基の α 炭素 (`7-methanol` の C) の R/S
 /// → `(5alpha,7alpha,alphaR)-`
 fn greek_carbinol_stereo(n: Normalized) -> Normalized {
@@ -5550,7 +5581,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "cinchonan", "morphinan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }

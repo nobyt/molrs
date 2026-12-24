@@ -532,6 +532,7 @@ pub static RINGS: &[RingDef] = &[
     r("bornane", "bornan", "C12(C)CCC(CC1)C2(C)C", "1 10 2 3 4 5 6 7 8 9", sets::TRADITIONAL),
     // tropane = 8-methyl-8-azabicyclo[3.2.1]octane
     r("tropane", "tropan", "[C@H]12CCC[C@H](CC1)N2C", "1 2 3 4 5 6 7 8 -", sets::TRADITIONAL),
+    r("nortropane", "nortropan", "[C@H]12CCC[C@H](CC1)N2", "1 2 3 4 5 6 7 8", sets::TRADITIONAL),
     // chalcone = (E)-1,3-diphenylprop-2-en-1-one (A 環 = カルボニル側が primed)
     // CAS `Glutarimide, 2-X-N-Y-`: 番号はグルタル酸のもの (2 は C=O の隣)
     RingDef { allow_suffix: false, ..r("glutarimide", "glutarimid", "O=C1CCCC(=O)N1", "- 1 2 3 4 5 - N", sets::TRADITIONAL) },

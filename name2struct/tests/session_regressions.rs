@@ -946,3 +946,12 @@ fn cinchonan_retained_parent() {
     // 母体の直前の記述子
     assert!(name2struct::parse("(9R)-6'-Methoxy-8alpha-cinchonan-9-yl 2,2-dimethylpropanoate").is_ok());
 }
+
+#[test]
+fn tropane_faces() {
+    // コカイン (2β, 3β)
+    same("methyl 3beta-(benzoyloxy)tropane-2beta-carboxylate", "CN1[C@H]2CC[C@@H]1[C@H]([C@H](C2)OC(=O)C3=CC=CC=C3)C(=O)OC");
+    // `3-alpha-` (ハイフンつき), nortropane
+    assert!(name2struct::parse("3-alpha-(4-Methylphenyl)-2-beta-(3,4-dimethoxyphenyl)tropane").is_ok());
+    same("3-phenylnortropane", "[C@H]12CC(C[C@H](CC1)N2)C1=CC=CC=C1");
+}

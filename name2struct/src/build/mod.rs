@@ -5256,7 +5256,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 4] = [
+const FACE_SYSTEMS: [FaceSystem; 5] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5292,6 +5292,15 @@ const FACE_SYSTEMS: [FaceSystem; 4] = [
         ref_atom: "4",
         ref_up: None,
         ref_down: Some("5"),
+    },
+    // トロパン: ピペリジン環 (1..5, 8) とピロリジン環。C1 の C7 (2 炭素の橋) を基準に
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "8"], &["1", "7", "6", "5", "8"]],
+        bonds: &[("1", "2"), ("1", "7"), ("5", "6"), ("6", "7"), ("1", "8"), ("5", "8")],
+        nitrogens: &["8"],
+        ref_atom: "1",
+        ref_up: None,
+        ref_down: Some("7"),
     },
 ];
 
