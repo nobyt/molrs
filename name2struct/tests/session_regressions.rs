@@ -545,3 +545,9 @@ fn unlocanted_centre_phenyl_vs_cyclohexyl() {
     same("(S)-cyclohexyl(phenyl)methanol", "[C@H](O)(C1CCCCC1)C1=CC=CC=C1");
     same("Benzenepropanamine, gamma-cyclohexyl-N,N-dimethyl-, (S)-", "C1(=CC=CC=C1)[C@@H](CCN(C)C)C1CCCCC1");
 }
+
+#[test]
+fn hw_front_locants_without_one_go_to_suffix() {
+    same("5-methyl-2,4-thiazolidinedione", "S1C(NC(C1C)=O)=O");
+    same("1-Fluoro-4,4-bis(trifluoromethyl)-2,3,5-trioxolanyl methyl ether", "O(C1(OOC(O1)(C(F)(F)F)C(F)(F)F)F)C");
+}

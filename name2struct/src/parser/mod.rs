@@ -1491,12 +1491,18 @@ impl<'a> Parser<'a> {
             let one_hetero = reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() == 1;
             let mut reps = reps;
             let mut consumed = lead.is_some();
-            if consumed && one_hetero && reps.iter().any(|r| r.locants.iter().any(|l| l.text != "1")) {
+            // `5-methyl-2,4-thiazolidinedione`: HW のヘテロ原子は 1 位を含む。1 のないロカントは接尾語のもの
+            // (1 のない読みを先に試し、だめならヘテロ原子のロカントとして読む: CAS `2,3,5-trioxolanyl`)
+            let no_one = !one_hetero && reps.iter().any(|r| !r.locants.is_empty()) && reps.iter().all(|r| r.locants.iter().all(|l| l.text != "1"));
+            let keep = (consumed && no_one).then(|| reps.clone());
+            if consumed && (one_hetero && reps.iter().any(|r| r.locants.iter().any(|l| l.text != "1")) || no_one) {
                 for r in reps.iter_mut() {
                     r.locants.clear();
                 }
                 consumed = false;
             }
+            let variants: Vec<(Vec<Replacement>, bool)> = std::iter::once((reps, consumed)).chain(keep.map(|k| (k, true))).collect();
+            for (reps, consumed) in variants {
             for &(ending, size, sat) in HW_ENDINGS {
                 // 6 員環の `-ane` は O, S, Se, Te, Bi, Hg が最後のとき (silane, siloxane は単核・鎖)
                 if ending == "an" && !reps.last().is_some_and(|r| matches!(r.element, "O" | "S" | "Se" | "Te" | "Bi" | "Hg")) {
@@ -1510,6 +1516,7 @@ impl<'a> Parser<'a> {
                     let pe = q + ending.len();
                     out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, consumed));
                 }
+            }
             }
         }
         // `2-oxazolidinone` (CAS): 前のロカントは接尾語のもの。ヘテロ原子のロカントは暗黙
