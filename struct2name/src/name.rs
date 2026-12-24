@@ -396,15 +396,24 @@ impl<'a> Namer<'a> {
         let mut extra = Vec::new();
         let mut core: HashSet<usize> = HashSet::new();
         let mut ez = Vec::new();
-        for (g, &a) in used.iter().zip(&anchors) {
+        // 同じ原子に付いた窒素は `N` と `N'` で区別する (`N-ethyl-N-methylethene-1,1-diamine`)。
+        // 置換基の多いものから
+        let ends = |g: &Group| g.tags.iter().flat_map(|t| &self.m.adj[t.0]).count();
+        let mut turn: Vec<usize> = (0..n).collect();
+        turn.sort_by_key(|&i| std::cmp::Reverse(ends(used[i])));
+        let alone = anchors.iter().all(|&a| a == anchors[0]);
+        for i in 0..n {
+            let (g, a) = (used[i], anchors[i]);
+            let primes = turn.iter().take_while(|&&t| t != i).filter(|&&t| anchors[t] == a).count();
             core.extend(g.core.iter().copied());
             for &(at, tag) in &g.tags {
+                let tag = if tag == "N" { ["N", "N'", "N''", "N'''"][primes.min(3)] } else { tag };
                 for &(b, o) in &self.m.adj[at] {
                     if g.core.contains(&b) || b == a && g.c.is_none() {
                         continue;
                     }
                     let z = if o == 2 { self.m.ez.get(&key(at, b)).copied() } else { None };
-                    extra.push((At2 { tag, pos: (n > 1).then_some(a) }, self.sub(b, at, o, z)?));
+                    extra.push((At2 { tag, pos: (n > 1 && !alone).then_some(a) }, self.sub(b, at, o, z)?));
                 }
             }
             if let Some(z) = g.ez {
@@ -624,7 +633,9 @@ impl<'a> Namer<'a> {
         stereo.sort();
         let mut out = String::new();
         if !stereo.is_empty() {
-            let v: Vec<String> = stereo.iter().map(|(l, c)| if one { c.to_string() } else { format!("{l}{c}") }).collect();
+            // 環の外の C=N だけの E/Z にはロカントを付けない (`(Z)-N'-hydroxybenzene-1-carboximidamide`)
+            let bare = one || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
+            let v: Vec<String> = stereo.iter().map(|(l, c)| if bare { c.to_string() } else { format!("{l}{c}") }).collect();
             out = format!("({})-", v.join(","));
         }
         // 接頭語

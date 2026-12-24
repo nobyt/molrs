@@ -12,6 +12,7 @@ const METALS: &[(&str, &str)] = &[
     ("Tm", "thulium"), ("Lu", "lutetium"), ("Ti", "titanium"), ("Zr", "zirconium"), ("Hf", "hafnium"), ("V", "vanadium"),
     ("Mo", "molybdenum"), ("W", "tungsten"), ("Ru", "ruthenium"), ("Rh", "rhodium"), ("Pd", "palladium"), ("Os", "osmium"),
     ("Ir", "iridium"), ("Pt", "platinum"), ("Au", "gold"), ("Al", "aluminum"), ("Nb", "niobium"), ("Ta", "tantalum"), ("Re", "rhenium"),
+    ("Pm", "promethium"), ("Tc", "technetium"), ("Ra", "radium"), ("Fr", "francium"), ("Ac", "actinium"), ("Th", "thorium"), ("Pa", "protactinium"), ("U", "uranium"), ("Np", "neptunium"), ("Pu", "plutonium"), ("Am", "americium"), ("Cm", "curium"), ("Bk", "berkelium"), ("Cf", "californium"), ("Es", "einsteinium"), ("Fm", "fermium"), ("Md", "mendelevium"), ("No", "nobelium"), ("Lr", "lawrencium"), ("Rf", "rutherfordium"),
 ];
 
 pub fn metal(el: &str) -> Option<&'static str> {
@@ -56,6 +57,11 @@ pub fn name(m: &Mol) -> Option<String> {
             ("B", -1, 4) => "boranuide",
             ("B", 0, 3) => "borane",
             ("Al", 0, 3) => "alumane",
+            ("Ga", 0, 3) => "gallane",
+            ("In", 0, 3) => "indigane",
+            ("Tl", 0, 3) => "thallane",
+            ("Pb", 0, 2) => "lambda2-plumbane",
+            ("Sn", 0, 2) => "lambda2-stannane",
             ("Si", 0, 4) => "silane",
             ("Ge", 0, 4) => "germane",
             ("Sn", 0, 4) => "stannane",
@@ -82,6 +88,10 @@ pub fn name(m: &Mol) -> Option<String> {
     if m.atoms.len() == 2 && m.atoms.iter().all(|a| a.el == "O" && a.h == 1) {
         return Some("hydrogen peroxide".into());
     }
+    if m.atoms.len() == 2 && m.atoms[0].el == m.atoms[1].el && m.atoms.iter().all(|a| a.h == 0 && a.q == 0) {
+        let t = match m.el(0) { "F" => "difluorine", "Cl" => "dichlorine", "Br" => "dibromine", "I" => "diiodine", "O" if m.order(0, 1) == 2 => "dioxygen", "N" if m.order(0, 1) == 3 => "dinitrogen", _ => return None };
+        return Some(t.into());
+    }
     let t = match (m.el(c), m.atoms[c].q, l.join(" ").as_str()) {
         ("P", -1, "-F -F -F -F -F -F") => "hexafluorophosphate",
         ("Sb", -1, "-F -F -F -F -F -F") => "hexafluoroantimonate",
@@ -92,6 +102,9 @@ pub fn name(m: &Mol) -> Option<String> {
         ("I", -1, "-I -I") => "triiodanide",
         ("N", 1, "=N- =N-") => "azide",
         ("C", 0, "=O =O") => "carbon dioxide",
+        ("S", 0, "=O =O") => "sulfur dioxide",
+        ("Mn", 0, "-O- -O- =O =O") => "manganate",
+        ("Mn", 0, "-O- =O =O =O") => "permanganate",
         _ => return None,
     };
     Some(t.into())

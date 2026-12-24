@@ -206,7 +206,12 @@ fn assemble(parts: &[Mol], opt: Options, semicolon: bool) -> Result<String, Name
     }
     let mut out = Vec::new();
     for (_, _, n, k) in &names {
-        out.push(if *k > 1 { format!("{}{n}", text::di(*k)) } else { n.clone() });
+        // `diazanium` はヒドラジンの陽イオンの名前でもある
+        out.push(match *k {
+            1 => n.clone(),
+            k if n.ends_with("anium") => format!("{}({n})", text::bis(k)),
+            k => format!("{}{n}", text::di(k)),
+        });
     }
     Ok(out.join(" "))
 }

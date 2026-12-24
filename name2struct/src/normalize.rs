@@ -1835,6 +1835,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `sodium dimethyldithiocarbamate` = carbamodithioate (di + thio の置換接頭語ではない)
         ("dithiocarbamate", "carbamodithioate", false, false, ""),
         ("dithiocarbamic acid", "carbamodithioic acid", false, false, ""),
+        // `butanebis(thioic S-acid)`, `S,S-dimethyl butanebis(thioate)`: 2 つの -C(=O)S-
+        ("bis(thioic s-acid)", "dithioic s-acid", false, false, ""),
+        ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
+        ("bis(thioate)", "dithioate", false, false, ""),
+        ("bis(thioamide)", "dithioamide", false, false, ""),
         // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
         // 使えるようにアミンを母体にする
         ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),

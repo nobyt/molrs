@@ -348,11 +348,21 @@ fn grow(
         let Some((j, pu, pv, oc)) = found else { continue };
         let mid = ((pu.0 + pv.0) / 2.0, (pu.1 + pv.1) / 2.0);
         let c = (2.0 * mid.0 - oc.0, 2.0 * mid.1 - oc.1);
-        let (Some(ku), Some(kv)) = ((0..6).find(|&q| near(vertex(c, q), pu)), (0..6).find(|&q| near(vertex(c, q), pv))) else {
+        // 隣の環との結合を 1 辺とする正六角形。奇数員環の頂点の側 (`tribenzo[a,c,e][7]annulene` の c) に
+        // 付く環は、格子から 30 度回った向きになる
+        let (ru, rv) = ((pu.0 - c.0, pu.1 - c.1), (pv.0 - c.0, pv.1 - c.1));
+        let side = ((pu.0 - pv.0).powi(2) + (pu.1 - pv.1).powi(2)).sqrt();
+        let (lu, lv) = ((ru.0 * ru.0 + ru.1 * ru.1).sqrt(), (rv.0 * rv.0 + rv.1 * rv.1).sqrt());
+        if (lu - side).abs() > 0.1 || (lv - side).abs() > 0.1 {
             return;
-        };
-        let step = if (kv - ku).rem_euclid(6) == 1 { 1 } else { -1 };
-        let path: Vec<P> = (0..=5).map(|t| vertex(c, kv + step * t)).collect();
+        }
+        let step: f64 = if ru.0 * rv.1 - ru.1 * rv.0 > 0.0 { 60.0 } else { -60.0 };
+        let path: Vec<P> = (0..=5)
+            .map(|t| {
+                let a = (step * t as f64).to_radians();
+                (c.0 + rv.0 * a.cos() - rv.1 * a.sin(), c.1 + rv.0 * a.sin() + rv.1 * a.cos())
+            })
+            .collect();
         let chain: Vec<usize> = (1..=k).map(|t| ring[(j + t) % k]).collect();
         let fz: Vec<bool> = (0..k - 1).map(|t| shared(chain[t], chain[t + 1])).collect();
         for ps in place_chain(&path, k - 2, &fz) {
@@ -375,8 +385,61 @@ fn grow(
         return;
     }
     if center.iter().all(|c| c.is_some()) && pos.iter().all(|p| p.is_some()) {
-        out.push((pos.into_iter().map(|p| p.unwrap()).collect(), center.into_iter().map(|c| c.unwrap()).collect()));
+        let l: Layout = (pos.into_iter().map(|p| p.unwrap()).collect(), center.into_iter().map(|c| c.unwrap()).collect());
+        if shape_penalty(rings, &l).is_some() {
+            out.push(l);
+        }
     }
+}
+
+/// 環の形の決まり (FR-5.1, FR-5.3): 横列で環を貫く 2 本の縮合結合は最も離れたものどうし
+/// (8 員環なら 1,5 の結合。`dibenzo[a,d][8]annulene` は 3 環の横列にならない)。
+/// 反する環の数を返す。横列を通さないのに縮合結合を頂点の側に置いた形は使わない (`None`)。
+fn shape_penalty(rings: &[Vec<usize>], layout: &Layout) -> Option<usize> {
+    let (pos, cen) = layout;
+    let any_row = ANY_ROW.with(|c| c.get());
+    let mut bad = 0;
+    for (ri, r) in rings.iter().enumerate() {
+        let k = r.len();
+        // 縮合結合の位置と、環の中心から隣の環の中心への向き
+        let fused: Vec<(usize, P)> = (0..k)
+            .filter_map(|j| {
+                let (a, b) = (r[j], r[(j + 1) % k]);
+                let o = (0..rings.len()).find(|&o| {
+                    let q = &rings[o];
+                    o != ri && (0..q.len()).any(|m| {
+                        let (x, y) = (q[m], q[(m + 1) % q.len()]);
+                        (x, y) == (a, b) || (y, x) == (a, b)
+                    })
+                })?;
+                Some((j, (cen[o].0 - cen[ri].0, cen[o].1 - cen[ri].1)))
+            })
+            .collect();
+        let len = |j: usize| {
+            let (p, q) = (pos[r[j]], pos[r[(j + 1) % k]]);
+            ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt()
+        };
+        let longest = fused.iter().map(|x| len(x.0)).fold(0.0, f64::max);
+        let mut through = false;
+        for (i, x) in fused.iter().enumerate() {
+            for y in &fused[..i] {
+                if near(x.1, (-y.1 .0, -y.1 .1)) {
+                    let d = x.0.abs_diff(y.0);
+                    if d.min(k - d) == k / 2 {
+                        through = true;
+                    } else if !any_row {
+                        bad += 1;
+                    } else {
+                        through = true;
+                    }
+                }
+            }
+        }
+        if !through && fused.iter().any(|x| len(x.0) < 0.95 * longest) {
+            return None;
+        }
+    }
+    Some(bad)
 }
 
 fn transform(p: P, rot: i32, mirror: bool) -> P {
@@ -393,6 +456,8 @@ thread_local! {
     /// 何番目に良い番号付けを使うか (0 が規則どおり)。PubChem (Lexichem) の名前には規則と違う
     /// 配向の番号を使うものがあり (`pyrrolo[2,3-b]indole` の 8b)、ロカントが見つからないときに試す。
     pub static ALT_NUMBERING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// PubChem (Lexichem) の `pyrido[2,1-d][1,5]benzoxazocine` は、8 員環を貫く横列を 1,4 の結合でも作る。
+    pub static ANY_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// 縮合環系に FR-5 の番号を付ける (原子ごとのロカント)。
@@ -415,7 +480,11 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     if rings.is_empty() {
         return Err(BuildError::Semantic("no rings in fused system".into()));
     }
-    let layouts = embed(f, &rings);
+    let mut layouts = embed(f, &rings);
+    let bad: Vec<Option<usize>> = layouts.iter().map(|l| shape_penalty(&rings, l)).collect();
+    let least = bad.iter().flatten().min().copied();
+    let mut it = bad.iter();
+    layouts.retain(|_| it.next().unwrap().is_some_and(|b| Some(b) == least));
     if layouts.is_empty() {
         return Err(BuildError::Unsupported("fused ring layout".into()));
     }

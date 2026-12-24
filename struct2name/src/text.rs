@@ -153,6 +153,10 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
 /// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
+    // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
+    if n > 1 && s.starts_with("thio") {
+        return format!("{}({s})", bis(n));
+    }
     if d.ends_with('a') && s.starts_with(['a', 'o']) {
         format!("{}{}", &d[..d.len() - 1], s)
     } else {
@@ -176,8 +180,19 @@ impl Prefixes {
                 items.push((alpha_key(&s.text), vec![at], s));
             }
         }
+        // `N1,N'1,N2`: 番号、プライムの順
+        let order = |a: &At| match a {
+            At::Tag(t) => {
+                let num: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+                (t.chars().next(), num.parse().unwrap_or(0u32), t.matches('\'').count())
+            }
+            _ => (None, 0, 0),
+        };
         for x in &mut items {
-            x.1.sort();
+            x.1.sort_by(|a, b| match (a, b) {
+                (At::Tag(_), At::Tag(_)) => order(a).cmp(&order(b)).then_with(|| a.cmp(b)),
+                _ => a.cmp(b),
+            });
         }
         items.sort_by(|a, b| (&a.0, &a.1, &a.2.text).cmp(&(&b.0, &b.1, &b.2.text)));
         Prefixes { items }

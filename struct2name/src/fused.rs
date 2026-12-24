@@ -568,7 +568,17 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
             }
         }
     }
-    bases.sort_by_cached_key(|p| seniority(m, p, &rings));
+    // `dibenzo[b,f][1,4]oxazepine`, `benzo[g]pyrido[2,1-d][1,5]oxazocine`: 7 員環以上では、benzo 複素環を
+    // 基本成分にした `benzo[b][1,4]benzoxazepine` の番号付けが PubChem と規則とで違うので後に回す
+    let ambiguous = |p: &Part| {
+        p.rings == 2 && p.base.contains("]benz") && rings.iter().any(|r| {
+            let on = |q: &Vec<usize>| q.iter().all(|a| p.atoms.contains(a));
+            r.len() >= 7 && on(r) && (r.len() >= 8 || rings.iter().any(|q| {
+                q.len() == 6 && !on(q) && q.iter().all(|&a| m.is_c(a)) && q.iter().filter(|a| r.contains(a)).count() == 2
+            }))
+        })
+    };
+    bases.sort_by_cached_key(|p| (ambiguous(p), seniority(m, p, &rings)));
     let mut tried = 0;
     for base in bases {
         let bm = masks[&base.atoms];
