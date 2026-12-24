@@ -166,6 +166,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_salt_word(n);
     n = multiplied_phosphine_oxide(n);
     n = primed_omp_locants(n);
+    n = element_locant_word_yl(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
@@ -850,6 +851,36 @@ fn mono_after_locant(n: Normalized) -> Normalized {
         if k > 0 && b[k - 1].is_ascii_digit() && lo[k + 5..].starts_with(|c: char| c.is_ascii_lowercase()) && !lo[k + 5..].starts_with("x") {
             return mono_after_locant(assemble(&n, &[Piece::Src(0..k + 1), Piece::Src(k + 5..n.text.len())]));
         }
+    }
+    n
+}
+
+/// エステルの語 `S-1-hexynyl`, `O-2-propenyl`, `S-9-thiabicyclo(3.3.1)non-6-en-2-yl` (CAS): 元素のロカントの後の
+/// 置換基のロカントを括弧に入れる → `S-(1-hexynyl)`
+fn element_locant_word_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut start = 0;
+    for w in t.split(' ') {
+        let ws = start;
+        start += w.len() + 1;
+        let wb = w.as_bytes();
+        if wb.len() < 6 || !matches!(wb[0], b'O' | b'S') || wb[1] != b'-' || !wb[2].is_ascii_digit() {
+            continue;
+        }
+        let lo = w.to_ascii_lowercase();
+        if !lo.ends_with("yl") || ws + w.len() >= b.len() {
+            continue;
+        }
+        // ロカントの後のハイフン
+        let mut j = 2;
+        while j < wb.len() && (wb[j].is_ascii_digit() || wb[j] == b',' || wb[j] == b'\'') {
+            j += 1;
+        }
+        if wb.get(j) != Some(&b'-') || !wb.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        return element_locant_word_yl(assemble(&n, &[Piece::Src(0..ws + 2), Piece::Lit("(", ws + 2), Piece::Src(ws + 2..ws + w.len()), Piece::Lit(")", ws + w.len()), Piece::Src(ws + w.len()..t.len())]));
     }
     n
 }

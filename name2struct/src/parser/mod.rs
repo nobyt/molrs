@@ -256,6 +256,27 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `O,O-diethyl`, `S,S-dimethyl`, `O,O'-bis(4-methoxyphenyl)` (エステルの語): 元素のロカントの後に語の倍数
+        if let Some((locs, q1)) = self.lx.locant_list(st, en) {
+            let el = |l: &Locant| matches!(l.text.trim_end_matches('\''), "O" | "S" | "Se" | "N");
+            if self.lx.byte(q1) == Some(b'-') && locs.len() >= 2 && locs.iter().all(el) {
+                for (m, p) in self.lx.mults(q1 + 1, BASIC_MULT).into_iter().chain(self.lx.mults(q1 + 1, COMPLEX_MULT)) {
+                    if m as usize != locs.len() {
+                        continue;
+                    }
+                    let (a, b) = if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) { (p + 1, en - 1) } else { (p, en) };
+                    for mut s in self.subst(a, b) {
+                        if !s.is_substituent() || s.front_locants.is_some() {
+                            continue;
+                        }
+                        s.front_locants = Some(locs.clone());
+                        s.word_mult = m;
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         // (2E)-diethyl but-2-enedioate: 立体記述子が語の倍数の前
         for (stereo, sq, p1) in self.stereo_prefix(st, en) {
             if stereo.is_empty() {

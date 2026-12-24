@@ -800,3 +800,15 @@ fn lowercase_primed_omp_locants() {
     same("p,p'-Octylidenebisphenol", "OC1=CC=C(C=C1)C(CCCCCCC)C1=CC=C(O)C=C1");
     same("p,p'-dichlorobenzophenone", "O=C(C1=CC=C(C=C1)Cl)C1=CC=C(C=C1)Cl");
 }
+
+#[test]
+fn thiophosphate_esters() {
+    same("O,O-dimethyl O-(4-nitrophenyl) phosphorothioate", "COP(=S)(OC)OC1=CC=C(C=C1)[N+](=O)[O-]");
+    same("O,O-diethyl S-methyl phosphorodithioate", "CCOP(=S)(OCC)SC");
+    same("S,S,S-tributyl phosphorotrithioate", "CCCCSP(=O)(SCCCC)SCCCC");
+    same("O,S-dimethyl phosphoramidothioate", "COP(N)(=O)SC");
+    same("Phosphorothioic acid, S-(2-(dibutylamino)-2-oxoethyl) O,O-diethyl ester", "CCCCN(CCCC)C(=O)CSP(=O)(OCC)OCC");
+    same("Phosphorodithioic acid, O,O-dimethyl S-9-thiabicyclo(3.3.1)non-6-en-2-yl ester", "COP(=S)(OC)SC1CCC2C=CCC1S2");
+    same("O,O-diethyl hydrogen phosphorodithioate", "CCOP(=S)(OCC)S");
+    same("S,S-dimethyl carbonodithioate", "CSC(=O)SC");
+}

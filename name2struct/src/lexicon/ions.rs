@@ -112,6 +112,17 @@ pub static IONS: &[IonDef] = &[
     i(&["sulfide"], "[S-2]", ION),
     i(&["nitrite"], "[O-]N=O", ION),
     i(&["phosphate"], "[O-]P(=O)([O-])[O-]", ION),
+    // チオリン酸エステル `O,O-diethyl O-(4-nitrophenyl) phosphorothioate`, `S-methyl O,O-diethyl phosphorodithioate`:
+    // S の位置は S- のロカントで (P=S と O- を入れ替える)
+    i(&["phosphorothioate", "thiophosphate"], "[O-]P(=S)([O-])[O-]", ION),
+    i(&["phosphorodithioate", "dithiophosphate"], "[O-]P(=S)([O-])[S-]", ION),
+    i(&["hydrogen phosphorodithioate"], "SP(=S)([O-])[O-]", ION),
+    i(&["hydrogen phosphorothioate"], "OP(=S)([O-])[O-]", ION),
+    i(&["phosphorotrithioate", "trithiophosphate"], "[S-]P(=O)([S-])[S-]", ION),
+    i(&["phosphorochloridothioate"], "ClP(=S)([O-])[O-]", ION),
+    i(&["phosphorochloridate"], "ClP(=O)([O-])[O-]", ION),
+    i(&["phosphoramidate"], "NP(=O)([O-])[O-]", ION),
+    i(&["phosphoramidothioate"], "NP(=S)([O-])[O-]", ION),
     i(&["diphosphate", "pyrophosphate"], "[O-]P(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["triphosphate"], "[O-]P(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["carbonate"], "[O-]C(=O)[O-]", ION),
