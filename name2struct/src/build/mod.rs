@@ -5264,7 +5264,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 8] = [
+const FACE_SYSTEMS: [FaceSystem; 9] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5336,6 +5336,15 @@ const FACE_SYSTEMS: [FaceSystem; 8] = [
         ref_atom: "10",
         ref_up: Some("25"),
         ref_down: Some("9"),
+    },
+    // カウラン (CAS の母体 = ent の骨格。C10 の C20 は α)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"], &["14", "8", "15", "16", "13"]],
+        bonds: &[("5", "10"), ("8", "15"), ("13", "16"), ("8", "14"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("9"),
+        ref_down: Some("20"),
     },
 ];
 
@@ -5450,6 +5459,9 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
                 (*a, *b)
             } else if side(*b) || het(*b) && !het(*a) {
                 (*b, *a)
+            } else if let (Some(la), Some(lb)) = (skel_num(f, *a), skel_num(f, *b)) {
+                // 母体の 2 つのメチル (`(4alpha)-kaur-16-en-18-oic acid`): 記述子は番号の小さい炭素 (C18)
+                if la < lb { (*a, *b) } else { (*b, *a) }
             } else {
                 return Err("two substituents");
             }
@@ -5460,6 +5472,11 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
     f.stereo.retain(|d| !matches!(d, StereoDescriptor::Spatial { atom, .. } if *atom == k));
     f.stereo.push(StereoDescriptor::Spatial { atom: k, nbrs: [Some(p), Some(q), Some(x), Some(y)], cw });
     Ok(())
+}
+
+/// 母体の骨格の原子の番号 (数字だけのロカント)
+fn skel_num(f: &Frag, x: usize) -> Option<u32> {
+    (x < frag::SLOT_VACANT && f.atoms[x].scope == 0).then(|| f.atoms[x].label.parse().ok()).flatten()
 }
 
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {

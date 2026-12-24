@@ -167,6 +167,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bare_pinanediol(n);
     n = aporphine_n_substituent(n);
     n = phenylene_ester(n);
+    n = ent_to_parent(n);
     n = dot_salt_suffix(n);
     n = repeated_locant_ester(n);
     n = pubchem_yohimban(n);
@@ -4613,6 +4614,47 @@ fn glued_bracket_pair_class(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())])
 }
 
+/// IUPAC の `ent-...kaurane` (`ent-6alpha,9alpha-dihydroxy-15-oxokaur-16-en-19-oic acid`, `16beta-hydroxy-ent-kauran-19-oic acid`):
+/// CAS の kaurane が ent の骨格なので、`ent-` を除き番号の付いた α/β を入れ替える (R/S はそのまま)
+fn ent_to_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("kaur") {
+        return n;
+    }
+    let Some(k) = lo.find("ent-").filter(|&k| k == 0 || matches!(lo.as_bytes()[k - 1], b'-' | b'(' | b' ')) else { return n };
+    let b = lo.as_bytes();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if i == k {
+            pieces.push(Piece::Src(last..k));
+            last = k + 4;
+            i = k + 4;
+            continue;
+        }
+        let digit_before = i > 0 && (b[i - 1].is_ascii_digit() || b[i - 1] == b'-' && i >= 2 && b[i - 2].is_ascii_digit() || b[i - 1] == b',' || b[i - 1] == b'(');
+        let g = if lo[i..].starts_with("alpha") { Some(("alpha", "beta")) } else if lo[i..].starts_with("beta") { Some(("beta", "alpha")) } else { None };
+        // 番号の付いた記述子 (`7alpha`, `(4beta,7beta)`) だけ。糖の `beta-D-` は除く
+        if let (Some((from, to)), true) = (g, digit_before) {
+            let e = i + from.len();
+            let sugar = lo[e..].starts_with("-d-") || lo[e..].starts_with("-l-");
+            let numbered = b[i - 1].is_ascii_digit() || b[i - 1] == b'-' || lo[..i].ends_with("(") && lo[e..].starts_with([',', ')']);
+            if !sugar && numbered {
+                pieces.push(Piece::Src(last..i));
+                pieces.push(Piece::Lit(to, i));
+                last = e;
+                i = e;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
 /// エステルのアルコールの語 `1,2-phenylene diacetate`, `1,4-phenylene bis(benzoate)` → `benzene-1,4-diyl ...`
 fn phenylene_ester(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -5685,7 +5727,7 @@ fn inline_greek_stereo(n: Normalized) -> Normalized {
         found.push(t[i..e].to_string());
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }

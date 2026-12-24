@@ -493,6 +493,11 @@ pub static RINGS: &[RingDef] = &[
     RingDef { unsat_stem: Some("urs"), ..r("ursane", "ursan", "C[C@@H]1CC[C@@]2(CC[C@@]3([C@@H]([C@@H]2[C@H]1C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "30 20 21 22 17 16 15 14 13 18 19 29 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("lup"), ..r("lupane", "lupan", "CC(C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CCC[C@]([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)C)C", "30 20 29 19 21 22 17 18 13 12 11 9 10 1 2 3 4 5 6 7 8 14 15 16 27 26 23 24 25 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("hop"), ..r("hopane", "hopan", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
+    // カウラン: CAS の立体母体 (IUPAC の ent-カウラン; C20 は α)。IUPAC の `ent-...kaurane` は normalize で
+    // ent- を除き α/β を入れ替えて読む。C4 の C19 はカウレン酸 (ent-kaur-16-en-19-oic acid) の向き
+    RingDef { unsat_stem: Some("kaur"), ..r("kaurane", "kauran", "C[C@H]1C[C@@]23CC[C@H]4[C@]([C@@H]2CC[C@@H]1C3)(CCC[C@@]4(C)C)C", "17 16 15 8 7 6 5 10 9 11 12 13 14 1 2 3 4 18 19 20", sets::NOT_PIN) },
+    // ダンマラン (ステロイドの番号; C18 は C8, C30 は C14 の上)
+    steroid("dammarane", "dammaran", "dammar", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 28 29 19 18 30"),
     // フロスタン (16,22-エポキシコレスタン; 16S,17R,20S。C22, C25 は名前で)
     steroid("furostan", "furostan", "furost", "CC(C)CCC2[C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C", "26 25 27 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21"),
     // ラノスタン (IUPAC の番号: 4,4-ジメチルは 28/29, 14α-メチルは 30 (PubChem の名前の多数); 5α を含む)

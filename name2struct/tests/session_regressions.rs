@@ -1018,3 +1018,14 @@ fn pentacyclic_triterpenes() {
     // 閉じ括弧で終わる名前 (inline_greek_stereo の範囲外の添字)
     assert!(name2struct::parse("momordin II (Oleanolic Acid)").is_err());
 }
+
+#[test]
+fn kaurane_dammarane() {
+    // カウレン酸: IUPAC の ent- と CAS の kaurane (= ent の骨格) は同じ化合物
+    let kaurenoic = "C[C@@]12CCC[C@@]([C@H]1CC[C@]34[C@H]2CC[C@H](C3)C(=C)C4)(C)C(=O)O";
+    same("ent-kaur-16-en-19-oic acid", kaurenoic);
+    same("(4alpha)-kaur-16-en-18-oic acid", kaurenoic);
+    // ステビオール
+    same("13-hydroxy-ent-kaur-16-en-19-oic acid", "C[C@@]12CCC[C@@]([C@H]1CC[C@]34[C@H]2CC[C@](C3)(C(=C)C4)O)(C)C(=O)O");
+    same("dammarane", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@H]1CC[C@H]3[C@]2(CC[C@@H]4[C@@]3(CCCC4(C)C)C)C)C");
+}
