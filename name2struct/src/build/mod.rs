@@ -5247,19 +5247,20 @@ struct FaceSystem {
     bonds: &'static [(&'static str, &'static str)],
     nitrogens: &'static [&'static str],
     ref_atom: &'static str,
-    ref_other: &'static str,
-    h_beta: bool,
+    /// 基準の原子の β / α の手 (None は H)
+    ref_up: Option<&'static str>,
+    ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 2] = [
+const FACE_SYSTEMS: [FaceSystem; 3] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
         bonds: &[("5", "10"), ("3", "16"), ("11", "16"), ("5", "6"), ("10", "11")],
         nitrogens: &["6"],
         ref_atom: "5",
-        ref_other: "4",
-        h_beta: true,
+        ref_up: None,
+        ref_down: Some("4"),
     },
     // ヨヒンバン: D 環 (3, 4, 21, 20, 15, 14), E 環, C 環。H-15 が α
     FaceSystem {
@@ -5267,8 +5268,17 @@ const FACE_SYSTEMS: [FaceSystem; 2] = [
         bonds: &[("3", "14"), ("15", "20"), ("2", "7"), ("3", "4"), ("20", "21")],
         nitrogens: &["1", "4"],
         ref_atom: "15",
-        ref_other: "16",
-        h_beta: false,
+        ref_up: Some("16"),
+        ref_down: None,
+    },
+    // モルヒナン: C 環 (13, 5, 6, 7, 8, 14), B 環, D 環。C13 のエタンアミンの橋 (C15) が β
+    FaceSystem {
+        rings: &[&["13", "5", "6", "7", "8", "14"], &["13", "14", "9", "10", "11", "12"], &["9", "14", "13", "15", "16", "17"]],
+        bonds: &[("13", "5"), ("13", "15"), ("9", "17"), ("14", "9"), ("4", "12")],
+        nitrogens: &["17"],
+        ref_atom: "13",
+        ref_up: Some("15"),
+        ref_down: Some("12"),
     },
 ];
 
@@ -5338,8 +5348,13 @@ fn ergoline_beta_cw(f: &Frag) -> Option<bool> {
     let sys = face_system(f)?;
     let c = f.find_label(sys.ref_atom)?;
     let (p, q) = steroid_ring_nbrs(f, c)?;
-    let other = f.find_label(sys.ref_other).filter(|&x| f.bond_index(c, x).is_some())?;
-    let want = if sys.h_beta { [Some(p), Some(q), Some(frag::SLOT_H), Some(other)] } else { [Some(p), Some(q), Some(other), Some(frag::SLOT_H)] };
+    let hand = |l: Option<&str>| -> Option<usize> {
+        match l {
+            None => Some(frag::SLOT_H),
+            Some(l) => f.find_label(l).filter(|&x| f.bond_index(c, x).is_some()),
+        }
+    };
+    let want = [Some(p), Some(q), Some(hand(sys.ref_up)?), Some(hand(sys.ref_down)?)];
     f.stereo.iter().find_map(|d| match d {
         StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c => {
             let idx: Vec<usize> = want.iter().map(|w| nbrs.iter().position(|n| n == w)).collect::<Option<_>>()?;

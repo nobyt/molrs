@@ -922,3 +922,9 @@ fn yohimban_cas_and_pubchem() {
     same("1,3,11,12,14,15,16,17,18,19,20,21-Dodecahydroyohimban-19-carboxylic acid", "C1CC2CN3CCC4=C(C3CC2C(C1)C(=O)O)NC5=CC=CC=C45");
     same("1,3,11,12,14,17,18,19,20,21-Decahydroyohimban", "C1CC=C2CN3CCC4=C(C3CC2C1)NC5=CC=CC=C45");
 }
+
+#[test]
+fn morphinan_faces() {
+    // モルヒネ
+    same("(5alpha,6alpha)-7,8-didehydro-4,5-epoxy-17-methylmorphinan-3,6-diol", "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O");
+}
