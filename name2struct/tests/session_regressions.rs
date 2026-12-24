@@ -690,3 +690,11 @@ fn sulfonyl_imide_anions() {
     same("1-(3-Methoxypropyl)-1-methylpiperidinium bis(trifluoromethylsulfonyl)imide", "C[N+]1(CCCCC1)CCCOC.C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F");
     same("Silver triflimide", "C(F)(F)(F)S(=O)(=O)[N-]S(=O)(=O)C(F)(F)F.[Ag+]");
 }
+
+#[test]
+fn nist_silyl_derivatives() {
+    same("2-Fluorobenzyl alcohol, TMS derivative", "O(CC1=C(C=CC=C1)F)[Si](C)(C)C");
+    same("2-Fluorobenzyl alcohol trimethylsilyl ether", "O(CC1=C(C=CC=C1)F)[Si](C)(C)C");
+    same("4-chlorophenol tBDMS ether", "O(C1=CC=C(C=C1)Cl)[Si](C(C)(C)C)(C)C");
+    same("2-Monohexadecenoylglycerol", "OCC(OC(C=CCCCCCCCCCCCCC)=O)CO");
+}

@@ -169,6 +169,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = lipid_ez_acyl(n);
     n = hyphen_glycerol(n);
     n = sulfonyl_imide_anion(n);
+    n = mono_after_locant(n);
+    n = alcohol_ether_derivative(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = case_fixes(n);
@@ -767,6 +769,31 @@ fn lipid_ez_acyl(n: Normalized) -> Normalized {
         let wrap = !(i > 0 && b[i - 1] == b'(' && we < b.len() && b[we] == b')') && lw[k..].contains("yl");
         let lit = if wrap { format!("({desc}{body})") } else { format!("{desc}{body}") };
         return lipid_ez_acyl(assemble(&n, &[Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(we..t.len())]));
+    }
+    n
+}
+
+/// NIST `2-fluorobenzyl alcohol trimethylsilyl ether`: alcohol の語を落として 2 つの基の ether にする
+fn alcohol_ether_derivative(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let w: Vec<&str> = lo.split(' ').collect();
+    if w.len() == 4 && w[1] == "alcohol" && w[3] == "ether" && w[0].ends_with("yl") && w[2].ends_with("silyl") {
+        let k = w[0].len();
+        return assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 8..n.text.len())]);
+    }
+    n
+}
+
+/// `1-Monooleoylglycerol`, `2-monohexadecenoylglycerol`: ロカントの後の mono は落とす
+fn mono_after_locant(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("-mono").map(|x| x + from) {
+        from = k + 1;
+        if k > 0 && b[k - 1].is_ascii_digit() && lo[k + 5..].starts_with(|c: char| c.is_ascii_lowercase()) && !lo[k + 5..].starts_with("x") {
+            return mono_after_locant(assemble(&n, &[Piece::Src(0..k + 1), Piece::Src(k + 5..n.text.len())]));
+        }
     }
     n
 }
@@ -1966,6 +1993,11 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("7-benzofuryl", "1-benzofuran-7-yl", false, false, ""),
         ("furazano[", "[1,2,5]oxadiazolo[", false, false, ""),
         // `2-butoxyethyl TMS ether`, `hydroxy tms ether`
+        (" alcohol, tms derivative", " alcohol, trimethylsilyl ether", false, false, ""),
+        (" alcohol, tbdms derivative", " alcohol, tert-butyldimethylsilyl ether", false, false, ""),
+        (" tbdms ether", " tert-butyldimethylsilyl ether", false, false, ""),
+        (", tbdms ether", ", tert-butyldimethylsilyl ether", false, false, ""),
+        (" tbs ether", " tert-butyldimethylsilyl ether", false, false, ""),
         (" tms ether", " trimethylsilyl ether", false, false, ""),
         (" tms ester", " trimethylsilyl ester", false, false, ""),
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
