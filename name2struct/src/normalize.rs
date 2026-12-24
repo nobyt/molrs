@@ -274,6 +274,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = metal_parent_halide(n);
     n = locant_then_biphenylyl(n);
     n = cycloalkanoyl(n);
+    n = croton_e(n);
     n = primed_locant_paren(n);
     n = mid_bracket_ez(n);
     n
@@ -690,6 +691,33 @@ fn primed_locant_paren(n: Normalized) -> Normalized {
         return primed_locant_paren(assemble(&n, &[Piece::Src(0..i), Piece::Lit("-", i), Piece::Src(i..t.len())]));
     }
     n
+}
+
+/// crotonic acid は (E)-but-2-enoic acid (OPSIN、PubChem の多く)。E/Z の書かれていない名前の
+/// `croton...` の語 (接頭語を含む) の頭に `(E)-` を足す
+fn croton_e(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(i) = lo.find("croton") else { return n };
+    if lo.contains("isocroton") || lo.contains("trans") || lo.contains("cis") || lo.contains("rel-") || lo.contains("crotonyl") || lo[i..].starts_with("crotonitrile") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    // E/Z の記述子 `(E)`, `(2E)`, `(E,S)`, `,E)`
+    for k in 0..b.len() {
+        if matches!(b[k], b'e' | b'z') && k > 0 && matches!(b[k - 1], b'(' | b',' | b'0'..=b'9') && matches!(b.get(k + 1), Some(b')' | b',')) {
+            return n;
+        }
+    }
+    // 語の頭 (空白・開き括弧の直後、文字列の頭)
+    let mut st = i;
+    while st > 0 && !matches!(b[st - 1], b' ' | b'(' | b'[' | b'{') {
+        st -= 1;
+    }
+    // `3-methylcrotonic acid` は立体のない二重結合
+    if lo[st..i].contains("3-") || lo[st..i].contains("3,") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..st), Piece::Lit("(E)-", st), Piece::Src(st..n.text.len())])
 }
 
 /// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)

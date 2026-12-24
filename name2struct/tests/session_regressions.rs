@@ -525,3 +525,10 @@ fn conjunctive_trivial_acyloxy() {
 fn unlocanted_alkyl_then_acyl_on_amino() {
     same("(methyloctanoylamino)methylbenzene", "C1(=CC=CC=C1)CN(C)C(CCCCCCC)=O");
 }
+
+#[test]
+fn croton_implies_e() {
+    same("methyl crotonate", "C/C=C/C(=O)OC");
+    same("3-methylcrotonic acid", "CC(=CC(=O)O)C");
+    same("Urea, 1-(2-methylcrotonoyl)-", "N(C(=O)N)C(\\C(=C\\C)C)=O");
+}
