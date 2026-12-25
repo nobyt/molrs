@@ -187,8 +187,10 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_hyphen_comma_space(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
+    n = cas_onium_carboxy_ester(n);
     n = cas_onium_bis(n);
     n = biphenylylene(n);
+    n = ring_onio(n);
     n = picene_double_6a(n);
     n = cardiolipin(n);
     n = polyene_enoxy(n);
@@ -1080,8 +1082,16 @@ fn biphenylylene(n: Normalized) -> Normalized {
             if !t[..i].ends_with("'-") {
                 continue;
             }
-            let lst = t[..i - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |k| k + 1);
-            let locs = &t[lst..i - 1];
+            let lst = t[..i - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'' || c == 'p' || c == 'm' || c == 'o')).map_or(0, |k| k + 1);
+            let locs = match &t[lst..i - 1] {
+                "p,p'" => "4,4'",
+                "m,m'" => "3,3'",
+                "o,o'" => "2,2'",
+                l => l,
+            };
+            if locs.contains(['p', 'm', 'o']) {
+                continue;
+            }
             if locs.split(',').count() != 2 || !locs.contains('\'') || hits.iter().any(|h: &(usize, usize, String)| h.0 <= lst && lst < h.1) {
                 continue;
             }
@@ -1097,6 +1107,106 @@ fn biphenylylene(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// CAS の環の陽イオン接頭語 `(1-pyridinio)`, `(4-methylpyridinio)`, `1-methyl-2-pyridinio`, `morpholinio`
+/// = `pyridin-1-ium-1-yl` など。直前の位置番号 (`2-pyridinio`) は付く位置で、電荷は環の N。
+fn ring_onio(n: Normalized) -> Normalized {
+    // (語, 語幹, 陽イオンの N の位置, 指示水素)
+    const RINGS: &[(&str, &str, &str, &str)] = &[
+        ("isoquinolinio", "isoquinolin", "2", ""),
+        ("quinolinio", "quinolin", "1", ""),
+        ("pyridinio", "pyridin", "1", ""),
+        ("piperidinio", "piperidin", "1", ""),
+        ("pyrrolidinio", "pyrrolidin", "1", ""),
+        ("morpholinio", "morpholin", "4", ""),
+        ("piperazinio", "piperazin", "1", ""),
+        ("pyrimidinio", "pyrimidin", "1", ""),
+        ("pyrazinio", "pyrazin", "1", ""),
+        ("thiazolio", "thiazol", "3", ""),
+        ("imidazolio", "imidazol", "3", "1H-"),
+    ];
+    let t = n.text.clone();
+    let lower = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for &(word, stem, nloc, ih) in RINGS {
+        for (i, _) in lower.match_indices(word) {
+            if hits.iter().any(|h| h.0 <= i && i < h.1) {
+                continue;
+            }
+            let before = &lower[..i];
+            // 縮合名 (`[3,4-c]pyridinio`)、`benzimidazolio`、`isoquinolinio` の中の `quinolinio`、`tetrahydro...` は扱わない
+            if before.ends_with(']') || before.ends_with("benz") || before.ends_with("benzo") || before.ends_with("iso") || before.ends_with("hydro") {
+                continue;
+            }
+            let mut st = i;
+            let mut at = if nloc == "3" && ih == "1H-" { "1".to_string() } else { nloc.to_string() };
+            // 直前の `L-` (語の始め、括弧・空白・ハイフンの後) が付く位置
+            // (`3-pyridiniopropyl`, `2-pyridinio-phenolate` の位置番号は後の母体のもの: 語が括弧で閉じるときだけ)
+            let closed = matches!(b.get(i + word.len()), Some(b')' | b']' | b'}'));
+            if closed && i >= 2 && b[i - 1] == b'-' && b[i - 2].is_ascii_digit() {
+                let ls = i - 2;
+                // (`2,6-dimethylpyridinio` の `6-` は違う: 前が `,` のときは位置番号の並び)
+                if ls == 0 || matches!(b[ls - 1], b'(' | b'[' | b'{' | b' ' | b'-') {
+                    at = (b[ls] as char).to_string();
+                    st = ls;
+                }
+            }
+            hits.push((st, i + word.len(), format!("{ih}{stem}-{nloc}-ium-{at}-yl")));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の陽イオンの名前のエステル修飾 `Ammonium, (2-carboxyethyl)trimethyl-, iodide, ethyl ester`:
+/// 本体にひとつだけある carboxy を (ethoxycarbonyl) にする
+fn cas_onium_carboxy_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(c1) = t.find(", ") else { return n };
+    let head = &t[..c1];
+    if !(head.ends_with("ium") && head.starts_with(|c: char| c.is_ascii_uppercase()) && !head.contains(' ')) {
+        return n;
+    }
+    let Some(e) = t.strip_suffix(" ester") else { return n };
+    let Some(k) = e.rfind(", ") else { return n };
+    let alkyl = &e[k + 2..];
+    // (`diethyl ester` は 2 つの carboxy 用なので扱わない)
+    // (`hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester`: 乗法の名前なら di- の付いたエステル)
+    let multi = ["di", "bis", "tri", "tetra"].iter().any(|m| alkyl.starts_with(m)) && !matches!(alkyl, "decyl" | "dodecyl" | "tridecyl" | "tetradecyl");
+    let alkyl = if multi && alkyl.starts_with("di") && t[c1..k].contains("bis(") { &alkyl[2..] } else { alkyl };
+    if !alkyl.ends_with("yl") || !alkyl.bytes().all(|b| b.is_ascii_lowercase()) || multi && !t[c1..k].contains("bis(") || alkyl.len() < 4 {
+        return n;
+    }
+    let Some(body_end) = t[..k].find("-, ") else { return n };
+    let body = &t[c1 + 2..body_end + 1];
+    let carb: Vec<usize> = body.match_indices("carboxy").map(|(i, _)| i).filter(|&i| !matches!(body.as_bytes().get(i + 7), Some(b'l' | b'a'))).collect();
+    if carb.len() != 1 || body.contains("carboxyl") || body.contains("carboxam") {
+        return n;
+    }
+    let at = c1 + 2 + carb[0];
+    let rep = match alkyl {
+        "methyl" | "ethyl" | "propyl" | "butyl" => format!("({}oxycarbonyl)", alkyl.trim_end_matches("yl")),
+        _ => format!("({alkyl}oxycarbonyl)"),
+    };
+    // `1-carboxymethyl-` (括弧なしの複合の接頭語) は全体を括弧に入れる: `1-[(methoxycarbonyl)methyl]-`
+    let tb = t.as_bytes();
+    let alk = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl"].iter().find(|a| t[at + 7..].starts_with(*a)).map_or(0, |a| a.len());
+    let run_end = at + 7 + alk;
+    // (`(2-carboxyethyl)`: 括弧の中が位置番号とこの語だけなら、もう括弧に入っている)
+    let lead = t[..at].trim_end_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-' || c == '\'');
+    let wrapped = lead.ends_with('(') && matches!(tb.get(run_end), Some(b')'));
+    if run_end > at + 7 && !wrapped {
+        let open = format!("[{rep}");
+        let pieces = [Piece::Src(0..at), Piece::Lit(&open, at), Piece::Src(at + 7..run_end), Piece::Lit("]", run_end), Piece::Src(run_end..k)];
+        return assemble(&n, &pieces);
+    }
+    let pieces = [Piece::Src(0..at), Piece::Lit(&rep, at), Piece::Src(at + 7..k)];
+    assemble(&n, &pieces)
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`

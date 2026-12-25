@@ -2145,3 +2145,21 @@ fn cas_multiplicative_ammonium_with_open_bis() {
     same("Ammonium, tetramethylenebis(1-methyl-3-(2,2,6-trimethylcyclohexyl)propyl)bis(dimethyl-, dichloride", "CC1CCCC(C)(C)C1CCC(C)[N+](C)(C)CCCC[N+](C)(C)C(C)CCC1C(C)CCCC1(C)C.[Cl-].[Cl-]");
     same("biphenylene", "c1ccc2c(c1)-c1ccccc1-2");
 }
+
+#[test]
+fn guanidino_locants_and_ring_onio_prefixes() {
+    same("3-(3-nitroguanidino)propan-1-amine", "NCCCNC(=N)N[N+](=O)[O-]");
+    same("N'-nitroguanidinoacetic acid", "OC(=O)CNC(=N)N[N+](=O)[O-]");
+    same("3-(1-pyridinio)propane-1-sulfonate", "[O-]S(=O)(=O)CCC[n+]1ccccc1");
+    same("(1-methyl-2-pyridinio)acetate", "C[n+]1ccccc1CC(=O)[O-]");
+    same("(4-methylmorpholinio)acetate", "C[N+]1(CC(=O)[O-])CCOCC1");
+    same("2-Methoxypropyl 3-pyridiniopropyl phosphate", "COC(C)COP(=O)([O-])OCCC[n+]1ccccc1");
+}
+
+#[test]
+fn cas_onium_with_ester_modifier_on_its_carboxy() {
+    same("Ammonium, (2-carboxyethyl)trimethyl-, iodide, ethyl ester", "CCOC(=O)CC[N+](C)(C)C.[I-]");
+    same("Ammonium, carboxymethyltrimethyl-, chloride, ethyl ester", "CCOC(=O)C[N+](C)(C)C.[Cl-]");
+    same("Piperidinium, 1-(carboxymethyl)-1-methyl-, chloride, decyl ester", "CCCCCCCCCCOC(=O)C[N+]1(C)CCCCC1.[Cl-]");
+    same("Ammonium, hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester", "CCCCCCCCCCOC(=O)C[N+](C)(C)CCCCCC[N+](C)(C)CC(=O)OCCCCCCCCCC.[Cl-].[Cl-]");
+}
