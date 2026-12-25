@@ -2865,6 +2865,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphonic diamide", "phosphonic-diamide", false, false, ""),
         ("phosphorous triamide", "phosphorous-triamide", false, false, ""),
         ("sulfuric diamide", "sulfuric-diamide", false, false, ""),
+        ("-2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
+        ("2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
         ("sulfurous diamide", "sulfurous-diamide", false, false, ""),
         ("phosphonous diamide", "phosphonous-diamide", false, false, ""),
         ("phosphinous amide", "phosphinous-amide", false, false, ""),

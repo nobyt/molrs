@@ -1168,6 +1168,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("adenine", "adenin", "Nc1ncnc2[nH]cnc12", "N6 6 1 2 3 4 9 8 7 5", sets::OLD) },
     // carbostyril = quinolin-2(1H)-one
     RingDef { allow_suffix: false, ..r("carbostyril", "carbostyril", "[nH]1c(=O)ccc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::OLD) },
+    // `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4)
+    RingDef { allow_suffix: false, ..r("imidodicarbonic-diamide", "imidodicarbonic-diamide", "NC(=O)NC(=O)N", "N1 1 - 2 3 - N3", ALL) },
     RingDef { allow_suffix: false, ..r("biuret", "biuret", "NC(=O)NC(=O)N", "1 2 - 3 4 - 5", sets::OLD) },
     RingDef { allow_suffix: false, ..r("benzil", "benzil", "C(=O)(c1ccccc1)C(=O)c1ccccc1", "- - 1 2 3 4 5 6 - - 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("acetoacetamide", "acetoacetamid", "CC(=O)CC(=O)N", "4 3 - 2 1 - N", sets::OLD) },

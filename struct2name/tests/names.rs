@@ -883,3 +883,40 @@ fn sulfuric_diamides_and_thiosulfonates() {
         ("O=C(N=C=O)N1CCCC1", "pyrrolidine-1-carbonyl isocyanate"),
     ]);
 }
+
+/// ヒドラジン・ジアゼンのジカルボン酸誘導体 (DEAD)、ジアゼンカルボン酸誘導体、ビウレット。
+#[test]
+fn dinitrogen_carboxylic_and_biurets() {
+    check(&[
+        ("CCOC(=O)N=NC(=O)OCC", "diethyl diazene-1,2-dicarboxylate"),
+        ("CC(C)OC(=O)/N=N/C(=O)OC(C)C", "di(propan-2-yl) (E)-diazene-1,2-dicarboxylate"),
+        ("CN(C)C(=O)N=NC(=O)N(C)C", "N1,N1,N2,N2-tetramethyldiazene-1,2-dicarboxamide"),
+        ("CCOC(=O)NNC(=O)OCC", "diethyl hydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)NNC(=O)OC(C)(C)C", "1-tert-butyl 2-ethyl hydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)N(C)NC(=O)OC(C)(C)C", "2-tert-butyl 1-ethyl 1-methylhydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)N(NC(=O)OCC)c1ccccc1", "diethyl 1-phenylhydrazine-1,2-dicarboxylate"),
+        ("CNC(=S)NNC(=S)NC", "N1,N2-dimethylhydrazine-1,2-dicarbothioamide"),
+        ("O=C(NNC(=O)Nc1ccccc1)Nc1ccccc1", "N1,N2-diphenylhydrazine-1,2-dicarboxamide"),
+        ("NC(=O)NNC(N)=O", "hydrazine-1,2-dicarboxamide"),
+        ("NC(=O)N=NC(N)=O", "diazene-1,2-dicarboxamide"),
+        ("OC(=O)NNC(=O)O", "hydrazine-1,2-dicarboxylic acid"),
+        ("CCOC(=O)N=Nc1ccccc1", "ethyl phenyldiazenecarboxylate"),
+        ("NC(=O)N=Nc1ccccc1", "2-phenyldiazenecarboxamide"),
+        ("CNC(=O)N=Nc1ccccc1", "N-methyl-2-phenyldiazenecarboxamide"),
+        ("S=C(NNc1ccccc1)N=Nc1ccccc1", "N',2-diphenyldiazenecarbothiohydrazide"),
+        ("O=C(NNc1ccccc1)N=Nc1ccccc1", "N',2-diphenyldiazenecarbohydrazide"),
+        ("O=C(NNC(=O)N1CCCC1)N1CCCC1", "N'-(pyrrolidine-1-carbonyl)pyrrolidine-1-carbohydrazide"),
+        ("CCOC(=O)N=Nc1ccc(cc1)C(=O)O", "4-[(ethoxycarbonyl)diazenyl]benzoic acid"),
+        ("CCOC(=O)NNC(=O)NC", "ethyl 2-(methylcarbamoyl)hydrazine-1-carboxylate"),
+        ("NC(=O)NC(N)=O", "2-imidodicarbonic diamide"),
+        ("CNC(=O)NC(N)=O", "N1-methyl-2-imidodicarbonic diamide"),
+        ("CNC(=O)NC(=O)NC", "N1,N3-dimethyl-2-imidodicarbonic diamide"),
+        ("CN(C)C(=O)N(C)C(=O)Nc1ccccc1", "N1,N1,2-trimethyl-N3-phenyl-2-imidodicarbonic diamide"),
+        ("NC(=O)NC(=O)NC(N)=O", "carbonyldiurea"),
+        ("CC(=O)NC(=O)NC(N)=O", "N-(carbamoylcarbamoyl)acetamide"),
+        ("N#CN=Nc1ccccc1", "phenyldiazenecarbonitrile"),
+        ("N#C/N=N/c1ccc(Cl)cc1", "(E)-(4-chlorophenyl)diazenecarbonitrile"),
+        ("OC(=O)CNC(=O)NC(N)=O", "[(carbamoylcarbamoyl)amino]acetic acid"),
+        ("O=C(NC(=O)N1CCCC1)NC", "N-(methylcarbamoyl)pyrrolidine-1-carboxamide"),
+    ]);
+}

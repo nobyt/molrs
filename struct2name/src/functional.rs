@@ -157,6 +157,13 @@ impl Namer<'_> {
             let n = m.adj[c].iter().find(|x| x.1 == 3).unwrap().0;
             let o = m.others(c, n);
             let &[(b, _)] = &o[..] else { return Ok(None) };
+            // `phenyldiazenecarbonitrile` (P-68.3.1.3.2)
+            if let (false, "N", 0, false, &[(e, 2)]) = (self.opt.full, m.el(b), m.atoms[b].q, m.in_ring(b), &m.others(b, c)[..]) {
+                if m.el(e) == "N" && m.atoms[e].q == 0 && !m.in_ring(e) && [c, n, b, e].iter().all(|&x| m.atoms[x].iso.is_none()) {
+                    let ez = m.ez.get(&key(b, e)).map(|z| format!("({z})-")).unwrap_or_default();
+                    return Ok(Some((rank::NITRILE + 1, format!("{ez}{}diazenecarbonitrile", Prefixes::new(self.tagged(&[(e, b, At::None)])?).text(false)))));
+                }
+            }
             // `[methyl(oxo)(phenyl)-lambda6-sulfanylidene]cyanamide`
             if let (false, "N", 0, false, &[(e, 2)]) = (self.opt.full, m.el(b), m.atoms[b].q, m.in_ring(b), &m.others(b, c)[..]) {
                 return Ok(if m.ylidene_n(b) { Some((rank::NITRILE + 1, format!("{}cyanamide", self.sub(e, b, 2, None)?.enc()))) } else { None });
@@ -170,6 +177,10 @@ impl Namer<'_> {
                 Arm::Or(s, r) => Some((rank::ESTER + 9, format!("{} cyanate", self.sub(r, s, 1, None)?.text))),
                 _ => None,
             });
+        }
+        // `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4)
+        if let Some(x) = if self.opt.full { None } else { self.biuret(c)? } {
+            return Ok(Some(x));
         }
         // `dicyclohexylmethanediimine` (P-62.3.1.1)
         if let (false, &[(a, 2), (b, 2)]) = (self.opt.full, &m.adj[c][..]) {
@@ -207,6 +218,9 @@ impl Namer<'_> {
                     }
                 }
             }
+        }
+        if let Some(x) = if self.opt.full { None } else { self.dinitrogen(c)? } {
+            return Ok(Some(x));
         }
         let (mut a, mut b) = (self.arm(c, k.y[0]), self.arm(c, k.y[1]));
         // 並び: ヒドラジン → N → ほか
@@ -417,6 +431,128 @@ impl Namer<'_> {
             }
             _ => None,
         })
+    }
+
+    fn biuret(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let plain = |n: usize| m.el(n) == "N" && m.plain_n(n) && !m.in_ring(n) && m.others(n, n).iter().all(|x| x.1 == 1);
+        // 尿素型の炭素の 2 つの窒素
+        let urea = |c: usize| -> Option<[usize; 2]> {
+            let k = m.acyl(c)?;
+            let &[p, q] = &k.y[..] else { return None };
+            (k.z.is_empty() && m.el(k.x) == "O" && [c, k.x, p, q].iter().all(|&x| m.atoms[x].iso.is_none()) && plain(p) && plain(q)).then_some([p, q])
+        };
+        let Some([p, q]) = urea(c) else { return Ok(None) };
+        let mut hits = Vec::new();
+        for (a, mid) in [(p, q), (q, p)] {
+            for (d, _) in m.others(mid, c) {
+                if let Some([x, y]) = urea(d) {
+                    hits.push((a, mid, d, if x == mid { y } else { x }));
+                }
+            }
+        }
+        // 3 つ以上つながった尿素はここでは扱わない
+        let &[(a, mid, d, b)] = &hits[..] else { return Ok(None) };
+        if m.others(b, d).iter().any(|x| urea(x.0).is_some()) {
+            return Ok(None);
+        }
+        let mut best = None;
+        for (a, c, b, d) in [(a, c, b, d), (b, d, a, c)] {
+            let mut v = self.tagged(&[(a, c, At::Tag("N1".into())), (b, d, At::Tag("N3".into()))])?;
+            for (r, o) in m.others(mid, c).into_iter().filter(|x| x.0 != d) {
+                v.push((At::Loc(Loc::num(2)), self.sub(r, mid, o, None)?));
+            }
+            let k = (Prefixes::new(v.clone()).low(), Prefixes::new(v).text(false));
+            if best.as_ref().is_none_or(|b| k < *b) {
+                best = Some(k);
+            }
+        }
+        Ok(best.map(|b| (rank::AMIDE + 3, format!("{}{}2-imidodicarbonic diamide", b.1, if b.1.is_empty() { "" } else { "-" }))))
+    }
+
+    /// `diethyl diazene-1,2-dicarboxylate`, `N1,N2-dimethylhydrazine-1,2-dicarboxamide`, `ethyl phenyldiazenecarboxylate`。
+    fn dinitrogen(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        // 炭酸型の炭素 `c` の N と、残りの腕
+        let end = |c: usize, n: usize| -> Option<(String, Arm)> {
+            let k = m.acyl(c)?;
+            let x = m.el(k.x);
+            if k.y.len() != 2 || !k.z.is_empty() || x != "O" && x != "S" || m.adj[k.x].len() != 1 || m.atoms[c].iso.is_some() || m.atoms[k.x].iso.is_some() {
+                return None;
+            }
+            let o = *k.y.iter().find(|&&y| y != n)?;
+            (k.y.contains(&n) && m.atoms[o].iso.is_none()).then(|| (x.to_string(), self.arm(c, o)))
+        };
+        let plain = |n: usize| m.el(n) == "N" && !m.in_ring(n) && m.atoms[n].q == 0 && m.atoms[n].iso.is_none();
+        let Some((n1, n2, azo)) = m.adj[c].iter().filter(|x| x.1 == 1 && plain(x.0)).find_map(|&(n, _)| {
+            let far = m.others(n, c);
+            let &(p, o) = far.iter().find(|x| plain(x.0))?;
+            let single = far.iter().all(|x| x.1 == 1) && m.others(p, n).iter().all(|x| x.1 == 1);
+            (o == 2 || single && m.others(p, n).iter().any(|x| end(x.0, p).is_some())).then_some((n, p, o == 2))
+        }) else {
+            return Ok(None);
+        };
+        let Some((x, a)) = end(c, n1) else { return Ok(None) };
+        let far = m.others(n2, n1).iter().find_map(|e| end(e.0, n2).map(|r| (e.0, r)));
+        let hyd = if azo { "diazene" } else { "hydrazine" };
+        let ez = m.ez.get(&key(n1, n2)).map(|z| format!("({z})-")).unwrap_or_default();
+        let num = |n: usize| At::Loc(Loc::num(n));
+        let tag = |t: &str| At::Tag(t.into());
+        // 両端とも同じ種類の酸の誘導体
+        if let Some((d, (y, b))) = far.filter(|f| f.1.0 == x) {
+            match (&a, &b) {
+                (Arm::Or(o, r), Arm::Or(p, t)) if x == "O" => {
+                    let same = self.sub(*r, *o, 1, None)?.text == self.sub(*t, *p, 1, None)?.text;
+                    let mut best = None;
+                    for (n1, n2, c, d, o, r, p, t) in [(n1, n2, c, d, *o, *r, *p, *t), (n2, n1, d, c, *p, *t, *o, *r)] {
+                        let v = self.tagged(&[(n1, c, num(1)), (n2, d, num(2))])?;
+                        let w = self.words(&if same { [(o, r, ""), (p, t, "")] } else { [(o, r, "1"), (p, t, "2")] }, 0)?;
+                        let k = (Prefixes::new(v.clone()).low(), format!("{w} {ez}{}{hyd}-1,2-dicarboxylate", Prefixes::new(v).text(false)));
+                        if best.as_ref().is_none_or(|b| k < *b) {
+                            best = Some(k);
+                        }
+                    }
+                    return Ok(best.map(|b| (rank::ESTER + 4, b.1)));
+                }
+                (Arm::N(p), Arm::N(q)) => {
+                    let mut best = None;
+                    for (n1, n2, c, d, p, q) in [(n1, n2, c, d, *p, *q), (n2, n1, d, c, *q, *p)] {
+                        let v = self.tagged(&[(p, c, tag("N1")), (q, d, tag("N2")), (n1, c, num(1)), (n2, d, num(2))])?;
+                        let k = (Prefixes::new(v.clone()).low(), format!("{ez}{}{hyd}-1,2-dicarbo{}amide", Prefixes::new(v).text(false), if y == "O" { "x" } else { "thio" }));
+                        if best.as_ref().is_none_or(|b| k < *b) {
+                            best = Some(k);
+                        }
+                    }
+                    return Ok(best.map(|b| (rank::AMIDE + 4, b.1)));
+                }
+                (Arm::Oh, Arm::Oh) if x == "O" => {
+                    let v = self.tagged(&[(n1, c, num(1)), (n2, d, num(2))])?;
+                    return Ok(Some((rank::ACID + 6, format!("{ez}{}{hyd}-1,2-dicarboxylic acid", Prefixes::new(v).text(false)))));
+                }
+                _ => {}
+            }
+        }
+        if !azo {
+            return Ok(None);
+        }
+        let mut l = vec![(n2, n1, num(2))];
+        let th = if x == "O" { "" } else { "thio" };
+        let (r, w, t) = match &a {
+            Arm::Or(o, r) if x == "O" => (rank::ESTER + 4, format!("{} ", self.words(&[(*o, *r, "")], 0)?), "carboxylate".to_string()),
+            Arm::N(p) => {
+                l.push((*p, c, tag("N")));
+                (rank::AMIDE + 4, String::new(), if th.is_empty() { "carboxamide".into() } else { "carbothioamide".into() })
+            }
+            // `N',2-diphenyldiazenecarbothiohydrazide` (P-68.3.1.3.4)
+            Arm::Hyd(p, q) => {
+                l.extend([(*p, c, tag("N")), (*q, *p, tag("N'"))]);
+                (rank::HYDRAZIDE + 3, String::new(), format!("carbo{th}hydrazide"))
+            }
+            _ => return Ok(None),
+        };
+        let v = self.tagged(&l)?;
+        let v = if matches!(a, Arm::Or(..)) { self.drop_locants(v, 1) } else { v };
+        Ok(Some((r, format!("{w}{ez}{}diazene{t}", Prefixes::new(v).text(false)))))
     }
 
     fn sulfuric(&self, c: usize) -> R<Option<(u32, String)>> {

@@ -2084,6 +2084,7 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
     same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
     same("O-methyl carbonochloridothioate", "COC(=S)Cl");
+    same("N1,2-dimethyl-2-imidodicarbonic diamide", "CNC(=O)N(C)C(N)=O");
     // 以前は炭酸ジエステルと誤読していた
     same("di-tert-butyl dicarbonate", "CC(C)(C)OC(=O)OC(=O)OC(C)(C)C");
     same("dimethyl disulfate", "COS(=O)(=O)OS(=O)(=O)OC");
