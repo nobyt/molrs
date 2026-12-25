@@ -5144,12 +5144,17 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         }
         // `7-Bromo-1,6-naphthyridine-2,3,4,5,8-d5` → `7-Bromo-(2,3,4,5,8-2H5)-1,6-naphthyridine`: 母体の前のロカントの前に
         let mut lead_locs = false;
-        if !locs.is_empty() && ws > 1 && b[ws - 1] == b'-' && b[ws - 2].is_ascii_digit() {
+        // (語が接尾語なら除く: `pyrazol-1-yl-4,5-d2` は yl の重水素で、ロカント 1 は接尾語のもの)
+        const SUFFIX_WORDS: &[&str] = &["yl", "ylidene", "ylium", "ol", "amine", "amin", "one", "thiol", "ium", "ide", "olate", "ylamine"];
+        let suffix_word = SUFFIX_WORDS.iter().any(|w| t[ws..word_end].eq_ignore_ascii_case(w));
+        if !locs.is_empty() && !suffix_word && ws > 1 && b[ws - 1] == b'-' && b[ws - 2].is_ascii_digit() {
             let mut q = ws - 1;
             while q > 0 && (b[q - 1].is_ascii_alphanumeric() && !b[q - 1].is_ascii_lowercase() || matches!(b[q - 1], b',' | b'\'' | b'a' | b'b')) {
                 q -= 1;
             }
-            if q == 0 || matches!(b[q - 1], b'-' | b' ' | b'(' | b'[') {
+            // ロカントの前が接頭語 (`7-Bromo-`, `dimethyl-`, `)-`) のときだけ: `piperidine-1-carboxylate` の 1 は接尾語のもの
+            let after_prefix = q >= 2 && b[q - 1] == b'-' && (b[q - 2] == b'o' || b[q - 2] == b')' || b[q - 2] == b']' || t[..q - 1].ends_with("yl"));
+            if q == 0 || matches!(b[q - 1], b' ' | b'(' | b'[') || after_prefix {
                 ws = q;
                 lead_locs = true;
             }
