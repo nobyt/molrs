@@ -2093,3 +2093,12 @@ fn silicon_unbracketed_simple_groups_and_chloromethyl() {
     same("dichloromethylsilane", "C[SiH](Cl)Cl");
     same("trichloromethylsilane", "C[Si](Cl)(Cl)Cl");
 }
+
+#[test]
+fn missing_hyphen_after_yl_and_n_methyl_ring_sulfonamido() {
+    same("2-(N-methyl3-oxo-3,4-dihydro-2H-1,4-benzoxazine-6-sulfonamido)acetamide", "CN(CC(N)=O)S(=O)(=O)c1ccc2OCC(=O)Nc2c1");
+    same("Ethyl 4-(2-butylamino-2-thioxoethyl)-5-methyl2-furoate", "CCCCNC(=S)Cc1cc(C(=O)OCC)oc1C");
+    same("5-Bromo-4-phenyl3,4-dihydropyrimidine", "BrC1=CN=CNC1c1ccccc1");
+    same("Diethyl4-chlorobenzylphosphonate", "CCOP(=O)(Cc1ccc(Cl)cc1)OCC");
+    same("2-Methoxyphenyl3,4-dimethylbenzoate", "COc1ccccc1OC(=O)c1ccc(C)c(C)c1");
+}
