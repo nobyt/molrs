@@ -43,6 +43,45 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 
 大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
 
+## CXSMILES / Markush 構造
+
+`molrs::cxsmiles` で CXSMILES
+([ChemAxon 拡張 SMILES の仕様](https://docs.chemaxon.com/display/docs/formats_chemaxon-extended-smiles-and-smarts-cxsmiles-and-cxsmarts.md))
+を読み書きする。仕様書の項目はすべて型付きで読み、書き出しは常に仕様どおりになる。
+反応 (`A.B>C>D |f:0.1|`) も読める。
+
+```bash
+echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs --example cxsmiles
+# 仕様から外れた実データを仕様どおりに直す
+echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
+# 可変部分を展開して具体的な分子にする
+echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+```
+
+- `parse_cxsmiles` は仕様どおりの書式だけを受け付ける。RDKit が書く空の項目 (`|$..$,,|`) や
+  欄の省略など、実データの崩れは `parse_cxsmiles_lenient` で読む。
+- `to_graph` は `C:` / `H:` (共有結合に含めない)、8 員環以上の `c:` / `t:`、`w:` を反映する。
+  座標があれば、くさびや 3 次元座標から立体も決める。向きが決まらない描き方の中心は
+  SMILES の `@` のままにする。
+- `expand` は `RG:` / `LOG`、`m:`、`Sg:n`、`LN:` を具体的な分子に展開する (`o1:` / `&1:` の
+  立体異性体は `ExpandOptions::stereo`)。`n` のような記号の回数は `ExpandOptions::counts` で
+  値を渡したときだけ展開し、展開しきれない項目は結果の拡張部に残る。件数の上限 (既定 10,000)
+  を超えるとエラー。同じ分子の重複は除かない。反応では、同じ `_Rn` に
+  反応全体で同じ基を入れ、両辺にある `m:` や回数の範囲は原子マップで対にする (対が決まら
+  なければエラー)。梯子型の繰り返し単位、配位結合の `m:` は
+  展開しない。
+- `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
+  (`--example cxsmarts`)。`RG:` / `LOG`、`m:`、`LN:`、数字の `Sg:n` も条件に使う。反応の式は
+  `CxSmarts::matches_cxsmiles` で、役割と原子マップを Daylight の規則どおりに照合する
+  (反応の実行はしない)。`C:` / `H:` を含む式も `matches_cxsmiles` で照合する。
+  RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
+- `corpus/cxsmiles_rdkit.jsonl.gz` は
+  [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
+  (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
+- `corpus/cxsmarts_rdkit.jsonl.gz` は [SmartReact](https://github.com/MolecularAI/smartreact)
+  (Apache-2.0) の反応テンプレートと反応例、RDKit (BSD-3-Clause) のフィルタの SMARTS に、RDKit
+  での一致数を付けたもの。
+
 ## テスト
 
 ```bash

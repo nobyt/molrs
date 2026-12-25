@@ -18,6 +18,7 @@ pub mod molblock2d;
 pub(crate) mod place;
 pub mod point2;
 pub(crate) mod ring_layout;
+pub(crate) mod ring_opt;
 pub mod stereo2d;
 pub mod style;
 pub mod svg;
