@@ -2020,3 +2020,13 @@ fn cas_comma_without_space_tropolone_carbanilide_isethionate() {
     same("Carbanilide, 2-hydroxy-5-nitrothio-", "Oc1ccc([N+](=O)[O-])cc1NC(=S)Nc1ccccc1");
     same("sodium isethionate", "OCCS(=O)(=O)[O-].[Na+]");
 }
+
+#[test]
+fn deuterium_after_yl_suffix_and_unlocanted_d() {
+    same("3-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridine", "[2H]C1([2H])N(c2cccnc2)C([2H])([2H])C([2H])(C([2H])([2H])[2H])C([2H])([2H])C1([2H])[2H]");
+    same("5-(1H-imidazol-1-yl-d3)pyridine", "[2H]c1nc([2H])c([2H])n1-c1cccnc1");
+    same("1-methyl-1H-pyrrole-d4", "[2H]c1c([2H])c([2H])n(C)c1[2H]");
+    same("chlorobenzene-d5", "[2H]c1c([2H])c([2H])c(Cl)c([2H])c1[2H]");
+    same("Piperidine-d10", "[2H]C1([2H])NC([2H])([2H])C([2H])([2H])C([2H])([2H])C1([2H])[2H]");
+    same("Indole-d7", "[2H]c1c([2H])c([2H])c2c(c1[2H])c([2H])c([2H])n2[2H]");
+}

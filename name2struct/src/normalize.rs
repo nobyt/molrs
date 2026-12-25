@@ -5040,7 +5040,8 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         // `2-methoxypyridine-4,5-d2`: 母体は語の途中から (`2-methoxy(4,5-2H2)pyridine`)。読めなければ lib.rs が
         // 挿入位置を右へずらして読み直す
         let shift = DEUT_SHIFT.with(|c| c.get());
-        let at = if locs.is_empty() || shift == 0 { ws } else { ws + shift };
+        // (`chlorobenzene-d5` → `chloro(2H5)benzene`: 位置のない重水素も、先頭の置換基に付いて読めなければ同じ)
+        let at = if shift == 0 || locs.is_empty() && !DEUT_SHIFT_BARE.with(|c| c.get()) { ws } else { ws + shift };
         if at >= word_end {
             DEUT_SHIFT.with(|c| c.set(usize::MAX));
             return n;
@@ -5447,6 +5448,8 @@ fn thiobenzoic(n: Normalized) -> Normalized {
 thread_local! {
     /// `cas_deuterium` の挿入位置のずれ (語頭から)。`usize::MAX` は語の外に出たしるし。
     pub static DEUT_SHIFT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// DEUT_SHIFT を位置のない重水素 (`chlorobenzene-d5`) にも使う
+    pub static DEUT_SHIFT_BARE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 thread_local! {
