@@ -5,9 +5,8 @@
 //! - 単環は正多角形 (GR-3.3: 五員環 108° 等は正多角形で自動充足)。
 //!   大員環 (≥9) も正多角形 = 内角均等
 //! - 縮合環は共有辺への正多角形貼り付け (ナフタレン等)
-//! - 貼り付け不能な系 (橋かけ等) は「外周サイクル = 正多角形 + 内部原子 =
-//!   反復重心配置 (Tutte 流)」で解く。橋結合の長さ 1.0 逸脱は許容
-//!   (GR も橋かけの長い結合を許容する)
+//! - それで解けない系 (ペリ縮合・橋かけ・大環状) は ring_opt が解く。
+//!   橋結合の長さ 1.0 逸脱は許容 (GR も橋かけの長い結合を許容する)
 //!
 //! すべて決定的。
 
@@ -17,7 +16,7 @@ use std::f64::consts::PI;
 use crate::graph::MoleculeGraph;
 
 use super::point2::Point2;
-use super::DepictError;
+use super::{ring_opt, DepictError};
 
 /// 辺共有で連結した環の集まり (ローカル座標を持つ)。
 pub(crate) struct RingSystem {
@@ -73,30 +72,30 @@ pub(crate) fn ring_systems(g: &MoleculeGraph) -> Vec<RingSystem> {
         .collect()
 }
 
-/// 結合 (i, j) が系内のいずれかの環の辺か。
-fn ring_edge_count(g: &MoleculeGraph, sys: &RingSystem, i: usize, j: usize) -> usize {
-    sys.rings
-        .iter()
-        .filter(|&&r| {
-            let ring = &g.ring_atom_sets[r];
-            let n = ring.len();
-            (0..n).any(|k| {
-                let (a, b) = (ring[k], ring[(k + 1) % n]);
-                (a == i && b == j) || (a == j && b == i)
-            })
-        })
-        .count()
-}
-
 /// 系のローカル座標 (結合長 = 1.0)。返り値は (原子, 座標) のリスト。
 pub(crate) fn layout_ring_system(
     g: &MoleculeGraph,
     sys: &RingSystem,
+    vadj: &[Vec<usize>],
 ) -> Result<Vec<(usize, Point2)>, DepictError> {
     if let Some(res) = try_polygon_attach(g, sys) {
-        return Ok(res);
+        // 大環状の E 二重結合は正多角形では描けない
+        let pos: Vec<Point2> = res.iter().map(|&(_, p)| p).collect();
+        if ring_opt::ring_ez_satisfied(g, sys, vadj, &pos) {
+            return Ok(res);
+        }
     }
-    perimeter_layout(g, sys)
+    let pos = ring_opt::layout(g, sys, vadj);
+    if let Some(i) = pos
+        .iter()
+        .position(|p| !p.x.is_finite() || !p.y.is_finite())
+    {
+        return Err(DepictError::LayoutFailed(format!(
+            "ring system layout diverged at atom {}",
+            sys.atoms[i]
+        )));
+    }
+    Ok(sys.atoms.iter().copied().zip(pos).collect())
 }
 
 /// 正多角形の頂点列を作る。最初の辺は p0→p1、以降 turn (±2π/n) ずつ曲がる。
@@ -154,7 +153,7 @@ fn try_polygon_attach(g: &MoleculeGraph, sys: &RingSystem) -> Option<Vec<(usize,
         // 配置済み原子との共有をチェック
         let placed_in_ring: Vec<usize> = ring.iter().copied().filter(|&a| placed[a]).collect();
         if placed_in_ring.len() != 2 {
-            return None; // 橋かけ・多重共有 → 外周フォールバック
+            return None; // ペリ縮合・橋かけ → ring_opt
         }
         // 共有 2 原子が環順で隣接し、距離 ≈ 1 であること
         let idx = (0..n).find(|&i| placed[ring[i]] && placed[ring[(i + 1) % n]])?;
@@ -210,134 +209,6 @@ fn try_polygon_attach(g: &MoleculeGraph, sys: &RingSystem) -> Option<Vec<(usize,
     Some(sys.atoms.iter().map(|&a| (a, pos[a])).collect())
 }
 
-/// 外周サイクル = 正多角形 + 内部原子 = 反復重心配置。
-fn perimeter_layout(
-    g: &MoleculeGraph,
-    sys: &RingSystem,
-) -> Result<Vec<(usize, Point2)>, DepictError> {
-    // 系内の環結合と、その環所属数
-    let mut edges: Vec<(usize, usize, usize)> = Vec::new(); // (i, j, count)
-    for (ai, &i) in sys.atoms.iter().enumerate() {
-        for &j in &sys.atoms[ai + 1..] {
-            let cnt = ring_edge_count(g, sys, i, j);
-            if cnt > 0 {
-                edges.push((i, j, cnt));
-            }
-        }
-    }
-    // 外周候補 = 所属数 1 の結合
-    let boundary: Vec<(usize, usize)> = edges
-        .iter()
-        .filter(|&&(_, _, c)| c == 1)
-        .map(|&(i, j, _)| (i, j))
-        .collect();
-
-    let cycle = extract_single_cycle(&boundary);
-
-    let (fixed_cycle, interior): (Vec<usize>, Vec<usize>) = match cycle {
-        Some(cy) => {
-            let interior: Vec<usize> = sys
-                .atoms
-                .iter()
-                .copied()
-                .filter(|a| !cy.contains(a))
-                .collect();
-            (cy, interior)
-        }
-        None => {
-            // 最終フォールバック: 最大の環を固定し、残りを重心配置
-            let &rmax = sys
-                .rings
-                .iter()
-                .max_by_key(|&&r| (g.ring_atom_sets[r].len(), usize::MAX - r))
-                .ok_or_else(|| DepictError::LayoutFailed("empty ring system".into()))?;
-            let cy = g.ring_atom_sets[rmax].clone();
-            let interior: Vec<usize> = sys
-                .atoms
-                .iter()
-                .copied()
-                .filter(|a| !cy.contains(a))
-                .collect();
-            (cy, interior)
-        }
-    };
-
-    // 外周を正多角形に
-    let m = fixed_cycle.len();
-    let r = 0.5 / (PI / m as f64).sin();
-    let n_total = g.atoms.len();
-    let mut pos = vec![Point2::ZERO; n_total];
-    for (i, &a) in fixed_cycle.iter().enumerate() {
-        let theta = PI / 2.0 + i as f64 * 2.0 * PI / m as f64;
-        pos[a] = Point2::from_angle(theta) * r;
-    }
-
-    // 内部原子: 系内隣接の平均を反復 (Tutte 流バリセントリック)
-    // 初期値: わずかに散らした原点近傍 (対称性による退化の回避、決定的)
-    for (k, &a) in interior.iter().enumerate() {
-        let t = k as f64 * 2.399963; // 黄金角
-        pos[a] = Point2::from_angle(t) * 0.01;
-    }
-    let in_sys = |x: usize| sys.atoms.contains(&x);
-    for _ in 0..300 {
-        for &a in &interior {
-            let nbrs: Vec<usize> = g.adjacency[a]
-                .iter()
-                .copied()
-                .filter(|&x| in_sys(x))
-                .collect();
-            if nbrs.is_empty() {
-                continue;
-            }
-            let mean = nbrs.iter().fold(Point2::ZERO, |s, &x| s + pos[x]) / nbrs.len() as f64;
-            pos[a] = mean;
-        }
-    }
-
-    // 退化チェック (同一位置に潰れた原子)
-    for (ai, &a) in sys.atoms.iter().enumerate() {
-        for &b in &sys.atoms[ai + 1..] {
-            if pos[a].distance(pos[b]) < 0.05 {
-                return Err(DepictError::LayoutFailed(format!(
-                    "ring system layout degenerate at atoms {a},{b}"
-                )));
-            }
-        }
-    }
-    Ok(sys.atoms.iter().map(|&a| (a, pos[a])).collect())
-}
-
-/// 辺集合が単一サイクルを成すならその原子列を返す。
-fn extract_single_cycle(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
-    if edges.is_empty() {
-        return None;
-    }
-    let mut adj: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
-    for &(i, j) in edges {
-        adj.entry(i).or_default().push(j);
-        adj.entry(j).or_default().push(i);
-    }
-    if adj.values().any(|v| v.len() != 2) {
-        return None;
-    }
-    let start = *adj.keys().min()?;
-    let mut cycle = vec![start];
-    let mut prev = start;
-    let mut cur = adj[&start][0];
-    while cur != start {
-        cycle.push(cur);
-        let nbrs = &adj[&cur];
-        let next = if nbrs[0] == prev { nbrs[1] } else { nbrs[0] };
-        prev = cur;
-        cur = next;
-    }
-    if cycle.len() == adj.len() {
-        Some(cycle)
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,7 +219,7 @@ mod tests {
         let systems = ring_systems(&g);
         let layouts = systems
             .iter()
-            .map(|s| layout_ring_system(&g, s).unwrap())
+            .map(|s| layout_ring_system(&g, s, &g.adjacency).unwrap())
             .collect();
         (g, layouts)
     }
