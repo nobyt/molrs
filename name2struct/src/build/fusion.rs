@@ -278,9 +278,15 @@ fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
             .count()
             > 1
     };
-    let first = (0..rings.len()).find(|&i| rings[i].len() == 6).unwrap_or(0);
+    // 6 員環がなければ、縮合結合の最も多い環 (同数なら小さい環) から始める
+    let n_fused = |r: &Vec<usize>| (0..r.len()).filter(|&j| shared(r[j], r[(j + 1) % r.len()])).count();
+    let first = (0..rings.len())
+        .find(|&i| rings[i].len() == 6)
+        .or_else(|| (0..rings.len()).min_by_key(|&i| (std::cmp::Reverse(n_fused(&rings[i])), rings[i].len())))
+        .unwrap_or(0);
     let mut out = Vec::new();
-    embed_from(f, rings, &shared, first, false, &mut out);
+    // 6 員環がなければ、最初の環の置き方で横列の形が変わるので全部試す
+    embed_from(f, rings, &shared, first, rings[first].len() != 6, &mut out);
     // 3 つ以上の環が付いた 7 員環以上の奇数員環からも始める: 6 員環から始めると、その環が
     // 奇数員環の頂点の側に来る形 (`benzo[f]imidazo[1,5-a][1,2,4]triazolo[1,5-d][1,4]diazepine`) が出ない
     for (i, r) in rings.iter().enumerate() {
@@ -382,7 +388,12 @@ fn grow(
             .collect();
         let chain: Vec<usize> = (1..=k).map(|t| ring[(j + t) % k]).collect();
         let fz: Vec<bool> = (0..k - 1).map(|t| shared(chain[t], chain[t + 1])).collect();
-        for ps in place_chain(&path, k - 2, &fz) {
+        let mut opts = place_chain(&path, k - 2, &fz);
+        // 末端の環の中の原子の並べ方は配向に関係しない: 1 通りだけにして、候補数の上限を使い切らない
+        if chain[1..k - 1].iter().all(|a| rings.iter().filter(|r| r.contains(a)).count() == 1) {
+            opts.truncate(1);
+        }
+        for ps in opts {
             let mut pos2 = pos.clone();
             let mut ok = true;
             for (t, p) in ps.into_iter().enumerate() {
