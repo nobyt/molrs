@@ -1040,6 +1040,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-rac-glycerol)", "sn-glycero-3-phospho-(1'-rac-glycerol)", "OC[C@@H](O)COP(=O)(O)OCC(O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
     // `-(1'-myo-inositol)`: PubChem の参照 (LIPID MAPS) は環の立体を 1 つだけ持つ。その形のまま
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-myo-inositol)", "sn-glycero-3-phospho-(1'-myo-inositol)", "OC[C@@H](O)COP(=O)(O)OC1C([C@@H](C(C(C1O)O)O)O)O", "1 - - 2 - - - - - - - - - - - - - - - - -", sets::OLD) },
+    // カルジオリピン (正規化が `1'-[...-sn-glycero-3-phospho],3'-[...]-sn-glycerol` をこの内部名の接頭語にする):
+    // 1, 2 は前のジアシルグリセロールの O、1'', 2'' は後ろのもの。中心のグリセロールは sn か rac
+    RingDef { allow_suffix: false, ..r("cardiolipin-sn-core", "cardiolipin-sn-core", "OC[C@@H](O)COP(=O)(O)OC[C@@H](O)COP(=O)(O)OC[C@H](O)CO", "1 - - 2 - - - - - - - - - - - - - - - - - 2'' - 1''", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("cardiolipin-rac-core", "cardiolipin-rac-core", "OC[C@@H](O)COP(=O)(O)OCC(O)COP(=O)(O)OC[C@H](O)CO", "1 - - 2 - - - - - - - - - - - - - - - - - 2'' - 1''", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phosphate", "sn-glycero-3-phosphate", "OC[C@@H](O)COP(=O)(O)O", "1 - - 2 - - - - - -", sets::OLD) },
     // sydnone = 1,2,3-oxadiazol-3-ium-5-olate (メソイオン)
     RingDef { allow_suffix: false, ..r("sydnone", "sydnon", "[O-]c1c[nH+]no1", "- 5 4 3 2 1", sets::OLD) },

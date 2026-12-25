@@ -1123,6 +1123,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     let (body, metal_salt) = split_metal_salt(body);
     let p = parser::Parser::new(body);
     let parsed = p.parse();
+    build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
     let mut built = match build::build(&parsed) {
         Ok(b) => b,
         // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
@@ -1133,7 +1134,10 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
                 && matches!(&e, BuildError::Locant(m) if m.starts_with("no position"))
                     | matches!(&e, BuildError::Valence(m) if m.starts_with("no valence for suffix at")
                         // (括弧の付加水素 `1(10H)-one` は Lexichem の書き方でない: 誤った名前を別の番号で読まない)
-                        && !body.contains("H)")) =>
+                        && !body.contains("H)"))
+                    // (`1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: hydro も置換基も規則の番号の S1)
+                    | (matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for substituent"))
+                        && build::HYDRO_ON_DIVALENT.with(|c| c.get())) =>
         {
             let mut res = Err(e);
             for k in 1..6 {
@@ -1163,6 +1167,25 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     // S=O になる。そうなるなら他の番号付けを試し、S=O のない読みがあればそれを使う
     // (hydro のある `1-oxo-2,3-dihydrothieno[3,2-b]pyridine` は Lexichem でも S-オキシド)
     let lo_body = body.to_ascii_lowercase();
+    // `6-nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole` (Lexichem): 規則の番号では hydro の 1 が環の S。
+    // 他の番号付けで hydro が O/S に当たらない読みがあればそれを使う
+    if body.contains('[') && !lo_body.contains("lambda") && build::HYDRO_ON_DIVALENT.with(|c| c.get()) {
+        for k in 1..6 {
+            build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                Ok(b) if !build::HYDRO_ON_DIVALENT.with(|c| c.get()) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+        build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+    }
     if body.contains('[') && !["lambda", "oxide", "hydro"].iter().any(|w| lo_body.contains(w)) && ring_sulfoxide(&built.structure) {
         for k in 1..6 {
             build::fusion::ALT_NUMBERING.with(|c| c.set(k));
@@ -1170,6 +1193,25 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
             build::fusion::ALT_NUMBERING.with(|c| c.set(0));
             match r {
                 Ok(b) if !ring_sulfoxide(&b.structure) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+    }
+    // `4H-indeno[1,2-d][1,3]thiazole` (Lexichem; CH2 は 5 員環の側): 規則の番号では指示水素が benzo 環の
+    // 1 原子に当たり、ベンゼン環が 1 か所だけ飽和した形になる。他の番号付けでそうならなければそれを使う
+    if body.contains('[') && !lo_body.contains("hydro") && !body.contains("H)") && broken_benzene(&built.structure) {
+        for k in 1..6 {
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                // (別の番号では飽和の原子が 5 員環 (indene, fluorene の側) に来るときだけ。`1H-dibenzo[b,f]oxecine` の
+                // ベンゼン環の CH2 は名前どおり)
+                Ok(b) if !broken_benzene(&b.structure) && saturated_in_five_ring(&b.structure) => {
                     built = b;
                     break;
                 }
@@ -1430,5 +1472,94 @@ fn in_ring(c: &structure::Component, i: usize) -> bool {
             }
         }
         false
+    })
+}
+
+/// 炭素だけの 6 員環で、飽和の原子 (単結合だけ) がちょうど 1 つ (CH2 かスピロ) のものがあるか
+fn broken_benzene(s: &structure::Structure) -> bool {
+    s.components.iter().any(|c| {
+        let n = c.atoms.len();
+        let mut adj = vec![Vec::new(); n];
+        let mut unsat = vec![false; n];
+        for b in &c.bonds {
+            adj[b.a].push(b.b);
+            adj[b.b].push(b.a);
+            if !matches!(b.order, structure::BondOrder::Single) {
+                unsat[b.a] = true;
+                unsat[b.b] = true;
+            }
+        }
+        let carbon = |i: usize| c.atoms[i].element == "C" && c.atoms[i].charge == 0 && c.atoms[i].radical == 0;
+        // 6 員環を列挙する (最小の原子から始め、2 番目 < 最後で向きを 1 つに)
+        let mut found = false;
+        for a in 0..n {
+            if !carbon(a) {
+                continue;
+            }
+            let mut path = vec![a];
+            fn walk(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>], carbon: &dyn Fn(usize) -> bool, f: &mut dyn FnMut(&[usize]) -> bool) -> bool {
+                let last = *path.last().unwrap();
+                if path.len() == 6 {
+                    return adj[last].contains(&a) && path[1] < path[5] && f(path);
+                }
+                for &y in &adj[last] {
+                    if y > a && carbon(y) && !path.contains(&y) {
+                        path.push(y);
+                        if walk(a, path, adj, carbon, f) {
+                            return true;
+                        }
+                        path.pop();
+                    }
+                }
+                false
+            }
+            // (飽和の原子は CH2 かスピロの原子。置換基の付いた `7-methoxy-7H-...` の CH は名前どおり)
+            if walk(a, &mut path, &adj, &carbon, &mut |r: &[usize]| {
+                let sat: Vec<usize> = r.iter().copied().filter(|&i| !unsat[i]).collect();
+                // 残りの 5 原子の二重結合は炭素との (C=O のある `5'-oxospiro[...]` は除く)
+                let in_ring_double = |i: usize| {
+                    c.bonds.iter().any(|b| matches!(b.order, structure::BondOrder::Double) && (b.a == i && c.atoms[b.b].element == "C" || b.b == i && c.atoms[b.a].element == "C"))
+                };
+                sat.len() == 1 && c.atoms[sat[0]].hydrogens != 1 && r.iter().filter(|&&i| i != sat[0]).all(|&i| in_ring_double(i))
+            }) {
+                found = true;
+                break;
+            }
+        }
+        found
+    })
+}
+
+/// 二重結合のない炭素 (CH2 やスピロの原子) が 5 員環にあるか
+fn saturated_in_five_ring(s: &structure::Structure) -> bool {
+    s.components.iter().any(|c| {
+        let n = c.atoms.len();
+        let mut adj = vec![Vec::new(); n];
+        let mut unsat = vec![false; n];
+        for b in &c.bonds {
+            adj[b.a].push(b.b);
+            adj[b.b].push(b.a);
+            if !matches!(b.order, structure::BondOrder::Single) {
+                unsat[b.a] = true;
+                unsat[b.b] = true;
+            }
+        }
+        fn cyc(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>]) -> bool {
+            let last = *path.last().unwrap();
+            if path.len() == 5 {
+                return adj[last].contains(&a);
+            }
+            for &y in &adj[last] {
+                if !path.contains(&y) {
+                    path.push(y);
+                    if cyc(a, path, adj) {
+                        return true;
+                    }
+                    path.pop();
+                }
+            }
+            false
+        }
+        (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
     })
 }

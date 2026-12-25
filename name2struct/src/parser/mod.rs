@@ -375,7 +375,12 @@ impl<'a> Parser<'a> {
         }
         // `O,O-diethyl`, `S,S-dimethyl`, `O,O'-bis(4-methoxyphenyl)` (エステルの語): 元素のロカントの後に語の倍数
         if let Some((locs, q1)) = self.lx.locant_list(st, en) {
-            let el = |l: &Locant| matches!(l.text.trim_end_matches('\''), "O" | "S" | "Se" | "N");
+            // (Lexichem の `1-O,3-O-dimethyl` は O1, O3)
+            let el = |l: &Locant| {
+                let t = l.text.trim_end_matches('\'');
+                let e = t.trim_end_matches(|c: char| c.is_ascii_digit());
+                matches!(e, "O" | "S" | "Se" | "N")
+            };
             if self.lx.byte(q1) == Some(b'-') && locs.len() >= 2 && locs.iter().all(el) {
                 for (m, p) in self.lx.mults(q1 + 1, BASIC_MULT).into_iter().chain(self.lx.mults(q1 + 1, COMPLEX_MULT)) {
                     if m as usize != locs.len() {
