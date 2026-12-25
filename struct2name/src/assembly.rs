@@ -1,18 +1,24 @@
-//! 環集合 (P-28): 単結合 1 本でつながった同じ環系 2 つ (`1,1'-biphenyl`, `2,2'-bipyridine`)。
+//! 環集合 (P-28): 単結合 1 本ずつで枝分かれなしにつながった同じ環系 2〜6 個 (`1,1'-biphenyl`,
+//! `2,2':6',2''-terpyridine`)。
 
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::groups;
 use crate::loc::Loc;
 use crate::mol::{key, Mol};
 use crate::rings::{self, Num, RingName, Style};
 
-/// 1 つの環系として扱う 2 つの環系と、それをつなぐ結合。
+/// 1 つの環系として扱う環系の並びと、それをつなぐ結合。
 #[derive(Debug, Clone)]
-pub struct Pair {
-    pub parts: [Vec<usize>; 2],
-    /// `parts[0]` の側、`parts[1]` の側
-    pub joint: [usize; 2],
+pub struct Chain {
+    pub parts: Vec<Vec<usize>>,
+    /// `parts[i]` と `parts[i + 1]` をつなぐ結合
+    pub joints: Vec<[usize; 2]>,
 }
+
+/// 1 つの環集合にまとめる環系の数の上限 (P-28.3)。
+const MOST: usize = 6;
 
 /// 環系の骨格の名前。環集合の成分にできないものは None。
 fn skeleton(m: &Mol, s: usize) -> Option<(String, bool)> {
@@ -23,7 +29,7 @@ fn skeleton(m: &Mol, s: usize) -> Option<(String, bool)> {
     (plain && c.fixed.is_empty()).then(|| (c.name.clone(), c.style == Style::Mancude))
 }
 
-/// 同じ環系の対を 1 つの環系にまとめた分子。対がなければ None。3 つ以上続くもの (`terphenyl`) はまとめない。
+/// 同じ環系の並びを 1 つの環系にまとめた分子。並びがなければ None。
 pub fn join(m: &Mol) -> Option<Mol> {
     let elements = |s: usize| {
         let mut v: Vec<&str> = m.systems[s].iter().map(|&a| m.el(a)).collect();
@@ -31,7 +37,8 @@ pub fn join(m: &Mol) -> Option<Mol> {
         v
     };
     let mut known: BTreeMap<usize, Option<(String, bool)>> = BTreeMap::new();
-    let mut edges: Vec<(usize, usize, usize, usize)> = Vec::new();
+    // 環系 → (隣の環系, こちらの原子, 向こうの原子)
+    let mut next: BTreeMap<usize, Vec<(usize, usize, usize)>> = BTreeMap::new();
     for a in 0..m.atoms.len() {
         let Some(s) = m.sys_of[a] else { continue };
         for &(b, o) in &m.adj[a] {
@@ -43,24 +50,38 @@ pub fn join(m: &Mol) -> Option<Mol> {
                 known.entry(x).or_insert_with(|| skeleton(m, x));
             }
             if known[&s].is_some() && known[&s] == known[&t] {
-                edges.push((s, t, a, b));
+                next.entry(s).or_default().push((t, a, b));
+                next.entry(t).or_default().push((s, b, a));
             }
         }
     }
-    let degree = |s: usize| edges.iter().filter(|e| e.0 == s || e.1 == s).count();
-    let chosen: Vec<_> = edges.iter().copied().filter(|e| degree(e.0) == 1 && degree(e.1) == 1).collect();
+    if next.is_empty() {
+        return None;
+    }
+    // 主特性基の付く環系
+    let mut gs = groups::detect(m);
+    let top = gs.iter().map(|g| g.suf.rank).min();
+    gs.retain(|g| Some(g.suf.rank) == top);
+    let mut free: BTreeSet<usize> = next.keys().copied().collect();
+    let mut chosen: Vec<(Vec<usize>, Chain)> = Vec::new();
+    while let Some(c) = longest(m, &next, &free, &gs) {
+        c.0.iter().for_each(|s| {
+            free.remove(s);
+        });
+        chosen.push(c);
+    }
     if chosen.is_empty() {
         return None;
     }
     let mut w = m.clone();
     w.systems.clear();
     for s in 0..m.systems.len() {
-        if chosen.iter().any(|e| e.1 == s) {
+        if chosen.iter().any(|c| c.0[1..].contains(&s)) {
             continue;
         }
-        if let Some(&(_, t, a, b)) = chosen.iter().find(|e| e.0 == s) {
-            w.pairs.insert(w.systems.len(), Pair { parts: [m.systems[s].clone(), m.systems[t].clone()], joint: [a, b] });
-            w.systems.push([&m.systems[s][..], &m.systems[t][..]].concat());
+        if let Some((_, c)) = chosen.iter().find(|c| c.0[0] == s) {
+            w.pairs.insert(w.systems.len(), c.clone());
+            w.systems.push(c.parts.concat());
         } else {
             w.systems.push(m.systems[s].clone());
         }
@@ -73,39 +94,111 @@ pub fn join(m: &Mol) -> Option<Mol> {
     Some(w)
 }
 
-/// 環集合の番号付け: つなぐ結合のロカントが小さく、小さいほうにプライムを付けない (P-28.2.1)。
-pub fn name(m: &Mol, p: &Pair) -> Option<RingName> {
-    let part = |i: usize| rings::system_names(m, &p.parts[i]).ok()?.into_iter().next();
-    let (x, y) = (part(0)?, part(1)?);
-    let mut best: Option<(Vec<Loc>, Vec<Vec<Num>>)> = None;
-    for n in &x.nums {
-        for k in &y.nums {
-            for swap in [false, true] {
-                let prime = |n: &Num, on: bool| -> Num { n.iter().map(|(a, l)| (*a, l.primed(u8::from(on)))).collect() };
-                let v = vec![prime(&n[0], swap), prime(&k[0], !swap)];
-                let mut at = vec![v[0][&p.joint[0]].clone(), v[1][&p.joint[1]].clone()];
-                at.sort_by(|a, b| (a.primes, a).cmp(&(b.primes, b)));
-                match &mut best {
-                    Some(b) if b.0 < at => {}
-                    Some(b) if b.0 == at => b.1.push(v),
-                    _ => best = Some((at, vec![v])),
-                }
+/// 残りの環系 `free` の中で、環集合にする並び: 主特性基の多いもの、長いもの、つなぐ位置の小さいもの、置換基の多いもの。
+fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &BTreeSet<usize>, gs: &[groups::Group]) -> Option<(Vec<usize>, Chain)> {
+    // (環系の並び, 結合の並び)
+    let mut st: Vec<(Vec<usize>, Vec<[usize; 2]>)> = free.iter().map(|&s| (vec![s], vec![])).collect();
+    let mut all = Vec::new();
+    while let Some((p, j)) = st.pop() {
+        if p.len() > 1 && p[0] < *p.last().unwrap() {
+            all.push((p.clone(), j.clone()));
+        }
+        if p.len() == MOST || all.len() > 4000 {
+            continue;
+        }
+        for &(t, a, b) in &next[p.last().unwrap()] {
+            if free.contains(&t) && !p.contains(&t) {
+                st.push(([&p[..], &[t]].concat(), [&j[..], &[[a, b]]].concat()));
             }
         }
     }
-    let nums = best?.1;
-    Some(RingName { comps: vec![x.comps.into_iter().next()?, y.comps.into_iter().next()?], links: p.joint.to_vec(), nums, bi: true })
+    let k = |x: &(Vec<usize>, Vec<[usize; 2]>)| {
+        let n = gs.iter().filter(|g| g.anchors.iter().any(|&a| m.sys_of[a].is_some_and(|s| x.0.contains(&s)))).count();
+        (Reverse(n), Reverse(x.0.len()))
+    };
+    let best = all.iter().map(k).min()?;
+    all.retain(|x| k(x) == best);
+    all.into_iter()
+        .take(60)
+        .filter_map(|(p, joints)| {
+            let c = Chain { parts: p.iter().map(|&s| m.systems[s].clone()).collect(), joints };
+            let subs: usize = c.parts.iter().flatten().map(|&a| m.adj[a].len()).sum();
+            Some(((key_of(m, &c)?.0, Reverse(subs), p), c))
+        })
+        .min_by(|a, b| a.0.cmp(&b.0))
+        .map(|((_, _, p), c)| (p, c))
 }
 
-/// `1,1'-biphenyl`, `1,1'-bi(cyclohexane)`, `4,4'-bipiperidine`。
-pub fn text(joint: &[Loc], base: &str) -> String {
-    let l = crate::loc::join(joint);
+/// 環系ごとの、つなぐ位置のロカント (小さい順、引用順)。
+type Key = Vec<(Vec<Loc>, Vec<Loc>)>;
+
+/// 最もよい向き (偽なら `parts` の逆順) と、環系ごとの番号付け。
+#[allow(clippy::type_complexity)]
+fn key_of(m: &Mol, c: &Chain) -> Option<(Key, Vec<bool>, Vec<RingName>)> {
+    let names: Vec<RingName> = c.parts.iter().map(|p| rings::system_names(m, p).ok()?.into_iter().next()).collect::<Option<_>>()?;
+    let of = |forward: bool| -> Key {
+        let mut v: Key = names.iter().enumerate().map(|(i, r)| r.nums.iter().map(|n| at(c, i, &n[0], forward)).min().unwrap()).collect();
+        if !forward {
+            v.reverse();
+        }
+        v
+    };
+    let (f, b) = (of(true), of(false));
+    let dirs = match f.cmp(&b) {
+        std::cmp::Ordering::Less => vec![true],
+        std::cmp::Ordering::Greater => vec![false],
+        std::cmp::Ordering::Equal => vec![true, false],
+    };
+    Some((f.min(b), dirs, names))
+}
+
+/// 環系 `i` のつなぐ位置のロカント (小さい順, 引用順)。
+fn at(c: &Chain, i: usize, n: &Num, forward: bool) -> (Vec<Loc>, Vec<Loc>) {
+    let before = i.checked_sub(1).map(|k| c.joints[k][1]);
+    let after = c.joints.get(i).map(|j| j[0]);
+    let mut v: Vec<Loc> = before.into_iter().chain(after).map(|a| n[&a].clone()).collect();
+    if !forward {
+        v.reverse();
+    }
+    let mut s = v.clone();
+    s.sort();
+    (s, v)
+}
+
+/// 環集合の番号付け: つなぐ結合のロカントが小さく、小さいほうからプライムを増やす (P-28.2.1, P-28.3.1)。
+pub fn name(m: &Mol, c: &Chain) -> Option<RingName> {
+    let (_, dirs, names) = key_of(m, c)?;
+    let k = names.len();
+    let mut nums: Vec<Vec<Num>> = Vec::new();
+    for forward in dirs {
+        let mut sets: Vec<Vec<Num>> = vec![vec![]];
+        for (i, r) in names.iter().enumerate() {
+            let best = r.nums.iter().map(|n| at(c, i, &n[0], forward)).min()?;
+            let p = if forward { i } else { k - 1 - i } as u8;
+            let good: Vec<Num> = r.nums.iter().filter(|n| at(c, i, &n[0], forward) == best).map(|n| n[0].iter().map(|(a, l)| (*a, l.primed(p))).collect()).collect();
+            sets = sets.iter().flat_map(|s| good.iter().map(move |g| [&s[..], &[g.clone()]].concat())).take(512).collect();
+        }
+        nums.extend(sets);
+    }
+    let comps = names.into_iter().map(|r| r.comps.into_iter().next()).collect::<Option<_>>()?;
+    Some(RingName { comps, links: c.joints.concat(), nums, bi: true })
+}
+
+/// `1,1'-biphenyl`, `1,1'-bi(cyclohexane)`, `2,2':6',2''-terpyridine`。`links`: つなぐ結合の両端のロカント。
+pub fn text(links: &[Loc], base: &str) -> String {
+    let mut v = links.to_vec();
+    if v.first().map(|l| l.primes) > v.last().map(|l| l.primes) {
+        v.reverse();
+    }
+    let l = v.chunks(2).map(crate::loc::join).collect::<Vec<_>>().join(":");
+    let n = v.len() / 2 + 1;
+    let ter = ["bi", "ter", "quater", "quinque", "sexi"][n - 2];
     match base {
-        "benzene" => format!("{l}-biphenyl"),
+        "benzene" => format!("{l}-{ter}phenyl"),
         // `bidibenzo…` は 2 つの `benzo` に見える
-        b if b.starts_with("di") || b.starts_with("tri") || b.starts_with("tetra") => format!("{l}-bi({b})"),
-        b if b.starts_with("cyclo") && !b.contains('[') || b == "adamantane" || b == "cubane" => format!("{l}-bi({b})"),
-        b if b.starts_with(|c: char| c.is_ascii_digit()) => format!("{l}-bi-{b}"),
-        b => format!("{l}-bi{b}"),
+        b if b.starts_with("di") || b.starts_with("tri") || b.starts_with("tetra") => format!("{l}-{ter}({b})"),
+        b if n == 2 && b.starts_with("cyclo") && !b.contains('[') || b == "adamantane" || b == "cubane" => format!("{l}-{ter}({b})"),
+        b if b.starts_with(|c: char| c.is_ascii_digit()) => format!("{l}-{ter}-{b}"),
+        b => format!("{l}-{ter}{b}"),
     }
 }

@@ -150,7 +150,7 @@ fn lone_pair_centres() {
 #[test]
 fn small_species() {
     check(&[
-        ("C/N=[N+](/C)[O-]", "[(Z)-(methylimino)(oxido)azaniumyl]methane"),
+        ("C/N=[N+](/C)[O-]", "(Z)-dimethyldiazene oxide"),
         ("CC(=O)[OH2+]", "acetyloxidanium"),
         ("N(F)F", "difluoroazane"),
         ("[Rn]", "radon"),
@@ -216,7 +216,7 @@ fn isotopes() {
 #[test]
 fn hetero_atom_stereo() {
     check(&[
-        ("C/[N+]([O-])=N/c1ccccc1", "{[(Z)-methyl(oxido)azaniumylidene]amino}benzene"),
+        ("C/[N+]([O-])=N/c1ccccc1", "(Z)-1-methyl-2-phenyldiazene 1-oxide"),
         ("C/[N+](CC)=N/c1ccccc1", "(Z)-ethyl(methyl)(phenylimino)azanium"),
         ("O=[S@]([C@@H]1CCCC[C@H]1F)[C@@H]1CCCC[C@@H]1F", "(1R,2R)-1-fluoro-2-{(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl}cyclohexane"),
     ]);
@@ -562,5 +562,31 @@ fn replacement_chains_and_polyol_esters() {
         ("CC(=O)OCCOCCOC(C)=O", "oxydi(ethane-2,1-diyl) diacetate"),
         ("CC(=O)Oc1ccc(cc1)C(C)(C)c1ccc(OC(C)=O)cc1", "propane-2,2-diyldi(4,1-phenylene) diacetate"),
         ("CC(=O)OCCOC(=O)CC", "2-(acetyloxy)ethyl propanoate"),
+    ]);
+}
+
+/// 3 つ以上の環の環集合 (P-28.3)、spirobi (P-24.3)、トリアゼン・アゾキシ・ニトロン (P-68.3.1)。
+#[test]
+fn longer_assemblies_and_nitrogen_chains() {
+    check(&[
+        ("c1ccc(cc1)-c1ccc(cc1)-c1ccccc1", "1,1':4',1''-terphenyl"),
+        ("OC(=O)c1ccc(cc1)-c1cccc(c1)-c1ccc(cc1)C(=O)O", "[1,1':3',1''-terphenyl]-4,4''-dicarboxylic acid"),
+        ("c1ccnc(c1)-c1cccc(n1)-c1ccccn1", "2,2':6',2''-terpyridine"),
+        ("c1ccc(cc1)-c1cc(cc(c1)-c1ccccc1)-c1ccccc1", "5'-phenyl-1,1':3',1''-terphenyl"),
+        ("OC(=O)c1c(-c2ccccc2)cccc1-c1ccccc1", "[1,1':3',1''-terphenyl]-2'-carboxylic acid"),
+        ("c1csc(c1)-c1ccc(s1)-c1ccc(s1)-c1cccs1", "2,2':5',2'':5'',2'''-quaterthiophene"),
+        ("C1CCCCC1C1CCC(CC1)C1CCCCC1", "1,1':4',1''-tercyclohexane"),
+        ("c1ccc(cc1)-c1cccc(c1)-c1cncc(c1)-c1cccc(c1)-c1ccccc1", "3,5-di([1,1'-biphenyl]-3-yl)pyridine"),
+        ("c1ccc2c(c1)C1(c3ccccc3-2)c2ccccc2-c2ccccc21", "9,9'-spirobi[fluorene]"),
+        ("O1c2ccccc2OC12Oc1ccccc1O2", "2,2'-spirobi[[1,3]benzodioxole]"),
+        ("CN(C)N=Nc1ccc(cc1)C(N)=O", "4-(3,3-dimethyltriaz-1-en-1-yl)benzamide"),
+        ("CN(N=Nc1ccccc1)c1ccc(cc1)C(N)=O", "4-(1-methyl-3-phenyltriaz-2-en-1-yl)benzamide"),
+        ("c1ccccc1NN=Nc1ccccc1", "1,3-diphenyltriaz-1-ene"),
+        ("c1ccccc1/N=[N+](\\[O-])c1ccccc1", "(Z)-diphenyldiazene oxide"),
+        ("c1ccccc1N=[N+]([O-])c1ccc(cc1)Cl", "1-(4-chlorophenyl)-2-phenyldiazene 1-oxide"),
+        ("c1ccccc1C=[N+]([O-])C(C)(C)C", "N-tert-butyl-1-phenylmethanimine N-oxide"),
+        ("OC(=O)CC(Cl)C(=O)O", "chlorobutanedioic acid"),
+        ("O=C(c1ccccc1)C(=O)c1ccccc1", "diphenylethanedione"),
+        ("C/1=C/[C@@H](CCCCC1)CC[C@@H]1/C=C/CCCCC1", "(1Z,3S)-3-{2-[(1R,2E)-cyclooct-2-en-1-yl]ethyl}cyclooct-1-ene"),
     ]);
 }

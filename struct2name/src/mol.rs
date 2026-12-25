@@ -39,7 +39,7 @@ pub struct Mol {
     /// `@` が書いてあっても立体中心でない橋頭 (SMILES の原子の番号)。[`Mol::is_cage_head`]
     pub idle: Vec<usize>,
     /// 環集合としてまとめた環系 ([`crate::assembly`])
-    pub pairs: HashMap<usize, crate::assembly::Pair>,
+    pub pairs: HashMap<usize, crate::assembly::Chain>,
     /// λ を名前に書く環の S(=O), S(=O)2 (`1lambda6-thiolane-1,1-dione`)。[`crate::rings::ring_oxides`]
     pub oxides: BTreeSet<usize>,
 }
@@ -81,7 +81,7 @@ impl Mol {
         for (s, v) in self.systems.iter().enumerate().filter(|x| x.1.iter().all(|a| keep.contains(a))) {
             let i = w.systems.len();
             if let Some(p) = self.pairs.get(&s) {
-                w.pairs.insert(i, crate::assembly::Pair { parts: [list(&p.parts[0]), list(&p.parts[1])], joint: p.joint.map(|x| new[&x]) });
+                w.pairs.insert(i, crate::assembly::Chain { parts: p.parts.iter().map(|v| list(v)).collect(), joints: p.joints.iter().map(|j| j.map(|x| new[&x])).collect() });
             }
             w.systems.push(list(v));
             w.systems[i].iter().for_each(|&x| w.sys_of[x] = Some(i));

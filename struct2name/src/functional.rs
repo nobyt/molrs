@@ -109,7 +109,7 @@ impl Namer<'_> {
         let m = self.m;
         // 炭酸・ヒドラジンの型だけは同位体を母体の前に書く (`N-ethyl(18O)urea`)
         let labelled = m.atoms[c].iso.is_some() || m.adj[c].iter().any(|x| !m.is_c(x.0) && m.atoms[x.0].iso.is_some());
-        if m.in_ring(c) || m.atoms[c].q != 0 || labelled && !matches!(m.el(c), "C" | "N") {
+        if m.in_ring(c) || m.atoms[c].q != 0 && (m.el(c) != "N" || self.opt.full) || labelled && !matches!(m.el(c), "C" | "N") {
             return Ok(None);
         }
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
@@ -498,8 +498,49 @@ impl Namer<'_> {
     }
 
     /// ヒドラジン・ジアゼン・ヒドロキシルアミンの母体。
+    /// `3,3-dimethyl-1-phenyltriaz-1-ene`: N1=N2-N3 の N1, N2, N3。
+    pub(crate) fn triazene(&self, n: usize) -> Option<[usize; 3]> {
+        let m = self.m;
+        let ok = |a: usize| m.plain_n(a) && m.atoms[a].iso.is_none();
+        let &[(a, x), (b, y)] = &m.adj[n][..] else { return None };
+        let (a, b) = match (x, y) {
+            (2, 1) => (a, b),
+            (1, 2) => (b, a),
+            _ => return None,
+        };
+        let end = |e: usize| ok(e) && m.others(e, n).iter().all(|x| x.1 == 1 && m.el(x.0) != "N");
+        (!self.opt.full && ok(n) && end(a) && end(b)).then_some([a, n, b])
+    }
+
+    /// `diphenyldiazene oxide`, `1-(4-chlorophenyl)-2-phenyldiazene 1-oxide` (P-68.3.1.3.3)。`n`: N+。
+    fn azoxy(&self, n: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let oxide = |x: &(usize, u8)| x.1 == 1 && m.el(x.0) == "O" && m.atoms[x.0].q == -1;
+        let (Some(o), Some(d)) = (m.adj[n].iter().find(|x| oxide(x)), m.adj[n].iter().find(|x| x.1 == 2 && m.el(x.0) == "N" && m.atoms[x.0].q == 0 && !m.in_ring(x.0))) else { return Ok(None) };
+        let (o, d) = (o.0, d.0);
+        let side = |a: usize, not: [usize; 2]| m.adj[a].iter().filter(|x| !not.contains(&x.0)).copied().collect::<Vec<_>>();
+        let (&[(r, 1)], &[(s, 1)]) = (&side(n, [o, d])[..], &side(d, [n, n])[..]) else { return Ok(None) };
+        let others = (0..m.atoms.len()).any(|a| a != n && m.el(a) == "N" && m.atoms[a].q == 1 && m.adj[a].iter().any(oxide) && !m.adj[a].iter().any(|x| x.1 == 2 && m.el(x.0) == "O"));
+        if others || !m.is_c(r) || !m.is_c(s) || [n, o, d].iter().any(|&a| m.atoms[a].iso.is_some()) {
+            return Ok(None);
+        }
+        let st = m.ez.get(&key(n, d)).map(|z| format!("({z})-")).unwrap_or_default();
+        let (a, b) = (self.sub(r, n, 1, None)?, self.sub(s, d, 1, None)?);
+        let same = a.text == b.text;
+        let v = vec![(if same { At::None } else { At::Loc(Loc::num(1)) }, a), (if same { At::None } else { At::Loc(Loc::num(2)) }, b)];
+        Ok(Some((rank::CATION - 1, format!("{st}{}diazene {}oxide", Prefixes::new(v).text(false), if same { "" } else { "1-" }))))
+    }
+
     fn hydrazine(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
+        if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 {
+            return self.azoxy(n);
+        }
+        if let Some([a, _, b]) = self.triazene(n) {
+            let v = self.tagged(&[(a, n, At::Loc(Loc::num(1))), (b, n, At::Loc(Loc::num(3)))])?;
+            let st = m.ez.get(&key(n, a)).map(|z| format!("(1{z})-")).unwrap_or_default();
+            return Ok(Some((rank::NITROGEN - 1, format!("{st}{}triaz-1-ene", Prefixes::new(v).text(false)))));
+        }
         if !m.plain_n(n) {
             return Ok(None);
         }
