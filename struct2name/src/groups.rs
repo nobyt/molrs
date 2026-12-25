@@ -132,6 +132,18 @@ impl Mol {
             && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (self.el(b) != "C" && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
     }
 
+    /// S, P のイリデンが付いた窒素 (`dimethyl(oxo)-lambda6-sulfanylidene`)。
+    pub fn ylidene_n(&self, n: usize) -> bool {
+        self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && self.adj[n].len() == 2 && {
+            let (d, r): (Vec<(usize, u8)>, Vec<(usize, u8)>) = self.adj[n].iter().copied().partition(|x| x.1 == 2);
+            matches!((&d[..], &r[..]), (&[(e, _)], &[(_, 1)]) if matches!(self.el(e), "S" | "P")
+                && self.atoms[e].q == 0
+                && self.bond_sum(e) >= 4
+                && !self.others(e, n).iter().any(|x| x.1 == 2 && !(self.el(x.0) == "O" && self.adj[x.0].len() == 1))
+                && !self.ez.contains_key(&crate::mol::key(n, e)))
+        }
+    }
+
     /// `b` が N=C=O / N=C=S の C
     fn is_heterocumulene(&self, b: usize, from: usize) -> bool {
         self.is_c(b) && self.others(b, from).iter().any(|x| x.1 == 2 && self.el(x.0) != "C")
@@ -395,6 +407,11 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                     g.esters.push((yy, r[0].0, ""));
                     g
                 }
+                "S" if r.is_empty() && h == 1 => {
+                    let mut g = mk(s(ACID + 4, "imidothioic acid", "carboximidothioic acid", ""));
+                    g.tags = vec![(x, "N")];
+                    g
+                }
                 "S" if r.len() == 1 && q == 0 => {
                     let mut g = mk(s(ESTER + 4, "imidothioate", "carboximidothioate", ""));
                     g.tags = vec![(x, "N")];
@@ -465,7 +482,7 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
 
 /// 硫黄・セレンの酸と誘導体 (`sulfonic acid`, `sulfonamide`)。
 fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
-    if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 || m.atoms[a].rs.is_some() {
+    if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 {
         return;
     }
     let (mut ox, mut y, mut z) = (vec![], vec![], vec![]);
@@ -553,6 +570,26 @@ pub fn cations(m: &Mol) -> Vec<Group> {
             _ => {}
         }
     }
+    for n in 0..m.atoms.len() {
+        if m.el(n) != "N" || m.atoms[n].q != 1 || m.adj[n].len() != 2 || m.in_ring(n) || m.atoms[n].iso.is_some() {
+            continue;
+        }
+        let Some(t) = m.adj[n].iter().find(|x| x.1 == 3).map(|x| x.0) else { continue };
+        let Some(b) = m.adj[n].iter().find(|x| x.1 == 1).map(|x| x.0) else { continue };
+        if m.atoms[t].iso.is_some() || m.atoms[b].iso.is_some() {
+            continue;
+        }
+        if m.el(t) == "N" && m.adj[t].len() == 1 && m.is_c(b) && !m.is_acyl_c(b) {
+            // `benzenediazonium` (P-73.2.2.3)
+            out.push(group(s(CATION, "", "", "diazonium"), None, vec![b], vec![n, t]));
+        } else if m.is_c(t) && m.atoms[t].q == 0 && m.el(b) == "O" && m.atoms[b].q == -1 && m.adj[b].len() == 1 {
+            // `benzonitrile oxide` (P-66.5.4.1)
+            let z: Vec<usize> = m.others(t, n).iter().map(|x| x.0).collect();
+            if z.iter().all(|&a| m.is_c(a) && !m.is_acyl_c(a)) {
+                out.push(group(Suffix { rank: CATION - 1, term: "nitrile", add: "carbonitrile", tail: "oxide", ..Suffix::default() }, Some(t), z, vec![t, n, b]));
+            }
+        }
+    }
     // `N,N-dimethylmethanamine N-oxide` (P-62.5): 1 つだけのとき
     let oxides: Vec<(usize, usize)> = (0..m.atoms.len())
         .filter(|&n| m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.atoms[n].iso.is_none())
@@ -572,6 +609,65 @@ pub fn cations(m: &Mol) -> Vec<Group> {
                 let mut g = group(Suffix { rank: CATION - 1, on: "imine", tail: "N-oxide", ..Suffix::default() }, None, vec![c], vec![n, o]);
                 g.tags = vec![(n, "N")];
                 g.ez = m.ez.get(&crate::mol::key(c, n)).copied();
+                out.push(g);
+            }
+        }
+    }
+    out
+}
+
+/// S, P のイリデンが付いたアミド: `N-[dimethyl(oxo)-lambda6-sulfanylidene]benzamide`,
+/// `N-(triphenyl-lambda5-phosphanylidene)acetamide`。
+pub fn ylidene_amides(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for n in 0..m.atoms.len() {
+        if !m.ylidene_n(n) {
+            continue;
+        }
+        let c = m.adj[n].iter().find(|x| x.1 == 1).unwrap().0;
+        let lone = |b: &(usize, u8)| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0;
+        let o = m.others(c, n);
+        let ox: Vec<usize> = o.iter().filter(|x| lone(x)).map(|x| x.0).collect();
+        let z: Vec<usize> = o.iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
+        if m.in_ring(c) || ox.len() + z.len() != o.len() || m.atoms[c].rs.is_some() || z.iter().any(|&b| !m.is_c(b) && !m.is_ring_n(b)) {
+            continue;
+        }
+        let mut core = vec![c, n];
+        core.extend(&ox);
+        let mut g = match (m.el(c), ox.len(), z.len()) {
+            ("C", 1, 0 | 1) => group(s(AMIDE, "amide", "carboxamide", ""), Some(c), z, core),
+            ("S", 2, 1) if !m.is_acyl_c(z[0]) => group(s(AMIDE + 5, "", "sulfonamide", ""), None, z, core),
+            _ => continue,
+        };
+        g.tags = vec![(n, "N")];
+        out.push(g);
+    }
+    out
+}
+
+/// `benzoyl cyanide` (P-65.5.2.1), `benzenecarbohydrazonic acid` (P-65.1.3.2)。
+pub fn acyl_extras(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for c in 0..m.atoms.len() {
+        let Some(Acyl { x, y, z }) = m.acyl(c) else { continue };
+        if [c, x].iter().any(|&a| m.atoms[a].iso.is_some()) {
+            continue;
+        }
+        if m.el(x) == "O" && m.adj[x].len() == 1 && y.is_empty() && z.len() == 2 && z.iter().all(|&b| m.is_c(b)) {
+            let cn: Vec<usize> = z.iter().copied().filter(|&b| m.is_cyano(b)).collect();
+            let [k] = cn[..] else { continue };
+            let n = m.others(k, c)[0].0;
+            if m.atoms[k].iso.is_none() && m.atoms[n].iso.is_none() {
+                let rest = z.iter().copied().filter(|&b| b != k).collect();
+                out.push(group(Suffix { rank: HALIDE + 1, term: "oyl", add: "carbonyl", tail: "cyanide", ..Suffix::default() }, Some(c), rest, vec![c, x, k, n]));
+            }
+        }
+        if let (&[o], true) = (&y[..], z.len() <= 1 && z.iter().all(|&b| m.is_c(b)) && m.plain_n(x)) {
+            let Some(n2) = m.hydrazine_partner(x) else { continue };
+            if m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1 && m.atoms[n2].iso.is_none() {
+                let mut g = group(s(ACID + 3, "hydrazonic acid", "carbohydrazonic acid", ""), Some(c), z, vec![c, x, o, n2]);
+                g.tags = vec![(n2, "N")];
+                g.ez = m.ez.get(&crate::mol::key(c, x)).copied();
                 out.push(g);
             }
         }

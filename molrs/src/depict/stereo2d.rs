@@ -55,7 +55,8 @@ fn rs_from_3d(center: Vec3, mut nbrs: Vec<(usize, Vec3)>, lone_pair: bool) -> Op
     };
     let (v1, v2, v3) = (v(nbrs[0].1), v(nbrs[1].1), v(nbrs[2].1));
     let n = v1.cross(v2) + v2.cross(v3) + v3.cross(v1);
-    let d = n.dot(v4);
+    // 4 点が作る四面体の符号付き体積
+    let d = n.dot(v4) - v1.dot(v2.cross(v3));
     if d.abs() < 1e-9 {
         return None; // 退化 (平面的)
     }
@@ -88,7 +89,13 @@ pub(crate) fn derive_rs(
             _ => 0.0,
         };
         // H ノードは cip_ranks の範囲外 (重原子のみ) — CIP 最下位 = 0
-        nbrs.push((ranks.get(nb).copied().unwrap_or(0), lift(coords.pos[nb], z)));
+        // 図から読み取れるのは結合の向きだけなので、長さは 1 に揃える
+        // (橋かけ環の長い結合で判定が変わらないように)
+        let dir = (coords.pos[nb] - coords.pos[c]).normalized()?;
+        nbrs.push((
+            ranks.get(nb).copied().unwrap_or(0),
+            lift(coords.pos[c] + dir, z),
+        ));
     }
     // 真の 3 配位 (孤立電子対) か、隠し H で 3 隣接に見えているだけか
     let lone_pair = g.adjacency[c].len() == 3;
@@ -111,6 +118,53 @@ fn is_ring_bond(g: &MoleculeGraph, i: usize, j: usize) -> bool {
     })
 }
 
+/// c の可視の結合が全て半平面 (180° 以内) に収まるか。
+fn is_one_sided(g: &MoleculeGraph, coords: &Coords2D, c: usize) -> bool {
+    use std::f64::consts::PI;
+    let mut dirs: Vec<f64> = g.adjacency[c]
+        .iter()
+        .filter(|&&x| !coords.hidden[x])
+        .map(|&x| (coords.pos[x] - coords.pos[c]).angle().rem_euclid(2.0 * PI))
+        .collect();
+    dirs.sort_by(f64::total_cmp);
+    (0..dirs.len()).any(|k| {
+        let next = dirs.get(k + 1).copied().unwrap_or(dirs[0] + 2.0 * PI);
+        next - dirs[k] > PI - 0.05
+    })
+}
+
+/// 再表示する H の位置。最も広い隙間に置くが、そこが他の原子とぶつかるなら
+/// (縮合環の 2 つの H が同じ環の中央に来る場合など) 空いている隙間を選ぶ。
+fn place_revealed_h(g: &MoleculeGraph, coords: &Coords2D, c: usize, dirs: &[f64]) -> Point2 {
+    use std::f64::consts::PI;
+    let at = |ang: f64| coords.pos[c] + Point2::from_angle(ang);
+    let clearance = |p: Point2| {
+        (0..g.atoms.len())
+            .filter(|&x| x != c && !coords.hidden[x])
+            .map(|x| p.distance(coords.pos[x]))
+            .fold(f64::MAX, f64::min)
+    };
+    let mut best = at(fallback_slots(dirs, 1)[0]);
+    let mut best_clear = clearance(best);
+    if best_clear >= 0.6 {
+        return best;
+    }
+    let mut sorted: Vec<f64> = dirs.iter().map(|d| d.rem_euclid(2.0 * PI)).collect();
+    sorted.sort_by(f64::total_cmp);
+    for (k, &a) in sorted.iter().enumerate() {
+        let next = sorted.get(k + 1).copied().unwrap_or(sorted[0] + 2.0 * PI);
+        if next - a < PI / 2.0 {
+            continue; // 狭い隙間に入れると結合と重なる
+        }
+        let p = at(0.5 * (a + next));
+        if clearance(p) > best_clear + 0.05 {
+            best_clear = clearance(p);
+            best = p;
+        }
+    }
+    best
+}
+
 /// 全立体中心にくさびを割り当てる。必要なら隠し H を再表示する。
 pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
     let ranks = cip_ranks(g);
@@ -122,6 +176,7 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
         let want = g.atoms[c].chiral_tag.unwrap();
         // 候補を優先順に列挙: (優先度, 隣接, 結合 idx)
         let mut candidates: Vec<(u8, usize, usize)> = Vec::new();
+        let one_sided = is_one_sided(g, coords, c);
         for &nb in &g.adjacency[c] {
             let Some(bi) = bond_index(g, c, nb) else {
                 continue;
@@ -135,7 +190,12 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
             let nb_stereo = g.atoms[nb].chiral_tag.is_some();
             let ring = is_ring_bond(g, c, nb);
             let prio = if coords.hidden[nb] {
-                2 // 隠し H の再表示
+                // 3 結合が片側に寄った中心は、H を描かないと読み方が割れる
+                if one_sided {
+                    0
+                } else {
+                    2 // 隠し H の再表示
+                }
             } else if ring {
                 4
             } else if nb_stereo {
@@ -152,6 +212,12 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
                     1
                 }
             };
+            // 片側に寄った中心では、再表示する H を他の全てより優先する
+            let prio = if one_sided && !coords.hidden[nb] {
+                prio + 1
+            } else {
+                prio
+            };
             candidates.push((prio, nb, bi));
         }
         candidates.sort();
@@ -166,8 +232,7 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
                     .filter(|&x| !coords.hidden[x])
                     .map(|x| (coords.pos[x] - coords.pos[c]).angle())
                     .collect();
-                let dir = fallback_slots(&placed_dirs, 1)[0];
-                coords.pos[nb] = coords.pos[c] + Point2::from_angle(dir);
+                coords.pos[nb] = place_revealed_h(g, coords, c, &placed_dirs);
                 coords.hidden[nb] = false;
                 revealed = true;
             }

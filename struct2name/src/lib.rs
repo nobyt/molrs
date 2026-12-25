@@ -411,6 +411,7 @@ enum Join {
 
 /// 成分の名前をつなぐ。塩は陽イオン → 陰イオン、付加物は `hydrochloride` などの語。
 fn assemble(parts: &[Mol], opt: Options, join: Join) -> Result<String, NameError> {
+    text::TIES.set(!opt.full);
     // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
     let each = |m| one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e));
     join_names(parts, parts.iter().map(each).collect::<Result<_, _>>()?, join)

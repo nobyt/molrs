@@ -170,6 +170,53 @@ pub fn alpha_key(t: &str) -> String {
     out
 }
 
+thread_local! {
+    /// [`tie_key`] を使うか。明示の書き方 (`Options::full`) では位置の順にして、別の番号付けも試す。
+    pub static TIES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 文字の同じ接頭語を並べる鍵 (P-14.5.2, P-14.5.3): 中のロカントの小さいもの、
+/// 次に立体の記述子 (R, r, Z が先)。`6-(1-chloroethyl)-5-(2-chloroethyl)-`。
+fn tie_key(t: &str) -> (Vec<(bool, u32, usize)>, Vec<u8>) {
+    if !TIES.get() {
+        return (Vec::new(), Vec::new());
+    }
+    let b: Vec<char> = t.replace("lambda", "").chars().collect();
+    let (mut locs, mut st) = (Vec::new(), Vec::new());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == '(' {
+            if let Some(k) = b[i..].iter().position(|&x| x == ')') {
+                let x = &b[i + 1..i + k];
+                if x.iter().any(|c| matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's')) && x.iter().all(|c| c.is_ascii_digit() || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's' | ',' | '\'' | 'a'..='d')) {
+                    st.extend(x.iter().filter_map(|c| match c {
+                        'R' | 'r' | 'Z' => Some(0),
+                        'S' | 's' | 'E' => Some(1),
+                        _ => None,
+                    }));
+                    i += k + 1;
+                    continue;
+                }
+            }
+        }
+        let from = i;
+        let mut n = 0u32;
+        while i < b.len() && b[i].is_ascii_digit() {
+            n = n.saturating_mul(10).saturating_add(b[i] as u32 - 48);
+            i += 1;
+        }
+        // 文字のロカント N, O, S は数字より小さい
+        let letter = from == i && matches!(b[i], 'N' | 'O' | 'S' | 'P') && b.get(i + 1).is_some_and(|c| matches!(c, '-' | ',' | '\''));
+        i = i.max(from + 1);
+        if from + 1 < i || b[from].is_ascii_digit() || letter {
+            let p = b[i..].iter().take_while(|c| **c == '\'').count();
+            locs.push((!letter, n, p));
+            i += p;
+        }
+    }
+    (locs, st)
+}
+
 /// ハイフンを補ってつなぐ (後ろがロカントか `s-indacene` の `s-`, `as-` で始まるときだけ)。
 pub fn glue(a: &mut String, b: &str) {
     if b.is_empty() {
@@ -191,9 +238,11 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
         Some((i, w)) if i.starts_with(|c: char| c.is_ascii_digit()) => w,
         _ => word,
     };
-    let s = if stem.ends_with('e') && sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
+    // `uide` も (`borinan-1-uide`)
+    let vowel = sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct") || sound.starts_with("uid");
+    let s = if stem.ends_with('e') && vowel { &stem[..stem.len() - 1] } else { stem };
     // `[2,2'-bipyridin]-4-ol`, `spiro[indole-3,4'-piperidin]-2-one`
-    let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct"));
+    let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && vowel);
     let s = inner.as_deref().unwrap_or(s);
     if locs.is_empty() {
         format!("{s}{word}")
@@ -226,7 +275,7 @@ pub fn mult_suffix(n: usize, s: &str) -> String {
         return format!("{}({s})", bis(n));
     }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
-    if n > 1 && s.starts_with("thio") && !s.starts_with("thiol") {
+    if n > 1 && s.starts_with("thio") && !["thiol", "thione", "thial", "thioamide"].iter().any(|w| s.starts_with(w)) {
         return format!("{}({s})", bis(n));
     }
     if d.ends_with('a') && s.starts_with(['a', 'o']) {
@@ -266,7 +315,7 @@ impl Prefixes {
                 _ => a.cmp(b),
             });
         }
-        items.sort_by(|a, b| (&a.0, &a.1, &a.2.text).cmp(&(&b.0, &b.1, &b.2.text)));
+        items.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| tie_key(&a.2.text).cmp(&tie_key(&b.2.text))).then_with(|| (&a.1, &a.2.text).cmp(&(&b.1, &b.2.text))));
         Prefixes { items }
     }
 

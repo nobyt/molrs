@@ -117,6 +117,11 @@ impl Mol {
         self.atoms[a].el == "C"
     }
 
+    /// 炭素か、切った結合の代わりの仮の水素。
+    pub fn is_c_or_link(&self, a: usize) -> bool {
+        self.is_c(a) || self.atoms[a].iso == Some(LINK)
+    }
+
     pub fn is_ring_n(&self, a: usize) -> bool {
         self.atoms[a].el == "N" && self.in_ring(a)
     }

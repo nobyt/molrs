@@ -2116,3 +2116,23 @@ fn unlocanted_deuterium_on_the_last_group_of_a_compound_prefix() {
     same("4-(methoxymethyl-d2)pyridine", "[2H]C([2H])(OC)c1ccncc1");
     same("ethyl-d5 acetate", "[2H]C([2H])([2H])C([2H])([2H])OC(C)=O");
 }
+
+/// `propane-1,2,3-triyl trinitrate`: 1 価の無機の陰イオンの乗法のエステル、リンの酸ハロゲン化物のエステル。
+#[test]
+fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
+    same("propane-1,2,3-triyl trinitrate", "[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]");
+    same("methylene dithiocyanate", "N#CSCSC#N");
+    same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
+    same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
+    same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
+}
+
+/// ホスホン酸・ホスフィン酸のアミド: ロカントのない置換基は P に付く。
+#[test]
+fn phosphonic_diamides_and_phosphinic_amides() {
+    same("phenylphosphonic diamide", "NP(N)(=O)c1ccccc1");
+    same("N,N'-dimethyl-P-phenylphosphonic diamide", "CNP(=O)(NC)c1ccccc1");
+    same("diphenylphosphinic amide", "NP(=O)(c1ccccc1)c1ccccc1");
+    same("ethyl N,P-dimethylphosphonamidate", "CCOP(C)(=O)NC");
+    same("N,N-bis(2-chloroethyl)phosphorodiamidic acid", "ClCCN(CCCl)P(N)(=O)O");
+}

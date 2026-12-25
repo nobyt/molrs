@@ -280,7 +280,7 @@ pub(crate) fn layout_acyclic(
 }
 
 /// E/Z の参照隣接 (CIP 最高位の可視隣接、結合相手を除く)。
-fn ez_reference(
+pub(crate) fn ez_reference(
     g: &MoleculeGraph,
     hidden: &[bool],
     ranks: &[usize],
