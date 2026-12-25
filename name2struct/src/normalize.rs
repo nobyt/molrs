@@ -2007,7 +2007,9 @@ fn case_fixes(mut n: Normalized) -> Normalized {
         // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
         // `2-(4-iodobenzylidene)(1,3)thiazolo(3,2-a)benzimidazole`: 置換基の括弧の後も (後ろが縮合の接頭語のときだけ)
         let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')');
-        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen) {
+        // 多重母体 `benzo[1,2-d:4,5-d']bis(1,3)dioxole`
+        let multi = [&b"]bis"[..], b"]tris"].iter().any(|w| b[..i].ends_with(w));
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen || multi) {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
@@ -3681,11 +3683,16 @@ fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
                 return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
             }
         }
-        if b[i - 1] == b'o' && b[i + 1] == b'[' {
+        // `cyclopenta-[1,2-c:3,4-c']dipyrazole` も
+        let cyclo = || t[..i].rfind("cyclo").is_some_and(|k| i - k > 8 && t[k..i].ends_with('a') && t[k..i].bytes().all(|c| c.is_ascii_lowercase()));
+        if b[i + 1] == b'[' && (b[i - 1] == b'o' || cyclo()) {
             let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
             let inner = &t[i + 2..c];
             let letters = inner.rsplit('-').next().unwrap_or("");
-            let desc = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase());
+            let desc = !letters.is_empty() && letters.split(',').all(|x| {
+                    let x = x.trim_end_matches('\'');
+                    x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase()
+                });
             if desc && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, b',' | b'-' | b'\'' | b':')) {
                 return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
             }
@@ -5076,6 +5083,10 @@ fn bracketed_ring_locants(n: Normalized) -> Normalized {
             continue;
         }
         if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") {
+            continue;
+        }
+        // 多重母体の基本成分 `benzo[1,2-d:4,5-d']bis([1,3]thiazole)`
+        if i > 0 && b[i - 1] == b'(' && ["]bis", "]tris", "]tetrakis"].iter().any(|w| t[..i - 1].ends_with(w)) {
             continue;
         }
         // 縮合の接頭語 `[1,2,4]triazolo[4,3-a]`: 語の後に縮合記述子が続く
