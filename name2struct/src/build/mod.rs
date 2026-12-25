@@ -3719,6 +3719,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         {
             continue;
         }
+        // `bis(4-methoxyphenyl)phenylmethyl` (DMT) は bis(4-methoxyphenyl)(phenyl)methyl (OPSIN と同じ): ロカントのない
+        // bis(...) は、位置の決まらない環の基には入れ子にしない
+        if ps[c - 1].mult >= 2 && ps[c - 1].mult_form == MultForm::Complex && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty()
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
+        {
+            continue;
+        }
         // `formylhydroxyamino` は formyl(hydroxy)amino (OPSIN と同じ): hydroxy には入れ子にしない
         if matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "hydroxy") && x.prefixes.is_empty()) {
             continue;

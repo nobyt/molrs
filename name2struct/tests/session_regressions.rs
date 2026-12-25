@@ -1831,3 +1831,11 @@ fn multiplied_ring_assemblies_with_cas_primes() {
     same("4',4'''-(phenylazanediyl)bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))",
         "OC(=O)c1cc(cc(c1)C(O)=O)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1cc(cc(c1)C(O)=O)C(O)=O");
 }
+
+#[test]
+fn dmt_group_and_mojibake_primes() {
+    // bis(4-methoxyphenyl)phenylmethyl (DMT) は 1 つの炭素に 3 つのアリール (OPSIN と同じ)
+    same("bis(4-methoxyphenyl)phenylmethanol", "OC(c1ccccc1)(c1ccc(OC)cc1)c1ccc(OC)cc1");
+    // PubChem の文字化け `a(2)` は '
+    same("6-Hydrazinyl-3,4a(2)-bipyridine", "NNc1ccc(cn1)-c1ccncc1");
+}
