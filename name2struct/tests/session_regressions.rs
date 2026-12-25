@@ -1945,3 +1945,12 @@ fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
     // `octadeca-3,6,9,12,15-pentaenoxy` (括弧の中) = -pentaenyloxy
     same("(octadeca-3,6,9,12,15-pentaenoxy)methanol", "OCOCCC=CCC=CCC=CCC=CCC=CCC");
 }
+
+#[test]
+fn stereo_skips_gem_dimethyl_and_mono_ester_words() {
+    // `(2R)` は butanamido の 2 (N-(propan-2-yl) の 2 は 2 つのメチルで立体中心にならない)
+    same("3-[(2R)-2-amino-N-(propan-2-yl)butanamido]propanoic acid", "CC[C@@H](N)C(=O)N(CCC(=O)O)C(C)C");
+    // 一酸のエステルの単純な基の語の前の記述子は酸のもの
+    same("(1R,2R)-ethyl 2-methylcyclopropanecarboxylate", "CCOC(=O)[C@@H]1C[C@H]1C");
+    same("(S)-sec-butyl acetate", "CC[C@H](C)OC(C)=O");
+}

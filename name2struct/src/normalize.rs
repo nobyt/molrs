@@ -7743,6 +7743,12 @@ fn ester_word_stereo(n: Normalized) -> Normalized {
                 let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
                 return ester_word_stereo(assemble(&n, &pieces));
             }
+            // `(1R,2R)-ethyl 2-aminocyclopentanecarboxylate`: 一酸のエステルの、立体中心のない単純な基の語の前の記述子も母体のもの
+            let achiral = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "isopropyl", "propan-2-yl", "tert-butyl", "isobutyl", "2-methylpropyl", "benzyl", "phenyl", "allyl", "prop-2-enyl", "prop-2-en-1-yl", "cyclohexyl", "cyclopropyl"];
+            if !multi && !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "rsez,'*".contains(ch)) && rest.split(' ').count() == 2 && achiral.contains(&w0.to_ascii_lowercase().as_str()) {
+                let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
+                return assemble(&n, &pieces);
+            }
         }
     }
     if !multi {
