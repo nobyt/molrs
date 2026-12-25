@@ -1857,3 +1857,10 @@ fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
     // PubChem (Lexichem) のスルファンの「エステル」: 飽和環の S に基と接頭語 (λ4)
     same("[1-(3,3-Dimethyl-2-oxobutyl)thiolan-1-yl] trifluoromethanesulfonate", "CC(C)(C)C(=O)CS1(CCCC1)OS(=O)(=O)C(F)(F)F");
 }
+
+#[test]
+fn hyphenated_carbamoylmethyl_amino_is_one_group() {
+    // 業者の `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形は CAS の N-アシル-N-メチル
+    same("3-(carbamoylmethyl-amino)pyrrolidine", "NC(=O)CNC1CCNC1");
+    same("3-(carbamoylmethylamino)pyrrolidine", "CN(C(N)=O)C1CCNC1");
+}

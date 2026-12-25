@@ -184,6 +184,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
     n = cas_abs_cis_trans(n);
@@ -676,6 +677,34 @@ fn double_paren_mult(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..i + 1));
         pieces.push(Piece::Src(i + 2..k));
         last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 業者の `3-(carbamoylmethyl-amino)`: ハイフンで切ったアシルメチルは 1 つの基 ((carbamoylmethyl)amino)。
+/// ハイフンのない `acetylmethylamino` は CAS の N-アシル-N-アルキル
+fn acylmethyl_hyphen_amino(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("methyl-amino") {
+        let head = &lo[..i];
+        let Some(acyl) = ["carbamoyl", "carboxy"].iter().find(|a| head.ends_with(*a)) else { continue };
+        // 基の頭: 括弧・ハイフン・空白・語頭の後
+        let start = head.rfind(['(', '[', '{', '-', ' ']).map_or(0, |k| k + 1);
+        if start >= i || i - start < acyl.len() || start < last {
+            continue;
+        }
+        pieces.push(Piece::Src(last..start));
+        pieces.push(Piece::Lit("(", start));
+        pieces.push(Piece::Src(start..i + "methyl".len()));
+        pieces.push(Piece::Lit(")", i + "methyl".len()));
+        last = i + "methyl-".len();
     }
     if pieces.is_empty() {
         return n;
