@@ -90,12 +90,15 @@ pub(super) struct Group {
     pub members: Vec<Work>,
 }
 
+/// 展開しないで残す `m:` を選ぶ関数。
+type Defer<'a> = dyn Fn(&Work, &Variable) -> bool + 'a;
+
 pub(super) struct Context<'a> {
     pub options: &'a ExpandOptions,
     pub groups: &'a [Group],
     pub logic: &'a [RLogic],
-    /// クエリを展開しているなら、照合のほうで扱えるので展開しなくてよい `m:` を選ぶ関数
-    pub query: Option<&'a dyn Fn(&Work, &Variable) -> bool>,
+    /// クエリを展開しているとき、照合のほうで扱える `m:` は展開しない
+    pub query: Option<&'a Defer<'a>>,
 }
 
 #[derive(Clone)]
