@@ -317,8 +317,8 @@ fn no_six_membered_ring() {
     check(&[
         ("c1c(Cl)n2c(n1)sc1CCCCCc12", "3-chloro-6,7,8,9-tetrahydro-5H-cyclohepta[d]imidazo[2,1-b][1,3]thiazole"),
         ("c1c(Cl)n2c(n1)sc1CCCCCCc12", "3-chloro-5,6,7,8,9,10-hexahydrocycloocta[d]imidazo[2,1-b][1,3]thiazole"),
-        // 3 環が 1 本の結合を共有する系は縮合環ではない
-        ("C1CC23CCCC2(C1)CCC3", "tricyclo[3.3.3.0^{1,5}]undecane"),
+        // 3 環が 1 本の結合を共有する系は、縮合環 + 橋 (P-25.4 の `4a,8a-ethanonaphthalene` と同じ)
+        ("C1CC23CCCC2(C1)CCC3", "2,3,5,6-tetrahydro-1H,4H-3a,6a-propanopentalene"),
     ]);
 }
 
