@@ -994,8 +994,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let (cnt, _) = word_count(rest[0].0);
         reduce_linked_attach(&mut yls[0].0, cnt);
         let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
-        let neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
-        if k >= 2 && cnt == k && neg.len() == 1 && matches!(rest[0].0, WordAst::Subst(_)) {
+        let mut neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
+        // `propane-1,2,3-triyl trinitrate`, `methylene dithiocyanate`: 1 価の無機の陰イオン
+        let ion = matches!(rest[0].0, WordAst::Ion { charge: None, .. }) && rest[0].1.atoms.iter().map(|a| i32::from(a.charge)).sum::<i32>() == -1 && !neg.is_empty();
+        if ion {
+            neg.truncate(1);
+        }
+        if k >= 2 && cnt == k && neg.len() == 1 && (ion || matches!(rest[0].0, WordAst::Subst(_))) {
             let (mut f, _) = yls.pop().unwrap_or_default();
             let (_, mut t) = rest.pop().unwrap_or_else(|| unreachable!());
             t.atoms[neg[0]].charge += 1;
@@ -1915,7 +1920,8 @@ fn label_key(l: &str) -> (u32, String) {
 fn default_order(f: &Frag) -> Vec<usize> {
     let mut lab: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
     // ' のない番号を先に (`nitrosoantipyrine` は 4 位。フェニルの 2' でなく)
-    lab.sort_by_key(|&i| (f.atoms[i].label.contains('\''), label_key(&f.atoms[i].label)));
+    // `phenylphosphonic diamide` は P に
+    lab.sort_by_key(|&i| (f.atoms[i].label != "P", f.atoms[i].label.contains('\''), label_key(&f.atoms[i].label)));
     lab.extend((0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].label.is_empty()));
     lab
 }
@@ -2625,7 +2631,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.atoms[0].lambda = Some(3);
             }
             // phosphinic acid など: P(=O)(OH) の P は 5 価
-            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || def.name == "hypophosphorous acid") && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
+            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || matches!(def.name, "hypophosphorous acid" | "phosphinic-amide")) && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
                 f.atoms[0].lambda = Some(5);
             }
             if let Some(h) = def.default_h {
@@ -3395,6 +3401,13 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         && s.prefixes.iter().all(|p| p.locants.is_empty() && p.mult == 1)
         && matches!(&s.prefixes[0].body, PrefixBody::Subst(x) if x.span.start > s.prefixes[0].span.start && x.span.end < s.prefixes[0].span.end)
         && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenyl")));
+    // `Chloromethyldimethylsilane` (PubChem) = (chloromethyl)dimethylsilane: 1 つのハロゲンの直後の 1 つの
+    // methyl は、後ろにまだ接頭語があれば入れ子 (`dichloromethylsilane`, `trichloromethylsilane` は兄弟)
+    let halo_methyl = s.prefixes.windows(3).any(|w| {
+        let g = |p: &PrefixAst, names: &[&str]| p.mult == 1 && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if names.contains(&g.names[0])));
+        let methyl = |p: &PrefixAst| p.mult == 1 && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(1)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]);
+        g(&w[0], &["chloro", "bromo", "iodo", "fluoro"]) && (g(&w[1], &["methyl"]) || methyl(&w[1])) && w[0].span.end == w[1].span.start
+    });
     let plain_first = matches!(s.parent.kind, ParentKind::Amine)
         || amino_bracket
         // `methylphenylcarbinol` = 1-phenylethanol: carbinol の前の基は全部その炭素に
@@ -3405,8 +3418,36 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         || matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "silyl")
             && s.prefixes.iter().map(|p| p.mult).sum::<u32>() == 3
             && s.prefixes.iter().all(|p| p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "methyl" | "ethyl"))))
+        // `methylphenylvinylsilane`, `methylvinylethoxysilane`, `diphenylvinylsilyloxy`: ケイ素の母体の括弧のない
+        // 炭化水素基・アルコキシ基は、原子価に収まれば全部ケイ素に (phenylvinyl を styryl にしない)。
+        // ハロゲンは除く (`chloromethyldimethylsilane` は (chloromethyl))
+        || {
+            let cap = match &s.parent.kind {
+                ParentKind::Ring(d) if d.name == "silane" => 4,
+                ParentKind::Group(g) if g.names[0] == "silyl" => 3,
+                _ => 0,
+            };
+            const SIMPLE: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl", "vinyl", "ethenyl", "allyl", "isopropyl", "isobutyl", "tert-butyl", "methoxy", "ethoxy", "propoxy", "butoxy", "isopropoxy", "phenoxy", "vinyloxy", "ethenyloxy", "allyloxy"];
+            let simple = |p: &PrefixAst| {
+                p.locants.is_empty()
+                    && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty()
+                        && (matches!(&x.parent.kind, ParentKind::Group(g) if SIMPLE.contains(&g.names[0]))
+                            || matches!(&x.parent.kind, ParentKind::Chain(_)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]))
+            };
+            cap > 0 && s.prefixes.len() >= 2 && s.prefixes.iter().all(simple) && s.prefixes.iter().map(|p| p.mult).sum::<u32>() <= cap
+                && s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "vinyl" | "ethenyl" | "allyl" | "phenyl" | "benzyl"))))
+                // `ethoxymethylsilane`, `butoxymethoxysilane` (PubChem) は alkoxyalkyl / alkoxyalkoxy の入れ子
+                && !s.prefixes.windows(2).any(|w| {
+                    let oxy = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0].ends_with("oxy")));
+                    let alkyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Chain(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "methyl" | "ethyl" | "propyl" | "butyl" | "isopropyl" | "isobutyl")));
+                    oxy(&w[0]) && w[0].mult == 1 && (alkyl(&w[1]) || oxy(&w[1]))
+                })
+        }
         || matches!(s.parent.kind, ParentKind::Ring(d) if mono_valence(d) == Some(s.prefixes.iter().map(|p| p.mult).sum::<u32>()))
-            && s.prefixes.iter().all(|p| p.locants.iter().all(|l| l.text == "1" || !l.text.starts_with(|c: char| c.is_ascii_digit())));
+            && s.prefixes.iter().all(|p| p.locants.iter().all(|l| l.text == "1" || !l.text.starts_with(|c: char| c.is_ascii_digit())))
+            // `Chloromethyldimethylsilane` (PubChem) = (chloromethyl)dimethylsilane: 1 つのハロゲンの直後の 1 つの
+            // methyl は、後ろにまだ接頭語があれば入れ子 (`dichloromethylsilane`, `trichloromethylsilane` は兄弟)
+            && !halo_methyl;
     // `(3,5-dimethylcyclohexyl)(ethyl)imino-λ6-sulfanone`, `(imino)methyl-λ6-sulfanone`: λ 標記の単核の母体で、
     // 書かれたままの読みで中心の原子価がちょうど埋まれば兄弟の並び
     // (O, N の陽イオン・陰イオン `oxidanium`, `azanide` は入れ子のまま)
@@ -3430,7 +3471,7 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let out_of_order = s.prefixes.windows(2).any(|w| {
         w[0].span.end == w[1].span.start && matches!((alpha_name(&w[0]), alpha_name(&w[1])), (Some(a), Some(b)) if a > b)
     });
-    if !plain_first && mono_lambda && !out_of_order {
+    if !plain_first && mono_lambda && !out_of_order && !halo_methyl {
         if let Ok(f) = build_subst_plain(s, ctx) {
             let center = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem != "C" && f.atoms[i].elem != "H");
             if center.is_some_and(|c| f.free_valence_strict(c) == 0) {

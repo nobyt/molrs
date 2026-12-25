@@ -2075,3 +2075,74 @@ fn multiplied_cation_suffixes_and_ring_oxides() {
     same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
     same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }
+
+#[test]
+fn two_bracketed_groups_before_amino_are_one_substituent() {
+    same("4-[2-hydroxyethyl](methyl)aminobenzaldehyde", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Benzaldehyde, 4-[2-hydroxyethyl](methyl)amino-", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Pyrrolidine-2,5-dione, 1-(4-trifluoromethoxyphenyl)-3-[2-(3,4-dimethoxyphenyl)ethyl](methyl)amino-", "CN(CCc1ccc(OC)c(OC)c1)C1CC(=O)N(c2ccc(OC(F)(F)F)cc2)C1=O");
+}
+
+#[test]
+fn silicon_unbracketed_simple_groups_and_chloromethyl() {
+    same("methylphenylvinylsilane", "C=C[SiH](C)c1ccccc1");
+    same("Silane, methylvinyl(isobutoxy)(methylvinylpropoxysilyloxy)-", "CCCO[Si](C)(C=C)O[Si](C)(C=C)OCC(C)C");
+    same("Tert-butylphenylsilane", "CC(C)(C)[SiH2]c1ccccc1");
+    same("ethoxymethylsilane", "CCOC[SiH3]");
+    same("Chloromethyldimethylsilane", "C[SiH](C)CCl");
+    same("dichloromethylsilane", "C[SiH](Cl)Cl");
+    same("trichloromethylsilane", "C[Si](Cl)(Cl)Cl");
+}
+
+#[test]
+fn missing_hyphen_after_yl_and_n_methyl_ring_sulfonamido() {
+    same("2-(N-methyl3-oxo-3,4-dihydro-2H-1,4-benzoxazine-6-sulfonamido)acetamide", "CN(CC(N)=O)S(=O)(=O)c1ccc2OCC(=O)Nc2c1");
+    same("Ethyl 4-(2-butylamino-2-thioxoethyl)-5-methyl2-furoate", "CCCCNC(=S)Cc1cc(C(=O)OCC)oc1C");
+    same("5-Bromo-4-phenyl3,4-dihydropyrimidine", "BrC1=CN=CNC1c1ccccc1");
+    same("Diethyl4-chlorobenzylphosphonate", "CCOP(=O)(Cc1ccc(Cl)cc1)OCC");
+    same("2-Methoxyphenyl3,4-dimethylbenzoate", "COc1ccccc1OC(=O)c1ccc(C)c(C)c1");
+}
+
+#[test]
+fn deuterium_on_yl_and_carboxylate_suffix_words() {
+    same("2-bromo-6-(3-bromo-1H-pyrazol-1-yl-4,5-d2)pyridine-3,4,5-d3", "Brc1nn(-c2nc(Br)c([2H])c([2H])c2[2H])c([2H])c1[2H]");
+    same("Tert-butyl 4-(5-bromopyridin-3-yl-2,4,6-d3)piperidine-1-carboxylate-2,2,3,3,4,5,5,6,6-d9", "[2H]c1nc([2H])c(C2([2H])C([2H])([2H])C([2H])([2H])N(C(=O)OC(C)(C)C)C([2H])([2H])C2([2H])[2H])c([2H])c1Br");
+    same("6-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridin-3,4,5-d3-2-amine", "[2H]c1c([2H])c(N2C([2H])([2H])C([2H])([2H])C([2H])([2H])C([2H])(C([2H])([2H])[2H])C2([2H])[2H])nc(N)c1[2H]");
+}
+
+#[test]
+fn unlocanted_deuterium_on_the_last_group_of_a_compound_prefix() {
+    same("4-(Aminomethyl-d2)pyrrolidin-2-one", "[2H]C([2H])(N)C1CNC(=O)C1");
+    same("4-(methoxymethyl-d2)pyridine", "[2H]C([2H])(OC)c1ccncc1");
+    same("ethyl-d5 acetate", "[2H]C([2H])([2H])C([2H])([2H])OC(C)=O");
+}
+
+/// `propane-1,2,3-triyl trinitrate`: 1 価の無機の陰イオンの乗法のエステル、リンの酸ハロゲン化物のエステル。
+#[test]
+fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
+    same("propane-1,2,3-triyl trinitrate", "[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]");
+    same("methylene dithiocyanate", "N#CSCSC#N");
+    same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
+    same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
+    same("dimethyl phenylphosphonite", "COP(OC)c1ccccc1");
+    same("ethyl diphenylphosphinite", "CCOP(c1ccccc1)c1ccccc1");
+    same("2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite", "CC(C)N(C(C)C)P(OCCC#N)OC");
+    same("2-cyanoethyl N,N,N',N'-tetra(propan-2-yl)phosphorodiamidite", "CC(C)N(C(C)C)P(OCCC#N)N(C(C)C)C(C)C");
+    same("2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite", "CC(C)N(C(C)C)P(Cl)OCCC#N");
+    same("diethyl phosphorochloridite", "CCOP(Cl)OCC");
+    same("diphenylphosphinous chloride", "ClP(c1ccccc1)c1ccccc1");
+    same("phenylphosphonous dichloride", "ClP(Cl)c1ccccc1");
+    same("hexamethylphosphorous triamide", "CN(C)P(N(C)C)N(C)C");
+    same("N,N-dimethyl-P,P-diphenylphosphinous amide", "CN(C)P(c1ccccc1)c1ccccc1");
+    same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
+}
+
+/// ホスホン酸・ホスフィン酸のアミド: ロカントのない置換基は P に付く。
+#[test]
+fn phosphonic_diamides_and_phosphinic_amides() {
+    same("phenylphosphonic diamide", "NP(N)(=O)c1ccccc1");
+    same("N,N'-dimethyl-P-phenylphosphonic diamide", "CNP(=O)(NC)c1ccccc1");
+    same("diphenylphosphinic amide", "NP(=O)(c1ccccc1)c1ccccc1");
+    same("ethyl N,P-dimethylphosphonamidate", "CCOP(C)(=O)NC");
+    same("N,N-bis(2-chloroethyl)phosphorodiamidic acid", "ClCCN(CCCl)P(N)(=O)O");
+}

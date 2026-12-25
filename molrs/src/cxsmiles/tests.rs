@@ -1,0 +1,942 @@
+use super::*;
+
+fn parse(s: &str) -> CxSmiles {
+    parse_cxsmiles(s).unwrap_or_else(|e| panic!("{s}: {e}"))
+}
+
+/// 書き出して読み戻すと同じ値になる。
+fn round_trip(s: &str) -> CxSmiles {
+    check(parse(s), s)
+}
+
+/// 仕様書にない書式を読み、書き出しは仕様どおりになる。
+fn lenient(s: &str) -> CxSmiles {
+    assert!(parse_cxsmiles(s).is_err(), "strict must reject {s}");
+    let cx = parse_cxsmiles_lenient(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+    check(cx, s)
+}
+
+fn check(cx: CxSmiles, s: &str) -> CxSmiles {
+    let text = cx.to_string();
+    assert_eq!(parse(&text), cx, "{s} -> {text}");
+    cx
+}
+
+/// 仕様書の例。文書の変換で崩れた SMILES (`br`, 消えた `*`) だけ直した。
+#[test]
+fn examples_of_the_specification() {
+    for s in [
+        "[Fe]", // 拡張部なし
+        "c12c3c4c5c1[Fe]23451234c5c1c2c3c45 |C:4.5,0.6,1.7,2.8,3.9,7.12,6.10,9.16,10.18,8.14|",
+        "CNC |atomprop:0.key1.value1:0.key2.value2:1.key3.value3|",
+        "CCCC* |$;;;;pseudo_p$|",
+        "*C(*)CC(*)CC(*)* |$;;Pol_p;;;Q_e;;;star_e;M_p$|",
+        "*C(*)CC(*)CC(*)* |$Q_e;;AH_p;;;X_p;;;QH_p;XH_p$|",
+        "CCC |LP:1,lp:0:1,2:2|",
+        "CO(C)[H]N1C=CC=C1 |c:5,7,H:3.2|",
+        "CCCC |Sg:gen:0,1,2:|",
+        "CCCC |Sg:n:0,1,2:3-6:eu|",
+        "*CC(*)C(*)N* |$star_e;;;star_e;;star_e;;star_e$,Sg:n:6,1,2,4::hh&#44;f:6,0,:4,2,|",
+        "C1=CC=CC=C1 |c:0,2,4,(-4.62,1.05,;-3.29,.28,;-3.29,-1.27,;-4.62,-2.04,;-5.95,-1.27,;-5.95,.28,),Sg:mon:0,5,4,3,2,1:::::(d,s,-7.03,2.12,-2.21,2.12,-2.21,-3.11,-7.03,-3.11,)|",
+        "CC(N)C=O |SgD:3,2,1,0:name:data:like:unit:t:(-1)|",
+        "CC(N)C=O |Sg:gen:0::,Sg:mon:1,2,4,0,3::,SgH:1:0|",
+        "C1CCCCC1 |SgD:0,1,2,3,4,5:f:34::::,Sg:mon:0,1,2,3,4,5::,SgH:1:0|",
+        "C.C |SgD:1::::::,SgD:0,1::::::,SgD:0::::::,SgD:0::::::,Sg:gen:0::,Sg:gen:1::,Sg:gen:1::,SgH:5:6,6:0,2:4.3|",
+        "C1O[*]CO[*]1 |$;;_R2;;;_R1$,RG:_R1={C},{N},_R2={C},{N}|",
+        "Cl[*](Br)I |$;_R1;;$,RG:_R1={*CCCC(C*)CC* |$_AP3;;;;;;_AP2;;;_AP1$|},{*CCCN(C*)CC* |$_AP3;;;;;;_AP2;;;_AP1$|},LO:1:0.2.3|",
+        "[*]C1CCCCC1[*] |$_R1;;;;;;;_R2$,RG:_R1={CCC},_R2={N},LOG={_R1:;;>0._R2:_R1;H;0,1}|",
+        "C[C@H](N*)C(*)=O |$;;;_AP1;;_AP2;$|",
+        "C[C@H](N)[C]=O |AP_1:2,AP_2:3|",
+        "CCCCC |rb:1:2,2:*,4:2|",
+        "CCCCCC |u:3,4,5|",
+        "[H][C@]12CCC[C@@]([H])(CC(C)C1)C2(S)Cl |r,TLB:13:11:2.4.3:7.10.8,THB:12:11:2.4.3:7.10.8,9:8:11:2.4.3|",
+    ] {
+        round_trip(s);
+    }
+}
+
+#[test]
+fn reactions() {
+    let cx = round_trip("CC.[Na+].[Cl-]>O.CO>C1CC1C.N |f:1.2,r:0,4,m:7:8,C:10.5,$;;;;;;;;;;R;$|");
+    let r = cx.reaction.clone().unwrap();
+    assert_eq!((r.reactants, r.agents, r.products), (0..4, 4..7, 7..12));
+    // 生成物の環閉じ (7-9) は反応全体の結合番号 4、メチルは 5
+    assert_eq!((cx.mol.bonds[4].a, cx.mol.bonds[4].b), (7, 9));
+    assert_eq!((cx.mol.bonds[5].a, cx.mol.bonds[5].b), (9, 10));
+    assert_eq!(cx.mol.neighbor_order[10], [5]);
+    assert_eq!(cx.to_graph().unwrap().parser_to_graph.len(), 12);
+    let cx = round_trip("C>>C");
+    assert_eq!(cx.reaction.unwrap().agents, 1..1);
+    for s in ["C>C", "C>>C>C", "C>>C |f:0.2|", "C>>C |r:2|"] {
+        assert!(parse_cxsmiles(s).is_err(), "{s}");
+    }
+}
+
+#[test]
+fn escaping_follows_the_specification() {
+    // 仕様書の「エスケープしない文字」の一覧
+    let plain = "azAZ09><\"!@#%()[]./\\?-+*^_~= ";
+    let mut cx = parse("C");
+    cx.ext.atom_labels = vec![format!("{plain},:")];
+    cx.ext.atom_values = vec!["$;|{}&'`α".into()];
+    cx.ext.sgroups = vec![Sgroup::Data(DataSgroup {
+        atoms: vec![0],
+        name: format!("{plain}$"),
+        data: ",;|{}:&'".into(),
+        ..Default::default()
+    })];
+    assert_eq!(
+        cx.to_string(),
+        format!(
+            "C |${plain},:$,$_AV:&#36;&#59;&#124;&#123;&#125;&#38;&#39;&#96;&#945;$,\
+             SgD:0:{plain}$:&#44;&#59;&#124;&#123;&#125;&#58;&#38;&#39;::::|"
+        )
+    );
+    assert_eq!(parse(&cx.to_string()), cx);
+}
+
+/// 拡張部つきの分子と、同じものを普通の SMILES で書いた分子の InChI が一致する。
+fn same_graph(cx: &str, plain: &str) {
+    let inchi = |g: &MoleculeGraph| crate::inchi::to_inchi(g).unwrap();
+    let want = crate::graph::build_molecule_graph(plain).unwrap();
+    assert_eq!(inchi(&parse(cx).to_graph().unwrap()), inchi(&want), "{cx}");
+}
+
+#[test]
+fn graph_applies_the_extension() {
+    // 水素結合・配位結合は原子価に数えない
+    same_graph("CO(C)[H]N1C=CC=C1 |c:5,7,H:3.2|", "COC.[H]N1C=CC=C1");
+    same_graph("CN(C)(C)B(F)(F)F |C:1.3|", "CN(C)C.FB(F)F");
+    // 波線は中心の立体を外す
+    same_graph("C[C@H](O)F |w:1.0|", "CC(O)F");
+    same_graph("C[C@H](O)F |wU:1.0|", "C[C@H](O)F");
+    // 環内二重結合: 10 員環の 5=6
+    same_graph("C1CCCCC=CCCC1 |t:5|", "C1CCCC/C=C/CCC1");
+    same_graph("C1CCCCC=CCCC1 |c:5|", "C1CCCC/C=C\\CCC1");
+    same_graph("C1CCCCC=CCCC1 |ctu:5|", "C1CCCCC=CCCC1");
+    // 置換基のある側と共役ジエン。a1, a4 は番号の小さい隣接原子
+    same_graph("C1CCCCC(F)=C(Cl)CCC1 |t:6|", "C1CCCC/C(F)=C(Cl)\\CCC1");
+    same_graph("C1CCCCC=CC=CCC1 |t:5,c:7|", "C1CCCC/C=C/C=C\\CC1");
+    same_graph("C1CCCCC=CC=CCC1 |c:5,t:7|", "C1CCCC/C=C\\C=C\\CC1");
+    // 小さい環では何も変わらない
+    same_graph("C1CC=CCC1 |c:2|", "C1CC=CCC1");
+    // 立体を書き分けられない組は黙って誤らない
+    assert!(parse("C1CCCC=CC=CC=CCC1 |t:4,8,ctu:6|").to_graph().is_err());
+}
+
+fn polymer(cx: &CxSmiles, i: usize) -> &PolymerSgroup {
+    match &cx.ext.sgroups[i] {
+        Sgroup::Polymer(g) => g,
+        g => panic!("{g:?}"),
+    }
+}
+
+#[test]
+fn plain_smiles_and_name() {
+    let cx = round_trip("CCO");
+    assert!(cx.ext.is_empty() && cx.name.is_none());
+    assert_eq!(cx.to_string(), "CCO");
+    assert_eq!(
+        round_trip("CCO ethyl alcohol").name.as_deref(),
+        Some("ethyl alcohol")
+    );
+    let cx = round_trip("CCO |$;;OH$| ethanol");
+    assert_eq!(cx.name.as_deref(), Some("ethanol"));
+    assert_eq!(cx.atom_label(2), Some("OH"));
+}
+
+#[test]
+fn labels() {
+    let cx = round_trip("*CC* |$_R1;;a&#59;b&#36;;_AP2$,$_AV:;v;;$|");
+    assert_eq!(cx.atom_label(2), Some("a;b$"));
+    assert_eq!(cx.ext.atom_values, ["", "v", "", ""]);
+    assert_eq!(LabelKind::of("_R1"), LabelKind::RGroup(1));
+    assert_eq!(LabelKind::of("_AP2"), LabelKind::AttachmentPoint(Some(2)));
+    assert_eq!(LabelKind::of("_AP"), LabelKind::AttachmentPoint(None));
+    assert_eq!(LabelKind::of("AH_p"), LabelKind::Pseudo("AH"));
+    assert_eq!(LabelKind::of("star_e"), LabelKind::Query("star"));
+    assert_eq!(LabelKind::of("R1"), LabelKind::Alias("R1"));
+    // 足りない分は空、余分は空なら許す
+    assert_eq!(lenient("*CC |$R1$|").ext.atom_labels, ["R1", "", ""]);
+    assert_eq!(lenient("*C |$R1;;$|").ext.atom_labels, ["R1", ""]);
+    // 非 ASCII と、もとからある "&#" を保つ
+    let mut cx = lenient("*C |$α;$|");
+    assert_eq!(cx.to_string(), "*C |$&#945;;$|");
+    cx.ext.atom_labels[1] = "&#65;".into();
+    assert_eq!(parse(&cx.to_string()), cx);
+}
+
+#[test]
+fn labels_follow_the_graph_order() {
+    // 素の [H] はグラフで隣の原子にマージされる
+    let cx = parse("[H]C(*)N |$;;R1;$|");
+    let g = cx.to_graph().unwrap();
+    let labels = cx.graph_labels(&g);
+    let i = labels.iter().position(|l| *l == Some("R1")).unwrap();
+    assert_eq!(g.atoms[i].symbol, "*");
+    assert_eq!(labels.iter().flatten().count(), 1);
+}
+
+#[test]
+fn coordinates() {
+    let cx = lenient("CCO |(1.5,;)|");
+    assert_eq!(cx.ext.coords[2], [0.0; 3]);
+    let cx = round_trip("CCO |(1.5,-.25,;,,;3,4,5)|");
+    assert_eq!(
+        cx.ext.coords,
+        [[1.5, -0.25, 0.0], [0.0; 3], [3.0, 4.0, 5.0]]
+    );
+}
+
+#[test]
+fn polymer_sgroups() {
+    // 末尾の ':' の有無と省略欄
+    for s in ["CCCC |Sg:n:1,2:3-6:eu|", "CCCC |Sg:n:1,2:3-6:eu:::|"] {
+        let g = round_trip(s);
+        let g = polymer(&g, 0);
+        assert_eq!((g.kind, &g.atoms[..]), (PolymerKind::Sru, &[1, 2][..]));
+        assert_eq!(
+            (g.subscript.as_str(), g.superscript.as_str()),
+            ("3-6", "eu")
+        );
+    }
+    // 仕様書の例 (梯子型: 交差結合の末尾に ',' が付く)
+    let cx = round_trip(
+        "*CC(*)C(*)N* |$star_e;;;star_e;;star_e;;star_e$,Sg:n:6,1,2,4::hh&#44;f:6,0,:4,2,|",
+    );
+    let g = polymer(&cx, 0);
+    assert_eq!(g.superscript, "hh,f");
+    assert_eq!(
+        (&g.head_bonds[..], &g.tail_bonds[..]),
+        (&[6, 0][..], &[4, 2][..])
+    );
+    let cx = round_trip("CC |Sg:mon:0,1:::::(d,s,-7,2.5,,2,,-3,-7,-3,;s,r,1,2,3,4,5,6,7,8)|");
+    let b = &polymer(&cx, 0).brackets;
+    assert_eq!(
+        (b.len(), b[0].double, b[0].style),
+        (2, true, BracketStyle::Square)
+    );
+    assert_eq!(
+        b[0].corners,
+        [[-7.0, 2.5], [0.0, 2.0], [0.0, -3.0], [-7.0, -3.0]]
+    );
+    assert!(polymer(&parse("CC |Sg:gen:::::|"), 0).atoms.is_empty());
+}
+
+#[test]
+fn polymer_sgroups_with_unescaped_commas_or_no_atoms() {
+    let g = |s: &str| {
+        let cx = lenient(s);
+        let g = polymer(&cx, 0);
+        (g.atoms.clone(), g.subscript.clone(), g.superscript.clone())
+    };
+    let ht = |atoms: &[usize], sub: &str| (atoms.to_vec(), sub.to_string(), "ht".to_string());
+    assert_eq!(g("CCC |Sg:n:0,1:1,2:ht|"), ht(&[0, 1], "1,2"));
+    assert_eq!(
+        g("CCC |Sg:n:0,1:m = 1, 2:ht:::,m:0:1|"),
+        ht(&[0, 1], "m = 1, 2")
+    );
+    assert_eq!(g("CCC |Sg:n:0:m,:ht:::,Sg:n:1:n:ht|"), ht(&[0], "m,"));
+    assert_eq!(g("CCC |Sg:n:0:n,m:ht|"), ht(&[0], "n,m"));
+    assert_eq!(g("CCC |Sg:n:n:ht:::|"), ht(&[], "n"));
+    assert_eq!(g("CCC |Sg:n:1-n:ht:::|"), ht(&[], "1-n"));
+    // 空の下付きの欄ごとの省略。`ht` は上付き、続きは交差結合
+    let cx = lenient("CCC |Sg:n:1:ht:0:1:,Sg:n:0:ht:1,m:0:1,,|");
+    let (a, b) = (polymer(&cx, 0), polymer(&cx, 1));
+    assert_eq!((a.subscript.as_str(), a.superscript.as_str()), ("", "ht"));
+    assert_eq!((&a.head_bonds[..], &a.tail_bonds[..]), (&[0][..], &[1][..]));
+    assert_eq!(
+        (b.superscript.as_str(), &b.head_bonds[..]),
+        ("ht", &[1][..])
+    );
+    // 下付きの直後が次の項目
+    let cx = round_trip("CCC |Sg:n:0:2,m:0:1.2,Sg:n:1:3,r,^1:2|");
+    assert_eq!(
+        (
+            polymer(&cx, 0).subscript.as_str(),
+            cx.ext.multicenters.len()
+        ),
+        ("2", 1)
+    );
+    assert_eq!(
+        (polymer(&cx, 1).subscript.as_str(), cx.ext.radicals.len()),
+        ("3", 1)
+    );
+}
+
+#[test]
+fn data_sgroups_and_hierarchy() {
+    let cx = round_trip(
+        "CC(N)C=O |SgD:3,2,1,0:name:a&#44;b:like:unit:t:(-1),Sg:mon:1,2,4,0,3::,SgH:1:0|",
+    );
+    let Sgroup::Data(d) = &cx.ext.sgroups[0] else {
+        panic!()
+    };
+    assert_eq!((d.data.as_str(), d.unit.as_str()), ("a,b", "unit"));
+    assert_eq!(d.coords.as_deref(), Some("-1"));
+    assert_eq!(cx.ext.sgroup_hierarchy, [(1, vec![0])]);
+    // SgH が先に来ても、SgD の原子欄がなくてもよい
+    round_trip("CC |SgH:0:1,Sg:n:0,1:x:ht,Sg:n:1:n:ht|");
+    let cx = lenient("CC |SgD:Text:m::::|");
+    assert!(matches!(&cx.ext.sgroups[0], Sgroup::Data(d) if d.name == "Text" && d.data == "m"));
+}
+
+#[test]
+fn index_features() {
+    let cx =
+        round_trip("CCC(C)C1CC1 |m:0:6.5.4,2:1.3,C:0.0,2.1,H:3.2,LP:1,lp:0:1,2:2,f:0,^1:0,3,^4:1|");
+    assert_eq!(cx.ext.multicenters.len(), 2);
+    assert_eq!(cx.ext.coordinate_bonds[1], AtomBond { atom: 2, bond: 1 });
+    assert_eq!(cx.ext.lone_pairs, [(0, 1), (2, 2)]);
+    assert_eq!(cx.ext.radicals[0].atoms, [0, 3]);
+    let cx = round_trip("CNC |atomProp:0.key1.v&#58;1:0.key2.a.b:1.key3.value3|");
+    assert_eq!(cx.ext.atom_props[0].value, "v:1");
+    assert_eq!(cx.ext.atom_props[1].value, "a.b");
+    let cx = round_trip("CC(C)CC(C)C |LN:1:1.5.0.2,4:1.2,LO:1:0.2.3|");
+    assert_eq!(cx.ext.link_nodes[0].outer, Some((0, 2)));
+    assert_eq!(cx.ext.link_nodes[1].outer, None);
+}
+
+#[test]
+fn stereo_features() {
+    let cx = round_trip("C[C@H](F)[C@H](Cl)[C@@H](O)N |r,a:1,o1:3,&2:5,wU:1.0,wD:3.2,w:5|");
+    assert_eq!(cx.ext.relative_stereo, Some(RelativeStereo::Molecule));
+    assert_eq!(cx.ext.stereo_groups[1].kind, StereoGroupKind::Or(1));
+    assert_eq!(cx.ext.stereo_groups[2].kind, StereoGroupKind::And(2));
+    assert_eq!(cx.ext.drawn_bonds[2].bond, None);
+}
+
+#[test]
+fn r_groups() {
+    let cx = round_trip("Cl*(Br)I |$;_R1;;$,RG:_R1={*CCCC(C*)CC* |$_AP3;;;;;;_AP2;;;_AP1$|},{N},_R2={C},LO:1:0.2.3|");
+    assert_eq!(cx.ext.r_groups.len(), 2);
+    assert_eq!(cx.ext.r_groups[0].members[0].atom_label(6), Some("_AP2"));
+    assert_eq!(cx.ext.r_groups[0].members[1].smiles, "N");
+    let cx = round_trip("*C* |$_R1;;_R2$,RG:_R1={CCC},_R2={N},LOG={_R1:;;>0._R2:_R1;H;0,1}|");
+    assert_eq!(cx.ext.r_logic[1].then, "_R1");
+    assert!(cx.ext.r_logic[1].rest_h);
+    assert_eq!(cx.ext.r_logic[1].range, "0,1");
+}
+
+#[test]
+fn parity_bicyclo_and_query_features() {
+    let cx = round_trip("CCCC |@:1,2,@@:0,TEB:3:1:2.0:1.2,0:1:2:3,rb:1:*,s:2:3,u:0,1,AP_3:2|");
+    assert_eq!(cx.ext.local_parities[1].atoms, [0]);
+    assert!(cx.ext.local_parities[1].even && !cx.ext.local_parities[0].even);
+    assert_eq!(cx.ext.bicyclo_stereo[0].bridges, [[2, 0], [1, 2]]);
+    assert_eq!(cx.ext.bicyclo_stereo[1].side, BicycloSide::EitherBridge);
+    assert_eq!(cx.ext.ring_bond_counts, [(1, QueryCount::AsDrawn)]);
+    assert_eq!(cx.ext.substitution_counts, [(2, QueryCount::Exactly(3))]);
+    assert_eq!(cx.ext.unsaturated_atoms, [0, 1]);
+    assert_eq!(cx.ext.legacy_attachment_points, [(3, vec![2])]);
+}
+
+#[test]
+fn errors() {
+    for s in [
+        "CC |$R1;$",         // 閉じの '|' なし
+        "CC |$R1;|",         // 閉じの '$' なし
+        "CC |$;;X$|",        // ラベルが原子数を超える
+        "CC |m:0:2|",        // 原子番号が範囲外
+        "CC |m:0|",          // 結合先なし
+        "CC |C:0.1|",        // 結合番号が範囲外
+        "CC |(1,2,;x,,)|",   // 数でない座標
+        "CC |(,,;,,;1,1,)|", // 座標が原子数を超える
+        "CC |SgH:0:1|",      // 存在しない Sgroup
+        "CC |^9:0|",         // ラジカル種別
+        "CC |c:0t:0|",       // 項目間の ',' なし
+        "CC |RG:_R1={C|",    // 閉じの '}' なし
+        "CC |foo|",          // 未知
+        "CC |foo:1|",
+        "CC ||",
+        "CC |$R1;$,|", // 空の項目
+        "CC |$R1;$,,m:0:1|",
+        "CC |Sg:zz:0:n:ht|", // 型
+        "CC |Sg:n:0:n:xx|",  // 接続様式
+        "CC |c:0|",          // 二重結合でない
+        "CCC |C:0.1|",       // 原子に付いていない結合
+        "CC |AP_4:0|",
+        "CC |s:0:x|",
+        "CC |m:99999999999999999999999:0|",
+    ] {
+        assert!(parse_cxsmiles(s).is_err(), "expected error for {s:?}");
+    }
+}
+
+#[test]
+fn lenient_accepts_known_breakage() {
+    let cx = lenient("*C |$R1;$,m:1:0");
+    assert_eq!(cx.ext.multicenters[0].endpoints, [0]);
+    lenient("*C |$R1;$,,,|");
+    let cx = parse_cxsmiles_lenient("CC |foo:1,2|").unwrap();
+    assert_eq!(cx.ext.unknown, ["foo:1,2"]);
+    let cx = lenient("C=CC=C |c:0t:2|");
+    assert_eq!(cx.ext.ring_double_bonds.len(), 2);
+    // 二重結合でない番号は捨てる
+    let cx = lenient("C=CC=C |c:0,1t:1|");
+    assert_eq!(cx.ext.ring_double_bonds.len(), 1);
+    assert_eq!(cx.ext.ring_double_bonds[0].bonds, [0]);
+    assert!(parse_cxsmiles_lenient("CC |m:0:2").is_err());
+}
+
+#[test]
+fn graph_reads_stereo_from_coordinates() {
+    // 平面図のくさび: O が手前、F と C が左右、H は奥
+    let xyz = "(-1,-.6,;,,;,1,;1,-.6,)";
+    let flat = |wedge: &str| format!("CC(O)F |{xyz},{wedge}|");
+    same_graph(&flat("wU:1.1"), "C[C@@H](O)F");
+    same_graph(&flat("wD:1.1"), "C[C@H](O)F");
+    // 座標が SMILES より優先される。くさびがなければ SMILES のまま
+    same_graph(&format!("C[C@H](O)F |{xyz},wU:1.1|"), "C[C@@H](O)F");
+    same_graph(&format!("C[C@H](O)F |{xyz}|"), "C[C@H](O)F");
+    // T 字形は曖昧なので SMILES のまま
+    let t = "(-1,,;,,;,1,;1,,)";
+    same_graph(&format!("CC(O)F |{t},wU:1.1|"), "CC(O)F");
+    same_graph(&format!("C[C@H](O)F |{t},wU:1.1|"), "C[C@H](O)F");
+    // 立体座標は @ の付いた中心を決め直す
+    let xyz = "(-1,-.6,-.3;,,;,1,.9;1,-.6,-.3)";
+    same_graph(&format!("C[C@H](O)F |{xyz}|"), "C[C@@H](O)F");
+    // 孤立電子対
+    let xyz = "(-1,-.6,;,,;,1,;1,-.6,)";
+    same_graph(&format!("CS(=O)F |{xyz},wU:1.1|"), "C[S@@](=O)F");
+    // 二重結合
+    let z = "(-1,1,;,,;1,,;2,1,)";
+    same_graph(&format!("C/C=C/C |{z}|"), "C/C=C\\C");
+    same_graph(&format!("CC=CC |{z}|"), "CC=CC");
+    same_graph("C/C=C/C |w:1.0|", "CC=CC");
+    // 隣の二重結合の立体は残る
+    same_graph("C/C=C/C(/Cl)=C/C |w:1.0|", "CC=C/C(Cl)=C/C");
+}
+
+#[test]
+fn cxsmarts() {
+    let q = |s: &str| {
+        let q = parse_cxsmarts(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(parse_cxsmarts(&q.to_string()).unwrap().ext, q.ext, "{s}");
+        q
+    };
+    let n = |s: &str, target: &str| {
+        let g = crate::graph::build_molecule_graph(target).unwrap();
+        q(s).matches(&g).unwrap().len()
+    };
+    let cx = q("[#6;R]!@[$(C=O),N]~* |$;;R1$,s:0:*,rb:0:2| query");
+    assert_eq!(
+        (cx.pattern.atoms.len(), cx.name.as_deref()),
+        (3, Some("query"))
+    );
+    // 水素を名指ししない限り明示 H には一致しない
+    assert_eq!(n("*~C", "CO"), 1);
+    assert_eq!(n("[H]C", "CO"), 3);
+    // 置換数・環結合数・不飽和
+    let t = "CC(C)c1ccc2ccccc2c1";
+    assert_eq!(
+        (n("C |s:0:1|", t), n("C |s:0:3|", t), n("CC |s:0:*|", t)),
+        (2, 1, 2)
+    );
+    assert_eq!((n("[#6] |rb:0:3|", t), n("[#6] |rb:0:0|", t)), (2, 3));
+    assert_eq!(
+        n("[#6]1[#6][#6][#6][#6][#6]1 |rb:0:*,1:*,2:*,3:*|", t),
+        2 * 2
+    );
+    assert_eq!(
+        (n("[#6] |u:0|", "CC=CC#N"), n("[#7] |u:0|", "CC=CC#N")),
+        (3, 1)
+    );
+    // MDL の上限値は「以上」
+    assert_eq!(n("* |rb:0:4|", "C1CC12CC2"), 1);
+    // 特殊原子
+    let t = "[Na]OC(F)Cl";
+    assert_eq!(
+        (n("* |$X_p$|", t), n("* |$M_p$|", t), n("* |$Q_e$|", t)),
+        (2, 1, 4)
+    );
+    assert_eq!(
+        (
+            n("*C |$XH_p;$|", t),
+            n("*C |$AH_p;$|", t),
+            n("*C |$star_e;$|", t)
+        ),
+        (3, 4, 3)
+    );
+    // 立体
+    assert_eq!(n("N[C@@H](C)C=O", "C[C@H](N)C(=O)O"), 1);
+    assert_eq!(n("N[C@H](C)C=O", "C[C@H](N)C(=O)O"), 0);
+    // 反応は分子とは照合できない
+    let cx = q("[C:1]=[O:2].[N:3]>>[C:1]-[N:3] |f:0.1|");
+    assert_eq!(cx.reaction.as_ref().unwrap().products, 3..5);
+    let g = crate::graph::build_molecule_graph("CC").unwrap();
+    assert!(cx.matches(&g).is_err());
+    assert!(q("[Fe]O |C:1.0|").matches(&g).is_err());
+    for s in ["C1>>C1", "C>C", "[C", "C |m:0:5|", "C-C |c:0|"] {
+        assert!(parse_cxsmarts(s).is_err(), "{s}");
+    }
+}
+
+fn hits(query: &str, target: &str) -> Vec<Vec<Option<usize>>> {
+    let q = parse_cxsmarts(query).unwrap_or_else(|e| panic!("{query}: {e}"));
+    let again = parse_cxsmarts(&q.to_string()).unwrap();
+    assert_eq!(again.to_string(), q.to_string());
+    let target = parse(target);
+    let found = match target.reaction {
+        None if q.ext.coordinate_bonds.is_empty() && q.ext.hydrogen_bonds.is_empty() => {
+            q.matches(&target.to_graph().unwrap())
+        }
+        _ => q.matches_cxsmiles(&target),
+    };
+    found.unwrap_or_else(|e| panic!("{query}: {e}"))
+}
+
+/// Daylight の SMARTS 理論マニュアル 4.6 節の表。
+#[test]
+fn reaction_queries() {
+    let mapped = "[CH3:7][CH3:8]>>[CH3:7][CH3:8]";
+    for (query, target, n) in [
+        ("C>>", "CC>>CN", 2),
+        (">C>", "CC>>CN", 0),
+        (">>C", "CC>>CN", 1),
+        ("C", "CC>>CN", 3),
+        ("C>>C", "CC>>CC", 4),
+        ("C>>C", mapped, 4),
+        ("[C:1]>>C", mapped, 4),
+        ("[C:1]>>[C:1]", "CC>>CC", 0),
+        ("[C:?1]>>[C:?1]", "CC>>CC", 4),
+        ("[C:1]>>[C:1]", mapped, 2),
+        ("[C:1]>>[C:2]", mapped, 4),
+        ("[C:1][C:1]>>[C:1]", "[CH3:7][CH3:7]>>[CH3:7][CH3:7]", 4),
+        ("[C:1][C:1]>>[C:1]", mapped, 4),
+        ("[C:1][C:1]>>[C:1]", "[CH3:7][CH3:7]>>[CH3:7][CH3:8]", 2),
+        // 試薬
+        (">[Pd]>", "CC>[Pd].O>CN", 1),
+        ("[Pd]>>", "CC>[Pd].O>CN", 0),
+    ] {
+        assert_eq!(hits(query, target).len(), n, "{query} / {target}");
+    }
+    // 分子内と分子間のエステル化
+    let (inter, intra) = ("CC(=O)O.OCC>>CC(=O)OCC.O", "OCCCC(=O)O>>O=C1CCCO1.O");
+    let yes = |q: &str, t: &str| !hits(q, t).is_empty();
+    let product = ">>C(=O)OCC.O";
+    for (q, a, b) in [
+        ("C(=O)O.OCC", true, true),
+        ("(C(=O)O).(OCC)", true, false),
+        ("(C(=O)O.OCC)", false, true),
+    ] {
+        let q = format!("{q}{product}");
+        assert_eq!((yes(&q, inter), yes(&q, intra)), (a, b), "{q}");
+    }
+}
+
+#[test]
+fn coordinate_bond_queries() {
+    let n = |q: &str, t: &str| hits(q, t).len();
+    // C: の原子は供与側
+    let t = "[Fe](OC)(NC)Cl |C:1.0,3.2|";
+    assert_eq!(n("[Fe]* |C:1.0|", t), 2);
+    assert_eq!(n("[Fe]O |C:1.0|", t), 1);
+    assert_eq!(n("[Fe]Cl |C:1.0|", t), 0);
+    assert_eq!(n("[Fe]O |C:0.0|", t), 0);
+    assert_eq!(n("[Fe](O)N |C:1.0,2.1|", t), 1);
+    // 普通の結合と配位結合は区別する
+    assert_eq!((n("[Fe]Cl", t), n("[Fe]O", t)), (1, 0));
+    // 水素結合
+    let t = "CO(C)[H]N1C=CC=C1 |H:3.2|";
+    assert_eq!((n("O[H][#7] |H:1.0|", t), n("O[H][#7] |H:1.1|", t)), (1, 0));
+    // 可変部分と一緒に使う
+    let t = "[Fe](OC)(NC)Cl |C:1.0,3.2|";
+    let q = "[Fe]* |$;_R1$,C:1.0,RG:_R1={O},{Cl}|";
+    assert_eq!((n(q, t), n(q, "[Fe](O)Cl")), (1, 0));
+    let q = "[Fe]* |$;_R1$,RG:_R1={*N |$_AP1;$|},{*Cl |$_AP1;$|}|";
+    assert_eq!(n(q, t), 1);
+    assert_eq!(n("[Fe]NCO |C:1.0,LN:2:1.2|", "[Fe]NCCO |C:1.0|"), 1);
+    // ハプト配位は候補の原子の集合まで同じでなければならない
+    let t = "[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|";
+    let q = |ends: &str| n(&format!("[Fe]*.C1=CC=CC1 |m:1:{ends},C:1.0|"), t);
+    assert_eq!((q("2.3.4.5"), q("2.3"), q("2.3.4.6")), (2, 0, 0));
+    assert_eq!(
+        n("[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|", "[Fe].C1=CC=CC1"),
+        0
+    );
+    // フェロセンの骨格 (飽和環で書いたもの) は自分自身に一致する
+    let t = "C12C3C4C5C1[Fe]23451234C5C1C2C3C45 |C:4.5,0.6,1.7,2.8,3.9,7.12,6.10,9.16,10.18,8.14|";
+    assert!(n(t, t) > 0);
+}
+
+#[test]
+fn spaces_inside_reactions() {
+    for s in [
+        "CBr.CO >> CC",
+        "CBr . CO>>CC",
+        "CBr.CO > [Pd] > CC |$A;;;;;;$| name",
+    ] {
+        assert!(
+            parse_cxsmiles(s).is_err() && parse_cxsmarts(s).is_err(),
+            "{s}"
+        );
+        let joined: String = s.split(" |").next().unwrap().split(' ').collect();
+        assert_eq!(parse_cxsmiles_lenient(s).unwrap().smiles, joined);
+        assert_eq!(parse_cxsmarts_lenient(s).unwrap().smarts, joined);
+    }
+    // 名前は骨格に含めない
+    for (s, name) in [
+        ("CC >5 mg", ">5 mg"),
+        ("CC>>CO a>b", "a>b"),
+        ("CC .x", ".x"),
+    ] {
+        assert_eq!(
+            parse_cxsmiles_lenient(s).unwrap().name.as_deref(),
+            Some(name)
+        );
+    }
+}
+
+#[test]
+fn variable_queries() {
+    let n = |q: &str, t: &str| hits(q, t).len();
+    // RG: のメンバーは SMARTS。`_Rn` は結合した原子を指す
+    let q = "c-* |$;_R1$,RG:_R1={[F,Cl]},{*-C(=O)[OH] |$_AP1;;;$|}|";
+    assert_eq!(n(q, "Fc1ccc(Cl)cc1Br"), 2);
+    assert_eq!(hits(q, "OC(=O)c1ccccc1"), [[Some(3), Some(1)]]);
+    assert_eq!(n(q, "COC(=O)c1ccccc1"), 0);
+    // メンバーの再帰 SMARTS は本体のものと混ざらない
+    let q = "[$(C=O)]-* |$;_R1$,RG:_R1={[$(NC)]},{[$(O[CX4]C)]}|";
+    assert_eq!(
+        (n(q, "CC(=O)NC"), n(q, "CC(=O)OCC"), n(q, "CC(=O)OC")),
+        (1, 1, 0)
+    );
+    // 2 つの基は別の原子に一致しなければならない
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F}|";
+    assert_eq!((n(q, "FCF"), n(q, "FCCl")), (2, 0));
+    // 2 価の基
+    let q = "[#6]*[#6] |$;_R1;$,RG:_R1={*OS* |$_AP1;;;_AP2$|},LO:1:2.0|";
+    assert_eq!(hits(q, "CSOCC"), [[Some(0), Some(2), Some(3)]]);
+    // LOG: 0 か 1 個。restH なら空いた位置は H だけ
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0,1}|";
+    assert_eq!((n(q, "CF"), n(q, "ClCF"), n(q, "C")), (2, 0, 1));
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F},LOG={_R1:;;1}|";
+    assert_eq!(n(q, "ClCF"), 2);
+    // m: 仮想原子は選ばれた候補を指す
+    let q = "[n]1ccccc1.*Cl |m:6:1.2|";
+    assert_eq!(n(q, "Clc1ccccn1"), 1);
+    assert_eq!(n(q, "Clc1ccncc1"), 0);
+    let m = &hits(q, "Clc1cccnc1")[0];
+    assert_eq!((m[6], m[7]), (Some(1), Some(0)));
+    // 置換基が多くても展開で膨らまない
+    let each = |k: usize| format!("{}:0.1.2.3.4.5", 7 + 2 * k);
+    let ends: Vec<String> = (0..6).map(each).collect();
+    let q = format!("c1ccccc1{} |m:{}|", ".F*".repeat(6), ends.join(","));
+    assert_eq!(n(&q, "Fc1c(F)c(F)c(F)c(F)c1F"), 12 * 720);
+    assert_eq!(n(&q, "Fc1c(F)c(F)c(F)c(F)c1Cl"), 0);
+    // 候補の条件が置換基で変わる場合
+    let q = "[C@H](F)(Cl)Br.*C |m:4:0|";
+    let (r, s) = ("[C@](C)(F)(Cl)Br", "[C@@](C)(F)(Cl)Br");
+    assert_eq!((n(q, r), n(q, s)), (0, 0)); // `H` の条件は残る
+    let q = "[C@](F)(Cl)Br.*C |m:4:0|";
+    assert_eq!((n(q, r), n(q, s)), (1, 0));
+    let q = "CC.*O |m:2:0.1,s:0:*|";
+    assert_eq!((n(q, "CCO"), n(q, "OCCO")), (2, 2));
+    // LN: と数字の Sg:n
+    let ln = "NCO |LN:1:1.3|";
+    let sg = "NCO |Sg:n:1:1-3:ht|";
+    for q in [ln, sg] {
+        let count = |t: &str| n(q, t);
+        assert_eq!((count("NCO"), count("NCCCO"), count("NCCCCO")), (1, 1, 0));
+    }
+    // 立体は `_Rn` の位置を挟んでも保たれる
+    let q = "F[C@H](*)Cl |$;;_R1;$,RG:_R1={Br},{I}|";
+    assert_eq!((n(q, "F[C@H](I)Cl"), n(q, "F[C@@H](I)Cl")), (1, 0));
+    let q = "F/C=C/* |$;;;_R1$,RG:_R1={Br}|";
+    assert_eq!(
+        (n(q, "F/C=C/Br"), n(q, "F/C=C\\Br"), n(q, "FC=CBr")),
+        (1, 0, 0)
+    );
+    let q = "F/C=*/Cl |$;;_R1;$,RG:_R1={C},{N}|";
+    assert_eq!((n(q, "F/C=C/Cl"), n(q, "F/C=C\\Cl")), (1, 0));
+    // 特殊原子のラベルや置換数はメンバーにも効く
+    let q = "C* |$;_R1$,RG:_R1={*N |$_AP1;$,s:1:1|}|";
+    assert_eq!((n(q, "CN"), n(q, "CNC")), (1, 0));
+}
+
+fn expand(s: &str, options: &ExpandOptions) -> Vec<CxSmiles> {
+    let cx = parse_cxsmiles(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+    let out = cx.expand(options).unwrap_or_else(|e| panic!("{s}: {e}"));
+    for x in &out {
+        round_trip(&x.to_string());
+    }
+    out
+}
+
+/// 展開結果が、並べた分子と (重複と順序を除いて) 一致する。
+fn expands_to(s: &str, want: &[&str]) {
+    let key = |g: &MoleculeGraph| match crate::inchi::to_inchi(g) {
+        Ok(s) => s,
+        Err(_) => crate::canon::to_canonical_smiles(g),
+    };
+    let set = |v: Vec<String>| v.into_iter().collect::<std::collections::BTreeSet<_>>();
+    let got = expand(s, &ExpandOptions::default());
+    let got = set(got.iter().map(|x| key(&x.to_graph().unwrap())).collect());
+    let plain = |w: &&str| key(&crate::graph::build_molecule_graph(w).unwrap());
+    assert_eq!(got, set(want.iter().map(plain).collect()), "{s}");
+}
+
+#[test]
+fn expand_r_groups() {
+    expands_to("OC* |$;;_R1$,RG:_R1={F},{Cl}|", &["OCF", "OCCl"]);
+    // 同じ R1 は別々に選ぶ
+    expands_to(
+        "*O* |$_R1;;_R1$,RG:_R1={C* |$;_AP1$|},{CC* |$;;_AP1$|}|",
+        &["COC", "CCOC", "CCOCC"],
+    );
+    // 2 価の基と結合点の順。LO: があればそれに従う
+    let two = "F*Cl |$;_R1;$,RG:_R1={*CO* |$_AP1;;;_AP2$|}";
+    expands_to(&format!("{two}|"), &["FCOCl"]);
+    expands_to(&format!("{two},LO:1:2.0|"), &["ClCOF"]);
+    // 入れ子の定義
+    expands_to(
+        "C* |$;_R1$,RG:_R1={*O* |$_AP1;;_R2$|},_R2={F},{Br}|",
+        &["COF", "COBr"],
+    );
+    // 立体: 中心がつながっても向きが保たれる
+    expands_to("F[C@H](*)Cl |$;;_R1;$,RG:_R1={Br}|", &["F[C@H](Br)Cl"]);
+    expands_to(
+        "C* |$;_R1$,RG:_R1={[C@@H](*)(F)Cl |$;_AP1;;$|}|",
+        &["[C@@H](C)(F)Cl"],
+    );
+    expands_to(
+        "F/C=C/* |$;;;_R1$,RG:_R1={*/C=C\\Cl |$_AP1;;;$|}|",
+        &["F/C=C/C=C\\Cl"],
+    );
+    // 二重結合の端そのものが置き換わる
+    expands_to(
+        "F/C=*/Cl |$;;_R1;$,RG:_R1={C},{N}|",
+        &["F/C=C/Cl", "F/C=N/Cl"],
+    );
+    expands_to(
+        "F/C=*/Cl |$;;_R1;$,RG:_R1={*CC* |$_AP1;;;_AP2$|}|",
+        &["FC=CCCl"],
+    );
+    // LOG: 1 か所か 2 か所を埋め、残りは H
+    expands_to(
+        "*CO* |$_R1;;;_R1$,RG:_R1={F},LOG={_R1:;H;>0}|",
+        &["FCO", "COF", "FCOF"],
+    );
+    // R1 があれば R2 も必要
+    expands_to(
+        "*CO* |$_R1;;;_R2$,RG:_R1={F},_R2={Cl},LOG={_R1:_R2;H;0,1._R2:;H;0,1}|",
+        &["CO", "COCl", "FCOCl"],
+    );
+    let options = ExpandOptions::default();
+    for s in [
+        "C*C |$;_R1;$,RG:_R1={*F |$_AP1;$|}|",    // 結合点が足りない
+        "C* |$;_R1$,RG:_R1={*O* |$_AP1;;_R1$|}|", // 自分自身を含む
+    ] {
+        assert!(parse(s).expand(&options).is_err(), "{s}");
+    }
+    // 配位結合の供与側が置き換わる
+    let out = expand("[Fe]* |$;_R1$,C:1.0,RG:_R1={O},{*N |$_AP1;$|}|", &options);
+    let text: Vec<String> = out.iter().map(|x| x.to_string()).collect();
+    assert_eq!(text, ["[Fe]O |C:1.0|", "[Fe]N |C:1.0|"]);
+    // 定義のない基は残る
+    let out = expand("C* |$;_R2$,RG:_R1={F}|", &options);
+    assert_eq!(out[0].ext.atom_labels, ["", "_R2"]);
+}
+
+#[test]
+fn expand_reactions() {
+    let options = ExpandOptions::default();
+    let texts =
+        |s: &str| -> Vec<String> { expand(s, &options).iter().map(|x| x.to_string()).collect() };
+    // 書き順によらない比較: 原子マップは同位体に置き換えて正準 SMILES に残す
+    let same = |got: Vec<String>, want: &[&str]| {
+        let key = |s: &str| -> Vec<Vec<String>> {
+            let side = |s: &str| {
+                let mut v: Vec<String> = s
+                    .split('.')
+                    .filter(|f| !f.is_empty())
+                    .map(|f| {
+                        let mut mol = crate::smiles::parse_smiles(f).unwrap();
+                        for a in &mut mol.atoms {
+                            a.isotope = a.atom_class.map(|c| c as _).or(a.isotope);
+                        }
+                        let cx = CxSmiles {
+                            smiles: String::new(),
+                            mol,
+                            reaction: None,
+                            ext: CxExtension::default(),
+                            name: None,
+                        };
+                        crate::canon::to_canonical_smiles(&cx.to_graph().unwrap())
+                    })
+                    .collect();
+                v.sort();
+                v
+            };
+            s.split(" |").next().unwrap().split('>').map(side).collect()
+        };
+        let got_keys: Vec<_> = got.iter().map(|s| key(s)).collect();
+        let want_keys: Vec<_> = want.iter().map(|s| key(s)).collect();
+        assert_eq!(got_keys, want_keys, "{got:?}");
+    };
+    let fails = |s: &str| parse_cxsmiles(s).unwrap().expand(&options).is_err();
+    // 左右の同じ `_R1` は同じ基、違うラベルは別々
+    same(
+        texts("*Br.*O>[Na]>*O* |$_R1;;_R2;;;_R1;;_R2$,RG:_R1={C},{N},_R2={F},{Cl}|"),
+        &[
+            "CBr.FO>[Na]>COF",
+            "CBr.ClO>[Na]>COCl",
+            "NBr.FO>[Na]>NOF",
+            "NBr.ClO>[Na]>NOCl",
+        ],
+    );
+    // メンバーの中の可変部分も左右でそろう。マップ番号は結合点の相手に移る
+    same(
+        texts("[*:1]Br>>[*:1]I |$_R1;;_R1;$,RG:_R1={*CO |$_AP1;;$,Sg:n:1:1-2:ht|}|"),
+        &["[CH2:1](O)Br>>[CH2:1](O)I", "[CH2:1](CO)Br>>[CH2:1](CO)I"],
+    );
+    // f: の番号は断片が減っても合わせ直す
+    let q = "C*.O.[Na+].[Cl-]>>N* |$;_R1;;;;;_R1$,f:2.3,RG:_R1={F}|";
+    same(texts(q), &["CF.O.[Na+].[Cl-]>>NF"]);
+    assert!(texts(q)[0].ends_with("|f:2.3|"));
+    let q = "*C.C1CC1.[Na+].[Cl-]>>O |m:0:2.3.4,f:2.3|";
+    assert_eq!(texts(q).len(), 3);
+    assert!(texts(q).iter().all(|x| x.ends_with("|f:1.2|")));
+    // m: は原子マップで対にする
+    let q = "[cH:1]1[cH:2]cccn1.*[F:9]>>[cH:2]1[cH:1]nccc1.*[F:9] |m:6:0.1,14:8.9|";
+    let out = texts(q);
+    assert_eq!(out.len(), 2, "{out:?}");
+    for x in &out {
+        let (left, right) = x.split_once(">>").unwrap();
+        let plain = |s: &str| {
+            let g = crate::graph::build_molecule_graph(s).unwrap();
+            crate::inchi::to_inchi(&g).unwrap()
+        };
+        assert_eq!(plain(left), plain(right), "{x}");
+    }
+    assert!(fails("c1ccccn1.*F>>c1ccccn1.*F |m:6:0.1,14:8.9|"));
+    // 2 個付くとき、番号を持つ元の置換基は両辺で同じ位置に入る
+    let q = "[cH:1]1[cH:2]cccn1.*[F:9]>>[cH:2]1[cH:1]nccc1.*[F:9] |m:6:0.1,14:8.9,Sg:n:7:2:ht,Sg:n:15:2:ht|";
+    let want = "[c:1]1([F:9])[c:2](F)cccn1>>[c:2]1(F)[c:1]([F:9])nccc1";
+    same(texts(q), &[want]);
+    // 回数も同じ
+    let q = "C[CH2:1]O>>C[CH2:1]N |Sg:n:1:1-2:ht:::,Sg:n:4:1-2:ht:::|";
+    // (増えた単位はマップ番号を持たない)
+    same(
+        texts(q),
+        &["C[CH2:1]O>>C[CH2:1]N", "C[CH2:1]CO>>C[CH2:1]CN"],
+    );
+    assert!(fails("CCO>>CCN |Sg:n:1:1-2:ht:::,Sg:n:4:1-2:ht:::|"));
+    assert_eq!(texts("C[CH2:1]O>>C[CH2:1]N |LN:1:1.3,4:1.3|").len(), 3);
+    assert_eq!(texts("CCO>>CCN |LN:1:1.3|").len(), 3);
+    // LOG: どの辺でも H になるか、どの辺でも埋まる
+    let q = "C*>>N* |$;_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0-1}|";
+    assert_eq!(texts(q), ["CF>>NF", "C>>N"]);
+    assert!(fails(
+        "*C*>>N* |$_R1;;_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0-1}|"
+    ));
+}
+
+#[test]
+fn expand_positions() {
+    // 置換できる位置だけに付く
+    expands_to(
+        "CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|",
+        &[
+            "CC1=C(Cl)N=CC=C1",
+            "CC1=CN=C(Cl)C=C1",
+            "CC1=CN=CC(Cl)=C1",
+            "CC1=CN=CC=C1Cl",
+        ],
+    );
+    expands_to(
+        "c1cc[nH]c1.*F |m:5:0.1.2.3.4|",
+        &["c1cc[nH]c1F", "c1c(F)c[nH]c1", "c1ccn(F)c1"],
+    );
+    // 置換基の数
+    expands_to(
+        "C1=CC=CC=C1.*F |m:6:0.1.2.3.4.5,Sg:n:7:0-2:ht|",
+        &[
+            "c1ccccc1",
+            "Fc1ccccc1",
+            "Fc1ccccc1F",
+            "Fc1cccc(F)c1",
+            "Fc1ccc(F)cc1",
+        ],
+    );
+    // キラル中心の H を置き換えても向きが保たれる
+    expands_to("F[C@H](Cl)Br.*C |m:4:1|", &["F[C@](C)(Cl)Br"]);
+    // 何の原子か分からない環原子にも付く
+    expands_to("*1CC1.*F |m:3:0|", &["F*1CC1"]);
+    // 両端とも可変の架橋は、環の 2 つの原子を結ぶ
+    expands_to("C1CCC1.** |m:4:0.1.2.3,5:0.1.2.3|", &["C12CC1C2"]);
+    // 配位結合の m: は残る
+    let out = expand(
+        "[Fe]*.C1=CC=CC1 |m:1:2.3.4.5.6,C:1.0|",
+        &ExpandOptions::default(),
+    );
+    assert_eq!((out.len(), out[0].ext.multicenters.len()), (1, 1));
+    assert!(parse("CC(C)(C)C.*F |m:5:1|")
+        .expand(&ExpandOptions::default())
+        .is_err());
+}
+
+#[test]
+fn expand_repeats() {
+    expands_to("CCO |Sg:n:1:0-2:ht|", &["CO", "CCO", "CCCO"]);
+    expands_to("NCOF |Sg:n:1,2:1&#44;3:ht|", &["NCOF", "NCOCOCOF"]);
+    expands_to("NCOF |Sg:n:1,2:3:hh|", &["NCOOCCOF"]);
+    // 枝と環を含む単位、立体
+    expands_to(
+        "CN[C@@H](C)C(=O)O |Sg:n:1,2,3,4,5:2:ht|",
+        &["CN[C@@H](C)C(=O)N[C@@H](C)C(=O)O"],
+    );
+    expands_to("FC(C)(Br)Cl |Sg:n:1,2,3:2:ht|", &["FC(C)(Br)C(C)(Br)Cl"]);
+    expands_to(
+        "F[C@](C)(Br)Cl |Sg:n:1,2,3:3:ht|",
+        &["F[C@](C)(Br)[C@](C)(Br)[C@](C)(Br)Cl"],
+    );
+    expands_to("F/C=C/Cl |Sg:n:1,2:2:ht|", &["F/C=C/C=C/Cl"]);
+    // 入れ子
+    expands_to("FCOCl |Sg:n:1:2:ht,Sg:n:1,2:2:ht|", &["FCCOCCOCl"]);
+    // リンクノード (枝ごと)
+    expands_to(
+        "CCOC(F)CC |LN:3:1.3.2.5|",
+        &["CCOC(F)CC", "CCOC(F)C(F)CC", "CCOC(F)C(F)C(F)CC"],
+    );
+    expands_to("C1CCO1 |LN:1:1.2|", &["C1CCO1", "C1CCCO1"]);
+    // 記号の回数は値を渡したときだけ展開し、同じ記号には同じ値が入る
+    let s = "FCOCCl |Sg:n:1:n:ht,Sg:n:3:n:ht|";
+    let out = expand(s, &ExpandOptions::default());
+    assert_eq!((out.len(), out[0].ext.sgroups.len()), (1, 2));
+    let counts = [("n".to_string(), vec![1, 2])].into();
+    let options = ExpandOptions {
+        counts,
+        ..Default::default()
+    };
+    let sizes: Vec<usize> = expand(s, &options)
+        .iter()
+        .map(|x| x.mol.atoms.len())
+        .collect();
+    assert_eq!(sizes, [5, 7]);
+    let options = ExpandOptions {
+        max_results: 3,
+        ..Default::default()
+    };
+    assert!(parse("CCO |Sg:n:1:1-9:ht|").expand(&options).is_err());
+}
+
+#[test]
+fn expand_stereo_groups() {
+    let s = "C[C@H](F)[C@H](Cl)[C@@H](O)N |a:1,o1:3,&2:5|";
+    let out = expand(s, &ExpandOptions::default());
+    assert_eq!((out.len(), out[0].ext.stereo_groups.len()), (1, 3));
+    let options = ExpandOptions {
+        stereo: true,
+        ..Default::default()
+    };
+    let out = expand(s, &options);
+    let inchi = |x: &CxSmiles| crate::inchi::to_inchi(&x.to_graph().unwrap()).unwrap();
+    let distinct: std::collections::HashSet<String> = out.iter().map(inchi).collect();
+    assert_eq!((out.len(), distinct.len()), (4, 4));
+    // 1 つの基の中心はまとめて反転する
+    let out = expand("C[C@H](F)[C@H](Cl)O |&1:1,3|", &options);
+    assert_eq!(out.len(), 2);
+    same_graph(&out[1].to_string(), "C[C@@H](F)[C@@H](Cl)O");
+}
