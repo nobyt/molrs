@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40.62pt" height="37.30pt" viewBox="0 0 40.62 37.30">
-  <line x1="31.02" y1="32.26" x2="35.58" y2="18.96" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="35.58" y1="18.96" x2="22.91" y2="15.64" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="22.91" y1="15.64" x2="20.53" y2="16.26" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="17.66" y1="17.01" x2="13.35" y2="18.13" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="13.35" y1="18.13" x2="5.04" y2="32.26" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="5.04" y1="32.26" x2="18.13" y2="28.93" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="18.13" y1="28.93" x2="20.00" y2="5.04" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="18.13" y1="28.93" x2="31.02" y2="32.26" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="20.00" y1="5.04" x2="22.91" y2="15.64" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="43.25pt" height="37.69pt" viewBox="0 0 43.25 37.69">
+  <line x1="32.70" y1="32.65" x2="38.21" y2="19.35" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="38.21" y1="19.35" x2="24.73" y2="14.29" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="24.73" y1="14.29" x2="21.36" y2="15.52" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="18.47" y1="16.57" x2="11.20" y2="19.22" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="11.20" y1="19.22" x2="5.04" y2="32.23" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="5.04" y1="32.23" x2="18.93" y2="28.43" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="18.93" y1="28.43" x2="20.80" y2="5.04" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="18.93" y1="28.43" x2="32.70" y2="32.65" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="20.80" y1="5.04" x2="24.73" y2="14.29" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
 </svg>

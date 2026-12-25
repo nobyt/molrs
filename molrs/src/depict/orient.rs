@@ -17,7 +17,7 @@ use super::label::atom_marks;
 use super::point2::Point2;
 
 /// 環外の結合が 30° 刻みにあることの重み。
-const ON_GRID: f64 = 1.0;
+const ON_GRID: f64 = 2.0;
 
 struct Features {
     /// 可視の結合と、環の結合か
@@ -263,8 +263,8 @@ impl Features {
                 s -= 1.5;
             }
         }
-        // 横長
-        s + half.x / (half.x + half.y)
+        // 横長。大きい分子ほど、置換基より主鎖の向きを優先する
+        s + (1.0 + 0.1 * frag.len() as f64) * half.x / (half.x + half.y)
     }
 }
 
