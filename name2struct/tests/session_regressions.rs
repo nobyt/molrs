@@ -2136,3 +2136,12 @@ fn phosphonic_diamides_and_phosphinic_amides() {
     same("ethyl N,P-dimethylphosphonamidate", "CCOP(C)(=O)NC");
     same("N,N-bis(2-chloroethyl)phosphorodiamidic acid", "ClCCN(CCCl)P(N)(=O)O");
 }
+
+#[test]
+fn cas_multiplicative_ammonium_with_open_bis() {
+    same("Ammonium, tetramethylenebis(triethyl-, dibromide", "CC[N+](CC)(CC)CCCC[N+](CC)(CC)CC.[Br-].[Br-]");
+    same("Ammonium, oxalylbis(iminoethylene)bis(trimethyl-, diiodide", "C[N+](C)(C)CCNC(=O)C(=O)NCC[N+](C)(C)C.[I-].[I-]");
+    same("Ammonium, 4,4'-biphenylylenebis(triethyl-, diiodide", "CC[N+](CC)(CC)c1ccc(-c2ccc([N+](CC)(CC)CC)cc2)cc1.[I-].[I-]");
+    same("Ammonium, tetramethylenebis(1-methyl-3-(2,2,6-trimethylcyclohexyl)propyl)bis(dimethyl-, dichloride", "CC1CCCC(C)(C)C1CCC(C)[N+](C)(C)CCCC[N+](C)(C)C(C)CCC1C(C)CCCC1(C)C.[Cl-].[Cl-]");
+    same("biphenylene", "c1ccc2c(c1)-c1ccccc1-2");
+}

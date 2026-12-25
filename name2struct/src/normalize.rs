@@ -187,6 +187,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_hyphen_comma_space(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
+    n = cas_onium_bis(n);
+    n = biphenylylene(n);
     n = picene_double_6a(n);
     n = cardiolipin(n);
     n = polyene_enoxy(n);
@@ -1004,6 +1006,96 @@ fn yl_locant_hyphen(n: Normalized) -> Normalized {
     if hits.is_empty() {
         return n;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の乗法の陽イオン `Ammonium, hexamethylenebis(trimethyl-, dibromide` (括弧は閉じない) →
+/// `hexamethylenebis(trimethylammonium) dibromide`
+fn cas_onium_bis(n: Normalized) -> Normalized {
+    // (Pyridinium, Phosphonium などは別の経路で読める)
+    const HEADS: &[&str] = &["Ammonium"];
+    let t = n.text.clone();
+    let Some(head) = HEADS.iter().find(|h| t.starts_with(&format!("{h}, "))) else { return n };
+    let body_st = head.len() + 2;
+    // 本体は次の深さ 0 の `, ` まで。ただし `bis(` の括弧は閉じないので、深さは `bis(` を数えずに測る
+    let rest = &t[body_st..];
+    let Some(k) = rest.find("-, ") else { return n };
+    let body = &rest[..k + 1];
+    // 閉じていない最後の `bis(` / `tris(`
+    let b = body.as_bytes();
+    let mut stack: Vec<usize> = Vec::new();
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => stack.push(i),
+            b')' | b']' | b'}' => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    if stack.len() != 1 {
+        return n;
+    }
+    let open = stack[0];
+    if !(body[..open].ends_with("bis") || body[..open].ends_with("tris")) {
+        return n;
+    }
+    let close = match b[open] {
+        b'[' => ']',
+        b'{' => '}',
+        _ => ')',
+    };
+    let tail = format!("{}{close} ", head.to_ascii_lowercase());
+    // `oxalylbis(iminoethylene)bis(trimethyl-`: 括弧のない複合の連結基は括弧に入れる
+    let mult_len = if body[..open].ends_with("tris") { 4 } else { 3 };
+    let linker = &body[..open - mult_len];
+    let wrap = linker.contains("bis(") && !(linker.starts_with(['(', '[']) && matching_close(linker) == Some(linker.len() - 1));
+    let link_end = body_st + open - mult_len;
+    // `hexamethylenebis(1-methyl-3-(...)propyl)bis(dimethyl-`: 連結基の bis(...) の中が 1 価の基 (yl) なら、
+    // それは各 N の置換基: `hexamethylenebis[(1-methyl-3-(...)propyl)dimethylammonium]`
+    if wrap && linker.ends_with("yl)") {
+        if let Some(bo) = linker.rfind("bis(").filter(|&p| matching_close(&linker[p + 3..]).map(|q| q + p + 3) == Some(linker.len() - 1)) {
+            let x_st = body_st + bo + 4;
+            let x_end = body_st + linker.len() - 1;
+            let tail2 = format!("{}] ", head.to_ascii_lowercase());
+            let pieces = [Piece::Src(body_st..x_st - 1), Piece::Lit("[(", x_st - 1), Piece::Src(x_st..x_end), Piece::Lit(")", x_end), Piece::Src(body_st + open + 1..body_st + k), Piece::Lit(&tail2, body_st + k), Piece::Src(body_st + k + 3..t.len())];
+            return assemble(&n, &pieces);
+        }
+    }
+    let pieces: Vec<Piece> = if wrap {
+        vec![Piece::Lit("(", body_st), Piece::Src(body_st..link_end), Piece::Lit(")", link_end), Piece::Src(link_end..body_st + k), Piece::Lit(&tail, body_st + k), Piece::Src(body_st + k + 3..t.len())]
+    } else {
+        vec![Piece::Src(body_st..body_st + k), Piece::Lit(&tail, body_st + k), Piece::Src(body_st + k + 3..t.len())]
+    };
+    assemble(&n, &pieces)
+}
+
+/// CAS `4,4'-biphenylylene`, `4,4'-biphenylene` (プライムのあるロカント) = biphenyl-4,4'-diyl
+/// (プライムのない `biphenylene` は環の名前)
+fn biphenylylene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits = Vec::new();
+    for word in ["biphenylylene", "biphenylene"] {
+        for (i, _) in t.match_indices(word) {
+            if !t[..i].ends_with("'-") {
+                continue;
+            }
+            let lst = t[..i - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |k| k + 1);
+            let locs = &t[lst..i - 1];
+            if locs.split(',').count() != 2 || !locs.contains('\'') || hits.iter().any(|h: &(usize, usize, String)| h.0 <= lst && lst < h.1) {
+                continue;
+            }
+            // `biphenylylene` の中の `biphenylene` を二重に数えない
+            if word == "biphenylene" && t[..i + word.len()].ends_with("biphenylylene") {
+                continue;
+            }
+            hits.push((lst, i + word.len(), format!("biphenyl-{locs}-diyl")));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }
 
