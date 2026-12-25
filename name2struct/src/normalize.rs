@@ -1807,7 +1807,9 @@ fn case_fixes(mut n: Normalized) -> Normalized {
         // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
         // `2-(4-iodobenzylidene)(1,3)thiazolo(3,2-a)benzimidazole`: 置換基の括弧の後も (後ろが縮合の接頭語のときだけ)
         let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')');
-        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen) {
+        // 多重母体 `benzo[1,2-d:4,5-d']bis(1,3)dioxole`
+        let multi = [&b"]bis"[..], b"]tris"].iter().any(|w| b[..i].ends_with(w));
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen || multi) {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
@@ -3479,7 +3481,9 @@ fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
                 return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
             }
         }
-        if b[i - 1] == b'o' && b[i + 1] == b'[' {
+        // `cyclopenta-[1,2-c:3,4-c']dipyrazole` も
+        let cyclo = || t[..i].rfind("cyclo").is_some_and(|k| i - k > 8 && t[k..i].ends_with('a') && t[k..i].bytes().all(|c| c.is_ascii_lowercase()));
+        if b[i + 1] == b'[' && (b[i - 1] == b'o' || cyclo()) {
             let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
             let inner = &t[i + 2..c];
             let letters = inner.rsplit('-').next().unwrap_or("");

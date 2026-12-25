@@ -1903,7 +1903,8 @@ fn multiparent_fused_names() {
     same("4H-cyclopenta[2,1-b:3,4-b']dithiophene", "C1c2ccsc2c2sccc12");
     same("benzo[1,2-b:3,4-b':5,6-b'']trithiophene", "c1cc2c(s1)c1ccsc1c1ccsc21");
     same("benzo[1,2:4,5]di[7]annulene", "C1=CC2=CC3=CC=CC=CC3=CC2=CC=C1");
-    for n in ["bis([1,3]thiazole)", "bis[1,3]thiazole", "bisthiazole"] {
+    same("4H-cyclopenta-[2,1-b:3,4-b']dithiophene", "C1c2ccsc2c2sccc12");
+    for n in ["bis([1,3]thiazole)", "bis[1,3]thiazole", "bis(1,3)thiazole", "bisthiazole"] {
         same(&format!("benzo[1,2-d:5,4-d']{n}"), "c1nc2cc3ncsc3cc2s1");
     }
     // プライムは文字ごと
