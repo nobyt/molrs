@@ -170,9 +170,17 @@ pub fn alpha_key(t: &str) -> String {
     out
 }
 
+thread_local! {
+    /// [`tie_key`] を使うか。明示の書き方 (`Options::full`) では位置の順にして、別の番号付けも試す。
+    pub static TIES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
 /// 文字の同じ接頭語を並べる鍵 (P-14.5.2, P-14.5.3): 中のロカントの小さいもの、
 /// 次に立体の記述子 (R, r, Z が先)。`6-(1-chloroethyl)-5-(2-chloroethyl)-`。
 fn tie_key(t: &str) -> (Vec<(bool, u32, usize)>, Vec<u8>) {
+    if !TIES.get() {
+        return (Vec::new(), Vec::new());
+    }
     let b: Vec<char> = t.replace("lambda", "").chars().collect();
     let (mut locs, mut st) = (Vec::new(), Vec::new());
     let mut i = 0;

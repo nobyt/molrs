@@ -702,6 +702,7 @@ fn multiplied_hetero_parents_and_siloxanes() {
         ("C[Si](C)(C)O[Si](C)(C)C", "hexamethyldisiloxane"),
         ("C[Si](O[Si](C)(C)C)(O[Si](C)(C)C)O[Si](C)(C)C", "1,1,1,3,5,5,5-heptamethyl-3-[(trimethylsilyl)oxy]trisiloxane"),
         ("C[Si](C)(O)O[Si](C)(C)O", "1,1,3,3-tetramethyldisiloxane-1,3-diol"),
+        ("C[Si](C)(C)O[Si](C)(C)CC[Si](O)(O)O", "(2-{dimethyl[(trimethylsilyl)oxy]silyl}ethyl)silanetriol"),
         ("CCC(C)c1ccc(cc1)CC(C)CC", "1-(butan-2-yl)-4-(2-methylbutyl)benzene"),
         ("ClCCc1cc2cc[nH]c2cc1C(C)Cl", "6-(1-chloroethyl)-5-(2-chloroethyl)-1H-indole"),
         ("CC(C)CCNc1ccc(cc1)CC(C)CC", "4-(2-methylbutyl)-N-(3-methylbutyl)aniline"),

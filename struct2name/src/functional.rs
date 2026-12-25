@@ -820,15 +820,19 @@ impl Namer<'_> {
                 return None;
             }
         }
-        if a != *all.iter().find(|&&b| !next(b).is_empty())? {
-            return Some(vec![]);
-        }
         let oh = |p: &[usize]| -> Vec<(usize, usize)> {
             let lone = |o: usize| m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1 && m.atoms[o].q == 0 && m.atoms[o].iso.is_none();
             p.iter().step_by(2).enumerate().flat_map(|(i, &x)| m.adj[x].iter().filter(|y| lone(y.0)).map(move |y| (2 * i + 1, y.0))).collect()
         };
         // 主特性基の多いもの、長いもの、置換基の多いもの、番号の小さいもの
         let top = paths.iter().map(|p| (oh(p).len(), p.len())).max()?;
+        // `…silanetriol` のほうが主特性基が多い
+        if top.1 < 3 {
+            return None;
+        }
+        if a != *all.iter().find(|&&b| !next(b).is_empty())? {
+            return Some(vec![]);
+        }
         let mut best = None;
         for p in paths.iter().filter(|p| (oh(p).len(), p.len()) == top) {
             let k = p.len() / 2 + 1;
