@@ -727,7 +727,6 @@ fn expand_r_groups() {
     for s in [
         "C*C |$;_R1;$,RG:_R1={*F |$_AP1;$|}|",    // 結合点が足りない
         "C* |$;_R1$,RG:_R1={*O* |$_AP1;;_R1$|}|", // 自分自身を含む
-        "C>>C",
     ] {
         assert!(parse(s).expand(&options).is_err(), "{s}");
     }
@@ -738,6 +737,100 @@ fn expand_r_groups() {
     // 定義のない基は残る
     let out = expand("C* |$;_R2$,RG:_R1={F}|", &options);
     assert_eq!(out[0].ext.atom_labels, ["", "_R2"]);
+}
+
+#[test]
+fn expand_reactions() {
+    let options = ExpandOptions::default();
+    let texts =
+        |s: &str| -> Vec<String> { expand(s, &options).iter().map(|x| x.to_string()).collect() };
+    // 書き順によらない比較: 原子マップは同位体に置き換えて正準 SMILES に残す
+    let same = |got: Vec<String>, want: &[&str]| {
+        let key = |s: &str| -> Vec<Vec<String>> {
+            let side = |s: &str| {
+                let mut v: Vec<String> = s
+                    .split('.')
+                    .filter(|f| !f.is_empty())
+                    .map(|f| {
+                        let mut mol = crate::smiles::parse_smiles(f).unwrap();
+                        for a in &mut mol.atoms {
+                            a.isotope = a.atom_class.map(|c| c as _).or(a.isotope);
+                        }
+                        let cx = CxSmiles {
+                            smiles: String::new(),
+                            mol,
+                            reaction: None,
+                            ext: CxExtension::default(),
+                            name: None,
+                        };
+                        crate::canon::to_canonical_smiles(&cx.to_graph().unwrap())
+                    })
+                    .collect();
+                v.sort();
+                v
+            };
+            s.split(" |").next().unwrap().split('>').map(side).collect()
+        };
+        let got_keys: Vec<_> = got.iter().map(|s| key(s)).collect();
+        let want_keys: Vec<_> = want.iter().map(|s| key(s)).collect();
+        assert_eq!(got_keys, want_keys, "{got:?}");
+    };
+    let fails = |s: &str| parse_cxsmiles(s).unwrap().expand(&options).is_err();
+    // 左右の同じ `_R1` は同じ基、違うラベルは別々
+    same(
+        texts("*Br.*O>[Na]>*O* |$_R1;;_R2;;;_R1;;_R2$,RG:_R1={C},{N},_R2={F},{Cl}|"),
+        &[
+            "CBr.FO>[Na]>COF",
+            "CBr.ClO>[Na]>COCl",
+            "NBr.FO>[Na]>NOF",
+            "NBr.ClO>[Na]>NOCl",
+        ],
+    );
+    // メンバーの中の可変部分も左右でそろう。マップ番号は結合点の相手に移る
+    same(
+        texts("[*:1]Br>>[*:1]I |$_R1;;_R1;$,RG:_R1={*CO |$_AP1;;$,Sg:n:1:1-2:ht|}|"),
+        &["[CH2:1](O)Br>>[CH2:1](O)I", "[CH2:1](CO)Br>>[CH2:1](CO)I"],
+    );
+    // f: の番号は断片が減っても合わせ直す
+    let q = "C*.O.[Na+].[Cl-]>>N* |$;_R1;;;;;_R1$,f:2.3,RG:_R1={F}|";
+    same(texts(q), &["CF.O.[Na+].[Cl-]>>NF"]);
+    assert!(texts(q)[0].ends_with("|f:2.3|"));
+    let q = "*C.C1CC1.[Na+].[Cl-]>>O |m:0:2.3.4,f:2.3|";
+    assert_eq!(texts(q).len(), 3);
+    assert!(texts(q).iter().all(|x| x.ends_with("|f:1.2|")));
+    // m: は原子マップで対にする
+    let q = "[cH:1]1[cH:2]cccn1.*[F:9]>>[cH:2]1[cH:1]nccc1.*[F:9] |m:6:0.1,14:8.9|";
+    let out = texts(q);
+    assert_eq!(out.len(), 2, "{out:?}");
+    for x in &out {
+        let (left, right) = x.split_once(">>").unwrap();
+        let plain = |s: &str| {
+            let g = crate::graph::build_molecule_graph(s).unwrap();
+            crate::inchi::to_inchi(&g).unwrap()
+        };
+        assert_eq!(plain(left), plain(right), "{x}");
+    }
+    assert!(fails("c1ccccn1.*F>>c1ccccn1.*F |m:6:0.1,14:8.9|"));
+    // 2 個付くとき、番号を持つ元の置換基は両辺で同じ位置に入る
+    let q = "[cH:1]1[cH:2]cccn1.*[F:9]>>[cH:2]1[cH:1]nccc1.*[F:9] |m:6:0.1,14:8.9,Sg:n:7:2:ht,Sg:n:15:2:ht|";
+    let want = "[c:1]1([F:9])[c:2](F)cccn1>>[c:2]1(F)[c:1]([F:9])nccc1";
+    same(texts(q), &[want]);
+    // 回数も同じ
+    let q = "C[CH2:1]O>>C[CH2:1]N |Sg:n:1:1-2:ht:::,Sg:n:4:1-2:ht:::|";
+    // (増えた単位はマップ番号を持たない)
+    same(
+        texts(q),
+        &["C[CH2:1]O>>C[CH2:1]N", "C[CH2:1]CO>>C[CH2:1]CN"],
+    );
+    assert!(fails("CCO>>CCN |Sg:n:1:1-2:ht:::,Sg:n:4:1-2:ht:::|"));
+    assert_eq!(texts("C[CH2:1]O>>C[CH2:1]N |LN:1:1.3,4:1.3|").len(), 3);
+    assert_eq!(texts("CCO>>CCN |LN:1:1.3|").len(), 3);
+    // LOG: どの辺でも H になるか、どの辺でも埋まる
+    let q = "C*>>N* |$;_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0-1}|";
+    assert_eq!(texts(q), ["CF>>NF", "C>>N"]);
+    assert!(fails(
+        "*C*>>N* |$_R1;;_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0-1}|"
+    ));
 }
 
 #[test]

@@ -239,3 +239,27 @@ pub(super) fn mark_double_bonds(
 fn needed(assign: &[(usize, usize, bool)], b: usize) -> bool {
     assign.iter().any(|c| c.0 == b || c.1 == b)
 }
+
+/// 原子ごとの断片の番号 (`.` で区切った順)。
+pub(super) fn fragments(mol: &ParsedMolecule) -> Vec<usize> {
+    let mut of = vec![usize::MAX; mol.atoms.len()];
+    let mut count = 0;
+    for start in 0..of.len() {
+        if of[start] != usize::MAX {
+            continue;
+        }
+        of[start] = count;
+        let mut stack = vec![start];
+        while let Some(x) = stack.pop() {
+            for &b in &mol.neighbor_order[x] {
+                let y = mol.bonds[b].a + mol.bonds[b].b - x;
+                if of[y] == usize::MAX {
+                    of[y] = count;
+                    stack.push(y);
+                }
+            }
+        }
+        count += 1;
+    }
+    of
+}

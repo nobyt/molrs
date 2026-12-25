@@ -145,7 +145,7 @@ fn extension(
 }
 
 /// SMILES または反応 SMILES (`反応物>試薬>生成物`)。
-fn parse_skeleton(smiles: &str) -> Res<(ParsedMolecule, Option<Reaction>)> {
+pub(super) fn parse_skeleton(smiles: &str) -> Res<(ParsedMolecule, Option<Reaction>)> {
     if !smiles.contains('>') {
         return Ok((parse_smiles(smiles)?, None));
     }

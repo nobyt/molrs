@@ -6,10 +6,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::parser::parse_skeleton;
 use super::*;
 use crate::graph::{aromatic_takes_double_bond, default_valences};
 use crate::smarts::BondExpr;
-use crate::smiles::{parse_smiles, AtomSpec, BondKind, Chirality};
+use crate::smiles::{AtomSpec, BondKind, Chirality};
 
 /// [`CxSmiles::expand`] の設定。
 #[derive(Debug, Clone)]
@@ -58,28 +59,52 @@ impl CxSmiles {
     /// 展開しきれない項目 (記号のままの回数、定義のない `_Rn`、配位結合の `m:` など) は
     /// 結果の拡張部に残る。座標・データ Sgroup・クエリの項目は引き継がない (座標が表す
     /// 立体は SMILES に反映する)。対称な位置に置いた同じ分子は重複して現れる。
+    ///
+    /// 反応では、同じ `_Rn` に反応全体で同じメンバーを入れる。`m:` の位置や回数の範囲が
+    /// 反応物と生成物の両方にあれば、原子マップで対応を取って同じ選び方にする。
+    /// 対応が決まらなければエラー。繰り返しで増えた原子はマップ番号を持たない。
     pub fn expand(&self, options: &ExpandOptions) -> Result<Vec<CxSmiles>, ChemError> {
-        if self.reaction.is_some() {
-            return Err(unsupported("reactions"));
-        }
         let import = |g: &RGroup| {
             Ok(Group {
                 label: g.label.clone(),
                 members: g.members.iter().map(Work::import).collect::<Res<_>>()?,
             })
         };
+        let mut groups = self
+            .ext
+            .r_groups
+            .iter()
+            .map(import)
+            .collect::<Res<Vec<_>>>()?;
+        if self.reaction.is_some() {
+            // どの辺でも同じものになるように、メンバーの中の可変部分は先に決めておく
+            let inner = Context {
+                options,
+                groups: &[],
+                logic: &[],
+                query: None,
+            };
+            for g in &mut groups {
+                let members = std::mem::take(&mut g.members).into_iter();
+                let all = members.map(|m| inner.expand(m)).collect::<Res<Vec<_>>>()?;
+                g.members = all.into_iter().flatten().collect();
+            }
+        }
         let ctx = Context {
             options,
-            groups: &self
-                .ext
-                .r_groups
-                .iter()
-                .map(import)
-                .collect::<Res<Vec<_>>>()?,
+            groups: &groups,
             logic: &self.ext.r_logic,
             query: None,
         };
-        let expanded = ctx.expand(Work::import(self)?)?;
+        let mut start = Work::import(self)?;
+        start.pair_choices()?;
+        let expanded = ctx.expand(start)?;
+        if expanded.is_empty() && !self.ext.multicenters.is_empty() {
+            return Err(unsupported("m: has no position with a free hydrogen"));
+        }
+        if expanded.is_empty() && self.reaction.is_some() {
+            return Err(unsupported("no choice fits every side of the reaction"));
+        }
         expanded.iter().map(Work::export).collect()
     }
 }
@@ -137,6 +162,8 @@ pub(super) struct Unit {
     sgroup: PolymerSgroup,
     /// 展開できないと分かったもの
     kept: bool,
+    /// 反応の反対側と同じ選び方をするもの ([`Work::pair_choices`])
+    pair: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -144,6 +171,7 @@ pub(super) struct Variable {
     pub atom: usize,
     pub endpoints: Vec<usize>,
     kept: bool,
+    pair: Option<usize>,
 }
 
 /// 展開途中の分子。消した原子・結合は None にして番号を保つ。
@@ -170,6 +198,18 @@ pub(super) struct Work {
     pub capped: Vec<usize>,
     /// 消えた `_Rn` や `m:` の仮想原子 → 代わりに入った原子
     trace: HashMap<usize, usize>,
+    /// 反応か
+    reaction: bool,
+    /// 原子の役割: 0 反応物, 1 試薬, 2 生成物。反応でなければすべて 0
+    roles: Vec<u8>,
+    /// `f:` の組に属する原子
+    fragments: Vec<Vec<usize>>,
+    /// 反応で `_Rn` に選んだメンバー
+    chosen: HashMap<String, usize>,
+    /// 対にした `LN:` の原子 → 対の番号
+    link_pairs: HashMap<usize, usize>,
+    /// 対の番号 → 選んだ回数か、選んだ位置のマップ番号 (置いた順)
+    decided: HashMap<usize, Vec<u32>>,
 }
 
 impl Work {
@@ -243,6 +283,23 @@ impl Work {
         let ligands = ligands.collect::<Res<_>>()?;
         let mut labels = cx.ext.atom_labels.clone();
         labels.resize(mol.atoms.len(), String::new());
+        let role = |x: usize| match &cx.reaction {
+            Some(r) if r.products.contains(&x) => 2,
+            Some(r) if r.agents.contains(&x) => 1,
+            _ => 0,
+        };
+        let roles = (0..mol.atoms.len()).map(role).collect();
+        let fragments = match cx.reaction {
+            Some(_) => {
+                let of = graph::fragments(&mol);
+                let atoms = |g: &Vec<usize>| {
+                    let inside = (0..of.len()).filter(|&x| g.contains(&of[x]));
+                    inside.collect()
+                };
+                cx.ext.fragment_groups.iter().map(atoms).collect()
+            }
+            None => Vec::new(),
+        };
         Ok(Work {
             labels,
             bonds,
@@ -256,6 +313,7 @@ impl Work {
                     Sgroup::Polymer(p) => Some(Unit {
                         sgroup: p.clone(),
                         kept: p.kind != PolymerKind::Sru || p.atoms.is_empty(),
+                        pair: None,
                     }),
                     Sgroup::Data(_) => None,
                 })
@@ -269,6 +327,7 @@ impl Work {
                     atom: m.atom,
                     endpoints: m.endpoints.clone(),
                     kept: false,
+                    pair: None,
                 })
                 .collect(),
             stereo_groups: cx.ext.stereo_groups.clone(),
@@ -279,6 +338,12 @@ impl Work {
             inserted: 0,
             capped: Vec::new(),
             trace: HashMap::new(),
+            reaction: cx.reaction.is_some(),
+            roles,
+            fragments,
+            chosen: HashMap::new(),
+            link_pairs: HashMap::new(),
+            decided: HashMap::new(),
             atoms: mol.atoms.into_iter().map(Some).collect(),
         })
     }
@@ -404,6 +469,9 @@ impl Work {
             g.atoms.retain(|x| !set.contains(x));
         }
         self.stereo_groups.retain(|g| !g.atoms.is_empty());
+        for f in &mut self.fragments {
+            f.retain(|x| !set.contains(x));
+        }
     }
 
     /// 原子集合を複製する。返り値は 元の原子 → 複製。
@@ -418,6 +486,15 @@ impl Work {
             map.insert(x, self.atoms.len());
             self.atoms.push(self.atoms[x].clone());
             self.labels.push(self.labels[x].clone());
+            self.roles.push(self.roles[x]);
+            if self.reaction {
+                // 同じ番号の原子が増えると対応が崩れる
+                self.atoms
+                    .last_mut()
+                    .and_then(Option::as_mut)
+                    .expect("copied")
+                    .atom_class = None;
+            }
         }
         let to = |x: usize| map.get(&x).copied().unwrap_or(x);
         let mut bond_map = HashMap::new();
@@ -487,13 +564,14 @@ impl Work {
                 self.variables.push(Variable {
                     atom: to(v.atom),
                     endpoints: v.endpoints.iter().map(|&x| to(x)).collect(),
-                    kept: v.kept,
+                    ..v
                 });
             }
         }
-        for g in &mut self.stereo_groups {
-            let new: Vec<usize> = g.atoms.iter().filter_map(|x| map.get(x).copied()).collect();
-            g.atoms.extend(new);
+        let groups = self.stereo_groups.iter_mut().map(|g| &mut g.atoms);
+        for atoms in groups.chain(&mut self.fragments) {
+            let new: Vec<usize> = atoms.iter().filter_map(|x| map.get(x).copied()).collect();
+            atoms.extend(new);
         }
         map
     }
@@ -558,11 +636,149 @@ impl Work {
         Some(x)
     }
 
+    // ---- 反応の両辺の対応 ----
+
+    /// `m:` の置換基 (`v` の側を除く) の全体に掛かる繰り返し単位か。その回数は環に
+    /// 付く数を表す。
+    fn repeats_substituent(&self, u: &Unit, v: usize, b: usize) -> bool {
+        let atoms = u.sgroup.atoms.iter().copied();
+        let set: HashSet<usize> = atoms.filter(|&x| x != v).collect();
+        set.contains(&self.bond(b).other(v)) && !u.kept && {
+            let crossing = self.crossing(&set);
+            crossing.len() == 1 && crossing[0].0 == b
+        }
+    }
+
+    /// 反応物と生成物の両方で選ぶことになる位置と回数を、原子マップで対にする。
+    fn pair_choices(&mut self) -> Res<()> {
+        if !self.reaction {
+            return Ok(());
+        }
+        #[derive(Clone, Copy)]
+        enum Choice {
+            Variable(usize),
+            Unit(usize),
+            Link(usize),
+        }
+        // マップ番号の集合。番号のない原子や同じ番号の原子があると対応は決まらない
+        let maps = |atoms: &[usize], all: bool| {
+            let maps = atoms.iter().map(|&x| self.atom(x).atom_class);
+            let mut maps: Vec<u32> = maps.flatten().collect();
+            maps.sort_unstable();
+            let distinct = maps.windows(2).all(|w| w[0] != w[1]);
+            let enough = if all {
+                maps.len() == atoms.len()
+            } else {
+                !maps.is_empty()
+            };
+            (distinct && enough).then(|| format!("{maps:?}"))
+        };
+        let several = |u: &Unit| parse_counts(&u.sgroup.subscript).is_some_and(|c| c.len() > 1);
+        let mut choices = Vec::new();
+        let mut whole = HashSet::new();
+        let mut inside: HashMap<usize, String> = HashMap::new();
+        for (i, v) in self.variables.iter().enumerate() {
+            let role = self.roles[v.atom];
+            if v.endpoints.iter().any(|&x| self.roles[x] != role) {
+                return Err(unsupported("m: across the sides of a reaction"));
+            }
+            let &[b] = &self.around(v.atom)[..] else {
+                continue;
+            };
+            if !self.bond(b).covalent() {
+                continue;
+            }
+            let start = self.bond(b).other(v.atom);
+            let atom = self.atom(start);
+            let key = maps(&v.endpoints, true).map(|m| {
+                let class = atom.atom_class;
+                format!("m {m} {class:?} {} {}", atom.symbol, self.labels[start])
+            });
+            let units = self.units.iter().enumerate();
+            let units: Vec<usize> = units
+                .filter(|(_, u)| self.repeats_substituent(u, v.atom, b))
+                .map(|(k, _)| k)
+                .collect();
+            let counted = units.iter().any(|&k| several(&self.units[k]));
+            whole.extend(units);
+            if let Some(key) = &key {
+                inside.insert(start, key.clone());
+            }
+            if v.endpoints.len() > 1 || counted {
+                choices.push((Choice::Variable(i), role, key));
+            }
+        }
+        for (i, u) in self.units.iter().enumerate() {
+            let atoms = &u.sgroup.atoms;
+            if u.kept || whole.contains(&i) || !several(u) {
+                continue;
+            }
+            let key = maps(atoms, false).or_else(|| {
+                let start = atoms.iter().find_map(|x| inside.get(x));
+                start.cloned()
+            });
+            let key = key.map(|k| format!("Sg {k}"));
+            choices.push((Choice::Unit(i), self.roles[atoms[0]], key));
+        }
+        for l in self.links.iter().filter(|l| l.min != l.max) {
+            // 単位ごと複製されると、どの複製どうしが対なのか決まらない
+            let copied = |u: &Unit| !u.kept && u.sgroup.atoms.contains(&l.atom);
+            let key = match self.units.iter().any(copied) {
+                true => None,
+                false => maps(&[l.atom], true).map(|k| format!("LN {k}")),
+            };
+            choices.push((Choice::Link(l.atom), self.roles[l.atom], key));
+        }
+        let side = |role: u8| choices.iter().filter(move |c| c.1 == role);
+        if side(0).next().is_none() || side(2).next().is_none() {
+            return Ok(()); // 片側だけなら自由に選べる
+        }
+        let mut pairs = Vec::new();
+        for role in [0, 2] {
+            for c in side(role) {
+                let same = |d: &&(Choice, u8, Option<String>)| c.2.is_some() && d.2 == c.2;
+                if side(role).filter(same).count() != 1 || side(2 - role).filter(same).count() != 1
+                {
+                    return Err(unsupported(
+                        "variable positions or repeat counts on both sides of a reaction \
+                         need matching atom maps",
+                    ));
+                }
+                let n = side(0).position(|d| d.2 == c.2).expect("paired");
+                pairs.push((c.0, n));
+            }
+        }
+        for (choice, n) in pairs {
+            match choice {
+                Choice::Variable(i) => self.variables[i].pair = Some(n),
+                Choice::Unit(i) => self.units[i].pair = Some(n),
+                Choice::Link(x) => {
+                    self.link_pairs.insert(x, n);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// 対の選択を記録する。反対側ですでに違うものを選んでいたら false。
+    fn decide(&mut self, pair: Option<usize>, value: Vec<u32>) -> bool {
+        match pair {
+            Some(n) => *self.decided.entry(n).or_insert_with(|| value.clone()) == value,
+            None => true,
+        }
+    }
+
     // ---- 展開 ----
 
     /// 可変部分を 1 つ選んで分岐する。なければ None。
     fn step(&self, ctx: &Context) -> Res<Option<Vec<Work>>> {
-        if let Some(i) = self.variables.iter().position(|v| !v.kept) {
+        let mut pending = (0..self.variables.len()).filter(|&i| !self.variables[i].kept);
+        // 反応の反対側で位置が決まったものから。後に回すと、枝ごとに同じ手間がかかる
+        let follows = |i: &usize| {
+            let pair = self.variables[*i].pair;
+            pair.is_some_and(|p| self.decided.contains_key(&p))
+        };
+        if let Some(i) = pending.clone().find(follows).or_else(|| pending.next()) {
             return self.place_variable(i, ctx).map(Some);
         }
         let pending = self.units.iter().enumerate().filter(|(_, u)| !u.kept);
@@ -631,15 +847,9 @@ impl Work {
         if !self.bond(b).covalent() {
             return Ok(vec![base]); // ハプト配位など
         }
-        let substituent = self.bond(b).other(v);
-        // 置換基全体に掛かる回数は、環に付く数を表す
-        let whole = self.units.iter().position(|u| {
-            let set: HashSet<usize> = u.sgroup.atoms.iter().copied().filter(|&x| x != v).collect();
-            set.contains(&substituent) && !u.kept && {
-                let crossing = self.crossing(&set);
-                crossing.len() == 1 && crossing[0].0 == b
-            }
-        });
+        let pair = self.variables[i].pair;
+        let mut units = self.units.iter();
+        let whole = units.position(|u| self.repeats_substituent(u, v, b));
         let (set, counts) = match whole {
             None => (HashSet::new(), vec![1]),
             Some(u) => match self.counts(&self.units[u].sgroup.subscript, ctx) {
@@ -657,25 +867,37 @@ impl Work {
             },
         };
         let endpoints = base.variables.remove(i).endpoints;
+        // 反応の反対側で選んだ位置
+        let wanted = pair.and_then(|p| self.decided.get(&p));
         let mut out = Vec::new();
         for count in counts {
+            if wanted.is_some_and(|w| w.len() != count as usize) {
+                continue;
+            }
             if count == 0 {
                 let mut w = base.clone();
                 w.remove(&set);
-                out.push(w);
+                if w.decide(pair, Vec::new()) {
+                    out.push(w);
+                }
                 continue;
             }
-            // (構造, 次に置く仮想原子と結合, 使える候補の先頭)
+            // (構造, 使える候補の先頭, 選んだ位置のマップ番号)
             let mut w = base.clone();
             let mut sites = vec![v];
             for _ in 1..count {
                 sites.push(w.copy(&set)[&v]);
             }
-            let mut partial = vec![(w, 0)];
-            for site in sites {
+            let mut partial = vec![(w, 0, Vec::new())];
+            for (n, site) in sites.into_iter().enumerate() {
                 let mut next = Vec::new();
-                for (w, first) in &partial {
-                    for (k, &e) in endpoints.iter().enumerate().skip(*first) {
+                for (w, first, maps) in &partial {
+                    // 書かれた順が両側で違うことがあるので、決まっているなら順は問わない
+                    let first = if wanted.is_some() { 0 } else { *first };
+                    for (k, &e) in endpoints.iter().enumerate().skip(first) {
+                        if wanted.is_some_and(|w| self.atom(e).atom_class != Some(w[n])) {
+                            continue;
+                        }
                         let b = w.around(site)[0];
                         // 両端とも位置が可変の結合は、同じ原子や結合済みの原子に戻れない
                         let start = w.bond(b).other(site);
@@ -689,7 +911,9 @@ impl Work {
                         w.remove(&HashSet::from([site]));
                         w.replace_neighbor(e, None, Some(b));
                         w.take_hydrogen(e);
-                        next.push((w, k));
+                        let mut maps = maps.clone();
+                        maps.extend(self.atom(e).atom_class);
+                        next.push((w, k, maps));
                     }
                     if next.len() > ctx.options.max_results {
                         return Err(unsupported("too many positions"));
@@ -697,9 +921,14 @@ impl Work {
                 }
                 partial = next;
             }
-            out.extend(partial.into_iter().map(|(w, _)| w));
+            out.extend(
+                partial
+                    .into_iter()
+                    .filter_map(|(mut w, _, maps)| w.decide(pair, maps).then_some(w)),
+            );
         }
-        if out.is_empty() {
+        // 分子の展開では、ほかの枝に答えがあるかもしれないので最後に判断する
+        if out.is_empty() && ctx.query.is_some() {
             return Err(unsupported("m: has no position with a free hydrogen"));
         }
         Ok(out)
@@ -733,9 +962,8 @@ impl Work {
             _ if counts.iter().all(|&c| c <= 1) => None,
             _ => return Ok(vec![base]), // つなぎ方が決まらない
         };
-        base.units.remove(i);
-        let one = |&count: &u32| base.repeated(&set, count, ends, &crossing);
-        counts.iter().map(one).collect()
+        let pair = base.units.remove(i).pair;
+        base.repeated_each(&set, counts, ends, &crossing, pair)
     }
 
     fn repeat_link(&self) -> Res<Vec<Work>> {
@@ -777,9 +1005,27 @@ impl Work {
             return Err(unsupported("LN: minimum exceeds maximum"));
         }
         let ends = Some((crossing[0], crossing[1], false));
-        (link.min..=link.max)
-            .map(|count| base.repeated(&set, count, ends, &crossing))
-            .collect()
+        let pair = self.link_pairs.get(&link.atom).copied();
+        base.repeated_each(&set, link.min..=link.max, ends, &crossing, pair)
+    }
+
+    /// 回数ごとの [`Work::repeated`]。反応の反対側と合わない回数は除く。
+    fn repeated_each(
+        &self,
+        set: &HashSet<usize>,
+        counts: impl IntoIterator<Item = u32>,
+        ends: Option<(Crossing, Crossing, bool)>,
+        crossing: &[Crossing],
+        pair: Option<usize>,
+    ) -> Res<Vec<Work>> {
+        let mut out = Vec::new();
+        for count in counts {
+            let mut base = self.clone();
+            if base.decide(pair, vec![count]) {
+                out.push(base.repeated(set, count, ends, crossing)?);
+            }
+        }
+        Ok(out)
     }
 
     /// 集合を `count` 回つなげた構造。`ends` は (結合, 内側の原子) の両端と、
@@ -897,7 +1143,23 @@ impl Work {
             }
         };
         let fill = |m: &Work| self.insert_member(x, &ligands, m, &group.label);
-        group.members.iter().map(fill).collect()
+        if !self.reaction {
+            return group.members.iter().map(fill).collect();
+        }
+        let mut out = Vec::new();
+        for (k, m) in group.members.iter().enumerate() {
+            let other = self.chosen.get(&group.label).is_some_and(|&c| c != k);
+            // 同じ記号の回数はメンバーの中でも同じ
+            let differs = |(s, v): (&String, &u32)| self.symbols.get(s).is_some_and(|x| x != v);
+            if other || m.symbols.iter().any(differs) {
+                continue;
+            }
+            let mut w = fill(m)?;
+            w.chosen.insert(group.label.clone(), k);
+            w.symbols.extend(m.symbols.clone());
+            out.push(w);
+        }
+        Ok(out)
     }
 
     /// `LOG` の出現数に合わせて、どの `_Rn` を埋めてどれを H にするか選ぶ。
@@ -913,6 +1175,9 @@ impl Work {
             }
             Some(l) => in_range(&l.range, n),
         };
+        if let (true, Some(l)) = (self.reaction, logic) {
+            return self.choose_occupied_sides(&sites, l);
+        }
         if sites.len() > 16 && logic.is_some() {
             return Err(unsupported("too many sites for R-logic"));
         }
@@ -930,16 +1195,60 @@ impl Work {
             let mut w = self.clone();
             for (k, &x) in sites.iter().enumerate() {
                 if skipped >> k & 1 == 1 {
-                    if logic.is_some_and(|l| l.rest_h) {
-                        let outer = w.around(x).into_iter().map(|b| w.bond(b).other(x));
-                        let outer: Vec<usize> = outer.collect();
-                        w.capped.extend(outer);
-                    }
-                    w.cut(&HashSet::from([x]));
+                    w.cap(x, logic.is_some_and(|l| l.rest_h));
                 }
             }
             w.occupied.insert(group.label.clone(), n);
             out.push(w);
+        }
+        Ok(out)
+    }
+
+    /// `_Rn` を H にする。
+    fn cap(&mut self, x: usize, rest_h: bool) {
+        if rest_h {
+            let outer = self.around(x).into_iter().map(|b| self.bond(b).other(x));
+            let outer: Vec<usize> = outer.collect();
+            self.capped.extend(outer);
+        }
+        self.cut(&HashSet::from([x]));
+    }
+
+    /// 反応の [`Work::choose_occupied`]。出現数は辺ごとに数え、どの辺も全部埋めるか
+    /// 全部 H にする。一部だけ埋める場合は、辺の間の対応が決まらないので扱わない。
+    fn choose_occupied_sides(&self, sites: &[usize], logic: &RLogic) -> Res<Vec<Work>> {
+        let on = |role: u8| sites.iter().filter(|&&x| self.roles[x] == role).count();
+        let sides: Vec<usize> = (0..3).map(on).filter(|&n| n > 0).collect();
+        let mut full = true;
+        let mut none = true;
+        let mut part = false;
+        for &n in &sides {
+            full &= in_range(&logic.range, n)?;
+            none &= in_range(&logic.range, 0)?;
+            for k in 1..n {
+                part |= in_range(&logic.range, k)?;
+            }
+        }
+        // 残りを H とする指定がなければ、全部埋められるときは全部埋める
+        if full && !logic.rest_h {
+            (none, part) = (false, false);
+        }
+        if part {
+            return Err(unsupported(
+                "R-logic that fills only some sites of a reaction",
+            ));
+        }
+        let mut out = Vec::new();
+        for (wanted, filled) in [(full, true), (none, false)] {
+            if wanted {
+                let mut w = self.clone();
+                if !filled {
+                    sites.iter().for_each(|&x| w.cap(x, logic.rest_h));
+                }
+                let n = if filled { sites.len() } else { 0 };
+                w.occupied.insert(logic.label.clone(), n);
+                out.push(w);
+            }
         }
         Ok(out)
     }
@@ -949,6 +1258,7 @@ impl Work {
         w.inserted += 1;
         let da = w.atoms.len();
         w.append(member.clone());
+        w.roles[da..].fill(self.roles[x]);
         let mut points: Vec<AttachmentPoint> = Vec::new();
         for p in da..w.atoms.len() {
             if let LabelKind::AttachmentPoint(n) = LabelKind::of(&w.labels[p]) {
@@ -1019,7 +1329,21 @@ impl Work {
                 u.sgroup.atoms.extend(da..w.atoms.len());
             }
         }
+        for f in &mut w.fragments {
+            if f.contains(&x) {
+                f.extend(da..w.atoms.len());
+            }
+        }
+        // `[*:1]` のマップ番号は結合点の相手が受け継ぐ
+        let class = self.atom(x).atom_class;
+        if let (true, Some(p)) = (self.reaction, points.first()) {
+            let atom = w.atoms[p.1].as_mut().expect("live atom");
+            atom.atom_class = atom.atom_class.or(class);
+        }
         w.remove(&HashSet::from([x]));
+        for f in &mut w.fragments {
+            f.retain(|&x| w.atoms[x].is_some());
+        }
         let live = w.atoms.iter().map(Option::is_some).collect::<Vec<_>>();
         for u in &mut w.units {
             u.sgroup.atoms.retain(|&x| live[x]);
@@ -1032,6 +1356,7 @@ impl Work {
         let (da, db) = (self.atoms.len(), self.bonds.len());
         self.atoms.extend(m.atoms);
         self.labels.extend(m.labels);
+        self.roles.extend(m.roles);
         self.bonds.extend(m.bonds.into_iter().map(|b| {
             b.map(|b| Bond {
                 a: b.a + da,
@@ -1064,7 +1389,7 @@ impl Work {
             .extend(m.variables.into_iter().map(|v| Variable {
                 atom: v.atom + da,
                 endpoints: shift(v.endpoints, da),
-                kept: v.kept,
+                ..v
             }));
         // メンバーの立体の基は、本体の同じ番号の基とは別物
         let number = |g: &StereoGroup| match g.kind {
@@ -1142,8 +1467,19 @@ impl Work {
             }
             centers[x] = Some((order.map(|b| b.map(|b| bond_number[&b])), *ccw));
         }
-        let (smiles, order) = write::smiles(&mol, &centers);
-        let mol = parse_smiles(&smiles)?;
+        // マップ番号も角括弧の中にしか書けない
+        for (x, atom) in mol.atoms.iter_mut().enumerate() {
+            if atom.atom_class.is_some() && atom.explicit_h.is_none() {
+                let star = atom.symbol == "*";
+                atom.explicit_h = Some(if star { 0 } else { self.hydrogens(live[x]) });
+                atom.bracket = true;
+            }
+        }
+        let (mut smiles, mut order) = write::smiles(&mol, &centers);
+        if self.reaction {
+            (smiles, order) = self.by_side(&smiles, &order, &live, &graph::fragments(&mol));
+        }
+        let (mol, reaction) = parse_skeleton(&smiles)?;
         let mut position = vec![0; live.len()];
         for (i, &x) in order.iter().enumerate() {
             position[x] = i;
@@ -1199,6 +1535,17 @@ impl Work {
             hydrogen_bonds: live_bonds()
                 .filter_map(|b| Some(bond_of(b, b.hydrogen?)))
                 .collect(),
+            fragment_groups: {
+                let of = graph::fragments(&mol);
+                let numbers = |f: &Vec<usize>| {
+                    let mut v: Vec<usize> = f.iter().map(|x| of[at(x)]).collect();
+                    v.sort_unstable();
+                    v.dedup();
+                    v
+                };
+                let groups = self.fragments.iter().map(numbers);
+                groups.filter(|g| g.len() > 1).collect()
+            },
             ..Default::default()
         };
         let mut labels = vec![String::new(); live.len()];
@@ -1211,10 +1558,32 @@ impl Work {
         Ok(CxSmiles {
             smiles,
             mol,
-            reaction: None,
+            reaction,
             ext,
             name: None,
         })
+    }
+
+    /// 断片ごとに書いた SMILES を役割ごとに並べ直し、反応 SMILES にする。
+    fn by_side(
+        &self,
+        smiles: &str,
+        order: &[usize],
+        live: &[usize],
+        fragment: &[usize],
+    ) -> (String, Vec<usize>) {
+        let mut text = [const { Vec::new() }; 3];
+        let mut atoms = [const { Vec::new() }; 3];
+        // 断片は `.` で区切られ、原子もその順に並んでいる
+        for (part, run) in smiles
+            .split('.')
+            .zip(order.chunk_by(|&x, &y| fragment[x] == fragment[y]))
+        {
+            let role = self.roles[live[run[0]]] as usize;
+            text[role].push(part);
+            atoms[role].extend_from_slice(run);
+        }
+        (text.map(|t| t.join(".")).join(">"), atoms.concat())
     }
 }
 
