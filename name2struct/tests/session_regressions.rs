@@ -1970,6 +1970,28 @@ fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
 }
 
 #[test]
+fn n_substituted_amido_groups_keep_their_ring_and_chain_locants() {
+    // N のロカントが前にあっても、残りの番号は母体のもの
+    same("4-[(2S)-N,3-dimethyl-2-(N-methylacetamido)butanamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)[C@H](C(C)C)N(C)C(C)=O");
+    same("4-[1-methyl-N-(pyridin-2-yl)-1H-benzimidazole-5-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(c1ccccn1)C(=O)c1ccc2c(c1)ncn2C");
+    same("4-(N,1,2-trimethyl-1H-indole-5-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)c1ccc2c(c1)cc(C)n2C");
+    same("4-[N-(1,4-dioxaspiro[4.5]decan-8-yl)benzo[b]thiophene-3-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C1CCC2(CC1)OCCO2)C(=O)c1csc2ccccc12");
+    same("methyl 2-(N-methyl-6-((tetrahydrofuran-3-yl)oxy)nicotinamido)benzoate", "COC(=O)c1ccccc1N(C)C(=O)c1ccc(nc1)OC1CCOC1");
+}
+
+#[test]
+fn hyphenated_multipliers_and_benzylidyne() {
+    same("1,2,3,4,5,6,7-hepta-tert-butylnaphthalene", "CC(C)(C)c1c(C(C)(C)C)c(C(C)(C)C)c2c(C(C)(C)C)c(C(C)(C)C)c(C(C)(C)C)cc2c1C(C)(C)C");
+    same("benzyl(benzylidyne)phosphanium", "C(c1ccccc1)[P+]#Cc1ccccc1");
+}
+
+#[test]
+fn benzopyran_as_a_base_component() {
+    same("4H-furo[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2occc12");
+    same("4H-thieno[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2sccc12");
+}
+
+#[test]
 fn stereo_skips_gem_dimethyl_and_mono_ester_words() {
     // `(2R)` は butanamido の 2 (N-(propan-2-yl) の 2 は 2 つのメチルで立体中心にならない)
     same("3-[(2R)-2-amino-N-(propan-2-yl)butanamido]propanoic acid", "CC[C@@H](N)C(=O)N(CCC(=O)O)C(C)C");
@@ -2042,4 +2064,14 @@ fn cas_deuterium_between_stem_and_suffix_fused_and_bare_d() {
     same("1,2-dimethyl-1H-imidazole-4-d", "[2H]c1cn(C)c(C)n1");
     same("Hexanal-d", "[2H]C(=O)CCCCC");
     same("alpha-d-glucose", "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O");
+}
+
+#[test]
+fn multiplied_cation_suffixes_and_ring_oxides() {
+    same("N1,N1,N1,N3,N3,N3-hexamethylpropane-1,3-bis(aminium)", "C[N+](C)(C)CCC[N+](C)(C)C");
+    same("1lambda6-thiolane-1,1-dione", "O=S1(=O)CCCC1");
+    same("triphenyl-lambda5-phosphanone", "O=P(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("N,N-dimethylmethanamine N-oxide", "C[N+](C)(C)[O-]");
+    same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
+    same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }

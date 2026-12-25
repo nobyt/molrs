@@ -38,7 +38,14 @@ pub struct Mol {
     pub sys_of: Vec<Option<usize>>,
     /// `@` が書いてあっても立体中心でない橋頭 (SMILES の原子の番号)。[`Mol::is_cage_head`]
     pub idle: Vec<usize>,
+    /// 環集合としてまとめた環系 ([`crate::assembly`])
+    pub pairs: HashMap<usize, crate::assembly::Chain>,
+    /// λ を名前に書く環の S(=O), S(=O)2 (`1lambda6-thiolane-1,1-dione`)。[`crate::rings::ring_oxides`]
+    pub oxides: BTreeSet<usize>,
 }
+
+/// 倍数命名でつなぐ基の代わりに付ける仮の水素の質量数。
+pub const LINK: u16 = 998;
 
 pub fn key(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
@@ -56,6 +63,37 @@ pub fn std_valence(el: &str) -> Option<u8> {
 }
 
 impl Mol {
+    /// `keep` の原子だけの分子。`a` に、切った結合の代わりの仮の水素 ([`LINK`]) を付ける。
+    pub fn part(&self, keep: &BTreeSet<usize>, a: usize) -> Mol {
+        let new: HashMap<usize, usize> = keep.iter().enumerate().map(|(i, &x)| (x, i)).collect();
+        let pair = |k: &(usize, usize)| Some(key(*new.get(&k.0)?, *new.get(&k.1)?));
+        let list = |v: &[usize]| v.iter().filter_map(|x| new.get(x).copied()).collect::<Vec<usize>>();
+        let mut w = Mol {
+            atoms: keep.iter().map(|&x| self.atoms[x].clone()).collect(),
+            adj: keep.iter().map(|&x| self.adj[x].iter().filter_map(|&(b, o)| Some((*new.get(&b)?, o))).collect()).collect(),
+            ez: self.ez.iter().filter_map(|(k, &z)| Some((pair(k)?, z))).collect(),
+            ring_bond: self.ring_bond.iter().filter_map(pair).collect(),
+            arom: self.arom.iter().filter_map(pair).collect(),
+            oxides: self.oxides.iter().filter_map(|x| new.get(x).copied()).collect(),
+            sys_of: vec![None; keep.len()],
+            ..Mol::default()
+        };
+        for (s, v) in self.systems.iter().enumerate().filter(|x| x.1.iter().all(|a| keep.contains(a))) {
+            let i = w.systems.len();
+            if let Some(p) = self.pairs.get(&s) {
+                w.pairs.insert(i, crate::assembly::Chain { parts: p.parts.iter().map(|v| list(v)).collect(), joints: p.joints.iter().map(|j| j.map(|x| new[&x])).collect() });
+            }
+            w.systems.push(list(v));
+            w.systems[i].iter().for_each(|&x| w.sys_of[x] = Some(i));
+        }
+        let y = w.atoms.len();
+        w.atoms.push(Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
+        w.adj.push(vec![(new[&a], 1)]);
+        w.adj[new[&a]].push((y, 1));
+        w.sys_of.push(None);
+        w
+    }
+
     pub fn order(&self, a: usize, b: usize) -> u8 {
         self.adj[a].iter().find(|x| x.0 == b).map_or(0, |x| x.1)
     }

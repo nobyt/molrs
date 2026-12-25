@@ -43,11 +43,13 @@ pub struct RingName {
     pub links: Vec<usize>,
     /// 番号付けごとに、成分ごとの原子 → ロカント (プライム付き)。
     pub nums: Vec<Vec<Num>>,
+    /// 環集合 (`2,2'-bipyridine`)。`links` は成分をつなぐ 2 原子
+    pub bi: bool,
 }
 
 impl RingName {
     fn single(atoms: Vec<usize>, name: String, style: Style, nums: Vec<Num>) -> RingName {
-        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect() }
+        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect(), bi: false }
     }
 }
 
@@ -63,6 +65,7 @@ pub fn a_prefix(el: &str) -> Option<&'static str> {
 pub fn capable(m: &Mol, a: usize) -> bool {
     match m.el(a) {
         // 陽イオンは環の二重結合をもつときだけ (`pyrylium`, `thiopyran-1-ium`)
+        "S" if m.oxides.contains(&a) => true,
         "O" | "S" | "Se" | "Te" => m.atoms[a].q > 0 && m.adj[a].iter().any(|&(b, o)| o == 2 && m.ring_bond.contains(&key(a, b))),
         // 縮合位置の中性の N など: 環の単結合 3 本で原子価が埋まっている
         "N" | "P" | "As" | "B" if m.atoms[a].q == 0 && m.lambda(a).is_none() => m.adj[a].iter().filter(|x| m.ring_bond.contains(&key(a, x.0))).count() < 3,
@@ -245,10 +248,49 @@ fn lambda_loc(m: &Mol, a: usize, l: &Loc) -> String {
 
 fn ring_lambda(m: &Mol, a: usize) -> Option<i32> {
     let n = m.lambda(a)?;
-    if m.el(a) == "S" && m.atoms[a].h == 0 && m.adj[a].iter().all(|&(b, o)| m.ring_bond.contains(&key(a, b)) && o == 1 || o == 2 && m.el(b) == "O") {
-        return None;
+    (m.oxides.contains(&a) || !is_oxide(m, a)).then_some(n)
+}
+
+/// 環の単結合と =O だけをもつ S。
+fn is_oxide(m: &Mol, a: usize) -> bool {
+    m.el(a) == "S" && m.atoms[a].h == 0 && m.adj[a].iter().all(|&(b, o)| m.ring_bond.contains(&key(a, b)) && o == 1 || o == 2 && m.el(b) == "O")
+}
+
+/// λ を書く環の S(=O), S(=O)2。スピロ環と環集合では書かない (λ の書く場所が違う)。
+pub fn ring_oxides(m: &Mol) -> BTreeSet<usize> {
+    let mut out = BTreeSet::new();
+    for (i, s) in m.systems.iter().enumerate() {
+        let v: Vec<usize> = s.iter().copied().filter(|&a| m.atoms[a].q == 0 && m.lambda(a).is_some() && is_oxide(m, a)).collect();
+        if !v.is_empty() && !m.pairs.contains_key(&i) && blocks(m, s).len() == 1 {
+            out.extend(v);
+        }
     }
-    Some(n)
+    out
+}
+
+/// 縮合環の名前に λ を書く: `5lambda6-dibenzo[b,d]thiophene`, `1lambda6,2-benzothiazole`。
+fn with_lambda(m: &Mol, name: String, mut nums: Vec<Num>) -> (String, Vec<Num>) {
+    let key = |n: &Num| {
+        let mut v: Vec<(Loc, i32)> = n.iter().filter(|x| m.oxides.contains(x.0)).map(|(&a, l)| (l.clone(), m.lambda(a).unwrap_or(0))).collect();
+        v.sort();
+        v
+    };
+    let Some(best) = nums.iter().map(key).min().filter(|v| !v.is_empty()) else { return (name, nums) };
+    nums.retain(|n| key(n) == best);
+    if let Some((l, r)) = name.split_once('-').filter(|x| x.0.starts_with(|c: char| c.is_ascii_digit())) {
+        let mut l: Vec<String> = l.split(',').map(str::to_string).collect();
+        let hit = |x: &str| best.iter().find(|b| b.0.to_string() == x).map(|b| b.1);
+        if best.iter().all(|b| l.contains(&b.0.to_string())) {
+            for x in l.iter_mut() {
+                if let Some(n) = hit(x) {
+                    x.push_str(&format!("lambda{n}"));
+                }
+            }
+            return (format!("{}-{r}", l.join(",")), nums);
+        }
+    }
+    let t: Vec<String> = best.iter().map(|(l, n)| format!("{l}lambda{n}")).collect();
+    (format!("{}-{name}", t.join(",")), nums)
 }
 
 /// 飽和か mancude の Hantzsch–Widman 名 / 保持名。`locs`: 縮合名の中では `[1,3]` と書く。
@@ -270,7 +312,9 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     let els: Vec<&str> = h.iter().map(|x| m.el(x.2)).collect();
     let locs: Vec<usize> = h.iter().map(|x| x.1).collect();
     let lam = use_lambda && h.iter().any(|x| ring_lambda(m, x.2).is_some());
-    let retained: Option<(&str, bool)> = if lam {
+    // `1lambda4-thiophene`, `1lambda6-thiomorpholine`: S の酸化物では保持名を使う
+    let oxide = lam && h.iter().all(|x| ring_lambda(m, x.2).is_none() || m.oxides.contains(&x.2));
+    let retained: Option<(&str, bool)> = if lam && !oxide {
         None
     } else {
         match (size, &els[..], &locs[..], sat) {
@@ -303,6 +347,9 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
         _ => x.1.to_string(),
     };
     if let Some((r, show)) = retained {
+        if oxide {
+            return Some(Mono { locs: h.iter().filter(|x| ring_lambda(m, x.2).is_some()).map(loc_txt).collect(), stem: r.into(), show: true });
+        }
         return Some(Mono { locs: h.iter().map(loc_txt).collect(), stem: r.into(), show });
     }
     let mut pre = String::new();
@@ -442,6 +489,24 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
 
 /// 1 つのブロック (スピロのない環系) の名前の候補。
 pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
+    let mut v = plain_names(m, atoms)?;
+    // 保持名 (P-23.7)。番号は von Baeyer 名と同じ
+    let old = v.first().filter(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene && r.comps[0].atoms.iter().all(|&a| m.is_c(a)) && block_bonds(m, atoms).iter().all(|b| m.order(b.0, b.1) == 1));
+    let new = old.and_then(|r| match r.comps[0].name.as_str() {
+        "tricyclo[3.3.1.1^{3,7}]dec" => Some("adamantane"),
+        "pentacyclo[4.2.0.0^{2,5}.0^{3,8}.0^{4,7}]oct" => Some("cubane"),
+        _ => None,
+    });
+    if let Some(n) = new {
+        let mut r = v[0].clone();
+        r.comps[0].name = n.into();
+        r.comps[0].style = Style::Sat;
+        v.insert(0, r);
+    }
+    Ok(v)
+}
+
+fn plain_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
     let bonds = block_bonds(m, atoms);
     let nr = bonds.len() + 1 - atoms.len();
     if nr == 1 {
@@ -459,11 +524,13 @@ pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError>
         });
     if plain && atoms.len() <= 90 {
         for (name, nums) in fused::names(m, atoms) {
+            let (name, nums) = with_lambda(m, name, nums);
             out.push(RingName::single(atoms.to_vec(), name, Style::Mancude, nums));
         }
         if out.is_empty() {
             for b in bridge::names(m, atoms) {
-                let mut r = RingName::single(atoms.to_vec(), b.name, Style::Mancude, b.nums);
+                let (name, nums) = with_lambda(m, b.name, b.nums);
+                let mut r = RingName::single(atoms.to_vec(), name, Style::Mancude, nums);
                 r.comps[0].fixed = b.fixed;
                 out.push(r);
             }
@@ -551,7 +618,7 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
                         break;
                     }
                 }
-                let r = RingName { comps: o.iter().map(|&i| pick[i].comps[0].clone()).collect(), links, nums };
+                let r = RingName { comps: o.iter().map(|&i| pick[i].comps[0].clone()).collect(), links, nums, bi: false };
                 if best.as_ref().is_none_or(|b| k < b.0) {
                     best = Some((k, r));
                 }

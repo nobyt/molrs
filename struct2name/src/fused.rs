@@ -163,6 +163,10 @@ fn retained() -> &'static HashMap<Sig, Vec<String>> {
             if matches!(r.name, "beta-carboline" | "porphine" | "1,1'-biphenyl" | "phenarsazinine") {
                 continue;
             }
+            // 優先名は `1-benzopyran`, `2-benzothiopyran` (P-25.2.1)
+            if r.name.ends_with("chromene") {
+                continue;
+            }
             let Ok(p) = molrs::smiles::parse_smiles(r.smiles) else { continue };
             if p.atoms.iter().any(|a| !a.aromatic || a.charge != 0) || p.bonds.len() < p.atoms.len() + 1 {
                 continue;
@@ -423,14 +427,16 @@ impl Ctx<'_> {
 }
 
 /// 基本成分としての順位 (小さいほど上位, FR-2.3)。
-fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>) {
+fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>) {
     let het: Vec<usize> = p.atoms.iter().copied().filter(|&a| !m.is_c(a)).collect();
     let has_n = het.iter().any(|&a| m.el(a) == "N");
     let mut ranks: Vec<usize> = het.iter().map(|&a| a_rank(m.el(a))).collect();
     ranks.sort();
     let mut kinds = ranks.clone();
     kinds.dedup();
-    let largest = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).map(|r| r.len()).max().unwrap_or(0);
+    // 環の大きさは大きい順に比べる (P-25.3.1.3 (d)): `[1]benzopyran` (6,6) は `[1]benzofuran` (6,5) より上位
+    let mut largest: Vec<usize> = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).map(|r| r.len()).collect();
+    largest.sort_by(|a, b| b.cmp(a));
     let mut locs: Vec<Loc> = p.nums.iter().map(|n| { let mut v: Vec<Loc> = het.iter().map(|a| n[a].clone()).collect(); v.sort(); v }).min().unwrap_or_default();
     locs.truncate(8);
     use std::cmp::Reverse as R;
@@ -976,6 +982,9 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
     if base.plain && base.rings == 1 && base.atoms.len() != 6 {
         let k = out.len() - base.base.len();
         out.truncate(k);
+        if out == "benzo[a]" {
+            out.truncate(5);
+        }
         out.push_str(&format!("[{}]annulene", base.atoms.len()));
     }
     Some(out)
