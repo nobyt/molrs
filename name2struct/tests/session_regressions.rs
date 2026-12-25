@@ -2109,3 +2109,10 @@ fn deuterium_on_yl_and_carboxylate_suffix_words() {
     same("Tert-butyl 4-(5-bromopyridin-3-yl-2,4,6-d3)piperidine-1-carboxylate-2,2,3,3,4,5,5,6,6-d9", "[2H]c1nc([2H])c(C2([2H])C([2H])([2H])C([2H])([2H])N(C(=O)OC(C)(C)C)C([2H])([2H])C2([2H])[2H])c([2H])c1Br");
     same("6-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridin-3,4,5-d3-2-amine", "[2H]c1c([2H])c(N2C([2H])([2H])C([2H])([2H])C([2H])([2H])C([2H])(C([2H])([2H])[2H])C2([2H])[2H])nc(N)c1[2H]");
 }
+
+#[test]
+fn unlocanted_deuterium_on_the_last_group_of_a_compound_prefix() {
+    same("4-(Aminomethyl-d2)pyrrolidin-2-one", "[2H]C([2H])(N)C1CNC(=O)C1");
+    same("4-(methoxymethyl-d2)pyridine", "[2H]C([2H])(OC)c1ccncc1");
+    same("ethyl-d5 acetate", "[2H]C([2H])([2H])C([2H])([2H])OC(C)=O");
+}

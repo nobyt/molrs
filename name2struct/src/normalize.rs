@@ -5125,6 +5125,18 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-' | b')' | b']') {
             continue;
         }
+        // `(aminomethyl-d2)`, `(hydroxymethyl-d2)`: 位置のない重水素は語の最後の基のもの (`amino(2H2)methyl`)
+        if locs.is_empty() && !joined_suffix {
+            let w = t[ws..word_end].to_ascii_lowercase();
+            if let Some(end) = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl"].iter().find(|e| w.len() > e.len() && w.ends_with(*e)) {
+                let head = &w[..w.len() - end.len()];
+                let mult = ["di", "tri", "tetra", "penta", "hexa", "bis", "tris", "iso", "sec-", "tert-", "neo", "cyclo", "n-", "t-", "s-", "iso-"].contains(&head) || head.ends_with("cyclo");
+                // (接頭語の語尾で終わるときだけ: `amino`, `hydroxy`, `methoxy`, `chloro`)
+                if !mult && (head.ends_with('o') || head.ends_with("oxy") || head.ends_with("yl")) && head.len() >= 3 {
+                    ws = word_end - end.len();
+                }
+            }
+        }
         // `thiazolo[5,4-c]pyridine-2,4,6-d3`, `imidazo[1,2-a]pyrazin-d4-6-amine`: 縮合名の括弧の前まで戻る
         // (括弧の中に入れない。`7-Bromo` の後ろには DEUT_SHIFT で動かす)
         while ws > 0 && b[ws - 1] == b']' {
