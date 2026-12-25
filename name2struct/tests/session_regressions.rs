@@ -2084,3 +2084,13 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
     same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
 }
+
+/// ホスホン酸・ホスフィン酸のアミド: ロカントのない置換基は P に付く。
+#[test]
+fn phosphonic_diamides_and_phosphinic_amides() {
+    same("phenylphosphonic diamide", "NP(N)(=O)c1ccccc1");
+    same("N,N'-dimethyl-P-phenylphosphonic diamide", "CNP(=O)(NC)c1ccccc1");
+    same("diphenylphosphinic amide", "NP(=O)(c1ccccc1)c1ccccc1");
+    same("ethyl N,P-dimethylphosphonamidate", "CCOP(C)(=O)NC");
+    same("N,N-bis(2-chloroethyl)phosphorodiamidic acid", "ClCCN(CCCl)P(N)(=O)O");
+}

@@ -152,10 +152,14 @@ impl<'a> Namer<'a> {
             _ => return self.radical_parent(&rad),
         }
         let mut gs = groups::detect(m);
+        if self.opt.full {
+            gs.retain(|g| m.is_c(g.core[0]) || m.atoms[g.core[0]].rs.is_none());
+        }
         if !self.opt.full {
             gs.extend(groups::cations(m));
             gs.extend(groups::ring_oxides(m));
             gs.extend(groups::acyl_extras(m));
+            gs.extend(groups::ylidene_amides(m));
         }
         // 窒素の環はシランやホスファンより上位 (P-44.1.2): `1-(trimethylsilyl)-1H-imidazole`
         let n_ring = !self.opt.full && (0..m.atoms.len()).any(|a| m.in_ring(a) && m.el(a) == "N");
@@ -207,7 +211,16 @@ impl<'a> Namer<'a> {
                 Cand::Hetero(a) => self.hetero_parent(*a),
                 Cand::Suffix(i) => {
                     let set: Vec<&Group> = gs.iter().filter(|g| g.suf == gs[*i].suf).collect();
-                    self.with_suffix(&set, &gs[*i].suf)
+                    // `(S)-N-ethyl-N-methylaniline N-oxide`: 立体の N を母体の名前の前に
+                    // `(R)-2-methylpropane-2-sulfinamide` の S も
+                    let centre = |g: &Group| g.tags.first().filter(|x| x.1 == "N" && m.atoms[x.0].q == 1).map(|x| x.0).or(g.core.first().copied().filter(|&a| !m.is_c(a) && m.el(a) != "N"));
+                    let st = if let ([g], false) = (&set[..], self.opt.full) { centre(g).and_then(|a| m.atoms[a].rs) } else { None };
+                    // エステルの語の後に: `ethyl (R)-4-nitrobenzene-1-sulfinate`
+                    self.with_suffix(&set, &gs[*i].suf).map(|t| match st {
+                        Some(c) if !set[0].esters.is_empty() => t.rsplit_once(' ').map(|(w, r)| format!("{w} ({c})-{r}")).unwrap_or(t),
+                        Some(c) => format!("({c})-{t}"),
+                        None => t,
+                    })
                 }
                 Cand::Plain => self.plain(),
             };
@@ -1027,11 +1040,15 @@ impl<'a> Namer<'a> {
         let saturated = dbl.is_empty() && trp.is_empty();
         let mut base = base;
         // 電荷
-        for (el_c, neg, word) in [(Some(false), false, "ium"), (Some(true), false, "ylium"), (None, true, "ide")] {
+        for (el_c, neg, word) in [(Some(false), false, "ium"), (Some(true), false, "ylium"), (None, true, "ide"), (None, true, "uide")] {
             let mut v: Vec<Loc> = Vec::new();
             for &a in &charged {
                 let q = m.atoms[a].q;
                 if rings::is_onia(m, a) && ring.as_ref().is_some_and(|r| r.comps.iter().any(|c| c.style == Style::Ene && c.atoms.contains(&a))) {
+                    continue;
+                }
+                // `1,1-dimethylborinan-1-uide` (P-72.3)
+                if neg && (word == "uide") != (!self.opt.full && self.hydride_added(a)) {
                     continue;
                 }
                 if el_c.is_none_or(|c| c == m.is_c(a)) && (q < 0) == neg {
@@ -1560,6 +1577,9 @@ impl<'a> Namer<'a> {
                     if hetero && lone && matches!(xe, "O" | "S") {
                         // アルコキシカルボニルなど: 基 + carbonyl
                         let o = m.order(y, r);
+                        if let Some(h) = self.hydrazine_acyl(y, r)?.filter(|_| self.mark(&[r, k.x]).is_empty()) {
+                            return Ok(Sub::complex(format!("{h}{}", if xe == "O" { "carbonyl" } else { "carbothioyl" })));
+                        }
                         if o == 1 {
                             let s = self.sub(y, r, 1, None)?;
                             return Ok(Sub::complex(format!("{}{}{}", s.enc(), self.mark(&[r, k.x]), if xe == "O" { "carbonyl" } else { "carbonothioyl" })));
@@ -1584,6 +1604,24 @@ impl<'a> Namer<'a> {
             }
         }
         self.chain_yl(r, from, order, z)
+    }
+
+    /// `hydrazinecarbonyl`, `2-methylhydrazine-1-sulfonyl` の前半 (P-68.3.1.2.4)。
+    fn hydrazine_acyl(&self, y: usize, c: usize) -> R<Option<String>> {
+        let m = self.m;
+        if self.opt.full || !m.plain_n(y) || m.adj[y].iter().any(|x| x.1 != 1) {
+            return Ok(None);
+        }
+        let Some(b) = m.hydrazine_partner(y).filter(|&b| b != c && m.hydrazine_partner(y) == Some(b) && self.mark(&[y, b]).is_empty()) else { return Ok(None) };
+        let mut l = Vec::new();
+        for (n, from, k) in [(y, c, 1usize), (b, y, 2)] {
+            for &(x, o) in m.others(n, from).iter().filter(|x| x.0 != b) {
+                let z = if o == 2 { m.ez.get(&key(n, x)).copied() } else { None };
+                l.push((At::Loc(Loc::num(k)), self.sub(x, n, o, z)?));
+            }
+        }
+        let t = Prefixes::new(l).text(false);
+        Ok(Some(if t.is_empty() { "hydrazine".into() } else { format!("{t}hydrazine-1-") }))
     }
 
     /// ヘテロ原子 `a` の (`from` 以外の) 置換基を、ロカントなしで並べた接頭部。
@@ -1898,6 +1936,8 @@ impl<'a> Namer<'a> {
                         }
                     }
                     self.best_chain(paths, r, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: End::Add(w.clone()), core: core.clone(), from: None, extra: vec![], ez: vec![], iso: String::new() })?.0
+                } else if let Some(h) = self.hydrazine_acyl(y, r)?.filter(|_| a.el == "S") {
+                    format!("{h}{w}")
                 } else {
                     format!("{}{w}", self.sub(y, r, 1, None)?.enc())
                 };
@@ -2030,6 +2070,12 @@ impl<'a> Namer<'a> {
                     let w = if rest.iter().all(|b| m.is_c(b.0)) { "phosphinothioyl" } else { "phosphorothioyl" };
                     return Ok(Sub::complex(format!("{st}{}{w}", Prefixes::new(l).text(false))));
                 }
+            }
+        }
+        if a.el == "As" && order == 1 && a.q == 0 && a.iso.is_none() && !self.opt.full {
+            let o = m.others(r, from);
+            if o.len() == 3 && o.iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()) && o.iter().filter(|b| b.1 == 2).count() == 1 {
+                return Ok(Sub::simple("arsono"));
             }
         }
         if a.el == "B" && order == 1 && a.q == 0 && m.others(r, from).iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0) && m.adj[r].len() == 3 {

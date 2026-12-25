@@ -625,6 +625,12 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphoramidate", "phosphoramidate", "NP(=O)([O-])[O-]", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidothioate", "phosphoramidothioate", "NP(=S)([O-])[O-]", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorodiamidate", "phosphorodiamidate", "NP(=O)(N)[O-]", "N - - N' -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphorodiamidic acid", "phosphorodiamidic acid", "NP(=O)(N)O", "N - - N' -", ALL) },
+    // `N,N'-dimethyl-P-phenylphosphonic diamide`, `P,P-diphenylphosphinic amide` (P-67.1.2.4.1.2)
+    RingDef { allow_suffix: false, ..r("phosphonic-diamide", "phosphonic-diamide", "P(=O)(N)N", "P - N N'", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinic-amide", "phosphinic-amide", "P(=O)N", "P - N", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonamidic acid", "phosphonamidic acid", "P(=O)(N)O", "P - N -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonamidate", "phosphonamidate", "P(=O)(N)[O-]", "P - N -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic acid", "phosphoramidic acid", "NP(=O)(O)O", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic-dichloride", "phosphoramidic-dichloride", "NP(=O)(Cl)Cl", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic-difluoride", "phosphoramidic-difluoride", "NP(=O)(F)F", "N - - - -", ALL) },

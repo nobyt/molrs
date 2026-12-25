@@ -46,6 +46,8 @@ impl Namer<'_> {
             "S" if o.is_empty() && q == 0 && h == 1 => Arm::Sh,
             "S" if o.is_empty() && q == -1 => Arm::Sm,
             "S" if o.len() == 1 && q == 0 && h == 0 && m.el(o[0].0) != "S" => Arm::Sr(b, o[0].0),
+            // `tert-butyl N-[methyl(oxo)(phenyl)-lambda6-sulfanylidene]carbamate`
+            "N" if !self.opt.full && m.ylidene_n(b) => Arm::N(b),
             "N" if m.plain_n(b) => match m.hydrazine_partner(b).filter(|_| m.adj[b].iter().all(|x| x.1 == 1)) {
                 Some(n) => Arm::Hyd(b, n),
                 None => Arm::N(b),
@@ -115,11 +117,16 @@ impl Namer<'_> {
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
         let r = match m.el(c) {
             "C" => self.carbonic(c),
+            "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && m.el(x.0) == "N") => self.sulfanone(c),
             "S" => self.sulfuric(c),
             "P" => self.phosphoric(c),
             "B" => self.boronic(c),
             "N" => self.hydrazine(c),
-            "Si" if !self.opt.full => self.silanamine(c),
+            "Si" if !self.opt.full => match self.silane_acid(c)? {
+                None => self.silanamine(c),
+                x => Ok(x),
+            },
+            "As" if !self.opt.full => self.arsonic(c),
             _ => Ok(None),
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
@@ -139,6 +146,10 @@ impl Namer<'_> {
             let n = m.adj[c].iter().find(|x| x.1 == 3).unwrap().0;
             let o = m.others(c, n);
             let &[(b, _)] = &o[..] else { return Ok(None) };
+            // `[methyl(oxo)(phenyl)-lambda6-sulfanylidene]cyanamide`
+            if let (false, "N", 0, false, &[(e, 2)]) = (self.opt.full, m.el(b), m.atoms[b].q, m.in_ring(b), &m.others(b, c)[..]) {
+                return Ok(if m.ylidene_n(b) { Some((rank::NITRILE + 1, format!("{}cyanamide", self.sub(e, b, 2, None)?.enc()))) } else { None });
+            }
             return Ok(match self.arm(c, b) {
                 Arm::N(b) => {
                     let p = Prefixes::new(self.tagged(&[(b, c, self.sole_n())])?).text(false);
@@ -460,6 +471,11 @@ impl Namer<'_> {
         if !hal.is_empty() {
             return self.phosphoric_halide(c, x, &arms, &subs, &ns, &hal);
         }
+        if !ns.is_empty() && !self.opt.full && m.atoms[c].h == 0 && sulf == 0 {
+            if let Some(t) = self.phosphoric_amide(c, x, &arms, &subs, &ns)? {
+                return Ok(Some(t));
+            }
+        }
         if arms.is_empty() {
             return Ok(None);
         }
@@ -512,6 +528,110 @@ impl Namer<'_> {
             (2, 0) => self.oxo_acid(&arms, &format!("{p}phosphinic acid"), &format!("{p}phosphinate"), 12),
             _ => Ok(None),
         }
+    }
+
+    /// `hexamethylphosphoric triamide`, `N,N-dimethylphosphoramidic acid`, `P,P-diphenylphosphinic amide` (P-67.1.2.4)。
+    fn phosphoric_amide(&self, c: usize, x: Option<&str>, arms: &[Arm], subs: &[usize], ns: &[usize]) -> R<Option<(u32, String)>> {
+        let th = match x {
+            Some("O") => "",
+            Some("S") if ns.len() == 3 => "othio",
+            _ => return Ok(None),
+        };
+        let mut l: Vec<(usize, usize, At)> = ns.iter().zip(["N", "N'", "N''"]).map(|(&n, t)| (n, c, At::Tag(t.into()))).collect();
+        // 置換基の多い窒素から N, N', N''
+        let count = |n: usize| std::cmp::Reverse(self.m.adj[n].len());
+        let mut order: Vec<usize> = ns.to_vec();
+        order.sort_by_key(|&n| count(n));
+        for (e, n) in l.iter_mut().zip(order) {
+            e.0 = n;
+        }
+        let mut v = self.tagged(&l)?;
+        if v.iter().any(|x| x.1.text.ends_with("ylidene")) {
+            return Ok(None);
+        }
+        if ns.len() == 3 {
+            v = self.drop_all(v, 6);
+        }
+        for &s in subs {
+            v.push((At::Tag("P".into()), self.sub(s, c, 1, None)?));
+        }
+        let p = Prefixes::new(v).text(false);
+        Ok(match (subs.len(), ns.len(), arms.len()) {
+            (0, 3, 0) => Some((rank::AMIDE + 8, format!("{p}phosphor{th}ic triamide"))),
+            (1, 2, 0) => Some((rank::AMIDE + 8, format!("{p}phosphonic diamide"))),
+            (2, 1, 0) => Some((rank::AMIDE + 9, format!("{p}phosphinic amide"))),
+            (0, 1, 2) => self.oxo_acid(arms, &format!("{p}phosphoramidic acid"), &format!("{p}phosphoramidate"), 12)?,
+            (0, 2, 1) => self.oxo_acid(arms, &format!("{p}phosphorodiamidic acid"), &format!("{p}phosphorodiamidate"), 12)?,
+            (1, 1, 1) => self.oxo_acid(arms, &format!("{p}phosphonamidic acid"), &format!("{p}phosphonamidate"), 13)?,
+            _ => None,
+        })
+    }
+
+    /// すべての水素が同じ基に替わっているときだけロカントを外す (`hexamethylphosphoric triamide`)。
+    fn drop_all(&self, v: Vec<(At, Sub)>, all: usize) -> Vec<(At, Sub)> {
+        if v.len() == all { self.drop_locants(v, all) } else { v }
+    }
+
+    /// `dimethylarsinic acid`, `(4-aminophenyl)arsonic acid` (P-67.1.1.1)。
+    fn arsonic(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        if m.atoms[c].rs.is_some() || m.atoms[c].h > 0 {
+            return Ok(None);
+        }
+        let (mut oxo, mut arms, mut l) = (0, vec![], vec![]);
+        for &(b, o) in &m.adj[c] {
+            match (o, self.arm(c, b)) {
+                (2, _) if m.el(b) == "O" && m.adj[b].len() == 1 && m.atoms[b].q == 0 => oxo += 1,
+                (1, a @ (Arm::Oh | Arm::Om)) => arms.push(a),
+                (1, Arm::Other(b)) if m.is_c(b) => l.push((At::None, self.sub(b, c, 1, None)?)),
+                _ => return Ok(None),
+            }
+        }
+        let k = l.len();
+        let p = Prefixes::new(l).text(false);
+        match (oxo, arms.len(), k) {
+            (1, 2, 1) => self.oxo_acid(&arms, &format!("{p}arsonic acid"), &format!("{p}arsonate"), 13),
+            (1, 1, 2) => self.oxo_acid(&arms, &format!("{p}arsinic acid"), &format!("{p}arsinate"), 14),
+            _ => Ok(None),
+        }
+    }
+
+    /// `trimethylsilanecarbonitrile`, `trimethylsilanecarboxylic acid` (P-65.1.2.2.2)。
+    fn silane_acid(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let acid = |b: usize| m.acyl(b).is_some_and(|k| m.el(k.x) == "O" && m.adj[k.x].len() == 1 && matches!(k.y[..], [o] if m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1));
+        let end: Vec<usize> = m.adj[c].iter().map(|x| x.0).filter(|&b| m.is_cyano(b) || m.is_c(b) && acid(b)).collect();
+        let &[e] = &end[..] else { return Ok(None) };
+        if m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some())) {
+            return Ok(None);
+        }
+        // 炭素の母体にも同じ基があれば、そちらに任せる
+        let same = (0..m.atoms.len()).filter(|&b| if m.is_cyano(e) { m.is_cyano(b) } else { m.is_c(b) && acid(b) }).count();
+        if same > 1 || m.adj[e].iter().any(|x| m.atoms[x.0].iso.is_some()) || m.atoms[e].iso.is_some() {
+            return Ok(None);
+        }
+        let l = m.others(c, e).iter().map(|x| Ok((At::None, self.sub(x.0, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+        let (r, w) = if m.is_cyano(e) { (rank::NITRILE, "carbonitrile") } else { (rank::ACID, "carboxylic acid") };
+        Ok(Some((r, format!("{}silane{w}", Prefixes::new(l).text(false)))))
+    }
+
+    /// スルホキシイミン `dimethyl(phenylimino)-lambda6-sulfanone` (P-68.4.3.2)。
+    fn sulfanone(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let (mut oxo, mut l) = (0, vec![]);
+        for &(b, o) in &m.adj[c] {
+            match (o, m.el(b)) {
+                (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => oxo += 1,
+                (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0)) && !m.ez.contains_key(&key(c, b)) => l.push((At::None, self.sub(b, c, 2, None)?)),
+                (1, "C") => l.push((At::None, self.sub(b, c, 1, None)?)),
+                _ => return Ok(None),
+            }
+        }
+        if oxo != 1 || m.atoms[c].h > 0 {
+            return Ok(None);
+        }
+        let st = m.atoms[c].rs.map(|r| format!("({r})-")).unwrap_or_default();
+        Ok(Some((rank::KETONE + 3, format!("{st}{}-lambda{}-sulfanone", Prefixes::new(l).text(false), m.bond_sum(c)))))
     }
 
     /// `phenylphosphonic dichloride`, `diethyl phosphorochloridate` (P-67.1.2.5)。
