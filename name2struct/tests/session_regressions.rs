@@ -2024,6 +2024,49 @@ fn cas_trivial_parents_comma_salts_and_trailing_endo() {
 }
 
 #[test]
+fn cas_diacid_monoamides_are_amic_acids() {
+    same("Glutaric acid, monoamide, N-(2-methoxyphenyl)-, ethyl ester", "CCOC(=O)CCCC(=O)Nc1ccccc1OC");
+    same("Carbonic acid, monoamide, N-(5-chloro-2-methoxyphenyl)-, neopentyl ester", "CC(C)(C)COC(=O)Nc1cc(Cl)ccc1OC");
+    same("Fumaric acid, monoamide, N-(4-chlorophenyl)-, heptyl ester", "CCCCCCCOC(=O)/C=C/C(=O)Nc1ccc(Cl)cc1");
+    same("Terephthalic acid, monoamide, N-phenyl-, methyl ester", "COC(=O)c1ccc(C(=O)Nc2ccccc2)cc1");
+    same("Oxalic acid, monoamide, n-propyl, undecyl ester", "CCCCCCCCCCCOC(=O)C(=O)NCCC");
+    same("N-phenylmaleamic acid", "OC(=O)/C=C\\C(=O)Nc1ccccc1");
+}
+
+#[test]
+fn cas_comma_without_space_tropolone_carbanilide_isethionate() {
+    same("Indole, 1-(bis(3-(dimethylamino)propyl)amino)-5-chloro-3-phenyl-,dihydrochloride", "CN(C)CCCN(CCCN(C)C)n1cc(-c2ccccc2)c2cc(Cl)ccc21.Cl.Cl");
+    same("Pyridine, 2-styryl-, (E)", "C(=C/c1ccccn1)\\c1ccccc1");
+    same("3-Bromotropolone", "OC1=C(Br)C=CC=CC1=O");
+    same("Carbanilide, 4,4'-dimethyl-", "Cc1ccc(NC(=O)Nc2ccc(C)cc2)cc1");
+    same("Carbanilide, 2-hydroxy-5-nitrothio-", "Oc1ccc([N+](=O)[O-])cc1NC(=S)Nc1ccccc1");
+    same("sodium isethionate", "OCCS(=O)(=O)[O-].[Na+]");
+}
+
+#[test]
+fn deuterium_after_yl_suffix_and_unlocanted_d() {
+    same("3-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridine", "[2H]C1([2H])N(c2cccnc2)C([2H])([2H])C([2H])(C([2H])([2H])[2H])C([2H])([2H])C1([2H])[2H]");
+    same("5-(1H-imidazol-1-yl-d3)pyridine", "[2H]c1nc([2H])c([2H])n1-c1cccnc1");
+    same("1-methyl-1H-pyrrole-d4", "[2H]c1c([2H])c([2H])n(C)c1[2H]");
+    same("chlorobenzene-d5", "[2H]c1c([2H])c([2H])c(Cl)c([2H])c1[2H]");
+    same("Piperidine-d10", "[2H]C1([2H])NC([2H])([2H])C([2H])([2H])C([2H])([2H])C1([2H])[2H]");
+    same("Indole-d7", "[2H]c1c([2H])c([2H])c2c(c1[2H])c([2H])c([2H])n2[2H]");
+}
+
+#[test]
+fn cas_deuterium_between_stem_and_suffix_fused_and_bare_d() {
+    same("4-Fluoro-2-methylbenzen-3,5,6-d3-amine", "[2H]c1c([2H])c(N)c(C)c([2H])c1F");
+    same("2-Bromo-4-methylphen-3,5,6-d3-ol", "[2H]c1c([2H])c(C)c([2H])c(Br)c1O");
+    same("7-Bromothiazolo[5,4-c]pyridine-2,4,6-d3", "[2H]c1nc2c(Br)c([2H])nc([2H])c2s1");
+    same("[1,2,4]Triazolo[1,5-a]pyridin-d4-7-amine", "[2H]c1nc2c([2H])c(N)c([2H])c([2H])n2n1");
+    same("7-Bromo-1,6-naphthyridine-2,3,4,5,8-d5", "[2H]c1nc2c([2H])c(Br)nc([2H])c2c([2H])c1[2H]");
+    same("7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6", "[2H]C1([2H])NC([2H])([2H])c2cc(Br)ccc2C1([2H])[2H]");
+    same("1,2-dimethyl-1H-imidazole-4-d", "[2H]c1cn(C)c(C)n1");
+    same("Hexanal-d", "[2H]C(=O)CCCCC");
+    same("alpha-d-glucose", "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O");
+}
+
+#[test]
 fn multiplied_cation_suffixes_and_ring_oxides() {
     same("N1,N1,N1,N3,N3,N3-hexamethylpropane-1,3-bis(aminium)", "C[N+](C)(C)CCC[N+](C)(C)C");
     same("1lambda6-thiolane-1,1-dione", "O=S1(=O)CCCC1");
