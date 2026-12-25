@@ -2000,3 +2000,13 @@ fn cas_trivial_parents_comma_salts_and_trailing_endo() {
     same("Dimethylamine, hydrochloride", "CNC.Cl");
     same("8-Azabicyclo(3.2.1)octane-8-carboxylic acid, 3-hydroxy-, ethyl ester, endo-", "CCOC(=O)N1C2CCC1CC(O)C2");
 }
+
+#[test]
+fn cas_diacid_monoamides_are_amic_acids() {
+    same("Glutaric acid, monoamide, N-(2-methoxyphenyl)-, ethyl ester", "CCOC(=O)CCCC(=O)Nc1ccccc1OC");
+    same("Carbonic acid, monoamide, N-(5-chloro-2-methoxyphenyl)-, neopentyl ester", "CC(C)(C)COC(=O)Nc1cc(Cl)ccc1OC");
+    same("Fumaric acid, monoamide, N-(4-chlorophenyl)-, heptyl ester", "CCCCCCCOC(=O)/C=C/C(=O)Nc1ccc(Cl)cc1");
+    same("Terephthalic acid, monoamide, N-phenyl-, methyl ester", "COC(=O)c1ccc(C(=O)Nc2ccccc2)cc1");
+    same("Oxalic acid, monoamide, n-propyl, undecyl ester", "CCCCCCCCCCCOC(=O)C(=O)NCCC");
+    same("N-phenylmaleamic acid", "OC(=O)/C=C\\C(=O)Nc1ccccc1");
+}

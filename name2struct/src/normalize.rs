@@ -268,6 +268,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
     n = spelling_variants(n);
+    n = amic_n_sub_hyphen(n);
     n = acyl_choline(n);
     n = glued_locants(n);
     n = yl_dithio(n);
@@ -356,7 +357,34 @@ pub fn normalize(name: &str) -> Normalized {
     n = mid_bracket_ez(n);
     // CAS の `Benzoic acid, 1,2-phenylene ester` から作られた形も
     n = phenylene_ester(n);
+    n = amic_acid_ez(n);
     n
+}
+
+/// `fumaramic acid` / `maleamic acid` (CAS `Fumaric acid, monoamide, ...`) の二重結合は (2E) / (2Z):
+/// 立体の書かれていない語の頭に付ける (`ethyl (2E)-N-phenylfumaramate`)
+fn amic_acid_ez(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    for (stem, ez) in [("fumaram", "(2E)-"), ("maleam", "(2Z)-")] {
+        for (i, _) in lo.match_indices(stem) {
+            let after = &lo[i + stem.len()..];
+            if !(after.starts_with("ate") || after.starts_with("ic acid")) {
+                continue;
+            }
+            let ws = lo[..i].rfind([' ', ';']).map_or(0, |k| k + 1);
+            let word = &lo[ws..i];
+            // 括弧の中 (置換基の一部) と、立体の書かれた語は除く
+            if word.contains(['(', '[']) && !word.starts_with("n-") || word.contains("e)") || word.contains("z)") {
+                continue;
+            }
+            hits.push((ws, ws, ez.to_string()));
+        }
+    }
+    hits.sort();
+    hits.dedup();
+    replace_hits(n, &t, hits)
 }
 
 /// `1,2-thiazinane-1,1-dioxide`, `phenothiazine-5,5-dioxide` (語の末尾): oxide は別の語 → `... 1,1-dioxide`
@@ -856,6 +884,28 @@ fn comma_addition_salt(n: Normalized) -> Normalized {
         return n;
     }
     assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 2..t.len())])
+}
+
+/// CAS `Oxalic acid, monoamide, n-propyl, undecyl ester` (→ `oxamic acid, n-propyl, ...`): N の置換基の後の
+/// ハイフンが落ちている。-amic acid の直後の `N-...,` / `N,N-...,` に補う
+fn amic_n_sub_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("amic acid, ") else { return n };
+    if lo[..k].contains(' ') {
+        return n;
+    }
+    let st = k + "amic acid, ".len();
+    let rest = &lo[st..];
+    if !(rest.starts_with("n-") || rest.starts_with("n,n-")) {
+        return n;
+    }
+    let Some(e) = rest.find(", ") else { return n };
+    let seg = &rest[..e];
+    if seg.ends_with('-') || seg.contains(' ') || !seg.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
+        return n;
+    }
+    replace_hits(n, &t, vec![(st + e, st + e, "-".to_string())])
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
@@ -3227,6 +3277,21 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("oic acid azide", "oyl azide", false, false, ""),
         // CAS `Barbituric acid, 5-ethyl-5-phenyl-` (番号は同じ)。`thiobarbituric` は別
         ("barbituric acid", "pyrimidine-2,4,6(1H,3H,5H)-trione", false, true, ""),
+        // CAS `Glutaric acid, monoamide, N-(2-methoxyphenyl)-, ethyl ester`: 二酸のモノアミドは -amic acid
+        ("carbonic acid, monoamide, ", "carbamic acid, ", false, true, ""),
+        ("oxalic acid, monoamide, ", "oxamic acid, ", false, true, ""),
+        ("malonic acid, monoamide, ", "malonamic acid, ", false, true, ""),
+        ("succinic acid, monoamide, ", "succinamic acid, ", false, true, ""),
+        ("glutaric acid, monoamide, ", "glutaramic acid, ", false, true, ""),
+        ("adipic acid, monoamide, ", "adipamic acid, ", false, true, ""),
+        ("pimelic acid, monoamide, ", "pimelamic acid, ", false, true, ""),
+        ("suberic acid, monoamide, ", "suberamic acid, ", false, true, ""),
+        ("sebacic acid, monoamide, ", "sebacamic acid, ", false, true, ""),
+        ("maleic acid, monoamide, ", "maleamic acid, ", false, true, ""),
+        ("fumaric acid, monoamide, ", "fumaramic acid, ", false, true, ""),
+        ("phthalic acid, monoamide, ", "phthalamic acid, ", false, true, ""),
+        ("isophthalic acid, monoamide, ", "isophthalamic acid, ", false, true, ""),
+        ("terephthalic acid, monoamide, ", "terephthalamic acid, ", false, true, ""),
     ];
     for &(from, to, inner, head, not_after) in TABLE {
         let t = n.text.clone();
