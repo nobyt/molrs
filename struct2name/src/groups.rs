@@ -471,7 +471,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     let (mut ox, mut y, mut z) = (vec![], vec![], vec![]);
     for &(b, o) in &m.adj[a] {
         match (o, m.el(b)) {
-            (2, "O") if m.adj[b].len() == 1 => ox.push(b),
+            (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => ox.push(b),
             (1, "C") => z.push(b),
             (1, "N") if m.in_ring(b) && m.atoms[b].q == 0 => z.push(b),
             (1, _) => y.push(b),

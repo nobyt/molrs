@@ -313,7 +313,7 @@ impl Namer<'_> {
 
     fn sulfuric(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let ox: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O").map(|x| x.0).collect();
+        let ox: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.atoms[x.0].q == 0).map(|x| x.0).collect();
         let y: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
         if ox.len() != 2 || y.len() != 2 || m.adj[c].len() != 4 {
             return Ok(None);

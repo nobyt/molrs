@@ -19,6 +19,19 @@ pub fn metal(el: &str) -> Option<&'static str> {
     METALS.iter().find(|x| x.0 == el).map(|x| x.1)
 }
 
+/// 金属の基の語幹 (`mercur|io`, `sod|io`, `tungsten|iylidene`)。
+pub fn metal_stem(name: &str) -> &str {
+    match name {
+        "mercury" => "mercur",
+        "iron" => "ferr",
+        "copper" => "cupr",
+        "silver" => "argent",
+        "gold" => "aur",
+        "manganese" => "mangan",
+        n => n.strip_suffix("ium").or(n.strip_suffix("um")).unwrap_or(n),
+    }
+}
+
 /// 成分が表にあるもの (1 原子か、決まった小分子) ならその名前。
 pub fn name(m: &Mol) -> Option<String> {
     // 水素分子の同位体

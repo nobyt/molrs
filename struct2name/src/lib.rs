@@ -294,7 +294,7 @@ fn assemble(parts: &[Mol], opt: Options, join: Join) -> Result<String, NameError
         let q: i32 = m.atoms.iter().map(|a| a.q as i32).sum();
         // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
         let mut n = one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e))?;
-        if join == Join::Neutral && m.atoms.len() == 1 && q == 0 && inorganic::metal(&m.atoms[0].el).is_some() {
+        if join == Join::Neutral && m.atoms.len() == 1 && q == 0 && m.atoms[0].h == 0 && inorganic::metal(&m.atoms[0].el).is_some() {
             n.push_str("(0)");
         }
         let small = inorganic::name(m).is_some();

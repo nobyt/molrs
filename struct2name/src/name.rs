@@ -98,6 +98,9 @@ pub struct Namer<'a> {
     depth: Cell<usize>,
 }
 
+/// 母体でない不対電子 (`ylo`) を表す仮の水素の質量数。
+const YLO: u16 = 999;
+
 const SMALL: usize = 48;
 
 impl<'a> Namer<'a> {
@@ -127,7 +130,7 @@ impl<'a> Namer<'a> {
         match rad[..] {
             [] => {}
             [a] => return self.radical(a),
-            _ => return self.radicals(&rad),
+            _ => return self.radical_parent(&rad),
         }
         let gs = groups::detect(m);
         // 候補: (順位, 種類)
@@ -195,7 +198,60 @@ impl<'a> Namer<'a> {
                 });
             }
         }
-        Ok(self.hetero_sub(a, none, m.atoms[a].rad)?.text)
+        let t = self.hetero_sub(a, none, m.atoms[a].rad)?.text;
+        // `methyl(18O)oxidanyl`
+        let i = self.mark(&[a]);
+        let at = ["oxidanyl", "azanyl"].iter().find_map(|w| t.rfind(w)).unwrap_or(t.len());
+        Ok(format!("{}{i}{}", &t[..at], &t[at..]))
+    }
+
+    /// 不対電子が複数あるとき: 母体ラジカルを選び (P-71.7)、残りを `ylo` 接頭語にする (P-71.5)。
+    fn radical_parent(&self, rad: &[usize]) -> R<String> {
+        let m = self.m;
+        // 母体ごとの中心の組
+        let mut sets: BTreeSet<Vec<usize>> = BTreeSet::new();
+        for &a in rad {
+            if let Some(s) = m.sys_of[a] {
+                sets.insert(rad.iter().copied().filter(|&b| m.sys_of[b] == Some(s)).collect());
+            } else if m.is_c(a) {
+                sets.insert(vec![a]);
+                for p in self.chain_paths(a, &|v| self.chain_c(v)) {
+                    sets.insert(rad.iter().copied().filter(|b| p.contains(b)).collect());
+                }
+            } else {
+                sets.insert(vec![a]);
+            }
+        }
+        const SENIOR: [&str; 7] = ["N", "P", "Si", "B", "O", "S", "C"];
+        let rank = |s: &Vec<usize>| {
+            let all: usize = s.iter().map(|&a| m.atoms[a].rad as usize).sum();
+            let yl = s.iter().filter(|&&a| m.atoms[a].rad == 1).count();
+            let el: Vec<usize> = SENIOR.iter().map(|e| s.len() - s.iter().filter(|&&a| m.el(a) == *e).count()).collect();
+            use std::cmp::Reverse as V;
+            (V(all), V(yl), el, m.sys_of[s[0]].is_none(), m.sys_of[s[0]].map(|r| self.ring_seniority(r)))
+        };
+        let best = sets.iter().map(rank).min();
+        let mut out: R<String> = Err(NameError::Unsupported("more than one radical centre".into()));
+        for s in sets.iter().filter(|s| Some(rank(s)) == best) {
+            let mut w = m.clone();
+            for &a in rad.iter().filter(|a| !s.contains(a)) {
+                for _ in 0..std::mem::take(&mut w.atoms[a].rad) {
+                    let y = w.atoms.len();
+                    w.atoms.push(crate::mol::Atom { el: "H".into(), q: 0, iso: Some(YLO), h: 0, rad: 0, rs: None });
+                    w.adj.push(vec![(a, 1)]);
+                    w.adj[a].push((y, 1));
+                    w.sys_of.push(None);
+                }
+            }
+            let n = Namer::new(&w, self.opt);
+            let t = if let [a] = s[..] { n.radical(a) } else { n.radicals(s) };
+            match (&out, &t) {
+                (Ok(x), Ok(y)) if (x.len(), x) <= (y.len(), y) => {}
+                (_, Ok(_)) | (Err(_), _) => out = t,
+                _ => {}
+            }
+        }
+        out
     }
 
     /// 1 つの母体の上の複数の不対電子: `cyclopentane-1,2,3,4,5-pentayl` (P-71.2.3)。
@@ -1079,6 +1135,7 @@ impl<'a> Namer<'a> {
             "H" => match a.iso {
                 Some(2) => Ok(Sub::simple("deuterio")),
                 Some(3) => Ok(Sub::simple("tritio")),
+                Some(YLO) => Ok(Sub::simple("ylo")),
                 _ => Err(NameError::Unsupported("hydrogen substituent".into())),
             },
             "C" => self.carbon_sub(r, from, order, z),
@@ -1228,7 +1285,7 @@ impl<'a> Namer<'a> {
                 }
                 if let &[y] = &rest[..] {
                     let hetero = !m.is_c(y) && !m.in_ring(y);
-                    if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 {
+                    if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
                         return Ok(Sub::simple(&format!("{}{}", self.mark(&[r, k.x, y]), if m.atoms[y].q == -1 { "carboxylato" } else { "carboxy" })));
                     }
                     if hetero && m.plain_n(y) && m.hydrazine_partner(y).is_none() {
@@ -1312,6 +1369,9 @@ impl<'a> Namer<'a> {
             (1, 0, 0) => Ok(Sub::simple("hydroxy")),
             (1, 0, 1) => {
                 let x = o[0].0;
+                if m.atoms[x].iso == Some(YLO) {
+                    return Ok(Sub::complex("ylooxidanyl".into()));
+                }
                 if m.el(x) == "O" && !m.in_ring(x) && m.atoms[x].q == 0 {
                     let f = m.others(x, r);
                     return match f.len() {
@@ -1486,8 +1546,9 @@ impl<'a> Namer<'a> {
         }
         // スルホニル・スルフィニル
         if a.q == 0 && order == 1 && a.h == 0 {
-            let ox = o.iter().filter(|b| b.1 == 2 && m.el(b.0) == "O").count();
-            let rest: Vec<(usize, u8)> = o.iter().copied().filter(|b| !(b.1 == 2 && m.el(b.0) == "O")).collect();
+            let oxo = |b: &(usize, u8)| b.1 == 2 && m.el(b.0) == "O" && m.atoms[b.0].q == 0;
+            let ox = o.iter().filter(|b| oxo(b)).count();
+            let rest: Vec<(usize, u8)> = o.iter().copied().filter(|b| !oxo(b)).collect();
             if let (&[(y, 1)], 1 | 2) = (&rest[..], ox) {
                 let w = format!("{acid}{}", if ox == 2 { "onyl" } else { "inyl" });
                 let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
@@ -1589,6 +1650,7 @@ impl<'a> Namer<'a> {
             "S" => ("sulfane", 2),
             "Se" => ("selane", 2),
             "Te" => ("tellane", 2),
+            "Po" => ("polane", 2),
             "I" => ("iodane", 1),
             "Br" => ("bromane", 1),
             "Cl" => ("chlorane", 1),
@@ -1628,7 +1690,7 @@ impl<'a> Namer<'a> {
         let subs = self.joined(r, from)?;
         if a.el == "P" && order == 1 && a.q == 0 {
             let o = m.others(r, from);
-            let ox = o.iter().filter(|b| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1).count();
+            let ox = o.iter().filter(|b| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0).count();
             let rest: Vec<usize> = o.iter().filter(|b| b.1 == 1).map(|b| b.0).collect();
             if ox == 1 && rest.len() == 2 && o.len() == 3 {
                 let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
@@ -1647,7 +1709,11 @@ impl<'a> Namer<'a> {
         }
         let (h, l) = self.hydride(r)?;
         if !h.ends_with("ane") {
-            return Err(NameError::Unsupported(format!("element {} in a substituent", m.el(r))));
+            if a.q != 0 || order > 3 {
+                return Err(NameError::Unsupported(format!("element {} in a substituent", m.el(r))));
+            }
+            let text = format!("{subs}{}{}", crate::inorganic::metal_stem(h), ["io", "iylidene", "iylidyne"][order as usize - 1]);
+            return Ok(Sub { simple: subs.is_empty(), text, amido: None });
         }
         let root = &h[..h.len() - 1];
         let base = match a.q {
@@ -1689,7 +1755,10 @@ impl<'a> Namer<'a> {
         }
         let protonated = m.el(a) == "O" && m.atoms[a].q == 1 && m.atoms[a].h > 0;
         let inorganic = !m.atoms.iter().any(|x| x.el == "C") && (m.el(a) == "N" || m.atoms[a].q != 0);
-        (protonated || inorganic).then_some(rank::NONE + if m.el(a) == "N" { 1 } else { 2 })
+        if protonated {
+            return Some(rank::CATION + 3);
+        }
+        inorganic.then_some(rank::NONE + if m.el(a) == "N" { 1 } else { 2 })
     }
 
     /// ヘテロ原子が母体になれるときの順位。
@@ -1741,10 +1810,10 @@ impl<'a> Namer<'a> {
             "Pb" => rank::HETERO + 7,
             "B" => rank::HETERO + 8,
             "Al" => rank::HETERO + 9,
-            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
+            "S" | "Se" | "Te" | "Po" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
             // 2 原子だけの成分 (`fluorobromane`, `deuteriochlorane`)
             "I" | "Br" | "Cl" | "F" if m.atoms.len() == 2 => rank::NONE + 10 + ["I", "Br", "Cl", "F"].iter().position(|x| *x == el).unwrap() as u32,
-            "O" | "S" | "Se" | "Te" if m.adj[a].len() == 2 || m.atoms[a].h > 0 => rank::NONE + 2,
+            "O" | "S" | "Se" | "Te" | "Po" if m.adj[a].len() == 2 || m.atoms[a].h > 0 => rank::NONE + 2,
             _ => return None,
         })
     }

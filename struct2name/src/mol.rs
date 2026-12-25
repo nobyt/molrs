@@ -49,7 +49,7 @@ pub fn std_valence(el: &str) -> Option<u8> {
     Some(match el {
         "B" | "Al" | "Ga" | "In" | "Tl" | "N" | "P" | "As" | "Sb" | "Bi" => 3,
         "C" | "Si" | "Ge" | "Sn" | "Pb" => 4,
-        "O" | "S" | "Se" | "Te" => 2,
+        "O" | "S" | "Se" | "Te" | "Po" => 2,
         "F" | "Cl" | "Br" | "I" | "H" => 1,
         _ => return None,
     })
@@ -160,9 +160,10 @@ impl Mol {
                     _ => s - q,
                 };
                 // 水素の足りない B, Si など (PubChem の `[B]OC`) は `lambda1-borane` と書ける
-                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se" | "Te" | "Ga" | "In" | "Tl" | "Bi");
+                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se" | "Te" | "Po" | "Ga" | "In" | "Tl" | "Bi");
                 // 水素の足りない C, N, O はラジカル (`…yl`, `…oxidanyl`)
-                if matches!(a.el.as_str(), "C" | "N" | "O") && q == 0 && n < std as i32 && n > 0 {
+                // (イオンも: `…azaniumyl`)
+                if (matches!(a.el.as_str(), "C" | "N" | "O") || a.el == "B" && q < 0 && n < 1) && n < std as i32 && s > 0 {
                     a.rad = (std as i32 - n) as u8;
                     continue;
                 }

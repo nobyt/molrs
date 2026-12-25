@@ -176,8 +176,6 @@ fn no_panic() {
 
 #[test]
 fn errors() {
-    // 1 つの母体の上にない 2 か所以上のラジカルは命名しない
-    assert!(matches!(smiles_to_iupac("[O]CCC[O]"), Err(NameError::Unsupported(_))));
     assert!(matches!(smiles_to_iupac("C1CC"), Err(NameError::InvalidSmiles(_))));
     assert!(matches!(smiles_to_iupac("*CC"), Err(NameError::Unsupported(_))));
     assert!(verify("propan-2-ol", "CC(C)O").is_ok());
@@ -249,4 +247,39 @@ fn atom_order() {
             assert_eq!(smiles_to_iupac(s).as_deref(), Ok(*want), "{s}");
         }
     }
+}
+
+/// 母体でない不対電子は `ylo` 接頭語 (P-71.5)、母体ラジカルの選び方は P-71.7。
+#[test]
+fn radical_prefixes() {
+    check(&[
+        ("[CH2]C(C)(C)[O]", "(2-methyl-1-ylopropan-2-yl)oxidanyl"),
+        ("C[CH]C1CC[CH]C1", "3-(1-yloethyl)cyclopentyl"),
+        ("[CH2][CH]C1CC[CH]CC1", "1-(4-ylocyclohexyl)ethane-1,2-diyl"),
+        ("[O]c1cccc(C(=O)[O])c1", "[3-(ylooxidanyl)benzoyl]oxidanyl"),
+        ("C[NH2+]", "methylazaniumyl"),
+        ("C[18O]", "methyl(18O)oxidanyl"),
+    ]);
+}
+
+/// 金属・ポロニウムの置換基と、プロトン化した O。
+#[test]
+fn metal_groups_and_oxidanium() {
+    check(&[
+        ("Cl[Hg]CCC[Hg]Cl", "chloro[3-(chloromercurio)propyl]mercury"),
+        ("OCC[Na]", "(2-hydroxyethyl)sodium"),
+        ("OC(=O)C[PoH]", "2-polanylacetic acid"),
+        ("CC(=O)[OH2+]", "acetyloxidanium"),
+        ("OC(=O)CCC(=O)[OH2+]", "(3-carboxypropanoyl)oxidanium"),
+    ]);
+}
+
+/// 主横列に数えるのは直接縮合した環だけ (P-25.3.2.3.3 a)。OPSIN・文献と同じ番号。
+#[test]
+fn main_row_has_no_gaps() {
+    check(&[
+        ("CN1c2ccc3ccccc3c2-c2ccc3ccccc3c12", "7-methyl-7H-dibenzo[a,g]carbazole"),
+        ("Cn1c2ccc3ccccc3c2c2c3ccccc3ccc12", "7-methyl-7H-dibenzo[c,g]carbazole"),
+        ("Cn1c2c3ccccc3ccc2c2ccc3ccccc3c12", "13-methyl-13H-dibenzo[a,i]carbazole"),
+    ]);
 }

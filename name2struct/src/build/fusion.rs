@@ -518,6 +518,7 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
             })
             .count()
     };
+    let fused = |x: usize, y: usize| rings[x].iter().filter(|a| rings[y].contains(a)).count() >= 2;
     // 配置の評価
     let mut cands: Vec<Cand> = Vec::new();
     for (pos0, cen0) in &layouts {
@@ -529,26 +530,39 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
             for (i, c) in cen.iter().enumerate() {
                 rows.entry(r1(c.1)).or_default().push(i);
             }
-            let max_row = rows.values().map(|v| v.len()).max().unwrap();
-            for (&ry, members) in &rows {
+            // 横列は、縦の結合で直接縮合した環の並び。軸の上にあっても離れた環は数えない (P-25.3.2.3.3 a)
+            let mut runs: Vec<(i64, Vec<usize>)> = Vec::new();
+            for (&ry, members) in &mut rows {
+                members.sort_by_key(|&i| r1(cen[i].0));
+                let mut run: Vec<usize> = Vec::new();
+                for &i in members.iter() {
+                    if run.last().is_some_and(|&l| !fused(l, i)) {
+                        runs.push((ry, std::mem::take(&mut run)));
+                    }
+                    run.push(i);
+                }
+                runs.push((ry, run));
+            }
+            let max_row = runs.iter().map(|v| v.1.len()).max().unwrap();
+            for (ry, members) in &runs {
+                let ry = *ry;
                 if members.len() != max_row {
                     continue;
                 }
                 let xs: Vec<f64> = members.iter().map(|&i| cen[i].0).collect();
                 let xm = (xs.iter().cloned().fold(f64::MAX, f64::min) + xs.iter().cloned().fold(f64::MIN, f64::max)) / 2.0;
+                // 軸に分けられる環は半分ずつ数える (4 分の 1 環を単位に)
                 let (mut ur, mut ll, mut above) = (0i64, 0i64, 0usize);
                 for c in &cen {
                     let (dx, dy) = (r1(c.0 - xm), r1(c.1) - ry);
-                    let w = if dx == 0 { 1 } else { 2 };
-                    if dy > 0 && dx >= 0 {
+                    let w = if dx == 0 { 1 } else { 2 } * if dy == 0 { 1 } else { 2 };
+                    if dy >= 0 && dx >= 0 {
                         ur += w;
                     }
-                    if dy < 0 && dx <= 0 {
+                    if dy <= 0 && dx <= 0 {
                         ll += w;
                     }
-                    if dy > 0 {
-                        above += 1;
-                    }
+                    above += if dy > 0 { 2 } else { usize::from(dy == 0) };
                 }
                 // 原点をその横列の中心に移す
                 let shift = |p: &P| (p.0 - xm, p.1 - ry as f64 / 10.0);
