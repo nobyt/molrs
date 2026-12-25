@@ -920,3 +920,23 @@ fn dinitrogen_carboxylic_and_biurets() {
         ("O=C(NC(=O)N1CCCC1)NC", "N-(methylcarbamoyl)pyrrolidine-1-carboxamide"),
     ]);
 }
+
+/// セレノ尿素・セレノアミド・Se-エステル、テルロキサンテン。
+#[test]
+fn selenium_and_tellurium_analogues() {
+    check(&[
+        ("O=C([Se]c1ccccc1)c1ccccc1", "Se-phenyl benzenecarboselenoate"),
+        ("CC(=O)[Se]C", "Se-methyl ethaneselenoate"),
+        ("CC(=O)[Se]CCC(=O)O", "3-(acetylselanyl)propanoic acid"),
+        ("O=C([Se]c1ccccc1)C1CCCN1C(=O)OC(C)(C)C", "tert-butyl 2-[(phenylselanyl)carbonyl]pyrrolidine-1-carboxylate"),
+        ("NC(N)=[Se]", "selenourea"),
+        ("CNC(=[Se])Nc1ccccc1", "N-methyl-N'-phenylselenourea"),
+        ("CN(C)C(=[Se])N(C)C", "tetramethylselenourea"),
+        ("CC(N)=[Se]", "ethaneselenoamide"),
+        ("NC(=[Se])c1ccccc1", "benzenecarboselenoamide"),
+        ("CO[Se]C", "(methoxyselanyl)methane"),
+        ("NNC(N)=[Se]", "hydrazinecarboselenoamide"),
+        ("[Se]=C1CCCCN1", "piperidine-2-selone"),
+        ("c1ccc2c(c1)Cc1ccccc1[Te]2", "9H-telluroxanthene"),
+    ]);
+}

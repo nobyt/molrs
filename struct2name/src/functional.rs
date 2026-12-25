@@ -298,6 +298,7 @@ impl Namer<'_> {
                 let base = match xe.as_str() {
                     "O" => "hydrazine-1-carboxamide",
                     "S" => "hydrazine-1-carbothioamide",
+                    "Se" if !self.opt.full => "hydrazine-1-carboselenoamide",
                     "N" => "hydrazine-1-carboximidamide",
                     _ => return Ok(None),
                 };

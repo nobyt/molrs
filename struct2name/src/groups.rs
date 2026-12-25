@@ -343,6 +343,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 out.push(g);
             }
         }
+        // `Se-phenyl benzenecarboselenoate` (P-65.6.3.2.1)
+        ("O", "Se") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
+            let mut g = mk(s(ESTER + 2, "selenoate", "carboselenoate", ""));
+            g.esters.push((yy, r[0].0, "Se"));
+            out.push(g);
+        }
         ("O" | "S", "N") => {
             if let Some((w, more)) = m.pseudo_halide(yy, c) {
                 let mut core = core.clone();

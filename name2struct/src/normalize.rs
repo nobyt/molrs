@@ -3005,6 +3005,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
         ("thioacetamide", "ethanethioamide", false, false, ""),
         ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
+        ("selenoacetamide", "ethaneselenoamide", false, false, ""),
+        ("selenobenzamide", "benzenecarboselenoamide", false, false, ""),
+        ("selenoformamide", "methaneselenoamide", false, false, ""),
         // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
         ("isochromenylium", "isochromen-2-ylium", false, false, ""),
         ("chromenylium", "chromen-1-ylium", false, false, ""),
@@ -3395,9 +3398,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
                 continue;
             }
             // `N-benzyl-2-pyrimidin-2-ylthioacetamide` (PubChem): 2 位の ...ylthio (スルファニル) 基。チオアミドにしない
-            if from == "thioacetamide" && yl_thio_at_2(&lo[..i]) {
+            if matches!(from, "thioacetamide" | "selenoacetamide") && yl_thio_at_2(&lo[..i]) {
                 pieces.push(Piece::Src(last..i));
-                pieces.push(Piece::Lit("sulfanylacetamide", i));
+                pieces.push(Piece::Lit(if from == "thioacetamide" { "sulfanylacetamide" } else { "selanylacetamide" }, i));
                 last = i + from.len();
                 continue;
             }
