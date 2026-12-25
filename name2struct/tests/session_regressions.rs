@@ -1990,3 +1990,35 @@ fn benzopyran_as_a_base_component() {
     same("4H-furo[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2occc12");
     same("4H-thieno[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2sccc12");
 }
+
+#[test]
+fn stereo_skips_gem_dimethyl_and_mono_ester_words() {
+    // `(2R)` は butanamido の 2 (N-(propan-2-yl) の 2 は 2 つのメチルで立体中心にならない)
+    same("3-[(2R)-2-amino-N-(propan-2-yl)butanamido]propanoic acid", "CC[C@@H](N)C(=O)N(CCC(=O)O)C(C)C");
+    // 一酸のエステルの単純な基の語の前の記述子は酸のもの
+    same("(1R,2R)-ethyl 2-methylcyclopropanecarboxylate", "CCOC(=O)[C@@H]1C[C@H]1C");
+    same("(S)-sec-butyl acetate", "CC[C@H](C)OC(C)=O");
+}
+
+#[test]
+fn cas_inorganic_acid_esters_and_salts() {
+    // `Phosphoric acid, X ester`: 残る OH は hydrogen / dihydrogen
+    same("Phosphoric acid, diethyl 2,2,2-trichloroethyl ester", "CCOP(=O)(OCC)OCC(Cl)(Cl)Cl");
+    same("Phosphoric acid, monooctyl ester", "CCCCCCCCOP(=O)(O)O");
+    same("Phosphoric acid, didecyl ester", "CCCCCCCCCCOP(=O)(O)OCCCCCCCCCC");
+    same("Phosphonic acid, P-dodecyl-, diethyl ester", "CCCCCCCCCCCCP(=O)(OCC)OCC");
+    same("Sulfuric acid, monododecyl ester", "CCCCCCCCCCCCOS(=O)(=O)O");
+    // 電荷を書いた金属・3 価の aluminum の塩
+    same("Phosphoric acid, diphenyl ester, silver(1+) salt (1:1)", "[Ag+].[O-]P(=O)(Oc1ccccc1)Oc1ccccc1");
+    same("Sulfuric acid, aluminum salt (3:2)", "[Al+3].[Al+3].[O-]S([O-])(=O)=O.[O-]S([O-])(=O)=O.[O-]S([O-])(=O)=O");
+    // isodecyl = 8-methylnonyl (PubChem の参照と同じ)
+    same("isodecyl acrylate", "CC(C)CCCCCCCOC(=O)C=C");
+}
+
+#[test]
+fn cas_trivial_parents_comma_salts_and_trailing_endo() {
+    same("Barbituric acid, 5-ethyl-5-(1-methylbutyl)-", "CCCC(C)C1(CC)C(=O)NC(=O)NC1=O");
+    same("Carbanilic acid, m-chloro-, isopropyl ester", "CC(C)OC(=O)Nc1cccc(Cl)c1");
+    same("Dimethylamine, hydrochloride", "CNC.Cl");
+    same("8-Azabicyclo(3.2.1)octane-8-carboxylic acid, 3-hydroxy-, ethyl ester, endo-", "CCOC(=O)N1C2CCC1CC(O)C2");
+}

@@ -467,6 +467,12 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["isopentyl"], "CCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["neopentyl"], "CC(C)(C)C", None, sets::TRADITIONAL, Retained),
     g(&["isooctyl"], "CCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    // CAS/業者の `isoheptyl`...`isotridecyl` = (n-1)-methyl の鎖 (isodecyl = 8-methylnonyl)
+    g(&["isoheptyl"], "CCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isononyl"], "CCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isodecyl"], "CCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isoundecyl"], "CCCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isotridecyl"], "CCCCCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["amyl"], "CCCCC", Some("1 2 3 4 5"), sets::TRADITIONAL, Retained),
     g(&["mesityl"], "c1c(C)cc(C)cc1C", None, sets::TRADITIONAL, Retained),
     g(&["prenyl"], "CC=C(C)C", None, sets::TRADITIONAL, Retained),

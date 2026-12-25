@@ -6136,7 +6136,13 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 let deg = f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
                 let single = f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1);
                 if tetra {
-                    deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat)
+                    // 末端のメチルが 2 つの原子 (`N-(propan-2-yl)` の 2) は立体中心にならない
+                    let methyls = f
+                        .neighbors(i)
+                        .into_iter()
+                        .filter(|&n| f.atoms[n].elem == "C" && f.neighbors(n).len() == 1 && !f.attach.iter().any(|t| t.0 == n) && f.atoms[n].charge == 0 && f.atoms[n].isotope.is_none())
+                        .count();
+                    deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat) && methyls < 2
                 } else {
                     f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
                 }
