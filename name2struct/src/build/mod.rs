@@ -630,7 +630,10 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     // (`phenylzinc bromide`: 結合が 1 つの Zn も。PubChem は R− と [Zn+]Br。`diethylzinc` は共有結合のまま)
     let ionic = f.atoms.iter().enumerate().any(|(i, a)| {
         // (`2'-sodiosulfo`: 接頭語の中のアルカリ金属も)
-        ((matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 || matches!(a.elem.as_str(), "Na" | "K" | "Rb" | "Cs" | "Ca" | "Sr" | "Ba")) && !f.neighbors(i).is_empty()
+        // (母体の `(2-hydroxyethyl)sodium` は共有結合のまま: struct2name の名前の読み戻し)
+        ((matches!(a.elem.as_str(), "Li" | "Mg" | "K" | "Rb" | "Cs" | "Ca" | "Sr" | "Ba") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0
+            || a.elem == "Na" && a.scope != 0)
+            && !f.neighbors(i).is_empty()
     });
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };

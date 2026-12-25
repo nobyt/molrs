@@ -1778,7 +1778,9 @@ fn ylidene_ring_assemblies_lambda_inner_rings_and_salt_oxides() {
 fn alkali_metal_organyls_are_ionic() {
     same("Potassium, butyl-", "[K+].[CH2-]CCC");
     same("Methylpotassium", "[K+].[CH3-]");
-    same("phenylsodium", "[Na+].[c-]1ccccc1");
+    // 母体の sodium は共有結合のまま (struct2name の読み戻し)、接頭語の sodio はイオン
+    same("phenylsodium", "[Na]c1ccccc1");
+    same("Trans-methyl 2'-Sodiosulfostilbene-4-carboxylate", "COC(=O)c1ccc(/C=C/c2ccccc2S(=O)(=O)[O-])cc1.[Na+]");
     same("1lambda3-iodacyclohexa-1,3,5-trien-4-ylmethanol", "OCC1=CC=IC=C1");
 }
 
