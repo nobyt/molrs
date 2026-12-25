@@ -1781,3 +1781,14 @@ fn alkali_metal_organyls_are_ionic() {
     same("phenylsodium", "[Na+].[c-]1ccccc1");
     same("1lambda3-iodacyclohexa-1,3,5-trien-4-ylmethanol", "OCC1=CC=IC=C1");
 }
+
+#[test]
+fn nitrile_oxides_and_nested_prefix_after_element_locant() {
+    // 位置のない oxide はニトリルの N (第三級アミンがあればそちら)
+    same("pyridine-3-carbonitrile oxide", "[O-][N+]#Cc1cccnc1");
+    same("benzonitrile oxide", "[O-][N+]#Cc1ccccc1");
+    same("pyridine N-oxide", "[O-][n+]1ccccc1");
+    // PubChem の `N-phenylmethoxycarbonylanilino`: 数字のロカントの並ぶ中のロカントのない接頭語は前の接頭語の入れ子
+    same("3-(5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino)propanoic acid", "COc1ccc(Cl)cc1N(CCC(=O)O)C(=O)OCc1ccccc1");
+    same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
+}

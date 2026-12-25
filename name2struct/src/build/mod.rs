@@ -1642,8 +1642,14 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
             let oh = f.neighbors(i).into_iter().any(|o| f.atoms[o].elem == "O" && f.neighbors(o).len() == 1);
             a.elem == "N" && a.charge == 0 && !a.mancude && (f.neighbors(i).len() == 3 || oh && f.neighbors(i).len() == 2) && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
         };
+        // `pyridine-3-carbonitrile oxide`: ニトリルの N を環の N より先に (ニトリルオキシド。PubChem・OPSIN)。
+        // 第三級アミンはそれより先
+        let nitrile = |i: usize| f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.atoms[i].label.is_empty() && f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 3);
+        // (`...propan-1-imine oxide` の鎖の N もニトリルより先。ニトリルが先なのは環の N に対してだけ)
         let mut order: Vec<usize> = default_order(f).into_iter().filter(|&i| tertiary(i)).collect();
-        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && !f.atoms[i].mancude));
+        order.extend((0..f.atoms.len()).filter(|&i| nitrile(i) && !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && f.atoms[i].mancude));
         for i in order {
             if targets.len() == mult as usize {
                 break;
@@ -3792,7 +3798,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 },
                 _ => false,
             };
-            if lacks {
+            // `5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino` (PubChem): ほかの接頭語に数字のロカントがあるのに
+            // ロカントのない接頭語は、母体の置換基ではなく前の接頭語の入れ子 (N-(phenylmethoxycarbonyl))
+            let numbered = ps.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit())));
+            if lacks && !(numbered && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && joined(c - 1)) {
                 continue;
             }
         }

@@ -387,6 +387,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["arsino"], "[AsH2]", Some("As"), sets::OLD, Spelling),
     g(&["arsono"], "[As](=O)(O)O", None, ALL, Plain),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
+    // `9-dithiocarboxycarbazole` (CAS): -C(=S)SH
+    g(&["dithiocarboxy"], "C(=S)S", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     g(&["carbamoyl"], "C(=O)N", Some("- - N"), ALL, Plain),
     g(&["carbamimidoyl"], "C(=N)N", Some("- N' N"), sets::MODERN, Spelling),
