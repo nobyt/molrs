@@ -2984,6 +2984,43 @@ fn steroid_numbering(f: &mut Frag, prefixes: &[FusionPrefix], base: &FusionComp)
     }
 }
 
+/// 縮合位置として書かれたロカントの間で省かれた縮合炭素を補う (P-25.3.8.4: `naphtho[1,8-bc]furan` の 8a)。
+/// `lettered` は文字付きのロカントをもつ炭素か。補えないところは元のまま返す。
+fn fill_fusion_carbons(f: &Frag, path: Vec<usize>, lettered: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for &t in &path {
+        if let Some(&s) = out.last() {
+            if f.bond_index(s, t).is_none() {
+                let mut ways = vec![vec![s]];
+                let mut found = None;
+                while found.is_none() && !ways.is_empty() && ways[0].len() < 6 {
+                    let mut next = Vec::new();
+                    for w in ways {
+                        let l = *w.last().unwrap();
+                        if w.len() > 1 && f.bond_index(l, t).is_some() {
+                            found = Some(w);
+                            break;
+                        }
+                        for y in f.neighbors(l) {
+                            if lettered(y) && !w.contains(&y) && !path.contains(&y) && !out.contains(&y) {
+                                let mut w2 = w.clone();
+                                w2.push(y);
+                                next.push(w2);
+                            }
+                        }
+                    }
+                    ways = next;
+                }
+                if let Some(w) = found {
+                    out.extend(&w[1..]);
+                }
+            }
+        }
+        out.push(t);
+    }
+    out
+}
+
 fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
     // PubChem の `benzo[b][1,4]benzodiazepine` (6-7-6) は FR-5 と違う番号付け (5,6 が 2 原子の橋、11 が 1 原子の橋)
     let pubchem_676 = matches!(base, FusionComp::BenzoHw { .. })
@@ -2992,18 +3029,30 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
     let pb = fusion::peripheral_bonds(&f);
     // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の
     // ロカント (その成分自身の番号) に付く
-    let mut next_labels: Option<std::collections::HashMap<String, usize>> = None;
+    // 後ろから順に (次数, ロカント→原子)。同じ成分に高次の成分が 2 つ付くとき (`furo[..]benzo[..]oxepino[..]`) は
+    // プライムの数で相手を選ぶ
+    let mut done: Vec<(usize, std::collections::HashMap<String, usize>)> = Vec::new();
     for pre in prefixes.iter().rev() {
         let mut my_labels: std::collections::HashMap<String, usize> = Default::default();
+        let my_level = pre.links.iter().filter(|l| !l.parent_locants.is_empty()).map(|l| l.parent_level + 1).max().unwrap_or(0);
         for link in &pre.links {
             let att = comp_frag(&pre.comp)?;
             // 基本成分の側: 文字の並びの結合をつないだ原子列 (高次なら次の成分のロカント)
             let mut base_atoms: Vec<usize> = Vec::new();
             if !link.parent_locants.is_empty() {
-                let labels = next_labels.as_ref().ok_or_else(|| BuildError::Locant("higher-order fusion without a parent component".into()))?;
+                let labels = done
+                    .iter()
+                    .rev()
+                    .find(|d| d.0 == link.parent_level)
+                    .or(done.last())
+                    .map(|d| &d.1)
+                    .ok_or_else(|| BuildError::Locant("higher-order fusion without a parent component".into()))?;
                 for l in &link.parent_locants {
                     base_atoms.push(*labels.get(l).ok_or_else(|| BuildError::Locant(format!("no fusion position {l}")))?);
                 }
+                let fc: std::collections::HashSet<usize> =
+                    labels.iter().filter(|(l, _)| l.ends_with(|c: char| c.is_ascii_lowercase())).map(|(_, &a)| a).collect();
+                base_atoms = fill_fusion_carbons(&f, base_atoms, &|a| fc.contains(&a) && f.atoms[a].elem == "C");
                 for w in base_atoms.windows(2) {
                     if f.bond_index(w[0], w[1]).is_none() {
                         return Err(BuildError::Locant("fusion locants not bonded".into()));
@@ -3037,6 +3086,9 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| BuildError::Locant("fusion prefix locants".into()))?
             };
+            let att_atoms = fill_fusion_carbons(&att, att_atoms, &|a| {
+                att.atoms[a].elem == "C" && att.atoms[a].label.ends_with(|c: char| c.is_ascii_lowercase())
+            });
             if att_atoms.len() != base_atoms.len() {
                 return Err(BuildError::Locant("fusion locant count".into()));
             }
@@ -3062,7 +3114,7 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                 }
             }
         }
-        next_labels = Some(my_labels);
+        done.push((my_level, my_labels));
     }
     fusion::ANY_ROW.with(|c| c.set(matches!(base, FusionComp::BenzoHw { size, .. } if *size >= 8)));
     let r = relabel_fused(&mut f);
