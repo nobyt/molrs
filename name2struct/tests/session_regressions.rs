@@ -2082,3 +2082,14 @@ fn two_bracketed_groups_before_amino_are_one_substituent() {
     same("Benzaldehyde, 4-[2-hydroxyethyl](methyl)amino-", "O=Cc1ccc(N(C)CCO)cc1");
     same("Pyrrolidine-2,5-dione, 1-(4-trifluoromethoxyphenyl)-3-[2-(3,4-dimethoxyphenyl)ethyl](methyl)amino-", "CN(CCc1ccc(OC)c(OC)c1)C1CC(=O)N(c2ccc(OC(F)(F)F)cc2)C1=O");
 }
+
+#[test]
+fn silicon_unbracketed_simple_groups_and_chloromethyl() {
+    same("methylphenylvinylsilane", "C=C[SiH](C)c1ccccc1");
+    same("Silane, methylvinyl(isobutoxy)(methylvinylpropoxysilyloxy)-", "CCCO[Si](C)(C=C)O[Si](C)(C=C)OCC(C)C");
+    same("Tert-butylphenylsilane", "CC(C)(C)[SiH2]c1ccccc1");
+    same("ethoxymethylsilane", "CCOC[SiH3]");
+    same("Chloromethyldimethylsilane", "C[SiH](C)CCl");
+    same("dichloromethylsilane", "C[SiH](Cl)Cl");
+    same("trichloromethylsilane", "C[Si](Cl)(Cl)Cl");
+}
