@@ -303,7 +303,7 @@ fn prefix_of(base: &str) -> String {
     format!("{h}{p}")
 }
 
-fn bracketed(name: &str) -> String {
+pub fn bracketed(name: &str) -> String {
     // `1,3-benzothiazole` → `[1,3]benzothiazole`
     if name.starts_with(|c: char| c.is_ascii_digit()) {
         if let Some((l, r)) = name.split_once('-') {

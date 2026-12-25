@@ -2,6 +2,7 @@
 //!
 //! - 単環: 保持名と Hantzsch–Widman 名、炭素環は `cyclo…`
 //! - 縮合環: 保持名 → benzo 複素環 → 縮合命名 ([`crate::fused`])
+//! - 橋かけ縮合環: 縮合環 + 橋 ([`crate::bridge`])
 //! - 橋かけ環・その他: von Baeyer 名 ([`crate::bridged`])
 //! - スピロ: `spiro[4.5]decane` 形式と、成分名をつなぐ `spiro[A-1,2'-B]` 形式
 
@@ -10,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::loc::Loc;
 use crate::mol::{key, Mol};
 use crate::text::di;
-use crate::{bridged, fused, NameError};
+use crate::{bridge, bridged, fused, NameError};
 
 /// 環の名前の作り方 (不飽和の書き方が違う)。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub struct Comp {
     pub atoms: Vec<usize>,
     pub name: String,
     pub style: Style,
+    /// 橋の原子: 不飽和は橋の名前が決める ([`crate::bridge`])
+    pub fixed: BTreeSet<usize>,
 }
 
 /// 環系の名前の候補 (番号の選び方が複数ありうる)。
@@ -44,7 +47,7 @@ pub struct RingName {
 
 impl RingName {
     fn single(atoms: Vec<usize>, name: String, style: Style, nums: Vec<Num>) -> RingName {
-        RingName { comps: vec![Comp { atoms, name, style }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect() }
+        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect() }
     }
 }
 
@@ -260,7 +263,8 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     let size = num.len();
     let mut h: Vec<(usize, usize, usize)> = num.iter().enumerate().filter(|x| !m.is_c(*x.1)).map(|(i, &a)| (a_rank(m.el(a)), i + 1, a)).collect();
     h.sort();
-    if h.is_empty() || size > 10 || size < 3 {
+    // 11 員環以上は縮合名の成分としてだけ (P-25.2.2.1.2)
+    if h.is_empty() || size > 10 && (sat || use_lambda) || size < 3 {
         return None;
     }
     let els: Vec<&str> = h.iter().map(|x| m.el(x.2)).collect();
@@ -307,6 +311,12 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
         let j = (i..h.len()).find(|&j| h[j].0 != h[i].0).unwrap_or(h.len());
         let t = a_prefix(els[i])?;
         pre.push_str(&di(j - i));
+        if size > 10 {
+            // `oxathiaazacyclododecine`: a は落とさない
+            pre.push_str(t);
+            i = j;
+            continue;
+        }
         // 次が母音で始まる a 接頭語 (`oxaza`, `thiaza`) なら a を落とす
         pre.push_str(&t[..t.len() - 1]);
         if j < h.len() {
@@ -340,7 +350,9 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
         (10, false) => "ecine",
         _ => "ecane",
     };
-    let show = h.len() > 1 && size > 3 || lam;
+    let big = format!("cyclo{}ine", name2struct::lexicon::stem(size as u32));
+    let end = if size > 10 { &big } else { end };
+    let show = size > 10 || h.len() > 1 && size > 3 || lam;
     Some(Mono { locs: h.iter().map(loc_txt).collect(), stem: format!("{pre}{end}"), show })
 }
 
@@ -369,7 +381,8 @@ pub fn best_cycle(m: &Mol, cyc: &[usize]) -> Vec<Vec<usize>> {
     let k = |v: &Vec<usize>| {
         let mut by: Vec<(usize, usize)> = v.iter().enumerate().filter(|x| !m.is_c(*x.1)).map(|(i, &a)| (a_rank(m.el(a)), i + 1)).collect();
         by.sort();
-        let first = by.first().map_or(1, |x| x.1);
+        // 11 員環以上は HW 名でないので、上位の元素を 1 位にする決まりがない
+        let first = by.first().filter(|_| cyc.len() <= 10).map_or(1, |x| x.1);
         let mut locs: Vec<usize> = by.iter().map(|x| x.1).collect();
         locs.sort();
         (first, locs, by)
@@ -447,6 +460,13 @@ pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError>
     if plain && atoms.len() <= 90 {
         for (name, nums) in fused::names(m, atoms) {
             out.push(RingName::single(atoms.to_vec(), name, Style::Mancude, nums));
+        }
+        if out.is_empty() {
+            for b in bridge::names(m, atoms) {
+                let mut r = RingName::single(atoms.to_vec(), b.name, Style::Mancude, b.nums);
+                r.comps[0].fixed = b.fixed;
+                out.push(r);
+            }
         }
     }
     if let Some((stem, nums)) = bridged::von_baeyer(m, atoms, &bonds) {

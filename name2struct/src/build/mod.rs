@@ -2892,6 +2892,17 @@ fn comp_frag(c: &FusionComp) -> R<Frag> {
     Ok(f)
 }
 
+/// 部分水素化した縮合環の 8 員環以上の部分に、隣り合う不飽和の炭素の組がただ 1 つ残っているとき、その片方。
+fn lone_macro_ene(f: &Frag) -> Option<usize> {
+    let free = |i: usize| {
+        let a = &f.atoms[i];
+        a.mancude && !a.sat && a.elem == "C" && f.neighbors(i).iter().all(|&n| bond_ring_size(f, i, n).is_none_or(|k| k >= 8))
+    };
+    let left: Vec<usize> = (0..f.atoms.len()).filter(|&i| free(i)).collect();
+    let [a, b] = left[..] else { return None };
+    f.neighbors(a).contains(&b).then_some(a)
+}
+
 fn relabel_fused(f: &mut Frag) -> R<()> {
     let labels = fusion::number_fused(f)?;
     for (i, l) in labels.into_iter().enumerate() {
@@ -4493,7 +4504,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                     // 橋の原子 (`1,2,4,7,7a,13-hexahydro-4,12-methano...` の 13): 橋はあとで飽和の原子として付ける
                     let max_label = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0);
-                    let has_bridge = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
+                    let has_bridge = s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
                     for l in &pre.locants {
                         if has_bridge && atom_at(&f, l).is_err() && l.text.parse::<u32>().is_ok_and(|k| k > max_label) {
                             continue;
@@ -4550,9 +4561,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
             || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.name == "morphinan")
-            || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
+            || matches!(&s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
-        let is_epoxy = |p: &PrefixAst| matches!(p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
+        let is_epoxy = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
         // (epoxy 以外の橋もあるときだけ。`2,3-epoxypropyl4-methoxyphenyl` を bridged benzene と読まない)
         // hydro で橋頭を飽和するとき (`3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran`) も epoxy は分離できる
         let hydro = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro));
@@ -4562,11 +4573,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
+    // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
+    let mut bridges: Vec<(usize, usize, &str)> = Vec::new();
     for pre in &s.prefixes {
-        let PrefixBody::Bridge(atoms0) = pre.body else { continue };
-        let subst_bridge = atoms0.starts_with('*');
-        let atoms = atoms0.trim_start_matches('*');
-        // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
+        let PrefixBody::Bridge(atoms) = &pre.body else { continue };
+        let subst_bridge = atoms.starts_with('*');
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
             let a = atom_at(&f, la)?;
@@ -4575,43 +4586,67 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if a == b && !(subst_bridge && f.free_valence(a) >= 2) {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }
-            for &h in &[a, b] {
-                if subst_bridge {
-                    if f.free_valence(h) < 1 {
-                        return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
-                    }
-                } else if f.atoms[h].mancude && !f.atoms[h].sat {
-                    // 橋頭は橋の結合の分だけ環の二重結合を持てなくなることがある: 足りなければ kekulize が水素を補う
-                    f.atoms[h].hcand = true;
-                    f.atoms[h].hpref = 0;
+            bridges.push((a, b, atoms));
+        }
+    }
+    // 番号は、高いロカントの橋頭に付く橋から、その橋頭の側の原子から付ける (P-25.4.4, P-25.4.5.2)
+    bridges.sort_by_cached_key(|&(a, b, _)| {
+        let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
+        k.sort();
+        k.reverse();
+        std::cmp::Reverse(k)
+    });
+    for (a, b, atoms) in bridges {
+        let subst_bridge = atoms.starts_with('*');
+        let shared = atoms.contains('~');
+        for &h in &[a, b] {
+            if subst_bridge {
+                if f.free_valence(h) < 1 {
+                    return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
                 }
+            } else if f.atoms[h].mancude && !f.atoms[h].sat && !shared {
+                // 橋頭は橋の結合の分だけ環の二重結合を持てなくなることがある: 足りなければ kekulize が水素を補う
+                f.atoms[h].hcand = true;
+                f.atoms[h].hpref = 0;
             }
-            let mut next = f
-                .atoms
-                .iter()
-                .filter(|x| x.scope == 0)
-                .filter_map(|x| x.label.parse::<u32>().ok())
-                .max()
-                .unwrap_or(0)
-                + 1;
-            let mut prev = a;
-            let mut order = 1;
-            for c in atoms.chars() {
-                if c == '=' {
-                    order = 2;
-                    continue;
-                }
-                let mut at = BAtom::new(&c.to_string());
-                if !subst_bridge {
-                    at.label = next.to_string();
-                }
-                next += 1;
-                let i = f.add_atom(at);
-                f.add_bond(prev, i, order);
-                order = 1;
-                prev = i;
+        }
+        let next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        let mut prev = a;
+        let mut order = 1;
+        let mut added = Vec::new();
+        let mut it = atoms.trim_start_matches('*').chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '=' {
+                order = 2;
+                continue;
             }
-            f.add_bond(prev, b, 1);
+            let mut el = if c == '~' { String::new() } else { c.to_string() };
+            if c == '~' {
+                el.extend(it.next());
+            }
+            el.extend(it.next_if(|x| x.is_ascii_lowercase()));
+            let mut at = BAtom::new(&el);
+            at.mancude = c == '~';
+            let i = f.add_atom(at);
+            f.add_bond(prev, i, order);
+            order = 1;
+            prev = i;
+            added.push(i);
+        }
+        f.add_bond(prev, b, 1);
+        if shared {
+            let k = f.bonds.len();
+            for bond in &mut f.bonds[k - 2..] {
+                bond.mancude = bond.a == prev || bond.b == prev;
+            }
+        }
+        if !subst_bridge {
+            if label_key(&f.atoms[b].label) > label_key(&f.atoms[a].label) {
+                added.reverse();
+            }
+            for (k, &i) in added.iter().enumerate() {
+                f.atoms[i].label = (next + k as u32).to_string();
+            }
         }
     }
 
@@ -6143,6 +6178,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // `N'-[(E)-phenylmethylidene]acetohydrazide`: ylidene の置換基。付けたときに相手が決まる
                 None if matches!(f.attach.as_slice(), [(_, 2)]) && atom.is_none_or(|a| a == f.attach[0].0) && !(d == "cis" || d == "trans") => {
                     f.stereo.push(StereoDescriptor::DoubleBond { a: f.attach[0].0, b: frag::PENDING, cip, cis_trans: None });
+                }
+                // `(E)-...-5,6,15,16-tetrahydrobenzo[c]pyrido[4,3-j][1]azacyclododecin-14(9H)-one`: 大きい環に残った
+                // ただ 1 つの二重結合
+                None if atom.is_none() && d.len() == 1 && lone_macro_ene(f).is_some() => {
+                    f.stereo.push(StereoDescriptor::DoubleBond { a: lone_macro_ene(f).unwrap(), b: frag::PENDING_KEKULE, cip, cis_trans: None });
                 }
                 None => match ring_pair(f).filter(|_| atom.is_none() && (d == "cis" || d == "trans")) {
                     // `trans-2-methylcyclohexanol`, CAS `Cyclohexanol, 2-(3-butenyl)-, trans-`: 環の 2 つの中心の相対配置
