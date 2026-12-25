@@ -110,7 +110,7 @@ impl Namer<'_> {
     pub fn functional(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         // 炭酸・ヒドラジンの型だけは同位体を母体の前に書く (`N-ethyl(18O)urea`)
-        let labelled = m.atoms[c].iso.is_some() || m.adj[c].iter().any(|x| !m.is_c(x.0) && m.atoms[x.0].iso.is_some());
+        let labelled = m.atoms[c].iso.is_some() || m.adj[c].iter().any(|x| !m.is_c_or_link(x.0) && m.atoms[x.0].iso.is_some());
         if m.in_ring(c) || m.atoms[c].q != 0 && (m.el(c) != "N" || self.opt.full) || labelled && !matches!(m.el(c), "C" | "N") {
             return Ok(None);
         }
@@ -457,7 +457,7 @@ impl Namer<'_> {
         let mut hal: Vec<&str> = Vec::new();
         for &b in &y {
             match self.arm(c, b) {
-                Arm::Other(b) if m.is_c(b) => subs.push(b),
+                Arm::Other(b) if m.is_c_or_link(b) => subs.push(b),
                 Arm::N(n) => ns.push(n),
                 Arm::Hal(h) if !self.opt.full => hal.push(h),
                 a @ (Arm::Oh | Arm::Om | Arm::Or(..)) => arms.push(a),
@@ -583,7 +583,7 @@ impl Namer<'_> {
             match (o, self.arm(c, b)) {
                 (2, _) if m.el(b) == "O" && m.adj[b].len() == 1 && m.atoms[b].q == 0 => oxo += 1,
                 (1, a @ (Arm::Oh | Arm::Om)) => arms.push(a),
-                (1, Arm::Other(b)) if m.is_c(b) => l.push((At::None, self.sub(b, c, 1, None)?)),
+                (1, Arm::Other(b)) if m.is_c_or_link(b) => l.push((At::None, self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
@@ -780,6 +780,90 @@ impl Namer<'_> {
         best.map(|b| vec![(rk, b.2)])
     }
 
+    /// `hexamethyldisiloxane`, `1,1,3,3-tetramethyldisiloxane-1,3-diol` (P-21.2.3.1)。
+    pub(crate) fn siloxane(&self, a: usize, n_ring: bool) -> Option<Vec<(u32, String)>> {
+        let m = self.m;
+        let el = m.el(a);
+        let (root, r) = match el {
+            "Si" => ("siloxane", 4),
+            "Ge" => ("germoxane", 5),
+            "Sn" => ("stannoxane", 6),
+            _ => return None,
+        };
+        let ok = |b: usize| m.el(b) == el && !m.in_ring(b) && m.atoms[b].q == 0 && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none() && m.adj[b].iter().all(|x| x.1 == 1 && m.el(x.0) != el);
+        if self.opt.full || !ok(a) {
+            return None;
+        }
+        let next = |b: usize| -> Vec<(usize, usize)> {
+            let o = m.adj[b].iter().map(|x| x.0).filter(|&o| m.el(o) == "O" && !m.in_ring(o) && m.atoms[o].iso.is_none() && m.atoms[o].q == 0 && m.adj[o].len() == 2);
+            o.filter_map(|o| Some((o, m.others(o, b)[0].0)).filter(|x| ok(x.1))).collect()
+        };
+        if next(a).is_empty() {
+            return None;
+        }
+        // Si, O, Si, … の路
+        let all: Vec<usize> = (0..m.atoms.len()).filter(|&b| ok(b)).collect();
+        let mut paths: Vec<Vec<usize>> = Vec::new();
+        for &b in &all {
+            let mut st = vec![vec![b]];
+            while let Some(p) = st.pop() {
+                for (o, c) in next(*p.last().unwrap()) {
+                    if !p.contains(&c) {
+                        let mut q = p.clone();
+                        q.extend([o, c]);
+                        st.push(q);
+                    }
+                }
+                paths.push(p);
+            }
+            if paths.len() > 5000 {
+                return None;
+            }
+        }
+        if a != *all.iter().find(|&&b| !next(b).is_empty())? {
+            return Some(vec![]);
+        }
+        let oh = |p: &[usize]| -> Vec<(usize, usize)> {
+            let lone = |o: usize| m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1 && m.atoms[o].q == 0 && m.atoms[o].iso.is_none();
+            p.iter().step_by(2).enumerate().flat_map(|(i, &x)| m.adj[x].iter().filter(|y| lone(y.0)).map(move |y| (2 * i + 1, y.0))).collect()
+        };
+        // 主特性基の多いもの、長いもの、置換基の多いもの、番号の小さいもの
+        let top = paths.iter().map(|p| (oh(p).len(), p.len())).max()?;
+        let mut best = None;
+        for p in paths.iter().filter(|p| (oh(p).len(), p.len()) == top) {
+            let k = p.len() / 2 + 1;
+            let ols = oh(p);
+            let l: Vec<(usize, usize, At)> = p.iter().enumerate().map(|(i, &x)| (x, if i > 0 { p[i - 1] } else { p[1] }, At::Loc(Loc::num(i + 1)))).collect();
+            let Ok(v) = self.tagged(&l) else { continue };
+            // `tagged` は主特性基も数えるので外す
+            let locs: Vec<Loc> = ols.iter().map(|x| Loc::num(x.0)).collect();
+            let mut left = locs.clone();
+            let v: Vec<(At, Sub)> = v
+                .into_iter()
+                .filter(|(at, s)| match left.iter().position(|x| s.text == "hydroxy" && *at == At::Loc(x.clone())) {
+                    Some(i) => {
+                        left.remove(i);
+                        false
+                    }
+                    None => true,
+                })
+                .collect();
+            let low = Prefixes::new(v.clone()).low();
+            let n = v.len();
+            let v = if !locs.is_empty() || n == 1 && k > 2 { v } else { self.drop_locants(v, 2 * k + 2) };
+            let mut t = format!("{}{}{root}", Prefixes::new(v).text(false), di(k));
+            if !locs.is_empty() {
+                t = crate::text::attach(&t, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), "ol"));
+            }
+            let x = (locs, std::cmp::Reverse(n), low, t);
+            if best.as_ref().is_none_or(|b| x < *b) {
+                best = Some(x);
+            }
+        }
+        let rk = if top.0 > 0 { rank::OL - 1 } else if n_ring { rank::NONE + 1 } else { rank::HETERO + r };
+        best.map(|b| vec![(rk, b.3)])
+    }
+
     /// `N,N-diethyl-1,1,1-trimethylsilanamine` (P-62.2.1.1): ケイ素は炭素より上位の母体。
     fn silanamine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -805,7 +889,7 @@ impl Namer<'_> {
         for &b in &y {
             match self.arm(c, b) {
                 Arm::Oh => oh += 1,
-                Arm::Other(b) if m.is_c(b) => r.push(b),
+                Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
                 _ => return Ok(None),
             }
         }

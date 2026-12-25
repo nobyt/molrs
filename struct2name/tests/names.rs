@@ -681,3 +681,29 @@ fn sulfoximines_phosphoric_amides_and_uides() {
         ("F[B-]1(F)n2cccc2C=C2C=CC=[N+]12", "5,5-difluoro-5H-dipyrrolo[1,2-c:2',1'-f][1,3,2]diazaborinin-4-ium-5-uide"),
     ]);
 }
+
+/// ヘテロ原子の母体の倍数命名、シロキサン、文字の同じ接頭語の並べ方 (P-14.5.2)。
+#[test]
+fn multiplied_hetero_parents_and_siloxanes() {
+    check(&[
+        ("c1ccccc1P(c1ccccc1)CCP(c1ccccc1)c1ccccc1", "(ethane-1,2-diyl)bis(diphenylphosphane)"),
+        ("C[Si](C)(C)c1ccc(cc1)[Si](C)(C)C", "(1,4-phenylene)bis(trimethylsilane)"),
+        ("c1ccc(cc1)[P+](c1ccccc1)(c1ccccc1)CCCC[P+](c1ccccc1)(c1ccccc1)c1ccccc1.[Br-].[Br-]", "(butane-1,4-diyl)bis(triphenylphosphanium) dibromide"),
+        ("OP(=O)(O)CN(CP(=O)(O)O)CP(=O)(O)O", "[nitrilotris(methylene)]tris(phosphonic acid)"),
+        ("OP(=O)(O)C(O)(C)P(=O)(O)O", "(1-hydroxyethane-1,1-diyl)bis(phosphonic acid)"),
+        ("CCOP(=O)(OCC)CCP(=O)(OCC)OCC", "tetraethyl (ethane-1,2-diyl)bis(phosphonate)"),
+        ("OB(O)c1ccc(cc1)B(O)O", "(1,4-phenylene)bis(boronic acid)"),
+        ("CCNC(=O)NCCNC(=O)NCC", "N,N''-(ethane-1,2-diyl)bis(N'-ethylurea)"),
+        ("CN(C)C(=O)Nc1cccc(c1)NC(=O)N(C)C", "N',N'''-(1,3-phenylene)bis(N,N-dimethylurea)"),
+        ("N=C(N)NCCCCNC(=N)N", "N,N'''-(butane-1,4-diyl)diguanidine"),
+        ("CC(C)(C)OC(=O)NCCNC(=O)OC(C)(C)C", "di-tert-butyl (ethane-1,2-diyl)dicarbamate"),
+        ("CNC(=O)OCCOC(=O)NC", "ethane-1,2-diyl bis(methylcarbamate)"),
+        ("OP(=O)(O)OCCCOP(=O)(O)O", "propane-1,3-diyl bis(dihydrogen phosphate)"),
+        ("C[Si](C)(C)O[Si](C)(C)C", "hexamethyldisiloxane"),
+        ("C[Si](O[Si](C)(C)C)(O[Si](C)(C)C)O[Si](C)(C)C", "1,1,1,3,5,5,5-heptamethyl-3-[(trimethylsilyl)oxy]trisiloxane"),
+        ("C[Si](C)(O)O[Si](C)(C)O", "1,1,3,3-tetramethyldisiloxane-1,3-diol"),
+        ("CCC(C)c1ccc(cc1)CC(C)CC", "1-(butan-2-yl)-4-(2-methylbutyl)benzene"),
+        ("ClCCc1cc2cc[nH]c2cc1C(C)Cl", "6-(1-chloroethyl)-5-(2-chloroethyl)-1H-indole"),
+        ("CC(C)CCNc1ccc(cc1)CC(C)CC", "4-(2-methylbutyl)-N-(3-methylbutyl)aniline"),
+    ]);
+}

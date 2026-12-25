@@ -172,9 +172,19 @@ impl<'a> Namer<'a> {
                 kinds.push((g.suf.rank, Cand::Suffix(i)));
             }
         }
+        // ヘテロ原子を中心とする母体の (順位, 中心)
+        let mut centres: Vec<(u32, usize)> = Vec::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
                 kinds.push((r, Cand::Text(f)));
+                // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
+                if m.el(a) != "Si" {
+                    centres.push((r, a));
+                }
+            }
+            if let Some(x) = self.siloxane(a, n_ring) {
+                kinds.extend(x.into_iter().map(|(r, t)| (r, Cand::Text(t))));
+                continue;
             }
             if let Some(chains) = if long.contains(&a) { None } else { self.hydride_chains(a, n_ring) } {
                 kinds.extend(chains.into_iter().map(|(r, t)| (r, Cand::Text(t))));
@@ -182,6 +192,7 @@ impl<'a> Namer<'a> {
             }
             if let Some((_, _, r)) = self.hydride_suffix(a) {
                 kinds.push((r, Cand::Hetero(a)));
+                centres.push((r, a));
                 continue;
             }
             if long.contains(&a) && self.hetero_rank(a).is_some_and(|r| (rank::HETERO..rank::HETERO + 10).contains(&r)) {
@@ -189,6 +200,7 @@ impl<'a> Namer<'a> {
             }
             if let Some(r) = self.hetero_rank(a).map(|r| if (rank::HETERO..rank::HETERO + 10).contains(&r) && n_ring && m.lambda(a).is_none() { rank::NONE + 1 } else { r }).or_else(|| self.last_resort(a)).filter(|_| !gs.iter().any(|g| g.suf.rank == rank::CATION && g.core == [a])) {
                 kinds.push((r, Cand::Hetero(a)));
+                centres.push((r, a));
             }
         }
         kinds.push((rank::NONE, Cand::Plain));
@@ -201,6 +213,13 @@ impl<'a> Namer<'a> {
         };
         let Some(&r) = top.get(self.opt.skip) else { return Err(NameError::Unsupported("no parent".into())) };
         let mut err = None;
+        // `(ethane-1,2-diyl)bis(diphenylphosphane)`, `[azanediylbis(methylene)]bis(phosphonic acid)` (P-51.3)
+        let centres: Vec<usize> = centres.into_iter().filter(|c| c.0 == r).map(|c| c.1).collect();
+        if centres.len() > 1 {
+            if let Some(t) = self.multiplicative(&centres.iter().map(|&c| self.centre_parent(c)).collect::<Vec<_>>()) {
+                return Ok(t);
+            }
+        }
         let mut names: Vec<String> = Vec::new();
         // 同位体の多い基を主特性基にする (P-82.2.2.2)
         let heavy = |k: &Cand| if let Cand::Suffix(i) = k { gs[*i].suf.iso[1].len() } else { 0 };
@@ -231,6 +250,24 @@ impl<'a> Namer<'a> {
         }
         names.sort_by_key(|n| (n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
         names.into_iter().next().ok_or_else(|| err.unwrap())
+    }
+
+    /// 官能母体・ヘテロ原子の母体の (母体の原子, エステルのアルキル基)。
+    fn centre_parent(&self, c: usize) -> (BTreeSet<usize>, BTreeSet<usize>) {
+        let m = self.m;
+        let (mut core, mut alkyl) = (BTreeSet::from([c]), BTreeSet::new());
+        let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1);
+        for &(b, _) in m.adj[c].iter().filter(|x| !m.is_c(x.0) && !m.in_ring(x.0)) {
+            let o = m.others(b, c);
+            if o.is_empty() || oxo && m.el(b) == "N" {
+                core.insert(b);
+            } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {
+                core.insert(b);
+                alkyl.extend(m.branch(r, b));
+                alkyl.insert(r);
+            }
+        }
+        (core, alkyl)
     }
 
     /// 不対電子を持つ原子 `a` を根とする置換基の名前がラジカルの名前になる。

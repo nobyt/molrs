@@ -52,7 +52,8 @@ fn no<T>() -> R<T> {
 fn split(t: &str) -> Option<Named> {
     let at = t.find(MARK)?;
     if let Some(rest) = t[at + 1..].strip_prefix(' ') {
-        let ok = at == 0 && !rest.contains([' ', MARK]);
+        // `ethane-1,2-diyl bis(dihydrogen phosphate)`
+        let ok = at == 0 && !rest.strip_prefix("dihydrogen ").unwrap_or(rest).contains([' ', MARK]);
         return ok.then(|| Named { word: String::new(), loc: String::new(), stereo: vec![], rest: rest.into(), ester: true });
     }
     let (mut word, mut from) = (String::new(), 0);
@@ -80,7 +81,19 @@ fn split(t: &str) -> Option<Named> {
     };
     let rest = tail.strip_prefix('-').unwrap_or(tail);
     let ok = !rest.contains(MARK) && !rest.is_empty() && !loc.contains(['(', ',', '-']) && !rest.strip_suffix(" acid").unwrap_or(rest).contains(' ');
-    ok.then(|| Named { word, loc: loc.into(), stereo, rest: rest.into(), ester: false })
+    ok.then(|| Named { word, loc: loc.into(), stereo, rest: unwrap_first(rest), ester: false })
+}
+
+/// 仮の基の後で括弧に入っていた最初の置換基を、名前の先頭の形にする:
+/// `di(phenyl)phosphane` → `diphenylphosphane`, `(chloro)di(methyl)silane` → `chlorodi(methyl)silane`。
+fn unwrap_first(t: &str) -> String {
+    for (n, d) in [(1, "("), (2, "di("), (3, "tri(")] {
+        let Some((x, y)) = t.strip_prefix(d).and_then(|r| r.split_once(')')) else { continue };
+        if !x.is_empty() && x.chars().all(|c| c.is_ascii_lowercase()) && !y.starts_with('-') {
+            return if n == 1 { x.to_string() } else { times(n, &Sub { text: x.into(), simple: true, amido: None, unit: false }, false) } + y;
+        }
+    }
+    t.into()
 }
 
 /// 単位の名前に倍数詞を付ける: `dibenzoic acid`, `di(cyclohexane-1-carboxylic acid)`, `bis(4-bromobenzene)`。
@@ -213,8 +226,8 @@ impl Namer<'_> {
         let link = self.linker(&own, set.iter().map(|x| (units[x.0].b, units[x.0].a)).collect())?;
         let one = &set[0].1;
         // `N'` のある単位では 2 つずつ進める (`methylenediacetohydrazide` の N' は 1 と 3 個のプライム)
-        let twice = one.loc.contains('\'') || ["hydrazid", "imidamid"].iter().any(|w| one.rest.contains(w));
-        let step = if twice && one.loc.starts_with('N') { 2 } else { 1 };
+        let twice = one.loc.contains('\'') || ["hydrazid", "imidamid", "urea"].iter().any(|w| one.rest.contains(w));
+        let step = if one.rest.ends_with("guanidine") { 3 } else if twice && one.loc.starts_with('N') { 2 } else { 1 };
         let prime = |l: &str, i: usize| match Loc::parse(l) {
             Some(x) => x.primed(i as u8).to_string(),
             None => format!("{l}{}", "'".repeat(i * step)),
@@ -223,9 +236,14 @@ impl Namer<'_> {
         stereo.sort();
         let mut out = String::new();
         if !one.word.is_empty() {
-            let simple = one.word.chars().all(|c| c.is_ascii_lowercase()) || one.word == "tert-butyl";
-            let w = Sub { text: one.word.clone(), simple, amido: None, unit: !one.word.starts_with(|c: char| c.is_ascii_digit()) };
-            out = format!("{} ", times(k, &w, false));
+            // `diethyl …phosphonate` が 2 つ: `tetraethyl`
+            let (n, word) = match one.word.strip_prefix("di").filter(|w| one.rest.ends_with("phosphonate") && !w.starts_with(['-', '(']) && w.ends_with("yl")) {
+                Some(w) => (2 * k, w.to_string()),
+                None => (k, one.word.clone()),
+            };
+            let simple = word.chars().all(|c| c.is_ascii_lowercase()) || word == "tert-butyl";
+            let unit = !word.starts_with(|c: char| c.is_ascii_digit());
+            out = format!("{} ", times(n, &Sub { text: word, simple, amido: None, unit }, false));
         }
         if !stereo.is_empty() {
             out.push_str(&format!("({})-", stereo.iter().map(|(l, c)| format!("{l}{c}")).collect::<Vec<_>>().join(",")));

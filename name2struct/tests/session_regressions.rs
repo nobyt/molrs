@@ -2082,6 +2082,7 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("propane-1,2,3-triyl trinitrate", "[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]");
     same("methylene dithiocyanate", "N#CSCSC#N");
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
+    same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
     same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
 }
 
