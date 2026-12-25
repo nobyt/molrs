@@ -1833,6 +1833,22 @@ fn multiplied_ring_assemblies_with_cas_primes() {
 }
 
 #[test]
+fn large_ring_at_the_end_of_a_row() {
+    // 横列の中心は中央の環 (FR-5.1 b): 大きい環の幅でずれない。ビンカアルカロイドの CAS 名と OPSIN の番号
+    same("4-ethyl-1,4,5,6,7,8,9,10-octahydro-2H-3,7-methanoazacycloundecino[5,4-b]indole", "C(C)C1CCC2CCC=3NC=4C=CC=CC4C3CCN1C2");
+}
+
+#[test]
+fn fused_ring_bridges() {
+    // P-25.4: 複合の橋、`:` で区切ったロカントの組、橋頭と二重結合を分け合う橋
+    same("9,10-dihydro-9,10-(epoxymethano)anthracene", "C1=CC=CC=2C3C4=CC=CC=C4C(C12)OC3");
+    same("1,4,5,8-tetrahydro-1,4:5,8-dimethanonaphthalene", "C12C=CC(C=3C4C=CC(C13)C4)C2");
+    same("6,12-dihydro-7,11-(metheno)dibenzo[b,d][1,6]dioxacyclotridecine", "O1C2=C(C3=C(OCC4=CC=CC(C1)=C4)C=CC=C3)C=CC=C2");
+    // 橋の原子の番号は、高いロカントの橋頭の隣から
+    same("9-chloro-1,2,3,4-tetrahydro-1,4-(epoxymethano)naphthalene", "ClC1OC2CCC1c1ccccc12");
+}
+
+#[test]
 fn dmt_group_and_mojibake_primes() {
     // bis(4-methoxyphenyl)phenylmethyl (DMT) は 1 つの炭素に 3 つのアリール (OPSIN と同じ)
     same("bis(4-methoxyphenyl)phenylmethanol", "OC(c1ccccc1)(c1ccc(OC)cc1)c1ccc(OC)cc1");

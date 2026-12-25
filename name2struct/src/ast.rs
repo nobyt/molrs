@@ -147,8 +147,9 @@ pub enum PrefixBody {
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。
     /// ロカントがあれば値はロカント側 (Locant.lambda) にある。
     Lambda(u8),
-    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "=")。
-    Bridge(&'static str),
+    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "="、
+    /// 橋頭と二重結合を分け合う `metheno`, `azeno` は前に "~")。
+    Bridge(String),
     /// 同位体の指定 (`(18F)fluoro`, `(2H3)methyl`, `(13C)methanol`)。この接頭語を持つ置換基・母体の
     /// 原子に付く: (質量数, 元素, 個数)。
     Isotope(Vec<IsotopeSpec>),
