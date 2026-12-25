@@ -25,8 +25,6 @@ use super::{Coords2D, Wedge, WedgeDir};
 /// 3 隣接 (孤立電子対) はファントム (単位ベクトル和の逆) を最下位に置く。
 /// `lone_pair`: 中心が真の 3 配位 (第 4 の暗黙隣接が孤立電子対) か。
 /// false なら「実 4 配位だが 1 隣接 (隠し H) が不可視」を意味する。
-/// 両者で RDKit の 2D 立体認識の規約が異なる — 符号は RDKit との往復一致で
-/// 決めた経験的規約で、tools/check_depict_stereo.py の外部オラクルが検証する。
 fn rs_from_3d(center: Vec3, mut nbrs: Vec<(usize, Vec3)>, lone_pair: bool) -> Option<char> {
     if nbrs.len() < 3 || nbrs.len() > 4 {
         return None;
@@ -41,7 +39,9 @@ fn rs_from_3d(center: Vec3, mut nbrs: Vec<(usize, Vec3)>, lone_pair: bool) -> Op
         if vol.abs() < 1e-9 {
             return None;
         }
-        return Some(if vol > 0.0 { 'R' } else { 'S' });
+        // 孤立電子対 (最下位) は 3 本の反対側にあるので、1→2→3 は
+        // 体積が正なら反時計回りに見える
+        return Some(if vol > 0.0 { 'S' } else { 'R' });
     }
     let v4 = if nbrs.len() == 4 {
         v(nbrs[3].1)
@@ -133,6 +133,17 @@ fn is_one_sided(g: &MoleculeGraph, coords: &Coords2D, c: usize) -> bool {
     })
 }
 
+/// 片側に寄った 3 本の結合のうち、c-nb が真ん中か。
+fn is_middle(g: &MoleculeGraph, coords: &Coords2D, c: usize, nb: usize) -> bool {
+    let u = coords.pos[nb] - coords.pos[c];
+    let sides: Vec<f64> = g.adjacency[c]
+        .iter()
+        .filter(|&&x| x != nb && !coords.hidden[x])
+        .map(|&x| u.cross(coords.pos[x] - coords.pos[c]))
+        .collect();
+    sides.len() == 2 && sides[0] * sides[1] < 0.0
+}
+
 /// 再表示する H の位置。最も広い隙間に置くが、そこが他の原子とぶつかるなら
 /// (縮合環の 2 つの H が同じ環の中央に来る場合など) 空いている隙間を選ぶ。
 fn place_revealed_h(g: &MoleculeGraph, coords: &Coords2D, c: usize, dirs: &[f64]) -> Point2 {
@@ -211,6 +222,13 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
                 } else {
                     1
                 }
+            };
+            // 孤立電子対をもつ中心が片側に寄っているとき、真ん中の結合の
+            // くさびは電子対の向きの取り方で読みが割れるので最後に回す
+            let prio = if one_sided && g.adjacency[c].len() == 3 && is_middle(g, coords, c, nb) {
+                prio + 5
+            } else {
+                prio
             };
             // 片側に寄った中心では、再表示する H を他の全てより優先する
             let prio = if one_sided && !coords.hidden[nb] {
@@ -343,6 +361,34 @@ mod tests {
     fn ez_and_rs_combined() {
         let (g, c) = coords_of("C/C=C/[C@H](C)O");
         assert!(verify_stereo_2d(&g, &c).is_empty());
+    }
+
+    /// くさびの向きそのものを確かめる。自己検証は書く側と読む側が同じ規約を
+    /// 使うので、規約が逆でも通ってしまう。ここでは SMILES の @ の定義
+    /// (最初の隣接から見て残りが反時計回り) と図を直接比べる。
+    #[test]
+    fn lone_pair_centers_have_the_right_wedge() {
+        // 中心は原子 1、隣接は書かれた順に 0, 2, last
+        for (smi, last) in [
+            ("C[S@](=O)c1ccccc1", 3),
+            ("C[S@@](=O)c1ccccc1", 3),
+            ("C[P@](CC)c1ccccc1", 4),
+            ("C[P@@](CC)c1ccccc1", 4),
+        ] {
+            let (g, c) = coords_of(smi);
+            let v = |a: usize| {
+                let z = match c.wedge[bond_index(&g, 1, a).unwrap()] {
+                    Some(w) if w.dir == WedgeDir::Up => 0.5,
+                    Some(_) => -0.5,
+                    None => 0.0,
+                };
+                lift(c.pos[a] - c.pos[1], z)
+            };
+            let (from, p, q) = (v(0), v(2), v(last));
+            let lone = -(from + p + q);
+            let turn = (p.cross(q) + q.cross(lone) + lone.cross(p)).dot(from);
+            assert_eq!(turn > 0.0, !smi.contains("@@"), "{smi}");
+        }
     }
 
     #[test]
