@@ -1912,3 +1912,9 @@ fn multiparent_fused_names() {
     // P-25.3.7.2: 2 番目の母体に付く成分は文字にプライム
     same("dithieno[2,3-d:2',3'-d']benzo[1,2-b:4,5-b']dithiophene", "c1cc2sc3cc4c(cc3c2s1)sc1ccsc14");
 }
+
+#[test]
+fn benzoselenophene_and_acenaphtho_components() {
+    same("[1]benzoselenopheno[3,2-b][1]benzoselenophene", "c1ccc2c(c1)[se]c1c3ccccc3[se]c21");
+    same("acenaphtho[1,2-b]quinoxaline", "c1ccc2nc3c(nc2c1)-c1cccc2cccc3c12");
+}

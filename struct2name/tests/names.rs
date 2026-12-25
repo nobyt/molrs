@@ -415,7 +415,23 @@ fn multiparent_names() {
         ("c1nc2cc3ncsc3cc2s1", "benzo[1,2-d:5,4-d']bis([1,3]thiazole)"),
         ("C1=CC2=CC3=CC=CC=CC3=CC2=CC=C1", "benzo[1,2:4,5]di[7]annulene"),
         ("c1cc2oc3ccoc3c2o1", "furo[3,2-b:4,5-b']difuran"),
+        ("S1C2=C(C=C1)C=C1C=C3C=C4C(SC=C4)=CC3=CC1=C2", "anthra[2,3-b:7,6-b']dithiophene"),
         // 母体に付く成分
         ("c1cc2sc3cc4c(cc3c2s1)sc1ccsc14", "dithieno[2,3-d:2',3'-d']benzo[1,2-b:4,5-b']dithiophene"),
+    ]);
+}
+
+/// ベンゼン環が保持名の成分に入るときは benzo 複素環にしない (P-25.2.2.4, P-25.3.5)。高次の成分は
+/// 親の側のロカントを昇順に書く。
+#[test]
+fn isolated_benzo_heterocycles() {
+    check(&[
+        ("c1ccc2cc3sccc3cc2c1", "naphtho[2,3-b]thiophene"),
+        ("c1ccc2cc3n[nH]nc3cc2c1", "2H-naphtho[2,3-d][1,2,3]triazole"),
+        ("c1ccc2cc3nc[nH]c3cc2c1", "1H-naphtho[2,3-d]imidazole"),
+        ("c1cc2cc3csnc3cc2s1", "thieno[3,2-f][2,1]benzothiazole"),
+        ("c1ccc2c(c1)sc1c3ccccc3sc21", "[1]benzothieno[3,2-b][1]benzothiophene"),
+        ("C1=COC=2C1=C1CC3=NC=CC=C3C1=CC2", "10H-furo[3',2':4,5]indeno[2,1-b]pyridine"),
+        ("O=C1NS(=O)(=O)c2ccccc12", "1,1-dioxo-1,2-benzothiazol-3(2H)-one"),
     ]);
 }

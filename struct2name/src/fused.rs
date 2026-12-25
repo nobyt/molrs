@@ -156,6 +156,10 @@ fn retained() -> &'static HashMap<Sig, Vec<String>> {
             if !r.allow_suffix || r.replace.is_some() || r.smiles.contains('-') || r.name.starts_with("benzo[") {
                 continue;
             }
+            // `1,2-benzothiazole`, `2,1-benzoxazole` と書く (P-25.2.2.4)
+            if r.name.contains("benziso") {
+                continue;
+            }
             if matches!(r.name, "beta-carboline" | "porphine" | "1,1'-biphenyl" | "phenarsazinine") {
                 continue;
             }
@@ -280,6 +284,13 @@ struct Part {
     plain: bool,
 }
 
+impl Part {
+    /// ベンゼン環と複素単環をまとめた成分 (`[1]benzofuran`, `benzimidazole`)。
+    fn is_benzo(&self) -> bool {
+        self.rings == 2 && (self.base.contains("]benz") || self.base.starts_with("benz"))
+    }
+}
+
 fn prefix_of(base: &str) -> String {
     let k = base.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(0);
     let k = if base.starts_with('[') { base.find(']').map_or(0, |i| i + 1) } else { k };
@@ -297,7 +308,7 @@ fn prefix_of(base: &str) -> String {
         "pyrazine" => "pyrazino".into(),
         "pyridazine" => "pyridazino".into(),
         "benzofuran" => "benzofuro".into(),
-        "benzothiophene" => "benzothiolo".into(),
+        "benzothiophene" => "benzothieno".into(),
         _ => format!("{}o", b.strip_suffix('e').unwrap_or(b)),
     };
     format!("{h}{p}")
@@ -317,6 +328,8 @@ struct Ctx<'a> {
     m: &'a Mol,
     rings: Vec<Vec<usize>>,
     parts: HashMap<u32, Option<Part>>,
+    /// 保持名をもつ多環の成分 (naphthalene, quinoline, indene, ...) に入るベンゼン環 → その成分
+    kept: Option<Vec<(usize, u32)>>,
 }
 
 impl Ctx<'_> {
@@ -354,9 +367,32 @@ impl Ctx<'_> {
         if let Some(p) = self.parts.get(&mask) {
             return p.clone();
         }
-        let p = self.make_part(mask);
+        let mut p = self.make_part(mask);
+        if p.as_ref().is_some_and(|p| p.is_benzo()) && !self.isolated(mask) {
+            p = None;
+        }
         self.parts.insert(mask, p.clone());
         p
+    }
+
+    /// benzo 複素環 `mask` のベンゼン環が、ほかの保持名の成分に入っていないこと (P-25.2.2.4, P-25.3.5):
+    /// `naphtho[2,3-b]thiophene` であって `benzo[f][1]benzothiophene` ではない。
+    fn isolated(&mut self, mask: u32) -> bool {
+        if self.kept.is_none() {
+            let benzene: Vec<usize> = (0..self.rings.len()).filter(|&i| self.rings[i].len() == 6 && self.rings[i].iter().all(|&a| self.m.is_c(a))).collect();
+            let mut v = Vec::new();
+            for g in 1u32..1 << self.rings.len() {
+                if g.count_ones() < 2 || benzene.iter().all(|i| g >> i & 1 == 0) || !self.connected(g) {
+                    continue;
+                }
+                if self.make_part(g).is_some_and(|p| !p.is_benzo()) {
+                    v.extend(benzene.iter().filter(|&&i| g >> i & 1 == 1).map(|&i| (i, g)));
+                }
+            }
+            self.kept = Some(v);
+        }
+        // 複素環まで含む成分 (phenoxazine など) は妨げない
+        self.kept.as_ref().unwrap().iter().all(|&(i, g)| mask >> i & 1 == 0 || g & mask == mask)
     }
 
     fn make_part(&self, mask: u32) -> Option<Part> {
@@ -505,7 +541,7 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
     let (first, rest) = first_order(cx, group, &parent.atoms)?;
     // 共有する原子を親の番号の順に
     let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
-    // 付加成分の側が同じなら (対称な成分)、親の側を昇順に: `cycloocta[4,5]thieno`
+    // 親の側を昇順に書き、付加成分の側をそれに合わせる: `furo[3',2':4,5]indeno[2,1-b]pyridine` (P-25.3.5.4)
     type Best = (Vec<Loc>, Vec<Loc>, Vec<Loc>, (String, String), Vec<usize>);
     let mut best: Option<Best> = None;
     for p in paths(cx.m, &shared) {
@@ -515,7 +551,7 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
         let txt = (if first.plain && shared.len() == 2 && rest.is_empty() { String::new() } else { at }, ptxt);
         let mut sp = cited(&pl);
         sp.sort();
-        if best.as_ref().is_none_or(|b| (&sp, &al, &pl) < (&b.0, &b.1, &b.2)) {
+        if best.as_ref().is_none_or(|b| (&sp, &pl, &al) < (&b.0, &b.2, &b.1)) {
             best = Some((sp, al, pl, txt, p));
         }
     }
@@ -644,7 +680,7 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
         return vec![x];
     }
     let full: u32 = (1 << rings.len()) - 1;
-    let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new() };
+    let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new(), kept: None };
     let mut bases: Vec<Part> = Vec::new();
     let mut masks: HashMap<BTreeSet<usize>, u32> = HashMap::new();
     for mask in 1..full {
