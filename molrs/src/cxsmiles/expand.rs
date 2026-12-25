@@ -387,7 +387,7 @@ impl Work {
         }
         let live = |b: &usize| self.bonds[*b].is_some();
         self.doubles
-            .retain(|d| live(&d.bond) && d.ends.iter().all(|(_, b)| live(b)));
+            .retain(|d| live(&d.bond) && d.ends.iter().all(|(x, b)| !set.contains(x) && live(b)));
         for u in &mut self.units {
             u.sgroup.atoms.retain(|x| !set.contains(x));
         }
@@ -998,6 +998,13 @@ impl Work {
                     w.replace_neighbor(to, None, Some(b));
                     w.take_hydrogen(to);
                 }
+            }
+        }
+        // `_Rn` が二重結合の端だった場合、1 つの原子に置き換わるなら立体は引き継げる
+        if let Some(&(_, to, _)) = points.first() {
+            if points.iter().all(|p| p.1 == to) {
+                let ends = w.doubles.iter_mut().flat_map(|d| &mut d.ends);
+                ends.filter(|e| e.0 == x).for_each(|e| e.0 = to);
             }
         }
         // `_Rn` を含む繰り返し単位には、入れたメンバーも含める

@@ -634,6 +634,8 @@ fn variable_queries() {
         (n(q, "F/C=C/Br"), n(q, "F/C=C\\Br"), n(q, "FC=CBr")),
         (1, 0, 0)
     );
+    let q = "F/C=*/Cl |$;;_R1;$,RG:_R1={C},{N}|";
+    assert_eq!((n(q, "F/C=C/Cl"), n(q, "F/C=C\\Cl")), (1, 0));
     // 特殊原子のラベルや置換数はメンバーにも効く
     let q = "C* |$;_R1$,RG:_R1={*N |$_AP1;$,s:1:1|}|";
     assert_eq!((n(q, "CN"), n(q, "CNC")), (1, 0));
@@ -687,6 +689,15 @@ fn expand_r_groups() {
     expands_to(
         "F/C=C/* |$;;;_R1$,RG:_R1={*/C=C\\Cl |$_AP1;;;$|}|",
         &["F/C=C/C=C\\Cl"],
+    );
+    // 二重結合の端そのものが置き換わる
+    expands_to(
+        "F/C=*/Cl |$;;_R1;$,RG:_R1={C},{N}|",
+        &["F/C=C/Cl", "F/C=N/Cl"],
+    );
+    expands_to(
+        "F/C=*/Cl |$;;_R1;$,RG:_R1={*CC* |$_AP1;;;_AP2$|}|",
+        &["FC=CCCl"],
     );
     // LOG: 1 か所か 2 か所を埋め、残りは H
     expands_to(
