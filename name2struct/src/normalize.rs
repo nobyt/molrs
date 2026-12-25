@@ -184,6 +184,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = cas_hyphen_comma_space(n);
     n = picene_double_6a(n);
     n = cardiolipin(n);
     n = polyene_enoxy(n);
@@ -906,6 +907,27 @@ fn amic_n_sub_hyphen(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(st + e, st + e, "-".to_string())])
+}
+
+/// CAS の区切りの後の空白が落ちた形 (`...-4-piperidinyl)-,monohydrochloride`, `(E)` の後のハイフン抜け `, (E)`) を直す
+fn cas_hyphen_comma_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for i in 1..b.len().saturating_sub(2) {
+        if b[i - 1] == b'-' && b[i] == b',' && (b[i + 1].is_ascii_lowercase() || b[i + 1].is_ascii_uppercase() && b[i + 2].is_ascii_lowercase()) {
+            hits.push((i + 1, i + 1, " ".to_string()));
+        }
+    }
+    for tail in [", (E)", ", (Z)", ", (R)", ", (S)", ", (E,E)", ", (Z,Z)", ", (E,Z)", ", (Z,E)"] {
+        if t.ends_with(tail) {
+            hits.push((t.len(), t.len(), "-".to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
@@ -3277,6 +3299,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("oic acid azide", "oyl azide", false, false, ""),
         // CAS `Barbituric acid, 5-ethyl-5-phenyl-` (番号は同じ)。`thiobarbituric` は別
         ("barbituric acid", "pyrimidine-2,4,6(1H,3H,5H)-trione", false, true, ""),
+        ("isethionic acid", "2-hydroxyethane-1-sulfonic acid", false, true, ""),
+        ("isethionate", "2-hydroxyethane-1-sulfonate", false, true, ""),
         // CAS `Glutaric acid, monoamide, N-(2-methoxyphenyl)-, ethyl ester`: 二酸のモノアミドは -amic acid
         ("carbonic acid, monoamide, ", "carbamic acid, ", false, true, ""),
         ("oxalic acid, monoamide, ", "oxamic acid, ", false, true, ""),

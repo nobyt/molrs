@@ -1083,6 +1083,11 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("butyranilide", "butyranilid", "CCCC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("crotonanilide", "crotonanilid", "CC=CC(=O)Nc1ccccc1", "4 3 2 1 - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("hydrocinnamanilide", "hydrocinnamanilid", "c1ccccc1CCC(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("carbanilide", "carbanilid", "O=C(Nc1ccccc1)Nc1ccccc1", "- - N 1 2 3 4 5 6 N' 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("thiocarbanilide", "thiocarbanilid", "S=C(Nc1ccccc1)Nc1ccccc1", "- - N 1 2 3 4 5 6 N' 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("selenocarbanilide", "selenocarbanilid", "[Se]=C(Nc1ccccc1)Nc1ccccc1", "- - N 1 2 3 4 5 6 N' 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
+    // tropolone = 2-hydroxycyclohepta-2,4,6-trien-1-one
+    RingDef { allow_suffix: false, ..r("tropolone", "tropolon", "O=C1C(O)=CC=CC=C1", "- 1 2 - 3 4 5 6 7", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("benzanilide", "benzanilid", "c1ccccc1C(=O)Nc1ccccc1", "2 3 4 5 6 1 - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("benzenesulfonanilide", "benzenesulfonanilid", "c1ccccc1S(=O)(=O)Nc1ccccc1", "4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("sulfanilanilide", "sulfanilanilid", "Nc1ccc(cc1)S(=O)(=O)Nc1ccccc1", "N4 4 3 2 1 6 5 - - - N 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },

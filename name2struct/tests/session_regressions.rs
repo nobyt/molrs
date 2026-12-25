@@ -2010,3 +2010,13 @@ fn cas_diacid_monoamides_are_amic_acids() {
     same("Oxalic acid, monoamide, n-propyl, undecyl ester", "CCCCCCCCCCCOC(=O)C(=O)NCCC");
     same("N-phenylmaleamic acid", "OC(=O)/C=C\\C(=O)Nc1ccccc1");
 }
+
+#[test]
+fn cas_comma_without_space_tropolone_carbanilide_isethionate() {
+    same("Indole, 1-(bis(3-(dimethylamino)propyl)amino)-5-chloro-3-phenyl-,dihydrochloride", "CN(C)CCCN(CCCN(C)C)n1cc(-c2ccccc2)c2cc(Cl)ccc21.Cl.Cl");
+    same("Pyridine, 2-styryl-, (E)", "C(=C/c1ccccn1)\\c1ccccc1");
+    same("3-Bromotropolone", "OC1=C(Br)C=CC=CC1=O");
+    same("Carbanilide, 4,4'-dimethyl-", "Cc1ccc(NC(=O)Nc2ccc(C)cc2)cc1");
+    same("Carbanilide, 2-hydroxy-5-nitrothio-", "Oc1ccc([N+](=O)[O-])cc1NC(=S)Nc1ccccc1");
+    same("sodium isethionate", "OCCS(=O)(=O)[O-].[Na+]");
+}
