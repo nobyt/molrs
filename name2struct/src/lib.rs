@@ -1178,6 +1178,23 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
             }
         }
     }
+    // `4H-indeno[1,2-d][1,3]thiazole` (Lexichem; CH2 は 5 員環の側): 規則の番号では指示水素が benzo 環の
+    // 1 原子に当たり、ベンゼン環が 1 か所だけ飽和した形になる。他の番号付けでそうならなければそれを使う
+    if body.contains('[') && !lo_body.contains("hydro") && !body.contains("H)") && broken_benzene(&built.structure) {
+        for k in 1..6 {
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                Ok(b) if !broken_benzene(&b.structure) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+    }
     // PubChem の `...;methylidenezirconium(2+);cyclopenta-1,3-diene;dichloride` は配位子の陰イオン (-ide) を
     // 書いていない。どの炭素が負かも名前からは決まらないので、中性のジエンにせず誤りにする
     let charged_metal = built.ast.parts.iter().flat_map(|p| &p.words).any(|w| matches!(w, ast::WordAst::Subst(s) if s.charge.is_some()));
@@ -1430,5 +1447,60 @@ fn in_ring(c: &structure::Component, i: usize) -> bool {
             }
         }
         false
+    })
+}
+
+/// 炭素だけの 6 員環で、飽和の原子 (単結合だけ) がちょうど 1 つ (CH2 かスピロ) のものがあるか
+fn broken_benzene(s: &structure::Structure) -> bool {
+    s.components.iter().any(|c| {
+        let n = c.atoms.len();
+        let mut adj = vec![Vec::new(); n];
+        let mut unsat = vec![false; n];
+        for b in &c.bonds {
+            adj[b.a].push(b.b);
+            adj[b.b].push(b.a);
+            if !matches!(b.order, structure::BondOrder::Single) {
+                unsat[b.a] = true;
+                unsat[b.b] = true;
+            }
+        }
+        let carbon = |i: usize| c.atoms[i].element == "C" && c.atoms[i].charge == 0 && c.atoms[i].radical == 0;
+        // 6 員環を列挙する (最小の原子から始め、2 番目 < 最後で向きを 1 つに)
+        let mut found = false;
+        for a in 0..n {
+            if !carbon(a) {
+                continue;
+            }
+            let mut path = vec![a];
+            fn walk(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>], carbon: &dyn Fn(usize) -> bool, f: &mut dyn FnMut(&[usize]) -> bool) -> bool {
+                let last = *path.last().unwrap();
+                if path.len() == 6 {
+                    return adj[last].contains(&a) && path[1] < path[5] && f(path);
+                }
+                for &y in &adj[last] {
+                    if y > a && carbon(y) && !path.contains(&y) {
+                        path.push(y);
+                        if walk(a, path, adj, carbon, f) {
+                            return true;
+                        }
+                        path.pop();
+                    }
+                }
+                false
+            }
+            // (飽和の原子は CH2 かスピロの原子。置換基の付いた `7-methoxy-7H-...` の CH は名前どおり)
+            if walk(a, &mut path, &adj, &carbon, &mut |r: &[usize]| {
+                let sat: Vec<usize> = r.iter().copied().filter(|&i| !unsat[i]).collect();
+                // 残りの 5 原子の二重結合は炭素との (C=O のある `5'-oxospiro[...]` は除く)
+                let in_ring_double = |i: usize| {
+                    c.bonds.iter().any(|b| matches!(b.order, structure::BondOrder::Double) && (b.a == i && c.atoms[b.b].element == "C" || b.b == i && c.atoms[b.a].element == "C"))
+                };
+                sat.len() == 1 && c.atoms[sat[0]].hydrogens != 1 && r.iter().filter(|&&i| i != sat[0]).all(|&i| in_ring_double(i))
+            }) {
+                found = true;
+                break;
+            }
+        }
+        found
     })
 }
