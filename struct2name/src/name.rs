@@ -1022,6 +1022,25 @@ impl<'a> Namer<'a> {
                 .collect();
             body.push_str(&format!("({})", all.join(",")));
         }
+        // von Baeyer 名の成分の λ は、スピロ原子の λ でなければ成分の中に書く (`13lambda6-thia-...`)
+        let own_lambda = |r: &rings::RingName, c: &rings::Comp| c.style == Style::Ene && !r.links.iter().any(|&a| rings::ring_lambda(m, a).is_some());
+        // スピロ環の λ は名前の先頭に書く (`2lambda5-spiro[...]`, P-24.8.1.3)
+        let lambdas = |r: &rings::RingName, skip: Option<usize>| -> String {
+            let mut l: std::collections::BTreeMap<usize, (Loc, i32)> = std::collections::BTreeMap::new();
+            for num in &n {
+                for (&a, x) in num.iter().filter(|x| !m.is_c(*x.0) && Some(*x.0) != skip && r.comps.iter().any(|c| c.atoms.contains(x.0) && !own_lambda(r, c))) {
+                    if let Some(k) = rings::ring_lambda(m, a) {
+                        let e = l.entry(a).or_insert((x.clone(), k));
+                        if *x < e.0 {
+                            e.0 = x.clone();
+                        }
+                    }
+                }
+            }
+            let mut l: Vec<(Loc, i32)> = l.into_values().collect();
+            l.sort();
+            if l.is_empty() { String::new() } else { l.iter().map(|(x, k)| format!("{x}lambda{k}")).collect::<Vec<_>>().join(",") + if skip.is_some() { "," } else { "-" } }
+        };
         // 母体
         let base = match &ring {
             Some(r) if r.comps.len() == 1 => {
@@ -1035,16 +1054,18 @@ impl<'a> Namer<'a> {
                 if matches!(j.end, End::None) && charged.is_empty() { t } else { format!("[{t}]") }
             }
             // `1H,1'H-2,2'-spirobi[indene]` (P-24.3)
-            Some(r) if !self.opt.full && r.comps.len() == 2 && r.comps.iter().all(|c| c.style != Style::Ene && c.fixed.is_empty() && c.name == r.comps[0].name && !c.name.contains("lambda")) && r.comps[0].style == Style::Mancude => {
-                let (s, c) = (r.links[0], &r.comps[0].name);
+            Some(r) if !self.opt.full && r.comps.len() == 2 && r.comps.iter().all(|c| c.style != Style::Ene && c.fixed.is_empty() && rings::no_lambda(&c.name) == rings::no_lambda(&r.comps[0].name)) && r.comps[0].style == Style::Mancude => {
+                let (s, c) = (r.links[0], &rings::no_lambda(&r.comps[0].name));
                 let c = match c.split_once('-').filter(|x| x.0.starts_with(|c: char| c.is_ascii_digit())) {
                     Some((l, r)) => format!("[{l}]{r}"),
                     None => c.clone(),
                 };
-                format!("{},{}-spirobi[{c}]", n[0][&s], n[1][&s])
+                // `2lambda5,2'-spirobi[...]`: ほかの λ は前に
+                let own = rings::ring_lambda(m, s).map(|k| format!("lambda{k}")).unwrap_or_default();
+                format!("{}{}{own},{}-spirobi[{c}]", lambdas(r, Some(s)), n[0][&s], n[1][&s])
             }
             Some(r) => {
-                let mut t = String::from(if r.comps.len() == 2 { "spiro[" } else { "dispiro[" });
+                let mut t = lambdas(r, None) + if r.comps.len() == 2 { "spiro[" } else { "dispiro[" };
                 for (i, c) in r.comps.iter().enumerate() {
                     if i > 0 {
                         let s = r.links[i - 1];
@@ -1054,7 +1075,8 @@ impl<'a> Namer<'a> {
                     let f = |v: &Vec<(Loc, String, usize, usize)>| v.iter().filter(|x| on.contains(&x.2) && on.contains(&x.3)).cloned().collect::<Vec<_>>();
                     // 成分の中のロカントにはプライムを付けない
                     let g = |v: &Vec<(Loc, String, usize, usize)>| f(v).into_iter().map(|x| (x.0, x.1.replace('\'', ""), x.2, x.3)).collect::<Vec<_>>();
-                    let name = if c.style == Style::Ene { ene_text(&c.name, &g(&dbl), &g(&trp), false) } else { c.name.clone() };
+                    let cn = if own_lambda(r, c) { c.name.clone() } else { rings::no_lambda(&c.name) };
+                    let name = if c.style == Style::Ene { ene_text(&cn, &g(&dbl), &g(&trp), false) } else { cn };
                     if (i > 0 || !self.opt.full) && c.style != Style::Ene && name.starts_with(|c: char| c.is_ascii_digit()) {
                         if let Some((l, r)) = name.split_once('-') {
                             t.push_str(&format!("[{l}]{r}"));
@@ -1262,6 +1284,8 @@ impl<'a> Namer<'a> {
             .filter(|a| {
                 links.contains(a)
                     || j.anchors.contains(a) && angular(*a) && !matches!(j.end, End::None)
+                    // `1,2,3,4,4a,5,7,11b-octahydro-6H-dibenzo[a,c][7]annulene-6,6-dicarboxylic acid`
+                    || !self.opt.full && !spiro && !self.opt.plain_h && matches!(j.end, End::On(_) | End::Add(_)) && j.anchors.iter().filter(|x| *x == a).count() > 1
                     || j.anchors.contains(a)
                         && match &j.end {
                             End::On(w) => matches!(w.as_str(), "one" | "thione" | "selone" | "imine" | "iminium") || m.el(*a) == "N",
@@ -1295,8 +1319,9 @@ impl<'a> Namer<'a> {
             return Ok(Hydro { ind, added: vec![], hydro, all: false });
         }
         let ind = pick(&sat, 4, &|v| pm(v)).ok_or_else(fail)?;
-        // N に付く基は、付加水素が要らないように指示水素を選ぶ (`1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl`)
-        if !self.opt.full && (matches!(j.end, End::Yl(1)) || free.iter().any(|&a| angular(a))) && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
+        // 主特性基・遊離原子価がすべて収まるなら、指示水素をその位置に置く (P-58.2.3.1.1):
+        // `1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl`, `1,2-dihydro-3H-indol-3-one` (`1H-indol-3(2H)-one` ではない)
+        if !self.opt.full && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
             let fr: Vec<usize> = free.iter().copied().collect();
             let rest: Vec<usize> = sat.iter().copied().filter(|a| !free.contains(a)).collect();
             if let Some(more) = pick(&rest, 4, &|v| pm(&[&fr[..], v].concat())).filter(|v| v.len() + fr.len() == ind.len()) {
@@ -1908,7 +1933,11 @@ impl<'a> Namer<'a> {
             let x = o[0].0;
             // チオシアナト
             if m.is_cyano(x) && a.el != "Te" {
-                return Ok(Sub::simple(if a.el == "S" { "thiocyanato" } else { "selenocyanato" }));
+                {
+                    // `3-(thiocyanato)propanoic acid` (P-65.2.2): 前の語と「thio」で切れて見えないように括弧で囲む
+                    let t = Sub::simple(if a.el == "S" { "thiocyanato" } else { "selenocyanato" });
+                    return Ok(Sub { simple: self.opt.full, ..t });
+                }
             }
             // -S-S-R
             if m.el(x) == a.el && !m.in_ring(x) && m.atoms[x].q == 0 && m.lambda(x).is_none() {
@@ -2000,7 +2029,9 @@ impl<'a> Namer<'a> {
                 "B" | "Al" | "Ga" | "In" | "Tl" => true,
                 "Cl" | "Br" | "I" => m.bond_sum(a) >= 2,
                 "Si" | "Ge" | "Sn" | "Pb" => m.bond_sum(a) == 5,
-                "P" | "As" | "Sb" => m.bond_sum(a) == 6,
+                // `tetramethylphosphanuide`, `difluoro(phenyl)sulfanuide`
+                "P" | "As" | "Sb" => m.bond_sum(a) == 6 || m.bond_sum(a) == 4 && m.adj[a].iter().all(|x| x.1 == 1),
+                "S" | "Se" | "Te" => m.bond_sum(a) == 3 && m.adj[a].iter().all(|x| x.1 == 1),
                 _ => false,
             }
     }
@@ -2118,6 +2149,24 @@ impl<'a> Namer<'a> {
         if a.el == "B" && order == 1 && a.q == 0 && m.others(r, from).iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0) && m.adj[r].len() == 3 {
             return Ok(Sub::simple("borono"));
         }
+        // `iodosylbenzene`, `perchlorylbenzene` (P-67.1.4.5)
+        if order == 1 && a.q == 0 && a.h == 0 && a.iso.is_none() && !self.opt.full {
+            let o = m.others(r, from);
+            let w = match m.el(r) {
+                "Cl" => "chlor",
+                "Br" => "brom",
+                "I" => "iod",
+                _ => "",
+            };
+            if !w.is_empty() && !o.is_empty() && o.iter().all(|b| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()) {
+                let t = match o.len() {
+                    1 => format!("{w}osyl"),
+                    2 => format!("{w}yl"),
+                    _ => format!("per{w}yl"),
+                };
+                return Ok(Sub::simple(&t));
+            }
+        }
         let (h, l) = self.hydride(r)?;
         if !h.ends_with("ane") {
             if a.q != 0 || order > 3 {
@@ -2221,6 +2270,9 @@ impl<'a> Namer<'a> {
             "Pb" => rank::HETERO + 7,
             "B" => rank::HETERO + 8,
             "Al" => rank::HETERO + 9,
+            // `pentafluoro(phenyl)-lambda6-sulfane`, `dichloro(methyl)-lambda3-iodane`: 炭素より上位 (P-44.1.2)。
+            // S=O はスルホンなどの接頭語になる
+            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + 9,
             "S" | "Se" | "Te" | "Po" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
             // 2 原子だけの成分 (`fluorobromane`, `deuteriochlorane`)
             "I" | "Br" | "Cl" | "F" if m.atoms.len() == 2 => rank::NONE + 10 + ["I", "Br", "Cl", "F"].iter().position(|x| *x == el).unwrap() as u32,
@@ -2242,7 +2294,7 @@ impl<'a> Namer<'a> {
         }
         let atoms: Vec<usize> = cut.iter().map(|x| x.0).collect();
         match m.el(a) {
-            "P" | "As" | "Sb" if cut.len() == 1 && cut[0].1 == 2 && lone(cut[0].0, 0) => {
+            "P" | "As" | "Sb" | "Bi" if cut.len() == 1 && cut[0].1 == 2 && lone(cut[0].0, 0) => {
                 let (w, r) = match m.el(cut[0].0) {
                     "O" => ("one", 1),
                     "S" => ("thione", 0),
@@ -2251,6 +2303,9 @@ impl<'a> Namer<'a> {
                 // 炭素のケトンより上位 (P > C)
                 Some((atoms, w.into(), rank::KETONE - 2 + u32::from(r == 0)))
             }
+            // `phenyl-lambda5-phosphanedione`, `phenyl-lambda3-iodanediol`
+            "P" if cut.len() == 2 && cut.iter().all(|x| x.1 == 2 && m.el(x.0) == "O" && lone(x.0, 0)) => Some((atoms, "dione".into(), rank::KETONE - 1)),
+            "I" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
             "Si" | "Ge" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
             _ => None,
         }

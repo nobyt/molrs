@@ -14,7 +14,8 @@ use std::f64::consts::PI;
 use crate::graph::MoleculeGraph;
 use crate::stereo::cip_ranks;
 
-use super::chain_layout::derive_ez;
+use super::chain_layout::{derive_ez, hidden_h_counts};
+use super::label::{text_width, Rect};
 use super::point2::Point2;
 use super::LayoutParams;
 
@@ -32,46 +33,72 @@ fn segments_cross(p1: Point2, p2: Point2, p3: Point2, p4: Point2) -> bool {
     d1 * d2 < -1e-12 && d3 * d4 < -1e-12
 }
 
+/// 衝突を調べる原子と結合。
+struct Scene<'a> {
+    g: &'a MoleculeGraph,
+    frag: &'a [usize],
+    bonds: Vec<(usize, usize)>,
+}
+
+impl<'a> Scene<'a> {
+    fn new(g: &'a MoleculeGraph, hidden: &[bool], frag: &'a [usize]) -> Scene<'a> {
+        let mut inside = vec![false; g.atoms.len()];
+        for &a in frag {
+            inside[a] = !hidden[a];
+        }
+        let bonds = g
+            .bonds
+            .iter()
+            .map(|b| (b.begin_idx, b.end_idx))
+            .filter(|&(i, j)| inside[i] && inside[j])
+            .collect();
+        Scene { g, frag, bonds }
+    }
+
+    /// 現在座標の衝突エネルギー。x の順に並べて、近いものだけを比べる。
+    fn energy(&self, pos: &[Point2]) -> f64 {
+        let mut e = 0.0;
+        // 非結合原子対の接近
+        let mut atoms: Vec<(f64, usize)> = self.frag.iter().map(|&i| (pos[i].x, i)).collect();
+        atoms.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (k, &(x, i)) in atoms.iter().enumerate() {
+            for &(_, j) in atoms[k + 1..].iter().take_while(|b| b.0 - x < CLASH_DIST) {
+                let d = pos[i].distance(pos[j]);
+                if d < CLASH_DIST && !self.g.adjacency[i].contains(&j) {
+                    e += (CLASH_DIST - d).powi(2);
+                }
+            }
+        }
+        // 結合線交差 (原子を共有しない可視結合対)
+        let mut bonds: Vec<(f64, f64, usize, usize)> = self
+            .bonds
+            .iter()
+            .map(|&(a, b)| (pos[a].x.min(pos[b].x), pos[a].x.max(pos[b].x), a, b))
+            .collect();
+        bonds.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.2, a.3).cmp(&(b.2, b.3))));
+        for (k, &(_, end, a, b)) in bonds.iter().enumerate() {
+            for &(_, _, c, d) in bonds[k + 1..].iter().take_while(|o| o.0 <= end) {
+                if a == c || a == d || b == c || b == d {
+                    continue;
+                }
+                if segments_cross(pos[a], pos[b], pos[c], pos[d]) {
+                    e += CROSS_PENALTY;
+                }
+            }
+        }
+        e
+    }
+}
+
 /// 現在座標の衝突エネルギー。
+#[cfg(test)]
 pub(crate) fn collision_energy(
     g: &MoleculeGraph,
     pos: &[Point2],
     hidden: &[bool],
     frag: &[usize],
 ) -> f64 {
-    let mut e = 0.0;
-    // 非結合原子対の接近
-    for (k, &i) in frag.iter().enumerate() {
-        for &j in &frag[k + 1..] {
-            if g.adjacency[i].contains(&j) {
-                continue;
-            }
-            let d = pos[i].distance(pos[j]);
-            if d < CLASH_DIST {
-                let x = CLASH_DIST - d;
-                e += x * x;
-            }
-        }
-    }
-    // 結合線交差 (原子を共有しない可視結合対)
-    let bonds: Vec<(usize, usize)> = g
-        .bonds
-        .iter()
-        .filter(|b| !hidden[b.begin_idx] && !hidden[b.end_idx])
-        .map(|b| (b.begin_idx, b.end_idx))
-        .filter(|&(i, j)| frag.contains(&i) && frag.contains(&j))
-        .collect();
-    for (k, &(a, b)) in bonds.iter().enumerate() {
-        for &(c, d) in &bonds[k + 1..] {
-            if a == c || a == d || b == c || b == d {
-                continue;
-            }
-            if segments_cross(pos[a], pos[b], pos[c], pos[d]) {
-                e += CROSS_PENALTY;
-            }
-        }
-    }
-    e
+    Scene::new(g, hidden, frag).energy(pos)
 }
 
 /// 部分木変換の候補。
@@ -118,34 +145,25 @@ fn apply_transform(
     }
 }
 
-/// フラグメント内の衝突を貪欲に解消する。
-pub(crate) fn resolve_collisions(
+/// 回転可能な結合と、動かす側の原子。
+struct Rotor {
+    pivot: usize,
+    child: usize,
+    subtree: Vec<usize>,
+}
+
+/// 回転可能結合: 可視・単結合 (ケクレ次数 1)・非環 (部分木が閉じない)。
+fn rotors(
     g: &MoleculeGraph,
-    pos: &mut [Point2],
     hidden: &[bool],
     vadj: &[Vec<usize>],
     frag: &[usize],
-    params: &LayoutParams,
-) {
+    fixed: &[bool],
+) -> Vec<Rotor> {
     let n = g.atoms.len();
-    let mut energy = collision_energy(g, pos, hidden, frag);
-    if energy < 1e-9 {
-        return;
-    }
-    let ranks = cip_ranks(g);
-    let stereo_bonds: Vec<usize> = g
-        .bonds
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| b.stereo.is_some())
-        .map(|(bi, _)| bi)
-        .collect();
-
-    // 回転可能結合: 可視・単結合 (ケクレ次数 1)・非環 (部分木が閉じない)
-    struct Rotor {
-        pivot: usize,
-        child: usize,
-        subtree: Vec<usize>,
+    let mut inside = vec![false; n];
+    for &a in frag {
+        inside[a] = true;
     }
     let mut rotors: Vec<Rotor> = Vec::new();
     for (bi, b) in g.bonds.iter().enumerate() {
@@ -153,7 +171,7 @@ pub(crate) fn resolve_collisions(
         if hidden[u] || hidden[v] || g.kekule_bond_orders[bi] != 1.0 {
             continue;
         }
-        if !frag.contains(&u) || !frag.contains(&v) {
+        if !inside[u] || !inside[v] {
             continue;
         }
         // v 側の部分木 (この結合の辺を通らない到達集合)
@@ -175,8 +193,15 @@ pub(crate) fn resolve_collisions(
             continue; // 環内結合
         }
         let side_v: Vec<usize> = frag.iter().copied().filter(|&a| reach[a]).collect();
-        // 小さい側を動かす
-        if side_v.len() * 2 <= frag.len() {
+        // 小さい側を動かす。向きを変えられない原子があれば、その反対側
+        let fixed_v = side_v.iter().any(|&a| fixed[a]);
+        let any_fixed = frag.iter().any(|&a| fixed[a]);
+        let move_v = if any_fixed {
+            !fixed_v
+        } else {
+            side_v.len() * 2 <= frag.len()
+        };
+        if move_v {
             rotors.push(Rotor {
                 pivot: u,
                 child: v,
@@ -191,7 +216,34 @@ pub(crate) fn resolve_collisions(
             });
         }
     }
+    rotors
+}
 
+/// フラグメント内の衝突を貪欲に解消する。
+pub(crate) fn resolve_collisions(
+    g: &MoleculeGraph,
+    pos: &mut [Point2],
+    hidden: &[bool],
+    vadj: &[Vec<usize>],
+    frag: &[usize],
+    fixed: &[bool],
+    params: &LayoutParams,
+) {
+    let scene = Scene::new(g, hidden, frag);
+    let mut energy = scene.energy(pos);
+    if energy < 1e-9 {
+        return;
+    }
+    let ranks = cip_ranks(g);
+    let stereo_bonds: Vec<usize> = g
+        .bonds
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.stereo.is_some())
+        .map(|(bi, _)| bi)
+        .collect();
+
+    let rotors = rotors(g, hidden, vadj, frag, fixed);
     let mut scratch: Vec<Point2> = pos.to_vec();
     for _ in 0..params.max_collision_iters {
         let mut best: Option<(f64, usize, usize)> = None; // (energy, rotor, tf)
@@ -205,6 +257,12 @@ pub(crate) fn resolve_collisions(
                     &rot.subtree,
                     &mut scratch,
                 );
+                let bent = straightness(&scratch, vadj, rot.pivot);
+                let e = scene.energy(&scratch)
+                    + 0.1 * (bent - straightness(pos, vadj, rot.pivot)).max(0.0);
+                if e >= energy - 1e-9 || best.is_some_and(|(b, ..)| e >= b - 1e-12) {
+                    continue;
+                }
                 // E/Z を壊す変換は棄却
                 let ez_ok = stereo_bonds.iter().all(|&bi| {
                     derive_ez(g, &scratch, hidden, &ranks, bi)
@@ -214,10 +272,7 @@ pub(crate) fn resolve_collisions(
                 if !ez_ok {
                     continue;
                 }
-                let e = collision_energy(g, &scratch, hidden, frag);
-                if e < energy - 1e-9 && (best.is_none() || e < best.unwrap().0 - 1e-12) {
-                    best = Some((e, ri, ti));
-                }
+                best = Some((e, ri, ti));
             }
         }
         let Some((e, ri, ti)) = best else { break };
@@ -233,6 +288,158 @@ pub(crate) fn resolve_collisions(
         if energy < 1e-9 {
             break;
         }
+    }
+}
+
+/// 結合が 2 本だけの pivot が、まっすぐになっていれば 1。頂点が見えなくなる。
+fn straightness(pos: &[Point2], vadj: &[Vec<usize>], pivot: usize) -> f64 {
+    let [a, b] = vadj[pivot][..] else { return 0.0 };
+    let (u, v) = (pos[a] - pos[pivot], pos[b] - pos[pivot]);
+    f64::from(u8::from(u.dot(v) < -0.99 * u.norm() * v.norm()))
+}
+
+/// 文字の重なりを調べる分子の大きさの上限 (可視原子数)。
+const MAX_LABEL_ATOMS: usize = 150;
+/// 文字の高さの半分と余白 (結合長に対する比)。
+const HALF_TEXT: f64 = 0.28;
+
+/// 原子の文字が占める範囲 (原子の位置から左右へ、結合長に対する比)。
+#[derive(Clone, Copy)]
+struct TextExtent {
+    symbol: f64,
+    /// H と電荷の幅。結合の無い側に付く
+    tail: f64,
+}
+
+fn text_extents(g: &MoleculeGraph, hidden: &[bool]) -> Vec<Option<TextExtent>> {
+    // 既定のスタイル (文字 10 pt、結合 14.4 pt)
+    const EM: f64 = 10.0 / 14.4;
+    let h = hidden_h_counts(g, hidden);
+    g.atoms
+        .iter()
+        .map(|a| {
+            if hidden[a.idx] || (a.symbol == "C" && a.formal_charge == 0) {
+                return None;
+            }
+            let mut tail = match h[a.idx] {
+                0 => 0.0,
+                1 => 0.72,
+                _ => 1.11,
+            };
+            if a.formal_charge != 0 {
+                tail += 0.41;
+            }
+            Some(TextExtent {
+                symbol: 0.5 * text_width(&a.symbol) * EM,
+                tail: tail * EM,
+            })
+        })
+        .collect()
+}
+
+/// 文字どうし、文字と結合の重なり。
+fn text_energy(
+    pos: &[Point2],
+    vadj: &[Vec<usize>],
+    frag: &[usize],
+    text: &[Option<TextExtent>],
+) -> f64 {
+    let boxes: Vec<(usize, Rect)> = frag
+        .iter()
+        .filter_map(|&i| {
+            let t = text[i]?;
+            let dx: f64 = vadj[i].iter().map(|&j| pos[j].x - pos[i].x).sum();
+            let (left, right) = if vadj[i].len() >= 2 {
+                (0.0, 0.0) // 上下に積むこともできるので、記号だけを見る
+            } else if dx > 1e-6 {
+                (t.tail, 0.0)
+            } else {
+                (0.0, t.tail)
+            };
+            let r = Rect {
+                min: pos[i] - Point2::new(t.symbol + left, HALF_TEXT),
+                max: pos[i] + Point2::new(t.symbol + right, HALF_TEXT),
+                round: 0.0,
+            };
+            Some((i, r))
+        })
+        .collect();
+    let mut e = 0.0;
+    for (k, &(i, a)) in boxes.iter().enumerate() {
+        for &(j, b) in &boxes[k + 1..] {
+            if a.overlaps(b) && !vadj[i].contains(&j) {
+                e += 0.4;
+            }
+        }
+        for &u in frag {
+            if u == i || pos[u].distance(pos[i]) > 3.0 {
+                continue;
+            }
+            for &v in vadj[u].iter().filter(|&&v| v > u && v != i) {
+                if let Some((t0, t1)) = a.clip(pos[u], pos[v]) {
+                    e += 0.2 + 0.5 * (t1 - t0);
+                }
+            }
+        }
+    }
+    e
+}
+
+/// 向きを決めたあとで、文字の重なりを減らす (GR-4.3)。置換基の反転を優先し、
+/// 結合角が変わる回転は、はっきり良くなるときだけ使う。
+pub(crate) fn resolve_text_overlaps(
+    g: &MoleculeGraph,
+    pos: &mut [Point2],
+    hidden: &[bool],
+    vadj: &[Vec<usize>],
+    frag: &[usize],
+    fixed: &[bool],
+    params: &LayoutParams,
+) {
+    if frag.len() > MAX_LABEL_ATOMS {
+        return;
+    }
+    let text = text_extents(g, hidden);
+    let scene = Scene::new(g, hidden, frag);
+    let total = |pos: &[Point2]| text_energy(pos, vadj, frag, &text) + 2.0 * scene.energy(pos);
+    if text_energy(pos, vadj, frag, &text) < 1e-9 {
+        return;
+    }
+    let mut energy = total(pos);
+    let rotors = rotors(g, hidden, vadj, frag, fixed);
+    let ranks = cip_ranks(g);
+    let mut scratch: Vec<Point2> = pos.to_vec();
+    for _ in 0..params.max_collision_iters {
+        let mut best: Option<(f64, f64, usize, usize)> = None;
+        for (ri, rot) in rotors.iter().enumerate() {
+            for (ti, &tf) in TRANSFORMS.iter().enumerate() {
+                scratch.copy_from_slice(pos);
+                let (p, c) = (pos[rot.pivot], pos[rot.child]);
+                apply_transform(tf, p, c, &rot.subtree, &mut scratch);
+                let e = total(&scratch);
+                let cost =
+                    e + match tf {
+                        Transform::Reflect => 0.02,
+                        Transform::Rotate(_) => 0.15,
+                    } + straightness(&scratch, vadj, rot.pivot);
+                if cost > energy - 1e-9 || best.is_some_and(|(b, ..)| cost >= b - 1e-12) {
+                    continue;
+                }
+                let keeps_ez = g.bonds.iter().enumerate().all(|(bi, b)| {
+                    b.stereo.is_none()
+                        || derive_ez(g, &scratch, hidden, &ranks, bi)
+                            .is_none_or(|got| Some(got) == b.stereo)
+                });
+                if keeps_ez {
+                    best = Some((cost, e, ri, ti));
+                }
+            }
+        }
+        let Some((_, e, ri, ti)) = best else { break };
+        let rot = &rotors[ri];
+        let (p, c) = (pos[rot.pivot], pos[rot.child]);
+        apply_transform(TRANSFORMS[ti], p, c, &rot.subtree, pos);
+        energy = e;
     }
 }
 
@@ -278,7 +485,8 @@ mod tests {
             &vadj,
             &crate::depict::LayoutParams::default(),
         )
-        .unwrap();
+        .unwrap()
+        .pos;
         let frag: Vec<usize> = (0..g.atoms.len()).filter(|&i| !hidden[i]).collect();
         let e = collision_energy(&g, &pos, &hidden, &frag);
         resolve_collisions(
@@ -287,6 +495,7 @@ mod tests {
             &hidden,
             &vadj,
             &frag,
+            &vec![false; g.atoms.len()],
             &crate::depict::LayoutParams::default(),
         );
         let e2 = collision_energy(&g, &pos, &hidden, &frag);

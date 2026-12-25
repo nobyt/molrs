@@ -174,7 +174,7 @@ impl Mol {
     }
 
     /// 擬ハロゲン (`benzoyl azide`, `benzoyl isocyanate`)。
-    fn pseudo_halide(&self, n: usize, from: usize) -> Option<(&'static str, Vec<usize>)> {
+    pub fn pseudo_halide(&self, n: usize, from: usize) -> Option<(&'static str, Vec<usize>)> {
         if self.el(n) != "N" {
             return None;
         }
@@ -267,6 +267,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
         exo(m, c, x, vec![c], out);
         return;
     }
+    // `N-hydroxy-1-nitropropan-1-imine` (ニトロール酸), `1-nitrosoethan-1-one`: ニトロ・ニトロソは接頭語だけの基
+    let nitro = |b: usize| m.el(b) == "N" && !m.in_ring(b) && m.atoms[b].h == 0 && m.adj[b].iter().any(|k| k.1 == 2 && m.el(k.0) == "O") && m.adj[b].iter().all(|k| k.0 == c || m.el(k.0) == "O" && m.adj[k.0].len() == 1);
+    if matches!(&y[..], [b] if nitro(*b)) && z.iter().all(|&b| m.is_c(b)) && matches!(xe, "N" | "O") {
+        exo(m, c, x, vec![c], out);
+        return;
+    }
     if y.is_empty() {
         // アルデヒド
         match xe {
@@ -336,6 +342,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 g.esters.push((yy, rr, tag));
                 out.push(g);
             }
+        }
+        // `Se-phenyl benzenecarboselenoate` (P-65.6.3.2.1)
+        ("O", "Se") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
+            let mut g = mk(s(ESTER + 2, "selenoate", "carboselenoate", ""));
+            g.esters.push((yy, r[0].0, "Se"));
+            out.push(g);
         }
         ("O" | "S", "N") => {
             if let Some((w, more)) = m.pseudo_halide(yy, c) {
@@ -463,7 +475,9 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
         return;
     }
     let z = m.adj[a][0].0;
-    if !(m.is_c(z) || m.is_ring_n(z) && m.atoms[z].q == 0) || m.acyl(z).is_some_and(|k| k.y.contains(&a)) {
+    // `1H-2,1-benzoxaborol-1(3H)-ol`, `1,3,2-dioxaphospholan-2-ol`
+    let hetero = m.in_ring(z) && m.atoms[z].q == 0 && matches!(m.el(z), "P" | "As" | "Sb" | "Si" | "Ge" | "Sn" | "B") || m.el(z) == "S" && m.in_ring(z) && crate::rings::ring_lambda(m, z).is_some();
+    if !(m.is_c(z) || m.is_ring_n(z) && m.atoms[z].q == 0 || hetero) || m.acyl(z).is_some_and(|k| k.y.contains(&a)) {
         return;
     }
     let (q, h) = (m.atoms[a].q, m.atoms[a].h);
@@ -495,6 +509,15 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
             _ => return,
         }
     }
+    // `methanesulfonyl cyanide` (P-65.5.2.1)
+    if let (2, "S", 2, 0, Some(k)) = (ox.len(), m.el(a), z.len(), y.len(), z.iter().position(|&c| m.is_cyano(c))) {
+        let (k, r) = (z[k], z[1 - k]);
+        let n = m.others(k, a)[0].0;
+        if m.is_c(r) && !m.is_acyl_c(r) && m.atoms[k].iso.is_none() && m.atoms[n].iso.is_none() {
+            out.push(group(Suffix { rank: HALIDE + 7, term: "", add: "sulfonyl", on: "", tail: "cyanide", ..Suffix::default() }, None, vec![r], vec![a, ox[0], ox[1], k, n]));
+        }
+        return;
+    }
     if z.len() != 1 || y.len() != 1 || ox.is_empty() || ox.len() > 2 || m.is_acyl_c(z[0]) {
         return;
     }
@@ -516,6 +539,14 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         "O" if r.len() == 1 && q == 0 && m.el(r[0].0) != "O" => {
             let mut g = group(s(ESTER + 7 + u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core);
             g.esters.push((yy, r[0].0, ""));
+            g
+        }
+        // `S-methyl methanesulfonothioate`, `S-phenyl benzenesulfinothioate`
+        "S" if r.is_empty() && h == 1 && s6 => group(s(ACID + 10, "", "sulfonothioic S-acid", ""), None, z, core),
+        "S" if r.is_empty() && q == -1 => group(s(ANION_ACID + 7, "", if s6 { "sulfonothioate" } else { "sulfinothioate" }, ""), None, z, core),
+        "S" if r.len() == 1 && q == 0 && h == 0 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) => {
+            let mut g = group(s(ESTER + 9, "", if s6 { "sulfonothioate" } else { "sulfinothioate" }, ""), None, z, core);
+            g.esters.push((yy, r[0].0, "S"));
             g
         }
         "F" | "Cl" | "Br" | "I" => {
@@ -548,7 +579,16 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
 /// 環の S の =O を `one` で書く (P-65.3.2.3 の環の sulfone・sulfoxide)。
 pub fn ring_oxides(m: &Mol) -> Vec<Group> {
     let one = |s: usize, o: usize| group(self::s(KETONE, "", "", "one"), None, vec![s], vec![o]);
-    m.oxides.iter().flat_map(|&s| m.adj[s].iter().filter(|x| x.1 == 2).map(move |x| one(s, x.0))).filter(|g| m.atoms[g.core[0]].iso.is_none()).collect()
+    let mut out: Vec<Group> = m.oxides.iter().flat_map(|&s| m.adj[s].iter().filter(|x| x.1 == 2).map(move |x| one(s, x.0))).filter(|g| m.atoms[g.core[0]].iso.is_none()).collect();
+    // `1,3,2lambda5-dioxaphosphepan-2-one`, `1,2lambda4-oxathiolane-2-thione`
+    for c in crate::rings::lambda_centres(m) {
+        for &(x, o) in &m.adj[c] {
+            if o == 2 && !m.in_ring(x) && m.atoms[x].iso.is_none() {
+                exo(m, c, x, vec![c], &mut out);
+            }
+        }
+    }
+    out
 }
 
 /// 陽イオンの接尾語 `aminium`, `iminium` (P-73.1.2.1)。

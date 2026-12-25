@@ -7,32 +7,34 @@
 
 use crate::graph::MoleculeGraph;
 
+use super::label::atom_marks;
 use super::{Coords2D, WedgeDir};
 
-/// 結合が環内か。
-fn is_ring_bond(g: &MoleculeGraph, i: usize, j: usize) -> bool {
-    g.ring_atom_sets.iter().any(|ring| {
+/// 結合を含む最小の環の員数。
+fn smallest_ring(g: &MoleculeGraph, i: usize, j: usize) -> Option<usize> {
+    let has_bond = |ring: &&Vec<usize>| {
         let n = ring.len();
         (0..n).any(|k| {
             let (a, b) = (ring[k], ring[(k + 1) % n]);
             (a == i && b == j) || (a == j && b == i)
         })
-    })
+    };
+    g.ring_atom_sets.iter().filter(has_bond).map(Vec::len).min()
 }
 
-/// 立体を持ちうるのに未指定の非環二重結合か (両端に他の重原子隣接がある)。
+/// 立体を持ちうるのに未指定の二重結合か (両端に他の重原子隣接がある)。
+/// 環内では、シスとトランスがどちらもありうる 8 員環以上だけ。
 /// 2D 描画は見かけ上の幾何を持ってしまうため、MOL では crossed bond
 /// (stereo code 3 = cis/trans either) で「未指定」を明示する。
-fn is_unspecified_stereogenic_double(g: &MoleculeGraph, c: &Coords2D, bi: usize) -> bool {
+fn is_unspecified_stereogenic_double(g: &MoleculeGraph, bi: usize) -> bool {
     let b = &g.bonds[bi];
     if g.kekule_bond_orders[bi] != 2.0 || b.stereo.is_some() {
         return false;
     }
     let (i, j) = (b.begin_idx, b.end_idx);
-    if is_ring_bond(g, i, j) {
+    if smallest_ring(g, i, j).is_some_and(|n| n < 8) {
         return false;
     }
-    let _ = c;
     let has_other_heavy = |x: usize, other: usize| {
         g.adjacency[x]
             .iter()
@@ -48,6 +50,27 @@ fn bond_type_code(order: f64) -> u8 {
         3
     } else {
         1
+    }
+}
+
+/// 原子価の欄。金属やホウ素は、書かないと読み手が H を補うことがある
+/// (0 = 指定なし、15 = 原子価 0)。
+fn valence_field(g: &MoleculeGraph, i: usize) -> u8 {
+    const USUAL: [&str; 10] = ["H", "C", "N", "O", "F", "P", "S", "Cl", "Br", "I"];
+    if USUAL.contains(&g.atoms[i].symbol.as_str()) {
+        return 0;
+    }
+    let total: f64 = g
+        .bonds
+        .iter()
+        .zip(&g.kekule_bond_orders)
+        .filter(|(b, _)| b.begin_idx == i || b.end_idx == i)
+        .map(|(_, &order)| order)
+        .sum();
+    match total.round() as u8 {
+        0 => 15,
+        v if v < 15 => v,
+        _ => 0,
     }
 }
 
@@ -81,8 +104,12 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
     ));
     for &i in &visible {
         s.push_str(&format!(
-            "{:10.4}{:10.4}{:10.4} {:<3} 0  0  0  0  0  0  0  0  0  0  0  0\n",
-            c.pos[i].x, c.pos[i].y, 0.0, g.atoms[i].symbol
+            "{:10.4}{:10.4}{:10.4} {:<3} 0  0  0  0  0{:3}  0  0  0  0  0  0\n",
+            c.pos[i].x,
+            c.pos[i].y,
+            0.0,
+            g.atoms[i].symbol,
+            valence_field(g, i)
         ));
     }
     for &bi in &bonds {
@@ -100,7 +127,7 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
                 }
             }
             None => {
-                if is_unspecified_stereogenic_double(g, c, bi) {
+                if is_unspecified_stereogenic_double(g, bi) {
                     3 // crossed bond: cis/trans either
                 } else {
                     0
@@ -116,20 +143,38 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
         ));
     }
     // 形式電荷
-    let charged: Vec<(usize, i8)> = visible
+    let charged: Vec<(usize, i32)> = visible
         .iter()
         .filter(|&&i| g.atoms[i].formal_charge != 0)
-        .map(|&i| (new_idx[i], g.atoms[i].formal_charge))
+        .map(|&i| (new_idx[i], i32::from(g.atoms[i].formal_charge)))
         .collect();
-    for chunk in charged.chunks(8) {
-        s.push_str(&format!("M  CHG{:3}", chunk.len()));
-        for &(idx, chg) in chunk {
-            s.push_str(&format!("{idx:4}{chg:4}"));
+    let marks = atom_marks(g);
+    // 不対電子は 1 個 = 2 (二重項)、2 個 = 3 (三重項) と書く
+    let radicals = visible
+        .iter()
+        .filter(|&&i| (1..=2).contains(&marks[i].radical))
+        .map(|&i| (new_idx[i], i32::from(marks[i].radical) + 1))
+        .collect();
+    let isotopes = visible
+        .iter()
+        .filter_map(|&i| Some((new_idx[i], i32::from(marks[i].isotope?))))
+        .collect();
+    write_property(&mut s, "CHG", charged);
+    write_property(&mut s, "RAD", radicals);
+    write_property(&mut s, "ISO", isotopes);
+    s.push_str("M  END\n");
+    s
+}
+
+/// `M  XXX` 行 (1 行に 8 原子まで)。
+fn write_property(s: &mut String, name: &str, values: Vec<(usize, i32)>) {
+    for chunk in values.chunks(8) {
+        s.push_str(&format!("M  {name}{:3}", chunk.len()));
+        for &(idx, v) in chunk {
+            s.push_str(&format!("{idx:4}{v:4}"));
         }
         s.push('\n');
     }
-    s.push_str("M  END\n");
-    s
 }
 
 #[cfg(test)]
@@ -167,6 +212,35 @@ mod tests {
     fn charges_written() {
         let m = mol_of("C[N+](C)(C)C");
         assert!(m.contains("M  CHG  1"), "{m}");
+    }
+
+    #[test]
+    fn isotopes_and_radicals_written() {
+        let m = mol_of("[2H]C(Cl)(Cl)Cl");
+        assert!(m.contains("M  ISO  1   5   2"), "{m}");
+        let m = mol_of("[13CH3]C(=O)O");
+        assert!(m.contains("M  ISO  1   1  13"), "{m}");
+        let m = mol_of("CC(C)(C)[O]");
+        assert!(m.contains("M  RAD  1   5   2"), "{m}");
+    }
+
+    #[test]
+    fn bare_metals_have_a_valence() {
+        let m = mol_of("[Al].CCO");
+        assert!(m.contains(" Al  0  0  0  0  0 15  0"), "{m}");
+    }
+
+    #[test]
+    fn unspecified_ring_double_bond_is_marked() {
+        let codes = |s: &str| {
+            let m = mol_of(s);
+            m.lines()
+                .filter(|l| l.len() == 12 && l.ends_with("  2  3"))
+                .count()
+        };
+        assert_eq!(codes("C1CCCCC=CCCC1"), 1);
+        assert_eq!(codes("C1CCC/C=C/CCCC1"), 0);
+        assert_eq!(codes("C1CCC=CC1"), 0);
     }
 
     #[test]

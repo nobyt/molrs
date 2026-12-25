@@ -338,6 +338,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
+    n = dicarbonate_ester(n);
     n = ester_word_stereo(n);
     n = ester_word_locants(n);
     n = primed_ester_word(n);
@@ -3244,6 +3245,29 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thiophosphoric triamide", "phosphorothioic-triamide", false, false, ""),
         ("phosphoric triamide", "phosphoramide", true, false, ""),
         ("phosphonic diamide", "phosphonic-diamide", false, false, ""),
+        ("phosphorous triamide", "phosphorous-triamide", false, false, ""),
+        ("sulfuric diamide", "sulfuric-diamide", false, false, ""),
+        ("-2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
+        ("2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
+        ("sulfurous diamide", "sulfurous-diamide", false, false, ""),
+        ("phosphonous diamide", "phosphonous-diamide", false, false, ""),
+        ("phosphinous amide", "phosphinous-amide", false, false, ""),
+        ("phosphonous dichloride", "phosphonous-dichloride", false, false, ""),
+        ("phosphinous chloride", "phosphinous-chloride", false, false, ""),
+        ("phosphoramidous dichloride", "phosphoramidous-dichloride", false, false, ""),
+        ("phosphorodiamidous chloride", "phosphorodiamidous-chloride", false, false, ""),
+        ("phosphonous dibromide", "phosphonous-dibromide", false, false, ""),
+        ("phosphinous bromide", "phosphinous-bromide", false, false, ""),
+        ("phosphoramidous dibromide", "phosphoramidous-dibromide", false, false, ""),
+        ("phosphorodiamidous bromide", "phosphorodiamidous-bromide", false, false, ""),
+        ("phosphonous difluoride", "phosphonous-difluoride", false, false, ""),
+        ("phosphinous fluoride", "phosphinous-fluoride", false, false, ""),
+        ("phosphoramidous difluoride", "phosphoramidous-difluoride", false, false, ""),
+        ("phosphorodiamidous fluoride", "phosphorodiamidous-fluoride", false, false, ""),
+        ("phosphonous diiodide", "phosphonous-diiodide", false, false, ""),
+        ("phosphinous iodide", "phosphinous-iodide", false, false, ""),
+        ("phosphoramidous diiodide", "phosphoramidous-diiodide", false, false, ""),
+        ("phosphorodiamidous iodide", "phosphorodiamidous-iodide", false, false, ""),
         // `propane-1,3-diyl bis(dihydrogen phosphate)`
         ("yl bis(dihydrogen phosphate)", "yl didihydrogenphosphate", false, false, ""),
         ("ylene bis(dihydrogen phosphate)", "ylene didihydrogenphosphate", false, false, ""),
@@ -3363,6 +3387,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
         ("thioacetamide", "ethanethioamide", false, false, ""),
         ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
+        ("selenoacetamide", "ethaneselenoamide", false, false, ""),
+        ("selenobenzamide", "benzenecarboselenoamide", false, false, ""),
+        ("selenoformamide", "methaneselenoamide", false, false, ""),
         // 位置のない `chromenylium` (アントシアニジン) は 1-benzopyrylium (O+)
         ("isochromenylium", "isochromen-2-ylium", false, false, ""),
         ("chromenylium", "chromen-1-ylium", false, false, ""),
@@ -3756,9 +3783,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
                 continue;
             }
             // `N-benzyl-2-pyrimidin-2-ylthioacetamide` (PubChem): 2 位の ...ylthio (スルファニル) 基。チオアミドにしない
-            if from == "thioacetamide" && yl_thio_at_2(&lo[..i]) {
+            if matches!(from, "thioacetamide" | "selenoacetamide") && yl_thio_at_2(&lo[..i]) {
                 pieces.push(Piece::Src(last..i));
-                pieces.push(Piece::Lit("sulfanylacetamide", i));
+                pieces.push(Piece::Lit(if from == "thioacetamide" { "sulfanylacetamide" } else { "selanylacetamide" }, i));
                 last = i + from.len();
                 continue;
             }
@@ -8400,6 +8427,22 @@ fn ol_locant_ester(n: Normalized) -> Normalized {
     }
     let cut = sp - "ol".len();
     replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
+}
+
+/// `di-tert-butyl dicarbonate`, `dimethyl disulfate`: エステルの語の後では二炭酸・二硫酸 (金属塩では 2 つの陰イオン)。
+fn dicarbonate_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((head, last)) = lo.rsplit_once(' ') else { return n };
+    let new = match last {
+        "dicarbonate" => "pyrocarbonate",
+        "disulfate" => "pyrosulfate",
+        _ => return n,
+    };
+    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches(')').ends_with("yl")) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])
 }
 
 /// エステルの語の前の立体記述子 `(2S,4S)-1-benzyl 2-methyl 4-...pyrrolidine-1,2-dicarboxylate`: 記述子は母体の語のもの。

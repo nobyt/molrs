@@ -16,7 +16,7 @@ use std::f64::consts::PI;
 use crate::graph::MoleculeGraph;
 
 use super::point2::Point2;
-use super::{ring_opt, DepictError};
+use super::{cage, macrocycle, ring_opt, DepictError};
 
 /// 辺共有で連結した環の集まり (ローカル座標を持つ)。
 pub(crate) struct RingSystem {
@@ -72,13 +72,57 @@ pub(crate) fn ring_systems(g: &MoleculeGraph) -> Vec<RingSystem> {
         .collect()
 }
 
-/// 系のローカル座標 (結合長 = 1.0)。返り値は (原子, 座標) のリスト。
+/// 描いた環系。`slots` と `depth` は投影図で描いたときだけ入る。
+pub(crate) struct RingLayout {
+    /// (原子, 座標)
+    pub pos: Vec<(usize, Point2)>,
+    /// (環原子, 環外の隣接, 置換基を出す角度)
+    pub slots: Vec<(usize, usize, f64)>,
+    /// (原子, 奥行き)。大きいほど手前
+    pub depth: Vec<(usize, f64)>,
+}
+
+impl RingLayout {
+    /// 遠近をつけた投影図か。向きに慣用があるので回さない。
+    pub fn is_perspective(&self) -> bool {
+        !self.depth.is_empty()
+    }
+}
+
+/// 系のローカル座標 (結合長 = 1.0)。
 pub(crate) fn layout_ring_system(
     g: &MoleculeGraph,
     sys: &RingSystem,
     vadj: &[Vec<usize>],
+) -> Result<RingLayout, DepictError> {
+    if let Some(c) = cage::layout(g, sys, vadj) {
+        return Ok(RingLayout {
+            pos: c.pos,
+            slots: c.slots,
+            depth: c.depth,
+        });
+    }
+    Ok(RingLayout {
+        pos: flat_layout(g, sys, vadj)?,
+        slots: Vec::new(),
+        depth: Vec::new(),
+    })
+}
+
+/// 投影図にしない環系の座標。
+fn flat_layout(
+    g: &MoleculeGraph,
+    sys: &RingSystem,
+    vadj: &[Vec<usize>],
 ) -> Result<Vec<(usize, Point2)>, DepictError> {
-    if let Some(res) = try_polygon_attach(g, sys) {
+    // 9 員環以上は正多角形にしない (GR-3.3.2)
+    let large = |r: &usize| (9..=macrocycle::MAX_RING).contains(&g.ring_atom_sets[*r].len());
+    let polygons = if sys.rings.iter().any(large) {
+        None
+    } else {
+        try_polygon_attach(g, sys)
+    };
+    if let Some(res) = polygons {
         // 大環状の E 二重結合は正多角形では描けない
         let pos: Vec<Point2> = res.iter().map(|&(_, p)| p).collect();
         if ring_opt::ring_ez_satisfied(g, sys, vadj, &pos) {
@@ -219,7 +263,7 @@ mod tests {
         let systems = ring_systems(&g);
         let layouts = systems
             .iter()
-            .map(|s| layout_ring_system(&g, s, &g.adjacency).unwrap())
+            .map(|s| layout_ring_system(&g, s, &g.adjacency).unwrap().pos)
             .collect();
         (g, layouts)
     }
