@@ -184,6 +184,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = picene_double_6a(n);
     n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
@@ -705,6 +706,42 @@ fn acylmethyl_hyphen_amino(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(start..i + "methyl".len()));
         pieces.push(Piece::Lit(")", i + "methyl".len()));
         last = i + "methyl-".len();
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// PubChem (Lexichem) の picene (トリテルペン) の名前は 12b を `6a` と書く: `(4aS,6aR,6aS,6bR,...)`,
+/// `4,4,6a,6a,14b-pentamethyl`。同じロカントの組の 2 つの `6a` の片方を 12b に戻す
+fn picene_double_6a(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("picen") || !lo.contains("6a") {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i + 5 < b.len() {
+        // `6a` + 任意の R/S + `,6a` (前は区切り)
+        let head_ok = i == 0 || matches!(b[i - 1], b'(' | b',' | b'-' | b' ' | b'[');
+        if head_ok && &t[i..i + 2] == "6a" {
+            let k = i + 2 + usize::from(matches!(b.get(i + 2), Some(b'R' | b'S')));
+            if b.get(k) == Some(&b',') && t[k + 1..].starts_with("6a") && !t[k + 3..].starts_with(|c: char| c.is_ascii_digit()) {
+                // (前の方が 12b: 参照構造と比べて 300 件中 284 件が一致、後ろだと 71 件)
+                let at = i;
+                pieces.push(Piece::Src(last..at));
+                pieces.push(Piece::Lit("12b", at));
+                last = at + 2;
+                i = k + 3;
+                continue;
+            }
+        }
+        i += 1;
     }
     if pieces.is_empty() {
         return n;
