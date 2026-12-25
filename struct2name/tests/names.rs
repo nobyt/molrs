@@ -614,7 +614,7 @@ fn functional_parents_of_inorganic_acids() {
         ("CCC(=N)S", "propanimidothioic acid"),
         ("NC(=O)C(=O)O", "oxamic acid"),
         ("OC(=O)C(=O)Nc1ccccc1", "anilino(oxo)acetic acid"),
-        ("CNC(=O)C(=O)Nc1ccccc1", "N1-methyl-N2-phenyloxamide"),
+        ("CNC(=O)C(=O)Nc1ccccc1", "N1-methyl-N2-phenylethanediamide"),
         ("O=C(Cl)C(=O)Cl", "oxalyl dichloride"),
         ("CCOP(=S)(OCC)Oc1ccc(cc1)C(=O)O", "4-[(diethoxyphosphorothioyl)oxy]benzoic acid"),
         ("CP(C)(=S)c1ccc(cc1)C(=O)O", "4-(dimethylphosphinothioyl)benzoic acid"),
@@ -625,5 +625,27 @@ fn functional_parents_of_inorganic_acids() {
         ("CSSC", "(methyldisulfanyl)methane"),
         ("COc1ccc(cc1)[N+]#N", "4-methoxybenzene-1-diazonium"),
         ("CC#[N+][O-]", "acetonitrile oxide"),
+    ]);
+}
+
+/// 縮合位置の主特性基の付加水素 (P-31.1.4.3.4)、カルボジイミド、対称な二酸の混合エステル、シランアミン。
+#[test]
+fn angular_suffixes_and_symmetric_diesters() {
+    check(&[
+        ("C1CCCC2(CCCCC12)O", "octahydronaphthalen-4a(2H)-ol"),
+        ("OC(=O)C12CCCCC1NCC2", "octahydro-3aH-indole-3a-carboxylic acid"),
+        ("OCC12CCCN1CCC2", "[tetrahydro-1H-pyrrolizin-7a(5H)-yl]methanol"),
+        ("OC12CCCCC1(O)CCCC2", "octahydronaphthalene-4a,8a-diol"),
+        ("c1ccc2c(c1)CCC1(O)CCCCC21", "5,6,7,8,9,10-hexahydrophenanthren-8a(4bH)-ol"),
+        ("C[C@]12CC[C@H]3[C@@H](CC[C@]4(O)C[C@@H](O)CC[C@]34C)[C@@H]1CC[C@@H]2O", "(3S,5S,8S,9S,10R,13S,14S,17S)-10,13-dimethylhexadecahydro-5H-cyclopenta[a]phenanthrene-3,5,17-triol"),
+        ("CC(C)N=C=NC(C)C", "di(propan-2-yl)methanediimine"),
+        ("CCN=C=NC(C)C", "N-ethyl-N'-(propan-2-yl)methanediimine"),
+        ("ClC(Cl)=O", "carbonyl dichloride"),
+        ("CN(C)S(=O)(=O)Cl", "N,N-dimethylsulfamoyl chloride"),
+        ("COC(=O)CCC(=O)OCC", "ethyl methyl butanedioate"),
+        ("COC(=O)CC(C)C(=O)OCC", "1-ethyl 4-methyl 2-methylbutanedioate"),
+        ("COC(=O)c1cccc(c1)C(=O)OCC", "ethyl methyl benzene-1,3-dicarboxylate"),
+        ("C[Si](C)(C)N[Si](C)(C)C", "1,1,1-trimethyl-N-(trimethylsilyl)silanamine"),
+        ("CCN(CC)[Si](C)(C)C", "N,N-diethyl-1,1,1-trimethylsilanamine"),
     ]);
 }

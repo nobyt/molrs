@@ -680,13 +680,19 @@ impl<'a> Namer<'a> {
             return Ok((b.score, self.anhydride(used, &text)?));
         }
         if used.iter().any(|g| !g.esters.is_empty()) {
+            let none = HashMap::new();
             let mut rs = Vec::new();
             for (g, &a) in used.iter().zip(&anchors) {
                 for &(o, r, tag) in &g.esters {
                     rs.push((a, tag, self.sub(r, o, 1, None)?));
                 }
             }
-            let words = self.ester_words(&rs, &b.num, n)?;
+            // 対称な二酸では番号が要らない: `ethyl methyl butanedioate` (P-65.6.3.3.2.1)
+            let even = !self.opt.full && n == 2 && b.bare && match skel {
+                Skel::Chain(p) => !suf.term.is_empty() && p.windows(2).all(|w| self.m.order(w[0], w[1]) == 1) && p.iter().all(|&a| self.m.is_c(a)),
+                Skel::Ring(s) => text.starts_with("benzene-") && self.m.systems[*s].len() == 6,
+            };
+            let words = self.ester_words(&rs, if even { &none } else { &b.num }, n)?;
             text = format!("{words} {text}");
         }
         Ok((b.score, text))
@@ -1105,7 +1111,8 @@ impl<'a> Namer<'a> {
                     (2, 1, "hydrazide") => "acetohydrazide",
                     (2, 2, "oic acid") => "oxalic acid",
                     (2, 2, "oate") => "oxalate",
-                    (2, 2, "amide") if !self.opt.full => "oxamide",
+                    // 置換体 (`N1,N2-dimethylethanediamide`) は、`N1-…oxamide` を読めないソフトがあるので規則どおりの名前のまま
+                    (2, 2, "amide") if !self.opt.full && m.atoms.len() == 6 => "oxamide",
                     (2, 2, "oyl") if !self.opt.full => "oxalyl",
                     _ => "",
                 };
@@ -1193,11 +1200,14 @@ impl<'a> Namer<'a> {
             return Ok(Hydro::default());
         }
         let spiro = r.comps.len() > 1 && !r.bi;
+        // `octahydronaphthalen-4a(2H)-ol`: 縮合位置の炭素の主特性基にも付加水素を使う (P-31.1.4.3.4)
+        let angular = |a: usize| !self.opt.full && !spiro && !self.opt.plain_h && m.is_c(a) && m.adj[a].iter().filter(|x| set.contains(&x.0) && m.ring_bond.contains(&key(a, x.0))).count() == 3;
         let free: BTreeSet<usize> = sat
             .iter()
             .copied()
             .filter(|a| {
                 links.contains(a)
+                    || j.anchors.contains(a) && angular(*a) && !matches!(j.end, End::None)
                     || j.anchors.contains(a)
                         && match &j.end {
                             End::On(w) => matches!(w.as_str(), "one" | "thione" | "selone" | "imine" | "iminium") || m.el(*a) == "N",
@@ -1232,13 +1242,15 @@ impl<'a> Namer<'a> {
         }
         let ind = pick(&sat, 4, &|v| pm(v)).ok_or_else(fail)?;
         // N に付く基は、付加水素が要らないように指示水素を選ぶ (`1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl`)
-        if !self.opt.full && matches!(j.end, End::Yl(1)) && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
+        if !self.opt.full && (matches!(j.end, End::Yl(1)) || free.iter().any(|&a| angular(a))) && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
             let fr: Vec<usize> = free.iter().copied().collect();
             let rest: Vec<usize> = sat.iter().copied().filter(|a| !free.contains(a)).collect();
             if let Some(more) = pick(&rest, 4, &|v| pm(&[&fr[..], v].concat())).filter(|v| v.len() + fr.len() == ind.len()) {
                 let ind = [&fr[..], &more[..]].concat();
                 let hydro = rest.into_iter().filter(|a| !ind.contains(a)).collect();
-                return Ok(Hydro { all: false, ind, added: vec![], hydro });
+                // `octahydro-3aH-indole-3a-carboxylic acid`
+                let all = fr.iter().all(|&a| m.is_c(a)) && sat.len() == cap.len() && c.fixed.is_empty();
+                return Ok(Hydro { all, ind, added: vec![], hydro });
             }
         }
         let o: Vec<usize> = free.iter().copied().filter(|a| !ind.contains(a)).collect();
