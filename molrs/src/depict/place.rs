@@ -4,7 +4,7 @@
 //! スピロ接続) を配置していく。環置換基の方向は既存結合の外角二等分
 //! (GR-4.2)。E/Z は非環二重結合について部分木鏡映で強制する。
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use crate::conformer::params::{perceive_hybridization, Hybridization};
 use crate::graph::MoleculeGraph;
@@ -12,8 +12,22 @@ use crate::graph::MoleculeGraph;
 use super::chain_layout::{assign_child_angles, enforce_ez, layout_acyclic};
 use super::collide::resolve_collisions;
 use super::point2::{snap_angle_30, Point2};
-use super::ring_layout::{layout_ring_system, ring_systems, RingSystem};
+use super::ring_layout::{layout_ring_system, ring_systems, RingLayout};
 use super::DepictError;
+
+/// 原子ごとの奥行き (投影図で描いたかごの原子だけ Some)。
+type Depths = Vec<Option<f64>>;
+
+/// (原子, 隣接) → 描く角度。
+pub(crate) type Directions = HashMap<(usize, usize), f64>;
+
+/// 分子全体の配置。
+pub(crate) struct Layout {
+    pub pos: Vec<Point2>,
+    pub depth: Depths,
+    /// 投影図の環系で、環外の隣接 (隠した H を含む) を描く角度
+    pub directions: Directions,
+}
 
 /// 分子全体のレイアウト (D7: 複数フラグメントは横並び配置)。
 pub(crate) fn layout_molecule(
@@ -21,9 +35,11 @@ pub(crate) fn layout_molecule(
     hidden: &[bool],
     vadj: &[Vec<usize>],
     params: &super::LayoutParams,
-) -> Result<Vec<Point2>, DepictError> {
+) -> Result<Layout, DepictError> {
     let n = g.atoms.len();
     let mut pos = vec![Point2::ZERO; n];
+    let mut depth = vec![None; n];
+    let mut directions = Directions::new();
 
     // 可視原子の連結成分 (フラグメント) を列挙 (最小原子番号順)
     let mut frag_id = vec![usize::MAX; n];
@@ -51,10 +67,19 @@ pub(crate) fn layout_molecule(
         // フラグメント外を隠した仮想グラフでレイアウト
         let hidden_f: Vec<bool> = (0..n).map(|i| hidden[i] || frag_id[i] != f).collect();
         let vadj_f = crate::depict::chain_layout::visible_adjacency(g, &hidden_f);
-        let mut fpos = layout_fragment(g, &hidden_f, &vadj_f)?;
-        enforce_ez(g, &mut fpos, &hidden_f, &vadj_f);
-        resolve_collisions(g, &mut fpos, &hidden_f, &vadj_f, &frag, params);
-        orient_fragment(g, &mut fpos, &frag, &hidden_f, &vadj_f);
+        let Fragment {
+            pos: mut fpos,
+            depth: fdepth,
+            upright,
+            slots,
+        } = layout_fragment(g, &hidden_f, &vadj_f)?;
+        // 途中で回されない環系の分だけ、あとから使える
+        directions.extend(slots.into_iter().filter(|((a, _), _)| upright[*a]));
+        enforce_ez(g, &mut fpos, &hidden_f, &vadj_f, &upright);
+        resolve_collisions(g, &mut fpos, &hidden_f, &vadj_f, &frag, &upright, params);
+        if !upright.contains(&true) {
+            orient_fragment(g, &mut fpos, &frag, &hidden_f, &vadj_f);
+        }
 
         // 横並び: 左端を x_cursor に、y は重心 0 に揃える
         let (mut min_x, mut max_x, mut sum_y) = (f64::MAX, f64::MIN, 0.0);
@@ -66,10 +91,24 @@ pub(crate) fn layout_molecule(
         let cy = sum_y / frag.len() as f64;
         for &a in &frag {
             pos[a] = Point2::new(fpos[a].x - min_x + x_cursor, fpos[a].y - cy);
+            depth[a] = fdepth[a];
         }
         x_cursor += (max_x - min_x) + 1.5;
     }
-    Ok(pos)
+    Ok(Layout {
+        pos,
+        depth,
+        directions,
+    })
+}
+
+/// 1 フラグメントの配置。
+struct Fragment {
+    pos: Vec<Point2>,
+    depth: Depths,
+    /// 向きを変えてはいけない原子 (起点に置いた投影図の環系)
+    upright: Vec<bool>,
+    slots: Directions,
 }
 
 /// 単一フラグメントのレイアウト (環の有無で分岐)。
@@ -77,10 +116,16 @@ fn layout_fragment(
     g: &MoleculeGraph,
     hidden: &[bool],
     vadj: &[Vec<usize>],
-) -> Result<Vec<Point2>, DepictError> {
+) -> Result<Fragment, DepictError> {
     let has_ring_atom = (0..g.atoms.len()).any(|i| !hidden[i] && g.atoms[i].in_ring);
     if !has_ring_atom {
-        layout_acyclic(g, hidden, vadj)
+        let n = g.atoms.len();
+        Ok(Fragment {
+            pos: layout_acyclic(g, hidden, vadj)?,
+            depth: vec![None; n],
+            upright: vec![false; n],
+            slots: Directions::new(),
+        })
     } else {
         layout_with_rings(g, hidden, vadj)
     }
@@ -156,12 +201,12 @@ fn layout_with_rings(
     g: &MoleculeGraph,
     hidden: &[bool],
     vadj: &[Vec<usize>],
-) -> Result<Vec<Point2>, DepictError> {
+) -> Result<Fragment, DepictError> {
     let n = g.atoms.len();
     // アクティブ (可視) な原子を含む環系のみ対象 (フラグメントマスク対応)
     let mut systems = ring_systems(g);
     systems.retain(|s| s.atoms.iter().all(|&a| !hidden[a]));
-    let layouts: Vec<Vec<(usize, Point2)>> = systems
+    let layouts: Vec<RingLayout> = systems
         .iter()
         .map(|s| layout_ring_system(g, s, vadj))
         .collect::<Result<_, _>>()?;
@@ -171,22 +216,42 @@ fn layout_with_rings(
     let mut placed = vec![false; n];
     let mut sys_placed = vec![false; systems.len()];
 
-    // アンカー: 原子数最大の系 (タイは最小の環インデックス)
+    // (環原子, 隣接) → 置換基を出す角度。投影図の環系を置いたときに入る
+    let mut slots = Directions::new();
+    let mut depth = vec![None; n];
+    let mut upright = vec![false; n];
+
+    // アンカー: 投影図の環系 (向きが決まっているため)、次に原子数最大の系
+    // (タイは最小の環インデックス)
     let anchor = (0..systems.len())
-        .max_by_key(|&i| (systems[i].atoms.len(), usize::MAX - i))
+        .max_by_key(|&i| {
+            (
+                layouts[i].is_perspective(),
+                systems[i].atoms.len(),
+                usize::MAX - i,
+            )
+        })
         .ok_or_else(|| DepictError::LayoutFailed("no ring systems".into()))?;
-    for &(a, p) in &layouts[anchor] {
+    for &(a, p) in &layouts[anchor].pos {
         pos[a] = p;
         placed[a] = true;
+        upright[a] = layouts[anchor].is_perspective();
     }
     sys_placed[anchor] = true;
+    add_slots(&layouts[anchor], 0.0, &mut slots);
+    for l in &layouts {
+        for &(a, z) in &l.depth {
+            depth[a] = Some(z);
+        }
+    }
 
     let mut queue: VecDeque<usize> = systems[anchor].atoms.iter().copied().collect();
     while let Some(v) = queue.pop_front() {
         // 1. v をスピロ原子として共有する未配置の系
         for (si, sys) in systems.iter().enumerate() {
             if !sys_placed[si] && sys.atoms.contains(&v) {
-                attach_spiro(g, &layouts[si], sys, v, &mut pos, &mut placed, vadj);
+                let rot = attach_spiro(&layouts[si].pos, v, &mut pos, &mut placed, vadj, &slots);
+                add_slots(&layouts[si], rot, &mut slots);
                 sys_placed[si] = true;
                 for &a in &sys.atoms {
                     queue.push_back(a);
@@ -204,7 +269,13 @@ fn layout_with_rings(
             .filter(|&c| placed[c])
             .map(|c| (pos[c] - pos[v]).angle())
             .collect();
-        let angles = assign_child_angles(&placed_dirs, unplaced.len(), hyb[v] == Hybridization::Sp);
+        let mut angles =
+            assign_child_angles(&placed_dirs, unplaced.len(), hyb[v] == Hybridization::Sp);
+        for (c, ang) in unplaced.iter().zip(angles.iter_mut()) {
+            if let Some(&a) = slots.get(&(v, *c)) {
+                *ang = a;
+            }
+        }
         for (&c, &ang) in unplaced.iter().zip(angles.iter()) {
             if placed[c] {
                 continue; // 環系接続で同時に置かれた場合
@@ -213,7 +284,8 @@ fn layout_with_rings(
             if let Some(si) =
                 (0..systems.len()).find(|&si| !sys_placed[si] && systems[si].atoms.contains(&c))
             {
-                attach_by_bond(&layouts[si], c, pos[v], ang, &mut pos, &mut placed);
+                let rot = attach_by_bond(&layouts[si], c, v, ang, &mut pos, &mut placed);
+                add_slots(&layouts[si], rot, &mut slots);
                 sys_placed[si] = true;
                 for &a in &systems[si].atoms {
                     queue.push_back(a);
@@ -233,19 +305,34 @@ fn layout_with_rings(
             "ring layout: unreached visible atoms".into(),
         ));
     }
-    Ok(pos)
+    Ok(Fragment {
+        pos,
+        depth,
+        upright,
+        slots,
+    })
+}
+
+/// 環系を rot だけ回して置いたときの、置換基の向きを登録する。
+fn add_slots(l: &RingLayout, rot: f64, slots: &mut Directions) {
+    for &(a, b, ang) in &l.slots {
+        slots.insert((a, b), ang + rot);
+    }
 }
 
 /// 環系 S を結合 (parent → entry) で接続する。entry は S の原子。
-/// S の重心が結合方向の先に来るように回転する。
+/// S の重心が結合方向の先に来るように回転する。投影図なら、entry が parent へ
+/// 出す向きを結合に合わせる。回した角度を返す。
 fn attach_by_bond(
-    layout: &[(usize, Point2)],
+    system: &RingLayout,
     entry: usize,
-    parent_pos: Point2,
+    parent: usize,
     angle: f64,
     pos: &mut [Point2],
     placed: &mut [bool],
-) {
+) -> f64 {
+    let layout = &system.pos;
+    let parent_pos = pos[parent];
     let p_entry = layout
         .iter()
         .find(|(a, _)| *a == entry)
@@ -253,26 +340,31 @@ fn attach_by_bond(
         .expect("entry atom in ring system layout");
     let centroid = layout.iter().fold(Point2::ZERO, |s, &(_, p)| s + p) / layout.len() as f64;
     let target = parent_pos + Point2::from_angle(angle);
-    let rot = angle - (centroid - p_entry).angle();
+    let slot = system.slots.iter().find(|s| (s.0, s.1) == (entry, parent));
+    let rot = match slot {
+        Some(s) => angle + std::f64::consts::PI - s.2,
+        None => angle - (centroid - p_entry).angle(),
+    };
     for &(a, p) in layout {
         if !placed[a] {
             pos[a] = (p - p_entry).rotated(rot) + target;
             placed[a] = true;
         }
     }
+    rot
 }
 
 /// 環系 S をスピロ原子 v で接続する。系の重心が v の既存結合の
-/// 反対側に来るように回転する。
+/// 反対側に来るように回転する。v が投影図の原子なら、その置換位置の向きに
+/// 合わせる。回した角度を返す。
 fn attach_spiro(
-    _g: &MoleculeGraph,
     layout: &[(usize, Point2)],
-    _sys: &RingSystem,
     v: usize,
     pos: &mut [Point2],
     placed: &mut [bool],
     vadj: &[Vec<usize>],
-) {
+    slots: &Directions,
+) -> f64 {
     let p_v = layout
         .iter()
         .find(|(a, _)| *a == v)
@@ -290,7 +382,14 @@ fn attach_spiro(
                 .unwrap_or(Point2::new(1.0, 0.0))
         })
         .collect();
-    let free_dir = if placed_dirs.is_empty() {
+    let open = vadj[v]
+        .iter()
+        .filter(|&&c| !placed[c])
+        .filter_map(|&c| slots.get(&(v, c)))
+        .fold(Point2::ZERO, |s, &a| s + Point2::from_angle(a));
+    let free_dir = if open.norm() > 1e-6 {
+        open.angle()
+    } else if placed_dirs.is_empty() {
         0.0
     } else {
         let sum = placed_dirs.iter().fold(Point2::ZERO, |s, &d| s + d);
@@ -306,6 +405,7 @@ fn attach_spiro(
             placed[a] = true;
         }
     }
+    rot
 }
 
 #[cfg(test)]
@@ -318,8 +418,9 @@ mod tests {
         let g = build_molecule_graph(smiles).unwrap();
         let hidden = hidden_h_flags(&g);
         let vadj = visible_adjacency(&g, &hidden);
-        let pos =
-            layout_molecule(&g, &hidden, &vadj, &crate::depict::LayoutParams::default()).unwrap();
+        let pos = layout_molecule(&g, &hidden, &vadj, &crate::depict::LayoutParams::default())
+            .unwrap()
+            .pos;
         (g, pos, hidden)
     }
 

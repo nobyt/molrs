@@ -54,18 +54,89 @@ impl Local {
             .map(|b| (index[b.begin_idx], index[b.end_idx]))
             .filter(|&(i, j)| i != usize::MAX && j != usize::MAX)
             .collect();
-        let mut adj = vec![Vec::new(); n];
-        for &(i, j) in &bonds {
-            adj[i].push(j);
-            adj[j].push(i);
-        }
         let mut rings: Vec<Vec<usize>> = sys
             .rings
             .iter()
             .map(|&r| g.ring_atom_sets[r].iter().map(|&a| index[a]).collect())
             .collect();
         rings.sort_by_key(|r| r.len());
+        let ez = ring_ez(g, sys, vadj, &index, &rings);
+        let subst = sys
+            .atoms
+            .iter()
+            .map(|&a| vadj[a].iter().filter(|&&x| index[x] == usize::MAX).count())
+            .collect();
+        let unlabeled = sys
+            .atoms
+            .iter()
+            .map(|&a| g.atoms[a].symbol == "C" && g.atoms[a].formal_charge == 0)
+            .collect();
+        Local::from_parts(n, bonds, rings, subst, unlabeled, ez)
+    }
 
+    /// 橋 `path` を外した残り。原子の番号は詰める。
+    fn without(&self, path: &[usize]) -> Option<Local> {
+        // 橋を通る環どうしを合わせると、橋を通らない環になる
+        let (through, mut rings): (Vec<_>, Vec<_>) = self
+            .rings
+            .iter()
+            .cloned()
+            .partition(|r| r.contains(&path[0]));
+        if through.len() < 2 {
+            return None; // 縮環の一部で、橋ではない
+        }
+        let first = ring_edges(&through[0]);
+        for r in &through[1..] {
+            let other = ring_edges(r);
+            let mut e: Vec<(usize, usize)> = first
+                .iter()
+                .copied()
+                .filter(|x| !other.contains(x))
+                .collect();
+            e.extend(other.iter().copied().filter(|x| !first.contains(x)));
+            rings.push(single_cycle(self.n, &e)?);
+        }
+        let kept: Vec<usize> = (0..self.n).filter(|v| !path.contains(v)).collect();
+        let index = |v: usize| kept.iter().position(|&x| x == v);
+        let rings: Option<Vec<Vec<usize>>> = rings
+            .iter()
+            .map(|r| r.iter().map(|&v| index(v)).collect())
+            .collect();
+        let mut rings = rings?;
+        rings.sort_by_key(|r| r.len());
+        let bonds = self
+            .bonds
+            .iter()
+            .filter_map(|&(i, j)| Some((index(i)?, index(j)?)))
+            .collect();
+        let ez = self
+            .ez
+            .iter()
+            .filter_map(|&(a, u, v, d, t)| Some((index(a)?, index(u)?, index(v)?, index(d)?, t)))
+            .collect();
+        Some(Local::from_parts(
+            kept.len(),
+            bonds,
+            rings,
+            kept.iter().map(|&v| self.subst[v]).collect(),
+            kept.iter().map(|&v| self.unlabeled[v]).collect(),
+            ez,
+        ))
+    }
+
+    fn from_parts(
+        n: usize,
+        bonds: Vec<(usize, usize)>,
+        rings: Vec<Vec<usize>>,
+        subst: Vec<usize>,
+        unlabeled: Vec<bool>,
+        ez: Vec<(usize, usize, usize, usize, bool)>,
+    ) -> Local {
+        let mut adj = vec![Vec::new(); n];
+        for &(i, j) in &bonds {
+            adj[i].push(j);
+            adj[j].push(i);
+        }
         // 0: 未定、1: 目標あり、2: 結合
         let mut kind = vec![0u8; n * n];
         for &(i, j) in &bonds {
@@ -100,7 +171,6 @@ impl Local {
                 }
             }
         }
-        let ez = ring_ez(g, sys, vadj, &index, &rings);
         let mut far = Vec::new();
         for i in 0..n {
             for j in i + 1..n {
@@ -109,16 +179,6 @@ impl Local {
                 }
             }
         }
-        let subst = sys
-            .atoms
-            .iter()
-            .map(|&a| vadj[a].iter().filter(|&&x| index[x] == usize::MAX).count())
-            .collect();
-        let unlabeled = sys
-            .atoms
-            .iter()
-            .map(|&a| g.atoms[a].symbol == "C" && g.atoms[a].formal_charge == 0)
-            .collect();
         Local {
             n,
             bonds,
@@ -221,7 +281,8 @@ fn nudge_ez(l: &Local, pos: &[Point2], sign: f64) -> Option<Vec<Point2>> {
 /// 環系の座標。原子は `sys.atoms` の順。
 pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -> Vec<Point2> {
     let l = Local::new(g, sys, vadj);
-    if let Some(p) = cage_template(&l) {
+    if let Some(mut p) = bridged(&l) {
+        align(&l, &mut p);
         return p;
     }
     let mut best: Option<(f64, Vec<Point2>)> = None;
@@ -265,102 +326,70 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
     p
 }
 
-/// (頂点の座標, 辺)
-type Template = (&'static [(f64, f64)], &'static [(usize, usize)]);
-
-/// 見慣れた描き方が決まっているかご型の骨格 (元素は問わない)。
-/// 座標は 3D 骨格の投影で、辺の平均の長さが 1。
-const ADAMANTANE: Template = (
-    &[
-        (0.710, 0.576),
-        (0.710, -0.576),
-        (-0.710, 0.822),
-        (-0.710, -0.822),
-        (1.419, 0.0),
-        (-1.419, 0.0),
-        (0.0, 1.398),
-        (0.0, -1.398),
-        (0.0, -0.255),
-        (0.0, 0.255),
-    ],
-    &[
-        (0, 4),
-        (0, 6),
-        (0, 8),
-        (1, 4),
-        (1, 7),
-        (1, 9),
-        (2, 5),
-        (2, 6),
-        (2, 9),
-        (3, 5),
-        (3, 7),
-        (3, 8),
-    ],
-);
-const CUBANE: Template = (
-    &[
-        (0.0, 0.0),
-        (1.1, 0.0),
-        (1.1, 1.1),
-        (0.0, 1.1),
-        (0.5, 0.4),
-        (1.6, 0.4),
-        (1.6, 1.5),
-        (0.5, 1.5),
-    ],
-    &[
-        (0, 1),
-        (1, 2),
-        (2, 3),
-        (3, 0),
-        (4, 5),
-        (5, 6),
-        (6, 7),
-        (7, 4),
-        (0, 4),
-        (1, 5),
-        (2, 6),
-        (3, 7),
-    ],
-);
-
-/// 骨格全体がひな形と同じ形なら、その座標。
-fn cage_template(l: &Local) -> Option<Vec<Point2>> {
-    [ADAMANTANE, CUBANE].iter().find_map(|(xy, edges)| {
-        if l.n != xy.len() || l.bonds.len() != edges.len() {
-            return None;
-        }
-        let mut adj = vec![vec![false; l.n]; l.n];
-        for &(i, j) in *edges {
-            adj[i][j] = true;
-            adj[j][i] = true;
-        }
-        let mut map = Vec::new();
-        extend_map(l, &adj, &mut map)
-            .then(|| map.iter().map(|&t| Point2::new(xy[t].0, xy[t].1)).collect())
-    })
-}
-
-/// 系の原子 map.len() 以降をひな形の頂点へ割り当てる (深さ優先)。
-fn extend_map(l: &Local, adj: &[Vec<bool>], map: &mut Vec<usize>) -> bool {
-    let v = map.len();
-    if v == l.n {
-        return true;
-    }
-    for t in 0..l.n {
-        let fits = !map.contains(&t)
-            && l.adj[v].len() == adj[t].iter().filter(|&&x| x).count()
-            && (0..v).all(|u| l.adj[v].contains(&u) == adj[t][map[u]]);
-        if fits {
-            map.push(t);
-            if extend_map(l, adj, map) {
-                return true;
+/// 橋かけ環を「正多角形だけの縮合系 + 内側の短い橋」として描く (GR-3.3.4)。
+///
+/// 1-2 原子の橋を 1 本外した残りが全て正多角形になる場合だけ使う。橋の
+/// 選び方は、正六角形の数が多く、橋の上の置換基が少ないものを優先する。
+fn bridged(l: &Local) -> Option<Vec<Point2>> {
+    let mut best: Option<(f64, Vec<Point2>)> = None;
+    for start in 0..l.n {
+        for &p in l.adj[start].iter().filter(|_| l.adj[start].len() == 2) {
+            // p から start を通り、枝分かれするまでたどる
+            let (mut path, mut prev) = (vec![start], p);
+            let q = loop {
+                let cur = path[path.len() - 1];
+                let next = l.adj[cur][usize::from(l.adj[cur][0] == prev)];
+                if l.adj[next].len() != 2 || path.len() > 2 {
+                    break next;
+                }
+                prev = cur;
+                path.push(next);
+            };
+            // 両端から 2 度見つかるので片方だけ
+            if path.len() > 2 || p >= q || l.adj[p].len() < 3 || l.adj[q].contains(&p) {
+                continue;
             }
-            map.pop();
+            let Some(rest) = l.without(&path) else {
+                continue;
+            };
+            let base = (0..rest.rings.len().min(MAX_STARTS))
+                .map(|r| attach_arcs(&rest, r))
+                .find(|pos| strain(&rest, pos) < 1e-3 && clutter(&rest, pos) < 3.0);
+            let Some(mut pos) = base else { continue };
+            // rest は橋の原子を外したあと詰めた番号を使う
+            let mut full = vec![Point2::ZERO; l.n];
+            let kept: Vec<usize> = (0..l.n).filter(|v| !path.contains(v)).collect();
+            for (&v, xy) in kept.iter().zip(pos.drain(..)) {
+                full[v] = xy;
+            }
+            let Some(along) = (full[q] - full[p]).normalized() else {
+                continue;
+            };
+            let mid = (full[p] + full[q]) * 0.5;
+            for side in [1.0, -1.0] {
+                let across = along.perp() * side;
+                if let [a, b] = path[..] {
+                    full[a] = mid - along * 0.42 + across * 0.3;
+                    full[b] = mid + along * 0.42 + across * 0.3;
+                } else {
+                    full[path[0]] = mid + across * 0.45;
+                }
+                let hexagons = rest.rings.iter().filter(|r| r.len() == 6).count();
+                let on_bridge: usize = path.iter().map(|&v| l.subst[v]).sum();
+                let cost = clutter(l, &full) - 4.0 * hexagons as f64 + 2.0 * on_bridge as f64;
+                let gap = (0..l.n)
+                    .flat_map(|i| (i + 1..l.n).map(move |j| (i, j)))
+                    .filter(|&(i, j)| !l.adj[i].contains(&j))
+                    .map(|(i, j)| full[i].distance(full[j]))
+                    .fold(f64::MAX, f64::min);
+                let usable = hexagons > 0 && gap >= 0.5 && crossings(l, &full) == 0;
+                if usable && best.as_ref().is_none_or(|(b, _)| cost < b - 1e-6) {
+                    best = Some((cost, full.clone()));
+                }
+            }
         }
     }
-    false
+    best.map(|(_, p)| p)
 }
 
 /// p から q へ、間に k 原子を等しい弦 (長さ 1) で並べた円弧。
@@ -398,12 +427,50 @@ fn arc(p: Point2, q: Point2, k: usize, side: f64) -> Vec<Point2> {
 fn attach_arcs(l: &Local, start: usize) -> Vec<Point2> {
     let mut pos = vec![Point2::ZERO; l.n];
     let mut placed = vec![false; l.n];
-    let mut done = vec![false; l.rings.len()];
     set_polygon(&l.rings[start], &mut pos);
     for &a in &l.rings[start] {
         placed[a] = true;
     }
-    done[start] = true;
+    grow(l, &mut pos, &mut placed, &[]);
+    pos
+}
+
+/// 環系の一部の座標 `fixed` を動かさずに、残りの環を貼る。`slots` は
+/// (環原子, 隣接, 角度) で、貼る側を決めるのに使う。原子は `sys.atoms` の順。
+pub(crate) fn grow_from(
+    g: &MoleculeGraph,
+    sys: &RingSystem,
+    vadj: &[Vec<usize>],
+    fixed: &[(usize, Point2)],
+    slots: &[(usize, usize, f64)],
+) -> Option<Vec<(usize, Point2)>> {
+    let l = Local::new(g, sys, vadj);
+    let index = |a: usize| sys.atoms.iter().position(|&x| x == a);
+    let mut pos = vec![Point2::ZERO; l.n];
+    let mut placed = vec![false; l.n];
+    for &(a, p) in fixed {
+        let i = index(a)?;
+        pos[i] = p;
+        placed[i] = true;
+    }
+    let hints: Vec<(usize, usize, f64)> = slots
+        .iter()
+        .filter_map(|&(a, b, ang)| Some((index(a)?, index(b)?, ang)))
+        .collect();
+    grow(&l, &mut pos, &mut placed, &hints);
+    placed
+        .iter()
+        .all(|&x| x)
+        .then(|| sys.atoms.iter().copied().zip(pos).collect())
+}
+
+/// 配置済みの部分に、残りの環を貼る。
+fn grow(l: &Local, pos: &mut [Point2], placed: &mut [bool], hints: &[(usize, usize, f64)]) {
+    let mut done: Vec<bool> = l
+        .rings
+        .iter()
+        .map(|r| r.iter().all(|&a| placed[a]))
+        .collect();
     loop {
         let next = (0..l.rings.len())
             .filter(|&r| !done[r])
@@ -445,11 +512,20 @@ fn attach_arcs(l: &Local, start: usize) -> Vec<Point2> {
                 };
                 let left = arc(pos[a], pos[b], gap.len(), 1.0);
                 let right = arc(pos[a], pos[b], gap.len(), -1.0);
-                let pts = if near(&left) <= near(&right) + 1e-9 {
-                    left
-                } else {
-                    right
+                // 向きの指定から外れるぶんを、重なりより重く見る
+                let off = |pts: &[Point2]| -> f64 {
+                    let turn = |from: usize, to: usize, p: Point2| -> f64 {
+                        hints
+                            .iter()
+                            .filter(|h| (h.0, h.1) == (from, to))
+                            .map(|h| 1.0 - ((p - pos[from]).angle() - h.2).cos())
+                            .sum()
+                    };
+                    let (first, last) = (gap[0], gap[gap.len() - 1]);
+                    100.0 * (turn(a, first, pts[0]) + turn(b, last, pts[pts.len() - 1]))
                 };
+                let (cl, cr) = (near(&left) + off(&left), near(&right) + off(&right));
+                let pts = if cl <= cr + 1e-9 { left } else { right };
                 for (&x, p) in gap.iter().zip(pts) {
                     pos[x] = p;
                     placed[x] = true;
@@ -458,7 +534,6 @@ fn attach_arcs(l: &Local, start: usize) -> Vec<Point2> {
             i = j;
         }
     }
-    pos
 }
 
 fn set_polygon(cycle: &[usize], pos: &mut [Point2]) {
@@ -530,13 +605,18 @@ fn ring_edges(ring: &[usize]) -> Vec<(usize, usize)> {
 
 /// 1 つの環だけに属する辺が作る閉路 (縮合系の外周)。
 fn boundary_cycle(l: &Local) -> Option<Vec<usize>> {
-    let all: Vec<(usize, usize)> = l.rings.iter().flat_map(|r| ring_edges(r)).collect();
+    open_boundary(l.n, &l.rings)
+}
+
+/// 環の集まりの外周。閉じた多面体から 1 枚欠けた面を求めるのにも使う。
+pub(crate) fn open_boundary(n: usize, rings: &[Vec<usize>]) -> Option<Vec<usize>> {
+    let all: Vec<(usize, usize)> = rings.iter().flat_map(|r| ring_edges(r)).collect();
     let once: Vec<(usize, usize)> = all
         .iter()
         .copied()
         .filter(|e| all.iter().filter(|x| *x == e).count() == 1)
         .collect();
-    single_cycle(l.n, &once)
+    single_cycle(n, &once)
 }
 
 /// 3 原子以上を共有する 2 環を合わせた外周 (橋かけ系で橋を内側に描くため)。
@@ -622,9 +702,21 @@ fn minimize(l: &Local, mut pos: Vec<Point2>, ez: bool) -> Vec<Point2> {
 }
 
 /// 線分が内部で交わるか。
-fn crosses(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
+pub(crate) fn crosses(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
     let o = |p: Point2, q: Point2, r: Point2| (q - p).cross(r - p);
     o(a, b, c) * o(a, b, d) < -1e-9 && o(c, d, a) * o(c, d, b) < -1e-9
+}
+
+/// 多角形 `ring` が点 p を囲むか。
+fn encloses(ring: &[usize], pos: &[Point2], p: Point2) -> bool {
+    let mut inside = false;
+    for (k, &a) in ring.iter().enumerate() {
+        let (a, b) = (pos[a], pos[ring[(k + 1) % ring.len()]]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// 点 p と線分 ab の距離。
@@ -636,15 +728,44 @@ fn dist_to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
 
 /// 配置の悪さ。0 なら、全ての環が正多角形で交差も重なりも無い。
 fn score(l: &Local, pos: &[Point2]) -> f64 {
-    let mut s = 0.0;
+    strain(l, pos) + clutter(l, pos)
+}
+
+/// 環系の中で交差する結合の組の数。
+fn crossings(l: &Local, pos: &[Point2]) -> usize {
+    let mut n = 0;
     for (k, &(a, b)) in l.bonds.iter().enumerate() {
         for &(c, d) in &l.bonds[k + 1..] {
             if a != c && a != d && b != c && b != d && crosses(pos[a], pos[b], pos[c], pos[d]) {
-                s += 3.0;
+                n += 1;
             }
         }
+    }
+    n
+}
+
+/// 結合長と環の形のずれ、環内 E/Z の誤り。
+fn strain(l: &Local, pos: &[Point2]) -> f64 {
+    let mut s = 0.0;
+    for &(a, b) in &l.bonds {
         let dev = (pos[a].distance(pos[b]) - 1.0).abs();
         s += (dev - 0.02).max(0.0) * 2.0 + (dev - 0.3).max(0.0) * 4.0;
+    }
+    for &(a, u, v, d, trans) in &l.ez {
+        if is_trans(pos, a, u, v, d) != trans {
+            s += 20.0; // 構造が変わってしまうので、交差より重く見る
+        }
+    }
+    for &(i, j, d0, w) in &l.targets {
+        s += (pos[i].distance(pos[j]) - d0).powi(2) * w;
+    }
+    s
+}
+
+/// 交差・重なり・見えない頂点・置換基の出しにくさ。
+fn clutter(l: &Local, pos: &[Point2]) -> f64 {
+    let mut s = 3.0 * crossings(l, pos) as f64;
+    for &(a, b) in &l.bonds {
         for (x, &p) in pos.iter().enumerate() {
             if x != a && x != b {
                 // 他の結合に乗った原子は、結合の相手を取り違えて読める
@@ -659,14 +780,6 @@ fn score(l: &Local, pos: &[Point2]) -> f64 {
                 s += (0.7 - d) * 10.0;
             }
         }
-    }
-    for &(a, u, v, d, trans) in &l.ez {
-        if is_trans(pos, a, u, v, d) != trans {
-            s += 20.0; // 構造が変わってしまうので、交差より重く見る
-        }
-    }
-    for &(i, j, d0, w) in &l.targets {
-        s += (pos[i].distance(pos[j]) - d0).powi(2) * w;
     }
     // まっすぐ通り抜ける炭素は頂点が見えず、直接の結合に見える
     for v in (0..l.n).filter(|&v| l.unlabeled[v] && l.adj[v].len() == 2) {
@@ -686,6 +799,11 @@ fn score(l: &Local, pos: &[Point2]) -> f64 {
                 if a != v && b != v && crosses(pos[v], end, pos[a], pos[b]) {
                     s += 1.5;
                 }
+            }
+            // 小さい環の中へ出すと、その環の置換基に見える
+            let inside = |r: &Vec<usize>| r.len() <= MAX_REGULAR_RING && encloses(r, pos, end);
+            if l.rings.iter().any(inside) {
+                s += 2.0;
             }
             for (x, p) in pos.iter().enumerate() {
                 if x != v {

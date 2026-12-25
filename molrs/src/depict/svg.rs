@@ -88,6 +88,97 @@ fn double_bond_side(
     Some(if score >= 0.0 { 1.0 } else { -1.0 })
 }
 
+/// 投影図で交差する 2 結合のうち、奥の線を交差のところで切る (GR-3.3.4 の
+/// 橋かけ環・キュバンの図)。`starts` は結合ごとの ops の開始位置。
+fn cut_rear_bonds(
+    g: &MoleculeGraph,
+    c: &Coords2D,
+    starts: &[usize],
+    ops: &mut Vec<Op>,
+    half_gap: f64,
+) {
+    // 両端に奥行きのある結合だけが対象
+    let cage: Vec<(usize, usize, usize)> = g
+        .bonds
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| c.depth[b.begin_idx].is_some() && c.depth[b.end_idx].is_some())
+        .map(|(bi, b)| (bi, b.begin_idx, b.end_idx))
+        .collect();
+    if cage.is_empty() {
+        return;
+    }
+    let lines = |bi: usize| -> std::ops::Range<usize> {
+        starts[bi]..starts.get(bi + 1).copied().unwrap_or(ops.len())
+    };
+    // ops ごとの、切り取る区間 (線に沿った 0..1)
+    let mut cuts: Vec<Vec<(f64, f64)>> = ops.iter().map(|_| Vec::new()).collect();
+    for (k, &(b1, i, j)) in cage.iter().enumerate() {
+        for &(b2, x, y) in &cage[k + 1..] {
+            if i == x || i == y || j == x || j == y {
+                continue;
+            }
+            let Some((t, u)) = intersection(c.pos[i], c.pos[j], c.pos[x], c.pos[y]) else {
+                continue;
+            };
+            let z = |a: usize| c.depth[a].unwrap_or(0.0);
+            let z1 = z(i) + t * (z(j) - z(i));
+            let z2 = z(x) + u * (z(y) - z(x));
+            let (rear, front) = if z1 < z2 { (b1, b2) } else { (b2, b1) };
+            for r in lines(rear) {
+                for f in lines(front) {
+                    let (Op::Line { p1, p2, .. }, Op::Line { p1: q1, p2: q2, .. }) =
+                        (&ops[r], &ops[f])
+                    else {
+                        continue;
+                    };
+                    if let Some((t, _)) = intersection(*p1, *p2, *q1, *q2) {
+                        // 斜めに交わるほど長く切り、間隔を一定にする
+                        let (v, w) = (*p2 - *p1, *q2 - *q1);
+                        let sin = (v.cross(w) / (v.norm() * w.norm())).abs().max(0.35);
+                        let h = half_gap / sin / v.norm();
+                        cuts[r].push((t - h, t + h));
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(ops.len());
+    for (op, mut cut) in std::mem::take(ops).into_iter().zip(cuts) {
+        let Op::Line { p1, p2, width } = op else {
+            out.push(op);
+            continue;
+        };
+        cut.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = 0.0;
+        for (a, b) in cut.into_iter().chain([(1.0, 1.0)]) {
+            // 切れ端が短すぎると点に見える
+            if a - from > 0.04 {
+                out.push(Op::Line {
+                    p1: p1 + (p2 - p1) * from,
+                    p2: p1 + (p2 - p1) * a,
+                    width,
+                });
+            }
+            from = b.max(from);
+        }
+    }
+    *ops = out;
+}
+
+/// 線分 ab と cd の交点の、それぞれに沿った位置 (0..1)。
+fn intersection(a: Point2, b: Point2, c: Point2, d: Point2) -> Option<(f64, f64)> {
+    let (v, w) = (b - a, d - c);
+    let det = v.cross(w);
+    if det.abs() < 1e-9 {
+        return None;
+    }
+    let t = (c - a).cross(w) / det;
+    let u = (c - a).cross(v) / det;
+    let inside = |x: f64| x > 0.0 && x < 1.0;
+    (inside(t) && inside(u)).then_some((t, u))
+}
+
 /// 2D 座標を SVG 文字列にする。
 pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
     let vadj = visible_adjacency(g, &c.hidden);
@@ -119,8 +210,11 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
 
     // 結合
     let spacing = s.bond_spacing_frac * scale;
+    // 結合ごとの ops の開始位置
+    let mut starts = vec![0; g.bonds.len()];
     for (bi, b) in g.bonds.iter().enumerate() {
         let (i, j) = (b.begin_idx, b.end_idx);
+        starts[bi] = ops.len();
         if c.hidden[i] || c.hidden[j] {
             continue;
         }
@@ -226,6 +320,8 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
             });
         }
     }
+
+    cut_rear_bonds(g, c, &starts, &mut ops, 1.5 * s.line_width_pt + 0.5);
 
     // ラベル
     for &i in &visible {

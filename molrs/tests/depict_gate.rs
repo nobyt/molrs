@@ -5,7 +5,7 @@
 //! 2. 非環結合の長さ = 1.0 ± 2% (100%)
 //! 3. 環結合の長さ = 1.0 ± 2% (≥ 99% — 橋かけ系の内部結合のみ逸脱可)
 //! 4. 非環結合の 30° 量子化率 ≥ 95%
-//! 5. 重なり違反 (非結合可視原子対 < 0.5L) は既知例外リストのみ
+//! 5. 重なり違反 (非結合可視原子対 < 0.5L) が無い
 //! 6. E/Z 幾何再導出 100% + くさび→CIP round-trip 100% (verify_stereo_2d)
 //! 7. SVG well-formed (全サンプル)
 //! 8. 決定性 (再計算で SVG バイト一致)
@@ -16,11 +16,6 @@ use std::path::PathBuf;
 
 use molrs::depict::{compute_coords_2d, to_svg, verify_stereo_2d, LayoutParams, Style};
 use molrs::graph::{build_molecule_graph, MoleculeGraph};
-
-/// 既知の重なり例外 (かご型は 2D で本質的に交差・接近する)。
-const CLASH_EXCEPTIONS: &[&str] = &[
-    "C12C3C4C1C5C4C3C25", // キュバン
-];
 
 fn corpus_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../corpus/{name}"))
@@ -151,21 +146,18 @@ fn depict_property_gate() {
         }
 
         // 5. 重なり
-        let excepted = CLASH_EXCEPTIONS.contains(&smiles.as_str());
-        if !excepted {
-            'outer: for (k, &i) in vis.iter().enumerate() {
-                for &j in &vis[k + 1..] {
-                    if g.adjacency[i].contains(&j) {
-                        continue;
-                    }
-                    let d = c.pos[i].distance(c.pos[j]);
-                    if d < 0.5 {
-                        err(
-                            format!("{smiles}: clash atoms {i},{j} d={d:.3}"),
-                            &mut errors,
-                        );
-                        break 'outer;
-                    }
+        'outer: for (k, &i) in vis.iter().enumerate() {
+            for &j in &vis[k + 1..] {
+                if g.adjacency[i].contains(&j) {
+                    continue;
+                }
+                let d = c.pos[i].distance(c.pos[j]);
+                if d < 0.5 {
+                    err(
+                        format!("{smiles}: clash atoms {i},{j} d={d:.3}"),
+                        &mut errors,
+                    );
+                    break 'outer;
                 }
             }
         }

@@ -125,6 +125,7 @@ pub(crate) fn resolve_collisions(
     hidden: &[bool],
     vadj: &[Vec<usize>],
     frag: &[usize],
+    fixed: &[bool],
     params: &LayoutParams,
 ) {
     let n = g.atoms.len();
@@ -175,8 +176,15 @@ pub(crate) fn resolve_collisions(
             continue; // 環内結合
         }
         let side_v: Vec<usize> = frag.iter().copied().filter(|&a| reach[a]).collect();
-        // 小さい側を動かす
-        if side_v.len() * 2 <= frag.len() {
+        // 小さい側を動かす。向きを変えられない原子があれば、その反対側
+        let fixed_v = side_v.iter().any(|&a| fixed[a]);
+        let any_fixed = frag.iter().any(|&a| fixed[a]);
+        let move_v = if any_fixed {
+            !fixed_v
+        } else {
+            side_v.len() * 2 <= frag.len()
+        };
+        if move_v {
             rotors.push(Rotor {
                 pivot: u,
                 child: v,
@@ -278,7 +286,8 @@ mod tests {
             &vadj,
             &crate::depict::LayoutParams::default(),
         )
-        .unwrap();
+        .unwrap()
+        .pos;
         let frag: Vec<usize> = (0..g.atoms.len()).filter(|&i| !hidden[i]).collect();
         let e = collision_energy(&g, &pos, &hidden, &frag);
         resolve_collisions(
@@ -287,6 +296,7 @@ mod tests {
             &hidden,
             &vadj,
             &frag,
+            &vec![false; g.atoms.len()],
             &crate::depict::LayoutParams::default(),
         );
         let e2 = collision_energy(&g, &pos, &hidden, &frag);

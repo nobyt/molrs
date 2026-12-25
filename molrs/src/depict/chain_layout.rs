@@ -315,12 +315,14 @@ pub(crate) fn derive_ez(
     Some(if s1 * s2 > 0.0 { 'Z' } else { 'E' })
 }
 
-/// 木レイアウトの E/Z を強制する。違反時は end 側の部分木を結合軸で鏡映。
+/// 木レイアウトの E/Z を強制する。違反時は end 側の部分木を結合軸で鏡映する
+/// (そちらに向きを変えられない原子 `fixed` があれば begin 側)。
 pub(crate) fn enforce_ez(
     g: &MoleculeGraph,
     pos: &mut [Point2],
     hidden: &[bool],
     vadj: &[Vec<usize>],
+    fixed: &[bool],
 ) {
     let ranks = cip_ranks(g);
     for (bi, b) in g.bonds.iter().enumerate() {
@@ -356,8 +358,9 @@ pub(crate) fn enforce_ez(
         let Some(u) = (pos[a2] - pos[a1]).normalized() else {
             continue;
         };
+        let side = !in_subtree.iter().zip(fixed).any(|(&i, &f)| i && f);
         for (i, &inside) in in_subtree.iter().enumerate() {
-            if inside && !hidden[i] {
+            if inside == side && !hidden[i] {
                 let v = pos[i] - q;
                 pos[i] = q + u * (2.0 * v.dot(u)) - v;
             }
@@ -375,7 +378,7 @@ mod tests {
         let hidden = hidden_h_flags(&g);
         let vadj = visible_adjacency(&g, &hidden);
         let mut pos = layout_acyclic(&g, &hidden, &vadj).unwrap();
-        enforce_ez(&g, &mut pos, &hidden, &vadj);
+        enforce_ez(&g, &mut pos, &hidden, &vadj, &vec![false; g.atoms.len()]);
         (g, pos, hidden)
     }
 

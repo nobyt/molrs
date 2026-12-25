@@ -118,3 +118,94 @@ fn bridged_and_macrocyclic_stereo() {
         assert!(failures.is_empty(), "{name}: {failures:?}");
     }
 }
+
+const C60: &str = "C12=C3C4=C5C6=C1C7=C8C9=C1C%10=C%11C(=C29)C3=C2C3=C4C4=C5C5=C9C6=C7C6=C7C8=C1C1=C8C%10=C%10C%11=C2C2=C3C3=C4C4=C5C5=C%11C%12=C(C6=C95)C7=C1C1=C%12C5=C%11C4=C3C3=C5C(=C81)C%10=C23";
+
+/// 投影図で描いた原子 (奥行きを持つ原子) の数。
+fn projected(c: &Coords2D) -> usize {
+    c.depth.iter().flatten().count()
+}
+
+/// 慣用の投影図があるかご型骨格は、置換体や縮環体でもその図で描く
+/// (IUPAC 2008 GR-3.3.4, GR-4.2.6)。
+#[test]
+fn cages_are_drawn_in_perspective() {
+    for (name, smiles, atoms) in [
+        ("norbornene", "C1CC2CC1C=C2", 7),
+        ("camphor", "CC1(C)[C@@H]2CC[C@@]1(C)C(=O)C2", 7),
+        ("dicyclopentadiene", "C1C=CC2C1C3CC2C=C3", 7),
+        ("adamantane", "C1C2CC3CC1CC(C2)C3", 10),
+        ("memantine", "CC12CC3CC(C1)(CC(C3)(C2)N)C", 10),
+        (
+            "saxagliptin",
+            "C1[C@@H]2C[C@@H]2N([C@@H]1C#N)C(=O)[C@H](C34CC5CC(C3)CC(C5)(C4)O)N",
+            10,
+        ),
+        ("diamantane", "C1C2CC3C4CC5CC(C14)C(C2)C3C5", 14),
+        ("cubane", "C12C3C4C1C5C4C3C25", 8),
+        (
+            "cubane-1,4-dicarboxylic acid",
+            "C12(C3C4C1C5C2(C3C45)C(=O)O)C(=O)O",
+            8,
+        ),
+        (
+            "triptycene",
+            "C1=CC=C2C3C4=CC=CC=C4C(C2=C1)C5=CC=CC=C35",
+            20,
+        ),
+        (
+            "dodecahedrane",
+            "C12C3C4C5C1C6C7C2C8C3C9C4C1C5C6C2C7C8C9C12",
+            20,
+        ),
+        ("C60", C60, 60),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert_eq!(projected(&c), atoms, "{name}");
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+    }
+}
+
+/// 遠近をつけない橋かけ環は、六員環を正六角形に保ち、橋を内側に描く。
+#[test]
+fn flat_bridged_rings_keep_a_regular_hexagon() {
+    for (name, smiles) in [
+        ("quinuclidine", "C1CN2CCC1CC2"),
+        ("benzonorbornadiene", "C1C2C=CC1C1=CC=CC=C21"),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert_eq!(projected(&c), 0, "{name}");
+        assert_eq!(crossings(&g, &c), 0, "{name}");
+        let unit = visible_bonds(&g, &c)
+            .iter()
+            .filter(|&&(i, j)| (c.pos[i].distance(c.pos[j]) - 1.0).abs() < 1e-6)
+            .count();
+        assert!(unit >= 6, "{name}: only {unit} bonds have unit length");
+    }
+}
+
+/// 投影図の遠近とくさびが食い違わない: ノルボルナンのエキソ体とエンド体は、
+/// 置換基がそれぞれ C7 の側とその反対側に出る。
+#[test]
+fn exo_and_endo_norborneol() {
+    for (smiles, exo) in [
+        ("C1C[C@@H]2C[C@H]1C[C@H]2O", true),
+        ("C1C[C@@H]2C[C@H]1C[C@@H]2O", false),
+    ] {
+        let (g, c) = layout(smiles, smiles);
+        let (carbon, oxygen) = (6, 7);
+        assert_eq!(g.atoms[oxygen].symbol, "O");
+        let down = c.pos[carbon].y - c.pos[oxygen].y;
+        assert_eq!(down < 0.5, exo, "{smiles}: down = {down}");
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{smiles}");
+    }
+}
+
+/// 奥の結合は、手前の結合と交わるところで切って描く。
+#[test]
+fn rear_bonds_are_broken_at_crossings() {
+    let (g, c) = layout("cubane", "C12C3C4C1C5C4C3C25");
+    assert_eq!(crossings(&g, &c), 2);
+    let svg = molrs::depict::to_svg(&g, &c, &molrs::depict::Style::acs_1996());
+    assert_eq!(svg.matches("<line ").count(), 12 + 2);
+}

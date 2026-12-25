@@ -17,6 +17,7 @@ use crate::graph::MoleculeGraph;
 use crate::stereo::cip_ranks;
 
 use super::chain_layout::{derive_ez, fallback_slots};
+use super::place::Directions;
 use super::point2::Point2;
 use super::{Coords2D, Wedge, WedgeDir};
 
@@ -25,7 +26,11 @@ use super::{Coords2D, Wedge, WedgeDir};
 /// 3 隣接 (孤立電子対) はファントム (単位ベクトル和の逆) を最下位に置く。
 /// `lone_pair`: 中心が真の 3 配位 (第 4 の暗黙隣接が孤立電子対) か。
 /// false なら「実 4 配位だが 1 隣接 (隠し H) が不可視」を意味する。
-fn rs_from_3d(center: Vec3, mut nbrs: Vec<(usize, Vec3)>, lone_pair: bool) -> Option<char> {
+pub(crate) fn rs_from_3d(
+    center: Vec3,
+    mut nbrs: Vec<(usize, Vec3)>,
+    lone_pair: bool,
+) -> Option<char> {
     if nbrs.len() < 3 || nbrs.len() > 4 {
         return None;
     }
@@ -177,7 +182,8 @@ fn place_revealed_h(g: &MoleculeGraph, coords: &Coords2D, c: usize, dirs: &[f64]
 }
 
 /// 全立体中心にくさびを割り当てる。必要なら隠し H を再表示する。
-pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
+/// `directions` は、投影図の環系で H を描く角度。
+pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D, directions: &Directions) {
     let ranks = cip_ranks(g);
     let stereocenters: Vec<usize> = (0..g.atoms.len())
         .filter(|&i| g.atoms[i].chiral_tag.is_some())
@@ -250,7 +256,10 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D) {
                     .filter(|&x| !coords.hidden[x])
                     .map(|x| (coords.pos[x] - coords.pos[c]).angle())
                     .collect();
-                coords.pos[nb] = place_revealed_h(g, coords, c, &placed_dirs);
+                coords.pos[nb] = match directions.get(&(c, nb)) {
+                    Some(&a) => coords.pos[c] + Point2::from_angle(a),
+                    None => place_revealed_h(g, coords, c, &placed_dirs),
+                };
                 coords.hidden[nb] = false;
                 revealed = true;
             }
