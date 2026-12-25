@@ -846,6 +846,18 @@ impl<'a> Parser<'a> {
         }
         if let Some((locs, q)) = self.lx.locant_list(p, end) {
             if self.lx.byte(q) == Some(b'-') && locs.iter().all(|l| l.lambda.is_some()) {
+                // `1lambda4-thiophen-2-yloxy`, `5lambda6-dibenzothiophen-3-ylmethyl` (括弧なし): λ は内側の環の基のもの
+                for (mut s, p3) in self.simple_substituent_core(q + 1, end) {
+                    if !ring_kind(&s.parent.kind) || p3 >= end || !s.is_substituent() {
+                        continue;
+                    }
+                    s.prefixes.insert(0, PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(0), span: p..q });
+                    s.span = p..p3;
+                    out.push((
+                        PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
                 out.push((
                     PrefixAst { locants: locs, mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(0), span: p..q },
                     q + 1,
@@ -1397,17 +1409,20 @@ impl<'a> Parser<'a> {
         // ---- 環集合 `1,4'-bipiperidine`, `[2,3'-bipyridin]` ----
         if let Some(locs) = lead {
             if locs.len() == 2 && self.lx.at(p, "bi") {
-                for (comp, pe) in self.assembly_component(p + 2, end) {
+                for (comp, pe, double) in self.assembly_component(p + 2, end) {
                     let links = vec![(locs[0].clone(), locs[1].clone())];
-                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe), pe, true));
                 }
             }
             // `1,1':4',1''-terphenyl`, `2,2':6',2''-terpyridine`, `...-quaterphenyl`
             for (n, word) in [(3usize, "ter"), (4, "quater"), (5, "quinque"), (6, "sexi")] {
                 if locs.len() == 2 * (n - 1) && self.lx.at(p, word) {
-                    for (comp, pe) in self.assembly_component(p + word.len(), end) {
+                    for (comp, pe, double) in self.assembly_component(p + word.len(), end) {
+                        if double {
+                            continue;
+                        }
                         let links = locs.chunks(2).map(|c| (c[0].clone(), c[1].clone())).collect();
-                        out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                        out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe), pe, true));
                     }
                 }
             }
@@ -2002,7 +2017,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 環集合の成分 (`bi` の後): `piperidine`, `(cyclopropane)`, `-1,3-benzoxazole`。
-    fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+    fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize, bool)> {
         let mut out = Vec::new();
         let ring = |k: &ParentKind| {
             matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
@@ -2023,8 +2038,10 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 for (par, pe, used) in self.parent_core(p + 1, close, None) {
                     let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
-                    if full && !used && ring(&par.kind) {
-                        out.push((wrap(par, p + 1, close), close + 1));
+                    // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
+                    let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");
+                    if (full || ylidene) && !used && ring(&par.kind) {
+                        out.push((wrap(par, p + 1, close), close + 1, ylidene));
                     }
                 }
             }
@@ -2044,9 +2061,13 @@ impl<'a> Parser<'a> {
             if used == lead.is_some() && ring(&par.kind) {
                 // `2,2'-bipyridinyl` (旧形式) は環集合の母体 bipyridine
                 if self.lx.at(pe, "yl") && !self.lx.at(pe, "ylidene") && pe + 2 <= end {
-                    out.push((wrap(par.clone(), q, pe), pe + 2));
+                    out.push((wrap(par.clone(), q, pe), pe + 2, false));
                 }
-                out.push((wrap(par, q, pe), pe));
+                // `[5,5'-bithiazolylidene]`, `[3,3'-biindolinylidene]`
+                if self.lx.at(pe, "ylidene") && pe + 7 <= end {
+                    out.push((wrap(par.clone(), q, pe), pe + 7, true));
+                }
+                out.push((wrap(par, q, pe), pe, false));
             }
         }
         out

@@ -628,7 +628,13 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
     // (`phenylzinc bromide`: 結合が 1 つの Zn も。PubChem は R− と [Zn+]Br。`diethylzinc` は共有結合のまま)
-    let ionic = f.atoms.iter().enumerate().any(|(i, a)| (matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 && !f.neighbors(i).is_empty());
+    let ionic = f.atoms.iter().enumerate().any(|(i, a)| {
+        // (`2'-sodiosulfo`: 接頭語の中のアルカリ金属も)
+        // (母体の `(2-hydroxyethyl)sodium` は共有結合のまま: struct2name の名前の読み戻し)
+        ((matches!(a.elem.as_str(), "Li" | "Mg" | "K" | "Rb" | "Cs" | "Ca" | "Sr" | "Ba") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0
+            || a.elem == "Na" && a.scope != 0)
+            && !f.neighbors(i).is_empty()
+    });
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
         ctx.feature(
@@ -650,10 +656,10 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     Ok(comp)
 }
 
-/// Li・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
+/// アルカリ金属・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
 fn ionize_organometal(c: &mut Component) {
     let deg = |i: usize| c.bonds.iter().filter(|b| b.a == i || b.b == i).count();
-    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Mg") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
+    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
     let mut keep = Vec::new();
     for b in std::mem::take(&mut c.bonds) {
         let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
@@ -780,6 +786,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     }
     // pyridine 1-oxide, triethylphosphane oxide
     if let Some(WordAst::Class { word: ClassWord::Oxide, mult, locants, .. }) = words.last().copied() {
+        // `lithium X-carboxylate 2,2-dioxide`: 前の金属の陽イオンの語は別に組み立てる (oxide は後ろの化合物のもの)
+        let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
+        if lead > 0 && words.len() >= lead + 2 {
+            let cat = build_part(&words[..lead], ctx)?;
+            let mut rest = build_part(&words[lead..], ctx)?;
+            let mut all = cat;
+            all.append(&mut rest);
+            return Ok(all);
+        }
         if words.len() >= 2 {
             ctx.pending_oxides = Some((*mult, locants.clone()));
             let r = build_part(&words[..words.len() - 1], ctx);
@@ -1630,8 +1645,14 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
             let oh = f.neighbors(i).into_iter().any(|o| f.atoms[o].elem == "O" && f.neighbors(o).len() == 1);
             a.elem == "N" && a.charge == 0 && !a.mancude && (f.neighbors(i).len() == 3 || oh && f.neighbors(i).len() == 2) && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
         };
+        // `pyridine-3-carbonitrile oxide`: ニトリルの N を環の N より先に (ニトリルオキシド。PubChem・OPSIN)。
+        // 第三級アミンはそれより先
+        let nitrile = |i: usize| f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.atoms[i].label.is_empty() && f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 3);
+        // (`...propan-1-imine oxide` の鎖の N もニトリルより先。ニトリルが先なのは環の N に対してだけ)
         let mut order: Vec<usize> = default_order(f).into_iter().filter(|&i| tertiary(i)).collect();
-        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && !f.atoms[i].mancude));
+        order.extend((0..f.atoms.len()).filter(|&i| nitrile(i) && !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && f.atoms[i].mancude));
         for i in order {
             if targets.len() == mult as usize {
                 break;
@@ -2488,7 +2509,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             f
         }
-        ParentKind::Assembly { comp, links } => {
+        ParentKind::Assembly { comp, links, double } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
             let mut map = f.merge_flat(&c, "'", None);
@@ -2514,7 +2535,17 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     None => return Err(BuildError::Locant(format!("assembly locant {}", l2.text))),
                 };
                 let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
-                f.add_bond(a, map[b0], 1);
+                if *double {
+                    // 環の二重結合の分の H を外し、二重結合でつなぐ (mancude の環では sp2 の位置になる)
+                    for x in [a, map[b0]] {
+                        f.atoms[x].mancude = false;
+                        f.atoms[x].sat = true;
+                        f.atoms[x].hcand = false;
+                    }
+                    f.add_bond(a, map[b0], 2);
+                } else {
+                    f.add_bond(a, map[b0], 1);
+                }
             }
             f
         }
@@ -3770,7 +3801,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 },
                 _ => false,
             };
-            if lacks {
+            // `5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino` (PubChem): ほかの接頭語に数字のロカントがあるのに
+            // ロカントのない接頭語は、母体の置換基ではなく前の接頭語の入れ子 (N-(phenylmethoxycarbonyl))
+            let numbered = ps.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit())));
+            if lacks && !(numbered && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && joined(c - 1)) {
                 continue;
             }
         }
