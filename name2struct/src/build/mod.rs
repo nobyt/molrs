@@ -628,7 +628,10 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
     // (`phenylzinc bromide`: 結合が 1 つの Zn も。PubChem は R− と [Zn+]Br。`diethylzinc` は共有結合のまま)
-    let ionic = f.atoms.iter().enumerate().any(|(i, a)| (matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 && !f.neighbors(i).is_empty());
+    let ionic = f.atoms.iter().enumerate().any(|(i, a)| {
+        // (`2'-sodiosulfo`: 接頭語の中のアルカリ金属も)
+        ((matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 || matches!(a.elem.as_str(), "Na" | "K" | "Rb" | "Cs" | "Ca" | "Sr" | "Ba")) && !f.neighbors(i).is_empty()
+    });
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
         ctx.feature(
@@ -650,10 +653,10 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     Ok(comp)
 }
 
-/// Li・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
+/// アルカリ金属・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
 fn ionize_organometal(c: &mut Component) {
     let deg = |i: usize| c.bonds.iter().filter(|b| b.a == i || b.b == i).count();
-    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Mg") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
+    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
     let mut keep = Vec::new();
     for b in std::mem::take(&mut c.bonds) {
         let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
@@ -780,6 +783,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     }
     // pyridine 1-oxide, triethylphosphane oxide
     if let Some(WordAst::Class { word: ClassWord::Oxide, mult, locants, .. }) = words.last().copied() {
+        // `lithium X-carboxylate 2,2-dioxide`: 前の金属の陽イオンの語は別に組み立てる (oxide は後ろの化合物のもの)
+        let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
+        if lead > 0 && words.len() >= lead + 2 {
+            let cat = build_part(&words[..lead], ctx)?;
+            let mut rest = build_part(&words[lead..], ctx)?;
+            let mut all = cat;
+            all.append(&mut rest);
+            return Ok(all);
+        }
         if words.len() >= 2 {
             ctx.pending_oxides = Some((*mult, locants.clone()));
             let r = build_part(&words[..words.len() - 1], ctx);
@@ -2488,7 +2500,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             f
         }
-        ParentKind::Assembly { comp, links } => {
+        ParentKind::Assembly { comp, links, double } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
             let mut map = f.merge_flat(&c, "'", None);
@@ -2514,7 +2526,17 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     None => return Err(BuildError::Locant(format!("assembly locant {}", l2.text))),
                 };
                 let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
-                f.add_bond(a, map[b0], 1);
+                if *double {
+                    // 環の二重結合の分の H を外し、二重結合でつなぐ (mancude の環では sp2 の位置になる)
+                    for x in [a, map[b0]] {
+                        f.atoms[x].mancude = false;
+                        f.atoms[x].sat = true;
+                        f.atoms[x].hcand = false;
+                    }
+                    f.add_bond(a, map[b0], 2);
+                } else {
+                    f.add_bond(a, map[b0], 1);
+                }
             }
             f
         }

@@ -971,8 +971,10 @@ fn radicals_and_charged_metals() {
     // ほかに読み方があればラジカルにしない
     same("methylphosphonic acid", "CP(=O)(O)O");
     same("phenylboronic acid", "OB(O)c1ccccc1");
-    // 位置のない環の ylidene、位置のない 2 価の基、電荷の書かれていない配位子は読まない
-    for n in ["9,9'-bifluorenylidene", "sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
+    // 環集合の ylidene は二重結合でつないだもの (ラジカルではない)
+    same("9,9'-bifluorenylidene", "c1ccc2c(c1)-c1ccccc1C2=C1c2ccccc2-c2ccccc21");
+    // 位置のない 2 価の基、電荷の書かれていない配位子は読まない
+    for n in ["sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
         assert!(name2struct::parse(n).is_err(), "{n}");
     }
 }
@@ -1756,4 +1758,26 @@ fn cas_ratio_oxoacid_esters() {
     same("Silanol, trimethyl-, carbonate (2:1)", "C[Si](C)(C)OC(=O)O[Si](C)(C)C");
     same("Phenol, 4-amino-2-methyl-, sulfate (2:1)", "Cc1cc(N)ccc1O.Cc1cc(N)ccc1O.OS(=O)(=O)O");
     same("Glycine, N-(4-chloro-m-tolyl)-, ethyl ester (7CI,8CI)", "CCOC(=O)CNc1ccc(Cl)c(C)c1");
+}
+
+#[test]
+fn ylidene_ring_assemblies_lambda_inner_rings_and_salt_oxides() {
+    // `bi(...ylidene)` は成分を二重結合でつなぐ環集合
+    same("1,1'-bi(cyclohexylidene)", "C1CCC(CC1)=C1CCCCC1");
+    same("[2,2'-Bi(1,3-dithiolylidene)]-4,4',5,5'-tetracarbaldehyde", "O=CC1=C(C=O)SC(S1)=C1SC(C=O)=C(C=O)S1");
+    same("[3,3'-biindolinylidene]-2,2'-dione", "O=C1Nc2ccccc2C1=C1C(=O)Nc2ccccc21");
+    // 括弧の中の λ のロカントは内側の環の基のもの
+    same("3-(5,5-Dioxo-5H-5lambda6-dibenzothiophen-3-yloxy)-1-aza-bicyclo[2.2.2]octane", "O=S1(=O)c2ccccc2-c2ccc(OC3CN4CCC3CC4)cc21");
+    same("5,5-dioxo-5H-5lambda6-dibenzothiophen-3-ylmethanol", "OCc1ccc2-c3ccccc3S(=O)(=O)c2c1");
+    // 塩の後ろの oxide は陰イオンの化合物のもの
+    same("Lithium 2-thia-1-azabicyclo[2.1.1]hexane-4-carboxylate 2,2-dioxide", "[Li+].[O-]C(=O)C12CN(C1)S(=O)(=O)C2");
+    same("sodium thiophene-2-carboxylate 1,1-dioxide", "[Na+].[O-]C(=O)C1=CC=CS1(=O)=O");
+}
+
+#[test]
+fn alkali_metal_organyls_are_ionic() {
+    same("Potassium, butyl-", "[K+].[CH2-]CCC");
+    same("Methylpotassium", "[K+].[CH3-]");
+    same("phenylsodium", "[Na+].[c-]1ccccc1");
+    same("1lambda3-iodacyclohexa-1,3,5-trien-4-ylmethanol", "OCC1=CC=IC=C1");
 }
