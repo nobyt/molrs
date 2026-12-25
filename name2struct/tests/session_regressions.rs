@@ -1895,3 +1895,53 @@ fn lexichem_picene_double_6a_is_12b() {
         "CC(=O)O[C@H]1CC[C@]2([C@H](C1(C)C)CC[C@@]3([C@@H]2CC=C4[C@]3(C=C[C@@]5([C@H]4CC(CC5)(C)C)C(=O)OC)C)C)C",
     );
 }
+
+#[test]
+fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
+    // Lexichem `4H-indeno[1,2-d][1,3]thiazole`: 規則の番号の 4H はベンゼン環の CH2 になる。別の番号で
+    // 5 員環の CH2 に読めるならそちら (hydro のない名前で、CH2 かスピロの原子のときだけ)
+    same("1-(4H-indeno[1,2-d][1,3]thiazol-2-yl)propan-2-amine", "CC(N)Cc1nc2c(s1)Cc1ccccc1-2");
+    // 縮合命名でない名前 (`2H-indene`) は名前どおり
+    same("2H-indene", "C1C=c2ccccc2=C1");
+    // 別の番号でも飽和の原子が 5 員環に来ない `1H-dibenzo[b,f]oxecine` (struct2name) はベンゼン環の CH2 のまま
+    same("1H-dibenzo[b,f]oxecine", "O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2");
+}
+
+#[test]
+fn lexichem_hydro_on_ring_sulfur_uses_other_numbering() {
+    // Lexichem `1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: 規則の番号では 1 が S。別の番号付けで読む
+    same("6-Nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "C1CSC2=NC3=C(N21)C=CC(=C3)[N+](=O)[O-]");
+    same("(1S)-1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "CCS(=O)(=O)C[C@@H]1CSC2=NC3=CC=CC=C3N12");
+    // 縮合命名でない名前の O を数える hydro は名前どおり
+    same("2,3,4,5-tetrahydro-1H-2-benzoxepine", "C1OCCCc2ccccc21");
+}
+
+#[test]
+fn chalcogen_hypohalite_esters() {
+    // PubChem `R thiohypofluorite` = R-S-F、`selenohypobromite` = R-Se-Br
+    same("(2,2,6,6-Tetramethylpiperidin-1-yl) thiohypofluorite", "CC1(CCCC(N1SF)(C)C)C");
+    same("methyl selenohypobromite", "C[Se]Br");
+    same("phenyl tellurohypochlorite", "Cl[Te]c1ccccc1");
+}
+
+#[test]
+fn lipid_maps_cardiolipins() {
+    // `1'-[...-sn-glycero-3-phospho],3'-[...-sn-glycero-3-phospho]-sn-glycerol` (`-rac-glycerol`)
+    same(
+        "1'-[1,2-dipentadecanoyl-sn-glycero-3-phospho],3'-[1-pentadecanoyl,2-(9Z-hexadecenoyl)-sn-glycero-3-phospho]-rac-glycerol",
+        r"CCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCC(COP(=O)(O)OC[C@@H](COC(=O)CCCCCCCCCCCCCC)OC(=O)CCCCCCC/C=C\CCCCCC)O)OC(=O)CCCCCCCCCCCCCC",
+    );
+    same(
+        "1'-[1-(9Z,12Z-octadecadienoyl)-2-(9Z-octadecenoyl)-sn-glycero-3-phospho],3'-[1-(5Z,8Z,11Z,14Z-eicosatetraenoyl)-2-hexadecanoyl-sn-glycero-3-phospho]-sn-glycerol",
+        r"CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC/C=C\C/C=C\C/C=C\C/C=C\CCCCC)COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCCCCCC/C=C\C/C=C\CCCCC)OC(=O)CCCCCCC/C=C\CCCCCCCC)O",
+    );
+}
+
+#[test]
+fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
+    // `1-O,3-O-dimethyl` (Lexichem): 番号付きの元素ロカントの後に語の倍数
+    same("2-O-benzyl 1-O,3-O-dimethyl propane-1,2,3-tricarboxylate", "COC(=O)CC(CC(=O)OC)C(=O)OCc1ccccc1");
+    same("1-O,2-O-ditert-butyl 4-O-methyl benzene-1,2,4-tricarboxylate", "COC(=O)c1ccc(C(=O)OC(C)(C)C)c(C(=O)OC(C)(C)C)c1");
+    // `octadeca-3,6,9,12,15-pentaenoxy` (括弧の中) = -pentaenyloxy
+    same("(octadeca-3,6,9,12,15-pentaenoxy)methanol", "OCOCCC=CCC=CCC=CCC=CCC=CCC");
+}
