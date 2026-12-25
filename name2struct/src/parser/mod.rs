@@ -1697,7 +1697,7 @@ impl<'a> Parser<'a> {
         // ---- 縮合命名 (CAS の `2-dibenzofuranamine`: 前のロカントは接尾語のもの) ----
         {
             for (prefixes, q) in self.fusion_prefixes(p, end) {
-                for (base, q2) in self.fusion_base(q, end) {
+                for (base, q2) in self.fusion_parents(q, end, prefixes.last().map_or(0, |x| x.parents.len())) {
                     out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, vec![], vec![], None, q2), q2, false));
                 }
             }
@@ -2354,7 +2354,7 @@ impl<'a> Parser<'a> {
                     // benzo[7]annulene, benzo[1,3]dioxole: 記述子なし。'*' は基本成分の最初の
                     // 炭素どうしの周辺結合 (benzo[d][1,3]dioxole)
                     let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![], parent_level: 0 }];
-                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
+                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, parents: vec![], span: p..p2 }], p2));
                 }
                 if self.lx.byte(p2) != Some(b'[') {
                     // dibenzofuran = dibenzo[b,d]furan (記述子の省略は dibenzo だけ)
@@ -2362,19 +2362,25 @@ impl<'a> Parser<'a> {
                     if benzo && m == 1 && self.lx.at(p2, "[") {
                         // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
                         let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![], parent_level: 0 }];
-                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                        out.push((vec![FusionPrefix { comp, mult: m, links, parents: vec![], span: p..p2 }], p2));
                     } else if benzo && m == 2 {
                         let links = vec![
                             FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![], parent_level: 0 },
                             FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![], parent_level: 0 },
                         ];
-                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                        out.push((vec![FusionPrefix { comp, mult: m, links, parents: vec![], span: p..p2 }], p2));
                     }
                     continue;
                 }
                 let Some(close) = self.lx.match_bracket(p2, end) else { continue };
+                if m == 1 {
+                    if let Some(mut links) = parse_parents(self.lx.raw(p2 + 1, close)) {
+                        let parents = links.split_off(1);
+                        out.push((vec![FusionPrefix { comp: comp.clone(), mult: 1, links, parents, span: p..close + 1 }], close + 1));
+                    }
+                }
                 let Some(links) = parse_links(self.lx.raw(p2 + 1, close), m) else { continue };
-                let pre = FusionPrefix { comp, mult: m, links, span: p..close + 1 };
+                let pre = FusionPrefix { comp, mult: m, links, parents: vec![], span: p..close + 1 };
                 // 続く接頭語 (高次の縮合では必ず続く)
                 let higher = pre.links.iter().any(|l| !l.parent_locants.is_empty());
                 if !higher {
@@ -2490,6 +2496,8 @@ impl<'a> Parser<'a> {
             ("naphtho", "naphthalene"),
             ("naphth", "naphthalene"),
             ("anthra", "anthracene"),
+            // 古い CAS の `acenaphtho[1,2-b]quinoxaline`
+            ("acenaphtho", "acenaphthylene"),
             ("phenanthro", "phenanthrene"),
             ("quino", "quinoline"),
             ("isoquino", "isoquinoline"),
@@ -2506,7 +2514,7 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let d = self.lx.raw(p + 1, close);
                 if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
-                    for (form, name) in [("benzofuro", "benzofuran"), ("benzothieno", "benzothiophene"), ("benzothiolo", "benzothiophene"), ("benzopyrano", "benzopyran"), ("benzothiopyrano", "benzothiopyran")] {
+                    for (form, name) in [("benzofuro", "benzofuran"), ("benzothieno", "benzothiophene"), ("benzothiolo", "benzothiophene"), ("benzoselenopheno", "benzoselenophene"), ("benzoselenolo", "benzoselenophene"), ("benzotelluropheno", "benzotellurophene"), ("benzopyrano", "benzopyran"), ("benzothiopyrano", "benzothiopyran")] {
                         let full = format!("{d}-{name}");
                         if self.lx.at(close + 1, form) {
                             if let Some(def) = RINGS.iter().find(|r| r.name == full) {
@@ -2571,6 +2579,43 @@ impl<'a> Parser<'a> {
         out
     }
 
+    /// 基本成分。`extra` が 0 でなければ多重母体の `difuran`, `di[7]annulene`, `bis([1,3]thiazole)`。
+    fn fusion_parents(&self, p: usize, end: usize, extra: usize) -> Vec<(FusionComp, usize)> {
+        if extra == 0 {
+            return self.fusion_base(p, end);
+        }
+        let words: &[&str] = match extra {
+            1 => &["di", "bis"],
+            2 => &["tri", "tris"],
+            3 => &["tetra", "tetrakis"],
+            _ => return vec![],
+        };
+        let mut out = Vec::new();
+        for w in words.iter().filter(|w| self.lx.at(p, w)) {
+            let q = p + w.len();
+            // CAS の `cyclobuta[1,2-a:3,4-a']dicyclopentene`
+            for n in 5..=8 {
+                let form = format!("cyclo{}en", crate::lexicon::stem(n));
+                if self.lx.at(q, &form) {
+                    out.push((FusionComp::Carbo(n), q + form.len()));
+                }
+            }
+            // 括弧のない `bis[1,3]thiazole`, `bisthiazole` (CAS, ACD) も読む
+            out.extend(self.fusion_base(q, end));
+            if self.lx.byte(q) != Some(b'(') {
+                continue;
+            }
+            if let Some(close) = self.lx.match_bracket(q, end) {
+                for (c, q2) in self.fusion_base(q + 1, close) {
+                    if q2 == close || q2 + 1 == close && self.lx.at(q2, "e") {
+                        out.push((c, close + 1));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     fn fusion_base(&self, p: usize, end: usize) -> Vec<(FusionComp, usize)> {
         let mut out = Vec::new();
         // `dibenzo[a,e]cyclodecene` (1993 以前) = dibenzo[a,e][10]annulene
@@ -2619,7 +2664,7 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let d = self.lx.raw(p + 1, close);
                 if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
-                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene")] {
+                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene"), ("benzoselenophen", "benzoselenophene"), ("benzotellurophen", "benzotellurophene")] {
                         let full = format!("{d}-{name}");
                         if self.lx.at(close + 1, form) {
                             if let Some(def) = RINGS.iter().find(|r| r.name == full) {
@@ -2916,6 +2961,32 @@ fn single_atom_parent(k: &ParentKind) -> bool {
     }
 }
 
+/// 多重母体の記述子 `1,2-b:4,5-b'`, `1,2:4,5` (炭素環の母体): 文字のプライムが 0, 1, 2, ... と増える。
+fn parse_parents(inner: &str) -> Option<Vec<FusionLink>> {
+    let parts: Vec<&str> = inner.split(':').collect();
+    if parts.len() < 2 || parts.len() > 4 {
+        return None;
+    }
+    let lettered = inner.contains('-');
+    let mut out = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let (locs, letters) = if lettered { part.rsplit_once('-')? } else { (*part, "a") };
+        let locants: Vec<String> = locs.split(',').map(str::to_string).collect();
+        if locants.len() < 2 || locants.iter().any(|l| !l.starts_with(|c: char| c.is_ascii_digit()) || l.contains('\'')) {
+            return None;
+        }
+        // プライムは文字ごとに付く (`6,5,10-d'e'f'`)。最後だけに付けた `def'` も読む
+        let body: String = letters.chars().filter(|c| *c != '\'').collect();
+        let primes = "'".repeat(k);
+        let each: String = body.chars().map(|c| format!("{c}{primes}")).collect();
+        if lettered && letters != each && letters != format!("{body}{primes}") || body.is_empty() || !body.bytes().all(|c| c.is_ascii_lowercase()) {
+            return None;
+        }
+        out.push(FusionLink { locants, letters: body.chars().collect(), parent_locants: vec![], parent_level: 0 });
+    }
+    Some(out)
+}
+
 /// 縮合記述子の中身 (`2,3-b`, `b,d`, `1,2-a:4,5-a'`) を組に分ける。
 fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
     let mut links = Vec::new();
@@ -2948,18 +3019,20 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
             if locants.iter().any(|l| l.is_empty()) {
                 return None;
             }
+            let parent_level = letters.len() - letters.trim_end_matches('\'').len();
             let letters: Vec<char> = letters.chars().filter(|c| *c != '\'').collect();
             if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                 return None;
             }
-            links.push(FusionLink { locants, letters, parent_locants: vec![], parent_level: 0 });
+            links.push(FusionLink { locants, letters, parent_locants: vec![], parent_level });
         } else {
             for l in part.split(',') {
+                let parent_level = l.len() - l.trim_end_matches('\'').len();
                 let letters: Vec<char> = l.chars().filter(|c| *c != '\'').collect();
                 if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                     return None;
                 }
-                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![], parent_level: 0 });
+                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![], parent_level });
             }
         }
     }
