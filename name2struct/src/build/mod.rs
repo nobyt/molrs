@@ -4002,12 +4002,61 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
 /// [数字のロカントの接頭語, 元素のロカントの接頭語, 続けて書いた担い手] → [元素, 数字, 担い手] (span は並べ替えに合わせる)。
 fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
     let ps = &s.prefixes;
-    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
-    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+    let is_elem = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_uppercase());
+    let is_num = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_digit());
+    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_elem);
+    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_num);
+    let acyl_carrier = |p: &PrefixAst| {
+        is_carrier(p)
+            && matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
+                || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl") || n.ends_with("carbonyl"))))
+    };
+    // `N,4,4-trimethylhexanamido`, `N,3-dimethylthiophene-2-carboxamido` (PubChem): 元素と数字のロカントを
+    // 一つに書いた接頭語は、数字の分 (アシルに入れ子) と元素の分 (外) に分ける
+    for i in 0..ps.len().saturating_sub(1) {
+        let p = &ps[i];
+        let (ne, nn) = (p.locants.iter().filter(|l| is_elem(l)).count(), p.locants.iter().filter(|l| is_num(l)).count());
+        if ne == 0 || nn == 0 || ne + nn != p.locants.len() || p.mult as usize != p.locants.len() || !matches!(p.body, PrefixBody::Subst(_)) {
+            continue;
+        }
+        if !acyl_carrier(&ps[i + 1]) || p.span.end != ps[i + 1].span.start || p.span.end - p.span.start < 2 {
+            continue;
+        }
+        let form = |n: usize| if n == 1 { MultForm::None } else { p.mult_form };
+        let mid = p.span.start + 1;
+        let mut num = p.clone();
+        num.locants = p.locants.iter().filter(|l| is_num(l)).cloned().collect();
+        num.mult = nn as u32;
+        num.mult_form = form(nn);
+        let mut el = p.clone();
+        el.locants = p.locants.iter().filter(|l| is_elem(l)).cloned().collect();
+        el.mult = ne as u32;
+        el.mult_form = form(ne);
+        // 元素の分は、アシルに続けて書いた数字のロカントの接頭語の連なりの前へ (`6-(...)-N,4,4-trimethylhexanamido`)
+        let mut j = i;
+        while j > 0 && numeric(&ps[j - 1]) && matches!(ps[j - 1].body, PrefixBody::Subst(_)) && ps[j - 1].span.end + 1 >= ps[j].span.start {
+            j -= 1;
+        }
+        let floor = if j > 0 { ps[j - 1].span.end + 2 } else { 0 };
+        let mut s2 = s.clone();
+        if j == i {
+            el.span = p.span.start..mid;
+            num.span = mid..p.span.end;
+            s2.prefixes.splice(i..=i, [el, num]);
+        } else {
+            // 前後の接頭語とつながらない位置に置く
+            if ps[j].span.start < floor + 3 {
+                continue;
+            }
+            let at = ps[j].span.start - 3;
+            el.span = at..at + 1;
+            s2.prefixes[i] = num;
+            s2.prefixes.insert(j, el);
+        }
+        return Some(s2);
+    }
     for i in 1..ps.len().saturating_sub(1) {
-        let acyl = matches!(&ps[i + 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
-            || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl"))));
-        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl && is_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
             continue;
         }
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {

@@ -8017,9 +8017,12 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         // 次の `amino` (か `sulfonamido`) まで (括弧の中に入らない)
         let ka = lo[r..].find("amino");
         let ks = lo[r..].find("sulfonamido").filter(|&x| ka.is_none_or(|y| x < y));
-        let (k, tail, acyl_s) = match (ks, ka) {
-            (Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
-            (None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
+        // `N-methylthiophene-2-carboxamido` (PubChem) = N-methyl-N-(thiophene-2-carbonyl)amino
+        let kc = lo[r..].find("-carboxamido").filter(|&x| ka.is_none_or(|y| x < y) && ks.is_none_or(|y| x < y));
+        let (k, tail, acyl_s) = match (kc, ks, ka) {
+            (Some(x), _, _) => (x, "-carboxamido".len(), format!("{}carbonyl", &t[r..r + x + 1])),
+            (None, Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
+            (None, None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
             _ => {
                 i += 1;
                 continue;
@@ -8041,13 +8044,14 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         };
         let plain = !acyl.is_empty()
             && balanced
-            && !acyl_s.contains(|c: char| c.is_ascii_uppercase())
+            // 大文字は指示水素 `1H` だけ (`N-ethyl-1H-indole-3-carboxamido`)
+            && acyl_s.char_indices().all(|(k, c)| !c.is_ascii_uppercase() || c == 'H' && kc.is_some() && k > 0 && acyl_s.as_bytes()[k - 1].is_ascii_digit())
             && acyl.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'[' | b']' | b'\''));
         let ends = ACYL_END.iter().any(|e| acyl.ends_with(e));
         // `phenylacetylamino` (= phenylacetyl) などアシルに付く読みが普通のものは除く
         let aryl_acetyl = matches!(a, "phenyl" | "benzyl" | "cyclohexyl" | "cyclopropyl") && matches!(acyl, "acetyl" | "propanoyl" | "butanoyl");
         let core = acyl.trim_start_matches('-');
-        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) || aryl_acetyl || core.is_empty();
+        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) && kc.is_none() || aryl_acetyl || core.is_empty();
         if !plain || !ends || bare {
             i += 1;
             continue;

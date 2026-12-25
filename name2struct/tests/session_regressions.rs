@@ -1807,3 +1807,12 @@ fn crowded_brackets_are_widened_alone() {
     // 括弧の中の候補の上限で正しい読みが捨てられる深い入れ子: 括弧の中だけを広げて読み直す
     same("2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]acetic acid", "OC(=O)CNC(=O)NCc1cccc(CSc2ncn[nH]2)c1");
 }
+
+#[test]
+fn amido_prefixes_with_n_and_acyl_locants() {
+    // PubChem: N はアミドの N、数字はアシルの位置
+    same("2-(N-methylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1cccs1");
+    same("2-(N,3-dimethylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1sccc1C");
+    same("2-(N,4-dimethylhexanamido)acetic acid", "OC(=O)CN(C)C(=O)CCC(C)CC");
+    same("4-(N-ethyl-1H-indole-3-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC)C(=O)c1c[nH]c2ccccc12");
+}
