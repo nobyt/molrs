@@ -256,6 +256,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = elided_one_yl(n);
     n = ethylene_parent(n);
     n = di_bracket(n);
+    n = double_paren_mult(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
@@ -638,6 +639,48 @@ fn ethylene_parent(n: Normalized) -> Normalized {
         return ethylene_parent(assemble(&n, &pieces));
     }
     n
+}
+
+/// `bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))` (CAS 風): 倍数の後の二重の丸括弧を一重に
+fn double_paren_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("((") {
+        if !["bis", "tris", "kis"].iter().any(|m| lo[..i].ends_with(m)) || i < last {
+            continue;
+        }
+        // 内側の括弧の閉じが外側の閉じの直前
+        let mut depth = 0i32;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 1 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(k) = close else { continue };
+        if b[k] != b')' || b.get(k + 1) != Some(&b')') {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 1));
+        pieces.push(Piece::Src(i + 2..k));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
@@ -6840,7 +6883,7 @@ fn bis_hyphen(n: Normalized) -> Normalized {
     let lo = t.to_ascii_lowercase();
     let mut pieces = vec![];
     let mut last = 0;
-    for w in ["bis-", "tris-", "tetrakis-"] {
+    for w in ["bis-", "tris-", "tetrakis-", "pentakis-", "hexakis-", "heptakis-", "octakis-"] {
         for (i, _) in lo.match_indices(w) {
             let e = i + w.len();
             // 語の頭か、ロカントの後 (`3,5-bis-`)、次は小文字
@@ -8017,9 +8060,12 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         // 次の `amino` (か `sulfonamido`) まで (括弧の中に入らない)
         let ka = lo[r..].find("amino");
         let ks = lo[r..].find("sulfonamido").filter(|&x| ka.is_none_or(|y| x < y));
-        let (k, tail, acyl_s) = match (ks, ka) {
-            (Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
-            (None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
+        // `N-methylthiophene-2-carboxamido` (PubChem) = N-methyl-N-(thiophene-2-carbonyl)amino
+        let kc = lo[r..].find("-carboxamido").filter(|&x| ka.is_none_or(|y| x < y) && ks.is_none_or(|y| x < y));
+        let (k, tail, acyl_s) = match (kc, ks, ka) {
+            (Some(x), _, _) => (x, "-carboxamido".len(), format!("{}carbonyl", &t[r..r + x + 1])),
+            (None, Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
+            (None, None, Some(y)) => (y, "amino".len(), t[r..r + y].to_string()),
             _ => {
                 i += 1;
                 continue;
@@ -8041,13 +8087,14 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         };
         let plain = !acyl.is_empty()
             && balanced
-            && !acyl_s.contains(|c: char| c.is_ascii_uppercase())
+            // 大文字は指示水素 `1H` だけ (`N-ethyl-1H-indole-3-carboxamido`)
+            && acyl_s.char_indices().all(|(k, c)| !c.is_ascii_uppercase() || c == 'H' && kc.is_some() && k > 0 && acyl_s.as_bytes()[k - 1].is_ascii_digit())
             && acyl.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'[' | b']' | b'\''));
         let ends = ACYL_END.iter().any(|e| acyl.ends_with(e));
         // `phenylacetylamino` (= phenylacetyl) などアシルに付く読みが普通のものは除く
         let aryl_acetyl = matches!(a, "phenyl" | "benzyl" | "cyclohexyl" | "cyclopropyl") && matches!(acyl, "acetyl" | "propanoyl" | "butanoyl");
         let core = acyl.trim_start_matches('-');
-        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) || aryl_acetyl || core.is_empty();
+        let bare = BARE.contains(&core) || core.starts_with(|c: char| c.is_ascii_digit()) && kc.is_none() || aryl_acetyl || core.is_empty();
         if !plain || !ends || bare {
             i += 1;
             continue;

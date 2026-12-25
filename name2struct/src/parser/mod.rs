@@ -34,6 +34,8 @@ thread_local! {
     static WIDE: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
     /// 上限で候補を捨てた (正しい読みもその中にあったかもしれない)。
     static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 括弧の中の候補の上限だけを広げて読んでいる最中 ([`wide_inner`])。
+    static WIDE_INNER: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
 }
 
 fn max_alts() -> usize {
@@ -42,7 +44,7 @@ fn max_alts() -> usize {
 
 /// 括弧の中の読みがこれより多ければ順位の高いものだけを残す。
 fn crowded() -> usize {
-    12 * WIDE.with(|c| c.get())
+    12 * WIDE.with(|c| c.get()) * WIDE_INNER.with(|c| c.get())
 }
 
 fn cut() {
@@ -51,9 +53,26 @@ fn cut() {
 
 /// `f` で候補を捨てたかどうかも返す。
 pub(crate) fn watch_cut<T>(f: impl FnOnce() -> T) -> (T, bool) {
-    CUT.with(|c| c.set(false));
+    // 入れ子の呼び出し (`parse` の中の `parse`) でも外側の印を消さない
+    let outer = CUT.with(|c| c.replace(false));
     let r = f();
-    (r, CUT.with(|c| c.get()))
+    let cut = CUT.with(|c| c.get());
+    CUT.with(|c| c.set(outer || cut));
+    (r, cut)
+}
+
+/// 括弧の中の候補の上限だけを広げて読む。[`wide`] は語全体の候補も増えるので、組み立ての試行の上限に
+/// かかって正しい読みに届かないことがある (`2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]...`)。
+pub(crate) fn wide_inner<T>(times: usize, f: impl FnOnce() -> T) -> T {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WIDE_INNER.with(|c| c.set(1));
+        }
+    }
+    WIDE_INNER.with(|c| c.set(times));
+    let _restore = Restore;
+    f()
 }
 
 /// 候補の上限を広げて読む。深い入れ子の長い名前では、ふだんの上限で正しい読みが捨てられることがある。
@@ -1037,7 +1056,9 @@ impl<'a> Parser<'a> {
                             continue;
                         }
                         for sub in self.subst(p2, e) {
-                            if !sub.is_substituent() || sub.prefixes.is_empty() {
+                            // PubChem (Lexichem) `N,N,4-tris-phenylaniline`, `2,3,4,5,6-pentakis-phenylphenyl`: ロカントが
+                            // 揃っていれば単純な基でもよい
+                            if !sub.is_substituent() || sub.prefixes.is_empty() && locs.len() != m as usize {
                                 continue;
                             }
                             out.push((
