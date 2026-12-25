@@ -462,10 +462,10 @@ impl Frag {
             return Ok(());
         }
         let mut cands: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].hcand).collect();
-        // 同じ優先度なら最小のロカント (`pyrazolo[3,4-b]pyridine` は 1H。原子の順ではない)
-        // (指示水素・付加水素が書かれていれば、その残りの水素は原子の順のまま)
-        let written_h = self.atoms.iter().any(|x| x.mancude && x.sat);
-        cands.sort_by_key(|&a| (self.atoms[a].hpref, if self.atoms[a].scope == 0 && !written_h { super::label_key(&self.atoms[a].label) } else { super::label_key("") }, a));
+        // 同じ優先度なら最小のロカント (`pyrazolo[3,4-b]pyridine` は 1H。原子の順ではない)。
+        // 付加水素が書かれていて残りの水素を補うときも最小のロカント (`imidazo[4,5-d]pyridazin-2(1H)-one` は
+        // 1,3-ジヒドロ。OPSIN と同じ)
+        cands.sort_by_key(|&a| (self.atoms[a].hpref, if self.atoms[a].scope == 0 { super::label_key(&self.atoms[a].label) } else { super::label_key("") }, a));
         if self.try_drop(&want, &cands) {
             return Ok(());
         }
