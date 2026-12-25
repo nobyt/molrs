@@ -2166,3 +2166,48 @@ fn phosphonic_diamides_and_phosphinic_amides() {
     same("ethyl N,P-dimethylphosphonamidate", "CCOP(C)(=O)NC");
     same("N,N-bis(2-chloroethyl)phosphorodiamidic acid", "ClCCN(CCCl)P(N)(=O)O");
 }
+
+#[test]
+fn cas_multiplicative_ammonium_with_open_bis() {
+    same("Ammonium, tetramethylenebis(triethyl-, dibromide", "CC[N+](CC)(CC)CCCC[N+](CC)(CC)CC.[Br-].[Br-]");
+    same("Ammonium, oxalylbis(iminoethylene)bis(trimethyl-, diiodide", "C[N+](C)(C)CCNC(=O)C(=O)NCC[N+](C)(C)C.[I-].[I-]");
+    same("Ammonium, 4,4'-biphenylylenebis(triethyl-, diiodide", "CC[N+](CC)(CC)c1ccc(-c2ccc([N+](CC)(CC)CC)cc2)cc1.[I-].[I-]");
+    same("Ammonium, tetramethylenebis(1-methyl-3-(2,2,6-trimethylcyclohexyl)propyl)bis(dimethyl-, dichloride", "CC1CCCC(C)(C)C1CCC(C)[N+](C)(C)CCCC[N+](C)(C)C(C)CCC1C(C)CCCC1(C)C.[Cl-].[Cl-]");
+    same("biphenylene", "c1ccc2c(c1)-c1ccccc1-2");
+}
+
+#[test]
+fn guanidino_locants_and_ring_onio_prefixes() {
+    same("3-(3-nitroguanidino)propan-1-amine", "NCCCNC(=N)N[N+](=O)[O-]");
+    same("N'-nitroguanidinoacetic acid", "OC(=O)CNC(=N)N[N+](=O)[O-]");
+    same("3-(1-pyridinio)propane-1-sulfonate", "[O-]S(=O)(=O)CCC[n+]1ccccc1");
+    same("(1-methyl-2-pyridinio)acetate", "C[n+]1ccccc1CC(=O)[O-]");
+    same("(4-methylmorpholinio)acetate", "C[N+]1(CC(=O)[O-])CCOCC1");
+    same("2-Methoxypropyl 3-pyridiniopropyl phosphate", "COC(C)COP(=O)([O-])OCCC[n+]1ccccc1");
+}
+
+#[test]
+fn cas_onium_with_ester_modifier_on_its_carboxy() {
+    same("Ammonium, (2-carboxyethyl)trimethyl-, iodide, ethyl ester", "CCOC(=O)CC[N+](C)(C)C.[I-]");
+    same("Ammonium, carboxymethyltrimethyl-, chloride, ethyl ester", "CCOC(=O)C[N+](C)(C)C.[Cl-]");
+    same("Piperidinium, 1-(carboxymethyl)-1-methyl-, chloride, decyl ester", "CCCCCCCCCCOC(=O)C[N+]1(C)CCCCC1.[Cl-]");
+    same("Ammonium, hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester", "CCCCCCCCCCOC(=O)C[N+](C)(C)CCCCCC[N+](C)(C)CC(=O)OCCCCCCCCCC.[Cl-].[Cl-]");
+}
+
+#[test]
+fn cas_onium_hydroxy_acyl_ester_and_methylsulfate() {
+    same("tetramethylammonium methylsulfate", "C[N+](C)(C)C.COS(=O)(=O)[O-]");
+    same("Quinolinium, 8-hydroxy-1-methyl-, methylsulfate, butylcarbamate", "CCCCNC(=O)Oc1cccc2ccc[n+](C)c12.COS(=O)(=O)[O-]");
+    same("Ammonium, (m-hydroxyphenyl)trimethyl-, methylsulfate, ethylcarbamate", "CCNC(=O)Oc1cccc([N+](C)(C)C)c1.COS(=O)(=O)[O-]");
+    same("Ammonium, (2-hydroxyethyl)trimethyl-, chloride, acetate", "CC(=O)OCC[N+](C)(C)C.[Cl-]");
+    same("Ammonium, (2-hydroxyethyl)trimethyl-, acetate", "C[N+](C)(C)CCO.CC(=O)[O-]");
+}
+
+#[test]
+fn cas_listed_ring_prefixes_and_phenol_dialkylcarbamates() {
+    same("Ammonium, ((5-hydroxy-2-methyl)phenyl)trimethyl-, chloride, methylcarbamate", "CNC(=O)Oc1ccc(C)c([N+](C)(C)C)c1.[Cl-]");
+    same("Ammonium, ((4-hydroxy-2-butyl)phenyl)trimethyl-, iodide, methylcarbamate", "CCCCc1cc(OC(=O)NC)ccc1[N+](C)(C)C.[I-]");
+    same("4-((2-hydroxy-2-propyl)phenyl)butan-1-ol", "CC(C)(O)c1ccccc1CCCCO");
+    same("Phenol, o-tert-butyl-, diethylcarbamate", "CCN(CC)C(=O)Oc1ccccc1C(C)(C)C");
+    same("Phenol, 2-methyl-, diacetate", "Cc1ccccc1O.CC(=O)O.CC(=O)O");
+}

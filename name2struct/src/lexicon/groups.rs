@@ -405,7 +405,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["hydrazino"], "NN", Some("N N'"), sets::OLD, Spelling),
     g(&["ureido"], "NC(=O)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["thioureido"], "NC(=S)N", Some("N - - N'"), OLD_GIN, Retained),
-    g(&["guanidino"], "NC(=N)N", None, OLD_GIN, Retained),
+    // CAS: 付いた N が 1、=N が 2、末端の N が 3 (`3-nitroguanidino`, `2,3-dicyclohexylguanidino`)
+    g(&["guanidino"], "NC(=N)N", Some("1|N - 2|N'' 3|N'"), OLD_GIN, Retained),
     g(&["carbamimidamido"], "NC(=N)N", None, sets::MODERN, Spelling),
     g(&["oxido"], "[O-]", None, ALL, Plain),
     g(&["sulfido"], "[S-]", None, ALL, Plain),
