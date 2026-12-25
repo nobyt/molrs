@@ -58,7 +58,8 @@ pub fn wrap(t: &str) -> String {
                 let desc = !inner.chars().any(|c| c.is_ascii_alphabetic() && !matches!(c, 'a'..='z'))
                     && !inner.split(|c: char| !c.is_ascii_alphabetic()).any(|w| w.len() > 1);
                 // 立体記述子 (`(2R)`, `(E)`) は 1 段に数える (`[(1R)-1-phenylethyl]`)
-                let count = !desc;
+                // 擬不斉の `(1r,4r)` も
+                let count = !desc || c == b'(' && inner.split(',').all(|w| w.ends_with(['r', 's']) && w[..w.len() - 1].bytes().all(|c| c.is_ascii_digit()));
                 stack.push(count);
                 if count {
                     depth += 1;
@@ -143,12 +144,33 @@ pub fn glue(a: &mut String, b: &str) {
 /// 語幹に接尾語を付ける。母音で始まる接尾語の前では語幹の終わりの e を落とす。
 pub fn attach(stem: &str, locs: &str, word: &str) -> String {
     // 倍数詞 `octa` の前では落とさない (`cyclooctane-1,2,3,4,5,6,7,8-octol`)
-    let s = if stem.ends_with('e') && word.starts_with(['a', 'e', 'i', 'o', 'y']) && !word.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
+    // 同位体の記述子の後ろの文字を見る (`ethan(18O)amide`)
+    let sound = match word.strip_prefix('(').and_then(|w| w.split_once(')')) {
+        Some((i, w)) if i.starts_with(|c: char| c.is_ascii_digit()) => w,
+        _ => word,
+    };
+    let s = if stem.ends_with('e') && sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
     if locs.is_empty() {
         format!("{s}{word}")
     } else {
         format!("{s}-{locs}-{word}")
     }
+}
+
+/// 同位体の記述子 `(13C,18O2)`。`n`: 同じ基の数。なければ空。
+pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
+    let mut by: Vec<(&(String, u16), usize)> = Vec::new();
+    for x in v {
+        match by.last_mut() {
+            Some(l) if l.0 == x => l.1 += n,
+            _ => by.push((x, n)),
+        }
+    }
+    if by.is_empty() {
+        return String::new();
+    }
+    let t: Vec<String> = by.iter().map(|((el, m), k)| format!("{m}{el}{}", if *k > 1 { k.to_string() } else { String::new() })).collect();
+    format!("({})", t.join(","))
 }
 
 /// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。
@@ -199,9 +221,25 @@ impl Prefixes {
         Prefixes { items }
     }
 
-    /// 引用順のロカント (最後の比較用)。
-    pub fn cited(&self) -> Vec<Loc> {
-        self.items.iter().flat_map(|x| x.1.iter()).filter_map(|a| if let At::Loc(l) = a { Some(l.clone()) } else { None }).collect()
+    /// 引用順のロカント (比較用)。文字のロカント (`N1`) は数字より小さい (P-14.3.5)。
+    fn cited(&self) -> Vec<Loc> {
+        let f = |a: &At| match a {
+            At::None => None,
+            At::Loc(l) => Some(Loc { n: l.n + 100_000, ..l.clone() }),
+            At::Tag(t) => {
+                let num: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+                Some(Loc { n: num.parse().unwrap_or(0), s: t.chars().filter(|c| c.is_ascii_alphabetic()).collect(), primes: t.matches('\'').count() as u8 })
+            }
+        };
+        self.items.iter().flat_map(|x| x.1.iter()).filter_map(f).collect()
+    }
+
+    /// 番号の付け方を選ぶ鍵: ロカントの組が小さく、先に引用する基のロカントが小さい。
+    pub fn low(&self) -> (Vec<Loc>, Vec<Loc>) {
+        let c = self.cited();
+        let mut s = c.clone();
+        s.sort();
+        (s, c)
     }
 
     pub fn text(&self, omit: bool) -> String {
@@ -220,10 +258,12 @@ impl Prefixes {
             let chainy = n > 1 && (s.text.ends_with("asulfanyl") || s.text == "disulfanyl" || s.text == "trisulfanyl" || matches!(s.text.as_str(), "sulfanyl" | "selanyl" | "tellanyl" | "phosphanyl" | "arsanyl" | "stibanyl" | "boranyl" | "silanyl" | "sulfanylidene" | "selanylidene" | "tellanylidene" | "phosphanylidene" | "silanylidene" | "boranylidene"));
             // `tridecyl` は炭素 13 個、`tetradecyl` は 14 個の基なので `tris(decyl)` (P-16.3.4)
             let chainy = chainy || n > 2 && s.text.starts_with("dec");
+            // `bis[(18F)fluoro]`
+            let chainy = chainy || n > 1 && s.text.starts_with('(');
             let body = if s.simple && !chainy { format!("{}{}", di(n), s.text) } else { format!("{}{}", bis(n), wrap(&s.text)) };
             if locs.is_empty() {
                 // ロカントなしの 2 つ目以降の単純な基は括弧に入れる (`ethyl(methyl)amino`)
-                if s.simple && !out.is_empty() {
+                if s.simple && !chainy && !out.is_empty() {
                     out.push_str(&wrap(&body));
                 } else {
                     out.push_str(&body);

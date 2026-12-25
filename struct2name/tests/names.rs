@@ -66,7 +66,7 @@ fn names() {
         ("COP(=O)([O-])[O-].[Na+]", "sodium(1+); methyl phosphate"),
         ("C1CC[CH-]CC1.[Li+]", "lithium(1+) cyclohexanide"),
         ("CC1(OC(=O)[14CH2]C(=O)O1)C", "2,2-dimethyl(5-14C)-1,3-dioxane-4,6-dione"),
-        ("c1ccccc1[15NH]c1ccccc1", "[phenyl(15N)amino]benzene"),
+        ("c1ccccc1[15NH]c1ccccc1", "N-phenylbenzen(15N)amine"),
         // 多価ラジカル
         ("[CH]1[CH][CH][CH][C]1C.[Fe]", "1-methylcyclopentane-1,2,3,4,5-pentayl; iron"),
         ("C[CH][CH][C]([CH2])C1=CC=C(C=C1)OC", "2-(4-methoxyphenyl)pentane-1,2,3,4-tetrayl"),
@@ -83,6 +83,7 @@ fn names() {
         ("O=S(=O)=O", "sulfur trioxide"),
         ("[2H][2H]", "deuterium"),
         ("[2HH]", "deuterium hydride"),
+        ("[NH]", "azanylidene"),
         ("[Cl-].Cl[Zn-](Cl)Cl.[Zn+2]", "zinc(2+) chloride trichlorozinc(1-)"),
         // 同位体・塩
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
@@ -93,6 +94,8 @@ fn names() {
         ("O=[U+2]=O", "dioxouranium(2+)"),
         ("FN(F)F", "trifluoroazane"),
         ("N=O", "azanone"),
+        ("C[Si]#CC", "ethylidyne(methyl)silane"),
+        ("O=C1NCCC[CH-][N-]1", "1,3-diazepane-1,7-diid-2-one"),
         ("CSSCCSSC", "1,2-bis(methyldisulfanyl)ethane"),
     ];
     let bad: Vec<String> = cases
@@ -120,7 +123,7 @@ fn stereo_dependent_centres() {
         ("CN1[C@@H]2CC[C@H]1C[C@@H](O)C2", "(1R,3r,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
         ("CN1[C@@H]2CC[C@H]1C[C@H](O)C2", "(1R,3s,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
         ("C[C@@H](O)[C@H](Cl)[C@H](C)O", "(2R,3r,4S)-3-chloropentane-2,4-diol"),
-        ("O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O", "(1R,2S,3s,4R,5S,6r)-cyclohexane-1,2,3,4,5,6-hexol"),
+        ("O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O", "(1R,2r,3S,4R,5s,6S)-cyclohexane-1,2,3,4,5,6-hexol"),
         // 等価な枝が 3 本ある橋頭の `@` は立体ではない
         ("CC(=O)N[C@]12C[C@](C)(C1)C2", "N-(3-methylbicyclo[1.1.1]pentan-1-yl)acetamide"),
     ]);
@@ -181,4 +184,69 @@ fn errors() {
     assert!(matches!(verify("propan-1-ol", "CC(C)O"), Err(NameError::NotVerified { .. })));
     // 互変異性体は別の構造として扱う
     assert!(verify("pyridin-2-ol", "O=c1cccc[nH]1").is_err());
+}
+
+/// 同位体の記述子は、それを含む部分のすぐ前 (P-82)。
+#[test]
+fn isotopes() {
+    check(&[
+        ("CC(=[18O])N", "ethan(18O)amide"),
+        ("c1ccccc1[18OH]", "benzen(18O)ol"),
+        ("[18O]=C(O)c1ccc(cc1)C(=[18O])O", "benzene-1,4-(18O2)dicarboxylic acid"),
+        ("[18O]=C(O)c1ccc(cc1)C(=O)O", "4-carboxybenzene-1-(18O)carboxylic acid"),
+        ("Nc1c[13cH]cc[14cH]1", "(5-13C,2-14C)aniline"),
+        ("CC[18O]C", "(18O)methoxyethane"),
+        ("NC(=[18O])NCC", "N-ethyl(18O)urea"),
+        ("O=[N+]([18O-])c1ccccc1", "(18O)nitrobenzene"),
+        ("N#[13C]CCO", "3-hydroxy(1-13C)propanenitrile"),
+        ("CS(=O)(=[18O])NC", "N-methylmethane(18O)sulfonamide"),
+        ("CCOC(=[18O])NC", "ethyl N-methyl(18O)carbamate"),
+        ("OCC1CC1[18OH]", "2-(hydroxymethyl)cyclopropan-1-(18O)ol"),
+        ("CN[15NH]c1ccccc1C(=O)O", "2-[2-methyl(1-15N)hydrazin-1-yl]benzoic acid"),
+        ("OC(=O)c1ccccc1N=[15N]C", "2-[methyl(2-15N)diazenyl]benzoic acid"),
+        ("Cc1nnc2n1[13cH]ccc2", "3-methyl(5-13C)[1,2,4]triazolo[4,3-a]pyridine"),
+        ("FC([18F])([18F])c1ccccc1", "{fluorobis[(18F)fluoro]methyl}benzene"),
+        ("CC(C)(C)[18O]Cc1ccccc1", "{[tert-butyl(18O)oxy]methyl}benzene"),
+    ]);
+}
+
+#[test]
+fn hetero_atom_stereo() {
+    check(&[
+        ("C/[N+]([O-])=N/c1ccccc1", "{[(Z)-methyl(oxido)azaniumylidene]amino}benzene"),
+        ("C/[N+](CC)=N/c1ccccc1", "(Z)-ethyl(methyl)(phenylimino)azanium"),
+        ("O=[S@]([C@@H]1CCCC[C@H]1F)[C@@H]1CCCC[C@@H]1F", "(1R,2R)-1-fluoro-2-{(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl}cyclohexane"),
+    ]);
+}
+
+/// λ と `azonia` のロカントは、名前と番号付けで食い違わない。
+#[test]
+fn lambda_and_cation_locants() {
+    check(&[
+        ("COP1NP(=C=C)(N(P(N1F)F)C=C)C=C", "1,2-diethenyl-2-ethenylidene-5,6-difluoro-4-methoxy-1,3,5,2lambda5,4,6-triazatriphosphinane"),
+        ("CCCCCC1=CC(=[N+]=N1)C", "5-methyl-3-pentyl-2-aza-1-azoniacyclopenta-1,1(5),3-triene"),
+    ]);
+}
+
+/// 橋のかかった環では、芳香族の判定が書き方で変わっても照合できる。
+#[test]
+fn bridged_aromatics() {
+    check(&[("C1CC2=C3C1C(=C3)C=C2", "tricyclo[4.3.0.0^{3,9}]nona-1(6),2,4-triene")]);
+}
+
+/// 名前は SMILES の書き方によらない。
+#[test]
+fn atom_order() {
+    let cases: &[(&str, &[&str])] = &[
+        ("N-ethyl-N'-methylguanidine", &["CCNC(=N)NC", "CNC(NCC)=N", "N=C(NC)NCC"]),
+        ("1-(2-methylphenyl)-2-phenylhydrazine", &["Cc1ccccc1NNc1ccccc1", "c1ccc(cc1)NNc1c(C)cccc1"]),
+        ("2-methylbicyclo[2.2.1]hept-2-ene", &["CC1=CC2CCC1C2", "C1C2CCC1C(C)=C2", "C1(C)=CC2CC1CC2"]),
+        ("(1R,2r,3S,4R,5s,6S)-cyclohexane-1,2,3,4,5,6-hexol", &["O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O"]),
+        ("(3R)-3-methyl-2-oxido-1,2-oxaborinane", &["C[C@@H]1CCCOB1[O-]", "[O-]B1OCCC[C@H]1C"]),
+    ];
+    for (want, smiles) in cases {
+        for s in *smiles {
+            assert_eq!(smiles_to_iupac(s).as_deref(), Ok(*want), "{s}");
+        }
+    }
 }

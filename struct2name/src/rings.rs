@@ -174,8 +174,20 @@ pub fn cycle_numberings(cyc: &[usize]) -> Vec<Vec<usize>> {
     v
 }
 
-/// ヘテロ原子のロカントの良さ: (全ヘテロ, 元素の優先順の並び)。
-pub fn hetero_key(m: &Mol, num: &Num) -> (Vec<Loc>, Vec<(usize, Loc)>) {
+/// λ と陽イオンの位置の良さ。結合数の大きい原子ほど低く (P-31.1.4.2.4)、次に陽イオンが低く。
+/// 名前にこれを書くので、値の違う番号付けは同じ名前にまとめられない。
+type StateKey = (Vec<(std::cmp::Reverse<i32>, Loc)>, Vec<Loc>);
+
+fn state_key(m: &Mol, num: &Num) -> StateKey {
+    let mut lam: Vec<_> = num.iter().filter_map(|(&a, l)| ring_lambda(m, a).filter(|_| !m.is_c(a)).map(|n| (std::cmp::Reverse(n), l.clone()))).collect();
+    let mut on: Vec<Loc> = num.iter().filter(|x| !m.is_c(*x.0) && is_onia(m, *x.0)).map(|x| x.1.clone()).collect();
+    lam.sort();
+    on.sort();
+    (lam, on)
+}
+
+/// ヘテロ原子のロカントの良さ: (全ヘテロ, 元素の優先順の並び, λ と陽イオン)。
+pub fn hetero_key(m: &Mol, num: &Num) -> (Vec<Loc>, Vec<(usize, Loc)>, StateKey) {
     let mut all: Vec<Loc> = Vec::new();
     let mut by: Vec<(usize, Loc)> = Vec::new();
     for (&a, l) in num {
@@ -186,7 +198,7 @@ pub fn hetero_key(m: &Mol, num: &Num) -> (Vec<Loc>, Vec<(usize, Loc)>) {
     }
     all.sort();
     by.sort();
-    (all, by)
+    (all, by, state_key(m, num))
 }
 
 /// 骨格置換の接頭部 (`1,4-dioxa-8-aza`)。
@@ -380,7 +392,11 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
     let caps = atoms.iter().filter(|&&a| capable(m, a)).count();
     let triple = block_bonds(m, atoms).iter().any(|&(a, b)| m.order(a, b) == 3);
     let cumul = atoms.iter().any(|&a| m.adj[a].iter().filter(|x| x.1 == 2 && set.contains(&x.0)).count() > 1);
-    let best = best_cycle(m, &cyc);
+    let mut best = best_cycle(m, &cyc);
+    // λ は名前に書くので、その位置が最もよい番号付けだけを残す
+    if let Some(k) = best.iter().map(|v| state_key(m, &to_num(v)).0).min() {
+        best.retain(|v| state_key(m, &to_num(v)).0 == k);
+    }
     let nums: Vec<Num> = best.iter().map(|v| to_num(v)).collect();
     let mut out = Vec::new();
     if atoms.iter().all(|&a| m.is_c(a)) {
@@ -399,6 +415,11 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
                 out.push(RingName::single(atoms.to_vec(), x.text(), Style::Mancude, nums.clone()));
             }
         }
+    }
+    // `azonia` の位置も名前に書く
+    let mut nums = nums;
+    if let Some(k) = nums.iter().map(|n| state_key(m, n)).min() {
+        nums.retain(|n| state_key(m, n) == k);
     }
     if let Some(p) = replacement_prefix(m, &nums[0]) {
         out.push(RingName::single(atoms.to_vec(), format!("{p}cyclo{}", name2struct::lexicon::stem(atoms.len() as u32)), Style::Ene, nums));

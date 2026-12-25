@@ -73,6 +73,8 @@ struct Reference {
     /// 印を付けるが、CIP の記述子がないので名前には書けない
     bare: Option<String>,
     flat: String,
+    /// 重原子の同位体があるとき、それを除いた `flat`
+    cold: Option<String>,
 }
 
 fn strip_stereo(smiles: &str) -> String {
@@ -112,6 +114,38 @@ fn flat(smiles: &str) -> Option<String> {
     Some(parts.join("."))
 }
 
+/// 橋のかかった環では芳香族の判定が SMILES の書き方で変わることがあるので、正準形を何度か
+/// 読み直し、行き着いた形 (2 つの形を行き来することもある) のうち辞書順で最初のものを返す。
+fn settle(s: String) -> String {
+    let mut seen = vec![s];
+    for _ in 0..6 {
+        let Some(t) = flat(&seen[seen.len() - 1]) else { break };
+        if let Some(k) = seen.iter().position(|x| *x == t) {
+            return seen.drain(k..).min().unwrap();
+        }
+        seen.push(t);
+    }
+    seen.pop().unwrap()
+}
+
+/// 重原子の同位体を除いた `flat` (同位体がなければ None)。
+fn cold(smiles: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut any = false;
+    let mut rest = smiles;
+    while let Some(k) = rest.find('[') {
+        let body = &rest[k + 1..];
+        let el = body.trim_start_matches(|c: char| c.is_ascii_digit());
+        out.push_str(&rest[..=k]);
+        // 重水素・三重水素は水素の数に響くので残す
+        let heavy = !el.starts_with('H') || el.starts_with("He") || el.starts_with("Hg") || el.starts_with("Ho") || el.starts_with("Hf");
+        any |= heavy && el.len() < body.len();
+        rest = if heavy { el } else { body };
+    }
+    out.push_str(rest);
+    if any { flat(&out) } else { None }
+}
+
 fn no_stereo(i: &str) -> String {
     i.split('/').filter(|l| !matches!(l.chars().next(), Some('t' | 'm' | 's' | 'b'))).collect::<Vec<_>>().join("/")
 }
@@ -119,7 +153,7 @@ fn no_stereo(i: &str) -> String {
 impl Reference {
     fn new(smiles: &str, g: &MoleculeGraph) -> Result<Reference, NameError> {
         let inchi = molrs::inchi::to_inchi(g).map_err(|e| NameError::Unsupported(format!("InChI: {e}")))?;
-        Ok(Reference { inchi, bare: None, flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
+        Ok(Reference { inchi, bare: None, cold: cold(smiles), flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
     }
 
     /// 立体中心でない橋頭 (`idle`) の印を外した形でも照合できるようにする。
@@ -136,7 +170,12 @@ impl Reference {
         let r = name2struct::parse(name).map_err(|e| bad(e.to_string()))?;
         let s = r.to_smiles().map_err(|e| bad(e.to_string()))?;
         let i = molrs::inchi::inchi_of(&s).map_err(|e| bad(e.to_string()))?;
-        if no_stereo(&i) != no_stereo(&self.inchi) || flat(&s).as_deref() != Some(&self.flat) {
+        // 動く水素を挟んだ標識 (`C(=[18O])O` と `C(=O)[18OH]`) は同じ物質で、名前でも区別しない
+        let same = || {
+            let f = flat(&s);
+            f.as_deref() == Some(&self.flat) || self.cold.is_some() && cold(&s) == self.cold || f.is_some_and(|f| settle(f) == settle(self.flat.clone()))
+        };
+        if no_stereo(&i) != no_stereo(&self.inchi) || !same() {
             return Err(Mismatch::Constitution);
         }
         if i != self.inchi && self.bare.as_ref() != Some(&i) {
@@ -158,6 +197,9 @@ pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
 fn halogen_oxides(smiles: &str) -> String {
     let mut s = smiles.to_string();
     for x in ["Cl", "Br", "I"] {
+        // RDKit の正準 SMILES は酸も電荷を分けて書く (`[O-][I+2]([O-])O`)
+        s = s.replace(&format!("[O-][{x}+3]([O-])([O-])O"), &format!("O={x}(=O)(=O)O"));
+        s = s.replace(&format!("[O-][{x}+2]([O-])"), &format!("O={x}(=O)")).replace(&format!("[{x}+2]([O-])[O-]"), &format!("{x}(=O)=O"));
         s = s.replace(&format!("[{x}+3]([O-])([O-])[O-]"), &format!("{x}(=O)(=O)=O"));
     }
     s

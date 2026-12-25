@@ -91,7 +91,9 @@ impl Namer<'_> {
     /// 原子 `c` を中心とする官能母体の (順位, 名前)。
     pub fn functional(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        if m.in_ring(c) || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() {
+        // 炭酸・ヒドラジンの型だけは同位体を母体の前に書く (`N-ethyl(18O)urea`)
+        let labelled = m.atoms[c].iso.is_some() || m.adj[c].iter().any(|x| !m.is_c(x.0) && m.atoms[x.0].iso.is_some());
+        if m.in_ring(c) || m.atoms[c].q != 0 || labelled && !matches!(m.el(c), "C" | "N") {
             return Ok(None);
         }
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
@@ -152,11 +154,27 @@ impl Namer<'_> {
             }
         };
         let num = |n: usize| At::Loc(Loc::num(n));
-        let mk = |p: Vec<(At, Sub)>, base: &str| format!("{ez}{}{base}", Prefixes::new(p).text(false));
+        // 母体に含まれる原子の同位体
+        let mut inner = vec![c, k.x];
+        for x in [&a, &b] {
+            match x {
+                Arm::N(n) => inner.push(*n),
+                Arm::Hyd(n, o) => inner.extend([*n, *o]),
+                _ => {}
+            }
+        }
+        let iso = crate::text::nuclides(&m.nuclides(inner.into_iter()), 1);
+        if m.adj[c].iter().any(|x| m.atoms[x.0].iso.is_some() && matches!(self.arm(c, x.0), Arm::Or(..) | Arm::Sr(..) | Arm::Hal(_) | Arm::Oh | Arm::Sh | Arm::Om | Arm::Sm) && x.0 != k.x) {
+            return Ok(None);
+        }
+        // `hydrazine-1-` で始まる母体では、その後ろに書く
+        let mk_dash = |p: String, base: &str| match base.strip_prefix("hydrazine-1-") {
+            Some(b) if !iso.is_empty() => format!("{p}hydrazine-1-{iso}{b}"),
+            _ => format!("{p}{base}"),
+        };
+        let mk = |p: Vec<(At, Sub)>, base: &str| format!("{ez}{}{}{base}", Prefixes::new(p).text(false), if base.is_empty() { "" } else { &iso });
         Ok(match (&a, &b) {
             (Arm::N(p), Arm::N(q)) => {
-                let mut l = vec![(*p, c, tag("N")), (*q, c, tag("N'"))];
-                imine(&mut l, "N''");
                 let base = match xe.as_str() {
                     "O" => "urea",
                     "S" => "thiourea",
@@ -164,7 +182,18 @@ impl Namer<'_> {
                     "N" => "guanidine",
                     _ => return Ok(None),
                 };
-                Some((rank::AMIDE + 3, mk(self.tagged(&l)?, base)))
+                // どちらを N にするか: ロカントが小さく、先に引用する基が小さいほう
+                let mut best = None;
+                for (p, q) in [(*p, *q), (*q, *p)] {
+                    let mut l = vec![(p, c, tag("N")), (q, c, tag("N'"))];
+                    imine(&mut l, "N''");
+                    let v = self.tagged(&l)?;
+                    let k = (Prefixes::new(v.clone()).low(), mk(v, base));
+                    if best.as_ref().is_none_or(|b| k < *b) {
+                        best = Some(k);
+                    }
+                }
+                best.map(|b| (rank::AMIDE + 3, b.1))
             }
             (Arm::Hyd(p, n2), Arm::N(q)) => {
                 let mut l = vec![(*p, c, num(1)), (*n2, *p, num(2)), (*q, c, tag("N"))];
@@ -216,7 +245,7 @@ impl Namer<'_> {
                     format!("carbam{}", if mid == "imid" || mid == "imidothio" { mid } else { mid })
                 };
                 let p = mk(self.tagged(&l)?, "");
-                let j = |b: &str| if hyd { mk_dash(p.clone(), b) } else { format!("{p}{b}") };
+                let j = |b: &str| if hyd { mk_dash(p.clone(), b) } else { format!("{p}{iso}{b}") };
                 match &b {
                     Arm::Oh if mid.is_empty() => Some((rank::ACID + 6, j(&format!("{root}ic acid")))),
                     Arm::Sh if mid == "odithio" => Some((rank::ACID + 6, j(&format!("{root}ic acid")))),
@@ -243,7 +272,7 @@ impl Namer<'_> {
                     ("S", false) => ("othio", "O"),
                     _ => ("odithio", ""),
                 };
-                Some((rank::ESTER + 5, format!("{} carbono{hal}{mid}ate", self.words(&[(*o, *r, t)], 0)?)))
+                Some((rank::ESTER + 5, format!("{} {iso}carbono{hal}{mid}ate", self.words(&[(*o, *r, t)], 0)?)))
             }
             (Arm::Or(..) | Arm::Oh | Arm::Om | Arm::Sr(..) | Arm::Sh | Arm::Sm, Arm::Or(..) | Arm::Oh | Arm::Om | Arm::Sr(..) | Arm::Sh | Arm::Sm) if xe != "N" => {
                 let (mut rs, mut h, mut neg, mut nsulf) = (vec![], 0, 0, usize::from(xe == "S"));
@@ -276,7 +305,7 @@ impl Namer<'_> {
                     return Ok(Some((rank::ACID + 7, match (h, neg) { (2, _) => "carbonic acid".into(), (1, 1) => "hydrogen carbonate".into(), _ => "carbonate".into() })));
                 }
                 let r = if neg > 0 { rank::ANION_ACID + 4 } else if h > 0 { rank::ACID + 7 } else { rank::ESTER + 3 };
-                Some((r, format!("{} {base}", self.words(&rs, h)?)))
+                Some((r, format!("{} {iso}{base}", self.words(&rs, h)?)))
             }
             _ => None,
         })
@@ -431,6 +460,18 @@ impl Namer<'_> {
         Ok(Some((rank::ACID + 15, format!("{}boronic acid", self.sub(r[0], c, 1, None)?.enc()))))
     }
 
+    /// 番号 1, 2 の窒素の同位体 (`(1-15N)hydrazine`)。
+    pub fn numbered(&self, n: [usize; 2]) -> String {
+        let i = n.map(|a| self.m.atoms[a].iso);
+        match i {
+            [None, None] => String::new(),
+            [Some(x), None] => format!("(1-{x}N)"),
+            [None, Some(x)] => format!("(2-{x}N)"),
+            [Some(x), Some(y)] if x == y => format!("(1,2-{x}N2)"),
+            [Some(x), Some(y)] => format!("(1-{x}N,2-{y}N)"),
+        }
+    }
+
     /// ヒドラジン・ジアゼン・ヒドロキシルアミンの母体。
     fn hydrazine(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -443,21 +484,24 @@ impl Namer<'_> {
             }
             let num = |k: usize| At::Loc(Loc::num(k));
             if o == 2 {
-                let l = [(n, b, num(1)), (b, n, num(2))];
-                let v = self.tagged(&l)?;
+                let mut v = self.tagged(&[(n, b, num(1)), (b, n, num(2))])?;
+                let w = self.tagged(&[(b, n, num(1)), (n, b, num(2))])?;
+                let flip = Prefixes::new(w.clone()).low() < Prefixes::new(v.clone()).low();
+                if flip {
+                    v = w;
+                }
                 let st = m.ez.get(&key(n, b)).map(|z| format!("({z})-")).unwrap_or_default();
                 let one = v.len() == 1;
-                return Ok(Some((rank::NITROGEN + 1, format!("{st}{}diazene", Prefixes::new(v).text(one)))));
+                return Ok(Some((rank::NITROGEN + 1, format!("{st}{}{}diazene", Prefixes::new(v).text(one), self.numbered(if flip { [b, n] } else { [n, b] })))));
             }
             // 番号は両方向を試して短いほう
-            let mut best: Option<(Vec<Loc>, String)> = None;
+            let mut best = None;
             for (x, y) in [(n, b), (b, n)] {
                 let v = self.tagged(&[(x, y, num(1)), (y, x, num(2))])?;
                 let p = Prefixes::new(v);
-                let mut l = p.cited();
-                l.sort();
-                let one = l.len() == 1;
-                let t = format!("{}hydrazine", p.text(one));
+                let l = p.low();
+                let one = l.0.len() == 1;
+                let t = format!("{}{}hydrazine", p.text(one), self.numbered([x, y]));
                 let k = (l, t);
                 if best.as_ref().is_none_or(|b| k < *b) {
                     best = Some(k);
@@ -477,7 +521,4 @@ impl Namer<'_> {
     }
 }
 
-/// 接頭部と、ロカントで始まらない母体名をつなぐ。
-fn mk_dash(p: String, base: &str) -> String {
-    format!("{p}{base}")
-}
+
