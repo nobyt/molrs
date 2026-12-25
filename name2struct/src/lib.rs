@@ -222,18 +222,22 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
-    if matches!(err, BuildError::Locant(_)) && name.contains("-d") {
+    // (`7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6`: 読めない名前も)
+    if (matches!(err, BuildError::Locant(_) | BuildError::Syntax(_)) || matches!(&err, BuildError::Valence(m) if m == "no hydrogen for isotope")) && name.contains("-d") {
+        normalize::DEUT_SHIFT_BARE.with(|c| c.set(matches!(err, BuildError::Valence(_))));
         for shift in 1..40 {
             normalize::DEUT_SHIFT.with(|c| c.set(shift));
             let r = parse_single(name);
             let out = normalize::DEUT_SHIFT.with(|c| c.replace(0)) == usize::MAX;
             if let Ok(r) = r {
+                normalize::DEUT_SHIFT_BARE.with(|c| c.set(false));
                 return Ok(r);
             }
             if out {
                 break;
             }
         }
+        normalize::DEUT_SHIFT_BARE.with(|c| c.set(false));
     }
     // `(Z)-N'-(p-tolyl)thiazole-2-carbohydrazonoyl cyanide`: hydrazonoyl の末端の N を N' と書いたもの
     // (`=N-` には置換できないので N' は末端の N のこと)
