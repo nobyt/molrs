@@ -22,16 +22,17 @@
 //!
 //! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と照合する。
 //!
-//! `Sg:`, `m:`, `RG:`, `o1:` のように
-//! 1 つの分子グラフでは表せない項目は値として持つだけで、[`CxSmiles::to_graph`]
-//! には反映しない。
+//! `Sg:`, `m:`, `RG:`, `o1:` のように 1 つの分子グラフでは表せない項目は
+//! [`CxSmiles::to_graph`] には反映しない。[`CxSmiles::expand`] で具体的な分子に展開する。
 
 mod coords;
+mod expand;
 mod graph;
 mod parser;
 mod smarts;
 mod writer;
 
+pub use expand::ExpandOptions;
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
 pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxSmarts};
 

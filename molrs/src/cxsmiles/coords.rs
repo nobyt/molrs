@@ -68,6 +68,23 @@ pub(super) fn apply_centers(mol: &mut ParsedMolecule, ext: &CxExtension) {
     }
 }
 
+/// 隣が 3 つの中心で、書かれていない H か孤立電子対を SMILES の何番目に数えるか。
+pub(super) fn implicit_slot(mol: &ParsedMolecule, c: usize) -> usize {
+    use BondKind::*;
+    let order = &mol.neighbor_order[c];
+    if mol.atoms[c].explicit_h == Some(0) {
+        let closures = order
+            .iter()
+            .filter(|&&b| mol.bonds[b].ring_closure.is_some());
+        let saturated = |&b: &usize| matches!(mol.bonds[b].kind, Elided | Single | Up | Down);
+        lone_pair_slot(closures.count(), order.iter().all(saturated))
+    } else {
+        // H は直前の原子の次に数える
+        let first = &mol.bonds[order[0]];
+        usize::from(first.b == c && first.ring_closure.is_none())
+    }
+}
+
 /// 中心 `c` が `@` (反時計回り) か。
 fn center(
     mol: &ParsedMolecule,
@@ -118,17 +135,7 @@ fn center(
         }
         // 書かれていない H か孤立電子対は残りの逆側にある
         let rest = [0, 1, 2].map(|k| -points.iter().map(|p| p[k]).sum::<f64>());
-        let slot = if mol.atoms[c].explicit_h == Some(0) {
-            let bond = |&b: &usize| &mol.bonds[b];
-            let closures = order.iter().filter(|b| bond(b).ring_closure.is_some());
-            let saturated = |b: &usize| matches!(bond(b).kind, Elided | Single | Up | Down);
-            lone_pair_slot(closures.count(), order.iter().all(saturated))
-        } else {
-            // H は直前の原子の次に数える
-            let first = &mol.bonds[order[0]];
-            usize::from(first.b == c && first.ring_closure.is_none())
-        };
-        points.insert(slot, rest);
+        points.insert(implicit_slot(mol, c), rest);
     }
     let v = volume([points[0], points[1], points[2], points[3]]);
     (v.abs() > FLAT).then_some(v > 0.0)

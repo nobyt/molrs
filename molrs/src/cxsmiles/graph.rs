@@ -5,7 +5,8 @@ use crate::graph::build_graph_from_parsed;
 use crate::rings::symmetrized_sssr;
 use crate::smiles::BondKind;
 
-pub(super) fn build(cx: &CxSmiles) -> Result<MoleculeGraph, ChemError> {
+/// 座標・くさび・波線・`c:` / `t:` を `@` と `/` `\` に反映した分子。結合番号は変わらない。
+pub(super) fn with_stereo(cx: &CxSmiles) -> Result<ParsedMolecule, ChemError> {
     let mut mol = cx.mol.clone();
     coords::apply_centers(&mut mol, &cx.ext);
     for d in &cx.ext.drawn_bonds {
@@ -13,8 +14,12 @@ pub(super) fn build(cx: &CxSmiles) -> Result<MoleculeGraph, ChemError> {
             mol.atoms[d.atom].chirality = None;
         }
     }
-    // 結合を抜くと番号が変わるので、番号で指す二重結合が先
     apply_double_bonds(&mut mol, &cx.ext)?;
+    Ok(mol)
+}
+
+pub(super) fn build(cx: &CxSmiles) -> Result<MoleculeGraph, ChemError> {
+    let mut mol = with_stereo(cx)?;
     let mut dropped = vec![false; mol.bonds.len()];
     for b in cx.ext.coordinate_bonds.iter().chain(&cx.ext.hydrogen_bonds) {
         dropped[b.bond] = true;
@@ -51,7 +56,7 @@ fn drop_bonds(mol: &mut ParsedMolecule, dropped: &[bool]) {
 }
 
 /// SMILES の `/` `\` が表す向き。両端で番号の最も小さい隣接原子が同じ側なら true。
-fn written_cis(mol: &ParsedMolecule, b: usize) -> Option<bool> {
+pub(super) fn written_cis(mol: &ParsedMolecule, b: usize) -> Option<bool> {
     // 端 x から見て、番号の最も小さい隣接原子が `/` の側か
     let side = |x: usize| {
         let others = mol.neighbor_order[x].iter().filter(|&&e| e != b);
@@ -122,7 +127,10 @@ fn apply_double_bonds(mol: &mut ParsedMolecule, ext: &CxExtension) -> Result<(),
 }
 
 /// 二重結合 (番号, トランスか) を、隣の単結合の `/` `\` で表す。
-fn mark_double_bonds(mol: &mut ParsedMolecule, listed: &[(usize, bool)]) -> Result<(), ChemError> {
+pub(super) fn mark_double_bonds(
+    mol: &mut ParsedMolecule,
+    listed: &[(usize, bool)],
+) -> Result<(), ChemError> {
     let edges: Vec<(usize, usize)> = mol.bonds.iter().map(|b| (b.a, b.b)).collect();
     let rings = symmetrized_sssr(mol.atoms.len(), &edges);
     let in_small_ring = |b: usize| {

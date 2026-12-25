@@ -467,3 +467,183 @@ fn cxsmarts() {
         assert!(parse_cxsmarts(s).is_err(), "{s}");
     }
 }
+
+fn expand(s: &str, options: &ExpandOptions) -> Vec<CxSmiles> {
+    let cx = parse_cxsmiles(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+    let out = cx.expand(options).unwrap_or_else(|e| panic!("{s}: {e}"));
+    for x in &out {
+        round_trip(&x.to_string());
+    }
+    out
+}
+
+/// 展開結果が、並べた分子と (重複と順序を除いて) 一致する。
+fn expands_to(s: &str, want: &[&str]) {
+    let key = |g: &MoleculeGraph| match crate::inchi::to_inchi(g) {
+        Ok(s) => s,
+        Err(_) => crate::canon::to_canonical_smiles(g),
+    };
+    let set = |v: Vec<String>| v.into_iter().collect::<std::collections::BTreeSet<_>>();
+    let got = expand(s, &ExpandOptions::default());
+    let got = set(got.iter().map(|x| key(&x.to_graph().unwrap())).collect());
+    let plain = |w: &&str| key(&crate::graph::build_molecule_graph(w).unwrap());
+    assert_eq!(got, set(want.iter().map(plain).collect()), "{s}");
+}
+
+#[test]
+fn expand_r_groups() {
+    expands_to("OC* |$;;_R1$,RG:_R1={F},{Cl}|", &["OCF", "OCCl"]);
+    // 同じ R1 は別々に選ぶ
+    expands_to(
+        "*O* |$_R1;;_R1$,RG:_R1={C* |$;_AP1$|},{CC* |$;;_AP1$|}|",
+        &["COC", "CCOC", "CCOCC"],
+    );
+    // 2 価の基と結合点の順。LO: があればそれに従う
+    let two = "F*Cl |$;_R1;$,RG:_R1={*CO* |$_AP1;;;_AP2$|}";
+    expands_to(&format!("{two}|"), &["FCOCl"]);
+    expands_to(&format!("{two},LO:1:2.0|"), &["ClCOF"]);
+    // 入れ子の定義
+    expands_to(
+        "C* |$;_R1$,RG:_R1={*O* |$_AP1;;_R2$|},_R2={F},{Br}|",
+        &["COF", "COBr"],
+    );
+    // 立体: 中心がつながっても向きが保たれる
+    expands_to("F[C@H](*)Cl |$;;_R1;$,RG:_R1={Br}|", &["F[C@H](Br)Cl"]);
+    expands_to(
+        "C* |$;_R1$,RG:_R1={[C@@H](*)(F)Cl |$;_AP1;;$|}|",
+        &["[C@@H](C)(F)Cl"],
+    );
+    expands_to(
+        "F/C=C/* |$;;;_R1$,RG:_R1={*/C=C\\Cl |$_AP1;;;$|}|",
+        &["F/C=C/C=C\\Cl"],
+    );
+    // LOG: 1 か所か 2 か所を埋め、残りは H
+    expands_to(
+        "*CO* |$_R1;;;_R1$,RG:_R1={F},LOG={_R1:;H;>0}|",
+        &["FCO", "COF", "FCOF"],
+    );
+    // R1 があれば R2 も必要
+    expands_to(
+        "*CO* |$_R1;;;_R2$,RG:_R1={F},_R2={Cl},LOG={_R1:_R2;H;0,1._R2:;H;0,1}|",
+        &["CO", "COCl", "FCOCl"],
+    );
+    let options = ExpandOptions::default();
+    for s in [
+        "C*C |$;_R1;$,RG:_R1={*F |$_AP1;$|}|",    // 結合点が足りない
+        "C* |$;_R1$,RG:_R1={*O* |$_AP1;;_R1$|}|", // 自分自身を含む
+        "C>>C",
+    ] {
+        assert!(parse(s).expand(&options).is_err(), "{s}");
+    }
+    // 定義のない基は残る
+    let out = expand("C* |$;_R2$,RG:_R1={F}|", &options);
+    assert_eq!(out[0].ext.atom_labels, ["", "_R2"]);
+}
+
+#[test]
+fn expand_positions() {
+    // 置換できる位置だけに付く
+    expands_to(
+        "CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|",
+        &[
+            "CC1=C(Cl)N=CC=C1",
+            "CC1=CN=C(Cl)C=C1",
+            "CC1=CN=CC(Cl)=C1",
+            "CC1=CN=CC=C1Cl",
+        ],
+    );
+    expands_to(
+        "c1cc[nH]c1.*F |m:5:0.1.2.3.4|",
+        &["c1cc[nH]c1F", "c1c(F)c[nH]c1", "c1ccn(F)c1"],
+    );
+    // 置換基の数
+    expands_to(
+        "C1=CC=CC=C1.*F |m:6:0.1.2.3.4.5,Sg:n:7:0-2:ht|",
+        &[
+            "c1ccccc1",
+            "Fc1ccccc1",
+            "Fc1ccccc1F",
+            "Fc1cccc(F)c1",
+            "Fc1ccc(F)cc1",
+        ],
+    );
+    // キラル中心の H を置き換えても向きが保たれる
+    expands_to("F[C@H](Cl)Br.*C |m:4:1|", &["F[C@](C)(Cl)Br"]);
+    // 何の原子か分からない環原子にも付く
+    expands_to("*1CC1.*F |m:3:0|", &["F*1CC1"]);
+    // 両端とも可変の架橋は、環の 2 つの原子を結ぶ
+    expands_to("C1CCC1.** |m:4:0.1.2.3,5:0.1.2.3|", &["C12CC1C2"]);
+    // 配位結合の m: は残る
+    let out = expand(
+        "[Fe]*.C1=CC=CC1 |m:1:2.3.4.5.6,C:1.0|",
+        &ExpandOptions::default(),
+    );
+    assert_eq!((out.len(), out[0].ext.multicenters.len()), (1, 1));
+    assert!(parse("CC(C)(C)C.*F |m:5:1|")
+        .expand(&ExpandOptions::default())
+        .is_err());
+}
+
+#[test]
+fn expand_repeats() {
+    expands_to("CCO |Sg:n:1:0-2:ht|", &["CO", "CCO", "CCCO"]);
+    expands_to("NCOF |Sg:n:1,2:1&#44;3:ht|", &["NCOF", "NCOCOCOF"]);
+    expands_to("NCOF |Sg:n:1,2:3:hh|", &["NCOOCCOF"]);
+    // 枝と環を含む単位、立体
+    expands_to(
+        "CN[C@@H](C)C(=O)O |Sg:n:1,2,3,4,5:2:ht|",
+        &["CN[C@@H](C)C(=O)N[C@@H](C)C(=O)O"],
+    );
+    expands_to("FC(C)(Br)Cl |Sg:n:1,2,3:2:ht|", &["FC(C)(Br)C(C)(Br)Cl"]);
+    expands_to(
+        "F[C@](C)(Br)Cl |Sg:n:1,2,3:3:ht|",
+        &["F[C@](C)(Br)[C@](C)(Br)[C@](C)(Br)Cl"],
+    );
+    expands_to("F/C=C/Cl |Sg:n:1,2:2:ht|", &["F/C=C/C=C/Cl"]);
+    // 入れ子
+    expands_to("FCOCl |Sg:n:1:2:ht,Sg:n:1,2:2:ht|", &["FCCOCCOCl"]);
+    // リンクノード (枝ごと)
+    expands_to(
+        "CCOC(F)CC |LN:3:1.3.2.5|",
+        &["CCOC(F)CC", "CCOC(F)C(F)CC", "CCOC(F)C(F)C(F)CC"],
+    );
+    expands_to("C1CCO1 |LN:1:1.2|", &["C1CCO1", "C1CCCO1"]);
+    // 記号の回数は値を渡したときだけ展開し、同じ記号には同じ値が入る
+    let s = "FCOCCl |Sg:n:1:n:ht,Sg:n:3:n:ht|";
+    let out = expand(s, &ExpandOptions::default());
+    assert_eq!((out.len(), out[0].ext.sgroups.len()), (1, 2));
+    let counts = [("n".to_string(), vec![1, 2])].into();
+    let options = ExpandOptions {
+        counts,
+        ..Default::default()
+    };
+    let sizes: Vec<usize> = expand(s, &options)
+        .iter()
+        .map(|x| x.mol.atoms.len())
+        .collect();
+    assert_eq!(sizes, [5, 7]);
+    let options = ExpandOptions {
+        max_results: 3,
+        ..Default::default()
+    };
+    assert!(parse("CCO |Sg:n:1:1-9:ht|").expand(&options).is_err());
+}
+
+#[test]
+fn expand_stereo_groups() {
+    let s = "C[C@H](F)[C@H](Cl)[C@@H](O)N |a:1,o1:3,&2:5|";
+    let out = expand(s, &ExpandOptions::default());
+    assert_eq!((out.len(), out[0].ext.stereo_groups.len()), (1, 3));
+    let options = ExpandOptions {
+        stereo: true,
+        ..Default::default()
+    };
+    let out = expand(s, &options);
+    let inchi = |x: &CxSmiles| crate::inchi::to_inchi(&x.to_graph().unwrap()).unwrap();
+    let distinct: std::collections::HashSet<String> = out.iter().map(inchi).collect();
+    assert_eq!((out.len(), distinct.len()), (4, 4));
+    // 1 つの基の中心はまとめて反転する
+    let out = expand("C[C@H](F)[C@H](Cl)O |&1:1,3|", &options);
+    assert_eq!(out.len(), 2);
+    same_graph(&out[1].to_string(), "C[C@@H](F)[C@@H](Cl)O");
+}

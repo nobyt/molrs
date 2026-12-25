@@ -54,13 +54,23 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs --example cxsmiles
 # 仕様から外れた実データを仕様どおりに直す
 echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
+# 可変部分を展開して具体的な分子にする
+echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
 ```
 
 - `parse_cxsmiles` は仕様どおりの書式だけを受け付ける。RDKit が書く空の項目 (`|$..$,,|`) や
   欄の省略など、実データの崩れは `parse_cxsmiles_lenient` で読む。
 - `to_graph` は `C:` / `H:` (共有結合に含めない)、8 員環以上の `c:` / `t:`、`w:` を反映する。
-  `o1:` / `&1:`、`Sg:`、`m:`、`RG:` などは値として持つだけ。
-- CXSMARTS (クエリ式) は読めない。
+  座標があれば、くさびや 3 次元座標から立体も決める。向きが決まらない描き方の中心は
+  SMILES の `@` のままにする。
+- `expand` は `RG:` / `LOG`、`m:`、`Sg:n`、`LN:` を具体的な分子に展開する (`o1:` / `&1:` の
+  立体異性体は `ExpandOptions::stereo`)。`n` のような記号の回数は `ExpandOptions::counts` で
+  値を渡したときだけ展開し、展開しきれない項目は結果の拡張部に残る。件数の上限 (既定 10,000)
+  を超えるとエラー。同じ分子の重複は除かない。反応、梯子型の繰り返し単位、配位結合の `m:` は
+  展開しない。
+- `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
+  (`--example cxsmarts`)。反応と `RG:` / `m:` / `LN:` / `C:` / `H:` を含む式は、読めるが
+  照合はできない。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
   (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
