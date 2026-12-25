@@ -1172,40 +1172,82 @@ fn cas_onium_carboxy_ester(n: Normalized) -> Normalized {
     if !(head.ends_with("ium") && head.starts_with(|c: char| c.is_ascii_uppercase()) && !head.contains(' ')) {
         return n;
     }
-    let Some(e) = t.strip_suffix(" ester") else { return n };
-    let Some(k) = e.rfind(", ") else { return n };
-    let alkyl = &e[k + 2..];
-    // (`diethyl ester` は 2 つの carboxy 用なので扱わない)
-    // (`hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester`: 乗法の名前なら di- の付いたエステル)
-    let multi = ["di", "bis", "tri", "tetra"].iter().any(|m| alkyl.starts_with(m)) && !matches!(alkyl, "decyl" | "dodecyl" | "tridecyl" | "tetradecyl");
-    let alkyl = if multi && alkyl.starts_with("di") && t[c1..k].contains("bis(") { &alkyl[2..] } else { alkyl };
-    if !alkyl.ends_with("yl") || !alkyl.bytes().all(|b| b.is_ascii_lowercase()) || multi && !t[c1..k].contains("bis(") || alkyl.len() < 4 {
-        return n;
-    }
+    // (word, 置き換え, 修飾の終わり k)
+    let (word, rep, k) = if let Some(e) = t.strip_suffix(" ester") {
+        let Some(k) = e.rfind(", ") else { return n };
+        let alkyl = &e[k + 2..];
+        // (`diethyl ester` は 2 つの carboxy 用なので扱わない)
+        // (`hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester`: 乗法の名前なら di- の付いたエステル)
+        let multi = ["di", "bis", "tri", "tetra"].iter().any(|m| alkyl.starts_with(m)) && !matches!(alkyl, "decyl" | "dodecyl" | "tridecyl" | "tetradecyl");
+        let alkyl = if multi && alkyl.starts_with("di") && t[c1..k].contains("bis(") { &alkyl[2..] } else { alkyl };
+        if !alkyl.ends_with("yl") || !alkyl.bytes().all(|b| b.is_ascii_lowercase()) || multi && !t[c1..k].contains("bis(") || alkyl.len() < 4 {
+            return n;
+        }
+        let rep = match alkyl {
+            "methyl" | "ethyl" | "propyl" | "butyl" => format!("({}oxycarbonyl)", alkyl.trim_end_matches("yl")),
+            _ => format!("({alkyl}oxycarbonyl)"),
+        };
+        ("carboxy", rep, k)
+    } else {
+        // `Ammonium, (3-hydroxyphenyl)trimethyl-, iodide, methylcarbamate`: 陰イオンの後のアシルのエステルは hydroxy のもの
+        let e = t.strip_suffix(" (ester)").unwrap_or(&t);
+        let Some(k) = e.rfind(", ") else { return n };
+        // (陰イオンがその前にあること: `-, iodide, acetate`。`-, acetate` だけなら陰イオン)
+        if !t[..k].contains("-, ") || t[..k].ends_with('-') {
+            return n;
+        }
+        let acyl = match &e[k + 2..] {
+            "acetate" => "(acetyloxy)".to_string(),
+            "benzoate" => "(benzoyloxy)".to_string(),
+            "propionate" => "(propanoyloxy)".to_string(),
+            "butyrate" => "(butanoyloxy)".to_string(),
+            "carbamate" => "(carbamoyloxy)".to_string(),
+            w => match w.strip_suffix("carbamate") {
+                Some(r) if !r.is_empty() && r.bytes().all(|b| b.is_ascii_lowercase()) && !r.starts_with("bis") && !(r.starts_with("di") && !r.starts_with("dimethyl") && !r.starts_with("diethyl")) => format!("[({r}carbamoyl)oxy]"),
+                _ => return n,
+            },
+        };
+        ("hydroxy", acyl, k)
+    };
+    let wl = word.len();
     let Some(body_end) = t[..k].find("-, ") else { return n };
     let body = &t[c1 + 2..body_end + 1];
-    let carb: Vec<usize> = body.match_indices("carboxy").map(|(i, _)| i).filter(|&i| !matches!(body.as_bytes().get(i + 7), Some(b'l' | b'a'))).collect();
+    let carb: Vec<usize> = body.match_indices(word).map(|(i, _)| i).filter(|&i| !matches!(body.as_bytes().get(i + wl), Some(b'l' | b'a'))).collect();
     if carb.len() != 1 || body.contains("carboxyl") || body.contains("carboxam") {
         return n;
     }
     let at = c1 + 2 + carb[0];
-    let rep = match alkyl {
-        "methyl" | "ethyl" | "propyl" | "butyl" => format!("({}oxycarbonyl)", alkyl.trim_end_matches("yl")),
-        _ => format!("({alkyl}oxycarbonyl)"),
+    // `(m-hydroxyphenyl)`: o/m/p は位置番号にする (フェニルとベンジルのときだけ。ほかは読まない)
+    let omp = if word == "hydroxy" && at >= 2 && t.as_bytes()[at - 1] == b'-' && (at == 2 || !t.as_bytes()[at - 3].is_ascii_alphanumeric()) {
+        match t.as_bytes()[at - 2] {
+            b'o' => Some("2-"),
+            b'm' => Some("3-"),
+            b'p' => Some("4-"),
+            _ => None,
+        }
+    } else {
+        None
     };
+    if let Some(loc) = omp {
+        if !(t[at + wl..].starts_with("phenyl") || t[at + wl..].starts_with("benzyl")) {
+            return n;
+        }
+        let pieces = [Piece::Src(0..at - 2), Piece::Lit(loc, at - 2), Piece::Lit(&rep, at), Piece::Src(at + wl..k)];
+        return assemble(&n, &pieces);
+    }
     // `1-carboxymethyl-` (括弧なしの複合の接頭語) は全体を括弧に入れる: `1-[(methoxycarbonyl)methyl]-`
     let tb = t.as_bytes();
-    let alk = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl"].iter().find(|a| t[at + 7..].starts_with(*a)).map_or(0, |a| a.len());
-    let run_end = at + 7 + alk;
+    let alk = ["methyl", "ethyl", "propyl", "butyl", "phenyl", "benzyl"].iter().find(|a| t[at + wl..].starts_with(*a)).map_or(0, |a| a.len());
+    let run_end = at + wl + alk;
     // (`(2-carboxyethyl)`: 括弧の中が位置番号とこの語だけなら、もう括弧に入っている)
     let lead = t[..at].trim_end_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-' || c == '\'');
     let wrapped = lead.ends_with('(') && matches!(tb.get(run_end), Some(b')'));
-    if run_end > at + 7 && !wrapped {
+    if run_end > at + wl && !wrapped {
         let open = format!("[{rep}");
-        let pieces = [Piece::Src(0..at), Piece::Lit(&open, at), Piece::Src(at + 7..run_end), Piece::Lit("]", run_end), Piece::Src(run_end..k)];
+        let pieces = [Piece::Src(0..at), Piece::Lit(&open, at), Piece::Src(at + wl..run_end), Piece::Lit("]", run_end), Piece::Src(run_end..k)];
         return assemble(&n, &pieces);
     }
-    let pieces = [Piece::Src(0..at), Piece::Lit(&rep, at), Piece::Src(at + 7..k)];
+    let pieces = [Piece::Src(0..at), Piece::Lit(&rep, at), Piece::Src(at + wl..k)];
     assemble(&n, &pieces)
 }
 
@@ -3266,6 +3308,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ammonio", "azaniumyl", false, false, ""),
         ("sulfonio", "sulfaniumyl", false, false, ""),
         ("phosphonio", "phosphaniumyl", false, false, ""),
+        // CAS の陰イオン `, methylsulfate` (1 語)
+        (" methylsulfate", " methyl sulfate", false, false, ""),
+        (" ethylsulfate", " ethyl sulfate", false, false, ""),
         ("geraniol", "(2E)-3,7-dimethylocta-2,6-dien-1-ol", false, true, ""),
         ("nerol", "(2Z)-3,7-dimethylocta-2,6-dien-1-ol", false, true, "i"),
         (" 1,2-dicarboxylic", "-1,2-dicarboxylic", false, false, ""),

@@ -2163,3 +2163,12 @@ fn cas_onium_with_ester_modifier_on_its_carboxy() {
     same("Piperidinium, 1-(carboxymethyl)-1-methyl-, chloride, decyl ester", "CCCCCCCCCCOC(=O)C[N+]1(C)CCCCC1.[Cl-]");
     same("Ammonium, hexamethylenebis((carboxymethyl)dimethyl-, dichloride, didecyl ester", "CCCCCCCCCCOC(=O)C[N+](C)(C)CCCCCC[N+](C)(C)CC(=O)OCCCCCCCCCC.[Cl-].[Cl-]");
 }
+
+#[test]
+fn cas_onium_hydroxy_acyl_ester_and_methylsulfate() {
+    same("tetramethylammonium methylsulfate", "C[N+](C)(C)C.COS(=O)(=O)[O-]");
+    same("Quinolinium, 8-hydroxy-1-methyl-, methylsulfate, butylcarbamate", "CCCCNC(=O)Oc1cccc2ccc[n+](C)c12.COS(=O)(=O)[O-]");
+    same("Ammonium, (m-hydroxyphenyl)trimethyl-, methylsulfate, ethylcarbamate", "CCNC(=O)Oc1cccc([N+](C)(C)C)c1.COS(=O)(=O)[O-]");
+    same("Ammonium, (2-hydroxyethyl)trimethyl-, chloride, acetate", "CC(=O)OCC[N+](C)(C)C.[Cl-]");
+    same("Ammonium, (2-hydroxyethyl)trimethyl-, acetate", "C[N+](C)(C)CCO.CC(=O)[O-]");
+}
