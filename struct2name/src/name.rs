@@ -1022,11 +1022,13 @@ impl<'a> Namer<'a> {
                 .collect();
             body.push_str(&format!("({})", all.join(",")));
         }
+        // von Baeyer 名の成分の λ は、スピロ原子の λ でなければ成分の中に書く (`13lambda6-thia-...`)
+        let own_lambda = |r: &rings::RingName, c: &rings::Comp| c.style == Style::Ene && !r.links.iter().any(|&a| rings::ring_lambda(m, a).is_some());
         // スピロ環の λ は名前の先頭に書く (`2lambda5-spiro[...]`, P-24.8.1.3)
         let lambdas = |r: &rings::RingName, skip: Option<usize>| -> String {
             let mut l: std::collections::BTreeMap<usize, (Loc, i32)> = std::collections::BTreeMap::new();
             for num in &n {
-                for (&a, x) in num.iter().filter(|x| !m.is_c(*x.0) && Some(*x.0) != skip && r.comps.iter().any(|c| c.atoms.contains(x.0))) {
+                for (&a, x) in num.iter().filter(|x| !m.is_c(*x.0) && Some(*x.0) != skip && r.comps.iter().any(|c| c.atoms.contains(x.0) && !own_lambda(r, c))) {
                     if let Some(k) = rings::ring_lambda(m, a) {
                         let e = l.entry(a).or_insert((x.clone(), k));
                         if *x < e.0 {
@@ -1073,7 +1075,7 @@ impl<'a> Namer<'a> {
                     let f = |v: &Vec<(Loc, String, usize, usize)>| v.iter().filter(|x| on.contains(&x.2) && on.contains(&x.3)).cloned().collect::<Vec<_>>();
                     // 成分の中のロカントにはプライムを付けない
                     let g = |v: &Vec<(Loc, String, usize, usize)>| f(v).into_iter().map(|x| (x.0, x.1.replace('\'', ""), x.2, x.3)).collect::<Vec<_>>();
-                    let cn = rings::no_lambda(&c.name);
+                    let cn = if own_lambda(r, c) { c.name.clone() } else { rings::no_lambda(&c.name) };
                     let name = if c.style == Style::Ene { ene_text(&cn, &g(&dbl), &g(&trp), false) } else { cn };
                     if (i > 0 || !self.opt.full) && c.style != Style::Ene && name.starts_with(|c: char| c.is_ascii_digit()) {
                         if let Some((l, r)) = name.split_once('-') {

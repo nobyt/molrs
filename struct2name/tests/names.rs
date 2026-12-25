@@ -245,7 +245,7 @@ fn atom_order() {
         ("1-(2-methylphenyl)-2-phenylhydrazine", &["Cc1ccccc1NNc1ccccc1", "c1ccc(cc1)NNc1c(C)cccc1"]),
         ("2-methylbicyclo[2.2.1]hept-2-ene", &["CC1=CC2CCC1C2", "C1C2CCC1C(C)=C2", "C1(C)=CC2CC1CC2"]),
         ("(1R,2r,3S,4R,5s,6S)-cyclohexane-1,2,3,4,5,6-hexol", &["O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O"]),
-        ("(3R)-3-methyl-2-oxido-1,2-oxaborinane", &["C[C@@H]1CCCOB1[O-]", "[O-]B1OCCC[C@H]1C"]),
+        ("(3R)-3-methyl-1,2-oxaborinan-2-olate", &["C[C@@H]1CCCOB1[O-]", "[O-]B1OCCC[C@H]1C"]),
     ];
     for (want, smiles) in cases {
         for s in *smiles {
@@ -389,10 +389,10 @@ fn porphyrins() {
 /// 読み戻せない環があっても、ほかの環と成分の名前は変えない。
 #[test]
 fn fallback_is_local() {
-    // 3,1-benzaziodinine (I は 3 価) だけが von Baeyer 名になる
-    let odd = "C1C2=CC=CC=C2I=CN1c1ccccn1";
+    // 3,1-benzotellurazine (Te は 3 価) だけが von Baeyer 名になる
+    let odd = "C1C2=CC=CC=C2[Te]=CN1c1ccccn1";
     let n = smiles_to_iupac(odd).unwrap();
-    assert!(n.contains("pyridin-2-yl") && n.contains("iodabicyclo"), "{n}");
+    assert!(n.contains("pyridin-2-yl") && n.contains("tellura"), "{n}");
     let n = smiles_to_iupac(&format!("{odd}.CCO.c1ccc2oc3ccccc3c2c1")).unwrap();
     assert!(n.contains("pyridin-2-yl") && n.contains("ethanol") && n.contains("dibenzo[b,d]furan"), "{n}");
 }
@@ -781,4 +781,47 @@ fn lambda_rings_and_parents() {
         ("O=P(=O)c1ccccc1", "phenyl-lambda5-phosphanedione"),
         ("OI(O)c1ccccc1", "phenyl-lambda3-iodanediol"),
     ]);
+}
+
+/// 3 価のリンの酸・エステル・アミド・ハロゲン化物 (P-67.1) と、P-H のあるホスフィン酸。
+#[test]
+fn trivalent_phosphorus() {
+    check(&[
+        ("OP(O)c1ccccc1", "phenylphosphonous acid"),
+        ("COP(OC)c1ccccc1", "dimethyl phenylphosphonite"),
+        ("COP(OC)OC", "trimethyl phosphite"),
+        ("CC(C)N(C(C)C)P(OCCC#N)OC", "2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite"),
+        ("c1ccc(cc1)P(O)c1ccccc1", "diphenylphosphinous acid"),
+        ("CCOP(c1ccccc1)c1ccccc1", "ethyl diphenylphosphinite"),
+        ("ClP(Cl)c1ccccc1", "phenylphosphonous dichloride"),
+        ("ClP(c1ccccc1)c1ccccc1", "diphenylphosphinous chloride"),
+        ("CN(C)P(N(C)C)N(C)C", "hexamethylphosphorous triamide"),
+        ("c1ccccc1OP(Oc1ccccc1)Oc1ccccc1", "triphenyl phosphite"),
+        ("CCO[PH](=O)OCC", "diethyl phosphonate"),
+        ("O=[PH](O)c1ccccc1", "phenylphosphinic acid"),
+        ("O=[PH](OCC)c1ccccc1", "ethyl phenylphosphinate"),
+        ("ClP(Cl)Cl", "trichlorophosphane"),
+        ("CCOP(Cl)OCC", "diethyl phosphorochloridite"),
+        ("CC(C)N(C(C)C)P(Cl)OCCC#N", "2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite"),
+        ("CC[Si](CC)(CC)S", "triethyl(sulfanyl)silane"),
+        ("C[GeH2]S", "methyl(sulfanyl)germane"),
+        ("CN(C)P(Cl)N(C)C", "N,N,N',N'-tetramethylphosphorodiamidous chloride"),
+        ("CN(C)P(Cl)Cl", "N,N-dimethylphosphoramidous dichloride"),
+        ("CC(C)N(C(C)C)P(OCCC#N)N(C(C)C)C(C)C", "2-cyanoethyl N,N,N',N'-tetra(propan-2-yl)phosphorodiamidite"),
+        ("CCSP(SCC)SCC", "S,S,S-triethyl phosphorotrithioite"),
+        ("CN(C)P(c1ccccc1)c1ccccc1", "N,N-dimethyl-P,P-diphenylphosphinous amide"),
+        ("CP(N(C)C)N(C)C", "N,N,N',N',P-pentamethylphosphonous diamide"),
+        ("OP(O)O", "trihydroxyphosphane"),
+        ("OPO", "phosphonous acid"),
+        ("CP(C)[O-].[Na+]", "sodium dimethylphosphinite"),
+        ("COP(O)OC", "hydroxydi(methoxy)phosphane"),
+        ("CC1(C)OP(Cl)OC1(C)C", "2-chloro-4,4,5,5-tetramethyl-1,3,2-dioxaphospholane"),
+        ("OP=O", "hydroxy(oxo)phosphane"),
+    ]);
+}
+
+/// von Baeyer 名の成分の λ はスピロ名の中に残す (先頭に出すと読み戻せない)。
+#[test]
+fn lambda_inside_spiro_component() {
+    check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(1S,3'R,6'R,7'S,8'E,11'S)-6-chloro-7'-methoxy-11'-methyl-13',15'-dioxo-3,4-dihydro-2H-spiro[naphthalene-1,22'-20-oxa-13lambda6-thia-1,14-diazapentacyclo[14.7.2.0^{3,5}.0^{3,6}.0^{19,24}]pentacosa-8,13,16,18,24-pentaen]-13'-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
 }
