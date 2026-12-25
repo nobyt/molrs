@@ -7,6 +7,7 @@
 
 use crate::graph::MoleculeGraph;
 
+use super::label::atom_marks;
 use super::{Coords2D, WedgeDir};
 
 /// 結合が環内か。
@@ -116,20 +117,38 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
         ));
     }
     // 形式電荷
-    let charged: Vec<(usize, i8)> = visible
+    let charged: Vec<(usize, i32)> = visible
         .iter()
         .filter(|&&i| g.atoms[i].formal_charge != 0)
-        .map(|&i| (new_idx[i], g.atoms[i].formal_charge))
+        .map(|&i| (new_idx[i], i32::from(g.atoms[i].formal_charge)))
         .collect();
-    for chunk in charged.chunks(8) {
-        s.push_str(&format!("M  CHG{:3}", chunk.len()));
-        for &(idx, chg) in chunk {
-            s.push_str(&format!("{idx:4}{chg:4}"));
+    let marks = atom_marks(g);
+    // 不対電子は 1 個 = 2 (二重項)、2 個 = 3 (三重項) と書く
+    let radicals = visible
+        .iter()
+        .filter(|&&i| (1..=2).contains(&marks[i].radical))
+        .map(|&i| (new_idx[i], i32::from(marks[i].radical) + 1))
+        .collect();
+    let isotopes = visible
+        .iter()
+        .filter_map(|&i| Some((new_idx[i], i32::from(marks[i].isotope?))))
+        .collect();
+    write_property(&mut s, "CHG", charged);
+    write_property(&mut s, "RAD", radicals);
+    write_property(&mut s, "ISO", isotopes);
+    s.push_str("M  END\n");
+    s
+}
+
+/// `M  XXX` 行 (1 行に 8 原子まで)。
+fn write_property(s: &mut String, name: &str, values: Vec<(usize, i32)>) {
+    for chunk in values.chunks(8) {
+        s.push_str(&format!("M  {name}{:3}", chunk.len()));
+        for &(idx, v) in chunk {
+            s.push_str(&format!("{idx:4}{v:4}"));
         }
         s.push('\n');
     }
-    s.push_str("M  END\n");
-    s
 }
 
 #[cfg(test)]
@@ -167,6 +186,16 @@ mod tests {
     fn charges_written() {
         let m = mol_of("C[N+](C)(C)C");
         assert!(m.contains("M  CHG  1"), "{m}");
+    }
+
+    #[test]
+    fn isotopes_and_radicals_written() {
+        let m = mol_of("[2H]C(Cl)(Cl)Cl");
+        assert!(m.contains("M  ISO  1   5   2"), "{m}");
+        let m = mol_of("[13CH3]C(=O)O");
+        assert!(m.contains("M  ISO  1   1  13"), "{m}");
+        let m = mol_of("CC(C)(C)[O]");
+        assert!(m.contains("M  RAD  1   5   2"), "{m}");
     }
 
     #[test]

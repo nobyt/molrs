@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="42.49pt" height="22.08pt" viewBox="0 0 42.49 22.08">
-  <line x1="5.04" y1="11.04" x2="19.44" y2="11.04" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="19.44" y1="8.45" x2="28.63" y2="8.45" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="19.44" y1="11.04" x2="28.63" y2="11.04" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="19.44" y1="13.63" x2="28.63" y2="13.63" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <text x="30.23" y="11.04" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">N</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="38.03pt" height="28.08pt" viewBox="0 0 38.03 28.08">
+  <line x1="5.04" y1="23.04" x2="17.51" y2="15.84" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="16.21" y1="13.60" x2="25.37" y2="8.31" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="17.51" y1="15.84" x2="25.37" y2="11.30" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="18.81" y1="18.08" x2="26.37" y2="13.72" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <text x="26.37" y="8.64" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">N</text>
 </svg>

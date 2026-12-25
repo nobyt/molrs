@@ -9,10 +9,12 @@ use std::collections::{HashMap, VecDeque};
 use crate::conformer::params::{perceive_hybridization, Hybridization};
 use crate::graph::MoleculeGraph;
 
-use super::chain_layout::{assign_child_angles, enforce_ez, layout_acyclic};
+use super::chain_layout::{enforce_ez, hidden_h_counts, layout_acyclic};
 use super::collide::resolve_collisions;
+use super::orient::orient_fragment;
 use super::point2::{snap_angle_30, Point2};
 use super::ring_layout::{layout_ring_system, ring_systems, RingLayout};
+use super::substituent::Context;
 use super::DepictError;
 
 /// 原子ごとの奥行き (投影図で描いたかごの原子だけ Some)。
@@ -61,7 +63,7 @@ pub(crate) fn layout_molecule(
         n_frags += 1;
     }
 
-    let mut x_cursor = 0.0;
+    let mut boxes: Vec<FragmentBox> = Vec::new();
     for f in 0..n_frags {
         let frag: Vec<usize> = (0..n).filter(|&i| frag_id[i] == f).collect();
         // フラグメント外を隠した仮想グラフでレイアウト
@@ -78,28 +80,118 @@ pub(crate) fn layout_molecule(
         enforce_ez(g, &mut fpos, &hidden_f, &vadj_f, &upright);
         resolve_collisions(g, &mut fpos, &hidden_f, &vadj_f, &frag, &upright, params);
         if !upright.contains(&true) {
-            orient_fragment(g, &mut fpos, &frag, &hidden_f, &vadj_f);
+            orient_fragment(g, &mut fpos, &frag, &vadj_f);
         }
-
-        // 横並び: 左端を x_cursor に、y は重心 0 に揃える
-        let (mut min_x, mut max_x, mut sum_y) = (f64::MAX, f64::MIN, 0.0);
         for &a in &frag {
-            min_x = min_x.min(fpos[a].x);
-            max_x = max_x.max(fpos[a].x);
-            sum_y += fpos[a].y;
-        }
-        let cy = sum_y / frag.len() as f64;
-        for &a in &frag {
-            pos[a] = Point2::new(fpos[a].x - min_x + x_cursor, fpos[a].y - cy);
+            pos[a] = fpos[a];
             depth[a] = fdepth[a];
         }
-        x_cursor += (max_x - min_x) + 1.5;
+        boxes.push(FragmentBox::new(g, &pos, frag, hidden, &vadj_f));
     }
+    arrange_fragments(&mut pos, boxes);
     Ok(Layout {
         pos,
         depth,
         directions,
     })
+}
+
+/// 1 フラグメントの大きさ (文字の幅を含む) と電荷。
+struct FragmentBox {
+    atoms: Vec<usize>,
+    min: Point2,
+    max: Point2,
+    charge: i32,
+}
+
+impl FragmentBox {
+    fn new(
+        g: &MoleculeGraph,
+        pos: &[Point2],
+        atoms: Vec<usize>,
+        hidden: &[bool],
+        vadj: &[Vec<usize>],
+    ) -> FragmentBox {
+        let h_counts = hidden_h_counts(g, hidden);
+        let mut min = Point2::new(f64::MAX, f64::MAX);
+        let mut max = Point2::new(f64::MIN, f64::MIN);
+        for &a in &atoms {
+            let atom = &g.atoms[a];
+            // 文字は結合と反対の側へ伸びる
+            let (mut left, mut right) = (0.0, 0.0);
+            if atom.symbol != "C" || atom.formal_charge != 0 || vadj[a].is_empty() {
+                let mut w = 0.35 * atom.symbol.len() as f64;
+                w += 0.5 * f64::from(h_counts[a].min(1)) + 0.25 * f64::from(h_counts[a].min(2) / 2);
+                w += 0.3 * f64::from(atom.formal_charge.unsigned_abs().min(2));
+                let dx: f64 = vadj[a].iter().map(|&b| pos[b].x - pos[a].x).sum();
+                (left, right) = if dx > 1e-6 { (w, 0.35) } else { (0.35, w) };
+            }
+            let p = pos[a];
+            min = Point2::new(min.x.min(p.x - left), min.y.min(p.y - 0.35));
+            max = Point2::new(max.x.max(p.x + right), max.y.max(p.y + 0.35));
+        }
+        let charge = atoms
+            .iter()
+            .map(|&a| i32::from(g.atoms[a].formal_charge))
+            .sum();
+        FragmentBox {
+            atoms,
+            min,
+            max,
+            charge,
+        }
+    }
+
+    fn height(&self) -> f64 {
+        self.max.y - self.min.y
+    }
+}
+
+/// フラグメントを横に並べる (GR-7.2)。大きいものが左、同じくらいなら陽イオンが
+/// 左。大きいものに比べて小さいものが 2 つ以上あれば、縦に積む。
+fn arrange_fragments(pos: &mut [Point2], mut boxes: Vec<FragmentBox>) {
+    const GAP: f64 = 0.8;
+    let largest = boxes.iter().map(|b| b.atoms.len()).max().unwrap_or(0);
+    let similar = |b: &FragmentBox| 2 * b.atoms.len() >= largest;
+    boxes.sort_by_key(|b| {
+        if similar(b) {
+            (0, -b.charge.signum(), 0)
+        } else {
+            (1, 0, usize::MAX - b.atoms.len())
+        }
+    });
+    let tallest = boxes
+        .iter()
+        .filter(|b| similar(b))
+        .map(FragmentBox::height)
+        .fold(0.0, f64::max);
+    let mut x = 0.0;
+    let mut k = 0;
+    while k < boxes.len() {
+        // 小さいものは、大きいものの高さに収まる分だけ同じ列に積む
+        let mut end = k + 1;
+        let mut height = boxes[k].height();
+        while !similar(&boxes[k]) && end < boxes.len() {
+            let h = height + 0.5 * GAP + boxes[end].height();
+            if h > tallest {
+                break;
+            }
+            height = h;
+            end += 1;
+        }
+        let column = &boxes[k..end];
+        let width = column.iter().map(|b| b.max.x - b.min.x).fold(0.0, f64::max);
+        let mut top = 0.5 * height;
+        for b in column {
+            let shift = Point2::new(x - b.min.x, top - b.max.y);
+            for &a in &b.atoms {
+                pos[a] = pos[a] + shift;
+            }
+            top -= b.height() + 0.5 * GAP;
+        }
+        x += width + GAP;
+        k = end;
+    }
 }
 
 /// 1 フラグメントの配置。
@@ -131,72 +223,6 @@ fn layout_fragment(
     }
 }
 
-/// フラグメントの全体配向 (GR-3.2): 30° 刻み 12 回転 × 鏡映 2 の 24 候補から
-/// 「水平 ±30° 帯の結合数」最大の配向を選ぶ。タイは横長 bbox → 小さい候補
-/// インデックス。回転・鏡映とも E/Z の相対幾何を保存する。
-fn orient_fragment(
-    g: &MoleculeGraph,
-    pos: &mut [Point2],
-    frag: &[usize],
-    hidden: &[bool],
-    _vadj: &[Vec<usize>],
-) {
-    use std::f64::consts::PI;
-    let centroid = frag.iter().fold(Point2::ZERO, |s, &a| s + pos[a]) / frag.len() as f64;
-    let bonds: Vec<(usize, usize)> = g
-        .bonds
-        .iter()
-        .filter(|b| !hidden[b.begin_idx] && !hidden[b.end_idx])
-        .map(|b| (b.begin_idx, b.end_idx))
-        .filter(|&(i, j)| frag.contains(&i) && frag.contains(&j))
-        .collect();
-    if bonds.is_empty() {
-        return;
-    }
-    let mut best: Option<(i64, i64, usize)> = None; // (-score, -width_milli, cand_idx)
-    let mut best_transform = (0.0, false);
-    for cand in 0..24 {
-        let k = cand % 12;
-        let mirror = cand >= 12;
-        let theta = k as f64 * PI / 6.0;
-        let tf = |p: Point2| -> Point2 {
-            let mut q = (p - centroid).rotated(theta);
-            if mirror {
-                q.y = -q.y;
-            }
-            q
-        };
-        let score = bonds
-            .iter()
-            .filter(|&&(i, j)| {
-                let d = tf(pos[j]) - tf(pos[i]);
-                let len = d.norm();
-                len > 1e-9 && (d.y / len).abs() <= 0.5 + 1e-9 // |sin| ≤ sin30°
-            })
-            .count() as i64;
-        let (mut min_x, mut max_x) = (f64::MAX, f64::MIN);
-        for &a in frag {
-            let q = tf(pos[a]);
-            min_x = min_x.min(q.x);
-            max_x = max_x.max(q.x);
-        }
-        let width_milli = ((max_x - min_x) * 1000.0) as i64;
-        let key = (-score, -width_milli, cand);
-        if best.is_none() || key < best.unwrap() {
-            best = Some(key);
-            best_transform = (theta, mirror);
-        }
-    }
-    let (theta, mirror) = best_transform;
-    for &a in frag {
-        let mut q = (pos[a] - centroid).rotated(theta);
-        if mirror {
-            q.y = -q.y;
-        }
-        pos[a] = q + centroid;
-    }
-}
-
 fn layout_with_rings(
     g: &MoleculeGraph,
     hidden: &[bool],
@@ -211,7 +237,15 @@ fn layout_with_rings(
         .map(|s| layout_ring_system(g, s, vadj))
         .collect::<Result<_, _>>()?;
 
-    let hyb = perceive_hybridization(g);
+    let linear: Vec<bool> = perceive_hybridization(g)
+        .into_iter()
+        .map(|h| h == Hybridization::Sp)
+        .collect();
+    let ctx = Context {
+        g,
+        vadj,
+        linear: &linear,
+    };
     let mut pos = vec![Point2::ZERO; n];
     let mut placed = vec![false; n];
     let mut sys_placed = vec![false; systems.len()];
@@ -263,14 +297,7 @@ fn layout_with_rings(
         if unplaced.is_empty() {
             continue;
         }
-        let placed_dirs: Vec<f64> = vadj[v]
-            .iter()
-            .copied()
-            .filter(|&c| placed[c])
-            .map(|c| (pos[c] - pos[v]).angle())
-            .collect();
-        let mut angles =
-            assign_child_angles(&placed_dirs, unplaced.len(), hyb[v] == Hybridization::Sp);
+        let mut angles = ctx.angles(v, &unplaced, &placed, &pos);
         for (c, ang) in unplaced.iter().zip(angles.iter_mut()) {
             if let Some(&a) = slots.get(&(v, *c)) {
                 *ang = a;

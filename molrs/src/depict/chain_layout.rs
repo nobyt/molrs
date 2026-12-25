@@ -14,7 +14,9 @@ use crate::conformer::params::{perceive_hybridization, Hybridization};
 use crate::graph::MoleculeGraph;
 use crate::stereo::cip_ranks;
 
+use super::label::atom_marks;
 use super::point2::{snap_angle_30, Point2};
+use super::substituent::Context;
 use super::DepictError;
 
 const DEG30: f64 = PI / 6.0;
@@ -23,12 +25,17 @@ const DEG90: f64 = PI / 2.0;
 const DEG120: f64 = 2.0 * PI / 3.0;
 
 /// 描画時に隠す H (重原子に結合した明示 H ノード)。
-/// 重原子隣接を持たない H ([H+]、[H][H] など) は隠さない。
+/// 重原子隣接を持たない H ([H+]、[H][H] など) と、同位体や電荷の指定がある H
+/// (重水素など) は隠さない。
 pub(crate) fn hidden_h_flags(g: &MoleculeGraph) -> Vec<bool> {
+    let marks = atom_marks(g);
     g.atoms
         .iter()
         .map(|a| {
             a.symbol == "H"
+                && a.formal_charge == 0
+                && marks[a.idx].isotope.is_none()
+                && g.adjacency[a.idx].len() == 1
                 && g.adjacency[a.idx]
                     .iter()
                     .any(|&nb| g.atoms[nb].symbol != "H")
@@ -147,7 +154,7 @@ pub(crate) fn assign_child_angles(
 }
 
 /// 水平に近い方 (|sin| が小さい方) を選ぶ。タイは x 正方向 → 小さい角度。
-fn pick_horizontal(c1: f64, c2: f64) -> f64 {
+pub(crate) fn pick_horizontal(c1: f64, c2: f64) -> f64 {
     let s1 = c1.sin().abs();
     let s2 = c2.sin().abs();
     if (s1 - s2).abs() > 1e-9 {
@@ -221,10 +228,11 @@ pub(crate) fn layout_acyclic(
     }
 
     let hyb = perceive_hybridization(g);
-    // 直進させる原子: sp 中心、または 4 結合で全隣接が末端
-    // (GR-4.1.3: 90° 十字が推奨されるケース)
-    let straight_through = |i: usize| -> bool {
-        is_linear(&hyb, i) || (vadj[i].len() == 4 && vadj[i].iter().all(|&c| vadj[c].len() == 1))
+    let linear: Vec<bool> = (0..n).map(|i| is_linear(&hyb, i)).collect();
+    let ctx = Context {
+        g,
+        vadj,
+        linear: &linear,
     };
 
     // 最長鎖 = 木の直径パス (可視部分グラフ上)
@@ -242,7 +250,7 @@ pub(crate) fn layout_acyclic(
     let mut angle = DEG30;
     for i in 1..path.len() {
         let prev = path[i - 1];
-        if i >= 2 && !straight_through(prev) {
+        if i >= 2 && !ctx.passes_straight(prev, path[i - 2], path[i]) {
             // 前の結合から ±120° のうち水平側 = ジグザグ交互
             angle = pick_horizontal(angle + DEG60, angle - DEG60);
         }
@@ -257,13 +265,7 @@ pub(crate) fn layout_acyclic(
         if unplaced.is_empty() {
             continue;
         }
-        let placed_dirs: Vec<f64> = vadj[v]
-            .iter()
-            .copied()
-            .filter(|&c| placed[c])
-            .map(|c| (pos[c] - pos[v]).angle())
-            .collect();
-        let angles = assign_child_angles(&placed_dirs, unplaced.len(), is_linear(&hyb, v));
+        let angles = ctx.angles(v, &unplaced, &placed, &pos);
         for (&c, &a) in unplaced.iter().zip(angles.iter()) {
             pos[c] = pos[v] + Point2::from_angle(a);
             placed[c] = true;

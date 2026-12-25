@@ -39,6 +39,8 @@ struct Template {
     /// 平らに描いた六員環を優先する骨格か (GR-3.3.4)。その場合、芳香環や
     /// 2 つ以上の縮環が付いたら投影図にしない
     prefers_flat_when_fused: bool,
+    /// この頂点がヘテロ原子のときだけ使う
+    hetero: Option<usize>,
 }
 
 /// GR-4.2.6 の図。C7 が上、C4 が手前。3D 座標は図への当てはめ。
@@ -63,6 +65,7 @@ const NORBORNANE: Template = Template {
         (3, 6),
     ],
     prefers_flat_when_fused: true,
+    hetero: None,
 };
 
 /// GR-4.2.6 の図。橋頭の 1 つが真上、もう 1 つが手前。
@@ -94,6 +97,34 @@ const ADAMANTANE: Template = Template {
         (9, 4),
     ],
     prefers_flat_when_fused: false,
+    hetero: None,
+};
+
+/// トロパンの慣用の図。N が上、2 炭素の橋が左、3 炭素の橋が右。
+const TROPANE: Template = Template {
+    vertices: &[
+        ((0.142, 0.414), (-0.125, 0.716, -0.454), &[60.0]),
+        ((1.05, 0.62), (0.869, 0.469, -0.542), &[60.0, 330.0]),
+        ((1.62, -0.25), (1.095, -0.427, -0.106), &[0.0, 270.0]),
+        ((0.80, -0.62), (0.589, -0.575, 0.769), &[300.0, 60.0]),
+        ((-0.19, -0.509), (-0.378, -0.229, 0.734), &[240.0]),
+        ((-1.099, -0.74), (-0.895, -0.648, -0.043), &[180.0, 270.0]),
+        ((-0.522, 0.241), (-0.727, -0.019, -0.833), &[150.0, 300.0]),
+        ((-0.06, 1.15), (-0.429, 0.713, 0.476), &[90.0]),
+    ],
+    edges: &[
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (4, 5),
+        (5, 6),
+        (6, 0),
+        (0, 7),
+        (4, 7),
+    ],
+    prefers_flat_when_fused: true,
+    hetero: Some(7),
 };
 
 /// アダマンタンと同じ向きから見た図。3D 骨格をそのまま投影している。
@@ -135,6 +166,7 @@ const DIAMANTANE: Template = Template {
         (13, 6),
     ],
     prefers_flat_when_fused: false,
+    hetero: None,
 };
 
 /// 橋頭を左右に置き、3 本の CH2 を上・下・手前に描く。
@@ -148,6 +180,7 @@ const BICYCLO_1_1_1: Template = Template {
     ],
     edges: &[(0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4)],
     prefers_flat_when_fused: false,
+    hetero: None,
 };
 
 /// GR-3.3.4 の図。ジヒドロアントラセンを平らに描き、3 つ目の環を上に出す。
@@ -201,6 +234,7 @@ const TRIPTYCENE: Template = Template {
         (19, 14),
     ],
     prefers_flat_when_fused: false,
+    hetero: None,
 };
 
 /// GR-3.3.4 の図。ずらした 2 つの正方形で、左下が手前。
@@ -230,6 +264,7 @@ const CUBANE: Template = Template {
         (3, 7),
     ],
     prefers_flat_when_fused: false,
+    hetero: None,
 };
 
 /// 頂点に 1 つの向きで描いた骨格。
@@ -342,11 +377,13 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
         &CUBANE,
         &TRIPTYCENE,
         &NORBORNANE,
+        &TROPANE,
         &BICYCLO_1_1_1,
     ] {
         let frame = Frame::from_template(t);
         let maps: Vec<Vec<usize>> = matches(&target, sys, &frame)
             .into_iter()
+            .filter(|m| t.hetero.is_none_or(|v| g.atoms[m[v]].symbol != "C"))
             .filter(|m| fusion_allowed(&target, sys, m, &frame, t.prefers_flat_when_fused))
             .collect();
         if maps.is_empty() {

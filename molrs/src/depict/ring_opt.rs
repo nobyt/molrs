@@ -14,6 +14,7 @@ use crate::graph::MoleculeGraph;
 use crate::stereo::cip_ranks;
 
 use super::chain_layout::{assign_child_angles, ez_reference};
+use super::macrocycle::{self, Site};
 use super::point2::Point2;
 use super::ring_layout::RingSystem;
 
@@ -144,7 +145,14 @@ impl Local {
             kind[j * n + i] = 2;
         }
         let mut targets = Vec::new();
-        for ring in rings.iter().filter(|r| r.len() <= MAX_REGULAR_RING) {
+        // トランスの二重結合を持つ環は正多角形にならない
+        let regular = |r: &&Vec<usize>| {
+            r.len() <= MAX_REGULAR_RING
+                && !ez
+                    .iter()
+                    .any(|&(_, u, v, _, trans)| trans && r.contains(&u) && r.contains(&v))
+        };
+        for ring in rings.iter().filter(regular) {
             let m = ring.len();
             for a in 0..m {
                 for b in a + 2..m {
@@ -293,6 +301,10 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
             *best = Some((s, p));
         }
     };
+    for p in macrocycle_starts(&l) {
+        consider(p.clone(), &mut best);
+        consider(minimize(&l, p, false), &mut best);
+    }
     let starts = l.rings.len().min(MAX_STARTS);
     for r in 0..starts {
         let p = attach_arcs(&l, r);
@@ -324,6 +336,76 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
     let (_, mut p) = best.expect("a ring system has at least one ring");
     align(&l, &mut p);
     p
+}
+
+/// 最大の環が 9 員環以上なら、折れ曲がり形に置いて残りの環を貼った配置。
+fn macrocycle_starts(l: &Local) -> Vec<Vec<Point2>> {
+    let trans_in = |r: &Vec<usize>| {
+        l.ez.iter()
+            .any(|&(_, u, v, _, trans)| trans && r.contains(&u) && r.contains(&v))
+    };
+    let Some(ring) = l
+        .rings
+        .last()
+        .filter(|r| r.len() >= 9 || (r.len() == 8 && trans_in(r)))
+    else {
+        return Vec::new();
+    };
+    let n = ring.len();
+    let shared: Vec<bool> = ring
+        .iter()
+        .map(|a| l.rings.iter().filter(|r| r.contains(a)).count() > 1)
+        .collect();
+    let sites: Vec<Site> = (0..n)
+        .map(|k| Site {
+            substituents: l.subst[ring[k]],
+            hetero: !l.unlabeled[ring[k]],
+            // 他の環と共有する区間は、両端を外向き、途中を内向きにすると
+            // その環が大環状の外に出る
+            fusion: shared[k].then(|| !(shared[(k + n - 1) % n] && shared[(k + 1) % n])),
+        })
+        .collect();
+    let doubles: Vec<(usize, bool)> =
+        l.ez.iter()
+            .filter_map(|&(_, u, v, _, trans)| {
+                let k = (0..n).find(|&k| {
+                    let e = (ring[k], ring[(k + 1) % n]);
+                    e == (u, v) || e == (v, u)
+                })?;
+                Some((k, trans))
+            })
+            .collect();
+    let mut alone = Local::from_parts(
+        n,
+        (0..n).map(|k| (k, (k + 1) % n)).collect(),
+        vec![(0..n).collect()],
+        vec![0; n],
+        vec![false; n],
+        doubles
+            .iter()
+            .map(|&(k, trans)| ((k + n - 1) % n, k, (k + 1) % n, (k + 2) % n, trans))
+            .collect(),
+    );
+    if n == 8 {
+        // 角度まで緩めると、トランスの二重結合の折れが戻ってしまう
+        alone.targets.clear();
+    }
+    macrocycle::candidates(&sites, &doubles, 10)
+        .into_iter()
+        .map(|mut shape| {
+            if n % 2 == 1 || n == 8 {
+                shape = minimize(&alone, shape, false);
+            }
+            let mut pos = vec![Point2::ZERO; l.n];
+            let mut placed = vec![false; l.n];
+            for (&a, p) in ring.iter().zip(shape) {
+                pos[a] = p;
+                placed[a] = true;
+            }
+            grow(l, &mut pos, &mut placed, &[]);
+            pos
+        })
+        .collect()
 }
 
 /// 橋かけ環を「正多角形だけの縮合系 + 内側の短い橋」として描く (GR-3.3.4)。
@@ -708,7 +790,7 @@ pub(crate) fn crosses(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
 }
 
 /// 多角形 `ring` が点 p を囲むか。
-fn encloses(ring: &[usize], pos: &[Point2], p: Point2) -> bool {
+pub(crate) fn encloses(ring: &[usize], pos: &[Point2], p: Point2) -> bool {
     let mut inside = false;
     for (k, &a) in ring.iter().enumerate() {
         let (a, b) = (pos[a], pos[ring[(k + 1) % ring.len()]]);
@@ -758,6 +840,19 @@ fn strain(l: &Local, pos: &[Point2]) -> f64 {
     }
     for &(i, j, d0, w) in &l.targets {
         s += (pos[i].distance(pos[j]) - d0).powi(2) * w;
+    }
+    // 大環状を丸く描かない (GR-3.3.2)
+    for ring in l.rings.iter().filter(|r| r.len() >= 9) {
+        let n = ring.len();
+        let left = (0..n)
+            .filter(|&k| {
+                let (a, b) = (pos[ring[k]], pos[ring[(k + 1) % n]]);
+                (b - a).cross(pos[ring[(k + 2) % n]] - b) > 0.0
+            })
+            .count();
+        if left == 0 || left == n {
+            s += 4.0;
+        }
     }
     s
 }

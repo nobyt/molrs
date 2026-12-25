@@ -16,7 +16,7 @@ use std::f64::consts::PI;
 use crate::graph::MoleculeGraph;
 
 use super::point2::Point2;
-use super::{cage, ring_opt, DepictError};
+use super::{cage, macrocycle, ring_opt, DepictError};
 
 /// 辺共有で連結した環の集まり (ローカル座標を持つ)。
 pub(crate) struct RingSystem {
@@ -115,7 +115,14 @@ fn flat_layout(
     sys: &RingSystem,
     vadj: &[Vec<usize>],
 ) -> Result<Vec<(usize, Point2)>, DepictError> {
-    if let Some(res) = try_polygon_attach(g, sys) {
+    // 9 員環以上は正多角形にしない (GR-3.3.2)
+    let large = |r: &usize| (9..=macrocycle::MAX_RING).contains(&g.ring_atom_sets[*r].len());
+    let polygons = if sys.rings.iter().any(large) {
+        None
+    } else {
+        try_polygon_attach(g, sys)
+    };
+    if let Some(res) = polygons {
         // 大環状の E 二重結合は正多角形では描けない
         let pos: Vec<Point2> = res.iter().map(|&(_, p)| p).collect();
         if ring_opt::ring_ez_satisfied(g, sys, vadj, &pos) {

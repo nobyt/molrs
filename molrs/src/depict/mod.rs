@@ -15,13 +15,16 @@ pub(crate) mod cage;
 pub(crate) mod chain_layout;
 pub(crate) mod collide;
 pub(crate) mod label;
+pub(crate) mod macrocycle;
 pub mod molblock2d;
+pub(crate) mod orient;
 pub(crate) mod place;
 pub mod point2;
 pub(crate) mod ring_layout;
 pub(crate) mod ring_opt;
 pub mod stereo2d;
 pub mod style;
+pub(crate) mod substituent;
 pub mod svg;
 
 pub use molblock2d::to_mol_block_2d;

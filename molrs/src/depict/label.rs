@@ -1,9 +1,10 @@
 //! 原子ラベルの組版と bbox 推定 (D10)。
 //!
 //! フォントエンジンなしで Helvetica の AFM 近似文字幅テーブルを使い、
-//! ラベル (元素記号 + Hn 下付き + 電荷上付き、GR-2.1) の実寸を見積もる。
-//! H は結合が右から来る場合に左置き (HO–, H₂N–)。bbox は結合線の
-//! クリップ (margin_width) に使う。
+//! ラベル (同位体の質量数 + 元素記号 + Hn 下付き + ラジカルと電荷の上付き、
+//! GR-2.1, GR-5) の実寸を見積もる。H は周りの結合を避けて右・左 (HO–, H₂N–)・
+//! 上・下のどれかに置く (GR-2.1.6, 2.1.7)。文字の矩形は結合線のクリップ
+//! (margin_width) にも使う。
 
 use super::point2::Point2;
 use super::Style;
@@ -20,7 +21,8 @@ fn char_width(c: char) -> f64 {
         'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' | 'v' | 'x' | 'y' | 'z'
         | 'k' | 'w' | 'm' => 0.556,
         '0'..='9' => 0.556,
-        '+' | '-' => 0.584,
+        '+' | '–' => 0.584,
+        '•' => 0.35,
         'A' | 'B' | 'E' | 'K' | 'P' | 'S' | 'V' | 'X' | 'Y' => 0.667,
         'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
         'F' | 'T' | 'Z' => 0.611,
@@ -36,6 +38,73 @@ fn text_width(s: &str) -> f64 {
     s.chars().map(char_width).sum()
 }
 
+/// 原子の表示に必要な、[`crate::graph::AtomInfo`] に無い情報。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AtomMarks {
+    /// 指定された質量数
+    pub isotope: Option<u16>,
+    /// 不対電子の数
+    pub radical: u8,
+}
+
+/// 全原子の同位体と不対電子。元の SMILES の記述から求める。
+pub(crate) fn atom_marks(g: &MoleculeGraph) -> Vec<AtomMarks> {
+    let mut marks = vec![AtomMarks::default(); g.atoms.len()];
+    let mut valence = vec![0.0; g.atoms.len()];
+    for (b, &order) in g.bonds.iter().zip(&g.kekule_bond_orders) {
+        valence[b.begin_idx] += order;
+        valence[b.end_idx] += order;
+    }
+    for (a, gi) in g.parsed.atoms.iter().zip(&g.parser_to_graph) {
+        let Some(i) = *gi else { continue };
+        marks[i].isotope = a.isotope;
+        // 角括弧の無い原子は H で満たされているので、不対電子は無い
+        if a.explicit_h.is_some() {
+            marks[i].radical =
+                unpaired_electrons(&g.atoms[i].symbol, g.atoms[i].formal_charge, valence[i]);
+        }
+    }
+    marks
+}
+
+/// 結合が足りない分の電子の数。原子価の決まった非金属だけを扱う。
+fn unpaired_electrons(symbol: &str, charge: i8, valence: f64) -> u8 {
+    let q = i32::from(charge);
+    let allowed: Vec<i32> = match symbol {
+        "B" => vec![3 - q],
+        "C" | "Si" => vec![4 - q.abs()],
+        "N" => vec![3 + q],
+        "P" => vec![3 + q, 5 + q],
+        "O" => vec![2 + q],
+        "S" | "Se" => vec![2 + q, 4 + q, 6 + q],
+        "F" | "Cl" | "Br" | "I" => vec![1 + q, 3 + q, 5 + q, 7 + q],
+        _ => return 0,
+    };
+    let v = valence.round() as i32;
+    allowed
+        .into_iter()
+        .find(|&t| t >= v)
+        .map_or(0, |t| (t - v).clamp(0, 3) as u8)
+}
+
+/// 1 原子のラベルの中身。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct LabelSpec {
+    pub symbol: String,
+    pub n_h: u8,
+    pub charge: i8,
+    pub marks: AtomMarks,
+}
+
+/// H を置く側。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HSide {
+    Right,
+    Left,
+    Below,
+    Above,
+}
+
 /// ラベルの 1 パーツ (通常 / 下付き / 上付き)。
 pub(crate) struct Run {
     pub text: String,
@@ -45,175 +114,466 @@ pub(crate) struct Run {
     pub dy_em: f64,
 }
 
-/// 組版済みラベル。
-pub(crate) struct AtomLabel {
-    pub runs: Vec<Run>,
-    /// 全体幅 (pt)
-    pub width: f64,
-    /// 左端の x オフセット (原子中心からの相対 pt; 主元素記号の中心 =
-    /// 原子中心になるように置く)
-    pub left_offset: f64,
-    /// bbox 半高 (pt)
-    pub half_height: f64,
+/// 原子中心を原点とする矩形 (pt、y は下向き)。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rect {
+    pub min: Point2,
+    pub max: Point2,
+    /// 角の丸み (O や C は丸いので、斜めの結合をより近くまで描ける)
+    pub round: f64,
 }
 
-/// 原子にラベルを描くか: 非炭素、電荷つき、可視結合を持たない C。
-pub(crate) fn has_label(g: &MoleculeGraph, vadj: &[Vec<usize>], i: usize) -> bool {
-    let a = &g.atoms[i];
-    a.symbol != "C" || a.formal_charge != 0 || vadj[i].is_empty()
-}
-
-/// H を左に置くか: 可視隣接の平均方向が右向き (結合が右から来る)。
-pub(crate) fn h_on_left(pos: &[Point2], vadj: &[Vec<usize>], i: usize) -> bool {
-    if vadj[i].is_empty() {
-        return false;
-    }
-    let mut sum = Point2::ZERO;
-    for &nb in &vadj[i] {
-        if let Some(u) = (pos[nb] - pos[i]).normalized() {
-            sum = sum + u;
+impl Rect {
+    fn inflated(self, m: f64) -> Rect {
+        Rect {
+            min: self.min - Point2::new(m, m),
+            max: self.max + Point2::new(m, m),
+            round: self.round + m,
         }
     }
-    sum.x > 1e-6
+
+    pub fn overlaps(self, o: Rect) -> bool {
+        self.min.x < o.max.x && o.min.x < self.max.x && self.min.y < o.max.y && o.min.y < self.max.y
+    }
+
+    pub fn moved(self, by: Point2) -> Rect {
+        Rect {
+            min: self.min + by,
+            max: self.max + by,
+            round: self.round,
+        }
+    }
+
+    /// p から角の丸い矩形までの距離 (中なら負)。
+    fn distance(self, p: Point2) -> f64 {
+        let c = (self.min + self.max) * 0.5;
+        let half = (self.max - self.min) * 0.5;
+        let r = self.round.min(half.x).min(half.y);
+        let q = Point2::new(
+            (p.x - c.x).abs() - half.x + r,
+            (p.y - c.y).abs() - half.y + r,
+        );
+        Point2::new(q.x.max(0.0), q.y.max(0.0)).norm() + q.x.max(q.y).min(0.0) - r
+    }
+
+    /// 半直線のうち、角の丸い矩形の中にある範囲。
+    fn ray(self, from: Point2, dir: Point2) -> Option<(f64, f64)> {
+        const FAR: f64 = 1e3;
+        let (lo, hi) = self.clip(from, from + dir * FAR)?;
+        let (lo, hi) = (lo * FAR, hi * FAR);
+        let inside = |t: f64| self.distance(from + dir * t) <= 0.0;
+        let step = (hi - lo) / 64.0;
+        let hits: Vec<f64> = (0..=64)
+            .map(|k| lo + step * k as f64)
+            .filter(|&t| inside(t))
+            .collect();
+        let (first, last) = (*hits.first()?, *hits.last()?);
+        // 境界を二分法で詰める
+        let refine = |mut a: f64, mut b: f64| {
+            for _ in 0..20 {
+                let m = 0.5 * (a + b);
+                if inside(m) {
+                    a = m;
+                } else {
+                    b = m;
+                }
+            }
+            a
+        };
+        let start = if first <= lo {
+            lo
+        } else {
+            refine(first, first - step)
+        };
+        let end = if last >= hi {
+            hi
+        } else {
+            refine(last, last + step)
+        };
+        Some((start, end))
+    }
+
+    /// 線分 a-b のうち矩形の中にある範囲 (0..1)。
+    pub fn clip(self, a: Point2, b: Point2) -> Option<(f64, f64)> {
+        let d = b - a;
+        let (mut lo, mut hi) = (0.0f64, 1.0f64);
+        for (p, v, min, max) in [
+            (a.x, d.x, self.min.x, self.max.x),
+            (a.y, d.y, self.min.y, self.max.y),
+        ] {
+            if v.abs() < 1e-12 {
+                if p <= min || p >= max {
+                    return None;
+                }
+                continue;
+            }
+            let (t1, t2) = ((min - p) / v, (max - p) / v);
+            lo = lo.max(t1.min(t2));
+            hi = hi.min(t1.max(t2));
+        }
+        (lo < hi).then_some((lo, hi))
+    }
+}
+
+/// ラベルの 1 行。
+pub(crate) struct Line {
+    pub runs: Vec<Run>,
+    /// 左端の x と、行の中心の y (原子中心からの相対 pt)
+    pub origin: Point2,
+}
+
+/// 組版済みラベル。1 行目が元素記号のある行。
+pub(crate) struct AtomLabel {
+    pub lines: Vec<Line>,
+    /// 文字ごとの矩形
+    pub rects: Vec<Rect>,
+}
+
+/// 原子にラベルを描くか。炭素は、結合の折れ曲がりで分からないときだけ描く
+/// (GR-2.1.2)。
+pub(crate) fn has_label(
+    g: &MoleculeGraph,
+    pos: &[Point2],
+    vadj: &[Vec<usize>],
+    marks: AtomMarks,
+    i: usize,
+) -> bool {
+    let a = &g.atoms[i];
+    if a.symbol != "C" || a.formal_charge != 0 || marks != AtomMarks::default() {
+        return true;
+    }
+    match vadj[i][..] {
+        [] => true,
+        // エタンなど、結合 1 本だけの分子
+        [j] => vadj[j].len() == 1 && g.atoms[j].symbol == "C",
+        // 同じ次数の結合が一直線に並ぶと 1 本の結合に見える (アレンの中央)
+        [j, k] if !a.in_ring => {
+            let order = |x: usize| {
+                g.bonds
+                    .iter()
+                    .position(|b| {
+                        (b.begin_idx, b.end_idx) == (i, x) || (b.begin_idx, b.end_idx) == (x, i)
+                    })
+                    .map(|bi| g.kekule_bond_orders[bi])
+            };
+            let (u, v) = (pos[j] - pos[i], pos[k] - pos[i]);
+            order(j) == order(k) && u.dot(v) < -0.996 * u.norm() * v.norm()
+        }
+        _ => false,
+    }
 }
 
 const SUB_SIZE: f64 = 0.7;
 const SUB_DY: f64 = 0.25;
 const SUP_DY: f64 = -0.4;
+/// 大文字の高さの半分 (フォントサイズ比)。
+const HALF_CAP: f64 = 0.36;
+/// 上下に積むときの行間 (フォントサイズ比)。
+const LINE_STEP: f64 = 0.86;
 
 /// ラベルを組版する。
+///
+/// `centered` なら 2 文字の元素記号の全体を、そうでなければ結合のある側の
+/// 文字 (右置きなら先頭、左置きなら末尾) を原子の位置に合わせる (GR-2.1.5)。
 pub(crate) fn build_label(
-    symbol: &str,
-    n_h: u8,
-    charge: i8,
-    h_left: bool,
+    spec: &LabelSpec,
+    side: HSide,
+    centered: bool,
     style: &Style,
 ) -> AtomLabel {
-    let mut runs: Vec<Run> = Vec::new();
-    let push = |runs: &mut Vec<Run>, text: String, rel: f64, dy: f64| {
-        runs.push(Run {
-            text,
-            rel_size: rel,
-            dy_em: dy,
-        });
-    };
-
-    let h_part = |runs: &mut Vec<Run>| {
-        if n_h >= 1 {
-            push(runs, "H".into(), 1.0, 0.0);
-            if n_h >= 2 {
-                push(runs, n_h.to_string(), SUB_SIZE, SUB_DY);
-            }
-        }
-    };
-
-    if h_left {
-        h_part(&mut runs);
-    }
-    push(&mut runs, symbol.to_string(), 1.0, 0.0);
-    if !h_left {
-        h_part(&mut runs);
-    }
-    match charge {
-        0 => {}
-        1 => push(&mut runs, "+".into(), SUB_SIZE, SUP_DY),
-        -1 => push(&mut runs, "-".into(), SUB_SIZE, SUP_DY),
-        c if c > 0 => push(&mut runs, format!("{c}+"), SUB_SIZE, SUP_DY),
-        c => push(&mut runs, format!("{}-", -c), SUB_SIZE, SUP_DY),
-    }
-
-    // 幅と主記号中心のオフセットを計算
     let fs = style.font_size_pt;
-    let mut x = 0.0;
-    let mut sym_center = 0.0;
-    // 主記号 run のインデックス: h_left なら H(+数字) の後
-    let sym_run_idx = if h_left {
-        if n_h >= 2 {
-            2
-        } else if n_h >= 1 {
-            1
-        } else {
-            0
-        }
-    } else {
-        0
+    let run = |text: String, rel: f64, dy: f64| Run {
+        text,
+        rel_size: rel,
+        dy_em: dy,
     };
-    for (k, r) in runs.iter().enumerate() {
-        let w = text_width(&r.text) * fs * r.rel_size;
-        if k == sym_run_idx {
-            sym_center = x + w / 2.0;
+    let mut hydrogens: Vec<Run> = Vec::new();
+    if spec.n_h >= 1 {
+        hydrogens.push(run("H".into(), 1.0, 0.0));
+        if spec.n_h >= 2 {
+            hydrogens.push(run(spec.n_h.to_string(), SUB_SIZE, SUB_DY));
         }
-        x += w;
     }
-    AtomLabel {
-        runs,
-        width: x,
-        left_offset: -sym_center,
-        half_height: 0.6 * fs,
+    let (text, mass) = match (spec.symbol.as_str(), spec.marks.isotope) {
+        ("H", Some(2)) => ("D", None),
+        ("H", Some(3)) => ("T", None),
+        (s, m) => (s, m),
+    };
+    let mut symbol: Vec<Run> = Vec::new();
+    symbol.extend(mass.map(|m| run(m.to_string(), SUB_SIZE, SUP_DY)));
+    symbol.push(run(text.to_string(), 1.0, 0.0));
+    // 点 (不対電子) の直後に電荷 (GR-5.5)
+    let mut sup = match spec.marks.radical {
+        0 => String::new(),
+        1 => "•".to_string(),
+        n => format!("{n}•"),
+    };
+    if spec.charge != 0 {
+        if spec.charge.unsigned_abs() > 1 {
+            sup.push_str(&spec.charge.unsigned_abs().to_string());
+        }
+        sup.push(if spec.charge > 0 { '+' } else { '–' });
     }
+    let sup = (!sup.is_empty()).then(|| run(sup, SUB_SIZE, SUP_DY));
+
+    let width = |r: &Run| text_width(&r.text) * fs * r.rel_size;
+    let mut main: Vec<Run> = Vec::new();
+    let mut stacked: Vec<Run> = Vec::new();
+    // 記号の左端までの幅
+    let mut before = 0.0;
+    let mass_width = if symbol.len() == 2 {
+        width(&symbol[0])
+    } else {
+        0.0
+    };
+    match side {
+        HSide::Right => {
+            main.extend(symbol);
+            main.extend(hydrogens);
+        }
+        HSide::Left => {
+            before = hydrogens.iter().map(width).sum();
+            main.extend(hydrogens);
+            main.extend(symbol);
+        }
+        HSide::Below | HSide::Above => {
+            main.extend(symbol);
+            stacked = hydrogens;
+        }
+    }
+    main.extend(sup);
+    let anchor = if centered || side == HSide::Below || side == HSide::Above {
+        text_width(text) / 2.0
+    } else if side == HSide::Left {
+        let last = text.chars().last().map_or(0.0, char_width);
+        text_width(text) - last / 2.0
+    } else {
+        text.chars().next().map_or(0.0, char_width) / 2.0
+    };
+
+    let mut lines = vec![Line {
+        runs: main,
+        origin: Point2::new(-(before + mass_width + anchor * fs), 0.0),
+    }];
+    if !stacked.is_empty() {
+        let step = if side == HSide::Below {
+            LINE_STEP
+        } else {
+            -LINE_STEP
+        };
+        lines.push(Line {
+            runs: stacked,
+            origin: Point2::new(-char_width('H') / 2.0 * fs, step * fs),
+        });
+    }
+    let mut rects = Vec::new();
+    for l in &lines {
+        let mut x = l.origin.x;
+        for r in &l.runs {
+            let (w, y) = (width(r), l.origin.y + r.dy_em * fs);
+            let h = HALF_CAP * fs * r.rel_size;
+            // 文字の左右には字送りの余白がある
+            let side = 0.06 * fs * r.rel_size;
+            let round = matches!(r.text.as_str(), "O" | "C" | "S" | "D" | "Se" | "Cl");
+            rects.push(Rect {
+                min: Point2::new(x + side, y - h),
+                max: Point2::new(x + w - side, y + h),
+                round: if round { 0.7 * h } else { 0.0 },
+            });
+            x += w;
+        }
+    }
+    AtomLabel { lines, rects }
 }
 
 impl AtomLabel {
-    /// 原子中心 (pt) から方向 dir へ出る結合線のクリップ距離。
-    /// bbox を margin ぶん膨らませた楕円で近似する。
-    pub(crate) fn trim_distance(&self, dir: Point2, margin: f64) -> f64 {
-        // bbox: x ∈ [left_offset, left_offset+width], y ∈ ±half_height
-        // 中心非対称なので方向側の半幅を使う
-        let hw = if dir.x >= 0.0 {
-            (self.left_offset + self.width).abs()
-        } else {
-            self.left_offset.abs()
+    /// `from` (原子中心からの相対 pt) から dir へ出る線が、文字と余白を
+    /// 抜けるまでの距離。
+    pub(crate) fn trim_distance(&self, from: Point2, dir: Point2, margin: f64) -> f64 {
+        let mut spans: Vec<(f64, f64)> = self
+            .rects
+            .iter()
+            .filter_map(|r| r.inflated(margin).ray(from, dir))
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // 記号からつながっている文字だけを抜ける
+        let mut end = 0.0;
+        for (a, b) in spans {
+            if a <= end {
+                end = b.max(end);
+            }
         }
-        .max(0.3 * self.half_height)
-            + margin;
-        let hh = self.half_height + margin;
-        let (dx, dy) = (dir.x, dir.y);
-        let denom = (hh * dx).powi(2) + (hw * dy).powi(2);
-        if denom < 1e-12 {
-            return hw.min(hh);
-        }
-        hw * hh / denom.sqrt()
+        end
     }
+}
+
+/// 全原子のラベルを、互いと結合に重ならない向きで組む。`pt` は図の座標
+/// (y は下向き)。
+pub(crate) fn place_labels(
+    pt: &[Point2],
+    vadj: &[Vec<usize>],
+    specs: &[Option<LabelSpec>],
+    style: &Style,
+) -> Vec<Option<AtomLabel>> {
+    let bonds: Vec<(usize, usize)> = (0..pt.len())
+        .flat_map(|i| {
+            vadj[i]
+                .iter()
+                .filter(move |&&j| j > i)
+                .map(move |&j| (i, j))
+        })
+        .collect();
+    let symbol_box = |i: usize| -> Option<Rect> {
+        let spec = specs[i].as_ref()?;
+        let w = text_width(&spec.symbol) / 2.0 * style.font_size_pt;
+        let h = HALF_CAP * style.font_size_pt;
+        Some(Rect {
+            min: pt[i] - Point2::new(w, h),
+            max: pt[i] + Point2::new(w, h),
+            round: 0.0,
+        })
+    };
+    let mut placed: Vec<Option<AtomLabel>> = specs.iter().map(|_| None).collect();
+    for i in 0..pt.len() {
+        let Some(spec) = &specs[i] else { continue };
+        let sum = vadj[i].iter().fold(Point2::ZERO, |s, &j| {
+            s + (pt[j] - pt[i]).normalized().unwrap_or(Point2::ZERO)
+        });
+        let mut sides = vec![HSide::Right, HSide::Left];
+        // 単独の分子は HCl, H2O, NH3, CH4 と書く
+        let acid = matches!(
+            spec.symbol.as_str(),
+            "O" | "S" | "Se" | "Te" | "F" | "Cl" | "Br" | "I"
+        );
+        if sum.x > 1e-6 || (vadj[i].is_empty() && acid && spec.charge == 0) {
+            sides.reverse();
+        }
+        // 2 行にするのは、両側に結合があるときだけ (GR-2.1.7)
+        if spec.n_h > 0 && vadj[i].len() >= 2 {
+            let up_free = sum.y >= 0.0;
+            sides.extend(if up_free {
+                [HSide::Above, HSide::Below]
+            } else {
+                [HSide::Below, HSide::Above]
+            });
+        }
+        let centered = vadj[i].len() >= 2 && spec.n_h == 0;
+        let mut best: Option<(f64, AtomLabel)> = None;
+        for side in sides {
+            let label = build_label(spec, side, centered, style);
+            let mut cost = 0.0;
+            for r in &label.rects {
+                let r = r.moved(pt[i]);
+                let own = Rect {
+                    min: pt[i],
+                    max: pt[i],
+                    round: 0.0,
+                };
+                let is_symbol = r.overlaps(own.inflated(0.1));
+                for &(a, b) in &bonds {
+                    if (a == i || b == i) && is_symbol {
+                        continue; // 記号に入る自分の結合は切られる
+                    }
+                    if let Some((t0, t1)) = r.clip(pt[a], pt[b]) {
+                        cost += 0.5 + (t1 - t0);
+                    }
+                }
+                for (k, other) in placed.iter().enumerate() {
+                    if k == i {
+                        continue;
+                    }
+                    match other {
+                        Some(l) => {
+                            let hits = |o: &&Rect| r.overlaps(o.moved(pt[k]));
+                            cost += l.rects.iter().filter(hits).count() as f64;
+                        }
+                        None => {
+                            let hit = symbol_box(k).is_some_and(|o| r.overlaps(o));
+                            cost += if hit { 1.0 } else { 0.0 };
+                        }
+                    }
+                }
+            }
+            if best.as_ref().is_none_or(|(c, _)| cost < c - 1e-9) {
+                best = Some((cost, label));
+            }
+        }
+        placed[i] = best.map(|(_, l)| l);
+    }
+    placed
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn widths_monotone() {
-        let s = Style::acs_1996();
-        let l1 = build_label("O", 1, 0, false, &s); // OH
-        let l2 = build_label("N", 2, 0, false, &s); // NH2
-        assert!(l2.width > l1.width);
-        assert!(l1.width > 0.0);
+    fn spec(symbol: &str, n_h: u8, charge: i8) -> LabelSpec {
+        LabelSpec {
+            symbol: symbol.into(),
+            n_h,
+            charge,
+            marks: AtomMarks::default(),
+        }
+    }
+
+    fn texts(l: &AtomLabel) -> Vec<String> {
+        l.lines
+            .iter()
+            .map(|l| l.runs.iter().map(|r| r.text.as_str()).collect())
+            .collect()
     }
 
     #[test]
-    fn h_left_layout() {
+    fn reversed_labels_keep_the_charge_last() {
         let s = Style::acs_1996();
-        let l = build_label("O", 1, 0, true, &s); // HO
-        assert_eq!(l.runs[0].text, "H");
-        assert_eq!(l.runs[1].text, "O");
-        // 主記号 O の中心が原点 → 左オフセットは H の幅ぶん大きい
-        assert!(l.left_offset < -0.5 * char_width('O') * s.font_size_pt * 0.9);
+        let l = build_label(&spec("N", 3, 1), HSide::Left, false, &s);
+        assert_eq!(texts(&l), ["H3N+"]);
+        // N の中心が原点に来る
+        assert!(l.rects[2].min.x < 0.0 && l.rects[2].max.x > 0.0);
+        assert!((l.rects[2].min.x + l.rects[2].max.x).abs() < 1e-9);
     }
 
     #[test]
-    fn charge_superscript() {
+    fn hydrogens_can_stack_vertically() {
         let s = Style::acs_1996();
-        let l = build_label("N", 0, 1, false, &s); // N+
-        assert_eq!(l.runs.last().unwrap().text, "+");
-        assert!(l.runs.last().unwrap().dy_em < 0.0);
+        let l = build_label(&spec("N", 2, 1), HSide::Below, false, &s);
+        assert_eq!(texts(&l), ["N+", "H2"]);
+        assert!(l.lines[1].origin.y > 0.0);
     }
 
     #[test]
-    fn trim_distance_reasonable() {
+    fn isotopes_and_radicals() {
         let s = Style::acs_1996();
-        let l = build_label("O", 1, 0, false, &s);
-        let t_right = l.trim_distance(Point2::new(1.0, 0.0), s.margin_width_pt);
-        let t_up = l.trim_distance(Point2::new(0.0, 1.0), s.margin_width_pt);
-        assert!(t_right > t_up * 0.8); // OH は横に長い
-        assert!(t_right < s.font_size_pt * 2.5);
+        let mut c = spec("C", 3, 0);
+        c.marks.isotope = Some(13);
+        assert_eq!(texts(&build_label(&c, HSide::Right, false, &s)), ["13CH3"]);
+        let mut d = spec("H", 0, 0);
+        d.marks.isotope = Some(2);
+        assert_eq!(texts(&build_label(&d, HSide::Right, false, &s)), ["D"]);
+        let mut r = spec("O", 0, -1);
+        r.marks.radical = 1;
+        assert_eq!(texts(&build_label(&r, HSide::Right, false, &s)), ["O•–"]);
+    }
+
+    #[test]
+    fn unpaired_electron_counts() {
+        assert_eq!(unpaired_electrons("C", 0, 3.0), 1);
+        assert_eq!(unpaired_electrons("C", 0, 2.0), 2);
+        assert_eq!(unpaired_electrons("C", -1, 3.0), 0); // [C-]#[O+]
+        assert_eq!(unpaired_electrons("O", 0, 1.0), 1);
+        assert_eq!(unpaired_electrons("N", 1, 4.0), 0);
+        assert_eq!(unpaired_electrons("S", 0, 6.0), 0);
+        assert_eq!(unpaired_electrons("Fe", 2, 0.0), 0);
+    }
+
+    #[test]
+    fn bonds_stop_just_outside_the_letters() {
+        let s = Style::acs_1996();
+        let l = build_label(&spec("O", 1, 0), HSide::Right, false, &s);
+        let trim = |x: f64, y: f64| l.trim_distance(Point2::ZERO, Point2::new(x, y), 1.6);
+        assert!((trim(0.0, 1.0) - (0.36 * 10.0 + 1.6)).abs() < 1e-9);
+        assert!((trim(-1.0, 0.0) - (0.329 * 10.0 + 1.6)).abs() < 1e-9);
+        // 右には H があるので、その先まで
+        assert!(trim(1.0, 0.0) > 10.0);
     }
 }

@@ -209,3 +209,96 @@ fn rear_bonds_are_broken_at_crossings() {
     let svg = molrs::depict::to_svg(&g, &c, &molrs::depict::Style::acs_1996());
     assert_eq!(svg.matches("<line ").count(), 12 + 2);
 }
+
+/// 9 員環以上は内向きの頂点を持つ形で描き、環内の E/Z も守る (GR-3.3.2)。
+#[test]
+fn large_rings_are_puckered() {
+    for (name, smiles, puckered) in [
+        ("cyclodecane", "C1CCCCCCCCC1", true),
+        ("cyclotridecanone", "O=C1CCCCCCCCCCCC1", true),
+        ("18-crown-6", "C1COCCOCCOCCOCCOCCO1", true),
+        ("(E)-cyclooctene", "C1CCC/C=C/CC1", true),
+        ("cyclooctane", "C1CCCCCCC1", false),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+        assert_eq!(crossings(&g, &c), 0, "{name}");
+        let ring = &g.ring_atom_sets[0];
+        let n = ring.len();
+        let left = (0..n)
+            .filter(|&k| {
+                let p = |j: usize| c.pos[ring[(k + j) % n]];
+                (p(1) - p(0)).cross(p(2) - p(1)) > 0.0
+            })
+            .count();
+        assert_eq!(left != 0 && left != n, puckered, "{name}");
+    }
+}
+
+/// ステロイドは A 環が左下、D 環が右上 (GR-3.4)。
+#[test]
+fn steroids_have_the_customary_orientation() {
+    for (name, smiles) in [
+        (
+            "testosterone",
+            "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C",
+        ),
+        (
+            "cholesterol",
+            "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
+        ),
+    ] {
+        let (g, c) = layout(name, smiles);
+        let center =
+            |r: &Vec<usize>| r.iter().fold(Point2::ZERO, |s, &a| s + c.pos[a]) / r.len() as f64;
+        let d = center(g.ring_atom_sets.iter().find(|r| r.len() == 5).unwrap());
+        for r in g.ring_atom_sets.iter().filter(|r| r.len() == 6) {
+            let p = center(r);
+            assert!(p.x < d.x && p.y < d.y + 0.01, "{name}");
+        }
+    }
+}
+
+/// 4 本の結合の配り方 (GR-4.1.3)。
+#[test]
+fn four_bonds_around_an_atom() {
+    let angles = |name: &str, smiles: &str, symbol: &str| -> Vec<i64> {
+        let (g, c) = layout(name, smiles);
+        let bonds = visible_bonds(&g, &c);
+        let near = |v: usize| -> Vec<usize> {
+            bonds
+                .iter()
+                .filter_map(|&(i, j)| (i == v).then_some(j).or((j == v).then_some(i)))
+                .collect()
+        };
+        let v = (0..g.atoms.len())
+            .find(|&v| g.atoms[v].symbol == symbol && near(v).len() == 4)
+            .unwrap();
+        let mut a: Vec<f64> = near(v)
+            .iter()
+            .map(|&x| (c.pos[x] - c.pos[v]).angle().to_degrees().rem_euclid(360.0))
+            .collect();
+        a.sort_by(f64::total_cmp);
+        let mut gaps: Vec<i64> = (0..4)
+            .map(|k| (a[(k + 1) % 4] - a[k]).rem_euclid(360.0).round() as i64)
+            .collect();
+        gaps.sort_unstable();
+        gaps
+    };
+    assert_eq!(
+        angles("t-butylbenzene", "CC(C)(C)c1ccccc1", "C"),
+        [60, 60, 120, 120]
+    );
+    assert_eq!(
+        angles("3,3-dimethylhexane", "CCCC(C)(C)CC", "C"),
+        [60, 90, 90, 120]
+    );
+    assert_eq!(
+        angles("tosic acid", "Cc1ccc(cc1)S(=O)(=O)O", "S"),
+        [90, 90, 90, 90]
+    );
+    assert_eq!(
+        angles("carbon tetrachloride", "ClC(Cl)(Cl)Cl", "C"),
+        [90, 90, 90, 90]
+    );
+}
