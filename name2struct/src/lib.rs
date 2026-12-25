@@ -1209,7 +1209,9 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
             let r = build::build(&parsed);
             build::fusion::ALT_NUMBERING.with(|c| c.set(0));
             match r {
-                Ok(b) if !broken_benzene(&b.structure) => {
+                // (別の番号では飽和の原子が 5 員環 (indene, fluorene の側) に来るときだけ。`1H-dibenzo[b,f]oxecine` の
+                // ベンゼン環の CH2 は名前どおり)
+                Ok(b) if !broken_benzene(&b.structure) && saturated_in_five_ring(&b.structure) => {
                     built = b;
                     break;
                 }
@@ -1525,5 +1527,39 @@ fn broken_benzene(s: &structure::Structure) -> bool {
             }
         }
         found
+    })
+}
+
+/// 二重結合のない炭素 (CH2 やスピロの原子) が 5 員環にあるか
+fn saturated_in_five_ring(s: &structure::Structure) -> bool {
+    s.components.iter().any(|c| {
+        let n = c.atoms.len();
+        let mut adj = vec![Vec::new(); n];
+        let mut unsat = vec![false; n];
+        for b in &c.bonds {
+            adj[b.a].push(b.b);
+            adj[b.b].push(b.a);
+            if !matches!(b.order, structure::BondOrder::Single) {
+                unsat[b.a] = true;
+                unsat[b.b] = true;
+            }
+        }
+        fn cyc(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>]) -> bool {
+            let last = *path.last().unwrap();
+            if path.len() == 5 {
+                return adj[last].contains(&a);
+            }
+            for &y in &adj[last] {
+                if !path.contains(&y) {
+                    path.push(y);
+                    if cyc(a, path, adj) {
+                        return true;
+                    }
+                    path.pop();
+                }
+            }
+            false
+        }
+        (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
     })
 }

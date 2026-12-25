@@ -1897,6 +1897,8 @@ fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
     same("1-(4H-indeno[1,2-d][1,3]thiazol-2-yl)propan-2-amine", "CC(N)Cc1nc2c(s1)Cc1ccccc1-2");
     // 縮合命名でない名前 (`2H-indene`) は名前どおり
     same("2H-indene", "C1C=c2ccccc2=C1");
+    // 別の番号でも飽和の原子が 5 員環に来ない `1H-dibenzo[b,f]oxecine` (struct2name) はベンゼン環の CH2 のまま
+    same("1H-dibenzo[b,f]oxecine", "O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2");
 }
 
 #[test]
