@@ -168,6 +168,19 @@ fn apparent_order(za: u8, zb: u8, d: f64) -> f64 {
     }
 }
 
+/// 末端の O・S・Se・Te。
+fn is_oxo(z: u8, degree: usize) -> bool {
+    degree == 1 && matches!(z, 8 | 16 | 34 | 52)
+}
+
+/// 末端のオキソ基と短い結合を作り、電荷を非局在化させる中心 (P・S・ハロゲンとその下)。
+/// スルホン酸イオンの S–O は 3 本とも約 1.45 Å、リン酸イオンの末端 P–O はどれも約 1.50 Å で、
+/// 単結合と書かれる側も二重結合と同じ長さになる。短い結合はどちらの次数の根拠にもせず、
+/// 原子価と電荷に決めさせる。
+fn is_hypervalent(z: u8) -> bool {
+    matches!(z, 15..=17 | 33..=35 | 51..=53)
+}
+
 /// 結合次数のずれ 1 あたりの罰則。
 const LENGTH_WEIGHT: f64 = 8.0;
 
@@ -385,7 +398,12 @@ fn assign_orders(
             if [a, b].iter().any(|&z| z == 1 || z == 9) {
                 return vec![(1, 0.0)];
             }
-            let s = apparent_order(a, b, d);
+            let mut s = apparent_order(a, b, d);
+            if (is_oxo(a, adj[i].len()) && is_hypervalent(b))
+                || (is_oxo(b, adj[j].len()) && is_hypervalent(a))
+            {
+                s = s.min(1.5);
+            }
             (1..=3u8)
                 .map(|o| (o, (s - o as f64).abs()))
                 .filter(|x| x.1 < 1.6)
