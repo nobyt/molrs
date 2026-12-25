@@ -2030,3 +2030,16 @@ fn deuterium_after_yl_suffix_and_unlocanted_d() {
     same("Piperidine-d10", "[2H]C1([2H])NC([2H])([2H])C([2H])([2H])C([2H])([2H])C1([2H])[2H]");
     same("Indole-d7", "[2H]c1c([2H])c([2H])c2c(c1[2H])c([2H])c([2H])n2[2H]");
 }
+
+#[test]
+fn cas_deuterium_between_stem_and_suffix_fused_and_bare_d() {
+    same("4-Fluoro-2-methylbenzen-3,5,6-d3-amine", "[2H]c1c([2H])c(N)c(C)c([2H])c1F");
+    same("2-Bromo-4-methylphen-3,5,6-d3-ol", "[2H]c1c([2H])c(C)c([2H])c(Br)c1O");
+    same("7-Bromothiazolo[5,4-c]pyridine-2,4,6-d3", "[2H]c1nc2c(Br)c([2H])nc([2H])c2s1");
+    same("[1,2,4]Triazolo[1,5-a]pyridin-d4-7-amine", "[2H]c1nc2c([2H])c(N)c([2H])c([2H])n2n1");
+    same("7-Bromo-1,6-naphthyridine-2,3,4,5,8-d5", "[2H]c1nc2c([2H])c(Br)nc([2H])c2c([2H])c1[2H]");
+    same("7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6", "[2H]C1([2H])NC([2H])([2H])c2cc(Br)ccc2C1([2H])[2H]");
+    same("1,2-dimethyl-1H-imidazole-4-d", "[2H]c1cn(C)c(C)n1");
+    same("Hexanal-d", "[2H]C(=O)CCCCC");
+    same("alpha-d-glucose", "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O");
+}

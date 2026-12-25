@@ -5016,22 +5016,59 @@ fn cas_deuterium(n: Normalized) -> Normalized {
             e += 1;
         }
         // `pyrimidin-5,6-d2-2-amine`: 後ろに接尾語のロカント
-        if e == i + 1 || !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ') || b[e] == b'-' && b.get(e + 1).is_some_and(|c| c.is_ascii_digit())) {
+        // `benzen-3,4,5,6-d4-amine`, `phen-3,5,6-d3-ol`: 語幹と接尾語の間 (ハイフンを外してつなぐ)
+        // (`d-glucopyranose` の D 配置は除く: 数のある `-d4-` だけ)
+        let joined_suffix = e > i + 1 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(|c| c.is_ascii_lowercase()) && b.get(e + 2).is_some_and(|c| c.is_ascii_lowercase());
+        if !(e == b.len() || matches!(b[e], b')' | b']' | b',' | b' ') || b[e] == b'-' && b.get(e + 1).is_some_and(|c| c.is_ascii_digit()) || joined_suffix) {
             continue;
         }
-        let count = &t[i + 1..e];
+        // `Difluoromethyl-d`, `1H-imidazole-4-d`: 数のない d は 1 つ
+        let count = if e == i + 1 { "1" } else { &t[i + 1..e] };
         let j = i - 1;
         let mut k = j;
         while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'\'')) {
             k -= 1;
         }
         let (locs, word_end) = if k < j && k > 0 && b[k - 1] == b'-' { (&t[k..j], k - 1) } else { ("", j) };
+        // 数のない d はロカントがあるか名前の最後 (`Hexanal-d`) のときだけ (`alpha-d` の D 配置は除く)
+        if e == i + 1 && locs.is_empty() && e != b.len() {
+            continue;
+        }
         let mut ws = word_end;
         while ws > 0 && b[ws - 1].is_ascii_alphabetic() {
             ws -= 1;
         }
         if ws == word_end || ws > 0 && !matches!(b[ws - 1], b'(' | b'[' | b' ' | b'-' | b')' | b']') {
             continue;
+        }
+        // `thiazolo[5,4-c]pyridine-2,4,6-d3`, `imidazo[1,2-a]pyrazin-d4-6-amine`: 縮合名の括弧の前まで戻る
+        // (括弧の中に入れない。`7-Bromo` の後ろには DEUT_SHIFT で動かす)
+        while ws > 0 && b[ws - 1] == b']' {
+            let Some(open) = t[..ws - 1].rfind('[') else { break };
+            let mut w = open;
+            while w > 0 && b[w - 1].is_ascii_alphabetic() {
+                w -= 1;
+            }
+            if w == open {
+                // `[1,2,4]triazolo[1,5-a]pyridine`: 語頭のロカントの括弧ごと
+                if open == 0 || matches!(b[open - 1], b' ' | b'(' | b'-') {
+                    ws = open;
+                }
+                break;
+            }
+            ws = w;
+        }
+        // `7-Bromo-1,6-naphthyridine-2,3,4,5,8-d5` → `7-Bromo-(2,3,4,5,8-2H5)-1,6-naphthyridine`: 母体の前のロカントの前に
+        let mut lead_locs = false;
+        if !locs.is_empty() && ws > 1 && b[ws - 1] == b'-' && b[ws - 2].is_ascii_digit() {
+            let mut q = ws - 1;
+            while q > 0 && (b[q - 1].is_ascii_alphanumeric() && !b[q - 1].is_ascii_lowercase() || matches!(b[q - 1], b',' | b'\'' | b'a' | b'b')) {
+                q -= 1;
+            }
+            if q == 0 || matches!(b[q - 1], b'-' | b' ' | b'(' | b'[') {
+                ws = q;
+                lead_locs = true;
+            }
         }
         if !locs.is_empty() && locs.split(',').count() != count.parse::<usize>().unwrap_or(0) {
             continue;
@@ -5040,13 +5077,15 @@ fn cas_deuterium(n: Normalized) -> Normalized {
         // `2-methoxypyridine-4,5-d2`: 母体は語の途中から (`2-methoxy(4,5-2H2)pyridine`)。読めなければ lib.rs が
         // 挿入位置を右へずらして読み直す
         let shift = DEUT_SHIFT.with(|c| c.get());
+        let lit = if lead_locs && shift == 0 { format!("{lit}-") } else { lit };
         // (`chlorobenzene-d5` → `chloro(2H5)benzene`: 位置のない重水素も、先頭の置換基に付いて読めなければ同じ)
         let at = if shift == 0 || locs.is_empty() && !DEUT_SHIFT_BARE.with(|c| c.get()) { ws } else { ws + shift };
         if at >= word_end {
             DEUT_SHIFT.with(|c| c.set(usize::MAX));
             return n;
         }
-        let pieces = [Piece::Src(0..at), Piece::Lit(&lit, at), Piece::Src(at..word_end), Piece::Src(e..b.len())];
+        let tail = if joined_suffix { e + 1 } else { e };
+        let pieces = [Piece::Src(0..at), Piece::Lit(&lit, at), Piece::Src(at..word_end), Piece::Src(tail..b.len())];
         return cas_deuterium(assemble(&n, &pieces));
     }
     n
