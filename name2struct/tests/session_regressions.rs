@@ -1816,3 +1816,10 @@ fn amido_prefixes_with_n_and_acyl_locants() {
     same("2-(N,4-dimethylhexanamido)acetic acid", "OC(=O)CN(C)C(=O)CCC(C)CC");
     same("4-(N-ethyl-1H-indole-3-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC)C(=O)c1c[nH]c2ccccc12");
 }
+
+#[test]
+fn hyphenated_complex_multiplier_on_simple_group() {
+    // PubChem (Lexichem) `tris-phenyl`, `pentakis-phenyl`: ロカントが倍数と揃っていれば単純な基にも付く
+    same("N,N,4-tris-phenylaniline", "c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccccc1");
+    same("2,3,4,5,6-pentakis-phenylphenol", "Oc1c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c1-c1ccccc1");
+}

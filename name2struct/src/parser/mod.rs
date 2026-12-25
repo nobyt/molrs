@@ -1056,7 +1056,9 @@ impl<'a> Parser<'a> {
                             continue;
                         }
                         for sub in self.subst(p2, e) {
-                            if !sub.is_substituent() || sub.prefixes.is_empty() {
+                            // PubChem (Lexichem) `N,N,4-tris-phenylaniline`, `2,3,4,5,6-pentakis-phenylphenyl`: ロカントが
+                            // 揃っていれば単純な基でもよい
+                            if !sub.is_substituent() || sub.prefixes.is_empty() && locs.len() != m as usize {
                                 continue;
                             }
                             out.push((

@@ -6840,7 +6840,7 @@ fn bis_hyphen(n: Normalized) -> Normalized {
     let lo = t.to_ascii_lowercase();
     let mut pieces = vec![];
     let mut last = 0;
-    for w in ["bis-", "tris-", "tetrakis-"] {
+    for w in ["bis-", "tris-", "tetrakis-", "pentakis-", "hexakis-", "heptakis-", "octakis-"] {
         for (i, _) in lo.match_indices(w) {
             let e = i + w.len();
             // 語の頭か、ロカントの後 (`3,5-bis-`)、次は小文字
