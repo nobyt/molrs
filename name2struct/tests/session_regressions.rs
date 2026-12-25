@@ -2076,6 +2076,47 @@ fn multiplied_cation_suffixes_and_ring_oxides() {
     same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }
 
+#[test]
+fn two_bracketed_groups_before_amino_are_one_substituent() {
+    same("4-[2-hydroxyethyl](methyl)aminobenzaldehyde", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Benzaldehyde, 4-[2-hydroxyethyl](methyl)amino-", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Pyrrolidine-2,5-dione, 1-(4-trifluoromethoxyphenyl)-3-[2-(3,4-dimethoxyphenyl)ethyl](methyl)amino-", "CN(CCc1ccc(OC)c(OC)c1)C1CC(=O)N(c2ccc(OC(F)(F)F)cc2)C1=O");
+}
+
+#[test]
+fn silicon_unbracketed_simple_groups_and_chloromethyl() {
+    same("methylphenylvinylsilane", "C=C[SiH](C)c1ccccc1");
+    same("Silane, methylvinyl(isobutoxy)(methylvinylpropoxysilyloxy)-", "CCCO[Si](C)(C=C)O[Si](C)(C=C)OCC(C)C");
+    same("Tert-butylphenylsilane", "CC(C)(C)[SiH2]c1ccccc1");
+    same("ethoxymethylsilane", "CCOC[SiH3]");
+    same("Chloromethyldimethylsilane", "C[SiH](C)CCl");
+    same("dichloromethylsilane", "C[SiH](Cl)Cl");
+    same("trichloromethylsilane", "C[Si](Cl)(Cl)Cl");
+}
+
+#[test]
+fn missing_hyphen_after_yl_and_n_methyl_ring_sulfonamido() {
+    same("2-(N-methyl3-oxo-3,4-dihydro-2H-1,4-benzoxazine-6-sulfonamido)acetamide", "CN(CC(N)=O)S(=O)(=O)c1ccc2OCC(=O)Nc2c1");
+    same("Ethyl 4-(2-butylamino-2-thioxoethyl)-5-methyl2-furoate", "CCCCNC(=S)Cc1cc(C(=O)OCC)oc1C");
+    same("5-Bromo-4-phenyl3,4-dihydropyrimidine", "BrC1=CN=CNC1c1ccccc1");
+    same("Diethyl4-chlorobenzylphosphonate", "CCOP(=O)(Cc1ccc(Cl)cc1)OCC");
+    same("2-Methoxyphenyl3,4-dimethylbenzoate", "COc1ccccc1OC(=O)c1ccc(C)c(C)c1");
+}
+
+#[test]
+fn deuterium_on_yl_and_carboxylate_suffix_words() {
+    same("2-bromo-6-(3-bromo-1H-pyrazol-1-yl-4,5-d2)pyridine-3,4,5-d3", "Brc1nn(-c2nc(Br)c([2H])c([2H])c2[2H])c([2H])c1[2H]");
+    same("Tert-butyl 4-(5-bromopyridin-3-yl-2,4,6-d3)piperidine-1-carboxylate-2,2,3,3,4,5,5,6,6-d9", "[2H]c1nc([2H])c(C2([2H])C([2H])([2H])C([2H])([2H])N(C(=O)OC(C)(C)C)C([2H])([2H])C2([2H])[2H])c([2H])c1Br");
+    same("6-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridin-3,4,5-d3-2-amine", "[2H]c1c([2H])c(N2C([2H])([2H])C([2H])([2H])C([2H])([2H])C([2H])(C([2H])([2H])[2H])C2([2H])[2H])nc(N)c1[2H]");
+}
+
+#[test]
+fn unlocanted_deuterium_on_the_last_group_of_a_compound_prefix() {
+    same("4-(Aminomethyl-d2)pyrrolidin-2-one", "[2H]C([2H])(N)C1CNC(=O)C1");
+    same("4-(methoxymethyl-d2)pyridine", "[2H]C([2H])(OC)c1ccncc1");
+    same("ethyl-d5 acetate", "[2H]C([2H])([2H])C([2H])([2H])OC(C)=O");
+}
+
 /// `propane-1,2,3-triyl trinitrate`: 1 価の無機の陰イオンの乗法のエステル、リンの酸ハロゲン化物のエステル。
 #[test]
 fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
