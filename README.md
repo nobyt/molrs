@@ -56,6 +56,8 @@ echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -
 echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
 # 可変部分を展開して具体的な分子にする
 echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+# 反応クエリを当てはめて生成物を作る
+cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
 ```
 
 - `parse_cxsmiles` は仕様どおりの書式だけを受け付ける。RDKit が書く空の項目 (`|$..$,,|`) や
@@ -68,16 +70,24 @@ echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --examp
   値を渡したときだけ展開し、展開しきれない項目は結果の拡張部に残る。件数の上限 (既定 10,000)
   を超えるとエラー。同じ分子の重複は除かない。反応では、同じ `_Rn` に
   反応全体で同じ基を入れ、両辺にある `m:` や回数の範囲は原子マップで対にする (対が決まら
-  なければエラー)。梯子型の繰り返し単位、配位結合の `m:` は
-  展開しない。
+  なければエラー)。配位結合の `m:` (ハプト配位) は候補すべてに結合を張り、梯子型の
+  繰り返し単位は `Sg:` の head/tail 欄の並び順でつなぐ。
 - `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
   (`--example cxsmarts`)。`RG:` / `LOG`、`m:`、`LN:`、数字の `Sg:n` も条件に使う。反応の式は
-  `CxSmarts::matches_cxsmiles` で、役割と原子マップを Daylight の規則どおりに照合する
-  (反応の実行はしない)。`C:` / `H:` を含む式も `matches_cxsmiles` で照合する。
+  `CxSmarts::matches_cxsmiles` で、役割と原子マップを Daylight の規則どおりに照合する。
+  `C:` / `H:` を含む式も `matches_cxsmiles` で照合する。反応は `CxSmarts::run`
+  (`--example cxreact`) で実行でき、一致ごとに生成物を組み立てる (RDKit の
+  `RunReactants` と同じ規則。ただし立体を指定したクエリは、分子側にも立体が書かれて
+  いなければ一致しない)。
   RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
   (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
+- `corpus/cxreact_rdkit.jsonl.gz` は `CxSmarts::run` のゲート用で、SmartReact と
+  AiZynthFinder の USPTO retro テンプレート (MIT) を反応例や `corpus/corpus.jsonl` の
+  分子に当て、RDKit の `RunReactants` の生成物を InChI で持つ (立体を指定した反応物
+  クエリは除く)。梯子型の繰り返しとハプト配位の展開は、RDKit に対応する機能がないので
+  仕様書の例と手作りの例で確かめている。
 - `corpus/cxsmarts_rdkit.jsonl.gz` は [SmartReact](https://github.com/MolecularAI/smartreact)
   (Apache-2.0) の反応テンプレートと反応例、RDKit (BSD-3-Clause) のフィルタの SMARTS に、RDKit
   での一致数を付けたもの。
