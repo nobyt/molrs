@@ -591,6 +591,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
     // `hexamethylphosphoramide` (HMPA) = phosphoric triamide
     RingDef { allow_suffix: false, ..r("phosphoramide", "phosphoramide", "NP(=O)(N)N", "N - - N' N''", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("sulfuric diamide", "sulfuric diamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfuric-diamide", "sulfuric-diamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfurous diamide", "sulfurous diamide", "NS(=O)N", "N - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfurous-diamide", "sulfurous-diamide", "NS(=O)N", "N - - N'", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
     // `[4'-(trifluoromethyl)-4-biphenylyl]thioformamide`: ロカントのない置換基は N に
     RingDef { allow_suffix: false, ..r("thioformamide", "thioformamide", "NC=S", "N 1 -", ALL) },

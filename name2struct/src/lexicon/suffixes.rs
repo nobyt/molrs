@@ -124,6 +124,10 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["tellurinic acid"], AddGroup, &[("[Te](=O)O", 1)]),
     s(&["telluronic acid"], AddGroup, &[("[Te](=O)(=O)O", 1)]),
     s(&["sulfonate"], AddGroup, &[("S(=O)(=O)[O-]", 1)]),
+    // `S-methyl methanesulfonothioate` (P-65.6.3.2.1)
+    SuffixDef { label: Some("S"), ..s(&["sulfonothioate", "thiosulfonate"], AddGroup, &[("S(=O)(=O)[S-]", 1)]) },
+    SuffixDef { label: Some("S"), ..s(&["sulfinothioate", "thiosulfinate"], AddGroup, &[("S(=O)[S-]", 1)]) },
+    SuffixDef { label: Some("S"), ..s(&["sulfonothioic s-acid", "sulfonothioic acid"], AddGroup, &[("S(=O)(=O)S", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["sulfonamide"], AddGroup, &[("S(=O)(=O)N", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["sulfonyl"], AddGroup, &[("S(=O)=O", 1)]) },
     s(&["sulfinic acid"], AddGroup, &[("S(=O)O", 1)]),

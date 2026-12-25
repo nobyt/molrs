@@ -174,7 +174,7 @@ impl Mol {
     }
 
     /// 擬ハロゲン (`benzoyl azide`, `benzoyl isocyanate`)。
-    fn pseudo_halide(&self, n: usize, from: usize) -> Option<(&'static str, Vec<usize>)> {
+    pub fn pseudo_halide(&self, n: usize, from: usize) -> Option<(&'static str, Vec<usize>)> {
         if self.el(n) != "N" {
             return None;
         }
@@ -503,6 +503,15 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
             _ => return,
         }
     }
+    // `methanesulfonyl cyanide` (P-65.5.2.1)
+    if let (2, "S", 2, 0, Some(k)) = (ox.len(), m.el(a), z.len(), y.len(), z.iter().position(|&c| m.is_cyano(c))) {
+        let (k, r) = (z[k], z[1 - k]);
+        let n = m.others(k, a)[0].0;
+        if m.is_c(r) && !m.is_acyl_c(r) && m.atoms[k].iso.is_none() && m.atoms[n].iso.is_none() {
+            out.push(group(Suffix { rank: HALIDE + 7, term: "", add: "sulfonyl", on: "", tail: "cyanide", ..Suffix::default() }, None, vec![r], vec![a, ox[0], ox[1], k, n]));
+        }
+        return;
+    }
     if z.len() != 1 || y.len() != 1 || ox.is_empty() || ox.len() > 2 || m.is_acyl_c(z[0]) {
         return;
     }
@@ -524,6 +533,14 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         "O" if r.len() == 1 && q == 0 && m.el(r[0].0) != "O" => {
             let mut g = group(s(ESTER + 7 + u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core);
             g.esters.push((yy, r[0].0, ""));
+            g
+        }
+        // `S-methyl methanesulfonothioate`, `S-phenyl benzenesulfinothioate`
+        "S" if r.is_empty() && h == 1 && s6 => group(s(ACID + 10, "", "sulfonothioic S-acid", ""), None, z, core),
+        "S" if r.is_empty() && q == -1 => group(s(ANION_ACID + 7, "", if s6 { "sulfonothioate" } else { "sulfinothioate" }, ""), None, z, core),
+        "S" if r.len() == 1 && q == 0 && h == 0 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) => {
+            let mut g = group(s(ESTER + 9, "", if s6 { "sulfonothioate" } else { "sulfinothioate" }, ""), None, z, core);
+            g.esters.push((yy, r[0].0, "S"));
             g
         }
         "F" | "Cl" | "Br" | "I" => {

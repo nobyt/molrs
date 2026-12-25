@@ -195,6 +195,19 @@ impl Namer<'_> {
         if xe == "N" && !m.plain_n(k.x) || xe != "N" && (m.adj[k.x].len() > 1 || m.atoms[k.x].q != 0) {
             return Ok(None);
         }
+        // `di-tert-butyl dicarbonate` (P-65.2.3)
+        if let (false, "O", Some((o, d))) = (self.opt.full, xe.as_str(), k.y.iter().find_map(|&o| match self.arm(c, o) { Arm::Or(o, d) => Some((o, d)), _ => None }.filter(|x| m.acyl(x.1).is_some()))) {
+            let far = m.acyl(d).unwrap();
+            let (p, q) = (k.y.iter().copied().find(|&y| y != o), far.y.iter().copied().find(|&y| y != o));
+            if let (Some(p), Some(q), true, "O") = (p, q, far.y.len() == 2 && far.z.is_empty(), m.el(far.x)) {
+                if let (Arm::Or(p, r), Arm::Or(q, t)) = (self.arm(c, p), self.arm(d, q)) {
+                    let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                    if plain && ![r, t].iter().any(|&x| m.acyl(x).is_some()) {
+                        return Ok(Some((rank::ESTER + 3, format!("{} dicarbonate", self.words(&[(p, r, ""), (q, t, "")], 0)?))));
+                    }
+                }
+            }
+        }
         let (mut a, mut b) = (self.arm(c, k.y[0]), self.arm(c, k.y[1]));
         // 並び: ヒドラジン → N → ほか
         let w = |x: &Arm| match x {
@@ -236,6 +249,12 @@ impl Namer<'_> {
         };
         let mk = |p: Vec<(At, Sub)>, base: &str| format!("{ez}{}{}{base}", Prefixes::new(p).text(false), if base.is_empty() { "" } else { &iso });
         Ok(match (&a, &b) {
+            // `carbamoyl isocyanate` (P-65.5.2.1)
+            (Arm::N(p), Arm::Other(q)) if (xe == "O" || xe == "S") && !self.opt.full && m.pseudo_halide(*q, c).is_some_and(|w| w.1.iter().chain([q]).all(|&x| m.atoms[x].iso.is_none())) => {
+                let w = m.pseudo_halide(*q, c).unwrap().0;
+                let l = vec![(*p, c, self.sole_n())];
+                Some((rank::HALIDE + 4, format!("{} {w}", mk(self.tagged(&l)?, if xe == "O" { "carbamoyl" } else { "carbamothioyl" }))))
+            }
             (Arm::N(p), Arm::N(q)) => {
                 let base = match xe.as_str() {
                     "O" => "urea",
@@ -316,6 +335,9 @@ impl Namer<'_> {
                 match &b {
                     Arm::Oh if mid.is_empty() => Some((rank::ACID + 6, j(&format!("{root}ic acid")))),
                     Arm::Sh if mid == "odithio" => Some((rank::ACID + 6, j(&format!("{root}ic acid")))),
+                    // `carbamothioic O-acid`, `sodium carbamothioate`
+                    Arm::Oh | Arm::Sh if mid == "othio" && !hyd && !self.opt.full => Some((rank::ACID + 6, j(&format!("{root}ic {t}-acid")))),
+                    Arm::Om | Arm::Sm if mid == "othio" && !hyd && !self.opt.full => Some((rank::ANION_ACID + 3, j(&format!("{root}ate")))),
                     Arm::Om | Arm::Sm if mid != "othio" => Some((rank::ANION_ACID + 3, j(&format!("{root}ate")))),
                     Arm::Or(o, r) | Arm::Sr(o, r) => Some((rank::ESTER + 4, format!("{} {}", self.words(&[(*o, *r, t)], 0)?, j(&format!("{root}ate"))))),
                     _ => None,
@@ -401,8 +423,27 @@ impl Namer<'_> {
         let m = self.m;
         let ox: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.atoms[x.0].q == 0).map(|x| x.0).collect();
         let y: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
-        if ox.len() != 2 || y.len() != 2 || m.adj[c].len() != 4 {
+        let s4 = ox.len() == 1 && m.adj[c].len() == 3 && m.atoms[c].h == 0 && !self.opt.full;
+        if !(ox.len() == 2 && m.adj[c].len() == 4 || s4) || y.len() != 2 {
             return Ok(None);
+        }
+        // `N,N-dimethylsulfuric diamide` (P-67.1.2.6.1), `dimethyl sulfite`
+        if let (false, Arm::N(p), Arm::N(q)) = (self.opt.full, self.arm(c, y[0]), self.arm(c, y[1])) {
+            let mut best = None;
+            for (p, q) in [(p, q), (q, p)] {
+                let v = self.tagged(&[(p, c, At::Tag("N".into())), (q, c, At::Tag("N'".into()))])?;
+                let k = (Prefixes::new(v.clone()).low(), Prefixes::new(self.drop_all(v, 4)).text(false));
+                if best.as_ref().is_none_or(|b| k < *b) {
+                    best = Some(k);
+                }
+            }
+            return Ok(best.map(|b| (rank::AMIDE + 7, format!("{}sulfur{} diamide", b.1, if s4 { "ous" } else { "ic" }))));
+        }
+        if s4 {
+            return match (self.arm(c, y[0]), self.arm(c, y[1])) {
+                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => self.oxo_acid(&[a, b], "sulfurous acid", "sulfite", 9),
+                _ => Ok(None),
+            };
         }
         let (mut a, mut b) = (self.arm(c, y[0]), self.arm(c, y[1]));
         // `benzenesulfonic anhydride` (P-65.7.8.1)
@@ -442,6 +483,8 @@ impl Namer<'_> {
                 }
             }
             (Arm::Oh | Arm::Om | Arm::Or(..), Arm::Oh | Arm::Om | Arm::Or(..)) => self.oxo_acid(&[a, b], "sulfuric acid", "sulfate", 8)?,
+            // `methyl sulfurochloridate`
+            (Arm::Or(o, r), Arm::Hal(h)) | (Arm::Hal(h), Arm::Or(o, r)) if !self.opt.full && matches!(*h, "chloride" | "fluoride") => Some((rank::ESTER + 8, format!("{} sulfuro{}ate", self.words(&[(*o, *r, "")], 0)?, &h[..h.len() - 1]))),
             _ => None,
         })
     }

@@ -847,3 +847,39 @@ fn thiocarbonates_and_thiurams() {
         ("CSC(=O)OC", "O,S-dimethyl carbonothioate"),
     ]);
 }
+
+/// 硫酸ジアミド、チオスルホン酸エステル、亜硫酸エステル、二炭酸エステル、カルバモイルの擬ハロゲン化物。
+#[test]
+fn sulfuric_diamides_and_thiosulfonates() {
+    check(&[
+        ("CNS(=O)(=O)NC", "N,N'-dimethylsulfuric diamide"),
+        ("CN(C)S(=O)(=O)N(C)C", "tetramethylsulfuric diamide"),
+        ("CN(C)S(=O)(=O)NCc1ccccc1", "N'-benzyl-N,N-dimethylsulfuric diamide"),
+        ("NS(N)(=O)=O", "sulfuric diamide"),
+        ("NS(=O)(=O)NCCC(=O)O", "3-(sulfamoylamino)propanoic acid"),
+        ("NS(=O)(=O)NCCO", "N-(2-hydroxyethyl)sulfuric diamide"),
+        ("CNS(=O)NC", "N,N'-dimethylsulfurous diamide"),
+        ("CN(C)S(=O)(=O)NC(=O)c1ccccc1", "N-(dimethylsulfamoyl)benzamide"),
+        ("O=S(=O)(Nc1ccccc1)N1CCCC1", "N-phenylpyrrolidine-1-sulfonamide"),
+        ("COS(=O)OC", "dimethyl sulfite"),
+        ("CCOS(=O)Oc1ccccc1", "ethyl phenyl sulfite"),
+        ("COS(=O)(=O)Cl", "methyl sulfurochloridate"),
+        ("CSS(C)(=O)=O", "S-methyl methanesulfonothioate"),
+        ("CCSS(=O)c1ccccc1", "S-ethyl benzenesulfinothioate"),
+        ("Cc1ccc(cc1)S(=O)(=O)SCCN", "S-(2-aminoethyl) 4-methylbenzene-1-sulfonothioate"),
+        ("CS(=O)(=O)SCCSS(C)(=O)=O", "S-{2-[(methanesulfonyl)sulfanyl]ethyl} methanesulfonothioate"),
+        ("CS(=O)(=O)[S-].[Na+]", "sodium methanesulfonothioate"),
+        ("CS(=O)(=O)S", "methanesulfonothioic S-acid"),
+        ("NC(=O)[S-].[Na+]", "sodium carbamothioate"),
+        ("CN(C)C(=O)[S-].[K+]", "potassium dimethylcarbamothioate"),
+        ("NC(O)=S", "carbamothioic O-acid"),
+        ("NC(=O)S", "carbamothioic S-acid"),
+        ("O=C(OC(=O)OC(C)(C)C)OC(C)(C)C", "di-tert-butyl dicarbonate"),
+        ("CCOC(=O)OC(=O)OC", "ethyl methyl dicarbonate"),
+        ("CS(=O)(=O)C#N", "methanesulfonyl cyanide"),
+        ("NC(=O)N=C=O", "carbamoyl isocyanate"),
+        ("CCN(CC)C(=O)N=C=O", "diethylcarbamoyl isocyanate"),
+        ("CCNC(=O)N=[N+]=[N-]", "ethylcarbamoyl azide"),
+        ("O=C(N=C=O)N1CCCC1", "pyrrolidine-1-carbonyl isocyanate"),
+    ]);
+}

@@ -331,6 +331,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_ester_alkyl(n);
     n = primed_locant_hyphen(n);
     n = n_locant_aryl(n);
+    n = dicarbonate_ester(n);
     n = ester_word_stereo(n);
     n = ester_word_locants(n);
     n = primed_ester_word(n);
@@ -2863,6 +2864,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphoric triamide", "phosphoramide", true, false, ""),
         ("phosphonic diamide", "phosphonic-diamide", false, false, ""),
         ("phosphorous triamide", "phosphorous-triamide", false, false, ""),
+        ("sulfuric diamide", "sulfuric-diamide", false, false, ""),
+        ("sulfurous diamide", "sulfurous-diamide", false, false, ""),
         ("phosphonous diamide", "phosphonous-diamide", false, false, ""),
         ("phosphinous amide", "phosphinous-amide", false, false, ""),
         ("phosphonous dichloride", "phosphonous-dichloride", false, false, ""),
@@ -8016,6 +8019,22 @@ fn ol_locant_ester(n: Normalized) -> Normalized {
     }
     let cut = sp - "ol".len();
     replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
+}
+
+/// `di-tert-butyl dicarbonate`, `dimethyl disulfate`: エステルの語の後では二炭酸・二硫酸 (金属塩では 2 つの陰イオン)。
+fn dicarbonate_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((head, last)) = lo.rsplit_once(' ') else { return n };
+    let new = match last {
+        "dicarbonate" => "pyrocarbonate",
+        "disulfate" => "pyrosulfate",
+        _ => return n,
+    };
+    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches(')').ends_with("yl")) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])
 }
 
 /// エステルの語の前の立体記述子 `(2S,4S)-1-benzyl 2-methyl 4-...pyrrolidine-1,2-dicarboxylate`: 記述子は母体の語のもの。
