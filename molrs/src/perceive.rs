@@ -398,16 +398,37 @@ fn assign_orders(
             if [a, b].iter().any(|&z| z == 1 || z == 9) {
                 return vec![(1, 0.0)];
             }
+            // オキソ基との共鳴 (l: 中心の相手)。単・二重それぞれの追加の罰則を決める
             let mut s = apparent_order(a, b, d);
-            if (is_oxo(a, adj[i].len()) && is_hypervalent(b))
-                || (is_oxo(b, adj[j].len()) && is_hypervalent(a))
-            {
-                s = s.min(1.5);
+            let mut extra = [0.0; 2];
+            for (x, l) in [(i, j), (j, i)] {
+                let z = xyz.atoms[l];
+                if !is_hypervalent(xyz.atoms[x]) {
+                    continue;
+                }
+                if is_oxo(z, adj[l].len()) {
+                    s = s.min(1.5);
+                    // S=P-[O-] は O=P-[S-] の 18 倍ある。S=P-[S-] が S=[P-]=S に負けない大きさにする
+                    extra[0] = if z == 8 { 0.0 } else { 0.3 };
+                } else if matches!(z, 6 | 7)
+                    && adj[x]
+                        .iter()
+                        .any(|y| is_oxo(xyz.atoms[y.0], adj[y.0].len()))
+                {
+                    // [N-]S(=O)=O は N=S(=O)[O-] の 30 倍以上ある
+                    if z == 7 {
+                        s = s.min(1.5);
+                    }
+                    extra[1] = 3.0;
+                }
             }
             (1..=3u8)
                 .map(|o| (o, (s - o as f64).abs()))
                 .filter(|x| x.1 < 1.6)
-                .map(|(o, off)| (o, LENGTH_WEIGHT * off * off))
+                .map(|(o, off)| {
+                    let more = extra.get(o as usize - 1).unwrap_or(&0.0);
+                    (o, LENGTH_WEIGHT * off * off + more)
+                })
                 .collect()
         })
         .collect();
