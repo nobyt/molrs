@@ -428,6 +428,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["benzyl"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     // `salicyl alcohol` = 2-hydroxybenzyl alcohol
     g(&["salicyl"], "Cc1c(O)cccc1", Some("alpha 1 2 - 3 4 5 6"), sets::OLD, Retained),
+    gn(&["benzylidyne"], "Cc1ccccc1", &[(0, 3)]),
     g2(&["benzylidene", "benzyliden"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
     g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'"), sets::TRADITIONAL, Retained),

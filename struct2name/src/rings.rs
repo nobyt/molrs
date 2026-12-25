@@ -43,11 +43,13 @@ pub struct RingName {
     pub links: Vec<usize>,
     /// 番号付けごとに、成分ごとの原子 → ロカント (プライム付き)。
     pub nums: Vec<Vec<Num>>,
+    /// 環集合 (`2,2'-bipyridine`)。`links` は成分をつなぐ 2 原子
+    pub bi: bool,
 }
 
 impl RingName {
     fn single(atoms: Vec<usize>, name: String, style: Style, nums: Vec<Num>) -> RingName {
-        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect() }
+        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect(), bi: false }
     }
 }
 
@@ -442,6 +444,24 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
 
 /// 1 つのブロック (スピロのない環系) の名前の候補。
 pub fn block_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
+    let mut v = plain_names(m, atoms)?;
+    // 保持名 (P-23.7)。番号は von Baeyer 名と同じ
+    let old = v.first().filter(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene && r.comps[0].atoms.iter().all(|&a| m.is_c(a)) && block_bonds(m, atoms).iter().all(|b| m.order(b.0, b.1) == 1));
+    let new = old.and_then(|r| match r.comps[0].name.as_str() {
+        "tricyclo[3.3.1.1^{3,7}]dec" => Some("adamantane"),
+        "pentacyclo[4.2.0.0^{2,5}.0^{3,8}.0^{4,7}]oct" => Some("cubane"),
+        _ => None,
+    });
+    if let Some(n) = new {
+        let mut r = v[0].clone();
+        r.comps[0].name = n.into();
+        r.comps[0].style = Style::Sat;
+        v.insert(0, r);
+    }
+    Ok(v)
+}
+
+fn plain_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
     let bonds = block_bonds(m, atoms);
     let nr = bonds.len() + 1 - atoms.len();
     if nr == 1 {
@@ -551,7 +571,7 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
                         break;
                     }
                 }
-                let r = RingName { comps: o.iter().map(|&i| pick[i].comps[0].clone()).collect(), links, nums };
+                let r = RingName { comps: o.iter().map(|&i| pick[i].comps[0].clone()).collect(), links, nums, bi: false };
                 if best.as_ref().is_none_or(|b| k < b.0) {
                     best = Some((k, r));
                 }

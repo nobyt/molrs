@@ -2664,7 +2664,7 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let d = self.lx.raw(p + 1, close);
                 if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
-                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene"), ("benzoselenophen", "benzoselenophene"), ("benzotellurophen", "benzotellurophene")] {
+                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene"), ("benzoselenophen", "benzoselenophene"), ("benzotellurophen", "benzotellurophene"), ("benzopyran", "benzopyran"), ("benzothiopyran", "benzothiopyran")] {
                         let full = format!("{d}-{name}");
                         if self.lx.at(close + 1, form) {
                             if let Some(def) = RINGS.iter().find(|r| r.name == full) {

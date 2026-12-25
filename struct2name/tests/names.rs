@@ -29,7 +29,7 @@ fn names() {
         ("CNC(=C(C)N)NC", "N1,N'1-dimethylprop-1-ene-1,1,2-triamine"),
         ("SC(=O)CCC(=O)S", "butanebis(thioic S-acid)"),
         ("O/N=C(/N)\\c1ccccc1", "(E)-N'-hydroxybenzenecarboximidamide"),
-        ("[NH4+].[NH4+].OP(=O)([O-])[O-]", "bis(azanium) hydrogen phosphate"),
+        ("[NH4+].[NH4+].OP(=O)([O-])[O-]", "diammonium hydrogen phosphate"),
         // 元素・小さい無機物
         ("[U]", "uranium"),
         ("[InH3]", "indigane"),
@@ -45,9 +45,9 @@ fn names() {
         // 金属の陽イオン・13 族の陰イオン・硫黄の鎖
         ("Cl[Pt+]", "chloroplatinum(1+)"),
         ("Cl[Zr+2]Cl.[Cl-].[Cl-]", "dichlorozirconium(2+) dichloride"),
-        ("Cl[Al-](Cl)(Cl)Cl.[Na+]", "sodium(1+) tetrachloroalumanuide"),
-        ("CC[Ga-](Cl)(Cl)Cl.[Na+]", "sodium(1+) trichloro(ethyl)gallanuide"),
-        ("[c-]1ccccc1.[Li+]", "lithium(1+) benzenide"),
+        ("Cl[Al-](Cl)(Cl)Cl.[Na+]", "sodium tetrachloroalumanuide"),
+        ("CC[Ga-](Cl)(Cl)Cl.[Na+]", "sodium trichloro(ethyl)gallanuide"),
+        ("[c-]1ccccc1.[Li+]", "lithium benzenide"),
         ("CSSSSSC", "(methylpentasulfanyl)methane"),
         ("NS", "thiohydroxylamine"),
         // λ は電荷を付ける前の結合数。ハロゲン・Si・P(6 価) の陰イオンは PubChem と同じ -uide
@@ -64,7 +64,7 @@ fn names() {
         ("CC1=CC(=CC(=C1O)C)C(S)S", "4-[bis(sulfanyl)methyl]-2,6-dimethylphenol"),
         ("[H-].[H-].[Pb]", "hydride; hydride; lead(0)"),
         ("COP(=O)([O-])[O-].[Na+]", "sodium(1+); methyl phosphate"),
-        ("C1CC[CH-]CC1.[Li+]", "lithium(1+) cyclohexanide"),
+        ("C1CC[CH-]CC1.[Li+]", "lithium cyclohexanide"),
         ("CC1(OC(=O)[14CH2]C(=O)O1)C", "2,2-dimethyl(5-14C)-1,3-dioxane-4,6-dione"),
         ("c1ccccc1[15NH]c1ccccc1", "N-phenylbenzen(15N)amine"),
         // 多価ラジカル
@@ -74,23 +74,23 @@ fn names() {
         ("S=C1C(=S)CCCC1", "1,2-bis(sulfanylidene)cyclohexane"),
         // 候補の順位は成分ごと
         ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
-        ("[NH2-].[NH2-].[Mg+2]", "magnesium(2+) bis(azanide)"),
+        ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
         ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
         // 小さい無機物
         ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
-        ("[K+].N#C[S-]", "potassium(1+) thiocyanate"),
+        ("[K+].N#C[S-]", "potassium thiocyanate"),
         ("[Si]", "silicon"),
         ("O=S(=O)=O", "sulfur trioxide"),
         ("[2H][2H]", "deuterium"),
         ("[2HH]", "deuterium hydride"),
         ("[NH]", "azanylidene"),
-        ("[Cl-].Cl[Zn-](Cl)Cl.[Zn+2]", "zinc(2+) chloride trichlorozinc(1-)"),
+        ("[Cl-].Cl[Zn-](Cl)Cl.[Zn+2]", "zinc chloride trichlorozinc(1-)"),
         // 同位体・塩
         ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
         ("CCN.Cl", "ethanamine hydrochloride"),
-        ("CC(=O)[O-].[Na+]", "sodium(1+) acetate"),
+        ("CC(=O)[O-].[Na+]", "sodium acetate"),
         ("[43K+]", "(43K)potassium(1+)"),
-        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "tetrakis(decyl)azanium"),
+        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "tetra(decyl)azanium"),
         ("O=[U+2]=O", "dioxouranium(2+)"),
         ("FN(F)F", "trifluoroazane"),
         ("N=O", "azanone"),
@@ -109,9 +109,14 @@ fn names() {
 }
 
 fn check(cases: &[(&str, &str)]) {
-    for (smi, want) in cases {
-        assert_eq!(smiles_to_iupac(smi).as_deref(), Ok(*want), "{smi}");
-    }
+    let bad: Vec<String> = cases
+        .iter()
+        .filter_map(|(smi, want)| {
+            let got = smiles_to_iupac(smi).map_err(|e| e.to_string());
+            (got.as_deref() != Ok(*want)).then(|| format!("{smi}: {got:?}, expected {want}"))
+        })
+        .collect();
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
 
 /// ほかの中心の立体で決まる中心 (擬似不斉は小文字)。ラベルは RDKit の新しい CIP の実装と同じ。
@@ -194,11 +199,11 @@ fn isotopes() {
         ("[18O]=C(O)c1ccc(cc1)C(=O)O", "4-carboxybenzene-1-(18O)carboxylic acid"),
         ("Nc1c[13cH]cc[14cH]1", "(5-13C,2-14C)aniline"),
         ("CC[18O]C", "(18O)methoxyethane"),
-        ("NC(=[18O])NCC", "N-ethyl(18O)urea"),
+        ("NC(=[18O])NCC", "ethyl(18O)urea"),
         ("O=[N+]([18O-])c1ccccc1", "(18O)nitrobenzene"),
         ("N#[13C]CCO", "3-hydroxy(1-13C)propanenitrile"),
         ("CS(=O)(=[18O])NC", "N-methylmethane(18O)sulfonamide"),
-        ("CCOC(=[18O])NC", "ethyl N-methyl(18O)carbamate"),
+        ("CCOC(=[18O])NC", "ethyl methyl(18O)carbamate"),
         ("OCC1CC1[18OH]", "2-(hydroxymethyl)cyclopropan-1-(18O)ol"),
         ("CN[15NH]c1ccccc1C(=O)O", "2-[2-methyl(1-15N)hydrazin-1-yl]benzoic acid"),
         ("OC(=O)c1ccccc1N=[15N]C", "2-[methyl(2-15N)diazenyl]benzoic acid"),
@@ -268,7 +273,7 @@ fn metal_groups_and_oxidanium() {
     check(&[
         ("Cl[Hg]CCC[Hg]Cl", "chloro[3-(chloromercurio)propyl]mercury"),
         ("OCC[Na]", "(2-hydroxyethyl)sodium"),
-        ("OC(=O)C[PoH]", "2-polanylacetic acid"),
+        ("OC(=O)C[PoH]", "polanylacetic acid"),
         ("CC(=O)[OH2+]", "acetyloxidanium"),
         ("OC(=O)CCC(=O)[OH2+]", "(3-carboxypropanoyl)oxidanium"),
     ]);
@@ -355,7 +360,7 @@ fn bridged_fused() {
         // 複合の橋と、橋頭と二重結合を分け合う橋
         ("CN1CCC23CCCCC2C1CC1=C3C=C(O)C=C1", "11-methyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-6-ol"),
         ("C1OCC2=CC3=CC=C2C1OC3", "9,9a-dihydro-2H,7H-3,6-(metheno)pyrano[3,4-b]oxepine"),
-        ("C1C2CC3CC1CC(C2)C3", "tricyclo[3.3.1.1^{3,7}]decane"),
+        ("C1C2CC3CC1CC(C2)C3", "adamantane"),
     ]);
 }
 
@@ -364,7 +369,7 @@ fn bridged_fused() {
 fn kekule_forms_are_one_compound() {
     check(&[
         ("C1=CC2=CC3=C(C=C2C=C1)C4=C3C=C5C=CC=CC5=C4", "dibenzo[b,h]biphenylene"),
-        ("C1=CC=CC2=CC=CC=C2C=C1", "benzo[a][8]annulene"),
+        ("C1=CC=CC2=CC=CC=C2C=C1", "benzo[8]annulene"),
     ]);
     assert!(struct2name::verify("pyridin-4-ol", "O=C1C=CNC=C1").is_err());
     assert!(struct2name::verify("pyridin-4(1H)-one", "Oc1ccncc1").is_err());
@@ -433,5 +438,55 @@ fn isolated_benzo_heterocycles() {
         ("c1ccc2c(c1)sc1c3ccccc3sc21", "[1]benzothieno[3,2-b][1]benzothiophene"),
         ("C1=COC=2C1=C1CC3=NC=CC=C3C1=CC2", "10H-furo[3',2':4,5]indeno[2,1-b]pyridine"),
         ("O=C1NS(=O)(=O)c2ccccc12", "1,1-dioxo-1,2-benzothiazol-3(2H)-one"),
+    ]);
+}
+
+/// IUPAC の優先名 (PIN) の書き方。
+#[test]
+fn preferred_forms() {
+    check(&[
+        // 番号を書かなくても決まるもの (P-14.3.4)
+        ("OC(=O)Cc1ccccc1", "phenylacetic acid"),
+        ("CC=C", "propene"),
+        ("CC1CO1", "methyloxirane"),
+        ("CNC(=O)N", "methylurea"),
+        ("NNC(=O)N", "hydrazinecarboxamide"),
+        ("c1ccccc1N=Nc1ccccc1", "diphenyldiazene"),
+        ("CC(C)(C)OC(=O)Nc1ccccc1", "tert-butyl phenylcarbamate"),
+        ("FC(F)(F)C(F)(F)c1ccccc1", "(pentafluoroethyl)benzene"),
+        ("C1CCC2CCCCC2C1", "decahydronaphthalene"),
+        // 保持名と `di`/`bis`
+        ("c1ccccc1Cn1ccnc1", "1-benzyl-1H-imidazole"),
+        ("CC(C)N(C(C)C)CCO", "2-[di(propan-2-yl)amino]ethan-1-ol"),
+        ("CC(C)(C)c1ccccc1C(C)(C)C", "1,2-di-tert-butylbenzene"),
+        ("CN(c1ccccc1)c1ccc(cc1)C(=O)O", "4-(N-methylanilino)benzoic acid"),
+        ("CC(=O)N(C)c1ccc(cc1)C(=O)O", "4-(N-methylacetamido)benzoic acid"),
+        ("O=C(Cc1ccccc1)Nc1ccc(cc1)C(=O)O", "4-(2-phenylacetamido)benzoic acid"),
+        ("C1C2CC3CC1CC(C2)C3N", "adamantan-2-amine"),
+        ("[Ca+2].CC(=O)[O-].CC(=O)[O-]", "calcium diacetate"),
+        ("[NH4+].[Cl-]", "ammonium chloride"),
+        ("Cc1cc2CCCc2c2CCCc12", "4-methyl-1,2,3,6,7,8-hexahydro-as-indacene"),
+        // 環集合 (P-28)
+        ("c1ccccc1-c1ccccc1", "1,1'-biphenyl"),
+        ("c1ccccc1-c1ccc(cc1)C(=O)O", "[1,1'-biphenyl]-4-carboxylic acid"),
+        ("c1ccccc1-c1ccc(cc1)CN", "([1,1'-biphenyl]-4-yl)methanamine"),
+        ("c1ccnc(c1)-c1ccccn1", "2,2'-bipyridine"),
+        ("C1CCCCC1C1CCCCC1", "1,1'-bi(cyclohexane)"),
+        ("C1CCCCC1C1CCC(O)CC1", "[1,1'-bi(cyclohexan)]-4-ol"),
+        ("C1=CC=C2C(=C1)C=C(C3=CC=CC=C3S2)C4=CC5=CC=CC=C5SC6=CC=CC=C64", "10,10'-bi(dibenzo[b,f]thiepine)"),
+        ("OC1CCN(CC1)C1CCNCC1", "[1,4'-bipiperidin]-4-ol"),
+        ("c1cc[nH]c1-c1ccc[nH]1", "1H,1'H-2,2'-bipyrrole"),
+        ("c1ccn(c1)-n1cccc1", "1,1'-bipyrrole"),
+        // ベンゾピランと、N に付く基の指示水素
+        ("O=c1ccc2ccccc2o1", "2H-1-benzopyran-2-one"),
+        ("O=c1ccc2cc3ccoc3cc2o1", "7H-furo[3,2-g][1]benzopyran-7-one"),
+        ("OC(=O)c1ccc(cc1)N1C(=O)c2ccccc2C1=O", "4-(1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl)benzoic acid"),
+        ("OC(=O)Cn1ccccc1=O", "[2-oxopyridin-1(2H)-yl]acetic acid"),
+        // 陰イオンの 2 つの基は、エステルの語と紛れないように N を書く
+        ("[Na+].CC(C)(C)N(CCC)C(=O)[O-]", "sodium N-tert-butyl-N-propylcarbamate"),
+        ("CCOC(=O)N(CC)CCC", "ethyl ethyl(propyl)carbamate"),
+        // 接頭語の多い母体 (P-45.2.1)
+        ("COc1ccc(cc1)Nc1ccccc1", "4-methoxy-N-phenylaniline"),
+        ("Cc1ccc(cc1)COc1ccccc1", "1-methyl-4-(phenoxymethyl)benzene"),
     ]);
 }

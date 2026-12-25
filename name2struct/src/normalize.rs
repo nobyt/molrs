@@ -247,6 +247,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_alkanonyl(n);
     n = elem_locant_paren(n);
     n = alkyl_phenyl_silyl(n);
+    n = n_block_last(n);
     n = n_alkyl_acylamino(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
@@ -4706,7 +4707,7 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             }
         }
         // 倍数の後のハイフン `di-tert-butyl`, `tri-isopropyl`
-        for m in ["di-", "tri-", "tetra-", "penta-", "hexa-"] {
+        for m in ["di-", "tri-", "tetra-", "penta-", "hexa-", "hepta-", "octa-", "nona-", "deca-", "undeca-", "dodeca-", "trideca-", "tetradeca-", "pentadeca-", "hexadeca-", "heptadeca-", "octadeca-", "icosa-"] {
             let rest = &r[m.len().min(r.len())..];
             if r.starts_with(m) && rest.starts_with(|c: char| c.is_ascii_lowercase()) && !rest.starts_with("yl") && rest.as_bytes().get(1) != Some(&b'-') {
                 let k = i + m.len() - 1;
@@ -8199,6 +8200,86 @@ fn trivial_double_bond_config(n: Normalized) -> Normalized {
     }
     hits.sort_by_key(|h| h.0);
     replace_hits(n, &t, hits)
+}
+
+/// `[N,3-dimethyl-2-(...)butanamido]`: N を含む接頭語を母体のすぐ前に移す (`2-(...)-N,3-dimethylbutanamido`)。
+fn n_block_last(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(e) = t[from..].find("amido").map(|x| x + from) {
+        from = e + 5;
+        if !matches!(b.get(from), Some(b')' | b']' | b'}')) || ["sulfon", "sulphon"].iter().any(|w| t[..e].ends_with(w)) {
+            continue;
+        }
+        // 括弧の始めと、その深さの文字の位置
+        let mut depth = 0i32;
+        let mut top = Vec::new();
+        let mut s = e;
+        while s > 0 {
+            match b[s - 1] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => break,
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ if depth == 0 => top.push(s - 1),
+                _ => {}
+            }
+            s -= 1;
+        }
+        if s == 0 {
+            continue;
+        }
+        top.reverse();
+        let at = |i: usize| top.binary_search(&i).is_ok();
+        let Some(&p) = top.iter().find(|&&i| b[i] == b'N' && matches!(b.get(i + 1), Some(b',' | b'-')) && (i == s || b[i - 1] == b'-')) else { continue };
+        // ロカントの終わりのハイフン → 接頭語 → 次のロカントの前のハイフン
+        let Some(h) = (p..e).find(|&i| b[i] == b'-') else { continue };
+        if !t[p + 1..h].bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')) {
+            continue;
+        }
+        // `1-methyl-N-phenyl-1H-indole-5-carboxamido` → `N-phenyl-N-(1-methyl-1H-indole-5-carbonyl)amino`
+        let pyridine = ["isonicotin", "nicotin", "picolin"].iter().any(|w| t[..e].ends_with(w));
+        if let Some(c) = t[..e].strip_suffix("-carbox").map(str::len).or(pyridine.then_some(e)) {
+            // 接頭語の終わりと、残りの始め。`N-(...)thiophene-2-carboxamido` はハイフンなしで母体が続く
+            let Some(q) = (h + 1..c).find(|&i| at(i) && b[i] == b'-') else { continue };
+            let word = &t[h + 1..q];
+            let (q, rest) = if word.ends_with("yl") || word.ends_with([')', ']', '}']) {
+                (q, q + 1)
+            } else if let Some(w) = (h + 2..q).find(|&i| at(i + 1) && matches!(b[i], b')' | b']' | b'}')).filter(|_| word.starts_with(['(', '[', '{'])) {
+                (w + 1, w + 1)
+            } else {
+                continue;
+            };
+            // ほかの接頭語のない `N-methyl-1H-indole-5-carboxamido` は `n_alkyl_acylamino` で読む
+            let single = h == p + 1;
+            let bare = p == s && !t[rest..c].contains(['(', '[', '{']) && !["methyl", "ethyl", "oxy", "oxo", "fluoro", "chloro", "bromo", "iodo", "amino", "nitro", "yl"].iter().any(|w| t[rest..c].contains(w));
+            if single && bare {
+                continue;
+            }
+            let k = t[p + 1..h].matches(',').count();
+            let less = [("tetrakis", "tris"), ("tetra", "tri"), ("tris", "bis"), ("tri", "di"), ("bis", ""), ("di", "")];
+            let mult = less.iter().find(|x| k > 0 && t[h + 1..q].starts_with(x.0));
+            if k > 0 && mult.is_none() {
+                continue;
+            }
+            let x = h + 1 + mult.map_or(0, |m| m.0.len());
+            let mut v = vec![Piece::Src(0..s), Piece::Lit("N-", p), Piece::Src(x..q), Piece::Lit("-N-(", q), Piece::Src(s..p)];
+            if let Some(m) = mult {
+                v.extend([Piece::Src(p + 2..h + 1), Piece::Lit(m.1, h), Piece::Src(x..q), Piece::Lit("-", q)]);
+            }
+            v.extend([Piece::Src(rest..c), Piece::Lit(if pyridine { "oyl)amino" } else { "-carbonyl)amino" }, c), Piece::Src(e + 5..b.len())]);
+            return n_block_last(assemble(&n, &v));
+        }
+        let Some(q) = (h + 1..e).find(|&i| at(i) && b[i] == b'-' && b[i + 1].is_ascii_digit()) else { continue };
+        // 残りの接頭語の終わり: 最後の置換基の後ろ (`)butanamido`)
+        let Some(z) = (q + 1..e).rev().find(|&i| matches!(b[i], b')' | b']' | b'}')) else { continue };
+        if !t[z + 1..e].bytes().all(|c| c.is_ascii_lowercase()) || z + 1 == e {
+            continue;
+        }
+        let pieces = [Piece::Src(0..p), Piece::Src(q + 1..z + 1), Piece::Lit("-", z), Piece::Src(p..q), Piece::Src(z + 1..b.len())];
+        return n_block_last(assemble(&n, &pieces));
+    }
+    n
 }
 
 /// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):

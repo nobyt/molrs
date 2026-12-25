@@ -10,15 +10,17 @@ pub struct Sub {
     pub simple: bool,
     /// アシル基なら `…amido` の形 (`acetyl` → `acetamido`)。
     pub amido: Option<String>,
+    /// 置換されていないが、括弧の要る基 (`propan-2-yl`)。`di(propan-2-yl)` と書く (P-16.3.4)。
+    pub unit: bool,
 }
 
 impl Sub {
     pub fn simple(t: &str) -> Sub {
-        Sub { text: t.into(), simple: true, amido: None }
+        Sub { text: t.into(), simple: true, amido: None, unit: false }
     }
 
     pub fn complex(t: String) -> Sub {
-        Sub { text: t, simple: false, amido: None }
+        Sub { text: t, simple: false, amido: None, unit: false }
     }
 
     /// 後ろに `oxy` などを続けるときの形。
@@ -60,6 +62,9 @@ pub fn wrap(t: &str) -> String {
                 // 立体記述子 (`(2R)`, `(E)`) は 1 段に数える (`[(1R)-1-phenylethyl]`)
                 // 擬不斉の `(1r,4r)` も
                 let count = !desc || c == b'(' && inner.split(',').all(|w| w.ends_with(['r', 's']) && w[..w.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+                // 環集合とスピロの角括弧も名前の一部 (`([1,1'-biphenyl]-4-yl)methanamine`)
+                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '\'' | 'a'..='c')).starts_with("-bi"));
+                let count = count && !ring;
                 stack.push(count);
                 if count {
                     depth += 1;
@@ -97,6 +102,43 @@ pub fn bis(n: usize) -> String {
     }
 }
 
+/// 同じ基 `s` が `n` (2 以上) 個あるときの綴り (P-16.3.4〜6)。`next`: ロカントなしの 2 つ目以降の基
+/// (`ethyldi(methyl)phosphane`)。
+pub fn times(n: usize, s: &Sub, next: bool) -> String {
+    let t = s.text.as_str();
+    // `disulfanyl` は S-S、`diphosphanyl` は P-P の基の名前
+    const CHAINY: &[&str] = &[
+        "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl", "boranyl", "silanyl", "sulfanylidene", "selanylidene", "tellanylidene", "phosphanylidene", "silanylidene", "boranylidene", "disulfanyl", "trisulfanyl", "hydrazinyl", "diazenyl",
+    ];
+    if CHAINY.contains(&t) || t.ends_with("asulfanyl") || t.starts_with('(') {
+        return format!("{}{}", bis(n), wrap(t));
+    }
+    if s.simple {
+        // `tridecyl` は炭素 13 個の基なので `tri(decyl)`、`didodecyl` も `di(dodecyl)`
+        return match t {
+            _ if next || ["dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec"].iter().any(|w| t.starts_with(w)) => format!("{}{}", di(n), wrap(t)),
+            _ if t.starts_with("tert-") => format!("{}-{t}", di(n)),
+            _ => format!("{}{t}", di(n)),
+        };
+    }
+    if s.unit && !multiplied_other(t) {
+        return format!("{}{}", di(n), wrap(t));
+    }
+    format!("{}{}", bis(n), wrap(t))
+}
+
+/// `di` を付けると別の環の名前に見えるもの: `dioxolane`, `dibenzo…`, `ditriazole` (P-16.3.6)。
+fn multiplied_other(t: &str) -> bool {
+    if t.contains("cyclo[") || t.starts_with("spiro[") {
+        return false;
+    }
+    let word = t.trim_start_matches(|c: char| !c.is_ascii_lowercase());
+    const A: &[&str] = &["ox", "az", "thiad", "thiaz", "thiol", "thiir", "thiet", "thian", "thiep", "dith", "diox", "diaz", "tri", "tetr", "pent", "sel", "tell", "phosph", "ars", "stib", "sil", "germ", "stann", "bor", "benz", "di"];
+    // 縮合の記述子 (`thieno[2,3-b]`)
+    let fused = t.split('[').skip(1).any(|x| x.split(']').next().is_some_and(|d| d.contains(|c: char| c.is_ascii_lowercase())));
+    fused || A.iter().any(|p| word.starts_with(p)) && !word.starts_with("selenophen") && !word.starts_with("tellurophen")
+}
+
 /// 並べ替えの鍵: 記述子・ロカント・括弧を除いた文字。`tert` は数えない。
 pub fn alpha_key(t: &str) -> String {
     let t = t.replace("tert-", "").replace("lambda", "");
@@ -128,13 +170,13 @@ pub fn alpha_key(t: &str) -> String {
     out
 }
 
-/// ハイフンを補ってつなぐ (後ろがロカントで始まるときだけ)。
+/// ハイフンを補ってつなぐ (後ろがロカントか `s-indacene` の `s-`, `as-` で始まるときだけ)。
 pub fn glue(a: &mut String, b: &str) {
     if b.is_empty() {
         return;
     }
     let c = b.chars().next().unwrap();
-    let locant = c.is_ascii_digit() || c.is_ascii_uppercase();
+    let locant = c.is_ascii_digit() || c.is_ascii_uppercase() || b.starts_with("s-") || b.starts_with("as-");
     if !a.is_empty() && !a.ends_with(['-', ' ']) && locant {
         a.push('-');
     }
@@ -150,6 +192,9 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
         _ => word,
     };
     let s = if stem.ends_with('e') && sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
+    // `[2,2'-bipyridin]-4-ol`, `spiro[indole-3,4'-piperidin]-2-one`
+    let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct"));
+    let s = inner.as_deref().unwrap_or(s);
     if locs.is_empty() {
         format!("{s}{word}")
     } else {
@@ -254,20 +299,14 @@ impl Prefixes {
                     At::Loc(l) => (!omit).then(|| l.to_string()),
                 })
                 .collect();
-            // `disulfanyl` は S-S、`diphosphanyl` は P-P の基の名前
-            let chainy = n > 1 && (s.text.ends_with("asulfanyl") || s.text == "disulfanyl" || s.text == "trisulfanyl" || matches!(s.text.as_str(), "sulfanyl" | "selanyl" | "tellanyl" | "phosphanyl" | "arsanyl" | "stibanyl" | "boranyl" | "silanyl" | "sulfanylidene" | "selanylidene" | "tellanylidene" | "phosphanylidene" | "silanylidene" | "boranylidene"));
-            // `tridecyl` は炭素 13 個、`tetradecyl` は 14 個の基なので `tris(decyl)` (P-16.3.4)
-            let chainy = chainy || n > 2 && s.text.starts_with("dec");
-            // `bis[(18F)fluoro]`
-            let chainy = chainy || n > 1 && s.text.starts_with('(');
-            let body = if s.simple && !chainy { format!("{}{}", di(n), s.text) } else { format!("{}{}", bis(n), wrap(&s.text)) };
-            if locs.is_empty() {
+            let body = match n {
                 // ロカントなしの 2 つ目以降の単純な基は括弧に入れる (`ethyl(methyl)amino`)
-                if s.simple && !chainy && !out.is_empty() {
-                    out.push_str(&wrap(&body));
-                } else {
-                    out.push_str(&body);
-                }
+                1 if s.simple && (!locs.is_empty() || out.is_empty()) => s.text.clone(),
+                1 => wrap(&s.text),
+                _ => times(n, s, locs.is_empty() && !out.is_empty()),
+            };
+            if locs.is_empty() {
+                out.push_str(&body);
             } else {
                 glue(&mut out, &format!("{}-{body}", locs.join(",")));
             }
