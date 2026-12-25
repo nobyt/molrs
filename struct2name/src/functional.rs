@@ -5,7 +5,7 @@ use crate::groups::rank;
 use crate::loc::Loc;
 use crate::mol::key;
 use crate::name::{Namer, R};
-use crate::text::{alpha_key, bis, di, wrap, At, Prefixes, Sub};
+use crate::text::{alpha_key, di, times, wrap, At, Prefixes, Sub};
 
 /// 中心に付いた 1 つの腕。
 #[derive(Debug, Clone)]
@@ -22,6 +22,15 @@ enum Arm {
     Hal(&'static str),
     /// 炭素など
     Other(usize),
+}
+
+/// 括弧の外に数字のロカントがあるか。
+fn outer_digit(t: &str) -> bool {
+    let mut depth = 0;
+    t.chars().any(|c| {
+        depth += i32::from(matches!(c, '(' | '[' | '{')) - i32::from(matches!(c, ')' | ']' | '}'));
+        depth == 0 && c.is_ascii_digit()
+    })
 }
 
 impl Namer<'_> {
@@ -62,30 +71,37 @@ impl Namer<'_> {
 
     /// エステルの語 (`O-ethyl S-methyl`, `dimethyl hydrogen`)。
     fn words(&self, rs: &[(usize, usize, &str)], hydrogens: usize) -> R<String> {
-        let mut by: Vec<(String, String, bool, Vec<String>)> = Vec::new();
+        let mut by: Vec<(String, String, Sub, Vec<String>)> = Vec::new();
         for &(o, r, tag) in rs {
             let s = self.sub(r, o, 1, None)?;
             match by.iter_mut().find(|x| x.1 == s.text) {
                 Some(x) => x.3.push(tag.to_string()),
-                None => by.push((alpha_key(&s.text), s.text.clone(), s.simple, vec![tag.to_string()])),
+                None => by.push((alpha_key(&s.text), s.text.clone(), s, vec![tag.to_string()])),
             }
         }
-        by.sort();
+        by.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
         let mut out = Vec::new();
-        for (_, t, simple, tags) in by {
+        for (_, t, s, tags) in by {
             let n = tags.len();
-            let b = match (n, simple) {
-                (1, _) => t,
-                (_, true) => format!("{}{t}", di(n)),
-                _ => format!("{}{}", bis(n), wrap(&t)),
-            };
-            let b = if n == 1 && !simple && !tags[0].is_empty() { wrap(&b) } else { b };
+            let b = if n == 1 { t } else { times(n, &s, false) };
+            let b = if n == 1 && !s.simple && !tags[0].is_empty() { wrap(&b) } else { b };
             out.push(if tags[0].is_empty() { b } else { format!("{}-{b}", tags.join(",")) });
         }
         if hydrogens > 0 {
             out.push(format!("{}hydrogen", di(hydrogens)));
         }
         Ok(out.join(" "))
+    }
+
+    /// 水素をもつ窒素が 1 つだけの母体 (`phenylcarbamic acid`) では N を書かない (P-14.3.4.6)。
+    fn sole_n(&self) -> At {
+        if self.opt.full { At::Tag("N".into()) } else { At::None }
+    }
+
+    /// 置換基がロカントなしで決まるなら、ロカントを外す: 1 つだけか、すべての水素が同じ基に替わっている。
+    fn drop_locants(&self, v: Vec<(At, Sub)>, all: usize) -> Vec<(At, Sub)> {
+        let same = v.len() == all && v.iter().all(|x| x.1.text == v[0].1.text && x.1.simple && !x.1.text.ends_with("ylidene") && !matches!(x.1.text.as_str(), "oxo" | "imino"));
+        if self.opt.full || !(v.len() == 1 || same) { v } else { v.into_iter().map(|x| (At::None, x.1)).collect() }
     }
 
     /// 原子 `c` を中心とする官能母体の (順位, 名前)。
@@ -105,7 +121,11 @@ impl Namer<'_> {
             "N" => self.hydrazine(c),
             _ => Ok(None),
         };
-        Ok(r.unwrap_or(None))
+        // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
+        Ok(r.unwrap_or(None).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
+            Some((p, q)) if !self.opt.full && !outer_digit(p) && !labelled => (k, format!("{p}hydrazinecarb{q}")),
+            _ => (k, t),
+        }))
     }
 
     fn carbonic(&self, c: usize) -> R<Option<(u32, String)>> {
@@ -117,7 +137,7 @@ impl Namer<'_> {
             let &[(b, _)] = &o[..] else { return Ok(None) };
             return Ok(match self.arm(c, b) {
                 Arm::N(b) => {
-                    let p = Prefixes::new(self.tagged(&[(b, c, At::Tag("N".into()))])?).text(false);
+                    let p = Prefixes::new(self.tagged(&[(b, c, self.sole_n())])?).text(false);
                     Some((rank::NITRILE + 1, format!("{p}cyanamide")))
                 }
                 Arm::Sr(s, r) => Some((rank::ESTER + 9, format!("{} thiocyanate", self.sub(r, s, 1, None)?.text))),
@@ -188,7 +208,9 @@ impl Namer<'_> {
                     let mut l = vec![(p, c, tag("N")), (q, c, tag("N'"))];
                     imine(&mut l, "N''");
                     let v = self.tagged(&l)?;
-                    let k = (Prefixes::new(v.clone()).low(), mk(v, base));
+                    let low = Prefixes::new(v.clone()).low();
+                    let v = if xe == "N" || v.len() == 1 && !v[0].1.simple { v } else { self.drop_locants(v, 4) };
+                    let k = (low, mk(v, base));
                     if best.as_ref().is_none_or(|b| k < *b) {
                         best = Some(k);
                     }
@@ -215,7 +237,10 @@ impl Namer<'_> {
                 let hyd = matches!(a, Arm::Hyd(..));
                 match &a {
                     Arm::N(p) => {
-                        l = vec![(*p, c, tag("N"))];
+                        // 陰イオン `tert-butyl(propyl)carbamate` は空白 1 つの違いでエステルに見える
+                        let v = self.tagged(&[(*p, c, tag("N"))])?;
+                        let like_ester = matches!(b, Arm::Om | Arm::Sm) && v.len() == 2 && v[0].1.text != v[1].1.text;
+                        l = vec![(*p, c, if xe == "N" || like_ester { tag("N") } else { self.sole_n() })];
                         imine(&mut l, "N'");
                     }
                     Arm::Hyd(p, n2) => {
@@ -255,7 +280,7 @@ impl Namer<'_> {
                 }
             }
             (Arm::N(p), Arm::Hal(h)) if xe != "N" => {
-                let l = vec![(*p, c, tag("N"))];
+                let l = vec![(*p, c, self.sole_n())];
                 Some((rank::HALIDE + 4, format!("{} {h}", mk(self.tagged(&l)?, if xe == "O" { "carbamoyl" } else { "carbamothioyl" }))))
             }
             (Arm::Or(o, r), Arm::Hal(h)) | (Arm::Sr(o, r), Arm::Hal(h)) if xe == "O" || xe == "S" => {
@@ -324,7 +349,7 @@ impl Namer<'_> {
         }
         Ok(match (&a, &b) {
             (Arm::N(n), Arm::Oh | Arm::Om | Arm::Or(..)) => {
-                let p = Prefixes::new(self.tagged(&[(*n, c, At::Tag("N".into()))])?).text(false);
+                let p = Prefixes::new(self.tagged(&[(*n, c, self.sole_n())])?).text(false);
                 match b {
                     Arm::Oh => Some((rank::ACID + 10, format!("{p}sulfamic acid"))),
                     Arm::Om => Some((rank::ANION_ACID + 7, format!("{p}sulfamate"))),
@@ -491,16 +516,20 @@ impl Namer<'_> {
                     v = w;
                 }
                 let st = m.ez.get(&key(n, b)).map(|z| format!("({z})-")).unwrap_or_default();
+                // 窒素の水素は 1 つずつ: 入れ替えても同じ (`ethenyl(methyl)diazene`)
                 let one = v.len() == 1;
+                let v = if self.opt.full { v } else { v.into_iter().map(|x| (At::None, x.1)).collect() };
                 return Ok(Some((rank::NITROGEN + 1, format!("{st}{}{}diazene", Prefixes::new(v).text(one), self.numbered(if flip { [b, n] } else { [n, b] })))));
             }
             // 番号は両方向を試して短いほう
             let mut best = None;
             for (x, y) in [(n, b), (b, n)] {
                 let v = self.tagged(&[(x, y, num(1)), (y, x, num(2))])?;
-                let p = Prefixes::new(v);
+                let p = Prefixes::new(v.clone());
                 let l = p.low();
                 let one = l.0.len() == 1;
+                let two = |k: usize| m.others(k, if k == x { y } else { x }).iter().any(|z| z.1 == 2);
+                let p = if !self.opt.full && two(x) && two(y) { Prefixes::new(v.into_iter().map(|x| (At::None, x.1)).collect()) } else { Prefixes::new(self.drop_locants(v, 4)) };
                 let t = format!("{}{}hydrazine", p.text(one), self.numbered([x, y]));
                 let k = (l, t);
                 if best.as_ref().is_none_or(|b| k < *b) {

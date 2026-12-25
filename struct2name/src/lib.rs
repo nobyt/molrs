@@ -7,6 +7,7 @@
 //! assert_eq!(struct2name::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
 //! ```
 
+mod assembly;
 mod bridge;
 mod bridged;
 mod functional;
@@ -261,14 +262,14 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
     while let Some(opt) = queue.pop_front() {
         n += 1;
         // 規則どおりの名前が読み戻せないとき: 混合物は成分ごとに、1 つの成分なら環系ごとに書き方を変える
-        if n == 3 {
+        if n == 4 {
             if let [m] = &parts[..] {
                 queue.push_front(opt);
                 ring_variants(m).into_iter().rev().for_each(|o| queue.push_front(o));
                 continue;
             }
             if let Some((names, parts)) = pieces(smiles, &parts).and_then(|(s, p)| Some((each(&s)?, p))) {
-                for joined in [Join::Words, Join::Semicolon, Join::Neutral] {
+                for joined in [Join::Salt, Join::Words, Join::Semicolon, Join::Neutral] {
                     if let Some(name) = join_names(&parts, names.clone(), joined).ok().filter(|n| !tried.contains(n)) {
                         if reference.check(&name).is_ok() {
                             return Ok(name);
@@ -278,7 +279,7 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
                 }
             }
         }
-        for joined in [Join::Words, Join::Semicolon, Join::Neutral] {
+        for joined in [Join::Salt, Join::Words, Join::Semicolon, Join::Neutral] {
             let name = match assemble(&parts, opt, joined) {
                 Ok(n) => n,
                 Err(e) => {
@@ -306,7 +307,7 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
 /// 確かめる前の名前 (規則どおりの第一候補)。開発・診断用。
 pub fn first_candidate(smiles: &str) -> Result<String, NameError> {
     let g = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
-    assemble(&Mol::from_graph(&g)?, Options::default(), Join::Words)
+    assemble(&Mol::from_graph(&g)?, Options::default(), Join::Salt)
 }
 
 /// 成分ごとの SMILES (`.` で分けたもの) とその構造。`.` をまたぐ環の閉じ方があれば None。
@@ -350,7 +351,7 @@ fn ring_variants(m: &Mol) -> Vec<Options> {
     for (_, bits, n) in groups.iter().take(8) {
         for alt in 1..*n {
             for plain_h in [false, true] {
-                out.push(Options { only: (*bits, alt), plain_h, ..Options::default() });
+                out.push(Options { only: (*bits, alt), plain_h, full: true, ..Options::default() });
             }
         }
     }
@@ -360,10 +361,11 @@ fn ring_variants(m: &Mol) -> Vec<Options> {
 /// 試す書き方の順。
 fn variants() -> Vec<Options> {
     let mut v = Vec::new();
+    v.push(Options::default());
     for skip in 0..3 {
         for ring_alt in 0..2 {
             for plain_h in [false, true] {
-                v.push(Options { ring_alt: ring_alt * usize::MAX, plain_h, skip, only: (0, 0) });
+                v.push(Options { ring_alt: ring_alt * usize::MAX, plain_h, skip, only: (0, 0), full: true });
             }
         }
     }
@@ -385,12 +387,15 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     if m.atoms.len() > 400 {
         return Err(NameError::Unsupported("too many atoms".into()));
     }
-    Namer::new(m, opt).component()
+    let joined = if opt.full { None } else { assembly::join(m) };
+    Namer::new(joined.as_ref().unwrap_or(m), opt).component()
 }
 
 /// 成分のつなぎ方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Join {
+    /// `sodium acetate`, `ammonium potassium hexanedioate`
+    Salt,
     /// `sodium(1+) acetate`
     Words,
     /// `sodium(1+); acetate`
@@ -433,7 +438,7 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     if names.len() == 1 && names[0].3 == 1 {
         return Ok(names.remove(0).2);
     }
-    if join != Join::Words {
+    if !matches!(join, Join::Salt | Join::Words) {
         // 陽イオン、大きい成分、付加物の順
         names.sort_by_key(|x| (x.0 <= 0, x.0 == 0 && x.1, x.2.clone()));
         return Ok(names.iter().flat_map(|x| std::iter::repeat_n(x.2.as_str(), x.3)).collect::<Vec<_>>().join("; "));
@@ -441,15 +446,31 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     let salt = names.iter().any(|x| x.0 > 0) && names.iter().any(|x| x.0 < 0);
     names.sort_by_key(|x| (if x.0 > 0 { 0 } else if x.0 < 0 { 1 } else if !x.1 { if salt { 3 } else { 0 } } else { 2 }, x.2.clone()));
     let organics = names.iter().filter(|x| !x.1).count();
-    if organics > 1 && !salt || names.iter().any(|x| x.3 > 1 && !x.1) || salt && names.iter().any(|x| x.0 == 0 && !x.1) {
+    if join == Join::Salt {
+        if !salt {
+            return Err(NameError::Unsupported("not a salt".into()));
+        }
+        // 電荷の決まった金属には電荷を書かない
+        for x in names.iter_mut().filter(|x| x.0 > 0) {
+            const FIXED: [&str; 14] = ["lithium(1+)", "sodium(1+)", "potassium(1+)", "rubidium(1+)", "cesium(1+)", "silver(1+)", "beryllium(2+)", "magnesium(2+)", "calcium(2+)", "strontium(2+)", "barium(2+)", "radium(2+)", "zinc(2+)", "aluminum(3+)"];
+            if FIXED.contains(&x.2.as_str()) {
+                x.2.truncate(x.2.len() - 4);
+            } else if x.2 == "azanium" {
+                x.2 = "ammonium".into();
+            }
+        }
+    }
+    let many = |x: &(i32, bool, String, usize)| x.3 > 1 && !x.1 && (join != Join::Salt || x.0 == 0);
+    if organics > 1 && !salt || names.iter().any(many) || salt && names.iter().any(|x| x.0 == 0 && !x.1) {
         return Err(NameError::Unsupported("mixture".into()));
     }
     let mut out = Vec::new();
-    for (_, _, n, k) in &names {
+    for (_, small, n, k) in &names {
         // `diazanium` `triazanide` `disulfanide` は鎖の母体の名前でもある
         out.push(match *k {
             1 => n.clone(),
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
+            k if !small && !n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}{}", text::bis(k), text::wrap(n)),
             k => format!("{}{n}", text::di(k)),
         });
     }

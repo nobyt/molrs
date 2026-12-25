@@ -1970,6 +1970,28 @@ fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
 }
 
 #[test]
+fn n_substituted_amido_groups_keep_their_ring_and_chain_locants() {
+    // N のロカントが前にあっても、残りの番号は母体のもの
+    same("4-[(2S)-N,3-dimethyl-2-(N-methylacetamido)butanamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)[C@H](C(C)C)N(C)C(C)=O");
+    same("4-[1-methyl-N-(pyridin-2-yl)-1H-benzimidazole-5-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(c1ccccn1)C(=O)c1ccc2c(c1)ncn2C");
+    same("4-(N,1,2-trimethyl-1H-indole-5-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)c1ccc2c(c1)cc(C)n2C");
+    same("4-[N-(1,4-dioxaspiro[4.5]decan-8-yl)benzo[b]thiophene-3-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C1CCC2(CC1)OCCO2)C(=O)c1csc2ccccc12");
+    same("methyl 2-(N-methyl-6-((tetrahydrofuran-3-yl)oxy)nicotinamido)benzoate", "COC(=O)c1ccccc1N(C)C(=O)c1ccc(nc1)OC1CCOC1");
+}
+
+#[test]
+fn hyphenated_multipliers_and_benzylidyne() {
+    same("1,2,3,4,5,6,7-hepta-tert-butylnaphthalene", "CC(C)(C)c1c(C(C)(C)C)c(C(C)(C)C)c2c(C(C)(C)C)c(C(C)(C)C)c(C(C)(C)C)cc2c1C(C)(C)C");
+    same("benzyl(benzylidyne)phosphanium", "C(c1ccccc1)[P+]#Cc1ccccc1");
+}
+
+#[test]
+fn benzopyran_as_a_base_component() {
+    same("4H-furo[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2occc12");
+    same("4H-thieno[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2sccc12");
+}
+
+#[test]
 fn stereo_skips_gem_dimethyl_and_mono_ester_words() {
     // `(2R)` は butanamido の 2 (N-(propan-2-yl) の 2 は 2 つのメチルで立体中心にならない)
     same("3-[(2R)-2-amino-N-(propan-2-yl)butanamido]propanoic acid", "CC[C@@H](N)C(=O)N(CCC(=O)O)C(C)C");

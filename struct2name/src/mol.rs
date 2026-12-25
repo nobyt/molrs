@@ -38,6 +38,8 @@ pub struct Mol {
     pub sys_of: Vec<Option<usize>>,
     /// `@` が書いてあっても立体中心でない橋頭 (SMILES の原子の番号)。[`Mol::is_cage_head`]
     pub idle: Vec<usize>,
+    /// 環集合としてまとめた環系 ([`crate::assembly`])
+    pub pairs: HashMap<usize, crate::assembly::Pair>,
 }
 
 pub fn key(a: usize, b: usize) -> (usize, usize) {
