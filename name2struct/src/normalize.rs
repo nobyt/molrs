@@ -186,6 +186,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = picene_double_6a(n);
     n = cardiolipin(n);
+    n = polyene_enoxy(n);
     n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
@@ -713,6 +714,29 @@ fn acylmethyl_hyphen_amino(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// Lexichem の `(3Z,6Z,9Z,12Z,15Z)-octadeca-3,6,9,12,15-pentaenoxy`: ポリエンの -enoxy は -enyloxy と同じ。
+/// 括弧の中では `octa` × `deca...` に読まれてしまうので -enyloxy に書き換える
+fn polyene_enoxy(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains("aenoxy") {
+        return n;
+    }
+    let mut hits = Vec::new();
+    for m in ["dienoxy", "trienoxy", "tetraenoxy", "pentaenoxy", "hexaenoxy", "heptaenoxy", "octaenoxy"] {
+        let mut from = 0;
+        while let Some(k) = t[from..].find(m).map(|k| k + from) {
+            from = k + m.len();
+            // `-3,6,9,12,15-pentaenoxy` のようにロカントの後
+            if k > 0 && t.as_bytes()[k - 1] == b'-' && t[..k - 1].ends_with(|c: char| c.is_ascii_digit()) {
+                let st = k + m.len() - "oxy".len();
+                hits.push((st, st + 3, "yloxy".to_string()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`

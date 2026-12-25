@@ -1915,3 +1915,25 @@ fn chalcogen_hypohalite_esters() {
     same("methyl selenohypobromite", "C[Se]Br");
     same("phenyl tellurohypochlorite", "Cl[Te]c1ccccc1");
 }
+
+#[test]
+fn lipid_maps_cardiolipins() {
+    // `1'-[...-sn-glycero-3-phospho],3'-[...-sn-glycero-3-phospho]-sn-glycerol` (`-rac-glycerol`)
+    same(
+        "1'-[1,2-dipentadecanoyl-sn-glycero-3-phospho],3'-[1-pentadecanoyl,2-(9Z-hexadecenoyl)-sn-glycero-3-phospho]-rac-glycerol",
+        r"CCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCC(COP(=O)(O)OC[C@@H](COC(=O)CCCCCCCCCCCCCC)OC(=O)CCCCCCC/C=C\CCCCCC)O)OC(=O)CCCCCCCCCCCCCC",
+    );
+    same(
+        "1'-[1-(9Z,12Z-octadecadienoyl)-2-(9Z-octadecenoyl)-sn-glycero-3-phospho],3'-[1-(5Z,8Z,11Z,14Z-eicosatetraenoyl)-2-hexadecanoyl-sn-glycero-3-phospho]-sn-glycerol",
+        r"CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC/C=C\C/C=C\C/C=C\C/C=C\CCCCC)COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCCCCCC/C=C\C/C=C\CCCCC)OC(=O)CCCCCCC/C=C\CCCCCCCC)O",
+    );
+}
+
+#[test]
+fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
+    // `1-O,3-O-dimethyl` (Lexichem): 番号付きの元素ロカントの後に語の倍数
+    same("2-O-benzyl 1-O,3-O-dimethyl propane-1,2,3-tricarboxylate", "COC(=O)CC(CC(=O)OC)C(=O)OCc1ccccc1");
+    same("1-O,2-O-ditert-butyl 4-O-methyl benzene-1,2,4-tricarboxylate", "COC(=O)c1ccc(C(=O)OC(C)(C)C)c(C(=O)OC(C)(C)C)c1");
+    // `octadeca-3,6,9,12,15-pentaenoxy` (括弧の中) = -pentaenyloxy
+    same("(octadeca-3,6,9,12,15-pentaenoxy)methanol", "OCOCCC=CCC=CCC=CCC=CCC=CCC");
+}
