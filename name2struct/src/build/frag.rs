@@ -9,6 +9,9 @@ use molrs::smiles::{parse_smiles, BondKind};
 use super::BuildError;
 use crate::structure::{Atom, Bond, BondOrder, Component, LocantLabel, StereoDescriptor};
 
+/// 接頭語 `ylo` を表す仮の水素の質量数。
+pub const YLO: u16 = 999;
+
 #[derive(Debug, Clone)]
 pub struct BAtom {
     pub elem: String,
@@ -116,7 +119,7 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
         "P" | "As" | "Sb" => &[3, 5],
         "Bi" => &[3],
         "O" => &[2],
-        "S" | "Se" | "Te" => &[2, 4, 6],
+        "S" | "Se" | "Te" | "Po" => &[2, 4, 6],
         "F" => &[1],
         "Cl" | "Br" | "I" => &[1, 3, 5, 7],
         "F0" => &[0],
@@ -326,7 +329,7 @@ impl Frag {
         match v {
             Some(v) => v.saturating_sub(used + pending),
             // 元素名の母体の遷移金属 (`dichloropalladium`): 原子価の表がないので 8 まで
-            None if at.bare => 8u8.saturating_sub(used + pending),
+            None if at.bare || at.charge == 0 && at.lambda.is_none() => 8u8.saturating_sub(used + pending),
             None => 0,
         }
     }
@@ -682,6 +685,13 @@ impl Frag {
 
     /// 水素数を決めて内部表現にする。
     pub fn into_component(mut self) -> Result<Component, BuildError> {
+        // `ylo`: 付いた原子の不対電子にする
+        while let Some(i) = self.atoms.iter().position(|a| a.isotope == Some(YLO)) {
+            for n in self.neighbors(i) {
+                self.atoms[n].radical += 1;
+            }
+            self.remove_atom(i);
+        }
         self.kekulize()?;
         let mut atoms = Vec::with_capacity(self.atoms.len());
         for i in 0..self.atoms.len() {
