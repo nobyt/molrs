@@ -15,6 +15,8 @@
 //! 金属-H の切断で生じた H は、どの重原子にも結合しない**独立した H 成分**に
 //! なる (`[BiH3]` の式 `Bi.3H`)。この孤立 H 成分は c/h 層には何も寄与しない。
 
+use std::cmp::Reverse;
+
 use crate::graph::MoleculeGraph;
 
 /// 金属原子に接続する全ての結合を切断したグラフを返す。電荷は動かさない
@@ -42,6 +44,14 @@ pub(crate) fn disconnect_metals(g: &MoleculeGraph) -> MoleculeGraph {
     out
 }
 
+/// H だけの連結成分。
+struct HydrogenComponent {
+    size: usize,
+    charge: i32,
+    /// 最も重い H の質量数と、残りの T, D, `[1H]` の個数。同位体の指定が無ければ `None`
+    isotope: Option<(u16, usize, usize, usize)>,
+}
+
 /// 重原子を一切含まない H だけの連結成分のサイズ一覧 (H 原子数)。
 ///
 /// 金属水素化物の切断で生じた H は互いに結合していないのでサイズ 1 の成分が
@@ -54,7 +64,7 @@ pub(crate) fn disconnect_metals(g: &MoleculeGraph) -> MoleculeGraph {
 /// `[H+]` 単独が `InChI=1S/p+1` (式なし) になり、`[H+].[H-]` でも
 /// H- 側だけが `H` の式として残り余った `[H+]` は `/p+1` に回るのが
 /// その根拠 (I64)。これらは呼び出し側で `/p` に繰り込む。
-fn hydrogen_components(g: &MoleculeGraph) -> Vec<(usize, i32)> {
+fn hydrogen_components(g: &MoleculeGraph) -> Vec<HydrogenComponent> {
     let n = g.atoms.len();
     let is_lone_h = |i: usize| {
         g.atoms[i].symbol == "H" && !g.adjacency[i].iter().any(|&nb| g.atoms[nb].symbol != "H")
@@ -67,11 +77,13 @@ fn hydrogen_components(g: &MoleculeGraph) -> Vec<(usize, i32)> {
         }
         let mut size = 0usize;
         let mut charge = 0i32;
+        let mut masses = Vec::new();
         let mut stack = vec![start];
         seen[start] = true;
         while let Some(v) = stack.pop() {
             size += 1;
             charge += g.atoms[v].formal_charge as i32;
+            masses.extend(super::isotope::isotope_of(g, v));
             for &nb in &g.adjacency[v] {
                 if is_lone_h(nb) && !seen[nb] {
                     seen[nb] = true;
@@ -79,20 +91,28 @@ fn hydrogen_components(g: &MoleculeGraph) -> Vec<(usize, i32)> {
                 }
             }
         }
-        out.push((size, charge));
+        // 骨格原子は最も重い H。残りの H の同位体は T, D, H の数で書く
+        masses.sort_unstable();
+        let isotope = masses.pop().map(|m| {
+            let count = |k: u16| masses.iter().filter(|&&x| x == k).count();
+            (m, count(3), count(2), count(1))
+        });
+        out.push(HydrogenComponent { size, charge, isotope });
     }
+    // 重原子の成分と同じ規則 (`CompINChI2`): 大きい成分、同位体を持つもの、電荷の無いものが先
+    out.sort_by_key(|c| (Reverse(c.size), Reverse(c.isotope), c.charge != 0, c.charge));
     out
 }
 
-fn is_bare_proton(&(size, charge): &(usize, i32)) -> bool {
-    size == 1 && charge > 0
+fn is_bare_proton(c: &HydrogenComponent) -> bool {
+    c.size == 1 && c.charge > 0
 }
 
 pub(crate) fn hydrogen_component_sizes(g: &MoleculeGraph) -> Vec<usize> {
     hydrogen_components(g)
         .into_iter()
         .filter(|c| !is_bare_proton(c))
-        .map(|(size, _)| size)
+        .map(|c| c.size)
         .collect()
 }
 
@@ -105,8 +125,32 @@ pub(crate) fn hydrogen_component_charges(g: &MoleculeGraph) -> Vec<i32> {
     hydrogen_components(g)
         .into_iter()
         .filter(|c| !is_bare_proton(c))
-        .map(|(_, charge)| charge)
+        .map(|c| c.charge)
         .collect()
+}
+
+/// [`hydrogen_component_sizes`] と同じ順の同位体層。`[2H][2H]` は `1+1D`、`[2HH]` は `1+1`。
+pub(crate) fn hydrogen_component_isotopes(g: &MoleculeGraph) -> Vec<String> {
+    hydrogen_components(g)
+        .into_iter()
+        .filter(|c| !is_bare_proton(c))
+        .map(|c| {
+            c.isotope.map_or(String::new(), |(m, t, d, h)| {
+                format!("1+{}{}", m - 1, super::isotope::hydrogens(&[('T', t), ('D', d), ('H', h)]))
+            })
+        })
+        .collect()
+}
+
+/// 裸のプロトンのうち T と D の個数 (`/i/h` に出る)。
+pub(crate) fn bare_proton_isotopes(g: &MoleculeGraph) -> (usize, usize) {
+    let count = |m: u16| {
+        hydrogen_components(g)
+            .iter()
+            .filter(|c| is_bare_proton(c) && c.isotope.is_some_and(|i| i.0 == m))
+            .count()
+    };
+    (count(3), count(2))
 }
 
 /// 裸のプロトン (他に結合先の重原子を持たない `[H+]`) の電荷合計。
@@ -115,7 +159,7 @@ pub(crate) fn bare_proton_charge(g: &MoleculeGraph) -> i32 {
     hydrogen_components(g)
         .into_iter()
         .filter(is_bare_proton)
-        .map(|(_, charge)| charge)
+        .map(|c| c.charge)
         .sum()
 }
 

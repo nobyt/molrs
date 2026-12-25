@@ -1,0 +1,184 @@
+//! 規則ごとの代表例。名前の綴りそのものを固定する。
+
+use struct2name::{smiles_to_iupac, verify, NameError};
+
+#[test]
+fn names() {
+    let cases = [
+        ("CC(C)O", "propan-2-ol"),
+        ("CC(=O)OC1=CC=CC=C1C(=O)O", "2-(acetyloxy)benzoic acid"),
+        ("CCO", "ethanol"),
+        ("Oc1ccccc1", "phenol"),
+        ("CC(=O)Nc1ccc(O)cc1", "N-(4-hydroxyphenyl)acetamide"),
+        // 指示水素・付加水素
+        ("O=C1NC(=O)c2ccccc21", "1H-isoindole-1,3(2H)-dione"),
+        ("CN1C=NC2=C1C(=O)N(C(=O)N2C)C", "1,3,7-trimethyl-3,7-dihydro-1H-purine-2,6-dione"),
+        // 縮合位置の N に指示水素は要らない
+        ("C1CCn2cnnc2C1", "5,6,7,8-tetrahydro[1,2,4]triazolo[4,3-a]pyridine"),
+        // 立体
+        ("C[C@H](N)C(=O)O", "(2S)-2-aminopropanoic acid"),
+        ("C/C=C/C(=O)O", "(2E)-but-2-enoic acid"),
+        // 橋かけ・スピロ
+        ("C1CC2CCC1C2", "bicyclo[2.2.1]heptane"),
+        ("C1CCC2(CC1)OCCO2", "1,4-dioxaspiro[4.5]decane"),
+        // 括弧の段と 1 炭素の母体のロカント
+        ("CNCc1ccccn1", "N-methyl-1-(pyridin-2-yl)methanamine"),
+        // ほかの読み手 (OPSIN) とも一致する書き方
+        ("CC1=NC2=CC=CC=C2OC3=CC=CC=C31", "11-methyldibenzo[b,f][1,4]oxazepine"),
+        ("CCN(C)C(=C)N", "N-ethyl-N-methylethene-1,1-diamine"),
+        ("CNC(=C(C)N)NC", "N1,N'1-dimethylprop-1-ene-1,1,2-triamine"),
+        ("SC(=O)CCC(=O)S", "butanebis(thioic S-acid)"),
+        ("O/N=C(/N)\\c1ccccc1", "(E)-N'-hydroxybenzenecarboximidamide"),
+        ("[NH4+].[NH4+].OP(=O)([O-])[O-]", "bis(azanium) hydrogen phosphate"),
+        // 元素・小さい無機物
+        ("[U]", "uranium"),
+        ("[InH3]", "indigane"),
+        ("O=S=O.FF", "difluorine sulfur dioxide"),
+        // ラジカルとカルベン: 置換基の名前がそのまま名前になる
+        ("[CH3]", "methyl"),
+        ("C[CH]C", "propan-2-yl"),
+        ("C[C]=O", "acetyl"),
+        ("CC1(C)CCCC(C)(C)N1[O]", "(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl"),
+        ("CO[O]", "methyldioxidanyl"),
+        ("CC[NH]", "ethylazanyl"),
+        ("C[C]OC", "1-methoxyethylidene"),
+        // 金属の陽イオン・13 族の陰イオン・硫黄の鎖
+        ("Cl[Pt+]", "chloroplatinum(1+)"),
+        ("Cl[Zr+2]Cl.[Cl-].[Cl-]", "dichlorozirconium(2+) dichloride"),
+        ("Cl[Al-](Cl)(Cl)Cl.[Na+]", "sodium(1+) tetrachloroalumanuide"),
+        ("CC[Ga-](Cl)(Cl)Cl.[Na+]", "sodium(1+) trichloro(ethyl)gallanuide"),
+        ("[c-]1ccccc1.[Li+]", "lithium(1+) benzenide"),
+        ("CSSSSSC", "(methylpentasulfanyl)methane"),
+        ("NS", "thiohydroxylamine"),
+        // λ は電荷を付ける前の結合数。ハロゲン・Si・P(6 価) の陰イオンは PubChem と同じ -uide
+        ("CCCCCCCC[I-]C", "methyl(octyl)iodanuide"),
+        ("C.Cl[I-](Cl)(Cl)Cl", "tetrachloro-lambda3-iodanuide; methane"),
+        ("C[S+](C)(C)=O", "trimethyl(oxo)-lambda4-sulfanium"),
+        ("O=[Tc+3]", "oxotechnetium(3+)"),
+        // 12 環以上の von Baeyer 名、単環だけのポリスピロ、Al を含む環、指示水素が 4 つ要る縮合環
+        ("C12C3C4C5C1C6C7C5(C8C4C9(C3C1C2C6(C2C7C8C9C12Br)Br)Br)Br", "1,3,6,14-tetrabromoundecacyclo[9.9.0.0^{2,9}.0^{3,7}.0^{4,20}.0^{5,18}.0^{6,16}.0^{8,15}.0^{10,14}.0^{12,19}.0^{13,17}]icosane"),
+        ("CCC1CCC2(CC1)OCC3(CO2)COC4(CCC(CC4)CC)OC3", "3,15-diethyl-7,11,18,21-tetraoxatrispiro[5.2.2.5^{12}.2^{9}.2^{6}]henicosane"),
+        ("C1CO[Al]C1", "1,2lambda2-oxalumolane"),
+        // `disulfanyl` は S-S の基
+        ("SC(S)c1ccccc1", "phenylmethanedithiol"),
+        ("CC1=CC(=CC(=C1O)C)C(S)S", "4-[bis(sulfanyl)methyl]-2,6-dimethylphenol"),
+        ("[H-].[H-].[Pb]", "hydride; hydride; lead(0)"),
+        ("COP(=O)([O-])[O-].[Na+]", "sodium(1+); methyl phosphate"),
+        ("C1CC[CH-]CC1.[Li+]", "lithium(1+) cyclohexanide"),
+        ("CC1(OC(=O)[14CH2]C(=O)O1)C", "2,2-dimethyl(5-14C)-1,3-dioxane-4,6-dione"),
+        ("c1ccccc1[15NH]c1ccccc1", "[phenyl(15N)amino]benzene"),
+        // 多価ラジカル
+        ("[CH]1[CH][CH][CH][C]1C.[Fe]", "1-methylcyclopentane-1,2,3,4,5-pentayl; iron"),
+        ("C[CH][CH][C]([CH2])C1=CC=C(C=C1)OC", "2-(4-methoxyphenyl)pentane-1,2,3,4-tetrayl"),
+        ("OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O", "cyclooctane-1,2,3,4,5,6,7,8-octol"),
+        ("S=C1C(=S)CCCC1", "1,2-bis(sulfanylidene)cyclohexane"),
+        // 候補の順位は成分ごと
+        ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
+        ("[NH2-].[NH2-].[Mg+2]", "magnesium(2+) bis(azanide)"),
+        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
+        // 小さい無機物
+        ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
+        ("[K+].N#C[S-]", "potassium(1+) thiocyanate"),
+        ("[Si]", "silicon"),
+        ("O=S(=O)=O", "sulfur trioxide"),
+        ("[2H][2H]", "deuterium"),
+        ("[2HH]", "deuterium hydride"),
+        ("[Cl-].Cl[Zn-](Cl)Cl.[Zn+2]", "zinc(2+) chloride trichlorozinc(1-)"),
+        // 同位体・塩
+        ("[18F]c1ccccn1", "2-(18F)fluoropyridine"),
+        ("CCN.Cl", "ethanamine hydrochloride"),
+        ("CC(=O)[O-].[Na+]", "sodium(1+) acetate"),
+        ("[43K+]", "(43K)potassium(1+)"),
+        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "tetrakis(decyl)azanium"),
+        ("O=[U+2]=O", "dioxouranium(2+)"),
+        ("FN(F)F", "trifluoroazane"),
+        ("N=O", "azanone"),
+        ("CSSCCSSC", "1,2-bis(methyldisulfanyl)ethane"),
+    ];
+    let bad: Vec<String> = cases
+        .iter()
+        .filter_map(|(smi, want)| {
+            let got = smiles_to_iupac(smi).map_err(|e| e.to_string());
+            (got.as_deref() != Ok(*want)).then(|| format!("{smi}: {got:?}, expected {want}"))
+        })
+        .collect();
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+}
+
+fn check(cases: &[(&str, &str)]) {
+    for (smi, want) in cases {
+        assert_eq!(smiles_to_iupac(smi).as_deref(), Ok(*want), "{smi}");
+    }
+}
+
+/// ほかの中心の立体で決まる中心 (擬似不斉は小文字)。ラベルは RDKit の新しい CIP の実装と同じ。
+#[test]
+fn stereo_dependent_centres() {
+    check(&[
+        ("C[C@H]1CC[C@H](O)CC1", "(1r,4r)-4-methylcyclohexan-1-ol"),
+        ("C[C@H]1CC[C@@H](O)CC1", "(1s,4s)-4-methylcyclohexan-1-ol"),
+        ("CN1[C@@H]2CC[C@H]1C[C@@H](O)C2", "(1R,3r,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
+        ("CN1[C@@H]2CC[C@H]1C[C@H](O)C2", "(1R,3s,5S)-8-methyl-8-azabicyclo[3.2.1]octan-3-ol"),
+        ("C[C@@H](O)[C@H](Cl)[C@H](C)O", "(2R,3r,4S)-3-chloropentane-2,4-diol"),
+        ("O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O", "(1R,2S,3s,4R,5S,6r)-cyclohexane-1,2,3,4,5,6-hexol"),
+        // 等価な枝が 3 本ある橋頭の `@` は立体ではない
+        ("CC(=O)N[C@]12C[C@](C)(C1)C2", "N-(3-methylbicyclo[1.1.1]pentan-1-yl)acetamide"),
+    ]);
+}
+
+/// 孤立電子対のある中心は、SMILES のどこから書き始めても同じ記述子。
+#[test]
+fn lone_pair_centres() {
+    for smi in ["C[P@]1CCCO1", "[P@@]1(C)CCCO1", "O1CCC[P@@]1C", "C1C[P@@](C)OC1"] {
+        assert_eq!(smiles_to_iupac(smi).as_deref(), Ok("(2R)-2-methyl-1,2-oxaphospholane"), "{smi}");
+    }
+    check(&[
+        ("O=[S@]1CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
+        ("[S@@]1(=O)CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
+        ("C[P@]1C[C@H](O)[C@H](O)C1", "(1s,3R,4S)-1-methylphospholane-3,4-diol"),
+    ]);
+}
+
+#[test]
+fn small_species() {
+    check(&[
+        ("C/N=[N+](/C)[O-]", "[(Z)-(methylimino)(oxido)azaniumyl]methane"),
+        ("CC(=O)[OH2+]", "acetyloxidanium"),
+        ("N(F)F", "difluoroazane"),
+        ("[Rn]", "radon"),
+        ("[Cl]", "chloranyl"),
+        ("[Sb+5]", "antimony(5+)"),
+        ("[115Sb]", "(115Sb)antimony"),
+        ("[SH+]", "sulfanylium"),
+        ("[SnH2+2]", "stannanediylium"),
+        ("CC(=O)O.[OsH2]", "acetic acid; dihydridoosmium"),
+    ]);
+}
+
+/// 長いペプチドでも読み戻しが指数的に遅くならない (name2struct の候補の打ち切りと失敗のメモ)。
+#[test]
+fn long_cysteine_peptide() {
+    let smi = format!("N[C@@H](CS)C(=O){}NCC(=O)O", "N[C@@H](CS)C(=O)".repeat(7));
+    assert!(smiles_to_iupac(&smi).is_ok());
+}
+
+/// PubChem の標本で panic していたもの。
+#[test]
+fn no_panic() {
+    assert!(smiles_to_iupac("C1=C(C=C(C(=C1F)C(=O)NN)F)F.Cl").is_ok());
+    for smi in ["C1CO[Al]C1", "CCOC(=O)C1(C(CC=[In]1)OCS)C"] {
+        let _ = smiles_to_iupac(smi);
+    }
+}
+
+#[test]
+fn errors() {
+    // 1 つの母体の上にない 2 か所以上のラジカルは命名しない
+    assert!(matches!(smiles_to_iupac("[O]CCC[O]"), Err(NameError::Unsupported(_))));
+    assert!(matches!(smiles_to_iupac("C1CC"), Err(NameError::InvalidSmiles(_))));
+    assert!(matches!(smiles_to_iupac("*CC"), Err(NameError::Unsupported(_))));
+    assert!(verify("propan-2-ol", "CC(C)O").is_ok());
+    assert!(matches!(verify("propan-1-ol", "CC(C)O"), Err(NameError::NotVerified { .. })));
+    // 互変異性体は別の構造として扱う
+    assert!(verify("pyridin-2-ol", "O=c1cccc[nH]1").is_err());
+}

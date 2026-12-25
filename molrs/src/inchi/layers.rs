@@ -186,8 +186,9 @@ pub(crate) fn connection_layer(comp: &Component) -> String {
     if n <= 1 {
         return String::new();
     }
-    // 開始原子 = 最小番号の末端 (次数 1) 原子。末端がなければ (純環系) atom 1。
-    let start = (1..=n).find(|&c| comp.adj[c].len() == 1).unwrap_or(1);
+    // 開始原子 = 次数が最小の原子のうち番号の最も小さいもの
+    // (末端があれば末端。C4S6 のかごのように末端がなければ次数 2 の S から始まる)
+    let start = (1..=n).min_by_key(|&c| (comp.adj[c].len(), c)).unwrap_or(1);
 
     // (1) DFS で全域木・discovery 時刻を決める
     let mut discovery = vec![usize::MAX; n + 1];
@@ -359,7 +360,12 @@ pub(crate) fn hydrogen_layer(comp: &Component) -> String {
         } else {
             mh.to_string()
         };
-        let charge = "-".repeat(*neg as usize);
+        // 負電荷が 2 つ以上なら `(H-2,…)`、`(H4-2,…)`
+        let charge = match neg {
+            0 => String::new(),
+            1 => "-".to_string(),
+            k => format!("-{k}"),
+        };
         mobile.push_str(&format!("(H{count}{charge},{list})"));
     }
     match (fixed.is_empty(), mobile.is_empty()) {

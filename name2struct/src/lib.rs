@@ -15,6 +15,7 @@ pub mod dehyphen;
 mod detect;
 pub mod dialect;
 pub mod lexicon;
+pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
 pub mod structure;
@@ -145,7 +146,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));
     }
-    let err = match parse_single(name) {
+    if let Some(r) = parse_mononuclear(name, true) {
+        return Ok(r);
+    }
+    let (first, cut) = parser::watch_cut(|| parse_single(name));
+    let err = match first {
         // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
         // エステル全体の前に置いて読み直す
         Ok(r) if (name.starts_with("(S)-") || name.starts_with("(R)-")) && name.to_ascii_lowercase().contains(" ester") && unresolved_rs(&r) => {
@@ -160,6 +165,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
+    if cut {
+        if let Ok(r) = parser::wide(3, || parse_single(name)) {
+            return Ok(r);
+        }
+    }
     if over_budget() {
         return Err(err);
     }
@@ -241,10 +251,17 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ
-    if let Some(r) = parse_mixture(name) {
+    if let Some(r) = parse_mixture(name).or_else(|| parse_mononuclear(name, false)) {
         return Ok(r);
     }
-    parse_joined(name).or_else(|| parse_split_class(name)).or_else(|| parse_unbracketed_mult(name)).or_else(|| parse_ester_with(name)).or_else(|| parse_cas_locant_ester(name)).or_else(|| parse_dehyphenated(name)).ok_or(err)
+    parse_joined(name)
+        .or_else(|| parse_split_class(name))
+        .or_else(|| parse_unbracketed_mult(name))
+        .or_else(|| parse_ester_with(name))
+        .or_else(|| parse_radical(name))
+        .or_else(|| parse_cas_locant_ester(name))
+        .or_else(|| parse_dehyphenated(name))
+        .ok_or(err)
 }
 
 /// CAS の `1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt`, `..., hydroxide, inner salt`,
@@ -538,6 +555,65 @@ fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
 /// 解決できなかった R/S があるか。
 fn unresolved_rs(r: &ParseResult) -> bool {
     r.structure.components.iter().any(|c| c.stereo.iter().any(|d| matches!(d, structure::StereoDescriptor::Unresolved { text, .. } if text == "R" || text == "S")))
+}
+
+/// 1 原子だけの化学種 (`dihydridoplatinum`, `(14O)oxygen`)。`whole` なら名前全体、そうでなければ
+/// `;` で区切った成分のうち 1 原子のものを別に読み、残りをふつうに読んで合わせる。
+fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> {
+    // 質量数も電荷もない元素名 (`oxygen`, `iron`) は、これまでどおりの読み方が先
+    let read = |t: &str| mononuclear::read(t, !whole);
+    let parts: Vec<&str> = name.split(';').collect();
+    if whole && parts.len() > 1 {
+        return None;
+    }
+    let (rest, atoms): (Vec<&str>, Vec<structure::Atom>) = parts.iter().fold(Default::default(), |mut acc: (Vec<&str>, Vec<_>), t| {
+        match read(t) {
+            Some(a) => acc.1.push(a),
+            None => acc.0.push(t),
+        }
+        acc
+    });
+    if atoms.is_empty() {
+        return None;
+    }
+    let mut r = if rest.is_empty() {
+        ParseResult {
+            name: String::new(),
+            normalized: name.trim().to_string(),
+            ast: Default::default(),
+            structure: Default::default(),
+            features: vec![],
+            dialects: DialectSet::ALL,
+            warnings: vec![],
+        }
+    } else {
+        parse_single(&rest.join(";")).ok()?
+    };
+    r.name = name.to_string();
+    // ふつうに読んでも同じ原子なら、方言の情報 (`phosphane`) があるそちらを使う
+    if let (true, [a]) = (whole, &atoms[..]) {
+        let same = |s: &Structure| matches!(&s.components[..], [c] if c.count == 1 && matches!(&c.atoms[..],
+            [b] if (&b.element, b.isotope, b.charge, b.hydrogens) == (&a.element, a.isotope, a.charge, a.hydrogens)));
+        if let Some(p) = parse_single(name).ok().filter(|p| same(&p.structure)) {
+            return Some(p);
+        }
+    }
+    for a in atoms {
+        r.structure.components.push(structure::Component { atoms: vec![a], count: 1, ..Default::default() });
+    }
+    Some(r)
+}
+
+/// 置換基の名前だけの成分 (`(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `...; boron`) をラジカルとして読む。
+fn parse_radical(name: &str) -> Option<ParseResult> {
+    let lc = name.to_ascii_lowercase();
+    if !lc.split(';').any(|p| ["yl", "ylidene", "ylidyne", "boron", "carbon", "phosphorus", "arsenic"].iter().any(|e| p.trim_end_matches([' ', ')', ']', '}']).ends_with(e))) {
+        return None;
+    }
+    build::RADICALS.with(|c| c.set(true));
+    let r = parse_single(name);
+    build::RADICALS.with(|c| c.set(false));
+    r.ok()
 }
 
 /// CAS `Phosphorothioic acid, O,O-diethyl ester, O-ester with 3-hydroxycumarin`, `Carbonic acid, methyl ester,
@@ -924,6 +1000,14 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         }
         Err(e) => return Err(e),
     };
+    // PubChem の `...;methylidenezirconium(2+);cyclopenta-1,3-diene;dichloride` は配位子の陰イオン (-ide) を
+    // 書いていない。どの炭素が負かも名前からは決まらないので、中性のジエンにせず誤りにする
+    let charged_metal = built.ast.parts.iter().flat_map(|p| &p.words).any(|w| matches!(w, ast::WordAst::Subst(s) if s.charge.is_some()));
+    if charged_metal
+        && body.to_ascii_lowercase().split(';').any(|p| ["1,3", "1,4", "2,4"].iter().any(|l| p.contains(&format!("cyclopenta-{l}-dien"))) && !p.contains("-id"))
+    {
+        return Err(BuildError::Semantic("cyclopentadiene ligand of a metal cation has no charge".into()));
+    }
     if let Some((elem, q, mult)) = metal_salt {
         metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
     }

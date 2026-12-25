@@ -12,6 +12,22 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
     IonDef { names, smiles, kind, dialects: ALL }
 }
 
+/// `(43K)potassium(1+)`: 質量数を書いた単原子の陽イオン。綴りと質量数の組は少ないので作ったものを使い回す。
+pub fn isotopic_cation(def: &'static IonDef, element: &str, mass: u16) -> Option<&'static IonDef> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<HashMap<(&'static str, u16), &'static IonDef>>> = OnceLock::new();
+    let rest = def.smiles.strip_prefix('[')?.strip_prefix(element)?;
+    if def.kind != Cation || !rest.starts_with('+') {
+        return None;
+    }
+    let mut made = MADE.get_or_init(Default::default).lock().ok()?;
+    Some(*made.entry((def.smiles, mass)).or_insert_with(|| {
+        let smiles = Box::leak(format!("[{mass}{element}{rest}").into_boxed_str());
+        Box::leak(Box::new(IonDef { smiles, ..*def }))
+    }))
+}
+
 pub static IONS: &[IonDef] = &[
     i(&["lithium"], "[Li+]", Cation),
     i(&["sodium"], "[Na+]", Cation),
@@ -70,10 +86,25 @@ pub static IONS: &[IonDef] = &[
     i(&["platinum"], "[Pt+2]", Cation),
     i(&["gold"], "[Au+]", Cation),
     i(&["aluminium", "aluminum"], "[Al+3]", Cation),
-    i(&["francium"], "[Fr+]", Cation),
+    i(&["technetium"], "[Tc+7]", Cation),
     i(&["radium"], "[Ra+2]", Cation),
+    i(&["francium"], "[Fr+]", Cation),
     i(&["actinium"], "[Ac+3]", Cation),
     i(&["thorium"], "[Th+4]", Cation),
+    i(&["protactinium"], "[Pa+5]", Cation),
+    i(&["uranium"], "[U+4]", Cation),
+    i(&["neptunium"], "[Np+5]", Cation),
+    i(&["plutonium"], "[Pu+4]", Cation),
+    i(&["americium"], "[Am+3]", Cation),
+    i(&["curium"], "[Cm+3]", Cation),
+    i(&["berkelium"], "[Bk+3]", Cation),
+    i(&["californium"], "[Cf+3]", Cation),
+    i(&["einsteinium"], "[Es+3]", Cation),
+    i(&["fermium"], "[Fm+3]", Cation),
+    i(&["mendelevium"], "[Md+3]", Cation),
+    i(&["nobelium"], "[No+2]", Cation),
+    i(&["lawrencium"], "[Lr+3]", Cation),
+    i(&["rutherfordium"], "[Rf+4]", Cation),
     i(&["ammonium"], "[NH4+]", Cation),
     IonDef { dialects: DialectSet::of(&[Iupac2013Pin, Iupac2013Gin, PubChem]), ..i(&["azanium"], "[NH4+]", Cation) },
     IonDef { dialects: DialectSet::of(&[Iupac2013Pin, Iupac2013Gin, PubChem]), ..i(&["hydron"], "[H+]", Cation) },
@@ -92,6 +123,8 @@ pub static IONS: &[IonDef] = &[
     i(&["nitrate"], "[O-][N+](=O)[O-]", ION),
     i(&["sulfite"], "[O-]S(=O)[O-]", ION),
     i(&["hydrogen sulfite", "bisulfite"], "OS(=O)[O-]", ION),
+    i(&["dioxidanediide"], "[O-][O-]", ION),
+    i(&["disulfanediide"], "[S-][S-]", ION),
     i(&["thiosulfate"], "[O-]S(=O)(=S)[O-]", ION),
     i(&["phosphite"], "[O-]P([O-])[O-]", ION),
     i(&["hydrogen phosphate"], "OP(=O)([O-])[O-]", ION),
@@ -111,9 +144,14 @@ pub static IONS: &[IonDef] = &[
     i(&["thiohypochlorite"], "[S-]Cl", ION),
     i(&["bromate"], "[O-]Br(=O)=O", ION),
     i(&["iodate"], "[O-]I(=O)=O", ION),
+    i(&["manganate"], "[O-][Mn](=O)(=O)[O-]", ION),
     i(&["permanganate"], "[O-][Mn](=O)(=O)=O", ION),
     i(&["oxide"], "[O-2]", ION),
     i(&["sulfide"], "[S-2]", ION),
+    i(&["cyanate"], "[O-]C#N", ION),
+    i(&["thiocyanate"], "[S-]C#N", ION),
+    i(&["selenide"], "[Se-2]", ION),
+    i(&["telluride"], "[Te-2]", ION),
     i(&["nitrite"], "[O-]N=O", ION),
     i(&["phosphate"], "[O-]P(=O)([O-])[O-]", ION),
     // チオリン酸エステル `O,O-diethyl O-(4-nitrophenyl) phosphorothioate`, `S-methyl O,O-diethyl phosphorodithioate`:

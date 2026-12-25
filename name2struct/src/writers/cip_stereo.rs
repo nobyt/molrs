@@ -1,0 +1,418 @@
+//! CIP の規則 3〜5: 枝の違いが立体だけのときの順位付け。
+//!
+//! 規則 1a と 2 ([`Cip::rank_neighbors`]) で同順位の枝を、枝の中の二重結合 (規則 3)・
+//! 立体中心の有無 (4a)・like/unlike の組 (4b)・r/s (4c)・R/S (5) の順で比べる。規則 5 で
+//! 初めて決まる中心が擬似不斉で、記述子は小文字になる (トロピンの 3 位 `(1R,3r,5S)`)。
+//!
+//! 中心を根とする有向グラフを木として作り、枝の中の立体中心には、その木の中での順位による
+//! 補助の記述子を付ける。`(1r,4r)-4-メチルシクロヘキサノール` では、4 位の補助の記述子が
+//! 一方の枝で R、他方で S になる。
+
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
+use super::cip::Cip;
+
+/// 木の節の数の上限 (縮合環では枝分かれが急に増える)。
+const MAX_TREE: usize = 30_000;
+/// 節どうしの比較の回数の上限。
+const MAX_STEPS: usize = 1_200_000;
+
+/// 立体中心の向き: SMILES に書いた隣の順 (None は H か孤立電子対) と、`@@` かどうか。
+#[derive(Debug, Clone)]
+pub struct Hand {
+    pub order: Vec<Option<usize>>,
+    pub cw: bool,
+}
+
+/// 順位の並び (上位から) と向きから R/S を決める。
+pub fn label_of(hand: &Hand, ranked: &[Option<usize>]) -> Option<char> {
+    let at: Vec<usize> = ranked.iter().map(|w| hand.order.iter().position(|o| o == w)).collect::<Option<_>>()?;
+    let mut odd = false;
+    for i in 0..at.len() {
+        for j in i + 1..at.len() {
+            odd ^= at[i] > at[j];
+        }
+    }
+    Some(if hand.cw ^ odd { 'R' } else { 'S' })
+}
+
+struct Node {
+    atom: usize,
+    dup: bool,
+    z: u32,
+    mass: u32,
+    parent: usize,
+    children: Vec<usize>,
+    /// 補助の記述子 (R S r s)
+    label: Option<char>,
+    /// 親との二重結合の E/Z
+    ez: Option<char>,
+    /// この節か子孫にあるもの: 同位体・E/Z・補助の記述子
+    below: [bool; 3],
+}
+
+const NONE: usize = usize::MAX;
+
+/// 規則 (この順に適用する)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Rule {
+    Number,
+    Mass,
+    DoubleBond,
+    Chiral,
+    Like,
+    Pseudo,
+    RoverS,
+}
+
+const RULES: [Rule; 7] = [Rule::Number, Rule::Mass, Rule::DoubleBond, Rule::Chiral, Rule::Like, Rule::Pseudo, Rule::RoverS];
+
+/// 枝: (先頭の節, 来た側の節)
+type Branch = (usize, usize);
+
+type Memo = HashMap<(Branch, Branch, Rule), Ordering>;
+
+struct Tree {
+    nodes: Vec<Node>,
+    /// 比較の結果: 記述子によらない規則 (1a〜3) と、よる規則 (4a〜5)
+    fixed: RefCell<Memo>,
+    by_label: RefCell<Memo>,
+    steps: Cell<usize>,
+}
+
+impl Tree {
+    fn build(cip: &Cip, center: usize, ez: &HashMap<(usize, usize), char>) -> Option<Tree> {
+        let new = |atom, dup, z, mass, parent| Node { atom, dup, z, mass, parent, children: vec![], label: None, ez: None, below: [false; 3] };
+        let mut nodes = vec![new(center, false, cip.z(center), cip.mass(center), NONE)];
+        let mut i = 0;
+        while i < nodes.len() {
+            if nodes[i].dup {
+                i += 1;
+                continue;
+            }
+            if nodes.len() > MAX_TREE {
+                return None;
+            }
+            let atom = nodes[i].atom;
+            let parent = nodes.get(nodes[i].parent).map(|p| p.atom);
+            let mut path = vec![];
+            let mut p = i;
+            while p != NONE {
+                path.push(nodes[p].atom);
+                p = nodes[p].parent;
+            }
+            for &(m, o) in cip.neighbors(atom) {
+                let extra = if cip.no_dup(atom, m) { 0 } else { o.saturating_sub(1) };
+                let copies = usize::from(extra) + usize::from(Some(m) != parent);
+                for k in 0..copies {
+                    let dup = path.contains(&m) || k > 0;
+                    let mut n = new(m, dup, cip.z(m), cip.mass(m), i);
+                    if !dup && o == 2 {
+                        n.ez = ez.get(&(atom.min(m), atom.max(m))).copied();
+                    }
+                    nodes.push(n);
+                    let id = nodes.len() - 1;
+                    nodes[i].children.push(id);
+                }
+            }
+            for _ in 0..cip.hydrogens(atom) {
+                nodes.push(new(NONE, true, 1, 0, i));
+                let id = nodes.len() - 1;
+                nodes[i].children.push(id);
+            }
+            i += 1;
+        }
+        for i in (1..nodes.len()).rev() {
+            nodes[i].below[0] |= nodes[i].mass > 0;
+            nodes[i].below[1] |= nodes[i].ez.is_some();
+            let (b, p) = (nodes[i].below, nodes[i].parent);
+            for (k, &bk) in b.iter().enumerate() {
+                nodes[p].below[k] |= bk;
+            }
+        }
+        Some(Tree { nodes, fixed: RefCell::default(), by_label: RefCell::default(), steps: Cell::new(0) })
+    }
+
+    /// 補助の記述子を消して、別の向きで調べ直せるようにする。
+    fn reset(&mut self) {
+        for n in &mut self.nodes {
+            n.label = None;
+            n.below[2] = false;
+        }
+        self.by_label.borrow_mut().clear();
+        self.steps.set(0);
+    }
+
+    /// 節 `n` に補助の記述子を付ける。
+    fn set_label(&mut self, n: usize, label: char) {
+        self.nodes[n].label = Some(label);
+        let mut p = n;
+        while p != NONE && !self.nodes[p].below[2] {
+            self.nodes[p].below[2] = true;
+            p = self.nodes[p].parent;
+        }
+        self.by_label.borrow_mut().clear();
+    }
+
+    /// 枝の中に、規則 `rule` で比べるものが何もないか (根の側へ向かう枝は、木全体で見る)。
+    fn nothing(&self, (n, from): Branch, rule: Rule) -> bool {
+        let k = match rule {
+            Rule::Number => return false,
+            Rule::Mass => 0,
+            Rule::DoubleBond => 1,
+            _ => 2,
+        };
+        // 来た側との二重結合は、根の側へ向かうとき `from` が持つ (木全体に含まれる)
+        !self.nodes[if self.nodes[n].parent == from { n } else { 0 }].below[k]
+    }
+
+    /// 枝の先頭の節から先の枝。
+    fn next(&self, (n, from): Branch) -> Vec<Branch> {
+        let node = &self.nodes[n];
+        let up = (node.parent != NONE).then_some(node.parent);
+        node.children.iter().copied().chain(up).filter(|&x| x != from).map(|x| (x, n)).collect()
+    }
+
+    /// 枝の先頭の節の、規則ごとの値。
+    fn key(&self, (n, from): Branch, rule: Rule) -> u32 {
+        let node = &self.nodes[n];
+        match rule {
+            Rule::Number => node.z,
+            Rule::Mass => node.mass,
+            // 来た側との二重結合
+            Rule::DoubleBond => {
+                let ez = if from == node.parent { node.ez } else { self.nodes[from].ez };
+                ez.map_or(0, |c| if c == 'Z' { 2 } else { 1 })
+            }
+            Rule::Chiral => node.label.map_or(0, |c| if c.is_ascii_uppercase() { 2 } else { 1 }),
+            Rule::Pseudo => node.label.map_or(0, |c| match c {
+                'r' => 2,
+                's' => 1,
+                _ => 0,
+            }),
+            Rule::RoverS => node.label.map_or(0, |c| match c {
+                'R' => 2,
+                'S' => 1,
+                _ => 0,
+            }),
+            Rule::Like => 0,
+        }
+    }
+
+    /// `rule` までの規則をすべて使った比較 (Greater: x が上位)。
+    fn compare(&self, x: Branch, y: Branch, upto: Rule) -> Ordering {
+        RULES.iter().take_while(|&&r| r <= upto).map(|&r| self.compare_by(x, y, r)).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+    }
+
+    fn sorted(&self, mut v: Vec<Branch>, upto: Rule) -> Vec<Branch> {
+        v.sort_by(|&a, &b| self.compare(b, a, upto));
+        v
+    }
+
+    /// 1 つの規則だけによる比較。球ごとに、上位の親から順に並べて比べる。
+    fn compare_by(&self, x: Branch, y: Branch, rule: Rule) -> Ordering {
+        if x == y || self.nothing(x, rule) && self.nothing(y, rule) {
+            return Ordering::Equal;
+        }
+        let memo = if rule < Rule::Chiral { &self.fixed } else { &self.by_label };
+        if let Some(&o) = memo.borrow().get(&(x, y, rule)) {
+            return o;
+        }
+        let o = if rule == Rule::Like { self.compare_like(x, y) } else { self.compare_keys(x, y, rule) };
+        // 上限で打ち切った結果は残さない
+        if self.steps.get() <= MAX_STEPS {
+            memo.borrow_mut().insert((x, y, rule), o);
+            memo.borrow_mut().insert((y, x, rule), o.reverse());
+        }
+        o
+    }
+
+    fn compare_keys(&self, x: Branch, y: Branch, rule: Rule) -> Ordering {
+        let (mut lx, mut ly) = (vec![x], vec![y]);
+        let head = self.key(x, rule).cmp(&self.key(y, rule));
+        if head.is_ne() {
+            return head;
+        }
+        while !(lx.is_empty() && ly.is_empty()) {
+            self.steps.set(self.steps.get() + lx.len() + ly.len());
+            if self.steps.get() > MAX_STEPS {
+                return Ordering::Equal;
+            }
+            let (mut nx, mut ny) = (vec![], vec![]);
+            for i in 0..lx.len().max(ly.len()) {
+                let expand = |l: &Vec<Branch>| l.get(i).map(|&b| self.sorted(self.next(b), rule)).unwrap_or_default();
+                let (gx, gy) = (expand(&lx), expand(&ly));
+                for j in 0..gx.len().max(gy.len()) {
+                    let k = |g: &Vec<Branch>| g.get(j).map_or(0, |&b| self.key(b, rule));
+                    let o = k(&gx).cmp(&k(&gy));
+                    if o.is_ne() {
+                        return o;
+                    }
+                }
+                nx.extend(gx);
+                ny.extend(gy);
+            }
+            (lx, ly) = (nx, ny);
+        }
+        Ordering::Equal
+    }
+
+    /// 規則 4b: 最上位の記述子を基準に、like の組が先に現れるほうが上位。
+    fn compare_like(&self, x: Branch, y: Branch) -> Ordering {
+        self.like_lists(x).cmp(&self.like_lists(y))
+    }
+
+    /// 枝の中の R/S を順位の順に並べ、基準と同じなら 1、違えば 0 とした列。基準の候補が
+    /// 2 つ (同順位の R と S) あれば、それぞれの列を大きい順に返す。
+    fn like_lists(&self, x: Branch) -> Vec<Vec<u8>> {
+        // 球ごとの、同順位の組の列
+        let mut groups: Vec<Vec<char>> = vec![];
+        let mut level: Vec<Vec<Branch>> = vec![vec![x]];
+        while !level.is_empty() {
+            let mut next: Vec<Vec<Branch>> = vec![];
+            for g in &level {
+                groups.push(g.iter().filter_map(|b| self.nodes[b.0].label).filter(char::is_ascii_uppercase).collect());
+                self.steps.set(self.steps.get() + g.len());
+                if self.steps.get() > MAX_STEPS {
+                    return vec![];
+                }
+                // 同順位の親の子は、合わせて並べる
+                let kids = self.sorted(g.iter().flat_map(|&b| self.next(b)).collect(), Rule::Chiral);
+                for b in kids {
+                    match next.last_mut() {
+                        Some(last) if !last.is_empty() && self.compare(last[0], b, Rule::Chiral).is_eq() && g.iter().any(|p| p.0 == last[0].1) => last.push(b),
+                        _ => next.push(vec![b]),
+                    }
+                }
+            }
+            level = next;
+        }
+        groups.retain(|g| !g.is_empty());
+        let Some(first) = groups.first() else { return vec![] };
+        let r = first.iter().filter(|&&c| c == 'R').count();
+        let refs: &[char] = match (2 * r).cmp(&first.len()) {
+            Ordering::Greater => &['R'],
+            Ordering::Less => &['S'],
+            Ordering::Equal => &['R', 'S'],
+        };
+        let mut out: Vec<Vec<u8>> = refs
+            .iter()
+            .map(|&c| {
+                groups
+                    .iter()
+                    .flat_map(|g| {
+                        let like = g.iter().filter(|&&x| x == c).count();
+                        (0..g.len()).map(move |i| u8::from(i < like))
+                    })
+                    .collect()
+            })
+            .collect();
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        out
+    }
+
+    /// 節 `n` の隣 `order` の順位。全部が異なれば、上位からの並びと、規則 5 を使ったか。
+    fn rank(&self, n: usize, order: &[Option<usize>]) -> Option<(Vec<Option<usize>>, bool)> {
+        let around = self.next((n, NONE));
+        let mut items: Vec<(Option<usize>, Option<Branch>)> = vec![];
+        for &o in order {
+            let b = around.iter().copied().find(|&(x, _)| match o {
+                Some(a) => self.nodes[x].atom == a,
+                None => self.nodes[x].atom == NONE,
+            });
+            // H のない None は孤立電子対 (最下位)
+            if b.is_none() && o.is_some() {
+                return None;
+            }
+            items.push((o, b));
+        }
+        let cmp = |a: &Option<Branch>, b: &Option<Branch>, upto: Rule| match (a, b) {
+            (Some(a), Some(b)) => self.compare(*a, *b, upto),
+            (a, b) => a.is_some().cmp(&b.is_some()),
+        };
+        items.sort_by(|a, b| cmp(&b.1, &a.1, Rule::RoverS));
+        let ties = |upto| items.windows(2).filter(|w| cmp(&w[0].1, &w[1].1, upto).is_eq()).count();
+        if ties(Rule::RoverS) > 0 || self.steps.get() > MAX_STEPS {
+            return None;
+        }
+        // 規則 5 の順位は鏡像で逆になる。逆になる組が 2 つ (スピロ中心など) なら打ち消し合い、
+        // 記述子は鏡像で変わる普通の R/S
+        let pseudo = ties(Rule::Pseudo) % 2 == 1;
+        Some((items.into_iter().map(|x| x.0).collect(), pseudo))
+    }
+}
+
+/// 立体中心の判定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Centre {
+    /// R S r s
+    Label(char),
+    /// 規則をすべて使っても同順位の枝が残る (立体中心ではない)
+    Symmetric,
+    /// 上限を超えたなどで決められない
+    Unknown,
+}
+
+/// 1 つの成分の立体中心の判定器。向きを変えて何度も調べられるように、向きによらない
+/// 部分 (有向グラフと、規則 1a〜3 の比較の結果) を中心ごとに残しておく。
+pub struct Labeller<'a> {
+    cip: &'a Cip<'a>,
+    ez: HashMap<(usize, usize), char>,
+    /// 規則 1a と 2 だけで決まる順位
+    plain: RefCell<HashMap<usize, Option<Vec<Option<usize>>>>>,
+    trees: RefCell<HashMap<usize, Option<Tree>>>,
+}
+
+impl<'a> Labeller<'a> {
+    /// `ez`: 二重結合 (原子番号の小さい順の組) の E/Z。
+    pub fn new(cip: &'a Cip<'a>, ez: HashMap<(usize, usize), char>) -> Labeller<'a> {
+        Labeller { cip, ez, plain: RefCell::default(), trees: RefCell::default() }
+    }
+
+    /// 規則 1a と 2 だけで決まる R/S (ほかの中心の向きによらない)。
+    pub fn plain_label(&self, center: usize, hand: &Hand) -> Option<char> {
+        let mut plain = self.plain.borrow_mut();
+        let ranked = plain.entry(center).or_insert_with(|| self.cip.rank_neighbors(center, &hand.order));
+        label_of(hand, ranked.as_ref()?)
+    }
+
+    /// 中心 `center` の R/S/r/s ([`Labeller::centre`])。
+    pub fn label(&self, center: usize, hands: &HashMap<usize, Hand>) -> Option<char> {
+        match self.centre(center, hands) {
+            Centre::Label(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// 中心 `center` の判定。規則 1a と 2 で決まらないとき、ほかの中心の向き `hands` と
+    /// 二重結合の E/Z を使って規則 3〜5 で決める。
+    pub fn centre(&self, center: usize, hands: &HashMap<usize, Hand>) -> Centre {
+        let Some(hand) = hands.get(&center) else { return Centre::Unknown };
+        if let Some(l) = self.plain_label(center, hand) {
+            return Centre::Label(l);
+        }
+        let mut trees = self.trees.borrow_mut();
+        let Some(t) = trees.entry(center).or_insert_with(|| Tree::build(self.cip, center, &self.ez)) else { return Centre::Unknown };
+        t.reset();
+        // 遠い節から順に補助の記述子を付ける (木は幅優先なので番号の大きいほうが遠い)
+        for n in (1..t.nodes.len()).rev() {
+            if t.nodes[n].dup {
+                continue;
+            }
+            let Some(h) = hands.get(&t.nodes[n].atom) else { continue };
+            let Some((ranked, pseudo)) = t.rank(n, &h.order) else { continue };
+            let Some(label) = label_of(h, &ranked) else { return Centre::Unknown };
+            t.set_label(n, if pseudo { label.to_ascii_lowercase() } else { label });
+        }
+        match t.rank(0, &hand.order) {
+            Some((ranked, pseudo)) => match label_of(hand, &ranked) {
+                Some(c) => Centre::Label(if pseudo { c.to_ascii_lowercase() } else { c }),
+                None => Centre::Unknown,
+            },
+            None if t.steps.get() > MAX_STEPS => Centre::Unknown,
+            None => Centre::Symmetric,
+        }
+    }
+}

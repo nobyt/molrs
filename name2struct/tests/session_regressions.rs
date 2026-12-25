@@ -957,6 +957,27 @@ fn tropane_faces() {
 }
 
 #[test]
+fn radicals_and_charged_metals() {
+    // PubChem の表題の書き方
+    same("(3-bromo-4-formyl-2,2,5,5-tetramethyl-2,5-dihydro-1H-pyrrol-1-yl)oxidanyl", "CC1(C(=C(C(N1[O])(C)C)Br)C=O)C");
+    same("(2-Chloroethyl)dioxidanyl", "C(CCl)O[O]");
+    same("Octanoyloxidanyl", "CCCCCCCC(=O)[O]");
+    same("Trichloro(ethyl)alumanuide", "CC[Al-](Cl)(Cl)Cl");
+    same("Tetrakis(2,3,4,5,6-pentafluorophenyl)gallanuide", "C1(=C(C(=C(C(=C1F)F)[Ga-](C2=C(C(=C(C(=C2F)F)F)F)F)(C3=C(C(=C(C(=C3F)F)F)F)F)C4=C(C(=C(C(=C4F)F)F)F)F)F)F)F");
+    same("Chloroplatinum(1+);2-(4-methylpiperidin-1-yl)ethanethiolate;dihydrate", "CC1CCN(CC1)CC[S-].O.O.Cl[Pt+]");
+    same("methane; boron", "C.[B]");
+    same("di(propan-2-yl)silylidenezirconium(2+)", "CC(C)[Si](=[Zr+2])C(C)C");
+    same("2,4-dioxidaniumylidenepentane", "CC(=[OH+])CC(=[OH+])C");
+    // ほかに読み方があればラジカルにしない
+    same("methylphosphonic acid", "CP(=O)(O)O");
+    same("phenylboronic acid", "OB(O)c1ccccc1");
+    // 位置のない環の ylidene、位置のない 2 価の基、電荷の書かれていない配位子は読まない
+    for n in ["9,9'-bifluorenylidene", "sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}
+
+#[test]
 fn terpene_parents() {
     same("pin-2-ene", "CC1=CCC2CC1C2(C)C");
     same("beta-pinene", "C=C1CCC2CC1C2(C)C");
@@ -1632,4 +1653,96 @@ fn salt_ratios_hydrates_and_acid_tails() {
     // 陽イオンのエステルの後は対イオンのまま
     same("1-methylpyridin-1-ium-4-yl acetate formate", "CC(=O)Oc1cc[n+](C)cc1.O=C[O-]");
     same("sodium dithionate", "[Na+].[Na+].O=S(=O)([O-])S(=O)(=O)[O-]");
+}
+
+#[test]
+fn lambda_with_charge_and_small_inorganics() {
+    // λ は電荷を付ける前の結合数 (-ide は 1 減り、-uide と -ium は 1 増える)
+    same("dimethyl-lambda3-iodanide", "C[I-]C");
+    same("1-Methyliodanuidyloctane", "CCCCCCCC[I-]C");
+    same("potassium; hexafluoro-lambda5-phosphanuide", "[K+].F[P-](F)(F)(F)(F)F");
+    same("pentafluorosilanuide", "F[Si-](F)(F)(F)F");
+    same("Potassium cyanate", "C(#N)[O-].[K+]");
+    same("Potassium thiocyanate", "C(#N)[S-].[K+]");
+    same("methyl thiocyanate", "CSC#N");
+    same("Silver telluride", "[Ag+].[Ag+].[Te-2]");
+    // 以前はヨードベンゼンと塩化物、GeH3+ と読んでいた
+    same("Iodine monochloride", "ClI");
+    same("Germanium", "[Ge]");
+    same("Sulfur trioxide", "O=S(=O)=O");
+    same("Deuterium hydride", "[2HH]");
+    same("hexafluorogermanium(2-)", "F[Ge-2](F)(F)(F)(F)F");
+    // 元素名と陰イオンの並びにはしない
+    for n in ["sulfur hexafluoride", "silicon tetrachloride", "germanium tetrachloride"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}
+
+#[test]
+fn large_polycycles_and_charge_zero() {
+    same("undecacyclo[9.9.0.0^{2,9}.0^{3,7}.0^{4,20}.0^{5,18}.0^{6,16}.0^{8,15}.0^{10,14}.0^{12,19}.0^{13,17}]icosane", "C12C3C4C5C1C6C7C5C8C4C9C3C1C2C6C2C7C8C9C12");
+    // 上付きの印があれば、橋の長さとの境は 1 通り
+    same("tricyclo[2.2.1.0^{2,6}]heptane", "C1C2CC3C1C3C2");
+    same("benzene-1,2-bis(thiolate)", "[S-]c1ccccc1[S-]");
+    same("cyclohexanide", "C1CC[CH-]CC1");
+    same("ethanide", "C[CH2-]");
+    same("lead(0)", "[Pb]");
+    same("tantalum(5+)", "[Ta+5]");
+    same("(5-14C)-1,3-dioxane", "C1[14CH2]COCO1");
+    // 電荷まで書いてあれば個数も書いたとおり
+    same("sodium(1+); methyl phosphate", "[Na+].COP(=O)([O-])[O-]");
+    same("10-(2-methylbicyclo[3.2.0]heptan-3-yl) 1-methyl decanedioate", "COC(=O)CCCCCCCCC(=O)OC1CC2CCC2C1C");
+    same("4-tert-butyl 1-methyl 2-acetamidobutanedioate; ethane", "COC(=O)C(NC(C)=O)CC(=O)OC(C)(C)C.CC");
+    // 以前は六員環 (`iod` + `ine`) と読んでいた
+    same("Iodine", "II");
+    same("Bromine", "BrBr");
+    same("Chlorine", "ClCl");
+}
+
+#[test]
+fn polyradicals_and_small_inorganics() {
+    same("cyclopentane-1,2,3,4,5-pentayl; iron", "[CH]1[CH][CH][CH][CH]1.[Fe]");
+    same("ethane-1,2-diyl", "[CH2][CH2]");
+    same("trichlorolanthanum; samarium", "Cl[La](Cl)Cl.[Sm]");
+    same("thiosulfuric acid", "OS(=O)(=S)O");
+    same("perchloric acid", "OCl(=O)(=O)=O");
+    same("disulfanediide", "[S-][S-]");
+    same("dioxidanediide", "[O-][O-]");
+    // 位置を書いた 2 つ以上の遊離原子価は多価ラジカル (P-71.2.3)
+    same("propane-1,3-diyl", "[CH2]C[CH2]");
+    same("(139La)lanthanum", "[139La]");
+    same("(34S)sulfane", "[34SH2]");
+    same("(43K)potassium(1+)", "[43K+]");
+    same("(22Na)sodium(1+) chloride", "[22Na+].[Cl-]");
+    same("(43K)potassium", "[43K]");
+    // 電荷を書いた金属の錯体は個数も書いたとおり
+    same("chlorocobalt(2+); ethanethiolate; ethanethiolate", "[Co+2]Cl.CC[S-].CC[S-]");
+    same("4-(benzeneseleninyl)benzoic acid", "OC(=O)c1ccc(cc1)[Se](=O)c1ccccc1");
+    same("astatanylbenzene", "[At]c1ccccc1");
+    same("dioxouranium(2+)", "O=[U+2]=O");
+}
+
+/// 100 以上の語幹、11 以上の `...kis`、読みの候補が多い深い入れ子。
+#[test]
+fn large_numbers_and_deep_nesting() {
+    same("hectane", &"C".repeat(100));
+    same("pentacontahectane", &"C".repeat(150));
+    same("dodictane", &"C".repeat(202));
+    // Boc で保護した Lys の 8 残基: `(tert-butoxycarbonyl)` の読みが括弧ごとに 3 倍になっていた
+    let name = "2-[2-(2-{2-[2-(2-{2-[2-acetamido-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanamido}-6-[(tert-butoxycarbonyl)amino]hexanamido)-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanamido}-6-[(tert-butoxycarbonyl)amino]hexanamido)-6-[(tert-butoxycarbonyl)amino]hexanamido]-6-[(tert-butoxycarbonyl)amino]hexanoic acid";
+    same(name, &format!("CC(=O){}O", "NC(CCCCNC(=O)OC(C)(C)C)C(=O)".repeat(8)));
+    let ring = format!("C1{}CC1", "C(OC)".repeat(11));
+    same("1,2,3,4,5,6,7,8,9,10,11-undecakis(methoxy)cyclotetradecane", &ring);
+    same(
+        "{4-[(4-{[3-({2-[(2-{3-[(4-aminobutyl)(methyl)amino]propanamido}ethyl)disulfanyl]ethyl}amino)-3-oxopropyl][3-({2-[(2-butanamidoethyl)disulfanyl]ethyl}amino)-3-oxopropyl]amino}butyl)carbamoyl]phenyl}boronic acid",
+        "OB(O)c1ccc(cc1)C(=O)NCCCCN(CCC(=O)NCCSSCCNC(=O)CCC)CCC(=O)NCCSSCCNC(=O)CCN(C)CCCCN",
+    );
+}
+
+#[test]
+fn table_actinide_cation_with_unbalanced_anion_count() {
+    // 表の陽イオン (`uranium` = U4+) でも、書いた数の陰イオンとつり合わなければ塩にしない
+    assert!(name2struct::parse("uranium hexafluoride").is_err());
+    same("uranium tetrafluoride", "[U+4].[F-].[F-].[F-].[F-]");
+    same("plutonium chloride", "[Pu+4].[Cl-].[Cl-].[Cl-].[Cl-]");
 }

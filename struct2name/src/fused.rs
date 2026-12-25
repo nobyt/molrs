@@ -1,0 +1,711 @@
+//! 縮合環の名前: 保持名、benzo 複素環、縮合命名 (`pyrido[2,3-d]pyrimidine`)。
+//!
+//! 名前は候補を作るだけで、番号は名前を name2struct で組み立てた骨格との同型写像から取る。
+//! 番号付けの規則 (FR-5 と purine などの例外) を二重に持たないためで、読めない名前や
+//! 別の骨格になる名前はここで落ちる。
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use name2struct::build::frag::{BAtom, Frag};
+use name2struct::build::fusion;
+use name2struct::lexicon::RINGS;
+
+use crate::loc::Loc;
+use crate::mol::Mol;
+use crate::rings::{a_rank, best_cycle, block_bonds, mono_name, Num};
+
+/// 名前から組み立てた骨格。
+pub struct Template {
+    els: Vec<String>,
+    adj: Vec<Vec<usize>>,
+    bonds: usize,
+    labels: Vec<Option<Loc>>,
+}
+
+thread_local! {
+    static CACHE: RefCell<HashMap<String, Option<Rc<Template>>>> = RefCell::new(HashMap::new());
+}
+
+fn template(name: &str) -> Option<Rc<Template>> {
+    if let Some(t) = CACHE.with(|c| c.borrow().get(name).cloned()) {
+        return t;
+    }
+    let t = build_template(name).map(Rc::new);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 20_000 {
+            c.clear();
+        }
+        c.insert(name.to_string(), t.clone());
+    });
+    t
+}
+
+fn build_template(name: &str) -> Option<Template> {
+    let try_one = |s: &str| -> Option<Template> {
+        let r = name2struct::parse(s).ok()?;
+        let [c] = &r.structure.components[..] else { return None };
+        if c.atoms.iter().any(|a| a.charge != 0) {
+            return None;
+        }
+        let mut adj = vec![vec![]; c.atoms.len()];
+        for b in &c.bonds {
+            adj[b.a].push(b.b);
+            adj[b.b].push(b.a);
+        }
+        let mut labels = vec![None; c.atoms.len()];
+        for l in c.locants.iter().filter(|l| l.parent == 0) {
+            if labels[l.atom].is_none() {
+                labels[l.atom] = Loc::parse(&l.label);
+            }
+        }
+        Some(Template { els: c.atoms.iter().map(|a| a.element.clone()).collect(), adj, bonds: c.bonds.len(), labels })
+    };
+    name2struct::build::skeleton(|| try_one(name))
+}
+
+/// 骨格 `t` を `atoms` に重ねる (元素と結合だけを見る)。すべての重ね方のロカント。
+fn embed(m: &Mol, atoms: &[usize], nbonds: usize, t: &Template) -> Vec<Num> {
+    let n = atoms.len();
+    if t.els.len() != n || t.bonds != nbonds {
+        return vec![];
+    }
+    let set: BTreeSet<usize> = atoms.iter().copied().collect();
+    let nb: HashMap<usize, Vec<usize>> = atoms.iter().map(|&a| (a, m.adj[a].iter().map(|x| x.0).filter(|x| set.contains(x)).collect())).collect();
+    // 幅優先の順
+    let mut ord = vec![0usize];
+    let mut par = vec![usize::MAX];
+    let mut seen = vec![false; n];
+    seen[0] = true;
+    let mut i = 0;
+    while i < ord.len() {
+        for &v in &t.adj[ord[i]] {
+            if !seen[v] {
+                seen[v] = true;
+                ord.push(v);
+                par.push(ord[i]);
+            }
+        }
+        i += 1;
+    }
+    if ord.len() != n {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    let mut map = vec![usize::MAX; n];
+    let mut used: BTreeSet<usize> = BTreeSet::new();
+    #[allow(clippy::too_many_arguments)]
+    fn go(m: &Mol, t: &Template, nb: &HashMap<usize, Vec<usize>>, atoms: &[usize], ord: &[usize], par: &[usize], k: usize, map: &mut Vec<usize>, used: &mut BTreeSet<usize>, out: &mut Vec<Vec<usize>>) {
+        if out.len() >= 64 {
+            return;
+        }
+        if k == ord.len() {
+            out.push(map.clone());
+            return;
+        }
+        let u = ord[k];
+        let cands: &[usize] = if k == 0 { atoms } else { &nb[&map[par[k]]] };
+        for &c in cands {
+            if used.contains(&c) || m.el(c) != t.els[u] || nb[&c].len() != t.adj[u].len() {
+                continue;
+            }
+            if t.adj[u].iter().any(|&w| map[w] != usize::MAX && !nb[&c].contains(&map[w])) {
+                continue;
+            }
+            map[u] = c;
+            used.insert(c);
+            go(m, t, nb, atoms, ord, par, k + 1, map, used, out);
+            used.remove(&c);
+            map[u] = usize::MAX;
+        }
+    }
+    let mut maps = Vec::new();
+    go(m, t, &nb, atoms, &ord, &par, 0, &mut map, &mut used, &mut maps);
+    for mp in maps {
+        let mut num = Num::new();
+        for (i, &a) in mp.iter().enumerate() {
+            match &t.labels[i] {
+                Some(l) => num.insert(a, l.clone()),
+                None => return vec![],
+            };
+        }
+        if !out.contains(&num) {
+            out.push(num);
+        }
+    }
+    out
+}
+
+type Sig = (usize, usize, Vec<String>);
+
+fn sig(m: &Mol, atoms: &[usize], nb: usize) -> Sig {
+    let mut h: Vec<String> = atoms.iter().filter(|&&a| !m.is_c(a)).map(|&a| m.el(a).to_string()).collect();
+    h.sort();
+    (atoms.len(), nb, h)
+}
+
+/// 保持名の多環 (署名 → 名前)。
+fn retained() -> &'static HashMap<Sig, Vec<String>> {
+    static T: OnceLock<HashMap<Sig, Vec<String>>> = OnceLock::new();
+    T.get_or_init(|| {
+        let mut t: HashMap<Sig, Vec<String>> = HashMap::new();
+        for r in RINGS {
+            if !r.allow_suffix || r.replace.is_some() || r.smiles.contains('-') || r.name.starts_with("benzo[") {
+                continue;
+            }
+            if matches!(r.name, "beta-carboline" | "porphyrin" | "porphine" | "1,1'-biphenyl" | "phenarsazinine") {
+                continue;
+            }
+            let Ok(p) = molrs::smiles::parse_smiles(r.smiles) else { continue };
+            if p.atoms.iter().any(|a| !a.aromatic || a.charge != 0) || p.bonds.len() < p.atoms.len() + 1 {
+                continue;
+            }
+            let mut h: Vec<String> = p.atoms.iter().filter(|a| a.symbol != "C").map(|a| a.symbol.clone()).collect();
+            h.sort();
+            t.entry((p.atoms.len(), p.bonds.len(), h)).or_default().push(r.name.to_string());
+        }
+        for (a, b) in [(1, 5), (1, 6), (1, 7), (1, 8), (2, 6), (2, 7)] {
+            t.entry((10, 11, vec!["N".into(), "N".into()])).or_default().push(format!("{a},{b}-naphthyridine"));
+        }
+        for (a, b) in [(1, 7), (1, 8), (1, 9), (1, 10), (2, 7), (2, 8), (2, 9), (3, 7), (3, 8), (4, 7)] {
+            t.entry((14, 16, vec!["N".into(), "N".into()])).or_default().push(format!("{a},{b}-phenanthroline"));
+        }
+        t
+    })
+}
+
+/// 2 環以上の部品 (または全体) の名前。戻り値は (名前, 番号付け)。
+fn known(m: &Mol, atoms: &[usize]) -> Option<(String, Vec<Num>)> {
+    let bonds = block_bonds(m, atoms);
+    let nb = bonds.len();
+    if let Some(v) = retained().get(&sig(m, atoms, nb)) {
+        for name in v {
+            if let Some(t) = template(name) {
+                let e = embed(m, atoms, nb, &t);
+                if !e.is_empty() {
+                    return Some((name.clone(), e));
+                }
+            }
+        }
+    }
+    if nb == atoms.len() + 1 {
+        return benzo_hetero(m, atoms, nb);
+    }
+    None
+}
+
+fn frag_of(m: &Mol, atoms: &[usize]) -> Frag {
+    let mut f = Frag::default();
+    let idx: HashMap<usize, usize> = atoms.iter().enumerate().map(|(i, &a)| (a, i)).collect();
+    for &a in atoms {
+        f.add_atom(BAtom::new(m.el(a)));
+    }
+    for (a, b) in block_bonds(m, atoms) {
+        f.add_bond(idx[&a], idx[&b], 1);
+    }
+    f
+}
+
+/// 小さい環 (独立なものだけ)。
+pub fn small_rings(m: &Mol, atoms: &[usize]) -> Vec<Vec<usize>> {
+    fusion::rings_of(&frag_of(m, atoms)).into_iter().map(|r| r.into_iter().map(|i| atoms[i]).collect()).collect()
+}
+
+/// `1,3-benzothiazole`, `4H-3,1-benzoxazine` の形。
+fn benzo_hetero(m: &Mol, atoms: &[usize], nb: usize) -> Option<(String, Vec<Num>)> {
+    let rings = small_rings(m, atoms);
+    let benz = rings.iter().position(|r| r.len() == 6 && r.iter().all(|&a| m.is_c(a)))?;
+    if rings.len() != 2 {
+        return None;
+    }
+    let het = &rings[1 - benz];
+    if het.iter().all(|&a| m.is_c(a)) || het.len() < 5 {
+        return None;
+    }
+    // 単環としての名前は、環の中の並びだけで決まる
+    let best = best_cycle(m, het);
+    let mono = mono_name(m, &best[0], false, false)?;
+    let stem = mono.stem.strip_suffix("pyridine").map(|_| "").unwrap_or(&mono.stem);
+    if stem.is_empty() {
+        return None;
+    }
+    let f = frag_of(m, atoms);
+    let mut cands: Vec<String> = Vec::new();
+    for lab in fusion::numberings(&f, true).ok()? {
+        let mut h: Vec<(usize, Loc)> = Vec::new();
+        for (i, &a) in atoms.iter().enumerate() {
+            if !m.is_c(a) {
+                h.push((a_rank(m.el(a)), Loc::parse(&lab[i])?));
+            }
+        }
+        h.sort();
+        let locs: Vec<String> = h.iter().map(|x| x.1.to_string()).collect();
+        let o = if stem.starts_with(['a', 'i', 'o', 'e']) { "benz" } else { "benzo" };
+        let c = format!("{}-{o}{stem}", locs.join(","));
+        if !cands.contains(&c) {
+            cands.push(c);
+        }
+    }
+    cands.sort_by_key(|c| {
+        let l: Vec<Loc> = c.split('-').next().unwrap().split(',').filter_map(Loc::parse).collect();
+        let mut s = l.clone();
+        s.sort();
+        (s, l)
+    });
+    for c in cands {
+        if let Some(t) = template(&c) {
+            let e = embed(m, atoms, nb, &t);
+            if !e.is_empty() {
+                return Some((c, e));
+            }
+        }
+    }
+    None
+}
+
+/// 縮合命名の部品。
+#[derive(Clone)]
+struct Part {
+    /// 基本成分としての綴り (`[1,3]thiazole`)
+    base: String,
+    /// 付加成分としての綴り (`[1,3]thiazolo`)
+    pre: String,
+    atoms: BTreeSet<usize>,
+    nums: Vec<Num>,
+    rings: usize,
+    /// 接頭語のロカントを省く (benzo, cyclopenta)
+    plain: bool,
+}
+
+fn prefix_of(base: &str) -> String {
+    let k = base.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(0);
+    let k = if base.starts_with('[') { base.find(']').map_or(0, |i| i + 1) } else { k };
+    let (h, b) = base.split_at(k);
+    let p = match b {
+        "benzene" => "benzo".to_string(),
+        "naphthalene" => "naphtho".into(),
+        "anthracene" => "anthra".into(),
+        "phenanthrene" => "phenanthro".into(),
+        "furan" => "furo".into(),
+        "thiophene" => "thieno".into(),
+        "imidazole" => "imidazo".into(),
+        "pyridine" => "pyrido".into(),
+        "pyrimidine" => "pyrimido".into(),
+        "pyrazine" => "pyrazino".into(),
+        "pyridazine" => "pyridazino".into(),
+        "benzofuran" => "benzofuro".into(),
+        "benzothiophene" => "benzothiolo".into(),
+        _ => format!("{}o", b.strip_suffix('e').unwrap_or(b)),
+    };
+    format!("{h}{p}")
+}
+
+fn bracketed(name: &str) -> String {
+    // `1,3-benzothiazole` → `[1,3]benzothiazole`
+    if name.starts_with(|c: char| c.is_ascii_digit()) {
+        if let Some((l, r)) = name.split_once('-') {
+            return format!("[{l}]{r}");
+        }
+    }
+    name.to_string()
+}
+
+struct Ctx<'a> {
+    m: &'a Mol,
+    rings: Vec<Vec<usize>>,
+    parts: HashMap<u32, Option<Part>>,
+}
+
+impl Ctx<'_> {
+    fn atoms(&self, mask: u32) -> BTreeSet<usize> {
+        (0..self.rings.len()).filter(|i| mask >> i & 1 == 1).flat_map(|i| self.rings[i].iter().copied()).collect()
+    }
+
+    fn adjacent(&self, i: usize, j: usize) -> bool {
+        self.rings[i].iter().filter(|a| self.rings[j].contains(a)).count() >= 2
+    }
+
+    fn connected(&self, mask: u32) -> bool {
+        let Some(s) = (0..32).find(|i| mask >> i & 1 == 1) else { return false };
+        self.grow(1 << s, mask) == mask
+    }
+
+    /// `seed` から `within` の中で辺を共有してつながる環。
+    fn grow(&self, seed: u32, within: u32) -> u32 {
+        let mut cur = seed & within;
+        loop {
+            let mut next = cur;
+            for i in 0..self.rings.len() {
+                if within >> i & 1 == 1 && next >> i & 1 == 0 && (0..self.rings.len()).any(|j| cur >> j & 1 == 1 && self.adjacent(i, j)) {
+                    next |= 1 << i;
+                }
+            }
+            if next == cur {
+                return cur;
+            }
+            cur = next;
+        }
+    }
+
+    fn part(&mut self, mask: u32) -> Option<Part> {
+        if let Some(p) = self.parts.get(&mask) {
+            return p.clone();
+        }
+        let p = self.make_part(mask);
+        self.parts.insert(mask, p.clone());
+        p
+    }
+
+    fn make_part(&self, mask: u32) -> Option<Part> {
+        let atoms = self.atoms(mask);
+        let v: Vec<usize> = atoms.iter().copied().collect();
+        if mask.count_ones() == 1 {
+            let i = mask.trailing_zeros() as usize;
+            let cyc = &self.rings[i];
+            let best = best_cycle(self.m, cyc);
+            let nums: Vec<Num> = best.iter().map(|o| o.iter().enumerate().map(|(i, &a)| (a, Loc::num(i + 1))).collect()).collect();
+            if cyc.iter().all(|&a| self.m.is_c(a)) {
+                let (base, pre) = if cyc.len() == 6 { ("benzene".to_string(), "benzo".to_string()) } else {
+                    let s = format!("cyclo{}", name2struct::lexicon::stem(cyc.len() as u32));
+                    (s.clone(), format!("{s}a"))
+                };
+                return Some(Part { base, pre, atoms, nums, rings: 1, plain: true });
+            }
+            let mono = mono_name(self.m, &best[0], false, false)?;
+            let base = mono.fused_text();
+            let base = if base == "tetrazole" { "tetrazole".to_string() } else { base };
+            return Some(Part { pre: prefix_of(&base), base, atoms, nums, rings: 1, plain: false });
+        }
+        // 部品の結合だけ (部品どうしをまたぐ結合が入ると骨格が合わない)
+        let (name, nums) = known(self.m, &v)?;
+        let base = bracketed(&name);
+        Some(Part { pre: prefix_of(&base), base, atoms, nums, rings: mask.count_ones() as usize, plain: false })
+    }
+}
+
+/// 基本成分としての順位 (小さいほど上位, FR-2.3)。
+fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>) {
+    let het: Vec<usize> = p.atoms.iter().copied().filter(|&a| !m.is_c(a)).collect();
+    let has_n = het.iter().any(|&a| m.el(a) == "N");
+    let mut ranks: Vec<usize> = het.iter().map(|&a| a_rank(m.el(a))).collect();
+    ranks.sort();
+    let mut kinds = ranks.clone();
+    kinds.dedup();
+    let largest = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).map(|r| r.len()).max().unwrap_or(0);
+    let mut locs: Vec<Loc> = p.nums.iter().map(|n| { let mut v: Vec<Loc> = het.iter().map(|a| n[a].clone()).collect(); v.sort(); v }).min().unwrap_or_default();
+    locs.truncate(8);
+    use std::cmp::Reverse as R;
+    (!has_n, if has_n { 0 } else { ranks.first().copied().unwrap_or(99) }, R(p.rings), R(largest), R(het.len()), R(kinds.len()), ranks, locs)
+}
+
+/// 周囲の結合を a, b, c... の順に。
+fn periphery(m: &Mol, part: &Part, num: &Num, rings: &[Vec<usize>]) -> Vec<(usize, usize)> {
+    let inner: Vec<&Vec<usize>> = rings.iter().filter(|r| r.iter().all(|a| part.atoms.contains(a))).collect();
+    let count = |a: usize, b: usize| {
+        inner.iter().filter(|r| (0..r.len()).any(|i| { let (x, y) = (r[i], r[(i + 1) % r.len()]); (x, y) == (a, b) || (y, x) == (a, b) })).count()
+    };
+    let at = |l: &str| num.iter().find(|x| x.1.to_string() == l).map(|x| *x.0);
+    let (Some(s), Some(t)) = (at("1"), at("2")) else { return vec![] };
+    if m.order(s, t) == 0 {
+        return vec![];
+    }
+    let mut out = vec![(s, t)];
+    let (mut prev, mut cur) = (s, t);
+    while cur != s && out.len() <= part.atoms.len() {
+        let Some(&(nx, _)) = m.adj[cur].iter().find(|x| x.0 != prev && part.atoms.contains(&x.0) && count(cur, x.0) == 1) else { break };
+        out.push((cur, nx));
+        prev = cur;
+        cur = nx;
+    }
+    out
+}
+
+/// 付加成分 `att` の側のロカント (共有する原子の並びに沿って、最も低いもの)。
+fn att_locs(att: &Part, path: &[usize], primes: u8) -> Option<(Vec<Loc>, String)> {
+    let v = att.nums.iter().map(|n| path.iter().map(|a| n[a].primed(primes)).collect::<Vec<Loc>>()).min_by_key(|v| {
+        let mut s = v.clone();
+        s.sort();
+        (s, v.clone())
+    })?;
+    let t = v.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
+    Some((v, t))
+}
+
+/// 番号 `num` をもつ成分 `parent` に縮合している高次の成分 `group` の綴り (`pyrido[1',2':1,2]`)。
+fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Option<(Vec<Loc>, String)> {
+    let (first, rest) = first_order(cx, group, &parent.atoms)?;
+    // 共有する原子を親の番号の順に
+    let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
+    let mut best: Option<(Vec<Loc>, Vec<Loc>, String)> = None;
+    for p in paths(cx.m, &shared) {
+        let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
+        let ptxt = pl.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
+        let (al, at) = att_locs(&first, &p, primes)?;
+        let txt = if first.plain && shared.len() == 2 { format!("{}[{ptxt}]", first.pre) } else { format!("{}[{at}:{ptxt}]", first.pre) };
+        let mut sp = pl.clone();
+        sp.sort();
+        if best.as_ref().is_none_or(|b| (&sp, &al) < (&b.0, &b.1)) {
+            best = Some((sp, al, txt));
+        }
+    }
+    let (l, _, txt) = best?;
+    let mut head = String::new();
+    for g in rest {
+        let n = first.nums.first()?.iter().map(|(a, l)| (*a, l.primed(primes))).collect::<Num>();
+        head.push_str(&higher(cx, g, &first, &n, primes + 1)?.1);
+    }
+    Some((l, head + &txt))
+}
+
+/// 共有する原子を一列に並べる (両方の向き)。
+fn paths(m: &Mol, shared: &[usize]) -> Vec<Vec<usize>> {
+    let ends: Vec<usize> = shared.iter().copied().filter(|&a| m.adj[a].iter().filter(|x| shared.contains(&x.0)).count() == 1).collect();
+    let mut out = Vec::new();
+    for s in ends {
+        let mut p = vec![s];
+        while let Some(&(v, _)) = m.adj[*p.last().unwrap()].iter().find(|x| shared.contains(&x.0) && !p.contains(&x.0)) {
+            p.push(v);
+        }
+        if p.len() == shared.len() {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// 環の集まり `group` のうち、`parent` に直接つく成分と、それに付く残りの集まり。
+fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<(Part, Vec<u32>)> {
+    if let Some(p) = cx.part(group) {
+        return Some((p, vec![]));
+    }
+    let mut subs: Vec<u32> = (1..=group).filter(|s| s & group == *s && *s != group).collect();
+    subs.sort_by_key(|s| std::cmp::Reverse(s.count_ones()));
+    let mut best: Option<((usize, usize), Part, Vec<u32>)> = None;
+    for s in subs {
+        if !cx.connected(s) {
+            continue;
+        }
+        if cx.atoms(s).iter().filter(|a| parent.contains(a)).count() < 2 {
+            continue;
+        }
+        let mut left = group & !s;
+        let mut gs = Vec::new();
+        let mut ok = true;
+        while left != 0 {
+            let g = cx.grow(1 << left.trailing_zeros(), left);
+            // 残りは親に触れない
+            if cx.atoms(g).iter().filter(|a| parent.contains(a)).count() >= 2 {
+                ok = false;
+                break;
+            }
+            gs.push(g);
+            left &= !g;
+        }
+        if !ok {
+            continue;
+        }
+        if let Some(p) = cx.part(s) {
+            let k = (gs.len(), usize::MAX - p.rings);
+            if best.as_ref().is_none_or(|b| k < b.0) {
+                best = Some((k, p, gs));
+            }
+        }
+    }
+    best.map(|b| (b.1, b.2))
+}
+
+fn alpha(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_alphabetic()).collect()
+}
+
+/// 縮合環系の名前の候補と番号付け (よいものから 1 つ)。
+pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
+    let bonds = block_bonds(m, atoms);
+    let nb = bonds.len();
+    let rings = small_rings(m, atoms);
+    if rings.len() != nb + 1 - atoms.len() || rings.len() > 12 {
+        return vec![];
+    }
+    // オルト縮合・オルトペリ縮合だけ: 2 つの環が共有するのは結合 1 本まで
+    for i in 0..rings.len() {
+        for j in 0..i {
+            let sh: Vec<usize> = rings[i].iter().copied().filter(|a| rings[j].contains(a)).collect();
+            if sh.len() > 2 || sh.len() == 1 && rings.len() == 2 || sh.len() == 2 && m.order(sh[0], sh[1]) == 0 {
+                return vec![];
+            }
+        }
+    }
+    if rings.iter().filter(|r| r.len() >= 5).count() < 2 {
+        return vec![];
+    }
+    // 結合が 3 つ以上の環に入る、原子が 4 つ以上の環に入るものは平面の縮合環でない
+    if atoms.iter().any(|a| rings.iter().filter(|r| r.contains(a)).count() > 3) {
+        return vec![];
+    }
+    if let Some(x) = known(m, atoms) {
+        return vec![x];
+    }
+    let full: u32 = (1 << rings.len()) - 1;
+    let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new() };
+    let mut bases: Vec<Part> = Vec::new();
+    let mut masks: HashMap<BTreeSet<usize>, u32> = HashMap::new();
+    for mask in 1..full {
+        if cx.connected(mask) {
+            if let Some(p) = cx.part(mask) {
+                masks.insert(p.atoms.clone(), mask);
+                bases.push(p);
+            }
+        }
+    }
+    // `dibenzo[b,f][1,4]oxazepine`, `benzo[g]pyrido[2,1-d][1,5]oxazocine`: 7 員環以上では、benzo 複素環を
+    // 基本成分にした `benzo[b][1,4]benzoxazepine` の番号付けが PubChem と規則とで違うので後に回す
+    let ambiguous = |p: &Part| {
+        p.rings == 2 && p.base.contains("]benz") && rings.iter().any(|r| {
+            let on = |q: &Vec<usize>| q.iter().all(|a| p.atoms.contains(a));
+            r.len() >= 7 && on(r) && (r.len() >= 8 || rings.iter().any(|q| {
+                q.len() == 6 && !on(q) && q.iter().all(|&a| m.is_c(a)) && q.iter().filter(|a| r.contains(a)).count() == 2
+            }))
+        })
+    };
+    bases.sort_by_cached_key(|p| (ambiguous(p), seniority(m, p, &rings)));
+    let mut tried = 0;
+    for base in bases {
+        let bm = masks[&base.atoms];
+        let mut left = full & !bm;
+        let mut groups = Vec::new();
+        while left != 0 {
+            let g = cx.grow(1 << left.trailing_zeros(), left);
+            groups.push(g);
+            left &= !g;
+        }
+        let Some(name) = fuse_name(&mut cx, &base, &groups) else { continue };
+        tried += 1;
+        if let Some(t) = template(&name) {
+            let e = embed(m, atoms, nb, &t);
+            if !e.is_empty() {
+                return vec![(name, e)];
+            }
+        }
+        if tried > 12 {
+            break;
+        }
+    }
+    vec![]
+}
+
+struct Attached {
+    pre: String,
+    head: String,
+    letters: Vec<usize>,
+    locs: String,
+    plain: bool,
+}
+
+fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
+    let m = cx.m;
+    let rings = cx.rings.clone();
+    let mut firsts = Vec::new();
+    for &g in groups {
+        firsts.push(first_order(cx, g, &base.atoms)?);
+    }
+    let mut best: Option<((Vec<usize>, Vec<usize>, String), Vec<Attached>)> = None;
+    'num: for num in &base.nums {
+        let per = periphery(m, base, num, &rings);
+        if per.is_empty() {
+            continue;
+        }
+        let mut v: Vec<Attached> = Vec::new();
+        for (first, rest) in &firsts {
+            let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| base.atoms.contains(a)).collect();
+            let mut es: Vec<usize> = (0..per.len()).filter(|&i| shared.contains(&per[i].0) && shared.contains(&per[i].1)).collect();
+            if es.len() + 1 != shared.len() || es.is_empty() {
+                continue 'num;
+            }
+            // 周囲を一回りして連続していること (a をまたぐ場合を含む)
+            if let Some(k) = (1..es.len()).find(|&k| es[k] != es[k - 1] + 1) {
+                es.rotate_left(k);
+            }
+            for w in es.windows(2) {
+                if per[w[0]].1 != per[w[1]].0 {
+                    continue 'num;
+                }
+            }
+            let mut path = vec![per[es[0]].0];
+            path.extend(es.iter().map(|&i| per[i].1));
+            let (_, locs) = att_locs(first, &path, 0)?;
+            // 高次の成分は、ここで使った番号付けの上で
+            let mut head = String::new();
+            if !rest.is_empty() {
+                // 同じロカントになる番号付けの中で、高次の成分の位置が低いもの
+                let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
+                for n2 in first.nums.iter().filter(|n| path.iter().map(|a| n[a].to_string()).collect::<Vec<_>>().join(",") == locs) {
+                    let mut hs: Vec<(String, Vec<Loc>, String)> = Vec::new();
+                    for &g in rest {
+                        let (l, t) = higher(cx, g, first, n2, 1)?;
+                        hs.push((alpha(&t), l, t));
+                    }
+                    hs.sort();
+                    opts.push((hs.iter().map(|h| h.1.clone()).collect(), hs.iter().map(|h| h.2.clone()).collect::<String>()));
+                }
+                opts.sort();
+                head = opts.into_iter().next()?.1;
+            }
+            v.push(Attached { pre: first.pre.clone(), head, letters: es, locs, plain: first.plain });
+        }
+        v.sort_by(|a, b| (alpha(&format!("{}{}", a.head, a.pre)), &a.letters).cmp(&(alpha(&format!("{}{}", b.head, b.pre)), &b.letters)));
+        let mut all: Vec<usize> = v.iter().flat_map(|x| x.letters.iter().copied()).collect();
+        let cited = all.clone();
+        all.sort();
+        let k = (all, cited, v.iter().map(|x| x.locs.clone()).collect::<Vec<_>>().join(";"));
+        if best.as_ref().is_none_or(|b| k < b.0) {
+            best = Some((k, v));
+        }
+    }
+    let (_, v) = best?;
+    let letters = |x: &Attached| -> Option<String> { x.letters.iter().map(|&i| (i < 26).then(|| (b'a' + i as u8) as char)).collect() };
+    let mut out = String::new();
+    let mut i = 0;
+    while i < v.len() {
+        let j = (i..v.len()).find(|&j| v[j].pre != v[i].pre || !v[j].head.is_empty() || !v[i].head.is_empty()).unwrap_or(v.len()).max(i + 1);
+        let n = j - i;
+        if n > 1 {
+            let simple = v[i].pre.starts_with(|c: char| c.is_ascii_alphabetic()) && !v[i].pre.starts_with("cyclo");
+            out.push_str(match (n, simple) {
+                (2, true) => "di",
+                (3, true) => "tri",
+                (4, true) => "tetra",
+                (2, false) => "bis",
+                (3, false) => "tris",
+                _ => return None,
+            });
+        }
+        out.push_str(&v[i].head);
+        out.push_str(&v[i].pre);
+        out.push('[');
+        for (k, x) in v[i..j].iter().enumerate() {
+            if k > 0 {
+                out.push(if x.plain { ',' } else { ':' });
+            }
+            if !x.plain {
+                // 2 つ目以降の同じ成分はプライムを付ける
+                let l: Vec<String> = x.locs.split(',').map(|s| format!("{s}{}", "'".repeat(k))).collect();
+                out.push_str(&l.join(","));
+                out.push('-');
+            }
+            out.push_str(&letters(x)?);
+        }
+        out.push(']');
+        i = j;
+    }
+    out.push_str(&base.base);
+    // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`)
+    if base.plain && base.rings == 1 && base.atoms.len() != 6 {
+        let k = out.len() - base.base.len();
+        out.truncate(k);
+        out.push_str(&format!("[{}]annulene", base.atoms.len()));
+    }
+    Some(out)
+}

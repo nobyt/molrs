@@ -144,6 +144,10 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
             (c, main, iso)
         })
         .collect();
+    let charge_key = |c: &layers::Component| {
+        let q: i32 = c.inv.iter().map(|&i| g.atoms[i].formal_charge as i32).sum();
+        (q != 0, q)
+    };
     parts.sort_by(|(a, sa, ia), (b, sb, ib)| {
         layers::compare_components(g, a, b)
             .then_with(|| sa.cmp_for_order(sb))
@@ -151,6 +155,8 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
                 (Some(ia), Some(ib)) => ia.cmp_for_order(ib),
                 _ => std::cmp::Ordering::Equal,
             })
+            // 最後に電荷: 中性が先、次に値の小さい順
+            .then_with(|| charge_key(a).cmp(&charge_key(b)))
     });
     let mut comps = Vec::new();
     let mut stereo = Vec::new();
@@ -181,12 +187,11 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     let formula = formula::formula_layer(g, &groups);
     let c = join_components(&pad(comps.iter().map(layers::connection_layer).collect()));
     // /h の N* 圧縮は文字列一致だけでなく成分の重原子数一致も要る (I46)。
-    // 末尾の H のみ成分には実成分と衝突しない番兵として 0 を割り当てる
-    // (どの実成分も重原子数 >= 1 を持つ)。
+    // 末尾の H のみ成分は骨格原子 1 個 (`HI` の `1H` と `H2` の `1H` は 1 つにまとまる)。
     let h_keys: Vec<usize> = comps
         .iter()
         .map(|c| c.inv.len())
-        .chain(h_sizes.iter().map(|_| 0))
+        .chain(h_sizes.iter().map(|_| 1))
         .collect();
     let h = join_components_keyed(
         &pad_h(comps.iter().map(layers::hydrogen_layer).collect()),
@@ -281,21 +286,51 @@ pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     }
     // 同位体層 (立体層の後、I37)。立体は主層と違うものだけを出す (I132)
     if let Some(isotopes) = &isotopes {
+        // 立体は成分ごとに主層と比べる。同位体のない成分は空欄、主層と同じ成分は `m`
+        // (続くときは `2m`)。違う成分が 1 つもなければ層ごと出さない。
+        let labelled: Vec<bool> = iso_stereo.iter().map(|x| !x.isotopes().is_empty()).collect();
         let rows = |f: &dyn Fn(&stereo::StereoLayers) -> String| {
-            join_components(&pad(iso_stereo.iter().map(f).collect()))
+            let mut parts: Vec<String> = Vec::new();
+            let (mut same, mut differs) = (0, false);
+            for ((iso, main), &labelled) in iso_stereo.iter().zip(&stereo).zip(&labelled) {
+                let (iso, main) = (f(iso), f(main));
+                if labelled && !iso.is_empty() && iso == main {
+                    same += 1;
+                    if same > 1 {
+                        parts.pop();
+                    }
+                    parts.push(if same > 1 { format!("{same}m") } else { "m".to_string() });
+                    continue;
+                }
+                same = 0;
+                let shown = if labelled || iso != main { iso } else { String::new() };
+                differs |= !shown.is_empty();
+                parts.push(shown);
+            }
+            if differs { join_components(&pad(parts)) } else { String::new() }
         };
         out.push_str("/i");
-        out.push_str(&rows(&|x| isotopes.render(&x.isotopes())));
-        let iso_m = m_layer(&iso_stereo);
-        let iso_s = if iso_m.is_empty() { "" } else { "1" };
-        for (tag, value, main) in [
-            ('h', isotopes.exchangeable_h(), ""),
-            ('b', rows(&|x| x.b()), b.as_str()),
-            ('t', rows(&|x| x.t()), t.as_str()),
-            ('m', iso_m, m.as_str()),
-            ('s', iso_s.to_string(), s_char),
+        let mut labels: Vec<String> = iso_stereo.iter().map(|x| isotopes.render(&x.isotopes())).collect();
+        labels.extend(disconnect::hydrogen_component_isotopes(g));
+        out.push_str(&join_components(&labels));
+        let pairs = || iso_stereo.iter().map(|x| x.m).zip(stereo.iter().map(|x| x.m));
+        let iso_m = if pairs().any(|(iso, main)| iso.is_some() && iso != main) {
+            let shown = pairs().zip(&labelled).map(|((iso, main), &labelled)| {
+                iso.filter(|_| labelled || iso != main).unwrap_or('.')
+            });
+            shown.chain(std::iter::repeat_n('.', h_sizes.len())).collect()
+        } else {
+            String::new()
+        };
+        let iso_s = if pairs().any(|(iso, main)| iso.is_some() && main.is_none()) { "1" } else { "" };
+        for (tag, value) in [
+            ('h', isotopes.exchangeable_h()),
+            ('b', rows(&|x| x.b())),
+            ('t', rows(&|x| x.t())),
+            ('m', iso_m),
+            ('s', iso_s.to_string()),
         ] {
-            if !value.is_empty() && value != main {
+            if !value.is_empty() {
                 out.push('/');
                 out.push(tag);
                 out.push_str(&value);
@@ -328,6 +363,78 @@ pub fn inchi_key_of(smiles: &str) -> Result<String, InchiError> {
 mod tests {
     use super::*;
     use crate::graph::build_molecule_graph;
+
+    /// 電荷だけ違う成分の順は入力の順によらない。同位体差の基準は `eldata.c` の質量数
+    /// 同位体の立体は成分ごとに主層と比べる: 同じなら `m`、同位体がなければ空欄。
+    /// 期待値は公式プログラム (inchi-1) の出力。
+    #[test]
+    fn isotopic_stereo_is_abbreviated_per_component() {
+        for (smiles, want) in [
+            ("C[C@H](F)Cl.C[C@H](F)CCl.[2H][C@H](C)[C@H](F)Cl", "InChI=1S/2C3H6ClF.C2H4ClF/c1-3(5)2-4;1-2-3(4)5;1-2(3)4/h2*3H,2H2,1H3;2H,1H3/t2*3-;2-/m000/s1/i;2D;/t;2-,3+;/m.1."),
+            ("C[C@H](F)Cl.[2H]C[C@H](F)Cl.[2H][C@H](C)[C@H](F)Cl", "InChI=1S/C3H6ClF.2C2H4ClF/c1-2-3(4)5;2*1-2(3)4/h3H,2H2,1H3;2*2H,1H3/t3-;2*2-/m000/s1/i2D;1D;/t2-,3+;m;/m10."),
+            ("[2H]C[C@H](F)Cl.[2H]C[C@H](F)CCl.[2H]C[C@H](F)CCCl.C[C@H](F)CCCCl.C[C@H](F)CCCCCl.[2H][C@H](C)O", "InChI=1S/C6H12ClF.C5H10ClF.C4H8ClF.C3H6ClF.C2H4ClF.C2H6O/c1-6(8)4-2-3-5-7;1-5(7)3-2-4-6;1-4(6)2-3-5;1-3(5)2-4;1-2(3)4;1-2-3/h6H,2-5H2,1H3;5H,2-4H2,1H3;4H,2-3H2,1H3;3H,2H2,1H3;2H,1H3;3H,2H2,1H3/t6-;5-;4-;3-;2-;/m00000./s1/i;;3*1D;2D/t;;3m;2-/m..0001/s1"),
+            ("[2H][C@H](C)[C@H](F)Cl.[2H]C[C@@H](F)Cl", "InChI=1S/C3H6ClF.C2H4ClF/c1-2-3(4)5;1-2(3)4/h3H,2H2,1H3;2H,1H3/t3-;2-/m01/s1/i2D;1D/t2-,3+;m/m11"),
+            ("[2H][C@H](C)O.C/C=C/C", "InChI=1S/C4H8.C2H6O/c1-3-4-2;1-2-3/h3-4H,1-2H3;3H,2H2,1H3/b4-3+;/i;2D/t;2-/m.1/s1"),
+            ("[2H]/C(C)=C(\\C)[2H].C/C=C/Cl", "InChI=1S/C4H8.C3H5Cl/c1-3-4-2;1-2-3-4/h3-4H,1-2H3;2-3H,1H3/b4-3+;3-2+/i3D,4D;"),
+            ("[2H]/C=C/F.C/C=C/Cl", "InChI=1S/C3H5Cl.C2H3F/c1-2-3-4;1-2-3/h2-3H,1H3;2H,1H2/b3-2+;/i;1D/b;2-1+"),
+            ("[2H]C([2H])([2H])[C@H](F)C.C[C@H](F)Cl", "InChI=1S/C3H7F.C2H4ClF/c1-3(2)4;1-2(3)4/h3H,1-2H3;2H,1H3/t;2-/m.0/s1/i1D3;/t3-;/m0./s1"),
+            ("[2H]C([2H])([2H])[C@H](F)C.[2H]C[C@@H](F)Cl", "InChI=1S/C3H7F.C2H4ClF/c1-3(2)4;1-2(3)4/h3H,1-2H3;2H,1H3/t;2-/m.1/s1/i1D3;1D/t3-;m/m01/s1"),
+            ("[2H]C([2H])([2H])[C@H](F)C.[2H]C[C@@H](F)Cl.[2H]C[C@H](F)Cl", "InChI=1S/C3H7F.2C2H4ClF/c1-3(2)4;2*1-2(3)4/h3H,1-2H3;2*2H,1H3/t;2*2-/m.10/s1/i1D3;2*1D/t3-;2m/m010/s1"),
+            ("[2H][C@H](C)[C@@H](F)Cl.[2H]CO", "InChI=1S/C3H6ClF.CH4O/c1-2-3(4)5;1-2/h3H,2H2,1H3;2H,1H3/t3-;/m1./s1/i2D;1D/t2-,3-;"),
+            ("[2H][C@@H](C)[C@@H](F)Cl.[2H]C[C@@H](F)Cl", "InChI=1S/C3H6ClF.C2H4ClF/c1-2-3(4)5;1-2(3)4/h3H,2H2,1H3;2H,1H3/t3-;2-/m11/s1/i2D;1D/t2-,3+;m/m01"),
+            ("C[C@H](F)Cl.[2H][C@H](C)O.[2H][2H]", "InChI=1S/C2H4ClF.C2H6O.H2/c1-2(3)4;1-2-3;/h2H,1H3;3H,2H2,1H3;1H/t2-;;/m0../s1/i;2D;1+1D/t;2-;/m.1./s1"),
+            ("[2H][C@H](C)O.[2H][C@H](C)O.[2H][C@@H](C)O.CO", "InChI=1S/3C2H6O.CH4O/c3*1-2-3;1-2/h3*3H,2H2,1H3;2H,1H3/i3*2D;/t3*2-;/m110./s1"),
+        ] {
+            assert_eq!(inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
+    }
+
+    /// 二重結合の候補と未定義の扱い。期待値は公式プログラムと RDKit の一致した出力。
+    #[test]
+    fn double_bond_candidates() {
+        for (smiles, want) in [
+            // アリル型の電荷は両端を区別しない
+            ("C/C=C/[CH-]C", "InChI=1S/C5H9/c1-3-5-4-2/h3-5H,1-2H3/q-1/b5-3+"),
+            ("C/C=C/[CH+]C", "InChI=1S/C5H9/c1-3-5-4-2/h3-5H,1-2H3/q+1/b5-3+"),
+            // 金属を切り離した炭素の向きは決まらない
+            ("C/C=C(/C)[Sn](C)(C)C", "InChI=1S/C4H7.3CH3.Sn/c1-3-4-2;;;;/h3H,1-2H3;3*1H3;"),
+            ("C/C=C([Li])/C=C/C", "InChI=1S/C6H9.Li/c1-3-5-6-4-2;/h3-5H,1-2H3;/b5-3+,6-4?;"),
+            // 未定義の環の二重結合と 4 位が互いを支える
+            ("CC1CCC(=C/C=C/C)CC1", "InChI=1S/C11H18/c1-3-4-5-11-8-6-10(2)7-9-11/h3-5,10H,6-9H2,1-2H3/b4-3+,11-5?"),
+            // NH が 4 つのポルフィリン: 大環は芳香族でなく、書かれた構成が残る
+            (
+                "Cc1cc2[nH]c1/C=c1/cc/c([nH]1)=C/c1ccc([nH]1)/C=c1/cc/c([nH]1)=C/2",
+                "InChI=1S/C21H18N4/c1-13-8-20-11-18-5-4-16(23-18)9-14-2-3-15(22-14)10-17-6-7-19(24-17)12-21(13)25-20/h2-12,22-25H,1H3/b14-9?,15-10?,16-9-,17-10-,18-11-,19-12-,20-11?,21-12?",
+            ),
+        ] {
+            assert_eq!(inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
+    }
+
+    #[test]
+    fn component_charges_and_isotope_masses() {
+        for (smiles, want) in [
+            ("[Cu+2].[Cu+].[Cu]", "InChI=1S/3Cu/q;+1;+2"),
+            ("[Fe+3].[Fe+2].[Fe-2].[Fe-].[Fe]", "InChI=1S/5Fe/q;-2;-1;+2;+3"),
+            ("[CH3+].[CH3-]", "InChI=1S/2CH3/h2*1H3/q-1;+1"),
+            ("[Sr+2].[Cr]([O-])([O-])(=O)=O", "InChI=1S/Cr.4O.Sr/q;;;2*-1;+2"),
+            ("[O-][Cr](=O)(=O)[O-].[Sr+2]", "InChI=1S/Cr.4O.Sr/q;;;2*-1;+2"),
+            ("[Cu+2].[63Cu].[Cu+]", "InChI=1S/3Cu/q;+1;+2/i1-1;;"),
+            ("[63Cu+2].[Cu].[63Cu]", "InChI=1S/3Cu/q;+2;/i2*1-1;"),
+            ("[79Br]CC", "InChI=1S/C2H5Br/c1-2-3/h2H2,1H3/i3-1"),
+            ("[81Br]CC", "InChI=1S/C2H5Br/c1-2-3/h2H2,1H3/i3+1"),
+            ("[80Se]", "InChI=1S/Se/i1+1"),
+            ("[2H][2H].[HH].[3HH].[2HH]", "InChI=1S/4H2/h4*1H/i1+2;1+1D;1+1;"),
+            ("[H-].[H].[HH].[Na+]", "InChI=1S/Na.H2.2H/h;1H;;/q+1;;;-1"),
+            ("[2H+]", "InChI=1S/p+1/i/hD"),
+            ("I.I.[HH]", "InChI=1S/2HI.H2/h3*1H"),
+            ("C[C@H](F)CP([2H])C", "InChI=1S/C4H10FP/c1-4(5)3-6-2/h4,6H,3H2,1-2H3/t4-,6?/m0/s1/i6D"),
+            ("[1H][1H]", "InChI=1S/H2/h1H/i1+0H"),
+            ("C[2H].[2H][Sn]([2H])[H]", "InChI=1S/CH4.Sn.3H/h1H4;;;;/i1D;;2*1+1;"),
+        ] {
+            assert_eq!(inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
+    }
 
     #[test]
     fn formula_public_api() {

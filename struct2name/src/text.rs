@@ -1,0 +1,237 @@
+//! 名前の文字列の組み立て: 倍数詞、括弧、アルファベット順、ハイフン。
+
+use crate::loc::Loc;
+
+/// 置換基の名前。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sub {
+    pub text: String,
+    /// 括弧なしで `di…`, `…oxy` に使える (置換されていない・ロカントのない基)。
+    pub simple: bool,
+    /// アシル基なら `…amido` の形 (`acetyl` → `acetamido`)。
+    pub amido: Option<String>,
+}
+
+impl Sub {
+    pub fn simple(t: &str) -> Sub {
+        Sub { text: t.into(), simple: true, amido: None }
+    }
+
+    pub fn complex(t: String) -> Sub {
+        Sub { text: t, simple: false, amido: None }
+    }
+
+    /// 後ろに `oxy` などを続けるときの形。
+    pub fn enc(&self) -> String {
+        if self.simple {
+            self.text.clone()
+        } else {
+            wrap(&self.text)
+        }
+    }
+}
+
+/// 置換基の位置 (`N`, `N'`, `2`)。
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum At {
+    /// ロカントなし (1 原子の母体)
+    None,
+    Tag(String),
+    Loc(Loc),
+}
+
+/// 中身の括弧の深さを見て次の括弧で囲む。環の記述子 (`[4,5-b]`, `[2.2.1]`) は数えない。
+pub fn wrap(t: &str) -> String {
+    let b = t.as_bytes();
+    let mut depth = 0usize;
+    let mut max = 0usize;
+    let mut stack: Vec<bool> = Vec::new();
+    for (i, &c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => {
+                let close = match c {
+                    b'(' => ')',
+                    b'[' => ']',
+                    _ => '}',
+                };
+                let inner = t[i + 1..].split(close).next().unwrap_or("");
+                let desc = !inner.chars().any(|c| c.is_ascii_alphabetic() && !matches!(c, 'a'..='z'))
+                    && !inner.split(|c: char| !c.is_ascii_alphabetic()).any(|w| w.len() > 1);
+                // 立体記述子 (`(2R)`, `(E)`) は 1 段に数える (`[(1R)-1-phenylethyl]`)
+                let count = !desc;
+                stack.push(count);
+                if count {
+                    depth += 1;
+                    max = max.max(depth);
+                }
+            }
+            b')' | b']' | b'}' => {
+                if stack.pop() == Some(true) {
+                    depth -= 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    match max % 3 {
+        0 => format!("({t})"),
+        1 => format!("[{t}]"),
+        _ => format!("{{{t}}}"),
+    }
+}
+
+pub fn di(n: usize) -> String {
+    match n {
+        0 | 1 => String::new(),
+        _ => name2struct::lexicon::BASIC_MULT.iter().find(|x| x.1 == n as u32).map(|x| x.0.to_string()).unwrap_or_else(|| format!("{}a", name2struct::lexicon::stem(n as u32))),
+    }
+}
+
+pub fn bis(n: usize) -> String {
+    match n {
+        0 | 1 => String::new(),
+        2 => "bis".into(),
+        3 => "tris".into(),
+        _ => format!("{}kis", di(n)),
+    }
+}
+
+/// 並べ替えの鍵: 記述子・ロカント・括弧を除いた文字。`tert` は数えない。
+pub fn alpha_key(t: &str) -> String {
+    let t = t.replace("tert-", "").replace("lambda", "");
+    let mut out = String::new();
+    let b: Vec<char> = t.chars().collect();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == '(' {
+            // `(2R,3S)-`, `(E)-`
+            if let Some(k) = b[i..].iter().position(|&x| x == ')') {
+                let inner: String = b[i + 1..i + k].iter().collect();
+                if !inner.is_empty() && inner.chars().any(|c| matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's')) && inner.chars().all(|c| c.is_ascii_digit() || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's' | ',' | '\'' | 'a'..='d')) {
+                    i += k + 1;
+                    continue;
+                }
+            }
+        }
+        if c.is_ascii_lowercase() {
+            // `4a-`, `[b]` のような 1 文字は飛ばす
+            let prev = i > 0 && b[i - 1].is_ascii_alphanumeric();
+            let next = i + 1 < b.len() && b[i + 1].is_ascii_lowercase();
+            if prev && b[i - 1].is_ascii_lowercase() || next {
+                out.push(c);
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// ハイフンを補ってつなぐ (後ろがロカントで始まるときだけ)。
+pub fn glue(a: &mut String, b: &str) {
+    if b.is_empty() {
+        return;
+    }
+    let c = b.chars().next().unwrap();
+    let locant = c.is_ascii_digit() || c.is_ascii_uppercase();
+    if !a.is_empty() && !a.ends_with(['-', ' ']) && locant {
+        a.push('-');
+    }
+    a.push_str(b);
+}
+
+/// 語幹に接尾語を付ける。母音で始まる接尾語の前では語幹の終わりの e を落とす。
+pub fn attach(stem: &str, locs: &str, word: &str) -> String {
+    // 倍数詞 `octa` の前では落とさない (`cyclooctane-1,2,3,4,5,6,7,8-octol`)
+    let s = if stem.ends_with('e') && word.starts_with(['a', 'e', 'i', 'o', 'y']) && !word.starts_with("oct") { &stem[..stem.len() - 1] } else { stem };
+    if locs.is_empty() {
+        format!("{s}{word}")
+    } else {
+        format!("{s}-{locs}-{word}")
+    }
+}
+
+/// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。
+pub fn mult_suffix(n: usize, s: &str) -> String {
+    let d = di(n);
+    // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
+    if n > 1 && s.starts_with("thio") && !s.starts_with("thiol") {
+        return format!("{}({s})", bis(n));
+    }
+    if d.ends_with('a') && s.starts_with(['a', 'o']) {
+        format!("{}{}", &d[..d.len() - 1], s)
+    } else {
+        format!("{d}{s}")
+    }
+}
+
+/// 接頭語の列 (同じ名前をまとめ、アルファベット順)。
+pub struct Prefixes {
+    /// (アルファベット順の鍵, 位置, 基)
+    pub items: Vec<(String, Vec<At>, Sub)>,
+}
+
+impl Prefixes {
+    pub fn new(list: Vec<(At, Sub)>) -> Prefixes {
+        let mut items: Vec<(String, Vec<At>, Sub)> = Vec::new();
+        for (at, s) in list {
+            if let Some(x) = items.iter_mut().find(|x| x.2.text == s.text) {
+                x.1.push(at);
+            } else {
+                items.push((alpha_key(&s.text), vec![at], s));
+            }
+        }
+        // `N1,N'1,N2`: 番号、プライムの順
+        let order = |a: &At| match a {
+            At::Tag(t) => {
+                let num: String = t.chars().filter(|c| c.is_ascii_digit()).collect();
+                (t.chars().next(), num.parse().unwrap_or(0u32), t.matches('\'').count())
+            }
+            _ => (None, 0, 0),
+        };
+        for x in &mut items {
+            x.1.sort_by(|a, b| match (a, b) {
+                (At::Tag(_), At::Tag(_)) => order(a).cmp(&order(b)).then_with(|| a.cmp(b)),
+                _ => a.cmp(b),
+            });
+        }
+        items.sort_by(|a, b| (&a.0, &a.1, &a.2.text).cmp(&(&b.0, &b.1, &b.2.text)));
+        Prefixes { items }
+    }
+
+    /// 引用順のロカント (最後の比較用)。
+    pub fn cited(&self) -> Vec<Loc> {
+        self.items.iter().flat_map(|x| x.1.iter()).filter_map(|a| if let At::Loc(l) = a { Some(l.clone()) } else { None }).collect()
+    }
+
+    pub fn text(&self, omit: bool) -> String {
+        let mut out = String::new();
+        for (_, ats, s) in &self.items {
+            let n = ats.len();
+            let locs: Vec<String> = ats
+                .iter()
+                .filter_map(|a| match a {
+                    At::None => None,
+                    At::Tag(t) => Some(t.clone()),
+                    At::Loc(l) => (!omit).then(|| l.to_string()),
+                })
+                .collect();
+            // `disulfanyl` は S-S、`diphosphanyl` は P-P の基の名前
+            let chainy = n > 1 && (s.text.ends_with("asulfanyl") || s.text == "disulfanyl" || s.text == "trisulfanyl" || matches!(s.text.as_str(), "sulfanyl" | "selanyl" | "tellanyl" | "phosphanyl" | "arsanyl" | "stibanyl" | "boranyl" | "silanyl" | "sulfanylidene" | "selanylidene" | "tellanylidene" | "phosphanylidene" | "silanylidene" | "boranylidene"));
+            // `tridecyl` は炭素 13 個、`tetradecyl` は 14 個の基なので `tris(decyl)` (P-16.3.4)
+            let chainy = chainy || n > 2 && s.text.starts_with("dec");
+            let body = if s.simple && !chainy { format!("{}{}", di(n), s.text) } else { format!("{}{}", bis(n), wrap(&s.text)) };
+            if locs.is_empty() {
+                // ロカントなしの 2 つ目以降の単純な基は括弧に入れる (`ethyl(methyl)amino`)
+                if s.simple && !out.is_empty() {
+                    out.push_str(&wrap(&body));
+                } else {
+                    out.push_str(&body);
+                }
+            } else {
+                glue(&mut out, &format!("{}-{body}", locs.join(",")));
+            }
+        }
+        out
+    }
+}

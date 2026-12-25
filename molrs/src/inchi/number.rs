@@ -247,6 +247,71 @@ struct Search<'a> {
     twins: Vec<Option<usize>>,
     budget: usize,
     best: Option<Candidate>,
+    /// 最初と直前に着いた葉。同じキーの葉どうしの対応は自己同型になる。
+    first: Option<Candidate>,
+    last: Option<Candidate>,
+    /// 根からここまでに先頭へ固定した原子。
+    path: Vec<usize>,
+    /// 見つかった自己同型 (原子 → 原子)。
+    autos: Vec<Vec<usize>>,
+}
+
+/// 覚えておく自己同型の数。
+const MAX_AUTOS: usize = 256;
+
+impl Search<'_> {
+    /// 葉 (全原子の番号が決まった) に着いた。
+    fn leaf(&mut self, key: CandKey, ranks: Vec<usize>) {
+        let n = ranks.len();
+        // キーは辺・元素・H 数・電荷・可動 H 群を全部決めるので、キーが同じ 2 つの番号付けで
+        // 同じ番号になる原子どうしの対応は自己同型
+        for (k, other) in [&self.best, &self.first, &self.last].into_iter().flatten() {
+            if self.autos.len() < MAX_AUTOS && *k == key {
+                let mut at = vec![0; n];
+                for (i, &r) in ranks.iter().enumerate() {
+                    at[r] = i;
+                }
+                let pi: Vec<usize> = other.iter().map(|&r| at[r]).collect();
+                if pi.iter().enumerate().any(|(i, &j)| i != j) && !self.autos.contains(&pi) {
+                    self.autos.push(pi);
+                }
+                break;
+            }
+        }
+        if self.best.as_ref().is_none_or(|(k, _)| &key < k) {
+            self.best = Some((key.clone(), ranks.clone()));
+        }
+        if self.first.is_none() {
+            self.first = Some((key.clone(), ranks.clone()));
+        }
+        self.last = Some((key, ranks));
+    }
+
+    /// 固定した原子を動かさない自己同型で `m` が `done` のどれかに移るか。
+    /// 移るなら `m` で分岐した部分木は調べた部分木の写像で、同じキーしか出ない。
+    fn equivalent(&self, m: usize, done: &[usize]) -> bool {
+        if done.is_empty() || self.autos.is_empty() {
+            return false;
+        }
+        let fixing: Vec<&Vec<usize>> =
+            self.autos.iter().filter(|pi| self.path.iter().all(|&p| pi[p] == p)).collect();
+        let mut seen = vec![false; self.atoms.len()];
+        seen[m] = true;
+        let mut stack = vec![m];
+        while let Some(x) = stack.pop() {
+            if done.contains(&x) {
+                return true;
+            }
+            // 置換は有限位数なので、順方向だけたどれば軌道の全体に届く
+            for pi in &fixing {
+                if !seen[pi[x]] {
+                    seen[pi[x]] = true;
+                    stack.push(pi[x]);
+                }
+            }
+        }
+        false
+    }
 }
 
 /// 精緻化されたランクから正準番号を確定する。同値類が残る場合は
@@ -273,18 +338,21 @@ fn resolve(s: &mut Search, ranks: &[usize], levels: &mut Vec<Level>, from: usize
             group_signature(s.atoms, s.groups, &ranks),
             q_signature(s.atoms, &ranks),
         );
-        if s.best.as_ref().is_none_or(|(k, _)| &key < k) {
-            s.best = Some((key, ranks));
-        }
+        s.leaf(key, ranks);
     } else if !worse {
         // 双子 (twin_leaf_groups) は入れ替えが自己同型なので、組ごとに最初の
         // 1 個だけで分岐すれば足りる (他の分岐は同じキーの部分木の写像)。
         let mut seen_twin = std::collections::HashSet::new();
+        let mut done: Vec<usize> = Vec::new();
         for m in (0..n).filter(|&i| ranks[i] == target) {
             if s.budget == 0 {
                 break;
             }
             if s.twins[m].is_some_and(|g| !seen_twin.insert(g)) {
+                continue;
+            }
+            // ほかの対称 (フェニル基の反転など) も、見つかった自己同型で同じように刈る
+            if s.equivalent(m, &done) {
                 continue;
             }
             s.budget -= 1;
@@ -295,7 +363,10 @@ fn resolve(s: &mut Search, ranks: &[usize], levels: &mut Vec<Level>, from: usize
                     *r += 1;
                 }
             }
+            s.path.push(m);
             resolve(s, &branched, levels, target);
+            s.path.pop();
+            done.push(m);
         }
     }
     levels.pop();
@@ -338,10 +409,81 @@ fn number_component(atoms: &[NAtom], groups: &[MobileGroup]) -> Vec<usize> {
         atoms.iter().map(|a| (&a.elem_key, a.degree)).collect();
     let mut ranks = ranks_from_keys(&keys);
     refine(atoms, &mut ranks);
-    let mut s =
-        Search { atoms, groups, twins: twin_leaf_groups(atoms), budget: 5000, best: None };
-    resolve(&mut s, &ranks, &mut Vec::new(), 0);
+    if let Some(orbits) = skeleton_orbits(atoms, &ranks) {
+        ranks = orbits;
+    }
+    let s = search(atoms, groups, &ranks);
     s.best.expect("the first path always reaches a leaf").1
+}
+
+/// `ranks` から始めて分岐を調べ尽くす。
+fn search<'a>(atoms: &'a [NAtom], groups: &'a [MobileGroup], ranks: &[usize]) -> Search<'a> {
+    let mut s = Search {
+        atoms,
+        groups,
+        twins: twin_leaf_groups(atoms),
+        budget: 5000,
+        best: None,
+        first: None,
+        last: None,
+        path: Vec::new(),
+        autos: Vec::new(),
+    };
+    resolve(&mut s, ranks, &mut Vec::new(), 0);
+    s
+}
+
+/// 骨格だけ (H・電荷・可動 H なし) の番号付けから求めた対称軌道のランク。
+///
+/// 実 InChI は骨格の番号付けを先に行い、その対称軌道を次の番号付けの出発点にする。
+/// ふつうは精緻化の同値類と軌道が一致するが、フタロシアニンの環内の N のように、
+/// 隣接ランクでは区別できない原子が軌道では分かれることがある。軌道の順は、骨格の
+/// 番号の最小値の順。同値類と軌道が同じか、探索を打ち切ったときは `None`。
+fn skeleton_orbits(atoms: &[NAtom], ranks: &[usize]) -> Option<Vec<usize>> {
+    let n = atoms.len();
+    let n_classes = ranks.iter().max().map_or(0, |m| m + 1);
+    if n_classes == n {
+        return None;
+    }
+    let bare: Vec<NAtom> = atoms
+        .iter()
+        .map(|a| NAtom { elem_key: a.elem_key.clone(), nbrs: a.nbrs.clone(), degree: a.degree, n_h: 0, charge: 0, group: 0 })
+        .collect();
+    let s = search(&bare, &[], ranks);
+    if s.budget == 0 || s.autos.len() >= MAX_AUTOS {
+        return None;
+    }
+    let number = &s.best.as_ref()?.1;
+    // 自己同型と双子の入れ替えで移り合う原子を 1 つの軌道にまとめる
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut x: usize) -> usize {
+        while root[x] != x {
+            root[x] = root[root[x]];
+            x = root[x];
+        }
+        x
+    }
+    let mut join = |a: usize, b: usize| {
+        let (a, b) = (find(&mut root, a), find(&mut root, b));
+        root[a] = b;
+    };
+    for pi in &s.autos {
+        pi.iter().enumerate().for_each(|(i, &j)| join(i, j));
+    }
+    let mut twin = std::collections::HashMap::new();
+    for (i, t) in s.twins.iter().enumerate() {
+        if let Some(t) = t {
+            join(i, *twin.entry(*t).or_insert(i));
+        }
+    }
+    let mut least = vec![usize::MAX; n];
+    for i in 0..n {
+        let r = find(&mut root, i);
+        least[r] = least[r].min(number[i]);
+    }
+    let keys: Vec<usize> = (0..n).map(|i| least[find(&mut root, i)]).collect();
+    let orbits = ranks_from_keys(&keys);
+    (orbits.iter().max().map_or(0, |m| m + 1) > n_classes).then_some(orbits)
 }
 
 /// 同じ原子に付いた、互いに区別できない葉 (重原子次数 1) の「双子」の組 id。
@@ -426,6 +568,25 @@ mod tests {
     }
 
     #[test]
+    fn many_symmetric_rings_do_not_exhaust_the_search() {
+        // 反転できるフェニル基が 12 個: 刈らないと 2^12 通りを超えて予算が切れ、h 層を決める
+        // ジベンゾフランの向きの選択が入力の原子順で変わった (期待値は公式 InChI)
+        let want = "InChI=1S/C72H54N4O/c1-7-21-57(22-8-1)73(58-23-9-2-10-24-58)63-45-37-53(38-46-63)55-41-49-65(50-42-55)75(61-29-15-5-16-30-61)69-35-19-33-67-68-34-20-36-70(72(68)77-71(67)69)76(62-31-17-6-18-32-62)66-51-43-56(44-52-66)54-39-47-64(48-40-54)74(59-25-11-3-12-26-59)60-27-13-4-14-28-60/h1-43,45-52,56H,44H2";
+        for s in [
+            "C1C=C(C=CC1C2=CC=C(C=C2)N(C3=CC=CC=C3)C4=CC=CC=C4)N(C5=CC=CC=C5)C6=CC=CC7=C6OC8=C7C=CC=C8N(C9=CC=CC=C9)C1=CC=C(C=C1)C1=CC=C(C=C1)N(C1=CC=CC=C1)C1=CC=CC=C1",
+            "C1(=CC=CC=C1)N(C1=CC=C(C=C1)C1C=CC(=CC1)N(C=1C=2OC=3C(=CC=CC3C2C=CC1)N(C1=CC=CC=C1)C1=CC=C(C=C1)C1=CC=C(C=C1)N(C1=CC=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1)C1=CC=CC=C1",
+        ] {
+            assert_eq!(crate::inchi::inchi_of(s).unwrap(), want);
+        }
+    }
+
+    #[test]
+    fn aromatic_phosphole_has_no_extra_hydrogen() {
+        assert_eq!(crate::inchi::inchi_of("c1ccp(C)c1").unwrap(), "InChI=1S/C5H7P/c1-6-4-2-3-5-6/h2-5H,1H3");
+        assert_eq!(crate::inchi::inchi_of("c1ccpcc1").unwrap(), "InChI=1S/C5H5P/c1-2-4-6-5-3-1/h1-5H");
+    }
+
+    #[test]
     fn linear_and_simple() {
         // RDKit AuxInfo /N: と一致すべき既知ケース
         assert_eq!(numbering_1based("CCO"), vec![vec![1, 2, 3]]);
@@ -440,6 +601,27 @@ mod tests {
             numbering_1based("C(/C=C/C)CC"),
             vec![vec![4, 6, 3, 5, 2, 1]]
         );
+    }
+
+    /// 末端がないときの `/c` は、次数が最小の原子 (ここでは 5 番の S) から書き始める
+    #[test]
+    fn cage_string_starts_at_the_least_connected_atom() {
+        assert_eq!(
+            crate::inchi::inchi_of("S1C2SC3SC1SC(S2)S3").unwrap(),
+            "InChI=1S/C4H4S6/c5-1-6-3-8-2(5)9-4(7-1)10-3/h1-4H"
+        );
+    }
+
+    /// フタロシアニンの骨格: 環内の 2 種類の N は隣接ランクでは区別できず、対称軌道で分かれる
+    #[test]
+    fn orbits_of_the_skeleton_come_first() {
+        let want = "InChI=1S/C32H56N8/c1-2-10-18-17(9-1)25-33-26(18)38-28-21-13-5-6-14-22(21)30(35-28)40-32-24-16-8-7-15-23(24)31(36-32)39-29-20-12-4-3-11-19(20)27(34-29)37-25/h17-40H,1-16H2";
+        for smiles in [
+            "C1CCC2C(C1)C3NC4C5CCCCC5C(N4)NC6C7CCCCC7C(N6)NC8C9CCCCC9C(N8)NC2N3",
+            "N1C2C3CCCCC3C1NC1C3CCCCC3C(N1)NC1C3CCCCC3C(N1)NC1C3CCCCC3C(N1)N2",
+        ] {
+            assert_eq!(crate::inchi::inchi_of(smiles).unwrap(), want, "{smiles}");
+        }
     }
 
     #[test]

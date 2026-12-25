@@ -93,7 +93,7 @@ pub struct Frag {
 pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     let e = match (elem, charge) {
         (e, 0) => e,
-        ("N", 1) | ("B", -1) => "C",
+        ("N", 1) | ("B" | "Al" | "Ga" | "In" | "Tl", -1) => "C",
         ("P", 1) | ("As", 1) | ("Sb", 1) => "Si",
         ("N", -1) => "O",
         // 価数 2 (phosphanide) と 6 (hexafluorophosphate)
@@ -454,6 +454,10 @@ impl Frag {
             self.apply_matching(&p);
             return Ok(());
         }
+        if super::skeleton_only() {
+            self.clear_mancude();
+            return Ok(());
+        }
         let mut cands: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].hcand).collect();
         // 同じ優先度なら最小のロカント (`pyrazolo[3,4-b]pyridine` は 1H。原子の順ではない)
         // (指示水素・付加水素が書かれていれば、その残りの水素は原子の順のまま)
@@ -693,7 +697,7 @@ impl Frag {
                 None => {
                     let vals = valences(&a.elem, a.charge);
                     // 金属 (`cyclohexylmercury`) には水素を補わない
-                    if vals.is_empty() || a.bare || matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
+                    if vals.is_empty() || a.bare || a.lambda.is_none() && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

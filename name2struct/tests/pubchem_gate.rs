@@ -14,14 +14,14 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 10606;
+const MIN_OK: usize = 10619;
 /// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物)、
 /// `...thiopheno[2,3-d]pyrimi din-4-ol` (参照は別の位置の置換基)、
 /// `1,4-Dihydroinden-7a-ylium-4-ide` (参照はアレンを含む) など。
 // 208: `6,9-Guaiadiene` は参照の SMILES の二重結合が 1(5) にあり名前と合わない (guaiane を足して fail から wrong へ)
 // 208: `Glutamyl-glycyl-arginine chloromethyl ketone` (参照は glycine の N が 2 つのカルボニルに付く別物。
 // ペプチドの glutamyl を読めるようにして fail から wrong へ)
-const MAX_WRONG: usize = 210;
+const MAX_WRONG: usize = 209;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
 /// 同位体層だけが違うときは molrs の正準 SMILES で比べる。
@@ -32,6 +32,32 @@ fn same_isotopomer(a_smi: &str, a: &str, b_smi: &str, b: &str) -> bool {
     }
     let can = |s: &str| molrs::graph::build_molecule_graph(s).map(|g| molrs::canon::to_canonical_smiles(&g)).ok();
     can(a_smi).is_some() && can(a_smi) == can(b_smi)
+}
+
+/// PubChem の SMILES は擬似不斉の中心 (小文字の r/s) を記録しない (`(1R,3r,5S)-…octane` の 3 位)。
+/// 名前から小文字の記述子だけを除く。
+fn without_pseudo(name: &str) -> String {
+    let mut out = String::new();
+    let mut rest = name;
+    while let Some(open) = rest.find('(') {
+        let Some(len) = rest[open..].find(')') else { break };
+        let inner = &rest[open + 1..open + len];
+        let is = |t: &str, ends: &[char]| t.starts_with(|c: char| c.is_ascii_digit()) && t.ends_with(ends);
+        if !inner.is_empty() && inner.split(',').all(|t| is(t, &['r', 's', 'R', 'S', 'E', 'Z'])) {
+            let kept: Vec<&str> = inner.split(',').filter(|t| !is(t, &['r', 's'])).collect();
+            out.push_str(&rest[..open]);
+            rest = &rest[open + len + 1..];
+            if kept.is_empty() {
+                rest = rest.strip_prefix('-').unwrap_or(rest);
+            } else {
+                out.push_str(&format!("({})", kept.join(",")));
+            }
+        } else {
+            out.push_str(&rest[..=open]);
+            rest = &rest[open + 1..];
+        }
+    }
+    out + rest
 }
 
 fn no_stereo(i: &str) -> String {
@@ -54,10 +80,15 @@ fn pubchem_gate() {
             skipped += 1;
             continue;
         };
-        let got = name2struct::parse(name)
-            .ok()
-            .and_then(|r| r.to_smiles().ok())
-            .and_then(|s| molrs::inchi::inchi_of(&s).ok().map(|i| (s, i)));
+        let read = |name: &str| {
+            let s = name2struct::parse(name).ok()?.to_smiles().ok()?;
+            let i = molrs::inchi::inchi_of(&s).ok()?;
+            Some((s, i))
+        };
+        let got = read(name).map(|g| match without_pseudo(name) {
+            bare if g.1 != want && bare != name => read(&bare).filter(|b| b.1 == want).unwrap_or(g),
+            _ => g,
+        });
         let k = match got {
             Some((s, i)) if i == want || same_isotopomer(&s, &i, smiles, &want) => 0,
             Some((_, i)) if no_stereo(&i) == no_stereo(&want) => 1,
