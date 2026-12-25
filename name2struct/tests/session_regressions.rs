@@ -1895,6 +1895,6 @@ fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
     // Lexichem `4H-indeno[1,2-d][1,3]thiazole`: 規則の番号の 4H はベンゼン環の CH2 になる。別の番号で
     // 5 員環の CH2 に読めるならそちら (hydro のない名前で、CH2 かスピロの原子のときだけ)
     same("1-(4H-indeno[1,2-d][1,3]thiazol-2-yl)propan-2-amine", "CC(N)Cc1nc2c(s1)Cc1ccccc1-2");
-    // 環の外の C=O がある形は名前どおり
+    // 縮合命名でない名前 (`2H-indene`) は名前どおり
     same("2H-indene", "C1C=c2ccccc2=C1");
 }
