@@ -971,8 +971,10 @@ fn radicals_and_charged_metals() {
     // ほかに読み方があればラジカルにしない
     same("methylphosphonic acid", "CP(=O)(O)O");
     same("phenylboronic acid", "OB(O)c1ccccc1");
-    // 位置のない環の ylidene、位置のない 2 価の基、電荷の書かれていない配位子は読まない
-    for n in ["9,9'-bifluorenylidene", "sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
+    // 環集合の ylidene は二重結合でつないだもの (ラジカルではない)
+    same("9,9'-bifluorenylidene", "c1ccc2c(c1)-c1ccccc1C2=C1c2ccccc2-c2ccccc21");
+    // 位置のない 2 価の基、電荷の書かれていない配位子は読まない
+    for n in ["sulfonyl", "methylidenezirconium(2+);cyclopenta-1,3-diene;9H-fluoren-9-ide;dichloride"] {
         assert!(name2struct::parse(n).is_err(), "{n}");
     }
 }
@@ -1756,4 +1758,320 @@ fn cas_ratio_oxoacid_esters() {
     same("Silanol, trimethyl-, carbonate (2:1)", "C[Si](C)(C)OC(=O)O[Si](C)(C)C");
     same("Phenol, 4-amino-2-methyl-, sulfate (2:1)", "Cc1cc(N)ccc1O.Cc1cc(N)ccc1O.OS(=O)(=O)O");
     same("Glycine, N-(4-chloro-m-tolyl)-, ethyl ester (7CI,8CI)", "CCOC(=O)CNc1ccc(Cl)c(C)c1");
+}
+
+#[test]
+fn ylidene_ring_assemblies_lambda_inner_rings_and_salt_oxides() {
+    // `bi(...ylidene)` は成分を二重結合でつなぐ環集合
+    same("1,1'-bi(cyclohexylidene)", "C1CCC(CC1)=C1CCCCC1");
+    same("[2,2'-Bi(1,3-dithiolylidene)]-4,4',5,5'-tetracarbaldehyde", "O=CC1=C(C=O)SC(S1)=C1SC(C=O)=C(C=O)S1");
+    same("[3,3'-biindolinylidene]-2,2'-dione", "O=C1Nc2ccccc2C1=C1C(=O)Nc2ccccc21");
+    // 括弧の中の λ のロカントは内側の環の基のもの
+    same("3-(5,5-Dioxo-5H-5lambda6-dibenzothiophen-3-yloxy)-1-aza-bicyclo[2.2.2]octane", "O=S1(=O)c2ccccc2-c2ccc(OC3CN4CCC3CC4)cc21");
+    same("5,5-dioxo-5H-5lambda6-dibenzothiophen-3-ylmethanol", "OCc1ccc2-c3ccccc3S(=O)(=O)c2c1");
+    // 塩の後ろの oxide は陰イオンの化合物のもの
+    same("Lithium 2-thia-1-azabicyclo[2.1.1]hexane-4-carboxylate 2,2-dioxide", "[Li+].[O-]C(=O)C12CN(C1)S(=O)(=O)C2");
+    same("sodium thiophene-2-carboxylate 1,1-dioxide", "[Na+].[O-]C(=O)C1=CC=CS1(=O)=O");
+}
+
+#[test]
+fn alkali_metal_organyls_are_ionic() {
+    same("Potassium, butyl-", "[K+].[CH2-]CCC");
+    same("Methylpotassium", "[K+].[CH3-]");
+    // 母体の sodium は共有結合のまま (struct2name の読み戻し)、接頭語の sodio はイオン
+    same("phenylsodium", "[Na]c1ccccc1");
+    same("Trans-methyl 2'-Sodiosulfostilbene-4-carboxylate", "COC(=O)c1ccc(/C=C/c2ccccc2S(=O)(=O)[O-])cc1.[Na+]");
+    same("1lambda3-iodacyclohexa-1,3,5-trien-4-ylmethanol", "OCC1=CC=IC=C1");
+}
+
+#[test]
+fn nitrile_oxides_and_nested_prefix_after_element_locant() {
+    // 位置のない oxide はニトリルの N (第三級アミンがあればそちら)
+    same("pyridine-3-carbonitrile oxide", "[O-][N+]#Cc1cccnc1");
+    same("benzonitrile oxide", "[O-][N+]#Cc1ccccc1");
+    same("pyridine N-oxide", "[O-][n+]1ccccc1");
+    // PubChem の `N-phenylmethoxycarbonylanilino`: 数字のロカントの並ぶ中のロカントのない接頭語は前の接頭語の入れ子
+    same("3-(5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino)propanoic acid", "COc1ccc(Cl)cc1N(CCC(=O)O)C(=O)OCc1ccccc1");
+    same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
+}
+
+#[test]
+fn hydrogen_left_after_added_hydrogen_goes_to_lowest_locant() {
+    // `2(1H)-one` だけでは二重結合を置けない: 残りの水素は最小のロカント (N3)。OPSIN と同じ
+    same("imidazo[4,5-d]pyridazin-2(1H)-one", "O=C1Nc2cnncc2N1");
+    same("pyrrolo[3,4-b]pyridin-7(1H)-one", "N1C2=C(C=CC1)C=NC2=O");
+}
+
+#[test]
+fn crowded_brackets_are_widened_alone() {
+    // 括弧の中の候補の上限で正しい読みが捨てられる深い入れ子: 括弧の中だけを広げて読み直す
+    same("2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]acetic acid", "OC(=O)CNC(=O)NCc1cccc(CSc2ncn[nH]2)c1");
+}
+
+#[test]
+fn amido_prefixes_with_n_and_acyl_locants() {
+    // PubChem: N はアミドの N、数字はアシルの位置
+    same("2-(N-methylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1cccs1");
+    same("2-(N,3-dimethylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1sccc1C");
+    same("2-(N,4-dimethylhexanamido)acetic acid", "OC(=O)CN(C)C(=O)CCC(C)CC");
+    same("4-(N-ethyl-1H-indole-3-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC)C(=O)c1c[nH]c2ccccc12");
+}
+
+#[test]
+fn hyphenated_complex_multiplier_on_simple_group() {
+    // PubChem (Lexichem) `tris-phenyl`, `pentakis-phenyl`: ロカントが倍数と揃っていれば単純な基にも付く
+    same("N,N,4-tris-phenylaniline", "c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccccc1");
+    same("2,3,4,5,6-pentakis-phenylphenol", "Oc1c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c1-c1ccccc1");
+}
+
+#[test]
+fn multiplied_ring_assemblies_with_cas_primes() {
+    // CAS: 2 つ目の写しの位置は ' を (写しの ' の数 + 1) 足して書く (biphenyl の 4' は 4''')
+    same("4',4'''-oxybis([1,1'-biphenyl]-4-amine)", "Nc1ccc(cc1)-c1ccc(Oc2ccc(cc2)-c2ccc(N)cc2)cc1");
+    same("4',4'''-(phenylazanediyl)bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))",
+        "OC(=O)c1cc(cc(c1)C(O)=O)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1cc(cc(c1)C(O)=O)C(O)=O");
+}
+
+#[test]
+fn large_ring_at_the_end_of_a_row() {
+    // 横列の中心は中央の環 (FR-5.1 b): 大きい環の幅でずれない。ビンカアルカロイドの CAS 名と OPSIN の番号
+    same("4-ethyl-1,4,5,6,7,8,9,10-octahydro-2H-3,7-methanoazacycloundecino[5,4-b]indole", "C(C)C1CCC2CCC=3NC=4C=CC=CC4C3CCN1C2");
+}
+
+#[test]
+fn fused_ring_bridges() {
+    // P-25.4: 複合の橋、`:` で区切ったロカントの組、橋頭と二重結合を分け合う橋
+    same("9,10-dihydro-9,10-(epoxymethano)anthracene", "C1=CC=CC=2C3C4=CC=CC=C4C(C12)OC3");
+    same("1,4,5,8-tetrahydro-1,4:5,8-dimethanonaphthalene", "C12C=CC(C=3C4C=CC(C13)C4)C2");
+    same("6,12-dihydro-7,11-(metheno)dibenzo[b,d][1,6]dioxacyclotridecine", "O1C2=C(C3=C(OCC4=CC=CC(C1)=C4)C=CC=C3)C=CC=C2");
+    // 橋の原子の番号は、高いロカントの橋頭の隣から
+    same("9-chloro-1,2,3,4-tetrahydro-1,4-(epoxymethano)naphthalene", "ClC1OC2CCC1c1ccccc12");
+}
+
+#[test]
+fn dmt_group_and_mojibake_primes() {
+    // bis(4-methoxyphenyl)phenylmethyl (DMT) は 1 つの炭素に 3 つのアリール (OPSIN と同じ)
+    same("bis(4-methoxyphenyl)phenylmethanol", "OC(c1ccccc1)(c1ccc(OC)cc1)c1ccc(OC)cc1");
+    // PubChem の文字化け `a(2)` は '
+    same("6-Hydrazinyl-3,4a(2)-bipyridine", "NNc1ccc(cn1)-c1ccncc1");
+}
+
+#[test]
+fn lexichem_fused_numbering_fallbacks() {
+    // PubChem (Lexichem) は規則と違う配向の番号を使う。規則の番号で読めないときだけ他の番号を試す
+    same("(6aS)-5-(4-bromobenzoyl)-6a,7,8,9-tetrahydropyrrolo[2,1-c][1,4]benzodiazepine-6,11-dione", "Brc1ccc(cc1)C(=O)N1c2ccccc2C(=O)N2CCC[C@H]2C1=O");
+    // 規則の番号では 1 が S (λ なしの S=O になる)
+    same("2-[(2S)-1-oxo-[1,3]thiazolo[3,2-a]benzimidazol-2-yl]acetic acid", "OC(=O)C[C@@H]1Sc2nc3ccccc3n2C1=O");
+    // hydro のある名前の 1-oxo は環の S のオキシドのまま
+    same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
+}
+
+#[test]
+fn bridges_in_spiro_components() {
+    // Mcl-1 阻害剤の CAS 名の形
+    same("3,3',4,4'-tetrahydro-1H,2'H-spiro[1,4-methanonaphthalene-2,1'-naphthalene]", "C1C2CC3(CCCc4ccccc43)C1c1ccccc12");
+}
+
+#[test]
+fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
+    // N の接頭語は数字のロカントの接頭語の連なり全体の外 (アシルの外)
+    same("2-(3-ethoxy-4-amino-N-methylbutanamido)acetic acid", "OC(=O)CN(C)C(=O)CC(OCC)CN");
+    // PubChem (Lexichem) のスルファンの「エステル」: 飽和環の S に基と接頭語 (λ4)
+    same("[1-(3,3-Dimethyl-2-oxobutyl)thiolan-1-yl] trifluoromethanesulfonate", "CC(C)(C)C(=O)CS1(CCCC1)OS(=O)(=O)C(F)(F)F");
+}
+
+#[test]
+fn hyphenated_carbamoylmethyl_amino_is_one_group() {
+    // 業者の `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形は CAS の N-アシル-N-メチル
+    same("3-(carbamoylmethyl-amino)pyrrolidine", "NC(=O)CNC1CCNC1");
+    same("3-(carbamoylmethylamino)pyrrolidine", "CN(C(N)=O)C1CCNC1");
+}
+
+#[test]
+fn lexichem_picene_double_6a_is_12b() {
+    // PubChem (Lexichem) の picene は 12b を 6a と書く: 2 つの 6a の前の方が 12b
+    same(
+        "methyl (4aS,6aR,6aS,6bR,8aR,10S,12aR,14bS)-10-acetyloxy-2,2,6a,6b,9,9,12a-heptamethyl-1,3,4,6a,7,8,8a,10,11,12,13,14b-dodecahydropicene-4a-carboxylate",
+        "CC(=O)O[C@H]1CC[C@]2([C@H](C1(C)C)CC[C@@]3([C@@H]2CC=C4[C@]3(C=C[C@@]5([C@H]4CC(CC5)(C)C)C(=O)OC)C)C)C",
+    );
+}
+
+#[test]
+fn multiparent_fused_names() {
+    // P-25.3.7.1: 間の成分 1 つに同じ基本成分が 2 つ以上
+    same("benzo[1,2-b:4,5-b']difuran", "c1cc2cc3occc3cc2o1");
+    same("4H-cyclopenta[2,1-b:3,4-b']dithiophene", "C1c2ccsc2c2sccc12");
+    same("benzo[1,2-b:3,4-b':5,6-b'']trithiophene", "c1cc2c(s1)c1ccsc1c1ccsc21");
+    same("benzo[1,2:4,5]di[7]annulene", "C1=CC2=CC3=CC=CC=CC3=CC2=CC=C1");
+    same("4H-cyclopenta-[2,1-b:3,4-b']dithiophene", "C1c2ccsc2c2sccc12");
+    for n in ["bis([1,3]thiazole)", "bis[1,3]thiazole", "bis(1,3)thiazole", "bisthiazole"] {
+        same(&format!("benzo[1,2-d:5,4-d']{n}"), "c1nc2cc3ncsc3cc2s1");
+    }
+    // プライムは文字ごと
+    same("anthra[2,1,9-def:6,5,10-d'e'f']diisoquinoline-1,3,8,10(2H,9H)-tetrone", "O=C1NC(=O)c2ccc3c4ccc5C(=O)NC(=O)c6ccc(c7ccc1c2c37)c4c56");
+    // P-25.3.7.2: 2 番目の母体に付く成分は文字にプライム
+    same("dithieno[2,3-d:2',3'-d']benzo[1,2-b:4,5-b']dithiophene", "c1cc2sc3cc4c(cc3c2s1)sc1ccsc14");
+}
+
+#[test]
+fn benzoselenophene_and_acenaphtho_components() {
+    same("[1]benzoselenopheno[3,2-b][1]benzoselenophene", "c1ccc2c(c1)[se]c1c3ccccc3[se]c21");
+    same("acenaphtho[1,2-b]quinoxaline", "c1ccc2nc3c(nc2c1)-c1cccc2cccc3c12");
+}
+
+#[test]
+fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
+    // Lexichem `4H-indeno[1,2-d][1,3]thiazole`: 規則の番号の 4H はベンゼン環の CH2 になる。別の番号で
+    // 5 員環の CH2 に読めるならそちら (hydro のない名前で、CH2 かスピロの原子のときだけ)
+    same("1-(4H-indeno[1,2-d][1,3]thiazol-2-yl)propan-2-amine", "CC(N)Cc1nc2c(s1)Cc1ccccc1-2");
+    // 縮合命名でない名前 (`2H-indene`) は名前どおり
+    same("2H-indene", "C1C=c2ccccc2=C1");
+    // 別の番号でも飽和の原子が 5 員環に来ない `1H-dibenzo[b,f]oxecine` (struct2name) はベンゼン環の CH2 のまま
+    same("1H-dibenzo[b,f]oxecine", "O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2");
+}
+
+#[test]
+fn lexichem_hydro_on_ring_sulfur_uses_other_numbering() {
+    // Lexichem `1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: 規則の番号では 1 が S。別の番号付けで読む
+    same("6-Nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "C1CSC2=NC3=C(N21)C=CC(=C3)[N+](=O)[O-]");
+    same("(1S)-1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "CCS(=O)(=O)C[C@@H]1CSC2=NC3=CC=CC=C3N12");
+    // 縮合命名でない名前の O を数える hydro は名前どおり
+    same("2,3,4,5-tetrahydro-1H-2-benzoxepine", "C1OCCCc2ccccc21");
+}
+
+#[test]
+fn chalcogen_hypohalite_esters() {
+    // PubChem `R thiohypofluorite` = R-S-F、`selenohypobromite` = R-Se-Br
+    same("(2,2,6,6-Tetramethylpiperidin-1-yl) thiohypofluorite", "CC1(CCCC(N1SF)(C)C)C");
+    same("methyl selenohypobromite", "C[Se]Br");
+    same("phenyl tellurohypochlorite", "Cl[Te]c1ccccc1");
+}
+
+#[test]
+fn lipid_maps_cardiolipins() {
+    // `1'-[...-sn-glycero-3-phospho],3'-[...-sn-glycero-3-phospho]-sn-glycerol` (`-rac-glycerol`)
+    same(
+        "1'-[1,2-dipentadecanoyl-sn-glycero-3-phospho],3'-[1-pentadecanoyl,2-(9Z-hexadecenoyl)-sn-glycero-3-phospho]-rac-glycerol",
+        r"CCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCC(COP(=O)(O)OC[C@@H](COC(=O)CCCCCCCCCCCCCC)OC(=O)CCCCCCC/C=C\CCCCCC)O)OC(=O)CCCCCCCCCCCCCC",
+    );
+    same(
+        "1'-[1-(9Z,12Z-octadecadienoyl)-2-(9Z-octadecenoyl)-sn-glycero-3-phospho],3'-[1-(5Z,8Z,11Z,14Z-eicosatetraenoyl)-2-hexadecanoyl-sn-glycero-3-phospho]-sn-glycerol",
+        r"CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC/C=C\C/C=C\C/C=C\C/C=C\CCCCC)COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCCCCCC/C=C\C/C=C\CCCCC)OC(=O)CCCCCCC/C=C\CCCCCCCC)O",
+    );
+}
+
+#[test]
+fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
+    // `1-O,3-O-dimethyl` (Lexichem): 番号付きの元素ロカントの後に語の倍数
+    same("2-O-benzyl 1-O,3-O-dimethyl propane-1,2,3-tricarboxylate", "COC(=O)CC(CC(=O)OC)C(=O)OCc1ccccc1");
+    same("1-O,2-O-ditert-butyl 4-O-methyl benzene-1,2,4-tricarboxylate", "COC(=O)c1ccc(C(=O)OC(C)(C)C)c(C(=O)OC(C)(C)C)c1");
+    // `octadeca-3,6,9,12,15-pentaenoxy` (括弧の中) = -pentaenyloxy
+    same("(octadeca-3,6,9,12,15-pentaenoxy)methanol", "OCOCCC=CCC=CCC=CCC=CCC=CCC");
+}
+
+#[test]
+fn n_substituted_amido_groups_keep_their_ring_and_chain_locants() {
+    // N のロカントが前にあっても、残りの番号は母体のもの
+    same("4-[(2S)-N,3-dimethyl-2-(N-methylacetamido)butanamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)[C@H](C(C)C)N(C)C(C)=O");
+    same("4-[1-methyl-N-(pyridin-2-yl)-1H-benzimidazole-5-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(c1ccccn1)C(=O)c1ccc2c(c1)ncn2C");
+    same("4-(N,1,2-trimethyl-1H-indole-5-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(=O)c1ccc2c(c1)cc(C)n2C");
+    same("4-[N-(1,4-dioxaspiro[4.5]decan-8-yl)benzo[b]thiophene-3-carboxamido]benzoic acid", "OC(=O)c1ccc(cc1)N(C1CCC2(CC1)OCCO2)C(=O)c1csc2ccccc12");
+    same("methyl 2-(N-methyl-6-((tetrahydrofuran-3-yl)oxy)nicotinamido)benzoate", "COC(=O)c1ccccc1N(C)C(=O)c1ccc(nc1)OC1CCOC1");
+}
+
+#[test]
+fn hyphenated_multipliers_and_benzylidyne() {
+    same("1,2,3,4,5,6,7-hepta-tert-butylnaphthalene", "CC(C)(C)c1c(C(C)(C)C)c(C(C)(C)C)c2c(C(C)(C)C)c(C(C)(C)C)c(C(C)(C)C)cc2c1C(C)(C)C");
+    same("benzyl(benzylidyne)phosphanium", "C(c1ccccc1)[P+]#Cc1ccccc1");
+}
+
+#[test]
+fn benzopyran_as_a_base_component() {
+    same("4H-furo[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2occc12");
+    same("4H-thieno[3,2-c][1]benzopyran-4-one", "O=c1oc2ccccc2c2sccc12");
+}
+
+#[test]
+fn stereo_skips_gem_dimethyl_and_mono_ester_words() {
+    // `(2R)` は butanamido の 2 (N-(propan-2-yl) の 2 は 2 つのメチルで立体中心にならない)
+    same("3-[(2R)-2-amino-N-(propan-2-yl)butanamido]propanoic acid", "CC[C@@H](N)C(=O)N(CCC(=O)O)C(C)C");
+    // 一酸のエステルの単純な基の語の前の記述子は酸のもの
+    same("(1R,2R)-ethyl 2-methylcyclopropanecarboxylate", "CCOC(=O)[C@@H]1C[C@H]1C");
+    same("(S)-sec-butyl acetate", "CC[C@H](C)OC(C)=O");
+}
+
+#[test]
+fn cas_inorganic_acid_esters_and_salts() {
+    // `Phosphoric acid, X ester`: 残る OH は hydrogen / dihydrogen
+    same("Phosphoric acid, diethyl 2,2,2-trichloroethyl ester", "CCOP(=O)(OCC)OCC(Cl)(Cl)Cl");
+    same("Phosphoric acid, monooctyl ester", "CCCCCCCCOP(=O)(O)O");
+    same("Phosphoric acid, didecyl ester", "CCCCCCCCCCOP(=O)(O)OCCCCCCCCCC");
+    same("Phosphonic acid, P-dodecyl-, diethyl ester", "CCCCCCCCCCCCP(=O)(OCC)OCC");
+    same("Sulfuric acid, monododecyl ester", "CCCCCCCCCCCCOS(=O)(=O)O");
+    // 電荷を書いた金属・3 価の aluminum の塩
+    same("Phosphoric acid, diphenyl ester, silver(1+) salt (1:1)", "[Ag+].[O-]P(=O)(Oc1ccccc1)Oc1ccccc1");
+    same("Sulfuric acid, aluminum salt (3:2)", "[Al+3].[Al+3].[O-]S([O-])(=O)=O.[O-]S([O-])(=O)=O.[O-]S([O-])(=O)=O");
+    // isodecyl = 8-methylnonyl (PubChem の参照と同じ)
+    same("isodecyl acrylate", "CC(C)CCCCCCCOC(=O)C=C");
+}
+
+#[test]
+fn cas_trivial_parents_comma_salts_and_trailing_endo() {
+    same("Barbituric acid, 5-ethyl-5-(1-methylbutyl)-", "CCCC(C)C1(CC)C(=O)NC(=O)NC1=O");
+    same("Carbanilic acid, m-chloro-, isopropyl ester", "CC(C)OC(=O)Nc1cccc(Cl)c1");
+    same("Dimethylamine, hydrochloride", "CNC.Cl");
+    same("8-Azabicyclo(3.2.1)octane-8-carboxylic acid, 3-hydroxy-, ethyl ester, endo-", "CCOC(=O)N1C2CCC1CC(O)C2");
+}
+
+#[test]
+fn cas_diacid_monoamides_are_amic_acids() {
+    same("Glutaric acid, monoamide, N-(2-methoxyphenyl)-, ethyl ester", "CCOC(=O)CCCC(=O)Nc1ccccc1OC");
+    same("Carbonic acid, monoamide, N-(5-chloro-2-methoxyphenyl)-, neopentyl ester", "CC(C)(C)COC(=O)Nc1cc(Cl)ccc1OC");
+    same("Fumaric acid, monoamide, N-(4-chlorophenyl)-, heptyl ester", "CCCCCCCOC(=O)/C=C/C(=O)Nc1ccc(Cl)cc1");
+    same("Terephthalic acid, monoamide, N-phenyl-, methyl ester", "COC(=O)c1ccc(C(=O)Nc2ccccc2)cc1");
+    same("Oxalic acid, monoamide, n-propyl, undecyl ester", "CCCCCCCCCCCOC(=O)C(=O)NCCC");
+    same("N-phenylmaleamic acid", "OC(=O)/C=C\\C(=O)Nc1ccccc1");
+}
+
+#[test]
+fn cas_comma_without_space_tropolone_carbanilide_isethionate() {
+    same("Indole, 1-(bis(3-(dimethylamino)propyl)amino)-5-chloro-3-phenyl-,dihydrochloride", "CN(C)CCCN(CCCN(C)C)n1cc(-c2ccccc2)c2cc(Cl)ccc21.Cl.Cl");
+    same("Pyridine, 2-styryl-, (E)", "C(=C/c1ccccn1)\\c1ccccc1");
+    same("3-Bromotropolone", "OC1=C(Br)C=CC=CC1=O");
+    same("Carbanilide, 4,4'-dimethyl-", "Cc1ccc(NC(=O)Nc2ccc(C)cc2)cc1");
+    same("Carbanilide, 2-hydroxy-5-nitrothio-", "Oc1ccc([N+](=O)[O-])cc1NC(=S)Nc1ccccc1");
+    same("sodium isethionate", "OCCS(=O)(=O)[O-].[Na+]");
+}
+
+#[test]
+fn deuterium_after_yl_suffix_and_unlocanted_d() {
+    same("3-(3-(Methyl-d3)piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9)pyridine", "[2H]C1([2H])N(c2cccnc2)C([2H])([2H])C([2H])(C([2H])([2H])[2H])C([2H])([2H])C1([2H])[2H]");
+    same("5-(1H-imidazol-1-yl-d3)pyridine", "[2H]c1nc([2H])c([2H])n1-c1cccnc1");
+    same("1-methyl-1H-pyrrole-d4", "[2H]c1c([2H])c([2H])n(C)c1[2H]");
+    same("chlorobenzene-d5", "[2H]c1c([2H])c([2H])c(Cl)c([2H])c1[2H]");
+    same("Piperidine-d10", "[2H]C1([2H])NC([2H])([2H])C([2H])([2H])C([2H])([2H])C1([2H])[2H]");
+    same("Indole-d7", "[2H]c1c([2H])c([2H])c2c(c1[2H])c([2H])c([2H])n2[2H]");
+}
+
+#[test]
+fn cas_deuterium_between_stem_and_suffix_fused_and_bare_d() {
+    same("4-Fluoro-2-methylbenzen-3,5,6-d3-amine", "[2H]c1c([2H])c(N)c(C)c([2H])c1F");
+    same("2-Bromo-4-methylphen-3,5,6-d3-ol", "[2H]c1c([2H])c(C)c([2H])c(Br)c1O");
+    same("7-Bromothiazolo[5,4-c]pyridine-2,4,6-d3", "[2H]c1nc2c(Br)c([2H])nc([2H])c2s1");
+    same("[1,2,4]Triazolo[1,5-a]pyridin-d4-7-amine", "[2H]c1nc2c([2H])c(N)c([2H])c([2H])n2n1");
+    same("7-Bromo-1,6-naphthyridine-2,3,4,5,8-d5", "[2H]c1nc2c([2H])c(Br)nc([2H])c2c([2H])c1[2H]");
+    same("7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6", "[2H]C1([2H])NC([2H])([2H])c2cc(Br)ccc2C1([2H])[2H]");
+    same("1,2-dimethyl-1H-imidazole-4-d", "[2H]c1cn(C)c(C)n1");
+    same("Hexanal-d", "[2H]C(=O)CCCCC");
+    same("alpha-d-glucose", "OC[C@H]1O[C@H](O)[C@H](O)[C@@H](O)[C@@H]1O");
+}
+
+#[test]
+fn multiplied_cation_suffixes_and_ring_oxides() {
+    same("N1,N1,N1,N3,N3,N3-hexamethylpropane-1,3-bis(aminium)", "C[N+](C)(C)CCC[N+](C)(C)C");
+    same("1lambda6-thiolane-1,1-dione", "O=S1(=O)CCCC1");
+    same("triphenyl-lambda5-phosphanone", "O=P(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("N,N-dimethylmethanamine N-oxide", "C[N+](C)(C)[O-]");
+    same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
+    same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }

@@ -387,6 +387,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["arsino"], "[AsH2]", Some("As"), sets::OLD, Spelling),
     g(&["arsono"], "[As](=O)(O)O", None, ALL, Plain),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
+    // `9-dithiocarboxycarbazole` (CAS): -C(=S)SH
+    g(&["dithiocarboxy"], "C(=S)S", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     g(&["carbamoyl"], "C(=O)N", Some("- - N"), ALL, Plain),
     g(&["carbamimidoyl"], "C(=N)N", Some("- N' N"), sets::MODERN, Spelling),
@@ -426,6 +428,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["benzyl"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     // `salicyl alcohol` = 2-hydroxybenzyl alcohol
     g(&["salicyl"], "Cc1c(O)cccc1", Some("alpha 1 2 - 3 4 5 6"), sets::OLD, Retained),
+    gn(&["benzylidyne"], "Cc1ccccc1", &[(0, 3)]),
     g2(&["benzylidene", "benzyliden"], "Cc1ccccc1", Some("alpha 1 2 3 4 5 6"), ALL, Plain),
     g(&["phenethyl"], "CCc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::OLD, Retained),
     g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'"), sets::TRADITIONAL, Retained),
@@ -464,6 +467,12 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["isopentyl"], "CCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["neopentyl"], "CC(C)(C)C", None, sets::TRADITIONAL, Retained),
     g(&["isooctyl"], "CCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    // CAS/業者の `isoheptyl`...`isotridecyl` = (n-1)-methyl の鎖 (isodecyl = 8-methylnonyl)
+    g(&["isoheptyl"], "CCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isononyl"], "CCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isodecyl"], "CCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isoundecyl"], "CCCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isotridecyl"], "CCCCCCCCCCC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["amyl"], "CCCCC", Some("1 2 3 4 5"), sets::TRADITIONAL, Retained),
     g(&["mesityl"], "c1c(C)cc(C)cc1C", None, sets::TRADITIONAL, Retained),
     g(&["prenyl"], "CC=C(C)C", None, sets::TRADITIONAL, Retained),

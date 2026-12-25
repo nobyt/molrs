@@ -100,6 +100,11 @@ const BARE_ONLY_ELEMENTS: &[&str] = &[
     "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
 ];
 
+thread_local! {
+    /// hydro のロカントが二重結合を持てない環の O/S に当たった (Lexichem の別の番号付けの印)
+    pub static HYDRO_ON_DIVALENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 構文解析の候補から、構造として成り立つ最初の解釈を組み立てる。
 pub fn build(parsed: &ParsedName) -> R<Built> {
     SUBST_STEPS.with(|c| c.set(0));
@@ -628,7 +633,13 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
     // (`phenylzinc bromide`: 結合が 1 つの Zn も。PubChem は R− と [Zn+]Br。`diethylzinc` は共有結合のまま)
-    let ionic = f.atoms.iter().enumerate().any(|(i, a)| (matches!(a.elem.as_str(), "Li" | "Mg") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0 && !f.neighbors(i).is_empty());
+    let ionic = f.atoms.iter().enumerate().any(|(i, a)| {
+        // (`2'-sodiosulfo`: 接頭語の中のアルカリ金属も)
+        // (母体の `(2-hydroxyethyl)sodium` は共有結合のまま: struct2name の名前の読み戻し)
+        ((matches!(a.elem.as_str(), "Li" | "Mg" | "K" | "Rb" | "Cs" | "Ca" | "Sr" | "Ba") || a.elem == "Zn" && f.neighbors(i).len() == 1) && a.scope == 0
+            || a.elem == "Na" && a.scope != 0)
+            && !f.neighbors(i).is_empty()
+    });
     for &a in &f.implied_h {
         let lab = if f.atoms[a].label.is_empty() { "?".to_string() } else { f.atoms[a].label.clone() };
         ctx.feature(
@@ -650,10 +661,10 @@ fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
     Ok(comp)
 }
 
-/// Li・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
+/// アルカリ金属・Mg と炭素・ハロゲンの結合を切ってイオンにする (`[Li+].[CH2-]CCC`, `[Mg+2].[CH3-].[Br-]`)。
 fn ionize_organometal(c: &mut Component) {
     let deg = |i: usize| c.bonds.iter().filter(|b| b.a == i || b.b == i).count();
-    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Mg") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
+    let metals: Vec<usize> = (0..c.atoms.len()).filter(|&i| (matches!(c.atoms[i].element.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba") || c.atoms[i].element == "Zn" && deg(i) == 1) && c.atoms[i].charge == 0).collect();
     let mut keep = Vec::new();
     for b in std::mem::take(&mut c.bonds) {
         let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
@@ -780,6 +791,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     }
     // pyridine 1-oxide, triethylphosphane oxide
     if let Some(WordAst::Class { word: ClassWord::Oxide, mult, locants, .. }) = words.last().copied() {
+        // `lithium X-carboxylate 2,2-dioxide`: 前の金属の陽イオンの語は別に組み立てる (oxide は後ろの化合物のもの)
+        let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
+        if lead > 0 && words.len() >= lead + 2 {
+            let cat = build_part(&words[..lead], ctx)?;
+            let mut rest = build_part(&words[lead..], ctx)?;
+            let mut all = cat;
+            all.append(&mut rest);
+            return Ok(all);
+        }
         if words.len() >= 2 {
             ctx.pending_oxides = Some((*mult, locants.clone()));
             let r = build_part(&words[..words.len() - 1], ctx);
@@ -1630,8 +1650,14 @@ fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
             let oh = f.neighbors(i).into_iter().any(|o| f.atoms[o].elem == "O" && f.neighbors(o).len() == 1);
             a.elem == "N" && a.charge == 0 && !a.mancude && (f.neighbors(i).len() == 3 || oh && f.neighbors(i).len() == 2) && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
         };
+        // `pyridine-3-carbonitrile oxide`: ニトリルの N を環の N より先に (ニトリルオキシド。PubChem・OPSIN)。
+        // 第三級アミンはそれより先
+        let nitrile = |i: usize| f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.atoms[i].label.is_empty() && f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 3);
+        // (`...propan-1-imine oxide` の鎖の N もニトリルより先。ニトリルが先なのは環の N に対してだけ)
         let mut order: Vec<usize> = default_order(f).into_iter().filter(|&i| tertiary(i)).collect();
-        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && !f.atoms[i].mancude));
+        order.extend((0..f.atoms.len()).filter(|&i| nitrile(i) && !tertiary(i)));
+        order.extend(default_order(f).into_iter().filter(|&i| !tertiary(i) && !nitrile(i) && f.atoms[i].mancude));
         for i in order {
             if targets.len() == mult as usize {
                 break;
@@ -2488,7 +2514,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             f
         }
-        ParentKind::Assembly { comp, links } => {
+        ParentKind::Assembly { comp, links, double } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
             let mut map = f.merge_flat(&c, "'", None);
@@ -2514,7 +2540,17 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     None => return Err(BuildError::Locant(format!("assembly locant {}", l2.text))),
                 };
                 let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
-                f.add_bond(a, map[b0], 1);
+                if *double {
+                    // 環の二重結合の分の H を外し、二重結合でつなぐ (mancude の環では sp2 の位置になる)
+                    for x in [a, map[b0]] {
+                        f.atoms[x].mancude = false;
+                        f.atoms[x].sat = true;
+                        f.atoms[x].hcand = false;
+                    }
+                    f.add_bond(a, map[b0], 2);
+                } else {
+                    f.add_bond(a, map[b0], 1);
+                }
             }
             f
         }
@@ -2861,6 +2897,17 @@ fn comp_frag(c: &FusionComp) -> R<Frag> {
     Ok(f)
 }
 
+/// 部分水素化した縮合環の 8 員環以上の部分に、隣り合う不飽和の炭素の組がただ 1 つ残っているとき、その片方。
+fn lone_macro_ene(f: &Frag) -> Option<usize> {
+    let free = |i: usize| {
+        let a = &f.atoms[i];
+        a.mancude && !a.sat && a.elem == "C" && f.neighbors(i).iter().all(|&n| bond_ring_size(f, i, n).is_none_or(|k| k >= 8))
+    };
+    let left: Vec<usize> = (0..f.atoms.len()).filter(|&i| free(i)).collect();
+    let [a, b] = left[..] else { return None };
+    f.neighbors(a).contains(&b).then_some(a)
+}
+
 fn relabel_fused(f: &mut Frag) -> R<()> {
     let labels = fusion::number_fused(f)?;
     for (i, l) in labels.into_iter().enumerate() {
@@ -2904,7 +2951,11 @@ fn benzo_hw(size: u32, reps: &[Replacement]) -> R<Frag> {
         if !ok {
             continue;
         }
-        let fin = fusion::number_fused(&g)?;
+        // (別の番号付けを試すのは外側の縮合系だけ。benzo 複素環の番号は規則どおり)
+        let alt = fusion::ALT_NUMBERING.with(|c| c.replace(0));
+        let fin = fusion::number_fused(&g);
+        fusion::ALT_NUMBERING.with(|c| c.set(alt));
+        let fin = fin?;
         let consistent = want.iter().all(|(l, el)| {
             (0..g.atoms.len()).any(|i| fin[i] == *l && g.atoms[i].elem == *el)
         });
@@ -2949,32 +3000,84 @@ fn steroid_numbering(f: &mut Frag, prefixes: &[FusionPrefix], base: &FusionComp)
     }
 }
 
+/// 縮合位置として書かれたロカントの間で省かれた縮合炭素を補う (P-25.3.8.4: `naphtho[1,8-bc]furan` の 8a)。
+/// `lettered` は文字付きのロカントをもつ炭素か。補えないところは元のまま返す。
+fn fill_fusion_carbons(f: &Frag, path: Vec<usize>, lettered: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for &t in &path {
+        if let Some(&s) = out.last() {
+            if f.bond_index(s, t).is_none() {
+                let mut ways = vec![vec![s]];
+                let mut found = None;
+                while found.is_none() && !ways.is_empty() && ways[0].len() < 6 {
+                    let mut next = Vec::new();
+                    for w in ways {
+                        let l = *w.last().unwrap();
+                        if w.len() > 1 && f.bond_index(l, t).is_some() {
+                            found = Some(w);
+                            break;
+                        }
+                        for y in f.neighbors(l) {
+                            if lettered(y) && !w.contains(&y) && !path.contains(&y) && !out.contains(&y) {
+                                let mut w2 = w.clone();
+                                w2.push(y);
+                                next.push(w2);
+                            }
+                        }
+                    }
+                    ways = next;
+                }
+                if let Some(w) = found {
+                    out.extend(&w[1..]);
+                }
+            }
+        }
+        out.push(t);
+    }
+    out
+}
+
 fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
     // PubChem の `benzo[b][1,4]benzodiazepine` (6-7-6) は FR-5 と違う番号付け (5,6 が 2 原子の橋、11 が 1 原子の橋)
     let pubchem_676 = matches!(base, FusionComp::BenzoHw { .. })
         && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"));
     let mut f = comp_frag(base)?;
     let pb = fusion::peripheral_bonds(&f);
+    // 多重母体の 2 つ目からの基本成分の周囲の結合
+    let mut more_pb: Vec<Vec<(usize, usize)>> = Vec::new();
     // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の
     // ロカント (その成分自身の番号) に付く
-    let mut next_labels: Option<std::collections::HashMap<String, usize>> = None;
+    // 後ろから順に (次数, ロカント→原子)。同じ成分に高次の成分が 2 つ付くとき (`furo[..]benzo[..]oxepino[..]`) は
+    // プライムの数で相手を選ぶ
+    let mut done: Vec<(usize, std::collections::HashMap<String, usize>)> = Vec::new();
     for pre in prefixes.iter().rev() {
         let mut my_labels: std::collections::HashMap<String, usize> = Default::default();
+        let my_level = pre.links.iter().filter(|l| !l.parent_locants.is_empty()).map(|l| l.parent_level + 1).max().unwrap_or(0);
         for link in &pre.links {
             let att = comp_frag(&pre.comp)?;
             // 基本成分の側: 文字の並びの結合をつないだ原子列 (高次なら次の成分のロカント)
             let mut base_atoms: Vec<usize> = Vec::new();
             if !link.parent_locants.is_empty() {
-                let labels = next_labels.as_ref().ok_or_else(|| BuildError::Locant("higher-order fusion without a parent component".into()))?;
+                let labels = done
+                    .iter()
+                    .rev()
+                    .find(|d| d.0 == link.parent_level)
+                    .or(done.last())
+                    .map(|d| &d.1)
+                    .ok_or_else(|| BuildError::Locant("higher-order fusion without a parent component".into()))?;
                 for l in &link.parent_locants {
                     base_atoms.push(*labels.get(l).ok_or_else(|| BuildError::Locant(format!("no fusion position {l}")))?);
                 }
+                let fc: std::collections::HashSet<usize> =
+                    labels.iter().filter(|(l, _)| l.ends_with(|c: char| c.is_ascii_lowercase())).map(|(_, &a)| a).collect();
+                base_atoms = fill_fusion_carbons(&f, base_atoms, &|a| fc.contains(&a) && f.atoms[a].elem == "C");
                 for w in base_atoms.windows(2) {
                     if f.bond_index(w[0], w[1]).is_none() {
                         return Err(BuildError::Locant("fusion locants not bonded".into()));
                     }
                 }
             }
+            let pb = if link.parent_level > 0 { more_pb.get(link.parent_level - 1).unwrap_or(&pb) } else { &pb };
             for &l in &link.letters {
                 let k = if l == '*' {
                     pb.iter().position(|&(x, y)| f.atoms[x].elem == "C" && f.atoms[y].elem == "C").unwrap_or(0)
@@ -3002,6 +3105,9 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| BuildError::Locant("fusion prefix locants".into()))?
             };
+            let att_atoms = fill_fusion_carbons(&att, att_atoms, &|a| {
+                att.atoms[a].elem == "C" && att.atoms[a].label.ends_with(|c: char| c.is_ascii_lowercase())
+            });
             if att_atoms.len() != base_atoms.len() {
                 return Err(BuildError::Locant("fusion locant count".into()));
             }
@@ -3027,7 +3133,34 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                 }
             }
         }
-        next_labels = Some(my_labels);
+        // 多重母体: 2 つ目からの基本成分を、この成分の側に付ける
+        for link in &pre.parents {
+            let more = comp_frag(base)?;
+            let mut theirs: Vec<usize> = Vec::new();
+            for &l in &link.letters {
+                let &(x, y) = pb.get((l as u8 - b'a') as usize).ok_or_else(|| BuildError::Locant(format!("no peripheral bond {l}")))?;
+                if theirs.is_empty() {
+                    theirs.push(x);
+                } else if theirs.last() != Some(&x) {
+                    return Err(BuildError::Locant("fusion letters not contiguous".into()));
+                }
+                theirs.push(y);
+            }
+            let mine = link
+                .locants
+                .iter()
+                .map(|l| my_labels.get(l).copied())
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| BuildError::Locant("fusion prefix locants".into()))?;
+            let fc: std::collections::HashSet<usize> = my_labels.iter().filter(|(l, _)| l.ends_with(|c: char| c.is_ascii_lowercase())).map(|(_, &a)| a).collect();
+            let mine = fill_fusion_carbons(&f, mine, &|a| fc.contains(&a) && f.atoms[a].elem == "C");
+            if mine.len() != theirs.len() || mine.windows(2).any(|w| f.bond_index(w[0], w[1]).is_none()) {
+                return Err(BuildError::Locant("fusion locants not bonded".into()));
+            }
+            let map = fusion::fuse_into(&mut f, &more, &mine, &theirs)?;
+            more_pb.push(pb.iter().map(|&(x, y)| (map[x], map[y])).collect());
+        }
+        done.push((my_level, my_labels));
     }
     fusion::ANY_ROW.with(|c| c.set(matches!(base, FusionComp::BenzoHw { size, .. } if *size >= 8)));
     let r = relabel_fused(&mut f);
@@ -3552,15 +3685,44 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         if mono_hit {
             pos.extend(maps.iter().map(|m| m[mono[0]]));
         }
+        // 見つからないロカントの誤りは、下の読み替えを試してから返す
+        let mut missing: Option<BuildError> = None;
         for (k, l) in unit_locants.iter().enumerate().filter(|_| !mono_hit) {
             match atom_at(&u, l) {
                 Ok(a) if unprimed && k > 0 && maps[0].get(a).is_some_and(|&a0| atom_at(&f, l).ok() == Some(a0)) => pos.push(maps[k][a]),
-                _ => pos.push(atom_at(&f, l)?),
+                _ => match atom_at(&f, l) {
+                    Ok(a) => pos.push(a),
+                    Err(e) => {
+                        missing.get_or_insert(e);
+                        pos.push(usize::MAX);
+                    }
+                },
             }
         }
         // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')
         // に読むと 1 つ目の写しに両方付いて 2 つ目が離れる。写しごとに 1 つなら k 番目は k 番目の写しの (プライムを除いた) 位置
         let covered = |pos: &[usize]| maps.iter().all(|m| pos.iter().any(|p| m.contains(p)));
+        // `4',4'''-oxybis([1,1'-biphenyl]-4-amine)` (CAS): 2 つ目の写しは、写しの番号の ' の数 + 1 だけ ' を足して書く
+        // (biphenyl の 4' は 4''')
+        if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
+            let step = u.atoms.iter().map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
+            let alt: Option<Vec<usize>> = unit_locants
+                .iter()
+                .enumerate()
+                .map(|(k, l)| {
+                    let n = l.text.chars().rev().take_while(|&c| c == '\'').count();
+                    let strip = k * step;
+                    if step < 2 || n < strip {
+                        return None;
+                    }
+                    let base = Locant { text: l.text[..l.text.len() - strip].to_string(), ..l.clone() };
+                    atom_at(&u, &base).ok().map(|a| maps[k][a])
+                })
+                .collect();
+            if let Some(alt) = alt.filter(|a| covered(a)) {
+                pos = alt;
+            }
+        }
         if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
             let alt: Option<Vec<usize>> = unit_locants
                 .iter()
@@ -3573,6 +3735,9 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
             if let Some(alt) = alt {
                 pos = alt;
             }
+        }
+        if let Some(e) = missing.filter(|_| pos.contains(&usize::MAX)) {
+            return Err(e);
         }
     }
     let off = f.absorb(&lk);
@@ -3653,6 +3818,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && ps[c - 1].locants.is_empty()
             && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
             && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end == ps[c - 1].span.end)
+        {
+            continue;
+        }
+        // `bis(4-methoxyphenyl)phenylmethyl` (DMT) は bis(4-methoxyphenyl)(phenyl)methyl (OPSIN と同じ): ロカントのない
+        // bis(...) は、位置の決まらない環の基には入れ子にしない
+        if ps[c - 1].mult >= 2 && ps[c - 1].mult_form == MultForm::Complex && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty()
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
         {
             continue;
         }
@@ -3770,7 +3942,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 },
                 _ => false,
             };
-            if lacks {
+            // `5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino` (PubChem): ほかの接頭語に数字のロカントがあるのに
+            // ロカントのない接頭語は、母体の置換基ではなく前の接頭語の入れ子 (N-(phenylmethoxycarbonyl))
+            let numbered = ps.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit())));
+            if lacks && !(numbered && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && joined(c - 1)) {
                 continue;
             }
         }
@@ -3968,26 +4143,82 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
 /// [数字のロカントの接頭語, 元素のロカントの接頭語, 続けて書いた担い手] → [元素, 数字, 担い手] (span は並べ替えに合わせる)。
 fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
     let ps = &s.prefixes;
-    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
-    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+    let is_elem = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_uppercase());
+    let is_num = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_digit());
+    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_elem);
+    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_num);
+    let acyl_carrier = |p: &PrefixAst| {
+        is_carrier(p)
+            && matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
+                || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl") || n.ends_with("carbonyl"))))
+    };
+    // `N,4,4-trimethylhexanamido`, `N,3-dimethylthiophene-2-carboxamido` (PubChem): 元素と数字のロカントを
+    // 一つに書いた接頭語は、数字の分 (アシルに入れ子) と元素の分 (外) に分ける
+    for i in 0..ps.len().saturating_sub(1) {
+        let p = &ps[i];
+        let (ne, nn) = (p.locants.iter().filter(|l| is_elem(l)).count(), p.locants.iter().filter(|l| is_num(l)).count());
+        if ne == 0 || nn == 0 || ne + nn != p.locants.len() || p.mult as usize != p.locants.len() || !matches!(p.body, PrefixBody::Subst(_)) {
+            continue;
+        }
+        if !acyl_carrier(&ps[i + 1]) || p.span.end != ps[i + 1].span.start || p.span.end - p.span.start < 2 {
+            continue;
+        }
+        let form = |n: usize| if n == 1 { MultForm::None } else { p.mult_form };
+        let mid = p.span.start + 1;
+        let mut num = p.clone();
+        num.locants = p.locants.iter().filter(|l| is_num(l)).cloned().collect();
+        num.mult = nn as u32;
+        num.mult_form = form(nn);
+        let mut el = p.clone();
+        el.locants = p.locants.iter().filter(|l| is_elem(l)).cloned().collect();
+        el.mult = ne as u32;
+        el.mult_form = form(ne);
+        // 元素の分は、アシルに続けて書いた数字のロカントの接頭語の連なりの前へ (`6-(...)-N,4,4-trimethylhexanamido`)
+        let mut j = i;
+        while j > 0 && numeric(&ps[j - 1]) && matches!(ps[j - 1].body, PrefixBody::Subst(_)) && ps[j - 1].span.end + 1 >= ps[j].span.start {
+            j -= 1;
+        }
+        let floor = if j > 0 { ps[j - 1].span.end + 2 } else { 0 };
+        let mut s2 = s.clone();
+        if j == i {
+            el.span = p.span.start..mid;
+            num.span = mid..p.span.end;
+            s2.prefixes.splice(i..=i, [el, num]);
+        } else {
+            // 前後の接頭語とつながらない位置に置く
+            if ps[j].span.start < floor + 3 {
+                continue;
+            }
+            let at = ps[j].span.start - 3;
+            el.span = at..at + 1;
+            s2.prefixes[i] = num;
+            s2.prefixes.insert(j, el);
+        }
+        return Some(s2);
+    }
     for i in 1..ps.len().saturating_sub(1) {
-        let acyl = matches!(&ps[i + 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
-            || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl"))));
-        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl && is_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
             continue;
         }
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
             continue;
         }
+        // 数字のロカントの接頭語の連なり全体の前へ (`3-ethoxy-4-(...)-N-methylbutanamido`)
+        let mut j = i - 1;
+        while j > 0 && numeric(&ps[j - 1]) && matches!(ps[j - 1].body, PrefixBody::Subst(_)) && ps[j - 1].span.end + 1 >= ps[j].span.start {
+            j -= 1;
+        }
         let mut s2 = s.clone();
-        let (p, q, c) = (ps[i - 1].clone(), ps[i].clone(), ps[i + 1].span.start);
+        let (q, c) = (ps[i].clone(), ps[i + 1].span.start);
+        let delta = c - ps[i - 1].span.end;
         let mut q2 = q.clone();
-        q2.span = p.span.start..p.span.start + (q.span.end - q.span.start);
-        let mut p2 = p.clone();
-        let plen = p.span.end - p.span.start;
-        p2.span = c - plen..c;
-        s2.prefixes[i - 1] = q2;
-        s2.prefixes[i] = p2;
+        q2.span = ps[j].span.start..ps[j].span.start + (q.span.end - q.span.start);
+        for t in (j..i).rev() {
+            let mut p2 = ps[t].clone();
+            p2.span = ps[t].span.start + delta..ps[t].span.end + delta;
+            s2.prefixes[t + 1] = p2;
+        }
+        s2.prefixes[j] = q2;
         return Some(s2);
     }
     None
@@ -4326,7 +4557,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     }
                     // 橋の原子 (`1,2,4,7,7a,13-hexahydro-4,12-methano...` の 13): 橋はあとで飽和の原子として付ける
                     let max_label = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0);
-                    let has_bridge = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
+                    let has_bridge = s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
                     for l in &pre.locants {
                         if has_bridge && atom_at(&f, l).is_err() && l.text.parse::<u32>().is_ok_and(|k| k > max_label) {
                             continue;
@@ -4334,6 +4565,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         let a = atom_at(&f, l)?;
                         if !f.atoms[a].mancude || f.atoms[a].sat {
                             return Err(BuildError::Semantic(format!("hydro at {} not possible", l.text)));
+                        }
+                        // 二重結合を持てない環の O/S (`1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole` の規則の番号の S1):
+                        // Lexichem の番号付けでは 1 が C (lib.rs が別の番号付けで読み直す)。`2,3,4,5-tetrahydro-1H-2-benzoxepine`
+                        // のように O を数える書き方もあるので、誤りにはしない
+                        if matches!(f.atoms[a].elem.as_str(), "O" | "S" | "Se" | "Te") && f.atoms[a].charge == 0 && f.atoms[a].lambda.is_none() && !f.wants_double(a) {
+                            HYDRO_ON_DIVALENT.with(|c| c.set(true));
                         }
                         f.atoms[a].sat = true;
                     }
@@ -4383,9 +4620,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
             || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.name == "morphinan")
-            || matches!(s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
+            || matches!(&s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
-        let is_epoxy = |p: &PrefixAst| matches!(p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
+        let is_epoxy = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
         // (epoxy 以外の橋もあるときだけ。`2,3-epoxypropyl4-methoxyphenyl` を bridged benzene と読まない)
         // hydro で橋頭を飽和するとき (`3,4-epoxy-3,4-dihydro-2,2-dimethyl-2H-1-benzopyran`) も epoxy は分離できる
         let hydro = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro));
@@ -4395,11 +4632,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             return Err(BuildError::Semantic("bridge prefix must stand next to its parent".into()));
         }
     }
+    // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
+    let mut bridges: Vec<(usize, usize, &str)> = Vec::new();
     for pre in &s.prefixes {
-        let PrefixBody::Bridge(atoms0) = pre.body else { continue };
-        let subst_bridge = atoms0.starts_with('*');
-        let atoms = atoms0.trim_start_matches('*');
-        // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
+        let PrefixBody::Bridge(atoms) = &pre.body else { continue };
+        let subst_bridge = atoms.starts_with('*');
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
             let a = atom_at(&f, la)?;
@@ -4408,43 +4645,67 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if a == b && !(subst_bridge && f.free_valence(a) >= 2) {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }
-            for &h in &[a, b] {
-                if subst_bridge {
-                    if f.free_valence(h) < 1 {
-                        return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
-                    }
-                } else if f.atoms[h].mancude && !f.atoms[h].sat {
-                    // 橋頭は橋の結合の分だけ環の二重結合を持てなくなることがある: 足りなければ kekulize が水素を補う
-                    f.atoms[h].hcand = true;
-                    f.atoms[h].hpref = 0;
+            bridges.push((a, b, atoms));
+        }
+    }
+    // 番号は、高いロカントの橋頭に付く橋から、その橋頭の側の原子から付ける (P-25.4.4, P-25.4.5.2)
+    bridges.sort_by_cached_key(|&(a, b, _)| {
+        let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
+        k.sort();
+        k.reverse();
+        std::cmp::Reverse(k)
+    });
+    for (a, b, atoms) in bridges {
+        let subst_bridge = atoms.starts_with('*');
+        let shared = atoms.contains('~');
+        for &h in &[a, b] {
+            if subst_bridge {
+                if f.free_valence(h) < 1 {
+                    return Err(BuildError::Valence(format!("no free valence on {} for substituent", f.atoms[h].label)));
                 }
+            } else if f.atoms[h].mancude && !f.atoms[h].sat && !shared {
+                // 橋頭は橋の結合の分だけ環の二重結合を持てなくなることがある: 足りなければ kekulize が水素を補う
+                f.atoms[h].hcand = true;
+                f.atoms[h].hpref = 0;
             }
-            let mut next = f
-                .atoms
-                .iter()
-                .filter(|x| x.scope == 0)
-                .filter_map(|x| x.label.parse::<u32>().ok())
-                .max()
-                .unwrap_or(0)
-                + 1;
-            let mut prev = a;
-            let mut order = 1;
-            for c in atoms.chars() {
-                if c == '=' {
-                    order = 2;
-                    continue;
-                }
-                let mut at = BAtom::new(&c.to_string());
-                if !subst_bridge {
-                    at.label = next.to_string();
-                }
-                next += 1;
-                let i = f.add_atom(at);
-                f.add_bond(prev, i, order);
-                order = 1;
-                prev = i;
+        }
+        let next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        let mut prev = a;
+        let mut order = 1;
+        let mut added = Vec::new();
+        let mut it = atoms.trim_start_matches('*').chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '=' {
+                order = 2;
+                continue;
             }
-            f.add_bond(prev, b, 1);
+            let mut el = if c == '~' { String::new() } else { c.to_string() };
+            if c == '~' {
+                el.extend(it.next());
+            }
+            el.extend(it.next_if(|x| x.is_ascii_lowercase()));
+            let mut at = BAtom::new(&el);
+            at.mancude = c == '~';
+            let i = f.add_atom(at);
+            f.add_bond(prev, i, order);
+            order = 1;
+            prev = i;
+            added.push(i);
+        }
+        f.add_bond(prev, b, 1);
+        if shared {
+            let k = f.bonds.len();
+            for bond in &mut f.bonds[k - 2..] {
+                bond.mancude = bond.a == prev || bond.b == prev;
+            }
+        }
+        if !subst_bridge {
+            if label_key(&f.atoms[b].label) > label_key(&f.atoms[a].label) {
+                added.reverse();
+            }
+            for (k, &i) in added.iter().enumerate() {
+                f.atoms[i].label = (next + k as u32).to_string();
+            }
         }
     }
 
@@ -4617,13 +4878,16 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
+    // `piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9`: 接尾語の後の重水素とロカント付きの同位体は母体の原子のもの
+    let mut parent_iso: Vec<crate::ast::IsotopeSpec> = Vec::new();
     for sx in &suffixes {
         let before = f.atoms.len();
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
         // `propan(18O)amide`: 接尾語で加えた原子の同位体
         for (mass, el, count, locs) in &sx.isotope {
             if !locs.is_empty() || el == "H" {
-                return Err(BuildError::Semantic("isotope with locants on a suffix".into()));
+                parent_iso.push((*mass, el.clone(), *count, locs.clone()));
+                continue;
             }
             let mut cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
             // `benzene-1,4-(18O2)dicarboxylic acid`: 同じ接尾語が複数あれば、どの基にも同じ数ずつ
@@ -4646,9 +4910,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
     // PubChem `4-iodo-N,N-dimethyl(125I)aniline`: 母体に元素がなければ置換基を付けた後で付ける
     let mut deferred_isotopes: Vec<&[crate::ast::IsotopeSpec]> = Vec::new();
+    if !parent_iso.is_empty() {
+        deferred_isotopes.push(&parent_iso);
+    }
     for pre in &s.prefixes {
         if let PrefixBody::Isotope(specs) = &pre.body {
-            let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && el != "H" && f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize);
+            // `1-methyl-1H-pyrrole-d4`: 位置のない重水素は置換基を付けた後 (置換基の位置に付けない)
+            let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && (el == "H" || f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize));
             if missing {
                 deferred_isotopes.push(specs);
                 continue;
@@ -5064,11 +5332,21 @@ fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
         }
         if el == "H" {
             // 水素の同位体: 水素を持てる原子に明示の原子として付ける (重原子を先に、番号順)
+            // mancude 環の原子は二重結合の分を引いた数だけ (`1H-imidazol-1-yl-d3` の C2 は 1 つ)。
+            // 足りなければ指示水素の候補 (`imidazole-d4` の NH) にも
+            let open = |f: &Frag, a: usize, strict: bool| if strict { f.free_valence_strict(a) } else { f.free_valence(a) };
             for _ in 0..*count {
-                let at = default_order(f)
-                    .into_iter()
-                    .chain(0..f.atoms.len())
-                    .find(|&a| f.atoms[a].elem != "H" && f.free_valence(a) >= 1)
+                // 炭素の水素が先 (`piperidine-d10` の NH は残す)
+                // (母体の原子が置換基の原子より先: `Silanetriol-d3, phenyl-` は OD)
+                let parent = default_order(f);
+                let mut order: Vec<usize> = parent.iter().copied().chain(0..f.atoms.len()).collect();
+                order.sort_by_key(|&a| (!parent.contains(&a), f.atoms[a].elem != "C"));
+                let at = order
+                    .iter()
+                    .copied()
+                    .find(|&a| f.atoms[a].elem != "H" && open(f, a, true) >= 1)
+                    .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "H" && f.atoms[a].elem != "C" && open(f, a, false) >= 1))
+                    .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "H" && open(f, a, false) >= 1))
                     .ok_or_else(|| BuildError::Valence("no hydrogen for isotope".into()))?;
                 let mut h = BAtom::new("H");
                 h.isotope = Some(*mass);
@@ -5367,6 +5645,11 @@ fn apply_suffix(
             } else {
                 f.implied_h.push(a);
             }
+        }
+        // PubChem (Lexichem) の `[1-(2-oxooctyl)thiolan-1-yl] trifluoromethanesulfonate`: 飽和環の S に基と接頭語が
+        // 付く (λ4 のスルファン。参照構造もそう)
+        if f.free_valence(a) < need && matches!(f.atoms[a].elem.as_str(), "S" | "Se") && def.names[0] == "yl" && f.atoms[a].lambda.is_none() && !f.atoms[a].mancude && f.atoms[a].charge == 0 {
+            f.atoms[a].lambda = Some(4);
         }
         if f.free_valence(a) < need {
             return Err(BuildError::Valence(format!("no valence for suffix at {}", f.atoms[a].label)));
@@ -5870,7 +6153,13 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 let deg = f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
                 let single = f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1);
                 if tetra {
-                    deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat)
+                    // 末端のメチルが 2 つの原子 (`N-(propan-2-yl)` の 2) は立体中心にならない
+                    let methyls = f
+                        .neighbors(i)
+                        .into_iter()
+                        .filter(|&n| f.atoms[n].elem == "C" && f.neighbors(n).len() == 1 && !f.attach.iter().any(|t| t.0 == n) && f.atoms[n].charge == 0 && f.atoms[n].isotope.is_none())
+                        .count();
+                    deg >= 3 && single && f.free_valence(i) <= 1 && (!f.atoms[i].mancude || f.atoms[i].sat) && methyls < 2
                 } else {
                     f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
                 }
@@ -5976,6 +6265,11 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                 // `N'-[(E)-phenylmethylidene]acetohydrazide`: ylidene の置換基。付けたときに相手が決まる
                 None if matches!(f.attach.as_slice(), [(_, 2)]) && atom.is_none_or(|a| a == f.attach[0].0) && !(d == "cis" || d == "trans") => {
                     f.stereo.push(StereoDescriptor::DoubleBond { a: f.attach[0].0, b: frag::PENDING, cip, cis_trans: None });
+                }
+                // `(E)-...-5,6,15,16-tetrahydrobenzo[c]pyrido[4,3-j][1]azacyclododecin-14(9H)-one`: 大きい環に残った
+                // ただ 1 つの二重結合
+                None if atom.is_none() && d.len() == 1 && lone_macro_ene(f).is_some() => {
+                    f.stereo.push(StereoDescriptor::DoubleBond { a: lone_macro_ene(f).unwrap(), b: frag::PENDING_KEKULE, cip, cis_trans: None });
                 }
                 None => match ring_pair(f).filter(|_| atom.is_none() && (d == "cis" || d == "trans")) {
                     // `trans-2-methylcyclohexanol`, CAS `Cyclohexanol, 2-(3-butenyl)-, trans-`: 環の 2 つの中心の相対配置

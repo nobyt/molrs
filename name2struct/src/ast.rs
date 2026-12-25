@@ -147,8 +147,9 @@ pub enum PrefixBody {
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。
     /// ロカントがあれば値はロカント側 (Locant.lambda) にある。
     Lambda(u8),
-    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "=")。
-    Bridge(&'static str),
+    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "="、
+    /// 橋頭と二重結合を分け合う `metheno`, `azeno` は前に "~")。
+    Bridge(String),
     /// 同位体の指定 (`(18F)fluoro`, `(2H3)methyl`, `(13C)methanol`)。この接頭語を持つ置換基・母体の
     /// 原子に付く: (質量数, 元素, 個数)。
     Isotope(Vec<IsotopeSpec>),
@@ -181,7 +182,8 @@ pub enum ParentKind {
     /// von Baeyer 多環 `tricyclo[a.b.c.d^{x,y}]` (主環と主橋 + 副橋 (長さ, x, y))。
     Polycyclo { main: [u32; 3], sec: Vec<[u32; 3]> },
     /// 環集合 `1,4'-bipiperidine` (成分, 結合するロカントの組)。2 つ目の成分のロカントには ' が付く。
-    Assembly { comp: Box<SubstAst>, links: Vec<(Locant, Locant)> },
+    /// `double`: `5,5'-bi(1,3-thiazolidinylidene)` (成分を二重結合でつなぐ)
+    Assembly { comp: Box<SubstAst>, links: Vec<(Locant, Locant)>, double: bool },
     /// 環成分のスピロ `spiro[indene-1,4'-piperidine]` (成分と、成分 i と i+1 のスピロ原子)。
     SpiroRings { comps: Vec<SubstAst>, links: Vec<(Locant, Locant)> },
     /// モノスピロ `spiro[a.b]`。
@@ -237,6 +239,9 @@ pub struct FusionLink {
     /// 高次の縮合 `pyrido[3',2':4,5]thieno[...]`: 次の (名前で後ろの) 成分の側のロカント。
     /// 空でなければ letters は空。
     pub parent_locants: Vec<String>,
+    /// `parent_locants` に付いていたプライムの数: どの次数の成分に付くか (P-25.3.4.1.1)。
+    /// `letters` があるときは文字のプライムの数: 多重母体の何番目の基本成分に付くか。
+    pub parent_level: usize,
 }
 
 /// 縮合接頭語 (`thieno[2,3-b]`, `dibenzo[b,d]`)。
@@ -246,6 +251,8 @@ pub struct FusionPrefix {
     pub mult: u32,
     /// 組の数は mult と同じ。
     pub links: Vec<FusionLink>,
+    /// 多重母体 (`benzo[1,2-b:4,5-b']difuran`, P-25.3.7): 2 つ目からの基本成分への付き方。
+    pub parents: Vec<FusionLink>,
     pub span: Span,
 }
 

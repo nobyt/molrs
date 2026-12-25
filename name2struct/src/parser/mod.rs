@@ -34,6 +34,8 @@ thread_local! {
     static WIDE: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
     /// 上限で候補を捨てた (正しい読みもその中にあったかもしれない)。
     static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 括弧の中の候補の上限だけを広げて読んでいる最中 ([`wide_inner`])。
+    static WIDE_INNER: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
 }
 
 fn max_alts() -> usize {
@@ -42,7 +44,7 @@ fn max_alts() -> usize {
 
 /// 括弧の中の読みがこれより多ければ順位の高いものだけを残す。
 fn crowded() -> usize {
-    12 * WIDE.with(|c| c.get())
+    12 * WIDE.with(|c| c.get()) * WIDE_INNER.with(|c| c.get())
 }
 
 fn cut() {
@@ -51,9 +53,26 @@ fn cut() {
 
 /// `f` で候補を捨てたかどうかも返す。
 pub(crate) fn watch_cut<T>(f: impl FnOnce() -> T) -> (T, bool) {
-    CUT.with(|c| c.set(false));
+    // 入れ子の呼び出し (`parse` の中の `parse`) でも外側の印を消さない
+    let outer = CUT.with(|c| c.replace(false));
     let r = f();
-    (r, CUT.with(|c| c.get()))
+    let cut = CUT.with(|c| c.get());
+    CUT.with(|c| c.set(outer || cut));
+    (r, cut)
+}
+
+/// 括弧の中の候補の上限だけを広げて読む。[`wide`] は語全体の候補も増えるので、組み立ての試行の上限に
+/// かかって正しい読みに届かないことがある (`2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]...`)。
+pub(crate) fn wide_inner<T>(times: usize, f: impl FnOnce() -> T) -> T {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WIDE_INNER.with(|c| c.set(1));
+        }
+    }
+    WIDE_INNER.with(|c| c.set(times));
+    let _restore = Restore;
+    f()
 }
 
 /// 候補の上限を広げて読む。深い入れ子の長い名前では、ふだんの上限で正しい読みが捨てられることがある。
@@ -127,6 +146,13 @@ const HW_ENDINGS: &[(&str, u32, bool)] = &[
     ("ecan", 10, true),
     ("ecin", 10, false),
 ];
+
+/// 11 員環以上の単環ヘテロ環 (`[1,4,7]trioxacyclododecine`, P-25.2.2.1.2) の語尾を加えたもの。
+fn hw_endings(cyclo: bool) -> impl Iterator<Item = (&'static str, u32, bool)> {
+    static BIG: std::sync::LazyLock<Vec<(String, u32)>> =
+        std::sync::LazyLock::new(|| (11..=60).map(|n| (format!("cyclo{}in", crate::lexicon::stem(n)), n)).collect());
+    HW_ENDINGS.iter().copied().chain(BIG.iter().filter(move |_| cyclo).map(|(e, n)| (e.as_str(), *n, false)))
+}
 
 const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("ether", ClassWord::Ether),
@@ -349,7 +375,12 @@ impl<'a> Parser<'a> {
         }
         // `O,O-diethyl`, `S,S-dimethyl`, `O,O'-bis(4-methoxyphenyl)` (エステルの語): 元素のロカントの後に語の倍数
         if let Some((locs, q1)) = self.lx.locant_list(st, en) {
-            let el = |l: &Locant| matches!(l.text.trim_end_matches('\''), "O" | "S" | "Se" | "N");
+            // (Lexichem の `1-O,3-O-dimethyl` は O1, O3)
+            let el = |l: &Locant| {
+                let t = l.text.trim_end_matches('\'');
+                let e = t.trim_end_matches(|c: char| c.is_ascii_digit());
+                matches!(e, "O" | "S" | "Se" | "N")
+            };
             if self.lx.byte(q1) == Some(b'-') && locs.len() >= 2 && locs.iter().all(el) {
                 for (m, p) in self.lx.mults(q1 + 1, BASIC_MULT).into_iter().chain(self.lx.mults(q1 + 1, COMPLEX_MULT)) {
                     if m as usize != locs.len() {
@@ -790,28 +821,9 @@ impl<'a> Parser<'a> {
             }
         }
         // 橋の接頭語 `4,7-epoxy`, `1,4-methano`, `2,3-epoxy` (CAS の鎖)
-        if let Some((locs, q)) = self.lx.locant_list(p, end) {
+        // (`1,4:5,8-dimethano` のようにロカントの組を `:` で区切ることもある)
+        if let Some((locs, q)) = self.lx.assembly_lead(p, end).or_else(|| self.lx.locant_list(p, end)) {
             if self.lx.byte(q) == Some(b'-') && locs.len() % 2 == 0 && !locs.is_empty() {
-                const BRIDGES: &[(&str, &str)] = &[
-                    ("epoxy", "O"),
-                    ("epithio", "S"),
-                    ("epimino", "N"),
-                    ("epidioxy", "OO"),
-                    ("methano", "C"),
-                    ("ethano", "CC"),
-                    ("etheno", "C=C"),
-                    ("propano", "CCC"),
-                    ("butano", "CCCC"),
-                    ("epoxymethano", "OC"),
-                    // 置換の二価の接頭語 `3,4-methylenedioxy` (= methylenebis(oxy)): 環は mancude のまま ('*')
-                    ("methylenedioxy", "*OCO"),
-                    ("ethylenedioxy", "*OCCO"),
-                    ("(methylenedioxy)", "*OCO"),
-                    ("(ethylenedioxy)", "*OCCO"),
-                    ("methylenebis(oxy)", "*OCO"),
-                    ("ethylenebis(oxy)", "*OCCO"),
-                    ("(methylenebis(oxy))", "*OCO"),
-                ];
                 let k = locs.len() / 2;
                 let mp: &[&str] = match k {
                     1 => &[""],
@@ -819,12 +831,10 @@ impl<'a> Parser<'a> {
                     3 => &["tri", "tris"],
                     _ => &[],
                 };
-                for &(w, atoms) in BRIDGES {
-                    let Some(m) = mp.iter().find(|m| self.lx.at(q + 1, m) && self.lx.at(q + 1 + m.len(), w)) else { continue };
-                    {
-                        let q2 = q + 1 + m.len() + w.len();
+                for m in mp.iter().filter(|m| self.lx.at(q + 1, m)) {
+                    for (atoms, q2) in self.bridge_name(q + 1 + m.len()) {
                         // `5,6-epoxyhexyltriethoxysilane` (括弧なし): 橋は内側の鎖の基のもの
-                        let bridge = PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms), span: p..q2 };
+                        let bridge = PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms.clone()), span: p..q2 };
                         for (mut sx, p3) in self.simple_substituent_core(q2, end) {
                             if !matches!(sx.parent.kind, ParentKind::Chain(_)) || p3 >= end || !sx.is_substituent() || !sx.prefixes.is_empty() {
                                 continue;
@@ -837,7 +847,7 @@ impl<'a> Parser<'a> {
                             ));
                         }
                         out.push((
-                            PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms), span: p..q2 },
+                            PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Bridge(atoms.clone()), span: p..q2 },
                             self.skip_hyphen(q2, end),
                         ));
                     }
@@ -846,6 +856,18 @@ impl<'a> Parser<'a> {
         }
         if let Some((locs, q)) = self.lx.locant_list(p, end) {
             if self.lx.byte(q) == Some(b'-') && locs.iter().all(|l| l.lambda.is_some()) {
+                // `1lambda4-thiophen-2-yloxy`, `5lambda6-dibenzothiophen-3-ylmethyl` (括弧なし): λ は内側の環の基のもの
+                for (mut s, p3) in self.simple_substituent_core(q + 1, end) {
+                    if !ring_kind(&s.parent.kind) || p3 >= end || !s.is_substituent() {
+                        continue;
+                    }
+                    s.prefixes.insert(0, PrefixAst { locants: locs.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(0), span: p..q });
+                    s.span = p..p3;
+                    out.push((
+                        PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
                 out.push((
                     PrefixAst { locants: locs, mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(0), span: p..q },
                     q + 1,
@@ -1025,7 +1047,9 @@ impl<'a> Parser<'a> {
                             continue;
                         }
                         for sub in self.subst(p2, e) {
-                            if !sub.is_substituent() || sub.prefixes.is_empty() {
+                            // PubChem (Lexichem) `N,N,4-tris-phenylaniline`, `2,3,4,5,6-pentakis-phenylphenyl`: ロカントが
+                            // 揃っていれば単純な基でもよい
+                            if !sub.is_substituent() || sub.prefixes.is_empty() && locs.len() != m as usize {
                                 continue;
                             }
                             out.push((
@@ -1397,17 +1421,20 @@ impl<'a> Parser<'a> {
         // ---- 環集合 `1,4'-bipiperidine`, `[2,3'-bipyridin]` ----
         if let Some(locs) = lead {
             if locs.len() == 2 && self.lx.at(p, "bi") {
-                for (comp, pe) in self.assembly_component(p + 2, end) {
+                for (comp, pe, double) in self.assembly_component(p + 2, end) {
                     let links = vec![(locs[0].clone(), locs[1].clone())];
-                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe), pe, true));
                 }
             }
             // `1,1':4',1''-terphenyl`, `2,2':6',2''-terpyridine`, `...-quaterphenyl`
             for (n, word) in [(3usize, "ter"), (4, "quater"), (5, "quinque"), (6, "sexi")] {
                 if locs.len() == 2 * (n - 1) && self.lx.at(p, word) {
-                    for (comp, pe) in self.assembly_component(p + word.len(), end) {
+                    for (comp, pe, double) in self.assembly_component(p + word.len(), end) {
+                        if double {
+                            continue;
+                        }
                         let links = locs.chunks(2).map(|c| (c[0].clone(), c[1].clone())).collect();
-                        out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links }, vec![], vec![], None, pe), pe, true));
+                        out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe), pe, true));
                     }
                 }
             }
@@ -1646,10 +1673,31 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // ---- 縮合炭化水素の a 置換 `8-oxa-1-thia-dibenzo[e,h]azulene` (炭化水素の番号のまま, FR-5.3) ----
+        if lead.is_some() {
+            for (reps, q) in self.a_prefix_seq(p, end, false, lead) {
+                if reps.iter().any(|r| r.locants.len() != r.mult as usize) {
+                    continue;
+                }
+                let q = q + usize::from(self.lx.byte(q) == Some(b'-'));
+                for (prefixes, q1) in self.fusion_prefixes(q, end) {
+                    for (base, q2) in self.fusion_base(q1, end) {
+                        let carbo = |c: &FusionComp| match c {
+                            FusionComp::Carbo(_) => true,
+                            FusionComp::Ring(d, r) => r.is_empty() && d.smiles.bytes().all(|b| !b.is_ascii_alphabetic() || b == b'c' || b == b'C'),
+                            _ => false,
+                        };
+                        if carbo(&base) && prefixes.iter().all(|x| carbo(&x.comp)) {
+                            out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, reps.clone(), vec![], None, q2), q2, true));
+                        }
+                    }
+                }
+            }
+        }
         // ---- 縮合命名 (CAS の `2-dibenzofuranamine`: 前のロカントは接尾語のもの) ----
         {
             for (prefixes, q) in self.fusion_prefixes(p, end) {
-                for (base, q2) in self.fusion_base(q, end) {
+                for (base, q2) in self.fusion_parents(q, end, prefixes.last().map_or(0, |x| x.parents.len())) {
                     out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, vec![], vec![], None, q2), q2, false));
                 }
             }
@@ -1677,7 +1725,7 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 for (reps, q) in self.a_prefix_seq(p + b.len(), end, true, Some(locs)) {
-                    for &(ending, size, sat) in HW_ENDINGS {
+                    for (ending, size, sat) in hw_endings(self.lx.at(q, "cyclo")) {
                         if !sat && self.lx.at(q, ending) {
                             let pe = q + ending.len();
                             out.push((mk(ParentKind::BenzoHw { size }, reps.clone(), vec![], None, pe), pe, true));
@@ -1706,7 +1754,7 @@ impl<'a> Parser<'a> {
             }
             let variants: Vec<(Vec<Replacement>, bool)> = std::iter::once((reps, consumed)).chain(keep.map(|k| (k, true))).collect();
             for (reps, consumed) in variants {
-            for &(ending, size, sat) in HW_ENDINGS {
+            for (ending, size, sat) in hw_endings(self.lx.at(q, "cyclo")) {
                 // 6 員環の `-ane` は O, S, Se, Te, Bi, Hg が最後のとき (silane, siloxane は単核・鎖)
                 if ending == "an" && !reps.last().is_some_and(|r| matches!(r.element, "O" | "S" | "Se" | "Te" | "Bi" | "Hg")) {
                     continue;
@@ -1728,7 +1776,7 @@ impl<'a> Parser<'a> {
                 if reps.iter().map(|r| r.locants.len().max(1)).sum::<usize>() < 2 || reps.iter().any(|r| !r.locants.is_empty()) {
                     continue;
                 }
-                for &(ending, size, sat) in HW_ENDINGS {
+                for (ending, size, sat) in hw_endings(self.lx.at(q, "cyclo")) {
                     if self.lx.at(q, ending) {
                         let pe = q + ending.len();
                         out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, false));
@@ -1742,7 +1790,7 @@ impl<'a> Parser<'a> {
                 if reps.len() != 1 || reps[0].mult != 1 || !reps[0].locants.is_empty() {
                     continue;
                 }
-                for &(ending, size, sat) in HW_ENDINGS {
+                for (ending, size, sat) in hw_endings(self.lx.at(q, "cyclo")) {
                     if self.lx.at(q, ending) {
                         let pe = q + ending.len();
                         out.push((mk(ParentKind::Hw { size, saturated: sat }, reps.clone(), vec![], None, pe), pe, false));
@@ -2002,7 +2050,7 @@ impl<'a> Parser<'a> {
     }
 
     /// 環集合の成分 (`bi` の後): `piperidine`, `(cyclopropane)`, `-1,3-benzoxazole`。
-    fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
+    fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize, bool)> {
         let mut out = Vec::new();
         let ring = |k: &ParentKind| {
             matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
@@ -2023,8 +2071,10 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 for (par, pe, used) in self.parent_core(p + 1, close, None) {
                     let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
-                    if full && !used && ring(&par.kind) {
-                        out.push((wrap(par, p + 1, close), close + 1));
+                    // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
+                    let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");
+                    if (full || ylidene) && !used && ring(&par.kind) {
+                        out.push((wrap(par, p + 1, close), close + 1, ylidene));
                     }
                 }
             }
@@ -2044,9 +2094,13 @@ impl<'a> Parser<'a> {
             if used == lead.is_some() && ring(&par.kind) {
                 // `2,2'-bipyridinyl` (旧形式) は環集合の母体 bipyridine
                 if self.lx.at(pe, "yl") && !self.lx.at(pe, "ylidene") && pe + 2 <= end {
-                    out.push((wrap(par.clone(), q, pe), pe + 2));
+                    out.push((wrap(par.clone(), q, pe), pe + 2, false));
                 }
-                out.push((wrap(par, q, pe), pe));
+                // `[5,5'-bithiazolylidene]`, `[3,3'-biindolinylidene]`
+                if self.lx.at(pe, "ylidene") && pe + 7 <= end {
+                    out.push((wrap(par.clone(), q, pe), pe + 7, true));
+                }
+                out.push((wrap(par, q, pe), pe, false));
             }
         }
         out
@@ -2095,7 +2149,7 @@ impl<'a> Parser<'a> {
         self.subst(s, e).into_iter().find(|x| {
             x.suffixes.iter().all(|sx| sx.def.charge > 0 && sx.def.attach_order.is_none() && !sx.locants.is_empty())
                 && x.front_locants.is_none()
-                && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH))
+                && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH | PrefixBody::Bridge(_)))
         })
     }
 
@@ -2299,28 +2353,34 @@ impl<'a> Parser<'a> {
                 if benzo1 && self.lx.byte(p2) == Some(b'[') && !self.fusion_base(p2, end).is_empty() {
                     // benzo[7]annulene, benzo[1,3]dioxole: 記述子なし。'*' は基本成分の最初の
                     // 炭素どうしの周辺結合 (benzo[d][1,3]dioxole)
-                    let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![] }];
-                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![], parent_level: 0 }];
+                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, parents: vec![], span: p..p2 }], p2));
                 }
                 if self.lx.byte(p2) != Some(b'[') {
                     // dibenzofuran = dibenzo[b,d]furan (記述子の省略は dibenzo だけ)
                     let benzo = matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
                     if benzo && m == 1 && self.lx.at(p2, "[") {
                         // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
-                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![] }];
-                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![], parent_level: 0 }];
+                        out.push((vec![FusionPrefix { comp, mult: m, links, parents: vec![], span: p..p2 }], p2));
                     } else if benzo && m == 2 {
                         let links = vec![
-                            FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![] },
-                            FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![] },
+                            FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![], parent_level: 0 },
+                            FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![], parent_level: 0 },
                         ];
-                        out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
+                        out.push((vec![FusionPrefix { comp, mult: m, links, parents: vec![], span: p..p2 }], p2));
                     }
                     continue;
                 }
                 let Some(close) = self.lx.match_bracket(p2, end) else { continue };
+                if m == 1 {
+                    if let Some(mut links) = parse_parents(self.lx.raw(p2 + 1, close)) {
+                        let parents = links.split_off(1);
+                        out.push((vec![FusionPrefix { comp: comp.clone(), mult: 1, links, parents, span: p..close + 1 }], close + 1));
+                    }
+                }
                 let Some(links) = parse_links(self.lx.raw(p2 + 1, close), m) else { continue };
-                let pre = FusionPrefix { comp, mult: m, links, span: p..close + 1 };
+                let pre = FusionPrefix { comp, mult: m, links, parents: vec![], span: p..close + 1 };
                 // 続く接頭語 (高次の縮合では必ず続く)
                 let higher = pre.links.iter().any(|l| !l.parent_locants.is_empty());
                 if !higher {
@@ -2334,6 +2394,78 @@ impl<'a> Parser<'a> {
                         let mut v = vec![pre.clone()];
                         v.extend(more);
                         out.push((v, q));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// 橋の名前 (P-25.4.2)。橋の原子の並びと、名前の終わりの位置。
+    fn bridge_name(&self, p: usize) -> Vec<(String, usize)> {
+        // 置換の二価の接頭語 `3,4-methylenedioxy` (= methylenebis(oxy)): 環は mancude のまま ('*')
+        const SUBST: &[(&str, &str)] = &[
+            ("methylenedioxy", "*OCO"),
+            ("ethylenedioxy", "*OCCO"),
+            ("(methylenedioxy)", "*OCO"),
+            ("(ethylenedioxy)", "*OCCO"),
+            ("methylenebis(oxy)", "*OCO"),
+            ("ethylenebis(oxy)", "*OCCO"),
+            ("(methylenebis(oxy))", "*OCO"),
+            ("epoxymethano", "OC"),
+        ];
+        const SIMPLE: &[(&str, &str)] = &[
+            ("epoxy", "O"),
+            ("epidioxy", "OO"),
+            ("epithio", "S"),
+            ("sulfano", "S"),
+            ("epidithio", "SS"),
+            ("disulfano", "SS"),
+            ("episeleno", "Se"),
+            ("selano", "Se"),
+            ("epitelluro", "Te"),
+            ("tellano", "Te"),
+            ("epimino", "N"),
+            ("azano", "N"),
+            ("diazano", "NN"),
+            ("diazeno", "N=N"),
+            ("phosphano", "P"),
+            ("silano", "Si"),
+            ("germano", "Ge"),
+            ("stannano", "Sn"),
+            ("borano", "B"),
+            ("methano", "C"),
+            ("ethano", "CC"),
+            ("propano", "CCC"),
+            ("butano", "CCCC"),
+            ("pentano", "CCCCC"),
+            ("hexano", "CCCCCC"),
+            ("etheno", "C=C"),
+            ("prop[1]eno", "C=CC"),
+            ("but[1]eno", "C=CCC"),
+            ("but[2]eno", "CC=CC"),
+            ("buta[1,3]dieno", "C=CC=C"),
+            ("metheno", "~C"),
+            ("azeno", "~N"),
+            ("nitrilo", "~N"),
+            ("phospheno", "~P"),
+        ];
+        let mut out: Vec<(String, usize)> = SUBST.iter().filter(|(w, _)| self.lx.at(p, w)).map(|(w, a)| (a.to_string(), p + w.len())).collect();
+        out.extend(SIMPLE.iter().filter(|(w, _)| self.lx.at(p, w)).map(|(w, a)| (a.to_string(), p + w.len())));
+        if self.lx.byte(p) == Some(b'(') {
+            // `(metheno)`, 複合の橋 `(epoxymethano)`, `(methanooxymetheno)`: 2 つ目からは epi を省く
+            let mut open = vec![(String::new(), p + 1)];
+            while let Some((a, q)) = open.pop() {
+                if !a.is_empty() && self.lx.byte(q) == Some(b')') {
+                    out.push((a.clone(), q + 1));
+                }
+                // 橋頭と二重結合を分け合うのは最後の原子だけ
+                if a.contains('~') {
+                    continue;
+                }
+                for (w, x) in SIMPLE.iter().chain(if a.is_empty() { &[][..] } else { &[("oxy", "O"), ("thio", "S"), ("imino", "N")][..] }) {
+                    if self.lx.at(q, w) {
+                        open.push((format!("{a}{x}"), q + w.len()));
                     }
                 }
             }
@@ -2364,6 +2496,8 @@ impl<'a> Parser<'a> {
             ("naphtho", "naphthalene"),
             ("naphth", "naphthalene"),
             ("anthra", "anthracene"),
+            // 古い CAS の `acenaphtho[1,2-b]quinoxaline`
+            ("acenaphtho", "acenaphthylene"),
             ("phenanthro", "phenanthrene"),
             ("quino", "quinoline"),
             ("isoquino", "isoquinoline"),
@@ -2380,7 +2514,7 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let d = self.lx.raw(p + 1, close);
                 if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
-                    for (form, name) in [("benzofuro", "benzofuran"), ("benzothieno", "benzothiophene"), ("benzothiolo", "benzothiophene"), ("benzopyrano", "benzopyran"), ("benzothiopyrano", "benzothiopyran")] {
+                    for (form, name) in [("benzofuro", "benzofuran"), ("benzothieno", "benzothiophene"), ("benzothiolo", "benzothiophene"), ("benzoselenopheno", "benzoselenophene"), ("benzoselenolo", "benzoselenophene"), ("benzotelluropheno", "benzotellurophene"), ("benzopyrano", "benzopyran"), ("benzothiopyrano", "benzothiopyran")] {
                         let full = format!("{d}-{name}");
                         if self.lx.at(close + 1, form) {
                             if let Some(def) = RINGS.iter().find(|r| r.name == full) {
@@ -2426,7 +2560,7 @@ impl<'a> Parser<'a> {
                         continue;
                     }
                     for (reps, q1) in self.a_prefix_seq(q + b.len(), end, true, Some(locs)) {
-                        for &(ending, size, sat) in HW_ENDINGS {
+                        for (ending, size, sat) in hw_endings(self.lx.at(q1, "cyclo")) {
                             if !sat && self.lx.at(q1, ending) && self.lx.lo_byte(q1 + ending.len()) == Some(b'o') {
                                 out.push((FusionComp::BenzoHw { size, reps: reps.clone() }, q1 + ending.len() + 1));
                             }
@@ -2435,7 +2569,7 @@ impl<'a> Parser<'a> {
                 }
             }
             for (reps, q1) in self.a_prefix_seq(q, end, true, lead.as_ref()) {
-                for &(ending, size, sat) in HW_ENDINGS {
+                for (ending, size, sat) in hw_endings(self.lx.at(q1, "cyclo")) {
                     if !sat && self.lx.at(q1, ending) && self.lx.lo_byte(q1 + ending.len()) == Some(b'o') {
                         out.push((FusionComp::Hw { size, reps: reps.clone() }, q1 + ending.len() + 1));
                     }
@@ -2445,13 +2579,57 @@ impl<'a> Parser<'a> {
         out
     }
 
+    /// 基本成分。`extra` が 0 でなければ多重母体の `difuran`, `di[7]annulene`, `bis([1,3]thiazole)`。
+    fn fusion_parents(&self, p: usize, end: usize, extra: usize) -> Vec<(FusionComp, usize)> {
+        if extra == 0 {
+            return self.fusion_base(p, end);
+        }
+        let words: &[&str] = match extra {
+            1 => &["di", "bis"],
+            2 => &["tri", "tris"],
+            3 => &["tetra", "tetrakis"],
+            _ => return vec![],
+        };
+        let mut out = Vec::new();
+        for w in words.iter().filter(|w| self.lx.at(p, w)) {
+            let q = p + w.len();
+            // CAS の `cyclobuta[1,2-a:3,4-a']dicyclopentene`
+            for n in 5..=8 {
+                let form = format!("cyclo{}en", crate::lexicon::stem(n));
+                if self.lx.at(q, &form) {
+                    out.push((FusionComp::Carbo(n), q + form.len()));
+                }
+            }
+            // 括弧のない `bis[1,3]thiazole`, `bisthiazole` (CAS, ACD) も読む
+            out.extend(self.fusion_base(q, end));
+            if self.lx.byte(q) != Some(b'(') {
+                continue;
+            }
+            if let Some(close) = self.lx.match_bracket(q, end) {
+                for (c, q2) in self.fusion_base(q + 1, close) {
+                    if q2 == close || q2 + 1 == close && self.lx.at(q2, "e") {
+                        out.push((c, close + 1));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     fn fusion_base(&self, p: usize, end: usize) -> Vec<(FusionComp, usize)> {
         let mut out = Vec::new();
+        // `dibenzo[a,e]cyclodecene` (1993 以前) = dibenzo[a,e][10]annulene
+        for n in (9..=30).filter(|_| self.lx.at(p, "cyclo")) {
+            let form = format!("cyclo{}en", crate::lexicon::stem(n));
+            if self.lx.at(p, &form) {
+                out.push((FusionComp::Carbo(n), p + form.len()));
+            }
+        }
         // [7]annulene
         if self.lx.byte(p) == Some(b'[') {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 if let Ok(n) = self.lx.raw(p + 1, close).parse::<u32>() {
-                    if self.lx.at(close + 1, "annulen") && (5..=20).contains(&n) {
+                    if self.lx.at(close + 1, "annulen") && (5..=60).contains(&n) {
                         out.push((FusionComp::Carbo(n), close + 1 + "annulen".len()));
                     }
                 }
@@ -2486,7 +2664,7 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let d = self.lx.raw(p + 1, close);
                 if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
-                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene")] {
+                    for (form, name) in [("benzofuran", "benzofuran"), ("benzothiophen", "benzothiophene"), ("benzothiol", "benzothiophene"), ("benzoselenophen", "benzoselenophene"), ("benzotellurophen", "benzotellurophene"), ("benzopyran", "benzopyran"), ("benzothiopyran", "benzothiopyran")] {
                         let full = format!("{d}-{name}");
                         if self.lx.at(close + 1, form) {
                             if let Some(def) = RINGS.iter().find(|r| r.name == full) {
@@ -2513,7 +2691,7 @@ impl<'a> Parser<'a> {
                 }
             }
             for (reps, q1) in self.a_prefix_seq(q, end, true, lead.as_ref()) {
-                for &(ending, size, sat) in HW_ENDINGS {
+                for (ending, size, sat) in hw_endings(self.lx.at(q1, "cyclo")) {
                     if !sat && self.lx.at(q1, ending) {
                         out.push((FusionComp::Hw { size, reps: reps.clone() }, q1 + ending.len()));
                     }
@@ -2783,6 +2961,32 @@ fn single_atom_parent(k: &ParentKind) -> bool {
     }
 }
 
+/// 多重母体の記述子 `1,2-b:4,5-b'`, `1,2:4,5` (炭素環の母体): 文字のプライムが 0, 1, 2, ... と増える。
+fn parse_parents(inner: &str) -> Option<Vec<FusionLink>> {
+    let parts: Vec<&str> = inner.split(':').collect();
+    if parts.len() < 2 || parts.len() > 4 {
+        return None;
+    }
+    let lettered = inner.contains('-');
+    let mut out = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let (locs, letters) = if lettered { part.rsplit_once('-')? } else { (*part, "a") };
+        let locants: Vec<String> = locs.split(',').map(str::to_string).collect();
+        if locants.len() < 2 || locants.iter().any(|l| !l.starts_with(|c: char| c.is_ascii_digit()) || l.contains('\'')) {
+            return None;
+        }
+        // プライムは文字ごとに付く (`6,5,10-d'e'f'`)。最後だけに付けた `def'` も読む
+        let body: String = letters.chars().filter(|c| *c != '\'').collect();
+        let primes = "'".repeat(k);
+        let each: String = body.chars().map(|c| format!("{c}{primes}")).collect();
+        if lettered && letters != each && letters != format!("{body}{primes}") || body.is_empty() || !body.bytes().all(|c| c.is_ascii_lowercase()) {
+            return None;
+        }
+        out.push(FusionLink { locants, letters: body.chars().collect(), parent_locants: vec![], parent_level: 0 });
+    }
+    Some(out)
+}
+
 /// 縮合記述子の中身 (`2,3-b`, `b,d`, `1,2-a:4,5-a'`) を組に分ける。
 fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
     let mut links = Vec::new();
@@ -2791,19 +2995,22 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
         let v: Vec<String> = t.split(',').map(|l| l.trim_end_matches('\'').to_string()).collect();
         (v.len() >= 2 && v.iter().all(|l| !l.is_empty() && l.chars().next().is_some_and(|c| c.is_ascii_digit()))).then_some(v)
     };
-    if mult == 1 && !inner.contains('-') {
-        match inner.split_once(':') {
-            Some((a, b)) if inner.matches(':').count() == 1 => {
-                if let (Some(locants), Some(parent_locants)) = (nums(a), nums(b)) {
-                    return Some(vec![FusionLink { locants, letters: vec![], parent_locants }]);
-                }
+    let level = |t: &str| t.split(',').next().map_or(0, |l| l.len() - l.trim_end_matches('\'').len());
+    if !inner.contains('-') {
+        let parts: Vec<&str> = inner.split([':', ';']).collect();
+        let m = mult as usize;
+        if parts.len() == m {
+            // `benzo[4,5]imidazo`, `dibenzo[4,5:6,7]cycloocta`
+            if let Some(v) = parts.iter().map(|t| nums(t)).collect::<Option<Vec<_>>>() {
+                let link = |(t, parent_locants): (&&str, Vec<String>)| FusionLink { locants: vec![], letters: vec![], parent_locants, parent_level: level(t) };
+                return Some(parts.iter().zip(v).map(link).collect());
             }
-            None => {
-                if let Some(parent_locants) = nums(inner) {
-                    return Some(vec![FusionLink { locants: vec![], letters: vec![], parent_locants }]);
-                }
+        } else if parts.len() == 2 * m {
+            // `pyrido[3',2':4,5]thieno`, `dithieno[2',3':3,4;2'',3'':6,7]cyclohepta`
+            let link = |c: &[&str]| Some(FusionLink { locants: nums(c[0])?, letters: vec![], parent_locants: nums(c[1])?, parent_level: level(c[1]) });
+            if let Some(v) = parts.chunks(2).map(link).collect::<Option<Vec<_>>>() {
+                return Some(v);
             }
-            _ => {}
         }
     }
     for part in inner.split(':') {
@@ -2812,18 +3019,20 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
             if locants.iter().any(|l| l.is_empty()) {
                 return None;
             }
+            let parent_level = letters.len() - letters.trim_end_matches('\'').len();
             let letters: Vec<char> = letters.chars().filter(|c| *c != '\'').collect();
             if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                 return None;
             }
-            links.push(FusionLink { locants, letters, parent_locants: vec![] });
+            links.push(FusionLink { locants, letters, parent_locants: vec![], parent_level });
         } else {
             for l in part.split(',') {
+                let parent_level = l.len() - l.trim_end_matches('\'').len();
                 let letters: Vec<char> = l.chars().filter(|c| *c != '\'').collect();
                 if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                     return None;
                 }
-                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![] });
+                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![], parent_level });
             }
         }
     }

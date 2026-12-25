@@ -65,6 +65,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("gamma-glutamic", "gamma-glutamate", "gamma-glutamyl", None, None, None, "C(N)(CCC)C(=O)O", &[4], "2 N 3 4 5 1 - -", ALL),
     a("beta-aspartic", "beta-aspartate", "beta-aspartyl", None, None, None, "C(N)(CC)C(=O)O", &[3], "2 N 3 4 1 - -", ALL),
     a("salicylic", "salicylate", "salicyloyl", Some("salicylamide"), None, Some("salicylaldehyde"), "Cc1ccccc1O", &[0], "- 1 6 5 4 3 2 -", TRAD),
+    // CAS `Carbanilic acid, o-(hexyloxy)-, ... ester` = フェニルカルバミン酸 (N は酸の N、環は 1..6)
+    a("carbanilic", "carbanilate", "carbaniloyl", None, None, None, "CNc1ccccc1", &[0], "- N 1 2 3 4 5 6", TRAD),
     a("anthranilic", "anthranilate", "anthraniloyl", Some("anthranilamide"), Some("anthranilonitrile"), None, "Cc1ccccc1N", &[0], "- 1 6 5 4 3 2 N", TRAD),
     a("glycolic", "glycolate", "glycoloyl", Some("glycolamide"), None, None, "CCO", &[0], "1 2 -", TRAD),
     a("levulinic", "levulinate", "levulinoyl", None, None, None, "CCCC(C)=O", &[0], "1 2 3 4 5 -", TRAD),
