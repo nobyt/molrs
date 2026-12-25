@@ -226,7 +226,7 @@ pub fn mult_suffix(n: usize, s: &str) -> String {
         return format!("{}({s})", bis(n));
     }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
-    if n > 1 && s.starts_with("thio") && !s.starts_with("thiol") {
+    if n > 1 && s.starts_with("thio") && !["thiol", "thione", "thial", "thioamide"].iter().any(|w| s.starts_with(w)) {
         return format!("{}({s})", bis(n));
     }
     if d.ends_with('a') && s.starts_with(['a', 'o']) {

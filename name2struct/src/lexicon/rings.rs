@@ -617,6 +617,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbonoiodidate", "carbonoiodidate", "IC(=O)[O-]", "- - - O", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonate", "phosphonate", "P(=O)([O-])[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonothioate", "phosphonothioate", "P(=S)([O-])[O-]", "1 - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonochloridate", "phosphonochloridate", "P(=O)(Cl)[O-]", "1 - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonofluoridate", "phosphonofluoridate", "P(=O)(F)[O-]", "1 - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonochloridothioate", "phosphonochloridothioate", "P(=S)(Cl)[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonodithioate", "phosphonodithioate", "P(=S)([O-])[S-]", "1 - - -", ALL) },
     // `diethyl N-phenylphosphoramidate`, `O,S-dimethyl phosphoramidothioate` (メタミドホス): N に置換基
     RingDef { allow_suffix: false, ..r("phosphoramidate", "phosphoramidate", "NP(=O)([O-])[O-]", "N - - - -", ALL) },

@@ -994,8 +994,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let (cnt, _) = word_count(rest[0].0);
         reduce_linked_attach(&mut yls[0].0, cnt);
         let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
-        let neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
-        if k >= 2 && cnt == k && neg.len() == 1 && matches!(rest[0].0, WordAst::Subst(_)) {
+        let mut neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
+        // `propane-1,2,3-triyl trinitrate`, `methylene dithiocyanate`: 1 価の無機の陰イオン
+        let ion = matches!(rest[0].0, WordAst::Ion { charge: None, .. }) && rest[0].1.atoms.iter().map(|a| i32::from(a.charge)).sum::<i32>() == -1 && !neg.is_empty();
+        if ion {
+            neg.truncate(1);
+        }
+        if k >= 2 && cnt == k && neg.len() == 1 && (ion || matches!(rest[0].0, WordAst::Subst(_))) {
             let (mut f, _) = yls.pop().unwrap_or_default();
             let (_, mut t) = rest.pop().unwrap_or_else(|| unreachable!());
             t.atoms[neg[0]].charge += 1;

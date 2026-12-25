@@ -155,6 +155,7 @@ impl<'a> Namer<'a> {
         if !self.opt.full {
             gs.extend(groups::cations(m));
             gs.extend(groups::ring_oxides(m));
+            gs.extend(groups::acyl_extras(m));
         }
         // 窒素の環はシランやホスファンより上位 (P-44.1.2): `1-(trimethylsilyl)-1H-imidazole`
         let n_ring = !self.opt.full && (0..m.atoms.len()).any(|a| m.in_ring(a) && m.el(a) == "N");
@@ -170,6 +171,10 @@ impl<'a> Namer<'a> {
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
                 kinds.push((r, Cand::Text(f)));
+            }
+            if let Some(chains) = if long.contains(&a) { None } else { self.hydride_chains(a, n_ring) } {
+                kinds.extend(chains.into_iter().map(|(r, t)| (r, Cand::Text(t))));
+                continue;
             }
             if let Some((_, _, r)) = self.hydride_suffix(a) {
                 kinds.push((r, Cand::Hetero(a)));
@@ -339,7 +344,7 @@ impl<'a> Namer<'a> {
     }
 
     /// `start` から鎖の炭素だけをたどる路 (終点ごとに 1 本)。
-    fn chain_paths(&self, start: usize, ok: &dyn Fn(usize) -> bool) -> Vec<Vec<usize>> {
+    pub(crate) fn chain_paths(&self, start: usize, ok: &dyn Fn(usize) -> bool) -> Vec<Vec<usize>> {
         let mut out = vec![vec![start]];
         let mut st = vec![vec![start]];
         while let Some(p) = st.pop() {
@@ -1100,6 +1105,8 @@ impl<'a> Namer<'a> {
                     (2, 1, "hydrazide") => "acetohydrazide",
                     (2, 2, "oic acid") => "oxalic acid",
                     (2, 2, "oate") => "oxalate",
+                    (2, 2, "amide") if !self.opt.full => "oxamide",
+                    (2, 2, "oyl") if !self.opt.full => "oxalyl",
                     _ => "",
                 };
                 if r.is_empty() || !charged.is_empty() || !j.iso.is_empty() { attach(&base, "", &mult_suffix(k, w)) } else { r.into() }
@@ -1999,6 +2006,18 @@ impl<'a> Namer<'a> {
                     l.push((At::None, self.sub(b, r, 1, None)?));
                 }
                 return Ok(Sub::complex(format!("{st}{}phosphoryl", Prefixes::new(l).text(false))));
+            }
+        }
+        // `(diethoxyphosphorothioyl)oxy`, `dimethylphosphinothioyl` (P-67.1.4.1)
+        if a.el == "P" && order == 1 && a.q == 0 && a.iso.is_none() && !self.opt.full {
+            let (s, rest): (Vec<_>, Vec<_>) = m.others(r, from).into_iter().partition(|b| b.1 == 2);
+            if let (&[(s, _)], 2) = (&s[..], rest.len()) {
+                if m.el(s) == "S" && m.adj[s].len() == 1 && m.atoms[s].q == 0 && m.atoms[s].iso.is_none() && rest.iter().all(|b| b.1 == 1) {
+                    let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
+                    let l = rest.iter().map(|b| Ok((At::None, self.sub(b.0, r, 1, None)?))).collect::<R<Vec<_>>>()?;
+                    let w = if rest.iter().all(|b| m.is_c(b.0)) { "phosphinothioyl" } else { "phosphorothioyl" };
+                    return Ok(Sub::complex(format!("{st}{}{w}", Prefixes::new(l).text(false))));
+                }
             }
         }
         if a.el == "B" && order == 1 && a.q == 0 && m.others(r, from).iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0) && m.adj[r].len() == 3 {

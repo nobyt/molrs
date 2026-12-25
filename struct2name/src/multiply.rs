@@ -31,8 +31,8 @@ struct Named {
 }
 
 /// 多価の基。
-struct Linker {
-    text: String,
+pub(crate) struct Linker {
+    pub(crate) text: String,
     /// 置換基がある (`methylazanediyl`)
     sub: bool,
 }
@@ -246,7 +246,7 @@ impl Namer<'_> {
     // ---- つなぐ基 ----
 
     /// 端の原子 (と、その外側の原子) から中心に向かって読む。
-    fn linker(&self, own: &BTreeSet<usize>, mut ends: Vec<(usize, usize)>) -> R<Linker> {
+    pub(crate) fn linker(&self, own: &BTreeSet<usize>, mut ends: Vec<(usize, usize)>) -> R<Linker> {
         let mut used = own.clone();
         // 中心から外への順にするので、後ろに足していって最後に逆順にする
         let mut segs: Vec<(String, bool)> = Vec::new();
