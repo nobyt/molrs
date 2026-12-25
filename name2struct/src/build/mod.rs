@@ -76,7 +76,7 @@ struct Ctx {
     /// `pyridine 1-oxide` の oxide: 次に仕上げる断片に Kekulé 化の前に付ける。
     pending_oxides: Option<(u32, Vec<Locant>)>,
     /// 括弧なしの入れ子でロカントを外へ移した読みを組み立て中 (`1-methoxyethoxybenzene`):
-    /// ロカントのない接頭語を鎖の末端に付ける規則 ([`omega_site`]) を使わない
+    /// ロカントのない接頭語を鎖の末端に付ける規則 ([`locate::omega_site`]) を使わない
     no_omega: bool,
     /// 組み立てに失敗した読み。外側の読みを変えるたびに同じ内側を試し直すと、入れ子の深さに対して指数的になる
     failed: HashMap<(String, bool, bool, bool), BuildError>,
@@ -108,7 +108,7 @@ struct Piece {
 const MAX_TRIES: usize = 4000;
 
 thread_local! {
-    /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup_variants`]) は深い所で
+    /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup::regroup_variants`]) は深い所で
     /// 失敗すると段ごとに掛け算で増える (600 文字の核酸の名前で終わらない) ので上限で打ち切る
     static SUBST_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
