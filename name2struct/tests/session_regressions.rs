@@ -2022,3 +2022,13 @@ fn cas_trivial_parents_comma_salts_and_trailing_endo() {
     same("Dimethylamine, hydrochloride", "CNC.Cl");
     same("8-Azabicyclo(3.2.1)octane-8-carboxylic acid, 3-hydroxy-, ethyl ester, endo-", "CCOC(=O)N1C2CCC1CC(O)C2");
 }
+
+#[test]
+fn multiplied_cation_suffixes_and_ring_oxides() {
+    same("N1,N1,N1,N3,N3,N3-hexamethylpropane-1,3-bis(aminium)", "C[N+](C)(C)CCC[N+](C)(C)C");
+    same("1lambda6-thiolane-1,1-dione", "O=S1(=O)CCCC1");
+    same("triphenyl-lambda5-phosphanone", "O=P(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("N,N-dimethylmethanamine N-oxide", "C[N+](C)(C)[O-]");
+    same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
+    same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
+}

@@ -528,8 +528,53 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     out.push(g);
 }
 
+/// 環の S の =O を `one` で書く (P-65.3.2.3 の環の sulfone・sulfoxide)。
+pub fn ring_oxides(m: &Mol) -> Vec<Group> {
+    let one = |s: usize, o: usize| group(self::s(KETONE, "", "", "one"), None, vec![s], vec![o]);
+    m.oxides.iter().flat_map(|&s| m.adj[s].iter().filter(|x| x.1 == 2).map(move |x| one(s, x.0))).filter(|g| m.atoms[g.core[0]].iso.is_none()).collect()
+}
+
+/// 陽イオンの接尾語 `aminium`, `iminium` (P-73.1.2.1)。
+pub fn cations(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for n in 0..m.atoms.len() {
+        if m.el(n) != "N" || m.atoms[n].q != 1 || m.in_ring(n) || m.ylide_pair(n) || m.atoms[n].iso.is_some() {
+            continue;
+        }
+        let double: Vec<usize> = m.adj[n].iter().filter(|x| x.1 > 1).map(|x| x.0).collect();
+        match double[..] {
+            [] => amine_at(m, n, 1, &mut out),
+            [c] if m.order(n, c) == 2 && m.is_c(c) && m.atoms[c].q == 0 && m.others(c, n).iter().all(|x| m.is_c(x.0)) && m.others(n, c).iter().all(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)) => {
+                let mut g = group(s(CATION, "", "", "iminium"), None, vec![c], vec![n]);
+                g.tags = vec![(n, "N")];
+                g.ez = m.ez.get(&crate::mol::key(c, n)).copied();
+                out.push(g);
+            }
+            _ => {}
+        }
+    }
+    // `N,N-dimethylmethanamine N-oxide` (P-62.5): 1 つだけのとき
+    let oxides: Vec<(usize, usize)> = (0..m.atoms.len())
+        .filter(|&n| m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.atoms[n].iso.is_none())
+        .filter_map(|n| Some((n, m.adj[n].iter().find(|x| x.1 == 1 && m.el(x.0) == "O" && m.atoms[x.0].q == -1 && m.adj[x.0].len() == 1 && m.atoms[x.0].iso.is_none())?.0)))
+        .collect();
+    if let [(n, o)] = oxides[..] {
+        let rest = m.others(n, o);
+        if !rest.is_empty() && rest.iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) {
+            let mut g = group(Suffix { rank: CATION - 1, on: "amine", tail: "N-oxide", ..Suffix::default() }, None, rest.iter().map(|x| x.0).collect(), vec![n, o]);
+            g.tags = vec![(n, "N")];
+            out.push(g);
+        }
+    }
+    out
+}
+
 fn amine(m: &Mol, n: usize, out: &mut Vec<Group>) {
-    if m.in_ring(n) || m.atoms[n].q != 0 || m.adj[n].iter().any(|x| x.1 != 1) || m.adj[n].is_empty() {
+    amine_at(m, n, 0, out);
+}
+
+fn amine_at(m: &Mol, n: usize, q: i32, out: &mut Vec<Group>) {
+    if m.in_ring(n) || i32::from(m.atoms[n].q) != q || m.adj[n].iter().any(|x| x.1 != 1) || m.adj[n].is_empty() {
         return;
     }
     if m.hydrazine_partner(n).is_some() {
@@ -548,7 +593,7 @@ fn amine(m: &Mol, n: usize, out: &mut Vec<Group>) {
     if anchors.is_empty() {
         return;
     }
-    let mut g = group(s(AMINE, "", "", "amine"), None, anchors, vec![n]);
+    let mut g = group(if q == 0 { s(AMINE, "", "", "amine") } else { s(CATION, "", "", "aminium") }, None, anchors, vec![n]);
     g.tags = vec![(n, "N")];
     out.push(g);
 }

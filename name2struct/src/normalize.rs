@@ -2354,6 +2354,10 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("dithiocarbamate", "carbamodithioate", false, false, ""),
         ("dithiocarbamic acid", "carbamodithioic acid", false, false, ""),
         // `butanebis(thioic S-acid)`, `S,S-dimethyl butanebis(thioate)`: 2 つの -C(=O)S-
+        ("bis(aminium)", "diaminium", false, false, ""),
+        ("tris(aminium)", "triaminium", false, false, ""),
+        ("tetrakis(aminium)", "tetraaminium", false, false, ""),
+        ("bis(iminium)", "diiminium", false, false, ""),
         ("bis(thioic s-acid)", "dithioic s-acid", false, false, ""),
         ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),
@@ -2467,6 +2471,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tetramethylene", "butane-1,4-diyl", false, false, "di"),
         ("trimethylene", "propane-1,3-diyl", false, false, "di"),
         // CAS の三価・二価のつなぎの基
+        // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
+        ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
+        ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
         ("nitrilotris", "azanetriyltris", false, false, ""),
         ("nitrilotri", "azanetriyltri", false, false, ""),
         ("phosphinidynetris", "phosphanetriyltris", false, false, ""),

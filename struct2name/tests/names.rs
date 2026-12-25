@@ -90,7 +90,7 @@ fn names() {
         ("CCN.Cl", "ethanamine hydrochloride"),
         ("CC(=O)[O-].[Na+]", "sodium acetate"),
         ("[43K+]", "(43K)potassium(1+)"),
-        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "tetra(decyl)azanium"),
+        ("CCCCCCCCCC[N+](CCCCCCCCCC)(CCCCCCCCCC)CCCCCCCCCC", "N,N,N-tri(decyl)decan-1-aminium"),
         ("O=[U+2]=O", "dioxouranium(2+)"),
         ("FN(F)F", "trifluoroazane"),
         ("N=O", "azanone"),
@@ -141,8 +141,8 @@ fn lone_pair_centres() {
         assert_eq!(smiles_to_iupac(smi).as_deref(), Ok("(2R)-2-methyl-1,2-oxaphospholane"), "{smi}");
     }
     check(&[
-        ("O=[S@]1CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
-        ("[S@@]1(=O)CCCC1C", "(1S)-2-methyl-1-oxothiolane"),
+        ("O=[S@]1CCCC1C", "(1S)-2-methyl-1lambda4-thiolan-1-one"),
+        ("[S@@]1(=O)CCCC1C", "(1S)-2-methyl-1lambda4-thiolan-1-one"),
         ("C[P@]1C[C@H](O)[C@H](O)C1", "(1s,3R,4S)-1-methylphospholane-3,4-diol"),
     ]);
 }
@@ -437,7 +437,7 @@ fn isolated_benzo_heterocycles() {
         ("c1cc2cc3csnc3cc2s1", "thieno[3,2-f][2,1]benzothiazole"),
         ("c1ccc2c(c1)sc1c3ccccc3sc21", "[1]benzothieno[3,2-b][1]benzothiophene"),
         ("C1=COC=2C1=C1CC3=NC=CC=C3C1=CC2", "10H-furo[3',2':4,5]indeno[2,1-b]pyridine"),
-        ("O=C1NS(=O)(=O)c2ccccc12", "1,1-dioxo-1,2-benzothiazol-3(2H)-one"),
+        ("O=C1NS(=O)(=O)c2ccccc12", "1H-1lambda6,2-benzothiazole-1,1,3(2H)-trione"),
     ]);
 }
 
@@ -488,5 +488,79 @@ fn preferred_forms() {
         // 接頭語の多い母体 (P-45.2.1)
         ("COc1ccc(cc1)Nc1ccccc1", "4-methoxy-N-phenylaniline"),
         ("Cc1ccc(cc1)COc1ccccc1", "1-methyl-4-(phenoxymethyl)benzene"),
+    ]);
+}
+
+/// 陽イオン・N-オキシド・環のスルホン・ホスファノン・シラノールの優先名。
+#[test]
+fn preferred_forms_of_charged_and_oxidized_groups() {
+    check(&[
+        ("C[N+](C)(C)C.[Cl-]", "N,N,N-trimethylmethanaminium chloride"),
+        ("OCC[N+](C)(C)C.[Cl-]", "2-hydroxy-N,N,N-trimethylethan-1-aminium chloride"),
+        ("C[N+](C)(C)CCC[N+](C)(C)C", "N1,N1,N1,N3,N3,N3-hexamethylpropane-1,3-bis(aminium)"),
+        ("C[N+](C)(C)c1ccccc1", "N,N,N-trimethylanilinium"),
+        ("CC(C)=[N+](C)C", "N,N-dimethylpropan-2-iminium"),
+        ("C[N+](C)(C)[O-]", "N,N-dimethylmethanamine N-oxide"),
+        ("O=S1(=O)CCCC1", "1lambda6-thiolane-1,1-dione"),
+        ("O=S1CCCC1", "1lambda4-thiolan-1-one"),
+        ("O=S1(=O)c2ccccc2-c2ccccc12", "5H-5lambda6-dibenzo[b,d]thiophene-5,5-dione"),
+        ("O=S1(=O)c2ccccc2Nc2ccccc12", "5lambda6-phenothiazine-5,5(10H)-dione"),
+        ("OC(=O)c1ccc(cc1)C1CCS(=O)(=O)C1", "4-(1,1-dioxo-1lambda6-thiolan-3-yl)benzoic acid"),
+        ("OC(=O)c1ccc(cc1)N1CCS(=O)(=O)CC1", "4-(1,1-dioxo-1lambda6-thiomorpholin-4-yl)benzoic acid"),
+        ("O=S1(=O)NCCCN1", "1lambda6,2,6-thiadiazinane-1,1-dione"),
+        ("O=S1OCCO1", "1,3,2lambda4-dioxathiolan-2-one"),
+        ("O=P(c1ccccc1)(c1ccccc1)c1ccccc1", "triphenyl-lambda5-phosphanone"),
+        ("S=P(c1ccccc1)(c1ccccc1)c1ccccc1", "triphenyl-lambda5-phosphanethione"),
+        ("CP(C)(=O)c1ccc(cc1)C(=O)O", "4-(dimethylphosphoryl)benzoic acid"),
+        ("C[Si](C)(C)O", "trimethylsilanol"),
+        ("C[Si](O)(O)c1ccccc1", "methyl(phenyl)silanediol"),
+        ("C[Si](C)(C)n1ccnc1", "1-(trimethylsilyl)-1H-imidazole"),
+        ("C[Si](C)(C)C#Cc1ccccc1", "trimethyl(2-phenylethynyl)silane"),
+    ]);
+}
+
+/// 倍数命名 (P-51.3)。つなぐ基が対称でないもの、位置の違うものは置換命名のまま。
+#[test]
+fn multiplicative_names() {
+    check(&[
+        ("OC(=O)c1ccc(cc1)Oc1ccc(cc1)C(=O)O", "4,4'-oxydibenzoic acid"),
+        ("OC(=O)COCCOCC(=O)O", "2,2'-[ethane-1,2-diylbis(oxy)]diacetic acid"),
+        ("c1ccccc1Oc1ccccc1", "1,1'-oxydibenzene"),
+        ("c1ccccc1CCc1ccccc1", "1,1'-(ethane-1,2-diyl)dibenzene"),
+        ("c1ccccc1C(c1ccccc1)c1ccccc1", "1,1',1''-methanetriyltribenzene"),
+        ("c1ccccc1Oc1ccc(cc1)Oc1ccccc1", "1,1'-[1,4-phenylenebis(oxy)]dibenzene"),
+        ("Clc1cc(ccc1C(=O)O)Oc1ccc(C(=O)O)c(Cl)c1", "4,4'-oxybis(2-chlorobenzoic acid)"),
+        ("CC(C)(c1ccc(O)cc1)c1ccc(O)cc1", "4,4'-(propane-2,2-diyl)diphenol"),
+        ("COC(=O)c1ccc(cc1)Oc1ccc(cc1)C(=O)OC", "dimethyl 4,4'-oxydibenzoate"),
+        ("OC(=O)[C@@H](N)CSSC[C@H](N)C(=O)O", "(2R,2'R)-3,3'-disulfanediylbis(2-aminopropanoic acid)"),
+        ("CC(=O)NCCNC(C)=O", "N,N'-(ethane-1,2-diyl)diacetamide"),
+        ("OCCN(CCO)CCO", "2,2',2''-nitrilotri(ethan-1-ol)"),
+        ("OCc1ccc(CO)cc1", "(1,4-phenylene)dimethanol"),
+        ("Oc1ccc(cc1)/C=C/c1ccc(O)cc1", "4,4'-[(1E)-ethene-1,2-diyl]diphenol"),
+        ("OC(=O)c1ccc(cc1)/N=N/c1ccc(cc1)C(=O)O", "4,4'-[(E)-diazenediyl]dibenzoic acid"),
+        ("OC(=O)c1ccc(cc1)N(C(C)=O)c1ccc(cc1)C(=O)O", "4,4'-(acetylazanediyl)dibenzoic acid"),
+        ("OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O", "2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid"),
+        ("OC(=O)c1ccc(cc1)COc1ccc(cc1)C(=O)O", "4-[(4-carboxyphenoxy)methyl]benzoic acid"),
+        ("OC(=O)c1ccc(cc1)Oc1cccc(c1)C(=O)O", "3-(4-carboxyphenoxy)benzoic acid"),
+    ]);
+}
+
+/// ヘテロの単位が 4 つ以上ある鎖の骨格置換命名 (P-51.4) と、同じ酸の多価アルコールのエステル (P-65.6.3.3.2)。
+#[test]
+fn replacement_chains_and_polyol_esters() {
+    check(&[
+        ("COCCOCCOCCOCC", "2,5,8,11-tetraoxatridecane"),
+        ("OCCOCCOCCOCCOCCO", "3,6,9,12-tetraoxatetradecane-1,14-diol"),
+        ("NCCOCCOCCOCCOCCC(=O)O", "1-amino-3,6,9,12-tetraoxapentadecan-15-oic acid"),
+        ("COCCOCCOCCOCCNC(=O)c1ccccc1", "N-(2,5,8,11-tetraoxatridecan-13-yl)benzamide"),
+        ("OC(=O)CSCCSCCCSCCSCC(=O)O", "3,6,10,13-tetrathiapentadecane-1,15-dioic acid"),
+        ("C[SiH2]C[SiH2]C[SiH2]CSCC", "8-thia-2,4,6-trisiladecane"),
+        ("CSCCSCCSC", "1-(methylsulfanyl)-2-{[2-(methylsulfanyl)ethyl]sulfanyl}ethane"),
+        ("OC(=O)c1ccc(cc1)OCCOCCOCCOCCOCCOc1ccc(cc1)C(=O)O", "4,4'-[(3,6,9,12-tetraoxatetradecane-1,14-diyl)bis(oxy)]dibenzoic acid"),
+        ("CC(=O)OCCOC(C)=O", "ethane-1,2-diyl diacetate"),
+        ("CCCC(=O)OCC(OC(=O)CCC)COC(=O)CCC", "propane-1,2,3-triyl tributanoate"),
+        ("CC(=O)OCCOCCOC(C)=O", "oxydi(ethane-2,1-diyl) diacetate"),
+        ("CC(=O)Oc1ccc(cc1)C(C)(C)c1ccc(OC(C)=O)cc1", "propane-2,2-diyldi(4,1-phenylene) diacetate"),
+        ("CC(=O)OCCOC(=O)CC", "2-(acetyloxy)ethyl propanoate"),
     ]);
 }
