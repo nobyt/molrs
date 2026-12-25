@@ -374,3 +374,29 @@ fn lenient_accepts_known_breakage() {
     assert_eq!(cx.ext.ring_double_bonds.len(), 2);
     assert!(parse_cxsmiles_lenient("CC |m:0:2").is_err());
 }
+
+#[test]
+fn graph_reads_stereo_from_coordinates() {
+    // 平面図のくさび: O が手前、F と C が左右、H は奥
+    let xyz = "(-1,-.6,;,,;,1,;1,-.6,)";
+    let flat = |wedge: &str| format!("CC(O)F |{xyz},{wedge}|");
+    same_graph(&flat("wU:1.1"), "C[C@@H](O)F");
+    same_graph(&flat("wD:1.1"), "C[C@H](O)F");
+    // 座標が SMILES より優先される。くさびがなければ SMILES のまま
+    same_graph(&format!("C[C@H](O)F |{xyz},wU:1.1|"), "C[C@@H](O)F");
+    same_graph(&format!("C[C@H](O)F |{xyz}|"), "C[C@H](O)F");
+    // T 字形は曖昧なので SMILES のまま
+    let t = "(-1,,;,,;,1,;1,,)";
+    same_graph(&format!("CC(O)F |{t},wU:1.1|"), "CC(O)F");
+    same_graph(&format!("C[C@H](O)F |{t},wU:1.1|"), "C[C@H](O)F");
+    // 立体座標は @ の付いた中心を決め直す
+    let xyz = "(-1,-.6,-.3;,,;,1,.9;1,-.6,-.3)";
+    same_graph(&format!("C[C@H](O)F |{xyz}|"), "C[C@@H](O)F");
+    // 二重結合
+    let z = "(-1,1,;,,;1,,;2,1,)";
+    same_graph(&format!("C/C=C/C |{z}|"), "C/C=C\\C");
+    same_graph(&format!("CC=CC |{z}|"), "CC=CC");
+    same_graph("C/C=C/C |w:1.0|", "CC=CC");
+    // 隣の二重結合の立体は残る
+    same_graph("C/C=C/C(/Cl)=C/C |w:1.0|", "CC=C/C(Cl)=C/C");
+}

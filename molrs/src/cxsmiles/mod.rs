@@ -24,6 +24,7 @@
 //! 1 つの分子グラフでは表せない項目は値として持つだけで、[`CxSmiles::to_graph`]
 //! には反映しない。
 
+mod coords;
 mod graph;
 mod parser;
 mod writer;
@@ -440,7 +441,10 @@ impl CxSmiles {
     /// - `C:` / `H:`: 配位結合と水素結合は共有結合ではないので結合に含めない
     ///   (ChemAxon の通常の SMILES 出力と同じ)。相手は `ext` から引ける
     /// - `c:` / `t:`: 8 員環以上の環内二重結合の Z/E
-    /// - `w:`: 波線の始点の原子の立体を外す
+    /// - 座標とくさび (`wU:` / `wD:`): 四面体中心の向きと、SMILES に `/` `\` のある
+    ///   二重結合の Z/E。仕様どおり SMILES の表記より優先する。曖昧な描き方なら SMILES
+    ///   の表記を残し、SMILES に向きのない二重結合は座標があっても不明のままにする
+    /// - `w:` / `ctu:`: 波線の始点の中心・二重結合と、指定した二重結合の立体を外す
     ///
     /// 反応では全成分を 1 つのグラフに入れる ([`CxSmiles::reaction`] で分けられる)。
     pub fn to_graph(&self) -> Result<MoleculeGraph, ChemError> {

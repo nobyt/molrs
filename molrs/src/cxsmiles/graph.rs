@@ -7,13 +7,14 @@ use crate::smiles::BondKind;
 
 pub(super) fn build(cx: &CxSmiles) -> Result<MoleculeGraph, ChemError> {
     let mut mol = cx.mol.clone();
+    coords::apply_centers(&mut mol, &cx.ext);
     for d in &cx.ext.drawn_bonds {
         if d.kind == DrawnBondKind::Wavy {
             mol.atoms[d.atom].chirality = None;
         }
     }
-    // 結合を抜くと番号が変わるので、番号で指す環内二重結合が先
-    apply_ring_double_bonds(&mut mol, &cx.ext.ring_double_bonds)?;
+    // 結合を抜くと番号が変わるので、番号で指す二重結合が先
+    apply_double_bonds(&mut mol, &cx.ext)?;
     let mut dropped = vec![false; mol.bonds.len()];
     for b in cx.ext.coordinate_bonds.iter().chain(&cx.ext.hydrogen_bonds) {
         dropped[b.bond] = true;
@@ -49,24 +50,79 @@ fn drop_bonds(mol: &mut ParsedMolecule, dropped: &[bool]) {
     });
 }
 
-/// `c:` / `t:` を、隣の単結合の `/` `\` に置き換える。
+/// SMILES の `/` `\` が表す向き。両端で番号の最も小さい隣接原子が同じ側なら true。
+fn written_cis(mol: &ParsedMolecule, b: usize) -> Option<bool> {
+    // 端 x から見て、番号の最も小さい隣接原子が `/` の側か
+    let side = |x: usize| {
+        let others = mol.neighbor_order[x].iter().filter(|&&e| e != b);
+        let other = |e: usize| mol.bonds[e].a + mol.bonds[e].b - x;
+        let smallest = others.clone().map(|&e| other(e)).min()?;
+        others.clone().find_map(|&e| {
+            let up = match mol.bonds[e].kind {
+                BondKind::Up => true,
+                BondKind::Down => false,
+                _ => return None,
+            };
+            Some(up ^ (mol.bonds[e].b == x) ^ (other(e) != smallest))
+        })
+    };
+    Some(side(mol.bonds[b].a)? == side(mol.bonds[b].b)?)
+}
+
+/// 二重結合の立体を拡張部 (座標, `c:` / `t:` / `ctu:`, `w:`) に合わせて `/` `\` で書き直す。
 ///
 /// 7 員環以下の環内二重結合は必ずシスで、グラフ側も立体を持たないので触らない。
-fn apply_ring_double_bonds(
-    mol: &mut ParsedMolecule,
-    marks: &[RingDoubleBonds],
-) -> Result<(), ChemError> {
-    let listed: Vec<(usize, bool)> = marks
-        .iter()
-        .filter(|m| m.stereo != RingBondStereo::Unspecified)
-        .flat_map(|m| {
-            let trans = m.stereo == RingBondStereo::Trans;
-            m.bonds.iter().map(move |&b| (b, trans))
+fn apply_double_bonds(mol: &mut ParsedMolecule, ext: &CxExtension) -> Result<(), ChemError> {
+    // SMILES に書かれている立体と、拡張部を反映した立体 (Some(シス))
+    let before: Vec<Option<bool>> = (0..mol.bonds.len())
+        .map(|b| match mol.bonds[b].kind {
+            BondKind::Double => written_cis(mol, b),
+            _ => None,
         })
         .collect();
-    if listed.is_empty() {
+    let mut after = before.clone();
+    if !ext.coords.is_empty() {
+        for (b, cis) in after.iter_mut().enumerate() {
+            if cis.is_some() {
+                *cis = coords::is_cis(mol, ext, b).or(*cis);
+            }
+        }
+    }
+    for m in &ext.ring_double_bonds {
+        for &b in &m.bonds {
+            after[b] = match m.stereo {
+                RingBondStereo::Cis => Some(true),
+                RingBondStereo::Trans => Some(false),
+                RingBondStereo::Unspecified => None,
+            };
+        }
+    }
+    for d in &ext.drawn_bonds {
+        // 波線が二重結合の端から出ていれば、その二重結合は不明
+        for &b in &mol.neighbor_order[d.atom] {
+            if d.kind == DrawnBondKind::Wavy && d.bond != Some(b) {
+                after[b] = None;
+            }
+        }
+    }
+    if after == before {
         return Ok(());
     }
+    for b in &mut mol.bonds {
+        if matches!(b.kind, BondKind::Up | BondKind::Down) {
+            b.kind = BondKind::Single;
+        }
+    }
+    let listed: Vec<(usize, bool)> = after
+        .iter()
+        .enumerate()
+        .filter_map(|(b, cis)| Some((b, !(*cis)?)))
+        .collect();
+    mark_double_bonds(mol, &listed)
+}
+
+/// 二重結合 (番号, トランスか) を、隣の単結合の `/` `\` で表す。
+fn mark_double_bonds(mol: &mut ParsedMolecule, listed: &[(usize, bool)]) -> Result<(), ChemError> {
     let edges: Vec<(usize, usize)> = mol.bonds.iter().map(|b| (b.a, b.b)).collect();
     let rings = symmetrized_sssr(mol.atoms.len(), &edges);
     let in_small_ring = |b: usize| {
@@ -86,11 +142,11 @@ fn apply_ring_double_bonds(
     };
     let markable = |b: usize| {
         use BondKind::*;
-        matches!(mol.bonds[b].kind, Elided | Single | Up | Down)
+        matches!(mol.bonds[b].kind, Elided | Single)
     };
     let mut constraints: Vec<(usize, usize, bool)> = Vec::new(); // (b1, b2, 異なる)
     let mut specified = Vec::new();
-    for &(b, trans) in &listed {
+    for &(b, trans) in listed {
         if mol.bonds[b].kind != BondKind::Double || in_small_ring(b) {
             continue;
         }
@@ -118,16 +174,8 @@ fn apply_ring_double_bonds(
         }
     }
 
-    let mut up: Vec<Option<bool>> = mol
-        .bonds
-        .iter()
-        .map(|b| match b.kind {
-            BondKind::Up => Some(true),
-            BondKind::Down => Some(false),
-            _ => None,
-        })
-        .collect();
-    let conflict = || ChemError::InvalidSmiles("CXSMILES: contradictory c:/t: features".into());
+    let mut up: Vec<Option<bool>> = vec![None; mol.bonds.len()];
+    let conflict = || ChemError::InvalidSmiles("CXSMILES: contradictory double bond stereo".into());
     // `c:` / `t:` の制約 (先頭側) だけが新しい印を付ける。残りは矛盾の検査に使う
     let (assign, exclusive) = constraints.split_at(specified.len());
     let settle = |up: &mut Vec<Option<bool>>| -> Result<bool, ChemError> {
@@ -160,21 +208,15 @@ fn apply_ring_double_bonds(
     // 印は隣の二重結合にも効く。指定のない結合に立体を与えてしまうなら諦める
     let marked =
         |x: usize, b: usize, up: &[Option<bool>]| singles(x, b).iter().any(|&s| up[s].is_some());
-    let before: Vec<Option<bool>> = mol
-        .bonds
-        .iter()
-        .map(|b| matches!(b.kind, BondKind::Up | BondKind::Down).then_some(true))
-        .collect();
     for (b, &(x, y)) in edges.iter().enumerate() {
-        let both = |up: &[Option<bool>]| marked(x, b, up) && marked(y, b, up);
         if mol.bonds[b].kind == BondKind::Double
             && !specified.contains(&b)
             && !in_small_ring(b)
-            && both(&up)
-            && !both(&before)
+            && marked(x, b, &up)
+            && marked(y, b, &up)
         {
             return Err(ChemError::Unsupported(
-                "ring double bond of unspecified geometry between specified ones".into(),
+                "double bond of unspecified geometry between specified ones".into(),
             ));
         }
     }
