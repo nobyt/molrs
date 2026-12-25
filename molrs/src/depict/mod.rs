@@ -11,16 +11,20 @@
 //! スタイル ([`Style`]) は ChemDraw 語彙のパラメータ集合で、
 //! IUPAC 既定 / ACS 1996 / Nature / RSC / Wiley のプリセットを持つ。
 
+pub(crate) mod cage;
 pub(crate) mod chain_layout;
 pub(crate) mod collide;
 pub(crate) mod label;
+pub(crate) mod macrocycle;
 pub mod molblock2d;
+pub(crate) mod orient;
 pub(crate) mod place;
 pub mod point2;
 pub(crate) mod ring_layout;
 pub(crate) mod ring_opt;
 pub mod stereo2d;
 pub mod style;
+pub(crate) mod substituent;
 pub mod svg;
 
 pub use molblock2d::to_mol_block_2d;
@@ -81,6 +85,9 @@ pub struct Coords2D {
     pub hidden: Vec<bool>,
     /// 結合ごとのくさび指定 (graph.bonds と同順)
     pub wedge: Vec<Option<Wedge>>,
+    /// 投影図で描いたかご型骨格の原子の奥行き (大きいほど手前)。
+    /// 交差する 2 結合のどちらを切って描くかを決める
+    pub depth: Vec<Option<f64>>,
 }
 
 /// 2D レイアウトのエラー。
@@ -117,16 +124,21 @@ pub fn compute_coords_2d(
 ) -> Result<Coords2D, DepictError> {
     let hidden = chain_layout::hidden_h_flags(g);
     let vadj = chain_layout::visible_adjacency(g, &hidden);
-    let pos = place::layout_molecule(g, &hidden, &vadj, params)?;
+    let place::Layout {
+        pos,
+        depth,
+        directions,
+    } = place::layout_molecule(g, &hidden, &vadj, params)?;
 
     let mut coords = Coords2D {
         pos,
         hidden,
         wedge: vec![None; g.bonds.len()],
+        depth,
     };
 
     // 立体くさびの割当て (必要なら隠し H を再表示する)
-    stereo2d::assign_wedges(g, &mut coords);
+    stereo2d::assign_wedges(g, &mut coords, &directions);
 
     // 残った隠し H は親重原子の位置に置く (NaN 回避)
     for i in 0..g.atoms.len() {

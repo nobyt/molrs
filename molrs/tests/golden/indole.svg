@@ -1,17 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="59.55pt" height="42.13pt" viewBox="0 0 59.55 42.13">
-  <line x1="5.04" y1="29.89" x2="5.04" y2="15.49" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="7.63" y1="27.30" x2="7.63" y2="18.08" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="5.04" y1="15.49" x2="17.51" y2="8.29" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="17.51" y1="8.29" x2="29.98" y2="15.49" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="18.46" y1="11.83" x2="26.44" y2="16.44" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="29.98" y1="15.49" x2="38.59" y2="12.69" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="48.72" y1="17.99" x2="52.14" y2="22.69" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="52.14" y1="22.69" x2="43.68" y2="34.34" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="48.52" y1="23.26" x2="43.10" y2="30.72" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="43.68" y1="34.34" x2="29.98" y2="29.89" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="29.98" y1="29.89" x2="17.51" y2="37.09" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="26.44" y1="28.94" x2="18.46" y2="33.55" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="17.51" y1="37.09" x2="5.04" y2="29.89" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <line x1="29.98" y1="29.89" x2="29.98" y2="15.49" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <text x="40.07" y="11.04" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">NH</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="58.95pt" height="39.73pt" viewBox="0 0 58.95 39.73">
+  <line x1="5.04" y1="12.24" x2="5.04" y2="26.64" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="7.63" y1="13.74" x2="7.63" y2="25.14" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="5.04" y1="26.64" x2="17.51" y2="33.84" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="17.51" y1="33.84" x2="29.98" y2="26.64" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="17.51" y1="30.85" x2="27.39" y2="25.14" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="29.98" y1="26.64" x2="39.07" y2="29.59" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="47.40" y1="25.97" x2="52.14" y2="19.44" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="52.14" y1="19.44" x2="43.68" y2="7.79" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="48.94" y1="19.44" x2="42.69" y2="10.84" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="43.68" y1="7.79" x2="29.98" y2="12.24" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="29.98" y1="12.24" x2="17.51" y2="5.04" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="27.39" y1="13.74" x2="17.51" y2="8.03" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="17.51" y1="5.04" x2="5.04" y2="12.24" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <line x1="29.98" y1="12.24" x2="29.98" y2="26.64" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
+  <text x="40.07" y="31.09" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">NH</text>
 </svg>
