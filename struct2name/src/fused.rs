@@ -387,7 +387,7 @@ impl Ctx<'_> {
 }
 
 /// 基本成分としての順位 (小さいほど上位, FR-2.3)。
-fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>) {
+fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> impl Ord {
     let het: Vec<usize> = p.atoms.iter().copied().filter(|&a| !m.is_c(a)).collect();
     let has_n = het.iter().any(|&a| m.el(a) == "N");
     let mut ranks: Vec<usize> = het.iter().map(|&a| a_rank(m.el(a))).collect();
@@ -439,7 +439,9 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
     let (first, rest) = first_order(cx, group, &parent.atoms)?;
     // 共有する原子を親の番号の順に
     let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
-    let mut best: Option<(Vec<Loc>, Vec<Loc>, String, Vec<usize>)> = None;
+    // (親の側のロカント, 付加成分の側のロカント, 綴り, 共有する原子の並び)
+    type Choice = (Vec<Loc>, Vec<Loc>, String, Vec<usize>);
+    let mut best: Option<Choice> = None;
     for p in paths(cx.m, &shared) {
         let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
         let ptxt = pl.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
@@ -617,7 +619,8 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
     for &g in groups {
         firsts.push(first_order(cx, g, &base.atoms)?);
     }
-    let mut best: Option<((Vec<usize>, Vec<usize>, String), Vec<Attached>)> = None;
+    type Key = (Vec<usize>, Vec<usize>, String);
+    let mut best: Option<(Key, Vec<Attached>)> = None;
     'num: for num in &base.nums {
         let per = periphery(m, base, num, &rings);
         if per.is_empty() {

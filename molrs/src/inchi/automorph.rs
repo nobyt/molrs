@@ -66,11 +66,11 @@ impl StereoGraph {
         let mut adj = comp.adj.clone();
         adj.resize(total + 1, Vec::new());
         let mut keys = vec![String::new(); total + 1];
-        for c in 1..=n {
+        for (c, key) in keys.iter_mut().enumerate().take(n + 1).skip(1) {
             let orig = comp.inv[c - 1];
             let a = &g.atoms[orig];
             // 電荷は区別に使わない (アリルアニオン `C-C=C-[CH-]-C` の両端は対等)
-            keys[c] = format!(
+            *key = format!(
                 "{}|{}|{}|{}",
                 a.symbol,
                 comp.fixed_h[c],
@@ -128,8 +128,8 @@ impl StereoGraph {
             .filter(|&c| is_site[c])
             .map(|c| self.color[c])
             .collect();
-        for c in 1..=total {
-            is_site[c] = site_colors.contains(&self.color[c]);
+        for (site, color) in is_site.iter_mut().zip(&self.color).take(total + 1).skip(1) {
+            *site = site_colors.contains(color);
         }
         let mut core = vec![true; total + 1];
         core[0] = false;

@@ -55,7 +55,7 @@ pub fn wrap(t: &str) -> String {
                     _ => '}',
                 };
                 let inner = t[i + 1..].split(close).next().unwrap_or("");
-                let desc = !inner.chars().any(|c| c.is_ascii_alphabetic() && !matches!(c, 'a'..='z'))
+                let desc = !inner.chars().any(|c| c.is_ascii_uppercase())
                     && !inner.split(|c: char| !c.is_ascii_alphabetic()).any(|w| w.len() > 1);
                 // 立体記述子 (`(2R)`, `(E)`) は 1 段に数える (`[(1R)-1-phenylethyl]`)
                 // 擬不斉の `(1r,4r)` も
@@ -66,11 +66,7 @@ pub fn wrap(t: &str) -> String {
                     max = max.max(depth);
                 }
             }
-            b')' | b']' | b'}' => {
-                if stack.pop() == Some(true) {
-                    depth -= 1;
-                }
-            }
+            b')' | b']' | b'}' if stack.pop() == Some(true) => depth -= 1,
             _ => {}
         }
     }

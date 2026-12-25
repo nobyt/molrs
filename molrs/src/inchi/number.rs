@@ -477,9 +477,9 @@ fn skeleton_orbits(atoms: &[NAtom], ranks: &[usize]) -> Option<Vec<usize>> {
         }
     }
     let mut least = vec![usize::MAX; n];
-    for i in 0..n {
+    for (i, &num) in number.iter().enumerate().take(n) {
         let r = find(&mut root, i);
-        least[r] = least[r].min(number[i]);
+        least[r] = least[r].min(num);
     }
     let keys: Vec<usize> = (0..n).map(|i| least[find(&mut root, i)]).collect();
     let orbits = ranks_from_keys(&keys);

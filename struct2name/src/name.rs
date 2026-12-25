@@ -93,7 +93,7 @@ const WHOLE: &[&str] = &["nitro", "nitroso", "azido", "diazonio", "diazo", "isoc
 pub struct Namer<'a> {
     pub m: &'a Mol,
     pub opt: Options,
-    rings: RefCell<HashMap<usize, Result<Rc<Vec<RingName>>, NameError>>>,
+    rings: RefCell<HashMap<usize, R<Rc<Vec<RingName>>>>>,
     subs: RefCell<HashMap<(usize, usize), R<Sub>>>,
     depth: Cell<usize>,
 }
@@ -335,7 +335,7 @@ impl<'a> Namer<'a> {
     }
 
     /// 環系の上位の順 (小さいほど上位)。
-    fn ring_seniority(&self, s: usize) -> (bool, bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, usize) {
+    fn ring_seniority(&self, s: usize) -> impl Ord {
         let m = self.m;
         let at = &m.systems[s];
         let het: Vec<usize> = at.iter().copied().filter(|&a| !m.is_c(a)).collect();
@@ -690,7 +690,9 @@ impl<'a> Namer<'a> {
         let at = |n: &[Num], a: usize| -> Loc { n.iter().find_map(|x| x.get(&a)).cloned().unwrap_or_else(|| Loc::num(0)) };
         let anchor_shown = !matches!(j.end, End::Term(_) | End::None);
         let items = subs.len() + charged.len() + iso.len() + if anchor_shown { j.anchors.len() } else { 0 };
-        let mut best: Option<(Vec<Vec<Loc>>, Vec<Num>, Vec<Hydro>)> = None;
+        // (比べるロカントの組, 番号付け, hydro)
+        type Scored = (Vec<Vec<Loc>>, Vec<Num>, Vec<Hydro>);
+        let mut best: Option<Scored> = None;
         let mut err = None;
         for n in &numberings {
             let hy: Vec<Hydro> = match &ring {

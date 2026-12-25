@@ -260,7 +260,7 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     let size = num.len();
     let mut h: Vec<(usize, usize, usize)> = num.iter().enumerate().filter(|x| !m.is_c(*x.1)).map(|(i, &a)| (a_rank(m.el(a)), i + 1, a)).collect();
     h.sort();
-    if h.is_empty() || size > 10 || size < 3 {
+    if h.is_empty() || !(3..=10).contains(&size) {
         return None;
     }
     let els: Vec<&str> = h.iter().map(|x| m.el(x.2)).collect();
@@ -565,12 +565,14 @@ fn poly_spiro(m: &Mol, bl: &[Vec<usize>]) -> Option<RingName> {
     if spiros.len() + 1 != bl.len() {
         return None;
     }
+    /// (環の原子の数, スピロ原子)
+    type Item = (usize, Option<usize>);
     struct Walk<'a> {
         cyc: &'a [Vec<usize>],
         spiros: &'a BTreeSet<usize>,
         order: Vec<usize>,
-        items: Vec<(usize, Option<usize>)>,
-        out: Vec<(Vec<usize>, Vec<(usize, Option<usize>)>)>,
+        items: Vec<Item>,
+        out: Vec<(Vec<usize>, Vec<Item>)>,
         budget: usize,
     }
     impl Walk<'_> {

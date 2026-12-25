@@ -1815,6 +1815,7 @@ impl Net {
         apc.old_caps.push((v1, old));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn set_for_alt_path(
         &mut self,
         v2: usize,
@@ -1957,7 +1958,7 @@ impl Net {
     /// `vd` は二重結合側 (受容体)、`vs` は単結合側 (供与体)。
     pub fn exists_alt_path(
         &mut self,
-        at: &mut Vec<Atom>,
+        at: &mut [Atom],
         vd: usize,
         vs: usize,
         mode: PathMode,
@@ -2025,7 +2026,7 @@ impl Net {
     #[allow(clippy::too_many_arguments)]
     fn path_search(
         &mut self,
-        at: &mut Vec<Atom>,
+        at: &mut [Atom],
         cf: u32,
         dots: i32,
         fcd: &[FlowChange],

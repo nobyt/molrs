@@ -274,7 +274,7 @@ fn rings_within(n: usize, adj: &[Vec<(usize, usize)>], budget: usize) -> Option<
             let c0 = &chains[p[0]];
             // 始点は最初の鎖と最後の鎖が共有する原子
             let last = &chains[*p.last().unwrap()];
-            let mut u = if p.len() == 2 { c0.ends[0] } else if last.ends.contains(&c0.ends[0]) { c0.ends[0] } else { c0.ends[1] };
+            let mut u = if p.len() == 2 || last.ends.contains(&c0.ends[0]) { c0.ends[0] } else { c0.ends[1] };
             let mut cyc = Vec::new();
             for &c in p {
                 cyc.push(u);

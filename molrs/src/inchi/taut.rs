@@ -608,7 +608,7 @@ impl Mover {
         done
     }
 
-    fn path(&mut self, net: &mut Net, at: &mut Vec<Atom>, vd: usize, vs: usize) -> Res<bool> {
+    fn path(&mut self, net: &mut Net, at: &mut [Atom], vd: usize, vs: usize) -> Res<bool> {
         Ok(net.exists_alt_path(at, vd, vs, PathMode::RemProton, self)? & 1 != 0)
     }
 
@@ -616,7 +616,7 @@ impl Mover {
     fn cancel(
         &mut self,
         net: &mut Net,
-        at: &mut Vec<Atom>,
+        at: &mut [Atom],
         minus: Option<usize>,
         plus: Option<usize>,
     ) -> Res<bool> {
@@ -630,7 +630,7 @@ impl Mover {
     }
 
     /// `HardRemoveHplusNP`: H の無い N+ の電荷を、離れた H と一緒に外す。
-    fn hard_remove_onium(&mut self, net: &mut Net, at: &mut Vec<Atom>) -> Res<bool> {
+    fn hard_remove_onium(&mut self, net: &mut Net, at: &mut [Atom]) -> Res<bool> {
         begin_groups(net);
         let plus = charge_group(net, at, T_N, M_NP, 1);
         let minus = charge_group(net, at, T_N | T_OS, M_NP | M_OS, -1);
@@ -647,7 +647,7 @@ impl Mover {
     }
 
     /// `HardRemoveAcidicProtons`: H を酸性の O へ動かし、外せる形にする。
-    fn hard_remove_acid(&mut self, net: &mut Net, at: &mut Vec<Atom>, want: i32) -> Res<i32> {
+    fn hard_remove_acid(&mut self, net: &mut Net, at: &mut [Atom], want: i32) -> Res<i32> {
         begin_groups(net);
         let plus = charge_group(net, at, T_N, M_NP, 1);
         let minus = charge_group(net, at, T_N | T_OS, M_NP | M_OS, -1);
@@ -662,7 +662,7 @@ impl Mover {
     }
 
     /// `HardAddAcidicProtons`: 負電荷を酸性の O へ動かし、H を付けられる形にする。
-    fn hard_add_acid(&mut self, net: &mut Net, at: &mut Vec<Atom>, want: i32) -> Res<i32> {
+    fn hard_add_acid(&mut self, net: &mut Net, at: &mut [Atom], want: i32) -> Res<i32> {
         begin_groups(net);
         let plus = charge_group(net, at, T_N, M_NP, 1);
         let minus_co = charge_group(net, at, T_ACID, M_ACID, -1);
@@ -679,7 +679,7 @@ impl Mover {
     fn shuttle(
         &mut self,
         net: &mut Net,
-        at: &mut Vec<Atom>,
+        at: &mut [Atom],
         from: Option<usize>,
         to: Option<usize>,
         want: i32,
@@ -1308,10 +1308,10 @@ impl Taut {
             let gone = |g: usize| merges.iter().any(|m| m.0 == g);
             let mut renum = vec![0; self.t.len() + 1];
             let mut n = 0;
-            for g in 1..renum.len() {
+            for (g, new) in renum.iter_mut().enumerate().skip(1) {
                 if !gone(g) {
                     n += 1;
-                    renum[g] = n;
+                    *new = n;
                 }
             }
             for &(from, to) in &merges {

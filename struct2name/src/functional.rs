@@ -242,7 +242,7 @@ impl Namer<'_> {
                         x => format!("hydrazine-1-carbox{x}"),
                     }
                 } else {
-                    format!("carbam{}", if mid == "imid" || mid == "imidothio" { mid } else { mid })
+                    format!("carbam{mid}")
                 };
                 let p = mk(self.tagged(&l)?, "");
                 let j = |b: &str| if hyd { mk_dash(p.clone(), b) } else { format!("{p}{iso}{b}") };
