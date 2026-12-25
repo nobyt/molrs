@@ -1865,3 +1865,27 @@ fn lexichem_fused_numbering_fallbacks() {
     // hydro のある名前の 1-oxo は環の S のオキシドのまま
     same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
 }
+
+#[test]
+fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
+    // N の接頭語は数字のロカントの接頭語の連なり全体の外 (アシルの外)
+    same("2-(3-ethoxy-4-amino-N-methylbutanamido)acetic acid", "OC(=O)CN(C)C(=O)CC(OCC)CN");
+    // PubChem (Lexichem) のスルファンの「エステル」: 飽和環の S に基と接頭語 (λ4)
+    same("[1-(3,3-Dimethyl-2-oxobutyl)thiolan-1-yl] trifluoromethanesulfonate", "CC(C)(C)C(=O)CS1(CCCC1)OS(=O)(=O)C(F)(F)F");
+}
+
+#[test]
+fn hyphenated_carbamoylmethyl_amino_is_one_group() {
+    // 業者の `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形は CAS の N-アシル-N-メチル
+    same("3-(carbamoylmethyl-amino)pyrrolidine", "NC(=O)CNC1CCNC1");
+    same("3-(carbamoylmethylamino)pyrrolidine", "CN(C(N)=O)C1CCNC1");
+}
+
+#[test]
+fn lexichem_picene_double_6a_is_12b() {
+    // PubChem (Lexichem) の picene は 12b を 6a と書く: 2 つの 6a の前の方が 12b
+    same(
+        "methyl (4aS,6aR,6aS,6bR,8aR,10S,12aR,14bS)-10-acetyloxy-2,2,6a,6b,9,9,12a-heptamethyl-1,3,4,6a,7,8,8a,10,11,12,13,14b-dodecahydropicene-4a-carboxylate",
+        "CC(=O)O[C@H]1CC[C@]2([C@H](C1(C)C)CC[C@@]3([C@@H]2CC=C4[C@]3(C=C[C@@]5([C@H]4CC(CC5)(C)C)C(=O)OC)C)C)C",
+    );
+}
