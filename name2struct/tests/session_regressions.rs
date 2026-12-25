@@ -2124,6 +2124,26 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("methylene dithiocyanate", "N#CSCSC#N");
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
     same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
+    same("O-methyl carbonochloridothioate", "COC(=S)Cl");
+    // 以前は Se を置換基 (N-SeH, C-SeH) と誤読していた
+    same("selenourea", "NC(N)=[Se]");
+    same("1,1-Dimethylselenourea", "CN(C)C(N)=[Se]");
+    same("N-phenylselenoacetamide", "CC(=[Se])Nc1ccccc1");
+    same("2-phenylselenoacetamide", "NC(=O)C[Se]c1ccccc1");
+    same("4-methylselenobenzamide", "Cc1ccc(cc1)C(N)=[Se]");
+    same("4-phenylselenosemicarbazide", "NNC(=[Se])Nc1ccccc1");
+    same("9-phenyltelluroxanthen-9-ol", "OC1(c2ccccc2)c2ccccc2[Te]c2ccccc12");
+    same("1H-isoselenochromene", "C1[Se]C=Cc2ccccc12");
+    same("Se-phenyl benzenecarboselenoate", "O=C([Se]c1ccccc1)c1ccccc1");
+    same("N1,2-dimethyl-2-imidodicarbonic diamide", "CNC(=O)N(C)C(N)=O");
+    // 以前は炭酸ジエステルと誤読していた
+    same("di-tert-butyl dicarbonate", "CC(C)(C)OC(=O)OC(=O)OC(C)(C)C");
+    same("dimethyl disulfate", "COS(=O)(=O)OS(=O)(=O)OC");
+    same("S-methyl methanethiosulfonate", "CSS(C)(=O)=O");
+    same("O-ethyl benzenesulfonothioate", "CCOS(=O)(=S)c1ccccc1");
+    same("N-benzyl-N'-methylsulfuric diamide", "CNS(=O)(=O)NCc1ccccc1");
+    same("S-ethyl carbonochloridothioate", "CCSC(=O)Cl");
+    same("ethyl carbonochloridodithioate", "CCSC(=S)Cl");
     same("dimethyl phenylphosphonite", "COP(OC)c1ccccc1");
     same("ethyl diphenylphosphinite", "CCOP(c1ccccc1)c1ccccc1");
     same("2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite", "CC(C)N(C(C)C)P(OCCC#N)OC");

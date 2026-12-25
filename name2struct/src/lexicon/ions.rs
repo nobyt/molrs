@@ -172,6 +172,8 @@ pub static IONS: &[IonDef] = &[
     i(&["hydrogen phosphorothioate"], "OP(=S)([O-])[O-]", ION),
     i(&["phosphorotrithioate", "trithiophosphate"], "[S-]P(=O)([S-])[S-]", ION),
     i(&["phosphorochloridothioate"], "ClP(=S)([O-])[O-]", ION),
+    i(&["sulfurochloridate"], "[O-]S(=O)(=O)Cl", ION),
+    i(&["sulfurofluoridate"], "[O-]S(=O)(=O)F", ION),
     i(&["phosphorochloridate"], "ClP(=O)([O-])[O-]", ION),
     i(&["phosphorobromidate"], "BrP(=O)([O-])[O-]", ION),
     i(&["phosphorofluoridate"], "FP(=O)([O-])[O-]", ION),
@@ -208,6 +210,8 @@ pub static IONS: &[IonDef] = &[
     i(&["dithionite"], "[O-]S(=O)S(=O)[O-]", ION),
     // (`diphosphite`, `disulfite`, `disulfate` は PubChem の金属塩では 2 つの陰イオン: `Hexasodium diphosphite`)
     i(&["dithionate"], "[O-]S(=O)(=O)S(=O)(=O)[O-]", ION),
+    i(&["pyrocarbonate"], "[O-]C(=O)OC(=O)[O-]", ION),
+    i(&["pyrosulfate"], "[O-]S(=O)(=O)OS(=O)(=O)[O-]", ION),
     i(&["metabisulfite"], "[O-]S(=O)S(=O)(=O)[O-]", ION),
     i(&["tetrafluoroborate"], "F[B-](F)(F)F", ION),
     i(&["hexafluorophosphate"], "F[P-](F)(F)(F)(F)F", ION),

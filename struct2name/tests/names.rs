@@ -825,3 +825,118 @@ fn trivalent_phosphorus() {
 fn lambda_inside_spiro_component() {
     check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(1S,3'R,6'R,7'S,8'E,11'S)-6-chloro-7'-methoxy-11'-methyl-13',15'-dioxo-3,4-dihydro-2H-spiro[naphthalene-1,22'-20-oxa-13lambda6-thia-1,14-diazapentacyclo[14.7.2.0^{3,5}.0^{3,6}.0^{19,24}]pentacosa-8,13,16,18,24-pentaen]-13'-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
 }
+
+/// チオ炭酸のエステル・塩 (キサントゲン酸塩)、チウラムジスルフィド、クロロギ酸の硫黄類縁体。
+#[test]
+fn thiocarbonates_and_thiurams() {
+    check(&[
+        ("CCOC(=S)SC", "O-ethyl S-methyl carbonodithioate"),
+        ("CCOC(=S)S", "O-ethyl hydrogen carbonodithioate"),
+        ("CC(C)OC(=S)[S-].[Na+]", "sodium O-(propan-2-yl) carbonodithioate"),
+        ("CCOC(=S)[S-].[K+]", "potassium O-ethyl carbonodithioate"),
+        ("CCSC(=S)[S-].[Na+]", "sodium ethyl carbonotrithioate"),
+        ("[S-]C(=S)[S-].[Na+].[Na+]", "disodium carbonotrithioate"),
+        ("CN(C)C(=S)SSC(=S)N(C)C", "(dimethylcarbamothioyl)sulfanyl dimethylcarbamodithioate"),
+        ("CCN(CC)C(=S)SSC(=S)N(CC)CC", "(diethylcarbamothioyl)sulfanyl diethylcarbamodithioate"),
+        ("S=C(SSC(=S)N1CCCCC1)N1CCCCC1", "(piperidine-1-carbothioyl)sulfanyl piperidine-1-carbodithioate"),
+        ("CN(C)C(=S)SC(=S)N(C)C", "dimethylcarbamothioyl dimethylcarbamodithioate"),
+        ("COC(=S)Cl", "O-methyl carbonochloridothioate"),
+        ("CCSC(=O)Cl", "S-ethyl carbonochloridothioate"),
+        ("S=C(Cl)Oc1ccccc1", "O-phenyl carbonochloridothioate"),
+        ("CCSC(=S)Cl", "ethyl carbonochloridodithioate"),
+        ("CSC(=O)OC", "O,S-dimethyl carbonothioate"),
+    ]);
+}
+
+/// 硫酸ジアミド、チオスルホン酸エステル、亜硫酸エステル、二炭酸エステル、カルバモイルの擬ハロゲン化物。
+#[test]
+fn sulfuric_diamides_and_thiosulfonates() {
+    check(&[
+        ("CNS(=O)(=O)NC", "N,N'-dimethylsulfuric diamide"),
+        ("CN(C)S(=O)(=O)N(C)C", "tetramethylsulfuric diamide"),
+        ("CN(C)S(=O)(=O)NCc1ccccc1", "N'-benzyl-N,N-dimethylsulfuric diamide"),
+        ("NS(N)(=O)=O", "sulfuric diamide"),
+        ("NS(=O)(=O)NCCC(=O)O", "3-(sulfamoylamino)propanoic acid"),
+        ("NS(=O)(=O)NCCO", "N-(2-hydroxyethyl)sulfuric diamide"),
+        ("CNS(=O)NC", "N,N'-dimethylsulfurous diamide"),
+        ("CN(C)S(=O)(=O)NC(=O)c1ccccc1", "N-(dimethylsulfamoyl)benzamide"),
+        ("O=S(=O)(Nc1ccccc1)N1CCCC1", "N-phenylpyrrolidine-1-sulfonamide"),
+        ("COS(=O)OC", "dimethyl sulfite"),
+        ("CCOS(=O)Oc1ccccc1", "ethyl phenyl sulfite"),
+        ("COS(=O)(=O)Cl", "methyl sulfurochloridate"),
+        ("CSS(C)(=O)=O", "S-methyl methanesulfonothioate"),
+        ("CCSS(=O)c1ccccc1", "S-ethyl benzenesulfinothioate"),
+        ("Cc1ccc(cc1)S(=O)(=O)SCCN", "S-(2-aminoethyl) 4-methylbenzene-1-sulfonothioate"),
+        ("CS(=O)(=O)SCCSS(C)(=O)=O", "S-{2-[(methanesulfonyl)sulfanyl]ethyl} methanesulfonothioate"),
+        ("CS(=O)(=O)[S-].[Na+]", "sodium methanesulfonothioate"),
+        ("CS(=O)(=O)S", "methanesulfonothioic S-acid"),
+        ("NC(=O)[S-].[Na+]", "sodium carbamothioate"),
+        ("CN(C)C(=O)[S-].[K+]", "potassium dimethylcarbamothioate"),
+        ("NC(O)=S", "carbamothioic O-acid"),
+        ("NC(=O)S", "carbamothioic S-acid"),
+        ("O=C(OC(=O)OC(C)(C)C)OC(C)(C)C", "di-tert-butyl dicarbonate"),
+        ("CCOC(=O)OC(=O)OC", "ethyl methyl dicarbonate"),
+        ("CS(=O)(=O)C#N", "methanesulfonyl cyanide"),
+        ("NC(=O)N=C=O", "carbamoyl isocyanate"),
+        ("CCN(CC)C(=O)N=C=O", "diethylcarbamoyl isocyanate"),
+        ("CCNC(=O)N=[N+]=[N-]", "ethylcarbamoyl azide"),
+        ("O=C(N=C=O)N1CCCC1", "pyrrolidine-1-carbonyl isocyanate"),
+    ]);
+}
+
+/// ヒドラジン・ジアゼンのジカルボン酸誘導体 (DEAD)、ジアゼンカルボン酸誘導体、ビウレット。
+#[test]
+fn dinitrogen_carboxylic_and_biurets() {
+    check(&[
+        ("CCOC(=O)N=NC(=O)OCC", "diethyl diazene-1,2-dicarboxylate"),
+        ("CC(C)OC(=O)/N=N/C(=O)OC(C)C", "di(propan-2-yl) (E)-diazene-1,2-dicarboxylate"),
+        ("CN(C)C(=O)N=NC(=O)N(C)C", "N1,N1,N2,N2-tetramethyldiazene-1,2-dicarboxamide"),
+        ("CCOC(=O)NNC(=O)OCC", "diethyl hydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)NNC(=O)OC(C)(C)C", "1-tert-butyl 2-ethyl hydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)N(C)NC(=O)OC(C)(C)C", "2-tert-butyl 1-ethyl 1-methylhydrazine-1,2-dicarboxylate"),
+        ("CCOC(=O)N(NC(=O)OCC)c1ccccc1", "diethyl 1-phenylhydrazine-1,2-dicarboxylate"),
+        ("CNC(=S)NNC(=S)NC", "N1,N2-dimethylhydrazine-1,2-dicarbothioamide"),
+        ("O=C(NNC(=O)Nc1ccccc1)Nc1ccccc1", "N1,N2-diphenylhydrazine-1,2-dicarboxamide"),
+        ("NC(=O)NNC(N)=O", "hydrazine-1,2-dicarboxamide"),
+        ("NC(=O)N=NC(N)=O", "diazene-1,2-dicarboxamide"),
+        ("OC(=O)NNC(=O)O", "hydrazine-1,2-dicarboxylic acid"),
+        ("CCOC(=O)N=Nc1ccccc1", "ethyl phenyldiazenecarboxylate"),
+        ("NC(=O)N=Nc1ccccc1", "2-phenyldiazenecarboxamide"),
+        ("CNC(=O)N=Nc1ccccc1", "N-methyl-2-phenyldiazenecarboxamide"),
+        ("S=C(NNc1ccccc1)N=Nc1ccccc1", "N',2-diphenyldiazenecarbothiohydrazide"),
+        ("O=C(NNc1ccccc1)N=Nc1ccccc1", "N',2-diphenyldiazenecarbohydrazide"),
+        ("O=C(NNC(=O)N1CCCC1)N1CCCC1", "N'-(pyrrolidine-1-carbonyl)pyrrolidine-1-carbohydrazide"),
+        ("CCOC(=O)N=Nc1ccc(cc1)C(=O)O", "4-[(ethoxycarbonyl)diazenyl]benzoic acid"),
+        ("CCOC(=O)NNC(=O)NC", "ethyl 2-(methylcarbamoyl)hydrazine-1-carboxylate"),
+        ("NC(=O)NC(N)=O", "2-imidodicarbonic diamide"),
+        ("CNC(=O)NC(N)=O", "N1-methyl-2-imidodicarbonic diamide"),
+        ("CNC(=O)NC(=O)NC", "N1,N3-dimethyl-2-imidodicarbonic diamide"),
+        ("CN(C)C(=O)N(C)C(=O)Nc1ccccc1", "N1,N1,2-trimethyl-N3-phenyl-2-imidodicarbonic diamide"),
+        ("NC(=O)NC(=O)NC(N)=O", "carbonyldiurea"),
+        ("CC(=O)NC(=O)NC(N)=O", "N-(carbamoylcarbamoyl)acetamide"),
+        ("N#CN=Nc1ccccc1", "phenyldiazenecarbonitrile"),
+        ("N#C/N=N/c1ccc(Cl)cc1", "(E)-(4-chlorophenyl)diazenecarbonitrile"),
+        ("OC(=O)CNC(=O)NC(N)=O", "[(carbamoylcarbamoyl)amino]acetic acid"),
+        ("O=C(NC(=O)N1CCCC1)NC", "N-(methylcarbamoyl)pyrrolidine-1-carboxamide"),
+    ]);
+}
+
+/// セレノ尿素・セレノアミド・Se-エステル、テルロキサンテン。
+#[test]
+fn selenium_and_tellurium_analogues() {
+    check(&[
+        ("O=C([Se]c1ccccc1)c1ccccc1", "Se-phenyl benzenecarboselenoate"),
+        ("CC(=O)[Se]C", "Se-methyl ethaneselenoate"),
+        ("CC(=O)[Se]CCC(=O)O", "3-(acetylselanyl)propanoic acid"),
+        ("O=C([Se]c1ccccc1)C1CCCN1C(=O)OC(C)(C)C", "tert-butyl 2-[(phenylselanyl)carbonyl]pyrrolidine-1-carboxylate"),
+        ("NC(N)=[Se]", "selenourea"),
+        ("CNC(=[Se])Nc1ccccc1", "N-methyl-N'-phenylselenourea"),
+        ("CN(C)C(=[Se])N(C)C", "tetramethylselenourea"),
+        ("CC(N)=[Se]", "ethaneselenoamide"),
+        ("NC(=[Se])c1ccccc1", "benzenecarboselenoamide"),
+        ("CO[Se]C", "(methoxyselanyl)methane"),
+        ("NNC(N)=[Se]", "hydrazinecarboselenoamide"),
+        ("[Se]=C1CCCCN1", "piperidine-2-selone"),
+        ("c1ccc2c(c1)Cc1ccccc1[Te]2", "9H-telluroxanthene"),
+    ]);
+}

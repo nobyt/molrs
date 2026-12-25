@@ -183,6 +183,10 @@ pub static RINGS: &[RingDef] = &[
     r("isochromane", "isochroman", "C1OCCc2ccccc12", NAPH, sets::TRADITIONAL),
     r("thiochromene", "thiochromen", "s1cccc2ccccc12", NAPH, sets::TRADITIONAL),
     r("1-benzothiopyran", "1-benzothiopyran", "s1cccc2ccccc12", NAPH, ALL),
+    r("selenochromene", "selenochromen", "[se]1cccc2ccccc12", NAPH, sets::TRADITIONAL),
+    r("tellurochromene", "tellurochromen", "[te]1cccc2ccccc12", NAPH, sets::TRADITIONAL),
+    RingDef { default_h: Some("1"), ..r("isoselenochromene", "isoselenochromen", "c1[se]ccc2ccccc12", NAPH, sets::TRADITIONAL) },
+    RingDef { default_h: Some("1"), ..r("isotellurochromene", "isotellurochromen", "c1[te]ccc2ccccc12", NAPH, sets::TRADITIONAL) },
     RingDef { default_h: Some("1"), ..r("isothiochromene", "isothiochromen", "c1sccc2ccccc12", NAPH, sets::TRADITIONAL) },
     RingDef { default_h: Some("1"), ..r("2-benzothiopyran", "2-benzothiopyran", "c1sccc2ccccc12", NAPH, ALL) },
     r("selenophene", "selenophen", "[se]1cccc1", "1 2 3 4 5", ALL),
@@ -591,6 +595,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
     // `hexamethylphosphoramide` (HMPA) = phosphoric triamide
     RingDef { allow_suffix: false, ..r("phosphoramide", "phosphoramide", "NP(=O)(N)N", "N - - N' N''", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("sulfuric diamide", "sulfuric diamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfuric-diamide", "sulfuric-diamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfurous diamide", "sulfurous diamide", "NS(=O)N", "N - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfurous-diamide", "sulfurous-diamide", "NS(=O)N", "N - - N'", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorous triamide", "phosphorous triamide", "NP(N)N", "N - N' N''", ALL) },
     // `[4'-(trifluoromethyl)-4-biphenylyl]thioformamide`: ロカントのない置換基は N に
     RingDef { allow_suffix: false, ..r("thioformamide", "thioformamide", "NC=S", "N 1 -", ALL) },
@@ -612,6 +620,16 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("trithiocarbonate", "trithiocarbonate", "[S-]C(=S)[S-]", "S - - S'", ALL) },
     RingDef { allow_suffix: false, ..r("carbonotrithioate", "carbonotrithioate", "[S-]C(=S)[S-]", "S - - S'", ALL) },
     RingDef { allow_suffix: false, ..r("carbonochloridate", "carbonochloridate", "ClC(=O)[O-]", "- - - O", ALL) },
+    // `S-ethyl carbonochloridothioate`, `O-phenyl carbonochloridothioate`, `ethyl carbonochloridodithioate`
+    RingDef { allow_suffix: false, ..r("carbonochloridothioate", "carbonochloridothioate", "ClC(=O)[S-]", "- - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonochloridothioate", "carbonochloridothioate", "ClC(=S)[O-]", "- - - O", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonochloridodithioate", "carbonochloridodithioate", "ClC(=S)[S-]", "- - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonofluoridothioate", "carbonofluoridothioate", "FC(=O)[S-]", "- - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonofluoridothioate", "carbonofluoridothioate", "FC(=S)[O-]", "- - - O", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonofluoridodithioate", "carbonofluoridodithioate", "FC(=S)[S-]", "- - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonobromidothioate", "carbonobromidothioate", "BrC(=O)[S-]", "- - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonobromidothioate", "carbonobromidothioate", "BrC(=S)[O-]", "- - - O", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonobromidodithioate", "carbonobromidodithioate", "BrC(=S)[S-]", "- - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbonofluoridate", "carbonofluoridate", "FC(=O)[O-]", "- - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbonobromidate", "carbonobromidate", "BrC(=O)[O-]", "- - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbonoiodidate", "carbonoiodidate", "IC(=O)[O-]", "- - - O", ALL) },
@@ -1154,6 +1172,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("adenine", "adenin", "Nc1ncnc2[nH]cnc12", "N6 6 1 2 3 4 9 8 7 5", sets::OLD) },
     // carbostyril = quinolin-2(1H)-one
     RingDef { allow_suffix: false, ..r("carbostyril", "carbostyril", "[nH]1c(=O)ccc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::OLD) },
+    // `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4)
+    RingDef { allow_suffix: false, ..r("imidodicarbonic-diamide", "imidodicarbonic-diamide", "NC(=O)NC(=O)N", "N1 1 - 2 3 - N3", ALL) },
     RingDef { allow_suffix: false, ..r("biuret", "biuret", "NC(=O)NC(=O)N", "1 2 - 3 4 - 5", sets::OLD) },
     RingDef { allow_suffix: false, ..r("benzil", "benzil", "C(=O)(c1ccccc1)C(=O)c1ccccc1", "- - 1 2 3 4 5 6 - - 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("acetoacetamide", "acetoacetamid", "CC(=O)CC(=O)N", "4 3 - 2 1 - N", sets::OLD) },
@@ -1204,11 +1224,20 @@ pub static RINGS: &[RingDef] = &[
     // histamine = 2-(1H-imidazol-5-yl)ethanamine; 環の番号と側鎖の N (CAS `Histamine, 2-methyl-`, `N-methylhistamine`)
     RingDef { allow_suffix: false, ..r("histamine", "histamin", "NCCc1cnc[nH]1", "N|Nalpha - - 4 5 3 2 1", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "N - - N'", ALL) },
+    // セレノ尿素・テルロ尿素 (以前は N-SeH と誤読していた)
+    RingDef { allow_suffix: false, ..r("selenourea", "selenourea", "NC(=[Se])N", "N - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("selenourea", "selenourea", "NC(=[Se])N", "1 - - 3", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("tellurourea", "tellurourea", "NC(=[Te])N", "N - - N'", ALL) },
+    RingDef { allow_suffix: false, ..r("tellurourea", "tellurourea", "NC(=[Te])N", "1 - - 3", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("selenosemicarbazide", "selenosemicarbazide", "NNC(=[Se])N", "1 2 3 - 4", ALL) },
+    RingDef { allow_suffix: false, ..r("isoselenourea", "isoselenourea", "NC(=N)[Se]", "1 - 3 2", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("isoselenourea", "isoselenourea", "NC(=N)[Se]", "N - N' Se", sets::NOT_PIN) },
     // PubChem / CAS の数字ロカント (urea: 1, 3、guanidine: 1, 2 (=N), 3)
     RingDef { allow_suffix: false, ..r("urea", "urea", "NC(=O)N", "1 - - 3", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "1 - - 3", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "1 - 2 3", DialectSet::of(&[PubChem, Cas])) },
     RingDef { default_h: Some("9"), ..r("thioxanthene", "thioxanthen", "c1cccc2sc3ccccc3cc12", ANTH, ALL) },
+    RingDef { default_h: Some("9"), ..r("telluroxanthene", "telluroxanthen", "c1cccc2[te]c3ccccc3cc12", ANTH, sets::OLD) },
     RingDef { default_h: Some("9"), ..r("selenoxanthene", "selenoxanthen", "c1cccc2[se]c3ccccc3cc12", ANTH, sets::OLD) },
     RingDef { allow_suffix: false, ..r("hydroxylamine", "hydroxylamin", "NO", "N O", ALL) },
     RingDef { allow_suffix: false, ..r("thiohydroxylamine", "thiohydroxylamin", "NS", "N S", ALL) },
