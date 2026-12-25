@@ -825,3 +825,25 @@ fn trivalent_phosphorus() {
 fn lambda_inside_spiro_component() {
     check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(1S,3'R,6'R,7'S,8'E,11'S)-6-chloro-7'-methoxy-11'-methyl-13',15'-dioxo-3,4-dihydro-2H-spiro[naphthalene-1,22'-20-oxa-13lambda6-thia-1,14-diazapentacyclo[14.7.2.0^{3,5}.0^{3,6}.0^{19,24}]pentacosa-8,13,16,18,24-pentaen]-13'-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
 }
+
+/// チオ炭酸のエステル・塩 (キサントゲン酸塩)、チウラムジスルフィド、クロロギ酸の硫黄類縁体。
+#[test]
+fn thiocarbonates_and_thiurams() {
+    check(&[
+        ("CCOC(=S)SC", "O-ethyl S-methyl carbonodithioate"),
+        ("CCOC(=S)S", "O-ethyl hydrogen carbonodithioate"),
+        ("CC(C)OC(=S)[S-].[Na+]", "sodium O-(propan-2-yl) carbonodithioate"),
+        ("CCOC(=S)[S-].[K+]", "potassium O-ethyl carbonodithioate"),
+        ("CCSC(=S)[S-].[Na+]", "sodium ethyl carbonotrithioate"),
+        ("[S-]C(=S)[S-].[Na+].[Na+]", "disodium carbonotrithioate"),
+        ("CN(C)C(=S)SSC(=S)N(C)C", "(dimethylcarbamothioyl)sulfanyl dimethylcarbamodithioate"),
+        ("CCN(CC)C(=S)SSC(=S)N(CC)CC", "(diethylcarbamothioyl)sulfanyl diethylcarbamodithioate"),
+        ("S=C(SSC(=S)N1CCCCC1)N1CCCCC1", "(piperidine-1-carbothioyl)sulfanyl piperidine-1-carbodithioate"),
+        ("CN(C)C(=S)SC(=S)N(C)C", "dimethylcarbamothioyl dimethylcarbamodithioate"),
+        ("COC(=S)Cl", "O-methyl carbonochloridothioate"),
+        ("CCSC(=O)Cl", "S-ethyl carbonochloridothioate"),
+        ("S=C(Cl)Oc1ccccc1", "O-phenyl carbonochloridothioate"),
+        ("CCSC(=S)Cl", "ethyl carbonochloridodithioate"),
+        ("CSC(=O)OC", "O,S-dimethyl carbonothioate"),
+    ]);
+}

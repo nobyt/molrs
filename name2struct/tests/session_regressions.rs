@@ -2083,6 +2083,9 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("methylene dithiocyanate", "N#CSCSC#N");
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
     same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
+    same("O-methyl carbonochloridothioate", "COC(=S)Cl");
+    same("S-ethyl carbonochloridothioate", "CCSC(=O)Cl");
+    same("ethyl carbonochloridodithioate", "CCSC(=S)Cl");
     same("dimethyl phenylphosphonite", "COP(OC)c1ccccc1");
     same("ethyl diphenylphosphinite", "CCOP(c1ccccc1)c1ccccc1");
     same("2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite", "CC(C)N(C(C)C)P(OCCC#N)OC");

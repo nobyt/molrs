@@ -322,6 +322,16 @@ impl Namer<'_> {
                 }
             }
             (Arm::Hal(h), Arm::Hal(g)) if xe == "O" && h == g && !self.opt.full => Some((rank::HALIDE + 4, format!("carbonyl di{h}"))),
+            // チウラムジスルフィド: `(dimethylcarbamothioyl)sulfanyl dimethylcarbamodithioate`
+            (Arm::N(p), Arm::Other(s)) if xe == "S" && !self.opt.full && m.el(*s) == "S" && !m.in_ring(*s) => {
+                let &[(s2, 1)] = &m.others(*s, c)[..] else { return Ok(None) };
+                let &[(c2, 1)] = &m.others(s2, *s)[..] else { return Ok(None) };
+                if m.el(s2) != "S" || [*s, s2].iter().any(|&x| m.atoms[x].iso.is_some() || m.atoms[x].q != 0) || !m.acyl(c2).is_some_and(|k| m.el(k.x) == "S") {
+                    return Ok(None);
+                }
+                let l = vec![(*p, c, self.sole_n())];
+                Some((rank::ESTER + 4, format!("{} {}", self.sub(s2, *s, 1, None)?.text, mk(self.tagged(&l)?, "carbamodithioate"))))
+            }
             (Arm::N(p), Arm::Hal(h)) if xe != "N" => {
                 let l = vec![(*p, c, self.sole_n())];
                 Some((rank::HALIDE + 4, format!("{} {h}", mk(self.tagged(&l)?, if xe == "O" { "carbamoyl" } else { "carbamothioyl" }))))
@@ -358,6 +368,10 @@ impl Namer<'_> {
                             single_s += 1;
                             neg += 1
                         }
+                        Arm::Sh => {
+                            single_s += 1;
+                            h += 1
+                        }
                         _ => return Ok(None),
                     }
                 }
@@ -366,8 +380,12 @@ impl Namer<'_> {
                 if nsulf == 0 || nsulf == 3 {
                     rs.iter_mut().for_each(|r| r.2 = "");
                 }
-                if nsulf != 0 && h + neg > 0 || xe != "O" && xe != "S" {
+                // `potassium O-ethyl carbonodithioate` (キサントゲン酸塩), `disodium carbonotrithioate`
+                if nsulf != 0 && h + neg > 0 && self.opt.full || xe != "O" && xe != "S" {
                     return Ok(None);
+                }
+                if rs.is_empty() && nsulf > 0 {
+                    return Ok(if nsulf == 3 && neg == 2 { Some((rank::ANION_ACID + 4, base.into())) } else { None });
                 }
                 if rs.is_empty() {
                     return Ok(Some((rank::ACID + 7, match (h, neg) { (2, _) => "carbonic acid".into(), (1, 1) => "hydrogen carbonate".into(), _ => "carbonate".into() })));
