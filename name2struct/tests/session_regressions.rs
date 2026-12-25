@@ -1746,3 +1746,14 @@ fn table_actinide_cation_with_unbalanced_anion_count() {
     same("uranium tetrafluoride", "[U+4].[F-].[F-].[F-].[F-]");
     same("plutonium chloride", "[Pu+4].[Cl-].[Cl-].[Cl-].[Cl-]");
 }
+
+#[test]
+fn cas_ratio_oxoacid_esters() {
+    // CAS の `Alcohol, X-, phosphate (3:1)` はアルコールのトリエステル (アミンを含めば塩)
+    same("Ethanol, 2,2,2-trifluoro-, phosphite (3:1)", "FC(F)(F)COP(OCC(F)(F)F)OCC(F)(F)F");
+    same("Phenol, pentachloro-, phosphate (3:1) (8CI,9CI)", "Clc1c(Cl)c(Cl)c(OP(=O)(Oc2c(Cl)c(Cl)c(Cl)c(Cl)c2Cl)Oc2c(Cl)c(Cl)c(Cl)c(Cl)c2Cl)c(Cl)c1Cl");
+    same("Butanol, 2-chloro-2-nitro-, phosphate (3:1)", "CCC(Cl)([N+](=O)[O-])COP(=O)(OCC(Cl)(CC)[N+](=O)[O-])OCC(Cl)(CC)[N+](=O)[O-]");
+    same("Silanol, trimethyl-, carbonate (2:1)", "C[Si](C)(C)OC(=O)O[Si](C)(C)C");
+    same("Phenol, 4-amino-2-methyl-, sulfate (2:1)", "Cc1cc(N)ccc1O.Cc1cc(N)ccc1O.OS(=O)(=O)O");
+    same("Glycine, N-(4-chloro-m-tolyl)-, ethyl ester (7CI,8CI)", "CCOC(=O)CNc1ccc(Cl)c(C)c1");
+}

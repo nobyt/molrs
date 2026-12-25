@@ -149,6 +149,9 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
     }
+    if let Some(r) = parse_cas_ratio_ester(name) {
+        return Ok(r);
+    }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
     let err = match first {
         // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
@@ -260,6 +263,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_ester_with(name))
         .or_else(|| parse_radical(name))
         .or_else(|| parse_cas_locant_ester(name))
+        .or_else(|| parse_cas_bare_ester(name))
         .or_else(|| parse_dehyphenated(name))
         .ok_or(err)
 }
@@ -449,6 +453,147 @@ fn parse_locant_oxoacid_ester(name: &str) -> Option<ParseResult> {
     }
     r.name = name.to_string();
     r.warnings.push("locant oxoacid ester: esterified the OH at the given locants".into());
+    Some(r)
+}
+
+/// CAS `Ethanol, 2,2,2-trichloro-, phosphate (3:1)`, `Phenol, 4-nitro-, carbonate (2:1)`,
+/// `Ethanol, 2-chloro-, ethanedioate (2:1)`: アミンを含まないアルコール (フェノール) と多塩基酸の比は、
+/// 酸の OH をすべてそのアルコールでエステルにしたもの。アミンを含めば塩 (`Phenol, 4-amino-, sulfate (2:1)`) なので読まない
+fn parse_cas_ratio_ester(name: &str) -> Option<ParseResult> {
+    use structure::BondOrder;
+    let mut body = name.trim_end();
+    // 末尾の索引の版 `(8CI,9CI)`
+    if let Some(k) = body.rfind(" (") {
+        let t = &body[k + 2..];
+        if t.ends_with(')') && t[..t.len() - 1].split(',').all(|x| x.len() == 3 && x.ends_with("CI") && x.as_bytes()[0].is_ascii_digit()) {
+            body = &body[..k];
+        }
+    }
+    let r = body.strip_suffix(":1)")?;
+    let (r, n) = r.rsplit_once(" (")?;
+    let n: usize = n.parse().ok().filter(|&n| (2..=4).contains(&n))?;
+    let (head, word) = r.rsplit_once(", ")?;
+    if !head.contains(", ") || word.contains(' ') {
+        return None;
+    }
+    let lw = word.to_ascii_lowercase();
+    let acid = match lw.as_str() {
+        "phosphate" => "phosphoric acid".to_string(),
+        "phosphite" => "phosphorous acid".to_string(),
+        "borate" => "boric acid".to_string(),
+        "sulfite" => "sulfurous acid".to_string(),
+        "sulfate" => "sulfuric acid".to_string(),
+        "carbonate" => "carbonic acid".to_string(),
+        w => format!("{}ic acid", w.strip_suffix("ate").filter(|s| s.len() > 2)?),
+    };
+    let h = parse(head).ok()?;
+    let a = parse(&acid).ok()?;
+    let ([hc], [ac]) = (&h.structure.components[..], &a.structure.components[..]) else {
+        return None;
+    };
+    if hc.count != 1 || ac.count != 1 || hc.charge() != 0 || hc.atoms.iter().any(|x| x.element == "N" && x.charge == 0) {
+        return None;
+    }
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    // 酸の中心 (P, S, C, B) の OH の数が比と同じ (`phosphate (2:1)` は水素エステルなので読まない)
+    let center = (0..ac.atoms.len()).find(|&i| matches!(ac.atoms[i].element.as_str(), "P" | "S" | "C" | "B") && nb(ac, i).iter().filter(|&&(o, _)| ac.atoms[o].element == "O").count() >= 2 && lw != "ethanedioate" && !lw.ends_with("dioate") && !["fumarate", "maleate", "succinate", "tartrate", "phthalate", "terephthalate", "malonate", "adipate", "glutarate"].contains(&lw.as_str()));
+    let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nb(c, i).len() == 1;
+    let acid_oh: Vec<usize> = match center {
+        Some(c) => nb(ac, c).into_iter().map(|x| x.0).filter(|&o| is_oh(ac, o)).collect(),
+        // ジカルボン酸: カルボキシ基の OH
+        None => (0..ac.atoms.len()).filter(|&o| is_oh(ac, o) && nb(ac, nb(ac, o)[0].0).iter().any(|&(x, ord)| ord == BondOrder::Double && ac.atoms[x].element == "O")).collect(),
+    };
+    if acid_oh.len() != n {
+        return None;
+    }
+    // アルコールの OH はただ 1 つ (C か Si に付き、カルボキシ基でない)。立体のあるアルコールは扱わない
+    let alc_oh: Vec<usize> = (0..hc.atoms.len())
+        .filter(|&o| is_oh(hc, o) && matches!(hc.atoms[nb(hc, o)[0].0].element.as_str(), "C" | "Si") && !nb(hc, nb(hc, o)[0].0).iter().any(|&(x, ord)| ord == BondOrder::Double && hc.atoms[x].element == "O"))
+        .collect();
+    let [ao] = alc_oh[..] else {
+        return None;
+    };
+    if !hc.stereo.is_empty() {
+        return None;
+    }
+    let carb = nb(hc, ao)[0].0;
+    // 酸の OH の O をエステルの O にし、アルコールの O を除いた写しを足す
+    let mut comp = ac.clone();
+    for &o in &acid_oh {
+        comp.atoms[o].hydrogens = 0;
+        let off = comp.atoms.len();
+        let map = |i: usize| if i < ao { off + i } else { off + i - 1 };
+        for (i, at) in hc.atoms.iter().enumerate() {
+            if i != ao {
+                comp.atoms.push(at.clone());
+            }
+        }
+        for b in &hc.bonds {
+            if b.a != ao && b.b != ao {
+                comp.bonds.push(structure::Bond { a: map(b.a), b: map(b.b), order: b.order });
+            }
+        }
+        comp.bonds.push(structure::Bond { a: o, b: map(carb), order: BondOrder::Single });
+    }
+    let mut out = h;
+    out.structure.components = vec![comp];
+    out.name = name.to_string();
+    out.warnings.push(format!("CAS ratio ester: {n} esters of the alcohol with {acid}"));
+    Some(out)
+}
+
+/// CAS `Ergoline-8-methanol, 6-propyl-, methanesulfonate (ester), (8beta)-`,
+/// `Ammonium, (2-hydroxyphenoxymethyl)trimethyl-, chloride, dimethylcarbamate (ester)`: 位置のない
+/// `X (ester)` は、その語を除いて読んだ化合物のただ 1 つの OH (複数形 `dibenzoate` なら OH の数が同じとき全部) のエステル
+fn parse_cas_bare_ester(name: &str) -> Option<ParseResult> {
+    let k = name.find("(ester)")?;
+    let pre = name[..k].trim_end();
+    let ws = pre.rfind(", ")? + 2;
+    let word = &pre[ws..];
+    let lw = word.to_ascii_lowercase();
+    if !lw.ends_with("ate") || lw.contains(' ') || lw.starts_with("hydrogen") || lw.starts_with("mono(") || lw.starts_with("dihydrogen") {
+        return None;
+    }
+    let base = format!("{}{}", &name[..ws - 2], &name[k + "(ester)".len()..]);
+    let r0 = parse(&base).ok()?;
+    // `dibenzoate` は 2 つの OH、`dimethylcarbamate` は 1 つ (OH の数の合う読み)
+    let mut cands: Vec<(usize, String)> = [("tetra", 4), ("tri", 3), ("di", 2)].iter().filter_map(|(m, n)| lw.strip_prefix(m).filter(|r| r.len() > 5).map(|r| (*n, r.to_string()))).collect();
+    cands.push((1, lw.clone()));
+    cands.into_iter().find_map(|(mult, acyl)| bare_ester_with(name, r0.clone(), mult, &acyl))
+}
+
+fn bare_ester_with(name: &str, mut r: ParseResult, mult: usize, acyl: &str) -> Option<ParseResult> {
+    let a = parse(acyl).ok()?;
+    let [ac] = &a.structure.components[..] else {
+        return None;
+    };
+    let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    let oh_sites = |c: &structure::Component| -> Vec<usize> {
+        (0..c.atoms.len())
+            .filter(|&i| {
+                let n = nbs(c, i);
+                c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && n.len() == 1 && c.atoms[n[0]].element == "C"
+                    && !c.bonds.iter().any(|b| (b.a == n[0] || b.b == n[0]) && b.order == structure::BondOrder::Double && { let o = if b.a == n[0] { b.b } else { b.a }; c.atoms[o].element == "O" })
+            })
+            .collect()
+    };
+    let with_oh: Vec<usize> = (0..r.structure.components.len()).filter(|&i| !oh_sites(&r.structure.components[i]).is_empty()).collect();
+    let [ci] = with_oh[..] else {
+        return None;
+    };
+    let mut comp = r.structure.components[ci].clone();
+    if oh_sites(&comp).len() != mult || comp.count != 1 {
+        return None;
+    }
+    for _ in 0..mult {
+        let site = *oh_sites(&comp).first()?;
+        comp = ester_join_at(ac, &comp, "O", Some(site))?;
+    }
+    r.structure.components[ci] = comp;
+    r.name = name.to_string();
+    r.warnings.push("CAS '(ester)': esterified the OH of the compound".into());
     Some(r)
 }
 
