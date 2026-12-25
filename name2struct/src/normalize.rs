@@ -2861,6 +2861,12 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         // `N-methylphosphoric triamide`: 接頭語の付いた 2 語の母体は 1 語に
         ("thiophosphoric triamide", "phosphorothioic-triamide", false, false, ""),
         ("phosphoric triamide", "phosphoramide", true, false, ""),
+        ("phosphonic diamide", "phosphonic-diamide", false, false, ""),
+        // `propane-1,3-diyl bis(dihydrogen phosphate)`
+        ("yl bis(dihydrogen phosphate)", "yl didihydrogenphosphate", false, false, ""),
+        ("ylene bis(dihydrogen phosphate)", "ylene didihydrogenphosphate", false, false, ""),
+        ("yl tris(dihydrogen phosphate)", "yl tridihydrogenphosphate", false, false, ""),
+        ("phosphinic amide", "phosphinic-amide", false, false, ""),
         // `1-triazene`, `triaz-1-ene` (CAS)
         ("-1-triazene", "triazene", false, false, ""),
         ("1-triazene", "triazene", false, true, ""),

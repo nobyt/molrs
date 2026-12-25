@@ -128,7 +128,7 @@ pub static IONS: &[IonDef] = &[
     i(&["thiosulfate"], "[O-]S(=O)(=S)[O-]", ION),
     i(&["phosphite"], "[O-]P([O-])[O-]", ION),
     i(&["hydrogen phosphate"], "OP(=O)([O-])[O-]", ION),
-    i(&["dihydrogen phosphate"], "OP(=O)(O)[O-]", ION),
+    i(&["dihydrogen phosphate", "dihydrogenphosphate"], "OP(=O)(O)[O-]", ION),
     i(&["borate"], "[O-]B([O-])[O-]", ION),
     i(&["silicate"], "[O-][Si]([O-])([O-])[O-]", ION),
     i(&["selenate"], "[O-][Se](=O)(=O)[O-]", ION),

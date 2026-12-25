@@ -1920,7 +1920,8 @@ fn label_key(l: &str) -> (u32, String) {
 fn default_order(f: &Frag) -> Vec<usize> {
     let mut lab: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && !f.atoms[i].label.is_empty()).collect();
     // ' のない番号を先に (`nitrosoantipyrine` は 4 位。フェニルの 2' でなく)
-    lab.sort_by_key(|&i| (f.atoms[i].label.contains('\''), label_key(&f.atoms[i].label)));
+    // `phenylphosphonic diamide` は P に
+    lab.sort_by_key(|&i| (f.atoms[i].label != "P", f.atoms[i].label.contains('\''), label_key(&f.atoms[i].label)));
     lab.extend((0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].label.is_empty()));
     lab
 }
@@ -2630,7 +2631,7 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.atoms[0].lambda = Some(3);
             }
             // phosphinic acid など: P(=O)(OH) の P は 5 価
-            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || def.name == "hypophosphorous acid") && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
+            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || matches!(def.name, "hypophosphorous acid" | "phosphinic-amide")) && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
                 f.atoms[0].lambda = Some(5);
             }
             if let Some(h) = def.default_h {

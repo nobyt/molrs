@@ -132,6 +132,18 @@ impl Mol {
             && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (self.el(b) != "C" && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
     }
 
+    /// S, P のイリデンが付いた窒素 (`dimethyl(oxo)-lambda6-sulfanylidene`)。
+    pub fn ylidene_n(&self, n: usize) -> bool {
+        self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && self.adj[n].len() == 2 && {
+            let (d, r): (Vec<(usize, u8)>, Vec<(usize, u8)>) = self.adj[n].iter().copied().partition(|x| x.1 == 2);
+            matches!((&d[..], &r[..]), (&[(e, _)], &[(_, 1)]) if matches!(self.el(e), "S" | "P")
+                && self.atoms[e].q == 0
+                && self.bond_sum(e) >= 4
+                && !self.others(e, n).iter().any(|x| x.1 == 2 && !(self.el(x.0) == "O" && self.adj[x.0].len() == 1))
+                && !self.ez.contains_key(&crate::mol::key(n, e)))
+        }
+    }
+
     /// `b` が N=C=O / N=C=S の C
     fn is_heterocumulene(&self, b: usize, from: usize) -> bool {
         self.is_c(b) && self.others(b, from).iter().any(|x| x.1 == 2 && self.el(x.0) != "C")
@@ -470,7 +482,7 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
 
 /// 硫黄・セレンの酸と誘導体 (`sulfonic acid`, `sulfonamide`)。
 fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
-    if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 || m.atoms[a].rs.is_some() {
+    if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 {
         return;
     }
     let (mut ox, mut y, mut z) = (vec![], vec![], vec![]);
@@ -600,6 +612,35 @@ pub fn cations(m: &Mol) -> Vec<Group> {
                 out.push(g);
             }
         }
+    }
+    out
+}
+
+/// S, P のイリデンが付いたアミド: `N-[dimethyl(oxo)-lambda6-sulfanylidene]benzamide`,
+/// `N-(triphenyl-lambda5-phosphanylidene)acetamide`。
+pub fn ylidene_amides(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for n in 0..m.atoms.len() {
+        if !m.ylidene_n(n) {
+            continue;
+        }
+        let c = m.adj[n].iter().find(|x| x.1 == 1).unwrap().0;
+        let lone = |b: &(usize, u8)| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0;
+        let o = m.others(c, n);
+        let ox: Vec<usize> = o.iter().filter(|x| lone(x)).map(|x| x.0).collect();
+        let z: Vec<usize> = o.iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
+        if m.in_ring(c) || ox.len() + z.len() != o.len() || m.atoms[c].rs.is_some() || z.iter().any(|&b| !m.is_c(b) && !m.is_ring_n(b)) {
+            continue;
+        }
+        let mut core = vec![c, n];
+        core.extend(&ox);
+        let mut g = match (m.el(c), ox.len(), z.len()) {
+            ("C", 1, 0 | 1) => group(s(AMIDE, "amide", "carboxamide", ""), Some(c), z, core),
+            ("S", 2, 1) if !m.is_acyl_c(z[0]) => group(s(AMIDE + 5, "", "sulfonamide", ""), None, z, core),
+            _ => continue,
+        };
+        g.tags = vec![(n, "N")];
+        out.push(g);
     }
     out
 }
