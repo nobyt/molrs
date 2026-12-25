@@ -299,6 +299,26 @@ impl<'a> Parser<'a> {
             }
         }
         let mut subs: Vec<SubstAst> = Vec::new();
+        // `chlorozinc(1+)`, `dimethylsilylidenezirconium(2+)`, `dichloroplatinum(2+)`: 置換基の付いた単核の金属の
+        // 母体に電荷 (PubChem)
+        if self.lx.byte(en - 1) == Some(b')') {
+            let lo = self.lx.lo(st, en);
+            if let Some(k) = lo.rfind('(') {
+                // (ローマ数字は配位化合物の酸化数で、配位子が陰イオンなので金属の電荷ではない)
+                let ct = &lo[k + 1..lo.len() - 1];
+                if let Some(c) = charge_text(ct).filter(|&c| c != 0 && (ct.ends_with('+') || ct.ends_with('-'))) {
+                    for mut s in self.subst(st, st + k) {
+                        let metal = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && d.smiles.starts_with('[') && d.smiles.ends_with(']') && d.smiles[1..d.smiles.len() - 1].chars().all(|c| c.is_ascii_alphabetic()) && !crate::lexicon::rings::is_bare_metal(d.name));
+                        if !metal || s.prefixes.is_empty() || !s.suffixes.is_empty() || s.charge.is_some() {
+                            continue;
+                        }
+                        s.charge = Some(c);
+                        s.span = st..en;
+                        subs.push(s);
+                    }
+                }
+            }
+        }
         // [(2E)-but-2-en-1-yl], (propan-2-yl), S-(pyridin-2-yl): 語全体の括弧
         {
             let mut q = st;
@@ -467,7 +487,13 @@ impl<'a> Parser<'a> {
         // `N-benzoylmethylbenzylamine` (PubChem, OPSIN): ロカント付きのアシルの後のロカントのないアルキルは
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
-        (basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + split_ylidene_on_metal(self.lx.text(), s), inner_front_locants(self.lx.text(), s), primary, inner_unlocanted(s), s.suffixes.len())
+        (
+            basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + flat_hetero_alkyl_amine(s) + split_ylidene_on_metal(self.lx.text(), s),
+            inner_front_locants(self.lx.text(), s),
+            primary,
+            inner_unlocanted(s),
+            s.suffixes.len(),
+        )
     }
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
@@ -479,7 +505,8 @@ impl<'a> Parser<'a> {
                     stereo: stereo.clone(),
                     stereo_qualifier: q,
                     word_mult: 1,
-                    acid_h: 0, charge: None,
+                    acid_h: 0,
+                    charge: None,
                     prefixes,
                     front_locants: front,
                     parent,
@@ -1049,7 +1076,8 @@ impl<'a> Parser<'a> {
                                 stereo: vec![],
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
-                                acid_h: 0, charge: None,
+                                acid_h: 0,
+                                charge: None,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
                                 parent: parent.clone(),
@@ -1068,7 +1096,9 @@ impl<'a> Parser<'a> {
                     for (s, p3) in self.simple_substituent(p2, end) {
                         // `2-methoxyethoxy` のロカントは内側 (ethoxy の 2 位) のもの: 外側に位置が複数ある
                         // 複合置換基にロカントを付けた読みは作らない (入れ子の読みは build 側で作る)
-                        if !locs.is_empty() && !s.prefixes.is_empty() && multi_position(&s.parent.kind) {
+                        // 元素記号のロカント (`N-methoxyethylurea` の N) は内側の鎖のものになれないので、外側の複合置換基に付ける
+                        let elem_locs = !locs.is_empty() && locs.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+                        if !locs.is_empty() && !s.prefixes.is_empty() && multi_position(&s.parent.kind) && !elem_locs {
                             continue;
                         }
                         out.push((
@@ -1138,7 +1168,8 @@ impl<'a> Parser<'a> {
                 stereo: vec![],
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
-                acid_h: 0, charge: None,
+                acid_h: 0,
+                charge: None,
                 prefixes: vec![],
                 front_locants: None,
                 parent,
@@ -1441,7 +1472,8 @@ impl<'a> Parser<'a> {
                             stereo: vec![],
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
-                            acid_h: 0, charge: None,
+                            acid_h: 0,
+                            charge: None,
                             prefixes: vec![],
                             front_locants: None,
                             parent,
@@ -1534,6 +1566,21 @@ impl<'a> Parser<'a> {
             if self.lx.at(p, def.stem) {
                 let pe = p + def.stem.len();
                 out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
+            }
+            // `entpimar-8(14)-ene` (normalize が `ent-` を母体の前に寄せたもの): 鏡像の母体
+            if def.unsat_stem.is_some() && def.smiles.contains('@') && self.lx.at(p, "ent") {
+                let q = p + 3;
+                if self.lx.at(q, def.stem) {
+                    let pe = q + def.stem.len();
+                    out.push((mk(ParentKind::Ring(def), vec![], vec![], Some("ent"), pe), pe, false));
+                }
+                if let Some(u) = def.unsat_stem.filter(|u| self.lx.at(q, u)) {
+                    for (unsat, q2) in self.chain_tail(q + u.len(), end) {
+                        if !unsat.is_empty() {
+                            out.push((mk(ParentKind::Ring(def), vec![], unsat, Some("ent"), q2), q2, false));
+                        }
+                    }
+                }
             }
             // `androst-4-ene-3,17-dione`, `pregna-1,4-diene`, `cholest-5-en-3-ol`
             if let Some(u) = def.unsat_stem {
@@ -1813,7 +1860,8 @@ impl<'a> Parser<'a> {
                         stereo: vec![],
                         stereo_qualifier: StereoQualifier::None,
                         word_mult: 1,
-                        acid_h: 0, charge: None,
+                        acid_h: 0,
+                        charge: None,
                         prefixes: vec![],
                         front_locants: None,
                         parent,
@@ -1850,7 +1898,8 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
-            acid_h: 0, charge: None,
+            acid_h: 0,
+            charge: None,
             prefixes: vec![],
             front_locants: front,
             parent,
@@ -1962,7 +2011,8 @@ impl<'a> Parser<'a> {
             stereo: vec![],
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
-            acid_h: 0, charge: None,
+            acid_h: 0,
+            charge: None,
             prefixes: vec![],
             front_locants: None,
             parent,
@@ -2689,6 +2739,38 @@ fn acyl_then_alkyl(s: &SubstAst) -> bool {
             && w[1].mult == 1
             && matches!((&w[0].body, &w[1].body), (PrefixBody::Subst(a), PrefixBody::Subst(b)) if acyl(a) && alkyl(b))
     })
+}
+
+/// アミンの平らな読みで、ヘテロ原子の基 (`methoxy`, `chloro`, `hydroxy`) か位置番号付きの環の基 (`pyrrolidin-2-yl`) の
+/// すぐ後にロカントのないアルキルが続くもの (`methoxyethylamine` = 2-methoxyethylamine, `pyrrolidin-2-ylmethyl-amine`
+/// = 1-(pyrrolidin-2-yl)methanamine: OPSIN・PubChem と同じ入れ子)。`ethylmethylamine`, `benzylmethylamine` は平ら。
+fn flat_hetero_alkyl_amine(s: &SubstAst) -> usize {
+    if !matches!(s.parent.kind, ParentKind::Amine) {
+        return 0;
+    }
+    // (`methoxy` は `methyl` + `oxy` の入れ子の読みもある)
+    let hetero = |x: &SubstAst| match &x.parent.kind {
+        ParentKind::Group(g) => x.suffixes.is_empty() && !g.names[0].ends_with("yl") && !g.names[0].ends_with("ylidene"),
+        k => x.prefixes.is_empty() && ring_kind(k) && x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "yl" && !x.suffixes[0].locants.is_empty(),
+    };
+    let alkyl = |x: &SubstAst| {
+        x.prefixes.is_empty()
+            && match &x.parent.kind {
+                ParentKind::Chain(_) => x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "yl" && x.suffixes[0].locants.is_empty(),
+                ParentKind::Group(g) => x.suffixes.is_empty() && matches!(g.names[0], "methyl" | "ethyl"),
+                _ => false,
+            }
+    };
+    s.prefixes
+        .windows(2)
+        .filter(|w| {
+            w[0].mult == 1
+                && w[1].mult == 1
+                && w[1].locants.is_empty()
+                && w[0].locants.is_empty()
+                && matches!((&w[0].body, &w[1].body), (PrefixBody::Subst(a), PrefixBody::Subst(b)) if hetero(a) && alkyl(b))
+        })
+        .count()
 }
 
 fn single_atom_parent(k: &ParentKind) -> bool {

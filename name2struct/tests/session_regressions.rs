@@ -1067,6 +1067,595 @@ fn hydrazinyl_ez_locant() {
 }
 
 #[test]
+fn ergostane_c24_and_sterols() {
+    // ergostane は 24S (PubChem の母体)。エルゴステロールの 24R は 22-ene で CIP が変わるだけ
+    same("Ergostane", "C[C@H](CC[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C");
+    same("ergosterol", "C[C@H](/C=C/[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("campesterol", "C[C@H](CC[C@@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+}
+
+#[test]
+fn diterpene_parents() {
+    // PubChem の母体と天然物 (アビエチン酸、ピマル酸、ポドカルプ酸、スクラレオール、シクロアルテノール)
+    same("abieta-7,13-dien-18-oic acid", "CC(C)C1=CC2=CC[C@@H]3[C@@]([C@H]2CC1)(CCC[C@@]3(C)C(=O)O)C");
+    same("isopimara-7,15-dien-18-oic acid", "C[C@@]1(CC[C@H]2C(=CC[C@@H]3[C@@]2(CCC[C@@]3(C)C(=O)O)C)C1)C=C");
+    same("Methyl dehydroabietate", "CC(C)C1=CC2=C(C=C1)[C@]3(CCC[C@@]([C@@H]3CC2)(C)C(=O)OC)C");
+    same("Podocarpic acid", "C[C@]12CCC[C@]([C@@H]1CCC3=C2C=C(C=C3)O)(C)C(=O)O");
+    same("labd-14-ene-8,13-diol", "C[C@]12CCCC([C@@H]1CC[C@@]([C@@H]2CC[C@](C)(C=C)O)(C)O)(C)C");
+    same("cycloart-24-en-3beta-ol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CC[C@@H](C5(C)C)O)C)C");
+    // ピマランは C13 に C17 があってもステロイドではない: 13alpha はイソピマラン
+    same("(13alpha)-pimarane", "CC[C@]1(CC[C@H]2[C@H](C1)CC[C@@H]3[C@@]2(CCC[C@]3(C)C)C)C");
+}
+
+#[test]
+fn olide_lactone() {
+    same("butan-4-olide", "O=C1CCCO1");
+    same("pimara-7,15-dien-19,6-olide", "C=C[C@@]1(CC[C@H]2C(C1)=CC1[C@@H]3[C@@]2(CCC[C@]3(C)C(O1)=O)C)C");
+}
+
+#[test]
+fn sesquiterpene_parents() {
+    // β-オイデスモール、デオキシニバレノール (3α,7α)、エレモフィロン
+    same("eudesm-4(15)-en-11-ol", "C[C@]12CCCC(=C)[C@@H]1C[C@@H](CC2)C(C)(C)O");
+    same("3alpha,7alpha,15-trihydroxy-12,13-epoxytrichothec-9-en-8-one", "CC1=C[C@@H]2[C@]([C@@H](C1=O)O)([C@]3(C[C@H]([C@H]([C@@]34CO4)O2)O)C)CO");
+    same("eremophila-1(10),11-dien-9-one", "C[C@H]1CCC=C2[C@@]1(C[C@@H](CC2=O)C(=C)C)C");
+}
+
+#[test]
+fn ent_terpene_and_cas_ester_words() {
+    // ent- は母体の鏡像 (α/β は鏡像の骨格の面で読む)
+    same("ent-abietane", "CC(C)[C@@H]1CC[C@@H]2[C@@H](C1)CC[C@H]1[C@]2(CCC[C@@]1(C)C)C");
+    // 逆順の olide (面の記述子の付いた方が O の炭素)
+    same("eremophil-7(11)-en-8beta,12-olide", "C[C@H]1CCC[C@H]2[C@]1(C)CC1=C(C(OC1C2)=O)C");
+    // CAS の `diol, 17-acetate, (3beta,17beta)-`: O-アシルは全体の立体の後ろ
+    same("Androst-5-ene-3,17-diol, 17-acetate, (3beta,17beta)-", "C[C@@]12[C@H](CC[C@H]1[C@@H]1CC=C3C[C@H](CC[C@@]3([C@H]1CC2)C)O)OC(C)=O");
+    same("Trichothec-9-ene-3,4,15-triol, 12,13-epoxy-, 4-acetate, (3alpha,4beta)-", "C1[C@@]2([C@H]3[C@@H]([C@H]([C@]2(C)[C@@]2(CO)CCC(C)=C[C@H]2O3)OC(C)=O)O)O1");
+    // guaiacol はテルペンではない
+    same("Guaiacol, 2-methylpropyl ether", "CC(C)COc1ccccc1OC");
+}
+
+#[test]
+fn taxane_parent() {
+    // 4alpha は C4 の OH (C20 はステロイドのときだけ側鎖として優先)
+    same("4alpha,10beta-Dihydroxy-5beta,20-epoxytax-11-en-9-one", "CC1=C2[C@H](C(=O)[C@@]3(CC[C@@H]4[C@]([C@H]3C[C@@H](C2(C)C)CC1)(CO4)O)C)O");
+}
+
+#[test]
+fn hetero_alkyl_nesting() {
+    // 元素記号のロカントは内側の鎖のものではない: 複合置換基に付け、内側は末端に (OPSIN・PubChem と同じ)
+    same("N-hydroxyethylurea", "NC(=O)NCCO");
+    same("N-chloroethylacetamide", "CC(=O)NCCCl");
+    same("N-vinyloxyethylurea", "C=COCCNC(N)=O");
+    // アミン: ヘテロ原子の基・位置番号付きの環の基の後のアルキルは入れ子
+    same("methoxyethylamine", "COCCN");
+    same("pyrrolidin-2-ylmethyl-amine", "NCC1CCCN1");
+    same("Benzo[1,3]dioxol-5-ylmethyl-quinolin-8-yl-amine", "C(Nc1cccc2cccnc12)c1ccc2OCOc2c1");
+    // 2 つのアルキルは平ら
+    same("ethylmethylamine", "CCNC");
+}
+
+#[test]
+fn hyphenated_ester_and_misc() {
+    // PubChem `Ethyl-4-bromobutyrate`: ハイフンでつないだエステルのアルキル
+    same("Methyl-4-butoxybutyrate", "CCCCOCCCC(=O)OC");
+    same("tert-Butyl-4-hydroxypiperidine-1-carboxylate", "CC(C)(C)OC(=O)N1CCC(O)CC1");
+    // 陽イオンの塩は対象外
+    same("Benzyl-2-hydroxydodecyldimethylammonium benzoate", "CCCCCCCCCCC(C[N+](C)(C)Cc1ccccc1)O.[O-]C(=O)c1ccccc1");
+    // thioanisole, thioisocyanato
+    same("4-chlorothioanisole", "CSc1ccc(Cl)cc1");
+    same("2-thioisocyanato-5-methylpyridine", "Cc1ccc(N=C=S)nc1");
+    // 先頭の R/S が酸の側に立体中心を見つけられなければエステル全体に
+    same("(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester", "Cc1ccc(cc1)S(=O)(=O)O[C@H]1CCNC1");
+}
+
+#[test]
+fn thiobenzoic_acid() {
+    // PubChem: チオ安息香酸は S-酸、S-エステル。`4-(chlorothio)benzoic acid` と読まない
+    same("4-nitrothiobenzoic acid", "SC(=O)c1ccc(cc1)[N+](=O)[O-]");
+    same("S-Phenyl p-nitrothiobenzoate", "O=C(Sc1ccccc1)c1ccc(cc1)[N+](=O)[O-]");
+    same("2-Hydroxydithiobenzoic acid", "SC(=S)c1ccccc1O");
+    // アリールの後は置換基 (phenylthio)
+    same("4-phenylthiobenzoic acid", "OC(=O)c1ccc(Sc2ccccc2)cc1");
+}
+
+#[test]
+fn tetralin_azavinyl_round_bracket_benzo() {
+    same("6-acetylaminotetralin", "CC(=O)Nc1ccc2CCCCc2c1");
+    same("2-[(1Z)-2-(benzothiazol-2-ylamino)-2-azavinyl]phenol", "Oc1ccccc1/C=N\\Nc1nc2ccccc2s1");
+    same("N-{(1Z)-2-(2-furyl)-1-azavinyl}acetamide", "CC(=O)N/N=C\\c1ccco1");
+    same("2-thioxo-2,3-dihydro(1)benzothieno(2,3-d)pyrimidin-4(1H)-one", "O=c1[nH]c(=S)[nH]c2sc3ccccc3c12");
+}
+
+#[test]
+fn dehyphenated_pubchem_titles() {
+    // PubChem のハイフン・カンマの抜けた登録名
+    same("3(4Bromophenyl)1(4methoxybenzyl)1methylurea", "COc1ccc(CN(C)C(=O)Nc2ccc(Br)cc2)cc1");
+    same("13Dimethyl7phenacyl8sulfanylidene9hpurine26dione", "Cn1c(=O)c2c([nH]c(=S)n2CC(=O)c2ccccc2)n(C)c1=O");
+    same("2hydroxyN(4methoxyphenyl)5678tetrahydroquinoline3carboxamide", "COc1ccc(NC(=O)c2cc3CCCCc3nc2O)cc1");
+    same("(4(Pyrrolidine1carbothioyl)phenyl)24dichlorobenzoate", "Clc1ccc(C(=O)Oc2ccc(cc2)C(=S)N2CCCC2)c(Cl)c1");
+    same("N(2Ethoxyphenyl)N(5propan2YL134thiadiazol2YL)butanediamide", "CCOc1ccccc1NC(=O)CCC(=O)Nc1nnc(s1)C(C)C");
+}
+
+#[test]
+fn ylthioacetamide_and_methanethione() {
+    // PubChem: `2-pyrimidin-2-ylthioacetamide` は 2-(ピリミジン-2-イルスルファニル)アセトアミド
+    same("N-benzyl-2-pyrimidin-2-ylthioacetamide", "O=C(CSc1ncccn1)NCc1ccccc1");
+    same("N-phenylthioacetamide", "CC(=S)Nc1ccccc1");
+    // メタンチオンも置換基 2 つ
+    same("(4-chlorophenyl)piperidin-1-ylmethanethione", "S=C(c1ccc(Cl)cc1)N1CCCCC1");
+    // `(X)methyl35difluorobenzoate`: (X)methyl の後で切るエステル
+    same("(3(4(Trifluoromethoxy)phenyl)124oxadiazol5yl)methyl35difluorobenzoate", "Fc1cc(F)cc(c1)C(=O)OCc1nc(no1)-c1ccc(OC(F)(F)F)cc1");
+    // 置換基のない methanone (PubChem の CO 配位子) は読まない
+    assert!(name2struct::parse("Iron(5+);methanone").is_err());
+}
+
+#[test]
+fn bare_carboxamide_and_more_dehyphen() {
+    // PubChem `(X)-N-(Y)carboxamide`: 母体のない carboxamide = X-C(=O)NH-Y
+    same("(2,5-difluorophenyl)-N-(4-phenoxyphenyl)carboxamide", "O=C(Nc1ccc(Oc2ccccc2)cc1)c1cc(F)ccc1F");
+    same("[(4-chlorophenyl)amino]-N-(1,3,4-thiadiazol-2-yl)carboxamide", "O=C(Nc1nncs1)Nc1ccc(Cl)cc1");
+    // 複数の指示水素 (Lexichem `4H,5H,6H,7H,8H-`), 橋の 2 ロカント, 小文字の n ロカント
+    same("910Dihydro910ethenoanthracene11carboxylicacid", "OC(=O)C1=CC2c3ccccc3C1c1ccccc21");
+    same("N((2oxo1Hquinolin3yl)methyl)npropan2ylacetamide", "CC(C)N(Cc1cc2ccccc2[nH]c1=O)C(C)=O");
+}
+
+#[test]
+fn chemdiv_oline_and_hydro() {
+    // ヘテロ原子のロカントの付いた -oline: 接尾語の位置の隣に付加水素
+    same("2-phenyl-4-benzylidene-1,3-oxazolin-5-one", "O=C1OC(=NC1=Cc1ccccc1)c1ccccc1");
+    same("5-benzylidene-2-morpholin-4-yl-1,3-thiazolin-4-one", "O=C1N=C(SC1=Cc1ccccc1)N1CCOCC1");
+    same("N-(1,3-thiazolin-2-yl)butanamide", "CCCC(=O)NC1=NCCS1");
+    same("4-phenyl-2-(phenylazamethylene)-3-benzyl-1,3-thiazoline", "C(N1C(=CSC1=Nc1ccccc1)c1ccccc1)c1ccccc1");
+    same("3-acetyl-2-(phenylazamethylene)-1,3-thiazolin-4-yl acetate", "CC(=O)OC1=CSC(=Nc2ccccc2)N1C(C)=O");
+    same("5-phenyl-1,3,4-oxadiazolin-2-one", "O=c1[nH]nc(o1)-c1ccccc1");
+    // ChemDiv の縮合名と数のない hydro
+    same("2H-benzo[3,4-d]1,3-dioxolen-5-ylmethanol", "OCc1ccc2OCOc2c1");
+    same("5-(2-oxobenzo[d]azolin-3-ylidene)-2-phenyl-1,3-thiazolin-4-one", "O=C1Nc2ccccc2C1=C1SC(=NC1=O)c1ccccc1");
+    same("1-(4-Nitrophenyl)-5-phenylhydropyrazin-2-one", "O=c1cnc(cn1-c1ccc(cc1)[N+](=O)[O-])-c1ccccc1");
+    // カタログ式の `5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)`: 角括弧の後の括弧の環の基
+    same("N-{5-[(2-chlorophenyl)methyl](1,3-thiazol-2-yl)}acetamide", "CC(=O)Nc1ncc(Cc2ccccc2Cl)s1");
+    // `Methyl2-[...]phenylcarbamate`: エステルのアルキルの語がロカントに続く
+    same("Methyl2-[(4-benzyl-1-piperazinyl)carbonyl]phenylcarbamate", "COC(=O)Nc1ccccc1C(=O)N1CCN(Cc2ccccc2)CC1");
+    same("Methyl3,4-dimethoxybenzoate", "COC(=O)c1ccc(OC)c(OC)c1");
+}
+
+#[test]
+fn cas_deuterium_on_prefixed_parent() {
+    // `2-methoxypyridine-4,5-d2` の重水素は母体 (pyridine) の位置
+    same("3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2", "[2H]c1c([2H])c(F)nc(OC)c1Br");
+    same("2-Bromo-4-chloro-3-(methyl-d3)pyridine-5,6-d2", "[2H]c1nc(Br)c(C([2H])([2H])[2H])c(Cl)c1[2H]");
+    same("2,6-Dimethylpiperazine-2,5,5-d3", "[2H]C1(C)CNC([2H])([2H])C(C)N1");
+}
+
+#[test]
+fn cas_locant_esters() {
+    // CAS `X-ol, ..., N-acetate`: N 位の OH のエステル
+    same("1,2-Butanediol, 2-butoxy-, 1-acetate", "CCCCOC(O)(CC)COC(C)=O");
+    same("1,3-Propanediol, 1,3-dibenzoate", "O=C(OCCCOC(=O)c1ccccc1)c1ccccc1");
+    same("Methanediol, 1,1-dinitrate", "[O-][N+](=O)OCO[N+](=O)[O-]");
+    same("1-Butanol, 4-chloro-, 1-acetate", "CC(=O)OCCCCCl");
+    same("2-Butyne-1,4-diol, 1,4-dimethanesulfonate", "CS(=O)(=O)OCC#CCOS(C)(=O)=O");
+    // 接合名: 環の位置からいちばん近い OH。母体の他の位置は通らない
+    same("2-Furanmethanol, 5-nitro-, 2-propanoate", "CCC(=O)OCc1ccc(o1)[N+](=O)[O-]");
+    same("1,4-Benzenedimethanol, 1,4-dibenzoate", "O=C(OCc1ccc(COC(=O)c2ccccc2)cc1)c1ccccc1");
+    same("2-Thiazolidinethione, 3-benzyl-4-hydroxy-5-(2-hydroxyethyl)-4-methyl-, 5-acetate", "CC(=O)OCCC1SC(=S)N(Cc2ccccc2)C1(C)O");
+    same("Silanetriol, 1-phenyl-, 1,1,1-triacetate", "CC(=O)O[Si](OC(C)=O)(OC(C)=O)c1ccccc1");
+}
+
+#[test]
+fn cas_adduct_ratio_components() {
+    // CAS `A--B (m/n)`: `;` 区切りの成分にして比の数だけ並べる
+    same("5,7-Dibromo-2-methylquinolin-8-yl benzoate--5,7-dibromoquinolin-8-ol (1/1)", "Cc1ccc2c(Br)cc(Br)c(OC(=O)c3ccccc3)c2n1.Oc1c(Br)cc(Br)c2cccnc12");
+    same("Sulfuric acid--quinoline (1/2)", "OS(=O)(=O)O.c1ccc2ncccc2c1.c1ccc2ncccc2c1");
+    same("Quinoline--hydrogen chloride (1/2)", "Cl.Cl.c1ccc2ncccc2c1");
+    same("2-Methylpyridin-1-ium--4-methylbenzene-1-sulfonate (1/1)", "Cc1cccc[nH+]1.Cc1ccc(S(=O)(=O)[O-])cc1");
+    same("N-(2,4-Dimethylphenyl)-5-ethyl-12-oxo-5H,5AH,6H,7H,8H,9H,10H,12H-azepino[2,1-B]quinazoline-3-carboxamide", "CCN1C2CCCCCN2C(=O)c2ccc(C(=O)Nc3ccc(C)cc3C)cc21");
+}
+
+#[test]
+fn carbamimidamido_and_multiplicative_di_paren() {
+    same("3-carbamimidamidopropan-1-ol", "NC(=N)NCCCO");
+    same("2,2'-azanediyldi(ethan-1-ol)", "OCCNCCO");
+    same("2,2',2''-nitrilotri(ethan-1-ol)", "OCCN(CCO)CCO");
+    same("4,4'-methylenedi(cyclohexan-1-amine)", "NC1CCC(CC2CCC(N)CC2)CC1");
+    same("methanetetrayltetra(benzene)", "c1ccc(C(c2ccccc2)(c2ccccc2)c2ccccc2)cc1");
+}
+
+#[test]
+fn hydrazonoyl_imidamide_pyrylium() {
+    // carbonohydrazonoyl (C- は炭素、2 は末端の N)、hydrazonoyl の N' = 末端の N
+    same("4-chloro-2-(C-phenylcarbonohydrazonoyl)aniline", "NN=C(c1ccccc1)c1cc(Cl)ccc1N");
+    same("Methyl 4-{2-[hydroxy(phenyl)acetyl]carbonohydrazonoyl}benzoate", "COC(=O)c1ccc(C=NNC(=O)C(O)c2ccccc2)cc1");
+    same("N'-(3-fluorophenyl)-4-phenylthiazole-2-carbohydrazonoyl cyanide", "N#CC(=NNc1cccc(F)c1)c1nc(-c2ccccc2)cs1");
+    // `1-N',2-N'-`: k 位の炭素の接尾語の N'
+    same("1-N',2-N'-dipyridin-2-ylethanediimidamide", "NC(=Nc1ccccn1)C(N)=Nc1ccccn1");
+    // ピリリウム陽イオンの慣用名
+    same("1-Benzopyrylium, 2-phenyl-, perchlorate (1:1)", "c1ccc(-c2ccc3ccccc3[o+]2)cc1.[O-]Cl(=O)(=O)=O");
+    same("flavylium", "c1ccc(-c2ccc3ccccc3[o+]2)cc1");
+    same("9-phenylxanthylium", "c1ccc(-c2c3ccccc3[o+]c3ccccc23)cc1");
+}
+
+#[test]
+fn hydrazonic_carbonimidate_cis_ester() {
+    same("methyl N-[(3-chlorophenyl)methylidene]pyridine-4-carbohydrazonate", "COC(=NN=Cc1cccc(Cl)c1)c1ccncc1");
+    same("3,5-Dichloro-4-methoxy-N-propylbenzene-1-carbohydrazonic acid", "CCCNN=C(O)c1cc(Cl)c(OC)c(Cl)c1");
+    same("methyl hydrogen phenylcarbonimidate", "COC(O)=Nc1ccccc1");
+    same("Ethyl hydrogen benzylidenecarbonohydrazonate", "CCOC(O)=NN=Cc1ccccc1");
+    same("Benzyl hydrogen bis(2-chloroethyl)carbonohydrazonate", "OC(=NN(CCCl)CCCl)OCc1ccccc1");
+    same("trans-[2-(4-chloro-2-nitroanilino)-2-oxoethyl] (1S,2S)-2-methylcyclopropane-1-carboxylate", "C[C@H]1C[C@@H]1C(=O)OCC(=O)Nc1ccc(Cl)cc1[N+](=O)[O-]");
+}
+
+#[test]
+fn inner_salt_lowercase_n_and_ring_ium() {
+    // CAS の inner salt (双性イオン): 陽電荷ごとに酸の H を 1 つ外す
+    same("1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt", "C[N+](C)(C)CCCS(=O)(=O)[O-]");
+    same("1-propanaminium, 3-carboxy-2-hydroxy-n,n,n-trimethyl-, inner salt", "C[N+](C)(C)CC(O)CC(=O)[O-]");
+    same("1-dodecanaminium, n-(carboxymethyl)-n-dodecyl-n-methyl-, inner salt", "CCCCCCCCCCCC[N+](C)(CCCCCCCCCCCC)CC(=O)[O-]");
+    same("1,2,3-oxadiazolium, 5-hydroxy-3-(1-methylpropyl)-, inner salt", "CCC(C)[n+]1cc([O-])on1");
+    // 小文字の N ロカント
+    same("2-Chloro-n,7-dimethyl-7h-purin-6-amine", "CNc1nc(Cl)nc2ncn(C)c12");
+    // 位置のない ium は置換基の付く (指示水素でない) 環の N
+    same("1-ethyl-3-methyl-1H-imidazolium", "CCn1cc[n+](C)c1");
+    same("1,3-dimethyl-1H-benzimidazolium", "Cn1c[n+](C)c2ccccc21");
+}
+
+#[test]
+fn heptalene_fusion_atoms() {
+    // heptalene の 5a, 10a は縮合原子 (colchicine の benzo[a]heptalene)
+    same("benzo[a]heptalene", "C1=CC=C2C=CC=c3ccccc3=C2C=C1");
+    same("N-[(7S)-1,2,3,10-tetramethoxy-9-oxo-6,7-dihydro-5H-benzo[a]heptalen-7-yl]acetamide", "COc1ccc2c(cc1=O)[C@@H](NC(C)=O)CCc1cc(OC)c(OC)c(OC)c1-2");
+}
+
+#[test]
+fn pdb_ligand_italics_and_lambda() {
+    // wwPDB の配位子名: `~{R}` はイタリック、`$l^{6}` は λ6
+    same("(2~{r},3~{r})-2,3-bis(oxidanyl)butanedioic acid", "C([C@@H]([C@H](C(=O)O)O)O)(=O)O");
+    same("~{N}-methyl-1~{H}-indol-3-amine", "CNc1c[nH]c2ccccc12");
+    same("1,1-bis(oxidanylidene)-3,4-dihydro-5,1$l^{6},2-benzoxathiazepine", "O=S1(=O)NCCOc2ccccc21");
+}
+
+#[test]
+fn three_letter_peptides_extended() {
+    // Asp/Glu (alpha)、保護基、C 末端の形、非標準の残基
+    same("H-Asp-Phe-OH", "N[C@@H](CC(=O)O)C(=O)N[C@@H](Cc1ccccc1)C(=O)O");
+    same("L-aspartyl-L-phenylalanine", "N[C@@H](CC(=O)O)C(=O)N[C@@H](Cc1ccccc1)C(=O)O");
+    same("Fmoc-Pro-D-Phe-OH", "O=C(O)[C@@H](Cc1ccccc1)NC(=O)[C@@H]1CCCN1C(=O)OCC1c2ccccc2-c2ccccc21");
+    same("Boc-Ala-OMe", "COC(=O)[C@H](C)NC(=O)OC(C)(C)C");
+    same("Ac-Ala-NH2", "C[C@H](NC(C)=O)C(N)=O");
+    same("Ac-Pro-NH2", "CC(=O)N1CCC[C@H]1C(N)=O");
+    same("L-valyl-L-prolinamide", "CC(C)[C@H](N)C(=O)N1CCC[C@H]1C(N)=O");
+    same("Boc-Ile-Aib-Ile-OMe", "CC[C@H](C)[C@H](NC(=O)OC(C)(C)C)C(=O)NC(C)(C)C(=O)N[C@@H]([C@@H](C)CC)C(=O)OC");
+    same("Val-Tyr-Val", "CC(C)[C@H](N)C(=O)N[C@@H](Cc1ccc(O)cc1)C(=O)N[C@@H](C(C)C)C(=O)O");
+    same("H-Asn-Gln-NH2", "NC(=O)C[C@H](N)C(=O)N[C@@H](CCC(N)=O)C(N)=O");
+}
+
+#[test]
+fn peptides_gamma_glutamyl_nonstandard_salts() {
+    // グルタチオン (gamma-glutamyl)、入れ子の中の L-glutamyl
+    same("L-gamma-glutamyl-L-cysteinylglycine", "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O");
+    same("N-[L-glutamyl]-L-valine", "CC(C)[C@H](NC(=O)[C@@H](N)CCC(=O)O)C(=O)O");
+    // 慣用名のない残基、pyroglutamyl、Hyp
+    same("H-Ala-Abu-OH", "CC[C@H](NC(=O)[C@H](C)N)C(=O)O");
+    same("Pyr-His-Pro-NH2", "O=C1CC[C@H](N1)C(=O)N[C@@H](Cc1cnc[nH]1)C(=O)N1CCC[C@H]1C(N)=O");
+    same("H-Pro-Hyp-Gly-OH", "OC(=O)CNC(=O)[C@@H]1C[C@@H](O)CN1C(=O)[C@@H]1CCCN1");
+    same("H-Ala-betaAla-OH", "C[C@H](N)C(=O)NCCC(=O)O");
+    // N 置換アミドの末端と塩
+    same("L-alanyl-N-(4-nitrophenyl)-L-alaninamide", "C[C@H](N)C(=O)N[C@@H](C)C(=O)Nc1ccc(cc1)[N+](=O)[O-]");
+    same("Leu-Nle-NH2.HCl", "CCCC[C@H](NC(=O)[C@@H](N)CC(C)C)C(N)=O.Cl");
+}
+
+#[test]
+fn glycerophospholipids_and_choline_esters() {
+    // LIPID MAPS: sn を書かない glycero-3-phospho も sn。コリンは双性イオン
+    same(
+        "1,2-di-(4Z-octadecenoyl)-sn-glycero-3-phosphocholine",
+        "CCCCCCCCCCCCC/C=C\\CCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CC/C=C\\CCCCCCCCCCCCC",
+    );
+    same("1-Tridecanoyl-sn-glycero-3-phosphoserine", "CCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)O");
+    same(
+        "1-(11Z-docosenoyl)-2-dodecanoyl-glycero-3-phospho-(1'-sn-glycerol)",
+        "CCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC/C=C\\CCCCCCCCCC)COP(=O)(O)OC[C@H](CO)O",
+    );
+    same(
+        "1-(11Z-hexadecenoyl)-2-pentadecanoyl-sn-glycero-3-phosphoethanolamine",
+        "CCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN",
+    );
+    // O-アシルコリン (C ではなく O に)、フルオロは C のまま
+    same("acetylcholine chloride", "CC(=O)OCC[N+](C)(C)C.[Cl-]");
+    same("3,4-Dimethoxycinnamoylcholine chloride", "COc1ccc(C=CC(=O)OCC[N+](C)(C)C)cc1OC.[Cl-]");
+    same("succinylcholine chloride", "C[N+](C)(C)CCOC(=O)CCC(=O)OCC[N+](C)(C)C.[Cl-].[Cl-]");
+    same("phosphocholine chloride", "C[N+](C)(C)CCOP(=O)(O)O.[Cl-]");
+    same("Fluorocholine", "FC[N+](C)(C)CCO");
+    // 化合物番号の後置、exo/endo、`trans 4-`
+    same("2-(pyridin-3-yl)-4-(pyridin-3-ylmethylene)oxazol-5(4H)-one (IIIg)", "O=C1OC(=NC1=Cc1cccnc1)c1cccnc1");
+    same("(3-endo)-3-methoxy-8-azabicyclo[3.2.1]octane", "COC1CC2CCC(C1)N2");
+    same("exo-3-Fluoro-8-azabicyclo-[3.2.1]octane hydrochloride", "FC1CC2CCC(C1)N2.Cl");
+    same("trans 4-Isobutoxycyclohexanamine hydrochloride", "CC(C)CO[C@H]1CC[C@H](N)CC1.Cl");
+}
+
+#[test]
+fn lipid_maps_shorthand() {
+    // `PC(sn1/sn2)`, `TG(sn1/sn2/sn3)`, `DG(.../0:0)`, O-/P- (エーテル・プラスマロゲン), `[isoN]`
+    same(
+        "PC(24:1(15Z)/18:1(11Z))",
+        "CCCCCCCC/C=C\\CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCC/C=C\\CCCCCC",
+    );
+    same("PS(17:0/17:0)", "CCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCCCCCCCCCCCCC");
+    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
+    same(
+        "DG(22:4(7Z,10Z,13Z,16Z)/20:1(11Z)/0:0)",
+        "CCCCCCCC/C=C\\CCCCCCCCCC(=O)O[C@@H](CO)COC(=O)CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC",
+    );
+    same(
+        "PI(20:4(5Z,8Z,11Z,14Z)/0:0)",
+        "CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCC(=O)OC[C@H](COP(=O)(O)OC1C([C@@H](C(C(C1O)O)O)O)O)O",
+    );
+    same("TG(16:0/14:0/18:1(9Z))[iso6]", "CCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCCCCCC)OC(=O)CCCCCCCCCCCCC");
+    same("PE(O-16:0/0:0)", "CCCCCCCCCCCCCCCCOC[C@@H](O)COP(=O)(O)OCCN");
+}
+
+#[test]
+fn sphingoid_bases() {
+    // D-erythro (2S,3R)、phyto は 4-OH で (2S,3S,4R)、鎖長の語、1-頭部
+    same("sphingosine", "CCCCCCCCCCCCC/C=C/[C@@H](O)[C@@H](N)CO");
+    same("N-icosanoyl-15-methylhexadecasphing-4-enine", "CCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO)[C@@H](/C=C/CCCCCCCCCC(C)C)O");
+    same(
+        "N-(tetracosanoyl)-sphing-4-enine-1-phosphocholine",
+        "CCCCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)([O-])OCC[N+](C)(C)C)[C@@H](/C=C/CCCCCCCCCCCCC)O",
+    );
+    same("N-(2-hydroxy-tetracosanoyl)-4E,6E-hexadecasphingadienine-1-phosphoethanolamine", "CCCCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](COP(=O)(O)OCCN)[C@@H](/C=C/C=C/CCCCCCCCC)O)O");
+    same("phytosphingosine", "CCCCCCCCCCCCCC[C@@H](O)[C@@H](O)[C@@H](N)CO");
+}
+
+#[test]
+fn carbohydrate_templates() {
+    // 単糖の環形 (PubChem の参照)、アノマー未指定、慣用名、配糖体、glycosyl、O-置換、deoxy
+    same("D-Glucose", "C([C@@H]1[C@H]([C@@H]([C@H](C(O1)O)O)O)O)O");
+    same("beta-D-Galactopyranose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O)O)O)O)O");
+    same("alpha-L-Arabinofuranose", "C([C@H]1[C@@H]([C@H]([C@@H](O1)O)O)O)O");
+    same("L-Rhamnose", "C[C@H]1[C@@H]([C@H]([C@H](C(O1)O)O)O)O");
+    same("N-Acetyl-D-Glucosamine", "CC(=O)N[C@@H]1[C@H]([C@@H]([C@H](OC1O)CO)O)O");
+    same("Methyl beta-D-glucopyranoside", "CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O");
+    same("Sucrose", "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@]2([C@H]([C@@H]([C@H](O2)CO)O)O)CO)O)O)O)O");
+    same("Maltose", "C([C@@H]1[C@H]([C@@H]([C@H]([C@H](O1)O[C@@H]2[C@H](OC([C@@H]([C@H]2O)O)O)CO)O)O)O)O");
+    same("2,3,4,6-tetra-O-acetyl-beta-D-glucopyranose", "CC(=O)OC[C@H]1O[C@@H](O)[C@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H]1OC(C)=O");
+    // 位置付きのリン酸エステルと金属塩 (以前は塩だけ読んでリン酸を捨てていた)
+    same("Adenosine, 5'-(dihydrogen phosphate), disodium salt", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])[O-])[C@@H](O)[C@H]1O.[Na+].[Na+]");
+    same("Adenosine 5'-(tetrahydrogen triphosphate)", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)[C@@H](O)[C@H]1O");
+}
+
+#[test]
+fn carbohydrate_abbreviations_and_deoxy_configs() {
+    // `2-deoxy-D-erythro-pentofuranosyl` = 2-deoxy-D-ribofuranosyl, `b-D-`, `2-C-methyl`, `9H-(glycosyl)`
+    same("1-(2-deoxy-beta-D-erythro-pentofuranosyl)thymine", "CC1=CN([C@H]2C[C@H](O)[C@@H](CO)O2)C(=O)NC1=O");
+    same("2-deoxy-D-arabino-hexopyranose", "OC1C[C@@H](O)[C@H](O)[C@@H](CO)O1");
+    same("2,3,4,6-tetra-O-acetyl-b-D-glucopyranose", "CC(=O)OC[C@H]1O[C@@H](O)[C@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H]1OC(C)=O");
+    same(
+        "N6-Cyclopentyl-9H-(2-C-methyl-5-chloro-5-deoxy-beta-D-ribofuranosyl)adenine",
+        "C[C@@]1(O)[C@H](O)[C@@H](CCl)O[C@H]1n1cnc2c(NC3CCCC3)ncnc21",
+    );
+}
+
+#[test]
+fn deep_nested_failure_is_bounded() {
+    // 途中で切れた長い核酸複合体の名前: 入れ子の読み直しが段ごとに掛け算で増えて終わらなかった
+    let name = "2-[13-[6-[2-[2-[2-[2-[3-[3-[[6-[(3',6'-dihydroxy-3-oxospiro[2-benzofuran-1,9'-xanthene]-5-carbonyl)amino]-2-[[hydroxy-[3-[hydroxy-[3-[hydroxy-[[(2S,3S)-3-[hydroxy-[[(2R)-3-[hydroxy-[[(2S,3S)-3-hydroxyoxolan-2-yl]methoxy]phosphinothioyl]oxyoxolan-2-yl]methoxy]phosphinothioyl]oxyoxolan-2-yl]methoxy]phosphoryl]oxypropoxy]phosphoryl]oxypropoxy]phosphoryl]oxymethyl]hexoxy]-hydroxyphosphoryl]oxypropoxy-hydroxyphosphoryl]oxypropoxy-hydroxyphosphoryl]oxyethoxy]ethoxy]ethoxy]ethylamino]-6-oxohexanoyl]-3,4,5,13-tetrazatetracyclo[13.4.0.02,6.07,12]nonadeca-1(19),4,7,9,11,15,17-heptaen-3-yl]ethyl propanoate";
+    let t = std::time::Instant::now();
+    let _ = name2struct::parse(name);
+    assert!(t.elapsed() < std::time::Duration::from_secs(30), "took {:?}", t.elapsed());
+}
+
+#[test]
+fn sugar_acetals_furanoses_aglycone_glycosides() {
+    // `2,3-O-isopropylidene` = O2 と O3 を橋かけ、`1,2:5,6-di-O-` は対ごと、アルドヘキソフラノース
+    same("2,3-O-isopropylidene-beta-D-ribofuranose", "CC1(C)O[C@@H]2[C@H](O1)[C@@H](CO)O[C@H]2O");
+    same("4,6-O-benzylidene-D-glucopyranose", "OC1O[C@@H]2COC(c3ccccc3)O[C@H]2[C@H](O)[C@H]1O");
+    same("alpha-D-glucofuranose", "C([C@H]([C@@H]1[C@@H]([C@H]([C@H](O1)O)O)O)O)O");
+    same("beta-D-galactofuranose", "C([C@H]([C@H]1[C@@H]([C@H]([C@@H](O1)O)O)O)O)O");
+    same("1,2:5,6-Di-O-isopropylidene-alpha-D-glucofuranose", "CC1(C)O[C@H]2O[C@H]([C@H]3COC(C)(C)O3)[C@H](O)[C@H]2O1");
+    // アグリコンの位置の O-グリコシド
+    same("Kaempferol 7-O-beta-D-glucopyranoside", "OC[C@H]1O[C@@H](Oc2cc(O)c3c(=O)c(O)c(-c4ccc(O)cc4)oc3c2)[C@H](O)[C@@H](O)[C@@H]1O");
+    // 糖の `5-O-toluoyl` は o-toluoyl ではない (C に付けていた)
+    assert!(name2struct::parse("Methyl 2-deoxy-5-O-toluoyl-L-ribofuranoside").is_err());
+}
+
+#[test]
+fn glycosidic_linkages_and_trivial_sugars() {
+    // `A-(1->4)-B` は B の 4-O-(A)。矢印 → は -> (以前は normalize が文字の境界で panic)
+    same("beta-D-galactopyranosyl-(1->4)-D-glucopyranose", "OC1O[C@H](CO)[C@@H](O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O)[C@H](O)[C@H]1O");
+    same(
+        "alpha-D-glucopyranosyl-(1→4)-alpha-D-glucopyranosyl-(1→4)-D-glucopyranose",
+        "OC1O[C@H](CO)[C@@H](O[C@H]2O[C@H](CO)[C@@H](O[C@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)[C@H](O)[C@H]2O)[C@H](O)[C@H]1O",
+    );
+    same("methyl alpha-D-mannopyranosyl-(1-6)-alpha-D-mannopyranoside", "CO[C@H]1O[C@H](CO[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@@H]2O)[C@@H](O)[C@H](O)[C@@H]1O");
+    // フラボノイドの短い糖の語 (PubChem の既定の立体)
+    same(
+        "Kaempferol 3-rhamnosyl-(1->2)-galactoside",
+        "O1C(=C(O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O[C@@H]2O[C@@H](C)[C@H](O)[C@@H](O)[C@H]2O)C(=O)C2=C(O)C=C(O)C=C12)C1=CC=C(O)C=C1",
+    );
+    // アルジトール・アルドン酸・アスコルビン酸 (PubChem の参照)
+    same("Sorbitol", "C([C@H]([C@H]([C@@H]([C@H](CO)O)O)O)O)O");
+    same("D-Mannitol", "C([C@H]([C@H]([C@@H]([C@@H](CO)O)O)O)O)O");
+    same("Galactitol", "C([C@H]([C@@H]([C@@H]([C@H](CO)O)O)O)O)O");
+    same("Gluconic Acid", "C([C@H]([C@H]([C@@H]([C@H](C(=O)O)O)O)O)O)O");
+    same("L-Ascorbic Acid", "C([C@@H]([C@@H]1C(=C(C(=O)O1)O)O)O)O");
+    same("Raffinose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H]([C@H](O2)O[C@]3([C@H]([C@@H]([C@H](O3)CO)O)O)CO)O)O)O)O)O)O)O");
+    same("Lactulose", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H](O[C@@]([C@H]2O)(CO)O)CO)O)O)O)O");
+}
+
+#[test]
+fn non_ascii_characters_do_not_panic() {
+    // 写像で ASCII にならない文字は失敗で返す (以前はバイト位置の切り出しで panic)
+    for name in [
+        "Süchembl28583513",
+        "(R)-ücyclohexyl-[5-[[3-(phenoxymethyl)-1-azoniabicyclo[2.2.2]octan-1-yl]methyl]-1,3-oxazol-2-yl]-phenylmethanol bromide",
+        "tricyclo[5.2.1.02中,6]decane-1,2-diol",
+        "Trichloro-[chloro(methyl)silyl]silane™",
+        "ent-x→y",
+    ] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+    // 幅のない空白は捨てる、‘’“” は prime
+    same("eth\u{200B}anol", "CCO");
+}
+
+#[test]
+fn pubchem_semicolon_alkali_metals_stay_cations() {
+    // PubChem の `;` の成分のアルカリ・アルカリ土類金属は、全体がつり合わなくても陽イオン。金属だけなら中性
+    same("sodium;2-methylpropane", "[Na+].CC(C)C");
+    same("lithium;fluoroethane;methane", "[Li+].CCF.C");
+    same("Calcium;lutetium", "[Ca].[Lu]");
+}
+
+#[test]
+fn out_of_alphabetical_order_prefixes_nest() {
+    // `methyliminophosphane` = (methylimino)phosphane: 兄弟なら imino(methyl) と書くので入れ子 (PubChem)
+    same("methyliminophosphane", "CN=P");
+    same("phenyliminophosphane", "P=Nc1ccccc1");
+    same("ethylmethylphosphane", "CCPC");
+}
+
+#[test]
+fn element_components_and_small_inorganics() {
+    // PubChem の成分の元素名は中性の原子、`bis(oxygen(2-))` は酸化物イオン、無機の小分子
+    same("argon;methane", "[Ar].C");
+    same("uranium;vanadium", "[U].[V]");
+    same("bis(oxygen(2-));chromium(3+)", "[O-2].[O-2].[Cr+3]");
+    same("sulfur trioxide;pyridine", "O=S(=O)=O.c1ccncc1");
+    same("deuterium monohydride", "[2H][H]");
+    same("radium chloride", "[Ra+2].[Cl-].[Cl-]");
+    // 陽イオンの表にない元素 + 陰イオンの語は塩にしない (共有結合の化合物)
+    assert!(name2struct::parse("uranium hexafluoride").is_err());
+    assert!(name2struct::parse("xenon difluoride").is_err());
+}
+
+#[test]
+fn high_multipliers_and_kis_charged_ions() {
+    // 11 以上の -kis と 21 以上の倍数、`tris(platinum(2+))` = 3 [Pt+2]
+    same("undecakis(2-methylpropane)", &["CC(C)C"; 11].join("."));
+    same("henicosakis(methane)", &["C"; 21].join("."));
+    same("tris(platinum(2+))", "[Pt+2].[Pt+2].[Pt+2]");
+    same("bis(iron(3+))", "[Fe+3].[Fe+3]");
+}
+
+#[test]
+fn pubchem_component_multipliers_and_small_acids() {
+    // `;` の成分全体の `(yttrium)` と、空白を含む成分の `bis(...)`
+    same("bis(yttrium);methane", "[Y].[Y].C");
+    same("(yttrium);ethane", "[Y].CC");
+    same("bis(methyl prop-2-enoate);sodium", "C=CC(=O)OC.C=CC(=O)OC.[Na+]");
+    same("hypochlorous acid;sodium", "OCl.[Na+]");
+    same("perchloric acid", "OCl(=O)(=O)=O");
+    same("oxaldehyde", "O=CC=O");
+}
+
+#[test]
+fn substituted_metal_cations() {
+    // PubChem `chlorozinc(1+)`, `dimethylsilylidenezirconium(2+)`: 置換基の付いた単核の金属に電荷
+    same("chlorozinc(1+)", "Cl[Zn+]");
+    same("dichloroplatinum(2+)", "Cl[Pt+2]Cl");
+    same("dimethylsilylidenezirconium(2+);dichloride", "C[Si](C)=[Zr+2].[Cl-].[Cl-]");
+    same("Cyclohexylidenezirconium(2+)", "[Zr+2]=C1CCCCC1");
+    // ローマ数字 (酸化数) は金属の電荷にしない、`bis(ethylaluminum(2+))` は diethyl にしない
+    assert!(name2struct::parse("Tris(butan-1-olate);bis(ethylaluminum(2+))").map_or(true, |r| r.to_smiles().unwrap() != "C(CCC)[O-].C(CCC)[O-].C(CCC)[O-].[Al+2](CC)CC"));
+}
+
+#[test]
+fn glucuronides() {
+    // `A 3-glucuronide` = 3-O-(β-D-グルクロノシル)、`R beta-D-glucopyranosiduronic acid` = 1-O-R
+    same("estradiol 3-glucuronide", "C[C@]12CC[C@H]3[C@@H](CCc4cc(O[C@@H]5O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]5O)ccc43)[C@@H]1CC[C@@H]2O");
+    same("phenyl beta-D-glucopyranosiduronic acid", "O=C(O)[C@H]1O[C@@H](Oc2ccccc2)[C@H](O)[C@@H](O)[C@@H]1O");
+    same("Methyl-beta-D-glucopyranosiduronic acid", "CO[C@@H]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O");
+}
+
+#[test]
+fn garbled_beta_and_3_deoxy_sugars() {
+    // PubChem の `|A-D-` は β、`|A-Darabino` はハイフンも落ちている
+    same("9-(|A-D-arabinofuranosyl)adenine", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@@H]1O");
+    // 3-deoxy の erythro-pento = ribo (C2, C4 が同じ側)
+    same("5-(3-Deoxy-beta-D-erythro-pentofuranosyl)-2,4(1H,3H)-pyrimidinedione", "O=c1[nH]cc([C@@H]2O[C@H](CO)C[C@H]2O)c(=O)[nH]1");
+    same("7-(2,4-Di-C-methyl-beta-D-ribofuranosyl)-7H-pyrrolo[2,3-d]pyrimidin-4-amine", "C[C@]1(O)[C@H](n2ccc3c(N)ncnc32)O[C@](C)(CO)[C@H]1O");
+}
+
+#[test]
+fn hydroxamic_acids_and_alcohol_ethers() {
+    // ヒドロキサム酸 = N-ヒドロキシアミド
+    same("Benzohydroxamic acid", "O=C(NO)c1ccccc1");
+    same("N-Methylacetohydroxamic acid", "CC(=O)N(C)O");
+    same("Acetohydroxamic acid, 2-(4-butoxyphenyl)-", "CCCCOc1ccc(CC(=O)NO)cc1");
+    same("Suberohydroxamic acid", "O=C(CCCCCCC(=O)NO)NO");
+    same("2,4-Pyridinedicarbohydroxamic acid", "O=C(NO)c1ccnc(C(=O)NO)c1");
+    same("2-methyl-1,2,3,4-tetrahydroisoquinoline-3-hydroxamic acid", "CN1Cc2ccccc2CC1C(=O)NO");
+    // `benzyl alcohol methyl ether` は 1 つの ether
+    same("benzyl alcohol methyl ether", "COCc1ccccc1");
+    same("Gossypetin 3,7,8,3',4'-pentamethyl ether", "COc1ccc(-c2oc3c(OC)c(OC)cc(O)c3c(=O)c2OC)cc1OC");
+}
+
+#[test]
+fn glued_sulfonic_acid_and_organotin_diacetates() {
+    same("1,5-Naphthalenedisulfonicacid, 3-isothiocyanato-", "O=S(=O)(O)c1cc(N=C=S)cc2c(S(=O)(=O)O)cccc12");
+    // 単数の `tributyltin acetate` と同じく共有結合 (中性の酢酸を別成分にしない)
+    same("dibutyltin diacetate", "CCCC[Sn](CCCC)(OC(C)=O)OC(C)=O");
+    same("Lead, dipentyl-, diacetate", "CCCCC[Pb](CCCCC)(OC(C)=O)OC(C)=O");
+}
+
+#[test]
+fn cas_phenol_ester_word() {
+    // CAS の索引名 `Phenol, X-, acetate` はエステル (PubChem の参照は混合物とエステルが半々)
+    same("Phenol, 2,6-diiodo-, acetate", "CC(=O)Oc1c(I)cccc1I");
+    same("Phenol, 4-chloro-, benzoate", "O=C(Oc1ccc(Cl)cc1)c1ccccc1");
+    // 塩の語はエステルにしない
+    same("Phenol, 4-nitro-, hydrochloride", "Cl.Oc1ccc([N+](=O)[O-])cc1");
+}
+
+#[test]
+fn cas_absolute_plus_ring_cis_trans() {
+    // CAS `(1R-trans)-`: 1 位の絶対配置 + 環の相対配置
+    same("Cyclohexanol, 2-methyl-, (1R-trans)-", "C[C@@H]1CCCC[C@H]1O");
+    same("Cyclohexanol, 2-methyl-, [1S-cis]-", "C[C@@H]1CCCC[C@@H]1O");
+    same("(1R,trans)-2-methylcyclohexan-1-ol", "C[C@@H]1CCCC[C@H]1O");
+}
+
+#[test]
+fn trideoxy_sugar_configuration() {
+    // `3-amino-2,3,6-trideoxy-L-lyxo-hexo` (daunosamine): C3 は置換基があるので立体中心のまま、2-deoxy の lyxo = galacto
+    same("methyl 3-amino-2,3,6-trideoxy-alpha-L-lyxo-hexopyranoside", "CO[C@H]1C[C@H](N)[C@H](O)[C@H](C)O1");
+}
+
+#[test]
+fn unconfigured_sugars() {
+    // D-/L- のない `hexopyranosyl`, `pentofuranosyl` (立体なし)。1 位の OH は外す
+    same("9-pentofuranosyl-9H-purin-6-amine", "Nc1ncnc2c1ncn2C1OC(CO)C(O)C1O");
+    same("methyl hexopyranoside", "COC1OC(CO)C(O)C(O)C1O");
+    same("3-[(2,6-dideoxyhexopyranosyl)oxy]propan-1-ol", "CC1OC(OCCCO)CC(O)C1O");
+    same("9-(5-O-Phosphonopentofuranosyl)-1,9-dihydro-6H-purin-6-one", "O=c1[nH]cnc2c1ncn2C1OC(COP(=O)(O)O)C(O)C1O");
+}
+
+#[test]
+fn multiplied_unit_primed_locants_per_copy() {
+    // `N,N'-...diurea`: 1 つ目の写しの N, N' に読むと 2 つ目の写しが離れる。写しごとに 1 つ
+    same("N,N'-(1,4-phenylene)diurea", "NC(=O)Nc1ccc(NC(N)=O)cc1");
+    same("N,N''-(1,4-phenylene)diurea", "NC(=O)Nc1ccc(NC(N)=O)cc1");
+    same("N,N'-(cyclohexane-1,3-diyl)diguanidine", "N=C(N)NC1CCCC(NC(=N)N)C1");
+    same("N,N'-(propane-1,3-diyl)diacetamide", "CC(=O)NCCCNC(C)=O");
+}
+
+#[test]
+fn salt_ratios_hydrates_and_acid_tails() {
+    // `X, hydrochloride, hydrate (1:2:2)`: 比は名前の順 (化合物 : HCl : 水)
+    same("Acetamide, N-methyl-, hydrochloride, hydrate (1:2:2)", "CNC(C)=O.Cl.Cl.O.O");
+    same("Methanone, diphenyl-, hydrochloride, hydrate (2:2:1)", "O=C(c1ccccc1)c1ccccc1.O=C(c1ccccc1)c1ccccc1.Cl.Cl.O");
+    // 水和の語があっても中性の塩基の付加物は中性の酸
+    same("Guanidine, 1-methyl-, sulfate, hydrate", "CNC(=N)N.O=S(=O)(O)O.O");
+    // `methyl X-benzoate formate`: methyl は隣のエステルの語に付き、最後の酸付加の語は中性の酸
+    same("methyl 4-aminobenzoate formate", "COC(=O)c1ccc(N)cc1.O=CO");
+    same("ethyl 4-aminobenzoate trifluoroacetate", "CCOC(=O)c1ccc(N)cc1.O=C(O)C(F)(F)F");
+    // 陽イオンのエステルの後は対イオンのまま
+    same("1-methylpyridin-1-ium-4-yl acetate formate", "CC(=O)Oc1cc[n+](C)cc1.O=C[O-]");
+    same("sodium dithionate", "[Na+].[Na+].O=S(=O)([O-])S(=O)(=O)[O-]");
+}
+
+#[test]
 fn lambda_with_charge_and_small_inorganics() {
     // λ は電荷を付ける前の結合数 (-ide は 1 減り、-uide と -ium は 1 増える)
     same("dimethyl-lambda3-iodanide", "C[I-]C");
@@ -1148,4 +1737,12 @@ fn large_numbers_and_deep_nesting() {
         "{4-[(4-{[3-({2-[(2-{3-[(4-aminobutyl)(methyl)amino]propanamido}ethyl)disulfanyl]ethyl}amino)-3-oxopropyl][3-({2-[(2-butanamidoethyl)disulfanyl]ethyl}amino)-3-oxopropyl]amino}butyl)carbamoyl]phenyl}boronic acid",
         "OB(O)c1ccc(cc1)C(=O)NCCCCN(CCC(=O)NCCSSCCNC(=O)CCC)CCC(=O)NCCSSCCNC(=O)CCN(C)CCCCN",
     );
+}
+
+#[test]
+fn table_actinide_cation_with_unbalanced_anion_count() {
+    // 表の陽イオン (`uranium` = U4+) でも、書いた数の陰イオンとつり合わなければ塩にしない
+    assert!(name2struct::parse("uranium hexafluoride").is_err());
+    same("uranium tetrafluoride", "[U+4].[F-].[F-].[F-].[F-]");
+    same("plutonium chloride", "[Pu+4].[Cl-].[Cl-].[Cl-].[Cl-]");
 }

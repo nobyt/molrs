@@ -86,8 +86,23 @@ struct Piece {
 
 const MAX_TRIES: usize = 4000;
 
+thread_local! {
+    /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup_variants`]) は深い所で
+    /// 失敗すると段ごとに掛け算で増える (600 文字の核酸の名前で終わらない) ので上限で打ち切る
+    static SUBST_STEPS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+const MAX_SUBST_STEPS: u32 = 200_000;
+
+/// 陽イオンの表にない元素の中性の原子 (PubChem の `argon;...`, `uranium;...` の成分名)
+const BARE_ONLY_ELEMENTS: &[&str] = &[
+    "He", "Ne", "Ar", "Kr", "Xe", "Rn", "Tc", "Po", "At", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", "Rf", "Db",
+    "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
+];
+
 /// 構文解析の候補から、構造として成り立つ最初の解釈を組み立てる。
 pub fn build(parsed: &ParsedName) -> R<Built> {
+    SUBST_STEPS.with(|c| c.set(0));
     let mut ctx = Ctx::default();
     let mut pieces: Vec<Piece> = Vec::new();
     let mut parts_ast = Vec::new();
@@ -111,6 +126,15 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             let built = build_part(&words, &mut sub);
             ctx.failed = std::mem::take(&mut sub.failed);
             match built {
+                // `uranium hexafluoride`, `xenon difluoride`: 陽イオンの表にない元素の原子 (PubChem の成分名) と
+                // 陰イオンの語の組み合わせは塩ではない (共有結合の化合物)。読めないことにする
+                // (`uranium(4+)` の表の陽イオンでも、書いた数の陰イオンとつり合わなければ同じ)
+                Ok(ps) if ps.iter().any(|p| p.comp.atoms.len() == 1 && BARE_ONLY_ELEMENTS.contains(&p.comp.atoms[0].element.as_str())
+                        && (p.comp.atoms[0].charge == 0 || ps.iter().any(|q| q.explicit && q.comp.charge() < 0) && ps.iter().map(|q| q.comp.charge() * q.count.max(1) as i32).sum::<i32>() != 0))
+                    && ps.iter().any(|p| p.comp.charge() < 0) =>
+                {
+                    last_err = BuildError::Semantic("element name with an anion word".into());
+                }
                 Ok(mut ps) => {
                     if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) && !esterify_cation_salt(&mut ps) {
                         protonate_acid_salt(&words, &mut ps);
@@ -169,9 +193,16 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     _ => None,
                 })
                 .collect();
+            // 金属だけの名前 (`Calcium;lutetium`, 合金) はすべて中性
+            let all_metal = pieces.iter().all(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0);
             for p in &mut pieces {
                 if p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0 {
                     let el = p.comp.atoms[0].element.clone();
+                    // アルカリ・アルカリ土類金属と Al は、つり合わなくても PubChem では常に陽イオン
+                    // (100k 件の標本で sodium 1201/1201, lithium 530/530, magnesium 218/218)
+                    if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al") {
+                        continue;
+                    }
                     if bare.iter().any(|s| s.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).starts_with(el.as_str())) {
                         p.comp.atoms[0].charge = 0;
                     }
@@ -429,7 +460,9 @@ fn esterify_cation_salt(ps: &mut Vec<Piece>) -> bool {
 fn protonate_acid_salt(words: &[&WordAst], ps: &mut [Piece]) {
     let anion_words = words.iter().filter(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == (IonKind::Anion { covalent: false }))).count();
     let base_words = words.iter().filter(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())).count();
-    if words.len() < 2 || anion_words + base_words != words.len() {
+    // (`Guanidine, ..., sulfate, hydrate`: 水和の語は数えない)
+    let hydrate_words = words.iter().filter(|w| matches!(w, WordAst::Class { word: ClassWord::Hydrate, .. })).count();
+    if words.len() < 2 || anion_words + base_words + hydrate_words != words.len() {
         return;
     }
     // 陽イオンの成分があれば塩のまま (ニトロ基の N+ は数えない: 正味の電荷で見る)
@@ -904,7 +937,16 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 for _ in 0..s.acid_h {
                     acid_h.push(());
                 }
-                rest.push((w, build_subst(s, ctx)?))
+                let mut f = build_subst(s, ctx)?;
+                // `chlorozinc(1+)`: 書いた電荷は母体の金属の原子に
+                if let (Some(c), ParentKind::Ring(d)) = (s.charge, &s.parent.kind) {
+                    let el = d.smiles.trim_matches(|c| c == '[' || c == ']');
+                    let Some(i) = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == el) else {
+                        return Err(BuildError::Semantic("charged metal parent not found".into()));
+                    };
+                    f.atoms[i].charge = c;
+                }
+                rest.push((w, f))
             }
             WordAst::Ion { def, charge, .. } => {
                 let mut t = template(def.smiles)?;
@@ -955,12 +997,34 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // 対イオン (perchlorate, tetrafluoroborate) も同じ
         let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate"));
         let cationic = |f: &Frag| f.atoms.iter().any(|a| a.charge > 0 && !(a.elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2));
+        // `methyl 4-aminobenzoate formate`, `ethyl ...-carboxylate trifluoroacetate`: 最後の酸付加の語は対の酸
+        // (置換基は隣の陰イオン = エステルの語に付く)
+        let acid_addition = |w: &WordAst| match w {
+            WordAst::Ion { def, .. } => matches!(def.names[0], "formate" | "acetate" | "trifluoroacetate" | "oxalate"),
+            // `trifluoroacetate` (acetate の置換体)
+            WordAst::Subst(s) => s.suffixes.is_empty() && matches!(&s.parent.kind, ParentKind::Acid(a, _) if matches!(a.ate, "formate" | "acetate" | "oxalate")) && s.prefixes.iter().all(|p| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "fluoro"))),
+            _ => false,
+        };
+        let acid_tail = rest.len() >= 2 && yls.len() == 1 && rest.last().is_some_and(|(w, _)| acid_addition(w));
+        let acid_neutral = acid_tail && !rest.iter().any(|(_, f)| cationic(f)) && !yls.iter().any(|(f, _)| cationic(f));
         let last_counter = rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. }))
+            || acid_tail
             || rest.last().is_some_and(|(w, _)| counter_ion(w)) && (rest[..rest.len() - 1].iter().any(|(_, f)| cationic(f)) || yls.iter().any(|(f, _)| cationic(f)));
         if rest.len() >= 2 && last_counter {
             if let Some(k) = (0..rest.len() - 1).rev().chain(std::iter::once(rest.len() - 1)).find(|&k| rest[k].1.atoms.len() > 1 && rest[k].1.atoms.iter().filter(|a| a.charge < 0).count() >= yls.len()) {
                 let t = rest.remove(k);
                 rest.push(t);
+            }
+            // 陽イオンのない塩基 (アミノ基のエステル) に付いた酸付加の語は中性の酸 (PubChem の構造も)
+            if acid_neutral {
+                let n = rest.len();
+                for (w, f) in rest[..n - 1].iter_mut() {
+                    if acid_addition(w) {
+                        for a in f.atoms.iter_mut().filter(|a| a.charge < 0) {
+                            a.charge = 0;
+                        }
+                    }
+                }
             }
         }
         // 置換基の名前だけの成分はラジカル: `(2,2,6,6-tetramethylpiperidin-1-yl)oxidanyl`, `propan-2-yl`
@@ -1904,6 +1968,25 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             f.find_label(x).filter(|&a| f.atoms[a].elem == "C")
         })
         .or_else(|| {
+            // `N'1,N'2-...ethanediimidamide` (`1-N',2-N'-`): 主鎖の k 位の炭素に付いた接尾語の N のうちプライムの付いた方
+            let r = t.strip_prefix('N')?;
+            let np = r.len() - r.trim_start_matches('\'').len();
+            let k = &r[np..];
+            if np == 0 || k.is_empty() || !k.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            let c = f.find_label(k)?;
+            let primes = |l: &str| l.len() - l.trim_end_matches('\'').len();
+            let mut ns: Vec<(usize, usize)> = f
+                .neighbors(c)
+                .into_iter()
+                .filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N') && f.atoms[i].label[1..].bytes().all(|b| b == b'\''))
+                .map(|i| (primes(&f.atoms[i].label), i))
+                .collect();
+            ns.sort();
+            ns.get(np).map(|x| x.1)
+        })
+        .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'
             let n: usize = t.strip_prefix('N')?.parse().ok()?;
             (1..=3).contains(&n).then(|| f.find_label(&format!("N{}", "'".repeat(n - 1)))).flatten()
@@ -2484,6 +2567,14 @@ fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic(format!("{} takes no substituents", def.name)));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;
+            // `ent-pimarane` (normalize で `entpimar...`): 母体の空間配置を鏡像にする。α/β は鏡像の骨格の面で読む
+            if s.parent.spelling == Some("ent") {
+                for d in f.stereo.iter_mut() {
+                    if let StereoDescriptor::Spatial { cw, .. } = d {
+                        *cw = !*cw;
+                    }
+                }
+            }
             if crate::lexicon::rings::BARE.contains(&def.name)
                 || crate::lexicon::rings::F_BLOCK.contains(&def.name)
                 || crate::lexicon::rings::LONE.contains(&def.name) {
@@ -3122,6 +3213,13 @@ fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 }
 
 fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
+    if SUBST_STEPS.with(|c| {
+        let v = c.get().saturating_add(1);
+        c.set(v);
+        v > MAX_SUBST_STEPS
+    }) {
+        return Err(BuildError::Unsupported("too many regrouping alternatives".into()));
+    }
     if let Some(m) = indicated_h_to_ring_prefix(s) {
         return build_subst(&m, ctx);
     }
@@ -3181,7 +3279,25 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // (O, N の陽イオン・陰イオン `oxidanium`, `azanide` は入れ子のまま)
     let mono_lambda = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-"
         && ["S", "Se", "Te", "P", "As", "Sb", "Si", "Ge", "Sn", "B", "I"].iter().any(|e| d.smiles.trim_matches(|c| c == '[' || c == ']') == *e || d.smiles.starts_with(&format!("[{e}H")) || d.smiles.starts_with(&format!("{e}(=")) || d.smiles.starts_with(&format!("[{e}+")) ));
-    if !plain_first && mono_lambda {
+    // `methyliminophosphane` = (methylimino)phosphane (PubChem): 括弧のない接頭語がアルファベット順でなければ
+    // 兄弟の並びではない (兄弟なら imino(methyl) と書く) ので、前のものは後ろのものへ入れ子
+    let alpha_name = |p: &PrefixAst| -> Option<String> {
+        let PrefixBody::Subst(x) = &p.body else { return None };
+        if !x.prefixes.is_empty() || p.mult != 1 || !p.locants.is_empty() {
+            return None;
+        }
+        match &x.parent.kind {
+            ParentKind::Group(g) => Some(g.names[0].to_string()),
+            ParentKind::Chain(n) if x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"] && x.parent.unsat.is_empty() => {
+                ["meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec"].get((*n as usize).wrapping_sub(1)).map(|st| format!("{st}yl"))
+            }
+            _ => None,
+        }
+    };
+    let out_of_order = s.prefixes.windows(2).any(|w| {
+        w[0].span.end == w[1].span.start && matches!((alpha_name(&w[0]), alpha_name(&w[1])), (Some(a), Some(b)) if a > b)
+    });
+    if !plain_first && mono_lambda && !out_of_order {
         if let Ok(f) = build_subst_plain(s, ctx) {
             let center = (0..f.atoms.len()).find(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem != "C" && f.atoms[i].elem != "H");
             if center.is_some_and(|c| f.free_valence_strict(c) == 0) {
@@ -3442,6 +3558,22 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
                 _ => pos.push(atom_at(&f, l)?),
             }
         }
+        // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')
+        // に読むと 1 つ目の写しに両方付いて 2 つ目が離れる。写しごとに 1 つなら k 番目は k 番目の写しの (プライムを除いた) 位置
+        let covered = |pos: &[usize]| maps.iter().all(|m| pos.iter().any(|p| m.contains(p)));
+        if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
+            let alt: Option<Vec<usize>> = unit_locants
+                .iter()
+                .enumerate()
+                .map(|(k, l)| {
+                    let base = Locant { text: l.text.trim_end_matches('\'').to_string(), ..l.clone() };
+                    atom_at(&u, &base).ok().map(|a| maps[k][a])
+                })
+                .collect();
+            if let Some(alt) = alt {
+                pos = alt;
+            }
+        }
     }
     let off = f.absorb(&lk);
     for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
@@ -3493,7 +3625,7 @@ fn innermost(pre: &mut PrefixAst) -> &mut SubstAst {
 /// 先頭のロカントをまとめた接頭語に移す読み (A) を両方作る。
 /// `silyl`, `stannyl` (と `silyloxy` = oxy に silyl を入れ子にした形): 前のアルキルを全部受ける基。
 fn is_silyl_carrier(p: &PrefixAst) -> bool {
-    let silyl = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl"));
+    let silyl = |x: &SubstAst| x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "silyl" | "stannyl" | "germyl" | "silylidene" | "germylidene"));
     matches!(&p.body, PrefixBody::Subst(x) if silyl(x)
         || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio"))
             && matches!(x.prefixes.as_slice(), [q] if q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(y) if silyl(y))))
@@ -4465,6 +4597,24 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
     }
+    // `1,2,3-Oxadiazolium, 3-(1-methylpropyl)-5-hydroxy-`, `benzoxazolium, 3-ethyl-...`: 位置のない ium は
+    // 置換基の付く環の N (指示水素の N は除く)。置換基は接尾語の後に付くので、ここで位置を決める
+    // (位置のない置換基があれば、それが N に付くかもしれないので決めない: `3-acetonyl(phenacyl)-1,2,3-triazolium-5-olate`)
+    if !matches!(s.parent.kind, ParentKind::Assembly { .. }) && s.prefixes.iter().all(|p| !matches!(p.body, PrefixBody::Subst(_)) || !p.locants.is_empty()) {
+        let mut sub_n: Vec<usize> = s
+            .prefixes
+            .iter()
+            .filter(|p| matches!(p.body, PrefixBody::Subst(_)))
+            .flat_map(|p| p.locants.iter())
+            .filter_map(|l| atom_at(&f, l).ok())
+            .filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].elem == "N" && f.atoms[a].mancude && !f.atoms[a].sat && f.atoms[a].charge == 0 && f.wants_double(a))
+            .collect();
+        sub_n.sort();
+        sub_n.dedup();
+        if let (Some(&a), Some(sx)) = (sub_n.first(), suffixes.iter_mut().find(|x| x.def.charge > 0 && x.def.names[0] == "ium" && x.mult == 1 && x.locants.is_empty())) {
+            sx.locants = vec![Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }];
+        }
+    }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     for sx in &suffixes {
@@ -4565,7 +4715,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // `1-fluoropropoxycyclohexane` (PubChem): 括弧のない入れ子の接頭語の前のロカントは
         // 内側の接頭語のものかもしれない。その中では末端に付ける規則を使わない
         let outer_omega = ctx.no_omega;
-        let maybe_inner = !pre.locants.is_empty() && sub_ast.span.end == pre.span.end;
+        // 元素記号のロカント (`N-hydroxyethylurea` の N) は内側の鎖のものではない
+        let elem_locs = pre.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
+        let maybe_inner = !pre.locants.is_empty() && !elem_locs && sub_ast.span.end == pre.span.end;
         // `3-chloropropoxycyclobutane` (PubChem, OPSIN): 位置の区別のない環 (置換基 1 つのシクロアルカン) の
         // ロカントは意味がないので、内側の最初の接頭語のもの (3-chloropropoxy)
         let equivalent_ring = s.prefixes.len() == 1
@@ -4864,8 +5016,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // `(4-chlorophenyl)phenylmethanone`: methanone は置換基 2 つ (1 つなら -al の名前になる)
-    if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && !IN_MULT_UNIT.with(|c| c.get()) && suffixes.iter().any(|x| x.def.names.contains(&"one")) {
+    if matches!(s.parent.kind, ParentKind::Chain(1)) && f.attach.is_empty() && !IN_MULT_UNIT.with(|c| c.get()) && suffixes.iter().any(|x| x.def.names.contains(&"one") || x.def.names.contains(&"thione")) {
         if let Some(c) = f.find_label("1") {
+            // 置換基のない `methanone` も読まない (PubChem `Iron(5+);methanone` の methanone は CO 配位子)
             if f.free_valence(c) > 0 {
                 return Err(BuildError::Semantic("methanone with one substituent".into()));
             }
@@ -5113,10 +5266,13 @@ fn apply_suffix(
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
                     let free = |a: usize| !atoms.contains(&a) && f.atoms[a].charge == 0;
+                    // `1-ethyl-3-methyl-1H-imidazolium`, `1-methylimidazolium`: 指示水素や置換基の付いた N ではなく、
+                    // 二重結合を待つ (ピリジン型の) N を先に
                     order
                         .iter()
                         .copied()
-                        .find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a))
+                        .find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a) && f.wants_double(a))
+                        .or_else(|| order.iter().copied().find(|&a| matches!(f.atoms[a].elem.as_str(), "N" | "P" | "As") && free(a)))
                         .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "C" && free(a)))
                 } else if def.charge < 0 {
                     // `methanide`: 位置を省くのは 1 原子しかないときだけ
@@ -5414,7 +5570,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 9] = [
+const FACE_SYSTEMS: [FaceSystem; 15] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -5496,6 +5652,60 @@ const FACE_SYSTEMS: [FaceSystem; 9] = [
         ref_up: Some("9"),
         ref_down: Some("20"),
     },
+    // 三環性ジテルペン (アビエタン、ピマラン、ポドカルパン; C10 の C20 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "13", "12", "11"]],
+        bonds: &[("5", "10"), ("8", "14"), ("13", "14"), ("9", "11"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("20"),
+        ref_down: Some("9"),
+    },
+    // ラブダン (C9 の側鎖 C11, C8 の C17)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("9", "11"), ("8", "17"), ("10", "20")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("20"),
+        ref_down: Some("9"),
+    },
+    // ドリマン (C10 の C15 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("9", "11"), ("8", "12"), ("10", "15")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("15"),
+        ref_down: Some("9"),
+    },
+    // オイデスマン (C10 の C14 が β)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"]],
+        bonds: &[("5", "10"), ("10", "14"), ("7", "11"), ("4", "15")],
+        nitrogens: &[],
+        ref_atom: "10",
+        ref_up: Some("14"),
+        ref_down: Some("9"),
+    },
+    // トリコテカン
+    FaceSystem {
+        rings: &[&["6", "7", "8", "9", "10", "11"], &["2", "1", "11", "6", "5", "12"], &["2", "3", "4", "5", "12"]],
+        bonds: &[("5", "14"), ("6", "15"), ("12", "13"), ("9", "16")],
+        nitrogens: &[],
+        ref_atom: "6",
+        ref_up: Some("15"),
+        ref_down: Some("7"),
+    },
+    // タキサン (C8 の C19 が β)
+    FaceSystem {
+        rings: &[&["3", "4", "5", "6", "7", "8"], &["1", "2", "3", "8", "9", "10", "11", "15"], &["1", "15", "11", "12", "13", "14"]],
+        bonds: &[("8", "19"), ("4", "20"), ("12", "18"), ("15", "16")],
+        nitrogens: &[],
+        ref_atom: "8",
+        ref_up: Some("19"),
+        ref_down: Some("9"),
+    },
 ];
 
 fn face_system(f: &Frag) -> Option<&'static FaceSystem> {
@@ -5533,7 +5743,8 @@ fn steroid_ring_nbrs(f: &Frag, k: usize) -> Option<(usize, usize)> {
 }
 
 fn is_steroid(f: &Frag) -> bool {
-    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10")]
+    // D 環 (14-15, 16-17) まで見る (ピマランは C13 に C17 のメチルがあるが D 環はない)
+    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10"), ("14", "15"), ("16", "17")]
         .iter()
         .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
 }
@@ -5603,7 +5814,8 @@ fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> 
         [a, b] if ring_atom(*b) => (*a, *b),
         [a, b] if ring_atom(*a) => (*b, *a),
         [a, b] => {
-            let side = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
+            let steroid = is_steroid(f);
+            let side = |x: usize| steroid && x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
             let het = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].elem != "C";
             if side(*a) || !side(*b) && het(*a) && !het(*b) {
                 (*a, *b)

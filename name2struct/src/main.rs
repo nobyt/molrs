@@ -32,7 +32,9 @@ fn main() {
     }
     let mut failed = false;
     for name in &names {
-        match name2struct::parse(name) {
+        // 1 つの名前の panic で残りの名前を落とさない
+        let res = std::panic::catch_unwind(|| name2struct::parse(name)).unwrap_or_else(|_| Err(name2struct::BuildError::Semantic("internal panic".into())));
+        match res {
             Ok(r) => {
                 let out = match format.as_str() {
                     "can" => r.to_canonical_smiles().map_err(|e| e.to_string()),

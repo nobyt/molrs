@@ -102,7 +102,7 @@ pub struct SubstAst {
     pub word_mult: u32,
     /// `methyl hydrogen ethylphosphonate` の hydrogen の数 (陰イオンのうち水素を付けて残す部位)
     pub acid_h: u8,
-    /// `chloroplatinum(1+)` の電荷 (元素名の母体にだけ付く)。
+    /// PubChem `chlorozinc(1+)`, `chloroplatinum(1+)`, `dimethylsilylidenezirconium(2+)`: 単核の金属の母体に書いた電荷
     pub charge: Option<i8>,
     pub prefixes: Vec<PrefixAst>,
     /// `2-propanol` の 2 (母体名の前に置いたロカント)。

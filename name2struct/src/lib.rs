@@ -11,6 +11,7 @@
 
 pub mod ast;
 pub mod build;
+pub mod dehyphen;
 mod detect;
 pub mod dialect;
 pub mod lexicon;
@@ -45,12 +46,122 @@ pub struct ParseResult {
 ///
 /// 名前全体として読めなければ、空白で区切った完結した化合物名の並び (混合物の記録
 /// `Diethyl ether methanol`, `Toluene isopropyl alcohol`) として読む。
+/// exo/endo/syn/anti の記述子を外した名前: `(3-exo,8-syn)-`, `exo-`, `3-endo-`
+fn strip_exo_endo(name: &str) -> Option<String> {
+    const WORDS: &[&str] = &["exo", "endo", "syn", "anti"];
+    let lc = name.to_ascii_lowercase();
+    let b = lc.as_bytes();
+    let is_word = |s: &str| WORDS.contains(&s);
+    // `3-exo`, `exo`, `8-syn`
+    let is_item = |s: &str| {
+        let s = s.trim();
+        let w = s.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c == '-');
+        is_word(w) && (w.len() == s.len() || s[..s.len() - w.len()].ends_with('-'))
+    };
+    let mut out = String::new();
+    let mut i = 0;
+    let mut hit = false;
+    while i < name.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'(' | b'[' | b' ' | b'-' | b',');
+        // 括弧の記述子 `(3-endo)-`, `(3-exo,8-syn)-`
+        if b[i] == b'(' {
+            if let Some(e) = lc[i..].find(")-") {
+                let inner = &lc[i + 1..i + e];
+                if !inner.is_empty() && inner.split(',').all(is_item) {
+                    hit = true;
+                    i += e + 2;
+                    continue;
+                }
+            }
+        }
+        if lead {
+            // `exo-`, `endo-` (語の先頭) と `3-exo-` の exo- の部分
+            if let Some(w) = WORDS.iter().find(|w| lc[i..].starts_with(&format!("{w}-")) && lc[i + w.len() + 1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '(' || c == '[')) {
+                hit = true;
+                i += w.len() + 1;
+                continue;
+            }
+        }
+        let c = name[i..].chars().next()?;
+        out.push(c);
+        i += c.len_utf8();
+    }
+    hit.then_some(out)
+}
+
+/// 名前の後ろの化合物番号 ` (10b)`, ` (IIIg)`, ` (38)` を外した残り
+fn compound_label_strip(name: &str) -> Option<&str> {
+    let body = name.strip_suffix(')')?;
+    let open = body.rfind(" (")?;
+    let label = &body[open + 2..];
+    let core = name[..open].trim_end();
+    if core.is_empty() || label.is_empty() || label.len() > 6 {
+        return None;
+    }
+    // 数字 (+ 小文字/プライム) か、ローマ数字 + 小文字
+    let digits = label.bytes().take_while(|c| c.is_ascii_digit()).count();
+    let rest = &label[digits..];
+    let num = digits > 0 && digits <= 3 && rest.bytes().all(|c| c.is_ascii_lowercase() || c == b'\'');
+    let roman_len = label.bytes().take_while(|c| matches!(c, b'I' | b'V' | b'X')).count();
+    let roman = roman_len > 0 && roman_len < label.len() && label[roman_len..].bytes().all(|c| c.is_ascii_lowercase()) && label.len() - roman_len <= 2;
+    (num || roman).then_some(core)
+}
+
+thread_local! {
+    /// 最上位の parse の開始時刻と入れ子の深さ。読み直しの経路は互いに parse を呼ぶので、長い名前が
+    /// 読めないと再解析が掛け算で増える (600 文字の核酸の名前で数分): 予算を越えたら読み直しをやめる
+    static PARSE_CLOCK: std::cell::Cell<(Option<std::time::Instant>, u32)> = const { std::cell::Cell::new((None, 0)) };
+}
+
+/// 1 つの名前の読み直し全体にかける時間の上限
+const PARSE_BUDGET: std::time::Duration = std::time::Duration::from_secs(4);
+
+struct ParseClockGuard;
+
+impl ParseClockGuard {
+    fn enter() -> Self {
+        PARSE_CLOCK.with(|c| {
+            let (start, depth) = c.get();
+            c.set((if depth == 0 { Some(std::time::Instant::now()) } else { start }, depth + 1));
+        });
+        ParseClockGuard
+    }
+}
+
+impl Drop for ParseClockGuard {
+    fn drop(&mut self) {
+        PARSE_CLOCK.with(|c| {
+            let (start, depth) = c.get();
+            c.set((if depth <= 1 { None } else { start }, depth.saturating_sub(1)));
+        });
+    }
+}
+
+fn over_budget() -> bool {
+    PARSE_CLOCK.with(|c| c.get().0.is_some_and(|t| t.elapsed() > PARSE_BUDGET))
+}
+
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    let _clock = ParseClockGuard::enter();
+    if over_budget() {
+        return Err(BuildError::Unsupported("parse time budget exceeded".into()));
+    }
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
     let err = match first {
+        // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
+        // エステル全体の前に置いて読み直す
+        Ok(r) if (name.starts_with("(S)-") || name.starts_with("(R)-")) && name.to_ascii_lowercase().contains(" ester") && unresolved_rs(&r) => {
+            normalize::LEAD_STEREO_FRONT.with(|c| c.set(true));
+            let r2 = parse_single(name);
+            normalize::LEAD_STEREO_FRONT.with(|c| c.set(false));
+            return Ok(match r2 {
+                Ok(r2) if !unresolved_rs(&r2) => r2,
+                _ => r,
+            });
+        }
         Ok(r) => return Ok(r),
         Err(e) => e,
     };
@@ -58,6 +169,74 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         if let Ok(r) = parser::wide(3, || parse_single(name)) {
             return Ok(r);
         }
+    }
+    if over_budget() {
+        return Err(err);
+    }
+    // `...-benzenesulfonamide (10b)`, `...oxazol-5(4H)-one (IIIg)`: 論文の化合物番号の後置は読み捨てる
+    if let Some(core) = compound_label_strip(name) {
+        if let Ok(mut r) = parse(core) {
+            r.name = name.to_string();
+            r.warnings.push("ignored a trailing compound label".into());
+            return Ok(r);
+        }
+    }
+    // `trans 4-Isobutoxycyclohexanamine`: 頭の cis/trans の後の空白をハイフンに
+    for w in ["cis ", "trans ", "Cis ", "Trans ", "CIS ", "TRANS "] {
+        if let Some(rest) = name.strip_prefix(w) {
+            if rest.starts_with(|c: char| c.is_ascii_digit()) {
+                if let Ok(mut r) = parse(&format!("{}-{rest}", w.trim_end())) {
+                    r.name = name.to_string();
+                    return Ok(r);
+                }
+            }
+        }
+    }
+    // `(3-endo)-3-methoxy-8-azabicyclo[3.2.1]octane`, `exo-2-norbornanol`: 橋かけ環の exo/endo/syn/anti は
+    // 立体を決めないで読む
+    if let Some(core) = strip_exo_endo(name) {
+        if let Ok(mut r) = parse(&core) {
+            r.name = name.to_string();
+            r.warnings.push("exo/endo/syn/anti descriptors not applied".into());
+            return Ok(r);
+        }
+    }
+    // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
+    if matches!(err, BuildError::Locant(_)) && name.contains("-d") {
+        for shift in 1..40 {
+            normalize::DEUT_SHIFT.with(|c| c.set(shift));
+            let r = parse_single(name);
+            let out = normalize::DEUT_SHIFT.with(|c| c.replace(0)) == usize::MAX;
+            if let Ok(r) = r {
+                return Ok(r);
+            }
+            if out {
+                break;
+            }
+        }
+    }
+    // `(Z)-N'-(p-tolyl)thiazole-2-carbohydrazonoyl cyanide`: hydrazonoyl の末端の N を N' と書いたもの
+    // (`=N-` には置換できないので N' は末端の N のこと)
+    if matches!(&err, BuildError::Locant(m) if m.contains("no position N'")) && name.contains("hydrazonoyl") && !name.contains("N-") {
+        if let Ok(mut r) = parse_single(&name.replace("N'-", "N-")) {
+            r.name = name.to_string();
+            r.warnings.push("read N' of a hydrazonoyl group as its terminal N".into());
+            return Ok(r);
+        }
+    }
+    // `trans-[2-(4-chloro-2-nitroanilino)-2-oxoethyl] (1S,2S)-2-methylcyclopropane-1-carboxylate`: エステルの
+    // アルキルの括弧の前の cis/trans (後ろの (R,S) と同じ環の相対配置) は読み捨てる
+    for p in ["cis-", "trans-", "Cis-", "Trans-"] {
+        if let Some(rest) = name.strip_prefix(p).filter(|r| r.starts_with(['[', '(']) && r.contains(") ") || r.contains("] ")) {
+            if let Ok(mut r) = parse_single(rest) {
+                r.name = name.to_string();
+                r.warnings.push(format!("ignored the leading '{p}' before an ester group"));
+                return Ok(r);
+            }
+        }
+    }
+    if let Some(r) = parse_inner_salt(name) {
+        return Ok(r);
     }
     // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
     // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
@@ -80,7 +259,302 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_unbracketed_mult(name))
         .or_else(|| parse_ester_with(name))
         .or_else(|| parse_radical(name))
+        .or_else(|| parse_cas_locant_ester(name))
+        .or_else(|| parse_dehyphenated(name))
         .ok_or(err)
+}
+
+/// CAS の `1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt`, `..., hydroxide, inner salt`,
+/// `3,5,9-Trioxa-4-phosphapentacosan-1-aminium, ..., inner salt, 4-oxide`: 双性イオン。
+/// `inner salt` を除いて読み、陽電荷 1 つごとに酸の OH (C/S/P の =O の隣) の H を 1 つ外す。
+fn parse_inner_salt(name: &str) -> Option<ParseResult> {
+    use structure::BondOrder;
+    let lo = name.to_ascii_lowercase();
+    let k = lo.find("inner salt")?;
+    let mut st = k;
+    // 前の `, hydroxide,` / `, ` も外す
+    let pre = lo[..k].trim_end_matches([' ', ',']);
+    st = st.min(pre.len());
+    let pre2 = pre.strip_suffix("hydroxide").map(|p| p.trim_end_matches([' ', ','])).unwrap_or(pre);
+    st = st.min(pre2.len());
+    let rest = &name[k + "inner salt".len()..];
+    let cand = format!("{}{}", &name[..st], rest);
+    let mut r = parse(&cand).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    let c = &mut r.structure.components[0];
+    let mut need = c.charge();
+    if need <= 0 {
+        return None;
+    }
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    // 強い酸から: S, P, C の順
+    for center_el in ["S", "P", "C"] {
+        for i in 0..c.atoms.len() {
+            if need == 0 {
+                break;
+            }
+            let at = &c.atoms[i];
+            if at.element != "O" || at.hydrogens != 1 || at.charge != 0 {
+                continue;
+            }
+            let n = nb(c, i);
+            if n.len() != 1 || c.atoms[n[0].0].element != center_el {
+                continue;
+            }
+            if !nb(c, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && c.atoms[o].element == "O") {
+                continue;
+            }
+            c.atoms[i].hydrogens = 0;
+            c.atoms[i].charge = -1;
+            need -= 1;
+        }
+    }
+    // メソイオン (`1,2,3-Oxadiazolium, 3-...-5-hydroxy-, inner salt`, `4-mercapto-...triazolium`):
+    // 次は環 (または二重結合の炭素) の OH、SH
+    for el in ["O", "S"] {
+        for i in 0..c.atoms.len() {
+            if need == 0 {
+                break;
+            }
+            let at = &c.atoms[i];
+            if at.element != el || at.hydrogens != 1 || at.charge != 0 {
+                continue;
+            }
+            let n = nb(c, i);
+            if n.len() != 1 || c.atoms[n[0].0].element != "C" {
+                continue;
+            }
+            if el == "O" && !nb(c, n[0].0).iter().any(|&(_, ord)| ord == BondOrder::Double) {
+                continue;
+            }
+            c.atoms[i].hydrogens = 0;
+            c.atoms[i].charge = -1;
+            need -= 1;
+        }
+    }
+    if need != 0 {
+        return None;
+    }
+    r.name = name.to_string();
+    r.warnings.push("inner salt: removed an acidic H for each positive charge".into());
+    Some(r)
+}
+
+/// CAS `1,2-Butanediol, 2-butoxy-, 1-acetate`, `1,3-Propanediol, 1,3-dibenzoate`, `Methanediol, 1,1-dinitrate`,
+/// `5beta-Bufa-20,22-dienolide, 3beta,5,14-trihydroxy-19-oxo-, 3-acetate`: 前半のアルコールの、ロカントの位置の OH を
+/// 後ろの陰イオンの酸でエステルにする。
+/// 位置付きのリン酸・硫酸エステル: `beta-D-Fructofuranose, 6-(dihydrogen phosphate), disodium salt`,
+/// `Adenosine, 5'-(trihydrogen diphosphate)`, `D-glucose 6-phosphate`, `..., 1,6-bis(dihydrogen phosphate)`。
+/// その位置の OH に酸を付け、後ろの金属塩は酸の OH から H+ を外す
+fn parse_locant_oxoacid_ester(name: &str) -> Option<ParseResult> {
+    let mut body = name;
+    let mut metal: Option<(&str, i8, u32)> = None;
+    if let Some(k) = name.rfind(", ") {
+        let tail = name[k + 2..].to_ascii_lowercase();
+        if let Some(w) = tail.strip_suffix(" salt") {
+            let (m, cnt) = [("tri", 3), ("di", 2), ("mono", 1), ("", 1)].iter().find_map(|(p, c)| w.strip_prefix(p).map(|r| (r, *c)))?;
+            let el = match m {
+                "sodium" => "Na",
+                "potassium" => "K",
+                "lithium" => "Li",
+                _ => return None,
+            };
+            metal = Some((el, 1, cnt));
+            body = &name[..k];
+        }
+    }
+    // 区切り: 最後の `, ` か、括弧の外の最後の空白 (`Adenosine 5'-(tetrahydrogen triphosphate)`)
+    let outer_space = || {
+        let mut d = 0i32;
+        let mut last = None;
+        for (i, c) in body.char_indices() {
+            match c {
+                '(' | '[' => d += 1,
+                ')' | ']' => d -= 1,
+                ' ' if d == 0 => last = Some(i),
+                _ => {}
+            }
+        }
+        last
+    };
+    let k = body.rfind(", ").map(|k| (k, 2)).or_else(|| outer_space().map(|k| (k, 1)))?;
+    let (head, tail) = (&body[..k.0], &body[k.0 + k.1..]);
+    let (locs, word) = tail.split_once('-')?;
+    let locs: Vec<&str> = locs.split(',').collect();
+    if !locs.iter().all(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '\'')) {
+        return None;
+    }
+    let lw = word.to_ascii_lowercase();
+    let lw = lw.trim_start_matches('(').trim_end_matches(')');
+    let (mult, acid_word) = match lw.strip_prefix("bis(") {
+        Some(r) => (2, r.trim_end_matches(')')),
+        None => (1, lw),
+    };
+    let (acid, het) = match acid_word {
+        "dihydrogen phosphate" | "phosphate" => ("phosphoric acid", "P"),
+        "trihydrogen diphosphate" | "diphosphate" | "pyrophosphate" => ("phosphono dihydrogen phosphate", "P"),
+        "tetrahydrogen triphosphate" | "triphosphate" => ("[hydroxy(phosphonooxy)phosphoryl] dihydrogen phosphate", "P"),
+        "hydrogen sulfate" | "sulfate" => ("sulfuric acid", "S"),
+        _ => return None,
+    };
+    if mult != locs.len() {
+        return None;
+    }
+    let mut r = parse(head).ok()?;
+    let a = parse(acid).ok()?;
+    if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
+        return None;
+    }
+    let ac = a.structure.components[0].clone();
+    let mut comp = r.structure.components[0].clone();
+    let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
+    for l in &locs {
+        // ロカントの C の OH か、`O6` のラベルの O
+        let la = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent)?.atom;
+        let site = if is_oh(&comp, la) {
+            la
+        } else {
+            let ol = format!("O{l}");
+            match comp.locants.iter().find(|x| x.label == ol).map(|x| x.atom).filter(|&o| is_oh(&comp, o)) {
+                Some(o) => o,
+                None => nbs(&comp, la).into_iter().find(|&o| is_oh(&comp, o))?,
+            }
+        };
+        comp = ester_join_at(&ac, &comp, het, Some(site))?;
+    }
+    if let Some((el, q, cnt)) = metal {
+        let sites = acidic_sites(&comp);
+        if sites.len() < cnt as usize {
+            return None;
+        }
+        for &s in &sites[..cnt as usize] {
+            comp.atoms[s].hydrogens -= 1;
+            comp.atoms[s].charge -= 1;
+        }
+        r.structure.components = vec![
+            comp,
+            structure::Component {
+                atoms: vec![structure::Atom { element: el.to_string(), isotope: None, charge: q, hydrogens: 0, radical: 0, lambda: None }],
+                count: cnt,
+                ..Default::default()
+            },
+        ];
+    } else {
+        r.structure.components[0] = comp;
+    }
+    r.name = name.to_string();
+    r.warnings.push("locant oxoacid ester: esterified the OH at the given locants".into());
+    Some(r)
+}
+
+fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
+    if let Some(r) = parse_locant_oxoacid_ester(name) {
+        return Some(r);
+    }
+    let k = name.rfind(", ")?;
+    let (head, tail) = (&name[..k], &name[k + 2..]);
+    let (locs, word) = tail.split_once('-')?;
+    let locs: Vec<&str> = locs.split(',').collect();
+    if locs.is_empty() || !locs.iter().all(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '\'')) {
+        return None;
+    }
+    let lw = word.to_ascii_lowercase();
+    if !lw.ends_with("ate") || lw.contains(' ') {
+        return None;
+    }
+    let (mult, acyl) = [("tetra", 4), ("tri", 3), ("di", 2)].iter().find_map(|(m, n)| lw.strip_prefix(m).filter(|r| r.len() > 3).map(|r| (*n, r.to_string()))).unwrap_or((1, lw.clone()));
+    if mult != locs.len() {
+        return None;
+    }
+    let mut r = parse(head).ok()?;
+    let a = parse(&acyl).ok()?;
+    if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
+        return None;
+    }
+    let ac = a.structure.components[0].clone();
+    let mut comp = r.structure.components[0].clone();
+    let mut used: Vec<usize> = Vec::new();
+    let nbs = |c: &structure::Component, i: usize| -> Vec<usize> { c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect() };
+    let is_oh = |c: &structure::Component, i: usize| c.atoms[i].element == "O" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nbs(c, i).len() == 1;
+    for l in &locs {
+        // ロカントの原子 (母体のもの) の OH。接合名 (`2-Furanmethanol, ..., 2-acetate`) では環の 2 位から
+        // いちばん近い OH。単核の母体 (`Silanetriol, 1-phenyl-, 1,1,1-triacetate`) でロカントがなければ中心の OH
+        let lent = comp.locants.iter().filter(|x| x.label == *l).min_by_key(|x| x.parent);
+        let la = match lent {
+            Some(x) => x.atom,
+            None => (0..comp.atoms.len()).find(|&i| comp.atoms[i].element != "H" && nbs(&comp, i).iter().filter(|&&o| is_oh(&comp, o)).count() >= locs.len())?,
+        };
+        // 探すときに通らない母体の他の位置の原子 (`2-Thiazolidinethione, 4-hydroxy-5-(2-hydroxyethyl)-, 5-acetate` は
+        // 4 位の OH ではなく 5 位の置換基の OH)
+        let parent_atoms: Vec<usize> = lent.map(|x| comp.locants.iter().filter(|y| y.parent == x.parent && y.atom != la && y.label.starts_with(|c: char| c.is_ascii_digit())).map(|y| y.atom).collect()).unwrap_or_default();
+        let site = if is_oh(&comp, la) && !used.contains(&la) {
+            la
+        } else {
+            // 幅優先で近い OH
+            let mut dist = vec![usize::MAX; comp.atoms.len()];
+            let mut q = std::collections::VecDeque::from([la]);
+            dist[la] = 0;
+            let mut found = None;
+            while let Some(i) = q.pop_front() {
+                if i != la && is_oh(&comp, i) && !used.contains(&i) {
+                    found = Some(i);
+                    break;
+                }
+                // OH は 1 つの C を越えた先まで (アルコールの C は環の外の鎖)
+                if dist[i] >= 4 {
+                    continue;
+                }
+                for j in nbs(&comp, i) {
+                    if dist[j] == usize::MAX && !parent_atoms.contains(&j) {
+                        dist[j] = dist[i] + 1;
+                        q.push_back(j);
+                    }
+                }
+            }
+            found?
+        };
+        used.push(site);
+        comp = ester_join_at(&ac, &comp, "O", Some(site))?;
+    }
+    r.structure.components[0] = comp;
+    r.name = name.to_string();
+    r.warnings.push("CAS locant ester: esterified the OH at the given locants".into());
+    Some(r)
+}
+
+/// PubChem のハイフンの抜けた登録名 (`3(4Bromophenyl)1methylurea`): 区切りを戻した候補で読み直す。
+fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
+    thread_local! {
+        static IN_DEHYPHEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    // 候補をさらに戻すことはしない (区切りの増えない候補で無限に再帰しない)
+    if IN_DEHYPHEN.with(|c| c.replace(true)) {
+        return None;
+    }
+    // panic しても印を戻す
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_DEHYPHEN.with(|c| c.set(false));
+        }
+    }
+    let _reset = Reset;
+    dehyphen::candidates(name).into_iter().filter(|c| c != name).find_map(|c| {
+        let mut r = parse(&c).ok()?;
+        r.name = name.to_string();
+        r.warnings.push(format!("read with hyphens restored as `{c}`"));
+        Some(r)
+    })
+}
+
+/// 解決できなかった R/S があるか。
+fn unresolved_rs(r: &ParseResult) -> bool {
+    r.structure.components.iter().any(|c| c.stereo.iter().any(|d| matches!(d, structure::StereoDescriptor::Unresolved { text, .. } if text == "R" || text == "S")))
 }
 
 /// 1 原子だけの化学種 (`dihydridoplatinum`, `(14O)oxygen`)。`whole` なら名前全体、そうでなければ
@@ -175,6 +649,11 @@ fn parse_ester_with(name: &str) -> Option<ParseResult> {
 
 /// 酸 `ac` の OH (O-, S-ester なら SH) と `xc` のただ 1 つの OH (SH) でエステルにする。
 fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -> Option<structure::Component> {
+    ester_join_at(ac, xc, het, None)
+}
+
+/// `ester_join` で、後半の OH (SH) を `site` に決めたもの。
+fn ester_join_at(ac: &structure::Component, xc: &structure::Component, het: &str, site: Option<usize>) -> Option<structure::Component> {
     use structure::{Bond, BondOrder, StereoDescriptor};
     let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
         c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
@@ -186,7 +665,7 @@ fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -
         let n = nb(ac, i);
         el_ok && (at.hydrogens == 1 && at.charge == 0 || at.hydrogens == 0 && at.charge == -1) && n.len() == 1 && n[0].1 == BondOrder::Single && {
             let c = n[0].0;
-            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
+            matches!(ac.atoms[c].element.as_str(), "C" | "P" | "S" | "N") && nb(ac, c).iter().any(|&(o, ord)| ord == BondOrder::Double && matches!(ac.atoms[o].element.as_str(), "O" | "S"))
         }
     });
     // S-ester: 酸の SH (S-) を外す。チオ酸 (`phosphorothioic acid`) で単結合の S がなければ =S を =O にして OH を外す
@@ -215,10 +694,11 @@ fn ester_join(ac: &structure::Component, xc: &structure::Component, het: &str) -
             n.len() == 1 && xc.atoms[n[0].0].element == "C" && !nb(xc, n[0].0).iter().any(|&(o, ord)| ord == BondOrder::Double && xc.atoms[o].element == "O")
         })
         .collect();
-    if sites.len() != 1 {
-        return None;
-    }
-    let xs = sites[0];
+    let xs = match site {
+        Some(x) => x,
+        None if sites.len() == 1 => sites[0],
+        None => return None,
+    };
     // 成分を合わせる: 後半の原子のあとに酸の原子 (acid_site は除く)
     let mut comp = xc.clone();
     comp.atoms[xs].hydrogens = 0;
@@ -472,9 +952,16 @@ fn parse_mixture(name: &str) -> Option<ParseResult> {
 }
 
 fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
+    if over_budget() {
+        return Err(BuildError::Unsupported("parse time budget exceeded".into()));
+    }
     let n = normalize::normalize(name);
     if n.text.is_empty() {
         return Err(BuildError::Syntax("empty name".into()));
+    }
+    // 写像で ASCII にならない文字は読めない (parser はバイト位置で切るので先に断る)
+    if let Some(c) = n.text.chars().find(|c| !c.is_ascii()) {
+        return Err(BuildError::Syntax(format!("unsupported character '{c}'")));
     }
     // 末尾の成分比 `sulfate (2:1)`, `ethanedioate (1:3)`, `(1:1:1)`: 外して組み立て、成分の数が
     // 比の項数と同じなら各成分の個数にする
@@ -529,7 +1016,9 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         // 先頭に来るので、炭素のない成分が先で炭素のある成分が後なら逆にあてる
         let comps = &built.structure.components;
         let has_c = |c: &structure::Component| c.atoms.iter().any(|a| a.element == "C");
-        if r.len() == 2 && comps.len() == 2 && !has_c(&comps[0]) && has_c(&comps[1]) && comps[0].charge() == 0 && comps[1].charge() == 0 {
+        // (`X, hydrochloride, hydrate (1:2:2)` の成分は water, HCl, X の順 = 名前の逆)
+        let k = comps.len();
+        if r.len() == k && k >= 2 && has_c(&comps[k - 1]) && comps[..k - 1].iter().all(|c| !has_c(c)) && comps.iter().all(|c| c.charge() == 0) {
             r.reverse();
         }
         // `... chloride hemihydrate` → `... chloride hydrate (2:1)`: 水が 1 つ、ほかの成分 (塩) は 2 倍

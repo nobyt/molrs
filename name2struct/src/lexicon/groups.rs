@@ -60,6 +60,9 @@ pub static GROUPS: &[GroupDef] = &[
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
     g(&["carbohydrazonoyl"], "C=NN", Some("- 1 2"), ALL, Plain),
+    // `2-[C-(4-chlorophenyl)carbonohydrazonoyl]`, `2-(4-methylbenzoyl)carbonohydrazonoyl` (2 = 末端の N)
+    g(&["carbonohydrazonoyl"], "C=NN", Some("C 1 2"), sets::PUBCHEM, Spelling),
+    g(&["carbamohydrazonoyl"], "C(=NN)N", None, sets::PUBCHEM, Spelling),
     g(&["formamido"], "NC=O", Some("N 1 -"), sets::NOT_PIN, Retained),
     g(&["methanesulfonamido"], "NS(=O)(=O)C", Some("N - - - -"), sets::NOT_PIN, Retained),
     g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
@@ -91,6 +94,9 @@ pub static GROUPS: &[GroupDef] = &[
     // CAS・1979 の `hydrazono` (= hydrazinylidene)
     g2(&["hydrazono"], "NN", Some("1 2"), sets::OLD, Spelling),
     g2(&["azanylidene"], "N", None, sets::IUPAC2013, Spelling),
+    // PubChem `dimethylsilylidenezirconium(2+)`, `germylidene`
+    g2(&["silylidene"], "[SiH2]", None, ALL, Plain),
+    g2(&["germylidene"], "[GeH2]", None, ALL, Plain),
     g(&["amino"], "N", Some("N"), ALL, Plain),
     g(&["azanyl"], "N", Some("N"), sets::IUPAC2013, Spelling),
     g(&["nitro"], "[N+](=O)[O-]", None, ALL, Plain),
@@ -187,6 +193,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["ureido"], "NC(=O)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["thioureido"], "NC(=S)N", Some("N - - N'"), OLD_GIN, Retained),
     g(&["guanidino"], "NC(=N)N", None, OLD_GIN, Retained),
+    g(&["carbamimidamido"], "NC(=N)N", None, sets::MODERN, Spelling),
     g(&["oxido"], "[O-]", None, ALL, Plain),
     g(&["sulfido"], "[S-]", None, ALL, Plain),
     // ---- アルコキシ・アシル系の慣用 ----
@@ -213,6 +220,9 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["benzhydrylidene"], "C(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'"), sets::TRADITIONAL, Retained),
     g(&["trityl"], "C(c1ccccc1)(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6' 1'' 2'' 3'' 4'' 5'' 6''"), sets::TRADITIONAL, Retained),
     g(&["vinyl"], "C=C", Some("1 2"), sets::TRADITIONAL, Retained),
+    // PubChem の a 命名の基 `2-azavinyl` (-CH=N-), `1-azavinyl` (-N=CH-)
+    g(&["azavinyl"], "C=N", Some("1 2"), sets::PUBCHEM, Retained),
+    g(&["azavinyl1"], "N=C", Some("1 2"), sets::PUBCHEM, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
     // `propargyl` = prop-2-yn-1-yl, `crotyl` = but-2-en-1-yl, `isobutenyl` = 2-methylprop-1-en-1-yl
     g(&["propargyl"], "CC#C", Some("1 2 3"), sets::TRADITIONAL, Retained),

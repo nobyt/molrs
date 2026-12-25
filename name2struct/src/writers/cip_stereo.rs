@@ -130,8 +130,8 @@ impl Tree {
             nodes[i].below[0] |= nodes[i].mass > 0;
             nodes[i].below[1] |= nodes[i].ez.is_some();
             let (b, p) = (nodes[i].below, nodes[i].parent);
-            for k in 0..2 {
-                nodes[p].below[k] |= b[k];
+            for (k, &bk) in b.iter().enumerate() {
+                nodes[p].below[k] |= bk;
             }
         }
         Some(Tree { nodes, fixed: RefCell::default(), by_label: RefCell::default(), steps: Cell::new(0) })

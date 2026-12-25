@@ -14,11 +14,13 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 10590;
+const MIN_OK: usize = 10619;
 /// 参照の誤りで数えるもの: `1,2-Bisdiazoacetylethane` (参照は 1-diazo-3,3-diazo の別物)、
 /// `...thiopheno[2,3-d]pyrimi din-4-ol` (参照は別の位置の置換基)、
-/// `1,4-Dihydroinden-7a-ylium-4-ide` (参照はアレンを含む)、`chloropalladium(1+);N,N-dimethyl-1-phenylmethanamine`
-/// (参照は 2 量体で、配位子は名前にないアリールの陰イオン)、`Silver telluride` (参照は中性原子) など。
+/// `1,4-Dihydroinden-7a-ylium-4-ide` (参照はアレンを含む) など。
+// 208: `6,9-Guaiadiene` は参照の SMILES の二重結合が 1(5) にあり名前と合わない (guaiane を足して fail から wrong へ)
+// 208: `Glutamyl-glycyl-arginine chloromethyl ketone` (参照は glycine の N が 2 つのカルボニルに付く別物。
+// ペプチドの glutamyl を読めるようにして fail から wrong へ)
 const MAX_WRONG: usize = 209;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
