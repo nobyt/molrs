@@ -81,6 +81,16 @@ fn strip_exo_endo(name: &str) -> Option<String> {
                 i += w.len() + 1;
                 continue;
             }
+            // CAS の後ろの `, endo-`, `, exo-(+-)-` (名前の最後)
+            if let Some(w) = WORDS.iter().find(|w| {
+                let r = &lc[i..];
+                r.strip_prefix(*w).is_some_and(|r| matches!(r, "-" | "-(+-)-" | "-(+/-)-" | "-(+)-" | "-(-)-")) && out.ends_with(", ")
+            }) {
+                let _ = w;
+                hit = true;
+                out.truncate(out.len() - 2);
+                break;
+            }
         }
         let c = name[i..].chars().next()?;
         out.push(c);
@@ -1291,9 +1301,34 @@ fn split_metal_salt(t: &str) -> (&str, Option<(&'static str, i8, u32)>) {
         ("barium", "Ba", 2),
         ("strontium", "Sr", 2),
         ("zinc", "Zn", 2),
+        ("aluminum", "Al", 3),
+        ("aluminium", "Al", 3),
+    ];
+    // 電荷を書いた金属 (`silver(1+) salt`, `iron(2+) salt`): 電荷はその数
+    const CHARGED: &[(&str, &str)] = &[
+        ("silver", "Ag"), ("copper", "Cu"), ("iron", "Fe"), ("cobalt", "Co"), ("nickel", "Ni"), ("manganese", "Mn"), ("lead", "Pb"),
+        ("tin", "Sn"), ("zinc", "Zn"), ("calcium", "Ca"), ("magnesium", "Mg"), ("barium", "Ba"), ("strontium", "Sr"), ("aluminum", "Al"),
+        ("sodium", "Na"), ("potassium", "K"), ("lithium", "Li"), ("cesium", "Cs"), ("chromium", "Cr"), ("cadmium", "Cd"), ("mercury", "Hg"),
+        ("thallium", "Tl"), ("lanthanum", "La"), ("cerium", "Ce"), ("titanium", "Ti"), ("zirconium", "Zr"), ("bismuth", "Bi"),
     ];
     let lo = t.to_ascii_lowercase();
     let Some(rest) = lo.strip_suffix(" salt") else { return (t, None) };
+    // (`..., silver(1+) salt`: 後ろの比 `(1:1)` は split_ratio が先に外している)
+    if let Some(open) = rest.strip_suffix("+)").and_then(|r| r.rfind('(').map(|k| (k, r))) {
+        let (k, r) = open;
+        if let Ok(q) = r[k + 1..].parse::<i8>() {
+            let word_start = rest[..k].rfind(' ').map_or(0, |i| i + 1);
+            let word = &rest[word_start..k];
+            for (pre, mult) in [("", 1u32), ("mono", 1), ("di", 2), ("tri", 3)] {
+                if let Some(&(_, el)) = word.strip_prefix(pre).and_then(|w| CHARGED.iter().find(|(nm, _)| *nm == w)) {
+                    let body = t[..word_start].trim_end().trim_end_matches(',');
+                    if !body.is_empty() && (1..=4).contains(&q) {
+                        return (body, Some((el, q, mult)));
+                    }
+                }
+            }
+        }
+    }
     for &(name, el, q) in METALS {
         for (pre, mult) in [("", 1u32), ("mono", 1), ("di", 2), ("tri", 3)] {
             let w = format!("{pre}{name}");

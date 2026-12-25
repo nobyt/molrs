@@ -187,6 +187,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = picene_double_6a(n);
     n = cardiolipin(n);
     n = polyene_enoxy(n);
+    n = cas_inorganic_ester(n);
+    n = comma_addition_salt(n);
     n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
@@ -737,6 +739,123 @@ fn polyene_enoxy(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// CAS `Phosphoric acid, diethyl 2,2,2-trichloroethyl ester`, `Phosphoric acid, monooctyl ester`,
+/// `Phosphonic acid, P-dodecyl-, diethyl ester`, `Sulfuric acid, monododecyl ester`: 多塩基の無機酸のエステル。
+/// 残る OH は hydrogen / dihydrogen にする (`octyl dihydrogen phosphate`)
+fn cas_inorganic_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let (acid, oh, rest) = if let Some(r) = lo.strip_prefix("phosphoric acid, ") {
+        ("phosphate", 3, r)
+    } else if let Some(r) = lo.strip_prefix("phosphonic acid, ") {
+        ("phosphonate", 2, r)
+    } else if let Some(r) = lo.strip_prefix("sulfuric acid, ") {
+        ("sulfate", 2, r)
+    } else {
+        return n;
+    };
+    // 後ろの `, compd. with ...`, `, dihydrate`, `, sodium salt (1:1)` はそのまま残す
+    let (rest, tail) = match rest.find(" ester, ") {
+        Some(k) if !rest[..k].contains(" ester") => (&rest[..k], &t[rest[k..].as_ptr() as usize - lo.as_ptr() as usize + " ester".len()..]),
+        _ => match rest.strip_suffix(" ester") {
+            Some(r) => (r, ""),
+            None => return n,
+        },
+    };
+    // P の置換基 `P-dodecyl-, ` / `(2-chloroethyl)-, `
+    let (psub, esters) = match rest.split_once("-, ") {
+        Some((p, e)) if acid == "phosphonate" && !e.contains(", ") => (Some(p.strip_prefix("p-").unwrap_or(p)), e),
+        Some(_) => return n,
+        None => (None, rest),
+    };
+    if esters.contains(", ") || esters.contains(';') || esters.is_empty() {
+        return n;
+    }
+    // 深さ 0 の空白で語に分ける
+    let mut words: Vec<&str> = Vec::new();
+    let (mut depth, mut st) = (0i32, 0usize);
+    for (i, c) in esters.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ' ' if depth == 0 => {
+                words.push(&esters[st..i]);
+                st = i + 1;
+            }
+            _ => {}
+        }
+    }
+    words.push(&esters[st..]);
+    // (`tridecyl`, `tricosyl` は鎖の名前)
+    let chain_after = |w: &str| ["decyl", "cosyl", "acontyl"].contains(&w);
+    let mut k = 0;
+    let mut out: Vec<String> = Vec::new();
+    for w in &words {
+        let src = &t[w.as_ptr() as usize - lo.as_ptr() as usize..][..w.len()];
+        let (m, body) = if let Some(b) = w.strip_prefix("mono") {
+            (1, &src[4..][..b.len()])
+        } else if let Some(b) = w.strip_prefix("bis(").or_else(|| w.strip_prefix("di")) {
+            let _ = b;
+            (2, src)
+        } else if let Some(b) = w.strip_prefix("tris(").or_else(|| w.strip_prefix("tri")).filter(|b| !chain_after(b)) {
+            let _ = b;
+            (3, src)
+        } else {
+            (1, src)
+        };
+        if !body.ends_with("yl") && !body.ends_with("yl)") && !body.ends_with("ylene") {
+            return n;
+        }
+        k += m;
+        out.push(body.to_string());
+    }
+    if k > oh || k == 0 {
+        return n;
+    }
+    let h = match oh - k {
+        0 => "",
+        1 => " hydrogen",
+        _ => " dihydrogen",
+    };
+    let p = match psub {
+        Some(p) => {
+            let ps = &t[p.as_ptr() as usize - lo.as_ptr() as usize..][..p.len()];
+            if ps.contains(['-', ',']) { format!("({ps})") } else { ps.to_string() }
+        }
+        None => String::new(),
+    };
+    let text = format!("{}{h} {p}{acid}{tail}", out.join(" "));
+    assemble(&n, &[Piece::Lit(&text, 0)])
+}
+
+/// `Dimethylamine, hydrochloride`, `Ethyl 4-(...)piperazine-1-carboxylate, dihydrochloride`: 倒置のない名前の後の
+/// `, 付加塩` はただの付加塩 (`, ` を空白に)
+fn comma_addition_salt(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.rfind(", ") else { return n };
+    let tail = &lo[k + 2..];
+    let salts = ["hydrochloride", "monohydrochloride", "dihydrochloride", "trihydrochloride", "hydrobromide", "monohydrobromide", "dihydrobromide", "hydroiodide", "hydrofluoride"];
+    if !salts.contains(&tail) {
+        return n;
+    }
+    // 頭の部分に深さ 0 の `, ` がない (CAS の倒置名は uninvert が読む)
+    let mut depth = 0i32;
+    let hb = &lo.as_bytes()[..k];
+    for (i, &c) in hb.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 && hb.get(i + 1) == Some(&b' ') => return n,
+            _ => {}
+        }
+    }
+    if depth != 0 || lo[..k].ends_with('-') {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 2..t.len())])
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
@@ -3104,6 +3223,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("3-toluidin", "3-methylanilin", false, true, ""),
         ("2-toluidin", "2-methylanilin", false, true, ""),
         ("oic acid azide", "oyl azide", false, false, ""),
+        // CAS `Barbituric acid, 5-ethyl-5-phenyl-` (番号は同じ)。`thiobarbituric` は別
+        ("barbituric acid", "pyrimidine-2,4,6(1H,3H,5H)-trione", false, true, ""),
     ];
     for &(from, to, inner, head, not_after) in TABLE {
         let t = n.text.clone();
@@ -3685,6 +3806,12 @@ fn acid_to_ate(t: &str, r: std::ops::Range<usize>) -> Option<(std::ops::Range<us
         return Some((r, "ate"));
     }
     let stem = h.strip_suffix(" acid")?;
+    // 無機酸の語幹 (`Phosphoric acid` → phosphate, `Selenious acid` → selenite)
+    for (a, keep, end) in [("phosphoric", "phosph", "ate"), ("sulfuric", "sulf", "ate"), ("phosphorous", "phosph", "ite"), ("sulfurous", "sulf", "ite"), ("selenious", "selen", "ite"), ("arsenious", "arsen", "ite")] {
+        if stem.eq_ignore_ascii_case(a) {
+            return Some((r.start..r.start + keep.len(), end));
+        }
+    }
     if stem.ends_with("ic") {
         Some((r.start..r.start + stem.len() - 2, "ate"))
     } else if stem.ends_with("ous") {
