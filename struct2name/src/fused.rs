@@ -439,7 +439,7 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
     let (first, rest) = first_order(cx, group, &parent.atoms)?;
     // 共有する原子を親の番号の順に
     let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
-    let mut best: Option<(Vec<Loc>, Vec<Loc>, String)> = None;
+    let mut best: Option<(Vec<Loc>, Vec<Loc>, String, Vec<usize>)> = None;
     for p in paths(cx.m, &shared) {
         let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
         let ptxt = pl.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
@@ -448,15 +448,21 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
         let mut sp = pl.clone();
         sp.sort();
         if best.as_ref().is_none_or(|b| (&sp, &al) < (&b.0, &b.1)) {
-            best = Some((sp, al, txt));
+            best = Some((sp, al, txt, p));
         }
     }
-    let (l, _, txt) = best?;
-    let mut head = String::new();
-    for g in rest {
-        let n = first.nums.first()?.iter().map(|(a, l)| (*a, l.primed(primes))).collect::<Num>();
-        head.push_str(&higher(cx, g, &first, &n, primes + 1)?.1);
+    let (l, at, txt, path) = best?;
+    // さらに高次の成分は、上で選んだロカントになる番号付けの中で、位置が低いもの
+    let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
+    for n in &first.nums {
+        let n: Num = n.iter().map(|(a, l)| (*a, l.primed(primes))).collect();
+        if path.iter().map(|a| &n[a]).ne(at.iter()) {
+            continue;
+        }
+        let hs = rest.iter().map(|&g| higher(cx, g, &first, &n, primes + 1)).collect::<Option<Vec<_>>>()?;
+        opts.push((hs.iter().map(|h| h.0.clone()).collect(), hs.into_iter().map(|h| h.1).collect()));
     }
+    let head = opts.into_iter().min()?.1;
     Some((l, head + &txt))
 }
 

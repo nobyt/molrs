@@ -128,8 +128,10 @@ impl<'a> Lexer<'a> {
         let q = close + 1;
         let b = self.lo.as_bytes();
         // `(5-14C)-1,3-dioxane`: 後ろのロカントの前のハイフン
-        let hyphen = b.get(q) == Some(&b'-') && b.get(q + 1).is_some_and(|c| c.is_ascii_digit());
-        if out.is_empty() || !(hyphen || b.get(q).is_some_and(|c| c.is_ascii_lowercase())) || q >= end {
+        let hyphen = b.get(q) == Some(&b'-') && b.get(q + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'[');
+        // `(5-13C)[1,2,4]triazolo[4,3-a]pyridine`
+        let locs = b.get(q) == Some(&b'[') && b.get(q + 1).is_some_and(|c| c.is_ascii_digit());
+        if out.is_empty() || !(hyphen || locs || b.get(q).is_some_and(|c| c.is_ascii_lowercase())) || q >= end {
             return None;
         }
         Some((out, q))

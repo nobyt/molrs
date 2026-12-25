@@ -15,6 +15,8 @@ pub struct Suffix {
     pub on: &'static str,
     /// 後に続く語 (`chloride`)。
     pub tail: &'static str,
+    /// 接尾語に含まれる原子の同位体: 炭素が鎖の一部のとき (`term`) と、そうでないとき
+    pub iso: [Vec<(String, u16)>; 2],
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +108,22 @@ impl Mol {
         self.adj[a].iter().copied().filter(|x| x.0 != from).collect()
     }
 
+    /// 結合 `from`-`a` の `a` の側の原子 (`a` を除く)。
+    pub fn branch(&self, a: usize, from: usize) -> Vec<usize> {
+        let mut v = vec![a];
+        let mut i = 0;
+        while i < v.len() {
+            for &(b, _) in &self.adj[v[i]] {
+                if !v.contains(&b) && !(v[i] == a && b == from) {
+                    v.push(b);
+                }
+            }
+            i += 1;
+        }
+        v.remove(0);
+        v
+    }
+
     /// 置換基をもつ普通の窒素 (ニトロ・アジド・イソシアナートなどでない、電荷なし)。
     pub fn plain_n(&self, n: usize) -> bool {
         self.el(n) == "N"
@@ -163,7 +181,7 @@ impl Mol {
 }
 
 fn s(rank: u32, term: &'static str, add: &'static str, on: &'static str) -> Suffix {
-    Suffix { rank, term, add, on, tail: "" }
+    Suffix { rank, term, add, on, ..Suffix::default() }
 }
 
 /// 成分の中の (主特性基になりうる) 基をすべて。
@@ -182,8 +200,12 @@ pub fn detect(m: &Mol) -> Vec<Group> {
             _ => {}
         }
     }
-    // 接尾語の原子の同位体は書けないので、接頭語 (`(18O)hydroxy`) にまわす
-    out.retain(|g| !g.core.iter().any(|&a| !m.is_c(a) && m.atoms[a].iso.is_some()));
+    // 接尾語の原子の同位体は `ethan(18O)amide` と書く。同じ基でも同位体が違えば別の接尾語
+    // になる (P-82.2.2.2)。エステルの単結合の O やハロゲンには書く場所がない
+    out.retain(|g| !g.esters.iter().any(|e| m.atoms[e.0].iso.is_some()) && (g.suf.tail.is_empty() || !g.core.iter().any(|&a| !m.is_c(a) && m.atoms[a].iso.is_some())));
+    for g in &mut out {
+        g.suf.iso = [m.nuclides(g.core.iter().copied().filter(|&a| Some(a) != g.c)), m.nuclides(g.core.iter().copied())];
+    }
     out
 }
 
@@ -308,7 +330,7 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 let mut core = core.clone();
                 core.extend(more);
                 if xe == "O" {
-                    out.push(group(Suffix { rank: HALIDE + 1, term: "oyl", add: "carbonyl", on: "", tail: w }, Some(c), z, core));
+                    out.push(group(Suffix { rank: HALIDE + 1, term: "oyl", add: "carbonyl", on: "", tail: w, ..Suffix::default() }, Some(c), z, core));
                 }
                 return;
             }
@@ -338,12 +360,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
         }
         ("O", "F" | "Cl" | "Br" | "I") => {
             if let Some(w) = m.halide(yy) {
-                out.push(mk(Suffix { rank: HALIDE, term: "oyl", add: "carbonyl", on: "", tail: w }));
+                out.push(mk(Suffix { rank: HALIDE, term: "oyl", add: "carbonyl", on: "", tail: w, ..Suffix::default() }));
             }
         }
         ("S", "F" | "Cl" | "Br" | "I") => {
             if let Some(w) = m.halide(yy) {
-                out.push(mk(Suffix { rank: HALIDE + 2, term: "thioyl", add: "carbothioyl", on: "", tail: w }));
+                out.push(mk(Suffix { rank: HALIDE + 2, term: "thioyl", add: "carbothioyl", on: "", tail: w, ..Suffix::default() }));
             }
         }
         ("N", ye) => {
@@ -381,7 +403,7 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 }
                 "F" | "Cl" | "Br" | "I" => {
                     let Some(w) = m.halide(yy) else { return };
-                    let mut g = mk(Suffix { rank: HALIDE + 3, term: "imidoyl", add: "carboximidoyl", on: "", tail: w });
+                    let mut g = mk(Suffix { rank: HALIDE + 3, term: "imidoyl", add: "carboximidoyl", on: "", tail: w, ..Suffix::default() });
                     g.tags = vec![(x, "N")];
                     g
                 }
@@ -449,7 +471,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     let (mut ox, mut y, mut z) = (vec![], vec![], vec![]);
     for &(b, o) in &m.adj[a] {
         match (o, m.el(b)) {
-            (2, "O") if m.adj[b].len() == 1 => ox.push(b),
+            (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => ox.push(b),
             (1, "C") => z.push(b),
             (1, "N") if m.in_ring(b) && m.atoms[b].q == 0 => z.push(b),
             (1, _) => y.push(b),
@@ -481,12 +503,12 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         }
         "F" | "Cl" | "Br" | "I" => {
             let Some(w) = m.halide(yy) else { return };
-            group(Suffix { rank: HALIDE + 5 + u32::from(!s6), term: "", add: if s6 { "sulfonyl" } else { "sulfinyl" }, on: "", tail: w }, None, z, core)
+            group(Suffix { rank: HALIDE + 5 + u32::from(!s6), term: "", add: if s6 { "sulfonyl" } else { "sulfinyl" }, on: "", tail: w, ..Suffix::default() }, None, z, core)
         }
         "N" => {
             if let Some((w, more)) = m.pseudo_halide(yy, a) {
                 core.extend(more);
-                group(Suffix { rank: HALIDE + 7, term: "", add: if s6 { "sulfonyl" } else { "sulfinyl" }, on: "", tail: w }, None, z, core)
+                group(Suffix { rank: HALIDE + 7, term: "", add: if s6 { "sulfonyl" } else { "sulfinyl" }, on: "", tail: w, ..Suffix::default() }, None, z, core)
             } else if !m.plain_n(yy) {
                 return;
             } else if let Some(n2) = m.hydrazine_partner(yy).filter(|_| m.adj[yy].iter().all(|x| x.1 == 1)) {

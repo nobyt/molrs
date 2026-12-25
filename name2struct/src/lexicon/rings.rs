@@ -48,7 +48,7 @@ pub static LONE: &[&str] = &["silicon", "germanium", "selenium", "tellurium", "s
 
 /// 水素を補わない元素名の母体。
 pub static BARE: &[&str] = &[
-    "tin", "lead", "nickel", "palladium", "platinum", "cobalt", "iron", "copper", "rhodium", "ruthenium", "iridium", "osmium", "manganese", "chromium", "molybdenum", "tungsten", "titanium", "zirconium", "hafnium", "vanadium", "niobium", "tantalum", "rhenium", "silver", "gold", "antimony",
+    "tin", "lead", "nickel", "palladium", "platinum", "cobalt", "iron", "copper", "rhodium", "ruthenium", "iridium", "osmium", "manganese", "chromium", "molybdenum", "tungsten", "titanium", "zirconium", "hafnium", "vanadium", "niobium", "tantalum", "rhenium", "silver", "gold", "antimony", "sodium", "potassium", "rubidium", "cesium", "calcium", "strontium", "barium", "cadmium", "beryllium",
 ];
 
 /// `chloroplatinum(1+)` のように電荷を書ける元素名。
@@ -240,6 +240,14 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("rhenium", "rhenium", "[Re]", "-", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("silver", "silver", "[Ag]", "-", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("gold", "gold", "[Au]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("sodium", "sodium", "[Na]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("potassium", "potassium", "[K]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("rubidium", "rubidium", "[Rb]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("cesium", "cesium", "[Cs]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("calcium", "calcium", "[Ca]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("strontium", "strontium", "[Sr]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("barium", "barium", "[Ba]", "-", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("beryllium", "beryllium", "[Be]", "-", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("scandium", "scandium", "[Sc]", "-", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("yttrium", "yttrium", "[Y]", "-", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("lanthanum", "lanthanum", "[La]", "-", sets::NOT_PIN) },
@@ -369,6 +377,7 @@ pub static RINGS: &[RingDef] = &[
     r("azanide", "azanid", "[N-]", "-", ALL),
     r("oxidanium", "oxidanium", "[O+]", "-", ALL),
     r("tellane", "tellan", "[Te]", "-", ALL),
+    r("polane", "polan", "[Po]", "-", ALL),
     r("diazene", "diazen", "N=N", "1 2", ALL),
     r("disulfane", "disulfan", "SS", "1 2", ALL),
     r("diselane", "diselan", "[Se][Se]", "1 2", ALL),

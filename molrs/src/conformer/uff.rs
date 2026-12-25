@@ -113,8 +113,8 @@ fn param(label: &str) -> Option<P> {
         })
 }
 
-/// 原子型の割当て。未対応元素があれば None (UFF をスキップ)。
-fn assign_types(g: &MoleculeGraph, hyb: &[Hybridization]) -> Option<Vec<&'static str>> {
+/// 原子型の割当て。UFF の表に無い元素は None。
+fn assign_types(g: &MoleculeGraph, hyb: &[Hybridization]) -> Vec<Option<&'static str>> {
     let mut valence = vec![0.0f64; g.atoms.len()];
     for b in &g.bonds {
         valence[b.begin_idx] += b.bond_order;
@@ -197,6 +197,20 @@ fn assign_types(g: &MoleculeGraph, hyb: &[Hybridization]) -> Option<Vec<&'static
         .collect()
 }
 
+/// 表に無い元素 (主に金属) の代用パラメータ。結合長だけは共有結合半径に合わせる。
+fn generic_param(atomic_num: u8) -> P {
+    P {
+        r1: crate::elements::covalent_radius(atomic_num),
+        theta0: 109.47f64.to_radians(),
+        x1: 3.3,
+        d1: 0.1,
+        z1: 2.0,
+        v1: 0.0,
+        u1: 0.0,
+        chi: 5.0,
+    }
+}
+
 /// UFF 自然結合長 (RDKit calcBondRestLength 相当)。
 fn rest_length(pi: &P, pj: &P, bond_order: f64) -> f64 {
     let r_bo = -0.1332 * (pi.r1 + pj.r1) * bond_order.ln();
@@ -210,6 +224,8 @@ enum AngleForm {
     Linear,
     /// E = K (C0 + C1 cosθ + C2 cos2θ)
     Fourier { c0: f64, c1: f64, c2: f64 },
+    /// E = K / (1 − cosθ + 0.05) — 5 配位以上の中心で配位子どうしを離す
+    Repel,
 }
 
 struct AngleTerm {
@@ -240,10 +256,14 @@ pub(crate) struct UffField {
     /// 二重計上を避けるため生成しない
     exp_torsions: Vec<ExpTorsion>,
     vdw: Vec<(usize, usize, f64, f64)>, // (i, j, x_ij, d_ij)
+    /// 結合していない 1-3 対の (i, j, 下限)。小さい環の対角が結合距離まで近づくのを防ぐ
+    apart: Vec<(usize, usize, f64)>,
     volumes: Vec<VolumeConstraint>,
+    /// 平面項の倍率。ひずんだ環で平面性が結合長を壊すときに下げる
+    planar_scale: f64,
 }
 
-/// 分子から UFF 場を構築する。未対応元素・孤立原子は None。
+/// 分子から UFF 場を構築する。原子が 1 個以下なら None。
 /// `use_exp_torsions` で ETKDG 実験トーション (C10) を有効化する。
 pub(crate) fn build_uff(g: &MoleculeGraph, use_exp_torsions: bool) -> Option<UffField> {
     let exp = if use_exp_torsions {
@@ -260,11 +280,16 @@ pub(crate) fn build_uff(g: &MoleculeGraph, use_exp_torsions: bool) -> Option<Uff
         return None;
     }
     let hyb = perceive_hybridization(g);
-    let types = assign_types(g, &hyb)?;
+    let types = assign_types(g, &hyb);
     let p: Vec<P> = types
         .iter()
-        .map(|t| param(t).expect("param exists"))
+        .zip(&g.atoms)
+        .map(|(t, a)| match t {
+            Some(t) => param(t).expect("param exists"),
+            None => generic_param(a.atomic_num),
+        })
         .collect();
+    let component = crate::conformer::component_of(g);
 
     let mut adj: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
     for b in &g.bonds {
@@ -298,6 +323,17 @@ pub(crate) fn build_uff(g: &MoleculeGraph, use_exp_torsions: bool) -> Option<Uff
                 let r_term = r_ij * r_jk;
                 let inner = 3.0 * r_term * (1.0 - cos_t0 * cos_t0) - r_ik * r_ik * cos_t0;
                 let ka = pre * r_term * inner;
+                // 金属と 5 配位以上は決まった角を持たない
+                if adj[j].len() > 4 || (types[j].is_none() && adj[j].len() > 2) {
+                    angles.push(AngleTerm {
+                        i,
+                        j,
+                        k,
+                        ka: 50.0,
+                        form: AngleForm::Repel,
+                    });
+                    continue;
+                }
                 let form = if theta0.to_degrees() > 175.0 {
                     AngleForm::Linear
                 } else {
@@ -403,10 +439,21 @@ pub(crate) fn build_uff(g: &MoleculeGraph, use_exp_torsions: bool) -> Option<Uff
             }
         }
     }
+    // 共有結合半径の和の何倍まで近づいてよいか。実在する最短級の 1-3 距離
+    // (ビシクロ[1.1.1]ペンタンの橋頭 C…C 1.87 Å = 1.25 倍) に合わせる
+    const MIN_13_RATIO: f64 = 1.25;
+    let radius = |i: usize| crate::elements::covalent_radius(g.atoms[i].atomic_num);
+    let mut apart: Vec<(usize, usize, f64)> = excluded
+        .iter()
+        .filter(|&&(i, j)| !adj[i].iter().any(|x| x.0 == j))
+        .map(|&(i, j)| (i, j, MIN_13_RATIO * (radius(i) + radius(j))))
+        .collect();
+    apart.sort_unstable_by_key(|t| (t.0, t.1));
     let mut vdw = Vec::new();
     for i in 0..n {
         for j in (i + 1)..n {
-            if excluded.contains(&(i, j)) {
+            // 別成分は後から離して置くので、互いに力を及ぼさない
+            if component[i] != component[j] || excluded.contains(&(i, j)) {
                 continue;
             }
             vdw.push((i, j, (p[i].x1 * p[j].x1).sqrt(), (p[i].d1 * p[j].d1).sqrt()));
@@ -419,8 +466,10 @@ pub(crate) fn build_uff(g: &MoleculeGraph, use_exp_torsions: bool) -> Option<Uff
         torsions,
         exp_torsions: exp,
         vdw,
+        apart,
         // sp2 平面・芳香環・キラル符号は C6 の体積ペナルティで維持する
         volumes: build_volume_constraints(g),
+        planar_scale: 1.0,
     })
 }
 
@@ -445,6 +494,14 @@ fn cos_n(c: f64, n: u8) -> (f64, f64) {
 }
 
 impl UffField {
+    /// 平衡長から最も外れた結合、または近づきすぎた 1-3 対のずれ (Å)。
+    pub(crate) fn worst_length(&self, coords: &[Vec3]) -> f64 {
+        let d = |i: usize, j: usize| coords[i].distance(coords[j]);
+        let bonds = self.bonds.iter().map(|&(i, j, r0, _)| (d(i, j) - r0).abs());
+        let apart = self.apart.iter().map(|&(i, j, lower)| lower - d(i, j));
+        bonds.chain(apart).fold(0.0, f64::max)
+    }
+
     pub(crate) fn energy_and_grad(&self, coords: &[Vec3]) -> (f64, Vec<Vec3>) {
         let mut e = 0.0;
         let mut grad = vec![Vec3::ZERO; coords.len()];
@@ -460,6 +517,18 @@ impl UffField {
             grad[j] = grad[j] - gi;
         }
 
+        for &(i, j, lower) in &self.apart {
+            let diff = coords[i] - coords[j];
+            let d = diff.norm().max(1e-8);
+            if d < lower {
+                const K: f64 = 2000.0;
+                e += 0.5 * K * (lower - d) * (lower - d);
+                let gi = diff * (K * (d - lower) / d);
+                grad[i] = grad[i] + gi;
+                grad[j] = grad[j] - gi;
+            }
+        }
+
         // 結合角 (cosθ の多項式として評価)
         for t in &self.angles {
             let u = coords[t.i] - coords[t.j];
@@ -469,6 +538,10 @@ impl UffField {
             let c = (u.dot(v) / (nu * nv)).clamp(-1.0, 1.0);
             let (energy, de_dc) = match t.form {
                 AngleForm::Linear => (t.ka * (1.0 + c), t.ka),
+                AngleForm::Repel => {
+                    let r = 1.0 / (1.05 - c);
+                    (t.ka * r, t.ka * r * r)
+                }
                 AngleForm::Fourier { c0, c1, c2 } => {
                     let cos2t = 2.0 * c * c - 1.0;
                     (
@@ -551,17 +624,16 @@ impl UffField {
         // vdW (LJ 12-6)
         for &(i, j, x, d1) in &self.vdw {
             let diff = coords[i] - coords[j];
-            let r = diff.norm().max(1e-8);
-            if r > 12.0 {
+            let r2 = diff.norm_sq().max(1e-16);
+            if r2 > 144.0 {
                 continue;
             }
-            let q = x / r;
-            let q6 = q.powi(6);
+            let q2 = x * x / r2;
+            let q6 = q2 * q2 * q2;
             let q12 = q6 * q6;
             e += d1 * (q12 - 2.0 * q6);
-            // dE/dr = −12 D/r (q12 − q6)
-            let de_dr = -12.0 * d1 * (q12 - q6) / r;
-            let gi = diff * (de_dr / r);
+            // (dE/dr)/r = −12 D/r² (q12 − q6)
+            let gi = diff * (-12.0 * d1 * (q12 - q6) / r2);
             grad[i] = grad[i] + gi;
             grad[j] = grad[j] - gi;
         }
@@ -576,7 +648,13 @@ impl UffField {
             } else {
                 continue;
             };
-            let w = vc.weight * 10.0;
+            let planar = vc.lower < 0.0 && vc.upper > 0.0;
+            let w = vc.weight
+                * if planar {
+                    10.0 * self.planar_scale
+                } else {
+                    10.0
+                };
             e += w * viol * viol;
             let scale = 2.0 * w * viol;
             for (t, &ai) in vc.atoms.iter().enumerate() {
@@ -588,14 +666,54 @@ impl UffField {
     }
 }
 
+/// 元素の組と結合次数 (1, 1.5, 2, 3) から見た代表的な結合長 (Å)。
+/// 結合予測が距離を次数へ読み替えるのに使う。
+pub(crate) fn typical_length(sym_a: &str, sym_b: &str, order: f64) -> f64 {
+    let p = |sym: &str| {
+        let t = match (sym, order) {
+            ("H", _) => "H_",
+            ("B", o) if o > 1.0 => "B_2",
+            ("B", _) => "B_3",
+            ("C", 1.0) => "C_3",
+            ("C", 1.5) => "C_R",
+            ("C", 2.0) => "C_2",
+            ("C", _) => "C_1",
+            ("N", 1.0) => "N_3",
+            ("N", 1.5) => "N_R",
+            ("N", 2.0) => "N_2",
+            ("N", _) => "N_1",
+            ("O", 1.0) => "O_3",
+            ("O", 1.5) => "O_R",
+            ("O", 2.0) => "O_2",
+            ("O", _) => "O_1",
+            ("F", _) => "F_",
+            ("Si", _) => "Si3",
+            ("P", o) if o > 1.0 => "P_3+5",
+            ("P", _) => "P_3+3",
+            ("S", 1.5) => "S_R",
+            ("S", 2.0) => "S_3+4",
+            ("S", _) => "S_3+2",
+            ("Cl", _) => "Cl",
+            ("Br", _) => "Br",
+            ("I", _) => "I_",
+            ("Se", _) => "Se3+2",
+            ("Te", _) => "Te3+2",
+            ("As", _) => "As3+3",
+            ("Ge", _) => "Ge3",
+            _ => "",
+        };
+        param(t).unwrap_or_else(|| generic_param(crate::elements::atomic_number(sym).unwrap_or(0)))
+    };
+    rest_length(&p(sym_a), &p(sym_b), order)
+}
+
 /// 各結合の UFF 平衡長 (g.bonds と同順)。
 pub(crate) fn bond_rest_lengths(g: &MoleculeGraph) -> Option<Vec<f64>> {
     let hyb = perceive_hybridization(g);
-    let types = assign_types(g, &hyb)?;
-    let p: Vec<P> = types
+    let p: Vec<P> = assign_types(g, &hyb)
         .iter()
-        .map(|t| param(t).expect("param exists"))
-        .collect();
+        .map(|t| t.map(|t| param(t).expect("param exists")))
+        .collect::<Option<_>>()?;
     Some(
         g.bonds
             .iter()
@@ -604,9 +722,53 @@ pub(crate) fn bond_rest_lengths(g: &MoleculeGraph) -> Option<Vec<f64>> {
     )
 }
 
-/// UFF 最適化。最終エネルギーを返す。
-pub(crate) fn optimize(field: &UffField, coords: &mut [Vec3], max_iter: usize) -> f64 {
-    minimize_with(&|c: &[Vec3]| field.energy_and_grad(c), coords, max_iter)
+/// 近くの vdW 対だけを使う最小化。大きな分子では対の大半が遠すぎて効かないので、
+/// `CHUNK` 反復ごとに対の表を作り直す。
+fn minimize_nearby(field: &mut UffField, coords: &mut [Vec3], max_iter: usize) {
+    const CHUNK: usize = 100;
+    const REACH: f64 = 10.0;
+    if coords.len() < 60 {
+        minimize_with(&|c: &[Vec3]| field.energy_and_grad(c), coords, max_iter);
+        return;
+    }
+    let all = std::mem::take(&mut field.vdw);
+    let mut before = f64::INFINITY;
+    for _ in 0..max_iter.div_ceil(CHUNK) {
+        field.vdw = all
+            .iter()
+            .filter(|p| (coords[p.0] - coords[p.1]).norm_sq() < REACH * REACH)
+            .copied()
+            .collect();
+        let e = minimize_with(&|c: &[Vec3]| field.energy_and_grad(c), coords, CHUNK);
+        if before - e < 1e-3 * e.abs().max(1.0) {
+            break;
+        }
+        before = e;
+    }
+    field.vdw = all;
+}
+
+/// UFF 最適化。
+///
+/// 橋かけで曲がった共役環 (メタシクロファンなど) では平面項が勝って結合が縮むので、
+/// 平衡長から外れた結合が残れば平面項を弱めて続ける。
+pub(crate) fn optimize(field: &mut UffField, coords: &mut [Vec3], max_iter: usize) {
+    for scale in [1.0, 0.03, 0.0] {
+        field.planar_scale = scale;
+        if scale < 1.0 {
+            // 完全な平面は面外方向に力の働かない鞍点なので、少し揺らして抜け出す
+            let mut rng = crate::geometry::SeededRng::new(coords.len() as u64);
+            for c in coords.iter_mut() {
+                let mut r = || rng.uniform(-0.05, 0.05);
+                *c = *c + Vec3::new(r(), r(), r());
+            }
+        }
+        minimize_nearby(field, coords, max_iter);
+        if field.worst_length(coords) < 0.06 {
+            break;
+        }
+    }
+    field.planar_scale = 1.0;
 }
 
 #[cfg(test)]

@@ -9,6 +9,9 @@
 //! 祖先に戻ったところには複製原子を置く。複製原子の子はすべて原子番号 0 (幻影原子)。
 //! 比較は球ごと (幅優先) に、親の順に並べた子の組 (原子番号の降順) を比べる。
 //! 兄弟の順は同じ比較を再帰的に使って決める。
+//!
+//! 芳香環のように二重結合の位置を入れ替えられる環では、複製原子の原子番号は、相手になり得る
+//! 原子の平均とする (P-92.1.4.3)。書かれたケクレ形によって順位が変わらないようにするため。
 
 use std::cmp::Ordering;
 
@@ -33,8 +36,13 @@ struct Node {
 pub struct Cip<'a> {
     c: &'a Component,
     adj: Vec<Vec<(usize, u8)>>,
+    /// 二重結合の相手になり得る原子が 2 つ以上あるとき、その原子番号の平均 ([`Cip::z`] の単位)
+    shared: Vec<Option<u32>>,
     budget: std::cell::Cell<usize>,
 }
+
+/// 原子番号の単位。平均 (相手は 2 つか 3 つ) が整数になるように 6 倍で持つ。
+pub(super) const UNIT: u32 = 6;
 
 pub(crate) fn atomic_number(el: &str) -> u32 {
     const T: &[&str] = &[
@@ -46,6 +54,55 @@ pub(crate) fn atomic_number(el: &str) -> u32 {
     T.iter().position(|&x| x == el).unwrap_or(0) as u32
 }
 
+/// 二重結合を 1 本ずつ入れ替えて書ける環で、各原子の二重結合の相手になり得る原子。
+fn shared_partners(adj: &[Vec<(usize, u8)>]) -> Vec<Vec<usize>> {
+    // 二重結合を 1 本だけ持つ原子とその相手
+    let mate: Vec<Option<usize>> = adj
+        .iter()
+        .map(|l| {
+            let mut d = l.iter().filter(|x| x.1 != 1);
+            match (d.next(), d.next()) {
+                (Some(&(b, 2)), None) => Some(b),
+                _ => None,
+            }
+        })
+        .collect();
+    let mate = |a: usize| mate[a].filter(|&b| mate[b] == Some(a));
+    (0..adj.len())
+        .map(|a| {
+            let Some(m) = mate(a) else { return vec![] };
+            let mut out = vec![m];
+            for &(b, o) in &adj[a] {
+                let Some(end) = mate(b).filter(|_| o == 1) else { continue };
+                // a-b を二重結合にするには、残った m と end を結ぶ「単・二・単…」の道が要る
+                let mut seen = vec![false; adj.len()];
+                for x in [a, b, m] {
+                    seen[x] = true;
+                }
+                let mut todo = vec![m];
+                while let Some(u) = todo.pop() {
+                    for &(v, o) in &adj[u] {
+                        if o != 1 || seen[v] {
+                            continue;
+                        }
+                        if v == end {
+                            out.push(b);
+                            todo.clear();
+                            break;
+                        }
+                        if let Some(w) = mate(v).filter(|&w| !seen[w]) {
+                            seen[v] = true;
+                            seen[w] = true;
+                            todo.push(w);
+                        }
+                    }
+                }
+            }
+            out
+        })
+        .collect()
+}
+
 impl<'a> Cip<'a> {
     pub fn new(c: &'a Component) -> Cip<'a> {
         let mut adj = vec![vec![]; c.atoms.len()];
@@ -54,7 +111,16 @@ impl<'a> Cip<'a> {
             adj[b.a].push((b.b, o));
             adj[b.b].push((b.a, o));
         }
-        Cip { c, adj, budget: std::cell::Cell::new(0) }
+        let shared = shared_partners(&adj).into_iter().map(|p| (p.len() > 1).then(|| p.iter().map(|&b| atomic_number(&c.atoms[b].element) * UNIT).sum::<u32>() / p.len() as u32)).collect();
+        Cip { c, adj, shared, budget: std::cell::Cell::new(0) }
+    }
+
+    /// 原子 `a` に付ける、二重結合の相手 `m` の複製の (原子番号, 質量)。
+    pub(super) fn copy_of(&self, a: usize, m: usize) -> (u32, u32) {
+        match self.shared[a] {
+            Some(z) if self.shared[m].is_some() => (z, 0),
+            _ => (self.z(m), self.mass(m)),
+        }
     }
 
     /// 隣の (原子, 結合次数)。
@@ -67,7 +133,7 @@ impl<'a> Cip<'a> {
     }
 
     pub(super) fn z(&self, a: usize) -> u32 {
-        atomic_number(&self.c.atoms[a].element)
+        atomic_number(&self.c.atoms[a].element) * UNIT
     }
 
     pub(super) fn mass(&self, a: usize) -> u32 {
@@ -101,11 +167,11 @@ impl<'a> Cip<'a> {
         path.push(n.atom);
         for &(m, o) in &self.adj[n.atom] {
             let extra = if self.no_dup(n.atom, m) { 0 } else { o.saturating_sub(1) };
+            let (z, mass) = self.copy_of(n.atom, m);
+            let copy = Node { atom: m, dup: true, z, mass, path: vec![] };
             if Some(m) == parent {
                 // 親への多重結合: 親の複製
-                for _ in 0..extra {
-                    out.push(Node { atom: m, dup: true, z: self.z(m), mass: self.mass(m), path: vec![] });
-                }
+                out.extend((0..extra).map(|_| copy.clone()));
                 continue;
             }
             if path.contains(&m) {
@@ -114,12 +180,10 @@ impl<'a> Cip<'a> {
             } else {
                 out.push(Node { atom: m, dup: false, z: self.z(m), mass: self.mass(m), path: path.clone() });
             }
-            for _ in 0..extra {
-                out.push(Node { atom: m, dup: true, z: self.z(m), mass: self.mass(m), path: vec![] });
-            }
+            out.extend((0..extra).map(|_| copy.clone()));
         }
         for _ in 0..self.c.atoms[n.atom].hydrogens {
-            out.push(self.leaf(n.atom, 1));
+            out.push(self.leaf(n.atom, UNIT));
         }
         self.budget.set(used + out.len());
         out
@@ -189,7 +253,7 @@ impl<'a> Cip<'a> {
         let node = |m: Option<usize>| -> Node {
             match m {
                 Some(m) => Node { atom: m, dup: false, z: self.z(m), mass: self.mass(m), path: vec![center] },
-                None => self.leaf(center, 1),
+                None => self.leaf(center, UNIT),
             }
         };
         let iso = self.c.atoms.iter().any(|a| a.isotope.is_some());

@@ -1,22 +1,19 @@
 //! 距離幾何の埋め込み (RUST_3D_PLAN.md C4)。
 //!
 //! 境界行列の範囲内で距離行列をランダムにサンプリングし、
-//! 古典的 MDS (二重中心化した計量行列の固有分解) で 3D 初期座標を得る。
+//! 古典的 MDS (二重中心化した計量行列の固有分解) で 4 次元の初期座標を得る。
 //! サンプリングされた距離集合は一般に 3 次元に埋め込み可能とは限らないので、
 //! ここで得るのはあくまで初期値であり、C5 の誤差最小化で整える。
 
 use crate::conformer::bounds::BoundsMatrix;
-use crate::geometry::{jacobi_eigen, SeededRng, Vec3};
+use crate::geometry::{jacobi_eigen, SeededRng};
 
-/// 境界内サンプリング + 計量行列埋め込みで初期座標を作る。
+/// 境界内サンプリング + 計量行列埋め込みで 4 次元の初期座標 (4 成分 × 原子) を作る。
 /// 最大固有値が正でない (縮退した) 場合は None。
-pub(crate) fn embed_from_bounds(bm: &BoundsMatrix, rng: &mut SeededRng) -> Option<Vec<Vec3>> {
+pub(crate) fn embed_4d(bm: &BoundsMatrix, rng: &mut SeededRng) -> Option<Vec<f64>> {
     let n = bm.n;
-    if n == 0 {
-        return Some(Vec::new());
-    }
-    if n == 1 {
-        return Some(vec![Vec3::ZERO]);
+    if n <= 1 {
+        return Some(vec![0.0; 4 * n]);
     }
 
     // 距離の 2 乗行列をサンプリング
@@ -30,39 +27,102 @@ pub(crate) fn embed_from_bounds(bm: &BoundsMatrix, rng: &mut SeededRng) -> Optio
     }
 
     // 古典的 MDS: G = -1/2 J D² J (二重中心化)
-    let mut row_mean = vec![0.0f64; n];
-    let mut total = 0.0f64;
-    for i in 0..n {
-        let s: f64 = (0..n).map(|j| d2[i * n + j]).sum();
-        row_mean[i] = s / n as f64;
-        total += s;
-    }
-    let total_mean = total / (n * n) as f64;
-    let mut gmat = vec![0.0f64; n * n];
+    let row_mean: Vec<f64> = d2
+        .chunks_exact(n)
+        .map(|r| r.iter().sum::<f64>() / n as f64)
+        .collect();
+    let total_mean = row_mean.iter().sum::<f64>() / n as f64;
+    let mut gmat = d2;
     for i in 0..n {
         for j in 0..n {
-            gmat[i * n + j] = -0.5 * (d2[i * n + j] - row_mean[i] - row_mean[j] + total_mean);
+            gmat[i * n + j] = -0.5 * (gmat[i * n + j] - row_mean[i] - row_mean[j] + total_mean);
         }
     }
 
-    let (vals, vecs) = jacobi_eigen(&gmat, n);
+    let (vals, vecs) = top_eigen(&gmat, n, rng);
     if vals[0] <= 1e-9 {
         return None; // 完全に縮退 (通常は起きない)
     }
-    // 上位 3 固有対から座標。負の固有値は 0 扱い (3D に潰す)
-    let s0 = vals[0].max(0.0).sqrt();
-    let s1 = if n > 1 { vals[1].max(0.0).sqrt() } else { 0.0 };
-    let s2 = if n > 2 { vals[2].max(0.0).sqrt() } else { 0.0 };
-    let coords = (0..n)
-        .map(|i| {
-            Vec3::new(
-                s0 * vecs[0][i],
-                if n > 1 { s1 * vecs[1][i] } else { 0.0 },
-                if n > 2 { s2 * vecs[2][i] } else { 0.0 },
-            )
+    let mut x = vec![0.0; 4 * n];
+    for t in 0..4 {
+        for i in 0..n {
+            x[4 * i + t] = match vals.get(t) {
+                Some(&l) if l > 1e-6 => l.sqrt() * vecs[t][i],
+                // 固有値が足りない軸は小さな乱数で埋め、平面への閉じ込めを避ける
+                _ => rng.uniform(-0.1, 0.1),
+            };
+        }
+    }
+    Some(x)
+}
+
+/// 上位 (最大 4) 固有対。小さい行列は Jacobi、大きい行列は部分空間反復の近似値。
+/// 初期座標にしか使わないので、反復は粗くてよい。
+fn top_eigen(m: &[f64], n: usize, rng: &mut SeededRng) -> (Vec<f64>, Vec<Vec<f64>>) {
+    if n <= 24 {
+        return jacobi_eigen(m, n);
+    }
+    const BLOCK: usize = 8;
+    let dot = |a: &[f64], b: &[f64]| -> f64 { a.iter().zip(b).map(|(x, y)| x * y).sum() };
+    let orthonormalize = |q: &mut Vec<Vec<f64>>| {
+        for a in 0..q.len() {
+            let (done, rest) = q.split_at_mut(a);
+            let v = &mut rest[0];
+            for u in done.iter() {
+                let c = dot(u, v);
+                v.iter_mut().zip(u).for_each(|(v, u)| *v -= c * u);
+            }
+            let norm = dot(v, v).sqrt().max(1e-300);
+            v.iter_mut().for_each(|v| *v /= norm);
+        }
+    };
+    let apply = |q: &[Vec<f64>]| -> Vec<Vec<f64>> {
+        q.iter()
+            .map(|v| m.chunks_exact(n).map(|r| dot(r, v)).collect())
+            .collect()
+    };
+    let mut q: Vec<Vec<f64>> = (0..BLOCK)
+        .map(|_| (0..n).map(|_| rng.uniform(-1.0, 1.0)).collect())
+        .collect();
+    orthonormalize(&mut q);
+    for _ in 0..20 {
+        q = apply(&q);
+        orthonormalize(&mut q);
+    }
+    // 部分空間内で対角化 (Rayleigh–Ritz)
+    let mq = apply(&q);
+    let mut small = vec![0.0; BLOCK * BLOCK];
+    for a in 0..BLOCK {
+        for b in a..BLOCK {
+            let v = dot(&q[a], &mq[b]);
+            small[a * BLOCK + b] = v;
+            small[b * BLOCK + a] = v;
+        }
+    }
+    let (vals, w) = jacobi_eigen(&small, BLOCK);
+    let vecs = w
+        .iter()
+        .take(4)
+        .map(|w| {
+            (0..n)
+                .map(|i| (0..BLOCK).map(|b| w[b] * q[b][i]).sum())
+                .collect()
         })
         .collect();
-    Some(coords)
+    (vals, vecs)
+}
+
+/// [`embed_4d`] の最初の 3 成分。
+#[cfg(test)]
+pub(crate) fn embed_from_bounds(
+    bm: &BoundsMatrix,
+    rng: &mut SeededRng,
+) -> Option<Vec<crate::geometry::Vec3>> {
+    embed_4d(bm, rng).map(|x| {
+        x.chunks_exact(4)
+            .map(|c| crate::geometry::Vec3::new(c[0], c[1], c[2]))
+            .collect()
+    })
 }
 
 #[cfg(test)]

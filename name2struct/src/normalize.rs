@@ -1748,7 +1748,7 @@ fn case_fixes(mut n: Normalized) -> Normalized {
                 }
             }
             let isotope = open > 0 && b[open - 1] == b'(' && b[i + 1..].iter().position(|&c| !c.is_ascii_digit()).is_some_and(|o| matches!(b[i + 1 + o], b')' | b','));
-            let before_ok = before_ok && !isotope;
+            let before_ok = before_ok && !isotope && !in_isotopes(&b, i);
             let next = b.get(i + 1).copied();
             let after_ok = match next {
                 None => true,
@@ -7881,6 +7881,28 @@ fn misplaced_locant_bracket(n: Normalized) -> Normalized {
         i = close + 1;
     }
     replace_hits(n, &t, hits)
+}
+
+/// `i` 番目の文字が、核種を並べた括弧 `(3-13C,6-14C)` の中の元素記号か。
+fn in_isotopes(b: &[u8], i: usize) -> bool {
+    let Some(open) = b[..i].iter().rposition(|&c| matches!(c, b'(' | b')')).filter(|&k| b[k] == b'(') else { return false };
+    let Some(close) = b[i..].iter().position(|&c| matches!(c, b'(' | b')')).map(|k| i + k).filter(|&k| b[k] == b')') else { return false };
+    let Ok(t) = std::str::from_utf8(&b[open + 1..close]) else { return false };
+    let mut any = false;
+    for x in t.split(',') {
+        let x = x.rsplit_once('-').map_or(x, |y| y.1);
+        let k = x.bytes().take_while(u8::is_ascii_digit).count();
+        let el = x[k..].trim_end_matches(|c: char| c.is_ascii_digit());
+        if el.is_empty() {
+            continue;
+        }
+        let known = matches!(el, "H" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si" | "B");
+        if !known || !x[..k].parse::<u16>().is_ok_and(|m| m >= 8 || el == "H" && m > 0) {
+            return false;
+        }
+        any = true;
+    }
+    any
 }
 
 /// `2,2,2-tri(18F)fluoro`, `8,9-di(18F)fluoro`: 倍数の後の同位体の記述を前に (`(18F)trifluoro`)。

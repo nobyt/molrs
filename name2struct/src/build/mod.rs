@@ -4625,7 +4625,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if !locs.is_empty() || el == "H" {
                 return Err(BuildError::Semantic("isotope with locants on a suffix".into()));
             }
-            let cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+            let mut cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+            // `benzene-1,4-(18O2)dicarboxylic acid`: 同じ接尾語が複数あれば、どの基にも同じ数ずつ
+            let m = (sx.mult as usize).max(1);
+            if m > 1 && *count as usize % m == 0 && cands.len() % m == 0 {
+                let (each, take) = (cands.len() / m, *count as usize / m);
+                if take <= each && each > 0 {
+                    cands = cands.chunks(each).flat_map(|c| c[..take].to_vec()).collect();
+                }
+            }
             if cands.len() < *count as usize {
                 return Err(BuildError::Semantic(format!("no {el} atom in the suffix for isotope {mass}")));
             }
@@ -4922,7 +4930,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             for l in &pre.locants {
                 let a = atom_at(&f, l)?;
                 // CAS の `1,1-dioxido` (S, P の上では =O、N の上では N+–O−)
-                if is_oxido(sub_ast) && f.atoms[a].elem != "C" && f.atoms[a].charge == 0 {
+                // ホウ素は =O を取れないので −O− のまま
+                if is_oxido(sub_ast) && !matches!(f.atoms[a].elem.as_str(), "C" | "B") && f.atoms[a].charge == 0 {
                     let el = f.atoms[a].elem.clone();
                     let mut ox = BAtom::new("O");
                     if el == "N" {
@@ -5069,6 +5078,10 @@ fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
             continue;
         }
         let mut cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
+        // `ethyl N-methyl(18O)carbamate`: 二重結合の酸素が先 (単結合のほうは `18O-ethyl` と書く)
+        if el == "O" {
+            cands.sort_by_key(|&a| !f.neighbors(a).into_iter().any(|b| f.bond_order(a, b) == 2));
+        }
         // `3-iodo(13C)benzonitrile`, `(14C)benzaldehyde`, `(14C)benzamide`: 1 つだけの炭素の同位体は
         // 芳香環に付いた特性基の炭素 (C#N, C=O)
         if el == "C" && *count == 1 {

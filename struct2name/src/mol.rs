@@ -31,6 +31,8 @@ pub struct Mol {
     /// 二重結合 (小, 大) → E/Z
     pub ez: HashMap<(usize, usize), char>,
     pub ring_bond: BTreeSet<(usize, usize)>,
+    /// 芳香族の結合 (どのケクレ形で書いてもよい)
+    pub arom: BTreeSet<(usize, usize)>,
     /// 環系 (環の結合でつながった原子。スピロも 1 つの環系)。
     pub systems: Vec<Vec<usize>>,
     pub sys_of: Vec<Option<usize>>,
@@ -47,7 +49,7 @@ pub fn std_valence(el: &str) -> Option<u8> {
     Some(match el {
         "B" | "Al" | "Ga" | "In" | "Tl" | "N" | "P" | "As" | "Sb" | "Bi" => 3,
         "C" | "Si" | "Ge" | "Sn" | "Pb" => 4,
-        "O" | "S" | "Se" | "Te" => 2,
+        "O" | "S" | "Se" | "Te" | "Po" => 2,
         "F" | "Cl" | "Br" | "I" | "H" => 1,
         _ => return None,
     })
@@ -60,6 +62,13 @@ impl Mol {
 
     pub fn el(&self, a: usize) -> &str {
         &self.atoms[a].el
+    }
+
+    /// `atoms` の同位体 (元素の順、質量の順: P-82.3)。
+    pub fn nuclides(&self, atoms: impl Iterator<Item = usize>) -> Vec<(String, u16)> {
+        let mut v: Vec<(String, u16)> = atoms.filter_map(|a| self.atoms[a].iso.map(|i| (self.atoms[a].el.clone(), i))).collect();
+        v.sort();
+        v
     }
 
     pub fn in_ring(&self, a: usize) -> bool {
@@ -119,12 +128,16 @@ impl Mol {
             atoms.push(Atom { el: g.atoms[i].symbol.clone(), q: g.atoms[i].formal_charge, iso, h, rad: 0, rs: None });
         }
         let mut adj = vec![vec![]; atoms.len()];
+        let mut arom = BTreeSet::new();
         for (bi, b) in g.bonds.iter().enumerate() {
             if keep[b.begin_idx] && keep[b.end_idx] {
                 let (x, y) = (map[b.begin_idx], map[b.end_idx]);
                 let o = g.kekule_bond_orders.get(bi).copied().unwrap_or(b.bond_order).round() as u8;
                 adj[x].push((y, o));
                 adj[y].push((x, o));
+                if b.bond_order == 1.5 {
+                    arom.insert(key(x, y));
+                }
             }
         }
         for (i, a) in atoms.iter_mut().enumerate() {
@@ -147,9 +160,10 @@ impl Mol {
                     _ => s - q,
                 };
                 // 水素の足りない B, Si など (PubChem の `[B]OC`) は `lambda1-borane` と書ける
-                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se" | "Te" | "Ga" | "In" | "Tl" | "Bi");
+                let odd = matches!(a.el.as_str(), "B" | "Al" | "Si" | "Ge" | "Sn" | "Pb" | "As" | "Sb" | "P" | "S" | "Se" | "Te" | "Po" | "Ga" | "In" | "Tl" | "Bi");
                 // 水素の足りない C, N, O はラジカル (`…yl`, `…oxidanyl`)
-                if matches!(a.el.as_str(), "C" | "N" | "O") && q == 0 && n < std as i32 && n > 0 {
+                // (イオンも: `…azaniumyl`)
+                if (matches!(a.el.as_str(), "C" | "N" | "O") || a.el == "B" && q < 0 && n < 1) && n < std as i32 && s > 0 {
                     a.rad = (std as i32 - n) as u8;
                     continue;
                 }
@@ -158,10 +172,19 @@ impl Mol {
                 }
             }
         }
-        let mut whole = Mol { sys_of: vec![None; atoms.len()], atoms, adj, ..Default::default() };
+        let mut whole = Mol { sys_of: vec![None; atoms.len()], atoms, adj, arom, ..Default::default() };
         whole.assign_stereo(g, &map);
         whole.find_rings();
-        Ok(whole.split())
+        // 名前が入力の原子の順によらないように、正準順に並べ替えてから命名する
+        let mut rank = vec![usize::MAX; map.len()];
+        for (i, a) in molrs::canon::to_canonical_smiles_with_order(g).1.into_iter().enumerate() {
+            rank[a] = i;
+        }
+        let mut of = vec![(usize::MAX, 0); whole.atoms.len()];
+        for (gi, &x) in map.iter().enumerate().filter(|x| *x.1 != usize::MAX) {
+            of[x] = (rank[gi], x);
+        }
+        Ok(whole.split(&of))
     }
 
     fn component_of(&self) -> Component {
@@ -402,11 +425,100 @@ impl Mol {
         }
     }
 
-    fn split(self) -> Vec<Mol> {
+    /// 芳香族の結合 (`atoms` の中) の二重結合の置き方のうち、`loc` で見て一番よいもの:
+    /// 番号の続かない結合 (`1(9)`) が少なく、ロカントが小さい (P-31.1.4.2)。
+    /// 二重結合を持つ原子は変えない。返すのは (書き換えた原子, 二重結合)。
+    #[allow(clippy::type_complexity)]
+    pub fn kekule<L: Ord + Clone>(&self, atoms: &[usize], loc: &dyn Fn(usize) -> L, gap: &dyn Fn(usize, usize) -> bool) -> (BTreeSet<usize>, BTreeSet<(usize, usize)>) {
+        type Key<L> = (usize, Vec<L>, Vec<L>);
+        struct Go<'g, L> {
+            nb: &'g HashMap<usize, Vec<usize>>,
+            loc: &'g dyn Fn(usize) -> L,
+            gap: &'g dyn Fn(usize, usize) -> bool,
+            budget: usize,
+            cur: Vec<(usize, usize)>,
+            best: Option<(Key<L>, Vec<(usize, usize)>)>,
+        }
+        impl<L: Ord + Clone> Go<'_, L> {
+            /// `left`: 相手の決まっていない原子 (ロカント順)。
+            fn go(&mut self, left: &[usize], gaps: usize) {
+                if self.budget == 0 || self.best.as_ref().is_some_and(|b| gaps > b.0 .0) {
+                    return;
+                }
+                self.budget -= 1;
+                let Some(&first) = left.first() else {
+                    let mut lo: Vec<L> = self.cur.iter().map(|&(a, b)| (self.loc)(a).min((self.loc)(b))).collect();
+                    lo.sort();
+                    let mut all = lo.clone();
+                    all.extend(self.cur.iter().filter(|&&(a, b)| (self.gap)(a, b)).map(|&(a, b)| (self.loc)(a).max((self.loc)(b))));
+                    all.sort();
+                    let k = (gaps, lo, all);
+                    if self.best.as_ref().is_none_or(|b| k < b.0) {
+                        self.best = Some((k, self.cur.clone()));
+                    }
+                    return;
+                };
+                let free = |a: usize| -> Vec<usize> { self.nb[&a].iter().copied().filter(|b| left.contains(b)).collect() };
+                // 相手が 1 つしかない原子を先に決める
+                let u = left.iter().copied().find(|&a| free(a).len() <= 1).unwrap_or(first);
+                let mut v = free(u);
+                v.sort_by_key(|&b| ((self.gap)(u, b), (self.loc)(b)));
+                for b in v {
+                    let rest: Vec<usize> = left.iter().copied().filter(|&x| x != u && x != b).collect();
+                    self.cur.push(key(u, b));
+                    self.go(&rest, gaps + usize::from((self.gap)(u, b)));
+                    self.cur.pop();
+                }
+            }
+        }
+        let mut todo: BTreeSet<usize> = atoms.iter().copied().filter(|&a| self.adj[a].iter().any(|&(b, o)| o == 2 && self.arom.contains(&key(a, b)))).collect();
+        let set = todo.clone();
+        let nb: HashMap<usize, Vec<usize>> = set.iter().map(|&a| (a, self.adj[a].iter().map(|x| x.0).filter(|&b| set.contains(&b) && self.arom.contains(&key(a, b))).collect())).collect();
+        let (mut done, mut out) = (BTreeSet::new(), BTreeSet::new());
+        while let Some(s) = todo.pop_first() {
+            let mut c = vec![s];
+            let mut i = 0;
+            while i < c.len() {
+                for &v in &nb[&c[i]] {
+                    if todo.remove(&v) {
+                        c.push(v);
+                    }
+                }
+                i += 1;
+            }
+            c.sort_by_key(|&a| loc(a));
+            let mut g = Go { nb: &nb, loc, gap, budget: 3000, cur: vec![], best: None };
+            g.go(&c, 0);
+            if let Some((_, b)) = g.best {
+                done.extend(c);
+                out.extend(b);
+            }
+        }
+        (done, out)
+    }
+
+    /// 芳香族の二重結合を、原子の番号だけで決まる置き方にそろえる。
+    fn settle_kekule(&mut self) {
+        let all: Vec<usize> = (0..self.atoms.len()).collect();
+        let (done, dbl) = self.kekule(&all, &|a| a, &|_, _| false);
+        for &a in &done {
+            for x in 0..self.adj[a].len() {
+                let b = self.adj[a][x].0;
+                if done.contains(&b) && self.arom.contains(&key(a, b)) {
+                    self.adj[a][x].1 = if dbl.contains(&key(a, b)) { 2 } else { 1 };
+                }
+            }
+        }
+    }
+
+    /// `rank`: 原子を並べる順。
+    fn split(self, rank: &[(usize, usize)]) -> Vec<Mol> {
         let n = self.atoms.len();
         let mut seen = vec![false; n];
         let mut out = Vec::new();
-        for s in 0..n {
+        let mut starts: Vec<usize> = (0..n).collect();
+        starts.sort_by_key(|&a| rank[a]);
+        for s in starts {
             if seen[s] {
                 continue;
             }
@@ -422,7 +534,7 @@ impl Mol {
                 }
                 i += 1;
             }
-            c.sort();
+            c.sort_by_key(|&a| rank[a]);
             let idx: HashMap<usize, usize> = c.iter().enumerate().map(|(i, &a)| (a, i)).collect();
             let mut m = Mol {
                 atoms: c.iter().map(|&a| self.atoms[a].clone()).collect(),
@@ -437,6 +549,11 @@ impl Mol {
                     m.ez.insert(key(x, y), z);
                 }
             }
+            for l in &mut m.adj {
+                l.sort();
+            }
+            m.arom = self.arom.iter().filter_map(|(a, b)| Some(key(*idx.get(a)?, *idx.get(b)?))).collect();
+            m.settle_kekule();
             m.find_rings();
             out.push(m);
         }
