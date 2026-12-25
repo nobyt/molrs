@@ -7,6 +7,7 @@
 //! assert_eq!(struct2name::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
 //! ```
 
+mod bridge;
 mod bridged;
 mod functional;
 mod fused;

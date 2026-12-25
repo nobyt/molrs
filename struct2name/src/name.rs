@@ -995,7 +995,9 @@ impl<'a> Namer<'a> {
             return Ok(Hydro::default());
         }
         let set: BTreeSet<usize> = c.atoms.iter().copied().collect();
-        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a)).collect();
+        // 橋頭などで環の結合を 4 本もつ炭素 (`4a,8a-ethanonaphthalene` の 4a) は、二重結合も水素ももてない
+        let full = |a: usize| !r.links.contains(&a) && m.adj[a].iter().filter(|x| set.contains(&x.0) && m.ring_bond.contains(&key(a, x.0))).count() > 3;
+        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a) && !c.fixed.contains(&a) && !full(a)).collect();
         let mut sat: Vec<usize> = cap.iter().copied().filter(|&a| is_sat(m, a, &set)).collect();
         sat.sort_by(|a, b| n[a].cmp(&n[b]));
         if sat.is_empty() {

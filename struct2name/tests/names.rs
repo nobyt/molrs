@@ -317,7 +317,44 @@ fn no_six_membered_ring() {
     check(&[
         ("c1c(Cl)n2c(n1)sc1CCCCCc12", "3-chloro-6,7,8,9-tetrahydro-5H-cyclohepta[d]imidazo[2,1-b][1,3]thiazole"),
         ("c1c(Cl)n2c(n1)sc1CCCCCCc12", "3-chloro-5,6,7,8,9,10-hexahydrocycloocta[d]imidazo[2,1-b][1,3]thiazole"),
-        // 3 環が 1 本の結合を共有する系は縮合環ではない
-        ("C1CC23CCCC2(C1)CCC3", "tricyclo[3.3.3.0^{1,5}]undecane"),
+        // 3 環が 1 本の結合を共有する系は、縮合環 + 橋 (P-25.4 の `4a,8a-ethanonaphthalene` と同じ)
+        ("C1CC23CCCC2(C1)CCC3", "2,3,5,6-tetrahydro-1H,4H-3a,6a-propanopentalene"),
+    ]);
+}
+
+/// 11 員環以上の環を含む縮合系 (P-25.2.2.1.2, P-25.2.2.4)。名前は PubChem の表題 (ACD/Name) と番号が一致する。
+#[test]
+fn large_rings() {
+    check(&[
+        ("C1COC2=CC=CC=C2OCCOCCOC3=CC=CC=C3OCCO1", "6,7,9,10,17,18,20,21-octahydrodibenzo[b,k][1,4,7,10,13,16]hexaoxacyclooctadecine"),
+        // ビアリールで隣り合う 2 つの環。横列の中心は中央の共有結合 (FR-5.1 b)
+        ("C1COCCOCCOC2=CC=CC=C2C3=CC=CC=C3OCCOCCO1", "6,7,9,10,12,13,15,16,18,19-decahydrodibenzo[q,s][1,4,7,10,13,16]hexaoxacycloicosine"),
+        // benzo 複素環は 1 つの成分
+        ("C1CCCCOC2=CC=CC=C2OCCCCC1", "2,3,4,5,6,7,8,9,10,11-decahydro-1,12-benzodioxacyclotetradecine"),
+        // 六角形の辺に縮合結合が乗らない 10 員環
+        ("O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2", "1H-dibenzo[b,f]oxecine"),
+        ("CC1=CC2=C(CNC(=O)C3=C(C/C=C/CC2)C(=CC=C3)N)C(=N1)OC", "(7E)-10-amino-1-methoxy-3-methyl-6,9,15,16-tetrahydrobenzo[c]pyrido[4,3-j][1]azacyclododecin-14(5H)-one"),
+    ]);
+    // IUPAC の例と、位置番号のない (E)
+    let again = |n: &str| struct2name::smiles_to_iupac(&name2struct::parse(n).unwrap().to_smiles().unwrap()).unwrap();
+    let same = |a: &str, b: &str| assert_eq!(again(a), again(b), "{a}");
+    same("5,12-benzodioxacyclooctadecine", "benzo[m][1,8]dioxacyclooctadecine");
+    same("9,2,5-benzoxathiaazacyclododecine", "benzo[j][1,8,5]oxathiaazacyclododecine");
+    same("1H-3-benzazacycloundecine", "1H-benzo[h][1]azacycloundecine");
+    same("(E)-5,6,7,8-tetrahydrobenzo[8]annulene", "(9E)-5,6,7,8-tetrahydrobenzo[8]annulene");
+}
+
+/// 橋かけ縮合環 (P-25.4)。縮合環が残らない橋かけ環は von Baeyer 名のまま。
+#[test]
+fn bridged_fused() {
+    check(&[
+        ("C12C=CC(C3=CC=CC=C13)C2", "1,4-dihydro-1,4-methanonaphthalene"),
+        ("O1C2C=CC1c1ccccc12", "1,4-dihydro-1,4-epoxynaphthalene"),
+        ("C1=CC=C2C3C4=CC=CC=C4C(C2=C1)CC3", "9,10-dihydro-9,10-ethanoanthracene"),
+        ("C1CC2CC1C1C2CCC1", "2,3,3a,4,5,6,7,7a-octahydro-1H-4,7-methanoindene"),
+        // 複合の橋と、橋頭と二重結合を分け合う橋
+        ("CN1CCC23CCCCC2C1CC1=C3C=C(O)C=C1", "11-methyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-6-ol"),
+        ("C1OCC2=CC3=CC=C2C1OC3", "9,9a-dihydro-2H,7H-3,6-(metheno)pyrano[3,4-b]oxepine"),
+        ("C1C2CC3CC1CC(C2)C3", "tricyclo[3.3.1.1^{3,7}]decane"),
     ]);
 }
