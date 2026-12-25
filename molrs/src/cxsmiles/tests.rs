@@ -619,6 +619,20 @@ fn variable_queries() {
     assert_eq!(n(q, "Clc1ccncc1"), 0);
     let m = &hits(q, "Clc1cccnc1")[0];
     assert_eq!((m[6], m[7]), (Some(1), Some(0)));
+    // 置換基が多くても展開で膨らまない
+    let each = |k: usize| format!("{}:0.1.2.3.4.5", 7 + 2 * k);
+    let ends: Vec<String> = (0..6).map(each).collect();
+    let q = format!("c1ccccc1{} |m:{}|", ".F*".repeat(6), ends.join(","));
+    assert_eq!(n(&q, "Fc1c(F)c(F)c(F)c(F)c1F"), 12 * 720);
+    assert_eq!(n(&q, "Fc1c(F)c(F)c(F)c(F)c1Cl"), 0);
+    // 候補の条件が置換基で変わる場合
+    let q = "[C@H](F)(Cl)Br.*C |m:4:0|";
+    let (r, s) = ("[C@](C)(F)(Cl)Br", "[C@@](C)(F)(Cl)Br");
+    assert_eq!((n(q, r), n(q, s)), (0, 0)); // `H` の条件は残る
+    let q = "[C@](F)(Cl)Br.*C |m:4:0|";
+    assert_eq!((n(q, r), n(q, s)), (1, 0));
+    let q = "CC.*O |m:2:0.1,s:0:*|";
+    assert_eq!((n(q, "CCO"), n(q, "OCCO")), (2, 2));
     // LN: と数字の Sg:n
     let ln = "NCO |LN:1:1.3|";
     let sg = "NCO |Sg:n:1:1-3:ht|";

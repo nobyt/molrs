@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::expand::{parse_counts, Context, Double, Group, Work};
+use super::expand::{parse_counts, Context, Double, Group, Variable, Work};
 use super::parser::{parse_query_extension, split_skeleton, Bond};
 use super::*;
 use crate::graph::find_bridges;
@@ -246,11 +246,34 @@ impl CxSmarts {
                 members: members.collect::<Result<_, _>>()?,
             });
         }
+        // 候補の側に、付いた置換基で変わる条件があれば、位置ごとに展開するしかない
+        let depends = |w: &Work, x: usize| {
+            let class = w.atoms[x].as_ref().and_then(|a| a.atom_class);
+            let s = &table.sources[class.expect("query atom") as usize];
+            contains_chirality(&s.expr)
+                || s.substitution == Some(QueryCount::AsDrawn)
+                || s.ring_bonds == Some(QueryCount::AsDrawn)
+                || self.r_groups.iter().any(|g| g.label == s.label)
+        };
+        let rest_h = self.ext.r_logic.iter().any(|l| l.rest_h);
+        let defer = |w: &Work, v: &Variable| {
+            let &[b] = &w.around(v.atom)[..] else {
+                return false;
+            };
+            let start = w.bond(b).other(v.atom);
+            w.bond(b).covalent()
+                && !rest_h
+                && w.links.is_empty()
+                && w.units.is_empty()
+                && !w.variables.iter().any(|u| u.atom == start)
+                && !v.endpoints.contains(&start)
+                && !v.endpoints.iter().any(|&x| depends(w, x))
+        };
         let context = Context {
             options: &ExpandOptions::default(),
             groups: &groups,
             logic: &self.ext.r_logic,
-            query: true,
+            query: Some(&defer),
         };
         let n = self.pattern.atoms.len();
         let expanded = context.expand(start)?;
@@ -537,13 +560,20 @@ impl Table {
         let mut bonds = Vec::new();
         let mut bond_number = HashMap::new();
         let mut links = Links::default();
+        let mut aliases = Vec::new();
         for v in &w.variables {
-            // 展開で残るのは、共有結合でない結合の先にあるものだけ
             let around = w.around(v.atom);
+            let ends = v.endpoints.iter().map(|x| number[x]).collect();
+            if let [b] = around[..] {
+                if w.bond(b).covalent() {
+                    aliases.push((number[&v.atom], ends));
+                    continue;
+                }
+            }
+            // ほかに展開で残るのは、共有結合でない結合の先にあるものだけ
             if around.is_empty() || around.iter().any(|&b| w.bond(b).covalent()) {
                 return Err(unsupported("m: on an atom without exactly one bond"));
             }
-            let ends = v.endpoints.iter().map(|x| number[x]).collect();
             links.centers.push((number[&v.atom], ends));
         }
         for (i, b) in w.live_bonds() {
@@ -610,6 +640,7 @@ impl Table {
             hydrogen_slot,
             lone_pair_slot,
             doubles: doubles.collect(),
+            aliases,
             ..Default::default()
         };
         let capped: Vec<usize> = w

@@ -98,6 +98,8 @@ pub struct SmartsPattern {
     pub(crate) lone_pair_slot: Vec<usize>,
     /// `/` `\` で書かれた二重結合の立体
     pub(crate) doubles: Vec<QueryDouble>,
+    /// 仮想原子 → 候補の原子。候補のどれかと同じ原子に一致し、自分の式は見ない
+    pub(crate) aliases: Vec<(usize, Vec<usize>)>,
     /// 式に `@` を含む原子 (再帰 SMARTS の中を除く)
     pub(crate) chiral: Vec<usize>,
 }
@@ -1079,6 +1081,36 @@ fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
     }
 }
 
+/// 原子ごとの、属する断片の順位 (小さいほど先に探す): 仮想原子を含まないもの、原子の多いもの。
+fn fragment_ranks(pat: &SmartsPattern) -> Vec<(bool, std::cmp::Reverse<usize>)> {
+    let n = pat.atoms.len();
+    let mut rank = vec![Default::default(); n];
+    let mut seen = vec![false; n];
+    for start in 0..n {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut fragment = vec![start];
+        let mut next = 0;
+        while let Some(&i) = fragment.get(next) {
+            next += 1;
+            for &(j, _) in &pat.adj[i] {
+                if !std::mem::replace(&mut seen[j], true) {
+                    fragment.push(j);
+                }
+            }
+        }
+        let floating = fragment
+            .iter()
+            .any(|i| pat.aliases.iter().any(|a| a.0 == *i));
+        for &i in &fragment {
+            rank[i] = (floating, std::cmp::Reverse(fragment.len()));
+        }
+    }
+    rank
+}
+
 /// VF2 バックトラッキングの共通部。root が Some なら
 /// クエリ原子 0 をその原子に固定する (再帰 SMARTS 用)。
 fn backtrack_all(
@@ -1090,17 +1122,32 @@ fn backtrack_all(
 ) {
     let view = env.view;
     let nq = pat.atoms.len();
-    // 探索順: 既出隣接優先
+    // 探索順: 既出隣接優先。仮想原子は候補がすべて決まってから
+    let alias = |i: usize| pat.aliases.iter().find(|a| a.0 == i).map(|a| &a.1);
     let mut order = Vec::with_capacity(nq);
     let mut placed = vec![false; nq];
-    order.push(0);
-    placed[0] = true;
+    // 仮想原子があれば、それを含まない大きい断片から始める。置換基のほうから始めると、
+    // 骨格のどこに付くかを確かめるのが最後になり、組み合わせが膨らむ
+    let rank = if pat.aliases.is_empty() {
+        Vec::new()
+    } else {
+        fragment_ranks(pat)
+    };
+    let rank = |i: usize| rank.get(i).copied().unwrap_or_default();
+    let first = (0..nq)
+        .filter(|&i| alias(i).is_none())
+        .min_by_key(|&i| rank(i));
+    let first = first.unwrap_or(0);
+    order.push(first);
+    placed[first] = true;
     while order.len() < nq {
+        let ready =
+            |&i: &usize| !placed[i] && alias(i).is_none_or(|ends| ends.iter().all(|&e| placed[e]));
         let next = (0..nq)
-            .filter(|&i| !placed[i])
-            .find(|&i| pat.adj[i].iter().any(|&(j, _)| placed[j]))
-            .or_else(|| (0..nq).find(|&i| !placed[i]))
-            .expect("unplaced exists");
+            .filter(ready)
+            .find(|&i| alias(i).is_some() || pat.adj[i].iter().any(|&(j, _)| placed[j]))
+            .or_else(|| (0..nq).filter(ready).min_by_key(|&i| rank(i)))
+            .expect("aliases do not refer to aliases");
         placed[next] = true;
         order.push(next);
     }
@@ -1136,7 +1183,16 @@ fn backtrack_all(
             return first_only;
         }
         let qi = order[depth];
-        let candidates: Vec<usize> = if qi == 0 {
+        let alias = pat.aliases.iter().find(|a| a.0 == qi).map(|a| &a.1);
+        let candidates: Vec<usize> = if let Some(ends) = alias {
+            // クエリですでに結合している候補には、もう 1 本は付けられない
+            let bonded = |e: usize| {
+                let mut around = pat.adj[qi].iter();
+                around.any(|&(s, _)| pat.adj[s].iter().any(|&(x, _)| x == e))
+            };
+            let free = ends.iter().filter(|&&e| !bonded(e));
+            free.map(|&e| mapping[e]).collect()
+        } else if depth == 0 {
             match root {
                 Some(r) => vec![r],
                 None => (0..view.n).collect(),
@@ -1152,10 +1208,11 @@ fn backtrack_all(
             }
         };
         'cand: for ti in candidates {
-            if used[ti]
-                || env.allowed.is_some_and(|f| !f(qi, ti))
-                || evaluate(&pat.atoms[qi], env, ti, None) == Some(false)
-                || !group_matches(view, pat, mapping, qi, ti)
+            if alias.is_none()
+                && (used[ti]
+                    || env.allowed.is_some_and(|f| !f(qi, ti))
+                    || evaluate(&pat.atoms[qi], env, ti, None) == Some(false)
+                    || !group_matches(view, pat, mapping, qi, ti))
             {
                 continue;
             }
@@ -1186,7 +1243,7 @@ fn backtrack_all(
                 results,
             );
             mapping[qi] = usize::MAX;
-            used[ti] = false;
+            used[ti] = alias.is_some(); // 仮想原子の相手は候補が使っている
             if stop {
                 return true;
             }

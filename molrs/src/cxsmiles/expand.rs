@@ -77,7 +77,7 @@ impl CxSmiles {
                 .map(import)
                 .collect::<Res<Vec<_>>>()?,
             logic: &self.ext.r_logic,
-            query: false,
+            query: None,
         };
         let expanded = ctx.expand(Work::import(self)?)?;
         expanded.iter().map(Work::export).collect()
@@ -94,8 +94,8 @@ pub(super) struct Context<'a> {
     pub options: &'a ExpandOptions,
     pub groups: &'a [Group],
     pub logic: &'a [RLogic],
-    /// 分子ではなくクエリを展開しているか
-    pub query: bool,
+    /// クエリを展開しているなら、照合のほうで扱えるので展開しなくてよい `m:` を選ぶ関数
+    pub query: Option<&'a dyn Fn(&Work, &Variable) -> bool>,
 }
 
 #[derive(Clone)]
@@ -153,7 +153,7 @@ pub(super) struct Work {
     pub centers: BTreeMap<usize, ([Option<usize>; 4], bool)>,
     pub doubles: Vec<Double>,
     pub units: Vec<Unit>,
-    links: Vec<LinkNode>,
+    pub links: Vec<LinkNode>,
     pub variables: Vec<Variable>,
     stereo_groups: Vec<StereoGroup>,
     /// 中心 → 配位子の結合の順
@@ -616,6 +616,9 @@ impl Work {
     fn place_variable(&self, i: usize, ctx: &Context) -> Res<Vec<Work>> {
         let mut base = self.clone();
         base.variables[i].kept = true;
+        if ctx.query.is_some_and(|f| f(self, &self.variables[i])) {
+            return Ok(vec![base]);
+        }
         let v = self.variables[i].atom;
         let around = self.around(v);
         let &[b] = &around[..] else {
@@ -902,7 +905,7 @@ impl Work {
         let allowed = |n: usize| match logic {
             None => Ok(n == sites.len()),
             // 残りを H とする指定がなければ、全部埋められるときは全部埋める
-            Some(l) if !ctx.query && !l.rest_h && in_range(&l.range, sites.len())? => {
+            Some(l) if ctx.query.is_none() && !l.rest_h && in_range(&l.range, sites.len())? => {
                 Ok(n == sites.len())
             }
             Some(l) => in_range(&l.range, n),
