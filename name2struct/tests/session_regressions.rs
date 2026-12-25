@@ -2075,3 +2075,10 @@ fn multiplied_cation_suffixes_and_ring_oxides() {
     same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
     same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }
+
+#[test]
+fn two_bracketed_groups_before_amino_are_one_substituent() {
+    same("4-[2-hydroxyethyl](methyl)aminobenzaldehyde", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Benzaldehyde, 4-[2-hydroxyethyl](methyl)amino-", "O=Cc1ccc(N(C)CCO)cc1");
+    same("Pyrrolidine-2,5-dione, 1-(4-trifluoromethoxyphenyl)-3-[2-(3,4-dimethoxyphenyl)ethyl](methyl)amino-", "CN(CCc1ccc(OC)c(OC)c1)C1CC(=O)N(c2ccc(OC(F)(F)F)cc2)C1=O");
+}

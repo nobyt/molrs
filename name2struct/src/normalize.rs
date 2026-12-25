@@ -185,6 +185,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = mojibake_prime(n);
     n = cas_hyphen_comma_space(n);
+    n = amino_two_groups(n);
     n = picene_double_6a(n);
     n = cardiolipin(n);
     n = polyene_enoxy(n);
@@ -924,6 +925,43 @@ fn cas_hyphen_comma_space(n: Normalized) -> Normalized {
         if t.ends_with(tail) {
             hits.push((t.len(), t.len(), "-".to_string()));
         }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `4-[2-hydroxyethyl](methyl)amino`, `3-(2-phenylethyl)(methyl)amino`: 括弧の基 2 つと amino は 1 つの置換基
+/// (`4-{[2-hydroxyethyl](methyl)amino}`)。括弧を足して、基が別々の置換基として読まれないようにする
+fn amino_two_groups(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b' ' | b',');
+        if !(lead && matches!(c, b'(' | b'[')) {
+            i += 1;
+            continue;
+        }
+        let Some(q1) = matching_close(&t[i..]).map(|q| q + i) else { break };
+        let x = &t[i + 1..q1];
+        if !x.ends_with("yl") || !matches!(b.get(q1 + 1), Some(b'(' | b'[')) {
+            i += 1;
+            continue;
+        }
+        let Some(q2) = matching_close(&t[q1 + 1..]).map(|q| q + q1 + 1) else { break };
+        let y = &t[q1 + 2..q2];
+        if !y.ends_with("yl") || !t[q2 + 1..].starts_with("amino") {
+            i += 1;
+            continue;
+        }
+        let end = q2 + 1 + "amino".len();
+        hits.push((i, i, "{".to_string()));
+        hits.push((end, end, "}".to_string()));
+        i = end;
     }
     if hits.is_empty() {
         return n;
