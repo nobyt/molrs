@@ -15,8 +15,8 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 
 /// ratchet: 段階ごとに引き上げる。
-const MIN_OK: usize = 6802;
-const MAX_WRONG: usize = 110;
+const MIN_OK: usize = 6822;
+const MAX_WRONG: usize = 90;
 
 #[test]
 fn opsin_gate() {

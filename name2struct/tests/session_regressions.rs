@@ -1794,3 +1794,16 @@ fn nitrile_oxides_and_nested_prefix_after_element_locant() {
     same("3-(5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino)propanoic acid", "COc1ccc(Cl)cc1N(CCC(=O)O)C(=O)OCc1ccccc1");
     same("N,N-dimethylmethoxyacetamide", "COCC(=O)N(C)C");
 }
+
+#[test]
+fn hydrogen_left_after_added_hydrogen_goes_to_lowest_locant() {
+    // `2(1H)-one` だけでは二重結合を置けない: 残りの水素は最小のロカント (N3)。OPSIN と同じ
+    same("imidazo[4,5-d]pyridazin-2(1H)-one", "O=C1Nc2cnncc2N1");
+    same("pyrrolo[3,4-b]pyridin-7(1H)-one", "N1C2=C(C=CC1)C=NC2=O");
+}
+
+#[test]
+fn crowded_brackets_are_widened_alone() {
+    // 括弧の中の候補の上限で正しい読みが捨てられる深い入れ子: 括弧の中だけを広げて読み直す
+    same("2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]acetic acid", "OC(=O)CNC(=O)NCc1cccc(CSc2ncn[nH]2)c1");
+}

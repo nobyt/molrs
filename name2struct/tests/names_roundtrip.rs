@@ -13,8 +13,10 @@ use flate2::read::GzDecoder;
 /// ratchet: 段階ごとに引き上げる。
 /// wrong の多くはコーパス側の名前の誤り (OPSIN とは一致する)。例: コーパスは [Na+] を
 /// "sodium" と呼ぶが、単独の "sodium" は単体 (中性原子) と読むのが正しい。
-const MIN_OK: usize = 6868;
-const MAX_WRONG: usize = 554;
+/// 6868 -> 6852: 付加水素の残りの水素を最小のロカントに補うようにした (`pyrazolo[4,5-d]pyridazin-4(1H)-one` など
+/// 16 件はコーパスの構造の水素の位置が名前と合わず、OPSIN は新しい読みと一致する。OPSIN ゲートは 6802 -> 6822)
+const MIN_OK: usize = 6852;
+const MAX_WRONG: usize = 570;
 
 #[test]
 fn names_roundtrip() {
