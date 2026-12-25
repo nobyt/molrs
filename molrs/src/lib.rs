@@ -11,6 +11,7 @@
 
 mod aromaticity;
 pub mod canon;
+mod charge_counts;
 pub mod conformer;
 pub mod depict;
 #[cfg(feature = "editing")]
@@ -19,11 +20,14 @@ pub mod elements;
 pub mod geometry;
 pub mod graph;
 pub mod inchi;
+pub mod perceive;
 pub mod rings;
+pub mod roundtrip;
 pub mod smarts;
 pub mod smiles;
-mod stereo;
+pub mod stereo;
 pub mod substructure;
+pub mod xyz;
 
 /// molrs 全体のエラー型。
 #[derive(Debug, Clone, PartialEq, Eq)]

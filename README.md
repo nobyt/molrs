@@ -23,8 +23,31 @@ cargo run --release -p struct2name -- 'CC(C)O'   # propan-2-ol
 cargo run --release -p struct2name -- - < smiles.txt   # 1 行に 1 つ
 ```
 
+## XYZ からの結合予測
+
+`molrs::xyz` で XYZ を読み書きし、`molrs::perceive` で座標だけから結合・結合次数・
+形式電荷・立体を予測して SMILES に戻す。`molrs::roundtrip` は
+SMILES → 3D → XYZ → 予測 → 元の分子との照合を 1 回で行う。
+
+```bash
+cargo run --release -p molrs --example xyz_roundtrip -- --xyz 'C[C@H](N)C(=O)[O-]'
+zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example xyz_roundtrip
+```
+
+- XYZ のコメント行には全電荷 `charge=N` を書く (`--no-charge` で隠せる)。
+- 同位体は XYZ に無いので照合しない。元の SMILES が指定していない立体も問わない。
+- 等価な極限構造 (イミダゾリウムのどちらの N に `+` を書くか等) は `Resonance` として
+  `Exact` と分けて数える。
+- 結合長の基準はこのクレートの UFF 配座に合わせてある。実測や量子化学計算の座標での
+  一致率は測っていない。
+
+大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
+
+## テスト
+
 ```bash
 cargo test                             # 全ゲート (rdkit_compat 7453 分子 全数一致 ほか)
 cargo test --release --test conformer_gate  # 3D 性質ゲート (release のみ)
+cargo test --release --test xyz_roundtrip_gate  # XYZ 往復ゲート (全件は release のみ)
 cargo clippy --all-targets -- -D warnings
 ```

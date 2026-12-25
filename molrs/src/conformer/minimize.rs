@@ -5,7 +5,7 @@
 //! - キラル体積項: 4 近傍の符号付き体積を目標範囲に (C6 が拘束を供給)
 //! - 平面項: sp2 まわり 4 点の符号付き体積 → 0 (C6 が供給)
 //!
-//! 最小化は Polak–Ribière 共役勾配 + Armijo バックトラッキング直線探索。
+//! 最小化は L-BFGS + Armijo バックトラッキング直線探索。
 //! 解析勾配を使う。
 
 use crate::conformer::bounds::BoundsMatrix;
@@ -97,83 +97,224 @@ pub(crate) fn default_iterations(n_atoms: usize) -> usize {
     (200 * n_atoms).max(1000)
 }
 
-/// Polak–Ribière 共役勾配 + Armijo バックトラッキング。
-/// 収束後 (または反復上限で) の最終エネルギーを返す。
+/// L-BFGS による誤差最小化。最終エネルギーを返す。
 pub(crate) fn minimize(field: &ErrorField<'_>, coords: &mut [Vec3], max_iter: usize) -> f64 {
     minimize_with(&|c: &[Vec3]| field.energy_and_grad(c), coords, max_iter)
 }
 
-/// 任意のエネルギー関数に対する共役勾配最小化 (UFF (C7) と共用)。
+/// 任意のエネルギー関数に対する最小化 (UFF (C7) と共用)。
 pub(crate) fn minimize_with<F>(f: &F, coords: &mut [Vec3], max_iter: usize) -> f64
 where
     F: Fn(&[Vec3]) -> (f64, Vec<Vec3>),
 {
-    let n = coords.len();
+    let mut x: Vec<f64> = coords.iter().flat_map(|c| [c.x, c.y, c.z]).collect();
+    let mut pts = coords.to_vec();
+    let e = lbfgs(
+        &mut |x: &[f64], g: &mut [f64]| {
+            for (p, c) in pts.iter_mut().zip(x.chunks_exact(3)) {
+                *p = Vec3::new(c[0], c[1], c[2]);
+            }
+            let (e, grad) = f(&pts);
+            for (o, v) in g.chunks_exact_mut(3).zip(&grad) {
+                o[0] = v.x;
+                o[1] = v.y;
+                o[2] = v.z;
+            }
+            e
+        },
+        &mut x,
+        max_iter,
+        1e-6,
+        3,
+    );
+    for (p, c) in coords.iter_mut().zip(x.chunks_exact(3)) {
+        *p = Vec3::new(c[0], c[1], c[2]);
+    }
+    e
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// L-BFGS (記憶 8) + Armijo バックトラッキング。1 反復の原子変位は 0.5 Å まで。
+/// 勾配が十分小さいか、1 反復の相対的な下がり方が 5 回続けて `tol` 未満なら止まる。
+/// `x` は `dim` 成分ずつの原子座標。最終エネルギーを返す。
+pub(crate) fn lbfgs(
+    f: &mut dyn FnMut(&[f64], &mut [f64]) -> f64,
+    x: &mut [f64],
+    max_iter: usize,
+    tol: f64,
+    dim: usize,
+) -> f64 {
+    const MEMORY: usize = 8;
+    const MAX_STEP: f64 = 0.5;
+    let n = x.len();
     if n == 0 {
         return 0.0;
     }
-    let (mut e, mut g) = f(coords);
-    let mut dir: Vec<Vec3> = g.iter().map(|&v| -v).collect();
-    let mut g_norm_sq: f64 = g.iter().map(|v| v.norm_sq()).sum();
-
-    for iter in 0..max_iter {
-        if g_norm_sq < 1e-8 {
+    let mut g = vec![0.0; n];
+    let mut e = f(x, &mut g);
+    let mut trial = vec![0.0; n];
+    let mut g_new = vec![0.0; n];
+    let mut hist: std::collections::VecDeque<(Vec<f64>, Vec<f64>, f64)> = Default::default();
+    let mut stalled = 0;
+    for _ in 0..max_iter {
+        if dot(&g, &g) < 1e-8 {
             break;
         }
-        // 直線探索 (Armijo)
-        let slope: f64 = g.iter().zip(&dir).map(|(gv, dv)| gv.dot(*dv)).sum();
-        if slope >= 0.0 {
-            // 降下方向でなくなったら最急降下にリセット
-            for (d, gv) in dir.iter_mut().zip(&g) {
-                *d = -*gv;
-            }
-            continue;
+        // 二重ループ再帰で探索方向 d = −H g
+        let mut d: Vec<f64> = g.iter().map(|v| -v).collect();
+        let mut alphas = Vec::with_capacity(hist.len());
+        for (s, y, rho) in hist.iter().rev() {
+            let a = rho * dot(s, &d);
+            d.iter_mut().zip(y).for_each(|(d, y)| *d -= a * y);
+            alphas.push(a);
         }
-        let mut alpha = 1.0;
-        let mut trial: Vec<Vec3> = coords.to_vec();
-        let mut e_new = e;
-        let mut accepted = false;
-        for _ in 0..40 {
-            for i in 0..n {
-                trial[i] = coords[i] + dir[i] * alpha;
+        if let Some((_, y, rho)) = hist.back() {
+            let gamma = 1.0 / (rho * dot(y, y));
+            d.iter_mut().for_each(|v| *v *= gamma);
+        }
+        for ((s, y, rho), a) in hist.iter().zip(alphas.iter().rev()) {
+            let b = rho * dot(y, &d);
+            d.iter_mut().zip(s).for_each(|(d, s)| *d += (a - b) * s);
+        }
+        let mut slope = dot(&g, &d);
+        if slope >= 0.0 {
+            hist.clear();
+            d.iter_mut().zip(&g).for_each(|(d, g)| *d = -g);
+            slope = -dot(&g, &g);
+        }
+        let longest = d
+            .chunks_exact(dim)
+            .map(|c| dot(c, c))
+            .fold(0.0f64, f64::max)
+            .sqrt();
+        let mut alpha = (MAX_STEP / longest.max(1e-300)).min(1.0);
+        if hist.is_empty() {
+            alpha = alpha.min(0.1 / longest.max(1e-300));
+        }
+        let mut accepted = None;
+        for _ in 0..30 {
+            for ((t, x), d) in trial.iter_mut().zip(x.iter()).zip(&d) {
+                *t = x + alpha * d;
             }
-            let (et, _) = f(&trial);
+            let et = f(&trial, &mut g_new);
             if et <= e + 1e-4 * alpha * slope {
-                e_new = et;
-                accepted = true;
+                accepted = Some(et);
                 break;
             }
-            alpha *= 0.5;
+            alpha *= 0.4;
         }
-        if !accepted {
-            break; // これ以上下がらない
-        }
-        coords.copy_from_slice(&trial);
-
-        let (e2, g_new) = f(coords);
-        debug_assert!(e2 <= e + 1e-9, "energy must not increase");
-        e = e_new.min(e2);
-
-        // Polak–Ribière β
-        let g_new_norm_sq: f64 = g_new.iter().map(|v| v.norm_sq()).sum();
-        let mut num = 0.0;
-        for (gn, go) in g_new.iter().zip(&g) {
-            num += gn.dot(*gn - *go);
-        }
-        let beta = (num / g_norm_sq.max(1e-12)).max(0.0);
-        for i in 0..n {
-            dir[i] = -g_new[i] + dir[i] * beta;
-        }
-        // 周期的リスタート
-        if (iter + 1) % (3 * n) == 0 {
-            for (d, gv) in dir.iter_mut().zip(&g_new) {
-                *d = -*gv;
+        let Some(et) = accepted else {
+            if hist.is_empty() {
+                break; // 最急降下でも下がらない
             }
+            hist.clear();
+            continue;
+        };
+        let s: Vec<f64> = trial.iter().zip(x.iter()).map(|(a, b)| a - b).collect();
+        let y: Vec<f64> = g_new.iter().zip(&g).map(|(a, b)| a - b).collect();
+        let sy = dot(&s, &y);
+        if sy > 1e-12 {
+            if hist.len() == MEMORY {
+                hist.pop_front();
+            }
+            hist.push_back((s, y, 1.0 / sy));
         }
-        g = g_new;
-        g_norm_sq = g_new_norm_sq;
+        x.copy_from_slice(&trial);
+        std::mem::swap(&mut g, &mut g_new);
+        let gain = e - et;
+        e = et;
+        stalled = if gain < tol * e.abs().max(1e-3) {
+            stalled + 1
+        } else {
+            0
+        };
+        if stalled >= 5 {
+            break;
+        }
     }
     e
+}
+
+/// 4 次元の距離幾何の誤差場。余分な 1 次元があると、3 次元では越えられない
+/// 立体中心や環の裏返りを通り抜けられる (RDKit と同じ手法)。
+/// `w4` で 4 番目の座標を 0 へ引き戻し、`wv` で体積項の重みを変える。
+pub(crate) fn minimize_4d(
+    field: &ErrorField<'_>,
+    x: &mut [f64],
+    w4: f64,
+    wv: f64,
+    max_iter: usize,
+) -> f64 {
+    let n = field.bounds.n;
+    // i<j の (下限, 上限, 下限², 上限²) を並べておく
+    let mut lim = Vec::with_capacity(n * n / 2);
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let (lo, up) = (field.bounds.lower(i, j), field.bounds.upper(i, j));
+            lim.push([lo, up, lo * lo, up * up]);
+        }
+    }
+    lbfgs(
+        &mut |x: &[f64], g: &mut [f64]| {
+            g.fill(0.0);
+            let mut e = 0.0;
+            let mut k = 0;
+            for i in 0..n {
+                let xi = [x[4 * i], x[4 * i + 1], x[4 * i + 2], x[4 * i + 3]];
+                let mut gi = [0.0; 4];
+                for (xj, gj) in x[4 * (i + 1)..]
+                    .chunks_exact(4)
+                    .zip(g[4 * (i + 1)..].chunks_exact_mut(4))
+                {
+                    let [lo, up, lo2, up2] = lim[k];
+                    k += 1;
+                    let df = [xi[0] - xj[0], xi[1] - xj[1], xi[2] - xj[2], xi[3] - xj[3]];
+                    let d2 = df[0] * df[0] + df[1] * df[1] + df[2] * df[2] + df[3] * df[3];
+                    if d2 >= lo2 && d2 <= up2 {
+                        continue;
+                    }
+                    let d = d2.sqrt().max(1e-8);
+                    let viol = if d > up { d - up } else { d - lo };
+                    e += viol * viol;
+                    let c = 2.0 * viol / d;
+                    for t in 0..4 {
+                        gi[t] += c * df[t];
+                        gj[t] -= c * df[t];
+                    }
+                }
+                e += w4 * xi[3] * xi[3];
+                gi[3] += 2.0 * w4 * xi[3];
+                for t in 0..4 {
+                    g[4 * i + t] += gi[t];
+                }
+            }
+            for vc in &field.volumes {
+                let p = vc
+                    .atoms
+                    .map(|a| Vec3::new(x[4 * a], x[4 * a + 1], x[4 * a + 2]));
+                let (v, gs) = signed_volume_of(&p, &[0, 1, 2, 3]);
+                let viol = v - v.clamp(vc.lower, vc.upper);
+                if viol == 0.0 {
+                    continue;
+                }
+                let w = vc.weight * wv;
+                e += w * viol * viol;
+                for (&a, gv) in vc.atoms.iter().zip(&gs) {
+                    g[4 * a] += 2.0 * w * viol * gv.x;
+                    g[4 * a + 1] += 2.0 * w * viol * gv.y;
+                    g[4 * a + 2] += 2.0 * w * viol * gv.z;
+                }
+            }
+            e
+        },
+        x,
+        max_iter,
+        1e-3,
+        4,
+    )
 }
 
 #[cfg(test)]

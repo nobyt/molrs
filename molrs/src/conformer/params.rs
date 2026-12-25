@@ -6,6 +6,7 @@
 //! - 理想結合角: 混成から (sp3 109.47° / sp2 120° / sp 180°)
 //! - vdW 半径 (Bondi): 非結合下界に使う
 
+use crate::elements::{atomic_number, covalent_radius};
 use crate::graph::MoleculeGraph;
 
 /// 混成状態。
@@ -177,7 +178,10 @@ fn covalent_radii(symbol: &str) -> [f64; 3] {
         "Hg" => [1.32, 1.42, 1.42],
         "Pb" => [1.44, 1.35, 1.37],
         "Bi" => [1.51, 1.41, 1.35],
-        _ => [1.4, 1.3, 1.3], // 未知元素の保守的なデフォルト
+        _ => {
+            let r = covalent_radius(atomic_number(symbol).unwrap_or(0));
+            [r, r - 0.1, r - 0.1]
+        }
     }
 }
 
