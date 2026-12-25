@@ -4628,7 +4628,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let mut cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
             // `benzene-1,4-(18O2)dicarboxylic acid`: 同じ接尾語が複数あれば、どの基にも同じ数ずつ
             let m = (sx.mult as usize).max(1);
-            if m > 1 && *count as usize % m == 0 && cands.len() % m == 0 {
+            if m > 1 && (*count as usize).is_multiple_of(m) && cands.len().is_multiple_of(m) {
                 let (each, take) = (cands.len() / m, *count as usize / m);
                 if take <= each && each > 0 {
                     cands = cands.chunks(each).flat_map(|c| c[..take].to_vec()).collect();
