@@ -1807,3 +1807,27 @@ fn crowded_brackets_are_widened_alone() {
     // 括弧の中の候補の上限で正しい読みが捨てられる深い入れ子: 括弧の中だけを広げて読み直す
     same("2-[[3-(1H-1,2,4-triazol-5-ylsulfanylmethyl)phenyl]methylcarbamoylamino]acetic acid", "OC(=O)CNC(=O)NCc1cccc(CSc2ncn[nH]2)c1");
 }
+
+#[test]
+fn amido_prefixes_with_n_and_acyl_locants() {
+    // PubChem: N はアミドの N、数字はアシルの位置
+    same("2-(N-methylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1cccs1");
+    same("2-(N,3-dimethylthiophene-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1sccc1C");
+    same("2-(N,4-dimethylhexanamido)acetic acid", "OC(=O)CN(C)C(=O)CCC(C)CC");
+    same("4-(N-ethyl-1H-indole-3-carboxamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC)C(=O)c1c[nH]c2ccccc12");
+}
+
+#[test]
+fn hyphenated_complex_multiplier_on_simple_group() {
+    // PubChem (Lexichem) `tris-phenyl`, `pentakis-phenyl`: ロカントが倍数と揃っていれば単純な基にも付く
+    same("N,N,4-tris-phenylaniline", "c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccccc1");
+    same("2,3,4,5,6-pentakis-phenylphenol", "Oc1c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c1-c1ccccc1");
+}
+
+#[test]
+fn multiplied_ring_assemblies_with_cas_primes() {
+    // CAS: 2 つ目の写しの位置は ' を (写しの ' の数 + 1) 足して書く (biphenyl の 4' は 4''')
+    same("4',4'''-oxybis([1,1'-biphenyl]-4-amine)", "Nc1ccc(cc1)-c1ccc(Oc2ccc(cc2)-c2ccc(N)cc2)cc1");
+    same("4',4'''-(phenylazanediyl)bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))",
+        "OC(=O)c1cc(cc(c1)C(O)=O)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1cc(cc(c1)C(O)=O)C(O)=O");
+}

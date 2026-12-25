@@ -3583,15 +3583,44 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         if mono_hit {
             pos.extend(maps.iter().map(|m| m[mono[0]]));
         }
+        // 見つからないロカントの誤りは、下の読み替えを試してから返す
+        let mut missing: Option<BuildError> = None;
         for (k, l) in unit_locants.iter().enumerate().filter(|_| !mono_hit) {
             match atom_at(&u, l) {
                 Ok(a) if unprimed && k > 0 && maps[0].get(a).is_some_and(|&a0| atom_at(&f, l).ok() == Some(a0)) => pos.push(maps[k][a]),
-                _ => pos.push(atom_at(&f, l)?),
+                _ => match atom_at(&f, l) {
+                    Ok(a) => pos.push(a),
+                    Err(e) => {
+                        missing.get_or_insert(e);
+                        pos.push(usize::MAX);
+                    }
+                },
             }
         }
         // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')
         // に読むと 1 つ目の写しに両方付いて 2 つ目が離れる。写しごとに 1 つなら k 番目は k 番目の写しの (プライムを除いた) 位置
         let covered = |pos: &[usize]| maps.iter().all(|m| pos.iter().any(|p| m.contains(p)));
+        // `4',4'''-oxybis([1,1'-biphenyl]-4-amine)` (CAS): 2 つ目の写しは、写しの番号の ' の数 + 1 だけ ' を足して書く
+        // (biphenyl の 4' は 4''')
+        if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
+            let step = u.atoms.iter().map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
+            let alt: Option<Vec<usize>> = unit_locants
+                .iter()
+                .enumerate()
+                .map(|(k, l)| {
+                    let n = l.text.chars().rev().take_while(|&c| c == '\'').count();
+                    let strip = k * step;
+                    if step < 2 || n < strip {
+                        return None;
+                    }
+                    let base = Locant { text: l.text[..l.text.len() - strip].to_string(), ..l.clone() };
+                    atom_at(&u, &base).ok().map(|a| maps[k][a])
+                })
+                .collect();
+            if let Some(alt) = alt.filter(|a| covered(a)) {
+                pos = alt;
+            }
+        }
         if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
             let alt: Option<Vec<usize>> = unit_locants
                 .iter()
@@ -3604,6 +3633,9 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
             if let Some(alt) = alt {
                 pos = alt;
             }
+        }
+        if let Some(e) = missing.filter(|_| pos.contains(&usize::MAX)) {
+            return Err(e);
         }
     }
     let off = f.absorb(&lk);
@@ -4002,12 +4034,61 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
 /// [数字のロカントの接頭語, 元素のロカントの接頭語, 続けて書いた担い手] → [元素, 数字, 担い手] (span は並べ替えに合わせる)。
 fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
     let ps = &s.prefixes;
-    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_uppercase()));
-    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit()));
+    let is_elem = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_uppercase());
+    let is_num = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_digit());
+    let elem = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_elem);
+    let numeric = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(is_num);
+    let acyl_carrier = |p: &PrefixAst| {
+        is_carrier(p)
+            && matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
+                || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl") || n.ends_with("carbonyl"))))
+    };
+    // `N,4,4-trimethylhexanamido`, `N,3-dimethylthiophene-2-carboxamido` (PubChem): 元素と数字のロカントを
+    // 一つに書いた接頭語は、数字の分 (アシルに入れ子) と元素の分 (外) に分ける
+    for i in 0..ps.len().saturating_sub(1) {
+        let p = &ps[i];
+        let (ne, nn) = (p.locants.iter().filter(|l| is_elem(l)).count(), p.locants.iter().filter(|l| is_num(l)).count());
+        if ne == 0 || nn == 0 || ne + nn != p.locants.len() || p.mult as usize != p.locants.len() || !matches!(p.body, PrefixBody::Subst(_)) {
+            continue;
+        }
+        if !acyl_carrier(&ps[i + 1]) || p.span.end != ps[i + 1].span.start || p.span.end - p.span.start < 2 {
+            continue;
+        }
+        let form = |n: usize| if n == 1 { MultForm::None } else { p.mult_form };
+        let mid = p.span.start + 1;
+        let mut num = p.clone();
+        num.locants = p.locants.iter().filter(|l| is_num(l)).cloned().collect();
+        num.mult = nn as u32;
+        num.mult_form = form(nn);
+        let mut el = p.clone();
+        el.locants = p.locants.iter().filter(|l| is_elem(l)).cloned().collect();
+        el.mult = ne as u32;
+        el.mult_form = form(ne);
+        // 元素の分は、アシルに続けて書いた数字のロカントの接頭語の連なりの前へ (`6-(...)-N,4,4-trimethylhexanamido`)
+        let mut j = i;
+        while j > 0 && numeric(&ps[j - 1]) && matches!(ps[j - 1].body, PrefixBody::Subst(_)) && ps[j - 1].span.end + 1 >= ps[j].span.start {
+            j -= 1;
+        }
+        let floor = if j > 0 { ps[j - 1].span.end + 2 } else { 0 };
+        let mut s2 = s.clone();
+        if j == i {
+            el.span = p.span.start..mid;
+            num.span = mid..p.span.end;
+            s2.prefixes.splice(i..=i, [el, num]);
+        } else {
+            // 前後の接頭語とつながらない位置に置く
+            if ps[j].span.start < floor + 3 {
+                continue;
+            }
+            let at = ps[j].span.start - 3;
+            el.span = at..at + 1;
+            s2.prefixes[i] = num;
+            s2.prefixes.insert(j, el);
+        }
+        return Some(s2);
+    }
     for i in 1..ps.len().saturating_sub(1) {
-        let acyl = matches!(&ps[i + 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Acid(_, AcidForm::Acyl))
-            || x.suffixes.last().is_some_and(|sx| sx.def.names.iter().any(|n| n.ends_with("oyl"))));
-        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl && is_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
             continue;
         }
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
