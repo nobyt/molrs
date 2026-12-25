@@ -187,6 +187,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_hyphen_comma_space(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
+    n = cas_listed_ring_prefixes(n);
     n = cas_onium_carboxy_ester(n);
     n = cas_onium_bis(n);
     n = biphenylylene(n);
@@ -1249,6 +1250,67 @@ fn cas_onium_carboxy_ester(n: Normalized) -> Normalized {
     }
     let pieces = [Piece::Src(0..at), Piece::Lit(&rep, at), Piece::Src(at + wl..k)];
     assemble(&n, &pieces)
+}
+
+/// CAS の古い書き方 `((3-hydroxy-4-ethyl)phenyl)`, `(5-hydroxy-2-methyl)benzyl`: 環の置換基の並びを括弧に入れたもの
+/// → `3-hydroxy-4-ethylphenyl`。最後の置換基がその前の鎖の位置で読めないもの
+/// (`2-methyl`, `4-ethyl`, `hydroxy`) のときだけ (`(2-hydroxy-2-propyl)phenyl` は 2-hydroxypropan-2-yl)。
+fn cas_listed_ring_prefixes(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["phenyl", "benzyl", "phenoxy", "naphthyl", "benzoyl", "anilino", "phenethyl", "pyridyl", "phenylthio"];
+    const NONCHAIN: &[&str] = &["hydroxy", "chloro", "bromo", "fluoro", "iodo", "nitro", "amino", "methoxy", "ethoxy", "cyano", "carboxy", "mercapto", "tert-butyl", "trifluoromethyl", "cyclopentyl", "cyclohexyl", "phenyl", "acetyl", "benzyloxy", "dimethylamino"];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let cas_inverted = t.find(", ").is_some_and(|k| t[..k].starts_with(|c: char| c.is_ascii_uppercase()) && !t[..k].contains([' ', '(', '-']));
+    let mut hits = Vec::new();
+    for (i, &c) in b.iter().enumerate() {
+        if c != b'(' || !b.get(i + 1).is_some_and(|d| d.is_ascii_digit()) {
+            continue;
+        }
+        let Some(rel) = t[i + 1..].find(')') else { continue };
+        let close = i + 1 + rel;
+        let inner = &t[i + 1..close];
+        if inner.contains(['(', '[', ' ']) || !STEMS.iter().any(|s| t[close + 1..].starts_with(s)) {
+            continue;
+        }
+        // 前は `(`、語頭、空白 (`4-(...)phenyl` のような位置の付いたものは扱わない)
+        if i > 0 && !matches!(b[i - 1], b'(' | b'[' | b' ') {
+            continue;
+        }
+        // L-w-L-w... (2 つ以上、どれも位置付き)
+        let parts: Vec<&str> = inner.split('-').collect();
+        if parts.len() < 4 || !parts.len().is_multiple_of(2) && !inner.contains("tert-") {
+            continue;
+        }
+        let Some(last_dash) = inner.rfind(|ch: char| ch.is_ascii_digit()).and_then(|p| inner[p..].find('-').map(|q| p + q)) else { continue };
+        let (lloc, lword) = (&inner[..last_dash], &inner[last_dash + 1..]);
+        let lloc = lloc.rsplit('-').next().unwrap_or("");
+        let Ok(ln) = lloc.parse::<usize>() else { continue };
+        let chain_len = match lword {
+            "methyl" => 1,
+            "ethyl" => 2,
+            "propyl" | "isopropyl" => 3,
+            "butyl" => 4,
+            "pentyl" => 5,
+            "hexyl" => 6,
+            "heptyl" => 7,
+            "octyl" => 8,
+            w if NONCHAIN.contains(&w) => 0,
+            _ => continue,
+        };
+        // CAS の倒置名 (`Ammonium, ((4-hydroxy-2-butyl)phenyl)...`) の中では鎖の位置の書き方 (`2-butyl`) はしないので並び
+        if chain_len > 0 && ln <= chain_len && !cas_inverted {
+            continue;
+        }
+        let nloc = inner.bytes().filter(|ch| ch.is_ascii_digit()).count();
+        if nloc < 2 {
+            continue;
+        }
+        hits.push((i, close + 1, inner.to_string()));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
@@ -4466,9 +4528,10 @@ fn uninvert(n: Normalized) -> Normalized {
                 _ if bare(x) && (h.ends_with("anol") || h == "phenol") && !salt_word(x) => (0, Some(x)),
                 // ただしカルバマート・炭酸エステル・置換された酸 (`methylcarbamate`, `2-chloroethylcarbonate`,
                 // `2,6-dimethylbenzoate`, `p-methoxybenzoate`) はエステル (PubChem)
+                // (`diethylcarbamate` は 1 つのエステル)
                 _ if h == "phenol"
                     && !x.contains(' ')
-                    && !x.starts_with("di")
+                    && (!x.starts_with("di") || ["dimethyl", "diethyl", "dipropyl", "diisopropyl", "dibutyl", "diallyl", "diphenyl"].iter().any(|d| x.strip_prefix(d) == Some("carbamate")))
                     && !x.starts_with("bis")
                     && !x.starts_with("tri")
                     && !x.contains("carboxylate")

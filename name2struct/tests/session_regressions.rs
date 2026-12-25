@@ -2172,3 +2172,12 @@ fn cas_onium_hydroxy_acyl_ester_and_methylsulfate() {
     same("Ammonium, (2-hydroxyethyl)trimethyl-, chloride, acetate", "CC(=O)OCC[N+](C)(C)C.[Cl-]");
     same("Ammonium, (2-hydroxyethyl)trimethyl-, acetate", "C[N+](C)(C)CCO.CC(=O)[O-]");
 }
+
+#[test]
+fn cas_listed_ring_prefixes_and_phenol_dialkylcarbamates() {
+    same("Ammonium, ((5-hydroxy-2-methyl)phenyl)trimethyl-, chloride, methylcarbamate", "CNC(=O)Oc1ccc(C)c([N+](C)(C)C)c1.[Cl-]");
+    same("Ammonium, ((4-hydroxy-2-butyl)phenyl)trimethyl-, iodide, methylcarbamate", "CCCCc1cc(OC(=O)NC)ccc1[N+](C)(C)C.[I-]");
+    same("4-((2-hydroxy-2-propyl)phenyl)butan-1-ol", "CC(C)(O)c1ccccc1CCCCO");
+    same("Phenol, o-tert-butyl-, diethylcarbamate", "CCN(CC)C(=O)Oc1ccccc1C(C)(C)C");
+    same("Phenol, 2-methyl-, diacetate", "Cc1ccccc1O.CC(=O)O.CC(=O)O");
+}
