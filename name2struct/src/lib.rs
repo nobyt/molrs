@@ -1127,8 +1127,15 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         Ok(b) => b,
         // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
         // 見つからなければ、配向規則を満たす他の番号付けを順に試す
-        Err(BuildError::Locant(m)) if m.starts_with("no position") && body.contains('[') => {
-            let mut res = Err(BuildError::Locant(m));
+        // (`[1,3]thiazolo[3,2-a]benzimidazol-1-one` (Lexichem): 規則の番号では 1 が S で、接尾語の価がない)
+        Err(e @ (BuildError::Locant(_) | BuildError::Valence(_)))
+            if body.contains('[')
+                && matches!(&e, BuildError::Locant(m) if m.starts_with("no position"))
+                    | matches!(&e, BuildError::Valence(m) if m.starts_with("no valence for suffix at")
+                        // (括弧の付加水素 `1(10H)-one` は Lexichem の書き方でない: 誤った名前を別の番号で読まない)
+                        && !body.contains("H)")) =>
+        {
+            let mut res = Err(e);
             for k in 1..6 {
                 build::fusion::ALT_NUMBERING.with(|c| c.set(k));
                 let r = build::build(&parsed);
@@ -1152,6 +1159,25 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         }
         Err(e) => return Err(e),
     };
+    // `1-oxo-[1,3]thiazolo[3,2-a]benzimidazol-2-ylidene` (Lexichem): 規則の番号では 1 が環の S で、λ なしの
+    // S=O になる。そうなるなら他の番号付けを試し、S=O のない読みがあればそれを使う
+    // (hydro のある `1-oxo-2,3-dihydrothieno[3,2-b]pyridine` は Lexichem でも S-オキシド)
+    let lo_body = body.to_ascii_lowercase();
+    if body.contains('[') && !["lambda", "oxide", "hydro"].iter().any(|w| lo_body.contains(w)) && ring_sulfoxide(&built.structure) {
+        for k in 1..6 {
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                Ok(b) if !ring_sulfoxide(&b.structure) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+    }
     // PubChem の `...;methylidenezirconium(2+);cyclopenta-1,3-diene;dichloride` は配位子の陰イオン (-ide) を
     // 書いていない。どの炭素が負かも名前からは決まらないので、中性のジエンにせず誤りにする
     let charged_metal = built.ast.parts.iter().flat_map(|p| &p.words).any(|w| matches!(w, ast::WordAst::Subst(s) if s.charge.is_some()));
@@ -1365,4 +1391,44 @@ impl ParseResult {
         }
         writers::to_json(&self.name, &self.structure, &self.features, self.dialects, &warnings)
     }
+}
+
+/// 環の S (λ なし、環の結合 2 本) に =O が付いているか
+fn ring_sulfoxide(s: &structure::Structure) -> bool {
+    s.components.iter().any(|c| {
+        (0..c.atoms.len()).any(|i| {
+            if c.atoms[i].element != "S" || c.atoms[i].lambda.is_some() || c.atoms[i].charge != 0 {
+                return false;
+            }
+            let nb: Vec<(usize, &structure::BondOrder)> =
+                c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, &b.order)) } else if b.b == i { Some((b.a, &b.order)) } else { None }).collect();
+            let oxo = nb.iter().any(|(j, o)| matches!(o, structure::BondOrder::Double) && c.atoms[*j].element == "O" && c.bonds.iter().filter(|b| b.a == *j || b.b == *j).count() == 1);
+            oxo && nb.len() == 3 && in_ring(c, i)
+        })
+    })
+}
+
+/// 原子 `i` が環の中にあるか (結合を 1 本ずつ外して、両端がまだつながっているか)
+fn in_ring(c: &structure::Component, i: usize) -> bool {
+    let adj = |x: usize, skip: usize| -> Vec<usize> {
+        c.bonds.iter().enumerate().filter(|(k, _)| *k != skip).filter_map(|(_, b)| if b.a == x { Some(b.b) } else if b.b == x { Some(b.a) } else { None }).collect()
+    };
+    c.bonds.iter().enumerate().filter(|(_, b)| b.a == i || b.b == i).any(|(k, b)| {
+        let other = if b.a == i { b.b } else { b.a };
+        let mut seen = vec![false; c.atoms.len()];
+        let mut stack = vec![other];
+        seen[other] = true;
+        while let Some(x) = stack.pop() {
+            for y in adj(x, k) {
+                if y == i {
+                    return true;
+                }
+                if !seen[y] {
+                    seen[y] = true;
+                    stack.push(y);
+                }
+            }
+        }
+        false
+    })
 }

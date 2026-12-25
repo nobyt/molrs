@@ -2935,7 +2935,11 @@ fn benzo_hw(size: u32, reps: &[Replacement]) -> R<Frag> {
         if !ok {
             continue;
         }
-        let fin = fusion::number_fused(&g)?;
+        // (別の番号付けを試すのは外側の縮合系だけ。benzo 複素環の番号は規則どおり)
+        let alt = fusion::ALT_NUMBERING.with(|c| c.replace(0));
+        let fin = fusion::number_fused(&g);
+        fusion::ALT_NUMBERING.with(|c| c.set(alt));
+        let fin = fin?;
         let consistent = want.iter().all(|(l, el)| {
             (0..g.atoms.len()).any(|i| fin[i] == *l && g.atoms[i].elem == *el)
         });

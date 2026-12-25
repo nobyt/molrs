@@ -1839,3 +1839,13 @@ fn dmt_group_and_mojibake_primes() {
     // PubChem の文字化け `a(2)` は '
     same("6-Hydrazinyl-3,4a(2)-bipyridine", "NNc1ccc(cn1)-c1ccncc1");
 }
+
+#[test]
+fn lexichem_fused_numbering_fallbacks() {
+    // PubChem (Lexichem) は規則と違う配向の番号を使う。規則の番号で読めないときだけ他の番号を試す
+    same("(6aS)-5-(4-bromobenzoyl)-6a,7,8,9-tetrahydropyrrolo[2,1-c][1,4]benzodiazepine-6,11-dione", "Brc1ccc(cc1)C(=O)N1c2ccccc2C(=O)N2CCC[C@H]2C1=O");
+    // 規則の番号では 1 が S (λ なしの S=O になる)
+    same("2-[(2S)-1-oxo-[1,3]thiazolo[3,2-a]benzimidazol-2-yl]acetic acid", "OC(=O)C[C@@H]1Sc2nc3ccccc3n2C1=O");
+    // hydro のある名前の 1-oxo は環の S のオキシドのまま
+    same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
+}
