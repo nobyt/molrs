@@ -71,8 +71,7 @@ echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --examp
 - `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
   (`--example cxsmarts`)。`RG:` / `LOG`、`m:`、`LN:`、数字の `Sg:n` も条件に使う。反応の式は
   `CxSmarts::matches_cxsmiles` で、役割と原子マップを Daylight の規則どおりに照合する
-  (反応の実行はしない)。`C:` / `H:` を含む式も `matches_cxsmiles` で照合する
-  (可変部分と一緒には使えない)。
+  (反応の実行はしない)。`C:` / `H:` を含む式も `matches_cxsmiles` で照合する。
   RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)

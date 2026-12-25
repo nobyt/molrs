@@ -106,15 +106,15 @@ pub(super) struct Bond {
     /// クエリの式
     pub query: Option<BondExpr>,
     /// `C:` (供与側の原子) / `H:`。共有結合ではない
-    coordinate: Option<usize>,
-    hydrogen: Option<usize>,
+    pub coordinate: Option<usize>,
+    pub hydrogen: Option<usize>,
 }
 
 impl Bond {
     pub fn other(&self, x: usize) -> usize {
         self.a + self.b - x
     }
-    fn covalent(&self) -> bool {
+    pub fn covalent(&self) -> bool {
         self.coordinate.is_none() && self.hydrogen.is_none()
     }
 }
@@ -138,9 +138,9 @@ pub(super) struct Unit {
 
 #[derive(Clone)]
 pub(super) struct Variable {
-    atom: usize,
-    endpoints: Vec<usize>,
-    pub kept: bool,
+    pub atom: usize,
+    pub endpoints: Vec<usize>,
+    kept: bool,
 }
 
 /// 展開途中の分子。消した原子・結合は None にして番号を保つ。
@@ -152,7 +152,7 @@ pub(super) struct Work {
     /// 中心 → (4 つの隣, 先頭から見て残りが反時計回りか)。None は H か孤立電子対
     pub centers: BTreeMap<usize, ([Option<usize>; 4], bool)>,
     pub doubles: Vec<Double>,
-    units: Vec<Unit>,
+    pub units: Vec<Unit>,
     links: Vec<LinkNode>,
     pub variables: Vec<Variable>,
     stereo_groups: Vec<StereoGroup>,
@@ -361,6 +361,11 @@ impl Work {
             bond.a = to;
         } else {
             bond.b = to;
+        }
+        for first in [&mut bond.coordinate, &mut bond.hydrogen] {
+            if *first == Some(from) {
+                *first = Some(to);
+            }
         }
         if bond.kind == BondKind::Elided {
             bond.kind = BondKind::Single; // 芳香族どうしがつながっても単結合

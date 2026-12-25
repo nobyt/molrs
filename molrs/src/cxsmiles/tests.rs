@@ -540,6 +540,21 @@ fn coordinate_bond_queries() {
     // 水素結合
     let t = "CO(C)[H]N1C=CC=C1 |H:3.2|";
     assert_eq!((n("O[H][#7] |H:1.0|", t), n("O[H][#7] |H:1.1|", t)), (1, 0));
+    // 可変部分と一緒に使う
+    let t = "[Fe](OC)(NC)Cl |C:1.0,3.2|";
+    let q = "[Fe]* |$;_R1$,C:1.0,RG:_R1={O},{Cl}|";
+    assert_eq!((n(q, t), n(q, "[Fe](O)Cl")), (1, 0));
+    let q = "[Fe]* |$;_R1$,RG:_R1={*N |$_AP1;$|},{*Cl |$_AP1;$|}|";
+    assert_eq!(n(q, t), 1);
+    assert_eq!(n("[Fe]NCO |C:1.0,LN:2:1.2|", "[Fe]NCCO |C:1.0|"), 1);
+    // ハプト配位は候補の原子の集合まで同じでなければならない
+    let t = "[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|";
+    let q = |ends: &str| n(&format!("[Fe]*.C1=CC=CC1 |m:1:{ends},C:1.0|"), t);
+    assert_eq!((q("2.3.4.5"), q("2.3"), q("2.3.4.6")), (2, 0, 0));
+    assert_eq!(
+        n("[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|", "[Fe].C1=CC=CC1"),
+        0
+    );
     // フェロセンの骨格 (飽和環で書いたもの) は自分自身に一致する
     let t = "C12C3C4C5C1[Fe]23451234C5C1C2C3C45 |C:4.5,0.6,1.7,2.8,3.9,7.12,6.10,9.16,10.18,8.14|";
     assert!(n(t, t) > 0);
@@ -691,6 +706,10 @@ fn expand_r_groups() {
     ] {
         assert!(parse(s).expand(&options).is_err(), "{s}");
     }
+    // 配位結合の供与側が置き換わる
+    let out = expand("[Fe]* |$;_R1$,C:1.0,RG:_R1={O},{*N |$_AP1;$|}|", &options);
+    let text: Vec<String> = out.iter().map(|x| x.to_string()).collect();
+    assert_eq!(text, ["[Fe]O |C:1.0|", "[Fe]N |C:1.0|"]);
     // 定義のない基は残る
     let out = expand("C* |$;_R2$,RG:_R1={F}|", &options);
     assert_eq!(out[0].ext.atom_labels, ["", "_R2"]);

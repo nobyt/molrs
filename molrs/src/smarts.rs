@@ -19,7 +19,7 @@
 //! マッチは `MoleculeGraph` の全原子 (明示 H 含む) に対して行う。
 //! H 数・結合数は明示 H ノードを数えるので RDKit の AddHs 済み分子と同じ意味になる。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::graph::MoleculeGraph;
 use crate::stereo::WrittenStereo;
@@ -807,24 +807,6 @@ impl SmartsPattern {
         let chiral = |&q: &usize| contains_chirality(&self.atoms[q]);
         self.chiral = (0..self.atoms.len()).filter(chiral).collect();
         self
-    }
-
-    /// 結合を取り除いたパターン。
-    pub(crate) fn without_bonds(&self, dropped: &HashSet<usize>) -> Self {
-        let kept: Vec<usize> = (0..self.bonds.len())
-            .filter(|b| !dropped.contains(b))
-            .collect();
-        let number: HashMap<usize, usize> = kept.iter().enumerate().map(|(i, &b)| (b, i)).collect();
-        let mut pat = self.clone();
-        pat.bonds = kept.iter().map(|&b| self.bonds[b].clone()).collect();
-        for order in &mut pat.neighbor_order {
-            *order = order
-                .iter()
-                .filter_map(|b| number.get(b).copied())
-                .collect();
-        }
-        pat.doubles = written_doubles(&pat.bonds, &pat.neighbor_order);
-        pat.indexed()
     }
 
     /// `r<n>` を Daylight / RDKit と同じ「最小の環が n 員環」に読み替える。
