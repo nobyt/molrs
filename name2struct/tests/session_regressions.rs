@@ -2075,3 +2075,12 @@ fn multiplied_cation_suffixes_and_ring_oxides() {
     same("2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
     same("Acetic acid, (ethylenedinitrilo)tetra-", "OC(=O)CN(CCN(CC(=O)O)CC(=O)O)CC(=O)O");
 }
+
+/// `propane-1,2,3-triyl trinitrate`: 1 価の無機の陰イオンの乗法のエステル、リンの酸ハロゲン化物のエステル。
+#[test]
+fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
+    same("propane-1,2,3-triyl trinitrate", "[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]");
+    same("methylene dithiocyanate", "N#CSCSC#N");
+    same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
+    same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
+}

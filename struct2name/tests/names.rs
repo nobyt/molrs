@@ -48,7 +48,7 @@ fn names() {
         ("Cl[Al-](Cl)(Cl)Cl.[Na+]", "sodium tetrachloroalumanuide"),
         ("CC[Ga-](Cl)(Cl)Cl.[Na+]", "sodium trichloro(ethyl)gallanuide"),
         ("[c-]1ccccc1.[Li+]", "lithium benzenide"),
-        ("CSSSSSC", "(methylpentasulfanyl)methane"),
+        ("CSSSSSC", "dimethylpentasulfane"),
         ("NS", "thiohydroxylamine"),
         // λ は電荷を付ける前の結合数。ハロゲン・Si・P(6 価) の陰イオンは PubChem と同じ -uide
         ("CCCCCCCC[I-]C", "methyl(octyl)iodanuide"),
@@ -71,7 +71,7 @@ fn names() {
         ("[CH]1[CH][CH][CH][C]1C.[Fe]", "1-methylcyclopentane-1,2,3,4,5-pentayl; iron"),
         ("C[CH][CH][C]([CH2])C1=CC=C(C=C1)OC", "2-(4-methoxyphenyl)pentane-1,2,3,4-tetrayl"),
         ("OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O", "cyclooctane-1,2,3,4,5,6,7,8-octol"),
-        ("S=C1C(=S)CCCC1", "1,2-bis(sulfanylidene)cyclohexane"),
+        ("S=C1C(=S)CCCC1", "cyclohexane-1,2-dithione"),
         // 候補の順位は成分ごと
         ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
         ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
@@ -588,5 +588,64 @@ fn longer_assemblies_and_nitrogen_chains() {
         ("OC(=O)CC(Cl)C(=O)O", "chlorobutanedioic acid"),
         ("O=C(c1ccccc1)C(=O)c1ccccc1", "diphenylethanedione"),
         ("C/1=C/[C@@H](CCCCC1)CC[C@@H]1/C=C/CCCCC1", "(1Z,3S)-3-{2-[(1R,2E)-cyclooct-2-en-1-yl]ethyl}cyclooct-1-ene"),
+    ]);
+}
+
+/// 無機酸のエステル・酸ハロゲン化物 (P-67.1)、アシルシアニド、オキサミド、ジシラン、ジアゾニウム、ニトリルオキシド。
+#[test]
+fn functional_parents_of_inorganic_acids() {
+    check(&[
+        ("S=C1CSC(=S)N1", "1,3-thiazolidine-2,4-dithione"),
+        ("CC(=S)CC(C)=S", "pentane-2,4-dithione"),
+        ("CP(=O)(Cl)Cl", "methylphosphonic dichloride"),
+        ("CP(C)(=O)Cl", "dimethylphosphinic chloride"),
+        ("CN(C)P(=O)(Cl)Cl", "N,N-dimethylphosphoramidic dichloride"),
+        ("COP(=O)(Cl)Cl", "methyl phosphorodichloridate"),
+        ("CCOP(=O)(Cl)OCC", "diethyl phosphorochloridate"),
+        ("CCOP(=S)(Cl)OCC", "O,O-diethyl phosphorochloridothioate"),
+        ("CCP(=S)(CC)Cl", "diethylphosphinothioic chloride"),
+        ("FC(F)(F)S(=O)(=O)OS(=O)(=O)C(F)(F)F", "trifluoromethanesulfonic anhydride"),
+        ("Cc1ccc(cc1)S(=O)(=O)OS(=O)(=O)c1ccc(C)cc1", "bis(4-methylbenzene-1-sulfonic) anhydride"),
+        ("CCCCON=O", "butyl nitrite"),
+        ("[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]", "propane-1,2,3-triyl trinitrate"),
+        ("[O-][N+](=O)OCCNC(=O)c1cccnc1", "2-(pyridine-3-carboxamido)ethyl nitrate"),
+        ("O=C(C#N)c1c[nH]c2ccccc12", "1H-indole-3-carbonyl cyanide"),
+        ("CC(O)=NNc1ccccc1", "N-phenylethanehydrazonic acid"),
+        ("CCC(=N)S", "propanimidothioic acid"),
+        ("NC(=O)C(=O)O", "oxamic acid"),
+        ("OC(=O)C(=O)Nc1ccccc1", "anilino(oxo)acetic acid"),
+        ("CNC(=O)C(=O)Nc1ccccc1", "N1-methyl-N2-phenylethanediamide"),
+        ("O=C(Cl)C(=O)Cl", "oxalyl dichloride"),
+        ("CCOP(=S)(OCC)Oc1ccc(cc1)C(=O)O", "4-[(diethoxyphosphorothioyl)oxy]benzoic acid"),
+        ("CP(C)(=S)c1ccc(cc1)C(=O)O", "4-(dimethylphosphinothioyl)benzoic acid"),
+        ("C[N+](C)(C)NCCC(=O)O", "2-(2-carboxyethyl)-1,1,1-trimethylhydrazin-1-ium"),
+        ("C[Si](C)(C)[Si](C)(C)C", "hexamethyldisilane"),
+        ("C[Si](C)(C)[Si](C)(C)c1ccccc1", "1,1,1,2,2-pentamethyl-2-phenyldisilane"),
+        ("CSSSC", "dimethyltrisulfane"),
+        ("CSSC", "(methyldisulfanyl)methane"),
+        ("COc1ccc(cc1)[N+]#N", "4-methoxybenzene-1-diazonium"),
+        ("CC#[N+][O-]", "acetonitrile oxide"),
+    ]);
+}
+
+/// 縮合位置の主特性基の付加水素 (P-31.1.4.3.4)、カルボジイミド、対称な二酸の混合エステル、シランアミン。
+#[test]
+fn angular_suffixes_and_symmetric_diesters() {
+    check(&[
+        ("C1CCCC2(CCCCC12)O", "octahydronaphthalen-4a(2H)-ol"),
+        ("OC(=O)C12CCCCC1NCC2", "octahydro-3aH-indole-3a-carboxylic acid"),
+        ("OCC12CCCN1CCC2", "[tetrahydro-1H-pyrrolizin-7a(5H)-yl]methanol"),
+        ("OC12CCCCC1(O)CCCC2", "octahydronaphthalene-4a,8a-diol"),
+        ("c1ccc2c(c1)CCC1(O)CCCCC21", "5,6,7,8,9,10-hexahydrophenanthren-8a(4bH)-ol"),
+        ("C[C@]12CC[C@H]3[C@@H](CC[C@]4(O)C[C@@H](O)CC[C@]34C)[C@@H]1CC[C@@H]2O", "(3S,5S,8S,9S,10R,13S,14S,17S)-10,13-dimethylhexadecahydro-5H-cyclopenta[a]phenanthrene-3,5,17-triol"),
+        ("CC(C)N=C=NC(C)C", "di(propan-2-yl)methanediimine"),
+        ("CCN=C=NC(C)C", "N-ethyl-N'-(propan-2-yl)methanediimine"),
+        ("ClC(Cl)=O", "carbonyl dichloride"),
+        ("CN(C)S(=O)(=O)Cl", "N,N-dimethylsulfamoyl chloride"),
+        ("COC(=O)CCC(=O)OCC", "ethyl methyl butanedioate"),
+        ("COC(=O)CC(C)C(=O)OCC", "1-ethyl 4-methyl 2-methylbutanedioate"),
+        ("COC(=O)c1cccc(c1)C(=O)OCC", "ethyl methyl benzene-1,3-dicarboxylate"),
+        ("C[Si](C)(C)N[Si](C)(C)C", "1,1,1-trimethyl-N-(trimethylsilyl)silanamine"),
+        ("CCN(CC)[Si](C)(C)C", "N,N-diethyl-1,1,1-trimethylsilanamine"),
     ]);
 }

@@ -221,9 +221,16 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             return Ok(r);
         }
     }
+    // (`-diyl` や縮合の `furo[2,3-d]` を含むだけの長い名前では読み直さない)
+    let deuterium = name.match_indices("-d").any(|(i, _)| {
+        let rest = &name[i + 2..];
+        let fusion = rest.starts_with([']', ':', ',', '\''])
+            && name[..i].rfind('[').is_some_and(|o| name[o + 1..i].chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '\'' | ':' | '-') || c.is_ascii_lowercase()));
+        !fusion && !rest.starts_with(|c: char| c.is_ascii_alphabetic())
+    });
     // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
     // (`7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6`: 読めない名前も)
-    if (matches!(err, BuildError::Locant(_) | BuildError::Syntax(_)) || matches!(&err, BuildError::Valence(m) if m == "no hydrogen for isotope")) && name.contains("-d") {
+    if (matches!(err, BuildError::Locant(_) | BuildError::Syntax(_)) || matches!(&err, BuildError::Valence(m) if m == "no hydrogen for isotope")) && deuterium {
         normalize::DEUT_SHIFT_BARE.with(|c| c.set(matches!(err, BuildError::Valence(_))));
         for shift in 1..40 {
             normalize::DEUT_SHIFT.with(|c| c.set(shift));
