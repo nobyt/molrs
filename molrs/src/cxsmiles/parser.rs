@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::smiles::{parse_smiles, BondKind};
+use std::borrow::Cow;
 
 /// CXSMILES をパースする。拡張部のない SMILES もそのまま受け付ける。
 ///
@@ -24,7 +25,8 @@ pub fn parse_cxsmiles_lenient(input: &str) -> Result<CxSmiles, ChemError> {
 }
 
 fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
-    let (smiles, rest) = split_skeleton(input);
+    let (smiles, rest) = split_skeleton(input, lenient)?;
+    let smiles = smiles.as_ref();
     let (mol, reaction) = parse_skeleton(smiles)?;
     let bonds: Vec<Bond> = mol
         .bonds
@@ -45,11 +47,47 @@ fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
 pub(super) type Bond = (usize, usize, bool);
 
 /// 最初の空白で、骨格とその後ろに分ける。
-pub(super) fn split_skeleton(input: &str) -> (&str, &str) {
+///
+/// RDKit は `A >> B` のように `>` と `.` の前後の空白を許すが、仕様では最初の空白までが
+/// 骨格なので、そのまま読むと反応物だけの式になってしまう。lenient では空白を除いて
+/// 読み、そうでなければエラーにする。
+pub(super) fn split_skeleton(input: &str, lenient: bool) -> Res<(Cow<'_, str>, &str)> {
     let input = input.trim();
-    match input.find(char::is_whitespace) {
-        Some(i) => (&input[..i], input[i..].trim_start()),
-        None => (input, ""),
+    let Some(i) = input.find(char::is_whitespace) else {
+        return Ok((input.into(), ""));
+    };
+    let first = &input[..i];
+    if first.matches('>').count() < 2 {
+        let end = spaced_skeleton_end(input);
+        let joined: String = input[..end].split_whitespace().collect();
+        if joined.matches('>').count() == 2 {
+            if !lenient {
+                return Err(ChemError::InvalidSmiles(format!(
+                    "CXSMILES: whitespace inside the reaction {:?}",
+                    &input[..end]
+                )));
+            }
+            return Ok((joined.into(), input[end..].trim_start()));
+        }
+    }
+    Ok((first.into(), input[i..].trim_start()))
+}
+
+/// `>` か `.` に接する空白をまたいで続く部分の終わり。
+fn spaced_skeleton_end(input: &str) -> usize {
+    let joins = |c: Option<char>| matches!(c, Some('>' | '.'));
+    let mut end = 0;
+    loop {
+        let token = &input[end..];
+        let start = end + token.len() - token.trim_start().len();
+        let word = &input[start..];
+        if end > 0 && !joins(input[..end].chars().last()) && !joins(word.chars().next()) {
+            return end;
+        }
+        if word.is_empty() || word.starts_with('|') {
+            return end;
+        }
+        end = start + word.find(char::is_whitespace).unwrap_or(word.len());
     }
 }
 
@@ -828,9 +866,15 @@ impl<'a> Parser<'a> {
     }
 
     fn ring_double_bonds(&mut self, stereo: RingBondStereo) -> Res<()> {
-        let bonds = self.collect(Self::bond)?;
+        let mut bonds = self.collect(Self::bond)?;
         let double = |&b: &usize| self.bonds[b].2;
-        if !bonds.iter().all(double) {
+        if self.lenient {
+            // RDKit は芳香族にした環の結合にも書く。二重結合でなければ立体の意味はない
+            bonds.retain(double);
+            if bonds.is_empty() {
+                return Ok(());
+            }
+        } else if !bonds.iter().all(double) {
             return Err(self.err("c:/t:/ctu: on a bond that is not double"));
         }
         self.ext

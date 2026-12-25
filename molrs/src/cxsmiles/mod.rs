@@ -21,7 +21,7 @@
 //! 仕様どおりの CXSMILES になる。
 //!
 //! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と、
-//! [`CxSmarts::matches_reaction`] で反応と照合する。
+//! [`CxSmarts::matches_cxsmiles`] で反応と照合する。
 //!
 //! `Sg:`, `m:`, `RG:`, `o1:` のように 1 つの分子グラフでは表せない項目は
 //! [`CxSmiles::to_graph`] には反映しない。[`CxSmiles::expand`] で具体的な分子に展開する。

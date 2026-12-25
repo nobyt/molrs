@@ -372,6 +372,10 @@ fn lenient_accepts_known_breakage() {
     assert_eq!(cx.ext.unknown, ["foo:1,2"]);
     let cx = lenient("C=CC=C |c:0t:2|");
     assert_eq!(cx.ext.ring_double_bonds.len(), 2);
+    // 二重結合でない番号は捨てる
+    let cx = lenient("C=CC=C |c:0,1t:1|");
+    assert_eq!(cx.ext.ring_double_bonds.len(), 1);
+    assert_eq!(cx.ext.ring_double_bonds[0].bonds, [0]);
     assert!(parse_cxsmiles_lenient("CC |m:0:2").is_err());
 }
 
@@ -474,8 +478,10 @@ fn hits(query: &str, target: &str) -> Vec<Vec<Option<usize>>> {
     assert_eq!(again.to_string(), q.to_string());
     let target = parse(target);
     let found = match target.reaction {
-        Some(_) => q.matches_reaction(&target),
-        None => q.matches(&target.to_graph().unwrap()),
+        None if q.ext.coordinate_bonds.is_empty() && q.ext.hydrogen_bonds.is_empty() => {
+            q.matches(&target.to_graph().unwrap())
+        }
+        _ => q.matches_cxsmiles(&target),
     };
     found.unwrap_or_else(|e| panic!("{query}: {e}"))
 }
@@ -516,6 +522,54 @@ fn reaction_queries() {
     ] {
         let q = format!("{q}{product}");
         assert_eq!((yes(&q, inter), yes(&q, intra)), (a, b), "{q}");
+    }
+}
+
+#[test]
+fn coordinate_bond_queries() {
+    let n = |q: &str, t: &str| hits(q, t).len();
+    // C: の原子は供与側
+    let t = "[Fe](OC)(NC)Cl |C:1.0,3.2|";
+    assert_eq!(n("[Fe]* |C:1.0|", t), 2);
+    assert_eq!(n("[Fe]O |C:1.0|", t), 1);
+    assert_eq!(n("[Fe]Cl |C:1.0|", t), 0);
+    assert_eq!(n("[Fe]O |C:0.0|", t), 0);
+    assert_eq!(n("[Fe](O)N |C:1.0,2.1|", t), 1);
+    // 普通の結合と配位結合は区別する
+    assert_eq!((n("[Fe]Cl", t), n("[Fe]O", t)), (1, 0));
+    // 水素結合
+    let t = "CO(C)[H]N1C=CC=C1 |H:3.2|";
+    assert_eq!((n("O[H][#7] |H:1.0|", t), n("O[H][#7] |H:1.1|", t)), (1, 0));
+    // フェロセンの骨格 (飽和環で書いたもの) は自分自身に一致する
+    let t = "C12C3C4C5C1[Fe]23451234C5C1C2C3C45 |C:4.5,0.6,1.7,2.8,3.9,7.12,6.10,9.16,10.18,8.14|";
+    assert!(n(t, t) > 0);
+}
+
+#[test]
+fn spaces_inside_reactions() {
+    for s in [
+        "CBr.CO >> CC",
+        "CBr . CO>>CC",
+        "CBr.CO > [Pd] > CC |$A;;;;;;$| name",
+    ] {
+        assert!(
+            parse_cxsmiles(s).is_err() && parse_cxsmarts(s).is_err(),
+            "{s}"
+        );
+        let joined: String = s.split(" |").next().unwrap().split(' ').collect();
+        assert_eq!(parse_cxsmiles_lenient(s).unwrap().smiles, joined);
+        assert_eq!(parse_cxsmarts_lenient(s).unwrap().smarts, joined);
+    }
+    // 名前は骨格に含めない
+    for (s, name) in [
+        ("CC >5 mg", ">5 mg"),
+        ("CC>>CO a>b", "a>b"),
+        ("CC .x", ".x"),
+    ] {
+        assert_eq!(
+            parse_cxsmiles_lenient(s).unwrap().name.as_deref(),
+            Some(name)
+        );
     }
 }
 

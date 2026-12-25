@@ -14,20 +14,17 @@
 use std::io::BufRead;
 
 use molrs::cxsmiles::{parse_cxsmarts_lenient, parse_cxsmiles_lenient, CxSmarts, CxSmiles};
-use molrs::{graph::MoleculeGraph, ChemError};
+use molrs::ChemError;
 
-fn target(line: &str) -> Result<(CxSmiles, MoleculeGraph), ChemError> {
+fn target(line: &str) -> Result<CxSmiles, ChemError> {
     let cx = parse_cxsmiles_lenient(line)?;
-    let g = cx.to_graph()?;
-    Ok((cx, g))
+    cx.to_graph()?; // 照合できない分子はここで除く
+    Ok(cx)
 }
 
-fn count(q: &CxSmarts, (cx, g): &(CxSmiles, MoleculeGraph)) -> String {
-    let found = match cx.reaction {
-        Some(_) => q.matches_reaction(cx),
-        None => q.matches(g),
-    };
-    found.map_or("-".into(), |m| m.len().to_string())
+fn count(q: &CxSmarts, cx: &CxSmiles) -> String {
+    q.matches_cxsmiles(cx)
+        .map_or("-".into(), |m| m.len().to_string())
 }
 
 fn main() {

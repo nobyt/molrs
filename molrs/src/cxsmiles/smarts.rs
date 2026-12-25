@@ -46,7 +46,8 @@ pub fn parse_cxsmarts_lenient(input: &str) -> Result<CxSmarts, ChemError> {
 }
 
 pub(super) fn parse(input: &str, lenient: bool) -> Result<CxSmarts, ChemError> {
-    let (smarts, rest) = split_skeleton(input);
+    let (smarts, rest) = split_skeleton(input, lenient)?;
+    let smarts = smarts.as_ref();
     let bad = |e: String| ChemError::InvalidSmiles(format!("CXSMARTS: {e}"));
     let (pattern, reaction) = if smarts.contains('>') {
         let parts: Vec<&str> = smarts.split('>').collect();
@@ -115,29 +116,35 @@ impl CxSmarts {
     /// None。元の原子の対応が同じ一致は 1 つにまとめる。
     ///
     /// 立体の基 (`o1:` など) や座標、記号の回数の `Sg:n` は条件に使わない。反応は
-    /// [`CxSmarts::matches_reaction`] で照合する。配位結合と水素結合 (`C:`, `H:`) を含む
-    /// クエリは [`ChemError::Unsupported`]。
+    /// [`CxSmarts::matches_cxsmiles`] で照合する。グラフには配位結合と水素結合が残らないので、
+    /// `C:` / `H:` を含むクエリもそちらを使う (ここでは [`ChemError::Unsupported`])。
     pub fn matches(&self, g: &MoleculeGraph) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
         if self.reaction.is_some() {
             return Err(unsupported("a reaction query against a molecule"));
         }
+        if self.has_weak_bonds() {
+            return Err(unsupported("C: or H: against a molecular graph"));
+        }
         self.search(g, &|_, _| true)
     }
 
-    /// 反応 `target` の中の一致をすべて返す。各要素はクエリ原子順の、
+    /// 分子か反応 `target` の中の一致をすべて返す。各要素はクエリ原子順の、
     /// [`CxSmiles::to_graph`] の原子番号 (意味は [`CxSmarts::matches`] と同じ)。
     ///
-    /// Daylight の規則に従う: 反応物・試薬・生成物はそれぞれ同じ役割の原子にだけ一致し、
+    /// クエリの `C:` / `H:` は、`target` の同じ種類の結合にだけ一致する (`C:` は供与側も
+    /// 同じでなければならない)。結合の数や環の条件には数えない。
+    ///
+    /// 反応は    /// Daylight の規則に従う: 反応物・試薬・生成物はそれぞれ同じ役割の原子にだけ一致し、
     /// クエリの両辺にある原子マップ番号は、分子側でも両辺で対応していなければならない
     /// (番号の値は違ってよい。`[C:?1]` は分子側にマップがなくてもよい)。片側にしかない
     /// 番号は無視する。反応でないクエリは役割を問わない。
-    pub fn matches_reaction(
+    pub fn matches_cxsmiles(
         &self,
         target: &CxSmiles,
     ) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
         let g = target.to_graph()?;
         let Some(query) = &self.reaction else {
-            return self.search(&g, &|_, _| true);
+            return self.search_weak(target, &g, &|_, _| true);
         };
         let Some(reaction) = &target.reaction else {
             return Ok(Vec::new());
@@ -156,7 +163,8 @@ impl CxSmarts {
                 roles[i] = g.adjacency[i].iter().find_map(|&x| roles[x]);
             }
         }
-        let mut found = self.search(&g, &|q, t| roles[t] == Some(role(query, q)))?;
+        let same_role = |q: usize, t: usize| roles[t] == Some(role(query, q));
+        let mut found = self.search_weak(target, &g, &same_role)?;
         // クエリのマップ番号 → 反応物側と生成物側の原子
         let mut classes: BTreeMap<u32, [Vec<usize>; 2]> = BTreeMap::new();
         for (q, map) in self.pattern.atom_maps.iter().enumerate() {
@@ -177,6 +185,83 @@ impl CxSmarts {
                 };
                 reactants.iter().all(mapped) && products.iter().all(mapped)
             })
+        });
+        Ok(found)
+    }
+
+    fn has_weak_bonds(&self) -> bool {
+        !self.ext.coordinate_bonds.is_empty() || !self.ext.hydrogen_bonds.is_empty()
+    }
+
+    /// `C:` / `H:` を除いたパターンで探し、一致した原子の間に同じ結合があるものを残す。
+    fn search_weak(
+        &self,
+        target: &CxSmiles,
+        g: &MoleculeGraph,
+        allowed: &dyn Fn(usize, usize) -> bool,
+    ) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
+        if !self.has_weak_bonds() {
+            return self.search(g, allowed);
+        }
+        if self.is_variable() {
+            return Err(unsupported("C: or H: together with variable parts"));
+        }
+        let atoms = graph_atoms(target, g);
+        // (書かれた側の原子, 相手) をグラフの番号で
+        let ends = |v: &[AtomBond]| -> HashSet<(usize, usize)> {
+            let pair = |b: &AtomBond| {
+                let bond = &target.mol.bonds[b.bond];
+                let node = |x: usize| atoms[x];
+                Some((node(b.atom)?, node(bond.a + bond.b - b.atom)?))
+            };
+            v.iter().filter_map(pair).collect()
+        };
+        let query_ends = |v: &[AtomBond]| -> Vec<(usize, usize)> {
+            let pair = |b: &AtomBond| {
+                let bond = &self.pattern.bonds[b.bond];
+                (b.atom, bond.0 + bond.1 - b.atom)
+            };
+            v.iter().map(pair).collect()
+        };
+        let coordinate = (
+            query_ends(&self.ext.coordinate_bonds),
+            ends(&target.ext.coordinate_bonds),
+        );
+        let hydrogen = (
+            query_ends(&self.ext.hydrogen_bonds),
+            ends(&target.ext.hydrogen_bonds),
+        );
+        // 水素結合は向きを問わない
+        let linked =
+            |(x, y): (usize, usize)| hydrogen.1.contains(&(x, y)) || hydrogen.1.contains(&(y, x));
+        // 組み合わせが膨らまないよう、原子ごとの条件で先に絞る
+        let possible = |q: usize, t: usize| {
+            allowed(q, t)
+                && coordinate.0.iter().all(|&(x, y)| {
+                    (x != q || coordinate.1.iter().any(|e| e.0 == t))
+                        && (y != q || coordinate.1.iter().any(|e| e.1 == t))
+                })
+                && hydrogen.0.iter().all(|&(x, y)| {
+                    (x != q && y != q) || hydrogen.1.iter().any(|e| e.0 == t || e.1 == t)
+                })
+        };
+        let mut plain = self.clone();
+        let weak = self
+            .ext
+            .coordinate_bonds
+            .iter()
+            .chain(&self.ext.hydrogen_bonds);
+        plain.pattern = self.pattern.without_bonds(&weak.map(|b| b.bond).collect());
+        plain.ext.coordinate_bonds.clear();
+        plain.ext.hydrogen_bonds.clear();
+        let mut found = plain.search(g, &possible)?;
+        found.retain(|m| {
+            let at = |&(x, y): &(usize, usize)| Some((m[x]?, m[y]?));
+            coordinate
+                .0
+                .iter()
+                .all(|e| at(e).is_some_and(|e| coordinate.1.contains(&e)))
+                && hydrogen.0.iter().all(|e| at(e).is_some_and(linked))
         });
         Ok(found)
     }
@@ -249,6 +334,30 @@ type Concrete = (SmartsPattern, Vec<Option<usize>>);
 
 fn unsupported(what: &str) -> ChemError {
     ChemError::Unsupported(format!("matching a CXSMARTS query: {what}"))
+}
+
+/// `target` の原子 → グラフの原子。グラフが付加 H と同じに扱う明示 `[H]` には、結合先の
+/// H を 1 つずつ割り当てる。
+fn graph_atoms(target: &CxSmiles, g: &MoleculeGraph) -> Vec<Option<usize>> {
+    let weak = target
+        .ext
+        .coordinate_bonds
+        .iter()
+        .chain(&target.ext.hydrogen_bonds);
+    let weak: HashSet<usize> = weak.map(|b| b.bond).collect();
+    let mut atoms = g.parser_to_graph.clone();
+    let mut used: HashSet<usize> = atoms.iter().copied().flatten().collect();
+    for (b, bond) in target.mol.bonds.iter().enumerate() {
+        for (h, heavy) in [(bond.a, bond.b), (bond.b, bond.a)] {
+            let (None, Some(heavy), false) = (atoms[h], atoms[heavy], weak.contains(&b)) else {
+                continue;
+            };
+            let free = |x: &&usize| g.atoms[**x].symbol == "H" && !used.contains(*x);
+            atoms[h] = g.adjacency[heavy].iter().find(free).copied();
+            used.extend(atoms[h]);
+        }
+    }
+    atoms
 }
 
 /// 回数が数字で決まっている繰り返し単位か。
