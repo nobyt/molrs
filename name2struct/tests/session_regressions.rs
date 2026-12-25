@@ -1823,3 +1823,11 @@ fn hyphenated_complex_multiplier_on_simple_group() {
     same("N,N,4-tris-phenylaniline", "c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccccc1");
     same("2,3,4,5,6-pentakis-phenylphenol", "Oc1c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c(-c2ccccc2)c1-c1ccccc1");
 }
+
+#[test]
+fn multiplied_ring_assemblies_with_cas_primes() {
+    // CAS: 2 つ目の写しの位置は ' を (写しの ' の数 + 1) 足して書く (biphenyl の 4' は 4''')
+    same("4',4'''-oxybis([1,1'-biphenyl]-4-amine)", "Nc1ccc(cc1)-c1ccc(Oc2ccc(cc2)-c2ccc(N)cc2)cc1");
+    same("4',4'''-(phenylazanediyl)bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))",
+        "OC(=O)c1cc(cc(c1)C(O)=O)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1cc(cc(c1)C(O)=O)C(O)=O");
+}

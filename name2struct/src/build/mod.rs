@@ -3583,15 +3583,44 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         if mono_hit {
             pos.extend(maps.iter().map(|m| m[mono[0]]));
         }
+        // 見つからないロカントの誤りは、下の読み替えを試してから返す
+        let mut missing: Option<BuildError> = None;
         for (k, l) in unit_locants.iter().enumerate().filter(|_| !mono_hit) {
             match atom_at(&u, l) {
                 Ok(a) if unprimed && k > 0 && maps[0].get(a).is_some_and(|&a0| atom_at(&f, l).ok() == Some(a0)) => pos.push(maps[k][a]),
-                _ => pos.push(atom_at(&f, l)?),
+                _ => match atom_at(&f, l) {
+                    Ok(a) => pos.push(a),
+                    Err(e) => {
+                        missing.get_or_insert(e);
+                        pos.push(usize::MAX);
+                    }
+                },
             }
         }
         // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')
         // に読むと 1 つ目の写しに両方付いて 2 つ目が離れる。写しごとに 1 つなら k 番目は k 番目の写しの (プライムを除いた) 位置
         let covered = |pos: &[usize]| maps.iter().all(|m| pos.iter().any(|p| m.contains(p)));
+        // `4',4'''-oxybis([1,1'-biphenyl]-4-amine)` (CAS): 2 つ目の写しは、写しの番号の ' の数 + 1 だけ ' を足して書く
+        // (biphenyl の 4' は 4''')
+        if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
+            let step = u.atoms.iter().map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
+            let alt: Option<Vec<usize>> = unit_locants
+                .iter()
+                .enumerate()
+                .map(|(k, l)| {
+                    let n = l.text.chars().rev().take_while(|&c| c == '\'').count();
+                    let strip = k * step;
+                    if step < 2 || n < strip {
+                        return None;
+                    }
+                    let base = Locant { text: l.text[..l.text.len() - strip].to_string(), ..l.clone() };
+                    atom_at(&u, &base).ok().map(|a| maps[k][a])
+                })
+                .collect();
+            if let Some(alt) = alt.filter(|a| covered(a)) {
+                pos = alt;
+            }
+        }
         if !mono_hit && unit_locants.len() == maps.len() && !covered(&pos) {
             let alt: Option<Vec<usize>> = unit_locants
                 .iter()
@@ -3604,6 +3633,9 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
             if let Some(alt) = alt {
                 pos = alt;
             }
+        }
+        if let Some(e) = missing.filter(|_| pos.contains(&usize::MAX)) {
+            return Err(e);
         }
     }
     let off = f.absorb(&lk);

@@ -256,6 +256,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = elided_one_yl(n);
     n = ethylene_parent(n);
     n = di_bracket(n);
+    n = double_paren_mult(n);
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
@@ -638,6 +639,48 @@ fn ethylene_parent(n: Normalized) -> Normalized {
         return ethylene_parent(assemble(&n, &pieces));
     }
     n
+}
+
+/// `bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))` (CAS 風): 倍数の後の二重の丸括弧を一重に
+fn double_paren_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("((") {
+        if !["bis", "tris", "kis"].iter().any(|m| lo[..i].ends_with(m)) || i < last {
+            continue;
+        }
+        // 内側の括弧の閉じが外側の閉じの直前
+        let mut depth = 0i32;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 1 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(k) = close else { continue };
+        if b[k] != b')' || b.get(k + 1) != Some(&b')') {
+            continue;
+        }
+        pieces.push(Piece::Src(last..i + 1));
+        pieces.push(Piece::Src(i + 2..k));
+        last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// `Di-(2-chlorophenyl) ether`, `Tri-(p-chlorophenyl)`, `2,3-di-(2-naphthyl)`, 語頭の `Di(1-methylcyclobutyl) ether`:
