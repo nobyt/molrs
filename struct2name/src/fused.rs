@@ -426,32 +426,100 @@ fn periphery(m: &Mol, part: &Part, num: &Num, rings: &[Vec<usize>]) -> Vec<(usiz
 /// 付加成分 `att` の側のロカント (共有する原子の並びに沿って、最も低いもの)。
 fn att_locs(att: &Part, path: &[usize], primes: u8) -> Option<(Vec<Loc>, String)> {
     let v = att.nums.iter().map(|n| path.iter().map(|a| n[a].primed(primes)).collect::<Vec<Loc>>()).min_by_key(|v| {
-        let mut s = v.clone();
+        let c = cited(v);
+        let mut s = c.clone();
         s.sort();
-        (s, v.clone())
+        (s, c, v.clone())
     })?;
-    let t = v.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
+    let t = crate::loc::join(&cited(&v));
     Some((v, t))
 }
 
+/// 名前に書くロカント: 両端の間の縮合炭素 (`8a`) は書かない (P-25.3.8.4 `naphtho[2,1,8-def]quinoline`)。
+/// 端の縮合炭素は書く (`naphtho[1,8a-b]azirine`)。
+fn cited(v: &[Loc]) -> Vec<Loc> {
+    v.iter().enumerate().filter(|&(i, l)| i == 0 || i + 1 == v.len() || l.s.is_empty()).map(|x| x.1.clone()).collect()
+}
+
+/// 高次の成分 1 つ。
+struct Higher {
+    /// 親の側のロカント (昇順)
+    locs: Vec<Loc>,
+    /// さらに高次の成分の綴り
+    head: String,
+    pre: String,
+    /// 自分の側のロカント (省くときは空)
+    own: String,
+    parent: String,
+}
+
+impl Higher {
+    fn text(&self) -> String {
+        let sep = if self.own.is_empty() { "" } else { ":" };
+        format!("{}{}[{}{sep}{}]", self.head, self.pre, self.own, self.parent)
+    }
+}
+
+/// 同じ成分に付く高次の成分をアルファベット順に並べ、同じものはまとめる (P-25.3.6.1:
+/// `dibenzo[4,5:6,7]cycloocta`, `dithieno[2',3':3,4;2'',3'':6,7]cyclohepta`)。親の側のロカントと綴り。
+fn join_higher(mut v: Vec<Higher>) -> Option<(Vec<Vec<Loc>>, String)> {
+    v.sort_by_cached_key(|h| (alpha(&h.text()), h.locs.clone(), h.text()));
+    let mut out = String::new();
+    let mut i = 0;
+    while i < v.len() {
+        let j = (i + 1..v.len()).find(|&j| v[j].pre != v[i].pre || !v[j].head.is_empty() || !v[i].head.is_empty()).unwrap_or(v.len());
+        if j - i == 1 {
+            out.push_str(&v[i].text());
+        } else {
+            let simple = v[i].pre.starts_with(|c: char| c.is_ascii_alphabetic()) && !v[i].pre.starts_with("cyclo");
+            let (m, l, r) = match (j - i, simple) {
+                (2, true) => ("di", "", ""),
+                (3, true) => ("tri", "", ""),
+                (4, true) => ("tetra", "", ""),
+                (2, false) => ("bis", "(", ")"),
+                (3, false) => ("tris", "(", ")"),
+                _ => return None,
+            };
+            let sets: Vec<String> = v[i..j]
+                .iter()
+                .enumerate()
+                .map(|(k, h)| {
+                    if h.own.is_empty() {
+                        return h.parent.clone();
+                    }
+                    // 2 つ目以降の同じ成分はプライムを足す
+                    let own: Vec<String> = h.own.split(',').map(|s| format!("{s}{}", "'".repeat(k))).collect();
+                    format!("{}:{}", own.join(","), h.parent)
+                })
+                .collect();
+            let sep = if v[i].own.is_empty() { ":" } else { ";" };
+            out.push_str(&format!("{m}{l}{}{r}[{}]", v[i].pre, sets.join(sep)));
+        }
+        i = j;
+    }
+    Some((v.iter().map(|h| h.locs.clone()).collect(), out))
+}
+
 /// 番号 `num` をもつ成分 `parent` に縮合している高次の成分 `group` の綴り (`pyrido[1',2':1,2]`)。
-fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Option<(Vec<Loc>, String)> {
+fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Option<Higher> {
     let (first, rest) = first_order(cx, group, &parent.atoms)?;
     // 共有する原子を親の番号の順に
     let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
-    let mut best: Option<(Vec<Loc>, Vec<Loc>, String, Vec<usize>)> = None;
+    // 付加成分の側が同じなら (対称な成分)、親の側を昇順に: `cycloocta[4,5]thieno`
+    type Best = (Vec<Loc>, Vec<Loc>, Vec<Loc>, (String, String), Vec<usize>);
+    let mut best: Option<Best> = None;
     for p in paths(cx.m, &shared) {
         let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
-        let ptxt = pl.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",");
+        let ptxt = crate::loc::join(&cited(&pl));
         let (al, at) = att_locs(&first, &p, primes)?;
-        let txt = if first.plain && shared.len() == 2 { format!("{}[{ptxt}]", first.pre) } else { format!("{}[{at}:{ptxt}]", first.pre) };
-        let mut sp = pl.clone();
+        let txt = (if first.plain && shared.len() == 2 && rest.is_empty() { String::new() } else { at }, ptxt);
+        let mut sp = cited(&pl);
         sp.sort();
-        if best.as_ref().is_none_or(|b| (&sp, &al) < (&b.0, &b.1)) {
-            best = Some((sp, al, txt, p));
+        if best.as_ref().is_none_or(|b| (&sp, &al, &pl) < (&b.0, &b.1, &b.2)) {
+            best = Some((sp, al, pl, txt, p));
         }
     }
-    let (l, at, txt, path) = best?;
+    let (l, at, _, txt, path) = best?;
     // さらに高次の成分は、上で選んだロカントになる番号付けの中で、位置が低いもの
     let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
     for n in &first.nums {
@@ -460,10 +528,10 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
             continue;
         }
         let hs = rest.iter().map(|&g| higher(cx, g, &first, &n, primes + 1)).collect::<Option<Vec<_>>>()?;
-        opts.push((hs.iter().map(|h| h.0.clone()).collect(), hs.into_iter().map(|h| h.1).collect()));
+        opts.push(join_higher(hs)?);
     }
     let head = opts.into_iter().min()?.1;
-    Some((l, head + &txt))
+    Some(Higher { locs: l, head, pre: first.pre.clone(), own: txt.0, parent: txt.1 })
 }
 
 /// 共有する原子を一列に並べる (両方の向き)。
@@ -514,6 +582,17 @@ fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<(Pa
             continue;
         }
         if let Some(p) = cx.part(s) {
+            // benzo 複素環は、同じ複素環に benzo がもう 1 つ付くときは使わない: `dibenzo[2,3:6,7]oxepino` (P-25.3.5, P-25.3.6.1)
+            if p.rings == 2 && p.pre.contains("]benz") {
+                let hetero = (0..cx.rings.len()).find(|&i| s >> i & 1 == 1 && cx.rings[i].iter().any(|&a| !cx.m.is_c(a)));
+                let benzo = |g: u32| {
+                    let i = g.trailing_zeros() as usize;
+                    g.count_ones() == 1 && cx.rings[i].len() == 6 && cx.rings[i].iter().all(|&a| cx.m.is_c(a)) && hetero.is_some_and(|h| cx.adjacent(h, i))
+                };
+                if gs.iter().any(|&g| benzo(g)) && hetero.is_some_and(|h| cx.rings[h].iter().filter(|a| parent.contains(a)).count() >= 2) {
+                    continue;
+                }
+            }
             let k = (gs.len(), usize::MAX - p.rings);
             if best.as_ref().is_none_or(|b| k < b.0) {
                 best = Some((k, p, gs));
@@ -545,6 +624,10 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
         }
     }
     if rings.iter().filter(|r| r.len() >= 5).count() < 2 {
+        return vec![];
+    }
+    // 3 つ以上の環が 1 本の結合を共有する系 (プロペラン) は縮合環ではない
+    if bonds.iter().any(|&(a, b)| rings.iter().filter(|r| r.contains(&a) && r.contains(&b)).count() > 2) {
         return vec![];
     }
     // 結合が 3 つ以上の環に入る、原子が 4 つ以上の環に入るものは平面の縮合環でない
@@ -641,20 +724,15 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
             }
             let mut path = vec![per[es[0]].0];
             path.extend(es.iter().map(|&i| per[i].1));
-            let (_, locs) = att_locs(first, &path, 0)?;
+            let (full, locs) = att_locs(first, &path, 0)?;
             // 高次の成分は、ここで使った番号付けの上で
             let mut head = String::new();
             if !rest.is_empty() {
                 // 同じロカントになる番号付けの中で、高次の成分の位置が低いもの
                 let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
-                for n2 in first.nums.iter().filter(|n| path.iter().map(|a| n[a].to_string()).collect::<Vec<_>>().join(",") == locs) {
-                    let mut hs: Vec<(String, Vec<Loc>, String)> = Vec::new();
-                    for &g in rest {
-                        let (l, t) = higher(cx, g, first, n2, 1)?;
-                        hs.push((alpha(&t), l, t));
-                    }
-                    hs.sort();
-                    opts.push((hs.iter().map(|h| h.1.clone()).collect(), hs.iter().map(|h| h.2.clone()).collect::<String>()));
+                for n2 in first.nums.iter().filter(|n| path.iter().map(|a| &n[a]).eq(full.iter())) {
+                    let hs = rest.iter().map(|&g| higher(cx, g, first, n2, 1)).collect::<Option<Vec<_>>>()?;
+                    opts.push(join_higher(hs)?);
                 }
                 opts.sort();
                 head = opts.into_iter().next()?.1;
@@ -695,7 +773,8 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
             if k > 0 {
                 out.push(if x.plain { ',' } else { ':' });
             }
-            if !x.plain {
+            // 高次の成分が付くときは省かない: `benzo[5,6]cyclohepta[1,2-b]pyridine` (P-25.3.8.3)
+            if !x.plain || !x.head.is_empty() {
                 // 2 つ目以降の同じ成分はプライムを付ける
                 let l: Vec<String> = x.locs.split(',').map(|s| format!("{s}{}", "'".repeat(k))).collect();
                 out.push_str(&l.join(","));

@@ -283,3 +283,41 @@ fn main_row_has_no_gaps() {
         ("Cn1c2c3ccccc3ccc2c2ccc3ccccc3c12", "13-methyl-13H-dibenzo[a,i]carbazole"),
     ]);
 }
+
+/// 途中の縮合炭素のロカントは書かない (P-25.3.8.4)。`naphtho[1,8a,8-bc]` ではない。
+#[test]
+fn fusion_carbon_locants_omitted() {
+    check(&[
+        ("C1COCCC2=CC=CC3=C2C1=CC=C3", "1,2,4,5-tetrahydronaphtho[1,8-de]oxocine"),
+        ("COP1OCC2=CC=CC3=C2C(=CC=C3)CO1", "3-methoxy-1H,3H,5H-naphtho[1,8-ef][1,3,2]dioxaphosphocine"),
+    ]);
+    for (a, b) in [
+        ("naphtho[1,8-bc]furan", "naphtho[1,8a,8-bc]furan"),
+        ("anthra[2,1,9-def]isoquinoline", "anthra[2,1,9a,9-def]isoquinoline"),
+    ] {
+        let s = |n: &str| molrs::inchi::inchi_of(&name2struct::parse(n).unwrap().to_smiles().unwrap()).unwrap();
+        assert_eq!(s(a), s(b), "{a}");
+    }
+}
+
+/// 高次の成分: 昇順のロカント、同じ成分はまとめる (P-25.3.6.1)、つなぐ側のロカントは省かない (P-25.3.8.3)。
+#[test]
+fn higher_order_components() {
+    check(&[
+        ("CN1C[C@@H]2[C@H](C1)C3=CC=CC=C3OC4=C2C=C(C=C4)Cl", "(3aR,12bS)-5-chloro-2-methyl-2,3,3a,12b-tetrahydro-1H-dibenzo[2,3:6,7]oxepino[4,5-c]pyrrole"),
+        ("C1CC2=C(C=CC(=C2)Cl)C(=C3CCNCC3)C4=C1C=CC=N4", "8-chloro-11-(piperidin-4-ylidene)-6,11-dihydro-5H-benzo[5,6]cyclohepta[1,2-b]pyridine"),
+        ("c1cc2-c3[nH]cnc3-c3sccc3C=Cc2s1", "1H-dithieno[2',3':3,4;2'',3'':7,8]cycloocta[1,2-d]imidazole"),
+        ("c1(Cl)ncc2c(n1)sc1CCCCCCc12", "2-chloro-5,6,7,8,9,10-hexahydrocycloocta[4,5]thieno[2,3-d]pyrimidine"),
+    ]);
+}
+
+/// 6 員環のない縮合系の配向。ヘテロ原子に低い番号 (`imidazo[2,1-b][1,3]benzothiazole` と同じ向き)。
+#[test]
+fn no_six_membered_ring() {
+    check(&[
+        ("c1c(Cl)n2c(n1)sc1CCCCCc12", "3-chloro-6,7,8,9-tetrahydro-5H-cyclohepta[d]imidazo[2,1-b][1,3]thiazole"),
+        ("c1c(Cl)n2c(n1)sc1CCCCCCc12", "3-chloro-5,6,7,8,9,10-hexahydrocycloocta[d]imidazo[2,1-b][1,3]thiazole"),
+        // 3 環が 1 本の結合を共有する系は縮合環ではない
+        ("C1CC23CCCC2(C1)CCC3", "tricyclo[3.3.3.0^{1,5}]undecane"),
+    ]);
+}

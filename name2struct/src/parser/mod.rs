@@ -2299,7 +2299,7 @@ impl<'a> Parser<'a> {
                 if benzo1 && self.lx.byte(p2) == Some(b'[') && !self.fusion_base(p2, end).is_empty() {
                     // benzo[7]annulene, benzo[1,3]dioxole: 記述子なし。'*' は基本成分の最初の
                     // 炭素どうしの周辺結合 (benzo[d][1,3]dioxole)
-                    let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![] }];
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![], parent_level: 0 }];
                     out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, span: p..p2 }], p2));
                 }
                 if self.lx.byte(p2) != Some(b'[') {
@@ -2307,12 +2307,12 @@ impl<'a> Parser<'a> {
                     let benzo = matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");
                     if benzo && m == 1 && self.lx.at(p2, "[") {
                         // benzo[7]annulene: 記述子なし (単環なのでどの結合でも同じ)
-                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![] }];
+                        let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![], parent_level: 0 }];
                         out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
                     } else if benzo && m == 2 {
                         let links = vec![
-                            FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![] },
-                            FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![] },
+                            FusionLink { locants: vec![], letters: vec!['b'], parent_locants: vec![], parent_level: 0 },
+                            FusionLink { locants: vec![], letters: vec!['d'], parent_locants: vec![], parent_level: 0 },
                         ];
                         out.push((vec![FusionPrefix { comp, mult: m, links, span: p..p2 }], p2));
                     }
@@ -2791,19 +2791,22 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
         let v: Vec<String> = t.split(',').map(|l| l.trim_end_matches('\'').to_string()).collect();
         (v.len() >= 2 && v.iter().all(|l| !l.is_empty() && l.chars().next().is_some_and(|c| c.is_ascii_digit()))).then_some(v)
     };
-    if mult == 1 && !inner.contains('-') {
-        match inner.split_once(':') {
-            Some((a, b)) if inner.matches(':').count() == 1 => {
-                if let (Some(locants), Some(parent_locants)) = (nums(a), nums(b)) {
-                    return Some(vec![FusionLink { locants, letters: vec![], parent_locants }]);
-                }
+    let level = |t: &str| t.split(',').next().map_or(0, |l| l.len() - l.trim_end_matches('\'').len());
+    if !inner.contains('-') {
+        let parts: Vec<&str> = inner.split([':', ';']).collect();
+        let m = mult as usize;
+        if parts.len() == m {
+            // `benzo[4,5]imidazo`, `dibenzo[4,5:6,7]cycloocta`
+            if let Some(v) = parts.iter().map(|t| nums(t)).collect::<Option<Vec<_>>>() {
+                let link = |(t, parent_locants): (&&str, Vec<String>)| FusionLink { locants: vec![], letters: vec![], parent_locants, parent_level: level(t) };
+                return Some(parts.iter().zip(v).map(link).collect());
             }
-            None => {
-                if let Some(parent_locants) = nums(inner) {
-                    return Some(vec![FusionLink { locants: vec![], letters: vec![], parent_locants }]);
-                }
+        } else if parts.len() == 2 * m {
+            // `pyrido[3',2':4,5]thieno`, `dithieno[2',3':3,4;2'',3'':6,7]cyclohepta`
+            let link = |c: &[&str]| Some(FusionLink { locants: nums(c[0])?, letters: vec![], parent_locants: nums(c[1])?, parent_level: level(c[1]) });
+            if let Some(v) = parts.chunks(2).map(link).collect::<Option<Vec<_>>>() {
+                return Some(v);
             }
-            _ => {}
         }
     }
     for part in inner.split(':') {
@@ -2816,14 +2819,14 @@ fn parse_links(inner: &str, mult: u32) -> Option<Vec<FusionLink>> {
             if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                 return None;
             }
-            links.push(FusionLink { locants, letters, parent_locants: vec![] });
+            links.push(FusionLink { locants, letters, parent_locants: vec![], parent_level: 0 });
         } else {
             for l in part.split(',') {
                 let letters: Vec<char> = l.chars().filter(|c| *c != '\'').collect();
                 if letters.is_empty() || !letters.iter().all(|c| c.is_ascii_lowercase()) {
                     return None;
                 }
-                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![] });
+                links.push(FusionLink { locants: vec![], letters, parent_locants: vec![], parent_level: 0 });
             }
         }
     }

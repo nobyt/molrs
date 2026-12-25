@@ -237,6 +237,8 @@ pub struct FusionLink {
     /// 高次の縮合 `pyrido[3',2':4,5]thieno[...]`: 次の (名前で後ろの) 成分の側のロカント。
     /// 空でなければ letters は空。
     pub parent_locants: Vec<String>,
+    /// `parent_locants` に付いていたプライムの数: どの次数の成分に付くか (P-25.3.4.1.1)。
+    pub parent_level: usize,
 }
 
 /// 縮合接頭語 (`thieno[2,3-b]`, `dibenzo[b,d]`)。
