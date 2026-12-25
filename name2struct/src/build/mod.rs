@@ -4157,15 +4157,22 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
             continue;
         }
+        // 数字のロカントの接頭語の連なり全体の前へ (`3-ethoxy-4-(...)-N-methylbutanamido`)
+        let mut j = i - 1;
+        while j > 0 && numeric(&ps[j - 1]) && matches!(ps[j - 1].body, PrefixBody::Subst(_)) && ps[j - 1].span.end + 1 >= ps[j].span.start {
+            j -= 1;
+        }
         let mut s2 = s.clone();
-        let (p, q, c) = (ps[i - 1].clone(), ps[i].clone(), ps[i + 1].span.start);
+        let (q, c) = (ps[i].clone(), ps[i + 1].span.start);
+        let delta = c - ps[i - 1].span.end;
         let mut q2 = q.clone();
-        q2.span = p.span.start..p.span.start + (q.span.end - q.span.start);
-        let mut p2 = p.clone();
-        let plen = p.span.end - p.span.start;
-        p2.span = c - plen..c;
-        s2.prefixes[i - 1] = q2;
-        s2.prefixes[i] = p2;
+        q2.span = ps[j].span.start..ps[j].span.start + (q.span.end - q.span.start);
+        for t in (j..i).rev() {
+            let mut p2 = ps[t].clone();
+            p2.span = ps[t].span.start + delta..ps[t].span.end + delta;
+            s2.prefixes[t + 1] = p2;
+        }
+        s2.prefixes[j] = q2;
         return Some(s2);
     }
     None
@@ -5545,6 +5552,11 @@ fn apply_suffix(
             } else {
                 f.implied_h.push(a);
             }
+        }
+        // PubChem (Lexichem) の `[1-(2-oxooctyl)thiolan-1-yl] trifluoromethanesulfonate`: 飽和環の S に基と接頭語が
+        // 付く (λ4 のスルファン。参照構造もそう)
+        if f.free_valence(a) < need && matches!(f.atoms[a].elem.as_str(), "S" | "Se") && def.names[0] == "yl" && f.atoms[a].lambda.is_none() && !f.atoms[a].mancude && f.atoms[a].charge == 0 {
+            f.atoms[a].lambda = Some(4);
         }
         if f.free_valence(a) < need {
             return Err(BuildError::Valence(format!("no valence for suffix at {}", f.atoms[a].label)));

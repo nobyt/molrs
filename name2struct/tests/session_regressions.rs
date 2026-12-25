@@ -1849,3 +1849,11 @@ fn lexichem_fused_numbering_fallbacks() {
     // hydro のある名前の 1-oxo は環の S のオキシドのまま
     same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
 }
+
+#[test]
+fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
+    // N の接頭語は数字のロカントの接頭語の連なり全体の外 (アシルの外)
+    same("2-(3-ethoxy-4-amino-N-methylbutanamido)acetic acid", "OC(=O)CN(C)C(=O)CC(OCC)CN");
+    // PubChem (Lexichem) のスルファンの「エステル」: 飽和環の S に基と接頭語 (λ4)
+    same("[1-(3,3-Dimethyl-2-oxobutyl)thiolan-1-yl] trifluoromethanesulfonate", "CC(C)(C)C(=O)CS1(CCCC1)OS(=O)(=O)C(F)(F)F");
+}
