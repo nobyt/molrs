@@ -2935,7 +2935,11 @@ fn benzo_hw(size: u32, reps: &[Replacement]) -> R<Frag> {
         if !ok {
             continue;
         }
-        let fin = fusion::number_fused(&g)?;
+        // (別の番号付けを試すのは外側の縮合系だけ。benzo 複素環の番号は規則どおり)
+        let alt = fusion::ALT_NUMBERING.with(|c| c.replace(0));
+        let fin = fusion::number_fused(&g);
+        fusion::ALT_NUMBERING.with(|c| c.set(alt));
+        let fin = fin?;
         let consistent = want.iter().all(|(l, el)| {
             (0..g.atoms.len()).any(|i| fin[i] == *l && g.atoms[i].elem == *el)
         });
@@ -3768,6 +3772,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && ps[c - 1].locants.is_empty()
             && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
             && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end == ps[c - 1].span.end)
+        {
+            continue;
+        }
+        // `bis(4-methoxyphenyl)phenylmethyl` (DMT) は bis(4-methoxyphenyl)(phenyl)methyl (OPSIN と同じ): ロカントのない
+        // bis(...) は、位置の決まらない環の基には入れ子にしない
+        if ps[c - 1].mult >= 2 && ps[c - 1].mult_form == MultForm::Complex && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty()
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl") && x.prefixes.is_empty())
         {
             continue;
         }

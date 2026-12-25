@@ -183,6 +183,7 @@ pub fn normalize(name: &str) -> Normalized {
     if !n.text.is_ascii() {
         return n;
     }
+    n = mojibake_prime(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
     n = cas_abs_cis_trans(n);
@@ -675,6 +676,35 @@ fn double_paren_mult(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..i + 1));
         pieces.push(Piece::Src(i + 2..k));
         last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// PubChem の文字化け `3a(2)-deoxy`, `[1,1a(2)-biphenyl]` (′ の崩れ): 数字の後の `a(2)` は '
+fn mojibake_prime(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains("a(2)") {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 1;
+    while i + 4 <= b.len() {
+        // 前は数字か、すでに置き換えた ' (`2a(2)a(2)` = 2'')
+        let after_digit = b[i - 1].is_ascii_digit() || i >= 4 && &t[i - 4..i] == "a(2)" && last == i;
+        if after_digit && &t[i..i + 4] == "a(2)" && b.get(i + 4).is_none_or(|c| !c.is_ascii_alphanumeric() || *c == b'a') {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("'", i));
+            last = i + 4;
+            i += 4;
+            continue;
+        }
+        i += 1;
     }
     if pieces.is_empty() {
         return n;
