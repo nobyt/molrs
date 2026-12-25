@@ -4878,13 +4878,16 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
+    // `piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9`: 接尾語の後の重水素とロカント付きの同位体は母体の原子のもの
+    let mut parent_iso: Vec<crate::ast::IsotopeSpec> = Vec::new();
     for sx in &suffixes {
         let before = f.atoms.len();
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
         // `propan(18O)amide`: 接尾語で加えた原子の同位体
         for (mass, el, count, locs) in &sx.isotope {
             if !locs.is_empty() || el == "H" {
-                return Err(BuildError::Semantic("isotope with locants on a suffix".into()));
+                parent_iso.push((*mass, el.clone(), *count, locs.clone()));
+                continue;
             }
             let mut cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
             // `benzene-1,4-(18O2)dicarboxylic acid`: 同じ接尾語が複数あれば、どの基にも同じ数ずつ
@@ -4907,9 +4910,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
     // PubChem `4-iodo-N,N-dimethyl(125I)aniline`: 母体に元素がなければ置換基を付けた後で付ける
     let mut deferred_isotopes: Vec<&[crate::ast::IsotopeSpec]> = Vec::new();
+    if !parent_iso.is_empty() {
+        deferred_isotopes.push(&parent_iso);
+    }
     for pre in &s.prefixes {
         if let PrefixBody::Isotope(specs) = &pre.body {
-            let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && el != "H" && f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize);
+            // `1-methyl-1H-pyrrole-d4`: 位置のない重水素は置換基を付けた後 (置換基の位置に付けない)
+            let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && (el == "H" || f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize));
             if missing {
                 deferred_isotopes.push(specs);
                 continue;
@@ -5325,11 +5332,21 @@ fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
         }
         if el == "H" {
             // 水素の同位体: 水素を持てる原子に明示の原子として付ける (重原子を先に、番号順)
+            // mancude 環の原子は二重結合の分を引いた数だけ (`1H-imidazol-1-yl-d3` の C2 は 1 つ)。
+            // 足りなければ指示水素の候補 (`imidazole-d4` の NH) にも
+            let open = |f: &Frag, a: usize, strict: bool| if strict { f.free_valence_strict(a) } else { f.free_valence(a) };
             for _ in 0..*count {
-                let at = default_order(f)
-                    .into_iter()
-                    .chain(0..f.atoms.len())
-                    .find(|&a| f.atoms[a].elem != "H" && f.free_valence(a) >= 1)
+                // 炭素の水素が先 (`piperidine-d10` の NH は残す)
+                // (母体の原子が置換基の原子より先: `Silanetriol-d3, phenyl-` は OD)
+                let parent = default_order(f);
+                let mut order: Vec<usize> = parent.iter().copied().chain(0..f.atoms.len()).collect();
+                order.sort_by_key(|&a| (!parent.contains(&a), f.atoms[a].elem != "C"));
+                let at = order
+                    .iter()
+                    .copied()
+                    .find(|&a| f.atoms[a].elem != "H" && open(f, a, true) >= 1)
+                    .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "H" && f.atoms[a].elem != "C" && open(f, a, false) >= 1))
+                    .or_else(|| order.iter().copied().find(|&a| f.atoms[a].elem != "H" && open(f, a, false) >= 1))
                     .ok_or_else(|| BuildError::Valence("no hydrogen for isotope".into()))?;
                 let mut h = BAtom::new("H");
                 h.isotope = Some(*mass);
