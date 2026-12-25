@@ -358,3 +358,48 @@ fn bridged_fused() {
         ("C1C2CC3CC1CC(C2)C3", "tricyclo[3.3.1.1^{3,7}]decane"),
     ]);
 }
+
+/// 二重結合の置き方 (ケクレ構造) は名前では決まらない。互変異性体は区別する。
+#[test]
+fn kekule_forms_are_one_compound() {
+    check(&[
+        ("C1=CC2=CC3=C(C=C2C=C1)C4=C3C=C5C=CC=CC5=C4", "dibenzo[b,h]biphenylene"),
+        ("C1=CC=CC2=CC=CC=C2C=C1", "benzo[a][8]annulene"),
+    ]);
+    assert!(struct2name::verify("pyridin-4-ol", "O=C1C=CNC=C1").is_err());
+    assert!(struct2name::verify("pyridin-4(1H)-one", "Oc1ccncc1").is_err());
+    assert!(struct2name::verify("ethene", "[CH2][CH2]").is_err());
+}
+
+#[test]
+fn porphyrins() {
+    check(&[
+        ("C1=CC2=CC3=NC(=CC4=CC=C(N4)C=C5C=CC(=N5)C=C1N2)C=C3", "21H,23H-porphyrin"),
+        ("C1CC2=NC1=CC3=CC=C(N3)C=C4C=CC(=N4)C=C5C=CC(=C2)N5", "7,8-dihydro-21H,23H-porphyrin"),
+        ("C1=CC=C(C=C1)C2=C3C=CC(=C(C4=CC=C(N4)C(=C5C=CC(=N5)C(=C6C=CC2=N6)C7=CC=CC=C7)C8=CC=CC=C8)C9=CC=CC=C9)N3", "5,10,15,20-tetraphenyl-21H,22H-porphyrin"),
+        ("C1C2=CC=C(N2)CC3=CC=C(N3)CC4=CC=C(N4)CC5=CC=C1N5", "5,10,15,20,23,24-hexahydro-21H,22H-porphyrin"),
+    ]);
+}
+
+/// 読み戻せない環があっても、ほかの環と成分の名前は変えない。
+#[test]
+fn fallback_is_local() {
+    // 3,1-benzaziodinine (I は 3 価) だけが von Baeyer 名になる
+    let odd = "C1C2=CC=CC=C2I=CN1c1ccccn1";
+    let n = smiles_to_iupac(odd).unwrap();
+    assert!(n.contains("pyridin-2-yl") && n.contains("iodabicyclo"), "{n}");
+    let n = smiles_to_iupac(&format!("{odd}.CCO.c1ccc2oc3ccccc3c2c1")).unwrap();
+    assert!(n.contains("pyridin-2-yl") && n.contains("ethanol") && n.contains("dibenzo[b,d]furan"), "{n}");
+}
+
+/// 同じ複素環に独立なベンゼン環が 2 つ付くときは倍数接頭語 (P-25.3.5, P-25.3.6.1)。
+#[test]
+fn dibenzo_heterocycles() {
+    check(&[
+        ("c1ccc2oc3ccccc3c2c1", "dibenzo[b,d]furan"),
+        ("c1ccc2sc3ccccc3c2c1", "dibenzo[b,d]thiophene"),
+        ("c1ccc2[SiH2]c3ccccc3c2c1", "5H-dibenzo[b,d]silole"),
+        ("c1ccc2oc3ncccc3c2c1", "[1]benzofuro[2,3-b]pyridine"),
+        ("c1ccc2cc3oc4ccccc4c3cc2c1", "naphtho[2,3-b][1]benzofuran"),
+    ]);
+}

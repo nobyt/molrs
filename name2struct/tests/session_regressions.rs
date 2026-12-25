@@ -1865,3 +1865,12 @@ fn lexichem_fused_numbering_fallbacks() {
     // hydro のある名前の 1-oxo は環の S のオキシドのまま
     same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
 }
+
+#[test]
+fn bridges_in_spiro_components() {
+    // Mcl-1 阻害剤の CAS 名の形
+    same(
+        "3',4'-dihydro-1H,2'H,3H-spiro[1,4-methanonaphthalene-2,1'-naphthalene]".replace("1H,2'H,3H", "1H,2'H,3H,4H").as_str(),
+        "C1C2CC3(CCCc4ccccc43)C1c1ccccc12",
+    );
+}

@@ -505,8 +505,11 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
     if bl.len() <= 3 {
         let orders: Vec<Vec<usize>> = if bl.len() == 2 { vec![vec![0, 1], vec![1, 0]] } else { vec![vec![0, 1, 2], vec![0, 2, 1], vec![1, 0, 2], vec![2, 1, 0], vec![1, 2, 0], vec![2, 0, 1]] };
         let names: Vec<Vec<RingName>> = bl.iter().map(|b| block_names(m, b)).collect::<Result<_, _>>()?;
-        for alt in 0..2 {
-            let pick: Option<Vec<&RingName>> = names.iter().map(|v| v.get(alt).or(if alt > 0 { v.first() } else { None })).collect();
+        // `mask` のブロックだけ第 2 候補の名前にする (変えるブロックの少ない順)
+        let mut masks: Vec<usize> = (0..1 << bl.len()).filter(|k| (0..bl.len()).all(|i| k >> i & 1 == 0 || names[i].len() > 1)).collect();
+        masks.sort_by_key(|k| k.count_ones());
+        for mask in masks {
+            let pick: Option<Vec<&RingName>> = names.iter().enumerate().map(|(i, v)| v.get(mask >> i & 1)).collect();
             let Some(pick) = pick else { continue };
             let mut best: Option<(Vec<String>, RingName)> = None;
             for o in &orders {
@@ -554,7 +557,7 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
                 }
             }
             if let Some((_, r)) = best {
-                out.push((if alt == 0 { 0 } else { 2 }, r));
+                out.push((if mask == 0 { 0 } else { 1 + mask.count_ones() }, r));
             }
         }
     }

@@ -156,7 +156,7 @@ fn retained() -> &'static HashMap<Sig, Vec<String>> {
             if !r.allow_suffix || r.replace.is_some() || r.smiles.contains('-') || r.name.starts_with("benzo[") {
                 continue;
             }
-            if matches!(r.name, "beta-carboline" | "porphyrin" | "porphine" | "1,1'-biphenyl" | "phenarsazinine") {
+            if matches!(r.name, "beta-carboline" | "porphine" | "1,1'-biphenyl" | "phenarsazinine") {
                 continue;
             }
             let Ok(p) = molrs::smiles::parse_smiles(r.smiles) else { continue };
@@ -610,6 +610,12 @@ fn alpha(s: &str) -> String {
 pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     let bonds = block_bonds(m, atoms);
     let nb = bonds.len();
+    // porphyrin は縮合環ではない (内側の環がピロールと 3 原子を共有する) が、保持名がある
+    if atoms.len() == 24 && nb == 28 && atoms.iter().filter(|&&a| m.is_c(a)).count() == 20 {
+        if let Some(x) = known(m, atoms) {
+            return vec![x];
+        }
+    }
     let rings = small_rings(m, atoms);
     if rings.len() != nb + 1 - atoms.len() || rings.len() > 12 {
         return vec![];
@@ -654,8 +660,11 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     let ambiguous = |p: &Part| {
         p.rings == 2 && p.base.contains("]benz") && rings.iter().any(|r| {
             let on = |q: &Vec<usize>| q.iter().all(|a| p.atoms.contains(a));
-            r.len() >= 7 && on(r) && (r.len() >= 8 || rings.iter().any(|q| {
-                q.len() == 6 && !on(q) && q.iter().all(|&a| m.is_c(a)) && q.iter().filter(|a| r.contains(a)).count() == 2
+            // 5, 6 員環では、同じ複素環に独立なベンゼン環がもう 1 つ付くとき: `dibenzo[b,d]furan`,
+            // `6H-dibenzo[b,d]pyran` (倍数接頭語を使える名前を優先する, P-25.3.5, P-25.3.6.1)
+            let alone = |q: &Vec<usize>| rings.iter().all(|t| t == q || t == r || !t.iter().any(|a| q.contains(a)));
+            r.iter().any(|&a| !m.is_c(a)) && on(r) && (r.len() >= 8 || rings.iter().any(|q| {
+                q.len() == 6 && !on(q) && q.iter().all(|&a| m.is_c(a)) && q.iter().filter(|a| r.contains(a)).count() == 2 && (r.len() >= 7 || alone(q))
             }))
         })
     };
