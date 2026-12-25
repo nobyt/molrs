@@ -403,3 +403,19 @@ fn dibenzo_heterocycles() {
         ("c1ccc2cc3oc4ccccc4c3cc2c1", "naphtho[2,3-b][1]benzofuran"),
     ]);
 }
+
+/// 多重母体名 (P-25.3.7.1, P-25.3.7.2)。
+#[test]
+fn multiparent_names() {
+    check(&[
+        ("c1cc2cc3occc3cc2o1", "benzo[1,2-b:4,5-b']difuran"),
+        ("c1cc2cc3sccc3cc2s1", "benzo[1,2-b:4,5-b']dithiophene"),
+        ("C1c2ccsc2c2sccc12", "4H-cyclopenta[2,1-b:3,4-b']dithiophene"),
+        ("c1cc2c(s1)c1ccsc1c1ccsc21", "benzo[1,2-b:3,4-b':5,6-b'']trithiophene"),
+        ("c1nc2cc3ncsc3cc2s1", "benzo[1,2-d:5,4-d']bis([1,3]thiazole)"),
+        ("C1=CC2=CC3=CC=CC=CC3=CC2=CC=C1", "benzo[1,2:4,5]di[7]annulene"),
+        ("c1cc2oc3ccoc3c2o1", "furo[3,2-b:4,5-b']difuran"),
+        // 母体に付く成分
+        ("c1cc2sc3cc4c(cc3c2s1)sc1ccsc14", "dithieno[2,3-d:2',3'-d']benzo[1,2-b:4,5-b']dithiophene"),
+    ]);
+}

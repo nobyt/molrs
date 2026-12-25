@@ -3038,6 +3038,8 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
         && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"));
     let mut f = comp_frag(base)?;
     let pb = fusion::peripheral_bonds(&f);
+    // 多重母体の 2 つ目からの基本成分の周囲の結合
+    let mut more_pb: Vec<Vec<(usize, usize)>> = Vec::new();
     // 名前で後ろの成分から (基本成分に近い順に) つなぐ。高次の成分は、すぐ後ろの成分の
     // ロカント (その成分自身の番号) に付く
     // 後ろから順に (次数, ロカント→原子)。同じ成分に高次の成分が 2 つ付くとき (`furo[..]benzo[..]oxepino[..]`) は
@@ -3070,6 +3072,7 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     }
                 }
             }
+            let pb = if link.parent_level > 0 { more_pb.get(link.parent_level - 1).unwrap_or(&pb) } else { &pb };
             for &l in &link.letters {
                 let k = if l == '*' {
                     pb.iter().position(|&(x, y)| f.atoms[x].elem == "C" && f.atoms[y].elem == "C").unwrap_or(0)
@@ -3124,6 +3127,33 @@ fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
                     }
                 }
             }
+        }
+        // 多重母体: 2 つ目からの基本成分を、この成分の側に付ける
+        for link in &pre.parents {
+            let more = comp_frag(base)?;
+            let mut theirs: Vec<usize> = Vec::new();
+            for &l in &link.letters {
+                let &(x, y) = pb.get((l as u8 - b'a') as usize).ok_or_else(|| BuildError::Locant(format!("no peripheral bond {l}")))?;
+                if theirs.is_empty() {
+                    theirs.push(x);
+                } else if theirs.last() != Some(&x) {
+                    return Err(BuildError::Locant("fusion letters not contiguous".into()));
+                }
+                theirs.push(y);
+            }
+            let mine = link
+                .locants
+                .iter()
+                .map(|l| my_labels.get(l).copied())
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| BuildError::Locant("fusion prefix locants".into()))?;
+            let fc: std::collections::HashSet<usize> = my_labels.iter().filter(|(l, _)| l.ends_with(|c: char| c.is_ascii_lowercase())).map(|(_, &a)| a).collect();
+            let mine = fill_fusion_carbons(&f, mine, &|a| fc.contains(&a) && f.atoms[a].elem == "C");
+            if mine.len() != theirs.len() || mine.windows(2).any(|w| f.bond_index(w[0], w[1]).is_none()) {
+                return Err(BuildError::Locant("fusion locants not bonded".into()));
+            }
+            let map = fusion::fuse_into(&mut f, &more, &mine, &theirs)?;
+            more_pb.push(pb.iter().map(|&(x, y)| (map[x], map[y])).collect());
         }
         done.push((my_level, my_labels));
     }

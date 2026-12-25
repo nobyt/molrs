@@ -3483,7 +3483,10 @@ fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
             let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
             let inner = &t[i + 2..c];
             let letters = inner.rsplit('-').next().unwrap_or("");
-            let desc = !letters.is_empty() && letters.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase());
+            let desc = !letters.is_empty() && letters.split(',').all(|x| {
+                    let x = x.trim_end_matches('\'');
+                    x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase()
+                });
             if desc && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, b',' | b'-' | b'\'' | b':')) {
                 return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
             }
@@ -4868,6 +4871,10 @@ fn bracketed_ring_locants(n: Normalized) -> Normalized {
             continue;
         }
         if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") {
+            continue;
+        }
+        // 多重母体の基本成分 `benzo[1,2-d:4,5-d']bis([1,3]thiazole)`
+        if i > 0 && b[i - 1] == b'(' && ["]bis", "]tris", "]tetrakis"].iter().any(|w| t[..i - 1].ends_with(w)) {
             continue;
         }
         // 縮合の接頭語 `[1,2,4]triazolo[4,3-a]`: 語の後に縮合記述子が続く

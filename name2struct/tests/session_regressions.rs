@@ -1895,3 +1895,19 @@ fn lexichem_picene_double_6a_is_12b() {
         "CC(=O)O[C@H]1CC[C@]2([C@H](C1(C)C)CC[C@@]3([C@@H]2CC=C4[C@]3(C=C[C@@]5([C@H]4CC(CC5)(C)C)C(=O)OC)C)C)C",
     );
 }
+
+#[test]
+fn multiparent_fused_names() {
+    // P-25.3.7.1: 間の成分 1 つに同じ基本成分が 2 つ以上
+    same("benzo[1,2-b:4,5-b']difuran", "c1cc2cc3occc3cc2o1");
+    same("4H-cyclopenta[2,1-b:3,4-b']dithiophene", "C1c2ccsc2c2sccc12");
+    same("benzo[1,2-b:3,4-b':5,6-b'']trithiophene", "c1cc2c(s1)c1ccsc1c1ccsc21");
+    same("benzo[1,2:4,5]di[7]annulene", "C1=CC2=CC3=CC=CC=CC3=CC2=CC=C1");
+    for n in ["bis([1,3]thiazole)", "bis[1,3]thiazole", "bisthiazole"] {
+        same(&format!("benzo[1,2-d:5,4-d']{n}"), "c1nc2cc3ncsc3cc2s1");
+    }
+    // プライムは文字ごと
+    same("anthra[2,1,9-def:6,5,10-d'e'f']diisoquinoline-1,3,8,10(2H,9H)-tetrone", "O=C1NC(=O)c2ccc3c4ccc5C(=O)NC(=O)c6ccc(c7ccc1c2c37)c4c56");
+    // P-25.3.7.2: 2 番目の母体に付く成分は文字にプライム
+    same("dithieno[2,3-d:2',3'-d']benzo[1,2-b:4,5-b']dithiophene", "c1cc2sc3cc4c(cc3c2s1)sc1ccsc14");
+}

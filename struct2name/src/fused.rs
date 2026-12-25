@@ -670,8 +670,22 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     };
     bases.sort_by_cached_key(|p| (ambiguous(p), seniority(m, p, &rings)));
     let mut tried = 0;
+    // 同じ基本成分が 2 つ以上、1 つの成分に付くとき (`benzo[1,2-b:4,5-b']difuran`)
+    let parts: Vec<(u32, Part)> = bases.iter().map(|p| (masks[&p.atoms], p.clone())).collect();
     for base in bases {
         let bm = masks[&base.atoms];
+        // benzo 複素環は、多重母体名を妨げるなら 1 つの成分としない (P-25.3.5.3)
+        let hetero = parts.iter().find(|(k, p)| base.base.contains("]benz") && p.rings == 1 && k & bm == *k && p.atoms.iter().any(|&a| !m.is_c(a)));
+        for b in [Some(&base), hetero.map(|x| &x.1)].into_iter().flatten() {
+            if let Some(name) = multiparent(&mut cx, &parts, &b.base, full) {
+                if let Some(t) = template(&name) {
+                    let e = embed(m, atoms, nb, &t);
+                    if !e.is_empty() {
+                        return vec![(name, e)];
+                    }
+                }
+            }
+        }
         let mut left = full & !bm;
         let mut groups = Vec::new();
         while left != 0 {
@@ -694,7 +708,197 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     vec![]
 }
 
+/// 多重母体名 (P-25.3.7)。`base` という成分を 2 つ以上、1 つの成分 (interparent component) に付ける。
+/// 残りの環は、その成分に付く高次の成分か、母体の 1 つに付く成分 (P-25.3.7.2)。
+fn multiparent(cx: &mut Ctx, parts: &[(u32, Part)], base: &str, full: u32) -> Option<String> {
+    /// 母体 1 つの番号付け: 間の成分と共有する結合、その順の原子、付加成分
+    #[derive(Clone)]
+    struct Way {
+        es: Vec<usize>,
+        path: Vec<usize>,
+        att: Vec<Attached>,
+        all: Vec<usize>,
+    }
+    let m = cx.m;
+    let same: Vec<&(u32, Part)> = parts.iter().filter(|(_, p)| p.base == base).collect();
+    if same.len() < 2 || same.len() > 12 || base == "benzene" {
+        return None;
+    }
+    let rings = cx.rings.clone();
+    type Key = (std::cmp::Reverse<usize>, bool, usize, usize, Vec<(usize, usize)>, Vec<usize>, Vec<Loc>, Vec<Loc>, String);
+    let mut best: Option<(Key, String)> = None;
+    for set in 1u32..1 << same.len() {
+        let k = set.count_ones() as usize;
+        if !(2..=4).contains(&k) {
+            continue;
+        }
+        let ps: Vec<&(u32, Part)> = (0..same.len()).filter(|i| set >> i & 1 == 1).map(|i| same[i]).collect();
+        // 結合を共有しないこと (`cyclopenta[1,2-b:5,1-b']bis([1,4]oxathiine)` は原子を 1 つ共有する)
+        if ps.iter().enumerate().any(|(i, a)| ps[..i].iter().any(|b| a.1.atoms.intersection(&b.1.atoms).count() > 1)) {
+            continue;
+        }
+        let left = full & !ps.iter().fold(0, |x, p| x | p.0);
+        for (xm, x) in parts.iter().filter(|(k, _)| k & !left == 0) {
+            if ps.iter().any(|p| p.1.atoms.intersection(&x.atoms).count() < 2) {
+                continue;
+            }
+            // 残りの環の集まりは、間の成分か母体の 1 つだけに付く
+            let mut rest = left & !xm;
+            let mut higher_groups = Vec::new();
+            let mut on: Vec<Vec<(Part, Vec<u32>)>> = vec![vec![]; k];
+            let mut ok = true;
+            while rest != 0 && ok {
+                let g = cx.grow(1 << rest.trailing_zeros(), rest);
+                rest &= !g;
+                let at = cx.atoms(g);
+                let hit: Vec<usize> = (0..k).filter(|&i| ps[i].1.atoms.intersection(&at).count() >= 2).collect();
+                match (at.intersection(&x.atoms).count() >= 2, hit.as_slice()) {
+                    (true, []) => higher_groups.push(g),
+                    (false, &[i]) => match first_order(cx, g, &ps[i].1.atoms) {
+                        Some(f) => on[i].push(f),
+                        None => ok = false,
+                    },
+                    _ => ok = false,
+                }
+            }
+            if !ok {
+                continue;
+            }
+            let mut ways: Vec<Vec<Way>> = Vec::new();
+            for ((_, p), firsts) in ps.iter().zip(&on) {
+                let shared: Vec<usize> = p.atoms.intersection(&x.atoms).copied().collect();
+                let mut v: Vec<Way> = Vec::new();
+                for num in &p.nums {
+                    let per = periphery(m, p, num, &rings);
+                    let Some((es, path)) = edges(&per, &shared) else { continue };
+                    let Some(att) = firsts.iter().map(|(f, r)| attach(cx, f, r, &per, &p.atoms)).collect::<Option<Vec<_>>>() else { continue };
+                    let mut all: Vec<usize> = es.iter().copied().chain(att.iter().flat_map(|a| a.letters.iter().copied())).collect();
+                    all.sort();
+                    v.push(Way { es, path, att, all });
+                }
+                // 文字は全体で低く、次に間の成分に付く文字を低く
+                let Some(low) = v.iter().map(|w| (w.all.clone(), w.es.clone())).min() else { break };
+                v.retain(|w| (&w.all, &w.es) == (&low.0, &low.1));
+                let mut seen: Vec<(Vec<usize>, String)> = Vec::new();
+                v.retain(|w| {
+                    let k = (w.path.clone(), attached_text(w.att.clone()).unwrap_or_default());
+                    let new = !seen.contains(&k);
+                    if new {
+                        seen.push(k);
+                    }
+                    new
+                });
+                ways.push(v);
+            }
+            if ways.len() != k {
+                continue;
+            }
+            // 母体の順と番号付けの組み合わせ
+            let mut picks: Vec<Vec<(usize, usize)>> = vec![vec![]];
+            for _ in 0..k {
+                picks = picks
+                    .iter()
+                    .flat_map(|v| {
+                        let ways = &ways;
+                        (0..k).filter(move |i| v.iter().all(|x| x.0 != *i)).flat_map(move |i| {
+                            (0..ways[i].len()).map(move |j| {
+                                let mut v = v.clone();
+                                v.push((i, j));
+                                v
+                            })
+                        })
+                    })
+                    .collect();
+            }
+            for num in &x.nums {
+                let head = if higher_groups.is_empty() {
+                    String::new()
+                } else {
+                    let Some(h) = higher_groups.iter().map(|&g| higher(cx, g, x, num, 1)).collect::<Option<Vec<_>>>().and_then(join_higher) else { continue };
+                    h.1
+                };
+                for pick in &picks {
+                    let each: Vec<&Way> = pick.iter().map(|&(i, j)| &ways[i][j]).collect();
+                    let cites: Vec<Vec<Loc>> = each.iter().map(|w| cited(&w.path.iter().map(|a| num[a].clone()).collect::<Vec<_>>())).collect();
+                    let letters: Vec<usize> = each.iter().flat_map(|e| e.es.iter().copied()).collect();
+                    let mut low: Vec<(usize, usize)> = each.iter().enumerate().flat_map(|(i, w)| w.all.iter().map(move |&l| (l, i))).collect();
+                    low.sort();
+                    let locs: Vec<Loc> = cites.iter().flatten().cloned().collect();
+                    let mut set: Vec<Loc> = locs.clone();
+                    set.sort();
+                    let mut key: Key = (std::cmp::Reverse(k), x.pre.contains("]benz"), higher_groups.len(), usize::MAX - x.rings, low, letters, set, locs, String::new());
+                    if best.as_ref().is_some_and(|b| key > b.0) {
+                        continue;
+                    }
+                    let att: Vec<Attached> = each
+                        .iter()
+                        .enumerate()
+                        .flat_map(|(i, w)| w.att.iter().cloned().map(move |a| Attached { parent: i, ..a }))
+                        .collect();
+                    let Some(front) = attached_text(att) else { continue };
+                    // 炭素環の単環が母体なら文字は書かない (`benzo[1,2:4,5]di[7]annulene`)。母体に付く成分が
+                    // あるときは書く (`tribenzo[c,d',e]benzo[1,2-a:4,5-a']di[7]annulene`)
+                    let carbo = ps[0].1.plain;
+                    let desc: Option<Vec<String>> = each
+                        .iter()
+                        .zip(&cites)
+                        .enumerate()
+                        .map(|(i, (w, c))| {
+                            let l = crate::loc::join(c);
+                            Some(if carbo && front.is_empty() { l } else { format!("{l}-{}", letter_text(&w.es, i)?) })
+                        })
+                        .collect();
+                    let Some(desc) = desc else { continue };
+                    let parent = if carbo { format!("[{}]annulene", ps[0].1.atoms.len()) } else { base.to_string() };
+                    // `dibenzimidazole` は dibenz + imidazole とも読めるので `bis(benzimidazole)`
+                    let simple = carbo || parent.starts_with(|c: char| c.is_ascii_alphabetic()) && !parent.starts_with("benz");
+                    let word = match (k, simple) {
+                        (2, true) => format!("di{parent}"),
+                        (3, true) => format!("tri{parent}"),
+                        (4, true) => format!("tetra{parent}"),
+                        (2, false) => format!("bis({parent})"),
+                        (3, false) => format!("tris({parent})"),
+                        _ => format!("tetrakis({parent})"),
+                    };
+                    let text = format!("{front}{head}{}[{}]{word}", x.pre, desc.join(":"));
+                    key.8 = text.clone();
+                    if best.as_ref().is_none_or(|b| key < b.0) {
+                        best = Some((key, text));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// 周囲の結合 `per` のうち `shared` の原子を結ぶもの (文字) と、その順の原子。連続していなければ None。
+fn edges(per: &[(usize, usize)], shared: &[usize]) -> Option<(Vec<usize>, Vec<usize>)> {
+    let mut es: Vec<usize> = (0..per.len()).filter(|&i| shared.contains(&per[i].0) && shared.contains(&per[i].1)).collect();
+    if es.len() + 1 != shared.len() || es.is_empty() {
+        return None;
+    }
+    // 周囲を一回りして連続していること (a をまたぐ場合を含む)
+    if let Some(k) = (1..es.len()).find(|&k| es[k] != es[k - 1] + 1) {
+        es.rotate_left(k);
+    }
+    if es.windows(2).any(|w| per[w[0]].1 != per[w[1]].0) {
+        return None;
+    }
+    let mut path = vec![per[es[0]].0];
+    path.extend(es.iter().map(|&i| per[i].1));
+    Some((es, path))
+}
+
+/// 縮合の文字。`k` 番目の母体ならプライムを文字ごとに付ける。
+fn letter_text(es: &[usize], k: usize) -> Option<String> {
+    es.iter().map(|&i| (i < 26).then(|| format!("{}{}", (b'a' + i as u8) as char, "'".repeat(k)))).collect()
+}
+
+#[derive(Clone)]
 struct Attached {
+    /// 何番目の母体に付くか (多重母体でなければ 0)
+    parent: usize,
     pre: String,
     head: String,
     letters: Vec<usize>,
@@ -717,38 +921,10 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
         }
         let mut v: Vec<Attached> = Vec::new();
         for (first, rest) in &firsts {
-            let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| base.atoms.contains(a)).collect();
-            let mut es: Vec<usize> = (0..per.len()).filter(|&i| shared.contains(&per[i].0) && shared.contains(&per[i].1)).collect();
-            if es.len() + 1 != shared.len() || es.is_empty() {
-                continue 'num;
-            }
-            // 周囲を一回りして連続していること (a をまたぐ場合を含む)
-            if let Some(k) = (1..es.len()).find(|&k| es[k] != es[k - 1] + 1) {
-                es.rotate_left(k);
-            }
-            for w in es.windows(2) {
-                if per[w[0]].1 != per[w[1]].0 {
-                    continue 'num;
-                }
-            }
-            let mut path = vec![per[es[0]].0];
-            path.extend(es.iter().map(|&i| per[i].1));
-            let (full, locs) = att_locs(first, &path, 0)?;
-            // 高次の成分は、ここで使った番号付けの上で
-            let mut head = String::new();
-            if !rest.is_empty() {
-                // 同じロカントになる番号付けの中で、高次の成分の位置が低いもの
-                let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
-                for n2 in first.nums.iter().filter(|n| path.iter().map(|a| &n[a]).eq(full.iter())) {
-                    let hs = rest.iter().map(|&g| higher(cx, g, first, n2, 1)).collect::<Option<Vec<_>>>()?;
-                    opts.push(join_higher(hs)?);
-                }
-                opts.sort();
-                head = opts.into_iter().next()?.1;
-            }
-            v.push(Attached { pre: first.pre.clone(), head, letters: es, locs, plain: first.plain });
+            let Some(a) = attach(cx, first, rest, &per, &base.atoms) else { continue 'num };
+            v.push(a);
         }
-        v.sort_by(|a, b| (alpha(&format!("{}{}", a.head, a.pre)), &a.letters).cmp(&(alpha(&format!("{}{}", b.head, b.pre)), &b.letters)));
+        sort_attached(&mut v);
         let mut all: Vec<usize> = v.iter().flat_map(|x| x.letters.iter().copied()).collect();
         let cited = all.clone();
         all.sort();
@@ -758,7 +934,46 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
         }
     }
     let (_, v) = best?;
-    let letters = |x: &Attached| -> Option<String> { x.letters.iter().map(|&i| (i < 26).then(|| (b'a' + i as u8) as char)).collect() };
+    let mut out = attached_text(v)?;
+    out.push_str(&base.base);
+    // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`)
+    if base.plain && base.rings == 1 && base.atoms.len() != 6 {
+        let k = out.len() - base.base.len();
+        out.truncate(k);
+        out.push_str(&format!("[{}]annulene", base.atoms.len()));
+    }
+    Some(out)
+}
+
+/// 基本成分 (原子 `on`, 周囲の結合 `per`) に付く成分 `first` と、それに付く高次の成分 `rest`。
+fn attach(cx: &mut Ctx, first: &Part, rest: &[u32], per: &[(usize, usize)], on: &BTreeSet<usize>) -> Option<Attached> {
+    let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| on.contains(a)).collect();
+    let (letters, path) = edges(per, &shared)?;
+    let (full, locs) = att_locs(first, &path, 0)?;
+    // 高次の成分は、ここで使った番号付けの上で。同じロカントになる番号付けの中で、高次の成分の位置が低いもの
+    let mut head = String::new();
+    if !rest.is_empty() {
+        let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
+        for n2 in first.nums.iter().filter(|n| path.iter().map(|a| &n[a]).eq(full.iter())) {
+            let hs = rest.iter().map(|&g| higher(cx, g, first, n2, 1)).collect::<Option<Vec<_>>>()?;
+            opts.push(join_higher(hs)?);
+        }
+        opts.sort();
+        head = opts.into_iter().next()?.1;
+    }
+    Some(Attached { parent: 0, pre: first.pre.clone(), head, letters, locs, plain: first.plain })
+}
+
+/// アルファベット順、同じ綴りなら文字の順。
+fn sort_attached(v: &mut [Attached]) {
+    v.sort_by(|a, b| {
+        (alpha(&format!("{}{}", a.head, a.pre)), &a.letters, a.parent).cmp(&(alpha(&format!("{}{}", b.head, b.pre)), &b.letters, b.parent))
+    });
+}
+
+/// 基本成分に直接付く成分の綴り。同じものはまとめる: `dithieno[2,3-d:2',3'-d']`, `tribenzo[c,d',e]`。
+fn attached_text(mut v: Vec<Attached>) -> Option<String> {
+    sort_attached(&mut v);
     let mut out = String::new();
     let mut i = 0;
     while i < v.len() {
@@ -789,17 +1004,10 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
                 out.push_str(&l.join(","));
                 out.push('-');
             }
-            out.push_str(&letters(x)?);
+            out.push_str(&letter_text(&x.letters, x.parent)?);
         }
         out.push(']');
         i = j;
-    }
-    out.push_str(&base.base);
-    // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`)
-    if base.plain && base.rings == 1 && base.atoms.len() != 6 {
-        let k = out.len() - base.base.len();
-        out.truncate(k);
-        out.push_str(&format!("[{}]annulene", base.atoms.len()));
     }
     Some(out)
 }

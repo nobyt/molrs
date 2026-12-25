@@ -240,6 +240,7 @@ pub struct FusionLink {
     /// 空でなければ letters は空。
     pub parent_locants: Vec<String>,
     /// `parent_locants` に付いていたプライムの数: どの次数の成分に付くか (P-25.3.4.1.1)。
+    /// `letters` があるときは文字のプライムの数: 多重母体の何番目の基本成分に付くか。
     pub parent_level: usize,
 }
 
@@ -250,6 +251,8 @@ pub struct FusionPrefix {
     pub mult: u32,
     /// 組の数は mult と同じ。
     pub links: Vec<FusionLink>,
+    /// 多重母体 (`benzo[1,2-b:4,5-b']difuran`, P-25.3.7): 2 つ目からの基本成分への付き方。
+    pub parents: Vec<FusionLink>,
     pub span: Span,
 }
 
