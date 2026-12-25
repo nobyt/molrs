@@ -262,7 +262,7 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
     while let Some(opt) = queue.pop_front() {
         n += 1;
         // 規則どおりの名前が読み戻せないとき: 混合物は成分ごとに、1 つの成分なら環系ごとに書き方を変える
-        if n == 4 {
+        if n == 5 {
             if let [m] = &parts[..] {
                 queue.push_front(opt);
                 ring_variants(m).into_iter().rev().for_each(|o| queue.push_front(o));
@@ -362,10 +362,11 @@ fn ring_variants(m: &Mol) -> Vec<Options> {
 fn variants() -> Vec<Options> {
     let mut v = Vec::new();
     v.push(Options::default());
+    v.push(Options { single: true, ..Options::default() });
     for skip in 0..3 {
         for ring_alt in 0..2 {
             for plain_h in [false, true] {
-                v.push(Options { ring_alt: ring_alt * usize::MAX, plain_h, skip, only: (0, 0), full: true });
+                v.push(Options { ring_alt: ring_alt * usize::MAX, plain_h, skip, only: (0, 0), full: true, single: true });
             }
         }
     }
@@ -387,8 +388,12 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     if m.atoms.len() > 400 {
         return Err(NameError::Unsupported("too many atoms".into()));
     }
-    let joined = if opt.full { None } else { assembly::join(m) };
-    Namer::new(joined.as_ref().unwrap_or(m), opt).component()
+    if opt.full {
+        return Namer::new(m, opt).component();
+    }
+    let mut w = assembly::join(m).unwrap_or_else(|| m.clone());
+    w.oxides = rings::ring_oxides(&w);
+    Namer::new(&w, opt).component()
 }
 
 /// 成分のつなぎ方。

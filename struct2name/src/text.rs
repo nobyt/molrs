@@ -128,7 +128,7 @@ pub fn times(n: usize, s: &Sub, next: bool) -> String {
 }
 
 /// `di` を付けると別の環の名前に見えるもの: `dioxolane`, `dibenzo…`, `ditriazole` (P-16.3.6)。
-fn multiplied_other(t: &str) -> bool {
+pub fn multiplied_other(t: &str) -> bool {
     if t.contains("cyclo[") || t.starts_with("spiro[") {
         return false;
     }
@@ -221,6 +221,10 @@ pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
 /// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
+    // `propane-1,3-bis(aminium)`
+    if n > 1 && s.ends_with("minium") {
+        return format!("{}({s})", bis(n));
+    }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある
     if n > 1 && s.starts_with("thio") && !s.starts_with("thiol") {
         return format!("{}({s})", bis(n));
