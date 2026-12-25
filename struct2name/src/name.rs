@@ -1284,6 +1284,8 @@ impl<'a> Namer<'a> {
             .filter(|a| {
                 links.contains(a)
                     || j.anchors.contains(a) && angular(*a) && !matches!(j.end, End::None)
+                    // `1,2,3,4,4a,5,7,11b-octahydro-6H-dibenzo[a,c][7]annulene-6,6-dicarboxylic acid`
+                    || !self.opt.full && !spiro && !self.opt.plain_h && matches!(j.end, End::On(_) | End::Add(_)) && j.anchors.iter().filter(|x| *x == a).count() > 1
                     || j.anchors.contains(a)
                         && match &j.end {
                             End::On(w) => matches!(w.as_str(), "one" | "thione" | "selone" | "imine" | "iminium") || m.el(*a) == "N",
@@ -1317,8 +1319,9 @@ impl<'a> Namer<'a> {
             return Ok(Hydro { ind, added: vec![], hydro, all: false });
         }
         let ind = pick(&sat, 4, &|v| pm(v)).ok_or_else(fail)?;
-        // N に付く基は、付加水素が要らないように指示水素を選ぶ (`1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl`)
-        if !self.opt.full && (matches!(j.end, End::Yl(1)) || free.iter().any(|&a| angular(a))) && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
+        // 主特性基・遊離原子価がすべて収まるなら、指示水素をその位置に置く (P-58.2.3.1.1):
+        // `1,3-dioxo-1,3-dihydro-2H-isoindol-2-yl`, `1,2-dihydro-3H-indol-3-one` (`1H-indol-3(2H)-one` ではない)
+        if !self.opt.full && !free.is_empty() && !free.iter().all(|a| ind.contains(a)) {
             let fr: Vec<usize> = free.iter().copied().collect();
             let rest: Vec<usize> = sat.iter().copied().filter(|a| !free.contains(a)).collect();
             if let Some(more) = pick(&rest, 4, &|v| pm(&[&fr[..], v].concat())).filter(|v| v.len() + fr.len() == ind.len()) {
@@ -1930,7 +1933,11 @@ impl<'a> Namer<'a> {
             let x = o[0].0;
             // チオシアナト
             if m.is_cyano(x) && a.el != "Te" {
-                return Ok(Sub::simple(if a.el == "S" { "thiocyanato" } else { "selenocyanato" }));
+                {
+                    // `3-(thiocyanato)propanoic acid` (P-65.2.2): 前の語と「thio」で切れて見えないように括弧で囲む
+                    let t = Sub::simple(if a.el == "S" { "thiocyanato" } else { "selenocyanato" });
+                    return Ok(Sub { simple: self.opt.full, ..t });
+                }
             }
             // -S-S-R
             if m.el(x) == a.el && !m.in_ring(x) && m.atoms[x].q == 0 && m.lambda(x).is_none() {
