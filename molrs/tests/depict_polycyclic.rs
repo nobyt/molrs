@@ -118,3 +118,187 @@ fn bridged_and_macrocyclic_stereo() {
         assert!(failures.is_empty(), "{name}: {failures:?}");
     }
 }
+
+const C60: &str = "C12=C3C4=C5C6=C1C7=C8C9=C1C%10=C%11C(=C29)C3=C2C3=C4C4=C5C5=C9C6=C7C6=C7C8=C1C1=C8C%10=C%10C%11=C2C2=C3C3=C4C4=C5C5=C%11C%12=C(C6=C95)C7=C1C1=C%12C5=C%11C4=C3C3=C5C(=C81)C%10=C23";
+
+/// 投影図で描いた原子 (奥行きを持つ原子) の数。
+fn projected(c: &Coords2D) -> usize {
+    c.depth.iter().flatten().count()
+}
+
+/// 慣用の投影図があるかご型骨格は、置換体や縮環体でもその図で描く
+/// (IUPAC 2008 GR-3.3.4, GR-4.2.6)。
+#[test]
+fn cages_are_drawn_in_perspective() {
+    for (name, smiles, atoms) in [
+        ("norbornene", "C1CC2CC1C=C2", 7),
+        ("camphor", "CC1(C)[C@@H]2CC[C@@]1(C)C(=O)C2", 7),
+        ("dicyclopentadiene", "C1C=CC2C1C3CC2C=C3", 7),
+        ("adamantane", "C1C2CC3CC1CC(C2)C3", 10),
+        ("memantine", "CC12CC3CC(C1)(CC(C3)(C2)N)C", 10),
+        (
+            "saxagliptin",
+            "C1[C@@H]2C[C@@H]2N([C@@H]1C#N)C(=O)[C@H](C34CC5CC(C3)CC(C5)(C4)O)N",
+            10,
+        ),
+        ("diamantane", "C1C2CC3C4CC5CC(C14)C(C2)C3C5", 14),
+        ("cubane", "C12C3C4C1C5C4C3C25", 8),
+        (
+            "cubane-1,4-dicarboxylic acid",
+            "C12(C3C4C1C5C2(C3C45)C(=O)O)C(=O)O",
+            8,
+        ),
+        (
+            "triptycene",
+            "C1=CC=C2C3C4=CC=CC=C4C(C2=C1)C5=CC=CC=C35",
+            20,
+        ),
+        (
+            "dodecahedrane",
+            "C12C3C4C5C1C6C7C2C8C3C9C4C1C5C6C2C7C8C9C12",
+            20,
+        ),
+        ("C60", C60, 60),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert_eq!(projected(&c), atoms, "{name}");
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+    }
+}
+
+/// 遠近をつけない橋かけ環は、六員環を正六角形に保ち、橋を内側に描く。
+#[test]
+fn flat_bridged_rings_keep_a_regular_hexagon() {
+    for (name, smiles) in [
+        ("quinuclidine", "C1CN2CCC1CC2"),
+        ("benzonorbornadiene", "C1C2C=CC1C1=CC=CC=C21"),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert_eq!(projected(&c), 0, "{name}");
+        assert_eq!(crossings(&g, &c), 0, "{name}");
+        let unit = visible_bonds(&g, &c)
+            .iter()
+            .filter(|&&(i, j)| (c.pos[i].distance(c.pos[j]) - 1.0).abs() < 1e-6)
+            .count();
+        assert!(unit >= 6, "{name}: only {unit} bonds have unit length");
+    }
+}
+
+/// 投影図の遠近とくさびが食い違わない: ノルボルナンのエキソ体とエンド体は、
+/// 置換基がそれぞれ C7 の側とその反対側に出る。
+#[test]
+fn exo_and_endo_norborneol() {
+    for (smiles, exo) in [
+        ("C1C[C@@H]2C[C@H]1C[C@H]2O", true),
+        ("C1C[C@@H]2C[C@H]1C[C@@H]2O", false),
+    ] {
+        let (g, c) = layout(smiles, smiles);
+        let (carbon, oxygen) = (6, 7);
+        assert_eq!(g.atoms[oxygen].symbol, "O");
+        let down = c.pos[carbon].y - c.pos[oxygen].y;
+        assert_eq!(down < 0.5, exo, "{smiles}: down = {down}");
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{smiles}");
+    }
+}
+
+/// 奥の結合は、手前の結合と交わるところで切って描く。
+#[test]
+fn rear_bonds_are_broken_at_crossings() {
+    let (g, c) = layout("cubane", "C12C3C4C1C5C4C3C25");
+    assert_eq!(crossings(&g, &c), 2);
+    let svg = molrs::depict::to_svg(&g, &c, &molrs::depict::Style::acs_1996());
+    assert_eq!(svg.matches("<line ").count(), 12 + 2);
+}
+
+/// 9 員環以上は内向きの頂点を持つ形で描き、環内の E/Z も守る (GR-3.3.2)。
+#[test]
+fn large_rings_are_puckered() {
+    for (name, smiles, puckered) in [
+        ("cyclodecane", "C1CCCCCCCCC1", true),
+        ("cyclotridecanone", "O=C1CCCCCCCCCCCC1", true),
+        ("18-crown-6", "C1COCCOCCOCCOCCOCCO1", true),
+        ("(E)-cyclooctene", "C1CCC/C=C/CC1", true),
+        ("cyclooctane", "C1CCCCCCC1", false),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+        assert_eq!(crossings(&g, &c), 0, "{name}");
+        let ring = &g.ring_atom_sets[0];
+        let n = ring.len();
+        let left = (0..n)
+            .filter(|&k| {
+                let p = |j: usize| c.pos[ring[(k + j) % n]];
+                (p(1) - p(0)).cross(p(2) - p(1)) > 0.0
+            })
+            .count();
+        assert_eq!(left != 0 && left != n, puckered, "{name}");
+    }
+}
+
+/// ステロイドは A 環が左下、D 環が右上 (GR-3.4)。
+#[test]
+fn steroids_have_the_customary_orientation() {
+    for (name, smiles) in [
+        (
+            "testosterone",
+            "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)CCC4=CC(=O)CC[C@]34C",
+        ),
+        (
+            "cholesterol",
+            "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C",
+        ),
+    ] {
+        let (g, c) = layout(name, smiles);
+        let center =
+            |r: &Vec<usize>| r.iter().fold(Point2::ZERO, |s, &a| s + c.pos[a]) / r.len() as f64;
+        let d = center(g.ring_atom_sets.iter().find(|r| r.len() == 5).unwrap());
+        for r in g.ring_atom_sets.iter().filter(|r| r.len() == 6) {
+            let p = center(r);
+            assert!(p.x < d.x && p.y < d.y + 0.01, "{name}");
+        }
+    }
+}
+
+/// 4 本の結合の配り方 (GR-4.1.3)。
+#[test]
+fn four_bonds_around_an_atom() {
+    let angles = |name: &str, smiles: &str, symbol: &str| -> Vec<i64> {
+        let (g, c) = layout(name, smiles);
+        let bonds = visible_bonds(&g, &c);
+        let near = |v: usize| -> Vec<usize> {
+            bonds
+                .iter()
+                .filter_map(|&(i, j)| (i == v).then_some(j).or((j == v).then_some(i)))
+                .collect()
+        };
+        let v = (0..g.atoms.len())
+            .find(|&v| g.atoms[v].symbol == symbol && near(v).len() == 4)
+            .unwrap();
+        let mut a: Vec<f64> = near(v)
+            .iter()
+            .map(|&x| (c.pos[x] - c.pos[v]).angle().to_degrees().rem_euclid(360.0))
+            .collect();
+        a.sort_by(f64::total_cmp);
+        let mut gaps: Vec<i64> = (0..4)
+            .map(|k| (a[(k + 1) % 4] - a[k]).rem_euclid(360.0).round() as i64)
+            .collect();
+        gaps.sort_unstable();
+        gaps
+    };
+    assert_eq!(
+        angles("t-butylbenzene", "CC(C)(C)c1ccccc1", "C"),
+        [60, 60, 120, 120]
+    );
+    assert_eq!(
+        angles("3,3-dimethylhexane", "CCCC(C)(C)CC", "C"),
+        [60, 90, 90, 120]
+    );
+    assert_eq!(
+        angles("tosic acid", "Cc1ccc(cc1)S(=O)(=O)O", "S"),
+        [90, 90, 90, 90]
+    );
+    assert_eq!(
+        angles("carbon tetrachloride", "ClC(Cl)(Cl)Cl", "C"),
+        [90, 90, 90, 90]
+    );
+}
