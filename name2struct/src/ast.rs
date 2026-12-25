@@ -181,7 +181,8 @@ pub enum ParentKind {
     /// von Baeyer 多環 `tricyclo[a.b.c.d^{x,y}]` (主環と主橋 + 副橋 (長さ, x, y))。
     Polycyclo { main: [u32; 3], sec: Vec<[u32; 3]> },
     /// 環集合 `1,4'-bipiperidine` (成分, 結合するロカントの組)。2 つ目の成分のロカントには ' が付く。
-    Assembly { comp: Box<SubstAst>, links: Vec<(Locant, Locant)> },
+    /// `double`: `5,5'-bi(1,3-thiazolidinylidene)` (成分を二重結合でつなぐ)
+    Assembly { comp: Box<SubstAst>, links: Vec<(Locant, Locant)>, double: bool },
     /// 環成分のスピロ `spiro[indene-1,4'-piperidine]` (成分と、成分 i と i+1 のスピロ原子)。
     SpiroRings { comps: Vec<SubstAst>, links: Vec<(Locant, Locant)> },
     /// モノスピロ `spiro[a.b]`。

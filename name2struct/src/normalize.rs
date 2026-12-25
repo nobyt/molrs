@@ -3016,13 +3016,31 @@ fn drop_cas_index(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let mut pieces = Vec::new();
     let mut last = 0;
-    for ci in ["(9CI)", "(8CI)", "(7CI)", "(6CI)", "(5CI)"] {
-        if let Some(k) = t.find(ci) {
-            let start = if k > 0 && t.as_bytes()[k - 1] == b' ' { k - 1 } else { k };
+    // `(9CI)`, `(7CI,8CI)`, `(8CI,9CI)`
+    let b = t.as_bytes();
+    let mut k = 0;
+    while let Some(off) = t[k..].find('(') {
+        let st = k + off;
+        let mut q = st + 1;
+        let mut n = 0;
+        while q + 3 <= b.len() && b[q].is_ascii_digit() && &b[q + 1..q + 3] == b"CI" {
+            n += 1;
+            q += 3;
+            if b.get(q) == Some(&b',') {
+                q += 1;
+            } else {
+                break;
+            }
+        }
+        if n > 0 && b.get(q) == Some(&b')') {
+            let start = if st > 0 && b[st - 1] == b' ' { st - 1 } else { st };
             if start >= last {
                 pieces.push(Piece::Src(last..start));
-                last = k + ci.len();
+                last = q + 1;
             }
+            k = q + 1;
+        } else {
+            k = st + 1;
         }
     }
     if pieces.is_empty() {
@@ -4334,14 +4352,22 @@ fn omp_locants(n: Normalized) -> Normalized {
     let b = t.as_bytes();
     let mut pieces: Vec<Piece> = Vec::new();
     let mut last = 0;
+    // `m-hydroxycrotonanilide` (CAS `Crotonanilide, m-hydroxy-`): 括弧の外の o/m/p はアニリドのフェニル (2'/3'/4')
+    let lo = t.to_ascii_lowercase();
+    let anilide = lo.rsplit([' ', '-', ',']).next().is_some_and(|w| w.ends_with("anilide") && w.len() > 7);
+    let depth_at = |i: usize| b[..i].iter().map(|&c| match c { b'(' | b'[' | b'{' => 1i32, b')' | b']' | b'}' => -1, _ => 0 }).sum::<i32>();
     for i in 0..b.len().saturating_sub(2) {
         let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
         if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) {
             pieces.push(Piece::Src(last..i));
             // `p-phenylene` は二価: 1,4-phenylene
             let phenylene = t[i + 2..].to_ascii_lowercase().starts_with("phenylene");
+            let primed = anilide && !phenylene && depth_at(i) == 0;
             pieces.push(Piece::Lit(
                 match (b[i], phenylene) {
+                    (b'o', false) if primed => "2'",
+                    (b'm', false) if primed => "3'",
+                    (_, false) if primed => "4'",
                     (b'o', false) => "2",
                     (b'm', false) => "3",
                     (_, false) => "4",
