@@ -1867,6 +1867,12 @@ fn lexichem_fused_numbering_fallbacks() {
 }
 
 #[test]
+fn bridges_in_spiro_components() {
+    // Mcl-1 阻害剤の CAS 名の形
+    same("3,3',4,4'-tetrahydro-1H,2'H-spiro[1,4-methanonaphthalene-2,1'-naphthalene]", "C1C2CC3(CCCc4ccccc43)C1c1ccccc12");
+}
+
+#[test]
 fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
     // N の接頭語は数字のロカントの接頭語の連なり全体の外 (アシルの外)
     same("2-(3-ethoxy-4-amino-N-methylbutanamido)acetic acid", "OC(=O)CN(C)C(=O)CC(OCC)CN");

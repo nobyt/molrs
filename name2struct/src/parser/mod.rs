@@ -2149,7 +2149,7 @@ impl<'a> Parser<'a> {
         self.subst(s, e).into_iter().find(|x| {
             x.suffixes.iter().all(|sx| sx.def.charge > 0 && sx.def.attach_order.is_none() && !sx.locants.is_empty())
                 && x.front_locants.is_none()
-                && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH))
+                && x.prefixes.iter().all(|p| matches!(p.body, PrefixBody::Hydro | PrefixBody::IndicatedH | PrefixBody::Bridge(_)))
         })
     }
 
