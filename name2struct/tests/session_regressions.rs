@@ -1831,3 +1831,117 @@ fn multiplied_ring_assemblies_with_cas_primes() {
     same("4',4'''-(phenylazanediyl)bis(([1,1'-biphenyl]-3,5-dicarboxylic acid))",
         "OC(=O)c1cc(cc(c1)C(O)=O)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1cc(cc(c1)C(O)=O)C(O)=O");
 }
+
+#[test]
+fn large_ring_at_the_end_of_a_row() {
+    // 横列の中心は中央の環 (FR-5.1 b): 大きい環の幅でずれない。ビンカアルカロイドの CAS 名と OPSIN の番号
+    same("4-ethyl-1,4,5,6,7,8,9,10-octahydro-2H-3,7-methanoazacycloundecino[5,4-b]indole", "C(C)C1CCC2CCC=3NC=4C=CC=CC4C3CCN1C2");
+}
+
+#[test]
+fn fused_ring_bridges() {
+    // P-25.4: 複合の橋、`:` で区切ったロカントの組、橋頭と二重結合を分け合う橋
+    same("9,10-dihydro-9,10-(epoxymethano)anthracene", "C1=CC=CC=2C3C4=CC=CC=C4C(C12)OC3");
+    same("1,4,5,8-tetrahydro-1,4:5,8-dimethanonaphthalene", "C12C=CC(C=3C4C=CC(C13)C4)C2");
+    same("6,12-dihydro-7,11-(metheno)dibenzo[b,d][1,6]dioxacyclotridecine", "O1C2=C(C3=C(OCC4=CC=CC(C1)=C4)C=CC=C3)C=CC=C2");
+    // 橋の原子の番号は、高いロカントの橋頭の隣から
+    same("9-chloro-1,2,3,4-tetrahydro-1,4-(epoxymethano)naphthalene", "ClC1OC2CCC1c1ccccc12");
+}
+
+#[test]
+fn dmt_group_and_mojibake_primes() {
+    // bis(4-methoxyphenyl)phenylmethyl (DMT) は 1 つの炭素に 3 つのアリール (OPSIN と同じ)
+    same("bis(4-methoxyphenyl)phenylmethanol", "OC(c1ccccc1)(c1ccc(OC)cc1)c1ccc(OC)cc1");
+    // PubChem の文字化け `a(2)` は '
+    same("6-Hydrazinyl-3,4a(2)-bipyridine", "NNc1ccc(cn1)-c1ccncc1");
+}
+
+#[test]
+fn lexichem_fused_numbering_fallbacks() {
+    // PubChem (Lexichem) は規則と違う配向の番号を使う。規則の番号で読めないときだけ他の番号を試す
+    same("(6aS)-5-(4-bromobenzoyl)-6a,7,8,9-tetrahydropyrrolo[2,1-c][1,4]benzodiazepine-6,11-dione", "Brc1ccc(cc1)C(=O)N1c2ccccc2C(=O)N2CCC[C@H]2C1=O");
+    // 規則の番号では 1 が S (λ なしの S=O になる)
+    same("2-[(2S)-1-oxo-[1,3]thiazolo[3,2-a]benzimidazol-2-yl]acetic acid", "OC(=O)C[C@@H]1Sc2nc3ccccc3n2C1=O");
+    // hydro のある名前の 1-oxo は環の S のオキシドのまま
+    same("1-oxo-2,3-dihydrothieno[3,2-b]pyridine", "O=S1CCc2ncccc21");
+}
+
+#[test]
+fn bridges_in_spiro_components() {
+    // Mcl-1 阻害剤の CAS 名の形
+    same("3,3',4,4'-tetrahydro-1H,2'H-spiro[1,4-methanonaphthalene-2,1'-naphthalene]", "C1C2CC3(CCCc4ccccc43)C1c1ccccc12");
+}
+
+#[test]
+fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
+    // N の接頭語は数字のロカントの接頭語の連なり全体の外 (アシルの外)
+    same("2-(3-ethoxy-4-amino-N-methylbutanamido)acetic acid", "OC(=O)CN(C)C(=O)CC(OCC)CN");
+    // PubChem (Lexichem) のスルファンの「エステル」: 飽和環の S に基と接頭語 (λ4)
+    same("[1-(3,3-Dimethyl-2-oxobutyl)thiolan-1-yl] trifluoromethanesulfonate", "CC(C)(C)C(=O)CS1(CCCC1)OS(=O)(=O)C(F)(F)F");
+}
+
+#[test]
+fn hyphenated_carbamoylmethyl_amino_is_one_group() {
+    // 業者の `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形は CAS の N-アシル-N-メチル
+    same("3-(carbamoylmethyl-amino)pyrrolidine", "NC(=O)CNC1CCNC1");
+    same("3-(carbamoylmethylamino)pyrrolidine", "CN(C(N)=O)C1CCNC1");
+}
+
+#[test]
+fn lexichem_picene_double_6a_is_12b() {
+    // PubChem (Lexichem) の picene は 12b を 6a と書く: 2 つの 6a の前の方が 12b
+    same(
+        "methyl (4aS,6aR,6aS,6bR,8aR,10S,12aR,14bS)-10-acetyloxy-2,2,6a,6b,9,9,12a-heptamethyl-1,3,4,6a,7,8,8a,10,11,12,13,14b-dodecahydropicene-4a-carboxylate",
+        "CC(=O)O[C@H]1CC[C@]2([C@H](C1(C)C)CC[C@@]3([C@@H]2CC=C4[C@]3(C=C[C@@]5([C@H]4CC(CC5)(C)C)C(=O)OC)C)C)C",
+    );
+}
+
+#[test]
+fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
+    // Lexichem `4H-indeno[1,2-d][1,3]thiazole`: 規則の番号の 4H はベンゼン環の CH2 になる。別の番号で
+    // 5 員環の CH2 に読めるならそちら (hydro のない名前で、CH2 かスピロの原子のときだけ)
+    same("1-(4H-indeno[1,2-d][1,3]thiazol-2-yl)propan-2-amine", "CC(N)Cc1nc2c(s1)Cc1ccccc1-2");
+    // 縮合命名でない名前 (`2H-indene`) は名前どおり
+    same("2H-indene", "C1C=c2ccccc2=C1");
+    // 別の番号でも飽和の原子が 5 員環に来ない `1H-dibenzo[b,f]oxecine` (struct2name) はベンゼン環の CH2 のまま
+    same("1H-dibenzo[b,f]oxecine", "O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2");
+}
+
+#[test]
+fn lexichem_hydro_on_ring_sulfur_uses_other_numbering() {
+    // Lexichem `1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: 規則の番号では 1 が S。別の番号付けで読む
+    same("6-Nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "C1CSC2=NC3=C(N21)C=CC(=C3)[N+](=O)[O-]");
+    same("(1S)-1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "CCS(=O)(=O)C[C@@H]1CSC2=NC3=CC=CC=C3N12");
+    // 縮合命名でない名前の O を数える hydro は名前どおり
+    same("2,3,4,5-tetrahydro-1H-2-benzoxepine", "C1OCCCc2ccccc21");
+}
+
+#[test]
+fn chalcogen_hypohalite_esters() {
+    // PubChem `R thiohypofluorite` = R-S-F、`selenohypobromite` = R-Se-Br
+    same("(2,2,6,6-Tetramethylpiperidin-1-yl) thiohypofluorite", "CC1(CCCC(N1SF)(C)C)C");
+    same("methyl selenohypobromite", "C[Se]Br");
+    same("phenyl tellurohypochlorite", "Cl[Te]c1ccccc1");
+}
+
+#[test]
+fn lipid_maps_cardiolipins() {
+    // `1'-[...-sn-glycero-3-phospho],3'-[...-sn-glycero-3-phospho]-sn-glycerol` (`-rac-glycerol`)
+    same(
+        "1'-[1,2-dipentadecanoyl-sn-glycero-3-phospho],3'-[1-pentadecanoyl,2-(9Z-hexadecenoyl)-sn-glycero-3-phospho]-rac-glycerol",
+        r"CCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCC(COP(=O)(O)OC[C@@H](COC(=O)CCCCCCCCCCCCCC)OC(=O)CCCCCCC/C=C\CCCCCC)O)OC(=O)CCCCCCCCCCCCCC",
+    );
+    same(
+        "1'-[1-(9Z,12Z-octadecadienoyl)-2-(9Z-octadecenoyl)-sn-glycero-3-phospho],3'-[1-(5Z,8Z,11Z,14Z-eicosatetraenoyl)-2-hexadecanoyl-sn-glycero-3-phospho]-sn-glycerol",
+        r"CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC/C=C\C/C=C\C/C=C\C/C=C\CCCCC)COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCCCCCC/C=C\C/C=C\CCCCC)OC(=O)CCCCCCC/C=C\CCCCCCCC)O",
+    );
+}
+
+#[test]
+fn lexichem_numbered_o_ester_words_and_polyene_enoxy() {
+    // `1-O,3-O-dimethyl` (Lexichem): 番号付きの元素ロカントの後に語の倍数
+    same("2-O-benzyl 1-O,3-O-dimethyl propane-1,2,3-tricarboxylate", "COC(=O)CC(CC(=O)OC)C(=O)OCc1ccccc1");
+    same("1-O,2-O-ditert-butyl 4-O-methyl benzene-1,2,4-tricarboxylate", "COC(=O)c1ccc(C(=O)OC(C)(C)C)c(C(=O)OC(C)(C)C)c1");
+    // `octadeca-3,6,9,12,15-pentaenoxy` (括弧の中) = -pentaenyloxy
+    same("(octadeca-3,6,9,12,15-pentaenoxy)methanol", "OCOCCC=CCC=CCC=CCC=CCC=CCC");
+}

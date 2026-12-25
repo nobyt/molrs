@@ -283,3 +283,123 @@ fn main_row_has_no_gaps() {
         ("Cn1c2c3ccccc3ccc2c2ccc3ccccc3c12", "13-methyl-13H-dibenzo[a,i]carbazole"),
     ]);
 }
+
+/// 途中の縮合炭素のロカントは書かない (P-25.3.8.4)。`naphtho[1,8a,8-bc]` ではない。
+#[test]
+fn fusion_carbon_locants_omitted() {
+    check(&[
+        ("C1COCCC2=CC=CC3=C2C1=CC=C3", "1,2,4,5-tetrahydronaphtho[1,8-de]oxocine"),
+        ("COP1OCC2=CC=CC3=C2C(=CC=C3)CO1", "3-methoxy-1H,3H,5H-naphtho[1,8-ef][1,3,2]dioxaphosphocine"),
+    ]);
+    for (a, b) in [
+        ("naphtho[1,8-bc]furan", "naphtho[1,8a,8-bc]furan"),
+        ("anthra[2,1,9-def]isoquinoline", "anthra[2,1,9a,9-def]isoquinoline"),
+    ] {
+        let s = |n: &str| molrs::inchi::inchi_of(&name2struct::parse(n).unwrap().to_smiles().unwrap()).unwrap();
+        assert_eq!(s(a), s(b), "{a}");
+    }
+}
+
+/// 高次の成分: 昇順のロカント、同じ成分はまとめる (P-25.3.6.1)、つなぐ側のロカントは省かない (P-25.3.8.3)。
+#[test]
+fn higher_order_components() {
+    check(&[
+        ("CN1C[C@@H]2[C@H](C1)C3=CC=CC=C3OC4=C2C=C(C=C4)Cl", "(3aR,12bS)-5-chloro-2-methyl-2,3,3a,12b-tetrahydro-1H-dibenzo[2,3:6,7]oxepino[4,5-c]pyrrole"),
+        ("C1CC2=C(C=CC(=C2)Cl)C(=C3CCNCC3)C4=C1C=CC=N4", "8-chloro-11-(piperidin-4-ylidene)-6,11-dihydro-5H-benzo[5,6]cyclohepta[1,2-b]pyridine"),
+        ("c1cc2-c3[nH]cnc3-c3sccc3C=Cc2s1", "1H-dithieno[2',3':3,4;2'',3'':7,8]cycloocta[1,2-d]imidazole"),
+        ("c1(Cl)ncc2c(n1)sc1CCCCCCc12", "2-chloro-5,6,7,8,9,10-hexahydrocycloocta[4,5]thieno[2,3-d]pyrimidine"),
+    ]);
+}
+
+/// 6 員環のない縮合系の配向。ヘテロ原子に低い番号 (`imidazo[2,1-b][1,3]benzothiazole` と同じ向き)。
+#[test]
+fn no_six_membered_ring() {
+    check(&[
+        ("c1c(Cl)n2c(n1)sc1CCCCCc12", "3-chloro-6,7,8,9-tetrahydro-5H-cyclohepta[d]imidazo[2,1-b][1,3]thiazole"),
+        ("c1c(Cl)n2c(n1)sc1CCCCCCc12", "3-chloro-5,6,7,8,9,10-hexahydrocycloocta[d]imidazo[2,1-b][1,3]thiazole"),
+        // 3 環が 1 本の結合を共有する系は、縮合環 + 橋 (P-25.4 の `4a,8a-ethanonaphthalene` と同じ)
+        ("C1CC23CCCC2(C1)CCC3", "2,3,5,6-tetrahydro-1H,4H-3a,6a-propanopentalene"),
+    ]);
+}
+
+/// 11 員環以上の環を含む縮合系 (P-25.2.2.1.2, P-25.2.2.4)。名前は PubChem の表題 (ACD/Name) と番号が一致する。
+#[test]
+fn large_rings() {
+    check(&[
+        ("C1COC2=CC=CC=C2OCCOCCOC3=CC=CC=C3OCCO1", "6,7,9,10,17,18,20,21-octahydrodibenzo[b,k][1,4,7,10,13,16]hexaoxacyclooctadecine"),
+        // ビアリールで隣り合う 2 つの環。横列の中心は中央の共有結合 (FR-5.1 b)
+        ("C1COCCOCCOC2=CC=CC=C2C3=CC=CC=C3OCCOCCO1", "6,7,9,10,12,13,15,16,18,19-decahydrodibenzo[q,s][1,4,7,10,13,16]hexaoxacycloicosine"),
+        // benzo 複素環は 1 つの成分
+        ("C1CCCCOC2=CC=CC=C2OCCCCC1", "2,3,4,5,6,7,8,9,10,11-decahydro-1,12-benzodioxacyclotetradecine"),
+        // 六角形の辺に縮合結合が乗らない 10 員環
+        ("O1C=2C(=CC=C3C(=CC=C1)C=CC=C3)CC=CC2", "1H-dibenzo[b,f]oxecine"),
+        ("CC1=CC2=C(CNC(=O)C3=C(C/C=C/CC2)C(=CC=C3)N)C(=N1)OC", "(7E)-10-amino-1-methoxy-3-methyl-6,9,15,16-tetrahydrobenzo[c]pyrido[4,3-j][1]azacyclododecin-14(5H)-one"),
+    ]);
+    // IUPAC の例と、位置番号のない (E)
+    let again = |n: &str| struct2name::smiles_to_iupac(&name2struct::parse(n).unwrap().to_smiles().unwrap()).unwrap();
+    let same = |a: &str, b: &str| assert_eq!(again(a), again(b), "{a}");
+    same("5,12-benzodioxacyclooctadecine", "benzo[m][1,8]dioxacyclooctadecine");
+    same("9,2,5-benzoxathiaazacyclododecine", "benzo[j][1,8,5]oxathiaazacyclododecine");
+    same("1H-3-benzazacycloundecine", "1H-benzo[h][1]azacycloundecine");
+    same("(E)-5,6,7,8-tetrahydrobenzo[8]annulene", "(9E)-5,6,7,8-tetrahydrobenzo[8]annulene");
+}
+
+/// 橋かけ縮合環 (P-25.4)。縮合環が残らない橋かけ環は von Baeyer 名のまま。
+#[test]
+fn bridged_fused() {
+    check(&[
+        ("C12C=CC(C3=CC=CC=C13)C2", "1,4-dihydro-1,4-methanonaphthalene"),
+        ("O1C2C=CC1c1ccccc12", "1,4-dihydro-1,4-epoxynaphthalene"),
+        ("C1=CC=C2C3C4=CC=CC=C4C(C2=C1)CC3", "9,10-dihydro-9,10-ethanoanthracene"),
+        ("C1CC2CC1C1C2CCC1", "2,3,3a,4,5,6,7,7a-octahydro-1H-4,7-methanoindene"),
+        // 複合の橋と、橋頭と二重結合を分け合う橋
+        ("CN1CCC23CCCCC2C1CC1=C3C=C(O)C=C1", "11-methyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-6-ol"),
+        ("C1OCC2=CC3=CC=C2C1OC3", "9,9a-dihydro-2H,7H-3,6-(metheno)pyrano[3,4-b]oxepine"),
+        ("C1C2CC3CC1CC(C2)C3", "tricyclo[3.3.1.1^{3,7}]decane"),
+    ]);
+}
+
+/// 二重結合の置き方 (ケクレ構造) は名前では決まらない。互変異性体は区別する。
+#[test]
+fn kekule_forms_are_one_compound() {
+    check(&[
+        ("C1=CC2=CC3=C(C=C2C=C1)C4=C3C=C5C=CC=CC5=C4", "dibenzo[b,h]biphenylene"),
+        ("C1=CC=CC2=CC=CC=C2C=C1", "benzo[a][8]annulene"),
+    ]);
+    assert!(struct2name::verify("pyridin-4-ol", "O=C1C=CNC=C1").is_err());
+    assert!(struct2name::verify("pyridin-4(1H)-one", "Oc1ccncc1").is_err());
+    assert!(struct2name::verify("ethene", "[CH2][CH2]").is_err());
+}
+
+#[test]
+fn porphyrins() {
+    check(&[
+        ("C1=CC2=CC3=NC(=CC4=CC=C(N4)C=C5C=CC(=N5)C=C1N2)C=C3", "21H,23H-porphyrin"),
+        ("C1CC2=NC1=CC3=CC=C(N3)C=C4C=CC(=N4)C=C5C=CC(=C2)N5", "7,8-dihydro-21H,23H-porphyrin"),
+        ("C1=CC=C(C=C1)C2=C3C=CC(=C(C4=CC=C(N4)C(=C5C=CC(=N5)C(=C6C=CC2=N6)C7=CC=CC=C7)C8=CC=CC=C8)C9=CC=CC=C9)N3", "5,10,15,20-tetraphenyl-21H,22H-porphyrin"),
+        ("C1C2=CC=C(N2)CC3=CC=C(N3)CC4=CC=C(N4)CC5=CC=C1N5", "5,10,15,20,23,24-hexahydro-21H,22H-porphyrin"),
+    ]);
+}
+
+/// 読み戻せない環があっても、ほかの環と成分の名前は変えない。
+#[test]
+fn fallback_is_local() {
+    // 3,1-benzaziodinine (I は 3 価) だけが von Baeyer 名になる
+    let odd = "C1C2=CC=CC=C2I=CN1c1ccccn1";
+    let n = smiles_to_iupac(odd).unwrap();
+    assert!(n.contains("pyridin-2-yl") && n.contains("iodabicyclo"), "{n}");
+    let n = smiles_to_iupac(&format!("{odd}.CCO.c1ccc2oc3ccccc3c2c1")).unwrap();
+    assert!(n.contains("pyridin-2-yl") && n.contains("ethanol") && n.contains("dibenzo[b,d]furan"), "{n}");
+}
+
+/// 同じ複素環に独立なベンゼン環が 2 つ付くときは倍数接頭語 (P-25.3.5, P-25.3.6.1)。
+#[test]
+fn dibenzo_heterocycles() {
+    check(&[
+        ("c1ccc2oc3ccccc3c2c1", "dibenzo[b,d]furan"),
+        ("c1ccc2sc3ccccc3c2c1", "dibenzo[b,d]thiophene"),
+        ("c1ccc2[SiH2]c3ccccc3c2c1", "5H-dibenzo[b,d]silole"),
+        ("c1ccc2oc3ncccc3c2c1", "[1]benzofuro[2,3-b]pyridine"),
+        ("c1ccc2cc3oc4ccccc4c3cc2c1", "naphtho[2,3-b][1]benzofuran"),
+    ]);
+}

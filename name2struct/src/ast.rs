@@ -147,8 +147,9 @@ pub enum PrefixBody {
     /// λ 標記だけの接頭語 (`1lambda6-thiolane` の 1lambda6、`lambda5-phosphane` の lambda5)。
     /// ロカントがあれば値はロカント側 (Locant.lambda) にある。
     Lambda(u8),
-    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "=")。
-    Bridge(&'static str),
+    /// 橋の接頭語 (`4,7-epoxy`, `1,4-methano`)。橋の原子の元素の並び (二重結合は "="、
+    /// 橋頭と二重結合を分け合う `metheno`, `azeno` は前に "~")。
+    Bridge(String),
     /// 同位体の指定 (`(18F)fluoro`, `(2H3)methyl`, `(13C)methanol`)。この接頭語を持つ置換基・母体の
     /// 原子に付く: (質量数, 元素, 個数)。
     Isotope(Vec<IsotopeSpec>),
@@ -238,6 +239,8 @@ pub struct FusionLink {
     /// 高次の縮合 `pyrido[3',2':4,5]thieno[...]`: 次の (名前で後ろの) 成分の側のロカント。
     /// 空でなければ letters は空。
     pub parent_locants: Vec<String>,
+    /// `parent_locants` に付いていたプライムの数: どの次数の成分に付くか (P-25.3.4.1.1)。
+    pub parent_level: usize,
 }
 
 /// 縮合接頭語 (`thieno[2,3-b]`, `dibenzo[b,d]`)。

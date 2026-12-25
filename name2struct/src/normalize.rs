@@ -183,6 +183,11 @@ pub fn normalize(name: &str) -> Normalized {
     if !n.text.is_ascii() {
         return n;
     }
+    n = mojibake_prime(n);
+    n = picene_double_6a(n);
+    n = cardiolipin(n);
+    n = polyene_enoxy(n);
+    n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
     n = cas_abs_cis_trans(n);
@@ -675,6 +680,178 @@ fn double_paren_mult(n: Normalized) -> Normalized {
         pieces.push(Piece::Src(last..i + 1));
         pieces.push(Piece::Src(i + 2..k));
         last = k + 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// 業者の `3-(carbamoylmethyl-amino)`: ハイフンで切ったアシルメチルは 1 つの基 ((carbamoylmethyl)amino)。
+/// ハイフンのない `acetylmethylamino` は CAS の N-アシル-N-アルキル
+fn acylmethyl_hyphen_amino(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("methyl-amino") {
+        let head = &lo[..i];
+        let Some(acyl) = ["carbamoyl", "carboxy"].iter().find(|a| head.ends_with(*a)) else { continue };
+        // 基の頭: 括弧・ハイフン・空白・語頭の後
+        let start = head.rfind(['(', '[', '{', '-', ' ']).map_or(0, |k| k + 1);
+        if start >= i || i - start < acyl.len() || start < last {
+            continue;
+        }
+        pieces.push(Piece::Src(last..start));
+        pieces.push(Piece::Lit("(", start));
+        pieces.push(Piece::Src(start..i + "methyl".len()));
+        pieces.push(Piece::Lit(")", i + "methyl".len()));
+        last = i + "methyl-".len();
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// Lexichem の `(3Z,6Z,9Z,12Z,15Z)-octadeca-3,6,9,12,15-pentaenoxy`: ポリエンの -enoxy は -enyloxy と同じ。
+/// 括弧の中では `octa` × `deca...` に読まれてしまうので -enyloxy に書き換える
+fn polyene_enoxy(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains("aenoxy") {
+        return n;
+    }
+    let mut hits = Vec::new();
+    for m in ["dienoxy", "trienoxy", "tetraenoxy", "pentaenoxy", "hexaenoxy", "heptaenoxy", "octaenoxy"] {
+        let mut from = 0;
+        while let Some(k) = t[from..].find(m).map(|k| k + from) {
+            from = k + m.len();
+            // `-3,6,9,12,15-pentaenoxy` のようにロカントの後
+            if k > 0 && t.as_bytes()[k - 1] == b'-' && t[..k - 1].ends_with(|c: char| c.is_ascii_digit()) {
+                let st = k + m.len() - "oxy".len();
+                hits.push((st, st + 3, "yloxy".to_string()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
+/// (`-rac-glycerol`): 2 つのジアシルグリセロリン酸を、中心のグリセロールを含む母体 (辞書の内部名) の接頭語にする。
+/// 後ろの方のアシル基のロカント 1, 2 は 1'', 2''
+fn cardiolipin(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.starts_with("1'-[") || !t.contains("sn-glycero-3-phospho],3'-[") {
+        return n;
+    }
+    let (core, rest) = if let Some(r) = t.strip_suffix("-sn-glycero-3-phospho]-sn-glycerol") {
+        ("cardiolipin-sn-core", r)
+    } else if let Some(r) = t.strip_suffix("-sn-glycero-3-phospho]-rac-glycerol") {
+        ("cardiolipin-rac-core", r)
+    } else {
+        return n;
+    };
+    let Some((a, b)) = rest[4..].split_once("-sn-glycero-3-phospho],3'-[") else { return n };
+    if a.contains('[') || b.contains('[') {
+        return n;
+    }
+    // 深さ 0 の `,2-` (`1-pentadecanoyl,2-(...)`) はハイフンにし、b のロカント 1, 2 は 1'', 2'' にする
+    let fix = |s: &str, primes: bool| -> Option<String> {
+        let mut out = String::new();
+        let mut depth = 0i32;
+        let cs: Vec<char> = s.chars().collect();
+        let mut i = 0;
+        while i < cs.len() {
+            let c = cs[i];
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            let start = i == 0 || matches!(cs[i - 1], '-' | ',');
+            if depth == 0 && start && matches!(c, '1' | '2') && matches!(cs.get(i + 1), Some('-' | ',')) {
+                if i > 0 && cs[i - 1] == ',' && cs.get(i + 1) == Some(&'-') && !out[..out.len() - 1].ends_with(|ch: char| ch.is_ascii_digit() || ch == '\'') {
+                    // `pentadecanoyl,2-` の , は区切りのハイフン
+                    out.pop();
+                    out.push('-');
+                }
+                out.push(c);
+                if primes {
+                    out.push_str("''");
+                }
+                i += 1;
+                continue;
+            }
+            out.push(c);
+            i += 1;
+        }
+        (depth == 0).then_some(out)
+    };
+    let (Some(a), Some(b)) = (fix(a, false), fix(b, true)) else { return n };
+    let text = format!("{a}-{b}-{core}");
+    assemble(&n, &[Piece::Lit(&text, 0)])
+}
+
+/// PubChem (Lexichem) の picene (トリテルペン) の名前は 12b を `6a` と書く: `(4aS,6aR,6aS,6bR,...)`,
+/// `4,4,6a,6a,14b-pentamethyl`。同じロカントの組の 2 つの `6a` の片方を 12b に戻す
+fn picene_double_6a(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("picen") || !lo.contains("6a") {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while i + 5 < b.len() {
+        // `6a` + 任意の R/S + `,6a` (前は区切り)
+        let head_ok = i == 0 || matches!(b[i - 1], b'(' | b',' | b'-' | b' ' | b'[');
+        if head_ok && &t[i..i + 2] == "6a" {
+            let k = i + 2 + usize::from(matches!(b.get(i + 2), Some(b'R' | b'S')));
+            if b.get(k) == Some(&b',') && t[k + 1..].starts_with("6a") && !t[k + 3..].starts_with(|c: char| c.is_ascii_digit()) {
+                // (前の方が 12b: 参照構造と比べて 300 件中 284 件が一致、後ろだと 71 件)
+                let at = i;
+                pieces.push(Piece::Src(last..at));
+                pieces.push(Piece::Lit("12b", at));
+                last = at + 2;
+                i = k + 3;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// PubChem の文字化け `3a(2)-deoxy`, `[1,1a(2)-biphenyl]` (′ の崩れ): 数字の後の `a(2)` は '
+fn mojibake_prime(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains("a(2)") {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 1;
+    while i + 4 <= b.len() {
+        // 前は数字か、すでに置き換えた ' (`2a(2)a(2)` = 2'')
+        let after_digit = b[i - 1].is_ascii_digit() || i >= 4 && &t[i - 4..i] == "a(2)" && last == i;
+        if after_digit && &t[i..i + 4] == "a(2)" && b.get(i + 4).is_none_or(|c| !c.is_ascii_alphanumeric() || *c == b'a') {
+            pieces.push(Piece::Src(last..i));
+            pieces.push(Piece::Lit("'", i));
+            last = i + 4;
+            i += 4;
+            continue;
+        }
+        i += 1;
     }
     if pieces.is_empty() {
         return n;

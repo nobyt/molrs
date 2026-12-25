@@ -20,6 +20,8 @@ pub type R<T> = Result<T, NameError>;
 pub struct Options {
     /// 環系の名前の候補の何番目を使うか (なければ最後のもの)。
     pub ring_alt: usize,
+    /// これらの環系 (番号のビット) だけ、名前の候補の何番目かを使う。ほかの環は `ring_alt` のまま。
+    pub only: (u64, usize),
     /// `3,4-dihydro-1H-quinolin-2-one` (PubChem) 式の水素。偽なら `3,4-dihydroquinolin-2(1H)-one`。
     pub plain_h: bool,
     /// 主特性基の候補を上から何種類飛ばすか。
@@ -117,7 +119,8 @@ impl<'a> Namer<'a> {
         if v.is_empty() {
             return Err(NameError::Unsupported("ring system".into()));
         }
-        Ok(v[self.opt.ring_alt.min(v.len() - 1)].clone())
+        let alt = if s < 64 && self.opt.only.0 >> s & 1 == 1 { self.opt.only.1 } else { self.opt.ring_alt };
+        Ok(v[alt.min(v.len() - 1)].clone())
     }
 
     // ------------------------------------------------------------------
@@ -995,7 +998,9 @@ impl<'a> Namer<'a> {
             return Ok(Hydro::default());
         }
         let set: BTreeSet<usize> = c.atoms.iter().copied().collect();
-        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a)).collect();
+        // 橋頭などで環の結合を 4 本もつ炭素 (`4a,8a-ethanonaphthalene` の 4a) は、二重結合も水素ももてない
+        let full = |a: usize| !r.links.contains(&a) && m.adj[a].iter().filter(|x| set.contains(&x.0) && m.ring_bond.contains(&key(a, x.0))).count() > 3;
+        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a) && !c.fixed.contains(&a) && !full(a)).collect();
         let mut sat: Vec<usize> = cap.iter().copied().filter(|&a| is_sat(m, a, &set)).collect();
         sat.sort_by(|a, b| n[a].cmp(&n[b]));
         if sat.is_empty() {
@@ -1021,6 +1026,17 @@ impl<'a> Namer<'a> {
             self.perfect(&s)
         };
         let fail = || NameError::Unsupported("indicated hydrogen".into());
+        // porphyrin の NH は水素の足りない形でも指示水素で書く (`21H,23H-porphyrin`)
+        if c.name == "porphyrin" {
+            let mut pairs: Vec<[usize; 2]> = (0..sat.len()).flat_map(|i| (i + 1..sat.len()).map(move |j| [i, j])).map(|[i, j]| [sat[i], sat[j]]).collect();
+            // N の多い組から (`7,8-dihydro-17H,24H-porphyrin` のように炭素に付くこともある)
+            pairs.sort_by_key(|v| v.iter().filter(|&&a| m.is_c(a)).count());
+            let ind = pairs.into_iter().find(|v| pm(v));
+            if let Some(ind) = ind {
+                let hydro = sat.iter().copied().filter(|a| !ind.contains(a)).collect();
+                return Ok(Hydro { ind: ind.to_vec(), added: vec![], hydro });
+            }
+        }
         if spiro || self.opt.plain_h {
             let fr: Vec<usize> = free.iter().copied().collect();
             let rest: Vec<usize> = sat.iter().copied().filter(|a| !free.contains(a)).collect();

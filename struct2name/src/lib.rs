@@ -7,6 +7,7 @@
 //! assert_eq!(struct2name::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
 //! ```
 
+mod bridge;
 mod bridged;
 mod functional;
 mod fused;
@@ -68,6 +69,7 @@ impl std::error::Error for NameError {}
 ///
 /// InChI だけでは互変異性体を区別しないので、水素の位置まで見る正準 SMILES も比べる。
 struct Reference {
+    smiles: String,
     inchi: String,
     /// 立体中心でない橋頭の `@` を外したときの InChI。InChI はアダマンタンのような橋頭にも
     /// 印を付けるが、CIP の記述子がないので名前には書けない
@@ -128,6 +130,46 @@ fn settle(s: String) -> String {
     seen.pop().unwrap()
 }
 
+/// 二重結合の置き方 (ケクレ構造) によらない正準形。どの原子の水素の数、電荷、結合次数の和も残るので、
+/// 互変異性体やラジカルは区別する。芳香族と見なされない共役環 (`biphenylene` の 4 員環、`[8]annulene`)
+/// では、名前は二重結合の置き方を決めない。
+fn kekule_free(smiles: &str) -> Option<String> {
+    let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
+    let n = g.atoms.len();
+    let heavy = |i: usize| g.atoms[i].symbol != "H";
+    let mut sum = vec![0.0; n];
+    for (k, b) in g.bonds.iter().enumerate() {
+        let o = g.kekule_bond_orders.get(k).copied().unwrap_or(b.bond_order);
+        sum[b.begin_idx] += o;
+        sum[b.end_idx] += o;
+    }
+    // 結合を単結合だけにし、結合次数の和は同位体の数字の所に書いておく
+    let mut s = String::new();
+    for i in (0..n).filter(|&i| heavy(i)) {
+        let a = &g.atoms[i];
+        let h = g.adjacency[i].iter().filter(|&&j| !heavy(j)).count();
+        s.push_str(if s.is_empty() { "" } else { "." });
+        s.push_str(&format!("[{}{}", sum[i].round() as u32 + 1, a.symbol));
+        if h > 0 {
+            s.push_str(&format!("H{h}"));
+        }
+        if a.formal_charge != 0 {
+            s.push_str(&format!("{:+}", a.formal_charge));
+        }
+        s.push(']');
+        for (k, b) in g.bonds.iter().enumerate() {
+            if (b.begin_idx == i || b.end_idx == i) && heavy(b.begin_idx) && heavy(b.end_idx) {
+                if k + 10 > 99 {
+                    s.push_str(&format!("%({})", k + 10));
+                } else {
+                    s.push_str(&format!("%{}", k + 10));
+                }
+            }
+        }
+    }
+    flat(&s)
+}
+
 /// 重原子の同位体を除いた `flat` (同位体がなければ None)。
 fn cold(smiles: &str) -> Option<String> {
     let mut out = String::new();
@@ -153,7 +195,7 @@ fn no_stereo(i: &str) -> String {
 impl Reference {
     fn new(smiles: &str, g: &MoleculeGraph) -> Result<Reference, NameError> {
         let inchi = molrs::inchi::to_inchi(g).map_err(|e| NameError::Unsupported(format!("InChI: {e}")))?;
-        Ok(Reference { inchi, bare: None, cold: cold(smiles), flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
+        Ok(Reference { smiles: smiles.into(), inchi, bare: None, cold: cold(smiles), flat: flat(smiles).ok_or_else(|| NameError::InvalidSmiles(smiles.into()))? })
     }
 
     /// 立体中心でない橋頭 (`idle`) の印を外した形でも照合できるようにする。
@@ -174,6 +216,7 @@ impl Reference {
         let same = || {
             let f = flat(&s);
             f.as_deref() == Some(&self.flat) || self.cold.is_some() && cold(&s) == self.cold || f.is_some_and(|f| settle(f) == settle(self.flat.clone()))
+                || self.smiles.contains(['1', '%']) && kekule_free(&s).is_some_and(|k| Some(k) == kekule_free(&self.smiles))
         };
         if no_stereo(&i) != no_stereo(&self.inchi) || !same() {
             return Err(Mismatch::Constitution);
@@ -213,7 +256,28 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
     let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
     let mut first: Option<NameError> = None;
     let mut tried: Vec<String> = Vec::new();
-    for opt in variants() {
+    let mut queue: std::collections::VecDeque<Options> = variants().into();
+    let mut n = 0;
+    while let Some(opt) = queue.pop_front() {
+        n += 1;
+        // 規則どおりの名前が読み戻せないとき: 混合物は成分ごとに、1 つの成分なら環系ごとに書き方を変える
+        if n == 3 {
+            if let [m] = &parts[..] {
+                queue.push_front(opt);
+                ring_variants(m).into_iter().rev().for_each(|o| queue.push_front(o));
+                continue;
+            }
+            if let Some((names, parts)) = pieces(smiles, &parts).and_then(|(s, p)| Some((each(&s)?, p))) {
+                for joined in [Join::Words, Join::Semicolon, Join::Neutral] {
+                    if let Some(name) = join_names(&parts, names.clone(), joined).ok().filter(|n| !tried.contains(n)) {
+                        if reference.check(&name).is_ok() {
+                            return Ok(name);
+                        }
+                        tried.push(name);
+                    }
+                }
+            }
+        }
         for joined in [Join::Words, Join::Semicolon, Join::Neutral] {
             let name = match assemble(&parts, opt, joined) {
                 Ok(n) => n,
@@ -245,13 +309,61 @@ pub fn first_candidate(smiles: &str) -> Result<String, NameError> {
     assemble(&Mol::from_graph(&g)?, Options::default(), Join::Words)
 }
 
+/// 成分ごとの SMILES (`.` で分けたもの) とその構造。`.` をまたぐ環の閉じ方があれば None。
+fn pieces(smiles: &str, parts: &[Mol]) -> Option<(Vec<String>, Vec<Mol>)> {
+    let mut v = (Vec::new(), Vec::new());
+    for s in smiles.split('.') {
+        let mut p = Mol::from_graph(&build_molecule_graph(s).ok()?).ok()?;
+        if p.len() != 1 {
+            return None;
+        }
+        v.0.push(s.to_string());
+        v.1.push(p.remove(0));
+    }
+    // `parts` の並びは SMILES の順とは限らない
+    let sizes = |p: &[Mol]| {
+        let mut n: Vec<usize> = p.iter().map(|m| m.atoms.len()).collect();
+        n.sort();
+        n
+    };
+    (sizes(&v.1) == sizes(parts)).then_some(v)
+}
+
+/// 環系を 1 種類だけ第 2 候補以下の名前にする書き方 (読み戻せない環のせいで、ほかの環まで
+/// `1-azacyclohexa-1,3,5-triene` にしない)。
+fn ring_variants(m: &Mol) -> Vec<Options> {
+    let mut groups: Vec<(String, u64, usize)> = Vec::new();
+    for (i, s) in m.systems.iter().enumerate().take(64) {
+        let Ok(v) = rings::system_names(m, s) else { continue };
+        if v.len() < 2 {
+            continue;
+        }
+        let first = v[0].comps.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join("/");
+        match groups.iter_mut().find(|g| g.0 == first) {
+            Some(g) => g.1 |= 1 << i,
+            None => groups.push((first, 1 << i, v.len())),
+        }
+    }
+    // 大きい環系ほど読み戻せないことが多い
+    groups.sort_by_key(|g| std::cmp::Reverse(m.systems[g.1.trailing_zeros() as usize].len()));
+    let mut out = Vec::new();
+    for (_, bits, n) in groups.iter().take(8) {
+        for alt in 1..*n {
+            for plain_h in [false, true] {
+                out.push(Options { only: (*bits, alt), plain_h, ..Options::default() });
+            }
+        }
+    }
+    out
+}
+
 /// 試す書き方の順。
 fn variants() -> Vec<Options> {
     let mut v = Vec::new();
     for skip in 0..3 {
         for ring_alt in 0..2 {
             for plain_h in [false, true] {
-                v.push(Options { ring_alt, plain_h, skip });
+                v.push(Options { ring_alt: ring_alt * usize::MAX, plain_h, skip, only: (0, 0) });
             }
         }
     }
@@ -289,11 +401,26 @@ enum Join {
 
 /// 成分の名前をつなぐ。塩は陽イオン → 陰イオン、付加物は `hydrochloride` などの語。
 fn assemble(parts: &[Mol], opt: Options, join: Join) -> Result<String, NameError> {
+    // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
+    let each = |m| one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e));
+    join_names(parts, parts.iter().map(each).collect::<Result<_, _>>()?, join)
+}
+
+/// 成分を 1 つずつ命名して確かめた名前。
+fn each(pieces: &[String]) -> Option<Vec<String>> {
+    let mut known: std::collections::HashMap<&str, String> = Default::default();
+    for p in pieces {
+        if !known.contains_key(p.as_str()) {
+            known.insert(p, smiles_to_iupac(p).ok()?);
+        }
+    }
+    Some(pieces.iter().map(|p| known[p.as_str()].clone()).collect())
+}
+
+fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, NameError> {
     let mut names: Vec<(i32, bool, String, usize)> = Vec::new();
-    for m in parts {
+    for (m, mut n) in parts.iter().zip(each) {
         let q: i32 = m.atoms.iter().map(|a| a.q as i32).sum();
-        // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
-        let mut n = one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e))?;
         if join == Join::Neutral && m.atoms.len() == 1 && q == 0 && m.atoms[0].h == 0 && inorganic::metal(&m.atoms[0].el).is_some() {
             n.push_str("(0)");
         }

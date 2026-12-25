@@ -265,9 +265,63 @@ type Cand = ((usize, i64, i64, usize), Vec<P>, Vec<P>);
 
 const MAX_LAYOUTS: usize = 64;
 
+/// これ以上の員数の環は、六角形に押し込まずに横長の形 (FR-5.1.1) で置く。
+const BIG_RING: usize = 11;
+
+/// 大きい環の形 (FR-5.1.1): 六角形の上半分と下半分の間に水平な結合を足したもの。頂点を左の縦の結合から
+/// 時計回りに並べる。奇数員環は、上か下の結合が 1 本多い 2 通り。
+fn big_shapes(k: usize) -> Vec<Vec<P>> {
+    let c30 = 3f64.sqrt() / 2.0;
+    let mut out = Vec::new();
+    for top in [(k - 2) / 2, (k - 1) / 2] {
+        let bottom = k - 2 - top;
+        let w = c30 + (top.max(bottom) as f64 - 2.0) / 2.0;
+        // 結合 n 本で左右の縦の結合をつなぐ途中の頂点 (左から右)
+        let side = |n: usize| -> Vec<f64> {
+            if n == 2 {
+                return vec![0.0];
+            }
+            let step = 2.0 * (w - c30) / (n - 2) as f64;
+            (0..n - 1).map(|i| -w + c30 + step * i as f64).collect()
+        };
+        let mut v = vec![(-w, -0.5), (-w, 0.5)];
+        v.extend(side(top).into_iter().map(|x| (x, 1.0)));
+        v.extend([(w, 0.5), (w, -0.5)]);
+        v.extend(side(bottom).into_iter().rev().map(|x| (x, -1.0)));
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// 大きい環を、結合 `u`-`v` を共有して `oc` の反対側に置く (その結合を形のどの辺にするかの全通り)。
+/// `v` の次から `u` の手前までの原子の座標と、環の中心。
+fn place_big(k: usize, u: P, v: P, oc: P) -> Vec<(Vec<P>, P)> {
+    let left = (v.0 - u.0) * (oc.1 - u.1) - (v.1 - u.1) * (oc.0 - u.0) > 0.0;
+    let mut out = Vec::new();
+    for shape in big_shapes(k) {
+        let q: Vec<P> = shape.into_iter().map(|p| if left { p } else { (p.0, -p.1) }).collect();
+        for s in 0..k {
+            let (a, b) = (q[s], q[(s + 1) % k]);
+            let d = (b.0 - a.0, b.1 - a.1);
+            let e = (v.0 - u.0, v.1 - u.1);
+            let dd = d.0 * d.0 + d.1 * d.1;
+            // 相似変換 z -> m (z - a) + u
+            let m = ((e.0 * d.0 + e.1 * d.1) / dd, (e.1 * d.0 - e.0 * d.1) / dd);
+            let at = |z: P| {
+                let w = (z.0 - a.0, z.1 - a.1);
+                (u.0 + m.0 * w.0 - m.1 * w.1, u.1 + m.0 * w.1 + m.1 * w.0)
+            };
+            out.push(((2..k).map(|t| at(q[(s + t) % k])).collect(), at((0.0, 0.0))));
+        }
+    }
+    out
+}
+
 /// 環を六角格子に並べ、原子座標と環の中心の候補を返す (6 員環でない環の
 /// 歪ませ方ごとに 1 つ)。
-fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
+fn embed(f: &Frag, rings: &[Vec<usize>], big: usize) -> Vec<Layout> {
     let shared = |a: usize, b: usize| {
         rings
             .iter()
@@ -278,9 +332,34 @@ fn embed(f: &Frag, rings: &[Vec<usize>]) -> Vec<Layout> {
             .count()
             > 1
     };
-    let first = (0..rings.len()).find(|&i| rings[i].len() == 6).unwrap_or(0);
+    if let Some(first) = (0..rings.len()).filter(|&i| rings[i].len() >= big).max_by_key(|&i| rings[i].len()) {
+        // 大きい環の置き方の全通り: どの結合を左の縦の結合にするか
+        let r = &rings[first];
+        let k = r.len();
+        let mut out = Vec::new();
+        for shape in big_shapes(k) {
+            for rot in 0..k {
+                let mut pos: Vec<Option<P>> = vec![None; f.atoms.len()];
+                let mut center: Vec<Option<P>> = vec![None; rings.len()];
+                for (j, p) in shape.iter().enumerate() {
+                    pos[r[(j + rot) % k]] = Some(*p);
+                }
+                center[first] = Some((0.0, 0.0));
+                let limit = out.len() + MAX_LAYOUTS;
+                grow(rings, &shared, pos, center, limit, big, &mut out);
+            }
+        }
+        return out;
+    }
+    // 6 員環がなければ、縮合結合の最も多い環 (同数なら小さい環) から始める
+    let n_fused = |r: &Vec<usize>| (0..r.len()).filter(|&j| shared(r[j], r[(j + 1) % r.len()])).count();
+    let first = (0..rings.len())
+        .find(|&i| rings[i].len() == 6)
+        .or_else(|| (0..rings.len()).min_by_key(|&i| (std::cmp::Reverse(n_fused(&rings[i])), rings[i].len())))
+        .unwrap_or(0);
     let mut out = Vec::new();
-    embed_from(f, rings, &shared, first, false, &mut out);
+    // 6 員環がなければ、最初の環の置き方で横列の形が変わるので全部試す
+    embed_from(f, rings, &shared, first, rings[first].len() != 6, &mut out);
     // 3 つ以上の環が付いた 7 員環以上の奇数員環からも始める: 6 員環から始めると、その環が
     // 奇数員環の頂点の側に来る形 (`benzo[f]imidazo[1,5-a][1,2,4]triazolo[1,5-d][1,4]diazepine`) が出ない
     for (i, r) in rings.iter().enumerate() {
@@ -316,7 +395,7 @@ fn embed_from(f: &Frag, rings: &[Vec<usize>], shared: &dyn Fn(usize, usize) -> b
                 pos[ring[j + 1]] = Some(p);
             }
             center[first] = Some(c0);
-            grow(rings, shared, pos, center, limit, out);
+            grow(rings, shared, pos, center, limit, usize::MAX, out);
             if out.len() >= limit {
                 return;
             }
@@ -333,11 +412,14 @@ fn grow(
     pos: Vec<Option<P>>,
     center: Vec<Option<P>>,
     limit: usize,
+    big: usize,
     out: &mut Vec<Layout>,
 ) {
     if out.len() >= limit {
         return;
     }
+    // 大きい環の隣り合う結合に付いてオルトペリ縮合した環どうしは、角度が合わないので少し歪める
+    let loose = rings.iter().any(|r| r.len() >= big);
     // 置かれた環と結合を共有する、まだ置いていない環を 1 つ選ぶ
     for ri in 0..rings.len() {
         if center[ri].is_some() {
@@ -356,15 +438,35 @@ fn grow(
                         (a == u && b == v) || (a == v && b == u)
                     });
                     if ok {
-                        found = Some((j, pu, pv, oc));
+                        found = Some((j, pu, pv, oc, other.len() >= big));
                         break 'search;
                     }
                 }
             }
         }
-        let Some((j, pu, pv, oc)) = found else { continue };
+        let Some((j, pu, pv, oc, on_big)) = found else { continue };
+        let chain: Vec<usize> = (1..=k).map(|t| ring[(j + t) % k]).collect();
+        if k >= big {
+            for (ps, c) in place_big(k, pu, pv, oc) {
+                let mut pos2 = pos.clone();
+                if !chain[1..k - 1].iter().zip(ps).all(|(&a, p)| pos2[a].replace(p).is_none_or(|q| (p.0 - q.0).hypot(p.1 - q.1) < 1.0)) {
+                    continue;
+                }
+                let mut center2 = center.clone();
+                center2[ri] = Some(c);
+                grow(rings, shared, pos2, center2, limit, big, out);
+            }
+            return;
+        }
         let mid = ((pu.0 + pv.0) / 2.0, (pu.1 + pv.1) / 2.0);
-        let c = (2.0 * mid.0 - oc.0, 2.0 * mid.1 - oc.1);
+        let c = if on_big {
+            // 大きい環の中心は結合の垂線の上にあるとは限らない
+            let (nx, ny) = (pv.1 - pu.1, pu.0 - pv.0);
+            let away = if nx * (mid.0 - oc.0) + ny * (mid.1 - oc.1) > 0.0 { 1.0 } else { -1.0 } * 3f64.sqrt() / 2.0;
+            (mid.0 + away * nx, mid.1 + away * ny)
+        } else {
+            (2.0 * mid.0 - oc.0, 2.0 * mid.1 - oc.1)
+        };
         // 隣の環との結合を 1 辺とする正六角形。奇数員環の頂点の側 (`tribenzo[a,c,e][7]annulene` の c) に
         // 付く環は、格子から 30 度回った向きになる
         let (ru, rv) = ((pu.0 - c.0, pu.1 - c.1), (pv.0 - c.0, pv.1 - c.1));
@@ -380,16 +482,20 @@ fn grow(
                 (c.0 + rv.0 * a.cos() - rv.1 * a.sin(), c.1 + rv.0 * a.sin() + rv.1 * a.cos())
             })
             .collect();
-        let chain: Vec<usize> = (1..=k).map(|t| ring[(j + t) % k]).collect();
         let fz: Vec<bool> = (0..k - 1).map(|t| shared(chain[t], chain[t + 1])).collect();
-        for ps in place_chain(&path, k - 2, &fz) {
+        let mut opts = place_chain(&path, k - 2, &fz);
+        // 末端の環の中の原子の並べ方は配向に関係しない: 1 通りだけにして、候補数の上限を使い切らない
+        if chain[1..k - 1].iter().all(|a| rings.iter().filter(|r| r.contains(a)).count() == 1) {
+            opts.truncate(1);
+        }
+        for ps in opts {
             let mut pos2 = pos.clone();
             let mut ok = true;
             for (t, p) in ps.into_iter().enumerate() {
                 let a = chain[t + 1];
                 match pos2[a] {
                     None => pos2[a] = Some(p),
-                    Some(q) => ok &= near(p, q),
+                    Some(q) => ok &= near(p, q) || loose && (p.0 - q.0).hypot(p.1 - q.1) < 1.0,
                 }
             }
             if !ok {
@@ -397,13 +503,13 @@ fn grow(
             }
             let mut center2 = center.clone();
             center2[ri] = Some(c);
-            grow(rings, shared, pos2, center2, limit, out);
+            grow(rings, shared, pos2, center2, limit, big, out);
         }
         return;
     }
     if center.iter().all(|c| c.is_some()) && pos.iter().all(|p| p.is_some()) {
         let l: Layout = (pos.into_iter().map(|p| p.unwrap()).collect(), center.into_iter().map(|c| c.unwrap()).collect());
-        if shape_penalty(rings, &l).is_some() {
+        if shape_penalty(rings, &l, big).is_some() {
             out.push(l);
         }
     }
@@ -412,12 +518,15 @@ fn grow(
 /// 環の形の決まり (FR-5.1, FR-5.3): 横列で環を貫く 2 本の縮合結合は最も離れたものどうし
 /// (8 員環なら 1,5 の結合。`dibenzo[a,d][8]annulene` は 3 環の横列にならない)。
 /// 反する環の数を返す。横列を通さないのに縮合結合を頂点の側に置いた形は使わない (`None`)。
-fn shape_penalty(rings: &[Vec<usize>], layout: &Layout) -> Option<usize> {
+fn shape_penalty(rings: &[Vec<usize>], layout: &Layout, big: usize) -> Option<usize> {
     let (pos, cen) = layout;
     let any_row = ANY_ROW.with(|c| c.get());
     let mut bad = 0;
     for (ri, r) in rings.iter().enumerate() {
         let k = r.len();
+        if k >= big {
+            continue;
+        }
         // 縮合結合の位置と、環の中心から隣の環の中心への向き
         let fused: Vec<(usize, P)> = (0..k)
             .filter_map(|j| {
@@ -497,8 +606,15 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     if rings.is_empty() {
         return Err(BuildError::Semantic("no rings in fused system".into()));
     }
-    let mut layouts = embed(f, &rings);
-    let bad: Vec<Option<usize>> = layouts.iter().map(|l| shape_penalty(&rings, l)).collect();
+    let mut big = BIG_RING;
+    let mut layouts = embed(f, &rings, big);
+    if layouts.is_empty() && rings.iter().any(|r| r.len() >= 8) {
+        // 縮合結合が六角形の辺に乗らない 8-10 員環 (`dibenzo[b,f]oxecine`)
+        big = 8;
+        layouts = embed(f, &rings, big);
+    }
+    let has_big = rings.iter().any(|r| r.len() >= big);
+    let bad: Vec<Option<usize>> = layouts.iter().map(|l| shape_penalty(&rings, l, big)).collect();
     let least = bad.iter().flatten().min().copied();
     let mut it = bad.iter();
     layouts.retain(|_| it.next().unwrap().is_some_and(|b| Some(b) == least));
@@ -549,8 +665,16 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
                 if members.len() != max_row {
                     continue;
                 }
-                let xs: Vec<f64> = members.iter().map(|&i| cen[i].0).collect();
-                let xm = (xs.iter().cloned().fold(f64::MAX, f64::min) + xs.iter().cloned().fold(f64::MIN, f64::max)) / 2.0;
+                // 横列の中心 (FR-5.1 b): 環が偶数なら中央の共有結合、奇数なら中央の環の中心
+                // (大きい環は幅が違うので、両端の環の中点ではない)
+                let h = members.len() / 2;
+                let xm = if members.len() % 2 == 1 {
+                    cen[members[h]].0
+                } else {
+                    let (l, r) = (&rings[members[h - 1]], &rings[members[h]]);
+                    let xs: Vec<f64> = l.iter().filter(|a| r.contains(a)).map(|&a| pos[a].0).collect();
+                    xs.iter().sum::<f64>() / xs.len() as f64
+                };
                 // 軸に分けられる環は半分ずつ数える (4 分の 1 環を単位に)
                 let (mut ur, mut ll, mut above) = (0i64, 0i64, 0usize);
                 for c in &cen {
@@ -577,7 +701,7 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
     let mut numberings: Vec<Vec<String>> = Vec::new();
     for (score, pos, cen) in cands.iter().filter(|c| c.0 == best) {
         let _ = score;
-        if let Some(lab) = number_from(f, &rings, pos, cen, &ring_count, &bond_rings) {
+        if let Some(lab) = number_from(f, &rings, pos, cen, &ring_count, &bond_rings, has_big) {
             numberings.push(lab);
         }
     }
@@ -656,11 +780,14 @@ fn number_from(
     cen: &[P],
     ring_count: &[usize],
     bond_rings: &dyn Fn(usize, usize) -> usize,
+    has_big: bool,
 ) -> Option<Vec<String>> {
     let n = f.atoms.len();
+    // 大きい環の水平な結合に付いた環は、傾いた結合に付いた環より少し高いが、段は同じ (FR-5.3)
+    let r1 = |v: f64| if has_big { (v / 1.6).round() as i64 } else { r1(v) };
     // 右上の環: 最上段で最も右
     let top = cen.iter().map(|c| r1(c.1)).max()?;
-    let start_ring = (0..rings.len()).filter(|&i| r1(cen[i].1) == top).max_by_key(|&i| r1(cen[i].0))?;
+    let start_ring = (0..rings.len()).filter(|&i| r1(cen[i].1) == top).max_by_key(|&i| (cen[i].0 * 10.0).round() as i64)?;
     let ring = &rings[start_ring];
     let c = cen[start_ring];
     // 環の原子を時計回り (角度の降順) に並べる
