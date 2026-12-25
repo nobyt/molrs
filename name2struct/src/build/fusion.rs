@@ -605,23 +605,23 @@ fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
     let key = |lab: &Vec<String>| {
         let mut het: Vec<(u32, String)> = (0..n)
             .filter(|&i| in_ring[i] && f.atoms[i].elem != "C")
-            .map(|i| super::label_key(&lab[i]))
+            .map(|i| super::locate::label_key(&lab[i]))
             .collect();
         het.sort();
         let mut fc: Vec<(u32, String)> = (0..n)
             .filter(|&i| ring_count[i] > 1 && f.atoms[i].elem == "C")
-            .map(|i| super::label_key(&lab[i]))
+            .map(|i| super::locate::label_key(&lab[i]))
             .collect();
         fc.sort();
         let mut fh: Vec<(u32, String)> = (0..n)
             .filter(|&i| ring_count[i] > 1 && f.atoms[i].elem != "C")
-            .map(|i| super::label_key(&lab[i]))
+            .map(|i| super::locate::label_key(&lab[i]))
             .collect();
         fh.sort();
         // 順位の高い元素 (O > S > ... > N) に低い番号 (FR-5.4 b)
         let mut by_el: Vec<(u8, (u32, String))> = (0..n)
             .filter(|&i| in_ring[i] && f.atoms[i].elem != "C")
-            .map(|i| (hetero_rank(&f.atoms[i].elem), super::label_key(&lab[i])))
+            .map(|i| (hetero_rank(&f.atoms[i].elem), super::locate::label_key(&lab[i])))
             .collect();
         by_el.sort();
         (het, by_el, fc, fh)
@@ -741,8 +741,8 @@ fn number_from(
                 .neighbors(a)
                 .into_iter()
                 .filter(|&y| !lab[y].is_empty())
-                .max_by_key(|&y| super::label_key(&lab[y]))?;
-            let (bn, _) = super::label_key(&lab[best]);
+                .max_by_key(|&y| super::locate::label_key(&lab[y]))?;
+            let (bn, _) = super::locate::label_key(&lab[best]);
             let used: HashSet<&String> = lab.iter().collect();
             let mut l = b'a';
             while used.contains(&format!("{bn}{}", l as char)) {

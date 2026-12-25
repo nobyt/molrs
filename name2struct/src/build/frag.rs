@@ -465,13 +465,13 @@ impl Frag {
         // 同じ優先度なら最小のロカント (`pyrazolo[3,4-b]pyridine` は 1H。原子の順ではない)
         // (指示水素・付加水素が書かれていれば、その残りの水素は原子の順のまま)
         let written_h = self.atoms.iter().any(|x| x.mancude && x.sat);
-        cands.sort_by_key(|&a| (self.atoms[a].hpref, if self.atoms[a].scope == 0 && !written_h { super::label_key(&self.atoms[a].label) } else { super::label_key("") }, a));
+        cands.sort_by_key(|&a| (self.atoms[a].hpref, if self.atoms[a].scope == 0 && !written_h { super::locate::label_key(&self.atoms[a].label) } else { super::locate::label_key("") }, a));
         if self.try_drop(&want, &cands) {
             return Ok(());
         }
         // 候補で足りなければ (環の N に置換基が付いたなど)、mancude の炭素ならどこでも
         let mut any: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].elem == "C").collect();
-        any.sort_by_key(|&a| (super::label_key(&self.atoms[a].label), a));
+        any.sort_by_key(|&a| (super::locate::label_key(&self.atoms[a].label), a));
         if self.try_drop(&want, &any) {
             return Ok(());
         }
