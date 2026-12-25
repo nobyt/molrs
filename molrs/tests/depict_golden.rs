@@ -8,6 +8,9 @@ use std::path::PathBuf;
 use molrs::depict::{depict_svg, Style};
 
 const GOLDEN: &[(&str, &str)] = &[
+    ("pyrene", "C1=CC2=C3C(=C1)C=CC4=CC=CC(=C43)C=C2"),
+    ("fluoranthene", "C1=CC=C2C(=C1)C3=CC=CC4=C3C2=CC=C4"),
+    ("adamantane", "C1C2CC3CC1CC(C2)C3"),
     // 無環 (D3)
     ("ethanol", "CCO"),
     ("isobutane", "CC(C)C"),

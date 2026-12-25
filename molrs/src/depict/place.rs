@@ -163,7 +163,7 @@ fn layout_with_rings(
     systems.retain(|s| s.atoms.iter().all(|&a| !hidden[a]));
     let layouts: Vec<Vec<(usize, Point2)>> = systems
         .iter()
-        .map(|s| layout_ring_system(g, s))
+        .map(|s| layout_ring_system(g, s, vadj))
         .collect::<Result<_, _>>()?;
 
     let hyb = perceive_hybridization(g);
