@@ -6,14 +6,24 @@ use super::*;
 
 impl Display for CxSmiles {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        f.write_str(&self.smiles)?;
-        if !self.ext.is_empty() {
-            write!(f, " |{}|", self.ext)?;
-        }
-        if let Some(name) = &self.name {
-            write!(f, " {name}")?;
-        }
-        Ok(())
+        write_line(f, &self.smiles, &self.ext, self.name.as_deref())
+    }
+}
+
+impl Display for CxSmarts {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        write_line(f, &self.smarts, &self.ext, self.name.as_deref())
+    }
+}
+
+fn write_line(f: &mut Formatter, skeleton: &str, ext: &CxExtension, name: Option<&str>) -> Result {
+    f.write_str(skeleton)?;
+    if !ext.is_empty() {
+        write!(f, " |{ext}|")?;
+    }
+    match name {
+        Some(name) => write!(f, " {name}"),
+        None => Ok(()),
     }
 }
 

@@ -24,20 +24,51 @@ pub fn parse_cxsmiles_lenient(input: &str) -> Result<CxSmiles, ChemError> {
 }
 
 fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
+    let (smiles, rest) = split_skeleton(input);
+    let (mol, reaction) = parse_skeleton(smiles)?;
+    let bonds: Vec<Bond> = mol
+        .bonds
+        .iter()
+        .map(|b| (b.a, b.b, b.kind == BondKind::Double))
+        .collect();
+    let (ext, name) = parse_extension(smiles, rest, mol.atoms.len(), &bonds, lenient)?;
+    Ok(CxSmiles {
+        smiles: smiles.to_string(),
+        mol,
+        reaction,
+        ext,
+        name,
+    })
+}
+
+/// (両端の原子, 二重結合か)
+pub(super) type Bond = (usize, usize, bool);
+
+/// 最初の空白で、骨格とその後ろに分ける。
+pub(super) fn split_skeleton(input: &str) -> (&str, &str) {
     let input = input.trim();
-    let (smiles, rest) = match input.find(char::is_whitespace) {
+    match input.find(char::is_whitespace) {
         Some(i) => (&input[..i], input[i..].trim_start()),
         None => (input, ""),
-    };
-    let (mol, reaction) = parse_skeleton(smiles)?;
+    }
+}
+
+/// 骨格の後ろ (`|...| 名前`) を読む。
+pub(super) fn parse_extension(
+    skeleton: &str,
+    rest: &str,
+    n_atoms: usize,
+    bonds: &[Bond],
+    lenient: bool,
+) -> Res<(CxExtension, Option<String>)> {
     let (ext, name) = if rest.starts_with('|') {
         let mut p = Parser {
             src: rest,
             pos: 1,
             lenient,
-            n_atoms: mol.atoms.len(),
-            mol: &mol,
-            n_fragments: smiles.split(['.', '>']).filter(|s| !s.is_empty()).count(),
+            n_atoms,
+            bonds,
+            n_fragments: skeleton.split(['.', '>']).filter(|s| !s.is_empty()).count(),
             ext: CxExtension::default(),
         };
         p.run()?;
@@ -45,13 +76,7 @@ fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
     } else {
         (CxExtension::default(), rest)
     };
-    Ok(CxSmiles {
-        smiles: smiles.to_string(),
-        mol,
-        reaction,
-        ext,
-        name: (!name.is_empty()).then(|| name.to_string()),
-    })
+    Ok((ext, (!name.is_empty()).then(|| name.to_string())))
 }
 
 /// SMILES または反応 SMILES (`反応物>試薬>生成物`)。
@@ -101,7 +126,7 @@ struct Parser<'a> {
     pos: usize,
     lenient: bool,
     n_atoms: usize,
-    mol: &'a ParsedMolecule,
+    bonds: &'a [Bond],
     n_fragments: usize,
     ext: CxExtension,
 }
@@ -374,7 +399,7 @@ impl<'a> Parser<'a> {
 
     fn bond(&mut self) -> Res<usize> {
         let i = self.number()?;
-        if i >= self.mol.bonds.len() {
+        if i >= self.bonds.len() {
             return Err(self.err(format_args!("bond index {i} out of range")));
         }
         Ok(i)
@@ -392,8 +417,8 @@ impl<'a> Parser<'a> {
         let atom = self.atom()?;
         self.expect(".")?;
         let bond = self.bond()?;
-        let b = &self.mol.bonds[bond];
-        if b.a != atom && b.b != atom {
+        let (a, b, _) = self.bonds[bond];
+        if a != atom && b != atom {
             return Err(self.err(format_args!("bond {bond} is not on atom {atom}")));
         }
         Ok(AtomBond { atom, bond })
@@ -774,7 +799,7 @@ impl<'a> Parser<'a> {
 
     fn ring_double_bonds(&mut self, stereo: RingBondStereo) -> Res<()> {
         let bonds = self.collect(Self::bond)?;
-        let double = |&b: &usize| self.mol.bonds[b].kind == BondKind::Double;
+        let double = |&b: &usize| self.bonds[b].2;
         if !bonds.iter().all(double) {
             return Err(self.err("c:/t:/ctu: on a bond that is not double"));
         }
@@ -788,7 +813,7 @@ impl<'a> Parser<'a> {
         self.each(|p| {
             let atom = p.atom()?;
             let bond = if p.eat(".") { Some(p.bond()?) } else { None };
-            if bond.is_some_and(|b| p.mol.bonds[b].a != atom && p.mol.bonds[b].b != atom) {
+            if bond.is_some_and(|b| p.bonds[b].0 != atom && p.bonds[b].1 != atom) {
                 return Err(p.err("drawn bond is not on its atom"));
             }
             p.ext.drawn_bonds.push(DrawnBond { kind, atom, bond });

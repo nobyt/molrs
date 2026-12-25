@@ -4,6 +4,7 @@
 //! 二重結合は隣の単結合の `/` `\` に直し、以降の処理は SMILES と共通にする。
 
 use super::*;
+use crate::smarts::lone_pair_slot;
 use crate::smiles::{BondKind, Chirality};
 
 type V3 = [f64; 3];
@@ -75,9 +76,9 @@ fn center(
     flat: bool,
     wedge: &[f64],
 ) -> Option<bool> {
+    use BondKind::*;
     let order = &mol.neighbor_order[c];
     let sp3 = |&b: &usize| {
-        use BondKind::*;
         matches!(mol.bonds[b].kind, Elided | Single | Up | Down)
             || !matches!(mol.atoms[c].symbol.as_str(), "C" | "N")
     };
@@ -107,7 +108,6 @@ fn center(
         points.push(v);
     }
     if points.len() == 3 {
-        let first = mol.bonds[order[0]].b == c && mol.bonds[order[0]].ring_closure.is_none();
         // T 字形 (くさびの付いていない 2 本が一直線) は手前と奥の区別が付かない
         // 曖昧な描き方で、下の体積も 0 に近い
         let plain: Vec<&V3> = points.iter().filter(|p| p[2] == 0.0).collect();
@@ -116,9 +116,19 @@ fn center(
                 return None;
             }
         }
-        // 暗黙の H か孤立電子対は残りの逆側。SMILES では直前の原子の次に数える
-        let h = [0, 1, 2].map(|k| -points.iter().map(|p| p[k]).sum::<f64>());
-        points.insert(usize::from(first), h);
+        // 書かれていない H か孤立電子対は残りの逆側にある
+        let rest = [0, 1, 2].map(|k| -points.iter().map(|p| p[k]).sum::<f64>());
+        let slot = if mol.atoms[c].explicit_h == Some(0) {
+            let bond = |&b: &usize| &mol.bonds[b];
+            let closures = order.iter().filter(|b| bond(b).ring_closure.is_some());
+            let saturated = |b: &usize| matches!(bond(b).kind, Elided | Single | Up | Down);
+            lone_pair_slot(closures.count(), order.iter().all(saturated))
+        } else {
+            // H は直前の原子の次に数える
+            let first = &mol.bonds[order[0]];
+            usize::from(first.b == c && first.ring_closure.is_none())
+        };
+        points.insert(slot, rest);
     }
     let v = volume([points[0], points[1], points[2], points[3]]);
     (v.abs() > FLAT).then_some(v > 0.0)

@@ -392,6 +392,9 @@ fn graph_reads_stereo_from_coordinates() {
     // 立体座標は @ の付いた中心を決め直す
     let xyz = "(-1,-.6,-.3;,,;,1,.9;1,-.6,-.3)";
     same_graph(&format!("C[C@H](O)F |{xyz}|"), "C[C@@H](O)F");
+    // 孤立電子対
+    let xyz = "(-1,-.6,;,,;,1,;1,-.6,)";
+    same_graph(&format!("CS(=O)F |{xyz},wU:1.1|"), "C[S@@](=O)F");
     // 二重結合
     let z = "(-1,1,;,,;1,,;2,1,)";
     same_graph(&format!("C/C=C/C |{z}|"), "C/C=C\\C");
@@ -399,4 +402,68 @@ fn graph_reads_stereo_from_coordinates() {
     same_graph("C/C=C/C |w:1.0|", "CC=CC");
     // 隣の二重結合の立体は残る
     same_graph("C/C=C/C(/Cl)=C/C |w:1.0|", "CC=C/C(Cl)=C/C");
+}
+
+#[test]
+fn cxsmarts() {
+    let q = |s: &str| {
+        let q = parse_cxsmarts(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(parse_cxsmarts(&q.to_string()).unwrap().ext, q.ext, "{s}");
+        q
+    };
+    let n = |s: &str, target: &str| {
+        let g = crate::graph::build_molecule_graph(target).unwrap();
+        q(s).matches(&g).unwrap().len()
+    };
+    let cx = q("[#6;R]!@[$(C=O),N]~* |$;;R1$,s:0:*,rb:0:2| query");
+    assert_eq!(
+        (cx.pattern.atoms.len(), cx.name.as_deref()),
+        (3, Some("query"))
+    );
+    // 水素を名指ししない限り明示 H には一致しない
+    assert_eq!(n("*~C", "CO"), 1);
+    assert_eq!(n("[H]C", "CO"), 3);
+    // 置換数・環結合数・不飽和
+    let t = "CC(C)c1ccc2ccccc2c1";
+    assert_eq!(
+        (n("C |s:0:1|", t), n("C |s:0:3|", t), n("CC |s:0:*|", t)),
+        (2, 1, 2)
+    );
+    assert_eq!((n("[#6] |rb:0:3|", t), n("[#6] |rb:0:0|", t)), (2, 3));
+    assert_eq!(
+        n("[#6]1[#6][#6][#6][#6][#6]1 |rb:0:*,1:*,2:*,3:*|", t),
+        2 * 2
+    );
+    assert_eq!(
+        (n("[#6] |u:0|", "CC=CC#N"), n("[#7] |u:0|", "CC=CC#N")),
+        (3, 1)
+    );
+    // MDL の上限値は「以上」
+    assert_eq!(n("* |rb:0:4|", "C1CC12CC2"), 1);
+    // 特殊原子
+    let t = "[Na]OC(F)Cl";
+    assert_eq!(
+        (n("* |$X_p$|", t), n("* |$M_p$|", t), n("* |$Q_e$|", t)),
+        (2, 1, 4)
+    );
+    assert_eq!(
+        (
+            n("*C |$XH_p;$|", t),
+            n("*C |$AH_p;$|", t),
+            n("*C |$star_e;$|", t)
+        ),
+        (3, 4, 3)
+    );
+    // 立体
+    assert_eq!(n("N[C@@H](C)C=O", "C[C@H](N)C(=O)O"), 1);
+    assert_eq!(n("N[C@H](C)C=O", "C[C@H](N)C(=O)O"), 0);
+    // 反応は読めるが照合はしない
+    let cx = q("[C:1]=[O:2].[N:3]>>[C:1]-[N:3] |f:0.1|");
+    assert_eq!(cx.reaction.as_ref().unwrap().products, 3..5);
+    let g = crate::graph::build_molecule_graph("CC").unwrap();
+    assert!(cx.matches(&g).is_err());
+    assert!(q("*C |m:0:1|").matches(&g).is_err());
+    for s in ["C1>>C1", "C>C", "[C", "C |m:0:5|", "C-C |c:0|"] {
+        assert!(parse_cxsmarts(s).is_err(), "{s}");
+    }
 }

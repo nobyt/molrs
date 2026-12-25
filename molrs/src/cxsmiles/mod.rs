@@ -20,16 +20,20 @@
 //! 実データに多い崩れ (RDKit が書く空の項目など) も読む。後者で読んで書き出せば
 //! 仕様どおりの CXSMILES になる。
 //!
-//! 対象外: CXSMARTS (原子・結合のクエリ式)。`Sg:`, `m:`, `RG:`, `o1:` のように
+//! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と照合する。
+//!
+//! `Sg:`, `m:`, `RG:`, `o1:` のように
 //! 1 つの分子グラフでは表せない項目は値として持つだけで、[`CxSmiles::to_graph`]
 //! には反映しない。
 
 mod coords;
 mod graph;
 mod parser;
+mod smarts;
 mod writer;
 
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
+pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxSmarts};
 
 use std::ops::Range;
 
