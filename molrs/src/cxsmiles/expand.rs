@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::*;
 use crate::graph::{aromatic_takes_double_bond, default_valences};
+use crate::smarts::BondExpr;
 use crate::smiles::{parse_smiles, AtomSpec, BondKind, Chirality};
 
 /// [`CxSmiles::expand`] の設定。
@@ -61,48 +62,56 @@ impl CxSmiles {
         if self.reaction.is_some() {
             return Err(unsupported("reactions"));
         }
-        let mut stack = vec![Work::import(self)?];
+        let import = |g: &RGroup| {
+            Ok(Group {
+                label: g.label.clone(),
+                members: g.members.iter().map(Work::import).collect::<Res<_>>()?,
+            })
+        };
         let ctx = Context {
             options,
-            groups: &self.ext.r_groups,
+            groups: &self
+                .ext
+                .r_groups
+                .iter()
+                .map(import)
+                .collect::<Res<Vec<_>>>()?,
             logic: &self.ext.r_logic,
+            query: false,
         };
-        let mut out = Vec::new();
-        while let Some(w) = stack.pop() {
-            match w.step(&ctx)? {
-                Some(next) => stack.extend(next.into_iter().rev()),
-                None if ctx.logic_holds(&w) => out.push(w.export()?),
-                None => {}
-            }
-            if out.len() + stack.len() > options.max_results {
-                return Err(unsupported(format_args!(
-                    "more than {} structures",
-                    options.max_results
-                )));
-            }
-        }
-        Ok(out)
+        let expanded = ctx.expand(Work::import(self)?)?;
+        expanded.iter().map(Work::export).collect()
     }
 }
 
-struct Context<'a> {
-    options: &'a ExpandOptions,
-    groups: &'a [RGroup],
-    logic: &'a [RLogic],
+/// `_Rn` の定義。
+pub(super) struct Group {
+    pub label: String,
+    pub members: Vec<Work>,
+}
+
+pub(super) struct Context<'a> {
+    pub options: &'a ExpandOptions,
+    pub groups: &'a [Group],
+    pub logic: &'a [RLogic],
+    /// 分子ではなくクエリを展開しているか
+    pub query: bool,
 }
 
 #[derive(Clone)]
-struct Bond {
-    a: usize,
-    b: usize,
+pub(super) struct Bond {
+    pub a: usize,
+    pub b: usize,
     kind: BondKind,
+    /// クエリの式
+    pub query: Option<BondExpr>,
     /// `C:` (供与側の原子) / `H:`。共有結合ではない
     coordinate: Option<usize>,
     hydrogen: Option<usize>,
 }
 
 impl Bond {
-    fn other(&self, x: usize) -> usize {
+    pub fn other(&self, x: usize) -> usize {
         self.a + self.b - x
     }
     fn covalent(&self) -> bool {
@@ -112,38 +121,40 @@ impl Bond {
 
 /// 立体の付いた二重結合。`ends` は (端の原子, 基準にする隣の結合)。
 #[derive(Clone)]
-struct Double {
-    bond: usize,
-    ends: [(usize, usize); 2],
-    cis: bool,
+pub(super) struct Double {
+    pub bond: usize,
+    pub ends: [(usize, usize); 2],
+    pub cis: bool,
+    /// クエリの `/?`: 立体が書かれていなくてもよい
+    pub optional: bool,
 }
 
 #[derive(Clone)]
-struct Unit {
+pub(super) struct Unit {
     sgroup: PolymerSgroup,
     /// 展開できないと分かったもの
     kept: bool,
 }
 
 #[derive(Clone)]
-struct Variable {
+pub(super) struct Variable {
     atom: usize,
     endpoints: Vec<usize>,
-    kept: bool,
+    pub kept: bool,
 }
 
 /// 展開途中の分子。消した原子・結合は None にして番号を保つ。
 #[derive(Clone)]
-struct Work {
-    atoms: Vec<Option<AtomSpec>>,
+pub(super) struct Work {
+    pub atoms: Vec<Option<AtomSpec>>,
     labels: Vec<String>,
-    bonds: Vec<Option<Bond>>,
+    pub bonds: Vec<Option<Bond>>,
     /// 中心 → (4 つの隣, 先頭から見て残りが反時計回りか)。None は H か孤立電子対
-    centers: BTreeMap<usize, ([Option<usize>; 4], bool)>,
-    doubles: Vec<Double>,
+    pub centers: BTreeMap<usize, ([Option<usize>; 4], bool)>,
+    pub doubles: Vec<Double>,
     units: Vec<Unit>,
     links: Vec<LinkNode>,
-    variables: Vec<Variable>,
+    pub variables: Vec<Variable>,
     stereo_groups: Vec<StereoGroup>,
     /// 中心 → 配位子の結合の順
     ligands: BTreeMap<usize, Vec<usize>>,
@@ -152,10 +163,14 @@ struct Work {
     /// 出現数を決めた `_Rn` → その数
     occupied: HashMap<String, usize>,
     inserted: usize,
+    /// `restH` で `_Rn` が H になった相手の原子
+    pub capped: Vec<usize>,
+    /// 消えた `_Rn` や `m:` の仮想原子 → 代わりに入った原子
+    trace: HashMap<usize, usize>,
 }
 
 impl Work {
-    fn import(cx: &CxSmiles) -> Res<Work> {
+    pub fn import(cx: &CxSmiles) -> Res<Work> {
         let mol = graph::with_stereo(cx)?;
         let mut bonds: Vec<Option<Bond>> = mol
             .bonds
@@ -168,6 +183,7 @@ impl Work {
                     kind: if marked { BondKind::Single } else { b.kind },
                     coordinate: None,
                     hydrogen: None,
+                    query: None,
                 })
             })
             .collect();
@@ -208,6 +224,7 @@ impl Work {
                 bond: b,
                 ends: [smallest(bond.a), smallest(bond.b)],
                 cis,
+                optional: false,
             });
         }
         let bond_to = |c: usize, x: usize| {
@@ -257,13 +274,15 @@ impl Work {
             symbols: HashMap::new(),
             occupied: HashMap::new(),
             inserted: 0,
+            capped: Vec::new(),
+            trace: HashMap::new(),
             atoms: mol.atoms.into_iter().map(Some).collect(),
         })
     }
 
     // ---- 参照と編集の基本操作 ----
 
-    fn bond(&self, b: usize) -> &Bond {
+    pub fn bond(&self, b: usize) -> &Bond {
         self.bonds[b].as_ref().expect("live bond")
     }
 
@@ -271,12 +290,12 @@ impl Work {
         self.atoms[a].as_ref().expect("live atom")
     }
 
-    fn live_bonds(&self) -> impl Iterator<Item = (usize, &Bond)> {
+    pub fn live_bonds(&self) -> impl Iterator<Item = (usize, &Bond)> {
         let bonds = self.bonds.iter().enumerate();
         bonds.filter_map(|(i, b)| Some((i, b.as_ref()?)))
     }
 
-    fn around(&self, x: usize) -> Vec<usize> {
+    pub fn around(&self, x: usize) -> Vec<usize> {
         self.live_bonds()
             .filter(|(_, b)| b.a == x || b.b == x)
             .map(|(i, _)| i)
@@ -406,6 +425,7 @@ impl Work {
                     kind: b.kind,
                     coordinate: b.coordinate.map(to),
                     hydrogen: b.hydrogen.map(to),
+                    query: b.query,
                 }));
             }
         }
@@ -427,7 +447,7 @@ impl Work {
             .map(|d| Double {
                 bond: bond_to(d.bond),
                 ends: d.ends.map(|(x, b)| (to(x), bond_to(b))),
-                cis: d.cis,
+                ..*d
             })
             .collect();
         self.doubles.extend(inside);
@@ -519,6 +539,15 @@ impl Work {
             self.give_hydrogen(outer);
         }
         self.remove(set);
+    }
+
+    /// 元の原子 `x` の、展開後の番号。`_Rn` は結合点の相手、`m:` の仮想原子は選んだ
+    /// 候補を指す。何も入らなかったら None。
+    pub fn resolve(&self, mut x: usize) -> Option<usize> {
+        while self.atoms[x].is_none() {
+            x = *self.trace.get(&x)?;
+        }
+        Some(x)
     }
 
     // ---- 展開 ----
@@ -645,6 +674,7 @@ impl Work {
                         }
                         let mut w = w.clone();
                         w.rewire(b, site, e);
+                        w.trace.insert(site, e);
                         w.remove(&HashSet::from([site]));
                         w.replace_neighbor(e, None, Some(b));
                         w.take_hydrogen(e);
@@ -793,6 +823,7 @@ impl Work {
                 kind,
                 coordinate: None,
                 hydrogen: None,
+                query: self.bond(first).query.clone(),
             }));
             w.replace_neighbor(last, Some(second), Some(joint));
             w.replace_neighbor(enter, Some(enter_bond), Some(joint));
@@ -838,7 +869,7 @@ impl Work {
         map
     }
 
-    fn fill_r_group(&self, x: usize, group: &RGroup, ctx: &Context) -> Res<Vec<Work>> {
+    fn fill_r_group(&self, x: usize, group: &Group, ctx: &Context) -> Res<Vec<Work>> {
         const MAX_INSERTED: usize = 200;
         if self.inserted >= MAX_INSERTED {
             return Err(unsupported("R-group definitions are recursive"));
@@ -854,19 +885,21 @@ impl Work {
                 around
             }
         };
-        let fill = |m: &CxSmiles| self.insert_member(x, &ligands, m, &group.label);
+        let fill = |m: &Work| self.insert_member(x, &ligands, m, &group.label);
         group.members.iter().map(fill).collect()
     }
 
     /// `LOG` の出現数に合わせて、どの `_Rn` を埋めてどれを H にするか選ぶ。
-    fn choose_occupied(&self, group: &RGroup, ctx: &Context) -> Res<Vec<Work>> {
+    fn choose_occupied(&self, group: &Group, ctx: &Context) -> Res<Vec<Work>> {
         let live = |&x: &usize| self.atoms[x].is_some() && self.labels[x] == group.label;
         let sites: Vec<usize> = (0..self.atoms.len()).filter(live).collect();
         let logic = ctx.logic.iter().find(|l| l.label == group.label);
         let allowed = |n: usize| match logic {
             None => Ok(n == sites.len()),
             // 残りを H とする指定がなければ、全部埋められるときは全部埋める
-            Some(l) if !l.rest_h && in_range(&l.range, sites.len())? => Ok(n == sites.len()),
+            Some(l) if !ctx.query && !l.rest_h && in_range(&l.range, sites.len())? => {
+                Ok(n == sites.len())
+            }
             Some(l) => in_range(&l.range, n),
         };
         if sites.len() > 16 && logic.is_some() {
@@ -886,6 +919,11 @@ impl Work {
             let mut w = self.clone();
             for (k, &x) in sites.iter().enumerate() {
                 if skipped >> k & 1 == 1 {
+                    if logic.is_some_and(|l| l.rest_h) {
+                        let outer = w.around(x).into_iter().map(|b| w.bond(b).other(x));
+                        let outer: Vec<usize> = outer.collect();
+                        w.capped.extend(outer);
+                    }
                     w.cut(&HashSet::from([x]));
                 }
             }
@@ -895,18 +933,11 @@ impl Work {
         Ok(out)
     }
 
-    fn insert_member(
-        &self,
-        x: usize,
-        ligands: &[usize],
-        member: &CxSmiles,
-        label: &str,
-    ) -> Res<Work> {
-        let m = Work::import(member)?;
+    fn insert_member(&self, x: usize, ligands: &[usize], member: &Work, label: &str) -> Res<Work> {
         let mut w = self.clone();
         w.inserted += 1;
         let da = w.atoms.len();
-        w.append(m);
+        w.append(member.clone());
         let mut points: Vec<AttachmentPoint> = Vec::new();
         for p in da..w.atoms.len() {
             if let LabelKind::AttachmentPoint(n) = LabelKind::of(&w.labels[p]) {
@@ -932,11 +963,13 @@ impl Work {
         points.sort_by_key(|p| p.0);
         if points.len() != ligands.len() {
             return Err(unsupported(format_args!(
-                "{label} has {} bonds but {:?} has {} attachment points",
+                "{label} has {} bonds but a member has {} attachment points",
                 ligands.len(),
-                member.smiles,
                 points.len()
             )));
+        }
+        if let Some(p) = points.first() {
+            w.trace.insert(x, p.1);
         }
         for (&b, &(_, to, star)) in ligands.iter().zip(&points) {
             if w.bond(b).other(x) == x {
@@ -945,8 +978,11 @@ impl Work {
             w.rewire(b, x, to);
             match star {
                 Some((p, old)) => {
-                    let kind = w.bond(old).kind;
+                    let Bond { kind, query, .. } = w.bond(old).clone();
                     let bond = w.bonds[b].as_mut().expect("live bond");
+                    if matches!(bond.query, Some(BondExpr::Default)) {
+                        bond.query = query;
+                    }
                     if bond.kind == BondKind::Single && kind != BondKind::Elided {
                         bond.kind = kind;
                     }
@@ -985,6 +1021,7 @@ impl Work {
                 kind: b.kind,
                 coordinate: b.coordinate.map(|x| x + da),
                 hydrogen: b.hydrogen.map(|x| x + da),
+                query: b.query,
             })
         }));
         let centers = m.centers.into_iter();
@@ -993,7 +1030,7 @@ impl Work {
         self.doubles.extend(m.doubles.into_iter().map(|d| Double {
             bond: d.bond + db,
             ends: d.ends.map(|(x, b)| (x + da, b + db)),
-            cis: d.cis,
+            ..d
         }));
         let shift = |v: Vec<usize>, d: usize| v.into_iter().map(|x| x + d).collect::<Vec<_>>();
         self.units.extend(m.units.into_iter().map(|mut u| {
@@ -1170,6 +1207,25 @@ enum Counts {
 }
 
 impl Context<'_> {
+    pub fn expand(&self, start: Work) -> Res<Vec<Work>> {
+        let mut stack = vec![start];
+        let mut out = Vec::new();
+        while let Some(w) = stack.pop() {
+            match w.step(self)? {
+                Some(next) => stack.extend(next.into_iter().rev()),
+                None if self.logic_holds(&w) => out.push(w),
+                None => {}
+            }
+            if out.len() + stack.len() > self.options.max_results {
+                return Err(unsupported(format_args!(
+                    "more than {} structures",
+                    self.options.max_results
+                )));
+            }
+        }
+        Ok(out)
+    }
+
     /// 「R1 があれば R2 も」の条件。
     fn logic_holds(&self, w: &Work) -> bool {
         let present = |label: &str| w.occupied.get(label).copied().unwrap_or(0) > 0;
@@ -1180,7 +1236,7 @@ impl Context<'_> {
 }
 
 /// `3`, `0-2`, `1,3` のような回数。数字でなければ None。
-fn parse_counts(s: &str) -> Option<Vec<u32>> {
+pub(super) fn parse_counts(s: &str) -> Option<Vec<u32>> {
     let mut out = Vec::new();
     for part in s.split(',') {
         let num = |s: &str| s.trim().parse::<u32>().ok();

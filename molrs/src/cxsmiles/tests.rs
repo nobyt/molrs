@@ -457,15 +457,117 @@ fn cxsmarts() {
     // 立体
     assert_eq!(n("N[C@@H](C)C=O", "C[C@H](N)C(=O)O"), 1);
     assert_eq!(n("N[C@H](C)C=O", "C[C@H](N)C(=O)O"), 0);
-    // 反応は読めるが照合はしない
+    // 反応は分子とは照合できない
     let cx = q("[C:1]=[O:2].[N:3]>>[C:1]-[N:3] |f:0.1|");
     assert_eq!(cx.reaction.as_ref().unwrap().products, 3..5);
     let g = crate::graph::build_molecule_graph("CC").unwrap();
     assert!(cx.matches(&g).is_err());
-    assert!(q("*C |m:0:1|").matches(&g).is_err());
+    assert!(q("[Fe]O |C:1.0|").matches(&g).is_err());
     for s in ["C1>>C1", "C>C", "[C", "C |m:0:5|", "C-C |c:0|"] {
         assert!(parse_cxsmarts(s).is_err(), "{s}");
     }
+}
+
+fn hits(query: &str, target: &str) -> Vec<Vec<Option<usize>>> {
+    let q = parse_cxsmarts(query).unwrap_or_else(|e| panic!("{query}: {e}"));
+    let again = parse_cxsmarts(&q.to_string()).unwrap();
+    assert_eq!(again.to_string(), q.to_string());
+    let target = parse(target);
+    let found = match target.reaction {
+        Some(_) => q.matches_reaction(&target),
+        None => q.matches(&target.to_graph().unwrap()),
+    };
+    found.unwrap_or_else(|e| panic!("{query}: {e}"))
+}
+
+/// Daylight の SMARTS 理論マニュアル 4.6 節の表。
+#[test]
+fn reaction_queries() {
+    let mapped = "[CH3:7][CH3:8]>>[CH3:7][CH3:8]";
+    for (query, target, n) in [
+        ("C>>", "CC>>CN", 2),
+        (">C>", "CC>>CN", 0),
+        (">>C", "CC>>CN", 1),
+        ("C", "CC>>CN", 3),
+        ("C>>C", "CC>>CC", 4),
+        ("C>>C", mapped, 4),
+        ("[C:1]>>C", mapped, 4),
+        ("[C:1]>>[C:1]", "CC>>CC", 0),
+        ("[C:?1]>>[C:?1]", "CC>>CC", 4),
+        ("[C:1]>>[C:1]", mapped, 2),
+        ("[C:1]>>[C:2]", mapped, 4),
+        ("[C:1][C:1]>>[C:1]", "[CH3:7][CH3:7]>>[CH3:7][CH3:7]", 4),
+        ("[C:1][C:1]>>[C:1]", mapped, 4),
+        ("[C:1][C:1]>>[C:1]", "[CH3:7][CH3:7]>>[CH3:7][CH3:8]", 2),
+        // 試薬
+        (">[Pd]>", "CC>[Pd].O>CN", 1),
+        ("[Pd]>>", "CC>[Pd].O>CN", 0),
+    ] {
+        assert_eq!(hits(query, target).len(), n, "{query} / {target}");
+    }
+    // 分子内と分子間のエステル化
+    let (inter, intra) = ("CC(=O)O.OCC>>CC(=O)OCC.O", "OCCCC(=O)O>>O=C1CCCO1.O");
+    let yes = |q: &str, t: &str| !hits(q, t).is_empty();
+    let product = ">>C(=O)OCC.O";
+    for (q, a, b) in [
+        ("C(=O)O.OCC", true, true),
+        ("(C(=O)O).(OCC)", true, false),
+        ("(C(=O)O.OCC)", false, true),
+    ] {
+        let q = format!("{q}{product}");
+        assert_eq!((yes(&q, inter), yes(&q, intra)), (a, b), "{q}");
+    }
+}
+
+#[test]
+fn variable_queries() {
+    let n = |q: &str, t: &str| hits(q, t).len();
+    // RG: のメンバーは SMARTS。`_Rn` は結合した原子を指す
+    let q = "c-* |$;_R1$,RG:_R1={[F,Cl]},{*-C(=O)[OH] |$_AP1;;;$|}|";
+    assert_eq!(n(q, "Fc1ccc(Cl)cc1Br"), 2);
+    assert_eq!(hits(q, "OC(=O)c1ccccc1"), [[Some(3), Some(1)]]);
+    assert_eq!(n(q, "COC(=O)c1ccccc1"), 0);
+    // メンバーの再帰 SMARTS は本体のものと混ざらない
+    let q = "[$(C=O)]-* |$;_R1$,RG:_R1={[$(NC)]},{[$(O[CX4]C)]}|";
+    assert_eq!(
+        (n(q, "CC(=O)NC"), n(q, "CC(=O)OCC"), n(q, "CC(=O)OC")),
+        (1, 1, 0)
+    );
+    // 2 つの基は別の原子に一致しなければならない
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F}|";
+    assert_eq!((n(q, "FCF"), n(q, "FCCl")), (2, 0));
+    // 2 価の基
+    let q = "[#6]*[#6] |$;_R1;$,RG:_R1={*OS* |$_AP1;;;_AP2$|},LO:1:2.0|";
+    assert_eq!(hits(q, "CSOCC"), [[Some(0), Some(2), Some(3)]]);
+    // LOG: 0 か 1 個。restH なら空いた位置は H だけ
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F},LOG={_R1:;H;0,1}|";
+    assert_eq!((n(q, "CF"), n(q, "ClCF"), n(q, "C")), (2, 0, 1));
+    let q = "*C* |$_R1;;_R1$,RG:_R1={F},LOG={_R1:;;1}|";
+    assert_eq!(n(q, "ClCF"), 2);
+    // m: 仮想原子は選ばれた候補を指す
+    let q = "[n]1ccccc1.*Cl |m:6:1.2|";
+    assert_eq!(n(q, "Clc1ccccn1"), 1);
+    assert_eq!(n(q, "Clc1ccncc1"), 0);
+    let m = &hits(q, "Clc1cccnc1")[0];
+    assert_eq!((m[6], m[7]), (Some(1), Some(0)));
+    // LN: と数字の Sg:n
+    let ln = "NCO |LN:1:1.3|";
+    let sg = "NCO |Sg:n:1:1-3:ht|";
+    for q in [ln, sg] {
+        let count = |t: &str| n(q, t);
+        assert_eq!((count("NCO"), count("NCCCO"), count("NCCCCO")), (1, 1, 0));
+    }
+    // 立体は `_Rn` の位置を挟んでも保たれる
+    let q = "F[C@H](*)Cl |$;;_R1;$,RG:_R1={Br},{I}|";
+    assert_eq!((n(q, "F[C@H](I)Cl"), n(q, "F[C@@H](I)Cl")), (1, 0));
+    let q = "F/C=C/* |$;;;_R1$,RG:_R1={Br}|";
+    assert_eq!(
+        (n(q, "F/C=C/Br"), n(q, "F/C=C\\Br"), n(q, "FC=CBr")),
+        (1, 0, 0)
+    );
+    // 特殊原子のラベルや置換数はメンバーにも効く
+    let q = "C* |$;_R1$,RG:_R1={*N |$_AP1;$,s:1:1|}|";
+    assert_eq!((n(q, "CN"), n(q, "CNC")), (1, 0));
 }
 
 fn expand(s: &str, options: &ExpandOptions) -> Vec<CxSmiles> {

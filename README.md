@@ -69,11 +69,16 @@ echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --examp
   を超えるとエラー。同じ分子の重複は除かない。反応、梯子型の繰り返し単位、配位結合の `m:` は
   展開しない。
 - `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
-  (`--example cxsmarts`)。反応と `RG:` / `m:` / `LN:` / `C:` / `H:` を含む式は、読めるが
-  照合はできない。
+  (`--example cxsmarts`)。`RG:` / `LOG`、`m:`、`LN:`、数字の `Sg:n` も条件に使う。反応の式は
+  `CxSmarts::matches_reaction` で、役割と原子マップを Daylight の規則どおりに照合する
+  (反応の実行はしない)。`C:` / `H:` を含む式は照合できない。
+  RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
   (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
+- `corpus/cxsmarts_rdkit.jsonl.gz` は [SmartReact](https://github.com/MolecularAI/smartreact)
+  (Apache-2.0) の反応テンプレートと反応例、RDKit (BSD-3-Clause) のフィルタの SMARTS に、RDKit
+  での一致数を付けたもの。
 
 ## テスト
 

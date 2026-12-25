@@ -11,8 +11,10 @@
 //! - 結合: `-` `=` `#` `:` `~` `@` と同じ論理演算子。無指定は「単結合または芳香族」
 //! - 分岐 `()`、環閉じ数字 (`%nn` を含む)、成分の区切り `.`
 //!
+//! - 成分のグループ化 `(A.B).(C)`: 同じ括弧の中は同じ成分、別の括弧は別の成分に一致
+//!
 //! [`smarts_matches`] は立体 (`@`, `/`, `\`) を無視する。立体も見るのは
-//! [`smarts_matches_with_stereo`]。成分のグループ化 `(A).(B)` には対応しない。
+//! [`smarts_matches_with_stereo`]。`@?` と `/?` は「その向きか、向きの指定なし」。
 //!
 //! マッチは `MoleculeGraph` の全原子 (明示 H 含む) に対して行う。
 //! H 数・結合数は明示 H ノードを数えるので RDKit の AddHs 済み分子と同じ意味になる。
@@ -20,6 +22,7 @@
 use std::collections::HashMap;
 
 use crate::graph::MoleculeGraph;
+use crate::stereo::WrittenStereo;
 
 // ---------------------------------------------------------------------------
 // クエリ表現
@@ -47,9 +50,10 @@ pub enum AtomExpr {
     Valence(u8), // v<n>
     Isotope(u16),
     Unsaturated, // 多重結合か芳香族結合を持つ (CXSMARTS の `u:`)
-    /// `@@` なら true。原子の照合では常に真で、[`smarts_matches_with_stereo`] が見る
+    /// `@@` なら true。[`smarts_matches`] では無視する
     Chiral(bool),
-    Recursive(usize), // recursives[idx] のパターンに根付きマッチ
+    ChiralOrUnspecified(bool), // `@?` / `@@?`
+    Recursive(usize),          // recursives[idx] のパターンに根付きマッチ
     Not(Box<AtomExpr>),
     And(Vec<AtomExpr>),
     Or(Vec<AtomExpr>),
@@ -58,8 +62,10 @@ pub enum AtomExpr {
 #[derive(Debug, Clone)]
 pub enum BondExpr {
     Single,
-    Up,   // / (照合では単結合。向きは smarts_matches_with_stereo が見る)
-    Down, // \
+    Up,                // / (照合では単結合。向きは smarts_matches_with_stereo が見る)
+    Down,              // \
+    UpOrUnspecified,   // /?
+    DownOrUnspecified, // \?
     Double,
     Triple,
     AromaticB,
@@ -71,21 +77,40 @@ pub enum BondExpr {
     Or(Vec<BondExpr>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct SmartsPattern {
     pub atoms: Vec<AtomExpr>,
     /// 原子マップ番号 (`[C:2]` → Some(2))
     pub atom_maps: Vec<Option<u32>>,
+    /// マップが `[C:?2]` の形か (分子側にマップがなくてもよい)
+    pub optional_maps: Vec<bool>,
     pub bonds: Vec<(usize, usize, BondExpr)>,
+    /// 原子が属する成分グループ (`(A).(B)` の括弧の番号)
+    pub groups: Vec<Option<usize>>,
     /// 再帰 SMARTS の内部パターン
-    recursives: Vec<SmartsPattern>,
-    adj: Vec<Vec<(usize, usize)>>, // atom → [(相手, bond idx)]
+    pub(crate) recursives: Vec<SmartsPattern>,
+    pub(crate) adj: Vec<Vec<(usize, usize)>>, // atom → [(相手, bond idx)]
     /// 原子 → 結合 idx (出現順。環閉じは数字の位置)
-    neighbor_order: Vec<Vec<usize>>,
-    /// 直前の原子 (鎖でつながる) を持つか
-    has_previous: Vec<bool>,
-    /// 原子に付いた環閉じ数字の数
-    closures: Vec<usize>,
+    pub(crate) neighbor_order: Vec<Vec<usize>>,
+    /// 隣が 3 つの中心で、書かれていない H を並びの何番目に数えるか
+    pub(crate) hydrogen_slot: Vec<usize>,
+    /// 同じく孤立電子対
+    pub(crate) lone_pair_slot: Vec<usize>,
+    /// `/` `\` で書かれた二重結合の立体
+    pub(crate) doubles: Vec<QueryDouble>,
+    /// 式に `@` を含む原子 (再帰 SMARTS の中を除く)
+    pub(crate) chiral: Vec<usize>,
+}
+
+/// 二重結合 `atoms[1]=atoms[2]` の立体。
+#[derive(Debug, Clone)]
+pub(crate) struct QueryDouble {
+    /// (基準の隣, 端, 端, 基準の隣)
+    pub atoms: [usize; 4],
+    /// 2 つの基準の隣が同じ側か
+    pub same_side: bool,
+    /// 分子側に立体が書かれていなくてもよい (`/?`)
+    pub optional: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -104,16 +129,9 @@ pub fn parse_smarts(s: &str) -> Result<SmartsPattern, String> {
         pos: 0,
         recursives: Vec::new(),
     };
-    let mut pat = p.parse_chain()?;
+    let mut pat = p.parse_chain(true)?;
     if p.pos != p.b.len() {
         return Err(format!("unexpected char at {} in {s:?}", p.pos));
-    }
-    let nested = |v: &[SmartsPattern]| v.iter().any(|r| r.atoms.iter().any(contains_chirality));
-    let misplaced = |e: &AtomExpr| contains_chirality(e) && chirality_of(e).is_none();
-    if pat.atoms.iter().any(misplaced) || nested(&p.recursives) {
-        return Err(format!(
-            "chirality inside a logical or recursive expression in {s:?}"
-        ));
     }
     pat.recursives = p.recursives;
     Ok(pat)
@@ -147,8 +165,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 鎖 (分岐・環閉じ込み) をパースしてパターンを返す。
-    fn parse_chain(&mut self) -> Result<SmartsPattern, String> {
+    /// 鎖 (分岐・環閉じ込み) をパースしてパターンを返す。成分のグループ化は最上位だけ。
+    fn parse_chain(&mut self, top: bool) -> Result<SmartsPattern, String> {
         let mut atoms: Vec<AtomExpr> = Vec::new();
         let mut maps: Vec<Option<u32>> = Vec::new();
         let mut bonds: Vec<(usize, usize, BondExpr)> = Vec::new();
@@ -160,6 +178,10 @@ impl<'a> Parser<'a> {
         let mut neighbor_order: Vec<Vec<usize>> = Vec::new();
         let mut has_previous: Vec<bool> = Vec::new();
         let mut closures: Vec<usize> = Vec::new();
+        let mut optional_maps = Vec::new();
+        let mut groups: Vec<Option<usize>> = Vec::new();
+        let mut group_count = 0;
+        let mut in_group = false;
 
         loop {
             match self.peek() {
@@ -167,6 +189,23 @@ impl<'a> Parser<'a> {
                 Some(b')') if !stack.is_empty() => {
                     self.pos += 1;
                     prev = Some(stack.pop().expect("checked"));
+                }
+                Some(b')') if in_group => {
+                    if prev.take().is_none() || pending.is_some() {
+                        return Err(self.err("misplaced ')'"));
+                    }
+                    self.pos += 1;
+                    in_group = false;
+                    match self.peek() {
+                        None => break,
+                        Some(b'.') if self.pos + 1 < self.b.len() => self.pos += 1,
+                        _ => return Err(self.err("expected '.' after a component group")),
+                    }
+                }
+                Some(b'(') if top && prev.is_none() && !in_group => {
+                    self.pos += 1;
+                    in_group = true;
+                    group_count += 1;
                 }
                 Some(b')') => break, // 再帰 SMARTS の終端 (呼び出し側が消費)
                 Some(b'(') => {
@@ -211,6 +250,8 @@ impl<'a> Parser<'a> {
                         let bexpr = bexpr.map(|b| match b {
                             BondExpr::Up => BondExpr::Down,
                             BondExpr::Down => BondExpr::Up,
+                            BondExpr::UpOrUnspecified => BondExpr::DownOrUnspecified,
+                            BondExpr::DownOrUnspecified => BondExpr::UpOrUnspecified,
                             b => b,
                         });
                         let be = bexpr.or(open_bond).unwrap_or(BondExpr::Default);
@@ -223,10 +264,12 @@ impl<'a> Parser<'a> {
                     }
                 }
                 _ => {
-                    let (expr, map) = self.parse_atom()?;
+                    let (expr, map, optional) = self.parse_atom()?;
                     let idx = atoms.len();
                     atoms.push(expr);
                     maps.push(map);
+                    optional_maps.push(optional);
+                    groups.push(in_group.then_some(group_count));
                     neighbor_order.push(Vec::new());
                     has_previous.push(prev.is_some());
                     closures.push(0);
@@ -244,27 +287,31 @@ impl<'a> Parser<'a> {
         if !ring_open.is_empty() {
             return Err(self.err("unclosed ring bond"));
         }
-        if !stack.is_empty() {
+        if !stack.is_empty() || in_group {
             return Err(self.err("unclosed branch"));
         }
         if atoms.is_empty() {
             return Err(self.err("empty pattern"));
         }
-        let mut adj = vec![Vec::new(); atoms.len()];
-        for (ei, &(a, b, _)) in bonds.iter().enumerate() {
-            adj[a].push((b, ei));
-            adj[b].push((a, ei));
-        }
+        let slot = |(q, order): (usize, &Vec<usize>)| {
+            let single = |b: &usize| !matches!(bonds[*b].2, BondExpr::Double);
+            lone_pair_slot(closures[q], order.iter().all(single))
+        };
+        let lone_pair_slot = neighbor_order.iter().enumerate().map(slot).collect();
+        let doubles = written_doubles(&bonds, &neighbor_order);
         Ok(SmartsPattern {
             atoms,
             atom_maps: maps,
+            optional_maps,
             bonds,
-            recursives: Vec::new(), // トップレベルで設定
-            adj,
+            groups,
             neighbor_order,
-            has_previous,
-            closures,
-        })
+            hydrogen_slot: has_previous.into_iter().map(usize::from).collect(),
+            lone_pair_slot,
+            doubles,
+            ..Default::default() // recursives はトップレベルで設定
+        }
+        .indexed())
     }
 
     /// 現在位置の記号が結合表現か (原子の '!' 等と区別するための文脈判定)。
@@ -341,13 +388,16 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 Ok(BondExpr::Single)
             }
-            Some(b'/') => {
+            Some(c @ (b'/' | b'\\')) => {
                 self.pos += 1;
-                Ok(BondExpr::Up)
-            }
-            Some(b'\\') => {
-                self.pos += 1;
-                Ok(BondExpr::Down)
+                let optional = self.peek() == Some(b'?');
+                self.pos += usize::from(optional);
+                Ok(match (c, optional) {
+                    (b'/', false) => BondExpr::Up,
+                    (b'/', true) => BondExpr::UpOrUnspecified,
+                    (_, false) => BondExpr::Down,
+                    (_, true) => BondExpr::DownOrUnspecified,
+                })
             }
             Some(b'=') => {
                 self.pos += 1;
@@ -373,15 +423,18 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// 原子 1 つ ([...] または裸の有機サブセット/a/A/*)。
-    fn parse_atom(&mut self) -> Result<(AtomExpr, Option<u32>), String> {
+    /// 原子 1 つ ([...] または裸の有機サブセット/a/A/*): (式, マップ, マップが `:?n` か)。
+    fn parse_atom(&mut self) -> Result<(AtomExpr, Option<u32>, bool), String> {
         match self.peek() {
             Some(b'[') => {
                 self.pos += 1;
                 let expr = self.parse_atom_expr()?;
                 // 原子マップ
+                let mut optional = false;
                 let map = if self.peek() == Some(b':') {
                     self.pos += 1;
+                    optional = self.peek() == Some(b'?');
+                    self.pos += usize::from(optional);
                     Some(self.num().ok_or_else(|| self.err("map number expected"))?)
                 } else {
                     None
@@ -390,24 +443,24 @@ impl<'a> Parser<'a> {
                     return Err(self.err("expected ']'"));
                 }
                 self.pos += 1;
-                Ok((expr, map))
+                Ok((expr, map, optional))
             }
             Some(b'*') => {
                 self.pos += 1;
-                Ok((AtomExpr::Any, None))
+                Ok((AtomExpr::Any, None, false))
             }
             Some(b'a') => {
                 self.pos += 1;
-                Ok((AtomExpr::Aromatic, None))
+                Ok((AtomExpr::Aromatic, None, false))
             }
             Some(b'A') => {
                 self.pos += 1;
-                Ok((AtomExpr::Aliphatic, None))
+                Ok((AtomExpr::Aliphatic, None, false))
             }
             _ => {
                 // 裸の有機サブセット元素
                 let e = self.parse_bare_element()?;
-                Ok((e, None))
+                Ok((e, None, false))
             }
         }
     }
@@ -562,8 +615,15 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 let clockwise = self.peek() == Some(b'@');
                 self.pos += usize::from(clockwise);
-                if matches!(self.peek(), Some(b'T' | b'A' | b'S' | b'O' | b'?')) {
+                if matches!(
+                    self.b.get(self.pos..self.pos + 2),
+                    Some(b"TH" | b"AL" | b"SP" | b"TB" | b"OH")
+                ) {
                     return Err(self.err("unsupported chirality class"));
+                }
+                if self.peek() == Some(b'?') {
+                    self.pos += 1;
+                    return Ok(AtomExpr::ChiralOrUnspecified(clockwise));
                 }
                 Ok(AtomExpr::Chiral(clockwise))
             }
@@ -583,7 +643,7 @@ impl<'a> Parser<'a> {
                     return Err(self.err("expected '(' after '$'"));
                 }
                 self.pos += 1;
-                let inner = self.parse_chain()?;
+                let inner = self.parse_chain(false)?;
                 if self.peek() != Some(b')') {
                     return Err(self.err("expected ')' after recursive SMARTS"));
                 }
@@ -703,7 +763,52 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// 結合の `/` `\` から、二重結合の立体を読み取る。
+fn written_doubles(
+    bonds: &[(usize, usize, BondExpr)],
+    neighbor_order: &[Vec<usize>],
+) -> Vec<QueryDouble> {
+    // (隣, `/` の側か, `?` 付きか)
+    let side_of = |x: usize, double: usize| {
+        neighbor_order[x].iter().find_map(|&b| {
+            let (p, q, ref e) = bonds[b];
+            let (up, optional) = match e {
+                BondExpr::Up => (true, false),
+                BondExpr::Down => (false, false),
+                BondExpr::UpOrUnspecified => (true, true),
+                BondExpr::DownOrUnspecified => (false, true),
+                _ => return None,
+            };
+            (b != double).then_some((p + q - x, up ^ (q == x), optional))
+        })
+    };
+    let doubles = bonds.iter().enumerate();
+    doubles
+        .filter(|(_, b)| matches!(b.2, BondExpr::Double))
+        .filter_map(|(bi, &(j, k, _))| {
+            let ((i, u, x), (l, v, y)) = (side_of(j, bi)?, side_of(k, bi)?);
+            Some(QueryDouble {
+                atoms: [i, j, k, l],
+                same_side: u == v,
+                optional: x || y,
+            })
+        })
+        .collect()
+}
+
 impl SmartsPattern {
+    /// 原子と結合から決まる索引を作る。それらを変えたら呼び直す。
+    pub(crate) fn indexed(mut self) -> Self {
+        self.adj = vec![Vec::new(); self.atoms.len()];
+        for (ei, &(a, b, _)) in self.bonds.iter().enumerate() {
+            self.adj[a].push((b, ei));
+            self.adj[b].push((a, ei));
+        }
+        let chiral = |&q: &usize| contains_chirality(&self.atoms[q]);
+        self.chiral = (0..self.atoms.len()).filter(chiral).collect();
+        self
+    }
+
     /// `r<n>` を Daylight / RDKit と同じ「最小の環が n 員環」に読み替える。
     ///
     /// [`parse_smarts`] の `r<n>` は「n 員環のどれかに属する」で、トーション
@@ -723,21 +828,12 @@ impl SmartsPattern {
     }
 }
 
-fn contains_chirality(e: &AtomExpr) -> bool {
+pub(crate) fn contains_chirality(e: &AtomExpr) -> bool {
     match e {
-        AtomExpr::Chiral(_) => true,
+        AtomExpr::Chiral(_) | AtomExpr::ChiralOrUnspecified(_) => true,
         AtomExpr::Not(x) => contains_chirality(x),
         AtomExpr::And(v) | AtomExpr::Or(v) => v.iter().any(contains_chirality),
         _ => false,
-    }
-}
-
-/// 原子全体に掛かる `@` / `@@` (Some(時計回り))。
-fn chirality_of(e: &AtomExpr) -> Option<bool> {
-    match e {
-        AtomExpr::Chiral(cw) => Some(*cw),
-        AtomExpr::And(v) => v.iter().find_map(chirality_of),
-        _ => None,
     }
 }
 
@@ -761,6 +857,7 @@ pub struct MolView {
     ring_sizes: Vec<Vec<u8>>,
     hyb: Vec<u8>,                     // 1/2/3
     adj: Vec<Vec<(usize, u8, bool)>>, // (相手, 次数クラス 0単/1芳香/2二重/3三重, 環内か)
+    component: Vec<usize>,
 }
 
 /// RDKit 互換の混成 (SMARTS `^n` 用): 立体数 = 結合数 + 孤立電子対。
@@ -863,8 +960,19 @@ impl MolView {
         let plain_h: Vec<u8> = (0..n)
             .map(|i| g.adjacency[i].iter().filter(plain).count() as u8)
             .collect();
+        let mut component = vec![usize::MAX; n];
+        for start in 0..n {
+            let mut stack = vec![start];
+            while let Some(x) = stack.pop() {
+                if component[x] == usize::MAX {
+                    component[x] = start;
+                    stack.extend(&g.adjacency[x]);
+                }
+            }
+        }
         MolView {
             n,
+            component,
             atomic_num: (0..n).map(|i| g.atoms[i].atomic_num).collect(),
             aromatic: (0..n).map(|i| g.atoms[i].is_aromatic).collect(),
             charge: (0..n).map(|i| g.atoms[i].formal_charge).collect(),
@@ -882,8 +990,31 @@ impl MolView {
     }
 }
 
-fn atom_matches(e: &AtomExpr, view: &MolView, t: usize, recursives: &[SmartsPattern]) -> bool {
-    match e {
+/// 照合の相手と条件。
+#[derive(Clone, Copy)]
+struct Env<'a> {
+    view: &'a MolView,
+    recursives: &'a [SmartsPattern],
+    /// 分子に書かれた立体。None なら立体を無視する
+    stereo: Option<&'a WrittenStereo>,
+    /// (クエリ原子, 分子の原子) の組を許すか
+    allowed: Option<&'a dyn Fn(usize, usize) -> bool>,
+}
+
+/// 一致のもとでの中心の向き。
+#[derive(Clone, Copy, PartialEq)]
+enum Handedness {
+    /// 立体はあるが、クエリの隣が足りず向きを比べられない
+    Undefined,
+    /// 分子側に立体が書かれていない
+    Unspecified,
+    Clockwise(bool),
+}
+
+/// 式の真偽。向き (`hand`) がまだ分からず決まらなければ None。
+fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Option<bool> {
+    let view = env.view;
+    Some(match e {
         AtomExpr::Any => true,
         AtomExpr::Aromatic => view.aromatic[t],
         AtomExpr::Aliphatic => !view.aromatic[t],
@@ -904,17 +1035,38 @@ fn atom_matches(e: &AtomExpr, view: &MolView, t: usize, recursives: &[SmartsPatt
         AtomExpr::Valence(n) => view.valence[t] == *n,
         AtomExpr::Isotope(n) => view.isotope[t].unwrap_or(0) == *n,
         AtomExpr::Unsaturated => view.adj[t].iter().any(|&(_, oc, _)| oc != 0),
-        AtomExpr::Chiral(_) => true,
-        AtomExpr::Recursive(id) => rooted_match(view, &recursives[*id], recursives, t),
-        AtomExpr::Not(inner) => !atom_matches(inner, view, t, recursives),
-        AtomExpr::And(v) => v.iter().all(|x| atom_matches(x, view, t, recursives)),
-        AtomExpr::Or(v) => v.iter().any(|x| atom_matches(x, view, t, recursives)),
+        AtomExpr::Chiral(cw) => match hand? {
+            Handedness::Undefined => true,
+            h => h == Handedness::Clockwise(*cw),
+        },
+        AtomExpr::ChiralOrUnspecified(cw) => hand? != Handedness::Clockwise(!cw),
+        AtomExpr::Recursive(id) => rooted_match(env, &env.recursives[*id], t),
+        AtomExpr::Not(inner) => !evaluate(inner, env, t, hand)?,
+        AtomExpr::And(v) => return all_true(v, true, |x| evaluate(x, env, t, hand)),
+        AtomExpr::Or(v) => return all_true(v, false, |x| evaluate(x, env, t, hand)),
+    })
+}
+
+/// `and` なら全部真か、そうでなければ 1 つでも真か (未定を含む 3 値)。
+fn all_true(v: &[AtomExpr], and: bool, f: impl Fn(&AtomExpr) -> Option<bool>) -> Option<bool> {
+    let mut known = true;
+    for x in v {
+        match f(x) {
+            Some(b) if b != and => return Some(!and),
+            Some(_) => {}
+            None => known = false,
+        }
     }
+    known.then_some(and)
 }
 
 fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
     match e {
-        BondExpr::Single | BondExpr::Up | BondExpr::Down => oc == 0,
+        BondExpr::Single
+        | BondExpr::Up
+        | BondExpr::Down
+        | BondExpr::UpOrUnspecified
+        | BondExpr::DownOrUnspecified => oc == 0,
         BondExpr::Double => oc == 2,
         BondExpr::Triple => oc == 3,
         BondExpr::AromaticB => oc == 1,
@@ -930,13 +1082,13 @@ fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
 /// VF2 バックトラッキングの共通部。root が Some なら
 /// クエリ原子 0 をその原子に固定する (再帰 SMARTS 用)。
 fn backtrack_all(
-    view: &MolView,
+    env: &Env,
     pat: &SmartsPattern,
-    recursives: &[SmartsPattern],
     root: Option<usize>,
     first_only: bool,
     results: &mut Vec<Vec<usize>>,
 ) {
+    let view = env.view;
     let nq = pat.atoms.len();
     // 探索順: 既出隣接優先
     let mut order = Vec::with_capacity(nq);
@@ -961,9 +1113,8 @@ fn backtrack_all(
     fn rec(
         depth: usize,
         order: &[usize],
-        view: &MolView,
+        env: &Env,
         pat: &SmartsPattern,
-        recursives: &[SmartsPattern],
         root: Option<usize>,
         first_only: bool,
         mapping: &mut [usize],
@@ -973,7 +1124,14 @@ fn backtrack_all(
         if results.len() >= MAX_MATCHES {
             return true;
         }
+        let view = env.view;
         if depth == order.len() {
+            if env
+                .stereo
+                .is_some_and(|w| !stereo_matches(env, w, pat, mapping))
+            {
+                return false;
+            }
             results.push(mapping.to_vec());
             return first_only;
         }
@@ -994,7 +1152,11 @@ fn backtrack_all(
             }
         };
         'cand: for ti in candidates {
-            if used[ti] || !atom_matches(&pat.atoms[qi], view, ti, recursives) {
+            if used[ti]
+                || env.allowed.is_some_and(|f| !f(qi, ti))
+                || evaluate(&pat.atoms[qi], env, ti, None) == Some(false)
+                || !group_matches(view, pat, mapping, qi, ti)
+            {
                 continue;
             }
             for &(qj, ei) in &pat.adj[qi] {
@@ -1015,9 +1177,8 @@ fn backtrack_all(
             let stop = rec(
                 depth + 1,
                 order,
-                view,
+                env,
                 pat,
-                recursives,
                 root,
                 first_only,
                 mapping,
@@ -1035,9 +1196,8 @@ fn backtrack_all(
     rec(
         0,
         &order,
-        view,
+        env,
         pat,
-        recursives,
         root,
         first_only,
         &mut mapping,
@@ -1046,22 +1206,46 @@ fn backtrack_all(
     );
 }
 
-/// 再帰 SMARTS の根付き判定。
-fn rooted_match(
+/// `(A).(B)` の条件: 同じグループは同じ成分、違うグループは違う成分。
+fn group_matches(
     view: &MolView,
     pat: &SmartsPattern,
-    recursives: &[SmartsPattern],
-    root: usize,
+    mapping: &[usize],
+    qi: usize,
+    ti: usize,
 ) -> bool {
+    let Some(group) = pat.groups[qi] else {
+        return true;
+    };
+    mapping.iter().zip(&pat.groups).all(|(&t, other)| {
+        let Some(other) = other.filter(|_| t != usize::MAX) else {
+            return true;
+        };
+        (other == group) == (view.component[t] == view.component[ti])
+    })
+}
+
+/// 再帰 SMARTS の根付き判定。
+fn rooted_match(env: &Env, pat: &SmartsPattern, root: usize) -> bool {
+    let env = Env {
+        allowed: None,
+        ..*env
+    };
     let mut results = Vec::new();
-    backtrack_all(view, pat, recursives, Some(root), true, &mut results);
+    backtrack_all(&env, pat, Some(root), true, &mut results);
     !results.is_empty()
 }
 
 /// 全マッチ列挙 (uniquify なし)。タプルはクエリ原子順。
 pub fn smarts_matches(view: &MolView, pat: &SmartsPattern) -> Vec<Vec<usize>> {
+    let env = Env {
+        view,
+        recursives: &pat.recursives,
+        stereo: None,
+        allowed: None,
+    };
     let mut results = Vec::new();
-    backtrack_all(view, pat, &pat.recursives, None, false, &mut results);
+    backtrack_all(&env, pat, None, false, &mut results);
     results
 }
 
@@ -1077,86 +1261,78 @@ pub(crate) fn lone_pair_slot(closures: usize, saturated: bool) -> usize {
 ///
 /// 分子側に立体が書かれていなければ、立体を指定したクエリには一致しない。
 pub fn smarts_matches_with_stereo(g: &MoleculeGraph, pat: &SmartsPattern) -> Vec<Vec<usize>> {
-    let mut matches = smarts_matches(&MolView::build(g), pat);
-    let written = crate::stereo::written_stereo(g);
-    let side_of = |x: usize, double: usize| -> Option<(usize, bool)> {
-        pat.neighbor_order[x].iter().find_map(|&b| {
-            let (p, q, ref e) = pat.bonds[b];
-            let up = match e {
-                BondExpr::Up => true,
-                BondExpr::Down => false,
+    restricted_matches(g, pat, &|_, _| true)
+}
+
+/// [`smarts_matches_with_stereo`] のうち、(クエリ原子, 分子の原子) の組がすべて
+/// `allowed` を満たすもの。
+pub(crate) fn restricted_matches(
+    g: &MoleculeGraph,
+    pat: &SmartsPattern,
+    allowed: &dyn Fn(usize, usize) -> bool,
+) -> Vec<Vec<usize>> {
+    let env = Env {
+        view: &MolView::build(g),
+        recursives: &pat.recursives,
+        stereo: Some(&crate::stereo::written_stereo(g)),
+        allowed: Some(allowed),
+    };
+    let mut results = Vec::new();
+    backtrack_all(&env, pat, None, false, &mut results);
+    results
+}
+
+/// 全原子が決まった一致 `m` で、立体の条件が成り立つか。
+fn stereo_matches(env: &Env, written: &WrittenStereo, pat: &SmartsPattern, m: &[usize]) -> bool {
+    pat.chiral.iter().all(|&q| {
+        let hand = handedness(written, pat, m, q);
+        evaluate(&pat.atoms[q], env, m[q], Some(hand)) == Some(true)
+    }) && pat.doubles.iter().all(|d| {
+        let [i, j, k, l] = d.atoms.map(|q| m[q]);
+        let found = written.bonds.iter().find_map(|&([wi, wj, wk, wl], w)| {
+            let (wi, wl) = match (wj, wk) {
+                _ if (wj, wk) == (j, k) => (wi, wl),
+                _ if (wk, wj) == (j, k) => (wl, wi),
                 _ => return None,
             };
-            (b != double).then_some((p + q - x, up ^ (q == x)))
-        })
-    };
-    // クエリの二重結合: (i, j, k, l, i と l が同じ側か)
-    let doubles: Vec<([usize; 4], bool)> = pat
-        .bonds
+            Some(w ^ (wi != i) ^ (wl != l))
+        });
+        found.map_or(d.optional, |same| same == d.same_side)
+    })
+}
+
+/// 一致 `m` のもとで、クエリの並びから見た中心 `q` の向き。
+fn handedness(written: &WrittenStereo, pat: &SmartsPattern, m: &[usize], q: usize) -> Handedness {
+    let mut around: Vec<usize> = pat.neighbor_order[q]
         .iter()
-        .enumerate()
-        .filter(|(_, b)| matches!(b.2, BondExpr::Double))
-        .filter_map(|(bi, &(j, k, _))| {
-            let ((i, u), (l, v)) = (side_of(j, bi)?, side_of(k, bi)?);
-            Some(([i, j, k, l], u == v))
-        })
+        .map(|&b| m[pat.bonds[b].0 + pat.bonds[b].1 - q])
         .collect();
-    let center_ok = |m: &[usize], q: usize, clockwise: bool| {
-        let mut around: Vec<usize> = pat.neighbor_order[q]
-            .iter()
-            .map(|&b| m[pat.bonds[b].0 + pat.bonds[b].1 - q])
-            .collect();
-        if around.len() < 3 {
-            return true; // 隣が足りず向きが決まらない
-        }
-        let Some((_, points, positive)) = written.centers.iter().find(|c| c.0 == m[q]) else {
-            return false;
-        };
-        if around.len() == 3 {
-            // 書かれていない 4 つ目は、H なら直前の原子の次に数える
-            let Some(&rest) = points.iter().find(|p| !around.contains(p)) else {
-                return false;
-            };
-            let slot = if rest != m[q] {
-                usize::from(pat.has_previous[q])
-            } else {
-                let single = |b: &usize| !matches!(pat.bonds[*b].2, BondExpr::Double);
-                let closures = pat.closures[q];
-                lone_pair_slot(closures, pat.neighbor_order[q].iter().all(single))
-            };
-            around.insert(slot, rest);
-        }
-        let Some(perm) = around
-            .iter()
-            .map(|a| points.iter().position(|p| p == a))
-            .collect::<Option<Vec<usize>>>()
-        else {
-            return false;
-        };
-        let inversions = (0..perm.len())
-            .flat_map(|i| (0..i).map(move |j| (j, i)))
-            .filter(|&(j, i)| perm[j] > perm[i])
-            .count();
-        (*positive ^ (inversions % 2 == 1)) != clockwise
+    let Some((_, points, positive)) = written.centers.iter().find(|c| c.0 == m[q]) else {
+        return Handedness::Unspecified;
     };
-    matches.retain(|m| {
-        let centers = pat.atoms.iter().enumerate();
-        centers
-            .filter_map(|(q, e)| Some((q, chirality_of(e)?)))
-            .all(|(q, clockwise)| center_ok(m, q, clockwise))
-            && doubles.iter().all(|&([i, j, k, l], same)| {
-                let (i, j, k, l) = (m[i], m[j], m[k], m[l]);
-                written.bonds.iter().any(|&([wi, wj, wk, wl], w)| {
-                    let (wi, wl) = match (wj, wk) {
-                        _ if (wj, wk) == (j, k) => (wi, wl),
-                        _ if (wk, wj) == (j, k) => (wl, wi),
-                        _ => return false,
-                    };
-                    (w ^ (wi != i) ^ (wl != l)) == same
-                })
-            })
-    });
-    matches
+    if around.len() < 3 {
+        return Handedness::Undefined;
+    }
+    if around.len() == 3 {
+        let Some(&rest) = points.iter().find(|p| !around.contains(p)) else {
+            return Handedness::Unspecified;
+        };
+        let slot = if rest != m[q] {
+            pat.hydrogen_slot[q]
+        } else {
+            pat.lone_pair_slot[q]
+        };
+        around.insert(slot, rest);
+    }
+    let places = around.iter().map(|a| points.iter().position(|p| p == a));
+    let Some(perm) = places.collect::<Option<Vec<usize>>>() else {
+        return Handedness::Unspecified;
+    };
+    let inversions = (0..perm.len())
+        .flat_map(|i| (0..i).map(move |j| (j, i)))
+        .filter(|&(j, i)| perm[j] > perm[i])
+        .count();
+    Handedness::Clockwise(*positive == (inversions % 2 == 1))
 }
 
 #[cfg(test)]
@@ -1209,13 +1385,57 @@ mod tests {
             "C.",
             ".C",
             "C%1C",
-            "[C,@]",
-            "[$([C@](F)(Cl)Br)]",
+            "[C@TH1]",
+            "(C)C",
+            "(C.C",
+            "[$((C).C)]",
             "[Q]",
             "C1CC",
         ] {
             assert!(parse_smarts(s).is_err(), "{s}");
         }
+    }
+
+    #[test]
+    fn component_groups() {
+        // Daylight の理論マニュアルの表
+        for (smarts, target, hit) in [
+            ("C.C", "CCCC", true),
+            ("(C.C)", "CCCC", true),
+            ("(C).(C)", "CCCC", false),
+            ("(C).(C)", "CCCC.CCCC", true),
+            ("(C).C", "CCCC", true),
+            ("(C).(C).C", "CCCC.CCCC", true),
+            ("(C(C)C).(C1CC1)", "CC(C)C1CC1", false),
+        ] {
+            assert_eq!(
+                !matches(target, smarts).is_empty(),
+                hit,
+                "{smarts} {target}"
+            );
+        }
+    }
+
+    #[test]
+    fn stereo_in_expressions() {
+        let n = |target: &str, smarts: &str| {
+            let g = build_molecule_graph(target).expect("target");
+            let pat = parse_smarts(smarts).expect("smarts");
+            smarts_matches_with_stereo(&g, &pat).len()
+        };
+        let (r, s, u) = ("F[C@](Cl)(Br)I", "F[C@@](Cl)(Br)I", "FC(Cl)(Br)I");
+        let all = |q: &str| (n(r, q), n(s, q), n(u, q));
+        assert_eq!(all("F[C@](Cl)(Br)I"), (1, 0, 0));
+        assert_eq!(all("F[C@?](Cl)(Br)I"), (1, 0, 1));
+        assert_eq!(all("F[C;!@](Cl)(Br)I"), (0, 1, 1));
+        assert_eq!(all("F[C@,C@@](Cl)(Br)I"), (1, 1, 0));
+        assert_eq!(all("[$([C@](F)(Cl)(Br)I)]"), all("[C@](F)(Cl)(Br)I"));
+        assert_eq!(all("[$(F[C@](Cl)(Br)I)]"), (1, 0, 0));
+        let (e, z, u) = ("F/C=C/F", "F/C=C\\F", "FC=CF");
+        let all = |q: &str| (n(e, q), n(z, q), n(u, q));
+        assert_eq!(all("F/C=C/F"), (2, 0, 0));
+        assert_eq!(all("F/?C=C/F"), (2, 0, 2));
+        assert_eq!(all("[$(F/C=C/F)]"), (2, 0, 0));
     }
 
     #[test]

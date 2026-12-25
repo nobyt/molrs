@@ -20,7 +20,8 @@
 //! 実データに多い崩れ (RDKit が書く空の項目など) も読む。後者で読んで書き出せば
 //! 仕様どおりの CXSMILES になる。
 //!
-//! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と照合する。
+//! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と、
+//! [`CxSmarts::matches_reaction`] で反応と照合する。
 //!
 //! `Sg:`, `m:`, `RG:`, `o1:` のように 1 つの分子グラフでは表せない項目は
 //! [`CxSmiles::to_graph`] には反映しない。[`CxSmiles::expand`] で具体的な分子に展開する。
@@ -34,7 +35,7 @@ mod writer;
 
 pub use expand::ExpandOptions;
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
-pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxSmarts};
+pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxSmarts, QueryRGroup};
 
 use std::ops::Range;
 

@@ -6,20 +6,32 @@ use super::*;
 
 impl Display for CxSmiles {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write_line(f, &self.smiles, &self.ext, self.name.as_deref())
+        let ext = self.ext.features();
+        write_line(f, &self.smiles, &ext, self.name.as_deref())
     }
 }
 
 impl Display for CxSmarts {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        write_line(f, &self.smarts, &self.ext, self.name.as_deref())
+        let mut ext = self.ext.features();
+        let groups = self.r_groups.iter().map(|g| r_group(&g.label, &g.members));
+        if !self.r_groups.is_empty() {
+            ext.push(format!("RG:{}", join(groups, ",")));
+        }
+        write_line(f, &self.smarts, &ext, self.name.as_deref())
     }
 }
 
-fn write_line(f: &mut Formatter, skeleton: &str, ext: &CxExtension, name: Option<&str>) -> Result {
+/// `_R1={...},{...}`
+fn r_group<T: Display>(label: &str, members: &[T]) -> String {
+    let members = members.iter().map(|m| format!("{{{m}}}"));
+    format!("{label}={}", join(members, ","))
+}
+
+fn write_line(f: &mut Formatter, skeleton: &str, ext: &[String], name: Option<&str>) -> Result {
     f.write_str(skeleton)?;
     if !ext.is_empty() {
-        write!(f, " |{ext}|")?;
+        write!(f, " |{}|", ext.join(","))?;
     }
     match name {
         Some(name) => write!(f, " {name}"),
@@ -157,10 +169,7 @@ impl CxExtension {
             format!("{}:{}.{}{outer}", l.atom, l.min, l.max)
         });
         list("LN:", ln.collect());
-        let rg = self.r_groups.iter().map(|r| {
-            let members = r.members.iter().map(|m| format!("{{{m}}}"));
-            format!("{}={}", r.label, join(members, ","))
-        });
+        let rg = self.r_groups.iter().map(|r| r_group(&r.label, &r.members));
         list("RG:", rg.collect());
         if !self.r_logic.is_empty() {
             let items = self.r_logic.iter().map(|l| {

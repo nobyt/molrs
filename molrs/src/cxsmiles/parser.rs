@@ -61,7 +61,31 @@ pub(super) fn parse_extension(
     bonds: &[Bond],
     lenient: bool,
 ) -> Res<(CxExtension, Option<String>)> {
-    let (ext, name) = if rest.starts_with('|') {
+    let (ext, name, _) = extension(skeleton, rest, n_atoms, bonds, lenient, false)?;
+    Ok((ext, name))
+}
+
+/// CXSMARTS の [`parse_extension`]。`RG:` のメンバーは CXSMARTS として読み、
+/// `ext.r_groups` ではなく 3 つ目の返り値に入れる。
+pub(super) fn parse_query_extension(
+    skeleton: &str,
+    rest: &str,
+    n_atoms: usize,
+    bonds: &[Bond],
+    lenient: bool,
+) -> Res<(CxExtension, Option<String>, Vec<QueryRGroup>)> {
+    extension(skeleton, rest, n_atoms, bonds, lenient, true)
+}
+
+fn extension(
+    skeleton: &str,
+    rest: &str,
+    n_atoms: usize,
+    bonds: &[Bond],
+    lenient: bool,
+    query: bool,
+) -> Res<(CxExtension, Option<String>, Vec<QueryRGroup>)> {
+    let (ext, name, groups) = if rest.starts_with('|') {
         let mut p = Parser {
             src: rest,
             pos: 1,
@@ -70,13 +94,16 @@ pub(super) fn parse_extension(
             bonds,
             n_fragments: skeleton.split(['.', '>']).filter(|s| !s.is_empty()).count(),
             ext: CxExtension::default(),
+            query,
+            query_groups: Vec::new(),
         };
         p.run()?;
-        (p.ext, rest[p.pos..].trim())
+        (p.ext, rest[p.pos..].trim(), p.query_groups)
     } else {
-        (CxExtension::default(), rest)
+        (CxExtension::default(), rest, Vec::new())
     };
-    Ok((ext, (!name.is_empty()).then(|| name.to_string())))
+    let name = (!name.is_empty()).then(|| name.to_string());
+    Ok((ext, name, groups))
 }
 
 /// SMILES または反応 SMILES (`反応物>試薬>生成物`)。
@@ -128,6 +155,9 @@ struct Parser<'a> {
     n_atoms: usize,
     bonds: &'a [Bond],
     n_fragments: usize,
+    /// CXSMARTS の拡張部か
+    query: bool,
+    query_groups: Vec<QueryRGroup>,
     ext: CxExtension,
 }
 
@@ -836,19 +866,26 @@ impl<'a> Parser<'a> {
                 .filter(|(l, _)| l.starts_with("_R") && !l.contains([',', '|', '{']))
                 .ok_or_else(|| self.err("expected _Rn="))?;
             self.pos += label.len() + 1;
-            let mut members = Vec::new();
+            let label = label.to_string();
+            let mut sources = Vec::new();
             loop {
                 self.expect("{")?;
-                members.push(parse(self.braced()?, self.lenient)?);
+                sources.push(self.braced()?);
                 if !self.rest().starts_with(",{") {
                     break;
                 }
                 self.pos += 1;
             }
-            self.ext.r_groups.push(RGroup {
-                label: label.to_string(),
-                members,
-            });
+            let sources = sources.into_iter();
+            if self.query {
+                let members = sources.map(|s| super::smarts::parse(s, self.lenient));
+                let members = members.collect::<Res<_>>()?;
+                self.query_groups.push(QueryRGroup { label, members });
+            } else {
+                let members = sources.map(|s| parse(s, self.lenient));
+                let members = members.collect::<Res<_>>()?;
+                self.ext.r_groups.push(RGroup { label, members });
+            }
             if !self.rest().starts_with(",_R") {
                 return Ok(());
             }
