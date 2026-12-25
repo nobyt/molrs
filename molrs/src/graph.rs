@@ -103,7 +103,14 @@ pub(crate) fn aromatic_takes_double_bond(symbol: &str) -> bool {
 
 /// SMILES から MoleculeGraph を構築する。(Python `build_molecule_graph` 相当)
 pub fn build_molecule_graph(smiles: &str) -> Result<MoleculeGraph, ChemError> {
-    let parsed = parse_smiles(smiles)?;
+    build_graph_from_parsed(parse_smiles(smiles)?, smiles)
+}
+
+/// パース済みの分子から構築する。`smiles` はエラー文にだけ使う。
+pub(crate) fn build_graph_from_parsed(
+    parsed: ParsedMolecule,
+    smiles: &str,
+) -> Result<MoleculeGraph, ChemError> {
     let n = parsed.atoms.len();
 
     // ---- 1. 素の [H] のマージ判定 (RDKit RemoveHs 相当) ----

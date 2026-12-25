@@ -43,6 +43,28 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 
 大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
 
+## CXSMILES / Markush 構造
+
+`molrs::cxsmiles` で CXSMILES
+([ChemAxon 拡張 SMILES の仕様](https://docs.chemaxon.com/display/docs/formats_chemaxon-extended-smiles-and-smarts-cxsmiles-and-cxsmarts.md))
+を読み書きする。仕様書の項目はすべて型付きで読み、書き出しは常に仕様どおりになる。
+反応 (`A.B>C>D |f:0.1|`) も読める。
+
+```bash
+echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs --example cxsmiles
+# 仕様から外れた実データを仕様どおりに直す
+echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
+```
+
+- `parse_cxsmiles` は仕様どおりの書式だけを受け付ける。RDKit が書く空の項目 (`|$..$,,|`) や
+  欄の省略など、実データの崩れは `parse_cxsmiles_lenient` で読む。
+- `to_graph` は `C:` / `H:` (共有結合に含めない)、8 員環以上の `c:` / `t:`、`w:` を反映する。
+  `o1:` / `&1:`、`Sg:`、`m:`、`RG:` などは値として持つだけ。
+- CXSMARTS (クエリ式) は読めない。
+- `corpus/cxsmiles_rdkit.jsonl.gz` は
+  [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
+  (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
+
 ## テスト
 
 ```bash

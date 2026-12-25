@@ -13,6 +13,7 @@ mod aromaticity;
 pub mod canon;
 mod charge_counts;
 pub mod conformer;
+pub mod cxsmiles;
 pub mod depict;
 #[cfg(feature = "editing")]
 pub mod edit;
