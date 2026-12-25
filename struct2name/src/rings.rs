@@ -54,7 +54,11 @@ impl RingName {
 }
 
 pub fn a_rank(el: &str) -> usize {
-    name2struct::lexicon::A_PREFIXES.iter().position(|x| x.1 == el).unwrap_or(99)
+    // ハロゲンは酸素より先 (P-22.2.2.1.1 の表 2.4): `1lambda3,2-benziodoxole`
+    match ["F", "Cl", "Br", "I", "At"].iter().position(|x| *x == el) {
+        Some(k) => k,
+        None => 5 + name2struct::lexicon::A_PREFIXES.iter().position(|x| x.1 == el).unwrap_or(99),
+    }
 }
 
 pub fn a_prefix(el: &str) -> Option<&'static str> {
@@ -66,6 +70,8 @@ pub fn capable(m: &Mol, a: usize) -> bool {
     match m.el(a) {
         // 陽イオンは環の二重結合をもつときだけ (`pyrylium`, `thiopyran-1-ium`)
         "S" if m.oxides.contains(&a) => true,
+        // `1lambda4,3-thiazine`, `1H-1lambda4-thiophene`: λ4 以上の S は炭素と同じ
+        "S" | "Se" | "Te" if m.atoms[a].q == 0 && ring_lambda(m, a).is_some_and(|n| n >= 4) => true,
         "O" | "S" | "Se" | "Te" => m.atoms[a].q > 0 && m.adj[a].iter().any(|&(b, o)| o == 2 && m.ring_bond.contains(&key(a, b))),
         // 縮合位置の中性の N など: 環の単結合 3 本で原子価が埋まっている
         "N" | "P" | "As" | "B" if m.atoms[a].q == 0 && m.lambda(a).is_none() => m.adj[a].iter().filter(|x| m.ring_bond.contains(&key(a, x.0))).count() < 3,
@@ -246,8 +252,10 @@ fn lambda_loc(m: &Mol, a: usize, l: &Loc) -> String {
     }
 }
 
-fn ring_lambda(m: &Mol, a: usize) -> Option<i32> {
-    let n = m.lambda(a)?;
+pub fn ring_lambda(m: &Mol, a: usize) -> Option<i32> {
+    // `1-phosphabicyclo[2.2.2]octan-1-uide`: λ はヒドリドを加える前の結合数
+    let hydride = m.atoms[a].q == -1 && matches!((m.el(a), m.bond_sum(a)), ("P" | "As" | "Sb", 4 | 6) | ("S" | "Se" | "Te", 3)) && m.adj[a].iter().all(|x| x.1 == 1);
+    let n = if hydride { Some(m.bond_sum(a) - 1).filter(|&n| crate::mol::std_valence(m.el(a)).map(i32::from) != Some(n))? } else { m.lambda(a)? };
     (m.oxides.contains(&a) || !is_oxide(m, a)).then_some(n)
 }
 
@@ -256,25 +264,53 @@ fn is_oxide(m: &Mol, a: usize) -> bool {
     m.el(a) == "S" && m.atoms[a].h == 0 && m.adj[a].iter().all(|&(b, o)| m.ring_bond.contains(&key(a, b)) && o == 1 || o == 2 && m.el(b) == "O")
 }
 
-/// λ を書く環の S(=O), S(=O)2。スピロ環と環集合では書かない (λ の書く場所が違う)。
+/// λ を書く環の S(=O), S(=O)2。環集合では書かない (λ の書く場所が違う)。
 pub fn ring_oxides(m: &Mol) -> BTreeSet<usize> {
     let mut out = BTreeSet::new();
     for (i, s) in m.systems.iter().enumerate() {
         let v: Vec<usize> = s.iter().copied().filter(|&a| m.atoms[a].q == 0 && m.lambda(a).is_some() && is_oxide(m, a)).collect();
-        if !v.is_empty() && !m.pairs.contains_key(&i) && blocks(m, s).len() == 1 {
+        if !v.is_empty() && !m.pairs.contains_key(&i) {
             out.extend(v);
         }
     }
     out
 }
 
+/// 接尾語 (`one`, `thione`) を付けられる環の λ 原子 (`1,3,2lambda5-dioxaphosphepan-2-one`)。[`ring_oxides`] の S は除く。
+pub fn lambda_centres(m: &Mol) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, s) in m.systems.iter().enumerate() {
+        if m.pairs.contains_key(&i) {
+            continue;
+        }
+        out.extend(s.iter().copied().filter(|&a| matches!(m.el(a), "P" | "As" | "Sb" | "S" | "Se" | "Te") && m.atoms[a].q == 0 && !m.oxides.contains(&a) && ring_lambda(m, a).is_some()));
+    }
+    out
+}
+
+/// スピロ原子でほかの環とつながる成分か。
+fn in_spiro(m: &Mol, atoms: &[usize]) -> bool {
+    atoms.iter().any(|&a| m.adj[a].iter().any(|x| m.ring_bond.contains(&(a.min(x.0), a.max(x.0))) && !atoms.contains(&x.0)))
+}
+
+/// `1lambda4,2-thiazole` → `1,2-thiazole`
+pub fn no_lambda(t: &str) -> String {
+    let mut p = t.split("lambda");
+    let first = p.next().unwrap_or("").to_string();
+    p.fold(first, |o, x| o + x.trim_start_matches(|c: char| c.is_ascii_digit()))
+}
+
 /// 縮合環の名前に λ を書く: `5lambda6-dibenzo[b,d]thiophene`, `1lambda6,2-benzothiazole`。
 fn with_lambda(m: &Mol, name: String, mut nums: Vec<Num>) -> (String, Vec<Num>) {
     let key = |n: &Num| {
-        let mut v: Vec<(Loc, i32)> = n.iter().filter(|x| m.oxides.contains(x.0)).map(|(&a, l)| (l.clone(), m.lambda(a).unwrap_or(0))).collect();
+        let mut v: Vec<(Loc, i32)> = n.iter().filter(|x| !m.is_c(*x.0)).filter_map(|(&a, l)| ring_lambda(m, a).map(|k| (l.clone(), k))).collect();
         v.sort();
         v
     };
+    // スピロ環では成分の外に λ を書くので、ここでは書かない
+    if nums.first().is_some_and(|n| in_spiro(m, &n.keys().copied().collect::<Vec<_>>())) {
+        return (name, nums);
+    }
     let Some(best) = nums.iter().map(key).min().filter(|v| !v.is_empty()) else { return (name, nums) };
     nums.retain(|n| key(n) == best);
     if let Some((l, r)) = name.split_once('-').filter(|x| x.0.starts_with(|c: char| c.is_ascii_digit())) {
@@ -312,11 +348,8 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     let els: Vec<&str> = h.iter().map(|x| m.el(x.2)).collect();
     let locs: Vec<usize> = h.iter().map(|x| x.1).collect();
     let lam = use_lambda && h.iter().any(|x| ring_lambda(m, x.2).is_some());
-    // `1lambda4-thiophene`, `1lambda6-thiomorpholine`: S の酸化物では保持名を使う
-    let oxide = lam && h.iter().all(|x| ring_lambda(m, x.2).is_none() || m.oxides.contains(&x.2));
-    let retained: Option<(&str, bool)> = if lam && !oxide {
-        None
-    } else {
+    // `1lambda4-thiophene`, `1lambda6-thiomorpholine`: 保持名には λ の位置だけを書く
+    let retained: Option<(&str, bool)> = {
         match (size, &els[..], &locs[..], sat) {
             (5, ["N"], _, false) => Some(("pyrrole", false)),
             (5, ["N"], _, true) => Some(("pyrrolidine", false)),
@@ -347,7 +380,7 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
         _ => x.1.to_string(),
     };
     if let Some((r, show)) = retained {
-        if oxide {
+        if lam {
             return Some(Mono { locs: h.iter().filter(|x| ring_lambda(m, x.2).is_some()).map(loc_txt).collect(), stem: r.into(), show: true });
         }
         return Some(Mono { locs: h.iter().map(loc_txt).collect(), stem: r.into(), show });
@@ -467,11 +500,11 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
     }
     if !triple && !cumul {
         if sats == caps {
-            if let Some(x) = mono_name(m, &best[0], true, true) {
+            if let Some(x) = mono_name(m, &best[0], true, !in_spiro(m, atoms)).filter(|_| atoms.len() <= 10) {
                 out.push(RingName::single(atoms.to_vec(), x.text(), Style::Sat, nums.clone()));
             }
         } else if atoms.iter().all(|&a| capable(m, a) || m.adj[a].iter().all(|&(b, o)| o == 1 || !set.contains(&b))) {
-            if let Some(x) = mono_name(m, &best[0], false, true) {
+            if let Some(x) = mono_name(m, &best[0], false, !in_spiro(m, atoms)).filter(|_| atoms.len() <= 10) {
                 out.push(RingName::single(atoms.to_vec(), x.text(), Style::Mancude, nums.clone()));
             }
         }

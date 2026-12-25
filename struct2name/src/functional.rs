@@ -615,23 +615,33 @@ impl Namer<'_> {
         Ok(Some((r, format!("{}silane{w}", Prefixes::new(l).text(false)))))
     }
 
-    /// スルホキシイミン `dimethyl(phenylimino)-lambda6-sulfanone` (P-68.4.3.2)。
+    /// スルホキシイミン `dimethyl(phenylimino)-lambda6-sulfanone` (P-68.4.3.2)、
+    /// `(methylimino)-lambda6-sulfanedione`、`ethyl(methyl)-lambda4-sulfanediimine`。
     fn sulfanone(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let (mut oxo, mut l) = (0, vec![]);
+        let (mut oxo, mut imino, mut l) = (0, vec![], vec![]);
         for &(b, o) in &m.adj[c] {
             match (o, m.el(b)) {
                 (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => oxo += 1,
-                (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0)) && !m.ez.contains_key(&key(c, b)) => l.push((At::None, self.sub(b, c, 2, None)?)),
+                (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0)) && !m.ez.contains_key(&key(c, b)) => imino.push(b),
                 (1, "C") => l.push((At::None, self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
-        if oxo != 1 || m.atoms[c].h > 0 {
+        let st = m.atoms[c].rs.map(|r| format!("({r})-")).unwrap_or_default();
+        // N の置換基だけなら位置は書かない (P-14.3.4.5)
+        if oxo == 0 && imino.len() > 1 && l.is_empty() && st.is_empty() && imino.iter().all(|&b| m.atoms[b].h == 0 && m.others(b, c).len() == 1) {
+            let l = imino.iter().map(|&b| Ok((At::None, self.sub(m.others(b, c)[0].0, b, 1, None)?))).collect::<R<Vec<_>>>()?;
+            return Ok(Some((rank::IMINE - 1, format!("{}-lambda{}-sulfane{}imine", Prefixes::new(l).text(false), m.bond_sum(c), di(imino.len())))));
+        }
+        if oxo == 0 || imino.is_empty() || m.atoms[c].h > 0 {
             return Ok(None);
         }
-        let st = m.atoms[c].rs.map(|r| format!("({r})-")).unwrap_or_default();
-        Ok(Some((rank::KETONE + 3, format!("{st}{}-lambda{}-sulfanone", Prefixes::new(l).text(false), m.bond_sum(c)))))
+        for b in imino {
+            l.push((At::None, self.sub(b, c, 2, None)?));
+        }
+        let one = crate::text::mult_suffix(oxo, "one");
+        Ok(Some((rank::KETONE + 3, format!("{st}{}-lambda{}-{}", Prefixes::new(l).text(false), m.bond_sum(c), crate::text::attach("sulfane", "", &one)))))
     }
 
     /// `phenylphosphonic dichloride`, `diethyl phosphorochloridate` (P-67.1.2.5)。
