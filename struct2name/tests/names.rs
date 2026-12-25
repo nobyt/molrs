@@ -720,7 +720,7 @@ fn lambda_rings_and_parents() {
         ("CN=S1CCCC1", "1-(methylimino)-1lambda4-thiolane"),
         ("c1ccc2c(c1)C(=O)OI2(C)C", "1,1-dimethyl-1lambda5,2-benziodoxol-3(1H)-one"),
         ("O=I1OC(=O)c2ccccc12", "1-oxo-1lambda5,2-benziodoxol-3(1H)-one"),
-        ("CC(=O)OI1(OC(C)=O)(OC(C)=O)OC(=O)c2ccccc12", "3-oxo-1,3-dihydro-1lambda5,2-benziodoxole-1,1,1-triyl triacetate"),
+        ("CC(=O)OI1(OC(C)=O)(OC(C)=O)OC(=O)c2ccccc12", "3-oxo-1lambda5,2-benziodoxole-1,1,1(3H)-triyl triacetate"),
         ("OI1OC(=O)c2ccccc12", "1-hydroxy-1lambda3,2-benziodoxol-3(1H)-one"),
         ("FC(F)(F)I1OC(C)(C)c2ccccc12", "3,3-dimethyl-1-(trifluoromethyl)-1,3-dihydro-1lambda3,2-benziodoxole"),
         ("N=S1(=O)NC(=O)c2ccccc12", "1-imino-1H-1lambda6,2-benzothiazole-1,3(2H)-dione"),
@@ -938,5 +938,44 @@ fn selenium_and_tellurium_analogues() {
         ("NNC(N)=[Se]", "hydrazinecarboselenoamide"),
         ("[Se]=C1CCCCN1", "piperidine-2-selone"),
         ("c1ccc2c(c1)Cc1ccccc1[Te]2", "9H-telluroxanthene"),
+    ]);
+}
+
+/// 指示水素は主特性基の位置に置く (P-58.2.3.1.1)。収まらないときだけ付加水素 `(2H)` を使う。
+#[test]
+fn indicated_hydrogen_at_suffix() {
+    check(&[
+        ("O=C1Cc2ccccc2N1", "1,3-dihydro-2H-indol-2-one"),
+        ("O=C1CNc2ccccc12", "1,2-dihydro-3H-indol-3-one"),
+        ("O=C1Nc2ccccc2N1", "1,3-dihydro-2H-benzimidazol-2-one"),
+        ("O=C1OCc2ccccc12", "2-benzofuran-1(3H)-one"),
+        ("O=C1Nc2ccccc2O1", "1,3-benzoxazol-2(3H)-one"),
+        ("O=C1NCc2ccccc12", "2,3-dihydro-1H-isoindol-1-one"),
+        ("O=C1Cc2ccccc2C1", "1,3-dihydro-2H-inden-2-one"),
+        ("O=C1NNc2ccccc12", "1,2-dihydro-3H-indazol-3-one"),
+        ("S=C1Nc2ccccc2N1", "1,3-dihydro-2H-benzimidazole-2-thione"),
+        ("CN1C(=O)Cc2ccccc12", "1-methyl-1,3-dihydro-2H-indol-2-one"),
+        ("O=C1C(=Cc2ccccc2)Nc2ccccc12", "2-benzylidene-1,2-dihydro-3H-indol-3-one"),
+        ("O=C1Cc2ccccc2Cc2ccccc12", "5,11-dihydro-10H-dibenzo[a,d][7]annulen-10-one"),
+        ("O=C1CCOc2ccccc12", "2,3-dihydro-4H-1-benzopyran-4-one"),
+        ("O=C1CCc2ccccc2O1", "3,4-dihydro-2H-1-benzopyran-2-one"),
+        ("O=C1CC2CCCCC2N1", "octahydro-2H-indol-2-one"),
+        ("O=C1NC(=O)C2CCCCC12", "hexahydro-1H-isoindole-1,3(2H)-dione"),
+        ("O=C1CCCc2c1[nH]c1ccccc21", "2,3,4,9-tetrahydro-1H-carbazol-1-one"),
+        ("O=C1Nc2ncccc2N1", "1,3-dihydro-2H-imidazo[4,5-b]pyridin-2-one"),
+        ("O=C1CCc2ccccc2N1", "3,4-dihydroquinolin-2(1H)-one"),
+        ("O=C1NC(=O)c2ccccc12", "1H-isoindole-1,3(2H)-dione"),
+        ("O=C1C=CNN1", "1,2-dihydro-3H-pyrazol-3-one"),
+        ("Cc1cc(=O)n(-c2ccccc2)[nH]1", "5-methyl-2-phenyl-1,2-dihydro-3H-pyrazol-3-one"),
+        ("O=C1CN=C(c2ccccc2)c2ccccc2N1", "5-phenyl-1,3-dihydro-2H-1,4-benzodiazepin-2-one"),
+        ("O=c1[nH]c(=O)c2[nH]cnc2[nH]1", "3,7-dihydro-1H-purine-2,6-dione"),
+        ("Nc1nc2[nH]cnc2c(=O)[nH]1", "2-amino-1,9-dihydro-6H-purin-6-one"),
+        ("O=C1c2ccccc2CC2CCCCC12", "1,3,4,4a,9a,10-hexahydroanthracen-9(2H)-one"),
+        ("O=C1CC(=O)c2ccccc12", "1H-indene-1,3(2H)-dione"),
+        ("O=C1c2ccccc2-c2ccccc12", "9H-fluoren-9-one"),
+        ("OC(=O)C1(C(=O)O)Cc2ccccc2C1", "1,3-dihydro-2H-indene-2,2-dicarboxylic acid"),
+        ("OC(=O)C1(C(=O)O)CCCc2ccccc12", "3,4-dihydronaphthalene-1,1(2H)-dicarboxylic acid"),
+        ("OC(=O)C1Cc2ccccc2C1", "2,3-dihydro-1H-indene-2-carboxylic acid"),
+        ("N#CSCCC(=O)O", "3-(thiocyanato)propanoic acid"),
     ]);
 }
