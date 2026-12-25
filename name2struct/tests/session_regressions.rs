@@ -1907,3 +1907,11 @@ fn lexichem_hydro_on_ring_sulfur_uses_other_numbering() {
     // 縮合命名でない名前の O を数える hydro は名前どおり
     same("2,3,4,5-tetrahydro-1H-2-benzoxepine", "C1OCCCc2ccccc21");
 }
+
+#[test]
+fn chalcogen_hypohalite_esters() {
+    // PubChem `R thiohypofluorite` = R-S-F、`selenohypobromite` = R-Se-Br
+    same("(2,2,6,6-Tetramethylpiperidin-1-yl) thiohypofluorite", "CC1(CCCC(N1SF)(C)C)C");
+    same("methyl selenohypobromite", "C[Se]Br");
+    same("phenyl tellurohypochlorite", "Cl[Te]c1ccccc1");
+}

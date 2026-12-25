@@ -185,6 +185,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = mojibake_prime(n);
     n = picene_double_6a(n);
+    n = cardiolipin(n);
     n = acylmethyl_hyphen_amino(n);
     n = pdb_italic_braces(n);
     n = kis_charged_ion(n);
@@ -712,6 +713,62 @@ fn acylmethyl_hyphen_amino(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
+}
+
+/// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
+/// (`-rac-glycerol`): 2 つのジアシルグリセロリン酸を、中心のグリセロールを含む母体 (辞書の内部名) の接頭語にする。
+/// 後ろの方のアシル基のロカント 1, 2 は 1'', 2''
+fn cardiolipin(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.starts_with("1'-[") || !t.contains("sn-glycero-3-phospho],3'-[") {
+        return n;
+    }
+    let (core, rest) = if let Some(r) = t.strip_suffix("-sn-glycero-3-phospho]-sn-glycerol") {
+        ("cardiolipin-sn-core", r)
+    } else if let Some(r) = t.strip_suffix("-sn-glycero-3-phospho]-rac-glycerol") {
+        ("cardiolipin-rac-core", r)
+    } else {
+        return n;
+    };
+    let Some((a, b)) = rest[4..].split_once("-sn-glycero-3-phospho],3'-[") else { return n };
+    if a.contains('[') || b.contains('[') {
+        return n;
+    }
+    // 深さ 0 の `,2-` (`1-pentadecanoyl,2-(...)`) はハイフンにし、b のロカント 1, 2 は 1'', 2'' にする
+    let fix = |s: &str, primes: bool| -> Option<String> {
+        let mut out = String::new();
+        let mut depth = 0i32;
+        let cs: Vec<char> = s.chars().collect();
+        let mut i = 0;
+        while i < cs.len() {
+            let c = cs[i];
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            let start = i == 0 || matches!(cs[i - 1], '-' | ',');
+            if depth == 0 && start && matches!(c, '1' | '2') && matches!(cs.get(i + 1), Some('-' | ',')) {
+                if i > 0 && cs[i - 1] == ',' && cs.get(i + 1) == Some(&'-') && !out[..out.len() - 1].ends_with(|ch: char| ch.is_ascii_digit() || ch == '\'') {
+                    // `pentadecanoyl,2-` の , は区切りのハイフン
+                    out.pop();
+                    out.push('-');
+                }
+                out.push(c);
+                if primes {
+                    out.push_str("''");
+                }
+                i += 1;
+                continue;
+            }
+            out.push(c);
+            i += 1;
+        }
+        (depth == 0).then_some(out)
+    };
+    let (Some(a), Some(b)) = (fix(a, false), fix(b, true)) else { return n };
+    let text = format!("{a}-{b}-{core}");
+    assemble(&n, &[Piece::Lit(&text, 0)])
 }
 
 /// PubChem (Lexichem) の picene (トリテルペン) の名前は 12b を `6a` と書く: `(4aS,6aR,6aS,6bR,...)`,
