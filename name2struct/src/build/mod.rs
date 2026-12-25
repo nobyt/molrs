@@ -100,6 +100,11 @@ const BARE_ONLY_ELEMENTS: &[&str] = &[
     "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn",
 ];
 
+thread_local! {
+    /// hydro のロカントが二重結合を持てない環の O/S に当たった (Lexichem の別の番号付けの印)
+    pub static HYDRO_ON_DIVALENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 構文解析の候補から、構造として成り立つ最初の解釈を組み立てる。
 pub fn build(parsed: &ParsedName) -> R<Built> {
     SUBST_STEPS.with(|c| c.set(0));
@@ -4530,6 +4535,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         let a = atom_at(&f, l)?;
                         if !f.atoms[a].mancude || f.atoms[a].sat {
                             return Err(BuildError::Semantic(format!("hydro at {} not possible", l.text)));
+                        }
+                        // 二重結合を持てない環の O/S (`1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole` の規則の番号の S1):
+                        // Lexichem の番号付けでは 1 が C (lib.rs が別の番号付けで読み直す)。`2,3,4,5-tetrahydro-1H-2-benzoxepine`
+                        // のように O を数える書き方もあるので、誤りにはしない
+                        if matches!(f.atoms[a].elem.as_str(), "O" | "S" | "Se" | "Te") && f.atoms[a].charge == 0 && f.atoms[a].lambda.is_none() && !f.wants_double(a) {
+                            HYDRO_ON_DIVALENT.with(|c| c.set(true));
                         }
                         f.atoms[a].sat = true;
                     }

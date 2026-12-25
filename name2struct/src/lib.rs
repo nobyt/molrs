@@ -1123,6 +1123,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     let (body, metal_salt) = split_metal_salt(body);
     let p = parser::Parser::new(body);
     let parsed = p.parse();
+    build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
     let mut built = match build::build(&parsed) {
         Ok(b) => b,
         // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
@@ -1133,7 +1134,10 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
                 && matches!(&e, BuildError::Locant(m) if m.starts_with("no position"))
                     | matches!(&e, BuildError::Valence(m) if m.starts_with("no valence for suffix at")
                         // (括弧の付加水素 `1(10H)-one` は Lexichem の書き方でない: 誤った名前を別の番号で読まない)
-                        && !body.contains("H)")) =>
+                        && !body.contains("H)"))
+                    // (`1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: hydro も置換基も規則の番号の S1)
+                    | (matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for substituent"))
+                        && build::HYDRO_ON_DIVALENT.with(|c| c.get())) =>
         {
             let mut res = Err(e);
             for k in 1..6 {
@@ -1163,6 +1167,25 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     // S=O になる。そうなるなら他の番号付けを試し、S=O のない読みがあればそれを使う
     // (hydro のある `1-oxo-2,3-dihydrothieno[3,2-b]pyridine` は Lexichem でも S-オキシド)
     let lo_body = body.to_ascii_lowercase();
+    // `6-nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole` (Lexichem): 規則の番号では hydro の 1 が環の S。
+    // 他の番号付けで hydro が O/S に当たらない読みがあればそれを使う
+    if body.contains('[') && !lo_body.contains("lambda") && build::HYDRO_ON_DIVALENT.with(|c| c.get()) {
+        for k in 1..6 {
+            build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                Ok(b) if !build::HYDRO_ON_DIVALENT.with(|c| c.get()) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+        build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+    }
     if body.contains('[') && !["lambda", "oxide", "hydro"].iter().any(|w| lo_body.contains(w)) && ring_sulfoxide(&built.structure) {
         for k in 1..6 {
             build::fusion::ALT_NUMBERING.with(|c| c.set(k));

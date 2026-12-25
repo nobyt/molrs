@@ -1898,3 +1898,12 @@ fn lexichem_indicated_hydrogen_off_the_benzene_ring() {
     // 縮合命名でない名前 (`2H-indene`) は名前どおり
     same("2H-indene", "C1C=c2ccccc2=C1");
 }
+
+#[test]
+fn lexichem_hydro_on_ring_sulfur_uses_other_numbering() {
+    // Lexichem `1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: 規則の番号では 1 が S。別の番号付けで読む
+    same("6-Nitro-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "C1CSC2=NC3=C(N21)C=CC(=C3)[N+](=O)[O-]");
+    same("(1S)-1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole", "CCS(=O)(=O)C[C@@H]1CSC2=NC3=CC=CC=C3N12");
+    // 縮合命名でない名前の O を数える hydro は名前どおり
+    same("2,3,4,5-tetrahydro-1H-2-benzoxepine", "C1OCCCc2ccccc21");
+}
