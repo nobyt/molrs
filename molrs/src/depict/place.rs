@@ -10,7 +10,7 @@ use crate::conformer::params::{perceive_hybridization, Hybridization};
 use crate::graph::MoleculeGraph;
 
 use super::chain_layout::{enforce_ez, hidden_h_counts, layout_acyclic};
-use super::collide::resolve_collisions;
+use super::collide::{resolve_collisions, resolve_text_overlaps};
 use super::orient::orient_fragment;
 use super::point2::{snap_angle_30, Point2};
 use super::ring_layout::{layout_ring_system, ring_systems, RingLayout};
@@ -82,6 +82,7 @@ pub(crate) fn layout_molecule(
         if !upright.contains(&true) {
             orient_fragment(g, &mut fpos, &frag, &vadj_f);
         }
+        resolve_text_overlaps(g, &mut fpos, &hidden_f, &vadj_f, &frag, &upright, params);
         for &a in &frag {
             pos[a] = fpos[a];
             depth[a] = fdepth[a];
@@ -119,7 +120,7 @@ impl FragmentBox {
             let atom = &g.atoms[a];
             // 文字は結合と反対の側へ伸びる
             let (mut left, mut right) = (0.0, 0.0);
-            if atom.symbol != "C" || atom.formal_charge != 0 || vadj[a].is_empty() {
+            if atom.symbol != "C" || atom.formal_charge != 0 || atoms.len() <= 2 {
                 let mut w = 0.35 * atom.symbol.len() as f64;
                 w += 0.5 * f64::from(h_counts[a].min(1)) + 0.25 * f64::from(h_counts[a].min(2) / 2);
                 w += 0.3 * f64::from(atom.formal_charge.unsigned_abs().min(2));

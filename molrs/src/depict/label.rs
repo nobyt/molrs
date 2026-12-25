@@ -34,7 +34,7 @@ fn char_width(c: char) -> f64 {
     }
 }
 
-fn text_width(s: &str) -> f64 {
+pub(crate) fn text_width(s: &str) -> f64 {
     s.chars().map(char_width).sum()
 }
 
@@ -266,6 +266,8 @@ pub(crate) fn has_label(
 const SUB_SIZE: f64 = 0.7;
 const SUB_DY: f64 = 0.25;
 const SUP_DY: f64 = -0.4;
+/// 右上へ出る結合を避けて、電荷を上げるときの高さ。
+const HIGH_SUP_DY: f64 = -0.78;
 /// 大文字の高さの半分 (フォントサイズ比)。
 const HALF_CAP: f64 = 0.36;
 /// 上下に積むときの行間 (フォントサイズ比)。
@@ -275,10 +277,12 @@ const LINE_STEP: f64 = 0.86;
 ///
 /// `centered` なら 2 文字の元素記号の全体を、そうでなければ結合のある側の
 /// 文字 (右置きなら先頭、左置きなら末尾) を原子の位置に合わせる (GR-2.1.5)。
+/// `raised` なら電荷を高く上げる。
 pub(crate) fn build_label(
     spec: &LabelSpec,
     side: HSide,
     centered: bool,
+    raised: bool,
     style: &Style,
 ) -> AtomLabel {
     let fs = style.font_size_pt;
@@ -314,7 +318,10 @@ pub(crate) fn build_label(
         }
         sup.push(if spec.charge > 0 { '+' } else { '–' });
     }
-    let sup = (!sup.is_empty()).then(|| run(sup, SUB_SIZE, SUP_DY));
+    let sup = (!sup.is_empty()).then(|| {
+        let dy = if raised { HIGH_SUP_DY } else { SUP_DY };
+        run(sup, SUB_SIZE, dy)
+    });
 
     let width = |r: &Run| text_width(&r.text) * fs * r.rel_size;
     let mut main: Vec<Run> = Vec::new();
@@ -459,8 +466,13 @@ pub(crate) fn place_labels(
         }
         let centered = vadj[i].len() >= 2 && spec.n_h == 0;
         let mut best: Option<(f64, AtomLabel)> = None;
-        for side in sides {
-            let label = build_label(spec, side, centered, style);
+        let has_sup = spec.charge != 0 || spec.marks.radical > 0;
+        let choices = sides
+            .into_iter()
+            .flat_map(|side| [(side, false), (side, true)])
+            .filter(|&(_, raised)| has_sup || !raised);
+        for (side, raised) in choices {
+            let label = build_label(spec, side, centered, raised, style);
             let mut cost = 0.0;
             for r in &label.rects {
                 let r = r.moved(pt[i]);
@@ -526,7 +538,7 @@ mod tests {
     #[test]
     fn reversed_labels_keep_the_charge_last() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("N", 3, 1), HSide::Left, false, &s);
+        let l = build_label(&spec("N", 3, 1), HSide::Left, false, false, &s);
         assert_eq!(texts(&l), ["H3N+"]);
         // N の中心が原点に来る
         assert!(l.rects[2].min.x < 0.0 && l.rects[2].max.x > 0.0);
@@ -536,7 +548,7 @@ mod tests {
     #[test]
     fn hydrogens_can_stack_vertically() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("N", 2, 1), HSide::Below, false, &s);
+        let l = build_label(&spec("N", 2, 1), HSide::Below, false, false, &s);
         assert_eq!(texts(&l), ["N+", "H2"]);
         assert!(l.lines[1].origin.y > 0.0);
     }
@@ -546,13 +558,22 @@ mod tests {
         let s = Style::acs_1996();
         let mut c = spec("C", 3, 0);
         c.marks.isotope = Some(13);
-        assert_eq!(texts(&build_label(&c, HSide::Right, false, &s)), ["13CH3"]);
+        assert_eq!(
+            texts(&build_label(&c, HSide::Right, false, false, &s)),
+            ["13CH3"]
+        );
         let mut d = spec("H", 0, 0);
         d.marks.isotope = Some(2);
-        assert_eq!(texts(&build_label(&d, HSide::Right, false, &s)), ["D"]);
+        assert_eq!(
+            texts(&build_label(&d, HSide::Right, false, false, &s)),
+            ["D"]
+        );
         let mut r = spec("O", 0, -1);
         r.marks.radical = 1;
-        assert_eq!(texts(&build_label(&r, HSide::Right, false, &s)), ["O•–"]);
+        assert_eq!(
+            texts(&build_label(&r, HSide::Right, false, false, &s)),
+            ["O•–"]
+        );
     }
 
     #[test]
@@ -569,7 +590,7 @@ mod tests {
     #[test]
     fn bonds_stop_just_outside_the_letters() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("O", 1, 0), HSide::Right, false, &s);
+        let l = build_label(&spec("O", 1, 0), HSide::Right, false, false, &s);
         let trim = |x: f64, y: f64| l.trim_distance(Point2::ZERO, Point2::new(x, y), 1.6);
         assert!((trim(0.0, 1.0) - (0.36 * 10.0 + 1.6)).abs() < 1e-9);
         assert!((trim(-1.0, 0.0) - (0.329 * 10.0 + 1.6)).abs() < 1e-9);
