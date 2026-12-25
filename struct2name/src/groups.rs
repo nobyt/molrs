@@ -267,6 +267,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
         exo(m, c, x, vec![c], out);
         return;
     }
+    // `N-hydroxy-1-nitropropan-1-imine` (ニトロール酸), `1-nitrosoethan-1-one`: ニトロ・ニトロソは接頭語だけの基
+    let nitro = |b: usize| m.el(b) == "N" && !m.in_ring(b) && m.atoms[b].h == 0 && m.adj[b].iter().any(|k| k.1 == 2 && m.el(k.0) == "O") && m.adj[b].iter().all(|k| k.0 == c || m.el(k.0) == "O" && m.adj[k.0].len() == 1);
+    if matches!(&y[..], [b] if nitro(*b)) && z.iter().all(|&b| m.is_c(b)) && matches!(xe, "N" | "O") {
+        exo(m, c, x, vec![c], out);
+        return;
+    }
     if y.is_empty() {
         // アルデヒド
         match xe {
@@ -463,7 +469,9 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
         return;
     }
     let z = m.adj[a][0].0;
-    if !(m.is_c(z) || m.is_ring_n(z) && m.atoms[z].q == 0) || m.acyl(z).is_some_and(|k| k.y.contains(&a)) {
+    // `1H-2,1-benzoxaborol-1(3H)-ol`, `1,3,2-dioxaphospholan-2-ol`
+    let hetero = m.in_ring(z) && m.atoms[z].q == 0 && matches!(m.el(z), "P" | "As" | "Sb" | "Si" | "Ge" | "Sn" | "B") || m.el(z) == "S" && m.in_ring(z) && crate::rings::ring_lambda(m, z).is_some();
+    if !(m.is_c(z) || m.is_ring_n(z) && m.atoms[z].q == 0 || hetero) || m.acyl(z).is_some_and(|k| k.y.contains(&a)) {
         return;
     }
     let (q, h) = (m.atoms[a].q, m.atoms[a].h);
@@ -548,7 +556,16 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
 /// 環の S の =O を `one` で書く (P-65.3.2.3 の環の sulfone・sulfoxide)。
 pub fn ring_oxides(m: &Mol) -> Vec<Group> {
     let one = |s: usize, o: usize| group(self::s(KETONE, "", "", "one"), None, vec![s], vec![o]);
-    m.oxides.iter().flat_map(|&s| m.adj[s].iter().filter(|x| x.1 == 2).map(move |x| one(s, x.0))).filter(|g| m.atoms[g.core[0]].iso.is_none()).collect()
+    let mut out: Vec<Group> = m.oxides.iter().flat_map(|&s| m.adj[s].iter().filter(|x| x.1 == 2).map(move |x| one(s, x.0))).filter(|g| m.atoms[g.core[0]].iso.is_none()).collect();
+    // `1,3,2lambda5-dioxaphosphepan-2-one`, `1,2lambda4-oxathiolane-2-thione`
+    for c in crate::rings::lambda_centres(m) {
+        for &(x, o) in &m.adj[c] {
+            if o == 2 && !m.in_ring(x) && m.atoms[x].iso.is_none() {
+                exo(m, c, x, vec![c], &mut out);
+            }
+        }
+    }
+    out
 }
 
 /// 陽イオンの接尾語 `aminium`, `iminium` (P-73.1.2.1)。

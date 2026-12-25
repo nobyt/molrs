@@ -245,7 +245,7 @@ fn atom_order() {
         ("1-(2-methylphenyl)-2-phenylhydrazine", &["Cc1ccccc1NNc1ccccc1", "c1ccc(cc1)NNc1c(C)cccc1"]),
         ("2-methylbicyclo[2.2.1]hept-2-ene", &["CC1=CC2CCC1C2", "C1C2CCC1C(C)=C2", "C1(C)=CC2CC1CC2"]),
         ("(1R,2r,3S,4R,5s,6S)-cyclohexane-1,2,3,4,5,6-hexol", &["O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O"]),
-        ("(3R)-3-methyl-2-oxido-1,2-oxaborinane", &["C[C@@H]1CCCOB1[O-]", "[O-]B1OCCC[C@H]1C"]),
+        ("(3R)-3-methyl-1,2-oxaborinan-2-olate", &["C[C@@H]1CCCOB1[O-]", "[O-]B1OCCC[C@H]1C"]),
     ];
     for (want, smiles) in cases {
         for s in *smiles {
@@ -389,10 +389,10 @@ fn porphyrins() {
 /// 読み戻せない環があっても、ほかの環と成分の名前は変えない。
 #[test]
 fn fallback_is_local() {
-    // 3,1-benzaziodinine (I は 3 価) だけが von Baeyer 名になる
-    let odd = "C1C2=CC=CC=C2I=CN1c1ccccn1";
+    // 3,1-benzotellurazine (Te は 3 価) だけが von Baeyer 名になる
+    let odd = "C1C2=CC=CC=C2[Te]=CN1c1ccccn1";
     let n = smiles_to_iupac(odd).unwrap();
-    assert!(n.contains("pyridin-2-yl") && n.contains("iodabicyclo"), "{n}");
+    assert!(n.contains("pyridin-2-yl") && n.contains("tellura"), "{n}");
     let n = smiles_to_iupac(&format!("{odd}.CCO.c1ccc2oc3ccccc3c2c1")).unwrap();
     assert!(n.contains("pyridin-2-yl") && n.contains("ethanol") && n.contains("dibenzo[b,d]furan"), "{n}");
 }
@@ -707,4 +707,121 @@ fn multiplied_hetero_parents_and_siloxanes() {
         ("ClCCc1cc2cc[nH]c2cc1C(C)Cl", "6-(1-chloroethyl)-5-(2-chloroethyl)-1H-indole"),
         ("CC(C)CCNc1ccc(cc1)CC(C)CC", "4-(2-methylbutyl)-N-(3-methylbutyl)aniline"),
     ]);
+}
+
+/// λ 標記の環 (縮合環・スピロ環も)、環の P, S, Se の上の接尾語、λ 原子の母体、ニトロール酸。
+#[test]
+fn lambda_rings_and_parents() {
+    check(&[
+        ("O=P1(OC)Oc2ccccc2O1", "2-methoxy-2H-1,3,2lambda5-benzodioxaphosphol-2-one"),
+        ("O=P1(Cl)Oc2ccccc2O1", "2-chloro-2H-1,3,2lambda5-benzodioxaphosphol-2-one"),
+        ("CN=S1(=O)C=CC=C1", "1-(methylimino)-1H-1lambda6-thiophen-1-one"),
+        ("CN=S1(=O)CCCC1", "1-(methylimino)-1lambda6-thiolan-1-one"),
+        ("CN=S1CCCC1", "1-(methylimino)-1lambda4-thiolane"),
+        ("c1ccc2c(c1)C(=O)OI2(C)C", "1,1-dimethyl-1lambda5,2-benziodoxol-3(1H)-one"),
+        ("O=I1OC(=O)c2ccccc12", "1-oxo-1lambda5,2-benziodoxol-3(1H)-one"),
+        ("CC(=O)OI1(OC(C)=O)(OC(C)=O)OC(=O)c2ccccc12", "3-oxo-1,3-dihydro-1lambda5,2-benziodoxole-1,1,1-triyl triacetate"),
+        ("OI1OC(=O)c2ccccc12", "1-hydroxy-1lambda3,2-benziodoxol-3(1H)-one"),
+        ("FC(F)(F)I1OC(C)(C)c2ccccc12", "3,3-dimethyl-1-(trifluoromethyl)-1,3-dihydro-1lambda3,2-benziodoxole"),
+        ("N=S1(=O)NC(=O)c2ccccc12", "1-imino-1H-1lambda6,2-benzothiazole-1,3(2H)-dione"),
+        ("CP1(=O)CCc2ccccc12", "1-methyl-2,3-dihydro-1H-1lambda5-benzophosphol-1-one"),
+        ("O=P1(c2ccccc2)Oc2ccccc2-c2ccccc12", "6-phenyl-6H-6lambda5-dibenzo[c,e][1,2]oxaphosphinin-6-one"),
+        ("ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1", "hexachloro-1,3,5,2lambda5,4lambda5,6lambda5-triazatriphosphinine"),
+        ("C1CCC2(CC1)OI(C)c1ccccc12", "1-methyl-1H-1lambda3-spiro[[1,2]benziodoxole-3,1'-cyclohexane]"),
+        ("O=S1(=NC)c2ccccc2C=C1", "1-(methylimino)-1H-1lambda6-benzothiophen-1-one"),
+        ("CS1(C)CCCC1", "1,1-dimethyl-1lambda4-thiolane"),
+        ("O=P1(O)OCCCO1", "2-hydroxy-1,3,2lambda5-dioxaphosphinan-2-one"),
+        ("OP1OCCO1", "1,3,2-dioxaphospholan-2-ol"),
+        ("OB1OCc2ccccc12", "1,3-dihydro-2,1-benzoxaborol-1-ol"),
+        ("OB1OC(=O)c2ccccc12", "1-hydroxy-2,1-benzoxaborol-3(1H)-one"),
+        ("COP1(=S)OCCO1", "2-methoxy-1,3,2lambda5-dioxaphospholane-2-thione"),
+        ("O=P1(N(CCCl)CCCl)NCCCO1", "2-[bis(2-chloroethyl)amino]-1,3,2lambda5-oxazaphosphinan-2-one"),
+        ("C[Si]1(O)CCCC1", "1-methylsilolan-1-ol"),
+        ("O=P1(O)OC[C@H]2O[C@@H](n3cnc4c(N)ncnc43)[C@H](O)[C@@H]2O1", "(4aR,6R,7R,7aS)-6-(6-amino-9H-purin-9-yl)-2,7-dihydroxytetrahydro-2H,4H-2lambda5-furo[3,2-d][1,3,2]dioxaphosphinin-2-one"),
+        ("N=S1(=O)CCOCC1", "4-imino-1,4lambda6-oxathian-4-one"),
+        ("N=S1(=O)CCNCC1", "1-imino-1lambda6-thiomorpholin-1-one"),
+        ("CC1(C)COP(=O)(c2ccccc2)OC1", "5,5-dimethyl-2-phenyl-1,3,2lambda5-dioxaphosphinan-2-one"),
+        ("CN1CCN(C)P1(=O)Cl", "2-chloro-1,3-dimethyl-1,3,2lambda5-diazaphospholidin-2-one"),
+        ("c1ccccc1P1(=O)CCCC1", "1-phenyl-1lambda5-phospholan-1-one"),
+        ("COP1(OC)(OC)OC(C)=C(C)O1", "2,2,2-trimethoxy-4,5-dimethyl-2H-1,3,2lambda5-dioxaphosphole"),
+        ("O=[Se]1CCCC1", "1lambda4-selenolan-1-one"),
+        ("CC1(C)OB(O)OC1(C)C", "tetramethyl-1,3,2-dioxaborolan-2-ol"),
+        ("CI1OC2(CCCCC2)c2ccccc12", "1-methyl-1H-1lambda3-spiro[[1,2]benziodoxole-3,1'-cyclohexane]"),
+        ("O=S1(=O)CCC2(CC1)CNC2", "7lambda6-thia-2-azaspiro[3.5]nonane-7,7-dione"),
+        ("O=S1(=O)CCC2(CC1)OCCO2", "1,4-dioxa-8lambda6-thiaspiro[4.5]decane-8,8-dione"),
+        ("O=C1Nc2ccccc2C12CCS(=O)(=O)CC2", "1H-1'lambda6-spiro[indole-3,4'-thiane]-1',1',2-trione"),
+        ("C1COP2(O1)(OCCO2)c1ccccc1", "5-phenyl-1,4,6,9-tetraoxa-5lambda5-phosphaspiro[4.4]nonane"),
+        ("O=P1(O)OCC2(CO1)COP(=O)(O)OC2", "3,9-dihydroxy-2,4,8,10-tetraoxa-3lambda5,9lambda5-diphosphaspiro[5.5]undecane-3,9-dione"),
+        ("O=S1OCC2(CO1)COS(=O)OC2", "2,4,8,10-tetraoxa-3lambda4,9lambda4-dithiaspiro[5.5]undecane-3,9-dione"),
+        ("O=C1c2ccccc2S(=O)(=O)N1C1CCCCC1", "2-cyclohexyl-1H-1lambda6,2-benzothiazole-1,1,3(2H)-trione"),
+        ("O=S1(=O)NC(=O)C2(CCCCC2)c2ccccc12", "2H-1lambda6-spiro[[1,2]benzothiazine-4,1'-cyclohexane]-1,1,3-trione"),
+        ("FS(F)(F)(F)(F)c1ccc(N)cc1", "4-(pentafluoro-lambda6-sulfanyl)aniline"),
+        ("FS(F)(F)(F)(F)c1ccccc1", "pentafluoro(phenyl)-lambda6-sulfane"),
+        ("FS(F)(F)(F)(F)c1ccccn1", "2-(pentafluoro-lambda6-sulfanyl)pyridine"),
+        ("CC(=O)OI(OC(C)=O)c1ccccc1", "(acetyloxy)(phenyl)-lambda3-iodanyl acetate"),
+        ("c1ccccc1[I+]c1ccccc1.[Cl-]", "diphenyliodanium chloride"),
+        ("O=I(=O)c1ccccc1C(=O)O", "2-iodylbenzoic acid"),
+        ("O=Ic1ccccc1C", "1-iodosyl-2-methylbenzene"),
+        ("CS(C)=Nc1ccccc1", "[(dimethyl-lambda4-sulfanylidene)amino]benzene"),
+        ("CCS(=O)(=O)CC", "(ethanesulfonyl)ethane"),
+        ("FC(F)(F)I(Cl)Cl", "dichloro(trifluoromethyl)-lambda3-iodane"),
+        ("CC(C)(C)N=S=NC(C)(C)C", "di-tert-butyl-lambda4-sulfanediimine"),
+        ("CC(C)(C)N=S=O", "(tert-butylimino)-lambda4-sulfanone"),
+        ("c1ccccc1S(F)(F)F", "trifluoro(phenyl)-lambda4-sulfane"),
+        ("C[Bi](=O)(C)C", "trimethyl-lambda5-bismuthanone"),
+        ("CCC(=NO)[N+](=O)[O-]", "N-hydroxy-1-nitropropan-1-imine"),
+        ("CC(=O)N=O", "1-nitrosoethan-1-one"),
+        ("S1=CN=CC=C1", "1lambda4,3-thiazine"),
+        ("[SH2]1C=CC=C1", "1H-1lambda4-thiophene"),
+        ("S1=CN=C2C(=C1)N=CC=C2", "3lambda4-pyrido[3,2-d][1,3]thiazine"),
+        ("C12=C(OS3(O1)OC1=C(O3)C=CC=C1)C=CC=C2", "2lambda4,2'-spirobi[[1,3,2]benzodioxathiole]"),
+        ("C[P-](C)(C)C", "tetramethylphosphanuide"),
+        ("[PH-]12CCC(CC1)CC2", "1-phosphabicyclo[2.2.2]octan-1-uide"),
+        ("S(=O)(=O)=NC", "(methylimino)-lambda6-sulfanedione"),
+        ("O=P(=O)c1ccccc1", "phenyl-lambda5-phosphanedione"),
+        ("OI(O)c1ccccc1", "phenyl-lambda3-iodanediol"),
+    ]);
+}
+
+/// 3 価のリンの酸・エステル・アミド・ハロゲン化物 (P-67.1) と、P-H のあるホスフィン酸。
+#[test]
+fn trivalent_phosphorus() {
+    check(&[
+        ("OP(O)c1ccccc1", "phenylphosphonous acid"),
+        ("COP(OC)c1ccccc1", "dimethyl phenylphosphonite"),
+        ("COP(OC)OC", "trimethyl phosphite"),
+        ("CC(C)N(C(C)C)P(OCCC#N)OC", "2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite"),
+        ("c1ccc(cc1)P(O)c1ccccc1", "diphenylphosphinous acid"),
+        ("CCOP(c1ccccc1)c1ccccc1", "ethyl diphenylphosphinite"),
+        ("ClP(Cl)c1ccccc1", "phenylphosphonous dichloride"),
+        ("ClP(c1ccccc1)c1ccccc1", "diphenylphosphinous chloride"),
+        ("CN(C)P(N(C)C)N(C)C", "hexamethylphosphorous triamide"),
+        ("c1ccccc1OP(Oc1ccccc1)Oc1ccccc1", "triphenyl phosphite"),
+        ("CCO[PH](=O)OCC", "diethyl phosphonate"),
+        ("O=[PH](O)c1ccccc1", "phenylphosphinic acid"),
+        ("O=[PH](OCC)c1ccccc1", "ethyl phenylphosphinate"),
+        ("ClP(Cl)Cl", "trichlorophosphane"),
+        ("CCOP(Cl)OCC", "diethyl phosphorochloridite"),
+        ("CC(C)N(C(C)C)P(Cl)OCCC#N", "2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite"),
+        ("CC[Si](CC)(CC)S", "triethyl(sulfanyl)silane"),
+        ("C[GeH2]S", "methyl(sulfanyl)germane"),
+        ("CN(C)P(Cl)N(C)C", "N,N,N',N'-tetramethylphosphorodiamidous chloride"),
+        ("CN(C)P(Cl)Cl", "N,N-dimethylphosphoramidous dichloride"),
+        ("CC(C)N(C(C)C)P(OCCC#N)N(C(C)C)C(C)C", "2-cyanoethyl N,N,N',N'-tetra(propan-2-yl)phosphorodiamidite"),
+        ("CCSP(SCC)SCC", "S,S,S-triethyl phosphorotrithioite"),
+        ("CN(C)P(c1ccccc1)c1ccccc1", "N,N-dimethyl-P,P-diphenylphosphinous amide"),
+        ("CP(N(C)C)N(C)C", "N,N,N',N',P-pentamethylphosphonous diamide"),
+        ("OP(O)O", "trihydroxyphosphane"),
+        ("OPO", "phosphonous acid"),
+        ("CP(C)[O-].[Na+]", "sodium dimethylphosphinite"),
+        ("COP(O)OC", "hydroxydi(methoxy)phosphane"),
+        ("CC1(C)OP(Cl)OC1(C)C", "2-chloro-4,4,5,5-tetramethyl-1,3,2-dioxaphospholane"),
+        ("OP=O", "hydroxy(oxo)phosphane"),
+    ]);
+}
+
+/// von Baeyer 名の成分の λ はスピロ名の中に残す (先頭に出すと読み戻せない)。
+#[test]
+fn lambda_inside_spiro_component() {
+    check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(1S,3'R,6'R,7'S,8'E,11'S)-6-chloro-7'-methoxy-11'-methyl-13',15'-dioxo-3,4-dihydro-2H-spiro[naphthalene-1,22'-20-oxa-13lambda6-thia-1,14-diazapentacyclo[14.7.2.0^{3,5}.0^{3,6}.0^{19,24}]pentacosa-8,13,16,18,24-pentaen]-13'-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
 }

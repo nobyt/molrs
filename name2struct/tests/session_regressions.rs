@@ -2083,6 +2083,16 @@ fn polyol_esters_of_inorganic_acids_and_phosphorochloridates() {
     same("methylene dithiocyanate", "N#CSCSC#N");
     same("ethyl phosphorodichloridate", "CCOP(=O)(Cl)Cl");
     same("propane-1,3-diyl bis(dihydrogen phosphate)", "OP(=O)(O)OCCCOP(=O)(O)O");
+    same("dimethyl phenylphosphonite", "COP(OC)c1ccccc1");
+    same("ethyl diphenylphosphinite", "CCOP(c1ccccc1)c1ccccc1");
+    same("2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite", "CC(C)N(C(C)C)P(OCCC#N)OC");
+    same("2-cyanoethyl N,N,N',N'-tetra(propan-2-yl)phosphorodiamidite", "CC(C)N(C(C)C)P(OCCC#N)N(C(C)C)C(C)C");
+    same("2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite", "CC(C)N(C(C)C)P(Cl)OCCC#N");
+    same("diethyl phosphorochloridite", "CCOP(Cl)OCC");
+    same("diphenylphosphinous chloride", "ClP(c1ccccc1)c1ccccc1");
+    same("phenylphosphonous dichloride", "ClP(Cl)c1ccccc1");
+    same("hexamethylphosphorous triamide", "CN(C)P(N(C)C)N(C)C");
+    same("N,N-dimethyl-P,P-diphenylphosphinous amide", "CN(C)P(c1ccccc1)c1ccccc1");
     same("ethyl methylphosphonochloridate", "CCOP(C)(=O)Cl");
 }
 
