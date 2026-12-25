@@ -63,7 +63,7 @@ pub fn wrap(t: &str) -> String {
                 // 擬不斉の `(1r,4r)` も
                 let count = !desc || c == b'(' && inner.split(',').all(|w| w.ends_with(['r', 's']) && w[..w.len() - 1].bytes().all(|c| c.is_ascii_digit()));
                 // 環集合とスピロの角括弧も名前の一部 (`([1,1'-biphenyl]-4-yl)methanamine`)
-                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '\'' | 'a'..='c')).starts_with("-bi"));
+                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | ':' | '\'' | 'a'..='c')).strip_prefix('-').is_some_and(|x| ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| x.starts_with(w)) && !x.starts_with("tert-")));
                 let count = count && !ring;
                 stack.push(count);
                 if count {
@@ -135,7 +135,7 @@ pub fn multiplied_other(t: &str) -> bool {
     let word = t.trim_start_matches(|c: char| !c.is_ascii_lowercase());
     const A: &[&str] = &["ox", "az", "thiad", "thiaz", "thiol", "thiir", "thiet", "thian", "thiep", "dith", "diox", "diaz", "tri", "tetr", "pent", "sel", "tell", "phosph", "ars", "stib", "sil", "germ", "stann", "bor", "benz", "di"];
     // 縮合の記述子 (`thieno[2,3-b]`)
-    let fused = t.split('[').skip(1).any(|x| x.split(']').next().is_some_and(|d| d.contains(|c: char| c.is_ascii_lowercase())));
+    let fused = t.split('[').skip(1).any(|x| x.split(']').next().is_some_and(|d| d.contains(|c: char| c.is_ascii_lowercase()) && !["-bi", "-ter", "-quater"].iter().any(|w| d.contains(w))));
     fused || A.iter().any(|p| word.starts_with(p)) && !word.starts_with("selenophen") && !word.starts_with("tellurophen")
 }
 

@@ -565,6 +565,16 @@ pub fn cations(m: &Mol) -> Vec<Group> {
             g.tags = vec![(n, "N")];
             out.push(g);
         }
+        // ニトロン `N-methylethanimine N-oxide`
+        if let Some(&(c, _)) = rest.iter().find(|x| x.1 == 2 && m.is_c(x.0)) {
+            let plain = |a: usize, from: usize| m.others(a, from).iter().all(|x| x.0 == o || m.is_c(x.0) && x.1 == 1);
+            if m.atoms[c].q == 0 && plain(c, n) && plain(n, c) && m.others(n, c).iter().all(|x| x.0 == o || !m.is_acyl_c(x.0)) {
+                let mut g = group(Suffix { rank: CATION - 1, on: "imine", tail: "N-oxide", ..Suffix::default() }, None, vec![c], vec![n, o]);
+                g.tags = vec![(n, "N")];
+                g.ez = m.ez.get(&crate::mol::key(c, n)).copied();
+                out.push(g);
+            }
+        }
     }
     out
 }
