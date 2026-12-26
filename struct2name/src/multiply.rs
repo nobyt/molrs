@@ -96,6 +96,42 @@ fn unwrap_first(t: &str) -> String {
     t.into()
 }
 
+/// 単位の環のロカントがもつプライムの数。2 つ目以降の単位には、これに 1 を足した数ずつプライムを増やす
+/// (P-15.3.2.2.1 の `N',N'''-methylenediacetohydrazide` と同じ): `4',4'''-oxydi([1,1'-biphenyl]-4-amine)`。
+/// 括弧の中 (置換基) と縮合の記述子は数えない。
+fn primes(rest: &str) -> usize {
+    let b = rest.as_bytes();
+    let (mut depth, mut best, mut i) = (0i32, 0, 0);
+    // 開いた角括弧のうち、環集合・スピロのもの
+    let mut open: Vec<bool> = Vec::new();
+    while i < b.len() {
+        match b[i] {
+            b'[' => {
+                let body = rest[i + 1..].split(']').next().unwrap_or_default();
+                let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit() && ["-bi", "-ter", "-quater"].iter().any(|w| body.contains(w));
+                open.push(own);
+                depth += i32::from(!own);
+            }
+            b'(' | b'{' => {
+                open.push(false);
+                depth += 1;
+            }
+            b']' | b')' | b'}' => depth -= i32::from(!open.pop().unwrap_or(true)),
+            b'\'' if depth == 0 => {
+                let n = rest[i..].bytes().take_while(|&c| c == b'\'').count();
+                let num = rest[..i].trim_end_matches(|c: char| c.is_ascii_lowercase()).trim_end_matches(|c: char| c.is_ascii_digit());
+                if num.len() < i && !num.ends_with(|c: char| c.is_ascii_alphabetic()) && rest[num.len()..].starts_with(|c: char| c.is_ascii_digit()) {
+                    best = best.max(n);
+                }
+                i += n - 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    best
+}
+
 /// 単位の名前に倍数詞を付ける: `dibenzoic acid`, `di(cyclohexane-1-carboxylic acid)`, `bis(4-bromobenzene)`。
 fn multiplied(k: usize, t: &str, bare: bool) -> String {
     if !bare {
@@ -227,12 +263,13 @@ impl Namer<'_> {
         let one = &set[0].1;
         // `N'` のある単位では 2 つずつ進める (`methylenediacetohydrazide` の N' は 1 と 3 個のプライム)
         let twice = one.loc.contains('\'') || ["hydrazid", "imidamid", "urea"].iter().any(|w| one.rest.contains(w));
-        let step = if one.rest.ends_with("guanidine") { 3 } else if twice && one.loc.starts_with('N') { 2 } else { 1 };
+        let ring = primes(&one.rest);
+        let step = if one.rest.ends_with("guanidine") { 3 } else if twice && one.loc.starts_with('N') { 2 } else if one.loc.starts_with('N') && one.loc.len() > 1 && one.rest.rsplit(']').next().is_some_and(|t| t.contains('\'')) { ring + 1 } else { 1 };
         let prime = |l: &str, i: usize| match Loc::parse(l) {
-            Some(x) => x.primed(i as u8).to_string(),
+            Some(x) => x.primed((i * (ring + 1)) as u8).to_string(),
             None => format!("{l}{}", "'".repeat(i * step)),
         };
-        let mut stereo: Vec<(Loc, char)> = set.iter().enumerate().flat_map(|(i, x)| x.1.stereo.iter().map(move |(l, c)| (l.primed(i as u8), *c))).collect();
+        let mut stereo: Vec<(Loc, char)> = set.iter().enumerate().flat_map(|(i, x)| x.1.stereo.iter().map(move |(l, c)| (l.primed((i * (ring + 1)) as u8), *c))).collect();
         stereo.sort();
         let mut out = String::new();
         if !one.word.is_empty() {

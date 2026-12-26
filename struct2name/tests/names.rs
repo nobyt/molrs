@@ -1109,3 +1109,13 @@ fn polyaphenes_and_rows() {
         ("C1=C2C(=CC3=NC4=CC=CC=C4C=C13)C=NC1=CC=CC=C21", "quinolino[4,3-b]acridine"),
     ]);
 }
+
+/// 環集合の単位では、2 つ目の単位のプライムは 2 つずつ増える (P-15.3.2)。
+#[test]
+fn primes_of_multiplied_assemblies() {
+    check(&[
+        ("OC(=O)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)C(=O)O", "4',4'''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O", "2,2''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("Nc1ccc(cc1)-c1ccc(cc1)NCNc1ccc(cc1)-c1ccc(N)cc1", "N4,N4''-methylenedi([1,1'-biphenyl]-4,4'-diamine)"),
+    ]);
+}

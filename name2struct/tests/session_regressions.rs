@@ -2401,3 +2401,13 @@ fn tetraphene_is_a_component_but_tetraphenyl_is_not() {
     same("tetraphenylmethane", "c1ccc(cc1)C(c1ccccc1)(c1ccccc1)c1ccccc1");
     same("tetraphenylphosphonium", "c1ccc(cc1)[P+](c1ccccc1)(c1ccccc1)c1ccccc1");
 }
+
+#[test]
+fn primes_of_multiplied_ring_assemblies() {
+    let sym = "OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O";
+    same("2,2''-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    same("2,2'-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    let para = "CN(C)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)N(C)C";
+    same("4',4'''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+    same("4',4''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+}
