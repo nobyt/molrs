@@ -2211,3 +2211,13 @@ fn cas_listed_ring_prefixes_and_phenol_dialkylcarbamates() {
     same("Phenol, o-tert-butyl-, diethylcarbamate", "CCN(CC)C(=O)Oc1ccccc1C(C)(C)C");
     same("Phenol, 2-methyl-, diacetate", "Cc1ccccc1O.CC(=O)O.CC(=O)O");
 }
+
+#[test]
+fn chemdiv_hw_olines_and_unlocanted_pyrrolyl() {
+    same("2-(3-phenyl-4-pyrrolyl-5-thioxo(1,2,4-triazolinyl))acetamide", "NC(=O)CN1N=C(c2ccccc2)N(n2cccc2)C1=S");
+    same("5-Acetyl-3-(4-chlorophenyl)-2-imino-1,3,4-thiadiazoline", "CC(=O)C1=NN(c2ccc(Cl)cc2)C(=N)S1");
+    same("5-(4-Methylphenyl)-2-[4-(trifluoromethyl)phenyl]-1,3,4-thiadiazoline", "Cc1ccc(C2=NNC(c3ccc(C(F)(F)F)cc3)S2)cc1");
+    same("4-pyrrolylbenzoic acid", "OC(=O)c1ccc(-n2cccc2)cc1");
+    same("2-(2,5-dimethylpyrrolyl)pyridine", "Cc1ccc(C)n1-c1ccccn1");
+    same("3-(3-Fluorobenzyl)-pyrrolylmethyl alcohol", "OCc1[nH]ccc1Cc1cccc(F)c1");
+}

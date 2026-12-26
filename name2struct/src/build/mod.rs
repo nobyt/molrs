@@ -4831,7 +4831,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         let hetero = (0..f.atoms.len()).filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].elem != "C").count();
         // 母体の前のロカント (`1-pyrrolylmethanol`, `(1-azolyl)`) は yl の位置
         // (`1-azolyl` の 1 は HW のヘテロ原子の位置。yl は書かれていない)
-        if hetero == 1 && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
+        // ただし単環の `pyrrolyl` (`2,5-dimethylpyrrolyl`, `4-pyrrolyl-5-thioxo...`) は PubChem の参照の大半 (112:5) が N1
+        // (`3-benzylpyrrolyl`, `2-benzoylpyrrolyl`, HW の `azolyl` は炭素のまま。2,5 の両方が置換されていれば N1)
+        let pre_labels: Vec<&str> = pre_atoms.iter().map(|&a| f.atoms[a].label.as_str()).collect();
+        let mono_pyrrole = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "pyrrole")
+            && (pre_labels.is_empty() || pre_labels.contains(&"2") && pre_labels.contains(&"5"));
+        if hetero == 1 && !mono_pyrrole && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
             for sx in suffixes.iter_mut() {
                 if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
                     continue;
