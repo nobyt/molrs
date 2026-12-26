@@ -1188,6 +1188,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phytane", "2,6,10,14-tetramethylhexadecane", false, true, ""),
         // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
         ("glycolyl", "glycoloyl", false, false, ""),
+        // `O-Isobutyl-N-methylthionocarbamate` (C=S の O-エステル)
+        ("thionocarbamate", "carbamothioate", false, false, ""),
         // `5-(4-biphenoxymethyl)` (CAS) = biphenyl-4-yloxy
         ("biphenoxy", "biphenylyloxy", false, false, ""),
         ("lactyl", "lactoyl", false, true, ""),
@@ -1932,4 +1934,48 @@ pub(super) fn sym_triazolo(n: Normalized) -> Normalized {
         }
     }
     replace_hits(n, &t, hits)
+}
+
+/// `S-Allyl-N,N-diethyldithiocarbamate`, `S-(4-Chlorobenzyl)-N,N-dimethylthiocarbamate`: エステルの基と
+/// 酸の N- の間のハイフン → 空白 (`S-allyl N,N-diethyldithiocarbamate`)
+pub(super) fn glued_s_ester_carbamate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    if !(b.len() > 4 && matches!(b[0], b'S' | b'O') && b[1] == b'-') || lo.contains(' ') {
+        return n;
+    }
+    if !["carbamate", "carbamothioate", "carbamodithioate"].iter().any(|w| lo.ends_with(w)) {
+        return n;
+    }
+    if lo.contains("glucopyranos") {
+        return n;
+    }
+    let mut depth = 0i32;
+    for i in 2..b.len() - 2 {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && b[i + 1] == b'N' && matches!(b[i + 2], b',' | b'-') && (matches!(b[i - 1], b')' | b']') || b[i - 1].is_ascii_lowercase() && lo[..i].ends_with("yl")) => {
+                return replace_hits(n, &t, vec![(i, i + 1, " ".to_string())]);
+            }
+            _ => {}
+        }
+    }
+    n
+}
+
+/// `O-isobutyl N-methylthiocarbamate`: O-エステルの thiocarbamate は C=S (`N-(methylthio)` と読まない)
+pub(super) fn o_ester_thiocarbamate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !t.starts_with("O-") || !lo.ends_with("thiocarbamate") || lo.ends_with("dithiocarbamate") {
+        return n;
+    }
+    let e = t.len() - "thiocarbamate".len();
+    // (`N-methyl`, `benzoyl(phenyl)` の後、または単独の語)
+    if !(lo[..e].ends_with("yl") || lo[..e].ends_with([')', ']', '}', ' '])) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(e, t.len(), "carbamothioate".to_string())])
 }

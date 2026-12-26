@@ -2676,3 +2676,11 @@ fn cas_s_triazole_2_thiol_and_biphenoxy() {
 fn cyclopenta_peri_locants_in_parentheses() {
     same("4H-Cyclopenta(4,5)thieno(2,3-d)pyrimidin-4-one, 1,5,6,7-tetrahydro-2-phenyl-", "O=C1NC(=NC2=C1C1=C(S2)CCC1)c1ccccc1");
 }
+
+#[test]
+fn glued_s_esters_and_o_ester_thiocarbamates() {
+    same("S-Allyl-N,N-diethyldithiocarbamate", "CCN(CC)C(=S)SCC=C");
+    same("O-Isobutyl-N-methylthionocarbamate", "CC(C)COC(=S)NC");
+    same("O-ethyl [(3-chloro-1-benzothien-2-yl)carbonyl]thiocarbamate", "CCOC(=S)NC(=O)C1=C(C2=CC=CC=C2S1)Cl");
+    same("O-(2-Phenoxyethyl) 2-furoyl(phenyl)thiocarbamate", "C1=CC=C(C=C1)N(C(=O)C2=CC=CO2)C(=S)OCCOC3=CC=CC=C3");
+}
