@@ -2392,3 +2392,26 @@ fn bare_alditols_vendor_bis_and_azolinediones() {
     same("N-[3-(5,7-dimethyl-1,3-benzoxazol-2-yl)phenyl]-3,5-bisnitrobenzamide", "Cc1cc(C)c2oc(-c3cccc(NC(=O)c4cc([N+](=O)[O-])cc([N+](=O)[O-])c4)c3)nc2c1");
     same("3-Chloro-1-(2-methylphenyl)-4-(3-methylphenoxy)azoline-2,5-dione", "Cc1cccc(OC2=C(Cl)C(=O)N(c3ccccc3C)C2=O)c1");
 }
+
+#[test]
+fn steroid_hydroxy_beta_with_alkyl_alpha_at_same_locant() {
+    // 17beta-hydroxy と 17alpha-methyl: 立体は OH の側の記述子で決める
+    same("17beta-hydroxy-17alpha-methylandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@]2(C)O");
+    same("17beta-hydroxy-17alpha-ethynylandrost-4-en-3-one", "C#C[C@]1(O)CC[C@H]2[C@@H]3CCC4=CC(=O)CC[C@]4(C)[C@H]3CC[C@@]21C");
+}
+
+#[test]
+fn substituted_trehalose_inline_lipid_descriptors_and_alpha_trifluorotoluidines() {
+    same("2-O-palmitoyl-3-O-((2E,4S,6S)-2,4,6-trimethyltetracos-2-enoyl)-2'-O-sulfo-alpha,alpha-trehalose", "CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\\C)/C(=O)O[C@H]1[C@@H]([C@H](O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCC)O[C@@H]2[C@@H]([C@H]([C@@H]([C@H](O2)CO)O)O)OS(=O)(=O)O)CO)O");
+    same("2S,4S,6S-trimethyl-3S-hydroxy-tetracosanoic acid", "CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)[C@H](O)[C@H](C)C(=O)O");
+    same("4-Nitro-alpha,alpha,alpha-trifluoro-o-toluidine", "Nc1ccc([N+](=O)[O-])cc1C(F)(F)F");
+    same("Isonicotinamidine, N-(alpha,alpha,alpha-trifluoro-m-tolyl)-", "C1=CC(=CC(=C1)N=C(C2=CC=NC=C2)N)C(F)(F)F");
+}
+
+#[test]
+fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
+    same("1,2,3,6-Tetrahydrophthalimide", "C1C=CCC2C1C(=O)NC2=O");
+    same("N-phenyl-3,4,5,6-tetrahydrophthalimide", "O=C1N(c2ccccc2)C(=O)C2=C1CCCC2");
+    same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
+    same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
+}

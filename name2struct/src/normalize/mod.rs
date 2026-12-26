@@ -212,6 +212,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
     n = bare_alditol(n);
+    n = hydrophthalimide_locants(n);
+    n = substituted_trehalose(n);
+    n = alpha_trihalo_toluene(n);
     n = vendor_bis_azoline(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
@@ -266,6 +269,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
     n = lipid_ez_acyl(n);
+    n = inline_locant_descriptors(n);
     n = hyphen_glycerol(n);
     n = sulfonyl_imide_anion(n);
     n = mono_after_locant(n);
@@ -344,6 +348,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = misc_spellings(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    n = alpha_trihalo_toluene(n);
     n = ol_locant_ester(n);
     n = alcohol_ester_word(n);
     n = bare_fusion_hetero_locants(n);

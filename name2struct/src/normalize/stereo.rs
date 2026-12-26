@@ -181,6 +181,8 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
     let b = t.as_bytes();
 
     let mut found: Vec<String> = vec![];
+    // 記述子の指す基が炭素の基か (`17alpha-methyl`, `17alpha-ethynyl`)
+    let mut carbon: Vec<bool> = vec![];
     let mut cuts: Vec<(usize, usize)> = vec![];
     let mut i = 0;
     while i < b.len() {
@@ -205,6 +207,8 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
             continue;
         }
         found.push(t[i..e].to_string());
+        let grp = t[e..].find('-').map(|h| t[e + h + 1..].to_ascii_lowercase()).unwrap_or_default();
+        carbon.push(["methyl", "ethyl", "ethynyl", "ethenyl", "vinyl", "propyl", "propenyl", "propynyl", "prop-", "allyl", "butyl", "phenyl", "cyano", "trifluoromethyl", "chloroethynyl"].iter().any(|g| grp.starts_with(g)));
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
         let next = t[e + 1..].to_ascii_lowercase();
         let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
@@ -217,7 +221,24 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
     // `17alpha-vinylestradiol` (= 17alpha-vinyl ... 17beta-diol): 同じ位置の記述子は後の (接尾語の) ものを残す。
     // 環の面の規則が OH を指す基に選び、もう 1 つの基は反対の面になる
     let loc = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
-    let found: Vec<String> = found.iter().enumerate().filter(|(i, x)| !found[i + 1..].iter().any(|y| loc(y) == loc(x))).map(|(_, x)| x.clone()).collect();
+    // ただし前の記述子がヘテロ原子の基 (`17beta-hydroxy-17alpha-methyl`) で後ろが炭素の基なら前を残す
+    let keep = |i: usize| {
+        let x = &found[i];
+        let same: Vec<usize> = (0..found.len()).filter(|&j| j != i && loc(&found[j]) == loc(x)).collect();
+        if same.is_empty() {
+            return true;
+        }
+        let het_i = !carbon[i];
+        let any_het_other = same.iter().any(|&j| !carbon[j]);
+        if het_i && !any_het_other {
+            return true;
+        }
+        if !het_i && same.iter().any(|&j| !carbon[j]) {
+            return false;
+        }
+        !same.iter().any(|&j| j > i)
+    };
+    let found: Vec<String> = (0..found.len()).filter(|&i| keep(i)).map(|i| found[i].clone()).collect();
     let block = format!("({})-", found.join(","));
     let mut pieces = vec![Piece::Lit(&block, 0)];
     let mut last = 0;
