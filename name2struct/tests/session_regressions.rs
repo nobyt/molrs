@@ -2295,3 +2295,8 @@ fn dipeptide_codes_and_single_capped_residues() {
     same("H-Thr-OH", "C[C@@H](O)[C@H](N)C(=O)O");
     same("Boc-Trp", "CC(C)(C)OC(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O");
 }
+
+#[test]
+fn implied_hydrogens_per_ring_system_for_many_rings() {
+    same("H-His-His-His-His-OH", "N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)O");
+}
