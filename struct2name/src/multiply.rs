@@ -189,7 +189,9 @@ impl Namer<'_> {
             for &a in core {
                 for &(b, o) in &m.adj[a] {
                     let ester = alkyl.contains(&b);
-                    if o != 1 || core.contains(&b) || ester && m.el(a) != "O" || m.ring_bond.contains(&key(a, b)) || units.iter().any(|u| (u.a, u.b) == (a, b)) {
+                    // `4,4'-hydrazinediylidenedi(cyclohexane-1-carboxylic acid)`
+                    let ylidene = o == 2 && m.is_c(a) && m.el(b) == "N" && !m.in_ring(b) && !ester && m.adj[b].len() == 2 && !m.ez.contains_key(&key(a, b));
+                    if o != 1 && !ylidene || core.contains(&b) || ester && m.el(a) != "O" || m.ring_bond.contains(&key(a, b)) || units.iter().any(|u| (u.a, u.b) == (a, b)) {
                         continue;
                     }
                     let mut far: BTreeSet<usize> = m.branch(b, a).into_iter().collect();
@@ -209,7 +211,7 @@ impl Namer<'_> {
         let sort = |u: &Unit| {
             let mut v: Vec<&str> = u.atoms.iter().map(|&x| m.el(x)).collect();
             v.sort();
-            (v, m.el(u.a), u.ester)
+            (v, m.el(u.a), u.ester, m.order(u.a, u.b))
         };
         let kinds: Vec<_> = units.iter().map(sort).collect();
         let mut done: Vec<bool> = vec![false; units.len()];
@@ -254,7 +256,7 @@ impl Namer<'_> {
 
     /// つなぐ基を仮の基に替えた単位の名前。
     fn unit(&self, u: &Unit) -> Option<Named> {
-        let m = self.m.part(&u.atoms, u.a);
+        let m = self.m.part(&u.atoms, u.a, self.m.order(u.a, u.b));
         let t = Namer::new(&m, Options { single: true, ..self.opt }).component().ok()?;
         split(&t).filter(|n| n.ester == u.ester)
     }
@@ -317,7 +319,7 @@ impl Namer<'_> {
                 let k = ends.len();
                 let centre = if c.sub { wrap(&c.text) } else { c.text };
                 let body = if let [(s, sub)] = &segs[..] {
-                    let numbered = s.starts_with(|c: char| c.is_ascii_digit()) || s.contains("ane-");
+                    let numbered = s.starts_with(|c: char| c.is_ascii_digit()) || s.contains("ane-") || s.contains("an-1-yl-");
                     if s == "nitrilo" {
                         format!("{}{s}", di(k))
                     } else if numbered && !sub { format!("{}{}", di(k), wrap(s)) } else { format!("{}{}", bis(k), wrap(s)) }
@@ -411,7 +413,15 @@ impl Namer<'_> {
             return Ok((t, m.systems[s].clone(), (n, e)));
         }
         let n = self.toward(b, goal, None).filter(|&n| n != from).ok_or_else(far)?;
-        if m.order(b, n) != 1 {
+        if let Some(t) = self.half_double(b, from, n)? {
+            let mut atoms = vec![b];
+            m.others(b, from).iter().filter(|x| x.0 != n).for_each(|x| {
+                atoms.push(x.0);
+                atoms.extend(m.branch(x.0, b));
+            });
+            return Ok((t, atoms, (n, b)));
+        }
+        if m.order(b, n) != 1 || m.order(from, b) != 1 {
             return no();
         }
         if m.is_c(b) && !m.is_acyl_c(b) {
@@ -435,6 +445,34 @@ impl Namer<'_> {
             return no();
         }
         Ok((self.atom_group(b, &[from, n])?, vec![b], (n, b)))
+    }
+
+    /// 片側が二重結合の -N= と -CH= (P-15.3.1.2.2.2): `azanylylidene`, `methanylylidene`, `ethan-1-yl-1-ylidene`,
+    /// `phenylmethanylylidene`。立体の決まった二重結合は書かない。
+    fn half_double(&self, b: usize, from: usize, n: usize) -> R<Option<(String, bool)>> {
+        let m = self.m;
+        let (i, o) = (m.order(from, b), m.order(b, n));
+        if !matches!((i, o), (1, 2) | (2, 1)) || m.in_ring(b) || m.atoms[b].q != 0 || m.atoms[b].iso.is_some() {
+            return Ok(None);
+        }
+        let other = if o == 2 { n } else { from };
+        if m.ez.contains_key(&key(b, other)) || m.el(b) == m.el(other) && m.is_c(b) || !matches!(m.el(other), "C" | "N") {
+            return no();
+        }
+        let side: Vec<(usize, u8)> = m.others(b, from).into_iter().filter(|x| x.0 != n).collect();
+        match (m.el(b), &side[..]) {
+            ("N", []) => Ok(Some(("azanylylidene".into(), false))),
+            ("C", []) => Ok(Some(("methanylylidene".into(), false))),
+            ("C", &[(x, 1)]) => {
+                let s = self.sub(x, b, 1, None)?;
+                Ok(Some(match s.text.as_str() {
+                    "methyl" => ("ethan-1-yl-1-ylidene".into(), false),
+                    "ethyl" => ("propan-1-yl-1-ylidene".into(), false),
+                    _ => (format!("{}methanylylidene", Prefixes::new(vec![(At::None, s)]).text(false)), true),
+                }))
+            }
+            _ => no(),
+        }
     }
 
     /// つなぐ基の鎖に入れる炭素。
@@ -491,6 +529,12 @@ impl Namer<'_> {
         }
         let lone = |a: usize| m.adj[a].len() == 2 && m.atoms[a].iso.is_none();
         let o = m.order(x, y);
+        if (m.order(p, x), m.order(q, y), o, m.el(x)) == (2, 2, 1, "N") && lone(x) && lone(y) {
+            return show(("hydrazinediylidene".into(), false));
+        }
+        if m.order(p, x) != 1 || m.order(q, y) != 1 {
+            return Ok(None);
+        }
         let t = match m.el(x) {
             "O" if o == 1 => "peroxy".to_string(),
             "N" if o == 2 && lone(x) && lone(y) => match m.ez.get(&key(x, y)) {
@@ -591,6 +635,9 @@ impl Namer<'_> {
                 _ => return no(),
             }))
         };
+        if out.iter().any(|&b| m.order(a, b) != 1) {
+            return no();
+        }
         let std = m.lambda(a).is_none();
         let word: String = match (m.el(a), oxo) {
             ("C", 1) if rest.len() == 1 => "carbonyl".into(),

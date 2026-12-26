@@ -57,6 +57,15 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["tetrathio"], "SSSS", &[(0, 1), (3, 1)]),
     gn(&["azoxy"], "N=[N+][O-]", &[(0, 1), (1, 1)]),
     gn(&["cyanogen"], "C#N", &[(0, 1)]),
+    // 連結基の -N= と -CH= (P-15.3.1.2.2.2): `2,2'-[ethane-1,2-diylbis(azanylylidenemethanylylidene)]diphenol`。
+    // 中心にどちらの結合で付くかは中心の結合の次数で決まる
+    gn(&["azanylylidene"], "N", &[(0, 1), (0, 2)]),
+    gn(&["methanylylidene"], "C", &[(0, 1), (0, 2)]),
+    gn(&["ethan-1-yl-1-ylidene"], "CC", &[(0, 1), (0, 2)]),
+    gn(&["propan-1-yl-1-ylidene"], "CCC", &[(0, 1), (0, 2)]),
+    gn(&["azanylylidenemethanylylidene", "nitrilomethanylylidene", "nitrilomethylidyne", "azanylylidenemethylidyne"], "N=C", &[(0, 1), (1, 1)]),
+    gn(&["azanylylideneethan-1-yl-1-ylidene", "nitriloethan-1-yl-1-ylidene", "nitriloethylidyne"], "N=CC", &[(0, 1), (1, 1)]),
+    gn(&["azanylylidenepropan-1-yl-1-ylidene", "nitrilopropylidyne"], "N=CCC", &[(0, 1), (1, 1)]),
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
     g(&["allophanoyl", "allophanyl"], "C(=O)NC(=O)N", Some("- - 2 3 - 4"), ALL, Plain),

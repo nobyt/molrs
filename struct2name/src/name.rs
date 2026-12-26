@@ -209,6 +209,8 @@ impl<'a> Namer<'a> {
         let mut centres: Vec<(u32, usize)> = Vec::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
+                // 窒素のヘテロ環はヒドラジン・ジアゼン・ヒドロキシルアミンより上位 (P-41): `2-hydrazinylpyridine`
+                let r = if n_ring && !self.opt.full && (rank::NITROGEN - 5..rank::NITROGEN + 3).contains(&r) { rank::NONE + 1 } else { r };
                 kinds.push((r, Cand::Text(f)));
                 // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
                 // 二リン酸は 1 つの母体なので、中心の 1 つだけを数える

@@ -322,6 +322,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = halide_acid_salt(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
+    n = ester_anion_mult(n);
     n = p_acid_pair(n);
     n = amic_n_sub_hyphen(n);
     n = acyl_choline(n);
@@ -2891,6 +2892,58 @@ fn alkyl_phenyl_silyl(n: Normalized) -> Normalized {
         i = h;
     }
     replace_hits(n, &t, hits)
+}
+
+/// `magnesium bis(octyl sulfate)`, `zinc(2+) bis(O,O-diethyl phosphorodithioate)`: 括弧の中が 2 語のエステルの陰イオンは
+/// 成分を並べて書いたのと同じ。2 価の基のエステル `propane-1,3-diyl bis(diphenyl phosphate)` は前の語が金属でないので触らない
+fn ester_anion_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for (m, k) in [(" bis", 2usize), (" tris", 3), (" tetrakis", 4)] {
+        for (p, _) in lo.match_indices(m) {
+            let open = p + m.len();
+            let b = t.as_bytes();
+            if !matches!(b.get(open), Some(b'(' | b'[' | b'{')) || lo[..p].contains(';') {
+                continue;
+            }
+            let mut depth = 0;
+            let Some(close) = (open..b.len()).find(|&i| {
+                depth += i32::from(matches!(b[i], b'(' | b'[' | b'{')) - i32::from(matches!(b[i], b')' | b']' | b'}'));
+                depth == 0
+            }) else {
+                continue;
+            };
+            if !matches!(b.get(close + 1), None | Some(b' ')) {
+                continue;
+            }
+            let cation = |w: &str| {
+                let e = w.split_once('(').filter(|x| x.1.ends_with("+)") || x.1.chars().all(|c| "iv)".contains(c))).map_or(w, |x| x.0);
+                crate::lexicon::rings::is_bare_metal(e) || matches!(e, "magnesium" | "lithium" | "bismuth") || e != w && e.ends_with("ium")
+            };
+            if !lo[..p].split(' ').all(cation) {
+                continue;
+            }
+            // 中の最後の空白の前がエステルの基
+            let inner = &t[open + 1..close];
+            let Some(sp) = inner.rfind(' ') else { continue };
+            let ester = inner[..sp].ends_with("yl") || inner[..sp].ends_with(')') || inner[..sp].ends_with("yl hydrogen");
+            // カルボン酸のエステル (`isooctyl thioglycolate`) は陰イオンではない
+            let last = lo[open + 1 + sp + 1..close].to_string();
+            let acid = ["phosph", "sulfate", "sulfite", "sulfuro", "carbono", "carbonate", "xanthate", "arson", "borate", "boronate"].iter().any(|w| last.contains(w));
+            if !ester || !acid || !(inner.ends_with("ate") || inner.ends_with("ite")) {
+                continue;
+            }
+            let many = vec![inner; k].join("; ");
+            let mut lit = format!("; {many}");
+            let mut end = close + 1;
+            if b.get(end) == Some(&b' ') {
+                lit.push_str("; ");
+                end += 1;
+            }
+            return replace_hits(n, &t, vec![(p, end, lit)]);
+        }
+    }
+    n
 }
 
 fn replace_hits(n: Normalized, t: &str, hits: Vec<(usize, usize, String)>) -> Normalized {

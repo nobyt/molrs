@@ -160,3 +160,19 @@ fn sulfonimidic_acids_and_p_amides() {
     // 入れ子の範囲の順が前後する名前で落ちない
     let _ = name2struct::parse("Vasopressin, 2-(O-methyl-L-tyrosine)-8-L-lysine");
 }
+
+/// 2 語の陰イオンの倍数、窒素の鎖、-N=CH- を含むつなぐ基。
+#[test]
+fn salts_polyazanes_and_ylylidene_linkers() {
+    same("magnesium bis(octyl sulfate)", "[Mg+2].CCCCCCCCOS(=O)(=O)[O-].CCCCCCCCOS(=O)(=O)[O-]");
+    same("zinc(2+) bis(O,O-diethyl phosphorodithioate) hydrate", "[Zn+2].CCOP(=S)([S-])OCC.CCOP(=S)([S-])OCC.O");
+    same("calcium bis[bis(2-ethylhexyl) phosphate]", "[Ca+2].CCCCC(CC)COP(=O)([O-])OCC(CC)CCCC.CCCCC(CC)COP(=O)([O-])OCC(CC)CCCC");
+    same("propane-1,3-diyl bis(hydrogen sulfate)", "OS(=O)(=O)OCCCOS(=O)(=O)O");
+    same("1,2-dimethyltetraazane", "CNN(C)NN");
+    same("1,4-diphenyltetraaza-1,3-diene", "c1ccccc1N=NN=Nc1ccccc1");
+    same("1,4,4-trimethyltetraaz-2-ene-1-carbaldehyde", "CN(C)N=NN(C)C=O");
+    same("2,2'-[ethane-1,2-diylbis(nitrilomethylidyne)]diphenol", "Oc1ccccc1C=NCCN=Cc1ccccc1O");
+    same("2,2'-{propane-1,3-diylbis[azanylylidene(phenylmethanylylidene)]}diphenol", "Oc1ccccc1C(c1ccccc1)=NCCCN=C(c1ccccc1)c1ccccc1O");
+    same("3,3'-[ethane-1,2-diylbis(azanylylidene)]dipropanoic acid", "OC(=O)CC=NCCN=CCC(=O)O");
+    same("2,2'-[hydrazinediylidenebis(methanylylidene)]dipyridine", "c1ccnc(c1)C=NN=Cc1ccccn1");
+}
