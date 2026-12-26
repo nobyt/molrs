@@ -56,6 +56,8 @@ cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 
 
 - `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
   `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
+- RDKit の拡張のうち、範囲 `D{2-3}` `x{2-}` `+{-1}`、`d<n>`、`k<n>`、`z<n>`、`Z<n>`、`^<n>` を読む。
+  配位結合 `->` は読めない。
 - `[C@](F)(Cl)Br` のように H も 4 つ目の隣も書かない中心では、残りの隣を RDKit と同じ場所に
   数える。そのため `[C@H](F)(Cl)Br` とは逆の向きになる。H の付いた中心には `[C@H]` と書く。
 - 明示 H も原子として照合する。`D<n>` は H への結合を数えない (RDKit の `d<n>`)。

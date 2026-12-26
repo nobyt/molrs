@@ -6,9 +6,11 @@
 //!   `#n` (原子番号)、`X<n>` (総結合数)、`D<n>` (`h` の H を除く結合数)、`v<n>` (原子価)、
 //!   `H<n>` (総 H 数)、`h<n>` (同位体を除く H 数)、`x<n>` (環結合数)、`@` / `@@`、
 //!   `r<n>` / `r` (n 員環に属する / 環内)、`R<n>` (所属環数)、`^<n>` (混成)、
+//!   RDKit の拡張 `d<n>` (`D<n>` と同じ)、`k<n>` (どれかの環が n 員環)、`z<n>` / `Z<n>`
+//!   (ヘテロ原子の隣の数 / そのうち芳香族でないもの)、個数の範囲 `D{2-3}` `x{2-}` `+{-1}`、
 //!   電荷 `+`/`-`/`+n`、再帰 SMARTS `$(...)` (入れ子可)、原子マップ `:n`
 //! - 論理: `!` (否定) > `&`・隣接 (AND) > `,` (OR) > `;` (AND)
-//! - 結合: `-` `=` `#` `:` `~` `@` と同じ論理演算子。無指定は「単結合または芳香族」
+//! - 結合: `-` `=` `#` `$` `:` `~` `@` と同じ論理演算子。無指定は「単結合または芳香族」
 //! - 分岐 `()`、環閉じ数字 (`%nn` を含む)、成分の区切り `.`
 //!
 //! - 成分のグループ化 `(A.B).(C)`: 同じ括弧の中は同じ成分、別の括弧は別の成分に一致
@@ -45,14 +47,17 @@ pub enum AtomExpr {
     TotalH(u8),        // H<n>
     RingBondCount(u8), // x<n>
     InRingSize(u8),    // r<n>
+    AnyRingSize(u8),   // k<n> (`with_smallest_ring_sizes` で変わらない r<n>)
     SmallestRing(u8),  // 最小の環が n 員環 (Daylight の r<n>)
     InRing,            // r / R (数字なし)
     RingCount(u8),     // R<n>
     Hybridization(u8), // ^<n> (0=s, 1=sp, 2=sp2, 3=sp3, 4=sp3d, 5=sp3d2)
     Charge(i8),
-    PlainH(u8),  // h<n> (`[2H]` などを数えない)
-    Degree(u8),  // D<n> (H 以外の結合数)
-    Valence(u8), // v<n>
+    PlainH(u8),                   // h<n> (`[2H]` などを数えない)
+    Degree(u8),                   // D<n> (H 以外の結合数)
+    Valence(u8),                  // v<n>
+    HeteroNeighbors(u8),          // z<n> (C と H 以外の隣の数)
+    AliphaticHeteroNeighbors(u8), // Z<n> (そのうち芳香族でないもの)
     Isotope(u16),
     Unsaturated, // 多重結合か芳香族結合を持つ (CXSMARTS の `u:`)
     /// `@@` なら true。[`smarts_matches`] では無視する
@@ -73,6 +78,7 @@ pub enum BondExpr {
     DownOrUnspecified, // \?
     Double,
     Triple,
+    Quadruple, // $
     AromaticB,
     Any,     // ~
     Ring,    // @
@@ -200,9 +206,17 @@ impl<'a> Parser<'a> {
         let mut groups: Vec<Option<usize>> = Vec::new();
         let mut group_count = 0;
         let mut in_group = false;
+        // 分岐の `(` の直後か。次は (結合と) 原子でなければならない
+        let mut opened = false;
 
         loop {
             match self.peek() {
+                Some(b')' | b'(' | b'0'..=b'9' | b'%') if opened => {
+                    return Err(self.err("expected an atom after '('"));
+                }
+                Some(b')' | b'(') if pending.is_some() => {
+                    return Err(self.err("expected an atom after a bond"));
+                }
                 None => break,
                 Some(b')') if !stack.is_empty() => {
                     self.pos += 1;
@@ -230,10 +244,11 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     let p = prev.ok_or_else(|| self.err("branch without atom"))?;
                     stack.push(p);
+                    opened = true;
                 }
-                Some(c @ (b'-' | b'=' | b'#' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\'))
-                    if self.is_bond_context(c) =>
-                {
+                Some(
+                    c @ (b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\'),
+                ) if self.is_bond_context(c) => {
                     if pending.is_some() {
                         return Err(self.err("duplicate bond expr"));
                     }
@@ -272,6 +287,12 @@ impl<'a> Parser<'a> {
                             BondExpr::DownOrUnspecified => BondExpr::UpOrUnspecified,
                             b => b,
                         });
+                        let bonded = |b: &(usize, usize, BondExpr)| {
+                            (b.0, b.1) == (open_atom, cur) || (b.0, b.1) == (cur, open_atom)
+                        };
+                        if open_atom == cur || bonds.iter().any(bonded) {
+                            return Err(self.err("ring bond between bonded atoms"));
+                        }
                         let be = bexpr.or(open_bond).unwrap_or(BondExpr::Default);
                         neighbor_order[open_atom][slot] = bonds.len();
                         neighbor_order[cur].push(bonds.len());
@@ -299,8 +320,12 @@ impl<'a> Parser<'a> {
                         return Err(self.err("bond without preceding atom"));
                     }
                     prev = Some(idx);
+                    opened = false;
                 }
             }
+        }
+        if pending.is_some() {
+            return Err(self.err("expected an atom after a bond"));
         }
         if !ring_open.is_empty() {
             return Err(self.err("unclosed ring bond"));
@@ -343,7 +368,7 @@ impl<'a> Parser<'a> {
     /// 結合表現は原子の直後 (または閉じ括弧の直後) にだけ現れる。
     fn is_bond_context(&self, c: u8) -> bool {
         match c {
-            b'-' | b'=' | b':' | b'~' | b'@' | b'/' | b'\\' => true,
+            b'-' | b'=' | b'$' | b':' | b'~' | b'@' | b'/' | b'\\' => true,
             // '#' は結合 (三重) と #n (原子番号) の両方があるが、
             // ブラケット外の '#' は結合のみ
             b'#' => true,
@@ -390,7 +415,7 @@ impl<'a> Parser<'a> {
                     and.push(self.parse_bond_factor()?);
                 }
                 // 隣接 = 暗黙 AND (例: `!@-`)
-                Some(b'-' | b'=' | b'#' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\') => {
+                Some(b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\') => {
                     and.push(self.parse_bond_factor()?);
                 }
                 _ => break,
@@ -431,6 +456,10 @@ impl<'a> Parser<'a> {
             Some(b'#') => {
                 self.pos += 1;
                 Ok(BondExpr::Triple)
+            }
+            Some(b'$') => {
+                self.pos += 1;
+                Ok(BondExpr::Quadruple)
             }
             Some(b':') => {
                 self.pos += 1;
@@ -600,10 +629,65 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// 個数つきプリミティブ。数字がなければ `default`。
-    fn counted(&mut self, default: AtomExpr, make: fn(u8) -> AtomExpr) -> AtomExpr {
+    /// 個数つきプリミティブ。範囲 (`{2-3}`) も読み、個数がなければ `default`。
+    fn counted(
+        &mut self,
+        default: AtomExpr,
+        make: impl Fn(u8) -> AtomExpr,
+    ) -> Result<AtomExpr, String> {
         self.pos += 1;
-        self.small().map_or(default, make)
+        let Some((low, high)) = self.range()? else {
+            return Ok(self.small().map_or(default, make));
+        };
+        let any = |low: u8, high: u8| AtomExpr::Or((low..=high).map(&make).collect());
+        Ok(match (low, high) {
+            (low, Some(high)) => any(low.unwrap_or(0), high),
+            (Some(low @ 1..), None) => AtomExpr::Not(Box::new(any(0, low - 1))),
+            (_, None) => AtomExpr::Any,
+        })
+    }
+
+    /// `{2-3}`、`{2-}`、`{-3}`: (下限, 上限)。どちらかは必要。
+    fn range(&mut self) -> Result<Option<(Option<u8>, Option<u8>)>, String> {
+        if self.peek() != Some(b'{') {
+            return Ok(None);
+        }
+        self.pos += 1;
+        let low = self.small();
+        if self.peek() != Some(b'-') {
+            return Err(self.err("expected '-' in a range"));
+        }
+        self.pos += 1;
+        let high = self.small();
+        if self.peek() != Some(b'}') || (low.is_none() && high.is_none()) {
+            return Err(self.err("bad range"));
+        }
+        self.pos += 1;
+        Ok(Some((low, high)))
+    }
+
+    /// `+` / `-` のあと。繰り返し (`++`)、数字、範囲 (`+{1-2}`) を読む。
+    fn charge(&mut self, symbol: u8) -> Result<AtomExpr, String> {
+        // これより大きい電荷の原子はない
+        const MOST: i8 = 20;
+        self.pos += 1;
+        let sign = if symbol == b'+' { 1 } else { -1 };
+        if let Some((low, high)) = self.range()? {
+            let bound = |n: u8| n.min(MOST as u8) as i8;
+            let values = low.map_or(-MOST, bound)..=high.map_or(MOST, bound);
+            return Ok(AtomExpr::Or(
+                values.map(|n| AtomExpr::Charge(sign * n)).collect(),
+            ));
+        }
+        let mut n = 1i8;
+        while self.peek() == Some(symbol) {
+            self.pos += 1;
+            n = n.saturating_add(1);
+        }
+        if let Some(k) = self.num() {
+            n = k.min(127) as i8;
+        }
+        Ok(AtomExpr::Charge(sign * n))
     }
 
     fn parse_atom_factor(&mut self) -> Result<AtomExpr, String> {
@@ -653,11 +737,19 @@ impl<'a> Parser<'a> {
                 }
                 Ok(AtomExpr::Chiral(clockwise))
             }
-            Some(b'D') => Ok(self.counted(AtomExpr::Degree(1), AtomExpr::Degree)),
-            Some(b'v') => Ok(self.counted(AtomExpr::Valence(1), AtomExpr::Valence)),
+            Some(b'D' | b'd') => self.counted(AtomExpr::Degree(1), AtomExpr::Degree),
+            Some(b'v') => self.counted(AtomExpr::Valence(1), AtomExpr::Valence),
             Some(b'h') => {
                 let some = AtomExpr::Not(Box::new(AtomExpr::PlainH(0)));
-                Ok(self.counted(some, AtomExpr::PlainH))
+                self.counted(some, AtomExpr::PlainH)
+            }
+            Some(b'z') => {
+                let some = AtomExpr::Not(Box::new(AtomExpr::HeteroNeighbors(0)));
+                self.counted(some, AtomExpr::HeteroNeighbors)
+            }
+            Some(b'Z') => {
+                let some = AtomExpr::Not(Box::new(AtomExpr::AliphaticHeteroNeighbors(0)));
+                self.counted(some, AtomExpr::AliphaticHeteroNeighbors)
             }
             Some(b'!') => {
                 self.pos += 1;
@@ -691,71 +783,36 @@ impl<'a> Parser<'a> {
                     .ok_or_else(|| self.err("atomic number expected"))?;
                 Ok(AtomExpr::AtomicNum(n))
             }
-            Some(b'X') => {
-                self.pos += 1;
-                let n = self.small().unwrap_or(1);
-                Ok(AtomExpr::TotalConn(n))
-            }
-            Some(b'H') => {
-                // H は「総 H 数」プリミティブ。ただし他のプリミティブが
-                // 先行しない位置では水素元素 ([H:4] 等)
-                self.pos += 1;
-                match self.small() {
-                    Some(n) => Ok(AtomExpr::TotalH(n)),
-                    None => Ok(AtomExpr::TotalH(1)),
+            Some(b'X') => self.counted(AtomExpr::TotalConn(1), AtomExpr::TotalConn),
+            // 式の先頭の H (水素) は `parse_atom_expr` が処理済み。ここでは総 H 数
+            Some(b'H') => self.counted(AtomExpr::TotalH(1), AtomExpr::TotalH),
+            Some(b'x') => self.counted(AtomExpr::InRing, AtomExpr::RingBondCount),
+            Some(b'r') => self.counted(AtomExpr::InRing, |n| match n {
+                0 => AtomExpr::Not(Box::new(AtomExpr::InRing)),
+                n => AtomExpr::InRingSize(n),
+            }),
+            Some(b'k') => {
+                // 「n 員環以上」は「n 員環未満でない」と違うので、範囲を展開しておく
+                if self.b[self.pos + 1..].starts_with(b"{") {
+                    self.pos += 1;
+                    let (low, high) = self.range()?.expect("checked");
+                    // 環の外の原子は、下限がなくても含まない
+                    let sizes = low.unwrap_or(0).max(3)..=high.unwrap_or(254);
+                    let any = sizes.map(AtomExpr::AnyRingSize).collect();
+                    return Ok(AtomExpr::Or(any));
                 }
+                self.counted(AtomExpr::InRing, AtomExpr::AnyRingSize)
             }
-            Some(b'x') => {
-                self.pos += 1;
-                match self.small() {
-                    Some(n) => Ok(AtomExpr::RingBondCount(n)),
-                    None => Ok(AtomExpr::InRing),
-                }
-            }
-            Some(b'r') => {
-                self.pos += 1;
-                match self.small() {
-                    Some(n) => Ok(AtomExpr::InRingSize(n)),
-                    None => Ok(AtomExpr::InRing),
-                }
-            }
-            Some(b'R') => {
-                self.pos += 1;
-                match self.small() {
-                    Some(0) => Ok(AtomExpr::Not(Box::new(AtomExpr::InRing))),
-                    Some(n) => Ok(AtomExpr::RingCount(n)),
-                    None => Ok(AtomExpr::InRing),
-                }
-            }
+            Some(b'R') => self.counted(AtomExpr::InRing, |n| match n {
+                0 => AtomExpr::Not(Box::new(AtomExpr::InRing)),
+                n => AtomExpr::RingCount(n),
+            }),
             Some(b'^') => {
                 self.pos += 1;
                 let n = self.small().ok_or_else(|| self.err("^ needs a digit"))?;
                 Ok(AtomExpr::Hybridization(n))
             }
-            Some(b'+') => {
-                self.pos += 1;
-                let mut c = 1i8;
-                while self.peek() == Some(b'+') {
-                    self.pos += 1;
-                    c = c.saturating_add(1);
-                }
-                if let Some(n) = self.num() {
-                    c = n.min(127) as i8;
-                }
-                Ok(AtomExpr::Charge(c))
-            }
-            Some(b'-') => {
-                self.pos += 1;
-                let mut c = -1i8;
-                while self.peek() == Some(b'-') {
-                    self.pos += 1;
-                    c = c.saturating_sub(1);
-                }
-                if let Some(n) = self.num() {
-                    c = -(n.min(127) as i8);
-                }
-                Ok(AtomExpr::Charge(c))
-            }
+            Some(c @ (b'+' | b'-')) => self.charge(c),
             Some(b'a') => {
                 self.pos += 1;
                 Ok(AtomExpr::Aromatic)
@@ -1155,6 +1212,15 @@ impl MolView {
         view
     }
 
+    /// C と H 以外の隣の数。
+    fn hetero_neighbors(&self, t: usize, aliphatic: bool) -> usize {
+        let hetero = |x: usize| !matches!(self.atomic_num[x], 1 | 6);
+        let around = self.links.of(t).iter().map(|l| l.0);
+        around
+            .filter(|&x| hetero(x) && !(aliphatic && self.aromatic[x]))
+            .count()
+    }
+
     fn traits_of(&self, t: usize) -> Traits<'_> {
         Traits {
             atomic_num: self.atomic_num[t],
@@ -1210,7 +1276,7 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::TotalConn(n) => view.degree[t] == *n,
         AtomExpr::TotalH(n) => view.total_h[t] == *n,
         AtomExpr::RingBondCount(n) => view.ring_bond_count[t] == *n,
-        AtomExpr::InRingSize(n) => view.ring_sizes[t].contains(n),
+        AtomExpr::InRingSize(n) | AtomExpr::AnyRingSize(n) => view.ring_sizes[t].contains(n),
         AtomExpr::SmallestRing(n) => view.ring_sizes[t].iter().min() == Some(n),
         AtomExpr::PlainH(n) => view.plain_h[t] == *n,
         AtomExpr::InRing => view.ring_count[t] > 0,
@@ -1219,6 +1285,8 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::Charge(c) => view.charge[t] == *c,
         AtomExpr::Degree(n) => view.degree[t] - view.plain_h[t] == *n,
         AtomExpr::Valence(n) => view.valence[t] == *n,
+        AtomExpr::HeteroNeighbors(n) => view.hetero_neighbors(t, false) == *n as usize,
+        AtomExpr::AliphaticHeteroNeighbors(n) => view.hetero_neighbors(t, true) == *n as usize,
         AtomExpr::Isotope(n) => view.isotope[t].unwrap_or(0) == *n,
         AtomExpr::Unsaturated => view.unsaturated[t],
         AtomExpr::Chiral(cw) => match hand? {
@@ -1255,6 +1323,7 @@ fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
         | BondExpr::DownOrUnspecified => oc == 0,
         BondExpr::Double => oc == 2,
         BondExpr::Triple => oc == 3,
+        BondExpr::Quadruple => oc == 4,
         BondExpr::AromaticB => oc == 1,
         BondExpr::Any => true,
         BondExpr::Ring => in_ring,
@@ -1720,6 +1789,59 @@ mod tests {
         }
         assert_eq!(matches("C", "[^0]").len(), 4);
         assert_eq!(matches("FP(F)(F)(F)F", "[P^4]").len(), 1);
+    }
+
+    #[test]
+    fn rdkit_extensions() {
+        // 期待値は RDKit (H を除いた原子)
+        let target = "OC(=O)c1ccc2[nH]ccc2c1CC1CC1N(C)C(F)(F)F";
+        let heavy = |smarts: &str| -> Vec<usize> {
+            let g = build_molecule_graph(target).expect("target");
+            let pat = parse_smarts(smarts).expect(smarts);
+            let found = smarts_matches(&MolView::build(&g), &pat.with_smallest_ring_sizes());
+            found.iter().map(|m| m[0]).filter(|&i| i < 22).collect()
+        };
+        for (smarts, want) in [
+            ("[d{2-3}]", (1..17).filter(|&i| i != 2).collect()),
+            ("[D{2-3}&C]", vec![1, 12, 13, 14, 15]),
+            ("[!d{1-3}]", vec![18]),
+            ("[R{2-}]", vec![6, 10]),
+            ("[x{3-}]", vec![6, 10]),
+            ("[r{5-6}]", (3..12).collect()),
+            ("[r{6-}]", vec![3, 4, 5, 11]),
+            ("[k6]", vec![3, 4, 5, 6, 10, 11]),
+            ("[k{6-}]", vec![3, 4, 5, 6, 10, 11]),
+            ("[k{-5}]", vec![6, 7, 8, 9, 10, 13, 14, 15]),
+            ("[z]", vec![1, 6, 8, 15, 17, 18]),
+            ("[z2]", vec![1]),
+            ("[z{1-2}]", vec![1, 6, 8, 15, 17]),
+            ("[Z]", vec![1, 15, 17, 18]),
+            ("[Z1]", vec![15, 17]),
+            ("[d{3-2}]", vec![]),
+        ] {
+            assert_eq!(heavy(smarts), want, "{smarts}");
+        }
+        let salt = |smarts: &str| {
+            let found = matches("CC(=O)[O-].[NH4+].[Fe+2]", smarts);
+            found.iter().map(|m| m[0]).filter(|&i| i < 6).collect()
+        };
+        for (smarts, want) in [
+            ("[+{0-1}]", vec![0, 1, 2, 4]),
+            ("[-{0-1}]", vec![0, 1, 2, 3]),
+            ("[+{1-}]", vec![4, 5]),
+            ("[+{-1}]", vec![0, 1, 2, 3, 4]),
+        ] {
+            let found: Vec<usize> = salt(smarts);
+            assert_eq!(found, want, "{smarts}");
+        }
+        assert_eq!(matches("C$C", "C$C").len(), 2);
+        assert_eq!(matches("C#C", "C$C").len(), 0);
+        for s in [
+            "C-", "C(-)C", "C()C", "C((C))C", "C(1)CC1", "C11", "C1C-1", "C(C-)C", "C-(C)C",
+            "[$(C=)]", "[D{2}]", "[D{-}]", "[D{2-3]",
+        ] {
+            assert!(parse_smarts(s).is_err(), "{s}");
+        }
     }
 
     #[test]
