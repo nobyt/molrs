@@ -35,6 +35,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-anisate", "2-methoxybenzoate", false, false, ""),
         ("m-anisate", "3-methoxybenzoate", false, false, ""),
         ("p-anisate", "4-methoxybenzoate", false, false, ""),
+        // `dimethylcarbamothioic chloride` = (CH3)2N-C(=S)Cl (酸のハロゲン化物。`carbamothioic` + 塩化物イオンと読まない)
+        ("carbamothioic chloride", "carbamothioyl chloride", false, false, ""),
+        ("carbamothioic bromide", "carbamothioyl bromide", false, false, ""),
         // CAS の biguanide
         ("imidodicarbonimidic diamide", "biguanide", false, false, ""),
         // `N,N-diethyl-m-toluamide` (DEET)

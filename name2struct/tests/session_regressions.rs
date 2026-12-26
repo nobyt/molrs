@@ -2723,3 +2723,9 @@ fn cas_biguanides_and_toluamides() {
     same("N,N-diethyl-m-toluamide", "CCN(CC)C(=O)C1=CC=CC(=C1)C");
     same("N-methyl-2-toluamide", "CC1=CC=CC=C1C(=O)NC");
 }
+
+#[test]
+fn carbamothioic_chlorides_are_acid_halides() {
+    same("Carbamothioic chloride, dimethyl-", "CN(C)C(Cl)=S");
+    same("Carbamothioic chloride, (4-chlorophenyl)methyl-(9CI)", "C1=CC(=CC=C1CNC(=S)Cl)Cl");
+}
