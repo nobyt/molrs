@@ -37,7 +37,7 @@ mod writer;
 
 pub use expand::ExpandOptions;
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
-pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxSmarts, QueryRGroup};
+pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxMatcher, CxSmarts, CxTarget, QueryRGroup};
 
 use std::ops::Range;
 
