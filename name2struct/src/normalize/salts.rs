@@ -121,8 +121,8 @@ pub(super) fn metal_ic_ous(n: Normalized) -> Normalized {
     for w in lo.split(' ') {
         let en = st + w.len();
         if let Some((_, to)) = W.iter().find(|(f, _)| *f == w) {
-            // 後ろに語が続くときだけ (`Cobaltic cation` も)
-            if en < lo.len() {
+            // 後ろに語が続くときだけ (`Cobaltic cation` も)。`chromic acid` は酸の名前
+            if en < lo.len() && !lo[en..].trim_start().starts_with("acid") {
                 return metal_ic_ous(assemble(&n, &[Piece::Src(0..st), Piece::Lit(to, st), Piece::Src(en..n.text.len())]));
             }
         }

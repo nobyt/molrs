@@ -2436,6 +2436,31 @@ fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
 }
 
 #[test]
+fn noncarbon_oxoacids_and_multiplied_anions() {
+    // `bis(sulfate)`, `tris(iodide)` (P-16.3.6)
+    same("aluminum magnesium bis(sulfate)", "[Al+3].[Mg+2].[O-]S(=O)(=O)[O-].[O-]S(=O)(=O)[O-]");
+    same("aluminum tris(iodide)", "[Al+3].[I-].[I-].[I-]");
+    same("calcium bis(hydrogen carbonate)", "[Ca+2].OC(=O)[O-].OC(=O)[O-]");
+    same("ethane-1,2-diyl bis(phosphate)", "[O-]P(=O)([O-])OCCOP(=O)([O-])[O-]");
+    same("disodium ethane-1,2-diyl bis(sulfate)", "[Na+].[Na+].[O-]S(=O)(=O)OCCOS(=O)(=O)[O-]");
+    same("1,4-phenylene bis(trihydrogen diphosphate)", "OP(=O)(O)OP(=O)(O)Oc1ccc(cc1)OP(=O)(O)OP(=O)(O)O");
+    // 二リン酸・三リン酸のエステル
+    same("ethyl trihydrogen diphosphate", "CCOP(=O)(O)OP(=O)(O)O");
+    same("ethyl tetrahydrogen triphosphate", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O");
+    same("methyl hydrogen disulfate", "COS(=O)(=O)OS(=O)(=O)O");
+    same("triphosphoric acid", "OP(=O)(O)OP(=O)(O)OP(=O)(O)O");
+    // P-67.1.1.1
+    same("arsoric acid", "O[As](=O)(O)O");
+    same("trimethyl arsorite", "CO[As](OC)OC");
+    same("trimethyl stiborite", "CO[Sb](OC)OC");
+    same("ethyl dihydrogen phosphite", "CCOP(O)O");
+    same("methyl dihydrogen borate", "COB(O)O");
+    same("tellurous acid", "O[Te](=O)O");
+    same("chromic acid", "O[Cr](=O)(=O)O");
+    same("hypobromous acid", "OBr");
+}
+
+#[test]
 fn unbracketed_nesting_on_phosphonic_acid_keeps_substituents_on_the_chain() {
     same("1-amino-2-chloropropylphosphonic acid", "CC(Cl)C(N)P(=O)(O)O");
     same("1-amino-3-(methylthio)propyl(phenyl)phosphinic acid", "CSCCC(N)P(=O)(O)c1ccccc1");
@@ -2468,4 +2493,22 @@ fn cymene_parents_and_cas_locant_diesters() {
 fn fusion_locant_parens_after_substituent_and_unlocanted_chain_diesters() {
     same("5-Methyl(1,2,4)triazolo(1,5-a)pyrimidin-7-amine", "Cc1cc(N)n2ncnc2n1");
     same("2-Butoxyethyl 2-ethylhexyl hexanedioate", "CCCCOCCOC(=O)CCCCC(=O)OCC(CC)CCCC");
+}
+
+#[test]
+fn lowercased_n_locants_in_amides_thiophosphinyl_and_carbamothioates() {
+    same("4-Chloro-n-propylbenzenesulfonamide", "CCCNS(=O)(=O)C1=CC=C(C=C1)Cl");
+    same("n-Butyl-2-chloro-n-phenylacetamide", "CCCCN(C1=CC=CC=C1)C(=O)CCl");
+    same("N-Methyl-n-propylcyclopropanamine", "CCCN(C)C1CC1");
+    same("2-Oxo-2-(2-phenylhydrazinyl)-n-propylacetamide", "CCCNC(=O)C(=O)NNc1ccccc1");
+    same("n-propylamine", "CCCN");
+    same("Di(2-acetoxy-n-propyl)amine", "CC(=O)OC(C)CNCC(C)OC(C)=O");
+    same("N-(Dimethylthiophosphinyl)methylamine", "CNP(C)(C)=S");
+    same("S-ethyl (2-chloroethyl)methylcarbamothioate", "CCSC(=O)N(C)CCCl");
+}
+
+#[test]
+fn cas_amine_with_comma_anion_is_a_salt() {
+    same("Decylamine, acetate", "CCCCCCCCCCN.CC(=O)O");
+    same("Aniline, acetate", "Nc1ccccc1.CC(=O)O");
 }

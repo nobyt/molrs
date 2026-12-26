@@ -211,7 +211,8 @@ impl<'a> Namer<'a> {
             if let Some((r, f)) = self.functional(a)? {
                 kinds.push((r, Cand::Text(f)));
                 // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
-                if m.el(a) != "Si" {
+                // 二リン酸は 1 つの母体なので、中心の 1 つだけを数える
+                if m.el(a) != "Si" && self.acid_centres(a).iter().all(|&c| c >= a) {
                     centres.push((r, a));
                 }
             }
@@ -307,10 +308,16 @@ impl<'a> Namer<'a> {
     /// 官能母体・ヘテロ原子の母体の (母体の原子, エステルのアルキル基)。
     fn centre_parent(&self, c: usize) -> (BTreeSet<usize>, BTreeSet<usize>) {
         let m = self.m;
-        let (mut core, mut alkyl) = (BTreeSet::from([c]), BTreeSet::new());
-        let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1);
-        for &(b, _) in m.adj[c].iter().filter(|x| !m.is_c(x.0) && !m.in_ring(x.0)) {
+        let all = self.acid_centres(c);
+        let (mut core, mut alkyl) = (BTreeSet::from_iter(all.iter().copied()), BTreeSet::new());
+        // (`bis(dihydrogen borate)` のように =O のない酸も)
+        let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O");
+        for (c, b) in all.iter().flat_map(|&c| m.adj[c].iter().map(move |x| (c, x.0))).filter(|x| !m.is_c(x.1) && !m.in_ring(x.1)) {
             let o = m.others(b, c);
+            if o.iter().any(|x| all.contains(&x.0)) {
+                core.insert(b);
+                continue;
+            }
             if o.is_empty() || oxo && m.el(b) == "N" {
                 core.insert(b);
             } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {

@@ -1764,6 +1764,25 @@ fn alkyl_style_prefixes(n: Normalized) -> Normalized {
             }
         }
         if alkyl {
+            // 小文字にされた名前 `4-chloro-n-propylbenzenesulfonamide`, `n-butyl-2-chloro-n-phenylacetamide`,
+            // `n-methyl-n-propylcyclopropanamine`: アミド・アミンの母体の前で、ロカントの直後でも括弧の中でもない
+            // n-アルキルは N- (アルキルがそのまま母体のアミン `n-propylamine`, `1-methyl-n-butylamine` は直鎖)
+            let w: String = r[2..].chars().take_while(|c| c.is_ascii_lowercase()).collect();
+            let last = lo.rsplit(' ').next().unwrap_or("");
+            let amide_parent = ["amide", "amine", "aniline"].iter().any(|e| last.ends_with(e)) && !lo.contains(", ");
+            // (前の語が接頭語のときだけ。`di-n-propyl`, `N-n-butyl` の n は直鎖)
+            let prev_tok = lo[..i.saturating_sub(1)].rsplit(['-', '(', '[', ' ', ',']).next().unwrap_or("");
+            let after_prefix = i == 0
+                || i >= 2 && b[i - 1] == b'-' && (b[i - 2].is_ascii_lowercase() && prev_tok.len() >= 3 || matches!(b[i - 2], b')' | b']'))
+                    && !["di", "tri", "tetra", "penta", "hexa", "bis", "tris"].contains(&prev_tok);
+            let open = lo[..i].matches(['(', '[', '{']).count() > lo[..i].matches([')', ']', '}']).count();
+            let alkyl_end = w.find("yl").map(|k| k + 2).unwrap_or(w.len());
+            let continues = b.get(i + 2 + w.len()) == Some(&b'-') && alkyl_end == w.len() || alkyl_end < w.len() && !["amine", "amide"].contains(&&w[alkyl_end..]);
+            // (先頭の 1 語 `n-butylbenzamide` は直鎖のまま: 後ろに接頭語が続くときだけ)
+            let head_ok = i > 0 || b.get(i + 2 + w.len()) == Some(&b'-');
+            if amide_parent && after_prefix && head_ok && !open && continues && w.contains("yl") {
+                return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));
+            }
             // `n-methyl`, `n-ethyl` に直鎖の意味はない: 小文字にされた N-。
             if r[2..].starts_with("meth") || r[2..].starts_with("eth") {
                 return alkyl_style_prefixes(assemble(&n, &[Piece::Src(0..i), Piece::Lit("N", i), Piece::Src(i + 1..b.len())]));

@@ -523,6 +523,29 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
         }
     }
+    // `ethane-1,2-diyl bis(phosphate)`, `1,4-phenylene bis(trihydrogen diphosphate)`: 結合点ごとに陰イオンを 1 つずつ
+    let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
+    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
+        if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
+            let mut f = build_subst(s, ctx)?;
+            let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+            if points.len() == *mult as usize {
+                f.attach.clear();
+                for a in points {
+                    let mut x = template(def.smiles)?;
+                    let Some(o) = (0..x.atoms.len()).find(|&i| x.atoms[i].charge < 0) else { return Err(BuildError::Semantic("not enough anionic sites for substituents".into())) };
+                    x.atoms[o].charge += 1;
+                    x.attach = vec![(o, 1)];
+                    f.attach_sub(a, &x)?;
+                }
+                if lead > 0 {
+                    out.extend(build_part(&words[..lead], ctx)?);
+                }
+                out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+                return Ok(out);
+            }
+        }
+    }
     // 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide)
     if let Some(r) = covalent_class(&words, ctx) {
         let f = r?;
@@ -2000,8 +2023,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
         // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
         let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"))
-            || matches!(&s.parent.kind, ParentKind::Acid(d, _) if d.ic == "carbamic")
-            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("carbamate"));
+            || matches!(&s.parent.kind, ParentKind::Acid(d, _) if matches!(d.ic, "carbamic" | "carbamothioic" | "carbamodithioic" | "carbamoselenoic"))
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("carbamate") || d.name.starts_with("carbamo"));
         // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
         // `(4-chlorophenyl)methylamino` は入れ子)
         let chain_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)));
