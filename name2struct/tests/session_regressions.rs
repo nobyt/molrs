@@ -2569,3 +2569,10 @@ fn lipidmaps_triacylglycerols_and_shorthand_acyls() {
     same("1-Myristoyl-2-stearoyl-3-a-linolenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@@H](COC(=O)CCCCCCCCCCCCC)COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC");
     same("1-Vaccenoyl-2-meadoyl-3-homo-g-linolenoyl-glycerol", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)COC(=O)CCCCCC/C=C\\C/C=C\\C/C=C\\CCCCC");
 }
+
+#[test]
+fn rac_glycerol_lipids_have_no_centre_configuration() {
+    same("1-Oleoyl-3-palmitoyl-rac-glycerol", "CCCCCCCCCCCCCCCC(=O)OCC(O)COC(=O)CCCCCCC/C=C\\CCCCCCCC");
+    same("1-O-Hexadecyl-2-O-methyl-rac-glycero-3-phosphocholine", "CCCCCCCCCCCCCCCCOCC(COP(=O)([O-])OCC[N+](C)(C)C)OC");
+    same("1-O-Hexadecyl-3-O-methyl-rac-glycerol", "CCCCCCCCCCCCCCCCOCC(O)COC");
+}

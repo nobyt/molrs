@@ -471,7 +471,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
 /// LIPID MAPS の `1-X-2-Y-glycero-3-phosphocholine` (sn を書かない形) は sn の立体 (PubChem の参照も同じ)
 pub(super) fn lipid_sn(n: Normalized) -> Normalized {
     // `1-O-palmityl-2-O-acyl-sn-glycero-...`: glycerol の 1, 2, 3 は O の位置なので O は書かなくてよい
-    if n.text.contains("sn-glycer") {
+    if n.text.contains("sn-glycer") || n.text.contains("rac-glycer") {
         let t = n.text.clone();
         for k in ["1-O-", "2-O-", "3-O-"] {
             if let Some(i) = t.find(k) {

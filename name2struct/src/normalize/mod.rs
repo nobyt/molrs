@@ -1265,7 +1265,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
         let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
         // `1-((9Z)-octadec-9-enoyl)glycerol`: 括弧の後の glycerol は接頭語の付く母体 (O の位置)
-        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-"))));
+        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-") || lo[..i].ends_with("rac-"))));
         if let Some((f, r)) = hit {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(r, i));
