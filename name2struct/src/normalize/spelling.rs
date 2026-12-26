@@ -1282,3 +1282,82 @@ pub(super) fn vendor_bis_azoline(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// CAS の `alpha,alpha,alpha-trifluoro-m-toluidine`, `-p-toluic acid`, `-m-tolyl`: トルエンのメチルの α 位の置換 →
+/// `3-(trifluoromethyl)aniline`, `4-(trifluoromethyl)benzoic acid`, `3-(trifluoromethyl)phenyl`
+pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
+    const STEMS: &[(&str, &str)] = &[
+        ("toluidine", "aniline"),
+        ("toluidino", "anilino"),
+        ("toluic acid", "benzoic acid"),
+        ("toluate", "benzoate"),
+        ("toluoyl", "benzoyl"),
+        ("toluamide", "benzamide"),
+        ("toluamido", "benzamido"),
+        ("tolualdehyde", "benzaldehyde"),
+        ("tolunitrile", "benzonitrile"),
+        ("toluonitrile", "benzonitrile"),
+        ("tolyl", "phenyl"),
+        ("cresol", "phenol"),
+        // (spelling_variants の後: `3-methylaniline`)
+        ("methylaniline", "aniline"),
+        ("methylanilino", "anilino"),
+        ("methylphenyl", "phenyl"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (pre, hal) in [("alpha,alpha,alpha-trifluoro-", "trifluoromethyl"), ("alpha,alpha,alpha-trichloro-", "trichloromethyl")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(pre) {
+            let i = from + off;
+            from = i + pre.len();
+            // 間に別の接頭語があってもよい (CAS の倒置 `6-chloro-alpha,alpha,alpha-trifluoro-N-(...)-m-toluidine`)
+            let lb = lo.as_bytes();
+            let mut depth = 0i32;
+            let mut p = from;
+            let mut at = None;
+            while p < lo.len() {
+                match lb[p] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth < 0 {
+                            break;
+                        }
+                    }
+                    b' ' if depth == 0 => break,
+                    _ => {}
+                }
+                if depth == 0 && (p == from || lb[p - 1] == b'-') && lb.get(p + 1) == Some(&b'-') && b"ompOMP234".contains(&lb[p]) && STEMS.iter().any(|(s, _)| lo[p + 2..].starts_with(s)) {
+                    at = Some(p);
+                    break;
+                }
+                p += 1;
+            }
+            let Some(p) = at else { continue };
+            let r = &lo[p..];
+            let pos = match r.as_bytes().first() {
+                Some(b'o') => "2",
+                Some(b'm') => "3",
+                Some(b'p') => "4",
+                Some(b'2') => "2",
+                Some(b'3') => "3",
+                Some(b'4') => "4",
+                _ => continue,
+            };
+            if r.as_bytes().get(1) != Some(&b'-') {
+                continue;
+            }
+            let Some(&(stem, rep)) = STEMS.iter().find(|(s, _)| r[2..].starts_with(s)) else { continue };
+            let end = p + 2 + stem.len();
+            hits.push((i, from, String::new()));
+            hits.push((p, end, format!("{pos}-({hal}){rep}")));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
