@@ -39,6 +39,8 @@ struct Sub {
 #[derive(Debug, Clone)]
 enum Base {
     Hydrogen,
+    /// 単結合
+    Bond,
     /// 原子番号のどれか
     Halogen(Vec<u8>),
     Oxo,
@@ -222,7 +224,7 @@ impl<'a> Block<'a> {
         let z = self.target.graph.atoms[at[0]].atomic_num;
         let lone = self.target.isotopes[at[0]].is_none() && self.target.bonds[at[0]].len() == 1;
         match &term.base {
-            Base::Hydrogen => Ok(false),
+            Base::Hydrogen | Base::Bond => Ok(false),
             Base::Halogen(list) => Ok(lone && list.contains(&z)),
             Base::Oxo => Ok(lone && z == 8),
             Base::Fixed { shape, open, .. } => {
@@ -621,6 +623,10 @@ impl MarkushTerm {
         matches!(self.base, Base::Hydrogen)
     }
 
+    pub(super) fn is_bond(&self) -> bool {
+        matches!(self.base, Base::Bond)
+    }
+
     pub(super) fn is_oxo(&self) -> bool {
         matches!(self.base, Base::Oxo)
     }
@@ -628,6 +634,7 @@ impl MarkushTerm {
     pub(super) fn ends(&self) -> usize {
         match self.base {
             Base::Chain { ends, .. } | Base::Ring { ends, .. } => ends,
+            Base::Bond => 2,
             _ => 1,
         }
     }
@@ -1251,6 +1258,20 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let halogen = |s: &str| ["f", "cl", "br", "i"].iter().position(|h| *h == s);
     if let Some(i) = halogen(s) {
         return Ok(vec![MarkushTerm::new(Base::Halogen(vec![HALOGENS[i]]))]);
+    }
+    let bonds = [
+        "bond",
+        "single bond",
+        "direct bond",
+        "covalent bond",
+        "single covalent bond",
+        "結合",
+        "単結合",
+        "直接結合",
+        "共有結合",
+    ];
+    if bonds.contains(&s) {
+        return Ok(vec![MarkushTerm::new(Base::Bond)]);
     }
     if s == "h" {
         return Ok(vec![MarkushTerm::new(Base::Hydrogen)]);

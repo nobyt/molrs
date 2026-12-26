@@ -66,7 +66,7 @@ impl Default for MarkushOptions {
 
 impl MarkushOptions {
     /// R 基 `label` のメンバーを足す。結合点を `*` で書いた SMILES か CXSMILES
-    /// (`*OC`, `[H]*`, 2 か所でつながる基なら `*CC*`)。1 原子なら `*` を省ける (`O`)。
+    /// (`*OC`, `[H]*`, 2 か所でつながる基なら `*CC*`、単結合なら `**`)。1 原子なら `*` を省ける (`O`)。
     pub fn define(&mut self, label: &str, member: &str) -> Result<(), ChemError> {
         let member = parse_cxsmiles_lenient(member)?;
         let members = self.definitions.entry(plain(label).to_string());
@@ -87,6 +87,7 @@ impl MarkushOptions {
     ///   `heterocyclyl`, `alkoxy`, `alkylene` など。`C1-6`、`5-10 membered` で大きさを決める
     /// - 組み合わせ: `C1-6 alkoxycarbonyl`, `di(C1-6 alkyl)amino`, `phenyl C1-4 alkyl`
     /// - 名前と略号、示性式: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`, `CH2CF3`
+    /// - 2 か所でつながる基では `single bond`, `単結合` も使える
     /// - 置換: `optionally substituted aryl` (任意の置換基)、`phenyl optionally substituted
     ///   with halogen`。置換基の並びは次の `;` まで続き、置換されるのは隣の基だけなので、
     ///   ほかの基とは `;` で区切る
@@ -107,6 +108,7 @@ pub struct MarkushMatch {
     /// Markush 側の原子 ([`CxSmiles::mol`] の順) → 化合物の原子。R 基の `*` と、
     /// `m:` の仮想原子、0 回の繰り返しは None。繰り返しの原子は最初の 1 つ
     pub atoms: Vec<Option<usize>>,
+    /// 割り当て。単結合になった R 基は含まない
     pub groups: Vec<MarkushGroup>,
     /// 骨格とつながっていない重原子 (塩の対イオンなど)
     pub rest: Vec<usize>,
@@ -705,6 +707,9 @@ impl Builder<'_> {
         let mut out = Members::default();
         for (i, term) in words.into_iter().enumerate() {
             let i = list.len() + i;
+            if term.is_bond() {
+                continue; // 骨格のほうで両側をつないである
+            }
             if term.is_hydrogen() {
                 out.hydrogen = out.hydrogen.or(Some(i));
             } else if term.ends() != orders.len() {
@@ -714,6 +719,9 @@ impl Builder<'_> {
             }
         }
         for (i, m) in list.iter().enumerate() {
+            if is_bond(m) {
+                continue;
+            }
             let heavy = |a: &&crate::smiles::AtomSpec| {
                 a.symbol != "*" && (a.symbol != "H" || a.isotope.is_some())
             };
@@ -959,8 +967,35 @@ impl Builder<'_> {
                 }
             }
         }
+        // 単結合でもよいリンカーは、両側を直接つないだ骨格も作る
+        let mut bonds: Vec<RGroup> = Vec::new();
+        for x in 0..n {
+            let l = label(x);
+            let float = loose.iter().any(|f| f.atoms.contains(&x));
+            if !star(x) || around(x).count() != 2 || float || inline.contains(&l) {
+                continue;
+            }
+            let smiles = self.written(l).unwrap_or(&[]);
+            let words = self.described(l).unwrap_or(&[]);
+            let count = smiles.iter().filter(|m| is_bond(m)).count()
+                + words.iter().filter(|t| t.is_bond()).count();
+            if count == 0 {
+                continue;
+            }
+            let mut members = vec![number_attachments(&parse_cxsmiles("**").expect("a bond"))];
+            if count < smiles.len() + words.len() {
+                let mut kept = parse_cxsmiles("***").expect("stars");
+                kept.ext.atom_labels = vec!["_AP1".into(), tagged(x, l), "_AP2".into()];
+                members.push(kept);
+            }
+            bonds.push(RGroup {
+                label: tagged(x, "bond"),
+                members,
+            });
+        }
         work.ext.atom_labels = (0..n)
             .map(|x| match label(x) {
+                _ if bonds.iter().any(|g| g.label == tagged(x, "bond")) => tagged(x, "bond"),
                 l if inline.contains(&l) => l.to_string(),
                 l if matches!(LabelKind::of(l), LabelKind::AttachmentPoint(_)) => l.to_string(),
                 l => tagged(x, l),
@@ -977,6 +1012,7 @@ impl Builder<'_> {
                     .map(number_attachments)
                     .collect(),
             })
+            .chain(bonds)
             .collect();
         if !work.ext.r_logic.is_empty() && !inline.is_empty() {
             self.ignore("LOG of adjacent R-groups");
@@ -1263,6 +1299,16 @@ fn expanded_size(cx: &CxSmiles, counts: &HashMap<String, Vec<u32>>) -> usize {
         }
     }
     copies.into_iter().fold(0, usize::saturating_add)
+}
+
+/// 結合だけのメンバー (`**`) か。
+fn is_bond(m: &CxSmiles) -> bool {
+    let point =
+        |l: &String| l.is_empty() || matches!(LabelKind::of(l), LabelKind::AttachmentPoint(_));
+    m.mol.atoms.len() == 2
+        && m.mol.bonds.len() == 1
+        && m.mol.atoms.iter().all(|a| a.symbol == "*")
+        && m.ext.atom_labels.iter().all(point)
 }
 
 /// ラベルのない `*` を結合点とみなし、`_AP1` から番号を付ける。
