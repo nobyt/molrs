@@ -7,6 +7,7 @@
 //!
 //! - `--pairs`: 標準入力の各行 `SMARTS<TAB>SMILES` の一致を、見つかった順に
 //!   `原子,原子 原子,原子` の形で出す (`r<n>` は最小の環の大きさ、立体は無視)
+//! - `--stereo-pairs`: 同じ形で、`@` と `/` `\` の立体も見る
 //! - `--bench`: 2 つのファイル (行の最初の欄だけ読む) の総当たりを 1 スレッドで計る
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -86,14 +87,17 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["--bench", patterns, molecules] => bench(patterns, molecules),
-        ["--pairs"] => {
+        [mode @ ("--pairs" | "--stereo-pairs")] => {
             for line in std::io::stdin().lock().lines() {
                 let line = line.expect("stdin is UTF-8");
                 let (q, t) = line.split_once('\t').expect("SMARTS<TAB>SMILES");
                 match (parse_smarts(q), build_molecule_graph(t)) {
                     (Ok(q), Ok(g)) => {
                         let q = q.with_smallest_ring_sizes();
-                        let found = smarts_matches(&MolView::build(&g), &q);
+                        let found = match mode {
+                            "--pairs" => smarts_matches(&MolView::build(&g), &q),
+                            _ => smarts_matches_with_stereo(&g, &q),
+                        };
                         let join = |m: &Vec<usize>| {
                             let m: Vec<String> = m.iter().map(usize::to_string).collect();
                             m.join(",")
@@ -106,7 +110,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: smarts --pairs | --bench PATTERNS MOLECULES");
+            eprintln!("usage: smarts --pairs | --stereo-pairs | --bench PATTERNS MOLECULES");
             std::process::exit(2)
         }
     }
