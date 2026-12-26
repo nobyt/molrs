@@ -529,6 +529,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
     ("monohydriodide", "hydroiodide", false, false, ""),
     ("hydriodide", "hydroiodide", false, false, ""),
     ("tertbutyl", "tert-butyl", false, false, ""),
+    ("p-tosylate", "4-methylbenzenesulfonate", false, false, ""),
+    ("p-tosyl", "tosyl", false, false, ""),
     ("tosylate", "4-methylbenzenesulfonate", false, false, ""),
     ("triflate", "trifluoromethanesulfonate", false, false, ""),
     ("bisulfate", "hydrogen sulfate", false, false, ""),
@@ -1186,6 +1188,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phytane", "2,6,10,14-tetramethylhexadecane", false, true, ""),
         // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
         ("glycolyl", "glycoloyl", false, false, ""),
+        // `5-(4-biphenoxymethyl)` (CAS) = biphenyl-4-yloxy
+        ("biphenoxy", "biphenylyloxy", false, false, ""),
         ("lactyl", "lactoyl", false, true, ""),
         ("triflyl", "(trifluoromethyl)sulfonyl", false, false, ""),
         ("alpha-naphthyl", "naphthalen-1-yl", false, false, ""),
@@ -1840,5 +1844,92 @@ pub(super) fn glued_alkyl_ester(n: Normalized) -> Normalized {
         return n;
     }
     hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `Benzo(B)Fluoranthene`, `5,7-Dimethyl(1,2,4)Triazolo(4,3-A)Pyrimidine` (PubChem の Title Case):
+/// 縮合の文字 `(4,3-A)` を小文字にし、括弧の直後の大文字で始まる語も小文字にする
+pub(super) fn title_case_fusion(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut fusion = false;
+    for i in 1..b.len() {
+        // `(B)` / `(4,3-A)` / `[2,3-D]`: 前が文字で、中が [数字,]- と 1 文字の大文字
+        if matches!(b[i], b'(' | b'[') && b[i - 1].is_ascii_lowercase() {
+            let Some(j) = b[i + 1..].iter().position(|c| matches!(c, b')' | b']')).map(|x| x + i + 1) else { continue };
+            let inner = &b[i + 1..j];
+            let (loc, letter) = inner.split_at(inner.len().saturating_sub(1));
+            // (`Phe(4-F)` のフッ素は除く: 縮合の文字の後には環の名前が続き、ロカントは 2 つ以上)
+            let ring_next = b.get(j + 1).is_some_and(u8::is_ascii_alphabetic);
+            if ring_next && letter.len() == 1 && (b'A'..=b'M').contains(&letter[0]) && !matches!(letter[0], b'F' | b'H' | b'I' | b'K') && (loc.is_empty() || loc.ends_with(b"-") && loc.contains(&b',') && loc[..loc.len() - 1].iter().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\''))) {
+                hits.push((j - 1, j, (letter[0] as char).to_ascii_lowercase().to_string()));
+                fusion = true;
+            }
+        }
+    }
+    if !fusion {
+        return n;
+    }
+    // 括弧の直後の `Fluoranthene`, `Triazolo`, `Pyrimidine`
+    for i in 1..b.len() {
+        if matches!(b[i - 1], b')' | b']') && b[i].is_ascii_uppercase() && b.get(i + 1..i + 4).is_some_and(|w| w.iter().all(u8::is_ascii_lowercase)) {
+            hits.push((i, i + 1, (b[i] as char).to_ascii_lowercase().to_string()));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `3-P-Tolyl-1h-Pyrazolo...`, `M-Chlorophenyl` (PubChem の Title Case): 大文字の語が続く `P-`/`M-` は
+/// パラ・メタ (`P-` はリンの化合物でなければ)
+pub(super) fn title_case_para_meta(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let phos = t.to_ascii_lowercase().contains("phosph");
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 0..b.len().saturating_sub(5) {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ');
+        if lead && (b[i] == b'M' || b[i] == b'P' && !phos) && b[i + 1] == b'-' && b[i + 2].is_ascii_uppercase() && b[i + 3..i + 6].iter().all(u8::is_ascii_lowercase) {
+            hits.push((i, i + 1, (b[i] as char).to_ascii_lowercase().to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `6-chloro-s-triazolo[4,3-b]pyridazine` (symmetric = 1,2,4), `1H-v-Triazolo(4,5-d)` (vicinal = 1,2,3),
+/// `as-triazino` (1,2,4), `s-triazino` (1,3,5): 縮合接頭語の古い記号
+pub(super) fn sym_triazolo(n: Normalized) -> Normalized {
+    const MAP: &[(&str, &str)] = &[
+        ("as-triazino", "[1,2,4]triazino"),
+        ("s-triazino", "[1,3,5]triazino"),
+        ("s-triazolo", "[1,2,4]triazolo"),
+        ("v-triazolo", "[1,2,3]triazolo"),
+        // 母体の `[5,1-c]-s-triazole`
+        ("s-triazol", "1,2,4-triazol"),
+        ("v-triazol", "1,2,3-triazol"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ');
+        let hit = MAP.iter().find(|(f, _)| lead && lo[i..].starts_with(f));
+        // (`[3,2-e]-s-triazolo`: 縮合接頭語の間のハイフンは消す)
+        let dash = i >= 2 && b[i - 1] == b'-' && matches!(b[i - 2], b']' | b')') && hit.is_some_and(|h| h.1.starts_with('['));
+        // (`bis-triazolo`: 前の語が `bi` で終わる `s-` は除く)
+        if let Some(&(f, mut to)) = hit.filter(|_| !lo[..i].ends_with("bi")) {
+            // CAS の `s-Triazole-2-thiol, 1-phenyl-`: 2 位が炭素の番号付け (1,3,4)
+            if to == "1,2,4-triazol" && ["e-2-", "-2-"].iter().any(|x| lo[i + f.len()..].starts_with(x)) {
+                to = "1,3,4-triazol";
+            }
+            hits.push((if dash { i - 1 } else { i }, i + f.len(), to.to_string()));
+            i += f.len();
+        } else {
+            i += 1;
+        }
+    }
     replace_hits(n, &t, hits)
 }
