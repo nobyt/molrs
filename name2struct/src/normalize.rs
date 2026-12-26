@@ -7571,6 +7571,8 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         ("Dab", "2,4-diaminobutanoyl", "4-amino-2-[{I}amino]butanoyl", "4-amino-2-[{I}amino]butan", 0, "(2S)-", "(2R)-"),
         ("Dap", "2,3-diaminopropanoyl", "3-amino-2-[{I}amino]propanoyl", "3-amino-2-[{I}amino]propan", 0, "(2S)-", "(2R)-"),
         ("Dpr", "2,3-diaminopropanoyl", "3-amino-2-[{I}amino]propanoyl", "3-amino-2-[{I}amino]propan", 0, "(2S)-", "(2R)-"),
+        // penicillamine: L は CIP で R (3 位の S が順位を変える)
+        ("Pen", "2-amino-3-methyl-3-sulfanylbutanoyl", "3-methyl-2-[{I}amino]-3-sulfanylbutanoyl", "3-methyl-2-[{I}amino]-3-sulfanylbutan", 0, "(2R)-", "(2S)-"),
         ("Phg", "2-amino-2-phenylacetyl", "2-[{I}amino]-2-phenylacetyl", "2-[{I}amino]-2-phenylacet", 2, "(2S)-", "(2R)-"),
         ("aThr", "2-amino-3-hydroxybutanoyl", "3-hydroxy-2-[{I}amino]butanoyl", "3-hydroxy-2-[{I}amino]butan", 0, "(2S,3S)-", "(2R,3R)-"),
         ("aIle", "2-amino-3-methylpentanoyl", "3-methyl-2-[{I}amino]pentanoyl", "3-methyl-2-[{I}amino]pentan", 0, "(2S,3R)-", "(2R,3S)-"),
@@ -7594,6 +7596,8 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         ("Tos", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
         ("Ts", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
         ("Trt", "N-trityl-", "trityl"),
+        // `deamino-Cys` (N 末端の 3-sulfanylpropanoyl; 下で `deamino~Cys` にする)
+        ("deamino~Cys", "N-(3-sulfanylpropanoyl)-", "3-sulfanylpropanoyl"),
     ];
     // C 末端: (記号, 前に付ける語, 母体の語尾の形)
     // 0 = 酸, 1 = アミド, 2 = エステル (`methyl ...ate`), 3 = N-メチルアミド, 4 = ヒドラジド
@@ -7639,6 +7643,30 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     }
     // `N(Me)Phe`: N-メチルの残基 (括弧を外して印を付ける)
     let mut t = t.replace("N(Me)", "Nme");
+    if let Some(r) = t.strip_prefix("deamino-Cys-") {
+        t = format!("deamino~Cys-{r}");
+    }
+    // 環の置換基 `Phe(4-Cl)`, `Tyr(3,5-diI)`, `Trp(5-F)` → `Phe@4^Cl`, `Tyr@3%5^diI`
+    for aa in ["Phe", "Tyr", "Trp"] {
+        let open = format!("{aa}(");
+        let mut from = 0;
+        while let Some(off) = t[from..].find(&open) {
+            let i = from + off;
+            let st = i + open.len();
+            let Some(cl) = t[st..].find(')') else { break };
+            let inner = t[st..st + cl].to_string();
+            let ok = inner.split_once('-').is_some_and(|(l, g)| {
+                !l.is_empty() && l.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_digit()) && !g.is_empty() && g.bytes().all(|c| c.is_ascii_alphanumeric())
+            });
+            if !ok {
+                from = st;
+                continue;
+            }
+            let enc = format!("{aa}@{}", inner.replace('-', "^").replace(',', "%"));
+            t = format!("{}{}{}", &t[..i], enc, &t[st + cl + 1..]);
+            from = i + enc.len();
+        }
+    }
     for (aa, pg) in [
         ("Ser", "tBu"), ("Thr", "tBu"), ("Tyr", "tBu"), ("Cys", "tBu"),
         ("Ser", "Bzl"), ("Thr", "Bzl"), ("Tyr", "Bzl"), ("Cys", "Bzl"),
@@ -7716,6 +7744,42 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
                         return n;
                     }
                     res.push(Res::Sys(row, d));
+                } else if let Some((aa, enc)) = code.split_once('@') {
+                    // 環の置換基付きの Phe/Tyr/Trp
+                    let Some((locs, grp)) = enc.split_once('^') else { return n };
+                    let locs = locs.replace('%', ",");
+                    let k = locs.split(',').count();
+                    let (mult, g) = match k {
+                        1 => ("", grp),
+                        2 => ("di", grp.strip_prefix("di").unwrap_or(grp)),
+                        3 => ("tri", grp.strip_prefix("tri").unwrap_or(grp)),
+                        _ => return n,
+                    };
+                    let gname = match g {
+                        "Cl" => "chloro",
+                        "F" => "fluoro",
+                        "Br" => "bromo",
+                        "I" => "iodo",
+                        "NO2" => "nitro",
+                        "Me" => "methyl",
+                        "OMe" => "methoxy",
+                        "NH2" => "amino",
+                        "CN" => "cyano",
+                        "OH" => "hydroxy",
+                        "CF3" => "(trifluoromethyl)",
+                        "tBu" => "tert-butyl",
+                        "Ph" => "phenyl",
+                        "Et" => "ethyl",
+                        _ => return n,
+                    };
+                    let mult = if gname.starts_with('(') && !mult.is_empty() { if k == 2 { "bis" } else { "tris" } } else { mult };
+                    let stem = match aa {
+                        "Phe" => ("phenylalanyl", "phenylalanine"),
+                        "Tyr" => ("tyrosyl", "tyrosine"),
+                        _ => ("tryptophyl", "tryptophan"),
+                    };
+                    let c = if c != "DL-" { c } else { "" };
+                    res.push(Res::Trivial(format!("{locs}-{mult}{gname}-{c}{}", stem.0), format!("{locs}-{mult}{gname}-{c}{}", stem.1)));
                 } else {
                     let Some(&(_, yl, parent, chiral)) = CODES.iter().find(|r| r.0 == code) else { return n };
                     // DL- は立体を書かない形と同じ (入れ子の中の `3-cyclohexyl-DL-alanyl` は読めない)

@@ -2323,3 +2323,11 @@ fn cyclic_peptides_and_single_disulfide_bridge() {
     same("cyclo[Arg-Gly-Asp-D-Phe-Val]", "CC(C)[C@@H]1NC(=O)[C@@H](Cc2ccccc2)NC(=O)[C@H](CC(=O)O)NC(=O)CNC(=O)[C@H](CCCNC(N)=N)NC1=O");
     same("H-Cys(1)-Tyr-Ile-Gln-Asn-Cys(1)-Pro-Leu-Gly-NH2", "CC[C@H](C)[C@@H]1NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)[C@@H](N)CSSC[C@@H](C(=O)N2CCC[C@H]2C(=O)N[C@@H](CC(C)C)C(=O)NCC(N)=O)NC(=O)[C@H](CC(N)=O)NC(=O)[C@H](CCC(N)=O)NC1=O");
 }
+
+#[test]
+fn peptide_penicillamine_deamino_cys_and_ring_substituted_residues() {
+    same("H-Tyr-D-Cys(1)-Phe-D-Pen(1)-OH", "CC1([C@@H](NC(=O)[C@@H](NC(=O)[C@@H](CSS1)NC(=O)[C@H](CC2=CC=C(C=C2)O)N)CC3=CC=CC=C3)C(=O)O)C");
+    same("H-Tyr(3,5-diI)-Ala-OH", "C[C@H](NC(=O)[C@@H](N)Cc1cc(I)c(O)c(I)c1)C(=O)O");
+    same("Boc-Phe(4-CF3)-OH", "CC(C)(C)OC(=O)N[C@@H](Cc1ccc(C(F)(F)F)cc1)C(=O)O");
+    same("deamino-Cys(1)-Tyr-Ile-Thr-Asn-Cys(1)-Pro-Lys-Gly-NH2", "CC[C@H](C)[C@H]1C(=O)N[C@H](C(=O)N[C@H](C(=O)N[C@@H](CSSCCC(=O)N[C@H](C(=O)N1)CC2=CC=C(C=C2)O)C(=O)N3CCC[C@H]3C(=O)N[C@@H](CCCCN)C(=O)NCC(=O)N)CC(=O)N)[C@@H](C)O");
+}
