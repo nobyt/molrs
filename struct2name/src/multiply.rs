@@ -108,7 +108,9 @@ fn primes(rest: &str) -> usize {
         match b[i] {
             b'[' => {
                 let body = rest[i + 1..].split(']').next().unwrap_or_default();
-                let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit() && ["-bi", "-ter", "-quater"].iter().any(|w| body.contains(w));
+                let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit()
+                    // `[1,1'-biphenyl]`: 最初のハイフンまでがロカントだけ (`[4'-propyl[1,1'-biphenyl]-3-yl]` は置換基)
+                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert"));
                 open.push(own);
                 depth += i32::from(!own);
             }
@@ -647,5 +649,28 @@ impl Namer<'_> {
             }
             None => (format!("{head}-{shown}-{tail}"), !b.bare),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::primes;
+
+    #[test]
+    fn primes_of_the_unit_itself() {
+        for (t, n) in [
+            ("[1,1'-biphenyl]-4-carboxylic acid", 1),
+            ("N,N-dimethyl[1,1'-biphenyl]-4-amine", 1),
+            ("[1,1':4',1''-terphenyl]-4-ol", 2),
+            ("3H-spiro[[2]benzofuran-1,4'-piperidine]", 1),
+            ("9,9'-spirobi[fluorene]", 1),
+            ("1-[4'-propyl-6-(trifluoromethyl)[1,1'-biphenyl]-3-yl]-1H-pyrazole", 0),
+            ("1-[2'-tert-butyl-9,9'-spirobi[fluoren]-3'-yl]-1H-benzimidazole", 0),
+            ("1-([1,1'-biphenyl]-4-yl)-1H-pyrazole", 0),
+            ("thieno[2',3':4,5]pyrrolo[1,2-a]pyrazine", 0),
+            ("benzene-1-sulfonic acid", 0),
+        ] {
+            assert_eq!(primes(t), n, "{t}");
+        }
     }
 }
