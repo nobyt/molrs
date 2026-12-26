@@ -203,6 +203,7 @@ pub fn name(m: &Mol) -> Option<String> {
         ("S", 0, "-Cl -Cl =O") => "thionyl dichloride",
         ("S", 0, "=S") => "disulfur",
         ("O", 1, "-O- =O") => "ozone",
+        ("N", 1, "#N -O-") => "dinitrogen oxide",
         ("N", 1, "=N- =NH") => "hydrazoic acid",
         ("N", 0, "-O- =O") => "nitrite",
         ("S", 0, "=O =O =O") => "sulfur trioxide",

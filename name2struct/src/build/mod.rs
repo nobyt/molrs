@@ -1175,6 +1175,12 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 || matches!(f.atoms[i].elem.as_str(), "Si" | "Ge" | "Sn") && (f.attach.is_empty() || SI_GROUP_ONE.with(|c| c.get()));
             (it.next().is_none() && suffixed).then_some(i)
         })
+        .or_else(|| {
+            // `S,S-diethyl-N-phenyl-lambda4-sulfanimine`: λ 標記の単核の母体の原子
+            let mut it = f.atoms.iter().enumerate().filter(|(_, a)| a.scope == 0 && (a.label.is_empty() || a.label == "-") && a.lambda.is_some() && a.elem == t);
+            let (i, _) = it.next()?;
+            (matches!(t, "S" | "Se" | "Te") && it.next().is_none() && f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))).then_some(i)
+        })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
 }
 
@@ -3351,7 +3357,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .flatten()
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
                 // `trimethylsilanecarboxamide`: 単核の母体の原子に空きがあればそこ (N に付く基には N を書く)
-                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B")) && f.free_valence_strict(0) >= need && !taken.contains(&0);
+                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && (matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B") || f.atoms[0].lambda.is_some() && matches!(f.atoms[0].elem.as_str(), "S" | "Se" | "Te"))) && f.free_valence_strict(0) >= need && !taken.contains(&0);
                 // `1-amino-2-chloropropylphosphonic acid`: 酸の母体 (phosphonic acid など) では、ロカントのない基は中心の原子だけに付く
                 // (OH の O に付けると入れ子の誤った読みが通ってしまう)
                 let acid_centre = matches!(&s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "phosphonic acid" | "phosphinic acid" | "boronic acid" | "borinic acid" | "arsonic acid"));
