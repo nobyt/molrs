@@ -2512,3 +2512,36 @@ fn cas_amine_with_comma_anion_is_a_salt() {
     same("Decylamine, acetate", "CCCCCCCCCCN.CC(=O)O");
     same("Aniline, acetate", "Nc1ccccc1.CC(=O)O");
 }
+
+#[test]
+fn cas_triazen_1_yl_with_unsaturation_locant() {
+    same("4-(3,3-Dimethyl-1-triazen-1-yl)benzonitrile", "CN(C)N=Nc1ccc(C#N)cc1");
+    same("2-(3-(5-Chloro-2-methoxyphenyl)-1-methyl-2-triazen-1-yl)acetic acid", "COc1ccc(Cl)cc1N=NN(C)CC(=O)O");
+}
+
+#[test]
+fn phosphinic_acids_take_both_prefixes_and_dodecamethylene() {
+    same("Phosphinic acid, (3-oxopropyl)phenyl-, ethyl ester", "CCOP(=O)(CCC=O)c1ccccc1");
+    same("(3-Aminopropyl)methylphosphinic acid", "CP(=O)(CCCN)O");
+    same("Cyclohexylmethylphosphinic acid, methyl ester", "COP(=O)(C)C1CCCCC1");
+    same("tert-Butylphenylphosphinic acid", "CC(C)(C)P(=O)(c1ccccc1)O");
+    same("dodecamethylenediamine", "NCCCCCCCCCCCCN");
+    same("Ammonium, oxydiethylenebis(allyldimethyl-, dibromide", "C=CC[N+](C)(C)CCOCC[N+](C)(C)CC=C.[Br-].[Br-]");
+}
+
+#[test]
+fn decalin_imidothiocarbamates_and_cyclophosphazenes() {
+    same("Perfluoro-2-methyldecalin", "FC1(F)C(F)(F)C2(F)C(F)(F)C(F)(F)C(F)(C(F)(F)F)C(F)(F)C2(F)C(F)(F)C1(F)F");
+    same("(2-Amino-1,3-thiazol-4-YL)methyl imidothiocarbamate", "C1=C(N=C(S1)N)CSC(=N)N");
+    same("2,2-Dichloro-1-(formylamino)vinyl N'-(3,4-dichlorophenyl)-N,N-diethylimidothiocarbamate", "CCN(CC)C(=NC1=CC(=C(C=C1)Cl)Cl)SC(=C(Cl)Cl)NC=O");
+    same("Hexachlorocyclotriphosphazene", "ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1");
+}
+
+#[test]
+fn neuraminic_acids_with_anomers_and_o_acyl_groups() {
+    same("N-Acetyl-Neuraminic Acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-acetyl-beta-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-alpha-D-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-4-O-acetylneuraminic acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)OC(=O)C");
+    same("N-glycolylglycine", "OCC(=O)NCC(=O)O");
+}

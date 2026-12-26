@@ -507,10 +507,12 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
         return Err(NameError::Unsupported("mixture".into()));
     }
     let mut out = Vec::new();
-    for (_, small, n, k) in &names {
+    for (q, small, n, k) in &names {
         // `diazanium` `triazanide` `disulfanide` は鎖の母体の名前でもある
         out.push(match *k {
             1 => n.clone(),
+            // `diethanaminium` は `ethane-1,2-diaminium` とも読める: `bis(ethanaminium)`
+            k if *q > 0 && !small && n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}({n})", text::bis(k)),
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),

@@ -1151,3 +1151,13 @@ fn seniority_of_noncarbon_acids() {
         ("COP(=O)(OC)OCCP(=O)(OC)OC", "dimethyl {2-[(dimethoxyphosphoryl)oxy]ethyl}phosphonate"),
     ]);
 }
+
+/// 単純な語の陽イオンも `di` でなく `bis` で数える (`diethanaminium` は二価の陽イオンとも読める)。
+#[test]
+fn repeated_cations() {
+    check(&[
+        ("CC[NH3+].CC[NH3+].[O-]S(=O)(=O)[O-]", "bis(ethanaminium) sulfate"),
+        ("NC(N)=[NH2+].NC(N)=[NH2+].[O-]C(=O)[O-]", "bis(guanidinium) carbonate"),
+        ("[NH4+].[NH4+].[O-]C(=O)C(=O)[O-]", "diammonium oxalate"),
+    ]);
+}
