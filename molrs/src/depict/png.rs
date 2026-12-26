@@ -24,10 +24,14 @@ pub fn to_png(
     s: &Style,
     dpi: f64,
 ) -> Result<Vec<u8>, DepictError> {
+    encode_png(&draw(g, c, s), s, dpi)
+}
+
+/// 図形を PNG にする。
+pub(crate) fn encode_png(d: &Drawing, s: &Style, dpi: f64) -> Result<Vec<u8>, DepictError> {
     if !(dpi.is_finite() && dpi > 0.0) {
         return Err(DepictError::LayoutFailed(format!("invalid dpi: {dpi}")));
     }
-    let d = draw(g, c, s);
     let scale = dpi / PT_PER_INCH;
     let (w, h) = ((d.width * scale).ceil(), (d.height * scale).ceil());
     if w * h > MAX_PIXELS {
@@ -36,7 +40,7 @@ pub fn to_png(
         )));
     }
     let mut canvas = Canvas::new(w.max(1.0) as usize, h.max(1.0) as usize);
-    render(&d, s, scale, &mut canvas);
+    render(d, s, scale, &mut canvas);
     Ok(canvas.encode(dpi))
 }
 
@@ -53,6 +57,17 @@ fn render(d: &Drawing, s: &Style, scale: f64, canvas: &mut Canvas) {
             Op::Polygon(pts) => {
                 let pts: Vec<Point2> = pts.iter().map(|&p| p * scale).collect();
                 canvas.polygon(&pts);
+            }
+            Op::Path { pts, width } => {
+                for w in pts.windows(2) {
+                    canvas.stroke(Stroke {
+                        a: w[0] * scale,
+                        b: w[1] * scale,
+                        width: width * scale,
+                        round: (true, true),
+                        clip: None,
+                    });
+                }
             }
             Op::Text { anchor, label } => {
                 let fs = s.font_size_pt;

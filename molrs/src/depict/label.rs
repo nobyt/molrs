@@ -6,6 +6,7 @@
 //! 上・下のどれかに置く (GR-2.1.6, 2.1.7)。文字の矩形は結合線のクリップ
 //! (margin_width) にも使う。
 
+use super::alias::{Alias, Script};
 use super::point2::Point2;
 use super::Style;
 use crate::graph::MoleculeGraph;
@@ -31,6 +32,17 @@ fn char_width(c: char) -> f64 {
         'L' => 0.556,
         'M' => 0.833,
         'W' => 0.944,
+        '\'' => 0.191,
+        ',' | '.' | '/' | ':' | ';' | '[' | ']' | ' ' => 0.278,
+        '(' | ')' | '-' => 0.333,
+        '*' => 0.389,
+        '=' | '<' | '>' => 0.584,
+        '&' => 0.667,
+        '%' => 0.889,
+        '?' | '#' | '_' => 0.556,
+        '!' => 0.278,
+        '~' => 0.584,
+        '"' => 0.355,
         _ => 0.6,
     }
 }
@@ -95,6 +107,8 @@ pub(crate) struct LabelSpec {
     pub n_h: u8,
     pub charge: i8,
     pub marks: AtomMarks,
+    /// 元素記号と H の代わりに書くラベル
+    pub alias: Option<Alias>,
 }
 
 /// H を置く側。
@@ -125,7 +139,7 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
-    fn inflated(self, m: f64) -> Rect {
+    pub fn inflated(self, m: f64) -> Rect {
         Rect {
             min: self.min - Point2::new(m, m),
             max: self.max + Point2::new(m, m),
@@ -299,6 +313,9 @@ pub(crate) fn build_label(
     sup_dy: f64,
     style: &Style,
 ) -> AtomLabel {
+    if let Some(alias) = &spec.alias {
+        return build_alias(alias, spec.charge, side, centered, sup_dy, style);
+    }
     let fs = style.font_size_pt;
     let run = |text: String, rel: f64, dy: f64| Run {
         text,
@@ -387,11 +404,18 @@ pub(crate) fn build_label(
             origin: Point2::new(-char_width('H') / 2.0 * fs, step * fs),
         });
     }
+    let rects = measure(&lines, fs);
+    AtomLabel { lines, rects }
+}
+
+/// 文字ごとの矩形。
+fn measure(lines: &[Line], fs: f64) -> Vec<Rect> {
     let mut rects = Vec::new();
-    for l in &lines {
+    for l in lines {
         let mut x = l.origin.x;
         for r in &l.runs {
-            let (w, y) = (width(r), l.origin.y + r.dy_em * fs);
+            let w = text_width(&r.text) * fs * r.rel_size;
+            let (w, y) = (w, l.origin.y + r.dy_em * fs);
             let h = half_height(&r.text) * fs * r.rel_size;
             // 文字の左右には字送りの余白がある
             let side = 0.06 * fs * r.rel_size;
@@ -404,6 +428,95 @@ pub(crate) fn build_label(
             x += w;
         }
     }
+    rects
+}
+
+/// ラベルの文字を、通常・下付き・上付きの大きさで並べる。
+pub(crate) fn alias_runs(parts: &[(String, Script)]) -> Vec<Run> {
+    let run = |(text, script): &(String, Script)| {
+        let (rel_size, dy_em) = match script {
+            Script::Normal => (1.0, 0.0),
+            Script::Sub => (SUB_SIZE, SUB_DY),
+            Script::Super => (SUB_SIZE, SUP_DY),
+        };
+        Run {
+            text: text.clone(),
+            rel_size,
+            dy_em,
+        }
+    };
+    parts.iter().map(run).collect()
+}
+
+/// [`build_label`] の、CXSMILES のラベル用。結合する側の端の文字を原子に合わせる。
+fn build_alias(
+    alias: &Alias,
+    charge: i8,
+    side: HSide,
+    centered: bool,
+    sup_dy: f64,
+    style: &Style,
+) -> AtomLabel {
+    let fs = style.font_size_pt;
+    let mut runs = alias_runs(match side {
+        HSide::Left => &alias.left,
+        _ if centered => &alias.written,
+        _ => &alias.right,
+    });
+    let normal = |r: &Run| r.rel_size == 1.0;
+    let chosen = if side == HSide::Left {
+        runs.iter().rposition(normal)
+    } else {
+        runs.iter().position(normal)
+    };
+    let width = |r: &Run| text_width(&r.text) * r.rel_size;
+    let k = chosen.unwrap_or(0);
+    let before: f64 = runs[..k].iter().map(width).sum();
+    let end = |c: Option<char>| c.map_or(0.0, char_width) / 2.0;
+    let anchor = runs.get(k).map_or(0.0, |r| {
+        if centered && runs.len() <= 2 {
+            width(r) / 2.0
+        } else if side == HSide::Left {
+            width(r) - end(r.text.chars().last())
+        } else {
+            end(r.text.chars().next())
+        }
+    });
+    if charge != 0 {
+        let sign = if charge > 0 { "+" } else { "–" };
+        let n = charge.unsigned_abs();
+        runs.push(Run {
+            text: if n > 1 {
+                format!("{n}{sign}")
+            } else {
+                sign.into()
+            },
+            rel_size: SUB_SIZE,
+            dy_em: sup_dy,
+        });
+    }
+    let lines = vec![Line {
+        runs,
+        origin: Point2::new(-(before + anchor) * fs, 0.0),
+    }];
+    let rects = measure(&lines, fs);
+    AtomLabel { lines, rects }
+}
+
+/// 原子に付かない 1 行の文字。原点は文字の中央。
+pub(crate) fn free_text(parts: &[(String, Script)], size: f64, style: &Style) -> AtomLabel {
+    let fs = style.font_size_pt;
+    let mut runs = alias_runs(parts);
+    for r in &mut runs {
+        r.rel_size *= size;
+        r.dy_em *= size;
+    }
+    let width: f64 = runs.iter().map(|r| text_width(&r.text) * r.rel_size).sum();
+    let lines = vec![Line {
+        runs,
+        origin: Point2::new(-0.5 * width * fs, 0.0),
+    }];
+    let rects = measure(&lines, fs);
     AtomLabel { lines, rects }
 }
 
@@ -460,6 +573,8 @@ pub(crate) fn place_labels(
         let sum = vadj[i].iter().fold(Point2::ZERO, |s, &j| {
             s + (pt[j] - pt[i]).normalized().unwrap_or(Point2::ZERO)
         });
+        // 鎖の途中のラベルは、書かれた順のまま読ませる
+        let through = spec.alias.is_some() && vadj[i].len() >= 2;
         let mut sides = vec![HSide::Right, HSide::Left];
         // 単独の分子は HCl, H2O, NH3, CH4 と書く
         let acid = matches!(
@@ -468,6 +583,9 @@ pub(crate) fn place_labels(
         );
         if sum.x > 1e-6 || (vadj[i].is_empty() && acid && spec.charge == 0) {
             sides.reverse();
+        }
+        if through {
+            sides = vec![HSide::Right];
         }
         // 2 行にするのは、両側に結合があるときだけ (GR-2.1.7)
         if spec.n_h > 0 && vadj[i].len() >= 2 {
@@ -564,7 +682,7 @@ mod tests {
             symbol: symbol.into(),
             n_h,
             charge,
-            marks: AtomMarks::default(),
+            ..LabelSpec::default()
         }
     }
 
