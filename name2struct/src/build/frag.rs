@@ -278,7 +278,8 @@ impl Frag {
         self.atoms
             .iter()
             .position(|a| a.scope == 0 && a.label == label)
-            .or_else(|| self.atoms.iter().position(|a| a.scope == 0 && a.alias == label))
+            // (別名は `|` 区切りで複数: biguanide の `1|N1|N`)
+            .or_else(|| self.atoms.iter().position(|a| a.scope == 0 && a.alias.split('|').any(|x| x == label)))
     }
 
     /// 結合次数の和 (mancude 結合は 1 と数える)。

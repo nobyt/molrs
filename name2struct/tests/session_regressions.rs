@@ -2714,3 +2714,24 @@ fn cas_stereo_after_heading_and_diacid_esters() {
     same("2-Butenedioic acid (2Z)-, 1-(2-hydroxyethyl) ester", "OCCOC(=O)/C=C\\C(=O)O");
     same("Ethanedioic acid, 1,2-bis[(4-methylphenyl)methyl] ester", "Cc1ccc(COC(=O)C(=O)OCc2ccc(C)cc2)cc1");
 }
+
+#[test]
+fn cas_biguanides_and_toluamides() {
+    same("N-Ethylimidodicarbonimidic diamide", "CCN=C(N)N=C(N)N");
+    same("N-(3,4-Dichlorophenyl)-N'-(1-methylethyl)imidodicarbonimidic diamide", "CC(C)N=C(N)N=C(N)NC1=CC(=C(C=C1)Cl)Cl");
+    same("1-phenylbiguanide", "NC(=N)NC(=N)Nc1ccccc1");
+    same("N,N-diethyl-m-toluamide", "CCN(CC)C(=O)C1=CC=CC(=C1)C");
+    same("N-methyl-2-toluamide", "CC1=CC=CC=C1C(=O)NC");
+}
+
+#[test]
+fn carbamothioic_chlorides_are_acid_halides() {
+    same("Carbamothioic chloride, dimethyl-", "CN(C)C(Cl)=S");
+    same("Carbamothioic chloride, (4-chlorophenyl)methyl-(9CI)", "C1=CC(=CC=C1CNC(=S)Cl)Cl");
+}
+
+#[test]
+fn parenthesized_indicated_hydrogen_before_ring_names() {
+    same("4,4,7,7-Tetranitro-4,5,6,7-tetrahydro(2H)benzotriazole", "C1CC(C2=NNN=C2C1([N+](=O)[O-])[N+](=O)[O-])([N+](=O)[O-])[N+](=O)[O-]");
+    same("1,2,4,5,7,8-Hexachloro(9H)xanthene", "Clc1cc(Cl)c2Oc3c(Cl)cc(Cl)c(Cl)c3Cc2c1Cl");
+}

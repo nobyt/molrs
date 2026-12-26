@@ -35,6 +35,18 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-anisate", "2-methoxybenzoate", false, false, ""),
         ("m-anisate", "3-methoxybenzoate", false, false, ""),
         ("p-anisate", "4-methoxybenzoate", false, false, ""),
+        // `dimethylcarbamothioic chloride` = (CH3)2N-C(=S)Cl (酸のハロゲン化物。`carbamothioic` + 塩化物イオンと読まない)
+        ("carbamothioic chloride", "carbamothioyl chloride", false, false, ""),
+        ("carbamothioic bromide", "carbamothioyl bromide", false, false, ""),
+        // CAS の biguanide
+        ("imidodicarbonimidic diamide", "biguanide", false, false, ""),
+        // `N,N-diethyl-m-toluamide` (DEET)
+        ("2-toluamide", "2-methylbenzamide", false, false, ""),
+        ("3-toluamide", "3-methylbenzamide", false, false, ""),
+        ("4-toluamide", "4-methylbenzamide", false, false, ""),
+        ("o-toluamide", "2-methylbenzamide", false, false, ""),
+        ("m-toluamide", "3-methylbenzamide", false, false, ""),
+        ("p-toluamide", "4-methylbenzamide", false, false, ""),
         ("o-toluic acid", "2-methylbenzoic acid", false, false, ""),
         ("m-toluic acid", "3-methylbenzoic acid", false, false, ""),
         ("p-toluic acid", "4-methylbenzoic acid", false, false, ""),
@@ -2051,5 +2063,34 @@ pub(super) fn spaced_ane_sulfonate(n: Normalized) -> Normalized {
         }
     }
     hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `4,5,6,7-Tetrahydro(2H)benzotriazole`, `1,2,4,5,7,8-Hexachloro(9H)xanthene` (PubChem): 括弧の指示水素が環の名前の
+/// 直前にある (重水素の `(2H)` ではない) → `...tetrahydro-2H-benzotriazole`
+pub(super) fn parenthesized_indicated_h(n: Normalized) -> Normalized {
+    const RING: &[&str] = &["benz", "pyr", "xanth", "quinol", "isoquinol", "indol", "indaz", "furan", "thiophen", "naphth", "chromen", "purin", "imidazol", "triazol", "tetrazol", "carbazol", "acridin", "phenanthr", "anthrac", "fluoren", "azepin", "diazepin", "thiazin", "oxazin", "pteridin", "inden", "azulen"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'(' || !(i == 0 || b[i - 1].is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j == i + 1 || b.get(j) != Some(&b'H') || b.get(j + 1) != Some(&b')') || !RING.iter().any(|r| lo[j + 2..].starts_with(r)) {
+            i += 1;
+            continue;
+        }
+        let ih = &t[i + 1..j + 1];
+        hits.push((i, j + 2, if i == 0 { format!("{ih}-") } else { format!("-{ih}-") }));
+        i = j + 2;
+    }
     replace_hits(n, &t, hits)
 }
