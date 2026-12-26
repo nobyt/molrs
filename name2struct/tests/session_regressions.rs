@@ -2386,3 +2386,10 @@ fn bare_alditols_vendor_bis_and_azolinediones() {
     same("N-[3-(5,7-dimethyl-1,3-benzoxazol-2-yl)phenyl]-3,5-bisnitrobenzamide", "Cc1cc(C)c2oc(-c3cccc(NC(=O)c4cc([N+](=O)[O-])cc([N+](=O)[O-])c4)c3)nc2c1");
     same("3-Chloro-1-(2-methylphenyl)-4-(3-methylphenoxy)azoline-2,5-dione", "Cc1cccc(OC2=C(Cl)C(=O)N(c3ccccc3C)C2=O)c1");
 }
+
+#[test]
+fn steroid_hydroxy_beta_with_alkyl_alpha_at_same_locant() {
+    // 17beta-hydroxy と 17alpha-methyl: 立体は OH の側の記述子で決める
+    same("17beta-hydroxy-17alpha-methylandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@]2(C)O");
+    same("17beta-hydroxy-17alpha-ethynylandrost-4-en-3-one", "C#C[C@]1(O)CC[C@H]2[C@@H]3CCC4=CC(=O)CC[C@]4(C)[C@H]3CC[C@@]21C");
+}
