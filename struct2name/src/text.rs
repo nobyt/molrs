@@ -110,7 +110,7 @@ pub fn times(n: usize, s: &Sub, next: bool) -> String {
     const CHAINY: &[&str] = &[
         "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl", "boranyl", "silanyl", "sulfanylidene", "selanylidene", "tellanylidene", "phosphanylidene", "silanylidene", "boranylidene", "disulfanyl", "trisulfanyl", "hydrazinyl", "diazenyl",
     ];
-    if CHAINY.contains(&t) || t.ends_with("asulfanyl") || t.starts_with('(') {
+    if CHAINY.iter().any(|c| t.ends_with(c)) || t.ends_with("asulfanyl") || t.starts_with('(') {
         return format!("{}{}", bis(n), wrap(t));
     }
     if s.simple {

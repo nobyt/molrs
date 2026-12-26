@@ -202,7 +202,8 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     if locs.len() != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
         return n;
     }
-    let after = &lo[k + "-phenylene ".len()..];
+    // (`bis(trihydrogen diphosphate)` は 1 語)
+    let after = &lo[k + "-phenylene ".len()..].replace("hydrogen ", "hydrogen");
     let word = after.split(' ').next().unwrap_or("");
     if !(word.ends_with("ate") || word.ends_with("ate)")) || after.contains(' ') {
         return n;

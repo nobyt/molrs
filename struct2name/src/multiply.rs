@@ -53,7 +53,7 @@ fn split(t: &str) -> Option<Named> {
     let at = t.find(MARK)?;
     if let Some(rest) = t[at + 1..].strip_prefix(' ') {
         // `ethane-1,2-diyl bis(dihydrogen phosphate)`
-        let ok = at == 0 && !rest.strip_prefix("dihydrogen ").unwrap_or(rest).contains([' ', MARK]);
+        let ok = at == 0 && !["hydrogen ", "dihydrogen ", "trihydrogen ", "tetrahydrogen "].iter().find_map(|h| rest.strip_prefix(h)).unwrap_or(rest).contains([' ', MARK]);
         return ok.then(|| Named { word: String::new(), loc: String::new(), stereo: vec![], rest: rest.into(), ester: true });
     }
     let (mut word, mut from) = (String::new(), 0);
@@ -136,6 +136,10 @@ fn primes(rest: &str) -> usize {
 
 /// 単位の名前に倍数詞を付ける: `dibenzoic acid`, `di(cyclohexane-1-carboxylic acid)`, `bis(4-bromobenzene)`。
 fn multiplied(k: usize, t: &str, bare: bool) -> String {
+    // `ethane-1,2-diyl bis(hydrogen sulfate)` (P-16.3.6)
+    if t.contains("hydrogen ") || matches!(t, "sulfate" | "phosphate" | "borate" | "silicate" | "phosphite" | "sulfite" | "carbonate" | "diphosphate" | "triphosphate") {
+        return format!("{}({t})", bis(k));
+    }
     if !bare {
         return format!("{}{}", bis(k), wrap(t));
     }

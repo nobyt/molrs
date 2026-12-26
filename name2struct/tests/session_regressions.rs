@@ -2434,3 +2434,28 @@ fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
     same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
     same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
 }
+
+#[test]
+fn noncarbon_oxoacids_and_multiplied_anions() {
+    // `bis(sulfate)`, `tris(iodide)` (P-16.3.6)
+    same("aluminum magnesium bis(sulfate)", "[Al+3].[Mg+2].[O-]S(=O)(=O)[O-].[O-]S(=O)(=O)[O-]");
+    same("aluminum tris(iodide)", "[Al+3].[I-].[I-].[I-]");
+    same("calcium bis(hydrogen carbonate)", "[Ca+2].OC(=O)[O-].OC(=O)[O-]");
+    same("ethane-1,2-diyl bis(phosphate)", "[O-]P(=O)([O-])OCCOP(=O)([O-])[O-]");
+    same("disodium ethane-1,2-diyl bis(sulfate)", "[Na+].[Na+].[O-]S(=O)(=O)OCCOS(=O)(=O)[O-]");
+    same("1,4-phenylene bis(trihydrogen diphosphate)", "OP(=O)(O)OP(=O)(O)Oc1ccc(cc1)OP(=O)(O)OP(=O)(O)O");
+    // 二リン酸・三リン酸のエステル
+    same("ethyl trihydrogen diphosphate", "CCOP(=O)(O)OP(=O)(O)O");
+    same("ethyl tetrahydrogen triphosphate", "CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O");
+    same("methyl hydrogen disulfate", "COS(=O)(=O)OS(=O)(=O)O");
+    same("triphosphoric acid", "OP(=O)(O)OP(=O)(O)OP(=O)(O)O");
+    // P-67.1.1.1
+    same("arsoric acid", "O[As](=O)(O)O");
+    same("trimethyl arsorite", "CO[As](OC)OC");
+    same("trimethyl stiborite", "CO[Sb](OC)OC");
+    same("ethyl dihydrogen phosphite", "CCOP(O)O");
+    same("methyl dihydrogen borate", "COB(O)O");
+    same("tellurous acid", "O[Te](=O)O");
+    same("chromic acid", "O[Cr](=O)(=O)O");
+    same("hypobromous acid", "OBr");
+}
