@@ -425,11 +425,19 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
         }
     }
     let n = Namer::new(&w, opt).component()?;
-    // 置換されていないときだけの保存名 (P-63.8.1)
+    // 置換されていないときだけの保存名 (P-22.1.3, P-63.2.4.1, P-63.8.1)
     Ok(match n.as_str() {
+        "methylbenzene" => "toluene".into(),
+        "1,2-dimethylbenzene" => "1,2-xylene".into(),
+        "1,3-dimethylbenzene" => "1,3-xylene".into(),
+        "1,4-dimethylbenzene" => "1,4-xylene".into(),
+        "methoxybenzene" => "anisole".into(),
+        "1-chlorocoronene" | "1-bromocoronene" | "1-fluorocoronene" | "1-iodocoronene" => n[2..].into(),
         "propan-1-olate" => "propoxide".into(),
         "butan-1-olate" => "butoxide".into(),
         "2-methylpropan-2-olate" => "tert-butoxide".into(),
+        // `thiacyclododecane`: 番号がほかに要らなければヘテロ原子の 1 も書かない (P-22.2.3.2.1)
+        s if s.strip_prefix("1-").is_some_and(|s| s.ends_with("ane") && s.bytes().all(|c| c.is_ascii_lowercase()) && s.split_once("acyclo").is_some_and(|x| x.0.len() < 7)) => n[2..].into(),
         _ => n,
     })
 }

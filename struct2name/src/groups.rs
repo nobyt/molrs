@@ -214,6 +214,9 @@ impl Mol {
         if self.el(n) != "N" {
             return None;
         }
+        if let &[(b, 3)] = &self.others(n, from)[..] {
+            return (self.atoms[n].q == 1 && self.is_c(b) && self.atoms[b].q == -1 && self.adj[b].len() == 1).then(|| ("isocyanide", vec![b]));
+        }
         let &[(b, 2)] = &self.others(n, from)[..] else { return None };
         let &[(e, 2)] = &self.others(b, n)[..] else { return None };
         if self.adj[e].len() != 1 {
@@ -390,6 +393,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
         // `benzenecarboselenoic acid` (P-65.1.5.1)
         ("O", "Se") if r.is_empty() && q == 0 && h == 1 => out.push(mk(s(ACID + 3, "selenoic acid", "carboselenoic acid", ""))),
         ("O", "Se") if r.is_empty() && q == -1 => out.push(mk(s(ANION_ACID + 3, "selenoate", "carboselenoate", ""))),
+        // `O-ethyl hexaneselenoate`
+        ("Se", "O") if q == 0 && h == 0 && r.len() == 1 && m.is_c(r[0].0) && !m.is_acyl_c(r[0].0) => {
+            let mut g = mk(s(ESTER + 3, "selenoate", "carboselenoate", ""));
+            g.esters.push((yy, r[0].0, "O"));
+            out.push(g);
+        }
         // `Se-phenyl benzenecarboselenoate` (P-65.6.3.2.1)
         ("O", "Se") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
             let mut g = mk(s(ESTER + 3, "selenoate", "carboselenoate", ""));

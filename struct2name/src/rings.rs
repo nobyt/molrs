@@ -469,8 +469,8 @@ pub fn best_cycle(m: &Mol, cyc: &[usize]) -> Vec<Vec<usize>> {
     let k = |v: &Vec<usize>| {
         let mut by: Vec<(usize, usize)> = v.iter().enumerate().filter(|x| !m.is_c(*x.1)).map(|(i, &a)| (a_rank(m.el(a)), i + 1)).collect();
         by.sort();
-        // 11 員環以上は HW 名でないので、上位の元素を 1 位にする決まりがない
-        let first = by.first().filter(|_| cyc.len() <= 10).map_or(1, |x| x.1);
+        // 上位の元素が 1 位 (P-22.2.2.1.3, 11 員環以上も P-22.2.3.2.3)
+        let first = by.first().map_or(1, |x| x.1);
         let mut locs: Vec<usize> = by.iter().map(|x| x.1).collect();
         locs.sort();
         (first, locs, by)

@@ -73,7 +73,7 @@ fn names() {
         ("OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O", "cyclooctane-1,2,3,4,5,6,7,8-octol"),
         ("S=C1C(=S)CCCC1", "cyclohexane-1,2-dithione"),
         // 候補の順位は成分ごと
-        ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
+        ("CC1=CC=CC=C1.O=S(Br)Br", "toluene; thionyl dibromide"),
         ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
         ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
         // 小さい無機物
@@ -1203,5 +1203,36 @@ fn homogeneous_chains_and_rings() {
         ("S1SSCC1", "1,2,3-trithiolane"),
         ("C1NO1", "oxaziridine"),
         ("C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O1", "octamethyl-1,3,5,7,2,4,6,8-tetroxatetrasilocane"),
+    ]);
+}
+
+/// 置換されていないときだけの保存名 (P-22.1.3, P-63.2.4.1) と、大環の番号付け (P-22.2.3.2.3)。
+#[test]
+fn retained_and_macrocycles() {
+    check(&[
+        ("Cc1ccccc1", "toluene"),
+        ("Cc1ccccc1C", "1,2-xylene"),
+        ("COc1ccccc1", "anisole"),
+        ("Cc1ccccc1Cl", "1-chloro-2-methylbenzene"),
+        ("COc1ccccc1Cl", "1-chloro-2-methoxybenzene"),
+        ("O1NCCCCCCCC[SiH2]CCC1", "1-oxa-2-aza-11-silacyclotetradecane"),
+        ("O1CCNCCCNCCNCCC1", "1-oxa-4,8,11-triazacyclotetradecane"),
+        ("S1CCCCCCCCCCC1", "thiacyclododecane"),
+        ("OC1CCCCCCCCCCS1", "thiacyclododecan-2-ol"),
+    ]);
+}
+
+/// 次亜ハロゲン酸のエステル (P-67.1.3.2)、セレノエステル、イソシアン化アシル。
+#[test]
+fn hypohalites_and_selenoesters() {
+    check(&[
+        ("CSCl", "methyl thiohypochlorite"),
+        ("FOc1ccccc1", "phenyl hypofluorite"),
+        ("c1ccccc1[Se]Br", "phenyl selenohypobromite"),
+        ("ClSCCSCl", "ethane-1,2-diyl bis(thiohypochlorite)"),
+        ("ClSCC(=O)O", "(chlorosulfanyl)acetic acid"),
+        ("CC(=O)SCl", "S-chloro ethanethioate"),
+        ("CCCCCC(=[Se])OCC", "O-ethyl hexaneselenoate"),
+        ("O=C([N+]#[C-])c1ccccc1", "benzoyl isocyanide"),
     ]);
 }
