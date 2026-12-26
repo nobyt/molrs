@@ -2300,3 +2300,10 @@ fn dipeptide_codes_and_single_capped_residues() {
 fn implied_hydrogens_per_ring_system_for_many_rings() {
     same("H-His-His-His-His-OH", "N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)O");
 }
+
+#[test]
+fn three_letter_peptides_with_n_methyl_residues() {
+    same("Boc-N(Me)Leu-Val-OMe", "COC(=O)[C@@H](NC(=O)[C@H](CC(C)C)N(C)C(=O)OC(C)(C)C)C(C)C");
+    same("H-Ala-N(Me)Leu-OH", "CC(C)C[C@@H](C(=O)O)N(C)C(=O)[C@H](C)N");
+    same("Ac-N(Me)Phe-NH2", "CC(=O)N(C)[C@@H](Cc1ccccc1)C(N)=O");
+}

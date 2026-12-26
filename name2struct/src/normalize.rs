@@ -7606,6 +7606,8 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
             }
         }
     }
+    // `N(Me)Phe`: N-メチルの残基 (括弧を外して印を付ける)
+    let t = t.replace("N(Me)", "Nme");
     if t.contains([' ', ',', '(', '[', '.']) || !t.contains('-') {
         return n;
     }
@@ -7627,6 +7629,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         Sys(&'static (&'static str, &'static str, &'static str, &'static str, u8, &'static str, &'static str), &'static str),
     }
     let mut res: Vec<Res> = Vec::new();
+    let mut nme: Vec<bool> = Vec::new();
     let mut cfg = "L-";
     let mut set = false;
     for tok in toks {
@@ -7640,6 +7643,11 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
                 set = true;
             }
             _ => {
+                let (me, tok) = match tok.strip_prefix("Nme") {
+                    Some(x) if !x.is_empty() => (true, x),
+                    _ => (false, tok),
+                };
+                nme.push(me);
                 // `DVal`, `DAla` (D- を詰めたもの), `xiIle`
                 let (c, code) = if let Some(x) = tok.strip_prefix("xi") {
                     ("DL-", x)
@@ -7679,6 +7687,10 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     }
     // ヒドラジドの官能種類名では保護基の N が決まらない
     if end.2 == 4 && !cap.1.is_empty() {
+        return n;
+    }
+    let any_nme = nme.iter().any(|&b| b);
+    if any_nme && res.iter().zip(&nme).any(|(r, &m)| m && !matches!(r, Res::Trivial(y, _) if !y.contains("prolyl"))) {
         return n;
     }
     // N 末端にしか来ない残基 (pyroglutamyl, gamma-glutamyl は母体にしない)
@@ -7734,7 +7746,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         let y = y.trim_start_matches("DL-").trim_start_matches("L-").trim_start_matches("D-");
         !y.contains(['-', '('])
     };
-    let flat = all_trivial && end.2 != 3 && res[1..].iter().all(|r| matches!(r, Res::Trivial(y, _) if plain(y)));
+    let flat = !any_nme && all_trivial && end.2 != 3 && res[1..].iter().all(|r| matches!(r, Res::Trivial(y, _) if plain(y)));
     if flat {
         let Res::Trivial(_, p) = &res[last] else { return n };
         let parent = trivial_parent(p);
@@ -7757,12 +7769,18 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     }
     // 入れ子: 内側から
     let mut inner: Option<String> = (!cap.2.is_empty()).then(|| cap.2.to_string());
-    for r in &res[..last] {
+    // `N-methyl-N-[...]-L-phenylalanyl`
+    let me_join = |loc: &str, inner: Option<&String>, word: &str, me: bool| -> String {
+        match (inner, me) {
+            (None, false) => word.to_string(),
+            (None, true) => format!("{loc}methyl-{word}"),
+            (Some(i), false) => join(loc, i, word),
+            (Some(i), true) => format!("{loc}methyl-{}", join(loc, i, word)),
+        }
+    };
+    for (k, r) in res[..last].iter().enumerate() {
         let acyl = match r {
-            Res::Trivial(y, _) => match &inner {
-                None => y.clone(),
-                Some(i) => join(n_loc(y, false), i, y),
-            },
+            Res::Trivial(y, _) => me_join(n_loc(y, false), inner.as_ref(), y, nme[k]),
             Res::Sys(row, d) => sys_acyl(row, d, inner.as_deref()),
         };
         inner = Some(acyl);
@@ -7770,10 +7788,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     match &res[last] {
         Res::Trivial(_, p) => {
             let parent = trivial_parent(p);
-            match &inner {
-                None => out.push_str(&parent),
-                Some(i) => out.push_str(&join(n_loc(&parent, amide), i, &parent)),
-            }
+            out.push_str(&me_join(n_loc(&parent, amide), inner.as_ref(), &parent, nme[last]));
         }
         Res::Sys(row, d) => {
             let Some(i) = inner.as_deref() else { return n };
