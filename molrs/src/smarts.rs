@@ -101,7 +101,8 @@ pub struct SmartsPattern {
     pub(crate) adj: Vec<Vec<(usize, usize)>>, // atom → [(相手, bond idx)]
     /// 原子 → 結合 idx (出現順。環閉じは数字の位置)
     pub(crate) neighbor_order: Vec<Vec<usize>>,
-    /// 隣が 3 つの中心で、書かれていない H を並びの何番目に数えるか
+    /// 隣が 3 つの中心で、式に書かれた H (`[C@H]`) を並びの何番目に数えるか。
+    /// H が書かれていなければ `lone_pair_slot` と同じ
     pub(crate) hydrogen_slot: Vec<usize>,
     /// 同じく孤立電子対
     pub(crate) lone_pair_slot: Vec<usize>,
@@ -314,7 +315,14 @@ impl<'a> Parser<'a> {
             let single = |b: &usize| !matches!(bonds[*b].2, BondExpr::Double);
             lone_pair_slot(closures[q], order.iter().all(single))
         };
-        let lone_pair_slot = neighbor_order.iter().enumerate().map(slot).collect();
+        let lone_pair_slot: Vec<usize> = neighbor_order.iter().enumerate().map(slot).collect();
+        // `[C@](F)(Cl)Br` のように H の書かれていない中心では、書かれていない隣を
+        // 孤立電子対と同じ場所に数える (RDKit が断片を書き出すときの規則でもある)
+        let slot = |q: usize| match states_hydrogen(&atoms[q]) {
+            true => usize::from(has_previous[q]),
+            false => lone_pair_slot[q],
+        };
+        let hydrogen_slot = (0..atoms.len()).map(slot).collect();
         let doubles = written_doubles(&bonds, &neighbor_order);
         Ok(SmartsPattern {
             atoms,
@@ -323,7 +331,7 @@ impl<'a> Parser<'a> {
             bonds,
             groups,
             neighbor_order,
-            hydrogen_slot: has_previous.into_iter().map(usize::from).collect(),
+            hydrogen_slot,
             lone_pair_slot,
             doubles,
             ..Default::default() // recursives はトップレベルで設定
@@ -859,6 +867,15 @@ impl SmartsPattern {
         self.atoms.iter_mut().chain(nested).for_each(convert);
         self.forget_plans();
         self
+    }
+}
+
+/// 式が「H を 1 つ持つ」と書いているか (`[C@H]`、`[C@;H1]`)。
+fn states_hydrogen(e: &AtomExpr) -> bool {
+    match e {
+        AtomExpr::TotalH(1) => true,
+        AtomExpr::And(v) => v.iter().any(states_hydrogen),
+        _ => false,
     }
 }
 
@@ -1793,6 +1810,18 @@ mod tests {
         // 孤立電子対は中心が先頭でも 1 つ目の隣の次に数える
         assert_eq!(n("C[S@](=O)CC", "[S@](C)(=O)CC"), 1);
         assert_eq!(n("C[S@](=O)CC", "[S@@](C)(=O)CC"), 0);
+        // H を書かない中心では、残りの隣を孤立電子対と同じ場所に数える (期待値は RDKit)
+        for (t, q, hit) in [
+            ("[C@H](F)(Cl)Br", "[C@H](F)(Cl)Br", 1),
+            ("[C@H](F)(Cl)Br", "[C@](F)(Cl)Br", 0),
+            ("[C@@H](F)(Cl)Br", "[C@](F)(Cl)Br", 1),
+            ("F[C@H](Cl)Br", "F[C@](Cl)Br", 1),
+            ("C[C@H]1CCCO1", "C[C@]1CCCO1", 0),
+            ("[C@H]1(C)CCCO1", "[C@]1(C)CCCO1", 1),
+            ("[C@](F)(Cl)(Br)I", "[C@](F)(Cl)Br", 1),
+        ] {
+            assert_eq!(n(t, q), hit, "{q} {t}");
+        }
         // 二重結合
         assert_eq!(n("F/C=C/Cl", "F/C=C/Cl"), 1);
         assert_eq!(n("F/C=C/Cl", "F\\C=C\\Cl"), 1);
