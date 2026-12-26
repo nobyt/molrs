@@ -2237,3 +2237,36 @@ fn vendor_fused_ring_brackets_and_triazolinedione() {
     same("2-(3-methyl(1,2,4-triazolo[3,4-b]1,3,4-thiadiazolin-6-yl))benzene", "Cc1nnc2sc(-c3ccccc3)nn12");
     same("4-Methyl-1,2,4-triazoline-3,5-dione", "CN1C(=O)N=NC1=O");
 }
+
+#[test]
+fn lowercased_names_allylidene_and_symmetric_double_bond_ends() {
+    same("(3s,7Ar)-3-benzyl-tetrahydro-7a-methylpyrrolo[2,1-b]oxazol-5(6h)-one", "C[C@@]12CCC(=O)N1[C@H](CO2)CC3=CC=CC=C3");
+    same("4-Amino-1-{5-o-[hydroxy(phosphonooxy)phosphoryl]pentofuranosyl}pyrimidin-2(1h)-one", "C1=CN(C(=O)N=C1N)C2C(C(C(O2)COP(=O)(O)OP(=O)(O)O)O)O");
+    same("4-allylidenecyclohexanone", "C=CC=C1CCC(=O)CC1");
+    same("(E)-5-(3-(4-methoxyphenyl)allylidene)pyrimidine-2,4,6(1H,3H,5H)-trione", "COc1ccc(/C=C/C=C2C(=O)NC(=O)NC2=O)cc1");
+}
+
+#[test]
+fn added_hydrogen_missing_hyphen_and_piperazine_fusion_base() {
+    same("5-ethyl-2,4(3H,5H)pyrimidinedione", "CCC1C=NC(=O)NC1=O");
+    same("Octahydropyrrolo[1,2-a]piperazin-6-one", "O=C1CCC2CNCCN12");
+}
+
+#[test]
+fn cas_inverted_without_trailing_hyphen() {
+    same("Benzene, 1,3-dimethoxy-5-butyl", "CCCCc1cc(OC)cc(OC)c1");
+    same("Eicosane, 7-ethyl", "CCCCCCCCCCCCCC(CC)CCCCCC");
+    same("Pyrazine, 2-decyl-3-methylthio", "CCCCCCCCCCc1nccnc1SC");
+}
+
+#[test]
+fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
+    same("Acetaldehyde, methylhydrazone", "CC=NNC");
+    same("Butanal, 2-butylhydrazone", "CCCC=NNCCCC");
+    same("Cyclohexanone, o-methyloxime", "CON=C1CCCCC1");
+    same("Benzaldehyde, 4-bromo-, 2-(6-(4-chlorophenyl)-1,2,4-triazin-3-yl)hydrazone", "Brc1ccc(C=NNc2ncc(-c3ccc(Cl)cc3)nn2)cc1");
+    same("Benzaldehyde, p-isopropoxy-, 3-thiosemicarbazone", "CC(C)Oc1ccc(C=NNC(N)=S)cc1");
+    same("Indole-3-carboxaldehyde, 2-phenyl-, 4-(p-tolyl)-3-thiosemicarbazone", "Cc1ccc(NC(=S)NN=Cc2c(-c3ccccc3)[nH]c3ccccc23)cc1");
+    same("Benzaldehyde, 4-nitro-, 5-chloro-2-methylphenylhydrazone", "Cc1ccc(Cl)cc1NN=Cc1ccc([N+](=O)[O-])cc1");
+    same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
+}

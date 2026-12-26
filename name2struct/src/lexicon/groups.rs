@@ -439,6 +439,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azavinyl"], "C=N", Some("1 2"), sets::PUBCHEM, Retained),
     g(&["azavinyl1"], "N=C", Some("1 2"), sets::PUBCHEM, Retained),
     g(&["allyl"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
+    // `3-phenylallylidene` = 3-phenylprop-2-en-1-ylidene
+    g2(&["allylidene"], "CC=C", Some("1 2 3"), sets::TRADITIONAL, Retained),
     // `propargyl` = prop-2-yn-1-yl, `crotyl` = but-2-en-1-yl, `isobutenyl` = 2-methylprop-1-en-1-yl
     g(&["propargyl"], "CC#C", Some("1 2 3"), sets::TRADITIONAL, Retained),
     g(&["crotyl"], "CC=CC", Some("1 2 3 4"), sets::TRADITIONAL, Retained),
