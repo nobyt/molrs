@@ -537,6 +537,7 @@ mod tests {
             &hidden,
             &vadj,
             &crate::depict::LayoutParams::default(),
+            true,
         )
         .unwrap()
         .pos;

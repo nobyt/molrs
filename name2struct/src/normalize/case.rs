@@ -45,7 +45,8 @@ pub(super) fn case_fixes(mut n: Normalized) -> Normalized {
     for i in 0..len {
         // (`2H-(1,3)oxazino(5,6-h)quinoline`: 指示水素の後も。後ろが縮合の接頭語のときだけ)
         // `2-(4-iodobenzylidene)(1,3)thiazolo(3,2-a)benzimidazole`: 置換基の括弧の後も (後ろが縮合の接頭語のときだけ)
-        let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')');
+        // `5-Methyl(1,2,4)triazolo(1,5-a)pyrimidine`: 置換基の語 (...yl) の直後も (後ろが縮合の接頭語のときだけ)
+        let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')') || b[..i].ends_with(b"yl");
         // 多重母体 `benzo[1,2-d:4,5-d']bis(1,3)dioxole`
         let multi = [&b"]bis"[..], b"]tris"].iter().any(|w| b[..i].ends_with(w));
         if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen || multi) {

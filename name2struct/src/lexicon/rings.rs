@@ -756,6 +756,9 @@ pub static RINGS: &[RingDef] = &[
     },
     // 旧 CAS の `Toluene-2,4-diamine`, `Toluene-3,5-diamine, alpha-phenyl-`: 接尾語は位置付きだけ
     RingDef { allow_suffix: true, ..r("toluene", "toluen", "Cc1ccccc1", "alpha 1 2 3 4 5 6", DialectSet::of(&[PubChem, Cas])) },
+    // CAS の `p-Cymene-2-carboxylic acid`, `m-Cymene-6-carboxylic acid` (環は 1 位がメチル。綴りの表で paracymene / metacymene にする)
+    RingDef { allow_suffix: true, ..r("paracymene", "paracymen", "Cc1ccc(C(C)C)cc1", "7 1 2 3 4 8 9 10 5 6", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: true, ..r("metacymene", "metacymen", "Cc1cc(C(C)C)ccc1", "7 1 2 3 8 9 10 4 5 6", DialectSet::of(&[PubChem, Cas])) },
     // 核酸塩基など (Kekulé で固定)
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },

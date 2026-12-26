@@ -22,6 +22,7 @@ pub(crate) mod orient;
 pub(crate) mod place;
 pub mod png;
 pub mod point2;
+pub(crate) mod project;
 pub(crate) mod ring_layout;
 pub(crate) mod ring_opt;
 pub mod stereo2d;
@@ -125,13 +126,31 @@ pub fn compute_coords_2d(
     g: &MoleculeGraph,
     params: &LayoutParams,
 ) -> Result<Coords2D, DepictError> {
+    let coords = lay_out(g, params, true)?;
+    // 3D から起こした投影図で立体が読めなくなるなら、平面図に戻す
+    let wrong = verify_stereo_2d(g, &coords).len();
+    if wrong > 0 {
+        let flat = lay_out(g, params, false)?;
+        if verify_stereo_2d(g, &flat).len() < wrong {
+            return Ok(flat);
+        }
+    }
+    Ok(coords)
+}
+
+/// `project` なら、詰まった環系を 3D から起こした投影図にしてよい。
+fn lay_out(
+    g: &MoleculeGraph,
+    params: &LayoutParams,
+    project: bool,
+) -> Result<Coords2D, DepictError> {
     let hidden = chain_layout::hidden_h_flags(g);
     let vadj = chain_layout::visible_adjacency(g, &hidden);
     let place::Layout {
         pos,
         depth,
         directions,
-    } = place::layout_molecule(g, &hidden, &vadj, params)?;
+    } = place::layout_molecule(g, &hidden, &vadj, params, project)?;
 
     let mut coords = Coords2D {
         pos,

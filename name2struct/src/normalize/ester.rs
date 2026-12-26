@@ -440,6 +440,19 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
     if words.len() < 2 || p >= lo.len() || nested && lo[p..].contains(' ') {
         return vec![];
     }
+    // 位置のない鎖の二酸 (`2-butoxyethyl 2-ethylhexyl hexanedioate`): 酸の位置は 1 と末端だけ。ほかの数は基のロカント
+    if !last.bytes().any(|c| c.is_ascii_digit()) {
+        const STEMS: &[&str] = &["meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec"];
+        let stem = last.trim_end_matches("dioate").trim_end_matches('e').trim_end_matches("an");
+        let Some(len) = STEMS.iter().position(|s| stem == *s).map(|k| k + 1) else { return words };
+        let ok = words.iter().all(|&w| {
+            let num: String = lo[w - lo[..w].bytes().rev().take_while(|c| c.is_ascii_digit()).count()..w].to_string();
+            num == "1" || num == len.to_string()
+        });
+        if !ok {
+            return vec![];
+        }
+    }
     words
 }
 

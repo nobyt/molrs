@@ -802,7 +802,7 @@ pub(crate) fn encloses(ring: &[usize], pos: &[Point2], p: Point2) -> bool {
 }
 
 /// 点 p と線分 ab の距離。
-fn dist_to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
+pub(crate) fn dist_to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
     let v = b - a;
     let t = ((p - a).dot(v) / v.norm_sq().max(1e-12)).clamp(0.0, 1.0);
     p.distance(a + v * t)

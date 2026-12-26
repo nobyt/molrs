@@ -346,6 +346,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = lowercase_fischer(n);
     n = grignard(n);
     n = misc_spellings(n);
+    n = cas_locant_diester(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
     n = alpha_trihalo_toluene(n);

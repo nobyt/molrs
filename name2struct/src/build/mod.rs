@@ -3286,6 +3286,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
                 // `trimethylsilanecarboxamide`: 単核の母体の原子に空きがあればそこ (N に付く基には N を書く)
                 let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B")) && f.free_valence_strict(0) >= need && !taken.contains(&0);
+                // `1-amino-2-chloropropylphosphonic acid`: 酸の母体 (phosphonic acid など) では、ロカントのない基は中心の原子だけに付く
+                // (OH の O に付けると入れ子の誤った読みが通ってしまう)
+                let acid_centre = matches!(&s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "phosphonic acid" | "phosphinic acid" | "boronic acid" | "borinic acid" | "arsonic acid"));
+                if acid_centre && (f.free_valence_strict(0) < need || taken.contains(&0)) {
+                    return Err(BuildError::Valence("no free valence on the acid's central atom".into()));
+                }
                 let a = benzyl_alpha
                     .or_else(|| alpha_amino_n(&f, &sub, s))
                     .or_else(|| centre.then_some(0))
