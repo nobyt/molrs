@@ -684,6 +684,14 @@ fn hw_oline_ring(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let b = t.as_bytes();
+    // 縮合の前の成分 `1,2,4-triazolino[4,3-b]...`, `1,3,4-thiadiazolino[3,2-a]...` = triazolo, thiadiazolo
+    for stem in ["triazolino[", "thiadiazolino[", "oxadiazolino["] {
+        if let Some(i) = lo.find(stem) {
+            let k = i + stem.len() - "ino[".len();
+            let pieces = [Piece::Src(0..k), Piece::Lit("o[", k), Piece::Src(i + stem.len()..t.len())];
+            return hw_oline_ring(assemble(&n, &pieces));
+        }
+    }
     // 縮合名の後ろの成分 `triazolo[3,4-b]1,3,4-thiadiazoline`, `imidazo[2,1-b]1,3,4-thiadiazolin-2-yl` = [1,3,4]thiadiazole
     for &(stem, base, _) in RINGS {
         for (i, _) in lo.match_indices(stem) {
@@ -738,6 +746,31 @@ fn hw_oline_ring(n: Normalized) -> Normalized {
                     (i, false, None)
                 } else if let Some(r2) = r.strip_prefix('-') {
                     let d = r2.bytes().take_while(|c| c.is_ascii_digit()).count();
+                    // `-3,5-dione`, `-3,5-dithione`: 2 つ目の位置も環外の二重結合
+                    if r2.as_bytes().get(d) == Some(&b',') && r2.as_bytes().get(d + 1).is_some_and(|c| c.is_ascii_digit()) {
+                        let w = &r2[d + 2..];
+                        let Some(w) = w.strip_prefix('-') else { continue };
+                        let Some(sw) = ["dithione", "dione"].iter().find(|x| w.starts_with(*x)) else { continue };
+                        let (Ok(p), Ok(q)) = (r2[..d].parse::<usize>(), r2[d + 1..d + 2].parse::<usize>()) else { continue };
+                        if d != 1 {
+                            continue;
+                        }
+                        let lead = if rs < i { &t[rs..i] } else { "" };
+                        let mut exo = vec![p, q];
+                        let mut subst = Vec::new();
+                        for (locs, w2) in top_prefix_entries(lead) {
+                            if EXO.iter().any(|x| w2.ends_with(x)) {
+                                exo.extend(locs);
+                            } else {
+                                subst.extend(locs);
+                            }
+                        }
+                        let Some(h) = oline_hydro(&ring, &exo, &subst, None, Some(p)) else { continue };
+                        let lit = format!("{h}{base}-{p},{q}-{sw}");
+                        let end = e + 1 + 1 + 3 + 1 + sw.len();
+                        let pieces = [Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(end..t.len())];
+                        return hw_oline_ring(assemble(&n, &pieces));
+                    }
                     let w = &r2[d..];
                     let Some(w) = w.strip_prefix('-') else { continue };
                     let sw = ["thione", "one", "imine", "ylidene", "selone", "ylamine", "amine", "yl"].iter().find(|x| w.starts_with(*x));
@@ -1721,18 +1754,33 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
             continue;
         }
         let Some(j) = (i + 1..b.len()).find(|&k| matches!(b[k], b'(' | b')' | b'[' | b']' | b'{' | b'}' | b' ')) else { continue };
+        // `3-methyl([1,2,4]triazolo[3,4-b][1,3,4]thiadiazol-6-yl)`, `6-methyl(imidazo[2,1-b][1,3]thiazol-3-yl)`: 縮合名の角括弧は中に入れる
+        let fused_close = if b[j] == b'[' || b[j] == b']' { matching_close(&t[i..]).map(|q| i + q).filter(|&q| b[q] == b')' && !t[i + 1..q].contains([' ', '('])) } else { None };
+        let j = fused_close.unwrap_or(j);
         if b[j] != b')' || b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
             continue;
         }
         let content = t[i + 1..j].to_ascii_lowercase();
-        if !content.starts_with(|c: char| c.is_ascii_digit()) {
-            continue;
-        }
-        let Some(dash) = content.find('-') else { continue };
-        let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
         let ylish = ["yl", "ylthio", "yloxy", "ylsulfanyl", "ylsulfonyl", "ylcarbonyl", "ylmethyl", "ylamino"].iter().any(|e| content.ends_with(e));
-        if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
-            continue;
+        if fused_close.is_some() {
+            // (縮合名: `...o[` を含み、位置番号付きの yl で終わる)
+            if !ylish || !content.contains("o[") || !content.trim_end_matches(|c: char| c.is_ascii_alphabetic()).ends_with('-') {
+                continue;
+            }
+        } else if content.starts_with(|c: char| c.is_ascii_digit()) {
+            let Some(dash) = content.find('-') else { continue };
+            let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
+            if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
+                continue;
+            }
+        } else {
+            // `3-methyl(benzothiazol-2-yl)`: 位置番号のない環の名前で始まり、`-L-yl` で終わる
+            let Some(name_end) = content.find('-') else { continue };
+            let tail = &content[name_end + 1..];
+            let loc_yl = tail.bytes().take_while(|c| c.is_ascii_digit()).count() > 0 && tail.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with("-yl");
+            if !ylish || !loc_yl || !RINGS.iter().any(|r| content.starts_with(r)) {
+                continue;
+            }
         }
         // 前の接頭語の並びの頭 (同じ括弧の深さで直前の開き括弧・空白・語頭) がロカントで始まること
         let mut depth = 0i32;

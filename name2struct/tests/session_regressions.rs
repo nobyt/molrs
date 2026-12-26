@@ -2229,3 +2229,11 @@ fn chemdiv_olines_locanted_yl_fused_and_inner_locants() {
     same("2-(3-phenyl-4-prop-2-enyl-5-thioxo(1,2,4-triazolinyl))acetamide", "C=CCN1C(=S)N(CC(N)=O)N=C1c1ccccc1");
     same("1-Benzyloxycarbonyl-4-(5-ethoxy-5-methyl-1,3,4-oxadiazolin-2-yl)piperidine", "CCOC1(C)NN=C(C2CCN(C(=O)OCc3ccccc3)CC2)O1");
 }
+
+#[test]
+fn vendor_fused_ring_brackets_and_triazolinedione() {
+    same("2-(3-methyl([1,2,4]triazolo[4,3-a]pyridin-6-yl))benzene", "Cc1nnc2ccc(-c3ccccc3)cn12");
+    same("2-(6-methyl(imidazo[2,1-b][1,3]thiazol-3-yl))benzene", "Cc1cn2c(-c3ccccc3)csc2n1");
+    same("2-(3-methyl(1,2,4-triazolo[3,4-b]1,3,4-thiadiazolin-6-yl))benzene", "Cc1nnc2sc(-c3ccccc3)nn12");
+    same("4-Methyl-1,2,4-triazoline-3,5-dione", "CN1C(=O)N=NC1=O");
+}
