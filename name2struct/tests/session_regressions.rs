@@ -2551,3 +2551,12 @@ fn dotted_fusion_and_locant_separators() {
     same("2-Nitro-7-bromonaphtho(2.1-b)furan", "C1=CC2=C(C=CC3=C2C=C(O3)[N+](=O)[O-])C=C1Br");
     same("2.5-Dimethylphenol", "Cc1ccc(C)c(O)c1");
 }
+
+#[test]
+fn glued_alkyl_esters_phytanic_and_allophanic_acids() {
+    same("Acetylsalicylic acid-propargylester", "C#CCOC(=O)c1ccccc1OC(C)=O");
+    same("Propanoic acid, 2,3-dichloropropylester", "CCC(=O)OCC(Cl)CCl");
+    same("2-Oxophytanic acid", "CC(C)CCCC(C)CCCC(C)CCCC(C)C(=O)C(=O)O");
+    same("Allophanic acid, 2-(o-bromophenyl)-, ethyl ester", "CCOC(=O)N(C1=CC=CC=C1Br)C(=O)N");
+    same("3-Allophanoylpyrazine-2-carboxylic acid", "C1=CN=C(C(=N1)C(=O)NC(=O)N)C(=O)O");
+}

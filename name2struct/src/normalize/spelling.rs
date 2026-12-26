@@ -1153,6 +1153,19 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("iso-propoxy", "isopropoxy", false, false, ""),
         ("iso-butoxy", "isobutoxy", false, false, ""),
         ("pivalyl", "pivaloyl", false, false, ""),
+        // acetylsalicylic acid (aspirin) は O-アセチル: 2-acetoxybenzoic acid
+        ("acetylsalicylic acid", "2-acetoxybenzoic acid", false, true, ""),
+        ("acetylsalicylic anhydride", "2-acetoxybenzoic anhydride", false, true, ""),
+        ("o-acetylsalicylate", "2-acetoxybenzoate", false, true, ""),
+        ("acetylsalicylate", "2-acetoxybenzoate", false, true, ""),
+        ("acetylsalicyloyl", "2-acetoxybenzoyl", false, true, ""),
+        // phytanic acid = 3,7,11,15-tetramethylhexadecanoic acid (phytanyl は C16 の飽和 phytyl)
+        ("phytanyl", "(3,7,11,15-tetramethylhexadecyl)", false, false, ""),
+        ("phytanoyl", "(3,7,11,15-tetramethylhexadecanoyl)", false, false, ""),
+        ("phytanic acid", "3,7,11,15-tetramethylhexadecanoic acid", false, false, ""),
+        ("phytanate", "3,7,11,15-tetramethylhexadecanoate", false, false, ""),
+        ("phytanol", "3,7,11,15-tetramethylhexadecan-1-ol", false, true, ""),
+        ("phytane", "2,6,10,14-tetramethylhexadecane", false, true, ""),
         // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
         ("glycolyl", "glycoloyl", false, false, ""),
         ("lactyl", "lactoyl", false, true, ""),
@@ -1639,6 +1652,37 @@ pub(super) fn fusion_locant_dots(n: Normalized) -> Normalized {
             i = j;
         } else {
             i += 1;
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// 続けて書いたエステル `ethylester`, `tert-butylester`, `acid-propargylester` → `ethyl ester`
+/// (語末の -ylester だけ。前が `acid-` なら区切りを空白に)
+pub(super) fn glued_alkyl_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for (p, _) in lo.match_indices("ylester") {
+        let e = p + 7;
+        // 語末 (空白・終わり・`,`)。`ylesters` などは除く
+        if e < b.len() && !matches!(b[e], b' ' | b',' | b';' | b')') {
+            continue;
+        }
+        // 前に語幹がある (`yl` だけの語ではない)
+        if p < 2 || !b[p - 1].is_ascii_alphanumeric() && b[p - 1] != b')' {
+            continue;
+        }
+        hits.push((p + 2, p + 2, " ".to_string()));
+        // `acid-propargylester`: 酸の語とエステルの語の間のハイフン
+        let ws = lo[..p].rfind([' ', '-']).unwrap_or(0);
+        if lo[..ws].ends_with("acid") && b.get(ws) == Some(&b'-') {
+            hits.push((ws, ws + 1, " ".to_string()));
         }
     }
     if hits.is_empty() {

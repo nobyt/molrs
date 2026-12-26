@@ -652,6 +652,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=S)[O-]", "N - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbamodithioate", "carbamodithioate", "NC(=S)[S-]", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamate", "carbamate", "NC(=O)[O-]", "N - - O", ALL) },
+    // allophanic acid = carbamoylcarbamic acid (CAS の番号: C1 の酸, N2, C3, N4)
+    RingDef { allow_suffix: false, ..r("allophanate", "allophanate", "NC(=O)NC(=O)[O-]", "4 3 - 2 1 - O", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("allophanic acid", "allophanic acid", "NC(=O)NC(=O)O", "4 3 - 2 1 - O", sets::NOT_PIN) },
     // `methyl hydrogen phenylcarbonimidate`, `ethyl hydrogen benzylidenecarbonohydrazonate` (PubChem):
     // 炭酸の =O を =N-R / =N-NH-R にしたもの。ヒドラゾンの N は末端が N (hydrazonoyl と同じ)
     RingDef { allow_suffix: false, ..r("carbonimidate", "carbonimidate", "[O-]C(=N)[O-]", "O - N O'", sets::PUBCHEM) },
