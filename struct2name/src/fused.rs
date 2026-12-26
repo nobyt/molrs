@@ -426,7 +426,7 @@ impl Ctx<'_> {
     }
 }
 
-pub type PartRank = (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>);
+pub type PartRank = (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, std::cmp::Reverse<usize>, Vec<Loc>, Vec<Loc>);
 
 /// 基本成分としての順位 (小さいほど上位, FR-2.3)。
 fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> PartRank {
@@ -441,8 +441,13 @@ fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> PartRank {
     largest.sort_by(|a, b| b.cmp(a));
     let mut locs: Vec<Loc> = p.nums.iter().map(|n| { let mut v: Vec<Loc> = het.iter().map(|a| n[a].clone()).collect(); v.sort(); v }).min().unwrap_or_default();
     locs.truncate(8);
+    // 横一列の環の数 (P-25.3.1.3 (g))、縮合位置の炭素のロカント (同 (j))
+    let own: Vec<Vec<usize>> = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).cloned().collect();
+    let long = if own.len() > 2 { row(m, &own) } else { own.len() };
+    let on = |a: usize| own.iter().filter(|r| r.contains(&a)).count() > 1;
+    let edge: Vec<Loc> = p.nums.iter().map(|n| { let mut v: Vec<Loc> = p.atoms.iter().filter(|&&a| m.is_c(a) && on(a)).map(|a| n[a].clone()).collect(); v.sort(); v }).min().unwrap_or_default();
     use std::cmp::Reverse as R;
-    (!has_n, if has_n { 0 } else { ranks.first().copied().unwrap_or(99) }, R(p.rings), R(largest), R(het.len()), R(kinds.len()), ranks, locs)
+    (!has_n, if has_n { 0 } else { ranks.first().copied().unwrap_or(99) }, R(p.rings), R(largest), R(het.len()), R(kinds.len()), ranks, R(long), locs, edge)
 }
 
 /// 周囲の結合を a, b, c... の順に。

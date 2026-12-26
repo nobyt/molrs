@@ -2392,3 +2392,12 @@ fn bare_alditols_vendor_bis_and_azolinediones() {
     same("N-[3-(5,7-dimethyl-1,3-benzoxazol-2-yl)phenyl]-3,5-bisnitrobenzamide", "Cc1cc(C)c2oc(-c3cccc(NC(=O)c4cc([N+](=O)[O-])cc([N+](=O)[O-])c4)c3)nc2c1");
     same("3-Chloro-1-(2-methylphenyl)-4-(3-methylphenoxy)azoline-2,5-dione", "Cc1cccc(OC2=C(Cl)C(=O)N(c3ccccc3C)C2=O)c1");
 }
+
+#[test]
+fn tetraphene_is_a_component_but_tetraphenyl_is_not() {
+    same("7-chlorotetraphene", "Clc1c2ccccc2cc2c1ccc1ccccc12");
+    same("benzo[m]tetraphene", "c1ccc2c(c1)ccc1cc3ccc4ccccc4c3cc12");
+    same("benzo[pqr]tetraphene", "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34");
+    same("tetraphenylmethane", "c1ccc(cc1)C(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("tetraphenylphosphonium", "c1ccc(cc1)[P+](c1ccccc1)(c1ccccc1)c1ccccc1");
+}

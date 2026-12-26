@@ -1605,7 +1605,9 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
-            if self.lx.at(p, def.stem) {
+            // `tetraphenyl`, `hexaphenyl` は phenyl の倍数で、tetraphene などの基 (`tetraphen-1-yl`) ではない
+            let phenyls = matches!(def.name, "tetraphene" | "pentaphene" | "hexaphene" | "heptaphene") && self.lx.at(p + def.stem.len(), "yl");
+            if self.lx.at(p, def.stem) && !phenyls {
                 let pe = p + def.stem.len();
                 out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
             }

@@ -1747,6 +1747,10 @@ impl<'a> Namer<'a> {
                     let i = self.mark(&[r, k.x]);
                     return Ok(Sub { amido: i.is_empty().then(|| "formamido".into()), ..Sub::simple(&format!("{i}formyl")) });
                 }
+                // `4-(methanethioyl)benzoic acid` (P-66.6.3)
+                if rest.is_empty() && a.h == 1 && lone && xe == "S" && !self.opt.full {
+                    return Ok(Sub::complex(format!("{}methanethioyl", self.mark(&[r, k.x]))));
+                }
                 if let &[y] = &rest[..] {
                     let hetero = !m.is_c(y) && !m.in_ring(y);
                     if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
