@@ -37,6 +37,7 @@ pub(crate) fn layout_molecule(
     hidden: &[bool],
     vadj: &[Vec<usize>],
     params: &super::LayoutParams,
+    project: bool,
 ) -> Result<Layout, DepictError> {
     let n = g.atoms.len();
     let mut pos = vec![Point2::ZERO; n];
@@ -74,7 +75,7 @@ pub(crate) fn layout_molecule(
             depth: fdepth,
             upright,
             slots,
-        } = layout_fragment(g, &hidden_f, &vadj_f)?;
+        } = layout_fragment(g, &hidden_f, &vadj_f, project)?;
         // 途中で回されない環系の分だけ、あとから使える
         directions.extend(slots.into_iter().filter(|((a, _), _)| upright[*a]));
         enforce_ez(g, &mut fpos, &hidden_f, &vadj_f, &upright);
@@ -209,6 +210,7 @@ fn layout_fragment(
     g: &MoleculeGraph,
     hidden: &[bool],
     vadj: &[Vec<usize>],
+    project: bool,
 ) -> Result<Fragment, DepictError> {
     let has_ring_atom = (0..g.atoms.len()).any(|i| !hidden[i] && g.atoms[i].in_ring);
     if !has_ring_atom {
@@ -220,7 +222,7 @@ fn layout_fragment(
             slots: Directions::new(),
         })
     } else {
-        layout_with_rings(g, hidden, vadj)
+        layout_with_rings(g, hidden, vadj, project)
     }
 }
 
@@ -228,6 +230,7 @@ fn layout_with_rings(
     g: &MoleculeGraph,
     hidden: &[bool],
     vadj: &[Vec<usize>],
+    project: bool,
 ) -> Result<Fragment, DepictError> {
     let n = g.atoms.len();
     // アクティブ (可視) な原子を含む環系のみ対象 (フラグメントマスク対応)
@@ -235,7 +238,7 @@ fn layout_with_rings(
     systems.retain(|s| s.atoms.iter().all(|&a| !hidden[a]));
     let layouts: Vec<RingLayout> = systems
         .iter()
-        .map(|s| layout_ring_system(g, s, vadj))
+        .map(|s| layout_ring_system(g, s, vadj, project))
         .collect::<Result<_, _>>()?;
 
     let linear: Vec<bool> = perceive_hybridization(g)
@@ -446,9 +449,15 @@ mod tests {
         let g = build_molecule_graph(smiles).unwrap();
         let hidden = hidden_h_flags(&g);
         let vadj = visible_adjacency(&g, &hidden);
-        let pos = layout_molecule(&g, &hidden, &vadj, &crate::depict::LayoutParams::default())
-            .unwrap()
-            .pos;
+        let pos = layout_molecule(
+            &g,
+            &hidden,
+            &vadj,
+            &crate::depict::LayoutParams::default(),
+            true,
+        )
+        .unwrap()
+        .pos;
         (g, pos, hidden)
     }
 

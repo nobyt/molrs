@@ -2394,6 +2394,25 @@ fn bare_alditols_vendor_bis_and_azolinediones() {
 }
 
 #[test]
+fn tetraphene_is_a_component_but_tetraphenyl_is_not() {
+    same("7-chlorotetraphene", "Clc1c2ccccc2cc2c1ccc1ccccc12");
+    same("benzo[m]tetraphene", "c1ccc2c(c1)ccc1cc3ccc4ccccc4c3cc12");
+    same("benzo[pqr]tetraphene", "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34");
+    same("tetraphenylmethane", "c1ccc(cc1)C(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("tetraphenylphosphonium", "c1ccc(cc1)[P+](c1ccccc1)(c1ccccc1)c1ccccc1");
+}
+
+#[test]
+fn primes_of_multiplied_ring_assemblies() {
+    let sym = "OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O";
+    same("2,2''-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    same("2,2'-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    let para = "CN(C)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)N(C)C";
+    same("4',4'''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+    same("4',4''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+}
+
+#[test]
 fn steroid_hydroxy_beta_with_alkyl_alpha_at_same_locant() {
     // 17beta-hydroxy と 17alpha-methyl: 立体は OH の側の記述子で決める
     same("17beta-hydroxy-17alpha-methylandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@]2(C)O");

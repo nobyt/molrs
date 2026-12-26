@@ -27,6 +27,8 @@ pub(crate) struct Cage {
     pub slots: Vec<(usize, usize, f64)>,
     /// かごの原子の奥行き (大きいほど手前)
     pub depth: Vec<(usize, f64)>,
+    /// 閉じた多面体か。手前と奥の原子が近くに見えるのは当然なので描き直さない
+    pub closed: bool,
 }
 
 /// 描く長さは、奥行きで縮む辺を除いて 1 に揃えてある。
@@ -308,12 +310,12 @@ const CUBANE: Template = Template {
 };
 
 /// 頂点に 1 つの向きで描いた骨格。
-struct Frame {
-    xy: Vec<Point2>,
-    xyz: Vec<Vec3>,
-    adj: Vec<Vec<usize>>,
+pub(super) struct Frame {
+    pub xy: Vec<Point2>,
+    pub xyz: Vec<Vec3>,
+    pub adj: Vec<Vec<usize>>,
     /// 置換基を出す (角度, 3D での向き)
-    slots: Vec<Vec<(f64, Vec3)>>,
+    pub slots: Vec<Vec<(f64, Vec3)>>,
 }
 
 impl Frame {
@@ -380,7 +382,7 @@ fn angle_diff(a: f64, b: f64) -> f64 {
 }
 
 /// 分子側の情報をまとめたもの。
-struct Target<'a> {
+pub(super) struct Target<'a> {
     g: &'a MoleculeGraph,
     vadj: &'a [Vec<usize>],
     ranks: Vec<usize>,
@@ -398,16 +400,7 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
     if sys.atoms.len() < 5 || sys.rings.len() < 2 {
         return None;
     }
-    let mut in_sys = vec![false; g.atoms.len()];
-    for &a in &sys.atoms {
-        in_sys[a] = true;
-    }
-    let mut target = Target {
-        g,
-        vadj,
-        ranks: Vec::new(),
-        in_sys,
-    };
+    let mut target = Target::new(g, sys, vadj);
     if let Some(core) = polyhedron_core(&target, sys) {
         return project_polyhedron(&target, sys, &core);
     }
@@ -667,12 +660,26 @@ fn fit(t: &Target, f: &Frame, atoms: &[usize]) -> Option<Fit> {
     Some(Fit { cost, slots })
 }
 
-impl Target<'_> {
+impl<'a> Target<'a> {
+    /// `ranks` は R/S を計算するときに埋める。
+    pub(super) fn new(g: &'a MoleculeGraph, sys: &RingSystem, vadj: &'a [Vec<usize>]) -> Self {
+        let mut in_sys = vec![false; g.atoms.len()];
+        for &a in &sys.atoms {
+            in_sys[a] = true;
+        }
+        Target {
+            g,
+            vadj,
+            ranks: Vec::new(),
+            in_sys,
+        }
+    }
+
     fn rank(&self, a: usize) -> usize {
         self.ranks.get(a).copied().unwrap_or(0)
     }
 
-    fn is_visible(&self, a: usize) -> bool {
+    pub(super) fn is_visible(&self, a: usize) -> bool {
         self.g.adjacency[a]
             .iter()
             .any(|&b| self.vadj[b].contains(&a))
@@ -715,7 +722,7 @@ impl Frame {
 }
 
 /// かごを固定し、残りの縮環を貼って仕上げる。
-fn finish(
+pub(super) fn finish(
     t: &Target,
     sys: &RingSystem,
     f: &Frame,
@@ -739,7 +746,12 @@ fn finish(
         .copied()
         .zip(f.xyz.iter().map(|p| p.z))
         .collect();
-    Some(Cage { pos, slots, depth })
+    Some(Cage {
+        pos,
+        slots,
+        depth,
+        closed: false,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -955,7 +967,11 @@ fn project_polyhedron(t: &Target, sys: &RingSystem, core: &[usize]) -> Option<Ca
         slots: Vec::new(),
     };
     // 奥の原子と近くなることは避けられないので、重なりだけ見る
-    finish(t, sys, &frame, core, slots, 0.1)
+    let cage = finish(t, sys, &frame, core, slots, 0.1)?;
+    Some(Cage {
+        closed: true,
+        ..cage
+    })
 }
 
 /// 画面内の回し方。球に近ければ正面の面の対称性に合わせ、細長ければ長軸を

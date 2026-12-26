@@ -1774,12 +1774,17 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     // 単位のロカントにプライムがあれば (urea の N と N')、写しは N'' と N''' と続ける
     // (元素のロカント N, N' だけ。環集合の 1' などは数えない)
     let primes = u.atoms.iter().filter(|a| a.scope == 0 && a.label.starts_with(|c: char| c.is_ascii_uppercase())).map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
-    // (環の数字のロカントは 4, 4' のまま)
+    // 環集合やスピロの単位 (1' などをもつ) の数字のロカントも同じ: `4',4'''-oxybis([1,1'-biphenyl]-4-amine)`,
+    // `2,2''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)`
+    let digit = |l: &str| l.starts_with(|c: char| c.is_ascii_digit());
+    let ring_step = u.atoms.iter().filter(|a| a.scope == 0 && digit(&a.label)).map(|a| a.label.chars().rev().take_while(|&c| c == '\'').count()).max().unwrap_or(0) + 1;
     for i in 0..count as usize {
         let m = f.merge_flat(&u, &"'".repeat(i), None);
         for &a in &m {
             if f.atoms[a].scope == 0 && f.atoms[a].label.starts_with(|c: char| c.is_ascii_uppercase()) {
                 f.atoms[a].label.push_str(&"'".repeat(i * (primes - 1)));
+            } else if f.atoms[a].scope == 0 && digit(&f.atoms[a].label) {
+                f.atoms[a].label.push_str(&"'".repeat(i * (ring_step - 1)));
             }
         }
         maps.push(m);
@@ -1819,6 +1824,25 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
                         pos.push(usize::MAX);
                     }
                 },
+            }
+        }
+        // `4',4''-methylenebis([1,1'-biphenyl]-4-amine)` のように写しごとに ' を 1 つだけ足した書き方:
+        // それで全部が同じ位置になるときはそう読む
+        if ring_step > 1 && unit_locants.len() == maps.len() && unit_locants.iter().all(|l| digit(&l.text)) {
+            let index = |k: usize, p: usize| maps[k].iter().position(|&x| x == p);
+            let same = |pos: &[usize]| pos.iter().enumerate().all(|(k, &p)| index(k, p).is_some() && index(k, p) == index(0, pos[0]));
+            if !same(&pos) {
+                let alt: Option<Vec<usize>> = unit_locants
+                    .iter()
+                    .enumerate()
+                    .map(|(k, l)| {
+                        let base = Locant { text: l.text.strip_suffix("'".repeat(k).as_str())?.to_string(), ..l.clone() };
+                        atom_at(&u, &base).ok().map(|a| maps[k][a])
+                    })
+                    .collect();
+                if let Some(alt) = alt.filter(|a| same(a)) {
+                    pos = alt;
+                }
             }
         }
         // `N,N'-(cyclohexane-1,3-diyl)diguanidine`, `N,N'-(1,4-phenylene)diurea`: 写しの N' (= 1 つ目の写しの N')

@@ -1067,6 +1067,7 @@ fn peroxols_and_other_suffixes() {
         ("O[As](c1ccccc1)c1ccccc1", "diphenylarsinous acid"),
         ("OB(c1ccccc1)c1ccccc1", "diphenylborinic acid"),
         ("CPCl", "methylphosphinous chloride"),
+        ("S=Cc1ccc(C(=O)O)cc1", "4-(methanethioyl)benzoic acid"),
         ("CCOC(=NN)c1ccccc1", "ethyl benzenecarbohydrazonate"),
     ]);
 }
@@ -1095,5 +1096,26 @@ fn polycyclic_seniority() {
         ("c1cc2cnncc2cc1Cc1ccc2ncncc2c1", "6-[(quinazolin-6-yl)methyl]phthalazine"),
         ("c1cc2cocc2cc1Cc1ccc2occc2c1", "5-[(2-benzofuran-5-yl)methyl]-1-benzofuran"),
         ("C1CC2CCCCC2CC1Cc1ccc2cccc2cc1", "6-[(decahydronaphthalen-2-yl)methyl]azulene"),
+    ]);
+}
+
+/// 保持名 tetraphene (P-25.1.2.2) と、基本成分の「横一列の環の数」(P-25.3.1.3 (g))。
+#[test]
+fn polyaphenes_and_rows() {
+    check(&[
+        ("c1ccc2cc3c(ccc4ccccc43)cc2c1", "tetraphene"),
+        ("c1ccc2c(c1)ccc1cc3c(ccc4ccccc43)cc12", "benzo[k]tetraphene"),
+        ("c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34", "benzo[pqr]tetraphene"),
+        ("C1=C2C(=CC3=NC4=CC=CC=C4C=C13)C=NC1=CC=CC=C21", "quinolino[4,3-b]acridine"),
+    ]);
+}
+
+/// 環集合の単位では、2 つ目の単位のプライムは 2 つずつ増える (P-15.3.2)。
+#[test]
+fn primes_of_multiplied_assemblies() {
+    check(&[
+        ("OC(=O)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)C(=O)O", "4',4'''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O", "2,2''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("Nc1ccc(cc1)-c1ccc(cc1)NCNc1ccc(cc1)-c1ccc(N)cc1", "N4,N4''-methylenedi([1,1'-biphenyl]-4,4'-diamine)"),
     ]);
 }
