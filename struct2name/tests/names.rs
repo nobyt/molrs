@@ -979,3 +979,25 @@ fn indicated_hydrogen_at_suffix() {
         ("N#CSCCC(=O)O", "3-(thiocyanato)propanoic acid"),
     ]);
 }
+
+/// 陽イオンは酸・アミド・ケトン・アルコールより上位 (P-41)、母体は P-73.7 の順、接尾語は P-73.1.2。
+#[test]
+fn cations_outrank_neutral_groups() {
+    check(&[
+        ("C[n+]1ccc(C(=O)O)cc1.[Cl-]", "4-carboxy-1-methylpyridin-1-ium chloride"),
+        ("C[n+]1cccc(C(N)=O)c1.[I-]", "3-carbamoyl-1-methylpyridin-1-ium iodide"),
+        ("O=C(c1ccccc1)C[n+]1ccccc1.[Br-]", "1-(2-oxo-2-phenylethyl)pyridin-1-ium bromide"),
+        ("OC(=O)c1ccc(C[n+]2ccccc2)cc1.[Br-]", "1-[(4-carboxyphenyl)methyl]pyridin-1-ium bromide"),
+        ("C[N+]1(CCO)CCOCC1", "4-(2-hydroxyethyl)-4-methylmorpholin-4-ium"),
+        ("COC(=O)c1ccc[n+](C)c1", "3-(methoxycarbonyl)-1-methylpyridin-1-ium"),
+        ("C[n+]1cccc(C(=O)[O-])c1", "1-methylpyridin-1-ium-3-carboxylate"),
+        ("C[S+](C)CCCCCC[N+](C)(C)C", "6-(dimethylsulfaniumyl)-N,N,N-trimethylhexan-1-aminium"),
+        ("NC(=[NH2+])c1ccccc1", "benzenecarboximidamidium"),
+        ("C[N+](C)=C(N)c1ccccc1", "N,N-dimethylbenzenecarboximidamidium"),
+        ("NC(=[NH2+])c1ccc(C(N)=[NH2+])cc1", "benzene-1,4-bis(carboximidamidium)"),
+        ("C[N+](C)(C)C(=O)c1ccccc1", "N,N,N-trimethylbenzamidium"),
+        ("CN(C)C(N)=[NH2+]", "N,N-dimethylguanidinium"),
+        ("NC(=[NH2+])SCc1ccccc1", "S-benzylthiouronium"),
+        ("CN(C)C(On1nnc2ccccc12)=[N+](C)C.F[P-](F)(F)(F)(F)F", "O-(1H-benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium hexafluorophosphate"),
+    ]);
+}

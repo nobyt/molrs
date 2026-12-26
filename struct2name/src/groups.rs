@@ -610,6 +610,26 @@ pub fn cations(m: &Mol) -> Vec<Group> {
             _ => {}
         }
     }
+    // `benzenecarboximidamidium` (P-73.1.2.1), `N,N,N-trimethylbenzamidium`
+    for c in 0..m.atoms.len() {
+        let Some(Acyl { x, y, z }) = m.acyl(c) else { continue };
+        let &[y] = &y[..] else { continue };
+        let cation = |n: usize| m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && !m.ylide_pair(n) && m.others(n, c).iter().all(|b| b.1 == 1 && m.is_c(b.0) && !m.is_acyl_c(b.0));
+        if z.len() > 1 || z.iter().any(|&b| !m.is_c(b) && !m.is_ring_n(b)) || [c, x, y].iter().any(|&a| m.atoms[a].iso.is_some()) {
+            continue;
+        }
+        if cation(x) && m.plain_n(y) && m.hydrazine_partner(y).is_none() && m.others(y, c).iter().all(|b| b.1 == 1 && m.is_c(b.0) && !m.is_acyl_c(b.0)) && !m.ez.contains_key(&crate::mol::key(c, x)) {
+            let mut g = group(s(CATION, "imidamidium", "carboximidamidium", ""), Some(c), z, vec![c, x, y]);
+            // 電荷はどちらの窒素にも書ける (共鳴): 置換基の多いほうを N に
+            let (a, b) = if m.adj[x].len() > m.adj[y].len() { (x, y) } else { (y, x) };
+            g.tags = vec![(a, "N"), (b, "N'")];
+            out.push(g);
+        } else if m.el(x) == "O" && m.adj[x].len() == 1 && cation(y) {
+            let mut g = group(s(CATION, "amidium", "carboxamidium", ""), Some(c), z, vec![c, x, y]);
+            g.tags = vec![(y, "N")];
+            out.push(g);
+        }
+    }
     for n in 0..m.atoms.len() {
         if m.el(n) != "N" || m.atoms[n].q != 1 || m.adj[n].len() != 2 || m.in_ring(n) || m.atoms[n].iso.is_some() {
             continue;

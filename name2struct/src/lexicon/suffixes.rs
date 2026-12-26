@@ -36,6 +36,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["amide"], Terminal, &[("O", 2), ("N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["thioamide"], Terminal, &[("S", 2), ("N", 1)]) },
     // アミジンの N は -NH2、N' は =NH
+    // 陽イオンの接尾語 (P-73.1.2.1): `benzenecarboximidamidium`, `N,N,N-trimethylpropanamidium`
+    SuffixDef { label: Some("N,N"), ..s(&["imidamidium"], Terminal, &[("N", 1), ("[N+]", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["amidium"], Terminal, &[("O", 2), ("[N+]", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboxamidium"], AddGroup, &[("C(=O)[N+]", 1)]) },
+    SuffixDef { label: Some("N,N"), ..s(&["carboximidamidium"], AddGroup, &[("C(N)=[N+]", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["imidamide"], Terminal, &[("N", 1), ("N", 2)]) },
     SuffixDef { label: Some("N,N"), ..s(&["hydrazide", "ohydrazide"], Terminal, &[("O", 2), ("NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["thiohydrazide"], Terminal, &[("S", 2), ("NN", 1)]) },

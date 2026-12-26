@@ -147,6 +147,51 @@ impl Namer<'_> {
         }))
     }
 
+    /// `N,N-dimethylguanidinium` (P-73.1.2.1)。電荷はどの窒素にも書ける (共鳴) ので、番号は 3 つとも同等。
+    fn guanidinium(&self, c: usize, k: &crate::groups::Acyl) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let plain = |n: usize| m.el(n) == "N" && !m.in_ring(n) && m.atoms[n].iso.is_none() && m.others(n, c).iter().all(|b| b.1 == 1 && m.is_c(b.0));
+        let mut ns = k.y.clone();
+        ns.push(k.x);
+        // `S-benzylthiouronium`, `O-(1H-1,2,3-benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium` (P-73.1.2.2)
+        if let ([a, b], None) = (&k.y[..], m.atoms[c].iso) {
+            for (n, o) in [(*a, *b), (*b, *a)] {
+                let (tag, base) = match m.el(o) {
+                    "O" => ("O", "uronium"),
+                    "S" => ("S", "thiouronium"),
+                    "Se" => ("Se", "selenouronium"),
+                    _ => continue,
+                };
+                let far = m.others(o, c);
+                if m.atoms[o].q != 0 || m.in_ring(o) || m.atoms[o].iso.is_some() || far.len() > 1 || far.iter().any(|&(b, w)| w != 1 || !m.is_c(b) && !m.in_ring(b) || m.is_acyl_c(b)) || !plain(n) || !plain(k.x) || m.atoms[n].q != 0 || m.ez.contains_key(&key(c, k.x)) {
+                    continue;
+                }
+                let mut best = None;
+                for (p, q) in [(n, k.x), (k.x, n)] {
+                    let v = self.tagged(&[(p, c, At::Tag("N".into())), (q, c, At::Tag("N'".into())), (o, c, At::Tag(tag.into()))])?;
+                    let key = (Prefixes::new(v.clone()).low(), format!("{}{base}", Prefixes::new(v).text(false)));
+                    if best.as_ref().is_none_or(|b| key < *b) {
+                        best = Some(key);
+                    }
+                }
+                return Ok(best.map(|b| (rank::CATION, b.1)));
+            }
+        }
+        if m.atoms[c].iso.is_some() || ns.len() != 3 || !ns.iter().all(|&n| plain(n)) || k.y.iter().any(|&n| m.atoms[n].q != 0) || m.ez.contains_key(&key(c, k.x)) {
+            return Ok(None);
+        }
+        let mut best = None;
+        for o in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let l: Vec<(usize, usize, At)> = o.iter().zip(["N", "N'", "N''"]).map(|(&i, t)| (ns[i], c, At::Tag(t.into()))).collect();
+            let v = self.tagged(&l)?;
+            let key = (Prefixes::new(v.clone()).low(), format!("{}guanidinium", Prefixes::new(v).text(false)));
+            if best.as_ref().is_none_or(|b| key < *b) {
+                best = Some(key);
+            }
+        }
+        Ok(best.map(|b| (rank::CATION, b.1)))
+    }
+
     fn carbonic(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         if let Some(x) = if self.opt.full { None } else { self.oxamic(c)? } {
@@ -203,6 +248,9 @@ impl Namer<'_> {
             return Ok(None);
         }
         let xe = m.el(k.x).to_string();
+        if let Some(x) = if self.opt.full || xe != "N" || m.atoms[k.x].q != 1 { None } else { self.guanidinium(c, &k)? } {
+            return Ok(Some(x));
+        }
         if xe == "N" && !m.plain_n(k.x) || xe != "N" && (m.adj[k.x].len() > 1 || m.atoms[k.x].q != 0) {
             return Ok(None);
         }

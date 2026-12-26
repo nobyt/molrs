@@ -97,6 +97,8 @@ enum Cand {
     Suffix(usize),
     Text(String),
     Hetero(usize),
+    /// 環の中の陽イオン `1-methylpyridin-1-ium`
+    Cation,
     Plain,
 }
 
@@ -111,6 +113,17 @@ pub struct Namer<'a> {
     depth: Cell<usize>,
     /// 次の [`Namer::build`] で、ほかが同じならロカントを小さくする原子
     low: Cell<Option<usize>>,
+    /// 最後に [`Namer::best_parent`] が選んだ陽イオンの母体の良さ
+    picked: Cell<CationKey>,
+}
+
+/// 陽イオンの母体の順 (P-73.7): 中心の数、元素の順位、amidium > aminium > 環 > 単核。
+type CationKey = (std::cmp::Reverse<usize>, usize, u8);
+
+/// P-73.7 (c) の元素の順。
+fn cation_rank(el: &str) -> usize {
+    const ORDER: [&str; 18] = ["N", "P", "As", "Sb", "Bi", "Si", "Ge", "Sn", "Pb", "B", "Al", "Ga", "In", "Tl", "O", "S", "Se", "Te"];
+    ORDER.iter().position(|x| *x == el).unwrap_or(ORDER.len())
 }
 
 /// 母体でない不対電子 (`ylo`) を表す仮の水素の質量数。
@@ -120,7 +133,19 @@ const SMALL: usize = 48;
 
 impl<'a> Namer<'a> {
     pub fn new(m: &'a Mol, opt: Options) -> Namer<'a> {
-        Namer { m, opt, rings: RefCell::default(), subs: RefCell::default(), depth: Cell::new(0), low: Cell::new(None) }
+        Namer { m, opt, rings: RefCell::default(), subs: RefCell::default(), depth: Cell::new(0), low: Cell::new(None), picked: Cell::new((std::cmp::Reverse(0), 0, 0)) }
+    }
+
+    /// 陰イオンのない陽イオンの成分か (陽イオンは酸やケトンより上位: P-41)。
+    fn cationic(&self) -> bool {
+        let m = self.m;
+        !self.opt.full && m.atoms.iter().any(|a| a.q > 0) && (0..m.atoms.len()).all(|a| m.atoms[a].q >= 0 || m.adj[a].iter().any(|x| m.atoms[x.0].q > 0))
+    }
+
+    /// 環系の中の陽イオンの中心。
+    fn ring_cations(&self, s: usize) -> Vec<usize> {
+        let m = self.m;
+        m.systems[s].iter().copied().filter(|&a| m.atoms[a].q == 1 && !m.adj[a].iter().any(|x| m.atoms[x.0].q < 0)).collect()
     }
 
     fn ring_name(&self, s: usize) -> R<RingName> {
@@ -203,6 +228,11 @@ impl<'a> Namer<'a> {
                 centres.push((r, a));
             }
         }
+        let cationic = self.cationic();
+        let ring_cation = cationic && (0..m.systems.len()).any(|s| !self.ring_cations(s).is_empty());
+        if ring_cation && !gs.iter().any(|g| g.suf.rank == rank::CATION) {
+            kinds.push((rank::CATION, Cand::Cation));
+        }
         kinds.push((rank::NONE, Cand::Plain));
         kinds.sort_by_key(|k| k.0);
         // 同じ順位のヘテロ原子の母体・官能母体は、置換基の多いものを先に
@@ -215,17 +245,24 @@ impl<'a> Namer<'a> {
         let mut err = None;
         // `(ethane-1,2-diyl)bis(diphenylphosphane)`, `[azanediylbis(methylene)]bis(phosphonic acid)` (P-51.3)
         let centres: Vec<usize> = centres.into_iter().filter(|c| c.0 == r).map(|c| c.1).collect();
-        if centres.len() > 1 {
+        let outranked = r == rank::CATION && cationic && kinds.iter().any(|k| k.0 == r && matches!(k.1, Cand::Cation | Cand::Suffix(_)));
+        if centres.len() > 1 && !outranked {
             if let Some(t) = self.multiplicative(&centres.iter().map(|&c| self.centre_parent(c)).collect::<Vec<_>>()) {
                 return Ok(t);
             }
         }
-        let mut names: Vec<String> = Vec::new();
+        let mut names: Vec<(CationKey, String)> = Vec::new();
         // 同位体の多い基を主特性基にする (P-82.2.2.2)
         let heavy = |k: &Cand| if let Cand::Suffix(i) = k { gs[*i].suf.iso[1].len() } else { 0 };
         let most = kinds.iter().filter(|k| k.0 == r).map(|k| heavy(&k.1)).max().unwrap_or(0);
         for (_, k) in kinds.iter().filter(|k| k.0 == r && heavy(&k.1) == most) {
+            self.picked.set((std::cmp::Reverse(0), 0, 0));
             let n = match k {
+                Cand::Text(t) if t.ends_with("guanidinium") || t.ends_with("uronium") => {
+                    self.picked.set((std::cmp::Reverse(1), 0, 0));
+                    Ok(t.clone())
+                }
+                Cand::Cation => self.best_parent(&[], Some(&Suffix { rank: rank::CATION, ..Suffix::default() })),
                 Cand::Text(t) => Ok(t.clone()),
                 Cand::Hetero(a) => self.hetero_parent(*a),
                 Cand::Suffix(i) => {
@@ -244,12 +281,19 @@ impl<'a> Namer<'a> {
                 Cand::Plain => self.plain(),
             };
             match n {
-                Ok(n) => names.push(n),
+                Ok(n) => {
+                    let key = match k {
+                        _ if r != rank::CATION || !cationic => (std::cmp::Reverse(0), 0, 0),
+                        Cand::Hetero(a) => (std::cmp::Reverse(1), cation_rank(m.el(*a)), 3),
+                        _ => self.picked.get(),
+                    };
+                    names.push((key, n))
+                }
                 Err(e) => err = Some(e),
             }
         }
-        names.sort_by_key(|n| (n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
-        names.into_iter().next().ok_or_else(|| err.unwrap())
+        names.sort_by_key(|(k, n)| (*k, n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
+        names.into_iter().next().map(|n| n.1).ok_or_else(|| err.unwrap())
     }
 
     /// 官能母体・ヘテロ原子の母体の (母体の原子, エステルのアルキル基)。
@@ -446,7 +490,12 @@ impl<'a> Namer<'a> {
             end: End,
             groups: Vec<usize>,
             anchors: Vec<usize>,
+            /// 主特性基と環の陽イオンの数、その元素の順位
+            rank: (usize, usize),
         }
+        // 接尾語の陽イオンと環の陽イオンは合わせて数える (P-73.7)
+        let cat = suf.is_some_and(|s| s.rank == rank::CATION) && self.cationic();
+        let amine = u8::from(suf.is_some_and(|s| !s.on.is_empty()));
         // 倍数命名のための、母体と主特性基の原子、エステルのアルキル基の原子
         let sets = |v: &[C]| -> Vec<(BTreeSet<usize>, BTreeSet<usize>)> {
             v.iter()
@@ -478,18 +527,21 @@ impl<'a> Namer<'a> {
                     idx.push(i);
                 }
             }
+            let ions = if cat { self.ring_cations(s) } else { Vec::new() };
             let end = match suf {
                 None => End::None,
+                Some(_) if idx.is_empty() && !ions.is_empty() => End::None,
                 Some(s) if !s.on.is_empty() => End::On(s.on.into()),
                 Some(s) if !s.add.is_empty() => End::Add(s.add.into()),
                 _ => continue,
             };
-            if suf.is_some() && idx.is_empty() {
+            if suf.is_some() && idx.is_empty() && ions.is_empty() {
                 continue;
             }
-            cands.push(C { skel: Skel::Ring(s), end, groups: idx, anchors });
+            let el = if idx.is_empty() { ions.iter().map(|&a| cation_rank(m.el(a))).min().unwrap_or(0) } else { 0 };
+            cands.push(C { skel: Skel::Ring(s), end, rank: (idx.len() + ions.len(), el), groups: idx, anchors });
         }
-        let ring_best = cands.iter().map(|c| c.groups.len()).max().unwrap_or(0);
+        let ring_best = cands.iter().map(|c| c.rank.0).max().unwrap_or(0);
         // ---- 鎖 ----
         let gc: HashSet<usize> = gs.iter().filter_map(|g| g.c).collect();
         let mut chain_best = 0usize;
@@ -519,7 +571,7 @@ impl<'a> Namer<'a> {
                         }
                     }
                     chain_best = chain_best.max(idx.len());
-                    chains.push(C { skel: Skel::Chain(p), end: End::Term(sf.term.into()), groups: idx, anchors });
+                    chains.push(C { skel: Skel::Chain(p), end: End::Term(sf.term.into()), rank: (idx.len(), 0), groups: idx, anchors });
                 }
             }
         }
@@ -559,14 +611,17 @@ impl<'a> Namer<'a> {
                         if !has_term {
                             chain_best = chain_best.max(n);
                         }
-                        chains.push(C { skel: Skel::Chain(p), end, groups: idx, anchors });
+                        chains.push(C { skel: Skel::Chain(p), end, rank: (n, 0), groups: idx, anchors });
                     }
                 }
             }
         }
         let cm = chains.iter().map(|c| c.groups.len()).max().unwrap_or(0);
         // 環が鎖より上位 (主特性基の数が同じなら)
-        if cands.is_empty() || cm > ring_best {
+        // (`2-(pyridin-1-ium-1-yl)ethan-1-aminium`: 陽イオンの数が同じなら接尾語のあるほう)
+        let tie = cat && cm > 0 && cm == ring_best && cands.iter().all(|c| c.rank.0 < cm || c.groups.is_empty());
+        if cands.is_empty() || cm > ring_best || tie {
+            self.picked.set((std::cmp::Reverse(cm), 0, amine));
             let core: HashSet<usize> = gs.iter().flat_map(|g| g.core.iter().copied()).collect();
             chains.retain(|c| c.groups.len() == cm);
             let k = |c: &C| {
@@ -580,12 +635,15 @@ impl<'a> Namer<'a> {
             // 骨格置換命名は倍数命名より先 (P-51.1.4)
             let long = self.long_chains(gs, suf, cm);
             if !long.is_empty() {
-                cands = long.into_iter().map(|(p, end, groups, anchors)| C { skel: Skel::Chain(p), end, groups, anchors }).collect();
+                cands = long.into_iter().map(|(p, end, groups, anchors)| C { skel: Skel::Chain(p), end, rank: (groups.len(), 0), groups, anchors }).collect();
             } else if let Some(t) = suf.and_then(|_| self.multiplicative(&sets(&cands))) {
                 return Ok(t);
             }
         } else {
-            cands.retain(|c| c.groups.len() == ring_best);
+            let first = |c: &C| (std::cmp::Reverse(c.rank.0), c.rank.1, if c.groups.is_empty() { 2 } else { amine });
+            let top = cands.iter().map(first).min().unwrap();
+            cands.retain(|c| first(c) == top);
+            self.picked.set(top);
             let k = |c: &C| {
                 let Skel::Ring(s) = c.skel else { unreachable!() };
                 self.ring_seniority(s)
@@ -615,7 +673,7 @@ impl<'a> Namer<'a> {
         let mut err = None;
         for c in cands {
             let used: Vec<&Group> = c.groups.iter().map(|&i| gs[i]).collect();
-            let r = self.finish(&c.skel, c.end, &used, c.anchors, suf);
+            let r = self.finish(&c.skel, c.end, &used, c.anchors, suf.filter(|_| !used.is_empty()));
             match r {
                 Ok((mut score, text)) => {
                     let st: Stereo = score.split_off(score.len() - 3).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
@@ -1154,6 +1212,7 @@ impl<'a> Namer<'a> {
                         "carboxylic" => "benzoic",
                         "carboxylate" => "benzoate",
                         "carboxamide" => "benzamide",
+                        "carboxamidium" if !self.opt.full => "benzamidium",
                         "carbonitrile" => "benzonitrile",
                         "carbaldehyde" => "benzaldehyde",
                         "carbohydrazide" => "benzohydrazide",

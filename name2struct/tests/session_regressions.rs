@@ -2270,3 +2270,23 @@ fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
     same("Benzaldehyde, 4-nitro-, 5-chloro-2-methylphenylhydrazone", "Cc1ccc(Cl)cc1NN=Cc1ccc([N+](=O)[O-])cc1");
     same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
 }
+
+/// 規則書 (P-21, P-65, P-73) の例を往復させて見つかった誤読。
+#[test]
+fn chalcogenoxanes_cation_suffixes_and_mixed_dianhydrides() {
+    same("tetramethyldiboroxane", "CB(C)OB(C)C");
+    same("dimethyldithioxane", "CSOSC");
+    same("diphosphathiane", "PSP");
+    same("selenopyrylium", "c1cc[se+]cc1");
+    same("(N,N-dimethylmethanaminiumyl)acetate", "C[N+](C)(C)CC(=O)[O-]");
+    same("phenylsulfanylium", "[S+]c1ccccc1");
+    same("2,5-dioxopyrrolidin-1-ylium", "O=C1CCC(=O)[N+]1");
+    same("(lambda5-phosphanylmethyl)benzene", "[PH4]Cc1ccccc1");
+    same("acetic butanedioic propanoic dianhydride", "CC(=O)OC(=O)CCC(=O)OC(=O)CC");
+    same("benzonitrile sulfide", "[S-][N+]#Cc1ccccc1");
+    same("4-(selenocarboxy)benzoic acid", "OC(=[Se])c1ccc(C(=O)O)cc1");
+    same("benzene-1,4-bis(carboximidamidium)", "NC(=[NH2+])c1ccc(C(N)=[NH2+])cc1");
+    same("N,N,N-trimethylbenzamidium", "C[N+](C)(C)C(=O)c1ccccc1");
+    same("N,N-dimethylguanidinium", "CN(C)C(N)=[NH2+]");
+    same("O-(Benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium hexafluorophosphate", "CN(C)C(On1nnc2ccccc12)=[N+](C)C.F[P-](F)(F)(F)(F)F");
+}
