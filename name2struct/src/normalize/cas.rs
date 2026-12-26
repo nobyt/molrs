@@ -2003,3 +2003,57 @@ pub(super) fn rewrite_modifier_word(word: &str) -> Option<String> {
     }
     None
 }
+
+/// CAS の `..., 2-ethyl-4-methyl ester`, `1-ethyl-3-(2-chloroethyl) ester`: 位置付きの複数のアルコールの基を空白で区切る
+/// (`2-ethyl 4-methyl ester`)
+pub(super) fn cas_locant_diester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut from = 0;
+    while let Some(off) = t[from..].find(" ester") {
+        let e = from + off;
+        from = e + 6;
+        let Some(c) = t[..e].rfind(", ") else { continue };
+        let seg = &t[c + 2..e];
+        if seg.contains(", ") {
+            continue;
+        }
+        // 括弧の外のハイフンで切る
+        let mut toks: Vec<(usize, usize)> = Vec::new();
+        let mut depth = 0i32;
+        let mut st = 0;
+        for (i, ch) in seg.char_indices() {
+            match ch {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                '-' if depth == 0 => {
+                    toks.push((st, i));
+                    st = i + 1;
+                }
+                _ => {}
+            }
+        }
+        toks.push((st, seg.len()));
+        if toks.len() < 4 || !toks.len().is_multiple_of(2) {
+            continue;
+        }
+        let is_loc = |x: &str| !x.is_empty() && x.split(',').all(|y| !y.is_empty() && y.trim_end_matches('\'').bytes().all(|b| b.is_ascii_digit()));
+        // 酸が多価 (`...dicarboxylic acid`, `...dioic acid`) で、それぞれの語がアルキル・アリールの基 (`...yl`) のときだけ
+        // (`4-iodo-2-butynyl ester`, `5-methyl-2-isopropylcyclohexyl ester` は 1 つの基)
+        let head = t[..t.find(", ").unwrap_or(0)].to_ascii_lowercase();
+        let multi = ["dicarboxylic", "tricarboxylic", "tetracarboxylic", "dioic", "trioic", "tetraoic", "disulfonic", "diacetic", "dipropanoic", "dipropionic"].iter().any(|w| head.contains(w));
+        let ok = multi && toks.chunks(2).all(|p| is_loc(&seg[p[0].0..p[0].1]) && seg[p[1].0..p[1].1].starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '(') && seg[p[1].0..p[1].1].ends_with("yl"));
+        if !ok {
+            continue;
+        }
+        // 2 つ目以降の組の前のハイフンを空白に
+        for p in toks.chunks(2).skip(1) {
+            let h = c + 2 + p[0].0 - 1;
+            hits.push((h, h + 1, " ".to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}

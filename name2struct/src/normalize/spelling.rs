@@ -42,6 +42,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("m-toluate", "3-methylbenzoate", false, false, ""),
         ("p-toluate", "4-methylbenzoate", false, false, ""),
         ("p-dioxane", "1,4-dioxane", false, false, ""),
+        ("p-cymen", "paracymen", false, false, ""),
+        ("m-cymen", "metacymen", false, false, ""),
         ("m-dioxane", "1,3-dioxane", false, false, ""),
         // `o-Acetotoluidide, 6'-chloro-2-...-` = 6'-chloro-2-...-2'-methylacetanilide (CAS)
         ("o-acetotoluidide", "2'-methylacetanilide", false, false, ""),
