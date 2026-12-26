@@ -59,6 +59,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["cyanogen"], "C#N", &[(0, 1)]),
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
+    g(&["allophanoyl", "allophanyl"], "C(=O)NC(=O)N", Some("- - 2 3 - 4"), ALL, Plain),
     g(&["carbohydrazonoyl"], "C=NN", Some("- 1 2"), ALL, Plain),
     // `2-[C-(4-chlorophenyl)carbonohydrazonoyl]`, `2-(4-methylbenzoyl)carbonohydrazonoyl` (2 = 末端の N)
     g(&["carbonohydrazonoyl"], "C=NN", Some("C 1 2"), sets::PUBCHEM, Spelling),

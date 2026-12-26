@@ -11,9 +11,12 @@
 //! スタイル ([`Style`]) は ChemDraw 語彙のパラメータ集合で、
 //! IUPAC 既定 / ACS 1996 / Nature / RSC / Wiley のプリセットを持つ。
 
+pub(crate) mod alias;
 pub(crate) mod cage;
 pub(crate) mod chain_layout;
 pub(crate) mod collide;
+pub(crate) mod cx;
+pub(crate) mod decor;
 pub(crate) mod glyph;
 mod label;
 pub(crate) mod macrocycle;
@@ -37,6 +40,7 @@ pub use stereo2d::verify_stereo_2d;
 pub use style::Style;
 pub use svg::to_svg;
 
+use crate::cxsmiles::{parse_cxsmiles_lenient, CxSmiles};
 use crate::graph::{build_molecule_graph, MoleculeGraph};
 
 /// レイアウトパラメータ。
@@ -173,18 +177,56 @@ fn lay_out(
     Ok(coords)
 }
 
-/// SMILES から SVG まで一括で行う便利関数。
+/// SMILES から SVG まで一括で行う便利関数。CXSMILES と反応 SMILES も描ける
+/// ([`depict_cxsmiles_svg`])。
 pub fn depict_svg(smiles: &str, style: &Style) -> Result<String, DepictError> {
+    if let Some(cx) = extended(smiles)? {
+        return depict_cxsmiles_svg(&cx, style);
+    }
     let g = build_molecule_graph(smiles).map_err(|e| DepictError::InvalidSmiles(e.to_string()))?;
     let coords = compute_coords_2d(&g, &LayoutParams::default())?;
     Ok(to_svg(&g, &coords, style))
 }
 
 /// SMILES から PNG まで一括で行う便利関数。`dpi` は解像度 ([`to_png`])。
+/// 受け付ける入力は [`depict_svg`] と同じ。
 pub fn depict_png(smiles: &str, style: &Style, dpi: f64) -> Result<Vec<u8>, DepictError> {
+    if let Some(cx) = extended(smiles)? {
+        return depict_cxsmiles_png(&cx, style, dpi);
+    }
     let g = build_molecule_graph(smiles).map_err(|e| DepictError::InvalidSmiles(e.to_string()))?;
     let coords = compute_coords_2d(&g, &LayoutParams::default())?;
     to_png(&g, &coords, style, dpi)
+}
+
+/// 拡張部・名前・反応の矢印のどれかがあれば、CXSMILES として読む。
+fn extended(smiles: &str) -> Result<Option<CxSmiles>, DepictError> {
+    let smiles = smiles.trim();
+    if !smiles.contains(|c: char| c.is_whitespace() || c == '>') {
+        return Ok(None);
+    }
+    let cx = parse_cxsmiles_lenient(smiles);
+    cx.map(Some)
+        .map_err(|e| DepictError::InvalidSmiles(e.to_string()))
+}
+
+/// CXSMILES (Markush 構造、ポリマー、反応など) を SVG にする。
+///
+/// ```
+/// use molrs::cxsmiles::parse_cxsmiles;
+/// use molrs::depict::{depict_cxsmiles_svg, Style};
+/// // 環のどこかに R3 が付く 3-エチルピリジン
+/// let cx = parse_cxsmiles("*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,m:1:4.5.6.7.8.9|").unwrap();
+/// let svg = depict_cxsmiles_svg(&cx, &Style::acs_1996()).unwrap();
+/// assert!(svg.starts_with("<svg"));
+/// ```
+pub fn depict_cxsmiles_svg(cx: &CxSmiles, style: &Style) -> Result<String, DepictError> {
+    Ok(svg::write_svg(&cx::draw_cxsmiles(cx, style)?, style))
+}
+
+/// CXSMILES を PNG にする。`dpi` は解像度 ([`to_png`])。
+pub fn depict_cxsmiles_png(cx: &CxSmiles, style: &Style, dpi: f64) -> Result<Vec<u8>, DepictError> {
+    png::encode_png(&cx::draw_cxsmiles(cx, style)?, style, dpi)
 }
 
 #[cfg(test)]

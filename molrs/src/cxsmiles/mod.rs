@@ -38,7 +38,9 @@ mod smarts;
 mod writer;
 
 pub use expand::ExpandOptions;
-pub use markush::{Markush, MarkushGroup, MarkushMatch, MarkushOptions, MarkushTarget};
+pub use markush::{
+    Markush, MarkushGroup, MarkushMatch, MarkushOptions, MarkushTarget, MarkushTerm,
+};
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
 pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxMatcher, CxSmarts, CxTarget, QueryRGroup};
 

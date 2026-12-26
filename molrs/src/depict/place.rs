@@ -11,6 +11,7 @@ use crate::graph::MoleculeGraph;
 
 use super::chain_layout::{enforce_ez, hidden_h_counts, layout_acyclic};
 use super::collide::{resolve_collisions, resolve_text_overlaps};
+use super::label::text_width;
 use super::orient::orient_fragment;
 use super::point2::{snap_angle_30, Point2};
 use super::ring_layout::{layout_ring_system, ring_systems, RingLayout};
@@ -99,15 +100,15 @@ pub(crate) fn layout_molecule(
 }
 
 /// 1 フラグメントの大きさ (文字の幅を含む) と電荷。
-struct FragmentBox {
-    atoms: Vec<usize>,
-    min: Point2,
-    max: Point2,
+pub(crate) struct FragmentBox {
+    pub atoms: Vec<usize>,
+    pub min: Point2,
+    pub max: Point2,
     charge: i32,
 }
 
 impl FragmentBox {
-    fn new(
+    pub fn new(
         g: &MoleculeGraph,
         pos: &[Point2],
         atoms: Vec<usize>,
@@ -122,7 +123,11 @@ impl FragmentBox {
             // 文字は結合と反対の側へ伸びる
             let (mut left, mut right) = (0.0, 0.0);
             if atom.symbol != "C" || atom.formal_charge != 0 || atoms.len() <= 2 {
-                let mut w = 0.35 * atom.symbol.len() as f64;
+                // 元素記号より長いのは CXSMILES のラベル
+                let mut w = match atom.symbol.chars().count() {
+                    n @ ..=2 => 0.35 * n as f64,
+                    _ => 0.7 * text_width(&atom.symbol),
+                };
                 w += 0.5 * f64::from(h_counts[a].min(1)) + 0.25 * f64::from(h_counts[a].min(2) / 2);
                 w += 0.3 * f64::from(atom.formal_charge.unsigned_abs().min(2));
                 let dx: f64 = vadj[a].iter().map(|&b| pos[b].x - pos[a].x).sum();
@@ -151,7 +156,7 @@ impl FragmentBox {
 
 /// フラグメントを横に並べる (GR-7.2)。大きいものが左、同じくらいなら陽イオンが
 /// 左。大きいものに比べて小さいものが 2 つ以上あれば、縦に積む。
-fn arrange_fragments(pos: &mut [Point2], mut boxes: Vec<FragmentBox>) {
+pub(crate) fn arrange_fragments(pos: &mut [Point2], mut boxes: Vec<FragmentBox>) {
     const GAP: f64 = 0.8;
     let largest = boxes.iter().map(|b| b.atoms.len()).max().unwrap_or(0);
     let similar = |b: &FragmentBox| 2 * b.atoms.len() >= largest;

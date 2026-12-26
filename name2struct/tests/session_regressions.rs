@@ -2548,3 +2548,73 @@ fn metal_charge_from_written_anion_counts() {
     same("calcium bis(phosphate)", "[Ca+2].[Ca+2].[Ca+2].[O-]P(=O)([O-])[O-].[O-]P(=O)([O-])[O-]");
     same("titanium(4+) trichloride", "[Ti+4].[Cl-].[Cl-].[Cl-]");
 }
+
+#[test]
+fn cas_triazen_1_yl_with_unsaturation_locant() {
+    same("4-(3,3-Dimethyl-1-triazen-1-yl)benzonitrile", "CN(C)N=Nc1ccc(C#N)cc1");
+    same("2-(3-(5-Chloro-2-methoxyphenyl)-1-methyl-2-triazen-1-yl)acetic acid", "COc1ccc(Cl)cc1N=NN(C)CC(=O)O");
+}
+
+#[test]
+fn phosphinic_acids_take_both_prefixes_and_dodecamethylene() {
+    same("Phosphinic acid, (3-oxopropyl)phenyl-, ethyl ester", "CCOP(=O)(CCC=O)c1ccccc1");
+    same("(3-Aminopropyl)methylphosphinic acid", "CP(=O)(CCCN)O");
+    same("Cyclohexylmethylphosphinic acid, methyl ester", "COP(=O)(C)C1CCCCC1");
+    same("tert-Butylphenylphosphinic acid", "CC(C)(C)P(=O)(c1ccccc1)O");
+    same("dodecamethylenediamine", "NCCCCCCCCCCCCN");
+    same("Ammonium, oxydiethylenebis(allyldimethyl-, dibromide", "C=CC[N+](C)(C)CCOCC[N+](C)(C)CC=C.[Br-].[Br-]");
+}
+
+#[test]
+fn decalin_imidothiocarbamates_and_cyclophosphazenes() {
+    same("Perfluoro-2-methyldecalin", "FC1(F)C(F)(F)C2(F)C(F)(F)C(F)(F)C(F)(C(F)(F)F)C(F)(F)C2(F)C(F)(F)C1(F)F");
+    same("(2-Amino-1,3-thiazol-4-YL)methyl imidothiocarbamate", "C1=C(N=C(S1)N)CSC(=N)N");
+    same("2,2-Dichloro-1-(formylamino)vinyl N'-(3,4-dichlorophenyl)-N,N-diethylimidothiocarbamate", "CCN(CC)C(=NC1=CC(=C(C=C1)Cl)Cl)SC(=C(Cl)Cl)NC=O");
+    same("Hexachlorocyclotriphosphazene", "ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1");
+}
+
+#[test]
+fn neuraminic_acids_with_anomers_and_o_acyl_groups() {
+    same("N-Acetyl-Neuraminic Acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-acetyl-beta-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-alpha-D-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-4-O-acetylneuraminic acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)OC(=O)C");
+    same("N-glycolylglycine", "OCC(=O)NCC(=O)O");
+}
+
+#[test]
+fn dotted_fusion_and_locant_separators() {
+    same("2-Nitro-7-bromonaphtho(2.1-b)furan", "C1=CC2=C(C=CC3=C2C=C(O3)[N+](=O)[O-])C=C1Br");
+    same("2.5-Dimethylphenol", "Cc1ccc(C)c(O)c1");
+}
+
+#[test]
+fn glued_alkyl_esters_phytanic_and_allophanic_acids() {
+    same("Acetylsalicylic acid-propargylester", "C#CCOC(=O)c1ccccc1OC(C)=O");
+    same("Propanoic acid, 2,3-dichloropropylester", "CCC(=O)OCC(Cl)CCl");
+    same("2-Oxophytanic acid", "CC(C)CCCC(C)CCCC(C)CCCC(C)C(=O)C(=O)O");
+    same("Allophanic acid, 2-(o-bromophenyl)-, ethyl ester", "CCOC(=O)N(C1=CC=CC=C1Br)C(=O)N");
+    same("3-Allophanoylpyrazine-2-carboxylic acid", "C1=CN=C(C(=N1)C(=O)NC(=O)N)C(=O)O");
+}
+
+#[test]
+fn lipidmaps_triacylglycerols_and_shorthand_acyls() {
+    same("1-Stearoyl-2-myristoyl-3-vaccenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Palmitoyl-2-myristoyl-3-eicosapentaenoyl-glycerol", "CCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Stearoyl-2-arachidonyl-3-arachidonyl-glycerol", "CCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCCCCCCCCCCCC)OC(=O)CCCCCCCCCCCCCCCCCCC");
+    same("1-Myristoyl-2-stearoyl-3-a-linolenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@@H](COC(=O)CCCCCCCCCCCCC)COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC");
+    same("1-Vaccenoyl-2-meadoyl-3-homo-g-linolenoyl-glycerol", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)COC(=O)CCCCCC/C=C\\C/C=C\\C/C=C\\CCCCC");
+}
+
+#[test]
+fn rac_glycerol_lipids_have_no_centre_configuration() {
+    same("1-Oleoyl-3-palmitoyl-rac-glycerol", "CCCCCCCCCCCCCCCC(=O)OCC(O)COC(=O)CCCCCCC/C=C\\CCCCCCCC");
+    same("1-O-Hexadecyl-2-O-methyl-rac-glycero-3-phosphocholine", "CCCCCCCCCCCCCCCCOCC(COP(=O)([O-])OCC[N+](C)(C)C)OC");
+    same("1-O-Hexadecyl-3-O-methyl-rac-glycerol", "CCCCCCCCCCCCCCCCOCC(O)COC");
+}
+
+#[test]
+fn written_and_bare_metals_in_one_mixture() {
+    same("antimony(5+); chloride; antimony", "[Sb+5].[Cl-].[Sb]");
+    same("silver; silver(1+); silver(1+); chloride", "[Ag].[Ag+].[Ag+].[Cl-]");
+}

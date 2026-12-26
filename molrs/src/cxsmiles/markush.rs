@@ -12,12 +12,18 @@ use super::*;
 use crate::smiles::{BondKind, BondSpec};
 use crate::stereo::{cip_ranks, written_stereo, WrittenStereo};
 
+mod formula;
+mod terms;
+pub use terms::MarkushTerm;
+
 /// [`CxSmiles::markush`] の設定。
 #[derive(Debug, Clone)]
 pub struct MarkushOptions {
     /// 図の外で定義された R 基 (`R1` → メンバー)。[`MarkushOptions::define`] で足せる。
     /// `R1` と `_R1` は同じ名前とみなし、`RG:` より優先する
     pub definitions: HashMap<String, Vec<CxSmiles>>,
+    /// 言葉で定義された R 基。[`MarkushOptions::describe`] で足せる
+    pub descriptions: HashMap<String, Vec<MarkushTerm>>,
     /// `n` のような記号の回数に入れる値。書かれていない記号には 0 から `max_repeat` を試す
     pub counts: HashMap<String, Vec<u32>>,
     pub max_repeat: u32,
@@ -43,6 +49,7 @@ impl Default for MarkushOptions {
     fn default() -> Self {
         MarkushOptions {
             definitions: HashMap::new(),
+            descriptions: HashMap::new(),
             counts: HashMap::new(),
             max_repeat: 10,
             hydrogen: true,
@@ -59,11 +66,38 @@ impl Default for MarkushOptions {
 
 impl MarkushOptions {
     /// R 基 `label` のメンバーを足す。結合点を `*` で書いた SMILES か CXSMILES
-    /// (`*OC`, `[H]*`, 2 か所でつながる基なら `*CC*`)。1 原子なら `*` を省ける (`O`)。
+    /// (`*OC`, `[H]*`, 2 か所でつながる基なら `*CC*`、単結合なら `**`)。1 原子なら `*` を省ける (`O`)。
     pub fn define(&mut self, label: &str, member: &str) -> Result<(), ChemError> {
         let member = parse_cxsmiles_lenient(member)?;
         let members = self.definitions.entry(plain(label).to_string());
         members.or_default().push(member);
+        Ok(())
+    }
+
+    /// R 基 `label` のメンバーを、英語か日本語の言葉で足す。
+    ///
+    /// ```
+    /// # let mut options = molrs::cxsmiles::MarkushOptions::default();
+    /// options.describe("R1", "hydrogen, halogen, C1-6 alkyl or C1-6 haloalkoxy")?;
+    /// options.describe("R2", "水素; 1〜3個のハロゲンで置換されていてもよいフェニル")?;
+    /// # Ok::<(), molrs::ChemError>(())
+    /// ```
+    ///
+    /// - 種類: `alkyl`, `alkenyl`, `alkynyl`, `cycloalkyl`, `aryl`, `heteroaryl`,
+    ///   `heterocyclyl`, `alkoxy`, `alkylene` など。`C1-6`、`5-10 membered` で大きさを決める
+    /// - 組み合わせ: `C1-6 alkoxycarbonyl`, `di(C1-6 alkyl)amino`, `phenyl C1-4 alkyl`
+    /// - 名前と略号、示性式: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`, `CH2CF3`
+    /// - 2 か所でつながる基では `single bond`, `単結合` も使える
+    /// - 置換: `optionally substituted aryl` (任意の置換基)、`phenyl optionally substituted
+    ///   with halogen`。置換基の並びは次の `;` まで続き、置換されるのは隣の基だけなので、
+    ///   ほかの基とは `;` で区切る
+    ///
+    /// 書かれていない置換基は認めない。`aryl` は全体が芳香族の環だけ、`heterocyclyl` は
+    /// ヘテロ原子を含むすべての環、`lower` は C1-6 とする。読めない語があればエラー。
+    pub fn describe(&mut self, label: &str, text: &str) -> Result<(), ChemError> {
+        let terms = terms::read(text)?;
+        let own = self.descriptions.entry(plain(label).to_string());
+        own.or_default().extend(terms);
         Ok(())
     }
 }
@@ -74,6 +108,7 @@ pub struct MarkushMatch {
     /// Markush 側の原子 ([`CxSmiles::mol`] の順) → 化合物の原子。R 基の `*` と、
     /// `m:` の仮想原子、0 回の繰り返しは None。繰り返しの原子は最初の 1 つ
     pub atoms: Vec<Option<usize>>,
+    /// 割り当て。単結合になった R 基は含まない
     pub groups: Vec<MarkushGroup>,
     /// 骨格とつながっていない重原子 (塩の対イオンなど)
     pub rest: Vec<usize>,
@@ -91,7 +126,8 @@ pub struct MarkushGroup {
     pub atoms: Vec<usize>,
     /// (骨格側の原子, R 基側の原子)
     pub attachments: Vec<(usize, usize)>,
-    /// 定義のある R 基で、当てはまった最初のメンバーの番号
+    /// 定義のある R 基で、当てはまった最初のメンバーの番号。言葉で定義したものは、
+    /// SMILES のメンバーの後に続けて数える
     pub member: Option<usize>,
 }
 
@@ -349,6 +385,7 @@ struct Members {
     hydrogen: Option<usize>,
     /// (メンバーの番号, 骨格)
     parts: Vec<(usize, Part)>,
+    terms: Vec<(usize, MarkushTerm)>,
 }
 
 /// `m:` のうち、位置を展開せずに照合のほうで扱うもの。
@@ -558,7 +595,9 @@ impl CxSmiles {
                 let edges = p.anchors.iter().flat_map(|&a| p.nodes[a].edges.clone());
                 edges.map(|e| e.1.kekule).max().unwrap_or(2)
             };
-            m.parts.iter().map(|(_, p)| points(p)).max().unwrap_or(2) as usize / 2 - 1
+            let parts = m.parts.iter().map(|(_, p)| points(p));
+            let oxo = m.terms.iter().any(|t| t.1.is_oxo()).then_some(4);
+            parts.chain(oxo).max().unwrap_or(2) as usize / 2 - 1
         };
         let slack: Vec<usize> = members.iter().map(highest).collect();
         let inner = members.iter_mut().flat_map(|m| &mut m.parts);
@@ -613,6 +652,12 @@ impl Builder<'_> {
             return None;
         }
         let label = plain(label);
+        if self.described(label).is_some() {
+            // 図の中の定義より、外から渡されたほうを優先する
+            let given = self.options.definitions.iter();
+            let mut given = given.filter(|(l, _)| plain(l) == label);
+            return given.next().map(|(_, m)| &m[..]);
+        }
         let given = self.options.definitions.iter();
         let mut given = given
             .filter(|(l, _)| plain(l) == label)
@@ -621,11 +666,19 @@ impl Builder<'_> {
         given.next().or_else(|| Some(&groups.next()?.members[..]))
     }
 
+    /// 言葉で書かれた定義。
+    fn described(&self, label: &str) -> Option<&[MarkushTerm]> {
+        let mut given = self.options.descriptions.iter();
+        let own = given.find(|(l, _)| !label.is_empty() && plain(l) == plain(label));
+        own.map(|(_, t)| &t[..])
+    }
+
     fn defined(&self, label: &str, bonds: usize) -> bool {
         self.written(label).is_some()
+            || self.described(label).is_some()
             || (self.options.abbreviations
                 && match bonds {
-                    1 => abbreviation(label).is_some(),
+                    1 => abbreviation(label).is_some() || terms::label(label).is_some(),
                     2 => element(label).is_some(),
                     _ => false,
                 })
@@ -633,18 +686,42 @@ impl Builder<'_> {
 
     /// ラベル `label` の R 基のメンバー。
     fn members(&mut self, label: &str, orders: &[u8]) -> Result<Members, ChemError> {
+        let mut words = self.described(label).unwrap_or(&[]).to_vec();
         let list: Vec<CxSmiles> = match self.written(label) {
             Some(m) => m.to_vec(),
+            None if !words.is_empty() => Vec::new(),
             None => {
                 let smiles = match orders.len() {
                     1 => abbreviation(label),
                     _ => element(label).map(str::to_string),
                 };
-                vec![parse_cxsmiles(&smiles.expect("defined label"))?]
+                match smiles {
+                    Some(s) => vec![parse_cxsmiles(&s)?],
+                    None => {
+                        words = terms::label(label).expect("defined label");
+                        Vec::new()
+                    }
+                }
             }
         };
         let mut out = Members::default();
+        for (i, term) in words.into_iter().enumerate() {
+            let i = list.len() + i;
+            if term.is_bond() {
+                continue; // 骨格のほうで両側をつないである
+            }
+            if term.is_hydrogen() {
+                out.hydrogen = out.hydrogen.or(Some(i));
+            } else if term.ends() != orders.len() {
+                self.ignore("members with a different number of attachment points");
+            } else {
+                out.terms.push((i, term));
+            }
+        }
         for (i, m) in list.iter().enumerate() {
+            if is_bond(m) {
+                continue;
+            }
             let heavy = |a: &&crate::smiles::AtomSpec| {
                 a.symbol != "*" && (a.symbol != "H" || a.isotope.is_some())
             };
@@ -883,14 +960,42 @@ impl Builder<'_> {
         for &(a, b) in &edges {
             if site(a) && site(b) {
                 for x in [a, b] {
-                    if self.written(label(x)).is_some() && !inline.contains(&label(x)) {
+                    let smiles = self.written(label(x)).is_some();
+                    if smiles && self.described(label(x)).is_none() && !inline.contains(&label(x)) {
                         inline.push(label(x));
                     }
                 }
             }
         }
+        // 単結合でもよいリンカーは、両側を直接つないだ骨格も作る
+        let mut bonds: Vec<RGroup> = Vec::new();
+        for x in 0..n {
+            let l = label(x);
+            let float = loose.iter().any(|f| f.atoms.contains(&x));
+            if !star(x) || around(x).count() != 2 || float || inline.contains(&l) {
+                continue;
+            }
+            let smiles = self.written(l).unwrap_or(&[]);
+            let words = self.described(l).unwrap_or(&[]);
+            let count = smiles.iter().filter(|m| is_bond(m)).count()
+                + words.iter().filter(|t| t.is_bond()).count();
+            if count == 0 {
+                continue;
+            }
+            let mut members = vec![number_attachments(&parse_cxsmiles("**").expect("a bond"))];
+            if count < smiles.len() + words.len() {
+                let mut kept = parse_cxsmiles("***").expect("stars");
+                kept.ext.atom_labels = vec!["_AP1".into(), tagged(x, l), "_AP2".into()];
+                members.push(kept);
+            }
+            bonds.push(RGroup {
+                label: tagged(x, "bond"),
+                members,
+            });
+        }
         work.ext.atom_labels = (0..n)
             .map(|x| match label(x) {
+                _ if bonds.iter().any(|g| g.label == tagged(x, "bond")) => tagged(x, "bond"),
                 l if inline.contains(&l) => l.to_string(),
                 l if matches!(LabelKind::of(l), LabelKind::AttachmentPoint(_)) => l.to_string(),
                 l => tagged(x, l),
@@ -907,6 +1012,7 @@ impl Builder<'_> {
                     .map(number_attachments)
                     .collect(),
             })
+            .chain(bonds)
             .collect();
         if !work.ext.r_logic.is_empty() && !inline.is_empty() {
             self.ignore("LOG of adjacent R-groups");
@@ -1080,7 +1186,7 @@ impl Builder<'_> {
                         .iter()
                         .any(|&y| self.defined(labels[y].1, bonds[y].len()))
                     {
-                        self.ignore("abbreviations next to another R-group");
+                        self.ignore("definitions next to another R-group");
                     }
                     None
                 }
@@ -1193,6 +1299,16 @@ fn expanded_size(cx: &CxSmiles, counts: &HashMap<String, Vec<u32>>) -> usize {
         }
     }
     copies.into_iter().fold(0, usize::saturating_add)
+}
+
+/// 結合だけのメンバー (`**`) か。
+fn is_bond(m: &CxSmiles) -> bool {
+    let point =
+        |l: &String| l.is_empty() || matches!(LabelKind::of(l), LabelKind::AttachmentPoint(_));
+    m.mol.atoms.len() == 2
+        && m.mol.bonds.len() == 1
+        && m.mol.atoms.iter().all(|a| a.symbol == "*")
+        && m.ext.atom_labels.iter().all(point)
 }
 
 /// ラベルのない `*` を結合点とみなし、`_AP1` から番号を付ける。
@@ -1674,6 +1790,16 @@ impl Search<'_> {
             };
             if search.run(0, &mut check)? {
                 return Ok(Some(Some(*i)));
+            }
+        }
+        let terms = &self.markush.members[m].terms;
+        if !terms.is_empty() {
+            let (from, at): (Vec<_>, Vec<_>) = attachments.iter().copied().unzip();
+            let block = terms::Block::new(self.target, block, &region, self.steps);
+            for (i, term) in terms {
+                if block.matches(term, &from, &at)? {
+                    return Ok(Some(Some(*i)));
+                }
             }
         }
         Ok(None)

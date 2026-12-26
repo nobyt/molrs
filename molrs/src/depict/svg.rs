@@ -14,8 +14,9 @@
 use crate::graph::MoleculeGraph;
 
 use super::chain_layout::{hidden_h_counts, visible_adjacency};
+use super::decor::{BondLook, Canvas, Decor};
 use super::label::{
-    atom_marks, crowded_labels, has_label, place_labels, AtomLabel, LabelSpec, Run, HALF_CAP,
+    atom_marks, crowded_labels, has_label, place_labels, AtomLabel, LabelSpec, Rect, Run, HALF_CAP,
 };
 use super::point2::Point2;
 use super::ring_opt::encloses;
@@ -39,9 +40,21 @@ fn xml_escape(s: &str) -> String {
 
 /// 描画プリミティブ。
 pub(crate) enum Op {
-    Line { p1: Point2, p2: Point2, width: f64 },
+    Line {
+        p1: Point2,
+        p2: Point2,
+        width: f64,
+    },
     Polygon(Vec<Point2>),
-    Text { anchor: Point2, label: AtomLabel },
+    /// 折れ線 (括弧や波線)
+    Path {
+        pts: Vec<Point2>,
+        width: f64,
+    },
+    Text {
+        anchor: Point2,
+        label: AtomLabel,
+    },
 }
 
 /// 両端の文字を避けても残す、結合の長さの割合。
@@ -245,6 +258,11 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
 
 /// 2D 座標を図形に直す。
 pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
+    draw_with(g, c, s, &Decor::default())
+}
+
+/// [`draw`] に、CXSMILES の拡張部にある情報を書き加える。
+pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Decor) -> Drawing {
     let vadj = visible_adjacency(g, &c.hidden);
     let h_counts = hidden_h_counts(g, &c.hidden);
     let marks = atom_marks(g);
@@ -253,12 +271,25 @@ pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
     // ラベルの組版
     let specs: Vec<Option<LabelSpec>> = (0..g.atoms.len())
         .map(|i| {
-            let shown = !c.hidden[i] && has_label(g, &c.pos, &vadj, marks[i], i);
-            shown.then(|| LabelSpec {
+            if c.hidden[i] || extra.blank.contains(&i) {
+                return None;
+            }
+            if let Some(alias) = extra.aliases.get(&i) {
+                return Some(LabelSpec {
+                    symbol: alias.first_letters(),
+                    charge: g.atoms[i].formal_charge,
+                    alias: Some(alias.clone()),
+                    ..LabelSpec::default()
+                });
+            }
+            let mut marks = marks[i];
+            marks.radical = extra.radicals.get(&i).copied().unwrap_or(marks.radical);
+            has_label(g, &c.pos, &vadj, marks, i).then(|| LabelSpec {
                 symbol: g.atoms[i].symbol.clone(),
                 n_h: h_counts[i],
                 charge: g.atoms[i].formal_charge,
-                marks: marks[i],
+                marks,
+                alias: None,
             })
         })
         .collect();
@@ -321,6 +352,11 @@ pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
         let Some((p1, p2)) = segment(Point2::ZERO, 0.0, 0.0) else {
             continue;
         };
+
+        if let Some(look) = extra.bonds.get(&bi) {
+            look.draw(&mut ops, p1, p2, look == &BondLook::Dative(j), s);
+            continue;
+        }
 
         // くさび
         if let Some(w) = &c.wedge[bi] {
@@ -414,6 +450,10 @@ pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
     cut_rear_bonds(g, c, &starts, &mut ops, 1.5 * s.line_width_pt + 0.5);
 
     // ラベル
+    let boxes: Vec<Vec<Rect>> = labels
+        .iter()
+        .map(|l| l.as_ref().map_or(Vec::new(), |l| l.rects.clone()))
+        .collect();
     for &i in &visible {
         if let Some(label) = labels[i].take() {
             ops.push(Op::Text {
@@ -423,56 +463,74 @@ pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
         }
     }
 
-    // グローバル bbox → 平行移動
-    let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    let mut visit = |p: Point2| {
-        min_x = min_x.min(p.x);
-        min_y = min_y.min(p.y);
-        max_x = max_x.max(p.x);
-        max_y = max_y.max(p.y);
+    let canvas = Canvas {
+        g,
+        at: &at,
+        hidden: &c.hidden,
+        boxes: &boxes,
+        scale,
+        style: s,
     };
-    for op in &ops {
-        match op {
-            Op::Line { p1, p2, .. } => {
-                visit(*p1);
-                visit(*p2);
-            }
-            Op::Polygon(pts) => pts.iter().for_each(|&p| visit(p)),
-            Op::Text { anchor, label } => {
-                for r in &label.rects {
-                    visit(*anchor + r.min);
-                    visit(*anchor + r.max);
+    extra.draw(&canvas, &mut ops);
+
+    let spare: Vec<Point2> = visible.iter().map(|&i| at[i]).collect();
+    Drawing::framed(ops, &spare, 0.35 * s.scale())
+}
+
+impl Drawing {
+    /// 図形全体を囲む枠を決めて、左上を原点にする。図形が無ければ `spare` を囲む。
+    pub fn framed(mut ops: Vec<Op>, spare: &[Point2], pad: f64) -> Drawing {
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        let mut visit = |p: Point2| {
+            min_x = min_x.min(p.x);
+            min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x);
+            max_y = max_y.max(p.y);
+        };
+        for op in &ops {
+            match op {
+                Op::Line { p1, p2, .. } => {
+                    visit(*p1);
+                    visit(*p2);
+                }
+                Op::Polygon(pts) | Op::Path { pts, .. } => pts.iter().for_each(|&p| visit(p)),
+                Op::Text { anchor, label } => {
+                    for r in &label.rects {
+                        visit(*anchor + r.min);
+                        visit(*anchor + r.max);
+                    }
                 }
             }
         }
-    }
-    if ops.is_empty() {
-        for &i in &visible {
-            visit(at[i]);
-        }
-        if visible.is_empty() {
-            visit(Point2::ZERO);
-        }
-    }
-    let pad = 0.35 * s.scale();
-    let off = Point2::new(pad - min_x, pad - min_y);
-    let width = max_x - min_x + 2.0 * pad;
-    let height = max_y - min_y + 2.0 * pad;
-
-    for op in &mut ops {
-        match op {
-            Op::Line { p1, p2, .. } => {
-                *p1 = *p1 + off;
-                *p2 = *p2 + off;
+        if ops.is_empty() {
+            spare.iter().for_each(|&p| visit(p));
+            if spare.is_empty() {
+                visit(Point2::ZERO);
             }
-            Op::Polygon(pts) => pts.iter_mut().for_each(|p| *p = *p + off),
-            Op::Text { anchor, .. } => *anchor = *anchor + off,
         }
+        let off = Point2::new(pad - min_x, pad - min_y);
+        let width = max_x - min_x + 2.0 * pad;
+        let height = max_y - min_y + 2.0 * pad;
+
+        ops.iter_mut().for_each(|op| op.shift(off));
+        Drawing { ops, width, height }
     }
-    Drawing { ops, width, height }
 }
 
-fn write_svg(d: &Drawing, s: &Style) -> String {
+impl Op {
+    pub fn shift(&mut self, by: Point2) {
+        match self {
+            Op::Line { p1, p2, .. } => {
+                *p1 = *p1 + by;
+                *p2 = *p2 + by;
+            }
+            Op::Polygon(pts) | Op::Path { pts, .. } => pts.iter_mut().for_each(|p| *p = *p + by),
+            Op::Text { anchor, .. } => *anchor = *anchor + by,
+        }
+    }
+}
+
+pub(crate) fn write_svg(d: &Drawing, s: &Style) -> String {
     let mut out = String::new();
     out.push_str(&format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\">\n",
@@ -485,6 +543,17 @@ fn write_svg(d: &Drawing, s: &Style) -> String {
                 out.push_str(&format!(
                     "  <line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"black\" stroke-width=\"{}\" stroke-linecap=\"round\"/>\n",
                     fmt(p1.x), fmt(p1.y), fmt(p2.x), fmt(p2.y), fmt(*width),
+                ));
+            }
+            Op::Path { pts, width } => {
+                let coords: Vec<String> = pts
+                    .iter()
+                    .map(|p| format!("{},{}", fmt(p.x), fmt(p.y)))
+                    .collect();
+                out.push_str(&format!(
+                    "  <polyline points=\"{}\" fill=\"none\" stroke=\"black\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n",
+                    coords.join(" "),
+                    fmt(*width),
                 ));
             }
             Op::Polygon(pts) => {

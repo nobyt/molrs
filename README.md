@@ -77,6 +77,8 @@ echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -
 echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
 # 可変部分を展開して具体的な分子にする
 echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+# 図にする (.svg / .png)
+cargo run --release -p molrs --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
 # 反応クエリを当てはめて生成物を作る
 cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
 ```
@@ -113,11 +115,30 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
 
   R 基の定義は `RG:` か `MarkushOptions::define` で与える。定義のない R 基は任意の基か H、
   環内の `*` は任意の 1 原子になる。`OMe` や `Boc` のような略号はその基として読む。`(R)n` の
-  ような記号の回数は 0 から 10 まで試す。「C1-6 アルキル」のような言葉の定義は読めない。R 基
-  どうしの環と、図にない置換基は `MarkushOptions` の `linked` / `extra` で認められる。条件に
+  ような記号の回数は 0 から 10 まで試す。R 基どうしの環と、図にない置換基は `MarkushOptions` の `linked` / `extra` で認められる。条件に
   使わなかった項目は `Markush::ignored` で分かる。
+
+  言葉での定義は `MarkushOptions::describe` (コマンドでは `:=`) で、英語か日本語で与える。
+
+  ```bash
+  echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
+      '*C.*C1=CC=CC=C1 |$R2;;R1;;;;;;$,m:1:4.5.6.7.8|' \
+      'R1:=C1-6アルコキシ' 'R2:=hydrogen, halogen or C1-4 alkyl'
+  # R1=*OC R2=*Cl
+  ```
+
+  `phenyl optionally substituted with 1-3 halogen` や「ハロゲンで置換されていてもよいフェニル」も
+  読める。置換されるのは隣の基だけで、置換基の並びは `;` まで続く。書かれていない置換基は
+  認めない。`CH2CF3` のような示性式も、リンカーなら「単結合」(SMILES では `**`) も読める。`heteroalkyl` など、読めない語はエラーになる。
+  図のラベルに `alkyl` や `C1-C6 alkyl`、`Ar`、`Hal` と書かれていれば、同じように読む
+  (`abbreviations` で切れる)。
 - `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、
   その R 基を乱数で埋めた化合物に、RDKit だけで求めた「含まれるか」の答えを付けたもの。
+- `depict::depict_svg` / `depict_png` は CXSMILES と反応もそのまま描く (`CxSmiles` からは
+  `depict_cxsmiles_svg` / `depict_cxsmiles_png`)。R 基の番号は上付き、`CO2Me` などの個数は下付きにし、
+  `_AP1` は波線、`Sg:` / `LN:` は括弧、`RG:` は構造の下の「R¹ = …」になる。`m:` は環の辺を横切る結合で
+  描き、候補が 1 つの環全体でないときは候補の原子に丸を付ける。座標が書かれていても図は引き直す。
+  孤立電子対 (`lp:`) と原子の値 (`$_AV:$`, `atomProp:`) は描かない。
 - 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)

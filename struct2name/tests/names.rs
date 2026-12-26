@@ -1218,7 +1218,7 @@ fn retained_and_macrocycles() {
         ("O1NCCCCCCCC[SiH2]CCC1", "1-oxa-2-aza-11-silacyclotetradecane"),
         ("O1CCNCCCNCCNCCC1", "1-oxa-4,8,11-triazacyclotetradecane"),
         ("S1CCCCCCCCCCC1", "thiacyclododecane"),
-        ("OC1CCCCCCCCCCS1", "thiacyclododecan-2-ol"),
+        ("OC1CCCCCCCCCCS1", "1-thiacyclododecan-2-ol"),
     ]);
 }
 

@@ -222,14 +222,22 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         // 表の電荷で全体がつり合わないなら中性の原子 (PubChem の SMILES と同じ)
         let total: i32 = pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum();
         if total != 0 {
-            let bare: Vec<&str> = parts_ast
-                .iter()
-                .flat_map(|p| p.words.iter())
-                .filter_map(|w| match w {
-                    WordAst::Ion { def, charge: None, .. } if def.kind == IonKind::Cation && !smiles_has_h(def.smiles) => Some(def.smiles),
-                    _ => None,
-                })
-                .collect();
+            // 元素ごとの、電荷を書いていない語かどうか
+            let mut words: HashMap<String, Vec<bool>> = HashMap::new();
+            for w in parts_ast.iter().flat_map(|p| p.words.iter()) {
+                if let WordAst::Ion { def, charge, .. } = w {
+                    if def.kind == IonKind::Cation && !smiles_has_h(def.smiles) {
+                        let el = def.smiles.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+                        words.entry(el.to_string()).or_default().push(charge.is_none());
+                    }
+                }
+            }
+            let bare: Vec<String> = words.iter().filter(|w| w.1.contains(&true)).map(|w| w.0.clone()).collect();
+            let mut pieces_of: HashMap<String, usize> = HashMap::new();
+            for p in pieces.iter().filter(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0) {
+                *pieces_of.entry(p.comp.atoms[0].element.clone()).or_default() += 1;
+            }
+            let mut nth: HashMap<String, usize> = HashMap::new();
             // 金属だけの名前 (`Calcium;lutetium`, 合金) はすべて中性
             let all_metal = pieces.iter().all(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0);
             for p in &mut pieces {
@@ -240,7 +248,11 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al") {
                         continue;
                     }
-                    if bare.iter().any(|s| s.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).starts_with(el.as_str())) {
+                    // `antimony(5+); ...; antimony`: 電荷を書いた語はそのまま。語と成分は同じ順に並ぶ
+                    let k = nth.entry(el.clone()).or_insert(0);
+                    let own = words.get(&el).filter(|w| w.len() == pieces_of[&el]).map(|w| w[*k]);
+                    *k += 1;
+                    if own.unwrap_or_else(|| bare.contains(&el)) {
                         p.comp.atoms[0].charge = 0;
                     }
                 }
@@ -2090,6 +2102,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             continue;
         }
         let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
+        // `(3-oxopropyl)phenylphosphinic acid`, `methylphenylphosphinate` (CAS `Phosphinic acid, (2-methylpropyl)phenyl-`):
+        // 置換基を 2 つ受ける P の酸では、最後のロカントのない phenyl/鎖の基に前の基を入れ子にしない
+        let p_acid = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.starts_with("phosphinic") || d.name.starts_with("phosphinate") || d.name.starts_with("arsinic"));
+        if p_acid && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && (aryl_group(&ps[c]) || plain_chain(&ps[c])) {
+            continue;
+        }
         let benzylic = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         if n_carrier
             && c == ps.len() - 1

@@ -366,13 +366,13 @@ const HALF_TEXT: f64 = 0.28;
 
 /// 原子の文字が占める範囲 (原子の位置から左右へ、結合長に対する比)。
 #[derive(Clone, Copy)]
-struct TextExtent {
+pub(crate) struct TextExtent {
     symbol: f64,
     /// H と電荷の幅。結合の無い側に付く
     tail: f64,
 }
 
-fn text_extents(g: &MoleculeGraph, hidden: &[bool]) -> Vec<Option<TextExtent>> {
+pub(crate) fn text_extents(g: &MoleculeGraph, hidden: &[bool]) -> Vec<Option<TextExtent>> {
     // 既定のスタイル (文字 10 pt、結合 14.4 pt)
     const EM: f64 = 10.0 / 14.4;
     let h = hidden_h_counts(g, hidden);
@@ -390,8 +390,15 @@ fn text_extents(g: &MoleculeGraph, hidden: &[bool]) -> Vec<Option<TextExtent>> {
             if a.formal_charge != 0 {
                 tail += 0.41;
             }
+            let mut symbol = 0.5 * text_width(&a.symbol);
+            if a.symbol.chars().count() > 2 {
+                // CXSMILES のラベル。先頭の文字が結合し、残りは結合の無い側へ伸びる
+                let first: String = a.symbol.chars().take(1).collect();
+                symbol = 0.5 * text_width(&first);
+                tail += text_width(&a.symbol) - 2.0 * symbol;
+            }
             Some(TextExtent {
-                symbol: 0.5 * text_width(&a.symbol) * EM,
+                symbol: symbol * EM,
                 tail: tail * EM,
             })
         })
@@ -399,7 +406,7 @@ fn text_extents(g: &MoleculeGraph, hidden: &[bool]) -> Vec<Option<TextExtent>> {
 }
 
 /// 文字どうし、文字と結合の重なり。
-fn text_energy(
+pub(crate) fn text_energy(
     pos: &[Point2],
     vadj: &[Vec<usize>],
     frag: &[usize],

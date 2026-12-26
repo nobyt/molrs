@@ -194,7 +194,11 @@ pub(super) fn cas_onium_bis(n: Normalized) -> Normalized {
     // `oxalylbis(iminoethylene)bis(trimethyl-`: 括弧のない複合の連結基は括弧に入れる
     let mult_len = if body[..open].ends_with("tris") { 4 } else { 3 };
     let linker = &body[..open - mult_len];
-    let wrap = linker.contains("bis(") && !(linker.starts_with(['(', '[']) && matching_close(linker) == Some(linker.len() - 1));
+    // (`oxydiethylene`, `thiodimethylene`, `iminoditrimethylene` も後で `oxybis(ethylene)` になる複合の連結基)
+    let di_linker = linker.match_indices("di").any(|(p, _)| {
+        p > 2 && linker.as_bytes()[p - 1].is_ascii_lowercase() && ["methylene", "ethylene", "trimethylene", "tetramethylene", "pentamethylene", "hexamethylene", "propylene", "phenylene"].iter().any(|w| linker[p + 2..].starts_with(w))
+    });
+    let wrap = (linker.contains("bis(") || di_linker) && !(linker.starts_with(['(', '[']) && matching_close(linker) == Some(linker.len() - 1));
     let link_end = body_st + open - mult_len;
     // `hexamethylenebis(1-methyl-3-(...)propyl)bis(dimethyl-`: 連結基の bis(...) の中が 1 価の基 (yl) なら、
     // それは各 N の置換基: `hexamethylenebis[(1-methyl-3-(...)propyl)dimethylammonium]`
