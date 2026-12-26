@@ -2366,3 +2366,8 @@ fn peptide_penicillamine_deamino_cys_and_ring_substituted_residues() {
     same("Boc-Phe(4-CF3)-OH", "CC(C)(C)OC(=O)N[C@@H](Cc1ccc(C(F)(F)F)cc1)C(=O)O");
     same("deamino-Cys(1)-Tyr-Ile-Thr-Asn-Cys(1)-Pro-Lys-Gly-NH2", "CC[C@H](C)[C@H]1C(=O)N[C@H](C(=O)N[C@H](C(=O)N[C@@H](CSSCCC(=O)N[C@H](C(=O)N1)CC2=CC=C(C=C2)O)C(=O)N3CCC[C@H]3C(=O)N[C@@H](CCCCN)C(=O)NCC(=O)N)CC(=O)N)[C@@H](C)O");
 }
+
+#[test]
+fn peptides_with_two_disulfide_pairs() {
+    same("H-Cys(1)-Pro-Cys(2)-Phe-Leu-Leu-Gly-Cys(1)-Cys(2)-OH", "CC(C)C[C@H]1C(=O)N[C@H](C(=O)NCC(=O)N[C@H]2CSSC[C@@H](C(=O)N3CCC[C@H]3C(=O)N[C@@H](CSSC[C@H](NC2=O)C(=O)O)C(=O)N[C@H](C(=O)N1)CC4=CC=CC=C4)N)CC(C)C");
+}

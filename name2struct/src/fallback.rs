@@ -12,17 +12,21 @@ pub(crate) fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
         Some(b) => (true, b.to_string()),
         None => (false, name.to_string()),
     };
+    // ジスルフィドの組: (1) は遊離の SH、(2) は S-tert-ブチル、(3) は S-アセトアミドメチルを印にして組み、後で外す
     let ss = body.matches("Cys(1)").count() + body.matches("Pen(1)").count();
+    let ss2 = body.matches("Cys(2)").count();
+    let ss3 = body.matches("Cys(3)").count();
     if !cyclo && ss == 0 {
         return None;
     }
-    if ss != 0 && ss != 2 || body.contains("(2)") || body.matches("(1)").count() != ss {
+    let pairs_ok = [ss, ss2, ss3].iter().all(|&k| k == 0 || k == 2) && (ss2 == 0 || ss == 2) && (ss3 == 0 || ss2 == 2);
+    if !pairs_ok || body.contains("(4)") || body.matches("(1)").count() != ss || body.matches("(2)").count() != ss2 || body.matches("(3)").count() != ss3 {
         return None;
     }
-    if body.contains(['[', ' ']) {
+    if body.contains(['[', ' ']) || ss2 > 0 && body.contains("(tBu)") || ss3 > 0 && body.contains("(Acm)") {
         return None;
     }
-    let body = body.replace("Cys(1)", "Cys").replace("Pen(1)", "Pen");
+    let body = body.replace("Cys(1)", "Cys").replace("Pen(1)", "Pen").replace("Cys(2)", "Cys(tBu)").replace("Cys(3)", "Cys(Acm)");
     let linear = if cyclo { format!("H-{body}-OH") } else { body };
     let mut r = parse(&linear).ok()?;
     let ci = (0..r.structure.components.len()).max_by_key(|&i| r.structure.components[i].atoms.len())?;
@@ -34,6 +38,7 @@ pub(crate) fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
         c.atoms[i].element == "C" && nb(c, i).iter().any(|&(j, o)| o == BondOrder::Double && c.atoms[j].element == "O")
     };
     let amide_n = |c: &structure::Component, i: usize| c.atoms[i].element == "N" && nb(c, i).iter().any(|&(j, _)| is_carbonyl(c, j));
+    let mut del: std::collections::HashSet<usize> = Default::default();
     if ss == 2 {
         let sh: Vec<usize> = (0..c.atoms.len()).filter(|&i| c.atoms[i].element == "S" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nb(c, i).len() == 1).collect();
         if sh.len() != 2 {
@@ -42,6 +47,48 @@ pub(crate) fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
         c.atoms[sh[0]].hydrogens -= 1;
         c.atoms[sh[1]].hydrogens -= 1;
         c.bonds.push(Bond { a: sh[0], b: sh[1], order: BondOrder::Single });
+    }
+    let methyl = |c: &structure::Component, i: usize| c.atoms[i].element == "C" && c.atoms[i].hydrogens == 3 && nb(c, i).len() == 1;
+    // 印の基 (S に付いた側の原子の組) を探す
+    let marker = |c: &structure::Component, s_at: usize, kind: u8| -> Option<Vec<usize>> {
+        if c.atoms[s_at].element != "S" || c.atoms[s_at].hydrogens != 0 || nb(c, s_at).len() != 2 {
+            return None;
+        }
+        for (x, _) in nb(c, s_at) {
+            let xn: Vec<usize> = nb(c, x).into_iter().map(|p| p.0).filter(|&y| y != s_at).collect();
+            if kind == 2 && c.atoms[x].element == "C" && c.atoms[x].hydrogens == 0 && xn.len() == 3 && xn.iter().all(|&y| methyl(c, y)) {
+                let mut g = vec![x];
+                g.extend(xn);
+                return Some(g);
+            }
+            if kind == 3 && c.atoms[x].element == "C" && c.atoms[x].hydrogens == 2 && xn.len() == 1 && c.atoms[xn[0]].element == "N" && c.atoms[xn[0]].hydrogens == 1 {
+                let nn = xn[0];
+                let cc: Vec<usize> = nb(c, nn).into_iter().map(|p| p.0).filter(|&y| y != x).collect();
+                if cc.len() != 1 || !is_carbonyl(c, cc[0]) {
+                    continue;
+                }
+                let rest: Vec<usize> = nb(c, cc[0]).into_iter().map(|p| p.0).filter(|&y| y != nn).collect();
+                let o = rest.iter().copied().find(|&y| c.atoms[y].element == "O");
+                let me = rest.iter().copied().find(|&y| methyl(c, y));
+                if let (Some(o), Some(me), 2) = (o, me, rest.len()) {
+                    return Some(vec![x, nn, cc[0], o, me]);
+                }
+            }
+        }
+        None
+    };
+    for (kind, k) in [(2u8, ss2), (3u8, ss3)] {
+        if k == 0 {
+            continue;
+        }
+        let found: Vec<(usize, Vec<usize>)> = (0..c.atoms.len()).filter_map(|i| marker(c, i, kind).map(|g| (i, g))).collect();
+        if found.len() != 2 {
+            return None;
+        }
+        for (_, g) in &found {
+            del.extend(g.iter().copied());
+        }
+        c.bonds.push(Bond { a: found[0].0, b: found[1].0, order: BondOrder::Single });
     }
     if cyclo {
         // N 末端: アミドでない NH で、隣の炭素が C(=O)N に付く
@@ -70,42 +117,59 @@ pub(crate) fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
         let n = nt[0];
         c.atoms[n].hydrogens -= 1;
         c.bonds.push(Bond { a: cc, b: n, order: BondOrder::Single });
-        // OH の O を外す (番号を詰める)
-        let fix = |x: usize| if x > oh { x - 1 } else { x };
-        c.atoms.remove(oh);
-        c.bonds.retain(|b| b.a != oh && b.b != oh);
-        for b in &mut c.bonds {
-            b.a = fix(b.a);
-            b.b = fix(b.b);
-        }
-        c.locants.retain(|l| l.atom != oh);
-        for l in &mut c.locants {
-            l.atom = fix(l.atom);
-        }
-        for d in &mut c.stereo {
-            use structure::StereoDescriptor as D;
-            match d {
-                D::Tetrahedral { atom, .. } => *atom = fix(*atom),
-                D::DoubleBond { a, b, .. } | D::RingRelative { a, b, .. } => {
-                    *a = fix(*a);
-                    *b = fix(*b);
-                }
-                D::Spatial { atom, nbrs, .. } => {
-                    *atom = fix(*atom);
-                    for x in nbrs.iter_mut() {
-                        *x = match *x {
-                            Some(y) if y == oh => None,
-                            Some(y) => Some(fix(y)),
-                            None => None,
-                        };
-                    }
-                }
-                D::Unresolved { .. } => {}
-            }
-        }
+        del.insert(oh);
     }
+    remove_atoms(c, &del);
     r.name = name.to_string();
     Some(r)
+}
+
+/// 成分から原子の組を外し、結合・ロカント・立体記述子の番号を詰める
+fn remove_atoms(c: &mut structure::Component, del: &std::collections::HashSet<usize>) {
+    use structure::StereoDescriptor as D;
+    if del.is_empty() {
+        return;
+    }
+    let mut map = vec![usize::MAX; c.atoms.len()];
+    let mut k = 0;
+    for (i, m) in map.iter_mut().enumerate() {
+        if !del.contains(&i) {
+            *m = k;
+            k += 1;
+        }
+    }
+    let atoms = std::mem::take(&mut c.atoms);
+    c.atoms = atoms.into_iter().enumerate().filter(|(i, _)| !del.contains(i)).map(|(_, a)| a).collect();
+    c.bonds.retain(|b| !del.contains(&b.a) && !del.contains(&b.b));
+    for b in &mut c.bonds {
+        b.a = map[b.a];
+        b.b = map[b.b];
+    }
+    c.locants.retain(|l| !del.contains(&l.atom));
+    for l in &mut c.locants {
+        l.atom = map[l.atom];
+    }
+    c.stereo.retain(|d| match d {
+        D::Tetrahedral { atom, .. } | D::Spatial { atom, .. } => !del.contains(atom),
+        D::DoubleBond { a, b, .. } | D::RingRelative { a, b, .. } => !del.contains(a) && !del.contains(b),
+        D::Unresolved { .. } => true,
+    });
+    for d in &mut c.stereo {
+        match d {
+            D::Tetrahedral { atom, .. } => *atom = map[*atom],
+            D::DoubleBond { a, b, .. } | D::RingRelative { a, b, .. } => {
+                *a = map[*a];
+                *b = map[*b];
+            }
+            D::Spatial { atom, nbrs, .. } => {
+                *atom = map[*atom];
+                for x in nbrs.iter_mut() {
+                    *x = x.and_then(|y| (map[y] != usize::MAX).then_some(map[y]));
+                }
+            }
+            D::Unresolved { .. } => {}
+        }
+    }
 }
 
 /// CAS の `1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt`, `..., hydroxide, inner salt`,

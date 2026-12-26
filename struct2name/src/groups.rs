@@ -36,27 +36,41 @@ pub struct Group {
     pub ez: Option<char>,
 }
 
+/// 主特性基の順位 (小さいほど上位)。クラスの間は [`beyond_suffixes`] でずらす分も含めて空けてある。
 pub mod rank {
     pub const ANION_ACID: u32 = 10;
-    pub const ANION_OTHER: u32 = 20;
-    pub const CATION: u32 = 30;
-    pub const ACID: u32 = 40;
-    pub const ANHYDRIDE: u32 = 60;
-    pub const ESTER: u32 = 70;
-    pub const HALIDE: u32 = 80;
-    pub const AMIDE: u32 = 90;
-    pub const HYDRAZIDE: u32 = 100;
-    pub const AMIDINE: u32 = 105;
-    pub const NITRILE: u32 = 110;
-    pub const ALDEHYDE: u32 = 120;
-    pub const KETONE: u32 = 130;
-    pub const OL: u32 = 140;
-    pub const THIOL: u32 = 150;
-    pub const AMINE: u32 = 160;
-    pub const IMINE: u32 = 170;
-    pub const NITROGEN: u32 = 180;
-    pub const HETERO: u32 = 190;
-    pub const NONE: u32 = 200;
+    pub const ANION_OTHER: u32 = 30;
+    pub const CATION: u32 = 40;
+    pub const ACID: u32 = 50;
+    pub const ANHYDRIDE: u32 = 80;
+    pub const ESTER: u32 = 90;
+    pub const HALIDE: u32 = 120;
+    pub const AMIDE: u32 = 150;
+    pub const HYDRAZIDE: u32 = 180;
+    pub const AMIDINE: u32 = 190;
+    pub const NITRILE: u32 = 200;
+    pub const ALDEHYDE: u32 = 210;
+    pub const KETONE: u32 = 220;
+    pub const OL: u32 = 230;
+    pub const THIOL: u32 = 240;
+    pub const AMINE: u32 = 250;
+    pub const IMINE: u32 = 260;
+    pub const NITROGEN: u32 = 270;
+    pub const HETERO: u32 = 280;
+    pub const NONE: u32 = 290;
+
+    /// 炭酸類やリン・硫黄の酸の誘導体は、同じクラスの接尾語 (スルホン酸まで) より下位 (P-42):
+    /// `N-carbamoylbenzenesulfonamide`。
+    pub fn beyond_suffixes(k: u32) -> u32 {
+        match k {
+            ANION_ACID..ANION_OTHER => k + 8,
+            ACID..ANHYDRIDE => k + 6,
+            ESTER..HALIDE => k + 8,
+            HALIDE..AMIDE => k + 6,
+            AMIDE..HYDRAZIDE => k + 4,
+            _ => k,
+        }
+    }
 }
 use rank::*;
 
@@ -737,6 +751,15 @@ pub fn ylidene_amides(m: &Mol) -> Vec<Group> {
 /// `benzoyl cyanide` (P-65.5.2.1), `benzenecarbohydrazonic acid` (P-65.1.3.2)。
 pub fn acyl_extras(m: &Mol) -> Vec<Group> {
     let mut out = Vec::new();
+    // `2-phenylpropane-2-peroxol` (P-63.4)
+    for a in (0..m.atoms.len()).filter(|&a| m.el(a) == "O" && m.adj[a].len() == 1 && m.atoms[a].h == 1 && m.atoms[a].q == 0) {
+        let o = m.adj[a][0].0;
+        if let (&[(z, 1)], "O", 0) = (&m.others(o, a)[..], m.el(o), m.atoms[o].q) {
+            if m.is_c(z) && m.atoms[z].q == 0 && !m.is_acyl_c(z) && [a, o].iter().all(|&x| m.atoms[x].iso.is_none()) {
+                out.push(group(s(THIOL + 5, "", "", "peroxol"), None, vec![z], vec![a, o]));
+            }
+        }
+    }
     for c in 0..m.atoms.len() {
         let Some(Acyl { x, y, z }) = m.acyl(c) else { continue };
         if [c, x].iter().any(|&a| m.atoms[a].iso.is_some()) {
@@ -751,8 +774,23 @@ pub fn acyl_extras(m: &Mol) -> Vec<Group> {
                 out.push(group(Suffix { rank: HALIDE + 1, term: "oyl", add: "carbonyl", tail: "cyanide", ..Suffix::default() }, Some(c), rest, vec![c, x, k, n]));
             }
         }
+        // `hexaneselenal`, `benzenecarboselenaldehyde`
+        if m.el(x) == "Se" && m.adj[x].len() == 1 && m.atoms[x].q == 0 && y.is_empty() && z.iter().all(|&b| m.is_c(b)) && z.len() == 1 {
+            out.push(group(s(ALDEHYDE + 2, "selenal", "carboselenaldehyde", ""), Some(c), z, vec![c, x]));
+            continue;
+        }
         if let (&[o], true) = (&y[..], z.len() <= 1 && z.iter().all(|&b| m.is_c(b)) && m.plain_n(x)) {
             let Some(n2) = m.hydrazine_partner(x) else { continue };
+            // `ethyl propanehydrazonate`
+            if let (&[(r, 1)], "O", 0, 1) = (&m.others(o, c)[..], m.el(o), m.atoms[o].q, m.adj[n2].len()) {
+                if m.is_c(r) && !m.is_acyl_c(r) && [o, n2].iter().all(|&a| m.atoms[a].iso.is_none()) {
+                    let mut g = group(s(ESTER + 3, "hydrazonate", "carbohydrazonate", ""), Some(c), z, vec![c, x, o, n2]);
+                    g.ez = m.ez.get(&crate::mol::key(c, x)).copied();
+                    g.esters.push((o, r, ""));
+                    out.push(g);
+                }
+                continue;
+            }
             if m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1 && m.atoms[n2].iso.is_none() {
                 let mut g = group(s(ACID + 3, "hydrazonic acid", "carbohydrazonic acid", ""), Some(c), z, vec![c, x, o, n2]);
                 g.tags = vec![(n2, "N")];

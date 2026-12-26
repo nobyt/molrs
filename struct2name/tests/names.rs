@@ -1042,3 +1042,31 @@ fn groups_on_other_hydrides() {
         ("Oc1c(O)c(O)c(O)c(O)c1O", "benzenehexol"),
     ]);
 }
+
+/// 接尾語のスルホン酸類は、炭酸類・リンの酸の誘導体より上位 (P-42)。
+#[test]
+fn sulfonamides_outrank_ureas() {
+    check(&[
+        ("CCCCNC(=O)NS(=O)(=O)c1ccc(C)cc1", "N-(butylcarbamoyl)-4-methylbenzene-1-sulfonamide"),
+        ("Nc1ccc(S(=O)(=O)NC(=N)N)cc1", "4-amino-N-carbamimidoylbenzene-1-sulfonamide"),
+        ("NC(=O)Nc1ccc(S(=O)(=O)O)cc1", "4-(carbamoylamino)benzene-1-sulfonic acid"),
+        ("CCOP(=O)(OCC)c1ccc(S(=O)(=O)OC)cc1", "methyl 4-(diethoxyphosphoryl)benzene-1-sulfonate"),
+        ("CNC(=O)Oc1ccc(S(N)(=O)=O)cc1", "4-sulfamoylphenyl methylcarbamate"),
+    ]);
+}
+
+#[test]
+fn peroxols_and_other_suffixes() {
+    check(&[
+        ("CC(C)(OO)c1ccccc1", "2-phenylpropane-2-peroxol"),
+        ("CC(C)(N)COO", "2-amino-2-methylpropane-1-peroxol"),
+        ("OOCCCO", "3-hydroperoxypropan-1-ol"),
+        ("[Na+].[Na+].[S-]CC[S-]", "disodium ethane-1,2-bis(thiolate)"),
+        ("CCCCCC=[Se]", "hexaneselenal"),
+        ("[Se]=Cc1ccccc1", "benzenecarboselenaldehyde"),
+        ("O[As](c1ccccc1)c1ccccc1", "diphenylarsinous acid"),
+        ("OB(c1ccccc1)c1ccccc1", "diphenylborinic acid"),
+        ("CPCl", "methylphosphinous chloride"),
+        ("CCOC(=NN)c1ccccc1", "ethyl benzenecarbohydrazonate"),
+    ]);
+}
