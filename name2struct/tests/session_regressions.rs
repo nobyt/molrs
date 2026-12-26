@@ -2258,3 +2258,15 @@ fn cas_inverted_without_trailing_hyphen() {
     same("Eicosane, 7-ethyl", "CCCCCCCCCCCCCC(CC)CCCCCC");
     same("Pyrazine, 2-decyl-3-methylthio", "CCCCCCCCCCc1nccnc1SC");
 }
+
+#[test]
+fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
+    same("Acetaldehyde, methylhydrazone", "CC=NNC");
+    same("Butanal, 2-butylhydrazone", "CCCC=NNCCCC");
+    same("Cyclohexanone, o-methyloxime", "CON=C1CCCCC1");
+    same("Benzaldehyde, 4-bromo-, 2-(6-(4-chlorophenyl)-1,2,4-triazin-3-yl)hydrazone", "Brc1ccc(C=NNc2ncc(-c3ccc(Cl)cc3)nn2)cc1");
+    same("Benzaldehyde, p-isopropoxy-, 3-thiosemicarbazone", "CC(C)Oc1ccc(C=NNC(N)=S)cc1");
+    same("Indole-3-carboxaldehyde, 2-phenyl-, 4-(p-tolyl)-3-thiosemicarbazone", "Cc1ccc(NC(=S)NN=Cc2c(-c3ccccc3)[nH]c3ccccc23)cc1");
+    same("Benzaldehyde, 4-nitro-, 5-chloro-2-methylphenylhydrazone", "Cc1ccc(Cl)cc1NN=Cc1ccc([N+](=O)[O-])cc1");
+    same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
+}

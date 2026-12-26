@@ -186,6 +186,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
+    n = cas_bare_functional_modifier(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
     n = cas_listed_ring_prefixes(n);
@@ -1594,6 +1595,171 @@ fn cas_missing_trailing_hyphen(n: Normalized) -> Normalized {
         return n;
     }
     let pieces = [Piece::Src(0..t.len()), Piece::Lit("-", t.len() - 1)];
+    assemble(&n, &pieces)
+}
+
+/// 修飾語の語の書き換え (空白かコンマの後の 1 語):
+/// - `3-thiosemicarbazone` → `thiosemicarbazone` (3 は既定の位置)
+/// - `4-phenylsemicarbazone`, `4-(p-tolyl)-3-thiosemicarbazone`, `4,4-dimethylsemicarbazone` → `(phenylcarbamoyl)hydrazone`,
+///   `[(p-tolyl)carbamothioyl]hydrazone`, `(dimethylcarbamoyl)hydrazone` (N4 はアミドの N)
+/// - `5-chloro-2-methylphenylhydrazone` → `(5-chloro-2-methylphenyl)hydrazone` (位置付きの置換基はフェニルのもの)
+/// - `o-methyloxime`, `o-(2-thenoyl)oxime` → `O-...` (オルトでない)
+fn semicarbazone_words(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let b = t.as_bytes();
+    let mut st = 0;
+    while st < t.len() {
+        if st > 0 && b[st - 1] != b' ' {
+            st += 1;
+            continue;
+        }
+        let w = &t[st..];
+        // 語の終わり: 括弧の外の空白かコンマ
+        let mut depth = 0i32;
+        let mut end = w.len();
+        for (i, c) in w.char_indices() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                ' ' if depth == 0 => {
+                    end = i;
+                    break;
+                }
+                ',' if depth == 0 && w[i + 1..].starts_with(' ') => {
+                    end = i;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let word = &w[..end];
+        let rep = rewrite_modifier_word(word);
+        if let Some(r) = rep {
+            hits.push((st, st + end, r));
+        }
+        st += end.max(1);
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
+fn rewrite_modifier_word(word: &str) -> Option<String> {
+    if let Some(r) = word.strip_prefix("o-").filter(|r| r.ends_with("oxime") && !r.starts_with(|c: char| c.is_ascii_digit())) {
+        return Some(format!("O-{r}"));
+    }
+    for (sc, acyl) in [("thiosemicarbazone", "carbamothioyl"), ("semicarbazone", "carbamoyl")] {
+        let Some(head) = word.strip_suffix(sc) else { continue };
+        // `-3-` / `3-` のロカント (thio の位置) を落とす
+        let head = if sc.starts_with("thio") { head.strip_suffix("3-").unwrap_or(head) } else { head };
+        let head = head.strip_suffix('-').unwrap_or(head);
+        if head.is_empty() {
+            return (word != sc).then(|| sc.to_string());
+        }
+        // `4-phenyl`, `4-(p-tolyl)`, `4,4-dimethyl`, `4-methyl-4-phenyl`: 位置がすべて 4
+        let mut rest = head;
+        let mut subs = String::new();
+        loop {
+            let r = rest.strip_prefix("4,4-").or_else(|| rest.strip_prefix("4-"))?;
+            let mul = if rest.starts_with("4,4-") { "di" } else { "" };
+            // 次の `-4-` まで
+            let mut depth = 0i32;
+            let mut cut = r.len();
+            for (i, c) in r.char_indices() {
+                match c {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    '-' if depth == 0 && (r[i + 1..].starts_with("4-") || r[i + 1..].starts_with("4,4-")) => {
+                        cut = i;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            let g = &r[..cut];
+            if g.is_empty() || g.contains(|c: char| c.is_ascii_digit()) && !g.starts_with('(') {
+                return None;
+            }
+            // (`4,4-dimethyl` の di は語に含まれる)
+            if !mul.is_empty() && !g.starts_with("di") && !g.starts_with("bis") {
+                return None;
+            }
+            subs.push_str(g);
+            if cut == r.len() {
+                break;
+            }
+            rest = &r[cut + 1..];
+        }
+        return Some(if subs.contains(['(', '[']) { format!("[{subs}{acyl}]hydrazone") } else { format!("({subs}{acyl})hydrazone") });
+    }
+    if let Some(head) = word.strip_suffix("phenylhydrazone") {
+        // 位置付きの置換基 (位置は 2-6、コンマ区切りも)
+        let loc_ok = head.starts_with(|c: char| c.is_ascii_digit()) && head.ends_with(|c: char| c.is_ascii_lowercase() || c == ')');
+        let first = head.split('-').next().unwrap_or("");
+        let locs_ok = !first.is_empty() && first.split(',').all(|x| x.len() == 1 && matches!(x.as_bytes()[0], b'2'..=b'6'));
+        if loc_ok && locs_ok && head.matches('(').count() == head.matches(')').count() && !head.starts_with('(') {
+            return Some(format!("({head}phenyl)hydrazone"));
+        }
+    }
+    None
+}
+
+/// CAS の官能の修飾だけの倒置名 `Acetaldehyde, methylhydrazone`, `Acetophenone, oxime`, `Acetone, semicarbazone`
+/// → `Acetaldehyde methylhydrazone`。ヒドラゾンの N のロカント `2-butylhydrazone`, `2,2-dimethylhydrazone` は
+/// 末端の N (置換基の付く既定の位置) なので落とす。
+fn cas_bare_functional_modifier(n: Normalized) -> Normalized {
+    const MODS: &[&str] = &["hydrazone", "oxime", "semicarbazone", "thiosemicarbazone", "azine", "dioxime", "bis(hydrazone)", "acetal", "o-methyloxime"];
+    let n = semicarbazone_words(n);
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // ヒドラゾンの位置番号 (空白の後の `2-` / `2,2-`)
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for pat in [" 2,2-", ", 2,2-", " 2-", ", 2-"] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(pat) {
+            let i = from + off;
+            from = i + pat.len();
+            let w = &lo[i + pat.len()..];
+            // (`2-(6-(4-chlorophenyl)-1,2,4-triazin-3-yl)hydrazone`: 括弧の中のコンマは語の区切りでない)
+            let wend = if w.starts_with('(') {
+                matching_close(w).map(|q| q + 1 + w[q + 1..].find([' ', ',']).unwrap_or(w.len() - q - 1)).unwrap_or(w.len())
+            } else {
+                w.find([' ', ',']).unwrap_or(w.len())
+            };
+            let word = &w[..wend];
+            // (`2-(2-bromophenyl)hydrazone`: 括弧の基 1 つ + hydrazone も)
+            let bracket_one = word.starts_with('(') && matching_close(word).is_some_and(|q| word[q + 1..] == *"hydrazone");
+            // (カルボニルが複数の母体 `Propanetrione, 1-(2-furyl)-, 2-phenylhydrazone` の 2 はカルボニルの位置)
+            let multi_co = ["dione", "trione", "dial", "dialdehyde", "oxo", "dicarbox"].iter().any(|k| lo[..i].contains(k));
+            if !multi_co && word.ends_with("hydrazone") && word.len() > "hydrazone".len() && (word.bytes().all(|c| c.is_ascii_lowercase()) || bracket_one) && i + 1 >= last {
+                let loc_st = i + pat.len() - pat.trim_start_matches([',', ' ']).len();
+                pieces.push(Piece::Src(last..loc_st));
+                last = i + pat.len();
+            }
+        }
+    }
+    let n = if pieces.is_empty() {
+        n
+    } else {
+        pieces.push(Piece::Src(last..t.len()));
+        assemble(&n, &pieces)
+    };
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = t.find(", ") else { return n };
+    let (head, rest) = (&t[..k], &lo[k + 2..]);
+    if !head.starts_with(|c: char| c.is_ascii_uppercase()) || head.contains([' ', ',']) || rest.contains(", ") {
+        return n;
+    }
+    // (`O-ethyloxime`, `(2-pyridinyl)hydrazone` も。置換基の並び `4-methoxy-, oxime` は前の段で読む)
+    let word_ok = MODS.iter().any(|m| rest.ends_with(m)) && rest.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),'-".contains(&c)) && !rest.ends_with('-') && !rest.starts_with(|c: char| c.is_ascii_digit());
+    if !word_ok {
+        return n;
+    }
+    let pieces = [Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k + 2..t.len())];
     assemble(&n, &pieces)
 }
 
