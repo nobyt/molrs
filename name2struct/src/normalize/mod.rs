@@ -342,6 +342,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_fusion_locants(n);
     n = di_locant_word(n);
     n = bi_indicated_h(n);
+    n = cyclosiloxanes(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = cas_comma_space(n);
@@ -350,6 +351,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unspecified_ez(n);
     n = lowercase_fischer(n);
     n = grignard(n);
+    n = alkoxides(n);
     n = misc_spellings(n);
     n = cas_locant_diester(n);
     n = uninvert(n);

@@ -25,9 +25,16 @@ impl Namer<'_> {
             .filter(|r| !r.is_empty())
             .map(|r| {
                 let el: Vec<&str> = r.iter().map(|&a| m.el(a)).collect();
-                let same = el.iter().all(|e| *e == el[0]);
-                let oxane = el.len() % 2 == 1 && el[0] != "O" && el.iter().enumerate().all(|(i, e)| *e == if i % 2 == 0 { el[0] } else { "O" });
-                if same || oxane { 1 } else { el.len() }
+                let unit = |s: &[&str]| {
+                    let same = s.iter().all(|e| *e == s[0]);
+                    same || s.len() % 2 == 1 && s[0] != "O" && s.iter().enumerate().all(|(i, e)| *e == if i % 2 == 0 { s[0] } else { "O" })
+                };
+                // 名前のある単位への、いちばん少ない分け方 (`-Si-O-Si-Si-` は 2 つ)
+                let mut least = vec![0; el.len() + 1];
+                for i in 1..=el.len() {
+                    least[i] = 1 + (0..i).filter(|&j| unit(&el[j..i])).map(|j| least[j]).min().unwrap_or(i - 1);
+                }
+                least[el.len()]
             })
             .sum()
     }

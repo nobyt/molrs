@@ -127,6 +127,7 @@ impl Namer<'_> {
         }
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
         let r = match m.el(c) {
+            "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
             "C" => self.carbonic(c),
             "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && m.el(x.0) == "N") => self.sulfanone(c),
             "S" => match self.polyacid(c)? {
@@ -1180,6 +1181,45 @@ impl Namer<'_> {
             }
             _ => None,
         })
+    }
+
+    /// `R-O-X`, `R-S-X` (R は炭素) の (R, 陰イオンの語)。
+    fn hypohalous(&self, c: usize) -> Option<(usize, String)> {
+        let m = self.m;
+        let plain = |a: usize| m.atoms[a].q == 0 && m.atoms[a].h == 0 && m.atoms[a].iso.is_none();
+        let &[a, b] = &m.adj[c][..] else { return None };
+        let (x, r) = if m.halide(a.0).is_some() { (a.0, b) } else { (b.0, a) };
+        let acid = match m.halide(x)? {
+            "fluoride" => "hypofluorite",
+            "chloride" => "hypochlorite",
+            "bromide" => "hypobromite",
+            _ => "hypoiodite",
+        };
+        let pre = match m.el(c) {
+            "O" => "",
+            "S" => "thio",
+            "Se" => "seleno",
+            _ => "telluro",
+        };
+        (plain(c) && plain(x) && !m.in_ring(c) && r.1 == 1 && m.is_c(r.0) && !m.is_acyl_c(r.0)).then(|| (r.0, format!("{pre}{acid}")))
+    }
+
+    /// 次亜ハロゲン酸のエステル: `phenyl hypofluorite`, `methyl thiohypochlorite` (P-67.1.3.2)。
+    fn hypohalite(&self, c: usize) -> R<Option<(u32, String)>> {
+        let Some((r, word)) = self.hypohalous(c) else { return Ok(None) };
+        let m = self.m;
+        let rk = rank::ESTER + rank::NITRIC + 1;
+        let all: Vec<(usize, usize)> = (0..m.atoms.len()).filter_map(|a| self.hypohalous(a).filter(|e| e.1 == word).map(|e| (a, e.0))).collect();
+        if all.len() > 1 && !self.opt.single {
+            let own = all.iter().flat_map(|e| m.adj[e.0].iter().map(|x| x.0).filter(|&x| x != e.1).chain([e.0])).collect();
+            if let Ok(l) = self.linker(&own, all.iter().map(|e| (e.1, e.0)).collect()) {
+                let k = ["bis", "tris", "tetrakis"].get(all.len() - 2);
+                if let Some(k) = k {
+                    return Ok(Some((rk, format!("{} {k}({word})", l.text))));
+                }
+            }
+        }
+        Ok(Some((rk, format!("{} {word}", self.sub(r, c, 1, None)?.text))))
     }
 
     /// 硝酸・亜硝酸のエステル: `pentyl nitrite`, `propane-1,2,3-triyl trinitrate` (P-67.1.3.2)。

@@ -1290,7 +1290,10 @@ impl<'a> Namer<'a> {
             End::None => base,
             End::On(w) => match w.as_str() {
                 "ol" if is_benzene && retained_ok => "phenol".into(),
-                "olate" if is_benzene && retained_ok => "phenolate".into(),
+                "olate" if is_benzene && retained_ok && self.opt.full => "phenolate".into(),
+                "olate" if is_benzene && retained_ok => "phenoxide".into(),
+                // `methoxide`, `2,2,2-trifluoroethoxide`。`3-hydroxypropan-1-olate` は開く (P-63.8.1, P-63.8.3)
+                "olate" if !self.opt.full && retained_ok && matches!(base.as_str(), "methane" | "ethane") && !atoms.iter().any(|&a| m.adj[a].iter().any(|x| m.el(x.0) == "O" && m.atoms[x.0].h == 1)) => format!("{}oxide", &base[..base.len() - 3]),
                 "amine" if is_benzene && retained_ok => "aniline".into(),
                 "aminium" if is_benzene && retained_ok => "anilinium".into(),
                 _ => attach(&base, &locs, &mult_suffix(k, w)),
@@ -2277,9 +2280,64 @@ impl<'a> Namer<'a> {
         z.map(|z| format!("({z})-")).unwrap_or_default()
     }
 
+    /// ケイ素・ゲルマニウム・スズ・リンの枝のない鎖の端に付く基: `disilanyl`, `pentamethyldisilanyl`,
+    /// `2,2,2-trimethyldisilan-1-yl` (P-21.2.2, P-14.3.4)。
+    fn hetero_chain_sub(&self, r: usize, from: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let el = m.el(r);
+        let stem = match el {
+            "Si" => "silan",
+            "Ge" => "german",
+            "Sn" => "stannan",
+            "P" => "phosphan",
+            _ => return Ok(None),
+        };
+        let mut chain = vec![r];
+        let mut prev = from;
+        loop {
+            let a = chain[chain.len() - 1];
+            let x = &m.atoms[a];
+            if x.q != 0 || x.rad != 0 || x.rs.is_some() || m.in_ring(a) || m.lambda(a).is_some() || m.adj[a].iter().any(|b| b.1 != 1) {
+                return Ok(None);
+            }
+            let next: Vec<usize> = m.others(a, prev).iter().map(|b| b.0).filter(|&b| m.el(b) == el).collect();
+            prev = a;
+            match next[..] {
+                [] => break,
+                [b] if !chain.contains(&b) => chain.push(b),
+                _ => return Ok(None),
+            }
+        }
+        if chain.len() < 2 || m.el(from) == el || !self.mark(&chain).is_empty() {
+            return Ok(None);
+        }
+        let mut l = Vec::new();
+        for (i, &a) in chain.iter().enumerate() {
+            for &(b, o) in m.adj[a].iter().filter(|b| b.0 != from && !chain.contains(&b.0)) {
+                l.push((At::Loc(Loc::num(i + 1)), self.sub(b, a, o, None)?));
+            }
+        }
+        let parent = format!("{}{stem}", crate::text::di(chain.len()));
+        if l.is_empty() && chain.len() == 2 {
+            return Ok(Some(Sub::simple(&format!("{parent}yl"))));
+        }
+        // 水素がすべて同じ基に置き換わっていれば位置番号は要らない
+        let every = chain.iter().all(|&a| m.atoms[a].h == 0) && l.iter().all(|x| x.1.text == l[0].1.text);
+        if every {
+            let v = l.into_iter().map(|x| (At::None, x.1)).collect();
+            return Ok(Some(Sub::complex(format!("{}{parent}{}yl", Prefixes::new(v).text(false), if chain.len() > 2 { "-1-" } else { "" }))));
+        }
+        Ok(Some(Sub::complex(format!("{}{parent}-1-yl", Prefixes::new(l).text(false)))))
+    }
+
     fn hetero_sub(&self, r: usize, from: usize, order: u8) -> R<Sub> {
         let m = self.m;
         let a = &m.atoms[r];
+        if order == 1 && !self.opt.full {
+            if let Some(s) = self.hetero_chain_sub(r, from)? {
+                return Ok(s);
+            }
+        }
         let subs = self.joined(r, from)?;
         if a.el == "P" && order == 1 && a.q == 0 {
             let o = m.others(r, from);
