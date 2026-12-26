@@ -1021,8 +1021,6 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamidium", "ethanamidium", false, false, ""),
         (")ester", ") ester", false, false, ""),
         ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
-        // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
-        ("tetraphene", "benzo[a]anthracene", false, false, ""),
         ("furazane", "1,2,5-oxadiazole", false, false, ""),
         ("mesitol", "2,4,6-trimethylphenol", false, false, ""),
         ("sulfolane", "1lambda6-thiolane-1,1-dione", false, false, ""),
