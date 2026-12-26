@@ -1454,3 +1454,18 @@ fn linkers_with_double_bonds_to_nitrogen() {
         ("OC(=O)C1CCC(CC1)=NN=C1CCC(C(=O)O)CC1", "4,4'-hydrazinediylidenedi(cyclohexane-1-carboxylic acid)"),
     ]);
 }
+
+/// 二重結合でつながった 2 つの同じ環 (P-28.2.2) と、二環の環集合。
+#[test]
+fn assemblies_joined_by_a_double_bond() {
+    check(&[
+        ("O=C1C(Nc2ccccc12)=C1Nc2ccccc2C1=O", "[2,2'-biindolylidene]-3,3'(1H,1'H)-dione"),
+        ("O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O", "[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione"),
+        ("S1C=CSC1=C1SC=CS1", "2,2'-bi-1,3-dithiolylidene"),
+        ("O=C1C(Sc2ccccc12)=C1Sc2ccccc2C1=O", "3H,3'H-[2,2'-bi-1-benzothiophenylidene]-3,3'-dione"),
+        ("C1CCCC1=C1CCCC1", "1,1'-bi(cyclopentylidene)"),
+        ("O=C1CCCCC1=C1CCCCC1", "[1,1'-bi(cyclohexylidene)]-2-one"),
+        ("C1CC2CCC1C2=C1C2CCC1CC2", "7,7'-bi(bicyclo[2.2.1]heptanylidene)"),
+        ("C1CC2CC1CC2C1CC2CCC1C2", "2,2'-bi(bicyclo[2.2.1]heptane)"),
+    ]);
+}

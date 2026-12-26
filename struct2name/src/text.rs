@@ -242,7 +242,7 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
     let vowel = sound.starts_with(['a', 'e', 'i', 'o', 'y']) && !sound.starts_with("oct") || sound.starts_with("uid");
     let s = if stem.ends_with('e') && vowel { &stem[..stem.len() - 1] } else { stem };
     // `[2,2'-bipyridin]-4-ol`, `spiro[indole-3,4'-piperidin]-2-one`
-    let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && vowel);
+    let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && vowel && !stem.ends_with("ylidene]") && !stem.ends_with("ylidene)]"));
     let s = inner.as_deref().unwrap_or(s);
     if locs.is_empty() {
         format!("{s}{word}")

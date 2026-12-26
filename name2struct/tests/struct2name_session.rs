@@ -178,3 +178,12 @@ fn salts_polyazanes_and_ylylidene_linkers() {
     same("4,4'-[1,4-phenylenebis(methanylylidenehydrazin-1-yl-2-ylidene)]dibenzoic acid", "OC(=O)c1ccc(cc1)NN=Cc1ccc(cc1)C=NNc1ccc(cc1)C(=O)O");
     same("2,2'-{sulfonylbis[4,1-phenylene(2-methylhydrazin-2-yl-1-ylidene)methanylylidene]}diphenol", "Oc1ccccc1C=NN(C)c1ccc(cc1)S(=O)(=O)c1ccc(cc1)N(C)N=Cc1ccccc1O");
 }
+
+/// 環集合の成分: 名前に 1- を含む環と二環、二重結合の両端を書いた E/Z。
+#[test]
+fn assembly_components_and_compound_locants() {
+    same("2,2'-bi-1-benzothiophene", "c1ccc2sc(cc2c1)-c1cc2ccccc2s1");
+    same("3H,3'H-[2,2'-bi-1-benzothiophenylidene]-3,3'-dione", "O=C1C(Sc2ccccc12)=C1Sc2ccccc2C1=O");
+    same("2,2'-bi(bicyclo[2.2.1]heptanylidene)", "C1CC2CC1CC2=C1CC2CCC1C2");
+    same("[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione", "O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O");
+}
