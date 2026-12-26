@@ -2700,3 +2700,9 @@ fn carbazates_and_spaced_sulfonates() {
     same("Ethyl 3-(chloroformyl)carbazate", "CCOC(=O)NNC(=O)Cl");
     same("Ethyl chloromethane sulfonate", "CCOS(=O)(=O)CCl");
 }
+
+#[test]
+fn cas_heading_missing_hyphen_with_brackets() {
+    same("Spiro[4.5]dec-6-en-1-ol, 2,6,10,10-tetramethyl", "CC1CCC2(C1O)C(C)=CCCC2(C)C");
+    same("1-Propanethiol, 2-methyl-1-(methylthio)", "CSC(S)C(C)C");
+}

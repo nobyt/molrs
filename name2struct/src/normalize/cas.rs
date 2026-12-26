@@ -374,15 +374,16 @@ pub(super) fn cas_missing_trailing_hyphen(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let Some(k) = t.find(", ") else { return n };
     let (head, rest) = (&t[..k], &t[k + 2..]);
-    if !head.starts_with(|c: char| c.is_ascii_uppercase()) || head.contains([' ', '(', '[', ',']) || rest.contains(", ") || rest.contains(' ') {
+    // (`Spiro[4.5]dec-6-en-1-ol, 2,6,10,10-tetramethyl`, `1-Propanethiol, 2-methyl-1-(methylthio)`)
+    if !head.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit()) || head.contains([' ', ',']) || rest.contains(", ") || rest.contains(' ') {
         return n;
     }
-    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.ends_with(|c: char| c.is_ascii_lowercase()) {
+    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.ends_with(|c: char| c.is_ascii_lowercase() || c == ')' || c == ']') {
         return n;
     }
     let lo = rest.to_ascii_lowercase();
     // 最後の語 (最後のハイフンの後) が置換基の語尾
-    let last = lo.rsplit(['-', ')']).next().unwrap_or("");
+    let last = lo.trim_end_matches([')', ']']).rsplit(['-', ')', '(', '[']).next().unwrap_or("");
     let subst_end = ["yl", "o", "oxy", "thio", "ylidene", "ylthio", "yloxy", "amino", "ene"].iter().any(|e| last.ends_with(e));
     let modifier = ["ate", "ide", "ite", "ester", "ether", "salt", "one", "ol", "amine"].iter().any(|e| last.ends_with(e));
     if !subst_end || modifier || head.eq_ignore_ascii_case("sodium") || head.eq_ignore_ascii_case("potassium") {
