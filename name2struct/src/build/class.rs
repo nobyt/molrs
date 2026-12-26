@@ -249,7 +249,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             Ok(f)
         }
         ClassWord::Hydrate if head.is_empty() => template("O"),
-        ClassWord::Hydrate | ClassWord::Oxide => Err(BuildError::Unsupported(format!("{word:?}"))),
+        ClassWord::Hydrate | ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe => Err(BuildError::Unsupported(format!("{word:?}"))),
         _ => {
             let (center, need) = match word {
                 ClassWord::Ether => ("O", 2),
@@ -466,7 +466,11 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
 
 /// N-オキシド・P-オキシドなど: 指定の原子 (省略時はヘテロ原子) に O を付ける。
 /// oxide を断片に付ける (Kekulé 化の前)。N は N+–O−、他は =O (λ 標記があればそれに従う)。
-pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<()> {
+pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc: &str) -> R<()> {
+    // (`2-sulfide`, `2-selenide` は位置番号付きの P, As, S の =S, =Se だけ)
+    if chalc != "O" && locants.is_empty() {
+        return Err(BuildError::Semantic("sulfide without locants".into()));
+    }
     let mut targets: Vec<usize> = Vec::new();
     if locants.is_empty() {
         // `N-ethyl-N-methylpyridin-3-amine oxide`: 第三級アミンの N を環の N より先に (OPSIN・PubChem と同じ)
@@ -527,8 +531,11 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant]) -> R<
     if targets.len() != mult as usize {
         return Err(BuildError::Semantic("oxide position".into()));
     }
+    if chalc != "O" && targets.iter().any(|&a| !matches!(f.atoms[a].elem.as_str(), "P" | "As" | "Sb" | "S" | "Se")) {
+        return Err(BuildError::Semantic("sulfide position".into()));
+    }
     for a in targets {
-        let mut ox = BAtom::new("O");
+        let mut ox = BAtom::new(chalc);
         // `phenazin-5-ium 5-oxide`: もう陽イオンの N は N+=O (PubChem と同じ)
         if f.atoms[a].elem == "N" && f.atoms[a].charge > 0 {
             f.atoms[a].lambda = None;

@@ -374,15 +374,16 @@ pub(super) fn cas_missing_trailing_hyphen(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let Some(k) = t.find(", ") else { return n };
     let (head, rest) = (&t[..k], &t[k + 2..]);
-    if !head.starts_with(|c: char| c.is_ascii_uppercase()) || head.contains([' ', '(', '[', ',']) || rest.contains(", ") || rest.contains(' ') {
+    // (`Spiro[4.5]dec-6-en-1-ol, 2,6,10,10-tetramethyl`, `1-Propanethiol, 2-methyl-1-(methylthio)`)
+    if !head.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit()) || head.contains([' ', ',']) || rest.contains(", ") || rest.contains(' ') {
         return n;
     }
-    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.ends_with(|c: char| c.is_ascii_lowercase()) {
+    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.ends_with(|c: char| c.is_ascii_lowercase() || c == ')' || c == ']') {
         return n;
     }
     let lo = rest.to_ascii_lowercase();
     // 最後の語 (最後のハイフンの後) が置換基の語尾
-    let last = lo.rsplit(['-', ')']).next().unwrap_or("");
+    let last = lo.trim_end_matches([')', ']']).rsplit(['-', ')', '(', '[']).next().unwrap_or("");
     let subst_end = ["yl", "o", "oxy", "thio", "ylidene", "ylthio", "yloxy", "amino", "ene"].iter().any(|e| last.ends_with(e));
     let modifier = ["ate", "ide", "ite", "ester", "ether", "salt", "one", "ol", "amine"].iter().any(|e| last.ends_with(e));
     if !subst_end || modifier || head.eq_ignore_ascii_case("sodium") || head.eq_ignore_ascii_case("potassium") {
@@ -1667,7 +1668,7 @@ pub(super) fn uninvert(n: Normalized) -> Normalized {
             && mods.iter().all(|m| {
                 // `Pyridine, 1-oxide`, `1,2,3-Oxathiazin-4(3H)-one, 2,2-dioxide`: 置換基なしで N-オキシドだけ
                 let x = t[m.clone()].to_ascii_lowercase();
-                x.split_once('-').is_some_and(|(l, w)| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || c == b',' || c == b'\'') && matches!(w, "oxide" | "dioxide" | "trioxide" | "tetraoxide"))
+                x.split_once('-').is_some_and(|(l, w)| !l.is_empty() && l.bytes().all(|c| c.is_ascii_digit() || c == b',' || c == b'\'') && matches!(w, "oxide" | "dioxide" | "trioxide" | "tetraoxide" | "sulfide" | "sulphide" | "selenide"))
             })
         {
             pieces.push(Piece::Src(head.clone()));
@@ -2071,4 +2072,25 @@ pub(super) fn cas_locant_diester(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, hits)
+}
+
+/// `2-Butenedioic acid (2Z)-, bis(1-methylethyl) ester`: 見出しの直後の立体記述子を最後へ
+/// (`2-Butenedioic acid, bis(1-methylethyl) ester, (2Z)-`)
+pub(super) fn cas_heading_stereo_first(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(")-, ") else { return n };
+    let Some(o) = t[..k].rfind(" (") else { return n };
+    let desc = &t[o + 2..k];
+    if desc.is_empty() || t[..o].contains([',', '(']) && !t[..o].contains(' ') {
+        return n;
+    }
+    let ok = desc.split(',').all(|d| {
+        let core = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+        matches!(core, "E" | "Z" | "R" | "S" | "R*" | "S*") || ["alpha", "beta"].iter().any(|g| core.ends_with(g))
+    });
+    if !ok {
+        return n;
+    }
+    let pieces = [Piece::Src(0..o), Piece::Src(k + 2..t.len()), Piece::Lit(", (", t.len()), Piece::Src(o + 2..k + 2)];
+    assemble(&n, &pieces)
 }

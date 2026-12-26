@@ -66,6 +66,10 @@ pub enum ClassWord {
     Thiosemicarbazone,
     Hydrate,
     Oxide,
+    /// `1,3,2-dioxaphosphinane 2-sulfide` (位置番号付きの =S)
+    OxideS,
+    /// `2-selenide` (位置番号付きの =Se)
+    OxideSe,
     Selenide,
     Telluride,
     Selenoxide,
