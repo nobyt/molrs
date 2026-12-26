@@ -629,8 +629,10 @@ fn variable_queries() {
     let q = "[C@H](F)(Cl)Br.*C |m:4:0|";
     let (r, s) = ("[C@](C)(F)(Cl)Br", "[C@@](C)(F)(Cl)Br");
     assert_eq!((n(q, r), n(q, s)), (0, 0)); // `H` の条件は残る
-    let q = "[C@](F)(Cl)Br.*C |m:4:0|";
-    assert_eq!((n(q, r), n(q, s)), (1, 0));
+    // `m:` は本体だけの一致 (期待値は RDKit) を絞るだけで、向きを変えない
+    for q in ["[C@](F)(Cl)Br", "[C@](F)(Cl)Br.*C |m:4:0|"] {
+        assert_eq!((n(q, r), n(q, s)), (0, 1), "{q}");
+    }
     let q = "CC.*O |m:2:0.1,s:0:*|";
     assert_eq!((n(q, "CCO"), n(q, "OCCO")), (2, 2));
     // LN: と数字の Sg:n
