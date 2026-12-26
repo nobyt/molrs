@@ -2316,3 +2316,10 @@ fn three_letter_peptides_with_side_chain_protection_and_more_caps() {
     same("Ac-DL-Lys(Cbz)(Cbz)-DL-Ala-DL-Ala-DL-Asn-OH", "CC(NC(=O)C(C)NC(=O)C(CCCCNC(=O)OCc1ccccc1)NC(C)=O)C(=O)NC(CC(N)=O)C(=O)O");
     same("Suc-Ala-Ala-Pro-Phe-pNA", "C[C@H](NC(=O)CCC(=O)O)C(=O)N[C@@H](C)C(=O)N1CCC[C@H]1C(=O)N[C@@H](Cc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
 }
+
+#[test]
+fn cyclic_peptides_and_single_disulfide_bridge() {
+    same("cyclo[Gly-Gly]", "O=C1CNC(=O)CN1");
+    same("cyclo[Arg-Gly-Asp-D-Phe-Val]", "CC(C)[C@@H]1NC(=O)[C@@H](Cc2ccccc2)NC(=O)[C@H](CC(=O)O)NC(=O)CNC(=O)[C@H](CCCNC(N)=N)NC1=O");
+    same("H-Cys(1)-Tyr-Ile-Gln-Asn-Cys(1)-Pro-Leu-Gly-NH2", "CC[C@H](C)[C@@H]1NC(=O)[C@H](Cc2ccc(O)cc2)NC(=O)[C@@H](N)CSSC[C@@H](C(=O)N2CCC[C@H]2C(=O)N[C@@H](CC(C)C)C(=O)NCC(N)=O)NC(=O)[C@H](CC(N)=O)NC(=O)[C@H](CCC(N)=O)NC1=O");
+}
