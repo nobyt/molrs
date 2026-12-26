@@ -302,3 +302,78 @@ fn four_bonds_around_an_atom() {
         [90, 90, 90, 90]
     );
 }
+
+/// フラーレンの輪郭は、くぼみのない滑らかな線でつながる (C70 の赤道など)。
+#[test]
+fn fullerene_outlines_are_convex() {
+    const C70: &str = "c12c3c4c5c1c1c6c7c2c2c8c3c3c9c4c4c%10c5c5c1c1c6c6c%11c%12c%13c%14c%15c%16c%17c%14c%14c%18c%13c%11c1c1c5c%10c5c(c%14c%10c%17c%11c%13c%16c%14c%16c%15c%12c%12c%16c(c2c7c%126)c2c8c3c(c%13c%142)c2c9c4c5c%10c%112)c%181";
+    for (name, smiles) in [("C60", C60), ("C70", C70)] {
+        let (g, c) = layout(name, smiles);
+        let p = &c.pos;
+        let side = |a: usize, b: usize, x: usize| {
+            let (u, v) = (p[b] - p[a], p[x] - p[a]);
+            (u.x * v.y - u.y * v.x) / u.norm()
+        };
+        // 全原子が片側にある 2 点の間は、ほぼ一直線の結合でつながっている
+        let mut edges = 0;
+        for a in 0..p.len() {
+            for b in (0..p.len()).filter(|&b| b != a) {
+                if !(0..p.len()).all(|x| side(a, b, x) > -1e-6) {
+                    continue;
+                }
+                edges += 1;
+                let mut reached = vec![a];
+                let mut k = 0;
+                while k < reached.len() {
+                    for &x in &g.adjacency[reached[k]] {
+                        if side(a, b, x) < 0.03 && !reached.contains(&x) {
+                            reached.push(x);
+                        }
+                    }
+                    k += 1;
+                }
+                assert!(reached.contains(&b), "{name}: outline breaks at {a}-{b}");
+            }
+        }
+        assert!(edges >= 10, "{name}: {edges}");
+    }
+}
+
+/// 混み合った分子でも、E/Z を読めないほど角度を開かない (PubChem の実例)。
+#[test]
+fn crowded_double_bonds_stay_readable() {
+    for smiles in [
+        "CO[C@@H]1C(C([C@H](C(O1)/C=C\\[C@H]2C(C([C@H](C(O2)C[P+](C3=CC=CC=C3)(C4=CC=CC=C4)C5=CC=CC=C5)OCC6=CC=CC=C6)OCC7=CC=CC=C7)OCC8=CC=CC=C8)OCC9=CC=CC=C9)OCC1=CC=CC=C1)OCC1=CC=CC=C1",
+        "COC1=CC=C(C=C1)C(=O)CSC2=CC=CC(=C2)NC(=O)/C(=C/C3=C(C=C(C=C3)OC)OC)/NC(=O)C4=CC=CC=C4",
+        "CC/C(=N\\N1C(=CC(=C(C1=O)[N+]#[C-])C(F)(F)F)C2=CC=CC=C2)/C",
+    ] {
+        let (g, c) = layout(smiles, smiles);
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{smiles}");
+    }
+}
+
+/// 隣り合う環の C=O や、橋の原子の置換基が重ならない。
+#[test]
+fn neighbouring_groups_do_not_coincide() {
+    for (name, smiles) in [
+        ("spiro diketone", "CN1CCC(=C)C2(C1=O)CCCCC2=O"),
+        ("bispidinone", "COCCCN1CC2CNCC(C1)C2=O"),
+        (
+            "granisetron",
+            "CN1[C@@H]2CCC[C@H]1CC(C2)NC(=O)C3=NN(C4=CC=CC=C43)C",
+        ),
+        ("norbornene oxide", "C1C[C@@H]2C[C@H]1[C@H]3[C@@H]2O3"),
+        // 3D では作れない立体の指定。H が 2 つとも読める位置に出る
+        ("imide", "CN1C(=O)[C@@H]3[C@@H]4C[C@@H]([C@H]3C1=O)CC4"),
+    ] {
+        let (g, c) = layout(name, smiles);
+        let shown: Vec<usize> = (0..g.atoms.len()).filter(|&i| !c.hidden[i]).collect();
+        for (k, &i) in shown.iter().enumerate() {
+            for &j in &shown[k + 1..] {
+                let d = c.pos[i].distance(c.pos[j]);
+                assert!(d > 0.45, "{name}: atoms {i} and {j} are {d:.2} apart");
+            }
+        }
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+    }
+}

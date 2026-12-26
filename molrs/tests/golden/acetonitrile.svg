@@ -3,5 +3,5 @@
   <line x1="16.21" y1="13.60" x2="25.37" y2="8.31" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
   <line x1="17.51" y1="15.84" x2="25.37" y2="11.30" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
   <line x1="18.81" y1="18.08" x2="26.37" y2="13.72" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <text x="26.37" y="8.64" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">N</text>
+  <text x="26.37" y="12.24" font-family="Helvetica, Arial, sans-serif" font-size="10.00">N</text>
 </svg>

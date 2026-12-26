@@ -1,12 +1,12 @@
 //! 2D 構造式描画 (depict)。
 //!
 //! IUPAC Recommendations 2008 (構造式の図示、GR 規則) と 2006 (立体配置の
-//! 図示) に従って 2D 座標を生成し、SVG / 2D MOL として出力する。
+//! 図示) に従って 2D 座標を生成し、SVG / PNG / 2D MOL として出力する。
 //! 計画: RUST_2D_PLAN.md
 //!
 //! パイプラインは 2 段で、既存の 3D (embed → optimize) と同型:
 //! 1. [`compute_coords_2d`]: 結合長 = 1.0 の無次元レイアウト座標を生成
-//! 2. [`to_svg`] / [`to_mol_block_2d`]: [`Style`] でスケールして描画
+//! 2. [`to_svg`] / [`to_png`] / [`to_mol_block_2d`]: [`Style`] でスケールして描画
 //!
 //! スタイル ([`Style`]) は ChemDraw 語彙のパラメータ集合で、
 //! IUPAC 既定 / ACS 1996 / Nature / RSC / Wiley のプリセットを持つ。
@@ -14,11 +14,13 @@
 pub(crate) mod cage;
 pub(crate) mod chain_layout;
 pub(crate) mod collide;
-pub(crate) mod label;
+pub(crate) mod glyph;
+mod label;
 pub(crate) mod macrocycle;
 pub mod molblock2d;
 pub(crate) mod orient;
 pub(crate) mod place;
+pub mod png;
 pub mod point2;
 pub(crate) mod ring_layout;
 pub(crate) mod ring_opt;
@@ -28,6 +30,7 @@ pub(crate) mod substituent;
 pub mod svg;
 
 pub use molblock2d::to_mol_block_2d;
+pub use png::to_png;
 pub use point2::Point2;
 pub use stereo2d::verify_stereo_2d;
 pub use style::Style;
@@ -156,6 +159,13 @@ pub fn depict_svg(smiles: &str, style: &Style) -> Result<String, DepictError> {
     let g = build_molecule_graph(smiles).map_err(|e| DepictError::InvalidSmiles(e.to_string()))?;
     let coords = compute_coords_2d(&g, &LayoutParams::default())?;
     Ok(to_svg(&g, &coords, style))
+}
+
+/// SMILES から PNG まで一括で行う便利関数。`dpi` は解像度 ([`to_png`])。
+pub fn depict_png(smiles: &str, style: &Style, dpi: f64) -> Result<Vec<u8>, DepictError> {
+    let g = build_molecule_graph(smiles).map_err(|e| DepictError::InvalidSmiles(e.to_string()))?;
+    let coords = compute_coords_2d(&g, &LayoutParams::default())?;
+    to_png(&g, &coords, style, dpi)
 }
 
 #[cfg(test)]
