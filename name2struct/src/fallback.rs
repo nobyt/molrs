@@ -1020,7 +1020,7 @@ pub(crate) fn cas_ion_suffix(name: &str) -> Option<(&str, u32)> {
 
 /// 酸性の強い順に `k` 個の H を外す (オキソ酸の OH, カルボン酸, フェノール・エノール・チオール,
 /// イミド・スルホンアミドの NH, アルコール)。足りなければ false
-pub(crate) fn deprotonate(c: &mut structure::Component, k: u32) -> bool {
+pub(crate) fn deprotonate(c: &mut structure::Component, k: u32, carbon: bool) -> bool {
     use structure::BondOrder;
     let n = c.atoms.len();
     let mut nb: Vec<Vec<(usize, BondOrder)>> = vec![Vec::new(); n];
@@ -1051,7 +1051,7 @@ pub(crate) fn deprotonate(c: &mut structure::Component, k: u32) -> bool {
             }
             "S" if nb[i].len() == 1 && c.atoms[nb[i][0].0].element == "C" => Some(3),
             // 炭素酸 (`Methane, trichloro-, ion(1-)`, カルボニルの α): ほかに酸性の H がないときだけ
-            "C" => {
+            "C" if carbon => {
                 let halo = nb[i].iter().filter(|&&(x, _)| matches!(c.atoms[x].element.as_str(), "F" | "Cl" | "Br" | "I")).count();
                 let alpha = nb[i].iter().any(|&(x, o)| o == BondOrder::Single && c.atoms[x].element == "C" && (doubly_o(x) || nb[x].iter().any(|&(_, o2)| o2 == BondOrder::Triple)));
                 (halo >= 2 || alpha).then_some(6)
@@ -1073,4 +1073,32 @@ pub(crate) fn deprotonate(c: &mut structure::Component, k: u32) -> bool {
         c.atoms[i].charge -= 1;
     }
     true
+}
+
+/// CAS の `..., monosodium salt`, `..., dipotassium salt`: (外した名前, 個数, 金属)
+pub(crate) fn cas_metal_salt_suffix(name: &str) -> Option<(&str, u32, &'static str)> {
+    const SUF: &[(&str, u32, &str)] = &[
+        (", monosodium salt", 1, "Na"),
+        (", disodium salt", 2, "Na"),
+        (", trisodium salt", 3, "Na"),
+        (", tetrasodium salt", 4, "Na"),
+        (", monopotassium salt", 1, "K"),
+        (", dipotassium salt", 2, "K"),
+        (", tripotassium salt", 3, "K"),
+        (", monolithium salt", 1, "Li"),
+        (", dilithium salt", 2, "Li"),
+    ];
+    let lo = name.to_ascii_lowercase();
+    SUF.iter().find(|(s, ..)| lo.ends_with(s)).map(|&(s, k, m)| (&name[..name.len() - s.len()], k, m))
+}
+
+/// 陽イオンの金属の成分 (`Na+` を `count` 個)
+pub(crate) fn metal_cation(elem: &str, count: u32) -> structure::Component {
+    structure::Component {
+        atoms: vec![structure::Atom { element: elem.to_string(), isotope: None, charge: 1, hydrogens: 0, radical: 0, lambda: None }],
+        bonds: vec![],
+        stereo: vec![],
+        locants: vec![],
+        count,
+    }
 }

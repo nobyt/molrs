@@ -221,7 +221,17 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some((core, k)) = cas_ion_suffix(name) {
         if let Ok(mut r) = parse(core) {
             // (`Carbonodithioic acid, O-(3-methylbutyl) ester, ion(1-)`: 母体がもう陰イオンならそのまま)
-            if r.structure.components.len() == 1 && (r.structure.components[0].charge() == -(k as i32) || deprotonate(&mut r.structure.components[0], k)) {
+            if r.structure.components.len() == 1 && (r.structure.components[0].charge() == -(k as i32) || deprotonate(&mut r.structure.components[0], k, true)) {
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
+    // CAS `Arsonic acid, (4-methylphenyl)-, monosodium salt`: 中性の名前を読んで k 個の H を金属に置き換える
+    if let Some((core, k, metal)) = cas_metal_salt_suffix(name) {
+        if let Ok(mut r) = parse(core) {
+            if r.structure.components.len() == 1 && deprotonate(&mut r.structure.components[0], k, false) {
+                r.structure.components.push(metal_cation(metal, k));
                 r.name = name.to_string();
                 return Ok(r);
             }

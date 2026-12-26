@@ -2584,3 +2584,9 @@ fn charged_suffixes_and_cas_ions() {
     same("6H-Pyrido(4,3-b)carbazol-9-ol, 5,11-dimethyl-, ion(1-)", "CC1=C2C=CN=CC2=C(C3=C1NC4=C3C=C(C=C4)[O-])C");
     same("Methane, trichloro-, ion(1-)", "[C-](Cl)(Cl)Cl");
 }
+
+#[test]
+fn cas_monosodium_and_disodium_salts() {
+    same("Benzoic acid, 4-chloro-, monosodium salt", "[O-]C(=O)c1ccc(Cl)cc1.[Na+]");
+    same("4-[(2-Acetamidoethyl)dithio]butanesulfinic acid, monosodium salt", "CC(=O)NCCSSCCCCS(=O)[O-].[Na+]");
+}
