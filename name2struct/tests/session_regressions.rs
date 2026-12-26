@@ -2434,3 +2434,38 @@ fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
     same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
     same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
 }
+
+#[test]
+fn unbracketed_nesting_on_phosphonic_acid_keeps_substituents_on_the_chain() {
+    same("1-amino-2-chloropropylphosphonic acid", "CC(Cl)C(N)P(=O)(O)O");
+    same("1-amino-3-(methylthio)propyl(phenyl)phosphinic acid", "CSCCC(N)P(=O)(O)c1ccccc1");
+}
+
+#[test]
+fn cas_inverted_ortho_meta_para_parents_and_toluidides() {
+    same("p-Dioxane, 2,5-dimethyl-3-methylene-", "CC1COC(C(=C)O1)C");
+    same("m-Anisidine, N-methyl-N-nitroso-", "CN(C1=CC(=CC=C1)OC)N=O");
+    same("o-Anisic acid, 3,5-diiodo-", "COc1c(I)cc(I)cc1C(=O)O");
+    same("o-Acetotoluidide, 6'-chloro-2-(isobutylamino)-", "CC1=C(C(=CC=C1)Cl)NC(=O)CNCC(C)C");
+    same("o-Cresol, 4-hexyl-alpha-(2-hydroxyanilino)-", "CCCCCCc1ccc(O)c(CNc2ccccc2O)c1");
+    same("m-Toluidine, 4-(octyloxy)-alpha-(propylthio)-", "CCCCCCCCOc1ccc(N)cc1CSCCC");
+}
+
+#[test]
+fn two_alpha_prefixes_on_one_tolyl_do_not_panic() {
+    same("alpha-Bromo-alpha-methyl-p-tolyl 5-chloro-2-thienyl ketone", "CC(Br)c1ccc(C(=O)c2ccc(Cl)s2)cc1");
+    same("dibenzo-p-dioxin", "c1ccc2c(c1)Oc1ccccc1O2");
+}
+
+#[test]
+fn cymene_parents_and_cas_locant_diesters() {
+    same("p-Cymene-2-carboxylic acid, 3-(2-(dimethylamino)ethoxy)-, benzyl ester", "CC1=C(C(=C(C(C)C)C=C1)OCCN(C)C)C(=O)OCC1=CC=CC=C1");
+    same("p-cymen-8-ol", "Cc1ccc(C(C)(C)O)cc1");
+    same("Thiophene-2,4-dicarboxylic acid, 3-methyl-5-(2,5-dioxo-3-pyrrolin-1-yl)-, 2-ethyl-4-methyl ester", "CCOC(=O)c1sc(N2C(=O)C=CC2=O)c(C(=O)OC)c1C");
+}
+
+#[test]
+fn fusion_locant_parens_after_substituent_and_unlocanted_chain_diesters() {
+    same("5-Methyl(1,2,4)triazolo(1,5-a)pyrimidin-7-amine", "Cc1cc(N)n2ncnc2n1");
+    same("2-Butoxyethyl 2-ethylhexyl hexanedioate", "CCCCOCCOC(=O)CCCCC(=O)OCC(CC)CCCC");
+}
