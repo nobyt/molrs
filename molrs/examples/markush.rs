@@ -8,6 +8,9 @@
 //! 標準入力の 1 行を 1 化合物とし、一致ごとに `R1=*OC R2=*Cl` のように出す (割り当てる R 基が
 //! なければ `match`)。含まれなければ `-`、読めなければ `ERROR`。`R1=...` は R 基の定義 (`,` 区切り)。
 //!
+//! `R1:=C1-6 alkyl or halogen` のように `:=` を使うと、言葉で定義できる
+//! ([`MarkushOptions::describe`])。
+//!
 //! - `--linked`: R 基どうしが環を作ることを許す
 //! - `--extra`: 骨格に、図にない置換基が付くことを許す
 //! - `--no-hydrogen`: 定義のない R 基が H になることを許さない
@@ -45,6 +48,10 @@ fn main() {
             ("--pairs", _) => pairs = true,
             (_, None) if !pairs => query = Some(arg),
             _ => {
+                if let Some((label, text)) = arg.split_once(":=") {
+                    options.describe(label, text).unwrap_or_else(|e| fail(e));
+                    continue;
+                }
                 let (label, members) = arg.split_once('=').expect("LABEL=MEMBER,...");
                 for m in members.split(',') {
                     options.define(label, m).unwrap_or_else(|e| fail(e));
@@ -84,7 +91,7 @@ fn main() {
         return;
     }
     let Some(query) = query else {
-        eprintln!("usage: markush MARKUSH [LABEL=MEMBER,...]... < compounds");
+        eprintln!("usage: markush MARKUSH [LABEL=MEMBER,...]... [LABEL:=WORDS]... < compounds");
         std::process::exit(2)
     };
     let markush = read(&query).unwrap_or_else(|e| fail(e));

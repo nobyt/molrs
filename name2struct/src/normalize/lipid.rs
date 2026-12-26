@@ -471,7 +471,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
 /// LIPID MAPS の `1-X-2-Y-glycero-3-phosphocholine` (sn を書かない形) は sn の立体 (PubChem の参照も同じ)
 pub(super) fn lipid_sn(n: Normalized) -> Normalized {
     // `1-O-palmityl-2-O-acyl-sn-glycero-...`: glycerol の 1, 2, 3 は O の位置なので O は書かなくてよい
-    if n.text.contains("sn-glycer") {
+    if n.text.contains("sn-glycer") || n.text.contains("rac-glycer") {
         let t = n.text.clone();
         for k in ["1-O-", "2-O-", "3-O-"] {
             if let Some(i) = t.find(k) {
@@ -631,4 +631,71 @@ pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// LIPID MAPS の TG の名前 `1-stearoyl-2-myristoyl-3-vaccenoyl-glycerol` (sn- なし): PubChem の構造は
+/// sn の番号を逆にしたもの (1 の基が sn-3) と同じ。`1-C-2-B-3-A-sn-glycerol` に書き換える
+pub(super) fn lipidmaps_tg(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.starts_with("1-") || !lo.ends_with("-glycerol") || lo.contains("sn-") || lo.contains(' ') {
+        return n;
+    }
+    let body_end = t.len() - "-glycerol".len();
+    // 深さ 0 の `-2-`, `-3-` で 3 つに分ける
+    let b = t.as_bytes();
+    let mut depth = 0i32;
+    let mut cuts = Vec::new();
+    for i in 0..body_end {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i + 3 <= body_end && (b[i + 1] == b'2' || b[i + 1] == b'3') && b[i + 2] == b'-' => cuts.push(i),
+            _ => {}
+        }
+    }
+    let [c2, c3] = cuts[..] else { return n };
+    if b[c2 + 1] != b'2' || b[c3 + 1] != b'3' {
+        return n;
+    }
+    let (a, bb, c) = (2..c2, c2 + 3..c3, c3 + 3..body_end);
+    // 3 つとも 1 語の acyl/alkyl (ロカントや O- を含まない)
+    let simple = |r: &std::ops::Range<usize>| r.start < r.end && !t[r.clone()].contains(',') && (t[r.clone()].ends_with("yl") || t[r.clone()].ends_with("yl)"));
+    if !(simple(&a) && simple(&bb) && simple(&c)) {
+        return n;
+    }
+    // LIPID MAPS の TG の名前のロカントのない acyl (PubChem の構造の二重結合の位置)。
+    // この形の名前の `arachidonyl` は C20:0 (arachidoyl) の綴り違い
+    const ACYL: &[(&str, &str)] = &[
+        ("arachidonyl", "icosanoyl"),
+        ("eicosenoyl", "((11Z)-icos-11-enoyl)"),
+        ("eicosadienoyl", "((11Z,14Z)-icosa-11,14-dienoyl)"),
+        ("eicsoatetraenoyl", "((8Z,11Z,14Z,17Z)-icosa-8,11,14,17-tetraenoyl)"),
+        ("eicosapentaenoyl", "((5Z,8Z,11Z,14Z,17Z)-icosa-5,8,11,14,17-pentaenoyl)"),
+        ("docosadienoyl", "((13Z,16Z)-docosa-13,16-dienoyl)"),
+        ("docosapentaenoyl", "((7Z,10Z,13Z,16Z,19Z)-docosa-7,10,13,16,19-pentaenoyl)"),
+        ("docosahexaenoyl", "((4Z,7Z,10Z,13Z,16Z,19Z)-docosa-4,7,10,13,16,19-hexaenoyl)"),
+        ("stearidonoyl", "((6Z,9Z,12Z,15Z)-octadeca-6,9,12,15-tetraenoyl)"),
+        ("a-linolenoyl", "((9Z,12Z,15Z)-octadeca-9,12,15-trienoyl)"),
+    ];
+    let piece = |r: std::ops::Range<usize>| -> Piece {
+        let w = t[r.clone()].to_ascii_lowercase();
+        match ACYL.iter().find(|(k, _)| *k == w) {
+            Some((_, v)) => Piece::Lit(v, r.start),
+            None => Piece::Src(r),
+        }
+    };
+    assemble(
+        &n,
+        &[
+            Piece::Src(0..2),
+            piece(c.clone()),
+            Piece::Src(c2..c2 + 3),
+            piece(bb),
+            Piece::Src(c3..c3 + 3),
+            piece(a),
+            Piece::Lit("-sn", body_end),
+            Piece::Src(body_end..t.len()),
+        ],
+    )
 }

@@ -2545,3 +2545,34 @@ fn neuraminic_acids_with_anomers_and_o_acyl_groups() {
     same("N-Acetyl-4-O-acetylneuraminic acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)OC(=O)C");
     same("N-glycolylglycine", "OCC(=O)NCC(=O)O");
 }
+
+#[test]
+fn dotted_fusion_and_locant_separators() {
+    same("2-Nitro-7-bromonaphtho(2.1-b)furan", "C1=CC2=C(C=CC3=C2C=C(O3)[N+](=O)[O-])C=C1Br");
+    same("2.5-Dimethylphenol", "Cc1ccc(C)c(O)c1");
+}
+
+#[test]
+fn glued_alkyl_esters_phytanic_and_allophanic_acids() {
+    same("Acetylsalicylic acid-propargylester", "C#CCOC(=O)c1ccccc1OC(C)=O");
+    same("Propanoic acid, 2,3-dichloropropylester", "CCC(=O)OCC(Cl)CCl");
+    same("2-Oxophytanic acid", "CC(C)CCCC(C)CCCC(C)CCCC(C)C(=O)C(=O)O");
+    same("Allophanic acid, 2-(o-bromophenyl)-, ethyl ester", "CCOC(=O)N(C1=CC=CC=C1Br)C(=O)N");
+    same("3-Allophanoylpyrazine-2-carboxylic acid", "C1=CN=C(C(=N1)C(=O)NC(=O)N)C(=O)O");
+}
+
+#[test]
+fn lipidmaps_triacylglycerols_and_shorthand_acyls() {
+    same("1-Stearoyl-2-myristoyl-3-vaccenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Palmitoyl-2-myristoyl-3-eicosapentaenoyl-glycerol", "CCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Stearoyl-2-arachidonyl-3-arachidonyl-glycerol", "CCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCCCCCCCCCCCC)OC(=O)CCCCCCCCCCCCCCCCCCC");
+    same("1-Myristoyl-2-stearoyl-3-a-linolenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@@H](COC(=O)CCCCCCCCCCCCC)COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC");
+    same("1-Vaccenoyl-2-meadoyl-3-homo-g-linolenoyl-glycerol", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)COC(=O)CCCCCC/C=C\\C/C=C\\C/C=C\\CCCCC");
+}
+
+#[test]
+fn rac_glycerol_lipids_have_no_centre_configuration() {
+    same("1-Oleoyl-3-palmitoyl-rac-glycerol", "CCCCCCCCCCCCCCCC(=O)OCC(O)COC(=O)CCCCCCC/C=C\\CCCCCCCC");
+    same("1-O-Hexadecyl-2-O-methyl-rac-glycero-3-phosphocholine", "CCCCCCCCCCCCCCCCOCC(COP(=O)([O-])OCC[N+](C)(C)C)OC");
+    same("1-O-Hexadecyl-3-O-methyl-rac-glycerol", "CCCCCCCCCCCCCCCCOCC(O)COC");
+}

@@ -547,6 +547,20 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("gamma-linolenic acid", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoic acid", false, false, ""),
         ("gamma-linolenic anhydride", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoic anhydride", false, false, ""),
         ("gamma-linolenate", "(6Z,9Z,12Z)-octadeca-6,9,12-trienoate", false, false, ""),
+        // LIPID MAPS 風の略記 (`homo-g-linolenoyl` = dihomo-γ-linolenoyl, `meadoyl` = mead acid,
+        // `vaccenoyl` = cis-vaccenoyl, `myristoleoyl`)。長いものを先に
+        ("dihomo-gamma-linolenoyl", "((8Z,11Z,14Z)-icosa-8,11,14-trienoyl)", false, false, ""),
+        ("homo-gamma-linolenoyl", "((8Z,11Z,14Z)-icosa-8,11,14-trienoyl)", false, false, ""),
+        ("homo-g-linolenoyl", "((8Z,11Z,14Z)-icosa-8,11,14-trienoyl)", false, false, ""),
+        ("g-linolenoyl", "((6Z,9Z,12Z)-octadeca-6,9,12-trienoyl)", false, false, ""),
+        ("meadoyl", "((5Z,8Z,11Z)-icosa-5,8,11-trienoyl)", false, false, ""),
+        ("vaccenoyl", "((11Z)-octadec-11-enoyl)", false, false, ""),
+        ("myristoleoyl", "((9Z)-tetradec-9-enoyl)", false, false, ""),
+        ("myristoleic acid", "(9Z)-tetradec-9-enoic acid", false, false, ""),
+        ("myristoleate", "(9Z)-tetradec-9-enoate", false, false, ""),
+        ("cis-vaccenic acid", "(11Z)-octadec-11-enoic acid", false, false, ""),
+        ("trans-vaccenic acid", "(11E)-octadec-11-enoic acid", false, false, ""),
+        ("vaccenic acid", "(11E)-octadec-11-enoic acid", false, false, ""),
         ("gamma-linolenoyl", "((6Z,9Z,12Z)-octadeca-6,9,12-trienoyl)", false, false, ""),
         ("alpha-linolenic acid", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic acid", false, false, ""),
         ("alpha-linolenic anhydride", "(9Z,12Z,15Z)-octadeca-9,12,15-trienoic anhydride", false, false, ""),
@@ -1153,6 +1167,19 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("iso-propoxy", "isopropoxy", false, false, ""),
         ("iso-butoxy", "isobutoxy", false, false, ""),
         ("pivalyl", "pivaloyl", false, false, ""),
+        // acetylsalicylic acid (aspirin) は O-アセチル: 2-acetoxybenzoic acid
+        ("acetylsalicylic acid", "2-acetoxybenzoic acid", false, true, ""),
+        ("acetylsalicylic anhydride", "2-acetoxybenzoic anhydride", false, true, ""),
+        ("o-acetylsalicylate", "2-acetoxybenzoate", false, true, ""),
+        ("acetylsalicylate", "2-acetoxybenzoate", false, true, ""),
+        ("acetylsalicyloyl", "2-acetoxybenzoyl", false, true, ""),
+        // phytanic acid = 3,7,11,15-tetramethylhexadecanoic acid (phytanyl は C16 の飽和 phytyl)
+        ("phytanyl", "(3,7,11,15-tetramethylhexadecyl)", false, false, ""),
+        ("phytanoyl", "(3,7,11,15-tetramethylhexadecanoyl)", false, false, ""),
+        ("phytanic acid", "3,7,11,15-tetramethylhexadecanoic acid", false, false, ""),
+        ("phytanate", "3,7,11,15-tetramethylhexadecanoate", false, false, ""),
+        ("phytanol", "3,7,11,15-tetramethylhexadecan-1-ol", false, true, ""),
+        ("phytane", "2,6,10,14-tetramethylhexadecane", false, true, ""),
         // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
         ("glycolyl", "glycoloyl", false, false, ""),
         ("lactyl", "lactoyl", false, true, ""),
@@ -1609,4 +1636,72 @@ pub(super) fn p_acid_pair(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// 縮合記述子の区切りの点 `pyrrolo[2.3-d]pyrimidine`, `imidazo(1.2-a)pyridine` → `[2,3-d]`
+pub(super) fn fusion_locant_dots(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for i in 1..b.len().saturating_sub(4) {
+        // `o[2.3-d]`: 縮合接頭語の o の直後の括弧で、数字 . 数字 - 文字
+        if matches!(b[i], b'[' | b'(') && b[i - 1] == b'o' && b[i + 1].is_ascii_digit() && b[i + 2] == b'.' && b[i + 3].is_ascii_digit() && b.get(i + 4) == Some(&b'-') && b.get(i + 5).is_some_and(|c| c.is_ascii_lowercase()) {
+            hits.push((i + 2, i + 3, ",".to_string()));
+        }
+    }
+    // 点で区切ったロカントの並び `1.2.4-triazolo`, `6.7-dimethyl` (1 桁の数字だけ。小数 `0.5` は数字の後に - と文字が来ない)
+    let mut i = 0;
+    while i < b.len() {
+        let boundary = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if boundary && b[i].is_ascii_digit() {
+            let mut j = i + 1;
+            let mut dots = Vec::new();
+            while j + 1 < b.len() && b[j] == b'.' && b[j + 1].is_ascii_digit() && !b.get(j + 2).is_some_and(|c| c.is_ascii_digit()) {
+                dots.push(j);
+                j += 2;
+            }
+            if !dots.is_empty() && b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) && !hits.iter().any(|h: &(usize, usize, String)| dots.contains(&h.0)) {
+                hits.extend(dots.iter().map(|&d| (d, d + 1, ",".to_string())));
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// 続けて書いたエステル `ethylester`, `tert-butylester`, `acid-propargylester` → `ethyl ester`
+/// (語末の -ylester だけ。前が `acid-` なら区切りを空白に)
+pub(super) fn glued_alkyl_ester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for (p, _) in lo.match_indices("ylester") {
+        let e = p + 7;
+        // 語末 (空白・終わり・`,`)。`ylesters` などは除く
+        if e < b.len() && !matches!(b[e], b' ' | b',' | b';' | b')') {
+            continue;
+        }
+        // 前に語幹がある (`yl` だけの語ではない)
+        if p < 2 || !b[p - 1].is_ascii_alphanumeric() && b[p - 1] != b')' {
+            continue;
+        }
+        hits.push((p + 2, p + 2, " ".to_string()));
+        // `acid-propargylester`: 酸の語とエステルの語の間のハイフン
+        let ws = lo[..p].rfind([' ', '-']).unwrap_or(0);
+        if lo[..ws].ends_with("acid") && b.get(ws) == Some(&b'-') {
+            hits.push((ws, ws + 1, " ".to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }

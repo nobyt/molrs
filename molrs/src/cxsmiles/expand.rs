@@ -1393,6 +1393,15 @@ impl Work {
                 points.len()
             )));
         }
+        if let (&[near, far], &[(.., Some((p, own))), (.., Some((q, same)))]) =
+            (ligands, &points[..])
+        {
+            if own == same {
+                w.join(x, near, far)?;
+                w.remove(&HashSet::from([x, p, q]));
+                return Ok(w);
+            }
+        }
         if let Some(p) = points.first() {
             w.trace.insert(x, p.1);
         }
@@ -1453,6 +1462,28 @@ impl Work {
             u.sgroup.atoms.retain(|&x| live[x]);
         }
         Ok(w)
+    }
+
+    /// 結合だけのメンバー (`**`): `x` の両側を結合 `near` で直接つなぐ。
+    fn join(&mut self, x: usize, near: usize, far: usize) -> Res<()> {
+        let [a, b] = [near, far].map(|e| self.bond(e).other(x));
+        let bonded = self.around(a).iter().any(|&e| self.bond(e).other(a) == b);
+        if a == b || bonded {
+            return Err(unsupported("a bond between atoms that are already bonded"));
+        }
+        let kind = match (self.bond(near).kind, self.bond(far).kind) {
+            (BondKind::Double, BondKind::Double) => {
+                return Err(unsupported(
+                    "a bond in place of an atom with two double bonds",
+                ))
+            }
+            (BondKind::Double, _) | (_, BondKind::Double) => BondKind::Double,
+            _ => BondKind::Single,
+        };
+        self.rewire(near, x, b);
+        self.bonds[near].as_mut().expect("live bond").kind = kind;
+        self.replace_neighbor(b, Some(far), Some(near));
+        Ok(())
     }
 
     /// 別の分子を、番号をずらして後ろに加える。

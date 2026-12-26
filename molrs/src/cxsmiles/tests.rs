@@ -1271,3 +1271,141 @@ fn markush_reports_what_it_cannot_check() {
     let target = MarkushTarget::new(parse("CCCCC").to_graph().unwrap());
     assert!(markush.matches(&target).is_err());
 }
+
+fn described(label: &str, text: &str) -> MarkushOptions {
+    let mut options = MarkushOptions::default();
+    options.describe(label, text).unwrap();
+    options
+}
+
+/// `text` に当てはまる基と、当てはまらない基。
+fn check_words(text: &str, yes: &[&str], no: &[&str]) {
+    let options = described("R1", text);
+    for (groups, wanted) in [(yes, true), (no, false)] {
+        for group in groups {
+            let compound = group.replacen('*', "[SiH3]", 1);
+            let found = assigned("*[SiH3] |$R1;$|", &options, &compound);
+            assert_eq!(!found.is_empty(), wanted, "{text}: {group}");
+        }
+    }
+}
+
+#[test]
+fn markush_words() {
+    check_words("C1-6 alkyl", &["*C", "*C(C)(C)C"], &["*CCCCCCC", "*C=C", "*CF", "*C1CC1", "*[H]"]);
+    check_words("水素、ハロゲン、炭素数1〜3のアルキル基", &["*[H]", "*Cl", "*CCC"], &["*CCCC", "*O"]);
+    check_words("C2-4 alkenyl", &["*CC=C"], &["*CC", "*C#C", "*CCCC=C"]);
+    check_words("5- or 6-membered heteroaryl", &["*c1ccncc1", "*n1cccc1"], &["*c1ccccc1", "*N1CCCC1"]);
+    check_words("C1-6ハロアルコキシ", &["*OC(F)(F)F", "*OCCCl"], &["*OC", "*CF"]);
+    check_words("di(C1-6 alkyl)amino", &["*N(C)CC"], &["*NC", "*N1CCCC1"]);
+    check_words("mono- or di-C1-4 alkylamino", &["*N(C)CC", "*NC"], &["*N"]);
+    check_words("C1-4 alkoxycarbonyl", &["*C(=O)OC"], &["*OC(C)=O", "*C(=O)O"]);
+    check_words("C2-3 alkanoyl", &["*C(C)=O", "*C(=O)CC"], &["*C=O", "*C(=O)CCC"]);
+    check_words("炭素数7〜8のアラルキル", &["*Cc1ccccc1"], &["*CCCc1ccccc1", "*c1ccccc1"]);
+    check_words("isopropyl or CF3", &["*C(C)C", "*C(F)(F)F"], &["*CCC", "*C(F)F"]);
+    check_words("CH2CF3, —CH(CH₃)₂又はNHCOCH3", &["*CC(F)(F)F", "*C(C)C", "*NC(C)=O"], &["*CCF", "*CC"]);
+    check_words("phenyl substituted with CH2OH", &["*c1ccc(CO)cc1"], &["*c1ccccc1", "*c1ccc(CCO)cc1"]);
+    check_words("alkyl optionally substituted with alkyl", &["*CC(C)C"], &["*CO"]);
+}
+
+#[test]
+fn markush_words_with_substituents() {
+    let chloro = ["*c1ccccc1", "*c1ccc(Cl)c(F)c1"];
+    let others = ["*c1ccc(O)cc1", "*c1ccncc1", "*c1ccc(CCl)cc1"];
+    for text in [
+        "phenyl optionally substituted with halogen",
+        "phenyl (optionally substituted with 1 to 3 halogen atoms)",
+        "ハロゲンで置換されていてもよいフェニル",
+        "フェニル基（1〜3個のハロゲンで置換されていてもよい）",
+    ] {
+        check_words(text, &chloro, &others);
+    }
+    let many = "*c1cc(F)c(F)c(F)c1F";
+    check_words("1〜3個のハロゲンで置換されていてもよいフェニル", &[], &[many]);
+    check_words("置換又は無置換のアリール基", &["*c1ccc(CCl)cc1", many], &["*c1ccncc1"]);
+    check_words("halogen-substituted phenyl", &chloro[1..], &chloro[..1]);
+    let each = "phenyl or pyridyl, each optionally substituted with halogen; cyano";
+    check_words(each, &["*c1ccc(F)cc1", "*c1ccnc(F)c1", "*C#N"], &["*c1ccc(C)cc1"]);
+}
+
+#[test]
+fn markush_words_in_structures() {
+    let linker = "OC(=O)*c1ccccc1 |$;;;L;;;;;;$|";
+    let alkylene = described("L", "C1-3 alkylene or arylene");
+    assert_eq!(assigned(linker, &alkylene, "OC(=O)CC(C)c1ccccc1"), ["L=*CC(*)C"]);
+    assert!(!assigned(linker, &alkylene, "OC(=O)c1ccc(cc1)c1ccccc1").is_empty());
+    assert!(assigned(linker, &alkylene, "OC(=O)CCCCc1ccccc1").is_empty());
+    let ketone = "CC(*)C |$;;Z;$|";
+    assert_eq!(assigned(ketone, &described("Z", "oxo"), "CC(=O)C"), ["Z=*=O"]);
+    // 図のラベルに書かれた言葉。設定で切れる
+    let drawn = "*OC |$C1-C6 alkyl;;$|";
+    assert_eq!(assigned(drawn, &MarkushOptions::default(), "CCOC").len(), 1);
+    assert!(assigned(drawn, &MarkushOptions::default(), "c1ccccc1OC").is_empty());
+    let plain = MarkushOptions {
+        abbreviations: false,
+        ..Default::default()
+    };
+    assert_eq!(assigned(drawn, &plain, "c1ccccc1OC").len(), 1);
+    // SMILES の定義と合わせて使う。番号は続きになる
+    let mut both = defined(&[("R1", "*O")]);
+    both.describe("R1", "halogen or methyl").unwrap();
+    let markush = parse("*CC |$R1;;$|").markush(&both).unwrap();
+    let target = MarkushTarget::new(parse("CCC").to_graph().unwrap());
+    let member = markush.matches(&target).unwrap()[0].groups[0].member;
+    assert_eq!(member, Some(2));
+}
+
+#[test]
+fn markush_bond_linkers() {
+    let linker = "OC(=O)*c1ccccc1 |$;;;L;;;;;;$|";
+    let (none, one) = ("OC(=O)c1ccccc1", "OC(=O)Cc1ccccc1");
+    for options in [
+        defined(&[("L", "**"), ("L", "*C*")]),
+        described("L", "a single bond or C1-3 alkylene"),
+        described("L", "単結合又は炭素数1〜3のアルキレン基"),
+    ] {
+        assert_eq!(assigned(linker, &options, none), [""]);
+        assert_eq!(assigned(linker, &options, one), ["L=*C*"]);
+        assert!(assigned(linker, &options, "OC(=O)Oc1ccccc1").is_empty());
+    }
+    let only = defined(&[("L", "**")]);
+    assert_eq!(assigned(linker, &only, none), [""]);
+    assert!(assigned(linker, &only, one).is_empty());
+    // 2 か所のリンカーは別々に決まる
+    let two = "Oc1ccc(*C*Cl)cc1 |$;;;;;L;;L;;;$|";
+    let options = described("L", "bond or C1-2 alkylene");
+    for compound in ["Oc1ccc(CCl)cc1", "Oc1ccc(CCCCCCl)cc1"] {
+        assert!(!assigned(two, &options, compound).is_empty(), "{compound}");
+    }
+    assert!(assigned(two, &options, "Oc1ccc(CCCCCCCl)cc1").is_empty());
+    // 芳香環どうしは単結合でつながる。R 基が隣でもよい
+    assert_eq!(assigned("c1ccccc1*c1ccccc1 |$;;;;;;L;;;;;;$|", &only, "c1ccccc1-c1ccccc1"), [""]);
+    assert_eq!(assigned("**c1ccccc1 |$R1;L;;;;;;$|", &only, "Cc1ccccc1"), ["R1=*C"]);
+    // 環の中の X がなければ、環が 1 つ小さくなる
+    assert_eq!(assigned("C1CC*CO1 |$;;;X;;$|", &defined(&[("X", "**")]), "C1CCCO1"), [""]);
+    // 立体は、つないだ相手に引き継がれる
+    let chiral = "N[C@H](C)*C(=O)O |$;;;L;;;$|";
+    assert_eq!(assigned(chiral, &only, "N[C@H](C)C(=O)O"), [""]);
+    assert!(assigned(chiral, &only, "N[C@@H](C)C(=O)O").is_empty());
+}
+
+#[test]
+fn markush_words_that_cannot_be_read() {
+    for text in [
+        "",
+        "alkyl with aryl",
+        "heteroalkyl",
+        "C6-1 alkyl",
+        "(alkyl",
+        "di",
+        "oxy",
+        "phenyl substituted with a single bond",
+        "エステル",
+        "as defined in claim 1",
+        "C99999999999999999999999 alkyl",
+        "水素、ハロゲンで置換されていてもよいフェニル",
+        "alkyl phenyl optionally substituted with 1-2 halogen",
+    ] {
+        assert!(MarkushOptions::default().describe("R1", text).is_err(), "{text}");
+    }
+}
