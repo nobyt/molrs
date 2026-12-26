@@ -2560,3 +2560,12 @@ fn glued_alkyl_esters_phytanic_and_allophanic_acids() {
     same("Allophanic acid, 2-(o-bromophenyl)-, ethyl ester", "CCOC(=O)N(C1=CC=CC=C1Br)C(=O)N");
     same("3-Allophanoylpyrazine-2-carboxylic acid", "C1=CN=C(C(=N1)C(=O)NC(=O)N)C(=O)O");
 }
+
+#[test]
+fn lipidmaps_triacylglycerols_and_shorthand_acyls() {
+    same("1-Stearoyl-2-myristoyl-3-vaccenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Palmitoyl-2-myristoyl-3-eicosapentaenoyl-glycerol", "CCCCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\C/C=C\\CC)OC(=O)CCCCCCCCCCCCC");
+    same("1-Stearoyl-2-arachidonyl-3-arachidonyl-glycerol", "CCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCCCCCCCCCCCC)OC(=O)CCCCCCCCCCCCCCCCCCC");
+    same("1-Myristoyl-2-stearoyl-3-a-linolenoyl-glycerol", "CCCCCCCCCCCCCCCCCC(=O)O[C@@H](COC(=O)CCCCCCCCCCCCC)COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC");
+    same("1-Vaccenoyl-2-meadoyl-3-homo-g-linolenoyl-glycerol", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@@H](COC(=O)CCCCCCCCC/C=C\\CCCCCC)COC(=O)CCCCCC/C=C\\C/C=C\\C/C=C\\CCCCC");
+}

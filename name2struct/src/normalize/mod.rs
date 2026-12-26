@@ -211,6 +211,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_missing_trailing_hyphen(n);
     n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
+    n = lipidmaps_tg(n);
     n = bare_alditol(n);
     n = hydrophthalimide_locants(n);
     n = substituted_trehalose(n);
