@@ -128,7 +128,7 @@ pub(super) fn symmetric_ester_locants(n: Normalized) -> Normalized {
         3 => &["tri", "tris"],
         _ => return n,
     };
-    if !mults.iter().any(|m| rest.starts_with(m)) || !(rest.ends_with("yl") || rest.ends_with("yl)")) {
+    if !mults.iter().any(|m| rest.starts_with(m)) || !(rest.ends_with("yl") || rest.ends_with("yl)") || rest.ends_with("yl]")) {
         return n;
     }
     assemble(&n, &[Piece::Src(dash + 1..t.len())])
@@ -705,4 +705,35 @@ pub(super) fn acyl_choline(n: Normalized) -> Normalized {
     }
     let lit = format!("2-[({acyl})oxy]-N,N,N-trimethylethan-1-aminium");
     assemble(&n, &[Piece::Src(0..ws), Piece::Lit(&lit, ws), Piece::Src(e..t.len())])
+}
+
+/// `1-(2-hydroxyethyl) (2Z)-2-Butenedioate`, `mono(2-cyanoethyl) butanedioate` (CAS の部分エステル): 置換基のない
+/// 対称な二酸のエステルが 1 つだけ → `2-hydroxyethyl hydrogen (2Z)-2-butenedioate`
+pub(super) fn cas_monoester_of_diacid(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(sp) = t.find(' ') else { return n };
+    if t[sp + 1..].contains(' ') {
+        return n;
+    }
+    let last = t[sp + 1..].to_ascii_lowercase();
+    // 酸の語: (立体)-(ロカント)-語幹 + an/en + edioate (置換基なし)
+    let core = last.strip_prefix('(').map_or(last.as_str(), |r| r.split_once(")-").map_or(r, |x| x.1));
+    let core = core.trim_start_matches(|c: char| c.is_ascii_digit() || c == '-');
+    let stems = ["ethane", "propane", "butane", "butene", "pentane", "hexane", "heptane", "octane", "nonane", "decane", "but-2-ene"];
+    if !core.ends_with("dioate") || !stems.iter().any(|st| core == format!("{st}dioate")) {
+        return n;
+    }
+    let w = &t[..sp];
+    let group = if let Some(r) = w.strip_prefix("1-").or_else(|| w.strip_prefix("mono")) {
+        r
+    } else {
+        return n;
+    };
+    // 1 つの基: `(2-hydroxyethyl)` か `2-propen-1-yl` などの 1 語
+    let inner = if group.starts_with(['(', '[']) && group.ends_with([')', ']']) { &group[1..group.len() - 1] } else { group };
+    if inner.is_empty() || !(inner.ends_with("yl") || inner.ends_with("yl)") || inner.ends_with("yl]")) || inner.starts_with(',') {
+        return n;
+    }
+    let s0 = w.len() - group.len() + (group.len() - inner.len()) / 2;
+    assemble(&n, &[Piece::Src(s0..s0 + inner.len()), Piece::Lit(" hydrogen", sp), Piece::Src(sp..t.len())])
 }

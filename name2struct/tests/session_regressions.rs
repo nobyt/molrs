@@ -2706,3 +2706,11 @@ fn cas_heading_missing_hyphen_with_brackets() {
     same("Spiro[4.5]dec-6-en-1-ol, 2,6,10,10-tetramethyl", "CC1CCC2(C1O)C(C)=CCCC2(C)C");
     same("1-Propanethiol, 2-methyl-1-(methylthio)", "CSC(S)C(C)C");
 }
+
+#[test]
+fn cas_stereo_after_heading_and_diacid_esters() {
+    same("2-Butenedioic acid (2Z)-, bis(1-methylethyl) ester", "CC(C)OC(=O)/C=C\\C(=O)OC(C)C");
+    same("Butanedioic acid, 1,4-dipropyl ester", "CCCOC(=O)CCC(=O)OCCC");
+    same("2-Butenedioic acid (2Z)-, 1-(2-hydroxyethyl) ester", "OCCOC(=O)/C=C\\C(=O)O");
+    same("Ethanedioic acid, 1,2-bis[(4-methylphenyl)methyl] ester", "Cc1ccc(COC(=O)C(=O)OCc2ccc(C)cc2)cc1");
+}

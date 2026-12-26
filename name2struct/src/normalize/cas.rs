@@ -2073,3 +2073,24 @@ pub(super) fn cas_locant_diester(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// `2-Butenedioic acid (2Z)-, bis(1-methylethyl) ester`: 見出しの直後の立体記述子を最後へ
+/// (`2-Butenedioic acid, bis(1-methylethyl) ester, (2Z)-`)
+pub(super) fn cas_heading_stereo_first(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(")-, ") else { return n };
+    let Some(o) = t[..k].rfind(" (") else { return n };
+    let desc = &t[o + 2..k];
+    if desc.is_empty() || t[..o].contains([',', '(']) && !t[..o].contains(' ') {
+        return n;
+    }
+    let ok = desc.split(',').all(|d| {
+        let core = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
+        matches!(core, "E" | "Z" | "R" | "S" | "R*" | "S*") || ["alpha", "beta"].iter().any(|g| core.ends_with(g))
+    });
+    if !ok {
+        return n;
+    }
+    let pieces = [Piece::Src(0..o), Piece::Src(k + 2..t.len()), Piece::Lit(", (", t.len()), Piece::Src(o + 2..k + 2)];
+    assemble(&n, &pieces)
+}
