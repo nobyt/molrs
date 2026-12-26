@@ -2469,3 +2469,15 @@ fn fusion_locant_parens_after_substituent_and_unlocanted_chain_diesters() {
     same("5-Methyl(1,2,4)triazolo(1,5-a)pyrimidin-7-amine", "Cc1cc(N)n2ncnc2n1");
     same("2-Butoxyethyl 2-ethylhexyl hexanedioate", "CCCCOCCOC(=O)CCCCC(=O)OCC(CC)CCCC");
 }
+
+#[test]
+fn lowercased_n_locants_in_amides_thiophosphinyl_and_carbamothioates() {
+    same("4-Chloro-n-propylbenzenesulfonamide", "CCCNS(=O)(=O)C1=CC=C(C=C1)Cl");
+    same("n-Butyl-2-chloro-n-phenylacetamide", "CCCCN(C1=CC=CC=C1)C(=O)CCl");
+    same("N-Methyl-n-propylcyclopropanamine", "CCCN(C)C1CC1");
+    same("2-Oxo-2-(2-phenylhydrazinyl)-n-propylacetamide", "CCCNC(=O)C(=O)NNc1ccccc1");
+    same("n-propylamine", "CCCN");
+    same("Di(2-acetoxy-n-propyl)amine", "CC(=O)OC(C)CNCC(C)OC(C)=O");
+    same("N-(Dimethylthiophosphinyl)methylamine", "CNP(C)(C)=S");
+    same("S-ethyl (2-chloroethyl)methylcarbamothioate", "CCSC(=O)N(C)CCCl");
+}
