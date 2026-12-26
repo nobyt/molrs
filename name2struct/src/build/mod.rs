@@ -623,7 +623,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     // S-ethyl, O-methyl: エステルの結合先の原子
     let mut sites_wanted: Vec<Option<String>> = Vec::new();
     let mut rest: Vec<(&WordAst, Frag)> = Vec::new();
-    let mut acid_h: Vec<()> = Vec::new();
+    let mut acid_h: Vec<Option<&'static str>> = Vec::new();
     for w in &words {
         match w {
             WordAst::Subst(s) if s.is_substituent() => {
@@ -656,7 +656,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             WordAst::Subst(s) => {
                 // `hydrogen` は空の断片で表し、陰イオンの部位を中和する (エステルの後に割り当てる)
                 for _ in 0..s.acid_h {
-                    acid_h.push(());
+                    acid_h.push(s.acid_site);
                 }
                 let mut f = build_subst(s, ctx)?;
                 // `chlorozinc(1+)`: 書いた電荷は母体の金属の原子に
@@ -685,8 +685,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if yls.len() == 1 && yls[0].0.atoms.len() == 1 && yls[0].0.atoms[0].elem == "N" && rest.iter().all(|(_, t)| t.atoms.iter().map(|a| a.charge as i32).sum::<i32>() == 0 && t.atoms.iter().any(|a| a.charge > 0)) && !rest.is_empty() {
         return Err(BuildError::Semantic("ester of a zwitterion".into()));
     }
-    for _ in &acid_h {
-        sites_wanted.push(None);
+    for site in &acid_h {
+        sites_wanted.push(site.map(str::to_string));
         yls.push((Frag::default(), span_all.clone()));
     }
     // 乗法のエステル `ethane-1,2-diyl bis(4-chlorobenzoate)`, `1,4-phenylenebis(methylene) diacetate`:
@@ -1188,7 +1188,7 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             // `S,S-diethyl-N-phenyl-lambda4-sulfanimine`: λ 標記の単核の母体の原子
             let mut it = f.atoms.iter().enumerate().filter(|(_, a)| a.scope == 0 && (a.label.is_empty() || a.label == "-") && a.lambda.is_some() && a.elem == t);
             let (i, _) = it.next()?;
-            (matches!(t, "S" | "Se" | "Te") && it.next().is_none() && f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))).then_some(i)
+            (matches!(t, "S" | "Se" | "Te" | "P") && it.next().is_none() && f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))).then_some(i)
         })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
 }
@@ -2132,7 +2132,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         // `(3-oxopropyl)phenylphosphinic acid`, `methylphenylphosphinate` (CAS `Phosphinic acid, (2-methylpropyl)phenyl-`):
         // 置換基を 2 つ受ける P の酸では、最後のロカントのない phenyl/鎖の基に前の基を入れ子にしない
-        let p_acid = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.starts_with("phosphinic") || d.name.starts_with("phosphinate") || d.name.starts_with("arsinic"));
+        let p_acid = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.starts_with("phosphinic") || d.name.starts_with("phosphinate") || d.name.starts_with("phosphinothio") || d.name.starts_with("phosphinodithio") || d.name.starts_with("arsin") || d.name.starts_with("stibin"));
         if p_acid && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && (aryl_group(&ps[c]) || plain_chain(&ps[c])) {
             continue;
         }

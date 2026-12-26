@@ -165,6 +165,8 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("sulfone", ClassWord::Sulfone),
     ("anhydride", ClassWord::Anhydride),
     ("peroxyanhydride", ClassWord::PeroxyAnhydride),
+    ("thioanhydride", ClassWord::ThioAnhydride),
+    ("dithioperoxyanhydride", ClassWord::DithioperoxyAnhydride),
     ("oxime", ClassWord::Oxime),
     ("hydrazone", ClassWord::Hydrazone),
     ("semicarbazone", ClassWord::Semicarbazone),
@@ -240,7 +242,7 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
                     merged.last_mut().unwrap().1 = e;
-                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen") && i + 1 < words.len() {
+                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "s-hydrogen" | "o-hydrogen") && i + 1 < words.len() {
                     merged.push((s, words[i + 1].1));
                     i += 1;
                 } else {
@@ -472,11 +474,12 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h) in [("hydrogen ", 1u8), ("dihydrogen ", 2)] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {
                             s.acid_h = h;
+                            s.acid_site = site;
                             s.span = st..en;
                             subs.push(s);
                         }
@@ -549,6 +552,7 @@ impl<'a> Parser<'a> {
                     stereo_qualifier: q,
                     word_mult: 1,
                     acid_h: 0,
+                    acid_site: None,
                     charge: None,
                     prefixes,
                     front_locants: front,
@@ -1127,6 +1131,7 @@ impl<'a> Parser<'a> {
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
                                 acid_h: 0,
+                                acid_site: None,
                                 charge: None,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
@@ -1219,6 +1224,7 @@ impl<'a> Parser<'a> {
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
                 acid_h: 0,
+                acid_site: None,
                 charge: None,
                 prefixes: vec![],
                 front_locants: None,
@@ -1526,6 +1532,7 @@ impl<'a> Parser<'a> {
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
                             acid_h: 0,
+                            acid_site: None,
                             charge: None,
                             prefixes: vec![],
                             front_locants: None,
@@ -1939,6 +1946,7 @@ impl<'a> Parser<'a> {
                         stereo_qualifier: StereoQualifier::None,
                         word_mult: 1,
                         acid_h: 0,
+                        acid_site: None,
                         charge: None,
                         prefixes: vec![],
                         front_locants: None,
@@ -1977,6 +1985,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            acid_site: None,
             charge: None,
             prefixes: vec![],
             front_locants: front,
@@ -2089,6 +2098,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            acid_site: None,
             charge: None,
             prefixes: vec![],
             front_locants: None,

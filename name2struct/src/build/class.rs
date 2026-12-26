@@ -219,7 +219,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "acid anhydride");
             Ok(f)
         }
-        ClassWord::PeroxyAnhydride => {
+        ClassWord::PeroxyAnhydride | ClassWord::DithioperoxyAnhydride | ClassWord::ThioAnhydride => {
             let mut acyls = Vec::new();
             for w in head {
                 let WordAst::Subst(s) = w else {
@@ -237,9 +237,13 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             if cmult != 1 || acyls.len() != 2 || acyls.iter().any(|a| a.attach.len() != 1) {
                 return Err(BuildError::Semantic("peroxyanhydride needs one or two acids".into()));
             }
-            let mut f = template("OO")?;
+            let mut f = template(match word {
+                ClassWord::PeroxyAnhydride => "OO",
+                ClassWord::ThioAnhydride => "S",
+                _ => "SS",
+            })?;
             for (i, a) in acyls.iter().enumerate() {
-                f.attach_sub(i, a)?;
+                f.attach_sub(if word == ClassWord::ThioAnhydride { 0 } else { i }, a)?;
             }
             ctx.feature(FeatureKind::FunctionalClass("peroxyanhydride".into()), span_all, DialectSet::ALL, "acid peroxyanhydride");
             Ok(f)
@@ -707,7 +711,7 @@ pub(super) fn acid_to_acyl_one(f: &mut Frag, el: &str) -> Option<Frag> {
             continue;
         }
         let has_oxo = f.neighbors(c).iter().any(|&o| {
-            f.atoms[o].elem == "O" && f.bond_index(o, c).is_some_and(|k| f.bonds[k].order == 2)
+            (f.atoms[o].elem == "O" || el == "C" && f.atoms[o].elem == "S") && f.bond_index(o, c).is_some_and(|k| f.bonds[k].order == 2)
         });
         if !has_oxo {
             continue;

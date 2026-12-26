@@ -97,6 +97,9 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N,N"), ..s(&["carboximidamide"], AddGroup, &[("C(N)=N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbohydrazide"], AddGroup, &[("C(=O)NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbothiohydrazide"], AddGroup, &[("C(=S)NN", 1)]) },
+    // `piperidine-1-carbothioic dithioperoxyanhydride`, `ethanethioic thioanhydride` (P-65.7.3)
+    s(&["carbothioic"], AddGroup, &[("C(=S)O", 1)]),
+    s(&["thioic"], Terminal, &[("S", 2), ("O", 1)]),
     SuffixDef { label: Some("S"), ..s(&["carbothioic s-acid", "carbothioic acid"], AddGroup, &[("C(=O)S", 1)]) },
     SuffixDef { label: Some("O"), ..s(&["carbothioic o-acid"], AddGroup, &[("C(=S)O", 1)]) },
     SuffixDef { label: Some("S"), ..s(&["carbodithioic acid"], AddGroup, &[("C(=S)S", 1)]) },
@@ -150,8 +153,15 @@ pub static SUFFIXES: &[SuffixDef] = &[
     // `S-methyl methanesulfonothioate` (P-65.6.3.2.1)
     SuffixDef { label: Some("S"), ..s(&["sulfonothioate", "thiosulfonate"], AddGroup, &[("S(=O)(=O)[S-]", 1)]) },
     SuffixDef { label: Some("S"), ..s(&["sulfinothioate", "thiosulfinate"], AddGroup, &[("S(=O)[S-]", 1)]) },
+    SuffixDef { label: Some("O"), ..s(&["sulfonothioic o-acid"], AddGroup, &[("S(=O)(=S)O", 1)]) },
+    // `N-tert-butyl-4-methylbenzene-1-sulfonimidic acid`, `N'-methylbenzenesulfonimidamide` (P-65.3.1.4, P-66.4.1.1)
+    SuffixDef { label: Some("N"), ..s(&["sulfonimidic acid"], AddGroup, &[("S(=O)(O)=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["sulfonimidate"], AddGroup, &[("S(=O)([O-])=N", 1)]) },
+    SuffixDef { label: Some("N,N"), ..s(&["sulfonimidamide"], AddGroup, &[("S(=O)(N)=N", 1)]) },
     SuffixDef { label: Some("S"), ..s(&["sulfonothioic s-acid", "sulfonothioic acid"], AddGroup, &[("S(=O)(=O)S", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["sulfonamide"], AddGroup, &[("S(=O)(=O)N", 1)]) },
+    // `4-(N-methylmethanesulfonimidoyl)benzoic acid`
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["sulfonimidoyl"], AddGroup, &[("S(=O)=N", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["sulfonyl"], AddGroup, &[("S(=O)=O", 1)]) },
     s(&["sulfinic acid"], AddGroup, &[("S(=O)O", 1)]),
     // ---- 置換基の結合点 ----

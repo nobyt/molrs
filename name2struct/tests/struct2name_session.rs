@@ -124,3 +124,39 @@ fn peroxy_acids() {
     same("OO-tert-butyl O-ethyl carbonoperoxoate", "CC(C)(C)OOC(=O)OCC");
     same("OO,O-dimethyl carbonoperoxoate", "COOC(=O)OC");
 }
+
+/// P, As, Sb の酸の塩・チオ酸・アミド、硫黄の酸、チオ無水物。
+#[test]
+fn heteroatom_acids() {
+    same("disodium methylarsonate", "[Na+].[Na+].C[As](=O)([O-])[O-]");
+    same("methylphenylarsinic acid", "C[As](=O)(O)c1ccccc1");
+    same("dimethylstibinic acid", "C[Sb](C)(=O)O");
+    same("ethyl N,N-dimethylphosphoramidofluoridate", "CCOP(=O)(F)N(C)C");
+    same("S-methyl N,N'-dipropylphosphorodiamidothioate", "CCCNP(=O)(NCCC)SC");
+    same("O,O-dimethyl S-hydrogen phosphorothioate", "COP(=O)(OC)S");
+    same("O,O-dimethyl O-hydrogen phosphorothioate", "COP(=S)(OC)O");
+    same("O-ethyl S-hydrogen carbonothioate", "CCOC(=O)S");
+    same("diphenylphosphinothioic S-acid", "O=P(S)(c1ccccc1)c1ccccc1");
+    same("sulfurofluoridic acid", "OS(=O)(=O)F");
+    same("dithionous acid", "OS(=O)S(=O)O");
+    same("acetic thioanhydride", "CC(=O)SC(C)=O");
+    same("bis(dimethylcarbamothioic) dithioperoxyanhydride", "CN(C)C(=S)SSC(=S)N(C)C");
+    same("piperidine-1-carbothioic dithioperoxyanhydride", "C1CCCCN1C(=S)SSC(=S)N1CCCCC1");
+    same("ethanethioic propanoic anhydride", "CC(=S)OC(=O)CC");
+    same("N,P,P,P-tetraphenyl-lambda5-phosphanimine", "c1ccccc1N=P(c1ccccc1)(c1ccccc1)c1ccccc1");
+}
+
+/// `sulfonimidamide` の N の位置、小文字の P のロカント、落ちていた名前。
+#[test]
+fn sulfonimidic_acids_and_p_amides() {
+    same("methyl N-methylbenzenesulfonimidate", "c1ccccc1S(=NC)(=O)OC");
+    same("N-tert-butyl-4-methylbenzene-1-sulfonimidic acid", "Cc1ccc(cc1)S(=NC(C)(C)C)(=O)O");
+    same("4-(N-methylmethanesulfonimidoyl)benzoic acid", "OC(=O)c1ccc(cc1)S(C)(=NC)=O");
+    same("n,n'-diethyl-p-phenylphosphonic diamide", "CCNP(=O)(NCC)c1ccccc1");
+    same("p-tolylphosphonic diamide", "NP(N)(=O)c1ccc(C)cc1");
+    same("tert-butylphenylphosphinothioic S-acid", "O=P(S)(C(C)(C)C)c1ccccc1");
+    same("sodium O-ethyl sulfurothioate", "[Na+].CCOS(=O)(=O)[S-]");
+    same("ethylmethylthiocarbamic thioanhydride", "CCN(C)C(=S)SC(=S)N(C)CC");
+    // 入れ子の範囲の順が前後する名前で落ちない
+    let _ = name2struct::parse("Vasopressin, 2-(O-methyl-L-tyrosine)-8-L-lysine");
+}

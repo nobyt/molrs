@@ -169,6 +169,11 @@ impl Mol {
             && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (self.el(b) != "C" && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
     }
 
+    /// S(VI) に二重結合で付いた窒素で、置換基が炭素か OH だけのもの (`sulfonimidoyl` の N)。
+    pub fn imide_n(&self, s: usize, n: usize) -> bool {
+        self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && !self.ez.contains_key(&crate::mol::key(s, n)) && self.others(n, s).iter().all(|&(b, o)| o == 1 && (self.is_c(b) || self.el(b) == "O"))
+    }
+
     /// S, P のイリデンが付いた窒素 (`dimethyl(oxo)-lambda6-sulfanylidene`)。
     pub fn ylidene_n(&self, n: usize) -> bool {
         self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && self.adj[n].len() == 2 && {
@@ -383,6 +388,26 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                     }
                     return;
                 }
+                // `acetic thioanhydride`, `acetic dithioperoxyanhydride` (P-65.7.3, P-65.7.4)
+                if m.el(yy) == "S" && xe == "O" && !m.in_ring(yy) {
+                    let plain = |r2: usize, s: usize| m.acyl(r2).is_some_and(|k| m.el(k.x) == "O" && k.y[..] == [s] && k.z.len() == 1 && m.is_c(k.z[0]));
+                    let mut core = core.clone();
+                    if plain(rr, yy) {
+                        let mut g = group(s(ANHYDRIDE + 1, "oic", "carboxylic", ""), Some(c), z.clone(), core);
+                        g.esters.push((yy, rr, "S"));
+                        out.push(g);
+                        return;
+                    }
+                    if let (true, &[(r2, 1)]) = (m.el(rr) == "S" && !m.in_ring(rr), &m.others(rr, yy)[..]) {
+                        if plain(r2, rr) {
+                            core.push(rr);
+                            let mut g = group(s(PEROXYANHYDRIDE, "oic", "carboxylic", ""), Some(c), z.clone(), core);
+                            g.esters.push((yy, r2, "SS"));
+                            out.push(g);
+                            return;
+                        }
+                    }
+                }
                 if m.acyl(rr).is_some_and(|k| matches!(m.el(k.x), "O") && (k.y.len() == 1 && k.z.len() <= 1 && (k.z.is_empty() || m.is_c(k.z[0]) || m.is_ring_n(k.z[0])))) && t == "o" {
                     out.push(mk(s(ANHYDRIDE, "oic", "carboxylic", "")));
                     out.last_mut().unwrap().esters.push((yy, rr, ""));
@@ -569,14 +594,56 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         return;
     }
     let (mut ox, mut y, mut z) = (vec![], vec![], vec![]);
+    let (mut thio, mut imid) = (vec![], vec![]);
     for &(b, o) in &m.adj[a] {
         match (o, m.el(b)) {
             (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => ox.push(b),
+            (2, "S") if m.el(a) == "S" && m.adj[b].len() == 1 && m.atoms[b].q == 0 => thio.push(b),
+            (2, "N") if m.el(a) == "S" && m.imide_n(a, b) => imid.push(b),
             (1, "C") => z.push(b),
             (1, "N") if m.in_ring(b) && m.atoms[b].q == 0 => z.push(b),
             (1, _) => y.push(b),
             _ => return,
         }
+    }
+    if !thio.is_empty() || !imid.is_empty() {
+        let (&[o], &[y], &[r]) = (&ox[..], &y[..], &z[..]) else { return };
+        if thio.len() + imid.len() != 1 || m.is_acyl_c(r) || m.atoms[a].rs.is_some() || m.in_ring(y) {
+            return;
+        }
+        let x = *thio.first().or(imid.first()).unwrap();
+        let far = m.others(y, a);
+        let core = vec![a, y, o, x];
+        let (q, h) = (m.atoms[y].q, m.atoms[y].h);
+        let mut g = match (m.el(y), &far[..]) {
+            // `propane-1-sulfonothioic O-acid`, `O-ethyl methanesulfonothioate` (P-65.3.1.3)
+            ("O", []) if !thio.is_empty() && h == 1 => group(s(ACID + 9, "", "sulfonothioic O-acid", ""), None, z, core),
+            ("O", &[(r2, 1)]) if !thio.is_empty() && q == 0 && m.is_c(r2) => {
+                let mut g = group(s(ESTER + 8, "", "sulfonothioate", ""), None, z, core);
+                g.esters.push((y, r2, "O"));
+                g
+            }
+            // `N-tert-butyl-4-methylbenzene-1-sulfonimidic acid` (P-65.3.1.4)
+            ("O", []) if thio.is_empty() && h == 1 => group(s(ACID + 9, "", "sulfonimidic acid", ""), None, z, core),
+            ("O", &[(r2, 1)]) if thio.is_empty() && q == 0 && m.is_c(r2) => {
+                let mut g = group(s(ESTER + 8, "", "sulfonimidate", ""), None, z, core);
+                g.esters.push((y, r2, ""));
+                g
+            }
+            // `benzenesulfonimidamide` (P-66.4.1.1)
+            ("N", _) if thio.is_empty() && m.plain_n(y) && m.hydrazine_partner(y).is_none() => {
+                let mut g = group(s(AMIDE + 6, "", "sulfonimidamide", ""), None, z, core);
+                g.tags = vec![(y, "N"), (x, "N'")];
+                g
+            }
+            _ => return,
+        };
+        if g.tags.is_empty() && !imid.is_empty() {
+            g.tags = vec![(x, "N")];
+        }
+        g.ez = None;
+        out.push(g);
+        return;
     }
     // `methanesulfonyl cyanide` (P-65.5.2.1)
     let acyl = match (m.el(a), ox.len()) {
