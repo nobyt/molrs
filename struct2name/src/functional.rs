@@ -133,7 +133,10 @@ impl Namer<'_> {
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
         let r = match m.el(c) {
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
-            "C" => self.carbonic(c),
+            "C" => match self.peroxy_acid(c)? {
+                None => self.carbonic(c),
+                x => Ok(x),
+            },
             "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && m.el(x.0) == "N") => self.sulfanone(c),
             "S" => match self.polyacid(c)? {
                 None => self.sulfuric(c),
@@ -755,8 +758,17 @@ impl Namer<'_> {
     pub(crate) fn acid_centres(&self, c: usize) -> Vec<usize> {
         let m = self.m;
         let mut path = vec![c];
+        if m.is_c(c) {
+            if matches!(self.peroxy_acid(c), Ok(Some(_))) {
+                path.extend(self.peroxy_far(c));
+            }
+            return path;
+        }
         if !matches!(self.polyacid(c), Ok(Some(_))) {
             return path;
+        }
+        if let Some(d) = self.peroxy_far(c) {
+            return vec![c, d];
         }
         let mut k = 0;
         while k < path.len() {
@@ -772,12 +784,114 @@ impl Namer<'_> {
         path
     }
 
+    /// `c` から -O-O- でつながった同じ元素の中心。
+    pub(crate) fn peroxy_far(&self, c: usize) -> Option<usize> {
+        let m = self.m;
+        let next = |a: usize, from: usize| {
+            let o = m.adj[a].iter().filter(|x| x.1 == 1 && x.0 != from).map(|x| x.0).collect::<Vec<_>>();
+            if o.len() == 1 && m.adj[a].len() == 2 && m.el(a) == "O" && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !m.in_ring(a) { Some(o[0]) } else { None }
+        };
+        m.adj[c].iter().filter(|x| x.1 == 1).find_map(|&(a, _)| {
+            let b = next(a, c)?;
+            next(b, a).filter(|&d| d != c && m.el(d) == m.el(c) && (!m.is_c(c) || m.acyl(d).is_some()))
+        })
+    }
+
+    /// `OO-tert-butyl O-ethyl carbonoperoxoate`, `carbonoperoxoic acid` (P-65.2.1.4)
+    fn carbonoperoxoate(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let Some(k) = m.acyl(c) else { return Ok(None) };
+        let plain = |a: usize| m.atoms[a].iso.is_none() && m.atoms[a].q == 0 && !m.in_ring(a);
+        if m.el(k.x) != "O" || !k.z.is_empty() || k.y.len() != 2 || !k.y.iter().chain([&c, &k.x]).all(|&a| plain(a) && (a == c || m.el(a) == "O")) {
+            return Ok(None);
+        }
+        let end = |a: usize, from: usize| m.others(a, from);
+        let is_oo = |y: usize| matches!(end(y, c)[..], [(q, 1)] if m.el(q) == "O" && plain(q));
+        let (Some(oo), Some(o)) = (k.y.iter().copied().find(|&y| is_oo(y)), k.y.iter().copied().find(|&y| !is_oo(y))) else { return Ok(None) };
+        let q = end(oo, c)[0].0;
+        let alkyl = |v: &[(usize, u8)]| matches!(v, [(r, 1)] if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+        match (&end(q, oo)[..], &end(o, c)[..]) {
+            ([], []) if m.atoms[q].h == 1 && m.atoms[o].h == 1 => Ok(Some((rank::ACID + rank::SULFURIC, "carbonoperoxoic acid".into()))),
+            (a, b) if alkyl(a) && alkyl(b) => Ok(Some((rank::ESTER + 3, format!("{} carbonoperoxoate", self.words(&[(q, a[0].0, "OO"), (o, b[0].0, "O")], 0)?)))),
+            _ => Ok(None),
+        }
+    }
+
+    /// `2-peroxydisulfuric acid`, `diethyl 2-peroxydicarbonate` (P-65.2.3.1.2, P-67.2.1)、`sulfuroperoxoic acid`。
+    fn peroxy_acid(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        if self.opt.full {
+            return Ok(None);
+        }
+        let el = m.el(c);
+        let (oxo, len) = match el {
+            "S" => (2, 4),
+            "P" => (1, 4),
+            "C" => (1, 3),
+            _ => return Ok(None),
+        };
+        let far = self.peroxy_far(c);
+        if el == "C" && far.is_none() {
+            return self.carbonoperoxoate(c);
+        }
+        let mut arms = vec![];
+        let mut ooh = 0;
+        for p in std::iter::once(c).chain(far) {
+            let at = &m.atoms[p];
+            let n = m.adj[p].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.adj[x.0].len() == 1 && m.atoms[x.0].q == 0 && m.atoms[x.0].iso.is_none()).count();
+            if at.iso.is_some() || at.q != 0 || at.h != 0 || at.rs.is_some() || m.in_ring(p) || n != oxo || m.adj[p].len() != len {
+                return Ok(None);
+            }
+            for &(o, _) in m.adj[p].iter().filter(|x| x.1 == 1) {
+                if m.in_ring(o) || m.atoms[o].iso.is_some() {
+                    return Ok(None);
+                }
+                match self.arm(p, o) {
+                    Arm::Other(_) if m.el(o) == "O" && m.atoms[o].q == 0 && matches!(m.others(o, p)[..], [(q, 1)] if m.el(q) == "O") => {
+                        let q = m.others(o, p)[0].0;
+                        if far.is_none() {
+                            if m.adj[q].len() > 1 || m.atoms[q].q != 0 || m.atoms[q].iso.is_some() {
+                                return Ok(None);
+                            }
+                            ooh += 1;
+                        } else if far != self.peroxy_far(c) || !m.others(q, o).iter().any(|x| x.0 == c || Some(x.0) == far) {
+                            return Ok(None);
+                        }
+                    }
+                    a @ (Arm::Oh | Arm::Om) => arms.push(a),
+                    a @ Arm::Or(_, r) if m.is_c_or_link(r) && m.acyl(r).is_none() => arms.push(a),
+                    _ => return Ok(None),
+                }
+            }
+        }
+        if far.is_none() {
+            // 酸とその陰イオンだけ (`potassium sulfuroperoxoate`)
+            return if el == "S" && ooh == 1 && matches!(arms[..], [Arm::Oh | Arm::Om]) { self.oxo_acid(&arms, "sulfuroperoxoic acid", "sulfuroperoxoate", rank::SULFURIC) } else { Ok(None) };
+        }
+        // エステルはすべての位置がエステルのとき。混ざると位置が決まらない
+        let rs = arms.iter().filter(|a| matches!(a, Arm::Or(..))).count();
+        if rs != 0 && (rs != arms.len() || el == "P") || el == "C" && rs == 0 {
+            return Ok(None);
+        }
+        match el {
+            "S" => self.oxo_acid(&arms, "2-peroxydisulfuric acid", "2-peroxydisulfate", rank::DISULFURIC),
+            "P" => self.oxo_acid(&arms, "2-peroxydiphosphoric acid", "2-peroxydiphosphate", rank::DIPHOSPHORIC),
+            _ => {
+                let w = self.words(&arms.iter().filter_map(|a| if let Arm::Or(o, r) = a { Some((*o, *r, "")) } else { None }).collect::<Vec<_>>(), 0)?;
+                Ok(Some((rank::ESTER + 3, format!("{w} 2-peroxydicarbonate"))))
+            }
+        }
+    }
+
     /// 二リン酸・三リン酸・二硫酸 (P-67.2.1) とそのエステル: `2-hydroxyethyl trihydrogen diphosphate`。
     /// 端の中心の 1 か所だけのエステルか、すべて同じ基のエステルのとき (ほかは位置が決まらない)。
     fn polyacid(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         if self.opt.full {
             return Ok(None);
+        }
+        if let Some(x) = self.peroxy_acid(c)? {
+            return Ok(Some(x));
         }
         let el = m.el(c);
         let bare = |a: usize| m.atoms[a].iso.is_none() && !m.in_ring(a);

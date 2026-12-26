@@ -1284,3 +1284,39 @@ fn selenocarbonates_and_sulfimides() {
         ("N#[N+][O-]", "dinitrogen oxide"),
     ]);
 }
+
+/// 縮合位置の飽和した N+ は hydro に数えない (中性の N に H や置換基が付いたもの)。
+#[test]
+fn bridgehead_ammonium() {
+    check(&[
+        ("C1CC2CCC[NH+]2C1", "hexahydro-1H-pyrrolizin-4-ium"),
+        ("C1CC2CCC[N+]2(C)C1", "4-methylhexahydro-1H-pyrrolizin-4-ium"),
+        ("CC1CCC2CCCC[NH+]12", "3-methyloctahydroindolizin-4-ium"),
+        ("C1CC[NH+]2CCCCC2C1", "octahydro-2H-quinolizin-5-ium"),
+    ]);
+}
+
+/// 読み直せるようになって使える名前。
+#[test]
+fn names_kept_by_the_reader() {
+    check(&[
+        ("O=C(OCCOC(=O)c1ccc([N+](=O)[O-])cc1)c1ccc([N+](=O)[O-])cc1", "ethane-1,2-diyl bis(4-nitrobenzoate)"),
+        ("OC(=O)CN(C)C(=O)c1cccc(Cl)n1", "(6-chloro-N-methylpyridine-2-carboxamido)acetic acid"),
+        ("OC(=O)CN(CCOCCN(CC(O)=O)CC(O)=O)CC(O)=O", "2,2',2'',2'''-[oxybis(ethane-2,1-diylnitrilo)]tetraacetic acid"),
+    ]);
+}
+
+/// ペルオキシ酸 (P-65.2.3.1.2, P-65.7.4, P-67.2.1)。
+#[test]
+fn peroxy_acids() {
+    check(&[
+        ("[K+].[K+].[O-]S(=O)(=O)OOS(=O)(=O)[O-]", "dipotassium 2-peroxydisulfate"),
+        ("OS(=O)(=O)OOS(=O)(=O)O", "2-peroxydisulfuric acid"),
+        ("CC(C)OC(=O)OOC(=O)OC(C)C", "di(propan-2-yl) 2-peroxydicarbonate"),
+        ("[K+].OOS(=O)(=O)[O-]", "potassium sulfuroperoxoate"),
+        ("CC(=O)OOC(C)=O", "acetic peroxyanhydride"),
+        ("O=C(OOC(=O)c1ccc(Cl)cc1)c1ccc(Cl)cc1", "bis(4-chlorobenzoic) peroxyanhydride"),
+        ("CC(C)(C)OOC(=O)OCC", "OO-tert-butyl O-ethyl carbonoperoxoate"),
+        ("CC(C)(C)OOC(C)=O", "tert-butyl ethaneperoxoate"),
+    ]);
+}

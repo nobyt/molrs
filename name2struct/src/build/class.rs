@@ -219,6 +219,31 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "acid anhydride");
             Ok(f)
         }
+        ClassWord::PeroxyAnhydride => {
+            let mut acyls = Vec::new();
+            for w in head {
+                let WordAst::Subst(s) = w else {
+                    return Err(BuildError::Semantic("anhydride of non-acid".into()));
+                };
+                let a = acid_to_acyl(build_subst(s, ctx)?)?;
+                // `bis(4-chlorobenzoic) peroxyanhydride`
+                for _ in 0..s.word_mult {
+                    acyls.push(a.clone());
+                }
+            }
+            if acyls.len() == 1 {
+                acyls.push(acyls[0].clone());
+            }
+            if cmult != 1 || acyls.len() != 2 || acyls.iter().any(|a| a.attach.len() != 1) {
+                return Err(BuildError::Semantic("peroxyanhydride needs one or two acids".into()));
+            }
+            let mut f = template("OO")?;
+            for (i, a) in acyls.iter().enumerate() {
+                f.attach_sub(i, a)?;
+            }
+            ctx.feature(FeatureKind::FunctionalClass("peroxyanhydride".into()), span_all, DialectSet::ALL, "acid peroxyanhydride");
+            Ok(f)
+        }
         ClassWord::Hydrate if head.is_empty() => template("O"),
         ClassWord::Hydrate | ClassWord::Oxide => Err(BuildError::Unsupported(format!("{word:?}"))),
         _ => {
@@ -384,8 +409,20 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
                 }
             }
             let have: u8 = yls.iter().map(|y| y.attach.iter().map(|a| a.1).sum::<u8>()).sum();
-            if yls.len() != need && have as usize != need {
+            if yls.len() != need && have as usize != need && !(need == 1 && have as u32 == cmult) {
                 return Err(BuildError::Semantic("wrong number of substituents for class name".into()));
+            }
+            // `pentanedioyl diisocyanate`, `hexane-1,6-diyl diisocyanate`: 多価の基の遊離原子価ごとに 1 つ
+            if cmult > 1 && need == 1 && yls.len() == 1 && have == cmult as u8 && yls[0].attach.iter().all(|a| a.1 == 1) {
+                let mut f = yls[0].clone();
+                let at: Vec<usize> = f.attach.drain(..).map(|a| a.0).collect();
+                let mut unit = template(center)?;
+                unit.attach = vec![(0, 1)];
+                for a in at {
+                    f.attach_sub(a, &unit)?;
+                }
+                ctx.feature(FeatureKind::FunctionalClass(format!("{word:?}").to_lowercase()), span_all, crate::dialect::sets::TRADITIONAL, "functional class nomenclature");
+                return Ok(f);
             }
             // disulfide, trisulfide: S の鎖
             let chain;

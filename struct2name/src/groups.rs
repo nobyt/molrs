@@ -43,6 +43,7 @@ pub mod rank {
     pub const CATION: u32 = 70;
     pub const ACID: u32 = 80;
     pub const ANHYDRIDE: u32 = 130;
+    pub const PEROXYANHYDRIDE: u32 = ANHYDRIDE + 2;
     pub const ESTER: u32 = 140;
     pub const HALIDE: u32 = 190;
     pub const AMIDE: u32 = 220;
@@ -368,7 +369,14 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                         out.push(group(s(ACID + 1, "peroxoic acid", "carboperoxoic acid", ""), Some(c), z.clone(), core));
                     } else if far.is_empty() && m.atoms[rr].q == -1 {
                         out.push(group(s(ANION_ACID + 1, "peroxoate", "carboperoxoate", ""), Some(c), z.clone(), core));
-                    } else if far.len() == 1 && m.atoms[rr].q == 0 {
+                    } else if let (&[(r2, 1)], 0) = (&far[..], m.atoms[rr].q) {
+                        // `acetic peroxyanhydride` (P-65.7.4)
+                        if !m.in_ring(rr) && m.acyl(r2).is_some_and(|k| m.el(k.x) == "O" && matches!(k.y[..], [y] if m.el(y) == "O") && k.z.len() <= 1 && k.z.iter().all(|&z| m.is_c(z) || m.is_ring_n(z))) {
+                            let mut g = group(s(PEROXYANHYDRIDE, "oic", "carboxylic", ""), Some(c), z.clone(), core);
+                            g.esters.push((yy, r2, "OO"));
+                            out.push(g);
+                            return;
+                        }
                         let mut g = group(s(ESTER + 1, "peroxoate", "carboperoxoate", ""), Some(c), z.clone(), core);
                         g.esters.push((rr, far[0].0, ""));
                         out.push(g);

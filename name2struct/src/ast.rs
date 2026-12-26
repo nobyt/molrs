@@ -56,6 +56,8 @@ pub enum ClassWord {
     Sulfoxide,
     Sulfone,
     Anhydride,
+    /// `acetic peroxyanhydride` (P-65.7.4)
+    PeroxyAnhydride,
     Oxime,
     Hydrazone,
     Semicarbazone,
