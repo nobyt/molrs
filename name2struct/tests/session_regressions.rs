@@ -2287,3 +2287,11 @@ fn peptide_p_nitroanilides() {
     same("Acetylalanine 4-nitroanilide", "CC(NC(C)=O)C(=O)Nc1ccc([N+](=O)[O-])cc1");
     same("Succinyl-alanyl-alanyl-prolyl-phenylalanine-4-nitroanilide", "CC(NC(=O)CCC(=O)O)C(=O)NC(C)C(=O)N1CCCC1C(=O)NC(Cc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
 }
+
+#[test]
+fn dipeptide_codes_and_single_capped_residues() {
+    same("His-Val", "CC(C)[C@H](NC(=O)[C@@H](N)Cc1cnc[nH]1)C(=O)O");
+    same("Gly-Gly", "NCC(=O)NCC(=O)O");
+    same("H-Thr-OH", "C[C@@H](O)[C@H](N)C(=O)O");
+    same("Boc-Trp", "CC(C)(C)OC(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O");
+}

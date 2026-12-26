@@ -7670,11 +7670,11 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
             }
         }
     }
-    // 記号だけの並び (`Val-Tyr-Val`) は 3 残基以上、または H-/-OH などのある形
-    // `Ac-Ala-NH2` (1 残基) は保護基と末端の両方があるときだけ
-    let explicit = explicit || t.starts_with("H-");
-    let single_ok = res.len() == 1 && !cap.1.is_empty() && !end.0.is_empty();
-    if set || res.is_empty() || res.len() < 2 && !single_ok || !explicit && res.len() < 3 {
+    // 記号だけの並び (`Val-Tyr-Val`, `His-Val`) は 2 残基以上 (どの語も略号のときだけここまで来る)
+    // 1 残基は `Ac-Ala-NH2`, `H-Thr-OH` (保護基と末端の両方)、`Boc-Trp` (H 以外の保護基)
+    let _ = explicit;
+    let single_ok = res.len() == 1 && (!cap.0.is_empty() && !end.0.is_empty() || !cap.1.is_empty());
+    if set || res.is_empty() || res.len() < 2 && !single_ok {
         return n;
     }
     // ヒドラジドの官能種類名では保護基の N が決まらない
