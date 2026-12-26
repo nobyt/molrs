@@ -246,6 +246,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = primed_ester_locants(n);
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
+    n = lowercased_name(n);
     n = case_fixes(n);
     n = class_word_case(n);
     n = stacked_stereo(n);
@@ -2684,6 +2685,67 @@ fn class_word_case(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, hits)
+}
+
+/// 全部小文字にされた名前 (`quinolin-2(1h)-one` のような小文字の指示水素があり、大文字の指示水素がない):
+/// 立体の記号 `(5r,9r,11e)`, `(z)`, `(4as,8ar)` を大文字に、`tetra-o-acetyl`, `5-o-[...]` の O、`beta-d-gluco` の D を大文字に (長さは変えない)
+fn lowercased_name(mut n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b0 = t.as_bytes();
+    let low_h = (1..b0.len()).any(|i| b0[i] == b'h' && b0[i - 1].is_ascii_digit() && b0.get(i + 1).is_some_and(|c| matches!(c, b')' | b',' | b'-')));
+    let up_h = (1..b0.len()).any(|i| b0[i] == b'H' && b0[i - 1].is_ascii_digit() && b0.get(i + 1).is_some_and(|c| matches!(c, b')' | b',' | b'-')));
+    if !low_h || up_h {
+        return n;
+    }
+    let mut b = t.clone().into_bytes();
+    let len = b.len();
+    // 立体の括弧: 中が `L?[a-g]?'*[rsez]` のコンマ区切り、後ろが `-`
+    let mut i = 0;
+    while i < len {
+        if b[i] == b'(' && (i == 0 || matches!(b[i - 1], b'-' | b'[' | b'(' | b' ' | b'{')) {
+            if let Some(off) = b[i + 1..].iter().position(|&c| c == b')') {
+                let j = i + 1 + off;
+                let inner = &t[i + 1..j];
+                let item_ok = |x: &str| {
+                    let xb = x.as_bytes();
+                    let Some((&last, head)) = xb.split_last() else { return false };
+                    let d = head.iter().take_while(|c| c.is_ascii_digit()).count();
+                    let rest = &head[d..];
+                    let rest_ok = rest.iter().all(|&c| c == b'\'') || rest.first().is_some_and(|c| matches!(c.to_ascii_lowercase(), b'a'..=b'g')) && rest[1..].iter().all(|&c| c == b'\'');
+                    matches!(last.to_ascii_lowercase(), b'r' | b's' | b'e' | b'z') && rest_ok && (d > 0 || head.is_empty())
+                };
+                if b.get(j + 1) == Some(&b'-') && !inner.is_empty() && inner.split(',').all(item_ok) {
+                    let mut k = i + 1;
+                    for item in inner.split(',') {
+                        let e = k + item.len();
+                        for c in &mut b[k..e - 1] {
+                            *c = c.to_ascii_lowercase();
+                        }
+                        b[e - 1] = b[e - 1].to_ascii_uppercase();
+                        k = e + 1;
+                    }
+                    i = j;
+                }
+            }
+        }
+        i += 1;
+    }
+    // `-o-acetyl`, `5-o-[`, `tetra-o-` の O、`-d-gluco`, `beta-d-` の D/L
+    for i in 1..len.saturating_sub(2) {
+        if b[i - 1] == b'-' && b[i + 1] == b'-' {
+            let lo_t = t.to_ascii_lowercase();
+            let before = &lo_t[..i - 1];
+            let after = &lo_t[i + 2..];
+            if b[i] == b'o' && (before.ends_with(|c: char| c.is_ascii_digit()) || ["di", "tri", "tetra", "penta"].iter().any(|m| before.ends_with(m))) {
+                b[i] = b'O';
+            }
+            if matches!(b[i], b'd' | b'l') && (before.ends_with("alpha") || before.ends_with("beta") || ["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"].iter().any(|s| after.starts_with(s))) {
+                b[i] = b[i].to_ascii_uppercase();
+            }
+        }
+    }
+    n.text = String::from_utf8(b).unwrap_or_else(|_| n.text.clone());
+    n
 }
 
 fn case_fixes(mut n: Normalized) -> Normalized {

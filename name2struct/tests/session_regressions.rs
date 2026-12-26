@@ -2237,3 +2237,11 @@ fn vendor_fused_ring_brackets_and_triazolinedione() {
     same("2-(3-methyl(1,2,4-triazolo[3,4-b]1,3,4-thiadiazolin-6-yl))benzene", "Cc1nnc2sc(-c3ccccc3)nn12");
     same("4-Methyl-1,2,4-triazoline-3,5-dione", "CN1C(=O)N=NC1=O");
 }
+
+#[test]
+fn lowercased_names_allylidene_and_symmetric_double_bond_ends() {
+    same("(3s,7Ar)-3-benzyl-tetrahydro-7a-methylpyrrolo[2,1-b]oxazol-5(6h)-one", "C[C@@]12CCC(=O)N1[C@H](CO2)CC3=CC=CC=C3");
+    same("4-Amino-1-{5-o-[hydroxy(phosphonooxy)phosphoryl]pentofuranosyl}pyrimidin-2(1h)-one", "C1=CN(C(=O)N=C1N)C2C(C(C(O2)COP(=O)(O)OP(=O)(O)O)O)O");
+    same("4-allylidenecyclohexanone", "C=CC=C1CCC(=O)CC1");
+    same("(E)-5-(3-(4-methoxyphenyl)allylidene)pyrimidine-2,4,6(1H,3H,5H)-trione", "COc1ccc(/C=C/C=C2C(=O)NC(=O)NC2=O)cc1");
+}

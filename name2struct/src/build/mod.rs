@@ -6170,6 +6170,34 @@ fn skel_num(f: &Frag, x: usize) -> Option<u32> {
     (x < frag::SLOT_VACANT && f.atoms[x].scope == 0).then(|| f.atoms[x].label.parse().ok()).flatten()
 }
 
+/// 二重結合 x=other の x の側の 2 つの隣が、分子グラフの不変量 (元素・電荷・結合の次数で精錬) で同じか
+fn symmetric_end(f: &Frag, x: usize, other: usize) -> bool {
+    let ns: Vec<usize> = f.neighbors(x).into_iter().filter(|&n| n != other).collect();
+    if ns.len() != 2 || f.attach.iter().any(|t| t.0 == x) {
+        return false;
+    }
+    let n = f.atoms.len();
+    let mut inv: Vec<u64> = (0..n)
+        .map(|i| {
+            let a = &f.atoms[i];
+            let mut h: u64 = a.elem.bytes().fold(1469598103934665603u64, |h, c| (h ^ c as u64).wrapping_mul(1099511628211));
+            h = h.wrapping_mul(31).wrapping_add((a.charge as i64 + 8) as u64);
+            h = h.wrapping_mul(31).wrapping_add(a.isotope.unwrap_or(0) as u64);
+            h.wrapping_mul(31).wrapping_add(f.attach.iter().filter(|t| t.0 == i).count() as u64 * 7)
+        })
+        .collect();
+    for _ in 0..n.min(40) {
+        let mut next = inv.clone();
+        for (i, nx) in next.iter_mut().enumerate() {
+            let mut nb: Vec<u64> = f.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).map(|(j, o)| inv[j].wrapping_mul(17).wrapping_add(o as u64)).collect();
+            nb.sort_unstable();
+            *nx = nb.iter().fold(inv[i].wrapping_mul(1000003), |h, v| (h ^ v).wrapping_mul(1099511628211));
+        }
+        inv = next;
+    }
+    inv[ns[0]] == inv[ns[1]]
+}
+
 fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
@@ -6284,6 +6312,9 @@ fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ct
                     };
                     atom.is_some() || !(gem(b.a, b.b) || gem(b.b, b.a))
                 })
+                // 片端の 2 つの隣が対称 (`5-(3-arylallylidene)pyrimidine-2,4,6-trione` の環の C5、`cyclohexylidene`):
+                // 位置番号のない E/Z はその結合のものでない
+                .filter(|b| atom.is_some() || !(symmetric_end(f, b.a, b.b) || symmetric_end(f, b.b, b.a)))
                 .map(|b| (b.a, b.b))
                 .collect();
             // 位置番号がなければ、この階層の原子の二重結合を先に (`(Z)-(2-phenylimino-...-5-ylidene)methyl` の
