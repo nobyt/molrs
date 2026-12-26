@@ -28,6 +28,7 @@ pub mod smarts;
 pub mod smiles;
 pub mod stereo;
 pub mod substructure;
+pub mod topology;
 pub mod xyz;
 
 /// molrs 全体のエラー型。
