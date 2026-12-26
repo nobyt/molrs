@@ -1240,3 +1240,45 @@ pub(super) fn misc_spellings(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// 業者の綴り: `3,5-bisnitrobenzoyl` (単純な基に bis) → `3,5-dinitrobenzoyl`、
+/// ChemDiv の `1-phenylazoline-2,5-dione`, `2,5-dioxoazolin-3-yl` (azoline = 2,5-dihydro-1H-pyrrole) → `1H-pyrrole-2,5-dione`,
+/// `2,5-dioxo-2,5-dihydro-1H-pyrrol-3-yl`
+pub(super) fn vendor_bis_azoline(n: Normalized) -> Normalized {
+    const SIMPLE: &[&str] = &["nitro", "chloro", "bromo", "fluoro", "iodo", "methyl", "methoxy", "amino", "hydroxy", "cyano", "ethyl", "ethoxy"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("-bis") {
+        let i = from + off + 1;
+        from = i + 3;
+        // 前は 2 つの位置番号
+        let before = &lo[..i - 1];
+        let locs = before.rsplit(['(', '[', '{', ' ', '-']).next().unwrap_or("");
+        let two = locs.split(',').count() == 2 && locs.split(',').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit() || c == b'\''));
+        let rest = &lo[i + 3..];
+        if two && SIMPLE.iter().any(|g| rest.starts_with(g)) && b.get(i + 3).is_some_and(|c| c.is_ascii_lowercase()) {
+            hits.push((i, i + 3, "di".to_string()));
+        }
+    }
+    // (`5,7-dioxoazolino[3,4-b]pyridin-6-yl`: 縮合の接頭語の azolino = pyrrolo)
+    for (pat, rep) in [("azoline-2,5-dione", "1H-pyrrole-2,5-dione"), ("2,5-dioxoazolin-3-yl", "2,5-dioxo-2,5-dihydro-1H-pyrrol-3-yl"), ("oxoazolino[", "oxopyrrolo[")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(pat) {
+            let i = from + off;
+            from = i + pat.len();
+            // 語の頭か、置換基の語尾 `...yl` / 括弧・ハイフンの後 (`thiazoline`, `quinazoline` は除く)
+            let ok = i == 0 || matches!(b[i - 1], b'-' | b')' | b']' | b'}' | b'(' | b'[' | b'{' | b' ') || lo[..i].ends_with("yl") || pat.starts_with("oxo") && lo[..i].ends_with("di");
+            if ok {
+                hits.push((i, i + pat.len(), rep.to_string()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}

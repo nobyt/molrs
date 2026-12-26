@@ -211,6 +211,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_missing_trailing_hyphen(n);
     n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
+    n = bare_alditol(n);
+    n = vendor_bis_azoline(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
     n = cas_listed_ring_prefixes(n);
