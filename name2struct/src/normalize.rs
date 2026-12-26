@@ -7536,6 +7536,31 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         ("Pyr", "5-oxo-{c}prolyl", "", true),
         ("pGlu", "5-oxo-{c}prolyl", "", true),
         ("Glp", "5-oxo-{c}prolyl", "", true),
+        // 側鎖の保護基 (`Ser(tBu)` は下で `Ser~tBu` にしてから引く)
+        ("Ser~tBu", "O-tert-butyl-{c}seryl", "O-tert-butyl-{c}serine", true),
+        ("Thr~tBu", "O-tert-butyl-{c}threonyl", "O-tert-butyl-{c}threonine", true),
+        ("Tyr~tBu", "O-tert-butyl-{c}tyrosyl", "O-tert-butyl-{c}tyrosine", true),
+        ("Ser~Bzl", "O-benzyl-{c}seryl", "O-benzyl-{c}serine", true),
+        ("Thr~Bzl", "O-benzyl-{c}threonyl", "O-benzyl-{c}threonine", true),
+        ("Tyr~Bzl", "O-benzyl-{c}tyrosyl", "O-benzyl-{c}tyrosine", true),
+        ("Ser~Me", "O-methyl-{c}seryl", "O-methyl-{c}serine", true),
+        ("Thr~Me", "O-methyl-{c}threonyl", "O-methyl-{c}threonine", true),
+        ("Tyr~Me", "O-methyl-{c}tyrosyl", "O-methyl-{c}tyrosine", true),
+        ("Cys~Trt", "S-trityl-{c}cysteinyl", "S-trityl-{c}cysteine", true),
+        ("Cys~Bzl", "S-benzyl-{c}cysteinyl", "S-benzyl-{c}cysteine", true),
+        ("Cys~Acm", "S-(acetamidomethyl)-{c}cysteinyl", "S-(acetamidomethyl)-{c}cysteine", true),
+        ("Cys~Me", "S-methyl-{c}cysteinyl", "S-methyl-{c}cysteine", true),
+        ("Cys~tBu", "S-tert-butyl-{c}cysteinyl", "S-tert-butyl-{c}cysteine", true),
+        ("Ser~Ac", "O-acetyl-{c}seryl", "O-acetyl-{c}serine", true),
+        ("Thr~Ac", "O-acetyl-{c}threonyl", "O-acetyl-{c}threonine", true),
+        ("Tyr~Ac", "O-acetyl-{c}tyrosyl", "O-acetyl-{c}tyrosine", true),
+        ("Cys~Ac", "S-acetyl-{c}cysteinyl", "S-acetyl-{c}cysteine", true),
+        ("Lys~Boc", "N6-(tert-butoxycarbonyl)-{c}lysyl", "N6-(tert-butoxycarbonyl)-{c}lysine", true),
+        ("Lys~Z", "N6-[(benzyloxy)carbonyl]-{c}lysyl", "N6-[(benzyloxy)carbonyl]-{c}lysine", true),
+        ("Lys~Ac", "N6-acetyl-{c}lysyl", "N6-acetyl-{c}lysine", true),
+        ("Lys~Fmoc", "N6-[(9H-fluoren-9-ylmethoxy)carbonyl]-{c}lysyl", "N6-[(9H-fluoren-9-ylmethoxy)carbonyl]-{c}lysine", true),
+        ("Orn~Boc", "N5-(tert-butoxycarbonyl)-{c}ornithyl", "N5-(tert-butoxycarbonyl)-{c}ornithine", true),
+        ("Orn~Z", "N5-[(benzyloxy)carbonyl]-{c}ornithyl", "N5-[(benzyloxy)carbonyl]-{c}ornithine", true),
     ];
     // 慣用名のない残基: (記号, N 末端のアシル, 他の残基が付いたアシル, 母体の語幹, 語尾の型, L の記述子, D の記述子)
     // `{I}` は前の残基のアシル (`(L-alanyl)`), `{J}` は括弧なし。語尾の型 0: -anoic acid, 1: -carboxylic acid, 2: -acetic acid
@@ -7563,6 +7588,12 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         ("Z", "N-[(benzyloxy)carbonyl]-", "(benzyloxy)carbonyl"),
         ("Cbz", "N-[(benzyloxy)carbonyl]-", "(benzyloxy)carbonyl"),
         ("Fmoc", "N-[(9H-fluoren-9-ylmethoxy)carbonyl]-", "(9H-fluoren-9-ylmethoxy)carbonyl"),
+        ("BOC", "N-(tert-butoxycarbonyl)-", "tert-butoxycarbonyl"),
+        ("Suc", "N-(3-carboxypropanoyl)-", "3-carboxypropanoyl"),
+        ("Bz", "N-benzoyl-", "benzoyl"),
+        ("Tos", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
+        ("Ts", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
+        ("Trt", "N-trityl-", "trityl"),
     ];
     // C 末端: (記号, 前に付ける語, 母体の語尾の形)
     // 0 = 酸, 1 = アミド, 2 = エステル (`methyl ...ate`), 3 = N-メチルアミド, 4 = ヒドラジド
@@ -7607,7 +7638,25 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         }
     }
     // `N(Me)Phe`: N-メチルの残基 (括弧を外して印を付ける)
-    let t = t.replace("N(Me)", "Nme");
+    let mut t = t.replace("N(Me)", "Nme");
+    for (aa, pg) in [
+        ("Ser", "tBu"), ("Thr", "tBu"), ("Tyr", "tBu"), ("Cys", "tBu"),
+        ("Ser", "Bzl"), ("Thr", "Bzl"), ("Tyr", "Bzl"), ("Cys", "Bzl"),
+        ("Ser", "Bn"), ("Thr", "Bn"), ("Tyr", "Bn"), ("Cys", "Bn"),
+        ("Ser", "Me"), ("Thr", "Me"), ("Tyr", "Me"), ("Cys", "Me"),
+        ("Ser", "Ac"), ("Thr", "Ac"), ("Tyr", "Ac"), ("Cys", "Ac"),
+        ("Cys", "Trt"), ("Cys", "Acm"),
+        ("Lys", "Boc"), ("Lys", "Z"), ("Lys", "Cbz"), ("Lys", "Ac"), ("Lys", "Fmoc"), ("Orn", "Boc"), ("Orn", "Z"), ("Orn", "Cbz"),
+    ] {
+        let pg2 = match pg {
+            "Bn" => "Bzl",
+            "Cbz" => "Z",
+            x => x,
+        };
+        // PubChem は側鎖の基を `Lys(Cbz)(Cbz)` と 2 度書くことがある (1 つ)
+        t = t.replace(&format!("{aa}({pg})({pg})"), &format!("{aa}({pg})"));
+        t = t.replace(&format!("{aa}({pg})"), &format!("{aa}~{pg2}"));
+    }
     if t.contains([' ', ',', '(', '[', '.']) || !t.contains('-') {
         return n;
     }
@@ -7710,7 +7759,9 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         format!("{loc}[{inner}]{sep}{word}")
     };
     let n_loc = |word: &str, amide: bool| -> &'static str {
-        if word.ends_with("prolyl") || word.ends_with("proline") || word.ends_with("prolinamide") || word.ends_with("prolinate") {
+        if word.starts_with("N6-") || word.starts_with("N5-") {
+            "N2-"
+        } else if word.ends_with("prolyl") || word.ends_with("proline") || word.ends_with("prolinamide") || word.ends_with("prolinate") {
             "1-"
         } else if amide {
             "N2-"

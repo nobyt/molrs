@@ -2307,3 +2307,12 @@ fn three_letter_peptides_with_n_methyl_residues() {
     same("H-Ala-N(Me)Leu-OH", "CC(C)C[C@@H](C(=O)O)N(C)C(=O)[C@H](C)N");
     same("Ac-N(Me)Phe-NH2", "CC(=O)N(C)[C@@H](Cc1ccccc1)C(N)=O");
 }
+
+#[test]
+fn three_letter_peptides_with_side_chain_protection_and_more_caps() {
+    same("Boc-Ser(tBu)-OH", "CC(C)(C)OC[C@H](NC(=O)OC(C)(C)C)C(=O)O");
+    same("Boc-Lys(Z)-OH", "CC(C)(C)OC(=O)N[C@@H](CCCCNC(=O)OCc1ccccc1)C(=O)O");
+    same("Fmoc-Cys(Trt)-Gly-NH2", "NC(=O)CNC(=O)[C@H](CSC(c1ccccc1)(c1ccccc1)c1ccccc1)NC(=O)OCC1c2ccccc2-c2ccccc21");
+    same("Ac-DL-Lys(Cbz)(Cbz)-DL-Ala-DL-Ala-DL-Asn-OH", "CC(NC(=O)C(C)NC(=O)C(CCCCNC(=O)OCc1ccccc1)NC(C)=O)C(=O)NC(CC(N)=O)C(=O)O");
+    same("Suc-Ala-Ala-Pro-Phe-pNA", "C[C@H](NC(=O)CCC(=O)O)C(=O)N[C@@H](C)C(=O)N1CCC[C@H]1C(=O)N[C@@H](Cc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+}
