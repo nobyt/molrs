@@ -2221,3 +2221,11 @@ fn chemdiv_hw_olines_and_unlocanted_pyrrolyl() {
     same("2-(2,5-dimethylpyrrolyl)pyridine", "Cc1ccc(C)n1-c1ccccn1");
     same("3-(3-Fluorobenzyl)-pyrrolylmethyl alcohol", "OCc1[nH]ccc1Cc1cccc(F)c1");
 }
+
+#[test]
+fn chemdiv_olines_locanted_yl_fused_and_inner_locants() {
+    same("6-Cyclohexyl-3-(3-pyridyl)-1,2,4-triazolo[3,4-b]1,3,4-thiadiazoline", "C1CCC(CC1)c1nn2c(-c3cccnc3)nnc2s1");
+    same("1,2,3-Trimethoxy-5-(5-phenyl(1,3,4-thiadiazolin-2-yl))benzene", "COc1cc(C2NN=C(c3ccccc3)S2)cc(OC)c1OC");
+    same("2-(3-phenyl-4-prop-2-enyl-5-thioxo(1,2,4-triazolinyl))acetamide", "C=CCN1C(=S)N(CC(N)=O)N=C1c1ccccc1");
+    same("1-Benzyloxycarbonyl-4-(5-ethoxy-5-methyl-1,3,4-oxadiazolin-2-yl)piperidine", "CCOC1(C)NN=C(C2CCN(C(=O)OCc3ccccc3)CC2)O1");
+}

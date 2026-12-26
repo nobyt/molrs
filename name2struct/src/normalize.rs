@@ -612,8 +612,9 @@ fn oline_hydro(ring: &[u8; 5], exo: &[usize], subst: &[usize], attach: Option<us
     let sat: Vec<usize> = (1..=5)
         .map(|i| (i, i % 5 + 1))
         .filter(|&(a, b)| ok(a) && ok(b))
-        .map(|(a, b)| (1..=5).filter(|&p| p != a && p != b).collect::<Vec<usize>>())
-        .min_by_key(|v| v.iter().copied().filter(|&p| matches!(ring[p - 1], b'N' | b'C')).collect::<Vec<_>>())?;
+        // (N=N より C=N: `5-ethoxy-5-methyl-1,3,4-oxadiazolin-2-yl` = 4,5-dihydro)
+        .min_by_key(|&(a, b)| (ring[a - 1] == b'N' && ring[b - 1] == b'N', (1..=5).filter(|&p| p != a && p != b && matches!(ring[p - 1], b'N' | b'C')).collect::<Vec<_>>()))
+        .map(|(a, b)| (1..=5).filter(|&p| p != a && p != b).collect::<Vec<usize>>())?;
     // O, S を含む環は指示水素なし。窒素と炭素だけの環は 1 つが指示水素
     let chalc: Vec<usize> = sat.iter().copied().filter(|&p| !matches!(ring[p - 1], b'N' | b'C')).collect();
     let (ind, hyd): (Option<usize>, Vec<usize>) = if let [c] = chalc[..] {
@@ -646,7 +647,9 @@ fn top_prefix_entries(x: &str) -> Vec<(Vec<usize>, String)> {
                 while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
                     j += 1;
                 }
-                if j < b.len() && b[j] == b'-' {
+                // (`prop-2-enyl`, `but-3-ynyl` の 2- は語の中の位置)
+                let inner = ["en", "yn", "yl", "ol", "one"].iter().any(|w| x[j + 1.min(x.len() - j)..].starts_with(w));
+                if j < b.len() && b[j] == b'-' && !inner {
                     marks.push((i, j + 1));
                     i = j;
                 }
@@ -681,6 +684,19 @@ fn hw_oline_ring(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let b = t.as_bytes();
+    // 縮合名の後ろの成分 `triazolo[3,4-b]1,3,4-thiadiazoline`, `imidazo[2,1-b]1,3,4-thiadiazolin-2-yl` = [1,3,4]thiadiazole
+    for &(stem, base, _) in RINGS {
+        for (i, _) in lo.match_indices(stem) {
+            if i == 0 || b[i - 1] != b']' {
+                continue;
+            }
+            let e = i + stem.len();
+            let (locs, name) = base.split_at(base.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(0));
+            let lit = format!("[{}]{name}", locs.trim_end_matches('-'));
+            let pieces = [Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..t.len())];
+            return hw_oline_ring(assemble(&n, &pieces));
+        }
+    }
     for &(stem, base, ring) in RINGS {
         for (i, _) in lo.match_indices(stem) {
             if i > 0 && !matches!(b[i - 1], b'-' | b'(' | b' ' | b'[') {
@@ -709,7 +725,13 @@ fn hw_oline_ring(n: Normalized) -> Normalized {
             // 形: (A) `LEAD(stem-yl)` の yl (位置なし), (B) 語末の `stem-e` と `stem-e-2-thione`
             let paren = i > 0 && b[i - 1] == b'(';
             let dash = i > 0 && b[i - 1] == b'-';
-            let (lead_end, is_yl, sfx): (usize, bool, Option<(usize, usize, String)>) = if (rest.starts_with("yl)") && paren || rest.starts_with("yl") && dash) && !rest.starts_with("ylidene") {
+            // `(5-phenyl(1,3,4-thiadiazolin-2-yl))`: 位置の付いた yl
+            let loc_yl = rest.strip_prefix('-').and_then(|r| {
+                let d = r.bytes().take_while(|c| c.is_ascii_digit()).count();
+                let w = r[d..].strip_prefix('-')?;
+                (d == 1 && w.starts_with("yl") && !w.starts_with("ylidene") && (paren && w.starts_with("yl)") || dash)).then(|| r[..1].parse::<usize>().ok()).flatten()
+            });
+            let (lead_end, is_yl, sfx): (usize, bool, Option<(usize, usize, String)>) = if (rest.starts_with("yl)") && paren || rest.starts_with("yl") && dash) && !rest.starts_with("ylidene") || loc_yl.is_some() {
                 (i - 1, true, None)
             } else if let Some(r) = rest.strip_prefix('e') {
                 if r.is_empty() || r.starts_with([' ', ')', ']', ',', ';']) {
@@ -749,10 +771,10 @@ fn hw_oline_ring(n: Normalized) -> Normalized {
             let tail_lit: String;
             let end: usize;
             let attach = if is_yl {
-                let a = (1..=5).find(|p| !exo.contains(p) && !subst.contains(p) && ring[p - 1] != b'S' && ring[p - 1] != b'O');
-                let Some(a) = a else { continue };
+                let a = loc_yl.or_else(|| (1..=5).find(|p| !exo.contains(p) && !subst.contains(p) && ring[p - 1] != b'S' && ring[p - 1] != b'O'));
+                let Some(a) = a.filter(|a| (1..=5).contains(a)) else { continue };
                 tail_lit = format!("-{a}-yl");
-                end = e + 2;
+                end = if loc_yl.is_some() { e + 5 } else { e + 2 };
                 Some(a)
             } else if let Some((p, se, sw)) = &sfx {
                 if !(1..=5).contains(p) {
