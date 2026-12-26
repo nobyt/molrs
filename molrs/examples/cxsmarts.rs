@@ -13,18 +13,18 @@
 
 use std::io::BufRead;
 
-use molrs::cxsmiles::{parse_cxsmarts_lenient, parse_cxsmiles_lenient, CxSmarts, CxSmiles};
+use molrs::cxsmiles::{
+    parse_cxsmarts_lenient, parse_cxsmiles_lenient, CxMatcher, CxSmarts, CxTarget,
+};
 use molrs::ChemError;
 
-fn target(line: &str) -> Result<CxSmiles, ChemError> {
-    let cx = parse_cxsmiles_lenient(line)?;
-    cx.to_graph()?; // 照合できない分子はここで除く
-    Ok(cx)
+fn target(line: &str) -> Result<CxTarget, ChemError> {
+    CxTarget::new(&parse_cxsmiles_lenient(line)?)
 }
 
-fn count(q: &CxSmarts, cx: &CxSmiles) -> String {
-    q.matches_cxsmiles(cx)
-        .map_or("-".into(), |m| m.len().to_string())
+fn count(q: &Result<CxMatcher, ChemError>, t: &CxTarget) -> String {
+    let found = q.as_ref().ok().and_then(|q| q.matches(t).ok());
+    found.map_or("-".into(), |m| m.len().to_string())
 }
 
 fn main() {
@@ -56,7 +56,7 @@ fn main() {
             for line in lines {
                 let (q, t) = line.split_once('\t').expect("QUERY<TAB>TARGET");
                 match (parse_cxsmarts_lenient(q), target(t)) {
-                    (Ok(q), Ok(t)) => println!("{}", count(&q, &t)),
+                    (Ok(q), Ok(t)) => println!("{}", count(&q.matcher(), &t)),
                     _ => println!("ERROR"),
                 }
             }
@@ -68,6 +68,7 @@ fn main() {
         }
         _ => args.iter().copied().map(read).collect(),
     };
+    let queries: Vec<_> = queries.iter().map(CxSmarts::matcher).collect();
     lines.by_ref().for_each(|line| match target(&line) {
         Ok(t) => {
             let counts: Vec<String> = queries.iter().map(|q| count(q, &t)).collect();

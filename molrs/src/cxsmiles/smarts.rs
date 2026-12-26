@@ -1,16 +1,18 @@
 //! CXSMARTS (クエリ式 + 拡張部)。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::OnceLock;
 
 use super::expand::{parse_counts, Context, Double, Group, Variable, Work};
 use super::parser::{parse_query_extension, split_skeleton, Bond};
 use super::*;
 use crate::graph::find_bridges;
 use crate::smarts::{
-    contains_chirality, parse_smarts, restricted_matches, AtomExpr, BondExpr, QueryDouble,
+    contains_chirality, parse_smarts, restricted_matches, AtomExpr, BondExpr, MolView, QueryDouble,
     SmartsPattern,
 };
 use crate::smiles::{AtomSpec, BondKind, BondSpec};
+use crate::stereo::{written_stereo, WrittenStereo};
 
 /// CXSMARTS 1 件。
 #[derive(Debug, Clone)]
@@ -122,7 +124,8 @@ impl CxSmarts {
         if self.reaction.is_some() {
             return Err(unsupported("a reaction query against a molecule"));
         }
-        self.search(g, None, &|_, _| true)
+        let target = Prepared::new(g);
+        search(&self.concrete()?, &target, None, &|_, _| true)
     }
 
     /// 分子か反応 `target` の中の一致をすべて返す。各要素はクエリ原子順の、
@@ -132,7 +135,7 @@ impl CxSmarts {
     /// 同じでなければならない)。結合の数や環の条件には数えない。配位結合の先が `m:` の
     /// 仮想原子なら (ハプト配位)、`target` でも仮想原子で、候補の原子の集合が一致すること。
     ///
-    /// 反応は    /// Daylight の規則に従う: 反応物・試薬・生成物はそれぞれ同じ役割の原子にだけ一致し、
+    /// 反応は Daylight の規則に従う: 反応物・試薬・生成物はそれぞれ同じ役割の原子にだけ一致し、
     /// クエリの両辺にある原子マップ番号は、分子側でも両辺で対応していなければならない
     /// (番号の値は違ってよい。`[C:?1]` は分子側にマップがなくてもよい)。片側にしかない
     /// 番号は無視する。反応でないクエリは役割を問わない。
@@ -140,88 +143,32 @@ impl CxSmarts {
         &self,
         target: &CxSmiles,
     ) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
-        let g = target.to_graph()?;
-        let Some(query) = &self.reaction else {
-            return self.search(&g, Some(target), &|_, _| true);
-        };
-        let Some(reaction) = &target.reaction else {
+        if self.reaction.is_some() && target.reaction.is_none() {
+            target.to_graph()?;
             return Ok(Vec::new());
-        };
-        // グラフの原子 → 役割とマップ番号。付加 H は結合先と同じ役割
-        let mut roles = vec![None; g.atoms.len()];
-        let mut maps = vec![None; g.atoms.len()];
-        for (i, gi) in g.parser_to_graph.iter().enumerate() {
-            if let Some(gi) = *gi {
-                roles[gi] = Some(role(reaction, i));
-                maps[gi] = target.mol.atoms[i].atom_class.filter(|&m| m != 0);
-            }
         }
-        for i in 0..roles.len() {
-            if roles[i].is_none() {
-                roles[i] = g.adjacency[i].iter().find_map(|&x| roles[x]);
-            }
-        }
-        let same_role = |q: usize, t: usize| roles[t] == Some(role(query, q));
-        let mut found = self.search(&g, Some(target), &same_role)?;
+        self.matcher()?.matches(&CxTarget::new(target)?)
+    }
+
+    /// 何度も照合するための形にする。可変部分の展開はここで 1 度だけ行う。
+    pub fn matcher(&self) -> Result<CxMatcher<'_>, ChemError> {
         // クエリのマップ番号 → 反応物側と生成物側の原子
         let mut classes: BTreeMap<u32, [Vec<usize>; 2]> = BTreeMap::new();
-        for (q, map) in self.pattern.atom_maps.iter().enumerate() {
-            match (map, role(query, q)) {
-                (Some(n), Role::Reactant) => classes.entry(*n).or_default()[0].push(q),
-                (Some(n), Role::Product) => classes.entry(*n).or_default()[1].push(q),
-                _ => {}
+        if let Some(query) = &self.reaction {
+            for (q, map) in self.pattern.atom_maps.iter().enumerate() {
+                match (map, role(query, q)) {
+                    (Some(n), Role::Reactant) => classes.entry(*n).or_default()[0].push(q),
+                    (Some(n), Role::Product) => classes.entry(*n).or_default()[1].push(q),
+                    _ => {}
+                }
             }
         }
         classes.retain(|_, sides| sides.iter().all(|s| !s.is_empty()));
-        found.retain(|m| {
-            let map_of = |q: &usize| m[*q].and_then(|t| maps[t]);
-            classes.values().all(|[reactants, products]| {
-                let allowed: HashSet<u32> = reactants.iter().filter_map(map_of).collect();
-                let mapped = |q: &usize| match map_of(q) {
-                    Some(n) => allowed.contains(&n),
-                    None => self.pattern.optional_maps[*q],
-                };
-                reactants.iter().all(mapped) && products.iter().all(mapped)
-            })
-        });
-        Ok(found)
-    }
-
-    /// (クエリ原子, グラフの原子) の組が `allowed` を満たす一致。`target` は `g` の元で、
-    /// 配位結合と水素結合を調べるのに使う。
-    fn search(
-        &self,
-        g: &MoleculeGraph,
-        target: Option<&CxSmiles>,
-        allowed: &dyn Fn(usize, usize) -> bool,
-    ) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
-        let links = target.map(|t| Links::of_target(t, g));
-        let mut out = Vec::new();
-        for c in self.concrete()? {
-            let links = match &links {
-                Some(links) => links,
-                None if c.links.is_empty() => &Links::default(),
-                None => return Err(unsupported("C: or H: against a molecular graph")),
-            };
-            // パターンの原子 → 役割を調べる元の原子
-            let mut origin = vec![None; c.pattern.atoms.len()];
-            for (q, p) in c.place.iter().enumerate() {
-                if let Some(p) = *p {
-                    origin[p] = origin[p].or(Some(q));
-                }
-            }
-            let possible = |p: usize, t: usize| {
-                origin[p].is_none_or(|q| allowed(q, t)) && c.links.possible(links, p, t)
-            };
-            for m in restricted_matches(g, &c.pattern, &possible) {
-                if c.links.matches(links, &m) {
-                    out.push(c.place.iter().map(|p| p.map(|p| m[p])).collect::<Vec<_>>());
-                }
-            }
-        }
-        let mut seen = HashSet::new();
-        out.retain(|m| seen.insert(m.clone()));
-        Ok(out)
+        Ok(CxMatcher {
+            query: self,
+            patterns: self.concrete()?,
+            classes: classes.into_values().collect(),
+        })
     }
 
     /// 可変部分を展開したパターン。
@@ -291,12 +238,159 @@ impl CxSmarts {
     }
 }
 
+/// 照合の用意をしたクエリ ([`CxSmarts::matcher`])。
+pub struct CxMatcher<'q> {
+    query: &'q CxSmarts,
+    patterns: Vec<Concrete>,
+    /// 両辺にある原子マップ番号ごとの、反応物側と生成物側のクエリ原子
+    classes: Vec<[Vec<usize>; 2]>,
+}
+
+/// 照合の用意をした分子か反応。多くのクエリを同じ相手と照合するときに使い回す。
+pub struct CxTarget {
+    prepared: Prepared<MoleculeGraph>,
+    links: Links,
+    /// 反応での、グラフの原子ごとの役割とマップ番号
+    reaction: Option<Vec<(Option<Role>, Option<u32>)>>,
+}
+
+impl CxTarget {
+    pub fn new(target: &CxSmiles) -> Result<CxTarget, ChemError> {
+        let g = target.to_graph()?;
+        let reaction = target.reaction.as_ref().map(|reaction| {
+            // 付加 H は結合先と同じ役割
+            let mut atoms = vec![(None, None); g.atoms.len()];
+            for (i, gi) in g.parser_to_graph.iter().enumerate() {
+                if let Some(gi) = *gi {
+                    let map = target.mol.atoms[i].atom_class.filter(|&m| m != 0);
+                    atoms[gi] = (Some(role(reaction, i)), map);
+                }
+            }
+            for i in 0..atoms.len() {
+                if atoms[i].0.is_none() {
+                    atoms[i].0 = g.adjacency[i].iter().find_map(|&x| atoms[x].0);
+                }
+            }
+            atoms
+        });
+        Ok(CxTarget {
+            links: Links::of_target(target, &g),
+            reaction,
+            prepared: Prepared::new(g),
+        })
+    }
+
+    /// 一致の番号が指すグラフ ([`CxSmiles::to_graph`])。
+    pub fn graph(&self) -> &MoleculeGraph {
+        &self.prepared.graph
+    }
+}
+
+impl CxMatcher<'_> {
+    /// [`CxSmarts::matches_cxsmiles`] と同じ結果を返す。
+    pub fn matches(&self, target: &CxTarget) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
+        let links = Some(&target.links);
+        let Some(query) = &self.query.reaction else {
+            return search(&self.patterns, &target.prepared, links, &|_, _| true);
+        };
+        let Some(atoms) = &target.reaction else {
+            return Ok(Vec::new());
+        };
+        let same_role = |q: usize, t: usize| atoms[t].0 == Some(role(query, q));
+        let mut found = search(&self.patterns, &target.prepared, links, &same_role)?;
+        found.retain(|m| {
+            let map_of = |q: &usize| m[*q].and_then(|t| atoms[t].1);
+            self.classes.iter().all(|[reactants, products]| {
+                let allowed: HashSet<u32> = reactants.iter().filter_map(map_of).collect();
+                let mapped = |q: &usize| match map_of(q) {
+                    Some(n) => allowed.contains(&n),
+                    None => self.query.pattern.optional_maps[*q],
+                };
+                reactants.iter().all(mapped) && products.iter().all(mapped)
+            })
+        });
+        Ok(found)
+    }
+}
+
+/// グラフと、照合に使うその前処理。
+struct Prepared<G> {
+    graph: G,
+    view: MolView,
+    /// 立体の指定があるクエリが来たときに作る
+    stereo: OnceLock<WrittenStereo>,
+}
+
+impl<G: std::borrow::Borrow<MoleculeGraph>> Prepared<G> {
+    fn new(graph: G) -> Self {
+        Prepared {
+            view: MolView::build(graph.borrow()),
+            graph,
+            stereo: OnceLock::new(),
+        }
+    }
+}
+
+/// (クエリ原子, グラフの原子) の組が `allowed` を満たす一致。`links` は配位結合と水素結合で、
+/// None なら分からない。
+fn search<G: std::borrow::Borrow<MoleculeGraph>>(
+    patterns: &[Concrete],
+    target: &Prepared<G>,
+    links: Option<&Links>,
+    allowed: &dyn Fn(usize, usize) -> bool,
+) -> Result<Vec<Vec<Option<usize>>>, ChemError> {
+    let none = Links::default();
+    let mut out = Vec::new();
+    for c in patterns {
+        let links = match links {
+            Some(links) => links,
+            None if c.links.is_empty() => &none,
+            None => return Err(unsupported("C: or H: against a molecular graph")),
+        };
+        // パターンの原子 → 役割を調べる元の原子
+        let mut origin = vec![None; c.pattern.atoms.len()];
+        for (q, p) in c.place.iter().enumerate() {
+            if let Some(p) = *p {
+                origin[p] = origin[p].or(Some(q));
+            }
+        }
+        let possible = |p: usize, t: usize| {
+            origin[p].is_none_or(|q| allowed(q, t)) && c.links.possible(links, p, t)
+        };
+        let stereo = || {
+            target
+                .stereo
+                .get_or_init(|| written_stereo(target.graph.borrow()))
+        };
+        let stereo = c.pattern.has_stereo().then(stereo);
+        for m in restricted_matches(&target.view, stereo, &c.pattern, &possible) {
+            if c.links.matches(links, &m) {
+                out.push(c.place.iter().map(|p| p.map(|p| m[p])).collect::<Vec<_>>());
+            }
+        }
+    }
+    // 書かれたとおりのパターン 1 つなら、同じ一致は 2 度出ない
+    if patterns.len() != 1 || !patterns[0].is_drawn() {
+        let mut seen = HashSet::new();
+        out.retain(|m| seen.insert(m.clone()));
+    }
+    Ok(out)
+}
+
 /// 可変部分のないパターン。
 pub(super) struct Concrete {
     pub(super) pattern: SmartsPattern,
     /// クエリの原子 → パターンの原子
     place: Vec<Option<usize>>,
     links: Links,
+}
+
+impl Concrete {
+    /// パターンの原子がクエリの原子と 1 対 1 に対応しているか。
+    fn is_drawn(&self) -> bool {
+        self.place.len() == self.pattern.atoms.len()
+            && (0..).zip(&self.place).all(|(i, p)| *p == Some(i))
+    }
 }
 
 /// 分子グラフに残らない結合。

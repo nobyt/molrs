@@ -43,6 +43,23 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 
 大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
 
+## SMARTS
+
+`molrs::smarts` の `parse_smarts` で読み、分子ごとに 1 度だけ作る `MolView` と照合する。
+一致をすべて返す `smarts_matches`、有無だけを見る `smarts_has_match`、`@` や `/` も見る
+`smarts_matches_with_stereo` がある。
+
+```bash
+printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs --example smarts -- --pairs
+cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 速度を計る
+```
+
+- `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
+  `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
+- 明示 H も原子として照合する。`D<n>` は H への結合を数えない (RDKit の `d<n>`)。
+- `corpus/smarts_synthetic.jsonl.gz` は、乱数で組み立てた分子と式に、RDKit が返す一致を
+  付けたもの (実在のデータは含まない)。
+
 ## CXSMILES / Markush 構造
 
 `molrs::cxsmiles` で CXSMILES
@@ -80,6 +97,7 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   `RunReactants` と同じ規則。ただし立体を指定したクエリは、分子側にも立体が書かれて
   いなければ一致しない)。
   RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
+- 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
   (CC BY 4.0) の標本に RDKit の読み取り結果を付けたもの。
