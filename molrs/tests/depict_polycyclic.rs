@@ -377,3 +377,46 @@ fn neighbouring_groups_do_not_coincide() {
         assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
     }
 }
+
+/// ひな形の無いかごは 3D 骨格の投影図にし、どの原子も読める。
+#[test]
+fn cages_without_a_template_are_projected() {
+    for (name, smiles) in [
+        (
+            "PCUD oxide",
+            "C1[C@@H]2[C@@H]3C[C@@H]4[C@H]2[C@@H]5[C@H]1[C@H]3[C@@H]4O5",
+        ),
+        ("azacage", "C1C2C3CC4C5CC3C1C5N24"),
+        ("basketane", "C1CC2C3C4C1C5C2C3C45"),
+        ("homocubane", "C1C2C3C4C1C1C2C3C41"),
+        ("bishomocubane", "C1C2C3CC4C2C2C1C3C42"),
+        ("spiro cage alcohol", "C1CC2(C(C1)O)C1C3C4C5C3C2C5C41"),
+    ] {
+        let (g, c) = layout(name, smiles);
+        assert!(c.depth.iter().any(|d| d.is_some()), "{name}: not projected");
+        let shown: Vec<usize> = (0..g.atoms.len()).filter(|&i| !c.hidden[i]).collect();
+        for (k, &i) in shown.iter().enumerate() {
+            for &j in &shown[k + 1..] {
+                let d = c.pos[i].distance(c.pos[j]);
+                assert!(d > 0.45, "{name}: atoms {i} and {j} are {d:.2} apart");
+            }
+        }
+        assert!(verify_stereo_2d(&g, &c).is_empty(), "{name}");
+        // 同じ入力なら同じ図
+        assert_eq!(c.pos, layout(name, smiles).1.pos, "{name}");
+    }
+}
+
+/// 環の一覧から 1 つ欠けて環系が分かれても、縮環したオキセタンが伸びない。
+#[test]
+fn split_ring_systems_are_drawn_together() {
+    let (g, c) = layout(
+        "oxetane cage",
+        "C[C@@]12[C@@H]3[C@@H]4CCC[C@@H]4[C@@H]5[C@@H]3[C@@H]6[C@@H]1[C@@H]7[C@@H]8[C@@H]6[C@@]59[C@@]2([C@@H]7CC8)OC9",
+    );
+    for (i, j) in visible_bonds(&g, &c) {
+        let d = c.pos[i].distance(c.pos[j]);
+        assert!(d < 1.7, "bond {i}-{j} is {d:.2} long");
+    }
+    assert!(verify_stereo_2d(&g, &c).is_empty());
+}
