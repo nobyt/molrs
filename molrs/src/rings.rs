@@ -10,7 +10,7 @@
 //! 前提: `bonds` は RDKit 互換順 (graph.rs が構築する順) であること。
 //! 隣接リストの走査順が結果の原子順を決めるため、結合リスト順は本質的。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 const NIL: usize = usize::MAX;
 
@@ -100,31 +100,87 @@ fn ring_invariant(ring: &[usize]) -> RingInvar {
     m
 }
 
+/// 刈り取りを待つ原子。小さい番号から取り出す。
+struct Pending(Vec<u64>);
+
+impl Pending {
+    fn new(n: usize) -> Self {
+        Pending(vec![0; n.div_ceil(64)])
+    }
+    fn insert(&mut self, i: usize) {
+        self.0[i / 64] |= 1 << (i % 64);
+    }
+    fn pop_first(&mut self) -> Option<usize> {
+        let k = self.0.iter().position(|&w| w != 0)?;
+        let bit = self.0[k].trailing_zeros() as usize;
+        self.0[k] &= self.0[k] - 1;
+        Some(k * 64 + bit)
+    }
+}
+
+/// [`smallest_rings_bfs`] の作業領域。呼び出しのたびに、触った原子だけを元に戻す。
+struct Bfs {
+    done: Vec<u8>,
+    parents: Vec<usize>,
+    depths: Vec<usize>,
+    /// 訪れた順の原子。前から読めば待ち行列になる
+    queue: Vec<usize>,
+}
+
+impl Bfs {
+    fn new(n: usize) -> Self {
+        Bfs {
+            done: vec![0; n],
+            parents: vec![NIL; n],
+            depths: vec![0; n],
+            queue: Vec::new(),
+        }
+    }
+}
+
 struct Graph {
     n_atoms: usize,
     n_bonds: usize,
     bonds: Vec<(usize, usize)>,
-    /// atom → [(相手, bond_idx)] 結合リスト順
-    adj: Vec<Vec<(usize, usize)>>,
+    /// 原子 a の [(相手, bond_idx)] は `links[first[a]..first[a + 1]]` (結合リスト順)
+    first: Vec<usize>,
+    links: Vec<(usize, usize)>,
 }
 
 impl Graph {
     fn new(n_atoms: usize, bonds: &[(usize, usize)]) -> Self {
-        let mut adj = vec![Vec::new(); n_atoms];
+        let mut first = vec![0; n_atoms + 1];
+        for &(a, b) in bonds {
+            first[a + 1] += 1;
+            first[b + 1] += 1;
+        }
+        for a in 0..n_atoms {
+            first[a + 1] += first[a];
+        }
+        let mut free = first.clone();
+        let mut links = vec![(0, 0); 2 * bonds.len()];
         for (ei, &(a, b)) in bonds.iter().enumerate() {
-            adj[a].push((b, ei));
-            adj[b].push((a, ei));
+            for (x, y) in [(a, b), (b, a)] {
+                links[free[x]] = (y, ei);
+                free[x] += 1;
+            }
         }
         Graph {
             n_atoms,
             n_bonds: bonds.len(),
             bonds: bonds.to_vec(),
-            adj,
+            first,
+            links,
         }
     }
 
+    #[inline]
+    fn adj(&self, a: usize) -> &[(usize, usize)] {
+        &self.links[self.first[a]..self.first[a + 1]]
+    }
+
     fn bond_between(&self, u: usize, v: usize) -> Option<usize> {
-        self.adj[u]
+        self.adj(u)
             .iter()
             .find(|&&(w, _)| w == v)
             .map(|&(_, ei)| ei)
@@ -155,7 +211,7 @@ fn mol_frags(g: &Graph) -> Vec<Vec<usize>> {
         let mut stack = vec![start];
         comp[start] = n_comp;
         while let Some(u) = stack.pop() {
-            for &(v, _) in &g.adj[u] {
+            for &(v, _) in g.adj(u) {
                 if comp[v] == NIL {
                     comp[v] = n_comp;
                     stack.push(v);
@@ -175,11 +231,11 @@ fn mol_frags(g: &Graph) -> Vec<Vec<usize>> {
 fn trim_bonds(
     cand: usize,
     g: &Graph,
-    changed: &mut BTreeSet<usize>,
+    changed: &mut Pending,
     atom_degrees: &mut [i32],
     active_bonds: &mut [bool],
 ) {
-    for &(other, ei) in &g.adj[cand] {
+    for &(other, ei) in g.adj(cand) {
         if !active_bonds[ei] {
             continue;
         }
@@ -200,7 +256,7 @@ fn mark_useless_d2s(
     atom_degrees: &[i32],
     active_bonds: &[bool],
 ) {
-    for &(other, ei) in &g.adj[root] {
+    for &(other, ei) in g.adj(root) {
         if !active_bonds[ei] {
             continue;
         }
@@ -220,20 +276,13 @@ fn pick_d2_nodes(
 ) -> Vec<usize> {
     let mut d2nodes = Vec::new();
     let mut forb = vec![false; g.n_atoms];
-    loop {
-        let mut root = NIL;
-        for &axci in cur_frag {
-            if atom_degrees[axci] == 2 && !forb[axci] {
-                root = axci;
-                d2nodes.push(axci);
-                forb[axci] = true;
-                break;
-            }
+    // 次数は変わらず、`forb` は増えるだけなので、1 回の走査で足りる
+    for &root in cur_frag {
+        if atom_degrees[root] == 2 && !forb[root] {
+            d2nodes.push(root);
+            forb[root] = true;
+            mark_useless_d2s(root, g, &mut forb, atom_degrees, active_bonds);
         }
-        if root == NIL {
-            break;
-        }
-        mark_useless_d2s(root, g, &mut forb, atom_degrees, active_bonds);
     }
     d2nodes
 }
@@ -242,33 +291,53 @@ fn pick_d2_nodes(
 /// root を含む最小環を全て見つける (経路復元順も一致させる)。
 fn smallest_rings_bfs(
     g: &Graph,
+    work: &mut Bfs,
     root: usize,
     rings: &mut Vec<Vec<usize>>,
     active_bonds: &[bool],
-    forbidden: Option<&[usize]>,
+    forbidden: Option<usize>,
 ) -> usize {
-    const WHITE: u8 = 0;
-    const GRAY: u8 = 1;
-    const BLACK: u8 = 2;
-    let mut done = vec![WHITE; g.n_atoms];
-    if let Some(forb) = forbidden {
-        for &i in forb {
-            done[i] = BLACK;
-        }
+    if let Some(i) = forbidden {
+        work.done[i] = BLACK;
     }
-    let mut parents = vec![NIL; g.n_atoms];
-    let mut depths = vec![0usize; g.n_atoms];
-    let mut bfsq = std::collections::VecDeque::new();
-    bfsq.push_back(root);
+    search_rings(g, work, root, rings, active_bonds);
+    for &i in work.queue.iter().chain(&forbidden) {
+        work.done[i] = WHITE;
+        work.parents[i] = NIL;
+        work.depths[i] = 0;
+    }
+    work.queue.clear();
+    rings.len()
+}
 
+const WHITE: u8 = 0;
+const GRAY: u8 = 1;
+const BLACK: u8 = 2;
+
+fn search_rings(
+    g: &Graph,
+    work: &mut Bfs,
+    root: usize,
+    rings: &mut Vec<Vec<usize>>,
+    active_bonds: &[bool],
+) {
+    let Bfs {
+        done,
+        parents,
+        depths,
+        queue,
+    } = work;
+    queue.push(root);
+    let mut next = 0;
     let mut cur_size = usize::MAX;
-    while let Some(curr) = bfsq.pop_front() {
+    while let Some(&curr) = queue.get(next) {
+        next += 1;
         done[curr] = BLACK;
         let depth = depths[curr] + 1;
         if depth > cur_size {
             break;
         }
-        for &(nbr, ei) in &g.adj[curr] {
+        for &(nbr, ei) in g.adj(curr) {
             if !active_bonds[ei] {
                 continue;
             }
@@ -279,40 +348,32 @@ fn smallest_rings_bfs(
                 parents[nbr] = curr;
                 done[nbr] = GRAY;
                 depths[nbr] = depth;
-                bfsq.push_back(nbr);
-            } else {
-                // 別経路で到達済み → 環閉合の可能性。2 経路を縫い合わせる
-                let mut ring = vec![nbr];
-                // forwards path (nbr の祖先、root は含めない)
-                let mut parent = parents[nbr];
-                while parent != NIL && parent != root {
-                    ring.push(parent);
-                    parent = parents[parent];
-                }
-                // backwards path (curr の祖先を先頭に挿入、root を含む)
-                ring.insert(0, curr);
-                parent = parents[curr];
-                while parent != NIL {
-                    // 最小共通祖先が root でなければ環ではない
-                    if ring.contains(&parent) {
-                        ring.clear();
-                        break;
-                    }
-                    ring.insert(0, parent);
-                    parent = parents[parent];
-                }
-                if ring.len() > 1 {
-                    if ring.len() <= cur_size {
-                        cur_size = ring.len();
-                        rings.push(ring);
-                    } else {
-                        return rings.len();
-                    }
+                queue.push(nbr);
+                continue;
+            }
+            // 別経路で到達済み → 環閉合の可能性。2 経路を縫い合わせる:
+            // root … curr, nbr, nbr の祖先 (root は含めない)
+            let up = |from: usize| {
+                std::iter::successors(Some(from), |&x| Some(parents[x]).filter(|&p| p != NIL))
+            };
+            let mut ring: Vec<usize> = up(curr).collect();
+            ring.reverse();
+            let back = ring.len();
+            ring.extend(up(nbr).take_while(|&x| x != root));
+            // 最小共通祖先が root でなければ環ではない
+            if ring[back..].iter().any(|x| ring[..back - 1].contains(x)) {
+                continue;
+            }
+            if ring.len() > 1 {
+                if ring.len() <= cur_size {
+                    cur_size = ring.len();
+                    rings.push(ring);
+                } else {
+                    return;
                 }
             }
         }
     }
-    rings.len()
 }
 
 /// findRingsD2nodes 内で環を res に登録する共通処理。
@@ -324,12 +385,10 @@ fn add_ring_if_new(
     ring_bonds: Option<&mut Vec<bool>>,
     ring_atoms: Option<&mut Vec<bool>>,
 ) -> bool {
-    let invr = ring_invariant(ring);
-    if invars.contains(&invr) {
+    if !invars.insert(ring_invariant(ring)) {
         return false;
     }
     res.push(ring.to_vec());
-    invars.insert(invr);
     if let (Some(rb), Some(ra)) = (ring_bonds, ring_atoms) {
         for i in 0..ring.len() - 1 {
             let bi = g.bond_between(ring[i], ring[i + 1]).expect("ring bond");
@@ -351,12 +410,16 @@ fn find_sssr_for_dup_cands(
     g: &Graph,
     res: &mut Vec<Vec<usize>>,
     invars: &mut BTreeSet<RingInvar>,
-    dup_map: &BTreeMap<usize, Vec<usize>>,
-    dup_d2_cands: &BTreeMap<RingInvar, Vec<usize>>,
+    found: &mut [(RingInvar, Vec<usize>)],
     atom_degrees: &[i32],
     active_bonds: &[bool],
+    work: &mut Bfs,
 ) {
-    for dup_cands in dup_d2_cands.values() {
+    if found.iter().all(|f| f.1.len() <= 1) {
+        return;
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0)); // RDKit は環の番号順に見る
+    for (_, dup_cands) in found.iter() {
         if dup_cands.len() <= 1 {
             continue;
         }
@@ -365,12 +428,14 @@ fn find_sssr_for_dup_cands(
         for &dup_cand in dup_cands {
             let mut degrees_copy = atom_degrees.to_vec();
             let mut active_copy = active_bonds.to_vec();
-            let mut changed = BTreeSet::new();
-            for &dni in dup_map.get(&dup_cand).expect("duplicate in dupMap") {
+            let mut changed = Pending::new(g.n_atoms);
+            // 同じ環を見つけた、ほかの原子
+            let same = found.iter().filter(|f| f.1.contains(&dup_cand));
+            for &dni in same.flat_map(|f| &f.1).filter(|&&x| x != dup_cand) {
                 trim_bonds(dni, g, &mut changed, &mut degrees_copy, &mut active_copy);
             }
             let mut srings = Vec::new();
-            smallest_rings_bfs(g, dup_cand, &mut srings, &active_copy, None);
+            smallest_rings_bfs(g, work, dup_cand, &mut srings, &active_copy, None);
             for sring in srings {
                 min_siz = min_siz.min(sring.len());
                 nrings.push(sring);
@@ -395,48 +460,36 @@ fn find_rings_d2_nodes(
     active_bonds: &mut [bool],
     ring_bonds: &mut Vec<bool>,
     ring_atoms: &mut Vec<bool>,
+    work: &mut Bfs,
 ) {
-    let mut dup_d2_cands: BTreeMap<RingInvar, Vec<usize>> = BTreeMap::new();
-    let mut dup_map: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    let mut node_invars: BTreeMap<usize, Vec<RingInvar>> = BTreeMap::new();
+    // 環と、それを見つけた原子
+    let mut found: Vec<(RingInvar, Vec<usize>)> = Vec::new();
 
     for &cand in d2nodes {
         let mut srings = Vec::new();
-        smallest_rings_bfs(g, cand, &mut srings, active_bonds, None);
+        smallest_rings_bfs(g, work, cand, &mut srings, active_bonds, None);
         let srings_empty = srings.is_empty();
         for nring in &srings {
             let invr = ring_invariant(nring);
             add_ring_if_new(g, nring, res, invars, Some(ring_bonds), Some(ring_atoms));
 
-            node_invars.entry(cand).or_default().push(invr.clone());
-            for (&node, invs) in &node_invars {
-                if node != cand && invs.contains(&invr) {
-                    dup_map.entry(cand).or_default().push(node);
-                    dup_map.entry(node).or_default().push(cand);
-                }
+            match found.iter_mut().find(|f| f.0 == invr) {
+                Some(f) => f.1.push(cand),
+                None => found.push((invr, vec![cand])),
             }
-            dup_d2_cands.entry(invr.clone()).or_default().push(cand);
         }
 
         // 環が見つからなかった場合のみ、この場で刈り取る (Issue 134 対応)
         if srings_empty {
-            let mut changed: BTreeSet<usize> = BTreeSet::from([cand]);
-            while let Some(&c) = changed.iter().next() {
-                changed.remove(&c);
+            let mut changed = Pending::new(g.n_atoms);
+            changed.insert(cand);
+            while let Some(c) = changed.pop_first() {
                 trim_bonds(c, g, &mut changed, atom_degrees, active_bonds);
             }
         }
     }
 
-    find_sssr_for_dup_cands(
-        g,
-        res,
-        invars,
-        &dup_map,
-        &dup_d2_cands,
-        atom_degrees,
-        active_bonds,
-    );
+    find_sssr_for_dup_cands(g, res, invars, &mut found, atom_degrees, active_bonds, work);
 }
 
 /// RDKit `findRingsD3Node` 相当。
@@ -446,9 +499,10 @@ fn find_rings_d3_node(
     invars: &mut BTreeSet<RingInvar>,
     cand: usize,
     active_bonds: &[bool],
+    work: &mut Bfs,
 ) {
     let mut srings = Vec::new();
-    let nsmall = smallest_rings_bfs(g, cand, &mut srings, active_bonds, None);
+    let nsmall = smallest_rings_bfs(g, work, cand, &mut srings, active_bonds, None);
     for nring in &srings {
         add_ring_if_new(g, nring, res, invars, None, None);
     }
@@ -457,7 +511,8 @@ fn find_rings_d3_node(
     }
 
     // 次数 3 ノードの活性な隣接 3 つ
-    let nbrs: Vec<usize> = g.adj[cand]
+    let nbrs: Vec<usize> = g
+        .adj(cand)
         .iter()
         .filter(|&&(_, ei)| active_bonds[ei])
         .map(|&(v, _)| v)
@@ -471,7 +526,7 @@ fn find_rings_d3_node(
             .find(|&x| srings[0].contains(&x) && srings[1].contains(&x))
             .expect("third ring not found");
         let mut trings = Vec::new();
-        smallest_rings_bfs(g, cand, &mut trings, active_bonds, Some(&[f]));
+        smallest_rings_bfs(g, work, cand, &mut trings, active_bonds, Some(f));
         for nring in &trings {
             add_ring_if_new(g, nring, res, invars, None, None);
         }
@@ -485,12 +540,12 @@ fn find_rings_d3_node(
             (n1, n2)
         };
         let mut trings = Vec::new();
-        smallest_rings_bfs(g, cand, &mut trings, active_bonds, Some(&[f2]));
+        smallest_rings_bfs(g, work, cand, &mut trings, active_bonds, Some(f2));
         for nring in &trings {
             add_ring_if_new(g, nring, res, invars, None, None);
         }
         trings.clear();
-        smallest_rings_bfs(g, cand, &mut trings, active_bonds, Some(&[f1]));
+        smallest_rings_bfs(g, work, cand, &mut trings, active_bonds, Some(f1));
         for nring in &trings {
             add_ring_if_new(g, nring, res, invars, None, None);
         }
@@ -584,7 +639,7 @@ fn atom_search_bfs(
     bfsq.push_back(vec![start]);
     while let Some(tv) = bfsq.pop_front() {
         let curr = *tv.last().expect("path");
-        for &(nbr, _) in &g.adj[curr] {
+        for &(nbr, _) in g.adj(curr) {
             if nbr == end {
                 if curr != start {
                     let mut nv = tv.clone();
@@ -631,9 +686,9 @@ fn fast_find_rings(g: &Graph) -> Vec<Vec<usize>> {
     ) {
         colors[atom] = 1;
         order.push(atom);
-        for &(nbr, _) in &g.adj[atom] {
+        for &(nbr, _) in g.adj(atom) {
             if colors[nbr] == 0 {
-                if g.adj[nbr].len() < 2 {
+                if g.adj(nbr).len() < 2 {
                     colors[nbr] = 2;
                 } else {
                     dfs(g, nbr, colors, order, res, Some(atom));
@@ -665,7 +720,7 @@ fn fast_find_rings(g: &Graph) -> Vec<Vec<usize>> {
         if colors[i] != 0 {
             continue;
         }
-        if g.adj[i].len() < 2 {
+        if g.adj(i).len() < 2 {
             colors[i] = 2;
             continue;
         }
@@ -682,16 +737,17 @@ fn find_sssr(g: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
     let mut active_bonds = vec![true; g.n_bonds];
     let mut ring_bonds = vec![false; g.n_bonds];
     let mut ring_atoms = vec![false; g.n_atoms];
-    let mut atom_degrees: Vec<i32> = (0..g.n_atoms).map(|a| g.adj[a].len() as i32).collect();
+    let mut atom_degrees: Vec<i32> = (0..g.n_atoms).map(|a| g.adj(a).len() as i32).collect();
     // extraRings プロパティ相当 (フラグメントごとに上書きされる RDKit の挙動を再現)
     let mut extras_prop: Vec<Vec<usize>> = Vec::new();
+    let mut work = Bfs::new(g.n_atoms);
 
     for cur_frag in mol_frags(g) {
         if cur_frag.len() < 3 {
             continue;
         }
         let mut frag_res: Vec<Vec<usize>> = Vec::new();
-        let mut changed: BTreeSet<usize> = BTreeSet::new();
+        let mut changed = Pending::new(g.n_atoms);
         let mut nbnds = 0usize;
         for &a in &cur_frag {
             let deg = atom_degrees[a];
@@ -708,8 +764,7 @@ fn find_sssr(g: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
         let mut done_ats = vec![false; g.n_atoms];
         let mut n_atoms_done = 0usize;
         while n_atoms_done < cur_frag.len() {
-            while let Some(&cand) = changed.iter().next() {
-                changed.remove(&cand);
+            while let Some(cand) = changed.pop_first() {
                 if !done_ats[cand] {
                     done_ats[cand] = true;
                     n_atoms_done += 1;
@@ -727,6 +782,7 @@ fn find_sssr(g: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
                     &mut active_bonds,
                     &mut ring_bonds,
                     &mut ring_atoms,
+                    &mut work,
                 );
                 for &d2i in &d2nodes {
                     if !done_ats[d2i] {
@@ -739,7 +795,14 @@ fn find_sssr(g: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
                 let Some(&cand) = cur_frag.iter().find(|&&a| atom_degrees[a] == 3) else {
                     break;
                 };
-                find_rings_d3_node(g, &mut frag_res, &mut invars, cand, &active_bonds);
+                find_rings_d3_node(
+                    g,
+                    &mut frag_res,
+                    &mut invars,
+                    cand,
+                    &active_bonds,
+                    &mut work,
+                );
                 done_ats[cand] = true;
                 n_atoms_done += 1;
                 trim_bonds(cand, g, &mut changed, &mut atom_degrees, &mut active_bonds);
@@ -794,10 +857,10 @@ fn find_sssr(g: &Graph) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
 pub fn symmetrized_sssr(n_atoms: usize, bonds: &[(usize, usize)]) -> Vec<Vec<usize>> {
     let g = Graph::new(n_atoms, bonds);
     let (sssrs, extras) = find_sssr(&g);
-    let mut res = sssrs.clone();
     if extras.is_empty() {
-        return res;
+        return sssrs;
     }
+    let mut res = sssrs.clone();
 
     let bond_sssrs: Vec<Vec<usize>> = sssrs.iter().map(|r| g.to_bond_ring(r)).collect();
     let mut bond_counts = vec![0i32; g.n_bonds];
