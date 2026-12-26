@@ -2684,3 +2684,12 @@ fn glued_s_esters_and_o_ester_thiocarbamates() {
     same("O-ethyl [(3-chloro-1-benzothien-2-yl)carbonyl]thiocarbamate", "CCOC(=S)NC(=O)C1=C(C2=CC=CC=C2S1)Cl");
     same("O-(2-Phenoxyethyl) 2-furoyl(phenyl)thiocarbamate", "C1=CC=C(C=C1)N(C(=O)C2=CC=CO2)C(=S)OCCOC3=CC=CC=C3");
 }
+
+#[test]
+fn phosphorus_ring_sulfides_and_selenides() {
+    same("5,5-Dimethyl-2-phenoxy-1,3,2-dioxaphosphorinane 2-sulphide", "CC1(C)COP(=S)(Oc2ccccc2)OC1");
+    same("1,3,2-Dioxaphosphorinan-2-amine, N,N-dimethyl-, 2-sulfide", "CN(C)P1(=S)OCCCO1");
+    same("4-Phosphorinanone, 2,2,6,6-tetramethyl-1-phenyl-, 1-sulfide", "CC1(C)CC(=O)CC(C)(C)P1(=S)c1ccccc1");
+    same("2-methyl-1,3,2-dioxaphospholane 2-selenide", "CP1(=[Se])OCCO1");
+    same("dimethyl sulfide", "CSC");
+}

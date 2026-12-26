@@ -948,6 +948,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("p-cumenyl", "(4-isopropylphenyl)", false, false, ""),
         ("(thymyloxy)", "(2-isopropyl-5-methylphenoxy)", false, false, ""),
         ("phosphorinane", "phosphinane", false, false, ""),
+        // `1,3,2-Dioxaphosphorinan-2-amine`, `4-Phosphorinanone`, `oxazaphosphorinan 2-sulfide`
+        ("4-phosphorinanone", "phosphinan-4-one", false, false, ""),
+        ("phosphorinan", "phosphinane", false, false, "e"),
         ("phosphorine", "phosphinine", false, false, ""),
         ("phosphorin-", "phosphinin-", false, false, ""),
         ("phosphorin,", "phosphinine,", false, false, ""),

@@ -279,8 +279,14 @@ impl<'a> Parser<'a> {
             }
         }
         for (locs, m, p) in loc_starts {
-            if self.lx.lo(p, en) == "oxide" {
-                out.push(WordAst::Class { word: ClassWord::Oxide, mult: m, locants: locs, prefixes: vec![], span: st..en });
+            let w = match self.lx.lo(p, en) {
+                "oxide" => Some(ClassWord::Oxide),
+                "sulfide" => Some(ClassWord::OxideS),
+                "selenide" => Some(ClassWord::OxideSe),
+                _ => None,
+            };
+            if let Some(word) = w {
+                out.push(WordAst::Class { word, mult: m, locants: locs, prefixes: vec![], span: st..en });
             }
         }
         // N-methylhydrazone, O-methyloxime
