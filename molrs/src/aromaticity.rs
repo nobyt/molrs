@@ -379,7 +379,8 @@ pub(crate) fn perceive_aromaticity(
                     atom_arom[a] = true;
                 }
                 for (&b, _) in bond_count.iter().filter(|&(_, &c)| c == 1) {
-                    bond_arom[b] = true;
+                    // 三重結合は芳香環の中でも三重結合のまま (RDKit と同じ)
+                    bond_arom[b] = bonds[b].order <= 2.0;
                     open.remove(&b);
                 }
             }
@@ -427,6 +428,29 @@ mod tests {
         ] {
             let g = crate::graph::build_molecule_graph(smiles).unwrap();
             assert_eq!(g.atoms.iter().filter(|a| a.is_aromatic).count(), want, "{smiles}");
+        }
+    }
+
+    /// 芳香環の中の三重結合は三重結合のまま残り、SMILES を書いて読んでも変わらない。
+    /// 期待値 (三重結合と芳香族結合の数) は RDKit。
+    #[test]
+    fn triple_bonds_in_aromatic_rings_stay_triple() {
+        for (smiles, triple, aromatic) in [
+            ("C1#CC=CC=C1", 1, 5),
+            ("c1ccccc#1", 1, 5),
+            ("c1ccc2c(c1)C#CC=C2", 1, 10),
+            ("C1#CC=CO1", 1, 4),
+            ("C1=CC#CC=CC#CC=C1", 2, 8),
+        ] {
+            let count = |s: &str| {
+                let g = crate::graph::build_molecule_graph(s).unwrap();
+                let n = |o: f64| g.bonds.iter().filter(|b| b.bond_order == o).count();
+                (n(3.0), n(1.5), g.atoms.len())
+            };
+            let first = count(smiles);
+            assert_eq!((first.0, first.1), (triple, aromatic), "{smiles}");
+            let written = crate::canon::to_canonical_smiles(&crate::graph::build_molecule_graph(smiles).unwrap());
+            assert_eq!(count(&written), first, "{smiles} -> {written}");
         }
     }
 }
