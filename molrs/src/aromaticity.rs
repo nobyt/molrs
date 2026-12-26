@@ -324,8 +324,8 @@ pub(crate) fn perceive_aromaticity(
     //   ピロール (N を挟む 2 本を共有) は大環と合算しない。NH が 4 つの
     //   ポルフィリン (大環 20 電子) の大環はこのため芳香族にならない
     // - 組の 3 個以上の環に属する原子 (フェナレンの中心) は電子に数えない
-    // - 合格した組は原子と周縁結合 (ちょうど 1 つの環に属する結合) をマークする。
-    //   共有結合は単結合のまま (アズレンの縮合結合)
+    // - 合格した組は周縁結合 (ちょうど 1 つの環に属する結合) とその両端の原子を
+    //   マークする。共有結合 (アズレンの縮合結合) と、共有結合しか持たない原子はそのまま
     // - 環系の結合がすべて芳香族になったら打ち切る
     ring_infos.retain(|r| r.atom_set.iter().all(|&i| contrib[i].is_some()));
     let nr = ring_infos.len();
@@ -375,12 +375,13 @@ pub(crate) fn perceive_aromaticity(
                 if !huckel(&counted) {
                     continue;
                 }
-                for &a in atom_count.keys() {
-                    atom_arom[a] = true;
-                }
                 for (&b, _) in bond_count.iter().filter(|&(_, &c)| c == 1) {
                     // 三重結合は芳香環の中でも三重結合のまま (RDKit と同じ)
-                    bond_arom[b] = bonds[b].order <= 2.0;
+                    if bonds[b].order <= 2.0 {
+                        bond_arom[b] = true;
+                        atom_arom[bonds[b].a] = true;
+                        atom_arom[bonds[b].b] = true;
+                    }
                     open.remove(&b);
                 }
             }
@@ -423,6 +424,10 @@ mod tests {
             ("C1=CC2=CC=CC3=CC=CC(=C1)[C+]23", 0),              // フェナレニル
             ("CC1=C(O)C(=O)C1=O", 4),                           // スクエア酸 (2 電子)
             ("C1#CC=CC=C1", 6),                                 // ベンザイン
+            // 組の共有結合しか持たない原子は芳香族にならない
+            ("O=C1C2=C3N4NC=CC4=C2N13", 8),
+            ("C1=NN2C=C3C4=CC1=CCN4N3C=N2", 11),
+            ("C1=CC2=CC=CC3=NC(=C3)[N+]2=C1", 9),
             // NH が 4 つのポルフィリンの大環は芳香族でない
             ("C1=CC2=CC3=CC=C(N3)C=C3C=CC(N3)=CC3=CC=C(N3)C=C1N2", 20),
         ] {
