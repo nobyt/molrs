@@ -206,6 +206,61 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             return Ok(r);
         }
     }
+    // ChEBI の電荷付きの名前 `adipate(2-)`, `L-ornithinium(2+)`: 後ろの電荷を外して読み、全体の電荷が
+    // 書いたものと同じときだけ受ける
+    if let Some((core, q)) = trailing_charge(name) {
+        if let Ok(mut r) = parse(core) {
+            let net: i32 = r.structure.components.iter().map(|c| c.charge() * c.count as i32).sum();
+            if net == q {
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
+    // CAS `Benzoic acid, 2-bromo-, ion(1-)`: 中性の名前を読んで、酸性の強い H から外す
+    if let Some((core, k)) = cas_ion_suffix(name) {
+        if let Ok(mut r) = parse(core) {
+            // (`Carbonodithioic acid, O-(3-methylbutyl) ester, ion(1-)`: 母体がもう陰イオンならそのまま)
+            if r.structure.components.len() == 1 && (r.structure.components[0].charge() == -(k as i32) || deprotonate(&mut r.structure.components[0], k, true)) {
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
+    // CAS `Arsonic acid, (4-methylphenyl)-, monosodium salt`: 中性の名前を読んで k 個の H を金属に置き換える
+    if let Some((core, k, metal)) = cas_metal_salt_suffix(name) {
+        if let Ok(mut r) = parse(core) {
+            if r.structure.components.len() == 1 && deprotonate(&mut r.structure.components[0], k, false) {
+                r.structure.components.push(metal_cation(metal, k));
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
+    // CAS `..., inner salt`: 陽イオンの母体なら酸の H を 1 つ外し、中性ならアミンに移す (双性イオン)
+    if let Some(core) = name.strip_suffix(", inner salt") {
+        if let Ok(mut r) = parse(core) {
+            if r.structure.components.len() == 1 {
+                let c = &mut r.structure.components[0];
+                let ok = match c.charge() {
+                    1 => deprotonate(c, 1, false),
+                    0 => {
+                        let mut c2 = c.clone();
+                        let done = protonate_amine(&mut c2) && deprotonate(&mut c2, 1, false);
+                        if done {
+                            *c = c2;
+                        }
+                        done
+                    }
+                    _ => false,
+                };
+                if ok {
+                    r.name = name.to_string();
+                    return Ok(r);
+                }
+            }
+        }
+    }
     // `trans 4-Isobutoxycyclohexanamine`: 頭の cis/trans の後の空白をハイフンに
     for w in ["cis ", "trans ", "Cis ", "Trans ", "CIS ", "TRANS "] {
         if let Some(rest) = name.strip_prefix(w) {
