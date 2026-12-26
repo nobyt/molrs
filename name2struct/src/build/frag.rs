@@ -73,6 +73,9 @@ pub const PENDING: usize = usize::MAX;
 /// 二重結合の相手が Kekulé 化の後に決まる (部分水素化した中員環 `(3E,7E)-...-2,5,6,9-tetrahydroazonine`)。
 pub const PENDING_KEKULE: usize = usize::MAX - 1;
 
+/// 水素を補う原子と、残りの二重結合 (`find_drop`)。
+type Drop = (Vec<usize>, Vec<(usize, usize)>);
+
 /// 空間配置 (Spatial) の隣で、もとから水素だった位置。
 pub const SLOT_H: usize = usize::MAX - 2;
 /// 空間配置の隣で、deoxy などで外した原子の位置 (次に付く置換基が先に入る)。
@@ -475,7 +478,88 @@ impl Frag {
         if self.try_drop(&want, &any) {
             return Ok(());
         }
+        // 互いに繋がらない環系が多い (`H-His-His-His-His-OH`: 補う水素が 4 つ以上): 環系ごとに補う
+        let comps = self.mancude_components(&want);
+        // (縮合環の中で飽和の原子に切られた組は同じ環系: 組とその隣の原子が重ならないときだけ)
+        let hulls: Vec<std::collections::HashSet<usize>> = comps
+            .iter()
+            .map(|c| c.iter().flat_map(|&a| std::iter::once(a).chain(self.neighbors(a))).collect())
+            .collect();
+        let separate = (0..hulls.len()).all(|i| (i + 1..hulls.len()).all(|j| hulls[i].is_disjoint(&hulls[j])));
+        if comps.len() > 1 && separate {
+            let mut combo_all: Vec<usize> = Vec::new();
+            let mut pairs_all: Vec<(usize, usize)> = Vec::new();
+            for comp in &comps {
+                if let Some(p) = self.perfect_matching(comp) {
+                    pairs_all.extend(p);
+                    continue;
+                }
+                let c1: Vec<usize> = cands.iter().copied().filter(|a| comp.contains(a)).collect();
+                let c2: Vec<usize> = any.iter().copied().filter(|a| comp.contains(a)).collect();
+                let Some((combo, p)) = self.find_drop(comp, &c1).or_else(|| self.find_drop(comp, &c2)) else {
+                    return Err(BuildError::Kekulize);
+                };
+                combo_all.extend(combo);
+                pairs_all.extend(p);
+            }
+            for &a in &combo_all {
+                self.atoms[a].sat = true;
+                self.implied_h.push(a);
+            }
+            self.apply_matching(&pairs_all);
+            return Ok(());
+        }
         Err(BuildError::Kekulize)
+    }
+
+    /// mancude 結合で繋がった `want` の原子の組 (原子の順)
+    fn mancude_components(&self, want: &[usize]) -> Vec<Vec<usize>> {
+        let set: std::collections::HashSet<usize> = want.iter().copied().collect();
+        let mut seen: std::collections::HashSet<usize> = Default::default();
+        let mut out = Vec::new();
+        for &s in want {
+            if !seen.insert(s) {
+                continue;
+            }
+            let mut comp = vec![s];
+            let mut i = 0;
+            while i < comp.len() {
+                let x = comp[i];
+                i += 1;
+                for b in &self.bonds {
+                    let y = if b.a == x { b.b } else if b.b == x { b.a } else { continue };
+                    if b.mancude && set.contains(&y) && seen.insert(y) {
+                        comp.push(y);
+                    }
+                }
+            }
+            comp.sort_unstable();
+            out.push(comp);
+        }
+        out
+    }
+
+    /// `try_drop` の探索だけ (書き換えない): 水素を補う原子と、残りの二重結合
+    fn find_drop(&self, want: &[usize], cands: &[usize]) -> Option<Drop> {
+        for k in 1..=3usize {
+            if (want.len() - k.min(want.len())) % 2 == 1 {
+                continue;
+            }
+            let mut found: Option<Drop> = None;
+            combinations(cands, k, &mut |combo| {
+                let rest: Vec<usize> = want.iter().copied().filter(|a| !combo.contains(a)).collect();
+                if let Some(p) = self.perfect_matching(&rest) {
+                    found = Some((combo.to_vec(), p));
+                    true
+                } else {
+                    false
+                }
+            });
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
     }
 
     fn try_drop(&mut self, want: &[usize], cands: &[usize]) -> bool {
