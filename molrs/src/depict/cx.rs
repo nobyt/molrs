@@ -559,7 +559,7 @@ impl<'a> Bodies<'a> {
             if size(self, b) >= size(self, a) {
                 self.move_substituent(link, a);
             } else {
-                self.move_ring(link, a, b);
+                self.move_ring(link, b);
             }
             for x in &mut self.of {
                 if *x == a.max(b) {
@@ -678,7 +678,7 @@ impl<'a> Bodies<'a> {
     }
 
     /// 環の側を動かして、置換基の結合の先に合わせる。
-    fn move_ring(&mut self, link: &Link, _fixed: usize, body: usize) {
+    fn move_ring(&mut self, link: &Link, body: usize) {
         let moving = self.members(body);
         let near = self.c.pos[link.near];
         let Some(dir) = (self.c.pos[link.end] - near).normalized() else {
@@ -715,7 +715,9 @@ impl<'a> Bodies<'a> {
         let still: Vec<usize> = (0..self.of.len())
             .filter(|&i| !self.c.hidden[i] && self.of[i] == self.partner(link, moving))
             .collect();
-        let mut best: Option<(f64, Vec<Point2>, Option<(usize, usize)>)> = None;
+        // (重なり, 座標, 使った辺)
+        type Choice = (f64, Vec<Point2>, Option<(usize, usize)>);
+        let mut best: Option<Choice> = None;
         for s in sites {
             let (center, turn, to, axis) = place(s);
             for &mirror in mirrors {
