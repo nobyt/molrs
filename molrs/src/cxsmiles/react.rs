@@ -6,7 +6,7 @@ use super::expand::write;
 use super::*;
 use crate::aromaticity::adjusted_valence;
 use crate::graph::{aromatic_takes_double_bond, default_valences, get_bond_order, MoleculeGraph};
-use crate::smarts::{restricted_matches, AtomExpr, BondExpr, QueryDouble, SmartsPattern};
+use crate::smarts::{restricted_matches, AtomExpr, BondExpr, MolView, QueryDouble, SmartsPattern};
 use crate::smiles::{AtomSpec, BondKind, BondSpec};
 use crate::stereo::WrittenStereo;
 
@@ -77,11 +77,12 @@ impl CxSmarts {
             .map(|r| r.to_graph())
             .collect::<Result<Vec<_>, _>>()?;
         let stereo: Vec<WrittenStereo> = graphs.iter().map(crate::stereo::written_stereo).collect();
+        let views: Vec<MolView> = graphs.iter().map(MolView::build).collect();
         // 成分ごとの一致 (部分パターンの原子 → グラフの原子)
         let mut found: Vec<Vec<Vec<usize>>> = Vec::new();
         for (t, atoms) in templates.iter().enumerate() {
             let part = part(pattern, atoms);
-            let mut hits = restricted_matches(&graphs[t], &part, &|_, _| true);
+            let mut hits = restricted_matches(&views[t], Some(&stereo[t]), &part, &|_, _| true);
             hits.sort_unstable();
             hits.dedup();
             found.push(hits);

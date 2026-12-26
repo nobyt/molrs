@@ -814,6 +814,19 @@ impl<'a> Parser<'a> {
         // λ 標記 `1lambda6-`, `lambda5-`
         if let Some((n, q)) = self.lx.lambda_at(p, end) {
             if self.lx.byte(q) == Some(b'-') {
+                // `lambda4-sulfanylmethyl` (括弧なし): λ は炭素の母体でなく内側の単核の基のもの
+                for (mut s, p3) in self.simple_substituent_core(q + 1, end) {
+                    let mono = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-");
+                    if !mono || p3 >= end || !s.is_substituent() || !s.prefixes.is_empty() {
+                        continue;
+                    }
+                    s.prefixes.insert(0, PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(n), span: p..q });
+                    s.span = p..p3;
+                    out.push((
+                        PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Subst(Box::new(s)), span: p..p3 },
+                        self.skip_hyphen(p3, end),
+                    ));
+                }
                 out.push((
                     PrefixAst { locants: vec![], mult: 1, mult_form: MultForm::None, body: PrefixBody::Lambda(n), span: p..q },
                     q + 1,
@@ -1760,7 +1773,7 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 // `distannathiane`, `disilathiane` は Sn-S-Sn の鎖 (siloxane と同じ)
-                if ending == "an" && reps.len() == 2 && reps[0].locants.is_empty() && reps[1].locants.is_empty() && matches!(reps[0].element, "Si" | "Ge" | "Sn" | "Pb") {
+                if ending == "an" && reps.len() == 2 && reps[0].locants.is_empty() && reps[1].locants.is_empty() && (matches!(reps[0].element, "Si" | "Ge" | "Sn" | "Pb") || reps[0].mult > 1 && reps[1].mult == 1 && matches!(reps[0].element, "B" | "P" | "As" | "Sb" | "S" | "Se" | "Te")) {
                     continue;
                 }
                 if self.lx.at(q, ending) {

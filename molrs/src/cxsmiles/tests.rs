@@ -1068,3 +1068,25 @@ fn reaction_products() {
     let q: CxSmarts = parse_cxsmarts("[C:1]*>>[C:1]O |m:1:0|").unwrap();
     assert!(q.run(&[&parse("CCO")]).is_err());
 }
+
+#[test]
+fn matcher_agrees_with_matches_cxsmiles() {
+    let targets = ["CC(O)c1ccccc1", "F[C@](Cl)(Br)I", "[CH3:1]O>>[CH3:1]Cl"];
+    for q in [
+        "[#6] |s:0:3|",
+        "F[C@](Cl)(Br)I",
+        "*c1ccccc1 |$_R1;;;;;;$,RG:_R1={C},{O}|",
+        "[C:1]O>>[C:1]Cl",
+        "C[CH2]O |LN:1:1.3|",
+    ] {
+        let Ok(q) = parse_cxsmarts(q) else {
+            panic!("{q}");
+        };
+        let matcher = q.matcher().unwrap();
+        for t in targets {
+            let t = parse_cxsmiles(t).unwrap();
+            let direct = q.matches_cxsmiles(&t).unwrap();
+            assert_eq!(matcher.matches(&CxTarget::new(&t).unwrap()).unwrap(), direct);
+        }
+    }
+}

@@ -7,7 +7,7 @@
 
 use crate::graph::MoleculeGraph;
 
-use super::label::atom_marks;
+use super::label::{atom_marks, AtomMarks};
 use super::{Coords2D, WedgeDir};
 
 /// 結合を含む最小の環の員数。
@@ -22,11 +22,11 @@ fn smallest_ring(g: &MoleculeGraph, i: usize, j: usize) -> Option<usize> {
     g.ring_atom_sets.iter().filter(has_bond).map(Vec::len).min()
 }
 
-/// 立体を持ちうるのに未指定の二重結合か (両端に他の重原子隣接がある)。
+/// 立体を持ちうるのに未指定の二重結合か (両端に、重原子か D・T の隣接がある)。
 /// 環内では、シスとトランスがどちらもありうる 8 員環以上だけ。
 /// 2D 描画は見かけ上の幾何を持ってしまうため、MOL では crossed bond
 /// (stereo code 3 = cis/trans either) で「未指定」を明示する。
-fn is_unspecified_stereogenic_double(g: &MoleculeGraph, bi: usize) -> bool {
+fn is_unspecified_stereogenic_double(g: &MoleculeGraph, marks: &[AtomMarks], bi: usize) -> bool {
     let b = &g.bonds[bi];
     if g.kekule_bond_orders[bi] != 2.0 || b.stereo.is_some() {
         return false;
@@ -35,12 +35,12 @@ fn is_unspecified_stereogenic_double(g: &MoleculeGraph, bi: usize) -> bool {
     if smallest_ring(g, i, j).is_some_and(|n| n < 8) {
         return false;
     }
-    let has_other_heavy = |x: usize, other: usize| {
+    let has_other_substituent = |x: usize, other: usize| {
         g.adjacency[x]
             .iter()
-            .any(|&nb| nb != other && g.atoms[nb].symbol != "H")
+            .any(|&nb| nb != other && (g.atoms[nb].symbol != "H" || marks[nb].isotope.is_some()))
     };
-    has_other_heavy(i, j) && has_other_heavy(j, i)
+    has_other_substituent(i, j) && has_other_substituent(j, i)
 }
 
 fn bond_type_code(order: f64) -> u8 {
@@ -85,6 +85,7 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
             visible.push(i);
         }
     }
+    let marks = atom_marks(g);
     let bonds: Vec<usize> = (0..g.bonds.len())
         .filter(|&bi| {
             let b = &g.bonds[bi];
@@ -127,7 +128,7 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
                 }
             }
             None => {
-                if is_unspecified_stereogenic_double(g, bi) {
+                if is_unspecified_stereogenic_double(g, &marks, bi) {
                     3 // crossed bond: cis/trans either
                 } else {
                     0
@@ -148,7 +149,6 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
         .filter(|&&i| g.atoms[i].formal_charge != 0)
         .map(|&i| (new_idx[i], i32::from(g.atoms[i].formal_charge)))
         .collect();
-    let marks = atom_marks(g);
     // 不対電子は 1 個 = 2 (二重項)、2 個 = 3 (三重項) と書く
     let radicals = visible
         .iter()

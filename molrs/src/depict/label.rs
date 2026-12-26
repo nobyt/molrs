@@ -17,9 +17,10 @@ fn char_width(c: char) -> f64 {
         'I' => 0.278,
         'f' | 't' => 0.278,
         'r' => 0.333,
-        'c' | 's' => 0.5,
-        'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' | 'v' | 'x' | 'y' | 'z'
-        | 'k' | 'w' | 'm' => 0.556,
+        'c' | 's' | 'k' | 'v' | 'x' | 'y' | 'z' => 0.5,
+        'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
+        'w' => 0.722,
+        'm' => 0.833,
         '0'..='9' => 0.556,
         '+' | '–' => 0.584,
         '•' => 0.35,
@@ -266,23 +267,36 @@ pub(crate) fn has_label(
 const SUB_SIZE: f64 = 0.7;
 const SUB_DY: f64 = 0.25;
 const SUP_DY: f64 = -0.4;
-/// 右上へ出る結合を避けて、電荷を上げるときの高さ。
-const HIGH_SUP_DY: f64 = -0.78;
+/// 電荷などの高さの候補。右上へ出る結合や、上に積んだ H₂ を避けて上げる。
+pub(crate) const SUP_LEVELS: [f64; 3] = [SUP_DY, -0.78, -1.0];
 /// 大文字の高さの半分 (フォントサイズ比)。
-const HALF_CAP: f64 = 0.36;
+pub(crate) const HALF_CAP: f64 = 0.36;
+/// 文字の高さの半分。記号だけの上付きは、大文字より低い。
+fn half_height(text: &str) -> f64 {
+    if text.chars().all(|c| matches!(c, '–' | '•')) {
+        0.17
+    } else if text.chars().all(|c| matches!(c, '+' | '–' | '•')) {
+        0.25
+    } else {
+        HALF_CAP
+    }
+}
+
 /// 上下に積むときの行間 (フォントサイズ比)。
 const LINE_STEP: f64 = 0.86;
+/// H₂ を電荷のある記号の上に積むときの行間。下付きの 2 が電荷に当たらない。
+const LINE_STEP_OVER_SUP: f64 = 1.08;
 
 /// ラベルを組版する。
 ///
 /// `centered` なら 2 文字の元素記号の全体を、そうでなければ結合のある側の
 /// 文字 (右置きなら先頭、左置きなら末尾) を原子の位置に合わせる (GR-2.1.5)。
-/// `raised` なら電荷を高く上げる。
+/// 電荷と不対電子は `sup_dy` (em、負 = 上) の高さに置く。
 pub(crate) fn build_label(
     spec: &LabelSpec,
     side: HSide,
     centered: bool,
-    raised: bool,
+    sup_dy: f64,
     style: &Style,
 ) -> AtomLabel {
     let fs = style.font_size_pt;
@@ -318,10 +332,7 @@ pub(crate) fn build_label(
         }
         sup.push(if spec.charge > 0 { '+' } else { '–' });
     }
-    let sup = (!sup.is_empty()).then(|| {
-        let dy = if raised { HIGH_SUP_DY } else { SUP_DY };
-        run(sup, SUB_SIZE, dy)
-    });
+    let sup = (!sup.is_empty()).then(|| run(sup, SUB_SIZE, sup_dy));
 
     let width = |r: &Run| text_width(&r.text) * fs * r.rel_size;
     let mut main: Vec<Run> = Vec::new();
@@ -348,6 +359,7 @@ pub(crate) fn build_label(
             stacked = hydrogens;
         }
     }
+    let has_sup = sup.is_some();
     main.extend(sup);
     let anchor = if centered || side == HSide::Below || side == HSide::Above {
         text_width(text) / 2.0
@@ -365,6 +377,8 @@ pub(crate) fn build_label(
     if !stacked.is_empty() {
         let step = if side == HSide::Below {
             LINE_STEP
+        } else if has_sup && spec.n_h >= 2 {
+            -LINE_STEP_OVER_SUP
         } else {
             -LINE_STEP
         };
@@ -378,7 +392,7 @@ pub(crate) fn build_label(
         let mut x = l.origin.x;
         for r in &l.runs {
             let (w, y) = (width(r), l.origin.y + r.dy_em * fs);
-            let h = HALF_CAP * fs * r.rel_size;
+            let h = half_height(&r.text) * fs * r.rel_size;
             // 文字の左右には字送りの余白がある
             let side = 0.06 * fs * r.rel_size;
             let round = matches!(r.text.as_str(), "O" | "C" | "S" | "D" | "Se" | "Cl");
@@ -469,10 +483,10 @@ pub(crate) fn place_labels(
         let has_sup = spec.charge != 0 || spec.marks.radical > 0;
         let choices = sides
             .into_iter()
-            .flat_map(|side| [(side, false), (side, true)])
-            .filter(|&(_, raised)| has_sup || !raised);
-        for (side, raised) in choices {
-            let label = build_label(spec, side, centered, raised, style);
+            .flat_map(|side| SUP_LEVELS.map(|dy| (side, dy)))
+            .filter(|&(_, dy)| has_sup || dy == SUP_DY);
+        for (side, sup_dy) in choices {
+            let label = build_label(spec, side, centered, sup_dy, style);
             let mut cost = 0.0;
             for r in &label.rects {
                 let r = r.moved(pt[i]);
@@ -515,6 +529,32 @@ pub(crate) fn place_labels(
     placed
 }
 
+/// 近い原子 (結合 2 本以内) のラベルどうしが重なる組の数。
+pub(crate) fn crowded_labels(
+    pt: &[Point2],
+    vadj: &[Vec<usize>],
+    labels: &[Option<AtomLabel>],
+) -> usize {
+    let hit = |i: usize, j: usize| {
+        let (Some(a), Some(b)) = (&labels[i], &labels[j]) else {
+            return false;
+        };
+        a.rects.iter().any(|r| {
+            let r = r.moved(pt[i] - pt[j]);
+            b.rects.iter().any(|&o| r.overlaps(o))
+        })
+    };
+    (0..pt.len())
+        .map(|i| {
+            let mut near: Vec<usize> = vadj[i].clone();
+            near.extend(vadj[i].iter().flat_map(|&j| &vadj[j]));
+            near.sort_unstable();
+            near.dedup();
+            near.into_iter().filter(|&j| j > i && hit(i, j)).count()
+        })
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -538,7 +578,7 @@ mod tests {
     #[test]
     fn reversed_labels_keep_the_charge_last() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("N", 3, 1), HSide::Left, false, false, &s);
+        let l = build_label(&spec("N", 3, 1), HSide::Left, false, SUP_DY, &s);
         assert_eq!(texts(&l), ["H3N+"]);
         // N の中心が原点に来る
         assert!(l.rects[2].min.x < 0.0 && l.rects[2].max.x > 0.0);
@@ -548,7 +588,7 @@ mod tests {
     #[test]
     fn hydrogens_can_stack_vertically() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("N", 2, 1), HSide::Below, false, false, &s);
+        let l = build_label(&spec("N", 2, 1), HSide::Below, false, SUP_DY, &s);
         assert_eq!(texts(&l), ["N+", "H2"]);
         assert!(l.lines[1].origin.y > 0.0);
     }
@@ -559,19 +599,19 @@ mod tests {
         let mut c = spec("C", 3, 0);
         c.marks.isotope = Some(13);
         assert_eq!(
-            texts(&build_label(&c, HSide::Right, false, false, &s)),
+            texts(&build_label(&c, HSide::Right, false, SUP_DY, &s)),
             ["13CH3"]
         );
         let mut d = spec("H", 0, 0);
         d.marks.isotope = Some(2);
         assert_eq!(
-            texts(&build_label(&d, HSide::Right, false, false, &s)),
+            texts(&build_label(&d, HSide::Right, false, SUP_DY, &s)),
             ["D"]
         );
         let mut r = spec("O", 0, -1);
         r.marks.radical = 1;
         assert_eq!(
-            texts(&build_label(&r, HSide::Right, false, false, &s)),
+            texts(&build_label(&r, HSide::Right, false, SUP_DY, &s)),
             ["O•–"]
         );
     }
@@ -590,11 +630,25 @@ mod tests {
     #[test]
     fn bonds_stop_just_outside_the_letters() {
         let s = Style::acs_1996();
-        let l = build_label(&spec("O", 1, 0), HSide::Right, false, false, &s);
+        let l = build_label(&spec("O", 1, 0), HSide::Right, false, SUP_DY, &s);
         let trim = |x: f64, y: f64| l.trim_distance(Point2::ZERO, Point2::new(x, y), 1.6);
         assert!((trim(0.0, 1.0) - (0.36 * 10.0 + 1.6)).abs() < 1e-9);
         assert!((trim(-1.0, 0.0) - (0.329 * 10.0 + 1.6)).abs() < 1e-9);
         // 右には H があるので、その先まで
         assert!(trim(1.0, 0.0) > 10.0);
+    }
+
+    fn overlapping_runs(l: &AtomLabel) -> bool {
+        (0..l.rects.len()).any(|i| (0..i).any(|j| l.rects[i].overlaps(l.rects[j])))
+    }
+
+    /// 上に積んだ H₂ の 2 と、N の + が重ならない。
+    #[test]
+    fn stacked_hydrogens_leave_room_for_the_charge() {
+        let s = Style::acs_1996();
+        for side in [HSide::Above, HSide::Below, HSide::Left, HSide::Right] {
+            let l = build_label(&spec("N", 2, 1), side, false, SUP_DY, &s);
+            assert!(!overlapping_runs(&l), "{side:?}");
+        }
     }
 }

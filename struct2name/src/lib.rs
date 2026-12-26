@@ -133,8 +133,8 @@ fn settle(s: String) -> String {
 
 /// 二重結合の置き方 (ケクレ構造) によらない正準形。どの原子の水素の数、電荷、結合次数の和も残るので、
 /// 互変異性体やラジカルは区別する。芳香族と見なされない共役環 (`biphenylene` の 4 員環、`[8]annulene`)
-/// では、名前は二重結合の置き方を決めない。
-fn kekule_free(smiles: &str) -> Option<String> {
+/// では、名前は二重結合の置き方を決めない。`spread` ならアミジニウム・グアニジニウムの電荷の位置にもよらない。
+fn kekule_free(smiles: &str, spread: bool) -> Option<String> {
     let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
     let n = g.atoms.len();
     let heavy = |i: usize| g.atoms[i].symbol != "H";
@@ -143,6 +143,25 @@ fn kekule_free(smiles: &str) -> Option<String> {
         let o = g.kekule_bond_orders.get(k).copied().unwrap_or(b.bond_order);
         sum[b.begin_idx] += o;
         sum[b.end_idx] += o;
+    }
+    let mut charge: Vec<i32> = g.atoms.iter().map(|a| a.formal_charge as i32).collect();
+    if spread {
+        let mut any = false;
+        for (k, b) in g.bonds.iter().enumerate() {
+            let o = g.kekule_bond_orders.get(k).copied().unwrap_or(b.bond_order);
+            for (c, x) in [(b.begin_idx, b.end_idx), (b.end_idx, b.begin_idx)] {
+                let amino = |j: usize| j != x && g.atoms[j].symbol == "N" && g.atoms[j].formal_charge == 0;
+                if o.round() == 2.0 && g.atoms[c].symbol == "C" && g.atoms[x].symbol == "N" && charge[x] == 1 && g.adjacency[c].iter().any(|&j| amino(j)) {
+                    charge[x] = 0;
+                    sum[x] -= 1.0;
+                    sum[c] -= 1.0;
+                    any = true;
+                }
+            }
+        }
+        if !any {
+            return None;
+        }
     }
     // 結合を単結合だけにし、結合次数の和は同位体の数字の所に書いておく
     let mut s = String::new();
@@ -154,8 +173,8 @@ fn kekule_free(smiles: &str) -> Option<String> {
         if h > 0 {
             s.push_str(&format!("H{h}"));
         }
-        if a.formal_charge != 0 {
-            s.push_str(&format!("{:+}", a.formal_charge));
+        if charge[i] != 0 {
+            s.push_str(&format!("{:+}", charge[i]));
         }
         s.push(']');
         for (k, b) in g.bonds.iter().enumerate() {
@@ -217,7 +236,8 @@ impl Reference {
         let same = || {
             let f = flat(&s);
             f.as_deref() == Some(&self.flat) || self.cold.is_some() && cold(&s) == self.cold || f.is_some_and(|f| settle(f) == settle(self.flat.clone()))
-                || self.smiles.contains(['1', '%']) && kekule_free(&s).is_some_and(|k| Some(k) == kekule_free(&self.smiles))
+                || self.smiles.contains('+') && self.smiles.contains(['N', 'n']) && kekule_free(&s, true).is_some_and(|k| Some(k) == kekule_free(&self.smiles, true))
+                || self.smiles.contains(['1', '%']) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false))
         };
         if no_stereo(&i) != no_stereo(&self.inchi) || !same() {
             return Err(Mismatch::Constitution);
@@ -393,6 +413,17 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     }
     let mut w = assembly::join(m).unwrap_or_else(|| m.clone());
     w.oxides = rings::ring_oxides(&w);
+    w.ylium = !opt.single;
+    if w.ylium {
+        for a in 0..w.atoms.len() {
+            if w.atoms[a].q == 1 && w.atoms[a].rad == 2 && matches!(w.el(a), "N" | "O") && !w.adj[a].is_empty() {
+                w.atoms[a].rad = 0;
+                if !w.hydride_lost(a) {
+                    w.atoms[a].rad = 2;
+                }
+            }
+        }
+    }
     Namer::new(&w, opt).component()
 }
 

@@ -137,6 +137,36 @@ const TROPANE: Template = Template {
     hetero: Some(7),
 };
 
+/// ビシクロ[3.3.1] (グラナタン、ビスピジンなど)。トロパンの図の 3 炭素の
+/// 橋を、橋頭の中点のまわりに 180° 回して左にも置いたもの。
+const BICYCLO_3_3_1: Template = Template {
+    vertices: &[
+        ((0.2162, 0.4399), (-0.125, 0.716, -0.454), &[60.0]),
+        ((1.1935, 0.6514), (0.869, 0.469, -0.542), &[60.0, 330.0]),
+        ((1.6898, -0.2167), (1.095, -0.427, -0.106), &[0.0, 270.0]),
+        ((0.7941, -0.6612), (0.589, -0.575, 0.769), &[300.0, 60.0]),
+        ((-0.1901, -0.4838), (-0.378, -0.229, 0.734), &[240.0]),
+        ((-1.1674, -0.6953), (-1.059, -0.811, 0.229), &[180.0, 270.0]),
+        ((-1.6637, 0.1728), (-0.979, -0.724, -0.786), &[180.0, 240.0]),
+        ((-0.7680, 0.6173), (-0.779, 0.233, -1.082), &[150.0, 90.0]),
+        ((-0.0600, 1.1500), (-0.429, 0.713, 0.476), &[90.0, 150.0]),
+    ],
+    edges: &[
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 0),
+        (0, 8),
+        (4, 8),
+    ],
+    prefers_flat_when_fused: true,
+    hetero: None,
+};
+
 /// アダマンタンと同じ向きから見た図。3D 骨格をそのまま投影している。
 const DIAMANTANE: Template = Template {
     vertices: &[
@@ -388,6 +418,7 @@ pub(crate) fn layout(g: &MoleculeGraph, sys: &RingSystem, vadj: &[Vec<usize>]) -
         &TRIPTYCENE,
         &NORBORNANE,
         &TROPANE,
+        &BICYCLO_3_3_1,
         &BICYCLO_1_1_1,
     ] {
         let frame = Frame::from_template(t);
@@ -591,7 +622,9 @@ fn fit(t: &Target, f: &Frame, atoms: &[usize]) -> Option<Fit> {
             if sv != sw {
                 if !locked[w] {
                     swapped[w] = !swapped[w];
-                } else if !locked[v] {
+                } else if !locked[v] || cost >= 100.0 {
+                    // 3D では作れない立体の指定 (データの誤り) なら、読みは
+                    // くさびに任せ、2 つの H が重ならない置き方を採る
                     swapped[v] = !swapped[v];
                 }
             }
@@ -761,7 +794,11 @@ fn core_rings(t: &Target, sys: &RingSystem, core: &[usize]) -> Vec<Vec<usize>> {
 
 /// 多面体の 3D 骨格。隣接行列の固有ベクトルを初期座標にし、結合長と
 /// 1,3 距離が揃うまで緩める。
+///
+/// 1,3 距離だけでは面が平らにならず、C70 の赤道のような六員環の帯が内側へ
+/// くぼむ。外向きの圧力を加えて、全体を滑らかな凸の形にする。
 fn embed(adj: &[Vec<usize>]) -> Option<Vec<Vec3>> {
+    const PRESSURE: f64 = 0.2;
     let n = adj.len();
     let mut m = vec![0.0; n * n];
     for (i, nbrs) in adj.iter().enumerate() {
@@ -793,8 +830,11 @@ fn embed(adj: &[Vec<usize>]) -> Option<Vec<Vec3>> {
     for p in x.iter_mut() {
         *p = *p / mean;
     }
-    for _ in 0..600 {
-        let mut f = vec![Vec3::ZERO; n];
+    for _ in 0..1500 {
+        let mut f: Vec<Vec3> = x
+            .iter()
+            .map(|p| p.normalized().unwrap_or(Vec3::ZERO) * PRESSURE)
+            .collect();
         for &(i, j, d0, k) in &springs {
             let d = x[j] - x[i];
             let r = d.norm().max(1e-9);
@@ -807,8 +847,11 @@ fn embed(adj: &[Vec<usize>]) -> Option<Vec<Vec3>> {
         }
     }
     let center = x.iter().fold(Vec3::ZERO, |s, &p| s + p) / n as f64;
+    // 圧力で伸びたぶんを戻し、平均の結合長を 1 にする
+    let bonds = springs.iter().filter(|s| s.3 == 1.0);
+    let mean = bonds.clone().map(|s| x[s.0].distance(x[s.1])).sum::<f64>() / bonds.count() as f64;
     for p in x.iter_mut() {
-        *p = *p - center;
+        *p = (*p - center) / mean;
     }
     // 固有値の縮退などで潰れた骨格は使わない
     let ok = springs

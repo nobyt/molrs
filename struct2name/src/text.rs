@@ -271,7 +271,7 @@ pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
     // `propane-1,3-bis(aminium)`
-    if n > 1 && s.ends_with("minium") {
+    if n > 1 && (s.ends_with("minium") || s.ends_with("amidium") || s == "ylium") {
         return format!("{}({s})", bis(n));
     }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある

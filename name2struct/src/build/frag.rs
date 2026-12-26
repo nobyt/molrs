@@ -109,6 +109,8 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
         ("I", 1) | ("Br", 1) | ("Cl", 1) => "O",
         ("O", -1) | ("S", -1) | ("Se", -1) => "F",
         ("C", 1) | ("Si", 1) | ("Ge", 1) | ("Sn", 1) => "B",
+        // `propane-2,2-bis(ylium)`, `ethane-1,1-bis(ylium)` = CH3-CH(2+)
+        ("C", 2) => "O",
         ("N", -2) | ("O", -2) | ("S", -2) => "F0",
         _ => "",
     };
