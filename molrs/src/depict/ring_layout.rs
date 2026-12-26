@@ -16,7 +16,7 @@ use std::f64::consts::PI;
 use crate::graph::MoleculeGraph;
 
 use super::point2::Point2;
-use super::{cage, macrocycle, ring_opt, DepictError};
+use super::{cage, macrocycle, project, ring_opt, DepictError};
 
 /// 辺共有で連結した環の集まり (ローカル座標を持つ)。
 pub(crate) struct RingSystem {
@@ -53,7 +53,7 @@ pub(crate) fn ring_systems(g: &MoleculeGraph) -> Vec<RingSystem> {
         }
         n_comp += 1;
     }
-    (0..n_comp)
+    let mut systems: Vec<RingSystem> = (0..n_comp)
         .map(|c| {
             let members: Vec<usize> = (0..nr).filter(|&r| comp[r] == c).collect();
             let mut atoms = Vec::new();
@@ -69,7 +69,29 @@ pub(crate) fn ring_systems(g: &MoleculeGraph) -> Vec<RingSystem> {
                 atoms,
             }
         })
-        .collect()
+        .collect();
+    // かご型では環の一覧が 1 つ欠けることがあり、2 原子を共有するのに分かれた
+    // 系が残る。別々に描くと片方の原子でしか繋がらないので、1 つにまとめる
+    let mut i = 0;
+    while i < systems.len() {
+        let twin = (i + 1..systems.len())
+            .find(|&j| shared_atoms(&systems[i].atoms, &systems[j].atoms) >= 2);
+        let Some(j) = twin else {
+            i += 1;
+            continue;
+        };
+        let other = systems.remove(j);
+        let new = other
+            .atoms
+            .into_iter()
+            .filter(|a| !systems[i].atoms.contains(a));
+        let new: Vec<usize> = new.collect();
+        systems[i].atoms.extend(new);
+        systems[i].rings.extend(other.rings);
+        systems[i].rings.sort_unstable();
+        i = 0;
+    }
+    systems
 }
 
 /// 描いた環系。`slots` と `depth` は投影図で描いたときだけ入る。
@@ -82,6 +104,16 @@ pub(crate) struct RingLayout {
     pub depth: Vec<(usize, f64)>,
 }
 
+impl From<cage::Cage> for RingLayout {
+    fn from(c: cage::Cage) -> Self {
+        RingLayout {
+            pos: c.pos,
+            slots: c.slots,
+            depth: c.depth,
+        }
+    }
+}
+
 impl RingLayout {
     /// 遠近をつけた投影図か。向きに慣用があるので回さない。
     pub fn is_perspective(&self) -> bool {
@@ -89,24 +121,38 @@ impl RingLayout {
     }
 }
 
+/// 密なかごでない環系を投影図に替えるのは、詰まりがこの割合まで減るときだけ。
+/// モルヒネのように慣用の平面図がある骨格を、わずかな差で描き替えない。
+const WORTH: f64 = 0.5;
+
 /// 系のローカル座標 (結合長 = 1.0)。
 pub(crate) fn layout_ring_system(
     g: &MoleculeGraph,
     sys: &RingSystem,
     vadj: &[Vec<usize>],
+    project: bool,
 ) -> Result<RingLayout, DepictError> {
-    if let Some(c) = cage::layout(g, sys, vadj) {
-        return Ok(RingLayout {
-            pos: c.pos,
-            slots: c.slots,
-            depth: c.depth,
-        });
+    let mut best: RingLayout = match cage::layout(g, sys, vadj) {
+        Some(c) if c.closed => return Ok(c.into()),
+        Some(c) => c.into(),
+        None => RingLayout {
+            pos: flat_layout(g, sys, vadj)?,
+            slots: Vec::new(),
+            depth: Vec::new(),
+        },
+    };
+    // 原子が詰まる骨格は、3D に起こした投影図のほうが読みやすければそちらにする
+    let crowd = project::crowding(g, vadj, &best.pos, &best.slots);
+    let compact = project::is_compact(g, sys);
+    if project && (crowd.rings || (compact && crowd.groups)) {
+        if let Some(c) = project::layout(g, sys, vadj) {
+            let worth = if compact { 0.9 } else { WORTH };
+            if project::crowding(g, vadj, &c.pos, &c.slots).cost < worth * crowd.cost {
+                best = c.into();
+            }
+        }
     }
-    Ok(RingLayout {
-        pos: flat_layout(g, sys, vadj)?,
-        slots: Vec::new(),
-        depth: Vec::new(),
-    })
+    Ok(best)
 }
 
 /// 投影図にしない環系の座標。
@@ -263,7 +309,7 @@ mod tests {
         let systems = ring_systems(&g);
         let layouts = systems
             .iter()
-            .map(|s| layout_ring_system(&g, s, &g.adjacency).unwrap().pos)
+            .map(|s| layout_ring_system(&g, s, &g.adjacency, true).unwrap().pos)
             .collect();
         (g, layouts)
     }
