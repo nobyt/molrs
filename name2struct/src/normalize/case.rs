@@ -49,7 +49,9 @@ pub(super) fn case_fixes(mut n: Normalized) -> Normalized {
         let after_hyphen = i > 0 && matches!(b[i - 1], b'-' | b')') || b[..i].ends_with(b"yl");
         // 多重母体 `benzo[1,2-d:4,5-d']bis(1,3)dioxole`
         let multi = [&b"]bis"[..], b"]tris"].iter().any(|w| b[..i].ends_with(w));
-        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen || multi) {
+        // `4H-Cyclopenta(4,5)thieno(2,3-d)pyrimidine`: a で終わる縮合接頭語の後の周辺ロカント
+        let cyclo = [&b"cyclopenta"[..], b"cyclohepta", b"cycloocta", b"cyclopropa", b"cyclobuta"].iter().any(|w| b[..i].to_ascii_lowercase().ends_with(w));
+        if b[i] != b'(' || !(i == 0 || matches!(b[i - 1], b'o' | b']' | b' ' | b'[') || after_hyphen || multi || cyclo) {
             continue;
         }
         let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };

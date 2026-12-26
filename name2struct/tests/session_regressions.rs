@@ -2629,3 +2629,8 @@ fn cas_s_triazole_2_thiol_and_biphenoxy() {
     same("s-Triazole-2-thiol, 5-(4-biphenylyloxymethyl)-1-(o-ethoxyphenyl)-", "CCOC1=CC=CC=C1N2C(=NNC2=S)COC3=CC=C(C=C3)C4=CC=CC=C4");
     same("s-Triazole-2-thiol, 5-(4-biphenoxymethyl)-1-(p-tolyl)-", "Cc1ccc(cc1)N1C(=S)NN=C1COc1ccc(cc1)-c1ccccc1");
 }
+
+#[test]
+fn cyclopenta_peri_locants_in_parentheses() {
+    same("4H-Cyclopenta(4,5)thieno(2,3-d)pyrimidin-4-one, 1,5,6,7-tetrahydro-2-phenyl-", "O=C1NC(=NC2=C1C1=C(S2)CCC1)c1ccccc1");
+}
