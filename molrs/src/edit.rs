@@ -93,7 +93,7 @@ use crate::aromaticity::{adjusted_valence, perceive_aromaticity, AromAtom, AromB
 use crate::elements::atomic_number;
 use crate::graph::{default_valences, find_bridges, AtomInfo, BondInfo, MoleculeGraph};
 use crate::rings::symmetrized_sssr;
-use crate::smiles::{AtomSpec, BondSpec, ParsedMolecule};
+use crate::smiles::{AtomSpec, BondKind, BondSpec, ParsedMolecule};
 
 /// Element symbols molrs computes implicit H for via a valence table
 /// ([`default_valences`]). Anything else (metals, wildcards, ...) gets zero
@@ -189,9 +189,11 @@ fn isotope_of(g: &MoleculeGraph, heavy_idx: usize) -> Option<u16> {
 /// symbol/chiral_tag unless `old_idx` is in `touched`; `New` is a freshly
 /// specified atom, never has stereo). `heavy_bonds`: bonds between heavy
 /// atoms, referencing indices into `heavy` (i.e. already the *new*
-/// numbering). `touched`: old-index-space atoms whose own incident bonds
+/// numbering) as `(a, b, order, dative)`, `a` being the donor. `touched`: old-index-space atoms whose own incident bonds
 /// changed as part of this edit — their `chiral_tag` is dropped (Deviation
 /// 3); `BondInfo::stereo` is always dropped on every bond regardless.
+type HeavyBond = (usize, usize, f64, bool);
+
 enum HeavySource {
     Old(usize),
     /// Same identity (isotope carried over) as `Old(old_idx)`, but with a
@@ -203,7 +205,7 @@ enum HeavySource {
 fn rebuild(
     g: &mut MoleculeGraph,
     heavy: &[HeavySource],
-    heavy_bonds: &[(usize, usize, f64)],
+    heavy_bonds: &[HeavyBond],
     touched: &BTreeSet<usize>,
 ) -> Result<(), EditError> {
     let n_new_heavy = heavy.len();
@@ -258,20 +260,26 @@ fn rebuild(
     let mut kekule_bond_orders: Vec<f64> = Vec::with_capacity(heavy_bonds.len());
     let mut parsed_bonds: Vec<BondSpec> = Vec::with_capacity(heavy_bonds.len());
     let mut used_valence = vec![0u32; n_new_heavy];
-    for &(a, b, order) in heavy_bonds {
-        used_valence[a] += valence_units(order);
+    for &(a, b, order, dative) in heavy_bonds {
+        if !dative {
+            used_valence[a] += valence_units(order);
+        }
         used_valence[b] += valence_units(order);
         bonds.push(BondInfo {
             begin_idx: a,
             end_idx: b,
             bond_order: order, // display order corrected by recompute_aromaticity below
             stereo: None,      // Deviation 3: never preserved across a rebuild
+            dative,
         });
         kekule_bond_orders.push(order);
         parsed_bonds.push(BondSpec {
             a,
             b,
-            kind: crate::smiles::BondKind::Elided,
+            kind: match dative {
+                true => BondKind::Dative,
+                false => BondKind::Elided,
+            },
             ring_closure: None,
         });
     }
@@ -303,6 +311,7 @@ fn rebuild(
                 end_idx: h_idx,
                 bond_order: 1.0,
                 stereo: None,
+                dative: false,
             });
             kekule_bond_orders.push(1.0);
         }
@@ -350,8 +359,10 @@ pub fn recompute_derived(g: &mut MoleculeGraph) {
         .filter(|(_, b)| b.begin_idx < heavy && b.end_idx < heavy)
         .map(|(i, _)| i)
         .collect();
+    // Coordination bonds close no rings.
     let edges: Vec<(usize, usize)> = heavy_bond_idx
         .iter()
+        .filter(|&&bi| !g.bonds[bi].dative)
         .map(|&bi| (g.bonds[bi].begin_idx, g.bonds[bi].end_idx))
         .collect();
     let ring_atom_sets = symmetrized_sssr(heavy, &edges);
@@ -360,7 +371,7 @@ pub fn recompute_derived(g: &mut MoleculeGraph) {
     // ring *double* bond only contributes its electron if `in_ring` is
     // correctly set (an early version of this function left it `false`
     // unconditionally, which silently made every edited ring non-aromatic).
-    let is_bridge = find_bridges(heavy, &edges);
+    let mut bridges = find_bridges(heavy, &edges).into_iter();
 
     let arom_atoms: Vec<AromAtom<'_>> = (0..heavy)
         .map(|i| AromAtom {
@@ -375,13 +386,13 @@ pub fn recompute_derived(g: &mut MoleculeGraph) {
         .collect();
     let arom_bonds: Vec<AromBond> = heavy_bond_idx
         .iter()
-        .enumerate()
-        .map(|(ei, &bi)| AromBond {
+        .map(|&bi| AromBond {
             a: g.bonds[bi].begin_idx,
             b: g.bonds[bi].end_idx,
             order: g.kekule_bond_orders[bi],
             aromatic_candidate: false, // unused by perceive_aromaticity
-            in_ring: !is_bridge[ei],
+            in_ring: !g.bonds[bi].dative && !bridges.next().expect("one per edge"),
+            dative: g.bonds[bi].dative,
         })
         .collect();
     let (atom_arom, bond_arom) = perceive_aromaticity(&arom_atoms, &arom_bonds, &ring_atom_sets);
@@ -411,15 +422,15 @@ fn check_heavy_idx(g: &MoleculeGraph, idx: usize) -> Result<(), EditError> {
     }
 }
 
-/// Current heavy-heavy bonds as `(a, b, order)`, in `g.bonds` order — the
+/// Current heavy-heavy bonds as `(a, b, order, dative)`, in `g.bonds` order — the
 /// shared starting point every mutator edits before calling [`rebuild`].
-fn current_heavy_bonds(g: &MoleculeGraph) -> Vec<(usize, usize, f64)> {
+fn current_heavy_bonds(g: &MoleculeGraph) -> Vec<HeavyBond> {
     let heavy = n_heavy(g);
     g.bonds
         .iter()
         .enumerate()
         .filter(|(_, b)| b.begin_idx < heavy && b.end_idx < heavy)
-        .map(|(bi, b)| (b.begin_idx, b.end_idx, g.kekule_bond_orders[bi]))
+        .map(|(bi, b)| (b.begin_idx, b.end_idx, g.kekule_bond_orders[bi], b.dative))
         .collect()
 }
 
@@ -454,7 +465,7 @@ pub fn add_atom(
     let mut bonds = current_heavy_bonds(g);
     let mut touched = BTreeSet::new();
     if let Some((idx, order)) = bonded_to {
-        bonds.push((idx, new_idx, order));
+        bonds.push((idx, new_idx, order, false));
         touched.insert(idx);
     }
     rebuild(g, &sources, &bonds, &touched)?;
@@ -480,17 +491,17 @@ pub fn remove_atom(g: &mut MoleculeGraph, atom_idx: usize) -> Result<Vec<Option<
         *slot = Some(sources.len());
         sources.push(HeavySource::Old(old));
     }
-    let bonds: Vec<(usize, usize, f64)> = current_heavy_bonds(g)
+    let bonds: Vec<HeavyBond> = current_heavy_bonds(g)
         .into_iter()
-        .filter(|&(a, b, _)| a != atom_idx && b != atom_idx)
-        .map(|(a, b, o)| (old_to_new_heavy[a].unwrap(), old_to_new_heavy[b].unwrap(), o))
+        .filter(|&(a, b, ..)| a != atom_idx && b != atom_idx)
+        .map(|(a, b, o, d)| (old_to_new_heavy[a].unwrap(), old_to_new_heavy[b].unwrap(), o, d))
         .collect();
     // Every surviving neighbor of the removed atom loses one bond, so its
     // chiral_tag (if any) is no longer trustworthy.
     let touched: BTreeSet<usize> = current_heavy_bonds(g)
         .into_iter()
-        .filter(|&(a, b, _)| a == atom_idx || b == atom_idx)
-        .flat_map(|(a, b, _)| [a, b])
+        .filter(|&(a, b, ..)| a == atom_idx || b == atom_idx)
+        .flat_map(|(a, b, ..)| [a, b])
         .filter(|&x| x != atom_idx)
         .collect();
     rebuild(g, &sources, &bonds, &touched)?;
@@ -526,13 +537,13 @@ pub fn add_bond(
     }
     if current_heavy_bonds(g)
         .iter()
-        .any(|&(x, y, _)| (x, y) == (a, b) || (x, y) == (b, a))
+        .any(|&(x, y, ..)| (x, y) == (a, b) || (x, y) == (b, a))
     {
         return Err(EditError::BondAlreadyExists(a, b));
     }
     let heavy = n_heavy(g);
     let mut bonds = current_heavy_bonds(g);
-    bonds.push((a, b, order));
+    bonds.push((a, b, order, false));
     rebuild(g, &identity_heavy_sources(g), &bonds, &BTreeSet::from([a, b]))?;
     Ok((0..heavy).collect())
 }
@@ -545,14 +556,14 @@ pub fn remove_bond(g: &mut MoleculeGraph, a: usize, b: usize) -> Result<(), Edit
     check_heavy_idx(g, b)?;
     let mut bonds = current_heavy_bonds(g);
     let before = bonds.len();
-    bonds.retain(|&(x, y, _)| !((x, y) == (a, b) || (x, y) == (b, a)));
+    bonds.retain(|&(x, y, ..)| !((x, y) == (a, b) || (x, y) == (b, a)));
     if bonds.len() == before {
         return Err(EditError::BondNotFound(a, b));
     }
     rebuild(g, &identity_heavy_sources(g), &bonds, &BTreeSet::from([a, b]))
 }
 
-/// Changes a bond's order. May add or remove implicit-H atom nodes on both
+/// Changes a bond's order (a coordination bond becomes an ordinary one). May add or remove implicit-H atom nodes on both
 /// endpoints (§3.4); returns the remap (identity when nothing shifted),
 /// unified with [`add_bond`]/[`remove_atom`]'s shape per the contract's own
 /// §4 recommendation.
@@ -571,11 +582,11 @@ pub fn set_bond_order(
     let mut bonds = current_heavy_bonds(g);
     let Some(slot) = bonds
         .iter_mut()
-        .find(|(x, y, _)| (*x, *y) == (a, b) || (*x, *y) == (b, a))
+        .find(|(x, y, ..)| (*x, *y) == (a, b) || (*x, *y) == (b, a))
     else {
         return Err(EditError::BondNotFound(a, b));
     };
-    slot.2 = order;
+    (slot.2, slot.3) = (order, false);
     rebuild(g, &identity_heavy_sources(g), &bonds, &BTreeSet::from([a, b]))?;
     Ok((0..heavy).collect())
 }
@@ -618,6 +629,21 @@ mod tests {
         assert_eq!(h_count(&g, c2), 2);
         assert_eq!(h_count(&g, o), 1);
         assert_eq!(to_canonical_smiles(&g), to_canonical_smiles(&build_molecule_graph("CCO").unwrap()));
+    }
+
+    #[test]
+    fn edits_keep_dative_bonds() {
+        let canonical = |s: &str| to_canonical_smiles(&build_molecule_graph(s).unwrap());
+        let mut g = build_molecule_graph("C1CN->[Cu]<-N1").unwrap();
+        add_atom(&mut g, "C", 0, Some((0, 1.0))).unwrap();
+        assert_eq!(to_canonical_smiles(&g), canonical("C1(C)CN->[Cu]<-N1"));
+        assert!(g.ring_atom_sets.is_empty());
+        remove_atom(&mut g, 0).unwrap();
+        assert_eq!(to_canonical_smiles(&g), canonical("CN->[Cu]<-N.C"));
+        // 次数を決め直すと普通の結合になる
+        let mut g = build_molecule_graph("N->[Cu]").unwrap();
+        set_bond_order(&mut g, 0, 1, 1.0).unwrap();
+        assert_eq!(to_canonical_smiles(&g), canonical("N[Cu]"));
     }
 
     #[test]

@@ -18,7 +18,7 @@
 //!   有機サブセット原子は H 数が合わなくても裸で書く (置換位置の
 //!   コアパターンが独立分子のパターンと同じ文字列になる)
 
-use crate::graph::{aromatic_takes_double_bond, default_valences, MoleculeGraph};
+use crate::graph::{aromatic_takes_double_bond, default_valences, MoleculeGraph, ACCEPTS, DONATES};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WriteMode {
@@ -40,27 +40,22 @@ struct CAtom {
     stereo_ord: u8,
 }
 
+impl CMol {
+    /// 原子 `from` から見た結合の種類。
+    fn class_from(&self, ei: usize, from: usize) -> u8 {
+        match self.bonds[ei] {
+            (a, _, DONATES) if a != from => ACCEPTS,
+            (_, _, class) => class,
+        }
+    }
+}
+
 /// 書き出し用のローカルグラフ (subset 内のインデックスに再番号済み)。
 struct CMol {
     atoms: Vec<CAtom>,
-    /// (a, b, order_class) order_class: 0=単, 1=芳香族, 2=二重, 3=三重, 4=四重
+    /// (a, b, a から見た [`crate::graph::BondInfo::class_from`])
     bonds: Vec<(usize, usize, u8)>,
     adj: Vec<Vec<(usize, usize)>>, // atom → [(相手, bond_idx)]
-}
-
-fn order_class(order: f64) -> u8 {
-    // f64 は match パターンにできないため段階比較
-    if order == 1.5 {
-        1
-    } else if order == 2.0 {
-        2
-    } else if order == 3.0 {
-        3
-    } else if order == 4.0 {
-        4
-    } else {
-        0
-    }
 }
 
 /// グラフの「保持原子」(付加 H を除く) の数。
@@ -110,7 +105,7 @@ fn build_cmol(g: &MoleculeGraph, subset: &[usize]) -> CMol {
         if la == usize::MAX || lb == usize::MAX {
             continue; // subset 外
         }
-        bonds.push((la, lb, order_class(b.bond_order)));
+        bonds.push((la, lb, b.class_from(b.begin_idx)));
     }
     let mut adj = vec![Vec::new(); atoms.len()];
     for (ei, &(a, b, _)) in bonds.iter().enumerate() {
@@ -130,7 +125,7 @@ fn refine(mol: &CMol, ranks: &mut [usize]) -> usize {
         for i in 0..n {
             let mut nbrs: Vec<(u8, usize)> = mol.adj[i]
                 .iter()
-                .map(|&(j, ei)| (mol.bonds[ei].2, ranks[j]))
+                .map(|&(j, ei)| (mol.class_from(ei, i), ranks[j]))
                 .collect();
             nbrs.sort_unstable();
             keys.push((ranks[i], nbrs));
@@ -246,7 +241,8 @@ fn write_atom(a: &CAtom, mol: &CMol, i: usize, mode: WriteMode) -> String {
         if check {
             let mut base = 0usize;
             for &(_, ei) in &mol.adj[i] {
-                base += match mol.bonds[ei].2 {
+                base += match mol.class_from(ei, i) {
+                    DONATES => 0,
                     2 => 2,
                     3 => 3,
                     4 => 4,
@@ -298,10 +294,10 @@ fn write_atom(a: &CAtom, mol: &CMol, i: usize, mode: WriteMode) -> String {
     s
 }
 
-/// 結合トークン (省略可能なら空文字)。
-fn bond_token(mol: &CMol, ei: usize) -> &'static str {
-    let (a, b, oc) = mol.bonds[ei];
-    match oc {
+/// 原子 `from` の側に書く結合トークン (省略可能なら空文字)。
+fn bond_token(mol: &CMol, ei: usize, from: usize) -> &'static str {
+    let (a, b, _) = mol.bonds[ei];
+    match mol.class_from(ei, from) {
         0 => {
             // 芳香族原子同士の単結合は '-' を明示 (省略すると芳香族結合扱いになる)
             if mol.atoms[a].aromatic && mol.atoms[b].aromatic {
@@ -314,6 +310,8 @@ fn bond_token(mol: &CMol, ei: usize) -> &'static str {
         2 => "=",
         3 => "#",
         4 => "$",
+        DONATES => "->",
+        ACCEPTS => "<-",
         _ => unreachable!(),
     }
 }
@@ -404,12 +402,12 @@ fn write_smiles(mol: &CMol, ranks: &[usize], mode: WriteMode) -> (String, Vec<us
                     let d = (1..100).find(|&d| !used_digits[d]).expect("digit") as u16;
                     used_digits[d as usize] = true;
                     digit_of_bond[ei] = Some(d);
-                    out.push_str(bond_token(mol, ei));
+                    out.push_str(bond_token(mol, ei, u));
                     push_digit(out, d);
                 }
                 Some(d) => {
                     used_digits[d as usize] = false;
-                    out.push_str(bond_token(mol, ei));
+                    out.push_str(bond_token(mol, ei, u));
                     push_digit(out, d);
                 }
             }
@@ -421,7 +419,7 @@ fn write_smiles(mol: &CMol, ranks: &[usize], mode: WriteMode) -> (String, Vec<us
             if !last {
                 out.push('(');
             }
-            out.push_str(bond_token(mol, ei));
+            out.push_str(bond_token(mol, ei, u));
             write_rec(
                 v,
                 mol,
@@ -587,6 +585,21 @@ mod tests {
             let c2 = canon(&c1);
             assert_eq!(c1, c2, "not idempotent for {s}: {c1} -> {c2}");
         }
+    }
+
+    #[test]
+    fn dative_bonds_keep_their_direction() {
+        for (a, b) in [
+            ("N->[Fe]", "[Fe]<-N"),
+            ("N1CCN->[Cu]<-1", "[Cu]<-1<-NCCN->1"),
+            ("CO->[Fe]", "[Fe]<-OC"),
+            ("C1CCN->2C1c1ccccn1->[Pt]2", "[Pt]<-1<-n2ccccc2C2CCCN->12"),
+        ] {
+            assert_eq!(canon(a), canon(b));
+            assert_eq!(canon(&canon(a)), canon(a), "{a}");
+        }
+        assert_ne!(canon("N->[Fe]"), canon("N[Fe]"));
+        assert_ne!(canon("[NH3]->[BH3]"), canon("[NH3]<-[BH3]"));
     }
 
     #[test]

@@ -216,7 +216,7 @@ fn unpaired(g: &MoleculeGraph, a: usize) -> usize {
         .iter()
         .zip(&g.kekule_bond_orders)
         .filter(|(b, _)| b.begin_idx == a || b.end_idx == a)
-        .map(|x| *x.1)
+        .map(|(b, order)| order * b.share(a))
         .sum();
     (group - g.atoms[a].formal_charge as i32 - bonds as i32).rem_euclid(2) as usize
 }

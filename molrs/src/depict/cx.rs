@@ -106,7 +106,9 @@ fn is_shown(g: &MoleculeGraph, i: usize) -> bool {
 fn graph_with_all_bonds(cx: &CxSmiles) -> Result<MoleculeGraph, DepictError> {
     let mut g = cx
         .to_graph()
-        .map_err(|e| DepictError::InvalidSmiles(e.to_string()))?;
+        .map_err(|e| DepictError::InvalidSmiles(e.to_string()))?
+        .with_coordination_rings()
+        .into_owned();
     let extra: Vec<(usize, usize)> = cx
         .ext
         .coordinate_bonds
@@ -129,6 +131,7 @@ fn graph_with_all_bonds(cx: &CxSmiles) -> Result<MoleculeGraph, DepictError> {
             end_idx: b,
             bond_order: 1.0,
             stereo: None,
+            dative: false, // 矢印は `add_bonds` が付ける
         });
         g.kekule_bond_orders.push(1.0);
         g.adjacency[a].push(b);

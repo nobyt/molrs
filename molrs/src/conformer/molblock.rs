@@ -43,7 +43,11 @@ pub fn to_mol_block(g: &MoleculeGraph, conf: &Conformer, title: &str) -> String 
             "{:3}{:3}{:3}  0\n",
             b.begin_idx + 1,
             b.end_idx + 1,
-            bond_type_code(b.bond_order)
+            if b.dative {
+                9
+            } else {
+                bond_type_code(b.bond_order)
+            }
         ));
     }
     // 形式電荷
@@ -86,6 +90,15 @@ mod tests {
         // 原子行の元素記号
         assert!(lines[4].contains(" C "));
         assert!(lines[6].contains(" O "));
+    }
+
+    #[test]
+    fn dative_bonds_are_marked() {
+        let g = build_molecule_graph("CN(C)(C)->B(F)F").unwrap();
+        let conf = embed_molecule(&g, &EmbedParams::default()).unwrap();
+        let length = conf.coords[1].distance(conf.coords[4]);
+        assert!((1.3..2.0).contains(&length), "{length}");
+        assert!(to_mol_block(&g, &conf, "").contains("\n  2  5  9  0\n"));
     }
 
     #[test]

@@ -235,6 +235,7 @@ fn rebuild(
             end_idx: h_idx,
             bond_order: 1.0,
             stereo: None,
+            dative: false,
         });
         kekule.push(1.0);
     }
@@ -275,6 +276,7 @@ fn rebuild(
                 end_idx: j,
                 bond_order: b.bond_order,
                 stereo: None,
+                dative: false,
             });
             kekule.push(g.kekule_bond_orders[bi]);
         }
@@ -299,6 +301,7 @@ fn rebuild(
                 end_idx: h_idx,
                 bond_order: 1.0,
                 stereo: None,
+                dative: false,
             });
             kekule.push(1.0);
         }

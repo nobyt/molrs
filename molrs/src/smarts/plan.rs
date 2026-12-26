@@ -8,6 +8,7 @@
 use std::sync::OnceLock;
 
 use super::{bond_matches, AtomExpr, SmartsPattern};
+use crate::graph::{ACCEPTS, DONATES};
 
 /// 性質 1 つ分のビットの範囲。最後の値は「それ以上・そのほか」。
 #[derive(Clone, Copy)]
@@ -356,7 +357,7 @@ fn is_recursive(e: &AtomExpr) -> bool {
     }
 }
 
-/// 結合の種類 (`order_class`) と環内かを合わせた番号。
+/// 結合の種類 ([`crate::graph::BondInfo::class_from`]) と環内かを合わせた番号。
 pub(super) fn bond_state(class: u8, in_ring: bool) -> u8 {
     class * 2 + in_ring as u8
 }
@@ -365,9 +366,9 @@ pub(super) fn bond_state(class: u8, in_ring: bool) -> u8 {
 #[derive(Debug, Clone)]
 pub(crate) struct Step {
     pub atom: usize,
-    /// 候補を探す起点になる、決定済みの隣と、その結合が許す状態のビット
+    /// 候補を探す起点になる、決定済みの隣と、その隣から見た結合が許す状態のビット
     pub anchor: Option<(usize, u16)>,
-    /// ほかの決定済みの隣との結合
+    /// ほかの決定済みの隣との結合 (状態は `atom` から見たもの)
     pub bonds: Vec<(usize, u16)>,
     pub alias: bool,
 }
@@ -502,17 +503,28 @@ fn fragment_ranks(pat: &SmartsPattern) -> Vec<(bool, std::cmp::Reverse<usize>)> 
 }
 
 fn steps(pat: &SmartsPattern, order: &[usize]) -> Vec<Step> {
-    let states = |bond: usize| {
-        let accepts = |s: &u8| bond_matches(&pat.bonds[bond].2, s / 2, s % 2 == 1);
-        (0..10).filter(accepts).fold(0u16, |all, s| all | 1 << s)
+    // 原子 `from` から見た状態のうち、結合の式を満たすもの
+    let states = |bond: usize, from: usize| {
+        let (begin, _, e) = &pat.bonds[bond];
+        let accepts = |s: &u8| {
+            let class = match s / 2 {
+                DONATES if from != *begin => ACCEPTS,
+                ACCEPTS if from != *begin => DONATES,
+                class => class,
+            };
+            bond_matches(e, class, s % 2 == 1)
+        };
+        (0..14).filter(accepts).fold(0u16, |all, s| all | 1 << s)
     };
     let mut placed = vec![false; pat.atoms.len()];
     let step = |&atom: &usize| {
         let around = pat.adj[atom].iter().filter(|x| placed[x.0]);
-        let mut bonds: Vec<(usize, u16)> = around.map(|&(j, b)| (j, states(b))).collect();
+        let mut around: Vec<(usize, usize)> = around.copied().collect();
         placed[atom] = true;
         let alias = pat.aliases.iter().any(|a| a.0 == atom);
-        let anchor = (!alias && !bonds.is_empty()).then(|| bonds.remove(0));
+        let anchor = (!alias && !around.is_empty()).then(|| around.remove(0));
+        let anchor = anchor.map(|(j, b)| (j, states(b, j)));
+        let bonds = around.iter().map(|&(j, b)| (j, states(b, atom))).collect();
         Step {
             atom,
             anchor,

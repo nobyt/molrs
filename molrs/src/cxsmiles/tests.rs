@@ -562,6 +562,28 @@ fn coordinate_bond_queries() {
 }
 
 #[test]
+fn dative_bonds() {
+    // `->` の `>` は反応の区切りではない
+    let cx = round_trip("CN->[Fe]>>CN.[Fe] |f:1.2|");
+    let r = cx.reaction.as_ref().unwrap();
+    assert_eq!((r.reactants.clone(), r.products.clone()), (0..3, 3..6));
+    assert!(round_trip("[Fe]<-NC |$R1;;$|").reaction.is_none());
+    assert_eq!(parse("N->[Fe] name").name.as_deref(), Some("name"));
+    let q: CxSmarts = "[N:1]->[#26]>>[N:1]".parse().unwrap();
+    assert!(q.reaction.is_some());
+    assert_eq!(hits("[N:1]->[#26]>>[N:1]", "[NH3:1]->[Fe]>>[NH3:1]").len(), 1);
+    assert_eq!(hits("[N:1]->[#26]>>[N:1]", "[NH2:1][Fe]>>[NH3:1]").len(), 0);
+
+    // 展開しても向きは変わらない
+    expands_to("*CN->[Fe] |$_R1;;;$,RG:_R1={*F |$_AP1;$|}|", &["FCN->[Fe]"]);
+    expands_to("[Fe](<-N*) |$;;_R1$,RG:_R1={*F |$_AP1;$|}|", &["FN->[Fe]"]);
+    // 反応は、書かれた配位結合を作り、残りを引き継ぐ
+    reacts_to("[N:1].[Fe:2]>>[N:1]->[Fe:2]", &["CCN", "[Fe]"], &["CCN->[Fe]"]);
+    reacts_to("[C:1]Cl>>[C:1]Br", &["ClCCN->[Fe]"], &["BrCCN->[Fe]"]);
+    reacts_to("[C:1]Cl>>[C:1]Br", &["[Fe]<-NCCCl"], &["BrCCN->[Fe]"]);
+}
+
+#[test]
 fn spaces_inside_reactions() {
     for s in [
         "CBr.CO >> CC",
@@ -1353,6 +1375,22 @@ fn markush_words_in_structures() {
     let target = MarkushTarget::new(parse("CCC").to_graph().unwrap());
     let member = markush.matches(&target).unwrap()[0].groups[0].member;
     assert_eq!(member, Some(2));
+}
+
+#[test]
+fn markush_dative_bonds() {
+    let none = MarkushOptions::default();
+    let core = "*CN->[Fe] |$R1;;;$|";
+    assert_eq!(assigned(core, &none, "[Fe]<-NCC"), ["R1=*C"]);
+    assert!(assigned(core, &none, "CCN[Fe]").is_empty());
+    // R 基が供与側にも受容側にもなる
+    assert_eq!(assigned("*->[Fe] |$R1;$|", &none, "CN->[Fe]"), ["R1=*<-NC"]);
+    assert!(assigned("*->[Fe] |$R1;$|", &none, "CN[Fe]").is_empty());
+    assert!(assigned("*[Fe] |$R1;$|", &none, "CN->[Fe]").is_empty());
+    // 単結合で描かれた定義は、配位結合でつながる基に一致しない
+    let amino = described("R1", "amino or methylamino");
+    assert_eq!(assigned("*[Fe] |$R1;$|", &amino, "CN[Fe]"), ["R1=*NC"]);
+    assert!(assigned("*[Fe] |$R1;$|", &amino, "CN->[Fe]").is_empty());
 }
 
 #[test]

@@ -31,6 +31,19 @@ pub(crate) struct AromBond {
     pub aromatic_candidate: bool,
     /// 環内結合か (非橋エッジ)
     pub in_ring: bool,
+    /// 配位結合 (供与側は a)
+    pub dative: bool,
+}
+
+impl AromBond {
+    /// 原子 i の原子価のうち、この結合が使う分。
+    fn valence(&self, i: usize) -> i32 {
+        if self.dative && self.a == i {
+            0
+        } else {
+            self.order as i32
+        }
+    }
 }
 
 /// 電荷調整済みのデフォルト原子価 (ケクレ化の「二重結合が必要か」判定用)。
@@ -93,8 +106,8 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
     }
     let mut bonded = vec![0; n]; // 結合次数の和。芳香族候補は 1
     for b in bonds.iter() {
-        bonded[b.a] += b.order as i32;
-        bonded[b.b] += b.order as i32;
+        bonded[b.a] += b.valence(b.a);
+        bonded[b.b] += b.valence(b.b);
     }
 
     // 二重結合を必要とする原子 (needs == 1 以上)
@@ -213,8 +226,11 @@ fn electron_contribution(
     let mut in_ring_multiple = false;
     let mut exo_partner = None;
     for b in around.iter().map(|&b| &bonds[b]) {
+        if b.valence(i) == 0 {
+            continue; // 配位に使った電子対は、もともと π 電子に数えない
+        }
         degree += 1;
-        valence += b.order as i32;
+        valence += b.valence(i);
         if b.order >= 2.0 {
             n_multiple += 1;
             if b.in_ring {
