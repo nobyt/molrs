@@ -652,6 +652,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=S)[O-]", "N - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbamodithioate", "carbamodithioate", "NC(=S)[S-]", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamate", "carbamate", "NC(=O)[O-]", "N - - O", ALL) },
+    // allophanic acid = carbamoylcarbamic acid (CAS の番号: C1 の酸, N2, C3, N4)
+    RingDef { allow_suffix: false, ..r("allophanate", "allophanate", "NC(=O)NC(=O)[O-]", "4 3 - 2 1 - O", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("allophanic acid", "allophanic acid", "NC(=O)NC(=O)O", "4 3 - 2 1 - O", sets::NOT_PIN) },
     // `methyl hydrogen phenylcarbonimidate`, `ethyl hydrogen benzylidenecarbonohydrazonate` (PubChem):
     // 炭酸の =O を =N-R / =N-NH-R にしたもの。ヒドラゾンの N は末端が N (hydrazonoyl と同じ)
     RingDef { allow_suffix: false, ..r("carbonimidate", "carbonimidate", "[O-]C(=N)[O-]", "O - N O'", sets::PUBCHEM) },
@@ -1152,13 +1155,19 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("l-xylofuranose", "l-xylofuranos", "O[CH]1O[C@@H](CO)[C@@H](O)[C@@H]1O", "O1 1 O4 4 5 O5 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("l-xylopyranose", "l-xylopyranos", "O[CH]1OC[C@H](O)[C@@H](O)[C@@H]1O", "O1 1 O5 5 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("sn-glycerol", "sn-glycerol", "OC[C@@H](O)CO", "1 - - 2 - 3", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycerol", "rac-glycerol", "OCC(O)CO", "1 - - 2 - 3", sets::OLD) },
+    // (rac- のものは中心の立体を書かない)
     // LIPID MAPS のグリセロリン脂質 `1-hexadecanoyl-2-(9Z-octadecenoyl)-sn-glycero-3-phosphocholine`:
     // 1, 2 は O の位置。コリンは PubChem と同じく双性イオン。ethanolamine は正規化で
     // 2-hydroxyethylamine になってから引く
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phosphocholine", "sn-glycero-3-phosphocholine", "OC[C@@H](O)COP(=O)([O-])OCC[N+](C)(C)C", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycero-3-phosphocholine", "rac-glycero-3-phosphocholine", "OCC(O)COP(=O)([O-])OCC[N+](C)(C)C", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-2-hydroxyethylamine", "sn-glycero-3-phospho-2-hydroxyethylamine", "OC[C@@H](O)COP(=O)(O)OCCN", "1 - - 2 - - - - - - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycero-3-phospho-2-hydroxyethylamine", "rac-glycero-3-phospho-2-hydroxyethylamine", "OCC(O)COP(=O)(O)OCCN", "1 - - 2 - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phosphoserine", "sn-glycero-3-phosphoserine", "OC[C@@H](O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycero-3-phosphoserine", "rac-glycero-3-phosphoserine", "OCC(O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-l-serine", "sn-glycero-3-phospho-l-serine", "OC[C@@H](O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycero-3-phospho-l-serine", "rac-glycero-3-phospho-l-serine", "OCC(O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-sn-glycerol)", "sn-glycero-3-phospho-(1'-sn-glycerol)", "OC[C@@H](O)COP(=O)(O)OC[C@@H](O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-rac-glycerol)", "sn-glycero-3-phospho-(1'-rac-glycerol)", "OC[C@@H](O)COP(=O)(O)OCC(O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
     // `-(1'-myo-inositol)`: PubChem の参照 (LIPID MAPS) は環の立体を 1 つだけ持つ。その形のまま
@@ -1168,6 +1177,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("cardiolipin-sn-core", "cardiolipin-sn-core", "OC[C@@H](O)COP(=O)(O)OC[C@@H](O)COP(=O)(O)OC[C@H](O)CO", "1 - - 2 - - - - - - - - - - - - - - - - - 2'' - 1''", sets::OLD) },
     RingDef { allow_suffix: false, ..r("cardiolipin-rac-core", "cardiolipin-rac-core", "OC[C@@H](O)COP(=O)(O)OCC(O)COP(=O)(O)OC[C@H](O)CO", "1 - - 2 - - - - - - - - - - - - - - - - - 2'' - 1''", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phosphate", "sn-glycero-3-phosphate", "OC[C@@H](O)COP(=O)(O)O", "1 - - 2 - - - - - -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("rac-glycero-3-phosphate", "rac-glycero-3-phosphate", "OCC(O)COP(=O)(O)O", "1 - - 2 - - - - - -", sets::OLD) },
     // sydnone = 1,2,3-oxadiazol-3-ium-5-olate (メソイオン)
     RingDef { allow_suffix: false, ..r("sydnone", "sydnon", "[O-]c1c[nH+]no1", "- 5 4 3 2 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("linalool", "linalool", "C=CC(C)(O)CCC=C(C)C", "1 2 3 - - 4 5 6 7 8 -", sets::OLD) },

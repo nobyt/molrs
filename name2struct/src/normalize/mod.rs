@@ -211,6 +211,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_missing_trailing_hyphen(n);
     n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
+    n = lipidmaps_tg(n);
     n = bare_alditol(n);
     n = hydrophthalimide_locants(n);
     n = substituted_trehalose(n);
@@ -280,6 +281,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = metal_ic_ous(n);
     n = sec_alkyl(n);
     n = lowercased_name(n);
+    n = fusion_locant_dots(n);
+    n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);
     n = class_word_case(n);
@@ -1262,7 +1265,7 @@ fn trivial_phrases(n: Normalized) -> Normalized {
         let boundary = i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric();
         let hit = boundary.then(|| PHRASES.iter().find(|(f, _)| lo[i..].starts_with(f) && (!f.ends_with(|c: char| c.is_ascii_alphabetic()) || !lo[i + f.len()..].starts_with(|c: char| c.is_ascii_alphabetic())))).flatten();
         // `1-((9Z)-octadec-9-enoyl)glycerol`: 括弧の後の glycerol は接頭語の付く母体 (O の位置)
-        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-"))));
+        let hit = hit.filter(|(f, _)| !(*f == "glycerol" && i > 0 && (matches!(lo.as_bytes()[i - 1], b')' | b']') || lo[..i].ends_with("sn-") || lo[..i].ends_with("rac-"))));
         if let Some((f, r)) = hit {
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(r, i));
