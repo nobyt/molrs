@@ -225,6 +225,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS `3-phenyl-2-triazenyl` = 3-phenyltriaz-2-en-1-yl (ロカント 2 は二重結合のもの)
         ("-2-triazenyl", "triaz-2-en-1-yl", false, false, ""),
         ("-1-triazenyl", "triazen-1-yl", false, false, ""),
+        // `3,3-dimethyl-1-triazen-1-yl`, `1-methyl-2-triazen-1-yl` (CAS の不飽和ロカント)
+        ("-1-triazen-1-yl", "triazen-1-yl", false, false, ""),
+        ("(1-triazen-1-yl)", "(triazen-1-yl)", false, false, ""),
+        ("-2-triazen-1-yl", "triaz-2-en-1-yl", false, false, ""),
         // 縮合接頭語の位置番号を括弧なしで書いたもの `6-chloro-1,2,4-triazolo[4,3-b]pyridazine`
         ("1,2,4-triazolo[", "[1,2,4]triazolo[", false, false, ""),
         ("1,2,3-triazolo[", "[1,2,3]triazolo[", false, false, ""),

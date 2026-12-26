@@ -2512,3 +2512,9 @@ fn cas_amine_with_comma_anion_is_a_salt() {
     same("Decylamine, acetate", "CCCCCCCCCCN.CC(=O)O");
     same("Aniline, acetate", "Nc1ccccc1.CC(=O)O");
 }
+
+#[test]
+fn cas_triazen_1_yl_with_unsaturation_locant() {
+    same("4-(3,3-Dimethyl-1-triazen-1-yl)benzonitrile", "CN(C)N=Nc1ccc(C#N)cc1");
+    same("2-(3-(5-Chloro-2-methoxyphenyl)-1-methyl-2-triazen-1-yl)acetic acid", "COc1ccc(Cl)cc1N=NN(C)CC(=O)O");
+}
