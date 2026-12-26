@@ -227,6 +227,8 @@ impl Side<'_> {
                 BondExpr::Double => Some(BondKind::Double),
                 BondExpr::Triple => Some(BondKind::Triple),
                 BondExpr::Quadruple => Some(BondKind::Quadruple),
+                BondExpr::Dative => Some(BondKind::Dative),
+                BondExpr::DativeReverse => Some(BondKind::DativeReverse),
                 // `~` は反応物の次数をそのまま使う (RDKit と同じ)
                 BondExpr::Any | BondExpr::Ring => kept().or(Some(BondKind::Single)),
                 // 芳香族結合は芳香族のまま書き、ケクレ化は読み直すときに任せる
@@ -424,11 +426,9 @@ impl Side<'_> {
 fn fill_hydrogens(mol: &mut ParsedMolecule, x: usize) {
     let order: u32 = mol.neighbor_order[x]
         .iter()
-        .map(|&b| match mol.bonds[b].kind {
-            BondKind::Double => 2,
-            BondKind::Triple => 3,
-            BondKind::Quadruple => 4,
-            _ => 1,
+        .map(|&b| {
+            let (a, other) = mol.bonds[b].kind.valence();
+            u32::from(if mol.bonds[b].a == x { a } else { other })
         })
         .sum();
     let atom = &mut mol.atoms[x];
@@ -590,6 +590,8 @@ fn bond_kind(g: &MoleculeGraph, i: usize, j: usize) -> BondKind {
             (b.begin_idx, b.end_idx) == (i, j) || (b.begin_idx, b.end_idx) == (j, i)
         });
     match found.map(|(_, &order)| order.round() as u8) {
+        Some(_) if found.is_some_and(|(b, _)| b.dative && b.begin_idx == i) => BondKind::Dative,
+        Some(_) if found.is_some_and(|(b, _)| b.dative) => BondKind::DativeReverse,
         Some(2) => BondKind::Double,
         Some(3) => BondKind::Triple,
         Some(4) => BondKind::Quadruple,

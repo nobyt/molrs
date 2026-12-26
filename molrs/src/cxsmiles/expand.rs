@@ -175,6 +175,10 @@ impl Bond {
     pub fn covalent(&self) -> bool {
         self.coordinate.is_none() && self.hydrogen.is_none()
     }
+    /// 向きのある結合 (`->`, `<-`) か、それを含む式か
+    fn dative(&self) -> bool {
+        self.kind.is_dative() || self.query.as_ref().is_some_and(BondExpr::mentions_dative)
+    }
 }
 
 /// 立体の付いた二重結合。`ends` は (端の原子, 基準にする隣の結合)。
@@ -618,11 +622,9 @@ impl Work {
         let orders = self.around(x).into_iter().map(|b| self.bond(b));
         let base: usize = orders
             .filter(|b| b.covalent())
-            .map(|b| match b.kind {
-                BondKind::Double => 2,
-                BondKind::Triple => 3,
-                BondKind::Quadruple => 4,
-                _ => 1,
+            .map(|b| {
+                let (a, other) = b.kind.valence();
+                usize::from(if b.a == x { a } else { other })
             })
             .sum();
         let extra = atom.aromatic && aromatic_takes_double_bond(&atom.symbol);
@@ -1139,6 +1141,9 @@ impl Work {
             };
             // 入口と出口の外側の原子どうしを直接つなぐ
             for &((first, head), (second, tail)) in rails {
+                if w.bond(first).dative() || w.bond(second).dative() {
+                    return Err(unsupported("a dative bond at the end of a repeat"));
+                }
                 let (x, y) = (w.bond(first).other(head), w.bond(second).other(tail));
                 if x == y || w.around(x).iter().any(|&b| w.bond(b).other(x) == y) {
                     return Err(unsupported("zero repeats would double a bond"));
@@ -1170,6 +1175,9 @@ impl Work {
                     true => (map[&tail], map[&head], second),
                     false => (map[&head], map[&tail], first),
                 };
+                if self.bond(first).dative() || self.bond(second).dative() {
+                    return Err(unsupported("a dative bond at the end of a repeat"));
+                }
                 let joint = w.bonds.len();
                 let mut kind = self.bond(first).kind;
                 if kind == BondKind::Elided {
@@ -1412,6 +1420,9 @@ impl Work {
             w.rewire(b, x, to);
             match star {
                 Some((p, old)) => {
+                    if w.bond(old).dative() {
+                        return Err(unsupported("a dative bond at an attachment point"));
+                    }
                     let Bond { kind, query, .. } = w.bond(old).clone();
                     let bond = w.bonds[b].as_mut().expect("live bond");
                     if matches!(bond.query, Some(BondExpr::Default)) {
@@ -1470,6 +1481,9 @@ impl Work {
         let bonded = self.around(a).iter().any(|&e| self.bond(e).other(a) == b);
         if a == b || bonded {
             return Err(unsupported("a bond between atoms that are already bonded"));
+        }
+        if self.bond(near).dative() || self.bond(far).dative() {
+            return Err(unsupported("a bond in place of an atom with a dative bond"));
         }
         let kind = match (self.bond(near).kind, self.bond(far).kind) {
             (BondKind::Double, BondKind::Double) => {
@@ -1896,6 +1910,10 @@ pub(super) mod write {
                 BondKind::Down if bond.a == from => "\\",
                 BondKind::Up => "\\",
                 BondKind::Down => "/",
+                BondKind::Dative if bond.a == from => "->",
+                BondKind::DativeReverse if bond.a == from => "<-",
+                BondKind::Dative => "<-",
+                BondKind::DativeReverse => "->",
             }
         }
 

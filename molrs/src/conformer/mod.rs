@@ -223,6 +223,7 @@ pub fn embed_molecule(
     g: &crate::graph::MoleculeGraph,
     params: &EmbedParams,
 ) -> Result<Conformer, EmbedError> {
+    let g = &*g.with_coordination_rings();
     let bm = bounds::build_bounds(g);
     let volumes = stereo3d::build_volume_constraints(g);
     let comp = component_of(g);

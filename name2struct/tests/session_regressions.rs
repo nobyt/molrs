@@ -2618,3 +2618,22 @@ fn written_and_bare_metals_in_one_mixture() {
     same("antimony(5+); chloride; antimony", "[Sb+5].[Cl-].[Sb]");
     same("silver; silver(1+); silver(1+); chloride", "[Ag].[Ag+].[Ag+].[Cl-]");
 }
+
+#[test]
+fn charged_suffixes_and_cas_ions() {
+    same("Adipate(2-)", "[O-]C(=O)CCCCC([O-])=O");
+    same("Benzoic acid, 3-(acetylamino)-2,4,6-triiodo-5-((methylamino)carbonyl)-, ion(1-)", "CC(=O)NC1=C(C(=C(C(=C1I)C(=O)[O-])I)C(=O)NC)I");
+    same("6H-Pyrido(4,3-b)carbazol-9-ol, 5,11-dimethyl-, ion(1-)", "CC1=C2C=CN=CC2=C(C3=C1NC4=C3C=C(C=C4)[O-])C");
+    same("Methane, trichloro-, ion(1-)", "[C-](Cl)(Cl)Cl");
+}
+
+#[test]
+fn cas_monosodium_and_disodium_salts() {
+    same("Benzoic acid, 4-chloro-, monosodium salt", "[O-]C(=O)c1ccc(Cl)cc1.[Na+]");
+    same("4-[(2-Acetamidoethyl)dithio]butanesulfinic acid, monosodium salt", "CC(=O)NCCSSCCCCS(=O)[O-].[Na+]");
+}
+
+#[test]
+fn cas_inner_salts_from_neutral_cores() {
+    same("Benzoic acid, 2-(2-aminoethyldithio)-, inner salt", "[NH3+]CCSSc1ccccc1C([O-])=O");
+}

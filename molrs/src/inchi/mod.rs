@@ -119,6 +119,7 @@ fn join_components_keyed(parts: &[String], keys: Option<&[usize]>) -> String {
 /// (I20、[`disconnect`])、多成分は `;` 区切りで直列化する。多中心の環互変異性の
 /// 一部は未対応。
 pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
+    let g = &*g.with_coordination_rings();
     let reference = crate::stereo::stereo_reference(g);
     // 金属結合の切断 (標準 InChI は disconnected-metal 表現) → 電荷正規化
     let disconnected = disconnect::disconnect_metals(g);
@@ -362,6 +363,18 @@ pub fn inchi_key_of(smiles: &str) -> Result<String, InchiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dative_bonds_to_metals_are_disconnected() {
+        for (complex, parts) in [
+            ("N->[Fe]", "N.[Fe]"),
+            ("C1CN->[Cu]<-N1", "NCCN.[Cu]"),
+            ("[Pt]<-n1ccccc1", "[Pt].n1ccccc1"),
+            ("CC(C)=O->[Zn]", "CC(C)=O.[Zn]"),
+        ] {
+            assert_eq!(inchi_of(complex), inchi_of(parts), "{complex}");
+        }
+    }
     use crate::graph::build_molecule_graph;
 
     /// 電荷だけ違う成分の順は入力の順によらない。同位体差の基準は `eldata.c` の質量数

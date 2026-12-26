@@ -162,6 +162,9 @@ impl Mol {
 
     /// 成分ごとに分ける。
     pub fn from_graph(g: &MoleculeGraph) -> Result<Vec<Mol>, NameError> {
+        if g.bonds.iter().any(|b| b.dative) {
+            return Err(NameError::Unsupported("coordination bond".into()));
+        }
         let mut back: Vec<Option<usize>> = vec![None; g.atoms.len()];
         for (pi, gi) in g.parser_to_graph.iter().enumerate() {
             if let Some(gi) = gi {

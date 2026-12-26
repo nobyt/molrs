@@ -17,7 +17,7 @@
 //! 列挙順は RDKit と一致させない (呼び出し側は集合として扱う)。
 
 use crate::elements::atomic_number;
-use crate::graph::MoleculeGraph;
+use crate::graph::{MoleculeGraph, ACCEPTS, DONATES};
 use crate::smiles::{parse_smiles, BondKind};
 use crate::ChemError;
 
@@ -35,7 +35,7 @@ struct QAtom {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum QBondKind {
-    /// 次数クラス完全一致 (0=単, 1=芳香族, 2=二重, 3=三重, 4=四重)
+    /// 次数クラス完全一致 ([`crate::graph::BondInfo::class_from`])
     Exact(u8),
     /// 単結合または芳香族 (SMARTS の省略結合)
     SingleOrAromatic,
@@ -55,20 +55,6 @@ struct TargetView {
     adj: Vec<Vec<(usize, u8)>>,
 }
 
-fn order_class(order: f64) -> u8 {
-    if order == 1.5 {
-        1
-    } else if order == 2.0 {
-        2
-    } else if order == 3.0 {
-        3
-    } else if order == 4.0 {
-        4
-    } else {
-        0
-    }
-}
-
 fn num_kept_atoms(g: &MoleculeGraph) -> usize {
     g.parser_to_graph.iter().flatten().count()
 }
@@ -78,9 +64,8 @@ fn build_target_view(g: &MoleculeGraph) -> TargetView {
     let mut adj = vec![Vec::new(); n];
     for b in &g.bonds {
         if b.begin_idx < n && b.end_idx < n {
-            let oc = order_class(b.bond_order);
-            adj[b.begin_idx].push((b.end_idx, oc));
-            adj[b.end_idx].push((b.begin_idx, oc));
+            adj[b.begin_idx].push((b.end_idx, b.class_from(b.begin_idx)));
+            adj[b.end_idx].push((b.begin_idx, b.class_from(b.end_idx)));
         }
     }
     let n_h: Vec<u8> = (0..n)
@@ -115,9 +100,9 @@ fn build_mol_query(g: &MoleculeGraph) -> QueryRep {
         if b.begin_idx >= n || b.end_idx >= n {
             continue;
         }
-        let k = QBondKind::Exact(order_class(b.bond_order));
-        adj[b.begin_idx].push((b.end_idx, k));
-        adj[b.end_idx].push((b.begin_idx, k));
+        let k = |atom: usize| QBondKind::Exact(b.class_from(atom));
+        adj[b.begin_idx].push((b.end_idx, k(b.begin_idx)));
+        adj[b.end_idx].push((b.begin_idx, k(b.end_idx)));
     }
     (atoms, adj)
 }
@@ -149,6 +134,15 @@ fn build_smarts_query(pattern: &str) -> Result<QueryRep, ChemError> {
             BondKind::Double => QBondKind::Exact(2),
             BondKind::Triple => QBondKind::Exact(3),
             BondKind::Quadruple => QBondKind::Exact(4),
+            BondKind::Dative | BondKind::DativeReverse => {
+                let (donor, acceptor) = match b.kind {
+                    BondKind::Dative => (b.a, b.b),
+                    _ => (b.b, b.a),
+                };
+                adj[donor].push((acceptor, QBondKind::Exact(DONATES)));
+                adj[acceptor].push((donor, QBondKind::Exact(ACCEPTS)));
+                continue;
+            }
         };
         adj[b.a].push((b.b, k));
         adj[b.b].push((b.a, k));
@@ -345,6 +339,20 @@ mod tests {
         assert!(!mol_matches("Cn1ccc2ccccc21", indole_q).is_empty());
         // ケクレ化不能なパターンも SMARTS としては有効
         assert!(smarts_matches("Cn1ccc2ccccc21", "c1ccc2nccc2c1").len() == 1);
+    }
+
+    #[test]
+    fn dative_bonds_have_a_direction() {
+        for (query, want) in [
+            ("N->[Fe]", 1),
+            ("[Fe]<-N", 1),
+            ("N[Fe]", 0),
+            ("[NH3]<-[Fe]", 0),
+        ] {
+            assert_eq!(mol_matches("CN->[Fe]", query).len(), want, "{query}");
+        }
+        assert_eq!(smarts_matches("CO->[Fe]", "[Fe]<-O").len(), 1);
+        assert_eq!(smarts_matches("CO->[Fe]", "[Fe]->O").len(), 0);
     }
 
     #[test]

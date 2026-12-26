@@ -76,7 +76,12 @@ pub(super) fn implicit_slot(mol: &ParsedMolecule, c: usize) -> usize {
         let closures = order
             .iter()
             .filter(|&&b| mol.bonds[b].ring_closure.is_some());
-        let saturated = |&b: &usize| matches!(mol.bonds[b].kind, Elided | Single | Up | Down);
+        let saturated = |&b: &usize| {
+            matches!(
+                mol.bonds[b].kind,
+                Elided | Single | Up | Down | Dative | DativeReverse
+            )
+        };
         lone_pair_slot(closures.count(), order.iter().all(saturated))
     } else {
         // H は直前の原子の次に数える
@@ -96,8 +101,10 @@ fn center(
     use BondKind::*;
     let order = &mol.neighbor_order[c];
     let sp3 = |&b: &usize| {
-        matches!(mol.bonds[b].kind, Elided | Single | Up | Down)
-            || !matches!(mol.atoms[c].symbol.as_str(), "C" | "N")
+        matches!(
+            mol.bonds[b].kind,
+            Elided | Single | Up | Down | Dative | DativeReverse
+        ) || !matches!(mol.atoms[c].symbol.as_str(), "C" | "N")
     };
     if !(3..=4).contains(&order.len()) || !order.iter().all(sp3) || mol.atoms[c].aromatic {
         return None;
