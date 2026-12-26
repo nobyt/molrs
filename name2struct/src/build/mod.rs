@@ -1447,6 +1447,31 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
             if acyls.len() == 1 {
                 acyls.push(acyls[0].clone());
             }
+            // `acetic butanedioic propanoic dianhydride`: 二塩基酸を中央に、一塩基酸を両側に
+            if acyls.len() == 3 && cmult == 2 {
+                let both: Vec<Option<Frag>> = acyls.iter().map(|a| acid_to_acyl(a.clone()).ok()).collect();
+                if both.iter().flatten().count() == 1 {
+                    let k = both.iter().position(|b| b.is_some()).unwrap();
+                    let mid = both[k].clone().unwrap();
+                    let ends: Vec<Frag> = (0..3)
+                        .filter(|&i| i != k)
+                        .map(|i| {
+                            let mut o = template("O")?;
+                            o.attach_sub(0, &acyls[i])?;
+                            o.attach = vec![(0, 1)];
+                            Ok(o)
+                        })
+                        .collect::<R<_>>()?;
+                    let sites = mid.attach.clone();
+                    let mut f = mid;
+                    f.attach.clear();
+                    for (site, o) in sites.iter().zip(&ends) {
+                        f.attach_sub(site.0, o)?;
+                    }
+                    ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "mixed acid dianhydride");
+                    return Ok(f);
+                }
+            }
             if acyls.len() != 2 {
                 return Err(BuildError::Semantic("anhydride needs one or two acids".into()));
             }
@@ -1557,6 +1582,24 @@ fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx)
                         }
                         ctx.feature(FeatureKind::FunctionalClass("ether".into()), span_all, DialectSet::ALL, "ether derivative of a hydroxy compound");
                         return Ok(f);
+                    }
+                }
+            }
+            // `acetonitrile sulfide`: ニトリルオキシドと同じ C#[N+]-[S-]
+            if matches!(word, ClassWord::Sulfide | ClassWord::Selenide) && cmult == 1 {
+                if let [WordAst::Subst(s)] = head {
+                    if !s.is_substituent() && s.word_mult == 1 {
+                        let mut f = build_subst(s, ctx)?;
+                        let ns: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 3)).collect();
+                        if let [n] = ns[..] {
+                            let mut x = crate::build::frag::BAtom::new(if word == ClassWord::Sulfide { "S" } else { "Se" });
+                            x.charge = -1;
+                            let x = f.add_atom(x);
+                            f.atoms[n].charge = 1;
+                            f.add_bond(n, x, 1);
+                            ctx.feature(FeatureKind::FunctionalClass("nitrile sulfide".into()), span_all, DialectSet::ALL, "nitrile sulfide");
+                            return Ok(f);
+                        }
                     }
                 }
             }
@@ -1851,6 +1894,12 @@ fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
 }
 
 /// カルボン酸 (COOH) の OH を外してアシル基にする (環状の無水物用: スルホ基は使わない)。
+/// 接尾語 `-aminium` の N (ロカント `N`) に空きがあれば、その原子。
+fn free_aminium(f: &Frag, need: u8) -> Option<usize> {
+    let a = f.find_label("N")?;
+    (f.atoms[a].elem == "N" && f.atoms[a].charge == 1 && f.free_valence(a) >= need).then_some(a)
+}
+
 fn acid_to_acyl_c(f: Frag) -> R<Frag> {
     acid_to_acyl_el(f, &["C"])
 }
@@ -4620,6 +4669,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             PrefixBody::Lambda(n) => {
                 if pre.locants.is_empty() {
                     let a = (0..f.atoms.len()).find(|&i| f.atoms[i].elem != "C").unwrap_or(0);
+                    // 炭素が 5 価以上になる読みはない
+                    if f.atoms[a].elem == "C" && n > 4 {
+                        return Err(BuildError::Valence("lambda on carbon".into()));
+                    }
                     // `lambda1-boranuide`: 母体名が既に -uide
                     let uide = f.atoms[a].charge < 0 && matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("anuide"));
                     // (`lambda2-ruthenium(2+)`: 水素を補わない金属では λ は形だけ)
@@ -5152,8 +5205,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .then(|| f.find_label("alpha"))
                     .flatten()
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
+                // `trimethylsilanecarboxamide`: 単核の母体の原子に空きがあればそこ (N に付く基には N を書く)
+                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B")) && f.free_valence_strict(0) >= need && !taken.contains(&0);
                 let a = benzyl_alpha
                     .or_else(|| alpha_amino_n(&f, &sub, s))
+                    .or_else(|| centre.then_some(0))
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| ureido_n(&f, s, need))
@@ -5585,7 +5641,10 @@ fn apply_suffix(
                 let a = if def.charge > 0 && def.names[0] == "ylium" {
                     // `methylium`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
-                    if cands.len() == 1 || all_same(f, &cands) { Some(cands[0]) } else { None }
+                    // `butylium` (P-73.2.2.1.1): 飽和の鎖の端
+                    let alkyl = f.atoms.iter().all(|a| a.elem == "C" && !a.mancude) && f.bonds.iter().all(|b| b.order == 1) && f.bonds.len() + 1 == f.atoms.len() && (0..f.atoms.len()).all(|a| f.neighbors(a).len() < 3);
+                    let end = f.find_label("1").filter(|a| alkyl && sx.mult == 1 && cands.contains(a));
+                    if cands.len() == 1 || all_same(f, &cands) { Some(cands[0]) } else { end }
                 } else if def.charge > 0 {
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
@@ -5604,6 +5663,9 @@ fn apply_suffix(
                     // `benzenide` はどの位置でも同じ
                     let benzene = cands.len() == 6 && f.atoms.len() == 6 && f.atoms.iter().all(|a| a.elem == "C" && a.mancude && a.charge == 0);
                     if cands.len() == 1 || benzene || all_same(f, &cands) { Some(cands[0]) } else { None }
+                } else if let Some(n) = free_aminium(f, need).filter(|_| def.names[0] == "yl" && sx.mult == 1) {
+                    // `(N,N-dimethylmethanaminiumyl)acetate`: 遊離原子価は陽イオンの N にある (P-73.6)
+                    Some(n)
                 } else if def.attach_order.is_some() && def.groups.is_empty() {
                     // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
                     pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))
@@ -5657,6 +5719,11 @@ fn apply_suffix(
                 return Err(BuildError::Semantic("-uide needs an atom that can take a hydride".into()));
             }
             if uide && f.atoms[a].lambda.is_none() {
+                f.atoms[a].lambda = frag::valences(&f.atoms[a].elem, 0).first().copied();
+            }
+            // `phenylsulfanylium` = PhS+, `2-benzoylhydrazin-1-ylium` = HN(+)-: H- を除いた原子の結合は 1 つ減る
+            // (二重結合を待つ環の原子は `pyridin-1-ylium` = pyridinium のまま)
+            if def.names[0] == "ylium" && f.atoms[a].lambda.is_none() && f.atoms[a].elem != "C" && !f.wants_double(a) && f.free_valence(a) >= 1 {
                 f.atoms[a].lambda = frag::valences(&f.atoms[a].elem, 0).first().copied();
             }
             if let Some(l) = f.atoms[a].lambda {

@@ -36,6 +36,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["amide"], Terminal, &[("O", 2), ("N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["thioamide"], Terminal, &[("S", 2), ("N", 1)]) },
     // アミジンの N は -NH2、N' は =NH
+    // 陽イオンの接尾語 (P-73.1.2.1): `benzenecarboximidamidium`, `N,N,N-trimethylpropanamidium`
+    SuffixDef { label: Some("N,N"), ..s(&["imidamidium"], Terminal, &[("N", 1), ("[N+]", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["amidium"], Terminal, &[("O", 2), ("[N+]", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboxamidium"], AddGroup, &[("C(=O)[N+]", 1)]) },
+    SuffixDef { label: Some("N,N"), ..s(&["carboximidamidium"], AddGroup, &[("C(N)=[N+]", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["imidamide"], Terminal, &[("N", 1), ("N", 2)]) },
     SuffixDef { label: Some("N,N"), ..s(&["hydrazide", "ohydrazide"], Terminal, &[("O", 2), ("NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["thiohydrazide"], Terminal, &[("S", 2), ("NN", 1)]) },
@@ -71,7 +76,10 @@ pub static SUFFIXES: &[SuffixDef] = &[
     // `N-methylbutanenitrilium`: C#[N+]-R
     SuffixDef { label: Some("N"), ..s(&["nitrilium"], Terminal, &[("[N+]", 3)]) },
     SuffixDef { attach_order: Some(1), ..s(&["oyl"], Terminal, &[("O", 2)]) },
+    // `butanoylium`, `cyclohexanecarbonylium` (P-73.2.3.1)
+    SuffixDef { charge: 1, ..s(&["oylium"], Terminal, &[("O", 2)]) },
     // ---- 炭素 (など) を足す ----
+    s(&["carbonylium"], AddGroup, &[("[C+]=O", 1)]),
     s(&["carboxylic acid"], AddGroup, &[("C(=O)O", 1)]),
     s(&["carboxylate"], AddGroup, &[("C(=O)[O-]", 1)]),
     s(&["carbaldehyde"], AddGroup, &[("C=O", 1)]),

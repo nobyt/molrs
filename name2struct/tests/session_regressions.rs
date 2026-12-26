@@ -2271,6 +2271,41 @@ fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
     same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
 }
 
+/// 規則書 (P-21, P-65, P-73) の例を往復させて見つかった誤読。
+#[test]
+fn chalcogenoxanes_cation_suffixes_and_mixed_dianhydrides() {
+    same("tetramethyldiboroxane", "CB(C)OB(C)C");
+    same("dimethyldithioxane", "CSOSC");
+    same("diphosphathiane", "PSP");
+    same("selenopyrylium", "c1cc[se+]cc1");
+    same("(N,N-dimethylmethanaminiumyl)acetate", "C[N+](C)(C)CC(=O)[O-]");
+    same("phenylsulfanylium", "[S+]c1ccccc1");
+    same("2,5-dioxopyrrolidin-1-ylium", "O=C1CCC(=O)[N+]1");
+    same("(lambda5-phosphanylmethyl)benzene", "[PH4]Cc1ccccc1");
+    same("acetic butanedioic propanoic dianhydride", "CC(=O)OC(=O)CCC(=O)OC(=O)CC");
+    same("benzonitrile sulfide", "[S-][N+]#Cc1ccccc1");
+    same("4-(selenocarboxy)benzoic acid", "OC(=[Se])c1ccc(C(=O)O)cc1");
+    same("benzene-1,4-bis(carboximidamidium)", "NC(=[NH2+])c1ccc(C(N)=[NH2+])cc1");
+    same("N,N,N-trimethylbenzamidium", "C[N+](C)(C)C(=O)c1ccccc1");
+    same("N,N-dimethylguanidinium", "CN(C)C(N)=[NH2+]");
+    same("O-(Benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium hexafluorophosphate", "CN(C)C(On1nnc2ccccc12)=[N+](C)C.F[P-](F)(F)(F)(F)F");
+}
+
+/// ヒドリドを失った陽イオン (P-73.2, P-73.3) と、ケイ素・リンなどの母体に付いた炭素の接尾語。
+#[test]
+fn ylium_cations_and_hydride_carboxamides() {
+    same("butylium", "[CH2+]CCC");
+    same("propane-1,3-bis(ylium)", "[CH2+]C[CH2+]");
+    same("ethane-1,1-bis(ylium)", "C[CH+2]");
+    same("triphenylsilylium", "[Si+](c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("acetylium", "C[C+]=O");
+    same("4-methoxybenzoylium", "COc1ccc([C+]=O)cc1");
+    same("cyclohexanecarbonylium", "O=[C+]C1CCCCC1");
+    same("2-phenyl-1lambda4-benzopyran-1-ylium", "c1ccc(-c2ccc3ccccc3[o+]2)cc1");
+    same("trimethylsilanecarboxamide", "C[Si](C)(C)C(N)=O");
+    same("N,1,1-trimethylphosphanecarboxamide", "CP(C)C(=O)NC");
+}
+
 #[test]
 fn anilide_stems_and_generic_anilide_suffixes() {
     same("Isophthalanilide, 4',4''-dibromo-4-hydroxy-", "O=C(Nc1ccc(Br)cc1)c1ccc(O)c(C(=O)Nc2ccc(Br)cc2)c1");
