@@ -652,6 +652,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
     ("]azo)", "]diazenyl)", false, false, ""),
     ("]azo}", "]diazenyl}", false, false, ""),
     (")azo}", ")diazenyl}", false, false, ""),
+        ("cyclotriphosphazene", "1,3,5,2lambda5,4lambda5,6lambda5-triazatriphosphinine", false, true, ""),
+        ("cyclotriphosphazene", "-1,3,5,2lambda5,4lambda5,6lambda5-triazatriphosphinine", true, false, ""),
+        ("cyclotetraphosphazene", "1,3,5,7,2lambda5,4lambda5,6lambda5,8lambda5-tetrazatetraphosphocine", false, true, ""),
+        ("cyclotetraphosphazene", "-1,3,5,7,2lambda5,4lambda5,6lambda5,8lambda5-tetrazatetraphosphocine", true, false, ""),
         ("benzofurazan", "2,1,3-benzoxadiazole", false, true, ""),
         // `4-nitrobenzofurazan`
         ("benzofurazan", "-2,1,3-benzoxadiazole", true, false, ""),
@@ -1324,6 +1328,139 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// アルコールの陰イオンの保存名 (P-63.8.1): `methoxide` → `methanolate`, `tert-butoxide` → `2-methylpropan-2-olate`,
+/// 環状のシロキサン・シラザン: 環の原子の番号の列を除き、位置番号のない置換基はケイ素に均等に付ける。
+pub(super) fn cyclosiloxanes(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("cyclo") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    // `hexamethyl-[1,3,5,2,4,6]cyclotrisiloxane`: 環の原子の番号の列は要らない
+    for (k, _) in lo.match_indices("]cyclo") {
+        let Some(open) = lo[..k].rfind('[') else { continue };
+        let ring = lo[k + 6..].split(|c: char| !c.is_ascii_lowercase()).next().unwrap_or("");
+        if open > 0 && b[open - 1] == b'-' && lo[open + 1..k].bytes().all(|c| c.is_ascii_digit() || c == b',') && (ring.contains("siloxan") || ring.contains("silazan")) {
+            hits.push((open - 1, k + 1, String::new()));
+        }
+    }
+    // `hexamethylcyclotrisilazane`, `tetraethylcyclotetrasiloxane`: 位置番号がなければケイ素に均等に付く
+    const TIMES: &[(&str, usize)] = &[("di", 2), ("tri", 3), ("tetra", 4), ("penta", 5), ("hexa", 6), ("hepta", 7), ("octa", 8), ("deca", 10), ("dodeca", 12)];
+    for w in lo.split(' ') {
+        let Some((head, ring)) = w.split_once("cyclo") else { continue };
+        if !matches!(head.trim_end_matches(|c: char| c.is_ascii_lowercase()), "") {
+            continue;
+        }
+        let of = |s: &str| TIMES.iter().filter(|x| s.starts_with(x.0)).max_by_key(|x| x.0.len()).copied();
+        let (Some((_, k)), Some((rp, size))) = (of(head), of(ring)) else { continue };
+        if size < 9 && matches!(&ring[rp.len()..], "siloxane" | "silazane") && (k == size || k == 2 * size) && head.ends_with("yl") {
+            let locs: Vec<String> = (1..=size).flat_map(|i| std::iter::repeat_n((2 * i).to_string(), k / size)).collect();
+            let at = w.as_ptr() as usize - lo.as_ptr() as usize;
+            hits.push((at, at, format!("{}-", locs.join(","))));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `2-ethylhexoxide` → `2-ethylhexan-1-olate`, `triethoxide` → `tris(ethanolate)`。
+pub(super) fn alkoxides(n: Normalized) -> Normalized {
+    // 語尾の綴り、書き換え、前に置換基か位置番号が要るか (`pentoxide` は 5 つの酸化物)
+    const STEMS: &[(&str, &str, bool)] = &[
+        ("tert-but", "2-methylpropan-2-olate", false),
+        ("t-but", "2-methylpropan-2-olate", false),
+        ("sec-but", "butan-2-olate", false),
+        ("isobut", "2-methylpropan-1-olate", false),
+        ("isoprop", "propan-2-olate", false),
+        ("i-prop", "propan-2-olate", false),
+        ("n-prop", "propan-1-olate", false),
+        ("n-but", "butan-1-olate", false),
+        ("n-pent", "pentan-1-olate", false),
+        ("cyclopent", "cyclopentanolate", false),
+        ("cyclohex", "cyclohexanolate", false),
+        ("phen", "phenolate", false),
+        ("meth", "methanolate", false),
+        ("eth", "ethanolate", false),
+        ("prop", "propan-1-olate", false),
+        ("but", "butan-1-olate", false),
+        ("pent", "pentan-1-olate", true),
+        ("hex", "hexan-1-olate", true),
+        ("oct", "octan-1-olate", true),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    // `trichloroethanol`, `trifluoroethoxide`: 位置番号がなければ 2,2,2
+    for x in ["trifluoroeth", "trichloroeth", "tribromoeth"] {
+        for (k, _) in lo.match_indices(x) {
+            let end = k + x.len();
+            if (k == 0 || matches!(b[k - 1], b' ' | b';' | b'(')) && ["anol", "oxide"].iter().any(|s| lo[end..].starts_with(s)) {
+                hits.push((k, k, "2,2,2-".to_string()));
+            }
+        }
+    }
+    for (k, _) in lo.match_indices("oxide") {
+        let end = k + "oxide".len();
+        if b.get(end).is_some_and(|c| !matches!(c, b' ' | b')' | b']' | b'}' | b';' | b',')) {
+            continue;
+        }
+        let Some(&(stem, to, needs)) = STEMS.iter().find(|s| lo[..k].ends_with(s.0)) else { continue };
+        let at = k - stem.len();
+        let word = lo[..at].rfind([' ', ';']).map_or(0, |i| i + 1);
+        let before = lo[word..at].trim_start_matches(['(', '[', '{']);
+        // `thioethoxide` → `ethanethiolate`
+        if let Some(w) = lo[word..at].strip_suffix("thio").filter(|_| stem != "phen") {
+            let to = match to.split_once("an-") {
+                Some((s, l)) => format!("{s}ane-{}", l.replace("olate", "thiolate")),
+                None => to.replace("anolate", "anethiolate"),
+            };
+            hits.push((word + w.len(), end, to));
+            continue;
+        }
+        if needs && before.is_empty() || stem == "eth" && before.ends_with('m') {
+            continue;
+        }
+        let times = match before.trim_end_matches('-') {
+            "di" => "bis",
+            "tri" => "tris",
+            "tetra" => "tetrakis",
+            "penta" => "pentakis",
+            "hexa" => "hexakis",
+            _ => "",
+        };
+        if !times.is_empty() {
+            hits.push((at - before.len(), end, format!("{times}({to})")));
+        } else if stem != "phen" {
+            // `2-methyl-2-butoxide`: 位置番号は O の付く炭素
+            let l = &b[..at];
+            let loc = (l.len() >= word + 2 && l[l.len() - 1] == b'-' && l[l.len() - 2].is_ascii_digit()).then(|| l[l.len() - 2] as char);
+            match loc.filter(|_| to.contains("an-1-olate") && !(l.len() > word + 2 && l[l.len() - 3].is_ascii_digit())) {
+                Some(d) => {
+                    let to = to.replace("-1-", &format!("-{d}-"));
+                    // `methyl-2-butoxide` の前のハイフンも消す
+                    let from = if at >= word + 3 && b[at - 3] == b'-' { at - 3 } else { at - 2 };
+                    hits.push((from, end, to));
+                }
+                None => {
+                    let dash = b[word..at].last().is_some_and(|c| c.is_ascii_lowercase()) && to.starts_with(|c: char| c.is_ascii_digit());
+                    hits.push((at, end, format!("{}{to}", if dash { "-" } else { "" })));
+                }
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
 
 /// `...-2(3H)-yliden]amine` (ドイツ語式の綴り) → ylidene。末尾の `hemihydrate`, `hemioxalate` → `hydrate (2:1)`,

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use super::expand::{parse_counts, Context, Double, Group, Variable, Work};
-use super::parser::{parse_query_extension, split_skeleton, Bond};
+use super::parser::{parse_query_extension, split_roles, split_skeleton, Bond};
 use super::*;
 use crate::graph::find_bridges;
 use crate::smarts::{
@@ -51,8 +51,8 @@ pub(super) fn parse(input: &str, lenient: bool) -> Result<CxSmarts, ChemError> {
     let (smarts, rest) = split_skeleton(input, lenient)?;
     let smarts = smarts.as_ref();
     let bad = |e: String| ChemError::InvalidSmiles(format!("CXSMARTS: {e}"));
-    let (pattern, reaction) = if smarts.contains('>') {
-        let parts: Vec<&str> = smarts.split('>').collect();
+    let parts = split_roles(smarts);
+    let (pattern, reaction) = if parts.len() > 1 {
         let &[r, a, p] = &parts[..] else {
             return Err(bad(format!(
                 "a reaction needs exactly two '>' in {smarts:?}"

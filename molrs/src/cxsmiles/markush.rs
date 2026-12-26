@@ -320,11 +320,29 @@ struct Node {
 /// 結合次数の 2 倍と、ケクレ式での値。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Order {
+    /// 配位結合では、持ち主の原子から見た向き ([`Order::DONATES`] / [`Order::ACCEPTS`])
     twice: u8,
     kekule: u8,
 }
 
 impl Order {
+    const DONATES: u8 = 9;
+    const ACCEPTS: u8 = 10;
+
+    fn dative(self) -> bool {
+        self.twice >= Order::DONATES
+    }
+
+    /// 結合の反対側の原子から見たもの。
+    fn reversed(self) -> Order {
+        let twice = match self.twice {
+            Order::DONATES => Order::ACCEPTS,
+            Order::ACCEPTS => Order::DONATES,
+            twice => twice,
+        };
+        Order { twice, ..self }
+    }
+
     /// 骨格の結合 `self` が化合物の結合 `t` でよいか。
     fn admits(self, t: Order, loose: bool) -> bool {
         self.twice == t.twice
@@ -433,12 +451,16 @@ fn isotopes(g: &MoleculeGraph) -> Vec<Option<u16>> {
 fn bond_lists(g: &MoleculeGraph) -> Vec<Vec<(usize, Order)>> {
     let mut out = vec![Vec::new(); g.atoms.len()];
     for (b, &kekule) in g.bonds.iter().zip(&g.kekule_bond_orders) {
-        let order = Order {
-            twice: (b.bond_order * 2.0) as u8,
+        let order = |atom: usize| Order {
+            twice: match b.dative {
+                true if b.begin_idx == atom => Order::DONATES,
+                true => Order::ACCEPTS,
+                false => (b.bond_order * 2.0) as u8,
+            },
             kekule: (kekule * 2.0) as u8,
         };
-        out[b.begin_idx].push((b.end_idx, order));
-        out[b.end_idx].push((b.begin_idx, order));
+        out[b.begin_idx].push((b.end_idx, order(b.begin_idx)));
+        out[b.end_idx].push((b.begin_idx, order(b.end_idx)));
     }
     out
 }
@@ -502,6 +524,8 @@ impl MarkushTarget {
                 4 => BondKind::Double,
                 6 => BondKind::Triple,
                 8 => BondKind::Quadruple,
+                _ if order.twice == Order::DONATES => BondKind::Dative,
+                _ if order.twice == Order::ACCEPTS => BondKind::DativeReverse,
                 _ => BondKind::Single,
             };
             mol.neighbor_order[a].push(mol.bonds.len());
@@ -1168,7 +1192,7 @@ impl Builder<'_> {
                         if matches!(nodes[z].kind, Kind::Anchor(_)) {
                             return Err(unsupported("an R-group next to an attachment point"));
                         }
-                        joints.push((z, order));
+                        joints.push((z, order.reversed())); // 骨格の側から見る
                     }
                 }
             }
@@ -1557,7 +1581,8 @@ impl Search<'_> {
         let node = &self.part.nodes[q];
         // 定義のある基の結合は、メンバーのほうで調べる (`*=O` のような基がある)
         let fits = |o: Order, members: Option<usize>| {
-            o.admits(order, node.loose) || (members.is_some() && o.kekule == 2)
+            let plain = !o.dative() && !order.dative();
+            o.admits(order, node.loose) || (members.is_some() && o.kekule == 2 && plain)
         };
         let mut choices: Vec<Slot> = Vec::new();
         for &(s, k) in &self.part.sites_at[q] {

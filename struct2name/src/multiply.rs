@@ -140,7 +140,8 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
     if t.contains("hydrogen ") || matches!(t, "sulfate" | "phosphate" | "borate" | "silicate" | "phosphite" | "sulfite" | "carbonate" | "diphosphate" | "triphosphate") {
         return format!("{}({t})", bis(k));
     }
-    if !bare {
+    // `1-aminohydrazine` は窒素の鎖でも置換された名前
+    if !bare || t.contains("amino") {
         return format!("{}{}", bis(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {
@@ -208,7 +209,7 @@ impl Namer<'_> {
         let sort = |u: &Unit| {
             let mut v: Vec<&str> = u.atoms.iter().map(|&x| m.el(x)).collect();
             v.sort();
-            (v, m.el(u.a), m.el(u.b), u.ester)
+            (v, m.el(u.a), u.ester)
         };
         let kinds: Vec<_> = units.iter().map(sort).collect();
         let mut done: Vec<bool> = vec![false; units.len()];
@@ -223,7 +224,8 @@ impl Namer<'_> {
                 continue;
             }
             let named: Vec<(usize, Named)> = same.iter().filter_map(|&j| Some((j, self.unit(&units[j])?))).collect();
-            let sig = |n: &Named| (n.word.clone(), n.loc.clone(), n.rest.clone(), n.stereo.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
+            // 立体配置の違う単位は乗法名にしない (P-45.6.2)
+            let sig = |n: &Named| (n.word.clone(), n.loc.clone(), n.rest.clone(), n.stereo.clone());
             let mut left = named;
             while let Some(first) = left.first().cloned() {
                 let (group, others): (Vec<_>, Vec<_>) = left.into_iter().partition(|x| sig(&x.1) == sig(&first.1));
@@ -257,13 +259,8 @@ impl Namer<'_> {
         split(&t).filter(|n| n.ester == u.ester)
     }
 
-    fn joined_units(&self, units: &[Unit], mut set: Vec<(usize, Named)>) -> R<String> {
+    fn joined_units(&self, units: &[Unit], set: Vec<(usize, Named)>) -> R<String> {
         let k = set.len();
-        let rank = |c: char| match c {
-            'R' | 'r' | 'Z' => 0,
-            _ => 1,
-        };
-        set.sort_by_key(|x| x.1.stereo.iter().map(|s| rank(s.1)).collect::<Vec<_>>());
         let own: BTreeSet<usize> = set.iter().flat_map(|x| units[x.0].atoms.iter().copied()).collect();
         let link = self.linker(&own, set.iter().map(|x| (units[x.0].b, units[x.0].a)).collect())?;
         let one = &set[0].1;
@@ -489,6 +486,9 @@ impl Namer<'_> {
         if m.el(x) != m.el(y) || m.atoms[x].q != 0 || m.atoms[y].q != 0 {
             return Ok(None);
         }
+        if let "Si" | "Ge" | "Sn" = m.el(x) {
+            return Ok(self.silicon_link((x, p), (y, q))?.map(|t| Linker { text: t, sub: true }));
+        }
         let lone = |a: usize| m.adj[a].len() == 2 && m.atoms[a].iso.is_none();
         let o = m.order(x, y);
         let t = match m.el(x) {
@@ -516,6 +516,47 @@ impl Namer<'_> {
             _ => return Ok(None),
         };
         show((t, false))
+    }
+
+    /// `1,1,3,3-tetramethyldisiloxane-1,3-diyl`, `1,1,2,2-tetramethyldisilane-1,2-diyl`。
+    fn silicon_link(&self, (x, p): (usize, usize), (y, q): (usize, usize)) -> R<Option<String>> {
+        let m = self.m;
+        let el = m.el(x);
+        let ok = |a: usize| m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && m.atoms[a].rs.is_none() && !m.in_ring(a) && m.lambda(a).is_none() && m.adj[a].iter().all(|b| b.1 == 1);
+        let mut path = vec![x];
+        while path[path.len() - 1] != y {
+            let l = path[path.len() - 1];
+            // 次の原子: Si-Si の鎖か、Si-O-Si の鎖
+            let next: Vec<usize> = m.adj[l].iter().map(|b| b.0).filter(|&b| !path.contains(&b) && b != p && b != q).filter(|&b| {
+                let bridge = m.el(l) == el && m.el(b) == "O" && m.adj[b].len() == 2 && m.el(m.others(b, l)[0].0) == el;
+                m.el(b) == el || bridge && (path.len() < 2 || m.el(path[1]) == "O")
+            }).collect();
+            let &[b] = &next[..] else { return Ok(None) };
+            if !ok(b) || path.len() > 40 {
+                return Ok(None);
+            }
+            path.push(b);
+        }
+        let oxa = m.el(path[1.min(path.len() - 1)]) == "O";
+        if path.len() < 2 || !ok(x) || oxa && !path.iter().skip(1).step_by(2).all(|&a| m.el(a) == "O") || !oxa && path.iter().any(|&a| m.el(a) != el) {
+            return Ok(None);
+        }
+        let mut l = Vec::new();
+        for (i, &a) in path.iter().enumerate() {
+            for &(b, o) in m.adj[a].iter().filter(|b| b.0 != p && b.0 != q && !path.contains(&b.0)) {
+                l.push((At::Loc(Loc::num(i + 1)), self.sub(b, a, o, None)?));
+            }
+        }
+        let root = match (el, oxa) {
+            ("Si", true) => "siloxane",
+            ("Ge", true) => "germoxane",
+            (_, true) => "stannoxane",
+            ("Si", _) => "silane",
+            ("Ge", _) => "germane",
+            _ => "stannane",
+        };
+        let n = if oxa { path.len() / 2 + 1 } else { path.len() };
+        Ok(Some(format!("{}{}{root}-1,{}-diyl", Prefixes::new(l).text(false), di(n), path.len())))
     }
 
     fn dioyl(&self, used: &BTreeSet<usize>, x: (usize, usize), y: (usize, usize)) -> R<Option<Linker>> {

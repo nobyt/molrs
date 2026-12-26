@@ -1290,7 +1290,10 @@ impl<'a> Namer<'a> {
             End::None => base,
             End::On(w) => match w.as_str() {
                 "ol" if is_benzene && retained_ok => "phenol".into(),
-                "olate" if is_benzene && retained_ok => "phenolate".into(),
+                "olate" if is_benzene && retained_ok && self.opt.full => "phenolate".into(),
+                "olate" if is_benzene && retained_ok => "phenoxide".into(),
+                // `methoxide`, `2,2,2-trifluoroethoxide`。`3-hydroxypropan-1-olate` は開く (P-63.8.1, P-63.8.3)
+                "olate" if !self.opt.full && retained_ok && matches!(base.as_str(), "methane" | "ethane") && !atoms.iter().any(|&a| m.adj[a].iter().any(|x| m.el(x.0) == "O" && m.atoms[x.0].h == 1)) => format!("{}oxide", &base[..base.len() - 3]),
                 "amine" if is_benzene && retained_ok => "aniline".into(),
                 "aminium" if is_benzene && retained_ok => "anilinium".into(),
                 _ => attach(&base, &locs, &mult_suffix(k, w)),
@@ -2277,9 +2280,150 @@ impl<'a> Namer<'a> {
         z.map(|z| format!("({z})-")).unwrap_or_default()
     }
 
+    /// ケイ素・ゲルマニウム・スズ・リンの枝のない鎖の端に付く基: `disilanyl`, `pentamethyldisilanyl`,
+    /// `2,2,2-trimethyldisilan-1-yl` (P-21.2.2, P-14.3.4)。
+    fn hetero_chain_sub(&self, r: usize, from: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let el = m.el(r);
+        let stem = match el {
+            "Si" => "silan",
+            "Ge" => "german",
+            "Sn" => "stannan",
+            "P" => "phosphan",
+            _ => return Ok(None),
+        };
+        let mut chain = vec![r];
+        let mut prev = from;
+        loop {
+            let a = chain[chain.len() - 1];
+            let x = &m.atoms[a];
+            if x.q != 0 || x.rad != 0 || x.rs.is_some() || m.in_ring(a) || m.lambda(a).is_some() || m.adj[a].iter().any(|b| b.1 != 1) {
+                return Ok(None);
+            }
+            let next: Vec<usize> = m.others(a, prev).iter().map(|b| b.0).filter(|&b| m.el(b) == el).collect();
+            prev = a;
+            match next[..] {
+                [] => break,
+                [b] if !chain.contains(&b) => chain.push(b),
+                _ => return Ok(None),
+            }
+        }
+        if chain.len() < 2 || m.el(from) == el || !self.mark(&chain).is_empty() {
+            return Ok(None);
+        }
+        let mut l = Vec::new();
+        for (i, &a) in chain.iter().enumerate() {
+            for &(b, o) in m.adj[a].iter().filter(|b| b.0 != from && !chain.contains(&b.0)) {
+                l.push((At::Loc(Loc::num(i + 1)), self.sub(b, a, o, None)?));
+            }
+        }
+        let parent = format!("{}{stem}", crate::text::di(chain.len()));
+        if l.is_empty() && chain.len() == 2 {
+            return Ok(Some(Sub::simple(&format!("{parent}yl"))));
+        }
+        // 水素がすべて同じ基に置き換わっていれば位置番号は要らない
+        let every = chain.iter().all(|&a| m.atoms[a].h == 0) && l.iter().all(|x| x.1.text == l[0].1.text);
+        if every {
+            let v = l.into_iter().map(|x| (At::None, x.1)).collect();
+            return Ok(Some(Sub::complex(format!("{}{parent}{}yl", Prefixes::new(v).text(false), if chain.len() > 2 { "-1-" } else { "" }))));
+        }
+        Ok(Some(Sub::complex(format!("{}{parent}-1-yl", Prefixes::new(l).text(false)))))
+    }
+
+    /// シロキサンの鎖の基: `disiloxanyl`, `pentamethyldisiloxanyl`, `heptamethyltrisiloxan-3-yl`。
+    /// 鎖は長いもの、結合点の番号の小さいもの、置換基の多いもの、その番号の小さいものの順に選ぶ (P-46.1)。
+    fn siloxane_sub(&self, r: usize, from: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let el = m.el(r);
+        let stem = match el {
+            "Si" => "siloxan",
+            "Ge" => "germoxan",
+            "Sn" => "stannoxan",
+            _ => return Ok(None),
+        };
+        let ok = |a: usize| {
+            let x = &m.atoms[a];
+            x.el == el && x.q == 0 && x.rad == 0 && x.rs.is_none() && x.iso.is_none() && !m.in_ring(a) && m.lambda(a).is_none() && m.adj[a].iter().all(|b| b.1 == 1 && m.el(b.0) != el)
+        };
+        if !ok(r) {
+            return Ok(None);
+        }
+        // r から出る枝 (O, Si, O, Si, …) をすべて
+        let mut arms: Vec<Vec<usize>> = Vec::new();
+        let mut st = vec![vec![r]];
+        while let Some(p) = st.pop() {
+            for &(o, _) in &m.adj[p[p.len() - 1]] {
+                let x = &m.atoms[o];
+                if o == from || p.contains(&o) || x.el != "O" || x.q != 0 || x.iso.is_some() || m.in_ring(o) || m.adj[o].len() != 2 {
+                    continue;
+                }
+                let b = m.others(o, p[p.len() - 1])[0].0;
+                if ok(b) && !p.contains(&b) {
+                    let mut q = p.clone();
+                    q.extend([o, b]);
+                    st.push(q);
+                }
+            }
+            if p.len() > 1 {
+                arms.push(p[1..].to_vec());
+            }
+            if arms.len() > 300 {
+                return Ok(None);
+            }
+        }
+        if arms.is_empty() {
+            return Ok(None);
+        }
+        arms.push(vec![]);
+        // 2 本の枝をつないだ鎖 (結合点は前の枝の長さ + 1 番)
+        let mut chains: Vec<(Vec<usize>, usize)> = Vec::new();
+        for a in &arms {
+            for b in &arms {
+                if !a.is_empty() && a.first() == b.first() || a.len() > b.len() {
+                    continue;
+                }
+                let c: Vec<usize> = a.iter().rev().copied().chain([r]).chain(b.iter().copied()).collect();
+                chains.push((c, a.len() + 1));
+            }
+        }
+        let len = chains.iter().map(|c| c.0.len()).max().unwrap_or(0);
+        let low = chains.iter().filter(|c| c.0.len() == len).map(|c| c.1).min().unwrap_or(1);
+        let mut best = None;
+        for (chain, at) in chains.iter().filter(|c| c.0.len() == len && c.1 == low) {
+            let mut l = Vec::new();
+            for (i, &a) in chain.iter().enumerate().step_by(2) {
+                for &(b, o) in m.adj[a].iter().filter(|b| b.0 != from && !chain.contains(&b.0)) {
+                    l.push((At::Loc(Loc::num(i + 1)), self.sub(b, a, o, None)?));
+                }
+            }
+            let k = (std::cmp::Reverse(l.len()), Prefixes::new(l.clone()).low());
+            if best.as_ref().is_none_or(|b: &(_, Vec<(At, Sub)>, usize)| k < b.0) {
+                best = Some((k, l, *at));
+            }
+        }
+        let Some((_, l, at)) = best else { return Ok(None) };
+        let n = len / 2 + 1;
+        let parent = format!("{}{stem}", crate::text::di(n));
+        if l.is_empty() && n == 2 {
+            return Ok(Some(Sub::simple(&format!("{parent}yl"))));
+        }
+        let every = !l.is_empty() && l.len() == 2 * n + 1 && l.iter().all(|x| x.1.text == l[0].1.text);
+        let l = if every { l.into_iter().map(|x| (At::None, x.1)).collect() } else { l };
+        let tail = if every && n == 2 { "yl".to_string() } else { format!("-{at}-yl") };
+        Ok(Some(Sub::complex(format!("{}{parent}{tail}", Prefixes::new(l).text(false)))))
+    }
+
     fn hetero_sub(&self, r: usize, from: usize, order: u8) -> R<Sub> {
         let m = self.m;
         let a = &m.atoms[r];
+        if order == 1 && !self.opt.full {
+            if let Some(s) = self.siloxane_sub(r, from)? {
+                return Ok(s);
+            }
+            if let Some(s) = self.hetero_chain_sub(r, from)? {
+                return Ok(s);
+            }
+        }
         let subs = self.joined(r, from)?;
         if a.el == "P" && order == 1 && a.q == 0 {
             let o = m.others(r, from);

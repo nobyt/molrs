@@ -73,7 +73,7 @@ fn names() {
         ("OC1C(O)C(O)C(O)C(O)C(O)C(O)C1O", "cyclooctane-1,2,3,4,5,6,7,8-octol"),
         ("S=C1C(=S)CCCC1", "cyclohexane-1,2-dithione"),
         // 候補の順位は成分ごと
-        ("CC1=CC=CC=C1.O=S(Br)Br", "methylbenzene; thionyl dibromide"),
+        ("CC1=CC=CC=C1.O=S(Br)Br", "toluene; thionyl dibromide"),
         ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
         ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
         // 小さい無機物
@@ -702,7 +702,7 @@ fn multiplied_hetero_parents_and_siloxanes() {
         ("C[Si](C)(C)O[Si](C)(C)C", "hexamethyldisiloxane"),
         ("C[Si](O[Si](C)(C)C)(O[Si](C)(C)C)O[Si](C)(C)C", "1,1,1,3,5,5,5-heptamethyl-3-[(trimethylsilyl)oxy]trisiloxane"),
         ("C[Si](C)(O)O[Si](C)(C)O", "1,1,3,3-tetramethyldisiloxane-1,3-diol"),
-        ("C[Si](C)(C)O[Si](C)(C)CC[Si](O)(O)O", "(2-{dimethyl[(trimethylsilyl)oxy]silyl}ethyl)silanetriol"),
+        ("C[Si](C)(C)O[Si](C)(C)CC[Si](O)(O)O", "[2-(pentamethyldisiloxanyl)ethyl]silanetriol"),
         ("CCC(C)c1ccc(cc1)CC(C)CC", "1-(butan-2-yl)-4-(2-methylbutyl)benzene"),
         ("ClCCc1cc2cc[nH]c2cc1C(C)Cl", "6-(1-chloroethyl)-5-(2-chloroethyl)-1H-indole"),
         ("CC(C)CCNc1ccc(cc1)CC(C)CC", "4-(2-methylbutyl)-N-(3-methylbutyl)aniline"),
@@ -762,7 +762,7 @@ fn lambda_rings_and_parents() {
         ("c1ccccc1[I+]c1ccccc1.[Cl-]", "diphenyliodanium chloride"),
         ("O=I(=O)c1ccccc1C(=O)O", "2-iodylbenzoic acid"),
         ("O=Ic1ccccc1C", "1-iodosyl-2-methylbenzene"),
-        ("CS(C)=Nc1ccccc1", "[(dimethyl-lambda4-sulfanylidene)amino]benzene"),
+        ("CS(C)=Nc1ccccc1", "S,S-dimethyl-N-phenyl-lambda4-sulfanimine"),
         ("CCS(=O)(=O)CC", "(ethanesulfonyl)ethane"),
         ("FC(F)(F)I(Cl)Cl", "dichloro(trifluoromethyl)-lambda3-iodane"),
         ("CC(C)(C)N=S=NC(C)(C)C", "di-tert-butyl-lambda4-sulfanediimine"),
@@ -1159,5 +1159,128 @@ fn repeated_cations() {
         ("CC[NH3+].CC[NH3+].[O-]S(=O)(=O)[O-]", "bis(ethanaminium) sulfate"),
         ("NC(N)=[NH2+].NC(N)=[NH2+].[O-]C(=O)[O-]", "bis(guanidinium) carbonate"),
         ("[NH4+].[NH4+].[O-]C(=O)C(=O)[O-]", "diammonium oxalate"),
+    ]);
+}
+
+/// アルコールの陰イオンの保存名 (P-63.8.1) と一酸化炭素。
+#[test]
+fn alkoxides() {
+    check(&[
+        ("C[O-].[Na+]", "sodium methoxide"),
+        ("CC(C)(C)[O-].[K+]", "potassium tert-butoxide"),
+        ("CC(C)[O-].[K+]", "potassium propan-2-olate"),
+        ("FC(F)(F)C[O-].[Na+]", "sodium 2,2,2-trifluoroethoxide"),
+        ("CC[O-].CC[O-].CC[O-].CC[O-].[Ti+4]", "titanium(4+) tetraethoxide"),
+        ("[O-]c1ccc(cc1)[N+](=O)[O-].[Na+]", "sodium 4-nitrophenoxide"),
+        ("OCC[O-].[K+]", "potassium 2-hydroxyethan-1-olate"),
+        ("[C-]#[O+]", "carbon monoxide"),
+    ]);
+}
+
+/// 環でない N の O-アシル体は、エステルでなく擬ケトン (P-65.6.3.4.1, P-68.3.1.1.1.2)。
+#[test]
+fn acylated_hydroxylamines() {
+    check(&[
+        ("CN(C)OC(C)=O", "1-[(dimethylamino)oxy]ethan-1-one"),
+        ("CC(=O)ON=C(C)C", "1-{[(propan-2-ylidene)amino]oxy}ethan-1-one"),
+        ("CC(=O)ON(C(C)=O)C", "N-(acetyloxy)-N-methylacetamide"),
+        ("CC(=O)ON=C(N)c1ccccc1", "N'-(acetyloxy)benzenecarboximidamide"),
+        ("CS(=O)(=O)ON=C(C)C", "N-[(methanesulfonyl)oxy]propan-2-imine"),
+        ("CC(=O)ON1C(=O)CCC1=O", "2,5-dioxopyrrolidin-1-yl acetate"),
+    ]);
+}
+
+/// 同じヘテロ原子の鎖と環。
+#[test]
+fn homogeneous_chains_and_rings() {
+    check(&[
+        ("[SiH3][SiH2]CCO", "2-disilanylethan-1-ol"),
+        ("C[Si](C)(C)[Si](C)(C)CCO", "2-(pentamethyldisilanyl)ethan-1-ol"),
+        ("C[SiH2][SiH2]CCO", "2-(2-methyldisilan-1-yl)ethan-1-ol"),
+        ("C[Si](C)(C)[Si](C)(C)O[Si](C)(C)C", "trimethyl[(pentamethyldisilanyl)oxy]silane"),
+        ("S1SSSSSSS1", "octathiocane"),
+        ("C1=NN=NN1", "1H-tetrazole"),
+        ("S1SSCC1", "1,2,3-trithiolane"),
+        ("C1NO1", "oxaziridine"),
+        ("C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O1", "octamethyl-1,3,5,7,2,4,6,8-tetroxatetrasilocane"),
+    ]);
+}
+
+/// 置換されていないときだけの保存名 (P-22.1.3, P-63.2.4.1) と、大環の番号付け (P-22.2.3.2.3)。
+#[test]
+fn retained_and_macrocycles() {
+    check(&[
+        ("Cc1ccccc1", "toluene"),
+        ("Cc1ccccc1C", "1,2-xylene"),
+        ("COc1ccccc1", "anisole"),
+        ("Cc1ccccc1Cl", "1-chloro-2-methylbenzene"),
+        ("COc1ccccc1Cl", "1-chloro-2-methoxybenzene"),
+        ("O1NCCCCCCCC[SiH2]CCC1", "1-oxa-2-aza-11-silacyclotetradecane"),
+        ("O1CCNCCCNCCNCCC1", "1-oxa-4,8,11-triazacyclotetradecane"),
+        ("S1CCCCCCCCCCC1", "thiacyclododecane"),
+        ("OC1CCCCCCCCCCS1", "1-thiacyclododecan-2-ol"),
+    ]);
+}
+
+/// 次亜ハロゲン酸のエステル (P-67.1.3.2)、セレノエステル、イソシアン化アシル。
+#[test]
+fn hypohalites_and_selenoesters() {
+    check(&[
+        ("CSCl", "methyl thiohypochlorite"),
+        ("FOc1ccccc1", "phenyl hypofluorite"),
+        ("c1ccccc1[Se]Br", "phenyl selenohypobromite"),
+        ("ClSCCSCl", "ethane-1,2-diyl bis(thiohypochlorite)"),
+        ("ClSCC(=O)O", "(chlorosulfanyl)acetic acid"),
+        ("CC(=O)SCl", "S-chloro ethanethioate"),
+        ("CCCCCC(=[Se])OCC", "O-ethyl hexaneselenoate"),
+        ("O=C([N+]#[C-])c1ccccc1", "benzoyl isocyanide"),
+    ]);
+}
+
+/// ケイ素の鎖に付く主特性基と、シロキサンの基 (P-21.2.3.1, P-46.1)、ジボロキサン。
+#[test]
+fn silicon_chains() {
+    check(&[
+        ("[SiH3]O[SiH2]C(=O)O", "disiloxane-1-carboxylic acid"),
+        ("O=C(O)CC[SiH2][SiH2]C(=O)O", "2-(2-carboxyethyl)disilane-1-carboxylic acid"),
+        ("C[Si](C)(C)[Si](C)(C)O", "1,1,2,2,2-pentamethyldisilan-1-ol"),
+        ("C[SiH2][SiH2]C#N", "2-methyldisilane-1-carbonitrile"),
+        ("[SiH3]O[SiH2]c1ccccn1", "2-disiloxanylpyridine"),
+        ("C[Si](C)(C)O[Si](C)(C)CCC(=O)O", "3-(pentamethyldisiloxanyl)propanoic acid"),
+        ("C[Si](C)(C)O[Si](C)(CCCO)O[Si](C)(C)C", "3-(heptamethyltrisiloxan-3-yl)propan-1-ol"),
+        ("CO[Si](C)(C)O[Si](C)(C)CCCN", "3-(3-methoxy-1,1,3,3-tetramethyldisiloxan-1-yl)propan-1-amine"),
+        ("CC(C)(C)[Si](C)(C)OCCC(=O)O", "3-{[tert-butyldi(methyl)silyl]oxy}propanoic acid"),
+        ("CB(C)OB(C)C", "tetramethyldiboroxane"),
+        ("O=C(O)CC[Si](C)(C)O[Si](C)(C)CCC(=O)O", "3,3'-(1,1,3,3-tetramethyldisiloxane-1,3-diyl)dipropanoic acid"),
+        ("NCCC[Si](C)(C)O[Si](C)(C)CCCN", "3,3'-(1,1,3,3-tetramethyldisiloxane-1,3-diyl)di(propan-1-amine)"),
+    ]);
+}
+
+/// 括弧に入った連結基と `di(…)` (P-15.3)。
+#[test]
+fn simple_multipliers_after_bracketed_linkers() {
+    check(&[
+        ("OCCc1ccc(CCO)cc1", "2,2'-(1,4-phenylene)di(ethan-1-ol)"),
+        ("NCCCOc1ccc(OCCCN)cc1", "3,3'-[1,4-phenylenebis(oxy)]di(propan-1-amine)"),
+        ("CC(=O)N1CCC(CC1)C(C)=O", "1,1'-(piperidine-1,4-diyl)di(ethan-1-one)"),
+        ("NN(N)c1ccc(cc1)N(N)N", "1,1'-(1,4-phenylene)bis(1-aminohydrazine)"),
+        // 立体配置の違う単位は乗法名にしない (P-45.6.2)
+        ("C[C@H](C(=O)O)O[C@H](C)C(=O)O", "(2R,2'R)-2,2'-oxydipropanoic acid"),
+        ("C[C@H](C(=O)O)O[C@@H](C)C(=O)O", "(2R)-2-[(1S)-1-carboxyethoxy]propanoic acid"),
+    ]);
+}
+
+/// セレンを含む炭酸の誘導体、スルフィミド (P-68.4.3.3)、`O,O'-…bis(hydroxylamine)`。
+#[test]
+fn selenocarbonates_and_sulfimides() {
+    check(&[
+        ("CCOC(=O)[Se]C", "O-ethyl Se-methyl carbonoselenoate"),
+        ("CN(C)C(=O)[Se]C", "Se-methyl dimethylcarbamoselenoate"),
+        ("CN(C)C(=[Se])[Se]C", "methyl dimethylcarbamodiselenoate"),
+        ("CSC(=O)[Se]C", "S,Se-dimethyl carbonoselenothioate"),
+        ("CCS(CC)=Nc1ccccc1", "S,S-diethyl-N-phenyl-lambda4-sulfanimine"),
+        ("CS(=N)(=N)C", "dimethyl-lambda6-sulfanediimine"),
+        ("NOCCON", "O,O'-(ethane-1,2-diyl)bis(hydroxylamine)"),
+        ("N#[N+][O-]", "dinitrogen oxide"),
     ]);
 }

@@ -347,6 +347,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_fusion_locants(n);
     n = di_locant_word(n);
     n = bi_indicated_h(n);
+    n = cyclosiloxanes(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = cas_comma_space(n);
@@ -355,6 +356,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unspecified_ez(n);
     n = lowercase_fischer(n);
     n = grignard(n);
+    n = alkoxides(n);
     n = misc_spellings(n);
     n = cas_locant_diester(n);
     n = uninvert(n);
@@ -2977,7 +2979,13 @@ fn mult_di_paren(n: Normalized) -> Normalized {
     let mut pieces = Vec::new();
     for (m, rep) in [("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis(")] {
         for (k, _) in lo.match_indices(m) {
-            if LINK_ENDS.iter().any(|e| lo[..k].ends_with(e)) {
+            // `2,2'-(1,4-phenylene)di(ethan-1-ol)`, `3,3'-[1,4-phenylenebis(oxy)]di(propan-1-amine)`: 括弧の中の連結基
+            // (`(methoxy)di(methyl)silyl` は 1 価の基の並び)
+            let body = lo[..k].trim_end_matches([')', ']', '}']);
+            let linked = body.len() < k
+                && (["diyl", "triyl", "tetrayl", "ylene"].iter().any(|e| body.ends_with(e))
+                    || LINK_ENDS.iter().any(|e| body.strip_suffix(e).is_some_and(|b| ["bis(", "tris(", "tetrakis("].iter().any(|m| b.ends_with(m)))));
+            if linked || LINK_ENDS.iter().any(|e| lo[..k].ends_with(e)) {
                 pieces.push((k, m.len(), rep));
             }
         }

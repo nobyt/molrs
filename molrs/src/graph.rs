@@ -48,7 +48,45 @@ pub struct BondInfo {
     pub bond_order: f64,
     /// 'E'/'Z' (S1.7 で割り当て)
     pub stereo: Option<char>,
+    /// 配位結合 (`->`)。`begin_idx` が供与側で、`bond_order` は 1.0。供与側の原子価には
+    /// 数えず、環を作る結合ともみなさない (RDKit と同じ)
+    pub dative: bool,
 }
+
+impl BondInfo {
+    /// 原子 `atom` の原子価のうち、この結合が使う割合 (配位結合の供与側だけ 0)。
+    pub(crate) fn share(&self, atom: usize) -> f64 {
+        if self.dative && self.begin_idx == atom {
+            0.0
+        } else {
+            1.0
+        }
+    }
+
+    /// 結合次数の種類。配位結合は `atom` から見た向きで分ける。
+    /// 0 単 / 1 芳香族 / 2 二重 / 3 三重 / 4 四重 / 5 供与 / 6 受容
+    pub(crate) fn class_from(&self, atom: usize) -> u8 {
+        if self.dative {
+            return if self.begin_idx == atom {
+                DONATES
+            } else {
+                ACCEPTS
+            };
+        }
+        match self.bond_order {
+            1.5 => 1,
+            2.0 => 2,
+            3.0 => 3,
+            4.0 => 4,
+            _ => 0,
+        }
+    }
+}
+
+/// [`BondInfo::class_from`] の配位結合: 供与側から見たとき。
+pub(crate) const DONATES: u8 = 5;
+/// 受容側から見たとき。
+pub(crate) const ACCEPTS: u8 = 6;
 
 /// Python 版 MoleculeGraph 相当。
 #[derive(Debug, Clone)]
@@ -59,7 +97,7 @@ pub struct MoleculeGraph {
     pub adjacency: Vec<Vec<usize>>,
     /// (i, j) i<j → bond_order
     pub bond_orders: HashMap<(usize, usize), f64>,
-    /// SSSR (S1.4 で構築)
+    /// SSSR (S1.4 で構築)。配位結合は通らない
     pub ring_atom_sets: Vec<Vec<usize>>,
     /// ケクレ化後の結合次数 (bonds と同順)。芳香族結合は 1.5 ではなく
     /// ケクレ形の 1.0/2.0 を持つ (2D 描画のケクレ表示用, D4)
@@ -68,6 +106,23 @@ pub struct MoleculeGraph {
     pub parsed: ParsedMolecule,
     /// パーサ原子 idx → グラフ原子 idx (マージされた H は None)
     pub parser_to_graph: Vec<Option<usize>>,
+}
+
+impl MoleculeGraph {
+    /// 配位結合を普通の単結合とみなし、それが作る環も数えたもの。環の情報だけを頼りに
+    /// 座標を決める処理 (描画、立体配座) に使う。配位結合がなければ何もしない。
+    pub(crate) fn with_coordination_rings(&self) -> std::borrow::Cow<'_, MoleculeGraph> {
+        if !self.bonds.iter().any(|b| b.dative) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut g = self.clone();
+        let edges: Vec<_> = g.bonds.iter().map(|b| (b.begin_idx, b.end_idx)).collect();
+        g.ring_atom_sets = symmetrized_sssr(g.atoms.len(), &edges);
+        for &a in g.ring_atom_sets.iter().flatten() {
+            g.atoms[a].in_ring = true;
+        }
+        std::borrow::Cow::Owned(g)
+    }
 }
 
 /// 2 原子間の結合次数。結合がなければ 0.0。(Python `get_bond_order` 相当)
@@ -193,15 +248,11 @@ pub(crate) fn build_graph_from_parsed(
         match b.ring_closure {
             Some(rc) => {
                 // 開き側に次数記号があれば (開き側, 閉じ側)、なければ (閉じ側, 開き側)
-                let (ba, bb) = if rc.opened_with_order { (x, y) } else { (y, x) };
-                closure_bonds.push((
-                    rc.num,
-                    KeptBond {
-                        a: ba,
-                        b: bb,
-                        kind: b.kind,
-                    },
-                ));
+                let (ba, bb, kind) = match rc.opened_with_order {
+                    true => (x, y, b.kind),
+                    false => (y, x, b.kind.reversed()),
+                };
+                closure_bonds.push((rc.num, KeptBond { a: ba, b: bb, kind }));
             }
             None => kept_bonds.push(KeptBond {
                 a: x,
@@ -213,28 +264,38 @@ pub(crate) fn build_graph_from_parsed(
     closure_bonds.sort_by_key(|&(num, _)| num); // 安定ソート: 同番号は閉じた順のまま
     kept_bonds.extend(closure_bonds.into_iter().map(|(_, kb)| kb));
 
-    // ---- 4. 橋 (bridge) 検出 → 環メンバーシップ ----
-    let edges: Vec<(usize, usize)> = kept_bonds.iter().map(|b| (b.a, b.b)).collect();
-    let is_bridge = find_bridges(n_heavy, &edges);
-    let mut atom_in_ring = vec![false; n_heavy];
-    for (ei, &(a, b)) in edges.iter().enumerate() {
-        if !is_bridge[ei] {
-            atom_in_ring[a] = true;
-            atom_in_ring[b] = true;
+    // 配位結合は (供与側, 受容側) にそろえる
+    for kb in &mut kept_bonds {
+        if let BondKind::DativeReverse = kb.kind {
+            (kb.a, kb.b, kb.kind) = (kb.b, kb.a, BondKind::Dative);
         }
     }
 
+    // ---- 4. 橋 (bridge) 検出 → 環メンバーシップ ----
+    // 配位結合は環を作らない
+    let covalent = |kb: &&KeptBond| !kb.kind.is_dative();
+    let edges: Vec<(usize, usize)> = kept_bonds
+        .iter()
+        .filter(covalent)
+        .map(|b| (b.a, b.b))
+        .collect();
+    let mut bridges = find_bridges(n_heavy, &edges).into_iter();
+    let is_bridge: Vec<bool> = kept_bonds
+        .iter()
+        .map(|kb| kb.kind.is_dative() || bridges.next().expect("one per edge"))
+        .collect();
+    let mut atom_in_ring = vec![false; n_heavy];
+    for (kb, _) in kept_bonds.iter().zip(&is_bridge).filter(|x| !x.1) {
+        atom_in_ring[kb.a] = true;
+        atom_in_ring[kb.b] = true;
+    }
+
     // ---- 5. H 数の確定 ----
-    let mut bonded = vec![0usize; n_heavy]; // 結合次数の和。芳香族結合は 1
+    let mut bonded = vec![0usize; n_heavy]; // 使った原子価。芳香族結合は 1
     for kb in &kept_bonds {
-        let order = match kb.kind {
-            BondKind::Double => 2,
-            BondKind::Triple => 3,
-            BondKind::Quadruple => 4,
-            _ => 1,
-        };
-        bonded[kb.a] += order;
-        bonded[kb.b] += order;
+        let (a, b) = kb.kind.valence();
+        bonded[kb.a] += a as usize;
+        bonded[kb.b] += b as usize;
     }
     let mut num_hs_total = vec![0u8; n_heavy];
     for (gi, nh) in num_hs_total.iter_mut().enumerate() {
@@ -291,6 +352,7 @@ pub(crate) fn build_graph_from_parsed(
                 && parsed.atoms[graph_to_parser[kb.b]].aromatic;
             let (order, aromatic_candidate) = match kb.kind {
                 BondKind::Single | BondKind::Up | BondKind::Down => (1.0, false),
+                BondKind::Dative | BondKind::DativeReverse => (1.0, false),
                 BondKind::Double => (2.0, false),
                 BondKind::Triple => (3.0, false),
                 BondKind::Quadruple => (4.0, false),
@@ -304,6 +366,7 @@ pub(crate) fn build_graph_from_parsed(
                 order,
                 aromatic_candidate,
                 in_ring: !is_bridge[ei],
+                dative: kb.kind.is_dative(),
             }
         })
         .collect();
@@ -337,6 +400,7 @@ pub(crate) fn build_graph_from_parsed(
             end_idx: ab.b,
             bond_order: if bond_arom[ei] { 1.5 } else { ab.order },
             stereo: None,
+            dative: ab.dative,
         });
         kekule_bond_orders.push(ab.order);
     }
@@ -360,6 +424,7 @@ pub(crate) fn build_graph_from_parsed(
                 end_idx: h_idx,
                 bond_order: 1.0,
                 stereo: None,
+                dative: false,
             });
             kekule_bond_orders.push(1.0);
         }
@@ -632,6 +697,35 @@ mod tests {
         assert!(build_molecule_graph("cc").is_err());
         // 5 員環全炭素芳香族はケクレ化不能
         assert!(build_molecule_graph("c1cccc1").is_err());
+    }
+
+    #[test]
+    fn dative_bonds() {
+        // 供与側の原子価には数えず、受容側では単結合と同じ
+        for (s, donor, acceptor) in [("N->[Fe]", 3, 0), ("CO->[Fe]", 1, 0), ("C->C", 4, 3)] {
+            let m = g(s);
+            let b = m.bonds.iter().find(|b| b.dative).unwrap();
+            assert_eq!(h_neighbors(&m, b.begin_idx), donor, "{s}");
+            assert_eq!(h_neighbors(&m, b.end_idx), acceptor, "{s}");
+        }
+        assert!(build_molecule_graph("CN(C)(C)->B(F)F").is_ok());
+        assert!(build_molecule_graph("CN(C)(C)<-O").is_err());
+        // 環閉じのどちら側に書いても、始点は供与側
+        for s in ["[Cu]<-1<-NCCN->1", "N1CCN->[Cu]<-1", "N->1CCN->[Cu]1"] {
+            let m = g(s);
+            let mut dative = m.bonds.iter().filter(|b| b.dative);
+            assert!(dative.all(|b| m.atoms[b.begin_idx].symbol == "N"), "{s}");
+            // 配位結合は環を作らない
+            assert!(m.ring_atom_sets.is_empty() && m.atoms.iter().all(|a| !a.in_ring));
+            assert_eq!(m.with_coordination_rings().ring_atom_sets.len(), 1);
+        }
+        // 配位したピリジンも、NH の残るイミダゾールも芳香族
+        assert!(g("[Cu]<-n1ccccc1").atoms[1..7]
+            .iter()
+            .all(|a| a.is_aromatic));
+        assert!(g("[Cu]<-n1cc[nH]c1").atoms[1..6]
+            .iter()
+            .all(|a| a.is_aromatic));
     }
 
     #[test]

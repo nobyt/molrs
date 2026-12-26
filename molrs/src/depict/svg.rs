@@ -353,8 +353,10 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
             continue;
         };
 
-        if let Some(look) = extra.bonds.get(&bi) {
-            look.draw(&mut ops, p1, p2, look == &BondLook::Dative(j), s);
+        // 配位結合は供与側から受容側への矢印
+        let arrow = BondLook::Dative(j);
+        if let Some(look) = extra.bonds.get(&bi).or(b.dative.then_some(&arrow)) {
+            look.draw(&mut ops, p1, p2, look == &arrow, s);
             continue;
         }
 

@@ -96,6 +96,28 @@ struct Piece {
 
 const MAX_TRIES: usize = 4000;
 
+/// 塩で普通に見られる金属の酸化数。表にない金属と電荷は、陰イオンの個数から決めない。
+fn common_charge(element: &str, q: i32) -> bool {
+    let allowed: &[i32] = match element {
+        "Fe" | "Co" | "Eu" | "Sm" | "Yb" => &[2, 3],
+        "Sn" | "Pb" | "Pd" => &[2, 4],
+        "Sb" | "Bi" => &[3, 5],
+        "Ti" | "Zr" | "Hf" => &[2, 3, 4],
+        "V" | "Nb" | "Ta" => &[2, 3, 4, 5],
+        "Cr" | "Mo" | "W" | "Ir" | "Rh" => &[2, 3, 4, 5, 6],
+        "Mn" => &[2, 3, 4, 7],
+        "Ni" => &[2, 3, 4],
+        "Au" | "Tl" => &[3],
+        "Pt" => &[2, 4, 6],
+        "Ru" | "Os" => &[2, 3, 4, 5, 6, 8],
+        "Re" => &[3, 4, 5, 6, 7],
+        "Ce" | "Pr" | "Tb" => &[3, 4],
+        "U" | "Np" | "Pu" => &[3, 4, 5, 6],
+        _ => &[],
+    };
+    allowed.contains(&q)
+}
+
 thread_local! {
     /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup_variants`]) は深い所で
     /// 失敗すると段ごとに掛け算で増える (600 文字の核酸の名前で終わらない) ので上限で打ち切る
@@ -200,14 +222,22 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         // 表の電荷で全体がつり合わないなら中性の原子 (PubChem の SMILES と同じ)
         let total: i32 = pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum();
         if total != 0 {
-            let bare: Vec<&str> = parts_ast
-                .iter()
-                .flat_map(|p| p.words.iter())
-                .filter_map(|w| match w {
-                    WordAst::Ion { def, charge: None, .. } if def.kind == IonKind::Cation && !smiles_has_h(def.smiles) => Some(def.smiles),
-                    _ => None,
-                })
-                .collect();
+            // 元素ごとの、電荷を書いていない語かどうか
+            let mut words: HashMap<String, Vec<bool>> = HashMap::new();
+            for w in parts_ast.iter().flat_map(|p| p.words.iter()) {
+                if let WordAst::Ion { def, charge, .. } = w {
+                    if def.kind == IonKind::Cation && !smiles_has_h(def.smiles) {
+                        let el = def.smiles.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+                        words.entry(el.to_string()).or_default().push(charge.is_none());
+                    }
+                }
+            }
+            let bare: Vec<String> = words.iter().filter(|w| w.1.contains(&true)).map(|w| w.0.clone()).collect();
+            let mut pieces_of: HashMap<String, usize> = HashMap::new();
+            for p in pieces.iter().filter(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0) {
+                *pieces_of.entry(p.comp.atoms[0].element.clone()).or_default() += 1;
+            }
+            let mut nth: HashMap<String, usize> = HashMap::new();
             // 金属だけの名前 (`Calcium;lutetium`, 合金) はすべて中性
             let all_metal = pieces.iter().all(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0);
             for p in &mut pieces {
@@ -218,7 +248,11 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al") {
                         continue;
                     }
-                    if bare.iter().any(|s| s.trim_start_matches(|c: char| c == '[' || c.is_ascii_digit()).starts_with(el.as_str())) {
+                    // `antimony(5+); ...; antimony`: 電荷を書いた語はそのまま。語と成分は同じ順に並ぶ
+                    let k = nth.entry(el.clone()).or_insert(0);
+                    let own = words.get(&el).filter(|w| w.len() == pieces_of[&el]).map(|w| w[*k]);
+                    *k += 1;
+                    if own.unwrap_or_else(|| bare.contains(&el)) {
                         p.comp.atoms[0].charge = 0;
                     }
                 }
@@ -238,6 +272,32 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             }
         }
     } else {
+        // `iron trichloride`, `tin tetrachloride`: 電荷を書いていない 1 つの金属の電荷は、陰イオンの個数で決まる
+        let one_bare_metal = {
+            let mut c = parts_ast.iter().flat_map(|p| p.words.iter()).filter_map(|w| match w {
+                WordAst::Ion { def, mult, charge, .. } if def.kind == IonKind::Cation => Some(*mult == 1 && charge.is_none() && !smiles_has_h(def.smiles)),
+                _ => None,
+            });
+            c.next() == Some(true) && c.next().is_none()
+        };
+        let metal: Vec<usize> = (0..pieces.len()).filter(|&i| pieces[i].comp.charge() > 0).collect();
+        if let (true, &[k]) = (one_bare_metal, &metal[..]) {
+            let anions: Vec<&Piece> = pieces.iter().filter(|p| p.comp.charge() < 0).collect();
+            let q: i32 = anions.iter().map(|p| -p.comp.charge() * p.count as i32).sum();
+            let monoatomic = anions.iter().all(|p| p.comp.atoms.len() == 1);
+            let several = !matches!(pieces[k].comp.atoms[0].element.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Ag" | "Tl" | "Mg" | "Ca" | "Sr" | "Ba" | "Zn" | "Cd" | "Al")
+                && anions.iter().all(|p| p.comp.charge() == -1 || p.comp.atoms.len() > 4 && p.comp.atoms.iter().any(|a| a.element == "C"));
+            let written = !anions.is_empty() && anions.iter().all(|p| p.explicit && p.count > 1);
+            let p = &mut pieces[k];
+            if written && !p.explicit && p.comp.atoms.len() == 1 {
+                if common_charge(&p.comp.atoms[0].element, q) {
+                    p.comp.atoms[0].charge = q as i8;
+                } else if !monoatomic && several {
+                    // `copper bis(ethane-1,2-dithiolate)`: 錯体の名前。金属は 1 つ
+                    p.explicit = true;
+                }
+            }
+        }
         balance(&mut pieces, &mut ctx);
     }
     let mut structure = Structure::default();
@@ -1114,6 +1174,12 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 // (silyl などの基 (結合点のあるもの) では使わない: `1-(...)oxysilylbut-2-en-1-one` の 1 は butenone の)
                 || matches!(f.atoms[i].elem.as_str(), "Si" | "Ge" | "Sn") && (f.attach.is_empty() || SI_GROUP_ONE.with(|c| c.get()));
             (it.next().is_none() && suffixed).then_some(i)
+        })
+        .or_else(|| {
+            // `S,S-diethyl-N-phenyl-lambda4-sulfanimine`: λ 標記の単核の母体の原子
+            let mut it = f.atoms.iter().enumerate().filter(|(_, a)| a.scope == 0 && (a.label.is_empty() || a.label == "-") && a.lambda.is_some() && a.elem == t);
+            let (i, _) = it.next()?;
+            (matches!(t, "S" | "Se" | "Te") && it.next().is_none() && f.atoms.iter().any(|a| a.scope == 0 && a.label.starts_with('N'))).then_some(i)
         })
         .ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))
 }
@@ -3291,7 +3357,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .flatten()
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
                 // `trimethylsilanecarboxamide`: 単核の母体の原子に空きがあればそこ (N に付く基には N を書く)
-                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B")) && f.free_valence_strict(0) >= need && !taken.contains(&0);
+                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && (matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B") || f.atoms[0].lambda.is_some() && matches!(f.atoms[0].elem.as_str(), "S" | "Se" | "Te"))) && f.free_valence_strict(0) >= need && !taken.contains(&0);
                 // `1-amino-2-chloropropylphosphonic acid`: 酸の母体 (phosphonic acid など) では、ロカントのない基は中心の原子だけに付く
                 // (OH の O に付けると入れ子の誤った読みが通ってしまう)
                 let acid_centre = matches!(&s.parent.kind, ParentKind::Ring(d) if matches!(d.name, "phosphonic acid" | "phosphinic acid" | "boronic acid" | "borinic acid" | "arsonic acid"));

@@ -208,7 +208,8 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     }
     // ChEBI の電荷付きの名前 `adipate(2-)`, `L-ornithinium(2+)`: 後ろの電荷を外して読み、全体の電荷が
     // 書いたものと同じときだけ受ける
-    if let Some((core, q)) = trailing_charge(name) {
+    // (`arsenic(3+); cerium(3+)` の電荷は最後の成分だけのもの)
+    if let Some((core, q)) = trailing_charge(name).filter(|x| !x.0.contains(';')) {
         if let Ok(mut r) = parse(core) {
             let net: i32 = r.structure.components.iter().map(|c| c.charge() * c.count as i32).sum();
             if net == q {
