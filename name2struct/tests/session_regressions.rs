@@ -2371,3 +2371,10 @@ fn peptide_penicillamine_deamino_cys_and_ring_substituted_residues() {
 fn peptides_with_two_disulfide_pairs() {
     same("H-Cys(1)-Pro-Cys(2)-Phe-Leu-Leu-Gly-Cys(1)-Cys(2)-OH", "CC(C)C[C@H]1C(=O)N[C@H](C(=O)NCC(=O)N[C@H]2CSSC[C@@H](C(=O)N3CCC[C@H]3C(=O)N[C@@H](CSSC[C@H](NC2=O)C(=O)O)C(=O)N[C@H](C(=O)N1)CC4=CC=CC=C4)N)CC(C)C");
 }
+
+#[test]
+fn l_amino_acid_with_heavy_beta_substituent_is_2r() {
+    same("3-fluoro-L-alanine", "N[C@@H](CF)C(=O)O");
+    same("3-sulfanyl-L-valine", "CC(C)(S)[C@H](N)C(=O)O");
+    same("3-hydroxy-L-valine", "CC(C)(O)[C@H](N)C(=O)O");
+}
