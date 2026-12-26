@@ -101,6 +101,23 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   `RunReactants` と同じ規則。ただし立体を指定したクエリは、分子側にも立体が書かれて
   いなければ一致しない)。
   RDKit と違い、`/` は単結合だけに、`[Se]` は脂肪族の Se だけに一致する (Daylight の定義)。
+- `CxSmiles::markush` で、化合物が Markush 構造に含まれるかを調べ、R 基への割り当てを得る
+  (`--example markush`)。`parse_cxsmarts` と違い、ケクレ式の環を芳香環とも照合し、図にない
+  置換基を認めない。
+
+  ```bash
+  echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
+      '*C.*C1=CC=CC=C1 |$R2;;R1;;;;;;$,m:1:4.5.6.7.8|' 'R1=*OC,*O' 'R2=F,Cl'
+  # R1=*OC R2=*Cl
+  ```
+
+  R 基の定義は `RG:` か `MarkushOptions::define` で与える。定義のない R 基は任意の基か H、
+  環内の `*` は任意の 1 原子になる。`OMe` や `Boc` のような略号はその基として読む。`(R)n` の
+  ような記号の回数は 0 から 10 まで試す。「C1-6 アルキル」のような言葉の定義は読めない。R 基
+  どうしの環と、図にない置換基は `MarkushOptions` の `linked` / `extra` で認められる。条件に
+  使わなかった項目は `Markush::ignored` で分かる。
+- `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、
+  その R 基を乱数で埋めた化合物に、RDKit だけで求めた「含まれるか」の答えを付けたもの。
 - 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)

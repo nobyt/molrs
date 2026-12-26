@@ -1749,7 +1749,7 @@ pub(super) fn parse_counts(s: &str) -> Option<Vec<u32>> {
 }
 
 /// `LOG` の範囲 (`>0`, `<3`, `0,1`, `1-2`)。空なら `>0`。
-fn in_range(range: &str, n: usize) -> Res<bool> {
+pub(super) fn in_range(range: &str, n: usize) -> Res<bool> {
     let bad = || unsupported(format_args!("bad R-logic range {range:?}"));
     let num = |s: &str| s.trim().parse::<usize>().map_err(|_| bad());
     if range.is_empty() {
