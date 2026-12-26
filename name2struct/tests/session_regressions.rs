@@ -2676,3 +2676,41 @@ fn cas_s_triazole_2_thiol_and_biphenoxy() {
 fn cyclopenta_peri_locants_in_parentheses() {
     same("4H-Cyclopenta(4,5)thieno(2,3-d)pyrimidin-4-one, 1,5,6,7-tetrahydro-2-phenyl-", "O=C1NC(=NC2=C1C1=C(S2)CCC1)c1ccccc1");
 }
+
+#[test]
+fn glued_s_esters_and_o_ester_thiocarbamates() {
+    same("S-Allyl-N,N-diethyldithiocarbamate", "CCN(CC)C(=S)SCC=C");
+    same("O-Isobutyl-N-methylthionocarbamate", "CC(C)COC(=S)NC");
+    same("O-ethyl [(3-chloro-1-benzothien-2-yl)carbonyl]thiocarbamate", "CCOC(=S)NC(=O)C1=C(C2=CC=CC=C2S1)Cl");
+    same("O-(2-Phenoxyethyl) 2-furoyl(phenyl)thiocarbamate", "C1=CC=C(C=C1)N(C(=O)C2=CC=CO2)C(=S)OCCOC3=CC=CC=C3");
+}
+
+#[test]
+fn phosphorus_ring_sulfides_and_selenides() {
+    same("5,5-Dimethyl-2-phenoxy-1,3,2-dioxaphosphorinane 2-sulphide", "CC1(C)COP(=S)(Oc2ccccc2)OC1");
+    same("1,3,2-Dioxaphosphorinan-2-amine, N,N-dimethyl-, 2-sulfide", "CN(C)P1(=S)OCCCO1");
+    same("4-Phosphorinanone, 2,2,6,6-tetramethyl-1-phenyl-, 1-sulfide", "CC1(C)CC(=O)CC(C)(C)P1(=S)c1ccccc1");
+    same("2-methyl-1,3,2-dioxaphospholane 2-selenide", "CP1(=[Se])OCCO1");
+    same("dimethyl sulfide", "CSC");
+}
+
+#[test]
+fn carbazates_and_spaced_sulfonates() {
+    same("Benzhydryl carbazate", "NNC(=O)OC(c1ccccc1)c1ccccc1");
+    same("Ethyl 3-(chloroformyl)carbazate", "CCOC(=O)NNC(=O)Cl");
+    same("Ethyl chloromethane sulfonate", "CCOS(=O)(=O)CCl");
+}
+
+#[test]
+fn cas_heading_missing_hyphen_with_brackets() {
+    same("Spiro[4.5]dec-6-en-1-ol, 2,6,10,10-tetramethyl", "CC1CCC2(C1O)C(C)=CCCC2(C)C");
+    same("1-Propanethiol, 2-methyl-1-(methylthio)", "CSC(S)C(C)C");
+}
+
+#[test]
+fn cas_stereo_after_heading_and_diacid_esters() {
+    same("2-Butenedioic acid (2Z)-, bis(1-methylethyl) ester", "CC(C)OC(=O)/C=C\\C(=O)OC(C)C");
+    same("Butanedioic acid, 1,4-dipropyl ester", "CCCOC(=O)CCC(=O)OCCC");
+    same("2-Butenedioic acid (2Z)-, 1-(2-hydroxyethyl) ester", "OCCOC(=O)/C=C\\C(=O)O");
+    same("Ethanedioic acid, 1,2-bis[(4-methylphenyl)methyl] ester", "Cc1ccc(COC(=O)C(=O)OCc2ccc(C)cc2)cc1");
+}

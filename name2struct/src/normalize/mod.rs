@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = cas_heading_stereo_first(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
     n = peptide_nitroanilide(n);
@@ -286,6 +287,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = title_case_fusion(n);
     n = title_case_para_meta(n);
     n = sym_triazolo(n);
+    n = glued_s_ester_carbamate(n);
+    n = o_ester_thiocarbamate(n);
+    n = spaced_ane_sulfonate(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);
@@ -363,6 +367,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_locant_diester(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    // (`Butanedioic acid, 1,4-dipropyl ester` の倒置を戻した後も)
+    n = symmetric_ester_locants(n);
+    n = cas_monoester_of_diacid(n);
     n = alpha_trihalo_toluene(n);
     n = ol_locant_ester(n);
     n = alcohol_ester_word(n);

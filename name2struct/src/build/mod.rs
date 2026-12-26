@@ -73,7 +73,7 @@ struct Ctx {
     features: Vec<DialectFeature>,
     warnings: Vec<String>,
     /// `pyridine 1-oxide` の oxide: 次に仕上げる断片に Kekulé 化の前に付ける。
-    pending_oxides: Option<(u32, Vec<Locant>)>,
+    pending_oxides: Option<(u32, Vec<Locant>, &'static str)>,
     /// 括弧なしの入れ子でロカントを外へ移した読みを組み立て中 (`1-methoxyethoxybenzene`):
     /// ロカントのない接頭語を鎖の末端に付ける規則 ([`omega_site`]) を使わない
     no_omega: bool,
@@ -329,8 +329,8 @@ fn template(smiles: &str) -> R<Frag> {
 }
 
 fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
-    if let Some((mult, locs)) = ctx.pending_oxides.take() {
-        add_oxides_frag(&mut f, mult, &locs)?;
+    if let Some((mult, locs, chalc)) = ctx.pending_oxides.take() {
+        add_oxides_frag(&mut f, mult, &locs, chalc)?;
     }
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
@@ -444,7 +444,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             _ => break,
         }
     }
-    let deriv = |w: &WordAst| matches!(w, WordAst::Class { word: ClassWord::Oxide | ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone, .. });
+    let deriv = |w: &WordAst| matches!(w, WordAst::Class { word: ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe | ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone, .. });
     let anion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && def.smiles.contains('-'));
     // CAS `Pyridinium, ...-, dibromide, oxime`: 陰イオンの後の誘導体の語は母体のもの
     // (`Benzoyl chloride phenylhydrazone`, `Carbonyl cyanide ...hydrazone` は酸ハロゲン化物の誘導体なのでそのまま)
@@ -459,7 +459,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     // `...ethanimine oxide hexafluorophosphate`, `...pyridinium oxime iodide`: 誘導体の語の後の陰イオンは別の成分
     if words.len() >= 3
         && deriv(words[words.len() - 2])
-        && (matches!(words[words.len() - 2], WordAst::Class { word: ClassWord::Oxide, .. }) || matches!(words[words.len() - 3], WordAst::Subst(s) if !s.is_substituent()))
+        && (matches!(words[words.len() - 2], WordAst::Class { word: ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe, .. }) || matches!(words[words.len() - 3], WordAst::Subst(s) if !s.is_substituent()))
         && matches!(words[words.len() - 1], WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && def.smiles.contains('-'))
     {
         let ion = build_part(&words[words.len() - 1..], ctx)?;
@@ -468,7 +468,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         return Ok(a);
     }
     // pyridine 1-oxide, triethylphosphane oxide
-    if let Some(WordAst::Class { word: ClassWord::Oxide, mult, locants, .. }) = words.last().copied() {
+    if let Some(WordAst::Class { word: ow @ (ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe), mult, locants, .. }) = words.last().copied() {
+        let chalc = match ow {
+            ClassWord::OxideS => "S",
+            ClassWord::OxideSe => "Se",
+            _ => "O",
+        };
         // `lithium X-carboxylate 2,2-dioxide`: 前の金属の陽イオンの語は別に組み立てる (oxide は後ろの化合物のもの)
         let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
         if lead > 0 && words.len() >= lead + 2 {
@@ -479,7 +484,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             return Ok(all);
         }
         if words.len() >= 2 {
-            ctx.pending_oxides = Some((*mult, locants.clone()));
+            ctx.pending_oxides = Some((*mult, locants.clone(), chalc));
             let r = build_part(&words[..words.len() - 1], ctx);
             let left = ctx.pending_oxides.take();
             let mut pieces = r?;
