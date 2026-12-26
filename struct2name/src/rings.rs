@@ -82,7 +82,7 @@ pub fn capable(m: &Mol, a: usize) -> bool {
 /// 環の結合だけで中性の原子価を超える陽イオン。`…-ium` では書けないので `azonia` で書く。
 pub fn is_onia(m: &Mol, a: usize) -> bool {
     let s: u8 = m.adj[a].iter().filter(|x| m.ring_bond.contains(&key(a, x.0))).map(|x| x.1).sum();
-    m.atoms[a].q == 1 && matches!(m.el(a), "N" | "O" | "S" | "P" | "Se" | "As") && crate::mol::std_valence(m.el(a)).is_some_and(|v| s > v)
+    m.atoms[a].q == 1 && (matches!(m.el(a), "N" | "O" | "S" | "P" | "Se" | "As") || m.ylium && matches!(m.el(a), "Te" | "Sb" | "I" | "Br" | "Cl")) && crate::mol::std_valence(m.el(a)).is_some_and(|v| s > v)
 }
 
 /// `atoms` の中に環の二重結合をもたない原子。
@@ -219,7 +219,7 @@ pub fn replacement_prefix(m: &Mol, num: &Num) -> Option<String> {
     for (&a, l) in num {
         if !m.is_c(a) {
             let pre = a_prefix(m.el(a))?;
-            by.push((a_rank(m.el(a)), is_onia(m, a), l.clone(), lambda_loc(m, a, l), pre));
+            by.push((a_rank(m.el(a)), !m.ylium && is_onia(m, a), l.clone(), lambda_loc(m, a, l), pre));
         }
     }
     by.sort();
@@ -253,6 +253,10 @@ fn lambda_loc(m: &Mol, a: usize, l: &Loc) -> String {
 }
 
 pub fn ring_lambda(m: &Mol, a: usize) -> Option<i32> {
+    // `5lambda5-quinolizin-5-ylium`, `1lambda3-benziodol-1-ylium`
+    if m.ylium && is_onia(m, a) {
+        return crate::mol::std_valence(m.el(a)).map(|v| i32::from(v) + 2);
+    }
     // `1-phosphabicyclo[2.2.2]octan-1-uide`: λ はヒドリドを加える前の結合数
     let hydride = m.atoms[a].q == -1 && matches!((m.el(a), m.bond_sum(a)), ("P" | "As" | "Sb", 4 | 6) | ("S" | "Se" | "Te", 3)) && m.adj[a].iter().all(|x| x.1 == 1);
     let n = if hydride { Some(m.bond_sum(a) - 1).filter(|&n| crate::mol::std_valence(m.el(a)).map(i32::from) != Some(n))? } else { m.lambda(a)? };

@@ -42,6 +42,8 @@ pub struct Mol {
     pub pairs: HashMap<usize, crate::assembly::Chain>,
     /// λ を名前に書く環の S(=O), S(=O)2 (`1lambda6-thiolane-1,1-dione`)。[`crate::rings::ring_oxides`]
     pub oxides: BTreeSet<usize>,
+    /// 環の結合だけで原子価を超える陽イオンを `5lambda5-quinolizin-5-ylium` と書く (P-73.3.1)
+    pub ylium: bool,
 }
 
 /// 倍数命名でつなぐ基の代わりに付ける仮の水素の質量数。
@@ -74,6 +76,7 @@ impl Mol {
             ez: self.ez.iter().filter_map(|(k, &z)| Some((pair(k)?, z))).collect(),
             ring_bond: self.ring_bond.iter().filter_map(pair).collect(),
             arom: self.arom.iter().filter_map(pair).collect(),
+            ylium: self.ylium,
             oxides: self.oxides.iter().filter_map(|x| new.get(x).copied()).collect(),
             sys_of: vec![None; keep.len()],
             ..Mol::default()
@@ -142,8 +145,16 @@ impl Mol {
         }
     }
 
+    /// ヒドリドを失った形の陽イオン (`phenylsulfanylium`, `trimethylsilylium`; P-73.2.2.1.2)。
+    pub fn hydride_lost(&self, a: usize) -> bool {
+        self.ylium && self.atoms[a].q == 1 && self.atoms[a].rad == 0 && !self.is_c(a) && std_valence(self.el(a)).is_some_and(|v| self.bond_sum(a) + 1 == i32::from(v))
+    }
+
     /// 母体名に λ が要る原子なら結合数。
     pub fn lambda(&self, a: usize) -> Option<i32> {
+        if self.hydride_lost(a) {
+            return None;
+        }
         let n = self.bonding_number(a);
         let std = std_valence(self.el(a))? as i32;
         (n != std).then_some(n)
@@ -208,6 +219,10 @@ impl Mol {
                 // (イオンも: `…azaniumyl`)
                 if (matches!(a.el.as_str(), "C" | "N" | "O") || a.el == "B" && q < 0 && n < 1) && n < std as i32 && s > 0 {
                     a.rad = (std as i32 - n) as u8;
+                    continue;
+                }
+                // `phenylsulfanylium`
+                if matches!(a.el.as_str(), "S" | "Se" | "Te") && q == 1 && s == 1 {
                     continue;
                 }
                 if !odd && ((n - std as i32) % 2 != 0 || n < std as i32) || n < 1 {

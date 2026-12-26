@@ -227,7 +227,7 @@ fn hetero_atom_stereo() {
 fn lambda_and_cation_locants() {
     check(&[
         ("COP1NP(=C=C)(N(P(N1F)F)C=C)C=C", "1,2-diethenyl-2-ethenylidene-5,6-difluoro-4-methoxy-1,3,5,2lambda5,4,6-triazatriphosphinane"),
-        ("CCCCCC1=CC(=[N+]=N1)C", "5-methyl-3-pentyl-2-aza-1-azoniacyclopenta-1,1(5),3-triene"),
+        ("CCCCCC1=CC(=[N+]=N1)C", "5-methyl-3-pentyl-1lambda5,2-diazacyclopenta-1,1(5),3-trien-1-ylium"),
     ]);
 }
 
@@ -678,7 +678,7 @@ fn sulfoximines_phosphoric_amides_and_uides() {
         ("C[As](C)(=O)O", "dimethylarsinic acid"),
         ("C[Si](C)(C)C#N", "trimethylsilanecarbonitrile"),
         ("C[B-]1(C)CCCCC1", "1,1-dimethylborinan-1-uide"),
-        ("F[B-]1(F)n2cccc2C=C2C=CC=[N+]12", "5,5-difluoro-5H-dipyrrolo[1,2-c:2',1'-f][1,3,2]diazaborinin-4-ium-5-uide"),
+        ("F[B-]1(F)n2cccc2C=C2C=CC=[N+]12", "5,5-difluoro-5H-4lambda5-dipyrrolo[1,2-c:2',1'-f][1,3,2]diazaborinin-4-ylium-5-uide"),
     ]);
 }
 
@@ -803,8 +803,8 @@ fn trivalent_phosphorus() {
         ("ClP(Cl)Cl", "trichlorophosphane"),
         ("CCOP(Cl)OCC", "diethyl phosphorochloridite"),
         ("CC(C)N(C(C)C)P(Cl)OCCC#N", "2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite"),
-        ("CC[Si](CC)(CC)S", "triethyl(sulfanyl)silane"),
-        ("C[GeH2]S", "methyl(sulfanyl)germane"),
+        ("CC[Si](CC)(CC)S", "triethylsilanethiol"),
+        ("C[GeH2]S", "methylgermanethiol"),
         ("CN(C)P(Cl)N(C)C", "N,N,N',N'-tetramethylphosphorodiamidous chloride"),
         ("CN(C)P(Cl)Cl", "N,N-dimethylphosphoramidous dichloride"),
         ("CC(C)N(C(C)C)P(OCCC#N)N(C(C)C)C(C)C", "2-cyanoethyl N,N,N',N'-tetra(propan-2-yl)phosphorodiamidite"),
@@ -999,5 +999,46 @@ fn cations_outrank_neutral_groups() {
         ("CN(C)C(N)=[NH2+]", "N,N-dimethylguanidinium"),
         ("NC(=[NH2+])SCc1ccccc1", "S-benzylthiouronium"),
         ("CN(C)C(On1nnc2ccccc12)=[N+](C)C.F[P-](F)(F)(F)(F)F", "O-(1H-benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium hexafluorophosphate"),
+    ]);
+}
+
+#[test]
+fn hydride_loss_cations() {
+    check(&[
+        ("c1cc[n+]2ccccc2c1", "5lambda5-quinolizin-5-ylium"),
+        ("C1CC[N+]2(C1)CCCC2", "5lambda5-azaspiro[4.4]nonan-5-ylium"),
+        ("c1ccc(-c2cc(-c3ccccc3)[o+]c(-c3ccccc3)c2)cc1", "2,4,6-triphenylpyrylium"),
+        ("CN(C)c1ccc2cc3ccc(N(C)C)cc3[o+]c2c1", "3,6-bis(dimethylamino)xanthylium"),
+        ("c1ccc(-c2ccc3ccccc3[o+]2)cc1", "2-phenyl-1lambda4-benzopyran-1-ylium"),
+        ("[S+]c1ccccc1", "phenylsulfanylium"),
+        ("O=C1CCC(=O)[N+]1", "2,5-dioxopyrrolidin-1-ylium"),
+        ("[CH2+]CCC", "butylium"),
+        ("C[Si+](C)C", "trimethylsilylium"),
+        ("C[C+]=O", "acetylium"),
+        ("COc1ccc([C+]=O)cc1", "4-methoxybenzoylium"),
+        ("O=[C+]C1CCCCC1", "cyclohexanecarbonylium"),
+        ("[CH2+]C[CH2+]", "propane-1,3-bis(ylium)"),
+    ]);
+}
+
+#[test]
+fn groups_on_other_hydrides() {
+    check(&[
+        ("C[Si](C)(C)C(=O)OC", "methyl trimethylsilanecarboxylate"),
+        ("C[Si](C)(C)C(N)=O", "trimethylsilanecarboxamide"),
+        ("CP(C)C(=O)NC", "N,1,1-trimethylphosphanecarboxamide"),
+        ("PC=O", "phosphanecarbaldehyde"),
+        ("BC#N", "boranecarbonitrile"),
+        ("CCN(CC)[Si](C)(C)N(CC)CC", "N,N,N',N'-tetraethyl-1,1-dimethylsilanediamine"),
+        ("C[Si](N)(N)N", "methylsilanetriamine"),
+        ("C[Si](C)(C)S", "trimethylsilanethiol"),
+        ("[Na+].CB(O)[O-]", "sodium hydrogen methylboronate"),
+        ("CN(C)C(=O)C#N", "dimethylcarbamoyl cyanide"),
+        ("N#CC(=O)C#N", "carbonyl dicyanide"),
+        ("O=C(Br)Cl", "carbonyl bromide chloride"),
+        ("O=[Se](Cl)c1ccccc1", "benzeneseleninyl chloride"),
+        ("[SeH]C(=O)c1ccccc1", "benzenecarboselenoic acid"),
+        ("N=C(NN)c1cccc(C(=O)O)c1", "3-(hydrazinecarboximidoyl)benzoic acid"),
+        ("Oc1c(O)c(O)c(O)c(O)c1O", "benzenehexol"),
     ]);
 }

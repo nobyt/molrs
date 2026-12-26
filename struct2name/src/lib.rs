@@ -413,6 +413,17 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     }
     let mut w = assembly::join(m).unwrap_or_else(|| m.clone());
     w.oxides = rings::ring_oxides(&w);
+    w.ylium = !opt.single;
+    if w.ylium {
+        for a in 0..w.atoms.len() {
+            if w.atoms[a].q == 1 && w.atoms[a].rad == 2 && matches!(w.el(a), "N" | "O") && !w.adj[a].is_empty() {
+                w.atoms[a].rad = 0;
+                if !w.hydride_lost(a) {
+                    w.atoms[a].rad = 2;
+                }
+            }
+        }
+    }
     Namer::new(&w, opt).component()
 }
 

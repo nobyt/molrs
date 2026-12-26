@@ -2290,3 +2290,17 @@ fn chalcogenoxanes_cation_suffixes_and_mixed_dianhydrides() {
     same("N,N-dimethylguanidinium", "CN(C)C(N)=[NH2+]");
     same("O-(Benzotriazol-1-yl)-N,N,N',N'-tetramethyluronium hexafluorophosphate", "CN(C)C(On1nnc2ccccc12)=[N+](C)C.F[P-](F)(F)(F)(F)F");
 }
+
+/// ヒドリドを失った陽イオン (P-73.2, P-73.3) と、ケイ素・リンなどの母体に付いた炭素の接尾語。
+#[test]
+fn ylium_cations_and_hydride_carboxamides() {
+    same("butylium", "[CH2+]CCC");
+    same("propane-1,3-bis(ylium)", "[CH2+]C[CH2+]");
+    same("triphenylsilylium", "[Si+](c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("acetylium", "C[C+]=O");
+    same("4-methoxybenzoylium", "COc1ccc([C+]=O)cc1");
+    same("cyclohexanecarbonylium", "O=[C+]C1CCCCC1");
+    same("2-phenyl-1lambda4-benzopyran-1-ylium", "c1ccc(-c2ccc3ccccc3[o+]2)cc1");
+    same("trimethylsilanecarboxamide", "C[Si](C)(C)C(N)=O");
+    same("N,1,1-trimethylphosphanecarboxamide", "CP(C)C(=O)NC");
+}

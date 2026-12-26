@@ -326,6 +326,8 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                     core.push(rr);
                     if far.is_empty() && m.atoms[rr].h == 1 {
                         out.push(group(s(ACID + 5, "peroxoic acid", "carboperoxoic acid", ""), Some(c), z.clone(), core));
+                    } else if far.is_empty() && m.atoms[rr].q == -1 {
+                        out.push(group(s(ANION_ACID + 5, "peroxoate", "carboperoxoate", ""), Some(c), z.clone(), core));
                     } else if far.len() == 1 && m.atoms[rr].q == 0 {
                         let mut g = group(s(ESTER + 5, "peroxoate", "carboperoxoate", ""), Some(c), z.clone(), core);
                         g.esters.push((rr, far[0].0, ""));
@@ -343,6 +345,9 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 out.push(g);
             }
         }
+        // `benzenecarboselenoic acid` (P-65.1.5.1)
+        ("O", "Se") if r.is_empty() && q == 0 && h == 1 => out.push(mk(s(ACID + 2, "selenoic acid", "carboselenoic acid", ""))),
+        ("O", "Se") if r.is_empty() && q == -1 => out.push(mk(s(ANION_ACID + 2, "selenoate", "carboselenoate", ""))),
         // `Se-phenyl benzenecarboselenoate` (P-65.6.3.2.1)
         ("O", "Se") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
             let mut g = mk(s(ESTER + 2, "selenoate", "carboselenoate", ""));
@@ -510,11 +515,18 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         }
     }
     // `methanesulfonyl cyanide` (P-65.5.2.1)
-    if let (2, "S", 2, 0, Some(k)) = (ox.len(), m.el(a), z.len(), y.len(), z.iter().position(|&c| m.is_cyano(c))) {
+    let acyl = match (m.el(a), ox.len()) {
+        ("S", 2) => "sulfonyl",
+        ("S", 1) => "sulfinyl",
+        ("Se", 2) => "selenonyl",
+        ("Se", 1) => "seleninyl",
+        _ => "",
+    };
+    if let (false, 2, 0, Some(k)) = (acyl.is_empty(), z.len(), y.len(), z.iter().position(|&c| m.is_cyano(c))) {
         let (k, r) = (z[k], z[1 - k]);
         let n = m.others(k, a)[0].0;
         if m.is_c(r) && !m.is_acyl_c(r) && m.atoms[k].iso.is_none() && m.atoms[n].iso.is_none() {
-            out.push(group(Suffix { rank: HALIDE + 7, term: "", add: "sulfonyl", on: "", tail: "cyanide", ..Suffix::default() }, None, vec![r], vec![a, ox[0], ox[1], k, n]));
+            out.push(group(Suffix { rank: HALIDE + 7, term: "", add: acyl, on: "", tail: "cyanide", ..Suffix::default() }, None, vec![r], [vec![a, k, n], ox.clone()].concat()));
         }
         return;
     }
@@ -533,6 +545,11 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     let (q, h) = (m.atoms[yy].q, m.atoms[yy].h);
     let mut g = match m.el(yy) {
         "O" if se && r.is_empty() && h == 1 => group(s(ACID + 20, "", if s6 { "selenonic acid" } else { "seleninic acid" }, ""), None, z, core),
+        // `benzeneseleninyl chloride` (P-65.5.1)
+        "F" | "Cl" | "Br" | "I" if se => {
+            let Some(w) = m.halide(yy) else { return };
+            group(Suffix { rank: HALIDE + 8, term: "", add: if s6 { "selenonyl" } else { "seleninyl" }, on: "", tail: w, ..Suffix::default() }, None, z, core)
+        }
         _ if se => return,
         "O" if r.is_empty() && h == 1 => group(s(ACID + 8 + u32::from(!s6), "", if s6 { "sulfonic acid" } else { "sulfinic acid" }, ""), None, z, core),
         "O" if r.is_empty() && q == -1 => group(s(ANION_ACID + 5 + u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core),
@@ -594,7 +611,19 @@ pub fn ring_oxides(m: &Mol) -> Vec<Group> {
 /// 陽イオンの接尾語 `aminium`, `iminium` (P-73.1.2.1)。
 pub fn cations(m: &Mol) -> Vec<Group> {
     let mut out = Vec::new();
+    // `acetylium`, `cyclohexanecarbonylium` (P-73.2.3.1)
+    for c in (0..m.atoms.len()).filter(|&c| m.ylium && m.el(c) == "C" && m.atoms[c].q == 1 && m.atoms[c].h == 0 && !m.in_ring(c)) {
+        if let &[(p, a), (q, b)] = &m.adj[c][..] {
+            let (o, r) = if a == 2 { (p, q) } else { (q, p) };
+            if a + b == 3 && m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].q == 0 && m.is_c(r) && [c, o].iter().all(|&x| m.atoms[x].iso.is_none()) {
+                out.push(group(s(CATION, "oylium", "carbonylium", ""), Some(c), vec![r], vec![c, o]));
+            }
+        }
+    }
     for n in 0..m.atoms.len() {
+        if m.hydride_lost(n) {
+            continue;
+        }
         if m.el(n) != "N" || m.atoms[n].q != 1 || m.in_ring(n) || m.ylide_pair(n) || m.atoms[n].iso.is_some() {
             continue;
         }

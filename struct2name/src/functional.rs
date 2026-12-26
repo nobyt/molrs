@@ -130,14 +130,24 @@ impl Namer<'_> {
             "C" => self.carbonic(c),
             "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && m.el(x.0) == "N") => self.sulfanone(c),
             "S" => self.sulfuric(c),
-            "P" => self.phosphoric(c),
-            "B" => self.boronic(c),
+            "P" => match self.phosphoric(c)? {
+                None => self.hydride_carbon(c),
+                x => Ok(x),
+            },
+            "B" => match self.boronic(c)? {
+                None => self.hydride_carbon(c),
+                x => Ok(x),
+            },
             "N" => self.hydrazine(c),
-            "Si" if !self.opt.full => match self.silane_acid(c)? {
+            "Si" if !self.opt.full => match self.hydride_carbon(c)? {
                 None => self.silanamine(c),
                 x => Ok(x),
             },
-            "As" if !self.opt.full => self.arsonic(c),
+            "As" if !self.opt.full => match self.arsonic(c)? {
+                None => self.hydride_carbon(c),
+                x => Ok(x),
+            },
+            "Ge" | "Sn" => self.hydride_carbon(c),
             _ => Ok(None),
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
@@ -244,6 +254,24 @@ impl Namer<'_> {
             return Ok(best.map(|b| (rank::IMINE, b.1)));
         }
         let Some(k) = m.acyl(c) else { return Ok(None) };
+        // `carbonyl dicyanide`, `formyl cyanide`, `dimethylcarbamoyl cyanide` (P-65.5.2.1)
+        let cold = |a: usize| m.atoms[a].iso.is_none() && m.adj[a].iter().all(|x| m.atoms[x.0].iso.is_none());
+        if !self.opt.full && !k.z.is_empty() && k.z.iter().all(|&z| m.is_cyano(z) && cold(z)) && k.z.len() + k.y.len() + usize::from(m.atoms[c].h) == 2 && m.atoms[k.x].q == 0 {
+            let lone = m.adj[k.x].len() == 1;
+            let hydrazone = m.hydrazine_partner(k.x).is_some_and(|b| m.adj[b].len() == 1 && m.adj[k.x].len() == 2);
+            let t = match (m.el(k.x), &k.y[..]) {
+                ("O", []) if lone && k.z.len() == 2 => "carbonyl dicyanide".to_string(),
+                ("N", []) if lone && k.z.len() == 2 => "carbonimidoyl dicyanide".into(),
+                ("N", []) if hydrazone && k.z.len() == 2 => "carbonohydrazonoyl dicyanide".into(),
+                ("O", []) if lone => "formyl cyanide".into(),
+                ("O", &[y]) if lone => match self.arm(c, y) {
+                    Arm::N(n) if m.adj[n].iter().all(|x| x.1 == 1) => format!("{}carbamoyl cyanide", Prefixes::new(self.tagged(&[(n, c, At::None)])?).text(false)),
+                    _ => return Ok(None),
+                },
+                _ => return Ok(None),
+            };
+            return Ok(Some((rank::HALIDE + 7, t)));
+        }
         if k.y.len() != 2 || !k.z.is_empty() {
             return Ok(None);
         }
@@ -406,6 +434,8 @@ impl Namer<'_> {
                     _ => None,
                 }
             }
+            // `carbonyl bromide chloride`
+            (Arm::Hal(h), Arm::Hal(g)) if xe == "O" && h != g && !self.opt.full => Some((rank::HALIDE + 4, format!("carbonyl {} {}", h.min(g), h.max(g)))),
             (Arm::Hal(h), Arm::Hal(g)) if xe == "O" && h == g && !self.opt.full => Some((rank::HALIDE + 4, format!("carbonyl di{h}"))),
             // チウラムジスルフィド: `(dimethylcarbamothioyl)sulfanyl dimethylcarbamodithioate`
             (Arm::N(p), Arm::Other(s)) if xe == "S" && !self.opt.full && m.el(*s) == "S" && !m.in_ring(*s) => {
@@ -863,23 +893,85 @@ impl Namer<'_> {
         }
     }
 
-    /// `trimethylsilanecarbonitrile`, `trimethylsilanecarboxylic acid` (P-65.1.2.2.2)。
-    fn silane_acid(&self, c: usize) -> R<Option<(u32, String)>> {
+    /// ケイ素・リン・ホウ素などの水素化物に付いた炭素の基 (P-65.1.2.2.2): `trimethylsilanecarbonitrile`,
+    /// `methyl trimethylsilanecarboxylate`, `phosphanecarbaldehyde`, `N,1,1-trimethylphosphanecarboxamide`。
+    fn hydride_carbon(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let acid = |b: usize| m.acyl(b).is_some_and(|k| m.el(k.x) == "O" && m.adj[k.x].len() == 1 && matches!(k.y[..], [o] if m.el(o) == "O" && m.adj[o].len() == 1 && m.atoms[o].h == 1));
-        let end: Vec<usize> = m.adj[c].iter().map(|x| x.0).filter(|&b| m.is_cyano(b) || m.is_c(b) && acid(b)).collect();
-        let &[e] = &end[..] else { return Ok(None) };
-        if m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some())) {
+        if self.opt.full {
+            return Ok(None);
+        }
+        let base = match m.el(c) {
+            "Si" => "silane",
+            "Ge" => "germane",
+            "Sn" => "stannane",
+            "P" => "phosphane",
+            "As" => "arsane",
+            "B" => "borane",
+            _ => return Ok(None),
+        };
+        #[derive(Clone, Copy)]
+        enum End {
+            Cn,
+            Cho,
+            Acid,
+            Anion,
+            Ester(usize, usize),
+            Amide(usize),
+            Hal(&'static str),
+        }
+        let kind = |b: usize| -> Option<End> {
+            if m.is_cyano(b) {
+                return Some(End::Cn);
+            }
+            let k = m.acyl(b)?;
+            if m.el(k.x) != "O" || m.adj[k.x].len() > 1 || m.atoms[k.x].q != 0 || k.z.len() > 1 || m.adj[b].iter().any(|x| m.atoms[x.0].iso.is_some()) || m.atoms[b].iso.is_some() {
+                return None;
+            }
+            let &[y] = &k.y[..] else { return (k.y.is_empty() && m.atoms[b].h == 1).then_some(End::Cho) };
+            match self.arm(b, y) {
+                Arm::Oh => Some(End::Acid),
+                Arm::Om => Some(End::Anion),
+                Arm::Or(o, r) if m.is_c(r) && !m.is_acyl_c(r) => Some(End::Ester(o, r)),
+                Arm::N(n) if m.others(n, b).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) => Some(End::Amide(n)),
+                Arm::Hal(h) => Some(End::Hal(h)),
+                _ => None,
+            }
+        };
+        let ends: Vec<(usize, End)> = m.adj[c].iter().filter(|x| m.is_c(x.0) && !m.in_ring(x.0)).filter_map(|x| Some((x.0, kind(x.0)?))).collect();
+        let &[(e, k)] = &ends[..] else { return Ok(None) };
+        if m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() || m.lambda(c).is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some())) {
             return Ok(None);
         }
         // 炭素の母体にも同じ基があれば、そちらに任せる
-        let same = (0..m.atoms.len()).filter(|&b| if m.is_cyano(e) { m.is_cyano(b) } else { m.is_c(b) && acid(b) }).count();
-        if same > 1 || m.adj[e].iter().any(|x| m.atoms[x.0].iso.is_some()) || m.atoms[e].iso.is_some() {
+        let same = (0..m.atoms.len()).filter(|&b| m.is_c(b) && kind(b).is_some_and(|x| std::mem::discriminant(&x) == std::mem::discriminant(&k))).count();
+        if same > 1 {
             return Ok(None);
         }
-        let l = m.others(c, e).iter().map(|x| Ok((At::None, self.sub(x.0, c, 1, None)?))).collect::<R<Vec<_>>>()?;
-        let (r, w) = if m.is_cyano(e) { (rank::NITRILE, "carbonitrile") } else { (rank::ACID, "carboxylic acid") };
-        Ok(Some((r, format!("{}silane{w}", Prefixes::new(l).text(false)))))
+        let mut l = Vec::new();
+        for x in m.others(c, e) {
+            l.push((At::None, self.sub(x.0, c, 1, None)?));
+        }
+        let mut words = String::new();
+        let (r, w) = match k {
+            End::Cn => (rank::NITRILE, "carbonitrile".to_string()),
+            End::Cho => (rank::ALDEHYDE, "carbaldehyde".into()),
+            End::Acid => (rank::ACID, "carboxylic acid".into()),
+            End::Anion => (rank::ANION_ACID, "carboxylate".into()),
+            End::Hal(h) => (rank::HALIDE, format!("carbonyl {h}")),
+            End::Ester(o, r) => {
+                words = self.words(&[(o, r, "")], 0)? + " ";
+                (rank::ESTER, "carboxylate".into())
+            }
+            End::Amide(n) => {
+                let far = self.tagged(&[(n, e, At::Tag("N".into()))])?;
+                if !far.is_empty() {
+                    l.iter_mut().for_each(|x| x.0 = At::Loc(Loc::num(1)));
+                }
+                l.extend(far);
+                (rank::AMIDE, "carboxamide".into())
+            }
+        };
+        Ok(Some((r, format!("{words}{}{base}{w}", Prefixes::new(l).text(false)))))
     }
 
     /// スルホキシイミン `dimethyl(phenylimino)-lambda6-sulfanone` (P-68.4.3.2)、
@@ -1161,6 +1253,34 @@ impl Namer<'_> {
         let m = self.m;
         let amine = |n: usize| m.plain_n(n) && m.hydrazine_partner(n).is_none() && m.adj[n].iter().all(|x| x.1 == 1 && !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "Si"));
         let near: Vec<usize> = m.adj[c].iter().map(|x| x.0).filter(|&b| m.el(b) == "N").collect();
+        // `methylsilanetriamine`, `N,N,N',N'-tetraethyl-1,1-dimethylsilanediamine`
+        if near.len() > 1 {
+            let same = |n: usize| amine(n) && m.atoms[n].iso.is_none();
+            let plain = near.iter().all(|&n| same(n)) && m.atoms[c].rs.is_none() && m.atoms[c].iso.is_none() && m.adj[c].iter().all(|x| x.1 == 1 && (near.contains(&x.0) || m.is_c(x.0)));
+            if !plain || (0..m.atoms.len()).any(|a| m.el(a) == "N" && !near.contains(&a) && amine(a)) {
+                return Ok(None);
+            }
+            let mut orders: Vec<Vec<usize>> = vec![vec![]];
+            for _ in &near {
+                orders = orders.iter().flat_map(|o| near.iter().filter(|n| !o.contains(n)).map(|&n| [&o[..], &[n]].concat()).collect::<Vec<_>>()).collect();
+            }
+            let mut best = None;
+            for o in orders {
+                let mut l: Vec<(usize, usize, At)> = o.iter().enumerate().map(|(i, &n)| (n, c, At::Tag(format!("N{}", "'".repeat(i))))).collect();
+                let far = self.tagged(&l)?.len();
+                l.push((c, o[0], At::Loc(Loc::num(1))));
+                let mut v = self.tagged(&l)?;
+                v.retain(|x| x.0 != At::Loc(Loc::num(1)) || x.1.text != "amino" || far > 0);
+                if far == 0 {
+                    v.iter_mut().for_each(|x| x.0 = At::None);
+                }
+                let k = (Prefixes::new(v.clone()).low(), format!("{}silane{}", Prefixes::new(v).text(false), crate::text::mult_suffix(near.len(), "amine")));
+                if best.as_ref().is_none_or(|b| k < *b) {
+                    best = Some(k);
+                }
+            }
+            return Ok(best.map(|b| (rank::AMINE - 1, b.1)));
+        }
         let &[n] = &near[..] else { return Ok(None) };
         // ほかのアミンやケイ素の鎖があるときは、母体を比べる普通の道に任せる
         let other = (0..m.atoms.len()).any(|a| a != n && m.el(a) == "N" && amine(a));
@@ -1177,16 +1297,21 @@ impl Namer<'_> {
         if y.len() != 3 || m.adj[c].iter().any(|x| x.1 != 1) {
             return Ok(None);
         }
-        let (mut oh, mut r) = (0, vec![]);
+        let (mut oh, mut om, mut r) = (0, 0, vec![]);
         for &b in &y {
             match self.arm(c, b) {
                 Arm::Oh => oh += 1,
+                Arm::Om if !self.opt.full => om += 1,
                 Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
                 _ => return Ok(None),
             }
         }
-        if oh != 2 || r.len() != 1 {
+        if oh + om != 2 || r.len() != 1 {
             return Ok(None);
+        }
+        if om > 0 {
+            let h = if oh > 0 { "hydrogen " } else { "" };
+            return Ok(Some((rank::ANION_ACID + 9, format!("{h}{}boronate", self.sub(r[0], c, 1, None)?.enc()))));
         }
         Ok(Some((rank::ACID + 15, format!("{}boronic acid", self.sub(r[0], c, 1, None)?.enc()))))
     }

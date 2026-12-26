@@ -903,7 +903,9 @@ impl<'a> Namer<'a> {
             }
         }
         let rs: Vec<(usize, char)> = atoms.iter().filter_map(|&a| m.atoms[a].rs.map(|c| (a, c))).collect();
-        let charged: Vec<usize> = atoms.iter().copied().filter(|&a| m.atoms[a].q != 0).collect();
+        // `butanoylium` の電荷は接尾語に含まれる
+        let ylium_end = matches!(&j.end, End::Term(w) if w == "oylium");
+        let charged: Vec<usize> = atoms.iter().copied().filter(|&a| m.atoms[a].q != 0 && !(ylium_end && j.anchors.contains(&a))).collect();
         let iso: Vec<usize> = atoms.iter().copied().filter(|&a| m.atoms[a].iso.is_some()).collect();
         // ---- 番号の候補 ----
         let ring = if let Skel::Ring(s) = j.skel { Some(self.ring_name(*s)?) } else { None };
@@ -1157,18 +1159,20 @@ impl<'a> Namer<'a> {
         let saturated = dbl.is_empty() && trp.is_empty();
         let mut base = base;
         // 電荷
-        for (el_c, neg, word) in [(Some(false), false, "ium"), (Some(true), false, "ylium"), (None, true, "ide"), (None, true, "uide")] {
+        for (neg, word) in [(false, "ium"), (false, "ylium"), (true, "ide"), (true, "uide")] {
             let mut v: Vec<Loc> = Vec::new();
             for &a in &charged {
                 let q = m.atoms[a].q;
-                if rings::is_onia(m, a) && ring.as_ref().is_some_and(|r| r.comps.iter().any(|c| c.style == Style::Ene && c.atoms.contains(&a))) {
+                if !m.ylium && rings::is_onia(m, a) && ring.as_ref().is_some_and(|r| r.comps.iter().any(|c| c.style == Style::Ene && c.atoms.contains(&a))) {
                     continue;
                 }
                 // `1,1-dimethylborinan-1-uide` (P-72.3)
                 if neg && (word == "uide") != (!self.opt.full && self.hydride_added(a)) {
                     continue;
                 }
-                if el_c.is_none_or(|c| c == m.is_c(a)) && (q < 0) == neg {
+                // `5lambda5-quinolizin-5-ylium`: λ を書く陽イオンも -ylium
+                let yl = m.is_c(a) || m.hydride_lost(a) || m.ylium && rings::is_onia(m, a);
+                if (neg || yl == (word == "ylium")) && (q < 0) == neg {
                     for _ in 0..q.abs() {
                         v.push(at(&n, a));
                     }
@@ -1176,7 +1180,22 @@ impl<'a> Namer<'a> {
             }
             if !v.is_empty() {
                 v.sort();
+                // `butylium`, `cyclobutylium` (P-73.2.2.1.1)
+                if word == "ylium" && !self.opt.full && !self.opt.single && v.len() == 1 && charged.len() == 1 && m.is_c(charged[0]) && matches!(j.end, End::None) && dbl.is_empty() && trp.is_empty() && base.ends_with("ane") && !achain {
+                    let first = at(&n, charged[0]) == Loc::num(1);
+                    let mono = ring.as_ref().is_some_and(|r| r.comps.len() == 1 && base.starts_with("cyclo") && !r.comps[0].name.contains('['));
+                    if first && (ring.is_none() || mono) {
+                        base = format!("{}ylium", &base[..base.len() - 3]);
+                        continue;
+                    }
+                }
                 base = attach(&base, &if omit && !(neg && atoms.len() == 2) { String::new() } else { join(&v) }, &mult_suffix(v.len(), word));
+            }
+        }
+        // `pyrylium`, `xanthylium` (P-73.3.2)
+        for (h, w) in [("1lambda4-pyran-1", "pyr"), ("1lambda4-thiopyran-1", "thiopyr"), ("1lambda4-selenin-1", "selenopyr"), ("1lambda4-selenopyran-1", "selenopyr"), ("1lambda4-tellurin-1", "telluropyr"), ("1lambda4-telluropyran-1", "telluropyr"), ("10lambda4-xanthen-10", "xanth"), ("10lambda4-thioxanthen-10", "thioxanth"), ("10lambda4-selenoxanthen-10", "selenoxanth"), ("10lambda4-telluroxanthen-10", "telluroxanth")] {
+            if base.strip_prefix(h) == Some("-ylium") {
+                base = format!("{w}ylium");
             }
         }
         let k = j.anchors.len();
@@ -1186,7 +1205,9 @@ impl<'a> Namer<'a> {
         let locs = {
             // `diphenylethanedione`
             let two = whole && ring.is_none() && atoms.len() == 2 && matches!(j.end, End::On(_));
-            let mut t = if omit || two { String::new() } else { join(&al) };
+            // `benzenehexol`: 置換できる位置がすべてふさがっている
+            let every = !self.opt.full && charged.is_empty() && base == "benzene" && k == 6;
+            let mut t = if omit || two || every { String::new() } else { join(&al) };
             if !added.is_empty() {
                 t.push_str(&format!("({})", added.iter().map(|l| format!("{l}H")).collect::<Vec<_>>().join(",")));
             }
@@ -1213,6 +1234,7 @@ impl<'a> Namer<'a> {
                         "carboxylate" => "benzoate",
                         "carboxamide" => "benzamide",
                         "carboxamidium" if !self.opt.full => "benzamidium",
+                        "carbonylium" => "benzoylium",
                         "carbonitrile" => "benzonitrile",
                         "carbaldehyde" => "benzaldehyde",
                         "carbohydrazide" => "benzohydrazide",
@@ -1243,6 +1265,7 @@ impl<'a> Namer<'a> {
                     (2, 1, "nitrile") => "acetonitrile",
                     (2, 1, "al") => "acetaldehyde",
                     (2, 1, "oyl") => "acetyl",
+                    (2, 1, "oylium") => "acetylium",
                     (2, 1, "hydrazide") => "acetohydrazide",
                     (2, 2, "oic acid") => "oxalic acid",
                     (2, 2, "oate") => "oxalate",
@@ -1666,6 +1689,20 @@ impl<'a> Namer<'a> {
                     let hetero = !m.is_c(y) && !m.in_ring(y);
                     if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
                         return Ok(Sub::simple(&format!("{}{}", self.mark(&[r, k.x, y]), if m.atoms[y].q == -1 { "carboxylato" } else { "carboxy" })));
+                    }
+                    // `hydrazinecarboximidoyl`, `carbamohydrazonoyl` (P-66.4.2.3, P-66.4.3.3)
+                    let plain = !self.opt.full && hetero && xe == "N" && m.plain_n(k.x) && m.plain_n(y) && !m.ez.contains_key(&key(r, k.x)) && self.mark(&[r, k.x, y]).is_empty();
+                    if plain && lone && m.hydrazine_partner(y).is_some() {
+                        if let Some(h) = self.hydrazine_acyl(y, r)? {
+                            return Ok(Sub::complex(format!("{h}carboximidoyl")));
+                        }
+                    }
+                    if plain && m.adj[y].len() == 1 {
+                        if let Some(b) = m.hydrazine_partner(k.x).filter(|&b| b != r && m.adj[b].len() == 1 && m.atoms[b].q == 0 && self.mark(&[b]).is_empty()) {
+                            if m.adj[k.x].iter().all(|x| x.0 == b || x.0 == r) {
+                                return Ok(Sub::simple("carbamohydrazonoyl"));
+                            }
+                        }
                     }
                     if hetero && m.plain_n(y) && m.hydrazine_partner(y).is_none() {
                         let base = match xe {
@@ -2297,7 +2334,7 @@ impl<'a> Namer<'a> {
                 "Al" | "Ga" | "In" | "Tl" if q > 0 && m.atoms[a].h == 0 => return Some(0),
                 "B" | "Al" | "Ga" | "In" | "Tl" => q < 0,
                 // `chloroplatinum(1+)`
-                "Si" | "Ge" => q < 0,
+                "Si" | "Ge" => q < 0 || m.hydride_lost(a),
                 e if m.atoms[a].h == 0 && crate::inorganic::metal(e).is_some() => return Some(0),
                 _ => false,
             };
@@ -2365,6 +2402,9 @@ impl<'a> Namer<'a> {
             // `phenyl-lambda5-phosphanedione`, `phenyl-lambda3-iodanediol`
             "P" if cut.len() == 2 && cut.iter().all(|x| x.1 == 2 && m.el(x.0) == "O" && lone(x.0, 0)) => Some((atoms, "dione".into(), rank::KETONE - 1)),
             "I" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
+            // `methylgermanethiol`, `methylsilanone`
+            "Si" | "Ge" | "Sn" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "S" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "thiol"), rank::THIOL - 1)),
+            "Si" | "Ge" if cut.len() == 1 && cut[0].1 == 2 && m.el(cut[0].0) == "O" && lone(cut[0].0, 0) => Some((atoms, "one".into(), rank::KETONE - 2)),
             "Si" | "Ge" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
             _ => None,
         }
@@ -2397,6 +2437,8 @@ impl<'a> Namer<'a> {
             0 => h.to_string(),
             q if q > 0 && !h.ends_with("ane") => format!("{h}({q}+)"),
             q if q < 0 && !h.ends_with("ane") => format!("{h}({}-)", -q),
+            1 if m.hydride_lost(a) && matches!(m.el(a), "Si" | "Ge" | "Sn" | "Pb") => format!("{}ylium", &h[..h.len() - 3]),
+            1 if m.hydride_lost(a) => format!("{root}ylium"),
             1 => format!("{root}ium"),
             -1 if self.hydride_added(a) => format!("{root}uide"),
             -1 => format!("{root}ide"),

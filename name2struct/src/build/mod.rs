@@ -5205,8 +5205,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .then(|| f.find_label("alpha"))
                     .flatten()
                     .filter(|&a| alpha_cap.is_some_and(|c| pre.mult as u8 * need <= c) && f.free_valence_strict(a) >= need && !taken.contains(&a));
+                // `trimethylsilanecarboxamide`: 単核の母体の原子に空きがあればそこ (N に付く基には N を書く)
+                let centre = matches!(&s.parent.kind, ParentKind::Ring(d) if d.labels == "-" && matches!(f.atoms[0].elem.as_str(), "Si" | "Ge" | "Sn" | "P" | "As" | "B")) && f.free_valence_strict(0) >= need && !taken.contains(&0);
                 let a = benzyl_alpha
                     .or_else(|| alpha_amino_n(&f, &sub, s))
+                    .or_else(|| centre.then_some(0))
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| ureido_n(&f, s, need))
@@ -5638,7 +5641,10 @@ fn apply_suffix(
                 let a = if def.charge > 0 && def.names[0] == "ylium" {
                     // `methylium`: 位置を省くのは 1 原子しかないときだけ
                     let cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].scope == 0 && f.free_valence(a) >= 1).collect();
-                    if cands.len() == 1 || all_same(f, &cands) { Some(cands[0]) } else { None }
+                    // `butylium` (P-73.2.2.1.1): 飽和の鎖の端
+                    let alkyl = f.atoms.iter().all(|a| a.elem == "C" && !a.mancude) && f.bonds.iter().all(|b| b.order == 1) && f.bonds.len() + 1 == f.atoms.len() && (0..f.atoms.len()).all(|a| f.neighbors(a).len() < 3);
+                    let end = f.find_label("1").filter(|a| alkyl && sx.mult == 1 && cands.contains(a));
+                    if cands.len() == 1 || all_same(f, &cands) { Some(cands[0]) } else { end }
                 } else if def.charge > 0 {
                     // `benzothiazolium` (CAS, 位置なし) は N の陽イオン
                     let order = default_order(f);
