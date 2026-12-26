@@ -1042,3 +1042,80 @@ fn groups_on_other_hydrides() {
         ("Oc1c(O)c(O)c(O)c(O)c1O", "benzenehexol"),
     ]);
 }
+
+/// 接尾語のスルホン酸類は、炭酸類・リンの酸の誘導体より上位 (P-42)。
+#[test]
+fn sulfonamides_outrank_ureas() {
+    check(&[
+        ("CCCCNC(=O)NS(=O)(=O)c1ccc(C)cc1", "N-(butylcarbamoyl)-4-methylbenzene-1-sulfonamide"),
+        ("Nc1ccc(S(=O)(=O)NC(=N)N)cc1", "4-amino-N-carbamimidoylbenzene-1-sulfonamide"),
+        ("NC(=O)Nc1ccc(S(=O)(=O)O)cc1", "4-(carbamoylamino)benzene-1-sulfonic acid"),
+        ("CCOP(=O)(OCC)c1ccc(S(=O)(=O)OC)cc1", "methyl 4-(diethoxyphosphoryl)benzene-1-sulfonate"),
+        ("CNC(=O)Oc1ccc(S(N)(=O)=O)cc1", "4-sulfamoylphenyl methylcarbamate"),
+    ]);
+}
+
+#[test]
+fn peroxols_and_other_suffixes() {
+    check(&[
+        ("CC(C)(OO)c1ccccc1", "2-phenylpropane-2-peroxol"),
+        ("CC(C)(N)COO", "2-amino-2-methylpropane-1-peroxol"),
+        ("OOCCCO", "3-hydroperoxypropan-1-ol"),
+        ("[Na+].[Na+].[S-]CC[S-]", "disodium ethane-1,2-bis(thiolate)"),
+        ("CCCCCC=[Se]", "hexaneselenal"),
+        ("[Se]=Cc1ccccc1", "benzenecarboselenaldehyde"),
+        ("O[As](c1ccccc1)c1ccccc1", "diphenylarsinous acid"),
+        ("OB(c1ccccc1)c1ccccc1", "diphenylborinic acid"),
+        ("CPCl", "methylphosphinous chloride"),
+        ("S=Cc1ccc(C(=O)O)cc1", "4-(methanethioyl)benzoic acid"),
+        ("CCOC(=NN)c1ccccc1", "ethyl benzenecarbohydrazonate"),
+    ]);
+}
+
+/// 同じ酸の誘導体の中の順 (P-43.1 の表 4.2, 4.3)。アミジンはカルボン酸のアミドの側なのでスルホンアミドより上位。
+#[test]
+fn order_within_a_class() {
+    check(&[
+        ("NC(=N)c1ccc(S(N)(=O)=O)cc1", "4-sulfamoylbenzene-1-carboximidamide"),
+        ("NC(=O)c1ccc(C(N)=N)cc1", "4-carbamimidoylbenzamide"),
+        ("NC(=N)Nc1ccc(C(N)=N)cc1", "4-(carbamimidoylamino)benzene-1-carboximidamide"),
+        ("CC(O)=NN", "ethanehydrazonic acid"),
+        ("OOc1ccc(C(=O)O)cc1", "4-hydroperoxybenzoic acid"),
+        ("O[Se](=O)c1ccc(P(=O)(O)O)cc1", "4-phosphonobenzene-1-seleninic acid"),
+    ]);
+}
+
+/// 環の数・原子数・ヘテロ原子が同じ多環系の順 (P-44.2.2.2)。水素化の度合いより先に比べる。
+#[test]
+fn polycyclic_seniority() {
+    check(&[
+        ("c1ccc2cc(Cc3ccc4cccc4cc3)ccc2c1", "6-[(naphthalen-2-yl)methyl]azulene"),
+        ("c1ccc2cc3cc(Cc4ccc5ccc6ccccc6c5c4)ccc3cc2c1", "2-[(phenanthren-3-yl)methyl]anthracene"),
+        ("c1ccc2c(c1)cnc1cc(Cc3ccc4cc5ccccc5nc4c3)ccc12", "3-[(phenanthridin-3-yl)methyl]acridine"),
+        ("c1cc2ccncc2cc1Cc1ccc2ncccc2c1", "6-[(isoquinolin-7-yl)methyl]quinoline"),
+        ("c1cc2cnncc2cc1Cc1ccc2ncncc2c1", "6-[(quinazolin-6-yl)methyl]phthalazine"),
+        ("c1cc2cocc2cc1Cc1ccc2occc2c1", "5-[(2-benzofuran-5-yl)methyl]-1-benzofuran"),
+        ("C1CC2CCCCC2CC1Cc1ccc2cccc2cc1", "6-[(decahydronaphthalen-2-yl)methyl]azulene"),
+    ]);
+}
+
+/// 保持名 tetraphene (P-25.1.2.2) と、基本成分の「横一列の環の数」(P-25.3.1.3 (g))。
+#[test]
+fn polyaphenes_and_rows() {
+    check(&[
+        ("c1ccc2cc3c(ccc4ccccc43)cc2c1", "tetraphene"),
+        ("c1ccc2c(c1)ccc1cc3c(ccc4ccccc43)cc12", "benzo[k]tetraphene"),
+        ("c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34", "benzo[pqr]tetraphene"),
+        ("C1=C2C(=CC3=NC4=CC=CC=C4C=C13)C=NC1=CC=CC=C21", "quinolino[4,3-b]acridine"),
+    ]);
+}
+
+/// 環集合の単位では、2 つ目の単位のプライムは 2 つずつ増える (P-15.3.2)。
+#[test]
+fn primes_of_multiplied_assemblies() {
+    check(&[
+        ("OC(=O)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)C(=O)O", "4',4'''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O", "2,2''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
+        ("Nc1ccc(cc1)-c1ccc(cc1)NCNc1ccc(cc1)-c1ccc(N)cc1", "N4,N4''-methylenedi([1,1'-biphenyl]-4,4'-diamine)"),
+    ]);
+}

@@ -1021,8 +1021,6 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acetamidium", "ethanamidium", false, false, ""),
         (")ester", ") ester", false, false, ""),
         ("indanone", "2,3-dihydroinden-1-one", false, false, ""),
-        // 2013 の保持名 tetraphene = benz[a]anthracene (番号も同じ)
-        ("tetraphene", "benzo[a]anthracene", false, false, ""),
         ("furazane", "1,2,5-oxadiazole", false, false, ""),
         ("mesitol", "2,4,6-trimethylphenol", false, false, ""),
         ("sulfolane", "1lambda6-thiolane-1,1-dione", false, false, ""),
@@ -1034,6 +1032,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ine-1,1'-dioxide", "ine 1,1'-dioxide", false, false, ""),
         ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
         ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
+        // `4-hydroperoxybenzoic acid` は HOO-C6H4-COOH
+        ("hydroperoxybenzoic acid", "(hydroperoxy)benzoic acid", false, false, ""),
         ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
         // `4-methoxypentoxy`: 接頭語は内側のアルキルに付くので alkyloxy に開く
         ("pentoxy", "pentyloxy", false, false, ""),
@@ -1238,5 +1238,222 @@ pub(super) fn misc_spellings(n: Normalized) -> Normalized {
     if hits.is_empty() {
         return n;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// 業者の綴り: `3,5-bisnitrobenzoyl` (単純な基に bis) → `3,5-dinitrobenzoyl`、
+/// ChemDiv の `1-phenylazoline-2,5-dione`, `2,5-dioxoazolin-3-yl` (azoline = 2,5-dihydro-1H-pyrrole) → `1H-pyrrole-2,5-dione`,
+/// `2,5-dioxo-2,5-dihydro-1H-pyrrol-3-yl`
+pub(super) fn vendor_bis_azoline(n: Normalized) -> Normalized {
+    const SIMPLE: &[&str] = &["nitro", "chloro", "bromo", "fluoro", "iodo", "methyl", "methoxy", "amino", "hydroxy", "cyano", "ethyl", "ethoxy"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut from = 0;
+    while let Some(off) = lo[from..].find("-bis") {
+        let i = from + off + 1;
+        from = i + 3;
+        // 前は 2 つの位置番号
+        let before = &lo[..i - 1];
+        let locs = before.rsplit(['(', '[', '{', ' ', '-']).next().unwrap_or("");
+        let two = locs.split(',').count() == 2 && locs.split(',').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit() || c == b'\''));
+        let rest = &lo[i + 3..];
+        if two && SIMPLE.iter().any(|g| rest.starts_with(g)) && b.get(i + 3).is_some_and(|c| c.is_ascii_lowercase()) {
+            hits.push((i, i + 3, "di".to_string()));
+        }
+    }
+    // (`5,7-dioxoazolino[3,4-b]pyridin-6-yl`: 縮合の接頭語の azolino = pyrrolo)
+    for (pat, rep) in [("azoline-2,5-dione", "1H-pyrrole-2,5-dione"), ("2,5-dioxoazolin-3-yl", "2,5-dioxo-2,5-dihydro-1H-pyrrol-3-yl"), ("oxoazolino[", "oxopyrrolo[")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(pat) {
+            let i = from + off;
+            from = i + pat.len();
+            // 語の頭か、置換基の語尾 `...yl` / 括弧・ハイフンの後 (`thiazoline`, `quinazoline` は除く)
+            let ok = i == 0 || matches!(b[i - 1], b'-' | b')' | b']' | b'}' | b'(' | b'[' | b'{' | b' ') || lo[..i].ends_with("yl") || pat.starts_with("oxo") && lo[..i].ends_with("di");
+            if ok {
+                hits.push((i, i + pat.len(), rep.to_string()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の `alpha,alpha,alpha-trifluoro-m-toluidine`, `-p-toluic acid`, `-m-tolyl`: トルエンのメチルの α 位の置換 →
+/// `3-(trifluoromethyl)aniline`, `4-(trifluoromethyl)benzoic acid`, `3-(trifluoromethyl)phenyl`
+pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
+    const STEMS: &[(&str, &str)] = &[
+        ("toluidine", "aniline"),
+        ("toluidino", "anilino"),
+        ("toluic acid", "benzoic acid"),
+        ("toluate", "benzoate"),
+        ("toluoyl", "benzoyl"),
+        ("toluamide", "benzamide"),
+        ("toluamido", "benzamido"),
+        ("tolualdehyde", "benzaldehyde"),
+        ("tolunitrile", "benzonitrile"),
+        ("toluonitrile", "benzonitrile"),
+        ("tolyl", "phenyl"),
+        ("cresol", "phenol"),
+        // (spelling_variants の後: `3-methylaniline`)
+        ("methylaniline", "aniline"),
+        ("methylanilino", "anilino"),
+        ("methylphenyl", "phenyl"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (pre, hal) in [("alpha,alpha,alpha-trifluoro-", "trifluoromethyl"), ("alpha,alpha,alpha-trichloro-", "trichloromethyl")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(pre) {
+            let i = from + off;
+            from = i + pre.len();
+            // 間に別の接頭語があってもよい (CAS の倒置 `6-chloro-alpha,alpha,alpha-trifluoro-N-(...)-m-toluidine`)
+            let lb = lo.as_bytes();
+            let mut depth = 0i32;
+            let mut p = from;
+            let mut at = None;
+            while p < lo.len() {
+                match lb[p] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth < 0 {
+                            break;
+                        }
+                    }
+                    b' ' if depth == 0 => break,
+                    _ => {}
+                }
+                if depth == 0 && (p == from || lb[p - 1] == b'-') && lb.get(p + 1) == Some(&b'-') && b"ompOMP234".contains(&lb[p]) && STEMS.iter().any(|(s, _)| lo[p + 2..].starts_with(s)) {
+                    at = Some(p);
+                    break;
+                }
+                p += 1;
+            }
+            let Some(p) = at else { continue };
+            let r = &lo[p..];
+            let pos = match r.as_bytes().first() {
+                Some(b'o') => "2",
+                Some(b'm') => "3",
+                Some(b'p') => "4",
+                Some(b'2') => "2",
+                Some(b'3') => "3",
+                Some(b'4') => "4",
+                _ => continue,
+            };
+            if r.as_bytes().get(1) != Some(&b'-') {
+                continue;
+            }
+            let Some(&(stem, rep)) = STEMS.iter().find(|(s, _)| r[2..].starts_with(s)) else { continue };
+            let end = p + 2 + stem.len();
+            hits.push((i, from, String::new()));
+            hits.push((p, end, format!("{pos}-({hal}){rep}")));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `1,2,3,6-tetrahydrophthalimide`, `3,4-dibromohexahydrophthalimide`: フタル酸の番号 (1, 2 がカルボニルの付く炭素) を
+/// イソインドールの番号に直す (1 → 7a, 2 → 3a, 3..6 → 4..7)。番号のない hexahydro は 3a,4,5,6,7,7a、tetrahydro は 3a,4,7,7a
+pub(super) fn hydrophthalimide_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let lb = lo.as_bytes();
+    let map = |x: &str| -> Option<&'static str> {
+        Some(match x {
+            "1" => "7a",
+            "2" => "3a",
+            "3" => "4",
+            "4" => "5",
+            "5" => "6",
+            "6" => "7",
+            _ => return None,
+        })
+    };
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (stem, def) in [("tetrahydrophthalimid", "3a,4,7,7a"), ("hexahydrophthalimid", "3a,4,5,6,7,7a"), ("dihydrophthalimid", "")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let k = from + off;
+            from = k + stem.len();
+            // 語の頭
+            let mut depth = 0i32;
+            let mut s0 = 0;
+            for i in (0..k).rev() {
+                match lb[i] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => {
+                        s0 = i + 1;
+                        break;
+                    }
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    b' ' if depth == 0 => {
+                        s0 = i + 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            // 深さ 0 の位置番号の列を直す
+            let mut local: Vec<(usize, usize, String)> = Vec::new();
+            let mut hydro_locs = false;
+            let mut depth = 0i32;
+            let mut i = s0;
+            let mut ok = true;
+            while i < k {
+                match lb[i] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth -= 1,
+                    _ => {}
+                }
+                let lead = i == s0 || matches!(lb[i - 1], b'-' | b'(' | b'[');
+                if depth == 0 && lead && lb[i].is_ascii_digit() {
+                    let mut j = i;
+                    while j < k && (lb[j].is_ascii_digit() || lb[j] == b',') {
+                        j += 1;
+                    }
+                    if lb.get(j) == Some(&b'-') {
+                        let mapped: Option<Vec<&str>> = lo[i..j].split(',').map(map).collect();
+                        let Some(mut m) = mapped else {
+                            ok = false;
+                            break;
+                        };
+                        if j + 1 == k {
+                            hydro_locs = true;
+                            m.sort_by_key(|x| (x.trim_end_matches('a').parse::<u32>().unwrap_or(0), x.len()));
+                        }
+                        local.push((i, j, m.join(",")));
+                    }
+                    i = j;
+                    continue;
+                }
+                i += 1;
+            }
+            if !ok {
+                continue;
+            }
+            if !hydro_locs {
+                if def.is_empty() {
+                    continue;
+                }
+                let sep = if k == s0 || lb[k - 1] == b'-' || lb[k - 1] == b'(' { "" } else { "-" };
+                local.push((k, k, format!("{sep}{def}-")));
+            }
+            hits.extend(local);
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }

@@ -88,6 +88,15 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
         }
     }
 
+    if !atoms.iter().any(|a| a.input_aromatic) {
+        return Ok(());
+    }
+    let mut bonded = vec![0; n]; // 結合次数の和。芳香族候補は 1
+    for b in bonds.iter() {
+        bonded[b.a] += b.order as i32;
+        bonded[b.b] += b.order as i32;
+    }
+
     // 二重結合を必要とする原子 (needs == 1 以上)
     let mut needy = vec![false; n];
     for (i, a) in atoms.iter().enumerate() {
@@ -97,13 +106,7 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
         let Some(adj_val) = adjusted_valence(a.symbol, a.charge) else {
             continue;
         };
-        let mut used = a.num_hs as i32;
-        for b in bonds.iter() {
-            if b.a == i || b.b == i {
-                used += b.order as i32; // 芳香族候補は 1
-            }
-        }
-        needy[i] = adj_val - used >= 1;
+        needy[i] = adj_val - a.num_hs as i32 - bonded[i] >= 1;
     }
 
     // マッチング対象エッジ: 環内の芳香族候補結合で両端が needy
@@ -194,7 +197,12 @@ fn backtrack_matching(
 ///   環は 6 電子で芳香族になる)。
 /// - 多重結合なし → 孤立電子対の 2 電子 (ピロール N)、カチオン炭素は 0 電子
 ///   (トロピリウム)。電子も多重結合もない原子 (3 配位の B) は候補外。
-fn electron_contribution(atoms: &[AromAtom<'_>], bonds: &[AromBond], i: usize) -> Option<u32> {
+fn electron_contribution(
+    atoms: &[AromAtom<'_>],
+    bonds: &[AromBond],
+    around: &[usize],
+    i: usize,
+) -> Option<u32> {
     let a = &atoms[i];
     if !arom_allowed(a.symbol) {
         return None;
@@ -204,7 +212,7 @@ fn electron_contribution(atoms: &[AromAtom<'_>], bonds: &[AromBond], i: usize) -
     let mut n_multiple = 0;
     let mut in_ring_multiple = false;
     let mut exo_partner = None;
-    for b in bonds.iter().filter(|b| b.a == i || b.b == i) {
+    for b in around.iter().map(|&b| &bonds[b]) {
         degree += 1;
         valence += b.order as i32;
         if b.order >= 2.0 {
@@ -273,10 +281,14 @@ pub(crate) fn perceive_aromaticity(
     }
 
     // 結合インデックスの逆引き
+    let mut around: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, b) in bonds.iter().enumerate() {
+        around[b.a].push(i);
+        around[b.b].push(i);
+    }
     let bond_index = |u: usize, v: usize| -> Option<usize> {
-        bonds
-            .iter()
-            .position(|b| (b.a == u && b.b == v) || (b.a == v && b.b == u))
+        let to_v = |&&b: &&usize| bonds[b].a == v || bonds[b].b == v;
+        around[u].iter().find(to_v).copied()
     };
 
     // 環ごとの結合集合 (SSSR 環のうち結合が引けるもの)
@@ -309,9 +321,10 @@ pub(crate) fn perceive_aromaticity(
         return (atom_arom, bond_arom);
     }
 
-    let contrib: Vec<Option<u32>> = (0..n)
-        .map(|i| electron_contribution(atoms, bonds, i))
-        .collect();
+    let mut contrib: Vec<Option<u32>> = vec![None; n]; // 環の外の原子は使わない
+    for &i in ring_infos.iter().flat_map(|r| &r.atom_set) {
+        contrib[i] = electron_contribution(atoms, bonds, &around[i], i);
+    }
 
     // Hückel 判定: 全原子が候補で π 電子和 ≡ 2 mod 4 (2 電子を含む)。
     let huckel = |atom_set: &[usize]| -> bool {
@@ -324,8 +337,8 @@ pub(crate) fn perceive_aromaticity(
     //   ピロール (N を挟む 2 本を共有) は大環と合算しない。NH が 4 つの
     //   ポルフィリン (大環 20 電子) の大環はこのため芳香族にならない
     // - 組の 3 個以上の環に属する原子 (フェナレンの中心) は電子に数えない
-    // - 合格した組は原子と周縁結合 (ちょうど 1 つの環に属する結合) をマークする。
-    //   共有結合は単結合のまま (アズレンの縮合結合)
+    // - 合格した組は周縁結合 (ちょうど 1 つの環に属する結合) とその両端の原子を
+    //   マークする。共有結合 (アズレンの縮合結合) と、共有結合しか持たない原子はそのまま
     // - 環系の結合がすべて芳香族になったら打ち切る
     ring_infos.retain(|r| r.atom_set.iter().all(|&i| contrib[i].is_some()));
     let nr = ring_infos.len();
@@ -338,6 +351,8 @@ pub(crate) fn perceive_aromaticity(
         .map(|i| (0..nr).filter(|&j| j != i && fused(i, j)).collect())
         .collect();
     let mut seen = vec![false; nr];
+    let (mut atom_count, mut bond_count) = (vec![0u8; n], vec![0u8; bonds.len()]);
+    let (mut counted, mut rim) = (Vec::new(), Vec::new());
     for start in 0..nr {
         if seen[start] {
             continue;
@@ -354,35 +369,47 @@ pub(crate) fn perceive_aromaticity(
             }
             k += 1;
         }
-        let mut open: std::collections::HashSet<usize> =
+        let mut open: Vec<usize> =
             system.iter().flat_map(|&r| ring_infos[r].bond_set.iter().copied()).collect();
         let mut level: std::collections::BTreeSet<Vec<usize>> =
             system.iter().map(|&r| vec![r]).collect();
         for size in 1..=system.len().min(MAX_FUSED_RINGS) {
             for combo in &level {
-                let mut atom_count = std::collections::BTreeMap::new();
-                let mut bond_count = std::collections::BTreeMap::new();
                 for &r in combo {
                     for &a in &ring_infos[r].atom_set {
-                        *atom_count.entry(a).or_insert(0) += 1;
+                        atom_count[a] += 1;
                     }
                     for &b in &ring_infos[r].bond_set {
-                        *bond_count.entry(b).or_insert(0) += 1;
+                        bond_count[b] += 1;
                     }
                 }
-                let counted: Vec<usize> =
-                    atom_count.iter().filter(|&(_, &c)| c <= 2).map(|(&a, _)| a).collect();
+                // 数えた回数を取り出しながら 0 に戻す
+                counted.clear();
+                rim.clear();
+                for &r in combo {
+                    for &a in &ring_infos[r].atom_set {
+                        if matches!(std::mem::take(&mut atom_count[a]), 1 | 2) {
+                            counted.push(a);
+                        }
+                    }
+                    for &b in &ring_infos[r].bond_set {
+                        if std::mem::take(&mut bond_count[b]) == 1 {
+                            rim.push(b);
+                        }
+                    }
+                }
                 if !huckel(&counted) {
                     continue;
                 }
-                for &a in atom_count.keys() {
-                    atom_arom[a] = true;
-                }
-                for (&b, _) in bond_count.iter().filter(|&(_, &c)| c == 1) {
+                for &b in &rim {
                     // 三重結合は芳香環の中でも三重結合のまま (RDKit と同じ)
-                    bond_arom[b] = bonds[b].order <= 2.0;
-                    open.remove(&b);
+                    if bonds[b].order <= 2.0 {
+                        bond_arom[b] = true;
+                        atom_arom[bonds[b].a] = true;
+                        atom_arom[bonds[b].b] = true;
+                    }
                 }
+                open.retain(|b| !rim.contains(b));
             }
             if open.is_empty() || size == system.len().min(MAX_FUSED_RINGS) {
                 break;
@@ -423,6 +450,10 @@ mod tests {
             ("C1=CC2=CC=CC3=CC=CC(=C1)[C+]23", 0),              // フェナレニル
             ("CC1=C(O)C(=O)C1=O", 4),                           // スクエア酸 (2 電子)
             ("C1#CC=CC=C1", 6),                                 // ベンザイン
+            // 組の共有結合しか持たない原子は芳香族にならない
+            ("O=C1C2=C3N4NC=CC4=C2N13", 8),
+            ("C1=NN2C=C3C4=CC1=CCN4N3C=N2", 11),
+            ("C1=CC2=CC=CC3=NC(=C3)[N+]2=C1", 9),
             // NH が 4 つのポルフィリンの大環は芳香族でない
             ("C1=CC2=CC3=CC=C(N3)C=C3C=CC(N3)=CC3=CC=C(N3)C=C1N2", 20),
         ] {

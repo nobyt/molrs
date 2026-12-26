@@ -110,12 +110,16 @@ pub struct Namer<'a> {
     pub opt: Options,
     rings: RefCell<HashMap<usize, Result<Rc<Vec<RingName>>, NameError>>>,
     subs: RefCell<HashMap<(usize, usize), R<Sub>>>,
+    poly: RefCell<HashMap<usize, PolyRank>>,
     depth: Cell<usize>,
     /// 次の [`Namer::build`] で、ほかが同じならロカントを小さくする原子
     low: Cell<Option<usize>>,
     /// 最後に [`Namer::best_parent`] が選んだ陽イオンの母体の良さ
     picked: Cell<CationKey>,
 }
+
+/// 多環系どうしの順位: 型、スピロ縮合の数、記述子の数、縮合環系の順位。
+type PolyRank = (u8, std::cmp::Reverse<usize>, Vec<usize>, Option<crate::fused::FusedRank>);
 
 /// 陽イオンの母体の順 (P-73.7): 中心の数、元素の順位、amidium > aminium > 環 > 単核。
 type CationKey = (std::cmp::Reverse<usize>, usize, u8);
@@ -133,7 +137,7 @@ const SMALL: usize = 48;
 
 impl<'a> Namer<'a> {
     pub fn new(m: &'a Mol, opt: Options) -> Namer<'a> {
-        Namer { m, opt, rings: RefCell::default(), subs: RefCell::default(), depth: Cell::new(0), low: Cell::new(None), picked: Cell::new((std::cmp::Reverse(0), 0, 0)) }
+        Namer { m, opt, rings: RefCell::default(), subs: RefCell::default(), poly: RefCell::default(), depth: Cell::new(0), low: Cell::new(None), picked: Cell::new((std::cmp::Reverse(0), 0, 0)) }
     }
 
     /// 陰イオンのない陽イオンの成分か (陽イオンは酸やケトンより上位: P-41)。
@@ -183,7 +187,11 @@ impl<'a> Namer<'a> {
         if !self.opt.full {
             gs.extend(groups::cations(m));
             gs.extend(groups::ring_oxides(m));
-            gs.extend(groups::acyl_extras(m));
+            // ヒドラゾン酸 `ethanehydrazonic acid` は `N-aminoethanimidic acid` としては読まない
+            let extras = groups::acyl_extras(m);
+            let hydrazonic: HashSet<usize> = extras.iter().filter(|g| g.suf.term.starts_with("hydrazon")).filter_map(|g| g.c).collect();
+            gs.retain(|g| !(g.suf.term.starts_with("imid") && g.c.is_some_and(|c| hydrazonic.contains(&c))));
+            gs.extend(extras);
             gs.extend(groups::ylidene_amides(m));
         }
         // 窒素の環はシランやホスファンより上位 (P-44.1.2): `1-(trimethylsilyl)-1H-imidazole`
@@ -482,6 +490,45 @@ impl<'a> Namer<'a> {
         (het.is_empty(), !has_n, if has_n { 0 } else { rk.first().copied().unwrap_or(0) }, V(nb + 1 + m.pairs.get(&s).map_or(0, |p| p.joints.len()) - at.len()), V(at.len()), V(het.len()), rk, sat)
     }
 
+    /// 環の数・原子数・ヘテロ原子が同じ多環系どうしの順位 (P-44.2.2.2)。
+    /// 型 (スピロ > 縮合 > 橋かけ縮合 > von Baeyer > 環集合) と、型ごとの基準。
+    fn poly_rank(&self, s: usize) -> PolyRank {
+        use std::cmp::Reverse as V;
+        if let Some(v) = self.poly.borrow().get(&s) {
+            return v.clone();
+        }
+        let m = self.m;
+        let at = &m.systems[s];
+        let name = self.ring_name(s).ok();
+        let comp = name.as_ref().and_then(|n| n.comps.first());
+        let blocks = rings::blocks(m, at);
+        let r: PolyRank = if m.pairs.contains_key(&s) {
+            (4, V(0), Vec::new(), None)
+        } else if blocks.len() > 1 {
+            // スピロ: スピロ縮合の多いもの、単環だけのもの
+            (0, V(blocks.len()), vec![usize::from(blocks.iter().any(|b| rings::block_bonds(m, b).len() > b.len()))], None)
+        } else if rings::block_bonds(m, at).len() == at.len() {
+            (0, V(0), Vec::new(), None)
+        } else if comp.is_some_and(|c| c.style == rings::Style::Mancude) {
+            if crate::fused::names(m, at).is_empty() { (2, V(0), Vec::new(), None) } else { (1, V(0), Vec::new(), Some(crate::fused::rank(m, at))) }
+        } else {
+            // von Baeyer: 記述子の数の低いもの (主な数、次に橋の位置)
+            let text = comp.map(|c| c.name.clone()).unwrap_or_default();
+            let inner = text.split(['[', ']']).nth(1).unwrap_or_default();
+            let (mut sizes, mut sup) = (Vec::new(), Vec::new());
+            for part in inner.split('.') {
+                let (a, b) = part.split_once("^{").unwrap_or((part, ""));
+                sizes.extend(a.parse::<usize>().ok());
+                sup.extend(b.trim_end_matches('}').split(',').filter_map(|x| x.parse::<usize>().ok()));
+            }
+            let mut set = sup.clone();
+            set.sort();
+            (3, V(0), [sizes, set, sup].concat(), None)
+        };
+        self.poly.borrow_mut().insert(s, r.clone());
+        r
+    }
+
     /// 母体を選んで名前を作る。
     fn best_parent(&self, gs: &[&Group], suf: Option<&Suffix>) -> R<String> {
         let m = self.m;
@@ -648,6 +695,21 @@ impl<'a> Namer<'a> {
                 let Skel::Ring(s) = c.skel else { unreachable!() };
                 self.ring_seniority(s)
             };
+            let ring = |c: &C| if let Skel::Ring(s) = c.skel { s } else { unreachable!() };
+            // 水素化の度合い (P-44.4.1.1) より先に、多環系の型と縮合の仕方を比べる
+            let shape = |c: &C| {
+                let mut x = k(c);
+                x.7 = 0;
+                x
+            };
+            if !self.opt.full && cands.len() > 1 {
+                let best = cands.iter().map(shape).min();
+                cands.retain(|c| Some(shape(c)) == best);
+                if cands.len() > 1 && cands.iter().any(|c| m.systems[ring(c)].len() > 6) {
+                    let best = cands.iter().map(|c| self.poly_rank(ring(c))).min();
+                    cands.retain(|c| Some(self.poly_rank(ring(c))) == best);
+                }
+            }
             let best = cands.iter().map(k).min();
             cands.retain(|c| Some(k(c)) == best);
             if let Some(t) = self.multiplicative(&sets(&cands)) {
@@ -1685,6 +1747,10 @@ impl<'a> Namer<'a> {
                     let i = self.mark(&[r, k.x]);
                     return Ok(Sub { amido: i.is_empty().then(|| "formamido".into()), ..Sub::simple(&format!("{i}formyl")) });
                 }
+                // `4-(methanethioyl)benzoic acid` (P-66.6.3)
+                if rest.is_empty() && a.h == 1 && lone && xe == "S" && !self.opt.full {
+                    return Ok(Sub::complex(format!("{}methanethioyl", self.mark(&[r, k.x]))));
+                }
                 if let &[y] = &rest[..] {
                     let hetero = !m.is_c(y) && !m.in_ring(y);
                     if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
@@ -2368,7 +2434,7 @@ impl<'a> Namer<'a> {
             "Al" => rank::HETERO + 9,
             // `pentafluoro(phenyl)-lambda6-sulfane`, `dichloro(methyl)-lambda3-iodane`: 炭素より上位 (P-44.1.2)。
             // S=O はスルホンなどの接頭語になる
-            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + 9,
+            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + if matches!(el, "S" | "Se" | "Te") { 8 } else { 9 },
             "S" | "Se" | "Te" | "Po" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
             // 2 原子だけの成分 (`fluorobromane`, `deuteriochlorane`)
             "I" | "Br" | "Cl" | "F" if m.atoms.len() == 2 => rank::NONE + 10 + ["I", "Br", "Cl", "F"].iter().position(|x| *x == el).unwrap() as u32,

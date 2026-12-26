@@ -225,6 +225,17 @@ pub(crate) fn build_graph_from_parsed(
     }
 
     // ---- 5. H 数の確定 ----
+    let mut bonded = vec![0usize; n_heavy]; // 結合次数の和。芳香族結合は 1
+    for kb in &kept_bonds {
+        let order = match kb.kind {
+            BondKind::Double => 2,
+            BondKind::Triple => 3,
+            BondKind::Quadruple => 4,
+            _ => 1,
+        };
+        bonded[kb.a] += order;
+        bonded[kb.b] += order;
+    }
     let mut num_hs_total = vec![0u8; n_heavy];
     for (gi, nh) in num_hs_total.iter_mut().enumerate() {
         let a = &parsed.atoms[graph_to_parser[gi]];
@@ -237,17 +248,7 @@ pub(crate) fn build_graph_from_parsed(
             // 有機サブセット: 原子価テーブルから暗黙 H を計算。
             // 芳香族結合は 1 と数え、二重結合を受け持つ元素は +1 する
             // (RDKit はケクレ化後に計算するが、有効な SMILES では同じ結果になる)。
-            let mut base = merged_h[gi] as usize;
-            for kb in &kept_bonds {
-                if kb.a == gi || kb.b == gi {
-                    base += match kb.kind {
-                        BondKind::Double => 2,
-                        BondKind::Triple => 3,
-                        BondKind::Quadruple => 4,
-                        _ => 1,
-                    };
-                }
-            }
+            let base = merged_h[gi] as usize + bonded[gi];
             // 3 配位の芳香族 `p` (`c1ccp(C)c1`) は `n(C)` と同じく孤立電子対を出す側で、
             // 二重結合を受け持たない (5 価のリンと見て H を補わない)
             let donor = a.symbol == "P" && base == 3;
@@ -312,7 +313,8 @@ pub(crate) fn build_graph_from_parsed(
     let (atom_arom, bond_arom) = perceive_aromaticity(&arom_atoms, &arom_bonds, &sssr_rings);
 
     // ---- 7. AtomInfo / BondInfo の組み立て ----
-    let mut atoms: Vec<AtomInfo> = Vec::with_capacity(n_heavy);
+    let n_h: usize = num_hs_total.iter().map(|&h| h as usize).sum();
+    let mut atoms: Vec<AtomInfo> = Vec::with_capacity(n_heavy + n_h);
     for gi in 0..n_heavy {
         let a = &parsed.atoms[graph_to_parser[gi]];
         atoms.push(AtomInfo {
@@ -327,8 +329,8 @@ pub(crate) fn build_graph_from_parsed(
         });
     }
 
-    let mut bonds: Vec<BondInfo> = Vec::new();
-    let mut kekule_bond_orders: Vec<f64> = Vec::new();
+    let mut bonds: Vec<BondInfo> = Vec::with_capacity(arom_bonds.len() + n_h);
+    let mut kekule_bond_orders: Vec<f64> = Vec::with_capacity(arom_bonds.len() + n_h);
     for (ei, ab) in arom_bonds.iter().enumerate() {
         bonds.push(BondInfo {
             begin_idx: ab.a,
@@ -364,8 +366,13 @@ pub(crate) fn build_graph_from_parsed(
     }
 
     // ---- 8. adjacency / bond_orders ----
-    let mut adjacency = vec![Vec::new(); atoms.len()];
-    let mut bond_orders = HashMap::new();
+    let mut degree = vec![0; atoms.len()];
+    for b in &bonds {
+        degree[b.begin_idx] += 1;
+        degree[b.end_idx] += 1;
+    }
+    let mut adjacency: Vec<Vec<usize>> = degree.into_iter().map(Vec::with_capacity).collect();
+    let mut bond_orders = HashMap::with_capacity(bonds.len());
     for b in &bonds {
         adjacency[b.begin_idx].push(b.end_idx);
         adjacency[b.end_idx].push(b.begin_idx);
@@ -392,10 +399,22 @@ pub(crate) fn build_graph_from_parsed(
 /// `edit` モジュール (I45) も編集後の芳香族再認識 (`AromBond::in_ring`) の
 /// 再計算に再利用する。
 pub(crate) fn find_bridges(n: usize, edges: &[(usize, usize)]) -> Vec<bool> {
-    let mut adj: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n]; // (相手, edge_idx)
+    // 原子 a の (相手, edge_idx) は links[first[a]..first[a + 1]]
+    let mut first = vec![0; n + 1];
+    for &(a, b) in edges {
+        first[a + 1] += 1;
+        first[b + 1] += 1;
+    }
+    for a in 0..n {
+        first[a + 1] += first[a];
+    }
+    let mut free = first.clone();
+    let mut links = vec![(0, 0); 2 * edges.len()];
     for (ei, &(a, b)) in edges.iter().enumerate() {
-        adj[a].push((b, ei));
-        adj[b].push((a, ei));
+        for (x, y) in [(a, b), (b, a)] {
+            links[free[x]] = (y, ei);
+            free[x] += 1;
+        }
     }
     let mut disc = vec![usize::MAX; n];
     let mut low = vec![usize::MAX; n];
@@ -407,14 +426,14 @@ pub(crate) fn find_bridges(n: usize, edges: &[(usize, usize)]) -> Vec<bool> {
         if disc[start] != usize::MAX {
             continue;
         }
-        // (node, parent_edge, 隣接リストの走査位置)
-        let mut stack: Vec<(usize, usize, usize)> = vec![(start, usize::MAX, 0)];
+        // (node, parent_edge, `links` の走査位置)
+        let mut stack: Vec<(usize, usize, usize)> = vec![(start, usize::MAX, first[start])];
         disc[start] = timer;
         low[start] = timer;
         timer += 1;
         while let Some(&mut (u, pe, ref mut it)) = stack.last_mut() {
-            if *it < adj[u].len() {
-                let (v, ei) = adj[u][*it];
+            if *it < first[u + 1] {
+                let (v, ei) = links[*it];
                 *it += 1;
                 if ei == pe {
                     continue;
@@ -423,7 +442,7 @@ pub(crate) fn find_bridges(n: usize, edges: &[(usize, usize)]) -> Vec<bool> {
                     disc[v] = timer;
                     low[v] = timer;
                     timer += 1;
-                    stack.push((v, ei, 0));
+                    stack.push((v, ei, first[v]));
                 } else {
                     low[u] = low[u].min(disc[v]);
                 }

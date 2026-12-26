@@ -815,6 +815,8 @@ pub static RINGS: &[RingDef] = &[
     r("picene", "picen", "c1cccc2ccc3c4ccc5ccccc5c4ccc3c21", "1 2 3 4 4a 5 6 6a 6b 7 8 8a 9 10 11 12 12a 12b 13 14 14a 14b", ALL),
     r("pyranthrene", "pyranthren", "c1cccc2c3cc4ccc5cc6ccccc6c7cc8ccc(cc12)c3c8c4c57", "1 2 3 4 4a 4b 5 5a 6 7 7a 8 8a 9 10 11 12 12a 12b 13 13a 14 15 15a 16 16a 15b 15c 15d 15e", ALL),
     r("hexahelicene", "hexahelicen", "c1cccc2ccc3ccc4ccc5ccc6ccccc6c5c4c3c12", "1 2 3 4 4a 5 6 6a 7 8 8a 9 10 10a 11 12 12a 13 14 15 16 16a 16b 16c 16d 16e", ALL),
+    // 2013 の保持名 = benz[a]anthracene (番号も同じ)
+    r("tetraphene", "tetraphen", "c1cccc2ccc3cc4ccccc4cc3c12", "1 2 3 4 4a 5 6 6a 7 7a 8 9 10 11 11a 12 12a 12b", ALL),
     r("pentaphene", "pentaphen", "c1cccc2cc3ccc4cc5ccccc5cc4c3cc12", "1 2 3 4 4a 5 5a 6 7 7a 8 8a 9 10 11 12 12a 13 13a 13b 14 14a", ALL),
     r("hexacene", "hexacen", "c1cccc2cc3cc4cc5cc6ccccc6cc5cc4cc3cc12", "1 2 3 4 4a 5 5a 6 6a 7 7a 8 8a 9 10 11 12 12a 13 13a 14 14a 15 15a 16 16a", ALL),
     r("heptacene", "heptacen", "c1cccc2cc3cc4cc5cc6cc7ccccc7cc6cc5cc4cc3cc12", "1 2 3 4 4a 5 5a 6 6a 7 7a 8 8a 9 9a 10 11 12 13 13a 14 14a 15 15a 16 16a 17 17a 18 18a", ALL),
@@ -880,6 +882,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("guaiacol", "guaiacol", "Oc1c(OC)cccc1", "- 1 2 - - 3 4 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isoeugenol", "isoeugenol", "Oc1c(OC)cc(C=CC)cc1", "- 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("eugenol", "eugenol", "Oc1c(OC)cc(CC=C)cc1", "- 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("methyleugenol", "methyleugenol", "COc1c(OC)cc(CC=C)cc1", "- - 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("methylisoeugenol", "methylisoeugenol", "COc1c(OC)cc(C=CC)cc1", "- - 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
     // アミジンの酸の陰イオン (エステルの母体): H2N-C(=NH)-S-R
     RingDef { allow_suffix: false, ..r("carbamimidothioate", "carbamimidothioate", "NC(=N)[S-]", "N - N' S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamimidate", "carbamimidate", "NC(=N)[O-]", "N - N' O", ALL) },

@@ -136,7 +136,7 @@ pub fn multiplied_other(t: &str) -> bool {
     const A: &[&str] = &["ox", "az", "thiad", "thiaz", "thiol", "thiir", "thiet", "thian", "thiep", "dith", "diox", "diaz", "tri", "tetr", "pent", "sel", "tell", "phosph", "ars", "stib", "sil", "germ", "stann", "bor", "benz", "di"];
     // 縮合の記述子 (`thieno[2,3-b]`)
     let fused = t.split('[').skip(1).any(|x| x.split(']').next().is_some_and(|d| d.contains(|c: char| c.is_ascii_lowercase()) && !["-bi", "-ter", "-quater"].iter().any(|w| d.contains(w))));
-    fused || A.iter().any(|p| word.starts_with(p)) && !word.starts_with("selenophen") && !word.starts_with("tellurophen")
+    fused || A.iter().any(|p| word.starts_with(p)) && !word.starts_with("selenophen") && !word.starts_with("tellurophen") && !word.starts_with("tetraphen-")
 }
 
 /// 並べ替えの鍵: 記述子・ロカント・括弧を除いた文字。`tert` は数えない。
@@ -271,7 +271,7 @@ pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
     // `propane-1,3-bis(aminium)`
-    if n > 1 && (s.ends_with("minium") || s.ends_with("amidium") || s == "ylium") {
+    if n > 1 && (s.ends_with("minium") || s.ends_with("amidium") || matches!(s, "ylium" | "thiolate" | "selenolate")) {
         return format!("{}({s})", bis(n));
     }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある

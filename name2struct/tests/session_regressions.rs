@@ -2366,3 +2366,71 @@ fn peptide_penicillamine_deamino_cys_and_ring_substituted_residues() {
     same("Boc-Phe(4-CF3)-OH", "CC(C)(C)OC(=O)N[C@@H](Cc1ccc(C(F)(F)F)cc1)C(=O)O");
     same("deamino-Cys(1)-Tyr-Ile-Thr-Asn-Cys(1)-Pro-Lys-Gly-NH2", "CC[C@H](C)[C@H]1C(=O)N[C@H](C(=O)N[C@H](C(=O)N[C@@H](CSSCCC(=O)N[C@H](C(=O)N1)CC2=CC=C(C=C2)O)C(=O)N3CCC[C@H]3C(=O)N[C@@H](CCCCN)C(=O)NCC(=O)N)CC(=O)N)[C@@H](C)O");
 }
+
+#[test]
+fn peptides_with_two_disulfide_pairs() {
+    same("H-Cys(1)-Pro-Cys(2)-Phe-Leu-Leu-Gly-Cys(1)-Cys(2)-OH", "CC(C)C[C@H]1C(=O)N[C@H](C(=O)NCC(=O)N[C@H]2CSSC[C@@H](C(=O)N3CCC[C@H]3C(=O)N[C@@H](CSSC[C@H](NC2=O)C(=O)O)C(=O)N[C@H](C(=O)N1)CC4=CC=CC=C4)N)CC(C)C");
+}
+
+#[test]
+fn hydroperoxybenzoic_is_not_peroxybenzoic() {
+    same("4-hydroperoxybenzoic acid", "OOc1ccc(cc1)C(=O)O");
+    same("3-chloroperoxybenzoic acid", "OOC(=O)c1cccc(Cl)c1");
+}
+
+#[test]
+fn l_amino_acid_with_heavy_beta_substituent_is_2r() {
+    same("3-fluoro-L-alanine", "N[C@@H](CF)C(=O)O");
+    same("3-sulfanyl-L-valine", "CC(C)(S)[C@H](N)C(=O)O");
+    same("3-hydroxy-L-valine", "CC(C)(O)[C@H](N)C(=O)O");
+}
+
+#[test]
+fn bare_alditols_vendor_bis_and_azolinediones() {
+    same("1-Deoxy-1-(methylamino)hexitol", "CNCC(O)C(O)C(O)C(O)CO");
+    same("1,6-Dideoxy-1,6-diiodohexitol", "OC(CI)C(O)C(O)C(O)CI");
+    same("N-[3-(5,7-dimethyl-1,3-benzoxazol-2-yl)phenyl]-3,5-bisnitrobenzamide", "Cc1cc(C)c2oc(-c3cccc(NC(=O)c4cc([N+](=O)[O-])cc([N+](=O)[O-])c4)c3)nc2c1");
+    same("3-Chloro-1-(2-methylphenyl)-4-(3-methylphenoxy)azoline-2,5-dione", "Cc1cccc(OC2=C(Cl)C(=O)N(c3ccccc3C)C2=O)c1");
+}
+
+#[test]
+fn tetraphene_is_a_component_but_tetraphenyl_is_not() {
+    same("7-chlorotetraphene", "Clc1c2ccccc2cc2c1ccc1ccccc12");
+    same("benzo[m]tetraphene", "c1ccc2c(c1)ccc1cc3ccc4ccccc4c3cc12");
+    same("benzo[pqr]tetraphene", "c1ccc2c(c1)cc1ccc3cccc4ccc2c1c34");
+    same("tetraphenylmethane", "c1ccc(cc1)C(c1ccccc1)(c1ccccc1)c1ccccc1");
+    same("tetraphenylphosphonium", "c1ccc(cc1)[P+](c1ccccc1)(c1ccccc1)c1ccccc1");
+}
+
+#[test]
+fn primes_of_multiplied_ring_assemblies() {
+    let sym = "OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O";
+    same("2,2''-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    same("2,2'-methylenebis([1,1'-biphenyl]-4-carboxylic acid)", sym);
+    let para = "CN(C)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)N(C)C";
+    same("4',4'''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+    same("4',4''-methylenebis(N,N-dimethyl[1,1'-biphenyl]-4-amine)", para);
+}
+
+#[test]
+fn steroid_hydroxy_beta_with_alkyl_alpha_at_same_locant() {
+    // 17beta-hydroxy と 17alpha-methyl: 立体は OH の側の記述子で決める
+    same("17beta-hydroxy-17alpha-methylandrost-4-en-3-one", "C[C@]12CC[C@H]3[C@@H](CCC4=CC(=O)CC[C@]34C)[C@@H]1CC[C@]2(C)O");
+    same("17beta-hydroxy-17alpha-ethynylandrost-4-en-3-one", "C#C[C@]1(O)CC[C@H]2[C@@H]3CCC4=CC(=O)CC[C@]4(C)[C@H]3CC[C@@]21C");
+}
+
+#[test]
+fn substituted_trehalose_inline_lipid_descriptors_and_alpha_trifluorotoluidines() {
+    same("2-O-palmitoyl-3-O-((2E,4S,6S)-2,4,6-trimethyltetracos-2-enoyl)-2'-O-sulfo-alpha,alpha-trehalose", "CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)/C=C(\\C)/C(=O)O[C@H]1[C@@H]([C@H](O[C@@H]([C@@H]1OC(=O)CCCCCCCCCCCCCCC)O[C@@H]2[C@@H]([C@H]([C@@H]([C@H](O2)CO)O)O)OS(=O)(=O)O)CO)O");
+    same("2S,4S,6S-trimethyl-3S-hydroxy-tetracosanoic acid", "CCCCCCCCCCCCCCCCCC[C@H](C)C[C@H](C)[C@H](O)[C@H](C)C(=O)O");
+    same("4-Nitro-alpha,alpha,alpha-trifluoro-o-toluidine", "Nc1ccc([N+](=O)[O-])cc1C(F)(F)F");
+    same("Isonicotinamidine, N-(alpha,alpha,alpha-trifluoro-m-tolyl)-", "C1=CC(=CC(=C1)N=C(C2=CC=NC=C2)N)C(F)(F)F");
+}
+
+#[test]
+fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
+    same("1,2,3,6-Tetrahydrophthalimide", "C1C=CCC2C1C(=O)NC2=O");
+    same("N-phenyl-3,4,5,6-tetrahydrophthalimide", "O=C1N(c2ccccc2)C(=O)C2=C1CCCC2");
+    same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
+    same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
+}

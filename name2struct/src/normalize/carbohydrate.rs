@@ -725,3 +725,188 @@ pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
 ];
+
+/// 立体のないアルジトール `1-deoxy-1-(methylamino)hexitol`, `1,6-dideoxy-1,6-diiodohexitol`, `pentitol` →
+/// `1-(methylamino)hexane-2,3,4,5,6-pentol` (deoxy の位置の OH を除く)。配置の語 (`D-ribo-`)・`O-`・anhydro は扱わない。
+pub(super) fn bare_alditol(n: Normalized) -> Normalized {
+    const ALD: &[(&str, usize, &str)] = &[("hexitol", 6, "hexan"), ("pentitol", 5, "pentan"), ("tetritol", 4, "butan")];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for &(w, nc, chain) in ALD {
+        let Some(k) = lo.find(w) else { continue };
+        let after = &lo[k + w.len()..];
+        if !(after.is_empty() || after.starts_with(' ') || after.starts_with("--") || after.starts_with(';')) {
+            continue;
+        }
+        // 語の頭: 括弧の外の空白か `--` の後
+        let mut depth = 0i32;
+        let mut s0 = 0;
+        let bb = lo.as_bytes();
+        for i in (0..k).rev() {
+            match bb[i] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => {
+                    s0 = i + 1;
+                    break;
+                }
+                b'-' if depth == 0 && i > 0 && bb[i - 1] == b'-' => {
+                    s0 = i + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let pre = &t[s0..k];
+        // 括弧の外のハイフンで切る
+        let mut toks: Vec<&str> = Vec::new();
+        let mut depth = 0i32;
+        let mut st = 0;
+        for (i, c) in pre.char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                '-' if depth == 0 => {
+                    toks.push(&pre[st..i]);
+                    st = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if st < pre.len() {
+            toks.push(&pre[st..]);
+        }
+        let bad = toks.iter().any(|x| {
+            let x = x.to_ascii_lowercase();
+            matches!(x.as_str(), "o" | "d" | "l" | "dl" | "meso") || x.contains("anhydro") || x.ends_with("ribo") || x.ends_with("arabino") || x.ends_with("xylo") || x.ends_with("lyxo") || x.ends_with("gluco") || x.ends_with("galacto") || x.ends_with("manno") || x.ends_with("erythro") || x.ends_with("threo")
+        });
+        if bad || pre.contains("O,") || pre.contains(",O") {
+            continue;
+        }
+        let mut ols: Vec<usize> = (1..=nc).collect();
+        let mut kept: Vec<&str> = Vec::new();
+        let mut i = 0;
+        while i < toks.len() {
+            let is_locs = |x: &str| !x.is_empty() && x.split(',').all(|y| y.parse::<usize>().is_ok_and(|v| (1..=nc).contains(&v)));
+            if i + 1 < toks.len() && is_locs(toks[i]) && ["deoxy", "dideoxy", "trideoxy", "tetradeoxy"].contains(&toks[i + 1].to_ascii_lowercase().as_str()) {
+                for y in toks[i].split(',') {
+                    let v: usize = y.parse().unwrap();
+                    ols.retain(|&o| o != v);
+                }
+                i += 2;
+                continue;
+            }
+            kept.push(toks[i]);
+            i += 1;
+        }
+        if ols.is_empty() {
+            continue;
+        }
+        let mult = ["", "", "di", "tri", "tetr", "pent", "hex"][ols.len()];
+        let locs: Vec<String> = ols.iter().map(|o| o.to_string()).collect();
+        let base = if ols.len() == 1 { format!("{chain}-{}-ol", locs[0]) } else { format!("{chain}e-{}-{mult}ol", locs.join(",")) };
+        let mut prefix = kept.join("-");
+        if !prefix.is_empty() && !prefix.ends_with(')') && !prefix.ends_with(']') && !prefix.ends_with(|c: char| c.is_ascii_alphabetic()) {
+            prefix.push('-');
+        }
+        let new = format!("{prefix}{base}");
+        let pieces = [Piece::Src(0..s0), Piece::Lit(&new, s0), Piece::Src(k + w.len()..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}
+
+/// 置換した α,α-トレハロース `2-O-palmitoyl-2'-O-sulfo-3-O-X-alpha,alpha-trehalose`, `6,6'-di-O-acyl-alpha,alpha-D-trehalose` →
+/// 番号に ' の付く側を glucopyranosyl、付かない側を glucopyranoside に分ける
+pub(super) fn substituted_trehalose(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((k, tail)) = ["-alpha,alpha-d-trehalose", "-alpha,alpha-trehalose"].iter().find_map(|w| lo.find(w).map(|k| (k, w.len()))) else {
+        return n;
+    };
+    let after = &lo[k + tail..];
+    if !(after.is_empty() || after.starts_with(' ')) {
+        return n;
+    }
+    // 語の頭
+    let s0 = lo[..k].rfind(' ').map_or(0, |p| p + 1);
+    let pre = &t[s0..k];
+    let mut toks: Vec<&str> = Vec::new();
+    let mut depth = 0i32;
+    let mut st = 0;
+    for (i, c) in pre.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '-' if depth == 0 => {
+                toks.push(&pre[st..i]);
+                st = i + 1;
+            }
+            _ => {}
+        }
+    }
+    toks.push(&pre[st..]);
+    let is_locs = |x: &str| !x.is_empty() && x.split(',').all(|y| !y.is_empty() && y.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit()) && y.len() - y.trim_end_matches('\'').len() <= 1 && !y.starts_with('\''));
+    // (位置番号, 残りの語)
+    let mut groups: Vec<(Vec<String>, Vec<String>)> = Vec::new();
+    for x in toks {
+        if is_locs(x) {
+            groups.push((x.split(',').map(|y| y.to_string()).collect(), Vec::new()));
+        } else if let Some(g) = groups.last_mut() {
+            g.1.push(x.to_string());
+        } else {
+            return n;
+        }
+    }
+    const MULT: &[&str] = &["", "", "di", "tri", "tetra", "penta", "hexa", "hepta", "octa"];
+    let strip_mult = |w: &str, k: usize| -> String {
+        if k < 2 {
+            return w.to_string();
+        }
+        let lw = w.to_ascii_lowercase();
+        for m in ["octa", "hepta", "hexa", "penta", "tetra", "tri", "di", "bis", "tris", "tetrakis"] {
+            if let Some(r) = lw.strip_prefix(m) {
+                return w[w.len() - r.len()..].to_string();
+            }
+        }
+        w.to_string()
+    };
+    let mut side: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    for (locs, rest) in &groups {
+        if rest.is_empty() {
+            return n;
+        }
+        let mut rest: Vec<String> = rest.clone();
+        // 掛け数の語 (`hexa-O-benzyl` の hexa) か語頭の掛け数 (`dideoxy`) を外す
+        if MULT.iter().skip(2).any(|m| rest[0].eq_ignore_ascii_case(m)) || ["bis", "tris", "tetrakis"].iter().any(|m| rest[0].eq_ignore_ascii_case(m)) {
+            rest.remove(0);
+            if rest.is_empty() {
+                return n;
+            }
+        } else {
+            rest[0] = strip_mult(&rest[0], locs.len());
+        }
+        // `2-octadecanoyl` (O を省いたアシル) → `2-O-octadecanoyl`
+        if rest.len() == 1 && rest[0].to_ascii_lowercase().ends_with("oyl") {
+            rest.insert(0, "O".into());
+        }
+        for (si, primed) in [(0usize, false), (1usize, true)] {
+            let l: Vec<String> = locs.iter().filter(|x| x.ends_with('\'') == primed).map(|x| x.trim_end_matches('\'').to_string()).collect();
+            if l.is_empty() {
+                continue;
+            }
+            let mut r = rest.clone();
+            if l.len() > 1 {
+                if r[0] == "O" || r[0] == "N" {
+                    r.insert(0, MULT[l.len().min(8)].to_string());
+                } else {
+                    r[0] = format!("{}{}", MULT[l.len().min(8)], r[0]);
+                }
+            }
+            side[si].push(format!("{}-{}", l.join(","), r.join("-")));
+        }
+    }
+    let part = |v: &Vec<String>| if v.is_empty() { String::new() } else { format!("{}-", v.join("-")) };
+    let new = format!("{}alpha-D-glucopyranosyl {}alpha-D-glucopyranoside", part(&side[1]), part(&side[0]));
+    assemble(&n, &[Piece::Src(0..s0), Piece::Lit(&new, s0), Piece::Src(k + tail..t.len())])
+}

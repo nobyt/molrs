@@ -56,9 +56,13 @@ cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 
 
 - `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
   `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
+- RDKit の拡張のうち、範囲 `D{2-3}` `x{2-}` `+{-1}`、`d<n>`、`k<n>`、`z<n>`、`Z<n>`、`^<n>` を読む。
+  配位結合 `->` は読めない。
+- `[C@](F)(Cl)Br` のように H も 4 つ目の隣も書かない中心では、残りの隣を RDKit と同じ場所に
+  数える。そのため `[C@H](F)(Cl)Br` とは逆の向きになる。H の付いた中心には `[C@H]` と書く。
 - 明示 H も原子として照合する。`D<n>` は H への結合を数えない (RDKit の `d<n>`)。
 - `corpus/smarts_synthetic.jsonl.gz` は、乱数で組み立てた分子と式に、RDKit が返す一致を
-  付けたもの (実在のデータは含まない)。
+  付けたもの (実在のデータは含まない)。`corpus/smarts_stereo.jsonl.gz` は立体を含む式の分。
 
 ## CXSMILES / Markush 構造
 
@@ -118,3 +122,16 @@ cargo test --release --test conformer_gate  # 3D 性質ゲート (release のみ
 cargo test --release --test xyz_roundtrip_gate  # XYZ 往復ゲート (全件は release のみ)
 cargo clippy --all-targets -- -D warnings
 ```
+
+## 位相指数
+
+`molrs::topology` は 1570 個の位相指数 (Wiener, Zagreb, Randić, Balaban J, Hosoya Z,
+Kier-Hall χ/κ, Szeged, Kirchhoff, 情報量, 行列スペクトル, 自己相関, E-state, ETA など 11 族)
+を計算する。定義の規約と、mordred / RDKit との意図的な相違点はモジュールの rustdoc を参照。
+
+```bash
+cargo run --release --example topological_indices -- 'CC(C)C'   # JSON Lines で出力
+cargo test --release --test topological_gate                    # mordred / RDKit / 参照実装との照合
+```
+
+フィクスチャ `corpus/topological_indices.jsonl.gz` は `tools/topological_oracle.py` で採取する。
