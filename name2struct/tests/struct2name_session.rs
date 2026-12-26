@@ -187,3 +187,12 @@ fn assembly_components_and_compound_locants() {
     same("2,2'-bi(bicyclo[2.2.1]heptanylidene)", "C1CC2CC1CC2=C1CC2CCC1C2");
     same("[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione", "O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O");
 }
+
+/// メタロセンと、そのカルボン酸エステル (アルキル基は酸の酸素に付く)。
+#[test]
+fn metallocenes_and_their_esters() {
+    same("nickelocene", "[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Ni+2]");
+    same("2-(osmocen-1-yl)ethan-1-ol", "OCC[C-]1C=CC=C1.[CH-]1C=CC=C1.[Os+2]");
+    same("methyl ferrocenecarboxylate", "COC(=O)[C-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]");
+    same("dimethyl ferrocene-1,1'-dicarboxylate", "COC(=O)[C-]1C=CC=C1.COC(=O)[C-]1C=CC=C1.[Fe+2]");
+}

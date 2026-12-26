@@ -1113,7 +1113,8 @@ impl<'a> Namer<'a> {
         // P-14.3.4.2 (d): `propene`, `cyclohexene`, `(Z)-cyclooctene`
         let unsat = !self.opt.full && items == 0 && matches!(j.end, End::None) && dbl.len() + trp.len() == 1 && (ring.is_none() && atoms.len() == 3 || ring.as_ref().is_some_and(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene) && atoms.iter().all(|&a| m.is_c(a)) && rings::block_bonds(m, &atoms).len() == atoms.len());
         let oxirane = !self.opt.full && items == 1 && ring.as_ref().is_some_and(|r| r.comps.len() == 1 && matches!(r.comps[0].name.as_str(), "oxirane" | "thiirane" | "pyrazine")) && !matches!(&j.end, End::Yl(_) if ring.as_ref().is_some_and(|r| r.comps[0].name == "pyrazine")) && charged.is_empty();
-        let omit = single || !unit && oxirane || !unit && !achain && items == 1 && (plain_carbocycle || ring.is_none() && atoms.len() == 2 && !matches!(j.end, End::Term(_)));
+        let ocene = !matches!(j.end, End::Yl(_)) && ring.as_ref().is_some_and(|r| crate::ocene::is_name(&r.comps[0].name));
+        let omit = single || !unit && oxirane || !unit && !achain && items == 1 && (plain_carbocycle || ocene || ring.is_none() && atoms.len() == 2 && !matches!(j.end, End::Term(_)));
         // 立体
         let mut stereo: Vec<(Loc, char)> = rs.iter().map(|x| (at(&n, x.0), x.1)).collect();
         for &(a, b, z) in &ez {

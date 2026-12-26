@@ -17,6 +17,7 @@ mod inorganic;
 mod loc;
 mod mol;
 mod name;
+mod ocene;
 mod rings;
 mod text;
 
@@ -145,6 +146,20 @@ fn kekule_free(smiles: &str, spread: bool) -> Option<String> {
         sum[b.end_idx] += o;
     }
     let mut charge: Vec<i32> = g.atoms.iter().map(|a| a.formal_charge as i32).collect();
+    // シクロペンタジエニドの電荷は 5 つの炭素のどこに書いても同じ (電荷の数は InChI が見る)
+    let order = |a: usize, b: usize| {
+        let k = g.bonds.iter().position(|x| (x.begin_idx, x.end_idx) == (a, b) || (x.begin_idx, x.end_idx) == (b, a));
+        k.map_or(0, |k| g.kekule_bond_orders.get(k).copied().unwrap_or(g.bonds[k].bond_order).round() as i32)
+    };
+    let carbons = |a: usize, o: i32| -> Vec<usize> { g.adjacency[a].iter().copied().filter(|&b| g.atoms[b].symbol == "C" && order(a, b) == o).collect() };
+    for a in (0..n).filter(|&a| g.atoms[a].symbol == "C" && g.atoms[a].formal_charge == -1) {
+        let diene = |b: usize, c: usize| carbons(b, 2).iter().any(|&d| carbons(c, 2).iter().any(|&e| d != e && order(d, e) == 1));
+        let side = carbons(a, 1);
+        if side.iter().any(|&b| side.iter().any(|&c| b < c && diene(b, c))) {
+            charge[a] = 0;
+            sum[a] += 1.0;
+        }
+    }
     if spread {
         let mut any = false;
         for (k, b) in g.bonds.iter().enumerate() {
@@ -458,6 +473,8 @@ enum Join {
 /// 成分の名前をつなぐ。塩は陽イオン → 陰イオン、付加物は `hydrochloride` などの語。
 fn assemble(parts: &[Mol], opt: Options, join: Join) -> Result<String, NameError> {
     text::TIES.set(!opt.full);
+    let joined = if opt.full { None } else { ocene::join(parts) };
+    let parts = joined.as_deref().unwrap_or(parts);
     // 上位の候補の飛ばし方は成分ごと: その順位に書ける候補のない成分は次の順位で
     let each = |m| one(m, opt).or_else(|e| (0..5).filter(|&k| k != opt.skip).find_map(|skip| one(m, Options { skip, ..opt }).ok()).ok_or(e));
     join_names(parts, parts.iter().map(each).collect::<Result<_, _>>()?, join)

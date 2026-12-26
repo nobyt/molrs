@@ -1469,3 +1469,19 @@ fn assemblies_joined_by_a_double_bond() {
         ("C1CC2CC1CC2C1CC2CCC1C2", "2,2'-bi(bicyclo[2.2.1]heptane)"),
     ]);
 }
+
+/// メタロセン (P-69.2.7)。
+#[test]
+fn metallocenes() {
+    check(&[
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]", "ferrocene"),
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Ni+2]", "nickelocene"),
+        ("CC1=C[CH-]C=C1.[CH-]1C=CC=C1.[Fe+2]", "methylferrocene"),
+        ("CC(=O)[C-]1C=CC=C1.CC(=O)[C-]1C=CC=C1.[Fe+2]", "1,1'-(ferrocene-1,1'-diyl)di(ethan-1-one)"),
+        ("[CH-]1C=CC=C1.[C-]1(C=CC=C1)CCO.[Os+2]", "2-(osmocen-1-yl)ethan-1-ol"),
+        ("[CH-]1C=CC=C1.[C-]1(C=CC=C1)C=O.[Fe+2]", "ferrocenecarbaldehyde"),
+        ("COC(=O)C1=CC=C[CH-]1.[CH-]1C=CC=C1.[Fe+2]", "methyl ferrocenecarboxylate"),
+        ("C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.[Fe+2]", "(ferrocene-1,1'-diyl)bis(diphenylphosphane)"),
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[CH-]1C=CC=C1P(C2=CC=C[CH-]2)C3=CC=CC=C3.[Fe+2].[Fe+2]", "di(ferrocen-1-yl)(phenyl)phosphane"),
+    ]);
+}

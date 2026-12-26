@@ -923,7 +923,12 @@ fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
 /// 酸の陰イオンの原子。ニトロ基・アジド基のように陽電荷の原子の隣の負電荷は数えない
 /// (`ethane-1,2-diyl bis(4-nitrobenzoate)`)。
 fn acid_anions(f: &Frag) -> Vec<usize> {
-    (0..f.atoms.len()).filter(|&i| f.atoms[i].charge < 0 && !f.neighbors(i).into_iter().any(|x| f.atoms[x].charge > 0)).collect()
+    let mut v: Vec<usize> = (0..f.atoms.len()).filter(|&i| f.atoms[i].charge < 0 && !f.neighbors(i).into_iter().any(|x| f.atoms[x].charge > 0)).collect();
+    // `methyl ferrocenecarboxylate`: シクロペンタジエニドの炭素でなく酸の酸素
+    if v.iter().any(|&i| f.atoms[i].elem != "C") {
+        v.retain(|&i| f.atoms[i].elem != "C");
+    }
+    v
 }
 
 fn word_count(w: &WordAst) -> (u32, bool) {

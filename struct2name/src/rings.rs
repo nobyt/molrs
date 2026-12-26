@@ -593,6 +593,9 @@ fn plain_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
 
 /// 環系全体の名前の候補 (よいものから)。
 pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> {
+    if let Some(r) = crate::ocene::ring_name(m, sys) {
+        return Ok(vec![r]);
+    }
     let bl = blocks(m, sys);
     if bl.len() == 1 {
         return block_names(m, &bl[0]);
