@@ -1011,3 +1011,26 @@ pub(super) fn asparagine_side_n(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// `N-Boc-piperazine` (業者の名前): N は環の 1 位 → `1-Boc-piperazine`
+/// (`4-(Boc-aminomethyl)phenyl` は PubChem でも書かれたまま (Boc が炭素) に読むので触らない)
+pub(super) fn protected_aminoalkyl(n: Normalized) -> Normalized {
+    const PG: &[&str] = &["boc", "fmoc", "cbz", "z", "alloc", "troc", "teoc"];
+    const RING: &[&str] = &["piperazine", "piperidine", "pyrrolidine", "morpholine", "azetidine", "indole", "pyrrole"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 0..b.len() {
+        if !(i == 0 || matches!(b[i - 1], b'(' | b'[' | b' ')) || !lo[i..].starts_with("n-") {
+            continue;
+        }
+        if let Some(pg) = PG.iter().find(|p| lo[i + 2..].starts_with(*p) && lo[i + 2 + p.len()..].starts_with('-')) {
+            let r = i + 3 + pg.len();
+            if RING.iter().any(|w| lo[r..].strip_prefix(w).is_some_and(|x| x.is_empty() || x.starts_with([' ', ')', ',']))) {
+                hits.push((i, i + 1, "1".to_string()));
+            }
+        }
+    }
+    replace_hits(n, &t, hits)
+}

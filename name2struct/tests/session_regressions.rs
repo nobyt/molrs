@@ -2735,3 +2735,9 @@ fn parenthesized_indicated_hydrogen_before_ring_names() {
     same("4,4,7,7-Tetranitro-4,5,6,7-tetrahydro(2H)benzotriazole", "C1CC(C2=NNN=C2C1([N+](=O)[O-])[N+](=O)[O-])([N+](=O)[O-])[N+](=O)[O-]");
     same("1,2,4,5,7,8-Hexachloro(9H)xanthene", "Clc1cc(Cl)c2Oc3c(Cl)cc(Cl)c(Cl)c3Cc2c1Cl");
 }
+
+#[test]
+fn n_protected_saturated_rings() {
+    same("N-Boc-piperazine", "CC(C)(C)OC(=O)N1CCNCC1");
+    same("N-Cbz-pyrrolidine", "O=C(OCc1ccccc1)N1CCCC1");
+}

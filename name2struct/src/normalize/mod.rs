@@ -308,6 +308,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = prefixed_n_sulfonamido(n);
     n = n_alkyl_acylamino(n);
     n = asparagine_side_n(n);
+    n = protected_aminoalkyl(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
