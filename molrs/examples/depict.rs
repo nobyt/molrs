@@ -1,4 +1,4 @@
-//! SMILES を構造式の画像にする。拡張子で SVG / PNG を選ぶ。
+//! SMILES / CXSMILES / 反応 SMILES を構造式の画像にする。拡張子で SVG / PNG を選ぶ。
 //!
 //! ```text
 //! cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
