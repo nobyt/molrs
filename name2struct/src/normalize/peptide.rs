@@ -974,3 +974,40 @@ fn heavy_beta_substituent(pre: &str) -> bool {
     }
     false
 }
+
+/// `N-(2-ethylphenyl)-N2-(furan-2-ylmethyl)asparagine` (PubChem): N2 があれば単独の N は側鎖のアミドの N
+pub(super) fn asparagine_side_n(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let side = if lo.ends_with("asparagine") && !lo.ends_with("alpha-asparagine") {
+        "N4"
+    } else if lo.ends_with("glutamine") && !lo.ends_with("alpha-glutamine") {
+        "N5"
+    } else {
+        return n;
+    };
+    let b = t.as_bytes();
+    let mut depth = 0i32;
+    let mut hits = Vec::new();
+    let mut has_n2 = false;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'N' if depth == 0 && (i == 0 || matches!(b[i - 1], b'-' | b',')) => {
+                if t[i..].starts_with("N2") && matches!(b.get(i + 2), Some(b'-' | b',')) {
+                    has_n2 = true;
+                } else if matches!(b.get(i + 1), Some(b'-' | b',')) {
+                    hits.push((i, i + 1, side.to_string()));
+                }
+            }
+            _ => {}
+        }
+    }
+    // (`N-Decanoyl-L-tryptophyl-N2-...-L-asparagine`: N はペプチドの前のアミノ酸のもの)
+    let configs = ["-L-", "-D-", "-DL-"].iter().map(|c| t.matches(c).count()).sum::<usize>();
+    if !has_n2 || hits.is_empty() || configs > 1 || lo.contains("yl-l-") || lo.contains("yl-d-") {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}

@@ -2637,3 +2637,42 @@ fn cas_monosodium_and_disodium_salts() {
 fn cas_inner_salts_from_neutral_cores() {
     same("Benzoic acid, 2-(2-aminoethyldithio)-, inner salt", "[NH3+]CCSSc1ccccc1C([O-])=O");
 }
+
+#[test]
+fn n_aryl_sulfonamido_groups() {
+    same("2-[N-(2-methoxyphenyl)benzenesulfonamido]acetamide", "NC(=O)CN(c1ccccc1OC)S(=O)(=O)c1ccccc1");
+    same("Ethyl 2-(4-chloro-N-(2-chlorobenzyl)phenylsulfonamido)acetate", "CCOC(=O)CN(Cc1ccccc1Cl)S(=O)(=O)c1ccc(Cl)cc1");
+}
+
+#[test]
+fn asparagine_side_chain_n_and_alpha_amides() {
+    same("N-(2-ethylphenyl)-N~2~-[(furan-2-yl)methyl]asparagine", "CCC1=CC=CC=C1NC(=O)CC(C(=O)O)NCC2=CC=CO2");
+    same("N-(4-chlorophenyl)-N~2~-(furan-2-ylmethyl)-alpha-asparagine", "C1=COC(=C1)CNC(CC(=O)O)C(=O)NC2=CC=C(C=C2)Cl");
+    same("N-acetylasparagine", "NC(=O)CC(NC(C)=O)C(=O)O");
+}
+
+#[test]
+fn title_case_fusion_letters_and_para_meta() {
+    same("Benzo(B)Fluoranthene", "C1=C2C(=C3C=CC=C4C5=CC=CC=C5C1=C34)C=CC=C2");
+    same("5,7-Dimethyl(1,2,4)Triazolo(4,3-A)Pyrimidine-3-Carboxylic Acid", "CC1=CC(=NC2=NN=C(N12)C(=O)O)C");
+    same("1-tert-Butyl-3-P-Tolyl-1h-Pyrazolo[3,4-D]Pyrimidin-4-Ylamine", "CC1=CC=C(C=C1)C2=NN(C3=NC=NC(=C23)N)C(C)(C)C");
+    same("N-(P-Tosyl)-2-fluorenamine", "Cc1ccc(cc1)S(=O)(=O)Nc1ccc2-c3ccccc3Cc2c1");
+}
+
+#[test]
+fn symmetric_and_vicinal_triazolo_prefixes() {
+    same("6-chloro-s-triazolo[4,3-b]pyridazine", "Clc1ccc2nncn2n1");
+    same("1H-v-Triazolo(4,5-d)pyrimidine-5,7(4H,6H)-dione, 4,6-dimethyl-", "CN1C(=O)N(C)c2[nH]nnc2C1=O");
+    same("Pyrido(3,4-d)-s-triazolo(3,4-f)pyrimidine", "c1cc2c(cn1)ncn1cnnc21");
+}
+
+#[test]
+fn cas_s_triazole_2_thiol_and_biphenoxy() {
+    same("s-Triazole-2-thiol, 5-(4-biphenylyloxymethyl)-1-(o-ethoxyphenyl)-", "CCOC1=CC=CC=C1N2C(=NNC2=S)COC3=CC=C(C=C3)C4=CC=CC=C4");
+    same("s-Triazole-2-thiol, 5-(4-biphenoxymethyl)-1-(p-tolyl)-", "Cc1ccc(cc1)N1C(=S)NN=C1COc1ccc(cc1)-c1ccccc1");
+}
+
+#[test]
+fn cyclopenta_peri_locants_in_parentheses() {
+    same("4H-Cyclopenta(4,5)thieno(2,3-d)pyrimidin-4-one, 1,5,6,7-tetrahydro-2-phenyl-", "O=C1NC(=NC2=C1C1=C(S2)CCC1)c1ccccc1");
+}

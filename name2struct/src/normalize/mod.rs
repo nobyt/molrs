@@ -282,6 +282,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = sec_alkyl(n);
     n = lowercased_name(n);
     n = fusion_locant_dots(n);
+    n = title_case_fusion(n);
+    n = title_case_para_meta(n);
+    n = sym_triazolo(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);
@@ -296,7 +299,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = elem_locant_paren(n);
     n = alkyl_phenyl_silyl(n);
     n = n_block_last(n);
+    n = prefixed_n_sulfonamido(n);
     n = n_alkyl_acylamino(n);
+    n = asparagine_side_n(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
@@ -1704,6 +1709,8 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
 
 /// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
 const AA: &[(&str, &str, &str)] = &[
+    ("alpha-asparagin", "2S", "2R"),
+    ("alpha-glutamin", "2S", "2R"),
     ("allylglycin", "2S", "2R"),
     ("glycin", "", ""),
     ("sarcosin", "", ""),
@@ -2549,6 +2556,62 @@ fn isotope_after_mult(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `(4-chloro-N-(2-chlorobenzyl)phenylsulfonamido)` (PubChem): N の前の接頭語はスルホニルの環に付く
+/// → `(N-(2-chlorobenzyl)-N-(4-chlorophenylsulfonyl)amino)`
+fn prefixed_n_sulfonamido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut from = 0;
+    while let Some(e) = t[from..].find("sulfonamido").map(|x| x + from) {
+        from = e + 11;
+        if !matches!(b.get(from), Some(b')' | b']' | b'}')) {
+            continue;
+        }
+        // 囲む括弧の始め s と、深さ 0 の文字
+        let mut depth = 0i32;
+        let mut s = e;
+        let mut top = Vec::new();
+        while s > 0 {
+            match b[s - 1] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => break,
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ if depth == 0 => top.push(s - 1),
+                _ => {}
+            }
+            s -= 1;
+        }
+        if s == 0 {
+            continue;
+        }
+        let Some(&p) = top.iter().find(|&&i| i > s && b[i] == b'N' && b[i - 1] == b'-' && b.get(i + 1) == Some(&b'-') && b.get(i + 2) == Some(&b'(')) else { continue };
+        // N-(...) の括弧の終わり
+        let mut d = 0i32;
+        let mut be = None;
+        for (k, &c) in b[p + 2..e].iter().enumerate() {
+            match c {
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => {
+                    d -= 1;
+                    if d == 0 {
+                        be = Some(p + 2 + k + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(be) = be else { continue };
+        let word = &t[be..e];
+        if !["phenyl", "benzene", "naphthalene", "naphthyl", "thiophene", "methane", "ethane"].iter().any(|w| word.ends_with(w)) || !word.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') {
+            continue;
+        }
+        let pieces = [Piece::Src(0..s), Piece::Lit("N-", p), Piece::Src(p + 2..be), Piece::Lit("-N-(", be), Piece::Src(s..p - 1), Piece::Src(be..e), Piece::Lit("sulfonyl)amino", e), Piece::Src(e + 11..b.len())];
+        return prefixed_n_sulfonamido(assemble(&n, &pieces));
+    }
+    n
+}
+
 /// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
 /// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
 fn n_alkyl_acylamino(n: Normalized) -> Normalized {
@@ -2587,6 +2650,8 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         let alk = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()).copied();
         let (a, r) = match (bracket_end, alk) {
             (Some(e), _) if lo[e..].starts_with('-') => ("()", e),
+            // `[N-(2-methoxyphenyl)benzenesulfonamido]`: 括弧の基の直後にアシル (スルホニル) が続く
+            (Some(e), _) if lo[e..].starts_with(|c: char| c.is_ascii_lowercase()) && lo[e..].split(|c: char| !c.is_ascii_lowercase()).next().is_some_and(|w| w.ends_with("sulfonamido") || w.ends_with("sulfonylamino")) => ("()", e),
             (None, Some(a)) => (a, q + a.len()),
             _ => {
                 i += 1;
