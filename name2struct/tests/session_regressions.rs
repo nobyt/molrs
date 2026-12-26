@@ -2595,3 +2595,9 @@ fn cas_monosodium_and_disodium_salts() {
 fn cas_inner_salts_from_neutral_cores() {
     same("Benzoic acid, 2-(2-aminoethyldithio)-, inner salt", "[NH3+]CCSSc1ccccc1C([O-])=O");
 }
+
+#[test]
+fn n_aryl_sulfonamido_groups() {
+    same("2-[N-(2-methoxyphenyl)benzenesulfonamido]acetamide", "NC(=O)CN(c1ccccc1OC)S(=O)(=O)c1ccccc1");
+    same("Ethyl 2-(4-chloro-N-(2-chlorobenzyl)phenylsulfonamido)acetate", "CCOC(=O)CN(Cc1ccccc1Cl)S(=O)(=O)c1ccc(Cl)cc1");
+}
