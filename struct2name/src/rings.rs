@@ -75,6 +75,11 @@ pub fn capable(m: &Mol, a: usize) -> bool {
         "O" | "S" | "Se" | "Te" => m.atoms[a].q > 0 && m.adj[a].iter().any(|&(b, o)| o == 2 && m.ring_bond.contains(&key(a, b))),
         // 縮合位置の中性の N など: 環の単結合 3 本で原子価が埋まっている
         "N" | "P" | "As" | "B" if m.atoms[a].q == 0 && m.lambda(a).is_none() => m.adj[a].iter().filter(|x| m.ring_bond.contains(&key(a, x.0))).count() < 3,
+        // 縮合位置の飽和した N+ は中性の N に H や置換基が付いたもの: hydro に数えない (`hexahydro-1H-pyrrolizin-4-ium`)
+        "N" | "P" | "As" if m.atoms[a].q == 1 && m.lambda(a).is_none() => {
+            let ring: Vec<u8> = m.adj[a].iter().filter(|x| m.ring_bond.contains(&key(a, x.0))).map(|x| x.1).collect();
+            ring.len() != 3 || ring.iter().any(|&o| o > 1)
+        }
         _ => true,
     }
 }

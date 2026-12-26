@@ -84,3 +84,26 @@ fn bridged_and_assembled_benzo_rings() {
     same("2H,2'H-[4,8'-bi-1-benzopyran]", "C1OC2=CC=CC=C2C(=C1)C1=CC=CC2=C1OCC=C2");
     same("(2R,3as,5S,6as)-octahydropentalene-2,5-diol", "C1[C@H](C[C@@H]2C[C@H](C[C@H]12)O)O");
 }
+
+/// 三価の N で終わる連結基 (`nitrilo`): EGTA, BAPTA の形。
+#[test]
+fn nitrilo_linkers() {
+    let egta = "OC(=O)CN(CCOCCOCCN(CC(O)=O)CC(O)=O)CC(O)=O";
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(oxyethane-2,1-diylnitrilo)]tetraacetic acid", egta);
+    same("[ethylenebis(oxyethylenenitrilo)]tetraacetic acid", egta);
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(nitrilo)]tetraacetic acid", "OC(=O)CN(CCN(CC(O)=O)CC(O)=O)CC(O)=O");
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(oxy-2,1-phenylenenitrilo)]tetraacetic acid", "OC(=O)CN(CC(O)=O)c1ccccc1OCCOc1ccccc1N(CC(O)=O)CC(O)=O");
+}
+
+/// N の基が付いた phenylenediamine、多価の基のイソシアナート、`tetra(…ate)`、連結基の中のビニル。
+#[test]
+fn diamines_and_polyvalent_words() {
+    same("N,N,N',N'-tetramethyl-p-phenylenediamine", "CN(C)c1ccc(N(C)C)cc1");
+    same("N-phenyl-1,4-phenylenediamine", "Nc1ccc(Nc2ccccc2)cc1");
+    same("p-phenylenediamine dihydrochloride", "Cl.Cl.Nc1ccc(N)cc1");
+    same("4-nitro-o-phenylenediamine", "Nc1ccc([N+](=O)[O-])cc1N");
+    same("pentanedioyl diisocyanate", "O=C=NC(=O)CCCC(=O)N=C=O");
+    same("butane-1,2,3,4-tetrayl tetra(prop-2-enoate)", "C=CC(=O)OCC(OC(=O)C=C)C(OC(=O)C=C)COC(=O)C=C");
+    // 1-(クロロエテニル) と読まない
+    same("(1-chloro-2-ethenylpentane-1,1-diyl)dibenzene", "CCCC(C=C)C(Cl)(c1ccccc1)c1ccccc1");
+}

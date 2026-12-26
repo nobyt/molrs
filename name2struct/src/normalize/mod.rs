@@ -397,6 +397,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = phosphine_sulfide(n);
     n = leading_rotation(n);
     n = omp_locants(n);
+    n = phenylenediamine(n);
     n = substituted_phenylene(n);
     n = bridge_brackets(n);
     n = assembly_and_amido_words(n);
@@ -1675,6 +1676,30 @@ fn only_substituents(s: &str) -> bool {
         }
     }
     depth == 0 && b.first().is_some_and(u8::is_ascii_digit) && !["diyl", "ylene", "ylidene", "imino", "azo"].iter().any(|w| top.contains(w))
+}
+
+/// `N,N-dimethyl-p-phenylenediamine`, `N,N'-diphenyl-1,4-phenylenediamine` → `N,N-dimethylbenzene-1,4-diamine`
+/// (phenylene は二価の基なので N のロカントを持てない)
+fn phenylenediamine(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let Some(k) = lo.find("phenylenediamine") else { return n };
+    let end = k + "phenylenediamine".len();
+    if b.get(end).is_some_and(|c| c.is_ascii_alphanumeric()) || k < 2 || b[k - 1] != b'-' {
+        return n;
+    }
+    let st = lo[..k - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |x| x + 1);
+    let locs = match &lo[st..k - 1] {
+        "o" | "ortho" => "1,2",
+        "m" | "meta" => "1,3",
+        "p" | "para" => "1,4",
+        x if x.len() == 3 && x.as_bytes()[1] == b',' && x.as_bytes()[0].is_ascii_digit() && x.as_bytes()[2].is_ascii_digit() => x,
+        _ => return n,
+    };
+    // 前の置換基との間のハイフンは落とす
+    let cut = if st >= 2 && b[st - 1] == b'-' && (b[st - 2].is_ascii_alphabetic() || matches!(b[st - 2], b')' | b']' | b'}')) { st - 1 } else { st };
+    let lit = format!("benzene-{locs}-diamine");
+    assemble(&n, &[Piece::Src(0..cut), Piece::Lit(&lit, st), Piece::Src(end..n.text.len())])
 }
 
 /// 置換基の付いた phenylene `(2-methyl-1,4-phenylene)bis(...)`, `2,3,5,6-tetramethyl-1,4-phenylenediboronic acid`:
@@ -3175,7 +3200,9 @@ fn mult_di_paren(n: Normalized) -> Normalized {
                     || ["diyl", "triyl", "tetrayl", "ylene", "ylidene", "diylidene", "dinitrilo"].iter().any(|e| body.ends_with(e))
                     || LINK_ENDS.iter().any(|e| body.strip_suffix(e).is_some_and(|b| ["bis(", "tris(", "tetrakis(", "phenylene", "diyl"].iter().any(|m| b.ends_with(m))))
             };
-            if linked || LINK_ENDS.iter().any(|e| lo[..k].ends_with(e)) {
+            // `butane-1,2,3,4-tetrayl tetra(prop-2-enoate)`: エステルの酸の語 (`tetraprop…` とつなげない)
+            let ester = m == "tetra(" && lo[..k].ends_with("tetrayl ") && lo.ends_with("ate)");
+            if ester || linked || LINK_ENDS.iter().any(|e| lo[..k].ends_with(e)) {
                 pieces.push((k, m.len(), rep));
             }
         }

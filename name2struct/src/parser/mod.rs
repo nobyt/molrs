@@ -1912,7 +1912,9 @@ impl<'a> Parser<'a> {
             }
             let q2 = if self.lx.byte(*q) == Some(b'-') { q + 1 } else { *q };
             for (rest, qe) in self.mult_linker(q2, end) {
-                if !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
+                // `methyleneazanetriyl`: 鎖の最後は三価の N でもよい
+                let branch = rest.prefixes.is_empty() && rest.suffixes.len() == 1 && rest.suffixes[0].mult == 3 && self.lx.at(rest.span.start, "azanetriyl");
+                if !branch && !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
                     continue;
                 }
                 // CAS `methylenedithio` = -S-CH2-S- (dithio は 2 つの thio): 途中の dithio は -S-S- と読まない
@@ -2011,10 +2013,9 @@ impl<'a> Parser<'a> {
         if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let mut alts = self.subst(p + 1, close);
-                if alts.len() > 12 {
-                    // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べておく
-                    alts.sort_by_cached_key(|s| self.subst_rank(s));
-                }
+                // 普通の名前と同じ順に試す。乗法の母体の順位は連結基の中を見ないので、ここで並べないと
+                // `(1-chloro-2-ethenylpentane-1,1-diyl)dibenzene` を 1-(chloroethenyl) と読む
+                alts.sort_by_cached_key(|s| self.subst_rank(s));
                 for s in alts {
                     if s.is_substituent() {
                         out.push((s, close + 1));

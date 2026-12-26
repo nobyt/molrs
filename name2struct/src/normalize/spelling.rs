@@ -398,6 +398,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
+        // `[ethane-1,2-diylbis(nitrilo)]tetra…`, `[1,4-phenylenebis(methylenenitrilo)]tetra…`
+        ("bis(nitrilo)", "bis(azanetriyl)", false, false, ""),
+        ("ylenenitrilo)", "yleneazanetriyl)", false, false, ""),
+        ("diylnitrilo)", "diylazanetriyl)", false, false, ""),
         ("nitrilotris", "azanetriyltris", false, false, ""),
         ("nitrilotri", "azanetriyltri", false, false, ""),
         ("phosphinidynetris", "phosphanetriyltris", false, false, ""),

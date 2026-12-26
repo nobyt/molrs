@@ -1792,7 +1792,9 @@ fn reduce_linked_attach(lk: &mut Frag, count: u32) {
 fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut ends: Option<(usize, usize)> = None;
-    for part in parts {
+    // 最後の三価の N (`methyleneazanetriyl`) は外への端が 2 つ
+    let mut extra = false;
+    for (pi, part) in parts.iter().enumerate() {
         let mut lk = build_subst(part, ctx)?;
         let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
         // oxy, thio: 1 価の単原子の基は空いた原子価も端にする
@@ -1802,9 +1804,11 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
                 pts.push(a);
             }
         }
-        if pts.len() != 2 {
+        let branch = pi + 1 == parts.len() && pi > 0 && pts.len() == 3 && lk.atoms.len() == 1;
+        if pts.len() != 2 && !branch {
             return Err(BuildError::Semantic(format!("linker chain piece has {} ends", pts.len())));
         }
+        extra = branch;
         lk.attach.clear();
         let m = f.merge_flat(&lk, "", None);
         let (a, b) = (m[pts[0]], m[pts[1]]);
@@ -1821,6 +1825,9 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
     }
     let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
     f.attach = vec![(first, 1), (last, 1)];
+    if extra {
+        f.attach.push((last, 1));
+    }
     Ok(f)
 }
 
