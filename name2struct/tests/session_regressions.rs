@@ -2528,3 +2528,11 @@ fn phosphinic_acids_take_both_prefixes_and_dodecamethylene() {
     same("dodecamethylenediamine", "NCCCCCCCCCCCCN");
     same("Ammonium, oxydiethylenebis(allyldimethyl-, dibromide", "C=CC[N+](C)(C)CCOCC[N+](C)(C)CC=C.[Br-].[Br-]");
 }
+
+#[test]
+fn decalin_imidothiocarbamates_and_cyclophosphazenes() {
+    same("Perfluoro-2-methyldecalin", "FC1(F)C(F)(F)C2(F)C(F)(F)C(F)(F)C(F)(C(F)(F)F)C(F)(F)C2(F)C(F)(F)C1(F)F");
+    same("(2-Amino-1,3-thiazol-4-YL)methyl imidothiocarbamate", "C1=C(N=C(S1)N)CSC(=N)N");
+    same("2,2-Dichloro-1-(formylamino)vinyl N'-(3,4-dichlorophenyl)-N,N-diethylimidothiocarbamate", "CCN(CC)C(=NC1=CC(=C(C=C1)Cl)Cl)SC(=C(Cl)Cl)NC=O");
+    same("Hexachlorocyclotriphosphazene", "ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1");
+}

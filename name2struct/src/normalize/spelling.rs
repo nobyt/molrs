@@ -225,6 +225,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS `3-phenyl-2-triazenyl` = 3-phenyltriaz-2-en-1-yl (ロカント 2 は二重結合のもの)
         ("-2-triazenyl", "triaz-2-en-1-yl", false, false, ""),
         ("-1-triazenyl", "triazen-1-yl", false, false, ""),
+        // cyclotriphosphazene (置換基は P に) = 1,3,5,2λ5,4λ5,6λ5-triazatriphosphinine
+        ("cyclotriphosphazene", "1,3,5,2lambda5,4lambda5,6lambda5-triazatriphosphinine", false, false, ""),
+        ("cyclotetraphosphazene", "1,3,5,7,2lambda5,4lambda5,6lambda5,8lambda5-tetrazatetraphosphocine", false, false, ""),
         // `3,3-dimethyl-1-triazen-1-yl`, `1-methyl-2-triazen-1-yl` (CAS の不飽和ロカント)
         ("-1-triazen-1-yl", "triazen-1-yl", false, false, ""),
         ("(1-triazen-1-yl)", "(triazen-1-yl)", false, false, ""),

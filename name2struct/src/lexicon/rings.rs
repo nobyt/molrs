@@ -913,6 +913,11 @@ pub static RINGS: &[RingDef] = &[
     // アミジンの酸の陰イオン (エステルの母体): H2N-C(=NH)-S-R
     RingDef { allow_suffix: false, ..r("carbamimidothioate", "carbamimidothioate", "NC(=N)[S-]", "N - N' S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamimidate", "carbamimidate", "NC(=N)[O-]", "N - N' O", ALL) },
+    // CAS `imidothiocarbamate` = carbamimidothioate (N は amino, N' は imino)
+    RingDef { allow_suffix: false, ..r("imidothiocarbamate", "imidothiocarbamate", "NC(=N)[S-]", "N - N' S", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("imidothiocarbamic acid", "imidothiocarbamic acid", "NC(=N)S", "N - N' S", sets::NOT_PIN) },
+    // decalin = decahydronaphthalene (番号はナフタレンと同じ)
+    r("decalin", "decalin", "C1CCCC2CCCCC12", "1 2 3 4 4a 5 6 7 8 8a", sets::NOT_PIN),
     RingDef { allow_suffix: false, ..r("isourea", "isourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("pseudourea", "pseudourea", "NC(=N)O", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("isothiourea", "isothiourea", "NC(=N)S", "1 - 3 2", sets::NOT_PIN) },
