@@ -214,6 +214,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bare_alditol(n);
     n = hydrophthalimide_locants(n);
     n = substituted_trehalose(n);
+    n = neuraminic_forms(n);
     n = alpha_trihalo_toluene(n);
     n = vendor_bis_azoline(n);
     n = yl_locant_hyphen(n);

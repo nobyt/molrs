@@ -825,6 +825,11 @@ pub static RINGS: &[RingDef] = &[
     steroid("cholestane", "cholestan", "cholest", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("ergostane", "ergostan", "ergost", "C[C@H](CC[C@H](C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 22 23 24 28 25 26 27 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     steroid("stigmastane", "stigmastan", "stigmast", "CC[C@H](CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C)C(C)C", "29 28 24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 25 26 27"),
+    // neuraminic acid = 5-amino-3,5-dideoxy-D-glycero-β-D-galacto-non-2-ulopyranosonic acid (PubChem の多くの名前と同じく 2 位の立体は書かない)
+    RingDef { allow_suffix: false, ..r("neuraminic acid", "neuraminic acid", "N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O", "N5|N 5 4 3 2 O6 6 7 8 9 O9 O8 O7 1 - O1 O2 O4", sets::NOT_PIN) },
+    // (アノマーを書いたもの: 2 位を空間配置で固定。β は遊離の酸で 2S)
+    RingDef { allow_suffix: false, ..r("betaneuraminic acid", "betaneuraminic acid", "N[C@@H]1[C@H](C[C@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O", "N5|N 5 4 3 2 O6 6 7 8 9 O9 O8 O7 1 - O1 O2 O4", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("alphaneuraminic acid", "alphaneuraminic acid", "N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O", "N5|N 5 4 3 2 O6 6 7 8 9 O9 O8 O7 1 - O1 O2 O4", sets::NOT_PIN) },
     // ---- ヌクレオシド (β-D-リボフラノシド。糖の立体は空間配置で固定) ----
     RingDef { allow_suffix: false, ..r("uridine", "uridin", "C1=CN(C(=O)NC1=O)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", URIDINE, sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("thymidine", "thymidin", "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O", "- 5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3'", sets::NOT_PIN) },

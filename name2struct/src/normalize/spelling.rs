@@ -1153,6 +1153,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("iso-propoxy", "isopropoxy", false, false, ""),
         ("iso-butoxy", "isobutoxy", false, false, ""),
         ("pivalyl", "pivaloyl", false, false, ""),
+        // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
+        ("glycolyl", "glycoloyl", false, false, ""),
+        ("lactyl", "lactoyl", false, true, ""),
         ("triflyl", "(trifluoromethyl)sulfonyl", false, false, ""),
         ("alpha-naphthyl", "naphthalen-1-yl", false, false, ""),
         ("beta-naphthyl", "naphthalen-2-yl", false, false, ""),

@@ -910,3 +910,37 @@ pub(super) fn substituted_trehalose(n: Normalized) -> Normalized {
     let new = format!("{}alpha-D-glucopyranosyl {}alpha-D-glucopyranoside", part(&side[1]), part(&side[0]));
     assemble(&n, &[Piece::Src(0..s0), Piece::Lit(&new, s0), Piece::Src(k + tail..t.len())])
 }
+
+/// neuraminic acid の書き方の揺れ: `alpha-D-neuraminic acid` → `alphaneuraminic acid` (アノマーごとの母体)、
+/// `5-N-acetyl` → `N-acetyl` (N は 5 位にしかない)、`D-neuraminic` の D- は外す
+pub(super) fn neuraminic_forms(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(p) = lo.find("neuraminic acid") else { return n };
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    // 母体の直前の `alpha-D-`, `beta-`, `D-` (と前の接頭語との間のハイフン)
+    let mut st = p;
+    let mut anomer = "";
+    for (w, a) in [("d-", ""), ("alpha-", "alpha"), ("beta-", "beta"), ("alpha-d-", "alpha"), ("beta-d-", "beta")] {
+        if lo[..p].ends_with(w) && w.len() > p - st {
+            st = p - w.len();
+            anomer = a;
+        }
+    }
+    if st < p {
+        hits.push((st, p, anomer.to_string()));
+    }
+    let mut i = 0;
+    while let Some(k) = lo[i..st].find("5-n-") {
+        let k = i + k;
+        if k == 0 || matches!(lo.as_bytes()[k - 1], b'-' | b'(' | b' ' | b',') {
+            hits.push((k, k + 4, "N-".to_string()));
+        }
+        i = k + 4;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    let t = n.text.clone();
+    replace_hits(n, &t, hits)
+}

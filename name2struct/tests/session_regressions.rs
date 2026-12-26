@@ -2536,3 +2536,12 @@ fn decalin_imidothiocarbamates_and_cyclophosphazenes() {
     same("2,2-Dichloro-1-(formylamino)vinyl N'-(3,4-dichlorophenyl)-N,N-diethylimidothiocarbamate", "CCN(CC)C(=NC1=CC(=C(C=C1)Cl)Cl)SC(=C(Cl)Cl)NC=O");
     same("Hexachlorocyclotriphosphazene", "ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1");
 }
+
+#[test]
+fn neuraminic_acids_with_anomers_and_o_acyl_groups() {
+    same("N-Acetyl-Neuraminic Acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-acetyl-beta-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-alpha-D-neuraminic acid", "CC(=O)N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O");
+    same("N-Acetyl-4-O-acetylneuraminic acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)OC(=O)C");
+    same("N-glycolylglycine", "OCC(=O)NCC(=O)O");
+}
