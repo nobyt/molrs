@@ -166,7 +166,7 @@ impl Mol {
         self.el(n) == "N"
             && self.atoms[n].q == 0
             && !self.in_ring(n)
-            && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (self.el(b) != "C" && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
+            && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (!self.is_c_or_link(b) && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
     }
 
     /// S(VI) に二重結合で付いた窒素で、置換基が炭素か OH だけのもの (`sulfonimidoyl` の N)。

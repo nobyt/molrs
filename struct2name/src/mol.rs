@@ -66,7 +66,7 @@ pub fn std_valence(el: &str) -> Option<u8> {
 
 impl Mol {
     /// `keep` の原子だけの分子。`a` に、切った結合の代わりの仮の水素 ([`LINK`]) を付ける。
-    pub fn part(&self, keep: &BTreeSet<usize>, a: usize) -> Mol {
+    pub fn part(&self, keep: &BTreeSet<usize>, a: usize, order: u8) -> Mol {
         let new: HashMap<usize, usize> = keep.iter().enumerate().map(|(i, &x)| (x, i)).collect();
         let pair = |k: &(usize, usize)| Some(key(*new.get(&k.0)?, *new.get(&k.1)?));
         let list = |v: &[usize]| v.iter().filter_map(|x| new.get(x).copied()).collect::<Vec<usize>>();
@@ -91,8 +91,8 @@ impl Mol {
         }
         let y = w.atoms.len();
         w.atoms.push(Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
-        w.adj.push(vec![(new[&a], 1)]);
-        w.adj[new[&a]].push((y, 1));
+        w.adj.push(vec![(new[&a], order)]);
+        w.adj[new[&a]].push((y, order));
         w.sys_of.push(None);
         w
     }

@@ -703,7 +703,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        if self.lx.byte(p1) == Some(b'(') {
+        // `[1(1')E,3E]-`: 中に括弧があれば角括弧 (P-93.5.1.4.2.1)
+        if matches!(self.lx.byte(p1), Some(b'(' | b'[')) {
             if let Some(close) = self.lx.match_bracket(p1, end) {
                 if self.lx.byte(close + 1) == Some(b'-') {
                     if let Some(items) = self.stereo_items(p1 + 1, close) {
@@ -744,6 +745,12 @@ impl<'a> Parser<'a> {
                     if q < ie && (bytes[q].is_ascii_uppercase() || q + 1 == ie && matches!(bytes[q], b'r' | b's')) {
                         let text = self.lx.text()[is..q].to_string();
                         cands.push((Some(Locant { text, span: is..q, lambda: None }), q));
+                    }
+                }
+                // `1(1')E`, `1(10)E`: 二重結合の両端
+                if self.lx.byte(lp) == Some(b'(') {
+                    if let Some((_, q)) = self.lx.locant(lp + 1, ie).filter(|x| self.lx.byte(x.1) == Some(b')')) {
+                        cands.push((Some(l.clone()), q + 1));
                     }
                 }
                 cands.push((Some(l), lp));
@@ -2097,7 +2104,7 @@ impl<'a> Parser<'a> {
     fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize, bool)> {
         let mut out = Vec::new();
         let ring = |k: &ParentKind| {
-            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
+            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. } | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. })
         };
         let wrap = |parent: ParentAst, s: usize, e: usize| SubstAst {
             stereo: vec![],
@@ -2125,16 +2132,16 @@ impl<'a> Parser<'a> {
             }
             return out;
         }
-        let mut q = p;
-        let mut lead = None;
+        let mut starts: Vec<(usize, Option<Vec<Locant>>)> = vec![(p, None)];
         if self.lx.byte(p) == Some(b'-') {
             if let Some((locs, q1)) = self.lx.locant_list(p + 1, end) {
                 if self.lx.byte(q1) == Some(b'-') {
-                    lead = Some(locs);
-                    q = q1 + 1;
+                    // `2,2'-bi-1-benzothiophene`: 名前に 1- を含む環
+                    starts = vec![(q1 + 1, Some(locs)), (p + 1, None)];
                 }
             }
         }
+        for (q, lead) in starts {
         for (par, pe, used) in self.parent_core(q, end, lead.as_ref()) {
             if used == lead.is_some() && ring(&par.kind) {
                 // `2,2'-bipyridinyl` (旧形式) は環集合の母体 bipyridine
@@ -2147,6 +2154,7 @@ impl<'a> Parser<'a> {
                 }
                 out.push((wrap(par, q, pe), pe, false));
             }
+        }
         }
         out
     }
