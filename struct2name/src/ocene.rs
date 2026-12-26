@@ -16,6 +16,23 @@ pub fn is_name(n: &str) -> bool {
     OCENES.iter().any(|x| x.1 == n)
 }
 
+/// 名前 `t` の母体がメタロセンか (括弧の中の置換基は見ない)。
+pub fn is_parent(t: &str) -> bool {
+    let mut depth = 0;
+    let top: String = t
+        .chars()
+        .filter(|c| {
+            depth += i32::from(matches!(c, '(' | '[' | '{')) - i32::from(matches!(c, ')' | ']' | '}'));
+            depth == 0
+        })
+        .collect();
+    OCENES.iter().any(|x| top.contains(&x.1[..x.1.len() - 1]))
+}
+
+pub fn is_metal(m: &Mol, a: usize) -> bool {
+    m.sys_of[a].is_some() && ocene(m.el(a)).is_some()
+}
+
 fn ocene(el: &str) -> Option<&'static str> {
     OCENES.iter().find(|x| x.0 == el).map(|x| x.1)
 }

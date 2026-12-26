@@ -193,6 +193,7 @@ fn assembly_components_and_compound_locants() {
 fn metallocenes_and_their_esters() {
     same("nickelocene", "[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Ni+2]");
     same("2-(osmocen-1-yl)ethan-1-ol", "OCC[C-]1C=CC=C1.[CH-]1C=CC=C1.[Os+2]");
+    same("1',1'''-dimethyl-1,1''-biferrocene", "CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1C2=CC=C[CH-]2.[Fe+2].[Fe+2]");
     same("methyl ferrocenecarboxylate", "COC(=O)[C-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]");
     same("dimethyl ferrocene-1,1'-dicarboxylate", "COC(=O)[C-]1C=CC=C1.COC(=O)[C-]1C=CC=C1.[Fe+2]");
 }

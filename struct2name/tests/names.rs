@@ -1483,5 +1483,7 @@ fn metallocenes() {
         ("COC(=O)C1=CC=C[CH-]1.[CH-]1C=CC=C1.[Fe+2]", "methyl ferrocenecarboxylate"),
         ("C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.[Fe+2]", "(ferrocene-1,1'-diyl)bis(diphenylphosphane)"),
         ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[CH-]1C=CC=C1P(C2=CC=C[CH-]2)C3=CC=CC=C3.[Fe+2].[Fe+2]", "di(ferrocen-1-yl)(phenyl)phosphane"),
+        ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1C2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1',1'''-dimethyl-1,1''-biferrocene"),
+        ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1CC2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1,1''-methylenebis(1'-methylferrocene)"),
     ]);
 }
