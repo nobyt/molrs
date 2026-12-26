@@ -1982,3 +1982,23 @@ pub(super) fn o_ester_thiocarbamate(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(e, t.len(), "carbamothioate".to_string())])
 }
+
+/// `Ethyl chloromethane sulfonate`, `1-propane sulfonate`: 母体の水素化物とスルホン酸の語の間の空白を除く
+pub(super) fn spaced_ane_sulfonate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for w in [" sulfonate", " sulphonate", " sulfonic acid"] {
+        for (k, _) in lo.match_indices(w) {
+            let end = k + w.len();
+            if !(end == lo.len() || lo[end..].starts_with([' ', ',', ';', ')'])) {
+                continue;
+            }
+            if ["ane", "ene"].iter().any(|e| lo[..k].ends_with(e)) && !lo[..k].ends_with(" ene") {
+                hits.push((k, k + 1, String::new()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}

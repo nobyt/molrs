@@ -287,6 +287,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = sym_triazolo(n);
     n = glued_s_ester_carbamate(n);
     n = o_ester_thiocarbamate(n);
+    n = spaced_ane_sulfonate(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);

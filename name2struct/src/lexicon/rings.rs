@@ -677,6 +677,11 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbamate", "carbamate", "NC(=O)[O-]", "N - - O", ALL) },
     // allophanic acid = carbamoylcarbamic acid (CAS の番号: C1 の酸, N2, C3, N4)
     RingDef { allow_suffix: false, ..r("allophanate", "allophanate", "NC(=O)NC(=O)[O-]", "4 3 - 2 1 - O", sets::NOT_PIN) },
+    // carbazic acid = hydrazinecarboxylic acid (CAS の番号: C1, N2, N3 の末端)
+    RingDef { allow_suffix: false, ..r("carbazate", "carbazate", "NNC(=O)[O-]", "3 2 1 - O", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("carbazic acid", "carbazic acid", "NNC(=O)O", "3 2 1 - O", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("dithiocarbazate", "dithiocarbazate", "NNC(=S)[S-]", "3 2 1 - S", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("dithiocarbazic acid", "dithiocarbazic acid", "NNC(=S)S", "3 2 1 - S", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("allophanic acid", "allophanic acid", "NC(=O)NC(=O)O", "4 3 - 2 1 - O", sets::NOT_PIN) },
     // `methyl hydrogen phenylcarbonimidate`, `ethyl hydrogen benzylidenecarbonohydrazonate` (PubChem):
     // 炭酸の =O を =N-R / =N-NH-R にしたもの。ヒドラゾンの N は末端が N (hydrazonoyl と同じ)

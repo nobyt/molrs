@@ -2693,3 +2693,10 @@ fn phosphorus_ring_sulfides_and_selenides() {
     same("2-methyl-1,3,2-dioxaphospholane 2-selenide", "CP1(=[Se])OCCO1");
     same("dimethyl sulfide", "CSC");
 }
+
+#[test]
+fn carbazates_and_spaced_sulfonates() {
+    same("Benzhydryl carbazate", "NNC(=O)OC(c1ccccc1)c1ccccc1");
+    same("Ethyl 3-(chloroformyl)carbazate", "CCOC(=O)NNC(=O)Cl");
+    same("Ethyl chloromethane sulfonate", "CCOS(=O)(=O)CCl");
+}
