@@ -2576,3 +2576,11 @@ fn rac_glycerol_lipids_have_no_centre_configuration() {
     same("1-O-Hexadecyl-2-O-methyl-rac-glycero-3-phosphocholine", "CCCCCCCCCCCCCCCCOCC(COP(=O)([O-])OCC[N+](C)(C)C)OC");
     same("1-O-Hexadecyl-3-O-methyl-rac-glycerol", "CCCCCCCCCCCCCCCCOCC(O)COC");
 }
+
+#[test]
+fn charged_suffixes_and_cas_ions() {
+    same("Adipate(2-)", "[O-]C(=O)CCCCC([O-])=O");
+    same("Benzoic acid, 3-(acetylamino)-2,4,6-triiodo-5-((methylamino)carbonyl)-, ion(1-)", "CC(=O)NC1=C(C(=C(C(=C1I)C(=O)[O-])I)C(=O)NC)I");
+    same("6H-Pyrido(4,3-b)carbazol-9-ol, 5,11-dimethyl-, ion(1-)", "CC1=C2C=CN=CC2=C(C3=C1NC4=C3C=C(C=C4)[O-])C");
+    same("Methane, trichloro-, ion(1-)", "[C-](Cl)(Cl)Cl");
+}

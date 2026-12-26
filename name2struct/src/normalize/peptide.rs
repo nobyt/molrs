@@ -757,7 +757,8 @@ pub(super) fn amino_acid_config(n: Normalized) -> Normalized {
             i += 1;
             continue;
         };
-        if !lead {
+        // (`sn-glycero-3-phospho-L-serine` は lexicon の母体名のまま)
+        if !lead || t[..i].to_ascii_lowercase().ends_with("glycero-3-phospho-") {
             i += 1;
             continue;
         }

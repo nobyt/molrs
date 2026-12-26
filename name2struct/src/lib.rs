@@ -206,6 +206,27 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             return Ok(r);
         }
     }
+    // ChEBI の電荷付きの名前 `adipate(2-)`, `L-ornithinium(2+)`: 後ろの電荷を外して読み、全体の電荷が
+    // 書いたものと同じときだけ受ける
+    if let Some((core, q)) = trailing_charge(name) {
+        if let Ok(mut r) = parse(core) {
+            let net: i32 = r.structure.components.iter().map(|c| c.charge() * c.count as i32).sum();
+            if net == q {
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
+    // CAS `Benzoic acid, 2-bromo-, ion(1-)`: 中性の名前を読んで、酸性の強い H から外す
+    if let Some((core, k)) = cas_ion_suffix(name) {
+        if let Ok(mut r) = parse(core) {
+            // (`Carbonodithioic acid, O-(3-methylbutyl) ester, ion(1-)`: 母体がもう陰イオンならそのまま)
+            if r.structure.components.len() == 1 && (r.structure.components[0].charge() == -(k as i32) || deprotonate(&mut r.structure.components[0], k)) {
+                r.name = name.to_string();
+                return Ok(r);
+            }
+        }
+    }
     // `trans 4-Isobutoxycyclohexanamine`: 頭の cis/trans の後の空白をハイフンに
     for w in ["cis ", "trans ", "Cis ", "Trans ", "CIS ", "TRANS "] {
         if let Some(rest) = name.strip_prefix(w) {

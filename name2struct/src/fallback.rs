@@ -999,3 +999,78 @@ pub(crate) fn parse_mixture(name: &str) -> Option<ParseResult> {
     }
     None
 }
+
+/// 名前の末尾の電荷 `(2-)`, `(1+)` (語の直後): (外した名前, 電荷)
+pub(crate) fn trailing_charge(name: &str) -> Option<(&str, i32)> {
+    let b = name.as_bytes();
+    let n = b.len();
+    if n < 6 || b[n - 1] != b')' || !matches!(b[n - 2], b'-' | b'+') || !b[n - 3].is_ascii_digit() || b[n - 4] != b'(' || !b[n - 5].is_ascii_alphabetic() {
+        return None;
+    }
+    let k = (b[n - 3] - b'0') as i32;
+    Some((&name[..n - 4], if b[n - 2] == b'-' { -k } else { k }))
+}
+
+/// CAS の `..., ion(1-)`: 外した名前と電荷 (負のときだけ)
+pub(crate) fn cas_ion_suffix(name: &str) -> Option<(&str, u32)> {
+    let (core, q) = name.rsplit_once(", ion(")?;
+    let k = q.strip_suffix("-)")?.parse::<u32>().ok()?;
+    (1..=4).contains(&k).then_some((core, k))
+}
+
+/// 酸性の強い順に `k` 個の H を外す (オキソ酸の OH, カルボン酸, フェノール・エノール・チオール,
+/// イミド・スルホンアミドの NH, アルコール)。足りなければ false
+pub(crate) fn deprotonate(c: &mut structure::Component, k: u32) -> bool {
+    use structure::BondOrder;
+    let n = c.atoms.len();
+    let mut nb: Vec<Vec<(usize, BondOrder)>> = vec![Vec::new(); n];
+    for b in &c.bonds {
+        nb[b.a].push((b.b, b.order));
+        nb[b.b].push((b.a, b.order));
+    }
+    let doubly_o = |x: usize| nb[x].iter().any(|&(y, o)| o == BondOrder::Double && matches!(c.atoms[y].element.as_str(), "O" | "S"));
+    let unsat = |x: usize| nb[x].iter().any(|&(_, o)| o != BondOrder::Single);
+    let rank = |i: usize| -> Option<u32> {
+        let a = &c.atoms[i];
+        if a.hydrogens == 0 || a.charge != 0 {
+            return None;
+        }
+        match a.element.as_str() {
+            "O" => {
+                let &(x, _) = nb[i].first()?;
+                let xe = c.atoms[x].element.as_str();
+                Some(if matches!(xe, "S" | "P" | "As" | "Se") && doubly_o(x) {
+                    0
+                } else if xe == "C" && doubly_o(x) {
+                    1
+                } else if xe == "C" && unsat(x) {
+                    2
+                } else {
+                    5
+                })
+            }
+            "S" if nb[i].len() == 1 && c.atoms[nb[i][0].0].element == "C" => Some(3),
+            // 炭素酸 (`Methane, trichloro-, ion(1-)`, カルボニルの α): ほかに酸性の H がないときだけ
+            "C" => {
+                let halo = nb[i].iter().filter(|&&(x, _)| matches!(c.atoms[x].element.as_str(), "F" | "Cl" | "Br" | "I")).count();
+                let alpha = nb[i].iter().any(|&(x, o)| o == BondOrder::Single && c.atoms[x].element == "C" && (doubly_o(x) || nb[x].iter().any(|&(_, o2)| o2 == BondOrder::Triple)));
+                (halo >= 2 || alpha).then_some(6)
+            }
+            "N" => {
+                let acyl = nb[i].iter().filter(|&&(x, _)| doubly_o(x)).count();
+                (acyl >= 2 || nb[i].iter().any(|&(x, _)| c.atoms[x].element == "S" && doubly_o(x)) || acyl == 1 && nb[i].iter().any(|&(x, _)| c.atoms[x].element == "N")).then_some(4)
+            }
+            _ => None,
+        }
+    };
+    let mut sites: Vec<(u32, usize)> = (0..n).filter_map(|i| rank(i).map(|r| (r, i))).collect();
+    sites.sort();
+    if sites.len() < k as usize {
+        return false;
+    }
+    for &(_, i) in sites.iter().take(k as usize) {
+        c.atoms[i].hydrogens -= 1;
+        c.atoms[i].charge -= 1;
+    }
+    true
+}
