@@ -2211,3 +2211,29 @@ fn cas_listed_ring_prefixes_and_phenol_dialkylcarbamates() {
     same("Phenol, o-tert-butyl-, diethylcarbamate", "CCN(CC)C(=O)Oc1ccccc1C(C)(C)C");
     same("Phenol, 2-methyl-, diacetate", "Cc1ccccc1O.CC(=O)O.CC(=O)O");
 }
+
+#[test]
+fn chemdiv_hw_olines_and_unlocanted_pyrrolyl() {
+    same("2-(3-phenyl-4-pyrrolyl-5-thioxo(1,2,4-triazolinyl))acetamide", "NC(=O)CN1N=C(c2ccccc2)N(n2cccc2)C1=S");
+    same("5-Acetyl-3-(4-chlorophenyl)-2-imino-1,3,4-thiadiazoline", "CC(=O)C1=NN(c2ccc(Cl)cc2)C(=N)S1");
+    same("5-(4-Methylphenyl)-2-[4-(trifluoromethyl)phenyl]-1,3,4-thiadiazoline", "Cc1ccc(C2=NNC(c3ccc(C(F)(F)F)cc3)S2)cc1");
+    same("4-pyrrolylbenzoic acid", "OC(=O)c1ccc(-n2cccc2)cc1");
+    same("2-(2,5-dimethylpyrrolyl)pyridine", "Cc1ccc(C)n1-c1ccccn1");
+    same("3-(3-Fluorobenzyl)-pyrrolylmethyl alcohol", "OCc1[nH]ccc1Cc1cccc(F)c1");
+}
+
+#[test]
+fn chemdiv_olines_locanted_yl_fused_and_inner_locants() {
+    same("6-Cyclohexyl-3-(3-pyridyl)-1,2,4-triazolo[3,4-b]1,3,4-thiadiazoline", "C1CCC(CC1)c1nn2c(-c3cccnc3)nnc2s1");
+    same("1,2,3-Trimethoxy-5-(5-phenyl(1,3,4-thiadiazolin-2-yl))benzene", "COc1cc(C2NN=C(c3ccccc3)S2)cc(OC)c1OC");
+    same("2-(3-phenyl-4-prop-2-enyl-5-thioxo(1,2,4-triazolinyl))acetamide", "C=CCN1C(=S)N(CC(N)=O)N=C1c1ccccc1");
+    same("1-Benzyloxycarbonyl-4-(5-ethoxy-5-methyl-1,3,4-oxadiazolin-2-yl)piperidine", "CCOC1(C)NN=C(C2CCN(C(=O)OCc3ccccc3)CC2)O1");
+}
+
+#[test]
+fn vendor_fused_ring_brackets_and_triazolinedione() {
+    same("2-(3-methyl([1,2,4]triazolo[4,3-a]pyridin-6-yl))benzene", "Cc1nnc2ccc(-c3ccccc3)cn12");
+    same("2-(6-methyl(imidazo[2,1-b][1,3]thiazol-3-yl))benzene", "Cc1cn2c(-c3ccccc3)csc2n1");
+    same("2-(3-methyl(1,2,4-triazolo[3,4-b]1,3,4-thiadiazolin-6-yl))benzene", "Cc1nnc2sc(-c3ccccc3)nn12");
+    same("4-Methyl-1,2,4-triazoline-3,5-dione", "CN1C(=O)N=NC1=O");
+}

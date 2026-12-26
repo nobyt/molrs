@@ -593,7 +593,259 @@ fn hetero_oline(n: Normalized) -> Normalized {
     n
 }
 
+/// 環のロカントの付いた -oline (二重結合 1 つの 5 員環) の位置の組み立て。ring は 1..5 の元素、exo は環外の二重結合の位置、
+/// subst は置換された位置、attach は付く位置。戻り値は `4,5-dihydro-1H-` (指示水素が要るときだけ H)。
+fn oline_hydro(ring: &[u8; 5], exo: &[usize], subst: &[usize], attach: Option<usize>, ind_pref: Option<usize>) -> Option<String> {
+    let ok = |p: usize| -> bool {
+        let el = ring[p - 1];
+        if exo.contains(&p) {
+            return false;
+        }
+        let k = subst.iter().filter(|&&q| q == p).count() + usize::from(attach == Some(p));
+        match el {
+            b'N' => k == 0,
+            b'C' => k <= 1,
+            _ => false,
+        }
+    };
+    // 二重結合の置き方のうち hydro (と指示水素) の位置がいちばん小さいもの (`2,3-dihydro-1,3,4-thiadiazole`)
+    let sat: Vec<usize> = (1..=5)
+        .map(|i| (i, i % 5 + 1))
+        .filter(|&(a, b)| ok(a) && ok(b))
+        // (N=N より C=N: `5-ethoxy-5-methyl-1,3,4-oxadiazolin-2-yl` = 4,5-dihydro)
+        .min_by_key(|&(a, b)| (ring[a - 1] == b'N' && ring[b - 1] == b'N', (1..=5).filter(|&p| p != a && p != b && matches!(ring[p - 1], b'N' | b'C')).collect::<Vec<_>>()))
+        .map(|(a, b)| (1..=5).filter(|&p| p != a && p != b).collect::<Vec<usize>>())?;
+    // O, S を含む環は指示水素なし。窒素と炭素だけの環は 1 つが指示水素
+    let chalc: Vec<usize> = sat.iter().copied().filter(|&p| !matches!(ring[p - 1], b'N' | b'C')).collect();
+    let (ind, hyd): (Option<usize>, Vec<usize>) = if let [c] = chalc[..] {
+        (None, sat.iter().copied().filter(|&p| p != c).collect())
+    } else if chalc.is_empty() {
+        let i = ind_pref.filter(|p| sat.contains(p)).or_else(|| attach.filter(|p| sat.contains(p))).unwrap_or(sat[0]);
+        (Some(i), sat.iter().copied().filter(|&p| p != i).collect())
+    } else {
+        return None;
+    };
+    let mut out = format!("{},{}-dihydro-", hyd[0], hyd[1]);
+    if let Some(i) = ind {
+        out.push_str(&format!("{i}H-"));
+    }
+    Some(out)
+}
+
+/// 位置番号付きの接頭語の並び `3-phenyl-4-pyrrolyl-5-thioxo` (深さ 0) から (位置, 語) を取り出す
+fn top_prefix_entries(x: &str) -> Vec<(Vec<usize>, String)> {
+    let b = x.as_bytes();
+    let mut marks: Vec<(usize, usize)> = Vec::new(); // (locs start, word start)
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            c if depth == 0 && c.is_ascii_digit() && (i == 0 || b[i - 1] == b'-') => {
+                let mut j = i;
+                while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+                    j += 1;
+                }
+                // (`prop-2-enyl`, `but-3-ynyl` の 2- は語の中の位置)
+                let inner = ["en", "yn", "yl", "ol", "one"].iter().any(|w| x[j + 1.min(x.len() - j)..].starts_with(w));
+                if j < b.len() && b[j] == b'-' && !inner {
+                    marks.push((i, j + 1));
+                    i = j;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    let mut out = Vec::new();
+    for (k, &(ls, ws)) in marks.iter().enumerate() {
+        let we = marks.get(k + 1).map_or(x.len(), |m| m.0);
+        let locs = x[ls..ws - 1].split(',').filter_map(|l| l.parse().ok()).collect();
+        out.push((locs, x[ws..we].trim_end_matches('-').to_ascii_lowercase()));
+    }
+    out
+}
+
+/// ChemDiv 風の `-oline`: `2-(3-phenyl-4-pyrrolyl-5-thioxo(1,2,4-triazolinyl))acetamide`
+/// (= 5-thioxo-4,5-dihydro-1H-1,2,4-triazol-1-yl)、`5-acetyl-3-aryl-2-imino-1,3,4-thiadiazoline`、
+/// `3-...-5-(2-furyl)-1,3,4-oxadiazoline-2-thione`: 置換基の位置から二重結合 1 つの位置を決めて hydro の名前にする。
+fn hw_oline_ring(n: Normalized) -> Normalized {
+    const RINGS: &[(&str, &str, [u8; 5])] = &[
+        ("1,2,4-triazolin", "1,2,4-triazol", *b"NNCNC"),
+        ("1,2,3-triazolin", "1,2,3-triazol", *b"NNNCC"),
+        ("1,3,4-thiadiazolin", "1,3,4-thiadiazol", *b"SCNNC"),
+        ("1,3,4-oxadiazolin", "1,3,4-oxadiazol", *b"OCNNC"),
+        ("1,2,4-oxadiazolin", "1,2,4-oxadiazol", *b"ONCNC"),
+        ("1,2,4-thiadiazolin", "1,2,4-thiadiazol", *b"SNCNC"),
+        ("1,2,3-thiadiazolin", "1,2,3-thiadiazol", *b"SNNCC"),
+    ];
+    const EXO: &[&str] = &["oxo", "thioxo", "imino", "ylidene", "sulfanylidene", "selenoxo", "azamethylene", "methylene"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    // 縮合の前の成分 `1,2,4-triazolino[4,3-b]...`, `1,3,4-thiadiazolino[3,2-a]...` = triazolo, thiadiazolo
+    for stem in ["triazolino[", "thiadiazolino[", "oxadiazolino["] {
+        if let Some(i) = lo.find(stem) {
+            let k = i + stem.len() - "ino[".len();
+            let pieces = [Piece::Src(0..k), Piece::Lit("o[", k), Piece::Src(i + stem.len()..t.len())];
+            return hw_oline_ring(assemble(&n, &pieces));
+        }
+    }
+    // 縮合名の後ろの成分 `triazolo[3,4-b]1,3,4-thiadiazoline`, `imidazo[2,1-b]1,3,4-thiadiazolin-2-yl` = [1,3,4]thiadiazole
+    for &(stem, base, _) in RINGS {
+        for (i, _) in lo.match_indices(stem) {
+            if i == 0 || b[i - 1] != b']' {
+                continue;
+            }
+            let e = i + stem.len();
+            let (locs, name) = base.split_at(base.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(0));
+            let lit = format!("[{}]{name}", locs.trim_end_matches('-'));
+            let pieces = [Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(e..t.len())];
+            return hw_oline_ring(assemble(&n, &pieces));
+        }
+    }
+    for &(stem, base, ring) in RINGS {
+        for (i, _) in lo.match_indices(stem) {
+            if i > 0 && !matches!(b[i - 1], b'-' | b'(' | b' ' | b'[') {
+                continue;
+            }
+            let e = i + stem.len();
+            let rest = &lo[e..];
+            // 囲む括弧の始まり (なければ語の始まり) から接頭語の並び
+            let mut depth = 0i32;
+            let mut rs = 0;
+            for k in (0..i).rev() {
+                match b[k] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => {
+                        rs = k + 1;
+                        break;
+                    }
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    b' ' if depth == 0 => {
+                        rs = k + 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            // 形: (A) `LEAD(stem-yl)` の yl (位置なし), (B) 語末の `stem-e` と `stem-e-2-thione`
+            let paren = i > 0 && b[i - 1] == b'(';
+            let dash = i > 0 && b[i - 1] == b'-';
+            // `(5-phenyl(1,3,4-thiadiazolin-2-yl))`: 位置の付いた yl
+            let loc_yl = rest.strip_prefix('-').and_then(|r| {
+                let d = r.bytes().take_while(|c| c.is_ascii_digit()).count();
+                let w = r[d..].strip_prefix('-')?;
+                (d == 1 && w.starts_with("yl") && !w.starts_with("ylidene") && (paren && w.starts_with("yl)") || dash)).then(|| r[..1].parse::<usize>().ok()).flatten()
+            });
+            let (lead_end, is_yl, sfx): (usize, bool, Option<(usize, usize, String)>) = if (rest.starts_with("yl)") && paren || rest.starts_with("yl") && dash) && !rest.starts_with("ylidene") || loc_yl.is_some() {
+                (i - 1, true, None)
+            } else if let Some(r) = rest.strip_prefix('e') {
+                if r.is_empty() || r.starts_with([' ', ')', ']', ',', ';']) {
+                    (i, false, None)
+                } else if let Some(r2) = r.strip_prefix('-') {
+                    let d = r2.bytes().take_while(|c| c.is_ascii_digit()).count();
+                    // `-3,5-dione`, `-3,5-dithione`: 2 つ目の位置も環外の二重結合
+                    if r2.as_bytes().get(d) == Some(&b',') && r2.as_bytes().get(d + 1).is_some_and(|c| c.is_ascii_digit()) {
+                        let w = &r2[d + 2..];
+                        let Some(w) = w.strip_prefix('-') else { continue };
+                        let Some(sw) = ["dithione", "dione"].iter().find(|x| w.starts_with(*x)) else { continue };
+                        let (Ok(p), Ok(q)) = (r2[..d].parse::<usize>(), r2[d + 1..d + 2].parse::<usize>()) else { continue };
+                        if d != 1 {
+                            continue;
+                        }
+                        let lead = if rs < i { &t[rs..i] } else { "" };
+                        let mut exo = vec![p, q];
+                        let mut subst = Vec::new();
+                        for (locs, w2) in top_prefix_entries(lead) {
+                            if EXO.iter().any(|x| w2.ends_with(x)) {
+                                exo.extend(locs);
+                            } else {
+                                subst.extend(locs);
+                            }
+                        }
+                        let Some(h) = oline_hydro(&ring, &exo, &subst, None, Some(p)) else { continue };
+                        let lit = format!("{h}{base}-{p},{q}-{sw}");
+                        let end = e + 1 + 1 + 3 + 1 + sw.len();
+                        let pieces = [Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(end..t.len())];
+                        return hw_oline_ring(assemble(&n, &pieces));
+                    }
+                    let w = &r2[d..];
+                    let Some(w) = w.strip_prefix('-') else { continue };
+                    let sw = ["thione", "one", "imine", "ylidene", "selone", "ylamine", "amine", "yl"].iter().find(|x| w.starts_with(*x));
+                    let (Some(sw), Ok(p)) = (sw, r2[..d].parse::<usize>()) else { continue };
+                    // (`-3-ylamine` = 3-yl + amine は扱わない)
+                    if *sw == "ylamine" || *sw == "amine" || *sw == "yl" {
+                        continue;
+                    }
+                    (i, false, Some((p, e + 1 + 1 + d + 1, sw.to_string())))
+                } else {
+                    continue;
+                }
+            } else {
+                continue;
+            };
+            let lead = if rs < lead_end { &t[rs..lead_end] } else { "" };
+            let ents = top_prefix_entries(lead);
+            let mut exo = Vec::new();
+            let mut subst = Vec::new();
+            for (locs, w) in &ents {
+                if EXO.iter().any(|x| w.ends_with(x)) && !w.ends_with("methylidene") || w.ends_with("methylidene") {
+                    exo.extend(locs.iter().copied());
+                } else {
+                    subst.extend(locs.iter().copied());
+                }
+            }
+            if exo.iter().chain(&subst).any(|&p| p == 0 || p > 5) {
+                continue;
+            }
+            let mut ind_pref = None;
+            let tail_lit: String;
+            let end: usize;
+            let attach = if is_yl {
+                let a = loc_yl.or_else(|| (1..=5).find(|p| !exo.contains(p) && !subst.contains(p) && ring[p - 1] != b'S' && ring[p - 1] != b'O'));
+                let Some(a) = a.filter(|a| (1..=5).contains(a)) else { continue };
+                tail_lit = format!("-{a}-yl");
+                end = if loc_yl.is_some() { e + 5 } else { e + 2 };
+                Some(a)
+            } else if let Some((p, se, sw)) = &sfx {
+                if !(1..=5).contains(p) {
+                    continue;
+                }
+                if *sw != "yl" {
+                    exo.push(*p);
+                    ind_pref = Some(*p);
+                }
+                tail_lit = format!("-{p}-{sw}");
+                end = se + sw.len();
+                None
+            } else {
+                tail_lit = "e".to_string();
+                end = e + 1;
+                None
+            };
+            let Some(h) = oline_hydro(&ring, &exo, &subst, attach, ind_pref) else { continue };
+            let lit = format!("{}{h}{base}{tail_lit}", if is_yl && !lead.is_empty() { "-" } else { "" });
+            let pieces: Vec<Piece> = if is_yl && lead.is_empty() {
+                // `2-(1,2,4-triazolinyl)acetamide`: 括弧はそのまま
+                vec![Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(end..t.len())]
+            } else if is_yl && dash {
+                vec![Piece::Src(0..i - 1), Piece::Lit(&lit, i - 1), Piece::Src(end..t.len())]
+            } else if is_yl {
+                // `5-thioxo(1,2,4-triazolinyl))` → `5-thioxo-4,5-dihydro-1H-1,2,4-triazol-1-yl)`
+                vec![Piece::Src(0..i - 1), Piece::Lit(&lit, i - 1), Piece::Src(end + 1..t.len())]
+            } else {
+                vec![Piece::Src(0..i), Piece::Lit(&lit, i), Piece::Src(end..t.len())]
+            };
+            return hw_oline_ring(assemble(&n, &pieces));
+        }
+    }
+    n
+}
+
 fn oline_rings(n: Normalized) -> Normalized {
+    let n = hw_oline_ring(n);
     let n = hetero_oline(n);
     const TABLE: &[OlineRow] = &[
         ("pyrrolin", "pyrrol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "2,3-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
@@ -1502,18 +1754,33 @@ fn vendor_ring_brackets(n: Normalized) -> Normalized {
             continue;
         }
         let Some(j) = (i + 1..b.len()).find(|&k| matches!(b[k], b'(' | b')' | b'[' | b']' | b'{' | b'}' | b' ')) else { continue };
+        // `3-methyl([1,2,4]triazolo[3,4-b][1,3,4]thiadiazol-6-yl)`, `6-methyl(imidazo[2,1-b][1,3]thiazol-3-yl)`: 縮合名の角括弧は中に入れる
+        let fused_close = if b[j] == b'[' || b[j] == b']' { matching_close(&t[i..]).map(|q| i + q).filter(|&q| b[q] == b')' && !t[i + 1..q].contains([' ', '('])) } else { None };
+        let j = fused_close.unwrap_or(j);
         if b[j] != b')' || b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
             continue;
         }
         let content = t[i + 1..j].to_ascii_lowercase();
-        if !content.starts_with(|c: char| c.is_ascii_digit()) {
-            continue;
-        }
-        let Some(dash) = content.find('-') else { continue };
-        let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
         let ylish = ["yl", "ylthio", "yloxy", "ylsulfanyl", "ylsulfonyl", "ylcarbonyl", "ylmethyl", "ylamino"].iter().any(|e| content.ends_with(e));
-        if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
-            continue;
+        if fused_close.is_some() {
+            // (縮合名: `...o[` を含み、位置番号付きの yl で終わる)
+            if !ylish || !content.contains("o[") || !content.trim_end_matches(|c: char| c.is_ascii_alphabetic()).ends_with('-') {
+                continue;
+            }
+        } else if content.starts_with(|c: char| c.is_ascii_digit()) {
+            let Some(dash) = content.find('-') else { continue };
+            let name = content[dash + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '-');
+            if !ylish || !RINGS.iter().any(|r| name.starts_with(r)) {
+                continue;
+            }
+        } else {
+            // `3-methyl(benzothiazol-2-yl)`: 位置番号のない環の名前で始まり、`-L-yl` で終わる
+            let Some(name_end) = content.find('-') else { continue };
+            let tail = &content[name_end + 1..];
+            let loc_yl = tail.bytes().take_while(|c| c.is_ascii_digit()).count() > 0 && tail.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with("-yl");
+            if !ylish || !loc_yl || !RINGS.iter().any(|r| content.starts_with(r)) {
+                continue;
+            }
         }
         // 前の接頭語の並びの頭 (同じ括弧の深さで直前の開き括弧・空白・語頭) がロカントで始まること
         let mut depth = 0i32;
