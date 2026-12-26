@@ -2251,3 +2251,10 @@ fn added_hydrogen_missing_hyphen_and_piperazine_fusion_base() {
     same("5-ethyl-2,4(3H,5H)pyrimidinedione", "CCC1C=NC(=O)NC1=O");
     same("Octahydropyrrolo[1,2-a]piperazin-6-one", "O=C1CCC2CNCCN12");
 }
+
+#[test]
+fn cas_inverted_without_trailing_hyphen() {
+    same("Benzene, 1,3-dimethoxy-5-butyl", "CCCCc1cc(OC)cc(OC)c1");
+    same("Eicosane, 7-ethyl", "CCCCCCCCCCCCCC(CC)CCCCCC");
+    same("Pyrazine, 2-decyl-3-methylthio", "CCCCCCCCCCc1nccnc1SC");
+}

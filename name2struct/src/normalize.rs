@@ -185,6 +185,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = mojibake_prime(n);
     n = cas_hyphen_comma_space(n);
+    n = cas_missing_trailing_hyphen(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
     n = cas_listed_ring_prefixes(n);
@@ -1566,6 +1567,34 @@ fn cas_listed_ring_prefixes(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, hits)
+}
+
+/// CAS の倒置名の置換基の後ろのハイフンの抜け `Benzene, 1,3-dimethoxy-5-butyl`, `Eicosane, 7-ethyl` → `...-5-butyl-`
+/// (位置付きの修飾 `Erythrose, 4-phosphate`, `Pyridine, 1-oxide` は除く)
+fn cas_missing_trailing_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(", ") else { return n };
+    let (head, rest) = (&t[..k], &t[k + 2..]);
+    if !head.starts_with(|c: char| c.is_ascii_uppercase()) || head.contains([' ', '(', '[', ',']) || rest.contains(", ") || rest.contains(' ') {
+        return n;
+    }
+    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.ends_with(|c: char| c.is_ascii_lowercase()) {
+        return n;
+    }
+    let lo = rest.to_ascii_lowercase();
+    // 最後の語 (最後のハイフンの後) が置換基の語尾
+    let last = lo.rsplit(['-', ')']).next().unwrap_or("");
+    let subst_end = ["yl", "o", "oxy", "thio", "ylidene", "ylthio", "yloxy", "amino", "ene"].iter().any(|e| last.ends_with(e));
+    let modifier = ["ate", "ide", "ite", "ester", "ether", "salt", "one", "ol", "amine"].iter().any(|e| last.ends_with(e));
+    if !subst_end || modifier || head.eq_ignore_ascii_case("sodium") || head.eq_ignore_ascii_case("potassium") {
+        return n;
+    }
+    // (括弧の釣り合わない `1-ethynylthio)-2-methyl` は扱わない)
+    if lo.matches('(').count() != lo.matches(')').count() {
+        return n;
+    }
+    let pieces = [Piece::Src(0..t.len()), Piece::Lit("-", t.len() - 1)];
+    assemble(&n, &pieces)
 }
 
 /// LIPID MAPS のカルジオリピン `1'-[1,2-di...-sn-glycero-3-phospho],3'-[1-...,2-...-sn-glycero-3-phospho]-sn-glycerol`
