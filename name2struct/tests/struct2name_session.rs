@@ -175,4 +175,6 @@ fn salts_polyazanes_and_ylylidene_linkers() {
     same("2,2'-{propane-1,3-diylbis[azanylylidene(phenylmethanylylidene)]}diphenol", "Oc1ccccc1C(c1ccccc1)=NCCCN=C(c1ccccc1)c1ccccc1O");
     same("3,3'-[ethane-1,2-diylbis(azanylylidene)]dipropanoic acid", "OC(=O)CC=NCCN=CCC(=O)O");
     same("2,2'-[hydrazinediylidenebis(methanylylidene)]dipyridine", "c1ccnc(c1)C=NN=Cc1ccccn1");
+    same("4,4'-[1,4-phenylenebis(methanylylidenehydrazin-1-yl-2-ylidene)]dibenzoic acid", "OC(=O)c1ccc(cc1)NN=Cc1ccc(cc1)C=NNc1ccc(cc1)C(=O)O");
+    same("2,2'-{sulfonylbis[4,1-phenylene(2-methylhydrazin-2-yl-1-ylidene)methanylylidene]}diphenol", "Oc1ccccc1C=NN(C)c1ccc(cc1)S(=O)(=O)c1ccc(cc1)N(C)N=Cc1ccccc1O");
 }

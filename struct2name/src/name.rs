@@ -312,6 +312,13 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let all = self.acid_centres(c);
         let (mut core, mut alkyl) = (BTreeSet::from_iter(all.iter().copied()), BTreeSet::new());
+        if m.plain_n(c) && !m.in_ring(c) && !self.opt.full {
+            // ヒドラジンは両方の N が母体
+            let mut st = vec![c];
+            while let Some(a) = st.pop() {
+                st.extend(m.adj[a].iter().map(|x| x.0).filter(|&b| m.plain_n(b) && !m.in_ring(b) && core.insert(b)));
+            }
+        }
         // (`bis(dihydrogen borate)` のように =O のない酸も)
         let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O");
         for (c, b) in all.iter().flat_map(|&c| m.adj[c].iter().map(move |x| (c, x.0))).filter(|x| !m.is_c(x.1) && !m.in_ring(x.1)) {
@@ -323,6 +330,10 @@ impl<'a> Namer<'a> {
             }
             if o.is_empty() || oxo && m.el(b) == "N" {
                 core.insert(b);
+                // `2,2'-(…diylidene)bis(hydrazine-1-carboxamide)`
+                if m.is_c(c) && m.plain_n(b) && !self.opt.full {
+                    core.extend(o.iter().map(|x| x.0).filter(|&x| m.plain_n(x) && !m.in_ring(x)));
+                }
             } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {
                 core.insert(b);
                 alkyl.extend(m.branch(r, b));

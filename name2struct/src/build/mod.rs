@@ -1801,10 +1801,8 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
         let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
         let enter = way;
         if let [(a, 1), (b, 2)] = lk.attach[..] {
-            if a == b {
-                pts = vec![a, a];
-                way = 3 - enter;
-            }
+            pts = if enter == 1 { vec![a, b] } else { vec![b, a] };
+            way = 3 - enter;
         }
         if enter == 2 && way == 2 {
             return Err(BuildError::Semantic("a double bond into a singly bonded piece".into()));
@@ -1845,7 +1843,9 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
 
 /// `ethane-1,2-diylbis(azanylylidene)`: 外への結合が二重結合の連結基。
 fn ends_in_ylylidene(s: &SubstAst) -> bool {
-    matches!(&s.parent.kind, ParentKind::Multiplied { unit, .. } if matches!(&unit.parent.kind, ParentKind::Group(g) if g.attach.len() == 2 && g.attach[0] == (0, 1) && g.attach[1] == (0, 2)))
+    let mixed = |x: &SubstAst| matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.attach, [(_, 1), (_, 2)]));
+    let ParentKind::Multiplied { unit, .. } = &s.parent.kind else { return false };
+    mixed(unit) || matches!(&unit.parent.kind, ParentKind::LinkerChain(v) if v.last().is_some_and(mixed))
 }
 
 fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
@@ -1896,7 +1896,7 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         u.attach = vec![(a, 1), (a, 1)];
     }
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
-    let mixed = matches!(u.attach.as_slice(), [(a, 1), (b, 2)] if a == b);
+    let mixed = matches!(u.attach.as_slice(), [(_, 1), (_, 2)]);
     let first_attach = if mixed && unit_locants.is_empty() {
         // `hydrazinediylidenebis(methanylylidene)`: 中心の結合と同じ次数の結合点を中心に使う
         let i = usize::from(orders.first() == Some(&2));

@@ -1443,6 +1443,13 @@ fn linkers_with_double_bonds_to_nitrogen() {
         ("Oc1ccccc1C(c1ccccc1)=NCCCN=C(c1ccccc1)c1ccccc1O", "2,2'-{propane-1,3-diylbis[azanylylidene(phenylmethanylylidene)]}diphenol"),
         ("OC(=O)c1ccc(cc1)C=NN=Cc1ccc(cc1)C(=O)O", "4,4'-[hydrazinediylidenebis(methanylylidene)]dibenzoic acid"),
         ("c1cccnc1C(C)=NN=C(C)c1ccccn1", "2,2'-[hydrazinediylidenedi(ethan-1-yl-1-ylidene)]dipyridine"),
+        ("Oc1ccc(cc1)N=Nc1ccc(cc1)Oc1ccc(cc1)N=Nc1ccc(O)cc1", "4,4'-[oxybis(4,1-phenylenediazenediyl)]diphenol"),
+        ("Oc1ccccc1C=NNc1ccc(cc1)S(=O)(=O)c1ccc(cc1)NN=Cc1ccccc1O", "2,2'-[sulfonylbis(4,1-phenylenehydrazin-2-yl-1-ylidenemethanylylidene)]diphenol"),
+        ("OC(=O)CNN=CC=NNCC(=O)O", "2,2'-[ethanediylidenedi(hydrazin-1-yl-2-ylidene)]diacetic acid"),
+        ("Oc1ccccc1N=C(C)C(C)=Nc1ccccc1O", "2,2'-[butane-2,3-diylidenebis(azanylylidene)]diphenol"),
+        ("c1ccccc1NN=CC=NNc1ccccc1", "1,1'-ethanediylidenebis(2-phenylhydrazine)"),
+        ("NC(=S)NN=C(C)C(C)=NNC(N)=S", "2,2'-(butane-2,3-diylidene)di(hydrazine-1-carbothioamide)"),
+        ("NC(=O)NNCCNNC(N)=O", "2,2'-(ethane-1,2-diyl)di(hydrazine-1-carboxamide)"),
         ("OC(=O)CC=NCCN=CCC(=O)O", "3,3'-[ethane-1,2-diylbis(azanylylidene)]dipropanoic acid"),
         ("OC(=O)C1CCC(CC1)=NN=C1CCC(C(=O)O)CC1", "4,4'-hydrazinediylidenedi(cyclohexane-1-carboxylic acid)"),
     ]);

@@ -63,6 +63,8 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["methanylylidene"], "C", &[(0, 1), (0, 2)]),
     gn(&["ethan-1-yl-1-ylidene"], "CC", &[(0, 1), (0, 2)]),
     gn(&["propan-1-yl-1-ylidene"], "CCC", &[(0, 1), (0, 2)]),
+    GroupDef { labels: Some("1 2"), ..gn(&["hydrazin-1-yl-2-ylidene"], "NN", &[(0, 1), (1, 2)]) },
+    GroupDef { labels: Some("2 1"), ..gn(&["hydrazin-2-yl-1-ylidene"], "NN", &[(0, 1), (1, 2)]) },
     gn(&["azanylylidenemethanylylidene", "nitrilomethanylylidene", "nitrilomethylidyne", "azanylylidenemethylidyne"], "N=C", &[(0, 1), (1, 1)]),
     gn(&["azanylylideneethan-1-yl-1-ylidene", "nitriloethan-1-yl-1-ylidene", "nitriloethylidyne"], "N=CC", &[(0, 1), (1, 1)]),
     gn(&["azanylylidenepropan-1-yl-1-ylidene", "nitrilopropylidyne"], "N=CCC", &[(0, 1), (1, 1)]),
