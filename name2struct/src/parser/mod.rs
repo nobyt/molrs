@@ -164,6 +164,7 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("sulfoxide", ClassWord::Sulfoxide),
     ("sulfone", ClassWord::Sulfone),
     ("anhydride", ClassWord::Anhydride),
+    ("peroxyanhydride", ClassWord::PeroxyAnhydride),
     ("oxime", ClassWord::Oxime),
     ("hydrazone", ClassWord::Hydrazone),
     ("semicarbazone", ClassWord::Semicarbazone),

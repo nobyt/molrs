@@ -191,6 +191,30 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `OO-tert-butyl O-ethyl carbonoperoxoate`, `O,O-tert-butyl O-ethyl …`, `O,OO-dimethyl …`: 過酸の側の OO を O' と書く。
+fn oo_ester(n: Normalized) -> Normalized {
+    let t = &n.text;
+    if !t.to_ascii_lowercase().ends_with(" carbonoperoxoate") {
+        return n;
+    }
+    let mut hits = vec![];
+    for (k, _) in t.match_indices("OO-").chain(t.match_indices("O,O-")) {
+        let start = k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b',');
+        let e = k + t[k..].find('-').unwrap_or(0);
+        let di = t[e + 1..].starts_with("di") || t[e + 1..].starts_with("bis(");
+        if start && !(t[k..].starts_with("O,") && di) {
+            hits.push((k, e, "O'".to_string()));
+        }
+    }
+    // `OO,O-dimethyl`
+    hits.extend(t.match_indices("OO,O-").filter(|x| x.0 == 0).map(|x| (x.0, x.0 + 2, "O'".to_string())));
+    if hits.len() != 1 {
+        return n;
+    }
+    let text = n.text.clone();
+    replace_hits(n, &text, hits)
+}
+
 /// `ethylene bis(4-nitrobenzoate)`, `propylene diacetate`: グリコールのジエステル → `ethane-1,2-diyl …`。
 /// (`ethylene bis(dithiocarbamate)` は N でつながり、`diphosphate` は二リン酸でもあるので触らない)
 fn alkylene_ester(n: Normalized) -> Normalized {
@@ -208,6 +232,7 @@ fn alkylene_ester(n: Normalized) -> Normalized {
 /// エステルのアルコールの語 `1,2-phenylene diacetate`, `1,4-phenylene bis(benzoate)` → `benzene-1,4-diyl ...`
 pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     let n = alkylene_ester(n);
+    let n = oo_ester(n);
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let Some(k) = lo.find("-phenylene ") else { return n };

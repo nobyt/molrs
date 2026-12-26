@@ -314,7 +314,8 @@ impl<'a> Namer<'a> {
         let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O");
         for (c, b) in all.iter().flat_map(|&c| m.adj[c].iter().map(move |x| (c, x.0))).filter(|x| !m.is_c(x.1) && !m.in_ring(x.1)) {
             let o = m.others(b, c);
-            if o.iter().any(|x| all.contains(&x.0)) {
+            // (-O-O- でつながった `2-peroxydisulfuric acid` も)
+            if o.iter().any(|x| all.contains(&x.0) || all.len() > 1 && m.el(x.0) == "O" && m.others(x.0, b).iter().any(|y| all.contains(&y.0))) {
                 core.insert(b);
                 continue;
             }
@@ -853,7 +854,7 @@ impl<'a> Namer<'a> {
             text.push(' ');
             text.push_str(&if n > 1 { format!("{}{}", di(n), suf.tail) } else { suf.tail.to_string() });
         }
-        if suf.rank == rank::ANHYDRIDE {
+        if matches!(suf.rank, rank::ANHYDRIDE | rank::PEROXYANHYDRIDE) {
             return Ok((b.score, self.anhydride(used, &text)?));
         }
         if used.iter().any(|g| !g.esters.is_empty()) {
@@ -879,16 +880,19 @@ impl<'a> Namer<'a> {
         if used.len() != 1 {
             return Err(NameError::Unsupported("polyanhydride".into()));
         }
-        let &(o, r, _) = &used[0].esters[0];
+        let &(o, r, tag) = &used[0].esters[0];
         let c = used[0].c.unwrap();
+        let peroxy = tag == "OO";
+        let word = if peroxy { "peroxyanhydride" } else { "anhydride" };
+        let far = if peroxy { self.m.others(o, c).first().map_or(o, |x| x.0) } else { o };
         let a1 = if acid.is_empty() { return Err(NameError::Unsupported("anhydride".into())) } else { self.acid_word(c, o)? };
-        let a2 = self.acid_word(r, o)?;
+        let a2 = self.acid_word(r, far)?;
         let mut v = [a1, a2];
         v.sort_by_key(|x| crate::text::alpha_key(x));
         Ok(if v[0] == v[1] {
-            if v[0].contains(|c: char| c.is_ascii_digit() || c == '(') { format!("bis{} anhydride", wrap(&v[0])) } else { format!("{} anhydride", v[0]) }
+            if v[0].contains(|c: char| c.is_ascii_digit() || c == '(') { format!("bis{} {word}", wrap(&v[0])) } else { format!("{} {word}", v[0]) }
         } else {
-            format!("{} {} anhydride", v[0], v[1])
+            format!("{} {} {word}", v[0], v[1])
         })
     }
 

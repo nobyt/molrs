@@ -1857,7 +1857,9 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
         let a = pts.first().copied().unwrap_or(0);
         // `1,1'-peroxydi(cyclohexan-1-ol)`: 2 つ目の結合点は反対側の O
-        if matches!(&linker.parent.kind, ParentKind::Group(g) if g.names[0] == "peroxy") {
+        // (`peroxydisulfuric acid` は保持名のほうで読む)
+        let acid = matches!(&unit.parent.kind, ParentKind::Ring(d) if d.name.ends_with(" acid"));
+        if !acid && matches!(&linker.parent.kind, ParentKind::Group(g) if g.names[0] == "peroxy") {
             pts.extend((0..lk.atoms.len()).filter(|&x| x != a && lk.atoms[x].elem == "O" && lk.free_valence(x) > 0));
         }
         let extra = lk.free_valence(a) as usize;

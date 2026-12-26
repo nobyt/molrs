@@ -629,6 +629,10 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("selenious acid", "selenious acid", "O[Se](=O)O", "- - - -", ALL) },
     RingDef { allow_suffix: false, ..r("diphosphoric acid", "diphosphoric acid", "OP(=O)(O)OP(=O)(O)O", "- - - - - - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("triphosphoric acid", "triphosphoric acid", "OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "- - - - - - - - - - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("peroxydisulfuric acid", "peroxydisulfuric acid", "OS(=O)(=O)OOS(=O)(=O)O", "- - - - - - - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("peroxydiphosphoric acid", "peroxydiphosphoric acid", "OP(=O)(O)OOP(=O)(O)O", "- - - - - - - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("peroxydicarbonic acid", "peroxydicarbonic acid", "OC(=O)OOC(=O)O", "- - - - - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("sulfuroperoxoic acid", "sulfuroperoxoic acid", "OS(=O)(=O)OO", "- - - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("disulfuric acid", "disulfuric acid", "OS(=O)(=O)OS(=O)(=O)O", "- - - - - - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("arsoric acid", "arsoric acid", "O[As](=O)(O)O", "- - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("arsenic acid", "arsenic acid", "O[As](=O)(O)O", "- - - - -", ALL) },
@@ -682,6 +686,9 @@ pub static RINGS: &[RingDef] = &[
     // 炭酸の =O を =N-R / =N-NH-R にしたもの。ヒドラゾンの N は末端が N (hydrazonoyl と同じ)
     RingDef { allow_suffix: false, ..r("carbonimidate", "carbonimidate", "[O-]C(=N)[O-]", "O - N O'", sets::PUBCHEM) },
     RingDef { allow_suffix: false, ..r("carbonohydrazonate", "carbonohydrazonate", "[O-]C(=NN)[O-]", "O - - N O'", sets::PUBCHEM) },
+    // (`OO-tert-butyl O-ethyl carbonoperoxoate`: OO は正規化で O' にする)
+    RingDef { allow_suffix: false, ..r("carbonoperoxoate", "carbonoperoxoate", "[O-]C(=O)O[O-]", "O - - - O'", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonoperoxoic acid", "carbonoperoxoic acid", "OC(=O)OO", "- - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("carbonothioate", "carbonothioate", "[O-]C(=S)[O-]", "O - - O'", ALL) },
     RingDef { allow_suffix: false, ..r("carbonothioate", "carbonothioate", "[O-]C(=O)[S-]", "O - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbonodithioate", "carbonodithioate", "[O-]C(=S)[S-]", "O - - S", ALL) },

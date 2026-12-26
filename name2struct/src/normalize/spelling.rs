@@ -398,6 +398,16 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
+        // ペルオキシ二硫酸など (P-67.2.1 は `2-peroxydisulfuric acid`)
+        ("2-peroxydisulf", "peroxydisulf", false, false, ""),
+        ("2-peroxydicarbon", "peroxydicarbon", false, false, ""),
+        ("2-peroxydiphosph", "peroxydiphosph", false, false, ""),
+        ("peroxodisulf", "peroxydisulf", false, false, ""),
+        ("peroxodicarbon", "peroxydicarbon", false, false, ""),
+        ("peroxodiphosph", "peroxydiphosph", false, false, ""),
+        ("persulphate", "persulfate", false, false, ""),
+        ("peroxymonosulfuric acid", "sulfuroperoxoic acid", false, false, ""),
+        ("peroxymonosulfate", "sulfuroperoxoate", false, false, ""),
         // `[ethane-1,2-diylbis(nitrilo)]tetra…`, `[1,4-phenylenebis(methylenenitrilo)]tetra…`
         ("bis(nitrilo)", "bis(azanetriyl)", false, false, ""),
         ("ylenenitrilo)", "yleneazanetriyl)", false, false, ""),

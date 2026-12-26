@@ -107,3 +107,20 @@ fn diamines_and_polyvalent_words() {
     // 1-(クロロエテニル) と読まない
     same("(1-chloro-2-ethenylpentane-1,1-diyl)dibenzene", "CCCC(C=C)C(Cl)(c1ccccc1)c1ccccc1");
 }
+
+/// ペルオキシ二酸、過酸の無水物 (P-65.7.4)、`carbonoperoxoate`。
+#[test]
+fn peroxy_acids() {
+    let persulfate = "[K+].[K+].[O-]S(=O)(=O)OOS(=O)(=O)[O-]";
+    for n in ["potassium persulfate", "dipotassium peroxodisulfate", "dipotassium 2-peroxydisulfate"] {
+        same(n, persulfate);
+    }
+    // 酸素が 4 つ並ぶ構造にしない
+    same("peroxydisulfuric acid", "OS(=O)(=O)OOS(=O)(=O)O");
+    same("diethyl peroxydicarbonate", "CCOC(=O)OOC(=O)OCC");
+    same("potassium peroxymonosulfate", "[K+].OOS(=O)(=O)[O-]");
+    same("benzoic peroxyanhydride", "O=C(OOC(=O)c1ccccc1)c1ccccc1");
+    same("acetic benzoic peroxyanhydride", "CC(=O)OOC(=O)c1ccccc1");
+    same("OO-tert-butyl O-ethyl carbonoperoxoate", "CC(C)(C)OOC(=O)OCC");
+    same("OO,O-dimethyl carbonoperoxoate", "COOC(=O)OC");
+}

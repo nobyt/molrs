@@ -219,6 +219,31 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "acid anhydride");
             Ok(f)
         }
+        ClassWord::PeroxyAnhydride => {
+            let mut acyls = Vec::new();
+            for w in head {
+                let WordAst::Subst(s) = w else {
+                    return Err(BuildError::Semantic("anhydride of non-acid".into()));
+                };
+                let a = acid_to_acyl(build_subst(s, ctx)?)?;
+                // `bis(4-chlorobenzoic) peroxyanhydride`
+                for _ in 0..s.word_mult {
+                    acyls.push(a.clone());
+                }
+            }
+            if acyls.len() == 1 {
+                acyls.push(acyls[0].clone());
+            }
+            if cmult != 1 || acyls.len() != 2 || acyls.iter().any(|a| a.attach.len() != 1) {
+                return Err(BuildError::Semantic("peroxyanhydride needs one or two acids".into()));
+            }
+            let mut f = template("OO")?;
+            for (i, a) in acyls.iter().enumerate() {
+                f.attach_sub(i, a)?;
+            }
+            ctx.feature(FeatureKind::FunctionalClass("peroxyanhydride".into()), span_all, DialectSet::ALL, "acid peroxyanhydride");
+            Ok(f)
+        }
         ClassWord::Hydrate if head.is_empty() => template("O"),
         ClassWord::Hydrate | ClassWord::Oxide => Err(BuildError::Unsupported(format!("{word:?}"))),
         _ => {
