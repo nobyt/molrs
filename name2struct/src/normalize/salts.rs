@@ -495,7 +495,15 @@ pub(super) fn drop_one_to_one(n: Normalized) -> Normalized {
         }
     }
     // `Quinolinium, 1-ethyl-, triiodide`: 陽イオンの後の triiodide は I3- (`phosphorus triiodide` は PI3)
+    // (`gallium triiodide` は金属の塩。1 価の `potassium triiodide` は I3-)
+    let metal = t.split_once(' ').is_some_and(|(h, _)| {
+        let h = h.to_ascii_lowercase();
+        crate::lexicon::rings::is_bare_metal(&h) && !matches!(h.as_str(), "sodium" | "potassium" | "rubidium" | "cesium" | "thallium")
+    });
     for pat in ["ium, triiodide", "ium triiodide"] {
+        if metal {
+            break;
+        }
         let cas = pat.contains(',') && t.split(',').next().is_some_and(|h| !h.contains(' ') && h.ends_with("ium")) && t.ends_with(", triiodide");
         if let Some(k) = t.rfind(pat).filter(|&k| k + pat.len() == t.len()).or_else(|| cas.then(|| t.len() - pat.len())) {
             let at = k + pat.len() - "triiodide".len();

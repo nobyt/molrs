@@ -2512,3 +2512,39 @@ fn cas_amine_with_comma_anion_is_a_salt() {
     same("Decylamine, acetate", "CCCCCCCCCCN.CC(=O)O");
     same("Aniline, acetate", "Nc1ccccc1.CC(=O)O");
 }
+
+#[test]
+fn alkoxide_names() {
+    same("Sodium methoxide", "C[O-].[Na+]");
+    same("potassium tert-butoxide", "CC(C)(C)[O-].[K+]");
+    same("Antimony triethoxide", "CC[O-].CC[O-].CC[O-].[Sb+3]");
+    same("titanium(4+) tetraisopropoxide", "CC(C)[O-].CC(C)[O-].CC(C)[O-].CC(C)[O-].[Ti+4]");
+    same("Zirconium 2-methyl-2-butoxide", "CCC(C)(C)[O-].CCC(C)(C)[O-].CCC(C)(C)[O-].CCC(C)(C)[O-].[Zr+4]");
+    same("sodium 2-ethylhexoxide", "CCCCC(CC)C[O-].[Na+]");
+    same("Lithium trifluoroethoxide", "[Li+].C(C(F)(F)F)[O-]");
+    same("sodium thioethoxide", "CC[S-].[Na+]");
+    same("Trichloroethanol", "C(C(Cl)(Cl)Cl)O");
+}
+
+#[test]
+fn rings_of_repeating_units() {
+    same("Decamethylcyclopentasiloxane", "C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O1");
+    same("Hexamethylcyclotrisilazane", "C[Si]1(C)N[Si](C)(C)N[Si](C)(C)N1");
+    same("Hexachlorocyclotriphosphazene", "N1=P(Cl)(Cl)N=P(Cl)(Cl)N=P1(Cl)Cl");
+    same("2,2,4,4-Tetramethyl-6,6-diphenyl-[1,3,5,2,4,6]cyclotrisiloxane", "C[Si]1(C)O[Si](C)(C)O[Si](c2ccccc2)(c2ccccc2)O1");
+}
+
+#[test]
+fn metal_charge_from_written_anion_counts() {
+    same("iron trichloride", "[Fe+3].[Cl-].[Cl-].[Cl-]");
+    same("tin tetrachloride", "[Sn+4].[Cl-].[Cl-].[Cl-].[Cl-]");
+    same("titanium trichloride", "[Ti+3].[Cl-].[Cl-].[Cl-]");
+    same("lead tetraacetate", "[Pb+4].CC(=O)[O-].CC(=O)[O-].CC(=O)[O-].CC(=O)[O-]");
+    same("antimony pentachloride", "[Sb+5].[Cl-].[Cl-].[Cl-].[Cl-].[Cl-]");
+    same("aluminum trichloride", "[Al+3].[Cl-].[Cl-].[Cl-]");
+    same("gallium triiodide", "[Ga+3].[I-].[I-].[I-]");
+    same("potassium triiodide", "[K+].I[I-]I");
+    same("antimony trioxide", "[Sb+3].[Sb+3].[O-2].[O-2].[O-2]");
+    same("calcium bis(phosphate)", "[Ca+2].[Ca+2].[Ca+2].[O-]P(=O)([O-])[O-].[O-]P(=O)([O-])[O-]");
+    same("titanium(4+) trichloride", "[Ti+4].[Cl-].[Cl-].[Cl-]");
+}

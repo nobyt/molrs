@@ -424,7 +424,14 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
             }
         }
     }
-    Namer::new(&w, opt).component()
+    let n = Namer::new(&w, opt).component()?;
+    // 置換されていないときだけの保存名 (P-63.8.1)
+    Ok(match n.as_str() {
+        "propan-1-olate" => "propoxide".into(),
+        "butan-1-olate" => "butoxide".into(),
+        "2-methylpropan-2-olate" => "tert-butoxide".into(),
+        _ => n,
+    })
 }
 
 /// 成分のつなぎ方。

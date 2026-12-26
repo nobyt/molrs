@@ -377,6 +377,11 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                     out.last_mut().unwrap().esters.push((yy, rr, ""));
                     return;
                 }
+                // 環でない N の O-アシル体はエステルでなく擬ケトン (P-65.6.3.4.1, P-68.3.1.1.1.2)
+                if m.ylium && hydroxylamine(m, yy, rr) {
+                    exo(m, c, x, vec![c], out);
+                    return;
+                }
                 let mut g = mk(s(ESTER + extra, ate.0, ate.1, ""));
                 g.esters.push((yy, rr, tag));
                 out.push(g);
@@ -493,6 +498,11 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
 }
 
 /// 母体の原子 `c` に二重結合で付いた基 (`one`, `thione`, `imine`)。
+/// `o` が、環でも酸の窒素でもない `n` に付くヒドロキシルアミンの O か。
+fn hydroxylamine(m: &Mol, o: usize, n: usize) -> bool {
+    m.el(o) == "O" && m.el(n) == "N" && !m.in_ring(n) && m.atoms[n].q == 0 && m.others(n, o).iter().all(|x| m.is_c(x.0))
+}
+
 fn exo(m: &Mol, c: usize, x: usize, anchors: Vec<usize>, out: &mut Vec<Group>) {
     if m.atoms[x].q != 0 {
         return;
@@ -590,6 +600,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         _ if se => return,
         "O" if r.is_empty() && h == 1 => group(s(ACID + 8 + 2 * u32::from(!s6), "", if s6 { "sulfonic acid" } else { "sulfinic acid" }, ""), None, z, core),
         "O" if r.is_empty() && q == -1 => group(s(ANION_ACID + 5 + 2 * u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core),
+        "O" if r.len() == 1 && q == 0 && m.ylium && hydroxylamine(m, yy, r[0].0) => return,
         "O" if r.len() == 1 && q == 0 && m.el(r[0].0) != "O" => {
             let mut g = group(s(ESTER + 7 + 2 * u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core);
             g.esters.push((yy, r[0].0, ""));

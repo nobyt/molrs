@@ -96,6 +96,28 @@ struct Piece {
 
 const MAX_TRIES: usize = 4000;
 
+/// 塩で普通に見られる金属の酸化数。表にない金属と電荷は、陰イオンの個数から決めない。
+fn common_charge(element: &str, q: i32) -> bool {
+    let allowed: &[i32] = match element {
+        "Fe" | "Co" | "Eu" | "Sm" | "Yb" => &[2, 3],
+        "Sn" | "Pb" | "Pd" => &[2, 4],
+        "Sb" | "Bi" => &[3, 5],
+        "Ti" | "Zr" | "Hf" => &[2, 3, 4],
+        "V" | "Nb" | "Ta" => &[2, 3, 4, 5],
+        "Cr" | "Mo" | "W" | "Ir" | "Rh" => &[2, 3, 4, 5, 6],
+        "Mn" => &[2, 3, 4, 7],
+        "Ni" => &[2, 3, 4],
+        "Au" | "Tl" => &[3],
+        "Pt" => &[2, 4, 6],
+        "Ru" | "Os" => &[2, 3, 4, 5, 6, 8],
+        "Re" => &[3, 4, 5, 6, 7],
+        "Ce" | "Pr" | "Tb" => &[3, 4],
+        "U" | "Np" | "Pu" => &[3, 4, 5, 6],
+        _ => &[],
+    };
+    allowed.contains(&q)
+}
+
 thread_local! {
     /// 1 回の build での build_subst の呼び出し数。入れ子の読み直し ([`regroup_variants`]) は深い所で
     /// 失敗すると段ごとに掛け算で増える (600 文字の核酸の名前で終わらない) ので上限で打ち切る
@@ -238,6 +260,32 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             }
         }
     } else {
+        // `iron trichloride`, `tin tetrachloride`: 電荷を書いていない 1 つの金属の電荷は、陰イオンの個数で決まる
+        let one_bare_metal = {
+            let mut c = parts_ast.iter().flat_map(|p| p.words.iter()).filter_map(|w| match w {
+                WordAst::Ion { def, mult, charge, .. } if def.kind == IonKind::Cation => Some(*mult == 1 && charge.is_none() && !smiles_has_h(def.smiles)),
+                _ => None,
+            });
+            c.next() == Some(true) && c.next().is_none()
+        };
+        let metal: Vec<usize> = (0..pieces.len()).filter(|&i| pieces[i].comp.charge() > 0).collect();
+        if let (true, &[k]) = (one_bare_metal, &metal[..]) {
+            let anions: Vec<&Piece> = pieces.iter().filter(|p| p.comp.charge() < 0).collect();
+            let q: i32 = anions.iter().map(|p| -p.comp.charge() * p.count as i32).sum();
+            let monoatomic = anions.iter().all(|p| p.comp.atoms.len() == 1);
+            let several = !matches!(pieces[k].comp.atoms[0].element.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Ag" | "Tl" | "Mg" | "Ca" | "Sr" | "Ba" | "Zn" | "Cd" | "Al")
+                && anions.iter().all(|p| p.comp.charge() == -1 || p.comp.atoms.len() > 4 && p.comp.atoms.iter().any(|a| a.element == "C"));
+            let written = !anions.is_empty() && anions.iter().all(|p| p.explicit && p.count > 1);
+            let p = &mut pieces[k];
+            if written && !p.explicit && p.comp.atoms.len() == 1 {
+                if common_charge(&p.comp.atoms[0].element, q) {
+                    p.comp.atoms[0].charge = q as i8;
+                } else if !monoatomic && several {
+                    // `copper bis(ethane-1,2-dithiolate)`: 錯体の名前。金属は 1 つ
+                    p.explicit = true;
+                }
+            }
+        }
         balance(&mut pieces, &mut ctx);
     }
     let mut structure = Structure::default();

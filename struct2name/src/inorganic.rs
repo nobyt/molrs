@@ -189,6 +189,7 @@ pub fn name(m: &Mol) -> Option<String> {
         ("I", -1, "-I -I") => "triiodanide",
         ("N", 1, "=N- =N-") => "azide",
         ("C", 0, "=O =O") => "carbon dioxide",
+        ("C", -1, "#O") if m.atoms.iter().any(|a| a.q == 1) => "carbon monoxide",
         ("S", 0, "=O =O") => "sulfur dioxide",
         ("N", 0, "-SH") | ("S", 0, "-NH") => "thiohydroxylamine",
         ("C", -1, "#N") | ("N", 0, "#C-") => "cyanide",

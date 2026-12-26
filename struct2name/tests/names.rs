@@ -1161,3 +1161,47 @@ fn repeated_cations() {
         ("[NH4+].[NH4+].[O-]C(=O)C(=O)[O-]", "diammonium oxalate"),
     ]);
 }
+
+/// アルコールの陰イオンの保存名 (P-63.8.1) と一酸化炭素。
+#[test]
+fn alkoxides() {
+    check(&[
+        ("C[O-].[Na+]", "sodium methoxide"),
+        ("CC(C)(C)[O-].[K+]", "potassium tert-butoxide"),
+        ("CC(C)[O-].[K+]", "potassium propan-2-olate"),
+        ("FC(F)(F)C[O-].[Na+]", "sodium 2,2,2-trifluoroethoxide"),
+        ("CC[O-].CC[O-].CC[O-].CC[O-].[Ti+4]", "titanium(4+) tetraethoxide"),
+        ("[O-]c1ccc(cc1)[N+](=O)[O-].[Na+]", "sodium 4-nitrophenoxide"),
+        ("OCC[O-].[K+]", "potassium 2-hydroxyethan-1-olate"),
+        ("[C-]#[O+]", "carbon monoxide"),
+    ]);
+}
+
+/// 環でない N の O-アシル体は、エステルでなく擬ケトン (P-65.6.3.4.1, P-68.3.1.1.1.2)。
+#[test]
+fn acylated_hydroxylamines() {
+    check(&[
+        ("CN(C)OC(C)=O", "1-[(dimethylamino)oxy]ethan-1-one"),
+        ("CC(=O)ON=C(C)C", "1-{[(propan-2-ylidene)amino]oxy}ethan-1-one"),
+        ("CC(=O)ON(C(C)=O)C", "N-(acetyloxy)-N-methylacetamide"),
+        ("CC(=O)ON=C(N)c1ccccc1", "N'-(acetyloxy)benzenecarboximidamide"),
+        ("CS(=O)(=O)ON=C(C)C", "N-[(methanesulfonyl)oxy]propan-2-imine"),
+        ("CC(=O)ON1C(=O)CCC1=O", "2,5-dioxopyrrolidin-1-yl acetate"),
+    ]);
+}
+
+/// 同じヘテロ原子の鎖と環。
+#[test]
+fn homogeneous_chains_and_rings() {
+    check(&[
+        ("[SiH3][SiH2]CCO", "2-disilanylethan-1-ol"),
+        ("C[Si](C)(C)[Si](C)(C)CCO", "2-(pentamethyldisilanyl)ethan-1-ol"),
+        ("C[SiH2][SiH2]CCO", "2-(2-methyldisilan-1-yl)ethan-1-ol"),
+        ("C[Si](C)(C)[Si](C)(C)O[Si](C)(C)C", "trimethyl[(pentamethyldisilanyl)oxy]silane"),
+        ("S1SSSSSSS1", "octathiocane"),
+        ("C1=NN=NN1", "1H-tetrazole"),
+        ("S1SSCC1", "1,2,3-trithiolane"),
+        ("C1NO1", "oxaziridine"),
+        ("C[Si]1(C)O[Si](C)(C)O[Si](C)(C)O[Si](C)(C)O1", "octamethyl-1,3,5,7,2,4,6,8-tetroxatetrasilocane"),
+    ]);
+}

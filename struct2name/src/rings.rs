@@ -394,7 +394,9 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     while i < h.len() {
         let j = (i..h.len()).find(|&j| h[j].0 != h[i].0).unwrap_or(h.len());
         let t = a_prefix(els[i])?;
-        pre.push_str(&di(j - i));
+        let k = di(j - i);
+        // `tetrazocine`, `tetroxatetrasilocane` (P-22.2.2.1.2)
+        pre.push_str(if size <= 10 && t.starts_with(['o', 'a']) { k.strip_suffix('a').unwrap_or(&k) } else { &k });
         if size > 10 {
             // `oxathiaazacyclododecine`: a は落とさない
             pre.push_str(t);
@@ -436,7 +438,9 @@ pub fn mono_name(m: &Mol, num: &[usize], sat: bool, use_lambda: bool) -> Option<
     };
     let big = format!("cyclo{}ine", name2struct::lexicon::stem(size as u32));
     let end = if size > 10 { &big } else { end };
-    let show = size > 10 || h.len() > 1 && size > 3 || lam;
+    // `tetrathiolane`, `hexasilinane`: 炭素が多くても 1 つなら決まる (P-22.2.2.1.7)
+    let sole = size - h.len() < 2 && h.iter().all(|x| x.0 == h[0].0);
+    let show = size > 10 || h.len() > 1 && size > 3 && !sole || lam;
     Some(Mono { locs: h.iter().map(loc_txt).collect(), stem: format!("{pre}{end}"), show })
 }
 
