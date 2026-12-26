@@ -523,6 +523,29 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
         }
     }
+    // `ethane-1,2-diyl bis(phosphate)`, `1,4-phenylene bis(trihydrogen diphosphate)`: 結合点ごとに陰イオンを 1 つずつ
+    let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
+    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
+        if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
+            let mut f = build_subst(s, ctx)?;
+            let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+            if points.len() == *mult as usize {
+                f.attach.clear();
+                for a in points {
+                    let mut x = template(def.smiles)?;
+                    let Some(o) = (0..x.atoms.len()).find(|&i| x.atoms[i].charge < 0) else { return Err(BuildError::Semantic("not enough anionic sites for substituents".into())) };
+                    x.atoms[o].charge += 1;
+                    x.attach = vec![(o, 1)];
+                    f.attach_sub(a, &x)?;
+                }
+                if lead > 0 {
+                    out.extend(build_part(&words[..lead], ctx)?);
+                }
+                out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+                return Ok(out);
+            }
+        }
+    }
     // 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide)
     if let Some(r) = covalent_class(&words, ctx) {
         let f = r?;

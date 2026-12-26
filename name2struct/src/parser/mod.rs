@@ -239,7 +239,7 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
                     merged.last_mut().unwrap().1 = e;
-                } else if matches!(w, "hydrogen" | "dihydrogen") && i + 1 < words.len() {
+                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen") && i + 1 < words.len() {
                     merged.push((s, words[i + 1].1));
                     i += 1;
                 } else {
@@ -323,6 +323,15 @@ impl<'a> Parser<'a> {
                             out.push(WordAst::Ion { def, mult: m, charge: Some(c), span: st..en });
                         }
                     }
+                }
+            }
+        }
+        // `bis(sulfate)`, `tris(iodide)`: `disulfate` や `triiodide` は 1 つの多核の陰イオンの名前でもある (IR-5.4.2.3)
+        for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+            let lo = self.lx.lo(p, en);
+            if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
+                for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
+                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
                 }
             }
         }

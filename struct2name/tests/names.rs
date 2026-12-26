@@ -811,10 +811,10 @@ fn trivalent_phosphorus() {
         ("CCSP(SCC)SCC", "S,S,S-triethyl phosphorotrithioite"),
         ("CN(C)P(c1ccccc1)c1ccccc1", "N,N-dimethyl-P,P-diphenylphosphinous amide"),
         ("CP(N(C)C)N(C)C", "N,N,N',N',P-pentamethylphosphonous diamide"),
-        ("OP(O)O", "trihydroxyphosphane"),
+        ("OP(O)O", "phosphorous acid"),
         ("OPO", "phosphonous acid"),
         ("CP(C)[O-].[Na+]", "sodium dimethylphosphinite"),
-        ("COP(O)OC", "hydroxydi(methoxy)phosphane"),
+        ("COP(O)OC", "dimethyl hydrogen phosphite"),
         ("CC1(C)OP(Cl)OC1(C)C", "2-chloro-4,4,5,5-tetramethyl-1,3,2-dioxaphospholane"),
         ("OP=O", "hydroxy(oxo)phosphane"),
     ]);
@@ -1117,5 +1117,37 @@ fn primes_of_multiplied_assemblies() {
         ("OC(=O)c1ccc(cc1)-c1ccc(cc1)Cc1ccc(cc1)-c1ccc(cc1)C(=O)O", "4',4'''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
         ("OC(=O)c1ccc(-c2ccccc2)c(c1)Cc1cc(ccc1-c1ccccc1)C(=O)O", "2,2''-methylenedi([1,1'-biphenyl]-4-carboxylic acid)"),
         ("Nc1ccc(cc1)-c1ccc(cc1)NCNc1ccc(cc1)-c1ccc(N)cc1", "N4,N4''-methylenedi([1,1'-biphenyl]-4,4'-diamine)"),
+    ]);
+}
+
+/// 炭素以外のオキソ酸とそのエステル (P-67.1.1.1, P-67.2.1)、同じ陰イオンの数え方 (P-16.3.6)。
+#[test]
+fn noncarbon_oxoacids() {
+    check(&[
+        ("CC(C)=CCOP(=O)(O)OP(=O)(O)O", "3-methylbut-2-en-1-yl trihydrogen diphosphate"),
+        ("CCOP(=O)(O)OP(=O)(O)OP(=O)(O)O", "ethyl tetrahydrogen triphosphate"),
+        ("OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "triphosphoric acid"),
+        ("O=P(O)(O)OP(=O)(O)OCCOP(=O)(O)OP(=O)(O)O", "ethane-1,2-diyl bis(trihydrogen diphosphate)"),
+        ("COS(=O)(=O)OS(=O)(=O)OC", "dimethyl disulfate"),
+        ("CCO[Si](OCC)(OCC)OCC", "tetraethyl silicate"),
+        ("COB(OC)OC", "trimethyl borate"),
+        ("CO[As](OC)OC", "trimethyl arsorite"),
+        ("O[Se](=O)O", "selenous acid"),
+        ("CCOP(O)O", "ethyl dihydrogen phosphite"),
+        ("OS(=O)(=O)OCCOS(=O)(=O)O", "ethane-1,2-diyl bis(hydrogen sulfate)"),
+        ("[Ca+2].[Ca+2].[Ca+2].[O-]P(=O)([O-])[O-].[O-]P(=O)([O-])[O-]", "tricalcium bis(phosphate)"),
+        ("[Al+3].[I-].[I-].[I-]", "aluminum tris(iodide)"),
+        ("[Ca+2].[Cl-].[Cl-]", "calcium dichloride"),
+    ]);
+}
+
+/// 中心原子に水素をもてる酸 (ホスホン酸など) は、リン酸・硫酸より上位 (P-42.3, P-42.4)。
+#[test]
+fn seniority_of_noncarbon_acids() {
+    check(&[
+        ("OP(=O)(O)OCCP(=O)(O)O", "[2-(phosphonooxy)ethyl]phosphonic acid"),
+        ("OB(O)CCOP(=O)(O)O", "[2-(phosphonooxy)ethyl]boronic acid"),
+        ("OS(=O)(=O)OCCOP(=O)(O)O", "2-(sulfooxy)ethyl dihydrogen phosphate"),
+        ("COP(=O)(OC)OCCP(=O)(OC)OC", "dimethyl {2-[(dimethoxyphosphoryl)oxy]ethyl}phosphonate"),
     ]);
 }
