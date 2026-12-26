@@ -2270,3 +2270,13 @@ fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
     same("Benzaldehyde, 4-nitro-, 5-chloro-2-methylphenylhydrazone", "Cc1ccc(Cl)cc1NN=Cc1ccc([N+](=O)[O-])cc1");
     same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
 }
+
+#[test]
+fn anilide_stems_and_generic_anilide_suffixes() {
+    same("Isophthalanilide, 4',4''-dibromo-4-hydroxy-", "O=C(Nc1ccc(Br)cc1)c1ccc(O)c(C(=O)Nc2ccc(Br)cc2)c1");
+    same("5-chloro-4'-nitrosalicylanilide", "O=C(Nc1ccc([N+](=O)[O-])cc1)c1cc(Cl)ccc1O");
+    same("p-toluenesulfonanilide", "Cc1ccc(S(=O)(=O)Nc2ccccc2)cc1");
+    same("4'-chlorocyclohexanecarboxanilide", "O=C(Nc1ccc(Cl)cc1)C1CCCCC1");
+    same("1-Hexanesulfonanilide, 4'-nitro-", "CCCCCCS(=O)(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("3-methylhexananilide", "CCCC(C)CC(=O)Nc1ccccc1");
+}
