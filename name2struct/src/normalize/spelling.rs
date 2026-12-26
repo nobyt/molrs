@@ -1184,6 +1184,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phytane", "2,6,10,14-tetramethylhexadecane", false, true, ""),
         // `N-glycolylneuraminic acid`, `9-O-lactyl` (古い acyl の綴り)
         ("glycolyl", "glycoloyl", false, false, ""),
+        // `5-(4-biphenoxymethyl)` (CAS) = biphenyl-4-yloxy
+        ("biphenoxy", "biphenylyloxy", false, false, ""),
         ("lactyl", "lactoyl", false, true, ""),
         ("triflyl", "(trifluoromethyl)sulfonyl", false, false, ""),
         ("alpha-naphthyl", "naphthalen-1-yl", false, false, ""),
@@ -1753,6 +1755,43 @@ pub(super) fn title_case_para_meta(n: Normalized) -> Normalized {
         let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ');
         if lead && (b[i] == b'M' || b[i] == b'P' && !phos) && b[i + 1] == b'-' && b[i + 2].is_ascii_uppercase() && b[i + 3..i + 6].iter().all(u8::is_ascii_lowercase) {
             hits.push((i, i + 1, (b[i] as char).to_ascii_lowercase().to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `6-chloro-s-triazolo[4,3-b]pyridazine` (symmetric = 1,2,4), `1H-v-Triazolo(4,5-d)` (vicinal = 1,2,3),
+/// `as-triazino` (1,2,4), `s-triazino` (1,3,5): 縮合接頭語の古い記号
+pub(super) fn sym_triazolo(n: Normalized) -> Normalized {
+    const MAP: &[(&str, &str)] = &[
+        ("as-triazino", "[1,2,4]triazino"),
+        ("s-triazino", "[1,3,5]triazino"),
+        ("s-triazolo", "[1,2,4]triazolo"),
+        ("v-triazolo", "[1,2,3]triazolo"),
+        // 母体の `[5,1-c]-s-triazole`
+        ("s-triazol", "1,2,4-triazol"),
+        ("v-triazol", "1,2,3-triazol"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ');
+        let hit = MAP.iter().find(|(f, _)| lead && lo[i..].starts_with(f));
+        // (`[3,2-e]-s-triazolo`: 縮合接頭語の間のハイフンは消す)
+        let dash = i >= 2 && b[i - 1] == b'-' && matches!(b[i - 2], b']' | b')') && hit.is_some_and(|h| h.1.starts_with('['));
+        // (`bis-triazolo`: 前の語が `bi` で終わる `s-` は除く)
+        if let Some(&(f, mut to)) = hit.filter(|_| !lo[..i].ends_with("bi")) {
+            // CAS の `s-Triazole-2-thiol, 1-phenyl-`: 2 位が炭素の番号付け (1,3,4)
+            if to == "1,2,4-triazol" && ["e-2-", "-2-"].iter().any(|x| lo[i + f.len()..].starts_with(x)) {
+                to = "1,3,4-triazol";
+            }
+            hits.push((if dash { i - 1 } else { i }, i + f.len(), to.to_string()));
+            i += f.len();
+        } else {
+            i += 1;
         }
     }
     replace_hits(n, &t, hits)

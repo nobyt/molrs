@@ -2616,3 +2616,16 @@ fn title_case_fusion_letters_and_para_meta() {
     same("1-tert-Butyl-3-P-Tolyl-1h-Pyrazolo[3,4-D]Pyrimidin-4-Ylamine", "CC1=CC=C(C=C1)C2=NN(C3=NC=NC(=C23)N)C(C)(C)C");
     same("N-(P-Tosyl)-2-fluorenamine", "Cc1ccc(cc1)S(=O)(=O)Nc1ccc2-c3ccccc3Cc2c1");
 }
+
+#[test]
+fn symmetric_and_vicinal_triazolo_prefixes() {
+    same("6-chloro-s-triazolo[4,3-b]pyridazine", "Clc1ccc2nncn2n1");
+    same("1H-v-Triazolo(4,5-d)pyrimidine-5,7(4H,6H)-dione, 4,6-dimethyl-", "CN1C(=O)N(C)c2[nH]nnc2C1=O");
+    same("Pyrido(3,4-d)-s-triazolo(3,4-f)pyrimidine", "c1cc2c(cn1)ncn1cnnc21");
+}
+
+#[test]
+fn cas_s_triazole_2_thiol_and_biphenoxy() {
+    same("s-Triazole-2-thiol, 5-(4-biphenylyloxymethyl)-1-(o-ethoxyphenyl)-", "CCOC1=CC=CC=C1N2C(=NNC2=S)COC3=CC=C(C=C3)C4=CC=CC=C4");
+    same("s-Triazole-2-thiol, 5-(4-biphenoxymethyl)-1-(p-tolyl)-", "Cc1ccc(cc1)N1C(=S)NN=C1COc1ccc(cc1)-c1ccccc1");
+}
