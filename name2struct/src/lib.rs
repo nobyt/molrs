@@ -237,6 +237,30 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             }
         }
     }
+    // CAS `..., inner salt`: 陽イオンの母体なら酸の H を 1 つ外し、中性ならアミンに移す (双性イオン)
+    if let Some(core) = name.strip_suffix(", inner salt") {
+        if let Ok(mut r) = parse(core) {
+            if r.structure.components.len() == 1 {
+                let c = &mut r.structure.components[0];
+                let ok = match c.charge() {
+                    1 => deprotonate(c, 1, false),
+                    0 => {
+                        let mut c2 = c.clone();
+                        let done = protonate_amine(&mut c2) && deprotonate(&mut c2, 1, false);
+                        if done {
+                            *c = c2;
+                        }
+                        done
+                    }
+                    _ => false,
+                };
+                if ok {
+                    r.name = name.to_string();
+                    return Ok(r);
+                }
+            }
+        }
+    }
     // `trans 4-Isobutoxycyclohexanamine`: 頭の cis/trans の後の空白をハイフンに
     for w in ["cis ", "trans ", "Cis ", "Trans ", "CIS ", "TRANS "] {
         if let Some(rest) = name.strip_prefix(w) {

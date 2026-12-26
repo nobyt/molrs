@@ -2590,3 +2590,8 @@ fn cas_monosodium_and_disodium_salts() {
     same("Benzoic acid, 4-chloro-, monosodium salt", "[O-]C(=O)c1ccc(Cl)cc1.[Na+]");
     same("4-[(2-Acetamidoethyl)dithio]butanesulfinic acid, monosodium salt", "CC(=O)NCCSSCCCCS(=O)[O-].[Na+]");
 }
+
+#[test]
+fn cas_inner_salts_from_neutral_cores() {
+    same("Benzoic acid, 2-(2-aminoethyldithio)-, inner salt", "[NH3+]CCSSc1ccccc1C([O-])=O");
+}

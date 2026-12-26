@@ -1021,6 +1021,7 @@ pub(crate) fn cas_ion_suffix(name: &str) -> Option<(&str, u32)> {
 /// 酸性の強い順に `k` 個の H を外す (オキソ酸の OH, カルボン酸, フェノール・エノール・チオール,
 /// イミド・スルホンアミドの NH, アルコール)。足りなければ false
 pub(crate) fn deprotonate(c: &mut structure::Component, k: u32, carbon: bool) -> bool {
+    // (塩・inner salt (carbon = false) ではアルコールの OH も外さない)
     use structure::BondOrder;
     let n = c.atoms.len();
     let mut nb: Vec<Vec<(usize, BondOrder)>> = vec![Vec::new(); n];
@@ -1063,7 +1064,7 @@ pub(crate) fn deprotonate(c: &mut structure::Component, k: u32, carbon: bool) ->
             _ => None,
         }
     };
-    let mut sites: Vec<(u32, usize)> = (0..n).filter_map(|i| rank(i).map(|r| (r, i))).collect();
+    let mut sites: Vec<(u32, usize)> = (0..n).filter_map(|i| rank(i).filter(|&r| carbon || r <= 4).map(|r| (r, i))).collect();
     sites.sort();
     if sites.len() < k as usize {
         return false;
@@ -1101,4 +1102,24 @@ pub(crate) fn metal_cation(elem: &str, count: u32) -> structure::Component {
         locants: vec![],
         count,
     }
+}
+
+/// 塩基性の N (アミド・スルホンアミドでない sp3 の N) に H を 1 つ足す (`inner salt` の陽イオン側)
+pub(crate) fn protonate_amine(c: &mut structure::Component) -> bool {
+    use structure::BondOrder;
+    let n = c.atoms.len();
+    let mut nb: Vec<Vec<(usize, BondOrder)>> = vec![Vec::new(); n];
+    for b in &c.bonds {
+        nb[b.a].push((b.b, b.order));
+        nb[b.b].push((b.a, b.order));
+    }
+    let withdrawing = |x: usize| nb[x].iter().any(|&(_, o)| o != BondOrder::Single) || matches!(c.atoms[x].element.as_str(), "N" | "O" | "S" | "P");
+    let site = (0..n).find(|&i| {
+        let a = &c.atoms[i];
+        a.element == "N" && a.charge == 0 && nb[i].iter().all(|&(x, o)| o == BondOrder::Single && !withdrawing(x)) && nb[i].len() + a.hydrogens as usize == 3
+    });
+    let Some(i) = site else { return false };
+    c.atoms[i].hydrogens += 1;
+    c.atoms[i].charge += 1;
+    true
 }
