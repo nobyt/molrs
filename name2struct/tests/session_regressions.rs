@@ -2714,3 +2714,12 @@ fn cas_stereo_after_heading_and_diacid_esters() {
     same("2-Butenedioic acid (2Z)-, 1-(2-hydroxyethyl) ester", "OCCOC(=O)/C=C\\C(=O)O");
     same("Ethanedioic acid, 1,2-bis[(4-methylphenyl)methyl] ester", "Cc1ccc(COC(=O)C(=O)OCc2ccc(C)cc2)cc1");
 }
+
+#[test]
+fn cas_biguanides_and_toluamides() {
+    same("N-Ethylimidodicarbonimidic diamide", "CCN=C(N)N=C(N)N");
+    same("N-(3,4-Dichlorophenyl)-N'-(1-methylethyl)imidodicarbonimidic diamide", "CC(C)N=C(N)N=C(N)NC1=CC(=C(C=C1)Cl)Cl");
+    same("1-phenylbiguanide", "NC(=N)NC(=N)Nc1ccccc1");
+    same("N,N-diethyl-m-toluamide", "CCN(CC)C(=O)C1=CC=CC(=C1)C");
+    same("N-methyl-2-toluamide", "CC1=CC=CC=C1C(=O)NC");
+}

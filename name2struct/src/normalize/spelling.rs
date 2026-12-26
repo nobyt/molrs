@@ -35,6 +35,15 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("o-anisate", "2-methoxybenzoate", false, false, ""),
         ("m-anisate", "3-methoxybenzoate", false, false, ""),
         ("p-anisate", "4-methoxybenzoate", false, false, ""),
+        // CAS の biguanide
+        ("imidodicarbonimidic diamide", "biguanide", false, false, ""),
+        // `N,N-diethyl-m-toluamide` (DEET)
+        ("2-toluamide", "2-methylbenzamide", false, false, ""),
+        ("3-toluamide", "3-methylbenzamide", false, false, ""),
+        ("4-toluamide", "4-methylbenzamide", false, false, ""),
+        ("o-toluamide", "2-methylbenzamide", false, false, ""),
+        ("m-toluamide", "3-methylbenzamide", false, false, ""),
+        ("p-toluamide", "4-methylbenzamide", false, false, ""),
         ("o-toluic acid", "2-methylbenzoic acid", false, false, ""),
         ("m-toluic acid", "3-methylbenzoic acid", false, false, ""),
         ("p-toluic acid", "4-methylbenzoic acid", false, false, ""),
