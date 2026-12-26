@@ -2280,3 +2280,10 @@ fn anilide_stems_and_generic_anilide_suffixes() {
     same("1-Hexanesulfonanilide, 4'-nitro-", "CCCCCCS(=O)(=O)Nc1ccc([N+](=O)[O-])cc1");
     same("3-methylhexananilide", "CCCC(C)CC(=O)Nc1ccccc1");
 }
+
+#[test]
+fn peptide_p_nitroanilides() {
+    same("Benzyloxycarbonylglycyl-glycyl-arginine-4-nitroanilide", "NC(=N)NCCCC(NC(=O)CNC(=O)CNC(=O)OCc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("Acetylalanine 4-nitroanilide", "CC(NC(C)=O)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("Succinyl-alanyl-alanyl-prolyl-phenylalanine-4-nitroanilide", "CC(NC(=O)CCC(=O)O)C(=O)NC(C)C(=O)N1CCCC1C(=O)NC(Cc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+}

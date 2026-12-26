@@ -186,6 +186,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
+    n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
@@ -1704,6 +1705,74 @@ fn rewrite_modifier_word(word: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// ペプチドの p-ニトロアニリド `Benzyloxycarbonylglycyl-glycyl-arginine-4-nitroanilide`, `Methionine 4-nitroanilide`,
+/// `Succinyl-alanyl-...-valyl-4-nitroanilide` → `N-(benzyloxycarbonylglycylglycylarginyl)-4-nitroaniline`
+/// (アシルの語を繋げて 1 語にする: ハイフンで切ると各アシルが同じ N に付く)。`succinyl` は生化学の慣用で 3-carboxypropanoyl。
+fn peptide_nitroanilide(n: Normalized) -> Normalized {
+    const AA: &[(&str, &str)] = &[
+        ("phenylalanine", "phenylalanyl"), ("isoleucine", "isoleucyl"), ("norleucine", "norleucyl"), ("norvaline", "norvalyl"),
+        ("glycine", "glycyl"), ("alanine", "alanyl"), ("valine", "valyl"), ("leucine", "leucyl"), ("proline", "prolyl"),
+        ("tyrosine", "tyrosyl"), ("tryptophan", "tryptophyl"), ("serine", "seryl"), ("threonine", "threonyl"),
+        ("cysteine", "cysteinyl"), ("methionine", "methionyl"), ("asparagine", "asparaginyl"), ("glutamine", "glutaminyl"),
+        ("lysine", "lysyl"), ("arginine", "arginyl"), ("histidine", "histidyl"), ("citrulline", "citrullyl"), ("ornithine", "ornithyl"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut found = None;
+    for pat in [" p-nitroanilide", "-p-nitroanilide", " 4-nitroanilide", "-4-nitroanilide"] {
+        if let Some(i) = lo.find(pat) {
+            found = Some((i, i + pat.len()));
+            break;
+        }
+    }
+    let Some((st, en)) = found else { return n };
+    // 後ろは塩の語だけ
+    let tail = &lo[en..];
+    if !(tail.is_empty() || [" hydrochloride", " dihydrochloride", " acetate", " trifluoroacetate", " hydrobromide"].contains(&tail)) {
+        return n;
+    }
+    let body = &t[..st];
+    if body.contains(' ') || body.contains(['(', '[', ',']) {
+        return n;
+    }
+    let parts: Vec<&str> = body.split('-').collect();
+    let mut out = String::new();
+    for (k, p) in parts.iter().enumerate() {
+        let pl = p.to_ascii_lowercase();
+        let last = k + 1 == parts.len();
+        // 1 文字の部分 (`N`, `L`, `D`, `O`) はハイフンを残す
+        if p.len() <= 2 {
+            out.push_str(p);
+            out.push('-');
+            continue;
+        }
+        let mut w = pl.clone();
+        if last {
+            if let Some((a, yl)) = AA.iter().find(|(a, _)| w.ends_with(a)) {
+                w = format!("{}{}", &w[..w.len() - a.len()], yl);
+            }
+            if !w.ends_with("yl") {
+                return n;
+            }
+        } else if !w.ends_with("yl") {
+            return n;
+        }
+        out.push_str(&w);
+    }
+    let out = if let Some(r) = out.strip_prefix("methoxysuccinyl") {
+        format!("(4-methoxy-4-oxobutanoyl){r}")
+    } else if let Some(r) = out.strip_prefix("succinyl") {
+        format!("(3-carboxypropanoyl){r}")
+    } else if let Some(r) = out.strip_prefix("glutaryl") {
+        format!("(4-carboxybutanoyl){r}")
+    } else {
+        out
+    };
+    let new = format!("N-({out})-4-nitroaniline");
+    let pieces = [Piece::Lit(&new, 0), Piece::Src(en..t.len())];
+    assemble(&n, &pieces)
 }
 
 /// CAS の官能の修飾だけの倒置名 `Acetaldehyde, methylhydrazone`, `Acetophenone, oxime`, `Acetone, semicarbazone`
