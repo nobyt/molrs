@@ -2729,3 +2729,9 @@ fn carbamothioic_chlorides_are_acid_halides() {
     same("Carbamothioic chloride, dimethyl-", "CN(C)C(Cl)=S");
     same("Carbamothioic chloride, (4-chlorophenyl)methyl-(9CI)", "C1=CC(=CC=C1CNC(=S)Cl)Cl");
 }
+
+#[test]
+fn parenthesized_indicated_hydrogen_before_ring_names() {
+    same("4,4,7,7-Tetranitro-4,5,6,7-tetrahydro(2H)benzotriazole", "C1CC(C2=NNN=C2C1([N+](=O)[O-])[N+](=O)[O-])([N+](=O)[O-])[N+](=O)[O-]");
+    same("1,2,4,5,7,8-Hexachloro(9H)xanthene", "Clc1cc(Cl)c2Oc3c(Cl)cc(Cl)c(Cl)c3Cc2c1Cl");
+}

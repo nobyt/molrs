@@ -2065,3 +2065,32 @@ pub(super) fn spaced_ane_sulfonate(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// `4,5,6,7-Tetrahydro(2H)benzotriazole`, `1,2,4,5,7,8-Hexachloro(9H)xanthene` (PubChem): 括弧の指示水素が環の名前の
+/// 直前にある (重水素の `(2H)` ではない) → `...tetrahydro-2H-benzotriazole`
+pub(super) fn parenthesized_indicated_h(n: Normalized) -> Normalized {
+    const RING: &[&str] = &["benz", "pyr", "xanth", "quinol", "isoquinol", "indol", "indaz", "furan", "thiophen", "naphth", "chromen", "purin", "imidazol", "triazol", "tetrazol", "carbazol", "acridin", "phenanthr", "anthrac", "fluoren", "azepin", "diazepin", "thiazin", "oxazin", "pteridin", "inden", "azulen"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'(' || !(i == 0 || b[i - 1].is_ascii_lowercase()) {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        if j == i + 1 || b.get(j) != Some(&b'H') || b.get(j + 1) != Some(&b')') || !RING.iter().any(|r| lo[j + 2..].starts_with(r)) {
+            i += 1;
+            continue;
+        }
+        let ih = &t[i + 1..j + 1];
+        hits.push((i, j + 2, if i == 0 { format!("{ih}-") } else { format!("-{ih}-") }));
+        i = j + 2;
+    }
+    replace_hits(n, &t, hits)
+}
