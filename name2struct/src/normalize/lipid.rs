@@ -490,3 +490,145 @@ pub(super) fn lipid_sn(n: Normalized) -> Normalized {
     }
     assemble(&n, &[Piece::Src(0..i + 1), Piece::Lit("sn-", i + 1), Piece::Src(i + 1..t.len())])
 }
+
+/// LIPID MAPS 風の位置番号に付いた記述子 `2S,4S,6S-trimethyl-3S-hydroxy-tetracosanoyl`, `(2E)-docos-2-enoyl` →
+/// その括弧 (か語) の先頭に集める `(2S,3S,4S,6S)-2,4,6-trimethyl-3-hydroxy-tetracosanoyl`
+pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    // (位置, 終わり, 記述子の列, 書き換え後の位置番号)
+    let mut toks: Vec<(usize, usize, Vec<String>, Option<String>)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ');
+        if !lead || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        // 既存の `(2E)-` は括弧ごと
+        let mut j = i;
+        let mut locs: Vec<String> = Vec::new();
+        let mut descs: Vec<String> = Vec::new();
+        loop {
+            let st = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == st {
+                break;
+            }
+            let num = &t[st..j];
+            if j < b.len() && matches!(b[j], b'R' | b'S') && b.get(j + 1).is_some_and(|c| matches!(c, b',' | b'-')) {
+                descs.push(format!("{num}{}", b[j] as char));
+                j += 1;
+            }
+            locs.push(num.to_string());
+            if j < b.len() && b[j] == b',' && b.get(j + 1).is_some_and(|c| c.is_ascii_digit()) {
+                j += 1;
+                continue;
+            }
+            break;
+        }
+        let after_ok = b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase());
+        if descs.is_empty() || !after_ok {
+            i = j.max(i + 1);
+            continue;
+        }
+        toks.push((i, j, descs, Some(locs.join(","))));
+        i = j;
+    }
+    if toks.is_empty() {
+        return n;
+    }
+    // 範囲 (閉じていない括弧の直後か語の先頭) ごとにまとめる
+    let scope_start = |i: usize| {
+        let mut depth = 0i32;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => return k + 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => return k + 1,
+                _ => {}
+            }
+        }
+        0
+    };
+    let scope_end = |s0: usize| {
+        let mut depth = 0i32;
+        for (k, &c) in b.iter().enumerate().skip(s0) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' if depth == 0 => return k,
+                b')' | b']' | b'}' => depth -= 1,
+                b' ' if depth == 0 => return k,
+                _ => {}
+            }
+        }
+        b.len()
+    };
+    let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
+    for (k, tk) in toks.iter().enumerate() {
+        let s0 = scope_start(tk.0);
+        match groups.iter_mut().find(|g| g.0 == s0) {
+            Some(g) => g.1.push(k),
+            None => groups.push((s0, vec![k])),
+        }
+    }
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (s0, ks) in &groups {
+        let e0 = scope_end(*s0);
+        let mut all: Vec<String> = ks.iter().flat_map(|&k| toks[k].2.clone()).collect();
+        // 同じ範囲の深さ 0 の `(2E)-` も取り込む
+        let mut depth = 0i32;
+        let mut k = *s0;
+        while k < e0 {
+            match b[k] {
+                // `((2E)-hexacos-2-enoyl)`: 外の括弧ごと外す
+                b'(' if depth == 0 && b.get(k + 1) == Some(&b'(') => {
+                    let inner_ok = t[k + 1..e0].find(")-").is_some_and(|c| {
+                        let inner = &t[k + 2..k + 1 + c];
+                        !inner.is_empty() && inner.split(',').all(|x| x.len() >= 2 && x[..x.len() - 1].bytes().all(|d| d.is_ascii_digit()) && matches!(x.as_bytes()[x.len() - 1], b'E' | b'Z' | b'R' | b'S'))
+                    });
+                    match (inner_ok, matching_close(&t[k..e0])) {
+                        (true, Some(close)) => {
+                            let c = t[k + 1..e0].find(")-").unwrap();
+                            all.extend(t[k + 2..k + 1 + c].split(',').map(|x| x.to_string()));
+                            hits.push((k, k + 1 + c + 2, String::new()));
+                            hits.push((k + close, k + close + 1, String::new()));
+                            k = k + 1 + c + 2;
+                            continue;
+                        }
+                        _ => depth += 1,
+                    }
+                }
+                b'(' if depth == 0 => {
+                    if let Some(c) = t[k..e0].find(")-") {
+                        let inner = &t[k + 1..k + c];
+                        let is_block = !inner.is_empty() && inner.split(',').all(|x| x.len() >= 2 && x[..x.len() - 1].bytes().all(|d| d.is_ascii_digit()) && matches!(x.as_bytes()[x.len() - 1], b'E' | b'Z' | b'R' | b'S'));
+                        if is_block {
+                            all.extend(inner.split(',').map(|x| x.to_string()));
+                            hits.push((k, k + c + 2, String::new()));
+                            k += c + 2;
+                            continue;
+                        }
+                    }
+                    depth += 1;
+                }
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            k += 1;
+        }
+        let num = |x: &String| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse::<u32>().unwrap_or(0);
+        all.sort_by_key(num);
+        all.dedup();
+        hits.push((*s0, *s0, format!("({})-", all.join(","))));
+        for &k in ks {
+            hits.push((toks[k].0, toks[k].1, toks[k].3.clone().unwrap_or_default()));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
