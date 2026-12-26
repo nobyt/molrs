@@ -2401,3 +2401,11 @@ fn substituted_trehalose_inline_lipid_descriptors_and_alpha_trifluorotoluidines(
     same("4-Nitro-alpha,alpha,alpha-trifluoro-o-toluidine", "Nc1ccc([N+](=O)[O-])cc1C(F)(F)F");
     same("Isonicotinamidine, N-(alpha,alpha,alpha-trifluoro-m-tolyl)-", "C1=CC(=CC(=C1)N=C(C2=CC=NC=C2)N)C(F)(F)F");
 }
+
+#[test]
+fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
+    same("1,2,3,6-Tetrahydrophthalimide", "C1C=CCC2C1C(=O)NC2=O");
+    same("N-phenyl-3,4,5,6-tetrahydrophthalimide", "O=C1N(c2ccccc2)C(=O)C2=C1CCCC2");
+    same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
+    same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
+}

@@ -212,6 +212,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
     n = bare_alditol(n);
+    n = hydrophthalimide_locants(n);
     n = substituted_trehalose(n);
     n = alpha_trihalo_toluene(n);
     n = vendor_bis_azoline(n);

@@ -1361,3 +1361,99 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// `1,2,3,6-tetrahydrophthalimide`, `3,4-dibromohexahydrophthalimide`: フタル酸の番号 (1, 2 がカルボニルの付く炭素) を
+/// イソインドールの番号に直す (1 → 7a, 2 → 3a, 3..6 → 4..7)。番号のない hexahydro は 3a,4,5,6,7,7a、tetrahydro は 3a,4,7,7a
+pub(super) fn hydrophthalimide_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let lb = lo.as_bytes();
+    let map = |x: &str| -> Option<&'static str> {
+        Some(match x {
+            "1" => "7a",
+            "2" => "3a",
+            "3" => "4",
+            "4" => "5",
+            "5" => "6",
+            "6" => "7",
+            _ => return None,
+        })
+    };
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (stem, def) in [("tetrahydrophthalimid", "3a,4,7,7a"), ("hexahydrophthalimid", "3a,4,5,6,7,7a"), ("dihydrophthalimid", "")] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(stem) {
+            let k = from + off;
+            from = k + stem.len();
+            // 語の頭
+            let mut depth = 0i32;
+            let mut s0 = 0;
+            for i in (0..k).rev() {
+                match lb[i] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => {
+                        s0 = i + 1;
+                        break;
+                    }
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    b' ' if depth == 0 => {
+                        s0 = i + 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            // 深さ 0 の位置番号の列を直す
+            let mut local: Vec<(usize, usize, String)> = Vec::new();
+            let mut hydro_locs = false;
+            let mut depth = 0i32;
+            let mut i = s0;
+            let mut ok = true;
+            while i < k {
+                match lb[i] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => depth -= 1,
+                    _ => {}
+                }
+                let lead = i == s0 || matches!(lb[i - 1], b'-' | b'(' | b'[');
+                if depth == 0 && lead && lb[i].is_ascii_digit() {
+                    let mut j = i;
+                    while j < k && (lb[j].is_ascii_digit() || lb[j] == b',') {
+                        j += 1;
+                    }
+                    if lb.get(j) == Some(&b'-') {
+                        let mapped: Option<Vec<&str>> = lo[i..j].split(',').map(map).collect();
+                        let Some(mut m) = mapped else {
+                            ok = false;
+                            break;
+                        };
+                        if j + 1 == k {
+                            hydro_locs = true;
+                            m.sort_by_key(|x| (x.trim_end_matches('a').parse::<u32>().unwrap_or(0), x.len()));
+                        }
+                        local.push((i, j, m.join(",")));
+                    }
+                    i = j;
+                    continue;
+                }
+                i += 1;
+            }
+            if !ok {
+                continue;
+            }
+            if !hydro_locs {
+                if def.is_empty() {
+                    continue;
+                }
+                let sep = if k == s0 || lb[k - 1] == b'-' || lb[k - 1] == b'(' { "" } else { "-" };
+                local.push((k, k, format!("{sep}{def}-")));
+            }
+            hits.extend(local);
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
