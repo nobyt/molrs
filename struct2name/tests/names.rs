@@ -1070,3 +1070,16 @@ fn peroxols_and_other_suffixes() {
         ("CCOC(=NN)c1ccccc1", "ethyl benzenecarbohydrazonate"),
     ]);
 }
+
+/// 同じ酸の誘導体の中の順 (P-43.1 の表 4.2, 4.3)。アミジンはカルボン酸のアミドの側なのでスルホンアミドより上位。
+#[test]
+fn order_within_a_class() {
+    check(&[
+        ("NC(=N)c1ccc(S(N)(=O)=O)cc1", "4-sulfamoylbenzene-1-carboximidamide"),
+        ("NC(=O)c1ccc(C(N)=N)cc1", "4-carbamimidoylbenzamide"),
+        ("NC(=N)Nc1ccc(C(N)=N)cc1", "4-(carbamimidoylamino)benzene-1-carboximidamide"),
+        ("CC(O)=NN", "ethanehydrazonic acid"),
+        ("OOc1ccc(C(=O)O)cc1", "4-hydroperoxybenzoic acid"),
+        ("O[Se](=O)c1ccc(P(=O)(O)O)cc1", "4-phosphonobenzene-1-seleninic acid"),
+    ]);
+}

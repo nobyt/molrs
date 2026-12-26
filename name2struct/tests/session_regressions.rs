@@ -2371,3 +2371,9 @@ fn peptide_penicillamine_deamino_cys_and_ring_substituted_residues() {
 fn peptides_with_two_disulfide_pairs() {
     same("H-Cys(1)-Pro-Cys(2)-Phe-Leu-Leu-Gly-Cys(1)-Cys(2)-OH", "CC(C)C[C@H]1C(=O)N[C@H](C(=O)NCC(=O)N[C@H]2CSSC[C@@H](C(=O)N3CCC[C@H]3C(=O)N[C@@H](CSSC[C@H](NC2=O)C(=O)O)C(=O)N[C@H](C(=O)N1)CC4=CC=CC=C4)N)CC(C)C");
 }
+
+#[test]
+fn hydroperoxybenzoic_is_not_peroxybenzoic() {
+    same("4-hydroperoxybenzoic acid", "OOc1ccc(cc1)C(=O)O");
+    same("3-chloroperoxybenzoic acid", "OOC(=O)c1cccc(Cl)c1");
+}

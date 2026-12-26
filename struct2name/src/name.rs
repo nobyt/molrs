@@ -183,7 +183,11 @@ impl<'a> Namer<'a> {
         if !self.opt.full {
             gs.extend(groups::cations(m));
             gs.extend(groups::ring_oxides(m));
-            gs.extend(groups::acyl_extras(m));
+            // ヒドラゾン酸 `ethanehydrazonic acid` は `N-aminoethanimidic acid` としては読まない
+            let extras = groups::acyl_extras(m);
+            let hydrazonic: HashSet<usize> = extras.iter().filter(|g| g.suf.term.starts_with("hydrazon")).filter_map(|g| g.c).collect();
+            gs.retain(|g| !(g.suf.term.starts_with("imid") && g.c.is_some_and(|c| hydrazonic.contains(&c))));
+            gs.extend(extras);
             gs.extend(groups::ylidene_amides(m));
         }
         // 窒素の環はシランやホスファンより上位 (P-44.1.2): `1-(trimethylsilyl)-1H-imidazole`
@@ -2368,7 +2372,7 @@ impl<'a> Namer<'a> {
             "Al" => rank::HETERO + 9,
             // `pentafluoro(phenyl)-lambda6-sulfane`, `dichloro(methyl)-lambda3-iodane`: 炭素より上位 (P-44.1.2)。
             // S=O はスルホンなどの接頭語になる
-            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + 9,
+            "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + if matches!(el, "S" | "Se" | "Te") { 8 } else { 9 },
             "S" | "Se" | "Te" | "Po" | "I" | "Br" | "Cl" if m.lambda(a).is_some() => rank::NONE + 1,
             // 2 原子だけの成分 (`fluorobromane`, `deuteriochlorane`)
             "I" | "Br" | "Cl" | "F" if m.atoms.len() == 2 => rank::NONE + 10 + ["I", "Br", "Cl", "F"].iter().position(|x| *x == el).unwrap() as u32,
