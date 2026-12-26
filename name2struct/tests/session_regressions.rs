@@ -2421,3 +2421,19 @@ fn unbracketed_nesting_on_phosphonic_acid_keeps_substituents_on_the_chain() {
     same("1-amino-2-chloropropylphosphonic acid", "CC(Cl)C(N)P(=O)(O)O");
     same("1-amino-3-(methylthio)propyl(phenyl)phosphinic acid", "CSCCC(N)P(=O)(O)c1ccccc1");
 }
+
+#[test]
+fn cas_inverted_ortho_meta_para_parents_and_toluidides() {
+    same("p-Dioxane, 2,5-dimethyl-3-methylene-", "CC1COC(C(=C)O1)C");
+    same("m-Anisidine, N-methyl-N-nitroso-", "CN(C1=CC(=CC=C1)OC)N=O");
+    same("o-Anisic acid, 3,5-diiodo-", "COc1c(I)cc(I)cc1C(=O)O");
+    same("o-Acetotoluidide, 6'-chloro-2-(isobutylamino)-", "CC1=C(C(=CC=C1)Cl)NC(=O)CNCC(C)C");
+    same("o-Cresol, 4-hexyl-alpha-(2-hydroxyanilino)-", "CCCCCCc1ccc(O)c(CNc2ccccc2O)c1");
+    same("m-Toluidine, 4-(octyloxy)-alpha-(propylthio)-", "CCCCCCCCOc1ccc(N)cc1CSCCC");
+}
+
+#[test]
+fn two_alpha_prefixes_on_one_tolyl_do_not_panic() {
+    same("alpha-Bromo-alpha-methyl-p-tolyl 5-chloro-2-thienyl ketone", "CC(Br)c1ccc(C(=O)c2ccc(Cl)s2)cc1");
+    same("dibenzo-p-dioxin", "c1ccc2c(c1)Oc1ccccc1O2");
+}

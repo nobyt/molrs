@@ -1501,8 +1501,11 @@ pub(super) fn uninvert(n: Normalized) -> Normalized {
                 return assemble(&n, &pieces);
             }
         }
+        // (`o-Anisic acid, 3,5-diiodo-`, `p-Cymene-2-carboxanilide, ...`: o-/m-/p- で始まる母体の前のハイフンは残す)
+        let omp_head = t[head.clone()].len() > 2 && matches!(t.as_bytes()[head.start], b'o' | b'm' | b'p' | b'O' | b'M' | b'P') && t.as_bytes()[head.start + 1] == b'-';
         let head_letter = t[head.clone()].starts_with(|c: char| c.is_ascii_alphabetic())
-            && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x));
+            && !["L-", "D-", "DL-"].iter().any(|x| t[head.clone()].starts_with(x))
+            && !omp_head;
         // `Benzylphenethylamine, N-methoxycarbonyl-`: 母体が置換基で始まるならハイフンを残す
         // (methoxycarbonylbenzyl とつながらないように)
         let head_is_prefixed = {

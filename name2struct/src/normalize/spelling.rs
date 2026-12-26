@@ -25,6 +25,79 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-o-phenetidino", "-(2-ethoxyanilino)", false, false, ""),
         ("-m-phenetidino", "-(3-ethoxyanilino)", false, false, ""),
         ("-p-phenetidino", "-(4-ethoxyanilino)", false, false, ""),
+        // `m-Anisidine`, `p-Toluic acid`, `p-anisate`, `p-Dioxane` (CAS の倒置名に多い)
+        ("o-anisidin", "2-methoxyanilin", false, false, ""),
+        ("m-anisidin", "3-methoxyanilin", false, false, ""),
+        ("p-anisidin", "4-methoxyanilin", false, false, ""),
+        ("o-anisic acid", "2-methoxybenzoic acid", false, false, ""),
+        ("m-anisic acid", "3-methoxybenzoic acid", false, false, ""),
+        ("p-anisic acid", "4-methoxybenzoic acid", false, false, ""),
+        ("o-anisate", "2-methoxybenzoate", false, false, ""),
+        ("m-anisate", "3-methoxybenzoate", false, false, ""),
+        ("p-anisate", "4-methoxybenzoate", false, false, ""),
+        ("o-toluic acid", "2-methylbenzoic acid", false, false, ""),
+        ("m-toluic acid", "3-methylbenzoic acid", false, false, ""),
+        ("p-toluic acid", "4-methylbenzoic acid", false, false, ""),
+        ("o-toluate", "2-methylbenzoate", false, false, ""),
+        ("m-toluate", "3-methylbenzoate", false, false, ""),
+        ("p-toluate", "4-methylbenzoate", false, false, ""),
+        ("p-dioxane", "1,4-dioxane", false, false, ""),
+        ("m-dioxane", "1,3-dioxane", false, false, ""),
+        // `o-Acetotoluidide, 6'-chloro-2-...-` = 6'-chloro-2-...-2'-methylacetanilide (CAS)
+        ("o-acetotoluidide", "2'-methylacetanilide", false, false, ""),
+        ("m-acetotoluidide", "3'-methylacetanilide", false, false, ""),
+        ("p-acetotoluidide", "4'-methylacetanilide", false, false, ""),
+        ("o-acetoanisidide", "2'-methoxyacetanilide", false, false, ""),
+        ("m-acetoanisidide", "3'-methoxyacetanilide", false, false, ""),
+        ("p-acetoanisidide", "4'-methoxyacetanilide", false, false, ""),
+        ("o-acetophenetidide", "2'-ethoxyacetanilide", false, false, ""),
+        ("m-acetophenetidide", "3'-ethoxyacetanilide", false, false, ""),
+        ("p-acetophenetidide", "4'-ethoxyacetanilide", false, false, ""),
+        ("o-propionotoluidide", "2'-methylpropionanilide", false, false, ""),
+        ("m-propionotoluidide", "3'-methylpropionanilide", false, false, ""),
+        ("p-propionotoluidide", "4'-methylpropionanilide", false, false, ""),
+        ("o-propionoanisidide", "2'-methoxypropionanilide", false, false, ""),
+        ("m-propionoanisidide", "3'-methoxypropionanilide", false, false, ""),
+        ("p-propionoanisidide", "4'-methoxypropionanilide", false, false, ""),
+        ("o-propionophenetidide", "2'-ethoxypropionanilide", false, false, ""),
+        ("m-propionophenetidide", "3'-ethoxypropionanilide", false, false, ""),
+        ("p-propionophenetidide", "4'-ethoxypropionanilide", false, false, ""),
+        ("o-butyrotoluidide", "2'-methylbutyranilide", false, false, ""),
+        ("m-butyrotoluidide", "3'-methylbutyranilide", false, false, ""),
+        ("p-butyrotoluidide", "4'-methylbutyranilide", false, false, ""),
+        ("o-butyroanisidide", "2'-methoxybutyranilide", false, false, ""),
+        ("m-butyroanisidide", "3'-methoxybutyranilide", false, false, ""),
+        ("p-butyroanisidide", "4'-methoxybutyranilide", false, false, ""),
+        ("o-butyrophenetidide", "2'-ethoxybutyranilide", false, false, ""),
+        ("m-butyrophenetidide", "3'-ethoxybutyranilide", false, false, ""),
+        ("p-butyrophenetidide", "4'-ethoxybutyranilide", false, false, ""),
+        ("o-valerotoluidide", "2'-methylvaleranilide", false, false, ""),
+        ("m-valerotoluidide", "3'-methylvaleranilide", false, false, ""),
+        ("p-valerotoluidide", "4'-methylvaleranilide", false, false, ""),
+        ("o-valeroanisidide", "2'-methoxyvaleranilide", false, false, ""),
+        ("m-valeroanisidide", "3'-methoxyvaleranilide", false, false, ""),
+        ("p-valeroanisidide", "4'-methoxyvaleranilide", false, false, ""),
+        ("o-valerophenetidide", "2'-ethoxyvaleranilide", false, false, ""),
+        ("m-valerophenetidide", "3'-ethoxyvaleranilide", false, false, ""),
+        ("p-valerophenetidide", "4'-ethoxyvaleranilide", false, false, ""),
+        ("o-benzotoluidide", "2'-methylbenzanilide", false, false, ""),
+        ("m-benzotoluidide", "3'-methylbenzanilide", false, false, ""),
+        ("p-benzotoluidide", "4'-methylbenzanilide", false, false, ""),
+        ("o-benzoanisidide", "2'-methoxybenzanilide", false, false, ""),
+        ("m-benzoanisidide", "3'-methoxybenzanilide", false, false, ""),
+        ("p-benzoanisidide", "4'-methoxybenzanilide", false, false, ""),
+        ("o-benzophenetidide", "2'-ethoxybenzanilide", false, false, ""),
+        ("m-benzophenetidide", "3'-ethoxybenzanilide", false, false, ""),
+        ("p-benzophenetidide", "4'-ethoxybenzanilide", false, false, ""),
+        ("o-formotoluidide", "2'-methylformanilide", false, false, ""),
+        ("m-formotoluidide", "3'-methylformanilide", false, false, ""),
+        ("p-formotoluidide", "4'-methylformanilide", false, false, ""),
+        ("o-formoanisidide", "2'-methoxyformanilide", false, false, ""),
+        ("m-formoanisidide", "3'-methoxyformanilide", false, false, ""),
+        ("p-formoanisidide", "4'-methoxyformanilide", false, false, ""),
+        ("o-formophenetidide", "2'-ethoxyformanilide", false, false, ""),
+        ("m-formophenetidide", "3'-ethoxyformanilide", false, false, ""),
+        ("p-formophenetidide", "4'-ethoxyformanilide", false, false, ""),
         ("o-phenetidin", "2-ethoxyanilin", false, false, ""),
         ("m-phenetidin", "3-ethoxyanilin", false, false, ""),
         ("p-phenetidin", "4-ethoxyanilin", false, false, ""),
@@ -1305,11 +1378,49 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
         ("methylaniline", "aniline"),
         ("methylanilino", "anilino"),
         ("methylphenyl", "phenyl"),
+        ("methylphenol", "phenol"),
     ];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
-    for (pre, hal) in [("alpha,alpha,alpha-trifluoro-", "trifluoromethyl"), ("alpha,alpha,alpha-trichloro-", "trichloromethyl")] {
+    // `alpha-(propylthio)-`, `alpha-chloro-`: メチルの α 位の 1 つの置換基 → `[(propylthio)methyl]`, `(chloromethyl)`
+    let mut singles: Vec<(String, String)> = Vec::new();
+    {
+        let lb = lo.as_bytes();
+        let mut k = 0;
+        while let Some(off) = lo[k..].find("alpha-") {
+            let i = k + off;
+            k = i + 6;
+            let lead = i == 0 || matches!(lb[i - 1], b'-' | b'(' | b'[' | b' ');
+            if !lead {
+                continue;
+            }
+            let r = &t[i + 6..];
+            let g = if r.starts_with('(') {
+                let Some(c) = matching_close(r) else { continue };
+                if r.as_bytes().get(c + 1) != Some(&b'-') {
+                    continue;
+                }
+                &r[..c + 1]
+            } else {
+                let e = r.find('-').unwrap_or(0);
+                let w = &r[..e];
+                if e == 0 || !w.bytes().all(|c| c.is_ascii_alphabetic()) || !["chloro", "bromo", "fluoro", "iodo", "hydroxy", "methoxy", "ethoxy", "amino", "cyano", "phenyl", "methyl", "ethyl", "mercapto", "nitro"].contains(&w.to_ascii_lowercase().as_str()) {
+                    continue;
+                }
+                w
+            };
+            let full = format!("{}{}-", &lo[i..i + 6], g.to_ascii_lowercase());
+            let rep = if g.starts_with('(') { format!("[{g}methyl]") } else { format!("({g}methyl)") };
+            if !singles.iter().any(|x| x.0 == full) {
+                singles.push((full, rep));
+            }
+        }
+    }
+    let fixed = [("alpha,alpha,alpha-trifluoro-".to_string(), "(trifluoromethyl)".to_string()), ("alpha,alpha,alpha-trichloro-".to_string(), "(trichloromethyl)".to_string())];
+    let mut cands: Vec<(usize, usize, usize, usize, String)> = Vec::new();
+    for (pre, hal) in fixed.iter().chain(singles.iter()) {
+        let pre = pre.as_str();
         let mut from = 0;
         while let Some(off) = lo[from..].find(pre) {
             let i = from + off;
@@ -1353,8 +1464,14 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
             }
             let Some(&(stem, rep)) = STEMS.iter().find(|(s, _)| r[2..].starts_with(s)) else { continue };
             let end = p + 2 + stem.len();
-            hits.push((i, from, String::new()));
-            hits.push((p, end, format!("{pos}-({hal}){rep}")));
+            cands.push((i, from, p, end, format!("{pos}-{hal}{rep}")));
+        }
+    }
+    // 同じ母体を 2 つの接頭語が指す (`alpha-bromo-alpha-methyl-p-tolyl`) ものは書き換えない
+    for c in &cands {
+        if cands.iter().filter(|d| d.2 == c.2).count() == 1 && !cands.iter().any(|d| d.0 != c.0 && d.0 < c.1 && c.0 < d.1) {
+            hits.push((c.0, c.1, String::new()));
+            hits.push((c.2, c.3, c.4.clone()));
         }
     }
     if hits.is_empty() {
