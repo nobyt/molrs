@@ -162,6 +162,9 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_cas_ratio_ester(name) {
         return Ok(r);
     }
+    if let Some(r) = parse_cyclic_peptide(name) {
+        return Ok(r);
+    }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
     let err = match first {
         // `(S)-Toluene-4-sulfonic acid pyrrolidin-3-yl ester`: 先頭の R/S が酸の側に立体中心を見つけられなければ、
@@ -294,6 +297,111 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_cas_bare_ester(name))
         .or_else(|| parse_dehyphenated(name))
         .ok_or(err)
+}
+
+/// 3 文字略号の環状ペプチド `cyclo[Ala-Gly-D-Phe-Pro]` と、ジスルフィドの印 `H-Cys(1)-Tyr-...-Cys(1)-NH2`:
+/// 直鎖のペプチド (`H-...-OH`, 印を外したもの) を組み、N 末端の N と C 末端のカルボキシ C を結ぶ (OH を外す)、
+/// または 2 つの SH を結ぶ。印の組は 1 つだけ (どの残基かを並びから決めない)。
+fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
+    use structure::{Bond, BondOrder};
+    let (cyclo, body) = match name.strip_prefix("cyclo[").and_then(|r| r.strip_suffix(']')) {
+        Some(b) => (true, b.to_string()),
+        None => (false, name.to_string()),
+    };
+    let ss = body.matches("Cys(1)").count() + body.matches("Pen(1)").count();
+    if !cyclo && ss == 0 {
+        return None;
+    }
+    if ss != 0 && ss != 2 || body.contains("(2)") || body.matches("(1)").count() != ss {
+        return None;
+    }
+    if body.contains(['[', ' ']) {
+        return None;
+    }
+    let body = body.replace("Cys(1)", "Cys").replace("Pen(1)", "Pen");
+    let linear = if cyclo { format!("H-{body}-OH") } else { body };
+    let mut r = parse(&linear).ok()?;
+    let ci = (0..r.structure.components.len()).max_by_key(|&i| r.structure.components[i].atoms.len())?;
+    let c = &mut r.structure.components[ci];
+    let nb = |c: &structure::Component, i: usize| -> Vec<(usize, BondOrder)> {
+        c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
+    };
+    let is_carbonyl = |c: &structure::Component, i: usize| {
+        c.atoms[i].element == "C" && nb(c, i).iter().any(|&(j, o)| o == BondOrder::Double && c.atoms[j].element == "O")
+    };
+    let amide_n = |c: &structure::Component, i: usize| c.atoms[i].element == "N" && nb(c, i).iter().any(|&(j, _)| is_carbonyl(c, j));
+    if ss == 2 {
+        let sh: Vec<usize> = (0..c.atoms.len()).filter(|&i| c.atoms[i].element == "S" && c.atoms[i].hydrogens == 1 && c.atoms[i].charge == 0 && nb(c, i).len() == 1).collect();
+        if sh.len() != 2 {
+            return None;
+        }
+        c.atoms[sh[0]].hydrogens -= 1;
+        c.atoms[sh[1]].hydrogens -= 1;
+        c.bonds.push(Bond { a: sh[0], b: sh[1], order: BondOrder::Single });
+    }
+    if cyclo {
+        // N 末端: アミドでない NH で、隣の炭素が C(=O)N に付く
+        let nt: Vec<usize> = (0..c.atoms.len())
+            .filter(|&i| {
+                c.atoms[i].element == "N" && c.atoms[i].hydrogens >= 1 && c.atoms[i].charge == 0 && !amide_n(c, i)
+                    && nb(c, i).iter().all(|&(_, o)| o == BondOrder::Single)
+                    && nb(c, i).iter().any(|&(a, _)| nb(c, a).iter().any(|&(k, _)| k != i && is_carbonyl(c, k) && nb(c, k).iter().any(|&(m, _)| amide_n(c, m))))
+            })
+            .collect();
+        // C 末端: C(=O)OH で、隣の炭素がアミドの N に付く
+        let ct: Vec<(usize, usize)> = (0..c.atoms.len())
+            .filter_map(|i| {
+                if !is_carbonyl(c, i) {
+                    return None;
+                }
+                let oh = nb(c, i).into_iter().find(|&(j, o)| o == BondOrder::Single && c.atoms[j].element == "O" && c.atoms[j].hydrogens == 1 && nb(c, j).len() == 1)?.0;
+                let ca = nb(c, i).into_iter().find(|&(j, _)| c.atoms[j].element == "C")?.0;
+                nb(c, ca).iter().any(|&(m, _)| amide_n(c, m)).then_some((i, oh))
+            })
+            .collect();
+        if nt.len() != 1 || ct.len() != 1 {
+            return None;
+        }
+        let (cc, oh) = ct[0];
+        let n = nt[0];
+        c.atoms[n].hydrogens -= 1;
+        c.bonds.push(Bond { a: cc, b: n, order: BondOrder::Single });
+        // OH の O を外す (番号を詰める)
+        let fix = |x: usize| if x > oh { x - 1 } else { x };
+        c.atoms.remove(oh);
+        c.bonds.retain(|b| b.a != oh && b.b != oh);
+        for b in &mut c.bonds {
+            b.a = fix(b.a);
+            b.b = fix(b.b);
+        }
+        c.locants.retain(|l| l.atom != oh);
+        for l in &mut c.locants {
+            l.atom = fix(l.atom);
+        }
+        for d in &mut c.stereo {
+            use structure::StereoDescriptor as D;
+            match d {
+                D::Tetrahedral { atom, .. } => *atom = fix(*atom),
+                D::DoubleBond { a, b, .. } | D::RingRelative { a, b, .. } => {
+                    *a = fix(*a);
+                    *b = fix(*b);
+                }
+                D::Spatial { atom, nbrs, .. } => {
+                    *atom = fix(*atom);
+                    for x in nbrs.iter_mut() {
+                        *x = match *x {
+                            Some(y) if y == oh => None,
+                            Some(y) => Some(fix(y)),
+                            None => None,
+                        };
+                    }
+                }
+                D::Unresolved { .. } => {}
+            }
+        }
+    }
+    r.name = name.to_string();
+    Some(r)
 }
 
 /// CAS の `1-Propanaminium, N,N,N-trimethyl-3-sulfo-, inner salt`, `..., hydroxide, inner salt`,
