@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 
 fn parse(s: &str) -> CxSmiles {
     parse_cxsmiles(s).unwrap_or_else(|e| panic!("{s}: {e}"))
@@ -1091,4 +1092,182 @@ fn matcher_agrees_with_matches_cxsmiles() {
             assert_eq!(matcher.matches(&CxTarget::new(&t).unwrap()).unwrap(), direct);
         }
     }
+}
+
+/// 一致ごとの `R1=*C R2=*Cl`。
+fn assigned(markush: &str, options: &MarkushOptions, compound: &str) -> Vec<String> {
+    let markush = parse(markush).markush(options).unwrap();
+    let target = MarkushTarget::new(parse(compound).to_graph().unwrap());
+    let found = markush.matches(&target).unwrap();
+    assert_eq!(markush.is_match(&target).unwrap(), !found.is_empty());
+    let show = |m: &MarkushMatch| {
+        let groups = m.groups.iter();
+        let names = groups.map(|g| format!("{}={}", g.label, target.group_smiles(g)));
+        names.collect::<Vec<_>>().join(" ")
+    };
+    found.iter().map(show).collect()
+}
+
+fn defined(definitions: &[(&str, &str)]) -> MarkushOptions {
+    let mut options = MarkushOptions::default();
+    for (label, member) in definitions {
+        options.define(label, member).unwrap();
+    }
+    options
+}
+
+#[test]
+fn markush_fixed_and_floating_groups() {
+    let free = MarkushOptions::default();
+    let phenyl = "*C1=CC=CC=C1 |$_R1;;;;;;$|";
+    assert_eq!(assigned(phenyl, &free, "Cc1ccccc1"), ["_R1=*C"]);
+    assert_eq!(assigned(phenyl, &free, "c1ccccc1"), ["_R1=[H]*"]);
+    // 図にない置換基は認めない
+    assert!(assigned(phenyl, &free, "Cc1ccc(Cl)cc1").is_empty());
+    let extra = MarkushOptions {
+        extra: true,
+        ..Default::default()
+    };
+    assert!(!assigned(phenyl, &extra, "Cc1ccc(Cl)cc1").is_empty());
+    let given = MarkushOptions {
+        hydrogen: false,
+        ..Default::default()
+    };
+    assert!(assigned(phenyl, &given, "c1ccccc1").is_empty());
+
+    let one = "*C.CC1=CN=CC=C1 |$_R3;;;;;;;;$,m:1:3.4.5.6.7.8|";
+    assert_eq!(assigned(one, &free, "Cc1cncc(Cl)c1"), ["_R3=*Cl"]);
+    assert_eq!(assigned(one, &free, "Cc1cnccc1"), [""]);
+    assert!(assigned(one, &free, "Cc1c(F)ncc(Cl)c1").is_empty());
+    let many = "*C.CC1=CC=CC=C1 |$R;;;;;;;;$,Sg:n:0:n:ht:::,m:1:3.4.5.6.7.8|";
+    let halogen = defined(&[("R", "F"), ("R", "Cl")]);
+    let compound = "Cc1c(F)cc(Cl)cc1";
+    assert_eq!(assigned(many, &halogen, compound), ["R=*F R=*Cl"]);
+    assert!(assigned(many, &halogen, "Cc1c(F)cc(Br)cc1").is_empty());
+}
+
+#[test]
+fn markush_definitions() {
+    let drawn = "*c1ccccc1 |$_R1;;;;;;$,RG:_R1={Cl* |$;_AP1$|},{Br* |$;_AP1$|}|";
+    let free = MarkushOptions::default();
+    assert_eq!(assigned(drawn, &free, "Clc1ccccc1"), ["_R1=*Cl"]);
+    assert!(assigned(drawn, &free, "Cc1ccccc1").is_empty());
+    assert!(assigned(drawn, &free, "c1ccccc1").is_empty());
+    // 外から与えた定義が優先する
+    let methyl = defined(&[("R1", "*C"), ("R1", "[H]*")]);
+    assert_eq!(assigned(drawn, &methyl, "Cc1ccccc1"), ["_R1=*C"]);
+    assert_eq!(assigned(drawn, &methyl, "c1ccccc1"), ["_R1=[H]*"]);
+    assert!(assigned(drawn, &methyl, "Clc1ccccc1").is_empty());
+    // 単結合で描いた R 基に入るオキソ基
+    let ketone = "CC(*)C |$;;Z;$|";
+    let oxo = defined(&[("Z", "*=O"), ("Z", "*O")]);
+    assert_eq!(assigned(ketone, &oxo, "CC(=O)C"), ["Z=*=O"]);
+    assert_eq!(assigned(ketone, &oxo, "CC(O)C"), ["Z=*O"]);
+    assert!(assigned(ketone, &defined(&[("Z", "*O")]), "CC(=O)C").is_empty());
+    // メンバーの中の R 基
+    let nested = defined(&[("R1", "*O* |$_AP1;;R2$|"), ("R2", "*C")]);
+    assert_eq!(assigned(drawn, &nested, "COc1ccccc1"), ["_R1=*OC"]);
+    assert!(assigned(drawn, &nested, "CCOc1ccccc1").is_empty());
+    // 略号
+    let methoxy = "*C1=CC=CC=C1 |$MeO;;;;;;$|";
+    assert_eq!(assigned(methoxy, &free, "COc1ccccc1"), ["MeO=*OC"]);
+    assert!(assigned(methoxy, &free, "CCc1ccccc1").is_empty());
+    for (_, smiles) in super::markush::ABBREVIATIONS {
+        assert!(smiles.is_empty() || parse(smiles).to_graph().is_ok(), "{smiles}");
+    }
+}
+
+#[test]
+fn markush_ring_atoms_and_linkers() {
+    let free = MarkushOptions::default();
+    let ring = "*1C=CC=C1 |$X;;;;$|";
+    assert_eq!(assigned(ring, &defined(&[("X", "S")]), "c1ccsc1"), ["X=*s*"]);
+    assert_eq!(assigned(ring, &defined(&[("X", "N")]), "c1cc[nH]c1"), ["X=*[nH]*"]);
+    assert!(assigned(ring, &defined(&[("X", "O")]), "c1ccsc1").is_empty());
+    assert_eq!(assigned(ring, &free, "C1C=CC=C1"), [""]);
+    let linker = "CO*C(=O)O |$;;L;;;$|";
+    assert_eq!(assigned(linker, &free, "COCCC(=O)O"), ["L=*CC*"]);
+    let given = defined(&[("L", "*CCC*")]);
+    assert!(assigned(linker, &given, "COCCC(=O)O").is_empty());
+    // 隣り合う R 基は、定義のあるほうを先に決める
+    let chain = "**C1=CC=CC=C1 |$R1;X;;;;;;$|";
+    assert_eq!(assigned(chain, &free, "CCNc1ccccc1"), ["R1-X=*NCC"]);
+    let given = defined(&[("X", "*O*"), ("X", "*N*")]);
+    assert_eq!(assigned(chain, &given, "CCNc1ccccc1"), ["R1=*CC"]);
+    assert!(assigned(chain, &given, "CCSc1ccccc1").is_empty());
+    // R 基どうしの環
+    let amide = "*N(*)C(C)=O |$R1;;R2;;;$|";
+    assert!(assigned(amide, &free, "CC(=O)N1CCCC1").is_empty());
+    let linked = MarkushOptions {
+        linked: true,
+        ..Default::default()
+    };
+    assert!(!assigned(amide, &linked, "CC(=O)N1CCCC1").is_empty());
+}
+
+#[test]
+fn markush_repeats_and_logic() {
+    let free = MarkushOptions::default();
+    let chain = "OC(=O)CN |Sg:n:3:n:ht:::|";
+    assert_eq!(assigned(chain, &free, "OC(=O)CCCN"), [""]);
+    assert_eq!(assigned(chain, &free, "OC(=O)N"), [""]);
+    let two = "OC(=O)CN |Sg:n:3:1-2:ht:::|";
+    assert!(assigned(two, &free, "OC(=O)CCCN").is_empty());
+    let counts = MarkushOptions {
+        counts: HashMap::from([("n".to_string(), vec![2])]),
+        ..Default::default()
+    };
+    assert!(assigned(chain, &counts, "OC(=O)CCCN").is_empty());
+    assert_eq!(assigned(chain, &counts, "OC(=O)CCN"), [""]);
+    // 2 か所の _R1 のうち 1 か所だけ、残りは H
+    let one = "*c1ccc(*)cc1 |$_R1;;;;;_R1;;$,RG:_R1={Cl* |$;_AP1$|},LOG={_R1:;H;1}|";
+    assert!(!assigned(one, &free, "Clc1ccccc1").is_empty());
+    assert!(assigned(one, &free, "Clc1ccc(Cl)cc1").is_empty());
+}
+
+#[test]
+fn markush_stereo_and_other_fragments() {
+    let free = MarkushOptions::default();
+    let acid = "*[C@H](C)C(=O)O |$R1;;;;;$|";
+    assert_eq!(assigned(acid, &free, "N[C@H](C)C(=O)O"), ["R1=*N"]);
+    assert!(assigned(acid, &free, "N[C@@H](C)C(=O)O").is_empty());
+    assert!(assigned(acid, &free, "NC(C)C(=O)O").is_empty());
+    // R 基が隣と同じになれば、もう立体中心ではない
+    assert_eq!(assigned(acid, &free, "CC(C)C(=O)O"), ["R1=*C", "R1=*C"]);
+    assert_eq!(assigned(acid, &free, "CCC(=O)O"), ["R1=[H]*"]);
+    let any = MarkushOptions {
+        stereo: false,
+        ..Default::default()
+    };
+    assert_eq!(assigned(acid, &any, "N[C@@H](C)C(=O)O"), ["R1=*N"]);
+    let alkene = "*/C=C/C |$R1;;;$|";
+    assert_eq!(assigned(alkene, &free, "F/C=C/C"), ["R1=*F"]);
+    assert_eq!(assigned(alkene, &free, "[H]/C=C/C"), ["R1=[H]*"]);
+    assert!(assigned(alkene, &free, "F/C=C\\C").is_empty());
+
+    let markush = parse("*N |$R1;$|").markush(&free).unwrap();
+    let salt = MarkushTarget::new(parse("CCN.Cl").to_graph().unwrap());
+    let found = markush.matches(&salt).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].atoms, [None, Some(2)]);
+    assert_eq!(found[0].rest, [3]);
+}
+
+#[test]
+fn markush_reports_what_it_cannot_check() {
+    let free = MarkushOptions::default();
+    let ignored = |s: &str| parse(s).markush(&free).unwrap().ignored().to_vec();
+    assert!(ignored("*C1=CC=CC=C1 |$_R1;;;;;;$|").is_empty());
+    assert_eq!(ignored("*[C@H](C)O |$R1;;;$,&1:1|"), ["relative stereo (o1:, &1:)"]);
+    assert_eq!(ignored("*.CC |$A;;$|"), ["* without a bond to the structure"]);
+    for bad in ["*** |$R1;X;R2$|", "*C>>*O |$R1;;R1;$|"] {
+        assert!(parse(bad).markush(&free).is_err(), "{bad}");
+    }
+    let steps = MarkushOptions {
+        max_steps: 3,
+        ..Default::default()
+    };
+    let markush = parse("CCCCC").markush(&steps).unwrap();
+    let target = MarkushTarget::new(parse("CCCCC").to_graph().unwrap());
+    assert!(markush.matches(&target).is_err());
 }
