@@ -917,22 +917,51 @@ const PHRASES: &[(&str, &str)] = &[
     ("carbon atom", "carbons"),
 ];
 
-/// 全角・下付き・ダッシュ・大文字小文字と、言い回しをそろえる。
-fn normalize(text: &str) -> String {
-    let mut s: String = text
-        .chars()
-        .map(|c| match c {
-            '\u{ff01}'..='\u{ff5d}' => {
-                let half = char::from_u32(c as u32 - 0xfee0).expect("ASCII");
-                half.to_ascii_lowercase()
+/// 全角・下付き・ダッシュをそろえる。
+fn fold(c: char) -> char {
+    match c {
+        '\u{ff01}'..='\u{ff5d}' => char::from_u32(c as u32 - 0xfee0).expect("ASCII"),
+        '₀'..='₉' => char::from(b'0' + (c as u32 - '₀' as u32) as u8),
+        '‐' | '‑' | '‒' | '–' | '—' | '―' | '−' | '~' | '～' | '〜' => '-',
+        '、' => ',',
+        '\u{3000}' | '\t' | '\n' | '\u{a0}' => ' ',
+        c => c,
+    }
+}
+
+/// 示性式の代わりに置く文字の先頭 (私用領域)。
+const FORMULA: u32 = 0xe000;
+const MAX_FORMULAS: usize = 1000;
+
+/// 示性式を抜き出し、1 文字に置き換える。大文字小文字を失う前に行う。
+fn take_formulas(text: &str) -> (String, Vec<String>) {
+    let mut formulas = Vec::new();
+    let mut out = String::new();
+    let inside = |c: char| c.is_ascii_alphanumeric() || "()=#-".contains(c);
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let end = if inside(first) {
+            rest.find(|c| !inside(c)).unwrap_or(rest.len())
+        } else {
+            first.len_utf8()
+        };
+        let (token, after) = rest.split_at(end);
+        match formula::smiles(token) {
+            Some(s) if token.len() > 2 && formulas.len() < MAX_FORMULAS => {
+                let c = FORMULA + formulas.len() as u32;
+                out.push(char::from_u32(c).expect("private use"));
+                formulas.push(s);
             }
-            '₀'..='₉' => char::from(b'0' + (c as u32 - '₀' as u32) as u8),
-            '‐' | '‑' | '‒' | '–' | '—' | '―' | '−' | '~' | '～' | '〜' => '-',
-            '、' => ',',
-            '\u{3000}' | '\t' | '\n' | '\u{a0}' => ' ',
-            c => c.to_ascii_lowercase(),
-        })
-        .collect();
+            _ => out.push_str(token),
+        }
+        rest = after;
+    }
+    (out, formulas)
+}
+
+/// 大文字小文字と言い回しをそろえる。
+fn normalize(text: &str) -> String {
+    let mut s = text.to_ascii_lowercase();
     s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     // 数の間の「or」「to」「から」は範囲
     let mut chars: Vec<char> = s.chars().collect();
@@ -1003,7 +1032,13 @@ pub(super) fn read(text: &str) -> Result<Vec<MarkushTerm>, ChemError> {
     if text.contains(['?', '!', '<', '>', '%']) {
         return Err(wrong(text, "unexpected symbol"));
     }
-    let s = normalize(text);
+    let folded: String = text.chars().map(fold).collect();
+    let private = |c: char| (FORMULA..FORMULA + MAX_FORMULAS as u32).contains(&(c as u32));
+    if folded.contains(private) {
+        return Err(wrong(text, "unexpected symbol"));
+    }
+    let (s, formulas) = take_formulas(&folded);
+    let s = normalize(&s);
     let mut depth = 0;
     for c in s.chars() {
         depth += match c {
@@ -1020,7 +1055,7 @@ pub(super) fn read(text: &str) -> Result<Vec<MarkushTerm>, ChemError> {
     }
     let mut out = Vec::new();
     for clause in s.split(';').map(str::trim).filter(|c| !c.is_empty()) {
-        out.extend(list(clause).map_err(|e| wrong(text, e))?);
+        out.extend(list(clause, &formulas).map_err(|e| wrong(text, e))?);
     }
     if out.is_empty() {
         return Err(wrong(text, "nothing is described"));
@@ -1040,7 +1075,7 @@ pub(super) fn label(label: &str) -> Option<Vec<MarkushTerm>> {
 }
 
 /// 1 つの節: 基の並びと、それを置換する基。
-fn list(s: &str) -> Result<Vec<MarkushTerm>, String> {
+fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let mut s = s.trim();
     while let Some(inner) = enclosed(s) {
         s = inner;
@@ -1049,7 +1084,7 @@ fn list(s: &str) -> Result<Vec<MarkushTerm>, String> {
     let right = s.rfind("?>").max(s.rfind("!>"));
     let left = s.find("?<").into_iter().chain(s.find("!<")).min();
     let Some(at) = right.or(left) else {
-        let items = split(s, ',').into_iter().map(item);
+        let items = split(s, ',').into_iter().map(|t| item(t, formulas));
         return Ok(items.collect::<Result<Vec<_>, _>>()?.concat());
     };
     let optional = s[at..].starts_with('?');
@@ -1082,7 +1117,7 @@ fn list(s: &str) -> Result<Vec<MarkushTerm>, String> {
         return Err("separate the groups with ';'".into());
     }
     let (count, by) = count(by);
-    let by = list(by)?;
+    let by = list(by, formulas)?;
     if by.iter().any(MarkushTerm::is_hydrogen) {
         return Err("hydrogen as a substituent (separate the groups with ';')".into());
     }
@@ -1102,7 +1137,7 @@ fn list(s: &str) -> Result<Vec<MarkushTerm>, String> {
     }
     let mut out = Vec::new();
     for (i, text) in items.into_iter().enumerate() {
-        let mut terms = item(text)?;
+        let mut terms = item(text, formulas)?;
         if i == own || each.is_some() {
             let sub = Sub {
                 terms: by.clone(),
@@ -1200,10 +1235,17 @@ fn word(s: &str) -> Option<(Word, usize)> {
 }
 
 /// 並びの中の 1 項目。
-fn item(text: &str) -> Result<Vec<MarkushTerm>, String> {
+fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let mut s = text.trim().trim_start_matches('-').trim_end_matches('-');
     for article in ["a ", "an ", "the "] {
         s = s.strip_prefix(article).unwrap_or(s);
+    }
+    let mut chars = s.chars();
+    if let (Some(c), None) = (chars.next(), chars.next()) {
+        let i = (c as u32).checked_sub(FORMULA);
+        if let Some(smiles) = i.and_then(|i| formulas.get(i as usize)) {
+            return Ok(vec![fixed(smiles, None, true)]);
+        }
     }
     // 略号 (`CF3`, `N(CH3)2`)
     let halogen = |s: &str| ["f", "cl", "br", "i"].iter().position(|h| *h == s);
@@ -1560,6 +1602,28 @@ mod tests {
     use super::*;
 
     /// 表の語がすべて読め、どう並べてもパニックしない。
+    /// 略号の表と、示性式としての読み方が食い違わない。
+    #[test]
+    fn formulas_agree_with_abbreviations() {
+        let mut both = 0;
+        for (names, smiles) in ABBREVIATIONS.iter().filter(|a| !a.1.is_empty()) {
+            for name in names.split(' ') {
+                if let Some(s) = formula::smiles(name) {
+                    let graph = |s: &str| parse_cxsmiles(s).unwrap().to_graph().unwrap();
+                    let (a, b) = (graph(&s), graph(smiles));
+                    let options = MarkushOptions::default();
+                    let other = MarkushTarget::new(graph(&s.replacen('*', "[SiH3]", 1)));
+                    let own = parse_cxsmiles(&smiles.replacen('*', "[SiH3]", 1)).unwrap();
+                    assert_eq!(a.atoms.len(), b.atoms.len(), "{name}: {s}");
+                    let own = own.markush(&options).unwrap();
+                    assert!(own.is_match(&other).unwrap(), "{name}: {s}");
+                    both += 1;
+                }
+            }
+        }
+        assert!(both > 25, "{both}");
+    }
+
     #[test]
     fn every_word_can_be_read() {
         let names: Vec<&str> = WORDS.iter().flat_map(|(n, _)| n.split('|')).collect();

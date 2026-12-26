@@ -127,7 +127,7 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
 
   `phenyl optionally substituted with 1-3 halogen` や「ハロゲンで置換されていてもよいフェニル」も
   読める。置換されるのは隣の基だけで、置換基の並びは `;` まで続く。書かれていない置換基は
-  認めない。`heteroalkyl` や「単結合」、`CH2OH` のような示性式など、読めない語はエラーになる。
+  認めない。`CH2CF3` のような示性式も読める。`heteroalkyl` や「単結合」など、読めない語はエラーになる。
   図のラベルに `alkyl` や `C1-C6 alkyl`、`Ar`、`Hal` と書かれていれば、同じように読む
   (`abbreviations` で切れる)。
 - `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、

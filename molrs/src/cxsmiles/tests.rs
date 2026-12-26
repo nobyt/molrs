@@ -1303,6 +1303,8 @@ fn markush_words() {
     check_words("C2-3 alkanoyl", &["*C(C)=O", "*C(=O)CC"], &["*C=O", "*C(=O)CCC"]);
     check_words("炭素数7〜8のアラルキル", &["*Cc1ccccc1"], &["*CCCc1ccccc1", "*c1ccccc1"]);
     check_words("isopropyl or CF3", &["*C(C)C", "*C(F)(F)F"], &["*CCC", "*C(F)F"]);
+    check_words("CH2CF3, —CH(CH₃)₂又はNHCOCH3", &["*CC(F)(F)F", "*C(C)C", "*NC(C)=O"], &["*CCF", "*CC"]);
+    check_words("phenyl substituted with CH2OH", &["*c1ccc(CO)cc1"], &["*c1ccccc1", "*c1ccc(CCO)cc1"]);
     check_words("alkyl optionally substituted with alkyl", &["*CC(C)C"], &["*CO"]);
 }
 

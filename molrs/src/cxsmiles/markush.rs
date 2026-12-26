@@ -12,6 +12,7 @@ use super::*;
 use crate::smiles::{BondKind, BondSpec};
 use crate::stereo::{cip_ranks, written_stereo, WrittenStereo};
 
+mod formula;
 mod terms;
 pub use terms::MarkushTerm;
 
@@ -85,7 +86,7 @@ impl MarkushOptions {
     /// - 種類: `alkyl`, `alkenyl`, `alkynyl`, `cycloalkyl`, `aryl`, `heteroaryl`,
     ///   `heterocyclyl`, `alkoxy`, `alkylene` など。`C1-6`、`5-10 membered` で大きさを決める
     /// - 組み合わせ: `C1-6 alkoxycarbonyl`, `di(C1-6 alkyl)amino`, `phenyl C1-4 alkyl`
-    /// - 名前と略号: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`
+    /// - 名前と略号、示性式: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`, `CH2CF3`
     /// - 置換: `optionally substituted aryl` (任意の置換基)、`phenyl optionally substituted
     ///   with halogen`。置換基の並びは次の `;` まで続き、置換されるのは隣の基だけなので、
     ///   ほかの基とは `;` で区切る
