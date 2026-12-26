@@ -729,7 +729,8 @@ impl<'a> Parser<'a> {
                     while q < ie && bytes[q] == b'\'' {
                         q += 1;
                     }
-                    if q < ie && bytes[q].is_ascii_uppercase() {
+                    // (`3as`: 擬似不斉の小文字)
+                    if q < ie && (bytes[q].is_ascii_uppercase() || q + 1 == ie && matches!(bytes[q], b'r' | b's')) {
                         let text = self.lx.text()[is..q].to_string();
                         cands.push((Some(Locant { text, span: is..q, lambda: None }), q));
                     }

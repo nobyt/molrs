@@ -21,7 +21,9 @@ const MIN_OK: usize = 10623;
 // 208: `6,9-Guaiadiene` は参照の SMILES の二重結合が 1(5) にあり名前と合わない (guaiane を足して fail から wrong へ)
 // 208: `Glutamyl-glycyl-arginine chloromethyl ketone` (参照は glycine の N が 2 つのカルボニルに付く別物。
 // ペプチドの glutamyl を読めるようにして fail から wrong へ)
-const MAX_WRONG: usize = 209;
+// 210: `Piperazinone, 1,1',1''-(1,3,5-triazine-2,4,6-triyltris((cyclohexylimino)-2,1-ethanediyl))tris…` は
+// 参照が imino を C=N と取った別物 (名前は N(シクロヘキシル)-CH2CH2-)。連結基を読めるようにして fail から wrong へ
+const MAX_WRONG: usize = 210;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
 /// 同位体層だけが違うときは molrs の正準 SMILES で比べる。

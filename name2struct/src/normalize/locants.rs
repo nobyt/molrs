@@ -1026,6 +1026,29 @@ pub(super) fn yl_locant_hyphen(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `N-` の後の 1 価の基の終わり。続けて書かれた母体の名前 (`methylpyridine-…`) とは表の語で切り分ける。
+fn n_group_end(t: &str, i: usize, e: usize) -> Option<usize> {
+    const WORDS: &[&str] = &[
+        "methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "hydroxy", "methoxy",
+        "ethoxy", "propoxy", "phenoxy", "tert-butyl", "isopropyl", "isobutyl",
+    ];
+    let r = &t[i..e];
+    // `N-(furan-2-yl)prop-2-enamido`, `N-[…]thiophene-2-carboxamido`
+    if r.starts_with(['(', '[', '{']) {
+        let mut d = 0i32;
+        return r.char_indices().find(|&(_, c)| {
+            d += matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32;
+            d == 0
+        }).map(|(k, _)| i + k + 1).filter(|&q| q < e);
+    }
+    let w = WORDS.iter().filter(|w| r.starts_with(**w)).max_by_key(|w| w.len())?;
+    let after = &r[w.len()..];
+    // (`methylsulfonyl…`, `benzyloxy…`, `ethylamino…` は 1 つの基)
+    let same = ["sulf", "oxy", "amino", "idene", "sil", "ene", "sel", "carbam", "carbonyl", "az", "phos", "imino", "hydraz", "di"];
+    let thio = after.starts_with("thio") && !["thiop", "thiol", "thiom", "thia"].iter().any(|x| after.starts_with(x));
+    (after.starts_with(['-', '[']) || after.starts_with(|c: char| c.is_ascii_lowercase()) && !thio && !same.iter().any(|x| after.starts_with(x)) || after.starts_with("aze")).then_some(i + w.len())
+}
+
 /// `[N,3-dimethyl-2-(...)butanamido]`: N を含む接頭語を母体のすぐ前に移す (`2-(...)-N,3-dimethylbutanamido`)。
 pub(super) fn n_block_last(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -1060,6 +1083,38 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
         let Some(h) = (p..e).find(|&i| b[i] == b'-') else { continue };
         if !t[p + 1..h].bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')) {
             continue;
+        }
+        // `6-chloro-N-methylpyridine-2-carboxamido`, `2-amino-N-cyclopropyl-4-methylpentanamido`: N の基の後に母体や
+        // ほかの基が続き、環や鎖にも基がある → `N-methyl-N-(6-chloropyridine-2-carbonyl)amino`
+        // (`N,2,7-trimethylpyrazolo…`: N の分を抜いた残りの基は環のもの)
+        let own = h == p + 1;
+        let count = t[p + 1..h].matches(',').count();
+        let less = [("tetrakis", "tris"), ("tetra", "tri"), ("tris", "bis"), ("tri", "di"), ("bis", ""), ("di", "")];
+        let drop = less.iter().find(|x| !own && count > 0 && t[h + 1..e].starts_with(x.0));
+        if own || drop.is_some() {
+            let g = h + 1 + drop.map_or(0, |m| m.0.len());
+            if let Some(q) = n_group_end(&t, g, e) {
+                let glued = b[q] != b'-';
+                let rest = if glued { q } else { q + 1 };
+                let tail = &t[rest..e];
+                let acyl = [("-carbox", "-carbonyl"), ("anecarbox", "anecarbonyl"), ("an", "anoyl"), ("en", "enoyl"), ("yn", "ynoyl"), ("acet", "acetyl"), ("benz", "benzoyl"), ("form", "formyl")].iter().find(|x| tail.ends_with(x.0));
+                // 前の接頭語があるか、続けて書かれた母体が括弧やヘテロ環の名前を含むとき
+                let ring_acid = tail.contains("-carbox") || tail.ends_with("anecarbox");
+                let need = !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
+                if let Some(x) = acyl.filter(|_| need && (glued || tail.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '[' | '{')))) {
+                    let mut front = t[s..p].strip_suffix('-').unwrap_or(&t[s..p]).to_string();
+                    if let Some(m) = drop {
+                        let sep = if front.is_empty() { "" } else { "-" };
+                        front = format!("{front}{sep}{}-{}{}", &t[p + 2..h], m.1, &t[g..q]);
+                    }
+                    // `(S)-N-(…)tetrahydrofuran-2-carboxamido`: 立体の記述子の後にもハイフン
+                    let stereo = front.strip_prefix('(').and_then(|x| x.strip_suffix(')')).is_some_and(|x| x.bytes().all(|c| c.is_ascii_digit() || b"RSEZrsab,'".contains(&c)));
+                    let join = if front.is_empty() || !stereo && !tail.starts_with(|c: char| c.is_ascii_digit()) { front } else { format!("{front}-") };
+                    let lit = format!("-N-({join}");
+                    let v = [Piece::Src(0..s), Piece::Lit("N-", s), Piece::Src(g..q), Piece::Lit(&lit, s), Piece::Src(rest..e - x.0.len()), Piece::Lit(x.1, e), Piece::Lit(")amino", e), Piece::Src(e + 5..b.len())];
+                    return n_block_last(assemble(&n, &v));
+                }
+            }
         }
         // `1-methyl-N-phenyl-1H-indole-5-carboxamido` → `N-phenyl-N-(1-methyl-1H-indole-5-carbonyl)amino`
         let pyridine = ["isonicotin", "nicotin", "picolin"].iter().any(|w| t[..e].ends_with(w));

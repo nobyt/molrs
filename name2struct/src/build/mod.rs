@@ -695,7 +695,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let (cnt, _) = word_count(rest[0].0);
         reduce_linked_attach(&mut yls[0].0, cnt);
         let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
-        let mut neg: Vec<usize> = (0..rest[0].1.atoms.len()).filter(|&i| rest[0].1.atoms[i].charge < 0).collect();
+        let mut neg: Vec<usize> = acid_anions(&rest[0].1);
         // `propane-1,2,3-triyl trinitrate`, `methylene dithiocyanate`: 1 価の無機の陰イオン
         let ion = matches!(rest[0].0, WordAst::Ion { charge: None, .. }) && rest[0].1.atoms.iter().map(|a| i32::from(a.charge)).sum::<i32>() == -1 && !neg.is_empty();
         if ion {
@@ -768,7 +768,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let Some((target_w, mut target)) = rest.pop() else {
             return Err(BuildError::Semantic("substituent without parent".into()));
         };
-        let neg: Vec<usize> = (0..target.atoms.len()).filter(|&i| target.atoms[i].charge < 0).collect();
+        let mut neg: Vec<usize> = acid_anions(&target);
+        if neg.len() < yls.len() {
+            neg = (0..target.atoms.len()).filter(|&i| target.atoms[i].charge < 0).collect();
+        }
         if neg.len() < yls.len() {
             return Err(BuildError::Semantic("not enough anionic sites for substituents".into()));
         }
@@ -910,6 +913,12 @@ fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// 酸の陰イオンの原子。ニトロ基・アジド基のように陽電荷の原子の隣の負電荷は数えない
+/// (`ethane-1,2-diyl bis(4-nitrobenzoate)`)。
+fn acid_anions(f: &Frag) -> Vec<usize> {
+    (0..f.atoms.len()).filter(|&i| f.atoms[i].charge < 0 && !f.neighbors(i).into_iter().any(|x| f.atoms[x].charge > 0)).collect()
 }
 
 fn word_count(w: &WordAst) -> (u32, bool) {
@@ -1840,8 +1849,12 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         if ["oxy", "peroxy", "thio", "sulfonyl", "sulfinyl", "seleninyl", "selenonyl", "tellurinyl", "telluronyl", "carbonyl", "carbonothioyl", "selanyl", "sulfanyl", "seleno", "telluro"].contains(&g.names[0]));
     if hetero_linker && pts.len() < count as usize && pts.iter().all(|&a| a == pts[0]) {
         let a = pts.first().copied().unwrap_or(0);
+        // `1,1'-peroxydi(cyclohexan-1-ol)`: 2 つ目の結合点は反対側の O
+        if matches!(&linker.parent.kind, ParentKind::Group(g) if g.names[0] == "peroxy") {
+            pts.extend((0..lk.atoms.len()).filter(|&x| x != a && lk.atoms[x].elem == "O" && lk.free_valence(x) > 0));
+        }
         let extra = lk.free_valence(a) as usize;
-        pts.extend(std::iter::repeat_n(a, extra.min(count as usize - pts.len())));
+        pts.extend(std::iter::repeat_n(a, extra.min((count as usize).saturating_sub(pts.len()))));
     }
     if pts.len() != count as usize {
         return Err(BuildError::Semantic(format!("linker has {} attachment points for {count} units", pts.len())));
@@ -3189,7 +3202,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     && x.prefixes.iter().any(|q| matches!(q.body, PrefixBody::Subst(_)))
                     && x.prefixes.iter().all(|q| q.locants.is_empty()))
         };
-        if subs.len() == 1 && subs[0].mult == 1 && subs[0].locants.len() == 1 && subs[0].locants[0].text != "1" && unsat_chain(subs[0]) {
+        // (`1,1'-oxybis[3-(phenylsulfanyl)benzene]`: 乗法の単位では連結の位置が 1)
+        let unit = IN_MULT_UNIT.with(|c| c.get());
+        if !unit && subs.len() == 1 && subs[0].mult == 1 && subs[0].locants.len() == 1 && subs[0].locants[0].text != "1" && unsat_chain(subs[0]) {
             return Err(BuildError::Locant("single substituent on benzene with locant other than 1".into()));
         }
     }

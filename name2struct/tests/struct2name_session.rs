@@ -36,3 +36,51 @@ fn trailing_charge_belongs_to_the_last_component() {
     same("cerium(3+); arsenic(3+)", "[As+3].[Ce+3]");
     same("adipate(2-)", "[O-]C(=O)CCCCC(=O)[O-]");
 }
+
+/// ニトロ基の O- を酸の陰イオンに数えない。`ethylene`, `propylene` のジエステル。
+#[test]
+fn diol_esters_of_nitro_acids() {
+    same("ethane-1,2-diyl bis(4-nitrobenzoate)", "O=C(OCCOC(=O)c1ccc([N+](=O)[O-])cc1)c1ccc([N+](=O)[O-])cc1");
+    same("ethane-1,2-diyl bis(nitroacetate)", "O=C(C[N+](=O)[O-])OCCOC(=O)C[N+](=O)[O-]");
+    same("ethylene bis(4-chlorobenzoate)", "O=C(OCCOC(=O)c1ccc(Cl)cc1)c1ccc(Cl)cc1");
+    same("ethylene diacetate", "CC(=O)OCCOC(C)=O");
+    // こちらは N でつながる
+    same("disodium ethylene bis(dithiocarbamate)", "[Na+].[Na+].[S-]C(=S)NCCNC(=S)[S-]");
+}
+
+/// `N-R` と環の基が並ぶアミド: N の基を環の N や C に付けない。
+#[test]
+fn substituted_amido_groups() {
+    same("2-(N-ethoxypyridine-2-carboxamido)propanoic acid", "CC(N(OCC)C(=O)c1ccccn1)C(=O)O");
+    same("(6-chloro-N-methylpyridine-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1cccc(Cl)n1");
+    same("(2-amino-N-cyclopropyl-4-methylpentanamido)acetic acid", "OC(=O)CN(C1CC1)C(=O)C(N)CC(C)C");
+    same("3-(N,7-dimethyl[1,2,4]triazolo[1,5-a]pyrimidine-2-carboxamido)propanoic acid", "OC(=O)CCN(C)C(=O)c1nc2nccc(C)n2n1");
+    same("2-[N-(furan-2-yl)prop-2-enamido]benzoic acid", "OC(=O)c1ccccc1N(c1ccco1)C(=O)C=C");
+    same("(dimethyl-1,2-oxazole-4-carboxamido)acetic acid", "OC(=O)CNC(=O)c1c(C)noc1C");
+}
+
+/// 酸の位置を付けたエステルの語 (括弧の基、三酸)。
+#[test]
+fn located_ester_words() {
+    same("1-[2-(dimethylamino)ethyl] 4-methyl (2E)-but-2-enedioate", "COC(=O)/C=C/C(=O)OCCN(C)C");
+    same("1,3-diethyl 2-methyl propane-1,2,3-tricarboxylate", "CCOC(=O)CC(C(=O)OC)CC(=O)OCC");
+}
+
+/// 置換基の付いた phenylene、指示水素で始まる連結基、`peroxydi`、乗法の単位のベンゼン。
+#[test]
+fn linkers() {
+    same("[2-(benzyloxy)-1,4-phenylene]dimethanol", "OCc1ccc(CO)c(OCc2ccccc2)c1");
+    same("N,N'-[5-(dimethylamino)-1,3-phenylene]diacetamide", "CC(=O)Nc1cc(NC(C)=O)cc(N(C)C)c1");
+    same("2,2'-[1H-pyrazole-3,5-diylbis(4,1-phenylene)]di(ethan-1-ol)", "OCCc1ccc(cc1)-c1cc([nH]n1)-c1ccc(CCO)cc1");
+    same("2,2'-[9H-fluorene-9,9-diyldi(4,1-phenylene)]di(ethan-1-ol)", "OCCc1ccc(cc1)C1(c2ccc(CCO)cc2)c2ccccc2-c2ccccc21");
+    same("1,1'-peroxydi(cyclohexan-1-ol)", "OC1(CCCCC1)OOC1(O)CCCCC1");
+    same("1,1'-oxybis[3-(phenylsulfanyl)benzene]", "c1ccccc1Sc1cccc(c1)Oc1cccc(Sc2ccccc2)c1");
+}
+
+/// 橋の接頭語の後の `[2]benzofuran`、`bi-1-benzopyran`、字母付きロカントの小文字の記述子。
+#[test]
+fn bridged_and_assembled_benzo_rings() {
+    same("octahydro-4,7-methano[2]benzofuran", "C1OCC2C1C1CCC2C1");
+    same("2H,2'H-[4,8'-bi-1-benzopyran]", "C1OC2=CC=CC=C2C(=C1)C1=CC=CC2=C1OCC=C2");
+    same("(2R,3as,5S,6as)-octahydropentalene-2,5-diol", "C1[C@H](C[C@@H]2C[C@H](C[C@H]12)O)O");
+}
