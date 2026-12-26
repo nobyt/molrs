@@ -151,7 +151,9 @@ impl Namer<'_> {
             _ => Ok(None),
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
-        Ok(r.unwrap_or(None).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
+        // ヒドラジン・ジアゼンや水素化物に付いた `-carboxamide` などは接尾語なのでそのまま
+        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn");
+        Ok(r.unwrap_or(None).map(|(k, t)| (if self.opt.full || suffix(&t) { k } else { rank::beyond_suffixes(k) }, t)).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
             Some((p, q)) if !self.opt.full && !outer_digit(p) && !labelled => (k, format!("{p}hydrazinecarb{q}")),
             _ => (k, t),
         }))
@@ -888,6 +890,8 @@ impl Namer<'_> {
         let p = Prefixes::new(l).text(false);
         match (oxo, arms.len(), k) {
             (1, 2, 1) => self.oxo_acid(&arms, &format!("{p}arsonic acid"), &format!("{p}arsonate"), 13),
+            (0, 2, 1) => self.oxo_acid(&arms, &format!("{p}arsonous acid"), &format!("{p}arsonite"), 13),
+            (0, 1, 2) => self.oxo_acid(&arms, &format!("{p}arsinous acid"), &format!("{p}arsinite"), 14),
             (1, 1, 2) => self.oxo_acid(&arms, &format!("{p}arsinic acid"), &format!("{p}arsinate"), 14),
             _ => Ok(None),
         }
@@ -1011,7 +1015,7 @@ impl Namer<'_> {
             Some("S") => "othio",
             _ => return Ok(None),
         };
-        if m.atoms[c].h > 0 || hal.iter().any(|h| *h != hal[0]) || m.adj[c].iter().any(|b| m.halide(b.0).is_some() && m.atoms[b.0].iso.is_some()) {
+        if m.atoms[c].h > 0 && (self.opt.full || x.is_some()) || hal.iter().any(|h| *h != hal[0]) || m.adj[c].iter().any(|b| m.halide(b.0).is_some() && m.atoms[b.0].iso.is_some()) {
             return Ok(None);
         }
         let tri = x.is_none();
@@ -1021,6 +1025,9 @@ impl Namer<'_> {
         let class = format!("{}{}", di(n), hal[0]);
         Ok(match (subs.len(), ns, arms) {
             (1, [], []) if n == 2 => Some((rank::HALIDE + 8, trivalent(tri, format!("{p}phosphon{th}ic {class}")))),
+            // `methylphosphinous chloride`
+            (1, [], []) if n == 1 && tri && m.atoms[c].h == 1 => Some((rank::HALIDE + 9, format!("{p}phosphinous {class}"))),
+            _ if m.atoms[c].h > 0 => None,
             (2, [], []) => Some((rank::HALIDE + 9, trivalent(tri, format!("{p}phosphin{th}ic {class}")))),
             (0, &[a], []) if n == 2 => {
                 let q = Prefixes::new(self.tagged(&[(a, c, At::Tag("N".into()))])?).text(false);
@@ -1305,6 +1312,11 @@ impl Namer<'_> {
                 Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
                 _ => return Ok(None),
             }
+        }
+        // `diphenylborinic acid`
+        if !self.opt.full && (oh, om, r.len()) == (1, 0, 2) {
+            let l = r.iter().map(|&b| Ok((At::None, self.sub(b, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+            return Ok(Some((rank::ACID + 16, format!("{}borinic acid", Prefixes::new(l).text(false)))));
         }
         if oh + om != 2 || r.len() != 1 {
             return Ok(None);

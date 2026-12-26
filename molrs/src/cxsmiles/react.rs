@@ -226,6 +226,7 @@ impl Side<'_> {
                 BondExpr::UpOrUnspecified | BondExpr::DownOrUnspecified => Some(BondKind::Single),
                 BondExpr::Double => Some(BondKind::Double),
                 BondExpr::Triple => Some(BondKind::Triple),
+                BondExpr::Quadruple => Some(BondKind::Quadruple),
                 // `~` は反応物の次数をそのまま使う (RDKit と同じ)
                 BondExpr::Any | BondExpr::Ring => kept().or(Some(BondKind::Single)),
                 // 芳香族結合は芳香族のまま書き、ケクレ化は読み直すときに任せる
