@@ -1083,3 +1083,17 @@ fn order_within_a_class() {
         ("O[Se](=O)c1ccc(P(=O)(O)O)cc1", "4-phosphonobenzene-1-seleninic acid"),
     ]);
 }
+
+/// 環の数・原子数・ヘテロ原子が同じ多環系の順 (P-44.2.2.2)。水素化の度合いより先に比べる。
+#[test]
+fn polycyclic_seniority() {
+    check(&[
+        ("c1ccc2cc(Cc3ccc4cccc4cc3)ccc2c1", "6-[(naphthalen-2-yl)methyl]azulene"),
+        ("c1ccc2cc3cc(Cc4ccc5ccc6ccccc6c5c4)ccc3cc2c1", "2-[(phenanthren-3-yl)methyl]anthracene"),
+        ("c1ccc2c(c1)cnc1cc(Cc3ccc4cc5ccccc5nc4c3)ccc12", "3-[(phenanthridin-3-yl)methyl]acridine"),
+        ("c1cc2ccncc2cc1Cc1ccc2ncccc2c1", "6-[(isoquinolin-7-yl)methyl]quinoline"),
+        ("c1cc2cnncc2cc1Cc1ccc2ncncc2c1", "6-[(quinazolin-6-yl)methyl]phthalazine"),
+        ("c1cc2cocc2cc1Cc1ccc2occc2c1", "5-[(2-benzofuran-5-yl)methyl]-1-benzofuran"),
+        ("C1CC2CCCCC2CC1Cc1ccc2cccc2cc1", "6-[(decahydronaphthalen-2-yl)methyl]azulene"),
+    ]);
+}
