@@ -2518,3 +2518,13 @@ fn cas_triazen_1_yl_with_unsaturation_locant() {
     same("4-(3,3-Dimethyl-1-triazen-1-yl)benzonitrile", "CN(C)N=Nc1ccc(C#N)cc1");
     same("2-(3-(5-Chloro-2-methoxyphenyl)-1-methyl-2-triazen-1-yl)acetic acid", "COc1ccc(Cl)cc1N=NN(C)CC(=O)O");
 }
+
+#[test]
+fn phosphinic_acids_take_both_prefixes_and_dodecamethylene() {
+    same("Phosphinic acid, (3-oxopropyl)phenyl-, ethyl ester", "CCOP(=O)(CCC=O)c1ccccc1");
+    same("(3-Aminopropyl)methylphosphinic acid", "CP(=O)(CCCN)O");
+    same("Cyclohexylmethylphosphinic acid, methyl ester", "COP(=O)(C)C1CCCCC1");
+    same("tert-Butylphenylphosphinic acid", "CC(C)(C)P(=O)(c1ccccc1)O");
+    same("dodecamethylenediamine", "NCCCCCCCCCCCCN");
+    same("Ammonium, oxydiethylenebis(allyldimethyl-, dibromide", "C=CC[N+](C)(C)CCOCC[N+](C)(C)CC=C.[Br-].[Br-]");
+}

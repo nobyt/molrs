@@ -311,6 +311,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
     n = spelling_variants(n);
+    n = p_acid_pair(n);
     n = amic_n_sub_hyphen(n);
     n = acyl_choline(n);
     n = glued_locants(n);

@@ -2042,6 +2042,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             continue;
         }
         let aryl_group = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl" | "phenethyl")) && x.prefixes.is_empty());
+        // `(3-oxopropyl)phenylphosphinic acid`, `methylphenylphosphinate` (CAS `Phosphinic acid, (2-methylpropyl)phenyl-`):
+        // 置換基を 2 つ受ける P の酸では、最後のロカントのない phenyl/鎖の基に前の基を入れ子にしない
+        let p_acid = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.starts_with("phosphinic") || d.name.starts_with("phosphinate") || d.name.starts_with("arsinic"));
+        if p_acid && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && (aryl_group(&ps[c]) || plain_chain(&ps[c])) {
+            continue;
+        }
         let benzylic = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "benzyl" | "phenethyl")) && x.prefixes.is_empty());
         if n_carrier
             && c == ps.len() - 1

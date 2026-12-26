@@ -364,10 +364,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("octamethylenedi", "octane-1,8-diyldi", false, false, ""),
         ("nonamethylenebis", "nonane-1,9-diylbis", false, false, ""),
         ("nonamethylenedi", "nonane-1,9-diyldi", false, false, ""),
-        ("decamethylenebis", "decane-1,10-diylbis", false, false, ""),
-        ("decamethylenedi", "decane-1,10-diyldi", false, false, ""),
         ("dodecamethylenebis", "dodecane-1,12-diylbis", false, false, ""),
         ("dodecamethylenedi", "dodecane-1,12-diyldi", false, false, ""),
+        ("decamethylenebis", "decane-1,10-diylbis", false, false, ""),
+        ("decamethylenedi", "decane-1,10-diyldi", false, false, ""),
         // 単独の `2-hydroxytrimethylene`, `oxy(2-hydroxytrimethylene)` も
         ("trimethylene glycol", "propane-1,3-diol", false, false, ""),
         ("tetramethylene glycol", "butane-1,4-diol", false, false, ""),
@@ -1579,4 +1579,28 @@ pub(super) fn hydrophthalimide_locants(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// `cyclohexylmethylphosphinic acid`, `tert-butylphenylphosphinate`: P の二置換の酸の前の 2 つの基は
+/// 両方 P のもの (PubChem)。環・枝分かれの基の後の methyl/ethyl/phenyl を括弧で分ける
+pub(super) fn p_acid_pair(n: Normalized) -> Normalized {
+    const FIRST: &[&str] = &["cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "tert-butyl", "isobutyl", "isopropyl", "sec-butyl", "benzyl"];
+    const SECOND: &[&str] = &["methyl", "ethyl", "phenyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for acid in ["phosphinic", "phosphinate", "phosphinous", "phosphinite"] {
+        for (p, _) in lo.match_indices(acid) {
+            for s in SECOND {
+                let Some(sp) = p.checked_sub(s.len()).filter(|&q| lo[q..p] == **s) else { continue };
+                let Some(f) = FIRST.iter().find(|f| lo[..sp].ends_with(**f)) else { continue };
+                let fst = sp - f.len();
+                // 語の始まり (`2-` などのロカントや他の接頭語が前に付くものは除く)
+                if fst > 0 && !matches!(lo.as_bytes()[fst - 1], b' ' | b'(' | b'[') {
+                    continue;
+                }
+                return assemble(&n, &[Piece::Src(0..sp), Piece::Lit("(", sp), Piece::Src(sp..p), Piece::Lit(")", p), Piece::Src(p..t.len())]);
+            }
+        }
+    }
+    n
 }
