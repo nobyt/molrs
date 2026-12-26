@@ -2545,3 +2545,9 @@ fn neuraminic_acids_with_anomers_and_o_acyl_groups() {
     same("N-Acetyl-4-O-acetylneuraminic acid", "CC(=O)N[C@@H]1[C@H](CC(O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)OC(=O)C");
     same("N-glycolylglycine", "OCC(=O)NCC(=O)O");
 }
+
+#[test]
+fn dotted_fusion_and_locant_separators() {
+    same("2-Nitro-7-bromonaphtho(2.1-b)furan", "C1=CC2=C(C=CC3=C2C=C(O3)[N+](=O)[O-])C=C1Br");
+    same("2.5-Dimethylphenol", "Cc1ccc(C)c(O)c1");
+}

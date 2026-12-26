@@ -1610,3 +1610,40 @@ pub(super) fn p_acid_pair(n: Normalized) -> Normalized {
     }
     n
 }
+
+/// 縮合記述子の区切りの点 `pyrrolo[2.3-d]pyrimidine`, `imidazo(1.2-a)pyridine` → `[2,3-d]`
+pub(super) fn fusion_locant_dots(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for i in 1..b.len().saturating_sub(4) {
+        // `o[2.3-d]`: 縮合接頭語の o の直後の括弧で、数字 . 数字 - 文字
+        if matches!(b[i], b'[' | b'(') && b[i - 1] == b'o' && b[i + 1].is_ascii_digit() && b[i + 2] == b'.' && b[i + 3].is_ascii_digit() && b.get(i + 4) == Some(&b'-') && b.get(i + 5).is_some_and(|c| c.is_ascii_lowercase()) {
+            hits.push((i + 2, i + 3, ",".to_string()));
+        }
+    }
+    // 点で区切ったロカントの並び `1.2.4-triazolo`, `6.7-dimethyl` (1 桁の数字だけ。小数 `0.5` は数字の後に - と文字が来ない)
+    let mut i = 0;
+    while i < b.len() {
+        let boundary = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if boundary && b[i].is_ascii_digit() {
+            let mut j = i + 1;
+            let mut dots = Vec::new();
+            while j + 1 < b.len() && b[j] == b'.' && b[j + 1].is_ascii_digit() && !b.get(j + 2).is_some_and(|c| c.is_ascii_digit()) {
+                dots.push(j);
+                j += 2;
+            }
+            if !dots.is_empty() && b.get(j) == Some(&b'-') && b.get(j + 1).is_some_and(|c| c.is_ascii_alphabetic()) && !hits.iter().any(|h: &(usize, usize, String)| dots.contains(&h.0)) {
+                hits.extend(dots.iter().map(|&d| (d, d + 1, ",".to_string())));
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
