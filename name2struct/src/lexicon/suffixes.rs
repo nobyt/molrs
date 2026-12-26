@@ -79,6 +79,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["carbonitrile"], AddGroup, &[("C#N", 1)]),
     SuffixDef { label: Some("N"), ..s(&["carbonitrilium"], AddGroup, &[("C#[N+]", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboxamide"], AddGroup, &[("C(=O)N", 1)]) },
+    // CAS の `cyclohexanecarboxanilide`, `1-butanesulfonanilide`, `hexananilide`: N-フェニルのアミド。フェニルは 1'-6'
+    // (2 つ目は N', 1''-6'')
+    SuffixDef { label: Some("N,1',2',3',4',5',6'"), ..s(&["carboxanilide"], AddGroup, &[("C(=O)Nc1ccccc1", 1)]) },
+    SuffixDef { label: Some("N,1',2',3',4',5',6'"), ..s(&["sulfonanilide"], AddGroup, &[("S(=O)(=O)Nc1ccccc1", 1)]) },
+    SuffixDef { label: Some("N,1',2',3',4',5',6'"), ..s(&["anilide"], Terminal, &[("O", 2), ("Nc1ccccc1", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carbothioamide", "thiocarboxamide"], AddGroup, &[("C(=S)N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carboximidamide"], AddGroup, &[("C(N)=N", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbohydrazide"], AddGroup, &[("C(=O)NN", 1)]) },

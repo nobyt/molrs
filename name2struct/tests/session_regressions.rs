@@ -2270,3 +2270,40 @@ fn cas_bare_hydrazone_oxime_and_semicarbazone_modifiers() {
     same("Benzaldehyde, 4-nitro-, 5-chloro-2-methylphenylhydrazone", "Cc1ccc(Cl)cc1NN=Cc1ccc([N+](=O)[O-])cc1");
     same("Acetone, 4,4-dimethylsemicarbazone", "CC(C)=NNC(=O)N(C)C");
 }
+
+#[test]
+fn anilide_stems_and_generic_anilide_suffixes() {
+    same("Isophthalanilide, 4',4''-dibromo-4-hydroxy-", "O=C(Nc1ccc(Br)cc1)c1ccc(O)c(C(=O)Nc2ccc(Br)cc2)c1");
+    same("5-chloro-4'-nitrosalicylanilide", "O=C(Nc1ccc([N+](=O)[O-])cc1)c1cc(Cl)ccc1O");
+    same("p-toluenesulfonanilide", "Cc1ccc(S(=O)(=O)Nc2ccccc2)cc1");
+    same("4'-chlorocyclohexanecarboxanilide", "O=C(Nc1ccc(Cl)cc1)C1CCCCC1");
+    same("1-Hexanesulfonanilide, 4'-nitro-", "CCCCCCS(=O)(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("3-methylhexananilide", "CCCC(C)CC(=O)Nc1ccccc1");
+}
+
+#[test]
+fn peptide_p_nitroanilides() {
+    same("Benzyloxycarbonylglycyl-glycyl-arginine-4-nitroanilide", "NC(=N)NCCCC(NC(=O)CNC(=O)CNC(=O)OCc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("Acetylalanine 4-nitroanilide", "CC(NC(C)=O)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+    same("Succinyl-alanyl-alanyl-prolyl-phenylalanine-4-nitroanilide", "CC(NC(=O)CCC(=O)O)C(=O)NC(C)C(=O)N1CCCC1C(=O)NC(Cc1ccccc1)C(=O)Nc1ccc([N+](=O)[O-])cc1");
+}
+
+#[test]
+fn dipeptide_codes_and_single_capped_residues() {
+    same("His-Val", "CC(C)[C@H](NC(=O)[C@@H](N)Cc1cnc[nH]1)C(=O)O");
+    same("Gly-Gly", "NCC(=O)NCC(=O)O");
+    same("H-Thr-OH", "C[C@@H](O)[C@H](N)C(=O)O");
+    same("Boc-Trp", "CC(C)(C)OC(=O)N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O");
+}
+
+#[test]
+fn implied_hydrogens_per_ring_system_for_many_rings() {
+    same("H-His-His-His-His-OH", "N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)N[C@@H](Cc1c[nH]cn1)C(=O)O");
+}
+
+#[test]
+fn three_letter_peptides_with_n_methyl_residues() {
+    same("Boc-N(Me)Leu-Val-OMe", "COC(=O)[C@@H](NC(=O)[C@H](CC(C)C)N(C)C(=O)OC(C)(C)C)C(C)C");
+    same("H-Ala-N(Me)Leu-OH", "CC(C)C[C@@H](C(=O)O)N(C)C(=O)[C@H](C)N");
+    same("Ac-N(Me)Phe-NH2", "CC(=O)N(C)[C@@H](Cc1ccccc1)C(N)=O");
+}
