@@ -26,16 +26,19 @@
 //!
 //! `Sg:`, `m:`, `RG:`, `o1:` のように 1 つの分子グラフでは表せない項目は
 //! [`CxSmiles::to_graph`] には反映しない。[`CxSmiles::expand`] で具体的な分子に展開する。
+//! 化合物が Markush 構造に含まれるかは [`CxSmiles::markush`] で調べる。
 
 mod coords;
 mod expand;
 mod graph;
+mod markush;
 mod parser;
 mod react;
 mod smarts;
 mod writer;
 
 pub use expand::ExpandOptions;
+pub use markush::{Markush, MarkushGroup, MarkushMatch, MarkushOptions, MarkushTarget};
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
 pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxMatcher, CxSmarts, CxTarget, QueryRGroup};
 
