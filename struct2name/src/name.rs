@@ -1189,7 +1189,7 @@ impl<'a> Namer<'a> {
                         continue;
                     }
                 }
-                base = attach(&base, &if omit && !(neg && atoms.len() == 2) { String::new() } else { join(&v) }, &mult_suffix(v.len(), word));
+                base = attach(&base, &if omit && !(neg && atoms.len() == 2) && v.len() == 1 { String::new() } else { join(&v) }, &mult_suffix(v.len(), word));
             }
         }
         // `pyrylium`, `xanthylium` (P-73.3.2)
@@ -1464,7 +1464,7 @@ impl<'a> Namer<'a> {
                 return s.clone();
             }
         }
-        if self.depth.get() > 120 {
+        if self.depth.get() > 250 {
             return Err(NameError::Unsupported("nesting too deep".into()));
         }
         self.depth.set(self.depth.get() + 1);

@@ -3385,6 +3385,8 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(iminium)", "diiminium", false, false, ""),
         ("bis(ylium)", "diylium", false, false, ""),
         ("tris(ylium)", "triylium", false, false, ""),
+        ("tetrakis(ylium)", "tetraylium", false, false, ""),
+        ("hexakis(ylium)", "hexaylium", false, false, ""),
         ("bis(thioic s-acid)", "dithioic s-acid", false, false, ""),
         ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),

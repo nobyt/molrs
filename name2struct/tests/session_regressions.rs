@@ -2296,6 +2296,7 @@ fn chalcogenoxanes_cation_suffixes_and_mixed_dianhydrides() {
 fn ylium_cations_and_hydride_carboxamides() {
     same("butylium", "[CH2+]CCC");
     same("propane-1,3-bis(ylium)", "[CH2+]C[CH2+]");
+    same("ethane-1,1-bis(ylium)", "C[CH+2]");
     same("triphenylsilylium", "[Si+](c1ccccc1)(c1ccccc1)c1ccccc1");
     same("acetylium", "C[C+]=O");
     same("4-methoxybenzoylium", "COc1ccc([C+]=O)cc1");
