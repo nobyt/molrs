@@ -401,7 +401,7 @@ fn atom_chiral_codes(g: &MoleculeGraph, ctx: &Ctx, ranks: &[usize]) -> Vec<(usiz
                         16 | 34 => {
                             let val: f64 = ctx.atom_bonds[gi]
                                 .iter()
-                                .map(|&ei| ctx.bonds[ei].2)
+                                .map(|&ei| ctx.bonds[ei].2 * g.bonds[ei].share(gi))
                                 .sum::<f64>()
                                 + ctx.n_h[gi] as f64;
                             val == 4.0 || (val == 3.0 && g.atoms[gi].formal_charge == 1)

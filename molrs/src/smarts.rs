@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use self::plan::{bond_state, Plan, Step, Traits};
-use crate::graph::MoleculeGraph;
+use crate::graph::{MoleculeGraph, ACCEPTS, DONATES};
 use crate::stereo::WrittenStereo;
 
 // ---------------------------------------------------------------------------
@@ -80,12 +80,38 @@ pub enum BondExpr {
     Triple,
     Quadruple, // $
     AromaticB,
-    Any,     // ~
-    Ring,    // @
-    Default, // 無指定: 単結合または芳香族
+    Dative,        // -> (書かれた順に、前の原子が供与側)
+    DativeReverse, // <-
+    Any,           // ~
+    Ring,          // @
+    Default,       // 無指定: 単結合または芳香族
     Not(Box<BondExpr>),
     And(Vec<BondExpr>),
     Or(Vec<BondExpr>),
+}
+
+impl BondExpr {
+    pub(crate) fn mentions_dative(&self) -> bool {
+        match self {
+            BondExpr::Dative | BondExpr::DativeReverse => true,
+            BondExpr::Not(e) => e.mentions_dative(),
+            BondExpr::And(v) | BondExpr::Or(v) => v.iter().any(BondExpr::mentions_dative),
+            _ => false,
+        }
+    }
+
+    /// 結合を逆の端から読んだ式 (配位結合の向きだけが変わる)。
+    fn reversed_datives(self) -> BondExpr {
+        let all = |v: Vec<BondExpr>| v.into_iter().map(BondExpr::reversed_datives).collect();
+        match self {
+            BondExpr::Dative => BondExpr::DativeReverse,
+            BondExpr::DativeReverse => BondExpr::Dative,
+            BondExpr::Not(e) => BondExpr::Not(Box::new(e.reversed_datives())),
+            BondExpr::And(v) => BondExpr::And(all(v)),
+            BondExpr::Or(v) => BondExpr::Or(all(v)),
+            e => e,
+        }
+    }
 }
 
 /// パース済みの SMARTS。
@@ -250,7 +276,8 @@ impl<'a> Parser<'a> {
                     opened = true;
                 }
                 Some(
-                    c @ (b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\'),
+                    c @ (b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\'
+                    | b'<'),
                 ) if self.is_bond_context(c) => {
                     if pending.is_some() {
                         return Err(self.err("duplicate bond expr"));
@@ -288,7 +315,7 @@ impl<'a> Parser<'a> {
                             BondExpr::Down => BondExpr::Up,
                             BondExpr::UpOrUnspecified => BondExpr::DownOrUnspecified,
                             BondExpr::DownOrUnspecified => BondExpr::UpOrUnspecified,
-                            b => b,
+                            b => b.reversed_datives(),
                         });
                         let bonded = |b: &(usize, usize, BondExpr)| {
                             (b.0, b.1) == (open_atom, cur) || (b.0, b.1) == (cur, open_atom)
@@ -371,7 +398,7 @@ impl<'a> Parser<'a> {
     /// 結合表現は原子の直後 (または閉じ括弧の直後) にだけ現れる。
     fn is_bond_context(&self, c: u8) -> bool {
         match c {
-            b'-' | b'=' | b'$' | b':' | b'~' | b'@' | b'/' | b'\\' => true,
+            b'-' | b'=' | b'$' | b':' | b'~' | b'@' | b'/' | b'\\' | b'<' => true,
             // '#' は結合 (三重) と #n (原子番号) の両方があるが、
             // ブラケット外の '#' は結合のみ
             b'#' => true,
@@ -418,7 +445,9 @@ impl<'a> Parser<'a> {
                     and.push(self.parse_bond_factor()?);
                 }
                 // 隣接 = 暗黙 AND (例: `!@-`)
-                Some(b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\') => {
+                Some(
+                    b'-' | b'=' | b'#' | b'$' | b':' | b'~' | b'@' | b'!' | b'/' | b'\\' | b'<',
+                ) => {
                     and.push(self.parse_bond_factor()?);
                 }
                 _ => break,
@@ -439,7 +468,15 @@ impl<'a> Parser<'a> {
             }
             Some(b'-') => {
                 self.pos += 1;
+                if self.peek() == Some(b'>') {
+                    self.pos += 1;
+                    return Ok(BondExpr::Dative);
+                }
                 Ok(BondExpr::Single)
+            }
+            Some(b'<') if self.b.get(self.pos + 1) == Some(&b'-') => {
+                self.pos += 2;
+                Ok(BondExpr::DativeReverse)
             }
             Some(c @ (b'/' | b'\\')) => {
                 self.pos += 1;
@@ -1017,7 +1054,7 @@ const VALENCE_SHELL: [(i32, i32); 118] = [
 /// 配座生成用の perceive_hybridization とは目的が異なる別実装。
 fn hybridizations(g: &MoleculeGraph, links: &Links, valence: &[u8]) -> Vec<u8> {
     let n = g.atoms.len();
-    let multiple = |state: u8| state >= bond_state(1, false);
+    let multiple = |state: u8| (1..=4).contains(&(state / 2));
     let aromatic = |state: u8| state / 2 == 1;
     // (原子価の残りの電子, ラジカル電子)
     let electrons = |i: usize| {
@@ -1073,7 +1110,9 @@ fn hybridizations(g: &MoleculeGraph, links: &Links, valence: &[u8]) -> Vec<u8> {
         }
     }
     let class = |i: usize| {
-        let (z, degree) = (g.atoms[i].atomic_num, links.of(i).len() as i32);
+        // 供与に使う電子対は孤立電子対として数えるので、結合には数えない
+        let bonds = links.of(i).iter().filter(|l| l.1 / 2 != DONATES);
+        let (z, degree) = (g.atoms[i].atomic_num, bonds.count() as i32);
         let orbitals = match z {
             0 => return u8::MAX,
             1 | 89.. => degree,
@@ -1090,27 +1129,12 @@ fn hybridizations(g: &MoleculeGraph, links: &Links, valence: &[u8]) -> Vec<u8> {
         };
         match orbitals {
             0 | 1 => 0,
-            4 if degree <= 3 && conjugated[i] => 2,
+            4 if links.of(i).len() <= 3 && conjugated[i] => 2,
             2..=6 => orbitals as u8 - 1,
             _ => u8::MAX,
         }
     };
     (0..n).map(class).collect()
-}
-
-/// 結合の種類: 0 単 / 1 芳香族 / 2 二重 / 3 三重 / 4 そのほか (四重)。
-fn order_class(order: f64) -> u8 {
-    if order == 1.0 {
-        0
-    } else if order == 1.5 {
-        1
-    } else if order == 2.0 {
-        2
-    } else if order == 3.0 {
-        3
-    } else {
-        4
-    }
 }
 
 impl MolView {
@@ -1151,20 +1175,20 @@ impl MolView {
         for b in &g.bonds {
             let (i, j) = (b.begin_idx, b.end_idx);
             let in_ring = follows(i, j) || follows(j, i);
-            let class = order_class(b.bond_order);
             for (x, y) in [(i, j), (j, i)] {
+                let class = b.class_from(x);
                 all[free[x]] = (y, bond_state(class, in_ring));
                 free[x] += 1;
                 ring_bond_count[x] += in_ring as u8;
-                unsaturated[x] |= class != 0;
+                unsaturated[x] |= (1..=4).contains(&class);
             }
         }
 
         let links = Links { first, all };
         let mut valence = vec![0.0; n];
         for (b, order) in g.bonds.iter().zip(&g.kekule_bond_orders) {
-            valence[b.begin_idx] += order;
-            valence[b.end_idx] += order;
+            valence[b.begin_idx] += order * b.share(b.begin_idx);
+            valence[b.end_idx] += order * b.share(b.end_idx);
         }
         let valence: Vec<u8> = valence.into_iter().map(|v: f64| v.round() as u8).collect();
         let mut isotope = vec![None; n];
@@ -1330,6 +1354,7 @@ fn all_true(v: &[AtomExpr], and: bool, f: impl Fn(&AtomExpr) -> Option<bool>) ->
     known.then_some(and)
 }
 
+/// `oc` はクエリの結合の始点に当たる原子から見た [`crate::graph::BondInfo::class_from`]。
 fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
     match e {
         BondExpr::Single
@@ -1341,6 +1366,8 @@ fn bond_matches(e: &BondExpr, oc: u8, in_ring: bool) -> bool {
         BondExpr::Triple => oc == 3,
         BondExpr::Quadruple => oc == 4,
         BondExpr::AromaticB => oc == 1,
+        BondExpr::Dative => oc == DONATES,
+        BondExpr::DativeReverse => oc == ACCEPTS,
         BondExpr::Any => true,
         BondExpr::Ring => in_ring,
         BondExpr::Default => oc == 0 || oc == 1,
@@ -2004,5 +2031,44 @@ mod tests {
         // [H:4] は明示 H にマッチ
         let m = matches("CC(=O)NC", "[O:1]=[C:2]!@;-[NX3H1:3][H:4]");
         assert_eq!(m.len(), 1);
+    }
+    #[test]
+    fn dative_bonds() {
+        let n = |q: &str, t: &str| matches(t, q).len();
+        for t in ["N->[Fe]", "[Fe]<-N"] {
+            for q in [
+                "N->[#26]",
+                "[#26]<-N",
+                "N~[#26]",
+                "N!-[#26]",
+                "N-,->[#26]",
+                "[ND1X4v3]",
+            ] {
+                assert_eq!(n(q, t), 1, "{q}");
+            }
+            for q in [
+                "[#26]->N",
+                "N-[#26]",
+                "N[#26]",
+                "N<-[#26]",
+                "N!->[#26]",
+                "N->;@[#26]",
+            ] {
+                assert_eq!(n(q, t), 0, "{q}");
+            }
+            assert_eq!(n("[*]->[*]", t), 1);
+        }
+        assert_eq!(n("N->[#26]", "N[Fe]"), 0);
+        assert_eq!(n("[$([#26]<-N)]", "N->[Fe](Cl)Cl"), 1);
+        // どの原子から探し始めても向きは変わらない
+        assert_eq!(n("CN->[#29](<-O)Cl", "O->[Cu](Cl)(Cl)<-NC"), 2);
+        // 環閉じの両側
+        for q in ["N1CCN->[#29]<-1", "N->1CCN->[#29]1", "[#29]<-1<-NCCN->1"] {
+            assert_eq!(n(q, "C1CN->[Cu]<-N1"), 2, "{q}");
+        }
+        assert_eq!(n("N<-1CCN->[#29]1", "C1CN->[Cu]<-N1"), 0);
+        for bad in ["N<[Fe]", "N>[Fe]", "N->", "N<-"] {
+            assert!(parse_smarts(bad).is_err(), "{bad}");
+        }
     }
 }

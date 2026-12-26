@@ -395,6 +395,19 @@ pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
         } else {
             offsets.push((Point2::ZERO, 0.0, 0.0));
         }
+        if b.dative {
+            // 供与側から受容側への矢印
+            let length = (3.0 * s.bold_width_pt).min(0.5 * p1.distance(p2));
+            let base = p2 - dir * length;
+            let half = dir.perp() * (0.35 * length);
+            ops.push(Op::Line {
+                p1,
+                p2: base,
+                width: s.line_width_pt,
+            });
+            ops.push(Op::Polygon(vec![p2, base + half, base - half]));
+            continue;
+        }
         for (off, c1, c2) in offsets {
             // 文字の無い端は、伸ばす指定 (負の値) もそのまま使う
             let cut = |x: usize, c: f64| if labels[x].is_some() { c.max(0.0) } else { c };

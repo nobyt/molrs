@@ -65,7 +65,7 @@ fn valence_field(g: &MoleculeGraph, i: usize) -> u8 {
         .iter()
         .zip(&g.kekule_bond_orders)
         .filter(|(b, _)| b.begin_idx == i || b.end_idx == i)
-        .map(|(_, &order)| order)
+        .map(|(b, &order)| order * b.share(i))
         .sum();
     match total.round() as u8 {
         0 => 15,
@@ -139,7 +139,11 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
             "{:3}{:3}{:3}{:3}\n",
             new_idx[a1],
             new_idx[a2],
-            bond_type_code(g.kekule_bond_orders[bi]),
+            if b.dative {
+                9
+            } else {
+                bond_type_code(g.kekule_bond_orders[bi])
+            },
             stereo_code
         ));
     }
@@ -196,6 +200,26 @@ mod tests {
         assert_eq!(lines[1], "  molrs 2D");
         assert!(lines[3].contains("  3  2  0"));
         assert!(m.ends_with("M  END\n"));
+    }
+
+    #[test]
+    fn chelates_are_drawn_as_rings_with_arrows() {
+        let g = build_molecule_graph("C1CN->[Cu](Cl)(Cl)<-N1").unwrap();
+        let c = compute_coords_2d(&g, &LayoutParams::default()).unwrap();
+        for b in g.bonds.iter().filter(|b| !c.hidden[b.end_idx]) {
+            let length = c.pos[b.begin_idx].distance(c.pos[b.end_idx]);
+            assert!((length - 1.0).abs() < 0.2, "{length}");
+        }
+        let block = to_mol_block_2d(&g, &c, "");
+        assert_eq!(
+            block
+                .lines()
+                .filter(|l| l.len() == 12 && l.ends_with("  9  0"))
+                .count(),
+            2
+        );
+        let svg = crate::depict::svg::to_svg(&g, &c, &Default::default());
+        assert_eq!(svg.matches("<polygon").count(), 2);
     }
 
     #[test]

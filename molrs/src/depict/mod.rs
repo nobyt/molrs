@@ -126,6 +126,7 @@ pub fn compute_coords_2d(
     g: &MoleculeGraph,
     params: &LayoutParams,
 ) -> Result<Coords2D, DepictError> {
+    let g = &*g.with_coordination_rings();
     let coords = lay_out(g, params, true)?;
     // 3D から起こした投影図で立体が読めなくなるなら、平面図に戻す
     let wrong = verify_stereo_2d(g, &coords).len();

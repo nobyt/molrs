@@ -46,6 +46,20 @@ fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
 /// (両端の原子, 二重結合か)
 pub(super) type Bond = (usize, usize, bool);
 
+/// 反応の `>` で分ける。配位結合 `->` の `>` では分けない。
+pub(super) fn split_roles(smiles: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut from = 0;
+    for (i, _) in smiles.match_indices('>') {
+        if !smiles[..i].ends_with('-') {
+            parts.push(&smiles[from..i]);
+            from = i + 1;
+        }
+    }
+    parts.push(&smiles[from..]);
+    parts
+}
+
 /// 最初の空白で、骨格とその後ろに分ける。
 ///
 /// RDKit は `A >> B` のように `>` と `.` の前後の空白を許すが、仕様では最初の空白までが
@@ -57,10 +71,10 @@ pub(super) fn split_skeleton(input: &str, lenient: bool) -> Res<(Cow<'_, str>, &
         return Ok((input.into(), ""));
     };
     let first = &input[..i];
-    if first.matches('>').count() < 2 {
+    if split_roles(first).len() < 3 {
         let end = spaced_skeleton_end(input);
         let joined: String = input[..end].split_whitespace().collect();
-        if joined.matches('>').count() == 2 {
+        if split_roles(&joined).len() == 3 {
             if !lenient {
                 return Err(ChemError::InvalidSmiles(format!(
                     "CXSMILES: whitespace inside the reaction {:?}",
@@ -130,7 +144,11 @@ fn extension(
             lenient,
             n_atoms,
             bonds,
-            n_fragments: skeleton.split(['.', '>']).filter(|s| !s.is_empty()).count(),
+            n_fragments: split_roles(skeleton)
+                .iter()
+                .flat_map(|role| role.split('.'))
+                .filter(|s| !s.is_empty())
+                .count(),
             ext: CxExtension::default(),
             query,
             query_groups: Vec::new(),
@@ -146,10 +164,10 @@ fn extension(
 
 /// SMILES または反応 SMILES (`反応物>試薬>生成物`)。
 pub(super) fn parse_skeleton(smiles: &str) -> Res<(ParsedMolecule, Option<Reaction>)> {
-    if !smiles.contains('>') {
+    let parts = split_roles(smiles);
+    if parts.len() == 1 {
         return Ok((parse_smiles(smiles)?, None));
     }
-    let parts: Vec<&str> = smiles.split('>').collect();
     let &[r, a, p] = &parts[..] else {
         return Err(ChemError::InvalidSmiles(format!(
             "CXSMILES: a reaction needs exactly two '>' in {smiles:?}"

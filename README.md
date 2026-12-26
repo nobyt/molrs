@@ -43,6 +43,15 @@ zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example 
 
 大規模な PubChem 標本での検証の進め方は [RUST_XYZ_ROUNDTRIP_PLAN.md](RUST_XYZ_ROUNDTRIP_PLAN.md)。
 
+## 配位結合
+
+SMILES の `N->[Fe]` / `[Fe]<-N` を RDKit と同じ意味で読む。グラフでは `BondInfo::dative` が付き、
+`begin_idx` が供与側になる。供与側の原子価には数えず (`N` は NH3 のまま)、環を作る結合とも
+みなさない。正規 SMILES、部分構造検索、CXSMILES の反応と Markush でも向きを区別する。描画と
+立体配座ではキレートを環として扱い、図には矢印で、MOL ブロックには結合の種類 9 で書く。
+`struct2name` は配位結合のある構造をエラーにする。CXSMILES の `C:` はこれとは別で、グラフの
+結合には含めない (RDKit は `->` に読み替える)。
+
 ## SMARTS
 
 `molrs::smarts` の `parse_smarts` で読み、分子ごとに 1 度だけ作る `MolView` と照合する。
@@ -57,7 +66,9 @@ cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 
 - `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
   `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
 - RDKit の拡張のうち、範囲 `D{2-3}` `x{2-}` `+{-1}`、`d<n>`、`k<n>`、`z<n>`、`Z<n>`、`^<n>` を読む。
-  配位結合 `->` は読めない。
+- 配位結合 `->` / `<-` は、供与側から受容側への向きも同じ配位結合にだけ一致する。`-` と
+  省略した結合には一致しない (RDKit と同じ)。RDKit は両端が同じ条件なら逆向きにも一致させ、
+  `!->` の `!` と環閉じの `->` を無視するが、ここでは書かれたとおりに読む。
 - `[C@](F)(Cl)Br` のように H も 4 つ目の隣も書かない中心では、残りの隣を RDKit と同じ場所に
   数える。そのため `[C@H](F)(Cl)Br` とは逆の向きになる。H の付いた中心には `[C@H]` と書く。
 - 明示 H も原子として照合する。`D<n>` は H への結合を数えない (RDKit の `d<n>`)。

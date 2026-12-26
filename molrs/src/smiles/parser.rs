@@ -108,12 +108,21 @@ impl<'a> Parser<'a> {
                     self.prev = None;
                     self.after_dot = true;
                 }
-                b'-' | b'=' | b'#' | b'$' | b':' | b'/' | b'\\' => {
+                b'-' | b'=' | b'#' | b'$' | b':' | b'/' | b'\\' | b'<' => {
                     self.pos += 1;
+                    let dative = match c {
+                        b'-' => self.peek() == Some(b'>'),
+                        b'<' if self.peek() == Some(b'-') => true,
+                        b'<' => return Err(self.err("expected '<-'")),
+                        _ => false,
+                    };
+                    self.pos += usize::from(dative);
                     if self.pending_bond.is_some() {
                         return Err(self.err("duplicate bond symbol"));
                     }
                     self.pending_bond = Some(match c {
+                        b'-' if dative => BondKind::Dative,
+                        b'<' => BondKind::DativeReverse,
                         b'-' => BondKind::Single,
                         b'=' => BondKind::Double,
                         b'#' => BondKind::Triple,
@@ -471,6 +480,9 @@ fn merge_ring_bond_kind(open: BondKind, close: BondKind) -> Option<BondKind> {
         // 書かれて食い違うときは閉じ側を採る (RDKit と同じ)
         (Elided | Up | Down, Up) => Some(Down),
         (Elided | Up | Down, Down) => Some(Up),
+        (Elided | DativeReverse, Dative) => Some(DativeReverse),
+        (Elided | Dative, DativeReverse) => Some(Dative),
+        (Dative, Dative) | (DativeReverse, DativeReverse) => None,
         (Elided, x) | (x, Elided) => Some(x),
         (x, y) if x == y => Some(x),
         _ => None,
@@ -605,6 +617,24 @@ mod tests {
         assert_eq!(closing("C2(C)CCCCC/2=N/O"), Down);
         assert_eq!(closing(r"C\2(C)CCCCC/2=N/O"), Down);
         assert_eq!(last("C2(C)CCCCC/2=N/O"), Up);
+    }
+
+    #[test]
+    fn dative_bonds() {
+        assert_eq!(bond_kinds(&parse("N->[Fe]")), [Dative]);
+        assert_eq!(bond_kinds(&parse("[Fe]<-N")), [DativeReverse]);
+        assert_eq!(bond_kinds(&parse("[Fe](<-N)-C")), [DativeReverse, Single]);
+        // 環閉じ: 記号は書かれた側の原子から見た向き。種類は開き側 → 閉じ側
+        let closing = |s: &str| parse(s).bonds.iter().find(|b| b.ring_closure.is_some()).map(|b| b.kind);
+        for s in ["N->1CC[Cu]1", "N1CC[Cu]<-1", "N->1CC[Cu]<-1"] {
+            assert_eq!(closing(s), Some(Dative), "{s}");
+        }
+        for s in ["[Cu]<-1CCN1", "[Cu]1CCN->1", "[Cu]<-1CCN->1"] {
+            assert_eq!(closing(s), Some(DativeReverse), "{s}");
+        }
+        for s in ["N->1CC[Cu]->1", "N<-1CC[Cu]=1", "N<[Fe]", "N>[Fe]", "N-->[Fe]", "N->", "->N"] {
+            assert!(parse_smiles(s).is_err(), "{s}");
+        }
     }
 
     #[test]
