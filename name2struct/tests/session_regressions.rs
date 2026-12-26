@@ -2378,3 +2378,11 @@ fn l_amino_acid_with_heavy_beta_substituent_is_2r() {
     same("3-sulfanyl-L-valine", "CC(C)(S)[C@H](N)C(=O)O");
     same("3-hydroxy-L-valine", "CC(C)(O)[C@H](N)C(=O)O");
 }
+
+#[test]
+fn bare_alditols_vendor_bis_and_azolinediones() {
+    same("1-Deoxy-1-(methylamino)hexitol", "CNCC(O)C(O)C(O)C(O)CO");
+    same("1,6-Dideoxy-1,6-diiodohexitol", "OC(CI)C(O)C(O)C(O)CI");
+    same("N-[3-(5,7-dimethyl-1,3-benzoxazol-2-yl)phenyl]-3,5-bisnitrobenzamide", "Cc1cc(C)c2oc(-c3cccc(NC(=O)c4cc([N+](=O)[O-])cc([N+](=O)[O-])c4)c3)nc2c1");
+    same("3-Chloro-1-(2-methylphenyl)-4-(3-methylphenoxy)azoline-2,5-dione", "Cc1cccc(OC2=C(Cl)C(=O)N(c3ccccc3C)C2=O)c1");
+}
