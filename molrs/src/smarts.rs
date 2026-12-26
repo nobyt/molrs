@@ -156,6 +156,9 @@ pub fn parse_smarts(s: &str) -> Result<SmartsPattern, String> {
     Ok(pat)
 }
 
+/// 個数の範囲の (下限, 上限)。
+type Bounds = (Option<u8>, Option<u8>);
+
 impl<'a> Parser<'a> {
     fn peek(&self) -> Option<u8> {
         self.b.get(self.pos).copied()
@@ -648,7 +651,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `{2-3}`、`{2-}`、`{-3}`: (下限, 上限)。どちらかは必要。
-    fn range(&mut self) -> Result<Option<(Option<u8>, Option<u8>)>, String> {
+    fn range(&mut self) -> Result<Option<Bounds>, String> {
         if self.peek() != Some(b'{') {
             return Ok(None);
         }
@@ -977,7 +980,9 @@ pub struct MolView {
     isotope: Vec<Option<u16>>,
     ring_bond_count: Vec<u8>,
     ring_count: Vec<u8>,
-    ring_sizes: Vec<Vec<u8>>,
+    /// 原子 i の属する環の大きさは `ring_sizes[ring_first[i]..ring_first[i + 1]]`
+    ring_first: Vec<usize>,
+    ring_sizes: Vec<u8>,
     hyb: Vec<u8>,
     unsaturated: Vec<bool>,
     links: Links,
@@ -1111,20 +1116,26 @@ fn order_class(order: f64) -> u8 {
 impl MolView {
     pub fn build(g: &MoleculeGraph) -> MolView {
         let n = g.atoms.len();
-        // 環結合 (対称化 SSSR の辺): 環の各原子から次の原子へ
-        let mut ring_next: Vec<Vec<usize>> = vec![Vec::new(); n];
-        let mut ring_count = vec![0u8; n];
-        let mut ring_sizes: Vec<Vec<u8>> = vec![Vec::new(); n];
+        // 原子 a の環は `rings_of[ring_first[a]..ring_first[a + 1]]`: (環の大きさ, 環の中で次の原子)
+        let mut ring_first = vec![0; n + 1];
+        for &a in g.ring_atom_sets.iter().flatten() {
+            ring_first[a + 1] += 1;
+        }
+        let ring_count = ring_first[1..].iter().map(|&c| c.min(255) as u8).collect();
+        for i in 0..n {
+            ring_first[i + 1] += ring_first[i];
+        }
+        let mut free = ring_first.clone();
+        let mut rings_of = vec![(0u8, 0usize); ring_first[n]];
         for ring in &g.ring_atom_sets {
             let size = ring.len().min(255) as u8;
             for (t, &a) in ring.iter().enumerate() {
-                ring_count[a] = ring_count[a].saturating_add(1);
-                if !ring_sizes[a].contains(&size) {
-                    ring_sizes[a].push(size);
-                }
-                ring_next[a].push(ring[(t + 1) % ring.len()]);
+                rings_of[free[a]] = (size, ring[(t + 1) % ring.len()]);
+                free[a] += 1;
             }
         }
+        let rings = |a: usize| &rings_of[ring_first[a]..ring_first[a + 1]];
+        let follows = |a: usize, b: usize| rings(a).iter().any(|r| r.1 == b);
         let mut first = vec![0; n + 1];
         for b in &g.bonds {
             first[b.begin_idx + 1] += 1;
@@ -1139,7 +1150,7 @@ impl MolView {
         let mut unsaturated = vec![false; n];
         for b in &g.bonds {
             let (i, j) = (b.begin_idx, b.end_idx);
-            let in_ring = ring_next[i].contains(&j) || ring_next[j].contains(&i);
+            let in_ring = follows(i, j) || follows(j, i);
             let class = order_class(b.bond_order);
             for (x, y) in [(i, j), (j, i)] {
                 all[free[x]] = (y, bond_state(class, in_ring));
@@ -1194,7 +1205,8 @@ impl MolView {
             isotope,
             ring_bond_count,
             ring_count,
-            ring_sizes,
+            ring_sizes: rings_of.iter().map(|r| r.0).collect(),
+            ring_first,
             hyb: hybridizations(g, &links, &valence),
             valence,
             unsaturated,
@@ -1210,6 +1222,10 @@ impl MolView {
             }
         }
         view
+    }
+
+    fn ring_sizes(&self, t: usize) -> &[u8] {
+        &self.ring_sizes[self.ring_first[t]..self.ring_first[t + 1]]
     }
 
     /// C と H 以外の隣の数。
@@ -1232,7 +1248,7 @@ impl MolView {
             valence: self.valence[t],
             ring_bonds: self.ring_bond_count[t],
             ring_count: self.ring_count[t],
-            ring_sizes: &self.ring_sizes[t],
+            ring_sizes: self.ring_sizes(t),
             hybridization: self.hyb[t],
             isotope: self.isotope[t],
             unsaturated: self.unsaturated[t],
@@ -1276,8 +1292,8 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::TotalConn(n) => view.degree[t] == *n,
         AtomExpr::TotalH(n) => view.total_h[t] == *n,
         AtomExpr::RingBondCount(n) => view.ring_bond_count[t] == *n,
-        AtomExpr::InRingSize(n) | AtomExpr::AnyRingSize(n) => view.ring_sizes[t].contains(n),
-        AtomExpr::SmallestRing(n) => view.ring_sizes[t].iter().min() == Some(n),
+        AtomExpr::InRingSize(n) | AtomExpr::AnyRingSize(n) => view.ring_sizes(t).contains(n),
+        AtomExpr::SmallestRing(n) => view.ring_sizes(t).iter().min() == Some(n),
         AtomExpr::PlainH(n) => view.plain_h[t] == *n,
         AtomExpr::InRing => view.ring_count[t] > 0,
         AtomExpr::RingCount(n) => view.ring_count[t] == *n,

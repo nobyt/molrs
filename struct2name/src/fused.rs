@@ -426,8 +426,10 @@ impl Ctx<'_> {
     }
 }
 
+pub type PartRank = (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>);
+
 /// 基本成分としての順位 (小さいほど上位, FR-2.3)。
-fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, Vec<Loc>) {
+fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> PartRank {
     let het: Vec<usize> = p.atoms.iter().copied().filter(|&a| !m.is_c(a)).collect();
     let has_n = het.iter().any(|&a| m.el(a) == "N");
     let mut ranks: Vec<usize> = het.iter().map(|&a| a_rank(m.el(a))).collect();
@@ -685,6 +687,72 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     if let Some(x) = known(m, atoms) {
         return vec![x];
     }
+    build(m, atoms, rings, nb, None)
+}
+
+/// 縮合環系どうしの順位 (P-44.2.2.2.3): 環の大きさ、横一列の環の数、縮合の記号の文字と数字、基本成分。
+pub type FusedRank = (Vec<std::cmp::Reverse<usize>>, std::cmp::Reverse<usize>, Vec<char>, Vec<usize>, Option<PartRank>);
+
+pub fn rank(m: &Mol, atoms: &[usize]) -> FusedRank {
+    use std::cmp::Reverse as R;
+    let rings = small_rings(m, atoms);
+    let mut sizes: Vec<R<usize>> = rings.iter().map(|r| R(r.len())).collect();
+    sizes.sort();
+    let row = R(row(m, &rings));
+    // 保持名の環系も、縮合名にしたときの記号で比べる (`quinoline` = benzo[b]pyridine)
+    let mut base = None;
+    let nb = block_bonds(m, atoms).len();
+    let text = if rings.len() <= 12 && rings.len() == nb + 1 - atoms.len() {
+        build(m, atoms, rings, nb, Some(&mut base)).into_iter().next().map(|x| x.0).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let (mut letters, mut numbers) = (Vec::new(), Vec::new());
+    for d in text.split('[').skip(1).filter_map(|x| x.split(']').next()) {
+        if d.chars().any(|c| c.is_ascii_lowercase()) {
+            letters.extend(d.chars().filter(|c| c.is_ascii_lowercase()));
+        }
+        if d.contains([':', '-']) {
+            numbers.extend(d.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse::<usize>().ok()));
+        }
+    }
+    letters.sort();
+    (sizes, row, letters, numbers, base)
+}
+
+/// 横一列に並ぶ環の数。列は、環の最も離れた 2 本の結合を通る (P-25.3.1.3 (b), FR-5.1)。
+fn row(m: &Mol, rings: &[Vec<usize>]) -> usize {
+    let bond = |i: usize, k: usize| {
+        let r = &rings[i];
+        let (a, b) = (r[k % r.len()], r[(k + 1) % r.len()]);
+        (a.min(b), a.max(b))
+    };
+    let next = |i: usize, b: (usize, usize)| (0..rings.len()).filter(|&j| j != i).find_map(|j| (0..rings[j].len()).find(|&k| bond(j, k) == b).map(|k| (j, k)));
+    let mut best = 1;
+    for i in 0..rings.len() {
+        for k in 0..rings[i].len() {
+            if m.order(bond(i, k).0, bond(i, k).1) == 0 {
+                return 1;
+            }
+            // 環 i を結合 k から出て、向かいの結合から次へ進む
+            let mut stack = vec![(i, k, vec![i])];
+            while let Some((c, out, seen)) = stack.pop() {
+                best = best.max(seen.len());
+                let Some((j, e)) = next(c, bond(c, out)).filter(|x| !seen.contains(&x.0)) else { continue };
+                let n = rings[j].len();
+                let went: Vec<usize> = seen.iter().copied().chain([j]).collect();
+                best = best.max(went.len());
+                for d in BTreeSet::from([n / 2, n - n / 2]) {
+                    stack.push((j, (e + d) % n, went.clone()));
+                }
+            }
+        }
+    }
+    best
+}
+
+/// 縮合名を成分から組み立てる。`only`: 番号付けを作らず名前だけを返し、基本成分の順位を入れる。
+fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: Option<&mut Option<PartRank>>) -> Vec<(String, Vec<Num>)> {
     let full: u32 = (1 << rings.len()) - 1;
     let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new(), kept: None };
     let mut bases: Vec<Part> = Vec::new();
@@ -720,6 +788,10 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
         let hetero = parts.iter().find(|(k, p)| base.base.contains("]benz") && p.rings == 1 && k & bm == *k && p.atoms.iter().any(|&a| !m.is_c(a)));
         for b in [Some(&base), hetero.map(|x| &x.1)].into_iter().flatten() {
             if let Some(name) = multiparent(&mut cx, &parts, &b.base, full) {
+                if let Some(o) = only.as_deref_mut() {
+                    *o = Some(seniority(m, b, &rings));
+                    return vec![(name, vec![])];
+                }
                 if let Some(t) = template(&name) {
                     let e = embed(m, atoms, nb, &t);
                     if !e.is_empty() {
@@ -736,6 +808,10 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
             left &= !g;
         }
         let Some(name) = fuse_name(&mut cx, &base, &groups) else { continue };
+        if let Some(o) = only.as_deref_mut() {
+            *o = Some(seniority(m, &base, &rings));
+            return vec![(name, vec![])];
+        }
         tried += 1;
         if let Some(t) = template(&name) {
             let e = embed(m, atoms, nb, &t);

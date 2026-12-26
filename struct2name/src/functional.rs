@@ -368,7 +368,7 @@ impl Namer<'_> {
                         best = Some(k);
                     }
                 }
-                best.map(|b| (rank::AMIDE + 3, b.1))
+                best.map(|b| (rank::AMIDE + 3 + u32::from(xe == "N"), b.1))
             }
             (Arm::Hyd(p, n2), Arm::N(q)) => {
                 let mut l = vec![(*p, c, num(1)), (*n2, *p, num(2)), (*q, c, tag("N"))];
