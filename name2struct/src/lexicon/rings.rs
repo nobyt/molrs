@@ -1453,7 +1453,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("guanidinium", "guanidinium", "NC(=[N+])N", "N - N'' N'", ALL) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "N - N'' N'", ALL) },
     // biguanide: 窒素だけを 1〜5 で数える (metformin = 1,1-dimethylbiguanide, proguanil = 1-aryl-5-isopropyl)
-    RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1 - 2|N2 3|N3 - 4|N4 5|N5", DialectSet::of(&[PubChem, Cas])) },
+    // (CAS の imidodicarbonimidic diamide: N, N' は両端、N'' は中央)
+    RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1|N - 2|N2|N''' 3|N3|N'' - 4|N4|N'''' 5|N5|N'", DialectSet::of(&[PubChem, Cas])) },
     // tryptamine = 2-(1H-indol-3-yl)ethanamine (`N,N-dimethyltryptamine`, `5-methoxytryptamine`)
     RingDef { allow_suffix: false, ..r("tryptamine", "tryptamin", "NCCc1c[nH]c2ccccc12", "N|Nomega - - 3 2 1 7a 7 6 5 4 3a", DialectSet::of(&[PubChem, Cas])) },
     // histamine = 2-(1H-imidazol-5-yl)ethanamine; 環の番号と側鎖の N (CAS `Histamine, 2-methyl-`, `N-methylhistamine`)
