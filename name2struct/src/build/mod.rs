@@ -2023,8 +2023,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
         // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
         let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"))
-            || matches!(&s.parent.kind, ParentKind::Acid(d, _) if d.ic == "carbamic")
-            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("carbamate"));
+            || matches!(&s.parent.kind, ParentKind::Acid(d, _) if matches!(d.ic, "carbamic" | "carbamothioic" | "carbamodithioic" | "carbamoselenoic"))
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("carbamate") || d.name.starts_with("carbamo"));
         // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
         // `(4-chlorophenyl)methylamino` は入れ子)
         let chain_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)));

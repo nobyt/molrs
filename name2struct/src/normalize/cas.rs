@@ -1463,7 +1463,18 @@ pub(super) fn uninvert(n: Normalized) -> Normalized {
         }
         // NIST の誘導体名 `2-bromobenzyl alcohol, 3-methylbutyl ether`, `4-phenylphenol, acetate`,
         // `..., TMS`: 置換基を並べた ether に書き換える (ヒドロキシの H を置き換える)
-        if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() {
+        // (`Decylamine, acetate`, `Aniline, acetate`: OH のない塩基の後ろの -ate は塩)
+        let base_head = {
+            let h = t[head.clone()].to_ascii_lowercase();
+            ["amine", "aniline", "pyridine", "imidazole", "piperidine", "morpholine", "guanidine", "piperazine", "quinoline"].iter().any(|e| h.ends_with(e))
+        };
+        if base_head && subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && mods.len() == 1 {
+            let w = &t[mods[0].clone()];
+            if w.len() > 4 && w.ends_with("ate") && w.bytes().all(|c| c.is_ascii_lowercase()) {
+                return assemble(&n, &[Piece::Src(head.clone()), Piece::Lit(" ", mods[0].start), Piece::Src(mods[0].clone())]);
+            }
+        }
+        if subs.is_none() && stereo.is_empty() && esters.is_empty() && salts.is_empty() && !mods.is_empty() && !(base_head && mods.iter().all(|m| t[m.clone()].ends_with("ate"))) {
             let h_is_alcohol = t[head.clone()].ends_with(" alcohol");
             let deriv = |x: &str| -> Option<(usize, &'static str)> {
                 if x.contains(' ') {
