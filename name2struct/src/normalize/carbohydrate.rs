@@ -725,3 +725,93 @@ pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
 ];
+
+/// 立体のないアルジトール `1-deoxy-1-(methylamino)hexitol`, `1,6-dideoxy-1,6-diiodohexitol`, `pentitol` →
+/// `1-(methylamino)hexane-2,3,4,5,6-pentol` (deoxy の位置の OH を除く)。配置の語 (`D-ribo-`)・`O-`・anhydro は扱わない。
+pub(super) fn bare_alditol(n: Normalized) -> Normalized {
+    const ALD: &[(&str, usize, &str)] = &[("hexitol", 6, "hexan"), ("pentitol", 5, "pentan"), ("tetritol", 4, "butan")];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    for &(w, nc, chain) in ALD {
+        let Some(k) = lo.find(w) else { continue };
+        let after = &lo[k + w.len()..];
+        if !(after.is_empty() || after.starts_with(' ') || after.starts_with("--") || after.starts_with(';')) {
+            continue;
+        }
+        // 語の頭: 括弧の外の空白か `--` の後
+        let mut depth = 0i32;
+        let mut s0 = 0;
+        let bb = lo.as_bytes();
+        for i in (0..k).rev() {
+            match bb[i] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => {
+                    s0 = i + 1;
+                    break;
+                }
+                b'-' if depth == 0 && i > 0 && bb[i - 1] == b'-' => {
+                    s0 = i + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let pre = &t[s0..k];
+        // 括弧の外のハイフンで切る
+        let mut toks: Vec<&str> = Vec::new();
+        let mut depth = 0i32;
+        let mut st = 0;
+        for (i, c) in pre.char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                '-' if depth == 0 => {
+                    toks.push(&pre[st..i]);
+                    st = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if st < pre.len() {
+            toks.push(&pre[st..]);
+        }
+        let bad = toks.iter().any(|x| {
+            let x = x.to_ascii_lowercase();
+            matches!(x.as_str(), "o" | "d" | "l" | "dl" | "meso") || x.contains("anhydro") || x.ends_with("ribo") || x.ends_with("arabino") || x.ends_with("xylo") || x.ends_with("lyxo") || x.ends_with("gluco") || x.ends_with("galacto") || x.ends_with("manno") || x.ends_with("erythro") || x.ends_with("threo")
+        });
+        if bad || pre.contains("O,") || pre.contains(",O") {
+            continue;
+        }
+        let mut ols: Vec<usize> = (1..=nc).collect();
+        let mut kept: Vec<&str> = Vec::new();
+        let mut i = 0;
+        while i < toks.len() {
+            let is_locs = |x: &str| !x.is_empty() && x.split(',').all(|y| y.parse::<usize>().is_ok_and(|v| (1..=nc).contains(&v)));
+            if i + 1 < toks.len() && is_locs(toks[i]) && ["deoxy", "dideoxy", "trideoxy", "tetradeoxy"].contains(&toks[i + 1].to_ascii_lowercase().as_str()) {
+                for y in toks[i].split(',') {
+                    let v: usize = y.parse().unwrap();
+                    ols.retain(|&o| o != v);
+                }
+                i += 2;
+                continue;
+            }
+            kept.push(toks[i]);
+            i += 1;
+        }
+        if ols.is_empty() {
+            continue;
+        }
+        let mult = ["", "", "di", "tri", "tetr", "pent", "hex"][ols.len()];
+        let locs: Vec<String> = ols.iter().map(|o| o.to_string()).collect();
+        let base = if ols.len() == 1 { format!("{chain}-{}-ol", locs[0]) } else { format!("{chain}e-{}-{mult}ol", locs.join(",")) };
+        let mut prefix = kept.join("-");
+        if !prefix.is_empty() && !prefix.ends_with(')') && !prefix.ends_with(']') && !prefix.ends_with(|c: char| c.is_ascii_alphabetic()) {
+            prefix.push('-');
+        }
+        let new = format!("{prefix}{base}");
+        let pieces = [Piece::Src(0..s0), Piece::Lit(&new, s0), Piece::Src(k + w.len()..t.len())];
+        return assemble(&n, &pieces);
+    }
+    n
+}

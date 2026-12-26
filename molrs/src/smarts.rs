@@ -156,6 +156,9 @@ pub fn parse_smarts(s: &str) -> Result<SmartsPattern, String> {
     Ok(pat)
 }
 
+/// 個数の範囲の (下限, 上限)。
+type Bounds = (Option<u8>, Option<u8>);
+
 impl<'a> Parser<'a> {
     fn peek(&self) -> Option<u8> {
         self.b.get(self.pos).copied()
@@ -648,7 +651,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `{2-3}`、`{2-}`、`{-3}`: (下限, 上限)。どちらかは必要。
-    fn range(&mut self) -> Result<Option<(Option<u8>, Option<u8>)>, String> {
+    fn range(&mut self) -> Result<Option<Bounds>, String> {
         if self.peek() != Some(b'{') {
             return Ok(None);
         }

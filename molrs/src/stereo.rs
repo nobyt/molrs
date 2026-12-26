@@ -140,9 +140,8 @@ fn build_ctx(g: &MoleculeGraph) -> Ctx {
     let mut ring_bond_count = vec![0usize; n];
     let mut in_ring3 = vec![false; n];
     let bond_between = |u: usize, v: usize| -> Option<usize> {
-        bonds
-            .iter()
-            .position(|&(a, b, _)| (a == u && b == v) || (a == v && b == u))
+        let to_v = |&&ei: &&usize| bonds[ei].0 == v || bonds[ei].1 == v;
+        atom_bonds[u].iter().find(to_v).copied()
     };
     let mut counted = vec![false; bonds.len()];
     for ring in &g.ring_atom_sets {
@@ -215,72 +214,76 @@ fn assign_cip_ranks(ctx: &Ctx) -> Vec<usize> {
     let mut ranks = vec![0usize; n];
     rank_vect(&invars, &mut ranks);
 
-    // cipEntries[i] = [原子番号, rank] で開始
-    let mut entries: Vec<Vec<i64>> = (0..n)
-        .map(|i| vec![ctx.atomic_num[i] as i64, ranks[i] as i64])
-        .collect();
-
+    // RDKit は [原子番号, 1 回目の順位, 2 回目の順位, …, 隣の順位] の並びで全原子を比べ直す。
+    // 前の回までの大小は変わらないので、同順位の原子だけを隣の順位で並べ直せば足りる。
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by_key(|&i| ranks[i]);
     let max_its = n / 2 + 1;
-    let mut num_its = 0usize;
-    let mut last_num_ranks: i64 = -1;
-    let mut num_ranks = ranks.iter().max().unwrap() + 1;
-    let mut counts = vec![0u32; n];
-
-    while num_ranks < n
-        && num_its < max_its
-        && (last_num_ranks < 0 || (last_num_ranks as usize) < num_ranks)
-    {
-        let mut longest = 0usize;
-        for (i, entry) in entries.iter_mut().enumerate() {
-            let mut nbr_idxs: Vec<usize> = Vec::with_capacity(ctx.atom_bonds[i].len());
-            for &ei in &ctx.atom_bonds[i] {
-                let (a, b, order) = ctx.bonds[ei];
-                let nbr = if a == i { b } else { a };
-                nbr_idxs.push(nbr);
-                // キラルリン化合物の特例 (二重結合先が P で次数 3/4 → 重み 1)。
-                // S, Se の S=O (スルホキシド、スルフィンアミド、スルホン) も同じ:
-                // CIP (IUPAC 2013 P-92.1.4.4) は S+–O− として扱い、O に S の複製を付けない
-                let weight = if order == 2.0
-                    && matches!(ctx.atomic_num[nbr], 15 | 16 | 34)
-                    && (ctx.atom_bonds[nbr].len() == 3 || ctx.atom_bonds[nbr].len() == 4)
-                {
-                    1
-                } else {
-                    twice_bond_type(order)
-                };
-                counts[nbr] += weight;
+    let mut num_ranks = ranks[order[n - 1]] + 1;
+    let mut keys: Vec<usize> = Vec::new();
+    let mut key_of = vec![(0, 0); n];
+    let mut around: Vec<(usize, u32)> = Vec::new();
+    let mut next = vec![0usize; n];
+    for _ in 0..max_its {
+        if num_ranks == n {
+            break;
+        }
+        keys.clear();
+        let mut new_ranks = 0;
+        let mut start = 0;
+        while start < n {
+            let rank = ranks[order[start]];
+            let tied = order[start..].iter().take_while(|&&i| ranks[i] == rank);
+            let group = start..start + tied.count();
+            start = group.end;
+            if let [i] = order[group.clone()] {
+                next[i] = new_ranks;
+                new_ranks += 1;
+                continue;
             }
-            // ランク降順に、重み回数だけ (rank+1) を複製して追加
-            nbr_idxs.sort_by(|&x, &y| ranks[y].cmp(&ranks[x]));
-            for nbr in nbr_idxs {
-                let c = counts[nbr] as usize;
-                for _ in 0..c {
-                    entry.push(ranks[nbr] as i64 + 1);
+            for &i in &order[group.clone()] {
+                around.clear();
+                for &ei in &ctx.atom_bonds[i] {
+                    let (a, b, bond_order) = ctx.bonds[ei];
+                    let nbr = if a == i { b } else { a };
+                    // キラルリン化合物の特例 (二重結合先が P で次数 3/4 → 重み 1)。
+                    // S, Se の S=O (スルホキシド、スルフィンアミド、スルホン) も同じ:
+                    // CIP (IUPAC 2013 P-92.1.4.4) は S+–O− として扱い、O に S の複製を付けない
+                    let weight = if bond_order == 2.0
+                        && matches!(ctx.atomic_num[nbr], 15 | 16 | 34)
+                        && (ctx.atom_bonds[nbr].len() == 3 || ctx.atom_bonds[nbr].len() == 4)
+                    {
+                        1
+                    } else {
+                        twice_bond_type(bond_order)
+                    };
+                    around.push((ranks[nbr], weight));
                 }
-                counts[nbr] = 0;
+                // 順位の高い隣から、重み回数だけ (rank+1) を並べ、H 1 つにつき 0 を足す
+                around.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
+                let from = keys.len();
+                for &(rank, weight) in &around {
+                    keys.extend(std::iter::repeat_n(rank + 1, weight as usize));
+                }
+                keys.extend(std::iter::repeat_n(0, ctx.n_h[i] as usize));
+                key_of[i] = (from, keys.len());
             }
-            // H 1 つにつき 0 を追加
-            for _ in 0..ctx.n_h[i] {
-                entry.push(0);
+            let key = |i: usize| &keys[key_of[i].0..key_of[i].1];
+            let tied = &mut order[group];
+            tied.sort_by(|&a, &b| key(a).cmp(key(b)));
+            for k in 0..tied.len() {
+                if k > 0 && key(tied[k]) != key(tied[k - 1]) {
+                    new_ranks += 1;
+                }
+                next[tied[k]] = new_ranks;
             }
-            longest = longest.max(entry.len());
+            new_ranks += 1;
         }
-        // -1 でパディングして同じ長さに
-        for e in entries.iter_mut() {
-            e.resize(longest, -1);
+        std::mem::swap(&mut ranks, &mut next);
+        if new_ranks == num_ranks {
+            break;
         }
-
-        last_num_ranks = num_ranks as i64;
-        rank_vect(&entries, &mut ranks);
-        num_ranks = ranks.iter().max().unwrap() + 1;
-
-        if last_num_ranks as usize != num_ranks {
-            for (i, e) in entries.iter_mut().enumerate() {
-                e[num_its + 1] = ranks[i] as i64;
-                e.truncate(num_its + 2);
-            }
-        }
-        num_its += 1;
+        num_ranks = new_ranks;
     }
     ranks
 }

@@ -790,6 +790,22 @@ pub(super) fn amino_acid_config(n: Normalized) -> Normalized {
                 _ => {}
             }
         }
+        // `3-sulfanyl-L-valine` (penicillamine), `3-fluoro-L-alanine`: 3 位に O より重い原子が付くと側鎖が COOH より
+        // 上位になり、L の α 炭素は R になる
+        let flipped;
+        // (環の番号を持つ tyrosine, phenylalanine, tryptophan, histidine の 3 は β でない)
+        let aliphatic = ["alanin", "valin", "leucin", "isoleucin", "aspart", "glutam", "norvalin", "norleucin", "cystein"].iter().any(|a| rest.starts_with(a));
+        let desc = if !aliphatic {
+            desc
+        } else if desc == "2S" && heavy_beta_substituent(&t[start..i]) {
+            flipped = "2R";
+            flipped
+        } else if desc == "2R" && heavy_beta_substituent(&t[start..i]) && !rest.starts_with("cyst") && !rest.starts_with("selenocyst") {
+            flipped = "2S";
+            flipped
+        } else {
+            desc
+        };
         let desc = if cfg == 'X' || desc.is_empty() { String::new() } else { format!("({desc})-") };
         edits.push((start, i, desc));
         i += len;
@@ -907,4 +923,53 @@ pub(super) fn peptide_nitroanilide(n: Normalized) -> Normalized {
     let new = format!("N-({out})-4-nitroaniline");
     let pieces = [Piece::Lit(&new, 0), Piece::Src(en..t.len())];
     assemble(&n, &pieces)
+}
+
+/// アミノ酸名の前の接頭語に、3 位で O より重い原子 (F, Cl, Br, I, S, Se) で付く基があるか
+/// (`3-sulfanyl-`, `3,4-dichloro-`, `3-(methylsulfanyl)-`)
+fn heavy_beta_substituent(pre: &str) -> bool {
+    let lo = pre.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let at_start = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[');
+        if !at_start || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {
+            j += 1;
+        }
+        if j >= b.len() || b[j] != b'-' {
+            i = j.max(i + 1);
+            continue;
+        }
+        let locs: Vec<&str> = lo[i..j].split(',').collect();
+        // 次の語 (括弧の外のハイフンまで)
+        let w = &lo[j + 1..];
+        let mut depth = 0i32;
+        let mut end = w.len();
+        for (k, c) in w.char_indices() {
+            match c {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                '-' if depth == 0 => {
+                    end = k;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let g = w[..end].trim_start_matches(['(', '[']).trim_end_matches([')', ']']);
+        let g = ["tri", "di", "bis", "tris"].iter().find_map(|m| g.strip_prefix(m)).unwrap_or(g);
+        let g = g.trim_start_matches(['(', '[']);
+        let heavy = ["fluoro", "chloro", "bromo", "iodo", "sulfanyl", "mercapto", "selanyl"].iter().any(|h| g.starts_with(h))
+            || g.ends_with("sulfanyl") || g.ends_with("thio") || g.ends_with("selanyl");
+        if locs.contains(&"3") && heavy && depth == 0 {
+            return true;
+        }
+        i = j + 1;
+    }
+    false
 }
