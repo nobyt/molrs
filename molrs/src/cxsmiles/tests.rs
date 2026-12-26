@@ -1356,6 +1356,40 @@ fn markush_words_in_structures() {
 }
 
 #[test]
+fn markush_bond_linkers() {
+    let linker = "OC(=O)*c1ccccc1 |$;;;L;;;;;;$|";
+    let (none, one) = ("OC(=O)c1ccccc1", "OC(=O)Cc1ccccc1");
+    for options in [
+        defined(&[("L", "**"), ("L", "*C*")]),
+        described("L", "a single bond or C1-3 alkylene"),
+        described("L", "単結合又は炭素数1〜3のアルキレン基"),
+    ] {
+        assert_eq!(assigned(linker, &options, none), [""]);
+        assert_eq!(assigned(linker, &options, one), ["L=*C*"]);
+        assert!(assigned(linker, &options, "OC(=O)Oc1ccccc1").is_empty());
+    }
+    let only = defined(&[("L", "**")]);
+    assert_eq!(assigned(linker, &only, none), [""]);
+    assert!(assigned(linker, &only, one).is_empty());
+    // 2 か所のリンカーは別々に決まる
+    let two = "Oc1ccc(*C*Cl)cc1 |$;;;;;L;;L;;;$|";
+    let options = described("L", "bond or C1-2 alkylene");
+    for compound in ["Oc1ccc(CCl)cc1", "Oc1ccc(CCCCCCl)cc1"] {
+        assert!(!assigned(two, &options, compound).is_empty(), "{compound}");
+    }
+    assert!(assigned(two, &options, "Oc1ccc(CCCCCCCl)cc1").is_empty());
+    // 芳香環どうしは単結合でつながる。R 基が隣でもよい
+    assert_eq!(assigned("c1ccccc1*c1ccccc1 |$;;;;;;L;;;;;;$|", &only, "c1ccccc1-c1ccccc1"), [""]);
+    assert_eq!(assigned("**c1ccccc1 |$R1;L;;;;;;$|", &only, "Cc1ccccc1"), ["R1=*C"]);
+    // 環の中の X がなければ、環が 1 つ小さくなる
+    assert_eq!(assigned("C1CC*CO1 |$;;;X;;$|", &defined(&[("X", "**")]), "C1CCCO1"), [""]);
+    // 立体は、つないだ相手に引き継がれる
+    let chiral = "N[C@H](C)*C(=O)O |$;;;L;;;$|";
+    assert_eq!(assigned(chiral, &only, "N[C@H](C)C(=O)O"), [""]);
+    assert!(assigned(chiral, &only, "N[C@@H](C)C(=O)O").is_empty());
+}
+
+#[test]
 fn markush_words_that_cannot_be_read() {
     for text in [
         "",
@@ -1365,7 +1399,7 @@ fn markush_words_that_cannot_be_read() {
         "(alkyl",
         "di",
         "oxy",
-        "a single bond",
+        "phenyl substituted with a single bond",
         "エステル",
         "as defined in claim 1",
         "C99999999999999999999999 alkyl",
