@@ -2373,6 +2373,12 @@ fn peptides_with_two_disulfide_pairs() {
 }
 
 #[test]
+fn hydroperoxybenzoic_is_not_peroxybenzoic() {
+    same("4-hydroperoxybenzoic acid", "OOc1ccc(cc1)C(=O)O");
+    same("3-chloroperoxybenzoic acid", "OOC(=O)c1cccc(Cl)c1");
+}
+
+#[test]
 fn l_amino_acid_with_heavy_beta_substituent_is_2r() {
     same("3-fluoro-L-alanine", "N[C@@H](CF)C(=O)O");
     same("3-sulfanyl-L-valine", "CC(C)(S)[C@H](N)C(=O)O");

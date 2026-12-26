@@ -1034,6 +1034,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ine-1,1'-dioxide", "ine 1,1'-dioxide", false, false, ""),
         ("peroxyacetic acid", "ethaneperoxoic acid", false, true, ""),
         ("peroxyformic acid", "methaneperoxoic acid", false, true, ""),
+        // `4-hydroperoxybenzoic acid` は HOO-C6H4-COOH
+        ("hydroperoxybenzoic acid", "(hydroperoxy)benzoic acid", false, false, ""),
         ("peroxybenzoic acid", "benzenecarboperoxoic acid", false, false, ""),
         // `4-methoxypentoxy`: 接頭語は内側のアルキルに付くので alkyloxy に開く
         ("pentoxy", "pentyloxy", false, false, ""),
