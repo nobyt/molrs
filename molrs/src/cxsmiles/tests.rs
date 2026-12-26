@@ -866,12 +866,25 @@ fn expand_positions() {
     expands_to("*1CC1.*F |m:3:0|", &["F*1CC1"]);
     // 両端とも可変の架橋は、環の 2 つの原子を結ぶ
     expands_to("C1CCC1.** |m:4:0.1.2.3,5:0.1.2.3|", &["C12CC1C2"]);
-    // 配位結合の m: は残る
+    // ハプト配位の m: は、候補すべてへの配位結合になる
     let out = expand(
         "[Fe]*.C1=CC=CC1 |m:1:2.3.4.5.6,C:1.0|",
         &ExpandOptions::default(),
     );
-    assert_eq!((out.len(), out[0].ext.multicenters.len()), (1, 1));
+    assert_eq!(
+        (
+            out.len(),
+            out[0].ext.multicenters.len(),
+            out[0].ext.coordinate_bonds.len()
+        ),
+        (1, 0, 5)
+    );
+    // 水素結合の m: も同じ
+    let out = expand(
+        "O*.C1=CC=CC1 |m:1:2.3.4.5.6,H:1.0|",
+        &ExpandOptions::default(),
+    );
+    assert_eq!((out.len(), out[0].ext.hydrogen_bonds.len()), (1, 5));
     assert!(parse("CC(C)(C)C.*F |m:5:1|")
         .expand(&ExpandOptions::default())
         .is_err());
@@ -895,6 +908,37 @@ fn expand_repeats() {
     expands_to("F/C=C/Cl |Sg:n:1,2:2:ht|", &["F/C=C/C=C/Cl"]);
     // 入れ子
     expands_to("FCOCl |Sg:n:1:2:ht,Sg:n:1,2:2:ht|", &["FCCOCCOCl"]);
+    // 梯子型: head と tail の欄が交差結合を対にする
+    let ladder = "*C1C(*)C(*)N1*";
+    expands_to(
+        &format!("{ladder} |Sg:n:1,2,4,6:2:ht:0,7:2,4:|"),
+        &["*C1C2C(N1*)N1C(*)C(*)C12"],
+    );
+    // `f` はつなぐたびに 2 本の鎖を入れ替える
+    expands_to(
+        &format!("{ladder} |Sg:n:1,2,4,6:2:ht&#44;f:0,7:2,4:|"),
+        &["*C1C2C(N1*)C1C(*)C(*)N12"],
+    );
+    expands_to(
+        &format!("{ladder} |Sg:n:1,2,4,6:2:hh:0,7:2,4:|"),
+        &["*C1C2C(N1*)C1C2C(*)N1*"],
+    );
+    // 0 回なら入口と出口の外側どうしをつなぐ
+    expands_to(
+        &format!("{ladder} |Sg:n:1,2,4,6:0:ht:0,7:2,4:|"),
+        &["**.**"],
+    );
+    // つなぎ方が決まらないものは残る
+    let out = expand(
+        &format!("{ladder} |Sg:n:1,2,4,6:2:eu:0,7:2,4:|"),
+        &ExpandOptions::default(),
+    );
+    assert_eq!((out.len(), out[0].ext.sgroups.len()), (1, 1));
+    let out = expand(
+        &format!("{ladder} |Sg:n:1,2,4,6:2:ht|"),
+        &ExpandOptions::default(),
+    );
+    assert_eq!((out.len(), out[0].ext.sgroups.len()), (1, 1));
     // リンクノード (枝ごと)
     expands_to(
         "CCOC(F)CC |LN:3:1.3.2.5|",
@@ -939,4 +983,88 @@ fn expand_stereo_groups() {
     let out = expand("C[C@H](F)[C@H](Cl)O |&1:1,3|", &options);
     assert_eq!(out.len(), 2);
     same_graph(&out[1].to_string(), "C[C@@H](F)[C@@H](Cl)O");
+}
+
+/// 反応クエリを当てはめ、一致ごとの生成物を正規 SMILES で返す。
+fn products(query: &str, molecules: &[&str]) -> Vec<String> {
+    let q: CxSmarts = query.parse().expect("query");
+    let mols: Vec<CxSmiles> = molecules.iter().map(|m| parse(m)).collect();
+    let refs: Vec<&CxSmiles> = mols.iter().collect();
+    let canonical = |x: &CxSmiles| {
+        let g = x.to_graph().expect("the product is a molecule");
+        crate::canon::to_canonical_smiles(&g)
+    };
+    let sets = q.run(&refs).expect("the reaction runs");
+    let line = |set: &Vec<CxSmiles>| {
+        let mut parts: Vec<String> = set.iter().map(canonical).collect();
+        parts.sort();
+        parts.join(".")
+    };
+    sets.iter().map(line).collect()
+}
+
+fn reacts_to(query: &str, molecules: &[&str], want: &[&str]) {
+    // 期待値も同じ正規形に直してから比べる
+    let canonical = |s: &&str| {
+        let parts: Vec<&str> = s.split('.').collect();
+        let mut parts: Vec<String> = parts
+            .iter()
+            .map(|p| crate::canon::to_canonical_smiles(&parse(p).to_graph().expect("molecule")))
+            .collect();
+        parts.sort();
+        parts.join(".")
+    };
+    let want: Vec<String> = want.iter().map(canonical).collect();
+    assert_eq!(products(query, molecules), want, "{query}");
+}
+
+#[test]
+fn reaction_products() {
+    // マップのある原子は反応物を引き継ぎ、一致しなかった側も付いてくる
+    reacts_to("[C:1][OH:2]>>[C:1][NH2:2]", &["CCO"], &["CCN"]);
+    reacts_to(
+        "[C:1](=[O:2])[OH]>>[C:1](=[O:2])Cl",
+        &["CC(=O)O"],
+        &["CC(=O)Cl"],
+    );
+    // 成分ごとに 1 分子を渡す。生成物の成分は `.` でつなぐ
+    reacts_to(
+        "[C:1]=[C:2].[C:3]=[C:4][C:5]=[C:6]>>[C:1]1[C:2][C:3][C:4]=[C:5][C:6]1",
+        &["C=C", "C=CC=C"],
+        &["C1=CCCCC1"; 4],
+    );
+    reacts_to(
+        "[N:1][C:2]=[O:3]>>[N:1].[C:2](=[O:3])O",
+        &["CNC(=O)c1ccccc1"],
+        &["CN.O=C(O)c1ccccc1"],
+    );
+    // 芳香環はそのまま、電荷が変われば H 数は数え直す
+    reacts_to("[c:1][Br:2]>>[c:1][OH]", &["Brc1ccccc1C"], &["Cc1ccccc1O"]);
+    reacts_to("[N:1]>>[N+:1]", &["CN"], &["C[NH3+]"]);
+    // 立体は、周りが変わらない原子と結合では残る
+    reacts_to("[C:1]=[O:2]>>[C:1]=[S:2]", &["C/C=C/C=O"], &["C/C=C/C=S"]);
+    reacts_to(
+        "[C:1][OH:2]>>[C:1][NH2:2]",
+        &["O[C@@H](F)CCO"],
+        &["N[C@@H](F)CCO", "NCC[C@@H](O)F"],
+    );
+    // 反応物のクエリにあって生成物のクエリにない結合は切れる。クエリになかった
+    // 原子どうしの結合 (環の閉じなど) は残る
+    reacts_to(
+        "[CH3:1][c:2]>>[CH3:1]O[c:2]",
+        &["Cc1ccccc1"],
+        &["COc1ccccc1"],
+    );
+    reacts_to(
+        "[N:1][CH2:2][CH2:3][C:4]=[C:5]>>[N:1][CH:2]=[CH:3][C:4]=[C:5]",
+        &["C1=CCCN1"],
+        &["c1cc[nH]c1"],
+    );
+    // 反応でないクエリ、成分の数が合わない呼び出し、可変部分はエラー
+    let q: CxSmarts = "[C:1][OH:2]".parse().unwrap();
+    assert!(q.run(&[&parse("CCO")]).is_err());
+    let q: CxSmarts = "[C:1][OH:2]>>[C:1]Cl".parse().unwrap();
+    assert!(q.run(&[&parse("CCO"), &parse("CCO")]).is_err());
+    let q: CxSmarts = parse_cxsmarts("[C:1]*>>[C:1]O |m:1:0|").unwrap();
+    assert!(q.run(&[&parse("CCO")]).is_err());
 }

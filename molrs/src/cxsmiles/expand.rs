@@ -42,6 +42,31 @@ type Crossing = (usize, usize);
 /// メンバーの結合点: (番号, 相手の原子, 結合点の `*` とその結合)。
 type AttachmentPoint = (u32, usize, Option<(usize, usize)>);
 
+/// 繰り返し単位どうしのつなぎ方。
+struct Joining {
+    /// (入口の交差結合, 出口の交差結合) の対。梯子型では 2 本
+    rails: Vec<(Crossing, Crossing)>,
+    /// `hh`: 1 つおきに単位の向きを裏返す
+    reverse: bool,
+    /// 梯子型の `f`: つなぐたびに 2 本の鎖を入れ替える
+    swap: bool,
+}
+
+/// `Sg:` の接続様式 (`ht`, `hh`, `ht,f`, ...) → (1 つおきに裏返すか, 鎖を入れ替えるか)。
+/// つなぎ方が決まらない (`eu`) なら None。
+fn connectivity(superscript: &str) -> Option<(bool, bool)> {
+    let s: String = superscript.chars().filter(|&c| c != ',').collect();
+    let (pattern, swap) = match s.strip_suffix('f') {
+        Some(rest) => (rest.to_string(), true),
+        None => (s.strip_suffix('n').unwrap_or(&s).to_string(), false),
+    };
+    match pattern.as_str() {
+        "" | "ht" => Some((false, swap)),
+        "hh" => Some((true, swap)),
+        _ => None,
+    }
+}
+
 fn unsupported(msg: impl std::fmt::Display) -> ChemError {
     ChemError::Unsupported(format!("CXSMILES expansion: {msg}"))
 }
@@ -56,7 +81,12 @@ impl CxSmiles {
     ///   その数だけ付ける
     /// - `Sg:n`, `LN:`: 回数だけ繰り返す。0 回なら両隣を直接つなぐ
     ///
-    /// 展開しきれない項目 (記号のままの回数、定義のない `_Rn`、配位結合の `m:` など) は
+    /// `m:` の先が配位結合・水素結合なら (ハプト配位)、位置を選ぶ代わりに候補すべてに
+    /// 結合を張る。梯子型の繰り返し単位は、`Sg:` の head と tail の欄が交差結合を
+    /// 同数ずつ挙げていれば、その並び順に対応させてつなぐ (`f` は 1 回ごとに
+    /// 2 本の鎖を入れ替える)。
+    ///
+    /// 展開しきれない項目 (記号のままの回数、定義のない `_Rn`、`eu` のつなぎ方など) は
     /// 結果の拡張部に残る。座標・データ Sgroup・クエリの項目は引き継がない (座標が表す
     /// 立体は SMILES に反映する)。対称な位置に置いた同じ分子は重複して現れる。
     ///
@@ -617,6 +647,32 @@ impl Work {
         }
     }
 
+    /// ハプト配位 (共有結合でない `m:`) を、候補ごとの配位結合・水素結合に開く。
+    ///
+    /// 金属は候補の原子すべてに配位しているので、位置を選ぶのではなく結合を増やす。
+    /// 共有結合と違い H を取らない。
+    fn spread_weak_bond(mut self, i: usize, b: usize) -> Work {
+        let v = self.variables[i].atom;
+        let endpoints = self.variables.remove(i).endpoints;
+        let bond = self.bond(b).clone();
+        let outer = bond.other(v);
+        let moved = |x: usize, e: usize| if x == v { e } else { outer };
+        for &e in &endpoints {
+            self.bonds.push(Some(Bond {
+                a: e,
+                b: outer,
+                kind: bond.kind,
+                query: bond.query.clone(),
+                coordinate: bond.coordinate.map(|x| moved(x, e)),
+                hydrogen: bond.hydrogen.map(|x| moved(x, e)),
+            }));
+        }
+        self.replace_neighbor(outer, Some(b), None);
+        self.trace.insert(v, endpoints[0]);
+        self.remove(&HashSet::from([v]));
+        self
+    }
+
     /// 1 本の結合でつながった集合を取り除き、結合先を H にする。
     fn cut(&mut self, set: &HashSet<usize>) {
         for (b, inner) in self.crossing(set) {
@@ -845,7 +901,11 @@ impl Work {
         };
         // 仮想原子は `*` とは限らない (IP5-M などは `*C.… |m:1:…|` と `C` で書く)
         if !self.bond(b).covalent() {
-            return Ok(vec![base]); // ハプト配位など
+            // ハプト配位: 候補すべてに結合を張る。クエリでは照合のほうで扱う
+            if ctx.query.is_some() || self.variables[i].endpoints.is_empty() {
+                return Ok(vec![base]);
+            }
+            return Ok(vec![base.spread_weak_bond(i, b)]);
         }
         let pair = self.variables[i].pair;
         let mut units = self.units.iter();
@@ -940,8 +1000,8 @@ impl Work {
         base.units[i].kept = true;
         let set: HashSet<usize> = unit.atoms.iter().copied().collect();
         let crossing = self.crossing(&set);
-        if crossing.len() > 2 || crossing.iter().any(|&(b, _)| !self.bond(b).covalent()) {
-            return Ok(vec![base]); // 梯子型など
+        if crossing.iter().any(|&(b, _)| !self.bond(b).covalent()) {
+            return Ok(vec![base]);
         }
         let subscript = match unit.subscript.as_str() {
             "" => "n", // 空なら型のキーワードと同じ
@@ -952,18 +1012,42 @@ impl Work {
             Counts::Branch(works) => return Ok(works),
             Counts::Unknown => return Ok(vec![base]),
         };
-        let flip = match unit.superscript.as_str() {
-            "" | "ht" => Some(false),
-            "hh" => Some(true),
-            _ => None,
-        };
-        let ends = match (&crossing[..], flip) {
-            (&[first, second], Some(flip)) => Some((first, second, flip)),
-            _ if counts.iter().all(|&c| c <= 1) => None,
-            _ => return Ok(vec![base]), // つなぎ方が決まらない
+        let ends = match self.joining(&crossing, unit) {
+            Some(ends) => Some(ends),
+            None if counts.iter().all(|&c| c <= 1) => None,
+            None => return Ok(vec![base]), // つなぎ方が決まらない
         };
         let pair = base.units.remove(i).pair;
-        base.repeated_each(&set, counts, ends, &crossing, pair)
+        base.repeated_each(&set, counts, ends.as_ref(), &crossing, pair)
+    }
+
+    /// 繰り返し単位のつなぎ方。決まらなければ None。
+    ///
+    /// 交差結合が 2 本なら出現順に入口と出口にする。梯子型 (`head`/`tail` 欄に同数の
+    /// 交差結合があり、合計が交差結合の数と合う) では、欄の並び順に対応させる。
+    fn joining(&self, crossing: &[Crossing], unit: &PolymerSgroup) -> Option<Joining> {
+        let (reverse, swap) = connectivity(&unit.superscript)?;
+        let (head, tail) = (&unit.head_bonds, &unit.tail_bonds);
+        let of = |b: &usize| crossing.iter().copied().find(|c| c.0 == *b);
+        let rails: Vec<(Crossing, Crossing)> =
+            if !head.is_empty() && head.len() == tail.len() && head.len() * 2 == crossing.len() {
+                let pairs = head.iter().zip(tail).map(|(h, t)| Some((of(h)?, of(t)?)));
+                pairs.collect::<Option<_>>()?
+            } else {
+                match *crossing {
+                    [first, second] => vec![(first, second)],
+                    _ => return None,
+                }
+            };
+        // 鎖を入れ替えるつなぎ方は、鎖がちょうど 2 本のときだけ決まる
+        if swap && rails.len() != 2 {
+            return None;
+        }
+        Some(Joining {
+            rails,
+            reverse,
+            swap,
+        })
     }
 
     fn repeat_link(&self) -> Res<Vec<Work>> {
@@ -1004,9 +1088,13 @@ impl Work {
         if link.min > link.max {
             return Err(unsupported("LN: minimum exceeds maximum"));
         }
-        let ends = Some((crossing[0], crossing[1], false));
+        let ends = Joining {
+            rails: vec![(crossing[0], crossing[1])],
+            reverse: false,
+            swap: false,
+        };
         let pair = self.link_pairs.get(&link.atom).copied();
-        base.repeated_each(&set, link.min..=link.max, ends, &crossing, pair)
+        base.repeated_each(&set, link.min..=link.max, Some(&ends), &crossing, pair)
     }
 
     /// 回数ごとの [`Work::repeated`]。反応の反対側と合わない回数は除く。
@@ -1014,7 +1102,7 @@ impl Work {
         &self,
         set: &HashSet<usize>,
         counts: impl IntoIterator<Item = u32>,
-        ends: Option<(Crossing, Crossing, bool)>,
+        ends: Option<&Joining>,
         crossing: &[Crossing],
         pair: Option<usize>,
     ) -> Res<Vec<Work>> {
@@ -1028,13 +1116,12 @@ impl Work {
         Ok(out)
     }
 
-    /// 集合を `count` 回つなげた構造。`ends` は (結合, 内側の原子) の両端と、
-    /// 1 つおきに裏返すか。
+    /// 集合を `count` 回つなげた構造。`ends` は鎖ごとの入口と出口の交差結合。
     fn repeated(
         &self,
         set: &HashSet<usize>,
         count: u32,
-        ends: Option<(Crossing, Crossing, bool)>,
+        ends: Option<&Joining>,
         crossing: &[Crossing],
     ) -> Res<Work> {
         const MAX_ATOMS: usize = 10_000;
@@ -1043,52 +1130,69 @@ impl Work {
         }
         let mut w = self.clone();
         if count == 0 {
-            if let &[(first, head), (second, tail)] = crossing {
+            let rails = ends
+                .map(|e| &e.rails[..])
+                .filter(|r| r.len() * 2 == crossing.len());
+            let Some(rails) = rails else {
+                w.cut(set);
+                return Ok(w);
+            };
+            // 入口と出口の外側の原子どうしを直接つなぐ
+            for &((first, head), (second, tail)) in rails {
                 let (x, y) = (w.bond(first).other(head), w.bond(second).other(tail));
                 if x == y || w.around(x).iter().any(|&b| w.bond(b).other(x) == y) {
                     return Err(unsupported("zero repeats would double a bond"));
                 }
                 w.rewire(first, head, y);
                 w.replace_neighbor(y, Some(second), Some(first));
-                w.remove(set);
-            } else {
-                w.cut(set);
             }
+            w.remove(set);
             return Ok(w);
         }
-        let Some(((first, head), (second, tail), flip)) = ends else {
+        let Some(ends) = ends else {
             return Ok(w);
         };
-        let mut last = tail;
+        // 鎖ごとに、いまの末尾の単位の出口の原子
+        let mut last: Vec<usize> = ends.rails.iter().map(|r| r.1 .1).collect();
         for i in 1..count {
-            // 元の集合はこの時点で 2 つ目以降とつながっているが、`second` は常に
-            // 最後の単位の出口なので、複製の立体は (first, second) を指している
+            // 元の集合はこの時点で 2 つ目以降とつながっているが、出口の交差結合は常に
+            // 最後の単位のものなので、複製の立体は元の交差結合を指している
             let map = self.copy_into(&mut w, set);
-            let (enter, exit, enter_bond) = if flip && i % 2 == 1 {
-                (map[&tail], map[&head], second)
-            } else {
-                (map[&head], map[&tail], first)
-            };
-            let joint = w.bonds.len();
-            let mut kind = self.bond(first).kind;
-            if kind == BondKind::Elided {
-                kind = BondKind::Single;
+            let reversed = ends.reverse && i % 2 == 1;
+            let swapped = ends.swap && i % 2 == 1;
+            let rails = ends.rails.len();
+            for (j, position) in last.iter_mut().enumerate() {
+                // 入れ替えるつなぎ方では、鎖 j の先が相手の鎖につながる
+                let k = if swapped { rails - 1 - j } else { j };
+                let ((first, head), (second, tail)) = ends.rails[k];
+                let out = ends.rails[j].1 .0;
+                let (enter, exit, enter_bond) = match reversed {
+                    true => (map[&tail], map[&head], second),
+                    false => (map[&head], map[&tail], first),
+                };
+                let joint = w.bonds.len();
+                let mut kind = self.bond(first).kind;
+                if kind == BondKind::Elided {
+                    kind = BondKind::Single;
+                }
+                w.bonds.push(Some(Bond {
+                    a: *position,
+                    b: enter,
+                    kind,
+                    coordinate: None,
+                    hydrogen: None,
+                    query: self.bond(first).query.clone(),
+                }));
+                w.replace_neighbor(*position, Some(out), Some(joint));
+                w.replace_neighbor(enter, Some(enter_bond), Some(joint));
+                // 複製の出口が指している交差結合を、この鎖の出口に付け替える
+                let stale = if reversed { first } else { second };
+                if stale != out {
+                    w.replace_neighbor(exit, Some(stale), Some(out));
+                }
+                w.rewire(out, *position, exit);
+                *position = exit;
             }
-            w.bonds.push(Some(Bond {
-                a: last,
-                b: enter,
-                kind,
-                coordinate: None,
-                hydrogen: None,
-                query: self.bond(first).query.clone(),
-            }));
-            w.replace_neighbor(last, Some(second), Some(joint));
-            w.replace_neighbor(enter, Some(enter_bond), Some(joint));
-            if enter_bond == second {
-                w.replace_neighbor(exit, Some(first), Some(second));
-            }
-            w.rewire(second, last, exit);
-            last = exit;
         }
         Ok(w)
     }
@@ -1669,11 +1773,11 @@ fn in_range(range: &str, n: usize) -> Res<bool> {
 }
 
 /// 立体付き SMILES の書き出し (正規化はしない)。
-mod write {
+pub(super) mod write {
     use super::*;
 
     /// 中心ごとの (隣の結合の並び, 反時計回りか)。
-    pub(super) type Center = Option<([Option<usize>; 4], bool)>;
+    pub(crate) type Center = Option<([Option<usize>; 4], bool)>;
 
     struct Writer<'a> {
         mol: &'a ParsedMolecule,
@@ -1690,7 +1794,7 @@ mod write {
     }
 
     /// SMILES と、出力順に並んだ原子番号。
-    pub(super) fn smiles(mol: &ParsedMolecule, centers: &[Center]) -> (String, Vec<usize>) {
+    pub(crate) fn smiles(mol: &ParsedMolecule, centers: &[Center]) -> (String, Vec<usize>) {
         let n = mol.atoms.len();
         let mut w = Writer {
             mol,

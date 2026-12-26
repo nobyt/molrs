@@ -225,7 +225,7 @@ impl CxSmarts {
     }
 
     /// 可変部分を展開したパターン。
-    fn concrete(&self) -> Result<Vec<Concrete>, ChemError> {
+    pub(super) fn concrete(&self) -> Result<Vec<Concrete>, ChemError> {
         let mut table = Table::default();
         let start = table.add(self)?;
         if self.is_plain() {
@@ -281,7 +281,7 @@ impl CxSmarts {
     }
 
     /// 可変部分も、共有結合でない結合もないか。
-    fn is_plain(&self) -> bool {
+    pub(super) fn is_plain(&self) -> bool {
         self.r_groups.is_empty()
             && self.ext.multicenters.is_empty()
             && self.ext.link_nodes.is_empty()
@@ -292,8 +292,8 @@ impl CxSmarts {
 }
 
 /// 可変部分のないパターン。
-struct Concrete {
-    pattern: SmartsPattern,
+pub(super) struct Concrete {
+    pub(super) pattern: SmartsPattern,
     /// クエリの原子 → パターンの原子
     place: Vec<Option<usize>>,
     links: Links,

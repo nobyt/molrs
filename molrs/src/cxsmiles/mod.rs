@@ -21,7 +21,8 @@
 //! 仕様どおりの CXSMILES になる。
 //!
 //! CXSMARTS は [`parse_cxsmarts`] で読み、[`CxSmarts::matches`] で分子と、
-//! [`CxSmarts::matches_cxsmiles`] で反応と照合する。
+//! [`CxSmarts::matches_cxsmiles`] で反応と照合する。反応のクエリは [`CxSmarts::run`] で
+//! 反応物に当てはめ、生成物を組み立てられる。
 //!
 //! `Sg:`, `m:`, `RG:`, `o1:` のように 1 つの分子グラフでは表せない項目は
 //! [`CxSmiles::to_graph`] には反映しない。[`CxSmiles::expand`] で具体的な分子に展開する。
@@ -30,6 +31,7 @@ mod coords;
 mod expand;
 mod graph;
 mod parser;
+mod react;
 mod smarts;
 mod writer;
 
