@@ -248,6 +248,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = sec_alkyl(n);
     n = lowercased_name(n);
     n = case_fixes(n);
+    n = added_h_hyphen(n);
     n = class_word_case(n);
     n = stacked_stereo(n);
     n = comma_hydrate(n);
@@ -2748,6 +2749,41 @@ fn lowercased_name(mut n: Normalized) -> Normalized {
     n
 }
 
+/// `imidazole-2,5(1H,3H)diimine`, `2,4(3H,5H)pyrimidinedione`: 付加水素の括弧の後のハイフンの抜け
+/// (句読点を全部落とした名前 `78dihydro4Hcyclopenta(45)...` は扱わない: 名前にコンマかハイフンがあること)
+fn added_h_hyphen(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    if !t.contains(',') || !t.contains('-') {
+        return n;
+    }
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for (i, &c) in b.iter().enumerate() {
+        if c != b'(' || i == 0 || !b[i - 1].is_ascii_digit() {
+            continue;
+        }
+        let Some(off) = b[i + 1..].iter().position(|&c| c == b')') else { continue };
+        let j = i + 1 + off;
+        let inner = &t[i + 1..j];
+        let ok = !inner.is_empty() && inner.split(',').all(|x| x.ends_with('H') && x[..x.len() - 1].trim_end_matches(|c: char| c.is_ascii_lowercase() || c == '\'').chars().all(|c| c.is_ascii_digit()) && x.len() >= 2);
+        if ok && b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            hits.push(j + 1);
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces = Vec::new();
+    let mut last = 0;
+    for h in hits {
+        pieces.push(Piece::Src(last..h));
+        pieces.push(Piece::Lit("-", h));
+        last = h;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
 fn case_fixes(mut n: Normalized) -> Normalized {
     let mut b: Vec<u8> = n.text.clone().into_bytes();
     let len = b.len();
@@ -3734,6 +3770,9 @@ fn spelling_variants(mut n: Normalized) -> Normalized {
         (" 1,2-dicarboxylic", "-1,2-dicarboxylic", false, false, ""),
         (" 2,3-dicarboxylic", "-2,3-dicarboxylic", false, false, ""),
         (" 3,4-dicarboxylic", "-3,4-dicarboxylic", false, false, ""),
+        // 縮合の基本成分の `piperazine` (`octahydro-1H-pyrido[1,2-a]piperazine`) は pyrazine (水素化は hydro で書いてある)
+        ("-a]piperazin", "-a]pyrazin", false, false, ""),
+        ("-b]piperazin", "-b]pyrazin", false, false, ""),
         ("pyrid-2-yl", "pyridin-2-yl", false, false, ""),
         ("pyrid-3-yl", "pyridin-3-yl", false, false, ""),
         ("pyrid-4-yl", "pyridin-4-yl", false, false, ""),

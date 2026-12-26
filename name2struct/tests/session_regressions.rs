@@ -2245,3 +2245,9 @@ fn lowercased_names_allylidene_and_symmetric_double_bond_ends() {
     same("4-allylidenecyclohexanone", "C=CC=C1CCC(=O)CC1");
     same("(E)-5-(3-(4-methoxyphenyl)allylidene)pyrimidine-2,4,6(1H,3H,5H)-trione", "COc1ccc(/C=C/C=C2C(=O)NC(=O)NC2=O)cc1");
 }
+
+#[test]
+fn added_hydrogen_missing_hyphen_and_piperazine_fusion_base() {
+    same("5-ethyl-2,4(3H,5H)pyrimidinedione", "CCC1C=NC(=O)NC1=O");
+    same("Octahydropyrrolo[1,2-a]piperazin-6-one", "O=C1CCC2CNCCN12");
+}
