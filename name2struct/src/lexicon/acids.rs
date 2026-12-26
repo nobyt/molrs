@@ -52,14 +52,17 @@ pub static ACIDS: &[AcidDef] = &[
     a("lysine", "lysinate", "lysyl", Some("lysinamide"), None, None, "NCCCCC(N)C", &[7], "N6 6 5 4 3 2 N 1", ALL),
     a("ornithine", "ornithinate", "ornithyl", Some("ornithinamide"), None, None, "NCCCC(N)C", &[6], "N5 5 4 3 2 N 1", ALL),
     a("arginine", "argininate", "arginyl", Some("argininamide"), None, None, "NC(=N)NCCCC(N)C", &[9], "- - - N5 5 4 3 2 N 1", ALL),
-    a("asparagine", "asparaginate", "asparaginyl", Some("asparaginamide"), None, None, "NC(=O)CC(N)C", &[6], "N4 4 - 3 2 N 1", ALL),
-    a("glutamine", "glutaminate", "glutaminyl", Some("glutaminamide"), None, None, "NC(=O)CCC(N)C", &[7], "N5 5 - 4 3 2 N 1", ALL),
+    a("asparagine", "asparaginate", "asparaginyl", Some("asparaginamide"), None, None, "NC(=O)CC(N)C", &[6], "N4 4 - 3 2 N|N2 1", ALL),
+    a("glutamine", "glutaminate", "glutaminyl", Some("glutaminamide"), None, None, "NC(=O)CCC(N)C", &[7], "N5 5 - 4 3 2 N|N2 1", ALL),
     a("citrulline", "citrullinate", "citrullyl", None, None, None, "NC(=O)NCCCC(N)C", &[9], "- - - N5 5 4 3 2 N 1", ALL),
     a("sarcosine", "sarcosinate", "sarcosyl", Some("sarcosinamide"), None, None, "CNCC", &[3], "- N 2 1", ALL),
     a("aspartic", "aspartate", "aspartoyl", None, None, None, "CC(N)CC", &[0, 4], "1 2 N 3 4", ALL),
     a("glutamic", "glutamate", "glutamoyl", None, None, None, "CC(N)CCC", &[0, 5], "1 2 N 3 4 5", ALL),
     // ペプチドの `L-aspartyl` = L-alpha-aspartyl (OPSIN と同じ)。側鎖のカルボキシは残る
     a("alpha-aspartic", "alpha-aspartate", "aspartyl", None, None, None, "CC(N)CC(=O)O", &[0], "1 2 N 3 4 - -", ALL),
+    // α-アミド (イソアスパラギン・イソグルタミン): 単独の N はアミドの N
+    a("alpha-asparagine", "alpha-asparaginate", "alpha-asparaginyl", None, None, None, "NC(=O)C(N)CC", &[6], "N 1 - 2 N2 3 4", ALL),
+    a("alpha-glutamine", "alpha-glutaminate", "alpha-glutaminyl", None, None, None, "NC(=O)C(N)CCC", &[7], "N 1 - 2 N2 3 4 5", ALL),
     a("alpha-glutamic", "alpha-glutamate", "glutamyl", None, None, None, "CC(N)CCC(=O)O", &[0], "1 2 N 3 4 5 - -", ALL),
     // `L-gamma-glutamyl` (グルタチオン): 5 位のアシル基
     a("gamma-glutamic", "gamma-glutamate", "gamma-glutamyl", None, None, None, "C(N)(CCC)C(=O)O", &[4], "2 N 3 4 5 1 - -", ALL),

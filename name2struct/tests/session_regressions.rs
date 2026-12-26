@@ -2601,3 +2601,10 @@ fn n_aryl_sulfonamido_groups() {
     same("2-[N-(2-methoxyphenyl)benzenesulfonamido]acetamide", "NC(=O)CN(c1ccccc1OC)S(=O)(=O)c1ccccc1");
     same("Ethyl 2-(4-chloro-N-(2-chlorobenzyl)phenylsulfonamido)acetate", "CCOC(=O)CN(Cc1ccccc1Cl)S(=O)(=O)c1ccc(Cl)cc1");
 }
+
+#[test]
+fn asparagine_side_chain_n_and_alpha_amides() {
+    same("N-(2-ethylphenyl)-N~2~-[(furan-2-yl)methyl]asparagine", "CCC1=CC=CC=C1NC(=O)CC(C(=O)O)NCC2=CC=CO2");
+    same("N-(4-chlorophenyl)-N~2~-(furan-2-ylmethyl)-alpha-asparagine", "C1=COC(=C1)CNC(CC(=O)O)C(=O)NC2=CC=C(C=C2)Cl");
+    same("N-acetylasparagine", "NC(=O)CC(NC(C)=O)C(=O)O");
+}

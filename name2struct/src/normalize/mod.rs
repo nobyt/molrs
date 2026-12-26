@@ -298,6 +298,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_block_last(n);
     n = prefixed_n_sulfonamido(n);
     n = n_alkyl_acylamino(n);
+    n = asparagine_side_n(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);
@@ -1703,6 +1704,8 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
 
 /// アミノ酸 (母体の語幹, L の記述子, D の記述子)。
 const AA: &[(&str, &str, &str)] = &[
+    ("alpha-asparagin", "2S", "2R"),
+    ("alpha-glutamin", "2S", "2R"),
     ("allylglycin", "2S", "2R"),
     ("glycin", "", ""),
     ("sarcosin", "", ""),
