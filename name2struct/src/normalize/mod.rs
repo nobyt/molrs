@@ -282,6 +282,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = sec_alkyl(n);
     n = lowercased_name(n);
     n = fusion_locant_dots(n);
+    n = title_case_fusion(n);
+    n = title_case_para_meta(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);

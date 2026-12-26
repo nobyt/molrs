@@ -2608,3 +2608,11 @@ fn asparagine_side_chain_n_and_alpha_amides() {
     same("N-(4-chlorophenyl)-N~2~-(furan-2-ylmethyl)-alpha-asparagine", "C1=COC(=C1)CNC(CC(=O)O)C(=O)NC2=CC=C(C=C2)Cl");
     same("N-acetylasparagine", "NC(=O)CC(NC(C)=O)C(=O)O");
 }
+
+#[test]
+fn title_case_fusion_letters_and_para_meta() {
+    same("Benzo(B)Fluoranthene", "C1=C2C(=C3C=CC=C4C5=CC=CC=C5C1=C34)C=CC=C2");
+    same("5,7-Dimethyl(1,2,4)Triazolo(4,3-A)Pyrimidine-3-Carboxylic Acid", "CC1=CC(=NC2=NN=C(N12)C(=O)O)C");
+    same("1-tert-Butyl-3-P-Tolyl-1h-Pyrazolo[3,4-D]Pyrimidin-4-Ylamine", "CC1=CC=C(C=C1)C2=NN(C3=NC=NC(=C23)N)C(C)(C)C");
+    same("N-(P-Tosyl)-2-fluorenamine", "Cc1ccc(cc1)S(=O)(=O)Nc1ccc2-c3ccccc3Cc2c1");
+}
