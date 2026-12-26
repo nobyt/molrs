@@ -2415,3 +2415,9 @@ fn hydrophthalimides_use_phthalic_numbering_and_methyleugenols() {
     same("hexahydrophthalimide", "O=C1NC(=O)C2CCCCC12");
     same("Methylisoeugenol", "CC=Cc1ccc(OC)c(OC)c1");
 }
+
+#[test]
+fn unbracketed_nesting_on_phosphonic_acid_keeps_substituents_on_the_chain() {
+    same("1-amino-2-chloropropylphosphonic acid", "CC(Cl)C(N)P(=O)(O)O");
+    same("1-amino-3-(methylthio)propyl(phenyl)phosphinic acid", "CSCCC(N)P(=O)(O)c1ccccc1");
+}
