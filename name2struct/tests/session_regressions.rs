@@ -2481,3 +2481,9 @@ fn lowercased_n_locants_in_amides_thiophosphinyl_and_carbamothioates() {
     same("N-(Dimethylthiophosphinyl)methylamine", "CNP(C)(C)=S");
     same("S-ethyl (2-chloroethyl)methylcarbamothioate", "CCSC(=O)N(C)CCCl");
 }
+
+#[test]
+fn cas_amine_with_comma_anion_is_a_salt() {
+    same("Decylamine, acetate", "CCCCCCCCCCN.CC(=O)O");
+    same("Aniline, acetate", "Nc1ccccc1.CC(=O)O");
+}
