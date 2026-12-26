@@ -186,6 +186,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
+    n = peptide_nitroanilide(n);
     n = cas_bare_functional_modifier(n);
     n = yl_locant_hyphen(n);
     n = amino_two_groups(n);
@@ -1704,6 +1705,74 @@ fn rewrite_modifier_word(word: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// ペプチドの p-ニトロアニリド `Benzyloxycarbonylglycyl-glycyl-arginine-4-nitroanilide`, `Methionine 4-nitroanilide`,
+/// `Succinyl-alanyl-...-valyl-4-nitroanilide` → `N-(benzyloxycarbonylglycylglycylarginyl)-4-nitroaniline`
+/// (アシルの語を繋げて 1 語にする: ハイフンで切ると各アシルが同じ N に付く)。`succinyl` は生化学の慣用で 3-carboxypropanoyl。
+fn peptide_nitroanilide(n: Normalized) -> Normalized {
+    const AA: &[(&str, &str)] = &[
+        ("phenylalanine", "phenylalanyl"), ("isoleucine", "isoleucyl"), ("norleucine", "norleucyl"), ("norvaline", "norvalyl"),
+        ("glycine", "glycyl"), ("alanine", "alanyl"), ("valine", "valyl"), ("leucine", "leucyl"), ("proline", "prolyl"),
+        ("tyrosine", "tyrosyl"), ("tryptophan", "tryptophyl"), ("serine", "seryl"), ("threonine", "threonyl"),
+        ("cysteine", "cysteinyl"), ("methionine", "methionyl"), ("asparagine", "asparaginyl"), ("glutamine", "glutaminyl"),
+        ("lysine", "lysyl"), ("arginine", "arginyl"), ("histidine", "histidyl"), ("citrulline", "citrullyl"), ("ornithine", "ornithyl"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut found = None;
+    for pat in [" p-nitroanilide", "-p-nitroanilide", " 4-nitroanilide", "-4-nitroanilide"] {
+        if let Some(i) = lo.find(pat) {
+            found = Some((i, i + pat.len()));
+            break;
+        }
+    }
+    let Some((st, en)) = found else { return n };
+    // 後ろは塩の語だけ
+    let tail = &lo[en..];
+    if !(tail.is_empty() || [" hydrochloride", " dihydrochloride", " acetate", " trifluoroacetate", " hydrobromide"].contains(&tail)) {
+        return n;
+    }
+    let body = &t[..st];
+    if body.contains(' ') || body.contains(['(', '[', ',']) {
+        return n;
+    }
+    let parts: Vec<&str> = body.split('-').collect();
+    let mut out = String::new();
+    for (k, p) in parts.iter().enumerate() {
+        let pl = p.to_ascii_lowercase();
+        let last = k + 1 == parts.len();
+        // 1 文字の部分 (`N`, `L`, `D`, `O`) はハイフンを残す
+        if p.len() <= 2 {
+            out.push_str(p);
+            out.push('-');
+            continue;
+        }
+        let mut w = pl.clone();
+        if last {
+            if let Some((a, yl)) = AA.iter().find(|(a, _)| w.ends_with(a)) {
+                w = format!("{}{}", &w[..w.len() - a.len()], yl);
+            }
+            if !w.ends_with("yl") {
+                return n;
+            }
+        } else if !w.ends_with("yl") {
+            return n;
+        }
+        out.push_str(&w);
+    }
+    let out = if let Some(r) = out.strip_prefix("methoxysuccinyl") {
+        format!("(4-methoxy-4-oxobutanoyl){r}")
+    } else if let Some(r) = out.strip_prefix("succinyl") {
+        format!("(3-carboxypropanoyl){r}")
+    } else if let Some(r) = out.strip_prefix("glutaryl") {
+        format!("(4-carboxybutanoyl){r}")
+    } else {
+        out
+    };
+    let new = format!("N-({out})-4-nitroaniline");
+    let pieces = [Piece::Lit(&new, 0), Piece::Src(en..t.len())];
+    assemble(&n, &pieces)
 }
 
 /// CAS の官能の修飾だけの倒置名 `Acetaldehyde, methylhydrazone`, `Acetophenone, oxime`, `Acetone, semicarbazone`
@@ -7561,6 +7630,8 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
             }
         }
     }
+    // `N(Me)Phe`: N-メチルの残基 (括弧を外して印を付ける)
+    let t = t.replace("N(Me)", "Nme");
     if t.contains([' ', ',', '(', '[', '.']) || !t.contains('-') {
         return n;
     }
@@ -7582,6 +7653,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         Sys(&'static (&'static str, &'static str, &'static str, &'static str, u8, &'static str, &'static str), &'static str),
     }
     let mut res: Vec<Res> = Vec::new();
+    let mut nme: Vec<bool> = Vec::new();
     let mut cfg = "L-";
     let mut set = false;
     for tok in toks {
@@ -7595,6 +7667,11 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
                 set = true;
             }
             _ => {
+                let (me, tok) = match tok.strip_prefix("Nme") {
+                    Some(x) if !x.is_empty() => (true, x),
+                    _ => (false, tok),
+                };
+                nme.push(me);
                 // `DVal`, `DAla` (D- を詰めたもの), `xiIle`
                 let (c, code) = if let Some(x) = tok.strip_prefix("xi") {
                     ("DL-", x)
@@ -7625,15 +7702,19 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
             }
         }
     }
-    // 記号だけの並び (`Val-Tyr-Val`) は 3 残基以上、または H-/-OH などのある形
-    // `Ac-Ala-NH2` (1 残基) は保護基と末端の両方があるときだけ
-    let explicit = explicit || t.starts_with("H-");
-    let single_ok = res.len() == 1 && !cap.1.is_empty() && !end.0.is_empty();
-    if set || res.is_empty() || res.len() < 2 && !single_ok || !explicit && res.len() < 3 {
+    // 記号だけの並び (`Val-Tyr-Val`, `His-Val`) は 2 残基以上 (どの語も略号のときだけここまで来る)
+    // 1 残基は `Ac-Ala-NH2`, `H-Thr-OH` (保護基と末端の両方)、`Boc-Trp` (H 以外の保護基)
+    let _ = explicit;
+    let single_ok = res.len() == 1 && (!cap.0.is_empty() && !end.0.is_empty() || !cap.1.is_empty());
+    if set || res.is_empty() || res.len() < 2 && !single_ok {
         return n;
     }
     // ヒドラジドの官能種類名では保護基の N が決まらない
     if end.2 == 4 && !cap.1.is_empty() {
+        return n;
+    }
+    let any_nme = nme.iter().any(|&b| b);
+    if any_nme && res.iter().zip(&nme).any(|(r, &m)| m && !matches!(r, Res::Trivial(y, _) if !y.contains("prolyl"))) {
         return n;
     }
     // N 末端にしか来ない残基 (pyroglutamyl, gamma-glutamyl は母体にしない)
@@ -7689,7 +7770,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
         let y = y.trim_start_matches("DL-").trim_start_matches("L-").trim_start_matches("D-");
         !y.contains(['-', '('])
     };
-    let flat = all_trivial && end.2 != 3 && res[1..].iter().all(|r| matches!(r, Res::Trivial(y, _) if plain(y)));
+    let flat = !any_nme && all_trivial && end.2 != 3 && res[1..].iter().all(|r| matches!(r, Res::Trivial(y, _) if plain(y)));
     if flat {
         let Res::Trivial(_, p) = &res[last] else { return n };
         let parent = trivial_parent(p);
@@ -7712,12 +7793,18 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     }
     // 入れ子: 内側から
     let mut inner: Option<String> = (!cap.2.is_empty()).then(|| cap.2.to_string());
-    for r in &res[..last] {
+    // `N-methyl-N-[...]-L-phenylalanyl`
+    let me_join = |loc: &str, inner: Option<&String>, word: &str, me: bool| -> String {
+        match (inner, me) {
+            (None, false) => word.to_string(),
+            (None, true) => format!("{loc}methyl-{word}"),
+            (Some(i), false) => join(loc, i, word),
+            (Some(i), true) => format!("{loc}methyl-{}", join(loc, i, word)),
+        }
+    };
+    for (k, r) in res[..last].iter().enumerate() {
         let acyl = match r {
-            Res::Trivial(y, _) => match &inner {
-                None => y.clone(),
-                Some(i) => join(n_loc(y, false), i, y),
-            },
+            Res::Trivial(y, _) => me_join(n_loc(y, false), inner.as_ref(), y, nme[k]),
             Res::Sys(row, d) => sys_acyl(row, d, inner.as_deref()),
         };
         inner = Some(acyl);
@@ -7725,10 +7812,7 @@ fn three_letter_peptide(n: Normalized) -> Normalized {
     match &res[last] {
         Res::Trivial(_, p) => {
             let parent = trivial_parent(p);
-            match &inner {
-                None => out.push_str(&parent),
-                Some(i) => out.push_str(&join(n_loc(&parent, amide), i, &parent)),
-            }
+            out.push_str(&me_join(n_loc(&parent, amide), inner.as_ref(), &parent, nme[last]));
         }
         Res::Sys(row, d) => {
             let Some(i) = inner.as_deref() else { return n };
