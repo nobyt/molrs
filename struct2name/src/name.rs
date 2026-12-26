@@ -444,6 +444,14 @@ impl<'a> Namer<'a> {
         if m.is_cyano(a) {
             return false;
         }
+        // `isothiocyanatomethane`: 炭素に付いた N=C=S の炭素は母体にしない
+        if let (false, &[(x, 2), (y, 2)]) = (self.opt.full, &m.adj[a][..]) {
+            let tail = |b: usize| matches!(m.el(b), "O" | "S" | "Se") && m.adj[b].len() == 1;
+            let imine = |b: usize| m.el(b) == "N" && m.others(b, a).iter().any(|z| m.is_c(z.0));
+            if tail(x) && imine(y) || tail(y) && imine(x) {
+                return false;
+            }
+        }
         // カルボキシ基の炭素は `carboxy` にする
         if let Some(k) = m.acyl(a) {
             if m.el(k.x) == "O" && k.y.len() == 1 && m.el(k.y[0]) == "O" && m.adj[k.y[0]].len() == 1 && k.z.len() == 1 {
@@ -854,7 +862,7 @@ impl<'a> Namer<'a> {
             text.push(' ');
             text.push_str(&if n > 1 { format!("{}{}", di(n), suf.tail) } else { suf.tail.to_string() });
         }
-        if matches!(suf.rank, rank::ANHYDRIDE | rank::PEROXYANHYDRIDE) {
+        if (rank::ANHYDRIDE..=rank::PEROXYANHYDRIDE).contains(&suf.rank) {
             return Ok((b.score, self.anhydride(used, &text)?));
         }
         if used.iter().any(|g| !g.esters.is_empty()) {
@@ -882,24 +890,23 @@ impl<'a> Namer<'a> {
         }
         let &(o, r, tag) = &used[0].esters[0];
         let c = used[0].c.unwrap();
-        let peroxy = tag == "OO";
-        let word = if peroxy { "peroxyanhydride" } else { "anhydride" };
+        let peroxy = matches!(tag, "OO" | "SS");
+        let word = match tag {
+            "OO" => "peroxyanhydride",
+            "SS" => "dithioperoxyanhydride",
+            "S" => "thioanhydride",
+            _ => "anhydride",
+        };
         let far = if peroxy { self.m.others(o, c).first().map_or(o, |x| x.0) } else { o };
         let a1 = if acid.is_empty() { return Err(NameError::Unsupported("anhydride".into())) } else { self.acid_word(c, o)? };
         let a2 = self.acid_word(r, far)?;
-        let mut v = [a1, a2];
-        v.sort_by_key(|x| crate::text::alpha_key(x));
-        Ok(if v[0] == v[1] {
-            if v[0].contains(|c: char| c.is_ascii_digit() || c == '(') { format!("bis{} {word}", wrap(&v[0])) } else { format!("{} {word}", v[0]) }
-        } else {
-            format!("{} {} {word}", v[0], v[1])
-        })
+        Ok(anhydride_words([a1, a2], word))
     }
 
-    /// 無水物の片方の酸の語 (`acetic`, `cyclohexanecarboxylic`)。
-    fn acid_word(&self, c: usize, o: usize) -> R<String> {
+    /// 無水物の片方の酸の語 (`acetic`, `cyclohexanecarboxylic`) と、置換基があるか。
+    pub(crate) fn acid_word(&self, c: usize, o: usize) -> R<(String, bool)> {
         let a = self.acyl_sub(c, o, "oic", "carboxylic")?.ok_or_else(|| NameError::Unsupported("anhydride part".into()))?;
-        Ok(a.text)
+        Ok((a.text, !a.unit))
     }
 
     fn ester_words(&self, rs: &[(usize, &'static str, Sub)], num: &HashMap<usize, Loc>, n: usize) -> R<String> {
@@ -2140,6 +2147,45 @@ impl<'a> Namer<'a> {
         if a.q == -1 && o.is_empty() && order == 1 && a.el == "S" {
             return Ok(Sub::simple("sulfido"));
         }
+        // `methanesulfonimidoyl`, `S-aminosulfonimidoyl` (P-65.3.2.2.2, P-66.4.1.3)
+        if a.q == 0 && order == 1 && a.h == 0 && a.el == "S" && o.len() == 3 && !self.opt.full {
+            let ox = o.iter().find(|b| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()).map(|b| b.0);
+            let im = o.iter().find(|b| b.1 == 2 && m.imide_n(r, b.0) && m.atoms[b.0].iso.is_none()).map(|b| b.0);
+            let y = o.iter().find(|b| b.1 == 1).map(|b| b.0);
+            if let (Some(ox), Some(im), Some(y)) = (ox, im, y) {
+                let extra = m.others(im, r).iter().map(|&(b, _)| Ok((At2 { tag: "N", pos: None }, self.sub(b, im, 1, None)?))).collect::<R<Vec<_>>>()?;
+                let core = HashSet::from([ox, im, r]);
+                let end = || End::Add("sulfonimidoyl".to_string());
+                let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
+                let t = if m.in_ring(y) && (m.is_c(y) || m.is_ring_n(y)) {
+                    let skel = Skel::Ring(m.sys_of[y].unwrap());
+                    Some(self.build(&Job { skel: &skel, anchors: vec![y], end: end(), core, from: None, extra, ez: vec![], iso: String::new() })?.text)
+                } else if m.is_c(y) && self.chain_c(y) && !m.is_acyl_c(y) {
+                    let ok = |v: usize| self.chain_c(v);
+                    let arms = self.chain_paths(y, &ok);
+                    let mut paths: Vec<Vec<usize>> = arms.clone();
+                    for (i, p) in arms.iter().enumerate() {
+                        for q in &arms[..i] {
+                            if p.len() > 1 && q.len() > 1 && p[1] != q[1] {
+                                let mut v: Vec<usize> = p.iter().rev().copied().collect();
+                                v.extend(&q[1..]);
+                                paths.push(v);
+                            }
+                        }
+                    }
+                    Some(self.best_chain(paths, r, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: end(), core: core.clone(), from: None, extra: extra.clone(), ez: vec![], iso: String::new() })?.0)
+                } else if m.plain_n(y) || m.halide(y).is_some() {
+                    let mut l = vec![(At::Tag("S".into()), self.sub(y, r, 1, None)?)];
+                    l.extend(extra.into_iter().map(|x| (At::Tag("N".into()), x.1)));
+                    Some(format!("{}sulfonimidoyl", Prefixes::new(l).text(false)))
+                } else {
+                    None
+                };
+                if let Some(t) = t.filter(|t| st.is_empty() || !t.starts_with('(')) {
+                    return Ok(Sub::complex(st + &t));
+                }
+            }
+        }
         // スルホニル・スルフィニル
         if a.q == 0 && order == 1 && a.h == 0 {
             let oxo = |b: &(usize, u8)| b.1 == 2 && m.el(b.0) == "O" && m.atoms[b.0].q == 0;
@@ -2457,10 +2503,10 @@ impl<'a> Namer<'a> {
                 }
             }
         }
-        if a.el == "As" && order == 1 && a.q == 0 && a.iso.is_none() && !self.opt.full {
+        if matches!(a.el.as_str(), "As" | "Sb") && order == 1 && a.q == 0 && a.iso.is_none() && !self.opt.full {
             let o = m.others(r, from);
             if o.len() == 3 && o.iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()) && o.iter().filter(|b| b.1 == 2).count() == 1 {
-                return Ok(Sub::simple("arsono"));
+                return Ok(Sub::simple(if a.el == "As" { "arsono" } else { "stibono" }));
             }
         }
         if a.el == "B" && order == 1 && a.q == 0 && m.others(r, from).iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0) && m.adj[r].len() == 3 {
@@ -2605,7 +2651,9 @@ impl<'a> Namer<'a> {
             return None;
         }
         let lone = |b: usize, h: u8| m.adj[b].len() == 1 && m.atoms[b].q == 0 && m.atoms[b].h == h && m.atoms[b].iso.is_none();
-        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0));
+        // `tris(aziridin-1-yl)-lambda5-phosphanone`: 環の窒素は置換基
+        let ring_n = |b: usize| m.el(a) == "P" && m.is_ring_n(b) && m.atoms[b].q == 0;
+        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0));
         if rest.is_empty() || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
             return None;
         }
@@ -2669,6 +2717,19 @@ impl<'a> Namer<'a> {
             t.push('-');
         }
         Ok(format!("{t}{l}{base}"))
+    }
+}
+
+/// 無水物の名前。同じ酸で置換基があれば `bis(chloroacetic) anhydride` (P-65.7.8.1)。
+pub(crate) fn anhydride_words(mut v: [(String, bool); 2], word: &str) -> String {
+    v.sort_by_key(|x| crate::text::alpha_key(&x.0));
+    let [(a, subst), (b, _)] = &v;
+    if a != b {
+        format!("{a} {b} {word}")
+    } else if *subst {
+        format!("bis{} {word}", wrap(a))
+    } else {
+        format!("{a} {word}")
     }
 }
 

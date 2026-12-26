@@ -58,6 +58,8 @@ pub enum ClassWord {
     Anhydride,
     /// `acetic peroxyanhydride` (P-65.7.4)
     PeroxyAnhydride,
+    DithioperoxyAnhydride,
+    ThioAnhydride,
     Oxime,
     Hydrazone,
     Semicarbazone,
@@ -104,6 +106,8 @@ pub struct SubstAst {
     pub word_mult: u32,
     /// `methyl hydrogen ethylphosphonate` の hydrogen の数 (陰イオンのうち水素を付けて残す部位)
     pub acid_h: u8,
+    /// `S-hydrogen`, `O-hydrogen`: 残す水素の付く元素
+    pub acid_site: Option<&'static str>,
     /// PubChem `chlorozinc(1+)`, `chloroplatinum(1+)`, `dimethylsilylidenezirconium(2+)`: 単核の金属の母体に書いた電荷
     pub charge: Option<i8>,
     pub prefixes: Vec<PrefixAst>,
