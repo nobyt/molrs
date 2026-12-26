@@ -387,6 +387,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["nitramido"], "N[N+](=O)[O-]", Some("N - - -"), sets::OLD, Retained),
     g(&["arsino"], "[AsH2]", Some("As"), sets::OLD, Spelling),
     g(&["arsono"], "[As](=O)(O)O", None, ALL, Plain),
+    g(&["stibono"], "[Sb](=O)(O)O", None, ALL, Plain),
     g(&["carboxy"], "C(=O)O", None, ALL, Plain),
     // `9-dithiocarboxycarbazole` (CAS): -C(=S)SH
     g(&["dithiocarboxy"], "C(=S)S", None, ALL, Plain),

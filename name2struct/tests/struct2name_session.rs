@@ -36,3 +36,127 @@ fn trailing_charge_belongs_to_the_last_component() {
     same("cerium(3+); arsenic(3+)", "[As+3].[Ce+3]");
     same("adipate(2-)", "[O-]C(=O)CCCCC(=O)[O-]");
 }
+
+/// ニトロ基の O- を酸の陰イオンに数えない。`ethylene`, `propylene` のジエステル。
+#[test]
+fn diol_esters_of_nitro_acids() {
+    same("ethane-1,2-diyl bis(4-nitrobenzoate)", "O=C(OCCOC(=O)c1ccc([N+](=O)[O-])cc1)c1ccc([N+](=O)[O-])cc1");
+    same("ethane-1,2-diyl bis(nitroacetate)", "O=C(C[N+](=O)[O-])OCCOC(=O)C[N+](=O)[O-]");
+    same("ethylene bis(4-chlorobenzoate)", "O=C(OCCOC(=O)c1ccc(Cl)cc1)c1ccc(Cl)cc1");
+    same("ethylene diacetate", "CC(=O)OCCOC(C)=O");
+    // こちらは N でつながる
+    same("disodium ethylene bis(dithiocarbamate)", "[Na+].[Na+].[S-]C(=S)NCCNC(=S)[S-]");
+}
+
+/// `N-R` と環の基が並ぶアミド: N の基を環の N や C に付けない。
+#[test]
+fn substituted_amido_groups() {
+    same("2-(N-ethoxypyridine-2-carboxamido)propanoic acid", "CC(N(OCC)C(=O)c1ccccn1)C(=O)O");
+    same("(6-chloro-N-methylpyridine-2-carboxamido)acetic acid", "OC(=O)CN(C)C(=O)c1cccc(Cl)n1");
+    same("(2-amino-N-cyclopropyl-4-methylpentanamido)acetic acid", "OC(=O)CN(C1CC1)C(=O)C(N)CC(C)C");
+    same("3-(N,7-dimethyl[1,2,4]triazolo[1,5-a]pyrimidine-2-carboxamido)propanoic acid", "OC(=O)CCN(C)C(=O)c1nc2nccc(C)n2n1");
+    same("2-[N-(furan-2-yl)prop-2-enamido]benzoic acid", "OC(=O)c1ccccc1N(c1ccco1)C(=O)C=C");
+    same("(dimethyl-1,2-oxazole-4-carboxamido)acetic acid", "OC(=O)CNC(=O)c1c(C)noc1C");
+}
+
+/// 酸の位置を付けたエステルの語 (括弧の基、三酸)。
+#[test]
+fn located_ester_words() {
+    same("1-[2-(dimethylamino)ethyl] 4-methyl (2E)-but-2-enedioate", "COC(=O)/C=C/C(=O)OCCN(C)C");
+    same("1,3-diethyl 2-methyl propane-1,2,3-tricarboxylate", "CCOC(=O)CC(C(=O)OC)CC(=O)OCC");
+}
+
+/// 置換基の付いた phenylene、指示水素で始まる連結基、`peroxydi`、乗法の単位のベンゼン。
+#[test]
+fn linkers() {
+    same("[2-(benzyloxy)-1,4-phenylene]dimethanol", "OCc1ccc(CO)c(OCc2ccccc2)c1");
+    same("N,N'-[5-(dimethylamino)-1,3-phenylene]diacetamide", "CC(=O)Nc1cc(NC(C)=O)cc(N(C)C)c1");
+    same("2,2'-[1H-pyrazole-3,5-diylbis(4,1-phenylene)]di(ethan-1-ol)", "OCCc1ccc(cc1)-c1cc([nH]n1)-c1ccc(CCO)cc1");
+    same("2,2'-[9H-fluorene-9,9-diyldi(4,1-phenylene)]di(ethan-1-ol)", "OCCc1ccc(cc1)C1(c2ccc(CCO)cc2)c2ccccc2-c2ccccc21");
+    same("1,1'-peroxydi(cyclohexan-1-ol)", "OC1(CCCCC1)OOC1(O)CCCCC1");
+    same("1,1'-oxybis[3-(phenylsulfanyl)benzene]", "c1ccccc1Sc1cccc(c1)Oc1cccc(Sc2ccccc2)c1");
+}
+
+/// 橋の接頭語の後の `[2]benzofuran`、`bi-1-benzopyran`、字母付きロカントの小文字の記述子。
+#[test]
+fn bridged_and_assembled_benzo_rings() {
+    same("octahydro-4,7-methano[2]benzofuran", "C1OCC2C1C1CCC2C1");
+    same("2H,2'H-[4,8'-bi-1-benzopyran]", "C1OC2=CC=CC=C2C(=C1)C1=CC=CC2=C1OCC=C2");
+    same("(2R,3as,5S,6as)-octahydropentalene-2,5-diol", "C1[C@H](C[C@@H]2C[C@H](C[C@H]12)O)O");
+}
+
+/// 三価の N で終わる連結基 (`nitrilo`): EGTA, BAPTA の形。
+#[test]
+fn nitrilo_linkers() {
+    let egta = "OC(=O)CN(CCOCCOCCN(CC(O)=O)CC(O)=O)CC(O)=O";
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(oxyethane-2,1-diylnitrilo)]tetraacetic acid", egta);
+    same("[ethylenebis(oxyethylenenitrilo)]tetraacetic acid", egta);
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(nitrilo)]tetraacetic acid", "OC(=O)CN(CCN(CC(O)=O)CC(O)=O)CC(O)=O");
+    same("2,2',2'',2'''-[ethane-1,2-diylbis(oxy-2,1-phenylenenitrilo)]tetraacetic acid", "OC(=O)CN(CC(O)=O)c1ccccc1OCCOc1ccccc1N(CC(O)=O)CC(O)=O");
+}
+
+/// N の基が付いた phenylenediamine、多価の基のイソシアナート、`tetra(…ate)`、連結基の中のビニル。
+#[test]
+fn diamines_and_polyvalent_words() {
+    same("N,N,N',N'-tetramethyl-p-phenylenediamine", "CN(C)c1ccc(N(C)C)cc1");
+    same("N-phenyl-1,4-phenylenediamine", "Nc1ccc(Nc2ccccc2)cc1");
+    same("p-phenylenediamine dihydrochloride", "Cl.Cl.Nc1ccc(N)cc1");
+    same("4-nitro-o-phenylenediamine", "Nc1ccc([N+](=O)[O-])cc1N");
+    same("pentanedioyl diisocyanate", "O=C=NC(=O)CCCC(=O)N=C=O");
+    same("butane-1,2,3,4-tetrayl tetra(prop-2-enoate)", "C=CC(=O)OCC(OC(=O)C=C)C(OC(=O)C=C)COC(=O)C=C");
+    // 1-(クロロエテニル) と読まない
+    same("(1-chloro-2-ethenylpentane-1,1-diyl)dibenzene", "CCCC(C=C)C(Cl)(c1ccccc1)c1ccccc1");
+}
+
+/// ペルオキシ二酸、過酸の無水物 (P-65.7.4)、`carbonoperoxoate`。
+#[test]
+fn peroxy_acids() {
+    let persulfate = "[K+].[K+].[O-]S(=O)(=O)OOS(=O)(=O)[O-]";
+    for n in ["potassium persulfate", "dipotassium peroxodisulfate", "dipotassium 2-peroxydisulfate"] {
+        same(n, persulfate);
+    }
+    // 酸素が 4 つ並ぶ構造にしない
+    same("peroxydisulfuric acid", "OS(=O)(=O)OOS(=O)(=O)O");
+    same("diethyl peroxydicarbonate", "CCOC(=O)OOC(=O)OCC");
+    same("potassium peroxymonosulfate", "[K+].OOS(=O)(=O)[O-]");
+    same("benzoic peroxyanhydride", "O=C(OOC(=O)c1ccccc1)c1ccccc1");
+    same("acetic benzoic peroxyanhydride", "CC(=O)OOC(=O)c1ccccc1");
+    same("OO-tert-butyl O-ethyl carbonoperoxoate", "CC(C)(C)OOC(=O)OCC");
+    same("OO,O-dimethyl carbonoperoxoate", "COOC(=O)OC");
+}
+
+/// P, As, Sb の酸の塩・チオ酸・アミド、硫黄の酸、チオ無水物。
+#[test]
+fn heteroatom_acids() {
+    same("disodium methylarsonate", "[Na+].[Na+].C[As](=O)([O-])[O-]");
+    same("methylphenylarsinic acid", "C[As](=O)(O)c1ccccc1");
+    same("dimethylstibinic acid", "C[Sb](C)(=O)O");
+    same("ethyl N,N-dimethylphosphoramidofluoridate", "CCOP(=O)(F)N(C)C");
+    same("S-methyl N,N'-dipropylphosphorodiamidothioate", "CCCNP(=O)(NCCC)SC");
+    same("O,O-dimethyl S-hydrogen phosphorothioate", "COP(=O)(OC)S");
+    same("O,O-dimethyl O-hydrogen phosphorothioate", "COP(=S)(OC)O");
+    same("O-ethyl S-hydrogen carbonothioate", "CCOC(=O)S");
+    same("diphenylphosphinothioic S-acid", "O=P(S)(c1ccccc1)c1ccccc1");
+    same("sulfurofluoridic acid", "OS(=O)(=O)F");
+    same("dithionous acid", "OS(=O)S(=O)O");
+    same("acetic thioanhydride", "CC(=O)SC(C)=O");
+    same("bis(dimethylcarbamothioic) dithioperoxyanhydride", "CN(C)C(=S)SSC(=S)N(C)C");
+    same("piperidine-1-carbothioic dithioperoxyanhydride", "C1CCCCN1C(=S)SSC(=S)N1CCCCC1");
+    same("ethanethioic propanoic anhydride", "CC(=S)OC(=O)CC");
+    same("N,P,P,P-tetraphenyl-lambda5-phosphanimine", "c1ccccc1N=P(c1ccccc1)(c1ccccc1)c1ccccc1");
+}
+
+/// `sulfonimidamide` の N の位置、小文字の P のロカント、落ちていた名前。
+#[test]
+fn sulfonimidic_acids_and_p_amides() {
+    same("methyl N-methylbenzenesulfonimidate", "c1ccccc1S(=NC)(=O)OC");
+    same("N-tert-butyl-4-methylbenzene-1-sulfonimidic acid", "Cc1ccc(cc1)S(=NC(C)(C)C)(=O)O");
+    same("4-(N-methylmethanesulfonimidoyl)benzoic acid", "OC(=O)c1ccc(cc1)S(C)(=NC)=O");
+    same("n,n'-diethyl-p-phenylphosphonic diamide", "CCNP(=O)(NCC)c1ccccc1");
+    same("p-tolylphosphonic diamide", "NP(N)(=O)c1ccc(C)cc1");
+    same("tert-butylphenylphosphinothioic S-acid", "O=P(S)(C(C)(C)C)c1ccccc1");
+    same("sodium O-ethyl sulfurothioate", "[Na+].CCOS(=O)(=O)[S-]");
+    same("ethylmethylthiocarbamic thioanhydride", "CCN(C)C(=S)SC(=S)N(C)CC");
+    // 入れ子の範囲の順が前後する名前で落ちない
+    let _ = name2struct::parse("Vasopressin, 2-(O-methyl-L-tyrosine)-8-L-lysine");
+}

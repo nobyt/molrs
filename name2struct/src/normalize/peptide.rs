@@ -842,7 +842,7 @@ pub(super) fn amino_acid_config(n: Normalized) -> Normalized {
     for (k, (start, at, desc)) in edits.iter().enumerate() {
         let dup = starts.iter().filter(|&&s| s == *start).count() > 1;
         let len = if t[*at..].starts_with("DL-") { 3 } else { 2 };
-        if !desc.is_empty() && !dup && !has_stereo(*start) {
+        if !desc.is_empty() && !dup && !has_stereo(*start) && *start >= last {
             pieces.push(Piece::Src(last..*start));
             pieces.push(Piece::Lit(desc, *start));
             last = *start;

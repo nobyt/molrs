@@ -232,7 +232,7 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 f.atoms[0].lambda = Some(3);
             }
             // phosphinic acid など: P(=O)(OH) の P は 5 価
-            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || matches!(def.name, "hypophosphorous acid" | "phosphinic-amide")) && matches!(f.atoms[0].elem.as_str(), "P" | "As") {
+            if (def.name.ends_with("inic acid") || def.name.ends_with("inate") || matches!(def.name, "hypophosphorous acid" | "phosphinic-amide" | "phosphinothioic-amide" | "phosphinothioic o-acid" | "phosphinothioic s-acid" | "phosphinodithioic acid" | "phosphinothioate" | "phosphinodithioate" | "phosphinoselenoate")) && matches!(f.atoms[0].elem.as_str(), "P" | "As" | "Sb") {
                 f.atoms[0].lambda = Some(5);
             }
             if let Some(h) = def.default_h {

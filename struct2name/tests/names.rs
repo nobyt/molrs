@@ -604,7 +604,7 @@ fn functional_parents_of_inorganic_acids() {
         ("CCOP(=O)(Cl)OCC", "diethyl phosphorochloridate"),
         ("CCOP(=S)(Cl)OCC", "O,O-diethyl phosphorochloridothioate"),
         ("CCP(=S)(CC)Cl", "diethylphosphinothioic chloride"),
-        ("FC(F)(F)S(=O)(=O)OS(=O)(=O)C(F)(F)F", "trifluoromethanesulfonic anhydride"),
+        ("FC(F)(F)S(=O)(=O)OS(=O)(=O)C(F)(F)F", "bis(trifluoromethanesulfonic) anhydride"),
         ("Cc1ccc(cc1)S(=O)(=O)OS(=O)(=O)c1ccc(C)cc1", "bis(4-methylbenzene-1-sulfonic) anhydride"),
         ("CCCCON=O", "butyl nitrite"),
         ("[O-][N+](=O)OCC(CO[N+](=O)[O-])O[N+](=O)[O-]", "propane-1,2,3-triyl trinitrate"),
@@ -836,10 +836,10 @@ fn thiocarbonates_and_thiurams() {
         ("CCOC(=S)[S-].[K+]", "potassium O-ethyl carbonodithioate"),
         ("CCSC(=S)[S-].[Na+]", "sodium ethyl carbonotrithioate"),
         ("[S-]C(=S)[S-].[Na+].[Na+]", "disodium carbonotrithioate"),
-        ("CN(C)C(=S)SSC(=S)N(C)C", "(dimethylcarbamothioyl)sulfanyl dimethylcarbamodithioate"),
-        ("CCN(CC)C(=S)SSC(=S)N(CC)CC", "(diethylcarbamothioyl)sulfanyl diethylcarbamodithioate"),
-        ("S=C(SSC(=S)N1CCCCC1)N1CCCCC1", "(piperidine-1-carbothioyl)sulfanyl piperidine-1-carbodithioate"),
-        ("CN(C)C(=S)SC(=S)N(C)C", "dimethylcarbamothioyl dimethylcarbamodithioate"),
+        ("CN(C)C(=S)SSC(=S)N(C)C", "bis(dimethylcarbamothioic) dithioperoxyanhydride"),
+        ("CCN(CC)C(=S)SSC(=S)N(CC)CC", "bis(diethylcarbamothioic) dithioperoxyanhydride"),
+        ("S=C(SSC(=S)N1CCCCC1)N1CCCCC1", "piperidine-1-carbothioic dithioperoxyanhydride"),
+        ("CN(C)C(=S)SC(=S)N(C)C", "bis(dimethylcarbamothioic) thioanhydride"),
         ("COC(=S)Cl", "O-methyl carbonochloridothioate"),
         ("CCSC(=O)Cl", "S-ethyl carbonochloridothioate"),
         ("S=C(Cl)Oc1ccccc1", "O-phenyl carbonochloridothioate"),
@@ -1282,5 +1282,124 @@ fn selenocarbonates_and_sulfimides() {
         ("CS(=N)(=N)C", "dimethyl-lambda6-sulfanediimine"),
         ("NOCCON", "O,O'-(ethane-1,2-diyl)bis(hydroxylamine)"),
         ("N#[N+][O-]", "dinitrogen oxide"),
+    ]);
+}
+
+/// 縮合位置の飽和した N+ は hydro に数えない (中性の N に H や置換基が付いたもの)。
+#[test]
+fn bridgehead_ammonium() {
+    check(&[
+        ("C1CC2CCC[NH+]2C1", "hexahydro-1H-pyrrolizin-4-ium"),
+        ("C1CC2CCC[N+]2(C)C1", "4-methylhexahydro-1H-pyrrolizin-4-ium"),
+        ("CC1CCC2CCCC[NH+]12", "3-methyloctahydroindolizin-4-ium"),
+        ("C1CC[NH+]2CCCCC2C1", "octahydro-2H-quinolizin-5-ium"),
+    ]);
+}
+
+/// 読み直せるようになって使える名前。
+#[test]
+fn names_kept_by_the_reader() {
+    check(&[
+        ("O=C(OCCOC(=O)c1ccc([N+](=O)[O-])cc1)c1ccc([N+](=O)[O-])cc1", "ethane-1,2-diyl bis(4-nitrobenzoate)"),
+        ("OC(=O)CN(C)C(=O)c1cccc(Cl)n1", "(6-chloro-N-methylpyridine-2-carboxamido)acetic acid"),
+        ("OC(=O)CN(CCOCCN(CC(O)=O)CC(O)=O)CC(O)=O", "2,2',2'',2'''-[oxybis(ethane-2,1-diylnitrilo)]tetraacetic acid"),
+    ]);
+}
+
+/// ペルオキシ酸 (P-65.2.3.1.2, P-65.7.4, P-67.2.1)。
+#[test]
+fn peroxy_acids() {
+    check(&[
+        ("[K+].[K+].[O-]S(=O)(=O)OOS(=O)(=O)[O-]", "dipotassium 2-peroxydisulfate"),
+        ("OS(=O)(=O)OOS(=O)(=O)O", "2-peroxydisulfuric acid"),
+        ("CC(C)OC(=O)OOC(=O)OC(C)C", "di(propan-2-yl) 2-peroxydicarbonate"),
+        ("[K+].OOS(=O)(=O)[O-]", "potassium sulfuroperoxoate"),
+        ("CC(=O)OOC(C)=O", "acetic peroxyanhydride"),
+        ("O=C(OOC(=O)c1ccc(Cl)cc1)c1ccc(Cl)cc1", "bis(4-chlorobenzoic) peroxyanhydride"),
+        ("CC(C)(C)OOC(=O)OCC", "OO-tert-butyl O-ethyl carbonoperoxoate"),
+        ("CC(C)(C)OOC(C)=O", "tert-butyl ethaneperoxoate"),
+    ]);
+}
+
+/// P, As, Sb の酸のチオエステル・アミド・ハロゲン化物 (P-67.1.2)。
+#[test]
+fn phosphorus_thio_acids() {
+    check(&[
+        ("COP(N)(=O)SC", "O,S-dimethyl phosphoramidothioate"),
+        ("COP(=O)(NC(C)=O)SC", "O,S-dimethyl N-acetylphosphoramidothioate"),
+        ("CCOP(=S)(OCC)N=C1SCCS1", "O,O-diethyl N-(1,3-dithiolan-2-ylidene)phosphoramidothioate"),
+        ("CCOP(=O)(F)N(C)C", "ethyl N,N-dimethylphosphoramidofluoridate"),
+        ("CN(C)P(=O)(Cl)N(C)C", "N,N,N',N'-tetramethylphosphorodiamidic chloride"),
+        ("COP(=S)(OC)S", "O,O-dimethyl S-hydrogen phosphorodithioate"),
+        ("COP(=S)(OC)[S-].[Na+]", "sodium O,O-dimethyl phosphorodithioate"),
+        ("CCP(=S)(CC)S", "diethylphosphinodithioic acid"),
+        ("CCOP(=S)(c1ccccc1)c1ccccc1", "O-ethyl diphenylphosphinothioate"),
+        ("NP(=S)(c1ccccc1)c1ccccc1", "P,P-diphenylphosphinothioic amide"),
+        ("COP(=O)(OC)N1CCOCC1", "dimethyl (morpholin-4-yl)phosphonate"),
+        ("O=P(N1CC1)(N1CC1)N1CC1", "tris(aziridin-1-yl)-lambda5-phosphanone"),
+        ("CCN=P(c1ccccc1)(c1ccccc1)c1ccccc1", "N-ethyl-P,P,P-triphenyl-lambda5-phosphanimine"),
+        ("C[As](=O)([O-])[O-].[Na+].[Na+]", "disodium methylarsonate"),
+        ("C[As](C)(=O)[O-].[Na+]", "sodium dimethylarsinate"),
+        ("C[Sb](C)(=O)O", "dimethylstibinic acid"),
+    ]);
+}
+
+/// 硫黄の酸、ハロゲン化物の酸、チオ無水物 (P-65.7, P-67.2.1)。
+#[test]
+fn sulfur_acids_and_thioanhydrides() {
+    check(&[
+        ("OS(=O)(=O)F", "sulfurofluoridic acid"),
+        ("OC(=O)Cl", "carbonochloridic acid"),
+        ("[O-]S(=O)S(=O)[O-].[Na+].[Na+]", "disodium dithionite"),
+        ("OS(=O)(=O)S(=O)(=O)O", "dithionic acid"),
+        ("[O-]S(=O)(=O)SSSS(=O)(=O)[O-].[Na+].[Na+]", "disodium trisulfanedisulfonate"),
+        ("CN=C=S", "isothiocyanatomethane"),
+        ("CC(=O)SC(=O)c1ccccc1", "acetic benzoic thioanhydride"),
+        ("CC(=O)SSC(C)=O", "acetic dithioperoxyanhydride"),
+        ("CN(C)C(=S)SSC(=S)N(C)C", "bis(dimethylcarbamothioic) dithioperoxyanhydride"),
+        ("O=C(CC)SC(C)=S", "ethanethioic propanoic thioanhydride"),
+        ("O=C(CCl)OS(=O)(=O)c1ccc([N+](=O)[O-])cc1", "chloroacetic 4-nitrobenzene-1-sulfonic anhydride"),
+        ("O=C(CCl)OC(=O)CCl", "bis(chloroacetic) anhydride"),
+        ("C=CC(=O)OC(=O)C=C", "prop-2-enoic anhydride"),
+        ("CS(=O)(=O)OS(C)(=O)=O", "methanesulfonic anhydride"),
+        // 酸が上位
+        ("OC(=O)CCC(=S)SC(=S)C", "4-[(ethanethioyl)sulfanyl]-4-sulfanylidenebutanoic acid"),
+    ]);
+}
+
+/// スルホンイミド酸・スルホンイミドアミドと接頭語 `sulfonimidoyl` (P-65.3.1.4, P-66.4.1)。
+#[test]
+fn sulfonimidic_acids() {
+    check(&[
+        ("Cc1ccc(cc1)S(=NC(C)(C)C)(=O)O", "N-tert-butyl-4-methylbenzene-1-sulfonimidic acid"),
+        ("c1ccccc1S(=NC)(=O)NCC", "N-ethyl-N'-methylbenzenesulfonimidamide"),
+        ("CS(=N)(=O)CCC(C(=O)O)N", "2-amino-4-(methanesulfonimidoyl)butanoic acid"),
+        ("OC(=O)c1ccc(cc1)S(C)(=NC)=O", "4-(N-methylmethanesulfonimidoyl)benzoic acid"),
+        ("OC(=O)c1ccc(cc1)[S@@](C)(=N)=O", "4-[(S)-methanesulfonimidoyl]benzoic acid"),
+        ("OC(=O)c1ccc(cc1)S(N)(=N)=O", "4-(S-aminosulfonimidoyl)benzoic acid"),
+        ("CS(=N)(=O)c1ccccc1", "imino(methyl)(phenyl)-lambda6-sulfanone"),
+        ("OC(=O)c1ccc(cc1)[Sb](=O)(O)O", "4-stibonobenzoic acid"),
+    ]);
+}
+
+/// 硫黄を含む硫酸・スルホン酸のエステル、リンのハロゲン化物の酸、次リン酸。
+#[test]
+fn thiosulfates_and_phosphorohalides() {
+    check(&[
+        ("CCSS(=O)(=O)O", "S-ethyl O-hydrogen sulfurothioate"),
+        ("NCCOS(=O)(=S)O", "O-(2-aminoethyl) O-hydrogen sulfurothioate"),
+        ("CCCS(=O)(=S)O", "propane-1-sulfonothioic O-acid"),
+        ("COS(=O)(=S)C", "O-methyl methanesulfonothioate"),
+        ("CSP(=S)(SC)SC", "trimethyl phosphorotetrathioate"),
+        ("CCP(=S)(CC)SCC", "ethyl diethylphosphinodithioate"),
+        ("COP(=[Se])(OC)OC", "O,O,O-trimethyl phosphoroselenoate"),
+        ("OP(=O)(O)F", "phosphorofluoridic acid"),
+        ("CCOP(=O)(O)F", "ethyl hydrogen phosphorofluoridate"),
+        ("CCSP(=O)(OCC)Cl", "O,S-diethyl phosphorochloridothioate"),
+        ("CP(=O)(N(CCCl)CCCl)Cl", "N,N-bis(2-chloroethyl)-P-methylphosphonamidic chloride"),
+        ("CCP(=O)(N)SC", "S-methyl P-ethylphosphonamidothioate"),
+        ("COP(=O)(OC)P(=O)(OC)OC", "tetramethyl hypodiphosphate"),
+        ("S=P(Cl)(Cl)Cl", "phosphorothioyl trichloride"),
+        ("O=S(=O)(F)Cl", "sulfuryl chloride fluoride"),
     ]);
 }

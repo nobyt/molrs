@@ -191,8 +191,48 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `OO-tert-butyl O-ethyl carbonoperoxoate`, `O,O-tert-butyl O-ethyl …`, `O,OO-dimethyl …`: 過酸の側の OO を O' と書く。
+fn oo_ester(n: Normalized) -> Normalized {
+    let t = &n.text;
+    if !t.to_ascii_lowercase().ends_with(" carbonoperoxoate") {
+        return n;
+    }
+    let mut hits = vec![];
+    for (k, _) in t.match_indices("OO-").chain(t.match_indices("O,O-")) {
+        let start = k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b',');
+        let e = k + t[k..].find('-').unwrap_or(0);
+        let di = t[e + 1..].starts_with("di") || t[e + 1..].starts_with("bis(");
+        if start && !(t[k..].starts_with("O,") && di) {
+            hits.push((k, e, "O'".to_string()));
+        }
+    }
+    // `OO,O-dimethyl`
+    hits.extend(t.match_indices("OO,O-").filter(|x| x.0 == 0).map(|x| (x.0, x.0 + 2, "O'".to_string())));
+    if hits.len() != 1 {
+        return n;
+    }
+    let text = n.text.clone();
+    replace_hits(n, &text, hits)
+}
+
+/// `ethylene bis(4-nitrobenzoate)`, `propylene diacetate`: グリコールのジエステル → `ethane-1,2-diyl …`。
+/// (`ethylene bis(dithiocarbamate)` は N でつながり、`diphosphate` は二リン酸でもあるので触らない)
+fn alkylene_ester(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    for (w, lit) in [("ethylene ", "ethane-1,2-diyl "), ("propylene ", "propane-1,2-diyl ")] {
+        let Some(rest) = lo.strip_prefix(w) else { continue };
+        if (rest.starts_with("di") || rest.starts_with("bis(")) && (rest.ends_with("ate") || rest.ends_with("ate)")) && !rest.contains([' ', ';']) && !matches!(rest, "bis(carbamate)" | "bis(dithiocarbamate)" | "bis(carbamodithioate)" | "bisdithiocarbamate") && !rest.contains("phosph") {
+            let len = n.text.len();
+            return assemble(&n, &[Piece::Lit(lit, 0), Piece::Src(w.len()..len)]);
+        }
+    }
+    n
+}
+
 /// エステルのアルコールの語 `1,2-phenylene diacetate`, `1,4-phenylene bis(benzoate)` → `benzene-1,4-diyl ...`
 pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
+    let n = alkylene_ester(n);
+    let n = oo_ester(n);
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let Some(k) = lo.find("-phenylene ") else { return n };
@@ -388,6 +428,17 @@ pub(super) fn ester_word_locants(n: Normalized) -> Normalized {
     let mut pieces: Vec<Piece> = vec![];
     let mut last_i = 0;
     for h in hits {
+        // `3,4-dimethyl` → `O3,O4-dimethyl`
+        let st = lo[..h].rfind(' ').map_or(0, |k| k + 1);
+        if lo[st..h].contains(',') {
+            pieces.push(Piece::Src(last_i..st));
+            for (k, l) in lo[st..h].split(',').enumerate() {
+                pieces.push(Piece::Lit(if k == 0 { "O" } else { ",O" }, st));
+                pieces.push(Piece::Lit(l, st));
+            }
+            last_i = h;
+            continue;
+        }
         pieces.push(Piece::Src(last_i..h + 1));
         pieces.push(Piece::Lit("O-", h + 1));
         last_i = h + 1;
@@ -416,13 +467,26 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
         while d > 0 && w.as_bytes().get(d) == Some(&b'\'') {
             d += 1;
         }
-        let body = &w[(d + 1).min(w.len())..];
-        let yl = body.trim_start_matches('(').trim_end_matches(')');
+        // `2-tert-butyl 3,4-dimethyl …-2,3,4-tricarboxylate`: ロカントの並び + 倍数
+        let mut body = &w[(d + 1).min(w.len())..];
+        let list = w.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        if d > 0 && list > d && last.ends_with("tricarboxylate") && w.as_bytes().get(list) == Some(&b'-') {
+            let k = w[..list].split(',').count();
+            let mult: &[&str] = match k {
+                2 => &["bis", "di"],
+                3 => &["tris", "tri"],
+                _ => &[],
+            };
+            let Some(m) = mult.iter().find(|m| w[list + 1..].starts_with(**m)) else { break };
+            d = list;
+            body = &w[list + 1 + m.len()..];
+        }
+        let yl = body.trim_start_matches(['(', '[', '{']).trim_end_matches([')', ']', '}']);
         if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") {
             break;
         }
         // `10-(2-methylbicyclo[3.2.0]heptan-3-yl)`: 語全体が括弧の中
-        if body.contains('[') || yl.contains('(') {
+        if body.contains(['[', '{']) || yl.contains('(') {
             let mut depth = 0i32;
             let whole = body.starts_with(['(', '[', '{']) && body.char_indices().all(|(k, c)| {
                 depth += matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32;

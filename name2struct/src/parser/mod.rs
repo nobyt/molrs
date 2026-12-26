@@ -164,6 +164,9 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("sulfoxide", ClassWord::Sulfoxide),
     ("sulfone", ClassWord::Sulfone),
     ("anhydride", ClassWord::Anhydride),
+    ("peroxyanhydride", ClassWord::PeroxyAnhydride),
+    ("thioanhydride", ClassWord::ThioAnhydride),
+    ("dithioperoxyanhydride", ClassWord::DithioperoxyAnhydride),
     ("oxime", ClassWord::Oxime),
     ("hydrazone", ClassWord::Hydrazone),
     ("semicarbazone", ClassWord::Semicarbazone),
@@ -239,7 +242,7 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
                     merged.last_mut().unwrap().1 = e;
-                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen") && i + 1 < words.len() {
+                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "s-hydrogen" | "o-hydrogen") && i + 1 < words.len() {
                     merged.push((s, words[i + 1].1));
                     i += 1;
                 } else {
@@ -477,11 +480,12 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h) in [("hydrogen ", 1u8), ("dihydrogen ", 2)] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {
                             s.acid_h = h;
+                            s.acid_site = site;
                             s.span = st..en;
                             subs.push(s);
                         }
@@ -554,6 +558,7 @@ impl<'a> Parser<'a> {
                     stereo_qualifier: q,
                     word_mult: 1,
                     acid_h: 0,
+                    acid_site: None,
                     charge: None,
                     prefixes,
                     front_locants: front,
@@ -735,7 +740,8 @@ impl<'a> Parser<'a> {
                     while q < ie && bytes[q] == b'\'' {
                         q += 1;
                     }
-                    if q < ie && bytes[q].is_ascii_uppercase() {
+                    // (`3as`: 擬似不斉の小文字)
+                    if q < ie && (bytes[q].is_ascii_uppercase() || q + 1 == ie && matches!(bytes[q], b'r' | b's')) {
                         let text = self.lx.text()[is..q].to_string();
                         cands.push((Some(Locant { text, span: is..q, lambda: None }), q));
                     }
@@ -1131,6 +1137,7 @@ impl<'a> Parser<'a> {
                                 stereo_qualifier: StereoQualifier::None,
                                 word_mult: 1,
                                 acid_h: 0,
+                                acid_site: None,
                                 charge: None,
                                 prefixes: vec![],
                                 front_locants: if consumed { None } else { Some(locs.clone()) },
@@ -1223,6 +1230,7 @@ impl<'a> Parser<'a> {
                 stereo_qualifier: StereoQualifier::None,
                 word_mult: 1,
                 acid_h: 0,
+                acid_site: None,
                 charge: None,
                 prefixes: vec![],
                 front_locants: None,
@@ -1530,6 +1538,7 @@ impl<'a> Parser<'a> {
                             stereo_qualifier: StereoQualifier::None,
                             word_mult: 1,
                             acid_h: 0,
+                            acid_site: None,
                             charge: None,
                             prefixes: vec![],
                             front_locants: None,
@@ -1917,7 +1926,9 @@ impl<'a> Parser<'a> {
             }
             let q2 = if self.lx.byte(*q) == Some(b'-') { q + 1 } else { *q };
             for (rest, qe) in self.mult_linker(q2, end) {
-                if !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
+                // `methyleneazanetriyl`: 鎖の最後は三価の N でもよい
+                let branch = rest.prefixes.is_empty() && rest.suffixes.len() == 1 && rest.suffixes[0].mult == 3 && self.lx.at(rest.span.start, "azanetriyl");
+                if !branch && !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
                     continue;
                 }
                 // CAS `methylenedithio` = -S-CH2-S- (dithio は 2 つの thio): 途中の dithio は -S-S- と読まない
@@ -1941,6 +1952,7 @@ impl<'a> Parser<'a> {
                         stereo_qualifier: StereoQualifier::None,
                         word_mult: 1,
                         acid_h: 0,
+                        acid_site: None,
                         charge: None,
                         prefixes: vec![],
                         front_locants: None,
@@ -1979,6 +1991,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            acid_site: None,
             charge: None,
             prefixes: vec![],
             front_locants: front,
@@ -2016,10 +2029,9 @@ impl<'a> Parser<'a> {
         if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) {
             if let Some(close) = self.lx.match_bracket(p, end) {
                 let mut alts = self.subst(p + 1, close);
-                if alts.len() > 12 {
-                    // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べておく
-                    alts.sort_by_cached_key(|s| self.subst_rank(s));
-                }
+                // 普通の名前と同じ順に試す。乗法の母体の順位は連結基の中を見ないので、ここで並べないと
+                // `(1-chloro-2-ethenylpentane-1,1-diyl)dibenzene` を 1-(chloroethenyl) と読む
+                alts.sort_by_cached_key(|s| self.subst_rank(s));
                 for s in alts {
                     if s.is_substituent() {
                         out.push((s, close + 1));
@@ -2092,6 +2104,7 @@ impl<'a> Parser<'a> {
             stereo_qualifier: StereoQualifier::None,
             word_mult: 1,
             acid_h: 0,
+            acid_site: None,
             charge: None,
             prefixes: vec![],
             front_locants: None,
