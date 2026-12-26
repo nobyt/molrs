@@ -5,7 +5,7 @@
   <line x1="20.80" y1="17.34" x2="12.24" y2="12.39" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
   <line x1="22.10" y1="15.09" x2="13.21" y2="9.96" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
   <line x1="20.80" y1="15.84" x2="28.69" y2="11.28" stroke="black" stroke-width="0.60" stroke-linecap="round"/>
-  <text x="29.66" y="37.44" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">NH<tspan font-size="7.00" dy="2.50">2</tspan></text>
-  <text x="4.44" y="8.64" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">O</text>
-  <text x="29.38" y="8.64" font-family="Helvetica, Arial, sans-serif" font-size="10.00" dominant-baseline="central">OH</text>
+  <text x="29.66" y="41.04" font-family="Helvetica, Arial, sans-serif" font-size="10.00">NH<tspan font-size="7.00" dy="1.42">2</tspan></text>
+  <text x="4.44" y="12.24" font-family="Helvetica, Arial, sans-serif" font-size="10.00">O</text>
+  <text x="29.38" y="12.24" font-family="Helvetica, Arial, sans-serif" font-size="10.00">OH</text>
 </svg>

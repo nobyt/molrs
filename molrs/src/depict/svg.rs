@@ -14,7 +14,9 @@
 use crate::graph::MoleculeGraph;
 
 use super::chain_layout::{hidden_h_counts, visible_adjacency};
-use super::label::{atom_marks, has_label, place_labels, AtomLabel, LabelSpec, Run};
+use super::label::{
+    atom_marks, crowded_labels, has_label, place_labels, AtomLabel, LabelSpec, Run, HALF_CAP,
+};
 use super::point2::Point2;
 use super::ring_opt::encloses;
 use super::{Coords2D, Style, WedgeDir};
@@ -35,8 +37,8 @@ fn xml_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// 描画プリミティブ (グローバル平行移動前)。
-enum Op {
+/// 描画プリミティブ。
+pub(crate) enum Op {
     Line { p1: Point2, p2: Point2, width: f64 },
     Polygon(Vec<Point2>),
     Text { anchor: Point2, label: AtomLabel },
@@ -225,18 +227,28 @@ fn intersection(a: Point2, b: Point2, c: Point2, d: Point2) -> Option<(f64, f64)
     (inside(t) && inside(u)).then_some((t, u))
 }
 
+/// 図形の並び。左上が原点で、y は下向き (pt)。
+pub(crate) struct Drawing {
+    pub ops: Vec<Op>,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// 近くの文字が重なるときに、結合を長くする倍率の候補。質量数や 2+ の付いた
+/// 原子が隣り合うと、標準の長さには文字が収まらない。
+const STRETCH: [f64; 5] = [1.0, 1.15, 1.3, 1.5, 1.75];
+
 /// 2D 座標を SVG 文字列にする。
 pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
+    write_svg(&draw(g, c, s), s)
+}
+
+/// 2D 座標を図形に直す。
+pub(crate) fn draw(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> Drawing {
     let vadj = visible_adjacency(g, &c.hidden);
     let h_counts = hidden_h_counts(g, &c.hidden);
     let marks = atom_marks(g);
-    let scale = s.scale();
     let visible: Vec<usize> = (0..g.atoms.len()).filter(|&i| !c.hidden[i]).collect();
-
-    // pt 座標 (y 反転のみ。平行移動は最後に bbox から決める)
-    let pt = |p: Point2| Point2::new(p.x * scale, -p.y * scale);
-
-    let at: Vec<Point2> = c.pos.iter().map(|&p| pt(p)).collect();
 
     // ラベルの組版
     let specs: Vec<Option<LabelSpec>> = (0..g.atoms.len())
@@ -250,7 +262,26 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
             })
         })
         .collect();
-    let mut labels = place_labels(&at, &vadj, &specs, s);
+    // pt 座標 (y 反転のみ。平行移動は最後に bbox から決める)
+    type Scaled = (f64, Vec<Point2>, Vec<Option<AtomLabel>>);
+    let mut best: Option<(usize, Scaled)> = None;
+    for k in STRETCH {
+        let scale = k * s.scale();
+        let at: Vec<Point2> = c
+            .pos
+            .iter()
+            .map(|p| Point2::new(p.x * scale, -p.y * scale))
+            .collect();
+        let labels = place_labels(&at, &vadj, &specs, s);
+        let crowded = crowded_labels(&at, &vadj, &labels);
+        if best.as_ref().is_none_or(|b| crowded < b.0) {
+            best = Some((crowded, (scale, at, labels)));
+        }
+        if crowded == 0 {
+            break;
+        }
+    }
+    let (_, (scale, at, mut labels)) = best.expect("STRETCH is not empty");
     // i から dir へ出る線 (原子から off ずれた位置) が文字を抜けるまでの距離
     let trim = |labels: &[Option<AtomLabel>], i: usize, off: Point2, dir: Point2| -> f64 {
         labels[i]
@@ -417,37 +448,49 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
     }
     if ops.is_empty() {
         for &i in &visible {
-            visit(pt(c.pos[i]));
+            visit(at[i]);
         }
         if visible.is_empty() {
             visit(Point2::ZERO);
         }
     }
-    let pad = 0.35 * scale;
+    let pad = 0.35 * s.scale();
     let off = Point2::new(pad - min_x, pad - min_y);
     let width = max_x - min_x + 2.0 * pad;
     let height = max_y - min_y + 2.0 * pad;
 
-    // 出力
+    for op in &mut ops {
+        match op {
+            Op::Line { p1, p2, .. } => {
+                *p1 = *p1 + off;
+                *p2 = *p2 + off;
+            }
+            Op::Polygon(pts) => pts.iter_mut().for_each(|p| *p = *p + off),
+            Op::Text { anchor, .. } => *anchor = *anchor + off,
+        }
+    }
+    Drawing { ops, width, height }
+}
+
+fn write_svg(d: &Drawing, s: &Style) -> String {
     let mut out = String::new();
     out.push_str(&format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}pt\" height=\"{h}pt\" viewBox=\"0 0 {w} {h}\">\n",
-        w = fmt(width),
-        h = fmt(height),
+        w = fmt(d.width),
+        h = fmt(d.height),
     ));
-    for op in &ops {
+    for op in &d.ops {
         match op {
             Op::Line { p1, p2, width } => {
-                let (a, b) = (*p1 + off, *p2 + off);
                 out.push_str(&format!(
                     "  <line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"black\" stroke-width=\"{}\" stroke-linecap=\"round\"/>\n",
-                    fmt(a.x), fmt(a.y), fmt(b.x), fmt(b.y), fmt(*width),
+                    fmt(p1.x), fmt(p1.y), fmt(p2.x), fmt(p2.y), fmt(*width),
                 ));
             }
             Op::Polygon(pts) => {
                 let coords: Vec<String> = pts
                     .iter()
-                    .map(|&p| format!("{},{}", fmt((p + off).x), fmt((p + off).y)))
+                    .map(|p| format!("{},{}", fmt(p.x), fmt(p.y)))
                     .collect();
                 out.push_str(&format!(
                     "  <polygon points=\"{}\" fill=\"black\"/>\n",
@@ -456,8 +499,7 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
             }
             Op::Text { anchor, label } => {
                 for line in &label.lines {
-                    let a = *anchor + off + line.origin;
-                    write_text(&mut out, a, &line.runs, s);
+                    write_text(&mut out, *anchor + line.origin, &line.runs, s);
                 }
             }
         }
@@ -466,27 +508,36 @@ pub fn to_svg(g: &MoleculeGraph, c: &Coords2D, s: &Style) -> String {
     out
 }
 
-/// 1 行の文字。上付き・下付きは、直前との差をベースラインの移動で書く。
+/// 1 行の文字。`at.y` は大文字の中心の高さ。
+///
+/// `dominant-baseline` は、文字の大きさが混ざったときの扱いがブラウザごとに
+/// 違う (Safari と Firefox では H3C の C が上下にずれる)。そのため欧文
+/// ベースラインの位置を計算し、直前の文字との差だけを `dy` で書く。
 fn write_text(out: &mut String, at: Point2, runs: &[Run], s: &Style) {
+    let fs = s.font_size_pt;
+    let baseline = |r: &Run| (r.dy_em + HALF_CAP * r.rel_size) * fs;
+    let first = runs.first().map_or(0.0, baseline);
     out.push_str(&format!(
-        "  <text x=\"{}\" y=\"{}\" font-family=\"{}\" font-size=\"{}\" dominant-baseline=\"central\">",
+        "  <text x=\"{}\" y=\"{}\" font-family=\"{}\" font-size=\"{}\">",
         fmt(at.x),
-        fmt(at.y),
+        fmt(at.y + first),
         xml_escape(s.font_family),
-        fmt(s.font_size_pt),
+        fmt(fs),
     ));
-    let mut cur_dy = 0.0;
+    // 丸めた値を足し合わせても、元の高さへ正確に戻るようにする
+    let round = |v: f64| (v * 100.0).round() / 100.0;
+    let mut current = round(first);
     for r in runs {
-        let dy = r.dy_em - cur_dy;
-        cur_dy = r.dy_em;
-        let size = s.font_size_pt * r.rel_size;
-        if r.rel_size == 1.0 && dy == 0.0 {
+        let target = round(baseline(r));
+        let dy = target - current;
+        current = target;
+        if r.rel_size == 1.0 && dy.abs() < 5e-3 {
             out.push_str(&xml_escape(&r.text));
         } else {
             out.push_str(&format!(
                 "<tspan font-size=\"{}\" dy=\"{}\">{}</tspan>",
-                fmt(size),
-                fmt(dy * s.font_size_pt),
+                fmt(fs * r.rel_size),
+                fmt(dy),
                 xml_escape(&r.text)
             ));
         }
@@ -529,6 +580,61 @@ mod tests {
         let svg = svg_of("C");
         assert!(svg.contains("CH<tspan"), "subscript expected: {svg}");
         assert_eq!(svg.matches("<line ").count(), 0);
+    }
+
+    /// 元素記号のベースラインは、前後の添え字によらず結合の線から同じ高さ。
+    #[test]
+    fn letters_after_a_subscript_return_to_the_baseline() {
+        let attr = |tag: &str, name: &str| -> f64 {
+            let from = tag.find(&format!(" {name}=\"")).unwrap() + name.len() + 3;
+            let len = tag[from..].find('"').unwrap();
+            tag[from..from + len].parse().unwrap()
+        };
+        for style in [Style::acs_1996(), Style::nature(), Style::rsc()] {
+            let g = build_molecule_graph("CC").unwrap();
+            let c = compute_coords_2d(&g, &LayoutParams::default()).unwrap();
+            let svg = to_svg(&g, &c, &style);
+            // 解釈がブラウザによって違う属性は使わない
+            assert!(!svg.contains("dominant-baseline"), "{svg}");
+            let bond = svg.lines().find(|l| l.contains("<line ")).unwrap();
+            let want = attr(bond, "y1") + HALF_CAP * style.font_size_pt;
+            let mut carbons = 0;
+            for text in svg.lines().filter(|l| l.contains("<text ")) {
+                let mut y = attr(text, "y");
+                for part in text.split('<').skip(1) {
+                    let (tag, letters) = part.split_once('>').unwrap();
+                    if tag.starts_with("tspan") {
+                        y += attr(tag, "dy");
+                    }
+                    if letters.contains('C') || letters.contains('H') {
+                        assert!((y - want).abs() < 0.02, "{y} vs {want}: {svg}");
+                        carbons += letters.matches('C').count();
+                    }
+                }
+            }
+            assert_eq!(carbons, 2, "{svg}");
+        }
+    }
+
+    /// 文字が収まらないときだけ結合を伸ばす。
+    #[test]
+    fn bonds_stretch_only_for_crowded_labels() {
+        let longest = |smiles: &str| -> f64 {
+            let g = build_molecule_graph(smiles).unwrap();
+            let c = compute_coords_2d(&g, &LayoutParams::default()).unwrap();
+            let d = draw(&g, &c, &Style::acs_1996());
+            d.ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Line { p1, p2, .. } => Some(p1.distance(*p2)),
+                    _ => None,
+                })
+                .fold(0.0, f64::max)
+        };
+        assert!((longest("C1CCCCC1") - 14.4).abs() < 1e-6);
+        assert!((longest("OCC(O)C[NH3+]") - 14.4).abs() < 1e-6);
+        // 質量数どうしが隣り合う
+        assert!(longest("[13CH3][13CH2][13CH2][13CH2]CC") > 14.5);
     }
 
     #[test]

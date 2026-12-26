@@ -149,17 +149,20 @@ fn is_middle(g: &MoleculeGraph, coords: &Coords2D, c: usize, nb: usize) -> bool 
     sides.len() == 2 && sides[0] * sides[1] < 0.0
 }
 
+/// 点 p から、c 以外の見えている原子までの最短距離。
+fn clearance(g: &MoleculeGraph, coords: &Coords2D, c: usize, p: Point2) -> f64 {
+    (0..g.atoms.len())
+        .filter(|&x| x != c && !coords.hidden[x])
+        .map(|x| p.distance(coords.pos[x]))
+        .fold(f64::MAX, f64::min)
+}
+
 /// 再表示する H の位置。最も広い隙間に置くが、そこが他の原子とぶつかるなら
 /// (縮合環の 2 つの H が同じ環の中央に来る場合など) 空いている隙間を選ぶ。
 fn place_revealed_h(g: &MoleculeGraph, coords: &Coords2D, c: usize, dirs: &[f64]) -> Point2 {
     use std::f64::consts::PI;
     let at = |ang: f64| coords.pos[c] + Point2::from_angle(ang);
-    let clearance = |p: Point2| {
-        (0..g.atoms.len())
-            .filter(|&x| x != c && !coords.hidden[x])
-            .map(|x| p.distance(coords.pos[x]))
-            .fold(f64::MAX, f64::min)
-    };
+    let clearance = |p: Point2| clearance(g, coords, c, p);
     let mut best = at(fallback_slots(dirs, 1)[0]);
     let mut best_clear = clearance(best);
     if best_clear >= 0.6 {
@@ -256,10 +259,13 @@ pub(crate) fn assign_wedges(g: &MoleculeGraph, coords: &mut Coords2D, directions
                     .filter(|&x| !coords.hidden[x])
                     .map(|x| (coords.pos[x] - coords.pos[c]).angle())
                     .collect();
-                coords.pos[nb] = match directions.get(&(c, nb)) {
-                    Some(&a) => coords.pos[c] + Point2::from_angle(a),
-                    None => place_revealed_h(g, coords, c, &placed_dirs),
-                };
+                // 投影図の決まった向きでも、縮環した環の原子 (エポキシドの O
+                // など) と重なるなら使わない
+                coords.pos[nb] = directions
+                    .get(&(c, nb))
+                    .map(|&a| coords.pos[c] + Point2::from_angle(a))
+                    .filter(|&p| clearance(g, coords, c, p) > 0.5)
+                    .unwrap_or_else(|| place_revealed_h(g, coords, c, &placed_dirs));
                 coords.hidden[nb] = false;
                 revealed = true;
             }

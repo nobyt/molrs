@@ -152,7 +152,17 @@ struct Rotor {
     subtree: Vec<usize>,
 }
 
-/// 回転可能結合: 可視・単結合 (ケクレ次数 1)・非環 (部分木が閉じない)。
+impl Rotor {
+    /// `from` に変換を施した座標を `to` に書く。
+    fn apply(&self, tf: Transform, from: &[Point2], to: &mut [Point2]) {
+        to.copy_from_slice(from);
+        let (p, c) = (from[self.pivot], from[self.child]);
+        apply_transform(tf, p, c, &self.subtree, to);
+    }
+}
+
+/// 回転可能結合: 可視・非環 (部分木が閉じない) の単結合 (ケクレ次数 1)。
+/// 末端の =O などは、ほかに逃がせないときのために含める。
 fn rotors(
     g: &MoleculeGraph,
     hidden: &[bool],
@@ -168,7 +178,11 @@ fn rotors(
     let mut rotors: Vec<Rotor> = Vec::new();
     for (bi, b) in g.bonds.iter().enumerate() {
         let (u, v) = (b.begin_idx, b.end_idx);
-        if hidden[u] || hidden[v] || g.kekule_bond_orders[bi] != 1.0 {
+        if hidden[u] || hidden[v] {
+            continue;
+        }
+        let terminal = vadj[u].len() == 1 || vadj[v].len() == 1;
+        if g.kekule_bond_orders[bi] != 1.0 && !(terminal && b.stereo.is_none()) {
             continue;
         }
         if !inside[u] || !inside[v] {
@@ -234,60 +248,107 @@ pub(crate) fn resolve_collisions(
     if energy < 1e-9 {
         return;
     }
-    let ranks = cip_ranks(g);
-    let stereo_bonds: Vec<usize> = g
-        .bonds
-        .iter()
-        .enumerate()
-        .filter(|(_, b)| b.stereo.is_some())
-        .map(|(bi, _)| bi)
-        .collect();
-
+    let ez = EzGuard::new(g, hidden, pos);
     let rotors = rotors(g, hidden, vadj, frag, fixed);
     let mut scratch: Vec<Point2> = pos.to_vec();
+    // `base` から 1 手動かしたときのエネルギー (まっすぐになった分を足す)
+    let try_move = |base: &[Point2], scratch: &mut Vec<Point2>, rot: &Rotor, tf: Transform| {
+        rot.apply(tf, base, scratch);
+        let bent = straightness(scratch, vadj, rot.pivot) - straightness(base, vadj, rot.pivot);
+        scene.energy(scratch) + 0.1 * bent.max(0.0)
+    };
     for _ in 0..params.max_collision_iters {
-        let mut best: Option<(f64, usize, usize)> = None; // (energy, rotor, tf)
+        // (エネルギー, 回す結合, 変換)
+        let mut moves: Vec<(f64, usize, usize)> = Vec::new();
+        let mut best: Option<(f64, usize, usize)> = None;
         for (ri, rot) in rotors.iter().enumerate() {
             for (ti, &tf) in TRANSFORMS.iter().enumerate() {
-                scratch.copy_from_slice(pos);
-                apply_transform(
-                    tf,
-                    pos[rot.pivot],
-                    pos[rot.child],
-                    &rot.subtree,
-                    &mut scratch,
-                );
-                let bent = straightness(&scratch, vadj, rot.pivot);
-                let e = scene.energy(&scratch)
-                    + 0.1 * (bent - straightness(pos, vadj, rot.pivot)).max(0.0);
-                if e >= energy - 1e-9 || best.is_some_and(|(b, ..)| e >= b - 1e-12) {
-                    continue;
+                let e = try_move(pos, &mut scratch, rot, tf);
+                moves.push((e, ri, ti));
+                let better = e < energy - 1e-9 && best.is_none_or(|(b, ..)| e < b - 1e-12);
+                if better && ez.keeps(&scratch) {
+                    best = Some((e, ri, ti));
                 }
-                // E/Z を壊す変換は棄却
-                let ez_ok = stereo_bonds.iter().all(|&bi| {
-                    derive_ez(g, &scratch, hidden, &ranks, bi)
-                        .map(|got| Some(got) == g.bonds[bi].stereo)
-                        .unwrap_or(true)
-                });
-                if !ez_ok {
-                    continue;
-                }
-                best = Some((e, ri, ti));
             }
         }
-        let Some((e, ri, ti)) = best else { break };
-        let rot = &rotors[ri];
-        apply_transform(
-            TRANSFORMS[ti],
-            pos[rot.pivot],
-            pos[rot.child],
-            &rot.subtree,
-            pos,
-        );
-        energy = e;
-        if energy < 1e-9 {
+        if let Some((e, ri, ti)) = best {
+            rotors[ri].apply(TRANSFORMS[ti], pos, &mut scratch);
+            pos.copy_from_slice(&scratch);
+            energy = e;
+            if energy < 1e-9 {
+                break;
+            }
+            continue;
+        }
+        // 1 手では良くならない: 有望な手をいくつか選び、その次の手まで見る
+        if energy < MIN_LOOKAHEAD_ENERGY || frag.len() > MAX_LOOKAHEAD_ATOMS {
             break;
         }
+        moves.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+        moves.truncate(LOOKAHEAD_WIDTH);
+        let mut best: Option<(f64, Vec<Point2>)> = None;
+        let mut middle: Vec<Point2> = pos.to_vec();
+        for &(first, ri, ti) in &moves {
+            rotors[ri].apply(TRANSFORMS[ti], pos, &mut middle);
+            if !ez.keeps(&middle) {
+                continue;
+            }
+            let bend = first - scene.energy(&middle);
+            for (_, rot) in rotors.iter().enumerate().filter(|(rj, _)| *rj != ri) {
+                for &tf in &TRANSFORMS {
+                    let e = try_move(&middle, &mut scratch, rot, tf) + bend;
+                    // 2 か所も動かすのは、はっきり良くなるときだけ
+                    if e < energy - 0.02
+                        && best.as_ref().is_none_or(|(b, _)| e < b - 1e-12)
+                        && ez.keeps(&scratch)
+                    {
+                        best = Some((e, scratch.clone()));
+                    }
+                }
+            }
+        }
+        let Some((e, found)) = best else { break };
+        pos.copy_from_slice(&found);
+        energy = e;
+    }
+}
+
+/// これより軽い衝突は、2 手先までは探さない (接近なら 0.46 くらい)。
+const MIN_LOOKAHEAD_ENERGY: f64 = 0.02;
+/// 2 手先まで探す分子の大きさの上限と、1 手目の候補の数。
+const MAX_LOOKAHEAD_ATOMS: usize = 120;
+const LOOKAHEAD_WIDTH: usize = 24;
+
+/// 今の図で正しく読める E/Z を、変換のあとも読めるように保つ。
+struct EzGuard<'a> {
+    g: &'a MoleculeGraph,
+    hidden: &'a [bool],
+    ranks: Vec<usize>,
+    bonds: Vec<usize>,
+}
+
+impl<'a> EzGuard<'a> {
+    fn new(g: &'a MoleculeGraph, hidden: &'a [bool], pos: &[Point2]) -> EzGuard<'a> {
+        let ranks = cip_ranks(g);
+        let bonds = (0..g.bonds.len())
+            .filter(|&bi| {
+                let want = g.bonds[bi].stereo;
+                want.is_some() && derive_ez(g, pos, hidden, &ranks, bi) == want
+            })
+            .collect();
+        EzGuard {
+            g,
+            hidden,
+            ranks,
+            bonds,
+        }
+    }
+
+    /// まっすぐになって読めなくなるのも許さない。
+    fn keeps(&self, pos: &[Point2]) -> bool {
+        self.bonds.iter().all(|&bi| {
+            derive_ez(self.g, pos, self.hidden, &self.ranks, bi) == self.g.bonds[bi].stereo
+        })
     }
 }
 
@@ -407,15 +468,13 @@ pub(crate) fn resolve_text_overlaps(
     }
     let mut energy = total(pos);
     let rotors = rotors(g, hidden, vadj, frag, fixed);
-    let ranks = cip_ranks(g);
+    let ez = EzGuard::new(g, hidden, pos);
     let mut scratch: Vec<Point2> = pos.to_vec();
     for _ in 0..params.max_collision_iters {
         let mut best: Option<(f64, f64, usize, usize)> = None;
         for (ri, rot) in rotors.iter().enumerate() {
             for (ti, &tf) in TRANSFORMS.iter().enumerate() {
-                scratch.copy_from_slice(pos);
-                let (p, c) = (pos[rot.pivot], pos[rot.child]);
-                apply_transform(tf, p, c, &rot.subtree, &mut scratch);
+                rot.apply(tf, pos, &mut scratch);
                 let e = total(&scratch);
                 let cost =
                     e + match tf {
@@ -425,20 +484,14 @@ pub(crate) fn resolve_text_overlaps(
                 if cost > energy - 1e-9 || best.is_some_and(|(b, ..)| cost >= b - 1e-12) {
                     continue;
                 }
-                let keeps_ez = g.bonds.iter().enumerate().all(|(bi, b)| {
-                    b.stereo.is_none()
-                        || derive_ez(g, &scratch, hidden, &ranks, bi)
-                            .is_none_or(|got| Some(got) == b.stereo)
-                });
-                if keeps_ez {
+                if ez.keeps(&scratch) {
                     best = Some((cost, e, ri, ti));
                 }
             }
         }
         let Some((_, e, ri, ti)) = best else { break };
-        let rot = &rotors[ri];
-        let (p, c) = (pos[rot.pivot], pos[rot.child]);
-        apply_transform(TRANSFORMS[ti], p, c, &rot.subtree, pos);
+        rotors[ri].apply(TRANSFORMS[ti], pos, &mut scratch);
+        pos.copy_from_slice(&scratch);
         energy = e;
     }
 }
