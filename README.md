@@ -77,6 +77,8 @@ echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -
 echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
 # 可変部分を展開して具体的な分子にする
 echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+# 図にする (.svg / .png)
+cargo run --release -p molrs --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
 # 反応クエリを当てはめて生成物を作る
 cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
 ```
@@ -118,6 +120,11 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   使わなかった項目は `Markush::ignored` で分かる。
 - `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、
   その R 基を乱数で埋めた化合物に、RDKit だけで求めた「含まれるか」の答えを付けたもの。
+- `depict::depict_svg` / `depict_png` は CXSMILES と反応もそのまま描く (`CxSmiles` からは
+  `depict_cxsmiles_svg` / `depict_cxsmiles_png`)。R 基の番号は上付き、`CO2Me` などの個数は下付きにし、
+  `_AP1` は波線、`Sg:` / `LN:` は括弧、`RG:` は構造の下の「R¹ = …」になる。`m:` は環の辺を横切る結合で
+  描き、候補が 1 つの環全体でないときは候補の原子に丸を付ける。座標が書かれていても図は引き直す。
+  孤立電子対 (`lp:`) と原子の値 (`$_AV:$`, `atomProp:`) は描かない。
 - 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
