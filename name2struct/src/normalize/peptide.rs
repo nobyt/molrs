@@ -1108,3 +1108,44 @@ pub(super) fn aryl_glycine(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// `Nalpha-acetyl-N-benzyltryptophanamide`, `Nalpha-(L-alpha-glutamyl)-L-beta-asparagine`: α アミノ基の N。
+/// アミノ酸のアミド (`...inamide`, `tryptophanamide`) では N2 (N はアミドの N)、それ以外は N
+pub(super) fn n_alpha_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    // アミノ酸の名前があるときだけ (`N-alpha-methylphenethyl` の alpha は置換基の中のロカント)
+    const AA: &[&str] = &["alan", "valin", "valyl", "leuc", "lysin", "lysyl", "ornith", "argin", "cystein", "seryl", "serin", "threon", "glutam", "aspar", "tyros", "trypto", "histid", "prolin", "prolyl", "glycin", "glycyl", "methion"];
+    if !AA.iter().any(|a| lo.contains(a)) {
+        return n;
+    }
+    for k in 0..b.len() {
+        if b[k] != b'N' || !(k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ' | b',')) {
+            continue;
+        }
+        // `Nalpha`, `N-alpha`, `N(alpha)` / `Nepsilon` (リシンの N6), `Ndelta` (オルニチン・アルギニンの N5)
+        let Some((g, w)) = [("alpha", "alpha"), ("-alpha", "alpha"), ("(alpha)", "alpha"), ("epsilon", "epsilon"), ("-epsilon", "epsilon"), ("(epsilon)", "epsilon"), ("delta", "delta"), ("(delta)", "delta")]
+            .iter()
+            .find(|(g, _)| t[k + 1..].starts_with(g))
+            .map(|&(g, w)| (g.len(), w))
+        else {
+            continue;
+        };
+        let end = k + 1 + g;
+        if !matches!(b.get(end), Some(b'-' | b',')) {
+            continue;
+        }
+        if w != "alpha" {
+            hits.push((k, end, if w == "epsilon" { "N6" } else { "N5" }.to_string()));
+            continue;
+        }
+        // 後ろの語のうち最初の空白まで (CAS の `L-Phenylalaninamide, ...-Nalpha-methyl-` では母体が前)
+        let e = lo[k..].find(' ').map_or(lo.len(), |p| k + p);
+        let head = lo.split(',').next().unwrap_or("");
+        let amide = ["inamide", "phanamide"].iter().any(|w| lo[k..e].contains(w) || lo.contains(", ") && head.ends_with(w));
+        hits.push((k, end, if amide { "N2" } else { "N" }.to_string()));
+    }
+    replace_hits(n, &t, hits)
+}
