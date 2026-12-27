@@ -2906,3 +2906,8 @@ fn acrylamido_and_cinnamamido_prefixes() {
     same("2-methacrylamidobenzoic acid", "C=C(C)C(=O)Nc1ccccc1C(=O)O");
     same("4-(p-Methoxycinnamamido)benzoic acid", "COc1ccc(C=CC(=O)Nc2ccc(C(=O)O)cc2)cc1");
 }
+
+#[test]
+fn trailing_salt_note() {
+    same("2-aminoethanol ethanedioate (salt)", "NCCO.O=C(O)C(=O)O");
+}
