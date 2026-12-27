@@ -212,6 +212,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = alkylenebis_amide_n(n);
+    n = ugi_formamido_ring(n);
+    n = chemdiv_lone_hydro_in_compound_yl(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
     n = bracket_bis_parent(n);
