@@ -507,6 +507,17 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
     if words.len() < 2 || p >= lo.len() || nested && lo[p..].contains(' ') {
         return vec![];
     }
+    // 酸の位置は重ならず、`…-1,3-dicarboxylate` の並びの中にある (`4-chlorophenyl 4-methylpentyl benzene-1,3-dicarboxylate`)
+    let nums: Vec<&str> = words.iter().map(|&w| lo[..w].rfind(' ').map_or(&lo[..w], |k| &lo[k + 1..w])).collect();
+    if nums.iter().enumerate().any(|(i, x)| nums[..i].contains(x)) {
+        return vec![];
+    }
+    if let Some((_, l)) = last.strip_suffix("-dicarboxylate").and_then(|h| h.rsplit_once('-')) {
+        let own: Vec<&str> = l.split(',').collect();
+        if own.len() == 2 && own.iter().all(|x| x.bytes().all(|c| c.is_ascii_digit())) && nums.iter().any(|x| !own.contains(x)) {
+            return vec![];
+        }
+    }
     // 位置のない鎖の二酸 (`2-butoxyethyl 2-ethylhexyl hexanedioate`): 酸の位置は 1 と末端だけ。ほかの数は基のロカント
     if !last.bytes().any(|c| c.is_ascii_digit()) {
         const STEMS: &[&str] = &["meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec"];

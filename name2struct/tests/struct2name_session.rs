@@ -281,3 +281,19 @@ fn links_with_indicated_hydrogen() {
         same(n, s);
     }
 }
+
+/// 環集合の単位、`…dioyldi(…)`、エステルの語の頭の数字が基のロカントの形、`N-cyclopentyl…amido`。
+#[test]
+fn assembly_units_and_numbered_ester_words() {
+    for (n, s) in [
+        ("5,5''-(1,4-phenylene)di(2,2'-bithiophene)", "c1csc(c1)-c1ccc(s1)-c1ccc(cc1)-c1ccc(s1)-c1cccs1"),
+        ("3,3'-[ethanedioyldi(1H-imidazole-2,5-diyl)]dipropanoic acid", "OC(=O)CCc1cnc([nH]1)C(=O)C(=O)c1ncc([nH]1)CCC(O)=O"),
+        ("4-methylpentyl 4-propylphenyl butanedioate", "CC(C)CCCOC(=O)CCC(=O)Oc1ccc(CCC)cc1"),
+        ("4-chlorophenyl 4-methylpentyl benzene-1,3-dicarboxylate", "CC(C)CCCOC(=O)c1cccc(c1)C(=O)Oc1ccc(Cl)cc1"),
+        ("1-ethyl 4-methyl butanedioate", "CCOC(=O)CCC(=O)OC"),
+        ("(N-cyclopentyl-1,3-thiazole-5-carboxamido)acetic acid", "OC(=O)CN(C1CCCC1)C(=O)c1cncs1"),
+        ("2-(N-cyclopentylbenzenesulfonamido)acetic acid", "OC(=O)CN(C1CCCC1)S(=O)(=O)c1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}

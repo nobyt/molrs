@@ -2802,7 +2802,7 @@ fn prefixed_n_sulfonamido(n: Normalized) -> Normalized {
 /// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
 /// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
 fn n_alkyl_acylamino(n: Normalized) -> Normalized {
-    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "cyclopropyl", "cyclohexyl", "phenyl", "benzyl", "allyl", "hexyl", "octyl"];
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "sec-butyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "allyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl"];
     const ACYL_END: &[&str] = &["oyl", "acetyl", "formyl", "sulfonyl", "carbonyl"];
     const BARE: &[&str] = &["sulfonyl", "carbonyl", "sulfinyl", "thiocarbonyl"];
     let t = n.text.clone();
@@ -3306,7 +3306,7 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
 fn mult_di_paren(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "sulfinyl", "azo", "sulfanyl", "peroxy", "pentayl", "hexayl"];
+    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "sulfinyl", "azo", "sulfanyl", "peroxy", "pentayl", "hexayl", "anedioyl", "enedioyl"];
     let mut pieces = Vec::new();
     for (m, rep) in [("hexa(", "hexakis("), ("hexa[", "hexakis["), ("penta(", "pentakis("), ("penta[", "pentakis["), ("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis("), ("tetra[", "tetrakis["), ("tri[", "tris["), ("di[", "bis[")] {
         for (k, _) in lo.match_indices(m) {
