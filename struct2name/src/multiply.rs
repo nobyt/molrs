@@ -658,7 +658,7 @@ impl Namer<'_> {
         let skel = Skel::Chain(p.clone());
         let j = Job { skel: &skel, anchors: vec![x.0, y.0], end: End::Term("oyl".into()), core, from: None, extra: vec![], ez: vec![], iso: String::new() };
         let b = self.build(&j)?;
-        Ok(Some(if b.text == "ethanedioyl" { Linker { text: "oxalyl".into(), sub: false } } else { Linker { text: b.text, sub: !b.bare } }))
+        Ok(Some(if b.text == "ethanedioyl" { Linker { text: "oxalyl".into(), sub: false } } else { Linker { sub: !b.plain(), text: b.text } }))
     }
 
     /// 1 原子の多価の基: `oxy`, `methylazanediyl`, `carbonyl`, `sulfonyl`, `nitrilo`。
@@ -758,6 +758,7 @@ impl Namer<'_> {
         let anchors: Vec<usize> = ends.iter().map(|e| e.0).collect();
         let j = Job { skel: &skel, anchors: anchors.clone(), end: End::On(yl.into()), core: ends.iter().map(|e| e.1).collect(), from: None, extra: vec![], ez: vec![], iso: String::new() };
         let b = self.build(&j)?;
+        let sub = !b.plain();
         let mut t = b.text;
         let tail = mult_suffix(k, yl);
         let mut locs: Vec<Loc> = anchors.iter().map(|a| b.num[a].clone()).collect();
@@ -766,7 +767,7 @@ impl Namer<'_> {
                 if let Some(h) = t.strip_suffix("methanediyl") {
                     t = format!("{h}methylene");
                 }
-                return Ok((t, !b.bare));
+                return Ok((t, sub));
             }
         }
         locs.sort();
@@ -777,7 +778,7 @@ impl Namer<'_> {
         let end = format!("-{sorted}-{tail}");
         let Some(head) = t.strip_suffix(&end) else {
             // `methylene` 以外でロカントのないもの
-            return if dir { no() } else { Ok((t, !b.bare)) };
+            return if dir { no() } else { Ok((t, sub)) };
         };
         let shown = join(&locs);
         let six = matches!(skel, Skel::Ring(s) if m.systems[s].len() == 6);
@@ -785,10 +786,10 @@ impl Namer<'_> {
             Some(h) => {
                 let mut x = h.to_string();
                 glue(&mut x, &format!("{shown}-phenylene"));
-                (x, !b.bare)
+                (x, sub)
             }
             None if order == 2 && head == "ethane" => ("ethanediylidene".into(), false),
-            None => (format!("{head}-{shown}-{tail}"), !b.bare),
+            None => (format!("{head}-{shown}-{tail}"), sub),
         })
     }
 }

@@ -92,6 +92,13 @@ struct Built {
     num: HashMap<usize, Loc>,
 }
 
+impl Built {
+    /// 置換基も立体記述子もない名前か (連結基を括弧で囲むかどうか)。
+    pub(crate) fn plain(&self) -> bool {
+        self.bare && !self.text.starts_with('(')
+    }
+}
+
 /// 母体の候補。
 enum Cand {
     Suffix(usize),
@@ -869,6 +876,7 @@ impl<'a> Namer<'a> {
         let iso = suf.map_or(String::new(), |s| nuclides(&s.iso[usize::from(!matches!(end, End::Term(_)))], n));
         let job = Job { skel, anchors: anchors.clone(), end, core, from: None, extra, ez, iso };
         let b = self.build(&job)?;
+        let plain = b.plain();
         let mut text = b.text;
         let Some(suf) = suf else { return Ok((b.score, text)) };
         if !suf.tail.is_empty() {
@@ -887,7 +895,7 @@ impl<'a> Namer<'a> {
                 }
             }
             // 対称な二酸では番号が要らない: `ethyl methyl butanedioate` (P-65.6.3.3.2.1)
-            let even = !self.opt.full && n == 2 && b.bare && match skel {
+            let even = !self.opt.full && n == 2 && plain && match skel {
                 Skel::Chain(p) => !suf.term.is_empty() && p.windows(2).all(|w| self.m.order(w[0], w[1]) == 1) && p.iter().all(|&a| self.m.is_c(a)),
                 Skel::Ring(s) => text.starts_with("benzene-") && self.m.systems[*s].len() == 6,
             };

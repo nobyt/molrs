@@ -1500,6 +1500,7 @@ fn multiplied_polyesters_and_needed_locants() {
         ("NC(=O)c1cnccn1", "pyrazinecarboxamide"),
         ("CC[B+]CC", "diethylboranylium"),
         ("C/C=C/COC(=O)CCC(=O)OC/C=C/C", "di[(2E)-but-2-en-1-yl] butanedioate"),
+        ("Clc1ccc2oc(nc2c1)-c1ccc(cc1)/C=C/c1ccc(cc1)-c1nc2cc(Cl)ccc2o1", "2,2'-{[(1E)-ethene-1,2-diyl]di(4,1-phenylene)}bis(5-chloro-1,3-benzoxazole)"),
         ("C/C=C/C(=O)OCCOC(=O)/C=C/C", "ethane-1,2-diyl di[(2E)-but-2-enoate]"),
         ("C[C@@H](CC)C(=O)OCCOC(=O)[C@@H](C)CC", "ethane-1,2-diyl bis[(2S)-2-methylbutanoate]"),
         ("CC[N@+](C)(CCC)N", "(1R)-1-ethyl-1-methyl-1-propylhydrazin-1-ium"),
