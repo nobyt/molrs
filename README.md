@@ -201,5 +201,7 @@ cargo clippy --all-targets -- -D warnings
 
 ## License
 
-MIT
+Original code in `molrs` is licensed under the [MIT License](LICENSE).
+
+Portions of the codebase and test fixtures are ported or derived from third-party open-source projects (including RDKit, IUPAC InChI v1.07, mordred, OPSIN, SmartReact, AiZynthFinder) and public datasets (MarkushGrapher-2-Datasets) and remain subject to their respective licenses. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for full copyright notices and license texts.
 

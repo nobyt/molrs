@@ -1,3 +1,7 @@
+// Portions ported from IUPAC-InChI v1.07 (ichi_bns.c, ichitaut.c, ichiqueu.c, ichinorm.c).
+// Copyright (c) 2024 InChI Project.
+// Licensed under the MIT License; see THIRD_PARTY_LICENSES.md.
+
 //! 可動 H・可動電荷の正規化 (公式 InChI `ichi_bns.c`・`ichitaut.c`・
 //! `ichiqueu.c` の移植、I136)。
 //!

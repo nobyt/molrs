@@ -1,3 +1,7 @@
+// Derived from IUPAC-InChI v1.07 (eldata.c).
+// Copyright (c) 2024 InChI Project.
+// Licensed under the MIT License; see THIRD_PARTY_LICENSES.md.
+
 //! 元素ごとの標準原子価 (公式 InChI `eldata.c` の表から生成)。
 
 /// `[原子番号][電荷 + 2]` → 許される原子価を小さい順に並べた数字列。

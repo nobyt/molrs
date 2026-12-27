@@ -1,3 +1,7 @@
+// Portions ported from RDKit (FindRings.cpp).
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! 環認識 (S1.4): RDKit の findSSSR + symmetrizeSSSR の忠実な移植。
 //!
 //! RDKit の `MolFromSmiles` はサニタイズで `symmetrizeSSSR` を実行するため、
