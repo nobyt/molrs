@@ -1383,7 +1383,9 @@ fn lipid_maps_shorthand() {
         "CCCCCCCC/C=C\\CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCC/C=C\\CCCCCC",
     );
     same("PS(17:0/17:0)", "CCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCCCCCCCCCCCCC");
-    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
+    // (PubChem の TG はこの向きのものと逆の向きのものがある。タグのない TG は逆の向き (sn-1 から H, sn-3, O2 が時計回り)
+    // が 9 割以上なのでそちらに合わせる。`[isoN]` は PC と同じ向き)
+    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
     same(
         "DG(22:4(7Z,10Z,13Z,16Z)/20:1(11Z)/0:0)",
         "CCCCCCCC/C=C\\CCCCCCCCCC(=O)O[C@@H](CO)COC(=O)CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC",
@@ -3171,4 +3173,19 @@ fn uppercase_ortho_meta_para_and_piperonylidene() {
     // (O- は元素のロカントのまま、P- は P を含む名前では元素のロカント)
     same("O-methylhydroxylamine", "CON");
     same("N-Piperonylidene-M-toluidine", "Cc1cccc(c1)N=Cc1ccc2OCOc2c1");
+}
+
+#[test]
+fn lipid_maps_shorthand_cl_and_spatial_sn() {
+    // (PubChem の LIPID MAPS の構造: sn-2 は `sn1-C[C@H](C-sn3)O-sn2`、TG は逆の向き)
+    same("PC(18:0/18:2(9Z,12Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCC/C=C\\C/C=C\\CCCCC");
+    same("PE(22:0/16:1(9Z))", "CCCCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCCCCCC/C=C\\CCCCCC");
+    same("PA(22:0/15:0)", "CCCCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)O)OC(=O)CCCCCCCCCCCCCC");
+    same("PS(6:0/6:0)", "CCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCC");
+    same("PG(16:0/16:0)", "CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](CO)O)OC(=O)CCCCCCCCCCCCCCC");
+    same("MG(15:0/0:0/0:0)", "CCCCCCCCCCCCCCC(=O)OC[C@H](CO)O");
+    same("DG(20:3(5Z,8Z,11Z)/18:2(9Z,12Z)/0:0)", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)OC[C@H](CO)OC(=O)CCCCCCC/C=C\\C/C=C\\CCCCC");
+    same("TG(14:0/18:1(9Z)/18:4(6Z,9Z,12Z,15Z))", "CCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC)OC(=O)CCCCCCC/C=C\\CCCCCCCC");
+    same("PE(18:3(9Z,12Z,15Z)/P-18:1(11Z))", "CCCCCC/C=C\\CCCCCCCC/C=C\\O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN");
+    same("CL(18:0/20:4(5Z,8Z,11Z,14Z)/20:4(5Z,8Z,11Z,14Z)/16:1(9Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC)OC(=O)CCCCCCC/C=C\\CCCCCC)O)OC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC");
 }
