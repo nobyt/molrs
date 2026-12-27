@@ -1536,6 +1536,40 @@ fn markush_words_with_positions() {
 }
 
 #[test]
+fn markush_linker_words() {
+    let chain = "c1ccccc1*c1ccccc1 |$;;;;;;X;;;;;;$|";
+    let five = "*1C=CC=C1 |$X;;;;$|";
+    let six = "C1=CC=*C=C1 |$;;;X;;$|";
+    let x = |figure: &str, words: &str, compound: &str| {
+        !assigned(figure, &described("X", words), compound).is_empty()
+    };
+    for (figure, words, yes, no) in [
+        (chain, "O, S or NH", "c1ccccc1Oc1ccccc1", "c1ccccc1Cc1ccccc1"),
+        (chain, "O, S or NH", "c1ccccc1Nc1ccccc1", "c1ccccc1N(C)c1ccccc1"),
+        (chain, "-CH2- or -SO2-", "c1ccccc1S(=O)(=O)c1ccccc1", "c1ccccc1S(=O)c1ccccc1"),
+        (chain, "C=O", "c1ccccc1C(=O)c1ccccc1", "c1ccccc1C(O)c1ccccc1"),
+        (chain, "a single bond or O", "c1ccccc1-c1ccccc1", "c1ccccc1Sc1ccccc1"),
+        (chain, "O or C1-3 alkylene", "c1ccccc1CCc1ccccc1", "c1ccccc1OCc1ccccc1"),
+        (chain, "N-C1-4 alkyl", "c1ccccc1N(CC)c1ccccc1", "c1ccccc1Nc1ccccc1"),
+        (chain, "N-C1-4 alkyl", "c1ccccc1N(C)c1ccccc1", "c1ccccc1N(c1ccccc1)c1ccccc1"),
+        (five, "oxygen, sulfur", "c1ccoc1", "c1cc[nH]c1"),
+        (five, "NH or N-methyl", "Cn1cccc1", "CCn1cccc1"),
+        (five, "酸素原子又は硫黄原子", "c1ccsc1", "c1cc[nH]c1"),
+        (six, "N or CH", "c1ccncc1", "Cc1ccccc1"),
+        (six, "N or CH", "c1ccccc1", "c1cc[nH+]cc1"),
+        (six, "CF", "Fc1ccccc1", "Clc1ccccc1"),
+        (six, "N", "c1ccncc1", "c1ccccc1"),
+    ] {
+        assert_eq!((x(figure, words, yes), x(figure, words, no)), (true, false), "{words} {yes}");
+    }
+    // 1 か所でつながる位置では使われず、向きの決まらない基は読まない
+    assert!(assigned("*c1ccccc1 |$X;;;;;;$|", &described("X", "O"), "Oc1ccccc1").is_empty());
+    for words in ["-O-CO-", "-CH2-O-", "NH optionally substituted with alkyl"] {
+        assert!(MarkushOptions::default().describe("X", words).is_err(), "{words}");
+    }
+}
+
+#[test]
 fn markush_bond_linkers() {
     let linker = "OC(=O)*c1ccccc1 |$;;;L;;;;;;$|";
     let (none, one) = ("OC(=O)c1ccccc1", "OC(=O)Cc1ccccc1");
