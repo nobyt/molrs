@@ -365,6 +365,11 @@ fn bridged_carboxamido_and_linkers() {
         ("2,2'-[1,4-dioxane-2,5-diylbis(methyleneoxy)]di(ethane-1-sulfonic acid)", "C1C(OCC(O1)COCCS(=O)(=O)O)COCCS(=O)(=O)O"),
         ("2,2',2'',2'''-[(5-methyl-1,3-phenylene)dinitrilo]tetraacetic acid", "Cc1cc(cc(c1)N(CC(O)=O)CC(O)=O)N(CC(O)=O)CC(O)=O"),
         ("8-phenyl-3,4-dihydro-2H-1,4-ethano[1,5]naphthyridin-6-amine", "Nc1cc(c2ccccc2)c2N3CCC(CC3)c2n1"),
+        ("hexahydro-1H-4,7-methanoindene-3a,4-dicarboxylic acid", "OC(=O)C12CCC(C1)C1C2(CCC1)C(O)=O"),
+        ("butyl(tridecyl)silane", "CCCC[SiH2]CCCCCCCCCCCCC"),
+        ("bis[2-(2-methoxyethoxy)ethyl] dicarbonate", "COCCOCCOC(=O)OC(=O)OCCOCCOC"),
+        ("propane-1,3-diyl bis(hydrogen methylphosphonate)", "CP(O)(=O)OCCCOP(C)(O)=O"),
+        ("phenyl hydrogen phosphorobromidate", "OP(Br)(=O)Oc1ccccc1"),
         ("6,6'-dimethyl-3H,3'H-[2,2'-bi-1-benzofuranylidene]-3,3'-dione", "Cc1ccc2C(=O)C(Oc2c1)=C1Oc2cc(C)ccc2C1=O"),
     ] {
         same(n, s);

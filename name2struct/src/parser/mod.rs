@@ -475,6 +475,17 @@ impl<'a> Parser<'a> {
                         subs.push(s);
                     }
                 }
+                // `propane-1,3-diyl bis(hydrogen methylphosphonate)`
+                if self.lx.lo(p + 1, en - 1).starts_with("hydrogen ") {
+                    for mut s in self.subst(p + 1 + "hydrogen ".len(), en - 1) {
+                        if !s.is_substituent() {
+                            s.acid_h = 1;
+                            s.word_mult = m;
+                            s.span = st..en;
+                            subs.push(s);
+                        }
+                    }
+                }
             }
         }
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
@@ -1065,7 +1076,9 @@ impl<'a> Parser<'a> {
                                 let bare = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.is_empty()
                                     || x.prefixes.iter().all(|y| y.mult == 1 && y.locants.is_empty() && matches!(&y.body, PrefixBody::Subst(z) if z.prefixes.is_empty() && matches!(z.parent.kind, ParentKind::Chain(_))))
                                         && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "oxy" || g.names[0] == "sulfanyl" || g.names[0] == "thio"));
-                                if q != close || pre.mult < 2 || !bare {
+                                // `butyl(tridecyl)silane` は C13 の鎖 (3 つの decyl は `tri(decyl)`)
+                                let long = pre.mult >= 3 && matches!(&pre.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(10)) && x.prefixes.is_empty()) && self.lx.lo(p2 + 1, close).ends_with("decyl");
+                                if q != close || pre.mult < 2 || !bare || long {
                                     continue;
                                 }
                                 if !locs.is_empty() && !pre.locants.is_empty() {

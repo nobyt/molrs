@@ -2605,7 +2605,7 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
     }
     // `(1,4-dihydro-1,4-methanonaphthalene-9-carboxamido)`, `(1,4-methanonaphthalen-9-yloxy)`: 橋の接頭語は環の名前の
     // もので、N や O の側の接頭語ではない
-    const BRIDGE: &[&str] = &["methano", "ethano", "propano", "butano", "etheno", "metheno", "epoxy", "(epoxymethano)", "epidioxy", "epithio", "epimino", "azano", "benzeno"];
+    const BRIDGE: &[&str] = &["methano", "ethano", "propano", "butano", "etheno", "metheno", "epoxy", "sulfano", "epidioxy", "epithio", "epimino", "azano", "benzeno", "propeno", "buta"];
     for (word, inner) in [("-carboxamido", "-carbonyl)amino"), ("-sulfonamido", "-sulfonyl)amino"), ("-carbonylamino", "-carbonyl)amino"), ("-sulfonylamino", "-sulfonyl)amino"), ("-yloxy", "-yl)oxy")] {
         for (k, _) in lo.match_indices(word) {
             let end = k + word.len();
@@ -2626,8 +2626,9 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
             let head = &lo[open + 1..k];
             let bridged = BRIDGE.iter().any(|w| {
                 head.match_indices(w).any(|(i, _)| {
-                    let locs = head[..i].strip_suffix('-').map_or("", |h| &h[h.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',').map_or(0, |x| x + 1)..]);
-                    locs.split(',').count() == 2 && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) && head[..i].matches(['(', '[', '{']).count() == head[..i].matches([')', ']', '}']).count()
+                    let at = head[..i].strip_suffix('(').unwrap_or(&head[..i]);
+                    let locs = at.strip_suffix('-').map_or("", |h| &h[h.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',').map_or(0, |x| x + 1)..]);
+                    locs.split(',').count() == 2 && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) && at.matches(['(', '[', '{']).count() == at.matches([')', ']', '}']).count()
                 })
             });
             // `(10,10-dioxo-9,10-dihydro-10lambda6-thioxanthene-3-carboxamido)` の λ も環のもの

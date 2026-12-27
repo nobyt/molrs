@@ -626,6 +626,29 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
         }
     }
+    // `propane-1,3-diyl bis(hydrogen phosphonate)`: 陰イオンごとに部位の 1 つがエステル、もう 1 つが酸
+    if let [WordAst::Subst(s), WordAst::Subst(acid)] = words[..] {
+        if acid.word_mult > 1 && acid.acid_h == 1 && !acid.is_substituent() && s.is_substituent() && s.word_mult == 1 {
+            let mut f = build_subst(s, ctx)?;
+            let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+            if points.len() != acid.word_mult as usize {
+                return Err(BuildError::Semantic("ester groups do not match the number of anions".into()));
+            }
+            f.attach.clear();
+            let one = build_subst(acid, ctx)?;
+            let sites: Vec<usize> = (0..one.atoms.len()).filter(|&i| one.atoms[i].charge < 0).collect();
+            let &[o, h] = &sites[..] else { return Err(BuildError::Semantic("hydrogen ester needs two anionic sites".into())) };
+            for a in points {
+                let mut x = one.clone();
+                x.atoms[o].charge += 1;
+                x.atoms[h].charge += 1;
+                x.attach = vec![(o, 1)];
+                f.attach_sub(a, &x)?;
+            }
+            out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+            return Ok(out);
+        }
+    }
     // 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide)
     if let Some(r) = covalent_class(&words, ctx) {
         let f = r?;
@@ -2861,16 +2884,21 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         gem.extend(at.iter().copied().filter(|a| f.atoms[*a].elem == "C" && at.iter().filter(|b| *b == a).count() == 2 && cands.contains(a) && !reserved.contains(a)));
                     }
                     // 接尾語の付いた橋頭 (同じ名前の 4) も
-                    if !gem.is_empty() {
-                        for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
-                            let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
-                            gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
-                        }
+                    for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
+                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
+                        gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
+                    }
+                    // 環の結合が 3 本ある縮合炭素の接尾語 (`octahydronaphthalene-4a,8a-diol`) も
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                        gem.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 && cands.contains(&a) && !reserved.contains(&a) && !heads.contains(&a)));
                     }
                     gem.sort();
                     gem.dedup();
                     let open = cands.iter().filter(|a| !heads.contains(a) && !reserved.contains(a)).count();
-                    if !heads.is_empty() && !gem.is_empty() && open == pre.mult as usize + gem.len() {
+                    if !gem.is_empty() && open == pre.mult as usize + gem.len() {
+                        for &a in &gem {
+                            f.atoms[a].sat = true;
+                        }
                         reserved.extend(gem);
                     }
                     let subst_n = prefer.clone();

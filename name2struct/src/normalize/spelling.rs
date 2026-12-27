@@ -419,6 +419,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
         ("diyl)dinitrilo", "diyl)bis(azanetriyl)", false, false, ""),
+        ("diyl]dinitrilo}", "diyl]bis(azanetriyl)}", false, false, ""),
         ("ylene)dinitrilo", "ylene)bis(azanetriyl)", false, false, ""),
         ("(carbonylnitrilo)", "(carbonylazanetriyl)", false, false, ""),
         ("(sulfonylnitrilo)", "(sulfonylazanetriyl)", false, false, ""),

@@ -356,7 +356,7 @@ pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
         "disulfate" => "pyrosulfate",
         _ => return n,
     };
-    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches(')').ends_with("yl")) {
+    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
         return n;
     }
     replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])
