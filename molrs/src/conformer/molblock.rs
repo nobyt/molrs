@@ -25,7 +25,9 @@ pub fn to_mol_block(g: &MoleculeGraph, conf: &Conformer, title: &str) -> String 
     assert_eq!(conf.coords.len(), n_atoms, "coordinate count mismatch");
 
     let mut s = String::new();
-    s.push_str(title);
+    for ch in title.chars() {
+        s.push(if ch == '\r' || ch == '\n' { ' ' } else { ch });
+    }
     s.push('\n');
     s.push_str("  molrs 3D\n");
     s.push('\n');

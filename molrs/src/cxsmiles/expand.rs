@@ -848,7 +848,7 @@ impl Work {
             return self.repeat_unit(i, ctx).map(Some);
         }
         if !self.links.is_empty() {
-            return self.repeat_link().map(Some);
+            return self.repeat_link(ctx).map(Some);
         }
         for (x, label) in self.labels.iter().enumerate() {
             if self.atoms[x].as_ref().is_some_and(|a| a.symbol == "*") {
@@ -1023,7 +1023,14 @@ impl Work {
             None => return Ok(vec![base]), // つなぎ方が決まらない
         };
         let pair = base.units.remove(i).pair;
-        base.repeated_each(&set, counts, ends.as_ref(), &crossing, pair)
+        base.repeated_each(
+            &set,
+            counts,
+            ends.as_ref(),
+            &crossing,
+            pair,
+            ctx.options.max_results,
+        )
     }
 
     /// 繰り返し単位のつなぎ方。決まらなければ None。
@@ -1055,7 +1062,7 @@ impl Work {
         })
     }
 
-    fn repeat_link(&self) -> Res<Vec<Work>> {
+    fn repeat_link(&self, ctx: &Context) -> Res<Vec<Work>> {
         let mut base = self.clone();
         let link = base.links.remove(0);
         let around = self.around(link.atom);
@@ -1099,7 +1106,14 @@ impl Work {
             swap: false,
         };
         let pair = self.link_pairs.get(&link.atom).copied();
-        base.repeated_each(&set, link.min..=link.max, Some(&ends), &crossing, pair)
+        base.repeated_each(
+            &set,
+            link.min..=link.max,
+            Some(&ends),
+            &crossing,
+            pair,
+            ctx.options.max_results,
+        )
     }
 
     /// 回数ごとの [`Work::repeated`]。反応の反対側と合わない回数は除く。
@@ -1110,11 +1124,17 @@ impl Work {
         ends: Option<&Joining>,
         crossing: &[Crossing],
         pair: Option<usize>,
+        max_results: usize,
     ) -> Res<Vec<Work>> {
         let mut out = Vec::new();
         for count in counts {
             let mut base = self.clone();
             if base.decide(pair, vec![count]) {
+                if out.len() >= max_results {
+                    return Err(unsupported(format_args!(
+                        "more than {max_results} structures"
+                    )));
+                }
                 out.push(base.repeated(set, count, ends, crossing)?);
             }
         }

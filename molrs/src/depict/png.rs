@@ -32,14 +32,21 @@ pub(crate) fn encode_png(d: &Drawing, s: &Style, dpi: f64) -> Result<Vec<u8>, De
     if !(dpi.is_finite() && dpi > 0.0) {
         return Err(DepictError::LayoutFailed(format!("invalid dpi: {dpi}")));
     }
+    if !(d.width.is_finite() && d.height.is_finite() && d.width >= 0.0 && d.height >= 0.0) {
+        return Err(DepictError::LayoutFailed(format!(
+            "invalid drawing size: {} x {}",
+            d.width, d.height
+        )));
+    }
     let scale = dpi / PT_PER_INCH;
-    let (w, h) = ((d.width * scale).ceil(), (d.height * scale).ceil());
-    if w * h > MAX_PIXELS {
+    let w = (d.width * scale).ceil().max(1.0);
+    let h = (d.height * scale).ceil().max(1.0);
+    if !(w.is_finite() && h.is_finite()) || w * h > MAX_PIXELS {
         return Err(DepictError::LayoutFailed(format!(
             "image too large: {w} x {h} pixels at {dpi} dpi"
         )));
     }
-    let mut canvas = Canvas::new(w.max(1.0) as usize, h.max(1.0) as usize);
+    let mut canvas = Canvas::new(w as usize, h as usize);
     render(d, s, scale, &mut canvas);
     Ok(canvas.encode(dpi))
 }

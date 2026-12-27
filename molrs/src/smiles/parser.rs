@@ -279,7 +279,12 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             let mut n: Option<u32> = None;
             while let Some(c @ b'0'..=b'9') = self.peek() {
-                n = Some(n.unwrap_or(0) * 10 + (c - b'0') as u32);
+                let next = n
+                    .unwrap_or(0)
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((c - b'0') as u32))
+                    .ok_or_else(|| self.err("H count out of range"))?;
+                n = Some(next);
                 self.pos += 1;
             }
             let n = n.unwrap_or(1);
@@ -295,14 +300,19 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             let mut repeats: i32 = 1;
             while self.peek() == Some(sign) {
-                repeats += 1;
+                repeats = repeats.saturating_add(1);
                 self.pos += 1;
             }
             let mut magnitude = repeats;
             if repeats == 1 {
                 let mut digits: Option<i32> = None;
                 while let Some(c @ b'0'..=b'9') = self.peek() {
-                    digits = Some(digits.unwrap_or(0) * 10 + (c - b'0') as i32);
+                    let next = digits
+                        .unwrap_or(0)
+                        .checked_mul(10)
+                        .and_then(|v| v.checked_add((c - b'0') as i32))
+                        .ok_or_else(|| self.err("charge out of range"))?;
+                    digits = Some(next);
                     self.pos += 1;
                 }
                 if let Some(d) = digits {
@@ -325,7 +335,12 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             let mut n: Option<u32> = None;
             while let Some(c @ b'0'..=b'9') = self.peek() {
-                n = Some(n.unwrap_or(0) * 10 + (c - b'0') as u32);
+                let next = n
+                    .unwrap_or(0)
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((c - b'0') as u32))
+                    .ok_or_else(|| self.err("atom class out of range"))?;
+                n = Some(next);
                 self.pos += 1;
             }
             atom_class = Some(n.ok_or_else(|| self.err("':' in bracket requires digits"))?);
