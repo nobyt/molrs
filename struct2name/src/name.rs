@@ -1403,7 +1403,8 @@ impl<'a> Namer<'a> {
                 }
             }
         };
-        let bare = pre.is_empty() && stereo.is_empty() && hs.is_empty() && iso.is_empty() && j.iso.is_empty();
+        // 立体記述子は置換に数えない: `di[(3E,5E)-hepta-3,5-dienoate]` (P-93.4.2.4 の例)
+        let bare = pre.is_empty() && (stereo.is_empty() || !self.opt.full) && hs.is_empty() && iso.is_empty() && j.iso.is_empty();
         glue(&mut body, &full);
         let mut t = pre;
         if t.is_empty() { t = body } else { glue(&mut t, &body) }
