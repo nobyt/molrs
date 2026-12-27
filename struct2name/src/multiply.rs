@@ -286,7 +286,7 @@ impl Namer<'_> {
         if !one.word.is_empty() {
             // `diethyl …phosphonate` が 2 つ: `tetraethyl`、`tri-tert-butyl …tricarboxylate` が 2 つ: `hexa-tert-butyl`
             // (`diphenylmethyl` は 1 つの基なので、決まった基だけ)
-            const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "phenyl", "benzyl", "tert-butyl"];
+            const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "phenyl", "benzyl", "tert-butyl", "fluoro", "chloro", "bromo", "iodo"];
             // `O-propyl …carbamothioate` が 2 つ: `O,O'-dipropyl`
             let tags = one.word.split_once('-').filter(|(l, _)| l.split(',').all(|x| matches!(x, "O" | "S" | "Se")));
             let plain = tags.map_or(one.word.as_str(), |x| x.1);

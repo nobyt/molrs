@@ -780,6 +780,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphonothioate", "phosphonothioate", "P(=S)([O-])[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonochloridate", "phosphonochloridate", "P(=O)(Cl)[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonofluoridate", "phosphonofluoridate", "P(=O)(F)[O-]", "1 - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonobromidate", "phosphonobromidate", "P(=O)(Br)[O-]", "1 - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonoiodidate", "phosphonoiodidate", "P(=O)(I)[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonochloridothioate", "phosphonochloridothioate", "P(=S)(Cl)[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonodithioate", "phosphonodithioate", "P(=S)([O-])[S-]", "1 - - -", ALL) },
     // P, As, Sb の酸のアミド・ハロゲン化物・チオ酸エステル

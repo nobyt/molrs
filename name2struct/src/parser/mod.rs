@@ -1382,7 +1382,8 @@ impl<'a> Parser<'a> {
                         && suf2.def.attach_order.is_none()
                     {
                         for (suf3, p3) in self.one_suffix(p2, end) {
-                            if suf3.def.charge == 0 && suf3.def.attach_order.is_some() {
+                            // (`1,3-oxazol-3-ium-2-id-4-amine` も)
+                            if suf3.def.charge == 0 {
                                 out.push((vec![suf.clone(), suf2.clone(), suf3], p3));
                             }
                         }
@@ -2048,7 +2049,9 @@ impl<'a> Parser<'a> {
             return out;
         }
         for (mut par, p1, used) in self.parent_core(q, end, lead) {
-            if used != lead.is_some() || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
+            // `3,8,14-triazabicyclo[8.3.1]tetradeca-1(14),10,12-triene-3,8-diyl`
+            let replaced = !par.replacements.is_empty() && matches!(par.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Cycle(_) | ParentKind::Spiro(_));
+            if used != lead.is_some() || !(replaced || matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. })) {
                 continue;
             }
             par.span = p..p1;

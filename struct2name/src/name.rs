@@ -1114,7 +1114,9 @@ impl<'a> Namer<'a> {
             let same = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).all(|s| s.text == *t);
             let ch = j.anchors.iter().all(|&a| !matches!(j.end, End::On(_) | End::Add(_)) || m.adj[a].iter().filter(|x| j.core.contains(&x.0)).all(|x| m.el(x.0) != "N" || m.atoms[x.0].h == 0));
             let term = !matches!(&j.end, End::Term(w) if !bare_h(w)) || j.core.iter().all(|&a| m.el(a) != "N" || m.atoms[a].h == 0);
-            same && ch && term && !(matches!(j.end, End::Yl(_)) && ring.is_some() && !plain_carbocycle) && ez.is_empty() && !matches!(t.as_str(), "oxo" | "imino") && !t.ends_with("ylidene") && atoms.iter().all(|&a| m.atoms[a].h == 0 || !m.is_c(a) && ring.is_none())
+            // `N,2,4-trimethyl-1,3-thiazole-5-carboxamide`: N の基があれば環の位置も書く
+            let named = !matches!(j.end, End::Add(_)) || j.extra.is_empty() && j.core.iter().all(|&a| m.el(a) != "N" || m.atoms[a].h == 0);
+            same && ch && term && named && !(matches!(j.end, End::Yl(_)) && ring.is_some() && !plain_carbocycle) && ez.is_empty() && !matches!(t.as_str(), "oxo" | "imino") && !t.ends_with("ylidene") && atoms.iter().all(|&a| m.atoms[a].h == 0 || !m.is_c(a) && ring.is_none())
         } && hy.iter().all(|h| h.hydro.is_empty() && h.ind.is_empty() && h.added.is_empty());
         // 倍数命名の単位: つなぐ位置を必ず書く
         let unit = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).any(|s| s.text == "\u{1}");

@@ -1863,10 +1863,23 @@ fn reduce_linked_attach(lk: &mut Frag, count: u32) {
 
 /// 二価の基を順につないだ連結基 (`oxymethylene` = -O-CH2-)。結合点は最初の基の端と最後の基の端。
 fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
+    let r = linker_chain_from(parts, 1, ctx);
+    if matches!(&r, Err(BuildError::Semantic(m)) if m == DOUBLE_INTO_SINGLE) {
+        // `methanediylidenebis(azanylylidene-4,1-phenylene)`: 中心への端が二重結合
+        if let Ok(f) = linker_chain_from(parts, 2, ctx) {
+            return Ok(f);
+        }
+    }
+    r
+}
+
+const DOUBLE_INTO_SINGLE: &str = "a double bond into a singly bonded piece";
+
+fn linker_chain_from(parts: &[SubstAst], start: u8, ctx: &mut Ctx) -> R<Frag> {
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut ends: Option<(usize, usize)> = None;
     // 前の基から出る結合の次数 (`azanylylidene(phenylmethanylylidene)` の間は二重結合)
-    let mut way = 1u8;
+    let mut way = start;
     // 最後の三価の N (`methyleneazanetriyl`) は外への端が 2 つ
     let mut extra = false;
     for (pi, part) in parts.iter().enumerate() {
@@ -1878,7 +1891,7 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
             way = 3 - enter;
         }
         if enter == 2 && way == 2 {
-            return Err(BuildError::Semantic("a double bond into a singly bonded piece".into()));
+            return Err(BuildError::Semantic(DOUBLE_INTO_SINGLE.into()));
         }
         // oxy, thio: 1 価の単原子の基は空いた原子価も端にする
         if pts.len() == 1 {
@@ -1907,7 +1920,7 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
         });
     }
     let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
-    f.attach = vec![(first, 1), (last, way)];
+    f.attach = vec![(first, start), (last, way)];
     if extra {
         f.attach.push((last, 1));
     }
@@ -1973,7 +1986,11 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     }
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
     let mixed = matches!(u.attach.as_slice(), [(_, 1), (_, 2)]);
-    let first_attach = if mixed && unit_locants.is_empty() {
+    // `methanediylidenebis(azanylylidene-4,1-phenylene)`: 中心には二重結合の端で付く
+    let double_in = orders.first() == Some(&2) && matches!(u.attach.as_slice(), [(_, 2), (_, 1)]) && matches!(unit.parent.kind, ParentKind::LinkerChain(_));
+    let first_attach = if double_in && unit_locants.is_empty() {
+        Some(u.attach.remove(0).0)
+    } else if mixed && unit_locants.is_empty() {
         // `hydrazinediylidenebis(methanylylidene)`: 中心の結合と同じ次数の結合点を中心に使う
         let i = usize::from(orders.first() == Some(&2));
         Some(u.attach.remove(i).0)
