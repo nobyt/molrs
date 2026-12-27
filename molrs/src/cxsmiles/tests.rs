@@ -1472,13 +1472,45 @@ fn markush_words_with_positions() {
         ("p-tolyl", "*c1ccc(C)cc1", "*c1cccc(C)c1"),
         ("-O-phenyl, O-ethyl", "*OCC", "*c1ccccc1CC"),
         ("biphenyl", "*c1ccccc1-c1ccccc1", "*c1ccccc1"),
+        // 左の端に `-` があれば、左でつながる
+        ("-C1-4 alkyl-phenyl", "*CCc1ccccc1", "*c1ccc(CC)cc1"),
+        ("C1-4 alkyl-phenyl", "*c1ccc(CC)cc1", "*CCc1ccccc1"),
+        ("-O-C1-4 alkyl-phenyl", "*OCCc1ccccc1", "*Oc1ccc(CC)cc1"),
+        ("-CH2-C(O)-O-C1-4 alkyl", "*CC(=O)OCC", "*OC(=O)CCC"),
+        ("-C1-4 alkyl-NH-C(O)-phenyl", "*CCNC(=O)c1ccccc1", "*CCC(=O)Nc1ccccc1"),
+        ("phenyl-C(O)-", "*C(=O)c1ccccc1", "*c1ccccc1C=O"),
+        ("phenyl-CH2-", "*Cc1ccccc1", "*c1ccccc1C"),
+        ("C1-4 alkyl-SO2-NH-", "*NS(=O)(=O)C", "*S(=O)(=O)NC"),
+        ("CO2-C1-4 alkyl", "*C(=O)OCC", "*OC(=O)CC"),
+        ("-tert-butyl", "*C(C)(C)C", "*CCCC"),
+        ("-4-fluorophenyl", "*c1ccc(F)cc1", "*c1cccc(F)c1"),
+        ("N-methylcarbamoyl", "*C(=O)NC", "*NC(C)=O"),
+        ("2-, 3- or 4-pyridyl", "*c1cccnc1", "*c1ccccc1"),
+        ("2- or 4-pyridyl", "*c1ccncc1", "*c1cccnc1"),
+        ("2- or 4-pyridyl optionally substituted with halogen", "*c1cccc(F)n1", "*c1cncc(F)c1"),
+        ("2,3- or 3,4-difluorophenyl", "*c1cccc(F)c1F", "*c1cc(F)cc(F)c1"),
+        ("C1-6 alkyl optionally substituted with up to three halogen atoms", "*C(F)C(F)F", "*C(F)(F)C(F)F"),
+        ("each independently hydrogen or C1-4 alkyl", "*CC", "*O"),
+        ("5-10 membered heteroaryl containing 1 to 3 heteroatoms", "*c1cccs1", "*c1nnnn1C"),
+        (
+            "5-membered heteroaryl having 1-2 heteroatoms selected from N, O and S",
+            "*c1cccs1",
+            "*c1ccc[se]1",
+        ),
         ("trifluoroacetamido", "*NC(=O)C(F)(F)F", "*NC(C)=O"),
         ("C1-4 alkylsulfonamido", "*NS(=O)(=O)CC", "*S(=O)(=O)NCC"),
     ] {
         assert_eq!((fits(words, yes), fits(words, no)), (true, false), "{words}");
     }
+    for text in ["O-", "O-CO-", "-alkyl", "(phenyl)", "2-", "di(", "C1-4 alkyl-NH-"] {
+        // 長い並びでも時間が掛かりすぎない
+        let _ = MarkushOptions::default().describe("R1", &text.repeat(60));
+    }
     for words in [
-        "2- or 4-fluorophenyl", // 番号の並びは読まない
+        "2- or phenyl",
+        "heteroaryl containing 1 to 3 heteroatoms selected from N and O",
+        "N-methylpiperazinylamino",
+        "((((((((((((((((((((((((((((((((((((((((phenyl foo))))))))))))))))))))))))))))))))))))))))",
         "7-fluorophenyl",
         "1-fluorophenyl",
         "3,4-fluorophenyl",
