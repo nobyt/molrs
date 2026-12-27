@@ -42,7 +42,13 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                     f.bonds.iter().any(|b| (b.a == i || b.b == i) && b.order == 2 && !b.mancude)
                 }
             };
-            let fit: Vec<usize> = inner.iter().copied().filter(|&i| fits(i)).collect();
+            let mut fit: Vec<usize> = inner.iter().copied().filter(|&i| fits(i)).collect();
+            // 3 配位の N は、ほかに候補があれば立体中心でない
+            // (`[(2S,3S)-3-methyl-2-(4-oxoquinazolin-3(4H)-yl)pentanamido]…` の 3S は quinazoline の N3 でない)
+            let flat = |i: usize| tetra && f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && f.neighbors(i).len() < 4;
+            if fit.iter().any(|&i| !flat(i)) {
+                fit.retain(|&i| !flat(i));
+            }
             match f.find_label(&l.text) {
                 // 母体の原子が芳香環などで立体中心になれず、内側にただ 1 つ当てはまる原子があればそちら
                 // (`(1S,2R)-4'-(2-hydroxy-1-methyl-...butoxy)biphenyl-3-sulfonamide` の 1, 2)
@@ -53,6 +59,8 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         && f.atoms[a].mancude
                         && fit.len() == 1
                         && !f.atoms[a].sat
+                        // 結合が 4 本の橋頭の N+ (`(4S)-4-(4-phenylpiperazin-1-yl)-3H-pyrrolizin-4-ium`) は sp3
+                        && f.neighbors(a).len() < 4
                         // λ4 の環の S (`(3R)-...-1,3λ4-benzoxathiole 3-oxide`) は後で付く oxide で立体中心になる
                         && f.atoms[a].lambda.is_none()
                         && (!f.atoms[a].hcand || f.atoms[a].elem != "C")

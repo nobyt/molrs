@@ -830,6 +830,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         if neg.len() < yls.len() {
             neg = (0..target.atoms.len()).filter(|&i| target.atoms[i].charge < 0).collect();
         }
+        // `methyl …-1,4,2-oxazaborol-4-ium-2-uide-3-carboxylate`: ウイドのホウ素でなくカルボキシラートの O に
+        if neg.iter().filter(|&&i| target.atoms[i].elem != "B").count() >= yls.len() {
+            neg.retain(|&i| target.atoms[i].elem != "B");
+        }
         if neg.len() < yls.len() {
             return Err(BuildError::Semantic("not enough anionic sites for substituents".into()));
         }
@@ -2933,13 +2937,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         let at: Vec<usize> = sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
                         gem.extend(at.iter().copied().filter(|a| f.atoms[*a].elem == "C" && at.iter().filter(|b| *b == a).count() == 2 && cands.contains(a) && !reserved.contains(a)));
                     }
+                    // 1 価の基の接尾語 (`(hexahydro-1H-4,7-methanoindene-3a,4-diyl)dimethanol` の yl, `ol` も)
+                    let single = |sx: &SuffixAst| sx.def.mode == SufMode::AddGroup || sx.def.mode == SufMode::OnAtom && sx.def.charge == 0 && sx.def.attach_order.unwrap_or(1) == 1 && sx.def.groups.iter().all(|g| g.1 < 2);
                     // 接尾語の付いた橋頭 (同じ名前の 4) も
                     for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
-                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
+                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && single(sx) && sx.locants.iter().any(|x| x.text == l.text));
                         gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
                     }
                     // 環の結合が 3 本ある縮合炭素の接尾語 (`octahydronaphthalene-4a,8a-diol`) も
-                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && single(sx)) {
                         gem.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 && cands.contains(&a) && !reserved.contains(&a) && !heads.contains(&a)));
                     }
                     gem.sort();

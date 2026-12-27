@@ -947,7 +947,8 @@ impl<'a> Namer<'a> {
         by.sort();
         let simple = |t: &str| rs.iter().any(|r| r.2.text == t && r.2.simple);
         let tag = rs[0].1;
-        let many = by.len() > 1 && n > 1;
+        // 同じ原子に付いた酸の基は区別できない (`ethyl methyl methanedisulfonate`)
+        let many = by.len() > 1 && n > 1 && rs.iter().any(|r| r.0 != rs[0].0);
         let mut out = Vec::new();
         for (_, k, t) in &by {
             let body = if *k > 1 { times(*k, &rs.iter().find(|r| r.2.text == *t).unwrap().2, false) } else { t.clone() };

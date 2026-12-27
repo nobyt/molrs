@@ -1535,5 +1535,8 @@ fn multiplied_polyesters_and_needed_locants() {
         ("CCS1(=NC(=O)[C@@H](N1)C)=O", "(4S)-1-ethyl-4-methyl-4,5-dihydro-3H-1lambda6,2,5-thiadiazole-1,3-dione"),
         ("O=C(O)CCCCC1C2NC(=O)NC2CS1=O", "5-(2,5-dioxooctahydro-5lambda4-thieno[3,4-d]imidazol-4-yl)pentanoic acid"),
         ("CC[Bi+]CC", "diethylbismuthanylium"),
+        ("CCOS(=O)(=O)CS(=O)(=O)OC", "ethyl methyl methanedisulfonate"),
+        ("CCOC(=O)C1(CCCC1)C(=O)OC", "ethyl methyl cyclopentane-1,1-dicarboxylate"),
+        ("C1CN(CCN1c1ccccc1)[N@+]12CC=CC1=CC=C2", "(4S)-4-(4-phenylpiperazin-1-yl)-3H-pyrrolizin-4-ium"),
     ]);
 }
