@@ -2611,3 +2611,33 @@ pub(super) fn chemdiv_lone_hydro_in_compound_yl(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// `4-nitrophenyl-beta-D-glucopyranoside`, `N-methyl-3-indolyl-b-D-galactopyranoside`: 配糖体の語の前の空白が
+/// ハイフンになっている → `4-nitrophenyl beta-D-glucopyranoside`
+pub(super) fn glycoside_hyphen_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (pat, to) in [("yl-beta-", " "), ("yl-alpha-", " "), ("yl-b-", " beta"), ("yl-a-", " alpha")] {
+        for (i, _) in lo.match_indices(pat) {
+            let k = i + pat.len();
+            let cut = if to == " " { i + 3 } else { i + 4 };
+            let rest = &lo[k..];
+            if !(rest.starts_with("d-") || rest.starts_with("l-")) {
+                continue;
+            }
+            let w = rest.split(' ').next().unwrap_or(rest);
+            // (`2,3,4,6-tetra-O-methyl-alpha-D-glucopyranoside`: O の置換基は糖の接頭語)
+            let ws = t[..i].rfind(' ').map_or(0, |p| p + 1);
+            // (アグリコンは名前の最初の語: `Methyl 6-stearoyl-beta-D-glucopyranoside` の 2 語目は糖の接頭語)
+            if ws > 0 || t[ws..i].contains("O-") || t[ws..i].contains("N-acetyl") {
+                continue;
+            }
+            if w.ends_with("oside") && !w.contains(['(', ')', '[', ']']) {
+                hits.push((i + 2, cut, to.to_string()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
