@@ -524,6 +524,29 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc
             targets.push(a.ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?);
         }
     }
+    // `styrene oxide`, `1-butene oxide`, `cyclohexene oxide` (官能種類のアルケンオキシド): 酸化できる
+    // ヘテロ原子がなく、芳香環でない C=C が 1 つだけならエポキシド (oxirane) にする
+    // (`2-cyanoethylene oxide`, `p-cyanostyrene oxide`: ニトリルの N よりアルケンのエポキシド)
+    let only_nitrile = targets.len() == 1 && f.bonds.iter().any(|b| (b.a == targets[0] || b.b == targets[0]) && b.order == 3);
+    if (targets.is_empty() || only_nitrile) && locants.is_empty() && mult == 1 && chalc == "O" {
+        let cc: Vec<usize> = (0..f.bonds.len())
+            .filter(|&k| {
+                let b = f.bonds[k];
+                b.order == 2 && !b.mancude && f.atoms[b.a].elem == "C" && f.atoms[b.b].elem == "C" && !f.atoms[b.a].mancude && !f.atoms[b.b].mancude
+            })
+            .collect();
+        if let [k] = cc[..] {
+            targets.clear();
+            let (a, b) = (f.bonds[k].a, f.bonds[k].b);
+            f.bonds[k].order = 1;
+            // (C=C が 1 つなので二重結合の記述子 (`trans-stilbene oxide` の trans) はこの結合のもの。環の立体にはしない)
+            f.stereo.retain(|d| !matches!(d, crate::structure::StereoDescriptor::DoubleBond { .. }));
+            let o = f.add_atom(BAtom::new("O"));
+            f.add_bond(a, o, 1);
+            f.add_bond(b, o, 1);
+            return Ok(());
+        }
+    }
     // `diphenylsulfane dioxide`: S が 1 つなら 2 つとも S に (スルホン)
     if locants.is_empty() && mult == 2 && targets.len() == 1 && matches!(f.atoms[targets[0]].elem.as_str(), "S" | "Se") {
         targets.push(targets[0]);

@@ -247,6 +247,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_alpha_locant(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
+    n = alkylene_oxide(n);
     n = alkylenebis_amide_n(n);
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
@@ -2443,6 +2444,48 @@ fn match_close(t: &str, open: usize) -> Option<usize> {
 }
 
 /// `5,6-chrysenequinone`, `9,10-phenanthrenequinone` = chrysene-5,6-dione
+/// 官能種類の `ethylene oxide`, `propylene oxide`, `isobutylene oxide` (アルキレンの語のエポキシド) と、
+/// `4-quinolylethylene oxide`, `styrylethylene oxide` (1 価の基の付いた ethylene oxide) → oxirane
+fn alkylene_oxide(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let Some(body) = lo.strip_suffix(" oxide") else { return n };
+    const WHOLE: &[(&str, &str)] = &[
+        ("ethylene", "oxirane"),
+        ("propylene", "2-methyloxirane"),
+        ("1,2-propylene", "2-methyloxirane"),
+        ("butylene", "2-ethyloxirane"),
+        ("1,2-butylene", "2-ethyloxirane"),
+        ("2,3-butylene", "2,3-dimethyloxirane"),
+        ("2-butylene", "2,3-dimethyloxirane"),
+        ("isobutylene", "2,2-dimethyloxirane"),
+        ("hexafluoropropylene", "2,2,3-trifluoro-3-(trifluoromethyl)oxirane"),
+    ];
+    if let Some(&(_, to)) = WHOLE.iter().find(|w| w.0 == body) {
+        return assemble(&n, &[Piece::Lit(to, 0)]);
+    }
+    // `Xylethylene oxide`: 前が 1 価の基 (…yl) で、括弧の外にロカントのない 1 語
+    let Some(pre) = body.strip_suffix("ethylene") else { return n };
+    if pre.len() < 4 || !pre.ends_with("yl") || pre.contains(' ') || pre.ends_with("methyl") || pre.ends_with("propyl") {
+        return n;
+    }
+    let mut d = 0i32;
+    for c in pre.bytes() {
+        match c {
+            b'(' | b'[' | b'{' => d += 1,
+            b')' | b']' | b'}' => d -= 1,
+            _ => {}
+        }
+        if d < 0 {
+            return n;
+        }
+    }
+    if d != 0 {
+        return n;
+    }
+    let k = pre.len();
+    assemble(&n, &[Piece::Lit("2-[", 0), Piece::Src(0..k), Piece::Lit("]oxirane", k)])
+}
+
 fn ene_quinone(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
