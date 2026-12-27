@@ -3061,3 +3061,16 @@ fn peptoid_n_substituted_residues_and_alkylamide_ends() {
     // 窒素の置換基の環の塩素は 3 位の重原子ではない (D-Ala は R のまま)
     same("Bes-N(Ph(2-OMe))Gly-D-N(Bn(3,4-diCl))Ala-NHiPr", "C[C@H](C(=O)NC(C)C)N(CC1=CC(=C(C=C1)Cl)Cl)C(=O)CN(C2=CC=CC=C2OC)S(=O)(=O)C3=CC=CC=C3");
 }
+
+#[test]
+fn peptoid_phg_ring_substituents_and_deamino_caps() {
+    same("deamino-Phg(3,5-diMe)-N(Bn(2,4-diCl))Phe-NHcHex", "Cc1cc(C)cc(CC(=O)N(Cc2ccc(Cl)cc2Cl)[C@@H](Cc2ccccc2)C(=O)NC2CCCCC2)c1");
+    same("deamino-Phe(4-tBu)-D-N(Mob)Abu-NHiBu", "CC[C@H](C(=O)NCC(C)C)N(CC1=CC=C(C=C1)OC)C(=O)CCC2=CC=C(C=C2)C(C)(C)C");
+    same("Boc-DL-Leu-DL-N(Bu)Phg(2-OH,3-Me)-NHcHex", "CCCCN(C(=O)C(CC(C)C)NC(=O)OC(C)(C)C)C(C(=O)NC1CCCCC1)c1cccc(C)c1O");
+}
+
+#[test]
+fn c_terminal_glu_asp_amide_is_alpha_amide() {
+    same("H-Ala-Asp-NH2", "C[C@H](N)C(=O)N[C@@H](CC(=O)O)C(N)=O");
+    same("Ac-Glu-NH2", "CC(=O)N[C@@H](CCC(=O)O)C(N)=O");
+}
