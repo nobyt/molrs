@@ -2875,6 +2875,20 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         ctx.warnings.push("indicated hydrogen plus hydro prefixes overcount; fully saturated".into());
                         continue;
                     }
+                    // `1,1-dioxooctahydro-1lambda6-cyclopenta[b]thiophene`: λ の S も二重結合を持てる環の原子に数える
+                    let hyper: Vec<usize> = s
+                        .prefixes
+                        .iter()
+                        .filter(|p| matches!(p.body, PrefixBody::Lambda(_)))
+                        .flat_map(|p| p.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
+                        .filter(|&a| f.atoms[a].mancude && !f.atoms[a].sat && !f.wants_double(a))
+                        .collect();
+                    if chosen < pre.mult && chosen as usize + hyper.len() == pre.mult as usize && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
+                        for a in hyper {
+                            f.atoms[a].sat = true;
+                        }
+                        continue;
+                    }
                     if chosen != pre.mult {
                         return Err(BuildError::Semantic("cannot place hydro prefixes".into()));
                     }

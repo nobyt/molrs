@@ -297,3 +297,21 @@ fn assembly_units_and_numbered_ester_words() {
         same(n, s);
     }
 }
+
+/// 環のスルホキシイミドの S=N、H+ の付いた環の S/O、λ の S を数える hydro。
+#[test]
+fn lambda_sulfur_in_rings() {
+    for (n, s) in [
+        ("1-methyl-3H-1lambda6,2-benzothiazol-1-one", "CS1(=O)=NCc2ccccc12"),
+        ("1-ethyl-1-oxo-3,4-dihydro-1lambda6,2,4-benzothiadiazine", "CCS1(=O)=NCNc2ccccc12"),
+        ("1-methyl-1lambda6-thian-1-one", "O=[SH]1(C)CCCCC1"),
+        ("2-methyl-1-benzothiophen-1-ium", "Cc1cc2ccccc2[sH+]1"),
+        ("2,3-dihydro-1,4-benzodioxin-1-ium", "C1COc2ccccc2[OH+]1"),
+        ("2H-thiophen-1-ium", "C1C=CC=[S+]1"),
+        ("1-benzothiopyran-1-ium", "c1ccc2c(c1)ccc[s+]2"),
+        ("1,1-dioxooctahydro-1lambda6-cyclopenta[b]thiophene", "O=S1(=O)CCC2CCCC21"),
+        ("2,5-dioxooctahydro-5lambda4-thieno[3,4-d]imidazole", "O=C1NC2CS(=O)CC2N1"),
+    ] {
+        same(n, s);
+    }
+}

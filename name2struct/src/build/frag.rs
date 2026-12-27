@@ -457,6 +457,25 @@ impl Frag {
     /// 候補原子に水素を補って (指示水素・付加水素の省略) 再試行する。
     pub fn kekulize(&mut self) -> Result<(), BuildError> {
         let want: Vec<usize> = (0..self.atoms.len()).filter(|&a| self.wants_double(a)).collect();
+        // `1-methyl-1-oxo-3H-1lambda6,2-benzothiazole`: =O と置換基の付いた λ6 の S に残る 1 本は環の S=N
+        let sulfur: Vec<usize> = (0..self.atoms.len())
+            .filter(|&a| {
+                let x = &self.atoms[a];
+                x.mancude && x.sat && x.charge == 0 && matches!(x.elem.as_str(), "S" | "Se" | "Te") && x.lambda == Some(self.used_valence(a) + x.radical + 1)
+            })
+            .collect();
+        if !sulfur.is_empty() {
+            let more: Vec<usize> = (0..self.atoms.len()).filter(|a| want.contains(a) || sulfur.contains(a)).collect();
+            if let Some(p) = self.perfect_matching(&more) {
+                self.apply_matching(&p);
+                return Ok(());
+            }
+            let mut cands: Vec<usize> = more.iter().copied().filter(|&a| self.atoms[a].hcand && !sulfur.contains(&a)).collect();
+            cands.sort_by_key(|&a| (self.atoms[a].hpref, super::label_key(&self.atoms[a].label), a));
+            if self.try_drop(&more, &cands) {
+                return Ok(());
+            }
+        }
         if want.is_empty() {
             self.clear_mancude();
             return Ok(());
@@ -467,6 +486,11 @@ impl Frag {
         }
         if super::skeleton_only() {
             self.clear_mancude();
+            return Ok(());
+        }
+        // `thiophen-1-ium` = [SH+]: H+ の付いた O, S (`2H-thiophen-1-ium` は S+=C)
+        let onium: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].charge == 1 && matches!(self.atoms[a].elem.as_str(), "O" | "S" | "Se" | "Te")).collect();
+        if !onium.is_empty() && self.try_drop(&want, &onium) {
             return Ok(());
         }
         let mut cands: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].hcand).collect();
