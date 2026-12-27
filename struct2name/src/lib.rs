@@ -502,6 +502,8 @@ fn substituted_anion(n: &str) -> bool {
         || ["sulfamate", "carbamate"].contains(&n)
         || ["yl", "fluoro", "chloro", "bromo", "iodo", "amino", "anilino", "hydroxy", "oxo", "nitro", "cyano", "phenoxy", "sulfido", "phosphoro", "phosphono"].iter().any(|s| n.contains(s))
         || ["methoxy", "ethoxy", "propoxy", "butoxy"].iter().any(|s| n.contains(s))
+        // `calcium bis(benzamidoacetate)`
+        || n.contains("amidoacet")
 }
 
 fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, NameError> {

@@ -2839,3 +2839,46 @@ fn locant_esters_of_trivial_diacids() {
     // 置換基のロカントは別
     same("2-Hydroxyethyl 4-hydroxybutyl phthalate", "C1=CC=C(C(=C1)C(=O)OCCCCO)C(=O)OCCO");
 }
+
+#[test]
+fn delta2_pyrroline_double_bond_at_c2() {
+    same("Methyl 1-(3,5-dichlorophenyl)-2-methyl-5-oxo-2-pyrroline-3-carboxylate", "CC1=C(CC(=O)N1C2=CC(=CC(=C2)Cl)Cl)C(=O)OC");
+    same("methyl 2-pyrroline-3-carboxylate", "COC(=O)C1=CNCC1");
+}
+
+#[test]
+fn all_caps_names() {
+    same("ETHANE", "CC");
+    same("BENZENE", "c1ccccc1");
+    same("CYCLOHEXENE", "C1=CCCCC1");
+    same("ETHANE, 1,2-DICHLORO-", "ClCCCl");
+    same("NAPHTHO(2,1-b)FURAN, 1-BUTYL-2-NITRO-", "CCCCc1c([N+](=O)[O-])oc2ccc3ccccc3c12");
+    same("INDOLE, 3-METHYL-2-(p-(2-(1-PYRROLIDINYL)ETHOXY)PHENYL)-", "Cc1c(-c2ccc(OCCN3CCCC3)cc2)[nH]c2ccccc12");
+}
+
+#[test]
+fn cas_paren_fusion_prefix_and_hetero_locants() {
+    same("(1)Benzothieno(2,3-d)pyrimidine", "c1ncc2c(n1)sc1ccccc12");
+    same("(1)Benzothiopyrano(3,4-d)imidazol-4(1H)-one, 1-butyl-", "CCCCn1cnc2c1-c1ccccc1SC2=O");
+    same("1H-(1,2,4)-Triazole, 1-methyl-", "Cn1cncn1");
+}
+
+#[test]
+fn naphthamidines_and_primed_dipyridyl() {
+    same("1-Naphthamidine, N-p-tolyl-", "Cc1ccc(NC(=N)c2cccc3ccccc23)cc1");
+    same("4,4'-dipyridyl", "c1cc(-c2ccncc2)ccn1");
+    same("2,2'-Dipyridyl N,N'-dioxide", "[O-][n+]1ccccc1-c1cccc[n+]1[O-]");
+}
+
+#[test]
+fn cas_bis_before_parent_after_bracket() {
+    same("2,2'-(Sulphonylbis(4,1-phenyleneoxy))bisethanol", "OCCOc1ccc(S(=O)(=O)c2ccc(OCCO)cc2)cc1");
+    same("4,4'-(propane-2,2-diyl)bisphenol", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1");
+}
+
+#[test]
+fn linker_di_locant_parents_and_xylenols() {
+    same("4,4'-Methylenedi-o-cresol", "Cc1cc(Cc2ccc(O)c(C)c2)ccc1O");
+    same("2,6-xylenol", "Cc1cccc(C)c1O");
+    same("3,5-Xylenol, 4-chloro-, acetate", "CC1=CC(=CC(=C1Cl)C)OC(=O)C");
+}

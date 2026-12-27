@@ -1098,7 +1098,7 @@ impl<'a> Parser<'a> {
                 if form == MultForm::Complex && !matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{' | b'-')) {
                     let lo = self.lx.text().as_bytes();
                     for e in p2 + 4..end {
-                        let tail_ok = ["yl", "oxy", "amino", "thio"].iter().any(|x| self.lx.text()[..e].ends_with(x));
+                        let tail_ok = ["yl", "oxy", "amino", "thio"].iter().any(|x| self.lx.lo(0, e).ends_with(x));
                         if !tail_ok || lo.get(e).is_some_and(|c| *c == b'(' || *c == b'-' && e + 1 >= end) {
                             continue;
                         }
@@ -1340,7 +1340,7 @@ impl<'a> Parser<'a> {
                         continue;
                     }
                     // `none`, `4-thianone`: 鎖の語幹 + 裸の e は鎖ではない (thian-4-one)
-                    if sufs.is_empty() && p2 == p1 + 1 && matches!(parent.kind, ParentKind::Chain(_)) && parent.unsat.is_empty() && !self.lx.text()[..p1].ends_with("an") {
+                    if sufs.is_empty() && p2 == p1 + 1 && matches!(parent.kind, ParentKind::Chain(_)) && parent.unsat.is_empty() && !self.lx.lo(0, p1).ends_with("an") {
                         continue;
                     }
                     // `1-pyrrolidyl` は pyrrolidin-1-yl (yl_alt)。pyrrol + id + yl (陰イオンの基) ではない
@@ -1362,7 +1362,7 @@ impl<'a> Parser<'a> {
     fn suffixes(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
         let mut out = Vec::new();
         let mut starts = vec![p];
-        if self.lx.byte(p) == Some(b'e') && p < end {
+        if self.lx.lo_byte(p) == Some(b'e') && p < end {
             starts.push(p + 1);
         }
         for s in starts {
@@ -1382,7 +1382,8 @@ impl<'a> Parser<'a> {
                         && suf2.def.attach_order.is_none()
                     {
                         for (suf3, p3) in self.one_suffix(p2, end) {
-                            if suf3.def.charge == 0 && suf3.def.attach_order.is_some() {
+                            // (`1,3-oxazol-3-ium-2-id-4-amine` も)
+                            if suf3.def.charge == 0 {
                                 out.push((vec![suf.clone(), suf2.clone(), suf3], p3));
                             }
                         }
@@ -1504,7 +1505,7 @@ impl<'a> Parser<'a> {
                     if self.lx.byte(q) == Some(b'-') {
                         for (par, pe, used) in self.parent_core(q + 1, close, Some(&locs)) {
                             // `[2,2'-bithiophene]`: 語幹の後の e
-                            let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                            let full = pe == close || (pe + 1 == close && self.lx.lo_byte(pe) == Some(b'e'));
                             if used && full && matches!(par.kind, ParentKind::Assembly { .. }) {
                                 let mut par = par;
                                 par.span = p..close + 1;
@@ -1518,7 +1519,7 @@ impl<'a> Parser<'a> {
         // ---- 乗法命名 `2,2'-oxydiethanol`, `N,N'-(1,3-phenylene)diacetamide`, `ethylenediamine` ----
         let busy = self.mult_busy.borrow().contains(&(p, end));
         let rest = self.lx.lo(p, end);
-        let has_mult = ["di", "tri", "tetra", "bis", "tris", "pentaylpenta", "hexaylhexa", "octaylocta", ")penta", ")hexa", "]penta", "]hexa"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
+        let has_mult = ["di", "tri", "tetra", "bis", "tris", "pentaylpenta", "hexaylhexa", "heptaylhepta", "octaylocta", "nonaylnona", "decayldeca", ")penta", ")hexa", ")hepta", ")octa", ")nona", ")deca", "]penta", "]hexa", "]hepta", "]octa", "]nona", "]deca"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
         // `2-butyne-1,4-diylbis(diphenylphosphine)` (CAS): 前のロカント 1 つは連結基の不飽和のもの
         let diyl_lead = lead.is_some_and(|l| l.len() == 1) && (rest.contains("ne-1,") || rest.contains("ene-") || rest.contains("yne-")) && rest.contains("diyl");
         if !busy && has_mult && (lead.is_none_or(|l| l.len() >= 2) || diyl_lead) {
@@ -1650,7 +1651,8 @@ impl<'a> Parser<'a> {
                 continue;
             }
             // `tetraphenyl`, `hexaphenyl` は phenyl の倍数で、tetraphene などの基 (`tetraphen-1-yl`) ではない
-            let phenyls = matches!(def.name, "tetraphene" | "pentaphene" | "hexaphene" | "heptaphene") && self.lx.at(p + def.stem.len(), "yl");
+            // `(…-tetrayl)tetraphenol`, `hexaphenol` も phenol の倍数
+            let phenyls = matches!(def.name, "tetraphene" | "pentaphene" | "hexaphene" | "heptaphene") && (self.lx.at(p + def.stem.len(), "yl") || self.lx.at(p + def.stem.len(), "ol"));
             if self.lx.at(p, def.stem) && !phenyls {
                 let pe = p + def.stem.len();
                 out.push((mk(ParentKind::Ring(def), vec![], vec![], None, pe), pe, false));
@@ -1876,7 +1878,7 @@ impl<'a> Parser<'a> {
         for (ring, pe, consumed) in rings {
             if matches!(ring.kind, ParentKind::Cycle(_)) {
                 for (unsat, q) in self.chain_tail(pe, end) {
-                    if !unsat.is_empty() && self.lx.byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
+                    if !unsat.is_empty() && self.lx.lo_byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
                         let mut r2 = ring.clone();
                         let mut unsat = unsat;
                         let mut used = consumed;
@@ -1896,7 +1898,7 @@ impl<'a> Parser<'a> {
         }
         for (ring, pe, consumed, unsat_ring) in ring_variants {
             let mut starts: Vec<(Vec<Locant>, usize)> = vec![(vec![], pe)];
-            if self.lx.byte(pe) == Some(b'e') {
+            if self.lx.lo_byte(pe) == Some(b'e') {
                 starts.push((vec![], pe + 1));
             }
             if unsat_ring {
@@ -1973,7 +1975,7 @@ impl<'a> Parser<'a> {
             let q2 = if self.lx.byte(*q) == Some(b'-') { q + 1 } else { *q };
             for (rest, qe) in self.mult_linker(q2, end) {
                 // `methyleneazanetriyl`: 鎖の最後は三価の N でもよい
-                let branch = rest.prefixes.is_empty() && rest.suffixes.len() == 1 && rest.suffixes[0].mult == 3 && self.lx.at(rest.span.start, "azanetriyl");
+                let branch = rest.prefixes.is_empty() && rest.suffixes.len() == 1 && rest.suffixes[0].mult == 3 && (self.lx.at(rest.span.start, "azanetriyl") || self.lx.at(rest.span.start, "phosphanetriyl"));
                 if !branch && !self.is_divalent_piece(&rest) && !matches!(rest.parent.kind, ParentKind::LinkerChain(_)) {
                     continue;
                 }
@@ -2028,7 +2030,15 @@ impl<'a> Parser<'a> {
                         .contains(&g.names[0])
                         || g.attach.len() == 2)
             }
-            _ => s.suffixes.len() == 1 && s.suffixes[0].mult == 2 && s.suffixes[0].def.attach_order.is_some(),
+            _ => {
+                // `pyridin-1-ium-4,1-diyl`: 電荷の接尾語の後
+                let last = match s.suffixes.as_slice() {
+                    [x] => x,
+                    [ch, x] if ch.def.charge != 0 && ch.def.attach_order.is_none() && ring_kind(&s.parent.kind) => x,
+                    _ => return false,
+                };
+                last.mult == 2 && last.def.attach_order.is_some()
+            }
         }
     }
 
@@ -2039,7 +2049,9 @@ impl<'a> Parser<'a> {
             return out;
         }
         for (mut par, p1, used) in self.parent_core(q, end, lead) {
-            if used != lead.is_some() || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
+            // `3,8,14-triazabicyclo[8.3.1]tetradeca-1(14),10,12-triene-3,8-diyl`
+            let replaced = !par.replacements.is_empty() && matches!(par.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Cycle(_) | ParentKind::Spiro(_));
+            if used != lead.is_some() || !(replaced || matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. } | ParentKind::Fused { .. })) {
                 continue;
             }
             par.span = p..p1;
@@ -2208,7 +2220,7 @@ impl<'a> Parser<'a> {
                     cores.extend(self.parent_core(q1 + 1, close, Some(&locs)).into_iter().filter(|c| c.2).map(|c| (c.0, c.1, false)));
                 }
                 for (par, pe, used) in cores {
-                    let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                    let full = pe == close || (pe + 1 == close && self.lx.lo_byte(pe) == Some(b'e'));
                     // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
                     let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");
                     if (full || ylidene) && !used && ring(&par.kind) {
@@ -2443,7 +2455,7 @@ impl<'a> Parser<'a> {
             out.push((vec![], p + 2));
         }
         let mut starts = vec![p];
-        if self.lx.byte(p) == Some(b'a') {
+        if self.lx.lo_byte(p) == Some(b'a') {
             starts.push(p + 1);
         }
         let mut stack: Vec<(Vec<UnsatAst>, usize)> = starts.into_iter().map(|s| (vec![], s)).collect();

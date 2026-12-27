@@ -534,7 +534,10 @@ impl Namer<'_> {
                     return Ok(Some((rank::ACID + 7, match (h, neg) { (2, _) => "carbonic acid".into(), (1, 1) => "hydrogen carbonate".into(), _ => "carbonate".into() })));
                 }
                 let r = if neg > 0 { rank::ANION_ACID + 4 } else if h > 0 { rank::ACID + 7 } else { rank::ESTER + 3 };
-                Some((r, format!("{} {iso}{base}", self.words(&rs, h)?)))
+                // `O-ethyl S-hydrogen carbonothioate`: 書かなければ C=S の O-酸
+                let sh = h == 1 && xe == "O" && [&a, &b].iter().any(|x| matches!(x, Arm::Sh));
+                let words = self.words(&rs, h)?;
+                Some((r, format!("{} {iso}{base}", if sh { words.replace(" hydrogen", " S-hydrogen") } else { words })))
             }
             _ => None,
         })

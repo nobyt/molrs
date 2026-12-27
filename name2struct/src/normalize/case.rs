@@ -438,3 +438,33 @@ pub(super) fn leading_racemic_tag(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(0, len, String::new())])
 }
+
+/// 全部大文字の名前 `ACETOPHENONE, 2-(4-(p-METHOXYPHENYL)PIPERAZINYL)-`, `NAPHTHO(2,1-b)FURAN, 1-BUTYL-`:
+/// 3 文字以上の大文字の並びを小文字に (1・2 文字の `N`, `1H`, `(R)`, `DL` と括弧の中のローマ数字 `(III)` は残す)。長さは変えない
+pub(super) fn shouting_name(mut n: Normalized) -> Normalized {
+    let b = n.text.as_bytes();
+    let upper = b.iter().filter(|c| c.is_ascii_uppercase()).count();
+    let lower = b.iter().filter(|c| c.is_ascii_lowercase()).count();
+    if upper < 8 || lower * 4 > upper {
+        return n;
+    }
+    let mut out = b.to_vec();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_uppercase() {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_uppercase() {
+            j += 1;
+        }
+        let roman = b[i..j].iter().all(|c| matches!(c, b'I' | b'V' | b'X')) && i > 0 && b[i - 1] == b'(';
+        if j - i >= 3 && !roman {
+            out[i..j].make_ascii_lowercase();
+        }
+        i = j;
+    }
+    n.text = String::from_utf8(out).unwrap_or_else(|_| n.text.clone());
+    n
+}

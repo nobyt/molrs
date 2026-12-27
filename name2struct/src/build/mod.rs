@@ -608,6 +608,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
         if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
             let mut f = build_subst(s, ctx)?;
+            // `…diylbis(methylene) bis(phosphate)`
+            reduce_linked_attach(&mut f, *mult);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
             if points.len() == *mult as usize {
                 f.attach.clear();
@@ -1278,7 +1280,10 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let exact = if primed { format!("{el}'") } else { el.to_string() };
     let gem: Vec<usize> = n1.iter().copied().filter(|&b| f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el).collect();
     if gem.len() >= 2 {
-        if let Some(&b) = gem.iter().find(|&&b| f.atoms[b].label == exact) {
+        // `hexane-2,3,3-triamine` の `N3,N'3`: ラベルは N' と N''。3 位の中の順で選ぶ
+        let mut v = gem.clone();
+        v.sort_by_key(|&b| f.atoms[b].label.len());
+        if let Some(&b) = v.get(usize::from(primed)) {
             return Some(b);
         }
     }
@@ -1858,10 +1863,23 @@ fn reduce_linked_attach(lk: &mut Frag, count: u32) {
 
 /// 二価の基を順につないだ連結基 (`oxymethylene` = -O-CH2-)。結合点は最初の基の端と最後の基の端。
 fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
+    let r = linker_chain_from(parts, 1, ctx);
+    if matches!(&r, Err(BuildError::Semantic(m)) if m == DOUBLE_INTO_SINGLE) {
+        // `methanediylidenebis(azanylylidene-4,1-phenylene)`: 中心への端が二重結合
+        if let Ok(f) = linker_chain_from(parts, 2, ctx) {
+            return Ok(f);
+        }
+    }
+    r
+}
+
+const DOUBLE_INTO_SINGLE: &str = "a double bond into a singly bonded piece";
+
+fn linker_chain_from(parts: &[SubstAst], start: u8, ctx: &mut Ctx) -> R<Frag> {
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut ends: Option<(usize, usize)> = None;
     // 前の基から出る結合の次数 (`azanylylidene(phenylmethanylylidene)` の間は二重結合)
-    let mut way = 1u8;
+    let mut way = start;
     // 最後の三価の N (`methyleneazanetriyl`) は外への端が 2 つ
     let mut extra = false;
     for (pi, part) in parts.iter().enumerate() {
@@ -1873,7 +1891,7 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
             way = 3 - enter;
         }
         if enter == 2 && way == 2 {
-            return Err(BuildError::Semantic("a double bond into a singly bonded piece".into()));
+            return Err(BuildError::Semantic(DOUBLE_INTO_SINGLE.into()));
         }
         // oxy, thio: 1 価の単原子の基は空いた原子価も端にする
         if pts.len() == 1 {
@@ -1902,7 +1920,7 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
         });
     }
     let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
-    f.attach = vec![(first, 1), (last, way)];
+    f.attach = vec![(first, start), (last, way)];
     if extra {
         f.attach.push((last, 1));
     }
@@ -1968,7 +1986,11 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     }
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
     let mixed = matches!(u.attach.as_slice(), [(_, 1), (_, 2)]);
-    let first_attach = if mixed && unit_locants.is_empty() {
+    // `methanediylidenebis(azanylylidene-4,1-phenylene)`: 中心には二重結合の端で付く
+    let double_in = orders.first() == Some(&2) && matches!(u.attach.as_slice(), [(_, 2), (_, 1)]) && matches!(unit.parent.kind, ParentKind::LinkerChain(_));
+    let first_attach = if double_in && unit_locants.is_empty() {
+        Some(u.attach.remove(0).0)
+    } else if mixed && unit_locants.is_empty() {
         // `hydrazinediylidenebis(methanylylidene)`: 中心の結合と同じ次数の結合点を中心に使う
         let i = usize::from(orders.first() == Some(&2));
         Some(u.attach.remove(i).0)
@@ -2095,6 +2117,10 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let off = f.absorb(&lk);
     for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
         let o = orders.get(k).copied().unwrap_or(1);
+        // `5,5'-(ethane-1,2-diyl)bis(thianthren-5-ium)`: スルホニウムは環の二重結合を受け持たない
+        if f.free_valence(at) < o && f.atoms[at].mancude && f.atoms[at].charge > 0 && !f.atoms[at].sat && f.atoms[at].elem != "C" {
+            f.atoms[at].sat = true;
+        }
         if f.free_valence(at) < o {
             return Err(BuildError::Valence(format!("no free valence on {} for linker", f.atoms[at].label)));
         }
@@ -3070,6 +3096,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             // CAS `4,4-ethylenedioxy` (ケタールのスピロ環): 同じ原子の 2 つの結合で閉じる
             if a == b && !(subst_bridge && f.free_valence(a) >= 2) {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
+            }
+            // `2H-2lambda5,4-epoxy[1,3,2]benzodioxaphosphol-2-one`
+            for (h, l) in [(a, la), (b, lb)] {
+                // (`5H-5lambda4,11-methanodibenzo[b,f][1,4]thiazepine`: 指示水素の付いた λ4 の S は SH のままで、
+                // 環の二重結合を受け持たない)
+                let thiol = f.atoms[h].sat && l.lambda == Some(4) && matches!(f.atoms[h].elem.as_str(), "S" | "Se" | "Te");
+                if l.lambda.is_some() && f.atoms[h].lambda.is_none() && !thiol {
+                    f.atoms[h].lambda = l.lambda;
+                }
             }
             bridges.push((a, b, atoms));
         }
