@@ -34,14 +34,23 @@ pub fn metal_stem(name: &str) -> &str {
 
 /// 同位体のないときは [`crate::name::Namer`] が付ける、オキソ酸の陰イオンの名前。
 fn oxoanion(m: &Mol) -> Option<String> {
+    let mut all: Vec<(&str, u8)> = m.atoms.iter().map(|a| (a.el.as_str(), a.h)).collect();
+    all.sort();
+    if all == [("C", 0), ("N", 0), ("N", 2)] && m.atoms.iter().all(|a| a.q == 0) {
+        return Some("cyanamide".into());
+    }
     let c = (0..m.atoms.len()).find(|&a| m.el(a) != "O")?;
     let q: i32 = m.atoms.iter().map(|a| i32::from(a.q)).sum();
-    let oxo = m.adj[c].len() + 1 == m.atoms.len() && m.adj[c].iter().all(|x| m.el(x.0) == "O" && m.atoms[x.0].h == 0);
-    Some(match (oxo, m.el(c), m.adj[c].len(), q) {
-        (true, "C", 3, -2) => "carbonate",
-        (true, "S", 4, -2) => "sulfate",
-        (true, "P", 4, -3) => "phosphate",
-        (true, "Se", 3, -2) => "selenite",
+    let oxo = m.adj[c].len() + 1 == m.atoms.len() && m.atoms[c].h == 0 && m.adj[c].iter().all(|x| m.el(x.0) == "O");
+    let h: u8 = m.atoms.iter().map(|a| a.h).sum();
+    Some(match (oxo, m.el(c), m.adj[c].len(), q, h) {
+        (true, "C", 3, -2, 0) => "carbonate",
+        (true, "C", 3, 0, 2) => "carbonic acid",
+        (true, "S", 4, -2, 0) => "sulfate",
+        (true, "S", 4, 0, 2) => "sulfuric acid",
+        (true, "P", 4, -3, 0) => "phosphate",
+        (true, "P", 4, 0, 3) => "phosphoric acid",
+        (true, "Se", 3, -2, 0) => "selenite",
         _ => return None,
     }.into())
 }
@@ -86,7 +95,7 @@ pub fn name(m: &Mol) -> Option<String> {
     if m.atoms.iter().any(|a| a.iso.is_some()) {
         let mut plain = m.clone();
         plain.atoms.iter_mut().for_each(|a| a.iso = None);
-        let base = name(&plain).or_else(|| oxoanion(&plain)).filter(|n| name2struct::lexicon::ISOTOPIC.contains(&n.as_str()))?;
+        let base = name(&plain).or_else(|| oxoanion(&plain)).filter(|n| n == "cyanamide" || n.ends_with(" acid") || name2struct::lexicon::ISOTOPIC.contains(&n.as_str()))?;
         // どの N か決まらない
         if base == "azide" && m.atoms.iter().any(|a| a.iso != m.atoms[0].iso) {
             return None;

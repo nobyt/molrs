@@ -341,9 +341,26 @@ pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
 
 /// 同位体の記述子の後が置換されていない 1 語の基 (`(2H3)methyl`, `(2-14C)ethyl`, `(35Cl)chloro`)。
 pub fn labelled(t: &str) -> bool {
-    t.strip_prefix('(').and_then(|x| x.split_once(')')).is_some_and(|(i, w)| {
-        i.starts_with(|c: char| c.is_ascii_digit()) && i.chars().any(|c| c.is_ascii_uppercase()) && !i.contains(['(', 'R', 'E', 'Z']) && !w.is_empty() && w.bytes().all(|c| c.is_ascii_lowercase())
-    })
+    t.strip_prefix('(').and_then(|x| x.split_once(')')).is_some_and(|(i, w)| is_nuclides(i) && !w.is_empty() && w.bytes().all(|c| c.is_ascii_lowercase()))
+}
+
+/// 記述子の中身 (`2-14C`, `2H3`, `N,1-2H2,15N`) か。`(1H-indol-5-yl)` は違う。
+fn is_nuclides(x: &str) -> bool {
+    let nuclide = |x: &str| {
+        let el = x.trim_start_matches(|c: char| c.is_ascii_digit());
+        let sym = el.trim_end_matches(|c: char| c.is_ascii_digit());
+        el.len() < x.len() && sym.len() <= 2 && sym.starts_with(|c: char| c.is_ascii_uppercase()) && sym[1..].bytes().all(|c| c.is_ascii_lowercase())
+    };
+    let locant = |x: &str| {
+        let x = x.trim_end_matches('\'');
+        x.trim_start_matches(|c: char| c.is_ascii_uppercase()).trim_end_matches(|c: char| c.is_ascii_lowercase()).bytes().all(|c| c.is_ascii_digit()) && x.len() <= 4 && !x.is_empty()
+    };
+    let v: Vec<&str> = x.split(',').collect();
+    v.last().is_some_and(|x| nuclide(x.rsplit('-').next().unwrap_or(x)))
+        && v.iter().all(|x| match x.split_once('-') {
+            Some((l, n)) => locant(l) && nuclide(n),
+            None => locant(x) || nuclide(x),
+        })
 }
 
 /// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。

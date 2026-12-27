@@ -367,6 +367,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = spaced_ane_sulfonate(n);
     n = parenthesized_indicated_h(n);
     n = isotope_before_h(n);
+    n = isotope_before_bracket(n);
     n = numbered_toluenesulfon(n);
     n = bare_phenanthridinone(n);
     n = glued_alkyl_ester(n);
@@ -2970,6 +2971,25 @@ fn in_isotopes(b: &[u8], i: usize) -> bool {
     any
 }
 
+/// 括弧の中身が同位体の記述子 (`2,3-2H2,15N`) か。
+fn is_isotopes(x: &str) -> bool {
+    let last = x.rsplit(['-', ',']).next().unwrap_or_default();
+    let el = last.trim_start_matches(|c: char| c.is_ascii_digit());
+    let mass = &last[..last.len() - el.len()];
+    !x.contains([')', ']', '}']) && !mass.is_empty() && el.starts_with(|c: char| c.is_ascii_uppercase()) && !el.starts_with(['R', 'E', 'Z']) && (el != "S" || mass.starts_with('3'))
+}
+
+/// `(4'-3H)[1,1'-biphenyl]-4-ol`: 環集合の角括弧の前にハイフンを補う。
+fn isotope_before_bracket(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let hits: Vec<(usize, usize, String)> = t
+        .match_indices(")[")
+        .filter(|(i, _)| t[i + 2..].starts_with(|c: char| c.is_ascii_digit()) && t[..*i].rfind('(').is_some_and(|o| is_isotopes(&t[o + 1..*i])))
+        .map(|(i, _)| (i, i + 1, ")-".to_string()))
+        .collect();
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
+}
+
 /// `(15N)-1H-indole`, `2,3-dihydro(2,3-2H2,15N)-1H-indole`: 指示水素の前の同位体 (P-82.2.3) を後ろに。
 fn isotope_before_h(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -2977,13 +2997,7 @@ fn isotope_before_h(n: Normalized) -> Normalized {
     while let Some(i) = t[from..].find(")-").map(|i| i + from) {
         from = i + 2;
         let Some(open) = t[..i].rfind('(') else { continue };
-        // 中が質量数と元素だけの括弧
-        if t[open + 1..i].contains([')', ']', '}']) {
-            continue;
-        }
-        let last = t[open + 1..i].rsplit(['-', ',']).next().unwrap_or_default();
-        let el = last.trim_start_matches(|c: char| c.is_ascii_digit());
-        if el.len() == last.len() || !el.starts_with(|c: char| c.is_ascii_uppercase()) || el.starts_with(['R', 'E', 'Z']) || el == "S" && !last[..last.len() - 1].starts_with('3') {
+        if !is_isotopes(&t[open + 1..i]) {
             continue;
         }
         // `1H-`, `2H,4H-`, `1'H-`

@@ -1751,6 +1751,10 @@ fn locants_before_substituent_counts() {
         ("[35S](=O)(=O)([O-])[O-].[Na+].[Na+]", "disodium (35S)sulfate"),
         ("[15N+](=[18O])([18O-])[18O-].[K+]", "potassium (15N,18O3)nitrate"),
         ("O=[11C]=O", "(11C)carbon dioxide"),
+        ("[3H]c1ccc(cc1)-c1ccc(cc1)C(=O)CC", "1-[(4'-3H)[1,1'-biphenyl]-4-yl]propan-1-one"),
+        ("OS(=O)(=O)[18OH]", "(18O)sulfuric acid"),
+        // 同位体でない指示水素の付いた基は括弧に入れる
+        ("CCC(CC)C(=O)NCc1ccc2OCOc2c1", "N-[(2H-1,3-benzodioxol-5-yl)methyl]-2-ethylbutanamide"),
         // 水素の同位体 (P-82)
         ("[2H]C([2H])([2H])Oc1ccccc1", "(2H3)methoxybenzene"),
         ("[2H]CCO", "(2-2H1)ethan-1-ol"),
