@@ -468,3 +468,20 @@ pub(super) fn shouting_name(mut n: Normalized) -> Normalized {
     n.text = String::from_utf8(out).unwrap_or_else(|_| n.text.clone());
     n
 }
+
+/// 残った `DL-` (ラセミ体): CAS の末尾の `, DL-` から作った `2-hydrazino-3-methyl-DL-butyric acid`,
+/// `1-nitro-DL-2-piperidinecarboxylic acid`。構造には効かないので外す (糖の `DL-erythro-`, `DL-glycero-` は残す)
+pub(super) fn leftover_racemic_dl(n: Normalized) -> Normalized {
+    const SUGAR: &[&str] = &["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"];
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let hits: Vec<(usize, usize, String)> = t
+        .match_indices("DL-")
+        .map(|(k, _)| k)
+        .filter(|&k| k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' '))
+        .filter(|&k| b.get(k + 3).is_some_and(|c| c.is_ascii_alphanumeric()) && !SUGAR.iter().any(|s| lo[k + 3..].starts_with(s)) && !lo[k + 3..].starts_with("phenylglycin"))
+        .map(|k| (k, k + 3, String::new()))
+        .collect();
+    replace_hits(n, &t, hits)
+}

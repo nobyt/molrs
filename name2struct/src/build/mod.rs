@@ -1487,7 +1487,7 @@ fn alpha_amino_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
             && x.label == "N"
             && f.free_valence_strict(a) >= 1
             // (`phenylalanine`, `tyrosine`, `tryptophan`: 環の番号が残っていて α 炭素には番号がない)
-            && f.neighbors(a).iter().any(|&c| f.atoms[c].scope == 0 && (f.atoms[c].label == "2" || acid && f.atoms[c].label.is_empty() && f.atoms[c].elem == "C" && !f.atoms[c].mancude && !is_formyl_carbon(f, c)))
+            && f.neighbors(a).iter().any(|&c| f.atoms[c].scope == 0 && (f.atoms[c].label == "2" || f.atoms[c].label == "alpha" || acid && f.atoms[c].label.is_empty() && f.atoms[c].elem == "C" && !f.atoms[c].mancude && !is_formyl_carbon(f, c)))
     })
 }
 
