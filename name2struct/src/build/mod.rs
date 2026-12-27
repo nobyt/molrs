@@ -585,8 +585,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // `(3S)-oxolan-3-yl acetate`, `(2S)-butan-2-yl acetate`: 置換基の語の中で記述子が
         // 解決できるなら置換基のもの
         let fits_first = || {
-            let mut tmp = Ctx::default();
-            build_subst(first, &mut tmp).is_ok_and(|f| !f.stereo.is_empty() && f.stereo.iter().all(|st| !matches!(st, StereoDescriptor::Unresolved { .. })))
+            let fits = |s: &SubstAst| build_subst(s, &mut Ctx::default()).is_ok_and(|f| !f.stereo.is_empty() && f.stereo.iter().all(|st| !matches!(st, StereoDescriptor::Unresolved { .. })));
+            // `1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate`: 前のロカントは酸の位置
+            let bare = || {
+                let mut s = first.clone();
+                let own = s.front_locants.take().map(|l| l.into_iter().skip(s.word_mult as usize).collect::<Vec<_>>()).filter(|l| !l.is_empty());
+                s.front_locants = own;
+                s
+            };
+            fits(first) || first.front_locants.is_some() && fits(&bare())
         };
         if !first.stereo.is_empty() && first.is_substituent() && first.parent.unsat.is_empty() && first.prefixes.is_empty() && !fits_first() {
             if let Some(ti) = words.iter().rposition(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())) {
@@ -2902,6 +2909,23 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3)
                         .collect();
                     prefer.retain(|a| !heads.contains(a));
+                    // `decahydro-5,7a-methano…-2,2a,6,8,9,9a,11(1aH,3H)-heptol`: 縮合炭素の接尾語 (2a, 9a) と付加水素を
+                    // 足すとちょうど全部になるなら全飽和 (ほかの接尾語の炭素は hydro に数えてある)
+                    let mut fixed: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| !sx.added_h.is_empty() && sx.def.groups.iter().all(|g| g.1 < 2)) {
+                        fixed.extend(sx.added_h.iter().filter_map(|l| atom_at(&f, l).ok()));
+                        fixed.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3));
+                    }
+                    fixed.sort();
+                    fixed.dedup();
+                    fixed.retain(|a| cands.contains(a) && !heads.contains(a));
+                    if !fixed.is_empty() && cands.iter().filter(|a| !heads.contains(a)).count() == pre.mult as usize + fixed.len() {
+                        for &a in cands.iter().filter(|a| !heads.contains(a)) {
+                            f.atoms[a].sat = true;
+                        }
+                        ctx.feature(FeatureKind::LocantOmitted("hydro".into()), pre.span.clone(), DialectSet::ALL, "hydro locants omitted");
+                        continue;
+                    }
                     // 同じ位置に 2 つある接尾語 (`hexahydro…-3,3,4-tricarbonitrile` の 3) の炭素: それを除くと
                     // ちょうど全飽和になるときだけ
                     let mut gem: Vec<usize> = Vec::new();

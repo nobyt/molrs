@@ -393,6 +393,10 @@ fn bridged_carboxamido_and_linkers() {
         ("dimethyl (1,4-phenylenebis{1H-imidazo[4,5-b]pyridine-6,2-diyl[(2S)-pyrrolidine-2,1-diyl]carbonylmethylene})dicarbamate", "COC(=O)NCC(=O)N1CCC[C@H]1c1nc2ncc(cc2[nH]1)-c1ccc(cc1)-c1cnc2nc([nH]c2c1)[C@@H]1CCCN1C(=O)CNC(=O)OC"),
         ("2,2-difluoro-2lambda6,2'-spirobi[[1,3,2]benzodioxathiole]", "FS12(F)(Oc3ccccc3O1)Oc1ccccc1O2"),
         ("2-chloro-8,9,15,16-tetrahydrospiro[[6,17](azeno)benzo[b]pyrido[4,3-g][1,5,9]oxadiazacyclotridecine-7,1'-cyclopropane]", "Clc1cc2c3nc(nc2cn1)C1(CC1)CCOc1ccccc1CN3"),
+        ("decahydro-5,7a-methanocyclohepta[6,7]azuleno[1,2-b]oxirene-2,2a,6,8,9,9a,11(1aH,3H)-heptol", "C1(CC23C(C1CCC2(C(C4C5C(O5)CC4(C(C3O)O)O)O)O)O)O"),
+        // 番号付きのエステルの基の立体は、同じ番号の酸の原子に移さない
+        ("1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@H](Cl)CC(=O)OC"),
+        ("1-[(2S)-butan-2-yl] 4-methyl (2S)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@@H](Cl)CC(=O)OC"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),
