@@ -3127,3 +3127,14 @@ fn star_superscript_locants_and_n_carbamoylmethyl() {
     same("2-Mercapto-N-propylcarbamoylmethyl-benzamide", "CCCNC(=O)CNC(=O)c1ccccc1S");
     same("N-ethylcarbamoylmethylbenzamide", "CCNC(=O)CNC(=O)c1ccccc1");
 }
+
+#[test]
+fn multiplied_prefix_nests_into_n_and_p_carriers() {
+    // (OPSIN と同じ: di の 2 つは amino / phosphoryl の空きに入る)
+    same("dimethylaminomethylbenzene", "CN(C)Cc1ccccc1");
+    same("diethylaminomethylphenol", "CCN(CC)Cc1ccccc1O");
+    same("dimethylaminomethylpyridine", "CN(C)Cc1ccccn1");
+    same("diethoxyphosphorylmethylbenzene", "CCOP(=O)(Cc1ccccc1)OCC");
+    same("diethylphosphinothioylmethyl-diethyl-sulfanylidene-lambda5-phosphane", "CCP(=S)(CC)CP(=S)(CC)CC");
+    same("trimethylpropoxysilane", "CCCO[Si](C)(C)C");
+}
