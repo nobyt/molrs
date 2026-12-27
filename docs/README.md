@@ -46,7 +46,7 @@ Key modules:
 - `molrs::inchi` — Pure-Rust Standard InChI and InChIKey generator.
 - `molrs::xyz` / `molrs::perceive` / `molrs::roundtrip` — XYZ I/O and 3D-coordinate bond/charge/stereo perception.
 - `molrs::topology` — 1,570 topological indices across 11 descriptor families.
-- `molrs::edit` — Opt-in mutable graph editing API behind the `editing` Cargo feature (see [`molrs-api-contract.md`](../molrs-api-contract.md)).
+- `molrs::edit` — Opt-in mutable graph editing API behind the `editing` Cargo feature.
 - `molrs::geometry` — `Vec3`, symmetric Jacobi eigendecomposition, Kabsch alignment/RMSD, and deterministic `SeededRng` (`xorshift64*`).
 
 ## Verification Gates
@@ -65,9 +65,3 @@ cargo test --release --test xyz_roundtrip_gate   # 1,000 PubChem molecules: 100%
 cargo test --release --test topological_gate     # 1,570 topological indices vs mordred/RDKit/reference
 cargo clippy --all-targets -- -D warnings
 ```
-
-## Active Planning Documents
-
-- [`RDKIT_RUST_PLAN.md`](../RDKIT_RUST_PLAN.md) — Remaining general-purpose roadmap items (e.g., canonical stereo SMILES output, MOL/SDF V2000 reader, physicochemical descriptors, Morgan/MACCS fingerprints, MolStandardize, fuzzing).
-- [`RUST_PORT_HANDOFF.md`](../RUST_PORT_HANDOFF.md) — Development conventions and handoff notes for the `smiles2iupac` Python port.
-- [`molrs-api-contract.md`](../molrs-api-contract.md) — Design contract for the `editing` feature (`molrs::edit`).
