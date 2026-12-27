@@ -735,7 +735,13 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzo[3,4-d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
+        // `1,3-dioxobenzo[c]azolin-2-yl` (phthalimido), `benzo[c]azolidine-1,3-dione`, `2-oxobenzo[d]azolidin-3-ylidene`
+        ("1H-benzo[d]azolidin", "indolin", false, false, ""),
+        ("1H-benzo[d]azolin", "indolin", false, false, ""),
+        ("benzo[d]azolidin", "indolin", false, false, ""),
         ("benzo[d]azolin", "indolin", false, false, ""),
+        ("benzo[c]azolidin", "isoindolin", false, false, ""),
+        ("benzo[c]azolin", "isoindolin", false, false, ""),
         // CAS/慣用のピリリウム陽イオン: `1-Benzopyrylium, 2-phenyl-` (= chromenylium, O+ が 1 位)
         // (`flavylium` は B 環の 1'-6' を持つ lexicon の母体),
         // `xanthylium` (9 位の炭素陽イオン = 10 位の oxonium の共鳴形)
@@ -2403,5 +2409,50 @@ pub(super) fn n_oxalyl_monovalent(n: Normalized) -> Normalized {
         .filter(|&k| (k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ')) && !lo[k + 8..].starts_with("bis") && !lo[k + 8..].starts_with("di") && !lo[k + 8..].starts_with(' '))
         .map(|k| (k + 2, k + 8, "oxalo".to_string()))
         .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// ChemBridge の括弧に入れた環の ylidene `2-oxo(1H-benzo[d]azolin-3-ylidene)`, `5-methyl(1,3,4-oxadiazol-2-ylidene)`:
+/// 接頭語の後の括弧を外す → `2-oxo-1H-indolin-3-ylidene` (yl の形は parser が読む)
+pub(super) fn prefixed_paren_ylidene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 1..b.len() {
+        if b[i] != b'(' || !b[i - 1].is_ascii_lowercase() {
+            continue;
+        }
+        // 前は接頭語 (`oxo`, `methyl`) の語尾: 括弧の前の語にロカントがある
+        let ws = t[..i].rfind(['(', '[', ' ', '{']).map_or(0, |p| p + 1);
+        if !t[ws..i].bytes().any(|c| c.is_ascii_digit()) || !["oxo", "thioxo", "imino", "yl", "ylidene", "methyl", "chloro", "bromo", "fluoro", "nitro", "amino"].iter().any(|w| t[..i].ends_with(w)) {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                b' ' => break,
+                _ => {}
+            }
+        }
+        let Some(c) = close else { continue };
+        let inner = &t[i + 1..c];
+        if b[c] != b')' || !inner.ends_with("ylidene") || !inner[..inner.len() - 7].ends_with('-') || inner.contains('(') {
+            continue;
+        }
+        let lead = if inner.as_bytes()[0].is_ascii_digit() { "-" } else { "" };
+        hits.push((i, i + 1, lead.to_string()));
+        hits.push((c, c + 1, String::new()));
+    }
+    hits.sort();
+    hits.dedup_by(|a, b| a.0 < b.1);
     replace_hits(n, &t, hits)
 }

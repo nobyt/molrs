@@ -113,6 +113,7 @@ Unlike `parse_cxsmarts`, Markush matching treats Kekulé rings as matching aroma
   - Supports English and Japanese chemical class phrases (e.g., `C1-6アルコキシ`, `hydrogen, halogen or C1-4 alkyl`, `phenyl optionally substituted with 1-3 halogen`, `ハロゲンで置換されていてもよいフェニル`).
   - Substitution clauses apply only to the immediately adjacent group and run until `;`; unlisted substituents are disallowed.
   - Supports condensed formulas (`CH2CF3`), single-bond linkers (`a single bond`, `単結合`, SMILES `**`), locants (`3,4-difluorophenyl`, `5-chloropyridin-2-yl`, `2-hydroxyethyl`, with NH-azole tautomer equivalence), attachment-side formulas (`N(C1-4 alkyl)2`), and divalent linkers (`O, S or NH`, `N or CH`, `N-C1-4 alkyl`, `SO2`; directional `-O-CO-` is rejected).
+  - `linear C1-4 alkyl` is an unbranched chain attached at its end; `branched` is any other chain. Heteroatom elements can be limited (`heteroaryl containing 1 to 2 heteroatoms selected from N and O`); a bare nitrogen count is read only for 6-membered heteroaryls.
   - Leading-dash convention: `-alkyl-phenyl` attaches on the left; `alkyl-phenyl` attaches on the right.
   - Ambiguous or unsupported terms (e.g., `heteroalkyl`, `3-chloropropylphenyl`) return an error.
   - Diagram atom labels such as `alkyl`, `C1-C6 alkyl`, `Ar`, and `Hal` are interpreted identically (can be disabled via `abbreviations`).
