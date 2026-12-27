@@ -69,6 +69,11 @@ fn render(d: &Drawing, s: &Style, scale: f64, canvas: &mut Canvas) {
                     });
                 }
             }
+            Op::Circle {
+                center,
+                radius,
+                width,
+            } => canvas.circle(*center * scale, radius * scale, width * scale),
             Op::Text { anchor, label } => {
                 let fs = s.font_size_pt;
                 for line in &label.lines {
@@ -149,6 +154,15 @@ impl Canvas {
             };
             s.clip
                 .map_or(d, |(top, bottom)| d.min(p.y - top).min(bottom - p.y))
+        });
+    }
+
+    /// 塗らない円。
+    fn circle(&mut self, center: Point2, radius: f64, width: f64) {
+        let half = (0.5 * width).max(0.5);
+        let m = Point2::new(radius + half, radius + half);
+        self.fill(center - m, center + m, |p| {
+            half - (p.distance(center) - radius).abs()
         });
     }
 

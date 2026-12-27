@@ -142,8 +142,8 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   読める。置換されるのは隣の基だけで、置換基の並びは `;` まで続く。書かれていない置換基は
   認めない。`CH2CF3` のような示性式も、リンカーなら「単結合」(SMILES では `**`) も読める。`3,4-difluorophenyl` や
   `5-chloropyridin-2-yl`、`2-hydroxyethyl` の位置番号も区別し (NH のあるアゾールでは互変異性体も同じとみなす)、
-  `N(C1-4 alkyl)2` のように結合点の側から書いた式も読める。`heteroalkyl` や
-  `2- or 4-fluorophenyl` など、読めない語はエラーになる。
+  `N(C1-4 alkyl)2` のように結合点の側から書いた式も読める。`-alkyl-phenyl` は左端で、`alkyl-phenyl` は右端で
+  つながるものとする。`heteroalkyl` や、番号がどちらの基のものか決まらない `3-chloropropylphenyl` など、読めない語はエラーになる。
   図のラベルに `alkyl` や `C1-C6 alkyl`、`Ar`、`Hal` と書かれていれば、同じように読む
   (`abbreviations` で切れる)。
 - `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、
@@ -153,6 +153,9 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   `_AP1` は波線、`Sg:` / `LN:` は括弧、`RG:` は構造の下の「R¹ = …」になる。`m:` は環の辺を横切る結合で
   描き、候補が 1 つの環全体でないときは候補の原子に丸を付ける。座標が書かれていても図は引き直す。
   孤立電子対 (`lp:`) と原子の値 (`$_AV:$`, `atomProp:`) は描かない。
+  芳香環を交互の二重結合でなく円で描くには `Style::with_aromatic_circles` を使う
+  (`depict` の例では `--circle`)。円にするのは 6π 電子の環で、二重結合が環の外へ出ないものだけ。
+  ピリドンやキノン、アズレン、ポルフィリンの環は二重結合のまま描く。
 - 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)

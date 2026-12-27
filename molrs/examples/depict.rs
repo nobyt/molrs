@@ -3,16 +3,20 @@
 //! ```text
 //! cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
 //! ```
+//!
+//! `--circle` を付けると、芳香環を円で描く。
 
 use molrs::depict::{depict_png, depict_svg, Style};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (flags, args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a == "--circle");
     let (Some(smiles), Some(path)) = (args.first(), args.get(1)) else {
-        eprintln!("usage: depict SMILES OUT.svg|OUT.png [DPI (default 300)]");
+        eprintln!("usage: depict [--circle] SMILES OUT.svg|OUT.png [DPI (default 300)]");
         std::process::exit(2);
     };
-    let style = Style::acs_1996();
+    let mut style = Style::acs_1996();
+    style.aromatic_circles = !flags.is_empty();
     let image = if path.ends_with(".png") {
         let dpi = args.get(2).map_or(Ok(300.0), |d| d.parse());
         match dpi {
