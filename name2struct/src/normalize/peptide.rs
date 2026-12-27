@@ -429,8 +429,56 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         t = format!("~dyn-{rest}");
         break;
     }
-    for base in ["Bes(", "Ph(", "Ph-"] {
-        if dyn_cap.is_some() || !t.starts_with(base) {
+    // ハイフンを含む・略号でない保護基 (`fur-2-oyl-`, `naphth-1-yl-`): (前置, アシル (空なら置換基), 置換基)
+    const WORD_CAPS: &[(&str, &str, &str)] = &[
+        ("1,3-benzodioxol-5-yl-", "", "(2H-1,3-benzodioxol-5-yl)"),
+        ("naphth-1-yl-", "", "(naphthalen-1-yl)"),
+        ("naphth-2-yl-", "", "(naphthalen-2-yl)"),
+        ("Me-", "", "methyl"),
+        ("iPr-", "", "(propan-2-yl)"),
+        ("Bn-", "", "benzyl"),
+        ("Mob-", "", "[(4-methoxyphenyl)methyl]"),
+        ("fur-2-oyl-", "furan-2-carbonyl", ""),
+        ("then-2-oyl-", "thiophene-2-carbonyl", ""),
+        ("naphth-2-ylsulfonyl-", "naphthalene-2-sulfonyl", ""),
+        ("naphth-1-ylsulfonyl-", "naphthalene-1-sulfonyl", ""),
+        ("1,2,3-thiadiazole-4-carbonyl-", "1,2,3-thiadiazole-4-carbonyl", ""),
+        ("For-", "formyl", ""),
+        ("ClAc-", "chloroacetyl", ""),
+        ("BrAc-", "bromoacetyl", ""),
+        ("Tfa-", "trifluoroacetyl", ""),
+        ("H2NCO-", "carbamoyl", ""),
+        ("HOCO-", "carboxy", ""),
+        ("palmitoyl-", "hexadecanoyl", ""),
+        ("myristoyl-", "tetradecanoyl", ""),
+        ("stearoyl-", "octadecanoyl", ""),
+        ("pyrazinoyl-", "pyrazine-2-carbonyl", ""),
+        ("nicotinoyl-", "pyridine-3-carbonyl", ""),
+        ("isobutyryl-", "2-methylpropanoyl", ""),
+        ("propionyl-", "propanoyl", ""),
+        // 前の書き換えの後の形 (`naphth-` → `naphthalen-`, `myristoyl` → `tetradecanoyl`)
+        ("naphthalen-1-yl-", "", "(naphthalen-1-yl)"),
+        ("naphthalen-2-yl-", "", "(naphthalen-2-yl)"),
+        ("naphthalen-2-ylsulfonyl-", "naphthalene-2-sulfonyl", ""),
+        ("naphthalen-1-ylsulfonyl-", "naphthalene-1-sulfonyl", ""),
+        ("hexadecanoyl-", "hexadecanoyl", ""),
+        ("tetradecanoyl-", "tetradecanoyl", ""),
+        ("octadecanoyl-", "octadecanoyl", ""),
+    ];
+    if dyn_cap.is_none() {
+        if let Some(&(pre, acyl, sub)) = WORD_CAPS.iter().find(|c| t.starts_with(c.0)) {
+            let rest = t[pre.len()..].to_string();
+            if acyl.is_empty() {
+                first_sub = Some(sub.to_string());
+                t = rest;
+            } else {
+                dyn_cap = Some((format!("N-({acyl})-"), acyl.to_string()));
+                t = format!("~dyn-{rest}");
+            }
+        }
+    }
+    for base in ["Bes(", "Bz(", "Bn(", "Ph(", "Ph-"] {
+        if dyn_cap.is_some() || first_sub.is_some() || !t.starts_with(base) {
             continue;
         }
         let (tok, rest) = if base == "Ph-" {
@@ -444,10 +492,11 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         } else {
             let spec = &tok[base.len()..tok.len() - 1];
             let Some(r) = ring_spec(spec) else { return n };
-            if base == "Bes(" {
-                dyn_cap = Some((format!("N-({r}benzenesulfonyl)-"), format!("{r}benzenesulfonyl")));
-            } else {
-                first_sub = Some(format!("({r}phenyl)"));
+            match base {
+                "Bes(" => dyn_cap = Some((format!("N-({r}benzenesulfonyl)-"), format!("{r}benzenesulfonyl"))),
+                "Bz(" => dyn_cap = Some((format!("N-({r}benzoyl)-"), format!("{r}benzoyl"))),
+                "Bn(" => first_sub = Some(format!("[({r}phenyl)methyl]")),
+                _ => first_sub = Some(format!("({r}phenyl)")),
             }
         }
         t = format!("{}{rest}", if dyn_cap.is_some() { "~dyn-" } else { "" });
