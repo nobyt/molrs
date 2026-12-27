@@ -199,6 +199,42 @@ pub fn normalize(name: &str) -> Normalized {
         }
         i += 1;
     }
+    // 同位体の上付き・下付き `(~2~H_5_)`, `(~13~C_3_)`, `(~227~Pa)`, `(2,2,3,3-~2~H_4_)` → `(2H5)`, `(13C3)`, `(227Pa)`, `(2,2,3,3-2H4)`
+    let mut i = 0;
+    while i + 3 < text.len() {
+        let b = text.as_bytes();
+        if b[i] == b'~' && (i == 0 || matches!(b[i - 1], b'(' | b',' | b'-')) && b[i + 1].is_ascii_digit() {
+            let mut q = i + 1;
+            while q < b.len() && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            if b.get(q) == Some(&b'~') && b.get(q + 1).is_some_and(|c| c.is_ascii_uppercase()) {
+                let mut e = q + 2;
+                if b.get(e).is_some_and(|c| c.is_ascii_lowercase()) {
+                    e += 1;
+                }
+                let mut del = vec![i, q];
+                if b.get(e) == Some(&b'_') {
+                    let mut f = e + 1;
+                    while f < b.len() && b[f].is_ascii_digit() {
+                        f += 1;
+                    }
+                    if f > e + 1 && b.get(f) == Some(&b'_') {
+                        del.push(e);
+                        del.push(f);
+                    }
+                }
+                if matches!(text.as_bytes().get(e).copied(), Some(b')' | b',' | b'_')) || del.len() == 4 {
+                    for &d in del.iter().rev() {
+                        text.remove(d);
+                        to_orig.remove(d);
+                    }
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
     to_orig.push(n_chars);
     let mut n = Normalized { text, to_orig };
     // 写像で ASCII にならない文字 (`Süchembl...`, `☆`, `™`) が残れば書き換えはしない: 以下の書き換えは

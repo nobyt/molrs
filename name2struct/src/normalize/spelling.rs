@@ -1012,6 +1012,22 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-2-bornyl", "bornan-2-yl", false, false, ""),
         ("isobornyl", "bornan-2-yl", false, false, ""),
         ("bornyl", "bornan-2-yl", false, false, ""),
+        // 香料の酸の慣用名: senecioic = 3-methylbut-2-enoic, isocaproic = 4-methylpentanoic,
+        // enanthic = heptanoic, pelargonic = nonanoic
+        ("senecioic acid", "3-methylbut-2-enoic acid", false, true, ""),
+        ("senecioate", "3-methylbut-2-enoate", false, true, ""),
+        ("senecioyl", "(3-methylbut-2-enoyl)", false, true, ""),
+        // (`isocaproate` は前の行で `isohexanoate` になっている)
+        ("isohexanoic acid", "4-methylpentanoic acid", false, true, ""),
+        ("isohexanoate", "4-methylpentanoate", false, true, ""),
+        ("isohexanoyl", "(4-methylpentanoyl)", false, true, ""),
+        ("enanthic acid", "heptanoic acid", false, true, ""),
+        ("enanthate", "heptanoate", false, true, ""),
+        ("pelargonic acid", "nonanoic acid", false, true, ""),
+        ("pelargonate", "nonanoate", false, true, ""),
+        ("pelargonyl", "nonanoyl", false, true, ""),
+        ("isocrotonic acid", "(2Z)-but-2-enoic acid", false, true, ""),
+        ("isocrotonate", "(2Z)-but-2-enoate", false, true, ""),
         // `l-Menthyl` = (1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl (天然の (-)-メントール), `d-` はその鏡像
         ("l-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
         ("(-)-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),

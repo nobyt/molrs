@@ -3013,3 +3013,26 @@ fn terpenyl_ester_groups() {
     same("l-Menthyl acetate", "CC(=O)O[C@@H]1C[C@H](C)CC[C@H]1C(C)C");
     same("Fenchyl acetate", "CC(=O)OC1C(C)(C)C2CCC1(C)C2");
 }
+
+#[test]
+fn fragrance_acid_trivial_names() {
+    same("ethyl senecioate", "CCOC(=O)C=C(C)C");
+    same("methyl isocaproate", "COC(=O)CCC(C)C");
+    same("ethyl pelargonate", "CCCCCCCCC(=O)OCC");
+    same("ethyl isocrotonate", "CCOC(=O)/C=C\\C");
+}
+
+#[test]
+fn tilde_isotope_superscripts() {
+    same("(~2~H_5_)Acetamide", "[2H]C([2H])([2H])C(=O)N([2H])[2H]");
+    same("Chloro(~2~H_2_)methane", "[2H]C([2H])Cl");
+    same("2,4,6-Trichloro(~13~C_3_)-1,3,5-triazine", "Cl[13C]1=N[13C](Cl)=N[13C](Cl)=N1");
+    same("(1-(~2~H_3_)Methyl-5-nitro-1H-imidazol-2-yl)methanol", "[2H]C([2H])([2H])n1c(CO)ncc1[N+](=O)[O-]");
+}
+
+#[test]
+fn hydrogen_isotope_before_suffix_is_on_the_suffix() {
+    same("butane-1,4-(2H2)diol", "[2H]OCCCCO[2H]");
+    same("butan-1-(2H2)amine", "CCCCN([2H])[2H]");
+    same("[1,1'-Biphenyl]-2,2'-(~2~H_2_)diol", "[2H]Oc1ccccc1-c1ccccc1O[2H]");
+}
