@@ -538,3 +538,11 @@ pub(super) fn grignard(n: Normalized) -> Normalized {
     }
     n
 }
+
+/// 末尾の ` (salt)`: `..., oxalate (1:1) (salt)`, `... monomethanesulfonate (salt)` (CAS)。塩であることの注記だけ
+pub(super) fn trailing_salt_note(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.strip_suffix(" (salt)").map(str::len) else { return n };
+    replace_hits(n, &t, vec![(k, t.len(), String::new())])
+}
