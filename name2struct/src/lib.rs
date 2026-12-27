@@ -209,6 +209,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));
     }
+    // CAS の版の注記 `... ester (9CI)`, `(6CI,7CI,8CI,9CI)` は読み捨てる (後の読み直しも元の名前を見るので先に外す)
+    if let Some(core) = ci_tag_strip(name) {
+        let mut r = parse(core)?;
+        r.name = name.to_string();
+        return Ok(r);
+    }
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
     }
@@ -896,4 +902,11 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
 fn wrapped_at_78(name: &str) -> Option<String> {
     let c: Vec<char> = name.chars().collect();
     (c.len() > 80 && c[78] == ' ' && c[77].is_ascii_alphanumeric() && c[79].is_ascii_alphabetic()).then(|| c[..78].iter().chain(&c[79..]).collect())
+}
+
+/// 末尾の CAS の版の注記 ` (9CI)`, ` (6CI,7CI)` を外した名前
+fn ci_tag_strip(name: &str) -> Option<&str> {
+    let o = name.rfind(" (")?;
+    let inner = name[o + 2..].strip_suffix(')')?;
+    (!inner.is_empty() && inner.split(',').all(|x| x.strip_suffix("CI").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())))).then(|| name[..o].trim_end())
 }
