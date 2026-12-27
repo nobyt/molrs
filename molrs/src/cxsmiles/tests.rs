@@ -1552,6 +1552,14 @@ fn markush_linker_words() {
         (chain, "O or C1-3 alkylene", "c1ccccc1CCc1ccccc1", "c1ccccc1OCc1ccccc1"),
         (chain, "N-C1-4 alkyl", "c1ccccc1N(CC)c1ccccc1", "c1ccccc1Nc1ccccc1"),
         (chain, "N-C1-4 alkyl", "c1ccccc1N(C)c1ccccc1", "c1ccccc1N(c1ccccc1)c1ccccc1"),
+        (chain, "methylene optionally substituted with halogen", "c1ccccc1C(F)(F)c1ccccc1", "c1ccccc1C(C)c1ccccc1"),
+        (chain, "-CH2- substituted with methyl", "c1ccccc1C(C)c1ccccc1", "c1ccccc1Cc1ccccc1"),
+        (chain, "optionally substituted methylene", "c1ccccc1C(O)c1ccccc1", "c1ccccc1CCc1ccccc1"),
+        (chain, "substituted methylene", "c1ccccc1C(O)c1ccccc1", "c1ccccc1Cc1ccccc1"),
+        (chain, "NH optionally substituted with C1-4 alkyl", "c1ccccc1Nc1ccccc1", "c1ccccc1N(O)c1ccccc1"),
+        (chain, "NH optionally substituted with C1-4 alkyl", "c1ccccc1N(CC)c1ccccc1", "c1ccccc1Cc1ccccc1"),
+        (chain, "NH substituted with methyl", "c1ccccc1N(C)c1ccccc1", "c1ccccc1Nc1ccccc1"),
+        (chain, "O or NH optionally substituted with methyl", "c1ccccc1Oc1ccccc1", "c1ccccc1N(CC)c1ccccc1"),
         (five, "oxygen, sulfur", "c1ccoc1", "c1cc[nH]c1"),
         (five, "NH or N-methyl", "Cn1cccc1", "CCn1cccc1"),
         (five, "酸素原子又は硫黄原子", "c1ccsc1", "c1cc[nH]c1"),
@@ -1562,9 +1570,17 @@ fn markush_linker_words() {
     ] {
         assert_eq!((x(figure, words, yes), x(figure, words, no)), (true, false), "{words} {yes}");
     }
+    // 示性式だけが違う 2 つの定義を取り違えない
+    let mut both = described("X", "NH substituted with CH2CF3");
+    both.describe("Y", "NH substituted with CH2CH2OH").unwrap();
+    let two = "c1ccccc1*c1ccc(*c2ccccc2)cc1 |$;;;;;;X;;;;;Y;;;;;;;;$|";
+    let yes = "c1ccccc1N(CC(F)(F)F)c1ccc(N(CCO)c2ccccc2)cc1";
+    let no = "c1ccccc1N(CC(F)(F)F)c1ccc(N(CC(F)(F)F)c2ccccc2)cc1";
+    assert!(!assigned(two, &both, yes).is_empty());
+    assert!(assigned(two, &both, no).is_empty());
     // 1 か所でつながる位置では使われず、向きの決まらない基は読まない
     assert!(assigned("*c1ccccc1 |$X;;;;;;$|", &described("X", "O"), "Oc1ccccc1").is_empty());
-    for words in ["-O-CO-", "-CH2-O-", "NH optionally substituted with alkyl"] {
+    for words in ["-O-CO-", "-CH2-O-", "optionally substituted NH", "SO2 optionally substituted with alkyl", "NH substituted with two alkyl"] {
         assert!(MarkushOptions::default().describe("X", words).is_err(), "{words}");
     }
 }

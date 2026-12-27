@@ -2113,3 +2113,53 @@ pub(super) fn cas_toluenesulfon_heading(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(0, "o-toluenesulfon".len(), to.to_string())])
 }
+
+/// `Benzene,1-ethyl-4-isocyano-`, `Glycine,N-[...]-,methyl ester` (CAS の見出しで、カンマの後の空白がない):
+/// 深さ 0 で英字 (か `)`) の直後のカンマに続くのがロカント付きの接頭語 (`1-`, `N-`, `N,N-`, `alpha-`) なら空白を入れる。
+/// 接頭語の並びの後の `-,methyl ester` も同じ
+pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    // 見出しは空白のない 1 語で、大文字で始まる
+    let Some(c0) = t.find(',') else { return n };
+    let head = &t[..c0];
+    if head.contains(' ') || !head.starts_with(|c: char| c.is_ascii_uppercase()) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
+        return n;
+    }
+    if head.bytes().filter(|&c| c == b'(' || c == b'[').count() != head.bytes().filter(|&c| c == b')' || c == b']').count() {
+        return n;
+    }
+    // 見出しの最後の部分は語 (`Benzene`, `...-carboxamide`, `Platinum(II)`)。`pentadeca-1(15),11,13-triene`,
+    // `Hexahydro-1H-3a,6-methano...` のようなロカントの並びのカンマは除く
+    // `Alpha,alpha-dimethyl...` の Alpha はロカント
+    if ["alpha", "beta", "gamma", "delta", "omega", "epsilon"].contains(&head.to_ascii_lowercase().as_str()) {
+        return n;
+    }
+    let last = head.rsplit('-').next().unwrap_or(head);
+    let word = last.trim_end_matches(['I', 'V', 'X', '(', ')']);
+    let roman_ok = last.len() == word.len() || last[word.len()..].starts_with('(') && last.ends_with(')');
+    if !(roman_ok && word.len() >= 4 && word.chars().all(|c| c.is_ascii_alphabetic())) {
+        return n;
+    }
+    let rest = &t[c0 + 1..];
+    let locant_head = |r: &str| -> bool {
+        let Some(h) = r.find('-') else { return false };
+        let l = &r[..h];
+        !l.is_empty() && (l.split(',').all(|x| !x.is_empty() && (x.chars().all(|c| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && x.len() <= 4 && x.starts_with(|d: char| d.is_ascii_digit())) || matches!(x, "N" | "O" | "S" | "alpha" | "beta" | "N'" | "N1" | "N2" | "N4"))))
+    };
+    if !locant_head(rest) || !rest.contains("-") {
+        return n;
+    }
+    let mut hits = vec![(c0 + 1, c0 + 1, " ".to_string())];
+    // 後ろの `-,methyl ester`, `-,(2Z)-...`
+    let mut depth = 0i32;
+    for i in c0 + 1..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 && b[i - 1] == b'-' && b.get(i + 1).is_some_and(|c| *c != b' ') => hits.push((i + 1, i + 1, " ".to_string())),
+            _ => {}
+        }
+    }
+    replace_hits(n, &t, hits)
+}

@@ -1507,14 +1507,30 @@ fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let mut out = Vec::new();
     for (i, text) in items.into_iter().enumerate() {
         let mut terms = Vec::new();
+        let substituted = i == own || each.is_some();
         for text in &text {
-            terms.extend(item(text, formulas)?);
+            terms.extend(match text.trim_matches([' ', '-']) {
+                s if substituted && is_methylene(s) => compose(METHYLENE)?,
+                _ => item(text, formulas)?,
+            });
         }
-        if i == own || each.is_some() {
+        if substituted {
             let sub = Sub {
                 terms: by.clone(),
                 count: (if optional { 0 } else { count.0.max(1) }, count.1),
             };
+            // 置換された NH は `N-alkyl` と同じ
+            if let ([t], true) = (&terms[..], sub.count.0 <= 1 && sub.count.1 >= 1) {
+                if matches!(&t.base, Base::Linker { smiles, .. } if smiles == "*N*") {
+                    let inner = Some((format!("n-({s})"), sub.terms));
+                    let smiles = "*N(*)*".to_string();
+                    if optional {
+                        out.append(&mut terms);
+                    }
+                    out.push(MarkushTerm::new(Base::Linker { smiles, inner }));
+                    continue;
+                }
+            }
             for t in &mut terms {
                 let n = t.each_place(&|t| t.subs.push(sub.clone()));
                 if n == 0 {
@@ -1641,6 +1657,11 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     if let Some(linker) = linker(s) {
         return Ok(vec![linker]);
     }
+    if let Some(r) = s.strip_prefix(['?', '!']) {
+        if is_methylene(r.trim_matches([' ', '-'])) {
+            return compose(&format!("{} {METHYLENE}", &s[..1]));
+        }
+    }
     if s == "h" {
         return Ok(vec![MarkushTerm::new(Base::Hydrogen)]);
     }
@@ -1683,6 +1704,13 @@ const LINKS: &[(&str, &str)] = &[
     ("o", "oxy"),
     ("s", "thio"),
 ];
+
+/// 置換された `methylene` は、枝の付けられる炭素 1 個の `alkylene` として読む。
+const METHYLENE: &str = "c1 alkylene";
+
+fn is_methylene(s: &str) -> bool {
+    ["methylene", "ch2", "メチレン"].contains(&s)
+}
 
 /// 2 か所でつながる基 (`X is O, S or N-alkyl`)。向きのある `-O-CO-` は、図のどちらの
 /// 側が左か決まらないので読まない。

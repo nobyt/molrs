@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = cas_comma_without_space(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
     n = cas_hyphen_comma_space(n);
@@ -331,6 +332,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
+    n = amine_acid_chloride_salt(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = ester_anion_mult(n);
