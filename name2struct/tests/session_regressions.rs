@@ -3074,3 +3074,10 @@ fn c_terminal_glu_asp_amide_is_alpha_amide() {
     same("H-Ala-Asp-NH2", "C[C@H](N)C(=O)N[C@@H](CC(=O)O)C(N)=O");
     same("Ac-Glu-NH2", "CC(=O)N[C@@H](CCC(=O)O)C(N)=O");
 }
+
+#[test]
+fn peptide_word_caps() {
+    same("naphth-2-ylsulfonyl-Sar-N(Bn(2-Cl))Phe-NHcHex", "O=C(NC1CCCCC1)[C@H](Cc1ccccc1)N(Cc1ccccc1Cl)C(=O)CN(C)S(=O)(=O)c1ccc2ccccc2c1");
+    same("fur-2-oyl-D-Val-N(Et)Gly-NHiPr", "CCN(CC(=O)NC(C)C)C(=O)[C@H](NC(=O)c1ccco1)C(C)C");
+    same("Bz(2-OH)-Gly-Gly-OH", "OC(=O)CNC(=O)CNC(=O)c1ccccc1O");
+}
