@@ -323,6 +323,12 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
         exo(m, c, x, vec![c], out);
         return;
     }
+    // `ethyl carbonocyanidate`: 炭酸の誘導体 (P-65.2.1.4)
+    if let (&[o], &[z], "O" | "S") = (&y[..], &z[..], xe) {
+        if matches!(m.el(o), "O" | "S") && m.is_cyano(z) && !m.others(o, c).iter().any(|r| m.is_acyl_c(r.0) || matches!(m.el(r.0), "O" | "S" | "N")) {
+            return;
+        }
+    }
     if y.is_empty() {
         // アルデヒド
         match xe {

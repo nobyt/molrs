@@ -152,7 +152,7 @@ fn retained() -> &'static HashMap<Sig, Vec<String>> {
     static T: OnceLock<HashMap<Sig, Vec<String>>> = OnceLock::new();
     T.get_or_init(|| {
         let mut t: HashMap<Sig, Vec<String>> = HashMap::new();
-        for r in RINGS {
+        for r in RINGS.iter() {
             if !r.allow_suffix || r.replace.is_some() || r.smiles.contains('-') || r.name.starts_with("benzo[") {
                 continue;
             }

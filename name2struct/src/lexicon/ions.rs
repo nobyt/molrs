@@ -85,7 +85,9 @@ pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<
     Some(leak(smiles, def))
 }
 
-pub static IONS: &[IonDef] = &[
+pub static IONS: std::sync::LazyLock<Vec<IonDef>> = std::sync::LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::ions(TABLE)).collect());
+
+static TABLE: &[IonDef] = &[
     i(&["lithium"], "[Li+]", Cation),
     i(&["sodium"], "[Na+]", Cation),
     i(&["potassium"], "[K+]", Cation),

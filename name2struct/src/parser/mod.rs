@@ -345,7 +345,7 @@ impl<'a> Parser<'a> {
             // (`(18F)fluoride`, `(14C)cyanide`)
             let (iso, p) = self.ion_isotopes(p, en);
             let lo = self.lx.lo(p, en);
-            for def in IONS {
+            for def in IONS.iter() {
                 let Some(def) = (if iso.is_empty() { Some(def) } else { crate::lexicon::ions::isotopic(def, &iso) }) else { continue };
                 if def.names.contains(&lo) {
                     out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
@@ -1703,7 +1703,7 @@ impl<'a> Parser<'a> {
                 if reps.is_empty() {
                     continue;
                 }
-                for def in RINGS {
+                for def in RINGS.iter() {
                     let carbo = def.smiles.contains('c') && def.smiles.chars().all(|c| !c.is_ascii_alphabetic() || c == 'c' || c == 'C');
                     let fused = def.smiles.bytes().filter(|c| c.is_ascii_digit()).count() >= 4;
                     if carbo && fused && def.replace.is_none() && self.lx.at(q, def.stem) {
@@ -1714,7 +1714,7 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- 保持名の環 ----
-        for def in RINGS {
+        for def in RINGS.iter() {
             if let Some((el, _n)) = def.replace {
                 let Some(locs) = lead else { continue };
                 if self.lx.at(p, def.stem) {
@@ -2794,7 +2794,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        for def in RINGS {
+        for def in RINGS.iter() {
             if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || def.replace.is_some() || !def.allow_suffix {
                 continue;
             }
@@ -2938,7 +2938,7 @@ impl<'a> Parser<'a> {
             }
         }
         for (lead, q) in leads {
-            for def in RINGS {
+            for def in RINGS.iter() {
                 if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || !def.allow_suffix || !self.lx.at(q, def.stem) {
                     continue;
                 }

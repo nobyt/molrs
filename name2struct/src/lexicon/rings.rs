@@ -1,6 +1,8 @@
 //! 保持名の環・母体。SMILES はロカント順 (labels と同じ並び) に書く。
 //! 小文字原子は mancude 環。指示水素の省略は Kekulé 化のときに補う。
 
+use std::sync::LazyLock;
+
 use super::RingDef;
 use crate::dialect::{sets, Dialect::*, DialectSet};
 
@@ -61,7 +63,9 @@ pub static F_BLOCK: &[&str] = &[
     "scandium", "yttrium", "lanthanum", "cerium", "praseodymium", "neodymium", "promethium", "samarium", "europium", "gadolinium", "terbium", "dysprosium", "holmium", "erbium", "thulium", "ytterbium", "lutetium", "technetium", "radium", "francium", "actinium", "thorium", "protactinium", "uranium", "neptunium", "plutonium", "americium", "curium", "berkelium", "californium", "einsteinium", "fermium", "mendelevium", "nobelium", "lawrencium", "rutherfordium",
 ];
 
-pub static RINGS: &[RingDef] = &[
+pub static RINGS: LazyLock<Vec<RingDef>> = LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::rings(TABLE)).collect());
+
+static TABLE: &[RingDef] = &[
     // ---- 単環 (mancude) ----
     r("benzene", "benzen", "c1ccccc1", "1 2 3 4 5 6", ALL),
     r("pyrylium", "pyrylium", "[o+]1ccccc1", "1 2 3 4 5 6", ALL),

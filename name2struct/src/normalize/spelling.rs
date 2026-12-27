@@ -519,6 +519,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("carbamimidic chloride", "carbamimidoyl chloride", false, false, ""),
         // 硫化カルボニル O=C=S
         ("carbonyl sulfide", "oxomethanethione", false, true, ""),
+        ("carbonyl diisocyanate", "diisocyanatomethanone", false, true, ""),
+        ("carbonyl diisothiocyanate", "diisothiocyanatomethanone", false, true, ""),
         // CAS の `phosphinyl` は H2P(=O)- (phosphinoyl)。PH2- は phosphanyl/phosphino
         ("phosphinyl", "phosphinoyl", false, false, "idene"),
         // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)

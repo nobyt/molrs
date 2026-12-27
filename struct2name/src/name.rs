@@ -3195,7 +3195,8 @@ fn ene_text(st: &str, d: &[(Loc, String, usize, usize)], t: &[(Loc, String, usiz
         if v.is_empty() {
             continue;
         }
-        if out.ends_with("ene") {
+        // `hex-1-en-3-yne`, `hex-3-ene-1,5-diyne` (P-31.1.4.2.4)
+        if out.ends_with("ene") && v.len() == 1 {
             out.pop();
         }
         if omit { out.push_str(&format!("{}{w}", di(v.len()))) } else { out.push_str(&format!("-{}-{}{w}", l(v), di(v.len()))) }
