@@ -32,6 +32,19 @@ pub fn metal_stem(name: &str) -> &str {
     }
 }
 
+/// 同位体のないときは [`crate::name::Namer`] が付ける、オキソ酸の陰イオンの名前。
+fn oxoanion(m: &Mol) -> Option<String> {
+    let c = (0..m.atoms.len()).find(|&a| m.el(a) != "O")?;
+    let q: i32 = m.atoms.iter().map(|a| i32::from(a.q)).sum();
+    let oxo = m.adj[c].len() + 1 == m.atoms.len() && m.adj[c].iter().all(|x| m.el(x.0) == "O" && m.atoms[x.0].h == 0);
+    Some(match (oxo, m.el(c), m.adj[c].len(), q) {
+        (true, "C", 3, -2) => "carbonate",
+        (true, "S", 4, -2) => "sulfate",
+        (true, "P", 4, -3) => "phosphate",
+        _ => return None,
+    }.into())
+}
+
 /// 成分が表にあるもの (1 原子か、決まった小分子) ならその名前。
 pub fn name(m: &Mol) -> Option<String> {
     // 水素分子の同位体
@@ -68,7 +81,25 @@ pub fn name(m: &Mol) -> Option<String> {
             return Some(format!("({i}{}){n}", a.el));
         }
     }
-    if m.atoms.iter().any(|a| a.iso.is_some() || a.rad > 0) {
+    // `sodium (18F)fluoride`, `(35S)sulfate`
+    if m.atoms.iter().any(|a| a.iso.is_some()) {
+        let mut plain = m.clone();
+        plain.atoms.iter_mut().for_each(|a| a.iso = None);
+        let base = name(&plain).or_else(|| oxoanion(&plain)).filter(|n| name2struct::lexicon::ISOTOPIC.contains(&n.as_str()))?;
+        // どの N か決まらない
+        if base == "azide" && m.atoms.iter().any(|a| a.iso != m.atoms[0].iso) {
+            return None;
+        }
+        let mut by: std::collections::BTreeMap<(&str, u16), usize> = Default::default();
+        for a in &m.atoms {
+            if let Some(i) = a.iso {
+                *by.entry((&a.el, i)).or_default() += 1;
+            }
+        }
+        let t: Vec<String> = by.iter().map(|((el, i), k)| format!("{i}{el}{}", if *k > 1 { k.to_string() } else { String::new() })).collect();
+        return Some(format!("({}){base}", t.join(",")));
+    }
+    if m.atoms.iter().any(|a| a.rad > 0) {
         return None;
     }
     if let [a] = &m.atoms[..] {

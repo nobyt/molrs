@@ -529,3 +529,19 @@ fn branched_polyspiro() {
         same(n, s);
     }
 }
+
+/// 質量数を書いた無機イオンと小さい分子
+#[test]
+fn isotopic_ions() {
+    for (n, s) in [
+        ("sodium (18F)fluoride", "[Na+].[18F-]"),
+        ("sodium (123I)iodide", "[Na+].[123I-]"),
+        ("potassium (14C)cyanide", "[K+].[14C-]#N"),
+        ("disodium (18O)sulfate", "[Na+].[Na+].[18O-]S(=O)(=O)[O-]"),
+        ("calcium bis[(18F)fluoride]", "[Ca+2].[18F-].[18F-]"),
+        ("(11C)carbon dioxide", "O=[11C]=O"),
+        ("(13N)dinitrogen", "[13N]#N"),
+    ] {
+        same(n, s);
+    }
+}

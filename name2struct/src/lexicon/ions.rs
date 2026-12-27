@@ -12,20 +12,63 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
     IonDef { names, smiles, kind, dialects: ALL }
 }
 
-/// `(43K)potassium(1+)`: 質量数を書いた単原子の陽イオン。綴りと質量数の組は少ないので作ったものを使い回す。
-pub fn isotopic_cation(def: &'static IonDef, element: &str, mass: u16) -> Option<&'static IonDef> {
+/// 質量数を書ける陰イオンと小さい分子: `sodium (18F)fluoride`, `disodium (35S)sulfate`。
+pub const ISOTOPIC: &[&str] = &[
+    "fluoride", "chloride", "bromide", "iodide", "astatide", "oxide", "hydroxide", "sulfide", "selenide", "cyanide", "cyanate", "thiocyanate",
+    "azide", "nitrate", "nitrite", "carbonate", "sulfate", "sulfite", "thiosulfate", "phosphate", "selenate", "selenite", "perchlorate",
+    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
+];
+
+/// `(43K)potassium(1+)`, `(18F)fluoride`, `(14C)cyanide`, `(18O2)sulfate`: 質量数 (質量数、元素、数) を書いたイオン。
+/// 綴りと質量数の組は少ないので作ったものを使い回す。どの原子か決まらなければ None。
+pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<&'static IonDef> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    static MADE: OnceLock<Mutex<HashMap<(&'static str, u16), &'static IonDef>>> = OnceLock::new();
-    let rest = def.smiles.strip_prefix('[')?.strip_prefix(element)?;
-    if def.kind != Cation || !rest.starts_with('+') {
+    static MADE: OnceLock<Mutex<HashMap<String, &'static IonDef>>> = OnceLock::new();
+    let metal = def.kind == Cation && def.smiles.starts_with('[') && def.smiles.find('+').is_some_and(|i| def.smiles[1..i].bytes().all(|c| c.is_ascii_alphabetic()));
+    if !metal && !def.names.iter().any(|n| ISOTOPIC.contains(n)) {
         return None;
     }
+    // 原子の (元素, 始まり, 終わり, 括弧つきか)
+    let b = def.smiles.as_bytes();
+    let mut atoms: Vec<(&str, usize, usize, bool)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let open = b[i] == b'[';
+        let s = i + usize::from(open);
+        if b[s].is_ascii_uppercase() {
+            let two = b.get(s + 1).is_some_and(|c| c.is_ascii_lowercase());
+            let e = s + 1 + usize::from(two);
+            atoms.push((&def.smiles[s..e], s, e, open));
+            i = if open { i + def.smiles[i..].find(']')? + 1 } else { e };
+        } else {
+            i += 1;
+        }
+    }
+    let mut mass: Vec<Option<u16>> = vec![None; atoms.len()];
+    for (m, el, n) in specs {
+        let on: Vec<usize> = (0..atoms.len()).filter(|&i| atoms[i].0 == el && mass[i].is_none()).collect();
+        // 一部だけなら、中心原子に付いた等価な原子のとき
+        let same = atoms.iter().filter(|a| a.0 != el).count() == usize::from(atoms.len() > 2);
+        if on.len() < *n || on.len() > *n && !same {
+            return None;
+        }
+        on.iter().take(*n).for_each(|&i| mass[i] = Some(*m));
+    }
+    let mut smiles = String::new();
+    let mut at = 0;
+    for (a, m) in atoms.iter().zip(&mass) {
+        smiles.push_str(&def.smiles[at..a.1]);
+        match m {
+            Some(m) if a.3 => smiles.push_str(&format!("{m}{}", a.0)),
+            Some(m) => smiles.push_str(&format!("[{m}{}]", a.0)),
+            None => smiles.push_str(a.0),
+        }
+        at = a.2;
+    }
+    smiles.push_str(&def.smiles[at..]);
     let mut made = MADE.get_or_init(Default::default).lock().ok()?;
-    Some(*made.entry((def.smiles, mass)).or_insert_with(|| {
-        let smiles = Box::leak(format!("[{mass}{element}{rest}").into_boxed_str());
-        Box::leak(Box::new(IonDef { smiles, ..*def }))
-    }))
+    Some(*made.entry(smiles.clone()).or_insert_with(|| Box::leak(Box::new(IonDef { smiles: Box::leak(smiles.into_boxed_str()), ..*def }))))
 }
 
 pub static IONS: &[IonDef] = &[

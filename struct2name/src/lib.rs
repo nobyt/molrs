@@ -601,6 +601,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             k if *q == 0 && (n.contains(' ') || ["azane", "phosphane", "arsane", "stibane", "silane", "germane", "stannane", "borane", "sulfane", "selane", "tellane"].contains(&n.as_str())) => format!("{}({n})", text::bis(k)),
             // `bis(diiodine)`, `bis(dinitrogen)`
             k if *q == 0 && (n.starts_with("di") && *small || n == "deuterium") => format!("{}({n})", text::bis(k)),
+            // `calcium bis[(18F)fluoride]`
+            k if *q < 0 && *small && n.starts_with('(') => format!("{}{}", text::bis(k), text::wrap(n)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),
