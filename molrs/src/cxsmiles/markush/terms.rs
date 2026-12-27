@@ -43,6 +43,12 @@ enum Base {
     Hydrogen,
     /// 単結合
     Bond,
+    /// 2 か所でつながる決まった基。`{}` のある原子は図の結合次数に合わせる。
+    /// `inner` は `N-alkyl` のアルキルとその名前
+    Linker {
+        smiles: String,
+        inner: Option<(String, Vec<MarkushTerm>)>,
+    },
     /// 原子番号のどれか
     Halogen(Vec<u8>),
     Oxo,
@@ -297,7 +303,7 @@ impl<'a> Block<'a> {
         let z = self.target.graph.atoms[at[0]].atomic_num;
         let lone = self.target.isotopes[at[0]].is_none() && self.target.bonds[at[0]].len() == 1;
         match &term.base {
-            Base::Hydrogen | Base::Bond => Ok(false),
+            Base::Hydrogen | Base::Bond | Base::Linker { .. } => Ok(false),
             Base::Halogen(list) => Ok(lone && list.contains(&z)),
             Base::Oxo => Ok(lone && z == 8),
             Base::Fixed { shape, open, .. } => {
@@ -771,9 +777,27 @@ impl MarkushTerm {
     pub(super) fn ends(&self) -> usize {
         match self.base {
             Base::Chain { ends, .. } | Base::Ring { ends, .. } => ends,
-            Base::Bond => 2,
+            Base::Bond | Base::Linker { .. } => 2,
             _ => 1,
         }
+    }
+
+    /// 2 か所でつながる決まった基なら、次数 `orders` の結合点を付けた SMILES と内側の基。
+    #[allow(clippy::type_complexity)]
+    pub(super) fn linker(
+        &self,
+        orders: &[u8],
+    ) -> Option<(String, Option<&(String, Vec<MarkushTerm>)>)> {
+        let Base::Linker { smiles, inner } = &self.base else {
+            return None;
+        };
+        let star = |order: &u8| match order {
+            4 => "(=*)",
+            6 => "(#*)",
+            _ => "(*)",
+        };
+        let stars: String = orders.iter().map(star).collect();
+        Some((smiles.replace("{}", &stars), inner.as_ref()))
     }
 
     fn takes_oxo(&self) -> bool {
@@ -1614,6 +1638,9 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     if bonds.contains(&s) {
         return Ok(vec![MarkushTerm::new(Base::Bond)]);
     }
+    if let Some(linker) = linker(s) {
+        return Ok(vec![linker]);
+    }
     if s == "h" {
         return Ok(vec![MarkushTerm::new(Base::Hydrogen)]);
     }
@@ -1656,6 +1683,55 @@ const LINKS: &[(&str, &str)] = &[
     ("o", "oxy"),
     ("s", "thio"),
 ];
+
+/// 2 か所でつながる基 (`X is O, S or N-alkyl`)。向きのある `-O-CO-` は、図のどちらの
+/// 側が左か決まらないので読まない。
+fn linker(s: &str) -> Option<MarkushTerm> {
+    const TABLE: &[(&str, &str)] = &[
+        ("o|oxygen|oxygen atom|酸素|酸素原子", "*O*"),
+        ("s|sulfur|sulfur atom|sulphur|硫黄|硫黄原子", "*S*"),
+        ("se|selenium|selenium atom", "*[Se]*"),
+        ("te|tellurium|tellurium atom", "*[Te]*"),
+        ("nh|n-h", "*N*"),
+        ("n|nitrogen|nitrogen atom|窒素|窒素原子", "N{}"),
+        ("ch|c-h", "C{}"),
+        ("cf|c-f", "C{}(F)"),
+        ("ccl|c-cl", "C{}(Cl)"),
+        ("cch3|c-ch3|c(ch3)", "C{}(C)"),
+        ("ccn|c-cn|c(cn)", "C{}(C#N)"),
+        ("ch2|methylene|メチレン", "*C*"),
+        ("cf2|difluoromethylene", "*C(F)(F)*"),
+        ("c(ch3)2", "*C(C)(C)*"),
+        ("c=o|co|c(o)|c(=o)", "*C(=O)*"),
+        ("c=s|cs|c(s)|c(=s)", "*C(=S)*"),
+        ("so|s=o|s(o)|s(=o)", "*S(=O)*"),
+        ("so2|s(o)2|s(=o)2", "*S(=O)(=O)*"),
+        ("nch3|n(ch3)|n-ch3", "*N(C)*"),
+        ("ch2ch2|ch2-ch2|(ch2)2|ethylene", "*CC*"),
+        ("ch=ch", "*C=C*"),
+        ("n=n", "*N=N*"),
+        ("o-co-o|oc(o)o|oc(=o)o", "*OC(=O)O*"),
+        ("nh-co-nh|nhconh|nhc(o)nh", "*NC(=O)N*"),
+    ];
+    let new = |smiles: &str, inner| {
+        let smiles = smiles.to_string();
+        Some(MarkushTerm::new(Base::Linker { smiles, inner }))
+    };
+    if let Some((_, smiles)) = TABLE.iter().find(|t| t.0.split('|').any(|n| n == s)) {
+        return new(smiles, None);
+    }
+    // `N-alkyl`。`n-propyl` のような名前と、`N-methylamino` のような 1 価の基は除く
+    let r = s.strip_prefix("n-")?;
+    if word(s).is_some() || !std::ptr::eq(n_substituted(s), s) {
+        return None;
+    }
+    let terms = compose(r).ok()?;
+    let carbon = |t: &MarkushTerm| t.ends() == 1 && (t.is_carbon() || r.ends_with("yl"));
+    terms
+        .iter()
+        .all(carbon)
+        .then(|| new("*N(*)*", Some((s.to_string(), terms))))?
+}
 
 /// 式で書いたつなぎ 1 つ。後ろは `-` か終わり。
 fn link(s: &str) -> Option<(&'static str, &str)> {

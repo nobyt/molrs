@@ -142,7 +142,8 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   読める。置換されるのは隣の基だけで、置換基の並びは `;` まで続く。書かれていない置換基は
   認めない。`CH2CF3` のような示性式も、リンカーなら「単結合」(SMILES では `**`) も読める。`3,4-difluorophenyl` や
   `5-chloropyridin-2-yl`、`2-hydroxyethyl` の位置番号も区別し (NH のあるアゾールでは互変異性体も同じとみなす)、
-  `N(C1-4 alkyl)2` のように結合点の側から書いた式も読める。`-alkyl-phenyl` は左端で、`alkyl-phenyl` は右端で
+  `N(C1-4 alkyl)2` のように結合点の側から書いた式も読める。2 か所でつながる位置には `O, S or NH`、`N or CH`、
+  `N-C1-4 alkyl`、`SO2` なども書ける (向きのある `-O-CO-` は読まない)。`-alkyl-phenyl` は左端で、`alkyl-phenyl` は右端で
   つながるものとする。`heteroalkyl` や、番号がどちらの基のものか決まらない `3-chloropropylphenyl` など、読めない語はエラーになる。
   図のラベルに `alkyl` や `C1-C6 alkyl`、`Ar`、`Hal` と書かれていれば、同じように読む
   (`abbreviations` で切れる)。
