@@ -370,9 +370,9 @@ pub(crate) fn build_graph_from_parsed(
             }
         })
         .collect();
-    kekulize(&arom_atoms, &mut arom_bonds)?;
     // RDKit と同じく対称化 SSSR を環情報として使う (芳香族認識にも同じものを渡す)
     let sssr_rings = symmetrized_sssr(n_heavy, &edges);
+    kekulize(&arom_atoms, &mut arom_bonds, &sssr_rings)?;
     let (atom_arom, bond_arom) = perceive_aromaticity(&arom_atoms, &arom_bonds, &sssr_rings);
 
     // ---- 7. AtomInfo / BondInfo の組み立て ----
