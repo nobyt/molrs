@@ -2855,3 +2855,17 @@ fn all_caps_names() {
     same("NAPHTHO(2,1-b)FURAN, 1-BUTYL-2-NITRO-", "CCCCc1c([N+](=O)[O-])oc2ccc3ccccc3c12");
     same("INDOLE, 3-METHYL-2-(p-(2-(1-PYRROLIDINYL)ETHOXY)PHENYL)-", "Cc1c(-c2ccc(OCCN3CCCC3)cc2)[nH]c2ccccc12");
 }
+
+#[test]
+fn cas_paren_fusion_prefix_and_hetero_locants() {
+    same("(1)Benzothieno(2,3-d)pyrimidine", "c1ncc2c(n1)sc1ccccc12");
+    same("(1)Benzothiopyrano(3,4-d)imidazol-4(1H)-one, 1-butyl-", "CCCCn1cnc2c1-c1ccccc1SC2=O");
+    same("1H-(1,2,4)-Triazole, 1-methyl-", "Cn1cncn1");
+}
+
+#[test]
+fn naphthamidines_and_primed_dipyridyl() {
+    same("1-Naphthamidine, N-p-tolyl-", "Cc1ccc(NC(=N)c2cccc3ccccc23)cc1");
+    same("4,4'-dipyridyl", "c1cc(-c2ccncc2)ccn1");
+    same("2,2'-Dipyridyl N,N'-dioxide", "[O-][n+]1ccccc1-c1cccc[n+]1[O-]");
+}
