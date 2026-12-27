@@ -142,7 +142,8 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
         return format!("{}({t})", bis(k));
     }
     // `1-aminohydrazine` は窒素の鎖でも置換された名前
-    if !bare || t.contains("amino") {
+    // (`methylenebis(bromomercury)`, `oxybis(sulfanylphosphane)` も)
+    if !bare || ["amino", "fluoro", "chloro", "bromo", "iodo", "sulfanyl"].iter().any(|w| t.contains(w)) {
         return format!("{}{}", bis(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {

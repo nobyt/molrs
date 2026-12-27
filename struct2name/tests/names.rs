@@ -271,7 +271,7 @@ fn radical_prefixes() {
 #[test]
 fn metal_groups_and_oxidanium() {
     check(&[
-        ("Cl[Hg]CCC[Hg]Cl", "chloro[3-(chloromercurio)propyl]mercury"),
+        ("Cl[Hg]CCC[Hg]Cl", "(propane-1,3-diyl)bis(chloromercury)"),
         ("OCC[Na]", "(2-hydroxyethyl)sodium"),
         ("OC(=O)C[PoH]", "polanylacetic acid"),
         ("CC(=O)[OH2+]", "acetyloxidanium"),
@@ -1508,6 +1508,9 @@ fn multiplied_polyesters_and_needed_locants() {
         ("O=S(=O)(NCC(=O)O)C(F)(F)C(F)(F)F", "(1,1,2,2,2-pentafluoroethane-1-sulfonamido)acetic acid"),
         ("O=C(NCC(=O)O)C(F)(F)F", "(2,2,2-trifluoroacetamido)acetic acid"),
         ("CCCCCCCC(=O)NCC(=O)O", "octanamidoacetic acid"),
+        ("[Ca+2].O=C([O-])CNC(=O)c1ccccc1.O=C([O-])CNC(=O)c1ccccc1", "calcium bis(benzamidoacetate)"),
+        ("Br[Hg]C[Hg]Br", "methylenebis(bromomercury)"),
+        ("SPOPS", "oxybis(sulfanylphosphane)"),
         ("CCCCCCCC(=O)Nc1ccccc1C(=O)O", "2-octanamidobenzoic acid"),
         ("CNC(=O)c1sc(C)nc1C", "N,2,4-trimethyl-1,3-thiazole-5-carboxamide"),
         ("CN(CC(=O)O)C(=O)c1c(C)c(C)c(C)c(C)c1C", "(N,2,3,4,5,6-hexamethylbenzamido)acetic acid"),
