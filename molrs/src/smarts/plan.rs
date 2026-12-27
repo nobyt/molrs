@@ -246,12 +246,10 @@ impl Set {
             AtomExpr::RingCount(n) => Set::value(RING_COUNT, *n as u32),
             AtomExpr::InRing => Set::value(RING_COUNT, 0).not(),
             AtomExpr::SmallestRing(n) => ring(*n, SMALLEST_RING, ring_size(*n)),
-            AtomExpr::InRingSize(n @ 3..=8) | AtomExpr::AnyRingSize(n @ 3..=8) => {
+            AtomExpr::AnyRingSize(n @ 3..=8) => {
                 Set::value(RING_SIZES[*n as usize - 3], 1).exactly()
             }
-            AtomExpr::InRingSize(n) | AtomExpr::AnyRingSize(n) => {
-                ring(*n, RING_COUNT, 0).not_exactly()
-            }
+            AtomExpr::AnyRingSize(n) => ring(*n, RING_COUNT, 0).not_exactly(),
             AtomExpr::Hybridization(n) => Set::value(HYBRIDIZATION, *n as u32),
             AtomExpr::Charge(c) => Set::value(CHARGE, charge(*c)),
             AtomExpr::Isotope(n) => Set::value(ISOTOPE, *n as u32),
