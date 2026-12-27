@@ -1699,3 +1699,49 @@ fn descriptors_on_wide_conjugated_systems() {
         ),
     ]);
 }
+
+#[test]
+fn resonance_forms_and_counted_elements() {
+    check(&[
+        ("CCOP1(=NC(=NC(=N1)N)N(C)C)OCC", "2,2-diethoxy-N4,N4-dimethyl-1,3,5,2lambda5-triazaphosphinine-4,6-diamine"),
+        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride bis(diiodine)"),
+    ]);
+}
+
+/// 骨格置換命名の鎖も、まず主特性基の数で選ぶ (P-44.1.1)
+#[test]
+fn replacement_chains_with_most_groups() {
+    check(&[
+        ("C(CSCCSC(CCSCCSCC(=O)O)(COCCOCCCC)COCCOCCCC)(=O)O", "7,7-bis[(2-butoxyethoxy)methyl]-3,6,10,13-tetrathiapentadecane-1,15-dioic acid"),
+        ("OC(=O)c1ccccc1C(COCCOCC(=O)O)OCCOCC(=O)O", "7-(2-carboxyphenyl)-3,6,9,12-tetraoxatetradecane-1,14-dioic acid"),
+    ]);
+}
+
+/// 付加成分は上位の環系から選び、次に縮合位置の低いもの (P-25.3.4.2.2)
+#[test]
+fn attached_fusion_components() {
+    check(&[
+        ("O1C=NC2=C1C1=C(C3=CC=CC=C23)CC=C1", "8H-cyclopenta[3,4]naphtho[1,2-d][1,3]oxazole"),
+        ("S1C2=C(C=C1)C1=C(C3=C4C=CC=CC4=CC=C23)C2=CC=CC=C2C=C1", "naphtho[2',1':3,4]phenanthro[1,2-b]thiophene"),
+        ("C=1C=2C(C=C3N=C4C=CC=CC4=CC13)=CC=1C2N2C(=C3C=CC=CC13)C=CC2", "7H-pyrrolo[2'',1'':1',2']isoquinolino[4',3':4,5]cyclopenta[1,2-b]acridine"),
+    ]);
+}
+
+/// 接尾語と多重結合のロカントは、置換基の数より先 (P-44.4.1 (h)-(j), P-45.2.1)
+#[test]
+fn locants_before_substituent_counts() {
+    check(&[
+        ("C=CCC(C(=CC)C)C=C(C)C", "5-methyl-4-(2-methylprop-1-en-1-yl)hepta-1,5-diene"),
+        ("CCCNC(CC1=C(C=C(C=C1)Cl)Cl)CC2=NC=NN2C", "N-[1-(2,4-dichlorophenyl)-3-(1-methyl-1H-1,2,4-triazol-5-yl)propan-2-yl]propan-1-amine"),
+        ("CC1=C(SC(=N1)NC(=O)C2=CSC(=N2)NC3=NC=CC=N3)C(=O)N(C)C", "N-[5-(dimethylcarbamoyl)-4-methyl-1,3-thiazol-2-yl]-2-[(pyrimidin-2-yl)amino]-1,3-thiazole-4-carboxamide"),
+        ("CC1=NC=C(C=C1)CC(=O)NC(C2=CC(=C(C=C2)F)F)C(=O)NC", "2-(3,4-difluorophenyl)-N-methyl-2-[2-(6-methylpyridin-3-yl)acetamido]acetamide"),
+        ("CC(C)(C)[CH2-].[Na+]", "sodium 2,2-dimethylpropan-1-ide"),
+        ("C1=[N+](C=CC2=C(N=CC=C12)[N+](C)(C)C)C", "N,N,N,2-tetramethyl-2,6-naphthyridin-2-ium-5-aminium"),
+        ("C1(CC(CC1)([SiH](N)C)[SiH2]CN)O", "3-[amino(methyl)silyl]-3-[(aminomethyl)silyl]cyclopentan-1-ol"),
+        ("[CH2]CC1=CC(=CC=C1)[C]C", "2-[3-(1,1-diyloethyl)phenyl]ethyl"),
+        ("[CH-]1CCC(CC1)S(=O)(=O)[O-]", "cyclohexan-1-ide-4-sulfonate"),
+        ("c1ncc(cn1)-c1cnccn1", "5-(pyrazin-2-yl)pyrimidine"),
+        ("c1coc(n1)-c1ccon1", "3-(1,3-oxazol-2-yl)-1,2-oxazole"),
+        ("C1(CCC(CC1)CC1CCC(CC1)CC1CCCCC1)COCC1CCCCC1", "1-[(cyclohexylmethoxy)methyl]-4-{[4-(cyclohexylmethyl)cyclohexyl]methyl}cyclohexane"),
+    ]);
+}

@@ -501,9 +501,10 @@ impl<'a> Namer<'a> {
                 sets.insert(vec![a]);
             }
         }
-        const SENIOR: [&str; 7] = ["N", "P", "Si", "B", "O", "S", "C"];
+        // `2-[3-(1,1-diyloethyl)phenyl]ethyl`: 中心の数、-yl の数、元素の順 (P-71.7)
+        const SENIOR: [&str; 15] = ["N", "P", "As", "Sb", "Bi", "Si", "Ge", "Sn", "Pb", "B", "O", "S", "Se", "Te", "C"];
         let rank = |s: &Vec<usize>| {
-            let all: usize = s.iter().map(|&a| m.atoms[a].rad as usize).sum();
+            let all = s.len();
             let yl = s.iter().filter(|&&a| m.atoms[a].rad == 1).count();
             let el: Vec<usize> = SENIOR.iter().map(|e| s.len() - s.iter().filter(|&&a| m.el(a) == *e).count()).collect();
             use std::cmp::Reverse as V;
@@ -612,6 +613,22 @@ impl<'a> Namer<'a> {
     fn unsat(&self, p: &[usize]) -> (usize, usize) {
         let o: Vec<u8> = p.windows(2).map(|w| self.m.order(w[0], w[1])).collect();
         (o.iter().filter(|&&x| x > 1).count(), o.iter().filter(|&&x| x == 2).count())
+    }
+
+    /// 置換基の数より先に比べる鎖のロカント (P-44.4.1 (h)-(j)): `at` (接尾語、遊離原子価) の位置、
+    /// 多重結合の位置、二重結合の位置。2 つの向きの小さいほう。
+    pub(super) fn chain_locs(&self, p: &[usize], at: &[usize]) -> [Vec<usize>; 3] {
+        let n = p.len();
+        let on: Vec<usize> = (0..n).filter(|&i| at.contains(&p[i])).collect();
+        let bonds: Vec<(usize, u8)> = (1..n).map(|i| (i, self.m.order(p[i - 1], p[i]))).filter(|x| x.1 > 1).collect();
+        let way = |back: bool| {
+            let mut a: Vec<usize> = on.iter().map(|&i| if back { n - i } else { i + 1 }).collect();
+            let mut b: Vec<(usize, u8)> = bonds.iter().map(|&(i, o)| (if back { n - i } else { i }, o)).collect();
+            a.sort();
+            b.sort();
+            [a, b.iter().map(|x| x.0).collect(), b.iter().filter(|x| x.1 == 2).map(|x| x.0).collect()]
+        };
+        way(false).min(way(true))
     }
 
     /// 鎖の置換基の数 (主特性基を除く)。
@@ -835,7 +852,9 @@ impl<'a> Namer<'a> {
         // 環が鎖より上位 (主特性基の数が同じなら)
         // (`2-(pyridin-1-ium-1-yl)ethan-1-aminium`: 陽イオンの数が同じなら接尾語のあるほう)
         let tie = cat && cm > 0 && cm == ring_best && cands.iter().all(|c| c.rank.0 < cm || c.groups.is_empty());
-        if cands.is_empty() || cm > ring_best || tie {
+        // 環より主特性基の多い、骨格置換命名の鎖 (`3,6,9,12-tetraoxatetradecane-1,14-dioic acid`)
+        let many = suf.is_some() && !cands.is_empty() && cm <= ring_best && gs.len() > ring_best && !self.long_chains(gs, suf, ring_best + 1).is_empty();
+        if cands.is_empty() || cm > ring_best || tie || many {
             self.picked.set((std::cmp::Reverse(cm), 0, amine));
             let core: HashSet<usize> = gs.iter().flat_map(|g| g.core.iter().copied()).collect();
             chains.retain(|c| c.groups.len() == cm);
@@ -844,13 +863,13 @@ impl<'a> Namer<'a> {
                 let (u, d) = self.unsat(p);
                 // `…-N-methylpropanamide`: N の置換基も数える (P-45.2.1)
                 let on = if self.opt.full { 0 } else { c.groups.iter().zip(&c.anchors).map(|(&i, &a)| self.tag_subs(gs[i], a)).sum() };
-                (p.len(), u, d, self.n_subs(p, &core, None) + on)
+                (p.len(), u, d, std::cmp::Reverse(self.chain_locs(p, &c.anchors)), self.n_subs(p, &core, None) + on)
             };
             let best = chains.iter().map(k).max();
             chains.retain(|c| Some(k(c)) == best);
             cands = chains;
             // 骨格置換命名は倍数命名より先 (P-51.1.4)
-            let long = self.long_chains(gs, suf, cm);
+            let long = self.long_chains(gs, suf, if many { ring_best + 1 } else { cm });
             if !long.is_empty() {
                 cands = long.into_iter().map(|(p, end, groups, anchors)| C { skel: Skel::Chain(p), end, rank: (groups.len(), 0), groups, anchors }).collect();
             } else if let Some(t) = suf.and_then(|_| self.multiplicative(&sets(&cands))) {
@@ -885,15 +904,6 @@ impl<'a> Namer<'a> {
             if let Some(t) = self.multiplicative(&sets(&cands)) {
                 return Ok(t);
             }
-            // P-45.2.1: 接頭語の多い母体 (`4-methoxy-N-phenylaniline`)
-            let subs = |c: &C| {
-                let Skel::Ring(s) = c.skel else { unreachable!() };
-                let core: HashSet<usize> = c.groups.iter().flat_map(|&i| gs[i].core.iter().copied()).collect();
-                let on: usize = c.groups.iter().zip(&c.anchors).map(|(&i, &a)| self.tag_subs(gs[i], a)).sum();
-                on + self.n_subs(&m.systems[s], &core, None)
-            };
-            let most = cands.iter().map(subs).max();
-            cands.retain(|c| self.opt.full || Some(subs(c)) == most);
         }
         if cands.is_empty() {
             return Err(NameError::Unsupported("no parent hydride".into()));
@@ -902,7 +912,8 @@ impl<'a> Namer<'a> {
         // 立体 (Z, R の多いもの、位置の小さいもの) はアルファベット順の後 (P-45.6)
         type Stereo = Vec<(std::cmp::Reverse<usize>, Vec<Loc>)>;
         let ester = !self.opt.full && cands.len() > 1 && suf.is_some_and(|s| !(rank::ANHYDRIDE..=rank::PEROXYANHYDRIDE).contains(&s.rank));
-        let mut best: Option<(Vec<Vec<Loc>>, Vec<AlcoholRank>, String, Stereo, String)> = None;
+        type Order = (String, Vec<(bool, u32)>);
+        let mut best: Option<(Vec<Vec<Loc>>, Vec<AlcoholRank>, Order, Stereo, String)> = None;
         let mut err = None;
         for c in cands {
             let used: Vec<&Group> = c.groups.iter().map(|&i| gs[i]).collect();
@@ -915,7 +926,8 @@ impl<'a> Namer<'a> {
                     alc.sort();
                     // (同じ順位のものの数と、単位の外へのつなぎは比べない: `ethane-1,2-diyl bis[3-(…)propanoate]`)
                     alc.dedup();
-                    let k = (score, alc, crate::text::alpha_key(&text), st, text);
+                    let order = (crate::text::alpha_key(&text), if self.opt.full { vec![] } else { crate::text::number_key(&text) });
+                    let k = (score, alc, order, st, text);
                     if best.as_ref().is_none_or(|b| k < *b) {
                         best = Some(k);
                     }
@@ -948,7 +960,8 @@ impl<'a> Namer<'a> {
         let v = self.a_chains(&all, &HashSet::new(), &also, &|p| {
             // 別の主特性基の炭素が途中にない
             let inner = p.len() > 2 && p[1..p.len() - 1].iter().any(|a| gs.iter().any(|g| g.c == Some(*a)));
-            !inner && (suf.is_none() || on(p).len() >= most.max(1))
+            let n = on(p).len();
+            (!inner && (suf.is_none() || n >= most.max(1))).then_some(n)
         });
         let term = suf.is_some_and(|s| !s.term.is_empty());
         v.into_iter()
@@ -1210,14 +1223,28 @@ impl<'a> Namer<'a> {
             st.sort();
             let mut zs: Vec<Loc> = ez.iter().filter(|x| x.2 == 'Z').map(|x| at(n, x.0)).collect();
             zs.sort();
+            // 骨格の電荷の中心は接尾語より先 (P-70.3.3.2.2, P-73.5.3.2)、遊離原子価と `yl` よりは後 (P-72.6, P-75)
+            let ends = l(if anchor_shown { j.anchors.clone() } else { vec![] });
+            let valence = matches!(&j.end, End::Yl(_)) || matches!(&j.end, End::On(w) if w.starts_with("yl"));
+            // (電荷のない母体は後: `3-[…boranuidyl]-1-methyl-1H-imidazol-3-ium`)
+            let ions = if charged.is_empty() { vec![Loc::num(9999)] } else { l(charged.clone()) };
+            let (ends, ions) = if valence || self.opt.full { (ends, ions) } else { (ions, ends) };
+            // 環のヘテロ原子のロカント: 組として、次に元素の順に (P-44.4.1 (e)(f))
+            let mut het: Vec<usize> = if ring.is_some() && !self.opt.full { atoms.iter().copied().filter(|&a| !m.is_c(a)).collect() } else { vec![] };
+            let set = l(het.clone());
+            het.sort_by_key(|&a| (rings::a_rank(m.el(a)), at(n, a)));
             let score = vec![
                 l(hy.iter().flat_map(|h| h.ind.clone()).collect()),
-                l(if anchor_shown { j.anchors.clone() } else { vec![] }),
-                l(charged.clone()),
+                set,
+                het.iter().map(|&a| at(n, a)).collect(),
+                ends,
+                ions,
                 vec![Loc::num(gaps)],
                 unsat,
                 whole,
                 dbl.iter().map(|x| x.0.clone()).collect(),
+                // 接頭語の多い母体 (P-45.2.1): `4-methoxy-N-phenylaniline`
+                vec![Loc::num(if self.opt.full { 0 } else { 9999 - (subs.len() + j.extra.len()).min(9999) })],
                 // 倍数命名でつなぐ位置は、接頭語より先に小さくする (P-15.3.1.3)
                 l(subs.iter().filter(|x| x.1.text == "\u{1}").map(|x| x.0).collect()),
                 low,
@@ -1849,10 +1876,10 @@ impl<'a> Namer<'a> {
     }
 
     fn best_chain<'j>(&self, mut paths: Vec<Vec<usize>>, from: usize, job: &dyn Fn(&[usize]) -> Job<'j>) -> R<(String, bool)> {
-        let core = job(&paths[0]).core;
+        let Job { core, anchors: at, .. } = job(&paths[0]);
         let k = |p: &Vec<usize>| {
             let (u, d) = self.unsat(p);
-            (p.len(), u, d, self.n_subs(p, &core, Some(from)))
+            (p.len(), u, d, std::cmp::Reverse(self.chain_locs(p, &at)), self.n_subs(p, &core, Some(from)))
         };
         let best = paths.iter().map(k).max().unwrap();
         paths.retain(|p| k(p) == best);
