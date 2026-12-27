@@ -27,6 +27,8 @@ pub struct MarkushTerm {
     full: bool,
     /// 置換基を含めた炭素の数 (`C7-12 aralkyl`)
     total: Option<Range>,
+    /// 位置番号の付いた置換基 (`3,4-difluorophenyl`): 位置と、そこに付く基の候補
+    placed: Vec<(usize, Vec<MarkushTerm>)>,
 }
 
 /// 置換基の候補と、付く数。
@@ -97,13 +99,20 @@ struct Shape {
     bonds: Vec<Vec<(usize, u8)>>,
     /// 0 番の原子に結合点があるか
     rooted: bool,
+    /// 原子の位置番号 (縮環の原子は 0)。番号の分からない形では空
+    locants: Vec<usize>,
 }
 
 impl Shape {
     /// `*` で結合点を書いた SMILES か、`*` のない環。
     fn new(smiles: &str) -> Shape {
+        Shape::build(smiles).expect("a built-in group").0
+    }
+
+    /// 形と、その原子の `smiles` での番号。
+    fn build(smiles: &str) -> Option<(Shape, Vec<usize>)> {
         let read = parse_cxsmiles(smiles).and_then(|c| c.to_graph());
-        let t = MarkushTarget::new(read.expect("a built-in group"));
+        let t = MarkushTarget::new(read.ok()?);
         let star = |x: usize| t.graph.atoms[x].atomic_num == 0;
         let n = t.graph.atoms.len();
         let anchor = (0..n).find(|&x| star(x));
@@ -133,11 +142,73 @@ impl Shape {
             let bond = |j: usize| Some((j, t.order(order[i], order[j])?.twice));
             (0..i).filter_map(bond).collect()
         };
-        Shape {
+        let shape = Shape {
             atoms: order.iter().map(atom).collect(),
             bonds: (0..order.len()).map(earlier).collect(),
             rooted: anchor.is_some(),
+            locants: Vec::new(),
+        };
+        Some((shape, order))
+    }
+
+    /// 位置番号の順に書かれた環 `smiles` (`WORDS` の環) の、`root` 番に結合点があるもの。
+    fn numbered(smiles: &str, root: Option<usize>) -> Option<Shape> {
+        let numbers = numbering(smiles)?;
+        let Some(root) = root else {
+            let (mut shape, order) = Shape::build(smiles)?;
+            shape.locants = order.iter().map(|&x| numbers[x]).collect();
+            return Some(shape);
+        };
+        let at = numbers.iter().position(|&n| n == root && n > 0)?;
+        // `at` 番目の原子と環の番号の後に結合点を書く
+        let mut text = String::new();
+        let mut rest = smiles;
+        let mut i = 0;
+        while !rest.is_empty() {
+            let atom = match rest.strip_prefix('[') {
+                Some(r) => r.find(']')? + 2,
+                None => 1,
+            };
+            let is_atom = rest.starts_with(|c: char| c == '[' || c.is_ascii_alphabetic());
+            if !is_atom {
+                text.push_str(&rest[..1]);
+                rest = &rest[1..];
+                continue;
+            }
+            let digits = rest[atom..].trim_start_matches(|c: char| c.is_ascii_digit());
+            let end = rest.len() - digits.len();
+            if i == at {
+                let symbol = if &rest[..atom] == "[nH]" {
+                    "n"
+                } else {
+                    &rest[..atom]
+                };
+                text.push_str(symbol);
+                text.push_str(&rest[atom..end]);
+                text.push_str("(*)");
+            } else {
+                text.push_str(&rest[..end]);
+            }
+            i += 1;
+            rest = &rest[end..];
         }
+        let (mut shape, order) = Shape::build(&text)?;
+        shape.locants = order
+            .iter()
+            .map(|&x| numbers[x - usize::from(x > at)])
+            .collect();
+        Some(shape)
+    }
+}
+
+/// 環の原子の位置番号 (SMILES の順)。単環と、1 番から書いた 2 環の縮合環だけが分かる。
+fn numbering(smiles: &str) -> Option<Vec<usize>> {
+    let n = Shape::build(smiles)?.1.len();
+    match n {
+        9 if smiles.ends_with("2ccccc12") => Some(vec![1, 2, 3, 0, 4, 5, 6, 7, 0]),
+        10 if smiles.ends_with("2ccccc12") => Some(vec![1, 2, 3, 4, 0, 5, 6, 7, 8, 0]),
+        _ if smiles.contains('2') => None,
+        n => Some((1..=n).collect()),
     }
 }
 
@@ -548,7 +619,52 @@ impl<'a> Block<'a> {
             return Ok(false);
         }
         let rest: Vec<Rest> = edges.iter().map(|e| (e.0, e.1, false)).collect();
-        self.substituents(term, &rest)
+        let (false, Some(shape)) = (term.placed.is_empty(), shape) else {
+            return self.substituents(term, &rest);
+        };
+        for &x in own.iter().filter(|&&x| !shape.rooted || x == at[0]) {
+            let allowed = |y: usize| own.contains(&y);
+            let mut fits = |map: &[usize]| {
+                let locant = |x: usize| map.iter().position(|&y| y == x).map(|i| shape.locants[i]);
+                self.placed(term, &term.placed, &locant, &mut rest.clone())
+            };
+            if self.embed(shape, &mut vec![x], &allowed, &mut fits)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// `placed` の置換基が決まった位置にあり、残りの `rest` も許された置換基か。
+    fn placed(
+        &self,
+        term: &MarkushTerm,
+        placed: &[(usize, Vec<MarkushTerm>)],
+        locant: &dyn Fn(usize) -> Option<usize>,
+        rest: &mut Vec<Rest>,
+    ) -> Result<bool, ChemError> {
+        self.step()?;
+        let Some(((at, terms), placed)) = placed.split_first() else {
+            return self.substituents(term, rest);
+        };
+        for i in 0..rest.len() {
+            let (x, y, _) = rest[i];
+            if locant(x) != Some(*at) {
+                continue;
+            }
+            for t in terms {
+                if self.matches(t, &[x], &[y])? {
+                    let own = rest.remove(i);
+                    let found = self.placed(term, placed, locant, rest);
+                    rest.insert(i, own);
+                    if found? {
+                        return Ok(true);
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(false)
     }
 
     /// 基に入らなかった部分を、許された置換基に割り当てられるか。
@@ -616,6 +732,7 @@ impl MarkushTerm {
             substituted: false,
             full: false,
             total: None,
+            placed: Vec::new(),
         }
     }
 
@@ -652,14 +769,10 @@ impl MarkushTerm {
     fn each_place(&mut self, f: &dyn Fn(&mut MarkushTerm)) -> usize {
         let bare = matches!(self.base, Base::Fixed { open: Some(_), .. }) && self.subs.is_empty();
         let mut n = 0;
-        for sub in &mut self.subs {
+        let placed = self.placed.iter_mut().map(|p| &mut p.1);
+        for terms in self.subs.iter_mut().map(|s| &mut s.terms).chain(placed) {
             // 候補のうち実際に付くのはどれか 1 つ
-            n += sub
-                .terms
-                .iter_mut()
-                .map(|t| t.each_place(f))
-                .max()
-                .unwrap_or(0);
+            n += terms.iter_mut().map(|t| t.each_place(f)).max().unwrap_or(0);
         }
         if self.is_carbon() || bare {
             f(self);
@@ -782,34 +895,57 @@ const WORDS: &[(&str, Word)] = &[
     ("cycloheptyl|シクロヘプチル", Word::Cycle(Ring::Cycloalkyl, "C1CCCCCC1")),
     ("adamantyl|アダマンチル", Word::Cycle(Ring::Cycloalkyl, "C1C2CC3CC1CC(C2)C3")),
     ("phenyl|フェニル", Word::Cycle(Ring::Aryl, "c1ccccc1")),
-    ("naphthyl|ナフチル", Word::Cycle(Ring::Aryl, "c1ccc2ccccc2c1")),
+    ("naphthyl|naphthalenyl|ナフチル|ナフタレニル", Word::Cycle(Ring::Aryl, "c1cccc2ccccc12")),
     ("anthryl|anthracenyl|アントリル", Word::Cycle(Ring::Aryl, "c1ccc2cc3ccccc3cc2c1")),
     ("benzyl|ベンジル", Word::Same("phenyl methyl")),
     ("phenethyl|フェネチル", Word::Fixed("*CCc1ccccc1")),
     ("benzoyl|ベンゾイル", Word::Same("phenyl carbonyl")),
     ("phenoxy|フェノキシ", Word::Same("phenyl oxy")),
-    ("pyridyl|pyridinyl|ピリジル|ピリジニル", Word::Cycle(Ring::Heteroaryl, "c1ccncc1")),
-    ("pyrimidinyl|pyrimidyl|ピリミジニル|ピリミジル", Word::Cycle(Ring::Heteroaryl, "c1cncnc1")),
-    ("pyrazinyl|ピラジニル", Word::Cycle(Ring::Heteroaryl, "c1cnccn1")),
-    ("pyridazinyl|ピリダジニル", Word::Cycle(Ring::Heteroaryl, "c1ccnnc1")),
-    ("furyl|furanyl|フリル|フラニル", Word::Cycle(Ring::Heteroaryl, "c1ccoc1")),
-    ("thienyl|チエニル", Word::Cycle(Ring::Heteroaryl, "c1ccsc1")),
-    ("indolyl|インドリル", Word::Cycle(Ring::Heteroaryl, "c1ccc2[nH]ccc2c1")),
-    ("quinolinyl|quinolyl|キノリニル|キノリル", Word::Cycle(Ring::Heteroaryl, "c1ccc2ncccc2c1")),
-    ("isoquinolinyl|isoquinolyl|イソキノリニル|イソキノリル", Word::Cycle(Ring::Heteroaryl, "c1ccc2cnccc2c1")),
-    ("pyrrolyl|ピロリル", Word::Cycle(Ring::Heteroaryl, "c1cc[nH]c1")),
-    ("imidazolyl|イミダゾリル", Word::Cycle(Ring::Heteroaryl, "c1c[nH]cn1")),
-    ("pyrazolyl|ピラゾリル", Word::Cycle(Ring::Heteroaryl, "c1cn[nH]c1")),
-    ("thiazolyl|チアゾリル", Word::Cycle(Ring::Heteroaryl, "c1cscn1")),
-    ("oxazolyl|オキサゾリル", Word::Cycle(Ring::Heteroaryl, "c1cocn1")),
-    ("piperidinyl|piperidyl|ピペリジニル|ピペリジル", Word::Cycle(Ring::Heterocycloalkyl, "C1CCNCC1")),
-    ("pyrrolidinyl|ピロリジニル", Word::Cycle(Ring::Heterocycloalkyl, "C1CCNC1")),
-    ("piperazinyl|ピペラジニル", Word::Cycle(Ring::Heterocycloalkyl, "C1CNCCN1")),
-    ("morpholinyl|モルホリニル", Word::Cycle(Ring::Heterocycloalkyl, "C1COCCN1")),
+    ("pyridyl|pyridinyl|ピリジル|ピリジニル", Word::Cycle(Ring::Heteroaryl, "n1ccccc1")),
+    ("pyrimidinyl|pyrimidyl|ピリミジニル|ピリミジル", Word::Cycle(Ring::Heteroaryl, "n1cnccc1")),
+    ("pyrazinyl|ピラジニル", Word::Cycle(Ring::Heteroaryl, "n1ccncc1")),
+    ("pyridazinyl|ピリダジニル", Word::Cycle(Ring::Heteroaryl, "n1ncccc1")),
+    ("furyl|furanyl|フリル|フラニル", Word::Cycle(Ring::Heteroaryl, "o1cccc1")),
+    ("thienyl|チエニル", Word::Cycle(Ring::Heteroaryl, "s1cccc1")),
+    ("indolyl|インドリル", Word::Cycle(Ring::Heteroaryl, "[nH]1ccc2ccccc12")),
+    ("quinolinyl|quinolyl|キノリニル|キノリル", Word::Cycle(Ring::Heteroaryl, "n1cccc2ccccc12")),
+    ("isoquinolinyl|isoquinolyl|イソキノリニル|イソキノリル", Word::Cycle(Ring::Heteroaryl, "c1nccc2ccccc12")),
+    ("pyrrolyl|ピロリル", Word::Cycle(Ring::Heteroaryl, "[nH]1cccc1")),
+    ("imidazolyl|イミダゾリル", Word::Cycle(Ring::Heteroaryl, "[nH]1cncc1")),
+    ("pyrazolyl|ピラゾリル", Word::Cycle(Ring::Heteroaryl, "[nH]1nccc1")),
+    ("thiazolyl|チアゾリル", Word::Cycle(Ring::Heteroaryl, "s1cncc1")),
+    ("oxazolyl|オキサゾリル", Word::Cycle(Ring::Heteroaryl, "o1cncc1")),
+    ("piperidinyl|piperidyl|ピペリジニル|ピペリジル", Word::Cycle(Ring::Heterocycloalkyl, "N1CCCCC1")),
+    ("pyrrolidinyl|ピロリジニル", Word::Cycle(Ring::Heterocycloalkyl, "N1CCCC1")),
+    ("piperazinyl|ピペラジニル", Word::Cycle(Ring::Heterocycloalkyl, "N1CCNCC1")),
+    ("morpholinyl|モルホリニル", Word::Cycle(Ring::Heterocycloalkyl, "O1CCNCC1")),
+    ("isoxazolyl|イソオキサゾリル|イソキサゾリル", Word::Cycle(Ring::Heteroaryl, "o1nccc1")),
+    ("isothiazolyl|イソチアゾリル", Word::Cycle(Ring::Heteroaryl, "s1nccc1")),
+    ("benzofuranyl|benzofuryl|ベンゾフラニル", Word::Cycle(Ring::Heteroaryl, "o1ccc2ccccc12")),
+    ("benzothiophenyl|benzothienyl|ベンゾチエニル", Word::Cycle(Ring::Heteroaryl, "s1ccc2ccccc12")),
+    ("benzimidazolyl|ベンゾイミダゾリル|ベンズイミダゾリル", Word::Cycle(Ring::Heteroaryl, "[nH]1cnc2ccccc12")),
+    ("benzoxazolyl|ベンゾオキサゾリル", Word::Cycle(Ring::Heteroaryl, "o1cnc2ccccc12")),
+    ("benzothiazolyl|ベンゾチアゾリル", Word::Cycle(Ring::Heteroaryl, "s1cnc2ccccc12")),
+    ("indazolyl|インダゾリル", Word::Cycle(Ring::Heteroaryl, "[nH]1ncc2ccccc12")),
+    ("azetidinyl|アゼチジニル", Word::Cycle(Ring::Heterocycloalkyl, "N1CCC1")),
+    ("oxetanyl|オキセタニル", Word::Cycle(Ring::Heterocycloalkyl, "O1CCC1")),
+    ("tetrahydrofuranyl|tetrahydrofuryl|テトラヒドロフラニル", Word::Cycle(Ring::Heterocycloalkyl, "O1CCCC1")),
+    ("tetrahydropyranyl|テトラヒドロピラニル", Word::Cycle(Ring::Heterocycloalkyl, "O1CCCCC1")),
+    ("morpholino|モルホリノ", Word::Cycle(Ring::Heterocycloalkyl, "*N1CCOCC1")),
+    ("piperidino|ピペリジノ", Word::Cycle(Ring::Heterocycloalkyl, "*N1CCCCC1")),
+    ("indenyl|インデニル", Word::Cycle(Ring::Carbocycle, "C1C=Cc2ccccc12")),
+    ("fluorenyl|フルオレニル", Word::Cycle(Ring::Carbocycle, "C1c2ccccc2-c2ccccc12")),
+    ("phenanthrenyl|phenanthryl|フェナントレニル|フェナントリル", Word::Cycle(Ring::Aryl, "c1ccc2c(c1)ccc1ccccc12")),
+    ("azulenyl|アズレニル", Word::Cycle(Ring::Aryl, "c1cc2cccccc2c1")),
+    ("vinyl|ethenyl|ビニル", Word::Fixed("*C=C")),
+    ("allyl|アリル", Word::Fixed("*CC=C")),
+    ("ethynyl|エチニル", Word::Fixed("*C#C")),
+    ("propargyl|プロパルギル", Word::Fixed("*CC#C")),
+    ("sulfo|sulfonic acid|sulfonic|スルホ|スルホン酸", Word::Fixed("*S(=O)(=O)O")),
     ("mono|モノ", Word::Times(1, 1)),
     ("%", Word::Times(1, 2)),
-    ("di|ジ", Word::Times(2, 2)),
-    ("tri|トリ", Word::Times(3, 3)),
+    ("di|bis|ジ|ビス", Word::Times(2, 2)),
+    ("tri|tris|トリ|トリス", Word::Times(3, 3)),
     ("tetra|テトラ", Word::Times(4, 4)),
     ("penta|ペンタ", Word::Times(5, 5)),
     ("per|パー|ペル", Word::Per),
@@ -819,6 +955,7 @@ const WORDS: &[(&str, Word)] = &[
 /// 先にそろえておく言い回し。`?<` は「右の基で置換されていてもよい」、`!<` は「右の基で
 /// 置換された」、`?>` と `!>` は置換基が左に書かれたもの、`?` と `!` は置換基を問わないもの。
 const PHRASES: &[(&str, &str)] = &[
+    ("n,n-", ""),
     ("同一または異なる", ""),
     ("同一又は異なる", ""),
     ("同一でも異なっていてもよい", ""),
@@ -989,7 +1126,20 @@ fn normalize(text: &str) -> String {
                 || matches!(next, [Some('c'), Some(b)] if b.is_ascii_digit() && w.starts_with("to"));
             chars[i..].iter().take(n).copied().eq(w.chars()) && number
         });
-        if let (true, Some(w)) = (after_number, word) {
+        // `2- or 4-fluorophenyl` は位置番号の並びで、範囲ではない
+        let locant = word.is_some_and(|w| !w.starts_with(['t', 'か'])) && {
+            let before = chars[..i].iter().rev().find(|c| **c != ' ');
+            let after: String = chars[i..]
+                .iter()
+                .skip_while(|c| !c.is_ascii_digit())
+                .collect();
+            let after = after.trim_start_matches(|c: char| c.is_ascii_digit());
+            let named = after
+                .strip_prefix('-')
+                .is_some_and(|r| !r.starts_with("member"));
+            before == Some(&'-') && named
+        };
+        if let (true, Some(w), false) = (after_number, word, locant) {
             chars.splice(i..i + w.chars().count(), ['-']);
         }
         i += 1;
@@ -1015,7 +1165,39 @@ fn normalize(text: &str) -> String {
             c => out.push(c),
         }
     }
-    out.trim().to_string()
+    join_locants(out.trim())
+}
+
+/// 位置番号の間の `,` を、項目の区切りと間違えないよう `&` にする (`3,4-difluoro`)。
+fn join_locants(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while !rest.is_empty() {
+        let inside = |c: char| c.is_ascii_digit() || c == ',';
+        let end = rest.find(|c| !inside(c)).unwrap_or(rest.len());
+        let (run, after) = rest.split_at(end);
+        let mut next = after.chars();
+        let hyphen = next.next() == Some('-') && next.next().is_some_and(|c| !c.is_ascii_digit());
+        // `C3-6,2-` は範囲の終わり、`hydroxy-2,3-` は番号の始まり
+        let before = out.strip_suffix('-').unwrap_or(&out);
+        let own = if before.len() < out.len() {
+            !before.ends_with(|c: char| c.is_ascii_digit())
+        } else {
+            !out.ends_with(char::is_alphanumeric)
+        };
+        // 前の項目との区切りは残す
+        let numbers = run.trim_start_matches(',');
+        out.push_str(&run[..run.len() - numbers.len()]);
+        if hyphen && (own || run.len() != numbers.len()) && !numbers.contains(",,") {
+            out.push_str(&numbers.replace(',', "&"));
+        } else {
+            out.push_str(numbers);
+        }
+        let skip = after.chars().next().map_or(0, char::len_utf8);
+        out.push_str(&after[..skip]);
+        rest = &after[skip..];
+    }
+    out
 }
 
 /// 括弧の外の `at` で区切る。
@@ -1036,7 +1218,7 @@ fn split(s: &str, at: char) -> Vec<&str> {
 
 /// 言葉で書かれた基の並び。
 pub(super) fn read(text: &str) -> Result<Vec<MarkushTerm>, ChemError> {
-    if text.contains(['?', '!', '<', '>', '%']) {
+    if text.contains(['?', '!', '<', '>', '%', '&']) {
         return Err(wrong(text, "unexpected symbol"));
     }
     let folded: String = text.chars().map(fold).collect();
@@ -1044,6 +1226,8 @@ pub(super) fn read(text: &str) -> Result<Vec<MarkushTerm>, ChemError> {
     if folded.contains(private) {
         return Err(wrong(text, "unexpected symbol"));
     }
+    // 小文字にすると `s-butyl` (sec-ブチル) と区別できなくなる
+    let folded = folded.replace("S-but", "-S-but");
     let (s, formulas) = take_formulas(&folded);
     let s = normalize(&s);
     let mut depth = 0;
@@ -1280,19 +1464,55 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     if let Some((_, smiles)) = ABBREVIATIONS.iter().find(known) {
         return Ok(vec![fixed(smiles, None, true)]);
     }
-    // `-O-alkyl` は結合点の側から書いたもの
-    for (prefix, link) in [
-        ("o-", "oxy"),
-        ("s-", "thio"),
-        ("nh-", "amino"),
-        ("co-", "carbonyl"),
-        ("so2-", "sulfonyl"),
-    ] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            return compose(&format!("{rest} {link}"));
-        }
+    // `s-butyl` は sec-ブチル、`-S-butyl` は硫黄を通してつながるブチル
+    let secondary = s.starts_with("s-but") && !text.trim().starts_with('-');
+    match outward(s).filter(|_| !secondary) {
+        Some(words) => compose(&words),
+        None => compose(s),
     }
-    compose(s)
+}
+
+/// `O-alkyl` や `NHCO(alkyl)`、`N(alkyl)2` のように結合点の側から書いた基を、右から左へ
+/// 並べ直す (`alkyl carbonyl amino`)。
+fn outward(s: &str) -> Option<String> {
+    const LINKS: &[(&str, &str)] = &[
+        ("c(=o)", "carbonyl"),
+        ("c(o)", "carbonyl"),
+        ("s(=o)2", "sulfonyl"),
+        ("s(o)2", "sulfonyl"),
+        ("so2", "sulfonyl"),
+        ("co", "carbonyl"),
+        ("nh", "amino"),
+        ("o", "oxy"),
+        ("s", "thio"),
+    ];
+    let mut links = Vec::new();
+    let mut rest = s;
+    let (group, twice) = loop {
+        // `N(X)2`
+        if let Some(r) = rest.strip_prefix("n(") {
+            let (group, "2") = split_closing(r)? else {
+                return None;
+            };
+            links.push("amino");
+            break (group, true);
+        }
+        let (name, link) = LINKS.iter().find(|l| rest.starts_with(l.0))?;
+        links.push(link);
+        rest = &rest[name.len()..];
+        if let Some(r) = rest.strip_prefix('-') {
+            // `O-CO-alkyl` なら続きがある
+            if outward(r).is_none() {
+                break (r, false);
+            }
+            rest = r;
+        } else if let Some(group) = enclosed(rest) {
+            break (group, false);
+        }
+    };
+    links.reverse();
+    let di = if twice { "di" } else { "" };
+    Some(format!("{di}({group}) {}", links.join(" ")))
 }
 
 fn fixed(smiles: &str, open: Option<usize>, bare: bool) -> MarkushTerm {
@@ -1317,9 +1537,17 @@ struct Composer {
     ranged: bool,
     free: bool,
     substituted: bool,
+    /// 直前に読んだ位置番号
+    locants: Option<Vec<usize>>,
+    /// 位置の決まった、環を待っている置換基
+    placed: Vec<(usize, Vec<MarkushTerm>)>,
 }
 
 fn compose(text: &str) -> Result<Vec<MarkushTerm>, String> {
+    Ok(composed(text)?.current)
+}
+
+fn composed(text: &str) -> Result<Composer, String> {
     let mut c = Composer::default();
     c.words(text)?;
     if let Some(r) = c.carbons.take() {
@@ -1331,6 +1559,9 @@ fn compose(text: &str) -> Result<Vec<MarkushTerm>, String> {
     }
     if c.atoms.is_some() || c.next_times.is_some() || c.per || c.times.is_some() {
         return Err(format!("a prefix without a group in {text:?}"));
+    }
+    if c.locants.is_some() || !c.placed.is_empty() {
+        return Err(format!("a position without a ring in {text:?}"));
     }
     if c.current.is_empty() {
         return Err(format!("no group in {text:?}"));
@@ -1348,16 +1579,31 @@ fn compose(text: &str) -> Result<Vec<MarkushTerm>, String> {
             t.each_place(&|t| t.substituted = only);
         }
     }
-    Ok(c.current)
+    Ok(c)
 }
 
 impl Composer {
     fn words(&mut self, text: &str) -> Result<(), String> {
         let mut s = text;
         loop {
-            s = s.trim_start_matches([' ', '-', '(', ')', '[', ']']);
+            s = s.trim_start_matches([' ', '-', ')', ']']);
             if s.is_empty() {
                 return Ok(());
+            }
+            if let Some(r) = s.strip_prefix(['(', '[']) {
+                // `bis(methylsulfonyl)amino`: 括弧の中がそれだけで基なら、まとめて 1 つ
+                // (`C7-12 (aryl)alkyl` の炭素数は、括弧の外の基にも掛かる)
+                let alone =
+                    self.current.is_empty() && self.carbons.is_none() && self.atoms.is_none();
+                let group = split_closing(r).filter(|_| s.starts_with('(') && alone);
+                let read = group.and_then(|(inner, rest)| Some((composed(inner).ok()?, rest)));
+                s = r;
+                if let Some((inner, rest)) = read {
+                    self.ranged = inner.ranged;
+                    self.finish(inner.current)?;
+                    s = rest;
+                }
+                continue;
             }
             if let Some(r) = s.strip_prefix('?').or(s.strip_prefix('!')) {
                 let optional = s.starts_with('?');
@@ -1398,6 +1644,16 @@ impl Composer {
                     s = rest;
                     continue;
                 }
+                // `3,4-difluorophenyl`
+                if let Some((locants, rest)) = locants(s) {
+                    if self.locants.is_none() && !self.current.is_empty() {
+                        return Err(format!("a substituent without a position in {text:?}"));
+                    }
+                    self.place(text)?;
+                    self.locants = Some(locants);
+                    s = rest;
+                    continue;
+                }
                 // `1-5-halogeno-C1-4-alkyl`
                 if self.next_times.is_none() && matches!(word(rest), Some((Word::Halogen(_), _))) {
                     self.next_times = Some(r);
@@ -1415,12 +1671,87 @@ impl Composer {
                     continue;
                 }
             }
+            if let Some((smiles, kind, at, rest)) = numbered_ring(s) {
+                let shape = Shape::numbered(smiles, Some(at));
+                let shape = shape.ok_or_else(|| format!("position {at} in {text:?}"))?;
+                self.cycle(kind, shape, text)?;
+                s = rest;
+                continue;
+            }
             let Some((word, n)) = word(s) else {
                 return Err(format!("unknown word {s:?}"));
             };
             s = &s[n..];
+            if let (Word::Cycle(kind, smiles), true, Some([at])) =
+                (word, self.current.is_empty(), self.locants.as_deref())
+            {
+                // `2-pyridylmethyl` の番号は結合点、`4-morpholinophenyl` の番号は後の環の位置
+                let hetero = smiles.contains(['n', 'N', 'o', 'O', 's']) || smiles.contains('2');
+                if hetero && !smiles.starts_with('*') && !mentions_ring(s) {
+                    let shape = Shape::numbered(smiles, Some(*at));
+                    let shape = shape.ok_or_else(|| format!("position {at} in {text:?}"))?;
+                    self.locants = None;
+                    self.cycle(kind, shape, text)?;
+                    continue;
+                }
+            }
             self.add(word, text)?;
         }
+    }
+
+    /// 読み終えた置換基を、書かれた位置に置く。
+    fn place(&mut self, text: &str) -> Result<(), String> {
+        let Some(locants) = self.locants.take() else {
+            if self.current.is_empty() || self.placed.is_empty() {
+                return Ok(());
+            }
+            return Err(format!("a substituent without a position in {text:?}"));
+        };
+        let n = self.times.take().unwrap_or((1, 1));
+        if self.current.is_empty() || n != (locants.len(), locants.len()) {
+            return Err(format!(
+                "the positions in {text:?} do not fit the substituents"
+            ));
+        }
+        let terms = std::mem::take(&mut self.current);
+        if terms
+            .iter()
+            .any(|t| t.ends() > 1 || t.is_hydrogen() || !t.complete())
+        {
+            return Err(format!("the words of {text:?} do not combine"));
+        }
+        self.placed
+            .extend(locants.into_iter().map(|l| (l, terms.clone())));
+        Ok(())
+    }
+
+    /// 決まった形の環を加える。
+    fn cycle(&mut self, kind: Ring, shape: Shape, text: &str) -> Result<(), String> {
+        let placed = if self.locants.is_none() || !self.current.is_empty() {
+            self.place(text)?;
+            std::mem::take(&mut self.placed)
+        } else {
+            // `4-cyclopropylphenyl`: この環が置換基
+            Vec::new()
+        };
+        let root = shape.locants.first().filter(|_| shape.rooted);
+        // 結合点のある炭素には、飽和環ならもう 1 つ付く
+        let taken = |l: &usize| {
+            let saturated = matches!(kind, Ring::Cycloalkyl | Ring::Heterocycloalkyl);
+            !shape.locants.contains(l) || (root == Some(l) && !saturated)
+        };
+        if let Some((l, _)) = placed.iter().find(|p| p.0 == 0 || taken(&p.0)) {
+            return Err(format!("position {l} in {text:?}"));
+        }
+        let mut new = MarkushTerm::new(Base::Ring {
+            kind,
+            carbons: (0, MANY),
+            atoms: (3, MANY),
+            shape: Some(shape),
+            ends: 1,
+        });
+        new.placed = placed;
+        self.push(new, text)
     }
 
     fn carbon_range(&mut self, r: Range, text: &str) -> Result<(), String> {
@@ -1441,9 +1772,12 @@ impl Composer {
         let new = match word {
             Word::Skip => return Ok(()),
             Word::Same(words) => {
+                // `dimethoxy` の `di` は、メチルでなくメトキシの数
+                let times = self.next_times.take();
                 for w in words.split(' ') {
                     self.words(w)?;
                 }
+                self.times = times;
                 return Ok(());
             }
             Word::Times(a, b) => {
@@ -1493,9 +1827,11 @@ impl Composer {
             }
             Word::Aralkyl => {
                 let total = self.carbons.take();
+                let times = self.next_times.take();
                 self.add(Word::Ring(Ring::Aryl, 1), text)?;
                 self.add(Word::Chain(Chain::Alkyl, 1), text)?;
                 self.current.iter_mut().for_each(|t| t.total = total);
+                self.times = times;
                 self.ranged = true;
                 return Ok(());
             }
@@ -1514,11 +1850,17 @@ impl Composer {
             }
             Word::Ring(kind, ends) => MarkushTerm::new(ring(kind, ends)),
             Word::Cycle(kind, smiles) => {
-                let mut t = MarkushTerm::new(ring(kind, 1));
-                if let Base::Ring { shape, .. } = &mut t.base {
-                    *shape = Some(Shape::new(smiles));
-                }
-                t
+                let shape = if smiles == "c1ccccc1" {
+                    // 番号は結合点から数える
+                    Shape::numbered(smiles, Some(1))
+                } else if kind == Ring::Cycloalkyl && numbering(smiles).is_some() {
+                    Shape::numbered(smiles, Some(1))
+                } else if smiles.starts_with('*') {
+                    None
+                } else {
+                    Shape::numbered(smiles, None)
+                };
+                return self.cycle(kind, shape.unwrap_or_else(|| Shape::new(smiles)), text);
             }
         };
         self.push(new, text)
@@ -1582,6 +1924,61 @@ impl Composer {
         self.times = self.next_times.take();
         Ok(())
     }
+}
+
+/// `3,4-` のような位置番号と、その後。`,` は [`join_locants`] で `&` になっている。
+fn locants(s: &str) -> Option<(Vec<usize>, &str)> {
+    let end = s.find(|c: char| !c.is_ascii_digit() && c != '&')?;
+    let rest = s[end..].strip_prefix('-')?;
+    let own = rest.starts_with(|c: char| !c.is_ascii_digit());
+    let list: Option<Vec<usize>> = s[..end].split('&').map(|n| n.parse().ok()).collect();
+    own.then_some((list?, rest))
+}
+
+/// `pyridin-2-yl` のように、結合点の番号を挟んで書いた環: (SMILES, 種類, 番号, 残り)。
+fn numbered_ring(s: &str) -> Option<(&'static str, Ring, usize, &str)> {
+    // `1H-pyrazol-4-yl` の H の位置で、基は変わらない
+    let digits = s.trim_start_matches(|c: char| c.is_ascii_digit());
+    let s = match digits.strip_prefix("h-") {
+        Some(r) if digits.len() < s.len() => r,
+        _ => s,
+    };
+    let stems = [("thiophen", "thienyl"), ("benzothiophen", "benzothienyl")];
+    let read = |stem: &str| {
+        let rest = s.strip_prefix(stem)?.strip_prefix('-')?;
+        let end = rest.find(|c: char| !c.is_ascii_digit())?;
+        Some((rest[..end].parse().ok()?, rest[end..].strip_prefix("-yl")?))
+    };
+    for (names, word) in WORDS {
+        let Word::Cycle(kind, smiles) = word else {
+            continue;
+        };
+        for name in names.split('|') {
+            let other = stems.iter().find(|x| x.1 == name).map(|x| x.0);
+            for stem in name.strip_suffix("yl").into_iter().chain(other) {
+                if let Some((at, rest)) = read(stem) {
+                    return Some((smiles, *kind, at, rest));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 残りの語に環があるか。
+fn mentions_ring(mut s: &str) -> bool {
+    while let Some(c) = s.chars().next() {
+        if numbered_ring(s).is_some() {
+            return true;
+        }
+        match word(s) {
+            Some((Word::Cycle(..) | Word::Ring(..) | Word::Aralkyl, _)) => return true,
+            Some((Word::Same(words), _)) if words.split(' ').any(mentions_ring) => return true,
+            Some((_, n)) => s = &s[n..],
+            None => s = &s[c.len_utf8()..],
+        }
+    }
+    false
 }
 
 fn chain(kind: Chain, ends: usize) -> MarkushTerm {
