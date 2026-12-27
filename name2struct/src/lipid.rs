@@ -39,6 +39,65 @@ fn chain_oxy(spec: &str) -> Option<String> {
     } else {
         (Kind::Acyl, None, spec)
     };
+    // 鎖の後ろの修飾: `-OH(15S)`, `-2OH(5S,15S)`, `-3OH(5,6,15)` (ヒドロキシ), `+=O(5)` (オキソ)
+    let (rest, mods) = match rest.find(['-', '+']) {
+        Some(k) => (&rest[..k], Some(&rest[k..])),
+        None => (rest, None),
+    };
+    let mut hydroxy: Vec<(usize, Option<char>)> = Vec::new();
+    let mut oxo: Vec<usize> = Vec::new();
+    // エポキシ `-O(14R,15S)`, `-O(12,13)`: 隣り合う 2 つの炭素
+    let mut epoxy: Vec<(usize, Option<char>)> = Vec::new();
+    let mut ms = mods.unwrap_or("");
+    while !ms.is_empty() {
+        let sign = ms.as_bytes()[0];
+        let r = &ms[1..];
+        let digits = r.bytes().take_while(u8::is_ascii_digit).count();
+        let cnt: usize = if digits == 0 { 1 } else { r[..digits].parse().ok()? };
+        let r = &r[digits..];
+        if let (b'-', 1, Some(r)) = (sign, cnt, r.strip_prefix("O(")) {
+            let close = r.find(')')?;
+            let mut pair = Vec::new();
+            for x in r[..close].split(',') {
+                let x = x.trim();
+                let geo = x.chars().last().filter(|c| matches!(c, 'R' | 'S'));
+                pair.push((x.trim_end_matches(['R', 'S']).parse::<usize>().ok()?, geo));
+            }
+            if pair.len() != 2 || pair[1].0 != pair[0].0 + 1 {
+                return None;
+            }
+            epoxy.extend(pair);
+            ms = &r[close + 1..];
+            continue;
+        }
+        let (is_oh, r) = match (sign, r.strip_prefix("OH("), r.strip_prefix("=O(")) {
+            (b'-', Some(r), _) => (true, r),
+            (b'+', _, Some(r)) => (false, r),
+            _ => return None,
+        };
+        let close = r.find(')')?;
+        let mut n_here = 0;
+        for x in r[..close].split(',') {
+            let x = x.trim();
+            let geo = x.chars().last().filter(|c| matches!(c, 'R' | 'S'));
+            let p: usize = x.trim_end_matches(['R', 'S']).parse().ok()?;
+            if is_oh {
+                hydroxy.push((p, geo));
+            } else if geo.is_none() {
+                oxo.push(p);
+            } else {
+                return None;
+            }
+            n_here += 1;
+        }
+        if n_here != cnt {
+            return None;
+        }
+        ms = &r[close + 1..];
+    }
+    if !(hydroxy.is_empty() && oxo.is_empty() && epoxy.is_empty()) && !matches!(kind, Kind::Acyl) {
+        return None;
+    }
     let (nm, dbl) = match rest.find('(') {
         Some(k) => (&rest[..k], Some(rest[k + 1..].strip_suffix(')')?)),
         None => (rest, None),
@@ -69,6 +128,12 @@ fn chain_oxy(spec: &str) -> Option<String> {
     if len < 1 || len > STEMS.len() || bonds.iter().any(|&(p, _)| p < 1 || p >= len) || bonds.len() >= MULT.len() {
         return None;
     }
+    // (ヒドロキシは 2 位以降、オキソはアシルの 1 位以外。同じ位置に 2 つは付けない)
+    let mut subs: Vec<usize> = hydroxy.iter().map(|h| h.0).chain(oxo.iter().copied()).chain(epoxy.iter().map(|e| e.0)).collect();
+    subs.sort_unstable();
+    if subs.iter().any(|&p| p < 2 || p > len) || subs.windows(2).any(|w| w[0] == w[1]) || hydroxy.len() >= MULT.len() || oxo.len() >= MULT.len() {
+        return None;
+    }
     let stem = STEMS[len - 1];
     let locs = bonds.iter().map(|b| b.0.to_string()).collect::<Vec<_>>().join(",");
     let (body, ending) = match kind {
@@ -88,14 +153,50 @@ fn chain_oxy(spec: &str) -> Option<String> {
             _ => format!("{stem}{a}-{locs}-{en}-1-{body}"),
         }
     };
+    // 接頭語はアルファベット順 (hydroxy, methyl, oxo)
     let mut prefix = String::new();
-    if let Some(b) = branch {
-        prefix = format!("{}-methyl", len + 1 - b);
+    let loc_list = |v: &mut Vec<usize>| {
+        v.sort_unstable();
+        v.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",")
+    };
+    if epoxy.len() > 2 {
+        return None;
     }
-    let geo: Vec<String> = bonds.iter().filter_map(|&(p, g)| g.map(|g| format!("{p}{g}"))).collect();
+    if !epoxy.is_empty() {
+        prefix += &format!("{},{}-epoxy", epoxy[0].0, epoxy[1].0);
+    }
+    if !hydroxy.is_empty() {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        let mut v: Vec<usize> = hydroxy.iter().map(|h| h.0).collect();
+        prefix += &format!("{}-{}hydroxy", loc_list(&mut v), if v.len() > 1 { MULT[v.len()] } else { "" });
+    }
+    if let Some(b) = branch {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        prefix += &format!("{}-methyl", len + 1 - b);
+    }
+    if !oxo.is_empty() {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        let mut v = oxo.clone();
+        prefix += &format!("{}-{}oxo", loc_list(&mut v), if v.len() > 1 { MULT[v.len()] } else { "" });
+    }
+    let mut geo: Vec<(usize, String)> = bonds.iter().filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
     if !geo.is_empty() && geo.len() != bonds.len() {
         return None;
     }
+    let stereo_subs: Vec<(usize, Option<char>)> = hydroxy.iter().chain(epoxy.iter()).copied().collect();
+    let chir: Vec<(usize, String)> = stereo_subs.iter().filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
+    if !chir.is_empty() && chir.len() != stereo_subs.len() {
+        return None;
+    }
+    geo.extend(chir);
+    geo.sort_by_key(|g| g.0);
+    let geo: Vec<String> = geo.into_iter().map(|g| g.1).collect();
     let name = if geo.is_empty() { format!("{prefix}{core}") } else { format!("({})-{prefix}{core}", geo.join(",")) };
     Some(if geo.is_empty() { format!("({name})oxy") } else { format!("[{name}]oxy") })
 }

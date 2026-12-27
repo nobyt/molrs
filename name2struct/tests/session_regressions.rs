@@ -3189,3 +3189,12 @@ fn lipid_maps_shorthand_cl_and_spatial_sn() {
     same("PE(18:3(9Z,12Z,15Z)/P-18:1(11Z))", "CCCCCC/C=C\\CCCCCCCC/C=C\\O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN");
     same("CL(18:0/20:4(5Z,8Z,11Z,14Z)/20:4(5Z,8Z,11Z,14Z)/16:1(9Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC)OC(=O)CCCCCCC/C=C\\CCCCCC)O)OC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC");
 }
+
+#[test]
+fn lipid_maps_oxidized_chains() {
+    // 鎖の修飾 `-OH(5S)`, `-2OH(5,6)`, `+=O(15)`, `-O(16,17)` (エポキシ)
+    same("PE(20:4(6E,8Z,11Z,14Z)-OH(5S)/16:0)", "CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC[C@@H](/C=C/C=C\\C/C=C\\C/C=C\\CCCCC)O)COP(=O)(O)OCCN");
+    same("PE(18:3(9Z,12Z,15Z)/20:3(8Z,11Z,14Z)-2OH(5,6))", "CCCCC/C=C\\C/C=C\\C/C=C\\CC(C(CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN)O)O");
+    same("PE(14:1(9Z)/20:4(5Z,8Z,11Z,13E)+=O(15))", "CCCCCC(=O)/C=C/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN");
+    same("PE(22:5(4Z,7Z,10Z,13Z,19Z)-O(16,17)/18:1(11Z))", "CCCCCC/C=C\\CCCCCCCCCC(=O)O[C@H](COC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC1C(O1)C/C=C\\CC)COP(=O)(O)OCCN");
+}
