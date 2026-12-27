@@ -160,3 +160,30 @@ fn sulfonimidic_acids_and_p_amides() {
     // 入れ子の範囲の順が前後する名前で落ちない
     let _ = name2struct::parse("Vasopressin, 2-(O-methyl-L-tyrosine)-8-L-lysine");
 }
+
+/// 2 語の陰イオンの倍数、窒素の鎖、-N=CH- を含むつなぐ基。
+#[test]
+fn salts_polyazanes_and_ylylidene_linkers() {
+    same("magnesium bis(octyl sulfate)", "[Mg+2].CCCCCCCCOS(=O)(=O)[O-].CCCCCCCCOS(=O)(=O)[O-]");
+    same("zinc(2+) bis(O,O-diethyl phosphorodithioate) hydrate", "[Zn+2].CCOP(=S)([S-])OCC.CCOP(=S)([S-])OCC.O");
+    same("calcium bis[bis(2-ethylhexyl) phosphate]", "[Ca+2].CCCCC(CC)COP(=O)([O-])OCC(CC)CCCC.CCCCC(CC)COP(=O)([O-])OCC(CC)CCCC");
+    same("propane-1,3-diyl bis(hydrogen sulfate)", "OS(=O)(=O)OCCCOS(=O)(=O)O");
+    same("1,2-dimethyltetraazane", "CNN(C)NN");
+    same("1,4-diphenyltetraaza-1,3-diene", "c1ccccc1N=NN=Nc1ccccc1");
+    same("1,4,4-trimethyltetraaz-2-ene-1-carbaldehyde", "CN(C)N=NN(C)C=O");
+    same("2,2'-[ethane-1,2-diylbis(nitrilomethylidyne)]diphenol", "Oc1ccccc1C=NCCN=Cc1ccccc1O");
+    same("2,2'-{propane-1,3-diylbis[azanylylidene(phenylmethanylylidene)]}diphenol", "Oc1ccccc1C(c1ccccc1)=NCCCN=C(c1ccccc1)c1ccccc1O");
+    same("3,3'-[ethane-1,2-diylbis(azanylylidene)]dipropanoic acid", "OC(=O)CC=NCCN=CCC(=O)O");
+    same("2,2'-[hydrazinediylidenebis(methanylylidene)]dipyridine", "c1ccnc(c1)C=NN=Cc1ccccn1");
+    same("4,4'-[1,4-phenylenebis(methanylylidenehydrazin-1-yl-2-ylidene)]dibenzoic acid", "OC(=O)c1ccc(cc1)NN=Cc1ccc(cc1)C=NNc1ccc(cc1)C(=O)O");
+    same("2,2'-{sulfonylbis[4,1-phenylene(2-methylhydrazin-2-yl-1-ylidene)methanylylidene]}diphenol", "Oc1ccccc1C=NN(C)c1ccc(cc1)S(=O)(=O)c1ccc(cc1)N(C)N=Cc1ccccc1O");
+}
+
+/// 環集合の成分: 名前に 1- を含む環と二環、二重結合の両端を書いた E/Z。
+#[test]
+fn assembly_components_and_compound_locants() {
+    same("2,2'-bi-1-benzothiophene", "c1ccc2sc(cc2c1)-c1cc2ccccc2s1");
+    same("3H,3'H-[2,2'-bi-1-benzothiophenylidene]-3,3'-dione", "O=C1C(Sc2ccccc12)=C1Sc2ccccc2C1=O");
+    same("2,2'-bi(bicyclo[2.2.1]heptanylidene)", "C1CC2CC1CC2=C1CC2CCC1C2");
+    same("[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione", "O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O");
+}

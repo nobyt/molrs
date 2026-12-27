@@ -209,6 +209,8 @@ impl<'a> Namer<'a> {
         let mut centres: Vec<(u32, usize)> = Vec::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
+                // 窒素のヘテロ環はヒドラジン・ジアゼン・ヒドロキシルアミンより上位 (P-41): `2-hydrazinylpyridine`
+                let r = if n_ring && !self.opt.full && (rank::NITROGEN - 5..rank::NITROGEN + 3).contains(&r) { rank::NONE + 1 } else { r };
                 kinds.push((r, Cand::Text(f)));
                 // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
                 // 二リン酸は 1 つの母体なので、中心の 1 つだけを数える
@@ -310,6 +312,13 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let all = self.acid_centres(c);
         let (mut core, mut alkyl) = (BTreeSet::from_iter(all.iter().copied()), BTreeSet::new());
+        if m.plain_n(c) && !m.in_ring(c) && !self.opt.full {
+            // ヒドラジンは両方の N が母体
+            let mut st = vec![c];
+            while let Some(a) = st.pop() {
+                st.extend(m.adj[a].iter().map(|x| x.0).filter(|&b| m.plain_n(b) && !m.in_ring(b) && core.insert(b)));
+            }
+        }
         // (`bis(dihydrogen borate)` のように =O のない酸も)
         let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O");
         for (c, b) in all.iter().flat_map(|&c| m.adj[c].iter().map(move |x| (c, x.0))).filter(|x| !m.is_c(x.1) && !m.in_ring(x.1)) {
@@ -321,6 +330,10 @@ impl<'a> Namer<'a> {
             }
             if o.is_empty() || oxo && m.el(b) == "N" {
                 core.insert(b);
+                // `2,2'-(…diylidene)bis(hydrazine-1-carboxamide)`
+                if m.is_c(c) && m.plain_n(b) && !self.opt.full {
+                    core.extend(o.iter().map(|x| x.0).filter(|&x| m.plain_n(x) && !m.in_ring(x)));
+                }
             } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {
                 core.insert(b);
                 alkyl.extend(m.branch(r, b));
@@ -1112,8 +1125,17 @@ impl<'a> Namer<'a> {
         if !stereo.is_empty() {
             // 環の外の C=N だけの E/Z にはロカントを付けない (`(Z)-N'-hydroxybenzene-1-carboximidamide`)
             let bare = one || unsat || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
-            let v: Vec<String> = stereo.iter().map(|(l, c)| if bare { c.to_string() } else { format!("{l}{c}") }).collect();
-            out = format!("({})-", v.join(","));
+            // `[2(2')E]-[2,2'-biindolylidene]`: 環集合をつなぐ二重結合は両端を書く (P-93.5.1.4.2.1)
+            let link = ring.as_ref().filter(|r| r.bi && !self.opt.full).and_then(|r| r.links.chunks(2).find(|l| m.ez.contains_key(&key(l[0], l[1])))).map(|l| {
+                let (x, y) = (at(&n, l[0]), at(&n, l[1]));
+                if x < y { (x, y) } else { (y, x) }
+            });
+            let show = |l: &Loc| match &link {
+                Some((x, y)) if x == l => format!("{x}({y})"),
+                _ => l.to_string(),
+            };
+            let v: Vec<String> = stereo.iter().map(|(l, c)| if bare { c.to_string() } else { format!("{}{c}", show(l)) }).collect();
+            out = if link.is_some() { format!("[{}]-", v.join(",")) } else { format!("({})-", v.join(",")) };
         }
         // 接頭語
         let mut list: Vec<(At, Sub)> = subs.iter().map(|(a, s)| (if one { At::None } else { At::Loc(at(&n, *a)) }, s.clone())).collect();
@@ -1190,7 +1212,9 @@ impl<'a> Namer<'a> {
             Some(r) if r.bi => {
                 let at: Vec<Loc> = r.links.iter().map(|&a| at(&n, a)).collect();
                 let c = &r.comps[0];
-                let t = crate::assembly::text(&at, &if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() });
+                let double = r.links.chunks(2).any(|l| m.order(l[0], l[1]) == 2);
+                let text = if double { crate::assembly::ylidene_text } else { crate::assembly::text };
+                let t = text(&at, &if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() });
                 if matches!(j.end, End::None) && charged.is_empty() { t } else { format!("[{t}]") }
             }
             // `1H,1'H-2,2'-spirobi[indene]` (P-24.3)
@@ -1432,7 +1456,9 @@ impl<'a> Namer<'a> {
         // 橋頭などで環の結合を 4 本もつ炭素 (`4a,8a-ethanonaphthalene` の 4a) は、二重結合も水素ももてない
         let links: &[usize] = if r.bi { &[] } else { &r.links };
         // 環集合のつなぎ目の N には水素がない (`1,1'-bipyrrole`)
-        let joint = |a: usize| r.bi && r.links.contains(&a) && !m.is_c(a);
+        // (二重結合でつながった `2,2'-biindolylidene` では炭素も)
+        let double = r.bi && r.links.chunks(2).any(|l| m.order(l[0], l[1]) == 2);
+        let joint = |a: usize| r.bi && r.links.contains(&a) && (double || !m.is_c(a));
         let full = |a: usize| !links.contains(&a) && m.adj[a].iter().filter(|x| set.contains(&x.0) && m.ring_bond.contains(&key(a, x.0))).count() > 3;
         let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a) && !c.fixed.contains(&a) && !full(a) && !joint(a)).collect();
         let mut sat: Vec<usize> = cap.iter().copied().filter(|&a| is_sat(m, a, &set)).collect();

@@ -102,7 +102,7 @@ fn is_shown(g: &MoleculeGraph, i: usize) -> bool {
         && !g.parser_to_graph.contains(&Some(i)))
 }
 
-/// 配位結合と水素結合も、つながりとして持つグラフ。
+/// 配位結合を環に含め、水素結合もつながりとして持つグラフ。
 fn graph_with_all_bonds(cx: &CxSmiles) -> Result<MoleculeGraph, DepictError> {
     let mut g = cx
         .to_graph()
@@ -111,9 +111,8 @@ fn graph_with_all_bonds(cx: &CxSmiles) -> Result<MoleculeGraph, DepictError> {
         .into_owned();
     let extra: Vec<(usize, usize)> = cx
         .ext
-        .coordinate_bonds
+        .hydrogen_bonds
         .iter()
-        .chain(&cx.ext.hydrogen_bonds)
         .filter_map(|b| {
             let b = &cx.mol.bonds[b.bond];
             Some((g.parser_to_graph[b.a]?, g.parser_to_graph[b.b]?))
@@ -131,7 +130,7 @@ fn graph_with_all_bonds(cx: &CxSmiles) -> Result<MoleculeGraph, DepictError> {
             end_idx: b,
             bond_order: 1.0,
             stereo: None,
-            dative: false, // 矢印は `add_bonds` が付ける
+            dative: false,
         });
         g.kekule_bond_orders.push(1.0);
         g.adjacency[a].push(b);
@@ -207,13 +206,6 @@ fn add_bonds(cx: &CxSmiles, g: &MoleculeGraph, extra: &mut Decor) {
             |e: &BondInfo| (e.begin_idx, e.end_idx) == (x, y) || (e.begin_idx, e.end_idx) == (y, x);
         Some((g.bonds.iter().position(same)?, x, y))
     };
-    for c in &cx.ext.coordinate_bonds {
-        if let (Some((b, x, y)), Some(donor)) = (find(c.bond), g.parser_to_graph[c.atom]) {
-            extra
-                .bonds
-                .insert(b, BondLook::Dative(if donor == x { y } else { x }));
-        }
-    }
     for c in &cx.ext.hydrogen_bonds {
         if let Some((b, ..)) = find(c.bond) {
             extra.bonds.insert(b, BondLook::Hydrogen);
@@ -1182,7 +1174,13 @@ mod tests {
         let looks =
             |cx: &str| -> Vec<BondLook> { scene(cx).extra.bonds.values().copied().collect() };
         // 矢印は供与側の N から B へ
-        assert_eq!(looks("C[NH2]B(F)(F)F |C:1.1|"), [BondLook::Dative(2)]);
+        let arrows = |cx: &str| {
+            let g = scene(cx).g;
+            let dative = g.bonds.iter().filter(|b| b.dative);
+            dative.map(|b| (b.begin_idx, b.end_idx)).collect::<Vec<_>>()
+        };
+        assert_eq!(arrows("C[NH2]B(F)(F)F |C:1.1|"), [(1, 2)]);
+        assert_eq!(arrows("FB(F)(F)<-[NH2]C"), [(4, 1)]);
         assert_eq!(looks("CC(C)=OOC |H:4.3|"), [BondLook::Hydrogen]);
         assert_eq!(looks("CC(O)N |w:1.1|"), [BondLook::Wavy]);
     }

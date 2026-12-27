@@ -1797,11 +1797,21 @@ fn reduce_linked_attach(lk: &mut Frag, count: u32) {
 fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut ends: Option<(usize, usize)> = None;
+    // 前の基から出る結合の次数 (`azanylylidene(phenylmethanylylidene)` の間は二重結合)
+    let mut way = 1u8;
     // 最後の三価の N (`methyleneazanetriyl`) は外への端が 2 つ
     let mut extra = false;
     for (pi, part) in parts.iter().enumerate() {
         let mut lk = build_subst(part, ctx)?;
         let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+        let enter = way;
+        if let [(a, 1), (b, 2)] = lk.attach[..] {
+            pts = if enter == 1 { vec![a, b] } else { vec![b, a] };
+            way = 3 - enter;
+        }
+        if enter == 2 && way == 2 {
+            return Err(BuildError::Semantic("a double bond into a singly bonded piece".into()));
+        }
         // oxy, thio: 1 価の単原子の基は空いた原子価も端にする
         if pts.len() == 1 {
             let a = pts[0];
@@ -1820,20 +1830,27 @@ fn build_linker_chain(parts: &[SubstAst], ctx: &mut Ctx) -> R<Frag> {
         ends = Some(match ends {
             None => (a, b),
             Some((first, prev)) => {
-                if f.free_valence(a) < 1 || f.free_valence(prev) < 1 {
+                if f.free_valence(a) < enter || f.free_valence(prev) < enter {
                     return Err(BuildError::Valence("no free valence in linker chain".into()));
                 }
-                f.add_bond(prev, a, 1);
+                f.add_bond(prev, a, enter);
                 (first, b)
             }
         });
     }
     let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
-    f.attach = vec![(first, 1), (last, 1)];
+    f.attach = vec![(first, 1), (last, way)];
     if extra {
         f.attach.push((last, 1));
     }
     Ok(f)
+}
+
+/// `ethane-1,2-diylbis(azanylylidene)`: 外への結合が二重結合の連結基。
+fn ends_in_ylylidene(s: &SubstAst) -> bool {
+    let mixed = |x: &SubstAst| matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.attach, [(_, 1), (_, 2)]));
+    let ParentKind::Multiplied { unit, .. } = &s.parent.kind else { return false };
+    mixed(unit) || matches!(&unit.parent.kind, ParentKind::LinkerChain(v) if v.last().is_some_and(mixed))
 }
 
 fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants: &[Locant], ctx: &mut Ctx) -> R<Frag> {
@@ -1845,7 +1862,7 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     // (`oxybis(methylene)` の methylene は単結合 2 本。接尾語の ylidene だけ)
     let ylidene = lk.attach.len() == count as usize
         && lk.attach.iter().any(|x| x.1 > 1)
-        && linker.suffixes.iter().any(|x| x.def.names.iter().any(|n| n.ends_with("ylidene")));
+        && (linker.suffixes.iter().any(|x| x.def.names.iter().any(|n| n.ends_with("ylidene"))) || ends_in_ylylidene(linker));
     if !ylidene {
         reduce_linked_attach(&mut lk, count);
     }
@@ -1884,7 +1901,14 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         u.attach = vec![(a, 1), (a, 1)];
     }
     // 二価の単位 `oxybis(4,1-phenylene)`: 中心には最初の結合点 (4) で付き、残りが外への結合点
-    let first_attach = (unit_locants.is_empty() && u.attach.len() >= 2 && u.attach.iter().all(|x| x.1 == 1)).then(|| u.attach.remove(0).0);
+    let mixed = matches!(u.attach.as_slice(), [(_, 1), (_, 2)]);
+    let first_attach = if mixed && unit_locants.is_empty() {
+        // `hydrazinediylidenebis(methanylylidene)`: 中心の結合と同じ次数の結合点を中心に使う
+        let i = usize::from(orders.first() == Some(&2));
+        Some(u.attach.remove(i).0)
+    } else {
+        (unit_locants.is_empty() && u.attach.len() >= 2 && u.attach.iter().all(|x| x.1 == 1)).then(|| u.attach.remove(0).0)
+    };
     let mut f = Frag { next_scope: 1, ..Default::default() };
     let mut maps = Vec::new();
     // 単位のロカントにプライムがあれば (urea の N と N')、写しは N'' と N''' と続ける

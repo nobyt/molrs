@@ -297,6 +297,18 @@ pub(crate) fn build_graph_from_parsed(
         bonded[kb.a] += a as usize;
         bonded[kb.b] += b as usize;
     }
+    // 3 本の結合を持つホウ素は、原子価を変えずに電子対を受け取る (`CN(C)(C)->B(F)(F)F`)
+    for kb in &kept_bonds {
+        let acceptor = match kb.kind {
+            BondKind::Dative => kb.b,
+            BondKind::DativeReverse => kb.a,
+            _ => continue,
+        };
+        let a = &parsed.atoms[graph_to_parser[acceptor]];
+        if a.symbol == "B" && !a.aromatic && bonded[acceptor] + merged_h[acceptor] as usize > 3 {
+            bonded[acceptor] -= 1;
+        }
+    }
     let mut num_hs_total = vec![0u8; n_heavy];
     for (gi, nh) in num_hs_total.iter_mut().enumerate() {
         let a = &parsed.atoms[graph_to_parser[gi]];
@@ -370,9 +382,9 @@ pub(crate) fn build_graph_from_parsed(
             }
         })
         .collect();
-    kekulize(&arom_atoms, &mut arom_bonds)?;
     // RDKit と同じく対称化 SSSR を環情報として使う (芳香族認識にも同じものを渡す)
     let sssr_rings = symmetrized_sssr(n_heavy, &edges);
+    kekulize(&arom_atoms, &mut arom_bonds, &sssr_rings)?;
     let (atom_arom, bond_arom) = perceive_aromaticity(&arom_atoms, &arom_bonds, &sssr_rings);
 
     // ---- 7. AtomInfo / BondInfo の組み立て ----

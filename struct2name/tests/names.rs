@@ -1263,7 +1263,7 @@ fn simple_multipliers_after_bracketed_linkers() {
         ("OCCc1ccc(CCO)cc1", "2,2'-(1,4-phenylene)di(ethan-1-ol)"),
         ("NCCCOc1ccc(OCCCN)cc1", "3,3'-[1,4-phenylenebis(oxy)]di(propan-1-amine)"),
         ("CC(=O)N1CCC(CC1)C(C)=O", "1,1'-(piperidine-1,4-diyl)di(ethan-1-one)"),
-        ("NN(N)c1ccc(cc1)N(N)N", "1,1'-(1,4-phenylene)bis(1-aminohydrazine)"),
+        ("NN(N)c1ccc(cc1)N(N)N", "2,2'-(1,4-phenylene)bis(triazane)"),
         // 立体配置の違う単位は乗法名にしない (P-45.6.2)
         ("C[C@H](C(=O)O)O[C@H](C)C(=O)O", "(2R,2'R)-2,2'-oxydipropanoic acid"),
         ("C[C@H](C(=O)O)O[C@@H](C)C(=O)O", "(2R)-2-[(1S)-1-carboxyethoxy]propanoic acid"),
@@ -1401,5 +1401,71 @@ fn thiosulfates_and_phosphorohalides() {
         ("COP(=O)(OC)P(=O)(OC)OC", "tetramethyl hypodiphosphate"),
         ("S=P(Cl)(Cl)Cl", "phosphorothioyl trichloride"),
         ("O=S(=O)(F)Cl", "sulfuryl chloride fluoride"),
+    ]);
+}
+
+/// 置換された酸やエステルの陰イオンが 2 つ以上の塩は `bis(` で書く (P-16.3.4)。
+#[test]
+fn salts_of_substituted_anions() {
+    check(&[
+        ("CCCCN(CCCC)C(=S)[S-].CCCCN(CCCC)C(=S)[S-].[Zn+2]", "zinc bis(dibutylcarbamodithioate)"),
+        ("[O-]C(=O)Cc1ccccc1.[O-]C(=O)Cc1ccccc1.[Ca+2]", "calcium bis(phenylacetate)"),
+        ("CCCCOS(=O)(=O)[O-].CCCCOS(=O)(=O)[O-].[Mg+2]", "magnesium bis(butyl sulfate)"),
+        ("CCOC(=S)[S-].CCOC(=S)[S-].[Cu+2]", "copper(2+) bis(O-ethyl carbonodithioate)"),
+        ("CC(=O)[O-].CC(=O)[O-].[Zn+2]", "zinc diacetate"),
+        ("c1ccccc1[O-].c1ccccc1[O-].[Ca+2]", "calcium diphenoxide"),
+    ]);
+}
+
+/// 窒素の鎖 (P-68.3.1.4.1) と、窒素の環がヒドラジン・ジアゼンより上位であること (P-41, P-44.1.2.2)。
+#[test]
+fn polyazanes_and_nitrogen_rings() {
+    check(&[
+        ("CN(C)N=NN(C)C", "1,1,4,4-tetramethyltetraaz-2-ene"),
+        ("CNNN", "1-methyltriazane"),
+        ("NNNNC", "1-methyltetraazane"),
+        ("NNNN=C=O", "1-isocyanatotriazane"),
+        ("c1ccccc1N=NNN=Nc1ccccc1", "1,5-diphenylpentaaza-1,4-diene"),
+        ("CN(C)/N=N/N(C)C", "(2E)-1,1,4,4-tetramethyltetraaz-2-ene"),
+        ("c1ccc(NN)nc1", "2-hydrazinylpyridine"),
+        ("c1ccncc1N=Nc1cccnc1", "3,3'-diazenediyldipyridine"),
+        ("c1cccnc1CON", "2-[(aminooxy)methyl]pyridine"),
+        ("c1ccoc1NN", "(furan-2-yl)hydrazine"),
+    ]);
+}
+
+/// -N=CH- を含むつなぐ基 (P-15.3.1.2.2.2, P-62.3.1.2)。
+#[test]
+fn linkers_with_double_bonds_to_nitrogen() {
+    check(&[
+        ("Oc1ccccc1C=NCCN=Cc1ccccc1O", "2,2'-[ethane-1,2-diylbis(azanylylidenemethanylylidene)]diphenol"),
+        ("Oc1ccccc1C(C)=NCCCN=C(C)c1ccccc1O", "2,2'-[propane-1,3-diylbis(azanylylideneethan-1-yl-1-ylidene)]diphenol"),
+        ("Oc1ccccc1C(c1ccccc1)=NCCCN=C(c1ccccc1)c1ccccc1O", "2,2'-{propane-1,3-diylbis[azanylylidene(phenylmethanylylidene)]}diphenol"),
+        ("OC(=O)c1ccc(cc1)C=NN=Cc1ccc(cc1)C(=O)O", "4,4'-[hydrazinediylidenebis(methanylylidene)]dibenzoic acid"),
+        ("c1cccnc1C(C)=NN=C(C)c1ccccn1", "2,2'-[hydrazinediylidenedi(ethan-1-yl-1-ylidene)]dipyridine"),
+        ("Oc1ccc(cc1)N=Nc1ccc(cc1)Oc1ccc(cc1)N=Nc1ccc(O)cc1", "4,4'-[oxybis(4,1-phenylenediazenediyl)]diphenol"),
+        ("Oc1ccccc1C=NNc1ccc(cc1)S(=O)(=O)c1ccc(cc1)NN=Cc1ccccc1O", "2,2'-[sulfonylbis(4,1-phenylenehydrazin-2-yl-1-ylidenemethanylylidene)]diphenol"),
+        ("OC(=O)CNN=CC=NNCC(=O)O", "2,2'-[ethanediylidenedi(hydrazin-1-yl-2-ylidene)]diacetic acid"),
+        ("Oc1ccccc1N=C(C)C(C)=Nc1ccccc1O", "2,2'-[butane-2,3-diylidenebis(azanylylidene)]diphenol"),
+        ("c1ccccc1NN=CC=NNc1ccccc1", "1,1'-ethanediylidenebis(2-phenylhydrazine)"),
+        ("NC(=S)NN=C(C)C(C)=NNC(N)=S", "2,2'-(butane-2,3-diylidene)di(hydrazine-1-carbothioamide)"),
+        ("NC(=O)NNCCNNC(N)=O", "2,2'-(ethane-1,2-diyl)di(hydrazine-1-carboxamide)"),
+        ("OC(=O)CC=NCCN=CCC(=O)O", "3,3'-[ethane-1,2-diylbis(azanylylidene)]dipropanoic acid"),
+        ("OC(=O)C1CCC(CC1)=NN=C1CCC(C(=O)O)CC1", "4,4'-hydrazinediylidenedi(cyclohexane-1-carboxylic acid)"),
+    ]);
+}
+
+/// 二重結合でつながった 2 つの同じ環 (P-28.2.2) と、二環の環集合。
+#[test]
+fn assemblies_joined_by_a_double_bond() {
+    check(&[
+        ("O=C1C(Nc2ccccc12)=C1Nc2ccccc2C1=O", "[2,2'-biindolylidene]-3,3'(1H,1'H)-dione"),
+        ("O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O", "[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione"),
+        ("S1C=CSC1=C1SC=CS1", "2,2'-bi-1,3-dithiolylidene"),
+        ("O=C1C(Sc2ccccc12)=C1Sc2ccccc2C1=O", "3H,3'H-[2,2'-bi-1-benzothiophenylidene]-3,3'-dione"),
+        ("C1CCCC1=C1CCCC1", "1,1'-bi(cyclopentylidene)"),
+        ("O=C1CCCCC1=C1CCCCC1", "[1,1'-bi(cyclohexylidene)]-2-one"),
+        ("C1CC2CCC1C2=C1C2CCC1CC2", "7,7'-bi(bicyclo[2.2.1]heptanylidene)"),
+        ("C1CC2CC1CC2C1CC2CCC1C2", "2,2'-bi(bicyclo[2.2.1]heptane)"),
     ]);
 }
