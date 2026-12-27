@@ -218,7 +218,7 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<Bridged> {
             sets.push(((Reverse(rest.len()), het), c.clone(), rest));
         }
         sets.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut found: Option<((Reverse<usize>, usize), (Seniority, usize, Vec<Loc>), Bridged)> = None;
+        let mut found: Option<((Reverse<usize>, usize), (Seniority, usize, Vec<Loc>, Reverse<usize>), Bridged)> = None;
         for (k, c, rest) in sets {
             if found.as_ref().is_some_and(|f| f.0 != k) {
                 break;
@@ -230,7 +230,8 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<Bridged> {
                 let shared = c.iter().filter(|&&i| segs[i].shared).count();
                 let sen = seniority(m, &rest, &nums);
                 let Some((locs, b)) = assemble(m, &name, &nums, &c, &segs) else { continue };
-                let key = (sen, shared, locs);
+                // 残る環系の二重結合が多いほう (P-25.4.3.4.2 (j)): `2H,7H-4a,7-ethano-1-benzopyran`
+                let key = (sen, shared, locs, Reverse(rest.iter().filter(|a| unsat.contains(a)).count()));
                 if found.as_ref().is_none_or(|f| key < f.1) {
                     found = Some((k, key, b));
                 }

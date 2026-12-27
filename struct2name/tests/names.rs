@@ -1678,3 +1678,13 @@ fn acid_salts_of_bisphosphonates() {
         ("OP(=O)([O-])OCCOP(=O)(O)[O-].[Na+].[Na+]", "disodium ethane-1,2-diyl bis(hydrogen phosphate)"),
     ]);
 }
+
+#[test]
+fn bridged_system_with_more_double_bonds() {
+    check(&[
+        // P-25.4.3.4.2 (j)
+        ("O1CC=CC23C=CC(C=C12)CC3", "2H,7H-4a,7-ethano[1]benzopyran"),
+        ("C1=CC2CCC1c1cc3ccccc3cc12", "1,4-dihydro-1,4-ethanoanthracene"),
+        ("C1CC23C=CC1C=C2CCCC3", "5,6,7,8-tetrahydro-2H-2,4a-ethanonaphthalene"),
+    ]);
+}
