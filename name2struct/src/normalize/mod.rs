@@ -209,6 +209,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
+    n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = alkylenebis_amide_n(n);
     n = paren_fusion_prefix_locant(n);
@@ -216,6 +217,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = bracket_bis_parent(n);
     n = locant_xylenol(n);
     n = cas_comma_without_space(n);
+    n = cas_substituted_hydrazide(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
     n = cas_hyphen_comma_space(n);
@@ -286,6 +288,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
     n = lipid_ez_acyl(n);
+    n = locant_paren_descriptor(n);
     n = inline_locant_descriptors(n);
     n = hyphen_glycerol(n);
     n = sulfonyl_imide_anion(n);

@@ -2963,3 +2963,25 @@ fn alkylenebis_amides_link_nitrogens() {
     same("Methylenebisacrylamide", "C=CC(=O)NCNC(=O)C=C");
     same("Ethylenebis(stearamide)", "CCCCCCCCCCCCCCCCCC(=O)NCCNC(=O)CCCCCCCCCCCCCCCCC");
 }
+
+#[test]
+fn cas_substituted_hydrazides() {
+    same("Benzoic acid, 2-benzoylhydrazide", "O=C(NNC(=O)c1ccccc1)c1ccccc1");
+    same("Acetic acid, 1-methylhydrazide", "CC(=O)N(C)N");
+    same("Benzoic acid, 4-chloro-, 2-(1-methylethyl)hydrazide", "CC(C)NNC(=O)c1ccc(Cl)cc1");
+    same("Acetic acid, 1-methyl-2-phenylhydrazide", "CC(=O)N(C)Nc1ccccc1");
+}
+
+#[test]
+fn cas_ci_tags_and_acid_comma() {
+    same("Adenosine, 3',5'-dibenzoate (9CI)", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COC(=O)c2ccccc2)[C@@H](OC(=O)c2ccccc2)[C@H]1O");
+    same("Acetic acid,phenyl-, ethyl ester (6CI,7CI)", "CCOC(=O)Cc1ccccc1");
+}
+
+#[test]
+fn locant_then_parenthesized_descriptor() {
+    same("2-(S)-amino-3-phenylpropanoic acid", "N[C@@H](Cc1ccccc1)C(=O)O");
+    same("N-(2-oxopyrrolidin-3-(S)-yl)acetamide", "CC(=O)N[C@H]1CCNC1=O");
+    same("7-[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]quinoline", "NC1(CC1)[C@@H]1CCN(C1)c1ccc2cccnc2c1");
+    same("1-[2-(S)-fluoro-1-(R)-cyclopropyl]piperidine", "F[C@H]1C[C@H]1N1CCCCC1");
+}
