@@ -348,7 +348,7 @@ pub(super) fn apply_suffix(
         // `dibenzothiophen-5-ium-5-yl`, `1,2-benzothiazol-1-ium-1-yl`: 陽イオンの環のヘテロ原子に付く基 (スルホニウム)
         let onium = f.atoms[a].charge > 0 && !matches!(f.atoms[a].elem.as_str(), "C" | "N" | "B");
         // (同じ位置の 2 つ目の接尾語は、その炭素を sp3 として読む: hydro の省略)
-        let gem_c = gem_at.contains(&a) && f.atoms[a].elem == "C" && f.atoms[a].lambda.is_none() && !def.names[0].starts_with("yl");
+        let gem_c = gem_at.contains(&a) && f.atoms[a].elem == "C" && f.atoms[a].lambda.is_none() && !(def.names[0].starts_with("yl") && def.names[0] != "yl");
         if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium || gem_c) && f.atoms[a].mancude && !f.atoms[a].sat {
             f.atoms[a].sat = true;
             if f.free_valence(a) < need {

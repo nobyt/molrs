@@ -30,7 +30,8 @@ Rust 統合テストで全数比較する」パイプライン (tools/*.py + cor
 2. **クレート分離**: smiles2iupac への影響を避けるため、汎用化は
    `molrs` の API を保ったまま進める。破壊的変更は smiles2iupac の
    全ゲート再実行とセットでのみ許す
-3. スコープ外 (当面): 量子化学、描画の美観、Python バインディング。
+3. スコープ外 (当面): 量子化学、描画の美観。
+   (Python バインディングは別クレート [molrs-py](molrs-py/README.md) として実装済み)
    **3D 配座生成と UFF 力場は完了済み ([docs/conformer-3d.md](docs/conformer-3d.md) を参照)**
    (距離幾何法 + UFF + ETKDGv2)
 
@@ -98,17 +99,16 @@ InChI は公式 C ライブラリの FFI が現実的なので、ここでは
 Crippen 原子タイプ分類 (SMARTS ベース — R2 に依存) と寄与テーブル。
 ゲート: RDKit `MolLogP`/`MolMR` 全数一致。
 
-### Phase R5: フィンガープリントと類似度
+### Phase R5: フィンガープリントと類似度 (完了 — [docs/fingerprint.md](docs/fingerprint.md))
 
-#### R5.1 Morgan (ECFP) フィンガープリント
+#### R5.1 Morgan (ECFP / FCFP) フィンガープリント (完了)
 半径 r の反復環境ハッシュ、ビット折りたたみ (2048bit)、カウント版。
-RDKit のハッシュ関数と完全一致させるか独自ハッシュにするかを最初に決める
-(推奨: RDKit 一致。ゲートが機械化できるため)。
-ゲート: `GetMorganFingerprintAsBitVect` とコーパス全分子でビット列一致。
+RDKit 互換実装 (`morgan`, `morgan_bits`, `morgan_counts`) を実装済み。
+ゲート: `fingerprint_gate` でコーパス 7,453 分子が RDKit 2023.09.6 と完全一致。
 
-#### R5.2 類似度 + RDKit FP/MACCS
-Tanimoto/Dice。MACCS keys (166 鍵 — SMARTS 定義、R2 依存)。
-ゲート: RDKit と鍵ビット全数一致。
+#### R5.2 類似度 + RDKit FP / MACCS / Atom Pair / Topological Torsion (完了)
+Tanimoto / Dice / Cosine / Tversky、MACCS 166 keys、Atom Pair、Topological Torsion、RDKFP を実装済み。
+ゲート: `fingerprint_gate` で全数一致。
 
 ### Phase R6: 2D 座標生成と描画
 
