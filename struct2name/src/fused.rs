@@ -551,36 +551,46 @@ fn join_higher(mut v: Vec<Higher>) -> Option<(Vec<Vec<Loc>>, String)> {
 
 /// 番号 `num` をもつ成分 `parent` に縮合している高次の成分 `group` の綴り (`pyrido[1',2':1,2]`)。
 fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Option<Higher> {
-    let (first, rest) = first_order(cx, group, &parent.atoms)?;
-    // 共有する原子を親の番号の順に
-    let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
-    // 親の側を昇順に書き、付加成分の側をそれに合わせる: `furo[3',2':4,5]indeno[2,1-b]pyridine` (P-25.3.5.4)
-    type Best = (Vec<Loc>, Vec<Loc>, Vec<Loc>, (String, String), Vec<usize>);
-    let mut best: Option<Best> = None;
-    for p in paths(cx.m, &shared) {
-        let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
-        let ptxt = crate::loc::join(&cited(&pl));
-        let (al, at) = att_locs(&first, &p, primes)?;
-        let txt = (if first.plain && shared.len() == 2 && rest.is_empty() { String::new() } else { at }, ptxt);
-        let mut sp = cited(&pl);
-        sp.sort();
-        if best.as_ref().is_none_or(|b| (&sp, &pl, &al) < (&b.0, &b.2, &b.1)) {
-            best = Some((sp, al, pl, txt, p));
+    let choices = first_order(cx, group, &parent.atoms)?;
+    let several = choices.len() > 1;
+    type Key = (Vec<Loc>, Vec<Loc>, Vec<Loc>, Vec<PartRank>, (Vec<Vec<Loc>>, String));
+    let mut found: Option<(Key, Higher)> = None;
+    for (first, rest) in choices {
+        // 共有する原子を親の番号の順に
+        let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| parent.atoms.contains(a)).collect();
+        // 親の側を昇順に書き、付加成分の側をそれに合わせる: `furo[3',2':4,5]indeno[2,1-b]pyridine` (P-25.3.5.4)
+        type Best = (Vec<Loc>, Vec<Loc>, Vec<Loc>, (String, String), Vec<usize>);
+        let mut best: Option<Best> = None;
+        for p in paths(cx.m, &shared) {
+            let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
+            let ptxt = crate::loc::join(&cited(&pl));
+            let (al, at) = att_locs(&first, &p, primes)?;
+            let txt = (if first.plain && shared.len() == 2 && rest.is_empty() { String::new() } else { at }, ptxt);
+            let mut sp = cited(&pl);
+            sp.sort();
+            if best.as_ref().is_none_or(|b| (&sp, &pl, &al) < (&b.0, &b.2, &b.1)) {
+                best = Some((sp, al, pl, txt, p));
+            }
+        }
+        let (l, at, pl, txt, path) = best?;
+        // さらに高次の成分は、上で選んだロカントになる番号付けの中で、位置が低いもの
+        let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
+        for n in &first.nums {
+            let n: Num = n.iter().map(|(a, l)| (*a, l.primed(primes))).collect();
+            if path.iter().map(|a| &n[a]).ne(at.iter()) {
+                continue;
+            }
+            let hs = rest.iter().map(|&g| higher(cx, g, &first, &n, primes + 1)).collect::<Option<Vec<_>>>()?;
+            opts.push(join_higher(hs)?);
+        }
+        let head = opts.into_iter().min()?;
+        let ranks = if several { outer(cx, &first, &rest)? } else { vec![] };
+        let key = (l.clone(), pl, cited(&at), ranks, head.clone());
+        if found.as_ref().is_none_or(|f| key < f.0) {
+            found = Some((key, Higher { locs: l, head: head.1, pre: first.pre.clone(), own: txt.0, parent: txt.1 }));
         }
     }
-    let (l, at, _, txt, path) = best?;
-    // さらに高次の成分は、上で選んだロカントになる番号付けの中で、位置が低いもの
-    let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
-    for n in &first.nums {
-        let n: Num = n.iter().map(|(a, l)| (*a, l.primed(primes))).collect();
-        if path.iter().map(|a| &n[a]).ne(at.iter()) {
-            continue;
-        }
-        let hs = rest.iter().map(|&g| higher(cx, g, &first, &n, primes + 1)).collect::<Option<Vec<_>>>()?;
-        opts.push(join_higher(hs)?);
-    }
-    let head = opts.into_iter().min()?.1;
-    Some(Higher { locs: l, head, pre: first.pre.clone(), own: txt.0, parent: txt.1 })
+    found.map(|f| f.1)
 }
 
 /// 共有する原子を一列に並べる (両方の向き)。
@@ -599,14 +609,19 @@ fn paths(m: &Mol, shared: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
+/// 親に直接つく成分と、それに付く残りの集まりの候補。
+type Choices = Vec<(Part, Vec<u32>)>;
+
 /// 環の集まり `group` のうち、`parent` に直接つく成分と、それに付く残りの集まり。
-fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<(Part, Vec<u32>)> {
+/// 環系の上位のもの、次に `parent` との縮合位置のロカントの組が低いもの (P-25.3.4.2.2 (a), (b))。同順位はすべて返す。
+fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<Choices> {
     if let Some(p) = cx.part(group) {
-        return Some((p, vec![]));
+        return Some(vec![(p, vec![])]);
     }
     let mut subs: Vec<u32> = (1..=group).filter(|s| s & group == *s && *s != group).collect();
     subs.sort_by_key(|s| std::cmp::Reverse(s.count_ones()));
-    let mut best: Option<((usize, usize), Part, Vec<u32>)> = None;
+    let mut best: Option<(PartRank, Vec<Loc>)> = None;
+    let mut out: Choices = Vec::new();
     for s in subs {
         if !cx.connected(s) {
             continue;
@@ -642,13 +657,37 @@ fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<(Pa
                     continue;
                 }
             }
-            let k = (gs.len(), usize::MAX - p.rings);
-            if best.as_ref().is_none_or(|b| k < b.0) {
-                best = Some((k, p, gs));
+            let shared: Vec<usize> = p.atoms.iter().copied().filter(|a| parent.contains(a)).collect();
+            let Some(path) = paths(cx.m, &shared).into_iter().next() else { continue };
+            let set = |n: &Num| {
+                let mut v = cited(&path.iter().map(|a| n[a].clone()).collect::<Vec<_>>());
+                v.sort();
+                v
+            };
+            let k = (seniority(cx.m, &p, &cx.rings), p.nums.iter().map(set).min().unwrap_or_default());
+            match best.as_ref().map(|b| k.cmp(b)) {
+                Some(std::cmp::Ordering::Greater) => continue,
+                Some(std::cmp::Ordering::Equal) => {}
+                _ => {
+                    out.clear();
+                    best = Some(k);
+                }
             }
+            out.push((p, gs));
         }
     }
-    best.map(|b| (b.1, b.2))
+    (!out.is_empty()).then_some(out)
+}
+
+/// `first` に付く高次の成分の順位 (P-25.3.4.2.2: 外へ順に比べる)。
+fn outer(cx: &mut Ctx, first: &Part, rest: &[u32]) -> Option<Vec<PartRank>> {
+    let mut v = Vec::new();
+    for &g in rest {
+        let c = first_order(cx, g, &first.atoms)?;
+        v.push(seniority(cx.m, &c[0].0, &cx.rings));
+    }
+    v.sort();
+    Some(v)
 }
 
 fn alpha(s: &str) -> String {
@@ -868,7 +907,7 @@ fn multiparent(cx: &mut Ctx, parts: &[(u32, Part)], base: &str, full: u32) -> Op
             // 残りの環の集まりは、間の成分か母体の 1 つだけに付く
             let mut rest = left & !xm;
             let mut higher_groups = Vec::new();
-            let mut on: Vec<Vec<(Part, Vec<u32>)>> = vec![vec![]; k];
+            let mut on: Vec<Vec<Choices>> = vec![vec![]; k];
             let mut ok = true;
             while rest != 0 && ok {
                 let g = cx.grow(1 << rest.trailing_zeros(), rest);
@@ -894,7 +933,7 @@ fn multiparent(cx: &mut Ctx, parts: &[(u32, Part)], base: &str, full: u32) -> Op
                 for num in &p.nums {
                     let per = periphery(m, p, num, &rings);
                     let Some((es, path)) = edges(&per, &shared) else { continue };
-                    let Some(att) = firsts.iter().map(|(f, r)| attach(cx, f, r, &per, &p.atoms)).collect::<Option<Vec<_>>>() else { continue };
+                    let Some(att) = firsts.iter().map(|c| attach(cx, c, &per, &p.atoms)).collect::<Option<Vec<_>>>() else { continue };
                     let mut all: Vec<usize> = es.iter().copied().chain(att.iter().flat_map(|a| a.letters.iter().copied())).collect();
                     all.sort();
                     v.push(Way { es, path, att, all });
@@ -1043,8 +1082,8 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
             continue;
         }
         let mut v: Vec<Attached> = Vec::new();
-        for (first, rest) in &firsts {
-            let Some(a) = attach(cx, first, rest, &per, &base.atoms) else { continue 'num };
+        for c in &firsts {
+            let Some(a) = attach(cx, c, &per, &base.atoms) else { continue 'num };
             v.push(a);
         }
         sort_attached(&mut v);
@@ -1071,23 +1110,32 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
     Some(out)
 }
 
-/// 基本成分 (原子 `on`, 周囲の結合 `per`) に付く成分 `first` と、それに付く高次の成分 `rest`。
-fn attach(cx: &mut Ctx, first: &Part, rest: &[u32], per: &[(usize, usize)], on: &BTreeSet<usize>) -> Option<Attached> {
-    let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| on.contains(a)).collect();
-    let (letters, path) = edges(per, &shared)?;
-    let (full, locs) = att_locs(first, &path, 0)?;
-    // 高次の成分は、ここで使った番号付けの上で。同じロカントになる番号付けの中で、高次の成分の位置が低いもの
-    let mut head = String::new();
-    if !rest.is_empty() {
-        let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
-        for n2 in first.nums.iter().filter(|n| path.iter().map(|a| &n[a]).eq(full.iter())) {
-            let hs = rest.iter().map(|&g| higher(cx, g, first, n2, 1)).collect::<Option<Vec<_>>>()?;
-            opts.push(join_higher(hs)?);
+/// 基本成分 (原子 `on`, 周囲の結合 `per`) に付く成分と、それに付く高次の成分。引用順のロカントが低いもの (P-25.3.4.2.2 (c))。
+fn attach(cx: &mut Ctx, choices: &Choices, per: &[(usize, usize)], on: &BTreeSet<usize>) -> Option<Attached> {
+    type Key = (Vec<Loc>, Vec<PartRank>, (Vec<Vec<Loc>>, String));
+    let mut found: Option<(Key, Attached)> = None;
+    for (first, rest) in choices {
+        let shared: Vec<usize> = first.atoms.iter().copied().filter(|a| on.contains(a)).collect();
+        let Some((letters, path)) = edges(per, &shared) else { continue };
+        let (full, locs) = att_locs(first, &path, 0)?;
+        // 高次の成分は、ここで使った番号付けの上で。同じロカントになる番号付けの中で、高次の成分の位置が低いもの
+        let mut head = Default::default();
+        if !rest.is_empty() {
+            let mut opts: Vec<(Vec<Vec<Loc>>, String)> = Vec::new();
+            for n2 in first.nums.iter().filter(|n| path.iter().map(|a| &n[a]).eq(full.iter())) {
+                let hs = rest.iter().map(|&g| higher(cx, g, first, n2, 1)).collect::<Option<Vec<_>>>()?;
+                opts.push(join_higher(hs)?);
+            }
+            opts.sort();
+            head = opts.into_iter().next()?;
         }
-        opts.sort();
-        head = opts.into_iter().next()?.1;
+        let ranks = if choices.len() > 1 { outer(cx, first, rest)? } else { vec![] };
+        let key = (cited(&full), ranks, head.clone());
+        if found.as_ref().is_none_or(|f| key < f.0) {
+            found = Some((key, Attached { parent: 0, pre: first.pre.clone(), head: head.1, letters, locs, plain: first.plain }));
+        }
     }
-    Some(Attached { parent: 0, pre: first.pre.clone(), head, letters, locs, plain: first.plain })
+    found.map(|f| f.1)
 }
 
 /// アルファベット順、同じ綴りなら文字の順。
