@@ -126,7 +126,8 @@ impl BitFingerprint {
     /// [`to_hex`](Self::to_hex) の逆変換。桁数・文字・余剰ビットが不正なら None。
     pub fn from_hex(n_bits: usize, hex: &str) -> Option<Self> {
         let n_bytes = n_bits.div_ceil(8);
-        if hex.len() != n_bytes * 2 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if n_bytes.checked_mul(2) != Some(hex.len()) || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return None;
         }
         let mut fp = Self::new(n_bits);

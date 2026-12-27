@@ -31,17 +31,21 @@ fn main() {
         if smiles.is_empty() {
             continue;
         }
+        let html_escape = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;")
+                .replace('\'', "&#39;")
+        };
         let body = match molrs::graph::build_molecule_graph(smiles) {
             Ok(g) => match compute_coords_2d(&g, &params) {
                 Ok(c) => to_svg(&g, &c, &style),
-                Err(e) => format!("<p>layout error: {e}</p>"),
+                Err(e) => format!("<p>layout error: {}</p>", html_escape(&e.to_string())),
             },
-            Err(e) => format!("<p>parse error: {e}</p>"),
+            Err(e) => format!("<p>parse error: {}</p>", html_escape(&e.to_string())),
         };
-        let esc = smiles
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
+        let esc = html_escape(smiles);
         writeln!(out, "<figure>{body}<figcaption>{esc}</figcaption></figure>").unwrap();
     }
 }

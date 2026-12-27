@@ -208,6 +208,7 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
+    n = n_alpha_locant(n);
     n = shouting_name(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);

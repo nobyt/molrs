@@ -8,8 +8,10 @@ use std::borrow::Cow;
 ///
 /// 仕様書にない書式・項目と、範囲外の原子/結合番号は [`ChemError::InvalidSmiles`]。
 /// `Sg:` 末尾の `:` の省略は仕様書の例自体にあるので許す。
+const MAX_RG_DEPTH: usize = 16;
+
 pub fn parse_cxsmiles(input: &str) -> Result<CxSmiles, ChemError> {
-    parse(input, false)
+    parse_with_depth(input, false, 0)
 }
 
 /// [`parse_cxsmiles`] に加えて、実データにある次の崩れを許す。
@@ -21,10 +23,15 @@ pub fn parse_cxsmiles(input: &str) -> Result<CxSmiles, ChemError> {
 /// - 閉じの `|` がない、項目間の `,` がない (`c:47t:18`)
 /// - 仕様書にない項目 (`名前:値`。[`CxExtension::unknown`] に入る)
 pub fn parse_cxsmiles_lenient(input: &str) -> Result<CxSmiles, ChemError> {
-    parse(input, true)
+    parse_with_depth(input, true, 0)
 }
 
-fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
+fn parse_with_depth(input: &str, lenient: bool, depth: usize) -> Result<CxSmiles, ChemError> {
+    if depth > MAX_RG_DEPTH {
+        return Err(ChemError::InvalidSmiles(
+            "CXSMILES: RG nesting depth exceeded".into(),
+        ));
+    }
     let (smiles, rest) = split_skeleton(input, lenient)?;
     let smiles = smiles.as_ref();
     let (mol, reaction) = parse_skeleton(smiles)?;
@@ -33,7 +40,7 @@ fn parse(input: &str, lenient: bool) -> Result<CxSmiles, ChemError> {
         .iter()
         .map(|b| (b.a, b.b, b.kind == BondKind::Double))
         .collect();
-    let (ext, name) = parse_extension(smiles, rest, mol.atoms.len(), &bonds, lenient)?;
+    let (ext, name) = parse_extension(smiles, rest, mol.atoms.len(), &bonds, lenient, depth)?;
     Ok(CxSmiles {
         smiles: smiles.to_string(),
         mol,
@@ -112,8 +119,9 @@ pub(super) fn parse_extension(
     n_atoms: usize,
     bonds: &[Bond],
     lenient: bool,
+    depth: usize,
 ) -> Res<(CxExtension, Option<String>)> {
-    let (ext, name, _) = extension(skeleton, rest, n_atoms, bonds, lenient, false)?;
+    let (ext, name, _) = extension(skeleton, rest, n_atoms, bonds, lenient, false, depth)?;
     Ok((ext, name))
 }
 
@@ -125,8 +133,9 @@ pub(super) fn parse_query_extension(
     n_atoms: usize,
     bonds: &[Bond],
     lenient: bool,
+    depth: usize,
 ) -> Res<(CxExtension, Option<String>, Vec<QueryRGroup>)> {
-    extension(skeleton, rest, n_atoms, bonds, lenient, true)
+    extension(skeleton, rest, n_atoms, bonds, lenient, true, depth)
 }
 
 fn extension(
@@ -136,6 +145,7 @@ fn extension(
     bonds: &[Bond],
     lenient: bool,
     query: bool,
+    depth: usize,
 ) -> Res<(CxExtension, Option<String>, Vec<QueryRGroup>)> {
     let (ext, name, groups) = if rest.starts_with('|') {
         let mut p = Parser {
@@ -151,6 +161,7 @@ fn extension(
                 .count(),
             ext: CxExtension::default(),
             query,
+            depth,
             query_groups: Vec::new(),
         };
         p.run()?;
@@ -213,6 +224,7 @@ struct Parser<'a> {
     n_fragments: usize,
     /// CXSMARTS の拡張部か
     query: bool,
+    depth: usize,
     query_groups: Vec<QueryRGroup>,
     ext: CxExtension,
 }
@@ -940,11 +952,11 @@ impl<'a> Parser<'a> {
             }
             let sources = sources.into_iter();
             if self.query {
-                let members = sources.map(|s| super::smarts::parse(s, self.lenient));
+                let members = sources.map(|s| super::smarts::parse(s, self.lenient, self.depth + 1));
                 let members = members.collect::<Res<_>>()?;
                 self.query_groups.push(QueryRGroup { label, members });
             } else {
-                let members = sources.map(|s| parse(s, self.lenient));
+                let members = sources.map(|s| parse_with_depth(s, self.lenient, self.depth + 1));
                 let members = members.collect::<Res<_>>()?;
                 self.ext.r_groups.push(RGroup { label, members });
             }

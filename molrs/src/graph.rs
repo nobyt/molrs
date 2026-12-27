@@ -224,7 +224,8 @@ pub(crate) fn build_graph_from_parsed(
     for b in &parsed.bonds {
         for (h, other) in [(b.a, b.b), (b.b, b.a)] {
             if merged[h] {
-                merged_h[parser_to_graph[other].expect("heavy")] += 1;
+                let idx = parser_to_graph[other].expect("heavy");
+                merged_h[idx] = merged_h[idx].saturating_add(1);
             }
         }
     }
@@ -314,7 +315,7 @@ pub(crate) fn build_graph_from_parsed(
         let a = &parsed.atoms[graph_to_parser[gi]];
         *nh = if let Some(e) = a.explicit_h {
             // 角括弧原子: 明示 H のみ (暗黙 H なし)
-            e + merged_h[gi]
+            e.saturating_add(merged_h[gi])
         } else if a.symbol == "*" {
             merged_h[gi]
         } else {
@@ -332,7 +333,7 @@ pub(crate) fn build_graph_from_parsed(
             };
             let valences = default_valences(&a.symbol);
             match valences.iter().find(|&&t| t as usize >= v) {
-                Some(&t) => merged_h[gi] + (t as usize - v) as u8,
+                Some(&t) => merged_h[gi].saturating_add((t as usize - v) as u8),
                 None if a.aromatic => merged_h[gi],
                 None => {
                     return Err(ChemError::InvalidSmiles(format!(

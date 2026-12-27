@@ -485,3 +485,52 @@ def test_exception_hierarchy_and_constants():
     assert len(molrs.TOPOLOGICAL_FAMILIES) == 11
     assert isinstance(molrs.__version__, str)
 
+
+def test_security_input_validation():
+    # Invalid Style values must raise ValueError instead of hanging/panicking
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            molrs.Style(hash_spacing_pt=bad)
+        with pytest.raises(ValueError):
+            molrs.Style(bond_length_pt=bad)
+    s = molrs.Style()
+    with pytest.raises(ValueError):
+        s.hash_spacing_pt = 0.0
+    with pytest.raises(ValueError):
+        s.margin_width_pt = -1.0
+    s.margin_width_pt = 0.0
+
+    # Coords2D mismatch (both atom count mismatch AND same-atom-count bond-count mismatch)
+    m_small = molrs.Mol("C")
+    m_large = molrs.Mol("c1ccccc1")
+    c_small = m_small.compute_2d_coords()
+    with pytest.raises(molrs.DepictError):
+        m_large.to_svg(coords=c_small)
+    with pytest.raises(molrs.DepictError):
+        m_large.to_png(coords=c_small)
+    with pytest.raises(molrs.DepictError):
+        m_large.to_mol_block_2d(coords=c_small)
+
+    # C#CC#CC#C (8 atoms, 7 bonds) vs C12C3C1C23 (8 atoms, 10 bonds)
+    m_chain = molrs.Mol("C#CC#CC#C")
+    m_cage = molrs.Mol("C12C3C1C23")
+    assert m_chain.num_atoms == m_cage.num_atoms
+    assert m_chain.num_bonds != m_cage.num_bonds
+    c_chain = m_chain.compute_2d_coords()
+    with pytest.raises(molrs.DepictError):
+        m_cage.to_svg(coords=c_chain)
+    with pytest.raises(molrs.DepictError):
+        c_chain.to_svg(m_cage)
+
+    # Non-finite coordinates must raise ValueError instead of panicking in Rust
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            molrs.Conformer([(bad, 0.0, 0.0)])
+        with pytest.raises(ValueError):
+            molrs.Xyz(["C"], [(bad, 0.0, 0.0)])
+        with pytest.raises(ValueError):
+            molrs.kabsch([(bad, 0.0, 0.0)], [(0.0, 0.0, 0.0)])
+        with pytest.raises(ValueError):
+            molrs.kabsch_rmsd([(0.0, 0.0, 0.0)], [(bad, 0.0, 0.0)])
+
+
