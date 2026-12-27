@@ -533,6 +533,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("naphthoyl", "naphthalenecarbonyl", false, false, ""),
         ("naphthamido", "naphthalenecarbonylamino", false, false, ""),
         ("naphthamide", "naphthalenecarboxamide", false, false, ""),
+        ("naphthamidine", "naphthalenecarboximidamide", false, false, ""),
         ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
         ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
         // 保持名 (置換接頭語が付くもの)
@@ -2286,4 +2287,23 @@ pub(super) fn paren_fusion_prefix_locant(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// `2,2'-Dipyridyl`, `4,4'-dipyridyl N,N'-dioxide`: プライム付きのロカントの dipyridyl だけの化合物名は bipyridine
+/// (`2,2'-dipyridyl ketone` は di(pyridin-2-yl) の ketone なので後ろに語が続けば扱わない)
+pub(super) fn primed_dipyridyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("'-dipyridyl") else { return n };
+    let s = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |p| p + 1);
+    if s != 0 && !matches!(lo.as_bytes()[s - 1], b' ' | b'(' | b'[') {
+        return n;
+    }
+    let e = k + 11;
+    let rest = lo[e..].trim_start_matches(' ');
+    let ok = rest.is_empty() || ["n,n'-dioxide", "1,1'-dioxide", "dihydrochloride", "hydrochloride", "hydrate", "dihydrate"].iter().any(|w| rest.starts_with(w));
+    if !ok || e < lo.len() && !lo[e..].starts_with(' ') {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 2, e, "bipyridine".to_string())])
 }
