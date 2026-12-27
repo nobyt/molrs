@@ -20,14 +20,59 @@ pub(super) fn with_stereo(cx: &CxSmiles) -> Result<ParsedMolecule, ChemError> {
 
 pub(super) fn build(cx: &CxSmiles) -> Result<MoleculeGraph, ChemError> {
     let mut mol = with_stereo(cx)?;
+    mark_dative(&mut mol, &cx.ext.coordinate_bonds);
     let mut dropped = vec![false; mol.bonds.len()];
-    for b in cx.ext.coordinate_bonds.iter().chain(&cx.ext.hydrogen_bonds) {
+    for b in &cx.ext.hydrogen_bonds {
         dropped[b.bond] = true;
     }
     if dropped.contains(&true) {
         drop_bonds(&mut mol, &dropped);
     }
     build_graph_from_parsed(mol, &cx.smiles)
+}
+
+/// `C:` の結合を、書かれた次数によらず `->` / `<-` にする。
+pub(super) fn mark_dative(mol: &mut ParsedMolecule, coordinate_bonds: &[AtomBond]) {
+    for c in coordinate_bonds {
+        move_mark(mol, c.bond);
+        let bond = &mut mol.bonds[c.bond];
+        bond.kind = if bond.a == c.atom {
+            BondKind::Dative
+        } else {
+            BondKind::DativeReverse
+        };
+    }
+}
+
+/// 結合 `b` の `/` `\` を、二重結合の同じ端にあるもう 1 つの置換基に移す。
+fn move_mark(mol: &mut ParsedMolecule, b: usize) {
+    let up = match mol.bonds[b].kind {
+        BondKind::Up => true,
+        BondKind::Down => false,
+        _ => return,
+    };
+    let double = |x: usize| {
+        let mut around = mol.neighbor_order[x].iter();
+        around.any(|&e| mol.bonds[e].kind == BondKind::Double)
+    };
+    let mut moved = Vec::new();
+    for x in [mol.bonds[b].a, mol.bonds[b].b] {
+        if !double(x) {
+            continue;
+        }
+        for &e in &mol.neighbor_order[x] {
+            let bond = &mol.bonds[e];
+            let free = matches!(bond.kind, BondKind::Elided | BondKind::Single);
+            // 隣にも二重結合があれば、そちらの立体まで決めてしまう
+            if e != b && free && !double(bond.a + bond.b - x) {
+                // 同じ原子の 2 つの置換基は反対側にある
+                moved.push((e, up ^ (mol.bonds[b].b == x) ^ (bond.b != x)));
+            }
+        }
+    }
+    for (e, up) in moved {
+        mol.bonds[e].kind = if up { BondKind::Up } else { BondKind::Down };
+    }
 }
 
 /// 結合を取り除く。配位数が変わる原子の `@` は意味を失うので外す。

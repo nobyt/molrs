@@ -105,9 +105,26 @@ fn same_graph(cx: &str, plain: &str) {
 
 #[test]
 fn graph_applies_the_extension() {
-    // 水素結合・配位結合は原子価に数えない
+    // 水素結合は含めない。配位結合は `->` と同じ
     same_graph("CO(C)[H]N1C=CC=C1 |c:5,7,H:3.2|", "COC.[H]N1C=CC=C1");
-    same_graph("CN(C)(C)B(F)(F)F |C:1.3|", "CN(C)C.FB(F)F");
+    for (cx, plain) in [
+        ("CN(C)(C)B(F)(F)F |C:1.3|", "CN(C)(C)->B(F)(F)F"),
+        ("[Fe]NC |C:1.0|", "CN->[Fe]"),
+        ("[Fe]NC |C:0.0|", "CN<-[Fe]"),
+        // 書かれた次数にも、SMILES の矢印にもよらない
+        ("N=[Fe] |C:0.0|", "N->[Fe]"),
+        ("N->[Fe] |C:1.0|", "N<-[Fe]"),
+        ("n1(ccccc1)[Fe] |C:0.6|", "[Fe]<-n1ccccc1"),
+        ("C1CN[Cu]N1 |C:2.2,4.3|", "C1CN->[Cu]<-N1"),
+    ] {
+        let canonical = crate::canon::to_canonical_smiles;
+        let want = canonical(&crate::graph::build_molecule_graph(plain).unwrap());
+        assert_eq!(canonical(&parse(cx).to_graph().unwrap()), want, "{cx}");
+        assert_eq!(canonical(&crate::graph::build_molecule_graph(&want).unwrap()), want);
+    }
+    // 配位結合に書かれた `/` は、もう 1 つの置換基の `\\` と同じ
+    same_graph("[B]/N(OC)=C(/C)F |C:1.0|", "[B]<-N(/OC)=C(/C)F");
+    same_graph("C/C(F)=N(/[Fe])O |C:3.3|", "C/C(F)=N(\\O)->[Fe]");
     // 波線は中心の立体を外す
     same_graph("C[C@H](O)F |w:1.0|", "CC(O)F");
     same_graph("C[C@H](O)F |wU:1.0|", "C[C@H](O)F");
@@ -467,7 +484,7 @@ fn cxsmarts() {
     assert_eq!(cx.reaction.as_ref().unwrap().products, 3..5);
     let g = crate::graph::build_molecule_graph("CC").unwrap();
     assert!(cx.matches(&g).is_err());
-    assert!(q("[Fe]O |C:1.0|").matches(&g).is_err());
+    assert!(q("O[H][#7] |H:1.0|").matches(&g).is_err());
     for s in ["C1>>C1", "C>C", "[C", "C |m:0:5|", "C-C |c:0|"] {
         assert!(parse_cxsmarts(s).is_err(), "{s}");
     }
@@ -479,7 +496,7 @@ fn hits(query: &str, target: &str) -> Vec<Vec<Option<usize>>> {
     assert_eq!(again.to_string(), q.to_string());
     let target = parse(target);
     let found = match target.reaction {
-        None if q.ext.coordinate_bonds.is_empty() && q.ext.hydrogen_bonds.is_empty() => {
+        None if q.ext.multicenters.is_empty() && q.ext.hydrogen_bonds.is_empty() => {
             q.matches(&target.to_graph().unwrap())
         }
         _ => q.matches_cxsmiles(&target),
@@ -536,6 +553,13 @@ fn coordinate_bond_queries() {
     assert_eq!(n("[Fe]Cl |C:1.0|", t), 0);
     assert_eq!(n("[Fe]O |C:0.0|", t), 0);
     assert_eq!(n("[Fe](O)N |C:1.0,2.1|", t), 1);
+    // `->` と `C:` は同じ結合の 2 通りの書き方
+    for t in [t, "[Fe](<-OC)(<-NC)Cl", "[Fe](OC)(<-NC)Cl |C:1.0|"] {
+        for q in ["[#26](<-O)<-N", "[Fe](O)N |C:1.0,2.1|", "N->[#26]O |C:2.1|"] {
+            assert_eq!(n(q, t), 1, "{q} {t}");
+        }
+        assert_eq!((n("[#26]->O", t), n("[#26]-,=O", t), n("[#26]~*", t)), (0, 0, 3));
+    }
     // 普通の結合と配位結合は区別する
     assert_eq!((n("[Fe]Cl", t), n("[Fe]O", t)), (1, 0));
     // 水素結合
@@ -1387,6 +1411,12 @@ fn markush_dative_bonds() {
     assert_eq!(assigned("*->[Fe] |$R1;$|", &none, "CN->[Fe]"), ["R1=*<-NC"]);
     assert!(assigned("*->[Fe] |$R1;$|", &none, "CN[Fe]").is_empty());
     assert!(assigned("*[Fe] |$R1;$|", &none, "CN->[Fe]").is_empty());
+    // `C:` で描いても同じ
+    for t in ["[Fe]<-NCC", "[Fe]NCC |C:1.0|"] {
+        assert_eq!(assigned("*CN[Fe] |$R1;;;$,C:2.2|", &none, t), ["R1=*C"], "{t}");
+    }
+    let haptic = parse("[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|");
+    assert!(haptic.markush(&none).is_err());
     // 単結合で描かれた定義は、配位結合でつながる基に一致しない
     let amino = described("R1", "amino or methylamino");
     assert_eq!(assigned("*[Fe] |$R1;$|", &amino, "CN[Fe]"), ["R1=*NC"]);

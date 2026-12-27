@@ -621,8 +621,11 @@ impl Work {
         }
         let orders = self.around(x).into_iter().map(|b| self.bond(b));
         let base: usize = orders
-            .filter(|b| b.covalent())
+            .filter(|b| b.hydrogen.is_none())
             .map(|b| {
+                if let Some(donor) = b.coordinate {
+                    return usize::from(donor != x);
+                }
                 let (a, other) = b.kind.valence();
                 usize::from(if b.a == x { a } else { other })
             })
