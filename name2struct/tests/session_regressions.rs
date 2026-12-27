@@ -2839,3 +2839,9 @@ fn locant_esters_of_trivial_diacids() {
     // 置換基のロカントは別
     same("2-Hydroxyethyl 4-hydroxybutyl phthalate", "C1=CC=C(C(=C1)C(=O)OCCCCO)C(=O)OCCO");
 }
+
+#[test]
+fn delta2_pyrroline_double_bond_at_c2() {
+    same("Methyl 1-(3,5-dichlorophenyl)-2-methyl-5-oxo-2-pyrroline-3-carboxylate", "CC1=C(CC(=O)N1C2=CC(=CC(=C2)Cl)Cl)C(=O)OC");
+    same("methyl 2-pyrroline-3-carboxylate", "COC(=O)C1=CNCC1");
+}
