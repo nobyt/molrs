@@ -18,6 +18,7 @@ pub mod depict;
 #[cfg(feature = "editing")]
 pub mod edit;
 pub mod elements;
+pub mod fingerprint;
 pub mod geometry;
 pub mod graph;
 pub mod inchi;
