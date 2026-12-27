@@ -1098,7 +1098,7 @@ impl<'a> Parser<'a> {
                 if form == MultForm::Complex && !matches!(self.lx.byte(p2), Some(b'(' | b'[' | b'{' | b'-')) {
                     let lo = self.lx.text().as_bytes();
                     for e in p2 + 4..end {
-                        let tail_ok = ["yl", "oxy", "amino", "thio"].iter().any(|x| self.lx.text()[..e].ends_with(x));
+                        let tail_ok = ["yl", "oxy", "amino", "thio"].iter().any(|x| self.lx.lo(0, e).ends_with(x));
                         if !tail_ok || lo.get(e).is_some_and(|c| *c == b'(' || *c == b'-' && e + 1 >= end) {
                             continue;
                         }
@@ -1340,7 +1340,7 @@ impl<'a> Parser<'a> {
                         continue;
                     }
                     // `none`, `4-thianone`: 鎖の語幹 + 裸の e は鎖ではない (thian-4-one)
-                    if sufs.is_empty() && p2 == p1 + 1 && matches!(parent.kind, ParentKind::Chain(_)) && parent.unsat.is_empty() && !self.lx.text()[..p1].ends_with("an") {
+                    if sufs.is_empty() && p2 == p1 + 1 && matches!(parent.kind, ParentKind::Chain(_)) && parent.unsat.is_empty() && !self.lx.lo(0, p1).ends_with("an") {
                         continue;
                     }
                     // `1-pyrrolidyl` は pyrrolidin-1-yl (yl_alt)。pyrrol + id + yl (陰イオンの基) ではない
@@ -1362,7 +1362,7 @@ impl<'a> Parser<'a> {
     fn suffixes(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
         let mut out = Vec::new();
         let mut starts = vec![p];
-        if self.lx.byte(p) == Some(b'e') && p < end {
+        if self.lx.lo_byte(p) == Some(b'e') && p < end {
             starts.push(p + 1);
         }
         for s in starts {
@@ -1504,7 +1504,7 @@ impl<'a> Parser<'a> {
                     if self.lx.byte(q) == Some(b'-') {
                         for (par, pe, used) in self.parent_core(q + 1, close, Some(&locs)) {
                             // `[2,2'-bithiophene]`: 語幹の後の e
-                            let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                            let full = pe == close || (pe + 1 == close && self.lx.lo_byte(pe) == Some(b'e'));
                             if used && full && matches!(par.kind, ParentKind::Assembly { .. }) {
                                 let mut par = par;
                                 par.span = p..close + 1;
@@ -1876,7 +1876,7 @@ impl<'a> Parser<'a> {
         for (ring, pe, consumed) in rings {
             if matches!(ring.kind, ParentKind::Cycle(_)) {
                 for (unsat, q) in self.chain_tail(pe, end) {
-                    if !unsat.is_empty() && self.lx.byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
+                    if !unsat.is_empty() && self.lx.lo_byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
                         let mut r2 = ring.clone();
                         let mut unsat = unsat;
                         let mut used = consumed;
@@ -1896,7 +1896,7 @@ impl<'a> Parser<'a> {
         }
         for (ring, pe, consumed, unsat_ring) in ring_variants {
             let mut starts: Vec<(Vec<Locant>, usize)> = vec![(vec![], pe)];
-            if self.lx.byte(pe) == Some(b'e') {
+            if self.lx.lo_byte(pe) == Some(b'e') {
                 starts.push((vec![], pe + 1));
             }
             if unsat_ring {
@@ -2208,7 +2208,7 @@ impl<'a> Parser<'a> {
                     cores.extend(self.parent_core(q1 + 1, close, Some(&locs)).into_iter().filter(|c| c.2).map(|c| (c.0, c.1, false)));
                 }
                 for (par, pe, used) in cores {
-                    let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
+                    let full = pe == close || (pe + 1 == close && self.lx.lo_byte(pe) == Some(b'e'));
                     // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
                     let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");
                     if (full || ylidene) && !used && ring(&par.kind) {
@@ -2443,7 +2443,7 @@ impl<'a> Parser<'a> {
             out.push((vec![], p + 2));
         }
         let mut starts = vec![p];
-        if self.lx.byte(p) == Some(b'a') {
+        if self.lx.lo_byte(p) == Some(b'a') {
             starts.push(p + 1);
         }
         let mut stack: Vec<(Vec<UnsatAst>, usize)> = starts.into_iter().map(|s| (vec![], s)).collect();
