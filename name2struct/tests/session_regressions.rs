@@ -2809,3 +2809,11 @@ fn acetoacetates_and_p_locant_on_phosphonic_acid() {
     same("ethyl acetoacetate", "CCOC(=O)CC(C)=O");
     same("P-(3-Methyl-2-oxiranyl)phosphonic acid", "CC1OC1P(=O)(O)O");
 }
+
+#[test]
+fn conjunctive_names_on_unsaturated_rings() {
+    same("3-cyclohexene-1-methanol", "OCC1CCC=CC1");
+    same("2-cyclohexene-1-acetic acid", "OC(=O)CC1CCCC=C1");
+    same("3-Cyclohexene-1-methanol, alpha,4,6,6-tetramethyl-, 1-acetate", "CC(=O)OC(C)C1CC=C(C)CC1(C)C");
+    same("cyclohexanemethanol", "OCC1CCCCC1");
+}
