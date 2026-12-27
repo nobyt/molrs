@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
@@ -291,6 +292,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = o_ester_thiocarbamate(n);
     n = spaced_ane_sulfonate(n);
     n = parenthesized_indicated_h(n);
+    n = numbered_toluenesulfon(n);
+    n = bare_phenanthridinone(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);
@@ -308,6 +311,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = prefixed_n_sulfonamido(n);
     n = n_alkyl_acylamino(n);
     n = asparagine_side_n(n);
+    n = protected_aminoalkyl(n);
     n = trivial_double_bond_config(n);
     n = isotope_after_mult(n);
     n = misplaced_locant_bracket(n);

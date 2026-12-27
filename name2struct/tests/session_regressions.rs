@@ -2735,3 +2735,26 @@ fn parenthesized_indicated_hydrogen_before_ring_names() {
     same("4,4,7,7-Tetranitro-4,5,6,7-tetrahydro(2H)benzotriazole", "C1CC(C2=NNN=C2C1([N+](=O)[O-])[N+](=O)[O-])([N+](=O)[O-])[N+](=O)[O-]");
     same("1,2,4,5,7,8-Hexachloro(9H)xanthene", "Clc1cc(Cl)c2Oc3c(Cl)cc(Cl)c(Cl)c3Cc2c1Cl");
 }
+
+#[test]
+fn n_protected_saturated_rings() {
+    same("N-Boc-piperazine", "CC(C)(C)OC(=O)N1CCNCC1");
+    same("N-Cbz-pyrrolidine", "O=C(OCc1ccccc1)N1CCCC1");
+}
+
+#[test]
+fn ortho_meta_toluenesulfonamides() {
+    same("N-Ethyl-o-toluenesulfonamide", "CCNS(=O)(=O)C1=CC=CC=C1C");
+    same("5-Chloro-o-toluenesulfonamide", "CC1=C(C=CC(=C1)Cl)S(=O)(=O)N");
+    same("4-Chloro-m-toluenesulfonamide", "CC1=CC(=C(C=C1)Cl)S(=O)(=O)N");
+    same("o-Toluenesulfonamide, 4-amino-N-(2-hydroxyethyl)-", "CC1=C(C=CC(=C1)N)S(=O)(=O)NCCO");
+    same("N-methyl-4-toluenesulfonamide", "CNS(=O)(=O)c1ccc(C)cc1");
+}
+
+#[test]
+fn flavylium_b_ring_locants_and_phenanthridinone() {
+    same("3,4',5,7-Tetrahydroxy-3'-methoxyflavylium", "COc1cc(ccc1O)-c1[o+]c2cc(O)cc(O)c2cc1O");
+    same("4'-Methoxy-4-methyl-7-hydroxyflavylium chloride", "COc1ccc(cc1)-c1cc(C)c2ccc(O)cc2[o+]1.[Cl-]");
+    same("4-Methylthioflavylium perchlorate", "Cc1cc(-c2ccccc2)[s+]c2ccccc12.[O-]Cl(=O)(=O)=O");
+    same("2-Phenylphenanthridinone", "O=C1Nc2ccc(cc2-c2ccccc12)-c1ccccc1");
+}
