@@ -218,3 +218,39 @@ fn diatomic_alkali_metals() {
     same("lithiolithium", "[Li][Li]");
     same("butyllithium", "[Li+].[CH2-]CCC");
 }
+
+/// `N7-(…)-2-(3-hydroxypropyl)-…-sulfano…`: N の接頭語を後へ動かしても、橋は母体のすぐ前に残る。
+#[test]
+fn bridges_stay_next_to_the_parent() {
+    same("N7-(4-ethoxyphenyl)-2-(3-hydroxypropyl)octahydro-3a,6-sulfanoisoindole-3,7-dicarboxamide", "C1N(C(C23CCC(C(C12)C(=O)NC1=CC=C(C=C1)OCC)S3)C(=O)N)CCCO");
+}
+
+/// 乗法の連結基と、その単位・ロカントの読みの抜け。
+#[test]
+fn multiplied_links_of_rings_and_full_methylenes() {
+    for (n, s) in [
+        ("N,N'-[methylenebis(oxy-1,3-thiazole-4,2-diyl)]diacetamide", "CC(=O)Nc1nc(OCOc2csc(NC(C)=O)n2)cs1"),
+        ("[1,4-phenylenebis(difluoromethylene)]bis(phosphonic acid)", "OP(O)(=O)C(F)(F)c1ccc(cc1)C(F)(F)P(O)(O)=O"),
+        ("1,1'-{1,4-phenylenebis[chloro(phenyl)methylene]}dibenzene", "ClC(c1ccccc1)(c1ccccc1)c1ccc(cc1)C(Cl)(c1ccccc1)c1ccccc1"),
+        ("[benzenehexaylhexakis(methylene)]hexakis(phosphonic acid)", "OP(O)(=O)Cc1c(CP(O)(O)=O)c(CP(O)(O)=O)c(CP(O)(O)=O)c(CP(O)(O)=O)c1CP(O)(O)=O"),
+        ("1,1'-sulfinyldi(naphthalene)", "O=S(c1cccc2ccccc12)c1cccc2ccccc12"),
+        ("2,2',2'',2'''-{methylenebis[(4-fluoro-2,1-phenylene)nitrilo]}tetraacetic acid", "OC(=O)CN(CC(O)=O)c1ccc(F)cc1Cc1cc(F)ccc1N(CC(O)=O)CC(O)=O"),
+        ("N'1,N'4-diphenylbenzene-1,4-dicarboximidamide", "NC(=Nc1ccccc1)c1ccc(cc1)C(N)=Nc1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}
+
+/// 位置付きの混合エステル、同位体の付いた carboxamide、λ のロカントだけの benzothiophene、R/S だけのマロン酸エステル。
+#[test]
+fn mixed_esters_isotopic_amides_lambda_locants() {
+    for (n, s) in [
+        ("2-tert-butyl 1,2,3-trimethyl propane-1,2,2,3-tetracarboxylate", "COC(=O)CC(CC(=O)OC)(C(=O)OC)C(=O)OC(C)(C)C"),
+        ("N,N-dimethylpyrazine(11C)carboxamide", "CN(C)[11C](=O)c1cnccn1"),
+        ("1,3-dihydro-2H-2lambda6-benzothiophene-2,2-dione", "O=S1(=O)Cc2ccccc2C1"),
+        ("1-ethyl 3-methyl (2R)-2-chloropropanedioate", "CCOC(=O)[C@H](Cl)C(=O)OC"),
+        ("1-ethyl 3-methyl (R)-chloropropanedioate", "CCOC(=O)[C@H](Cl)C(=O)OC"),
+    ] {
+        same(n, s);
+    }
+}

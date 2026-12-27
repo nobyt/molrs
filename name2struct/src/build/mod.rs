@@ -270,9 +270,9 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             });
             let written = cations.next().is_some_and(|c| c) && cations.all(|c| c);
             // `…azaniumyl)octyl]azanium;iodide`, `Disodium;dodecyl sulfate`: 炭素のないイオンの語 (金属・ハロゲン化物・硫酸) の
-            // 個数は、PubChem では 2 つ以上なら必ず書く (`2,2,2-trifluoroacetate` などの有機のイオンは書かないことがある)
+            // 個数は、PubChem では 2 つ以上なら必ず書く (`2,2,2-trifluoroacetate` などの有機のイオンと hydride (`Disodium;…;hydride`) は書かないことがある)
             let plain = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && !has_carbon(def.smiles) && !def.names[0].contains(' '));
-            let hydron = parts_ast.iter().flat_map(|p| p.words.iter()).any(|w| matches!(w, WordAst::Ion { def, .. } if def.smiles == "[H+]"));
+            let hydron = parts_ast.iter().flat_map(|p| p.words.iter()).any(|w| matches!(w, WordAst::Ion { def, .. } if matches!(def.smiles, "[H+]" | "[H-]")));
             let written = written || !hydron && parts_ast.iter().any(|p| matches!(&p.words[..], [w] if plain(w)));
             if written || pieces.iter().any(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].element != "C" && p.comp.atoms[0].charge > 1) {
                 ctx.warnings.push(format!("net charge {:+}", pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum::<i32>()));
@@ -1109,7 +1109,15 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             if np == 0 || k.is_empty() || !k.bytes().all(|c| c.is_ascii_digit()) {
                 return None;
             }
-            let c = f.find_label(k)?;
+            let mut c = f.find_label(k)?;
+            // `N'1,N'4-...benzene-1,4-dicarboximidamide`: k 位に付いた接尾語の炭素
+            let amidine = |a: usize| f.neighbors(a).into_iter().filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N')).count() == 2;
+            if !amidine(c) {
+                let mut it = f.neighbors(c).into_iter().filter(|&a| f.atoms[a].elem == "C" && amidine(a));
+                if let (Some(a), None) = (it.next(), it.next()) {
+                    c = a;
+                }
+            }
             let primes = |l: &str| l.len() - l.trim_end_matches('\'').len();
             let mut ns: Vec<(usize, usize)> = f
                 .neighbors(c)
@@ -1916,7 +1924,10 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let mut u = u?;
     // `propane-1,3-diylbis(methylimino)`: 置換された imino (=N-CH3 の二重の結合点) は、
     // 中心への単結合と外への単結合の 2 つの結合点
-    if unit_locants.is_empty() && !unit.prefixes.is_empty() && matches!(u.attach.as_slice(), [(_, 2)]) && matches!(&unit.parent.kind, ParentKind::Group(g) if g.names[0] == "imino") {
+    if unit_locants.is_empty() && !unit.prefixes.is_empty() && matches!(u.attach.as_slice(), [(_, 2)])
+        && matches!(&unit.parent.kind, ParentKind::Group(g) if g.names[0] == "imino" || g.names[0] == "methylene" && u.free_valence(u.attach[0].0) == 0)
+    {
+        // (`1,4-phenylenebis(difluoromethylene)`: H の残らない methylene も同じ)
         let a = u.attach[0].0;
         u.attach = vec![(a, 1), (a, 1)];
     }
@@ -2647,8 +2658,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             && s.prefixes.iter().filter(|p| el_loc(p)).any(|p| p.locants.iter().any(|l| atom_at(&f, l).is_err()));
         if wants {
             let mut c = s.clone();
-            let (mut moved, mut rest): (Vec<PrefixAst>, Vec<PrefixAst>) = c.prefixes.drain(..).partition(|p| el_loc(p));
-            rest.append(&mut moved);
+            let (moved, mut rest): (Vec<PrefixAst>, Vec<PrefixAst>) = c.prefixes.drain(..).partition(|p| el_loc(p));
+            // hydro と橋 (`...octahydro-3a,6-sulfanoisoindole`) は母体のすぐ前に残す
+            let i = rest.iter().rposition(|p| matches!(p.body, PrefixBody::Subst(_))).map_or(0, |i| i + 1);
+            rest.splice(i..i, moved);
             c.prefixes = rest;
             s_moved = c;
             &s_moved

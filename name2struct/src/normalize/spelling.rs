@@ -424,6 +424,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(nitrilo)", "bis(azanetriyl)", false, false, ""),
         ("ylenenitrilo)", "yleneazanetriyl)", false, false, ""),
         ("diylnitrilo)", "diylazanetriyl)", false, false, ""),
+        // `[oxy(4-fluoro-2,1-phenylene)nitrilo]di…`
+        ("ylene)nitrilo)", "ylene)azanetriyl)", false, false, ""),
+        ("ylene)nitrilo]", "ylene)azanetriyl]", false, false, ""),
         ("nitrilotris", "azanetriyltris", false, false, ""),
         ("nitrilotri", "azanetriyltri", false, false, ""),
         ("phosphinidynetris", "phosphanetriyltris", false, false, ""),
