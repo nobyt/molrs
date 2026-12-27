@@ -63,6 +63,8 @@ enum Base {
         kind: Chain,
         carbons: Range,
         shape: Option<Shape>,
+        /// 直鎖に限るなら true、分岐に限るなら false
+        linear: Option<bool>,
         /// 結合点の数 (`alkylene` は 2)
         ends: usize,
     },
@@ -70,8 +72,8 @@ enum Base {
         kind: Ring,
         carbons: Range,
         atoms: Range,
-        /// ヘテロ原子の数と、N・O・S に限るか
-        hetero: Option<(Range, bool)>,
+        /// ヘテロ原子の数と、元素を限るならその原子番号
+        hetero: Option<(Range, Option<Vec<u8>>)>,
         shape: Option<Shape>,
         ends: usize,
     },
@@ -509,7 +511,13 @@ impl<'a> Block<'a> {
         own: &[usize],
         rest: &[Rest],
     ) -> Result<bool, ChemError> {
-        let Base::Chain { carbons, shape, .. } = &term.base else {
+        let Base::Chain {
+            carbons,
+            shape,
+            linear,
+            ..
+        } = &term.base
+        else {
             unreachable!("a chain")
         };
         let has = |order: u8| {
@@ -524,6 +532,19 @@ impl<'a> Block<'a> {
             Chain::Alkynyl => has(6),
         };
         if !unsaturated || !within(own.len(), *carbons) || !at.iter().all(|x| own.contains(x)) {
+            return Ok(false);
+        }
+        // 直鎖は、枝がなく端でつながるもの
+        let straight = || {
+            let inner = |x: &usize| {
+                let bonds = self.target.bonds[*x].iter();
+                bonds.filter(|b| own.contains(&b.0)).count()
+            };
+            own.iter().all(|x| inner(x) <= 2)
+                && at.iter().all(|x| inner(x) <= 1)
+                && (own.len() == 1 || at.len() < 2 || at[0] != at[1])
+        };
+        if linear.is_some_and(|l| l != straight()) {
             return Ok(false);
         }
         if let Some(shape) = shape {
@@ -604,9 +625,9 @@ impl<'a> Block<'a> {
         };
         let plain =
             |x: &usize| (atom(x).formal_charge == 0 || term.free) && t.isotopes[*x].is_none();
-        let counts = counted.is_none_or(|(n, common)| {
-            let usual = |x: &usize| matches!(atom(x).atomic_num, 6 | 7 | 8 | 16);
-            within(own.len() - carbon, n) && (!common || own.iter().all(usual))
+        let counts = counted.as_ref().is_none_or(|(n, only)| {
+            let listed = |z: u8| z == 6 || only.as_ref().is_none_or(|o| o.contains(&z));
+            within(own.len() - carbon, *n) && own.iter().all(|x| listed(atom(x).atomic_num))
         });
         if !kind_fits
             || !counts
@@ -865,13 +886,17 @@ enum Word {
     Times(usize, usize),
     Per,
     Lower,
+    /// 直鎖か (false なら分岐)
+    Linear(bool),
 }
 
 const HALOGENS: &[u8] = &[9, 17, 35, 53];
 
 /// (`|` で区切った書き方, 意味)
 const WORDS: &[(&str, Word)] = &[
-    ("groups|group|radicals|radical|atoms|atom|moiety|residue|基|原子|の|a|an|the", Word::Skip),
+    ("straight chain|straight-chain|straight|linear chain|linear|unbranched|直鎖状|直鎖", Word::Linear(true)),
+    ("branched chain|branched-chain|branched|分岐鎖状|分岐鎖|分岐状|分岐|分枝鎖|分枝", Word::Linear(false)),
+    ("rings|ring|groups|group|radicals|radical|atoms|atom|moiety|residue|基|原子|の|a|an|the", Word::Skip),
     ("hydrogen|水素", Word::Hydrogen),
     ("deuterium|重水素", Word::Fixed("*[2H]")),
     ("halogens|halogen|halogeno|halo|halide|ハロゲン化|ハロゲノ|ハロゲン|ハロ", Word::Halogen(HALOGENS)),
@@ -1066,6 +1091,22 @@ const PHRASES: &[(&str, &str)] = &[
     ("直鎖または分岐の", ""),
     ("直鎖又は分岐の", ""),
     ("直鎖もしくは分岐の", ""),
+    ("直鎖状または分岐鎖状", ""),
+    ("直鎖状又は分岐鎖状", ""),
+    ("直鎖状もしくは分岐鎖状", ""),
+    ("直鎖状若しくは分岐鎖状", ""),
+    ("直鎖または分岐鎖", ""),
+    ("直鎖又は分岐鎖", ""),
+    ("直鎖もしくは分岐鎖", ""),
+    ("直鎖若しくは分岐鎖", ""),
+    ("直鎖状または分岐状", ""),
+    ("直鎖状又は分岐状", ""),
+    ("直鎖状もしくは分岐状", ""),
+    ("直鎖状若しくは分岐状", ""),
+    ("直鎖または分岐", ""),
+    ("直鎖又は分岐", ""),
+    ("直鎖もしくは分岐", ""),
+    ("直鎖若しくは分岐", ""),
     ("mono- or di-", "%"),
     ("mono-or di-", "%"),
     ("mono- and di-", "%"),
@@ -1249,7 +1290,7 @@ fn normalize(text: &str) -> String {
     join_locants(out.trim())
 }
 
-/// `heteroatoms selected from N, O and S` を 1 語 (`n/o/s`) にする。
+/// `heteroatoms selected from N, O and S` を 1 語 (`@nos@`) にする。
 fn common_heteroatoms(s: &str) -> String {
     let Some(at) = s.find("heteroatom") else {
         return s.to_string();
@@ -1290,9 +1331,16 @@ fn common_heteroatoms(s: &str) -> String {
         }
     }
     match found {
-        [true, true, true] => format!("{before}n/o/s{}", rest.strip_prefix(')').unwrap_or(rest)),
-        // ほかの元素の並びは読めない語として残す
-        [false, false, false] if whole.is_empty() || whole.starts_with([',', ';', ')']) => {
+        // `@no@` は「N か O だけ」。ほかの元素の並びは読めない語として残す
+        [n, o, s] if n || o || s => {
+            let only: String = [(n, 'n'), (o, 'o'), (s, 's')]
+                .iter()
+                .filter(|x| x.0)
+                .map(|x| x.1)
+                .collect();
+            format!("{before}@{only}@{}", rest.strip_prefix(')').unwrap_or(rest))
+        }
+        _ if whole.is_empty() || whole.starts_with([',', ';', ')']) => {
             format!("{before}heteroatoms{whole}")
         }
         _ => s.to_string(),
@@ -1510,7 +1558,7 @@ fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
         let substituted = i == own || each.is_some();
         for text in &text {
             terms.extend(match text.trim_matches([' ', '-']) {
-                s if substituted && is_methylene(s) => compose(METHYLENE)?,
+                s if substituted && alkylene(s).is_some() => compose(alkylene(s).unwrap_or(s))?,
                 _ => item(text, formulas)?,
             });
         }
@@ -1658,8 +1706,8 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
         return Ok(vec![linker]);
     }
     if let Some(r) = s.strip_prefix(['?', '!']) {
-        if is_methylene(r.trim_matches([' ', '-'])) {
-            return compose(&format!("{} {METHYLENE}", &s[..1]));
+        if let Some(words) = alkylene(r.trim_matches([' ', '-'])) {
+            return compose(&format!("{} {words}", &s[..1]));
         }
     }
     if s == "h" {
@@ -1705,11 +1753,13 @@ const LINKS: &[(&str, &str)] = &[
     ("s", "thio"),
 ];
 
-/// 置換された `methylene` は、枝の付けられる炭素 1 個の `alkylene` として読む。
-const METHYLENE: &str = "c1 alkylene";
-
-fn is_methylene(s: &str) -> bool {
-    ["methylene", "ch2", "メチレン"].contains(&s)
+/// 置換された `methylene` と `ethylene` は、枝の付けられる直鎖の `alkylene` として読む。
+fn alkylene(s: &str) -> Option<&'static str> {
+    match s {
+        "methylene" | "ch2" | "メチレン" => Some("c1 alkylene"),
+        "ethylene" | "ch2ch2" | "ch2-ch2" | "(ch2)2" | "エチレン" => Some("c2 linear alkylene"),
+        _ => None,
+    }
 }
 
 /// 2 か所でつながる基 (`X is O, S or N-alkyl`)。向きのある `-O-CO-` は、図のどちらの
@@ -1735,7 +1785,7 @@ fn linker(s: &str) -> Option<MarkushTerm> {
         ("so|s=o|s(o)|s(=o)", "*S(=O)*"),
         ("so2|s(o)2|s(=o)2", "*S(=O)(=O)*"),
         ("nch3|n(ch3)|n-ch3", "*N(C)*"),
-        ("ch2ch2|ch2-ch2|(ch2)2|ethylene", "*CC*"),
+        ("ch2ch2|ch2-ch2|(ch2)2|ethylene|エチレン", "*CC*"),
         ("ch=ch", "*C=C*"),
         ("n=n", "*N=N*"),
         ("o-co-o|oc(o)o|oc(=o)o", "*OC(=O)O*"),
@@ -1844,6 +1894,7 @@ struct Composer {
     per: bool,
     /// `lower` とあったか。後に書かれた炭素数のほうを採る
     lower: bool,
+    linear: Option<bool>,
     /// `current` に炭素数が書かれていたか
     ranged: bool,
     free: bool,
@@ -1870,7 +1921,12 @@ fn composed(text: &str) -> Result<Composer, String> {
             return Err(format!("carbon count without a group in {text:?}"));
         }
     }
-    if c.atoms.is_some() || c.next_times.is_some() || c.per || c.times.is_some() {
+    if c.linear.is_some()
+        || c.atoms.is_some()
+        || c.next_times.is_some()
+        || c.per
+        || c.times.is_some()
+    {
         return Err(format!("a prefix without a group in {text:?}"));
     }
     if c.locants.is_some() || !c.placed.is_empty() {
@@ -1966,21 +2022,35 @@ impl Composer {
                     continue;
                 }
                 // `containing 1-3 heteroatoms`
-                let common = rest.strip_prefix("n/o/s");
-                if let Some(rest) = common.or(rest.strip_prefix("heteroatoms")) {
+                let counted = match rest.strip_prefix('@').and_then(|r| r.split_once('@')) {
+                    Some((only, rest)) => {
+                        let z = |c| [('n', 7), ('o', 8), ('s', 16)].iter().find(|x| x.0 == c);
+                        let only = only.chars().filter_map(z).map(|x| x.1).collect();
+                        Some((Some(only), false, rest))
+                    }
+                    None => rest
+                        .strip_prefix("heteroatoms")
+                        .map(|rest| (None, false, rest))
+                        .or_else(|| Some((Some(vec![7]), true, rest.strip_prefix("nitrogen")?))),
+                };
+                if let Some((only, bare, rest)) = counted {
                     let set = |t: &mut MarkushTerm| match &mut t.base {
                         Base::Ring {
+                            kind,
+                            atoms,
                             hetero,
                             shape: None,
                             ..
                         } if hetero.is_none() => {
-                            *hetero = Some((r, common.is_some()));
-                            true
+                            *hetero = Some((r, only.clone()));
+                            // 窒素の数だけでは、O や S もあってよいか分からない。6 員の芳香環なら
+                            // O や S はまず入らないので、窒素だけと読む
+                            !bare || (*kind == Ring::Heteroaryl && *atoms == (6, 6))
                         }
                         _ => false,
                     };
                     if self.current.is_empty() || !self.current.iter_mut().all(set) {
-                        return Err(format!("a heteroatom count without a ring in {text:?}"));
+                        return Err(format!("the heteroatom count in {text:?} is unclear"));
                     }
                     s = rest;
                     continue;
@@ -2232,6 +2302,12 @@ impl Composer {
             }
             Word::Hydrogen => MarkushTerm::new(Base::Hydrogen),
             Word::Halogen(z) => MarkushTerm::new(Base::Halogen(z.to_vec())),
+            Word::Linear(linear) => {
+                if self.linear.replace(linear).is_some() {
+                    return Err(format!("linear or branched in {text:?}"));
+                }
+                return Ok(());
+            }
             Word::Oxo => MarkushTerm::new(Base::Oxo),
             Word::Fixed(smiles) => fixed(smiles, None, true),
             Word::Link(smiles, open, bare) => fixed(smiles, Some(open), bare),
@@ -2267,6 +2343,14 @@ impl Composer {
                 ranged = true;
                 new.set_carbons(r);
             }
+        }
+        if let Base::Chain {
+            linear,
+            shape: None,
+            ..
+        } = &mut new.base
+        {
+            *linear = self.linear.take();
         }
         if let Base::Ring { atoms, shape, .. } = &mut new.base {
             if let (Some(r), None) = (self.atoms, &shape) {
@@ -2383,6 +2467,7 @@ fn chain(kind: Chain, ends: usize) -> MarkushTerm {
         kind,
         carbons: (1, MANY),
         shape: None,
+        linear: None,
         ends,
     })
 }
@@ -2446,6 +2531,7 @@ mod tests {
             for name in list.split('|') {
                 let whole = match meaning {
                     Word::Skip | Word::Times(..) | Word::Per | Word::Lower => continue,
+                    Word::Linear(_) => format!("{name} alkyl"),
                     Word::Link(_, _, false) | Word::Same("sulfonyl amino") => {
                         format!("methyl {name}")
                     }
