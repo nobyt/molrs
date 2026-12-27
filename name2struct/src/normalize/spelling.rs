@@ -2559,3 +2559,55 @@ pub(super) fn ugi_formamido_ring(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// ChemDiv の位置 1 つの `hydro` は指示水素: 組み合わせの基 `4-oxo-3-hydroquinazolin-2-ylthio`,
+/// `4-oxo-3-hydrothiopheno[2,3-d]pyrimidin-2-ylmethyl` の中では `3H-` にする
+/// (単独の `3-hydroquinazolin-2-yl`, `-4-one` は parser が読む)
+pub(super) fn chemdiv_lone_hydro_in_compound_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (h, _) in lo.match_indices("-hydro") {
+        let e = h + "-hydro".len();
+        let rest = &lo[e..];
+        if ["xy", "gen", "chlor", "brom", "iod", "fluor", "peroxy", "lys", "carb", "quinon", "zon", "zin", "zid", "az", "sulf"].iter().any(|x| rest.starts_with(x)) || !rest.starts_with(|c: char| c.is_ascii_lowercase()) {
+            continue;
+        }
+        // 前は境界の後の位置番号 1 つ (`3-hydro`, `(3-hydro`)
+        let mut s = h;
+        while s > 0 && b[s - 1].is_ascii_digit() {
+            s -= 1;
+        }
+        if s == h || s > 0 && !matches!(b[s - 1], b'-' | b'(' | b'[' | b' ') || s >= 2 && b[s - 1] == b'-' && b[s - 2] == b',' {
+            continue;
+        }
+        // 語の終わり (括弧の外の空白・閉じ括弧・コンマ)
+        let mut depth = 0i32;
+        let mut k = e;
+        while k < b.len() {
+            match b[k] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' if depth == 0 => break,
+                b')' | b']' | b'}' => depth -= 1,
+                b' ' | b',' if depth == 0 => break,
+                _ => {}
+            }
+            k += 1;
+        }
+        let seg = &lo[e..k];
+        if seg.contains("hydro") {
+            continue;
+        }
+        // `-2-ylthio`, `-2-ylmethyl`: 位置の後の yl に文字が続く (ylidene は除く)
+        let compound = seg.match_indices("-yl").any(|(p, _)| {
+            let after = &seg[p + 3..];
+            p > 0 && seg.as_bytes()[p - 1].is_ascii_digit() && after.starts_with(|c: char| c.is_ascii_lowercase()) && !after.starts_with("idene") && !after.starts_with("ium")
+        });
+        if !compound {
+            continue;
+        }
+        hits.push((h, e, "H-".to_string()));
+    }
+    replace_hits(n, &t, hits)
+}
