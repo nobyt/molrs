@@ -207,9 +207,12 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = n_oxalyl_monovalent(n);
     n = shouting_name(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
+    n = bracket_bis_parent(n);
+    n = locant_xylenol(n);
     n = cas_comma_without_space(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
@@ -447,6 +450,9 @@ pub fn normalize(name: &str) -> Normalized {
     // CAS の `Benzoic acid, 1,2-phenylene ester` から作られた形も
     n = phenylene_ester(n);
     n = amic_acid_ez(n);
+    n = linker_di_locant_parent(n);
+    n = phenol_then_ester_word(n);
+    n = leftover_racemic_dl(n);
     n
 }
 
@@ -1822,6 +1828,7 @@ const AA: &[(&str, &str, &str)] = &[
     // `glycyl-beta-alanine`, `Carbobenzyloxy-beta-alanyl-beta-alanine` (N は 3 位の窒素)
     ("beta-alanin", "", ""),
     ("phenylalanin", "S", "R"),
+    ("alloisoleucin", "2S,3R", "2R,3S"),
     ("isoleucin", "2S,3S", "2R,3R"),
     ("norleucin", "2S", "2R"),
     ("leucin", "2S", "2R"),
@@ -1832,6 +1839,7 @@ const AA: &[(&str, &str, &str)] = &[
     ("serin", "2S", "2R"),
     ("threonin", "2S,3R", "2R,3S"),
     ("methionin", "2S", "2R"),
+    ("ethionin", "2S", "2R"),
     ("homocystein", "2S", "2R"),
     ("cystein", "2R", "2S"),
     ("tyrosin", "S", "R"),

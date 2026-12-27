@@ -76,5 +76,3 @@ cargo test -p struct2name
 ## `smiles2iupac` — Python Port (In Progress)
 
 `smiles2iupac` is a direct port of the original Python IUPAC 2013 PIN generator (reference commit `a01eccd`), validated by corpus regression (`smiles2iupac/tests/corpus.rs` against `corpus/corpus.jsonl` and `smiles2iupac/tests/expected_pass.txt`). Currently supports retained names (matched by canonical SMILES + stereochemical signature), linear alkanes, and acyclic systematic names.
-
-See [`RUST_PORT_HANDOFF.md`](../RUST_PORT_HANDOFF.md) for the porting workflow and regression discipline.

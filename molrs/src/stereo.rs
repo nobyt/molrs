@@ -1,3 +1,7 @@
+// Portions ported from RDKit (Chirality.cpp, SmilesParseOps.cpp).
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! 立体化学 (S1.7): RDKit レガシー CIP 実装の忠実な移植。
 //!
 //! Python 版は `Chem.AssignStereochemistry(cleanIt=True, force=True)` の

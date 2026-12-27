@@ -1,3 +1,7 @@
+// Portions ported from IUPAC-InChI v1.07 (strutil.c).
+// Copyright (c) 2024 InChI Project.
+// Licensed under the MIT License; see THIRD_PARTY_LICENSES.md.
+
 //! 入力構造の描き方の揺れをそろえる前処理 (公式 InChI `strutil.c` の移植、I136)。
 //!
 //! 電荷分離で描かれた結合 (ニトロ・イリド・アジド等) を中性の多重結合に直し、
