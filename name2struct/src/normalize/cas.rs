@@ -2132,7 +2132,8 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
         && t.ends_with('-')
         && head[..lead].ends_with('-')
         && head[..lead].bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'' | b'H' | b'h' | b'-'))
-        && head[lead..].split('-').next().is_some_and(|w| w.len() >= 4 && w.bytes().all(|c| c.is_ascii_alphabetic()));
+        // (`1,3,5-Triazino(1,2-a)benzimidazole-10(2H)-carboxamide,`: 最初の語の後に縮合の括弧)
+        && head[lead..].bytes().take_while(|c| c.is_ascii_alphabetic()).count() >= 4;
     let _ = head_word;
     if head.contains(' ') || !(head.starts_with(|c: char| c.is_ascii_uppercase()) || lead_loc) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
         return n;
@@ -2149,16 +2150,20 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
     let last = head.rsplit('-').next().unwrap_or(head);
     let word = last.trim_end_matches(['I', 'V', 'X', '(', ')']);
     let roman_ok = last.len() == word.len() || last[word.len()..].starts_with('(') && last.ends_with(')');
-    if !(roman_ok && (word.len() >= 4 || lead_loc && word.len() >= 2) && word.chars().all(|c| c.is_ascii_alphabetic())) {
+    // (`Oxacyclododec-3-en-2-one,`: 接尾語の前にロカントがあれば短い語尾も)
+    let suffix_loc = head.len() > last.len() + 1 && head[..head.len() - last.len() - 1].ends_with(|c: char| c.is_ascii_digit());
+    if !(roman_ok && (word.len() >= 4 || (lead_loc || suffix_loc) && word.len() >= 2) && word.chars().all(|c| c.is_ascii_alphabetic())) {
         return n;
     }
     let rest = &t[c0 + 1..];
     let locant_head = |r: &str| -> bool {
         let Some(h) = r.find('-') else { return false };
         let l = &r[..h];
-        !l.is_empty() && (l.split(',').all(|x| !x.is_empty() && (x.chars().all(|c| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && x.len() <= 4 && x.starts_with(|d: char| d.is_ascii_digit())) || matches!(x, "N" | "O" | "S" | "alpha" | "beta" | "N'" | "N1" | "N2" | "N4"))))
+        !l.is_empty() && (l.split(',').all(|x| !x.is_empty() && (x.chars().all(|c| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && x.len() <= 4 && x.starts_with(|d: char| d.is_ascii_digit())) || matches!(x, "N" | "O" | "S" | "n" | "alpha" | "beta" | "N'" | "N1" | "N2" | "N4"))))
     };
-    if !locant_head(rest) || !rest.contains("-") {
+    // (`Cyclohexanol,(1R,2S)-2-methyl-`, `...-16-ol,(16beta)-`: 立体の括弧で始まる)
+    let stereo_head = |r: &str| r.starts_with('(') && r.find(")-").is_some_and(|c| r[1..c].split(',').all(|x| !x.is_empty() && x.bytes().all(|ch| ch.is_ascii_alphanumeric() || ch == b'*' || ch == b'\'')));
+    if !(locant_head(rest) || stereo_head(rest)) || !rest.contains("-") {
         return n;
     }
     let mut hits = vec![(c0 + 1, c0 + 1, " ".to_string())];
