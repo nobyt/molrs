@@ -1870,12 +1870,38 @@ impl<'a> Parser<'a> {
             })
             .cloned()
             .collect();
+        // `cyclohex-3-ene-1-methanol`, `2-cyclohexene-1-acetic acid` (正規化後 `cyclohex-2-ene-1-...`):
+        // 不飽和の単環も接合命名の環になる。語尾 `ene` の後にロカントと鎖が続くものだけ
+        let mut ring_variants: Vec<(ParentAst, usize, bool, bool)> = Vec::new();
         for (ring, pe, consumed) in rings {
+            if matches!(ring.kind, ParentKind::Cycle(_)) {
+                for (unsat, q) in self.chain_tail(pe, end) {
+                    if !unsat.is_empty() && self.lx.byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
+                        let mut r2 = ring.clone();
+                        let mut unsat = unsat;
+                        let mut used = consumed;
+                        // CAS `3-cyclohexene-1-methanol`: 前のロカントは不飽和の位置
+                        if let (false, Some(l), [u]) = (consumed, lead, unsat.as_mut_slice()) {
+                            if u.locants.is_empty() && u.mult as usize == l.len() {
+                                u.locants = l.clone();
+                                used = true;
+                            }
+                        }
+                        r2.unsat = unsat;
+                        ring_variants.push((r2, q + 1, used, true));
+                    }
+                }
+            }
+            ring_variants.push((ring, pe, consumed, false));
+        }
+        for (ring, pe, consumed, unsat_ring) in ring_variants {
             let mut starts: Vec<(Vec<Locant>, usize)> = vec![(vec![], pe)];
             if self.lx.byte(pe) == Some(b'e') {
                 starts.push((vec![], pe + 1));
             }
-            if matches!(ring.kind, ParentKind::Cycle(_) | ParentKind::Spiro(_) | ParentKind::Bicyclo(_)) {
+            if unsat_ring {
+                starts = vec![(vec![], pe)];
+            } else if matches!(ring.kind, ParentKind::Cycle(_) | ParentKind::Spiro(_) | ParentKind::Bicyclo(_)) {
                 // `cyclohexanemethanol`: 骨格 cyclohex + an + e
                 starts.clear();
                 for t in ["ane", "an"] {
