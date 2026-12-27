@@ -187,7 +187,18 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let rad: Vec<usize> = (0..m.atoms.len()).filter(|&a| m.atoms[a].rad > 0).collect();
         match rad[..] {
-            [] => {}
+            [] => {
+                if let (false, Some((a, n))) = (self.opt.full, self.short_hetero()) {
+                    // 遊離原子価の代わりの仮の水素を母体の側に見立てる
+                    let mut w = m.clone();
+                    let y = w.atoms.len();
+                    w.atoms.push(crate::mol::Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
+                    w.adj.push(vec![(a, n)]);
+                    w.adj[a].push((y, n));
+                    w.sys_of.push(None);
+                    return Ok(Namer::new(&w, self.opt).sub(a, y, n, None)?.text);
+                }
+            }
             [a] => return self.radical(a),
             _ => return self.radical_parent(&rad),
         }
@@ -383,6 +394,30 @@ impl<'a> Namer<'a> {
             }
         }
         (core, alkyl)
+    }
+
+    /// 水素の足りないヘテロ原子が 1 つだけあれば、その原子と遊離原子価の数:
+    /// `phenylsulfanyl`, `trimethylsilyl`, `diphenylphosphanyl`, `methanesulfonyl` (P-71.3)。
+    fn short_hetero(&self) -> Option<(usize, u8)> {
+        let m = self.m;
+        let short = |a: usize| -> Option<(usize, u8)> {
+            let x = &m.atoms[a];
+            if x.q != 0 || !matches!(m.el(a), "S" | "Se" | "Te" | "P" | "As" | "B" | "Si" | "Ge" | "Sn") || m.adj[a].is_empty() && x.h == 0 {
+                return None;
+            }
+            let std = crate::mol::std_valence(m.el(a))?;
+            let sum = u8::try_from(m.bond_sum(a)).ok()?;
+            let oxo = m.adj[a].iter().filter(|y| y.1 == 2 && m.el(y.0) == "O").count() as u8;
+            if sum < std {
+                Some((a, std - sum))
+            } else if std == 2 && oxo > 0 && sum == 2 * oxo + 1 && sum < 6 {
+                Some((a, 1))
+            } else {
+                None
+            }
+        };
+        let mut it = (0..m.atoms.len()).filter_map(short);
+        it.next().filter(|_| it.next().is_none())
     }
 
     /// 不対電子を持つ原子 `a` を根とする置換基の名前がラジカルの名前になる。

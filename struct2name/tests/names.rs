@@ -1629,3 +1629,17 @@ fn simple_hydrides_and_diborane() {
         ("COB(OC)B(OC)OC", "tetramethoxydiborane(4)"),
     ]);
 }
+
+#[test]
+fn radicals_on_other_heteroatoms() {
+    check(&[
+        // P-71.3
+        ("[S]c1ccccc1", "phenylsulfanyl"),
+        ("CC(C)(C)S[S]", "tert-butyldisulfanyl"),
+        ("C[Si](C)C", "trimethylsilyl"),
+        ("c1ccc([P]c2ccccc2)cc1", "diphenylphosphanyl"),
+        ("C[S](=O)=O", "methanesulfonyl"),
+        ("[SiH]Cc1ccccc1", "benzylsilylidene"),
+        ("[B]1OCCO1", "1,3,2-dioxaborolan-2-yl"),
+    ]);
+}
