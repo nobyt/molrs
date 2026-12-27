@@ -135,6 +135,8 @@ fn settle(s: String) -> String {
 /// 二重結合の置き方 (ケクレ構造) によらない正準形。どの原子の水素の数、電荷、結合次数の和も残るので、
 /// 互変異性体やラジカルは区別する。芳香族と見なされない共役環 (`biphenylene` の 4 員環、`[8]annulene`)
 /// では、名前は二重結合の置き方を決めない。`spread` ならアミジニウム・グアニジニウムの電荷の位置にもよらない。
+/// マグネシウムの共有結合はイオンに分けて比べる (`C[Mg]Br` の名前 `bromo(methyl)magnesium` を name2struct は
+/// PubChem と同じ `[Mg+2].[Br-].[CH3-]` に読む)。
 fn kekule_free(smiles: &str, spread: bool) -> Option<String> {
     let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
     let n = g.atoms.len();
@@ -146,6 +148,15 @@ fn kekule_free(smiles: &str, spread: bool) -> Option<String> {
         sum[b.end_idx] += o;
     }
     let mut charge: Vec<i32> = g.atoms.iter().map(|a| a.formal_charge as i32).collect();
+    let mg = |i: usize| g.atoms[i].symbol == "Mg";
+    let ionic: Vec<bool> = g.bonds.iter().map(|b| heavy(b.begin_idx) && heavy(b.end_idx) && mg(b.begin_idx) != mg(b.end_idx) && charge[b.begin_idx] >= 0 && charge[b.end_idx] >= 0).collect();
+    for (k, b) in g.bonds.iter().enumerate().filter(|x| ionic[x.0]) {
+        let o = g.kekule_bond_orders.get(k).copied().unwrap_or(b.bond_order);
+        for i in [b.begin_idx, b.end_idx] {
+            sum[i] -= o;
+            charge[i] += if mg(i) { o.round() as i32 } else { -(o.round() as i32) };
+        }
+    }
     // シクロペンタジエニドの電荷は 5 つの炭素のどこに書いても同じ (電荷の数は InChI が見る)
     let order = |a: usize, b: usize| {
         let k = g.bonds.iter().position(|x| (x.begin_idx, x.end_idx) == (a, b) || (x.begin_idx, x.end_idx) == (b, a));
@@ -193,7 +204,7 @@ fn kekule_free(smiles: &str, spread: bool) -> Option<String> {
         }
         s.push(']');
         for (k, b) in g.bonds.iter().enumerate() {
-            if (b.begin_idx == i || b.end_idx == i) && heavy(b.begin_idx) && heavy(b.end_idx) {
+            if (b.begin_idx == i || b.end_idx == i) && heavy(b.begin_idx) && heavy(b.end_idx) && !ionic[k] {
                 if k + 10 > 99 {
                     s.push_str(&format!("%({})", k + 10));
                 } else {
@@ -252,12 +263,15 @@ impl Reference {
             let f = flat(&s);
             f.as_deref() == Some(&self.flat) || self.cold.is_some() && cold(&s) == self.cold || f.is_some_and(|f| settle(f) == settle(self.flat.clone()))
                 || self.smiles.contains('+') && self.smiles.contains(['N', 'n']) && kekule_free(&s, true).is_some_and(|k| Some(k) == kekule_free(&self.smiles, true))
-                || self.smiles.contains(['1', '%']) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false))
+                || (self.smiles.contains(['1', '%']) || self.smiles.contains("[Mg]")) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false))
         };
-        if no_stereo(&i) != no_stereo(&self.inchi) || !same() {
+        // 共有結合の Mg の InChI は、C-Mg を切ったイオンの InChI と電荷の層だけが違う
+        let mg = self.smiles.contains("[Mg]");
+        let layers = |i: &str| if mg { i.split('/').filter(|l| !l.starts_with(['q', 'p'])).collect::<Vec<_>>().join("/") } else { i.to_string() };
+        if no_stereo(&layers(&i)) != no_stereo(&layers(&self.inchi)) || !same() {
             return Err(Mismatch::Constitution);
         }
-        if i != self.inchi && self.bare.as_ref() != Some(&i) {
+        if layers(&i) != layers(&self.inchi) && self.bare.as_ref() != Some(&i) {
             return Err(Mismatch::Stereo);
         }
         Ok(())
@@ -499,7 +513,9 @@ const POLY: &[&str] = &[
 /// 置換基のある酸の陰イオン: `zinc bis(dimethylcarbamodithioate)`, `calcium bis(phenylacetate)` (P-16.3.4)。
 fn substituted_anion(n: &str) -> bool {
     ["di", "tri", "tetra"].iter().any(|m| n.starts_with(m))
-        || ["sulfamate", "carbamate"].contains(&n)
+        || n == "sulfamate"
+        // `dipotassium bis(carbamodithioate)`, `beryllium bis(carbonofluoridate)`
+        || n.starts_with("carbam") || n.starts_with("carbono")
         || ["yl", "fluoro", "chloro", "bromo", "iodo", "amino", "anilino", "hydroxy", "oxo", "nitro", "cyano", "phenoxy", "sulfido", "phosphoro", "phosphono"].iter().any(|s| n.contains(s))
         || ["methoxy", "ethoxy", "propoxy", "butoxy"].iter().any(|s| n.contains(s))
         // `calcium bis(benzamidoacetate)`
@@ -518,6 +534,23 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             Some(x) => x.3 += 1,
             None => names.push((q, small, n, 1)),
         }
+    }
+    // `hydrate`, `hydrochloride` は付加物の語。それだけのときは普通の名前で (P-21.1.1.2)
+    let plain = |n: &str| match n {
+        "hydrate" => Some("water"),
+        "azane" => Some("ammonia"),
+        "sulfane" => Some("hydrogen sulfide"),
+        "hydrofluoride" => Some("hydrogen fluoride"),
+        "hydrochloride" => Some("hydrogen chloride"),
+        "hydrobromide" => Some("hydrogen bromide"),
+        "hydroiodide" => Some("hydrogen iodide"),
+        _ => None,
+    };
+    if names.iter().all(|x| plain(&x.2).is_some()) {
+        let mut v: Vec<&str> = names.iter().flat_map(|x| std::iter::repeat_n(plain(&x.2).unwrap_or_default(), x.3)).collect();
+        // 水は最後 (P-68.1.6)
+        v.sort_by_key(|n| (*n == "water", *n));
+        return Ok(v.join("; "));
     }
     if names.len() == 1 && names[0].3 == 1 {
         return Ok(names.remove(0).2);
@@ -556,6 +589,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             // `diethanaminium` は `ethane-1,2-diaminium` とも読める: `bis(ethanaminium)`
             k if *q > 0 && !small && n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}({n})", text::bis(k)),
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
+            // `tris(azane)`: `triazane` は N3H5、`disulfur dioxide` は S2O2
+            k if *q == 0 && (n.contains(' ') || ["azane", "phosphane", "arsane", "stibane", "silane", "germane", "stannane", "borane", "sulfane", "selane", "tellane"].contains(&n.as_str())) => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),

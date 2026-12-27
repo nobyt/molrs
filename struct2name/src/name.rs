@@ -125,6 +125,10 @@ pub struct Namer<'a> {
     picked: Cell<CationKey>,
 }
 
+/// [`Namer::ring_seniority`] の値
+type RingRank = (bool, bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, usize);
+/// [`Namer::alcohol_rank`] の値
+type AlcoholRank = (u8, Option<RingRank>, std::cmp::Reverse<usize>);
 /// 多環系どうしの順位: 型、スピロ縮合の数、記述子の数、縮合環系の順位。
 type PolyRank = (u8, std::cmp::Reverse<usize>, Vec<usize>, Option<crate::fused::FusedRank>);
 
@@ -214,10 +218,15 @@ impl<'a> Namer<'a> {
         }
         // ヘテロ原子を中心とする母体の (順位, 中心)
         let mut centres: Vec<(u32, usize)> = Vec::new();
+        // 官能母体の名前と中心
+        let mut oxo: HashMap<String, usize> = HashMap::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
                 // 窒素のヘテロ環はヒドラジン・ジアゼン・ヒドロキシルアミンより上位 (P-41): `2-hydrazinylpyridine`
                 let r = if n_ring && !self.opt.full && (rank::NITROGEN - 5..rank::NITROGEN + 3).contains(&r) { rank::NONE + 1 } else { r };
+                if !self.opt.full && r >= rank::ESTER && (matches!(m.el(a), "C" | "S" | "P") || r < rank::HALIDE) {
+                    oxo.insert(f.clone(), a);
+                }
                 kinds.push((r, Cand::Text(f)));
                 // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
                 // 二リン酸は 1 つの母体なので、中心の 1 つだけを数える
@@ -323,7 +332,20 @@ impl<'a> Namer<'a> {
                 Err(e) => err = Some(e),
             }
         }
-        names.sort_by_key(|(k, n)| (*k, n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
+        // 炭酸・リン酸などのエステル・アミド (尿素も) どうし: O だけの酸、N の置換基の多い酸 (P-45.2.1)、上位のアルコール成分 (P-65.6.3.3.4.2) の順
+        let acid = |n: &str| oxo.get(n).map(|&a| {
+            let on: usize = m.others(a, a).iter().filter(|x| m.el(x.0) == "N").map(|x| m.others(x.0, a).len()).sum();
+            let mut alc: Vec<AlcoholRank> = m.adj[a].iter().filter(|x| x.1 == 1 && matches!(m.el(x.0), "O" | "S" | "Se")).flat_map(|x| m.others(x.0, a)).map(|x| self.alcohol_rank(x.0)).collect();
+            alc.sort();
+            // ペルオキシ酸、イミド酸、チオ酸は後
+            let other = m.adj[a].iter().filter(|x| matches!(m.el(x.0), "S" | "Se" | "Te") || x.1 == 2 && m.el(x.0) == "N" || m.others(x.0, a).iter().any(|y| m.el(x.0) == "O" && m.el(y.0) == "O")).count();
+            (other, std::cmp::Reverse(on), alc)
+        });
+        // エステル結合の数が違うもの (`… hydrogen phosphate` と `… dihydrogen phosphate`) のアルコール成分は比べない
+        let links: HashSet<Option<usize>> = names.iter().map(|n| acid(&n.1).map(|x| x.2.len())).collect();
+        // 官能母体でない書き方が混ざるとき (`… oxamate` と `… amino(oxo)acetate`) は比べない
+        let acid = |n: &str| acid(n).filter(|_| !links.contains(&None)).map(|x| (x.0, x.1, if links.len() == 1 { x.2 } else { Vec::new() }));
+        names.sort_by_cached_key(|(k, n)| (*k, acid(n), n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
         names.into_iter().next().map(|n| n.1).ok_or_else(|| err.unwrap())
     }
 
@@ -524,8 +546,30 @@ impl<'a> Namer<'a> {
             .sum()
     }
 
+    /// 主特性基の N などに付いた置換基の数 (母体の側の `anchor` は除く)。
+    fn tag_subs(&self, g: &Group, anchor: usize) -> usize {
+        g.tags.iter().flat_map(|t| &self.m.adj[t.0]).filter(|x| !g.core.contains(&x.0) && x.0 != anchor).count()
+    }
+
+    /// エステルの「アルコール成分」の順位 (小さいほど上位): 環 > 鎖、環どうしは環の順位、鎖は長いほう (P-65.6.3.3.4.2)。
+    /// `2-[2-(acetyloxy)ethyl]phenyl acetate`, `2-{2-[(acetyloxy)methyl]phenyl}ethyl acetate`
+    fn alcohol_rank(&self, r: usize) -> AlcoholRank {
+        use std::cmp::Reverse as V;
+        if let Some(s) = self.m.systems.iter().position(|s| s.contains(&r)) {
+            return (0, Some(self.ring_seniority(s)), V(0));
+        }
+        if !self.chain_c(r) {
+            return (2, None, V(0));
+        }
+        let ok = |v: usize| self.chain_c(v);
+        // r から延びる腕の長いほうから 2 本
+        let mut arms: Vec<usize> = self.m.adj[r].iter().filter(|x| ok(x.0)).map(|x| self.chain_paths(x.0, &|v| v != r && ok(v)).iter().map(|p| p.len()).max().unwrap_or(1)).collect();
+        arms.sort_by_key(|&n| V(n));
+        (1, None, V(1 + arms.iter().take(2).sum::<usize>()))
+    }
+
     /// 環系の上位の順 (小さいほど上位)。
-    fn ring_seniority(&self, s: usize) -> (bool, bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, usize) {
+    fn ring_seniority(&self, s: usize) -> RingRank {
         let m = self.m;
         let at = &m.systems[s];
         let het: Vec<usize> = at.iter().copied().filter(|&a| !m.is_c(a)).collect();
@@ -723,7 +767,9 @@ impl<'a> Namer<'a> {
             let k = |c: &C| {
                 let Skel::Chain(p) = &c.skel else { unreachable!() };
                 let (u, d) = self.unsat(p);
-                (p.len(), u, d, self.n_subs(p, &core, None))
+                // `…-N-methylpropanamide`: N の置換基も数える (P-45.2.1)
+                let on = if self.opt.full { 0 } else { c.groups.iter().zip(&c.anchors).map(|(&i, &a)| self.tag_subs(gs[i], a)).sum() };
+                (p.len(), u, d, self.n_subs(p, &core, None) + on)
             };
             let best = chains.iter().map(k).max();
             chains.retain(|c| Some(k(c)) == best);
@@ -768,7 +814,7 @@ impl<'a> Namer<'a> {
             let subs = |c: &C| {
                 let Skel::Ring(s) = c.skel else { unreachable!() };
                 let core: HashSet<usize> = c.groups.iter().flat_map(|&i| gs[i].core.iter().copied()).collect();
-                let on: usize = c.groups.iter().map(|&i| gs[i].tags.iter().flat_map(|t| &m.adj[t.0]).filter(|x| !gs[i].core.contains(&x.0)).count()).sum();
+                let on: usize = c.groups.iter().zip(&c.anchors).map(|(&i, &a)| self.tag_subs(gs[i], a)).sum();
                 on + self.n_subs(&m.systems[s], &core, None)
             };
             let most = cands.iter().map(subs).max();
@@ -780,7 +826,8 @@ impl<'a> Namer<'a> {
         cands.truncate(SMALL);
         // 立体 (Z, R の多いもの、位置の小さいもの) はアルファベット順の後 (P-45.6)
         type Stereo = Vec<(std::cmp::Reverse<usize>, Vec<Loc>)>;
-        let mut best: Option<(Vec<Vec<Loc>>, String, Stereo, String)> = None;
+        let ester = !self.opt.full && cands.len() > 1 && suf.is_some_and(|s| !(rank::ANHYDRIDE..=rank::PEROXYANHYDRIDE).contains(&s.rank));
+        let mut best: Option<(Vec<Vec<Loc>>, Vec<AlcoholRank>, String, Stereo, String)> = None;
         let mut err = None;
         for c in cands {
             let used: Vec<&Group> = c.groups.iter().map(|&i| gs[i]).collect();
@@ -789,7 +836,11 @@ impl<'a> Namer<'a> {
                 Ok((mut score, text)) => {
                     let st: Stereo = score.split_off(score.len() - 3).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
                     // P-45.5: アルファベット順で先の名前
-                    let k = (score, crate::text::alpha_key(&text), st, text);
+                    let mut alc: Vec<AlcoholRank> = used.iter().filter(|_| ester).flat_map(|g| &g.esters).filter(|e| m.atoms[e.1].iso != Some(crate::mol::LINK)).map(|e| self.alcohol_rank(e.1)).collect();
+                    alc.sort();
+                    // (同じ順位のものの数と、単位の外へのつなぎは比べない: `ethane-1,2-diyl bis[3-(…)propanoate]`)
+                    alc.dedup();
+                    let k = (score, alc, crate::text::alpha_key(&text), st, text);
                     if best.as_ref().is_none_or(|b| k < *b) {
                         best = Some(k);
                     }
@@ -797,7 +848,7 @@ impl<'a> Namer<'a> {
                 Err(e) => err = Some(e),
             }
         }
-        best.map(|b| b.3).ok_or_else(|| err.unwrap())
+        best.map(|b| b.4).ok_or_else(|| err.unwrap())
     }
 
     /// 主特性基を `most` 個以上もつ、骨格置換命名の鎖。
