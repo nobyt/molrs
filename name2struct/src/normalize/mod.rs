@@ -368,6 +368,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = parenthesized_indicated_h(n);
     n = isotope_before_h(n);
     n = isotope_before_bracket(n);
+    n = isotope_on_amido(n);
     n = numbered_toluenesulfon(n);
     n = bare_phenanthridinone(n);
     n = glued_alkyl_ester(n);
@@ -2977,6 +2978,30 @@ fn is_isotopes(x: &str) -> bool {
     let el = last.trim_start_matches(|c: char| c.is_ascii_digit());
     let mass = &last[..last.len() - el.len()];
     !x.contains([')', ']', '}']) && !mass.is_empty() && el.starts_with(|c: char| c.is_ascii_uppercase()) && !el.starts_with(['R', 'E', 'Z']) && (el != "S" || mass.starts_with('3'))
+}
+
+/// `2-methyl(N-2H)propanamido` → `2-methyl-N-deuteriopropanamido`: アミド基では鎖の接頭語と N の接頭語を分けて読む。
+fn isotope_on_amido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (w, d) in [("(N-2H)", "N-deuterio"), ("(N-3H)", "N-tritio")] {
+        for (i, _) in t.match_indices(w) {
+            let rest = &t[i + w.len()..];
+            let word = rest.bytes().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',')).count();
+            let Some(e) = rest[..word].find("amido").filter(|&e| rest.starts_with(|c: char| c.is_ascii_lowercase()) && !rest[..e].ends_with("sulfon")) else { continue };
+            let e = i + w.len() + e + 5;
+            // `4-(N-2H)propanamidobenzoic acid`: 前の数字は外側のロカント
+            if t[..i].ends_with('-') {
+                hits.push((i, i + w.len(), format!("[{d}")));
+                hits.push((e, e, "]".into()));
+            } else {
+                let dash = if i == 0 || t[..i].ends_with([' ', '(', '[', '{']) { "" } else { "-" };
+                hits.push((i, i + w.len(), format!("{dash}{d}")));
+            }
+        }
+    }
+    hits.sort();
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
 }
 
 /// `(4'-3H)[1,1'-biphenyl]-4-ol`: 環集合の角括弧の前にハイフンを補う。
