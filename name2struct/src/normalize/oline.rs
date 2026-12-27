@@ -26,7 +26,11 @@ pub(super) fn hetero_oline(n: Normalized) -> Normalized {
         if i > 0 && !matches!(lo.as_bytes()[i - 1], b'-' | b'(' | b'[' | b' ') {
             continue;
         }
-        let e = i + pat.len();
+        let mut e = i + pat.len();
+        // `1,3-thiazoline-2-thione` (語尾の e のあとに接尾語の位置): `1,3-thiazolin-2-thione` と同じ
+        if lo[e..].starts_with("e-") && lo[e + 2..].starts_with(|c: char| c.is_ascii_digit()) && lo[e + 3..].starts_with('-') && ["one", "thione", "imine", "selone"].iter().any(|w| lo[e + 4..].starts_with(w)) {
+            e += 1;
+        }
         let rest = &lo[e..];
         // `-5-one`, `-2-thione`, `-2-ylidene`, `-2-imine`
         let pos = |r: &str| -> Option<(usize, usize)> {
@@ -326,6 +330,7 @@ pub(super) fn hw_oline_ring(n: Normalized) -> Normalized {
 
 pub(super) fn oline_rings(n: Normalized) -> Normalized {
     let n = hw_oline_ring(n);
+    let n = bare_azoline_one(n);
     let n = hetero_oline(n);
     const TABLE: &[OlineRow] = &[
         ("pyrrolin", "pyrrol", &[(b'1', "4,5-dihydro-3H-"), (b'2', "2,3-dihydro-1H-"), (b'3', "2,5-dihydro-1H-")]),
@@ -382,4 +387,42 @@ pub(super) fn oline_rings(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// ヘテロ原子のロカントのない `3-methylthiazoline-2-thione`, `delta(4)-thiazoline-2-thione`, `oxazoline-2-one`:
+/// 1,3- のもの (`hetero_oline` が `1,3-thiazol-2(3H)-thione` にする)
+pub(super) fn bare_azoline_one(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for stem in ["thiazolin", "oxazolin", "selenazolin"] {
+        for (k, _) in lo.match_indices(stem) {
+            let e = k + stem.len();
+            let r = &lo[e..];
+            let Some(r) = r.strip_prefix("e-").or_else(|| r.strip_prefix('-')) else { continue };
+            if !(r.starts_with('2') && r[1..].starts_with('-') && ["one", "thione", "imine", "selone"].iter().any(|w| r[2..].starts_with(w))) {
+                continue;
+            }
+            // 直前: 語の区切り, 置換基の語尾 (`3-methylthiazoline`), `delta(4)-`/`delta4-`/`4-`。`1,3-`, `benzo`, `iso` は除く
+            let pre = &lo[..k];
+            if pre.ends_with("benzo") || pre.ends_with("benz") || pre.ends_with("iso") || pre.ends_with(",3-") || pre.ends_with(",4-") {
+                continue;
+            }
+            let mut st = k;
+            for d in ["delta(4)-", "delta4-", "delta-4-", "4-"] {
+                if pre.ends_with(d) && (k == d.len() || matches!(b[k - d.len() - 1], b'-' | b'(' | b'[' | b' ' | b'l' | b'y' | b')')) {
+                    st = k - d.len();
+                    break;
+                }
+            }
+            if st == k && k > 0 && (b[k - 1].is_ascii_digit() || k > 1 && b[k - 1] == b'-' && b[k - 2].is_ascii_digit()) {
+                continue;
+            }
+            let lead = if st > 0 && b[st - 1] != b'-' && !matches!(b[st - 1], b'(' | b'[' | b' ') { "-" } else { "" };
+            hits.push((st, k, format!("{lead}1,3-")));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
