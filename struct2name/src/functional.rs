@@ -910,7 +910,7 @@ impl Namer<'_> {
             // スルホン酸との混合 `chloroacetic 4-nitrobenzene-1-sulfonic anhydride`
             if a != c && m.el(a) == "S" {
                 let oxo = m.adj[a].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.adj[x.0].len() == 1).count();
-                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some(true);
+                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some((true, true));
             }
             if !m.is_c(a) || m.adj[a].len() != 3 {
                 return None;
@@ -918,7 +918,7 @@ impl Namer<'_> {
             let x = m.adj[a].iter().find(|x| x.1 == 2 && matches!(m.el(x.0), "O" | "S") && m.adj[x.0].len() == 1 && m.atoms[x.0].q == 0)?.0;
             let z = m.adj[a].iter().find(|z| z.0 != x && z.0 != from)?.0;
             let thio = m.el(x) == "S";
-            (m.is_c(z) || thio && m.el(z) == "N" && m.atoms[z].q == 0).then_some(thio)
+            (m.is_c(z) || m.el(z) == "N" && m.atoms[z].q == 0).then_some((thio, thio || m.is_c(z)))
         };
         let bridge = |a: usize| matches!(m.el(a), "O" | "S") && m.adj[a].len() == 2 && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !m.in_ring(a);
         m.adj[c].iter().filter(|x| x.1 == 1 && bridge(x.0)).find_map(|&(near, _)| {
@@ -927,7 +927,9 @@ impl Namer<'_> {
             loop {
                 let &[(b, 1)] = &m.others(at, from)[..] else { return None };
                 if let Some(other) = end(b, at) {
-                    return (first || other).then_some((b, at, near, n));
+                    // `bis(dimethylcarbamic) dithioperoxyanhydride`: O だけのカルバミン酸は -S-S- のときだけ
+                    let amic = !(first.1 && other.1);
+                    return (if amic { n == 2 && m.el(near) == "S" } else { first.0 || other.0 }).then_some((b, at, near, n));
                 }
                 if !bridge(b) || n == 2 || m.el(b) != m.el(near) {
                     return None;
@@ -948,11 +950,13 @@ impl Namer<'_> {
         let mut v = Vec::new();
         for (a, s) in [(c, sc), (d, sd)] {
             if m.is_c(a) && m.adj[a].iter().any(|x| x.1 == 2 && m.el(x.0) == "O") {
-                v.push(self.acid_word(a, s)?);
-                continue;
+                if !m.adj[a].iter().any(|x| m.el(x.0) == "N" && !m.in_ring(x.0)) {
+                    v.push(self.acid_word(a, s)?);
+                    continue;
+                }
             }
             let q = self.sub(a, s, 1, None)?;
-            let (from, to) = if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
+            let (from, to) = if q.text.ends_with("carbamoyl") { ("oyl", "ic") } else if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
             match q.text.strip_suffix(from) {
                 Some(t) => v.push((format!("{t}{to}"), !(q.unit || q.simple))),
                 None => return Ok(None),
