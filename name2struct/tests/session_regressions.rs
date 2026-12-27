@@ -3004,3 +3004,12 @@ fn chembridge_carboxamides_glycoside_hyphen_and_n_paren_list() {
     same("4-chlorophenyl-beta-D-galactopyranoside", "OC[C@H]1O[C@@H](Oc2ccc(Cl)cc2)[C@H](O)[C@@H](O)[C@H]1O");
     same("2,6-dimethyl-N(3),N(5)-diphenyl-1,4-dihydro-3,5-pyridinedicarboxamide", "CC1=C(C(=O)Nc2ccccc2)CC(C(=O)Nc2ccccc2)=C(C)N1");
 }
+
+#[test]
+fn terpenyl_ester_groups() {
+    same("Linalyl acetate", "CC(=O)OC(C)(C=C)CCC=C(C)C");
+    same("Citronellyl formate", "O=COCCC(C)CCC=C(C)C");
+    same("alpha-Terpinyl acetate", "CC(=O)OC(C)(C)C1CCC(C)=CC1");
+    same("l-Menthyl acetate", "CC(=O)O[C@@H]1C[C@H](C)CC[C@H]1C(C)C");
+    same("Fenchyl acetate", "CC(=O)OC1C(C)(C)C2CCC1(C)C2");
+}
