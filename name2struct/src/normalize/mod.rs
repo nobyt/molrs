@@ -210,6 +210,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = shouting_name(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
+    n = bracket_bis_parent(n);
     n = cas_comma_without_space(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);

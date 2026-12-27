@@ -2307,3 +2307,21 @@ pub(super) fn primed_dipyridyl(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(k + 2, e, "bipyridine".to_string())])
 }
+
+/// CAS の乗法名 `2,2'-[sulfonylbis(4,1-phenyleneoxy)]bisethanol`, `4,4'-(propane-2,2-diyl)bisphenol`: 括弧の後の
+/// 母体の前の bis → di (`oxybisethanol` のような括弧なしの形は parser が読む。`bismuth` は元素)
+pub(super) fn bracket_bis_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices(")bis")
+        .chain(lo.match_indices("]bis"))
+        .map(|(k, _)| k + 1)
+        .filter(|&k| b.get(k + 3).is_some_and(u8::is_ascii_lowercase) && !lo[k..].starts_with("bismuth"))
+        .map(|k| (k, k + 3, "di".to_string()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    replace_hits(n, &t, hits)
+}
