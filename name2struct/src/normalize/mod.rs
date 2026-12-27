@@ -214,6 +214,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkylenebis_amide_n(n);
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
+    n = glycoside_hyphen_space(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
     n = bracket_bis_parent(n);
@@ -2200,8 +2201,19 @@ fn bare_carboxamide(n: Normalized) -> Normalized {
                 let d = &n.text[o + 1..i - 1];
                 d.starts_with(|c: char| c.is_ascii_digit()) && d.trim_start_matches(|c: char| c.is_ascii_digit()).chars().all(|c| c.is_ascii_alphanumeric()) && d.ends_with(|c: char| c.is_ascii_uppercase())
             });
-            if i > 0 && !isotope && matches!(lo.as_bytes()[i - 1], b')' | b']') && !lo.contains(' ') {
+            if i > 0 && !isotope && matches!(lo.as_bytes()[i - 1], b')' | b']' | b'}') && !lo.contains(' ') {
                 return assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i)]);
+            }
+            // ChemBridge `(4-heptylphenyl)-N-prop-2-enylcarboxamide`: 括弧の基の後の N の基 (括弧なし) を括弧に入れる
+            if i > 0 && !isotope && !lo.contains(' ') && lo.starts_with(['(', '[']) && lo[..i].ends_with("yl") {
+                if let Some(p) = lo[..i].rfind(")-n-").or_else(|| lo[..i].rfind("]-n-")) {
+                    let s = p + 4;
+                    let seg = &lo[s..i];
+                    let depth0 = lo[..p + 1].bytes().fold(0i32, |d, c| d + matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32) == 0;
+                    if depth0 && !seg.is_empty() && !seg.contains(['(', ')', '[', ']', '{', '}']) {
+                        return assemble(&n, &[Piece::Src(0..s), Piece::Lit("(", s), Piece::Src(s..i), Piece::Lit(")", i), Piece::Lit(to, i)]);
+                    }
+                }
             }
         }
     }
