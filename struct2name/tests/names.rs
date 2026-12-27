@@ -1577,6 +1577,9 @@ fn senior_parent_among_equal_groups() {
         ("CNC(=O)CCc1cc(CC(C)C(N)=O)ccc1C", "3-[5-(3-amino-2-methyl-3-oxopropyl)-2-methylphenyl]-N-methylpropanamide"),
         ("Cc1cccc(N(CC)CCOC)c1S(=O)(=O)c1cc(Cl)c(N)cc1Cl", "2-(4-amino-2,5-dichlorobenzene-1-sulfonyl)-N-ethyl-N-(2-methoxyethyl)-3-methylaniline"),
         ("NCCCCNCCCCNCC", "N1-(4-aminobutyl)-N4-ethylbutane-1,4-diamine"),
+        ("CNC(=O)NCCNC(=O)N(C)C", "N,N-dimethyl-N'-{2-[(methylcarbamoyl)amino]ethyl}urea"),
+        ("CNC(=N)NCCNC(=N)N(C)C", "N,N-dimethyl-N'-{2-[(N-methylcarbamimidoyl)amino]ethyl}guanidine"),
+        ("CNC(=O)NCCNC(=S)N(C)C", "N-{2-[(dimethylcarbamothioyl)amino]ethyl}-N'-methylurea"),
         ("CN=P", "N-methylphosphanimine"),
         ("C[Si](C)=Nc1ccccc1", "1,1-dimethyl-N-phenylsilanimine"),
     ]);

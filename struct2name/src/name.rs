@@ -219,13 +219,13 @@ impl<'a> Namer<'a> {
         // ヘテロ原子を中心とする母体の (順位, 中心)
         let mut centres: Vec<(u32, usize)> = Vec::new();
         // 官能母体の名前と中心
-        let mut esters: HashMap<String, usize> = HashMap::new();
+        let mut oxo: HashMap<String, usize> = HashMap::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
                 // 窒素のヘテロ環はヒドラジン・ジアゼン・ヒドロキシルアミンより上位 (P-41): `2-hydrazinylpyridine`
                 let r = if n_ring && !self.opt.full && (rank::NITROGEN - 5..rank::NITROGEN + 3).contains(&r) { rank::NONE + 1 } else { r };
-                if !self.opt.full && (rank::ESTER..rank::HALIDE).contains(&r) {
-                    esters.insert(f.clone(), a);
+                if !self.opt.full && r >= rank::ESTER && (matches!(m.el(a), "C" | "S" | "P") || r < rank::HALIDE) {
+                    oxo.insert(f.clone(), a);
                 }
                 kinds.push((r, Cand::Text(f)));
                 // ジシラザンは `N-silylsilanamine` (P-62.2.1.1)
@@ -332,8 +332,8 @@ impl<'a> Namer<'a> {
                 Err(e) => err = Some(e),
             }
         }
-        // 炭酸・リン酸などのエステルどうし: O だけの酸、N の置換基の多い酸 (P-45.2.1)、上位のアルコール成分 (P-65.6.3.3.4.2) の順
-        let acid = |n: &str| esters.get(n).map(|&a| {
+        // 炭酸・リン酸などのエステル・アミド (尿素も) どうし: O だけの酸、N の置換基の多い酸 (P-45.2.1)、上位のアルコール成分 (P-65.6.3.3.4.2) の順
+        let acid = |n: &str| oxo.get(n).map(|&a| {
             let on: usize = m.others(a, a).iter().filter(|x| m.el(x.0) == "N").map(|x| m.others(x.0, a).len()).sum();
             let mut alc: Vec<AlcoholRank> = m.adj[a].iter().filter(|x| x.1 == 1 && matches!(m.el(x.0), "O" | "S" | "Se")).flat_map(|x| m.others(x.0, a)).map(|x| self.alcohol_rank(x.0)).collect();
             alc.sort();
@@ -341,6 +341,9 @@ impl<'a> Namer<'a> {
             let other = m.adj[a].iter().filter(|x| matches!(m.el(x.0), "S" | "Se" | "Te") || x.1 == 2 && m.el(x.0) == "N" || m.others(x.0, a).iter().any(|y| m.el(x.0) == "O" && m.el(y.0) == "O")).count();
             (other, std::cmp::Reverse(on), alc)
         });
+        // エステル結合の数が違うもの (`… hydrogen phosphate` と `… dihydrogen phosphate`) のアルコール成分は比べない
+        let links: HashSet<Option<usize>> = names.iter().map(|n| acid(&n.1).map(|x| x.2.len())).collect();
+        let acid = |n: &str| acid(n).map(|x| (x.0, x.1, if links.len() == 1 { x.2 } else { Vec::new() }));
         names.sort_by_cached_key(|(k, n)| (*k, acid(n), n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
         names.into_iter().next().map(|n| n.1).ok_or_else(|| err.unwrap())
     }
