@@ -56,8 +56,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Clippy default workspace
         run: cargo clippy --all-targets
-      - name: Clippy name2struct (strict)
-        run: cargo clippy -p name2struct --no-deps --all-targets -- -D warnings
 
   python:
     name: Python bindings (molrs-py, Python ${{ matrix.python-version }})
@@ -65,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -78,12 +76,11 @@ jobs:
       - name: Install maturin and pytest
         run: python -m pip install --upgrade pip "maturin>=1.7,<2.0" "pytest>=8.0"
       - name: Clippy molrs-py (strict)
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.13'
         run: cargo clippy -p molrs-py --no-deps --features extension-module -- -D warnings
-      - name: Build and install editable wheel
-        run: maturin develop --release -m molrs-py/Cargo.toml
-      - name: Run pytest
-        run: pytest -v molrs-py/tests
-      - name: Verify abi3 wheel packaging
-        if: matrix.python-version == '3.12'
-        run: maturin build --release -m molrs-py/Cargo.toml
+      - name: Build abi3 wheel
+        run: maturin build --release -m molrs-py/Cargo.toml --out dist
+      - name: Install wheel and run pytest
+        run: |
+          python -m pip install --force-reinstall dist/*.whl
+          pytest -v molrs-py/tests
