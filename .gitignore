@@ -1,1 +1,9 @@
 /target
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+molrs-py/python/molrs/*.so
+molrs-py/python/molrs/*.pyd
+dist/
+wheels/
