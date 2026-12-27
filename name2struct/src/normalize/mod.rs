@@ -453,6 +453,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = amic_acid_ez(n);
     n = linker_di_locant_parent(n);
     n = prefixed_paren_ylidene(n);
+    n = fatty_acid_amides(n);
     n = phenol_then_ester_word(n);
     n = leftover_racemic_dl(n);
     n = trailing_salt_note(n);

@@ -206,6 +206,14 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             return Ok(r);
         }
     }
+    // PubChem の登録名の 78 文字目の折り返しの空白 `...ylidene)a zamethyl]...`, `...)carboxa mide`: 外して読み直す
+    if let Some(joined) = wrapped_at_78(name) {
+        if let Ok(mut r) = parse(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("joined a line-wrap space at column 78".into());
+            return Ok(r);
+        }
+    }
     // ChEBI の電荷付きの名前 `adipate(2-)`, `L-ornithinium(2+)`: 後ろの電荷を外して読み、全体の電荷が
     // 書いたものと同じときだけ受ける
     // (`arsenic(3+); cerium(3+)` の電荷は最後の成分だけのもの)
@@ -841,4 +849,10 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
         }
         (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
     })
+}
+
+/// 78 文字目 (0 起点) が英数字にはさまれた空白なら、それを外した名前
+fn wrapped_at_78(name: &str) -> Option<String> {
+    let c: Vec<char> = name.chars().collect();
+    (c.len() > 80 && c[78] == ' ' && c[77].is_ascii_alphanumeric() && c[79].is_ascii_alphabetic()).then(|| c[..78].iter().chain(&c[79..]).collect())
 }
