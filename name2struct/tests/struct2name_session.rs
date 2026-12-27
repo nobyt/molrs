@@ -394,6 +394,9 @@ fn bridged_carboxamido_and_linkers() {
         ("2,2-difluoro-2lambda6,2'-spirobi[[1,3,2]benzodioxathiole]", "FS12(F)(Oc3ccccc3O1)Oc1ccccc1O2"),
         ("2-chloro-8,9,15,16-tetrahydrospiro[[6,17](azeno)benzo[b]pyrido[4,3-g][1,5,9]oxadiazacyclotridecine-7,1'-cyclopropane]", "Clc1cc2c3nc(nc2cn1)C1(CC1)CCOc1ccccc1CN3"),
         ("decahydro-5,7a-methanocyclohepta[6,7]azuleno[1,2-b]oxirene-2,2a,6,8,9,9a,11(1aH,3H)-heptol", "C1(CC23C(C1CCC2(C(C4C5C(O5)CC4(C(C3O)O)O)O)O)O)O"),
+        ("1-methyl-1'-phenyl-1',2'-dihydro[4,4'-bipyridin]-1-ium", "C[n+]1ccc(cc1)C1=CCN(C=C1)c1ccccc1"),
+        ("4',4',6',6'-tetrachloro-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
+        ("4,4,6,6-tetrachloro-2lambda5,4lambda5,6lambda5-spiro[1,3,5,2,4,6-triazatriphosphinine-2,2'-[1,3,2]benzodioxaphosphole]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
         // 番号付きのエステルの基の立体は、同じ番号の酸の原子に移さない
         ("1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@H](Cl)CC(=O)OC"),
         ("1-[(2S)-butan-2-yl] 4-methyl (2S)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@@H](Cl)CC(=O)OC"),

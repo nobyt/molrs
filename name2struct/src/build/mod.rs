@@ -3065,6 +3065,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     for l in &pre.locants {
                         let a = atom_at(&f, l)?;
                         f.atoms[a].lambda = l.lambda;
+                        // `…-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]`:
+                        // λ5 のスピロ原子の 5 本目は環の二重結合 (合わなければ H を補う)
+                        if matches!(s.parent.kind, ParentKind::SpiroRings { .. }) && !f.atoms[a].alias.is_empty() {
+                            spiro_phosphorane(&mut f, a, s);
+                        }
                     }
                 }
             }
@@ -3254,7 +3259,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             for p in &s.prefixes {
                 if matches!(p.body, PrefixBody::Subst(_)) {
                     for l in &p.locants {
-                        if atom_at(&f, l).is_ok_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude) && !locs.iter().any(|x| x.text == l.text) {
+                        if atom_at(&f, l).is_ok_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude && !f.atoms[a].sat) && !locs.iter().any(|x| x.text == l.text) {
                             locs.push(l.clone());
                         }
                     }

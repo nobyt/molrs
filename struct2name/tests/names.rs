@@ -1510,6 +1510,7 @@ fn multiplied_polyesters_and_needed_locants() {
         ("CCCCCCCC(=O)NCC(=O)O", "octanamidoacetic acid"),
         ("[Ca+2].O=C([O-])CNC(=O)c1ccccc1.O=C([O-])CNC(=O)c1ccccc1", "calcium bis(benzamidoacetate)"),
         ("Br[Hg]C[Hg]Br", "methylenebis(bromomercury)"),
+        ("ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2", "4',4',6',6'-tetrachloro-2lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]"),
         ("SPOPS", "oxybis(sulfanylphosphane)"),
         ("CCCCCCCC(=O)Nc1ccccc1C(=O)O", "2-octanamidobenzoic acid"),
         ("CNC(=O)c1sc(C)nc1C", "N,2,4-trimethyl-1,3-thiazole-5-carboxamide"),
