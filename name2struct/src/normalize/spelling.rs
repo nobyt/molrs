@@ -1343,6 +1343,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("isovaleramido", "(3-methylbutanoyl)amino", false, false, ""),
         ("propionamido", "propanoylamino", false, false, ""),
         ("butyramido", "butanoylamino", false, false, ""),
+        // `2-(3-phenylacrylamido)benzoate`, `methacrylamido`, `cinnamamido`, `crotonamido`
+        ("methacrylamido", "(2-methylprop-2-enoyl)amino", false, false, "x"),
+        ("acrylamido", "prop-2-enoylamino", false, false, "x"),
+        ("cinnamamido", "cinnamoylamino", false, false, "x"),
+        ("crotonamido", "but-2-enoylamino", false, false, "x"),
         ("valeramido", "pentanoylamino", false, false, ""),
         ("methylnitrosamino", "[methyl(nitroso)amino]", false, false, ""),
         ("cyanimino", "cyanoimino", false, false, ""),

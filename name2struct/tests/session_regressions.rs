@@ -2898,3 +2898,11 @@ fn greek_locants_on_amino_acids_and_n_oxalyl() {
     same("L-ethionine", "CCSCC[C@H](N)C(=O)O");
     same("N-Oxalylglycine", "OC(=O)CNC(=O)C(=O)O");
 }
+
+#[test]
+fn acrylamido_and_cinnamamido_prefixes() {
+    same("2-acrylamidobenzoic acid", "C=CC(=O)Nc1ccccc1C(=O)O");
+    same("(E)-methyl 2-(3-phenylacrylamido)benzoate", "COC(=O)c1ccccc1NC(=O)/C=C/c1ccccc1");
+    same("2-methacrylamidobenzoic acid", "C=C(C)C(=O)Nc1ccccc1C(=O)O");
+    same("4-(p-Methoxycinnamamido)benzoic acid", "COc1ccc(C=CC(=O)Nc2ccc(C(=O)O)cc2)cc1");
+}
