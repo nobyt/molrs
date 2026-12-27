@@ -44,7 +44,7 @@ pub struct Cip<'a> {
 /// 原子番号の単位。平均 (相手は 2 つか 3 つ) が整数になるように 6 倍で持つ。
 pub(super) const UNIT: u32 = 6;
 
-pub(crate) fn atomic_number(el: &str) -> u32 {
+pub fn atomic_number(el: &str) -> u32 {
     const T: &[&str] = &[
         "", "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge",
         "As", "Se", "Br", "Kr", "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd",

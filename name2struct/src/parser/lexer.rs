@@ -50,8 +50,10 @@ impl<'a> Lexer<'a> {
                 Some((l, it)) => (Some(l), it),
                 None => (None, tok),
             };
-            let is_locant = |x: &str| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && x.as_bytes()[0].is_ascii_digit();
-            if loc.is_none() && is_locant(item) && !item.bytes().any(|c| c.is_ascii_uppercase()) {
+            // `(N-2H1)acetamide`, `(O-2H)acetic acid`
+            let hetero = |x: &str| matches!(x.trim_end_matches(|c: char| c == '\'' || c.is_ascii_digit()), "N" | "O" | "S");
+            let is_locant = |x: &str| hetero(x) || !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && x.as_bytes()[0].is_ascii_digit();
+            if loc.is_none() && is_locant(item) && !item.bytes().any(|c| c.is_ascii_uppercase() && !hetero(item)) {
                 locs.push(item.to_string());
                 continue;
             }
@@ -86,14 +88,14 @@ impl<'a> Lexer<'a> {
                 let r = match el {
                     "H" => 1..=3,
                     "B" => 8..=13,
-                    "C" => 9..=16,
+                    "C" => 9..=17,
                     "N" => 12..=17,
                     "O" => 14..=20,
                     "F" => 17..=20,
                     "Si" => 22..=36,
                     "P" => 28..=35,
                     "S" => 31..=38,
-                    "Cl" => 33..=40,
+                    "Cl" => 31..=43,
                     "Cu" => 60..=68,
                     "Ga" => 64..=74,
                     "Se" => 70..=84,

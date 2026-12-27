@@ -2252,7 +2252,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `tert-butyldimethylsilyloxy`, `triethylsilyloxy`: silyl の基の前の倍数付きアルキルは silyl のもの
         let silyl_carrier = is_silyl_carrier(&ps[c]);
         // (`trideuterio(13C)methylamino`: 重水素は続く基のもの)
-        let deut = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "deuterio" | "tritio")));
+        let deut = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "deuterio" | "tritio" | "protio")));
         // (`diphenylphosphinoylmethyl`, `diethylphosphinothioylmethyl`: P の 2 つの空きは前の 2 つの基のもの)
         // (`dimethylaminomethylbenzene` = (dimethylaminomethyl)benzene, OPSIN と同じ: amino の 2 つの空きも)
         let p_carrier = ps[c - 1].mult == 2

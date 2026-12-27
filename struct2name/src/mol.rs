@@ -65,8 +65,43 @@ pub fn std_valence(el: &str) -> Option<u8> {
 }
 
 impl Mol {
+    /// 炭素に付いた OH, SH とアルデヒドの水素の同位体を、その原子の印 (質量数 + 1000 × 水素の質量数) に変えた分子。
+    /// `ethan(2H)ol`, `(2H)hydroxy`: 接頭語でなく基の名前の中に書く (P-82.6.1.1)。
+    pub fn fold(&self) -> Option<Mol> {
+        let on = |a: usize| {
+            let &[(o, 1)] = &self.adj[a][..] else { return None };
+            let x = self.atoms[a].iso.filter(|&i| self.el(a) == "H" && i <= 3)?;
+            // アルデヒドとギ酸・ホルムアルデヒドも (`(1-2H)propanal`, `N,N-dimethyl(2H)formamide`)
+            let al = x > 1 && self.is_c(o) && self.atoms[o].h == 0 && self.atoms[o].q == 0 && self.adj[o].len() == 3
+                && self.adj[o].iter().any(|b| b.1 == 2 && self.el(b.0) == "O" && self.adj[b.0].len() == 1);
+            let ok = al || matches!(self.el(o), "O" | "S" | "Se") && self.atoms[o].q == 0 && self.adj[o].len() == 2 && self.adj[o].iter().any(|b| matches!(self.el(b.0), "C" | "N" | "Si") && b.1 == 1);
+            ok.then_some((o, x))
+        };
+        let hits: Vec<(usize, usize, u16)> = (0..self.atoms.len()).filter_map(|a| on(a).map(|(o, x)| (a, o, x))).collect();
+        if hits.is_empty() {
+            return None;
+        }
+        let mut m = self.clone();
+        for &(_, o, x) in &hits {
+            m.atoms[o].h += 1;
+            m.atoms[o].iso = Some(m.atoms[o].iso.unwrap_or(0) + 1000 * x);
+        }
+        let keep = (0..m.atoms.len()).filter(|a| !hits.iter().any(|h| h.0 == *a)).collect();
+        Some(m.only(&keep).0)
+    }
+
     /// `keep` の原子だけの分子。`a` に、切った結合の代わりの仮の水素 ([`LINK`]) を付ける。
     pub fn part(&self, keep: &BTreeSet<usize>, a: usize, order: u8) -> Mol {
+        let (mut w, new) = self.only(keep);
+        let y = w.atoms.len();
+        w.atoms.push(Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
+        w.adj.push(vec![(new[&a], order)]);
+        w.adj[new[&a]].push((y, order));
+        w.sys_of.push(None);
+        w
+    }
+
+    fn only(&self, keep: &BTreeSet<usize>) -> (Mol, HashMap<usize, usize>) {
         let new: HashMap<usize, usize> = keep.iter().enumerate().map(|(i, &x)| (x, i)).collect();
         let pair = |k: &(usize, usize)| Some(key(*new.get(&k.0)?, *new.get(&k.1)?));
         let list = |v: &[usize]| v.iter().filter_map(|x| new.get(x).copied()).collect::<Vec<usize>>();
@@ -89,12 +124,7 @@ impl Mol {
             w.systems.push(list(v));
             w.systems[i].iter().for_each(|&x| w.sys_of[x] = Some(i));
         }
-        let y = w.atoms.len();
-        w.atoms.push(Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
-        w.adj.push(vec![(new[&a], order)]);
-        w.adj[new[&a]].push((y, order));
-        w.sys_of.push(None);
-        w
+        (w, new)
     }
 
     pub fn order(&self, a: usize, b: usize) -> u8 {
@@ -107,7 +137,17 @@ impl Mol {
 
     /// `atoms` の同位体 (元素の順、質量の順: P-82.3)。
     pub fn nuclides(&self, atoms: impl Iterator<Item = usize>) -> Vec<(String, u16)> {
-        let mut v: Vec<(String, u16)> = atoms.filter_map(|a| self.atoms[a].iso.map(|i| (self.atoms[a].el.clone(), i))).collect();
+        let mut v = Vec::new();
+        for a in atoms {
+            let i = self.atoms[a].iso.unwrap_or(0);
+            // [`Mol::fold`]
+            // (2 つあれば和: 4 = 2H2, 5 = 2H と 3H, 6 = 3H2)
+            let h: &[u16] = [&[][..], &[1], &[2], &[3], &[2, 2], &[2, 3], &[3, 3]][usize::from(i / 1000).min(6)];
+            v.extend(h.iter().map(|&h| ("H".into(), h)));
+            if i % 1000 > 0 {
+                v.push((self.atoms[a].el.clone(), i % 1000));
+            }
+        }
         v.sort();
         v
     }

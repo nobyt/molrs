@@ -258,7 +258,9 @@ impl<'a> Parser<'a> {
                 let (s, e) = words[i];
                 let w = self.lx.lo(s, e);
                 let two = if i + 1 < words.len() { format!("{} {}", w, self.lx.lo(words[i + 1].0, words[i + 1].1)) } else { String::new() };
-                if !two.is_empty() && RINGS.iter().any(|r| r.name == two) {
+                // `(11C)carbon dioxide`
+                let bare = self.lx.isotope_spec(s, e).map_or(two.as_str(), |x| two.get(x.1 - s..).unwrap_or_default());
+                if !two.is_empty() && RINGS.iter().any(|r| r.name == bare) {
                     merged.push((s, words[i + 1].1));
                     i += 2;
                     continue;
@@ -283,6 +285,14 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------------
     // 語
     // ------------------------------------------------------------------
+
+    /// イオンの名前の前の質量数 `(18F)`, `(14C,15N)` と、その後の位置。ロカントの付いたものは読まない。
+    fn ion_isotopes(&self, p: usize, en: usize) -> (Vec<(u16, String, usize)>, usize) {
+        match self.lx.isotope_spec(p, en) {
+            Some((specs, q)) if specs.iter().all(|x| x.3.is_empty()) => (specs.into_iter().map(|x| (x.0, x.1, x.2 as usize)).collect(), q),
+            _ => (Vec::new(), p),
+        }
+    }
 
     fn word(&self, st: usize, en: usize) -> WordAlts {
         let mut out = Vec::new();
@@ -332,19 +342,11 @@ impl<'a> Parser<'a> {
                 }
             }
             // `(43K)potassium(1+)`
-            let (iso, p) = match self.lx.isotope_spec(p, en) {
-                Some((specs, q)) if matches!(specs.as_slice(), [(_, _, 1, l)] if l.is_empty()) => (Some((specs[0].1.clone(), specs[0].0)), q),
-                _ => (None, p),
-            };
+            // (`(18F)fluoride`, `(14C)cyanide`)
+            let (iso, p) = self.ion_isotopes(p, en);
             let lo = self.lx.lo(p, en);
             for def in IONS {
-                let def = match &iso {
-                    None => def,
-                    Some((el, mass)) => match crate::lexicon::ions::isotopic_cation(def, el, *mass) {
-                        Some(d) => d,
-                        None => continue,
-                    },
-                };
+                let Some(def) = (if iso.is_empty() { Some(def) } else { crate::lexicon::ions::isotopic(def, &iso) }) else { continue };
                 if def.names.contains(&lo) {
                     out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
@@ -372,6 +374,15 @@ impl<'a> Parser<'a> {
         }
         // `bis(sulfate)`, `tris(iodide)`: `disulfate` や `triiodide` は 1 つの多核の陰イオンの名前でもある (IR-5.4.2.3)
         for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+            // `calcium bis[(18F)fluoride]`
+            if en > p + 2 && self.lx.at(p, "[(") && self.lx.byte(en - 1) == Some(b']') {
+                let (iso, q) = self.ion_isotopes(p + 1, en - 1);
+                for def in IONS.iter().filter(|d| !iso.is_empty() && d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&self.lx.lo(q, en - 1))) {
+                    if let Some(def) = crate::lexicon::ions::isotopic(def, &iso) {
+                        out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
+                    }
+                }
+            }
             let lo = self.lx.lo(p, en);
             if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
