@@ -121,11 +121,32 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 .filter(|b| atom.is_some() || !(symmetric_end(f, b.a, b.b) || symmetric_end(f, b.b, b.a)))
                 .map(|b| (b.a, b.b))
                 .collect();
+            // `1-ethyl 3-methyl (E)-[(4-methoxyphenyl)methylidene]propanedioate`: エステルの語が付くまで
+            // 2 つの CO2- が同じに見える
+            let mut candidates: Vec<(usize, usize)> = candidates;
+            if atom.is_none() && candidates.is_empty() && matches!(d, "E" | "Z") {
+                let acid = |n: usize| f.atoms[n].elem == "C" && f.neighbors(n).iter().any(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == -1);
+                let two = |x: usize, y: usize| f.atoms[x].scope == 0 && f.neighbors(x).into_iter().filter(|&n| n != y && acid(n)).count() == 2;
+                let hit: Vec<(usize, usize)> = f.bonds.iter().filter(|b| b.order == 2 && !b.mancude && (two(b.a, b.b) && !symmetric_end(f, b.b, b.a) || two(b.b, b.a) && !symmetric_end(f, b.a, b.b))).map(|b| (b.a, b.b)).collect();
+                if hit.len() == 1 {
+                    candidates = hit;
+                }
+            }
             // 位置番号がなければ、この階層の原子の二重結合を先に (`(Z)-(2-phenylimino-...-5-ylidene)methyl` の
             // (Z) は methylidene の C=C で、括弧の中の C=N ではない)
-            let mut candidates = candidates;
             if atom.is_none() {
                 candidates.sort_by_key(|&(a, b)| f.atoms[a].scope != 0 && f.atoms[b].scope != 0);
+            }
+            // `N'-{(Z)-[2-hydroxy-5-(phenyldiazenyl)phenyl]methylidene}…`: ylidene の結合点が母体にあれば、
+            // 括弧の中の二重結合より先
+            if let (None, "E" | "Z", &[(x, 2)]) = (atom, d, f.attach.as_slice()) {
+                let ns = f.neighbors(x);
+                let cls = sym_classes(f);
+                let acyclic = f.atoms[x].scope == 0 && ns.iter().all(|&n| bond_ring_size(f, x, n).is_none());
+                let open = acyclic && (ns.len() == 1 || matches!(ns[..], [p, q] if cls[p] != cls[q]));
+                if open && candidates.iter().all(|&(a, b)| f.atoms[a].scope != 0 && f.atoms[b].scope != 0) {
+                    candidates.clear();
+                }
             }
             match candidates.first() {
                 Some(&(a, b)) => {
@@ -266,6 +287,8 @@ pub(super) fn symmetric_end(f: &Frag, x: usize, other: usize) -> bool {
             let mut h: u64 = a.elem.bytes().fold(1469598103934665603u64, |h, c| (h ^ c as u64).wrapping_mul(1099511628211));
             h = h.wrapping_mul(31).wrapping_add((a.charge as i64 + 8) as u64);
             h = h.wrapping_mul(31).wrapping_add(a.isotope.unwrap_or(0) as u64);
+            // `1,2,3,4-tetrahydro-9H-fluoren-9-ylidene` の 2 つの環
+            h = h.wrapping_mul(31).wrapping_add(u64::from(a.sat));
             h.wrapping_mul(31).wrapping_add(f.attach.iter().filter(|t| t.0 == i).count() as u64 * 7)
         })
         .collect();
