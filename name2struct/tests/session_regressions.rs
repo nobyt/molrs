@@ -2817,3 +2817,10 @@ fn conjunctive_names_on_unsaturated_rings() {
     same("3-Cyclohexene-1-methanol, alpha,4,6,6-tetramethyl-, 1-acetate", "CC(=O)OC(C)C1CC=C(C)CC1(C)C");
     same("cyclohexanemethanol", "OCC1CCCCC1");
 }
+
+#[test]
+fn dithiocarbonates_and_lowercase_o_locants() {
+    same("O-octyl hydrogen dithiocarbonate", "CCCCCCCCOC(=S)S");
+    same("O-ethyl S-methyl dithiocarbonate", "CCOC(=S)SC");
+    same("S-Ethyl o-methyl thiocarbonate", "CCSC(=O)OC");
+}
