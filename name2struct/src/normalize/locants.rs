@@ -667,7 +667,8 @@ pub(super) fn element_locant_parens(n: Normalized) -> Normalized {
         let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
         if lead && matches!(b[i], b'N' | b'O' | b'S') && b[i + 1] == b'(' {
             let d = b[i + 2..].iter().take_while(|c| c.is_ascii_digit()).count();
-            if d > 0 && b.get(i + 2 + d) == Some(&b')') && b.get(i + 3 + d) == Some(&b'-') {
+            // (`N(3),N(5)-bis[...]`: 並びの途中の `,` も)
+            if d > 0 && b.get(i + 2 + d) == Some(&b')') && (b.get(i + 3 + d) == Some(&b'-') || b.get(i + 3 + d) == Some(&b',') && t[i + 4 + d..].starts_with(['N', 'O', 'S'])) {
                 let pieces = [Piece::Src(0..i + 1), Piece::Src(i + 2..i + 2 + d), Piece::Src(i + 3 + d..t.len())];
                 return element_locant_parens(assemble(&n, &pieces));
             }
