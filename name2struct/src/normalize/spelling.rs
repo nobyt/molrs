@@ -2490,3 +2490,72 @@ pub(super) fn alkylenebis_amide_n(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// ChemDiv の Ugi 生成物 `N-(2,4-dimethylphenyl)-1-1,2,3-thiadiazol-4-ylformamido`,
+/// `N-benzyl-1-2,3-dihydro-1,4-benzodioxin-2-ylformamido`: formamido の 1 位 (炭素) に付く環の基を括弧に入れる
+/// → `N-(2,4-dimethylphenyl)-1-(1,2,3-thiadiazol-4-yl)formamido`
+pub(super) fn ugi_formamido_ring(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (f, _) in lo.match_indices("ylformamido") {
+        // 囲む括弧 (か語) の頭の `N-`
+        let mut depth = 0i32;
+        let mut st = 0;
+        for k in (0..f).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth == 0 => {
+                    st = k + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 => {
+                    st = k + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if !t[st..].starts_with("N-") {
+            continue;
+        }
+        // N の置換基: 括弧の基か、文字だけの語 (`benzyl`)
+        let mut p = st + 2;
+        if matches!(b.get(p), Some(b'(' | b'[')) {
+            let mut d = 0i32;
+            while p < f {
+                match b[p] {
+                    b'(' | b'[' | b'{' => d += 1,
+                    b')' | b']' | b'}' => {
+                        d -= 1;
+                        if d == 0 {
+                            p += 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                p += 1;
+            }
+        } else {
+            while p < f && b[p].is_ascii_alphabetic() {
+                p += 1;
+            }
+        }
+        if !t[p..f].starts_with("-1-") {
+            continue;
+        }
+        let rs = p + 3;
+        let ring = &t[rs..f];
+        // 環の名前と位置番号 `1,2,3-thiadiazol-4-`, `2,3-dihydro-1,4-benzodioxin-6-`, `thiophen-2-`
+        if ring.len() < 4 || !ring.ends_with('-') || ring.contains(['(', ')', '[', ']', ' ']) || !ring[..ring.len() - 1].rsplit('-').next().is_some_and(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) {
+            continue;
+        }
+        hits.push((rs, rs, "(".to_string()));
+        hits.push((f + 2, f + 2, ")".to_string()));
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
