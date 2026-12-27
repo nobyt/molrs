@@ -202,6 +202,9 @@ impl<'a> Namer<'a> {
             [a] => return self.radical(a),
             _ => return self.radical_parent(&rad),
         }
+        if let Some(t) = self.acid_salt_phosphonates()? {
+            return Ok(t);
+        }
         let mut gs = groups::detect(m);
         if self.opt.full {
             gs.retain(|g| m.is_c(g.core[0]) || m.atoms[g.core[0]].rs.is_none());
@@ -394,6 +397,38 @@ impl<'a> Namer<'a> {
             }
         }
         (core, alkyl)
+    }
+
+    /// `trihydrogen (4-amino-1-hydroxybutane-1,1-diyl)bis(phosphonate)`: 酸の水素と負電荷の数が違う
+    /// ホスホン酸の組は、すべて陰イオンにした形の名前に水素の数を付ける (P-65.6.2.3.1)。
+    fn acid_salt_phosphonates(&self) -> R<Option<String>> {
+        let m = self.m;
+        if self.opt.full {
+            return Ok(None);
+        }
+        let ps: Vec<usize> = (0..m.atoms.len()).filter(|&p| m.el(p) == "P" && !m.in_ring(p) && m.atoms[p].q == 0 && m.adj[p].iter().filter(|x| m.is_c(x.0) && x.1 == 1).count() == 1).collect();
+        let (mut h, mut neg) = (vec![], 0);
+        for &p in &ps {
+            for &(o, k) in m.adj[p].iter().filter(|x| m.el(x.0) == "O" && x.1 == 1) {
+                match (k, m.adj[o].len(), m.atoms[o].q, m.atoms[o].h) {
+                    (1, 1, 0, 1) => h.push(o),
+                    (1, 1, -1, 0) => neg += 1,
+                    _ => return Ok(None),
+                }
+            }
+        }
+        let other = m.atoms.iter().any(|x| x.q != 0) && m.atoms.iter().map(|x| i32::from(x.q)).sum::<i32>() != -neg;
+        if ps.len() < 2 || neg == 0 || h.is_empty() || h.len() + neg as usize != 2 * ps.len() || other || m.atoms.iter().any(|x| x.iso.is_some()) {
+            return Ok(None);
+        }
+        let mut w = m.clone();
+        for &o in &h {
+            w.atoms[o].h = 0;
+            w.atoms[o].q = -1;
+        }
+        let t = Namer::new(&w, self.opt).component()?;
+        let ok = ["bis(phosphonate)", "tris(phosphonate)", "tetrakis(phosphonate)"].iter().any(|x| t.ends_with(x)) && !t.contains(' ');
+        Ok(ok.then(|| format!("{}hydrogen {t}", di(h.len()))))
     }
 
     /// 水素の足りないヘテロ原子が 1 つだけあれば、その原子と遊離原子価の数:

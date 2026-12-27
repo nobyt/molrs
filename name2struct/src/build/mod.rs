@@ -868,7 +868,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
         let mut free: Vec<usize> = neg.clone();
         let mut order: Vec<usize> = Vec::new();
-        for want in &sites_wanted {
+        for (want, (yl, _)) in sites_wanted.iter().zip(&yls) {
             // `O-ethyl ethanethioate`: 陰イオン C(=O)[S-] を C(=S)[O-] にして O に付ける
             if let Some(l) = want {
                 let base = l.trim_end_matches('\'');
@@ -908,6 +908,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                         })
                         .or_else(|| free.iter().position(|&i| target.atoms[i].elem == base))
                         .ok_or_else(|| BuildError::Locant(format!("no position {l}")))?
+                }
+                // `disodium dihydrogen (hydroxymethylene)bis(phosphonate)`: 酸の水素はリンごとに 1 つずつ
+                None if yl.atoms.is_empty() => {
+                    let centre = |i: usize| target.neighbors(i).first().copied().filter(|&c| target.atoms[c].elem == "P");
+                    let left = |i: usize| centre(i).map_or(0, |c| free.iter().filter(|&&j| centre(j) == Some(c)).count());
+                    let most = free.iter().map(|&i| left(i)).max().unwrap_or(0);
+                    if free.first().is_some_and(|&i| centre(i).is_some()) { free.iter().position(|&i| left(i) == most).unwrap_or(0) } else { 0 }
                 }
                 None => 0,
             };

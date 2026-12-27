@@ -526,7 +526,7 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {

@@ -1668,3 +1668,13 @@ fn ambiguous_multipliers() {
         ("C1CC2=NNC=C2C1C1=C2CCCC2=NN1", "2,2',4,4',5,5',6,6'-octahydro-3,4'-bi(cyclopenta[c]pyrazole)"),
     ]);
 }
+
+#[test]
+fn acid_salts_of_bisphosphonates() {
+    check(&[
+        ("CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]", "disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)"),
+        ("NCCCC(O)(P(=O)(O)O)P(=O)(O)[O-].[Na+]", "sodium trihydrogen (4-amino-1-hydroxybutane-1,1-diyl)bis(phosphonate)"),
+        ("C(P(=O)([O-])[O-])N(CP(=O)([O-])[O-])CP(=O)(O)[O-].[Na+].[Na+].[Na+].[Na+].[Na+]", "pentasodium hydrogen [nitrilotris(methylene)]tris(phosphonate)"),
+        ("OP(=O)([O-])OCCOP(=O)(O)[O-].[Na+].[Na+]", "disodium ethane-1,2-diyl bis(hydrogen phosphate)"),
+    ]);
+}

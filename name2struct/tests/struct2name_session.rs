@@ -502,3 +502,17 @@ fn locants_with_primes() {
         same(n, s);
     }
 }
+
+#[test]
+fn counted_cations_and_acid_salts() {
+    for (n, s) in [
+        ("bis(chloropalladium(1+)) sulfate", "Cl[Pd+].Cl[Pd+].[O-]S(=O)(=O)[O-]"),
+        ("dipotassium bis(triethyl silicate)", "[K+].[K+].CCO[Si](OCC)(OCC)[O-].CCO[Si](OCC)(OCC)[O-]"),
+        // 酸の水素はリンごとに 1 つずつ
+        ("disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)", "CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]"),
+        ("sodium trihydrogen methylenebis(phosphonate)", "OP(=O)(O)CP(=O)(O)[O-].[Na+]"),
+        ("2,2',6,6'-tetramethyl[4,4'-bi-1lambda4-thiopyran]-1,1'-bis(ylium)", "CC1=CC(=CC(=[S+]1)C)C2=CC(=[S+]C(=C2)C)C"),
+    ] {
+        same(n, s);
+    }
+}
