@@ -1034,3 +1034,74 @@ pub(super) fn protected_aminoalkyl(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, hits)
 }
+
+/// `D-Phenylglycine`, `L-4-hydroxyphenylglycine` (D/L の付いた慣用名): D/L は α 炭素のものなのでフェニルも α 炭素
+/// → `(R)-2-phenylglycine`, `(S)-2-(4-hydroxyphenyl)glycine`。
+/// D/L のない `4-Hydroxyphenylglycine`, `phenylserine` は PubChem では N-アリールのことが多いので触らない
+pub(super) fn aryl_glycine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (word, loc) in [("phenylglycin", "2")] {
+        for (k, _) in lo.match_indices(word) {
+            let ph = k + "phenyl".len();
+            // 前の接頭語の並び: 数字のロカントの付いた `4-hydroxy`, `3-fluoro-4-methoxy`, `4-(benzyloxy)` だけ
+            let mut q = k;
+            if k > 0 && (b[k - 1].is_ascii_alphabetic() || b[k - 1] == b')') {
+                let mut i = k;
+                let mut depth = 0i32;
+                while i > 0 {
+                    let c = b[i - 1];
+                    match c {
+                        b')' | b']' => depth += 1,
+                        b'(' | b'[' => {
+                            if depth == 0 {
+                                break;
+                            }
+                            depth -= 1;
+                        }
+                        b' ' if depth == 0 => break,
+                        b'-' if depth == 0 => {
+                            let mut j = i - 1;
+                            while j > 0 && (b[j - 1].is_ascii_digit() || b[j - 1] == b',' || b[j - 1] == b'\'') {
+                                j -= 1;
+                            }
+                            let at_sep = j == 0 || matches!(b[j - 1], b'-' | b'(' | b'[' | b' ');
+                            // `2-chloro-5-hydroxy` の chloro と 5 の間のハイフン: 前の接頭語へ進む
+                            if j == i - 1 && b.get(i).is_some_and(|c| c.is_ascii_digit()) {
+                                i -= 1;
+                                continue;
+                            }
+                            if j == i - 1 || !at_sep || !b[j].is_ascii_digit() {
+                                break;
+                            }
+                            q = j;
+                            i = j;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    i -= 1;
+                }
+                if q == k {
+                    continue;
+                }
+            }
+            // 語の頭の D-/L-: L = S, D = R
+            let pre = &t[..q];
+            let tag = if pre == "D-" || pre == "d-" || pre.ends_with(" D-") {
+                "(R)-"
+            } else if pre == "L-" || pre == "l-" || pre.ends_with(" L-") {
+                "(S)-"
+            } else {
+                continue;
+            };
+            let st = q - 2;
+            let lit = if q == k { format!("{tag}{loc}-phenyl") } else { format!("{tag}{loc}-({}phenyl)", &t[q..k]) };
+            hits.push((st, ph, lit));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
