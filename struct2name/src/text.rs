@@ -207,6 +207,11 @@ pub fn number_key(t: &str) -> Vec<(bool, u32)> {
         if b[i] == '(' {
             if let Some(k) = b[i..].iter().position(|&x| x == ')') {
                 let x = &b[i + 1..i + k];
+                // `tetraconta-1(37),2,4`: 括弧の中のロカントは後で比べるもの (P-31.1.4.2.4)
+                if i > 0 && b[i - 1].is_ascii_digit() && !x.is_empty() && x.iter().all(|c| c.is_ascii_digit()) {
+                    i += k + 1;
+                    continue;
+                }
                 if x.iter().any(|c| matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's')) && x.iter().all(|c| c.is_ascii_digit() || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's' | ',' | '\'' | 'a'..='d')) {
                     i += k + 1;
                     continue;

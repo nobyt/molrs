@@ -1743,6 +1743,7 @@ fn locants_before_substituent_counts() {
         ("OC(=O)OOC(=O)O", "2-peroxydicarbonic acid"),
         ("[O-]C(=O)OOC(=O)[O-].[K+].[K+]", "dipotassium 2-peroxydicarbonate"),
         ("OC(=O)OC(=O)O", "dicarbonic acid"),
+        ("N=C=O", "isocyanic acid"),
         ("CC(C)(C)OC(=O)OC(=O)O", "tert-butyl hydrogen dicarbonate"),
         ("OC(=S)CCC(O)=S", "butanebis(thioic O-acid)"),
         ("S1C2(SC3(SC11C4CCC(C1)C4)C1CCC(C3)C1)C1CCC(C2)C1", "trispiro[[1,3,5]trithiane-2,2':4,2'':6,2'''-tris(bicyclo[2.2.1]heptane)]"),
