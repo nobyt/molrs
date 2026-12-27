@@ -213,6 +213,13 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("2-benzoxazolone", "benzoxazol-2(3H)-one", false, false, ""),
         ("2-benzothiazolone", "benzothiazol-2(3H)-one", false, false, ""),
         ("2-benzimidazolinone", "benzimidazol-2(3H)-one", false, false, ""),
+        // `1,3-Dimethylbenzimidazoline-2-thione`, `benzothiazoline-2-thione`, `benzoxazoline-2-one` (2,3-ジヒドロ + 2 位の =X)
+        ("benzimidazoline-2-thione", "benzimidazole-2(3H)-thione", false, false, ""),
+        ("benzimidazoline-2-one", "benzimidazol-2(3H)-one", false, false, ""),
+        ("benzothiazoline-2-thione", "1,3-benzothiazole-2(3H)-thione", false, false, ""),
+        ("benzothiazoline-2-one", "1,3-benzothiazol-2(3H)-one", false, false, ""),
+        ("benzoxazoline-2-thione", "1,3-benzoxazole-2(3H)-thione", false, false, ""),
+        ("benzoxazoline-2-one", "1,3-benzoxazol-2(3H)-one", false, false, ""),
         ("benzoxazolone", "benzoxazol-2(3H)-one", false, false, "-"),
         ("benzothiazolone", "benzothiazol-2(3H)-one", false, false, "-"),
         (")dithio]", ")disulfanyl]", false, false, ""),
