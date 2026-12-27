@@ -70,9 +70,15 @@ fn split(t: &str) -> Option<Named> {
     let (mut head, tail) = (&t[from..at], &t[at + 1..]);
     let mut stereo = Vec::new();
     // `(R)-N-…-2-methylpropane-2-sulfinamide`: 番号のない S の記述子は単位に残す
-    let mut centre = "";
+    // (`bis[(R)-(1S)-1-chloroethane-1-sulfinamide]`: 鎖や環のものも)
+    let mut centre = String::new();
     if let Some(d) = head.get(..4).filter(|d| matches!(*d, "(R)-" | "(S)-")) {
-        (centre, head) = (d, &head[4..]);
+        centre = d.into();
+        head = &head[4..];
+        if let Some(k) = head.find(")-").filter(|_| head.starts_with('(')) {
+            centre.push_str(&head[..k + 2]);
+            head = &head[k + 2..];
+        }
     }
     if head.starts_with('(') {
         let k = head.find(")-")?;
@@ -97,6 +103,10 @@ fn split(t: &str) -> Option<Named> {
 fn unwrap_first(t: &str) -> String {
     for (n, d) in [(1, "("), (2, "di("), (3, "tri(")] {
         let Some((x, y)) = t.strip_prefix(d).and_then(|r| r.split_once(')')) else { continue };
+        // `(tert-butyl)(methyl)phosphane` → `tert-butyl(methyl)phosphane`
+        if x == "tert-butyl" && y.starts_with(|c: char| c == '(' || c.is_ascii_alphabetic()) {
+            return format!("{}{x}{y}", ["", "", "di-", "tri-"][n]);
+        }
         if !x.is_empty() && x.chars().all(|c| c.is_ascii_lowercase()) && !y.starts_with('-') {
             return if n == 1 { x.to_string() } else { times(n, &Sub { text: x.into(), simple: true, amido: None, unit: false }, false) } + y;
         }

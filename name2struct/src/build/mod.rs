@@ -3815,10 +3815,14 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 立体
     // ロカントのある記述子を先に: `(S)-(1S)-1-chloroethane-1-sulfinamide` の (S) は残った S の中心
     // `(S)-2-amino-3,3-dimethylbutane-1-sulfinyl`: 鎖の炭素なら番号が付くので、番号のない記述子は結合点の S
-    let centre = match f.attach.as_slice() {
-        &[(a, 1)] if f.atoms[a].elem == "S" && s.suffixes.iter().any(|x| x.def.names[0] == "sulfinyl" && !x.locants.is_empty()) => Some(a),
+    // (`(S)-4-(quinolin-3-yl)-2-methylpentane-2-sulfinamide` の S も)
+    let centre = s.suffixes.iter().find(|x| x.def.names[0].contains("sulfin") || x.def.names[0].contains("sulfonimid")).and_then(|x| match x.locants.as_slice() {
+        [l] => {
+            let a = f.find_label(&l.text)?;
+            f.neighbors(a).into_iter().find(|&b| f.atoms[b].elem == "S" && f.atoms[b].scope != 0)
+        }
         _ => None,
-    };
+    });
     for st in s.stereo.iter().filter(|x| x.locant.is_some()).chain(s.stereo.iter().filter(|x| x.locant.is_none())) {
         resolve_stereo(&mut f, st, s.stereo_qualifier, centre, ctx);
     }

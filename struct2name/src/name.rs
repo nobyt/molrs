@@ -2240,7 +2240,7 @@ impl<'a> Namer<'a> {
                 } else {
                     None
                 };
-                if let Some(t) = t.filter(|t| st.is_empty() || !t.starts_with('(')) {
+                if let Some(t) = t.filter(|t| st.is_empty() || !self.opt.full || !t.starts_with('(')) {
                     return Ok(Sub::complex(st + &t));
                 }
             }
@@ -2293,8 +2293,8 @@ impl<'a> Namer<'a> {
                 } else {
                     format!("{}{w}", self.sub(y, r, 1, None)?.enc())
                 };
-                // 立体の記述子は続けて書けない: `(S)-[(1R,2S)-2-フルオロシクロヘキシル]スルフィニル`
-                let t = if !st.is_empty() && t.starts_with('(') { format!("{}{w}", self.sub(y, r, 1, None)?.enc()) } else { t };
+                // `(S)-(1R,2S)-2-fluorocyclohexane-1-sulfinyl`。最後の手段では続けずに `(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl`
+                let t = if !st.is_empty() && t.starts_with('(') && (self.opt.full || a.el != "S") { format!("{}{w}", self.sub(y, r, 1, None)?.enc()) } else { t };
                 let amido = (ox == 2 && a.el == "S" && t.ends_with("sulfonyl") && (m.in_ring(y) || m.is_c(y))).then(|| format!("{}amido", &t[..t.len() - 2]));
                 // `(dimethyl-1,2-oxazole-4-sulfonyl)…` → `3,5-dimethyl-1,2-oxazole-4-sulfonamido`
                 let amido = match amido {

@@ -218,7 +218,7 @@ fn hetero_atom_stereo() {
     check(&[
         ("C/[N+]([O-])=N/c1ccccc1", "(Z)-1-methyl-2-phenyldiazene 1-oxide"),
         ("C/[N+](CC)=N/c1ccccc1", "(Z)-ethyl(methyl)(phenylimino)azanium"),
-        ("O=[S@]([C@@H]1CCCC[C@H]1F)[C@@H]1CCCC[C@@H]1F", "(1R,2R)-1-fluoro-2-{(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl}cyclohexane"),
+        ("O=[S@]([C@@H]1CCCC[C@H]1F)[C@@H]1CCCC[C@@H]1F", "(1R,2R)-1-fluoro-2-[(S)-(1R,2S)-2-fluorocyclohexane-1-sulfinyl]cyclohexane"),
     ]);
 }
 
@@ -1538,6 +1538,12 @@ fn multiplied_polyesters_and_needed_locants() {
         ("CCOS(=O)(=O)CS(=O)(=O)OC", "ethyl methyl methanedisulfonate"),
         ("CC(C)N(C(C)C)[P@@](OCCC#N)OC", "2-cyanoethyl methyl (R)-N,N-di(propan-2-yl)phosphoramidite"),
         ("CO[S@@](=O)OCC", "ethyl methyl (R)-sulfite"),
+        ("C/C=C/[S@](=O)c1ccccc1", "[(S)-(1E)-prop-1-ene-1-sulfinyl]benzene"),
+        ("CC(C)(C)[P@](C)CC[P@@](C)C(C)(C)C", "(ethane-1,2-diyl)bis[(R)-tert-butyl(methyl)phosphane]"),
+        ("C1CC(CS(=O)(=O)C1)[S@@](=O)N", "(R)-1,1-dioxo-1lambda6-thiane-3-sulfinamide"),
+        ("O=[S@](c1ccccc1)[C@@H]1CCCC[C@@H]1F", "[(S)-(1R,2S)-2-fluorocyclohexane-1-sulfinyl]benzene"),
+        ("C[C@H](Cl)[S@@](=O)Oc1ccccc1", "phenyl (S)-(1S)-1-chloroethane-1-sulfinate"),
+        ("C[C@H](Cl)[S@@](=O)NCCN[S@](=O)[C@@H](Cl)C", "N,N'-(ethane-1,2-diyl)bis[(R)-(1S)-1-chloroethane-1-sulfinamide]"),
         ("c1ccccc1[S@](=O)(=N)N", "(S)-benzenesulfonimidamide"),
         ("CC(C)(C)[Si](C)(C)N=S(=O)(c1ccccc1)N", "N'-[tert-butyldi(methyl)silyl]benzenesulfonimidamide"),
         ("C[P@@](=O)(c1ccccc1)O", "(S)-methyl(phenyl)phosphinic acid"),

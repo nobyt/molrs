@@ -731,6 +731,14 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p1, end) {
                 if self.lx.byte(close + 1) == Some(b'-') {
                     if let Some(items) = self.stereo_items(p1 + 1, close) {
+                        // `phenyl (R)-(1S)-1-chloroethane-1-sulfinate`: 番号のない S の記述子の後に鎖や環のもの
+                        let p2 = close + 2;
+                        if let ([StereoAst { locant: None, .. }], Some(b'(')) = (items.as_slice(), self.lx.byte(p2)) {
+                            let more = self.lx.match_bracket(p2, end).filter(|&c| self.lx.byte(c + 1) == Some(b'-')).and_then(|c| Some((self.stereo_items(p2 + 1, c)?, c)));
+                            if let Some((more, c)) = more.filter(|m| m.0.iter().all(|x| x.locant.is_some())) {
+                                out.push((items.iter().cloned().chain(more).collect(), q, c + 2));
+                            }
+                        }
                         out.push((items, q, close + 2));
                     }
                 }

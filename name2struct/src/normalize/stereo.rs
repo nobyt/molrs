@@ -57,7 +57,8 @@ pub(super) fn mid_bracket_ez(n: Normalized) -> Normalized {
             }
         }
         let Some(o) = open else { continue };
-        if o + 1 >= i - 1 || t[o + 1..i].starts_with('(') && t[o + 1..i].contains(")-(") {
+        // (`[(S)-(1E)-prop-1-ene-1-sulfinyl]…` の (S) は S の記述子)
+        if matches!(&t[o + 1..i], "(R)-" | "(S)-") || o + 1 >= i - 1 || t[o + 1..i].starts_with('(') && t[o + 1..i].contains(")-(") {
             continue;
         }
         let desc = &t[i..c + 2];
