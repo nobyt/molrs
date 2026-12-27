@@ -3099,7 +3099,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             // `2H-2lambda5,4-epoxy[1,3,2]benzodioxaphosphol-2-one`
             for (h, l) in [(a, la), (b, lb)] {
-                if l.lambda.is_some() && f.atoms[h].lambda.is_none() {
+                // (`5H-5lambda4,11-methanodibenzo[b,f][1,4]thiazepine`: 指示水素の付いた λ4 の S は SH のままで、
+                // 環の二重結合を受け持たない)
+                let thiol = f.atoms[h].sat && l.lambda == Some(4) && matches!(f.atoms[h].elem.as_str(), "S" | "Se" | "Te");
+                if l.lambda.is_some() && f.atoms[h].lambda.is_none() && !thiol {
                     f.atoms[h].lambda = l.lambda;
                 }
             }
