@@ -21,6 +21,8 @@ fn deep_valid_names_still_parse() {
     }
     let r = name2struct::parse(&format!("{s}benzene")).expect("deep name");
     assert_eq!(r.to_smiles().unwrap().matches('O').count(), 41);
+    // 70 残基のペプチド (括弧はないが、残基の数だけ深くなる)
+    assert!(name2struct::parse(&format!("H-{}OH", "Ala-Gly-".repeat(35))).is_ok());
     // 括弧 12 段、300 文字未満 (PubChem の構造の名前)
     assert!(name2struct::parse("4-[(6-{[1-carboxy-4-({4-carboxy-1-oxo-1-[(2-{2-[2-oxo-2-({2-[2-(2-oxo-2-{[2-oxo-2-(propylamino)ethyl]amino}ethoxy)ethoxy]ethyl}amino)ethoxy]ethoxy}ethyl)amino]butan-2-yl}amino)-4-oxobutyl]amino}-2,2,4,4-tetramethyl-6-oxohexyl)oxy]benzoic acid").is_ok());
 }

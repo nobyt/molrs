@@ -699,3 +699,64 @@ pub(super) fn lipidmaps_tg(n: Normalized) -> Normalized {
         ],
     )
 }
+
+/// 脂肪酸の慣用名のアミド `stearamide`, `N-(2-hydroxyethyl)oleamide`, `3-palmitamidopropyl`:
+/// 系統名の `octadecanamide`, `(9Z)-N-(2-hydroxyethyl)octadec-9-enamide`, `3-hexadecanamidopropyl`。
+/// 二重結合の立体は、母体のときは語頭に、接頭語 (`amido`) のときは括弧に入れて付ける。
+pub(super) fn fatty_acid_amides(n: Normalized) -> Normalized {
+    const STEMS: &[(&str, &str, &str)] = &[
+        ("palmitoleamid", "hexadec-9-enamid", "9Z"),
+        ("linoleamid", "octadeca-9,12-dienamid", "9Z,12Z"),
+        ("stearamid", "octadecanamid", ""),
+        ("palmitamid", "hexadecanamid", ""),
+        ("myristamid", "tetradecanamid", ""),
+        ("lauramid", "dodecanamid", ""),
+        ("behenamid", "docosanamid", ""),
+        ("arachidamid", "icosanamid", ""),
+        ("caprylamid", "octanamid", ""),
+        ("erucamid", "docos-13-enamid", "13Z"),
+        ("oleamid", "octadec-9-enamid", "9Z"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < lo.len() {
+        let Some(&(f, to, ez)) = STEMS.iter().find(|(f, _, _)| lo[i..].starts_with(f)) else {
+            i += 1;
+            continue;
+        };
+        let e = i + f.len();
+        let next = lo.as_bytes().get(e).copied();
+        let prev = i.checked_sub(1).map(|k| b[k]);
+        // (`linoleamid` の中の `oleamid` は前の文字で除く: 走査は左から)
+        if !matches!(next, Some(b'e' | b'o')) {
+            i = e;
+            continue;
+        }
+        if ez.is_empty() {
+            hits.push((i, e, to.to_string()));
+        } else if next == Some(b'o') {
+            // 接頭語: `3-oleamidopropyl` → `3-((9Z)-octadec-9-enamido)propyl`
+            hits.push((i, e + 1, format!("(({ez})-{to}o)")));
+        } else {
+            let plain = prev.is_none_or(|c| matches!(c, b' ' | b'(' | b'[' | b'{'));
+            if plain {
+                hits.push((i, e, format!("({ez})-{to}")));
+            } else {
+                // 語頭 (空白の後) に立体を置く。語頭がもう立体の括弧なら変えない
+                let ws = lo[..i].rfind(' ').map_or(0, |k| k + 1);
+                if b[ws] == b'(' && lo[ws..i].find(")-").is_some_and(|k| lo[ws + 1..ws + k].bytes().all(|c| c.is_ascii_alphanumeric() || c == b',')) {
+                    i = e;
+                    continue;
+                }
+                hits.push((ws, ws, format!("({ez})-")));
+                hits.push((i, e, to.to_string()));
+            }
+        }
+        i = e;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}

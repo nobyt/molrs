@@ -188,7 +188,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     // 再帰下降なので、深い・長い名前は呼び出し側のスタックの大きさによらず大きいスタックで読む。
     // (入れ子の parse はスレッドローカルの状態を使うので移さない)
     let outer = PARSE_CLOCK.with(|c| c.get().1 == 0);
-    if outer && (deep > 8 || name.len() > 300) {
+    if outer && (deep > 8 || name.len() > 200) {
         let run = || {
             parser::allow_deep();
             parse_here(name)
@@ -254,6 +254,14 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         if let Ok(mut r) = parse(core) {
             r.name = name.to_string();
             r.warnings.push("ignored a trailing compound label".into());
+            return Ok(r);
+        }
+    }
+    // PubChem の登録名の 78 文字目の折り返しの空白 `...ylidene)a zamethyl]...`, `...)carboxa mide`: 外して読み直す
+    if let Some(joined) = wrapped_at_78(name) {
+        if let Ok(mut r) = parse(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("joined a line-wrap space at column 78".into());
             return Ok(r);
         }
     }
@@ -892,4 +900,10 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
         }
         (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
     })
+}
+
+/// 78 文字目 (0 起点) が英数字にはさまれた空白なら、それを外した名前
+fn wrapped_at_78(name: &str) -> Option<String> {
+    let c: Vec<char> = name.chars().collect();
+    (c.len() > 80 && c[78] == ' ' && c[77].is_ascii_alphanumeric() && c[79].is_ascii_alphabetic()).then(|| c[..78].iter().chain(&c[79..]).collect())
 }
