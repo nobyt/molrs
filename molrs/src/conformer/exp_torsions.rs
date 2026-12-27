@@ -169,6 +169,15 @@ mod tests {
     }
 
     #[test]
+    fn ring_sizes_of_fused_atoms_follow_rdkit() {
+        // チオフェンの縮環炭素は 5 員環の原子で、`c&r6` のパターンには一致しない
+        let g = build_molecule_graph("CC(Nc1nc(C(=O)CCc2cncc(F)c2)c2sccc2n1)c1cccnc1").unwrap();
+        let ts = collect_exp_torsions(&g);
+        assert!(ts.iter().any(|t| t.torsion_idx == 352));
+        assert!(ts.iter().all(|t| t.torsion_idx != 345));
+    }
+
+    #[test]
     fn one_torsion_per_bond() {
         let g = build_molecule_graph("CCCCO").unwrap();
         let ts = collect_exp_torsions(&g);

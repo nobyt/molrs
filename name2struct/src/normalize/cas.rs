@@ -2094,3 +2094,22 @@ pub(super) fn cas_heading_stereo_first(n: Normalized) -> Normalized {
     let pieces = [Piece::Src(0..o), Piece::Src(k + 2..t.len()), Piece::Lit(", (", t.len()), Piece::Src(o + 2..k + 2)];
     assemble(&n, &pieces)
 }
+
+/// CAS の見出し `o-Toluenesulfonamide, 4-amino-` の番号はスルホンアミドが 1 (`2-methylbenzenesulfonamide`)。
+/// 倒置していない `5-Chloro-o-toluenesulfonamide` はトルエンの番号 (メチルが 1) なので、見出しだけ先に書き換える
+pub(super) fn cas_toluenesulfon_heading(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(k) = t.find(", ") else { return n };
+    let lo = t[..k].to_ascii_lowercase();
+    let to = if lo.starts_with("o-toluenesulfon") {
+        "2-Methylbenzenesulfon"
+    } else if lo.starts_with("m-toluenesulfon") {
+        "3-Methylbenzenesulfon"
+    } else {
+        return n;
+    };
+    if lo.contains(' ') {
+        return n;
+    }
+    replace_hits(n, &t, vec![(0, "o-toluenesulfon".len(), to.to_string())])
+}
