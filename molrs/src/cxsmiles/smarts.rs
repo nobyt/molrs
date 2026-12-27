@@ -39,15 +39,21 @@ pub struct QueryRGroup {
 
 /// CXSMARTS をパースする。拡張部の扱いは [`parse_cxsmiles`] と同じ。
 pub fn parse_cxsmarts(input: &str) -> Result<CxSmarts, ChemError> {
-    parse(input, false)
+    parse(input, false, 0)
 }
 
 /// [`parse_cxsmiles_lenient`] と同じ崩れを許す。
 pub fn parse_cxsmarts_lenient(input: &str) -> Result<CxSmarts, ChemError> {
-    parse(input, true)
+    parse(input, true, 0)
 }
 
-pub(super) fn parse(input: &str, lenient: bool) -> Result<CxSmarts, ChemError> {
+pub(super) fn parse(input: &str, lenient: bool, depth: usize) -> Result<CxSmarts, ChemError> {
+    const MAX_RG_DEPTH: usize = 16;
+    if depth > MAX_RG_DEPTH {
+        return Err(ChemError::InvalidSmiles(
+            "CXSMARTS: RG nesting depth exceeded".into(),
+        ));
+    }
     let (smarts, rest) = split_skeleton(input, lenient)?;
     let smarts = smarts.as_ref();
     let bad = |e: String| ChemError::InvalidSmiles(format!("CXSMARTS: {e}"));
@@ -83,7 +89,7 @@ pub(super) fn parse(input: &str, lenient: bool) -> Result<CxSmarts, ChemError> {
         .map(|(a, b, e)| (*a, *b, matches!(e, BondExpr::Double)))
         .collect();
     let (ext, name, r_groups) =
-        parse_query_extension(smarts, rest, pattern.atoms.len(), &bonds, lenient)?;
+        parse_query_extension(smarts, rest, pattern.atoms.len(), &bonds, lenient, depth)?;
     Ok(CxSmarts {
         smarts: smarts.to_string(),
         pattern,

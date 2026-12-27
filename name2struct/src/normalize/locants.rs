@@ -234,6 +234,8 @@ pub(super) fn bracket_assembly_locants(n: Normalized) -> Normalized {
                     let after = t[k + 1..].chars().next();
                     // `(1,4'-bipiperidin-1'-yl)` は置換基の括弧なので外さない
                     let plain = close != ')' || !inner.contains('-');
+                    // `methylenebis(2,2'-bipyridine)`: 倍数の括弧は残す
+                    let plain = plain && !(matches!(after, None | Some(')')) && ["bis", "tris", "tetrakis"].iter().any(|m| lc[..i].ends_with(m)));
                     // `[1,1'-Biphenyl]2-yl`: 閉じ括弧の直後のロカントの前にハイフンを入れる
                     let digit_after = close != ')' && after.is_some_and(|c| c.is_ascii_digit());
                     if plain && !inner.contains(['[', '(', ' ']) && (matches!(after, None | Some('-' | ' ' | ',' | ')')) || digit_after) {
@@ -1159,4 +1161,60 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
         return n_block_last(assemble(&n, &pieces));
     }
     n
+}
+
+/// `N-phenyl-N'-3-pyridinylthiourea`, `N''-2-thiazolylguanidine`: プライム付きの N のロカントの後のロカント付きの環の基を
+/// 括弧に入れる → `N'-(3-pyridinyl)thiourea` (プライムなしの `N-2-pyridinyl` は別の書き換え)
+pub(super) fn primed_n_locant_ring_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 0..b.len() {
+        if b[i] != b'N' || !(i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[')) {
+            continue;
+        }
+        // プライム `N'-`, `N''-` か番号 `N2-`, `N4-` (`N~2~-` の正規化後)
+        let mut j = i + 1;
+        while b.get(j) == Some(&b'\'') {
+            j += 1;
+        }
+        if j == i + 1 {
+            while b.get(j).is_some_and(u8::is_ascii_digit) {
+                j += 1;
+            }
+        }
+        if j == i + 1 || b.get(j) != Some(&b'-') {
+            continue;
+        }
+        let st = j + 1;
+        let mut k = st;
+        while k < b.len() && b[k].is_ascii_digit() {
+            k += 1;
+        }
+        if k == st || b.get(k) != Some(&b'-') {
+            continue;
+        }
+        let mut e = k + 1;
+        while e < b.len() && b[e].is_ascii_lowercase() {
+            e += 1;
+        }
+        let word = &t[k + 1..e];
+        // 環の基の語尾 (`pyridinyl`, `thiazolyl`, `naphthyl`) の後に名前が続く。`-ylidene`, 鎖の基は除く
+        let Some(cut) = ["pyridinyl", "pyridyl", "thiazolyl", "pyrimidinyl", "furyl", "furanyl", "thienyl", "naphthyl", "naphthalenyl", "quinolinyl", "quinolyl", "imidazolyl", "pyrazinyl", "benzothiazolyl", "oxazolyl", "pyrrolyl", "indolyl", "thiophenyl", "piperidinyl", "morpholinyl", "pyrazolyl", "isoxazolyl"]
+            .iter()
+            .filter(|r| word.contains(*r))
+            .map(|r| word.find(r).unwrap() + r.len())
+            .max()
+        else {
+            continue;
+        };
+        let ye = k + 1 + cut;
+        if ye >= b.len() || !b[ye].is_ascii_lowercase() {
+            continue;
+        }
+        hits.push((st, st, "(".to_string()));
+        hits.push((ye, ye, ")".to_string()));
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }

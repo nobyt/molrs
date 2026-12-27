@@ -171,7 +171,9 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
         }
     };
     let k = a.len();
-    if !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
+    // (`Ethyl-alpha-(4-hydroxyphenyl)propionate`: Greek のロカントでも)
+    let greek = gap == 1 && ["alpha-", "alpha,", "beta-", "beta,", "gamma-", "gamma,", "delta-", "omega-"].iter().any(|g| lc[k + 1..].starts_with(g));
+    if !greek && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。
@@ -245,7 +247,7 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     // (`bis(trihydrogen diphosphate)` は 1 語)
     let after = &lo[k + "-phenylene ".len()..].replace("hydrogen ", "hydrogen");
     let word = after.split(' ').next().unwrap_or("");
-    if !(word.ends_with("ate") || word.ends_with("ate)")) || after.contains(' ') {
+    if !["ate", "ate)", "ate]", "ate}"].iter().any(|e| word.ends_with(e)) || after.contains(' ') {
         return n;
     }
     let lit = format!("benzene-{}-diyl ", &t[st..k]);
@@ -354,7 +356,7 @@ pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
         "disulfate" => "pyrosulfate",
         _ => return n,
     };
-    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches(')').ends_with("yl")) {
+    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
         return n;
     }
     replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])
@@ -382,6 +384,9 @@ pub(super) fn ester_word_stereo(n: Normalized) -> Normalized {
             let inner = &lo[1..c];
             let rest = &t[c + 2..];
             let w0 = rest.split(' ').next().unwrap_or("");
+            // `(2R)-2-methylheptyl (2S)-2-methylheptyl …dicarboxylate`, `(2S)-2-methylheptyl methyl …`: 2 は基のロカント
+            let own = rest.split(' ').nth(1).is_some_and(|w| rest.split(' ').count() > 2 && !w.starts_with(|c: char| c.is_ascii_digit()));
+            let multi = multi && !own;
             if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "rsez,'*".contains(ch)) && is_ester_word(&w0.to_ascii_lowercase()) && multi {
                 // 最後の語 (母体) の前に移す
                 let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
@@ -469,7 +474,7 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
         }
         // `2-tert-butyl 3,4-dimethyl …-2,3,4-tricarboxylate`: ロカントの並び + 倍数
         let mut body = &w[(d + 1).min(w.len())..];
-        let list = w.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let list = w.bytes().take_while(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')).count();
         let many = ["tricarboxylate", "tetracarboxylate", "pentacarboxylate", "hexacarboxylate"].iter().any(|e| last.ends_with(e));
         if d > 0 && list > d && many && w.as_bytes().get(list) == Some(&b'-') {
             let k = w[..list].split(',').count();
@@ -485,7 +490,7 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
             body = &w[list + 1 + m.len()..];
         }
         let yl = body.trim_start_matches(['(', '[', '{']).trim_end_matches([')', ']', '}']);
-        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") {
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !(yl.ends_with("yl") || matches!(yl, "deuterio" | "tritio" | "nitro")) || yl.starts_with("o-") {
             break;
         }
         // `10-(2-methylbicyclo[3.2.0]heptan-3-yl)`: 語全体が括弧の中
@@ -506,6 +511,21 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
     // 括弧の語を含むときは、残りが酸の語だけの形に限る
     if words.len() < 2 || p >= lo.len() || nested && lo[p..].contains(' ') {
         return vec![];
+    }
+    // 酸の位置は重ならず、`…-1,3-dicarboxylate` の並びの中にある (`4-chlorophenyl 4-methylpentyl benzene-1,3-dicarboxylate`)
+    let nums: Vec<&str> = words.iter().map(|&w| lo[..w].rfind(' ').map_or(&lo[..w], |k| &lo[k + 1..w])).collect();
+    let own: Vec<&str> = last.strip_suffix("-dicarboxylate").and_then(|h| h.rsplit_once('-')).map(|(_, l)| l.split(',').collect()).unwrap_or_default();
+    // (`4-ethyl 4-methyl …-4,4-dicarboxylate`, `1-tert-butyl 4-ethyl 4-methyl …-1,4,4-tricarboxylate` は、並びにある数まで重なってよい)
+    let all: Vec<&str> = ["-dicarboxylate", "-tricarboxylate", "-tetracarboxylate"].iter().find_map(|e| last.strip_suffix(e)).and_then(|h| h.rsplit_once('-')).map(|(_, l)| l.split(',').collect()).unwrap_or_default();
+    let count = |v: &[&str], x: &str| v.iter().filter(|y| **y == x).count();
+    let gem = nums.iter().all(|x| count(&nums, x) <= count(&all, x));
+    if !gem && nums.iter().enumerate().any(|(i, x)| nums[..i].contains(x)) {
+        return vec![];
+    }
+    {
+        if own.len() == 2 && own.iter().all(|x| x.bytes().all(|c| c.is_ascii_digit())) && nums.iter().any(|x| !own.contains(x)) {
+            return vec![];
+        }
     }
     // 位置のない鎖の二酸 (`2-butoxyethyl 2-ethylhexyl hexanedioate`): 酸の位置は 1 と末端だけ。ほかの数は基のロカント
     if !last.bytes().any(|c| c.is_ascii_digit()) {
@@ -803,4 +823,40 @@ pub(super) fn cas_monoester_of_diacid(n: Normalized) -> Normalized {
     }
     let s0 = w.len() - group.len() + (group.len() - inner.len()) / 2;
     assemble(&n, &[Piece::Src(s0..s0 + inner.len()), Piece::Lit(" hydrogen", sp), Piece::Src(sp..t.len())])
+}
+
+/// `1-Ethyl 3-methyl malonate`, `1-(4-tert-butylphenyl) 2-phenyl phthalate`: ロカントの付いたエステルの語と慣用名の二酸
+/// → 系統名 (`propanedioate`, `benzene-1,2-dicarboxylate`)。ロカントはその酸の炭素 (環なら環の位置)
+pub(super) fn locant_esters_of_trivial_diacid(n: Normalized) -> Normalized {
+    // (慣用名, 系統名, 2 つ目のエステルのロカント)
+    const ACIDS: &[(&str, &str, u8)] = &[
+        ("malonate", "propanedioate", b'3'),
+        ("succinate", "butanedioate", b'4'),
+        ("glutarate", "pentanedioate", b'5'),
+        ("adipate", "hexanedioate", b'6'),
+        ("pimelate", "heptanedioate", b'7'),
+        ("suberate", "octanedioate", b'8'),
+        ("azelate", "nonanedioate", b'9'),
+        ("terephthalate", "benzene-1,4-dicarboxylate", b'4'),
+        ("isophthalate", "benzene-1,3-dicarboxylate", b'3'),
+        ("phthalate", "benzene-1,2-dicarboxylate", b'2'),
+        ("fumarate", "(2E)-but-2-enedioate", b'4'),
+        ("maleate", "(2Z)-but-2-enedioate", b'4'),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.rfind(' ') else { return n };
+    let Some(&(_, to, hi)) = ACIDS.iter().find(|(a, _, _)| lo[k + 1..] == **a) else { return n };
+    // 前の語 (2 つ以上) がどれも `1-ethyl`, `3-(...)` のようにロカントで始まる
+    let words: Vec<&str> = lo[..k].split(' ').collect();
+    if words.len() != 2 || !words.iter().all(|w| w.as_bytes().first().is_some_and(u8::is_ascii_digit) && w.as_bytes().get(1) == Some(&b'-') && (w.ends_with("yl") || w.ends_with(']') || w.ends_with(')'))) {
+        return n;
+    }
+    // ロカントは 1 と末端 (`2-hydroxyethyl 4-hydroxybutyl phthalate` は置換基のロカント)
+    let mut ls: Vec<u8> = words.iter().map(|w| w.as_bytes()[0]).collect();
+    ls.sort();
+    if ls != [b'1', hi] {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 1, t.len(), to.to_string())])
 }

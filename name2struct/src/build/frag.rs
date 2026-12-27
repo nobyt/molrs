@@ -100,7 +100,9 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     let e = match (elem, charge) {
         (e, 0) => e,
         ("N", 1) | ("B" | "Al" | "Ga" | "In" | "Tl", -1) => "C",
-        ("P", 1) | ("As", 1) | ("Sb", 1) => "Si",
+        ("P", 1) | ("As", 1) | ("Sb", 1) | ("Bi", 1) => "Si",
+        // `diethylboranylium`: 結合 2 本の陽イオン
+        ("B" | "Al" | "Ga" | "In" | "Tl", 1) => "O",
         ("N", -1) => "O",
         // 価数 2 (phosphanide) と 6 (hexafluorophosphate)
         ("P", -1) | ("As", -1) | ("Sb", -1) => "S",
@@ -109,6 +111,8 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
         ("I", 1) | ("Br", 1) | ("Cl", 1) => "O",
         ("O", -1) | ("S", -1) | ("Se", -1) => "F",
         ("C", 1) | ("Si", 1) | ("Ge", 1) | ("Sn", 1) => "B",
+        // `trimethylsilanide` (3), `pentafluorosilanuide` (5)
+        ("Si" | "Ge" | "Sn" | "Pb", -1) => "P",
         // `propane-2,2-bis(ylium)`, `ethane-1,1-bis(ylium)` = CH3-CH(2+)
         ("C", 2) => "O",
         ("N", -2) | ("O", -2) | ("S", -2) => "F0",
@@ -455,6 +459,25 @@ impl Frag {
     /// 候補原子に水素を補って (指示水素・付加水素の省略) 再試行する。
     pub fn kekulize(&mut self) -> Result<(), BuildError> {
         let want: Vec<usize> = (0..self.atoms.len()).filter(|&a| self.wants_double(a)).collect();
+        // `1-methyl-1-oxo-3H-1lambda6,2-benzothiazole`: =O と置換基の付いた λ6 の S に残る 1 本は環の S=N
+        let sulfur: Vec<usize> = (0..self.atoms.len())
+            .filter(|&a| {
+                let x = &self.atoms[a];
+                x.mancude && x.sat && x.charge == 0 && matches!(x.elem.as_str(), "S" | "Se" | "Te") && x.lambda == Some(self.used_valence(a) + x.radical + 1)
+            })
+            .collect();
+        if !sulfur.is_empty() {
+            let more: Vec<usize> = (0..self.atoms.len()).filter(|a| want.contains(a) || sulfur.contains(a)).collect();
+            if let Some(p) = self.perfect_matching(&more) {
+                self.apply_matching(&p);
+                return Ok(());
+            }
+            let mut cands: Vec<usize> = more.iter().copied().filter(|&a| self.atoms[a].hcand && !sulfur.contains(&a)).collect();
+            cands.sort_by_key(|&a| (self.atoms[a].hpref, super::label_key(&self.atoms[a].label), a));
+            if self.try_drop(&more, &cands) {
+                return Ok(());
+            }
+        }
         if want.is_empty() {
             self.clear_mancude();
             return Ok(());
@@ -465,6 +488,11 @@ impl Frag {
         }
         if super::skeleton_only() {
             self.clear_mancude();
+            return Ok(());
+        }
+        // `thiophen-1-ium` = [SH+]: H+ の付いた O, S (`2H-thiophen-1-ium` は S+=C)
+        let onium: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].charge == 1 && matches!(self.atoms[a].elem.as_str(), "O" | "S" | "Se" | "Te")).collect();
+        if !onium.is_empty() && self.try_drop(&want, &onium) {
             return Ok(());
         }
         let mut cands: Vec<usize> = want.iter().copied().filter(|&a| self.atoms[a].hcand).collect();
@@ -793,8 +821,8 @@ impl Frag {
                 }
                 None => {
                     let vals = valences(&a.elem, a.charge);
-                    // 金属 (`cyclohexylmercury`) には水素を補わない
-                    if vals.is_empty() || a.bare || a.lambda.is_none() && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
+                    // 金属 (`cyclohexylmercury`) には水素を補わない (`indiganuide` は [InH4-])
+                    if vals.is_empty() || a.bare || a.lambda.is_none() && a.charge >= 0 && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

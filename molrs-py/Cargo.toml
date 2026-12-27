@@ -1,0 +1,18 @@
+[package]
+name = "molrs-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Python bindings for molrs via PyO3 and maturin"
+
+[lib]
+name = "_molrs"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+molrs = { path = "../molrs", features = ["editing"] }
+pyo3 = { version = "0.29", features = ["abi3-py39"] }

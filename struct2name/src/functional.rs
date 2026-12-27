@@ -534,7 +534,10 @@ impl Namer<'_> {
                     return Ok(Some((rank::ACID + 7, match (h, neg) { (2, _) => "carbonic acid".into(), (1, 1) => "hydrogen carbonate".into(), _ => "carbonate".into() })));
                 }
                 let r = if neg > 0 { rank::ANION_ACID + 4 } else if h > 0 { rank::ACID + 7 } else { rank::ESTER + 3 };
-                Some((r, format!("{} {iso}{base}", self.words(&rs, h)?)))
+                // `O-ethyl S-hydrogen carbonothioate`: 書かなければ C=S の O-酸
+                let sh = h == 1 && xe == "O" && [&a, &b].iter().any(|x| matches!(x, Arm::Sh));
+                let words = self.words(&rs, h)?;
+                Some((r, format!("{} {iso}{base}", if sh { words.replace(" hydrogen", " S-hydrogen") } else { words })))
             }
             _ => None,
         })
@@ -2159,7 +2162,7 @@ impl Namer<'_> {
             if let ([b], false) = (&near[..], m.ylide_pair(n)) {
                 if self.numbered([n, *b]).is_empty() && !m.adj[*b].iter().any(|x| m.el(x.0) == "N" && x.0 != n) {
                     let v = self.tagged(&[(n, *b, At::Loc(Loc::num(1))), (*b, n, At::Loc(Loc::num(2)))])?;
-                    return Ok(Some((rank::CATION - 1, format!("{}hydrazin-1-ium", Prefixes::new(v).text(false)))));
+                    return Ok(Some((rank::CATION - 1, format!("{}{}hydrazin-1-ium", m.atoms[n].rs.map(|c| format!("(1{c})-")).unwrap_or_default(), Prefixes::new(v).text(false)))));
                 }
             }
         }

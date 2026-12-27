@@ -1,3 +1,7 @@
+// Derived from RDKit (torsionPreferences_v2.in).
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! ETKDGv2 実験トーションライブラリ (C10)。
 //!
 //! **自動生成ファイル — 手で編集しないこと。**

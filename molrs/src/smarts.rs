@@ -161,9 +161,12 @@ pub(crate) struct QueryDouble {
 // パーサ
 // ---------------------------------------------------------------------------
 
+const MAX_PARSE_DEPTH: usize = 64;
+
 struct Parser<'a> {
     b: &'a [u8],
     pos: usize,
+    depth: usize,
     recursives: Vec<SmartsPattern>,
 }
 
@@ -171,6 +174,7 @@ pub fn parse_smarts(s: &str) -> Result<SmartsPattern, String> {
     let mut p = Parser {
         b: s.as_bytes(),
         pos: 0,
+        depth: 0,
         recursives: Vec::new(),
     };
     let mut pat = p.parse_chain(true)?;
@@ -195,6 +199,19 @@ impl<'a> Parser<'a> {
             self.pos,
             std::str::from_utf8(self.b).unwrap_or("")
         )
+    }
+
+    fn with_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.depth >= MAX_PARSE_DEPTH {
+            return Err(self.err("SMARTS nesting depth exceeded"));
+        }
+        self.depth += 1;
+        let res = f(self);
+        self.depth -= 1;
+        res
     }
 
     /// 256 以上は、どの原子も満たさない 255 とみなす。
@@ -463,7 +480,8 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Some(b'!') => {
                 self.pos += 1;
-                Ok(BondExpr::Not(Box::new(self.parse_bond_factor()?)))
+                let inner = self.with_depth(|p| p.parse_bond_factor())?;
+                Ok(BondExpr::Not(Box::new(inner)))
             }
             Some(b'-') => {
                 self.pos += 1;
@@ -612,11 +630,13 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'&' | b';') => {
                     self.pos += 1;
-                    Ok(AtomExpr::And(vec![h, self.parse_atom_expr()?]))
+                    let rest = self.with_depth(|p| p.parse_atom_expr())?;
+                    Ok(AtomExpr::And(vec![h, rest]))
                 }
                 _ => {
                     self.pos += 1;
-                    Ok(AtomExpr::Or(vec![h, self.parse_atom_expr()?]))
+                    let rest = self.with_depth(|p| p.parse_atom_expr())?;
+                    Ok(AtomExpr::Or(vec![h, rest]))
                 }
             };
         }
@@ -792,7 +812,8 @@ impl<'a> Parser<'a> {
             }
             Some(b'!') => {
                 self.pos += 1;
-                Ok(AtomExpr::Not(Box::new(self.parse_atom_factor()?)))
+                let inner = self.with_depth(|p| p.parse_atom_factor())?;
+                Ok(AtomExpr::Not(Box::new(inner)))
             }
             Some(b'$') => {
                 self.pos += 1;
@@ -800,7 +821,7 @@ impl<'a> Parser<'a> {
                     return Err(self.err("expected '(' after '$'"));
                 }
                 self.pos += 1;
-                let inner = self.parse_chain(false)?;
+                let inner = self.with_depth(|p| p.parse_chain(false))?;
                 if self.peek() != Some(b')') {
                     return Err(self.err("expected ')' after recursive SMARTS"));
                 }
@@ -1159,7 +1180,7 @@ impl MolView {
                 let class = b.class_from(x);
                 all[free[x]] = (y, bond_state(class, in_ring));
                 free[x] += 1;
-                ring_bond_count[x] += in_ring as u8;
+                ring_bond_count[x] = ring_bond_count[x].saturating_add(in_ring as u8);
                 unsaturated[x] |= (1..=4).contains(&class);
             }
         }
@@ -1170,7 +1191,10 @@ impl MolView {
             valence[b.begin_idx] += order * b.share(b.begin_idx);
             valence[b.end_idx] += order * b.share(b.end_idx);
         }
-        let valence: Vec<u8> = valence.into_iter().map(|v: f64| v.round() as u8).collect();
+        let valence: Vec<u8> = valence
+            .into_iter()
+            .map(|v: f64| v.round().clamp(0.0, 255.0) as u8)
+            .collect();
         let mut isotope = vec![None; n];
         for (a, gi) in g.parsed.atoms.iter().zip(&g.parser_to_graph) {
             if let Some(gi) = gi {
@@ -1181,8 +1205,8 @@ impl MolView {
         for (h, a) in g.atoms.iter().enumerate() {
             if a.atomic_num == 1 {
                 for &(x, _) in links.of(h) {
-                    total_h[x] += 1;
-                    plain_h[x] += isotope[h].is_none() as u8;
+                    total_h[x] = total_h[x].saturating_add(1);
+                    plain_h[x] = plain_h[x].saturating_add(isotope[h].is_none() as u8);
                 }
             }
         }
@@ -1203,7 +1227,7 @@ impl MolView {
             atomic_num: g.atoms.iter().map(|a| a.atomic_num).collect(),
             aromatic: g.atoms.iter().map(|a| a.is_aromatic).collect(),
             charge: g.atoms.iter().map(|a| a.formal_charge).collect(),
-            degree: g.adjacency.iter().map(|a| a.len() as u8).collect(),
+            degree: g.adjacency.iter().map(|a| a.len().min(255) as u8).collect(),
             total_h,
             plain_h,
             isotope,
@@ -1218,14 +1242,62 @@ impl MolView {
             traits: Vec::new(),
             kinds: Vec::new(),
         };
-        view.traits = (0..n).map(|t| view.traits_of(t).bits()).collect();
-        for &bits in &view.traits {
-            match view.kinds.iter_mut().find(|k| k.0 == bits) {
+        view.index_traits();
+        view
+    }
+
+    /// 付加 H を原子として数えないビュー (RDKit の `MolFromSmiles` 直後の H 抑制分子と同じ意味)。
+    /// `[2H]` など SMILES に書かれた H 原子は残る。
+    /// H 数 (`H`)・総結合数 (`X`)・原子価 (`v`) には付加 H も入り、`D` はビュー内の結合数、
+    /// `h` は外した H の数になる。
+    pub fn build_heavy(g: &MoleculeGraph) -> MolView {
+        let n = g.parser_to_graph.iter().flatten().count();
+        let mut view = Self::build(g);
+        if n == view.n {
+            return view;
+        }
+        // 付加 H は parsed 原子より後ろに並ぶ ([`crate::graph`])
+        let mut first = vec![0; n + 1];
+        let mut all = Vec::new();
+        for t in 0..n {
+            all.extend(view.links.of(t).iter().filter(|l| l.0 < n));
+            first[t + 1] = all.len();
+        }
+        view.plain_h = (0..n)
+            .map(|t| {
+                view.degree[t]
+                    .saturating_sub((first[t + 1] - first[t]).min(255) as u8)
+            })
+            .collect();
+        view.links = Links { first, all };
+        view.n = n;
+        view.atomic_num.truncate(n);
+        view.aromatic.truncate(n);
+        view.charge.truncate(n);
+        view.degree.truncate(n);
+        view.total_h.truncate(n);
+        view.valence.truncate(n);
+        view.isotope.truncate(n);
+        view.ring_bond_count.truncate(n);
+        view.ring_count.truncate(n);
+        view.ring_first.truncate(n + 1);
+        view.hyb.truncate(n);
+        view.unsaturated.truncate(n);
+        view.component.truncate(n);
+        view.index_traits();
+        view
+    }
+
+    /// 照合の前処理用に、原子の性質 ([`Traits::bits`]) と種類ごとの数を数え直す。
+    fn index_traits(&mut self) {
+        self.traits = (0..self.n).map(|t| self.traits_of(t).bits()).collect();
+        self.kinds.clear();
+        for &bits in &self.traits {
+            match self.kinds.iter_mut().find(|k| k.0 == bits) {
                 Some(k) => k.1 += 1,
-                None => view.kinds.push((bits, 1)),
+                None => self.kinds.push((bits, 1)),
             }
         }
-        view
     }
 
     fn ring_sizes(&self, t: usize) -> &[u8] {
@@ -1303,7 +1375,7 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::RingCount(n) => view.ring_count[t] == *n,
         AtomExpr::Hybridization(n) => view.hyb[t] == *n,
         AtomExpr::Charge(c) => view.charge[t] == *c,
-        AtomExpr::Degree(n) => view.degree[t] - view.plain_h[t] == *n,
+        AtomExpr::Degree(n) => view.degree[t].saturating_sub(view.plain_h[t]) == *n,
         AtomExpr::Valence(n) => view.valence[t] == *n,
         AtomExpr::HeteroNeighbors(n) => view.hetero_neighbors(t, false) == *n as usize,
         AtomExpr::AliphaticHeteroNeighbors(n) => view.hetero_neighbors(t, true) == *n as usize,
@@ -1647,6 +1719,51 @@ pub fn smarts_has_match(view: &MolView, pat: &SmartsPattern) -> bool {
     hit
 }
 
+/// [`smarts_has_match`] の別名 (フィンガープリント用)。
+pub fn has_match(view: &MolView, pat: &SmartsPattern) -> bool {
+    smarts_has_match(view, pat)
+}
+
+/// マッチごとに `visit` を呼ぶ (件数上限なし、順序は不定)。`visit` が true を返せば打ち切る。
+pub fn for_each_match(
+    view: &MolView,
+    pat: &SmartsPattern,
+    mut visit: impl FnMut(&[usize]) -> bool,
+) {
+    let env = Env {
+        view,
+        recursives: &pat.recursives,
+        stereo: None,
+        allowed: None,
+        known: &RefCell::default(),
+    };
+    let plan = pat.plan.get_or_init(|| Plan::new(pat, env.recursives));
+    let Some(start) = best_start(view, plan, plan.steps[0].atom) else {
+        return;
+    };
+    let steps = if pat.aliases.is_empty() {
+        plan.from(pat, start)
+    } else {
+        &plan.steps
+    };
+    search(&env, pat, plan, steps, None, &mut visit);
+}
+
+/// 原子集合の異なるマッチの数 (RDKit `uniquify=True`)。`limit` に達したら打ち切る。
+pub fn count_unique_matches(view: &MolView, pat: &SmartsPattern, limit: usize) -> usize {
+    if limit == 0 {
+        return 0;
+    }
+    let mut seen = std::collections::HashSet::new();
+    for_each_match(view, pat, |m| {
+        let mut key = m.to_vec();
+        key.sort_unstable();
+        seen.insert(key);
+        seen.len() >= limit
+    });
+    seen.len()
+}
+
 /// 3 配位の中心の孤立電子対を、SMILES の並びの何番目に数えるか。
 ///
 /// H と違い、中心が先頭に書かれていても 1 つ目の隣の次に数える。環閉じが 1 つで
@@ -1745,6 +1862,52 @@ mod tests {
         let view = MolView::build(&g);
         let pat = parse_smarts(smarts).expect("smarts");
         smarts_matches(&view, &pat)
+    }
+
+    #[test]
+    fn heavy_view_degree_and_valence() {
+        // H 抑制ビューでは重原子だけを数える
+        let g = build_molecule_graph("CC(C)C").expect("target");
+        let heavy = MolView::build_heavy(&g);
+        let count = |s| smarts_matches(&heavy, &parse_smarts(s).expect("smarts")).len();
+        assert_eq!(count("[CD3]"), 1);
+        assert_eq!(count("[CD1H3X4]"), 3);
+        assert_eq!(count("*"), 4);
+        // 芳香族は RDKit と同じくケクレ形の原子価になる
+        assert_eq!(matches("c1ccoc1", "[ov2]").len(), 1);
+        assert_eq!(matches("CS(=O)(=O)C", "[Sv6]").len(), 1);
+        assert_eq!(matches("C[N+](C)(C)C", "[Nv4+]").len(), 1);
+    }
+
+    #[test]
+    fn unique_match_counting() {
+        let g = build_molecule_graph("c1ccccc1C").expect("target");
+        let heavy = MolView::build_heavy(&g);
+        let ring = parse_smarts("*1~*~*~*~*~*~1").expect("smarts");
+        assert_eq!(smarts_matches(&heavy, &ring).len(), 12);
+        assert_eq!(count_unique_matches(&heavy, &ring, usize::MAX), 1);
+        let mut seen = 0;
+        for_each_match(&heavy, &ring, |_| {
+            seen += 1;
+            false
+        });
+        assert_eq!(seen, 12);
+        assert!(has_match(&heavy, &ring));
+        assert!(!has_match(&heavy, &parse_smarts("[#7]").expect("smarts")));
+    }
+
+    #[test]
+    fn two_letter_elements_with_primitive_letters() {
+        for (smiles, smarts) in [
+            ("[Hf]", "[Hf]"),
+            ("[Xe]", "[Xe]"),
+            ("[Dy]", "[Dy]"),
+            ("[Rb+]", "[Rb+]"),
+            ("[Ag]", "[Ag]"),
+            ("[Al]", "[Al]"),
+        ] {
+            assert_eq!(matches(smiles, smarts).len(), 1, "{smarts}");
+        }
     }
 
     #[test]

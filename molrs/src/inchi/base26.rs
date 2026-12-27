@@ -1,3 +1,7 @@
+// Portions ported from IUPAC-InChI v1.07 (ikey_base26.c).
+// Copyright (c) 2024 InChI Project.
+// Licensed under the MIT License; see THIRD_PARTY_LICENSES.md.
+
 //! InChIKey の base-26 符号化とキー組み立て (I5)。
 //!
 //! IUPAC 公式 InChI の `ikey_base26.c` を移植。標準 InChI 文字列を
@@ -130,11 +134,9 @@ fn proton_to_char(p: i32) -> char {
     if p == 0 {
         return 'N';
     }
-    let c = 'N' as i32 + p;
-    if ('A' as i32..='Z' as i32).contains(&c) {
-        (c as u8) as char
-    } else {
-        '*'
+    match ('N' as i32).checked_add(p) {
+        Some(c) if ('A' as i32..='Z' as i32).contains(&c) => (c as u8) as char,
+        _ => '*',
     }
 }
 

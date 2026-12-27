@@ -1,3 +1,7 @@
+// Portions ported from IUPAC-InChI v1.07 (ichi_bns.c).
+// Copyright (c) 2024 InChI Project.
+// Licensed under the MIT License; see THIRD_PARTY_LICENSES.md.
+
 //! 釣り合いネットワーク探索 (BNS) — 公式 InChI `ichi_bns.c` の移植 (I136)。
 //!
 //! 結合次数・可動 H・可動電荷を 1 つの流れネットワークとして扱い、

@@ -305,6 +305,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),
         ("bis(thioamide)", "dithioamide", false, false, ""),
+        ("bis(thiohydrazide)", "dithiohydrazide", false, false, ""),
         // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
         // 使えるようにアミンを母体にする
         ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),
@@ -417,6 +418,17 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
+        ("methanediylidenedinitrilo", "methanediylidenebis(azanylylidene)", false, false, ""),
+        ("anedioyldinitrilo", "anedioylbis(azanetriyl)", false, false, ""),
+        ("anedioyl]dinitrilo}", "anedioyl]bis(azanetriyl)}", false, false, ""),
+        ("anedioyl)dinitrilo", "anedioyl)bis(azanetriyl)", false, false, ""),
+        ("diyl)dinitrilo", "diyl)bis(azanetriyl)", false, false, ""),
+        ("diyl]dinitrilo}", "diyl]bis(azanetriyl)}", false, false, ""),
+        ("ylene)dinitrilo", "ylene)bis(azanetriyl)", false, false, ""),
+        ("(carbonylnitrilo)", "(carbonylazanetriyl)", false, false, ""),
+        ("(sulfonylnitrilo)", "(sulfonylazanetriyl)", false, false, ""),
+        ("phenylenesulfonylnitrilo)", "phenylenesulfonylazanetriyl)", false, false, ""),
+        ("phenylene]nitrilo}", "phenylene]azanetriyl}", false, false, ""),
         // ペルオキシ二硫酸など (P-67.2.1 は `2-peroxydisulfuric acid`)
         ("2-peroxydisulf", "peroxydisulf", false, false, ""),
         ("2-peroxydicarbon", "peroxydicarbon", false, false, ""),
@@ -495,8 +507,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphonic dichloride", "phosphoryl dichloride", false, false, ""),
         ("phosphonic difluoride", "phosphoryl difluoride", false, false, ""),
         ("phosphonic dibromide", "phosphoryl dibromide", false, false, ""),
+        ("phosphonic diiodide", "phosphoryl diiodide", false, false, ""),
         ("phosphinic fluoride", "phosphinoyl fluoride", false, false, ""),
         ("phosphinic bromide", "phosphinoyl bromide", false, false, ""),
+        ("phosphinic iodide", "phosphinoyl iodide", false, false, ""),
         ("phosphonothioic difluoride", "phosphorothioyl difluoride", false, false, ""),
         ("benzenecarbonothioyl", "benzenecarbothioyl", false, false, ""),
         ("phosphonothioic dichloride", "phosphorothioyl dichloride", false, false, ""),
@@ -526,6 +540,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("naphthoyl", "naphthalenecarbonyl", false, false, ""),
         ("naphthamido", "naphthalenecarbonylamino", false, false, ""),
         ("naphthamide", "naphthalenecarboxamide", false, false, ""),
+        ("naphthamidine", "naphthalenecarboximidamide", false, false, ""),
         ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
         ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
         // 保持名 (置換接頭語が付くもの)
@@ -718,7 +733,13 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzo[3,4-d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
+        // `1,3-dioxobenzo[c]azolin-2-yl` (phthalimido), `benzo[c]azolidine-1,3-dione`, `2-oxobenzo[d]azolidin-3-ylidene`
+        ("1H-benzo[d]azolidin", "indolin", false, false, ""),
+        ("1H-benzo[d]azolin", "indolin", false, false, ""),
+        ("benzo[d]azolidin", "indolin", false, false, ""),
         ("benzo[d]azolin", "indolin", false, false, ""),
+        ("benzo[c]azolidin", "isoindolin", false, false, ""),
+        ("benzo[c]azolin", "isoindolin", false, false, ""),
         // CAS/慣用のピリリウム陽イオン: `1-Benzopyrylium, 2-phenyl-` (= chromenylium, O+ が 1 位)
         // (`flavylium` は B 環の 1'-6' を持つ lexicon の母体),
         // `xanthylium` (9 位の炭素陽イオン = 10 位の oxonium の共鳴形)
@@ -1272,6 +1293,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("norbornane", "bicyclo[2.2.1]heptane", false, false, ""),
         ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
         // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
+        // `O-octyl hydrogen dithiocarbonate`, `O-ethyl S-methyl dithiocarbonate` (キサントゲン酸エステル)
+        ("dithiocarbonate", "carbonodithioate", false, true, ""),
+        ("thiocarbonate", "carbonothioate", false, true, ""),
         ("carboxylic acid azide", "carbonyl azide", false, false, ""),
         ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
         ("carboxylic acid bromide", "carbonyl bromide", false, false, ""),
@@ -1281,6 +1305,34 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("oic acid chloride", "oyl chloride", false, false, ""),
         ("nicotinic acid chloride", "nicotinoyl chloride", false, false, ""),
         ("picolinic acid chloride", "picolinoyl chloride", false, false, ""),
+        // 慣用の酸の `propionic acid chloride` = propionyl chloride (塩基性の N があれば `amine_acid_chloride_salt` が先に塩にする)
+        ("acetic acid chloride", "acetyl chloride", false, false, ""),
+        ("acetic acid bromide", "acetyl bromide", false, false, ""),
+        ("acetic acid fluoride", "acetyl fluoride", false, false, ""),
+        ("propionic acid chloride", "propionyl chloride", false, false, ""),
+        ("propionic acid bromide", "propionyl bromide", false, false, ""),
+        ("propionic acid fluoride", "propionyl fluoride", false, false, ""),
+        ("butyric acid chloride", "butyryl chloride", false, false, ""),
+        ("butyric acid bromide", "butyryl bromide", false, false, ""),
+        ("butyric acid fluoride", "butyryl fluoride", false, false, ""),
+        ("valeric acid chloride", "valeryl chloride", false, false, ""),
+        ("valeric acid bromide", "valeryl bromide", false, false, ""),
+        ("valeric acid fluoride", "valeryl fluoride", false, false, ""),
+        ("benzoic acid chloride", "benzoyl chloride", false, false, ""),
+        ("benzoic acid bromide", "benzoyl bromide", false, false, ""),
+        ("benzoic acid fluoride", "benzoyl fluoride", false, false, ""),
+        ("carbamic acid chloride", "carbamoyl chloride", false, false, ""),
+        ("carbamic acid bromide", "carbamoyl bromide", false, false, ""),
+        ("carbamic acid fluoride", "carbamoyl fluoride", false, false, ""),
+        ("acrylic acid chloride", "acryloyl chloride", false, false, ""),
+        ("acrylic acid bromide", "acryloyl bromide", false, false, ""),
+        ("acrylic acid fluoride", "acryloyl fluoride", false, false, ""),
+        ("cinnamic acid chloride", "cinnamoyl chloride", false, false, ""),
+        ("cinnamic acid bromide", "cinnamoyl bromide", false, false, ""),
+        ("cinnamic acid fluoride", "cinnamoyl fluoride", false, false, ""),
+        ("crotonic acid chloride", "crotonoyl chloride", false, false, ""),
+        ("crotonic acid bromide", "crotonoyl bromide", false, false, ""),
+        ("crotonic acid fluoride", "crotonoyl fluoride", false, false, ""),
         // `hexaphenylbenzene` は hexaphene-yl ではなく 6 個の phenyl
         ("pentaphenyl", "pentakis(phenyl)", false, false, "ene"),
         ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
@@ -1297,6 +1349,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("isovaleramido", "(3-methylbutanoyl)amino", false, false, ""),
         ("propionamido", "propanoylamino", false, false, ""),
         ("butyramido", "butanoylamino", false, false, ""),
+        // `2-(3-phenylacrylamido)benzoate`, `methacrylamido`, `cinnamamido`, `crotonamido`
+        ("methacrylamido", "(2-methylprop-2-enoyl)amino", false, false, "x"),
+        ("acrylamido", "prop-2-enoylamino", false, false, "x"),
+        ("cinnamamido", "cinnamoylamino", false, false, "x"),
+        ("crotonamido", "but-2-enoylamino", false, false, "x"),
         ("valeramido", "pentanoylamino", false, false, ""),
         ("methylnitrosamino", "[methyl(nitroso)amino]", false, false, ""),
         ("cyanimino", "cyanoimino", false, false, ""),
@@ -2145,5 +2202,255 @@ pub(super) fn bare_phenanthridinone(n: Normalized) -> Normalized {
         }
         hits.push((k, end, "phenanthridin-6(5H)-one".to_string()));
     }
+    replace_hits(n, &t, hits)
+}
+
+/// `2-Amino-3-hydroxypropanoic acid chloride`, `2-Hydroxy-3-pyridin-2-ylpropanoic acid chloride` (PubChem):
+/// 塩基性の窒素 (amino, azonia, imidazol, pyridin-) のある酸の `acid chloride` は酸ハロゲン化物ではなく塩
+/// (酸 + 塩化物イオン)。`acid;chloride` にして `oic acid chloride` = `oyl chloride` の書き換えを避ける
+pub(super) fn amine_acid_chloride_salt(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = [" acid chloride", " acid bromide", " acid iodide"].iter().find_map(|w| lo.strip_suffix(w).map(|x| x.len())) else { return n };
+    let head = &lo[..k];
+    let b = head.as_bytes();
+    // 遊離の amino (`2-amino`, `(2-aminophenyl)`, `methylamino)`)。`acetylamino`, `benzoylamino` などアシルの N は除く
+    let free_amino = head.match_indices("amino").any(|(i, _)| {
+        let pre = &head[..i];
+        !(pre.ends_with("yl") && (pre.ends_with("carbonyl") || pre.ends_with("oyl") || pre.ends_with("acetyl") || pre.ends_with("sulfonyl") || pre.ends_with("sulphonyl") || pre.ends_with("formyl")))
+            && !head[i + 5..].starts_with("carbonyl")
+            && !head[i + 5..].starts_with("sulfonyl")
+            && (i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b')' | b']' | b'l' | b'o' | b'y' | b'i'))
+    });
+    let basic = free_amino
+        || ["azonia", "imidazol", "pyridin-", "guanidin", "amidin", "piperazin", "piperidin", "morpholin", "pyrrolidin", "azepan"].iter().any(|w| head.contains(w));
+    if !basic || !(head.ends_with("ic") || head.ends_with("ic acid")) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 5, k + 6, ";".to_string())])
+}
+
+/// `S-Ethyl o-methyl thiocarbonate`, `o-(p-Chlorophenyl) S-(...) thiocarbonate`: S- のエステルの語と並ぶ語頭の `o-` は
+/// オルトではなく O のロカント
+pub(super) fn lowercase_o_ester_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let words: Vec<(usize, &str)> = t.split(' ').scan(0usize, |p, w| {
+        let s = *p;
+        *p += w.len() + 1;
+        Some((s, w))
+    }).collect();
+    if words.len() < 3 || !words.iter().any(|(_, w)| w.starts_with("S-") || w.starts_with("S'-") || w.starts_with("S,S-")) {
+        return n;
+    }
+    let last = words.last().unwrap().1.to_ascii_lowercase();
+    if !last.ends_with("ate") {
+        return n;
+    }
+    let hits: Vec<(usize, usize, String)> = words[..words.len() - 1].iter().filter(|(_, w)| w.starts_with("o-") || w.starts_with("o,")).map(|&(p, _)| (p, p + 1, "O".to_string())).collect();
+    replace_hits(n, &t, hits)
+}
+
+/// `2-furfurylamine`, `(2-furfurylamino)`: 語の頭の `2-furfuryl` の 2 は furfuryl (= furan-2-ylmethyl) の重複。
+/// `3-furfuryl-2-methyl-` (3 位の furfuryl) のような接頭語の並びの途中は除く
+pub(super) fn redundant_furfuryl_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("2-furfuryl")
+        .filter(|(k, _)| *k == 0 || matches!(b[k - 1], b'(' | b'[' | b' '))
+        // 後ろが基の並び (`2-furfuryl-2-naphthyl...`) なら位置番号
+        .filter(|(k, _)| {
+            let r = &lo[k + 10..];
+            r.is_empty() || r.starts_with([' ', ')', ']', ',']) || ["amin", "oxy", "thio", "idene", "sulf", "mercapto", " alcohol"].iter().any(|w| r.starts_with(w))
+        })
+        .map(|(k, _)| (k, k + 10, "furan-2-ylmethyl".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の古い丸括弧の縮合の接頭語のロカント `(1)Benzothieno(2,3-d)pyrimidine`, `2-methyl-(1)benzopyrano[...]`
+/// → `[1]benzothieno...` (語の頭か `-` の後。後ろは英字の接頭語 `...o` と縮合の記述子の括弧)
+pub(super) fn paren_fusion_prefix_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 0..b.len().saturating_sub(4) {
+        if b[i] != b'(' || !b[i + 1].is_ascii_digit() || b[i + 2] != b')' || !(i == 0 || matches!(b[i - 1], b'-' | b' ' | b'[' | b'(')) {
+            continue;
+        }
+        let mut j = i + 3;
+        while j < b.len() && b[j].is_ascii_alphabetic() {
+            j += 1;
+        }
+        if j < i + 7 || !b[j - 1].eq_ignore_ascii_case(&b'o') || !matches!(b.get(j), Some(b'(' | b'[')) {
+            continue;
+        }
+        hits.push((i, i + 1, "[".to_string()));
+        hits.push((i + 2, i + 3, "]".to_string()));
+    }
+    // `2H-(1,5)-Benzodiazepin-2-one`: 指示水素の後の複素原子のロカントの丸括弧 → `2H-1,5-benzodiazepin`
+    for i in 2..b.len().saturating_sub(5) {
+        if b[i] != b'(' || b[i - 1] != b'-' || b[i - 2] != b'H' || !b.get(i.wrapping_sub(3)).is_some_and(u8::is_ascii_digit) {
+            continue;
+        }
+        let Some(off) = t[i..].find(')') else { continue };
+        let c = i + off;
+        let inner = &t[i + 1..c];
+        if !inner.contains(',') || !inner.bytes().all(|x| x.is_ascii_digit() || x == b',') || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(u8::is_ascii_alphabetic) {
+            continue;
+        }
+        hits.push((i, i + 1, String::new()));
+        hits.push((c, c + 1, String::new()));
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `2,2'-Dipyridyl`, `4,4'-dipyridyl N,N'-dioxide`: プライム付きのロカントの dipyridyl だけの化合物名は bipyridine
+/// (`2,2'-dipyridyl ketone` は di(pyridin-2-yl) の ketone なので後ろに語が続けば扱わない)
+pub(super) fn primed_dipyridyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("'-dipyridyl") else { return n };
+    let s = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |p| p + 1);
+    if s != 0 && !matches!(lo.as_bytes()[s - 1], b' ' | b'(' | b'[') {
+        return n;
+    }
+    let e = k + 11;
+    let rest = lo[e..].trim_start_matches(' ');
+    let ok = rest.is_empty() || ["n,n'-dioxide", "1,1'-dioxide", "dihydrochloride", "hydrochloride", "hydrate", "dihydrate"].iter().any(|w| rest.starts_with(w));
+    if !ok || e < lo.len() && !lo[e..].starts_with(' ') {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 2, e, "bipyridine".to_string())])
+}
+
+/// CAS の乗法名 `2,2'-[sulfonylbis(4,1-phenyleneoxy)]bisethanol`, `4,4'-(propane-2,2-diyl)bisphenol`: 括弧の後の
+/// 母体の前の bis → di (`oxybisethanol` のような括弧なしの形は parser が読む。`bismuth` は元素)
+pub(super) fn bracket_bis_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices(")bis")
+        .chain(lo.match_indices("]bis"))
+        .map(|(k, _)| k + 1)
+        .filter(|&k| b.get(k + 3).is_some_and(u8::is_ascii_lowercase) && !lo[k..].starts_with("bismuth"))
+        .map(|k| (k, k + 3, "di".to_string()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// `4,4'-methylenedi-o-cresol`, `4,4'-butylidenedi-m-cresol`, `4,4'-methylenedi-2,6-xylenol`: 連結基の後の
+/// `di-` + ロカント付きの母体 → `bis(...)` (`4,4'-isopropylidenediphenol` のようなロカントなしは parser が読む)
+pub(super) fn linker_di_locant_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices("di-") {
+        if !["ylidene", "ylene", "oxy", "thio", "sulfonyl", "carbonyl", "imino"].iter().any(|w| lo[..k].ends_with(w)) {
+            continue;
+        }
+        let s = k + 3;
+        if !(b.get(s).is_some_and(u8::is_ascii_digit) || b.get(s + 1) == Some(&b'-') && matches!(b[s], b'o' | b'm' | b'p')) {
+            continue;
+        }
+        let e = lo[s..].find(' ').map_or(lo.len(), |p| s + p);
+        let inner = &lo[s..e];
+        let depth = inner.bytes().fold(0i32, |d, c| d + matches!(c, b'(' | b'[').then_some(1).unwrap_or(0) - matches!(c, b')' | b']').then_some(1).unwrap_or(0));
+        if depth != 0 || !inner.bytes().any(|c| c.is_ascii_lowercase() && c != b'o' && c != b'm' && c != b'p') {
+            continue;
+        }
+        return assemble(&n, &[Piece::Src(0..k), Piece::Lit("bis(", k), Piece::Src(s..e), Piece::Lit(")", e), Piece::Src(e..t.len())]);
+    }
+    n
+}
+
+/// `2,6-xylenol`, `3,5-xylenol`: ロカントはメチル基の位置 (OH は 1 位) → `2,6-dimethylphenol`
+pub(super) fn locant_xylenol(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("-xylenol")
+        .filter(|(k, _)| *k >= 3 && b[k - 1].is_ascii_digit() && b[k - 2] == b',' && b[k - 3].is_ascii_digit())
+        .map(|(k, _)| (k + 1, k + 8, "dimethylphenol".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の `m-Cresol, 4-chloro-, acetate`, `3,5-Xylenol, 4-chloro-, acetate` から作った `4-chloro-3-methylphenol acetate`:
+/// フェノールのエステル → `4-chloro-3-methylphenyl acetate`
+pub(super) fn phenol_then_ester_word(n: Normalized) -> Normalized {
+    const ESTERS: &[&str] = &["acetate", "propionate", "propanoate", "butyrate", "butanoate", "benzoate", "formate", "carbamate", "methylcarbamate", "dimethylcarbamate", "isobutyrate", "pivalate"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((head, last)) = lo.rsplit_once(' ') else { return n };
+    if head.contains(' ') || !head.ends_with("methylphenol") || !ESTERS.contains(&last) {
+        return n;
+    }
+    let k = head.len() - 2;
+    replace_hits(n, &t, vec![(k, k + 2, "yl".to_string())])
+}
+
+/// `N-oxalylglycine`, `N-Oxalylcysteine` (PubChem): 1 つの N に付く oxalyl は 1 価の oxalo (HOOC-CO-)
+pub(super) fn n_oxalyl_monovalent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("n-oxalyl")
+        .map(|(k, _)| k)
+        .filter(|&k| (k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ')) && !lo[k + 8..].starts_with("bis") && !lo[k + 8..].starts_with("di") && !lo[k + 8..].starts_with(' '))
+        .map(|k| (k + 2, k + 8, "oxalo".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// ChemBridge の括弧に入れた環の ylidene `2-oxo(1H-benzo[d]azolin-3-ylidene)`, `5-methyl(1,3,4-oxadiazol-2-ylidene)`:
+/// 接頭語の後の括弧を外す → `2-oxo-1H-indolin-3-ylidene` (yl の形は parser が読む)
+pub(super) fn prefixed_paren_ylidene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 1..b.len() {
+        if b[i] != b'(' || !b[i - 1].is_ascii_lowercase() {
+            continue;
+        }
+        // 前は接頭語 (`oxo`, `methyl`) の語尾: 括弧の前の語にロカントがある
+        let ws = t[..i].rfind(['(', '[', ' ', '{']).map_or(0, |p| p + 1);
+        if !t[ws..i].bytes().any(|c| c.is_ascii_digit()) || !["oxo", "thioxo", "imino", "yl", "ylidene", "methyl", "chloro", "bromo", "fluoro", "nitro", "amino"].iter().any(|w| t[..i].ends_with(w)) {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut close = None;
+        for (k, &c) in b.iter().enumerate().skip(i) {
+            match c {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(k);
+                        break;
+                    }
+                }
+                b' ' => break,
+                _ => {}
+            }
+        }
+        let Some(c) = close else { continue };
+        let inner = &t[i + 1..c];
+        if b[c] != b')' || !inner.ends_with("ylidene") || !inner[..inner.len() - 7].ends_with('-') || inner.contains('(') {
+            continue;
+        }
+        let lead = if inner.as_bytes()[0].is_ascii_digit() { "-" } else { "" };
+        hits.push((i, i + 1, lead.to_string()));
+        hits.push((c, c + 1, String::new()));
+    }
+    hits.sort();
+    hits.dedup_by(|a, b| a.0 < b.1);
     replace_hits(n, &t, hits)
 }

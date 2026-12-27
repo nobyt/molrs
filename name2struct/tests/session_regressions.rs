@@ -2776,3 +2776,164 @@ fn delta4_thiazoline_thiones_and_racemic_tags() {
     same("L-Phenylglycine", "C1=CC=C(C=C1)[C@@H](C(=O)O)N");
     same("D-4-Chlorophenylglycine", "C1=CC(=CC=C1[C@H](C(=O)O)N)Cl");
 }
+
+#[test]
+fn cas_heading_comma_without_space() {
+    same("Benzene,1-ethyl-4-isocyano-", "CCc1ccc(cc1)[N+]#[C-]");
+    same("Glycine,N-[[5-(hydroxymethyl)-2-furanyl]carbonyl]-,methyl ester", "COC(=O)CNC(=O)c1ccc(CO)o1");
+    same("Benzamide,N,N-bis(1-methylethyl)-4-nitro-", "CC(C)N(C(C)C)C(=O)c1ccc(cc1)[N+](=O)[O-]");
+    same("Bicyclo[9.3.1]pentadeca-1(15),11,13-triene", "C1CCCCC2=CC=CC(=C2)CCCC1");
+}
+
+#[test]
+fn greek_locants_on_trivial_acids_and_acid_chlorides() {
+    same("gamma-aminobutyric acid", "NCCCC(=O)O");
+    same("alpha-Phenyl-gamma-aminobutyric acid", "NCCC(C(=O)O)c1ccccc1");
+    same("beta-chloropropionitrile", "ClCCC#N");
+    same("Ethyl-alpha-(4-hydroxy-3-methoxy-phenyl)-propionate", "CCOC(=O)C(C)C1=CC(=C(C=C1)O)OC");
+    same("3-(9-Anthryl)-propionic acid chloride", "ClC(=O)CCc1c2ccccc2cc2ccccc12");
+    same("2,6-Diaminohexanoic acid chloride", "NCCCCC(N)C(=O)O.[Cl-]");
+    same("4-Chloroacetylaminobenzoic acid chloride", "ClCC(=O)Nc1ccc(cc1)C(Cl)=O");
+}
+
+#[test]
+fn beta_alanine_as_peptide_c_terminus() {
+    same("glycyl-beta-alanine", "NCC(=O)NCCC(=O)O");
+    same("L-leucyl-beta-alanine", "CC(C)C[C@H](N)C(=O)NCCC(=O)O");
+    same("glycyl-beta-alaninamide", "NCC(=O)NCCC(N)=O");
+}
+
+#[test]
+fn acetoacetates_and_p_locant_on_phosphonic_acid() {
+    same("Ethyl 2,2-dichloroacetoacetate", "CCOC(=O)C(Cl)(Cl)C(C)=O");
+    same("ethyl acetoacetate", "CCOC(=O)CC(C)=O");
+    same("P-(3-Methyl-2-oxiranyl)phosphonic acid", "CC1OC1P(=O)(O)O");
+}
+
+#[test]
+fn conjunctive_names_on_unsaturated_rings() {
+    same("3-cyclohexene-1-methanol", "OCC1CCC=CC1");
+    same("2-cyclohexene-1-acetic acid", "OC(=O)CC1CCCC=C1");
+    same("3-Cyclohexene-1-methanol, alpha,4,6,6-tetramethyl-, 1-acetate", "CC(=O)OC(C)C1CC=C(C)CC1(C)C");
+    same("cyclohexanemethanol", "OCC1CCCCC1");
+}
+
+#[test]
+fn dithiocarbonates_and_lowercase_o_locants() {
+    same("O-octyl hydrogen dithiocarbonate", "CCCCCCCCOC(=S)S");
+    same("O-ethyl S-methyl dithiocarbonate", "CCOC(=S)SC");
+    same("S-Ethyl o-methyl thiocarbonate", "CCSC(=O)OC");
+}
+
+#[test]
+fn primed_n_ring_yl_and_furfuryl_locant() {
+    same("N-phenyl-N'-3-pyridinylurea", "O=C(Nc1ccccc1)Nc1cccnc1");
+    same("2-furfurylamine", "NCc1ccco1");
+    same("4(3H)-Quinazolinone, 3-furfuryl-2-methyl-", "CC1=NC2=CC=CC=C2C(=O)N1CC3=CC=CO3");
+}
+
+#[test]
+fn locant_esters_of_trivial_diacids() {
+    same("1-Ethyl 3-methyl malonate", "CCOC(=O)CC(=O)OC");
+    same("1-[2-(4-Bromophenyl)-2-oxoethyl] 4-methyl terephthalate", "COC(=O)C1=CC=C(C=C1)C(=O)OCC(=O)C2=CC=C(C=C2)Br");
+    // 置換基のロカントは別
+    same("2-Hydroxyethyl 4-hydroxybutyl phthalate", "C1=CC=C(C(=C1)C(=O)OCCCCO)C(=O)OCCO");
+}
+
+#[test]
+fn delta2_pyrroline_double_bond_at_c2() {
+    same("Methyl 1-(3,5-dichlorophenyl)-2-methyl-5-oxo-2-pyrroline-3-carboxylate", "CC1=C(CC(=O)N1C2=CC(=CC(=C2)Cl)Cl)C(=O)OC");
+    same("methyl 2-pyrroline-3-carboxylate", "COC(=O)C1=CNCC1");
+}
+
+#[test]
+fn all_caps_names() {
+    same("ETHANE", "CC");
+    same("BENZENE", "c1ccccc1");
+    same("CYCLOHEXENE", "C1=CCCCC1");
+    same("ETHANE, 1,2-DICHLORO-", "ClCCCl");
+    same("NAPHTHO(2,1-b)FURAN, 1-BUTYL-2-NITRO-", "CCCCc1c([N+](=O)[O-])oc2ccc3ccccc3c12");
+    same("INDOLE, 3-METHYL-2-(p-(2-(1-PYRROLIDINYL)ETHOXY)PHENYL)-", "Cc1c(-c2ccc(OCCN3CCCC3)cc2)[nH]c2ccccc12");
+}
+
+#[test]
+fn cas_paren_fusion_prefix_and_hetero_locants() {
+    same("(1)Benzothieno(2,3-d)pyrimidine", "c1ncc2c(n1)sc1ccccc12");
+    same("(1)Benzothiopyrano(3,4-d)imidazol-4(1H)-one, 1-butyl-", "CCCCn1cnc2c1-c1ccccc1SC2=O");
+    same("1H-(1,2,4)-Triazole, 1-methyl-", "Cn1cncn1");
+}
+
+#[test]
+fn naphthamidines_and_primed_dipyridyl() {
+    same("1-Naphthamidine, N-p-tolyl-", "Cc1ccc(NC(=N)c2cccc3ccccc23)cc1");
+    same("4,4'-dipyridyl", "c1cc(-c2ccncc2)ccn1");
+    same("2,2'-Dipyridyl N,N'-dioxide", "[O-][n+]1ccccc1-c1cccc[n+]1[O-]");
+}
+
+#[test]
+fn cas_bis_before_parent_after_bracket() {
+    same("2,2'-(Sulphonylbis(4,1-phenyleneoxy))bisethanol", "OCCOc1ccc(S(=O)(=O)c2ccc(OCCO)cc2)cc1");
+    same("4,4'-(propane-2,2-diyl)bisphenol", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1");
+}
+
+#[test]
+fn linker_di_locant_parents_and_xylenols() {
+    same("4,4'-Methylenedi-o-cresol", "Cc1cc(Cc2ccc(O)c(C)c2)ccc1O");
+    same("2,6-xylenol", "Cc1cccc(C)c1O");
+    same("3,5-Xylenol, 4-chloro-, acetate", "CC1=CC(=CC(=C1Cl)C)OC(=O)C");
+}
+
+#[test]
+fn leftover_racemic_dl_tags() {
+    same("Butyric acid, 2-hydrazino-3-methyl-, DL-", "CC(C)C(NN)C(=O)O");
+    same("2-Piperidinecarboxylic acid, 1-nitro-, DL-", "O=C(O)C1CCCCN1[N+](=O)[O-]");
+}
+
+#[test]
+fn greek_locants_on_amino_acids_and_n_oxalyl() {
+    same("beta-(3-Pyridyl)alanine", "NC(Cc1cccnc1)C(=O)O");
+    same("alpha-methylphenylalanine", "CC(N)(Cc1ccccc1)C(=O)O");
+    same("Fmoc-alpha-methyl-D-phenylalanine", "C[C@@](CC1=CC=CC=C1)(C(=O)O)NC(=O)OCC2C3=CC=CC=C3C4=CC=CC=C24");
+    same("acetylphenylalanine", "CC(=O)NC(Cc1ccccc1)C(=O)O");
+    same("L-ethionine", "CCSCC[C@H](N)C(=O)O");
+    same("N-Oxalylglycine", "OC(=O)CNC(=O)C(=O)O");
+}
+
+#[test]
+fn acrylamido_and_cinnamamido_prefixes() {
+    same("2-acrylamidobenzoic acid", "C=CC(=O)Nc1ccccc1C(=O)O");
+    same("(E)-methyl 2-(3-phenylacrylamido)benzoate", "COC(=O)c1ccccc1NC(=O)/C=C/c1ccccc1");
+    same("2-methacrylamidobenzoic acid", "C=C(C)C(=O)Nc1ccccc1C(=O)O");
+    same("4-(p-Methoxycinnamamido)benzoic acid", "COc1ccc(C=CC(=O)Nc2ccc(C(=O)O)cc2)cc1");
+}
+
+#[test]
+fn trailing_salt_note() {
+    same("2-aminoethanol ethanedioate (salt)", "NCCO.O=C(O)C(=O)O");
+}
+
+#[test]
+fn n_alpha_locants() {
+    same("Nalpha-acetyl-N-[(4-tert-butylphenyl)methyl]tryptophanamide", "CC(=O)NC(Cc1c[nH]c2ccccc12)C(=O)NCc1ccc(C(C)(C)C)cc1");
+    same("Nalpha-benzoyltyrosine", "O=C(NC(Cc1ccc(O)cc1)C(=O)O)c1ccccc1");
+}
+
+#[test]
+fn n_epsilon_and_hyphenated_n_alpha() {
+    same("N-epsilon-acetyl-L-lysine", "CC(=O)NCCCC[C@H](N)C(=O)O");
+    same("N(alpha)-acetyl-L-lysine", "CC(=O)N[C@@H](CCCCN)C(=O)O");
+    same("Ndelta-acetylornithine", "CC(=O)NCCCC(N)C(=O)O");
+}
+
+#[test]
+fn numbered_n_locant_ring_yl() {
+    same("N~2~-methyl-N~2~-4-piperidinylglycinamide", "CN(CC(N)=O)C1CCNCC1");
+    same("N2-1-naphthylglycinamide", "NC(=O)CNc1cccc2ccccc12");
+}
+
+#[test]
+fn chemdiv_benzo_azolines_and_paren_ylidene() {
+    same("2-(1,3-dioxobenzo[c]azolin-2-yl)acetic acid", "OC(=O)CN1C(=O)c2ccccc2C1=O");
+    same("2-(4-Chloro-3-nitrophenyl)benzo[c]azoline-1,3-dione", "O=C1c2ccccc2C(=O)N1c1ccc(Cl)c([N+](=O)[O-])c1");
+    same("5-(5-methyl-2-oxo(1H-benzo[d]azolin-3-ylidene))-3-benzyl-1,3-thiazolidine-2,4-dione", "Cc1ccc2c(c1)C(=C1SC(=O)N(Cc3ccccc3)C1=O)C(=O)N2");
+}

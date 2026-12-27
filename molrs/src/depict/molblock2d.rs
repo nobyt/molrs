@@ -94,7 +94,9 @@ pub fn to_mol_block_2d(g: &MoleculeGraph, c: &Coords2D, title: &str) -> String {
         .collect();
 
     let mut s = String::new();
-    s.push_str(title);
+    for ch in title.chars() {
+        s.push(if ch == '\r' || ch == '\n' { ' ' } else { ch });
+    }
     s.push('\n');
     s.push_str("  molrs 2D\n");
     s.push('\n');
