@@ -14,6 +14,7 @@ pub mod build;
 pub mod dehyphen;
 mod detect;
 mod fallback;
+mod lipid;
 use fallback::*;
 pub mod dialect;
 pub mod lexicon;
@@ -222,6 +223,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     if let Some(r) = parse_cyclic_peptide(name) {
+        return Ok(r);
+    }
+    if let Some(r) = lipid::parse_lipid(name) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
