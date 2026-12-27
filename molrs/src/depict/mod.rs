@@ -10,8 +10,10 @@
 //!
 //! スタイル ([`Style`]) は ChemDraw 語彙のパラメータ集合で、
 //! IUPAC 既定 / ACS 1996 / Nature / RSC / Wiley のプリセットを持つ。
+//! 芳香環を円で描くには [`Style::with_aromatic_circles`] を使う。
 
 pub(crate) mod alias;
+pub(crate) mod aromatic;
 pub(crate) mod cage;
 pub(crate) mod chain_layout;
 pub(crate) mod collide;

@@ -184,6 +184,13 @@ fn crowding(ops: &[Op], rects: &[Rect]) -> f64 {
                 .map(|k| hit(pts[k], pts[(k + 1) % pts.len()]))
                 .sum(),
             Op::Path { pts, .. } => pts.windows(2).map(|w| hit(w[0], w[1])).sum(),
+            Op::Circle { center, radius, .. } => {
+                let at = |k: u32| {
+                    let t = f64::from(k) * std::f64::consts::TAU / 24.0;
+                    *center + Point2::new(t.cos(), t.sin()) * *radius
+                };
+                (0..24).map(|k| hit(at(k), at(k + 1))).sum()
+            }
             Op::Text { anchor, label } => {
                 let boxes = label.rects.iter().map(|r| r.moved(*anchor));
                 boxes
