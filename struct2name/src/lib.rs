@@ -268,7 +268,13 @@ impl Reference {
         // 共有結合の Mg の InChI は、C-Mg を切ったイオンの InChI と電荷の層だけが違う
         let mg = self.smiles.contains("[Mg]");
         let layers = |i: &str| if mg { i.split('/').filter(|l| !l.starts_with(['q', 'p'])).collect::<Vec<_>>().join("/") } else { i.to_string() };
-        if no_stereo(&layers(&i)) != no_stereo(&layers(&self.inchi)) || !same() {
+        if no_stereo(&layers(&i)) != no_stereo(&layers(&self.inchi)) {
+            // `1,3,5,2lambda5-triazaphosphinine` の環では、InChI の動く水素の層が二重結合の置き方で変わる
+            let h = |i: &str| i.split('/').filter(|l| !l.starts_with('h')).collect::<Vec<_>>().join("/");
+            let shifted = !mg && h(&i) == h(&self.inchi) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false));
+            return if shifted { Ok(()) } else { Err(Mismatch::Constitution) };
+        }
+        if !same() {
             return Err(Mismatch::Constitution);
         }
         if layers(&i) != layers(&self.inchi) && self.bare.as_ref() != Some(&i) {
@@ -593,6 +599,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             // `tris(azane)`: `triazane` は N3H5、`disulfur dioxide` は S2O2
             k if *q == 0 && (n.contains(' ') || ["azane", "phosphane", "arsane", "stibane", "silane", "germane", "stannane", "borane", "sulfane", "selane", "tellane"].contains(&n.as_str())) => format!("{}({n})", text::bis(k)),
+            // `bis(diiodine)`, `bis(dinitrogen)`
+            k if *q == 0 && (n.starts_with("di") && *small || n == "deuterium") => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),

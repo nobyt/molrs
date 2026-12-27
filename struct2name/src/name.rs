@@ -835,7 +835,9 @@ impl<'a> Namer<'a> {
         // 環が鎖より上位 (主特性基の数が同じなら)
         // (`2-(pyridin-1-ium-1-yl)ethan-1-aminium`: 陽イオンの数が同じなら接尾語のあるほう)
         let tie = cat && cm > 0 && cm == ring_best && cands.iter().all(|c| c.rank.0 < cm || c.groups.is_empty());
-        if cands.is_empty() || cm > ring_best || tie {
+        // 環より主特性基の多い、骨格置換命名の鎖 (`3,6,9,12-tetraoxatetradecane-1,14-dioic acid`)
+        let many = suf.is_some() && !cands.is_empty() && cm <= ring_best && gs.len() > ring_best && !self.long_chains(gs, suf, ring_best + 1).is_empty();
+        if cands.is_empty() || cm > ring_best || tie || many {
             self.picked.set((std::cmp::Reverse(cm), 0, amine));
             let core: HashSet<usize> = gs.iter().flat_map(|g| g.core.iter().copied()).collect();
             chains.retain(|c| c.groups.len() == cm);
@@ -850,7 +852,7 @@ impl<'a> Namer<'a> {
             chains.retain(|c| Some(k(c)) == best);
             cands = chains;
             // 骨格置換命名は倍数命名より先 (P-51.1.4)
-            let long = self.long_chains(gs, suf, cm);
+            let long = self.long_chains(gs, suf, if many { ring_best + 1 } else { cm });
             if !long.is_empty() {
                 cands = long.into_iter().map(|(p, end, groups, anchors)| C { skel: Skel::Chain(p), end, rank: (groups.len(), 0), groups, anchors }).collect();
             } else if let Some(t) = suf.and_then(|_| self.multiplicative(&sets(&cands))) {
@@ -948,7 +950,8 @@ impl<'a> Namer<'a> {
         let v = self.a_chains(&all, &HashSet::new(), &also, &|p| {
             // 別の主特性基の炭素が途中にない
             let inner = p.len() > 2 && p[1..p.len() - 1].iter().any(|a| gs.iter().any(|g| g.c == Some(*a)));
-            !inner && (suf.is_none() || on(p).len() >= most.max(1))
+            let n = on(p).len();
+            (!inner && (suf.is_none() || n >= most.max(1))).then_some(n)
         });
         let term = suf.is_some_and(|s| !s.term.is_empty());
         v.into_iter()

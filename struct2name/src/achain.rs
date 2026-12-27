@@ -40,8 +40,8 @@ impl Namer<'_> {
     }
 
     /// 骨格置換命名を使う鎖のうち上位のもの (P-44.3)。`own`: 主特性基の原子 (鎖に入れない)、
-    /// `also`: 鎖に入れてよい主特性基の付く炭素、`has`: 鎖の条件。
-    pub(super) fn a_chains(&self, starts: &[usize], own: &HashSet<usize>, also: &HashSet<usize>, has: &dyn Fn(&[usize]) -> bool) -> Vec<Vec<usize>> {
+    /// `also`: 鎖に入れてよい主特性基の付く炭素、`has`: 鎖の条件 (合わなければ None) と、鎖にある主特性基の数。
+    pub(super) fn a_chains(&self, starts: &[usize], own: &HashSet<usize>, also: &HashSet<usize>, has: &dyn Fn(&[usize]) -> Option<usize>) -> Vec<Vec<usize>> {
         let m = self.m;
         if self.opt.full || m.atoms.len() > 250 || (0..m.atoms.len()).filter(|&a| !m.is_c(a) && self.a_atom(a)).count() < 4 {
             return vec![];
@@ -52,7 +52,7 @@ impl Namer<'_> {
         for &s in starts.iter().filter(|&&s| ok(s) && end(s)) {
             out.extend(self.chain_paths(s, &ok).into_iter().filter(|p| {
                 let e = *p.last().unwrap();
-                (s < e || starts.len() == 1) && end(e) && p.iter().any(|&a| m.is_c(a)) && self.units(p) >= 4 && has(p)
+                (s < e || starts.len() == 1) && end(e) && p.iter().any(|&a| m.is_c(a)) && self.units(p) >= 4 && has(p).is_some()
             }));
         }
         let k = |p: &Vec<usize>| {
@@ -60,7 +60,8 @@ impl Namer<'_> {
             el.sort();
             let (u, d) = self.unsat(p);
             use std::cmp::Reverse as V;
-            (V(el.len()), V(p.len()), el, V(u), V(d), V(self.n_subs(p, own, None)))
+            // 主特性基の数が先 (P-44.1.1)
+            (V(has(p)), V(el.len()), V(p.len()), el, V(u), V(d), V(self.n_subs(p, own, None)))
         };
         let best = out.iter().map(k).min();
         out.retain(|p| Some(k(p)) == best);
@@ -74,6 +75,6 @@ impl Namer<'_> {
         if side.iter().filter(|&&a| !m.is_c(a)).count() < 4 {
             return vec![];
         }
-        self.a_chains(&side, &HashSet::from([from]), &HashSet::new(), &|p| p.contains(&r))
+        self.a_chains(&side, &HashSet::from([from]), &HashSet::new(), &|p| p.contains(&r).then_some(0))
     }
 }

@@ -586,7 +586,7 @@ impl Namer<'_> {
             let mut own: HashSet<usize> = used.iter().copied().collect();
             own.extend([p, q]);
             if x != y && self.link_c(x, used) && self.link_c(y, used) {
-                let v = self.a_chains(&[x], &own, &HashSet::new(), &|c| c.last() == Some(&y));
+                let v = self.a_chains(&[x], &own, &HashSet::new(), &|c| (c.last() == Some(&y)).then_some(0));
                 if let Some(c) = v.into_iter().next() {
                     // `3,6,…-1,14-diylbis(oxy)` とは続けない
                     return show((self.poly(Skel::Chain(c), ends, false)?.0, true));

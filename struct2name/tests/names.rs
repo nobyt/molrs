@@ -1699,3 +1699,20 @@ fn descriptors_on_wide_conjugated_systems() {
         ),
     ]);
 }
+
+#[test]
+fn resonance_forms_and_counted_elements() {
+    check(&[
+        ("CCOP1(=NC(=NC(=N1)N)N(C)C)OCC", "2,2-diethoxy-N4,N4-dimethyl-1,3,5,2lambda5-triazaphosphinine-4,6-diamine"),
+        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride bis(diiodine)"),
+    ]);
+}
+
+/// 骨格置換命名の鎖も、まず主特性基の数で選ぶ (P-44.1.1)
+#[test]
+fn replacement_chains_with_most_groups() {
+    check(&[
+        ("C(CSCCSC(CCSCCSCC(=O)O)(COCCOCCCC)COCCOCCCC)(=O)O", "7,7-bis[(2-butoxyethoxy)methyl]-3,6,10,13-tetrathiapentadecane-1,15-dioic acid"),
+        ("OC(=O)c1ccccc1C(COCCOCC(=O)O)OCCOCC(=O)O", "7-(2-carboxyphenyl)-3,6,9,12-tetraoxatetradecane-1,14-dioic acid"),
+    ]);
+}
