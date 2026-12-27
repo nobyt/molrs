@@ -3036,3 +3036,19 @@ fn hydrogen_isotope_before_suffix_is_on_the_suffix() {
     same("butan-1-(2H2)amine", "CCCCN([2H])[2H]");
     same("[1,1'-Biphenyl]-2,2'-(~2~H_2_)diol", "[2H]Oc1ccccc1-c1ccccc1O[2H]");
 }
+
+#[test]
+fn hydrogen_halides_and_phenacylidene() {
+    same("hydrogen chloride", "Cl");
+    same("Hydrogen bromide", "Br");
+    same("2-phenacylidene-1,3-thiazolidin-4-one", "O=C1CSC(=CC(=O)c2ccccc2)N1");
+}
+
+#[test]
+fn unlocanted_naphthoquinone_and_angelate() {
+    same("2-chloronaphthoquinone", "ClC1=CC(=O)c2ccccc2C1=O");
+    same("2-(1-Piperidinyl)-3-(propylamino)naphthoquinone", "CCCNC1=C(N2CCCCC2)C(=O)c2ccccc2C1=O");
+    same("Sodium beta-naphthoquinone-4-sulfonate", "[Na+].O=C1C=C(S(=O)(=O)[O-])c2ccccc2C1=O");
+    same("5-Nitroacenaphthoquinone", "O=C1C(=O)c2c3c1cccc3c([N+](=O)[O-])cc2");
+    same("ethyl angelate", "CCOC(=O)/C(C)=C\\C");
+}
