@@ -50,8 +50,10 @@ impl<'a> Lexer<'a> {
                 Some((l, it)) => (Some(l), it),
                 None => (None, tok),
             };
-            let is_locant = |x: &str| !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && x.as_bytes()[0].is_ascii_digit();
-            if loc.is_none() && is_locant(item) && !item.bytes().any(|c| c.is_ascii_uppercase()) {
+            // `(N-2H1)acetamide`, `(O-2H)acetic acid`
+            let hetero = |x: &str| matches!(x.trim_end_matches(|c: char| c == '\'' || c.is_ascii_digit()), "N" | "O" | "S");
+            let is_locant = |x: &str| hetero(x) || !x.is_empty() && x.trim_end_matches('\'').bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && x.as_bytes()[0].is_ascii_digit();
+            if loc.is_none() && is_locant(item) && !item.bytes().any(|c| c.is_ascii_uppercase() && !hetero(item)) {
                 locs.push(item.to_string());
                 continue;
             }

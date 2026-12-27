@@ -19,12 +19,18 @@ pub const ISOTOPIC: &[&str] = &[
     "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "cyanogen chloride", "cyanogen bromide", "cyanogen iodide", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
 ];
 
-/// `(43K)potassium(1+)`, `(18F)fluoride`, `(14C)cyanide`, `(18O2)sulfate`: 質量数 (質量数、元素、数) を書いたイオン。
-/// 綴りと質量数の組は少ないので作ったものを使い回す。どの原子か決まらなければ None。
-pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<&'static IonDef> {
+/// `def` の SMILES を替えたもの。綴りと質量数の組は少ないので、作ったものを使い回す。
+fn leak(smiles: String, def: &'static IonDef) -> &'static IonDef {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    static MADE: OnceLock<Mutex<HashMap<String, &'static IonDef>>> = OnceLock::new();
+    static MADE: OnceLock<Mutex<HashMap<(usize, String), &'static IonDef>>> = OnceLock::new();
+    let mut made = MADE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    made.entry((std::ptr::from_ref(def) as usize, smiles.clone())).or_insert_with(|| Box::leak(Box::new(IonDef { smiles: Box::leak(smiles.into_boxed_str()), ..*def })))
+}
+
+/// `(43K)potassium(1+)`, `(18F)fluoride`, `(14C)cyanide`, `(18O2)sulfate`: 質量数 (質量数、元素、数) を書いたイオン。
+/// どの原子か決まらなければ None。
+pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<&'static IonDef> {
     let metal = def.kind == Cation && def.smiles.starts_with('[') && def.smiles.find('+').is_some_and(|i| def.smiles[1..i].bytes().all(|c| c.is_ascii_alphabetic()));
     if !metal && !def.names.iter().any(|n| ISOTOPIC.contains(n)) {
         return None;
@@ -44,6 +50,15 @@ pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<
         } else {
             i += 1;
         }
+    }
+    // `sodium (2H)hydroxide`
+    if let ("[OH-]", Some((d, _, 1))) = (def.smiles, specs.iter().find(|x| x.1 == "H")) {
+        let o = match specs.iter().filter(|x| x.1 != "H").collect::<Vec<_>>()[..] {
+            [] => String::new(),
+            [(m, el, 1)] if el == "O" => m.to_string(),
+            _ => return None,
+        };
+        return Some(leak(format!("[{d}H][{o}O-]"), def));
     }
     let mut mass: Vec<Option<u16>> = vec![None; atoms.len()];
     for (m, el, n) in specs {
@@ -67,8 +82,7 @@ pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<
         at = a.2;
     }
     smiles.push_str(&def.smiles[at..]);
-    let mut made = MADE.get_or_init(Default::default).lock().ok()?;
-    Some(*made.entry(smiles.clone()).or_insert_with(|| Box::leak(Box::new(IonDef { smiles: Box::leak(smiles.into_boxed_str()), ..*def }))))
+    Some(leak(smiles, def))
 }
 
 pub static IONS: &[IonDef] = &[

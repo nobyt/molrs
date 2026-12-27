@@ -541,6 +541,14 @@ fn isotopic_ions() {
         ("calcium bis[(18F)fluoride]", "[Ca+2].[18F-].[18F-]"),
         ("(11C)carbon dioxide", "O=[11C]=O"),
         ("(13N)dinitrogen", "[13N]#N"),
+        ("2,3-dihydro(2,3-2H2,15N)-1H-indole", "[2H]C1C([2H])c2ccccc2[15NH]1"),
+        ("1-methyl(4-3H)-1H-1,2,3-triazole", "[3H]c1cn(C)nn1"),
+        ("(O-2H)acetic acid", "CC(=O)O[2H]"),
+        ("(N-2H2)aniline", "[2H]N([2H])c1ccccc1"),
+        ("(N-2H1)acetamide", "CC(=O)N[2H]"),
+        ("sodium (2H,18O)hydroxide", "[Na+].[2H][18O-]"),
+        ("deuterium oxide", "[2H]O[2H]"),
+        ("deuterium chloride", "[2H]Cl"),
     ] {
         same(n, s);
     }

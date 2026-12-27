@@ -446,6 +446,29 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     if opt.full {
         return Namer::new(m, opt).component();
     }
+    // `(2H3)ammonia`, `(2H4)silane`, `(2H4)azanium`
+    let heavy = |a: usize| m.el(a) == "H" && m.adj[a].len() == 1 && m.atoms[a].iso.is_some_and(|i| i <= 3);
+    if let Some(c) = (0..m.atoms.len()).find(|&a| !heavy(a)).filter(|&c| m.atoms.len() > 1 && !matches!(m.el(c), "C" | "H") && m.adj[c].len() + 1 == m.atoms.len() && m.adj[c].iter().all(|x| x.1 == 1 && heavy(x.0))) {
+        let (a, k) = (&m.atoms[c], m.adj[c].len());
+        let light = Mol { atoms: vec![mol::Atom { h: a.h + k as u8, iso: None, ..a.clone() }], adj: vec![vec![]], sys_of: vec![None], ..Mol::default() };
+        // (`(2H)hydrogen chloride` は読めない)
+        let known = inorganic::name(&light).filter(|n| !n.contains(' '));
+        if let Some(n) = known.or_else(|| name2struct::mononuclear::name(&a.el, None, i32::from(a.q), i32::from(light.atoms[0].h))).filter(|_| a.rad == 0) {
+            let mut t = text::nuclides(&m.nuclides(0..m.atoms.len()), 1);
+            if k == 1 && a.h > 0 {
+                t = t.replacen('H', "H1", 1);
+            }
+            let n = match n.as_str() {
+                "azane" => "ammonia",
+                "oxidane" => "water",
+                "oxidanide" => "hydroxide",
+                n => n,
+            };
+            return Ok(format!("{t}{n}"));
+        }
+    }
+    let folded = m.fold();
+    let m = folded.as_ref().unwrap_or(m);
     let mut w = assembly::join(m).unwrap_or_else(|| m.clone());
     w.oxides = rings::ring_oxides(&w);
     w.ylium = !opt.single;
@@ -462,6 +485,7 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     let n = Namer::new(&w, opt).component()?;
     // 置換されていないときだけの保存名 (P-22.1.3, P-63.2.4.1, P-63.8.1)
     Ok(match n.as_str() {
+        "tetradeuteriourea" => "(2H4)urea".into(),
         "methylbenzene" => "toluene".into(),
         "1,2-dimethylbenzene" => "1,2-xylene".into(),
         "1,3-dimethylbenzene" => "1,3-xylene".into(),

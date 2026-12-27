@@ -25,7 +25,8 @@ impl Sub {
 
     /// 後ろに `oxy` などを続けるときの形。
     pub fn enc(&self) -> String {
-        if self.simple {
+        // `[(2H3)methyl]sulfanyl`
+        if self.simple && !labelled(&self.text) {
             self.text.clone()
         } else {
             wrap(&self.text)
@@ -131,6 +132,10 @@ pub fn times(n: usize, s: &Sub, next: bool) -> String {
         if ez && !multiplied_other(rest) {
             return format!("{}{}", di(n), wrap(t));
         }
+    }
+    // `di[(13C)methyl]`
+    if s.simple && labelled(t) {
+        return format!("{}{}", di(n), wrap(t));
     }
     if t != "hydrazinyl" && CHAINY.iter().any(|c| t.ends_with(c)) || t.ends_with("asulfanyl") || t.starts_with('(') {
         return format!("{}{}", bis(n), wrap(t));
@@ -334,6 +339,13 @@ pub fn nuclides(v: &[(String, u16)], n: usize) -> String {
     format!("({})", t.join(","))
 }
 
+/// 同位体の記述子の後が置換されていない 1 語の基 (`(2H3)methyl`, `(2-14C)ethyl`, `(35Cl)chloro`)。
+pub fn labelled(t: &str) -> bool {
+    t.strip_prefix('(').and_then(|x| x.split_once(')')).is_some_and(|(i, w)| {
+        i.starts_with(|c: char| c.is_ascii_digit()) && i.chars().any(|c| c.is_ascii_uppercase()) && !i.contains(['(', 'R', 'E', 'Z']) && !w.is_empty() && w.bytes().all(|c| c.is_ascii_lowercase())
+    })
+}
+
 /// 倍数詞 + 接尾語 (`tetra` + `ol` → `tetrol`)。
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
@@ -382,7 +394,8 @@ impl Prefixes {
                 _ => a.cmp(b),
             });
         }
-        items.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| tie_key(&a.2.text).cmp(&tie_key(&b.2.text))).then_with(|| (&a.1, marks(&a.2.text)).cmp(&(&b.1, marks(&b.2.text)))));
+        // `7-(131I)iodo-6-iodo`: 同位体の付いた基が先 (P-82.2.2.1)
+        items.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| labelled(&b.2.text).cmp(&labelled(&a.2.text))).then_with(|| tie_key(&a.2.text).cmp(&tie_key(&b.2.text))).then_with(|| (&a.1, marks(&a.2.text)).cmp(&(&b.1, marks(&b.2.text)))));
         Prefixes { items }
     }
 
@@ -409,6 +422,9 @@ impl Prefixes {
 
     pub fn text(&self, omit: bool) -> String {
         let mut out = String::new();
+        // 水素の同位体は接頭語の後に `(N,N'-2H2)`, `trimethyl(2H)silane` (P-82.2.1)
+        let heavy = |s: &Sub| ["protio", "deuterio", "tritio"].iter().position(|w| TIES.get() && s.text == *w);
+        let mut marks: Vec<String> = Vec::new();
         for (_, ats, s) in &self.items {
             let n = ats.len();
             let locs: Vec<String> = ats
@@ -419,9 +435,16 @@ impl Prefixes {
                     At::Loc(l) => (!omit).then(|| l.to_string()),
                 })
                 .collect();
+            if let Some(k) = heavy(s) {
+                let lead = if locs.is_empty() { String::new() } else { format!("{}-", locs.join(",")) };
+                marks.push(format!("{lead}{}H{}", k + 1, if n > 1 { n.to_string() } else { String::new() }));
+                continue;
+            }
+            // `[(2H2)amino]methyl`: 1 原子の母体に付くときは、母体の同位体と紛れない形に
+            let bare = ats.iter().all(|a| *a == At::None) && labelled(&s.text) && s.text.split(')').next().is_some_and(|i| i.contains('H') || i.ends_with(|c: char| c == 'C' || c.is_ascii_digit()));
             let body = match n {
                 // ロカントなしの 2 つ目以降の単純な基は括弧に入れる (`ethyl(methyl)amino`)
-                1 if s.simple && (!locs.is_empty() || out.is_empty()) => s.text.clone(),
+                1 if s.simple && !bare && (!locs.is_empty() || out.is_empty()) => s.text.clone(),
                 1 => wrap(&s.text),
                 _ => times(n, s, locs.is_empty() && !out.is_empty()),
             };
@@ -430,6 +453,10 @@ impl Prefixes {
             } else {
                 glue(&mut out, &format!("{}-{body}", locs.join(",")));
             }
+        }
+        if !marks.is_empty() {
+            marks.sort_by_key(|x| x.rsplit('-').next().map(str::to_string));
+            out.push_str(&format!("({})", marks.join(",")));
         }
         out
     }

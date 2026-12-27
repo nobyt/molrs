@@ -58,6 +58,7 @@ pub enum End {
     Yl(u8),
 }
 
+#[derive(Clone)]
 struct Job<'j> {
     skel: &'j Skel,
     anchors: Vec<usize>,
@@ -80,6 +81,11 @@ struct At2 {
     tag: &'static str,
     /// 同じ接尾語が複数あるとき、母体の原子
     pos: Option<usize>,
+}
+
+/// 水素の同位体の接頭語 (`deuterio`) の質量数。
+fn hydron(t: &str) -> Option<u16> {
+    ["protio", "deuterio", "tritio"].iter().position(|w| t == *w).map(|k| k as u16 + 1)
 }
 
 struct Built {
@@ -294,8 +300,8 @@ impl<'a> Namer<'a> {
         }
         let mut names: Vec<(CationKey, String)> = Vec::new();
         // 同位体の多い基を主特性基にする (P-82.2.2.2)
-        let heavy = |k: &Cand| if let Cand::Suffix(i) = k { gs[*i].suf.iso[1].len() } else { 0 };
-        let most = kinds.iter().filter(|k| k.0 == r).map(|k| heavy(&k.1)).max().unwrap_or(0);
+        let heavy = |k: &Cand| if let Cand::Suffix(i) = k { (gs[*i].suf.iso[1].len(), gs[*i].suf.iso[1].iter().map(|x| (name2struct::writers::cip::atomic_number(&x.0), x.1)).max()) } else { (0, None) };
+        let most = kinds.iter().filter(|k| k.0 == r).map(|k| heavy(&k.1)).max().unwrap_or_default();
         for (_, k) in kinds.iter().filter(|k| k.0 == r && heavy(&k.1) == most) {
             self.picked.set((std::cmp::Reverse(0), 0, 0));
             let n = match k {
@@ -920,7 +926,7 @@ impl<'a> Namer<'a> {
             let r = self.finish(&c.skel, c.end, &used, c.anchors, suf.filter(|_| !used.is_empty()));
             match r {
                 Ok((mut score, text)) => {
-                    let st: Stereo = score.split_off(score.len() - 3).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
+                    let st: Stereo = score.split_off(score.len() - 7).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
                     // P-45.5: アルファベット順で先の名前
                     let mut alc: Vec<AlcoholRank> = used.iter().filter(|_| ester).flat_map(|g| &g.esters).filter(|e| m.atoms[e.1].iso != Some(crate::mol::LINK)).map(|e| self.alcohol_rank(e.1)).collect();
                     alc.sort();
@@ -1162,7 +1168,41 @@ impl<'a> Namer<'a> {
         // `butanoylium` の電荷は接尾語に含まれる
         let ylium_end = matches!(&j.end, End::Term(w) if w == "oylium");
         let charged: Vec<usize> = atoms.iter().copied().filter(|&a| m.atoms[a].q != 0 && !(ylium_end && j.anchors.contains(&a))).collect();
-        let iso: Vec<usize> = atoms.iter().copied().filter(|&a| m.atoms[a].iso.is_some()).collect();
+        // 同位体 (原子, 元素, 質量数)。骨格に付いた水素の同位体も接頭語でなくここに書く (P-82.2.1)
+        let mut iso: Vec<(usize, String, u16)> = atoms.iter().flat_map(|&a| m.nuclides([a].into_iter()).into_iter().map(move |(e, i)| (a, e, i))).collect();
+        let cold = iso.len();
+        // `(N-2H1)acetamide`, `(N-2H2)aniline` (P-82.2.5)、`(O-2H)acetic acid` (P-82.2.4)
+        let mut hot: Vec<(String, u16, Option<usize>)> = Vec::new();
+        let mut unmarked;
+        let mut j = j;
+        if !self.opt.full {
+            let acid = matches!(&j.end, End::Term(w) if w == "oic acid" && atoms.len() <= 2) || matches!((&j.end, j.skel), (End::Add(w), Skel::Ring(_)) if w == "carboxylic acid") && self.is_benzene(&atoms) || matches!((&j.end, j.skel), (End::On(w), Skel::Ring(_)) if w == "ol") && self.is_benzene(&atoms);
+            let only = |t: &str| [1, 2, 3].into_iter().find(|k| t == format!("({k}H)"));
+            let marks = j.extra.iter().any(|x| x.0.tag.starts_with('N') && hydron(&x.1.text).is_some());
+            if marks || acid && j.anchors.len() == 1 && only(&j.iso).is_some() {
+                unmarked = j.clone();
+                if let Some(k) = only(&j.iso).filter(|_| acid && j.anchors.len() == 1) {
+                    hot.push(("O".into(), k, None));
+                    unmarked.iso.clear();
+                }
+                unmarked.extra.retain(|(t, s)| {
+                    let k = hydron(&s.text).filter(|_| t.tag.starts_with('N'));
+                    hot.extend(k.map(|k| (t.tag.to_string(), k, t.pos)));
+                    k.is_none()
+                });
+                j = &unmarked;
+            }
+            subs.retain(|(a, s)| {
+                let k = hydron(&s.text);
+                iso.extend(k.map(|k| (*a, "H".to_string(), k)));
+                k.is_none()
+            });
+        }
+        let heavy = |a: usize| m.adj[a].iter().filter(|x| m.el(x.0) == "H" && m.atoms[x.0].iso.is_some_and(|i| i <= 3)).count();
+        // `(2H3)acetonitrile`, `(2H5)phenyl`: 置換できる水素がすべて同じ同位体で、ほかに何も付いていない (P-82.6.1.3)
+        let covered = iso.len() > cold && hot.is_empty() && cold == 0 && subs.is_empty() && j.extra.is_empty() && charged.is_empty() && rs.is_empty() && ez.is_empty()
+            && iso.iter().all(|x| x.2 == iso[0].2) && atoms.iter().all(|&a| m.atoms[a].h == 0)
+            && !matches!(&j.end, End::Term(w) | End::Add(w) if ["amid", "imid", "hydraz"].iter().any(|x| w.contains(x)));
         // ---- 番号の候補 ----
         let ring = if let Skel::Ring(s) = j.skel { Some(self.ring_name(*s)?) } else { None };
         let mut numberings: Vec<Vec<Num>> = Vec::new();
@@ -1189,7 +1229,7 @@ impl<'a> Namer<'a> {
         }
         let at = |n: &[Num], a: usize| -> Loc { n.iter().find_map(|x| x.get(&a)).cloned().unwrap_or_else(|| Loc::num(0)) };
         let anchor_shown = !matches!(j.end, End::Term(_) | End::None);
-        let items = subs.len() + charged.len() + iso.len() + if anchor_shown { j.anchors.len() } else { 0 };
+        let items = subs.len() + charged.len() + if covered { 0 } else { iso.len() } + if anchor_shown { j.anchors.len() } else { 0 };
         let mut best: Option<(Vec<Vec<Loc>>, Vec<Num>, Vec<Hydro>)> = None;
         let mut err = None;
         for n in &numberings {
@@ -1223,6 +1263,14 @@ impl<'a> Namer<'a> {
             st.sort();
             let mut zs: Vec<Loc> = ez.iter().filter(|x| x.2 == 'Z').map(|x| at(n, x.0)).collect();
             zs.sort();
+            // 同位体だけによる不斉中心は、同位体の位置より後
+            let mut fixed: Vec<Loc> = rs.iter().filter(|x| matches!(x.1, 'R' | 'r') && !(heavy(x.0) > 0 && m.atoms[x.0].h > 0)).map(|x| at(n, x.0)).collect();
+            fixed.sort();
+            let nuclides: Vec<Loc> = {
+                let mut v: Vec<_> = iso.iter().map(|x| (std::cmp::Reverse((name2struct::writers::cip::atomic_number(&x.1), x.2)), at(n, x.0))).collect();
+                v.sort();
+                v.into_iter().map(|x| x.1).collect()
+            };
             // 骨格の電荷の中心は接尾語より先 (P-70.3.3.2.2, P-73.5.3.2)、遊離原子価と `yl` よりは後 (P-72.6, P-75)
             let ends = l(if anchor_shown { j.anchors.clone() } else { vec![] });
             let valence = matches!(&j.end, End::Yl(_)) || matches!(&j.end, End::On(w) if w.starts_with("yl"));
@@ -1249,8 +1297,12 @@ impl<'a> Namer<'a> {
                 l(subs.iter().filter(|x| x.1.text == "\u{1}").map(|x| x.0).collect()),
                 low,
                 cited,
-                l(iso.clone()),
                 zs,
+                fixed,
+                // 同位体の多い母体 (P-44.4.1)、小さいロカント、原子番号と質量数の大きいもの (P-82.5.2)
+                vec![Loc::num(9999 - iso.len().min(9999))],
+                l(iso.iter().map(|x| x.0).collect()),
+                nuclides,
                 st,
                 l(first.into_iter().collect()),
             ];
@@ -1274,9 +1326,12 @@ impl<'a> Namer<'a> {
         let bare_h = |w: &str| !["amid", "imid", "hydraz"].iter().any(|x| w.contains(x));
         let lone = !self.opt.full && !single && ring.is_none() && j.extra.is_empty() && charged.is_empty() && matches!(&j.end, End::Term(w) if bare_h(w)) && atoms.len() == j.anchors.len() + 1 && dbl.is_empty() && trp.is_empty();
         // P-14.3.4.3: 対称な二酸の 1 置換体 (`chlorobutanedioic acid`)
-        let lone = lone || !self.opt.full && ring.is_none() && j.extra.is_empty() && charged.is_empty() && matches!(&j.end, End::Term(w) if matches!(w.as_str(), "oic acid" | "nitrile" | "al")) && atoms.len() == 4 && j.anchors.len() == 2 && subs.len() == 1 && dbl.is_empty() && trp.is_empty();
+        // 同位体の位置を書くなら、ほかのロカントも省かない (P-82.6.1.1)
+        let marked = !self.opt.full && !(iso.is_empty() && hot.is_empty());
+        let lone = lone && !marked;
+        let lone = lone || !marked && !self.opt.full && ring.is_none() && j.extra.is_empty() && charged.is_empty() && matches!(&j.end, End::Term(w) if matches!(w.as_str(), "oic acid" | "nitrile" | "al")) && atoms.len() == 4 && j.anchors.len() == 2 && subs.len() == 1 && dbl.is_empty() && trp.is_empty();
         // P-14.3.4.5: 置換できる水素がすべて同じ基に替わっている (`octafluoropropanimidamide`)
-        let whole = !self.opt.full && !single && charged.is_empty() && subs.len() > 1 && {
+        let whole = !self.opt.full && iso.len() == cold && !single && charged.is_empty() && subs.len() > 1 && {
             let t = &subs[0].1.text;
             let same = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).all(|s| s.text == *t);
             let ch = j.anchors.iter().all(|&a| !matches!(j.end, End::On(_) | End::Add(_)) || m.adj[a].iter().filter(|x| j.core.contains(&x.0)).all(|x| m.el(x.0) != "N" || m.atoms[x.0].h == 0));
@@ -1345,13 +1400,24 @@ impl<'a> Namer<'a> {
         }
         let mut is: Vec<Loc> = hy.iter().flat_map(|h| h.ind.iter()).map(|&a| at(&n, a)).collect();
         is.sort();
+        let mut hydrogens = String::new();
         if !is.is_empty() {
-            glue(&mut body, &format!("{}-", is.iter().map(|l| format!("{l}H")).collect::<Vec<_>>().join(",")));
+            hydrogens = format!("{}-", is.iter().map(|l| format!("{l}H")).collect::<Vec<_>>().join(","));
         }
-        if !iso.is_empty() {
+        // `2,3-dihydro(15N)-1H-indole`: 同位体は指示水素の前 (P-82.2.3)
+        let mut nuclei = String::new();
+        if !iso.is_empty() || !hot.is_empty() {
             let mut by: Vec<((String, u16), Vec<Loc>)> = Vec::new();
-            for &a in &iso {
-                let t = (m.el(a).to_string(), m.atoms[a].iso.unwrap());
+            for (tag, mass, pos) in &hot {
+                let l = Loc { n: 0, s: format!("{tag}{}", pos.map_or(String::new(), |a| at(&n, a).to_string())), primes: 0 };
+                let t = ("H".to_string(), *mass);
+                match by.iter_mut().find(|x| x.0 == t) {
+                    Some(x) => x.1.push(l),
+                    None => by.push((t, vec![l])),
+                }
+            }
+            for (a, el, mass) in &iso {
+                let (a, t) = (*a, (el.clone(), *mass));
                 match by.iter_mut().find(|x| x.0 == t) {
                     Some(x) => x.1.push(at(&n, a)),
                     None => by.push((t, vec![at(&n, a)])),
@@ -1363,11 +1429,33 @@ impl<'a> Namer<'a> {
                 .map(|((el, mass), mut l)| {
                     let t = format!("{mass}{el}");
                     l.sort();
-                    let c = if l.len() > 1 { l.len().to_string() } else { String::new() };
-                    if sole { t } else { format!("{}-{t}{c}", join(&l)) }
+                    // 同じ原子に 2 つ以上付けられるなら、1 つでも数を書く (`(2-2H1)ethan-1-ol`, P-82.2.1)
+                    let one = el == "H" && iso.iter().any(|x| x.1 == "H" && x.2 == mass && usize::from(m.atoms[x.0].h) + heavy(x.0) > 1);
+                    let c = if l.len() > 1 || one { l.len().to_string() } else { String::new() };
+                    // その元素の原子が 1 つなら位置は書かない (`(2,4-2H2,15N)pyridine`, P-82.6.1.2)
+                    let only = !self.opt.full && el != "H" && el != "C" && atoms.iter().filter(|&&a| m.el(a) == el).count() == 1;
+                    // `(N-2H2)aniline`, `(N-2H1)acetamide`
+                    let n = |x: &Loc| x.n == 0 && x.s.starts_with('N');
+                    let one = one || el == "H" && l.iter().any(|x| n(x)) && j.core.iter().any(|&a| m.el(a) == "N" && usize::from(m.atoms[a].h) + heavy(a) > 1);
+                    let c = if l.len() > 1 || one { l.len().to_string() } else { c };
+                    if l.len() > 1 && n(&l[0]) && l.iter().all(|x| *x == l[0]) {
+                        l.truncate(1);
+                    }
+                    let show = |x: &Loc| if x.n == 0 && !x.s.is_empty() { x.s.clone() } else { x.to_string() };
+                    if !hot.is_empty() {
+                        return format!("{}-{t}{c}", l.iter().map(show).collect::<Vec<_>>().join(","));
+                    }
+                    if sole || only || covered && (omit || !anchor_shown) { format!("{t}{c}") } else { format!("{}-{t}{c}", join(&l)) }
                 })
                 .collect();
-            body.push_str(&format!("({})", all.join(",")));
+            nuclei = format!("({})", all.join(","));
+        }
+        if self.opt.full {
+            glue(&mut body, &hydrogens);
+        }
+        body.push_str(&nuclei);
+        if !self.opt.full {
+            glue(&mut body, &hydrogens);
         }
         // von Baeyer 名の成分の λ は、スピロ原子の λ でなければ成分の中に書く (`13lambda6-thia-...`)
         let own_lambda = |r: &rings::RingName, c: &rings::Comp| c.style == Style::Ene && !r.links.iter().any(|&a| rings::ring_lambda(m, a).is_some());
@@ -1607,7 +1695,7 @@ impl<'a> Namer<'a> {
             }
         };
         // 立体記述子は置換に数えない: `di[(3E,5E)-hepta-3,5-dienoate]` (P-93.4.2.4 の例)
-        let bare = pre.is_empty() && (stereo.is_empty() || !self.opt.full) && hs.is_empty() && iso.is_empty() && j.iso.is_empty();
+        let bare = pre.is_empty() && (stereo.is_empty() || !self.opt.full) && hs.is_empty() && iso.is_empty() && hot.is_empty() && j.iso.is_empty();
         glue(&mut body, &full);
         let mut t = pre;
         if t.is_empty() { t = body } else { glue(&mut t, &body) }
@@ -1772,6 +1860,11 @@ impl<'a> Namer<'a> {
     // 置換基
     // ------------------------------------------------------------------
 
+    fn is_benzene(&self, atoms: &[usize]) -> bool {
+        let m = self.m;
+        atoms.len() == 6 && atoms.iter().all(|&a| m.is_c(a) && m.atoms[a].q == 0 && m.arom.iter().any(|b| b.0 == a || b.1 == a))
+    }
+
     /// 原子 `r` を根とする置換基の名前。`z`: 付け根の二重結合の E/Z を、この基の側に書くとき。
     pub fn sub(&self, r: usize, from: usize, order: u8, z: Option<char>) -> R<Sub> {
         if z.is_none() {
@@ -1783,7 +1876,8 @@ impl<'a> Namer<'a> {
             return Err(NameError::Unsupported("nesting too deep".into()));
         }
         self.depth.set(self.depth.get() + 1);
-        let s = self.sub_inner(r, from, order, z);
+        // `(2H3)methoxybenzene`, `4-(2-14C)ethylbenzoic acid`: 同位体だけの付いた基は括弧に入れない
+        let s = self.sub_inner(r, from, order, z).map(|s| if !self.opt.full && crate::text::labelled(&s.text) { Sub { simple: true, ..s } } else { s });
         self.depth.set(self.depth.get() - 1);
         if z.is_none() {
             self.subs.borrow_mut().insert((r, from), s.clone());
@@ -2293,6 +2387,17 @@ impl<'a> Namer<'a> {
             2 => "imino",
             _ => return Err(NameError::Unsupported("nitrogen substituent".into())),
         };
+        // `(2H2)amino`, `methyl(2H)amino`: 1 つでも、N にほかの水素があれば数を書く
+        let hot: Vec<(String, u16)> = o.iter().filter(|x| !self.opt.full && m.el(x.0) == "H").filter_map(|x| Some(("H".to_string(), m.atoms[x.0].iso.filter(|&i| i <= 3)?))).collect();
+        if !hot.is_empty() && a.iso.is_none() {
+            let l = o.iter().filter(|x| m.el(x.0) != "H" || m.atoms[x.0].iso.is_none_or(|i| i > 3)).map(|&(b, k)| Ok((At::None, self.sub(b, r, k, None)?))).collect::<R<Vec<_>>>()?;
+            let bare = l.is_empty();
+            let mut i = nuclides(&{ let mut h = hot.clone(); h.sort(); h }, 1);
+            if hot.len() == 1 && a.h > 0 {
+                i = i.replace("H)", "H1)");
+            }
+            return Ok(Sub { simple: bare, text: format!("{}{i}{word}", Prefixes::new(l).text(false)), amido: None, unit: false });
+        }
         let t = self.joined(r, from)?;
         Ok(Sub { simple: t.is_empty(), text: t + word, amido: None, unit: false })
     }
