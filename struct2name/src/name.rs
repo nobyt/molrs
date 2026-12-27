@@ -569,6 +569,15 @@ impl<'a> Namer<'a> {
 
     /// 主特性基を接尾語にした名前。
     fn with_suffix(&self, gs: &[&Group], suf: &Suffix) -> R<String> {
+        // `1,5-diphenylformazan-3-carboxylic acid`: 特性基が直に付くときの母体 (P-68.3.1.3.5.1)
+        if let [g] = gs {
+            if let (Some(c), &[r], false, true) = (g.c, &g.anchors[..], suf.add.is_empty(), g.esters.is_empty() && g.tags.iter().all(|x| self.m.adj[x.0].len() == 1) && suf.iso.iter().all(Vec::is_empty)) {
+                let r = if r == c { self.m.others(c, c).iter().map(|x| x.0).find(|x| !g.core.contains(x)).unwrap_or(r) } else { r };
+                if let Some(t) = self.formazan(r, Some(c))? {
+                    return Ok(format!("{t}-3-{}{}", suf.add, suf.tail));
+                }
+            }
+        }
         self.best_parent(gs, Some(suf))
     }
 
@@ -2099,6 +2108,9 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let a = &m.atoms[r];
         if order == 1 && a.q == 0 {
+            if let Some(t) = self.formazan(r, Some(from))? {
+                return Ok(Sub::complex(format!("{t}-3-yl")));
+            }
             if m.is_cyano(r) {
                 let n = m.adj[r].iter().find(|x| x.1 == 3).unwrap().0;
                 return Ok(Sub::simple(&format!("{}cyano", self.mark(&[r, n]))));
@@ -2269,6 +2281,17 @@ impl<'a> Namer<'a> {
 
     fn nitrogen_sub(&self, r: usize, from: usize, order: u8) -> R<Sub> {
         let m = self.m;
+        // `4-(3,5-diphenylformazan-1-yl)benzoic acid` (P-68.3.1.3.5.2)
+        if order == 1 {
+            let near: Vec<usize> = m.adj[r].iter().flat_map(|x| m.adj[x.0].iter().map(|y| y.0)).filter(|&c| m.is_c(c)).collect();
+            for c in near {
+                if let Some(k) = self.formazan_atoms(c).and_then(|p| [(p[0], 1), (p[4], 5)].into_iter().find(|x| x.0 == r)).map(|x| x.1) {
+                    if let Some(t) = self.formazan(c, Some(from))? {
+                        return Ok(Sub::complex(format!("{t}-{k}-yl")));
+                    }
+                }
+            }
+        }
         let a = &m.atoms[r];
         let o = m.others(r, from);
         let leaf = |b: usize| m.adj[b].len() == 1;

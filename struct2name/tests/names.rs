@@ -1757,6 +1757,11 @@ fn locants_before_substituent_counts() {
         ("CCC(CC)C(=O)NCc1ccc2OCOc2c1", "N-[(2H-1,3-benzodioxol-5-yl)methyl]-2-ethylbutanamide"),
         // 水素の同位体 (P-82)
         ("[2H]C([2H])([2H])Oc1ccccc1", "(2H3)methoxybenzene"),
+        ("c1ccccc1NN=C(c1ccccc1)N=Nc1ccccc1", "1,3,5-triphenylformazan"),
+        ("NN=C(c1ccccc1)N=Nc1ccccc1", "1,3-diphenylformazan"),
+        ("OC(=O)C(=NNc1ccccc1)N=Nc1ccccc1", "1,5-diphenylformazan-3-carboxylic acid"),
+        ("CC(=O)C(=NNc1ccccc1)N=Nc1ccccc1", "1-(phenyldiazenyl)-1-(phenylhydrazinylidene)propan-2-one"),
+        ("c1ccccc1NN=C(c1ccccc1)N=Nc1ccc(C(=O)O)cc1", "4-(3,5-diphenylformazan-1-yl)benzoic acid"),
         ("[2H]CCO", "(2-2H1)ethan-1-ol"),
         ("[13cH]1[13cH][13cH][13cH][13cH][13c]1C(=O)O", "(1,2,3,4,5,6-13C6)benzoic acid"),
         ("[13cH]1[13cH][13cH][13cH][13cH][13c]1NC(=O)C", "N-(13C6)phenylacetamide"),

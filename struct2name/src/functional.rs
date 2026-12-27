@@ -2191,6 +2191,36 @@ impl Namer<'_> {
         Ok(best.map(|b| (rank::NITROGEN + 1 - len as u32, b.4)))
     }
 
+    /// N1=N2-C3=N4-N5 (P-68.3.1.3.5)。`c`: C3。
+    pub(crate) fn formazan_atoms(&self, c: usize) -> Option<[usize; 5]> {
+        let m = self.m;
+        let ok = |a: usize| m.plain_n(a) && !m.in_ring(a) && m.atoms[a].iso.is_none();
+        let to = |a: usize, k: u8, not: usize| m.adj[a].iter().find(|x| x.1 == k && x.0 != not && ok(x.0)).map(|x| x.0);
+        if self.opt.full || !m.is_c(c) || m.in_ring(c) || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() {
+            return None;
+        }
+        let (d, b) = (to(c, 2, c)?, m.adj[c].iter().find(|x| x.1 == 1 && ok(x.0) && to(x.0, 2, c).is_some())?.0);
+        let p = [to(b, 2, c)?, b, c, d, to(d, 1, c)?];
+        // 両端に窒素が続けば長い窒素の鎖
+        let open = |a: usize, b: usize| m.others(a, b).iter().all(|x| x.1 == 1 && (m.el(x.0) != "N" || m.in_ring(x.0)));
+        (open(p[0], p[1]) && open(p[4], p[3])).then_some(p)
+    }
+
+    /// `1,3,5-triphenylformazan`。`skip`: 接尾語か結合点の側の原子。
+    pub(crate) fn formazan(&self, c: usize, skip: Option<usize>) -> R<Option<String>> {
+        let m = self.m;
+        let Some(p) = self.formazan_atoms(c) else { return Ok(None) };
+        let mut v = Vec::new();
+        for (i, k) in [(0, 1), (2, 3), (4, 5)] {
+            for &(x, o) in m.adj[p[i]].iter().filter(|x| !p.contains(&x.0) && Some(x.0) != skip) {
+                v.push((At::Loc(Loc::num(k)), self.sub(x, p[i], o, None)?));
+            }
+        }
+        let st: Vec<String> = [(0, 1, 1), (2, 3, 3)].iter().filter_map(|&(a, b, k)| m.ez.get(&key(p[a], p[b])).map(|z| format!("{k}{z}"))).collect();
+        let st = if st.is_empty() { String::new() } else { format!("({})-", st.join(",")) };
+        Ok(Some(format!("{st}{}formazan", Prefixes::new(v).text(false))))
+    }
+
     /// `diphenyldiazene oxide`, `1-(4-chlorophenyl)-2-phenyldiazene 1-oxide` (P-68.3.1.3.3)。`n`: N+。
     fn azoxy(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -2238,6 +2268,10 @@ impl Namer<'_> {
         }
         if let Some(x) = self.polyazane(n)? {
             return Ok(Some(x));
+        }
+        // C3 の原子は C=N の側から
+        if let Some(c) = m.adj[n].iter().map(|x| x.0).find(|&c| self.formazan_atoms(c).is_some_and(|p| p[1] == n || p[3] == n)).or_else(|| (0..m.atoms.len()).find(|&c| m.is_c(c) && self.formazan_atoms(c).is_some_and(|p| p.contains(&n)))) {
+            return Ok(self.formazan(c, None)?.map(|t| (rank::NITROGEN - 1, t)));
         }
         for &(b, o) in &m.adj[n] {
             if b < n || !m.plain_n(b) || m.in_ring(b) {
