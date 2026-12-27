@@ -151,6 +151,22 @@ pub(super) fn leading_rotation(n: Normalized) -> Normalized {
             }
         }
     }
+    // `(+/-)-cis-2-...`, `(+/-)-(1R,2R,3S)-...`: 1 語の名前でも後に立体の接頭語が続くなら rac-
+    for r in ["(+/-)-", "(+-)-", "(\u{b1})-"] {
+        if let Some(rest) = t.strip_prefix(r) {
+            let lo = rest.to_ascii_lowercase();
+            let stereo_paren = rest.starts_with('(') && rest.find(")-").is_some_and(|c| {
+                let inner = &rest[1..c];
+                !inner.is_empty() && !inner.contains('(') && inner.split(',').all(|x| {
+                    let d = x.trim().trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && c != 'r' && c != 's').trim_end_matches('*');
+                    matches!(d, "R" | "S" | "E" | "Z" | "r" | "s" | "cis" | "trans")
+                })
+            });
+            if lo.starts_with("cis-") || lo.starts_with("trans-") || stereo_paren {
+                return assemble(&n, &[Piece::Lit("rac-", 0), Piece::Src(r.len()..t.len())]);
+            }
+        }
+    }
     for r in ["(+)-", "(-)-", "(+/-)-", "(+-)-"] {
         if let Some(rest) = t.strip_prefix(r) {
             if rest.contains(' ') && rest.starts_with(|c: char| c.is_ascii_alphabetic()) {

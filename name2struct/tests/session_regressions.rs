@@ -3102,3 +3102,18 @@ fn alkene_oxides_are_epoxides() {
     same("pyridine oxide", "[O-][n+]1ccccc1");
     same("benzonitrile oxide", "[O-][N+]#Cc1ccccc1");
 }
+
+#[test]
+fn racemic_sign_before_stereo_prefix_and_hyphenated_tbs() {
+    same("(+/-)-(1R,2R,3S)-3-(benzyloxy)cyclohexane-1,2-diamine", "[C@@H]1([C@H]([C@H](CCC1)OCC1=CC=CC=C1)N)N");
+    same("(+/-)-(E)-2-(phenylmethylene)cyclohexylamine", "NC1CCCC/C1=C\\c1ccccc1");
+    same("tert-butyl-dimethylsilyloxy-benzene", "CC(C)(C)[Si](C)(C)Oc1ccccc1");
+    same("(tert-butyl-dimethylsilanyloxy)acetaldehyde", "CC(C)(C)[Si](C)(C)OCC=O");
+}
+
+#[test]
+fn formazan_parent() {
+    // H2N-N=CH-N=NH, 1 は NH の端
+    same("1,5-Diphenylformazan", "c1ccc(NN=CN=Nc2ccccc2)cc1");
+    same("3-Chloro-1,5-diphenylformazan", "ClC(=NNc1ccccc1)N=Nc1ccccc1");
+}

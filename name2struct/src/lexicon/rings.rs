@@ -721,6 +721,9 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbonodithioic o-acid", "carbonodithioic o-acid", "OC(=S)S", "- - - -", ALL) },
     RingDef { allow_suffix: false, ..r("cyanamide", "cyanamide", "NC#N", "N - -", ALL) },
     RingDef { allow_suffix: false, ..r("semicarbazide", "semicarbazide", "NNC(=O)N", "1 2 3 - 4", ALL) },
+    // formazan H2N-N=CH-N=NH (1,5-diphenylformazan: PhNH-N=CH-N=NPh)
+    r("formazan", "formazan", "NN=CN=N", "1 2 3 4 5", ALL),
+    RingDef { allow_suffix: false, ..r("formazane", "formazan", "NN=CN=N", "1 2 3 4 5", ALL) },
     RingDef { allow_suffix: false, ..r("thiosemicarbazide", "thiosemicarbazide", "NNC(=S)N", "1 2 3 - 4", ALL) },
     RingDef { allow_suffix: false, ..r("carbonohydrazide", "carbonohydrazide", "NNC(=O)NN", "N' N - - N'' N'''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
