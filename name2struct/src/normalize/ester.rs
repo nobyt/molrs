@@ -384,6 +384,9 @@ pub(super) fn ester_word_stereo(n: Normalized) -> Normalized {
             let inner = &lo[1..c];
             let rest = &t[c + 2..];
             let w0 = rest.split(' ').next().unwrap_or("");
+            // `(2R)-2-methylheptyl (2S)-2-methylheptyl …dicarboxylate`, `(2S)-2-methylheptyl methyl …`: 2 は基のロカント
+            let own = rest.split(' ').nth(1).is_some_and(|w| rest.split(' ').count() > 2 && !w.starts_with(|c: char| c.is_ascii_digit()));
+            let multi = multi && !own;
             if !inner.is_empty() && inner.chars().all(|ch| ch.is_ascii_digit() || "rsez,'*".contains(ch)) && is_ester_word(&w0.to_ascii_lowercase()) && multi {
                 // 最後の語 (母体) の前に移す
                 let pieces = [Piece::Src(c + 2..last_sp + 1), Piece::Src(0..c + 2), Piece::Src(last_sp + 1..t.len())];
@@ -487,7 +490,7 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
             body = &w[list + 1 + m.len()..];
         }
         let yl = body.trim_start_matches(['(', '[', '{']).trim_end_matches([')', ']', '}']);
-        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !(yl.ends_with("yl") || matches!(yl, "deuterio" | "tritio")) || yl.starts_with("o-") {
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !(yl.ends_with("yl") || matches!(yl, "deuterio" | "tritio" | "nitro")) || yl.starts_with("o-") {
             break;
         }
         // `10-(2-methylbicyclo[3.2.0]heptan-3-yl)`: 語全体が括弧の中

@@ -354,6 +354,16 @@ fn gem_amides_and_bracketed_assemblies() {
 fn bridged_carboxamido_and_linkers() {
     for (n, s) in [
         ("2-(decahydro-1,4:5,8-dimethanonaphthalene-2-carboxamido)ethanol", "OCCNC(=O)C1CC2CC1C1C3CCC(C3)C21"),
+        ("3,3'-[(5-methyl-1,3-phenylene)bis(methyleneoxy)]di(benzene-1-carboximidamide)", "Cc1cc(COc2cccc(c2)C(N)=N)cc(COc2cccc(c2)C(N)=N)c1"),
+        ("1-benzyl 4-nitro but-2-enedioate", "[O-][N+](=O)OC(=O)C=CC(=O)OCc1ccccc1"),
+        ("1,1'-[ethane-1,2-diylbis(pyridin-1-ium-4,1-diylmethylene)]dibenzene", "C(Cc1cc[n+](Cc2ccccc2)cc1)c1cc[n+](Cc2ccccc2)cc1"),
+        ("N2,N3,N'3-trimethylhex-5-ene-2,3,3-triamine", "CNC(C)C(CC=C)(NC)NC"),
+        ("(2S)-2-methylheptyl methyl benzene-1,2-dicarboxylate", "CCCCC[C@H](C)COC(=O)c1ccccc1C(=O)OC"),
+        ("4,4',4'',4'''-(nonane-2,4,6,8-tetrayl)tetraphenol", "CC(CC(CC(CC(C)c1ccc(O)cc1)c1ccc(O)cc1)c1ccc(O)cc1)c1ccc(O)cc1"),
+        ("1,1',1'',1''',1'''',1''''',1''''''-(nonane-1,2,4,6,7,8,9-heptayl)heptabenzene", "c1ccccc1CC(c1ccccc1)CC(c1ccccc1)CC(c1ccccc1)C(c1ccccc1)C(c1ccccc1)Cc1ccccc1"),
+        ("undecasiloxane", "[SiH3]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH3]"),
+        ("4,4',4'',4'''-[ethane-1,2-diylbis(oxycarbonylpropane-3,1-diylphosphanetriyl)]tetrabutanoic acid", "OC(=O)CCCP(CCCC(O)=O)CCCC(=O)OCCOC(=O)CCCP(CCCC(O)=O)CCCC(O)=O"),
+        ("3,3',3'',3'''-(indeno[1,2-b]fluorene-6,6,12,12-tetrayl)tetrapropanoic acid", "OC(=O)CCC1(CCC(O)=O)c2ccccc2-c2cc3c(cc12)-c1ccccc1C3(CCC(O)=O)CCC(O)=O"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),

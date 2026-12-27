@@ -1280,7 +1280,10 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let exact = if primed { format!("{el}'") } else { el.to_string() };
     let gem: Vec<usize> = n1.iter().copied().filter(|&b| f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el).collect();
     if gem.len() >= 2 {
-        if let Some(&b) = gem.iter().find(|&&b| f.atoms[b].label == exact) {
+        // `hexane-2,3,3-triamine` の `N3,N'3`: ラベルは N' と N''。3 位の中の順で選ぶ
+        let mut v = gem.clone();
+        v.sort_by_key(|&b| f.atoms[b].label.len());
+        if let Some(&b) = v.get(usize::from(primed)) {
             return Some(b);
         }
     }
