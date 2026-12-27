@@ -240,12 +240,16 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
             let mut nth: HashMap<String, usize> = HashMap::new();
             // 金属だけの名前 (`Calcium;lutetium`, 合金) はすべて中性
             let all_metal = pieces.iter().all(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0);
+            // 亜鉛とビスマスは陰イオンがあれば陽イオン、中性の成分だけとなら中性
+            let anion = pieces.iter().any(|p| p.comp.atoms.iter().any(|a| matches!(a.element.as_str(), "O" | "F" | "Cl" | "Br" | "I") && a.charge < 0) && p.comp.charge() < 0);
             for p in &mut pieces {
                 if p.comp.atoms.len() == 1 && p.comp.atoms[0].charge > 0 {
                     let el = p.comp.atoms[0].element.clone();
                     // アルカリ・アルカリ土類金属と Al は、つり合わなくても PubChem では常に陽イオン
                     // (100k 件の標本で sodium 1201/1201, lithium 530/530, magnesium 218/218)
-                    if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al") {
+                    if !all_metal && matches!(el.as_str(), "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba" | "Al")
+                        || anion && matches!(el.as_str(), "Zn" | "Bi")
+                    {
                         continue;
                     }
                     // `antimony(5+); ...; antimony`: 電荷を書いた語はそのまま。語と成分は同じ順に並ぶ
@@ -265,6 +269,11 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                 _ => None,
             });
             let written = cations.next().is_some_and(|c| c) && cations.all(|c| c);
+            // `…azaniumyl)octyl]azanium;iodide`, `Disodium;dodecyl sulfate`: 炭素のないイオンの語 (金属・ハロゲン化物・硫酸) の
+            // 個数は、PubChem では 2 つ以上なら必ず書く (`2,2,2-trifluoroacetate` などの有機のイオンは書かないことがある)
+            let plain = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if def.kind != IonKind::Adduct && !has_carbon(def.smiles) && !def.names[0].contains(' '));
+            let hydron = parts_ast.iter().flat_map(|p| p.words.iter()).any(|w| matches!(w, WordAst::Ion { def, .. } if def.smiles == "[H+]"));
+            let written = written || !hydron && parts_ast.iter().any(|p| matches!(&p.words[..], [w] if plain(w)));
             if written || pieces.iter().any(|p| p.comp.atoms.len() == 1 && p.comp.atoms[0].element != "C" && p.comp.atoms[0].charge > 1) {
                 ctx.warnings.push(format!("net charge {:+}", pieces.iter().map(|p| p.comp.charge() * p.count as i32).sum::<i32>()));
             } else {
@@ -312,6 +321,12 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
         features: ctx.features,
         warnings: ctx.warnings,
     })
+}
+
+/// SMILES に炭素があるか。`[Cl-]`, `[Ca+2]` の C は元素記号の一部。
+fn has_carbon(s: &str) -> bool {
+    let b = s.as_bytes();
+    (0..b.len()).any(|i| b[i] == b'c' && !(i > 0 && b[i - 1].is_ascii_uppercase()) || b[i] == b'C' && !b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase() && *c != b'c'))
 }
 
 /// SMILES に水素 (`[NH4+]`, `[H+]`) があるか。`[Hg+2]`, `[Hf+4]` の H は元素記号の一部。

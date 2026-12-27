@@ -197,3 +197,24 @@ fn metallocenes_and_their_esters() {
     same("methyl ferrocenecarboxylate", "COC(=O)[C-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]");
     same("dimethyl ferrocene-1,1'-dicarboxylate", "COC(=O)[C-]1C=CC=C1.COC(=O)[C-]1C=CC=C1.[Fe+2]");
 }
+
+/// セミコロンでつないだ名前では、無機のイオンの個数は書いたとおり (PubChem は 2 つ以上なら必ず書く)。
+#[test]
+fn counts_of_inorganic_ions_in_semicolon_names() {
+    same("N1,N1,N1,N8,N8,N8-hexamethyloctane-1,8-bis(aminium); iodide", "C[N+](C)(C)CCCCCCCC[N+](C)(C)C.[I-]");
+    same("Disodium;dodecyl sulfate", "CCCCCCCCCCCCOS(=O)(=O)[O-].[Na+].[Na+]");
+    same("Azanium;ZINC;formate", "C(=O)[O-].[NH4+].[Zn+2]");
+    same("1-(Chloromethyl)-3-(trifluoromethyl)benzene;ZINC", "C1=CC(=CC(=C1)C(F)(F)F)CCl.[Zn]");
+    // 有機のイオンと `hydron` は電荷がつり合うまで数える
+    same("Butanedioate;ethylazanium", "CC[NH3+].CC[NH3+].C(CC(=O)[O-])C(=O)[O-]");
+    same("Hydron;piperazine-2-carboxylic acid;dichloride", "[H+].[H+].C1CNC(CN1)C(=O)O.[Cl-].[Cl-]");
+}
+
+/// アルカリ金属の 2 原子分子は切らない。
+#[test]
+fn diatomic_alkali_metals() {
+    same("sodiosodium", "[Na][Na]");
+    same("potassiopotassium", "[K][K]");
+    same("lithiolithium", "[Li][Li]");
+    same("butyllithium", "[Li+].[CH2-]CCC");
+}
