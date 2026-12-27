@@ -2888,3 +2888,13 @@ fn leftover_racemic_dl_tags() {
     same("Butyric acid, 2-hydrazino-3-methyl-, DL-", "CC(C)C(NN)C(=O)O");
     same("2-Piperidinecarboxylic acid, 1-nitro-, DL-", "O=C(O)C1CCCCN1[N+](=O)[O-]");
 }
+
+#[test]
+fn greek_locants_on_amino_acids_and_n_oxalyl() {
+    same("beta-(3-Pyridyl)alanine", "NC(Cc1cccnc1)C(=O)O");
+    same("alpha-methylphenylalanine", "CC(N)(Cc1ccccc1)C(=O)O");
+    same("Fmoc-alpha-methyl-D-phenylalanine", "C[C@@](CC1=CC=CC=C1)(C(=O)O)NC(=O)OCC2C3=CC=CC=C3C4=CC=CC=C24");
+    same("acetylphenylalanine", "CC(=O)NC(Cc1ccccc1)C(=O)O");
+    same("L-ethionine", "CCSCC[C@H](N)C(=O)O");
+    same("N-Oxalylglycine", "OC(=O)CNC(=O)C(=O)O");
+}

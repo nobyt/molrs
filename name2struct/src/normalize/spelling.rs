@@ -2384,3 +2384,17 @@ pub(super) fn phenol_then_ester_word(n: Normalized) -> Normalized {
     let k = head.len() - 2;
     replace_hits(n, &t, vec![(k, k + 2, "yl".to_string())])
 }
+
+/// `N-oxalylglycine`, `N-Oxalylcysteine` (PubChem): 1 つの N に付く oxalyl は 1 価の oxalo (HOOC-CO-)
+pub(super) fn n_oxalyl_monovalent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("n-oxalyl")
+        .map(|(k, _)| k)
+        .filter(|&k| (k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ')) && !lo[k + 8..].starts_with("bis") && !lo[k + 8..].starts_with("di") && !lo[k + 8..].starts_with(' '))
+        .map(|k| (k + 2, k + 8, "oxalo".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}
