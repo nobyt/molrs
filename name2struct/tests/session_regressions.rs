@@ -3110,3 +3110,10 @@ fn racemic_sign_before_stereo_prefix_and_hyphenated_tbs() {
     same("tert-butyl-dimethylsilyloxy-benzene", "CC(C)(C)[Si](C)(C)Oc1ccccc1");
     same("(tert-butyl-dimethylsilanyloxy)acetaldehyde", "CC(C)(C)[Si](C)(C)OCC=O");
 }
+
+#[test]
+fn formazan_parent() {
+    // H2N-N=CH-N=NH, 1 は NH の端
+    same("1,5-Diphenylformazan", "c1ccc(NN=CN=Nc2ccccc2)cc1");
+    same("3-Chloro-1,5-diphenylformazan", "ClC(=NNc1ccccc1)N=Nc1ccccc1");
+}
