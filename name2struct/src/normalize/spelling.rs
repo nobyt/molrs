@@ -1012,6 +1012,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-2-bornyl", "bornan-2-yl", false, false, ""),
         ("isobornyl", "bornan-2-yl", false, false, ""),
         ("bornyl", "bornan-2-yl", false, false, ""),
+        // `l-Menthyl` = (1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl (天然の (-)-メントール), `d-` はその鏡像
+        ("l-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
+        ("(-)-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
+        ("d-menthyl", "[(1S,2R,5S)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
+        ("(+)-menthyl", "[(1S,2R,5S)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
         ("m-toluyl", "(3-methylphenyl)", false, false, ""),
         ("o-toluyl", "(2-methylphenyl)", false, false, ""),
         ("p-anisoyl", "(4-methoxybenzoyl)", false, false, ""),
