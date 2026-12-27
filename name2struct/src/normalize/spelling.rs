@@ -305,6 +305,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),
         ("bis(thioamide)", "dithioamide", false, false, ""),
+        ("bis(thiohydrazide)", "dithiohydrazide", false, false, ""),
         // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
         // 使えるようにアミンを母体にする
         ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),
