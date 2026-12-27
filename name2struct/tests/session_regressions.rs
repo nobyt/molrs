@@ -3154,3 +3154,21 @@ fn bracketed_ring_locant_substituents_braces_and_cas_commas() {
     same("1,1'-Biphenyl,4,4'-diisocyanato-", "O=C=Nc1ccc(cc1)-c1ccc(N=C=O)cc1");
     same("2h-Indol-2-one,1,3-dihydro-1-methyl-3-(phenylthio)-", "CN1C(=O)C(Sc2ccccc2)c2ccccc12");
 }
+
+#[test]
+fn cas_heading_comma_without_space_suffix_and_stereo() {
+    same("Cyclohexanol,(1R,2S)-2-methyl-", "C[C@H]1CCCC[C@H]1O");
+    same("Oxacyclododec-3-en-2-one,5,6-dihydroxy-12-methyl-,(3E,5R,6S,12R)-", "O1C(/C=C/[C@H]([C@H](CCCCC[C@H]1C)O)O)=O");
+    same("9H-fluoren-2-amine,n,9-bis[[4-(dimethylamino)phenyl]methylene]-", "CN(C)c1ccc(C=Nc2ccc3c(c2)C(=Cc2ccc(N(C)C)cc2)c2ccccc23)cc1");
+}
+
+#[test]
+fn uppercase_ortho_meta_para_and_piperonylidene() {
+    same("1,4-Bis(P-tolyl)-1,3-butadiene", "Cc1ccc(cc1)C=CC=Cc1ccc(C)cc1");
+    same("M-cresol", "Cc1cccc(O)c1");
+    same("N-(O-tolyl)acetamide", "CC(=O)Nc1ccccc1C");
+    same("P-Toluenesulfonic acid", "Cc1ccc(cc1)S(O)(=O)=O");
+    // (O- は元素のロカントのまま、P- は P を含む名前では元素のロカント)
+    same("O-methylhydroxylamine", "CON");
+    same("N-Piperonylidene-M-toluidine", "Cc1cccc(c1)N=Cc1ccc2OCOc2c1");
+}

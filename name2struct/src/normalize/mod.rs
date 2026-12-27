@@ -265,6 +265,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_alpha_locant(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
+    n = upper_ortho_meta_para(n);
     n = alkylene_oxide(n);
     n = n_carbamoylalkyl(n);
     n = alkylenebis_amide_n(n);
@@ -2508,6 +2509,51 @@ fn n_carbamoylalkyl(n: Normalized) -> Normalized {
     }
     if pieces.is_empty() {
         return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
+/// `1,4-Bis(P-tolyl)-1,3-butadiene`, `M-cresol`, `(O-tolyl)`: 大文字で書いた o-/m-/p-。
+/// M- はロカントにならないので常に、P- は名前に P がなければ、O- は O に付かない基 (tolyl など) の前だけ
+fn upper_ortho_meta_para(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let has_p = lo.contains("phosph") || lo.contains("phospha") || lo.contains("phosphor");
+    const ARENE: &[&str] = &["tolyl", "xylyl", "xylene", "phenylene", "cresol", "toluidin", "toluic", "toluene", "toluoyl", "terphenyl", "quaterphenyl", "anisyl", "anisidin", "cymene", "hydroxyphenyl", "aminophenyl", "nitrophenyl", "chlorophenyl", "bromophenyl", "methoxyphenyl", "fluorophenyl", "methylphenyl", "tolu"];
+    const SUB: &[&str] = &["chloro", "bromo", "iodo", "fluoro", "nitro", "methoxy", "methyl", "ethyl", "hydroxy", "amino", "cyano", "carboxy", "phenyl"];
+    let mut hits: Vec<usize> = Vec::new();
+    for i in 0..b.len().saturating_sub(2) {
+        if !matches!(b[i], b'O' | b'M' | b'P') || b[i + 1] != b'-' || i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'\'' || b[i - 1] == b',') {
+            continue;
+        }
+        // (後ろのロカントの並び `O,O-` は元素のロカント)
+        let rest = &lo[i + 2..];
+        let arene = ARENE.iter().any(|w| rest.starts_with(w));
+        let sub = SUB.iter().any(|w| rest.starts_with(w)) && (rest.contains("benz") || rest.contains("phen") || rest.contains("anilin") || rest.contains("tolu") || rest.contains("pyridin"));
+        let ok = match b[i] {
+            b'M' => arene || sub,
+            b'P' => !has_p && (arene || sub),
+            _ => arene && !rest.starts_with("tolu") || rest.starts_with("toluidin") || rest.starts_with("toluic") || rest.starts_with("tolyl"),
+        };
+        if ok {
+            hits.push(i);
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let mut pieces = Vec::new();
+    let mut last = 0;
+    let lows: Vec<String> = hits.iter().map(|&i| (b[i + 2] as char).to_ascii_lowercase().to_string()).collect();
+    for (k, &i) in hits.iter().enumerate() {
+        pieces.push(Piece::Src(last..i));
+        pieces.push(Piece::Lit(match b[i] { b'O' => "o", b'M' => "m", _ => "p" }, i));
+        pieces.push(Piece::Src(i + 1..i + 2));
+        // (`P-Chlorophenyl`: 続く語頭の大文字も)
+        pieces.push(Piece::Lit(&lows[k], i + 2));
+        last = i + 3;
     }
     pieces.push(Piece::Src(last..t.len()));
     assemble(&n, &pieces)
