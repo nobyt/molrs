@@ -1912,6 +1912,8 @@ impl Namer<'_> {
         l.sort();
         match &l[..] {
             &[(1, "O", a), (2, "O", b)] if end(a, 1) && end(b, 0) => Some((rank::ACID, "carboxylic acid", "carboxy")),
+            &[(1, "N", a), (2, "O", b)] if end(a, 2) && end(b, 0) => Some((rank::AMIDE, "carboxamide", "carbamoyl")),
+            &[(1, "N", a), (2, "N", b)] if end(a, 2) && end(b, 1) => Some((rank::AMIDE + 3, "carboximidamide", "carbamimidoyl")),
             &[(3, "N", a)] if end(a, 0) => Some((rank::NITRILE, "carbonitrile", "cyano")),
             _ => None,
         }
@@ -2058,7 +2060,7 @@ impl Namer<'_> {
     fn boronic(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         let y: Vec<usize> = m.adj[c].iter().map(|x| x.0).collect();
-        if y.len() != 3 || m.adj[c].iter().any(|x| x.1 != 1) {
+        if y.len() + usize::from(m.atoms[c].h) != 3 || self.opt.full && y.len() != 3 || m.adj[c].iter().any(|x| x.1 != 1) {
             return Ok(None);
         }
         let (mut oh, mut om, mut r) = (0, 0, vec![]);
@@ -2067,11 +2069,13 @@ impl Namer<'_> {
                 Arm::Oh => oh += 1,
                 Arm::Om if !self.opt.full => om += 1,
                 Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
+                // `methyl(methylamino)borinic acid`, `chloro(ethyl)borinic acid`
+                Arm::N(_) | Arm::Hal(_) if !self.opt.full => r.push(b),
                 _ => return Ok(None),
             }
         }
         // `diphenylborinic acid`
-        if !self.opt.full && (oh, om, r.len()) == (1, 0, 2) {
+        if !self.opt.full && (oh, om) == (1, 0) && r.len() + usize::from(m.atoms[c].h) == 2 {
             let l = r.iter().map(|&b| Ok((At::None, self.sub(b, c, 1, None)?))).collect::<R<Vec<_>>>()?;
             return Ok(Some((rank::ACID + rank::BORINIC, format!("{}borinic acid", Prefixes::new(l).text(false)))));
         }

@@ -1644,3 +1644,18 @@ fn radicals_on_other_heteroatoms() {
         ("CO[Si](OC)O[Si](OC)OC", "oxybis[di(methoxy)-lambda3-silane]"),
     ]);
 }
+
+#[test]
+fn silanols_and_borinic_acids() {
+    check(&[
+        // ヒドロキシ基はアミン・エーテルより上位
+        ("CN[Si](O)(O)O", "(methylamino)silanetriol"),
+        ("CO[Si](C)(C)O", "methoxydi(methyl)silanol"),
+        ("O[SiH3]", "silanol"),
+        ("CB(Cl)O", "chloro(methyl)borinic acid"),
+        ("OBc1ccc(N)cc1", "(4-aminophenyl)borinic acid"),
+        ("CNB(O)O", "(methylamino)boronic acid"),
+        ("NC(=N)[SiH2][SiH2]C(N)=N", "disilane-1,2-dicarboximidamide"),
+        ("CCC(=N)[Se]c1ccccc1C(=O)O", "2-(propanimidoylselanyl)benzoic acid"),
+    ]);
+}

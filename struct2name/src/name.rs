@@ -2814,8 +2814,17 @@ impl<'a> Namer<'a> {
         let lone = |b: usize, h: u8| m.adj[b].len() == 1 && m.atoms[b].q == 0 && m.atoms[b].h == h && m.atoms[b].iso.is_none();
         // `tris(aziridin-1-yl)-lambda5-phosphanone`: 環の窒素は置換基
         let ring_n = |b: usize| m.el(a) == "P" && m.is_ring_n(b) && m.atoms[b].q == 0;
-        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0));
-        if rest.is_empty() || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
+        // `(methylamino)silanetriol`, `methoxydi(methyl)silanol`: ヒドロキシ基はアミンやエーテルより上位
+        let silanol = matches!(m.el(a), "Si" | "Ge") && m.adj[a].iter().any(|x| m.el(x.0) == "O" && lone(x.0, 1));
+        let side = |b: usize| {
+            m.atoms[b].q == 0 && match m.el(b) {
+                "N" => !m.adj[b].iter().any(|x| x.1 != 1 || m.is_acyl_c(x.0)),
+                "O" | "S" => m.others(b, a).iter().any(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                _ => m.halide(b).is_some(),
+            }
+        };
+        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0) && !(silanol && side(x.0)));
+        if rest.is_empty() && !silanol || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
             return None;
         }
         let atoms: Vec<usize> = cut.iter().map(|x| x.0).collect();
@@ -2983,6 +2992,6 @@ fn acyl_text(t: String) -> Sub {
         .iter()
         .find_map(|(a, b)| t.strip_suffix(a).map(|h| format!("{h}{b}")));
     let simple = t.chars().all(|c| c.is_ascii_lowercase())
-        && (matches!(t.as_str(), "acetyl" | "benzoyl" | "formyl") || t.strip_suffix("anoyl").is_some_and(|s| (3..100).any(|n| stem(n) == s)));
+        && (matches!(t.as_str(), "acetyl" | "benzoyl" | "formyl" | "ethanimidoyl" | "methanimidoyl") || t.strip_suffix("anoyl").or_else(|| t.strip_suffix("animidoyl")).is_some_and(|s| (3..100).any(|n| stem(n) == s)));
     Sub { text: t, simple, amido, unit: false }
 }
