@@ -511,6 +511,7 @@ fn counted_cations_and_acid_salts() {
         // 酸の水素はリンごとに 1 つずつ
         ("disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)", "CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]"),
         ("sodium trihydrogen methylenebis(phosphonate)", "OP(=O)(O)CP(=O)(O)[O-].[Na+]"),
+        ("2,2'-dimethyl-2,2'-dioxo-2,2',3,3'-tetrahydro-1H,1'H-1,1'-bi-2lambda5-benzophosphole", "CP1(=O)Cc2ccccc2C1C1c2ccccc2CP1(C)=O"),
         ("2,2',6,6'-tetramethyl[4,4'-bi-1lambda4-thiopyran]-1,1'-bis(ylium)", "CC1=CC(=CC(=[S+]1)C)C2=CC(=[S+]C(=C2)C)C"),
     ] {
         same(n, s);

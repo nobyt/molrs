@@ -2021,7 +2021,9 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
             let v = r.bytes().take_while(u8::is_ascii_digit).count();
             let e = d + 6 + v;
             let k = t[..i].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |x| x + 1);
-            if v == 1 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) && t[k..i].contains('\'') {
+            if v == 1 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) && t[k..i].contains('\'')
+                // `1,1'-bi-2lambda5-benzophosphole`: 番号はベンゾ環の名前のもの
+                && !(lc[e + 1..].starts_with("benz") && !lc[e + 1..].starts_with("benzo[")) {
                 let k = if k > 0 && b[k - 1] == b'[' { k - 1 } else { k };
                 let glue = if k > 0 && b[k] == b'[' && (b[k - 1].is_ascii_alphabetic() || b[k - 1] == b')') { "-" } else { "" };
                 let (l, v) = (&t[j..d], &t[d..e]);
