@@ -3066,7 +3066,7 @@ impl<'a> Namer<'a> {
                 _ => m.halide(b).is_some(),
             }
         };
-        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0) && !(silanol && side(x.0)));
+        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c_or_link(x.0) && !ring_n(x.0) && !(silanol && side(x.0)));
         if rest.is_empty() && !silanol || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
             return None;
         }
