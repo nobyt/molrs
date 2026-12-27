@@ -288,9 +288,22 @@ impl<'a> Namer<'a> {
                     // `(S)-N-ethyl-N-methylaniline N-oxide`: 立体の N を母体の名前の前に
                     // `(R)-2-methylpropane-2-sulfinamide` の S も
                     let centre = |g: &Group| g.tags.first().filter(|x| x.1 == "N" && m.atoms[x.0].q == 1).map(|x| x.0).or(g.core.first().copied().filter(|&a| !m.is_c(a) && m.el(a) != "N"));
-                    let st = if let ([g], false) = (&set[..], self.opt.full) { centre(g).and_then(|a| m.atoms[a].rs) } else { None };
+                    // (同じ接尾語の基がほかにもあれば、配置が同じときだけ)
+                    let rs: Vec<_> = set.iter().map(|g| centre(g).and_then(|a| m.atoms[a].rs)).collect();
+                    let same = rs.windows(2).all(|w| w[0] == w[1]);
+                    let t = self.with_suffix(&set, &gs[*i].suf);
+                    let st = match &t {
+                        _ if self.opt.full => None,
+                        // `…bis[(R)-2-methylpropane-2-sulfinamide]`: 単位が既に持つ
+                        Ok(t) if crate::text::last_group(t).is_some_and(|x| x.starts_with("(R)-") || x.starts_with("(S)-")) => None,
+                        _ if same => rs[0],
+                        // 配置の違う基があれば、主特性基に選ばれた 1 つの配置
+                        // (`(S)-N,4-dimethyl-N-[(R)-4-methylbenzene-1-sulfinyl]benzene-1-sulfinamide`)
+                        Ok(t) => set.iter().zip(&rs).find(|(g, c)| c.is_some() && self.with_suffix(&[**g], &gs[*i].suf).is_ok_and(|x| x == *t)).and_then(|x| *x.1),
+                        Err(_) => None,
+                    };
                     // エステルの語の後に: `ethyl (R)-4-nitrobenzene-1-sulfinate`
-                    self.with_suffix(&set, &gs[*i].suf).map(|t| match st {
+                    t.map(|t| match st {
                         Some(c) if !set[0].esters.is_empty() => t.rsplit_once(' ').map(|(w, r)| format!("{w} ({c})-{r}")).unwrap_or(t),
                         Some(c) => format!("({c})-{t}"),
                         None => t,
@@ -945,7 +958,8 @@ impl<'a> Namer<'a> {
         by.sort();
         let simple = |t: &str| rs.iter().any(|r| r.2.text == t && r.2.simple);
         let tag = rs[0].1;
-        let many = by.len() > 1 && n > 1;
+        // 同じ原子に付いた酸の基は区別できない (`ethyl methyl methanedisulfonate`)
+        let many = by.len() > 1 && n > 1 && rs.iter().any(|r| r.0 != rs[0].0);
         let mut out = Vec::new();
         for (_, k, t) in &by {
             let body = if *k > 1 { times(*k, &rs.iter().find(|r| r.2.text == *t).unwrap().2, false) } else { t.clone() };
@@ -2226,7 +2240,7 @@ impl<'a> Namer<'a> {
                 } else {
                     None
                 };
-                if let Some(t) = t.filter(|t| st.is_empty() || !t.starts_with('(')) {
+                if let Some(t) = t.filter(|t| st.is_empty() || !self.opt.full || !t.starts_with('(')) {
                     return Ok(Sub::complex(st + &t));
                 }
             }
@@ -2279,8 +2293,8 @@ impl<'a> Namer<'a> {
                 } else {
                     format!("{}{w}", self.sub(y, r, 1, None)?.enc())
                 };
-                // 立体の記述子は続けて書けない: `(S)-[(1R,2S)-2-フルオロシクロヘキシル]スルフィニル`
-                let t = if !st.is_empty() && t.starts_with('(') { format!("{}{w}", self.sub(y, r, 1, None)?.enc()) } else { t };
+                // `(S)-(1R,2S)-2-fluorocyclohexane-1-sulfinyl`。最後の手段では続けずに `(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl`
+                let t = if !st.is_empty() && t.starts_with('(') && (self.opt.full || a.el != "S") { format!("{}{w}", self.sub(y, r, 1, None)?.enc()) } else { t };
                 let amido = (ox == 2 && a.el == "S" && t.ends_with("sulfonyl") && (m.in_ring(y) || m.is_c(y))).then(|| format!("{}amido", &t[..t.len() - 2]));
                 // `(dimethyl-1,2-oxazole-4-sulfonyl)…` → `3,5-dimethyl-1,2-oxazole-4-sulfonamido`
                 let amido = match amido {

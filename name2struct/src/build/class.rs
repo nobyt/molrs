@@ -106,7 +106,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
                 }
             }
             for st in &s.stereo {
-                resolve_stereo(&mut f, st, s.stereo_qualifier, ctx);
+                resolve_stereo(&mut f, st, s.stereo_qualifier, None, ctx);
             }
             Ok(f)
         }

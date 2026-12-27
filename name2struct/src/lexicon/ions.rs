@@ -202,6 +202,8 @@ pub static IONS: &[IonDef] = &[
     i(&["phosphorodibromidate"], "BrP(=O)(Br)[O-]", ION),
     i(&["phosphorodifluoridate"], "FP(=O)(F)[O-]", ION),
     i(&["phosphorodichloridothioate"], "ClP(=S)(Cl)[O-]", ION),
+    i(&["phosphorodichloridodithioate"], "ClP(=S)(Cl)[S-]", ION),
+    i(&["phosphorodifluoridodithioate"], "FP(=S)(F)[S-]", ION),
     i(&["phosphorochloridite"], "ClP([O-])[O-]", ION),
     i(&["phosphorodichloridite"], "ClP(Cl)[O-]", ION),
     i(&["phosphorobromidite"], "BrP([O-])[O-]", ION),

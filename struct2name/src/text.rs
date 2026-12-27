@@ -42,6 +42,21 @@ pub enum At {
     Loc(Loc),
 }
 
+/// 名前の最後の括弧の中身 (`…bis[(R)-2-methylpropane-2-sulfinamide]`)。括弧で終わらなければ None。
+pub(crate) fn last_group(t: &str) -> Option<&str> {
+    let body = t.strip_suffix([']', ')', '}'])?;
+    let mut depth = 0;
+    for (i, c) in body.char_indices().rev() {
+        match c {
+            ']' | ')' | '}' => depth += 1,
+            '[' | '(' | '{' if depth == 0 => return Some(&body[i + 1..]),
+            '[' | '(' | '{' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// 中身の括弧の深さを見て次の括弧で囲む。環の記述子 (`[4,5-b]`, `[2.2.1]`) は数えない。
 pub fn wrap(t: &str) -> String {
     let b = t.as_bytes();
@@ -63,7 +78,7 @@ pub fn wrap(t: &str) -> String {
                 // 擬不斉の `(1r,4r)` も
                 let count = !desc || c == b'(' && inner.split(',').all(|w| w.ends_with(['r', 's']) && w[..w.len() - 1].bytes().all(|c| c.is_ascii_digit()));
                 // 環集合とスピロの角括弧も名前の一部 (`([1,1'-biphenyl]-4-yl)methanamine`)
-                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | ':' | '\'' | 'a'..='c')).strip_prefix('-').is_some_and(|x| ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| x.starts_with(w)) && !x.starts_with("tert-")));
+                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | ':' | '\'' | 'a'..='c')).strip_prefix('-').is_some_and(|x| ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| x.starts_with(w)) && !x.starts_with("tert-") && !["bis(", "bis[", "bis{"].iter().any(|w| x.starts_with(w))));
                 let count = count && !ring;
                 stack.push(count);
                 if count {
