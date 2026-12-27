@@ -34,6 +34,9 @@ pub struct Style {
     pub font_family: &'static str,
     /// 原子ラベルのフォントサイズ (pt)
     pub font_size_pt: f64,
+    /// 芳香環を、交互の二重結合でなく環の中の円で描く。円にすると構造を読み違える環
+    /// (キノンやピリドンなど) は二重結合のまま。既定は false
+    pub aromatic_circles: bool,
     /// 単段組の図幅上限 (in)。超過してもエラーにはせず利用側の判断材料
     pub max_width_single_col_in: Option<f64>,
     /// 二段組の図幅上限 (in)
@@ -53,6 +56,7 @@ impl Style {
             margin_width_pt: 1.6,
             font_family: "Helvetica, Arial, sans-serif",
             font_size_pt: 10.0,
+            aromatic_circles: false,
             max_width_single_col_in: None,
             max_width_double_col_in: None,
         }
@@ -81,6 +85,7 @@ impl Style {
             margin_width_pt: 0.042 * PT_PER_CM, // 1.191 pt
             font_family: "Arial, Helvetica, sans-serif",
             font_size_pt: 6.0,
+            aromatic_circles: false,
             max_width_single_col_in: None,
             max_width_double_col_in: None,
         }
@@ -99,6 +104,7 @@ impl Style {
             margin_width_pt: 1.6,
             font_family: "Arial, Helvetica, sans-serif",
             font_size_pt: 7.0,
+            aromatic_circles: false,
             max_width_single_col_in: None,
             max_width_double_col_in: None,
         }
@@ -108,6 +114,20 @@ impl Style {
     /// ChemDraw「Wiley Document」= ACS 同値との情報に基づく (要確認)。
     pub fn wiley() -> Style {
         Style::iupac_default()
+    }
+
+    /// 芳香環を円で描く。
+    ///
+    /// ```
+    /// use molrs::depict::{depict_svg, Style};
+    /// let style = Style::acs_1996().with_aromatic_circles();
+    /// assert!(depict_svg("c1ccccc1", &style).unwrap().contains("<circle"));
+    /// ```
+    pub fn with_aromatic_circles(self) -> Style {
+        Style {
+            aromatic_circles: true,
+            ..self
+        }
     }
 
     /// レイアウト単位 (結合長 = 1.0) → pt のスケール係数。

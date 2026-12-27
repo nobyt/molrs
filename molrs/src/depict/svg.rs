@@ -13,6 +13,7 @@
 
 use crate::graph::MoleculeGraph;
 
+use super::aromatic;
 use super::chain_layout::{hidden_h_counts, visible_adjacency};
 use super::decor::{BondLook, Canvas, Decor};
 use super::label::{
@@ -51,6 +52,12 @@ pub(crate) enum Op {
         pts: Vec<Point2>,
         width: f64,
     },
+    /// 塗らない円 (芳香環)
+    Circle {
+        center: Point2,
+        radius: f64,
+        width: f64,
+    },
     Text {
         anchor: Point2,
         label: AtomLabel,
@@ -73,6 +80,7 @@ fn double_bond_style(
     g: &MoleculeGraph,
     c: &Coords2D,
     vadj: &[Vec<usize>],
+    orders: &[f64],
     a: usize,
     b: usize,
 ) -> DoubleStyle {
@@ -83,7 +91,7 @@ fn double_bond_style(
     let doubles = |ring: &Vec<usize>| {
         g.bonds
             .iter()
-            .zip(&g.kekule_bond_orders)
+            .zip(orders)
             .filter(|(x, &o)| o == 2.0 && has_edge(ring, x.begin_idx, x.end_idx))
             .count()
     };
@@ -321,6 +329,13 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
     };
 
     let mut ops: Vec<Op> = Vec::new();
+    let aromatic = s
+        .aromatic_circles
+        .then(|| aromatic::find(g, c, &at, &labels, &extra.blank, s, scale));
+
+    let orders = aromatic
+        .as_ref()
+        .map_or(&g.kekule_bond_orders, |a| &a.orders);
 
     // 結合
     let spacing = s.bond_spacing_frac * scale;
@@ -396,7 +411,7 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
             continue;
         }
 
-        let order = g.kekule_bond_orders[bi];
+        let order = orders[bi];
         let mut offsets: Vec<(Point2, f64, f64)> = Vec::new();
         if order >= 3.0 {
             // 三重結合: センター 3 本
@@ -405,7 +420,7 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
             }
         } else if order >= 2.0 {
             // pt 座標は y が反転しているので、左右も入れ替わる
-            match double_bond_style(g, c, &vadj, i, j) {
+            match double_bond_style(g, c, &vadj, orders, i, j) {
                 DoubleStyle::Centered => {
                     for side in [-1.0, 1.0] {
                         // 隣の結合の線まで伸ばす (または縮める)
@@ -450,6 +465,13 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
     }
 
     cut_rear_bonds(g, c, &starts, &mut ops, 1.5 * s.line_width_pt + 0.5);
+    for (center, radius) in aromatic.iter().flat_map(|a| a.circles.iter().copied()) {
+        ops.push(Op::Circle {
+            center,
+            radius,
+            width: s.line_width_pt,
+        });
+    }
 
     // ラベル
     let boxes: Vec<Vec<Rect>> = labels
@@ -496,6 +518,11 @@ impl Drawing {
                     visit(*p2);
                 }
                 Op::Polygon(pts) | Op::Path { pts, .. } => pts.iter().for_each(|&p| visit(p)),
+                Op::Circle { center, radius, .. } => {
+                    let r = Point2::new(*radius, *radius);
+                    visit(*center - r);
+                    visit(*center + r);
+                }
                 Op::Text { anchor, label } => {
                     for r in &label.rects {
                         visit(*anchor + r.min);
@@ -527,6 +554,7 @@ impl Op {
                 *p2 = *p2 + by;
             }
             Op::Polygon(pts) | Op::Path { pts, .. } => pts.iter_mut().for_each(|p| *p = *p + by),
+            Op::Circle { center, .. } => *center = *center + by,
             Op::Text { anchor, .. } => *anchor = *anchor + by,
         }
     }
@@ -566,6 +594,16 @@ pub(crate) fn write_svg(d: &Drawing, s: &Style) -> String {
                 out.push_str(&format!(
                     "  <polygon points=\"{}\" fill=\"black\"/>\n",
                     coords.join(" ")
+                ));
+            }
+            Op::Circle {
+                center,
+                radius,
+                width,
+            } => {
+                out.push_str(&format!(
+                    "  <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"black\" stroke-width=\"{}\"/>\n",
+                    fmt(center.x), fmt(center.y), fmt(*radius), fmt(*width),
                 ));
             }
             Op::Text { anchor, label } => {
