@@ -144,6 +144,104 @@ pub(super) fn aminoacyl_config(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// 略号の環の置換基 (`Phe(4-Cl)` の `Cl`, `Bn(3-OMe)` の `OMe`) の接頭語名
+fn ring_group(g: &str) -> Option<&'static str> {
+    Some(match g {
+        "Cl" => "chloro",
+        "F" => "fluoro",
+        "Br" => "bromo",
+        "I" => "iodo",
+        "NO2" => "nitro",
+        "Me" => "methyl",
+        "OMe" => "methoxy",
+        "OEt" => "ethoxy",
+        "NH2" => "amino",
+        "CN" => "cyano",
+        "OH" => "hydroxy",
+        "CF3" => "(trifluoromethyl)",
+        "OCF3" => "(trifluoromethoxy)",
+        "tBu" => "tert-butyl",
+        "iPr" => "(propan-2-yl)",
+        "Ph" => "phenyl",
+        "Et" => "ethyl",
+        "Ac" => "acetyl",
+        "vinyl" => "ethenyl",
+        "ethynyl" => "ethynyl",
+        "CO2H" => "carboxy",
+        "SMe" => "(methylsulfanyl)",
+        _ => return None,
+    })
+}
+
+/// 環の置換基の略号 `4-Cl`, `3,5-diI`, `2,6-diCF3` → `4-chloro`, `3,5-diiodo`, `2,6-bis(trifluoromethyl)`
+fn ring_spec(spec: &str) -> Option<String> {
+    // 別々の基 `2-OH,3-Me` → `2-hydroxy-3-methyl`
+    if spec.contains(',') && spec.split(',').all(|p| p.contains('-')) {
+        return spec.split(',').map(ring_spec).collect::<Option<Vec<_>>>().map(|v| v.join("-"));
+    }
+    let (locs, grp) = spec.split_once('-')?;
+    if locs.is_empty() || !locs.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_digit()) {
+        return None;
+    }
+    let k = locs.split(',').count();
+    let (mult, g) = match k {
+        1 => ("", grp),
+        2 => ("di", grp.strip_prefix("di").unwrap_or(grp)),
+        3 => ("tri", grp.strip_prefix("tri").unwrap_or(grp)),
+        _ => return None,
+    };
+    let gname = ring_group(g)?;
+    let mult = if gname.starts_with('(') && !mult.is_empty() { if k == 2 { "bis" } else { "tris" } } else { mult };
+    Some(format!("{locs}-{mult}{gname}"))
+}
+
+/// ペプトイド・N-置換残基の窒素の置換基 `N(Bn(3-Me))Phe`, `N(Mes)Gly`, `N(Ph(4-F))Gly`, `N(EtPh)Abu` の中身
+fn n_substituent(s: &str) -> Option<String> {
+    let simple = match s {
+        "Me" => "methyl",
+        "Et" => "ethyl",
+        "Pr" => "propyl",
+        "Bu" => "butyl",
+        "iPr" => "(propan-2-yl)",
+        "iBu" => "(2-methylpropyl)",
+        "sBu" => "(butan-2-yl)",
+        "tBu" => "tert-butyl",
+        "cPr" => "cyclopropyl",
+        "cBu" => "cyclobutyl",
+        "cPent" => "cyclopentyl",
+        "cHex" => "cyclohexyl",
+        "allyl" => "(prop-2-en-1-yl)",
+        "pentyl" | "hexyl" | "heptyl" | "octyl" => s,
+        "Bn" | "Bzl" => "benzyl",
+        "Ph" => "phenyl",
+        "Mbzl" => "[(4-methylphenyl)methyl]",
+        "Mob" => "[(4-methoxyphenyl)methyl]",
+        "EtPh" => "(2-phenylethyl)",
+        "EtOH" => "(2-hydroxyethyl)",
+        "Mes" => "(methanesulfonyl)",
+        "Bes" => "(benzenesulfonyl)",
+        "Tos" => "(4-methylbenzenesulfonyl)",
+        "SO2NMe2" => "(dimethylsulfamoyl)",
+        "SO2Et" => "(ethanesulfonyl)",
+        _ => "",
+    };
+    if !simple.is_empty() {
+        return Some(simple.to_string());
+    }
+    let (base, spec) = s.strip_suffix(')')?.split_once('(')?;
+    let r = ring_spec(spec)?;
+    match base {
+        "Ph" => Some(format!("({r}phenyl)")),
+        "Bn" => Some(format!("[({r}phenyl)methyl]")),
+        _ => None,
+    }
+}
+
+/// 慣用名のない残基の `{I}` に入れる、アミノ基の置換基の並び `(acyl)(3-methylbenzyl)`
+fn amino_subs(inner: Option<&str>, subs: &[String]) -> String {
+    inner.map(|i| format!("({i})")).into_iter().chain(subs.iter().map(|x| if x.starts_with(['(', '[']) { x.clone() } else { format!("({x})") })).collect()
+}
+
 /// 3 文字略号のペプチド `H-Ser-Met-Val-Tyr-OH`, `H-DL-Val-DL-Leu-OH`, `H-Val-Arg-Lys-Gly-Tyr-NH2` を
 /// `L-seryl-L-methionyl-L-valyl-L-tyrosine` にする (略号だけなら L、`DL-`・`xi` は立体なし)。
 pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
@@ -251,6 +349,11 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         ("Tos", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
         ("Ts", "N-(4-methylbenzenesulfonyl)-", "4-methylbenzenesulfonyl"),
         ("Trt", "N-trityl-", "trityl"),
+        ("Bes", "N-(benzenesulfonyl)-", "benzenesulfonyl"),
+        ("Mes", "N-(methanesulfonyl)-", "methanesulfonyl"),
+        ("Me2NSO2", "N-(dimethylsulfamoyl)-", "dimethylsulfamoyl"),
+        // 括弧の付いた保護基 (`Bes(4-Cl)`, `deamino-Phg(3,5-diMe)`) の場所 (中身は dyn_cap)
+        ("~dyn", "", ""),
         // `deamino-Cys` (N 末端の 3-sulfanylpropanoyl; 下で `deamino~Cys` にする)
         ("deamino~Cys", "N-(3-sulfanylpropanoyl)-", "3-sulfanylpropanoyl"),
     ];
@@ -267,6 +370,15 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         ("OCH3", "methyl ", 2),
         ("NHMe", "N-methyl-", 3),
         ("NHEt", "N-ethyl-", 3),
+        ("NHPr", "N-propyl-", 3),
+        ("NHiPr", "N-(propan-2-yl)-", 3),
+        ("NHBu", "N-butyl-", 3),
+        ("NHiBu", "N-(2-methylpropyl)-", 3),
+        ("NHtBu", "N-tert-butyl-", 3),
+        ("NHcPent", "N-cyclopentyl-", 3),
+        ("NHcHex", "N-cyclohexyl-", 3),
+        ("NHBn", "N-benzyl-", 3),
+        ("NHPh", "N-phenyl-", 3),
         ("pNA", "N-(4-nitrophenyl)-", 3),
         ("AMC", "N-(4-methyl-2-oxo-2H-chromen-7-yl)-", 3),
         ("MNA", "N-(4-methoxynaphthalen-2-yl)-", 3),
@@ -296,13 +408,90 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
             }
         }
     }
-    // `N(Me)Phe`: N-メチルの残基 (括弧を外して印を付ける)
-    let mut t = t.replace("N(Me)", "Nme");
+    // N 末端の保護基で括弧の付くもの: `Bes(4-Cl)-` (置換ベンゼンスルホニル) と、`Ph(2,5-diMe)-`
+    // (アリール: 最初の残基の N の置換基)
+    let mut dyn_cap: Option<(String, String)> = None;
+    let mut first_sub: Option<String> = None;
+    // `deamino-Phg` = phenylacetyl, `deamino-Phe` = 3-phenylpropanoyl, `deamino-Gly` = acetyl (環の置換基も)
+    for (base, stem) in [("deamino-Phg", "2-{}acetyl"), ("deamino-Phe", "3-{}propanoyl"), ("deamino-Gly", "")] {
+        let Some(rest) = t.strip_prefix(base) else { continue };
+        let (aryl, rest) = if let Some(r) = rest.strip_prefix('-') {
+            ("phenyl".to_string(), r.to_string())
+        } else if let Some(r) = rest.strip_prefix('(').filter(|_| !stem.is_empty()) {
+            let Some((spec, r)) = r.split_once(")-") else { return n };
+            let Some(sp) = ring_spec(spec) else { return n };
+            (format!("({sp}phenyl)"), r.to_string())
+        } else {
+            return n;
+        };
+        let acyl = if stem.is_empty() { "acetyl".to_string() } else { stem.replace("{}", &aryl) };
+        dyn_cap = Some((format!("N-[{acyl}]-"), acyl));
+        t = format!("~dyn-{rest}");
+        break;
+    }
+    for base in ["Bes(", "Ph(", "Ph-"] {
+        if dyn_cap.is_some() || !t.starts_with(base) {
+            continue;
+        }
+        let (tok, rest) = if base == "Ph-" {
+            ("Ph".to_string(), t[3..].to_string())
+        } else {
+            let Some(cl) = t.find(")-") else { return n };
+            (t[..cl + 1].to_string(), t[cl + 2..].to_string())
+        };
+        if tok == "Ph" {
+            first_sub = Some("phenyl".into());
+        } else {
+            let spec = &tok[base.len()..tok.len() - 1];
+            let Some(r) = ring_spec(spec) else { return n };
+            if base == "Bes(" {
+                dyn_cap = Some((format!("N-({r}benzenesulfonyl)-"), format!("{r}benzenesulfonyl")));
+            } else {
+                first_sub = Some(format!("({r}phenyl)"));
+            }
+        }
+        t = format!("{}{rest}", if dyn_cap.is_some() { "~dyn-" } else { "" });
+        break;
+    }
+    // `N(Me)Phe`, `N(Bn(3-Me))Phe`, `N(Mes)Gly`: 残基の N の置換基 (括弧を外して `NQ<番号>Q` の印にする)
+    let mut subtab: Vec<String> = Vec::new();
+    let mut from = 0;
+    while let Some(off) = t[from..].find("N(") {
+        let i = from + off;
+        if i > 0 && t.as_bytes()[i - 1] != b'-' {
+            from = i + 2;
+            continue;
+        }
+        let b = t.as_bytes();
+        let (mut d, mut q) = (0i32, i + 1);
+        while q < b.len() {
+            match b[q] {
+                b'(' => d += 1,
+                b')' => {
+                    d -= 1;
+                    if d == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            q += 1;
+        }
+        if q >= b.len() || !b.get(q + 1).is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'x') {
+            from = i + 2;
+            continue;
+        }
+        let Some(name) = n_substituent(&t[i + 2..q]) else { return n };
+        let mark = format!("NQ{}Q", subtab.len());
+        subtab.push(name);
+        t = format!("{}{mark}{}", &t[..i], &t[q + 1..]);
+        from = i + mark.len();
+    }
     if let Some(r) = t.strip_prefix("deamino-Cys-") {
         t = format!("deamino~Cys-{r}");
     }
     // 環の置換基 `Phe(4-Cl)`, `Tyr(3,5-diI)`, `Trp(5-F)` → `Phe@4^Cl`, `Tyr@3%5^diI`
-    for aa in ["Phe", "Tyr", "Trp"] {
+    for aa in ["Phe", "Tyr", "Trp", "Phg"] {
         let open = format!("{aa}(");
         let mut from = 0;
         while let Some(off) = t[from..].find(&open) {
@@ -310,9 +499,7 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
             let st = i + open.len();
             let Some(cl) = t[st..].find(')') else { break };
             let inner = t[st..st + cl].to_string();
-            let ok = inner.split_once('-').is_some_and(|(l, g)| {
-                !l.is_empty() && l.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_digit()) && !g.is_empty() && g.bytes().all(|c| c.is_ascii_alphanumeric())
-            });
+            let ok = !inner.contains(['(', '^', '%']) && ring_spec(&inner).is_some();
             if !ok {
                 from = st;
                 continue;
@@ -344,10 +531,15 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         return n;
     }
     let mut toks: Vec<&str> = t.split('-').collect();
-    let mut cap = ("", "", "");
+    let mut cap = (String::new(), String::new(), String::new());
     if let Some(&c) = CAPS.iter().find(|c| c.0 == toks[0]) {
-        cap = c;
+        cap = (c.0.to_string(), c.1.to_string(), c.2.to_string());
+        if let Some((pre, inner)) = &dyn_cap {
+            cap = (c.0.to_string(), pre.clone(), inner.clone());
+        }
         toks.remove(0);
+    } else if dyn_cap.is_some() {
+        return n;
     }
     let mut end = ("", "", 0u8);
     if let Some(&e) = toks.last().and_then(|l| ENDS.iter().find(|e| e.0 == *l)) {
@@ -358,10 +550,12 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     // 残基: 慣用名のもの (アシル名, 母体名) と、慣用名のないもの (SYS の行と記述子)
     enum Res {
         Trivial(String, String),
-        Sys(&'static (&'static str, &'static str, &'static str, &'static str, u8, &'static str, &'static str), &'static str),
+        // (行, 記述子, 環の置換基 `Phg(2-Me)` の `2-methyl`)
+        Sys(&'static (&'static str, &'static str, &'static str, &'static str, u8, &'static str, &'static str), &'static str, Option<String>),
     }
     let mut res: Vec<Res> = Vec::new();
-    let mut nme: Vec<bool> = Vec::new();
+    // 残基ごとの N の置換基 (`N-methyl`, `N-(3-methylbenzyl)`)
+    let mut nme: Vec<Vec<String>> = Vec::new();
     let mut cfg = "L-";
     let mut set = false;
     for tok in toks {
@@ -375,11 +569,19 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
                 set = true;
             }
             _ => {
-                let (me, tok) = match tok.strip_prefix("Nme") {
-                    Some(x) if !x.is_empty() => (true, x),
-                    _ => (false, tok),
+                let mut subs: Vec<String> = Vec::new();
+                if nme.is_empty() {
+                    subs.extend(first_sub.take());
+                }
+                let tok = match tok.strip_prefix("NQ").and_then(|x| x.split_once('Q')) {
+                    Some((k, x)) if !x.is_empty() => {
+                        let Some(name) = k.parse::<usize>().ok().and_then(|k| subtab.get(k)) else { return n };
+                        subs.push(name.clone());
+                        x
+                    }
+                    _ => tok,
                 };
-                nme.push(me);
+                nme.push(subs);
                 // `DVal`, `DAla` (D- を詰めたもの), `xiIle`
                 let (c, code) = if let Some(x) = tok.strip_prefix("xi") {
                     ("DL-", x)
@@ -398,43 +600,29 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
                     if d.is_empty() && c != "DL-" && !row.5.is_empty() {
                         return n;
                     }
-                    res.push(Res::Sys(row, d));
+                    res.push(Res::Sys(row, d, None));
                 } else if let Some((aa, enc)) = code.split_once('@') {
-                    // 環の置換基付きの Phe/Tyr/Trp
-                    let Some((locs, grp)) = enc.split_once('^') else { return n };
-                    let locs = locs.replace('%', ",");
-                    let k = locs.split(',').count();
-                    let (mult, g) = match k {
-                        1 => ("", grp),
-                        2 => ("di", grp.strip_prefix("di").unwrap_or(grp)),
-                        3 => ("tri", grp.strip_prefix("tri").unwrap_or(grp)),
-                        _ => return n,
-                    };
-                    let gname = match g {
-                        "Cl" => "chloro",
-                        "F" => "fluoro",
-                        "Br" => "bromo",
-                        "I" => "iodo",
-                        "NO2" => "nitro",
-                        "Me" => "methyl",
-                        "OMe" => "methoxy",
-                        "NH2" => "amino",
-                        "CN" => "cyano",
-                        "OH" => "hydroxy",
-                        "CF3" => "(trifluoromethyl)",
-                        "tBu" => "tert-butyl",
-                        "Ph" => "phenyl",
-                        "Et" => "ethyl",
-                        _ => return n,
-                    };
-                    let mult = if gname.starts_with('(') && !mult.is_empty() { if k == 2 { "bis" } else { "tris" } } else { mult };
+                    // 環の置換基付きの Phe/Tyr/Trp/Phg
+                    let Some(spec) = ring_spec(&enc.replace('^', "-").replace('%', ",")) else { return n };
+                    if aa == "Phg" {
+                        let Some(row) = SYS.iter().find(|r| r.0 == "Phg") else { return n };
+                        let d = match c {
+                            "L-" => row.5,
+                            "D-" => row.6,
+                            _ => "",
+                        };
+                        res.push(Res::Sys(row, d, Some(spec)));
+                        cfg = "L-";
+                        set = false;
+                        continue;
+                    }
                     let stem = match aa {
                         "Phe" => ("phenylalanyl", "phenylalanine"),
                         "Tyr" => ("tyrosyl", "tyrosine"),
                         _ => ("tryptophyl", "tryptophan"),
                     };
                     let c = if c != "DL-" { c } else { "" };
-                    res.push(Res::Trivial(format!("{locs}-{mult}{gname}-{c}{}", stem.0), format!("{locs}-{mult}{gname}-{c}{}", stem.1)));
+                    res.push(Res::Trivial(format!("{spec}-{c}{}", stem.0), format!("{spec}-{c}{}", stem.1)));
                 } else {
                     let Some(&(_, yl, parent, chiral)) = CODES.iter().find(|r| r.0 == code) else { return n };
                     // DL- は立体を書かない形と同じ (入れ子の中の `3-cyclohexyl-DL-alanyl` は読めない)
@@ -457,14 +645,20 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     if end.2 == 4 && !cap.1.is_empty() {
         return n;
     }
-    let any_nme = nme.iter().any(|&b| b);
-    if any_nme && res.iter().zip(&nme).any(|(r, &m)| m && !matches!(r, Res::Trivial(y, _) if !y.contains("prolyl"))) {
+    let any_nme = nme.iter().any(|m| !m.is_empty());
+    // N-置換のプロリンはない。慣用名のない残基は `{I}` の形 (`{J}` の Hyp は N-置換にできない)
+    if res.iter().zip(&nme).any(|(r, m)| !m.is_empty() && match r {
+        Res::Trivial(y, _) => y.contains("prolyl"),
+        Res::Sys(row, ..) => !row.2.contains("{I}"),
+    }) {
         return n;
     }
     // N 末端にしか来ない残基 (pyroglutamyl, gamma-glutamyl は母体にしない)
     let last = res.len() - 1;
     if let Res::Trivial(_, p) = &res[last] {
-        if p.is_empty() || p.ends_with(" acid") && end.2 != 0 {
+        // C 末端の `Glu-NH2`, `Asp-NH2` は α のアミド (`alpha-glutamine`, `alpha-asparagine`)
+        let alpha_amide = end.2 == 1 && (p.ends_with("glutamic acid") || p.ends_with("aspartic acid"));
+        if p.is_empty() || p.ends_with(" acid") && end.2 != 0 && !alpha_amide {
             return n;
         }
     }
@@ -492,10 +686,19 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         }
     };
     // 慣用名のない残基のアシル: 前の残基 (なければ保護基) を {I}/{J} に
-    let sys_acyl = |row: &(&str, &str, &str, &str, u8, &str, &str), d: &str, inner: Option<&str>| -> String {
+    // `Phg(2-Me)`: 2-phenylacet → 2-(2-methylphenyl)acet (行の文字列だけを書き換える)
+    let ringify = |x: &str, ring: &Option<String>| -> String {
+        match ring {
+            Some(r) => x.replace("-2-phenylacet", &format!("-2-({r}phenyl)acet")),
+            None => x.to_string(),
+        }
+    };
+    let sys_acyl = |row: &(&str, &str, &str, &str, u8, &str, &str), d: &str, ring: &Option<String>, inner: Option<&str>, subs: &[String]| -> String {
+        let (r1, r2) = (ringify(row.1, ring), ringify(row.2, ring));
         match inner {
-            None => format!("{d}{}", row.1),
-            Some(i) => format!("{d}{}", row.2.replace("{I}", &format!("({i})")).replace("{J}", i)),
+            None if subs.is_empty() => format!("{d}{r1}"),
+            None => format!("{d}{}", r2.replace("{I}", &amino_subs(None, subs))),
+            Some(i) => format!("{d}{}", r2.replace("{I}", &amino_subs(Some(i), subs)).replace("{J}", i)),
         }
     };
     let amide = matches!(end.2, 1 | 3);
@@ -507,6 +710,8 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     let trivial_parent = |p: &str| -> String {
         match end.2 {
             0 => p.to_string(),
+            1 if p.ends_with("glutamic acid") => p.replace("glutamic acid", "alpha-glutamine"),
+            1 if p.ends_with("aspartic acid") => p.replace("aspartic acid", "alpha-asparagine"),
             1 => format!("{}amide", p.trim_end_matches('e')),
             3 => format!("{}{}amide", end.1, p.trim_end_matches('e')),
             2 => format!("{}ate", p.trim_end_matches('e')),
@@ -526,7 +731,7 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         if res.len() == 1 {
             out.push_str(&cap.1.replacen("N-", n_loc(&parent, amide), 1));
         } else {
-            out.push_str(cap.1);
+            out.push_str(&cap.1);
             for r in &res[..last] {
                 if let Res::Trivial(y, _) = r {
                     out.push_str(y);
@@ -543,43 +748,46 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     // 入れ子: 内側から
     let mut inner: Option<String> = (!cap.2.is_empty()).then(|| cap.2.to_string());
     // `N-methyl-N-[...]-L-phenylalanyl`
-    let me_join = |loc: &str, inner: Option<&String>, word: &str, me: bool| -> String {
-        match (inner, me) {
-            (None, false) => word.to_string(),
-            (None, true) => format!("{loc}methyl-{word}"),
-            (Some(i), false) => join(loc, i, word),
-            (Some(i), true) => format!("{loc}methyl-{}", join(loc, i, word)),
+    let me_join = |loc: &str, inner: Option<&String>, word: &str, subs: &[String]| -> String {
+        let pre: String = subs.iter().map(|x| format!("{loc}{x}-")).collect();
+        match inner {
+            None => format!("{pre}{word}"),
+            Some(i) => format!("{pre}{}", join(loc, i, word)),
         }
     };
+
     for (k, r) in res[..last].iter().enumerate() {
         let acyl = match r {
-            Res::Trivial(y, _) => me_join(n_loc(y, false), inner.as_ref(), y, nme[k]),
-            Res::Sys(row, d) => sys_acyl(row, d, inner.as_deref()),
+            Res::Trivial(y, _) => me_join(n_loc(y, false), inner.as_ref(), y, &nme[k]),
+            Res::Sys(row, d, ring) => sys_acyl(row, d, ring, inner.as_deref(), &nme[k]),
         };
         inner = Some(acyl);
     }
     match &res[last] {
         Res::Trivial(_, p) => {
             let parent = trivial_parent(p);
-            out.push_str(&me_join(n_loc(&parent, amide), inner.as_ref(), &parent, nme[last]));
+            out.push_str(&me_join(n_loc(&parent, amide), inner.as_ref(), &parent, &nme[last]));
         }
-        Res::Sys(row, d) => {
-            let Some(i) = inner.as_deref() else { return n };
-            if end.2 == 3 {
+        Res::Sys(row, d, ring) => {
+            if inner.is_none() {
                 return n;
             }
+            let ia = amino_subs(inner.as_deref(), &nme[last]);
+            let i = inner.as_deref().unwrap_or_default();
             let ending = match (row.4, end.2) {
                 (0, 0) => "oic acid",
                 (1, 0) => "ylic acid",
                 (2, 0) => "ic acid",
-                (_, 1) => "amide",
+                (_, 1 | 3) => "amide",
                 (0 | 1, 2) => "ylate",
                 (2, 2) => "ate",
                 _ => "ohydrazide",
             };
             let ending = if row.4 == 0 && end.2 == 2 { "oate" } else { ending };
-            let stem = row.3.replace("{I}", &format!("({i})")).replace("{J}", i);
-            out.push_str(&format!("{d}{stem}{ending}"));
+            let stem = ringify(row.3, ring).replace("{I}", &ia).replace("{J}", i);
+            // `-NHBu` などの N-アルキルアミド: `(2S)-N-butyl-2-[...]butanamide`
+            let nal = if end.2 == 3 { end.1 } else { "" };
+            out.push_str(&format!("{d}{nal}{stem}{ending}"));
         }
     }
     if !salt.is_empty() {
@@ -712,7 +920,8 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
         // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
         // prolinamide の環の N は 1 位
         let pl = parent_text.to_ascii_lowercase();
-        let outer = if pl.ends_with("prolinamide") { "1-[" } else if pl.ends_with("beta-alaninamide") { "N3-[" } else if pl.ends_with("amide") { "N2-[" } else { "N-[" };
+        // `alpha-glutamine`, `alpha-asparagine` (α のアミド) の α アミノ基も N2
+        let outer = if pl.ends_with("prolinamide") { "1-[" } else if pl.ends_with("beta-alaninamide") { "N3-[" } else if pl.ends_with("amide") || pl.ends_with("alpha-glutamine") || pl.ends_with("alpha-asparagine") { "N2-[" } else { "N-[" };
         for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
             r.push_str(if k == 0 { outer } else { "N-[" });
             r.push_str(d);
@@ -937,7 +1146,10 @@ fn heavy_beta_substituent(pre: &str) -> bool {
     let mut i = 0;
     while i < b.len() {
         let at_start = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[');
-        if !at_start || !b[i].is_ascii_digit() {
+        // 括弧の中の別の基の位置 (`N2-[(3,4-dichlorophenyl)methyl]`) は数えない (ロカントの直前の括弧 1 つは可)
+        let upto = if i > 0 && matches!(b[i - 1], b'(' | b'[') { i - 1 } else { i };
+        let nested = lo[..upto].bytes().fold(0i32, |d, c| d + i32::from(matches!(c, b'(' | b'[')) - i32::from(matches!(c, b')' | b']'))) > 0;
+        if !at_start || nested || !b[i].is_ascii_digit() {
             i += 1;
             continue;
         }
