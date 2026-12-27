@@ -8,7 +8,8 @@ Originally extracted from the Python `smiles2iupac` project (`rust/`), `molrs` i
 
 | Crate | Description |
 |---|---|
-| `molrs` | Zero-dependency cheminformatics core: SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, and optional mutable editing (`editing` feature). |
+| `molrs` | Zero-dependency cheminformatics core: SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, molecular fingerprints & similarity, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, and optional mutable editing (`editing` feature). |
+| `molrs-py` | PyO3 + maturin Python bindings (`molrs` package, `abi3-py39`). See [`molrs-py/README.md`](molrs-py/README.md). |
 | `name2struct` | Chemical name → structure parser supporting IUPAC 1993, IUPAC 2013 (PIN/GIN), CAS, and PubChem conventions with dialect detection. |
 | `struct2name` | Structure (SMILES) → systematic IUPAC name generator. Every generated name is parsed back with `name2struct` and verified for exact stereochemistry, charge, isotope, and hydrogen-position match (returns an error if no verified name is found). |
 | `smiles2iupac` | Direct port of the Python IUPAC 2013 PIN engine (in progress; see [RUST_PORT_HANDOFF.md](RUST_PORT_HANDOFF.md)). |
@@ -23,8 +24,10 @@ Detailed subsystem documentation is maintained under [`docs/`](docs/README.md):
 - [Standard InChI & InChIKey (`molrs::inchi`)](docs/inchi.md)
 - [XYZ I/O & 3D Bond Perception (`molrs::xyz`, `molrs::perceive`, `molrs::roundtrip`)](docs/xyz-perception.md)
 - [SMARTS, CXSMILES, Reactions, Markush & Dative Bonds](docs/smarts-cxsmiles.md)
+- [Fingerprints & Similarity (`molrs::fingerprint`)](docs/fingerprint.md)
 - [Topological Indices (`molrs::topology`)](docs/topological-indices.md)
 - [IUPAC Nomenclature Crates (`name2struct`, `struct2name`, `smiles2iupac`)](docs/nomenclature.md)
+- [Python Bindings (`molrs-py`)](molrs-py/README.md)
 
 Active roadmap and design references:
 
@@ -130,6 +133,14 @@ echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
 
 See [docs/smarts-cxsmiles.md](docs/smarts-cxsmiles.md) for full details on `parse_cxsmiles_lenient`, `to_graph`, `expand`, `CxSmarts::matches` / `run`, Markush natural-language definitions, and RDKit/MarkushGrapher-2/SmartReact verification fixtures.
 
+### Fingerprints & Similarity (`molrs::fingerprint`)
+
+Pure-Rust fingerprint generators, sparse/dense vector types (`BitFingerprint`, `CountFingerprint`), and similarity metrics (`Metric`: Tanimoto, Dice, Cosine, Tversky, plus bulk helpers):
+
+- **MACCS 166 keys** (`maccs_keys`), **Morgan (ECFP / FCFP)** (`morgan`, `morgan_bits`, `morgan_counts`), **Atom Pair** (`atom_pair_bits`, `atom_pair_counts`), **Topological Torsion** (`topological_torsion_bits`, `topological_torsion_counts`), and **RDKFP** (`rdkfp`).
+- **Verified**: 7,453-molecule exact parity with RDKit 2023.09.6 for MACCS, Morgan (ECFP4 / FCFP4 / chiral), Atom Pair, and Topological Torsion (`fingerprint_gate`).
+- See [docs/fingerprint.md](docs/fingerprint.md).
+
 ### Topological Indices (`molrs::topology`)
 
 Computes **1,570 topological descriptors** across 11 families (Degree, Distance, Eccentricity, Resistance, Connectivity, Counts, Information, Spectral, Autocorrelation, E-state, and ETA).
@@ -155,6 +166,17 @@ cargo run --release -p struct2name -- - < smiles.txt  # one SMILES per line
 
 See [docs/nomenclature.md](docs/nomenclature.md).
 
+### Python Bindings (`molrs-py`)
+
+PyO3 + maturin bindings exposing the `molrs` package (`abi3-py39`) without adding runtime dependencies to the core `molrs` crate. Covers core molecules, canonical SMILES, InChI/InChIKey, SMARTS, 2D depiction (SVG/PNG/MOL + Jupyter `_repr_svg_()`), 3D conformers, XYZ perception, topological indices, copy-on-write graph editing, and CXSMILES/CXSMARTS/reactions/Markush.
+
+```bash
+maturin develop --release -m molrs-py/Cargo.toml
+pytest molrs-py/tests
+```
+
+See [molrs-py/README.md](molrs-py/README.md).
+
 ---
 
 ## Testing
@@ -163,6 +185,7 @@ See [docs/nomenclature.md](docs/nomenclature.md).
 cargo test                                         # Workspace test suite (including 7,453-molecule rdkit_compat)
 cargo test --release --test conformer_gate         # 3D conformer property gate (release)
 cargo test --release --test depict_gate            # 2D depiction property gate (release)
+cargo test --release --test fingerprint_gate       # 7,453-molecule RDKit fingerprint parity gate
 cargo test --release --test pubchem_gate           # 18,563-molecule PubChem InChI exact gate
 cargo test --release --test xyz_roundtrip_gate     # 1,000-molecule XYZ round-trip gate (release)
 cargo test --release --test topological_gate       # 1,570 topological indices gate (release)
