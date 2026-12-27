@@ -748,10 +748,13 @@ impl Builder<'_> {
             } else if let Some((smiles, inner)) = term.linker(orders) {
                 let mut m = number_attachments(&parse_cxsmiles(&smiles)?);
                 if let Some((label, terms)) = inner {
+                    // 同じ書き方でも中身が違うことがあるので、番号で区別する
+                    let label = format!("{label} #{}", self.inner.len() + 1);
                     // 3 番目の原子が内側の基
+                    let end = |n: &str| n.to_string();
                     m.ext.atom_labels =
-                        vec!["_AP1".into(), String::new(), label.clone(), "_AP2".into()];
-                    self.inner.insert(plain(label).to_string(), terms.to_vec());
+                        vec![end("_AP1"), String::new(), label.clone(), end("_AP2")];
+                    self.inner.insert(label, terms.to_vec());
                 }
                 linkers.push((i, m));
             } else {
