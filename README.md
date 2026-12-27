@@ -12,7 +12,7 @@ Originally extracted from the Python `smiles2iupac` project (`rust/`), `molrs` i
 | `molrs-py` | PyO3 + maturin Python bindings (`molrs` package, `abi3-py39`). See [`molrs-py/README.md`](molrs-py/README.md). |
 | `name2struct` | Chemical name → structure parser supporting IUPAC 1993, IUPAC 2013 (PIN/GIN), CAS, and PubChem conventions with dialect detection. |
 | `struct2name` | Structure (SMILES) → systematic IUPAC name generator. Every generated name is parsed back with `name2struct` and verified for exact stereochemistry, charge, isotope, and hydrogen-position match (returns an error if no verified name is found). |
-| `smiles2iupac` | Direct port of the Python IUPAC 2013 PIN engine (in progress; see [RUST_PORT_HANDOFF.md](RUST_PORT_HANDOFF.md)). |
+| `smiles2iupac` | Direct port of the Python IUPAC 2013 PIN engine (in progress). |
 
 ## Documentation
 
@@ -28,12 +28,6 @@ Detailed subsystem documentation is maintained under [`docs/`](docs/README.md):
 - [Topological Indices (`molrs::topology`)](docs/topological-indices.md)
 - [IUPAC Nomenclature Crates (`name2struct`, `struct2name`, `smiles2iupac`)](docs/nomenclature.md)
 - [Python Bindings (`molrs-py`)](molrs-py/README.md)
-
-Active roadmap and design references:
-
-- General-purpose roadmap (remaining items): [RDKIT_RUST_PLAN.md](RDKIT_RUST_PLAN.md)
-- `smiles2iupac` porting conventions: [RUST_PORT_HANDOFF.md](RUST_PORT_HANDOFF.md)
-- Mutable graph editing contract (`editing` feature): [molrs-api-contract.md](molrs-api-contract.md)
 
 ---
 
@@ -230,5 +224,7 @@ cargo clippy --all-targets -- -D warnings
 
 ## License
 
-MIT
+Original code in `molrs` is licensed under the [MIT License](LICENSE).
+
+Portions of the codebase and test fixtures are ported or derived from third-party open-source projects (including RDKit, IUPAC InChI v1.07, mordred, OPSIN, SmartReact, AiZynthFinder) and public datasets (MarkushGrapher-2-Datasets) and remain subject to their respective licenses. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for full copyright notices and license texts.
 

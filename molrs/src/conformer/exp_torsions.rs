@@ -1,3 +1,7 @@
+// Portions ported from RDKit (TorsionPreferences.cpp).
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! ETKDG 実験トーションの収集 (C10)。
 //! RDKit `getExperimentalTorsions` (TorsionPreferences.cpp) の移植。
 //!

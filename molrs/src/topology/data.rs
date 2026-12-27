@@ -1,3 +1,8 @@
+// Derived from mordred / mordred-community (data/*.txt) and RDKit (periodic table).
+// Copyright (c) 2015-2017, Hirotomo Moriwaki; Copyright (c) 2023, Jackson Burns and the mordredcommunity Team.
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! 原子特性テーブル (index = Z - 1)。欠測は NaN。
 //!
 //! 値は mordred (BSD-3-Clause) の data/*.txt と RDKit (BSD-3-Clause) の周期表から採取。
