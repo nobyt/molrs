@@ -153,7 +153,58 @@ fn over_budget() -> bool {
     PARSE_CLOCK.with(|c| c.get().0.is_some_and(|t| t.elapsed() > PARSE_BUDGET))
 }
 
+/// これより深い括弧の名前は読まない (PubChem の構造の名前で 105 段まである)
+const MAX_NESTING: usize = 160;
+/// 区切り (ハイフン・数字・括弧・空白) なしに続く文字の上限。実際の名前では 100 文字に届かず、
+/// `methyl` を 400 回並べただけの文字列は候補の組で数 GB を使う
+const MAX_LETTER_RUN: usize = 300;
+/// 深い・長い名前を読むスレッドのスタック (使った分だけ実メモリになる)
+const DEEP_STACK: usize = 64 << 20;
+
+/// 括弧の入れ子の深さ
+fn nesting(name: &str) -> usize {
+    let (mut d, mut m) = (0usize, 0usize);
+    for c in name.bytes() {
+        match c {
+            b'(' | b'[' | b'{' => {
+                d += 1;
+                m = m.max(d);
+            }
+            b')' | b']' | b'}' => d = d.saturating_sub(1),
+            _ => {}
+        }
+    }
+    m
+}
+
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    let deep = nesting(name);
+    if deep > MAX_NESTING {
+        return Err(BuildError::Unsupported("brackets nested too deeply".into()));
+    }
+    if name.split(|c: char| !c.is_alphabetic()).any(|w| w.len() > MAX_LETTER_RUN) {
+        return Err(BuildError::Unsupported("word too long".into()));
+    }
+    // 再帰下降なので、深い・長い名前は呼び出し側のスタックの大きさによらず大きいスタックで読む。
+    // (入れ子の parse はスレッドローカルの状態を使うので移さない)
+    let outer = PARSE_CLOCK.with(|c| c.get().1 == 0);
+    if outer && (deep > 8 || name.len() > 300) {
+        let run = || {
+            parser::allow_deep();
+            parse_here(name)
+        };
+        let done = std::thread::scope(|s| std::thread::Builder::new().stack_size(DEEP_STACK).spawn_scoped(s, run).ok().map(|h| h.join()));
+        match done {
+            Some(Ok(r)) => return r,
+            Some(Err(e)) => std::panic::resume_unwind(e),
+            // スレッドを作れない環境では浅い上限のまま読む
+            None => {}
+        }
+    }
+    parse_here(name)
+}
+
+fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     let _clock = ParseClockGuard::enter();
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));

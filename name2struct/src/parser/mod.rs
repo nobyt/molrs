@@ -124,6 +124,21 @@ pub struct Parser<'a> {
     subst_depth: std::cell::Cell<u32>,
 }
 
+/// 接頭語・置換基の再帰の上限 (入れ子の括弧 1 段で 2-3、並んだ接頭語 1 つで 1 進む)。
+/// 96 ではデバッグビルドのテストスレッド (2 MB) のスタックがあふれる
+const MAX_DEPTH: u32 = 64;
+/// `crate::parse` が用意した大きいスタックの上での上限
+const MAX_DEPTH_DEEP: u32 = 640;
+
+thread_local! {
+    static DEPTH_LIMIT: std::cell::Cell<u32> = const { std::cell::Cell::new(MAX_DEPTH) };
+}
+
+/// このスレッドのスタックは大きい
+pub fn allow_deep() {
+    DEPTH_LIMIT.with(|c| c.set(MAX_DEPTH_DEEP));
+}
+
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
 const HW_ENDINGS: &[(&str, u32, bool)] = &[
     ("iridin", 3, true),
@@ -582,7 +597,7 @@ impl<'a> Parser<'a> {
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
     pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -618,7 +633,7 @@ impl<'a> Parser<'a> {
             return vec![vec![]];
         }
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -846,7 +861,7 @@ impl<'a> Parser<'a> {
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
