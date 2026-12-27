@@ -405,6 +405,9 @@ fn bridged_carboxamido_and_linkers() {
         ("[(2S,3S)-3-methyl-2-(4-oxoquinazolin-3(4H)-yl)pentanamido]acetic acid", "OC(=O)CNC(=O)[C@H]([C@@H](C)CC)N1C=Nc2ccccc2C1=O"),
         ("(hexahydro-1H-4,7-methanoindene-3a,4-diyl)dimethanol", "OCC12CCCC1C1CCC2(C1)CO"),
         ("methyl 2,2-dimethyl-2,3-dihydro-1,4,2-oxazaborol-4-ium-2-uide-3-carboxylate", "O1[B-](C([NH+]=C1)C(=O)OC)(C)C"),
+        ("ethyl methyl hydrogen (S)-phosphate", "O[P@](=O)(OCC)OC"),
+        ("O-ethyl O-methyl O-hydrogen (R)-phosphorothioate", "CCO[P@](=S)(OC)O"),
+        ("(ethane-1,2-diyl)bis[(R)-(2-methoxyphenyl)(phenyl)phosphane]", "[P@@](C1=C(C=CC=C1)OC)(C1=CC=CC=C1)CC[P@@](C1=C(C=CC=C1)OC)C1=CC=CC=C1"),
         ("(4S)-4-(4-phenylpiperazin-1-yl)-3H-pyrrolizin-4-ium", "C1CN(CCN1c1ccccc1)[N@+]12CC=CC1=CC=C2"),
         ("2,2',2\'\',2\'\'\'-{oxybis[methylene(4-phenylpyridine-6,2-diyl)methylenenitrilo]}tetraacetic acid", "OC(=O)CN(CC(=O)O)Cc1cc(cc(n1)COCc1cc(cc(n1)CN(CC(=O)O)CC(=O)O)-c1ccccc1)-c1ccccc1"),
         // 番号付きのエステルの基の立体は、同じ番号の酸の原子に移さない

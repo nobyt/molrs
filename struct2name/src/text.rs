@@ -42,6 +42,21 @@ pub enum At {
     Loc(Loc),
 }
 
+/// 名前の最後の括弧の中身 (`…bis[(R)-2-methylpropane-2-sulfinamide]`)。括弧で終わらなければ None。
+pub(crate) fn last_group(t: &str) -> Option<&str> {
+    let body = t.strip_suffix([']', ')', '}'])?;
+    let mut depth = 0;
+    for (i, c) in body.char_indices().rev() {
+        match c {
+            ']' | ')' | '}' => depth += 1,
+            '[' | '(' | '{' if depth == 0 => return Some(&body[i + 1..]),
+            '[' | '(' | '{' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// 中身の括弧の深さを見て次の括弧で囲む。環の記述子 (`[4,5-b]`, `[2.2.1]`) は数えない。
 pub fn wrap(t: &str) -> String {
     let b = t.as_bytes();

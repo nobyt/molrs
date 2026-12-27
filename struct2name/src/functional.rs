@@ -1264,11 +1264,21 @@ impl Namer<'_> {
         Ok(Some((rk + r, if w.is_empty() { ate.into() } else { format!("{w} {ate}") })))
     }
 
+    /// リンの酸とその誘導体。立体中心のリンの記述子は酸の名前の前: `propan-2-yl (S)-methylphosphonofluoridate`
     fn phosphoric(&self, c: usize) -> R<Option<(u32, String)>> {
-        let m = self.m;
-        if m.atoms[c].rs.is_some() {
+        let Some(cip) = self.m.atoms[c].rs else { return self.phosphoric_plain(c) };
+        if self.opt.full {
             return Ok(None);
         }
+        Ok(self.phosphoric_plain(c)?.and_then(|(r, t)| {
+            let at = t.rfind("phosph")?;
+            let at = t[..at].rfind(' ').map_or(0, |i| i + 1);
+            Some((r, format!("{}({cip})-{}", &t[..at], &t[at..])))
+        }))
+    }
+
+    fn phosphoric_plain(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
         let dbl: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2).map(|x| x.0).collect();
         let y: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
         if m.adj[c].iter().any(|x| x.1 > 2) || dbl.len() > 1 || y.len() + m.atoms[c].h as usize != 3 {

@@ -268,6 +268,21 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         let i = it.next()?;
                         it.next().is_none().then_some(i)
                     })
+                    // `methyl hydrogen (R)-ethylphosphonate`, `O-ethyl S-propyl (R)-methylphosphonothioate`: エステルの語が付くまで
+                    // 酸の O が同じに見える。`(ethane-1,2-diyl)bis[(R)-methyl(phenyl)phosphane]`: 連結基が付くまで 2 本
+                    .or_else(|| {
+                        let unit = IN_MULT_UNIT.with(|c| c.get());
+                        let mut it = (0..f.atoms.len()).filter(|&i| {
+                            let ns = f.neighbors(i);
+                            let mut rest: Vec<u64> = ns.iter().filter(|&&n| f.atoms[n].charge != -1).map(|&n| cls[n]).collect();
+                            let k = rest.len();
+                            rest.sort();
+                            rest.dedup();
+                            f.atoms[i].scope == 0 && f.atoms[i].elem == "P" && !taken.contains(&i) && !f.atoms[i].mancude && rest.len() == k && (ns.len() == 4 && k >= 2 || unit && ns.len() == 2 && k == 2)
+                        });
+                        let i = it.next()?;
+                        it.next().is_none().then_some(i)
+                    })
                     // `…carbonyl[(R)-phenylmethylene]`: 連結基の中の methylene (単結合 2 本)
                     .or_else(|| match f.attach.as_slice() {
                         &[(i, 2)] if f.atoms[i].elem == "C" && f.neighbors(i).len() == 1 && !f.atoms[i].mancude && !taken.contains(&i) => Some(i),

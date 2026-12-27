@@ -69,6 +69,11 @@ fn split(t: &str) -> Option<Named> {
     }
     let (mut head, tail) = (&t[from..at], &t[at + 1..]);
     let mut stereo = Vec::new();
+    // `(R)-N-…-2-methylpropane-2-sulfinamide`: 番号のない S の記述子は単位に残す
+    let mut centre = "";
+    if let Some(d) = head.get(..4).filter(|d| matches!(*d, "(R)-" | "(S)-")) {
+        (centre, head) = (d, &head[4..]);
+    }
     if head.starts_with('(') {
         let k = head.find(")-")?;
         for x in head[1..k].split(',') {
@@ -84,7 +89,7 @@ fn split(t: &str) -> Option<Named> {
     };
     let rest = tail.strip_prefix('-').unwrap_or(tail);
     let ok = !rest.contains(MARK) && !rest.is_empty() && !loc.contains(['(', ',', '-']) && !rest.strip_suffix(" acid").unwrap_or(rest).contains(' ');
-    ok.then(|| Named { word, loc: loc.into(), stereo, rest: unwrap_first(rest), ester: false })
+    ok.then(|| Named { word, loc: loc.into(), stereo, rest: format!("{centre}{}", unwrap_first(rest)), ester: false })
 }
 
 /// 仮の基の後で括弧に入っていた最初の置換基を、名前の先頭の形にする:
@@ -145,7 +150,8 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
     }
     // `1-aminohydrazine` は窒素の鎖でも置換された名前
     // (`methylenebis(bromomercury)`, `oxybis(sulfanylphosphane)` も)
-    if !bare || ["amino", "fluoro", "chloro", "bromo", "iodo", "sulfanyl"].iter().any(|w| t.contains(w)) {
+    // (`N,N'-(ethane-1,2-diyl)bis[(R)-2-methylpropane-2-sulfinamide]`, `bis[(R)-benzenesulfinate]`)
+    if !bare || t.starts_with("(R)-") || t.starts_with("(S)-") || ["amino", "fluoro", "chloro", "bromo", "iodo", "sulfanyl"].iter().any(|w| t.contains(w)) {
         return format!("{}{}", bis(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {

@@ -721,8 +721,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 }
                 rest.push((w, f))
             }
-            WordAst::Ion { def, charge, .. } => {
+            WordAst::Ion { def, charge, stereo, .. } => {
                 let mut t = template(def.smiles)?;
+                if let (Some(cip), Some(atom)) = (stereo, t.atoms.iter().position(|a| a.elem == "P")) {
+                    t.stereo.push(StereoDescriptor::Tetrahedral { atom, cip: *cip, mode: StereoMode::Absolute });
+                }
                 if let Some(c) = charge {
                     t.atoms[0].charge = *c;
                     // `lead(0)` に水素を補わない

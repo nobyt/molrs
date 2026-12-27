@@ -323,15 +323,27 @@ impl<'a> Parser<'a> {
                     },
                 };
                 if def.names.contains(&lo) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
                 // `nickel(2+)`, `copper(II)`, `iron(3+)`
                 if def.kind == crate::lexicon::IonKind::Cation {
                     for n in def.names {
                         if let Some(c) = lo.strip_prefix(n).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).and_then(charge_text) {
-                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), span: st..en });
+                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), stereo: None, span: st..en });
                         }
                     }
+                }
+            }
+        }
+        // `ethyl methyl phenyl (R)-phosphate`, `O-ethyl O-methyl O-phenyl (S)-phosphorothioate`
+        for (d, c) in [("(r)-", 'R'), ("(s)-", 'S')] {
+            // (`ethyl methyl hydrogen (S)-phosphate` は `hydrogen` までで 1 語)
+            let lo = self.lx.lo(st, en);
+            let (h, n) = ["hydrogen ", "o-hydrogen ", "s-hydrogen "].iter().find_map(|h| Some((*h, lo.strip_prefix(h)?))).unwrap_or(("", lo));
+            if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph")) {
+                let n = format!("{h}{n}");
+                for def in IONS.iter().filter(|x| x.names.contains(&n.as_str())) {
+                    out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), span: st..en });
                 }
             }
         }
@@ -340,7 +352,7 @@ impl<'a> Parser<'a> {
             let lo = self.lx.lo(p, en);
             if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
             }
         }

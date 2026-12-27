@@ -290,9 +290,20 @@ impl<'a> Namer<'a> {
                     let centre = |g: &Group| g.tags.first().filter(|x| x.1 == "N" && m.atoms[x.0].q == 1).map(|x| x.0).or(g.core.first().copied().filter(|&a| !m.is_c(a) && m.el(a) != "N"));
                     // (同じ接尾語の基がほかにもあれば、配置が同じときだけ)
                     let rs: Vec<_> = set.iter().map(|g| centre(g).and_then(|a| m.atoms[a].rs)).collect();
-                    let st = if !self.opt.full && rs.windows(2).all(|w| w[0] == w[1]) { rs[0] } else { None };
+                    let same = rs.windows(2).all(|w| w[0] == w[1]);
+                    let t = self.with_suffix(&set, &gs[*i].suf);
+                    let st = match &t {
+                        _ if self.opt.full => None,
+                        // `…bis[(R)-2-methylpropane-2-sulfinamide]`: 単位が既に持つ
+                        Ok(t) if crate::text::last_group(t).is_some_and(|x| x.starts_with("(R)-") || x.starts_with("(S)-")) => None,
+                        _ if same => rs[0],
+                        // 配置の違う基があれば、主特性基に選ばれた 1 つの配置
+                        // (`(S)-N,4-dimethyl-N-[(R)-4-methylbenzene-1-sulfinyl]benzene-1-sulfinamide`)
+                        Ok(t) => set.iter().zip(&rs).find(|(g, c)| c.is_some() && self.with_suffix(&[**g], &gs[*i].suf).is_ok_and(|x| x == *t)).and_then(|x| *x.1),
+                        Err(_) => None,
+                    };
                     // エステルの語の後に: `ethyl (R)-4-nitrobenzene-1-sulfinate`
-                    self.with_suffix(&set, &gs[*i].suf).map(|t| match st {
+                    t.map(|t| match st {
                         Some(c) if !set[0].esters.is_empty() => t.rsplit_once(' ').map(|(w, r)| format!("{w} ({c})-{r}")).unwrap_or(t),
                         Some(c) => format!("({c})-{t}"),
                         None => t,
