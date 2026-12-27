@@ -312,8 +312,14 @@ impl Namer<'_> {
             let far = m.acyl(d).unwrap();
             let (p, q) = (k.y.iter().copied().find(|&y| y != o), far.y.iter().copied().find(|&y| y != o));
             if let (Some(p), Some(q), true, "O") = (p, q, far.y.len() == 2 && far.z.is_empty(), m.el(far.x)) {
-                if let (Arm::Or(p, r), Arm::Or(q, t)) = (self.arm(c, p), self.arm(d, q)) {
-                    let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let arms = [self.arm(c, p), self.arm(d, q)];
+                // `dicarbonic acid`, `tert-butyl hydrogen dicarbonate`
+                let ok = |a: &Arm| matches!(a, Arm::Oh) || matches!(a, Arm::Or(_, r) if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+                if plain && arms.iter().any(|a| matches!(a, Arm::Oh)) && arms.iter().all(ok) {
+                    return self.oxo_acid(&arms, "dicarbonic acid", "dicarbonate", 6);
+                }
+                if let [Arm::Or(p, r), Arm::Or(q, t)] = arms {
                     if plain && ![r, t].iter().any(|&x| m.acyl(x).is_some()) {
                         return Ok(Some((rank::ESTER + 3, format!("{} dicarbonate", self.words(&[(p, r, ""), (q, t, "")], 0)?))));
                     }
@@ -1136,12 +1142,13 @@ impl Namer<'_> {
         }
         // エステルはすべての位置がエステルのとき。混ざると位置が決まらない
         let rs = arms.iter().filter(|a| matches!(a, Arm::Or(..))).count();
-        if rs != 0 && (rs != arms.len() || el == "P") || el == "C" && rs == 0 {
+        if rs != 0 && (rs != arms.len() && el != "C" || el == "P") {
             return Ok(None);
         }
         match el {
             "S" => self.oxo_acid(&arms, "2-peroxydisulfuric acid", "2-peroxydisulfate", rank::DISULFURIC),
             "P" => self.oxo_acid(&arms, "2-peroxydiphosphoric acid", "2-peroxydiphosphate", rank::DIPHOSPHORIC),
+            _ if rs < arms.len() => self.oxo_acid(&arms, "2-peroxydicarbonic acid", "2-peroxydicarbonate", 6),
             _ => {
                 let w = self.words(&arms.iter().filter_map(|a| if let Arm::Or(o, r) = a { Some((*o, *r, "")) } else { None }).collect::<Vec<_>>(), 0)?;
                 Ok(Some((rank::ESTER + 3, format!("{w} 2-peroxydicarbonate"))))

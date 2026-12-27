@@ -302,7 +302,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tetrakis(ylium)", "tetraylium", false, false, ""),
         ("hexakis(ylium)", "hexaylium", false, false, ""),
         ("bis(thioic s-acid)", "dithioic s-acid", false, false, ""),
-        ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
+        ("bis(thioic o-acid)", "dithioic O-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),
         ("bis(thioamide)", "dithioamide", false, false, ""),
         ("bis(thiohydrazide)", "dithiohydrazide", false, false, ""),
