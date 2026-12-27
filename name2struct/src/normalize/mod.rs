@@ -389,6 +389,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = fatty_acid_amides(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
+    n = metal_cation_mult(n);
     n = ester_anion_mult(n);
     n = p_acid_pair(n);
     n = amic_n_sub_hyphen(n);
@@ -2015,6 +2016,22 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
             let pieces = [Piece::Src(0..i + 3), Piece::Src(j..b.len())];
             return bi_indicated_h(assemble(&n, &pieces));
         }
+        // `[4,4'-bi-1lambda4-thiopyran]-1,1'-bis(ylium)` → `1lambda4,1'lambda4-[4,4'-bithiopyran]…`
+        if let Some(r) = lc[d..].strip_prefix("lambda").filter(|_| d > j && !paren) {
+            let v = r.bytes().take_while(u8::is_ascii_digit).count();
+            let e = d + 6 + v;
+            let k = t[..i].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |x| x + 1);
+            if v == 1 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) && t[k..i].contains('\'')
+                // `1,1'-bi-2lambda5-benzophosphole`: 番号はベンゾ環の名前のもの
+                && !(lc[e + 1..].starts_with("benz") && !lc[e + 1..].starts_with("benzo[")) {
+                let k = if k > 0 && b[k - 1] == b'[' { k - 1 } else { k };
+                let glue = if k > 0 && b[k] == b'[' && (b[k - 1].is_ascii_alphabetic() || b[k - 1] == b')') { "-" } else { "" };
+                let (l, v) = (&t[j..d], &t[d..e]);
+                let lit = format!("{glue}{l}{v},{l}'{v}-");
+                let pieces = [Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(k..i + 3), Piece::Src(e + 1..b.len())];
+                return bi_indicated_h(assemble(&n, &pieces));
+            }
+        }
         // `1H-1,2,4-triazole`: 指示水素の後に元素のロカント
         let mut e = d + 2;
         while e < b.len() && (b[e].is_ascii_digit() || b[e] == b',') {
@@ -3075,12 +3092,38 @@ fn alkyl_phenyl_silyl(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// 名前の先頭の `bis(chloropalladium(1+))`, `tris(dioxouranium(2+))`: 成分を並べて書いたのと同じ。
+fn metal_cation_mult(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let Some((open, k)) = [("bis", 2usize), ("tris", 3), ("tetrakis", 4), ("pentakis", 5), ("hexakis", 6)].iter().find(|x| t.starts_with(x.0)).map(|x| (x.0.len(), x.1)) else { return n };
+    if !matches!(b.get(open), Some(b'(' | b'[' | b'{')) {
+        return n;
+    }
+    let mut depth = 0;
+    let Some(close) = (open..b.len()).find(|&i| {
+        depth += i32::from(matches!(b[i], b'(' | b'[' | b'{')) - i32::from(matches!(b[i], b')' | b']' | b'}'));
+        depth == 0
+    }) else {
+        return n;
+    };
+    let inner = &t[open + 1..close];
+    let Some((head, q)) = inner.rsplit_once('(') else { return n };
+    let charge = q.strip_suffix("+)").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()));
+    let metal = head.get(head.rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |i| i + 1)..).is_some_and(|w| ["um", "mercury", "zinc"].iter().any(|m| w.ends_with(m)) || crate::lexicon::rings::BARE.iter().any(|m| w.ends_with(m)));
+    if !charge || !metal || inner.contains(' ') || b.get(close + 1) != Some(&b' ') {
+        return n;
+    }
+    let lit = vec![inner; k].join("; ");
+    replace_hits(n, &t, vec![(0, close + 1, lit)])
+}
+
 /// `magnesium bis(octyl sulfate)`, `zinc(2+) bis(O,O-diethyl phosphorodithioate)`: 括弧の中が 2 語のエステルの陰イオンは
 /// 成分を並べて書いたのと同じ。2 価の基のエステル `propane-1,3-diyl bis(diphenyl phosphate)` は前の語が金属でないので触らない
 fn ester_anion_mult(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    for (m, k) in [(" bis", 2usize), (" tris", 3), (" tetrakis", 4)] {
+    for (m, k) in [(" bis", 2usize), (" tris", 3), (" tetrakis", 4), (" pentakis", 5), (" hexakis", 6)] {
         for (p, _) in lo.match_indices(m) {
             let open = p + m.len();
             let b = t.as_bytes();
@@ -3099,7 +3142,9 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
             }
             let cation = |w: &str| {
                 let e = w.split_once('(').filter(|x| x.1.ends_with("+)") || x.1.chars().all(|c| "iv)".contains(c))).map_or(w, |x| x.0);
-                crate::lexicon::rings::is_bare_metal(e) || matches!(e, "magnesium" | "lithium" | "bismuth") || e != w && e.ends_with("ium")
+                // `digold(3+)`
+                let one = ["di", "tri", "tetra"].iter().find_map(|m| e.strip_prefix(m)).filter(|_| e != w);
+                crate::lexicon::rings::is_bare_metal(e) || one.is_some_and(crate::lexicon::rings::is_bare_metal) || matches!(e, "magnesium" | "lithium" | "bismuth") || e != w && e.ends_with("ium")
                     // `bis(1-methylpyridin-1-ium) bis(methyl sulfate)`
                     || w.trim_end_matches([')', ']', '}']).ends_with("ium")
             };
@@ -3112,7 +3157,7 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
             let ester = inner[..sp].ends_with("yl") || inner[..sp].ends_with(')') || inner[..sp].ends_with("yl hydrogen");
             // カルボン酸のエステル (`isooctyl thioglycolate`) は陰イオンではない
             let last = lo[open + 1 + sp + 1..close].to_string();
-            let acid = ["phosph", "sulfate", "sulfite", "sulfuro", "carbono", "carbonate", "xanthate", "arson", "borate", "boronate"].iter().any(|w| last.contains(w));
+            let acid = ["phosph", "sulfate", "sulfite", "sulfuro", "carbono", "carbonate", "xanthate", "arson", "borate", "boronate", "silicate"].iter().any(|w| last.contains(w));
             if !ester || !acid || !(inner.ends_with("ate") || inner.ends_with("ite")) {
                 continue;
             }

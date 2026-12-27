@@ -1629,3 +1629,73 @@ fn simple_hydrides_and_diborane() {
         ("COB(OC)B(OC)OC", "tetramethoxydiborane(4)"),
     ]);
 }
+
+#[test]
+fn radicals_on_other_heteroatoms() {
+    check(&[
+        // P-71.3
+        ("[S]c1ccccc1", "phenylsulfanyl"),
+        ("CC(C)(C)S[S]", "tert-butyldisulfanyl"),
+        ("C[Si](C)C", "trimethylsilyl"),
+        ("c1ccc([P]c2ccccc2)cc1", "diphenylphosphanyl"),
+        ("C[S](=O)=O", "methanesulfonyl"),
+        ("[SiH]Cc1ccccc1", "benzylsilylidene"),
+        ("[B]1OCCO1", "1,3,2-dioxaborolan-2-yl"),
+        ("CO[Si](OC)O[Si](OC)OC", "oxybis[di(methoxy)-lambda3-silane]"),
+    ]);
+}
+
+#[test]
+fn silanols_and_borinic_acids() {
+    check(&[
+        // ヒドロキシ基はアミン・エーテルより上位
+        ("CN[Si](O)(O)O", "(methylamino)silanetriol"),
+        ("CO[Si](C)(C)O", "methoxydi(methyl)silanol"),
+        ("O[SiH3]", "silanol"),
+        ("CB(Cl)O", "chloro(methyl)borinic acid"),
+        ("OBc1ccc(N)cc1", "(4-aminophenyl)borinic acid"),
+        ("CNB(O)O", "(methylamino)boronic acid"),
+        ("NC(=N)[SiH2][SiH2]C(N)=N", "disilane-1,2-dicarboximidamide"),
+        ("CCC(=N)[Se]c1ccccc1C(=O)O", "2-(propanimidoylselanyl)benzoic acid"),
+    ]);
+}
+
+#[test]
+fn ambiguous_multipliers() {
+    check(&[
+        // `disulfinoacetate` は 1 つの酸、`bicyclopenta…` は二環に見える
+        ("OS(=O)CC(=O)[O-].OS(=O)CC(=O)[O-].[Na+].[Na+]", "disodium bis(sulfinoacetate)"),
+        ("C1CC2=NNC=C2C1C1=C2CCCC2=NN1", "2,2',4,4',5,5',6,6'-octahydro-3,4'-bi(cyclopenta[c]pyrazole)"),
+    ]);
+}
+
+#[test]
+fn acid_salts_of_bisphosphonates() {
+    check(&[
+        ("CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]", "disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)"),
+        ("NCCCC(O)(P(=O)(O)O)P(=O)(O)[O-].[Na+]", "sodium trihydrogen (4-amino-1-hydroxybutane-1,1-diyl)bis(phosphonate)"),
+        ("C(P(=O)([O-])[O-])N(CP(=O)([O-])[O-])CP(=O)(O)[O-].[Na+].[Na+].[Na+].[Na+].[Na+]", "pentasodium hydrogen [nitrilotris(methylene)]tris(phosphonate)"),
+        ("OP(=O)([O-])OCCOP(=O)(O)[O-].[Na+].[Na+]", "disodium ethane-1,2-diyl bis(hydrogen phosphate)"),
+    ]);
+}
+
+#[test]
+fn bridged_system_with_more_double_bonds() {
+    check(&[
+        // P-25.4.3.4.2 (j)
+        ("O1CC=CC23C=CC(C=C12)CC3", "2H,7H-4a,7-ethano[1]benzopyran"),
+        ("C1=CC2CCC1c1cc3ccccc3cc12", "1,4-dihydro-1,4-ethanoanthracene"),
+        ("C1CC23C=CC1C=C2CCCC3", "5,6,7,8-tetrahydro-2H-2,4a-ethanonaphthalene"),
+    ]);
+}
+
+#[test]
+fn descriptors_on_wide_conjugated_systems() {
+    check(&[
+        // 節の上限で比較が途中で切れて `3E` になっていた (RDKit と OPSIN は Z)
+        (
+            "C1=C(c2ccccc2)C(=C)c2c(C#N)c3c(c(C#N)c21)/C(=C(\\C#N)c1ccccc1)C(c1ccccc1)=C3C#N",
+            "(3Z)-3-[cyano(phenyl)methylidene]-7-methylidene-2,6-diphenyl-3,7-dihydro-s-indacene-1,4,8-tricarbonitrile",
+        ),
+    ]);
+}

@@ -518,6 +518,8 @@ fn substituted_anion(n: &str) -> bool {
         || n.starts_with("carbam") || n.starts_with("carbono")
         || ["yl", "fluoro", "chloro", "bromo", "iodo", "amino", "anilino", "hydroxy", "oxo", "nitro", "cyano", "phenoxy", "sulfido", "phosphoro", "phosphono"].iter().any(|s| n.contains(s))
         || ["methoxy", "ethoxy", "propoxy", "butoxy"].iter().any(|s| n.contains(s))
+        // `disodium bis(sulfinoacetate)`, `calcium bis(4-sulfobenzoate)` (`disulfo…` は 1 つの酸に見える)
+        || [("sulfo", 'n'), ("sulfino", ' '), ("carboxy", 'l')].iter().any(|&(s, no)| n.match_indices(s).any(|(i, _)| n[i + s.len()..].chars().next().is_some_and(|c| c != no)))
         // `calcium bis(benzamidoacetate)`
         || n.contains("amidoacet")
 }

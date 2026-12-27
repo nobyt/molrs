@@ -480,3 +480,40 @@ fn hydrogen_halides_and_diborane() {
         same(n, s);
     }
 }
+
+#[test]
+fn radicals_on_heavier_atoms() {
+    for (n, s) in [
+        ("phenylstannylidyne", "[Sn]c1ccccc1"),
+        ("phenylplumbylidene", "[PbH]c1ccccc1"),
+        ("phenylphosphanylidene", "[P]c1ccccc1"),
+        ("diphenylphosphanyl", "c1ccccc1[P]c1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn locants_with_primes() {
+    for (n, s) in [
+        ("N1,N'1-diethyl-N''1-methylethane-1,1,1,2-tetramine", "CCNC(CN)(NC)NCC"),
+        ("[4,4'-biquinoline]-4a,4'a(5H,5'H)-dicarboxylic acid", "N1=CC=C(C2(CC=CC=C12)C(=O)O)C1=CC=NC2=CC=CCC12C(=O)O"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn counted_cations_and_acid_salts() {
+    for (n, s) in [
+        ("bis(chloropalladium(1+)) sulfate", "Cl[Pd+].Cl[Pd+].[O-]S(=O)(=O)[O-]"),
+        ("dipotassium bis(triethyl silicate)", "[K+].[K+].CCO[Si](OCC)(OCC)[O-].CCO[Si](OCC)(OCC)[O-]"),
+        // 酸の水素はリンごとに 1 つずつ
+        ("disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)", "CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]"),
+        ("sodium trihydrogen methylenebis(phosphonate)", "OP(=O)(O)CP(=O)(O)[O-].[Na+]"),
+        ("2,2'-dimethyl-2,2'-dioxo-2,2',3,3'-tetrahydro-1H,1'H-1,1'-bi-2lambda5-benzophosphole", "CP1(=O)Cc2ccccc2C1C1c2ccccc2CP1(C)=O"),
+        ("2,2',6,6'-tetramethyl[4,4'-bi-1lambda4-thiopyran]-1,1'-bis(ylium)", "CC1=CC(=CC(=[S+]1)C)C2=CC(=[S+]C(=C2)C)C"),
+    ] {
+        same(n, s);
+    }
+}

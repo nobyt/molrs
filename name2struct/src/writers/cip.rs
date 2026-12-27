@@ -241,7 +241,9 @@ impl<'a> Cip<'a> {
     }
 
     fn compare_full(&self, x: &Node, y: &Node, iso: bool) -> Ordering {
-        let o = self.compare(x, y, 1, MAX_DEPTH);
+        // 浅い球から順に深くする。兄弟の順が浅い範囲で決まらなくても、その範囲の組は同じなので結果は変わらず、
+        // 広い共役系で節の上限に達する前に、浅いところの違いで決められる
+        let o = (0..=MAX_DEPTH).map(|d| self.compare(x, y, 1, d)).find(|&o| o != Ordering::Equal).unwrap_or(Ordering::Equal);
         if o != Ordering::Equal || !iso {
             return o;
         }

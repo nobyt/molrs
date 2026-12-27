@@ -422,7 +422,7 @@ fn one_centre(f: &Frag) -> bool {
         [(a, o)] => {
             let n = f.neighbors(a);
             let bare = !n.is_empty() && n.iter().all(|&b| f.bond_order(a, b) == 2);
-            !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 || bare))
+            !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 && !(o == 2 && !bare && !n.is_empty() && f.atoms[a].elem == "P") || bare))
         }
         _ => f.atoms.len() == 1 && matches!(f.atoms[0].elem.as_str(), "B" | "C" | "P" | "As") && !f.attach.is_empty(),
     }
@@ -868,7 +868,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
         let mut free: Vec<usize> = neg.clone();
         let mut order: Vec<usize> = Vec::new();
-        for want in &sites_wanted {
+        for (want, (yl, _)) in sites_wanted.iter().zip(&yls) {
             // `O-ethyl ethanethioate`: 陰イオン C(=O)[S-] を C(=S)[O-] にして O に付ける
             if let Some(l) = want {
                 let base = l.trim_end_matches('\'');
@@ -908,6 +908,13 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                         })
                         .or_else(|| free.iter().position(|&i| target.atoms[i].elem == base))
                         .ok_or_else(|| BuildError::Locant(format!("no position {l}")))?
+                }
+                // `disodium dihydrogen (hydroxymethylene)bis(phosphonate)`: 酸の水素はリンごとに 1 つずつ
+                None if yl.atoms.is_empty() => {
+                    let centre = |i: usize| target.neighbors(i).first().copied().filter(|&c| target.atoms[c].elem == "P");
+                    let left = |i: usize| centre(i).map_or(0, |c| free.iter().filter(|&&j| centre(j) == Some(c)).count());
+                    let most = free.iter().map(|&i| left(i)).max().unwrap_or(0);
+                    if free.first().is_some_and(|&i| centre(i).is_some()) { free.iter().position(|&i| left(i) == most).unwrap_or(0) } else { 0 }
                 }
                 None => 0,
             };
@@ -1290,6 +1297,7 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let (el, pos) = t.split_at(el_len);
     // `N'1`: 1 位の hydrazide の N' (N の先の N)
     let primed = el.ends_with('\'');
+    let primes = el.len() - el.trim_end_matches('\'').len();
     let el = el.trim_end_matches('\'');
     if el.is_empty() || !el.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
@@ -1310,7 +1318,8 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         // `hexane-2,3,3-triamine` の `N3,N'3`: ラベルは N' と N''。3 位の中の順で選ぶ
         let mut v = gem.clone();
         v.sort_by_key(|&b| f.atoms[b].label.len());
-        if let Some(&b) = v.get(usize::from(primed)) {
+        // (`ethane-1,1,1,2-tetramine` の `N''1` は 3 つめ)
+        if let Some(&b) = v.get(primes) {
             return Some(b);
         }
     }
@@ -1322,13 +1331,13 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         .filter(|&b| b != host && f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el)
         .collect();
     if gem2.len() >= 2 {
-        if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact) {
+        if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact && primes < 2) {
             return Some(b);
         }
         // `pyrrolidine-2,2,5,5-tetracarboxamide` の `N5,N'5`: ラベルのプライムは 2 つと 3 つ。5 位の中の順で選ぶ
         let mut v = gem2.clone();
         v.sort_by_key(|&b| f.atoms[b].label.len());
-        if let Some(&b) = v.get(usize::from(primed)) {
+        if let Some(&b) = v.get(primes) {
             return Some(b);
         }
     }

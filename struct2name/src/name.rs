@@ -187,9 +187,23 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let rad: Vec<usize> = (0..m.atoms.len()).filter(|&a| m.atoms[a].rad > 0).collect();
         match rad[..] {
-            [] => {}
+            [] => {
+                if let (false, Some((a, n))) = (self.opt.full, self.short_hetero()) {
+                    // 遊離原子価の代わりの仮の水素を母体の側に見立てる
+                    let mut w = m.clone();
+                    let y = w.atoms.len();
+                    w.atoms.push(crate::mol::Atom { el: "H".into(), q: 0, iso: Some(LINK), h: 0, rad: 0, rs: None });
+                    w.adj.push(vec![(a, n)]);
+                    w.adj[a].push((y, n));
+                    w.sys_of.push(None);
+                    return Ok(Namer::new(&w, self.opt).sub(a, y, n, None)?.text);
+                }
+            }
             [a] => return self.radical(a),
             _ => return self.radical_parent(&rad),
+        }
+        if let Some(t) = self.acid_salt_phosphonates()? {
+            return Ok(t);
         }
         let mut gs = groups::detect(m);
         if self.opt.full {
@@ -383,6 +397,67 @@ impl<'a> Namer<'a> {
             }
         }
         (core, alkyl)
+    }
+
+    /// `trihydrogen (4-amino-1-hydroxybutane-1,1-diyl)bis(phosphonate)`: 酸の水素と負電荷の数が違う
+    /// ホスホン酸の組は、すべて陰イオンにした形の名前に水素の数を付ける (P-65.6.2.3.1)。
+    fn acid_salt_phosphonates(&self) -> R<Option<String>> {
+        let m = self.m;
+        if self.opt.full {
+            return Ok(None);
+        }
+        let ps: Vec<usize> = (0..m.atoms.len()).filter(|&p| m.el(p) == "P" && !m.in_ring(p) && m.atoms[p].q == 0 && m.adj[p].iter().filter(|x| m.is_c(x.0) && x.1 == 1).count() == 1).collect();
+        let (mut h, mut neg) = (vec![], 0);
+        for &p in &ps {
+            for &(o, k) in m.adj[p].iter().filter(|x| m.el(x.0) == "O" && x.1 == 1) {
+                match (k, m.adj[o].len(), m.atoms[o].q, m.atoms[o].h) {
+                    (1, 1, 0, 1) => h.push(o),
+                    (1, 1, -1, 0) => neg += 1,
+                    _ => return Ok(None),
+                }
+            }
+        }
+        let other = m.atoms.iter().any(|x| x.q != 0) && m.atoms.iter().map(|x| i32::from(x.q)).sum::<i32>() != -neg;
+        if ps.len() < 2 || neg == 0 || h.is_empty() || h.len() + neg as usize != 2 * ps.len() || other || m.atoms.iter().any(|x| x.iso.is_some()) {
+            return Ok(None);
+        }
+        let mut w = m.clone();
+        for &o in &h {
+            w.atoms[o].h = 0;
+            w.atoms[o].q = -1;
+        }
+        let t = Namer::new(&w, self.opt).component()?;
+        let ok = ["bis(phosphonate)", "tris(phosphonate)", "tetrakis(phosphonate)"].iter().any(|x| t.ends_with(x)) && !t.contains(' ');
+        Ok(ok.then(|| format!("{}hydrogen {t}", di(h.len()))))
+    }
+
+    /// 水素の足りないヘテロ原子が 1 つだけあれば、その原子と遊離原子価の数:
+    /// `phenylsulfanyl`, `trimethylsilyl`, `diphenylphosphanyl`, `methanesulfonyl` (P-71.3)。
+    fn short_hetero(&self) -> Option<(usize, u8)> {
+        let m = self.m;
+        let short = |a: usize| -> Option<(usize, u8)> {
+            let x = &m.atoms[a];
+            if x.q != 0 || !matches!(m.el(a), "S" | "Se" | "Te" | "P" | "As" | "B" | "Si" | "Ge" | "Sn" | "Pb") || m.adj[a].is_empty() && x.h == 0 {
+                return None;
+            }
+            let std = crate::mol::std_valence(m.el(a))?;
+            let sum = u8::try_from(m.bond_sum(a)).ok()?;
+            let oxo = m.adj[a].iter().filter(|y| y.1 == 2 && m.el(y.0) == "O").count() as u8;
+            if sum < std {
+                Some((a, std - sum))
+            } else if std == 2 && oxo > 0 && sum == 2 * oxo + 1 && sum < 6 {
+                Some((a, 1))
+            } else {
+                None
+            }
+        };
+        // `oxybis[di(methoxy)-lambda3-silane]` の単位は 2 つの中心のうちの 1 つ
+        // イオンでは `…selanylium`, `…boranuide` が母体
+        if m.atoms.iter().any(|x| x.iso == Some(LINK) || x.q != 0 && x.el != "N" && x.el != "O") || m.atoms.iter().map(|x| i32::from(x.q)).sum::<i32>() != 0 {
+            return None;
+        }
+        let mut it = (0..m.atoms.len()).filter_map(short);
+        it.next().filter(|_| it.next().is_none())
     }
 
     /// 不対電子を持つ原子 `a` を根とする置換基の名前がラジカルの名前になる。
@@ -2774,8 +2849,17 @@ impl<'a> Namer<'a> {
         let lone = |b: usize, h: u8| m.adj[b].len() == 1 && m.atoms[b].q == 0 && m.atoms[b].h == h && m.atoms[b].iso.is_none();
         // `tris(aziridin-1-yl)-lambda5-phosphanone`: 環の窒素は置換基
         let ring_n = |b: usize| m.el(a) == "P" && m.is_ring_n(b) && m.atoms[b].q == 0;
-        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0));
-        if rest.is_empty() || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
+        // `(methylamino)silanetriol`, `methoxydi(methyl)silanol`: ヒドロキシ基はアミンやエーテルより上位
+        let silanol = matches!(m.el(a), "Si" | "Ge") && m.adj[a].iter().any(|x| m.el(x.0) == "O" && lone(x.0, 1));
+        let side = |b: usize| {
+            m.atoms[b].q == 0 && match m.el(b) {
+                "N" => !m.adj[b].iter().any(|x| x.1 != 1 || m.is_acyl_c(x.0)),
+                "O" | "S" => m.others(b, a).iter().any(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                _ => m.halide(b).is_some(),
+            }
+        };
+        let (cut, rest): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.adj[a].iter().partition(|x| !m.is_c(x.0) && !ring_n(x.0) && !(silanol && side(x.0)));
+        if rest.is_empty() && !silanol || rest.iter().any(|x| x.1 != 1) || cut.is_empty() {
             return None;
         }
         let atoms: Vec<usize> = cut.iter().map(|x| x.0).collect();
@@ -2943,6 +3027,6 @@ fn acyl_text(t: String) -> Sub {
         .iter()
         .find_map(|(a, b)| t.strip_suffix(a).map(|h| format!("{h}{b}")));
     let simple = t.chars().all(|c| c.is_ascii_lowercase())
-        && (matches!(t.as_str(), "acetyl" | "benzoyl" | "formyl") || t.strip_suffix("anoyl").is_some_and(|s| (3..100).any(|n| stem(n) == s)));
+        && (matches!(t.as_str(), "acetyl" | "benzoyl" | "formyl" | "ethanimidoyl" | "methanimidoyl") || t.strip_suffix("anoyl").or_else(|| t.strip_suffix("animidoyl")).is_some_and(|s| (3..100).any(|n| stem(n) == s)));
     Sub { text: t, simple, amido, unit: false }
 }

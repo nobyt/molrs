@@ -213,7 +213,8 @@ pub fn text(links: &[Loc], base: &str) -> String {
         // `bidibenzo…` は 2 つの `benzo` に見える
         b if b.starts_with("di") || b.starts_with("tri") || b.starts_with("tetra") => format!("{l}-{ter}({b})"),
         b if b.contains("cyclo[") || b.contains("spiro[") => format!("{l}-{ter}({b})"),
-        b if n == 2 && b.starts_with("cyclo") && !b.contains('[') || b.starts_with("adamantan") || b == "cubane" => format!("{l}-{ter}({b})"),
+        // `bicyclopenta[c]pyrazole` は二環の名前に見える
+        b if n == 2 && b.starts_with("cyclo") || b.starts_with("adamantan") || b == "cubane" => format!("{l}-{ter}({b})"),
         b if b.starts_with(|c: char| c.is_ascii_digit()) => format!("{l}-{ter}-{b}"),
         b => format!("{l}-{ter}{b}"),
     }
