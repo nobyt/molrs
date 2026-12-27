@@ -29,7 +29,6 @@ fn compare(
         let rec: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let smarts = rec["smarts"].as_str().unwrap();
         let query = parse_smarts(smarts).unwrap_or_else(|e| panic!("{smarts}: {e}"));
-        let query = query.with_smallest_ring_sizes();
         for target in rec["targets"].as_array().unwrap() {
             let smiles = target[0].as_str().unwrap();
             let expected: Vec<Vec<usize>> = serde_json::from_value(target[1].clone()).unwrap();

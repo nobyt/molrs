@@ -63,8 +63,8 @@ printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs --example smarts --
 cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 速度を計る
 ```
 
-- `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
-  `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
+- `r<n>` は Daylight / RDKit と同じく「属する最小の環が n 員環」。「n 員環のどれかに属する」は
+  `k<n>` と書く。
 - RDKit の拡張のうち、範囲 `D{2-3}` `x{2-}` `+{-1}`、`d<n>`、`k<n>`、`z<n>`、`Z<n>`、`^<n>` を読む。
 - 配位結合 `->` / `<-` は、供与側から受容側への向きも同じ配位結合にだけ一致する。`-` と
   省略した結合には一致しない (RDKit と同じ)。RDKit は両端が同じ条件なら逆向きにも一致させ、
@@ -140,7 +140,10 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
 
   `phenyl optionally substituted with 1-3 halogen` や「ハロゲンで置換されていてもよいフェニル」も
   読める。置換されるのは隣の基だけで、置換基の並びは `;` まで続く。書かれていない置換基は
-  認めない。`CH2CF3` のような示性式も、リンカーなら「単結合」(SMILES では `**`) も読める。`heteroalkyl` など、読めない語はエラーになる。
+  認めない。`CH2CF3` のような示性式も、リンカーなら「単結合」(SMILES では `**`) も読める。`3,4-difluorophenyl` や
+  `5-chloropyridin-2-yl`、`2-hydroxyethyl` の位置番号も区別し (NH のあるアゾールでは互変異性体も同じとみなす)、
+  `N(C1-4 alkyl)2` のように結合点の側から書いた式も読める。`heteroalkyl` や
+  `2- or 4-fluorophenyl` など、読めない語はエラーになる。
   図のラベルに `alkyl` や `C1-C6 alkyl`、`Ar`、`Hal` と書かれていれば、同じように読む
   (`abbreviations` で切れる)。
 - `corpus/markush_rdkit.jsonl.gz` は、MarkushGrapher-2-Datasets (CC BY 4.0) の Markush 構造と、

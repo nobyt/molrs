@@ -1424,6 +1424,86 @@ fn markush_dative_bonds() {
 }
 
 #[test]
+fn markush_words_with_positions() {
+    let fits = |words: &str, group: &str| {
+        let compound = group.replacen('*', "[Ge](C)(C)(C)", 1);
+        let options = described("R1", words);
+        !assigned("*[Ge](C)(C)C |$R1;;;;$|", &options, &compound).is_empty()
+    };
+    for (words, yes, no) in [
+        ("4-fluorophenyl", "*c1ccc(F)cc1", "*c1c(F)c(F)c(F)c(F)c1"),
+        ("4-fluorophenyl", "*c1ccc(F)cc1", "*c1cccc(F)c1"),
+        ("3,4-difluorophenyl", "*c1ccc(F)c(F)c1", "*c1cc(F)cc(F)c1"),
+        ("2-chloro-4-methoxyphenyl", "*c1ccc(OC)cc1Cl", "*c1ccc(Cl)cc1OC"),
+        ("4-hydroxy-2,3-bis(trifluoromethyl)phenyl", "*c1ccc(O)c(C(F)(F)F)c1C(F)(F)F", "*c1ccc(O)cc1"),
+        ("4-(4-fluorophenoxy)phenyl", "*c1ccc(Oc2ccc(F)cc2)cc1", "*c1ccc(Oc2ccccc2F)cc1"),
+        ("4-C1-4 alkoxybenzyl", "*Cc1ccc(OCC)cc1", "*Cc1cccc(OCC)c1"),
+        ("3-ピリジル", "*c1cccnc1", "*c1ccccn1"),
+        ("5-chloropyridin-2-yl", "*c1ccc(Cl)cn1", "*c1cc(Cl)ccn1"),
+        ("5-chloro-2-pyridylmethyl", "*Cc1ccc(Cl)cn1", "*Cc1ccncc1Cl"),
+        ("4-morpholinophenyl", "*c1ccc(N2CCOCC2)cc1", "*c1cccc(N2CCOCC2)c1"),
+        ("1-methyl-1H-pyrazol-4-yl", "*c1cnn(C)c1", "*c1ccnn1C"),
+        ("5-fluoro-1H-indol-3-yl", "*c1c[nH]c2ccc(F)cc12", "*c1c[nH]c2cc(F)ccc12"),
+        ("4,4-difluoropiperidin-1-yl", "*N1CCC(F)(F)CC1", "*N1CCC(F)CC1"),
+        ("s-butyl", "*C(C)CC", "*SCCCC"),
+        ("-S-butyl", "*SCCCC", "*C(C)CC"),
+        ("dimethoxymethyl", "*C(OC)OC", "*COC"),
+        ("dibenzylamino", "*N(Cc1ccccc1)Cc1ccccc1", "*NC(c1ccccc1)c1ccccc1"),
+        ("bis(methylsulfonyl)amino", "*N(S(C)(=O)=O)S(C)(=O)=O", "*NS(C)(=O)=O"),
+        ("N,N-dimethylamino", "*N(C)C", "*NC"),
+        ("-N(C1-4 alkyl)2", "*N(C)CC", "*NCC"),
+        ("-NHCO(C2-4 alkenyl)", "*NC(=O)C=C", "*C(=O)NC=C"),
+        ("NHSO2-phenyl", "*NS(=O)(=O)c1ccccc1", "*S(=O)(=O)Nc1ccccc1"),
+        ("-O-CO-alkyl", "*OC(=O)CC", "*C(=O)OCC"),
+        ("phenyl, 3,4-difluorophenyl or 2-thienyl", "*c1cccs1", "*c1ccsc1"),
+        ("5- or 6-membered heteroaryl", "*c1ccsc1", "*c1ccc2ccccc2n1"),
+        ("2-hydroxyethyl", "*CCO", "*C(C)O"),
+        ("2,2,2-trifluoroethyl", "*CC(F)(F)F", "*C(F)C(F)F"),
+        ("1-methylethyl", "*C(C)C", "*CCC"),
+        ("2-oxopropyl", "*CC(C)=O", "*CCC=O"),
+        ("2-phenylethylamino", "*NCCc1ccccc1", "*NC(C)c1ccccc1"),
+        ("3-(dimethylamino)propyl", "*CCCN(C)C", "*CC(C)N(C)C"),
+        ("2-methoxyethoxymethyl", "*COCCOC", "*COC(C)OC"),
+        ("2-C1-4 alkoxyethoxy", "*OCCOCC", "*OC(C)OCC"),
+        ("4-(2-hydroxyethyl)phenyl", "*c1ccc(CCO)cc1", "*c1ccc(C(C)O)cc1"),
+        ("4-hydroxymethylphenyl", "*c1ccc(CO)cc1", "*c1cccc(CO)c1"),
+        ("2-ヒドロキシエチル", "*CCO", "*C(C)O"),
+        ("o-chlorophenyl", "*c1ccccc1Cl", "*Oc1ccccc1Cl"),
+        ("p-tolyl", "*c1ccc(C)cc1", "*c1cccc(C)c1"),
+        ("-O-phenyl, O-ethyl", "*OCC", "*c1ccccc1CC"),
+        ("biphenyl", "*c1ccccc1-c1ccccc1", "*c1ccccc1"),
+        ("trifluoroacetamido", "*NC(=O)C(F)(F)F", "*NC(C)=O"),
+        ("C1-4 alkylsulfonamido", "*NS(=O)(=O)CC", "*S(=O)(=O)NCC"),
+    ] {
+        assert_eq!((fits(words, yes), fits(words, no)), (true, false), "{words}");
+    }
+    for words in [
+        "2- or 4-fluorophenyl", // 番号の並びは読まない
+        "7-fluorophenyl",
+        "1-fluorophenyl",
+        "3,4-fluorophenyl",
+        "3-hydroxyethyl",
+        "3-chloropropylphenyl", // どちらの番号とも読める
+        "2-chloroethoxypropyl",
+        "2-hydroxy-C2-4 alkyl",
+        "o-C1-4 alkyl",
+        "2-chloroisopropyl",
+        "chlorotolyl",
+        "4-chloro-2-tolyl",
+        "4-fluorobiphenyl",
+        "chloro-4-methoxyphenyl",
+        "2,3-",
+        "4-phenyl",
+        "2-adamantyl",
+        "pyridin-7-yl",
+        "N(methyl)",
+    ] {
+        let read = MarkushOptions::default().describe("R1", words);
+        assert!(read.is_err(), "{words}");
+    }
+}
+
+#[test]
 fn markush_bond_linkers() {
     let linker = "OC(=O)*c1ccccc1 |$;;;L;;;;;;$|";
     let (none, one) = ("OC(=O)c1ccccc1", "OC(=O)Cc1ccccc1");

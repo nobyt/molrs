@@ -755,8 +755,7 @@ fn shift_recursion(e: &mut AtomExpr, by: usize) {
 }
 
 /// 拡張部の条件を原子の式に加える。`capped` の原子には、描かれた以上の置換基を許さない。
-fn constrain(pat: SmartsPattern, sources: &[&Source], capped: &[usize]) -> SmartsPattern {
-    let mut pat = pat.with_smallest_ring_sizes();
+fn constrain(mut pat: SmartsPattern, sources: &[&Source], capped: &[usize]) -> SmartsPattern {
     let n = pat.atoms.len();
     // 再帰 SMARTS の中の原子も、水素を名指ししなければ明示 H に一致させない
     let named: Vec<Vec<bool>> = pat

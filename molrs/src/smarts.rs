@@ -46,9 +46,8 @@ pub enum AtomExpr {
     TotalConn(u8),     // X<n>
     TotalH(u8),        // H<n>
     RingBondCount(u8), // x<n>
-    InRingSize(u8),    // r<n>
-    AnyRingSize(u8),   // k<n> (`with_smallest_ring_sizes` で変わらない r<n>)
-    SmallestRing(u8),  // 最小の環が n 員環 (Daylight の r<n>)
+    AnyRingSize(u8),   // k<n>: n 員環のどれかに属する
+    SmallestRing(u8),  // r<n>: 最小の環が n 員環
     InRing,            // r / R (数字なし)
     RingCount(u8),     // R<n>
     Hybridization(u8), // ^<n> (0=s, 1=sp, 2=sp2, 3=sp3, 4=sp3d, 5=sp3d2)
@@ -829,7 +828,7 @@ impl<'a> Parser<'a> {
             Some(b'x') => self.counted(AtomExpr::InRing, AtomExpr::RingBondCount),
             Some(b'r') => self.counted(AtomExpr::InRing, |n| match n {
                 0 => AtomExpr::Not(Box::new(AtomExpr::InRing)),
-                n => AtomExpr::InRingSize(n),
+                n => AtomExpr::SmallestRing(n),
             }),
             Some(b'k') => {
                 // 「n 員環以上」は「n 員環未満でない」と違うので、範囲を展開しておく
@@ -945,25 +944,6 @@ impl SmartsPattern {
     pub(crate) fn has_stereo(&self) -> bool {
         let stereo = |p: &SmartsPattern| !p.chiral.is_empty() || !p.doubles.is_empty();
         stereo(self) || self.recursives.iter().any(stereo)
-    }
-
-    /// `r<n>` を Daylight / RDKit と同じ「最小の環が n 員環」に読み替える。
-    ///
-    /// [`parse_smarts`] の `r<n>` は「n 員環のどれかに属する」で、トーション
-    /// ライブラリがこの意味に依存しているため、必要な側で読み替える。
-    pub fn with_smallest_ring_sizes(mut self) -> Self {
-        fn convert(e: &mut AtomExpr) {
-            match e {
-                AtomExpr::InRingSize(n) => *e = AtomExpr::SmallestRing(*n),
-                AtomExpr::Not(x) => convert(x),
-                AtomExpr::And(v) | AtomExpr::Or(v) => v.iter_mut().for_each(convert),
-                _ => {}
-            }
-        }
-        let nested = self.recursives.iter_mut().flat_map(|r| &mut r.atoms);
-        self.atoms.iter_mut().chain(nested).for_each(convert);
-        self.forget_plans();
-        self
     }
 }
 
@@ -1316,7 +1296,7 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::TotalConn(n) => view.degree[t] == *n,
         AtomExpr::TotalH(n) => view.total_h[t] == *n,
         AtomExpr::RingBondCount(n) => view.ring_bond_count[t] == *n,
-        AtomExpr::InRingSize(n) | AtomExpr::AnyRingSize(n) => view.ring_sizes(t).contains(n),
+        AtomExpr::AnyRingSize(n) => view.ring_sizes(t).contains(n),
         AtomExpr::SmallestRing(n) => view.ring_sizes(t).iter().min() == Some(n),
         AtomExpr::PlainH(n) => view.plain_h[t] == *n,
         AtomExpr::InRing => view.ring_count[t] > 0,
@@ -1776,6 +1756,20 @@ mod tests {
         // 環サイズ r
         assert_eq!(matches("C1CC1CCC1CCCC1", "[C&r3]").len(), 3);
         assert_eq!(matches("C1CC1CCC1CCCC1", "[C&r5]").len(), 5);
+        // 縮環の原子では、r は最小の環だけ、k はどの環でも
+        for (smarts, n) in [
+            ("[r5]", 5),
+            ("[r6]", 4),
+            ("[k5]", 5),
+            ("[k6]", 6),
+            ("[!r6]", 5),
+        ] {
+            assert_eq!(
+                matches("c1ccc2sccc2c1", &format!("[#6,#16;{}", &smarts[1..])).len(),
+                n,
+                "{smarts}"
+            );
+        }
         // 環結合数 x0
         assert_eq!(matches("c1ccccc1C", "[CX4x0]").len(), 1);
         // 混成 ^2
@@ -1841,7 +1835,7 @@ mod tests {
         let heavy = |smarts: &str| -> Vec<usize> {
             let g = build_molecule_graph(target).expect("target");
             let pat = parse_smarts(smarts).expect(smarts);
-            let found = smarts_matches(&MolView::build(&g), &pat.with_smallest_ring_sizes());
+            let found = smarts_matches(&MolView::build(&g), &pat);
             found.iter().map(|m| m[0]).filter(|&i| i < 22).collect()
         };
         for (smarts, want) in [
