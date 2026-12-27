@@ -159,6 +159,9 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     const ALKYL: &[&str] = &[
         "methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "sec-butyl", "tert-butyl", "t-butyl", "pentyl", "hexyl", "heptyl", "octyl", "benzyl", "allyl", "phenyl", "vinyl",
         "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl",
+        // 置換アルキル (`2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate`)
+        "2-hydroxyethyl", "2,3-dihydroxypropyl", "2-methoxyethyl", "2-ethoxyethyl", "2-chloroethyl", "2,2,2-trifluoroethyl",
+        "4-nitrophenyl", "4-nitrobenzyl", "4-methoxybenzyl",
     ];
     let lc = n.text.to_ascii_lowercase();
     // `Methyl2-[(4-benzylpiperazin-1-yl)carbonyl]phenylcarbamate`: 空白もハイフンもなくロカントに続く
