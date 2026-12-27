@@ -1108,3 +1108,23 @@ pub(super) fn aryl_glycine(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// `Nalpha-acetyl-N-benzyltryptophanamide`, `Nalpha-(L-alpha-glutamyl)-L-beta-asparagine`: α アミノ基の N。
+/// アミノ酸のアミド (`...inamide`, `tryptophanamide`) では N2 (N はアミドの N)、それ以外は N
+pub(super) fn n_alpha_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (k, _) in t.match_indices("Nalpha") {
+        if !(k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ' | b',')) || !matches!(b.get(k + 6), Some(b'-' | b',')) {
+            continue;
+        }
+        // 後ろの語のうち最初の空白まで (CAS の `L-Phenylalaninamide, ...-Nalpha-methyl-` では母体が前)
+        let e = lo[k..].find(' ').map_or(lo.len(), |p| k + p);
+        let head = lo.split(',').next().unwrap_or("");
+        let amide = ["inamide", "phanamide"].iter().any(|w| lo[k..e].contains(w) || lo.contains(", ") && head.ends_with(w));
+        hits.push((k, k + 6, if amide { "N2" } else { "N" }.to_string()));
+    }
+    replace_hits(n, &t, hits)
+}

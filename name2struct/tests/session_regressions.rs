@@ -2911,3 +2911,9 @@ fn acrylamido_and_cinnamamido_prefixes() {
 fn trailing_salt_note() {
     same("2-aminoethanol ethanedioate (salt)", "NCCO.O=C(O)C(=O)O");
 }
+
+#[test]
+fn n_alpha_locants() {
+    same("Nalpha-acetyl-N-[(4-tert-butylphenyl)methyl]tryptophanamide", "CC(=O)NC(Cc1c[nH]c2ccccc12)C(=O)NCc1ccc(C(C)(C)C)cc1");
+    same("Nalpha-benzoyltyrosine", "O=C(NC(Cc1ccc(O)cc1)C(=O)O)c1ccccc1");
+}
