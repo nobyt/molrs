@@ -33,7 +33,7 @@ fn names() {
         // 元素・小さい無機物
         ("[U]", "uranium"),
         ("[InH3]", "indigane"),
-        ("O=S=O.FF", "difluorine sulfur dioxide"),
+        ("O=S=O.FF", "difluorine; sulfur dioxide"),
         // ラジカルとカルベン: 置換基の名前がそのまま名前になる
         ("[CH3]", "methyl"),
         ("C[CH]C", "propan-2-yl"),
@@ -758,7 +758,7 @@ fn lambda_rings_and_parents() {
         ("FS(F)(F)(F)(F)c1ccc(N)cc1", "4-(pentafluoro-lambda6-sulfanyl)aniline"),
         ("FS(F)(F)(F)(F)c1ccccc1", "pentafluoro(phenyl)-lambda6-sulfane"),
         ("FS(F)(F)(F)(F)c1ccccn1", "2-(pentafluoro-lambda6-sulfanyl)pyridine"),
-        ("CC(=O)OI(OC(C)=O)c1ccccc1", "(acetyloxy)(phenyl)-lambda3-iodanyl acetate"),
+        ("CC(=O)OI(OC(C)=O)c1ccccc1", "phenyl-lambda3-iodanediyl diacetate"),
         ("c1ccccc1[I+]c1ccccc1.[Cl-]", "diphenyliodanium chloride"),
         ("O=I(=O)c1ccccc1C(=O)O", "2-iodylbenzoic acid"),
         ("O=Ic1ccccc1C", "1-iodosyl-2-methylbenzene"),
@@ -1593,7 +1593,7 @@ fn salts_with_counted_components() {
         ("NC(=S)[S-].NC(=S)[S-].[K+].[K+]", "dipotassium bis(carbamodithioate)"),
         ("[Be+2].FC(=O)[O-].FC(=O)[O-]", "beryllium bis(carbonofluoridate)"),
         // `triazane` は N3H5
-        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite tris(azane)"),
+        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite; ammonia; ammonia; ammonia"),
         ("C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])(=O)=O.COS([O-])(=O)=O", "bis(1-methylpyridin-1-ium) bis(methyl sulfate)"),
         ("C[NH3+].OS(=O)(=O)S(=O)(=O)[O-]", "methanaminium hydrogen dithionate"),
         ("[Li+].COC(=O)C1CC[N-]CC1", "lithium methyl piperidin-1-ide-4-carboxylate"),
@@ -1641,7 +1641,7 @@ fn radicals_on_other_heteroatoms() {
         ("C[S](=O)=O", "methanesulfonyl"),
         ("[SiH]Cc1ccccc1", "benzylsilylidene"),
         ("[B]1OCCO1", "1,3,2-dioxaborolan-2-yl"),
-        ("CO[Si](OC)O[Si](OC)OC", "oxybis[di(methoxy)-lambda3-silane]"),
+        ("CO[Si](OC)O[Si](OC)OC", "oxybis(dimethoxy-lambda3-silane)"),
     ]);
 }
 
@@ -1704,7 +1704,7 @@ fn descriptors_on_wide_conjugated_systems() {
 fn resonance_forms_and_counted_elements() {
     check(&[
         ("CCOP1(=NC(=NC(=N1)N)N(C)C)OCC", "2,2-diethoxy-N4,N4-dimethyl-1,3,5,2lambda5-triazaphosphinine-4,6-diamine"),
-        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride bis(diiodine)"),
+        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride; diiodine; diiodine"),
     ]);
 }
 
