@@ -381,6 +381,9 @@ fn bridged_carboxamido_and_linkers() {
         ("trimethylstannanide", "C[Sn-](C)C"),
         ("1,1,1,3,3,3-hexamethyltrisilan-2-ide", "C[Si](C)(C)[SiH-][Si](C)(C)C"),
         ("phenyl methylphosphonoiodidate", "CP(=O)(I)Oc1ccccc1"),
+        ("2H-2lambda5,4-epoxy[1,3,2]benzodioxaphosphol-2-one", "O=P12Oc3cccc(O1)c3O2"),
+        ("3,3'-[1,4-phenylenebis(4,1-phenylene[2,2'-bithiophene]-5',5-diyl)]dibenzamide", "NC(=O)c1cccc(c1)-c1ccc(s1)-c1ccc(s1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(s1)-c1ccc(s1)-c1cccc(c1)C(N)=O"),
+        ("[1,1'-biphenyl]-4,4'-diylbis[(phenylazanediyl)[1,1'-biphenyl]-4',4-diyl] di(prop-2-enoate)", "C=CC(=O)Oc1ccc(cc1)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccc(OC(=O)C=C)cc1"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),

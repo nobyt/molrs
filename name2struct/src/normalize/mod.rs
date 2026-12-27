@@ -1639,8 +1639,10 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
             s -= 1;
         }
         // `bis(oxy[1,1'-biphenyl]-2,5-diyl)`: 連結基の続き
-        let linked = s > 1 && b[s - 1] == b'-' && ["oxy", "sulfanediyl", "azanediyl", "methylene", "carbonyl", "sulfonyl", "sulfinyl", "-diyl"].iter().any(|w| lo[..s - 1].ends_with(w));
-        if s == k || s < last || !(s == 0 || linked || matches!(b[s - 1], b'(' | b'[' | b'{' | b' ')) || !lo[s..k].contains(',') {
+        let linked = s > 1 && b[s - 1] == b'-' && ["oxy", "sulfanediyl", "azanediyl", "methylene", "phenylene", "carbonyl", "sulfonyl", "sulfinyl", "-diyl"].iter().any(|w| lo[..s - 1].ends_with(w));
+        // `[…-diylbis[(phenylazanediyl)[1,1'-biphenyl]-4',4-diyl] …`
+        let glued = s > 1 && ["diyl)", "diyl]", "diyl}", "ylene)", "ylene]"].iter().any(|w| lo[..s].ends_with(w));
+        if s == k || s < last || !(s == 0 || linked || glued || matches!(b[s - 1], b'(' | b'[' | b'{' | b' ')) || !lo[s..k].contains(',') {
             continue;
         }
         let s = if linked { s - 1 } else { s };

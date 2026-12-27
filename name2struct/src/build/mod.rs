@@ -3097,6 +3097,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             if a == b && !(subst_bridge && f.free_valence(a) >= 2) {
                 return Err(BuildError::Locant("bridge between the same atom".into()));
             }
+            // `2H-2lambda5,4-epoxy[1,3,2]benzodioxaphosphol-2-one`
+            for (h, l) in [(a, la), (b, lb)] {
+                if l.lambda.is_some() && f.atoms[h].lambda.is_none() {
+                    f.atoms[h].lambda = l.lambda;
+                }
+            }
             bridges.push((a, b, atoms));
         }
     }
