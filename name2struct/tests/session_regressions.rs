@@ -2930,3 +2930,10 @@ fn numbered_n_locant_ring_yl() {
     same("N~2~-methyl-N~2~-4-piperidinylglycinamide", "CN(CC(N)=O)C1CCNCC1");
     same("N2-1-naphthylglycinamide", "NC(=O)CNc1cccc2ccccc12");
 }
+
+#[test]
+fn chemdiv_benzo_azolines_and_paren_ylidene() {
+    same("2-(1,3-dioxobenzo[c]azolin-2-yl)acetic acid", "OC(=O)CN1C(=O)c2ccccc2C1=O");
+    same("2-(4-Chloro-3-nitrophenyl)benzo[c]azoline-1,3-dione", "O=C1c2ccccc2C(=O)N1c1ccc(Cl)c([N+](=O)[O-])c1");
+    same("5-(5-methyl-2-oxo(1H-benzo[d]azolin-3-ylidene))-3-benzyl-1,3-thiazolidine-2,4-dione", "Cc1ccc2c(c1)C(=C1SC(=O)N(Cc3ccccc3)C1=O)C(=O)N2");
+}
