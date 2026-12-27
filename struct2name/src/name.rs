@@ -1208,7 +1208,8 @@ impl<'a> Namer<'a> {
         // (炭素も: `(13C6)benzene`)
         let every = iso.iter().all(|x| x.1 == "H" || x.1 == "C") && same("H") && same("C") && (cs == 0 || cs == atoms.iter().filter(|&&a| m.is_c(a)).count())
             && (iso.len() == cs || atoms.iter().all(|&a| m.atoms[a].h == 0));
-        let covered = !iso.is_empty() && every && hot.is_empty() && subs.is_empty() && j.extra.is_empty() && charged.is_empty() && rs.is_empty() && ez.is_empty()
+        // (`(1,2,3,4,5,6-13C6)benzoic acid`: カルボキシ基の炭素も数えられるので省かない)
+        let covered = !iso.is_empty() && every && !(cs > 0 && matches!(j.end, End::Add(_))) && hot.is_empty() && subs.is_empty() && j.extra.is_empty() && charged.is_empty() && rs.is_empty() && ez.is_empty()
             && !matches!(&j.end, End::Term(w) | End::Add(w) if ["amid", "imid", "hydraz"].iter().any(|x| w.contains(x)));
         // ---- 番号の候補 ----
         let ring = if let Skel::Ring(s) = j.skel { Some(self.ring_name(*s)?) } else { None };

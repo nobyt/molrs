@@ -1754,6 +1754,7 @@ fn locants_before_substituent_counts() {
         // 水素の同位体 (P-82)
         ("[2H]C([2H])([2H])Oc1ccccc1", "(2H3)methoxybenzene"),
         ("[2H]CCO", "(2-2H1)ethan-1-ol"),
+        ("[13cH]1[13cH][13cH][13cH][13cH][13c]1C(=O)O", "(1,2,3,4,5,6-13C6)benzoic acid"),
         ("[13cH]1[13cH][13cH][13cH][13cH][13c]1NC(=O)C", "N-(13C6)phenylacetamide"),
         ("CCO[2H]", "ethan(2H)ol"),
         ("OCCO[2H]", "2-hydroxyethan-1-(2H)ol"),

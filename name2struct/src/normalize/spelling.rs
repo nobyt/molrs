@@ -920,6 +920,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("beta)", "beta)", false, false, ""),
         ("diselenobis", "diselanediylbis", false, false, ""),
         ("selenobis", "selanediylbis", false, false, ""),
+        ("propiolyl", "propioloyl", false, false, ""),
         ("lambda*2*", "lambda2", false, false, ""),
         ("lambda*3*", "lambda3", false, false, ""),
         ("lambda*4*", "lambda4", false, false, ""),

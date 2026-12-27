@@ -2253,7 +2253,17 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let silyl_carrier = is_silyl_carrier(&ps[c]);
         // (`trideuterio(13C)methylamino`: 重水素は続く基のもの)
         let deut = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "deuterio" | "tritio" | "protio")));
-        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier && !deut {
+        // (`diphenylphosphinoylmethyl`, `diethylphosphinothioylmethyl`: P の 2 つの空きは前の 2 つの基のもの)
+        // (`dimethylaminomethylbenzene` = (dimethylaminomethyl)benzene, OPSIN と同じ: amino の 2 つの空きも)
+        let p_carrier = ps[c - 1].mult == 2
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty())
+            && {
+                // (`aminomethyl` は methyl に amino を入れ子にした形: 一番内側の受け手を見る)
+                let mut cp = ps[c].clone();
+                let inner = innermost(&mut cp);
+                inner.prefixes.is_empty() && matches!(&inner.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinoyl" | "phosphinothioyl" | "phosphinoselenoyl" | "phosphoryl" | "amino" | "phosphanyl" | "phosphino" | "arsanyl" | "arsino" | "boryl"))
+            };
+        if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier && !deut && !p_carrier {
             continue;
         }
         // `ethylmethylamino` は ethyl(methyl)amino: 鎖のアルキルを鎖のアルキルに入れ子にすると

@@ -3117,3 +3117,24 @@ fn formazan_parent() {
     same("1,5-Diphenylformazan", "c1ccc(NN=CN=Nc2ccccc2)cc1");
     same("3-Chloro-1,5-diphenylformazan", "ClC(=NNc1ccccc1)N=Nc1ccccc1");
 }
+
+#[test]
+fn star_superscript_locants_and_n_carbamoylmethyl() {
+    same("N*2*-(2,6-Dimethyl-phenyl)-6,6-dimethyl-1,6-dihydro-[1,3,5]triazine-2,4-diamine", "CC1=CC=CC(C)=C1NC1=NC(C)(C)NC(N)=N1");
+    same("N*1*,N*1*-dimethyl-benzene-1,4-diamine", "CN(C)c1ccc(N)cc1");
+    same("p-Chlorophenylpropiolyl chloride", "ClC(=O)C#Cc1ccc(Cl)cc1");
+    // (N のロカントは入れ子全体のもの: N-[(propylcarbamoyl)methyl]。OPSIN と同じ)
+    same("2-Mercapto-N-propylcarbamoylmethyl-benzamide", "CCCNC(=O)CNC(=O)c1ccccc1S");
+    same("N-ethylcarbamoylmethylbenzamide", "CCNC(=O)CNC(=O)c1ccccc1");
+}
+
+#[test]
+fn multiplied_prefix_nests_into_n_and_p_carriers() {
+    // (OPSIN と同じ: di の 2 つは amino / phosphoryl の空きに入る)
+    same("dimethylaminomethylbenzene", "CN(C)Cc1ccccc1");
+    same("diethylaminomethylphenol", "CCN(CC)Cc1ccccc1O");
+    same("dimethylaminomethylpyridine", "CN(C)Cc1ccccn1");
+    same("diethoxyphosphorylmethylbenzene", "CCOP(=O)(Cc1ccccc1)OCC");
+    same("diethylphosphinothioylmethyl-diethyl-sulfanylidene-lambda5-phosphane", "CCP(=S)(CC)CP(=S)(CC)CC");
+    same("trimethylpropoxysilane", "CCCO[Si](C)(C)C");
+}
