@@ -2146,7 +2146,7 @@ impl<'a> Parser<'a> {
     fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize, bool)> {
         let mut out = Vec::new();
         let ring = |k: &ParentKind| {
-            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. } | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. })
+            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. } | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Spiro(_))
         };
         let wrap = |parent: ParentAst, s: usize, e: usize| SubstAst {
             stereo: vec![],
@@ -2163,7 +2163,12 @@ impl<'a> Parser<'a> {
         };
         if self.lx.byte(p) == Some(b'(') {
             if let Some(close) = self.lx.match_bracket(p, end) {
-                for (par, pe, used) in self.parent_core(p + 1, close, None) {
+                let mut cores: Vec<(ParentAst, usize, bool)> = self.parent_core(p + 1, close, None);
+                // `2,7'-bi(2-azaspiro[3.5]nonane)`: 括弧の中が環の名前のロカントで始まる
+                if let Some((locs, q1)) = self.lx.locant_list(p + 1, close).filter(|(_, q1)| self.lx.byte(*q1) == Some(b'-')) {
+                    cores.extend(self.parent_core(q1 + 1, close, Some(&locs)).into_iter().filter(|c| c.2).map(|c| (c.0, c.1, false)));
+                }
+                for (par, pe, used) in cores {
                     let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
                     // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
                     let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");

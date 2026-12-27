@@ -1270,6 +1270,12 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact) {
             return Some(b);
         }
+        // `pyrrolidine-2,2,5,5-tetracarboxamide` の `N5,N'5`: ラベルのプライムは 2 つと 3 つ。5 位の中の順で選ぶ
+        let mut v = gem2.clone();
+        v.sort_by_key(|&b| f.atoms[b].label.len());
+        if let Some(&b) = v.get(usize::from(primed)) {
+            return Some(b);
+        }
     }
     let n = n1.iter().copied().find(|&b| hit(b)).or_else(|| {
         n1.iter().filter(|&&m| f.atoms[m].label.is_empty() || f.atoms[m].scope != 0).flat_map(|&m| f.neighbors(m)).find(|&b| b != host && hit(b))

@@ -330,3 +330,19 @@ fn small_reader_gaps() {
         same(n, s);
     }
 }
+
+/// 環の名前に続く carboxamido、gem のテトラアミド、重水素の phenylene、括弧の環集合の単位。
+#[test]
+fn gem_amides_and_bracketed_assemblies() {
+    for (n, s) in [
+        ("2-(N-methyloxiranecarboxamido)pyridine", "CN(C(=O)C1CO1)c1ccccn1"),
+        ("N'5-methylpyrrolidine-2,2,5,5-tetracarboxamide", "CNC(=O)C1(C(N)=O)CCC(N1)(C(N)=O)C(N)=O"),
+        ("(2,3-dideuterio-1,4-phenylene)dimethanol", "[2H]c1c(CO)ccc(CO)c1[2H]"),
+        ("1-benzyl 5',8'-dimethyl spiro[piperidine-3,6'-quinoline]-1,5',8'-tricarboxylate", "COC(=O)C1=CC2(CCCN(C2)C(=O)OCc2ccccc2)C(C(=O)OC)=C2C=CCN=C12"),
+        ("[ethane-1,2-diylbis(oxy[1,1'-biphenyl]-2,5-diyl)]dimethanol", "OCc1ccc(OCCOc2ccc(CO)cc2-c2ccccc2)c(c1)-c1ccccc1"),
+        ("2,2'-{[2,2'-bipyridine]-6,6'-diylbis[methylene(methylazanediyl)]}diethanol", "OCCN(C)Cc1cccc(n1)-c1cccc(n1)CN(C)CCO"),
+        ("2'-methyl-2,7'-bi(2-azaspiro[3.5]nonane)", "CN1CC2(C1)CCC(CC2)N1CC2(C1)CCCCC2"),
+    ] {
+        same(n, s);
+    }
+}

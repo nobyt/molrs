@@ -469,7 +469,7 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
         }
         // `2-tert-butyl 3,4-dimethyl …-2,3,4-tricarboxylate`: ロカントの並び + 倍数
         let mut body = &w[(d + 1).min(w.len())..];
-        let list = w.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let list = w.bytes().take_while(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')).count();
         let many = ["tricarboxylate", "tetracarboxylate", "pentacarboxylate", "hexacarboxylate"].iter().any(|e| last.ends_with(e));
         if d > 0 && list > d && many && w.as_bytes().get(list) == Some(&b'-') {
             let k = w[..list].split(',').count();

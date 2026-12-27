@@ -1631,9 +1631,12 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         while s > 0 && (b[s - 1].is_ascii_digit() || b[s - 1] == b',' || b[s - 1] == b'\'') {
             s -= 1;
         }
-        if s == k || s < last || !(s == 0 || matches!(b[s - 1], b'(' | b'[' | b' ')) || !lo[s..k].contains(',') {
+        // `bis(oxy[1,1'-biphenyl]-2,5-diyl)`: 連結基の続き
+        let linked = s > 1 && b[s - 1] == b'-' && ["oxy", "sulfanediyl", "azanediyl", "methylene", "carbonyl", "sulfonyl", "sulfinyl", "-diyl"].iter().any(|w| lo[..s - 1].ends_with(w));
+        if s == k || s < last || !(s == 0 || linked || matches!(b[s - 1], b'(' | b'[' | b'{' | b' ')) || !lo[s..k].contains(',') {
             continue;
         }
+        let s = if linked { s - 1 } else { s };
         // 環集合の名前の終わり (`-` + ロカント + `-diyl`/`-triyl`)
         let name_start = k + 2;
         // (`5,5'-bi-1,3-thiazole-2,2'-diyl`: 環の名前の中のハイフンは飛ばす)
@@ -1648,7 +1651,7 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         }
         // biphenyl は保持名の環: `1,1'-biphenyl-4,4'-diylbis(oxy)` → biphenyl-4,4'-diylbis(oxy)
         if &lo[name_start..dash] == "biphenyl" {
-            if &lo[s..k] == "1,1" {
+            if lo[s..k].trim_start_matches('-') == "1,1" {
                 pieces.push(Piece::Src(last..s));
                 last = name_start;
             }
@@ -1656,7 +1659,7 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         }
         pieces.push(Piece::Src(last..s));
         pieces.push(Piece::Lit("[", s));
-        pieces.push(Piece::Src(s..dash));
+        pieces.push(Piece::Src(s + usize::from(linked)..dash));
         pieces.push(Piece::Lit("]", dash));
         last = dash;
     }
@@ -1744,7 +1747,7 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
         }
         // 直前は置換基の接頭語 (`2-methyl-`, `2,5-dichloro-`, `tetramethyl-`)。`imino-p-phenyleneimino`,
         // `tetramethylenedi-p-phenylene` のような連結の語は除く
-        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl"];
+        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl", "deuterio", "tritio"];
         let w0 = lo[..ls - 1].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |x| x + 1);
         let chunk = &lo[w0..ls - 1];
         let chunk = ["di", "tri", "tetra", "bis"].iter().find_map(|m| chunk.strip_prefix(m)).unwrap_or(chunk);
@@ -2850,7 +2853,8 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         let ka = lo[r..].find("amino");
         let ks = lo[r..].find("sulfonamido").filter(|&x| ka.is_none_or(|y| x < y));
         // `N-methylthiophene-2-carboxamido` (PubChem) = N-methyl-N-(thiophene-2-carbonyl)amino
-        let kc = lo[r..].find("-carboxamido").filter(|&x| ka.is_none_or(|y| x < y) && ks.is_none_or(|y| x < y));
+        // (`N-methyloxiranecarboxamido`, `N-methylpyrazinecarboxamido` は環の名前に直接続く)
+        let kc = lo[r..].find("-carboxamido").or_else(|| lo[r..].find("ecarboxamido").filter(|&x| x > 4)).filter(|&x| ka.is_none_or(|y| x < y) && ks.is_none_or(|y| x < y));
         let (k, tail, acyl_s) = match (kc, ks, ka) {
             (Some(x), _, _) => (x, "-carboxamido".len(), format!("{}carbonyl", &t[r..r + x + 1])),
             (None, Some(x), _) => (x, "sulfonamido".len(), format!("{}sulfonyl", &t[r..r + x])),
