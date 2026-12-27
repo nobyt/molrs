@@ -153,6 +153,9 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
   `_AP1` は波線、`Sg:` / `LN:` は括弧、`RG:` は構造の下の「R¹ = …」になる。`m:` は環の辺を横切る結合で
   描き、候補が 1 つの環全体でないときは候補の原子に丸を付ける。座標が書かれていても図は引き直す。
   孤立電子対 (`lp:`) と原子の値 (`$_AV:$`, `atomProp:`) は描かない。
+  芳香環を交互の二重結合でなく円で描くには `Style::with_aromatic_circles` を使う
+  (`depict` の例では `--circle`)。円にするのは 6π 電子の環で、二重結合が環の外へ出ないものだけ。
+  ピリドンやキノン、アズレン、ポルフィリンの環は二重結合のまま描く。
 - 同じクエリや分子を何度も使うなら、`CxSmarts::matcher` と `CxTarget` で用意を 1 度に済ませる。
 - `corpus/cxsmiles_rdkit.jsonl.gz` は
   [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets)
