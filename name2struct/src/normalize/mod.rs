@@ -451,6 +451,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = amic_acid_ez(n);
     n = linker_di_locant_parent(n);
     n = phenol_then_ester_word(n);
+    n = leftover_racemic_dl(n);
     n
 }
 

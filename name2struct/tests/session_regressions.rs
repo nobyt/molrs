@@ -2882,3 +2882,9 @@ fn linker_di_locant_parents_and_xylenols() {
     same("2,6-xylenol", "Cc1cccc(C)c1O");
     same("3,5-Xylenol, 4-chloro-, acetate", "CC1=CC(=CC(=C1Cl)C)OC(=O)C");
 }
+
+#[test]
+fn leftover_racemic_dl_tags() {
+    same("Butyric acid, 2-hydrazino-3-methyl-, DL-", "CC(C)C(NN)C(=O)O");
+    same("2-Piperidinecarboxylic acid, 1-nitro-, DL-", "O=C(O)C1CCCCN1[N+](=O)[O-]");
+}
