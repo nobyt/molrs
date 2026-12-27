@@ -2776,3 +2776,11 @@ fn delta4_thiazoline_thiones_and_racemic_tags() {
     same("L-Phenylglycine", "C1=CC=C(C=C1)[C@@H](C(=O)O)N");
     same("D-4-Chlorophenylglycine", "C1=CC(=CC=C1[C@H](C(=O)O)N)Cl");
 }
+
+#[test]
+fn cas_heading_comma_without_space() {
+    same("Benzene,1-ethyl-4-isocyano-", "CCc1ccc(cc1)[N+]#[C-]");
+    same("Glycine,N-[[5-(hydroxymethyl)-2-furanyl]carbonyl]-,methyl ester", "COC(=O)CNC(=O)c1ccc(CO)o1");
+    same("Benzamide,N,N-bis(1-methylethyl)-4-nitro-", "CC(C)N(C(C)C)C(=O)c1ccc(cc1)[N+](=O)[O-]");
+    same("Bicyclo[9.3.1]pentadeca-1(15),11,13-triene", "C1CCCCC2=CC=CC(=C2)CCCC1");
+}
