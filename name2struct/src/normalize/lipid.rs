@@ -735,6 +735,39 @@ pub(super) fn fatty_acid_amides(n: Normalized) -> Normalized {
             i = e;
             continue;
         }
+        // INCI `Lauramidopropyl Dimethylamine`, `Stearamidoethyl(2-hydroxyethyl)amine`: 語頭の位置のない
+        // `amidopropyl` / `amidoethyl` は末端 (3-, 2-) の置換
+        let at_head = prev.is_none_or(|c| matches!(c, b' ' | b'(' | b'[' | b'{'));
+        // INCI の `Stearamidopropyl Betaine`, `Oleamidopropylamine oxide` (= ジメチルアミン オキシド),
+        // `Stearamidopropyl morpholine`
+        if next == Some(b'o') && at_head && lo[e + 1..].starts_with("propyl") {
+            let k = e + 1 + "propyl".len();
+            let acyl = if ez.is_empty() { format!("{to}o") } else { format!("(({ez})-{to}o)") };
+            let ends = |r: &str, w: &str| r.starts_with(w) && r[w.len()..].bytes().next().is_none_or(|c| !c.is_ascii_alphabetic());
+            let tail = [(" betaine", "2-[dimethyl(3-{}propyl)azaniumyl]acetate"), ("betaine", "2-[dimethyl(3-{}propyl)azaniumyl]acetate"), ("amine oxide", "(3-{}propyl)dimethylamine oxide"), (" morpholine", "4-(3-{}propyl)morpholine")]
+                .into_iter()
+                .find(|(w, _)| ends(&lo[k..], w));
+            if let Some((w, pat)) = tail {
+                hits.push((i, k + w.len(), pat.replace("{}", &acyl)));
+                i = k + w.len();
+                continue;
+            }
+        }
+        if next == Some(b'o') && at_head {
+            for (alk, loc) in [("propyl", "3-"), ("ethyl", "2-")] {
+                if lo[e + 1..].starts_with(alk) {
+                    // 後ろの語のアミン `... Dimethylamine` はつなげる。`(2-hydroxyethyl)amine` も。
+                    // (`Stearamidopropyl Betaine`, `... morpholine lactate` は INCI の別の約束なので触らない)
+                    let k = e + 1 + alk.len();
+                    if let Some(am) = ["dimethylamine", "diethylamine"].iter().find(|a| lo[k..].strip_prefix(' ').is_some_and(|r| r.starts_with(*a) && r[a.len()..].bytes().next().is_none_or(|c| !c.is_ascii_alphabetic()))) {
+                        hits.push((i, i, loc.to_string()));
+                        hits.push((k, k + 1 + am.len(), am.to_string()));
+                    } else if lo.as_bytes().get(k) == Some(&b'(') {
+                        hits.push((i, i, loc.to_string()));
+                    }
+                }
+            }
+        }
         if ez.is_empty() {
             hits.push((i, e, to.to_string()));
         } else if next == Some(b'o') {

@@ -2454,3 +2454,37 @@ pub(super) fn prefixed_paren_ylidene(n: Normalized) -> Normalized {
     hits.dedup_by(|a, b| a.0 < b.1);
     replace_hits(n, &t, hits)
 }
+
+/// 位置のない `Ethylenebis(stearamide)`, `Methylenebisacrylamide`: アミドの N をつなぐ連結基 (`N,N'-` を補う)。
+/// アミドの炭素側なら位置が要るので、書いていなければ N の置換
+pub(super) fn alkylenebis_amide_n(n: Normalized) -> Normalized {
+    const LINKERS: &[&str] = &["hexamethylene", "tetramethylene", "trimethylene", "methylene", "ethylene"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut ws = 0;
+    for w in lo.split(' ') {
+        let st = ws;
+        ws += w.len() + 1;
+        let Some(l) = LINKERS.iter().find(|l| w.starts_with(*l) && w[l.len()..].starts_with("bis")) else { continue };
+        let rest = &w[l.len() + 3..];
+        let body = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).unwrap_or(rest);
+        // (位置のない置換基の付いたアミド `iodoacetamide`, `p-carboxybenzamide` は PubChem でも炭素側の連結がある)
+        if !body.ends_with("amide") || body.contains(' ') || ["fluoro", "chloro", "bromo", "iodo", "carboxy", "hydroxy", "amino", "nitro", "methoxy", "ethoxy", "sulfo", "cyano"].iter().any(|x| body.contains(x)) {
+            continue;
+        }
+        // (括弧の中が 1 つのアミドの名前: 括弧が釣り合う)
+        let depth = body.bytes().fold(0i32, |d, c| d + matches!(c, b'(' | b'[') as i32 - matches!(c, b')' | b']') as i32);
+        if depth != 0 {
+            continue;
+        }
+        hits.push((st, st, "N,N'-".to_string()));
+        // `Methylenebisacrylamide` → `N,N'-methylenebis(acrylamide)`
+        if !rest.starts_with('(') {
+            let k = st + l.len() + 3;
+            hits.push((k, k, "(".to_string()));
+            hits.push((st + w.len(), st + w.len(), ")".to_string()));
+        }
+    }
+    replace_hits(n, &t, hits)
+}

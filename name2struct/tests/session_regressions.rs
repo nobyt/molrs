@@ -2947,3 +2947,19 @@ fn line_wrap_space_at_column_78() {
 fn thirty_residue_peptide_within_depth_limit() {
     assert!(name2struct::parse("H-His-Ser-Asp-Ala-Val-Phe-Thr-Asp-Asn-Tyr-Thr-Arg-Leu-Arg-Lys-Gln-Met-Ala-Ala-Lys-Lys-Tyr-Leu-Asn-Ser-Ile-Met-Asn-Lys-Arg-OH").is_ok());
 }
+
+#[test]
+fn fatty_acid_amides() {
+    same("N-(2-Aminoethyl)stearamide", "CCCCCCCCCCCCCCCCCC(=O)NCCN");
+    same("N-(2-hydroxyethyl)oleamide", "CCCCCCCC/C=C\\CCCCCCCC(=O)NCCO");
+    same("Lauramidopropyl Dimethylamine", "CCCCCCCCCCCC(=O)NCCCN(C)C");
+    same("Stearamidopropyl Betaine", "CCCCCCCCCCCCCCCCCC(=O)NCCC[N+](C)(C)CC(=O)[O-]");
+    same("Oleamidopropylamine oxide", "CCCCCCCC/C=C\\CCCCCCCC(=O)NCCC[N+](C)(C)[O-]");
+    same("Benzoic acid, 3-lauramido-2,4,6-triiodo-", "CCCCCCCCCCCC(=O)Nc1c(I)cc(I)c(C(=O)O)c1I");
+}
+
+#[test]
+fn alkylenebis_amides_link_nitrogens() {
+    same("Methylenebisacrylamide", "C=CC(=O)NCNC(=O)C=C");
+    same("Ethylenebis(stearamide)", "CCCCCCCCCCCCCCCCCC(=O)NCCNC(=O)CCCCCCCCCCCCCCCCC");
+}
