@@ -42,7 +42,9 @@ pub use markush::{
     Markush, MarkushGroup, MarkushMatch, MarkushOptions, MarkushTarget, MarkushTerm,
 };
 pub use parser::{parse_cxsmiles, parse_cxsmiles_lenient};
-pub use smarts::{parse_cxsmarts, parse_cxsmarts_lenient, CxMatcher, CxSmarts, CxTarget, QueryRGroup};
+pub use smarts::{
+    parse_cxsmarts, parse_cxsmarts_lenient, CxMatcher, CxSmarts, CxTarget, QueryRGroup,
+};
 
 use std::ops::Range;
 
@@ -451,8 +453,8 @@ impl CxSmiles {
 
     /// 骨格の分子グラフ。拡張部のうち次を反映する。
     ///
-    /// - `C:` / `H:`: 配位結合と水素結合は共有結合ではないので結合に含めない
-    ///   (ChemAxon の通常の SMILES 出力と同じ)。相手は `ext` から引ける
+    /// - `C:`: SMILES の `->` と同じ配位結合にする ([`crate::graph::BondInfo::dative`])
+    /// - `H:`: 水素結合は結合に含めない。相手は `ext` から引ける
     /// - `c:` / `t:`: 8 員環以上の環内二重結合の Z/E
     /// - 座標とくさび (`wU:` / `wD:`): 四面体中心の向きと、SMILES に `/` `\` のある
     ///   二重結合の Z/E。仕様どおり SMILES の表記より優先する。曖昧な描き方なら SMILES
