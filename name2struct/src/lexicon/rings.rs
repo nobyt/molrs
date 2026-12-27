@@ -669,6 +669,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbon monoxide", "carbon monoxide", "[C-]#[O+]", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("carbon disulfide", "carbon disulfide", "S=C=S", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("dioxygen", "dioxygen", "O=O", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("diazynium", "diazynium", "[NH+]#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dinitrogen", "dinitrogen", "N#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dihydrogen", "dihydrogen", "[HH]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("sulfuric acid", "sulfuric acid", "OS(=O)(=O)O", "- - - - -", ALL) },
