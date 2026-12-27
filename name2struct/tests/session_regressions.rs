@@ -2758,3 +2758,21 @@ fn flavylium_b_ring_locants_and_phenanthridinone() {
     same("4-Methylthioflavylium perchlorate", "Cc1cc(-c2ccccc2)[s+]c2ccccc12.[O-]Cl(=O)(=O)=O");
     same("2-Phenylphenanthridinone", "O=C1Nc2ccc(cc2-c2ccccc12)-c1ccccc1");
 }
+
+#[test]
+fn triphenylmethane_ring_locants() {
+    same("4-Methoxytriphenylmethane", "COC1=CC=C(C=C1)C(C2=CC=CC=C2)C3=CC=CC=C3");
+    same("4,4'-diaminotriphenylmethane", "Nc1ccc(cc1)C(c1ccccc1)c1ccc(N)cc1");
+    same("4,4',4''-trimethoxytriphenylmethane", "COc1ccc(cc1)C(c1ccc(OC)cc1)c1ccc(OC)cc1");
+}
+
+#[test]
+fn delta4_thiazoline_thiones_and_racemic_tags() {
+    same("3-[4-(Dimethylamino)phenyl]-4-phenyl-1,3-thiazoline-2-thione", "CN(C)C1=CC=C(C=C1)N2C(=CSC2=S)C3=CC=CC=C3");
+    same("dl-4-Ethyl-3-(1-carboxyethyl)-delta(4)-thiazoline-2-thione", "CCC1=CSC(=S)N1C(C)C(=O)O");
+    same("1,3-Dimethylbenzimidazoline-2-thione", "CN1C2=CC=CC=C2N(C1=S)C");
+    same("DL-2-Phenoxypropionic acid", "CC(C(=O)O)OC1=CC=CC=C1");
+    same("dl-2,3-Dichlorobutane", "CC(Cl)C(C)Cl");
+    same("L-Phenylglycine", "C1=CC=C(C=C1)[C@@H](C(=O)O)N");
+    same("D-4-Chlorophenylglycine", "C1=CC(=CC=C1[C@H](C(=O)O)N)Cl");
+}

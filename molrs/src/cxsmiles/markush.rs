@@ -87,7 +87,8 @@ impl MarkushOptions {
     ///   `heterocyclyl`, `alkoxy`, `alkylene` など。`C1-6`、`5-10 membered` で大きさを決める
     /// - 組み合わせ: `C1-6 alkoxycarbonyl`, `di(C1-6 alkyl)amino`, `phenyl C1-4 alkyl`
     /// - 名前と略号、示性式: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`, `CH2CF3`
-    /// - 2 か所でつながる基では `single bond`, `単結合` も使える
+    /// - 2 か所でつながる基では `single bond`, `単結合` のほか、`O`, `NH`, `N`, `CH`,
+    ///   `N-methyl`, `N-C1-6 alkyl`, `-CH2-`, `C=O`, `SO2` も使える
     /// - 置換: `optionally substituted aryl` (任意の置換基)、`phenyl optionally substituted
     ///   with halogen`。置換基の並びは次の `;` まで続き、置換されるのは隣の基だけなので、
     ///   ほかの基とは `;` で区切る
@@ -597,8 +598,8 @@ impl CxSmiles {
     /// - `Sg:n` / `LN:`: 回数を変えて試す
     /// - `LOG`: `_Rn` の出現数と「R1 があれば R2 も」
     ///
-    /// 条件に使わなかった項目は [`Markush::ignored`] で分かる。反応と、`C:` / `H:` を
-    /// 含む構造は [`ChemError::Unsupported`]。
+    /// 条件に使わなかった項目は [`Markush::ignored`] で分かる。反応と、`H:` や
+    /// ハプト配位を含む構造は [`ChemError::Unsupported`]。
     pub fn markush(&self, options: &MarkushOptions) -> Result<Markush, ChemError> {
         let mut builder = Builder {
             options,
@@ -606,6 +607,7 @@ impl CxSmiles {
             index: HashMap::new(),
             pending: Vec::new(),
             ignored: Vec::new(),
+            inner: HashMap::new(),
         };
         let mut parts = builder.parts(self, false)?;
         let mut members: Vec<Members> = Vec::new();
@@ -661,6 +663,8 @@ struct Builder<'a> {
     index: HashMap<(String, Vec<u8>), usize>,
     pending: Vec<(String, Vec<u8>)>,
     ignored: Vec<String>,
+    /// `N-alkyl` の `alkyl` のような、言葉の定義の中の基
+    inner: HashMap<String, Vec<MarkushTerm>>,
 }
 
 impl Builder<'_> {
@@ -694,7 +698,8 @@ impl Builder<'_> {
     fn described(&self, label: &str) -> Option<&[MarkushTerm]> {
         let mut given = self.options.descriptions.iter();
         let own = given.find(|(l, _)| !label.is_empty() && plain(l) == plain(label));
-        own.map(|(_, t)| &t[..])
+        let own = own.map(|(_, t)| t);
+        own.or_else(|| self.inner.get(plain(label))).map(|t| &t[..])
     }
 
     fn defined(&self, label: &str, bonds: usize) -> bool {
@@ -729,6 +734,8 @@ impl Builder<'_> {
             }
         };
         let mut out = Members::default();
+        // `O` や `N-alkyl` は構造として照合する
+        let mut linkers: Vec<(usize, CxSmiles)> = Vec::new();
         for (i, term) in words.into_iter().enumerate() {
             let i = list.len() + i;
             if term.is_bond() {
@@ -738,11 +745,24 @@ impl Builder<'_> {
                 out.hydrogen = out.hydrogen.or(Some(i));
             } else if term.ends() != orders.len() {
                 self.ignore("members with a different number of attachment points");
+            } else if let Some((smiles, inner)) = term.linker(orders) {
+                let mut m = number_attachments(&parse_cxsmiles(&smiles)?);
+                if let Some((label, terms)) = inner {
+                    // 3 番目の原子が内側の基
+                    m.ext.atom_labels =
+                        vec!["_AP1".into(), String::new(), label.clone(), "_AP2".into()];
+                    self.inner.insert(plain(label).to_string(), terms.to_vec());
+                }
+                linkers.push((i, m));
             } else {
                 out.terms.push((i, term));
             }
         }
-        for (i, m) in list.iter().enumerate() {
+        for (i, m) in list
+            .iter()
+            .enumerate()
+            .chain(linkers.iter().map(|l| (l.0, &l.1)))
+        {
             if is_bond(m) {
                 continue;
             }

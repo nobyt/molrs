@@ -1457,15 +1457,72 @@ fn markush_words_with_positions() {
         ("-O-CO-alkyl", "*OC(=O)CC", "*C(=O)OCC"),
         ("phenyl, 3,4-difluorophenyl or 2-thienyl", "*c1cccs1", "*c1ccsc1"),
         ("5- or 6-membered heteroaryl", "*c1ccsc1", "*c1ccc2ccccc2n1"),
+        ("2-hydroxyethyl", "*CCO", "*C(C)O"),
+        ("2,2,2-trifluoroethyl", "*CC(F)(F)F", "*C(F)C(F)F"),
+        ("1-methylethyl", "*C(C)C", "*CCC"),
+        ("2-oxopropyl", "*CC(C)=O", "*CCC=O"),
+        ("2-phenylethylamino", "*NCCc1ccccc1", "*NC(C)c1ccccc1"),
+        ("3-(dimethylamino)propyl", "*CCCN(C)C", "*CC(C)N(C)C"),
+        ("2-methoxyethoxymethyl", "*COCCOC", "*COC(C)OC"),
+        ("2-C1-4 alkoxyethoxy", "*OCCOCC", "*OC(C)OCC"),
+        ("4-(2-hydroxyethyl)phenyl", "*c1ccc(CCO)cc1", "*c1ccc(C(C)O)cc1"),
+        ("4-hydroxymethylphenyl", "*c1ccc(CO)cc1", "*c1cccc(CO)c1"),
+        ("2-ヒドロキシエチル", "*CCO", "*C(C)O"),
+        ("o-chlorophenyl", "*c1ccccc1Cl", "*Oc1ccccc1Cl"),
+        ("p-tolyl", "*c1ccc(C)cc1", "*c1cccc(C)c1"),
+        ("-O-phenyl, O-ethyl", "*OCC", "*c1ccccc1CC"),
+        ("biphenyl", "*c1ccccc1-c1ccccc1", "*c1ccccc1"),
+        // 左の端に `-` があれば、左でつながる
+        ("-C1-4 alkyl-phenyl", "*CCc1ccccc1", "*c1ccc(CC)cc1"),
+        ("C1-4 alkyl-phenyl", "*c1ccc(CC)cc1", "*CCc1ccccc1"),
+        ("-O-C1-4 alkyl-phenyl", "*OCCc1ccccc1", "*Oc1ccc(CC)cc1"),
+        ("-CH2-C(O)-O-C1-4 alkyl", "*CC(=O)OCC", "*OC(=O)CCC"),
+        ("-C1-4 alkyl-NH-C(O)-phenyl", "*CCNC(=O)c1ccccc1", "*CCC(=O)Nc1ccccc1"),
+        ("phenyl-C(O)-", "*C(=O)c1ccccc1", "*c1ccccc1C=O"),
+        ("phenyl-CH2-", "*Cc1ccccc1", "*c1ccccc1C"),
+        ("C1-4 alkyl-SO2-NH-", "*NS(=O)(=O)C", "*S(=O)(=O)NC"),
+        ("CO2-C1-4 alkyl", "*C(=O)OCC", "*OC(=O)CC"),
+        ("-tert-butyl", "*C(C)(C)C", "*CCCC"),
+        ("-4-fluorophenyl", "*c1ccc(F)cc1", "*c1cccc(F)c1"),
+        ("N-methylcarbamoyl", "*C(=O)NC", "*NC(C)=O"),
+        ("2-, 3- or 4-pyridyl", "*c1cccnc1", "*c1ccccc1"),
+        ("2- or 4-pyridyl", "*c1ccncc1", "*c1cccnc1"),
+        ("2- or 4-pyridyl optionally substituted with halogen", "*c1cccc(F)n1", "*c1cncc(F)c1"),
+        ("2,3- or 3,4-difluorophenyl", "*c1cccc(F)c1F", "*c1cc(F)cc(F)c1"),
+        ("C1-6 alkyl optionally substituted with up to three halogen atoms", "*C(F)C(F)F", "*C(F)(F)C(F)F"),
+        ("each independently hydrogen or C1-4 alkyl", "*CC", "*O"),
+        ("5-10 membered heteroaryl containing 1 to 3 heteroatoms", "*c1cccs1", "*c1nnnn1C"),
+        (
+            "5-membered heteroaryl having 1-2 heteroatoms selected from N, O and S",
+            "*c1cccs1",
+            "*c1ccc[se]1",
+        ),
+        ("trifluoroacetamido", "*NC(=O)C(F)(F)F", "*NC(C)=O"),
+        ("C1-4 alkylsulfonamido", "*NS(=O)(=O)CC", "*S(=O)(=O)NCC"),
     ] {
         assert_eq!((fits(words, yes), fits(words, no)), (true, false), "{words}");
     }
+    for text in ["O-", "O-CO-", "-alkyl", "(phenyl)", "2-", "di(", "C1-4 alkyl-NH-"] {
+        // 長い並びでも時間が掛かりすぎない
+        let _ = MarkushOptions::default().describe("R1", &text.repeat(60));
+    }
     for words in [
-        "2- or 4-fluorophenyl", // 番号の並びは読まない
+        "2- or phenyl",
+        "heteroaryl containing 1 to 3 heteroatoms selected from N and O",
+        "N-methylpiperazinylamino",
+        "((((((((((((((((((((((((((((((((((((((((phenyl foo))))))))))))))))))))))))))))))))))))))))",
         "7-fluorophenyl",
         "1-fluorophenyl",
         "3,4-fluorophenyl",
-        "2-hydroxyethyl",
+        "3-hydroxyethyl",
+        "3-chloropropylphenyl", // どちらの番号とも読める
+        "2-chloroethoxypropyl",
+        "2-hydroxy-C2-4 alkyl",
+        "o-C1-4 alkyl",
+        "2-chloroisopropyl",
+        "chlorotolyl",
+        "4-chloro-2-tolyl",
+        "4-fluorobiphenyl",
         "chloro-4-methoxyphenyl",
         "2,3-",
         "4-phenyl",
@@ -1475,6 +1532,40 @@ fn markush_words_with_positions() {
     ] {
         let read = MarkushOptions::default().describe("R1", words);
         assert!(read.is_err(), "{words}");
+    }
+}
+
+#[test]
+fn markush_linker_words() {
+    let chain = "c1ccccc1*c1ccccc1 |$;;;;;;X;;;;;;$|";
+    let five = "*1C=CC=C1 |$X;;;;$|";
+    let six = "C1=CC=*C=C1 |$;;;X;;$|";
+    let x = |figure: &str, words: &str, compound: &str| {
+        !assigned(figure, &described("X", words), compound).is_empty()
+    };
+    for (figure, words, yes, no) in [
+        (chain, "O, S or NH", "c1ccccc1Oc1ccccc1", "c1ccccc1Cc1ccccc1"),
+        (chain, "O, S or NH", "c1ccccc1Nc1ccccc1", "c1ccccc1N(C)c1ccccc1"),
+        (chain, "-CH2- or -SO2-", "c1ccccc1S(=O)(=O)c1ccccc1", "c1ccccc1S(=O)c1ccccc1"),
+        (chain, "C=O", "c1ccccc1C(=O)c1ccccc1", "c1ccccc1C(O)c1ccccc1"),
+        (chain, "a single bond or O", "c1ccccc1-c1ccccc1", "c1ccccc1Sc1ccccc1"),
+        (chain, "O or C1-3 alkylene", "c1ccccc1CCc1ccccc1", "c1ccccc1OCc1ccccc1"),
+        (chain, "N-C1-4 alkyl", "c1ccccc1N(CC)c1ccccc1", "c1ccccc1Nc1ccccc1"),
+        (chain, "N-C1-4 alkyl", "c1ccccc1N(C)c1ccccc1", "c1ccccc1N(c1ccccc1)c1ccccc1"),
+        (five, "oxygen, sulfur", "c1ccoc1", "c1cc[nH]c1"),
+        (five, "NH or N-methyl", "Cn1cccc1", "CCn1cccc1"),
+        (five, "酸素原子又は硫黄原子", "c1ccsc1", "c1cc[nH]c1"),
+        (six, "N or CH", "c1ccncc1", "Cc1ccccc1"),
+        (six, "N or CH", "c1ccccc1", "c1cc[nH+]cc1"),
+        (six, "CF", "Fc1ccccc1", "Clc1ccccc1"),
+        (six, "N", "c1ccncc1", "c1ccccc1"),
+    ] {
+        assert_eq!((x(figure, words, yes), x(figure, words, no)), (true, false), "{words} {yes}");
+    }
+    // 1 か所でつながる位置では使われず、向きの決まらない基は読まない
+    assert!(assigned("*c1ccccc1 |$X;;;;;;$|", &described("X", "O"), "Oc1ccccc1").is_empty());
+    for words in ["-O-CO-", "-CH2-O-", "NH optionally substituted with alkyl"] {
+        assert!(MarkushOptions::default().describe("X", words).is_err(), "{words}");
     }
 }
 

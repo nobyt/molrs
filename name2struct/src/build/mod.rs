@@ -2598,32 +2598,37 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         s
     };
     // `4,4'-dichlorodiphenylamine`, `3,3'-dichloro-4,4'-bis(...)diphenylmethane`: 母体に無い番号は、ロカントのない
-    // di の基 (phenyl) の 1 つ目 (プライムなし) と 2 つ目 (プライム) のもの
+    // di の基 (phenyl) の 1 つ目 (プライムなし) と 2 つ目 (プライム) のもの。tri (`4,4',4''-...triphenylmethane`) は 3 つ目が ''
     let s_dup;
     let s = {
         let num = |t: &str| {
             let b = t.trim_end_matches('\'');
-            t.len() - b.len() <= 1 && !b.is_empty() && b.chars().all(|c| c.is_ascii_digit())
+            t.len() - b.len() <= 2 && !b.is_empty() && b.chars().all(|c| c.is_ascii_digit())
         };
         let dup = s.prefixes.iter().position(|p| {
-            p.mult == 2 && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.is_substituent() && !matches!(x.parent.kind, ParentKind::Chain(_)) && !matches!(&x.parent.kind, ParentKind::Group(g) if g.labels.is_none()))
+            matches!(p.mult, 2 | 3) && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.is_substituent() && !matches!(x.parent.kind, ParentKind::Chain(_)) && !matches!(&x.parent.kind, ParentKind::Group(g) if g.labels.is_none()))
         });
         let others: Vec<usize> = (0..s.prefixes.len()).filter(|&i| Some(i) != dup).collect();
         let ok = dup.is_some()
             && !others.is_empty()
             && others.iter().all(|&i| {
                 let p = &s.prefixes[i];
-                matches!(p.body, PrefixBody::Subst(_)) && !p.locants.is_empty() && p.locants.len() == p.mult as usize && p.locants.iter().all(|l| num(&l.text))
+                matches!(p.body, PrefixBody::Subst(_))
+                    && !p.locants.is_empty()
+                    && p.locants.len() == p.mult as usize
+                    && p.locants.iter().all(|l| num(&l.text) && l.text.len() - l.text.trim_end_matches('\'').len() < s.prefixes[dup.unwrap()].mult as usize)
             })
             && others.iter().flat_map(|&i| s.prefixes[i].locants.iter()).all(|l| atom_at(&f, l).is_err());
         if let (true, Some(d)) = (ok, dup) {
             let mut c = s.clone();
             let PrefixBody::Subst(x) = &s.prefixes[d].body else { unreachable!() };
-            let (mut xa, mut xb) = (x.clone(), x.clone());
+            let k = s.prefixes[d].mult as usize;
+            let mut xs: Vec<Box<SubstAst>> = vec![x.clone(); k];
             for &i in &others {
                 let p = &s.prefixes[i];
-                let (pr, un): (Vec<Locant>, Vec<Locant>) = p.locants.iter().cloned().partition(|l| l.text.ends_with('\''));
-                for (dst, mut ls) in [(&mut xa, un), (&mut xb, pr)] {
+                let primes = |l: &Locant| l.text.len() - l.text.trim_end_matches('\'').len();
+                for (np, dst) in xs.iter_mut().enumerate() {
+                    let mut ls: Vec<Locant> = p.locants.iter().filter(|l| primes(l) == np).cloned().collect();
                     if ls.is_empty() {
                         continue;
                     }
@@ -2644,10 +2649,14 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let mut pa = s.prefixes[d].clone();
             pa.mult = 1;
             pa.mult_form = MultForm::None;
-            let mut pb = pa.clone();
-            pa.body = PrefixBody::Subst(xa);
-            pb.body = PrefixBody::Subst(xb);
-            c.prefixes = vec![pa, pb];
+            c.prefixes = xs
+                .into_iter()
+                .map(|x| {
+                    let mut q = pa.clone();
+                    q.body = PrefixBody::Subst(x);
+                    q
+                })
+                .collect();
             s_dup = c;
             &s_dup
         } else {
