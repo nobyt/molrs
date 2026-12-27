@@ -377,6 +377,7 @@ fn bridged_carboxamido_and_linkers() {
         ("2,2'-[3,8,14-triazabicyclo[8.3.1]tetradeca-1(14),10,12-triene-3,8-diylbis(methylene)]diphenol", "Oc1ccccc1CN1CCCCN(Cc2ccccc2O)Cc2cccc(C1)n2"),
         ("1,3-oxazol-3-ium-2-id-4-amine", "O1[C-]=[NH+]C(N)=C1"),
         ("3-(4-methoxypiperidin-1-yl)-1,2,3-oxadiazol-3-ium-2-id-5(2H)-imine", "COC1CCN(CC1)[N+]1=CC(=N)O[N-]1"),
+        ("indiganuide methane", "[InH4-].C"),
         ("tert-butyl(methyl)(phenyl)silanide", "CC(C)(C)[Si-](C)c1ccccc1"),
         ("trimethylstannanide", "C[Sn-](C)C"),
         ("1,1,1,3,3,3-hexamethyltrisilan-2-ide", "C[Si](C)(C)[SiH-][Si](C)(C)C"),
