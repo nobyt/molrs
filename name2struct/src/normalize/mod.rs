@@ -210,6 +210,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = shouting_name(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
+    n = bracket_bis_parent(n);
+    n = locant_xylenol(n);
     n = cas_comma_without_space(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
@@ -447,6 +449,8 @@ pub fn normalize(name: &str) -> Normalized {
     // CAS の `Benzoic acid, 1,2-phenylene ester` から作られた形も
     n = phenylene_ester(n);
     n = amic_acid_ez(n);
+    n = linker_di_locant_parent(n);
+    n = phenol_then_ester_word(n);
     n
 }
 

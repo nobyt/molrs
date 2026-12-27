@@ -2869,3 +2869,16 @@ fn naphthamidines_and_primed_dipyridyl() {
     same("4,4'-dipyridyl", "c1cc(-c2ccncc2)ccn1");
     same("2,2'-Dipyridyl N,N'-dioxide", "[O-][n+]1ccccc1-c1cccc[n+]1[O-]");
 }
+
+#[test]
+fn cas_bis_before_parent_after_bracket() {
+    same("2,2'-(Sulphonylbis(4,1-phenyleneoxy))bisethanol", "OCCOc1ccc(S(=O)(=O)c2ccc(OCCO)cc2)cc1");
+    same("4,4'-(propane-2,2-diyl)bisphenol", "CC(C)(c1ccc(O)cc1)c1ccc(O)cc1");
+}
+
+#[test]
+fn linker_di_locant_parents_and_xylenols() {
+    same("4,4'-Methylenedi-o-cresol", "Cc1cc(Cc2ccc(O)c(C)c2)ccc1O");
+    same("2,6-xylenol", "Cc1cccc(C)c1O");
+    same("3,5-Xylenol, 4-chloro-, acetate", "CC1=CC(=CC(=C1Cl)C)OC(=O)C");
+}
