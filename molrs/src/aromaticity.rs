@@ -9,6 +9,10 @@
 //!
 //! これにより `O=c1ccc(=O)cc1` (キノン) は芳香族表記でも非芳香族に、
 //! `C1=CC=CC=C1` はケクレ表記でも芳香族になる (RDKit と同じ挙動)。
+//!
+//! 環内のワイルドカード `*` (Markush 構造の可変原子) は、二重結合を受けてもよいが
+//! 必須ではない原子として扱う。電子数は、環内に二重結合があれば 1、なければ 1 か 2 の
+//! どちらでもよい。
 
 use crate::ChemError;
 
@@ -72,6 +76,11 @@ fn outer_electrons(symbol: &str) -> Option<i32> {
     })
 }
 
+/// 任意原子か。
+fn is_wildcard(symbol: &str) -> bool {
+    symbol == "*"
+}
+
 /// 芳香族になり得る元素 (RDKit デフォルトモデル)。
 fn arom_allowed(symbol: &str) -> bool {
     matches!(
@@ -81,8 +90,12 @@ fn arom_allowed(symbol: &str) -> bool {
 }
 
 /// ケクレ化: 芳香族表記原子に環内二重結合を割り当てる。
-/// `bonds` の order を書き換える (選ばれた結合 → 2.0)。
-pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result<(), ChemError> {
+/// `bonds` の order を書き換える (選ばれた結合 → 2.0)。`rings` は SSSR (原子列)。
+pub(crate) fn kekulize(
+    atoms: &[AromAtom<'_>],
+    bonds: &mut [AromBond],
+    rings: &[Vec<usize>],
+) -> Result<(), ChemError> {
     let n = atoms.len();
 
     // 芳香族原子が環内にあるかチェック
@@ -101,7 +114,7 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
         }
     }
 
-    if !atoms.iter().any(|a| a.input_aromatic) {
+    if !atoms.iter().any(|a| a.input_aromatic) && !bonds.iter().any(|b| b.aromatic_candidate) {
         return Ok(());
     }
     let mut bonded = vec![0; n]; // 結合次数の和。芳香族候補は 1
@@ -122,11 +135,19 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
         needy[i] = adj_val - a.num_hs as i32 - bonded[i] >= 1;
     }
 
-    // マッチング対象エッジ: 環内の芳香族候補結合で両端が needy
+    let wildcards = kekule_wildcards(atoms, bonds, rings);
+    let mut usable = needy.clone();
+    for &i in &wildcards {
+        usable[i] = true;
+    }
+
+    // マッチング対象エッジ: 環内の結合で両端が使えるもの。芳香族候補結合か、
+    // `*` に付く結合 (`*` は小文字で書けないので省略結合が候補にならない)
     let cand_edges: Vec<usize> = (0..bonds.len())
         .filter(|&ei| {
             let b = &bonds[ei];
-            b.aromatic_candidate && b.in_ring && needy[b.a] && needy[b.b]
+            let wild = is_wildcard(atoms[b.a].symbol) || is_wildcard(atoms[b.b].symbol);
+            (b.aromatic_candidate || wild) && b.in_ring && usable[b.a] && usable[b.b]
         })
         .collect();
     let mut cand_adj: Vec<Vec<usize>> = vec![Vec::new(); n]; // atom -> cand edge idx
@@ -143,10 +164,112 @@ pub(crate) fn kekulize(atoms: &[AromAtom<'_>], bonds: &mut [AromBond]) -> Result
             "cannot kekulize aromatic system".into(),
         ));
     }
+    if !wildcards.is_empty() {
+        cover_wildcards(&needy_atoms, &wildcards, &cand_adj, bonds, &mut chosen);
+    }
     for ei in chosen {
         bonds[ei].order = 2.0;
     }
     Ok(())
+}
+
+/// 二重結合を受けてもよい `*`。RDKit の `markDbondCands` と同じく、芳香族表記の原子を
+/// 含む環にあり、環内の隣に非芳香族の原子が多すぎないもの。すでに多重結合を持つものは除く。
+fn kekule_wildcards(
+    atoms: &[AromAtom<'_>],
+    bonds: &[AromBond],
+    rings: &[Vec<usize>],
+) -> Vec<usize> {
+    if !atoms.iter().any(|a| is_wildcard(a.symbol)) {
+        return Vec::new();
+    }
+    let n = atoms.len();
+    // 芳香族表記の原子と、`:` の結合が付いた原子
+    let mut aromatic: Vec<bool> = atoms.iter().map(|a| a.input_aromatic).collect();
+    for b in bonds.iter().filter(|b| b.aromatic_candidate) {
+        aromatic[b.a] = true;
+        aromatic[b.b] = true;
+    }
+    let mut plain_neighbors = vec![0; n];
+    let mut multiple = vec![false; n];
+    for b in bonds {
+        for (i, j) in [(b.a, b.b), (b.b, b.a)] {
+            multiple[i] |= b.order >= 2.0;
+            if b.in_ring && !aromatic[j] && !is_wildcard(atoms[j].symbol) {
+                plain_neighbors[i] += 1;
+            }
+        }
+    }
+    let mut n_rings = vec![0; n];
+    for &i in rings.iter().flatten() {
+        n_rings[i] += 1;
+    }
+    let mut in_aromatic_ring = vec![false; n];
+    for ring in rings {
+        if ring.iter().any(|&i| aromatic[i] && n_rings[i] == 1) {
+            for &i in ring {
+                in_aromatic_ring[i] = true;
+            }
+        }
+    }
+    (0..n)
+        .filter(|&i| {
+            is_wildcard(atoms[i].symbol)
+                && in_aromatic_ring[i]
+                && plain_neighbors[i] < n_rings[i]
+                && !multiple[i]
+        })
+        .collect()
+}
+
+/// `needy` を覆ったまま、二重結合を持つ `*` をできるだけ増やす。
+/// 覆える頂点の集合はマトロイドなので、1 個ずつ足せるものを足していけば最多になる。
+fn cover_wildcards(
+    needy: &[usize],
+    wildcards: &[usize],
+    cand_adj: &[Vec<usize>],
+    bonds: &[AromBond],
+    chosen: &mut Vec<usize>,
+) {
+    let mut done = vec![false; cand_adj.len()];
+    for &start in wildcards {
+        if done[start] {
+            continue;
+        }
+        // 候補結合でつながった範囲ごとに解く
+        let mut part = vec![start];
+        done[start] = true;
+        let mut k = 0;
+        while k < part.len() {
+            for &ei in &cand_adj[part[k]] {
+                for i in [bonds[ei].a, bonds[ei].b] {
+                    if !std::mem::replace(&mut done[i], true) {
+                        part.push(i);
+                    }
+                }
+            }
+            k += 1;
+        }
+        let mut required: Vec<usize> =
+            needy.iter().copied().filter(|i| part.contains(i)).collect();
+        let mut best: Vec<usize> =
+            chosen.iter().copied().filter(|&ei| part.contains(&bonds[ei].a)).collect();
+        chosen.retain(|ei| !best.contains(ei));
+        for &w in wildcards.iter().filter(|w| part.contains(w)) {
+            required.push(w);
+            if best.iter().any(|&ei| bonds[ei].a == w || bonds[ei].b == w) {
+                continue;
+            }
+            let mut matched = vec![false; cand_adj.len()];
+            let mut trial = Vec::new();
+            if backtrack_matching(&required, cand_adj, bonds, &mut matched, &mut trial) {
+                best = trial;
+            } else {
+                required.pop();
+            }
+        }
+        chosen.extend(best);
+    }
 }
 
 /// needy 原子全部を被覆する完全マッチングをバックトラッキングで探す。
@@ -198,7 +321,26 @@ fn backtrack_matching(
     false
 }
 
-/// 電子供与タイプ: 原子が環系に供出する π 電子数。None = 芳香族になれない。
+/// 電子供与タイプ: 原子が環系に供出する π 電子数の (下限, 上限)。None = 芳香族になれない。
+/// 下限と上限が違うのは、環内に多重結合を持たない `*` だけ (1 か 2)。
+fn donation(
+    atoms: &[AromAtom<'_>],
+    bonds: &[AromBond],
+    around: &[usize],
+    i: usize,
+) -> Option<(u32, u32)> {
+    if !is_wildcard(atoms[i].symbol) {
+        return electron_contribution(atoms, bonds, around, i).map(|e| (e, e));
+    }
+    let multiple = || around.iter().map(|&b| &bonds[b]).filter(|b| b.order >= 2.0);
+    match multiple().count() {
+        0 | 1 if multiple().any(|b| b.in_ring) => Some((1, 1)),
+        0 | 1 => Some((1, 2)),
+        _ => None,
+    }
+}
+
+/// `*` 以外の原子が環系に供出する π 電子数。
 ///
 /// RDKit の `isAtomCandForArom`・`countAtomElec`・`getAtomDonorTypeArom` と同じ規則:
 /// - 原子価がその元素の標準 (電荷込み) を超える原子 (スルホキシドの S)、多重結合を
@@ -258,6 +400,7 @@ fn electron_contribution(
         electrons = 1; // 三重結合
     }
     let steals = |p: usize| match (outer_electrons(atoms[p].symbol), outer_electrons(a.symbol)) {
+        _ if is_wildcard(atoms[p].symbol) => false, // `C=*` の炭素は 1 電子のまま
         (Some(p), Some(a)) => p > a,
         _ => true,
     };
@@ -337,15 +480,27 @@ pub(crate) fn perceive_aromaticity(
         return (atom_arom, bond_arom);
     }
 
-    let mut contrib: Vec<Option<u32>> = vec![None; n]; // 環の外の原子は使わない
+    let mut contrib: Vec<Option<(u32, u32)>> = vec![None; n]; // 環の外の原子は使わない
     for &i in ring_infos.iter().flat_map(|r| &r.atom_set) {
-        contrib[i] = electron_contribution(atoms, bonds, &around[i], i);
+        contrib[i] = donation(atoms, bonds, &around[i], i);
     }
 
     // Hückel 判定: 全原子が候補で π 電子和 ≡ 2 mod 4 (2 電子を含む)。
+    // 電子数の決まらない `*` は 1 個まで (RDKit と同じ)。
     let huckel = |atom_set: &[usize]| -> bool {
-        let total: Option<u32> = atom_set.iter().map(|&i| contrib[i]).sum();
-        total.is_some_and(|t| t % 4 == 2)
+        let (mut low, mut high) = (0, 0);
+        for &i in atom_set {
+            let Some((l, h)) = contrib[i] else {
+                return false;
+            };
+            low += l;
+            high += h;
+        }
+        match high - low {
+            0 => low % 4 == 2,
+            1 => high == 2 || (high >= 6 && (low % 4 == 2 || high % 4 == 2)),
+            _ => false,
+        }
     };
     // 縮合環系 (RDKit の `applyHuckelToFused`): 環 1 個から始めて、つながった環の
     // 組を小さい順に最大 6 個まで試す。
@@ -356,7 +511,11 @@ pub(crate) fn perceive_aromaticity(
     // - 合格した組は周縁結合 (ちょうど 1 つの環に属する結合) とその両端の原子を
     //   マークする。共有結合 (アズレンの縮合結合) と、共有結合しか持たない原子はそのまま
     // - 環系の結合がすべて芳香族になったら打ち切る
-    ring_infos.retain(|r| r.atom_set.iter().all(|&i| contrib[i].is_some()));
+    // `*` だけの環は対象にしない
+    ring_infos.retain(|r| {
+        r.atom_set.iter().all(|&i| contrib[i].is_some())
+            && r.atom_set.iter().any(|&i| !is_wildcard(atoms[i].symbol))
+    });
     let nr = ring_infos.len();
     let fused = |i: usize, j: usize| {
         let (a, b) = (&ring_infos[i].bond_set, &ring_infos[j].bond_set);
@@ -476,6 +635,47 @@ mod tests {
             let g = crate::graph::build_molecule_graph(smiles).unwrap();
             assert_eq!(g.atoms.iter().filter(|a| a.is_aromatic).count(), want, "{smiles}");
         }
+    }
+
+    /// 環内の `*`。(二重結合の数, 芳香族原子の数) の期待値は RDKit。
+    #[test]
+    fn wildcards_in_aromatic_rings_match_rdkit() {
+        for (smiles, doubles, aromatic) in [
+            ("c1cc*cc1", 3, 6),
+            ("C1=CC=*C=C1", 3, 6),
+            ("c1c*cc*1", 3, 6),
+            ("c1***cc1", 3, 6),
+            ("c1****c1", 3, 6),
+            ("c1:*:*:*:*:*:1", 3, 6),
+            ("c1cc*c1", 2, 5),           // フラン型: `*` が 2 電子を出す
+            ("C1=C*C=C1", 2, 5),
+            ("c1*cc[nH]1", 2, 5),        // ピロール型: `*` が二重結合を持つ
+            ("Cc1n(C)*:*:*1", 2, 5),
+            ("c1ccc2*ccc2c1", 4, 9),
+            ("c1ccc2c(c1)*c1ccccc1*2", 6, 12), // 決まらない `*` が 2 個の環は芳香族でない
+            ("c1ccc2c(c1)CC*2", 3, 6),
+            ("O=c1cc*cc1", 3, 6),
+            ("*=C1C=CC=C1", 3, 0),       // `=*` は電子を引かない (フルベンと同じ)
+            ("*=C1C=CC(=*)C=C1", 4, 6),
+            ("c1cc[*+]cc1", 3, 6),
+            ("O=C1N***1", 1, 0),
+            ("*1:*:*:C:C:*:1", 2, 0),    // 大文字の C は二重結合を受けない
+            ("*1*****1", 0, 0),
+            ("C1CC*CC1", 0, 0),
+            ("C1=C*C=CC1", 2, 0),
+        ] {
+            let g = crate::graph::build_molecule_graph(smiles).unwrap_or_else(|e| panic!("{smiles}: {e}"));
+            let got = (
+                g.kekule_bond_orders.iter().filter(|&&o| o == 2.0).count(),
+                g.atoms.iter().filter(|a| a.is_aromatic).count(),
+            );
+            assert_eq!(got, (doubles, aromatic), "{smiles}");
+            let written = crate::canon::to_canonical_smiles(&g);
+            let again = crate::graph::build_molecule_graph(&written).unwrap_or_else(|e| panic!("{written}: {e}"));
+            assert_eq!(crate::canon::to_canonical_smiles(&again), written, "{smiles}");
+        }
+        // `*` があっても、割り当てられない環は誤りのまま
+        assert!(crate::graph::build_molecule_graph("*c1cccc1").is_err());
     }
 
     /// 芳香環の中の三重結合は三重結合のまま残り、SMILES を書いて読んでも変わらない。
