@@ -378,7 +378,8 @@ pub(super) fn ionize_organometal(c: &mut Component) {
     for b in std::mem::take(&mut c.bonds) {
         let m = if metals.contains(&b.a) { Some((b.a, b.b)) } else if metals.contains(&b.b) { Some((b.b, b.a)) } else { None };
         match m {
-            Some((m, o)) if b.order == BondOrder::Single => {
+            // `sodiosodium`, `potassiopotassium` は 2 原子の分子
+            Some((m, o)) if b.order == BondOrder::Single && c.atoms[m].element != c.atoms[o].element => {
                 c.atoms[m].charge += 1;
                 c.atoms[o].charge -= 1;
             }

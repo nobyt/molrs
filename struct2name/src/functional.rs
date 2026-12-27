@@ -113,7 +113,7 @@ impl Namer<'_> {
 
     /// 置換基がロカントなしで決まるなら、ロカントを外す: 1 つだけか、すべての水素が同じ基に替わっている。
     fn drop_locants(&self, v: Vec<(At, Sub)>, all: usize) -> Vec<(At, Sub)> {
-        let same = v.len() == all && v.iter().all(|x| x.1.text == v[0].1.text && x.1.simple && !x.1.text.ends_with("ylidene") && !matches!(x.1.text.as_str(), "oxo" | "imino"));
+        let same = v.len() == all && v.iter().all(|x| x.1.text == v[0].1.text && x.1.text != "\u{1}" && !x.1.text.ends_with("ylidene") && !matches!(x.1.text.as_str(), "oxo" | "imino"));
         if self.opt.full || !(v.len() == 1 || same) { v } else { v.into_iter().map(|x| (At::None, x.1)).collect() }
     }
 

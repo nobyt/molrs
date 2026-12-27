@@ -1505,7 +1505,7 @@ impl<'a> Parser<'a> {
         // ---- 乗法命名 `2,2'-oxydiethanol`, `N,N'-(1,3-phenylene)diacetamide`, `ethylenediamine` ----
         let busy = self.mult_busy.borrow().contains(&(p, end));
         let rest = self.lx.lo(p, end);
-        let has_mult = ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
+        let has_mult = ["di", "tri", "tetra", "bis", "tris", "pentaylpenta", "hexaylhexa", "octaylocta", ")penta", ")hexa", "]penta", "]hexa"].iter().any(|m| rest.get(1..).is_some_and(|r| r.contains(m)));
         // `2-butyne-1,4-diylbis(diphenylphosphine)` (CAS): 前のロカント 1 つは連結基の不飽和のもの
         let diyl_lead = lead.is_some_and(|l| l.len() == 1) && (rest.contains("ne-1,") || rest.contains("ene-") || rest.contains("yne-")) && rest.contains("diyl");
         if !busy && has_mult && (lead.is_none_or(|l| l.len() >= 2) || diyl_lead) {
@@ -1991,6 +1991,26 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// 前にヘテロ原子のロカントのある二価の複素環 (`1,3-thiazole-4,2-diyl`)。`q` はロカントの後ろ。
+    fn hetero_diyl(&self, p: usize, q: usize, lead: &Vec<Locant>, end: usize) -> Vec<(ParentAst, Vec<SuffixAst>, usize)> {
+        let mut out = Vec::new();
+        if !self.lx.lo(q, end).contains("-diyl") {
+            return out;
+        }
+        for (mut par, p1, used) in self.parent_core(q, end, Some(lead)) {
+            if !used || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
+                continue;
+            }
+            par.span = p..p1;
+            for (sufs, p2) in self.suffixes(p1, end) {
+                if matches!(sufs.as_slice(), [s] if s.mult == 2 && s.locants.len() == 2 && s.def.attach_order.is_some()) {
+                    out.push((par.clone(), sufs, p2));
+                }
+            }
+        }
+        out
+    }
+
     fn linker_piece(&self, p: usize, end: usize) -> Vec<(SubstAst, usize)> {
         let mut out = Vec::new();
         let bare = |parent: ParentAst, suffixes: Vec<SuffixAst>, front: Option<Vec<Locant>>, span: Span| SubstAst {
@@ -2060,6 +2080,10 @@ impl<'a> Parser<'a> {
                 }
             }
         } else if locs.is_empty() {
+            // `oxy-1,2,5-oxadiazole-4,3-diyl`
+            if let Some((l, q1)) = self.lx.locant_list(p, end).filter(|(l, q1)| l.len() > 2 && self.lx.byte(*q1) == Some(b'-')) {
+                out.extend(self.hetero_diyl(p, q1 + 1, &l, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
+            }
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() {
                     out.push((s, q));
@@ -2081,6 +2105,8 @@ impl<'a> Parser<'a> {
                 }
             }
         } else {
+            // `oxy-1,3-thiazole-4,2-diyl`: 前のロカントは複素環のもの (diyl は自分のロカントを持つ)
+            out.extend(self.hetero_diyl(p, q, &locs, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
             // `1,1'-biphenyl-4,4'-diyl`: 前のロカントは環集合のもの
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() && matches!(s.parent.kind, ParentKind::Assembly { .. }) {

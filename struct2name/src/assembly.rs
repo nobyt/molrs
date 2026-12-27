@@ -26,7 +26,7 @@ fn skeleton(m: &Mol, s: usize) -> Option<(String, bool)> {
     let [c] = &v.first()?.comps[..] else { return None };
     // `1,1'-bi(cyclohexane)`: 二重結合のある環は置換基にする
     let plain = c.style != Style::Ene || m.systems[s].iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
-    (plain && c.fixed.is_empty()).then(|| (c.name.clone(), c.style == Style::Mancude))
+    (plain && (c.fixed.is_empty() || crate::ocene::is_name(&c.name))).then(|| (c.name.clone(), c.style == Style::Mancude))
 }
 
 /// 同じ環系の並びを 1 つの環系にまとめた分子。並びがなければ None。
@@ -106,7 +106,9 @@ fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &B
         }
         let double = |j: &[usize; 2]| m.order(j[0], j[1]) == 2;
         // 二重結合でつなぐのは 2 つまで
-        if p.len() == MOST || j.iter().any(double) || all.len() > 4000 {
+        // メタロセンも 2 つまで (成分のロカントに ' がある)
+        let ocene = m.systems[p[0]].iter().any(|&a| crate::ocene::is_metal(m, a));
+        if p.len() == MOST || ocene && p.len() == 2 || j.iter().any(double) || all.len() > 4000 {
             continue;
         }
         for &(t, a, b) in &next[p.last().unwrap()] {
@@ -177,7 +179,8 @@ pub fn name(m: &Mol, c: &Chain) -> Option<RingName> {
         let mut sets: Vec<Vec<Num>> = vec![vec![]];
         for (i, r) in names.iter().enumerate() {
             let best = r.nums.iter().map(|n| at(c, i, &n[0], forward)).min()?;
-            let p = if forward { i } else { k - 1 - i } as u8;
+            let own = r.nums.iter().any(|n| n[0].values().any(|l| l.primes > 0));
+            let p = if forward { i } else { k - 1 - i } as u8 * (1 + u8::from(own));
             let good: Vec<Num> = r.nums.iter().filter(|n| at(c, i, &n[0], forward) == best).map(|n| n[0].iter().map(|(a, l)| (*a, l.primed(p))).collect()).collect();
             sets = sets.iter().flat_map(|s| good.iter().map(move |g| [&s[..], &[g.clone()]].concat())).take(512).collect();
         }

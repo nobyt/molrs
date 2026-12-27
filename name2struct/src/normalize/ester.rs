@@ -450,7 +450,7 @@ pub(super) fn ester_word_locants(n: Normalized) -> Normalized {
 /// `O-` を入れるハイフンの位置。
 pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
     let last = lo.rsplit(' ').next().unwrap_or("");
-    if !["dicarboxylate", "tricarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) {
+    if !["dicarboxylate", "tricarboxylate", "tetracarboxylate", "pentacarboxylate", "hexacarboxylate", "dioate", "trioate", "disulfonate", "dicarbothioate"].iter().any(|e| last.ends_with(e)) {
         return vec![];
     }
     // 先頭から続く `<数字>-<アルキル>` の語
@@ -470,11 +470,14 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
         // `2-tert-butyl 3,4-dimethyl …-2,3,4-tricarboxylate`: ロカントの並び + 倍数
         let mut body = &w[(d + 1).min(w.len())..];
         let list = w.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
-        if d > 0 && list > d && last.ends_with("tricarboxylate") && w.as_bytes().get(list) == Some(&b'-') {
+        let many = ["tricarboxylate", "tetracarboxylate", "pentacarboxylate", "hexacarboxylate"].iter().any(|e| last.ends_with(e));
+        if d > 0 && list > d && many && w.as_bytes().get(list) == Some(&b'-') {
             let k = w[..list].split(',').count();
             let mult: &[&str] = match k {
                 2 => &["bis", "di"],
                 3 => &["tris", "tri"],
+                4 => &["tetrakis", "tetra"],
+                5 => &["pentakis", "penta"],
                 _ => &[],
             };
             let Some(m) = mult.iter().find(|m| w[list + 1..].starts_with(**m)) else { break };
