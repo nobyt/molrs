@@ -2831,3 +2831,11 @@ fn primed_n_ring_yl_and_furfuryl_locant() {
     same("2-furfurylamine", "NCc1ccco1");
     same("4(3H)-Quinazolinone, 3-furfuryl-2-methyl-", "CC1=NC2=CC=CC=C2C(=O)N1CC3=CC=CO3");
 }
+
+#[test]
+fn locant_esters_of_trivial_diacids() {
+    same("1-Ethyl 3-methyl malonate", "CCOC(=O)CC(=O)OC");
+    same("1-[2-(4-Bromophenyl)-2-oxoethyl] 4-methyl terephthalate", "COC(=O)C1=CC=C(C=C1)C(=O)OCC(=O)C2=CC=C(C=C2)Br");
+    // 置換基のロカントは別
+    same("2-Hydroxyethyl 4-hydroxybutyl phthalate", "C1=CC=C(C(=C1)C(=O)OCCCCO)C(=O)OCCO");
+}

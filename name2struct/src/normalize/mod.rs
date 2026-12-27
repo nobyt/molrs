@@ -358,6 +358,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = fusion_bracket_hyphens(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
+    n = locant_esters_of_trivial_diacid(n);
     n = glued_ester(n);
     n = alkyl_style_prefixes(n);
     n = a_prefix_hyphen(n);
