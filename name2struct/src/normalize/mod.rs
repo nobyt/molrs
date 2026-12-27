@@ -293,6 +293,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = spaced_ane_sulfonate(n);
     n = parenthesized_indicated_h(n);
     n = numbered_toluenesulfon(n);
+    n = bare_phenanthridinone(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);

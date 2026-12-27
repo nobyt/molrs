@@ -709,12 +709,12 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("benzo[d]1,3-dioxolen", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]1,3-dioxolan", "1,3-benzodioxol", false, false, ""),
         ("benzo[d]azolin", "indolin", false, false, ""),
-        // CAS/慣用のピリリウム陽イオン: `1-Benzopyrylium, 2-phenyl-` (= chromenylium, O+ が 1 位), `flavylium`,
+        // CAS/慣用のピリリウム陽イオン: `1-Benzopyrylium, 2-phenyl-` (= chromenylium, O+ が 1 位)
+        // (`flavylium` は B 環の 1'-6' を持つ lexicon の母体),
         // `xanthylium` (9 位の炭素陽イオン = 10 位の oxonium の共鳴形)
         ("1-benzopyrylium", "chromenylium", false, false, ""),
         ("2-benzopyrylium", "isochromenylium", false, false, ""),
         ("benzopyrylium", "chromenylium", false, false, ""),
-        ("flavylium", "2-phenylchromenylium", false, false, ""),
         ("xanthylium", "xanthen-10-ium", false, false, ""),
         // コリンのエステル: `succinylcholine` はコリン 2 つ (suxamethonium)、`phosphocholine` は O-ホスホノ
         ("succinylcholine", "succinyldicholine", false, true, ""),
@@ -2116,6 +2116,24 @@ pub(super) fn numbered_toluenesulfon(n: Normalized) -> Normalized {
             continue;
         }
         hits.push((d, k + "-toluenesulfon".len(), format!("toluene-{}-sulfon", b[d] as char)));
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `2-Phenylphenanthridinone` = 2-phenylphenanthridin-6(5H)-one (`6(5H)-phenanthridinone` はそのまま)
+pub(super) fn bare_phenanthridinone(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (k, _) in lo.match_indices("phenanthridinone") {
+        if lo[..k].ends_with(")-") || lo[..k].ends_with("-") && lo[..k].trim_end_matches('-').ends_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let end = k + "phenanthridinone".len();
+        if lo[end..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        hits.push((k, end, "phenanthridin-6(5H)-one".to_string()));
     }
     replace_hits(n, &t, hits)
 }
