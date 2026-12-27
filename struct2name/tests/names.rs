@@ -1763,6 +1763,7 @@ fn locants_before_substituent_counts() {
         ("O=C(N=Nc1ccccc1)c1ccccc1", "phenyl(phenyldiazenyl)methanone"),
         ("OC(=O)c1ccc(cc1)C(=O)N=Nc1ccccc1", "4-(phenyldiazenecarbonyl)benzoic acid"),
         ("O=CN=Nc1ccccc1", "phenyldiazenecarbaldehyde"),
+        ("C(C(C(F)(F)F)(F)F)(N(F)F)=NF", "octafluoropropanimidamide"),
         ("O=P(N=[N+]=[N-])(Oc1ccccc1)Oc1ccccc1", "diphenyl phosphorazidate"),
         ("O=P(C#N)(OCC)OCC", "diethyl phosphorocyanidate"),
         ("S=P(N=C=S)(OCC)OCC", "O,O-diethyl phosphor(isothiocyanatido)thioate"),

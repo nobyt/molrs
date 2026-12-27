@@ -1356,7 +1356,9 @@ impl<'a> Namer<'a> {
             let ch = j.anchors.iter().all(|&a| !matches!(j.end, End::On(_) | End::Add(_)) || m.adj[a].iter().filter(|x| j.core.contains(&x.0)).all(|x| m.el(x.0) != "N" || m.atoms[x.0].h == 0));
             // (`2,2,2-trifluoroacetamido`: core に N のない `…amido` にも N の水素がある)
             let mut nt = j.core.iter().filter(|&&a| m.el(a) == "N").peekable();
-            let term = !matches!(&j.end, End::Term(w) if !bare_h(w)) || nt.peek().is_some() && nt.all(|&a| m.atoms[a].h == 0);
+            // (アミドの N も調べる: `heptafluoropropanamide`)
+            let far: Vec<usize> = j.anchors.iter().flat_map(|&a| m.adj[a].iter().map(|x| x.0)).filter(|b| m.el(*b) == "N" && !atoms.contains(b)).collect();
+            let term = !matches!(&j.end, End::Term(w) if !bare_h(w)) || nt.peek().is_some() && nt.all(|&a| m.atoms[a].h == 0) || !j.extra.is_empty() && !far.is_empty() && far.iter().all(|&a| m.atoms[a].h == 0);
             // `N,2,4-trimethyl-1,3-thiazole-5-carboxamide`: N の基があれば環の位置も書く
             // (`(pentafluorobenzene-1-sulfonyl)amino` のアシル基には N がない。`…sulfonamido` には N の水素がある)
             let mut ns = j.core.iter().filter(|&&a| m.el(a) == "N").peekable();
@@ -1399,6 +1401,10 @@ impl<'a> Namer<'a> {
         // 接頭語
         let mut list: Vec<(At, Sub)> = subs.iter().map(|(a, s)| (if one { At::None } else { At::Loc(at(&n, *a)) }, s.clone())).collect();
         for (t, s) in &j.extra {
+            if whole {
+                list.push((At::None, s.clone()));
+                continue;
+            }
             let tag = match t.pos {
                 Some(a) if !one => format!("{}{}", t.tag, at(&n, a)),
                 _ => t.tag.to_string(),
