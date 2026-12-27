@@ -2078,7 +2078,7 @@ impl<'a> Namer<'a> {
         if order == 1 && o.len() == 1 && o[0].1 == 1 {
             let s = self.sub(o[0].0, r, 1, None)?;
             // `(phenylacetyl)amino` → `2-phenylacetamido`: N にも水素がある
-            if !self.opt.full && s.amido.is_some() && m.is_c(o[0].0) && (s.text.ends_with("acetyl") && s.text != "acetyl" || whole_text(&s.text)) {
+            if !self.opt.full && s.amido.is_some() && m.is_c(o[0].0) && (s.text.ends_with("acetyl") && s.text != "acetyl" || !s.simple && whole_text(&s.text)) {
                 if let Some(t) = self.acyl_with(o[0].0, r, "amide", "carboxamide", &[])?.and_then(|s| s.text.strip_suffix("amide").map(str::to_string)) {
                     return Ok(Sub::complex(format!("{t}amido")));
                 }

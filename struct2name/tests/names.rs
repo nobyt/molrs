@@ -1507,6 +1507,8 @@ fn multiplied_polyesters_and_needed_locants() {
         ("O=C(NCC(=O)O)c1c(F)c(F)c(F)c(F)c1F", "(2,3,4,5,6-pentafluorobenzamido)acetic acid"),
         ("O=S(=O)(NCC(=O)O)C(F)(F)C(F)(F)F", "(1,1,2,2,2-pentafluoroethane-1-sulfonamido)acetic acid"),
         ("O=C(NCC(=O)O)C(F)(F)F", "(2,2,2-trifluoroacetamido)acetic acid"),
+        ("CCCCCCCC(=O)NCC(=O)O", "octanamidoacetic acid"),
+        ("CCCCCCCC(=O)Nc1ccccc1C(=O)O", "2-octanamidobenzoic acid"),
         ("CNC(=O)c1sc(C)nc1C", "N,2,4-trimethyl-1,3-thiazole-5-carboxamide"),
         ("CN(CC(=O)O)C(=O)c1c(C)c(C)c(C)c(C)c1C", "(N,2,3,4,5,6-hexamethylbenzamido)acetic acid"),
         ("COCCOCCOCCOCCOCCS(=O)(=O)O", "2,5,8,11,14-pentaoxahexadecane-16-sulfonic acid"),
