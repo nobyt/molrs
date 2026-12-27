@@ -353,17 +353,26 @@ pub(super) fn ol_locant_ester(n: Normalized) -> Normalized {
 pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    let Some((head, last)) = lo.rsplit_once(' ') else { return n };
-    let new = match last {
-        "dicarbonate" => "pyrocarbonate",
-        "disulfate" => "pyrosulfate",
-        _ => return n,
-    };
-    let words = if last == "dicarbonate" { head.strip_suffix(" hydrogen").unwrap_or(head) } else { head };
-    if lo.contains(';') || !words.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
-        return n;
+    let mut hits = Vec::new();
+    let mut start = 0;
+    // 混合物は `;` で区切った成分ごとに
+    for part in lo.split(';') {
+        let end = start + part.len();
+        let name = part.trim_start();
+        if let Some((head, last)) = name.rsplit_once(' ') {
+            let new = match last {
+                "dicarbonate" => "pyrocarbonate",
+                "disulfate" => "pyrosulfate",
+                _ => "",
+            };
+            let words = if last == "dicarbonate" { head.strip_suffix(" hydrogen").unwrap_or(head) } else { head };
+            if !new.is_empty() && words.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
+                hits.push((end - last.len(), end, new.to_string()));
+            }
+        }
+        start = end + 1;
     }
-    replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
 }
 
 /// エステルの語の前の立体記述子 `(2S,4S)-1-benzyl 2-methyl 4-...pyrrolidine-1,2-dicarboxylate`: 記述子は母体の語のもの。

@@ -1813,13 +1813,21 @@ impl<'a> Namer<'a> {
                 all.extend(m.adj[r].iter().filter(|x| x.1 == 1 && x.0 != from && !m.is_c(x.0)).map(|x| x.0));
             }
         }
+        // `methyl(35S2)disulfanyl`: 片方だけならどちらか決まらない
+        let pair = ["disulfanyl", "diselanyl", "ditellanyl"].iter().any(|w| s.text.ends_with(w));
+        if pair {
+            all.extend(m.others(r, from).iter().map(|x| x.0).filter(|&b| m.el(b) == a.el));
+        }
         let i = self.mark(&all);
         if i.is_empty() {
             return Ok(s);
         }
+        if pair && all.iter().any(|&b| m.atoms[b].iso != a.iso) {
+            return Err(NameError::Unsupported("isotope on a substituted atom".into()));
+        }
         // 置換されていれば、その原子を表す最後の語の前 (`phenyl(15N)amino`)
         const LAST: &[&str] = &[
-            "amino", "imino", "oxy", "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "silyl", "stannyl", "germyl", "phosphono", "phosphoryl", "sulfonyl", "sulfinyl", "phosphorothioyl", "sulfamoyl", "sulfinamoyl",
+            "disulfanyl", "diselanyl", "ditellanyl", "amino", "imino", "oxy", "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "silyl", "stannyl", "germyl", "phosphono", "phosphoryl", "sulfonyl", "sulfinyl", "phosphorothioyl", "sulfamoyl", "sulfinamoyl",
         ];
         let cut = if s.simple && !s.text.contains('-') { Some(0) } else { LAST.iter().find_map(|w| s.text.strip_suffix(w).map(str::len)) };
         let Some(k) = cut else {
@@ -1835,6 +1843,7 @@ impl<'a> Namer<'a> {
             "H" => match a.iso {
                 Some(2) => Ok(Sub::simple("deuterio")),
                 Some(3) => Ok(Sub::simple("tritio")),
+                Some(1) => Ok(Sub::simple("protio")),
                 Some(YLO) => Ok(Sub::simple("ylo")),
                 Some(LINK) => Ok(Sub::simple("\u{1}")),
                 _ => Err(NameError::Unsupported("hydrogen substituent".into())),

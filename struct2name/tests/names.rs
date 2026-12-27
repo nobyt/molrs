@@ -1743,6 +1743,8 @@ fn locants_before_substituent_counts() {
         ("OC(=O)OOC(=O)O", "2-peroxydicarbonic acid"),
         ("[O-]C(=O)OOC(=O)[O-].[K+].[K+]", "dipotassium 2-peroxydicarbonate"),
         ("OC(=O)OC(=O)O", "dicarbonic acid"),
+        ("[1H]c1c(C)cccc1N", "3-methyl-2-protioaniline"),
+        ("CC[77Se][77Se]C", "[methyl(77Se2)diselanyl]ethane"),
         ("[18F-].[Na+]", "sodium (18F)fluoride"),
         ("[131I-].[131I-].[Ca+2]", "calcium bis[(131I)iodide]"),
         ("[14C-]#N.[K+]", "potassium (14C)cyanide"),

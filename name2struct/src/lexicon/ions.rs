@@ -16,7 +16,7 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
 pub const ISOTOPIC: &[&str] = &[
     "fluoride", "chloride", "bromide", "iodide", "astatide", "oxide", "hydroxide", "sulfide", "selenide", "cyanide", "cyanate", "thiocyanate",
     "azide", "nitrate", "nitrite", "carbonate", "sulfate", "sulfite", "thiosulfate", "phosphate", "selenate", "selenite", "perchlorate",
-    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
+    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "cyanogen chloride", "cyanogen bromide", "cyanogen iodide", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
 ];
 
 /// `(43K)potassium(1+)`, `(18F)fluoride`, `(14C)cyanide`, `(18O2)sulfate`: 質量数 (質量数、元素、数) を書いたイオン。

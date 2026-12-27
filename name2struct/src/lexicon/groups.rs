@@ -87,6 +87,7 @@ pub static GROUPS: &[GroupDef] = &[
     // ---- 同位体 ----
     g(&["deuterio"], "[2H]", None, ALL, Plain),
     g(&["tritio"], "[3H]", None, ALL, Plain),
+    g(&["protio"], "[1H]", None, ALL, Plain),
     // 置換基の不対電子 (P-71.5)。質量数 999 の水素として付け、最後にラジカルへ変える
     g(&["ylo"], "[999H]", None, ALL, Plain),
     g(&["fluoro"], "F", None, ALL, Plain),

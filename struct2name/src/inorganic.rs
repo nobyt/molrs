@@ -41,6 +41,7 @@ fn oxoanion(m: &Mol) -> Option<String> {
         (true, "C", 3, -2) => "carbonate",
         (true, "S", 4, -2) => "sulfate",
         (true, "P", 4, -3) => "phosphate",
+        (true, "Se", 3, -2) => "selenite",
         _ => return None,
     }.into())
 }
