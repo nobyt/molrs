@@ -2051,7 +2051,7 @@ impl<'a> Parser<'a> {
         for (mut par, p1, used) in self.parent_core(q, end, lead) {
             // `3,8,14-triazabicyclo[8.3.1]tetradeca-1(14),10,12-triene-3,8-diyl`
             let replaced = !par.replacements.is_empty() && matches!(par.kind, ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Cycle(_) | ParentKind::Spiro(_));
-            if used != lead.is_some() || !(replaced || matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. })) {
+            if used != lead.is_some() || !(replaced || matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. } | ParentKind::Fused { .. })) {
                 continue;
             }
             par.span = p..p1;

@@ -2880,7 +2880,7 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         }
         let q = i + 2;
         // `N-(4-hydroxynaphthalen-1-yl)-[1,1'-biphenyl]-4-ylsulfonamido`: 括弧の基でもよい
-        let bracket_end = (b[q] == b'(').then(|| {
+        let bracket_end = matches!(b[q], b'(' | b'[' | b'{').then(|| {
             let mut d = 0i32;
             for (k, c) in lo[q..].bytes().enumerate() {
                 match c {
@@ -2895,7 +2895,9 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
                 }
             }
             None
-        }).flatten();
+        }).flatten()
+        // (`N-[(benzyloxy)carbonyl]-1-benzofuran-2-carboxamido` も。`N-[1,1'-biphenyl]-4-yl…` は環集合の括弧)
+        .filter(|&e| b[q] == b'(' || lo[..e - 1].ends_with("yl") && !lo[q + 1..e].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '\'')).starts_with("-bi") && !lo[q + 1..e].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '\'' | ':')).starts_with("-ter"));
         let alk = ALK.iter().filter(|a| lo[q..].starts_with(*a)).max_by_key(|a| a.len()).copied();
         let (a, r) = match (bracket_end, alk) {
             (Some(e), _) if lo[e..].starts_with('-') => ("()", e),

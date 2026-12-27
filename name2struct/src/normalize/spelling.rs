@@ -427,6 +427,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("ylene)dinitrilo", "ylene)bis(azanetriyl)", false, false, ""),
         ("(carbonylnitrilo)", "(carbonylazanetriyl)", false, false, ""),
         ("(sulfonylnitrilo)", "(sulfonylazanetriyl)", false, false, ""),
+        ("phenylenesulfonylnitrilo)", "phenylenesulfonylazanetriyl)", false, false, ""),
         ("phenylene]nitrilo}", "phenylene]azanetriyl}", false, false, ""),
         // ペルオキシ二硫酸など (P-67.2.1 は `2-peroxydisulfuric acid`)
         ("2-peroxydisulf", "peroxydisulf", false, false, ""),
@@ -509,6 +510,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphonic diiodide", "phosphoryl diiodide", false, false, ""),
         ("phosphinic fluoride", "phosphinoyl fluoride", false, false, ""),
         ("phosphinic bromide", "phosphinoyl bromide", false, false, ""),
+        ("phosphinic iodide", "phosphinoyl iodide", false, false, ""),
         ("phosphonothioic difluoride", "phosphorothioyl difluoride", false, false, ""),
         ("benzenecarbonothioyl", "benzenecarbothioyl", false, false, ""),
         ("phosphonothioic dichloride", "phosphorothioyl dichloride", false, false, ""),

@@ -385,6 +385,11 @@ fn bridged_carboxamido_and_linkers() {
         ("2H-2lambda5,4-epoxy[1,3,2]benzodioxaphosphol-2-one", "O=P12Oc3cccc(O1)c3O2"),
         ("3,3'-[1,4-phenylenebis(4,1-phenylene[2,2'-bithiophene]-5',5-diyl)]dibenzamide", "NC(=O)c1cccc(c1)-c1ccc(s1)-c1ccc(s1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(s1)-c1ccc(s1)-c1cccc(c1)C(N)=O"),
         ("[1,1'-biphenyl]-4,4'-diylbis[(phenylazanediyl)[1,1'-biphenyl]-4',4-diyl] di(prop-2-enoate)", "C=CC(=O)Oc1ccc(cc1)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccc(cc1)N(c1ccccc1)c1ccc(cc1)-c1ccc(OC(=O)C=C)cc1"),
+        ("{N-[(benzyloxy)carbonyl]-1-benzofuran-2-carboxamido}acetic acid", "OC(=O)CN(C(=O)OCc1ccccc1)C(=O)c1cc2ccccc2o1"),
+        ("{N-[(oxolan-2-yl)methyl]-1,3-thiazole-2-sulfonamido}acetic acid", "OC(=O)CN(CC1CCCO1)S(=O)(=O)c1nccs1"),
+        ("tert-butyl(phenyl)phosphinic iodide", "CC(C)(C)P(=O)(I)c1ccccc1"),
+        ("3,3',3\'\',3\'\'\'-[oxybis(3,1-phenylenesulfonylnitrilo)]tetrapropanamide", "NC(=O)CCN(CCC(N)=O)S(=O)(=O)c1cccc(c1)Oc1cccc(c1)S(=O)(=O)N(CCC(N)=O)CCC(N)=O"),
+        ("dimethyl (1,4-phenylenebis{1H-imidazo[4,5-b]pyridine-6,2-diyl[(2S)-pyrrolidine-2,1-diyl]carbonylmethylene})dicarbamate", "COC(=O)NCC(=O)N1CCC[C@H]1c1nc2ncc(cc2[nH]1)-c1ccc(cc1)-c1cnc2nc([nH]c2c1)[C@@H]1CCCN1C(=O)CNC(=O)OC"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),
