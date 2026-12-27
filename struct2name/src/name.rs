@@ -2146,6 +2146,14 @@ impl<'a> Namer<'a> {
                             }
                         }
                     }
+                    // `4-(phenyldiazenecarbonyl)benzoic acid`
+                    let azo = m.adj[y].iter().find(|b| b.1 == 2 && m.plain_n(b.0) && m.others(b.0, y).iter().all(|e| e.1 == 1 && m.el(e.0) != "N")).map(|b| b.0);
+                    if let (false, true, true, "O" | "S", Some(b)) = (self.opt.full, lone, m.plain_n(y), xe, azo) {
+                        if self.mark(&[r, k.x, y, b]).is_empty() {
+                            let z = m.ez.get(&key(y, b)).map(|z| format!("({z})-")).unwrap_or_default();
+                            return Ok(Sub::complex(format!("{z}{}diazenecarbo{}", self.joined(b, y)?, if xe == "O" { "nyl" } else { "thioyl" })));
+                        }
+                    }
                     if hetero && m.plain_n(y) && m.hydrazine_partner(y).is_none() {
                         let base = match xe {
                             "O" if lone => Some("carbamoyl"),

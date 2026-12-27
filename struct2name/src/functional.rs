@@ -232,6 +232,16 @@ impl Namer<'_> {
         if let Some(x) = if self.opt.full { None } else { self.oxamic(c)? } {
             return Ok(Some(x));
         }
+        // `phenyldiazenecarbaldehyde`
+        if let (false, true, 1, 0, &[(x, p), (y, q)]) = (self.opt.full || m.in_ring(c), m.is_c(c), m.atoms[c].h, m.atoms[c].q, &m.adj[c][..]) {
+            let (o, b) = if p == 2 { (x, y) } else { (y, x) };
+            if let (3, "O", 1, true, &[(e, 2)]) = (p + q, m.el(o), m.adj[o].len(), m.plain_n(b), &m.others(b, c)[..]) {
+                if m.plain_n(e) && [c, o, b, e].iter().all(|&x| m.atoms[x].iso.is_none()) {
+                    let ez = m.ez.get(&key(b, e)).map(|z| format!("({z})-")).unwrap_or_default();
+                    return Ok(Some((rank::ALDEHYDE, format!("{ez}{}diazenecarbaldehyde", Prefixes::new(self.tagged(&[(e, b, At::None)])?).text(false)))));
+                }
+            }
+        }
         // シアナミド・チオシアナート
         if m.is_cyano(c) {
             let n = m.adj[c].iter().find(|x| x.1 == 3).unwrap().0;

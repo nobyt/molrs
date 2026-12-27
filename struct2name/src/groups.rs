@@ -129,6 +129,11 @@ impl Mol {
         if self.atoms[x].q != 0 && self.el(x) != "N" {
             return None;
         }
+        // `phenyl(phenyldiazenyl)methanone`: アゾ基の付いた C=O は擬ケトン (P-68.3.1.3.6)
+        let azo = |b: usize| self.el(b) == "N" && self.atoms[b].q == 0 && self.adj[b].iter().any(|n| n.1 == 2 && self.el(n.0) == "N" && self.atoms[n.0].q == 0);
+        if self.el(x) != "N" && !y.is_empty() && y.iter().all(|&b| azo(b)) {
+            z.append(&mut y);
+        }
         Some(Acyl { x, y, z })
     }
 
