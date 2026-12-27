@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  molrs:
+    name: Rust core (molrs)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run molrs test suite (release)
+        run: cargo test --release -p molrs --all-targets
+      - name: Run molrs editing feature tests
+        run: cargo test --release -p molrs --features editing --lib
+      - name: Run molrs doctests
+        run: cargo test --release -p molrs --doc
+
+  nomenclature:
+    name: Nomenclature crates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test smiles2iupac
+        run: cargo test --release -p smiles2iupac
+      - name: Test struct2name
+        run: cargo test --release -p struct2name
+      - name: Test name2struct
+        run: cargo test --release -p name2struct
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy default workspace
+        run: cargo clippy --all-targets
+      - name: Clippy name2struct (strict)
+        run: cargo clippy -p name2struct --no-deps --all-targets -- -D warnings
+
+  python:
+    name: Python bindings (molrs-py, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install maturin and pytest
+        run: python -m pip install --upgrade pip "maturin>=1.7,<2.0" "pytest>=8.0"
+      - name: Clippy molrs-py (strict)
+        if: matrix.python-version == '3.12'
+        run: cargo clippy -p molrs-py --no-deps --features extension-module -- -D warnings
+      - name: Build and install editable wheel
+        run: maturin develop --release -m molrs-py/Cargo.toml
+      - name: Run pytest
+        run: pytest -v molrs-py/tests
+      - name: Verify abi3 wheel packaging
+        if: matrix.python-version == '3.12'
+        run: maturin build --release -m molrs-py/Cargo.toml
