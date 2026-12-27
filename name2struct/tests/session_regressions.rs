@@ -3081,3 +3081,11 @@ fn peptide_word_caps() {
     same("fur-2-oyl-D-Val-N(Et)Gly-NHiPr", "CCN(CC(=O)NC(C)C)C(=O)[C@H](NC(=O)c1ccco1)C(C)C");
     same("Bz(2-OH)-Gly-Gly-OH", "OC(=O)CNC(=O)CNC(=O)c1ccccc1O");
 }
+
+#[test]
+fn substituted_anion_word_is_not_multiplied() {
+    same("ethyl trichloroacetylcarbamate", "CCOC(=O)NC(=O)C(Cl)(Cl)Cl");
+    same("Diphenylacetyl-carbamic acid cyclohexyl ester", "O=C(NC(=O)OC1CCCCC1)C(c1ccccc1)c1ccccc1");
+    same("calcium dichloroacetate", "[Ca+2].[O-]C(=O)C(Cl)Cl.[O-]C(=O)C(Cl)Cl");
+    same("2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate", "OCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC(=O)OCC(O)CO");
+}
