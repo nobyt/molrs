@@ -2795,3 +2795,17 @@ fn greek_locants_on_trivial_acids_and_acid_chlorides() {
     same("2,6-Diaminohexanoic acid chloride", "NCCCCC(N)C(=O)O.[Cl-]");
     same("4-Chloroacetylaminobenzoic acid chloride", "ClCC(=O)Nc1ccc(cc1)C(Cl)=O");
 }
+
+#[test]
+fn beta_alanine_as_peptide_c_terminus() {
+    same("glycyl-beta-alanine", "NCC(=O)NCCC(=O)O");
+    same("L-leucyl-beta-alanine", "CC(C)C[C@H](N)C(=O)NCCC(=O)O");
+    same("glycyl-beta-alaninamide", "NCC(=O)NCCC(N)=O");
+}
+
+#[test]
+fn acetoacetates_and_p_locant_on_phosphonic_acid() {
+    same("Ethyl 2,2-dichloroacetoacetate", "CCOC(=O)C(Cl)(Cl)C(C)=O");
+    same("ethyl acetoacetate", "CCOC(=O)CC(C)=O");
+    same("P-(3-Methyl-2-oxiranyl)phosphonic acid", "CC1OC1P(=O)(O)O");
+}

@@ -482,6 +482,9 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
             "N2-"
         } else if word.ends_with("prolyl") || word.ends_with("proline") || word.ends_with("prolinamide") || word.ends_with("prolinate") {
             "1-"
+        } else if amide && word.contains("beta-alanin") {
+            // (`beta-alaninamide` のアミノ基は 3 位の N)
+            "N3-"
         } else if amide {
             "N2-"
         } else {
@@ -709,7 +712,7 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
         // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)
         // prolinamide の環の N は 1 位
         let pl = parent_text.to_ascii_lowercase();
-        let outer = if pl.ends_with("prolinamide") { "1-[" } else if pl.ends_with("amide") { "N2-[" } else { "N-[" };
+        let outer = if pl.ends_with("prolinamide") { "1-[" } else if pl.ends_with("beta-alaninamide") { "N3-[" } else if pl.ends_with("amide") { "N2-[" } else { "N-[" };
         for (k, (d, _)) in yls.iter().skip(1).rev().enumerate() {
             r.push_str(if k == 0 { outer } else { "N-[" });
             r.push_str(d);

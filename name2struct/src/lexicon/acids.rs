@@ -27,7 +27,7 @@ const fn a(
 
 pub static ACIDS: &[AcidDef] = &[
     a("glycine", "glycinate", "glycyl", Some("glycinamide"), None, None, "NCC", &[2], "N 2 1", ALL),
-    a("beta-alanine", "beta-alaninate", "beta-alanyl", Some("beta-alaninamide"), None, None, "NCCC", &[3], "N 3 2 1", ALL),
+    a("beta-alanine", "beta-alaninate", "beta-alanyl", Some("beta-alaninamide"), None, None, "NCCC", &[3], "N|N3 3 2 1", ALL),
     a("alanine", "alaninate", "alanyl", Some("alaninamide"), None, None, "CC(N)C", &[3], "3 2 N 1", ALL),
     a("valine", "valinate", "valyl", Some("valinamide"), None, None, "CC(C)C(N)C", &[5], "4 3 - 2 N 1", ALL),
     a("allylglycine", "allylglycinate", "allylglycyl", Some("allylglycinamide"), None, None, "C=CCC(N)C", &[5], "5 4 3 2 N 1", ALL),
@@ -72,6 +72,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("carbanilic", "carbanilate", "carbaniloyl", None, None, None, "CNc1ccccc1", &[0], "- N 1 2 3 4 5 6", TRAD),
     a("anthranilic", "anthranilate", "anthraniloyl", Some("anthranilamide"), Some("anthranilonitrile"), None, "Cc1ccccc1N", &[0], "- 1 6 5 4 3 2 N", TRAD),
     a("glycolic", "glycolate", "glycoloyl", Some("glycolamide"), None, None, "CCO", &[0], "1 2 -", TRAD),
+    // acetoacetic = 3-oxobutanoic (`ethyl 2,2-dichloroacetoacetate`)
+    a("acetoacetic", "acetoacetate", "acetoacetyl", None, None, None, "CC(=O)CC", &[4], "4 3 - 2 1", TRAD),
     a("levulinic", "levulinate", "levulinoyl", None, None, None, "CCCC(C)=O", &[0], "1 2 3 4 5 -", TRAD),
     a("lactic", "lactate", "lactoyl", Some("lactamide"), None, None, "CC(C)O", &[0], "1 2 3 -", TRAD),
     a("pyruvic", "pyruvate", "pyruvoyl", None, None, None, "CC(C)=O", &[0], "1 2 3 -", TRAD),
