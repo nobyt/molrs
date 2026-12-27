@@ -3089,3 +3089,16 @@ fn substituted_anion_word_is_not_multiplied() {
     same("calcium dichloroacetate", "[Ca+2].[O-]C(=O)C(Cl)Cl.[O-]C(=O)C(Cl)Cl");
     same("2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate", "OCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC(=O)OCC(O)CO");
 }
+
+#[test]
+fn alkene_oxides_are_epoxides() {
+    same("styrene oxide", "C1OC1c1ccccc1");
+    same("cyclohexene oxide", "C1CCC2OC2C1");
+    same("propylene oxide", "CC1CO1");
+    same("Isobutylene oxide", "CC1(C)CO1");
+    same("2-Cyanoethylene oxide", "N#CC1CO1");
+    same("2H-selenopyran-2-one", "O=C1C=CC=C[Se]1");
+    // (ヘテロ原子があればその N-オキシド)
+    same("pyridine oxide", "[O-][n+]1ccccc1");
+    same("benzonitrile oxide", "[O-][N+]#Cc1ccccc1");
+}
