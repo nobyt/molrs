@@ -2985,3 +2985,14 @@ fn locant_then_parenthesized_descriptor() {
     same("7-[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]quinoline", "NC1(CC1)[C@@H]1CCN(C1)c1ccc2cccnc2c1");
     same("1-[2-(S)-fluoro-1-(R)-cyclopropyl]piperidine", "F[C@H]1C[C@H]1N1CCCCC1");
 }
+
+#[test]
+fn ugi_formamido_ring_on_c1() {
+    same("N-Cyclohexyl-2-[N-(2-methylphenyl)-1-1,2,3-thiadiazol-4-ylformamido]-2-phenylacetamide", "Cc1ccccc1N(C(C(=O)NC1CCCCC1)c1ccccc1)C(=O)c1csnn1");
+}
+
+#[test]
+fn chemdiv_lone_hydro_in_compound_substituents() {
+    same("2-(4-oxo-3-hydroquinazolin-2-ylmethyl)acetamide", "NC(=O)CCc1nc2ccccc2c(=O)[nH]1");
+    same("N-(3-hydroxyphenyl)-2-(4-oxo(3-hydropyrimidin-2-ylthio))acetamide", "O=C(CSc1nccc(=O)[nH]1)Nc1cccc(O)c1");
+}
