@@ -283,11 +283,15 @@ impl Namer<'_> {
         stereo.sort();
         let mut out = String::new();
         if !one.word.is_empty() {
-            // `diethyl …phosphonate` が 2 つ: `tetraethyl`
-            let (n, word) = match one.word.strip_prefix("di").filter(|w| one.rest.ends_with("phosphonate") && !w.starts_with(['-', '(']) && w.ends_with("yl")) {
-                Some(w) => (2 * k, w.to_string()),
-                None => (k, one.word.clone()),
-            };
+            // `diethyl …phosphonate` が 2 つ: `tetraethyl`、`tri-tert-butyl …tricarboxylate` が 2 つ: `hexa-tert-butyl`
+            // (`diphenylmethyl` は 1 つの基なので、決まった基だけ)
+            const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "phenyl", "benzyl", "tert-butyl"];
+            let many = [("di", 2), ("tri", 3), ("tetra", 4)].iter().find_map(|(p, c)| {
+                let w = one.word.strip_prefix(p)?;
+                let w = w.strip_prefix('-').unwrap_or(w);
+                PLAIN.contains(&w).then(|| (c * k, w.to_string()))
+            });
+            let (n, word) = many.unwrap_or_else(|| (k, one.word.clone()));
             let simple = word.chars().all(|c| c.is_ascii_lowercase()) || word == "tert-butyl";
             let unit = !word.starts_with(|c: char| c.is_ascii_digit());
             out = format!("{} ", times(n, &Sub { text: word, simple, amido: None, unit }, false));
@@ -654,7 +658,7 @@ impl Namer<'_> {
         let skel = Skel::Chain(p.clone());
         let j = Job { skel: &skel, anchors: vec![x.0, y.0], end: End::Term("oyl".into()), core, from: None, extra: vec![], ez: vec![], iso: String::new() };
         let b = self.build(&j)?;
-        Ok(Some(if b.text == "ethanedioyl" { Linker { text: "oxalyl".into(), sub: false } } else { Linker { text: b.text, sub: !b.bare } }))
+        Ok(Some(if b.text == "ethanedioyl" { Linker { text: "oxalyl".into(), sub: false } } else { Linker { sub: !b.plain(), text: b.text } }))
     }
 
     /// 1 原子の多価の基: `oxy`, `methylazanediyl`, `carbonyl`, `sulfonyl`, `nitrilo`。
@@ -754,6 +758,7 @@ impl Namer<'_> {
         let anchors: Vec<usize> = ends.iter().map(|e| e.0).collect();
         let j = Job { skel: &skel, anchors: anchors.clone(), end: End::On(yl.into()), core: ends.iter().map(|e| e.1).collect(), from: None, extra: vec![], ez: vec![], iso: String::new() };
         let b = self.build(&j)?;
+        let sub = !b.plain();
         let mut t = b.text;
         let tail = mult_suffix(k, yl);
         let mut locs: Vec<Loc> = anchors.iter().map(|a| b.num[a].clone()).collect();
@@ -762,7 +767,7 @@ impl Namer<'_> {
                 if let Some(h) = t.strip_suffix("methanediyl") {
                     t = format!("{h}methylene");
                 }
-                return Ok((t, !b.bare));
+                return Ok((t, sub));
             }
         }
         locs.sort();
@@ -773,7 +778,7 @@ impl Namer<'_> {
         let end = format!("-{sorted}-{tail}");
         let Some(head) = t.strip_suffix(&end) else {
             // `methylene` 以外でロカントのないもの
-            return if dir { no() } else { Ok((t, !b.bare)) };
+            return if dir { no() } else { Ok((t, sub)) };
         };
         let shown = join(&locs);
         let six = matches!(skel, Skel::Ring(s) if m.systems[s].len() == 6);
@@ -781,10 +786,10 @@ impl Namer<'_> {
             Some(h) => {
                 let mut x = h.to_string();
                 glue(&mut x, &format!("{shown}-phenylene"));
-                (x, !b.bare)
+                (x, sub)
             }
             None if order == 2 && head == "ethane" => ("ethanediylidene".into(), false),
-            None => (format!("{head}-{shown}-{tail}"), !b.bare),
+            None => (format!("{head}-{shown}-{tail}"), sub),
         })
     }
 }

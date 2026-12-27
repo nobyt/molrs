@@ -296,7 +296,9 @@ pub(super) fn apply_suffix(
         if sx.added_h.len() < partners.len() {
             // 2 つ付く原子 (`-5,7,7(1H)-tricarbonitrile` の 7) は必ず sp3
             let gem = |a: usize| atoms.iter().filter(|&&x| x == a).count() >= 2;
-            partners.sort_by_key(|&a| (!gem(a), f.atoms[a].elem == "C", !f.neighbors(a).iter().any(|x| h_atoms.contains(x))));
+            // 橋頭の縮合炭素 (`14,17-etheno…-3,16,17(6H)-triol` の 17) も
+            let full = |a: usize| f.atoms[a].elem == "C" && f.neighbors(a).iter().filter(|&&x| f.atoms[x].scope == 0).count() >= 3;
+            partners.sort_by_key(|&a| (!gem(a), !full(a), f.atoms[a].elem == "C", !f.neighbors(a).iter().any(|x| h_atoms.contains(x))));
             partners.truncate(sx.added_h.len());
         }
         for a in partners {

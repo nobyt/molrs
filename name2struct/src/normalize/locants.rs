@@ -234,6 +234,8 @@ pub(super) fn bracket_assembly_locants(n: Normalized) -> Normalized {
                     let after = t[k + 1..].chars().next();
                     // `(1,4'-bipiperidin-1'-yl)` は置換基の括弧なので外さない
                     let plain = close != ')' || !inner.contains('-');
+                    // `methylenebis(2,2'-bipyridine)`: 倍数の括弧は残す
+                    let plain = plain && !(matches!(after, None | Some(')')) && ["bis", "tris", "tetrakis"].iter().any(|m| lc[..i].ends_with(m)));
                     // `[1,1'-Biphenyl]2-yl`: 閉じ括弧の直後のロカントの前にハイフンを入れる
                     let digit_after = close != ')' && after.is_some_and(|c| c.is_ascii_digit());
                     if plain && !inner.contains(['[', '(', ' ']) && (matches!(after, None | Some('-' | ' ' | ',' | ')')) || digit_after) {

@@ -92,6 +92,13 @@ struct Built {
     num: HashMap<usize, Loc>,
 }
 
+impl Built {
+    /// 置換基も立体記述子もない名前か (連結基を括弧で囲むかどうか)。
+    pub(crate) fn plain(&self) -> bool {
+        self.bare && !self.text.starts_with('(')
+    }
+}
+
 /// 母体の候補。
 enum Cand {
     Suffix(usize),
@@ -869,6 +876,7 @@ impl<'a> Namer<'a> {
         let iso = suf.map_or(String::new(), |s| nuclides(&s.iso[usize::from(!matches!(end, End::Term(_)))], n));
         let job = Job { skel, anchors: anchors.clone(), end, core, from: None, extra, ez, iso };
         let b = self.build(&job)?;
+        let plain = b.plain();
         let mut text = b.text;
         let Some(suf) = suf else { return Ok((b.score, text)) };
         if !suf.tail.is_empty() {
@@ -887,7 +895,7 @@ impl<'a> Namer<'a> {
                 }
             }
             // 対称な二酸では番号が要らない: `ethyl methyl butanedioate` (P-65.6.3.3.2.1)
-            let even = !self.opt.full && n == 2 && b.bare && match skel {
+            let even = !self.opt.full && n == 2 && plain && match skel {
                 Skel::Chain(p) => !suf.term.is_empty() && p.windows(2).all(|w| self.m.order(w[0], w[1]) == 1) && p.iter().all(|&a| self.m.is_c(a)),
                 Skel::Ring(s) => text.starts_with("benzene-") && self.m.systems[*s].len() == 6,
             };
@@ -1112,7 +1120,7 @@ impl<'a> Namer<'a> {
         let one = sole || lone || whole;
         // P-14.3.4.2 (d): `propene`, `cyclohexene`, `(Z)-cyclooctene`
         let unsat = !self.opt.full && items == 0 && matches!(j.end, End::None) && dbl.len() + trp.len() == 1 && (ring.is_none() && atoms.len() == 3 || ring.as_ref().is_some_and(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene) && atoms.iter().all(|&a| m.is_c(a)) && rings::block_bonds(m, &atoms).len() == atoms.len());
-        let oxirane = !self.opt.full && items == 1 && ring.as_ref().is_some_and(|r| r.comps.len() == 1 && matches!(r.comps[0].name.as_str(), "oxirane" | "thiirane" | "pyrazine")) && !matches!(&j.end, End::Yl(_) if ring.as_ref().is_some_and(|r| r.comps[0].name == "pyrazine")) && charged.is_empty();
+        let oxirane = !self.opt.full && items == 1 && ring.as_ref().is_some_and(|r| r.comps.len() == 1 && matches!(r.comps[0].name.as_str(), "oxirane" | "thiirane" | "pyrazine")) && hy.iter().all(|h| h.hydro.is_empty()) && !matches!(&j.end, End::Yl(_) if ring.as_ref().is_some_and(|r| r.comps[0].name == "pyrazine")) && charged.is_empty();
         let ocene = !matches!(j.end, End::Yl(_)) && ring.as_ref().is_some_and(|r| crate::ocene::is_name(&r.comps[0].name));
         let omit = single || !unit && oxirane || !unit && !achain && items == 1 && (plain_carbocycle || ocene || ring.is_none() && atoms.len() == 2 && !matches!(j.end, End::Term(_)));
         // 立体
@@ -1124,8 +1132,9 @@ impl<'a> Namer<'a> {
         stereo.sort();
         let mut out = String::new();
         if !stereo.is_empty() {
+            // (すべて同じ基で置換した環でも、立体の位置は書く: `(1R,2R)-hexafluorocyclobutane-1,2-diyl`)
             // 環の外の C=N だけの E/Z にはロカントを付けない (`(Z)-N'-hydroxybenzene-1-carboximidamide`)
-            let bare = one || unsat || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
+            let bare = sole || lone || unsat || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
             // `[2(2')E]-[2,2'-biindolylidene]`: 環集合をつなぐ二重結合は両端を書く (P-93.5.1.4.2.1)
             let link = ring.as_ref().filter(|r| r.bi && !self.opt.full).and_then(|r| r.links.chunks(2).find(|l| m.ez.contains_key(&key(l[0], l[1])))).map(|l| {
                 let (x, y) = (at(&n, l[0]), at(&n, l[1]));
@@ -1308,8 +1317,8 @@ impl<'a> Namer<'a> {
         let mut al: Vec<Loc> = j.anchors.iter().map(|&a| at(&n, a)).collect();
         al.sort();
         let locs = {
-            // `diphenylethanedione`
-            let two = whole && ring.is_none() && atoms.len() == 2 && matches!(j.end, End::On(_));
+            // `diphenylethanedione`。`difluoroethene-1,2-dithiol` は 1,1 の体もあるので省かない
+            let two = whole && ring.is_none() && atoms.len() == 2 && matches!(&j.end, End::On(w) if matches!(w.as_str(), "one" | "thione" | "selone" | "imine"));
             // `benzenehexol`: 置換できる位置がすべてふさがっている
             let every = !self.opt.full && charged.is_empty() && base == "benzene" && k == 6;
             let mut t = if omit || two || every { String::new() } else { join(&al) };
@@ -1402,7 +1411,8 @@ impl<'a> Namer<'a> {
                 }
             }
         };
-        let bare = pre.is_empty() && stereo.is_empty() && hs.is_empty() && iso.is_empty() && j.iso.is_empty();
+        // 立体記述子は置換に数えない: `di[(3E,5E)-hepta-3,5-dienoate]` (P-93.4.2.4 の例)
+        let bare = pre.is_empty() && (stereo.is_empty() || !self.opt.full) && hs.is_empty() && iso.is_empty() && j.iso.is_empty();
         glue(&mut body, &full);
         let mut t = pre;
         if t.is_empty() { t = body } else { glue(&mut t, &body) }
@@ -2626,6 +2636,7 @@ impl<'a> Namer<'a> {
                 "N" | "P" | "As" | "Sb" | "S" | "Se" | "Te" | "O" | "I" | "Bi" => true,
                 // `butylaluminum(2+)`
                 "Al" | "Ga" | "In" | "Tl" if q > 0 && m.atoms[a].h == 0 => return Some(0),
+                "B" if m.hydride_lost(a) => true,
                 "B" | "Al" | "Ga" | "In" | "Tl" => q < 0,
                 // `chloroplatinum(1+)`
                 "Si" | "Ge" => q < 0 || m.hydride_lost(a),

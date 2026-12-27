@@ -110,6 +110,13 @@ pub fn times(n: usize, s: &Sub, next: bool) -> String {
     const CHAINY: &[&str] = &[
         "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl", "boranyl", "silanyl", "sulfanylidene", "selanylidene", "tellanylidene", "phosphanylidene", "silanylidene", "boranylidene", "disulfanyl", "trisulfanyl", "hydrazinyl", "diazenyl",
     ];
+    // `di[(9Z)-octadec-9-enoate]`: 立体記述子だけが付いた、置換されていない基
+    if let Some((d, rest)) = t.strip_prefix('(').and_then(|x| x.split_once(")-")).filter(|_| s.unit) {
+        let ez = d.split(',').all(|x| x.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '\'' | 'a'..='d')).len() == 1 && x.ends_with(['E', 'Z', 'R', 'S', 'r', 's']));
+        if ez && !multiplied_other(rest) {
+            return format!("{}{}", di(n), wrap(t));
+        }
+    }
     if t != "hydrazinyl" && CHAINY.iter().any(|c| t.ends_with(c)) || t.ends_with("asulfanyl") || t.starts_with('(') {
         return format!("{}{}", bis(n), wrap(t));
     }

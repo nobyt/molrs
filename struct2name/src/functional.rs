@@ -2159,7 +2159,7 @@ impl Namer<'_> {
             if let ([b], false) = (&near[..], m.ylide_pair(n)) {
                 if self.numbered([n, *b]).is_empty() && !m.adj[*b].iter().any(|x| m.el(x.0) == "N" && x.0 != n) {
                     let v = self.tagged(&[(n, *b, At::Loc(Loc::num(1))), (*b, n, At::Loc(Loc::num(2)))])?;
-                    return Ok(Some((rank::CATION - 1, format!("{}hydrazin-1-ium", Prefixes::new(v).text(false)))));
+                    return Ok(Some((rank::CATION - 1, format!("{}{}hydrazin-1-ium", m.atoms[n].rs.map(|c| format!("(1{c})-")).unwrap_or_default(), Prefixes::new(v).text(false)))));
                 }
             }
         }

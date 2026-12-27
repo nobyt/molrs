@@ -823,7 +823,7 @@ fn trivalent_phosphorus() {
 /// von Baeyer 名の成分の λ はスピロ名の中に残す (先頭に出すと読み戻せない)。
 #[test]
 fn lambda_inside_spiro_component() {
-    check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(1S,3'R,6'R,7'S,8'E,11'S)-6-chloro-7'-methoxy-11'-methyl-13',15'-dioxo-3,4-dihydro-2H-spiro[naphthalene-1,22'-20-oxa-13lambda6-thia-1,14-diazapentacyclo[14.7.2.0^{3,5}.0^{3,6}.0^{19,24}]pentacosa-8,13,16,18,24-pentaen]-13'-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
+    check(&[("CCCN1C=C(C=N1)C(=O)NS2(=NC(=O)C3=CC4=C(C=C3)OC[C@]5(CCCC6=C5C=CC(=C6)Cl)CN4C[C@]78CC7[C@H]8[C@H](/C=C/C[C@@H](C2)C)OC)=O", "N-[(2S,12S,14E,16S,16aR,17aR)-6'-chloro-16-methoxy-12-methyl-8,10-dioxo-3',4',11,12,13,16,16a,17-octahydro-1H,2'H,3H,8H,18H-10lambda6-spiro[[5,7]etheno-17,17a-methanocyclopropa[i][1,4]oxazepino[3,4-f][1,2,7]thiadiazacyclohexadecine-2,1'-naphthalen]-10-yl]-1-propyl-1H-pyrazole-4-carboxamide")]);
 }
 
 /// チオ炭酸のエステル・塩 (キサントゲン酸塩)、チウラムジスルフィド、クロロギ酸の硫黄類縁体。
@@ -1485,5 +1485,29 @@ fn metallocenes() {
         ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[CH-]1C=CC=C1P(C2=CC=C[CH-]2)C3=CC=CC=C3.[Fe+2].[Fe+2]", "di(ferrocen-1-yl)(phenyl)phosphane"),
         ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1C2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1',1'''-dimethyl-1,1''-biferrocene"),
         ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1CC2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1,1''-methylenebis(1'-methylferrocene)"),
+    ]);
+}
+
+/// 多価エステルの単位が 2 つ以上 (`tetramethyl …dibutanedioate`) と、省ける・省けないロカント。
+#[test]
+fn multiplied_polyesters_and_needed_locants() {
+    check(&[
+        ("COC(=O)CC(NC(=O)NC(CC(=O)OC)C(=O)OC)C(=O)OC", "tetramethyl 2,2'-[carbonylbis(azanediyl)]dibutanedioate"),
+        ("CSC(S)=C(S)SC", "bis(methylsulfanyl)ethene-1,2-dithiol"),
+        ("CSC(SC)=C(S)S", "bis(methylsulfanyl)ethene-1,1-dithiol"),
+        ("O=C(c1ccccc1)C(=O)c1ccccc1", "diphenylethanedione"),
+        ("NC(=O)C1=CNCCN1", "1,4,5,6-tetrahydropyrazine-2-carboxamide"),
+        ("NC(=O)c1cnccn1", "pyrazinecarboxamide"),
+        ("CC[B+]CC", "diethylboranylium"),
+        ("C/C=C/COC(=O)CCC(=O)OC/C=C/C", "di[(2E)-but-2-en-1-yl] butanedioate"),
+        ("Clc1ccc2oc(nc2c1)-c1ccc(cc1)/C=C/c1ccc(cc1)-c1nc2cc(Cl)ccc2o1", "2,2'-{[(1E)-ethene-1,2-diyl]di(4,1-phenylene)}bis(5-chloro-1,3-benzoxazole)"),
+        ("C/C=C/C(=O)OCCOC(=O)/C=C/C", "ethane-1,2-diyl di[(2E)-but-2-enoate]"),
+        ("C[C@@H](CC)C(=O)OCCOC(=O)[C@@H](C)CC", "ethane-1,2-diyl bis[(2S)-2-methylbutanoate]"),
+        ("CC[N@+](C)(CCC)N", "(1R)-1-ethyl-1-methyl-1-propylhydrazin-1-ium"),
+        ("C1CC2(CCC1C1CNC3(C1)CCCCC3)CNC2", "3-(2-azaspiro[3.5]nonan-7-yl)-1-azaspiro[4.5]decane"),
+        ("C1C(CNC12CCCCC2)C1CNC2(C1)CCCCC2", "3,3'-bi(1-azaspiro[4.5]decane)"),
+        ("CCS1(=NC(=O)[C@@H](N1)C)=O", "(4S)-1-ethyl-4-methyl-4,5-dihydro-3H-1lambda6,2,5-thiadiazole-1,3-dione"),
+        ("O=C(O)CCCCC1C2NC(=O)NC2CS1=O", "5-(2,5-dioxooctahydro-5lambda4-thieno[3,4-d]imidazol-4-yl)pentanoic acid"),
+        ("CC[Bi+]CC", "diethylbismuthanylium"),
     ]);
 }
