@@ -714,6 +714,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if yls.len() == 1 && rest.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) {
         let (cnt, _) = word_count(rest[0].0);
         reduce_linked_attach(&mut yls[0].0, cnt);
+        // `carbonyl dibenzoate`, `sulfonyl diacetate`: つなぎの基の結合点は 2 つ
+        let linker = words.iter().any(|w| matches!(w, WordAst::Subst(s) if s.prefixes.is_empty() && s.suffixes.is_empty() && matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "carbonothioyl"))));
+        if let (2, true, [(a, 1)]) = (cnt, linker, &yls[0].0.attach[..]) {
+            let a = *a;
+            yls[0].0.attach.push((a, 1));
+        }
         let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
         let mut neg: Vec<usize> = acid_anions(&rest[0].1);
         // `propane-1,2,3-triyl trinitrate`, `methylene dithiocyanate`: 1 価の無機の陰イオン
@@ -2520,7 +2526,12 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
         return Some(s2);
     }
     for i in 1..ps.len().saturating_sub(1) {
-        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+        // `2-chloro-N-ethenyl-3-methylbutanoylamino`: N- の接頭語の後ろにも数字のロカントの接頭語が続くことがある
+        let mut c = i + 1;
+        while c + 1 < ps.len() && numeric(&ps[c]) && matches!(ps[c].body, PrefixBody::Subst(_)) && ps[c - 1].span.end + 1 == ps[c].span.start {
+            c += 1;
+        }
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[c]) && ps[c - 1].span.end == ps[c].span.start) {
             continue;
         }
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
@@ -2532,7 +2543,7 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
             j -= 1;
         }
         let mut s2 = s.clone();
-        let (q, c) = (ps[i].clone(), ps[i + 1].span.start);
+        let (q, c) = (ps[i].clone(), ps[i].span.end);
         let delta = c - ps[i - 1].span.end;
         let mut q2 = q.clone();
         q2.span = ps[j].span.start..ps[j].span.start + (q.span.end - q.span.start);

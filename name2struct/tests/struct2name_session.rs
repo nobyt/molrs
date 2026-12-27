@@ -254,3 +254,18 @@ fn mixed_esters_isotopic_amides_lambda_locants() {
         same(n, s);
     }
 }
+
+/// `N-ethenyl-3-methylbutanamido`, `carbonyl dibenzoate`, `N-propanamidoethanimidoyl`, `diethylboranylium`。
+#[test]
+fn acylamino_prefix_orders_and_linker_esters() {
+    for (n, s) in [
+        ("(2-chloro-N-ethenyl-3-methylbutanamido)acetic acid", "OC(=O)CN(C=C)C(=O)C(Cl)C(C)C"),
+        ("carbonyl dibenzoate", "O=C(OC(=O)c1ccccc1)OC(=O)c1ccccc1"),
+        ("sulfonyl diacetate", "CC(=O)OS(=O)(=O)OC(C)=O"),
+        ("4-(N-propanamidoethanimidoyl)benzoic acid", "CCC(=O)NN=C(C)c1ccc(cc1)C(O)=O"),
+        ("diethylboranylium", "CC[B+]CC"),
+        ("diethylbismuthanylium", "CC[Bi+]CC"),
+    ] {
+        same(n, s);
+    }
+}

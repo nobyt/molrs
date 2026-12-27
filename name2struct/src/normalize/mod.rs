@@ -251,6 +251,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphenated_ester_alkyl(n);
     n = thiobenzoic(n);
     n = bare_carboxamide(n);
+    n = amido_imidoyl(n);
     n = bare_mono_hydro(n);
     n = bracket_leading_linker(n);
     n = mult_di_paren(n);
@@ -2161,6 +2162,28 @@ fn bare_carboxamide(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// `4-(N-propanamidoethanimidoyl)benzoic acid`: N のアミドの基を括弧に入れる
+/// (`(propanoylaminoeth)animidoyl` と読まない)。
+fn amido_imidoyl(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    for (k, _) in lo.match_indices("animidoyl") {
+        let Some(j) = lo[..k].rfind("amido").map(|j| j + 5) else { continue };
+        let st = j - 5 - lo[..j - 5].bytes().rev().take_while(|c| c.is_ascii_lowercase()).count();
+        let stem = ["meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec"].contains(&&lo[j..k]);
+        if stem && st >= pos && n.text[..st].ends_with("N-") && j - st > 6 {
+            out.extend([Piece::Src(pos..st), Piece::Lit("(", st), Piece::Src(st..j), Piece::Lit(")", j)]);
+            pos = j;
+        }
+    }
+    if out.is_empty() {
+        return n;
+    }
+    out.push(Piece::Src(pos..n.text.len()));
+    assemble(&n, &out)
 }
 
 /// ChemDiv 風の数のない `hydro` (`1,6-dimethylhydropyridin-2-one`, `1-ethylhydroquinolin-2-one`, `2,6-dioxohydropyridine`):

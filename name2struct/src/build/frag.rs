@@ -100,7 +100,9 @@ pub fn valences(elem: &str, charge: i8) -> &'static [u8] {
     let e = match (elem, charge) {
         (e, 0) => e,
         ("N", 1) | ("B" | "Al" | "Ga" | "In" | "Tl", -1) => "C",
-        ("P", 1) | ("As", 1) | ("Sb", 1) => "Si",
+        ("P", 1) | ("As", 1) | ("Sb", 1) | ("Bi", 1) => "Si",
+        // `diethylboranylium`: 結合 2 本の陽イオン
+        ("B" | "Al" | "Ga" | "In" | "Tl", 1) => "O",
         ("N", -1) => "O",
         // 価数 2 (phosphanide) と 6 (hexafluorophosphate)
         ("P", -1) | ("As", -1) | ("Sb", -1) => "S",
