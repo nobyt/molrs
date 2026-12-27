@@ -23,7 +23,9 @@ const MIN_OK: usize = 10623;
 // ペプチドの glutamyl を読めるようにして fail から wrong へ)
 // 210: `Piperazinone, 1,1',1''-(1,3,5-triazine-2,4,6-triyltris((cyclohexylimino)-2,1-ethanediyl))tris…` は
 // 参照が imino を C=N と取った別物 (名前は N(シクロヘキシル)-CH2CH2-)。連結基を読めるようにして fail から wrong へ
-const MAX_WRONG: usize = 210;
+// 211: `Nickelocene, 1,1'-di-4-pentenyl-` は参照の片方の環が 5 つの陰イオンの炭素からなる別物。
+// nickelocene を母体に足して fail から wrong へ
+const MAX_WRONG: usize = 211;
 
 /// molrs InChI の同位体層は対称な原子の番号を選び直さない (`/i1D` と `/i4D` が同じ分子でも出る)。
 /// 同位体層だけが違うときは molrs の正準 SMILES で比べる。

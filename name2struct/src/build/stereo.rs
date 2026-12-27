@@ -223,6 +223,22 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4)))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && f.atoms[i].elem != "N"))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i)))
+                    .or_else(|| {
+                        // `1-ethyl 3-methyl (R)-chloropropanedioate`: エステルの語が付くまで 2 つの CO2- が同じに見える
+                        let acid = |n: usize| f.atoms[n].elem == "C" && f.neighbors(n).iter().any(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == -1);
+                        let mut it = (0..f.atoms.len()).filter(|&i| {
+                            f.atoms[i].scope == 0
+                                && f.atoms[i].elem == "C"
+                                && !taken.contains(&i)
+                                && !f.atoms[i].mancude
+                                && deg(i) >= 3
+                                && f.free_valence(i) <= 1
+                                && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
+                                && f.neighbors(i).into_iter().filter(|&n| acid(n)).count() == 2
+                        });
+                        let i = it.next()?;
+                        it.next().is_none().then_some(i)
+                    })
             });
             match a {
                 Some(a) => f.stereo.push(StereoDescriptor::Tetrahedral { atom: a, cip, mode }),

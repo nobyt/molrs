@@ -323,7 +323,7 @@ fn no_six_membered_ring() {
         ("c1c(Cl)n2c(n1)sc1CCCCCc12", "3-chloro-6,7,8,9-tetrahydro-5H-cyclohepta[d]imidazo[2,1-b][1,3]thiazole"),
         ("c1c(Cl)n2c(n1)sc1CCCCCCc12", "3-chloro-5,6,7,8,9,10-hexahydrocycloocta[d]imidazo[2,1-b][1,3]thiazole"),
         // 3 環が 1 本の結合を共有する系は、縮合環 + 橋 (P-25.4 の `4a,8a-ethanonaphthalene` と同じ)
-        ("C1CC23CCCC2(C1)CCC3", "2,3,5,6-tetrahydro-1H,4H-3a,6a-propanopentalene"),
+        ("C1CC23CCCC2(C1)CCC3", "tetrahydro-1H,4H-3a,6a-propanopentalene"),
     ]);
 }
 
@@ -356,7 +356,7 @@ fn bridged_fused() {
         ("C12C=CC(C3=CC=CC=C13)C2", "1,4-dihydro-1,4-methanonaphthalene"),
         ("O1C2C=CC1c1ccccc12", "1,4-dihydro-1,4-epoxynaphthalene"),
         ("C1=CC=C2C3C4=CC=CC=C4C(C2=C1)CC3", "9,10-dihydro-9,10-ethanoanthracene"),
-        ("C1CC2CC1C1C2CCC1", "2,3,3a,4,5,6,7,7a-octahydro-1H-4,7-methanoindene"),
+        ("C1CC2CC1C1C2CCC1", "octahydro-1H-4,7-methanoindene"),
         // 複合の橋と、橋頭と二重結合を分け合う橋
         ("CN1CCC23CCCCC2C1CC1=C3C=C(O)C=C1", "11-methyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-6-ol"),
         ("C1OCC2=CC3=CC=C2C1OC3", "9,9a-dihydro-2H,7H-3,6-(metheno)pyrano[3,4-b]oxepine"),
@@ -1467,5 +1467,23 @@ fn assemblies_joined_by_a_double_bond() {
         ("O=C1CCCCC1=C1CCCCC1", "[1,1'-bi(cyclohexylidene)]-2-one"),
         ("C1CC2CCC1C2=C1C2CCC1CC2", "7,7'-bi(bicyclo[2.2.1]heptanylidene)"),
         ("C1CC2CC1CC2C1CC2CCC1C2", "2,2'-bi(bicyclo[2.2.1]heptane)"),
+    ]);
+}
+
+/// メタロセン (P-69.2.7)。
+#[test]
+fn metallocenes() {
+    check(&[
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]", "ferrocene"),
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Ni+2]", "nickelocene"),
+        ("CC1=C[CH-]C=C1.[CH-]1C=CC=C1.[Fe+2]", "methylferrocene"),
+        ("CC(=O)[C-]1C=CC=C1.CC(=O)[C-]1C=CC=C1.[Fe+2]", "1,1'-(ferrocene-1,1'-diyl)di(ethan-1-one)"),
+        ("[CH-]1C=CC=C1.[C-]1(C=CC=C1)CCO.[Os+2]", "2-(osmocen-1-yl)ethan-1-ol"),
+        ("[CH-]1C=CC=C1.[C-]1(C=CC=C1)C=O.[Fe+2]", "ferrocenecarbaldehyde"),
+        ("COC(=O)C1=CC=C[CH-]1.[CH-]1C=CC=C1.[Fe+2]", "methyl ferrocenecarboxylate"),
+        ("C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.C1=CC=C(C=C1)P([C-]1C=CC=C1)C2=CC=CC=C2.[Fe+2]", "(ferrocene-1,1'-diyl)bis(diphenylphosphane)"),
+        ("[CH-]1C=CC=C1.[CH-]1C=CC=C1.[CH-]1C=CC=C1P(C2=CC=C[CH-]2)C3=CC=CC=C3.[Fe+2].[Fe+2]", "di(ferrocen-1-yl)(phenyl)phosphane"),
+        ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1C2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1',1'''-dimethyl-1,1''-biferrocene"),
+        ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1CC2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1,1''-methylenebis(1'-methylferrocene)"),
     ]);
 }

@@ -43,6 +43,12 @@ enum Base {
     Hydrogen,
     /// 単結合
     Bond,
+    /// 2 か所でつながる決まった基。`{}` のある原子は図の結合次数に合わせる。
+    /// `inner` は `N-alkyl` のアルキルとその名前
+    Linker {
+        smiles: String,
+        inner: Option<(String, Vec<MarkushTerm>)>,
+    },
     /// 原子番号のどれか
     Halogen(Vec<u8>),
     Oxo,
@@ -64,6 +70,8 @@ enum Base {
         kind: Ring,
         carbons: Range,
         atoms: Range,
+        /// ヘテロ原子の数と、N・O・S に限るか
+        hetero: Option<(Range, bool)>,
         shape: Option<Shape>,
         ends: usize,
     },
@@ -295,7 +303,7 @@ impl<'a> Block<'a> {
         let z = self.target.graph.atoms[at[0]].atomic_num;
         let lone = self.target.isotopes[at[0]].is_none() && self.target.bonds[at[0]].len() == 1;
         match &term.base {
-            Base::Hydrogen | Base::Bond => Ok(false),
+            Base::Hydrogen | Base::Bond | Base::Linker { .. } => Ok(false),
             Base::Halogen(list) => Ok(lone && list.contains(&z)),
             Base::Oxo => Ok(lone && z == 8),
             Base::Fixed { shape, open, .. } => {
@@ -555,6 +563,7 @@ impl<'a> Block<'a> {
             kind,
             carbons,
             atoms,
+            hetero: counted,
             shape,
             ..
         } = &term.base
@@ -595,7 +604,12 @@ impl<'a> Block<'a> {
         };
         let plain =
             |x: &usize| (atom(x).formal_charge == 0 || term.free) && t.isotopes[*x].is_none();
+        let counts = counted.is_none_or(|(n, common)| {
+            let usual = |x: &usize| matches!(atom(x).atomic_num, 6 | 7 | 8 | 16);
+            within(own.len() - carbon, n) && (!common || own.iter().all(usual))
+        });
         if !kind_fits
+            || !counts
             || !within(carbon, *carbons)
             || !within(own.len(), *atoms)
             || !own.iter().all(plain)
@@ -763,9 +777,27 @@ impl MarkushTerm {
     pub(super) fn ends(&self) -> usize {
         match self.base {
             Base::Chain { ends, .. } | Base::Ring { ends, .. } => ends,
-            Base::Bond => 2,
+            Base::Bond | Base::Linker { .. } => 2,
             _ => 1,
         }
+    }
+
+    /// 2 か所でつながる決まった基なら、次数 `orders` の結合点を付けた SMILES と内側の基。
+    #[allow(clippy::type_complexity)]
+    pub(super) fn linker(
+        &self,
+        orders: &[u8],
+    ) -> Option<(String, Option<&(String, Vec<MarkushTerm>)>)> {
+        let Base::Linker { smiles, inner } = &self.base else {
+            return None;
+        };
+        let star = |order: &u8| match order {
+            4 => "(=*)",
+            6 => "(#*)",
+            _ => "(*)",
+        };
+        let stars: String = orders.iter().map(star).collect();
+        Some((smiles.replace("{}", &stars), inner.as_ref()))
     }
 
     fn takes_oxo(&self) -> bool {
@@ -991,6 +1023,18 @@ const WORDS: &[(&str, Word)] = &[
 /// 置換された」、`?>` と `!>` は置換基が左に書かれたもの、`?` と `!` は置換基を問わないもの。
 const PHRASES: &[(&str, &str)] = &[
     ("n,n-", ""),
+    ("independently ", ""),
+    ("up to one ", "0-1個 "),
+    ("up to two ", "0-2個 "),
+    ("up to three ", "0-3個 "),
+    ("up to four ", "0-4個 "),
+    ("up to five ", "0-5個 "),
+    ("up to 1 ", "0-1個 "),
+    ("up to 2 ", "0-2個 "),
+    ("up to 3 ", "0-3個 "),
+    ("up to 4 ", "0-4個 "),
+    ("up to 5 ", "0-5個 "),
+    ("up to 6 ", "0-6個 "),
     ("同一または異なる", ""),
     ("同一又は異なる", ""),
     ("同一でも異なっていてもよい", ""),
@@ -1111,6 +1155,7 @@ fn fold(c: char) -> char {
 /// 示性式の代わりに置く文字の先頭 (私用領域)。
 const FORMULA: u32 = 0xe000;
 const MAX_FORMULAS: usize = 1000;
+const MAX_DEPTH: i32 = 6;
 
 /// 示性式を抜き出し、1 文字に置き換える。大文字小文字を失う前に行う。
 fn take_formulas(text: &str) -> (String, Vec<String>) {
@@ -1168,7 +1213,7 @@ fn normalize(text: &str) -> String {
                 .iter()
                 .skip_while(|c| !c.is_ascii_digit())
                 .collect();
-            let after = after.trim_start_matches(|c: char| c.is_ascii_digit());
+            let after = after.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',');
             let named = after
                 .strip_prefix('-')
                 .is_some_and(|r| !r.starts_with("member"));
@@ -1183,6 +1228,7 @@ fn normalize(text: &str) -> String {
     for (from, to) in PHRASES {
         s = s.replace(from, to);
     }
+    s = common_heteroatoms(&s);
     for (from, to) in [(" or ", ","), (" and ", ","), (" to ", " - ")] {
         s = s.replace(from, to);
     }
@@ -1201,6 +1247,56 @@ fn normalize(text: &str) -> String {
         }
     }
     join_locants(out.trim())
+}
+
+/// `heteroatoms selected from N, O and S` を 1 語 (`n/o/s`) にする。
+fn common_heteroatoms(s: &str) -> String {
+    let Some(at) = s.find("heteroatom") else {
+        return s.to_string();
+    };
+    let (before, rest) = s.split_at(at);
+    let mut rest = rest["heteroatom".len()..].trim_start_matches(['s', ' ', '(']);
+    let whole = rest;
+    let mut found = [false; 3];
+    loop {
+        rest = rest.trim_start_matches([' ', ',']);
+        rest = rest
+            .strip_prefix("and ")
+            .or(rest.strip_prefix("or "))
+            .unwrap_or(rest);
+        let names = [
+            ("nitrogen", 0),
+            ("oxygen", 1),
+            ("sulfur", 2),
+            ("sulphur", 2),
+            ("n", 0),
+            ("o", 1),
+            ("s", 2),
+        ];
+        let next = names.iter().find_map(|(name, i)| {
+            let r = rest.strip_prefix(name)?;
+            let r = r
+                .strip_prefix(" atoms")
+                .or(r.strip_prefix(" atom"))
+                .unwrap_or(r);
+            (!r.starts_with(|c: char| c.is_alphanumeric() || c == '-')).then_some((*i, r))
+        });
+        match next {
+            Some((i, r)) if !found[i] => {
+                found[i] = true;
+                rest = r;
+            }
+            _ => break,
+        }
+    }
+    match found {
+        [true, true, true] => format!("{before}n/o/s{}", rest.strip_prefix(')').unwrap_or(rest)),
+        // ほかの元素の並びは読めない語として残す
+        [false, false, false] if whole.is_empty() || whole.starts_with([',', ';', ')']) => {
+            format!("{before}heteroatoms{whole}")
+        }
+        _ => s.to_string(),
+    }
 }
 
 /// `o-` `m-` `p-` を番号にする。大文字の `O-` は酸素。
@@ -1293,6 +1389,10 @@ pub(super) fn read(text: &str) -> Result<Vec<MarkushTerm>, ChemError> {
         if depth < 0 {
             break;
         }
+        // 括弧の中は、まとめて 1 つの基としても、ばらばらの語としても読んでみる
+        if depth > MAX_DEPTH {
+            return Err(wrong(text, "too deeply nested"));
+        }
     }
     if depth != 0 {
         return Err(wrong(text, "unbalanced parentheses"));
@@ -1318,6 +1418,28 @@ pub(super) fn label(label: &str) -> Option<Vec<MarkushTerm>> {
     read(text).ok()
 }
 
+/// `,` で区切った項目。`2-,4-pyridyl` は `2-pyridyl` と `4-pyridyl` の組にする。
+fn items(s: &str) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    let mut waiting: Vec<&str> = Vec::new();
+    for part in split(s, ',') {
+        let numbers = part.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+        if numbers == "-" && part.len() > 1 {
+            waiting.push(part);
+            continue;
+        }
+        let mut group: Vec<String> = Vec::new();
+        match locants(part) {
+            Some((_, rest)) => group.extend(waiting.drain(..).map(|w| format!("{w}{rest}"))),
+            None => out.extend(waiting.drain(..).map(|w| vec![w.to_string()])),
+        }
+        group.push(part.to_string());
+        out.push(group);
+    }
+    out.extend(waiting.into_iter().map(|w| vec![w.to_string()]));
+    out
+}
+
 /// 1 つの節: 基の並びと、それを置換する基。
 fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let mut s = s.trim();
@@ -1328,8 +1450,11 @@ fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let right = s.rfind("?>").max(s.rfind("!>"));
     let left = s.find("?<").into_iter().chain(s.find("!<")).min();
     let Some(at) = right.or(left) else {
-        let items = split(s, ',').into_iter().map(|t| item(t, formulas));
-        return Ok(items.collect::<Result<Vec<_>, _>>()?.concat());
+        let items = items(s).into_iter().flatten();
+        let read = items
+            .map(|t| item(&t, formulas))
+            .collect::<Result<Vec<_>, _>>();
+        return Ok(read?.concat());
     };
     let optional = s[at..].starts_with('?');
     let (before, after) = (s[..at].trim(), s[at + 2..].trim());
@@ -1369,7 +1494,7 @@ fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
         return Err("no substituent".into());
     }
     let each = head.strip_suffix("each").or(head.strip_prefix("each"));
-    let items = split(each.unwrap_or(head), ',');
+    let items = items(each.unwrap_or(head));
     // 英語では直前の基、日本語では直後の基だけに掛かる
     let own = if open.is_ok() && right.is_some() {
         0
@@ -1381,12 +1506,31 @@ fn list(s: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     }
     let mut out = Vec::new();
     for (i, text) in items.into_iter().enumerate() {
-        let mut terms = item(text, formulas)?;
-        if i == own || each.is_some() {
+        let mut terms = Vec::new();
+        let substituted = i == own || each.is_some();
+        for text in &text {
+            terms.extend(match text.trim_matches([' ', '-']) {
+                s if substituted && is_methylene(s) => compose(METHYLENE)?,
+                _ => item(text, formulas)?,
+            });
+        }
+        if substituted {
             let sub = Sub {
                 terms: by.clone(),
                 count: (if optional { 0 } else { count.0.max(1) }, count.1),
             };
+            // 置換された NH は `N-alkyl` と同じ
+            if let ([t], true) = (&terms[..], sub.count.0 <= 1 && sub.count.1 >= 1) {
+                if matches!(&t.base, Base::Linker { smiles, .. } if smiles == "*N*") {
+                    let inner = Some((format!("n-({s})"), sub.terms));
+                    let smiles = "*N(*)*".to_string();
+                    if optional {
+                        out.append(&mut terms);
+                    }
+                    out.push(MarkushTerm::new(Base::Linker { smiles, inner }));
+                    continue;
+                }
+            }
             for t in &mut terms {
                 let n = t.each_place(&|t| t.subs.push(sub.clone()));
                 if n == 0 {
@@ -1481,7 +1625,7 @@ fn word(s: &str) -> Option<(Word, usize)> {
 /// 並びの中の 1 項目。
 fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     let mut s = text.trim().trim_start_matches('-').trim_end_matches('-');
-    for article in ["a ", "an ", "the "] {
+    for article in ["each ", "a ", "an ", "the "] {
         s = s.strip_prefix(article).unwrap_or(s);
     }
     let mut chars = s.chars();
@@ -1510,6 +1654,14 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     if bonds.contains(&s) {
         return Ok(vec![MarkushTerm::new(Base::Bond)]);
     }
+    if let Some(linker) = linker(s) {
+        return Ok(vec![linker]);
+    }
+    if let Some(r) = s.strip_prefix(['?', '!']) {
+        if is_methylene(r.trim_matches([' ', '-'])) {
+            return compose(&format!("{} {METHYLENE}", &s[..1]));
+        }
+    }
     if s == "h" {
         return Ok(vec![MarkushTerm::new(Base::Hydrogen)]);
     }
@@ -1519,53 +1671,159 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     }
     // `s-butyl` は sec-ブチル、`-S-butyl` は硫黄を通してつながるブチル
     let secondary = s.starts_with("s-but") && !text.trim().starts_with('-');
-    match outward(s).filter(|_| !secondary) {
+    // `-alkyl-phenyl` は左の端でつながる
+    let left = text.trim().starts_with('-') && !text.trim().ends_with('-');
+    let words = outward(s).filter(|_| !secondary);
+    match words.or_else(|| left.then(|| flipped(s))?) {
         Some(words) => compose(&words),
-        None => compose(s),
+        None => compose(n_substituted(s)),
     }
+}
+
+/// `N-methylcarbamoyl` の `N-` を除く。環の N かもしれなければ残す。
+fn n_substituted(s: &str) -> &str {
+    let names = ["amino", "amine", "carbamoyl", "carboxamide", "sulfamoyl"];
+    match s.strip_prefix("n-") {
+        Some(r)
+            if word(s).is_none() && names.iter().any(|n| r.ends_with(n)) && !mentions(r, None) =>
+        {
+            r
+        }
+        _ => s,
+    }
+}
+
+const LINKS: &[(&str, &str)] = &[
+    ("c(=o)", "carbonyl"),
+    ("c(o)", "carbonyl"),
+    ("s(=o)2", "sulfonyl"),
+    ("s(o)2", "sulfonyl"),
+    ("so2", "sulfonyl"),
+    ("co", "carbonyl"),
+    ("nh", "amino"),
+    ("o", "oxy"),
+    ("s", "thio"),
+];
+
+/// 置換された `methylene` は、枝の付けられる炭素 1 個の `alkylene` として読む。
+const METHYLENE: &str = "c1 alkylene";
+
+fn is_methylene(s: &str) -> bool {
+    ["methylene", "ch2", "メチレン"].contains(&s)
+}
+
+/// 2 か所でつながる基 (`X is O, S or N-alkyl`)。向きのある `-O-CO-` は、図のどちらの
+/// 側が左か決まらないので読まない。
+fn linker(s: &str) -> Option<MarkushTerm> {
+    const TABLE: &[(&str, &str)] = &[
+        ("o|oxygen|oxygen atom|酸素|酸素原子", "*O*"),
+        ("s|sulfur|sulfur atom|sulphur|硫黄|硫黄原子", "*S*"),
+        ("se|selenium|selenium atom", "*[Se]*"),
+        ("te|tellurium|tellurium atom", "*[Te]*"),
+        ("nh|n-h", "*N*"),
+        ("n|nitrogen|nitrogen atom|窒素|窒素原子", "N{}"),
+        ("ch|c-h", "C{}"),
+        ("cf|c-f", "C{}(F)"),
+        ("ccl|c-cl", "C{}(Cl)"),
+        ("cch3|c-ch3|c(ch3)", "C{}(C)"),
+        ("ccn|c-cn|c(cn)", "C{}(C#N)"),
+        ("ch2|methylene|メチレン", "*C*"),
+        ("cf2|difluoromethylene", "*C(F)(F)*"),
+        ("c(ch3)2", "*C(C)(C)*"),
+        ("c=o|co|c(o)|c(=o)", "*C(=O)*"),
+        ("c=s|cs|c(s)|c(=s)", "*C(=S)*"),
+        ("so|s=o|s(o)|s(=o)", "*S(=O)*"),
+        ("so2|s(o)2|s(=o)2", "*S(=O)(=O)*"),
+        ("nch3|n(ch3)|n-ch3", "*N(C)*"),
+        ("ch2ch2|ch2-ch2|(ch2)2|ethylene", "*CC*"),
+        ("ch=ch", "*C=C*"),
+        ("n=n", "*N=N*"),
+        ("o-co-o|oc(o)o|oc(=o)o", "*OC(=O)O*"),
+        ("nh-co-nh|nhconh|nhc(o)nh", "*NC(=O)N*"),
+    ];
+    let new = |smiles: &str, inner| {
+        let smiles = smiles.to_string();
+        Some(MarkushTerm::new(Base::Linker { smiles, inner }))
+    };
+    if let Some((_, smiles)) = TABLE.iter().find(|t| t.0.split('|').any(|n| n == s)) {
+        return new(smiles, None);
+    }
+    // `N-alkyl`。`n-propyl` のような名前と、`N-methylamino` のような 1 価の基は除く
+    let r = s.strip_prefix("n-")?;
+    if word(s).is_some() || !std::ptr::eq(n_substituted(s), s) {
+        return None;
+    }
+    let terms = compose(r).ok()?;
+    let carbon = |t: &MarkushTerm| t.ends() == 1 && (t.is_carbon() || r.ends_with("yl"));
+    terms
+        .iter()
+        .all(carbon)
+        .then(|| new("*N(*)*", Some((s.to_string(), terms))))?
+}
+
+/// 式で書いたつなぎ 1 つ。後ろは `-` か終わり。
+fn link(s: &str) -> Option<(&'static str, &str)> {
+    let mut all = LINKS.iter().chain(&[("ch2", "methyl")]);
+    all.find_map(|(name, link)| {
+        let rest = s.strip_prefix(name)?;
+        (rest.is_empty() || rest.starts_with('-')).then_some((*link, rest))
+    })
+}
+
+/// `alkyl-O-phenyl` のように `-` でつないだ基を、逆の順に並べ直す。つなぎが無ければ None。
+fn flipped(s: &str) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for part in split(s, '-') {
+        match parts.last_mut() {
+            // `C1-4` の途中
+            Some(last) if part.starts_with(|c: char| c.is_ascii_digit()) => {
+                *last = format!("{last}-{part}");
+            }
+            _ => parts.push(part.to_string()),
+        }
+    }
+    let whole = |p: &String| link(p).is_some() || compose(p).is_ok();
+    if parts.len() < 2 || !parts.iter().all(whole) {
+        return None;
+    }
+    parts.reverse();
+    let word = |p: &String| link(p).map_or(format!("({p})"), |l| l.0.to_string());
+    Some(parts.iter().map(word).collect::<Vec<_>>().join(" "))
 }
 
 /// `O-alkyl` や `NHCO(alkyl)`、`N(alkyl)2` のように結合点の側から書いた基を、右から左へ
 /// 並べ直す (`alkyl carbonyl amino`)。
 fn outward(s: &str) -> Option<String> {
-    const LINKS: &[(&str, &str)] = &[
-        ("c(=o)", "carbonyl"),
-        ("c(o)", "carbonyl"),
-        ("s(=o)2", "sulfonyl"),
-        ("s(o)2", "sulfonyl"),
-        ("so2", "sulfonyl"),
-        ("co", "carbonyl"),
-        ("nh", "amino"),
-        ("o", "oxy"),
-        ("s", "thio"),
-    ];
     let mut links = Vec::new();
     let mut rest = s;
-    let (group, twice) = loop {
+    let group = loop {
         // `N(X)2`
         if let Some(r) = rest.strip_prefix("n(") {
             let (group, "2") = split_closing(r)? else {
                 return None;
             };
             links.push("amino");
-            break (group, true);
+            break format!("di({group})");
+        }
+        // `CO2-alkyl`
+        if let Some(r) = rest.strip_prefix("co2-") {
+            links.extend(["carbonyl", "oxy"]);
+            break flipped(r).unwrap_or(format!("({r})"));
         }
         let (name, link) = LINKS.iter().find(|l| rest.starts_with(l.0))?;
         links.push(link);
         rest = &rest[name.len()..];
         if let Some(r) = rest.strip_prefix('-') {
             // `O-CO-alkyl` なら続きがある
-            if outward(r).is_none() {
-                break (r, false);
-            }
-            rest = r;
+            break outward(r)
+                .or_else(|| flipped(r))
+                .unwrap_or(format!("({r})"));
         } else if let Some(group) = enclosed(rest) {
-            break (group, false);
+            break format!("({group})");
         }
     };
     links.reverse();
-    let di = if twice { "di" } else { "" };
-    Some(format!("{di}({group}) {}", links.join(" ")))
+    Some(format!("{group} {}", links.join(" ")))
 }
 
 fn fixed(smiles: &str, open: Option<usize>, bare: bool) -> MarkushTerm {
@@ -1641,6 +1899,14 @@ impl Composer {
     fn words(&mut self, text: &str) -> Result<(), String> {
         let mut s = text;
         loop {
+            // `phenyl-C(O)-` のように、式で書いたつなぎ
+            if let (false, Some((link, rest))) =
+                (self.current.is_empty(), s.strip_prefix('-').and_then(link))
+            {
+                self.words(link)?;
+                s = rest;
+                continue;
+            }
             s = s.trim_start_matches([' ', '-', ')', ']']);
             if s.is_empty() {
                 return Ok(());
@@ -1696,6 +1962,26 @@ impl Composer {
                 }
                 if let Some(rest) = rest.strip_prefix("carbons").or(rest.strip_prefix("carbon")) {
                     self.carbon_range(r, text)?;
+                    s = rest;
+                    continue;
+                }
+                // `containing 1-3 heteroatoms`
+                let common = rest.strip_prefix("n/o/s");
+                if let Some(rest) = common.or(rest.strip_prefix("heteroatoms")) {
+                    let set = |t: &mut MarkushTerm| match &mut t.base {
+                        Base::Ring {
+                            hetero,
+                            shape: None,
+                            ..
+                        } if hetero.is_none() => {
+                            *hetero = Some((r, common.is_some()));
+                            true
+                        }
+                        _ => false,
+                    };
+                    if self.current.is_empty() || !self.current.iter_mut().all(set) {
+                        return Err(format!("a heteroatom count without a ring in {text:?}"));
+                    }
                     s = rest;
                     continue;
                 }
@@ -1854,6 +2140,7 @@ impl Composer {
             kind,
             carbons: (0, MANY),
             atoms: (3, MANY),
+            hetero: None,
             shape: Some(shape),
             ends: 1,
         });
@@ -1873,6 +2160,7 @@ impl Composer {
             kind,
             carbons: (0, MANY),
             atoms: (3, MANY),
+            hetero: None,
             shape: None,
             ends,
         };

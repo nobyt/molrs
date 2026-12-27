@@ -1101,7 +1101,7 @@ impl<'a> Namer<'a> {
         // P-14.3.4.5: 置換できる水素がすべて同じ基に替わっている (`octafluoropropanimidamide`)
         let whole = !self.opt.full && !single && charged.is_empty() && subs.len() > 1 && {
             let t = &subs[0].1.text;
-            let same = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).all(|s| s.text == *t && s.simple);
+            let same = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).all(|s| s.text == *t);
             let ch = j.anchors.iter().all(|&a| !matches!(j.end, End::On(_) | End::Add(_)) || m.adj[a].iter().filter(|x| j.core.contains(&x.0)).all(|x| m.el(x.0) != "N" || m.atoms[x.0].h == 0));
             let term = !matches!(&j.end, End::Term(w) if !bare_h(w)) || j.core.iter().all(|&a| m.el(a) != "N" || m.atoms[a].h == 0);
             same && ch && term && !(matches!(j.end, End::Yl(_)) && ring.is_some() && !plain_carbocycle) && ez.is_empty() && !matches!(t.as_str(), "oxo" | "imino") && !t.ends_with("ylidene") && atoms.iter().all(|&a| m.atoms[a].h == 0 || !m.is_c(a) && ring.is_none())
@@ -1113,7 +1113,8 @@ impl<'a> Namer<'a> {
         // P-14.3.4.2 (d): `propene`, `cyclohexene`, `(Z)-cyclooctene`
         let unsat = !self.opt.full && items == 0 && matches!(j.end, End::None) && dbl.len() + trp.len() == 1 && (ring.is_none() && atoms.len() == 3 || ring.as_ref().is_some_and(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene) && atoms.iter().all(|&a| m.is_c(a)) && rings::block_bonds(m, &atoms).len() == atoms.len());
         let oxirane = !self.opt.full && items == 1 && ring.as_ref().is_some_and(|r| r.comps.len() == 1 && matches!(r.comps[0].name.as_str(), "oxirane" | "thiirane" | "pyrazine")) && !matches!(&j.end, End::Yl(_) if ring.as_ref().is_some_and(|r| r.comps[0].name == "pyrazine")) && charged.is_empty();
-        let omit = single || !unit && oxirane || !unit && !achain && items == 1 && (plain_carbocycle || ring.is_none() && atoms.len() == 2 && !matches!(j.end, End::Term(_)));
+        let ocene = !matches!(j.end, End::Yl(_)) && ring.as_ref().is_some_and(|r| crate::ocene::is_name(&r.comps[0].name));
+        let omit = single || !unit && oxirane || !unit && !achain && items == 1 && (plain_carbocycle || ocene || ring.is_none() && atoms.len() == 2 && !matches!(j.end, End::Term(_)));
         // 立体
         let mut stereo: Vec<(Loc, char)> = rs.iter().map(|x| (at(&n, x.0), x.1)).collect();
         for &(a, b, z) in &ez {
@@ -1528,7 +1529,7 @@ impl<'a> Namer<'a> {
         let fixed = [&ind[..], &o[..]].concat();
         let added = pick(&rest, 4, &|v| pm(&[&fixed[..], v].concat())).ok_or_else(fail)?;
         let hydro = rest.into_iter().filter(|a| !added.contains(a)).collect();
-        Ok(Hydro { all: sat.len() == cap.len() && (c.fixed.is_empty() || ind.is_empty()), ind, added, hydro })
+        Ok(Hydro { all: sat.len() == cap.len() && (c.fixed.is_empty() || ind.is_empty() || !self.opt.full), ind, added, hydro })
     }
 
     /// 環の結合だけで完全マッチングがあるか。
