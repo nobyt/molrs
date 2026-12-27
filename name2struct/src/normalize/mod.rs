@@ -366,6 +366,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = greek_abbrev(n);
     n = cas_thioamide(n);
     n = unspecified_ez(n);
+    n = leading_racemic_tag(n);
+    n = aryl_glycine(n);
     n = lowercase_fischer(n);
     n = grignard(n);
     n = alkoxides(n);
