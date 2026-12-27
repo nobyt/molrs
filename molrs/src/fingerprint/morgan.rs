@@ -247,6 +247,9 @@ pub fn morgan_counts(
     let mut seen_env: HashSet<BTreeSet<usize>> = HashSet::new();
 
     for layer in 0..opts.radius {
+        if dead.iter().all(|&d| d) {
+            break;
+        }
         let mut new_invs = invs.clone();
         let mut new_nbrs = neighborhoods.clone();
         let mut round_dead = dead.clone();

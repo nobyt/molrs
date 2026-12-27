@@ -21,14 +21,11 @@ pub struct PyConformer {
 #[pymethods]
 impl PyConformer {
     #[new]
-    fn new(coords: Vec<(f64, f64, f64)>) -> Self {
-        let vecs = coords
-            .into_iter()
-            .map(|(x, y, z)| Vec3::new(x, y, z))
-            .collect();
-        PyConformer {
+    fn new(coords: Vec<(f64, f64, f64)>) -> PyResult<Self> {
+        let vecs = to_vec3s(coords)?;
+        Ok(PyConformer {
             inner: Arc::new(Conformer { coords: vecs }),
-        }
+        })
     }
 
     /// List of `(x, y, z)` coordinates in Ångströms.
@@ -162,10 +159,19 @@ impl PySuperposition {
     }
 }
 
-fn to_vec3s(coords: Vec<(f64, f64, f64)>) -> Vec<Vec3> {
+fn to_vec3s(coords: Vec<(f64, f64, f64)>) -> PyResult<Vec<Vec3>> {
     coords
         .into_iter()
-        .map(|(x, y, z)| Vec3::new(x, y, z))
+        .enumerate()
+        .map(|(i, (x, y, z))| {
+            if x.is_finite() && y.is_finite() && z.is_finite() {
+                Ok(Vec3::new(x, y, z))
+            } else {
+                Err(PyValueError::new_err(format!(
+                    "non-finite coordinate at index {i}: ({x}, {y}, {z})"
+                )))
+            }
+        })
         .collect()
 }
 
@@ -182,8 +188,8 @@ pub fn kabsch(p: Vec<(f64, f64, f64)>, q: Vec<(f64, f64, f64)>) -> PyResult<PySu
     if p.is_empty() {
         return Err(PyValueError::new_err("point sets must not be empty"));
     }
-    let pv = to_vec3s(p);
-    let qv = to_vec3s(q);
+    let pv = to_vec3s(p)?;
+    let qv = to_vec3s(q)?;
     Ok(PySuperposition {
         inner: rust_kabsch(&pv, &qv),
     })
@@ -202,7 +208,7 @@ pub fn kabsch_rmsd(p: Vec<(f64, f64, f64)>, q: Vec<(f64, f64, f64)>) -> PyResult
     if p.is_empty() {
         return Err(PyValueError::new_err("point sets must not be empty"));
     }
-    let pv = to_vec3s(p);
-    let qv = to_vec3s(q);
+    let pv = to_vec3s(p)?;
+    let qv = to_vec3s(q)?;
     Ok(rust_kabsch_rmsd(&pv, &qv))
 }

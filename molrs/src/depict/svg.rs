@@ -37,6 +37,8 @@ fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 /// 描画プリミティブ。
@@ -394,8 +396,12 @@ pub(crate) fn draw_with(g: &MoleculeGraph, c: &Coords2D, s: &Style, extra: &Deco
                 WedgeDir::Down => {
                     // hashed wedge: 直交する横棒列
                     let wlen = narrow.distance(wide);
-                    // 3 本以上ないと破線のくさびに見えない (GR-1.3)
-                    let n_hash = ((wlen / s.hash_spacing_pt).floor() as usize).max(3);
+                    // 3 本以上ないと破線のくさびに見えない (GR-1.3)。異常な Style 値での暴走も防ぐ
+                    let n_hash = if s.hash_spacing_pt.is_finite() && s.hash_spacing_pt > 0.0 {
+                        ((wlen / s.hash_spacing_pt).floor() as usize).clamp(3, 1000)
+                    } else {
+                        3
+                    };
                     for k in 1..=n_hash {
                         let t = k as f64 / n_hash as f64;
                         let half = 0.5 * (s.line_width_pt * (1.0 - t) + s.bold_width_pt * t);

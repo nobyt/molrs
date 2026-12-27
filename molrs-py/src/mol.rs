@@ -464,6 +464,9 @@ impl PyMol {
         coords: Option<&PyCoords2D>,
     ) -> PyResult<String> {
         let style = resolve_style(style)?;
+        if let Some(c) = coords {
+            c.check_graph(&self.graph)?;
+        }
         let g = Arc::clone(&self.graph);
         let existing = coords.map(|c| Arc::clone(&c.inner));
         py.detach(move || -> PyResult<String> {
@@ -487,6 +490,9 @@ impl PyMol {
         coords: Option<&PyCoords2D>,
     ) -> PyResult<Vec<u8>> {
         let style = resolve_style(style)?;
+        if let Some(c) = coords {
+            c.check_graph(&self.graph)?;
+        }
         let g = Arc::clone(&self.graph);
         let existing = coords.map(|c| Arc::clone(&c.inner));
         py.detach(move || -> PyResult<Vec<u8>> {
@@ -508,6 +514,9 @@ impl PyMol {
         title: &str,
         coords: Option<&PyCoords2D>,
     ) -> PyResult<String> {
+        if let Some(c) = coords {
+            c.check_graph(&self.graph)?;
+        }
         let g = Arc::clone(&self.graph);
         let existing = coords.map(|c| Arc::clone(&c.inner));
         let title = title.to_string();
@@ -524,9 +533,7 @@ impl PyMol {
 
     /// Verify 2D stereochemistry against `coords`. Returns a list of failure descriptions (empty if valid).
     fn verify_stereo_2d(&self, coords: &PyCoords2D) -> PyResult<Vec<String>> {
-        if coords.inner.pos.len() != self.graph.atoms.len() {
-            return Err(depict_mismatch_err(coords.inner.pos.len(), self.graph.atoms.len()));
-        }
+        coords.check_graph(&self.graph)?;
         Ok(verify_stereo_2d(&self.graph, &coords.inner))
     }
 
@@ -732,10 +739,4 @@ impl PyMol {
     fn __len__(&self) -> usize {
         self.graph.atoms.len()
     }
-}
-
-fn depict_mismatch_err(got: usize, expected: usize) -> PyErr {
-    crate::error::DepictErrorPy::new_err(format!(
-        "Coords2D atom count ({got}) does not match molecule atom count ({expected})"
-    ))
 }

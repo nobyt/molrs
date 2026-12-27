@@ -78,8 +78,17 @@ impl PyXyz {
             .collect::<PyResult<_>>()?;
         let parsed_coords: Vec<Vec3> = coords
             .into_iter()
-            .map(|(x, y, z)| Vec3::new(x, y, z))
-            .collect();
+            .enumerate()
+            .map(|(i, (x, y, z))| {
+                if x.is_finite() && y.is_finite() && z.is_finite() {
+                    Ok(Vec3::new(x, y, z))
+                } else {
+                    Err(PyValueError::new_err(format!(
+                        "non-finite coordinate at index {i}: ({x}, {y}, {z})"
+                    )))
+                }
+            })
+            .collect::<PyResult<_>>()?;
         Ok(PyXyz {
             inner: Xyz {
                 atoms: parsed_atoms,

@@ -139,7 +139,8 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
         frontier: &[usize],
         seen: &mut HashSet<Vec<usize>>,
         hashes: &mut BTreeSet<u32>,
-    ) {
+    ) -> Result<(), FingerprintError> {
+        const MAX_SUBGRAPHS: usize = 500_000;
         let len = current.len();
         if len >= opts.min_path {
             let mut bond_sigs: Vec<(u32, u32, u32)> = current
@@ -165,7 +166,7 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
             hashes.insert(h);
         }
         if len == opts.max_path {
-            return;
+            return Ok(());
         }
 
         // 現在の部分グラフに隣接する未選択結合を拡張
@@ -184,6 +185,11 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
             }
             let mut next_set = current.clone();
             next_set.insert(pos.unwrap_err(), next_b);
+            if seen.len() >= MAX_SUBGRAPHS {
+                return Err(FingerprintError::InvalidOption(format!(
+                    "rdkfp exceeded maximum subgraph count ({MAX_SUBGRAPHS})"
+                )));
+            }
             if !seen.insert(next_set.clone()) {
                 continue;
             }
@@ -207,7 +213,7 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
                 }
             }
 
-            dfs(
+            let res = dfs(
                 bonds,
                 atom_bonds,
                 atom_invs,
@@ -221,7 +227,9 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
 
             in_sub_atoms[hb.a] -= 1;
             in_sub_atoms[hb.b] -= 1;
+            res?;
         }
+        Ok(())
     }
 
     for start_b in 0..bonds.len() {
@@ -245,7 +253,7 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
         }
         current.clear();
         current.push(start_b);
-        dfs(
+        let res = dfs(
             &bonds,
             &atom_bonds,
             &atom_invs,
@@ -258,6 +266,7 @@ pub fn rdkfp(g: &MoleculeGraph, opts: &RdkfpOptions) -> Result<BitFingerprint, F
         );
         in_sub_atoms[hb.a] -= 1;
         in_sub_atoms[hb.b] -= 1;
+        res?;
     }
 
     for h in hashes {
