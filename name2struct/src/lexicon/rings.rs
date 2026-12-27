@@ -1007,6 +1007,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("benzamidine", "benzamidin", "NC(=N)c1ccccc1", "N - N' 1 2 3 4 5 6", sets::NOT_PIN) },
     r("biphenylene", "biphenylen", "c1cccc2c3ccccc3c12", "1 2 3 4 4a 4b 5 6 7 8 8a 8b", ALL),
     // OPSIN の CML から起こした保持名の多環芳香族 (番号はそのまま)
+    // Derived from OPSIN (Copyright 2017 Daniel Lowe, MIT License; see THIRD_PARTY_LICENSES.md).
     r("picene", "picen", "c1cccc2ccc3c4ccc5ccccc5c4ccc3c21", "1 2 3 4 4a 5 6 6a 6b 7 8 8a 9 10 11 12 12a 12b 13 14 14a 14b", ALL),
     r("pyranthrene", "pyranthren", "c1cccc2c3cc4ccc5cc6ccccc6c7cc8ccc(cc12)c3c8c4c57", "1 2 3 4 4a 4b 5 5a 6 7 7a 8 8a 9 10 11 12 12a 12b 13 13a 14 15 15a 16 16a 15b 15c 15d 15e", ALL),
     r("hexahelicene", "hexahelicen", "c1cccc2ccc3ccc4ccc5ccc6ccccc6c5c4c3c12", "1 2 3 4 4a 5 6 6a 7 8 8a 9 10 10a 11 12 12a 13 14 15 16 16a 16b 16c 16d 16e", ALL),

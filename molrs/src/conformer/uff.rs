@@ -1,3 +1,7 @@
+// Parameter tables adapted from RDKit (ForceField/UFF/Params.cpp; Rappé et al., 1992).
+// Copyright (c) 2006-2015, Rational Discovery LLC, Greg Landrum, and Julie Penzotti and others.
+// Licensed under the BSD 3-Clause License; see THIRD_PARTY_LICENSES.md.
+
 //! UFF 力場 (RUST_3D_PLAN.md C7)。Rappé et al. JACS 114, 10024 (1992)。
 //!
 //! 実装する項: 結合伸縮 (調和)、結合角 (Fourier / 直線形)、トーション、
