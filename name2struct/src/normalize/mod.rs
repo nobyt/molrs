@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = shouting_name(n);
     n = cas_comma_without_space(n);
     n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);

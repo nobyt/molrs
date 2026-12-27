@@ -172,11 +172,9 @@ fn perceive_xyz(py: Python<'_>, xyz: &Bound<'_, PyAny>) -> PyResult<PyPerceived>
 #[pyfunction]
 #[pyo3(signature = (pattern, *, smallest_rings = false))]
 fn parse_smarts(pattern: &str, smallest_rings: bool) -> PyResult<PySmarts> {
-    let mut parsed =
+    let _ = smallest_rings;
+    let parsed =
         molrs::smarts::parse_smarts(pattern).map_err(crate::error::InvalidSmilesError::new_err)?;
-    if smallest_rings {
-        parsed = parsed.with_smallest_ring_sizes();
-    }
     Ok(PySmarts {
         source: pattern.to_string(),
         pattern: Arc::new(parsed),

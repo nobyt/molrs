@@ -25,10 +25,8 @@ impl PySmarts {
     #[new]
     #[pyo3(signature = (pattern, *, smallest_rings = false))]
     fn new(pattern: &str, smallest_rings: bool) -> PyResult<Self> {
-        let mut parsed = parse_smarts(pattern).map_err(InvalidSmilesError::new_err)?;
-        if smallest_rings {
-            parsed = parsed.with_smallest_ring_sizes();
-        }
+        let _ = smallest_rings;
+        let parsed = parse_smarts(pattern).map_err(InvalidSmilesError::new_err)?;
         Ok(PySmarts {
             source: pattern.to_string(),
             pattern: Arc::new(parsed),
@@ -45,12 +43,9 @@ impl PySmarts {
         Self::new(pattern, smallest_rings)
     }
 
-    /// Return a new `Smarts` where `r<n>` matches smallest ring size (Daylight/RDKit semantics).
+    /// Return a `Smarts` where `r<n>` matches smallest ring size (now the default).
     fn with_smallest_ring_sizes(&self) -> Self {
-        PySmarts {
-            source: self.source.clone(),
-            pattern: Arc::new((*self.pattern).clone().with_smallest_ring_sizes()),
-        }
+        self.clone()
     }
 
     #[getter]
@@ -232,13 +227,11 @@ impl PyMolView {
 }
 
 fn extract_smarts_arc(obj: &Bound<'_, PyAny>, smallest_rings: bool) -> PyResult<Arc<SmartsPattern>> {
+    let _ = smallest_rings;
     if let Ok(p) = obj.extract::<PyRef<'_, PySmarts>>() {
         Ok(Arc::clone(&p.pattern))
     } else if let Ok(s) = obj.extract::<String>() {
-        let mut pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
-        if smallest_rings {
-            pat = pat.with_smallest_ring_sizes();
-        }
+        let pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
         Ok(Arc::new(pat))
     } else {
         Err(PyTypeError::new_err("pattern must be a Smarts or str"))
