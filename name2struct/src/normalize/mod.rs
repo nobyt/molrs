@@ -3706,15 +3706,32 @@ fn pdb_italic_braces(n: Normalized) -> Normalized {
             }
         }
     }
-    if !t.contains("~{") {
+    // (`{N}-(2-aminoethyl)`, `1{H}-pyrazol`, `[2,3-{b}]` (PubChem): `~` のない `{N}` も。中が短い文字だけのとき)
+    let bare = |k: usize| -> Option<usize> {
+        let e = t[k..].find('}').map(|e| e + k)?;
+        let inner = &t[k + 1..e];
+        let prev_ok = k == 0 || matches!(t.as_bytes()[k - 1], b'-' | b'(' | b'[' | b',' | b' ' | b'\'' | b'0'..=b'9');
+        (prev_ok && !inner.is_empty() && inner.len() <= 3 && inner.bytes().all(|c| c.is_ascii_alphabetic() || c == b'\'')).then_some(e)
+    };
+    if !t.contains("~{") && !(0..t.len()).any(|k| t.as_bytes()[k] == b'{' && bare(k).is_some()) {
         return n;
     }
     let mut pieces = Vec::new();
     let mut pos = 0;
     let mut lits: Vec<(usize, String)> = Vec::new();
-    while let Some(k) = t[pos..].find("~{").map(|k| k + pos) {
-        let Some(e) = t[k..].find('}').map(|e| e + k) else { break };
-        let inner = &t[k + 2..e];
+    while let Some(k) = t[pos..].find('{').map(|k| k + pos) {
+        let tilde = k > 0 && t.as_bytes()[k - 1] == b'~';
+        let (st, e) = if tilde {
+            let Some(e) = t[k..].find('}').map(|e| e + k) else { break };
+            (k - 1, e)
+        } else if let Some(e) = bare(k) {
+            (k, e)
+        } else {
+            pos = k + 1;
+            continue;
+        };
+        let inner = &t[k + 1..e];
+        let k = st;
         let rep = if inner.len() == 1 && "rsnezhRSNEZH".contains(inner) { inner.to_ascii_uppercase() } else { inner.to_string() };
         lits.push((k, rep));
         pieces.push((pos, k, e + 1));
