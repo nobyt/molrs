@@ -422,7 +422,7 @@ fn one_centre(f: &Frag) -> bool {
         [(a, o)] => {
             let n = f.neighbors(a);
             let bare = !n.is_empty() && n.iter().all(|&b| f.bond_order(a, b) == 2);
-            !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 || bare))
+            !(matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te" | "P") && (o > 1 && !(o == 2 && !bare && !n.is_empty() && f.atoms[a].elem == "P") || bare))
         }
         _ => f.atoms.len() == 1 && matches!(f.atoms[0].elem.as_str(), "B" | "C" | "P" | "As") && !f.attach.is_empty(),
     }

@@ -100,6 +100,8 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["thioxo"], "S", None, OLD_GIN, Spelling),
     g2(&["silylidene"], "[Si]", None, ALL, Plain),
     gn(&["silylidyne"], "[Si]", &[(0, 3)]),
+    gn(&["stannylidyne"], "[Sn]", &[(0, 3)]),
+    gn(&["plumbylidyne"], "[Pb]", &[(0, 3)]),
     gn(&["germylidyne"], "[Ge]", &[(0, 3)]),
     g2(&["germylidene"], "[Ge]", None, ALL, Plain),
     // 金属の基 (`chloromercurio`, `sodio`)
@@ -313,6 +315,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["rutherfordiylidene"], "[Rf]", &[(0, 2)]),
     gn(&["rutherfordiylidyne"], "[Rf]", &[(0, 3)]),
     g2(&["stannylidene"], "[Sn]", None, ALL, Plain),
+    g2(&["plumbylidene"], "[Pb]", None, ALL, Plain),
     g2(&["sulfanylidene"], "S", None, sets::IUPAC2013, Spelling),
     g2(&["imino"], "N", None, ALL, Plain),
     // CAS・1979 の `hydrazono` (= hydrazinylidene)

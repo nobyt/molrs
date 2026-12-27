@@ -402,7 +402,7 @@ impl<'a> Namer<'a> {
         let m = self.m;
         let short = |a: usize| -> Option<(usize, u8)> {
             let x = &m.atoms[a];
-            if x.q != 0 || !matches!(m.el(a), "S" | "Se" | "Te" | "P" | "As" | "B" | "Si" | "Ge" | "Sn") || m.adj[a].is_empty() && x.h == 0 {
+            if x.q != 0 || !matches!(m.el(a), "S" | "Se" | "Te" | "P" | "As" | "B" | "Si" | "Ge" | "Sn" | "Pb") || m.adj[a].is_empty() && x.h == 0 {
                 return None;
             }
             let std = crate::mol::std_valence(m.el(a))?;
@@ -416,6 +416,11 @@ impl<'a> Namer<'a> {
                 None
             }
         };
+        // `oxybis[di(methoxy)-lambda3-silane]` の単位は 2 つの中心のうちの 1 つ
+        // イオンでは `…selanylium`, `…boranuide` が母体
+        if m.atoms.iter().any(|x| x.iso == Some(LINK) || x.q != 0 && x.el != "N" && x.el != "O") || m.atoms.iter().map(|x| i32::from(x.q)).sum::<i32>() != 0 {
+            return None;
+        }
         let mut it = (0..m.atoms.len()).filter_map(short);
         it.next().filter(|_| it.next().is_none())
     }

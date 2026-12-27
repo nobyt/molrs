@@ -480,3 +480,15 @@ fn hydrogen_halides_and_diborane() {
         same(n, s);
     }
 }
+
+#[test]
+fn radicals_on_heavier_atoms() {
+    for (n, s) in [
+        ("phenylstannylidyne", "[Sn]c1ccccc1"),
+        ("phenylplumbylidene", "[PbH]c1ccccc1"),
+        ("phenylphosphanylidene", "[P]c1ccccc1"),
+        ("diphenylphosphanyl", "c1ccccc1[P]c1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}

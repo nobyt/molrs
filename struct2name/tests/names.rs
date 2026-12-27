@@ -1641,5 +1641,6 @@ fn radicals_on_other_heteroatoms() {
         ("C[S](=O)=O", "methanesulfonyl"),
         ("[SiH]Cc1ccccc1", "benzylsilylidene"),
         ("[B]1OCCO1", "1,3,2-dioxaborolan-2-yl"),
+        ("CO[Si](OC)O[Si](OC)OC", "oxybis[di(methoxy)-lambda3-silane]"),
     ]);
 }
