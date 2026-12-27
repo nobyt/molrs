@@ -793,3 +793,79 @@ pub(super) fn fatty_acid_amides(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// 位置番号の後の括弧の記述子 `2-(S)-amino-3-phenylpropanoic acid`, `2-oxopyrrolidin-3-(S)-yl`,
+/// `[2-(S)-fluoro-1-(R)-cyclopropyl]` → `2S-amino`, `3S-yl` (後の inline_locant_descriptors が集める)。
+/// 後ろが括弧の基 `[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]` なら、括弧の先頭のときだけ `(3R)-3-(...)` にする
+pub(super) fn locant_paren_descriptor(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        while j < b.len() && b[j] == b'\'' {
+            j += 1;
+        }
+        // `2-(S)-`
+        let d = match b.get(j..j + 5) {
+            Some([b'-', b'(', c @ (b'R' | b'S'), b')', b'-']) => *c,
+            _ => {
+                i = j.max(i + 1);
+                continue;
+            }
+        };
+        let after = j + 5;
+        let loc = &t[i..j];
+        // `5-(S)-pyrrolidin-2-yl`: 記述子は後ろの基 (自分の位置番号を持つ環の yl) のもの。
+        // `2-(R)-(...)phenyl`: 芳香環の位置には立体がない。どちらも触らない
+        let w: String = t[after..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        let own_yl = w.split('-').nth(1).is_some_and(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) && w.split('-').nth(2) == Some("yl");
+        let close_tail = if matches!(b.get(after), Some(b'(' | b'[')) {
+            let mut depth = 0i32;
+            let mut k = after;
+            while k < b.len() {
+                match b[k] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            t[(k + 1).min(t.len())..].to_ascii_lowercase()
+        } else {
+            String::new()
+        };
+        let ct = close_tail.trim_start_matches('-');
+        let aromatic_tail = ["phenyl", "pyridin", "benzen", "benzo", "naphth", "thien", "thiophen", "fur", "pyrrol", "imidazol", "oxazol", "thiazol", "indol", "quinolin", "pyrimidin"]
+            .iter()
+            .any(|r| ct.starts_with(r) && !ct[r.len()..].starts_with("id"));
+        if own_yl || aromatic_tail {
+            i = after;
+            continue;
+        }
+        match b.get(after) {
+            Some(c) if c.is_ascii_lowercase() => hits.push((j, after - 1, (d as char).to_string())),
+            Some(b'(' | b'[') if i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b' ') => {
+                hits.push((i, i, format!("({loc}{})-", d as char)));
+                hits.push((j + 1, after, String::new()));
+            }
+            _ => {}
+        }
+        i = after;
+    }
+    replace_hits(n, &t, hits)
+}
