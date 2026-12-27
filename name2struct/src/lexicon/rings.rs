@@ -88,6 +88,9 @@ pub static RINGS: &[RingDef] = &[
     r("pyridazine", "pyridazin", "n1ncccc1", "1 2 3 4 5 6", ALL),
     r("pyran", "pyran", "o1ccccc1", "1 2 3 4 5 6", ALL),
     r("thiopyran", "thiopyran", "s1ccccc1", "1 2 3 4 5 6", ALL),
+    // (`selenopyran` を seleno + pyran と読まない)
+    r("selenopyran", "selenopyran", "[se]1ccccc1", "1 2 3 4 5 6", ALL),
+    r("telluropyran", "telluropyran", "[te]1ccccc1", "1 2 3 4 5 6", ALL),
     // ---- 飽和の保持名 ----
     RingDef { yl_alt: Some("piperid"), ..r("piperidine", "piperidin", "N1CCCCC1", "1 2 3 4 5 6", ALL) },
     r("piperazine", "piperazin", "N1CCNCC1", "1 2 3 4 5 6", ALL),
@@ -186,6 +189,8 @@ pub static RINGS: &[RingDef] = &[
     r("thiochromene", "thiochromen", "s1cccc2ccccc12", NAPH, sets::TRADITIONAL),
     r("1-benzothiopyran", "1-benzothiopyran", "s1cccc2ccccc12", NAPH, ALL),
     r("selenochromene", "selenochromen", "[se]1cccc2ccccc12", NAPH, sets::TRADITIONAL),
+    r("1-benzoselenopyran", "1-benzoselenopyran", "[se]1cccc2ccccc12", NAPH, ALL),
+    RingDef { default_h: Some("1"), ..r("2-benzoselenopyran", "2-benzoselenopyran", "c1[se]ccc2ccccc12", NAPH, ALL) },
     r("tellurochromene", "tellurochromen", "[te]1cccc2ccccc12", NAPH, sets::TRADITIONAL),
     RingDef { default_h: Some("1"), ..r("isoselenochromene", "isoselenochromen", "c1[se]ccc2ccccc12", NAPH, sets::TRADITIONAL) },
     RingDef { default_h: Some("1"), ..r("isotellurochromene", "isotellurochromen", "c1[te]ccc2ccccc12", NAPH, sets::TRADITIONAL) },
