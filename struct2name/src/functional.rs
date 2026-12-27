@@ -722,7 +722,11 @@ impl Namer<'_> {
         }
         if s4 {
             return match (self.arm(c, y[0]), self.arm(c, y[1])) {
-                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => self.oxo_acid(&[a, b], "sulfurous acid", "sulfite", rank::SULFUROUS),
+                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => {
+                    // `ethyl methyl (R)-sulfite`
+                    let ate = m.atoms[c].rs.map_or("sulfite".into(), |r| format!("({r})-sulfite"));
+                    self.oxo_acid(&[a, b], "sulfurous acid", &ate, rank::SULFUROUS)
+                }
                 _ => Ok(None),
             };
         }

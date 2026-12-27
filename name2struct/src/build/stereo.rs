@@ -2,7 +2,8 @@
 
 use super::*;
 
-pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, ctx: &mut Ctx) {
+/// `centre` は、番号のない R/S の記述子が先に当てはまる原子。
+pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, centre: Option<usize>, ctx: &mut Ctx) {
     let unresolved = |reason: &str| StereoDescriptor::Unresolved { text: st.desc.clone(), reason: reason.into() };
     let d = st.desc.as_str();
     if matches!(d, "alpha" | "beta" | "xi") {
@@ -245,9 +246,13 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
                 // 母体の S の中心 (`(R)-N-[...-3'-yl]-2-methylpropane-2-sulfinamide`) は置換基の炭素より先
                 // 母体の中では番号の小さい方 (`(S)-3-hydroxy-2-...-butyramide` の 2: 原子の並びは逆のことがある)
-                (0..f.atoms.len())
-                    .filter(|&i| ok(i) && f.atoms[i].scope == 0 && (f.atoms[i].elem == "C" || deg(i) == 4))
-                    .min_by_key(|&i| (f.atoms[i].label.is_empty(), label_key(&f.atoms[i].label), i))
+                centre
+                    .filter(|&i| center(i))
+                    .or_else(|| {
+                        (0..f.atoms.len())
+                            .filter(|&i| ok(i) && f.atoms[i].scope == 0 && (f.atoms[i].elem == "C" || deg(i) == 4))
+                            .min_by_key(|&i| (f.atoms[i].label.is_empty(), label_key(&f.atoms[i].label), i))
+                    })
                     .or_else(|| het.first().copied().filter(|&i| !in_parent && het.len() == 1 && (f.atoms[i].scope == 0 || f.neighbors(i).iter().any(|&n| f.atoms[n].scope == 0))))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4)))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && f.atoms[i].elem != "N"))
@@ -269,7 +274,8 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         it.next().is_none().then_some(i)
                     })
                     // `methyl hydrogen (R)-ethylphosphonate`, `O-ethyl S-propyl (R)-methylphosphonothioate`: エステルの語が付くまで
-                    // 酸の O が同じに見える。`(ethane-1,2-diyl)bis[(R)-methyl(phenyl)phosphane]`: 連結基が付くまで 2 本
+                    // 酸の O が同じに見える。`(ethane-1,2-diyl)bis[(R)-methyl(phenyl)phosphane]`: 連結基が付くまで 2 本。
+                    // `2-cyanoethyl methyl (R)-N,N-di(propan-2-yl)phosphoramidite` は 3 本
                     .or_else(|| {
                         let unit = IN_MULT_UNIT.with(|c| c.get());
                         let mut it = (0..f.atoms.len()).filter(|&i| {
@@ -278,7 +284,7 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                             let k = rest.len();
                             rest.sort();
                             rest.dedup();
-                            f.atoms[i].scope == 0 && f.atoms[i].elem == "P" && !taken.contains(&i) && !f.atoms[i].mancude && rest.len() == k && (ns.len() == 4 && k >= 2 || unit && ns.len() == 2 && k == 2)
+                            f.atoms[i].scope == 0 && f.atoms[i].elem == "P" && !taken.contains(&i) && !f.atoms[i].mancude && rest.len() == k && (ns.len() == 4 && k >= 2 || ns.len() == 3 && k == 1 || unit && ns.len() == 2 && k == 2)
                         });
                         let i = it.next()?;
                         it.next().is_none().then_some(i)

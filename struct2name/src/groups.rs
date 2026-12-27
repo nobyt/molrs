@@ -169,9 +169,9 @@ impl Mol {
             && !self.adj[n].iter().any(|&(b, o)| o == 3 || o == 2 && (!self.is_c_or_link(b) && self.el(b) != "N" || self.is_heterocumulene(b, n) || self.atoms[b].q != 0) || self.el(b) == "N" && o == 1 && self.atoms[b].q != 0 && self.adj[b].iter().any(|y| y.1 == 3))
     }
 
-    /// S(VI) に二重結合で付いた窒素で、置換基が炭素か OH だけのもの (`sulfonimidoyl` の N)。
+    /// S(VI) に二重結合で付いた窒素で、置換基が炭素かケイ素か OH だけのもの (`sulfonimidoyl` の N)。
     pub fn imide_n(&self, s: usize, n: usize) -> bool {
-        self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && !self.ez.contains_key(&crate::mol::key(s, n)) && self.others(n, s).iter().all(|&(b, o)| o == 1 && (self.is_c(b) || self.el(b) == "O"))
+        self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && !self.ez.contains_key(&crate::mol::key(s, n)) && self.others(n, s).iter().all(|&(b, o)| o == 1 && (self.is_c(b) || matches!(self.el(b), "O" | "Si")))
     }
 
     /// S, P のイリデンが付いた窒素 (`dimethyl(oxo)-lambda6-sulfanylidene`)。
@@ -608,7 +608,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     }
     if !thio.is_empty() || !imid.is_empty() {
         let (&[o], &[y], &[r]) = (&ox[..], &y[..], &z[..]) else { return };
-        if thio.len() + imid.len() != 1 || m.is_acyl_c(r) || m.atoms[a].rs.is_some() || m.in_ring(y) {
+        if thio.len() + imid.len() != 1 || m.is_acyl_c(r) || m.in_ring(y) {
             return;
         }
         let x = *thio.first().or(imid.first()).unwrap();

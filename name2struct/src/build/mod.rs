@@ -723,7 +723,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Ion { def, charge, stereo, .. } => {
                 let mut t = template(def.smiles)?;
-                if let (Some(cip), Some(atom)) = (stereo, t.atoms.iter().position(|a| a.elem == "P")) {
+                if let (Some(cip), Some(atom)) = (stereo, t.atoms.iter().position(|a| matches!(a.elem.as_str(), "P" | "S"))) {
                     t.stereo.push(StereoDescriptor::Tetrahedral { atom, cip: *cip, mode: StereoMode::Absolute });
                 }
                 if let Some(c) = charge {
@@ -3814,8 +3814,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 
     // 立体
     // ロカントのある記述子を先に: `(S)-(1S)-1-chloroethane-1-sulfinamide` の (S) は残った S の中心
+    // `(S)-2-amino-3,3-dimethylbutane-1-sulfinyl`: 鎖の炭素なら番号が付くので、番号のない記述子は結合点の S
+    let centre = match f.attach.as_slice() {
+        &[(a, 1)] if f.atoms[a].elem == "S" && s.suffixes.iter().any(|x| x.def.names[0] == "sulfinyl" && !x.locants.is_empty()) => Some(a),
+        _ => None,
+    };
     for st in s.stereo.iter().filter(|x| x.locant.is_some()).chain(s.stereo.iter().filter(|x| x.locant.is_none())) {
-        resolve_stereo(&mut f, st, s.stereo_qualifier, ctx);
+        resolve_stereo(&mut f, st, s.stereo_qualifier, centre, ctx);
     }
     Ok(f)
 }

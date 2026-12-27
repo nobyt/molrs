@@ -340,7 +340,7 @@ impl<'a> Parser<'a> {
             // (`ethyl methyl hydrogen (S)-phosphate` は `hydrogen` までで 1 語)
             let lo = self.lx.lo(st, en);
             let (h, n) = ["hydrogen ", "o-hydrogen ", "s-hydrogen "].iter().find_map(|h| Some((*h, lo.strip_prefix(h)?))).unwrap_or(("", lo));
-            if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph")) {
+            if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph") || *n == "sulfite") {
                 let n = format!("{h}{n}");
                 for def in IONS.iter().filter(|x| x.names.contains(&n.as_str())) {
                     out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), span: st..en });

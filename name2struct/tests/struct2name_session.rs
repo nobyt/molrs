@@ -405,6 +405,7 @@ fn bridged_carboxamido_and_linkers() {
         ("[(2S,3S)-3-methyl-2-(4-oxoquinazolin-3(4H)-yl)pentanamido]acetic acid", "OC(=O)CNC(=O)[C@H]([C@@H](C)CC)N1C=Nc2ccccc2C1=O"),
         ("(hexahydro-1H-4,7-methanoindene-3a,4-diyl)dimethanol", "OCC12CCCC1C1CCC2(C1)CO"),
         ("methyl 2,2-dimethyl-2,3-dihydro-1,4,2-oxazaborol-4-ium-2-uide-3-carboxylate", "O1[B-](C([NH+]=C1)C(=O)OC)(C)C"),
+        ("1-{(S)-1-[(S)-4-methylbenzene-1-sulfinyl]ethane-1-sulfinyl}-4-methylbenzene", "Cc1ccc(cc1)[S@](=O)C(C)[S@@](=O)c1ccc(C)cc1"),
         ("ethyl methyl hydrogen (S)-phosphate", "O[P@](=O)(OCC)OC"),
         ("O-ethyl O-methyl O-hydrogen (R)-phosphorothioate", "CCO[P@](=S)(OC)O"),
         ("(ethane-1,2-diyl)bis[(R)-(2-methoxyphenyl)(phenyl)phosphane]", "[P@@](C1=C(C=CC=C1)OC)(C1=CC=CC=C1)CC[P@@](C1=C(C=CC=C1)OC)C1=CC=CC=C1"),
