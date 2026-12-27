@@ -3138,3 +3138,19 @@ fn multiplied_prefix_nests_into_n_and_p_carriers() {
     same("diethylphosphinothioylmethyl-diethyl-sulfanylidene-lambda5-phosphane", "CCP(=S)(CC)CP(=S)(CC)CC");
     same("trimethylpropoxysilane", "CCCO[Si](C)(C)C");
 }
+
+#[test]
+fn bracketed_ring_locant_substituents_braces_and_cas_commas() {
+    // `4-[1,2,4]triazol-1-yl` は 4-(1,2,4-triazol-1-yl) (`4-1,2,4-...` や tri(azolyl) にしない)
+    same("4-[1,2,4]triazol-1-yl-phenol", "Oc1ccc(cc1)-n1cncn1");
+    same("[1,2,3]triazol-1-ylbenzene", "c1ccc(cc1)-n1ccnn1");
+    same("4-1H-[1,2,4]triazol-3-yl-phenol", "Oc1ccc(cc1)-c1nc[nH]n1");
+    same("2-[1,2,4]triazol-1-yl-ethanol", "OCCn1cncn1");
+    // PubChem の `{N}`, `1{H}` (イタリックの括弧)
+    same("{N}-(2-aminoethyl)-4-[(cyclopropylcarbonyl)amino]benzamide", "NCCNC(=O)c1ccc(NC(=O)C2CC2)cc1");
+    same("5-methyl-1{H}-pyrazole", "Cc1ccn[nH]1");
+    // CAS の見出しの後のカンマに空白がない (見出しの先頭にロカント)
+    same("1h-Indole,5-(3,4-dichlorophenyl)-", "Clc1ccc(cc1Cl)-c1ccc2[nH]ccc2c1");
+    same("1,1'-Biphenyl,4,4'-diisocyanato-", "O=C=Nc1ccc(cc1)-c1ccc(N=C=O)cc1");
+    same("2h-Indol-2-one,1,3-dihydro-1-methyl-3-(phenylthio)-", "CN1C(=O)C(Sc2ccccc2)c2ccccc12");
+}

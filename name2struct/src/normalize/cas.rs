@@ -2121,9 +2121,20 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     // 見出しは空白のない 1 語で、大文字で始まる
-    let Some(c0) = t.find(',') else { return n };
+    // (`4-Cinnolinol,6-methyl-`, `1H-Indole,5-...-`, `1,1'-Biphenyl,4,4'-...-`: 見出しの先頭のロカント。
+    // 最初の語の後のカンマを見る)
+    let Some(c0) = (0..b.len()).find(|&i| b[i] == b',' && i > 1 && b[i - 1].is_ascii_alphabetic() && b[i - 2].is_ascii_alphabetic()).or_else(|| t.find(',')) else { return n };
     let head = &t[..c0];
-    if head.contains(' ') || !head.starts_with(|c: char| c.is_ascii_uppercase()) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
+    let head_word = head.rsplit('-').next().unwrap_or(head);
+    // (`2h-Indol-2-one,1,3-dihydro-...-`, `4H-imidazol-4-one,3-ethyl-...-`: 先頭は指示水素、最後は接尾語)
+    let lead = head.find(|c: char| c.is_ascii_alphabetic() && c != 'h' && c != 'H').map_or(0, |k| k);
+    let lead_loc = lead > 0
+        && t.ends_with('-')
+        && head[..lead].ends_with('-')
+        && head[..lead].bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'' | b'H' | b'h' | b'-'))
+        && head[lead..].split('-').next().is_some_and(|w| w.len() >= 4 && w.bytes().all(|c| c.is_ascii_alphabetic()));
+    let _ = head_word;
+    if head.contains(' ') || !(head.starts_with(|c: char| c.is_ascii_uppercase()) || lead_loc) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
         return n;
     }
     if head.bytes().filter(|&c| c == b'(' || c == b'[').count() != head.bytes().filter(|&c| c == b')' || c == b']').count() {
@@ -2138,7 +2149,7 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
     let last = head.rsplit('-').next().unwrap_or(head);
     let word = last.trim_end_matches(['I', 'V', 'X', '(', ')']);
     let roman_ok = last.len() == word.len() || last[word.len()..].starts_with('(') && last.ends_with(')');
-    if !(roman_ok && word.len() >= 4 && word.chars().all(|c| c.is_ascii_alphabetic())) {
+    if !(roman_ok && (word.len() >= 4 || lead_loc && word.len() >= 2) && word.chars().all(|c| c.is_ascii_alphabetic())) {
         return n;
     }
     let rest = &t[c0 + 1..];

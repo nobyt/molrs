@@ -378,6 +378,48 @@ pub(super) fn bracketed_ring_locants(n: Normalized) -> Normalized {
         if matches!(b.get(w), Some(b'[' | b'(')) || t[j + 1..w].ends_with('o') && w < b.len() && b[w] != b']' && b[w] != b'-' {
             continue;
         }
+        // `4-[1,2,4]triazol-1-ylphenol`, `[1,2,3]triazol-1-ylbenzene`: 置換基 (`-1-yl`) なら丸括弧で囲む
+        // (`4-1,2,4-triazol-1-yl` や `1,2,4-tri(azolyl)` に読まないように)
+        let mut y = w;
+        if b.get(y) == Some(&b'-') {
+            let mut q = y + 1;
+            while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',' || b[q] == b'H' || b[q] == b'\'') {
+                q += 1;
+            }
+            if q > y + 1 && b.get(q) == Some(&b'-') {
+                y = q + 1;
+            }
+        }
+        let yl = t[y..].starts_with("yl") && y > w;
+        // (`1H-[1,2,4]triazol-3-yl`: 指示水素ごと囲む)
+        let mut h0 = i;
+        if i >= 3 && b[i - 1] == b'-' && b[i - 2] == b'H' && b[i - 3].is_ascii_digit() {
+            h0 = i - 3;
+            while h0 > 0 && (b[h0 - 1].is_ascii_digit() || b[h0 - 1] == b',' || b[h0 - 1] == b'H') {
+                h0 -= 1;
+            }
+        }
+        let enclosed = h0 > 0 && b[h0 - 1] == b'(' && t[y + 2..].starts_with(')');
+        // 前は名前の先頭・括弧か、ロカントだけ (`4-[1,2,4]triazol-1-yl`)。`3-methyl-[1,2,4]oxadiazol-5-yl` の
+        // methyl はこの環の接頭語なので囲まない
+        let bare_front = h0 == 0 || matches!(b[h0 - 1], b'(' | b'[' | b' ' | b'{') || b[h0 - 1] == b'-' && {
+            let mut q = h0 - 1;
+            while q > 0 && (b[q - 1].is_ascii_digit() || matches!(b[q - 1], b',' | b'\'')) {
+                q -= 1;
+            }
+            q < h0 - 1 && (q == 0 || matches!(b[q - 1], b'(' | b'[' | b' ' | b'{' | b'-'))
+        };
+        if yl && !enclosed && bare_front {
+            // `-yl` の後の `idene`, `ene` も含める
+            let mut e = y + 2;
+            for ext in ["idene", "idyne"] {
+                if t[e..].starts_with(ext) {
+                    e += ext.len();
+                }
+            }
+            let pieces = [Piece::Src(0..h0), Piece::Lit("(", h0), Piece::Src(h0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..e), Piece::Lit(")", e), Piece::Src(e..b.len())];
+            return bracketed_ring_locants(assemble(&n, &pieces));
+        }
         let pieces = [Piece::Src(0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..b.len())];
         return bracketed_ring_locants(assemble(&n, &pieces));
     }
