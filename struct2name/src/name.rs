@@ -818,6 +818,8 @@ impl<'a> Namer<'a> {
                 let end = match suf {
                     None => End::None,
                     Some(s) if term => End::Term(s.term.into()),
+                    // `2,5,8-trioxadecane-10-sulfonic acid`
+                    Some(s) if s.on.is_empty() => End::Add(s.add.into()),
                     Some(s) => End::On(s.on.into()),
                 };
                 (p, end, groups, anchors)

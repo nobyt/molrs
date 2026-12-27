@@ -1016,7 +1016,7 @@ pub(super) fn cas_added_h_yl(n: Normalized) -> Normalized {
             }
         }
         // `quinolinyl`, `naphthalenylcarbonyl`: 語幹は in/en/ol で終わり、その後ろが yl
-        let cut = w.find("yl").filter(|&k| k >= 4 && ["in", "en", "ol"].iter().any(|e| w[..k].ends_with(e)) && !["carbon", "sulfon", "acet"].iter().any(|x| w[..k].contains(x)));
+        let cut = w.find("yl").filter(|&k| k >= 4 && ["in", "en", "ol"].iter().any(|e| w[..k].ends_with(e)) && !["carbon", "sulfon", "sulfin", "selenin", "tellurin", "phosphin", "acet"].iter().any(|x| w[..k].contains(x)));
         let Some(k) = cut else {
             i = j + 1;
             continue;

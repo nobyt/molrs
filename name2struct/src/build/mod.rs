@@ -2100,6 +2100,10 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
     let off = f.absorb(&lk);
     for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
         let o = orders.get(k).copied().unwrap_or(1);
+        // `5,5'-(ethane-1,2-diyl)bis(thianthren-5-ium)`: スルホニウムは環の二重結合を受け持たない
+        if f.free_valence(at) < o && f.atoms[at].mancude && f.atoms[at].charge > 0 && !f.atoms[at].sat && f.atoms[at].elem != "C" {
+            f.atoms[at].sat = true;
+        }
         if f.free_valence(at) < o {
             return Err(BuildError::Valence(format!("no free valence on {} for linker", f.atoms[at].label)));
         }

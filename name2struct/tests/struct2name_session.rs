@@ -364,6 +364,13 @@ fn bridged_carboxamido_and_linkers() {
         ("undecasiloxane", "[SiH3]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH2]O[SiH3]"),
         ("4,4',4'',4'''-[ethane-1,2-diylbis(oxycarbonylpropane-3,1-diylphosphanetriyl)]tetrabutanoic acid", "OC(=O)CCCP(CCCC(O)=O)CCCC(=O)OCCOC(=O)CCCP(CCCC(O)=O)CCCC(O)=O"),
         ("3,3',3'',3'''-(indeno[1,2-b]fluorene-6,6,12,12-tetrayl)tetrapropanoic acid", "OC(=O)CCC1(CCC(O)=O)c2ccccc2-c2cc3c(cc12)-c1ccccc1C3(CCC(O)=O)CCC(O)=O"),
+        ("5-[3,4-dihydroisoquinoline-2(1H)-sulfinyl]pyridine", "O=S(N1CCc2ccccc2C1)c1cccnc1"),
+        ("5,5'-(ethane-1,2-diyl)bis(thianthren-5-ium)", "C(C[S+]1c2ccccc2Sc2ccccc12)[S+]1c2ccccc2Sc2ccccc12"),
+        ("1-ethyl 3-methyl (E)-[(4-methoxyphenyl)methylidene]propanedioate", "CCOC(=O)/C(=C/c1ccc(OC)cc1)C(=O)OC"),
+        ("ethyl (E)-(1,2,3,4-tetrahydro-9H-fluoren-9-ylidene)acetate", "CCOC(=O)/C=C/1\\C2=C(CCCC2)C3=CC=CC=C31"),
+        ("phenylphosphonic diiodide", "O=P(I)(I)c1ccccc1"),
+        ("dibenzyl 1,1'-(hex-3-enedioyl)di(pyrrolidine-2-carboxylate)", "O=C(CC=CCC(=O)N1CCCC1C(=O)OCc1ccccc1)N1CCCC1C(=O)OCc1ccccc1"),
+        ("3,3'-[[1]benzothieno[3,2-b][1]benzothiophene-2,7-diylbis(oxy)]dibenzamide", "NC(=O)c1cccc(Oc2ccc3c(c2)sc2c4ccc(Oc5cccc(c5)C(N)=O)cc4sc32)c1"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),

@@ -40,7 +40,8 @@ pub(crate) struct Linker {
 impl Linker {
     /// 括弧の要らない 1 語 (`oxy`) か。
     fn plain(&self) -> bool {
-        !self.sub && !self.text.contains(['-', '('])
+        // `(methylenedinitrilo)tetraacetic acid`
+        !self.sub && !self.text.contains(['-', '(']) && !self.text.ends_with("dinitrilo")
     }
 }
 
@@ -292,7 +293,7 @@ impl Namer<'_> {
             let many = [("di", 2), ("tri", 3), ("tetra", 4)].iter().find_map(|(p, c)| {
                 let w = plain.strip_prefix(p)?;
                 let w = w.strip_prefix('-').unwrap_or(w);
-                PLAIN.contains(&w).then(|| (c * k, w.to_string()))
+                (PLAIN.contains(&w) || yl(w.to_string()).simple).then(|| (c * k, w.to_string()))
             });
             let (n, word) = many.unwrap_or_else(|| (k, plain.to_string()));
             // `oxiranylmethyl` は `dioxiranylmethyl` にしない

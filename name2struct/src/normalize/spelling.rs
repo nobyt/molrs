@@ -502,6 +502,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("phosphonic dichloride", "phosphoryl dichloride", false, false, ""),
         ("phosphonic difluoride", "phosphoryl difluoride", false, false, ""),
         ("phosphonic dibromide", "phosphoryl dibromide", false, false, ""),
+        ("phosphonic diiodide", "phosphoryl diiodide", false, false, ""),
         ("phosphinic fluoride", "phosphinoyl fluoride", false, false, ""),
         ("phosphinic bromide", "phosphinoyl bromide", false, false, ""),
         ("phosphonothioic difluoride", "phosphorothioyl difluoride", false, false, ""),
