@@ -1279,6 +1279,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("norbornane", "bicyclo[2.2.1]heptane", false, false, ""),
         ("norbornyl", "bicyclo[2.2.1]heptyl", false, false, ""),
         // `pyrazole-3-carboxylic acid azide` (酸ハロゲン化物・アジドの古い書き方)
+        // `O-octyl hydrogen dithiocarbonate`, `O-ethyl S-methyl dithiocarbonate` (キサントゲン酸エステル)
+        ("dithiocarbonate", "carbonodithioate", false, true, ""),
+        ("thiocarbonate", "carbonothioate", false, true, ""),
         ("carboxylic acid azide", "carbonyl azide", false, false, ""),
         ("carboxylic acid chloride", "carbonyl chloride", false, false, ""),
         ("carboxylic acid bromide", "carbonyl bromide", false, false, ""),
@@ -2206,4 +2209,24 @@ pub(super) fn amine_acid_chloride_salt(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(k + 5, k + 6, ";".to_string())])
+}
+
+/// `S-Ethyl o-methyl thiocarbonate`, `o-(p-Chlorophenyl) S-(...) thiocarbonate`: S- のエステルの語と並ぶ語頭の `o-` は
+/// オルトではなく O のロカント
+pub(super) fn lowercase_o_ester_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let words: Vec<(usize, &str)> = t.split(' ').scan(0usize, |p, w| {
+        let s = *p;
+        *p += w.len() + 1;
+        Some((s, w))
+    }).collect();
+    if words.len() < 3 || !words.iter().any(|(_, w)| w.starts_with("S-") || w.starts_with("S'-") || w.starts_with("S,S-")) {
+        return n;
+    }
+    let last = words.last().unwrap().1.to_ascii_lowercase();
+    if !last.ends_with("ate") {
+        return n;
+    }
+    let hits: Vec<(usize, usize, String)> = words[..words.len() - 1].iter().filter(|(_, w)| w.starts_with("o-") || w.starts_with("o,")).map(|&(p, _)| (p, p + 1, "O".to_string())).collect();
+    replace_hits(n, &t, hits)
 }
