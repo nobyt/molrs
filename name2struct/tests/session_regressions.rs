@@ -2802,3 +2802,10 @@ fn beta_alanine_as_peptide_c_terminus() {
     same("L-leucyl-beta-alanine", "CC(C)C[C@H](N)C(=O)NCCC(=O)O");
     same("glycyl-beta-alaninamide", "NCC(=O)NCCC(N)=O");
 }
+
+#[test]
+fn acetoacetates_and_p_locant_on_phosphonic_acid() {
+    same("Ethyl 2,2-dichloroacetoacetate", "CCOC(=O)C(Cl)(Cl)C(C)=O");
+    same("ethyl acetoacetate", "CCOC(=O)CC(C)=O");
+    same("P-(3-Methyl-2-oxiranyl)phosphonic acid", "CC1OC1P(=O)(O)O");
+}

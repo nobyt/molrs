@@ -487,9 +487,10 @@ pub static RINGS: &[RingDef] = &[
     r("hexaaza-1,3,5-triene", "hexaaza-1,3,5-trien", "N=NN=NN=N", "1 2 3 4 5 6", ALL),
     RingDef { allow_suffix: false, ..r("boronic acid", "boronic acid", "B(O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("borinic acid", "borinic acid", "BO", "1 -", ALL) },
-    RingDef { allow_suffix: false, ..r("phosphonic acid", "phosphonic acid", "P(=O)(O)O", "1 - - -", ALL) },
-    RingDef { allow_suffix: false, ..r("phosphinic acid", "phosphinic acid", "P(=O)O", "1 - -", ALL) },
-    RingDef { allow_suffix: false, ..r("arsonic acid", "arsonic acid", "[As](=O)(O)O", "1 - - -", ALL) },
+    // (`P-(3-methyl-2-oxiranyl)phosphonic acid`: 中心原子は P でも指せる)
+    RingDef { allow_suffix: false, ..r("phosphonic acid", "phosphonic acid", "P(=O)(O)O", "1|P - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinic acid", "phosphinic acid", "P(=O)O", "1|P - -", ALL) },
+    RingDef { allow_suffix: false, ..r("arsonic acid", "arsonic acid", "[As](=O)(O)O", "1|As - - -", ALL) },
     r("diphosphane", "diphosphan", "PP", "1 2", ALL),
     r("diarsane", "diarsan", "[As][As]", "1 2", ALL),
     r("diborane", "diboran", "BB", "1 2", ALL),
