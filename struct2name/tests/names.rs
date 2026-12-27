@@ -1740,6 +1740,8 @@ fn locants_before_substituent_counts() {
         ("C1(CC(CC1)([SiH](N)C)[SiH2]CN)O", "3-[amino(methyl)silyl]-3-[(aminomethyl)silyl]cyclopentan-1-ol"),
         ("[CH2]CC1=CC(=CC=C1)[C]C", "2-[3-(1,1-diyloethyl)phenyl]ethyl"),
         ("[CH-]1CCC(CC1)S(=O)(=O)[O-]", "cyclohexan-1-ide-4-sulfonate"),
+        ("c1ncc(cn1)-c1cnccn1", "5-(pyrazin-2-yl)pyrimidine"),
+        ("c1coc(n1)-c1ccon1", "3-(1,3-oxazol-2-yl)-1,2-oxazole"),
         ("C1(CCC(CC1)CC1CCC(CC1)CC1CCCCC1)COCC1CCCCC1", "1-[(cyclohexylmethoxy)methyl]-4-{[4-(cyclohexylmethyl)cyclohexyl]methyl}cyclohexane"),
     ]);
 }

@@ -1229,8 +1229,14 @@ impl<'a> Namer<'a> {
             // (電荷のない母体は後: `3-[…boranuidyl]-1-methyl-1H-imidazol-3-ium`)
             let ions = if charged.is_empty() { vec![Loc::num(9999)] } else { l(charged.clone()) };
             let (ends, ions) = if valence || self.opt.full { (ends, ions) } else { (ions, ends) };
+            // 環のヘテロ原子のロカント: 組として、次に元素の順に (P-44.4.1 (e)(f))
+            let mut het: Vec<usize> = if ring.is_some() && !self.opt.full { atoms.iter().copied().filter(|&a| !m.is_c(a)).collect() } else { vec![] };
+            let set = l(het.clone());
+            het.sort_by_key(|&a| (rings::a_rank(m.el(a)), at(n, a)));
             let score = vec![
                 l(hy.iter().flat_map(|h| h.ind.clone()).collect()),
+                set,
+                het.iter().map(|&a| at(n, a)).collect(),
                 ends,
                 ions,
                 vec![Loc::num(gaps)],
