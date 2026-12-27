@@ -1600,3 +1600,14 @@ fn salts_with_counted_components() {
         ("C1CC[NH+](CC1)CCNC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1", "1-(2-{3-[N-(2-phenylethyl)pyrazinecarboxamido]propanamido}ethyl)piperidin-1-ium"),
     ]);
 }
+
+#[test]
+fn grignard_reagents() {
+    check(&[
+        ("C[Mg]Br", "bromo(methyl)magnesium"),
+        ("CC[Mg]CC", "diethylmagnesium"),
+        ("COc1ccc([Mg]Br)cc1", "bromo(4-methoxyphenyl)magnesium"),
+        ("[Mg+2].[CH3-].[Br-]", "magnesium bromide methanide"),
+        ("Br[Mg]CCCC[Mg]Br", "(butane-1,4-diyl)bis(bromomagnesium)"),
+    ]);
+}
