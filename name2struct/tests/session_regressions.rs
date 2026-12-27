@@ -3196,5 +3196,10 @@ fn lipid_maps_oxidized_chains() {
     same("PE(20:4(6E,8Z,11Z,14Z)-OH(5S)/16:0)", "CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC[C@@H](/C=C/C=C\\C/C=C\\C/C=C\\CCCCC)O)COP(=O)(O)OCCN");
     same("PE(18:3(9Z,12Z,15Z)/20:3(8Z,11Z,14Z)-2OH(5,6))", "CCCCC/C=C\\C/C=C\\C/C=C\\CC(C(CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN)O)O");
     same("PE(14:1(9Z)/20:4(5Z,8Z,11Z,13E)+=O(15))", "CCCCCC(=O)/C=C/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN");
+    // エイコサノイドのアシル (`Pge2` のような大小文字も)
+    same("MG(Pge2/0:0/0:0)", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)OC[C@H](CO)O)O)O");
+    same("PA(a-13:0/PGD1)", "CCCCC[C@@H](/C=C/[C@@H]1[C@H]([C@H](CC1=O)O)CCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC(C)CC)COP(=O)(O)O)O");
+    same("PE(14:0/Txb2)", "CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCC/C=C\\C[C@H]1[C@H](CC(O[C@@H]1/C=C/[C@H](CCCCC)O)O)O");
+    same("PGP(a-13:0/a-13:0)", "CCC(C)CCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](COP(=O)(O)O)O)OC(=O)CCCCCCCCC(C)CC");
     same("PE(22:5(4Z,7Z,10Z,13Z,19Z)-O(16,17)/18:1(11Z))", "CCCCCC/C=C\\CCCCCCCCCC(=O)O[C@H](COC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC1C(O1)C/C=C\\CC)COP(=O)(O)OCCN");
 }

@@ -24,9 +24,28 @@ enum Kind {
 }
 
 /// 鎖の略記 → 酸素に付く接頭語 (`(hexadecanoyl)oxy`, `[(9Z)-octadec-9-enoyl]oxy`, `hydroxy`)。
+/// LIPID MAPS の名前で書くエイコサノイドのアシル (`PE(PGE2/18:0)`, `PC(16:0/Txb2)`)
+const EICOSANOIDS: &[(&str, &str)] = &[
+    ("PGE2", "(Z)-7-[(1R,2R,3R)-3-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-5-oxocyclopentyl]hept-5-enoyl"),
+    ("PGE1", "7-[(1R,2R,3R)-3-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-5-oxocyclopentyl]heptanoyl"),
+    ("PGD2", "(Z)-7-[(1R,2R,5S)-5-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-3-oxocyclopentyl]hept-5-enoyl"),
+    ("PGD1", "7-[(1R,2R,5S)-5-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-3-oxocyclopentyl]heptanoyl"),
+    ("PGF2alpha", "(Z)-7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]hept-5-enoyl"),
+    ("PGF1alpha", "7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]heptanoyl"),
+    ("6 keto-PGF1alpha", "7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]-6-oxoheptanoyl"),
+    ("PGJ2", "(Z)-7-[(1S,5R)-5-[(E,3S)-3-hydroxyoct-1-enyl]-4-oxocyclopent-2-en-1-yl]hept-5-enoyl"),
+    ("TXB2", "(Z)-7-[(2R,3S,4S)-4,6-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]oxan-3-yl]hept-5-enoyl"),
+    // (LTE4 は PubChem (LIPID MAPS) ではシステインのカルボキシ基でエステルにしてある)
+    ("LTE4", "(2R)-2-amino-3-[(4S,5R,6E,8E,10Z,13Z)-1-carboxy-4-hydroxynonadeca-6,8,10,13-tetraen-5-yl]sulfanylpropanoyl"),
+];
+
 fn chain_oxy(spec: &str) -> Option<String> {
     if spec == "0:0" {
         return Some("hydroxy".into());
+    }
+    // (`Pge2`, `Txb2` のように 2 文字目から小文字でも同じ)
+    if let Some((_, acyl)) = EICOSANOIDS.iter().find(|(k, _)| k.eq_ignore_ascii_case(spec)) {
+        return Some(format!("[{acyl}]oxy"));
     }
     let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-") {
         (Kind::Alkyl, None, r)
@@ -189,11 +208,8 @@ fn chain_oxy(spec: &str) -> Option<String> {
     if !geo.is_empty() && geo.len() != bonds.len() {
         return None;
     }
-    let stereo_subs: Vec<(usize, Option<char>)> = hydroxy.iter().chain(epoxy.iter()).copied().collect();
-    let chir: Vec<(usize, String)> = stereo_subs.iter().filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
-    if !chir.is_empty() && chir.len() != stereo_subs.len() {
-        return None;
-    }
+    let chir: Vec<(usize, String)> = hydroxy.iter().chain(epoxy.iter()).filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
+    // (`-2OH(7S,17)`: 立体の書いてない位置は記述子なし)
     geo.extend(chir);
     geo.sort_by_key(|g| g.0);
     let geo: Vec<String> = geo.into_iter().map(|g| g.1).collect();
@@ -211,6 +227,7 @@ fn head(class: &str) -> Option<&'static str> {
         "PE-NMe2" => "[2-(dimethylamino)ethoxy(hydroxy)phosphoryl]oxy",
         "PS" => "[(2S)-2-amino-2-carboxyethoxy(hydroxy)phosphoryl]oxy",
         "PG" => "[(2S)-2,3-dihydroxypropoxy(hydroxy)phosphoryl]oxy",
+        "PGP" => "[hydroxy-[(2S)-2-hydroxy-3-phosphonooxypropoxy]phosphoryl]oxy",
         _ => return None,
     })
 }
@@ -218,7 +235,7 @@ fn head(class: &str) -> Option<&'static str> {
 pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
     let open = name.find('(')?;
     let class = &name[..open];
-    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "CL") {
+    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "PGP" | "CL") {
         return None;
     }
     // 後ろの `[rac]` (ラセミ: 2 位の立体なし), `[iso2]`, `[iso6]` (位置異性体の混合の代表: そのまま)
