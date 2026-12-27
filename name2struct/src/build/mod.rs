@@ -3398,6 +3398,27 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
         // `propan(18O)amide`: 接尾語で加えた原子の同位体
         for (mass, el, count, locs) in &sx.isotope {
+            // `butan-1-(2H2)amine` = ND2, `[1,1'-biphenyl]-2,2'-(2H2)diol` = OD (P-82: 接尾語の前の同位体は
+            // 接尾語のもの)。接尾語の原子に水素の余地がなければ母体に付ける
+            if locs.is_empty() && el == "H" {
+                let heavy: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem != "H").collect();
+                let room: usize = heavy.iter().map(|&a| f.free_valence_strict(a) as usize).sum();
+                if room >= *count as usize && !heavy.is_empty() {
+                    let mut left = *count as usize;
+                    while left > 0 {
+                        for &a in &heavy {
+                            if left > 0 && f.free_valence_strict(a) >= 1 {
+                                let mut h = BAtom::new("H");
+                                h.isotope = Some(*mass);
+                                let i = f.add_atom(h);
+                                f.add_bond(a, i, 1);
+                                left -= 1;
+                            }
+                        }
+                    }
+                    continue;
+                }
+            }
             if !locs.is_empty() || el == "H" {
                 parent_iso.push((*mass, el.clone(), *count, locs.clone()));
                 continue;
