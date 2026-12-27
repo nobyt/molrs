@@ -988,6 +988,10 @@ fn acid_anions(f: &Frag) -> Vec<usize> {
     if v.iter().any(|&i| f.atoms[i].elem != "C") {
         v.retain(|&i| f.atoms[i].elem != "C");
     }
+    // `methyl piperidin-1-ide-4-carboxylate`: アミドの N でなく酸の酸素
+    if v.iter().any(|&i| matches!(f.atoms[i].elem.as_str(), "O" | "S" | "Se" | "Te")) {
+        v.retain(|&i| f.atoms[i].elem != "N");
+    }
     v
 }
 

@@ -1580,7 +1580,23 @@ fn senior_parent_among_equal_groups() {
         ("CNC(=O)NCCNC(=O)N(C)C", "N,N-dimethyl-N'-{2-[(methylcarbamoyl)amino]ethyl}urea"),
         ("CNC(=N)NCCNC(=N)N(C)C", "N,N-dimethyl-N'-{2-[(N-methylcarbamimidoyl)amino]ethyl}guanidine"),
         ("CNC(=O)NCCNC(=S)N(C)C", "N-{2-[(dimethylcarbamothioyl)amino]ethyl}-N'-methylurea"),
+        ("NC(=O)C(=O)OC1CCCCC1", "cyclohexyl oxamate"),
+        ("CCOC(=O)CCc1ccccc1CCC(=O)OCCOC(=O)CCc1ccccc1CCC(=O)OCC", "ethane-1,2-diyl bis{3-[2-(3-ethoxy-3-oxopropyl)phenyl]propanoate}"),
         ("CN=P", "N-methylphosphanimine"),
         ("C[Si](C)=Nc1ccccc1", "1,1-dimethyl-N-phenylsilanimine"),
+    ]);
+}
+
+#[test]
+fn salts_with_counted_components() {
+    check(&[
+        ("NC(=S)[S-].NC(=S)[S-].[K+].[K+]", "dipotassium bis(carbamodithioate)"),
+        ("[Be+2].FC(=O)[O-].FC(=O)[O-]", "beryllium bis(carbonofluoridate)"),
+        // `triazane` は N3H5
+        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite tris(azane)"),
+        ("C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])(=O)=O.COS([O-])(=O)=O", "bis(1-methylpyridin-1-ium) bis(methyl sulfate)"),
+        ("C[NH3+].OS(=O)(=O)S(=O)(=O)[O-]", "methanaminium hydrogen dithionate"),
+        ("[Li+].COC(=O)C1CC[N-]CC1", "lithium methyl piperidin-1-ide-4-carboxylate"),
+        ("C1CC[NH+](CC1)CCNC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1", "1-(2-{3-[N-(2-phenylethyl)pyrazinecarboxamido]propanamido}ethyl)piperidin-1-ium"),
     ]);
 }

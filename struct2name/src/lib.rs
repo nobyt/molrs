@@ -499,7 +499,9 @@ const POLY: &[&str] = &[
 /// 置換基のある酸の陰イオン: `zinc bis(dimethylcarbamodithioate)`, `calcium bis(phenylacetate)` (P-16.3.4)。
 fn substituted_anion(n: &str) -> bool {
     ["di", "tri", "tetra"].iter().any(|m| n.starts_with(m))
-        || ["sulfamate", "carbamate"].contains(&n)
+        || n == "sulfamate"
+        // `dipotassium bis(carbamodithioate)`, `beryllium bis(carbonofluoridate)`
+        || n.starts_with("carbam") || n.starts_with("carbono")
         || ["yl", "fluoro", "chloro", "bromo", "iodo", "amino", "anilino", "hydroxy", "oxo", "nitro", "cyano", "phenoxy", "sulfido", "phosphoro", "phosphono"].iter().any(|s| n.contains(s))
         || ["methoxy", "ethoxy", "propoxy", "butoxy"].iter().any(|s| n.contains(s))
         // `calcium bis(benzamidoacetate)`
@@ -556,6 +558,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             // `diethanaminium` は `ethane-1,2-diaminium` とも読める: `bis(ethanaminium)`
             k if *q > 0 && !small && n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}({n})", text::bis(k)),
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
+            // `tris(azane)`: `triazane` は N3H5、`disulfur dioxide` は S2O2
+            k if *q == 0 && (n.contains(' ') || ["azane", "phosphane", "arsane", "stibane", "silane", "germane", "stannane", "borane", "sulfane", "selane", "tellane"].contains(&n.as_str())) => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),

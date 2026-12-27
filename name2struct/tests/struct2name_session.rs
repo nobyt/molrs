@@ -454,3 +454,16 @@ fn bridged_carboxamido_and_linkers() {
         same(n, s);
     }
 }
+
+#[test]
+fn esters_of_anionic_rings_and_counted_ester_anions() {
+    for (n, s) in [
+        ("methyl piperidin-1-ide-4-carboxylate", "COC(=O)C1CC[N-]CC1"),
+        ("dimethyl [2,2'-bipiperidine]-1,1'-diide-4,4'-dicarboxylate", "COC(=O)C1CC[N-]C(C1)C1CC(CC[N-]1)C(=O)OC"),
+        ("bis(1-methylpyridin-1-ium) bis(methyl sulfite)", "C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])=O.COS([O-])=O"),
+        ("3-[N-(2-phenylethyl)pyrazinecarboxamido]propanoic acid", "OC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1"),
+        ("sodium hydrogen dithionate", "[Na+].OS(=O)(=O)S(=O)(=O)[O-]"),
+    ] {
+        same(n, s);
+    }
+}

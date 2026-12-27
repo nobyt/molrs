@@ -343,7 +343,8 @@ impl<'a> Namer<'a> {
         });
         // エステル結合の数が違うもの (`… hydrogen phosphate` と `… dihydrogen phosphate`) のアルコール成分は比べない
         let links: HashSet<Option<usize>> = names.iter().map(|n| acid(&n.1).map(|x| x.2.len())).collect();
-        let acid = |n: &str| acid(n).map(|x| (x.0, x.1, if links.len() == 1 { x.2 } else { Vec::new() }));
+        // 官能母体でない書き方が混ざるとき (`… oxamate` と `… amino(oxo)acetate`) は比べない
+        let acid = |n: &str| acid(n).filter(|_| !links.contains(&None)).map(|x| (x.0, x.1, if links.len() == 1 { x.2 } else { Vec::new() }));
         names.sort_by_cached_key(|(k, n)| (*k, acid(n), n.matches(['(', '[', '{']).count(), n.len(), n.clone()));
         names.into_iter().next().map(|n| n.1).ok_or_else(|| err.unwrap())
     }
@@ -835,8 +836,10 @@ impl<'a> Namer<'a> {
                 Ok((mut score, text)) => {
                     let st: Stereo = score.split_off(score.len() - 3).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
                     // P-45.5: アルファベット順で先の名前
-                    let mut alc: Vec<AlcoholRank> = used.iter().filter(|_| ester).flat_map(|g| &g.esters).map(|e| self.alcohol_rank(e.1)).collect();
+                    let mut alc: Vec<AlcoholRank> = used.iter().filter(|_| ester).flat_map(|g| &g.esters).filter(|e| m.atoms[e.1].iso != Some(crate::mol::LINK)).map(|e| self.alcohol_rank(e.1)).collect();
                     alc.sort();
+                    // (同じ順位のものの数と、単位の外へのつなぎは比べない: `ethane-1,2-diyl bis[3-(…)propanoate]`)
+                    alc.dedup();
                     let k = (score, alc, crate::text::alpha_key(&text), st, text);
                     if best.as_ref().is_none_or(|b| k < *b) {
                         best = Some(k);
