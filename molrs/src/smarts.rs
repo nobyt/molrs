@@ -161,9 +161,12 @@ pub(crate) struct QueryDouble {
 // パーサ
 // ---------------------------------------------------------------------------
 
+const MAX_PARSE_DEPTH: usize = 64;
+
 struct Parser<'a> {
     b: &'a [u8],
     pos: usize,
+    depth: usize,
     recursives: Vec<SmartsPattern>,
 }
 
@@ -171,6 +174,7 @@ pub fn parse_smarts(s: &str) -> Result<SmartsPattern, String> {
     let mut p = Parser {
         b: s.as_bytes(),
         pos: 0,
+        depth: 0,
         recursives: Vec::new(),
     };
     let mut pat = p.parse_chain(true)?;
@@ -195,6 +199,19 @@ impl<'a> Parser<'a> {
             self.pos,
             std::str::from_utf8(self.b).unwrap_or("")
         )
+    }
+
+    fn with_depth<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.depth >= MAX_PARSE_DEPTH {
+            return Err(self.err("SMARTS nesting depth exceeded"));
+        }
+        self.depth += 1;
+        let res = f(self);
+        self.depth -= 1;
+        res
     }
 
     /// 256 以上は、どの原子も満たさない 255 とみなす。
@@ -463,7 +480,8 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Some(b'!') => {
                 self.pos += 1;
-                Ok(BondExpr::Not(Box::new(self.parse_bond_factor()?)))
+                let inner = self.with_depth(|p| p.parse_bond_factor())?;
+                Ok(BondExpr::Not(Box::new(inner)))
             }
             Some(b'-') => {
                 self.pos += 1;
@@ -612,11 +630,13 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'&' | b';') => {
                     self.pos += 1;
-                    Ok(AtomExpr::And(vec![h, self.parse_atom_expr()?]))
+                    let rest = self.with_depth(|p| p.parse_atom_expr())?;
+                    Ok(AtomExpr::And(vec![h, rest]))
                 }
                 _ => {
                     self.pos += 1;
-                    Ok(AtomExpr::Or(vec![h, self.parse_atom_expr()?]))
+                    let rest = self.with_depth(|p| p.parse_atom_expr())?;
+                    Ok(AtomExpr::Or(vec![h, rest]))
                 }
             };
         }
@@ -792,7 +812,8 @@ impl<'a> Parser<'a> {
             }
             Some(b'!') => {
                 self.pos += 1;
-                Ok(AtomExpr::Not(Box::new(self.parse_atom_factor()?)))
+                let inner = self.with_depth(|p| p.parse_atom_factor())?;
+                Ok(AtomExpr::Not(Box::new(inner)))
             }
             Some(b'$') => {
                 self.pos += 1;
@@ -800,7 +821,7 @@ impl<'a> Parser<'a> {
                     return Err(self.err("expected '(' after '$'"));
                 }
                 self.pos += 1;
-                let inner = self.parse_chain(false)?;
+                let inner = self.with_depth(|p| p.parse_chain(false))?;
                 if self.peek() != Some(b')') {
                     return Err(self.err("expected ')' after recursive SMARTS"));
                 }
@@ -1159,7 +1180,7 @@ impl MolView {
                 let class = b.class_from(x);
                 all[free[x]] = (y, bond_state(class, in_ring));
                 free[x] += 1;
-                ring_bond_count[x] += in_ring as u8;
+                ring_bond_count[x] = ring_bond_count[x].saturating_add(in_ring as u8);
                 unsaturated[x] |= (1..=4).contains(&class);
             }
         }
@@ -1170,7 +1191,10 @@ impl MolView {
             valence[b.begin_idx] += order * b.share(b.begin_idx);
             valence[b.end_idx] += order * b.share(b.end_idx);
         }
-        let valence: Vec<u8> = valence.into_iter().map(|v: f64| v.round() as u8).collect();
+        let valence: Vec<u8> = valence
+            .into_iter()
+            .map(|v: f64| v.round().clamp(0.0, 255.0) as u8)
+            .collect();
         let mut isotope = vec![None; n];
         for (a, gi) in g.parsed.atoms.iter().zip(&g.parser_to_graph) {
             if let Some(gi) = gi {
@@ -1181,8 +1205,8 @@ impl MolView {
         for (h, a) in g.atoms.iter().enumerate() {
             if a.atomic_num == 1 {
                 for &(x, _) in links.of(h) {
-                    total_h[x] += 1;
-                    plain_h[x] += isotope[h].is_none() as u8;
+                    total_h[x] = total_h[x].saturating_add(1);
+                    plain_h[x] = plain_h[x].saturating_add(isotope[h].is_none() as u8);
                 }
             }
         }
@@ -1203,7 +1227,7 @@ impl MolView {
             atomic_num: g.atoms.iter().map(|a| a.atomic_num).collect(),
             aromatic: g.atoms.iter().map(|a| a.is_aromatic).collect(),
             charge: g.atoms.iter().map(|a| a.formal_charge).collect(),
-            degree: g.adjacency.iter().map(|a| a.len() as u8).collect(),
+            degree: g.adjacency.iter().map(|a| a.len().min(255) as u8).collect(),
             total_h,
             plain_h,
             isotope,
@@ -1240,7 +1264,10 @@ impl MolView {
             first[t + 1] = all.len();
         }
         view.plain_h = (0..n)
-            .map(|t| view.degree[t] - (first[t + 1] - first[t]) as u8)
+            .map(|t| {
+                view.degree[t]
+                    .saturating_sub((first[t + 1] - first[t]).min(255) as u8)
+            })
             .collect();
         view.links = Links { first, all };
         view.n = n;
@@ -1348,7 +1375,7 @@ fn evaluate(e: &AtomExpr, env: &Env, t: usize, hand: Option<Handedness>) -> Opti
         AtomExpr::RingCount(n) => view.ring_count[t] == *n,
         AtomExpr::Hybridization(n) => view.hyb[t] == *n,
         AtomExpr::Charge(c) => view.charge[t] == *c,
-        AtomExpr::Degree(n) => view.degree[t] - view.plain_h[t] == *n,
+        AtomExpr::Degree(n) => view.degree[t].saturating_sub(view.plain_h[t]) == *n,
         AtomExpr::Valence(n) => view.valence[t] == *n,
         AtomExpr::HeteroNeighbors(n) => view.hetero_neighbors(t, false) == *n as usize,
         AtomExpr::AliphaticHeteroNeighbors(n) => view.hetero_neighbors(t, true) == *n as usize,

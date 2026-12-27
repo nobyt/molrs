@@ -42,6 +42,33 @@ pub(crate) fn style_from_name(name: &str) -> PyResult<Style> {
     }
 }
 
+fn check_positive(name: &str, v: f64) -> PyResult<f64> {
+    if v.is_finite() && v > 0.0 {
+        Ok(v)
+    } else {
+        Err(PyValueError::new_err(format!(
+            "{name} must be finite and positive, got {v}"
+        )))
+    }
+}
+
+fn check_non_negative(name: &str, v: f64) -> PyResult<f64> {
+    if v.is_finite() && v >= 0.0 {
+        Ok(v)
+    } else {
+        Err(PyValueError::new_err(format!(
+            "{name} must be finite and non-negative, got {v}"
+        )))
+    }
+}
+
+fn check_opt_positive(name: &str, v: Option<f64>) -> PyResult<Option<f64>> {
+    match v {
+        Some(x) => Ok(Some(check_positive(name, x)?)),
+        None => Ok(None),
+    }
+}
+
 /// 2D depiction style (ChemDraw-compatible metrics and journal presets).
 #[pyclass(name = "Style", module = "molrs._molrs", eq, skip_from_py_object)]
 #[derive(Debug, Clone, PartialEq)]
@@ -75,36 +102,38 @@ impl PyStyle {
         font_size_pt: Option<f64>,
         max_width_single_col_in: Option<f64>,
         max_width_double_col_in: Option<f64>,
-    ) -> Self {
+    ) -> PyResult<Self> {
         let mut s = Style::iupac_default();
         if let Some(v) = bond_length_pt {
-            s.bond_length_pt = v;
+            s.bond_length_pt = check_positive("bond_length_pt", v)?;
         }
         if let Some(v) = bond_spacing_frac {
-            s.bond_spacing_frac = v;
+            s.bond_spacing_frac = check_positive("bond_spacing_frac", v)?;
         }
         if let Some(v) = line_width_pt {
-            s.line_width_pt = v;
+            s.line_width_pt = check_positive("line_width_pt", v)?;
         }
         if let Some(v) = bold_width_pt {
-            s.bold_width_pt = v;
+            s.bold_width_pt = check_positive("bold_width_pt", v)?;
         }
         if let Some(v) = hash_spacing_pt {
-            s.hash_spacing_pt = v;
+            s.hash_spacing_pt = check_positive("hash_spacing_pt", v)?;
         }
         if let Some(v) = margin_width_pt {
-            s.margin_width_pt = v;
+            s.margin_width_pt = check_non_negative("margin_width_pt", v)?;
         }
         if let Some(v) = font_size_pt {
-            s.font_size_pt = v;
+            s.font_size_pt = check_positive("font_size_pt", v)?;
         }
         if max_width_single_col_in.is_some() {
-            s.max_width_single_col_in = max_width_single_col_in;
+            s.max_width_single_col_in =
+                check_opt_positive("max_width_single_col_in", max_width_single_col_in)?;
         }
         if max_width_double_col_in.is_some() {
-            s.max_width_double_col_in = max_width_double_col_in;
+            s.max_width_double_col_in =
+                check_opt_positive("max_width_double_col_in", max_width_double_col_in)?;
         }
-        PyStyle { inner: s }
+        Ok(PyStyle { inner: s })
     }
 
     #[classmethod]
@@ -154,8 +183,9 @@ impl PyStyle {
         self.inner.bond_length_pt
     }
     #[setter]
-    fn set_bond_length_pt(&mut self, v: f64) {
-        self.inner.bond_length_pt = v;
+    fn set_bond_length_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.bond_length_pt = check_positive("bond_length_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -163,8 +193,9 @@ impl PyStyle {
         self.inner.bond_spacing_frac
     }
     #[setter]
-    fn set_bond_spacing_frac(&mut self, v: f64) {
-        self.inner.bond_spacing_frac = v;
+    fn set_bond_spacing_frac(&mut self, v: f64) -> PyResult<()> {
+        self.inner.bond_spacing_frac = check_positive("bond_spacing_frac", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -172,8 +203,9 @@ impl PyStyle {
         self.inner.line_width_pt
     }
     #[setter]
-    fn set_line_width_pt(&mut self, v: f64) {
-        self.inner.line_width_pt = v;
+    fn set_line_width_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.line_width_pt = check_positive("line_width_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -181,8 +213,9 @@ impl PyStyle {
         self.inner.bold_width_pt
     }
     #[setter]
-    fn set_bold_width_pt(&mut self, v: f64) {
-        self.inner.bold_width_pt = v;
+    fn set_bold_width_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.bold_width_pt = check_positive("bold_width_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -190,8 +223,9 @@ impl PyStyle {
         self.inner.hash_spacing_pt
     }
     #[setter]
-    fn set_hash_spacing_pt(&mut self, v: f64) {
-        self.inner.hash_spacing_pt = v;
+    fn set_hash_spacing_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.hash_spacing_pt = check_positive("hash_spacing_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -199,8 +233,9 @@ impl PyStyle {
         self.inner.margin_width_pt
     }
     #[setter]
-    fn set_margin_width_pt(&mut self, v: f64) {
-        self.inner.margin_width_pt = v;
+    fn set_margin_width_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.margin_width_pt = check_non_negative("margin_width_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -213,8 +248,9 @@ impl PyStyle {
         self.inner.font_size_pt
     }
     #[setter]
-    fn set_font_size_pt(&mut self, v: f64) {
-        self.inner.font_size_pt = v;
+    fn set_font_size_pt(&mut self, v: f64) -> PyResult<()> {
+        self.inner.font_size_pt = check_positive("font_size_pt", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -222,8 +258,9 @@ impl PyStyle {
         self.inner.max_width_single_col_in
     }
     #[setter]
-    fn set_max_width_single_col_in(&mut self, v: Option<f64>) {
-        self.inner.max_width_single_col_in = v;
+    fn set_max_width_single_col_in(&mut self, v: Option<f64>) -> PyResult<()> {
+        self.inner.max_width_single_col_in = check_opt_positive("max_width_single_col_in", v)?;
+        Ok(())
     }
 
     #[getter]
@@ -231,8 +268,9 @@ impl PyStyle {
         self.inner.max_width_double_col_in
     }
     #[setter]
-    fn set_max_width_double_col_in(&mut self, v: Option<f64>) {
-        self.inner.max_width_double_col_in = v;
+    fn set_max_width_double_col_in(&mut self, v: Option<f64>) -> PyResult<()> {
+        self.inner.max_width_double_col_in = check_opt_positive("max_width_double_col_in", v)?;
+        Ok(())
     }
 
     fn __repr__(&self) -> String {
@@ -364,14 +402,25 @@ impl PyCoords2D {
 }
 
 impl PyCoords2D {
-    fn check_len(&self, mol: &PyMol) -> PyResult<()> {
-        if self.inner.pos.len() != mol.graph.atoms.len() {
+    pub(crate) fn check_graph(&self, g: &molrs::graph::MoleculeGraph) -> PyResult<()> {
+        if self.inner.pos.len() != g.atoms.len() || self.inner.hidden.len() != g.atoms.len() {
             return Err(DepictErrorPy::new_err(format!(
                 "Coords2D atom count ({}) does not match molecule atom count ({})",
                 self.inner.pos.len(),
-                mol.graph.atoms.len()
+                g.atoms.len()
+            )));
+        }
+        if self.inner.wedge.len() != g.bonds.len() {
+            return Err(DepictErrorPy::new_err(format!(
+                "Coords2D bond count ({}) does not match molecule bond count ({})",
+                self.inner.wedge.len(),
+                g.bonds.len()
             )));
         }
         Ok(())
+    }
+
+    fn check_len(&self, mol: &PyMol) -> PyResult<()> {
+        self.check_graph(&mol.graph)
     }
 }

@@ -121,6 +121,7 @@ pub struct Parser<'a> {
     mult_busy: RefCell<Vec<(usize, usize)>>,
     linker_memo: RefCell<HashMap<(usize, usize), Rc<Linkers>>>,
     fusion_depth: std::cell::Cell<u32>,
+    subst_depth: std::cell::Cell<u32>,
 }
 
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
@@ -214,7 +215,14 @@ fn is_vowel(c: u8) -> bool {
 
 impl<'a> Parser<'a> {
     pub fn new(text: &'a str) -> Parser<'a> {
-        Parser { lx: Lexer::new(text), memo: RefCell::new(HashMap::new()), mult_busy: RefCell::new(Vec::new()), linker_memo: RefCell::new(HashMap::new()), fusion_depth: std::cell::Cell::new(0) }
+        Parser {
+            lx: Lexer::new(text),
+            memo: RefCell::new(HashMap::new()),
+            mult_busy: RefCell::new(Vec::new()),
+            linker_memo: RefCell::new(HashMap::new()),
+            fusion_depth: std::cell::Cell::new(0),
+            subst_depth: std::cell::Cell::new(0),
+        }
     }
 
     /// 名前全体を解析する。
@@ -561,8 +569,13 @@ impl<'a> Parser<'a> {
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
     pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
+        let depth = self.subst_depth.get();
+        if depth >= 32 {
+            return Vec::new();
+        }
+        self.subst_depth.set(depth + 1);
         let mut out = Vec::new();
-        for (stereo, q, p1) in self.stereo_prefix(p, end) {
+        'outer: for (stereo, q, p1) in self.stereo_prefix(p, end) {
             for (prefixes, front, parent, suffixes) in self.body(p1, end).iter().cloned() {
                 out.push(SubstAst {
                     stereo: stereo.clone(),
@@ -579,10 +592,11 @@ impl<'a> Parser<'a> {
                 });
                 if out.len() >= max_alts() {
                     cut();
-                    return out;
+                    break 'outer;
                 }
             }
         }
+        self.subst_depth.set(depth);
         out
     }
 
@@ -591,8 +605,13 @@ impl<'a> Parser<'a> {
         if p == end {
             return vec![vec![]];
         }
+        let depth = self.subst_depth.get();
+        if depth >= 32 {
+            return Vec::new();
+        }
+        self.subst_depth.set(depth + 1);
         let mut out = Vec::new();
-        for (pre, p1) in self.prefix(p, end) {
+        'outer: for (pre, p1) in self.prefix(p, end) {
             if p1 > end || p1 == p {
                 continue;
             }
@@ -601,10 +620,11 @@ impl<'a> Parser<'a> {
                 v.extend(rest);
                 out.push(v);
                 if out.len() >= 8 {
-                    return out;
+                    break 'outer;
                 }
             }
         }
+        self.subst_depth.set(depth);
         out
     }
 
@@ -805,6 +825,11 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------------
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
+        let depth = self.subst_depth.get();
+        if depth >= 32 {
+            return Vec::new();
+        }
+        self.subst_depth.set(depth + 1);
         let mut out = self.prefix_plain(p, end);
         // `2-(18F)fluoroethyl`, `(2H3)methoxy`: 同位体の記述子は直後の接頭語の基に付く
         let (locs, p1) = match self.lx.locant_list(p, end) {
@@ -840,6 +865,7 @@ impl<'a> Parser<'a> {
                 out.push((PrefixAst { locants, mult: pre.mult, mult_form: pre.mult_form, body: PrefixBody::Subst(Box::new(s)), span: p..pre.span.end }, p2));
             }
         }
+        self.subst_depth.set(depth);
         out
     }
 
