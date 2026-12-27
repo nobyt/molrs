@@ -1355,7 +1355,7 @@ impl Namer<'_> {
             if all {
                 rs.iter_mut().for_each(|r| r.2 = "");
             }
-            if x.is_none() && (sulf != 3 || self.opt.full) {
+            if x.is_none() && (sulf != 3 || self.opt.full) || !matches!(x, None | Some("O" | "S")) {
                 return Ok(None);
             }
             // 水素が 2 つ以上残る酸は位置の書き方が決まらない

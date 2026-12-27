@@ -239,7 +239,7 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 let in_parent = (0..f.atoms.len()).any(|i| center(i) && f.atoms[i].scope == 0 && f.atoms[i].elem == "C");
                 let anywhere: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && f.atoms[i].elem == "C").collect();
                 // 接尾語の S (`(R)-2-methylpropane-2-sulfinamide`): 炭素の中心がなく、S/Se/P の中心がただ 1 つ
-                let het: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && matches!(f.atoms[i].elem.as_str(), "S" | "Se" | "P")).collect();
+                let het: Vec<usize> = (0..f.atoms.len()).filter(|&i| center(i) && (matches!(f.atoms[i].elem.as_str(), "S" | "Se" | "P" | "As" | "Si" | "Ge") || f.atoms[i].elem == "N" && f.atoms[i].charge > 0 && deg(i) == 4)).collect();
                 let ok = |i: usize| {
                     center(i) && (f.atoms[i].scope == 0 || !in_parent && anywhere.len() == 1 || !in_parent && anywhere.is_empty() && het == [i])
                 };
@@ -252,6 +252,22 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         (0..f.atoms.len())
                             .filter(|&i| ok(i) && f.atoms[i].scope == 0 && (f.atoms[i].elem == "C" || deg(i) == 4))
                             .min_by_key(|&i| (f.atoms[i].label.is_empty(), label_key(&f.atoms[i].label), i))
+                    })
+                    // `methyl hydrogen (R)-ethylphosphonate`, `O-ethyl S-propyl (R)-methylphosphonothioate`: エステルの語が付くまで
+                    // 酸の O が同じに見える。`(ethane-1,2-diyl)bis[(R)-methyl(phenyl)phosphane]`: 連結基が付くまで 2 本。
+                    // `2-cyanoethyl methyl (R)-N,N-di(propan-2-yl)phosphoramidite` は 3 本
+                    .or_else(|| {
+                        let unit = IN_MULT_UNIT.with(|c| c.get());
+                        let mut it = (0..f.atoms.len()).filter(|&i| {
+                            let ns = f.neighbors(i);
+                            let mut rest: Vec<u64> = ns.iter().filter(|&&n| f.atoms[n].charge != -1).map(|&n| cls[n]).collect();
+                            let k = rest.len();
+                            rest.sort();
+                            rest.dedup();
+                            f.atoms[i].scope == 0 && (f.atoms[i].elem == "P" || unit && f.atoms[i].elem == "Si") && !taken.contains(&i) && !f.atoms[i].mancude && rest.len() == k && (ns.len() == 4 || ns.len() == 3 && k == 1 || unit && ns.len() == 2)
+                        });
+                        let i = it.next()?;
+                        it.next().is_none().then_some(i)
                     })
                     .or_else(|| het.first().copied().filter(|&i| !in_parent && het.len() == 1 && (f.atoms[i].scope == 0 || f.neighbors(i).iter().any(|&n| f.atoms[n].scope == 0))))
                     .or_else(|| (0..f.atoms.len()).find(|&i| ok(i) && (f.atoms[i].elem == "C" || deg(i) == 4)))
@@ -269,22 +285,6 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                                 && f.free_valence(i) <= 1
                                 && f.bonds.iter().all(|b| (b.a != i && b.b != i) || b.order == 1)
                                 && f.neighbors(i).into_iter().filter(|&n| acid(n)).count() == 2
-                        });
-                        let i = it.next()?;
-                        it.next().is_none().then_some(i)
-                    })
-                    // `methyl hydrogen (R)-ethylphosphonate`, `O-ethyl S-propyl (R)-methylphosphonothioate`: エステルの語が付くまで
-                    // 酸の O が同じに見える。`(ethane-1,2-diyl)bis[(R)-methyl(phenyl)phosphane]`: 連結基が付くまで 2 本。
-                    // `2-cyanoethyl methyl (R)-N,N-di(propan-2-yl)phosphoramidite` は 3 本
-                    .or_else(|| {
-                        let unit = IN_MULT_UNIT.with(|c| c.get());
-                        let mut it = (0..f.atoms.len()).filter(|&i| {
-                            let ns = f.neighbors(i);
-                            let mut rest: Vec<u64> = ns.iter().filter(|&&n| f.atoms[n].charge != -1).map(|&n| cls[n]).collect();
-                            let k = rest.len();
-                            rest.sort();
-                            rest.dedup();
-                            f.atoms[i].scope == 0 && f.atoms[i].elem == "P" && !taken.contains(&i) && !f.atoms[i].mancude && rest.len() == k && (ns.len() == 4 && k >= 2 || ns.len() == 3 && k == 1 || unit && ns.len() == 2 && k == 2)
                         });
                         let i = it.next()?;
                         it.next().is_none().then_some(i)

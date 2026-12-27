@@ -723,7 +723,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Ion { def, charge, stereo, .. } => {
                 let mut t = template(def.smiles)?;
-                if let (Some(cip), Some(atom)) = (stereo, t.atoms.iter().position(|a| matches!(a.elem.as_str(), "P" | "S"))) {
+                if let (Some(cip), Some(atom)) = (stereo, ["P", "S"].iter().find_map(|e| t.atoms.iter().position(|a| a.elem == *e))) {
                     t.stereo.push(StereoDescriptor::Tetrahedral { atom, cip: *cip, mode: StereoMode::Absolute });
                 }
                 if let Some(c) = charge {
@@ -3816,10 +3816,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // ロカントのある記述子を先に: `(S)-(1S)-1-chloroethane-1-sulfinamide` の (S) は残った S の中心
     // `(S)-2-amino-3,3-dimethylbutane-1-sulfinyl`: 鎖の炭素なら番号が付くので、番号のない記述子は結合点の S
     // (`(S)-4-(quinolin-3-yl)-2-methylpentane-2-sulfinamide` の S も)
-    let centre = s.suffixes.iter().find(|x| x.def.names[0].contains("sulfin") || x.def.names[0].contains("sulfonimid")).and_then(|x| match x.locants.as_slice() {
+    // `(R)-N-ethyl-N,2-dimethyl-N-propylbutan-1-aminium` の N も
+    let ends = ["sulfin", "sulfonimid", "aminium"];
+    let centre = s.suffixes.iter().find(|x| ends.iter().any(|e| x.def.names[0].contains(e))).and_then(|x| match x.locants.as_slice() {
         [l] => {
             let a = f.find_label(&l.text)?;
-            f.neighbors(a).into_iter().find(|&b| f.atoms[b].elem == "S" && f.atoms[b].scope != 0)
+            f.neighbors(a).into_iter().find(|&b| f.atoms[b].elem == "S" && f.atoms[b].scope != 0 || f.atoms[b].label.starts_with('N') && f.atoms[b].charge > 0 && f.neighbors(b).len() == 4)
         }
         _ => None,
     });
