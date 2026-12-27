@@ -517,3 +517,15 @@ fn counted_cations_and_acid_salts() {
         same(n, s);
     }
 }
+
+/// 中央の環に 3 つ以上つながったスピロ (P-24.7)
+#[test]
+fn branched_polyspiro() {
+    for (n, s) in [
+        ("trispiro[[1,3,5]trithiane-2,2':4,2'':6,2'''-tris(bicyclo[2.2.1]heptane)]", "C1CC2CC1CC21SC2(CC3CCC2C3)SC2(CC3CCC2C3)S1"),
+        ("trispiro[bis(cyclohexane)-1,2':6',1''-[1,5]dithiocane-4',2'''-indene]", "C1CCCCC12SCCC1(CCCCC1)SC1(C2)C=c2ccccc2=C1"),
+        ("trispiro[cyclohexane-1,2'-[1,5]dithiocane-6',1''-cyclopentane-4',2'''-indene]", "C1CCCCC12SCCC1(CCCC1)SC1(C2)C=c2ccccc2=C1"),
+    ] {
+        same(n, s);
+    }
+}

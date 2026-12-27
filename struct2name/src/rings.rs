@@ -617,38 +617,62 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
             }
         }
     }
-    // 成分名をつなぐ形: 直鎖状につながったブロックだけ
-    if bl.len() <= 3 {
-        let orders: Vec<Vec<usize>> = if bl.len() == 2 { vec![vec![0, 1], vec![1, 0]] } else { vec![vec![0, 1, 2], vec![0, 2, 1], vec![1, 0, 2], vec![2, 1, 0], vec![1, 2, 0], vec![2, 0, 1]] };
+    // 成分名をつなぐ形: 直鎖状につながったブロック (P-24.6) か、中央の環に 3 つ以上つながったもの (P-24.7)
+    let ends: Vec<usize> = (0..bl.len()).filter(|&i| bl.iter().enumerate().filter(|(j, b)| *j != i && shared(&bl[i], b).is_some()).count() == 1).collect();
+    let mid = (bl.len() > 3 && ends.len() + 1 == bl.len()).then(|| (0..bl.len()).find(|i| !ends.contains(i))).flatten();
+    if bl.len() <= 3 || mid.is_some() || ends.len() == 2 {
+        let orders: Vec<Vec<usize>> = match bl.len() {
+            _ if mid.is_some() => vec![],
+            2 => vec![vec![0, 1], vec![1, 0]],
+            3 => vec![vec![0, 1, 2], vec![0, 2, 1], vec![1, 0, 2], vec![2, 1, 0], vec![1, 2, 0], vec![2, 0, 1]],
+            n => {
+                let mut o = vec![ends[0]];
+                while let Some(x) = (0..n).find(|x| !o.contains(x) && shared(&bl[*o.last().unwrap()], &bl[*x]).is_some()) {
+                    o.push(x);
+                }
+                if o.len() < n { vec![] } else { vec![o.clone(), o.into_iter().rev().collect()] }
+            }
+        };
         let names: Vec<Vec<RingName>> = bl.iter().map(|b| block_names(m, b)).collect::<Result<_, _>>()?;
         // `mask` のブロックだけ第 2 候補の名前にする (変えるブロックの少ない順)
-        let mut masks: Vec<usize> = (0..1 << bl.len()).filter(|k| (0..bl.len()).all(|i| k >> i & 1 == 0 || names[i].len() > 1)).collect();
+        let mut masks: Vec<usize> = if bl.len() > 6 { vec![0] } else { (0..1usize << bl.len()).filter(|k| (bl.len() < 4 || k.count_ones() < 2) && (0..bl.len()).all(|i| k >> i & 1 == 0 || names[i].len() > 1)).collect() };
         masks.sort_by_key(|k| k.count_ones());
         for mask in masks {
             let pick: Option<Vec<&RingName>> = names.iter().enumerate().map(|(i, v)| v.get(mask >> i & 1)).collect();
             let Some(pick) = pick else { continue };
+            let alpha = |i: usize| pick[i].comps[0].name.trim_start_matches(|c: char| !c.is_ascii_alphabetic()).to_string();
             let mut best: Option<(Vec<String>, RingName)> = None;
-            for o in &orders {
-                let links: Option<Vec<usize>> = o.windows(2).map(|w| shared(&bl[w[0]], &bl[w[1]])).collect();
+            let star = mid.map(|c| star_order(c, &ends, pick[c], &|i| (alpha(i), pick[i].comps[0].name.clone()), &|i| shared(&bl[c], &bl[i]).unwrap()));
+            for o in star.iter().map(|x| &x.0).chain(&orders) {
+                let links: Option<Vec<usize>> = match mid {
+                    Some(c) => Some(o.iter().filter(|&&i| i != c).map(|&i| shared(&bl[c], &bl[i]).unwrap()).collect()),
+                    None => o.windows(2).map(|w| shared(&bl[w[0]], &bl[w[1]])).collect(),
+                };
                 let Some(links) = links else { continue };
-                if links.len() == 2 && links[0] == links[1] {
+                if links.iter().collect::<BTreeSet<_>>().len() < links.len() {
                     continue;
                 }
-                let k: Vec<String> = o.iter().map(|&i| pick[i].comps[0].name.trim_start_matches(|c: char| !c.is_ascii_alphabetic()).to_string()).collect();
+                let k: Vec<String> = o.iter().map(|&i| alpha(i)).collect();
                 let mut nums = vec![];
                 // 各成分の番号の組 (スピロ原子が低いものを選ぶ)
                 let lists: Vec<Vec<Num>> = o
                     .iter()
                     .enumerate()
                     .map(|(pos, &i)| {
-                        let sp: Vec<usize> = links.iter().enumerate().filter(|(j, _)| *j == pos || *j + 1 == pos).map(|x| *x.1).collect();
+                        let sp: Vec<usize> = links.iter().copied().filter(|a| bl[i].contains(a)).collect();
                         let kk = |n: &Num| {
                             let mut v: Vec<Loc> = sp.iter().map(|a| n[a].clone()).collect();
                             v.sort();
                             (v, sp.iter().map(|a| n[a].clone()).collect::<Vec<_>>())
                         };
-                        let b = pick[i].nums.iter().map(|n| kk(&n[0])).min().unwrap();
-                        pick[i].nums.iter().filter(|n| kk(&n[0]) == b).map(|n| n[0].iter().map(|(a, l)| (*a, l.primed(pos as u8))).collect()).collect()
+                        let own: Vec<&Num> = match &star {
+                            Some((_, v)) if mid == Some(i) => v.iter().collect(),
+                            _ => {
+                                let b = pick[i].nums.iter().map(|n| kk(&n[0])).min().unwrap();
+                                pick[i].nums.iter().map(|n| &n[0]).filter(|n| kk(n) == b).collect()
+                            }
+                        };
+                        own.into_iter().map(|n| n.iter().map(|(a, l)| (*a, l.primed(pos as u8))).collect()).collect()
                     })
                     .collect();
                 let mut idx = vec![0; lists.len()];
@@ -682,6 +706,31 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
     }
     out.sort_by_key(|x| x.0);
     Ok(out.into_iter().map(|x| x.1).collect())
+}
+
+/// 分岐したスピロの成分の順と、中央の環の番号 (P-24.7.1–P-24.7.3)。`k`: 名前の順の鍵、`at`: 中央の環とのスピロ原子。
+///
+/// 端の環がすべて同じなら中央が先。違えば、アルファベット順で最初の端の環、中央、残りの順で、
+/// 最初の環が中央のいちばん小さい位置に付く。同じ名前の環は中央のロカントの順。
+fn star_order(c: usize, ends: &[usize], mid: &RingName, k: &dyn Fn(usize) -> (String, String), at: &dyn Fn(usize) -> usize) -> (Vec<usize>, Vec<Num>) {
+    let same = ends.iter().all(|&i| k(i) == k(ends[0]));
+    let all: Vec<_> = mid
+        .nums
+        .iter()
+        .map(|n| {
+            let loc = |i: usize| n[0][&at(i)].clone();
+            let mut o = ends.to_vec();
+            o.sort_by_key(|&i| (k(i), loc(i)));
+            let seq: Vec<Loc> = o.iter().map(|&i| loc(i)).collect();
+            let mut set = seq.clone();
+            set.sort();
+            o.insert(usize::from(!same), c);
+            ((seq[0].clone(), set, seq), o, n[0].clone())
+        })
+        .collect();
+    let best = all.iter().map(|x| (x.0.clone(), x.1.clone())).min().unwrap();
+    let nums = all.into_iter().filter(|x| x.0 == best.0 && x.1 == best.1).map(|x| x.2).collect();
+    (best.1, nums)
 }
 
 /// 単環を 3 つ以上つないだスピロ (`dispiro[4.2.4^{8}.2^{5}]tetradecane`)。端の環のスピロ原子の隣から番号を
