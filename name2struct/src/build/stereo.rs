@@ -127,6 +127,17 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
             if atom.is_none() {
                 candidates.sort_by_key(|&(a, b)| f.atoms[a].scope != 0 && f.atoms[b].scope != 0);
             }
+            // `N'-{(Z)-[2-hydroxy-5-(phenyldiazenyl)phenyl]methylidene}…`: ylidene の結合点が母体にあれば、
+            // 括弧の中の二重結合より先
+            if let (None, "E" | "Z", &[(x, 2)]) = (atom, d, f.attach.as_slice()) {
+                let ns = f.neighbors(x);
+                let cls = sym_classes(f);
+                let acyclic = f.atoms[x].scope == 0 && ns.iter().all(|&n| bond_ring_size(f, x, n).is_none());
+                let open = acyclic && (ns.len() == 1 || matches!(ns[..], [p, q] if cls[p] != cls[q]));
+                if open && candidates.iter().all(|&(a, b)| f.atoms[a].scope != 0 && f.atoms[b].scope != 0) {
+                    candidates.clear();
+                }
+            }
             match candidates.first() {
                 Some(&(a, b)) => {
                     if d == "cis" || d == "trans" {

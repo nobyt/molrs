@@ -353,6 +353,15 @@ fn gem_amides_and_bracketed_assemblies() {
 #[test]
 fn bridged_carboxamido_and_linkers() {
     for (n, s) in [
+        ("2-(decahydro-1,4:5,8-dimethanonaphthalene-2-carboxamido)ethanol", "OCCNC(=O)C1CC2CC1C1C3CCC(C3)C21"),
+        // 同じ番号の酸が 2 つあるエステル
+        ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
+        ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),
+        ("2-deuterio 1-methyl benzene-1,2-dicarboxylate", "COC(=O)c1ccccc1C(=O)O[2H]"),
+        ("cyclohexane-1,4-diylbis(methylene) bis(phosphate)", "[O-]P([O-])(=O)OCC1CCC(CC1)COP([O-])([O-])=O"),
+        ("benzenetellurinyl trifluoroacetate", "FC(F)(F)C(=O)O[Te](=O)c1ccccc1"),
+        // (Z) は括弧の中の N=N ではなく C=N
+        ("N'-{(Z)-[5-(phenyldiazenyl)phenyl]methylidene}acetohydrazide", "CC(=O)N/N=C\\c1cccc(c1)N=Nc1ccccc1"),
         ("2-(1,4-dihydro-1,4-methanonaphthalene-9-carboxamido)acetic acid", "OC(=O)CNC(=O)C1C2C=CC1c1ccccc21"),
         ("2-(1,2,3,4-tetrahydro-1,4-methanonaphthalene-9-sulfonamido)acetic acid", "OC(=O)CNS(=O)(=O)C1C2CCC1c1ccccc21"),
         ("2-[8-oxo-1,5,6,8-tetrahydro-2H-1,5-methanopyrido[1,2-a][1,5]diazocine-3(4H)-carboxamido]acetic acid", "OC(=O)CNC(=O)N1CC2CC(C1)c1cccc(=O)n1C2"),

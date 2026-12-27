@@ -2629,6 +2629,8 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
             let bridged = BRIDGE.iter().any(|w| {
                 head.match_indices(w).any(|(i, _)| {
                     let at = head[..i].strip_suffix('(').unwrap_or(&head[..i]);
+                    // `1,4:5,8-dimethanonaphthalene`
+                    let at = at.strip_suffix("di").or(at.strip_suffix("tri")).filter(|h| h.ends_with('-')).unwrap_or(at);
                     let locs = at.strip_suffix('-').map_or("", |h| &h[h.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',').map_or(0, |x| x + 1)..]);
                     locs.split(',').count() == 2 && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) && at.matches(['(', '[', '{']).count() == at.matches([')', ']', '}']).count()
                 })

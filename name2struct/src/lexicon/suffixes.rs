@@ -124,6 +124,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { attach_order: Some(1), ..s(&["sulfinyl"], AddGroup, &[("S=O", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["seleninyl"], AddGroup, &[("[Se]=O", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["selenonyl"], AddGroup, &[("[Se](=O)=O", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["tellurinyl"], AddGroup, &[("[Te]=O", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["telluronyl"], AddGroup, &[("[Te](=O)=O", 1)]) },
     s(&["sulfenic acid"], AddGroup, &[("SO", 1)]),
     s(&["sulfenate"], AddGroup, &[("S[O-]", 1)]),
     SuffixDef { attach_order: Some(1), ..s(&["sulfenyl"], AddGroup, &[("S", 1)]) },

@@ -608,6 +608,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
         if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
             let mut f = build_subst(s, ctx)?;
+            // `…diylbis(methylene) bis(phosphate)`
+            reduce_linked_attach(&mut f, *mult);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
             if points.len() == *mult as usize {
                 f.attach.clear();

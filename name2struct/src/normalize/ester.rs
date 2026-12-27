@@ -487,7 +487,7 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
             body = &w[list + 1 + m.len()..];
         }
         let yl = body.trim_start_matches(['(', '[', '{']).trim_end_matches([')', ']', '}']);
-        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !yl.ends_with("yl") || yl.starts_with("o-") {
+        if d == 0 || w.as_bytes().get(d) != Some(&b'-') || !(yl.ends_with("yl") || matches!(yl, "deuterio" | "tritio")) || yl.starts_with("o-") {
             break;
         }
         // `10-(2-methylbicyclo[3.2.0]heptan-3-yl)`: 語全体が括弧の中
@@ -512,8 +512,10 @@ pub(super) fn ester_word_hits(lo: &str) -> Vec<usize> {
     // 酸の位置は重ならず、`…-1,3-dicarboxylate` の並びの中にある (`4-chlorophenyl 4-methylpentyl benzene-1,3-dicarboxylate`)
     let nums: Vec<&str> = words.iter().map(|&w| lo[..w].rfind(' ').map_or(&lo[..w], |k| &lo[k + 1..w])).collect();
     let own: Vec<&str> = last.strip_suffix("-dicarboxylate").and_then(|h| h.rsplit_once('-')).map(|(_, l)| l.split(',').collect()).unwrap_or_default();
-    // (`4-ethyl 4-methyl …-4,4-dicarboxylate` は重なってよい)
-    let gem = own.len() == 2 && own[0] == own[1];
+    // (`4-ethyl 4-methyl …-4,4-dicarboxylate`, `1-tert-butyl 4-ethyl 4-methyl …-1,4,4-tricarboxylate` は、並びにある数まで重なってよい)
+    let all: Vec<&str> = ["-dicarboxylate", "-tricarboxylate", "-tetracarboxylate"].iter().find_map(|e| last.strip_suffix(e)).and_then(|h| h.rsplit_once('-')).map(|(_, l)| l.split(',').collect()).unwrap_or_default();
+    let count = |v: &[&str], x: &str| v.iter().filter(|y| **y == x).count();
+    let gem = nums.iter().all(|x| count(&nums, x) <= count(&all, x));
     if !gem && nums.iter().enumerate().any(|(i, x)| nums[..i].contains(x)) {
         return vec![];
     }
