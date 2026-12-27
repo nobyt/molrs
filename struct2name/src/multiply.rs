@@ -319,9 +319,15 @@ impl Namer<'_> {
                 let w = w.strip_prefix('(').and_then(|x| x.strip_suffix(')')).filter(|x| x.ends_with("decyl")).unwrap_or(w);
                 (PLAIN.contains(&w) || yl(w.to_string()).simple).then(|| (c * k, w.to_string()))
             });
+            // 酸塩の水素: `disodium dihydrogen (hydroxymethylene)bis(phosphonate)`
+            let many = many.or_else(|| match plain {
+                "hydrogen" => Some((k, "hydrogen".to_string())),
+                "dihydrogen" => Some((2 * k, "hydrogen".to_string())),
+                _ => None,
+            });
             let (n, word) = many.unwrap_or_else(|| (k, plain.to_string()));
             // `oxiranylmethyl` は `dioxiranylmethyl` にしない
-            let simple = PLAIN.contains(&word.as_str()) || yl(word.clone()).simple;
+            let simple = PLAIN.contains(&word.as_str()) || word == "hydrogen" || yl(word.clone()).simple;
             let unit = !word.starts_with(|c: char| c.is_ascii_digit());
             out = format!("{} ", times(n, &Sub { text: word, simple, amido: None, unit }, false));
             if let Some((l, _)) = tags {

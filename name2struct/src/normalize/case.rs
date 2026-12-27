@@ -15,7 +15,9 @@ pub(super) fn case_fixes(mut n: Normalized) -> Normalized {
             j += 1;
         }
         // `2'h-` は小文字の指示水素 (下で 2'H にする)
-        if j + 1 < len && matches!(b[j], b'a'..=b'g') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\'') {
+        if j + 1 < len && matches!(b[j], b'a'..=b'g') && (matches!(b[j + 1], b',' | b'-' | b')' | b'R' | b'S' | b'E' | b'Z' | b'H') || b[j + 1] == b'\''
+                // `3a,3'a(4H,4'H)-dicarboxylate`
+                || b[j + 1] == b'(' && b.get(j + 2).is_some_and(u8::is_ascii_digit)) {
             let letter = b[j];
             b.copy_within(i..j, i + 1);
             b[i] = letter;
