@@ -2758,3 +2758,10 @@ fn flavylium_b_ring_locants_and_phenanthridinone() {
     same("4-Methylthioflavylium perchlorate", "Cc1cc(-c2ccccc2)[s+]c2ccccc12.[O-]Cl(=O)(=O)=O");
     same("2-Phenylphenanthridinone", "O=C1Nc2ccc(cc2-c2ccccc12)-c1ccccc1");
 }
+
+#[test]
+fn triphenylmethane_ring_locants() {
+    same("4-Methoxytriphenylmethane", "COC1=CC=C(C=C1)C(C2=CC=CC=C2)C3=CC=CC=C3");
+    same("4,4'-diaminotriphenylmethane", "Nc1ccc(cc1)C(c1ccccc1)c1ccc(N)cc1");
+    same("4,4',4''-trimethoxytriphenylmethane", "COc1ccc(cc1)C(c1ccc(OC)cc1)c1ccc(OC)cc1");
+}
