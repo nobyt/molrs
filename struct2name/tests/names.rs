@@ -1688,3 +1688,14 @@ fn bridged_system_with_more_double_bonds() {
         ("C1CC23C=CC1C=C2CCCC3", "5,6,7,8-tetrahydro-2H-2,4a-ethanonaphthalene"),
     ]);
 }
+
+#[test]
+fn descriptors_on_wide_conjugated_systems() {
+    check(&[
+        // 節の上限で比較が途中で切れて `3E` になっていた (RDKit と OPSIN は Z)
+        (
+            "C1=C(c2ccccc2)C(=C)c2c(C#N)c3c(c(C#N)c21)/C(=C(\\C#N)c1ccccc1)C(c1ccccc1)=C3C#N",
+            "(3Z)-3-[cyano(phenyl)methylidene]-7-methylidene-2,6-diphenyl-3,7-dihydro-s-indacene-1,4,8-tricarbonitrile",
+        ),
+    ]);
+}
