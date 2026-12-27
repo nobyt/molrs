@@ -181,6 +181,24 @@ pub fn normalize(name: &str) -> Normalized {
         while e > 1 && b[e - 1] == b'\'' {
             e -= 1;
         }
+        // `N*4*-cyclohexyl`, `N*2*,N*2*-dimethyl` (CAS 風の上付き)。`(1R*,2S*)` の R*, S* とは別:
+        // 前が R/S/E/Z でなく、中は数字 (+ 小文字 1 つ) だけ
+        if c == b'*' && b[e - 1].is_ascii_uppercase() && !matches!(b[e - 1], b'R' | b'S' | b'E' | b'Z') && (e < 2 || !b[e - 2].is_ascii_alphabetic()) {
+            let mut q = i + 1;
+            while q < b.len() && b[q].is_ascii_digit() {
+                q += 1;
+            }
+            if q < b.len() && b[q].is_ascii_lowercase() && q > i + 1 {
+                q += 1;
+            }
+            if q > i + 1 && b.get(q) == Some(&b'*') {
+                text.remove(q);
+                to_orig.remove(q);
+                text.remove(i);
+                to_orig.remove(i);
+                continue;
+            }
+        }
         if (c == b'~' || c == b'^') && b[e - 1].is_ascii_alphabetic() && (b[e - 1].is_ascii_uppercase() || b.get(e.wrapping_sub(2)).is_some_and(|x| x.is_ascii_uppercase())) {
             let mut q = i + 1;
             while q < b.len() && (b[q].is_ascii_alphanumeric() || b[q] == b'\'') {
@@ -248,6 +266,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = alkylene_oxide(n);
+    n = n_carbamoylalkyl(n);
     n = alkylenebis_amide_n(n);
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
@@ -2444,6 +2463,56 @@ fn match_close(t: &str, open: usize) -> Option<usize> {
 }
 
 /// `5,6-chrysenequinone`, `9,10-phenanthrenequinone` = chrysene-5,6-dione
+/// `N-propylcarbamoylmethyl-benzamide`, `N-cyclopentylcarbamoylmethyl-acetamide` (PubChem): 元素のロカントは
+/// 入れ子全体 (methyl) のもの → `N-[(propylcarbamoyl)methyl]-` (OPSIN と同じ)。前の基は括弧もロカントもない 1 語
+fn n_carbamoylalkyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    let mut i = 0;
+    while let Some(off) = t[i..].find("carbamoylmethyl") {
+        let k = i + off;
+        let end = k + "carbamoylmethyl".len();
+        i = end;
+        // 後は `-` か母体の語の先頭の文字
+        if !b.get(end).is_some_and(|&c| c == b'-' || c.is_ascii_lowercase()) || t[end..].starts_with("-carb") {
+            continue;
+        }
+        // 前の基: 小文字だけで `yl` で終わる
+        let mut s0 = k;
+        while s0 > 0 && b[s0 - 1].is_ascii_lowercase() {
+            s0 -= 1;
+        }
+        if k - s0 < 4 || !t[s0..k].ends_with("yl") {
+            continue;
+        }
+        // その前は `N-` / `N1-` (先頭か区切りの後)
+        if s0 < 2 || b[s0 - 1] != b'-' {
+            continue;
+        }
+        let mut e = s0 - 1;
+        while e > 0 && b[e - 1].is_ascii_digit() {
+            e -= 1;
+        }
+        if e == 0 || b[e - 1] != b'N' || (e >= 2 && !matches!(b[e - 2], b'-' | b'(' | b'[' | b' ')) {
+            continue;
+        }
+        pieces.push(Piece::Src(last..s0));
+        pieces.push(Piece::Lit("[(", s0));
+        pieces.push(Piece::Src(s0..k + "carbamoyl".len()));
+        pieces.push(Piece::Lit(")", k + 9));
+        pieces.push(Piece::Src(k + 9..end));
+        pieces.push(Piece::Lit("]", end));
+        last = end;
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
+}
+
 /// 官能種類の `ethylene oxide`, `propylene oxide`, `isobutylene oxide` (アルキレンの語のエポキシド) と、
 /// `4-quinolylethylene oxide`, `styrylethylene oxide` (1 価の基の付いた ethylene oxide) → oxirane
 fn alkylene_oxide(n: Normalized) -> Normalized {
