@@ -648,7 +648,13 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("oleate", "(9Z)-octadec-9-enoate", false, true, ""),
     ("mesylate", "methanesulfonate", false, true, ""),
     ("besylate", "benzenesulfonate", false, true, ""),
+    ("para-toluenesulfon", "4-methylbenzenesulfon", false, false, ""),
     ("p-toluenesulfon", "4-methylbenzenesulfon", false, false, ""),
+    // `5-Chloro-o-toluenesulfonamide`, `4-Chloro-m-toluenesulfonamide` (CAS): 番号はトルエンのもの (メチルが 1)
+    ("ortho-toluenesulfon", "toluene-2-sulfon", false, false, ""),
+    ("meta-toluenesulfon", "toluene-3-sulfon", false, false, ""),
+    ("o-toluenesulfon", "toluene-2-sulfon", false, false, ""),
+    ("m-toluenesulfon", "toluene-3-sulfon", false, false, ""),
     ("aminoiminomethyl", "carbamimidoyl", false, false, ""),
     ("1,2-xylene", "1,2-dimethylbenzene", false, true, ""),
     ("1,3-xylene", "1,3-dimethylbenzene", false, true, ""),
@@ -2091,6 +2097,25 @@ pub(super) fn parenthesized_indicated_h(n: Normalized) -> Normalized {
         let ih = &t[i + 1..j + 1];
         hits.push((i, j + 2, if i == 0 { format!("{ih}-") } else { format!("-{ih}-") }));
         i = j + 2;
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `N-methyl-4-toluenesulfonamide`, `(4-toluenesulfonyl)amino` → `toluene-4-sulfon...` (ロカントの並びの一部は除く)
+pub(super) fn numbered_toluenesulfon(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (k, _) in lo.match_indices("-toluenesulfon") {
+        if k == 0 || !matches!(b[k - 1], b'2' | b'3' | b'4') {
+            continue;
+        }
+        let d = k - 1;
+        if d > 0 && !matches!(b[d - 1], b'-' | b'(' | b'[' | b' ') {
+            continue;
+        }
+        hits.push((d, k + "-toluenesulfon".len(), format!("toluene-{}-sulfon", b[d] as char)));
     }
     replace_hits(n, &t, hits)
 }

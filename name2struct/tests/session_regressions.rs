@@ -2741,3 +2741,12 @@ fn n_protected_saturated_rings() {
     same("N-Boc-piperazine", "CC(C)(C)OC(=O)N1CCNCC1");
     same("N-Cbz-pyrrolidine", "O=C(OCc1ccccc1)N1CCCC1");
 }
+
+#[test]
+fn ortho_meta_toluenesulfonamides() {
+    same("N-Ethyl-o-toluenesulfonamide", "CCNS(=O)(=O)C1=CC=CC=C1C");
+    same("5-Chloro-o-toluenesulfonamide", "CC1=C(C=CC(=C1)Cl)S(=O)(=O)N");
+    same("4-Chloro-m-toluenesulfonamide", "CC1=CC(=C(C=C1)Cl)S(=O)(=O)N");
+    same("o-Toluenesulfonamide, 4-amino-N-(2-hydroxyethyl)-", "CC1=C(C=CC(=C1)N)S(=O)(=O)NCCO");
+    same("N-methyl-4-toluenesulfonamide", "CNS(=O)(=O)c1ccc(C)cc1");
+}

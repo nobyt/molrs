@@ -207,6 +207,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = mojibake_prime(n);
+    n = cas_toluenesulfon_heading(n);
     n = cas_heading_stereo_first(n);
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
@@ -291,6 +292,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = o_ester_thiocarbamate(n);
     n = spaced_ane_sulfonate(n);
     n = parenthesized_indicated_h(n);
+    n = numbered_toluenesulfon(n);
     n = glued_alkyl_ester(n);
     n = case_fixes(n);
     n = added_h_hyphen(n);
