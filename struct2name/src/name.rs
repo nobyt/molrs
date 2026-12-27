@@ -1347,6 +1347,8 @@ impl<'a> Namer<'a> {
         let marked = !self.opt.full && !(iso.is_empty() && hot.is_empty());
         let lone = lone && !marked;
         let lone = lone || !marked && !self.opt.full && ring.is_none() && j.extra.is_empty() && charged.is_empty() && matches!(&j.end, End::Term(w) if matches!(w.as_str(), "oic acid" | "nitrile" | "al")) && atoms.len() == 4 && j.anchors.len() == 2 && subs.len() == 1 && dbl.is_empty() && trp.is_empty();
+        // 環でも同じ (`chlorotrioxetane`, `methyldioxirane`)
+        let lone = lone || !marked && !self.opt.full && ring.is_some() && matches!(j.end, End::None) && charged.is_empty() && !subs.is_empty() && atoms.iter().filter(|&&a| !matches!(m.el(a), "O" | "S" | "Se") || m.adj[a].len() > 2).count() == 1;
         // P-14.3.4.5: 置換できる水素がすべて同じ基に替わっている (`octafluoropropanimidamide`)
         let whole = !self.opt.full && iso.len() == cold && !single && charged.is_empty() && subs.len() > 1 && {
             let t = &subs[0].1.text;

@@ -137,7 +137,7 @@ impl Namer<'_> {
                 None => self.carbonic(c),
                 x => Ok(x),
             },
-            "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && m.el(x.0) == "N") => self.sulfanone(c),
+            "S" if !self.opt.full && m.adj[c].iter().any(|x| x.1 == 2 && matches!(m.el(x.0), "N" | "C")) => self.sulfanone(c),
             "S" => match self.polyacid(c)? {
                 None => self.sulfuric(c),
                 x => Ok(x),
@@ -1647,32 +1647,38 @@ impl Namer<'_> {
     /// `(methylimino)-lambda6-sulfanedione`、`ethyl(methyl)-lambda4-sulfanediimine`。
     fn sulfanone(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let (mut oxo, mut imino, mut l) = (0, vec![], vec![]);
+        let (mut oxo, mut imino, mut l, mut thial) = (0, vec![], vec![], None);
         for &(b, o) in &m.adj[c] {
             match (o, m.el(b)) {
                 (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => oxo += 1,
                 (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0)) && !m.ez.contains_key(&key(c, b)) => imino.push(b),
+                (2, "C") if thial.is_none() && m.atoms[b].q == 0 => thial = Some((b, m.ez.get(&key(c, b)).copied())),
                 (1, "C") => l.push((At::None, self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
         let st = m.atoms[c].rs.map(|r| format!("({r})-")).unwrap_or_default();
         // N の置換基だけなら位置は書かない (P-14.3.4.5)
-        if oxo == 0 && imino.len() > 1 && l.is_empty() && st.is_empty() && imino.iter().all(|&b| m.atoms[b].h == 0 && m.others(b, c).len() == 1) {
+        if oxo == 0 && thial.is_none() && imino.len() > 1 && l.is_empty() && st.is_empty() && imino.iter().all(|&b| m.atoms[b].h == 0 && m.others(b, c).len() == 1) {
             let l = imino.iter().map(|&b| Ok((At::None, self.sub(m.others(b, c)[0].0, b, 1, None)?))).collect::<R<Vec<_>>>()?;
             return Ok(Some((rank::IMINE - 1, format!("{}-lambda{}-sulfane{}imine", Prefixes::new(l).text(false), m.bond_sum(c), di(imino.len())))));
         }
         // `S,S-diethyl-N-phenyl-lambda4-sulfanimine` (P-68.4.3.3)
-        if oxo == 0 && imino.len() == 1 && m.bond_sum(c) == 4 && m.atoms[c].h == 0 && m.others(imino[0], c).iter().all(|x| !m.is_acyl_c(x.0)) {
+        if oxo == 0 && thial.is_none() && imino.len() == 1 && m.bond_sum(c) == 4 && m.atoms[c].h == 0 && m.others(imino[0], c).iter().all(|x| !m.is_acyl_c(x.0)) {
             let mut v: Vec<(At, Sub)> = l.into_iter().map(|x| (At::Tag("S".into()), x.1)).collect();
             v.extend(self.tagged(&[(imino[0], c, At::Tag("N".into()))])?);
             return Ok(Some((rank::IMINE - 1, format!("{st}{}-lambda4-sulfanimine", Prefixes::new(self.drop_same(v, 3)).text(false)))));
         }
         // `diphenyl-lambda6-sulfanediimine` (P-68.4.3.5)
-        if oxo == 0 && imino.len() == 2 && m.atoms[c].h == 0 && l.len() == 2 && imino.iter().all(|&b| m.atoms[b].h == 1) {
+        if oxo == 0 && thial.is_none() && imino.len() == 2 && m.atoms[c].h == 0 && l.len() == 2 && imino.iter().all(|&b| m.atoms[b].h == 1) {
             return Ok(Some((rank::IMINE - 1, format!("{st}{}-lambda6-sulfanediimine", Prefixes::new(l).text(false)))));
         }
-        if oxo == 0 || imino.is_empty() || m.atoms[c].h > 0 {
+        // `propylidene-lambda4-sulfanone`, `dimethyl(methylidene)-lambda6-sulfanone`
+        let ylidene = thial.is_some();
+        if let Some((x, z)) = thial {
+            l.push((At::None, self.sub(x, c, 2, z)?));
+        }
+        if oxo == 0 || imino.is_empty() && !ylidene || m.atoms[c].h > 0 {
             return Ok(None);
         }
         for b in imino {
