@@ -210,6 +210,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
     n = shouting_name(n);
+    n = alkylenebis_amide_n(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
     n = bracket_bis_parent(n);
@@ -343,6 +344,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = halide_acid_salt(n);
     n = lowercase_o_ester_locant(n);
     n = amine_acid_chloride_salt(n);
+    n = fatty_acid_amides(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = ester_anion_mult(n);
@@ -453,7 +455,6 @@ pub fn normalize(name: &str) -> Normalized {
     n = amic_acid_ez(n);
     n = linker_di_locant_parent(n);
     n = prefixed_paren_ylidene(n);
-    n = fatty_acid_amides(n);
     n = phenol_then_ester_word(n);
     n = leftover_racemic_dl(n);
     n = trailing_salt_note(n);
