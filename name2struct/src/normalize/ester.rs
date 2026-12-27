@@ -824,3 +824,39 @@ pub(super) fn cas_monoester_of_diacid(n: Normalized) -> Normalized {
     let s0 = w.len() - group.len() + (group.len() - inner.len()) / 2;
     assemble(&n, &[Piece::Src(s0..s0 + inner.len()), Piece::Lit(" hydrogen", sp), Piece::Src(sp..t.len())])
 }
+
+/// `1-Ethyl 3-methyl malonate`, `1-(4-tert-butylphenyl) 2-phenyl phthalate`: ロカントの付いたエステルの語と慣用名の二酸
+/// → 系統名 (`propanedioate`, `benzene-1,2-dicarboxylate`)。ロカントはその酸の炭素 (環なら環の位置)
+pub(super) fn locant_esters_of_trivial_diacid(n: Normalized) -> Normalized {
+    // (慣用名, 系統名, 2 つ目のエステルのロカント)
+    const ACIDS: &[(&str, &str, u8)] = &[
+        ("malonate", "propanedioate", b'3'),
+        ("succinate", "butanedioate", b'4'),
+        ("glutarate", "pentanedioate", b'5'),
+        ("adipate", "hexanedioate", b'6'),
+        ("pimelate", "heptanedioate", b'7'),
+        ("suberate", "octanedioate", b'8'),
+        ("azelate", "nonanedioate", b'9'),
+        ("terephthalate", "benzene-1,4-dicarboxylate", b'4'),
+        ("isophthalate", "benzene-1,3-dicarboxylate", b'3'),
+        ("phthalate", "benzene-1,2-dicarboxylate", b'2'),
+        ("fumarate", "(2E)-but-2-enedioate", b'4'),
+        ("maleate", "(2Z)-but-2-enedioate", b'4'),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.rfind(' ') else { return n };
+    let Some(&(_, to, hi)) = ACIDS.iter().find(|(a, _, _)| lo[k + 1..] == **a) else { return n };
+    // 前の語 (2 つ以上) がどれも `1-ethyl`, `3-(...)` のようにロカントで始まる
+    let words: Vec<&str> = lo[..k].split(' ').collect();
+    if words.len() != 2 || !words.iter().all(|w| w.as_bytes().first().is_some_and(u8::is_ascii_digit) && w.as_bytes().get(1) == Some(&b'-') && (w.ends_with("yl") || w.ends_with(']') || w.ends_with(')'))) {
+        return n;
+    }
+    // ロカントは 1 と末端 (`2-hydroxyethyl 4-hydroxybutyl phthalate` は置換基のロカント)
+    let mut ls: Vec<u8> = words.iter().map(|w| w.as_bytes()[0]).collect();
+    ls.sort();
+    if ls != [b'1', hi] {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 1, t.len(), to.to_string())])
+}

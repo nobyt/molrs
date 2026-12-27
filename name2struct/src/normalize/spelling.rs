@@ -2235,3 +2235,22 @@ pub(super) fn lowercase_o_ester_locant(n: Normalized) -> Normalized {
     let hits: Vec<(usize, usize, String)> = words[..words.len() - 1].iter().filter(|(_, w)| w.starts_with("o-") || w.starts_with("o,")).map(|&(p, _)| (p, p + 1, "O".to_string())).collect();
     replace_hits(n, &t, hits)
 }
+
+/// `2-furfurylamine`, `(2-furfurylamino)`: 語の頭の `2-furfuryl` の 2 は furfuryl (= furan-2-ylmethyl) の重複。
+/// `3-furfuryl-2-methyl-` (3 位の furfuryl) のような接頭語の並びの途中は除く
+pub(super) fn redundant_furfuryl_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("2-furfuryl")
+        .filter(|(k, _)| *k == 0 || matches!(b[k - 1], b'(' | b'[' | b' '))
+        // 後ろが基の並び (`2-furfuryl-2-naphthyl...`) なら位置番号
+        .filter(|(k, _)| {
+            let r = &lo[k + 10..];
+            r.is_empty() || r.starts_with([' ', ')', ']', ',']) || ["amin", "oxy", "thio", "idene", "sulf", "mercapto", " alcohol"].iter().any(|w| r.starts_with(w))
+        })
+        .map(|(k, _)| (k, k + 10, "furan-2-ylmethyl".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}

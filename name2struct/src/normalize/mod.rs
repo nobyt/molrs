@@ -271,6 +271,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = primed_omp_locants(n);
     n = element_locant_word_yl(n);
     n = n_locant_ring_yl(n);
+    n = primed_n_locant_ring_yl(n);
+    n = redundant_furfuryl_locant(n);
     n = indicated_h_hyphen(n);
     n = reagent_solution(n);
     n = lower_n_locant(n);
@@ -357,6 +359,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = fusion_bracket_hyphens(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
+    n = locant_esters_of_trivial_diacid(n);
     n = glued_ester(n);
     n = alkyl_style_prefixes(n);
     n = a_prefix_hyphen(n);
