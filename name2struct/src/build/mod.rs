@@ -2844,6 +2844,35 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             prefer.extend(atom_at(&f, l).ok());
                         }
                     }
+                    // 環の結合が 3 本ある橋頭 (`3a,6-epoxyisoindole` の 3a) は橋で飽和するので hydro に数えない
+                    let heads: Vec<usize> = s
+                        .prefixes
+                        .iter()
+                        .filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*')))
+                        .flat_map(|q| q.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
+                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3)
+                        .collect();
+                    prefer.retain(|a| !heads.contains(a));
+                    // 同じ位置に 2 つある接尾語 (`hexahydro…-3,3,4-tricarbonitrile` の 3) の炭素: それを除くと
+                    // ちょうど全飽和になるときだけ
+                    let mut gem: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                        let at: Vec<usize> = sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
+                        gem.extend(at.iter().copied().filter(|a| f.atoms[*a].elem == "C" && at.iter().filter(|b| *b == a).count() == 2 && cands.contains(a) && !reserved.contains(a)));
+                    }
+                    // 接尾語の付いた橋頭 (同じ名前の 4) も
+                    if !gem.is_empty() {
+                        for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
+                            let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
+                            gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
+                        }
+                    }
+                    gem.sort();
+                    gem.dedup();
+                    let open = cands.iter().filter(|a| !heads.contains(a) && !reserved.contains(a)).count();
+                    if !heads.is_empty() && !gem.is_empty() && open == pre.mult as usize + gem.len() {
+                        reserved.extend(gem);
+                    }
                     let subst_n = prefer.clone();
                     prefer.retain(|a| cands.contains(a) && !reserved.contains(a) && !keto_nbr.contains(a));
                     // (置換された N で =O の隣のものは最後に回す)
@@ -2852,10 +2881,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             reserved.push(a);
                         }
                     }
-                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a)).collect();
+                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a) && !heads.contains(a)).collect();
                     // 足りなければ予約した原子も使う (`tetrahydro-1,3(2H)-pyridinedicarboxamide` は全飽和)
                     let mut pick: Vec<usize> = Vec::new();
-                    for a in cands.iter().copied().filter(|a| prefer.contains(a)).chain(free.iter().copied()).chain(cands.iter().copied().filter(|a| reserved.contains(a))) {
+                    for a in cands.iter().copied().filter(|a| prefer.contains(a)).chain(free.iter().copied()).chain(cands.iter().copied().filter(|a| reserved.contains(a))).chain(heads.iter().copied().filter(|a| cands.contains(a))) {
                         if !pick.contains(&a) {
                             pick.push(a);
                         }

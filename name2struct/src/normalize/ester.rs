@@ -245,7 +245,7 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     // (`bis(trihydrogen diphosphate)` は 1 語)
     let after = &lo[k + "-phenylene ".len()..].replace("hydrogen ", "hydrogen");
     let word = after.split(' ').next().unwrap_or("");
-    if !(word.ends_with("ate") || word.ends_with("ate)")) || after.contains(' ') {
+    if !["ate", "ate)", "ate]", "ate}"].iter().any(|e| word.ends_with(e)) || after.contains(' ') {
         return n;
     }
     let lit = format!("benzene-{}-diyl ", &t[st..k]);

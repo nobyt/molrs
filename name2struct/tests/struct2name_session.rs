@@ -348,3 +348,25 @@ fn gem_amides_and_bracketed_assemblies() {
         same(n, s);
     }
 }
+
+/// 橋と λ の接頭語は carboxamido の前の環のもの、橋頭の炭素は hydro に数えない、連結基の中の置換された phenylene。
+#[test]
+fn bridged_carboxamido_and_linkers() {
+    for (n, s) in [
+        ("2-(1,4-dihydro-1,4-methanonaphthalene-9-carboxamido)acetic acid", "OC(=O)CNC(=O)C1C2C=CC1c1ccccc21"),
+        ("2-(1,2,3,4-tetrahydro-1,4-methanonaphthalene-9-sulfonamido)acetic acid", "OC(=O)CNS(=O)(=O)C1C2CCC1c1ccccc21"),
+        ("2-[8-oxo-1,5,6,8-tetrahydro-2H-1,5-methanopyrido[1,2-a][1,5]diazocine-3(4H)-carboxamido]acetic acid", "OC(=O)CNC(=O)N1CC2CC(C1)c1cccc(=O)n1C2"),
+        ("2-(9,10,10-trioxo-9,10-dihydro-10lambda6-thioxanthene-3-carboxamido)ethanol", "OCCNC(=O)c1ccc2c(c1)S(=O)(=O)c1ccccc1C2=O"),
+        ("hexahydro-2H-9a,4-(epoxymethano)cyclohepta[b]pyran-3,3,4-tricarbonitrile", "C1CCC2C3(CC1)OCC(C2(CO3)C#N)(C#N)C#N"),
+        ("7,8,9,11,12,13,15,16-octahydro-14,17-ethenocyclopenta[a]phenanthrene-3,17(6H)-diol", "Oc1ccc2c(c1)CCC1C2CCC2C13CCC2(O)C=C3"),
+        ("4,4'-{ethane-1,2-diylbis[(2-sulfo-1,4-phenylene)oxy]}diphenol", "Oc1ccc(cc1)Oc1ccc(CCc2ccc(Oc3ccc(O)cc3)cc2S(O)(=O)=O)c(c1)S(O)(=O)=O"),
+        ("1,2-phenylene bis[methyl(phenyl)phosphinate]", "CP(=O)(Oc1ccccc1OP(C)(=O)c1ccccc1)c1ccccc1"),
+        ("7-(9,9'-spirobi[fluoren]-2-yl)-9,9'-spirobi[fluoren]-2-amine", "Nc1ccc2-c3ccc(cc3C3(c2c1)c1ccccc1-c1ccccc13)-c1ccc2-c3ccccc3C3(c2c1)c1ccccc1-c1ccccc13"),
+        ("2,2'-[1,4-dioxane-2,5-diylbis(methyleneoxy)]di(ethane-1-sulfonic acid)", "C1C(OCC(O1)COCCS(=O)(=O)O)COCCS(=O)(=O)O"),
+        ("2,2',2'',2'''-[(5-methyl-1,3-phenylene)dinitrilo]tetraacetic acid", "Cc1cc(cc(c1)N(CC(O)=O)CC(O)=O)N(CC(O)=O)CC(O)=O"),
+        ("8-phenyl-3,4-dihydro-2H-1,4-ethano[1,5]naphthyridin-6-amine", "Nc1cc(c2ccccc2)c2N3CCC(CC3)c2n1"),
+        ("6,6'-dimethyl-3H,3'H-[2,2'-bi-1-benzofuranylidene]-3,3'-dione", "Cc1ccc2C(=O)C(Oc2c1)=C1Oc2cc(C)ccc2C1=O"),
+    ] {
+        same(n, s);
+    }
+}

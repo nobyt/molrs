@@ -1497,7 +1497,8 @@ fn spirobi(n: Normalized) -> Normalized {
     let x = &t[i + 8..j];
     let lit = format!("spiro[{x}-{locs}-{x}]");
     let pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(j + 1..t.len())];
-    assemble(&n, &pieces)
+    // (`7-(9,9'-spirobi[fluoren]-2-yl)-9,9'-spirobi[fluoren]-2-amine`)
+    spirobi(assemble(&n, &pieces))
 }
 
 /// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置)。
@@ -1748,7 +1749,7 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
         }
         // 直前は置換基の接頭語 (`2-methyl-`, `2,5-dichloro-`, `tetramethyl-`)。`imino-p-phenyleneimino`,
         // `tetramethylenedi-p-phenylene` のような連結の語は除く
-        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl", "deuterio", "tritio"];
+        const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl", "deuterio", "tritio", "sulfo", "phosphono"];
         let w0 = lo[..ls - 1].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |x| x + 1);
         let chunk = &lo[w0..ls - 1];
         let chunk = ["di", "tri", "tetra", "bis"].iter().find_map(|m| chunk.strip_prefix(m)).unwrap_or(chunk);
@@ -2581,6 +2582,11 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
         let Some(stem) = stem else { continue };
         let loc = &lo[q..q + d];
         let text = if *stem == "benzopyran" && loc == "1" { "bichromene".to_string() } else { format!("bi({loc}-{stem})") };
+        // `[2,2'-bi-1-benzofuranylidene]`
+        if lo[e + stem.len()..].starts_with("ylidene]") {
+            hits.push((p, e + stem.len() + 7, format!("bi({loc}-{stem}ylidene)")));
+            continue;
+        }
         hits.push((p, e + stem.len(), text));
     }
     for (word, acyl) in [("-carboxamido", "-carbonyl)amino"), ("-sulfonamido", "-sulfonyl)amino"), ("-carbonylamino", "-carbonyl)amino"), ("-sulfonylamino", "-sulfonyl)amino")] {
@@ -2592,6 +2598,43 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
             if mult.is_some_and(|m| head[m.len()..].starts_with(|c: char| c.is_ascii_digit())) && matches!(b.get(end), Some(b')' | b']' | b'}')) {
                 hits.push((open + 1, open + 1, "(".into()));
                 hits.push((k, end, acyl.into()));
+            }
+        }
+    }
+    // `(1,4-dihydro-1,4-methanonaphthalene-9-carboxamido)`, `(1,4-methanonaphthalen-9-yloxy)`: 橋の接頭語は環の名前の
+    // もので、N や O の側の接頭語ではない
+    const BRIDGE: &[&str] = &["methano", "ethano", "propano", "butano", "etheno", "metheno", "epoxy", "(epoxymethano)", "epidioxy", "epithio", "epimino", "azano", "benzeno"];
+    for (word, inner) in [("-carboxamido", "-carbonyl)amino"), ("-sulfonamido", "-sulfonyl)amino"), ("-carbonylamino", "-carbonyl)amino"), ("-sulfonylamino", "-sulfonyl)amino"), ("-yloxy", "-yl)oxy")] {
+        for (k, _) in lo.match_indices(word) {
+            let end = k + word.len();
+            if !matches!(b.get(end), Some(b')' | b']' | b'}')) {
+                continue;
+            }
+            // 開いている括弧の直後から `word` まで
+            let mut depth = 0i32;
+            let open = (0..k).rev().find(|&i| {
+                match b[i] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    _ => {}
+                }
+                depth < 0
+            });
+            let Some(open) = open else { continue };
+            let head = &lo[open + 1..k];
+            let bridged = BRIDGE.iter().any(|w| {
+                head.match_indices(w).any(|(i, _)| {
+                    let locs = head[..i].strip_suffix('-').map_or("", |h| &h[h.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',').map_or(0, |x| x + 1)..]);
+                    locs.split(',').count() == 2 && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) && head[..i].matches(['(', '[', '{']).count() == head[..i].matches([')', ']', '}']).count()
+                })
+            });
+            // `(10,10-dioxo-9,10-dihydro-10lambda6-thioxanthene-3-carboxamido)` の λ も環のもの
+            let lambda = head.match_indices("lambda").any(|(i, _)| {
+                head[..i].ends_with(|c: char| c.is_ascii_digit()) && head[i + 6..].starts_with(|c: char| c.is_ascii_digit()) && head[i + 7..].starts_with(['-', ',']) && head[..i].matches(['(', '[', '{']).count() == head[..i].matches([')', ']', '}']).count()
+            });
+            if (bridged || lambda) && !hits.iter().any(|h| h.0 == k) {
+                hits.push((open + 1, open + 1, "(".into()));
+                hits.push((k, end, inner.into()));
             }
         }
     }
@@ -2619,7 +2662,7 @@ fn bridge_brackets(n: Normalized) -> Normalized {
     for (p, _) in lo.match_indices('[') {
         let Some(q) = lo[p..].find(']').map(|x| x + p) else { continue };
         let locs = &lo[p + 1..q];
-        let numeric = !locs.is_empty() && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit()) && x.bytes().all(|c| c.is_ascii_alphanumeric()));
+        let numeric = !locs.is_empty() && locs.split([',', ':']).all(|x| x.starts_with(|c: char| c.is_ascii_digit()) && x.bytes().all(|c| c.is_ascii_alphanumeric()));
         if !numeric {
             continue;
         }
@@ -2627,9 +2670,9 @@ fn bridge_brackets(n: Normalized) -> Normalized {
         let after = &lo[q + 1..];
         // (`methano[1]benzofuro[3,2-b]pyridine` の角括弧は縮合の接頭語のもの)
         let word = after.bytes().take_while(u8::is_ascii_lowercase).count();
-        if after.starts_with("benz") && !after[word..].starts_with('[') && head.ends_with(|c: char| c.is_ascii_lowercase()) && BRIDGE.iter().any(|w| head.ends_with(w)) {
+        if (after.starts_with("benz") || after.starts_with("naphthyridin")) && !after[word..].starts_with('[') && head.ends_with(|c: char| c.is_ascii_lowercase()) && BRIDGE.iter().any(|w| head.ends_with(w)) {
             hits.push((p, q + 1, format!("-{locs}-")));
-        } else if lo[..p].ends_with(['[', '-']) && locs.contains(',') && BRIDGE.iter().any(|w| after.trim_start_matches('(').starts_with(w)) {
+        } else if lo[..p].ends_with(['[', '-']) && locs.contains(',') && BRIDGE.iter().any(|w| (if locs.contains(':') { after.strip_prefix("di").or(after.strip_prefix("tri")).unwrap_or(after) } else { after }).trim_start_matches('(').starts_with(w)) {
             hits.push((p, q + 1, format!("{locs}-")));
         }
     }
@@ -3327,7 +3370,7 @@ fn mult_di_paren(n: Normalized) -> Normalized {
                     d == 0
                 });
                 let inner = open.map_or("", |o| &lo[o + 1..k - 1]);
-                ["diylbis", "diyldi", "triyltris", "triyltri", "ylenebis", "ylenedi", "oxybis", "oxydi", "sulfanediylbis", "carbonylbis", "tetrayltetrakis"].iter().any(|w| inner.contains(w))
+                ["diylbis", "diyldi", "diyl)bis", "diyl]bis", "methylene}bis", "methylene]bis", "methylene)bis", "sulfonylbis", "sulfinylbis", "triyltris", "triyltri", "ylenebis", "ylenedi", "oxybis", "oxydi", "sulfanediylbis", "carbonylbis", "tetrayltetrakis"].iter().any(|w| inner.contains(w))
                     || ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "ylene", "ylidene", "diylidene", "dinitrilo"].iter().any(|e| body.ends_with(e))
                     || LINK_ENDS.iter().any(|e| body.strip_suffix(e).is_some_and(|b| ["bis(", "tris(", "tetrakis(", "phenylene", "diyl"].iter().any(|m| b.ends_with(m))))
             };
