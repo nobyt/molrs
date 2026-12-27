@@ -3154,3 +3154,10 @@ fn bracketed_ring_locant_substituents_braces_and_cas_commas() {
     same("1,1'-Biphenyl,4,4'-diisocyanato-", "O=C=Nc1ccc(cc1)-c1ccc(N=C=O)cc1");
     same("2h-Indol-2-one,1,3-dihydro-1-methyl-3-(phenylthio)-", "CN1C(=O)C(Sc2ccccc2)c2ccccc12");
 }
+
+#[test]
+fn cas_heading_comma_without_space_suffix_and_stereo() {
+    same("Cyclohexanol,(1R,2S)-2-methyl-", "C[C@H]1CCCC[C@H]1O");
+    same("Oxacyclododec-3-en-2-one,5,6-dihydroxy-12-methyl-,(3E,5R,6S,12R)-", "O1C(/C=C/[C@H]([C@H](CCCCC[C@H]1C)O)O)=O");
+    same("9H-fluoren-2-amine,n,9-bis[[4-(dimethylamino)phenyl]methylene]-", "CN(C)c1ccc(C=Nc2ccc3c(c2)C(=Cc2ccc(N(C)C)cc2)c2ccccc23)cc1");
+}
