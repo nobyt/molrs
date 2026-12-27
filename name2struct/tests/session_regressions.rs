@@ -3013,3 +3013,11 @@ fn terpenyl_ester_groups() {
     same("l-Menthyl acetate", "CC(=O)O[C@@H]1C[C@H](C)CC[C@H]1C(C)C");
     same("Fenchyl acetate", "CC(=O)OC1C(C)(C)C2CCC1(C)C2");
 }
+
+#[test]
+fn fragrance_acid_trivial_names() {
+    same("ethyl senecioate", "CCOC(=O)C=C(C)C");
+    same("methyl isocaproate", "COC(=O)CCC(C)C");
+    same("ethyl pelargonate", "CCCCCCCCC(=O)OCC");
+    same("ethyl isocrotonate", "CCOC(=O)/C=C\\C");
+}
