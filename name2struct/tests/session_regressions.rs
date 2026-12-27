@@ -3052,3 +3052,12 @@ fn unlocanted_naphthoquinone_and_angelate() {
     same("5-Nitroacenaphthoquinone", "O=C1C(=O)c2c3c1cccc3c([N+](=O)[O-])cc2");
     same("ethyl angelate", "CCOC(=O)/C(C)=C\\C");
 }
+
+#[test]
+fn peptoid_n_substituted_residues_and_alkylamide_ends() {
+    same("Bes-N(Ph(4-Br))Gly-N(Bn(3-Me))Phe-NHtBu", "CC1=CC(=CC=C1)CN([C@@H](CC2=CC=CC=C2)C(=O)NC(C)(C)C)C(=O)CN(C3=CC=C(C=C3)Br)S(=O)(=O)C4=CC=CC=C4");
+    same("Ph(2,6-diMe)-N(Mes)Gly-DL-N(EtPh)Abu-NHiBu", "CCC(C(=O)NCC(C)C)N(CCC1=CC=CC=C1)C(=O)CN(C2=C(C=CC=C2C)C)S(=O)(=O)C");
+    same("Bes(4-Cl)-Sar-N(EtPh)Abu-NHcHex", "CC[C@@H](C(=O)NC1CCCCC1)N(CCC2=CC=CC=C2)C(=O)CN(C)S(=O)(=O)C3=CC=C(C=C3)Cl");
+    // 窒素の置換基の環の塩素は 3 位の重原子ではない (D-Ala は R のまま)
+    same("Bes-N(Ph(2-OMe))Gly-D-N(Bn(3,4-diCl))Ala-NHiPr", "C[C@H](C(=O)NC(C)C)N(CC1=CC(=C(C=C1)Cl)Cl)C(=O)CN(C2=CC=CC=C2OC)S(=O)(=O)C3=CC=CC=C3");
+}
