@@ -197,6 +197,40 @@ thread_local! {
     pub static TIES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
+/// 文字の同じ名前を比べる鍵 (P-45.5): 先頭から順に、ロカントのないほう、小さいロカントのほうが先。
+/// `1-[(cyclohexylmethoxy)methyl]-4-{[4-(…)cyclohexyl]methyl}cyclohexane`。立体の記述子は見ない。
+pub fn number_key(t: &str) -> Vec<(bool, u32)> {
+    let b: Vec<char> = t.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == '(' {
+            if let Some(k) = b[i..].iter().position(|&x| x == ')') {
+                let x = &b[i + 1..i + k];
+                if x.iter().any(|c| matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's')) && x.iter().all(|c| c.is_ascii_digit() || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's' | ',' | '\'' | 'a'..='d')) {
+                    i += k + 1;
+                    continue;
+                }
+            }
+        }
+        let from = i;
+        let mut n = 0u32;
+        while i < b.len() && b[i].is_ascii_digit() {
+            n = n.saturating_mul(10).saturating_add(b[i] as u32 - 48);
+            i += 1;
+        }
+        if i > from {
+            out.push((true, n));
+            continue;
+        }
+        if b[i].is_ascii_lowercase() {
+            out.push((false, b[i] as u32));
+        }
+        i += 1;
+    }
+    out
+}
+
 /// 英数字が同じ名前の順 (P-14.6): 文字と数字、`{`, `[`, `(`, `.`, `,`, `;`, `:`, `-` の順
 /// (`3-[amino(methyl)silyl]-3-[(aminomethyl)silyl]`)。
 fn marks(t: &str) -> Vec<(usize, char)> {

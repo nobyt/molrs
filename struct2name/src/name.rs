@@ -912,7 +912,8 @@ impl<'a> Namer<'a> {
         // 立体 (Z, R の多いもの、位置の小さいもの) はアルファベット順の後 (P-45.6)
         type Stereo = Vec<(std::cmp::Reverse<usize>, Vec<Loc>)>;
         let ester = !self.opt.full && cands.len() > 1 && suf.is_some_and(|s| !(rank::ANHYDRIDE..=rank::PEROXYANHYDRIDE).contains(&s.rank));
-        let mut best: Option<(Vec<Vec<Loc>>, Vec<AlcoholRank>, String, Stereo, String)> = None;
+        type Order = (String, Vec<(bool, u32)>);
+        let mut best: Option<(Vec<Vec<Loc>>, Vec<AlcoholRank>, Order, Stereo, String)> = None;
         let mut err = None;
         for c in cands {
             let used: Vec<&Group> = c.groups.iter().map(|&i| gs[i]).collect();
@@ -925,7 +926,8 @@ impl<'a> Namer<'a> {
                     alc.sort();
                     // (同じ順位のものの数と、単位の外へのつなぎは比べない: `ethane-1,2-diyl bis[3-(…)propanoate]`)
                     alc.dedup();
-                    let k = (score, alc, crate::text::alpha_key(&text), st, text);
+                    let order = (crate::text::alpha_key(&text), if self.opt.full { vec![] } else { crate::text::number_key(&text) });
+                    let k = (score, alc, order, st, text);
                     if best.as_ref().is_none_or(|b| k < *b) {
                         best = Some(k);
                     }
