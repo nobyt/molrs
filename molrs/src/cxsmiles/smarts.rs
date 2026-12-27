@@ -331,7 +331,7 @@ impl<G: std::borrow::Borrow<MoleculeGraph>> Prepared<G> {
     }
 }
 
-/// (クエリ原子, グラフの原子) の組が `allowed` を満たす一致。`links` は配位結合と水素結合で、
+/// (クエリ原子, グラフの原子) の組が `allowed` を満たす一致。`links` は水素結合とハプト配位で、
 /// None なら分からない。
 fn search<G: std::borrow::Borrow<MoleculeGraph>>(
     patterns: &[Concrete],
@@ -345,7 +345,11 @@ fn search<G: std::borrow::Borrow<MoleculeGraph>>(
         let links = match links {
             Some(links) => links,
             None if c.links.is_empty() => &none,
-            None => return Err(unsupported("C: or H: against a molecular graph")),
+            None => {
+                return Err(unsupported(
+                    "H: bonds or m: atoms with a C: bond against a molecular graph",
+                ))
+            }
         };
         // パターンの原子 → 役割を調べる元の原子
         let mut origin = vec![None; c.pattern.atoms.len()];
@@ -396,8 +400,6 @@ impl Concrete {
 /// 分子グラフに残らない結合。
 #[derive(Default)]
 struct Links {
-    /// `C:` (供与側, 受容側)
-    coordinate: Vec<(usize, usize)>,
     /// `H:` (向きは問わない)
     hydrogen: Vec<(usize, usize)>,
     /// ハプト配位の仮想原子と、番号順の候補
@@ -421,22 +423,18 @@ impl Links {
             Some((atoms[m.atom]?, ends))
         };
         Links {
-            coordinate: ends(&target.ext.coordinate_bonds),
             hydrogen: ends(&target.ext.hydrogen_bonds),
             centers: target.ext.multicenters.iter().filter_map(center).collect(),
         }
     }
 
     fn is_empty(&self) -> bool {
-        self.coordinate.is_empty() && self.hydrogen.is_empty() && self.centers.is_empty()
+        self.hydrogen.is_empty() && self.centers.is_empty()
     }
 
     /// クエリの原子 `q` が `t` に一致しうるか。組み合わせが膨らまないよう先に絞る。
     fn possible(&self, target: &Links, q: usize, t: usize) -> bool {
-        self.coordinate.iter().all(|&(x, y)| {
-            (x != q || target.coordinate.iter().any(|e| e.0 == t))
-                && (y != q || target.coordinate.iter().any(|e| e.1 == t))
-        }) && self.hydrogen.iter().all(|&(x, y)| {
+        self.hydrogen.iter().all(|&(x, y)| {
             (x != q && y != q) || target.hydrogen.iter().any(|e| e.0 == t || e.1 == t)
         }) && self.centers.iter().all(|(v, ends)| {
             (*v != q || target.centers.iter().any(|c| c.0 == t))
@@ -446,17 +444,13 @@ impl Links {
 
     /// 一致 `m` で、すべての結合が `target` にもあるか。
     fn matches(&self, target: &Links, m: &[usize]) -> bool {
-        self.coordinate
-            .iter()
-            .all(|&(x, y)| target.coordinate.contains(&(m[x], m[y])))
-            && self.hydrogen.iter().all(|&(x, y)| {
-                target.hydrogen.contains(&(m[x], m[y])) || target.hydrogen.contains(&(m[y], m[x]))
-            })
-            && self.centers.iter().all(|(v, ends)| {
-                let mut ends: Vec<usize> = ends.iter().map(|&x| m[x]).collect();
-                ends.sort_unstable();
-                target.centers.contains(&(m[*v], ends))
-            })
+        self.hydrogen.iter().all(|&(x, y)| {
+            target.hydrogen.contains(&(m[x], m[y])) || target.hydrogen.contains(&(m[y], m[x]))
+        }) && self.centers.iter().all(|(v, ends)| {
+            let mut ends: Vec<usize> = ends.iter().map(|&x| m[x]).collect();
+            ends.sort_unstable();
+            target.centers.contains(&(m[*v], ends))
+        })
     }
 }
 
@@ -671,16 +665,16 @@ impl Table {
             links.centers.push((number[&v.atom], ends));
         }
         for (i, b) in w.live_bonds() {
-            if let Some(x) = b.coordinate {
-                links.coordinate.push((number[&x], number[&b.other(x)]));
-                continue;
-            }
             if let Some(x) = b.hydrogen {
                 links.hydrogen.push((number[&x], number[&b.other(x)]));
                 continue;
             }
             bond_number.insert(i, bonds.len());
-            let expr = b.query.clone().expect("query bond");
+            let expr = match b.coordinate {
+                Some(donor) if donor == b.a => BondExpr::Dative,
+                Some(_) => BondExpr::DativeReverse,
+                None => b.query.clone().expect("query bond"),
+            };
             bonds.push((number[&b.a], number[&b.b], expr));
         }
         let mut neighbor_order = Vec::new();

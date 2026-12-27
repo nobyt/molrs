@@ -49,8 +49,8 @@ SMILES の `N->[Fe]` / `[Fe]<-N` を RDKit と同じ意味で読む。グラフ�
 `begin_idx` が供与側になる。供与側の原子価には数えず (`N` は NH3 のまま)、環を作る結合とも
 みなさない。正規 SMILES、部分構造検索、CXSMILES の反応と Markush でも向きを区別する。描画と
 立体配座ではキレートを環として扱い、図には矢印で、MOL ブロックには結合の種類 9 で書く。
-`struct2name` は配位結合のある構造をエラーにする。CXSMILES の `C:` はこれとは別で、グラフの
-結合には含めない (RDKit は `->` に読み替える)。
+`struct2name` は配位結合のある構造をエラーにする。CXSMILES の `C:` も、書かれた次数によらず
+同じ配位結合になる。結合が 3 本あるホウ素への配位 (`CN(C)(C)->B(F)(F)F`) は、RDKit と違って読む。
 
 ## SMARTS
 
@@ -109,7 +109,7 @@ cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CC
 - `parse_cxsmarts` で CXSMARTS を読み、`CxSmarts::matches` で照合する
   (`--example cxsmarts`)。`RG:` / `LOG`、`m:`、`LN:`、数字の `Sg:n` も条件に使う。反応の式は
   `CxSmarts::matches_cxsmiles` で、役割と原子マップを Daylight の規則どおりに照合する。
-  `C:` / `H:` を含む式も `matches_cxsmiles` で照合する。反応は `CxSmarts::run`
+  `C:` は `->` と同じ条件になる。`H:` やハプト配位を含む式は `matches_cxsmiles` で照合する。反応は `CxSmarts::run`
   (`--example cxreact`) で実行でき、一致ごとに生成物を組み立てる (RDKit の
   `RunReactants` と同じ規則。ただし立体を指定したクエリは、分子側にも立体が書かれて
   いなければ一致しない)。

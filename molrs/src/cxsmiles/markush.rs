@@ -773,9 +773,26 @@ impl Builder<'_> {
         if cx.reaction.is_some() {
             return Err(unsupported("a reaction"));
         }
-        if !cx.ext.coordinate_bonds.is_empty() || !cx.ext.hydrogen_bonds.is_empty() {
-            return Err(unsupported("C: or H: bonds"));
+        if !cx.ext.hydrogen_bonds.is_empty() {
+            return Err(unsupported("H: bonds"));
         }
+        let haptic = |c: &AtomBond| {
+            let bond = &cx.mol.bonds[c.bond];
+            let mut centers = cx.ext.multicenters.iter();
+            centers.any(|m| m.atom == bond.a || m.atom == bond.b)
+        };
+        if cx.ext.coordinate_bonds.iter().any(haptic) {
+            return Err(unsupported("m: atoms with a C: bond"));
+        }
+        let mut plain;
+        let cx = if cx.ext.coordinate_bonds.is_empty() {
+            cx
+        } else {
+            plain = cx.clone();
+            let coordinate_bonds = std::mem::take(&mut plain.ext.coordinate_bonds);
+            graph::mark_dative(&mut plain.mol, &coordinate_bonds);
+            &plain
+        };
         if !cx.ext.legacy_attachment_points.is_empty() {
             return Err(unsupported("AP_n: attachment points"));
         }
