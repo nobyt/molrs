@@ -1200,8 +1200,15 @@ impl<'a> Namer<'a> {
         }
         let heavy = |a: usize| m.adj[a].iter().filter(|x| m.el(x.0) == "H" && m.atoms[x.0].iso.is_some_and(|i| i <= 3)).count();
         // `(2H3)acetonitrile`, `(2H5)phenyl`: 置換できる水素がすべて同じ同位体で、ほかに何も付いていない (P-82.6.1.3)
-        let covered = iso.len() > cold && hot.is_empty() && cold == 0 && subs.is_empty() && j.extra.is_empty() && charged.is_empty() && rs.is_empty() && ez.is_empty()
-            && iso.iter().all(|x| x.2 == iso[0].2) && atoms.iter().all(|&a| m.atoms[a].h == 0)
+        let same = |el: &str| {
+            let mut v = iso.iter().filter(|x| x.1 == el).map(|x| x.2);
+            v.next().is_none_or(|f| v.all(|x| x == f))
+        };
+        let cs = iso.iter().filter(|x| x.1 == "C").count();
+        // (炭素も: `(13C6)benzene`)
+        let every = iso.iter().all(|x| x.1 == "H" || x.1 == "C") && same("H") && same("C") && (cs == 0 || cs == atoms.iter().filter(|&&a| m.is_c(a)).count())
+            && (iso.len() == cs || atoms.iter().all(|&a| m.atoms[a].h == 0));
+        let covered = !iso.is_empty() && every && hot.is_empty() && subs.is_empty() && j.extra.is_empty() && charged.is_empty() && rs.is_empty() && ez.is_empty()
             && !matches!(&j.end, End::Term(w) | End::Add(w) if ["amid", "imid", "hydraz"].iter().any(|x| w.contains(x)));
         // ---- 番号の候補 ----
         let ring = if let Skel::Ring(s) = j.skel { Some(self.ring_name(*s)?) } else { None };
