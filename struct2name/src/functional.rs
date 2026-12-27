@@ -1835,6 +1835,8 @@ impl Namer<'_> {
             "S" => ("sulfane", 3, 9),
             "Se" => ("selane", 3, 9),
             "Te" => ("tellane", 3, 9),
+            // `diborane(4)` (P-68.1.1.2.1)
+            "B" => ("borane", 2, 8),
             _ => return None,
         };
         let ok = |b: usize| m.el(b) == el && !m.in_ring(b) && m.atoms[b].q == 0 && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none();
@@ -1873,10 +1875,17 @@ impl Namer<'_> {
             let v: Vec<(At, Sub)> = v.into_iter().filter(|(at, s)| left.iter().position(|x| lead.is_some_and(|g| s.text == g.2) && *at == At::Loc(x.clone())).map(|i| left.remove(i)).is_none()).collect();
             let low = Prefixes::new(v.clone()).low();
             let n = v.len();
-            let free = if r == 9 { 2 } else { 2 * len + 2 };
+            let free = match r {
+                9 => 2,
+                8 => len + 2,
+                _ => 2 * len + 2,
+            };
             // 置換できる水素が 1 種類だけの母体では、1 つの置換基にもロカントを付けない
             let v = if !locs.is_empty() || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
             let mut text = format!("{}{}{root}", Prefixes::new(v).text(false), di(len));
+            if r == 8 {
+                text.push_str(&format!("({})", len + 2));
+            }
             if !locs.is_empty() {
                 text = crate::text::attach(&text, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), lead.map_or("ol", |g| g.1)));
             }

@@ -467,3 +467,16 @@ fn esters_of_anionic_rings_and_counted_ester_anions() {
         same(n, s);
     }
 }
+
+#[test]
+fn hydrogen_halides_and_diborane() {
+    for (n, s) in [
+        ("hydrogen chloride", "Cl"),
+        ("pyridine hydrogen chloride", "c1ccncc1.Cl"),
+        ("potassium hydrogen fluoride", "[K+].[F-].F"),
+        ("tetramethyldiborane(4)", "CB(C)B(C)C"),
+        ("hypodiboric acid", "OB(O)B(O)O"),
+    ] {
+        same(n, s);
+    }
+}

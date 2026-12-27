@@ -1611,3 +1611,21 @@ fn grignard_reagents() {
         ("Br[Mg]CCCC[Mg]Br", "(butane-1,4-diyl)bis(bromomagnesium)"),
     ]);
 }
+
+#[test]
+fn simple_hydrides_and_diborane() {
+    check(&[
+        // `hydrate`, `hydrochloride` は付加物の語 (P-21.1.1.2)
+        ("O", "water"),
+        ("Cl", "hydrogen chloride"),
+        ("N", "ammonia"),
+        ("S", "hydrogen sulfide"),
+        ("O.Cl", "hydrogen chloride; water"),
+        ("c1ccncc1.Cl", "pyridine hydrochloride"),
+        // P-68.1.1.2.1
+        ("BB", "diborane(4)"),
+        ("CB(C)B(C)C", "tetramethyldiborane(4)"),
+        ("CB(O)B(C)O", "1,2-dimethyldiborane(4)-1,2-diol"),
+        ("COB(OC)B(OC)OC", "tetramethoxydiborane(4)"),
+    ]);
+}

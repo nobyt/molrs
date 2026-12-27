@@ -535,6 +535,23 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             None => names.push((q, small, n, 1)),
         }
     }
+    // `hydrate`, `hydrochloride` は付加物の語。それだけのときは普通の名前で (P-21.1.1.2)
+    let plain = |n: &str| match n {
+        "hydrate" => Some("water"),
+        "azane" => Some("ammonia"),
+        "sulfane" => Some("hydrogen sulfide"),
+        "hydrofluoride" => Some("hydrogen fluoride"),
+        "hydrochloride" => Some("hydrogen chloride"),
+        "hydrobromide" => Some("hydrogen bromide"),
+        "hydroiodide" => Some("hydrogen iodide"),
+        _ => None,
+    };
+    if names.iter().all(|x| plain(&x.2).is_some()) {
+        let mut v: Vec<&str> = names.iter().flat_map(|x| std::iter::repeat_n(plain(&x.2).unwrap_or_default(), x.3)).collect();
+        // 水は最後 (P-68.1.6)
+        v.sort_by_key(|n| (*n == "water", *n));
+        return Ok(v.join("; "));
+    }
     if names.len() == 1 && names[0].3 == 1 {
         return Ok(names.remove(0).2);
     }
