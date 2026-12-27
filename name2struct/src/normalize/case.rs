@@ -420,3 +420,21 @@ pub(super) fn lower_n_locant_impl(n: Normalized, strong_before: bool) -> Normali
     }
     n
 }
+
+/// 名前の頭の `DL-2-Phenoxypropionic acid`, `dl-2,3-Dichlorobutane`, `l-1-Phenyl-2-methylaminopropanol`:
+/// 位置番号の前の DL / dl / d / l はラセミ体か旋光の向き (立体の位置を指さない) なので落とす
+/// (`L-3-...`, `D-2-...` の大文字は Fischer 記号のこともあるので残す)
+pub(super) fn leading_racemic_tag(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let len = ["dl-", "d,l-", "(+-)-", "(+/-)-"]
+        .iter()
+        .find(|p| lo.starts_with(*p))
+        .map(|p| p.len())
+        .or_else(|| ["d-", "l-"].iter().find(|p| t.starts_with(*p)).map(|p| p.len()));
+    let Some(len) = len else { return n };
+    if !t[len..].starts_with(|c: char| c.is_ascii_digit()) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(0, len, String::new())])
+}
