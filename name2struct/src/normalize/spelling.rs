@@ -2325,3 +2325,55 @@ pub(super) fn bracket_bis_parent(n: Normalized) -> Normalized {
         .collect();
     replace_hits(n, &t, hits)
 }
+
+/// `4,4'-methylenedi-o-cresol`, `4,4'-butylidenedi-m-cresol`, `4,4'-methylenedi-2,6-xylenol`: 連結基の後の
+/// `di-` + ロカント付きの母体 → `bis(...)` (`4,4'-isopropylidenediphenol` のようなロカントなしは parser が読む)
+pub(super) fn linker_di_locant_parent(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for (k, _) in lo.match_indices("di-") {
+        if !["ylidene", "ylene", "oxy", "thio", "sulfonyl", "carbonyl", "imino"].iter().any(|w| lo[..k].ends_with(w)) {
+            continue;
+        }
+        let s = k + 3;
+        if !(b.get(s).is_some_and(u8::is_ascii_digit) || b.get(s + 1) == Some(&b'-') && matches!(b[s], b'o' | b'm' | b'p')) {
+            continue;
+        }
+        let e = lo[s..].find(' ').map_or(lo.len(), |p| s + p);
+        let inner = &lo[s..e];
+        let depth = inner.bytes().fold(0i32, |d, c| d + matches!(c, b'(' | b'[').then_some(1).unwrap_or(0) - matches!(c, b')' | b']').then_some(1).unwrap_or(0));
+        if depth != 0 || !inner.bytes().any(|c| c.is_ascii_lowercase() && c != b'o' && c != b'm' && c != b'p') {
+            continue;
+        }
+        return assemble(&n, &[Piece::Src(0..k), Piece::Lit("bis(", k), Piece::Src(s..e), Piece::Lit(")", e), Piece::Src(e..t.len())]);
+    }
+    n
+}
+
+/// `2,6-xylenol`, `3,5-xylenol`: ロカントはメチル基の位置 (OH は 1 位) → `2,6-dimethylphenol`
+pub(super) fn locant_xylenol(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let hits: Vec<(usize, usize, String)> = lo
+        .match_indices("-xylenol")
+        .filter(|(k, _)| *k >= 3 && b[k - 1].is_ascii_digit() && b[k - 2] == b',' && b[k - 3].is_ascii_digit())
+        .map(|(k, _)| (k + 1, k + 8, "dimethylphenol".to_string()))
+        .collect();
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の `m-Cresol, 4-chloro-, acetate`, `3,5-Xylenol, 4-chloro-, acetate` から作った `4-chloro-3-methylphenol acetate`:
+/// フェノールのエステル → `4-chloro-3-methylphenyl acetate`
+pub(super) fn phenol_then_ester_word(n: Normalized) -> Normalized {
+    const ESTERS: &[&str] = &["acetate", "propionate", "propanoate", "butyrate", "butanoate", "benzoate", "formate", "carbamate", "methylcarbamate", "dimethylcarbamate", "isobutyrate", "pivalate"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((head, last)) = lo.rsplit_once(' ') else { return n };
+    if head.contains(' ') || !head.ends_with("methylphenol") || !ESTERS.contains(&last) {
+        return n;
+    }
+    let k = head.len() - 2;
+    replace_hits(n, &t, vec![(k, k + 2, "yl".to_string())])
+}
