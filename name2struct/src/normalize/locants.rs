@@ -1058,7 +1058,9 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
     let mut from = 0;
     while let Some(e) = t[from..].find("amido").map(|x| x + from) {
         from = e + 5;
-        if !matches!(b.get(from), Some(b')' | b']' | b'}')) || ["sulfon", "sulphon"].iter().any(|w| t[..e].ends_with(w)) {
+        // `N-ethylpropanamido acetate`: 括弧のないエステルの語
+        let word = b.get(from) == Some(&b' ');
+        if !matches!(b.get(from), Some(b')' | b']' | b'}' | b' ')) || ["sulfon", "sulphon"].iter().any(|w| t[..e].ends_with(w)) {
             continue;
         }
         // 括弧の始めと、その深さの文字の位置
@@ -1070,12 +1072,13 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
                 b')' | b']' | b'}' => depth += 1,
                 b'(' | b'[' | b'{' if depth == 0 => break,
                 b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 && word => break,
                 _ if depth == 0 => top.push(s - 1),
                 _ => {}
             }
             s -= 1;
         }
-        if s == 0 {
+        if (s == 0 || b[s - 1] == b' ') != word {
             continue;
         }
         top.reverse();
@@ -1102,7 +1105,7 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
                 let acyl = [("-carbox", "-carbonyl"), ("anecarbox", "anecarbonyl"), ("an", "anoyl"), ("en", "enoyl"), ("yn", "ynoyl"), ("acet", "acetyl"), ("benz", "benzoyl"), ("form", "formyl")].iter().find(|x| tail.ends_with(x.0));
                 // 前の接頭語があるか、続けて書かれた母体が括弧やヘテロ環の名前を含むとき
                 let ring_acid = tail.contains("-carbox") || tail.ends_with("anecarbox");
-                let need = !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
+                let need = word || !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
                 if let Some(x) = acyl.filter(|_| need && (glued || tail.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '[' | '{')))) {
                     let mut front = t[s..p].strip_suffix('-').unwrap_or(&t[s..p]).to_string();
                     if let Some(m) = drop {

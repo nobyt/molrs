@@ -397,6 +397,11 @@ fn bridged_carboxamido_and_linkers() {
         ("1-methyl-1'-phenyl-1',2'-dihydro[4,4'-bipyridin]-1-ium", "C[n+]1ccc(cc1)C1=CCN(C=C1)c1ccccc1"),
         ("4',4',6',6'-tetrachloro-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
         ("4,4,6,6-tetrachloro-2lambda5,4lambda5,6lambda5-spiro[1,3,5,2,4,6-triazatriphosphinine-2,2'-[1,3,2]benzodioxaphosphole]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
+        ("N-ethylpropanamido acetate", "CCC(=O)N(CC)OC(C)=O"),
+        ("(N-hydroxy-1H-imidazole-5-carboxamido)acetic acid", "OC(=O)CN(O)C(=O)c1c[nH]cn1"),
+        ("pentyl phosphorodichloridodithioate", "CCCCCSP(=S)(Cl)Cl"),
+        ("(S)-(1S)-1-chloroethane-1-sulfinamide", "C[C@H](Cl)[S@](=O)N"),
+        ("1,4,5,6-tetrahydro-2,5-octanocyclopenta[b]pyrrol-6-ol", "OC1C2CC3=C1NC(=C3)CCCCCCCC2"),
         // 番号付きのエステルの基の立体は、同じ番号の酸の原子に移さない
         ("1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@H](Cl)CC(=O)OC"),
         ("1-[(2S)-butan-2-yl] 4-methyl (2S)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@@H](Cl)CC(=O)OC"),

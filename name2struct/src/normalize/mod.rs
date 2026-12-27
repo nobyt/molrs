@@ -2873,7 +2873,7 @@ fn prefixed_n_sulfonamido(n: Normalized) -> Normalized {
 /// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
 /// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
 fn n_alkyl_acylamino(n: Normalized) -> Normalized {
-    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "sec-butyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "allyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl"];
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "sec-butyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "allyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "hydroxy", "methoxy", "ethoxy", "benzyloxy", "phenoxy"];
     const ACYL_END: &[&str] = &["oyl", "acetyl", "formyl", "sulfonyl", "carbonyl"];
     const BARE: &[&str] = &["sulfonyl", "carbonyl", "sulfinyl", "thiocarbonyl"];
     let t = n.text.clone();

@@ -63,7 +63,7 @@ pub fn wrap(t: &str) -> String {
                 // 擬不斉の `(1r,4r)` も
                 let count = !desc || c == b'(' && inner.split(',').all(|w| w.ends_with(['r', 's']) && w[..w.len() - 1].bytes().all(|c| c.is_ascii_digit()));
                 // 環集合とスピロの角括弧も名前の一部 (`([1,1'-biphenyl]-4-yl)methanamine`)
-                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | ':' | '\'' | 'a'..='c')).strip_prefix('-').is_some_and(|x| ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| x.starts_with(w)) && !x.starts_with("tert-")));
+                let ring = c == b'[' && (t[..i].ends_with("spiro") || t[i + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | ':' | '\'' | 'a'..='c')).strip_prefix('-').is_some_and(|x| ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| x.starts_with(w)) && !x.starts_with("tert-") && !["bis(", "bis[", "bis{"].iter().any(|w| x.starts_with(w))));
                 let count = count && !ring;
                 stack.push(count);
                 if count {

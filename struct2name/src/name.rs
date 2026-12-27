@@ -288,7 +288,9 @@ impl<'a> Namer<'a> {
                     // `(S)-N-ethyl-N-methylaniline N-oxide`: 立体の N を母体の名前の前に
                     // `(R)-2-methylpropane-2-sulfinamide` の S も
                     let centre = |g: &Group| g.tags.first().filter(|x| x.1 == "N" && m.atoms[x.0].q == 1).map(|x| x.0).or(g.core.first().copied().filter(|&a| !m.is_c(a) && m.el(a) != "N"));
-                    let st = if let ([g], false) = (&set[..], self.opt.full) { centre(g).and_then(|a| m.atoms[a].rs) } else { None };
+                    // (同じ接尾語の基がほかにもあれば、配置が同じときだけ)
+                    let rs: Vec<_> = set.iter().map(|g| centre(g).and_then(|a| m.atoms[a].rs)).collect();
+                    let st = if !self.opt.full && rs.windows(2).all(|w| w[0] == w[1]) { rs[0] } else { None };
                     // エステルの語の後に: `ethyl (R)-4-nitrobenzene-1-sulfinate`
                     self.with_suffix(&set, &gs[*i].suf).map(|t| match st {
                         Some(c) if !set[0].esters.is_empty() => t.rsplit_once(' ').map(|(w, r)| format!("{w} ({c})-{r}")).unwrap_or(t),

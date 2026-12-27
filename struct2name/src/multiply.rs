@@ -61,7 +61,9 @@ fn split(t: &str) -> Option<Named> {
     if let Some(k) = t[..at].rfind(' ') {
         word = t[..k].to_string();
         from = k + 1;
-        if word.contains([' ', '(']) {
+        // (`di(decyl) …dioate` は可)
+        let simple = ["di(", "tri(", "tetra("].iter().find_map(|p| word.strip_prefix(p)).and_then(|w| w.strip_suffix(')')).is_some_and(|w| w.ends_with("decyl") && w.bytes().all(|c| c.is_ascii_lowercase()));
+        if word.contains([' ', '(']) && !simple {
             return None;
         }
     }
@@ -111,7 +113,7 @@ fn primes(rest: &str) -> usize {
                 let body = rest[i + 1..].split(']').next().unwrap_or_default();
                 let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit()
                     // `[1,1'-biphenyl]`: 最初のハイフンまでがロカントだけ (`[4'-propyl[1,1'-biphenyl]-3-yl]` は置換基)
-                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert"));
+                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert") && !r.starts_with("bis("));
                 open.push(own);
                 depth += i32::from(!own);
             }
@@ -294,6 +296,11 @@ impl Namer<'_> {
             let many = [("di", 2), ("tri", 3), ("tetra", 4)].iter().find_map(|(p, c)| {
                 let w = plain.strip_prefix(p)?;
                 let w = w.strip_prefix('-').unwrap_or(w);
+                // `tetradecyl` は炭素 14 個の 1 つの基 (`decyl` 2 つは `di(decyl)`)
+                if w == "decyl" {
+                    return None;
+                }
+                let w = w.strip_prefix('(').and_then(|x| x.strip_suffix(')')).filter(|x| x.ends_with("decyl")).unwrap_or(w);
                 (PLAIN.contains(&w) || yl(w.to_string()).simple).then(|| (c * k, w.to_string()))
             });
             let (n, word) = many.unwrap_or_else(|| (k, plain.to_string()));

@@ -3804,7 +3804,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // 立体
-    for st in &s.stereo {
+    // ロカントのある記述子を先に: `(S)-(1S)-1-chloroethane-1-sulfinamide` の (S) は残った S の中心
+    for st in s.stereo.iter().filter(|x| x.locant.is_some()).chain(s.stereo.iter().filter(|x| x.locant.is_none())) {
         resolve_stereo(&mut f, st, s.stereo_qualifier, ctx);
     }
     Ok(f)
