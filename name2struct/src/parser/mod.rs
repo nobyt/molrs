@@ -1992,13 +1992,13 @@ impl<'a> Parser<'a> {
     }
 
     /// 前にヘテロ原子のロカントのある二価の複素環 (`1,3-thiazole-4,2-diyl`)。`q` はロカントの後ろ。
-    fn hetero_diyl(&self, p: usize, q: usize, lead: &Vec<Locant>, end: usize) -> Vec<(ParentAst, Vec<SuffixAst>, usize)> {
+    fn hetero_diyl(&self, p: usize, q: usize, lead: Option<&Vec<Locant>>, end: usize) -> Vec<(ParentAst, Vec<SuffixAst>, usize)> {
         let mut out = Vec::new();
         if !self.lx.lo(q, end).contains("-diyl") {
             return out;
         }
-        for (mut par, p1, used) in self.parent_core(q, end, Some(lead)) {
-            if !used || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
+        for (mut par, p1, used) in self.parent_core(q, end, lead) {
+            if used != lead.is_some() || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
                 continue;
             }
             par.span = p..p1;
@@ -2080,9 +2080,23 @@ impl<'a> Parser<'a> {
                 }
             }
         } else if locs.is_empty() {
+            // `bis(1H-imidazole-5,2-diylmethylene)`, `oxy-1H-1,2,4-triazole-5,3-diyl`: 指示水素から始まる環
+            if let Some((h, p2)) = self.lx.indicated_h(p, end) {
+                let q = self.skip_hyphen(p2, end);
+                let lead = self.lx.locant_list(q, end).filter(|(l, q1)| l.len() > 1 && self.lx.byte(*q1) == Some(b'-'));
+                let found = match &lead {
+                    Some((l, q1)) => self.hetero_diyl(q, q1 + 1, Some(l), end),
+                    None => self.hetero_diyl(q, q, None, end),
+                };
+                for (par, sufs, pe) in found {
+                    let mut s = bare(par, sufs, None, p..pe);
+                    s.prefixes.push(PrefixAst { locants: h.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::IndicatedH, span: p..p2 });
+                    out.push((s, pe));
+                }
+            }
             // `oxy-1,2,5-oxadiazole-4,3-diyl`
             if let Some((l, q1)) = self.lx.locant_list(p, end).filter(|(l, q1)| l.len() > 2 && self.lx.byte(*q1) == Some(b'-')) {
-                out.extend(self.hetero_diyl(p, q1 + 1, &l, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
+                out.extend(self.hetero_diyl(p, q1 + 1, Some(&l), end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
             }
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() {
@@ -2106,7 +2120,7 @@ impl<'a> Parser<'a> {
             }
         } else {
             // `oxy-1,3-thiazole-4,2-diyl`: 前のロカントは複素環のもの (diyl は自分のロカントを持つ)
-            out.extend(self.hetero_diyl(p, q, &locs, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
+            out.extend(self.hetero_diyl(p, q, Some(&locs), end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
             // `1,1'-biphenyl-4,4'-diyl`: 前のロカントは環集合のもの
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() && matches!(s.parent.kind, ParentKind::Assembly { .. }) {

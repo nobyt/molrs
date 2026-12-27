@@ -283,11 +283,15 @@ impl Namer<'_> {
         stereo.sort();
         let mut out = String::new();
         if !one.word.is_empty() {
-            // `diethyl …phosphonate` が 2 つ: `tetraethyl`
-            let (n, word) = match one.word.strip_prefix("di").filter(|w| one.rest.ends_with("phosphonate") && !w.starts_with(['-', '(']) && w.ends_with("yl")) {
-                Some(w) => (2 * k, w.to_string()),
-                None => (k, one.word.clone()),
-            };
+            // `diethyl …phosphonate` が 2 つ: `tetraethyl`、`tri-tert-butyl …tricarboxylate` が 2 つ: `hexa-tert-butyl`
+            // (`diphenylmethyl` は 1 つの基なので、決まった基だけ)
+            const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "phenyl", "benzyl", "tert-butyl"];
+            let many = [("di", 2), ("tri", 3), ("tetra", 4)].iter().find_map(|(p, c)| {
+                let w = one.word.strip_prefix(p)?;
+                let w = w.strip_prefix('-').unwrap_or(w);
+                PLAIN.contains(&w).then(|| (c * k, w.to_string()))
+            });
+            let (n, word) = many.unwrap_or_else(|| (k, one.word.clone()));
             let simple = word.chars().all(|c| c.is_ascii_lowercase()) || word == "tert-butyl";
             let unit = !word.starts_with(|c: char| c.is_ascii_digit());
             out = format!("{} ", times(n, &Sub { text: word, simple, amido: None, unit }, false));

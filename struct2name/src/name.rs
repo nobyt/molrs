@@ -1309,8 +1309,8 @@ impl<'a> Namer<'a> {
         let mut al: Vec<Loc> = j.anchors.iter().map(|&a| at(&n, a)).collect();
         al.sort();
         let locs = {
-            // `diphenylethanedione`
-            let two = whole && ring.is_none() && atoms.len() == 2 && matches!(j.end, End::On(_));
+            // `diphenylethanedione`。`difluoroethene-1,2-dithiol` は 1,1 の体もあるので省かない
+            let two = whole && ring.is_none() && atoms.len() == 2 && matches!(&j.end, End::On(w) if matches!(w.as_str(), "one" | "thione" | "selone" | "imine"));
             // `benzenehexol`: 置換できる位置がすべてふさがっている
             let every = !self.opt.full && charged.is_empty() && base == "benzene" && k == 6;
             let mut t = if omit || two || every { String::new() } else { join(&al) };

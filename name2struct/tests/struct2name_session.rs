@@ -269,3 +269,15 @@ fn acylamino_prefix_orders_and_linker_esters() {
         same(n, s);
     }
 }
+
+/// 指示水素で始まる環の連結基と、連結基の中の methylene の R/S。
+#[test]
+fn links_with_indicated_hydrogen() {
+    for (n, s) in [
+        ("4,4'-[methylenebis(1H-imidazole-5,2-diylmethylene)]dibenzoic acid", "OC(=O)c1ccc(cc1)Cc1ncc([nH]1)Cc1cnc([nH]1)Cc1ccc(cc1)C(O)=O"),
+        ("4,4'-[methylenebis(oxy-1H-1,2,4-triazole-5,3-diyl)]dibenzoic acid", "OC(=O)c1ccc(cc1)-c1n[nH]c(OCOc2nc(n[nH]2)-c2ccc(cc2)C(O)=O)n1"),
+        ("4,4'-(ethane-1,2-diylbis{carbonyl[(R)-phenylmethylene]})dibenzoic acid", "O=C(CCC(=O)[C@H](c1ccccc1)c1ccc(cc1)C(O)=O)[C@H](c1ccccc1)c1ccc(cc1)C(O)=O"),
+    ] {
+        same(n, s);
+    }
+}

@@ -1487,3 +1487,18 @@ fn metallocenes() {
         ("CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1CC2=CC=C[CH-]2.[Fe+2].[Fe+2]", "1,1''-methylenebis(1'-methylferrocene)"),
     ]);
 }
+
+/// 多価エステルの単位が 2 つ以上 (`tetramethyl …dibutanedioate`) と、省ける・省けないロカント。
+#[test]
+fn multiplied_polyesters_and_needed_locants() {
+    check(&[
+        ("COC(=O)CC(NC(=O)NC(CC(=O)OC)C(=O)OC)C(=O)OC", "tetramethyl 2,2'-[carbonylbis(azanediyl)]dibutanedioate"),
+        ("CSC(S)=C(S)SC", "bis(methylsulfanyl)ethene-1,2-dithiol"),
+        ("CSC(SC)=C(S)S", "bis(methylsulfanyl)ethene-1,1-dithiol"),
+        ("O=C(c1ccccc1)C(=O)c1ccccc1", "diphenylethanedione"),
+        ("NC(=O)C1=CNCCN1", "1,4,5,6-tetrahydropyrazine-2-carboxamide"),
+        ("NC(=O)c1cnccn1", "pyrazinecarboxamide"),
+        ("CC[B+]CC", "diethylboranylium"),
+        ("CC[Bi+]CC", "diethylbismuthanylium"),
+    ]);
+}
