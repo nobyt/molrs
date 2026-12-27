@@ -63,8 +63,8 @@ printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs --example smarts --
 cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES   # 速度を計る
 ```
 
-- `r<n>` は「n 員環のどれかに属する」。Daylight / RDKit の「最小の環が n 員環」にするには
-  `with_smallest_ring_sizes` を通す (CXSMARTS は常にこちら)。
+- `r<n>` は Daylight / RDKit と同じく「属する最小の環が n 員環」。「n 員環のどれかに属する」は
+  `k<n>` と書く。
 - RDKit の拡張のうち、範囲 `D{2-3}` `x{2-}` `+{-1}`、`d<n>`、`k<n>`、`z<n>`、`Z<n>`、`^<n>` を読む。
 - 配位結合 `->` / `<-` は、供与側から受容側への向きも同じ配位結合にだけ一致する。`-` と
   省略した結合には一致しない (RDKit と同じ)。RDKit は両端が同じ条件なら逆向きにも一致させ、

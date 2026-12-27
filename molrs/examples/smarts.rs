@@ -32,7 +32,7 @@ fn bench(patterns: &str, molecules: &str) {
     };
     let (patterns, molecules) = (column(patterns), column(molecules));
     let start = Instant::now();
-    let read = |s: &String| parse_smarts(s).expect("SMARTS").with_smallest_ring_sizes();
+    let read = |s: &String| parse_smarts(s).expect("SMARTS");
     let queries: Vec<_> = patterns.iter().map(read).collect();
     report("parse SMARTS", start, queries.len());
     let start = Instant::now();
@@ -93,7 +93,6 @@ fn main() {
                 let (q, t) = line.split_once('\t').expect("SMARTS<TAB>SMILES");
                 match (parse_smarts(q), build_molecule_graph(t)) {
                     (Ok(q), Ok(g)) => {
-                        let q = q.with_smallest_ring_sizes();
                         let found = match mode {
                             "--pairs" => smarts_matches(&MolView::build(&g), &q),
                             _ => smarts_matches_with_stereo(&g, &q),
