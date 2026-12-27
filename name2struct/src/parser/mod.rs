@@ -124,6 +124,21 @@ pub struct Parser<'a> {
     subst_depth: std::cell::Cell<u32>,
 }
 
+/// 接頭語・置換基の再帰の上限 (入れ子の括弧 1 段で 2-3、並んだ接頭語 1 つで 1 進む)。
+/// 96 ではデバッグビルドのテストスレッド (2 MB) のスタックがあふれる
+const MAX_DEPTH: u32 = 64;
+/// `crate::parse` が用意した大きいスタックの上での上限
+const MAX_DEPTH_DEEP: u32 = 640;
+
+thread_local! {
+    static DEPTH_LIMIT: std::cell::Cell<u32> = const { std::cell::Cell::new(MAX_DEPTH) };
+}
+
+/// このスレッドのスタックは大きい
+pub fn allow_deep() {
+    DEPTH_LIMIT.with(|c| c.set(MAX_DEPTH_DEEP));
+}
+
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
 const HW_ENDINGS: &[(&str, u32, bool)] = &[
     ("iridin", 3, true),
@@ -331,15 +346,27 @@ impl<'a> Parser<'a> {
                     },
                 };
                 if def.names.contains(&lo) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
                 // `nickel(2+)`, `copper(II)`, `iron(3+)`
                 if def.kind == crate::lexicon::IonKind::Cation {
                     for n in def.names {
                         if let Some(c) = lo.strip_prefix(n).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).and_then(charge_text) {
-                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), span: st..en });
+                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), stereo: None, span: st..en });
                         }
                     }
+                }
+            }
+        }
+        // `ethyl methyl phenyl (R)-phosphate`, `O-ethyl O-methyl O-phenyl (S)-phosphorothioate`
+        for (d, c) in [("(r)-", 'R'), ("(s)-", 'S')] {
+            // (`ethyl methyl hydrogen (S)-phosphate` は `hydrogen` までで 1 語)
+            let lo = self.lx.lo(st, en);
+            let (h, n) = ["hydrogen ", "o-hydrogen ", "s-hydrogen "].iter().find_map(|h| Some((*h, lo.strip_prefix(h)?))).unwrap_or(("", lo));
+            if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph") || *n == "sulfite") {
+                let n = format!("{h}{n}");
+                for def in IONS.iter().filter(|x| x.names.contains(&n.as_str())) {
+                    out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), span: st..en });
                 }
             }
         }
@@ -348,7 +375,7 @@ impl<'a> Parser<'a> {
             let lo = self.lx.lo(p, en);
             if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
             }
         }
@@ -569,9 +596,8 @@ impl<'a> Parser<'a> {
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
     pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
-        // (再帰の深さの上限: 30 残基のペプチド `H-His-Ser-...-Arg-OH` は 32 を超える)
         let depth = self.subst_depth.get();
-        if depth >= 64 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -607,7 +633,7 @@ impl<'a> Parser<'a> {
             return vec![vec![]];
         }
         let depth = self.subst_depth.get();
-        if depth >= 64 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -740,6 +766,14 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p1, end) {
                 if self.lx.byte(close + 1) == Some(b'-') {
                     if let Some(items) = self.stereo_items(p1 + 1, close) {
+                        // `phenyl (R)-(1S)-1-chloroethane-1-sulfinate`: 番号のない S の記述子の後に鎖や環のもの
+                        let p2 = close + 2;
+                        if let ([StereoAst { locant: None, .. }], Some(b'(')) = (items.as_slice(), self.lx.byte(p2)) {
+                            let more = self.lx.match_bracket(p2, end).filter(|&c| self.lx.byte(c + 1) == Some(b'-')).and_then(|c| Some((self.stereo_items(p2 + 1, c)?, c)));
+                            if let Some((more, c)) = more.filter(|m| m.0.iter().all(|x| x.locant.is_some())) {
+                                out.push((items.iter().cloned().chain(more).collect(), q, c + 2));
+                            }
+                        }
                         out.push((items, q, close + 2));
                     }
                 }
@@ -827,7 +861,7 @@ impl<'a> Parser<'a> {
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
         let depth = self.subst_depth.get();
-        if depth >= 64 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -2618,6 +2652,10 @@ impl<'a> Parser<'a> {
             ("butano", "CCCC"),
             ("pentano", "CCCCC"),
             ("hexano", "CCCCCC"),
+            ("heptano", "CCCCCCC"),
+            ("octano", "CCCCCCCC"),
+            ("nonano", "CCCCCCCCC"),
+            ("decano", "CCCCCCCCCC"),
             ("etheno", "C=C"),
             ("prop[1]eno", "C=CC"),
             ("but[1]eno", "C=CCC"),

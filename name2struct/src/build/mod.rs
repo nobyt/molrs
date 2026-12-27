@@ -585,8 +585,15 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // `(3S)-oxolan-3-yl acetate`, `(2S)-butan-2-yl acetate`: 置換基の語の中で記述子が
         // 解決できるなら置換基のもの
         let fits_first = || {
-            let mut tmp = Ctx::default();
-            build_subst(first, &mut tmp).is_ok_and(|f| !f.stereo.is_empty() && f.stereo.iter().all(|st| !matches!(st, StereoDescriptor::Unresolved { .. })))
+            let fits = |s: &SubstAst| build_subst(s, &mut Ctx::default()).is_ok_and(|f| !f.stereo.is_empty() && f.stereo.iter().all(|st| !matches!(st, StereoDescriptor::Unresolved { .. })));
+            // `1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate`: 前のロカントは酸の位置
+            let bare = || {
+                let mut s = first.clone();
+                let own = s.front_locants.take().map(|l| l.into_iter().skip(s.word_mult as usize).collect::<Vec<_>>()).filter(|l| !l.is_empty());
+                s.front_locants = own;
+                s
+            };
+            fits(first) || first.front_locants.is_some() && fits(&bare())
         };
         if !first.stereo.is_empty() && first.is_substituent() && first.parent.unsat.is_empty() && first.prefixes.is_empty() && !fits_first() {
             if let Some(ti) = words.iter().rposition(|w| matches!(w, WordAst::Subst(s) if !s.is_substituent())) {
@@ -714,8 +721,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 }
                 rest.push((w, f))
             }
-            WordAst::Ion { def, charge, .. } => {
+            WordAst::Ion { def, charge, stereo, .. } => {
                 let mut t = template(def.smiles)?;
+                if let (Some(cip), Some(atom)) = (stereo, ["P", "S"].iter().find_map(|e| t.atoms.iter().position(|a| a.elem == *e))) {
+                    t.stereo.push(StereoDescriptor::Tetrahedral { atom, cip: *cip, mode: StereoMode::Absolute });
+                }
                 if let Some(c) = charge {
                     t.atoms[0].charge = *c;
                     // `lead(0)` に水素を補わない
@@ -822,6 +832,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         let mut neg: Vec<usize> = acid_anions(&target);
         if neg.len() < yls.len() {
             neg = (0..target.atoms.len()).filter(|&i| target.atoms[i].charge < 0).collect();
+        }
+        // `methyl …-1,4,2-oxazaborol-4-ium-2-uide-3-carboxylate`: ウイドのホウ素でなくカルボキシラートの O に
+        if neg.iter().filter(|&&i| target.atoms[i].elem != "B").count() >= yls.len() {
+            neg.retain(|&i| target.atoms[i].elem != "B");
         }
         if neg.len() < yls.len() {
             return Err(BuildError::Semantic("not enough anionic sites for substituents".into()));
@@ -2893,15 +2907,41 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             prefer.extend(atom_at(&f, l).ok());
                         }
                     }
+                    // 橋・置換基・`-ium` の付く環の N (`1,10-dimethylhexahydro-1,10-ethanoimidazo…-1,10-diium`) は結合が
+                    // 4 本で、これも hydro に数えない
+                    let quat = |a: usize| {
+                        let here = |ls: &[Locant]| ls.iter().any(|l| atom_at(&f, l).ok() == Some(a));
+                        f.atoms[a].elem == "N"
+                            && f.neighbors(a).len() == 2
+                            && suffixes.iter().any(|sx| sx.def.names.contains(&"ium") && here(&sx.locants))
+                            && s.prefixes.iter().any(|q| matches!(q.body, PrefixBody::Subst(_)) && here(&q.locants))
+                    };
                     // 環の結合が 3 本ある橋頭 (`3a,6-epoxyisoindole` の 3a) は橋で飽和するので hydro に数えない
                     let heads: Vec<usize> = s
                         .prefixes
                         .iter()
                         .filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*')))
                         .flat_map(|q| q.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
-                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3)
+                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 || quat(a))
                         .collect();
                     prefer.retain(|a| !heads.contains(a));
+                    // `decahydro-5,7a-methano…-2,2a,6,8,9,9a,11(1aH,3H)-heptol`: 縮合炭素の接尾語 (2a, 9a) と付加水素を
+                    // 足すとちょうど全部になるなら全飽和 (ほかの接尾語の炭素は hydro に数えてある)
+                    let mut fixed: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| !sx.added_h.is_empty() && sx.def.groups.iter().all(|g| g.1 < 2)) {
+                        fixed.extend(sx.added_h.iter().filter_map(|l| atom_at(&f, l).ok()));
+                        fixed.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3));
+                    }
+                    fixed.sort();
+                    fixed.dedup();
+                    fixed.retain(|a| cands.contains(a) && !heads.contains(a));
+                    if !fixed.is_empty() && cands.iter().filter(|a| !heads.contains(a)).count() == pre.mult as usize + fixed.len() {
+                        for &a in cands.iter().filter(|a| !heads.contains(a)) {
+                            f.atoms[a].sat = true;
+                        }
+                        ctx.feature(FeatureKind::LocantOmitted("hydro".into()), pre.span.clone(), DialectSet::ALL, "hydro locants omitted");
+                        continue;
+                    }
                     // 同じ位置に 2 つある接尾語 (`hexahydro…-3,3,4-tricarbonitrile` の 3) の炭素: それを除くと
                     // ちょうど全飽和になるときだけ
                     let mut gem: Vec<usize> = Vec::new();
@@ -2909,13 +2949,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         let at: Vec<usize> = sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
                         gem.extend(at.iter().copied().filter(|a| f.atoms[*a].elem == "C" && at.iter().filter(|b| *b == a).count() == 2 && cands.contains(a) && !reserved.contains(a)));
                     }
+                    // 1 価の基の接尾語 (`(hexahydro-1H-4,7-methanoindene-3a,4-diyl)dimethanol` の yl, `ol` も)
+                    let single = |sx: &SuffixAst| sx.def.mode == SufMode::AddGroup || sx.def.mode == SufMode::OnAtom && sx.def.charge == 0 && sx.def.attach_order.unwrap_or(1) == 1 && sx.def.groups.iter().all(|g| g.1 < 2);
                     // 接尾語の付いた橋頭 (同じ名前の 4) も
                     for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
-                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
+                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && single(sx) && sx.locants.iter().any(|x| x.text == l.text));
                         gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
                     }
                     // 環の結合が 3 本ある縮合炭素の接尾語 (`octahydronaphthalene-4a,8a-diol`) も
-                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && single(sx)) {
                         gem.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 && cands.contains(&a) && !reserved.contains(&a) && !heads.contains(&a)));
                     }
                     gem.sort();
@@ -3041,6 +3083,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     for l in &pre.locants {
                         let a = atom_at(&f, l)?;
                         f.atoms[a].lambda = l.lambda;
+                        // `…-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]`:
+                        // λ5 のスピロ原子の 5 本目は環の二重結合 (合わなければ H を補う)
+                        if matches!(s.parent.kind, ParentKind::SpiroRings { .. }) && !f.atoms[a].alias.is_empty() {
+                            spiro_phosphorane(&mut f, a, s);
+                        }
                     }
                 }
             }
@@ -3230,7 +3277,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             for p in &s.prefixes {
                 if matches!(p.body, PrefixBody::Subst(_)) {
                     for l in &p.locants {
-                        if atom_at(&f, l).is_ok_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude) && !locs.iter().any(|x| x.text == l.text) {
+                        if atom_at(&f, l).is_ok_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude && !f.atoms[a].sat) && !locs.iter().any(|x| x.text == l.text) {
                             locs.push(l.clone());
                         }
                     }
@@ -3775,8 +3822,26 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
 
     // 立体
-    for st in &s.stereo {
-        resolve_stereo(&mut f, st, s.stereo_qualifier, ctx);
+    // ロカントのある記述子を先に: `(S)-(1S)-1-chloroethane-1-sulfinamide` の (S) は残った S の中心
+    // `(S)-2-amino-3,3-dimethylbutane-1-sulfinyl`: 鎖の炭素なら番号が付くので、番号のない記述子は結合点の S
+    // (`(S)-4-(quinolin-3-yl)-2-methylpentane-2-sulfinamide` の S も)
+    // `(R)-N-ethyl-N,2-dimethyl-N-propylbutan-1-aminium` の N も
+    let ends = ["sulfin", "sulfonimid", "aminium", "amine"];
+    let centre = s.suffixes.iter().find(|x| ends.iter().any(|e| x.def.names[0].contains(e))).and_then(|x| match x.locants.as_slice() {
+        [l] => {
+            let a = f.find_label(&l.text)?;
+            f.neighbors(a).into_iter().find(|&b| f.atoms[b].elem == "S" && f.atoms[b].scope != 0 || f.atoms[b].label.starts_with('N') && f.atoms[b].charge > 0 && f.neighbors(b).len() == 4)
+        }
+        _ => None,
+    });
+    // `(R)-N-ethyl-N-methyloxolan-3-amine N-oxide`: O はこの後に付く
+    let oxide = ctx.pending_oxides.as_ref().is_some_and(|(m, ls, x)| *m == 1 && *x == "O" && ls.iter().all(|l| l.text == "N"));
+    let centre = centre.or_else(|| {
+        let a = f.find_label("N").filter(|_| oxide && s.suffixes.iter().any(|x| x.def.names[0].ends_with("amine")))?;
+        (f.atoms[a].elem == "N" && f.atoms[a].charge == 0 && f.neighbors(a).len() == 3).then_some(a)
+    });
+    for st in s.stereo.iter().filter(|x| x.locant.is_some()).chain(s.stereo.iter().filter(|x| x.locant.is_none())) {
+        resolve_stereo(&mut f, st, s.stereo_qualifier, centre, ctx);
     }
     Ok(f)
 }

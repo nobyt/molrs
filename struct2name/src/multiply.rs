@@ -61,12 +61,25 @@ fn split(t: &str) -> Option<Named> {
     if let Some(k) = t[..at].rfind(' ') {
         word = t[..k].to_string();
         from = k + 1;
-        if word.contains([' ', '(']) {
+        // (`di(decyl) …dioate` は可)
+        let simple = ["di(", "tri(", "tetra("].iter().find_map(|p| word.strip_prefix(p)).and_then(|w| w.strip_suffix(')')).is_some_and(|w| w.ends_with("decyl") && w.bytes().all(|c| c.is_ascii_lowercase()));
+        if word.contains([' ', '(']) && !simple {
             return None;
         }
     }
     let (mut head, tail) = (&t[from..at], &t[at + 1..]);
     let mut stereo = Vec::new();
+    // `(R)-N-…-2-methylpropane-2-sulfinamide`: 番号のない S の記述子は単位に残す
+    // (`bis[(R)-(1S)-1-chloroethane-1-sulfinamide]`: 鎖や環のものも)
+    let mut centre = String::new();
+    if let Some(d) = head.get(..4).filter(|d| matches!(*d, "(R)-" | "(S)-")) {
+        centre = d.into();
+        head = &head[4..];
+        if let Some(k) = head.find(")-").filter(|_| head.starts_with('(')) {
+            centre.push_str(&head[..k + 2]);
+            head = &head[k + 2..];
+        }
+    }
     if head.starts_with('(') {
         let k = head.find(")-")?;
         for x in head[1..k].split(',') {
@@ -82,7 +95,7 @@ fn split(t: &str) -> Option<Named> {
     };
     let rest = tail.strip_prefix('-').unwrap_or(tail);
     let ok = !rest.contains(MARK) && !rest.is_empty() && !loc.contains(['(', ',', '-']) && !rest.strip_suffix(" acid").unwrap_or(rest).contains(' ');
-    ok.then(|| Named { word, loc: loc.into(), stereo, rest: unwrap_first(rest), ester: false })
+    ok.then(|| Named { word, loc: loc.into(), stereo, rest: format!("{centre}{}", unwrap_first(rest)), ester: false })
 }
 
 /// 仮の基の後で括弧に入っていた最初の置換基を、名前の先頭の形にする:
@@ -90,6 +103,10 @@ fn split(t: &str) -> Option<Named> {
 fn unwrap_first(t: &str) -> String {
     for (n, d) in [(1, "("), (2, "di("), (3, "tri(")] {
         let Some((x, y)) = t.strip_prefix(d).and_then(|r| r.split_once(')')) else { continue };
+        // `(tert-butyl)(methyl)phosphane` → `tert-butyl(methyl)phosphane`
+        if x == "tert-butyl" && y.starts_with(|c: char| c == '(' || c.is_ascii_alphabetic()) {
+            return format!("{}{x}{y}", ["", "", "di-", "tri-"][n]);
+        }
         if !x.is_empty() && x.chars().all(|c| c.is_ascii_lowercase()) && !y.starts_with('-') {
             return if n == 1 { x.to_string() } else { times(n, &Sub { text: x.into(), simple: true, amido: None, unit: false }, false) } + y;
         }
@@ -111,7 +128,7 @@ fn primes(rest: &str) -> usize {
                 let body = rest[i + 1..].split(']').next().unwrap_or_default();
                 let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit()
                     // `[1,1'-biphenyl]`: 最初のハイフンまでがロカントだけ (`[4'-propyl[1,1'-biphenyl]-3-yl]` は置換基)
-                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert"));
+                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert") && !r.starts_with("bis("));
                 open.push(own);
                 depth += i32::from(!own);
             }
@@ -143,7 +160,8 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
     }
     // `1-aminohydrazine` は窒素の鎖でも置換された名前
     // (`methylenebis(bromomercury)`, `oxybis(sulfanylphosphane)` も)
-    if !bare || ["amino", "fluoro", "chloro", "bromo", "iodo", "sulfanyl"].iter().any(|w| t.contains(w)) {
+    // (`N,N'-(ethane-1,2-diyl)bis[(R)-2-methylpropane-2-sulfinamide]`, `bis[(R)-benzenesulfinate]`)
+    if !bare || t.starts_with("(R)-") || t.starts_with("(S)-") || ["amino", "fluoro", "chloro", "bromo", "iodo", "sulfanyl"].iter().any(|w| t.contains(w)) {
         return format!("{}{}", bis(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {
@@ -294,6 +312,11 @@ impl Namer<'_> {
             let many = [("di", 2), ("tri", 3), ("tetra", 4)].iter().find_map(|(p, c)| {
                 let w = plain.strip_prefix(p)?;
                 let w = w.strip_prefix('-').unwrap_or(w);
+                // `tetradecyl` は炭素 14 個の 1 つの基 (`decyl` 2 つは `di(decyl)`)
+                if w == "decyl" {
+                    return None;
+                }
+                let w = w.strip_prefix('(').and_then(|x| x.strip_suffix(')')).filter(|x| x.ends_with("decyl")).unwrap_or(w);
                 (PLAIN.contains(&w) || yl(w.to_string()).simple).then(|| (c * k, w.to_string()))
             });
             let (n, word) = many.unwrap_or_else(|| (k, plain.to_string()));

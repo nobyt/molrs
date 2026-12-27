@@ -1518,7 +1518,14 @@ fn spirobi(n: Normalized) -> Normalized {
         return n;
     }
     let x = &t[i + 8..j];
-    let lit = format!("spiro[{x}-{locs}-{x}]");
+    // `2,2-difluoro-2lambda6,2'-spirobi[[1,3,2]benzodioxathiole]`: λ はスピロ原子のもの
+    // → `2,2-difluoro-2lambda6-spiro[…-2,2'-…]`
+    let lam = locs.split(',').next().filter(|l| l.contains("lambda") && !l.contains('\'')).map(str::to_string);
+    let plain = locs.split(',').map(|l| l.split("lambda").next().unwrap_or(l)).collect::<Vec<_>>().join(",");
+    let lit = match lam {
+        Some(l) => format!("{l}-spiro[{x}-{plain}-{x}]"),
+        None => format!("spiro[{x}-{locs}-{x}]"),
+    };
     let pieces = vec![Piece::Src(0..k), Piece::Lit(&lit, k), Piece::Src(j + 1..t.len())];
     // (`7-(9,9'-spirobi[fluoren]-2-yl)-9,9'-spirobi[fluoren]-2-amine`)
     spirobi(assemble(&n, &pieces))
@@ -2687,7 +2694,7 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
 /// `octahydro-4,7-methano[2]benzofuran` (P-25.4.3.4.1), `spiro[[3a,8]propanoazulene-1,2'-…]`: 橋の接頭語の後の
 /// `[2]benzo…` は `-2-benzo…`、角括弧に入った橋のロカントは括弧なしで読む。
 fn bridge_brackets(n: Normalized) -> Normalized {
-    const BRIDGE: &[&str] = &["methano", "ethano", "propano", "butano", "etheno", "metheno", "epoxy", "epidioxy", "epithio", "sulfano", "epimino", "azano", "epoxymethano", "nitrilo", "benzeno"];
+    const BRIDGE: &[&str] = &["methano", "ethano", "propano", "butano", "etheno", "metheno", "epoxy", "epidioxy", "epithio", "sulfano", "epimino", "azano", "epoxymethano", "nitrilo", "benzeno", "azeno", "diazeno", "diazano", "epidithio", "disulfano", "phosphano", "silano", "borano"];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let mut hits = Vec::new();
@@ -2882,7 +2889,7 @@ fn prefixed_n_sulfonamido(n: Normalized) -> Normalized {
 /// `N-methylacetylamino`, `N-phenylbenzenesulfonylamino` (`...sulfonamido` から) (OPSIN・PubChem):
 /// N-methyl と acetyl の 2 つの接頭語。`N-(methylacetyl)amino` と読まないように括弧を補う。
 fn n_alkyl_acylamino(n: Normalized) -> Normalized {
-    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "sec-butyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "allyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl"];
+    const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "tert-butyl", "sec-butyl", "cyclopropyl", "cyclobutyl", "cyclopentyl", "cyclohexyl", "cycloheptyl", "phenyl", "benzyl", "allyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "hydroxy", "methoxy", "ethoxy", "benzyloxy", "phenoxy"];
     const ACYL_END: &[&str] = &["oyl", "acetyl", "formyl", "sulfonyl", "carbonyl"];
     const BARE: &[&str] = &["sulfonyl", "carbonyl", "sulfinyl", "thiocarbonyl"];
     let t = n.text.clone();

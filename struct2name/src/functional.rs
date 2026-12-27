@@ -722,7 +722,11 @@ impl Namer<'_> {
         }
         if s4 {
             return match (self.arm(c, y[0]), self.arm(c, y[1])) {
-                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => self.oxo_acid(&[a, b], "sulfurous acid", "sulfite", rank::SULFUROUS),
+                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => {
+                    // `ethyl methyl (R)-sulfite`
+                    let ate = m.atoms[c].rs.map_or("sulfite".into(), |r| format!("({r})-sulfite"));
+                    self.oxo_acid(&[a, b], "sulfurous acid", &ate, rank::SULFUROUS)
+                }
                 _ => Ok(None),
             };
         }
@@ -1264,11 +1268,21 @@ impl Namer<'_> {
         Ok(Some((rk + r, if w.is_empty() { ate.into() } else { format!("{w} {ate}") })))
     }
 
+    /// リンの酸とその誘導体。立体中心のリンの記述子は酸の名前の前: `propan-2-yl (S)-methylphosphonofluoridate`
     fn phosphoric(&self, c: usize) -> R<Option<(u32, String)>> {
-        let m = self.m;
-        if m.atoms[c].rs.is_some() {
+        let Some(cip) = self.m.atoms[c].rs else { return self.phosphoric_plain(c) };
+        if self.opt.full {
             return Ok(None);
         }
+        Ok(self.phosphoric_plain(c)?.and_then(|(r, t)| {
+            let at = t.rfind("phosph")?;
+            let at = t[..at].rfind(' ').map_or(0, |i| i + 1);
+            Some((r, format!("{}({cip})-{}", &t[..at], &t[at..])))
+        }))
+    }
+
+    fn phosphoric_plain(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
         let dbl: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2).map(|x| x.0).collect();
         let y: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
         if m.adj[c].iter().any(|x| x.1 > 2) || dbl.len() > 1 || y.len() + m.atoms[c].h as usize != 3 {
@@ -1341,7 +1355,7 @@ impl Namer<'_> {
             if all {
                 rs.iter_mut().for_each(|r| r.2 = "");
             }
-            if x.is_none() && (sulf != 3 || self.opt.full) {
+            if x.is_none() && (sulf != 3 || self.opt.full) || !matches!(x, None | Some("O" | "S")) {
                 return Ok(None);
             }
             // 水素が 2 つ以上残る酸は位置の書き方が決まらない
