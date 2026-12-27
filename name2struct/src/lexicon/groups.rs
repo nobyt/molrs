@@ -104,6 +104,7 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["germylidene"], "[Ge]", None, ALL, Plain),
     // 金属の基 (`chloromercurio`, `sodio`)
     gn(&["sodio"], "[Na]", &[(0, 1)]),
+    gn(&["lithio"], "[Li]", &[(0, 1)]),
     gn(&["sodiylidene"], "[Na]", &[(0, 2)]),
     gn(&["sodiylidyne"], "[Na]", &[(0, 3)]),
     gn(&["potassio"], "[K]", &[(0, 1)]),

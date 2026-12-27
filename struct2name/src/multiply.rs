@@ -272,7 +272,8 @@ impl Namer<'_> {
         let one = &set[0].1;
         // `N'` のある単位では 2 つずつ進める (`methylenediacetohydrazide` の N' は 1 と 3 個のプライム)
         let twice = one.loc.contains('\'') || ["hydrazid", "imidamid", "urea"].iter().any(|w| one.rest.contains(w));
-        let ring = primes(&one.rest);
+        // `1,1''-(ethane-1,2-diyl)bis(1'-methylruthenocene)`
+        let ring = if crate::ocene::is_parent(&one.rest) { 1 } else { primes(&one.rest) };
         let step = if one.rest.ends_with("guanidine") { 3 } else if twice && one.loc.starts_with('N') { 2 } else if one.loc.starts_with('N') && one.loc.len() > 1 && one.rest.rsplit(']').next().is_some_and(|t| t.contains('\'')) { ring + 1 } else { 1 };
         let prime = |l: &str, i: usize| match Loc::parse(l) {
             Some(x) => x.primed((i * (ring + 1)) as u8).to_string(),

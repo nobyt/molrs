@@ -187,3 +187,70 @@ fn assembly_components_and_compound_locants() {
     same("2,2'-bi(bicyclo[2.2.1]heptanylidene)", "C1CC2CC1CC2=C1CC2CCC1C2");
     same("[2(2')E]-[2,2'-biindolylidene]-3,3'(1H,1'H)-dione", "O=C1/C(Nc2ccccc12)=C1\\Nc2ccccc2C1=O");
 }
+
+/// メタロセンと、そのカルボン酸エステル (アルキル基は酸の酸素に付く)。
+#[test]
+fn metallocenes_and_their_esters() {
+    same("nickelocene", "[CH-]1C=CC=C1.[CH-]1C=CC=C1.[Ni+2]");
+    same("2-(osmocen-1-yl)ethan-1-ol", "OCC[C-]1C=CC=C1.[CH-]1C=CC=C1.[Os+2]");
+    same("1',1'''-dimethyl-1,1''-biferrocene", "CC1=CC=C[CH-]1.CC1=CC=C[CH-]1.[CH-]1C=CC=C1C2=CC=C[CH-]2.[Fe+2].[Fe+2]");
+    same("methyl ferrocenecarboxylate", "COC(=O)[C-]1C=CC=C1.[CH-]1C=CC=C1.[Fe+2]");
+    same("dimethyl ferrocene-1,1'-dicarboxylate", "COC(=O)[C-]1C=CC=C1.COC(=O)[C-]1C=CC=C1.[Fe+2]");
+}
+
+/// セミコロンでつないだ名前では、無機のイオンの個数は書いたとおり (PubChem は 2 つ以上なら必ず書く)。
+#[test]
+fn counts_of_inorganic_ions_in_semicolon_names() {
+    same("N1,N1,N1,N8,N8,N8-hexamethyloctane-1,8-bis(aminium); iodide", "C[N+](C)(C)CCCCCCCC[N+](C)(C)C.[I-]");
+    same("Disodium;dodecyl sulfate", "CCCCCCCCCCCCOS(=O)(=O)[O-].[Na+].[Na+]");
+    same("Azanium;ZINC;formate", "C(=O)[O-].[NH4+].[Zn+2]");
+    same("1-(Chloromethyl)-3-(trifluoromethyl)benzene;ZINC", "C1=CC(=CC(=C1)C(F)(F)F)CCl.[Zn]");
+    // 有機のイオンと `hydron` は電荷がつり合うまで数える
+    same("Butanedioate;ethylazanium", "CC[NH3+].CC[NH3+].C(CC(=O)[O-])C(=O)[O-]");
+    same("Hydron;piperazine-2-carboxylic acid;dichloride", "[H+].[H+].C1CNC(CN1)C(=O)O.[Cl-].[Cl-]");
+}
+
+/// アルカリ金属の 2 原子分子は切らない。
+#[test]
+fn diatomic_alkali_metals() {
+    same("sodiosodium", "[Na][Na]");
+    same("potassiopotassium", "[K][K]");
+    same("lithiolithium", "[Li][Li]");
+    same("butyllithium", "[Li+].[CH2-]CCC");
+}
+
+/// `N7-(…)-2-(3-hydroxypropyl)-…-sulfano…`: N の接頭語を後へ動かしても、橋は母体のすぐ前に残る。
+#[test]
+fn bridges_stay_next_to_the_parent() {
+    same("N7-(4-ethoxyphenyl)-2-(3-hydroxypropyl)octahydro-3a,6-sulfanoisoindole-3,7-dicarboxamide", "C1N(C(C23CCC(C(C12)C(=O)NC1=CC=C(C=C1)OCC)S3)C(=O)N)CCCO");
+}
+
+/// 乗法の連結基と、その単位・ロカントの読みの抜け。
+#[test]
+fn multiplied_links_of_rings_and_full_methylenes() {
+    for (n, s) in [
+        ("N,N'-[methylenebis(oxy-1,3-thiazole-4,2-diyl)]diacetamide", "CC(=O)Nc1nc(OCOc2csc(NC(C)=O)n2)cs1"),
+        ("[1,4-phenylenebis(difluoromethylene)]bis(phosphonic acid)", "OP(O)(=O)C(F)(F)c1ccc(cc1)C(F)(F)P(O)(O)=O"),
+        ("1,1'-{1,4-phenylenebis[chloro(phenyl)methylene]}dibenzene", "ClC(c1ccccc1)(c1ccccc1)c1ccc(cc1)C(Cl)(c1ccccc1)c1ccccc1"),
+        ("[benzenehexaylhexakis(methylene)]hexakis(phosphonic acid)", "OP(O)(=O)Cc1c(CP(O)(O)=O)c(CP(O)(O)=O)c(CP(O)(O)=O)c(CP(O)(O)=O)c1CP(O)(O)=O"),
+        ("1,1'-sulfinyldi(naphthalene)", "O=S(c1cccc2ccccc12)c1cccc2ccccc12"),
+        ("2,2',2'',2'''-{methylenebis[(4-fluoro-2,1-phenylene)nitrilo]}tetraacetic acid", "OC(=O)CN(CC(O)=O)c1ccc(F)cc1Cc1cc(F)ccc1N(CC(O)=O)CC(O)=O"),
+        ("N'1,N'4-diphenylbenzene-1,4-dicarboximidamide", "NC(=Nc1ccccc1)c1ccc(cc1)C(N)=Nc1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}
+
+/// 位置付きの混合エステル、同位体の付いた carboxamide、λ のロカントだけの benzothiophene、R/S だけのマロン酸エステル。
+#[test]
+fn mixed_esters_isotopic_amides_lambda_locants() {
+    for (n, s) in [
+        ("2-tert-butyl 1,2,3-trimethyl propane-1,2,2,3-tetracarboxylate", "COC(=O)CC(CC(=O)OC)(C(=O)OC)C(=O)OC(C)(C)C"),
+        ("N,N-dimethylpyrazine(11C)carboxamide", "CN(C)[11C](=O)c1cnccn1"),
+        ("1,3-dihydro-2H-2lambda6-benzothiophene-2,2-dione", "O=S1(=O)Cc2ccccc2C1"),
+        ("1-ethyl 3-methyl (2R)-2-chloropropanedioate", "CCOC(=O)[C@H](Cl)C(=O)OC"),
+        ("1-ethyl 3-methyl (R)-chloropropanedioate", "CCOC(=O)[C@H](Cl)C(=O)OC"),
+    ] {
+        same(n, s);
+    }
+}

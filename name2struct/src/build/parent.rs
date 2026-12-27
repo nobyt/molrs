@@ -124,7 +124,9 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
         ParentKind::Assembly { comp, links, double } => {
             let c = build_subst_plain(comp, ctx)?;
             let mut f = c.clone();
-            let mut map = f.merge_flat(&c, "'", None);
+            // `1,1''-biferrocene`: 成分のロカントに ' があれば、2 つ目の成分では '' を足す
+            let own = links.len() == 1 && c.atoms.iter().any(|a| a.scope == 0 && a.label.ends_with('\''));
+            let mut map = f.merge_flat(&c, if own { "''" } else { "'" }, None);
             for (i, (l1, l2)) in links.iter().enumerate() {
                 // 3 つ目からの成分 (`1,1':4',1''-terphenyl`) は ' を 1 つずつ増やして足す
                 if i > 0 {
@@ -139,6 +141,7 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 let a = atom_at(&f, l1)?;
                 // `[3,3-bipyridin]`: 2 つ目のロカントの ' の書き落とし (1 組だけのとき)
                 let t = match l2.text.strip_suffix('\'') {
+                    Some(t) if own => t.strip_suffix('\'').unwrap_or(t),
                     Some(t) => t,
                     None if links.len() == 1 && !l2.text.contains('\'') => {
                         ctx.warnings.push(format!("assembly locant {} read as {}'", l2.text, l2.text));

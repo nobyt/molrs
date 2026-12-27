@@ -302,6 +302,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = comma_hydrate(n);
     n = strip_solvate(n);
     n = lambda_missing_digit(n);
+    n = lambda_benzo_locant(n);
     n = hyphen_mult_ring_yl(n);
     n = cas_cycloalkenyl(n);
     n = cas_alkanonyl(n);
@@ -2151,7 +2152,12 @@ fn bare_carboxamide(n: Normalized) -> Normalized {
     for (suf, to) in [("carboxamide", "formamide"), ("carbothioamide", "methanethioamide")] {
         if lo.ends_with(suf) {
             let i = lo.len() - suf.len();
-            if i > 0 && matches!(lo.as_bytes()[i - 1], b')' | b']') && !lo.contains(' ') {
+            // (`pyridine-2-(13C)carboxamide`, `pyrazine(11C)carboxamide`: 同位体の記述子は接尾語のもの)
+            let isotope = lo[..i].rfind('(').is_some_and(|o| {
+                let d = &n.text[o + 1..i - 1];
+                d.starts_with(|c: char| c.is_ascii_digit()) && d.trim_start_matches(|c: char| c.is_ascii_digit()).chars().all(|c| c.is_ascii_alphanumeric()) && d.ends_with(|c: char| c.is_ascii_uppercase())
+            });
+            if i > 0 && !isotope && matches!(lo.as_bytes()[i - 1], b')' | b']') && !lo.contains(' ') {
                 return assemble(&n, &[Piece::Src(0..i), Piece::Lit(to, i)]);
             }
         }
@@ -3030,6 +3036,36 @@ fn hyphen_mult_ring_yl(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `2H-2lambda6-benzothiophene-2,2-dione`: λ のロカントは複素原子のもの (`2lambda6-2-benzothiophene`)。
+fn lambda_benzo_locant(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    let mut hits = Vec::new();
+    for w in ["benzothiophen", "benzothiopyran", "benzoselenophen", "benzoselenopyran", "benzotellurophen"] {
+        for (k, _) in lo.match_indices(w) {
+            // `…2lambda6-` の数字 (1 はもとの読みと同じ)
+            let Some(h) = lo[..k].strip_suffix('-') else { continue };
+            let Some(h) = h.strip_suffix(|c: char| c.is_ascii_digit()).and_then(|h| h.strip_suffix("lambda")) else { continue };
+            let rest = h.trim_end_matches(|c: char| c.is_ascii_digit());
+            let loc = &h[rest.len()..];
+            if loc.len() == 1 && loc != "1" && !rest.ends_with(',') {
+                hits.push((k, rest.len()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    for (k, l) in hits {
+        out.extend([Piece::Src(pos..k), Piece::Lit(&lo[l..l + 1], k), Piece::Lit("-", k)]);
+        pos = k;
+    }
+    out.push(Piece::Src(pos..n.text.len()));
+    assemble(&n, &out)
+}
+
 /// 数字の落ちた λ `1,1-dioxo-1lambda,2-thiazinan-2-yl`: 同じ位置に `1,1-dioxo` (`-1,1-dione`, `1,1-dioxide`)
 /// があれば λ6。
 fn lambda_missing_digit(n: Normalized) -> Normalized {
@@ -3188,7 +3224,7 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     let mut hits: Vec<(usize, usize)> = Vec::new();
-    for tail in ["diyl", "triyl", "tetrayl"] {
+    for tail in ["diyl", "triyl", "tetrayl", "pentayl", "hexayl"] {
         for (k, _) in t.match_indices(tail) {
             // `triyl` の前は `-<ロカント>-`
             let locs = t[..k].strip_suffix('-').and_then(|h| h.rsplit_once('-'));
@@ -3196,7 +3232,7 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
                 continue;
             }
             let e = k + tail.len();
-            let Some(m) = ["bis(", "tris(", "tetrakis(", "di(", "tri(", "tetra(", "bis[", "tris[", "bis{", "tris{", "di[", "di{", "tri[", "tri{"].iter().find(|m| t[e..].starts_with(**m)) else { continue };
+            let Some(m) = ["bis(", "tris(", "tetrakis(", "di(", "tri(", "tetra(", "bis[", "tris[", "bis{", "tris{", "di[", "di{", "tri[", "tri{", "pentakis(", "pentakis[", "pentakis{", "hexakis(", "hexakis[", "hexakis{"].iter().find(|m| t[e..].starts_with(**m)) else { continue };
             // 連結基の始まり: 閉じていない括弧の直後か語の先頭
             let mut depth = 0i32;
             let mut st = 0;
@@ -3249,9 +3285,9 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
 fn mult_di_paren(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "azo", "sulfanyl", "peroxy"];
+    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "sulfinyl", "azo", "sulfanyl", "peroxy", "pentayl", "hexayl"];
     let mut pieces = Vec::new();
-    for (m, rep) in [("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis("), ("tetra[", "tetrakis["), ("tri[", "tris["), ("di[", "bis[")] {
+    for (m, rep) in [("hexa(", "hexakis("), ("hexa[", "hexakis["), ("penta(", "pentakis("), ("penta[", "pentakis["), ("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis("), ("tetra[", "tetrakis["), ("tri[", "tris["), ("di[", "bis[")] {
         for (k, _) in lo.match_indices(m) {
             // `2,2'-(1,4-phenylene)di(ethan-1-ol)`, `3,3'-[1,4-phenylenebis(oxy)]di(propan-1-amine)`: 括弧の中の連結基
             // (`(methoxy)di(methyl)silyl` は 1 価の基の並び)
@@ -3265,7 +3301,7 @@ fn mult_di_paren(n: Normalized) -> Normalized {
                 });
                 let inner = open.map_or("", |o| &lo[o + 1..k - 1]);
                 ["diylbis", "diyldi", "triyltris", "triyltri", "ylenebis", "ylenedi", "oxybis", "oxydi", "sulfanediylbis", "carbonylbis", "tetrayltetrakis"].iter().any(|w| inner.contains(w))
-                    || ["diyl", "triyl", "tetrayl", "ylene", "ylidene", "diylidene", "dinitrilo"].iter().any(|e| body.ends_with(e))
+                    || ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "ylene", "ylidene", "diylidene", "dinitrilo"].iter().any(|e| body.ends_with(e))
                     || LINK_ENDS.iter().any(|e| body.strip_suffix(e).is_some_and(|b| ["bis(", "tris(", "tetrakis(", "phenylene", "diyl"].iter().any(|m| b.ends_with(m))))
             };
             // `butane-1,2,3,4-tetrayl tetra(prop-2-enoate)`: エステルの酸の語 (`tetraprop…` とつなげない)
