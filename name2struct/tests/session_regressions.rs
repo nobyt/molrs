@@ -2824,3 +2824,10 @@ fn dithiocarbonates_and_lowercase_o_locants() {
     same("O-ethyl S-methyl dithiocarbonate", "CCOC(=S)SC");
     same("S-Ethyl o-methyl thiocarbonate", "CCSC(=O)OC");
 }
+
+#[test]
+fn primed_n_ring_yl_and_furfuryl_locant() {
+    same("N-phenyl-N'-3-pyridinylurea", "O=C(Nc1ccccc1)Nc1cccnc1");
+    same("2-furfurylamine", "NCc1ccco1");
+    same("4(3H)-Quinazolinone, 3-furfuryl-2-methyl-", "CC1=NC2=CC=CC=C2C(=O)N1CC3=CC=CO3");
+}
