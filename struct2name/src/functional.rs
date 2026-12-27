@@ -160,7 +160,10 @@ impl Namer<'_> {
             },
             "N" => self.hydrazine(c),
             "Si" if !self.opt.full => match self.plain_oxoacid(c)?.map_or_else(|| self.hydride_carbon(c), |x| Ok(Some(x)))? {
-                None => self.silanamine(c),
+                None => match self.phosphanimine(c)? {
+                    None => self.silanamine(c),
+                    x => Ok(x),
+                },
                 x => Ok(x),
             },
             "As" if !self.opt.full => match self.arsonic(c)?.map_or_else(|| self.plain_oxoacid(c), |x| Ok(Some(x)))? {
@@ -866,20 +869,27 @@ impl Namer<'_> {
     /// `triphenyl-lambda5-phosphanimine`, `N,P,P,P-tetraphenyl-lambda5-phosphanimine` (P-62.3.1.3)。
     fn phosphanimine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        if self.opt.full || m.atoms[c].h > 0 || m.atoms[c].rs.is_some() || m.adj[c].len() != 4 {
+        // (`N-methylphosphanimine`, `1,1-dimethyl-N-phenylsilanimine`: P-62.3.1.3)
+        let (tag, five) = match (m.el(c), m.adj[c].len() + usize::from(m.atoms[c].h)) {
+            ("P", 4) if m.atoms[c].h == 0 => (At::Tag("P".into()), true),
+            ("P", 2) => (At::Loc(Loc::num(1)), false),
+            ("Si", 3) => (At::Loc(Loc::num(1)), false),
+            _ => return Ok(None),
+        };
+        if self.opt.full || m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.in_ring(c) {
             return Ok(None);
         }
         let (mut imino, mut l) = (vec![], vec![]);
         for &(b, o) in &m.adj[c] {
             match (o, m.el(b)) {
                 (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) && !m.ez.contains_key(&key(c, b)) => imino.push(b),
-                (1, "C") => l.push((At::Tag("P".into()), self.sub(b, c, 1, None)?)),
+                (1, "C") => l.push((tag.clone(), self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
         let [n] = imino[..] else { return Ok(None) };
         l.extend(self.tagged(&[(n, c, At::Tag("N".into()))])?);
-        Ok(Some((rank::IMINE - 1, format!("{}-lambda5-phosphanimine", Prefixes::new(l).text(false)))))
+        Ok(Some((rank::IMINE - 1, format!("{}{}", Prefixes::new(l).text(false), if five { "-lambda5-phosphanimine" } else if m.el(c) == "Si" { "silanimine" } else { "phosphanimine" }))))
     }
 
     /// C(=X)-Y-C(=X), C(=X)-Y-Y-C(=X) (X は O か S で、少なくとも一方は S) の反対の端の炭素、
@@ -1825,6 +1835,8 @@ impl Namer<'_> {
             "S" => ("sulfane", 3, 9),
             "Se" => ("selane", 3, 9),
             "Te" => ("tellane", 3, 9),
+            // `diborane(4)` (P-68.1.1.2.1)
+            "B" => ("borane", 2, 8),
             _ => return None,
         };
         let ok = |b: usize| m.el(b) == el && !m.in_ring(b) && m.atoms[b].q == 0 && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none();
@@ -1863,10 +1875,17 @@ impl Namer<'_> {
             let v: Vec<(At, Sub)> = v.into_iter().filter(|(at, s)| left.iter().position(|x| lead.is_some_and(|g| s.text == g.2) && *at == At::Loc(x.clone())).map(|i| left.remove(i)).is_none()).collect();
             let low = Prefixes::new(v.clone()).low();
             let n = v.len();
-            let free = if r == 9 { 2 } else { 2 * len + 2 };
+            let free = match r {
+                9 => 2,
+                8 => len + 2,
+                _ => 2 * len + 2,
+            };
             // 置換できる水素が 1 種類だけの母体では、1 つの置換基にもロカントを付けない
             let v = if !locs.is_empty() || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
             let mut text = format!("{}{}{root}", Prefixes::new(v).text(false), di(len));
+            if r == 8 {
+                text.push_str(&format!("({})", len + 2));
+            }
             if !locs.is_empty() {
                 text = crate::text::attach(&text, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), lead.map_or("ol", |g| g.1)));
             }

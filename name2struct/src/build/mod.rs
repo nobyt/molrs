@@ -173,6 +173,15 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                     last_err = BuildError::Semantic("element name with an anion word".into());
                 }
                 Ok(mut ps) => {
+                    // `potassium hydrogen fluoride` は KHF2: 陽イオンの後の HX には X- が付いている
+                    if let (true, [c, h]) = (parsed.semicolons.is_empty(), &ps[..]) {
+                        if c.comp.charge() == 1 && h.comp.atoms.len() == 1 && h.comp.charge() == 0 && matches!(h.comp.atoms[0].element.as_str(), "F" | "Cl" | "Br" | "I") && words.last().is_some_and(|w| matches!(w, WordAst::Subst(_))) {
+                            let mut x = h.comp.clone();
+                            x.atoms[0].charge = -1;
+                            x.atoms[0].hydrogens = 0;
+                            ps.insert(1, piece(x, 1, false));
+                        }
+                    }
                     if parsed.semicolons.is_empty() && !esterify_diol(&words, &mut ps) && !esterify_cation_salt(&mut ps) {
                         protonate_acid_salt(&words, &mut ps);
                     }
@@ -987,6 +996,10 @@ fn acid_anions(f: &Frag) -> Vec<usize> {
     // `methyl ferrocenecarboxylate`: シクロペンタジエニドの炭素でなく酸の酸素
     if v.iter().any(|&i| f.atoms[i].elem != "C") {
         v.retain(|&i| f.atoms[i].elem != "C");
+    }
+    // `methyl piperidin-1-ide-4-carboxylate`: アミドの N でなく酸の酸素
+    if v.iter().any(|&i| matches!(f.atoms[i].elem.as_str(), "O" | "S" | "Se" | "Te")) {
+        v.retain(|&i| f.atoms[i].elem != "N");
     }
     v
 }

@@ -266,6 +266,8 @@ pub static IONS: &[IonDef] = &[
     i(&["dithionite"], "[O-]S(=O)S(=O)[O-]", ION),
     // (`diphosphite`, `disulfite`, `disulfate` は PubChem の金属塩では 2 つの陰イオン: `Hexasodium diphosphite`)
     i(&["dithionate"], "[O-]S(=O)(=O)S(=O)(=O)[O-]", ION),
+    i(&["hydrogen dithionate"], "[O-]S(=O)(=O)S(=O)(=O)O", ION),
+    i(&["hydrogen dithionite"], "[O-]S(=O)S(=O)O", ION),
     i(&["peroxydisulfate", "persulfate"], "[O-]S(=O)(=O)OOS(=O)(=O)[O-]", ION),
     i(&["hydrogen peroxydisulfate"], "[O-]S(=O)(=O)OOS(=O)(=O)O", ION),
     i(&["peroxydicarbonate"], "[O-]C(=O)OOC(=O)[O-]", ION),

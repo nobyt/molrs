@@ -2977,7 +2977,7 @@ fn n_alkyl_acylamino(n: Normalized) -> Normalized {
         let (a, r) = match (bracket_end, alk) {
             (Some(e), _) if lo[e..].starts_with('-') => ("()", e),
             // `[N-(2-methoxyphenyl)benzenesulfonamido]`: 括弧の基の直後にアシル (スルホニル) が続く
-            (Some(e), _) if lo[e..].starts_with(|c: char| c.is_ascii_lowercase()) && lo[e..].split(|c: char| !c.is_ascii_lowercase()).next().is_some_and(|w| w.ends_with("sulfonamido") || w.ends_with("sulfonylamino")) => ("()", e),
+            (Some(e), _) if lo[e..].starts_with(|c: char| c.is_ascii_lowercase()) && lo[e..].split(|c: char| !c.is_ascii_lowercase()).next().is_some_and(|w| w.ends_with("sulfonamido") || w.ends_with("sulfonylamino") || w.ends_with("ecarboxamido")) => ("()", e),
             (None, Some(a)) => (a, q + a.len()),
             _ => {
                 i += 1;
@@ -3100,6 +3100,8 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
             let cation = |w: &str| {
                 let e = w.split_once('(').filter(|x| x.1.ends_with("+)") || x.1.chars().all(|c| "iv)".contains(c))).map_or(w, |x| x.0);
                 crate::lexicon::rings::is_bare_metal(e) || matches!(e, "magnesium" | "lithium" | "bismuth") || e != w && e.ends_with("ium")
+                    // `bis(1-methylpyridin-1-ium) bis(methyl sulfate)`
+                    || w.trim_end_matches([')', ']', '}']).ends_with("ium")
             };
             if !lo[..p].split(' ').all(cation) {
                 continue;

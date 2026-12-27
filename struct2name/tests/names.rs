@@ -1561,3 +1561,71 @@ fn multiplied_polyesters_and_needed_locants() {
         ("C1CN(CCN1c1ccccc1)[N@+]12CC=CC1=CC=C2", "(4S)-4-(4-phenylpiperazin-1-yl)-3H-pyrrolizin-4-ium"),
     ]);
 }
+
+#[test]
+fn senior_parent_among_equal_groups() {
+    check(&[
+        // P-65.6.3.3.4.2: 環 > 鎖、長い鎖 > 短い鎖
+        ("CC(=O)OCCc1ccccc1OC(C)=O", "2-[2-(acetyloxy)ethyl]phenyl acetate"),
+        ("CC(=O)OCCc1ccccc1COC(C)=O", "2-{2-[(acetyloxy)methyl]phenyl}ethyl acetate"),
+        ("CC(=O)Oc1ccc(-c2ccc(OC(C)=O)nc2)cc1", "5-[4-(acetyloxy)phenyl]pyridin-2-yl acetate"),
+        ("CC(=O)OC1CCCCC1COC(C)=O", "2-[(acetyloxy)methyl]cyclohexyl acetate"),
+        ("CNC(=O)Oc1cccc(CCOC(=O)NC)c1", "3-{2-[(methylcarbamoyl)oxy]ethyl}phenyl methylcarbamate"),
+        // 置換基の多い酸が先 (P-45.2.1)
+        ("CNC(=O)Oc1cccc(CCOC(=O)N(C)C)c1", "2-{3-[(methylcarbamoyl)oxy]phenyl}ethyl dimethylcarbamate"),
+        // N も位置番号に数える (P-45.2.1, P-45.2.2)
+        ("CNC(=O)CCc1cc(CC(C)C(N)=O)ccc1C", "3-[5-(3-amino-2-methyl-3-oxopropyl)-2-methylphenyl]-N-methylpropanamide"),
+        ("Cc1cccc(N(CC)CCOC)c1S(=O)(=O)c1cc(Cl)c(N)cc1Cl", "2-(4-amino-2,5-dichlorobenzene-1-sulfonyl)-N-ethyl-N-(2-methoxyethyl)-3-methylaniline"),
+        ("NCCCCNCCCCNCC", "N1-(4-aminobutyl)-N4-ethylbutane-1,4-diamine"),
+        ("CNC(=O)NCCNC(=O)N(C)C", "N,N-dimethyl-N'-{2-[(methylcarbamoyl)amino]ethyl}urea"),
+        ("CNC(=N)NCCNC(=N)N(C)C", "N,N-dimethyl-N'-{2-[(N-methylcarbamimidoyl)amino]ethyl}guanidine"),
+        ("CNC(=O)NCCNC(=S)N(C)C", "N-{2-[(dimethylcarbamothioyl)amino]ethyl}-N'-methylurea"),
+        ("NC(=O)C(=O)OC1CCCCC1", "cyclohexyl oxamate"),
+        ("CCOC(=O)CCc1ccccc1CCC(=O)OCCOC(=O)CCc1ccccc1CCC(=O)OCC", "ethane-1,2-diyl bis{3-[2-(3-ethoxy-3-oxopropyl)phenyl]propanoate}"),
+        ("CN=P", "N-methylphosphanimine"),
+        ("C[Si](C)=Nc1ccccc1", "1,1-dimethyl-N-phenylsilanimine"),
+    ]);
+}
+
+#[test]
+fn salts_with_counted_components() {
+    check(&[
+        ("NC(=S)[S-].NC(=S)[S-].[K+].[K+]", "dipotassium bis(carbamodithioate)"),
+        ("[Be+2].FC(=O)[O-].FC(=O)[O-]", "beryllium bis(carbonofluoridate)"),
+        // `triazane` は N3H5
+        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite tris(azane)"),
+        ("C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])(=O)=O.COS([O-])(=O)=O", "bis(1-methylpyridin-1-ium) bis(methyl sulfate)"),
+        ("C[NH3+].OS(=O)(=O)S(=O)(=O)[O-]", "methanaminium hydrogen dithionate"),
+        ("[Li+].COC(=O)C1CC[N-]CC1", "lithium methyl piperidin-1-ide-4-carboxylate"),
+        ("C1CC[NH+](CC1)CCNC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1", "1-(2-{3-[N-(2-phenylethyl)pyrazinecarboxamido]propanamido}ethyl)piperidin-1-ium"),
+    ]);
+}
+
+#[test]
+fn grignard_reagents() {
+    check(&[
+        ("C[Mg]Br", "bromo(methyl)magnesium"),
+        ("CC[Mg]CC", "diethylmagnesium"),
+        ("COc1ccc([Mg]Br)cc1", "bromo(4-methoxyphenyl)magnesium"),
+        ("[Mg+2].[CH3-].[Br-]", "magnesium bromide methanide"),
+        ("Br[Mg]CCCC[Mg]Br", "(butane-1,4-diyl)bis(bromomagnesium)"),
+    ]);
+}
+
+#[test]
+fn simple_hydrides_and_diborane() {
+    check(&[
+        // `hydrate`, `hydrochloride` は付加物の語 (P-21.1.1.2)
+        ("O", "water"),
+        ("Cl", "hydrogen chloride"),
+        ("N", "ammonia"),
+        ("S", "hydrogen sulfide"),
+        ("O.Cl", "hydrogen chloride; water"),
+        ("c1ccncc1.Cl", "pyridine hydrochloride"),
+        // P-68.1.1.2.1
+        ("BB", "diborane(4)"),
+        ("CB(C)B(C)C", "tetramethyldiborane(4)"),
+        ("CB(O)B(C)O", "1,2-dimethyldiborane(4)-1,2-diol"),
+        ("COB(OC)B(OC)OC", "tetramethoxydiborane(4)"),
+    ]);
+}
