@@ -2784,3 +2784,14 @@ fn cas_heading_comma_without_space() {
     same("Benzamide,N,N-bis(1-methylethyl)-4-nitro-", "CC(C)N(C(C)C)C(=O)c1ccc(cc1)[N+](=O)[O-]");
     same("Bicyclo[9.3.1]pentadeca-1(15),11,13-triene", "C1CCCCC2=CC=CC(=C2)CCCC1");
 }
+
+#[test]
+fn greek_locants_on_trivial_acids_and_acid_chlorides() {
+    same("gamma-aminobutyric acid", "NCCCC(=O)O");
+    same("alpha-Phenyl-gamma-aminobutyric acid", "NCCC(C(=O)O)c1ccccc1");
+    same("beta-chloropropionitrile", "ClCCC#N");
+    same("Ethyl-alpha-(4-hydroxy-3-methoxy-phenyl)-propionate", "CCOC(=O)C(C)C1=CC(=C(C=C1)O)OC");
+    same("3-(9-Anthryl)-propionic acid chloride", "ClC(=O)CCc1c2ccccc2cc2ccccc12");
+    same("2,6-Diaminohexanoic acid chloride", "NCCCCC(N)C(=O)O.[Cl-]");
+    same("4-Chloroacetylaminobenzoic acid chloride", "ClCC(=O)Nc1ccc(cc1)C(Cl)=O");
+}

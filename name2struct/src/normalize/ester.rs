@@ -171,7 +171,9 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
         }
     };
     let k = a.len();
-    if !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
+    // (`Ethyl-alpha-(4-hydroxyphenyl)propionate`: Greek のロカントでも)
+    let greek = gap == 1 && ["alpha-", "alpha,", "beta-", "beta,", "gamma-", "gamma,", "delta-", "omega-"].iter().any(|g| lc[k + 1..].starts_with(g));
+    if !greek && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。

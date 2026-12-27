@@ -1278,6 +1278,34 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("oic acid chloride", "oyl chloride", false, false, ""),
         ("nicotinic acid chloride", "nicotinoyl chloride", false, false, ""),
         ("picolinic acid chloride", "picolinoyl chloride", false, false, ""),
+        // 慣用の酸の `propionic acid chloride` = propionyl chloride (塩基性の N があれば `amine_acid_chloride_salt` が先に塩にする)
+        ("acetic acid chloride", "acetyl chloride", false, false, ""),
+        ("acetic acid bromide", "acetyl bromide", false, false, ""),
+        ("acetic acid fluoride", "acetyl fluoride", false, false, ""),
+        ("propionic acid chloride", "propionyl chloride", false, false, ""),
+        ("propionic acid bromide", "propionyl bromide", false, false, ""),
+        ("propionic acid fluoride", "propionyl fluoride", false, false, ""),
+        ("butyric acid chloride", "butyryl chloride", false, false, ""),
+        ("butyric acid bromide", "butyryl bromide", false, false, ""),
+        ("butyric acid fluoride", "butyryl fluoride", false, false, ""),
+        ("valeric acid chloride", "valeryl chloride", false, false, ""),
+        ("valeric acid bromide", "valeryl bromide", false, false, ""),
+        ("valeric acid fluoride", "valeryl fluoride", false, false, ""),
+        ("benzoic acid chloride", "benzoyl chloride", false, false, ""),
+        ("benzoic acid bromide", "benzoyl bromide", false, false, ""),
+        ("benzoic acid fluoride", "benzoyl fluoride", false, false, ""),
+        ("carbamic acid chloride", "carbamoyl chloride", false, false, ""),
+        ("carbamic acid bromide", "carbamoyl bromide", false, false, ""),
+        ("carbamic acid fluoride", "carbamoyl fluoride", false, false, ""),
+        ("acrylic acid chloride", "acryloyl chloride", false, false, ""),
+        ("acrylic acid bromide", "acryloyl bromide", false, false, ""),
+        ("acrylic acid fluoride", "acryloyl fluoride", false, false, ""),
+        ("cinnamic acid chloride", "cinnamoyl chloride", false, false, ""),
+        ("cinnamic acid bromide", "cinnamoyl bromide", false, false, ""),
+        ("cinnamic acid fluoride", "cinnamoyl fluoride", false, false, ""),
+        ("crotonic acid chloride", "crotonoyl chloride", false, false, ""),
+        ("crotonic acid bromide", "crotonoyl bromide", false, false, ""),
+        ("crotonic acid fluoride", "crotonoyl fluoride", false, false, ""),
         // `hexaphenylbenzene` は hexaphene-yl ではなく 6 個の phenyl
         ("pentaphenyl", "pentakis(phenyl)", false, false, "ene"),
         ("hexaphenyl", "hexakis(phenyl)", false, false, "ene"),
@@ -2143,4 +2171,29 @@ pub(super) fn bare_phenanthridinone(n: Normalized) -> Normalized {
         hits.push((k, end, "phenanthridin-6(5H)-one".to_string()));
     }
     replace_hits(n, &t, hits)
+}
+
+/// `2-Amino-3-hydroxypropanoic acid chloride`, `2-Hydroxy-3-pyridin-2-ylpropanoic acid chloride` (PubChem):
+/// 塩基性の窒素 (amino, azonia, imidazol, pyridin-) のある酸の `acid chloride` は酸ハロゲン化物ではなく塩
+/// (酸 + 塩化物イオン)。`acid;chloride` にして `oic acid chloride` = `oyl chloride` の書き換えを避ける
+pub(super) fn amine_acid_chloride_salt(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = [" acid chloride", " acid bromide", " acid iodide"].iter().find_map(|w| lo.strip_suffix(w).map(|x| x.len())) else { return n };
+    let head = &lo[..k];
+    let b = head.as_bytes();
+    // 遊離の amino (`2-amino`, `(2-aminophenyl)`, `methylamino)`)。`acetylamino`, `benzoylamino` などアシルの N は除く
+    let free_amino = head.match_indices("amino").any(|(i, _)| {
+        let pre = &head[..i];
+        !(pre.ends_with("yl") && (pre.ends_with("carbonyl") || pre.ends_with("oyl") || pre.ends_with("acetyl") || pre.ends_with("sulfonyl") || pre.ends_with("sulphonyl") || pre.ends_with("formyl")))
+            && !head[i + 5..].starts_with("carbonyl")
+            && !head[i + 5..].starts_with("sulfonyl")
+            && (i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b')' | b']' | b'l' | b'o' | b'y' | b'i'))
+    });
+    let basic = free_amino
+        || ["azonia", "imidazol", "pyridin-", "guanidin", "amidin", "piperazin", "piperidin", "morpholin", "pyrrolidin", "azepan"].iter().any(|w| head.contains(w));
+    if !basic || !(head.ends_with("ic") || head.ends_with("ic acid")) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k + 5, k + 6, ";".to_string())])
 }

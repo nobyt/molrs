@@ -330,6 +330,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkoxy_contraction(n);
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
+    n = amine_acid_chloride_salt(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = ester_anion_mult(n);
