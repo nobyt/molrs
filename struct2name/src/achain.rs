@@ -59,9 +59,12 @@ impl Namer<'_> {
             let mut el: Vec<usize> = p.iter().filter(|&&a| !m.is_c(a)).map(|&a| rings::a_rank(m.el(a))).collect();
             el.sort();
             let (u, d) = self.unsat(p);
+            // ヘテロ原子の位置 (P-44.4.1 (e))
+            let het: Vec<usize> = p.iter().copied().filter(|&a| !m.is_c(a)).collect();
+            let het = self.chain_locs(p, &het)[0].clone();
             use std::cmp::Reverse as V;
             // 主特性基の数が先 (P-44.1.1)
-            (V(has(p)), V(el.len()), V(p.len()), el, V(u), V(d), V(self.n_subs(p, own, None)))
+            (V(has(p)), V(el.len()), V(p.len()), el, V(u), V(d), het, V(self.n_subs(p, own, None)))
         };
         let best = out.iter().map(k).min();
         out.retain(|p| Some(k(p)) == best);

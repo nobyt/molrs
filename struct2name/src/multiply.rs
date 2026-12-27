@@ -763,7 +763,7 @@ impl Namer<'_> {
         let mut paths: Vec<Vec<usize>> = tree.iter().flat_map(|&s| self.chain_paths(s, &ok)).filter(|p| p[0] <= *p.last().unwrap() && at.iter().all(|a| p.contains(a))).collect();
         let k = |p: &Vec<usize>| {
             let (u, d) = self.unsat(p);
-            (p.len(), u, d, self.n_subs(p, &core, None))
+            (p.len(), u, d, std::cmp::Reverse(self.chain_locs(p, &at)), self.n_subs(p, &core, None))
         };
         let best = paths.iter().map(k).max();
         paths.retain(|p| Some(k(p)) == best);
