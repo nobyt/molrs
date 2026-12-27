@@ -356,6 +356,7 @@ impl PyMol {
         stereo: bool,
         smallest_rings: bool,
     ) -> PyResult<Vec<Vec<usize>>> {
+        let _ = smallest_rings;
         let g = Arc::clone(&self.graph);
         if let Ok(qmol) = query.extract::<PyRef<'_, PyMol>>() {
             let qg = Arc::clone(&qmol.graph);
@@ -371,10 +372,7 @@ impl PyMol {
                 }
             }))
         } else if let Ok(s) = query.extract::<String>() {
-            let mut pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
-            if smallest_rings {
-                pat = pat.with_smallest_ring_sizes();
-            }
+            let pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
             Ok(py.detach(move || {
                 if stereo {
                     smarts_matches_with_stereo(&g, &pat)
@@ -397,6 +395,7 @@ impl PyMol {
         stereo: bool,
         smallest_rings: bool,
     ) -> PyResult<bool> {
+        let _ = smallest_rings;
         let g = Arc::clone(&self.graph);
         if let Ok(qmol) = query.extract::<PyRef<'_, PyMol>>() {
             let qg = Arc::clone(&qmol.graph);
@@ -412,10 +411,7 @@ impl PyMol {
                 }
             }))
         } else if let Ok(s) = query.extract::<String>() {
-            let mut pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
-            if smallest_rings {
-                pat = pat.with_smallest_ring_sizes();
-            }
+            let pat = parse_smarts(&s).map_err(InvalidSmilesError::new_err)?;
             Ok(py.detach(move || {
                 if stereo {
                     !smarts_matches_with_stereo(&g, &pat).is_empty()
