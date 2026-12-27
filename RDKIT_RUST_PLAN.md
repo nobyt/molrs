@@ -31,8 +31,8 @@ Rust 統合テストで全数比較する」パイプライン (tools/*.py + cor
    `molrs` の API を保ったまま進める。破壊的変更は smiles2iupac の
    全ゲート再実行とセットでのみ許す
 3. スコープ外 (当面): 量子化学、描画の美観、Python バインディング。
-   **3D 配座生成と UFF 力場は独立計画 [RUST_3D_PLAN.md](RUST_3D_PLAN.md) を参照**
-   (距離幾何法 + UFF、C1〜C10 の 10 ステップ)
+   **3D 配座生成と UFF 力場は完了済み ([docs/conformer-3d.md](docs/conformer-3d.md) を参照)**
+   (距離幾何法 + UFF + ETKDGv2)
 
 ## 2. フェーズ構成
 
