@@ -2907,13 +2907,22 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             prefer.extend(atom_at(&f, l).ok());
                         }
                     }
+                    // 橋・置換基・`-ium` の付く環の N (`1,10-dimethylhexahydro-1,10-ethanoimidazo…-1,10-diium`) は結合が
+                    // 4 本で、これも hydro に数えない
+                    let quat = |a: usize| {
+                        let here = |ls: &[Locant]| ls.iter().any(|l| atom_at(&f, l).ok() == Some(a));
+                        f.atoms[a].elem == "N"
+                            && f.neighbors(a).len() == 2
+                            && suffixes.iter().any(|sx| sx.def.names.contains(&"ium") && here(&sx.locants))
+                            && s.prefixes.iter().any(|q| matches!(q.body, PrefixBody::Subst(_)) && here(&q.locants))
+                    };
                     // 環の結合が 3 本ある橋頭 (`3a,6-epoxyisoindole` の 3a) は橋で飽和するので hydro に数えない
                     let heads: Vec<usize> = s
                         .prefixes
                         .iter()
                         .filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*')))
                         .flat_map(|q| q.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
-                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3)
+                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 || quat(a))
                         .collect();
                     prefer.retain(|a| !heads.contains(a));
                     // `decahydro-5,7a-methano…-2,2a,6,8,9,9a,11(1aH,3H)-heptol`: 縮合炭素の接尾語 (2a, 9a) と付加水素を
@@ -3817,13 +3826,19 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // `(S)-2-amino-3,3-dimethylbutane-1-sulfinyl`: 鎖の炭素なら番号が付くので、番号のない記述子は結合点の S
     // (`(S)-4-(quinolin-3-yl)-2-methylpentane-2-sulfinamide` の S も)
     // `(R)-N-ethyl-N,2-dimethyl-N-propylbutan-1-aminium` の N も
-    let ends = ["sulfin", "sulfonimid", "aminium"];
+    let ends = ["sulfin", "sulfonimid", "aminium", "amine"];
     let centre = s.suffixes.iter().find(|x| ends.iter().any(|e| x.def.names[0].contains(e))).and_then(|x| match x.locants.as_slice() {
         [l] => {
             let a = f.find_label(&l.text)?;
             f.neighbors(a).into_iter().find(|&b| f.atoms[b].elem == "S" && f.atoms[b].scope != 0 || f.atoms[b].label.starts_with('N') && f.atoms[b].charge > 0 && f.neighbors(b).len() == 4)
         }
         _ => None,
+    });
+    // `(R)-N-ethyl-N-methyloxolan-3-amine N-oxide`: O はこの後に付く
+    let oxide = ctx.pending_oxides.as_ref().is_some_and(|(m, ls, x)| *m == 1 && *x == "O" && ls.iter().all(|l| l.text == "N"));
+    let centre = centre.or_else(|| {
+        let a = f.find_label("N").filter(|_| oxide && s.suffixes.iter().any(|x| x.def.names[0].ends_with("amine")))?;
+        (f.atoms[a].elem == "N" && f.atoms[a].charge == 0 && f.neighbors(a).len() == 3).then_some(a)
     });
     for st in s.stereo.iter().filter(|x| x.locant.is_some()).chain(s.stereo.iter().filter(|x| x.locant.is_none())) {
         resolve_stereo(&mut f, st, s.stereo_qualifier, centre, ctx);

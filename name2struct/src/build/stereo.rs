@@ -246,8 +246,10 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 // 炭素 (と 4 配位の原子) を先に: 3 配位の N は立体中心にならない
                 // 母体の S の中心 (`(R)-N-[...-3'-yl]-2-methylpropane-2-sulfinamide`) は置換基の炭素より先
                 // 母体の中では番号の小さい方 (`(S)-3-hydroxy-2-...-butyramide` の 2: 原子の並びは逆のことがある)
+                // 記述子のない炭素の中心が残っていれば、N の記述子とは読まない
+                // (`(R)-N-ethyl-N-methyl-1-phenylethan-1-amine N-oxide` の R は 1 位)
                 centre
-                    .filter(|&i| center(i))
+                    .filter(|&i| center(i) && (f.atoms[i].elem != "N" || anywhere.is_empty()))
                     .or_else(|| {
                         (0..f.atoms.len())
                             .filter(|&i| ok(i) && f.atoms[i].scope == 0 && (f.atoms[i].elem == "C" || deg(i) == 4))
