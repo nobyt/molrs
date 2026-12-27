@@ -341,6 +341,8 @@ fn gem_amides_and_bracketed_assemblies() {
         ("1-benzyl 5',8'-dimethyl spiro[piperidine-3,6'-quinoline]-1,5',8'-tricarboxylate", "COC(=O)C1=CC2(CCCN(C2)C(=O)OCc2ccccc2)C(C(=O)OC)=C2C=CCN=C12"),
         ("[ethane-1,2-diylbis(oxy[1,1'-biphenyl]-2,5-diyl)]dimethanol", "OCc1ccc(OCCOc2ccc(CO)cc2-c2ccccc2)c(c1)-c1ccccc1"),
         ("2,2'-{[2,2'-bipyridine]-6,6'-diylbis[methylene(methylazanediyl)]}diethanol", "OCCN(C)Cc1cccc(n1)-c1cccc(n1)CN(C)CCO"),
+        ("9,9'-{5-[2-([1,1'-biphenyl]-3-yl)pyridin-4-yl]-1,3-phenylene}di(9H-carbazole)", "c1ccc(cc1)-c1cccc(c1)-c1cc(ccn1)-c1cc(cc(c1)-n1c2ccccc2c2ccccc21)-n1c2ccccc2c2ccccc21"),
+        ("4-ethyl 4-methyl 1,5-dihydro-4H-pyrazole-4,4-dicarboxylate", "CCOC(=O)C1(CNN=C1)C(=O)OC"),
         ("2'-methyl-2,7'-bi(2-azaspiro[3.5]nonane)", "CN1CC2(C1)CCC(CC2)N1CC2(C1)CCCCC2"),
     ] {
         same(n, s);

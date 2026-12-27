@@ -1646,7 +1646,8 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         }) else {
             continue;
         };
-        if lo[name_start..dash].contains(['(', '[', ' ']) {
+        let ring = &lo[name_start..dash];
+        if ring.contains(['(', '[', '{', ' ', ')', ']', '}']) || ring.contains('-') && !ring.starts_with("bi-") {
             continue;
         }
         // biphenyl は保持名の環: `1,1'-biphenyl-4,4'-diylbis(oxy)` → biphenyl-4,4'-diylbis(oxy)
