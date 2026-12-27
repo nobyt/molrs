@@ -464,8 +464,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        // `bis(4-chlorophenyl) sulfone`: 語全体を括る複合倍数
-        for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+        // `bis(4-chlorophenyl) sulfone`, `tetra(hexadecyl) …tetracarboxylate`: 語全体を括る倍数
+        for (m, p) in self.lx.mults(st, COMPLEX_MULT).into_iter().chain(self.lx.mults(st, BASIC_MULT)) {
             if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) {
                 for mut s in self.subst(p + 1, en - 1) {
                     // 化合物の語も可 (`bis(propan-2-ol)`: 成分の数)
@@ -473,6 +473,17 @@ impl<'a> Parser<'a> {
                         s.word_mult = m;
                         s.span = st..en;
                         subs.push(s);
+                    }
+                }
+                // `propane-1,3-diyl bis(hydrogen methylphosphonate)`
+                if self.lx.lo(p + 1, en - 1).starts_with("hydrogen ") {
+                    for mut s in self.subst(p + 1 + "hydrogen ".len(), en - 1) {
+                        if !s.is_substituent() {
+                            s.acid_h = 1;
+                            s.word_mult = m;
+                            s.span = st..en;
+                            subs.push(s);
+                        }
                     }
                 }
             }
@@ -1065,7 +1076,9 @@ impl<'a> Parser<'a> {
                                 let bare = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.is_empty()
                                     || x.prefixes.iter().all(|y| y.mult == 1 && y.locants.is_empty() && matches!(&y.body, PrefixBody::Subst(z) if z.prefixes.is_empty() && matches!(z.parent.kind, ParentKind::Chain(_))))
                                         && matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "oxy" || g.names[0] == "sulfanyl" || g.names[0] == "thio"));
-                                if q != close || pre.mult < 2 || !bare {
+                                // `butyl(tridecyl)silane` は C13 の鎖 (3 つの decyl は `tri(decyl)`)
+                                let long = pre.mult >= 3 && matches!(&pre.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(10)) && x.prefixes.is_empty()) && self.lx.lo(p2 + 1, close).ends_with("decyl");
+                                if q != close || pre.mult < 2 || !bare || long {
                                     continue;
                                 }
                                 if !locs.is_empty() && !pre.locants.is_empty() {
@@ -2007,6 +2020,8 @@ impl<'a> Parser<'a> {
             return false;
         }
         match &s.parent.kind {
+            // `oxy(methylphosphoryl)azanediyl`: 置換基が 1 つ付いた P は二価
+            ParentKind::Group(g) if matches!(g.names[0], "phosphoryl" | "phosphorothioyl") => s.suffixes.is_empty() && s.prefixes.len() == 1 && s.prefixes[0].mult == 1,
             ParentKind::Group(g) => {
                 s.suffixes.is_empty()
                     && (["oxy", "thio", "imino", "carbonyl", "sulfonyl", "sulfinyl", "methylene", "carbonothioyl", "dithio", "azo", "diazenediyl", "ethenylene", "vinylene", "ethynylene", "trimethylene", "tetramethylene", "pentamethylene", "hexamethylene", "oxalyl", "malonyl", "succinyl", "terephthaloyl", "isophthaloyl", "phthaloyl"]
@@ -2018,13 +2033,13 @@ impl<'a> Parser<'a> {
     }
 
     /// 前にヘテロ原子のロカントのある二価の複素環 (`1,3-thiazole-4,2-diyl`)。`q` はロカントの後ろ。
-    fn hetero_diyl(&self, p: usize, q: usize, lead: &Vec<Locant>, end: usize) -> Vec<(ParentAst, Vec<SuffixAst>, usize)> {
+    fn hetero_diyl(&self, p: usize, q: usize, lead: Option<&Vec<Locant>>, end: usize) -> Vec<(ParentAst, Vec<SuffixAst>, usize)> {
         let mut out = Vec::new();
         if !self.lx.lo(q, end).contains("-diyl") {
             return out;
         }
-        for (mut par, p1, used) in self.parent_core(q, end, Some(lead)) {
-            if !used || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
+        for (mut par, p1, used) in self.parent_core(q, end, lead) {
+            if used != lead.is_some() || !matches!(par.kind, ParentKind::Hw { .. } | ParentKind::Ring(_) | ParentKind::BenzoHw { .. }) {
                 continue;
             }
             par.span = p..p1;
@@ -2106,9 +2121,23 @@ impl<'a> Parser<'a> {
                 }
             }
         } else if locs.is_empty() {
+            // `bis(1H-imidazole-5,2-diylmethylene)`, `oxy-1H-1,2,4-triazole-5,3-diyl`: 指示水素から始まる環
+            if let Some((h, p2)) = self.lx.indicated_h(p, end) {
+                let q = self.skip_hyphen(p2, end);
+                let lead = self.lx.locant_list(q, end).filter(|(l, q1)| l.len() > 1 && self.lx.byte(*q1) == Some(b'-'));
+                let found = match &lead {
+                    Some((l, q1)) => self.hetero_diyl(q, q1 + 1, Some(l), end),
+                    None => self.hetero_diyl(q, q, None, end),
+                };
+                for (par, sufs, pe) in found {
+                    let mut s = bare(par, sufs, None, p..pe);
+                    s.prefixes.push(PrefixAst { locants: h.clone(), mult: 1, mult_form: MultForm::None, body: PrefixBody::IndicatedH, span: p..p2 });
+                    out.push((s, pe));
+                }
+            }
             // `oxy-1,2,5-oxadiazole-4,3-diyl`
             if let Some((l, q1)) = self.lx.locant_list(p, end).filter(|(l, q1)| l.len() > 2 && self.lx.byte(*q1) == Some(b'-')) {
-                out.extend(self.hetero_diyl(p, q1 + 1, &l, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
+                out.extend(self.hetero_diyl(p, q1 + 1, Some(&l), end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
             }
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() {
@@ -2132,7 +2161,7 @@ impl<'a> Parser<'a> {
             }
         } else {
             // `oxy-1,3-thiazole-4,2-diyl`: 前のロカントは複素環のもの (diyl は自分のロカントを持つ)
-            out.extend(self.hetero_diyl(p, q, &locs, end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
+            out.extend(self.hetero_diyl(p, q, Some(&locs), end).into_iter().map(|(par, sufs, pe)| (bare(par, sufs, None, p..pe), pe)));
             // `1,1'-biphenyl-4,4'-diyl`: 前のロカントは環集合のもの
             for (s, q) in self.simple_substituent(p, end) {
                 if s.is_substituent() && s.prefixes.is_empty() && matches!(s.parent.kind, ParentKind::Assembly { .. }) {
@@ -2156,7 +2185,7 @@ impl<'a> Parser<'a> {
     fn assembly_component(&self, p: usize, end: usize) -> Vec<(SubstAst, usize, bool)> {
         let mut out = Vec::new();
         let ring = |k: &ParentKind| {
-            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. } | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. })
+            matches!(k, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. } | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. } | ParentKind::Spiro(_))
         };
         let wrap = |parent: ParentAst, s: usize, e: usize| SubstAst {
             stereo: vec![],
@@ -2173,7 +2202,12 @@ impl<'a> Parser<'a> {
         };
         if self.lx.byte(p) == Some(b'(') {
             if let Some(close) = self.lx.match_bracket(p, end) {
-                for (par, pe, used) in self.parent_core(p + 1, close, None) {
+                let mut cores: Vec<(ParentAst, usize, bool)> = self.parent_core(p + 1, close, None);
+                // `2,7'-bi(2-azaspiro[3.5]nonane)`: 括弧の中が環の名前のロカントで始まる
+                if let Some((locs, q1)) = self.lx.locant_list(p + 1, close).filter(|(_, q1)| self.lx.byte(*q1) == Some(b'-')) {
+                    cores.extend(self.parent_core(q1 + 1, close, Some(&locs)).into_iter().filter(|c| c.2).map(|c| (c.0, c.1, false)));
+                }
+                for (par, pe, used) in cores {
                     let full = pe == close || (pe + 1 == close && self.lx.byte(pe) == Some(b'e'));
                     // `bi(1,3-dithiolylidene)`, `bi(cyclohexylidene)`: 二重結合でつないだ環集合
                     let ylidene = pe + 7 == close && self.lx.at(pe, "ylidene");

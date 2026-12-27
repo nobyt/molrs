@@ -239,6 +239,11 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         let i = it.next()?;
                         it.next().is_none().then_some(i)
                     })
+                    // `…carbonyl[(R)-phenylmethylene]`: 連結基の中の methylene (単結合 2 本)
+                    .or_else(|| match f.attach.as_slice() {
+                        &[(i, 2)] if f.atoms[i].elem == "C" && f.neighbors(i).len() == 1 && !f.atoms[i].mancude && !taken.contains(&i) => Some(i),
+                        _ => None,
+                    })
             });
             match a {
                 Some(a) => f.stereo.push(StereoDescriptor::Tetrahedral { atom: a, cip, mode }),

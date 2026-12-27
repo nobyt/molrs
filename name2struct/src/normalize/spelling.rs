@@ -305,6 +305,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(thioic o-acid)", "dithioic o-acid", false, false, ""),
         ("bis(thioate)", "dithioate", false, false, ""),
         ("bis(thioamide)", "dithioamide", false, false, ""),
+        ("bis(thiohydrazide)", "dithiohydrazide", false, false, ""),
         // `ethanolamine` は 2-アミノエタノール (ethan-1-ol-1-amine ではない)。N の置換 (`N-methylethanolamine`) が
         // 使えるようにアミンを母体にする
         ("triethanolamine", "tris(2-hydroxyethyl)amine", false, false, ""),
@@ -417,6 +418,12 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
+        ("diyl)dinitrilo", "diyl)bis(azanetriyl)", false, false, ""),
+        ("diyl]dinitrilo}", "diyl]bis(azanetriyl)}", false, false, ""),
+        ("ylene)dinitrilo", "ylene)bis(azanetriyl)", false, false, ""),
+        ("(carbonylnitrilo)", "(carbonylazanetriyl)", false, false, ""),
+        ("(sulfonylnitrilo)", "(sulfonylazanetriyl)", false, false, ""),
+        ("phenylene]nitrilo}", "phenylene]azanetriyl}", false, false, ""),
         // ペルオキシ二硫酸など (P-67.2.1 は `2-peroxydisulfuric acid`)
         ("2-peroxydisulf", "peroxydisulf", false, false, ""),
         ("2-peroxydicarbon", "peroxydicarbon", false, false, ""),

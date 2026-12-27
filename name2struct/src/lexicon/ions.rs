@@ -186,6 +186,7 @@ pub static IONS: &[IonDef] = &[
     i(&["hypodiphosphate"], "[O-]P(=O)([O-])P(=O)([O-])[O-]", ION),
     i(&["hydrogen phosphorofluoridate"], "FP(=O)(O)[O-]", ION),
     i(&["hydrogen phosphorochloridate"], "ClP(=O)(O)[O-]", ION),
+    i(&["hydrogen phosphorobromidate"], "BrP(=O)(O)[O-]", ION),
     i(&["phosphorodifluoridothioate"], "FP(=S)(F)[O-]", ION),
     i(&["hydrogen phosphorodithioate"], "SP(=S)([O-])[O-]", ION),
     i(&["hydrogen phosphorothioate"], "OP(=S)([O-])[O-]", ION),

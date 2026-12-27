@@ -626,6 +626,29 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
         }
     }
+    // `propane-1,3-diyl bis(hydrogen phosphonate)`: 陰イオンごとに部位の 1 つがエステル、もう 1 つが酸
+    if let [WordAst::Subst(s), WordAst::Subst(acid)] = words[..] {
+        if acid.word_mult > 1 && acid.acid_h == 1 && !acid.is_substituent() && s.is_substituent() && s.word_mult == 1 {
+            let mut f = build_subst(s, ctx)?;
+            let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
+            if points.len() != acid.word_mult as usize {
+                return Err(BuildError::Semantic("ester groups do not match the number of anions".into()));
+            }
+            f.attach.clear();
+            let one = build_subst(acid, ctx)?;
+            let sites: Vec<usize> = (0..one.atoms.len()).filter(|&i| one.atoms[i].charge < 0).collect();
+            let &[o, h] = &sites[..] else { return Err(BuildError::Semantic("hydrogen ester needs two anionic sites".into())) };
+            for a in points {
+                let mut x = one.clone();
+                x.atoms[o].charge += 1;
+                x.atoms[h].charge += 1;
+                x.attach = vec![(o, 1)];
+                f.attach_sub(a, &x)?;
+            }
+            out.push(piece(finish(f, &span_all, ctx)?, 1, false));
+            return Ok(out);
+        }
+    }
     // 置換基の語 + 共有結合性の陰イオン語 (acetyl chloride, carbonyl dibromide)
     if let Some(r) = covalent_class(&words, ctx) {
         let f = r?;
@@ -714,6 +737,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if yls.len() == 1 && rest.len() == 1 && acid_h.is_empty() && sites_wanted.iter().all(Option::is_none) {
         let (cnt, _) = word_count(rest[0].0);
         reduce_linked_attach(&mut yls[0].0, cnt);
+        // `carbonyl dibenzoate`, `sulfonyl diacetate`: つなぎの基の結合点は 2 つ
+        let linker = words.iter().any(|w| matches!(w, WordAst::Subst(s) if s.prefixes.is_empty() && s.suffixes.is_empty() && matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "carbonyl" | "sulfonyl" | "sulfinyl" | "carbonothioyl"))));
+        if let (2, true, [(a, 1)]) = (cnt, linker, &yls[0].0.attach[..]) {
+            let a = *a;
+            yls[0].0.attach.push((a, 1));
+        }
         let k: u32 = yls[0].0.attach.iter().map(|x| x.1 as u32).sum();
         let mut neg: Vec<usize> = acid_anions(&rest[0].1);
         // `propane-1,2,3-triyl trinitrate`, `methylene dithiocyanate`: 1 価の無機の陰イオン
@@ -1262,6 +1291,12 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         .collect();
     if gem2.len() >= 2 {
         if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact) {
+            return Some(b);
+        }
+        // `pyrrolidine-2,2,5,5-tetracarboxamide` の `N5,N'5`: ラベルのプライムは 2 つと 3 つ。5 位の中の順で選ぶ
+        let mut v = gem2.clone();
+        v.sort_by_key(|&b| f.atoms[b].label.len());
+        if let Some(&b) = v.get(usize::from(primed)) {
             return Some(b);
         }
     }
@@ -2520,7 +2555,12 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
         return Some(s2);
     }
     for i in 1..ps.len().saturating_sub(1) {
-        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[i + 1]) && ps[i].span.end == ps[i + 1].span.start) {
+        // `2-chloro-N-ethenyl-3-methylbutanoylamino`: N- の接頭語の後ろにも数字のロカントの接頭語が続くことがある
+        let mut c = i + 1;
+        while c + 1 < ps.len() && numeric(&ps[c]) && matches!(ps[c].body, PrefixBody::Subst(_)) && ps[c - 1].span.end + 1 == ps[c].span.start {
+            c += 1;
+        }
+        if !(numeric(&ps[i - 1]) && elem(&ps[i]) && acyl_carrier(&ps[c]) && ps[c - 1].span.end == ps[c].span.start) {
             continue;
         }
         if !matches!(ps[i - 1].body, PrefixBody::Subst(_)) || !matches!(ps[i].body, PrefixBody::Subst(_)) {
@@ -2532,7 +2572,7 @@ fn elem_locant_forward(s: &SubstAst) -> Option<SubstAst> {
             j -= 1;
         }
         let mut s2 = s.clone();
-        let (q, c) = (ps[i].clone(), ps[i + 1].span.start);
+        let (q, c) = (ps[i].clone(), ps[i].span.end);
         let delta = c - ps[i - 1].span.end;
         let mut q2 = q.clone();
         q2.span = ps[j].span.start..ps[j].span.start + (q.span.end - q.span.start);
@@ -2827,6 +2867,40 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             prefer.extend(atom_at(&f, l).ok());
                         }
                     }
+                    // 環の結合が 3 本ある橋頭 (`3a,6-epoxyisoindole` の 3a) は橋で飽和するので hydro に数えない
+                    let heads: Vec<usize> = s
+                        .prefixes
+                        .iter()
+                        .filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*')))
+                        .flat_map(|q| q.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
+                        .filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3)
+                        .collect();
+                    prefer.retain(|a| !heads.contains(a));
+                    // 同じ位置に 2 つある接尾語 (`hexahydro…-3,3,4-tricarbonitrile` の 3) の炭素: それを除くと
+                    // ちょうど全飽和になるときだけ
+                    let mut gem: Vec<usize> = Vec::new();
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                        let at: Vec<usize> = sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).collect();
+                        gem.extend(at.iter().copied().filter(|a| f.atoms[*a].elem == "C" && at.iter().filter(|b| *b == a).count() == 2 && cands.contains(a) && !reserved.contains(a)));
+                    }
+                    // 接尾語の付いた橋頭 (同じ名前の 4) も
+                    for l in s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Bridge(b) if !b.starts_with('*'))).flat_map(|q| &q.locants) {
+                        let on = suffixes.iter().any(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup && sx.locants.iter().any(|x| x.text == l.text));
+                        gem.extend(atom_at(&f, l).ok().filter(|a| on && cands.contains(a) && !reserved.contains(a) && !heads.contains(a)));
+                    }
+                    // 環の結合が 3 本ある縮合炭素の接尾語 (`octahydronaphthalene-4a,8a-diol`) も
+                    for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode == SufMode::AddGroup) {
+                        gem.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|&a| f.atoms[a].elem == "C" && f.neighbors(a).len() >= 3 && cands.contains(&a) && !reserved.contains(&a) && !heads.contains(&a)));
+                    }
+                    gem.sort();
+                    gem.dedup();
+                    let open = cands.iter().filter(|a| !heads.contains(a) && !reserved.contains(a)).count();
+                    if !gem.is_empty() && open == pre.mult as usize + gem.len() {
+                        for &a in &gem {
+                            f.atoms[a].sat = true;
+                        }
+                        reserved.extend(gem);
+                    }
                     let subst_n = prefer.clone();
                     prefer.retain(|a| cands.contains(a) && !reserved.contains(a) && !keto_nbr.contains(a));
                     // (置換された N で =O の隣のものは最後に回す)
@@ -2835,10 +2909,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             reserved.push(a);
                         }
                     }
-                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a)).collect();
+                    let free: Vec<usize> = cands.iter().copied().filter(|a| !reserved.contains(a) && !prefer.contains(a) && !heads.contains(a)).collect();
                     // 足りなければ予約した原子も使う (`tetrahydro-1,3(2H)-pyridinedicarboxamide` は全飽和)
                     let mut pick: Vec<usize> = Vec::new();
-                    for a in cands.iter().copied().filter(|a| prefer.contains(a)).chain(free.iter().copied()).chain(cands.iter().copied().filter(|a| reserved.contains(a))) {
+                    for a in cands.iter().copied().filter(|a| prefer.contains(a)).chain(free.iter().copied()).chain(cands.iter().copied().filter(|a| reserved.contains(a))).chain(heads.iter().copied().filter(|a| cands.contains(a))) {
                         if !pick.contains(&a) {
                             pick.push(a);
                         }
@@ -2871,6 +2945,20 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     let has_ih = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::IndicatedH) && !p.locants.is_empty());
                     if chosen + 1 == pre.mult && has_ih && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
                         ctx.warnings.push("indicated hydrogen plus hydro prefixes overcount; fully saturated".into());
+                        continue;
+                    }
+                    // `1,1-dioxooctahydro-1lambda6-cyclopenta[b]thiophene`: λ の S も二重結合を持てる環の原子に数える
+                    let hyper: Vec<usize> = s
+                        .prefixes
+                        .iter()
+                        .filter(|p| matches!(p.body, PrefixBody::Lambda(_)))
+                        .flat_map(|p| p.locants.iter().filter_map(|l| atom_at(&f, l).ok()))
+                        .filter(|&a| f.atoms[a].mancude && !f.atoms[a].sat && !f.wants_double(a))
+                        .collect();
+                    if chosen < pre.mult && chosen as usize + hyper.len() == pre.mult as usize && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
+                        for a in hyper {
+                            f.atoms[a].sat = true;
+                        }
                         continue;
                     }
                     if chosen != pre.mult {
