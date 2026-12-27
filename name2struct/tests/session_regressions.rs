@@ -2924,3 +2924,9 @@ fn n_epsilon_and_hyphenated_n_alpha() {
     same("N(alpha)-acetyl-L-lysine", "CC(=O)N[C@@H](CCCCN)C(=O)O");
     same("Ndelta-acetylornithine", "CC(=O)NCCCC(N)C(=O)O");
 }
+
+#[test]
+fn numbered_n_locant_ring_yl() {
+    same("N~2~-methyl-N~2~-4-piperidinylglycinamide", "CN(CC(N)=O)C1CCNCC1");
+    same("N2-1-naphthylglycinamide", "NC(=O)CNc1cccc2ccccc12");
+}
