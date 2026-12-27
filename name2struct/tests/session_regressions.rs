@@ -2937,3 +2937,13 @@ fn chemdiv_benzo_azolines_and_paren_ylidene() {
     same("2-(4-Chloro-3-nitrophenyl)benzo[c]azoline-1,3-dione", "O=C1c2ccccc2C(=O)N1c1ccc(Cl)c([N+](=O)[O-])c1");
     same("5-(5-methyl-2-oxo(1H-benzo[d]azolin-3-ylidene))-3-benzyl-1,3-thiazolidine-2,4-dione", "Cc1ccc2c(c1)C(=C1SC(=O)N(Cc3ccccc3)C1=O)C(=O)N2");
 }
+
+#[test]
+fn line_wrap_space_at_column_78() {
+    same("(3-chlorophenyl)-N-[(1-ethyl-2-oxobenzo[d]azolidin-3-ylidene)azamethyl]carboxa mide", "CCN1C(=O)C(=NNC(=O)c2cccc(Cl)c2)c2ccccc21");
+}
+
+#[test]
+fn thirty_residue_peptide_within_depth_limit() {
+    assert!(name2struct::parse("H-His-Ser-Asp-Ala-Val-Phe-Thr-Asp-Asn-Tyr-Thr-Arg-Leu-Arg-Lys-Gln-Met-Ala-Ala-Lys-Lys-Tyr-Leu-Asn-Ser-Ile-Met-Asn-Lys-Arg-OH").is_ok());
+}

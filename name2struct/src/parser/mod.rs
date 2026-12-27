@@ -569,8 +569,9 @@ impl<'a> Parser<'a> {
 
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
     pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
+        // (再帰の深さの上限: 30 残基のペプチド `H-His-Ser-...-Arg-OH` は 32 を超える)
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= 64 {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -606,7 +607,7 @@ impl<'a> Parser<'a> {
             return vec![vec![]];
         }
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= 64 {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -826,7 +827,7 @@ impl<'a> Parser<'a> {
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= 64 {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
