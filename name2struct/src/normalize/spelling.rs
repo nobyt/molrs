@@ -546,8 +546,13 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("naphthonitrile", "naphthalenecarbonitrile", false, false, ""),
         ("naphthaldehyde", "naphthalenecarbaldehyde", false, false, ""),
         // 保持名 (置換接頭語が付くもの)
+        ("naphthoquinone", "1,4-naphthoquinone", false, false, ""),
         ("9,10-anthraquinone", "anthracene-9,10-dione", false, false, ""),
         ("anthraquinone", "anthracene-9,10-dione", false, false, ""),
+        ("[1,4]naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
+        ("(1,4)naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
+        ("[1,2]naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
+        ("(1,2)naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
         ("1,4-naphthoquinone", "naphthalene-1,4-dione", false, false, ""),
         ("1,2-naphthoquinone", "naphthalene-1,2-dione", false, false, ""),
         ("1,4-benzoquinone", "cyclohexa-2,5-diene-1,4-dione", false, false, ""),
@@ -1012,6 +1017,22 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("-2-bornyl", "bornan-2-yl", false, false, ""),
         ("isobornyl", "bornan-2-yl", false, false, ""),
         ("bornyl", "bornan-2-yl", false, false, ""),
+        // 香料の酸の慣用名: senecioic = 3-methylbut-2-enoic, isocaproic = 4-methylpentanoic,
+        // enanthic = heptanoic, pelargonic = nonanoic
+        ("senecioic acid", "3-methylbut-2-enoic acid", false, true, ""),
+        ("senecioate", "3-methylbut-2-enoate", false, true, ""),
+        ("senecioyl", "(3-methylbut-2-enoyl)", false, true, ""),
+        // (`isocaproate` は前の行で `isohexanoate` になっている)
+        ("isohexanoic acid", "4-methylpentanoic acid", false, true, ""),
+        ("isohexanoate", "4-methylpentanoate", false, true, ""),
+        ("isohexanoyl", "(4-methylpentanoyl)", false, true, ""),
+        ("enanthic acid", "heptanoic acid", false, true, ""),
+        ("enanthate", "heptanoate", false, true, ""),
+        ("pelargonic acid", "nonanoic acid", false, true, ""),
+        ("pelargonate", "nonanoate", false, true, ""),
+        ("pelargonyl", "nonanoyl", false, true, ""),
+        ("isocrotonic acid", "(2Z)-but-2-enoic acid", false, true, ""),
+        ("isocrotonate", "(2Z)-but-2-enoate", false, true, ""),
         // `l-Menthyl` = (1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl (天然の (-)-メントール), `d-` はその鏡像
         ("l-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
         ("(-)-menthyl", "[(1R,2S,5R)-5-methyl-2-(propan-2-yl)cyclohexyl]", false, true, ""),
@@ -1148,6 +1169,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("sulfonhydrazide", "sulfonohydrazide", false, false, ""),
         ("tiglate", "(2E)-2-methylbut-2-enoate", false, true, ""),
         ("tigloyl", "(2E)-2-methylbut-2-enoyl", false, true, ""),
+        ("2-methylisocrotonate", "(2Z)-2-methylbut-2-enoate", false, true, ""),
+        ("angelate", "(2Z)-2-methylbut-2-enoate", false, true, ""),
+        ("angeloyl", "(2Z)-2-methylbut-2-enoyl", false, true, ""),
         ("tetralone", "3,4-dihydronaphthalen-1(2H)-one", false, false, ""),
         ("tert-octyl", "(2,4,4-trimethylpentan-2-yl)", false, false, ""),
         ("2-pyridone", "pyridin-2(1H)-one", false, false, ""),
@@ -1443,6 +1467,36 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
                 if ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| chunk.strip_prefix(m).is_some_and(|r| STEMS.contains(&r))) {
                     continue;
                 }
+            }
+            // `Naphthoquinone`, `2-chloronaphthoquinone`, `2-methyl-naphthoquinone`: ロカントのないものは
+            // 1,4- (benzoquinone と同じ)。`1,2-naphthoquinone` はそのまま
+            // `alpha-naphthoquinone` = 1,4-, `beta-` = 1,2-。`acenaphthoquinone` は別の母体
+            if from == "naphthoquinone" {
+                let b = lo.as_bytes();
+                let before = &lo[..i];
+                let greek = [("alpha-", "1,4-naphthoquinone"), ("beta-", "1,2-naphthoquinone")].into_iter().find(|(g, _)| before.ends_with(g) && before[..i - g.len()].chars().next_back().is_none_or(|c| !c.is_ascii_alphabetic()));
+                // `(1,4)naphthoquinone`, `[1,4]naphthoquinone`: 括弧のロカント
+                let bracket_locants = matches!(prev, Some(')' | ']')) && before[..i - 1].rfind(['(', '[']).is_some_and(|o| {
+                    let inner = &before[o + 1..i - 1];
+                    !inner.is_empty() && inner.bytes().all(|c| c.is_ascii_digit() || c == b',')
+                });
+                let locanted = match prev {
+                    Some('-') => i < 2 || !b[i - 2].is_ascii_alphabetic(),
+                    Some(c) => c.is_ascii_digit() || matches!(c, ',' | '\'') || bracket_locants,
+                    None => false,
+                };
+                if i < last || before.ends_with("ace") || (locanted && greek.is_none()) {
+                    continue;
+                }
+                if let Some((g, lit)) = greek {
+                    pieces.push(Piece::Src(last..i - g.len()));
+                    pieces.push(Piece::Lit(lit, i - g.len()));
+                } else {
+                    pieces.push(Piece::Src(last..i));
+                    pieces.push(Piece::Lit(if prev.is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, ')' | ']')) { "-1,4-naphthoquinone" } else { "1,4-naphthoquinone" }, i));
+                }
+                last = i + from.len();
+                continue;
             }
             pieces.push(Piece::Src(last..i));
             pieces.push(Piece::Lit(to, i));
