@@ -1,0 +1,241 @@
+//! LIPID MAPS の略記 (PubChem の登録名 `PC(16:0/18:1(9Z))`, `TG(16:0/18:1(9Z)/18:2(9Z,12Z))`,
+//! `PE(P-18:0/22:6(...))`, `CL(a/b/c/d)`) を系統名に書き直して読む。ここで読めないもの (PI, スフィンゴ脂質,
+//! `CL(1'-(...),3'-(...))`, 脂肪酸の略記) は `normalize::lipid` の書き換えで読む。
+//!
+//! 鎖は `N:M(位置と E/Z)` (アシル)、`O-N:M` (アルキルエーテル)、`P-N:M` (1Z-アルケニルエーテル。書いた二重結合のほかに 1 位)、
+//! `i-N:0` / `a-N:0` (iso / anteiso)、`0:0` (OH)。二重結合の位置を書かない `18:1` は構造が決まらないので読まない。
+//! グリセロールの 2 位の立体は sn の向き (sn-1 を上にした Fischer 投影で 2 位の O が左) の空間配置で置く
+//! (長い鎖では CIP の順位が遠くでしか決まらないので CIP の記述子にはしない)。`[rac]` も PubChem と同じく片方の鏡像体。
+
+use crate::structure::StereoDescriptor;
+use crate::ParseResult;
+
+const STEMS: [&str; 40] = [
+    "meth", "eth", "prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec", "icos", "henicos", "docos",
+    "tricos", "tetracos", "pentacos", "hexacos", "heptacos", "octacos", "nonacos", "triacont", "hentriacont", "dotriacont", "tritriacont", "tetratriacont", "pentatriacont", "hexatriacont", "heptatriacont",
+    "octatriacont", "nonatriacont", "tetracont",
+];
+const MULT: [&str; 7] = ["", "", "di", "tri", "tetra", "penta", "hexa"];
+
+enum Kind {
+    Acyl,
+    Alkyl,
+    Alkenyl,
+}
+
+/// 鎖の略記 → 酸素に付く接頭語 (`(hexadecanoyl)oxy`, `[(9Z)-octadec-9-enoyl]oxy`, `hydroxy`)。
+fn chain_oxy(spec: &str) -> Option<String> {
+    if spec == "0:0" {
+        return Some("hydroxy".into());
+    }
+    let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-") {
+        (Kind::Alkyl, None, r)
+    } else if let Some(r) = spec.strip_prefix("P-") {
+        (Kind::Alkenyl, None, r)
+    } else if let Some(r) = spec.strip_prefix("i-") {
+        (Kind::Acyl, Some(2), r)
+    } else if let Some(r) = spec.strip_prefix("a-") {
+        (Kind::Acyl, Some(3), r)
+    } else {
+        (Kind::Acyl, None, spec)
+    };
+    let (nm, dbl) = match rest.find('(') {
+        Some(k) => (&rest[..k], Some(rest[k + 1..].strip_suffix(')')?)),
+        None => (rest, None),
+    };
+    let (n, m) = nm.split_once(':')?;
+    let n: usize = n.parse().ok()?;
+    let m: usize = m.parse().ok()?;
+    // (二重結合: 位置と幾何)
+    let mut bonds: Vec<(usize, Option<char>)> = Vec::new();
+    if let Some(d) = dbl {
+        for x in d.split(',') {
+            let geo = x.chars().last().filter(|c| matches!(c, 'Z' | 'E'));
+            let p: usize = x.trim_end_matches(['Z', 'E']).parse().ok()?;
+            bonds.push((p, geo));
+        }
+    }
+    if bonds.len() != m {
+        return None;
+    }
+    if let Kind::Alkenyl = kind {
+        bonds.insert(0, (1, Some('Z')));
+    }
+    if branch.is_some() && !bonds.is_empty() {
+        return None;
+    }
+    // 主鎖の炭素数 (iso / anteiso は 1 つ少ない鎖にメチル)
+    let len = n - usize::from(branch.is_some());
+    if len < 1 || len > STEMS.len() || bonds.iter().any(|&(p, _)| p < 1 || p >= len) || bonds.len() >= MULT.len() {
+        return None;
+    }
+    let stem = STEMS[len - 1];
+    let locs = bonds.iter().map(|b| b.0.to_string()).collect::<Vec<_>>().join(",");
+    let (body, ending) = match kind {
+        Kind::Acyl => ("oyl", "an"),
+        _ => ("yl", "an"),
+    };
+    let core = if bonds.is_empty() {
+        match kind {
+            Kind::Acyl => format!("{stem}{ending}{body}"),
+            _ => format!("{stem}{body}"),
+        }
+    } else {
+        let a = if bonds.len() >= 2 { "a" } else { "" };
+        let en = format!("{}en", MULT[bonds.len()]);
+        match kind {
+            Kind::Acyl => format!("{stem}{a}-{locs}-{en}{body}"),
+            _ => format!("{stem}{a}-{locs}-{en}-1-{body}"),
+        }
+    };
+    let mut prefix = String::new();
+    if let Some(b) = branch {
+        prefix = format!("{}-methyl", len + 1 - b);
+    }
+    let geo: Vec<String> = bonds.iter().filter_map(|&(p, g)| g.map(|g| format!("{p}{g}"))).collect();
+    if !geo.is_empty() && geo.len() != bonds.len() {
+        return None;
+    }
+    let name = if geo.is_empty() { format!("{prefix}{core}") } else { format!("({})-{prefix}{core}", geo.join(",")) };
+    Some(if geo.is_empty() { format!("({name})oxy") } else { format!("[{name}]oxy") })
+}
+
+/// 2 本鎖のグリセロリン脂質の頭部 (sn-3 の O に付く基)。
+fn head(class: &str) -> Option<&'static str> {
+    Some(match class {
+        "PA" => "phosphonooxy",
+        "PC" => "[2-(trimethylazaniumyl)ethoxy(oxido)phosphoryl]oxy",
+        "PE" => "[2-aminoethoxy(hydroxy)phosphoryl]oxy",
+        "PE-NMe" => "[2-(methylamino)ethoxy(hydroxy)phosphoryl]oxy",
+        "PE-NMe2" => "[2-(dimethylamino)ethoxy(hydroxy)phosphoryl]oxy",
+        "PS" => "[(2S)-2-amino-2-carboxyethoxy(hydroxy)phosphoryl]oxy",
+        "PG" => "[(2S)-2,3-dihydroxypropoxy(hydroxy)phosphoryl]oxy",
+        _ => return None,
+    })
+}
+
+pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
+    let open = name.find('(')?;
+    let class = &name[..open];
+    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "CL") {
+        return None;
+    }
+    // 後ろの `[rac]` (ラセミ: 2 位の立体なし), `[iso2]`, `[iso6]` (位置異性体の混合の代表: そのまま)
+    let (body, tag) = match name.rfind(")[") {
+        Some(k) if name.ends_with(']') => (&name[open + 1..k], &name[k + 2..name.len() - 1]),
+        _ => (name[open + 1..].strip_suffix(')')?, ""),
+    };
+    // (PubChem の `[rac]` の構造も片方の鏡像体で描いてある。それに合わせる)
+    match tag {
+        "" | "rac" => {}
+        t if t.starts_with("iso") && t[3..].bytes().all(|c| c.is_ascii_digit()) => {}
+        _ => return None,
+    }
+    // 鎖は `/` (括弧の外) で分ける
+    let mut chains: Vec<&str> = Vec::new();
+    let (mut depth, mut st) = (0i32, 0usize);
+    for (i, c) in body.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            '/' if depth == 0 => {
+                chains.push(&body[st..i]);
+                st = i + 1;
+            }
+            '_' => return None,
+            _ => {}
+        }
+    }
+    chains.push(&body[st..]);
+    let glycerides = matches!(class, "TG" | "DG" | "MG");
+    let want = match class {
+        "CL" => 4,
+        _ if glycerides => 3,
+        _ => 2,
+    };
+    if chains.len() != want {
+        return None;
+    }
+    let mut parts: Vec<String> = chains.iter().map(|c| chain_oxy(c)).collect::<Option<_>>()?;
+    let zeros = chains.iter().filter(|c| **c == "0:0").count();
+    match class {
+        "TG" if zeros != 0 => return None,
+        "DG" if zeros != 1 => return None,
+        "MG" if zeros != 2 => return None,
+        _ => {}
+    }
+    let text = if class == "CL" {
+        // カルジオリピン: 1',3'-ビス(1,2-ジアシル-sn-グリセロ-3-ホスホ)グリセロール。2 つ目のグリセロールは sn-3 の C1 で付ける
+        format!(
+            "1-{}-2-{}-3-[hydroxy[2-hydroxy-3-[hydroxy(3-{}-2-{}propoxy)phosphoryl]oxypropoxy]phosphoryl]oxypropane",
+            parts[0], parts[1], parts[2], parts[3]
+        )
+    } else {
+        if !glycerides {
+            parts.push(head(class)?.to_string());
+        }
+        format!("1-{}-2-{}-3-{}propane", parts[0], parts[1], parts[2])
+    };
+    let mut r = crate::parse(&text).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    let c = &mut r.structure.components[0];
+    // PubChem (LIPID MAPS) の向き: `sn1-C[C@H](C-sn3)O-sn2` (sn-1 から見て H, sn-3, O2 が反時計回り)
+    if glycerides {
+        // sn-1 と sn-3 が同じなら 2 位は立体中心でない。TG は (位置異性体の代表 `[isoN]` を除いて) 逆の向きに描いてある
+        let reversed = class == "TG" && !tag.starts_with("iso");
+        if parts[0] != parts[2] {
+            let lab = |l: &str| c.locants.iter().find(|x| x.parent == 0 && x.label == l).map(|x| x.atom);
+            let (c1, c2, c3) = (lab("1")?, lab("2")?, lab("3")?);
+            let o2 = neighbors(c, c2).into_iter().find(|&o| c.atoms[o].element == "O")?;
+            c.stereo.push(StereoDescriptor::Spatial { atom: c2, nbrs: [Some(c1), None, Some(c3), Some(o2)], cw: reversed });
+        }
+    } else {
+        // リン脂質のグリセロール: O-P の腕が sn-3。もう片方の O は P に付かない (アシル・エーテル・OH)。
+        // 頭部の立体中心 (記述子が付いたもの) とカルジオリピンの中央のグリセロール (両腕が O-P) は除く
+        let has_p = |c: &crate::structure::Component, o: usize| neighbors(c, o).into_iter().any(|x| c.atoms[x].element == "P");
+        let mut add = Vec::new();
+        for c2 in 0..c.atoms.len() {
+            if c.atoms[c2].element != "C" || c.stereo.iter().any(|d| matches!(d, StereoDescriptor::Tetrahedral { atom, .. } if *atom == c2)) {
+                continue;
+            }
+            let nb = neighbors(c, c2);
+            let os: Vec<usize> = nb.iter().copied().filter(|&x| c.atoms[x].element == "O").collect();
+            let cs: Vec<usize> = nb.iter().copied().filter(|&x| c.atoms[x].element == "C").collect();
+            if nb.len() != 3 || os.len() != 1 || cs.len() != 2 || has_p(c, os[0]) {
+                continue;
+            }
+            let arm_o = |x: usize| neighbors(c, x).into_iter().find(|&o| c.atoms[o].element == "O" && neighbors(c, x).len() == 2);
+            let (Some(oa), Some(ob)) = (arm_o(cs[0]), arm_o(cs[1])) else { continue };
+            let (sn1, sn3) = match (has_p(c, oa), has_p(c, ob)) {
+                (false, true) => (cs[0], cs[1]),
+                (true, false) => (cs[1], cs[0]),
+                _ => continue,
+            };
+            add.push(StereoDescriptor::Spatial { atom: c2, nbrs: [Some(sn1), None, Some(sn3), Some(os[0])], cw: false });
+        }
+        c.stereo.extend(add);
+        // カルジオリピンの中央のグリセロール: 前の組 (a/b) の側の C1' から見て H, C3', OH が時計回り (PubChem)。
+        // 2 つの組が同じなら立体中心でない
+        if class == "CL" && (&parts[0], &parts[1]) != (&parts[2], &parts[3]) {
+            let lab3 = c.locants.iter().find(|x| x.parent == 0 && x.label == "3").map(|x| x.atom)?;
+            let step = |from: usize, at: usize, el: &str| neighbors(c, at).into_iter().find(|&x| x != from && c.atoms[x].element == el);
+            let o = step(usize::MAX, lab3, "O")?;
+            let p = step(lab3, o, "P")?;
+            let o2 = neighbors(c, p).into_iter().find(|&x| x != o && c.atoms[x].element == "O" && neighbors(c, x).len() == 2)?;
+            let c1 = step(p, o2, "C")?;
+            let mid = step(o2, c1, "C")?;
+            let c3 = step(c1, mid, "C")?;
+            let oh = step(usize::MAX, mid, "O")?;
+            c.stereo.push(StereoDescriptor::Spatial { atom: mid, nbrs: [Some(c1), None, Some(c3), Some(oh)], cw: true });
+        }
+    }
+    r.name = name.to_string();
+    r.warnings.push(format!("LIPID MAPS shorthand read as {text}"));
+    Some(r)
+}
+
+fn neighbors(c: &crate::structure::Component, i: usize) -> Vec<usize> {
+    c.bonds.iter().filter_map(|b| if b.a == i { Some(b.b) } else if b.b == i { Some(b.a) } else { None }).collect()
+}
