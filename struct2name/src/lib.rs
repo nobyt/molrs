@@ -440,7 +440,7 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     if let Some(n) = inorganic::name(m) {
         return Ok(n);
     }
-    if m.atoms.len() > 400 {
+    if m.atoms.len() > 1000 {
         return Err(NameError::Unsupported("too many atoms".into()));
     }
     if opt.full {

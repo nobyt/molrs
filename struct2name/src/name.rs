@@ -1414,12 +1414,7 @@ impl<'a> Namer<'a> {
                 format!("{}{}{own},{}-spirobi[{c}]", lambdas(r, Some(s)), n[0][&s], n[1][&s])
             }
             Some(r) => {
-                let mut t = lambdas(r, None) + if r.comps.len() == 2 { "spiro[" } else { "dispiro[" };
-                for (i, c) in r.comps.iter().enumerate() {
-                    if i > 0 {
-                        let s = r.links[i - 1];
-                        t.push_str(&format!("-{},{}-", n[i - 1][&s], n[i][&s]));
-                    }
+                let texts: Vec<String> = r.comps.iter().enumerate().map(|(i, c)| {
                     let on: BTreeSet<usize> = c.atoms.iter().copied().collect();
                     let f = |v: &Vec<(Loc, String, usize, usize)>| v.iter().filter(|x| on.contains(&x.2) && on.contains(&x.3)).cloned().collect::<Vec<_>>();
                     // 成分の中のロカントにはプライムを付けない
@@ -1428,11 +1423,36 @@ impl<'a> Namer<'a> {
                     let name = if c.style == Style::Ene { ene_text(&cn, &g(&dbl), &g(&trp), false) } else { cn };
                     if (i > 0 || !self.opt.full) && c.style != Style::Ene && name.starts_with(|c: char| c.is_ascii_digit()) {
                         if let Some((l, r)) = name.split_once('-') {
-                            t.push_str(&format!("[{l}]{r}"));
-                            continue;
+                            return format!("[{l}]{r}");
                         }
                     }
-                    t.push_str(&name);
+                    name
+                }).collect();
+                // i 番目の成分をつなぐ `2',1''`: 直鎖なら前の成分と、分岐していれば中央の成分と
+                let pair = |i: usize| {
+                    let s = r.links[i - 1];
+                    let p = (0..i).rev().find(|&p| r.comps[p].atoms.contains(&s)).unwrap_or(i - 1);
+                    (p, format!("{},{}", n[p][&s], n[i][&s]))
+                };
+                let mut t = lambdas(r, None) + &(if r.links.len() == 1 { String::new() } else { crate::text::di(r.links.len()) }) + "spiro[";
+                let star = (2..r.comps.len()).any(|i| pair(i).0 + 1 != i);
+                let run = |from: usize, name: &str| texts[from..].iter().take_while(|x| *x == name).count();
+                let some = |k: usize, x: &str| if k == 1 { x.to_string() } else { format!("{}({x})", crate::text::bis(k)) };
+                let mut i = 1;
+                if star && pair(2).0 == 1 {
+                    // `bis(cyclohexane)-1,2':6',1''-[1,5]dithiocane-4',2'''-indene`
+                    let k = run(2, &texts[0]);
+                    let on: Vec<String> = (1..k + 2).map(|i| pair(i).1).collect();
+                    t.push_str(&format!("{}-{}-{}", some(k + 1, &texts[0]), on.join(":"), texts[1]));
+                    i = k + 2;
+                } else {
+                    t.push_str(&texts[0]);
+                }
+                while i < texts.len() {
+                    let k = if star { run(i, &texts[i]) } else { 1 };
+                    let on: Vec<String> = (i..i + k).map(|i| pair(i).1).collect();
+                    t.push_str(&format!("-{}-{}", on.join(":"), some(k, &texts[i])));
+                    i += k;
                 }
                 t.push(']');
                 t

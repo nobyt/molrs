@@ -349,7 +349,7 @@ pub(super) fn ol_locant_ester(n: Normalized) -> Normalized {
     replace_hits(n, &t, vec![(cut, sp + 1 + loc.len() + 1, "yl ".to_string())])
 }
 
-/// `di-tert-butyl dicarbonate`, `dimethyl disulfate`: エステルの語の後では二炭酸・二硫酸 (金属塩では 2 つの陰イオン)。
+/// `di-tert-butyl dicarbonate`, `tert-butyl hydrogen dicarbonate`, `dimethyl disulfate`: エステルの語の後では二炭酸・二硫酸 (金属塩では 2 つの陰イオン)。
 pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
@@ -359,7 +359,8 @@ pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
         "disulfate" => "pyrosulfate",
         _ => return n,
     };
-    if lo.contains(';') || !head.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
+    let words = if last == "dicarbonate" { head.strip_suffix(" hydrogen").unwrap_or(head) } else { head };
+    if lo.contains(';') || !words.split(' ').all(|w| w.trim_end_matches([')', ']', '}']).ends_with("yl")) {
         return n;
     }
     replace_hits(n, &t, vec![(head.len() + 1, t.len(), new.to_string())])

@@ -1676,7 +1676,7 @@ impl<'a> Parser<'a> {
         }
         // ---- 環成分のスピロ `spiro[indene-1,4'-piperidine]` ----
         // (`dispiro[cyclohexane-1,3'-[1,2,4]trioxolane-5',2''-adamantane]` は直線状につながる 3 成分)
-        for (w, n) in [("spiro[", 1), ("dispiro[", 2), ("trispiro[", 3)] {
+        for (w, n) in [("spiro[", 1), ("dispiro[", 2), ("trispiro[", 3), ("tetraspiro[", 4), ("pentaspiro[", 5), ("hexaspiro[", 6)] {
             if lead.is_some() || !self.lx.at(p, w) {
                 continue;
             }
@@ -2321,9 +2321,14 @@ impl<'a> Parser<'a> {
     }
 
     /// `spiro[...]` の中身を成分に分ける。区切りは `-x,y'-` (後のロカントの ' が多い)。
+    ///
+    /// 成分は ' の数の順、k 番目のつなぎは成分 k+1 とそれより前の成分を結ぶ。分岐した形 (P-24.7) も読む:
+    /// `trispiro[[1,3,5]trithiane-2,2':4,2'':6,2'''-tris(bicyclo[2.2.1]heptane)]`,
+    /// `trispiro[bis(cyclohexane)-1,2':6',1''-[1,5]dithiocane-4',2'''-indene]`。
     fn spiro_components(&self, s: usize, e: usize) -> Option<SpiroParts> {
         let primes = |l: &Locant| l.text.bytes().filter(|&c| c == b'\'').count();
-        let mut cuts: Vec<(usize, usize, Locant, Locant)> = Vec::new();
+        let mut cuts: Vec<(usize, usize)> = Vec::new();
+        let mut links: Vec<(Locant, Locant)> = Vec::new();
         let mut depth = 0i32;
         let mut i = s;
         while i < e {
@@ -2331,11 +2336,23 @@ impl<'a> Parser<'a> {
                 Some(b'(' | b'[' | b'{') => depth += 1,
                 Some(b')' | b']' | b'}') => depth -= 1,
                 Some(b'-') if depth == 0 => {
-                    if let Some((locs, q)) = self.lx.locant_list(i + 1, e) {
-                        if locs.len() == 2 && self.lx.byte(q) == Some(b'-') && primes(&locs[1]) == primes(&locs[0]) + 1 {
-                            cuts.push((i, q + 1, locs[0].clone(), locs[1].clone()));
+                    let mut pairs = Vec::new();
+                    let mut p = i + 1;
+                    while let Some((locs, q)) = self.lx.locant_list(p, e) {
+                        if locs.len() % 2 != 0 || locs.chunks(2).any(|l| primes(&l[1]) <= primes(&l[0])) {
+                            break;
+                        }
+                        pairs.extend(locs.chunks(2).map(|l| (l[0].clone(), l[1].clone())));
+                        if self.lx.byte(q) == Some(b':') {
+                            p = q + 1;
+                            continue;
+                        }
+                        if self.lx.byte(q) == Some(b'-') {
+                            cuts.push((i, q + 1));
+                            links.append(&mut pairs);
                             i = q;
                         }
+                        break;
                     }
                 }
                 _ => {}
@@ -2345,17 +2362,33 @@ impl<'a> Parser<'a> {
         if cuts.is_empty() {
             return None;
         }
-        let mut comps = Vec::new();
-        let mut links = Vec::new();
+        let mut parts = Vec::new();
         let mut start = s;
-        for (k, (cs, ce, l1, l2)) in cuts.iter().enumerate() {
-            let _ = k;
-            comps.push(self.spiro_comp(start, *cs)?);
-            links.push((l1.clone(), l2.clone()));
-            start = *ce;
+        for (cs, ce) in cuts.iter().copied().chain([(e, e)]) {
+            let (n, from, to) = [("bis(", 2), ("tris(", 3), ("tetrakis(", 4), ("pentakis(", 5), ("hexakis(", 6)]
+                .iter()
+                .find(|(w, _)| self.lx.at(start, w) && self.lx.match_bracket(start + w.len() - 1, cs) == Some(cs - 1))
+                .map_or((1, start, cs), |(w, n)| (*n, start + w.len(), cs - 1));
+            parts.push((n, self.spiro_comp(from, to)?));
+            start = ce;
         }
-        comps.push(self.spiro_comp(start, e)?);
-        Some((comps, links))
+        // 初めの成分が 2 つ以上なら、中央の成分がその 1 つ目のすぐ後 (' が 1 つ)
+        let mut comps: Vec<SubstAst> = Vec::new();
+        for (k, (n, c)) in parts.iter().enumerate() {
+            match k {
+                0 => comps.push(c.clone()),
+                1 if parts[0].0 > 1 => {
+                    if *n > 1 {
+                        return None;
+                    }
+                    comps.push(c.clone());
+                    comps.extend(vec![parts[0].1.clone(); parts[0].0 - 1]);
+                }
+                _ => comps.extend(vec![c.clone(); *n]),
+            }
+        }
+        links.sort_by_key(|l| primes(&l.1));
+        (links.len() + 1 == comps.len() && links.iter().enumerate().all(|(k, l)| primes(&l.1) == k + 1)).then_some((comps, links))
     }
 
     fn spiro_comp(&self, s: usize, e: usize) -> Option<SubstAst> {

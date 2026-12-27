@@ -312,8 +312,14 @@ impl Namer<'_> {
             let far = m.acyl(d).unwrap();
             let (p, q) = (k.y.iter().copied().find(|&y| y != o), far.y.iter().copied().find(|&y| y != o));
             if let (Some(p), Some(q), true, "O") = (p, q, far.y.len() == 2 && far.z.is_empty(), m.el(far.x)) {
-                if let (Arm::Or(p, r), Arm::Or(q, t)) = (self.arm(c, p), self.arm(d, q)) {
-                    let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let arms = [self.arm(c, p), self.arm(d, q)];
+                // `dicarbonic acid`, `tert-butyl hydrogen dicarbonate`
+                let ok = |a: &Arm| matches!(a, Arm::Oh) || matches!(a, Arm::Or(_, r) if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+                if plain && arms.iter().any(|a| matches!(a, Arm::Oh)) && arms.iter().all(ok) {
+                    return self.oxo_acid(&arms, "dicarbonic acid", "dicarbonate", 6);
+                }
+                if let [Arm::Or(p, r), Arm::Or(q, t)] = arms {
                     if plain && ![r, t].iter().any(|&x| m.acyl(x).is_some()) {
                         return Ok(Some((rank::ESTER + 3, format!("{} dicarbonate", self.words(&[(p, r, ""), (q, t, "")], 0)?))));
                     }
@@ -904,7 +910,7 @@ impl Namer<'_> {
             // スルホン酸との混合 `chloroacetic 4-nitrobenzene-1-sulfonic anhydride`
             if a != c && m.el(a) == "S" {
                 let oxo = m.adj[a].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.adj[x.0].len() == 1).count();
-                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some(true);
+                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some((true, true));
             }
             if !m.is_c(a) || m.adj[a].len() != 3 {
                 return None;
@@ -912,7 +918,7 @@ impl Namer<'_> {
             let x = m.adj[a].iter().find(|x| x.1 == 2 && matches!(m.el(x.0), "O" | "S") && m.adj[x.0].len() == 1 && m.atoms[x.0].q == 0)?.0;
             let z = m.adj[a].iter().find(|z| z.0 != x && z.0 != from)?.0;
             let thio = m.el(x) == "S";
-            (m.is_c(z) || thio && m.el(z) == "N" && m.atoms[z].q == 0).then_some(thio)
+            (m.is_c(z) || m.el(z) == "N" && m.atoms[z].q == 0).then_some((thio, thio || m.is_c(z)))
         };
         let bridge = |a: usize| matches!(m.el(a), "O" | "S") && m.adj[a].len() == 2 && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !m.in_ring(a);
         m.adj[c].iter().filter(|x| x.1 == 1 && bridge(x.0)).find_map(|&(near, _)| {
@@ -921,7 +927,9 @@ impl Namer<'_> {
             loop {
                 let &[(b, 1)] = &m.others(at, from)[..] else { return None };
                 if let Some(other) = end(b, at) {
-                    return (first || other).then_some((b, at, near, n));
+                    // `bis(dimethylcarbamic) dithioperoxyanhydride`: O だけのカルバミン酸は -S-S- のときだけ
+                    let amic = !(first.1 && other.1);
+                    return (if amic { n == 2 && m.el(near) == "S" } else { first.0 || other.0 }).then_some((b, at, near, n));
                 }
                 if !bridge(b) || n == 2 || m.el(b) != m.el(near) {
                     return None;
@@ -942,11 +950,13 @@ impl Namer<'_> {
         let mut v = Vec::new();
         for (a, s) in [(c, sc), (d, sd)] {
             if m.is_c(a) && m.adj[a].iter().any(|x| x.1 == 2 && m.el(x.0) == "O") {
-                v.push(self.acid_word(a, s)?);
-                continue;
+                if !m.adj[a].iter().any(|x| m.el(x.0) == "N" && !m.in_ring(x.0)) {
+                    v.push(self.acid_word(a, s)?);
+                    continue;
+                }
             }
             let q = self.sub(a, s, 1, None)?;
-            let (from, to) = if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
+            let (from, to) = if q.text.ends_with("carbamoyl") { ("oyl", "ic") } else if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
             match q.text.strip_suffix(from) {
                 Some(t) => v.push((format!("{t}{to}"), !(q.unit || q.simple))),
                 None => return Ok(None),
@@ -1136,12 +1146,13 @@ impl Namer<'_> {
         }
         // エステルはすべての位置がエステルのとき。混ざると位置が決まらない
         let rs = arms.iter().filter(|a| matches!(a, Arm::Or(..))).count();
-        if rs != 0 && (rs != arms.len() || el == "P") || el == "C" && rs == 0 {
+        if rs != 0 && (rs != arms.len() && el != "C" || el == "P") {
             return Ok(None);
         }
         match el {
             "S" => self.oxo_acid(&arms, "2-peroxydisulfuric acid", "2-peroxydisulfate", rank::DISULFURIC),
             "P" => self.oxo_acid(&arms, "2-peroxydiphosphoric acid", "2-peroxydiphosphate", rank::DIPHOSPHORIC),
+            _ if rs < arms.len() => self.oxo_acid(&arms, "2-peroxydicarbonic acid", "2-peroxydicarbonate", 6),
             _ => {
                 let w = self.words(&arms.iter().filter_map(|a| if let Arm::Or(o, r) = a { Some((*o, *r, "")) } else { None }).collect::<Vec<_>>(), 0)?;
                 Ok(Some((rank::ESTER + 3, format!("{w} 2-peroxydicarbonate"))))
