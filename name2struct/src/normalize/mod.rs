@@ -1803,6 +1803,8 @@ const AA: &[(&str, &str, &str)] = &[
     ("allylglycin", "2S", "2R"),
     ("glycin", "", ""),
     ("sarcosin", "", ""),
+    // `glycyl-beta-alanine`, `Carbobenzyloxy-beta-alanyl-beta-alanine` (N は 3 位の窒素)
+    ("beta-alanin", "", ""),
     ("phenylalanin", "S", "R"),
     ("isoleucin", "2S,3S", "2R,3R"),
     ("norleucin", "2S", "2R"),
