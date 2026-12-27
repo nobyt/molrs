@@ -2249,3 +2249,41 @@ pub(super) fn redundant_furfuryl_locant(n: Normalized) -> Normalized {
         .collect();
     replace_hits(n, &t, hits)
 }
+
+/// CAS の古い丸括弧の縮合の接頭語のロカント `(1)Benzothieno(2,3-d)pyrimidine`, `2-methyl-(1)benzopyrano[...]`
+/// → `[1]benzothieno...` (語の頭か `-` の後。後ろは英字の接頭語 `...o` と縮合の記述子の括弧)
+pub(super) fn paren_fusion_prefix_locant(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for i in 0..b.len().saturating_sub(4) {
+        if b[i] != b'(' || !b[i + 1].is_ascii_digit() || b[i + 2] != b')' || !(i == 0 || matches!(b[i - 1], b'-' | b' ' | b'[' | b'(')) {
+            continue;
+        }
+        let mut j = i + 3;
+        while j < b.len() && b[j].is_ascii_alphabetic() {
+            j += 1;
+        }
+        if j < i + 7 || !b[j - 1].eq_ignore_ascii_case(&b'o') || !matches!(b.get(j), Some(b'(' | b'[')) {
+            continue;
+        }
+        hits.push((i, i + 1, "[".to_string()));
+        hits.push((i + 2, i + 3, "]".to_string()));
+    }
+    // `2H-(1,5)-Benzodiazepin-2-one`: 指示水素の後の複素原子のロカントの丸括弧 → `2H-1,5-benzodiazepin`
+    for i in 2..b.len().saturating_sub(5) {
+        if b[i] != b'(' || b[i - 1] != b'-' || b[i - 2] != b'H' || !b.get(i.wrapping_sub(3)).is_some_and(u8::is_ascii_digit) {
+            continue;
+        }
+        let Some(off) = t[i..].find(')') else { continue };
+        let c = i + off;
+        let inner = &t[i + 1..c];
+        if !inner.contains(',') || !inner.bytes().all(|x| x.is_ascii_digit() || x == b',') || b.get(c + 1) != Some(&b'-') || !b.get(c + 2).is_some_and(u8::is_ascii_alphabetic) {
+            continue;
+        }
+        hits.push((i, i + 1, String::new()));
+        hits.push((c, c + 1, String::new()));
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
