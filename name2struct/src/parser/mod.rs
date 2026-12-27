@@ -464,8 +464,8 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        // `bis(4-chlorophenyl) sulfone`: 語全体を括る複合倍数
-        for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+        // `bis(4-chlorophenyl) sulfone`, `tetra(hexadecyl) …tetracarboxylate`: 語全体を括る倍数
+        for (m, p) in self.lx.mults(st, COMPLEX_MULT).into_iter().chain(self.lx.mults(st, BASIC_MULT)) {
             if matches!(self.lx.byte(p), Some(b'(' | b'[' | b'{')) && self.lx.match_bracket(p, en) == Some(en - 1) {
                 for mut s in self.subst(p + 1, en - 1) {
                     // 化合物の語も可 (`bis(propan-2-ol)`: 成分の数)
@@ -1981,6 +1981,8 @@ impl<'a> Parser<'a> {
             return false;
         }
         match &s.parent.kind {
+            // `oxy(methylphosphoryl)azanediyl`: 置換基が 1 つ付いた P は二価
+            ParentKind::Group(g) if matches!(g.names[0], "phosphoryl" | "phosphorothioyl") => s.suffixes.is_empty() && s.prefixes.len() == 1 && s.prefixes[0].mult == 1,
             ParentKind::Group(g) => {
                 s.suffixes.is_empty()
                     && (["oxy", "thio", "imino", "carbonyl", "sulfonyl", "sulfinyl", "methylene", "carbonothioyl", "dithio", "azo", "diazenediyl", "ethenylene", "vinylene", "ethynylene", "trimethylene", "tetramethylene", "pentamethylene", "hexamethylene", "oxalyl", "malonyl", "succinyl", "terephthaloyl", "isophthaloyl", "phthaloyl"]

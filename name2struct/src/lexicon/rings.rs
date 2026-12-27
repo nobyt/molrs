@@ -387,6 +387,7 @@ pub static RINGS: &[RingDef] = &[
     r("diazene", "diazen", "N=N", "1 2", ALL),
     r("disulfane", "disulfan", "SS", "1 2", ALL),
     r("diselane", "diselan", "[Se][Se]", "1 2", ALL),
+    r("ditellane", "ditellan", "[Te][Te]", "1 2", ALL),
     r("disilane", "disilan", "[Si][Si]", "1 2", ALL),
     r("disiloxane", "disiloxan", "[Si]O[Si]", "1 2 3", ALL),
     r("trisiloxane", "trisiloxan", "[Si]O[Si]O[Si]", "1 2 3 4 5", ALL),

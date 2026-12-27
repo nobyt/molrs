@@ -329,6 +329,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["chlorosyl"], "Cl=O", None, ALL, Plain),
     g(&["chloryl"], "Cl(=O)=O", None, ALL, Plain),
     g(&["perchloryl"], "Cl(=O)(=O)=O", None, ALL, Plain),
+    g(&["perbromyl"], "Br(=O)(=O)=O", None, ALL, Plain),
+    g(&["periodyl"], "I(=O)(=O)=O", None, ALL, Plain),
     g(&["bromosyl"], "Br=O", None, ALL, Plain),
     g(&["bromyl"], "Br(=O)=O", None, ALL, Plain),
     g(&["iodosyl"], "I=O", None, ALL, Plain),

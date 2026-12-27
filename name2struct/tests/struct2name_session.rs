@@ -315,3 +315,18 @@ fn lambda_sulfur_in_rings() {
         same(n, s);
     }
 }
+
+/// `tetra(hexadecyl)`、`ditellanyl`、`periodyl`、ハイフンのある環の集合の連結基、`(methylphosphoryl)` の連結基。
+#[test]
+fn small_reader_gaps() {
+    for (n, s) in [
+        ("tetra(dodecyl) benzene-1,2,4,5-tetracarboxylate", "CCCCCCCCCCCCOC(=O)c1cc(C(=O)OCCCCCCCCCCCC)c(cc1C(=O)OCCCCCCCCCCCC)C(=O)OCCCCCCCCCCCC"),
+        ("4-[(3-aminophenyl)ditellanyl]aniline", "Nc1ccc(cc1)[Te][Te]c1cccc(N)c1"),
+        ("3-(periodyloxy)oxolane", "C1CC(CO1)OI(=O)(=O)=O"),
+        ("4-(benzeneselenonyl)pyridine", "O=[Se](=O)(c1ccccc1)c1ccncc1"),
+        ("4,4'-[[5,5'-bi-1,3-thiazole]-2,2'-diylbis(oxy)]dianiline", "Nc1ccc(cc1)Oc1ncc(s1)-c1cnc(s1)Oc1ccc(N)cc1"),
+        ("2,2'-{ethane-1,2-diylbis[oxy(methylphosphoryl)azanediyl]}dipropanoic acid", "CC(NP(C)(=O)OCCOP(C)(=O)NC(C)C(O)=O)C(O)=O"),
+    ] {
+        same(n, s);
+    }
+}

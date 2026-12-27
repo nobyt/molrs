@@ -1634,14 +1634,13 @@ fn bracket_assembly_diyl(n: Normalized) -> Normalized {
         }
         // 環集合の名前の終わり (`-` + ロカント + `-diyl`/`-triyl`)
         let name_start = k + 2;
-        let Some(dash) = lo[name_start..].find('-').map(|d| d + name_start) else { continue };
-        let mut q = dash + 1;
-        while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',' || b[q] == b'\'') {
-            q += 1;
-        }
-        if q == dash + 1 || !(lo[q..].starts_with("-diyl") || lo[q..].starts_with("-triyl") || lo[q..].starts_with("-tetrayl")) {
+        // (`5,5'-bi-1,3-thiazole-2,2'-diyl`: 環の名前の中のハイフンは飛ばす)
+        let Some(dash) = lo[name_start..].match_indices('-').map(|(d, _)| d + name_start).find(|&d| {
+            let q = d + 1 + b[d + 1..].iter().take_while(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'')).count();
+            q > d + 1 && ["-diyl", "-triyl", "-tetrayl", "-pentayl", "-hexayl"].iter().any(|w| lo[q..].starts_with(w))
+        }) else {
             continue;
-        }
+        };
         if lo[name_start..dash].contains(['(', '[', ' ']) {
             continue;
         }
