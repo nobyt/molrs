@@ -1,6 +1,6 @@
 # molrs (Python)
 
-PyO3 + maturin Python bindings for the [`molrs`](../molrs) Rust cheminformatics library.
+PyO3 + maturin Python bindings for the [`molrs`](https://github.com/nobyt/molrs) Rust cheminformatics library.
 
 ## Features
 
@@ -14,7 +14,15 @@ PyO3 + maturin Python bindings for the [`molrs`](../molrs) Rust cheminformatics 
 - **Graph Editing**: `add_atom`, `remove_atom`, `add_bond`, `remove_bond`, `set_bond_order`, `set_formal_charge` (copy-on-write via `Mol.copy()`)
 - **CXSMILES / CXSMARTS / Reactions / Markush**: `CxSmiles` (strict & lenient parsing, expansion), `CxSmarts` (matching, batch `match_all`, reaction `run`), `Markush` / `MarkushTarget`
 
-## Build & Test
+## Installation
+
+```bash
+pip install molrs
+```
+
+Pre-built wheels (`abi3`, Python >= 3.9) are provided for Linux (`x86_64`, `aarch64`, manylinux & musllinux), macOS (`x86_64`, `arm64`), and Windows (`x64`, `x86`).
+
+## Build from Source & Test
 
 ```bash
 # Development install into the active virtualenv
