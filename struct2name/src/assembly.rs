@@ -25,7 +25,7 @@ fn skeleton(m: &Mol, s: usize) -> Option<(String, bool)> {
     let v = rings::system_names(m, &m.systems[s]).ok()?;
     let [c] = &v.first()?.comps[..] else { return None };
     // `1,1'-bi(cyclohexane)`: 二重結合のある環は置換基にする
-    let plain = c.style != Style::Ene || !c.name.contains('[') && m.systems[s].iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
+    let plain = c.style != Style::Ene || m.systems[s].iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
     (plain && c.fixed.is_empty()).then(|| (c.name.clone(), c.style == Style::Mancude))
 }
 
@@ -43,7 +43,8 @@ pub fn join(m: &Mol) -> Option<Mol> {
         let Some(s) = m.sys_of[a] else { continue };
         for &(b, o) in &m.adj[a] {
             let Some(t) = m.sys_of[b].filter(|&t| t != s && a < b) else { continue };
-            if o != 1 || m.systems[s].len() != m.systems[t].len() || elements(s) != elements(t) {
+            // 二重結合のつなぎ (P-28.2.2) は炭素どうしだけ
+            if o != 1 && (o != 2 || !m.is_c(a) || !m.is_c(b)) || m.systems[s].len() != m.systems[t].len() || elements(s) != elements(t) {
                 continue;
             }
             for x in [s, t] {
@@ -103,11 +104,13 @@ fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &B
         if p.len() > 1 && p[0] < *p.last().unwrap() {
             all.push((p.clone(), j.clone()));
         }
-        if p.len() == MOST || all.len() > 4000 {
+        let double = |j: &[usize; 2]| m.order(j[0], j[1]) == 2;
+        // 二重結合でつなぐのは 2 つまで
+        if p.len() == MOST || j.iter().any(double) || all.len() > 4000 {
             continue;
         }
         for &(t, a, b) in &next[p.last().unwrap()] {
-            if free.contains(&t) && !p.contains(&t) {
+            if free.contains(&t) && !p.contains(&t) && (p.len() == 1 || !double(&[a, b])) {
                 st.push(([&p[..], &[t]].concat(), [&j[..], &[[a, b]]].concat()));
             }
         }
@@ -184,6 +187,15 @@ pub fn name(m: &Mol, c: &Chain) -> Option<RingName> {
     Some(RingName { comps, links: c.joints.concat(), nums, bi: true })
 }
 
+/// 二重結合でつながった 2 つの環: `1,1'-bi(cyclopentylidene)`, `2,2'-biindolylidene` (P-28.2.2)。
+pub fn ylidene_text(links: &[Loc], base: &str) -> String {
+    let b = match base.strip_prefix("cyclo").and_then(|_| base.strip_suffix("ane")).filter(|_| !base.contains('[')) {
+        Some(b) => format!("{b}ylidene"),
+        None => format!("{}ylidene", base.strip_suffix('e').unwrap_or(base)),
+    };
+    text(links, &b)
+}
+
 /// `1,1'-biphenyl`, `1,1'-bi(cyclohexane)`, `2,2':6',2''-terpyridine`。`links`: つなぐ結合の両端のロカント。
 pub fn text(links: &[Loc], base: &str) -> String {
     let mut v = links.to_vec();
@@ -197,7 +209,8 @@ pub fn text(links: &[Loc], base: &str) -> String {
         "benzene" => format!("{l}-{ter}phenyl"),
         // `bidibenzo…` は 2 つの `benzo` に見える
         b if b.starts_with("di") || b.starts_with("tri") || b.starts_with("tetra") => format!("{l}-{ter}({b})"),
-        b if n == 2 && b.starts_with("cyclo") && !b.contains('[') || b == "adamantane" || b == "cubane" => format!("{l}-{ter}({b})"),
+        b if b.contains("cyclo[") => format!("{l}-{ter}({b})"),
+        b if n == 2 && b.starts_with("cyclo") && !b.contains('[') || b.starts_with("adamantan") || b == "cubane" => format!("{l}-{ter}({b})"),
         b if b.starts_with(|c: char| c.is_ascii_digit()) => format!("{l}-{ter}-{b}"),
         b => format!("{l}-{ter}{b}"),
     }

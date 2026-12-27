@@ -2076,6 +2076,62 @@ impl Namer<'_> {
         (!self.opt.full && ok(n) && end(a) && end(b)).then_some([a, n, b])
     }
 
+    /// 3 つ以上の窒素の鎖: `1,1,4,4-tetramethyltetraaz-2-ene`, `1-methyltriazane` (P-68.3.1.4.1)。
+    fn polyazane(&self, n: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let ok = |a: usize| m.plain_n(a) && !m.in_ring(a) && m.atoms[a].iso.is_none();
+        if self.opt.full || !ok(n) {
+            return Ok(None);
+        }
+        let mut set = vec![n];
+        let mut i = 0;
+        while i < set.len() {
+            let near: Vec<usize> = m.adj[set[i]].iter().map(|x| x.0).filter(|b| ok(*b) && !set.contains(b)).collect();
+            set.extend(near);
+            i += 1;
+        }
+        if set.len() < 3 || set.len() > 12 || set.iter().any(|&a| a < n) {
+            return Ok(None);
+        }
+        // 両端から: どちらの向きの番号も試す
+        let mut paths: Vec<Vec<usize>> = set.iter().map(|&a| vec![a]).collect();
+        loop {
+            let next: Vec<Vec<usize>> = paths.iter().flat_map(|p| m.adj[p[p.len() - 1]].iter().map(|x| x.0).filter(|b| set.contains(b) && !p.contains(b)).map(|b| [&p[..], &[b]].concat()).collect::<Vec<_>>()).collect();
+            if next.is_empty() {
+                break;
+            }
+            paths = next;
+        }
+        let len = paths[0].len();
+        let Some(stem) = ["tri", "tetra", "penta", "hexa"].get(len.wrapping_sub(3)) else { return Ok(None) };
+        let mut best = None;
+        for p in paths {
+            let double: Vec<usize> = (1..len).filter(|&i| m.adj[p[i - 1]].iter().any(|x| x.0 == p[i] && x.1 == 2)).collect();
+            let mut v = Vec::new();
+            for (i, &a) in p.iter().enumerate() {
+                for &(x, o) in m.adj[a].iter().filter(|x| !p.contains(&x.0)) {
+                    let z = if o == 2 { m.ez.get(&key(a, x)).copied() } else { None };
+                    v.push((At::Loc(Loc::num(i + 1)), self.sub(x, a, o, z)?));
+                }
+            }
+            let st: Vec<String> = double.iter().filter_map(|&i| m.ez.get(&key(p[i - 1], p[i])).map(|z| format!("{i}{z}"))).collect();
+            let st = if st.is_empty() { String::new() } else { format!("({})-", st.join(",")) };
+            let at = double.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+            let end = match double.len() {
+                0 => "azane".to_string(),
+                1 => format!("az-{at}-ene"),
+                k => format!("aza-{at}-{}ene", if k == 2 { "di" } else { "tri" }),
+            };
+            let n = v.len();
+            let v = Prefixes::new(v);
+            let k = (std::cmp::Reverse(double.len()), double, std::cmp::Reverse(n), v.low(), format!("{st}{}{stem}{end}", v.text(false)));
+            if best.as_ref().is_none_or(|b| k < *b) {
+                best = Some(k);
+            }
+        }
+        Ok(best.map(|b| (rank::NITROGEN + 1 - len as u32, b.4)))
+    }
+
     /// `diphenyldiazene oxide`, `1-(4-chlorophenyl)-2-phenyldiazene 1-oxide` (P-68.3.1.3.3)。`n`: N+。
     fn azoxy(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -2120,6 +2176,9 @@ impl Namer<'_> {
         }
         if !m.plain_n(n) {
             return Ok(None);
+        }
+        if let Some(x) = self.polyazane(n)? {
+            return Ok(Some(x));
         }
         for &(b, o) in &m.adj[n] {
             if b < n || !m.plain_n(b) || m.in_ring(b) {
