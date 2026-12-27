@@ -1290,6 +1290,7 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
     let (el, pos) = t.split_at(el_len);
     // `N'1`: 1 位の hydrazide の N' (N の先の N)
     let primed = el.ends_with('\'');
+    let primes = el.len() - el.trim_end_matches('\'').len();
     let el = el.trim_end_matches('\'');
     if el.is_empty() || !el.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
@@ -1310,7 +1311,8 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         // `hexane-2,3,3-triamine` の `N3,N'3`: ラベルは N' と N''。3 位の中の順で選ぶ
         let mut v = gem.clone();
         v.sort_by_key(|&b| f.atoms[b].label.len());
-        if let Some(&b) = v.get(usize::from(primed)) {
+        // (`ethane-1,1,1,2-tetramine` の `N''1` は 3 つめ)
+        if let Some(&b) = v.get(primes) {
             return Some(b);
         }
     }
@@ -1322,13 +1324,13 @@ fn element_locant_alias(f: &Frag, t: &str) -> Option<usize> {
         .filter(|&b| b != host && f.atoms[b].scope == 0 && f.atoms[b].elem == el && f.atoms[b].label.trim_end_matches('\'') == el)
         .collect();
     if gem2.len() >= 2 {
-        if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact) {
+        if let Some(&b) = gem2.iter().find(|&&b| f.atoms[b].label == exact && primes < 2) {
             return Some(b);
         }
         // `pyrrolidine-2,2,5,5-tetracarboxamide` の `N5,N'5`: ラベルのプライムは 2 つと 3 つ。5 位の中の順で選ぶ
         let mut v = gem2.clone();
         v.sort_by_key(|&b| f.atoms[b].label.len());
-        if let Some(&b) = v.get(usize::from(primed)) {
+        if let Some(&b) = v.get(primes) {
             return Some(b);
         }
     }

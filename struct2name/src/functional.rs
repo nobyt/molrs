@@ -1579,7 +1579,15 @@ impl Namer<'_> {
         };
         let ends: Vec<(usize, End)> = m.adj[c].iter().filter(|x| m.is_c(x.0) && !m.in_ring(x.0)).filter_map(|x| Some((x.0, kind(x.0)?))).collect();
         let &[(e, k)] = &ends[..] else { return Ok(None) };
-        if m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() || m.lambda(c).is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some())) {
+        // `dimethoxy(phenyl)silanecarbaldehyde`, `(dimethylamino)di(methyl)silanecarbonitrile`
+        let side = |b: usize| {
+            matches!(m.el(c), "Si" | "Ge") && m.atoms[b].q == 0 && !m.in_ring(b) && match m.el(b) {
+                "N" => m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                "O" => m.others(b, c).iter().any(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                _ => false,
+            }
+        };
+        if m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() || m.lambda(c).is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some() || side(x.0))) {
             return Ok(None);
         }
         // 炭素の母体にも同じ基があれば、そちらに任せる

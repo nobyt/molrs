@@ -492,3 +492,13 @@ fn radicals_on_heavier_atoms() {
         same(n, s);
     }
 }
+
+#[test]
+fn locants_with_primes() {
+    for (n, s) in [
+        ("N1,N'1-diethyl-N''1-methylethane-1,1,1,2-tetramine", "CCNC(CN)(NC)NCC"),
+        ("[4,4'-biquinoline]-4a,4'a(5H,5'H)-dicarboxylic acid", "N1=CC=C(C2(CC=CC=C12)C(=O)O)C1=CC=NC2=CC=CCC12C(=O)O"),
+    ] {
+        same(n, s);
+    }
+}

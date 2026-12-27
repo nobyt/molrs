@@ -1659,3 +1659,12 @@ fn silanols_and_borinic_acids() {
         ("CCC(=N)[Se]c1ccccc1C(=O)O", "2-(propanimidoylselanyl)benzoic acid"),
     ]);
 }
+
+#[test]
+fn ambiguous_multipliers() {
+    check(&[
+        // `disulfinoacetate` は 1 つの酸、`bicyclopenta…` は二環に見える
+        ("OS(=O)CC(=O)[O-].OS(=O)CC(=O)[O-].[Na+].[Na+]", "disodium bis(sulfinoacetate)"),
+        ("C1CC2=NNC=C2C1C1=C2CCCC2=NN1", "2,2',4,4',5,5',6,6'-octahydro-3,4'-bi(cyclopenta[c]pyrazole)"),
+    ]);
+}
