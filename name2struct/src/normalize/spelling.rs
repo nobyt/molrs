@@ -782,6 +782,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("5yl", "5-yl", true, false, ""),
         // 業者の書き方 `tert-butyl-dimethyl-silanyloxy`, `biphenyl-4'-oxy`
         ("tert-butyl-dimethyl-silanyl", "(tert-butyldimethylsilyl)", false, false, ""),
+        // `tert-butyl-dimethylsilanyloxy`, `t-butyl-dimethylsilyl`: ハイフンで切れた TBS (`-silane` の母体は別)
+        ("tert-butyl-dimethylsilanyl", "(tert-butyldimethylsilyl)", false, false, ""),
+        ("tert-butyl-dimethylsilyl", "(tert-butyldimethylsilyl)", false, false, ""),
+        ("t-butyl-dimethylsilyl", "(tert-butyldimethylsilyl)", false, false, ""),
+        ("t-butyl-dimethylsilanyl", "(tert-butyldimethylsilyl)", false, false, ""),
         ("tert-butyl-diphenyl-silanyl", "(tert-butyldiphenylsilyl)", false, false, ""),
         ("triisopropyl-silanyl", "(triisopropylsilyl)", false, false, ""),
         ("trimethyl-silanyl", "(trimethylsilyl)", false, false, ""),
