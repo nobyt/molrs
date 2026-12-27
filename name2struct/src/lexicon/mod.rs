@@ -7,6 +7,7 @@
 mod acids;
 mod groups;
 pub(crate) mod ions;
+pub use ions::ISOTOPIC;
 pub(crate) mod rings;
 mod suffixes;
 
