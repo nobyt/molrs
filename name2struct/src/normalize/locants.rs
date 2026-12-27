@@ -1173,9 +1173,15 @@ pub(super) fn primed_n_locant_ring_yl(n: Normalized) -> Normalized {
         if b[i] != b'N' || !(i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[')) {
             continue;
         }
+        // プライム `N'-`, `N''-` か番号 `N2-`, `N4-` (`N~2~-` の正規化後)
         let mut j = i + 1;
         while b.get(j) == Some(&b'\'') {
             j += 1;
+        }
+        if j == i + 1 {
+            while b.get(j).is_some_and(u8::is_ascii_digit) {
+                j += 1;
+            }
         }
         if j == i + 1 || b.get(j) != Some(&b'-') {
             continue;
