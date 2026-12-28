@@ -6,9 +6,9 @@
 
 use std::collections::HashSet;
 
-use molrs::graph::{get_bond_order, MoleculeGraph};
+use crate::graph::{get_bond_order, MoleculeGraph};
 
-use crate::constants::{halogen_prefix, CHAIN_PREFIX, MULTIPLIER};
+use super::constants::{halogen_prefix, CHAIN_PREFIX, MULTIPLIER};
 
 /// 主鎖上の炭素の置換基と、アミン主基の N 上の置換基を列挙する。
 /// 返り値 (chain_subs (ロカント,名前), n_subs (N番号,名前))。
@@ -445,7 +445,7 @@ fn longest_chain_through_root(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use molrs::graph::build_molecule_graph;
+    use crate::graph::build_molecule_graph;
 
     fn sub(smiles: &str, root: usize, ex: &[usize]) -> Option<String> {
         let g = build_molecule_graph(smiles).unwrap();

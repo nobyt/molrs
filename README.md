@@ -8,11 +8,10 @@ Originally extracted from the Python `smiles2iupac` project (`rust/`), `molrs` i
 
 | Crate | Description |
 |---|---|
-| `molrs` | Zero-dependency cheminformatics core: SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, molecular fingerprints & similarity, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, and optional mutable editing (`editing` feature). |
+| `molrs` | Zero-dependency cheminformatics core: SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, molecular fingerprints & similarity, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, IUPAC 2013 naming (`molrs::smiles2iupac`), and optional mutable editing (`editing` feature). |
 | `molrs-py` | PyO3 + maturin Python bindings (`molrs` package, `abi3-py39`). See [`molrs-py/README.md`](molrs-py/README.md). |
 | `name2struct` | Chemical name → structure parser supporting IUPAC 1993, IUPAC 2013 (PIN/GIN), CAS, and PubChem conventions with dialect detection. |
 | `struct2name` | Structure (SMILES) → systematic IUPAC name generator. Every generated name is parsed back with `name2struct` and verified for exact stereochemistry, charge, isotope, and hydrogen-position match (returns an error if no verified name is found). |
-| `smiles2iupac` | Direct port of the Python IUPAC 2013 PIN engine (in progress). |
 
 ## Documentation
 
@@ -26,7 +25,7 @@ Detailed subsystem documentation is maintained under [`docs/`](docs/README.md):
 - [SMARTS, CXSMILES, Reactions, Markush & Dative Bonds](docs/smarts-cxsmiles.md)
 - [Fingerprints & Similarity (`molrs::fingerprint`)](docs/fingerprint.md)
 - [Topological Indices (`molrs::topology`)](docs/topological-indices.md)
-- [IUPAC Nomenclature Crates (`name2struct`, `struct2name`, `smiles2iupac`)](docs/nomenclature.md)
+- [IUPAC Nomenclature (`name2struct`, `struct2name`, `molrs::smiles2iupac`)](docs/nomenclature.md)
 - [Python Bindings (`molrs-py`)](molrs-py/README.md)
 
 ---

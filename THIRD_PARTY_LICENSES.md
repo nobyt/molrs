@@ -16,7 +16,7 @@ Certain source files and test fixtures in this repository incorporate code, para
 | [AiZynthFinder](https://github.com/MolecularAI/aizynthfinder) | MIT | USPTO retrosynthesis templates (formatted with RDKit product InChI annotations) in `corpus/cxreact_rdkit.jsonl.gz` |
 | [MarkushGrapher-2-Datasets](https://huggingface.co/datasets/docling-project/MarkushGrapher-2-Datasets) | CC BY 4.0 | Sampled CXSMILES and Markush structures (modified by sampling and pairing with RDKit parse/membership reference outputs) in `corpus/cxsmiles_rdkit.jsonl.gz` and `corpus/markush_rdkit.jsonl.gz` |
 
-> **Note on `corpus/` test fixtures:** Files under `corpus/` are test/verification fixtures for the repository and are not included in the published crate source directories (`molrs/src/`, `name2struct/src/`, `struct2name/src/`, `smiles2iupac/src/`). Where a fixture derives from Apache-2.0 or CC BY 4.0 material, that fixture remains governed by its respective license rather than MIT.
+> **Note on `corpus/` test fixtures:** Files under `corpus/` are test/verification fixtures for the repository and are not included in the published crate source directories (`molrs/src/`, `name2struct/src/`, `struct2name/src/`). Where a fixture derives from Apache-2.0 or CC BY 4.0 material, that fixture remains governed by its respective license rather than MIT.
 
 ---
 

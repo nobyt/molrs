@@ -26,7 +26,7 @@ fn acyclic_names_match_python() {
             continue;
         }
         n += 1;
-        if let Ok(got) = smiles2iupac::smiles_to_iupac(smiles) {
+        if let Ok(got) = molrs::smiles2iupac::smiles_to_iupac(smiles) {
             attempted += 1;
             if got == want {
                 ok += 1;

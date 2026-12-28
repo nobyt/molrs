@@ -4,10 +4,10 @@
 //! 1. 主特性基の炭素を含む最長鎖 2. 最長炭素鎖 3. 多重結合数最多
 //! 4. 置換基数最多 5. ロカント集合最小。
 
-use molrs::graph::{get_bond_order, MoleculeGraph};
+use crate::graph::{get_bond_order, MoleculeGraph};
 
-use crate::constants;
-use crate::functional_group::FunctionalGroup;
+use super::constants;
+use super::functional_group::FunctionalGroup;
 
 /// 主鎖: ロカント 1 から始まる順序付き炭素インデックス。
 pub struct PrincipalChain {
@@ -400,13 +400,13 @@ pub fn multiple_bond_locants(g: &MoleculeGraph, chain: &PrincipalChain) -> (Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::functional_group::detect_groups;
-    use molrs::graph::build_molecule_graph;
+    use crate::graph::build_molecule_graph;
+    use crate::smiles2iupac::functional_group::{detect_groups, principal_group};
 
     fn chain_locants(smiles: &str) -> Vec<usize> {
         let g = build_molecule_graph(smiles).unwrap();
         let groups = detect_groups(&g);
-        let principal = crate::functional_group::principal_group(&groups);
+        let principal = principal_group(&groups);
         find_principal_chain(&g, principal).atom_indices
     }
 
@@ -421,7 +421,7 @@ mod tests {
         // ブタン酸: COOH 炭素が C1
         let g = build_molecule_graph("CCCC(=O)O").unwrap();
         let groups = detect_groups(&g);
-        let principal = crate::functional_group::principal_group(&groups);
+        let principal = principal_group(&groups);
         let chain = find_principal_chain(&g, principal);
         assert_eq!(chain.length(), 4);
         // C1 は COOH 炭素 (=O を持つ)

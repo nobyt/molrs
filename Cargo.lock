@@ -72,6 +72,7 @@ name = "molrs"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "serde",
  "serde_json",
 ]
 
@@ -228,16 +229,6 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
-
-[[package]]
-name = "smiles2iupac"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "molrs",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "struct2name"
