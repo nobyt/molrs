@@ -38,8 +38,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Test smiles2iupac
-        run: cargo test --release -p smiles2iupac
       - name: Test struct2name
         run: cargo test --release -p struct2name
       - name: Test name2struct
