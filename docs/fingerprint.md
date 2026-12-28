@@ -30,8 +30,8 @@ All generators are re-exported from `molrs::fingerprint`:
 ## Verification
 
 ```bash
-cargo test -p molrs --lib fingerprint
-cargo test -p molrs --release --test fingerprint_gate
+cargo test -p molrs-core --lib fingerprint
+cargo test -p molrs-core --release --test fingerprint_gate
 ```
 
 `fingerprint_gate` checks exact parity against RDKit 2023.09.6 across the 7,453-molecule corpus for MACCS, Morgan (ECFP4 / FCFP4 / chiral), Atom Pair, and Topological Torsion using:

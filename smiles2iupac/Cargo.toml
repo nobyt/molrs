@@ -6,7 +6,7 @@ license.workspace = true
 description = "SMILES to IUPAC 2013 preferred name converter (Rust port)"
 
 [dependencies]
-molrs = { path = "../molrs" }
+molrs-core = { path = "../molrs" }
 
 [dev-dependencies]
 serde = { workspace = true }

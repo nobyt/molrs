@@ -4,12 +4,40 @@ A pure-Rust cheminformatics library with **zero runtime dependencies**, together
 
 Originally extracted from the Python `smiles2iupac` project (`rust/`), `molrs` is verified through automated differential and property-based test gates against RDKit, the official IUPAC InChI library, PubChem, mordred, and OPSIN. Fixtures live under `corpus/`.
 
+## Installation
+
+### Rust (`crates.io`)
+
+The core library is published on crates.io as [`molrs-core`](https://crates.io/crates/molrs-core) (library crate name `molrs`):
+
+```bash
+cargo add molrs-core
+# Optional mutable graph editing API:
+cargo add molrs-core --features editing
+```
+
+```rust
+use molrs::smiles::parse_smiles;
+use molrs::graph::build_molecule_graph;
+use molrs::canon::{canonical_smiles, CanonMode};
+
+let parsed = parse_smiles("OCC").unwrap();
+let graph = build_molecule_graph(&parsed).unwrap();
+assert_eq!(canonical_smiles(&graph, CanonMode::Strict), "CCO");
+```
+
+### Python (`PyPI`)
+
+```bash
+pip install molrs
+```
+
 ## Workspace Crates
 
 | Crate | Description |
 |---|---|
-| `molrs` | Zero-dependency cheminformatics core: SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, molecular fingerprints & similarity, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, and optional mutable editing (`editing` feature). |
-| `molrs-py` | PyO3 + maturin Python bindings (`molrs` package, `abi3-py39`). See [`molrs-py/README.md`](molrs-py/README.md). |
+| `molrs-core` (`molrs/`) | Zero-dependency cheminformatics core (library name `molrs`): SMILES/CXSMILES/SMARTS parsing, molecular graph, kekulization & aromaticity, symmetrized SSSR, CIP stereochemistry, canonical SMILES, VF2 substructure & SMARTS matching, reaction execution, Markush matching, molecular fingerprints & similarity, 3D conformer generation, 2D structure depiction (SVG/PNG/MOL), Standard InChI/InChIKey, XYZ bond perception, 1,570 topological indices, and optional mutable editing (`editing` feature). |
+| `molrs-py` | PyO3 + maturin Python bindings (`molrs` package on PyPI, `abi3-py39`). See [`molrs-py/README.md`](molrs-py/README.md). |
 | `name2struct` | Chemical name → structure parser supporting IUPAC 1993, IUPAC 2013 (PIN/GIN), CAS, and PubChem conventions with dialect detection. |
 | `struct2name` | Structure (SMILES) → systematic IUPAC name generator. Every generated name is parsed back with `name2struct` and verified for exact stereochemistry, charge, isotope, and hydrogen-position match (returns an error if no verified name is found). |
 | `smiles2iupac` | Direct port of the Python IUPAC 2013 PIN engine (in progress). |
@@ -49,9 +77,9 @@ Generates IUPAC 2008 / 2006 compliant 2D coordinates and renders to **SVG**, pur
 - **Verified**: 100% layout success across 7,453 corpus molecules, 708/708 stereo round-trip parity with RDKit, and audited on 50,000 random PubChem structures plus 24,781 cage structures.
 
 ```bash
-cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.svg
-cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
-cargo run --release -p molrs --example depict -- --circle 'c1ccc2ccccc2c1' naphthalene.svg
+cargo run --release -p molrs-core --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.svg
+cargo run --release -p molrs-core --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
+cargo run --release -p molrs-core --example depict -- --circle 'c1ccc2ccccc2c1' naphthalene.svg
 ```
 
 See [docs/depiction-2d.md](docs/depiction-2d.md).
@@ -63,8 +91,8 @@ Pure-Rust Standard InChI (`InChI=1S/...`) and InChIKey generator with built-in F
 - **Verified**: **7,453 / 7,453 (100.00%)** on the repository corpus and **18,563 / 18,563 (100.00%)** exact match against official PubChem `PUBCHEM_IUPAC_INCHI` (`pubchem_gate`), plus 99.82%–99.99% on independent ChEMBL/NCI/ZNP validation sets.
 
 ```bash
-printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs --example inchi
-printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs --bin inchi   # JSONL with InChIKey
+printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs-core --example inchi
+printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs-core --bin inchi   # JSONL with InChIKey
 ```
 
 See [docs/inchi.md](docs/inchi.md).
@@ -74,8 +102,8 @@ See [docs/inchi.md](docs/inchi.md).
 Reads and writes XYZ files (`molrs::xyz`) and perceives connectivity, bond orders, formal charges, and stereochemistry solely from 3D coordinates (`molrs::perceive`). `molrs::roundtrip` performs the full `SMILES → 3D → XYZ → perceive → compare` round-trip in one call.
 
 ```bash
-cargo run --release -p molrs --example xyz_roundtrip -- --xyz 'C[C@H](N)C(=O)[O-]'
-zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example xyz_roundtrip
+cargo run --release -p molrs-core --example xyz_roundtrip -- --xyz 'C[C@H](N)C(=O)[O-]'
+zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs-core --example xyz_roundtrip
 ```
 
 - Encodes total charge as `charge=N` in the XYZ comment line (omit with `--no-charge`).
@@ -92,8 +120,8 @@ Parses SMILES dative bonds `N->[Fe]` and `[Fe]<-N` with RDKit semantics (`BondIn
 Parses SMARTS with `parse_smarts` and matches against a reusable per-molecule `MolView` via `smarts_matches`, `smarts_has_match`, and `smarts_matches_with_stereo`.
 
 ```bash
-printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs --example smarts -- --pairs
-cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES
+printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs-core --example smarts -- --pairs
+cargo run --release -p molrs-core --example smarts -- --bench PATTERNS MOLECULES
 ```
 
 - Supports recursive SMARTS `$(...)`, component grouping, Daylight/RDKit `r<n>` (smallest ring size) and `k<n>` (any ring size), RDKit extensions (`D{2-3}`, `x{2-}`, `+{-1}`, `d<n>`, `z<n>`, `Z<n>`, `^<n>`), directional dative bonds (`->`/`<-`), and stereochemistry (`@`/`@@`/`/`/`\`).
@@ -106,20 +134,20 @@ Typed reader and spec-compliant writer for the [ChemAxon Extended SMILES/SMARTS 
 
 ```bash
 # Parse and normalize CXSMILES (use --lenient to repair malformed real-world inputs)
-echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs --example cxsmiles
-echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
+echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs-core --example cxsmiles
+echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs-core --example cxsmiles -- --lenient
 
 # Expand R-groups, multicenters, repeat units, and link nodes into concrete molecules
-echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs-core --example cxsmiles -- --expand
 
 # Depict CXSMILES to SVG or PNG
-cargo run --release -p molrs --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
+cargo run --release -p molrs-core --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
 
 # Execute reaction CXSMARTS on reactants
-cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
+cargo run --release -p molrs-core --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
 
 # Match compounds against Markush structures (SMILES or English/Japanese descriptions)
-echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
+echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs-core --example markush -- \
     '*C.*C1=CC=CC=C1 |$R2;;R1;;;;;;$,m:1:4.5.6.7.8|' \
     'R1:=C1-6アルコキシ' 'R2:=hydrogen, halogen or C1-4 alkyl'
 # R1=*OC R2=*Cl
@@ -140,7 +168,7 @@ Pure-Rust fingerprint generators, sparse/dense vector types (`BitFingerprint`, `
 Computes **1,570 topological descriptors** across 11 families (Degree, Distance, Eccentricity, Resistance, Connectivity, Counts, Information, Spectral, Autocorrelation, E-state, and ETA).
 
 ```bash
-cargo run --release -p molrs --example topological_indices -- 'CC(C)C'   # JSON Lines
+cargo run --release -p molrs-core --example topological_indices -- 'CC(C)C'   # JSON Lines
 cargo test --release --test topological_gate                            # vs mordred / RDKit / reference
 ```
 

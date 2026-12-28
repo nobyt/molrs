@@ -38,8 +38,8 @@ let stereo_matches = smarts_matches_with_stereo(&g, &pat);
 ```
 
 ```bash
-printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs --example smarts -- --pairs
-cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES
+printf 'c[OX2H]\tOc1ccccc1\n' | cargo run --release -p molrs-core --example smarts -- --pairs
+cargo run --release -p molrs-core --example smarts -- --bench PATTERNS MOLECULES
 ```
 
 ### Supported Syntax & Semantics
@@ -65,26 +65,26 @@ cargo run --release -p molrs --example smarts -- --bench PATTERNS MOLECULES
 
 ```bash
 # Parse and normalize CXSMILES
-echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs --example cxsmiles
+echo '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' | cargo run --release -p molrs-core --example cxsmiles
 
 # Repair malformed real-world CXSMILES (empty fields, missing pipes, etc.) into spec-compliant output
-echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs --example cxsmiles -- --lenient
+echo '*C.CCC1=CN=CC=C1 |$R3;;;;;;;;;$,,,m:1:4.5.6.7.8.9' | cargo run --release -p molrs-core --example cxsmiles -- --lenient
 
 # Expand variable R-groups, multicenters, repeat units, and link nodes into concrete molecules
-echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs --example cxsmiles -- --expand
+echo 'CC1=CN=CC=C1.*Cl |m:7:1.2.3.4.5.6|' | cargo run --release -p molrs-core --example cxsmiles -- --expand
 
 # Match CXSMARTS queries
-cargo run --release -p molrs --example cxsmarts
+cargo run --release -p molrs-core --example cxsmarts
 
 # Run reaction CXSMARTS on reactants
-cargo run --release -p molrs --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
+cargo run --release -p molrs-core --example cxreact -- '[C:1][OH:2]>>[C:1][NH2:2]' CCO
 
 # Match compounds against Markush structures (SMILES or English/Japanese natural-language definitions)
-echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
+echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs-core --example markush -- \
     '*C.*C1=CC=CC=C1 |$R2;;R1;;;;;;$,m:1:4.5.6.7.8|' 'R1=*OC,*O' 'R2=F,Cl'
 # Output: R1=*OC R2=*Cl
 
-echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs --example markush -- \
+echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs-core --example markush -- \
     '*C.*C1=CC=CC=C1 |$R2;;R1;;;;;;$,m:1:4.5.6.7.8|' \
     'R1:=C1-6アルコキシ' 'R2:=hydrogen, halogen or C1-4 alkyl'
 # Output: R1=*OC R2=*Cl

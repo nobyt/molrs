@@ -40,10 +40,10 @@ assert_eq!(key, key2);
 
 ```bash
 # Tab-separated SMILES -> InChI (reads SMILES from stdin, one per line)
-printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs --example inchi
+printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs-core --example inchi
 
 # JSONL output with both InChI and InChIKey
-printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs --bin inchi
+printf 'CCO\nCC(=O)O\n' | cargo run --release -p molrs-core --bin inchi
 ```
 
 ## Module Architecture
