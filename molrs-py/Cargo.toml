@@ -3,6 +3,7 @@ name = "molrs-py"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Python bindings for molrs via PyO3 and maturin"
 
 [lib]

@@ -1,6 +1,6 @@
 # molrs (Python)
 
-PyO3 + maturin Python bindings for the [`molrs`](../molrs) Rust cheminformatics library.
+PyO3 + maturin Python bindings for the [`molrs`](https://github.com/nobyt/molrs) Rust cheminformatics library.
 
 ## Features
 
