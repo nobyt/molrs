@@ -85,6 +85,18 @@ pub(super) fn polycyclo(main: [u32; 3], sec: &[[u32; 3]]) -> R<Frag> {
     Ok(f)
 }
 
+/// λ5 のスピロ原子 P, As: 環の結合 4 本の残りの 1 本は、指示水素がなければ環の二重結合。
+pub(super) fn spiro_phosphorane(f: &mut Frag, a: usize, s: &SubstAst) {
+    let x = &f.atoms[a];
+    if x.lambda != Some(5) || !matches!(x.elem.as_str(), "P" | "As") || !x.mancude || f.used_valence(a) != 4 {
+        return;
+    }
+    let ih = s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::IndicatedH)).flat_map(|p| &p.locants).any(|l| atom_at(f, l).is_ok_and(|b| b == a));
+    f.atoms[a].sat = ih;
+    f.atoms[a].hcand = !ih;
+    f.atoms[a].hpref = 0;
+}
+
 /// spiro[a.b]: 小さい環 1..a, スピロ原子 a+1, 大きい環 a+2..a+b+1。
 pub(super) fn spiro(a: u32, b: u32) -> Frag {
     let n = a + b + 1;
@@ -176,8 +188,13 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 let b = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
                 f.atoms[a].sat = true;
                 f.atoms[a].hcand = false;
+                f.atoms[a].mancude |= c.atoms[b].mancude;
                 f.merge_flat(&c, &prime, Some((a, b)));
                 f.atoms[a].alias = l2.text.clone();
+                if let Some(n) = l1.lambda.or(l2.lambda) {
+                    f.atoms[a].lambda = Some(n);
+                    spiro_phosphorane(&mut f, a, s);
+                }
             }
             f
         }

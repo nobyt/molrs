@@ -2121,9 +2121,21 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     // 見出しは空白のない 1 語で、大文字で始まる
-    let Some(c0) = t.find(',') else { return n };
+    // (`4-Cinnolinol,6-methyl-`, `1H-Indole,5-...-`, `1,1'-Biphenyl,4,4'-...-`: 見出しの先頭のロカント。
+    // 最初の語の後のカンマを見る)
+    let Some(c0) = (0..b.len()).find(|&i| b[i] == b',' && i > 1 && b[i - 1].is_ascii_alphabetic() && b[i - 2].is_ascii_alphabetic()).or_else(|| t.find(',')) else { return n };
     let head = &t[..c0];
-    if head.contains(' ') || !head.starts_with(|c: char| c.is_ascii_uppercase()) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
+    let head_word = head.rsplit('-').next().unwrap_or(head);
+    // (`2h-Indol-2-one,1,3-dihydro-...-`, `4H-imidazol-4-one,3-ethyl-...-`: 先頭は指示水素、最後は接尾語)
+    let lead = head.find(|c: char| c.is_ascii_alphabetic() && c != 'h' && c != 'H').map_or(0, |k| k);
+    let lead_loc = lead > 0
+        && t.ends_with('-')
+        && head[..lead].ends_with('-')
+        && head[..lead].bytes().all(|c| c.is_ascii_digit() || matches!(c, b',' | b'\'' | b'H' | b'h' | b'-'))
+        // (`1,3,5-Triazino(1,2-a)benzimidazole-10(2H)-carboxamide,`: 最初の語の後に縮合の括弧)
+        && head[lead..].bytes().take_while(|c| c.is_ascii_alphabetic()).count() >= 4;
+    let _ = head_word;
+    if head.contains(' ') || !(head.starts_with(|c: char| c.is_ascii_uppercase()) || lead_loc) || !head.ends_with(|c: char| c.is_ascii_alphabetic() || c == ')') {
         return n;
     }
     if head.bytes().filter(|&c| c == b'(' || c == b'[').count() != head.bytes().filter(|&c| c == b')' || c == b']').count() {
@@ -2138,16 +2150,20 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
     let last = head.rsplit('-').next().unwrap_or(head);
     let word = last.trim_end_matches(['I', 'V', 'X', '(', ')']);
     let roman_ok = last.len() == word.len() || last[word.len()..].starts_with('(') && last.ends_with(')');
-    if !(roman_ok && word.len() >= 4 && word.chars().all(|c| c.is_ascii_alphabetic())) {
+    // (`Oxacyclododec-3-en-2-one,`: 接尾語の前にロカントがあれば短い語尾も)
+    let suffix_loc = head.len() > last.len() + 1 && head[..head.len() - last.len() - 1].ends_with(|c: char| c.is_ascii_digit());
+    if !(roman_ok && (word.len() >= 4 || (lead_loc || suffix_loc) && word.len() >= 2) && word.chars().all(|c| c.is_ascii_alphabetic())) {
         return n;
     }
     let rest = &t[c0 + 1..];
     let locant_head = |r: &str| -> bool {
         let Some(h) = r.find('-') else { return false };
         let l = &r[..h];
-        !l.is_empty() && (l.split(',').all(|x| !x.is_empty() && (x.chars().all(|c| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && x.len() <= 4 && x.starts_with(|d: char| d.is_ascii_digit())) || matches!(x, "N" | "O" | "S" | "alpha" | "beta" | "N'" | "N1" | "N2" | "N4"))))
+        !l.is_empty() && (l.split(',').all(|x| !x.is_empty() && (x.chars().all(|c| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && x.len() <= 4 && x.starts_with(|d: char| d.is_ascii_digit())) || matches!(x, "N" | "O" | "S" | "n" | "alpha" | "beta" | "N'" | "N1" | "N2" | "N4"))))
     };
-    if !locant_head(rest) || !rest.contains("-") {
+    // (`Cyclohexanol,(1R,2S)-2-methyl-`, `...-16-ol,(16beta)-`: 立体の括弧で始まる)
+    let stereo_head = |r: &str| r.starts_with('(') && r.find(")-").is_some_and(|c| r[1..c].split(',').all(|x| !x.is_empty() && x.bytes().all(|ch| ch.is_ascii_alphanumeric() || ch == b'*' || ch == b'\'')));
+    if !(locant_head(rest) || stereo_head(rest)) || !rest.contains("-") {
         return n;
     }
     let mut hits = vec![(c0 + 1, c0 + 1, " ".to_string())];
@@ -2159,6 +2175,80 @@ pub(super) fn cas_comma_without_space(n: Normalized) -> Normalized {
             b')' | b']' | b'}' => depth -= 1,
             b',' if depth == 0 && b[i - 1] == b'-' && b.get(i + 1).is_some_and(|c| *c != b' ') => hits.push((i + 1, i + 1, " ".to_string())),
             _ => {}
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// CAS の置換されたヒドラジド `Benzoic acid, 2-benzoylhydrazide`, `Acetic acid, 1-methylhydrazide`,
+/// `Benzoic acid, 4-chloro-, 2-(1-methylethyl)hydrazide`: ヒドラジンの位置 1 / 2 は N / N'。
+/// 置換基の並びに入れて `Benzoic acid, N'-benzoyl-, hydrazide` にする (後の CAS の処理が読む)
+pub(super) fn cas_substituted_hydrazide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(c) = lo.rfind(", ") else { return n };
+    let tail = &lo[c + 2..];
+    let Some(body) = tail.strip_suffix("hydrazide") else { return n };
+    if !lo[..c].contains(" acid") || body.is_empty() {
+        return n;
+    }
+    // `1-methyl-2-phenyl` を (位置, 基) に分ける (括弧の外の `-<数字>-` で区切る)
+    let bb = body.as_bytes();
+    let mut segs: Vec<(String, String)> = Vec::new();
+    let mut k = 0;
+    while k < bb.len() {
+        let st = k;
+        while k < bb.len() && (bb[k].is_ascii_digit() || bb[k] == b',') {
+            k += 1;
+        }
+        if k == st || bb.get(k) != Some(&b'-') {
+            return n;
+        }
+        let loc = &body[st..k];
+        k += 1;
+        let ys = k;
+        let mut depth = 0i32;
+        while k < bb.len() {
+            match bb[k] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b'-' if depth == 0 && bb.get(k + 1).is_some_and(u8::is_ascii_digit) => break,
+                _ => {}
+            }
+            k += 1;
+        }
+        let y = &t[c + 2 + ys..c + 2 + k];
+        if y.is_empty() || y.contains(' ') {
+            return n;
+        }
+        let nloc: Option<Vec<&str>> = loc.split(',').map(|d| match d {
+            "1" => Some("N"),
+            "2" => Some("N'"),
+            _ => None,
+        }).collect();
+        let Some(nloc) = nloc else { return n };
+        segs.push((nloc.join(","), y.to_string()));
+        if k < bb.len() {
+            k += 1;
+        }
+    }
+    let subs: String = segs.iter().map(|(l, y)| format!("{l}-{y}-")).collect();
+    // 前が置換基の並び (`, 4-chloro-`) ならその後ろにつなぐ
+    let head = &t[..c];
+    let lit = if head.ends_with('-') && head.contains(", ") { format!("{subs}, hydrazide") } else { format!(", {subs}, hydrazide") };
+    assemble(&n, &[Piece::Src(0..c), Piece::Lit(&lit, c)])
+}
+
+/// `Acetic acid,[(...)thio]-` のように見出しの `acid,` の後に空白がなければ補う
+/// (版の注記 `(9CI)` は lib.rs の parse が先に外す)
+pub(super) fn cas_acid_comma_space(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let lo = t.to_ascii_lowercase();
+    if let Some(i) = lo.find(" acid,") {
+        let k = i + " acid,".len();
+        if lo.as_bytes().get(k).is_some_and(|c| !matches!(c, b' ' | b',')) {
+            hits.push((k, k, " ".to_string()));
         }
     }
     replace_hits(n, &t, hits)

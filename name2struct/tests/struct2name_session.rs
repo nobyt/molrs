@@ -391,6 +391,39 @@ fn bridged_carboxamido_and_linkers() {
         ("tert-butyl(phenyl)phosphinic iodide", "CC(C)(C)P(=O)(I)c1ccccc1"),
         ("3,3',3\'\',3\'\'\'-[oxybis(3,1-phenylenesulfonylnitrilo)]tetrapropanamide", "NC(=O)CCN(CCC(N)=O)S(=O)(=O)c1cccc(c1)Oc1cccc(c1)S(=O)(=O)N(CCC(N)=O)CCC(N)=O"),
         ("dimethyl (1,4-phenylenebis{1H-imidazo[4,5-b]pyridine-6,2-diyl[(2S)-pyrrolidine-2,1-diyl]carbonylmethylene})dicarbamate", "COC(=O)NCC(=O)N1CCC[C@H]1c1nc2ncc(cc2[nH]1)-c1ccc(cc1)-c1cnc2nc([nH]c2c1)[C@@H]1CCCN1C(=O)CNC(=O)OC"),
+        ("2,2-difluoro-2lambda6,2'-spirobi[[1,3,2]benzodioxathiole]", "FS12(F)(Oc3ccccc3O1)Oc1ccccc1O2"),
+        ("2-chloro-8,9,15,16-tetrahydrospiro[[6,17](azeno)benzo[b]pyrido[4,3-g][1,5,9]oxadiazacyclotridecine-7,1'-cyclopropane]", "Clc1cc2c3nc(nc2cn1)C1(CC1)CCOc1ccccc1CN3"),
+        ("decahydro-5,7a-methanocyclohepta[6,7]azuleno[1,2-b]oxirene-2,2a,6,8,9,9a,11(1aH,3H)-heptol", "C1(CC23C(C1CCC2(C(C4C5C(O5)CC4(C(C3O)O)O)O)O)O)O"),
+        ("1-methyl-1'-phenyl-1',2'-dihydro[4,4'-bipyridin]-1-ium", "C[n+]1ccc(cc1)C1=CCN(C=C1)c1ccccc1"),
+        ("4',4',6',6'-tetrachloro-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
+        ("4,4,6,6-tetrachloro-2lambda5,4lambda5,6lambda5-spiro[1,3,5,2,4,6-triazatriphosphinine-2,2'-[1,3,2]benzodioxaphosphole]", "ClP1(Cl)=NP(Cl)(Cl)=NP2(=N1)Oc1ccccc1O2"),
+        ("N-ethylpropanamido acetate", "CCC(=O)N(CC)OC(C)=O"),
+        ("(N-hydroxy-1H-imidazole-5-carboxamido)acetic acid", "OC(=O)CN(O)C(=O)c1c[nH]cn1"),
+        ("pentyl phosphorodichloridodithioate", "CCCCCSP(=S)(Cl)Cl"),
+        ("(S)-(1S)-1-chloroethane-1-sulfinamide", "C[C@H](Cl)[S@](=O)N"),
+        ("1,4,5,6-tetrahydro-2,5-octanocyclopenta[b]pyrrol-6-ol", "OC1C2CC3=C1NC(=C3)CCCCCCCC2"),
+        ("[(2S,3S)-3-methyl-2-(4-oxoquinazolin-3(4H)-yl)pentanamido]acetic acid", "OC(=O)CNC(=O)[C@H]([C@@H](C)CC)N1C=Nc2ccccc2C1=O"),
+        ("(hexahydro-1H-4,7-methanoindene-3a,4-diyl)dimethanol", "OCC12CCCC1C1CCC2(C1)CO"),
+        ("methyl 2,2-dimethyl-2,3-dihydro-1,4,2-oxazaborol-4-ium-2-uide-3-carboxylate", "O1[B-](C([NH+]=C1)C(=O)OC)(C)C"),
+        ("1-{(S)-1-[(S)-4-methylbenzene-1-sulfinyl]ethane-1-sulfinyl}-4-methylbenzene", "Cc1ccc(cc1)[S@](=O)C(C)[S@@](=O)c1ccc(C)cc1"),
+        ("(R)-N-ethyl-N-methylcyclohexanamine N-oxide", "CC[N@@+](C)([O-])C1CCCCC1"),
+        ("(S)-(1R)-N-ethyl-N-methyl-1-phenylethan-1-amine N-oxide", "C[C@H](c1ccccc1)[N@@+](C)([O-])CC"),
+        // 記述子のない炭素の中心があれば炭素
+        ("(R)-N-ethyl-N-methyl-1-phenylethan-1-amine N-oxide", "C[C@H](c1ccccc1)[N+](C)([O-])CC"),
+        ("1,10-dimethylhexahydro-1,10-ethanoimidazo[1,2-a:3,2-a']diimidazole-1,10-diium", "N12C34[N+](CC1)(CC[N+]3(CCN4CC2)C)C"),
+        ("S-butyl (S)-(butan-2-yl)(phenyl)phosphinothioate", "CCCCS[P@](=O)(c1ccccc1)C(C)CC"),
+        ("O-ethyl S-methyl S-propyl (S)-phosphorotrithioate", "CCO[P@](=S)(SC)SCCC"),
+        ("dimethyl (ethane-1,2-diyl)bis[(S)-phenylphosphinite]", "[P@](OC)(C1=CC=CC=C1)CC[P@](OC)C1=CC=CC=C1"),
+        ("(R)-methoxy(oxiranylmethoxy)(propyl)silane", "[Si@@H](OC)(OCC1OC1)CCC"),
+        ("(S)-(1R)-N-ethyl-N-methyl-1-phenyl-N-propylethan-1-aminium", "C[C@H](c1ccccc1)[N@+](C)(CCC)CC"),
+        ("ethyl methyl hydrogen (S)-phosphate", "O[P@](=O)(OCC)OC"),
+        ("O-ethyl O-methyl O-hydrogen (R)-phosphorothioate", "CCO[P@](=S)(OC)O"),
+        ("(ethane-1,2-diyl)bis[(R)-(2-methoxyphenyl)(phenyl)phosphane]", "[P@@](C1=C(C=CC=C1)OC)(C1=CC=CC=C1)CC[P@@](C1=C(C=CC=C1)OC)C1=CC=CC=C1"),
+        ("(4S)-4-(4-phenylpiperazin-1-yl)-3H-pyrrolizin-4-ium", "C1CN(CCN1c1ccccc1)[N@+]12CC=CC1=CC=C2"),
+        ("2,2',2\'\',2\'\'\'-{oxybis[methylene(4-phenylpyridine-6,2-diyl)methylenenitrilo]}tetraacetic acid", "OC(=O)CN(CC(=O)O)Cc1cc(cc(n1)COCc1cc(cc(n1)CN(CC(=O)O)CC(=O)O)-c1ccccc1)-c1ccccc1"),
+        // 番号付きのエステルの基の立体は、同じ番号の酸の原子に移さない
+        ("1-[(2S)-butan-2-yl] 4-methyl (2R)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@H](Cl)CC(=O)OC"),
+        ("1-[(2S)-butan-2-yl] 4-methyl (2S)-2-chlorobutanedioate", "CC[C@H](C)OC(=O)[C@@H](Cl)CC(=O)OC"),
         // 同じ番号の酸が 2 つあるエステル
         ("4-ethyl 4-methyl 1-propyl piperidine-1,4,4-tricarboxylate", "CCCOC(=O)N1CCC(CC1)(C(=O)OC)C(=O)OCC"),
         ("1-ethyl 1-methyl 2-propyl cyclohexane-1,1,2-tricarboxylate", "CCCOC(=O)C1CCCCC1(C(=O)OC)C(=O)OCC"),
@@ -417,6 +450,105 @@ fn bridged_carboxamido_and_linkers() {
         ("propane-1,3-diyl bis(hydrogen methylphosphonate)", "CP(O)(=O)OCCCOP(C)(O)=O"),
         ("phenyl hydrogen phosphorobromidate", "OP(Br)(=O)Oc1ccccc1"),
         ("6,6'-dimethyl-3H,3'H-[2,2'-bi-1-benzofuranylidene]-3,3'-dione", "Cc1ccc2C(=O)C(Oc2c1)=C1Oc2cc(C)ccc2C1=O"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn esters_of_anionic_rings_and_counted_ester_anions() {
+    for (n, s) in [
+        ("methyl piperidin-1-ide-4-carboxylate", "COC(=O)C1CC[N-]CC1"),
+        ("dimethyl [2,2'-bipiperidine]-1,1'-diide-4,4'-dicarboxylate", "COC(=O)C1CC[N-]C(C1)C1CC(CC[N-]1)C(=O)OC"),
+        ("bis(1-methylpyridin-1-ium) bis(methyl sulfite)", "C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])=O.COS([O-])=O"),
+        ("3-[N-(2-phenylethyl)pyrazinecarboxamido]propanoic acid", "OC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1"),
+        ("sodium hydrogen dithionate", "[Na+].OS(=O)(=O)S(=O)(=O)[O-]"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn hydrogen_halides_and_diborane() {
+    for (n, s) in [
+        ("hydrogen chloride", "Cl"),
+        ("pyridine hydrogen chloride", "c1ccncc1.Cl"),
+        ("potassium hydrogen fluoride", "[K+].[F-].F"),
+        ("tetramethyldiborane(4)", "CB(C)B(C)C"),
+        ("hypodiboric acid", "OB(O)B(O)O"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn radicals_on_heavier_atoms() {
+    for (n, s) in [
+        ("phenylstannylidyne", "[Sn]c1ccccc1"),
+        ("phenylplumbylidene", "[PbH]c1ccccc1"),
+        ("phenylphosphanylidene", "[P]c1ccccc1"),
+        ("diphenylphosphanyl", "c1ccccc1[P]c1ccccc1"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn locants_with_primes() {
+    for (n, s) in [
+        ("N1,N'1-diethyl-N''1-methylethane-1,1,1,2-tetramine", "CCNC(CN)(NC)NCC"),
+        ("[4,4'-biquinoline]-4a,4'a(5H,5'H)-dicarboxylic acid", "N1=CC=C(C2(CC=CC=C12)C(=O)O)C1=CC=NC2=CC=CCC12C(=O)O"),
+    ] {
+        same(n, s);
+    }
+}
+
+#[test]
+fn counted_cations_and_acid_salts() {
+    for (n, s) in [
+        ("bis(chloropalladium(1+)) sulfate", "Cl[Pd+].Cl[Pd+].[O-]S(=O)(=O)[O-]"),
+        ("dipotassium bis(triethyl silicate)", "[K+].[K+].CCO[Si](OCC)(OCC)[O-].CCO[Si](OCC)(OCC)[O-]"),
+        // 酸の水素はリンごとに 1 つずつ
+        ("disodium dihydrogen (1-hydroxyethane-1,1-diyl)bis(phosphonate)", "CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]"),
+        ("sodium trihydrogen methylenebis(phosphonate)", "OP(=O)(O)CP(=O)(O)[O-].[Na+]"),
+        ("2,2'-dimethyl-2,2'-dioxo-2,2',3,3'-tetrahydro-1H,1'H-1,1'-bi-2lambda5-benzophosphole", "CP1(=O)Cc2ccccc2C1C1c2ccccc2CP1(C)=O"),
+        ("2,2',6,6'-tetramethyl[4,4'-bi-1lambda4-thiopyran]-1,1'-bis(ylium)", "CC1=CC(=CC(=[S+]1)C)C2=CC(=[S+]C(=C2)C)C"),
+    ] {
+        same(n, s);
+    }
+}
+
+/// 中央の環に 3 つ以上つながったスピロ (P-24.7)
+#[test]
+fn branched_polyspiro() {
+    for (n, s) in [
+        ("trispiro[[1,3,5]trithiane-2,2':4,2'':6,2'''-tris(bicyclo[2.2.1]heptane)]", "C1CC2CC1CC21SC2(CC3CCC2C3)SC2(CC3CCC2C3)S1"),
+        ("trispiro[bis(cyclohexane)-1,2':6',1''-[1,5]dithiocane-4',2'''-indene]", "C1CCCCC12SCCC1(CCCCC1)SC1(C2)C=c2ccccc2=C1"),
+        ("trispiro[cyclohexane-1,2'-[1,5]dithiocane-6',1''-cyclopentane-4',2'''-indene]", "C1CCCCC12SCCC1(CCCC1)SC1(C2)C=c2ccccc2=C1"),
+    ] {
+        same(n, s);
+    }
+}
+
+/// 質量数を書いた無機イオンと小さい分子
+#[test]
+fn isotopic_ions() {
+    for (n, s) in [
+        ("sodium (18F)fluoride", "[Na+].[18F-]"),
+        ("sodium (123I)iodide", "[Na+].[123I-]"),
+        ("potassium (14C)cyanide", "[K+].[14C-]#N"),
+        ("disodium (18O)sulfate", "[Na+].[Na+].[18O-]S(=O)(=O)[O-]"),
+        ("calcium bis[(18F)fluoride]", "[Ca+2].[18F-].[18F-]"),
+        ("(11C)carbon dioxide", "O=[11C]=O"),
+        ("(13N)dinitrogen", "[13N]#N"),
+        ("2,3-dihydro(2,3-2H2,15N)-1H-indole", "[2H]C1C([2H])c2ccccc2[15NH]1"),
+        ("1-methyl(4-3H)-1H-1,2,3-triazole", "[3H]c1cn(C)nn1"),
+        ("(O-2H)acetic acid", "CC(=O)O[2H]"),
+        ("(N-2H2)aniline", "[2H]N([2H])c1ccccc1"),
+        ("(N-2H1)acetamide", "CC(=O)N[2H]"),
+        ("sodium (2H,18O)hydroxide", "[Na+].[2H][18O-]"),
+        ("deuterium oxide", "[2H]O[2H]"),
+        ("deuterium chloride", "[2H]Cl"),
     ] {
         same(n, s);
     }

@@ -44,7 +44,8 @@ pub enum WordAst {
     Class { word: ClassWord, mult: u32, locants: Vec<Locant>, prefixes: Vec<PrefixAst>, span: Span },
     /// 単原子イオンなどの語 (`sodium`, `chloride`)。
     /// `charge` は `iron(3+)`, `copper(II)` のように書かれた電荷 (なければ表の値)。
-    Ion { def: &'static IonDef, mult: u32, charge: Option<i8>, span: Span },
+    /// `stereo` は `ethyl methyl phenyl (R)-phosphate` のリンの記述子。
+    Ion { def: &'static IonDef, mult: u32, charge: Option<i8>, stereo: Option<char>, span: Span },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

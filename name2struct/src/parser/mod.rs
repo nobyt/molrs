@@ -124,6 +124,21 @@ pub struct Parser<'a> {
     subst_depth: std::cell::Cell<u32>,
 }
 
+/// 接頭語・置換基の再帰の上限 (入れ子の括弧 1 段で 2-3、並んだ接頭語 1 つで 1 進む)。
+/// 96 ではデバッグビルドのテストスレッド (2 MB) のスタックがあふれる
+const MAX_DEPTH: u32 = 64;
+/// `crate::parse` が用意した大きいスタックの上での上限
+const MAX_DEPTH_DEEP: u32 = 640;
+
+thread_local! {
+    static DEPTH_LIMIT: std::cell::Cell<u32> = const { std::cell::Cell::new(MAX_DEPTH) };
+}
+
+/// このスレッドのスタックは大きい
+pub fn allow_deep() {
+    DEPTH_LIMIT.with(|c| c.set(MAX_DEPTH_DEEP));
+}
+
 /// HW 名の語尾: (綴り (末尾の e を除く), 環員数, 飽和か)。
 const HW_ENDINGS: &[(&str, u32, bool)] = &[
     ("iridin", 3, true),
@@ -243,7 +258,9 @@ impl<'a> Parser<'a> {
                 let (s, e) = words[i];
                 let w = self.lx.lo(s, e);
                 let two = if i + 1 < words.len() { format!("{} {}", w, self.lx.lo(words[i + 1].0, words[i + 1].1)) } else { String::new() };
-                if !two.is_empty() && RINGS.iter().any(|r| r.name == two) {
+                // `(11C)carbon dioxide`
+                let bare = self.lx.isotope_spec(s, e).map_or(two.as_str(), |x| two.get(x.1 - s..).unwrap_or_default());
+                if !two.is_empty() && RINGS.iter().any(|r| r.name == bare) {
                     merged.push((s, words[i + 1].1));
                     i += 2;
                     continue;
@@ -268,6 +285,14 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------------
     // 語
     // ------------------------------------------------------------------
+
+    /// イオンの名前の前の質量数 `(18F)`, `(14C,15N)` と、その後の位置。ロカントの付いたものは読まない。
+    fn ion_isotopes(&self, p: usize, en: usize) -> (Vec<(u16, String, usize)>, usize) {
+        match self.lx.isotope_spec(p, en) {
+            Some((specs, q)) if specs.iter().all(|x| x.3.is_empty()) => (specs.into_iter().map(|x| (x.0, x.1, x.2 as usize)).collect(), q),
+            _ => (Vec::new(), p),
+        }
+    }
 
     fn word(&self, st: usize, en: usize) -> WordAlts {
         let mut out = Vec::new();
@@ -317,38 +342,51 @@ impl<'a> Parser<'a> {
                 }
             }
             // `(43K)potassium(1+)`
-            let (iso, p) = match self.lx.isotope_spec(p, en) {
-                Some((specs, q)) if matches!(specs.as_slice(), [(_, _, 1, l)] if l.is_empty()) => (Some((specs[0].1.clone(), specs[0].0)), q),
-                _ => (None, p),
-            };
+            // (`(18F)fluoride`, `(14C)cyanide`)
+            let (iso, p) = self.ion_isotopes(p, en);
             let lo = self.lx.lo(p, en);
             for def in IONS {
-                let def = match &iso {
-                    None => def,
-                    Some((el, mass)) => match crate::lexicon::ions::isotopic_cation(def, el, *mass) {
-                        Some(d) => d,
-                        None => continue,
-                    },
-                };
+                let Some(def) = (if iso.is_empty() { Some(def) } else { crate::lexicon::ions::isotopic(def, &iso) }) else { continue };
                 if def.names.contains(&lo) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
                 // `nickel(2+)`, `copper(II)`, `iron(3+)`
                 if def.kind == crate::lexicon::IonKind::Cation {
                     for n in def.names {
                         if let Some(c) = lo.strip_prefix(n).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).and_then(charge_text) {
-                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), span: st..en });
+                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), stereo: None, span: st..en });
                         }
                     }
                 }
             }
         }
+        // `ethyl methyl phenyl (R)-phosphate`, `O-ethyl O-methyl O-phenyl (S)-phosphorothioate`
+        for (d, c) in [("(r)-", 'R'), ("(s)-", 'S')] {
+            // (`ethyl methyl hydrogen (S)-phosphate` は `hydrogen` までで 1 語)
+            let lo = self.lx.lo(st, en);
+            let (h, n) = ["hydrogen ", "o-hydrogen ", "s-hydrogen "].iter().find_map(|h| Some((*h, lo.strip_prefix(h)?))).unwrap_or(("", lo));
+            if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph") || *n == "sulfite") {
+                let n = format!("{h}{n}");
+                for def in IONS.iter().filter(|x| x.names.contains(&n.as_str())) {
+                    out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), span: st..en });
+                }
+            }
+        }
         // `bis(sulfate)`, `tris(iodide)`: `disulfate` や `triiodide` は 1 つの多核の陰イオンの名前でもある (IR-5.4.2.3)
         for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+            // `calcium bis[(18F)fluoride]`
+            if en > p + 2 && self.lx.at(p, "[(") && self.lx.byte(en - 1) == Some(b']') {
+                let (iso, q) = self.ion_isotopes(p + 1, en - 1);
+                for def in IONS.iter().filter(|d| !iso.is_empty() && d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&self.lx.lo(q, en - 1))) {
+                    if let Some(def) = crate::lexicon::ions::isotopic(def, &iso) {
+                        out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
+                    }
+                }
+            }
             let lo = self.lx.lo(p, en);
             if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
                 }
             }
         }
@@ -499,7 +537,7 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {
@@ -531,7 +569,9 @@ impl<'a> Parser<'a> {
         for &(m, p) in &starts {
             for mut s in self.subst(p, en) {
                 // 語の倍数 (diethyl ether の di) は置換基の語にだけ付く。`calcium diacetate` の陰イオンの語も
-                let anion = matches!(s.parent.kind, ParentKind::Acid(_, AcidForm::Anion))
+                // (`ethyl trichloroacetylcarbamate` は tri(chloroacetylcarbamate) ではない: 括弧のない語の倍数は
+                // 接頭語のない陰イオンの語だけ)
+                let anion = matches!(s.parent.kind, ParentKind::Acid(_, AcidForm::Anion)) && s.prefixes.is_empty()
                     || s.suffixes.last().is_some_and(|x| (x.def.charge < 0 || x.def.groups.iter().any(|g| g.0.contains("-]"))) && s.prefixes.is_empty());
                 if m > 1 && !s.is_substituent() && !anion {
                     continue;
@@ -570,7 +610,7 @@ impl<'a> Parser<'a> {
     /// 置換命名の語 (立体接頭語を含む) を [p, end) 全体で解析する。
     pub fn subst(&self, p: usize, end: usize) -> Vec<SubstAst> {
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -606,7 +646,7 @@ impl<'a> Parser<'a> {
             return vec![vec![]];
         }
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -739,6 +779,14 @@ impl<'a> Parser<'a> {
             if let Some(close) = self.lx.match_bracket(p1, end) {
                 if self.lx.byte(close + 1) == Some(b'-') {
                     if let Some(items) = self.stereo_items(p1 + 1, close) {
+                        // `phenyl (R)-(1S)-1-chloroethane-1-sulfinate`: 番号のない S の記述子の後に鎖や環のもの
+                        let p2 = close + 2;
+                        if let ([StereoAst { locant: None, .. }], Some(b'(')) = (items.as_slice(), self.lx.byte(p2)) {
+                            let more = self.lx.match_bracket(p2, end).filter(|&c| self.lx.byte(c + 1) == Some(b'-')).and_then(|c| Some((self.stereo_items(p2 + 1, c)?, c)));
+                            if let Some((more, c)) = more.filter(|m| m.0.iter().all(|x| x.locant.is_some())) {
+                                out.push((items.iter().cloned().chain(more).collect(), q, c + 2));
+                            }
+                        }
                         out.push((items, q, close + 2));
                     }
                 }
@@ -826,7 +874,7 @@ impl<'a> Parser<'a> {
 
     fn prefix(&self, p: usize, end: usize) -> Vec<(PrefixAst, usize)> {
         let depth = self.subst_depth.get();
-        if depth >= 32 {
+        if depth >= DEPTH_LIMIT.with(|c| c.get()) {
             return Vec::new();
         }
         self.subst_depth.set(depth + 1);
@@ -1639,7 +1687,7 @@ impl<'a> Parser<'a> {
         }
         // ---- 環成分のスピロ `spiro[indene-1,4'-piperidine]` ----
         // (`dispiro[cyclohexane-1,3'-[1,2,4]trioxolane-5',2''-adamantane]` は直線状につながる 3 成分)
-        for (w, n) in [("spiro[", 1), ("dispiro[", 2), ("trispiro[", 3)] {
+        for (w, n) in [("spiro[", 1), ("dispiro[", 2), ("trispiro[", 3), ("tetraspiro[", 4), ("pentaspiro[", 5), ("hexaspiro[", 6)] {
             if lead.is_some() || !self.lx.at(p, w) {
                 continue;
             }
@@ -2284,9 +2332,14 @@ impl<'a> Parser<'a> {
     }
 
     /// `spiro[...]` の中身を成分に分ける。区切りは `-x,y'-` (後のロカントの ' が多い)。
+    ///
+    /// 成分は ' の数の順、k 番目のつなぎは成分 k+1 とそれより前の成分を結ぶ。分岐した形 (P-24.7) も読む:
+    /// `trispiro[[1,3,5]trithiane-2,2':4,2'':6,2'''-tris(bicyclo[2.2.1]heptane)]`,
+    /// `trispiro[bis(cyclohexane)-1,2':6',1''-[1,5]dithiocane-4',2'''-indene]`。
     fn spiro_components(&self, s: usize, e: usize) -> Option<SpiroParts> {
         let primes = |l: &Locant| l.text.bytes().filter(|&c| c == b'\'').count();
-        let mut cuts: Vec<(usize, usize, Locant, Locant)> = Vec::new();
+        let mut cuts: Vec<(usize, usize)> = Vec::new();
+        let mut links: Vec<(Locant, Locant)> = Vec::new();
         let mut depth = 0i32;
         let mut i = s;
         while i < e {
@@ -2294,11 +2347,23 @@ impl<'a> Parser<'a> {
                 Some(b'(' | b'[' | b'{') => depth += 1,
                 Some(b')' | b']' | b'}') => depth -= 1,
                 Some(b'-') if depth == 0 => {
-                    if let Some((locs, q)) = self.lx.locant_list(i + 1, e) {
-                        if locs.len() == 2 && self.lx.byte(q) == Some(b'-') && primes(&locs[1]) == primes(&locs[0]) + 1 {
-                            cuts.push((i, q + 1, locs[0].clone(), locs[1].clone()));
+                    let mut pairs = Vec::new();
+                    let mut p = i + 1;
+                    while let Some((locs, q)) = self.lx.locant_list(p, e) {
+                        if locs.len() % 2 != 0 || locs.chunks(2).any(|l| primes(&l[1]) <= primes(&l[0])) {
+                            break;
+                        }
+                        pairs.extend(locs.chunks(2).map(|l| (l[0].clone(), l[1].clone())));
+                        if self.lx.byte(q) == Some(b':') {
+                            p = q + 1;
+                            continue;
+                        }
+                        if self.lx.byte(q) == Some(b'-') {
+                            cuts.push((i, q + 1));
+                            links.append(&mut pairs);
                             i = q;
                         }
+                        break;
                     }
                 }
                 _ => {}
@@ -2308,17 +2373,33 @@ impl<'a> Parser<'a> {
         if cuts.is_empty() {
             return None;
         }
-        let mut comps = Vec::new();
-        let mut links = Vec::new();
+        let mut parts = Vec::new();
         let mut start = s;
-        for (k, (cs, ce, l1, l2)) in cuts.iter().enumerate() {
-            let _ = k;
-            comps.push(self.spiro_comp(start, *cs)?);
-            links.push((l1.clone(), l2.clone()));
-            start = *ce;
+        for (cs, ce) in cuts.iter().copied().chain([(e, e)]) {
+            let (n, from, to) = [("bis(", 2), ("tris(", 3), ("tetrakis(", 4), ("pentakis(", 5), ("hexakis(", 6)]
+                .iter()
+                .find(|(w, _)| self.lx.at(start, w) && self.lx.match_bracket(start + w.len() - 1, cs) == Some(cs - 1))
+                .map_or((1, start, cs), |(w, n)| (*n, start + w.len(), cs - 1));
+            parts.push((n, self.spiro_comp(from, to)?));
+            start = ce;
         }
-        comps.push(self.spiro_comp(start, e)?);
-        Some((comps, links))
+        // 初めの成分が 2 つ以上なら、中央の成分がその 1 つ目のすぐ後 (' が 1 つ)
+        let mut comps: Vec<SubstAst> = Vec::new();
+        for (k, (n, c)) in parts.iter().enumerate() {
+            match k {
+                0 => comps.push(c.clone()),
+                1 if parts[0].0 > 1 => {
+                    if *n > 1 {
+                        return None;
+                    }
+                    comps.push(c.clone());
+                    comps.extend(vec![parts[0].1.clone(); parts[0].0 - 1]);
+                }
+                _ => comps.extend(vec![c.clone(); *n]),
+            }
+        }
+        links.sort_by_key(|l| primes(&l.1));
+        (links.len() + 1 == comps.len() && links.iter().enumerate().all(|(k, l)| primes(&l.1) == k + 1)).then_some((comps, links))
     }
 
     fn spiro_comp(&self, s: usize, e: usize) -> Option<SubstAst> {
@@ -2617,6 +2698,10 @@ impl<'a> Parser<'a> {
             ("butano", "CCCC"),
             ("pentano", "CCCCC"),
             ("hexano", "CCCCCC"),
+            ("heptano", "CCCCCCC"),
+            ("octano", "CCCCCCCC"),
+            ("nonano", "CCCCCCCCC"),
+            ("decano", "CCCCCCCCCC"),
             ("etheno", "C=C"),
             ("prop[1]eno", "C=CC"),
             ("but[1]eno", "C=CCC"),

@@ -378,6 +378,48 @@ pub(super) fn bracketed_ring_locants(n: Normalized) -> Normalized {
         if matches!(b.get(w), Some(b'[' | b'(')) || t[j + 1..w].ends_with('o') && w < b.len() && b[w] != b']' && b[w] != b'-' {
             continue;
         }
+        // `4-[1,2,4]triazol-1-ylphenol`, `[1,2,3]triazol-1-ylbenzene`: 置換基 (`-1-yl`) なら丸括弧で囲む
+        // (`4-1,2,4-triazol-1-yl` や `1,2,4-tri(azolyl)` に読まないように)
+        let mut y = w;
+        if b.get(y) == Some(&b'-') {
+            let mut q = y + 1;
+            while q < b.len() && (b[q].is_ascii_digit() || b[q] == b',' || b[q] == b'H' || b[q] == b'\'') {
+                q += 1;
+            }
+            if q > y + 1 && b.get(q) == Some(&b'-') {
+                y = q + 1;
+            }
+        }
+        let yl = t[y..].starts_with("yl") && y > w;
+        // (`1H-[1,2,4]triazol-3-yl`: 指示水素ごと囲む)
+        let mut h0 = i;
+        if i >= 3 && b[i - 1] == b'-' && b[i - 2] == b'H' && b[i - 3].is_ascii_digit() {
+            h0 = i - 3;
+            while h0 > 0 && (b[h0 - 1].is_ascii_digit() || b[h0 - 1] == b',' || b[h0 - 1] == b'H') {
+                h0 -= 1;
+            }
+        }
+        let enclosed = h0 > 0 && b[h0 - 1] == b'(' && t[y + 2..].starts_with(')');
+        // 前は名前の先頭・括弧か、ロカントだけ (`4-[1,2,4]triazol-1-yl`)。`3-methyl-[1,2,4]oxadiazol-5-yl` の
+        // methyl はこの環の接頭語なので囲まない
+        let bare_front = h0 == 0 || matches!(b[h0 - 1], b'(' | b'[' | b' ' | b'{') || b[h0 - 1] == b'-' && {
+            let mut q = h0 - 1;
+            while q > 0 && (b[q - 1].is_ascii_digit() || matches!(b[q - 1], b',' | b'\'')) {
+                q -= 1;
+            }
+            q < h0 - 1 && (q == 0 || matches!(b[q - 1], b'(' | b'[' | b' ' | b'{' | b'-'))
+        };
+        if yl && !enclosed && bare_front {
+            // `-yl` の後の `idene`, `ene` も含める
+            let mut e = y + 2;
+            for ext in ["idene", "idyne"] {
+                if t[e..].starts_with(ext) {
+                    e += ext.len();
+                }
+            }
+            let pieces = [Piece::Src(0..h0), Piece::Lit("(", h0), Piece::Src(h0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..e), Piece::Lit(")", e), Piece::Src(e..b.len())];
+            return bracketed_ring_locants(assemble(&n, &pieces));
+        }
         let pieces = [Piece::Src(0..i), Piece::Src(i + 1..j), Piece::Lit("-", j), Piece::Src(j + 1..b.len())];
         return bracketed_ring_locants(assemble(&n, &pieces));
     }
@@ -667,7 +709,8 @@ pub(super) fn element_locant_parens(n: Normalized) -> Normalized {
         let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
         if lead && matches!(b[i], b'N' | b'O' | b'S') && b[i + 1] == b'(' {
             let d = b[i + 2..].iter().take_while(|c| c.is_ascii_digit()).count();
-            if d > 0 && b.get(i + 2 + d) == Some(&b')') && b.get(i + 3 + d) == Some(&b'-') {
+            // (`N(3),N(5)-bis[...]`: 並びの途中の `,` も)
+            if d > 0 && b.get(i + 2 + d) == Some(&b')') && (b.get(i + 3 + d) == Some(&b'-') || b.get(i + 3 + d) == Some(&b',') && t[i + 4 + d..].starts_with(['N', 'O', 'S'])) {
                 let pieces = [Piece::Src(0..i + 1), Piece::Src(i + 2..i + 2 + d), Piece::Src(i + 3 + d..t.len())];
                 return element_locant_parens(assemble(&n, &pieces));
             }
@@ -1058,7 +1101,9 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
     let mut from = 0;
     while let Some(e) = t[from..].find("amido").map(|x| x + from) {
         from = e + 5;
-        if !matches!(b.get(from), Some(b')' | b']' | b'}')) || ["sulfon", "sulphon"].iter().any(|w| t[..e].ends_with(w)) {
+        // `N-ethylpropanamido acetate`: 括弧のないエステルの語
+        let word = b.get(from) == Some(&b' ');
+        if !matches!(b.get(from), Some(b')' | b']' | b'}' | b' ')) || ["sulfon", "sulphon"].iter().any(|w| t[..e].ends_with(w)) {
             continue;
         }
         // 括弧の始めと、その深さの文字の位置
@@ -1070,12 +1115,13 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
                 b')' | b']' | b'}' => depth += 1,
                 b'(' | b'[' | b'{' if depth == 0 => break,
                 b'(' | b'[' | b'{' => depth -= 1,
+                b' ' if depth == 0 && word => break,
                 _ if depth == 0 => top.push(s - 1),
                 _ => {}
             }
             s -= 1;
         }
-        if s == 0 {
+        if (s == 0 || b[s - 1] == b' ') != word {
             continue;
         }
         top.reverse();
@@ -1102,7 +1148,7 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
                 let acyl = [("-carbox", "-carbonyl"), ("anecarbox", "anecarbonyl"), ("an", "anoyl"), ("en", "enoyl"), ("yn", "ynoyl"), ("acet", "acetyl"), ("benz", "benzoyl"), ("form", "formyl")].iter().find(|x| tail.ends_with(x.0));
                 // 前の接頭語があるか、続けて書かれた母体が括弧やヘテロ環の名前を含むとき
                 let ring_acid = tail.contains("-carbox") || tail.ends_with("anecarbox");
-                let need = !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
+                let need = word || !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
                 if let Some(x) = acyl.filter(|_| need && (glued || tail.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '[' | '{')))) {
                     let mut front = t[s..p].strip_suffix('-').unwrap_or(&t[s..p]).to_string();
                     if let Some(m) = drop {

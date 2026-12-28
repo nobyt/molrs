@@ -699,3 +699,173 @@ pub(super) fn lipidmaps_tg(n: Normalized) -> Normalized {
         ],
     )
 }
+
+/// 脂肪酸の慣用名のアミド `stearamide`, `N-(2-hydroxyethyl)oleamide`, `3-palmitamidopropyl`:
+/// 系統名の `octadecanamide`, `(9Z)-N-(2-hydroxyethyl)octadec-9-enamide`, `3-hexadecanamidopropyl`。
+/// 二重結合の立体は、母体のときは語頭に、接頭語 (`amido`) のときは括弧に入れて付ける。
+pub(super) fn fatty_acid_amides(n: Normalized) -> Normalized {
+    const STEMS: &[(&str, &str, &str)] = &[
+        ("palmitoleamid", "hexadec-9-enamid", "9Z"),
+        ("linoleamid", "octadeca-9,12-dienamid", "9Z,12Z"),
+        ("stearamid", "octadecanamid", ""),
+        ("palmitamid", "hexadecanamid", ""),
+        ("myristamid", "tetradecanamid", ""),
+        ("lauramid", "dodecanamid", ""),
+        ("behenamid", "docosanamid", ""),
+        ("arachidamid", "icosanamid", ""),
+        ("caprylamid", "octanamid", ""),
+        ("erucamid", "docos-13-enamid", "13Z"),
+        ("oleamid", "octadec-9-enamid", "9Z"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < lo.len() {
+        let Some(&(f, to, ez)) = STEMS.iter().find(|(f, _, _)| lo[i..].starts_with(f)) else {
+            i += 1;
+            continue;
+        };
+        let e = i + f.len();
+        let next = lo.as_bytes().get(e).copied();
+        let prev = i.checked_sub(1).map(|k| b[k]);
+        // (`linoleamid` の中の `oleamid` は前の文字で除く: 走査は左から)
+        if !matches!(next, Some(b'e' | b'o')) {
+            i = e;
+            continue;
+        }
+        // INCI `Lauramidopropyl Dimethylamine`, `Stearamidoethyl(2-hydroxyethyl)amine`: 語頭の位置のない
+        // `amidopropyl` / `amidoethyl` は末端 (3-, 2-) の置換
+        let at_head = prev.is_none_or(|c| matches!(c, b' ' | b'(' | b'[' | b'{'));
+        // INCI の `Stearamidopropyl Betaine`, `Oleamidopropylamine oxide` (= ジメチルアミン オキシド),
+        // `Stearamidopropyl morpholine`
+        if next == Some(b'o') && at_head && lo[e + 1..].starts_with("propyl") {
+            let k = e + 1 + "propyl".len();
+            let acyl = if ez.is_empty() { format!("{to}o") } else { format!("(({ez})-{to}o)") };
+            let ends = |r: &str, w: &str| r.starts_with(w) && r[w.len()..].bytes().next().is_none_or(|c| !c.is_ascii_alphabetic());
+            let tail = [(" betaine", "2-[dimethyl(3-{}propyl)azaniumyl]acetate"), ("betaine", "2-[dimethyl(3-{}propyl)azaniumyl]acetate"), ("amine oxide", "(3-{}propyl)dimethylamine oxide"), (" morpholine", "4-(3-{}propyl)morpholine")]
+                .into_iter()
+                .find(|(w, _)| ends(&lo[k..], w));
+            if let Some((w, pat)) = tail {
+                hits.push((i, k + w.len(), pat.replace("{}", &acyl)));
+                i = k + w.len();
+                continue;
+            }
+        }
+        if next == Some(b'o') && at_head {
+            for (alk, loc) in [("propyl", "3-"), ("ethyl", "2-")] {
+                if lo[e + 1..].starts_with(alk) {
+                    // 後ろの語のアミン `... Dimethylamine` はつなげる。`(2-hydroxyethyl)amine` も。
+                    // (`Stearamidopropyl Betaine`, `... morpholine lactate` は INCI の別の約束なので触らない)
+                    let k = e + 1 + alk.len();
+                    if let Some(am) = ["dimethylamine", "diethylamine"].iter().find(|a| lo[k..].strip_prefix(' ').is_some_and(|r| r.starts_with(*a) && r[a.len()..].bytes().next().is_none_or(|c| !c.is_ascii_alphabetic()))) {
+                        hits.push((i, i, loc.to_string()));
+                        hits.push((k, k + 1 + am.len(), am.to_string()));
+                    } else if lo.as_bytes().get(k) == Some(&b'(') {
+                        hits.push((i, i, loc.to_string()));
+                    }
+                }
+            }
+        }
+        if ez.is_empty() {
+            hits.push((i, e, to.to_string()));
+        } else if next == Some(b'o') {
+            // 接頭語: `3-oleamidopropyl` → `3-((9Z)-octadec-9-enamido)propyl`
+            hits.push((i, e + 1, format!("(({ez})-{to}o)")));
+        } else {
+            let plain = prev.is_none_or(|c| matches!(c, b' ' | b'(' | b'[' | b'{'));
+            if plain {
+                hits.push((i, e, format!("({ez})-{to}")));
+            } else {
+                // 語頭 (空白の後) に立体を置く。語頭がもう立体の括弧なら変えない
+                let ws = lo[..i].rfind(' ').map_or(0, |k| k + 1);
+                if b[ws] == b'(' && lo[ws..i].find(")-").is_some_and(|k| lo[ws + 1..ws + k].bytes().all(|c| c.is_ascii_alphanumeric() || c == b',')) {
+                    i = e;
+                    continue;
+                }
+                hits.push((ws, ws, format!("({ez})-")));
+                hits.push((i, e, to.to_string()));
+            }
+        }
+        i = e;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// 位置番号の後の括弧の記述子 `2-(S)-amino-3-phenylpropanoic acid`, `2-oxopyrrolidin-3-(S)-yl`,
+/// `[2-(S)-fluoro-1-(R)-cyclopropyl]` → `2S-amino`, `3S-yl` (後の inline_locant_descriptors が集める)。
+/// 後ろが括弧の基 `[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]` なら、括弧の先頭のときだけ `(3R)-3-(...)` にする
+pub(super) fn locant_paren_descriptor(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let lead = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ');
+        if !lead || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < b.len() && b[j].is_ascii_digit() {
+            j += 1;
+        }
+        while j < b.len() && b[j] == b'\'' {
+            j += 1;
+        }
+        // `2-(S)-`
+        let d = match b.get(j..j + 5) {
+            Some([b'-', b'(', c @ (b'R' | b'S'), b')', b'-']) => *c,
+            _ => {
+                i = j.max(i + 1);
+                continue;
+            }
+        };
+        let after = j + 5;
+        let loc = &t[i..j];
+        // `5-(S)-pyrrolidin-2-yl`: 記述子は後ろの基 (自分の位置番号を持つ環の yl) のもの。
+        // `2-(R)-(...)phenyl`: 芳香環の位置には立体がない。どちらも触らない
+        let w: String = t[after..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        let own_yl = w.split('-').nth(1).is_some_and(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())) && w.split('-').nth(2) == Some("yl");
+        let close_tail = if matches!(b.get(after), Some(b'(' | b'[')) {
+            let mut depth = 0i32;
+            let mut k = after;
+            while k < b.len() {
+                match b[k] {
+                    b'(' | b'[' | b'{' => depth += 1,
+                    b')' | b']' | b'}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            t[(k + 1).min(t.len())..].to_ascii_lowercase()
+        } else {
+            String::new()
+        };
+        let ct = close_tail.trim_start_matches('-');
+        let aromatic_tail = ["phenyl", "pyridin", "benzen", "benzo", "naphth", "thien", "thiophen", "fur", "pyrrol", "imidazol", "oxazol", "thiazol", "indol", "quinolin", "pyrimidin"]
+            .iter()
+            .any(|r| ct.starts_with(r) && !ct[r.len()..].starts_with("id"));
+        if own_yl || aromatic_tail {
+            i = after;
+            continue;
+        }
+        match b.get(after) {
+            Some(c) if c.is_ascii_lowercase() => hits.push((j, after - 1, (d as char).to_string())),
+            Some(b'(' | b'[') if i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b' ') => {
+                hits.push((i, i, format!("({loc}{})-", d as char)));
+                hits.push((j + 1, after, String::new()));
+            }
+            _ => {}
+        }
+        i = after;
+    }
+    replace_hits(n, &t, hits)
+}

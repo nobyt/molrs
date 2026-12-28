@@ -87,6 +87,7 @@ pub static GROUPS: &[GroupDef] = &[
     // ---- 同位体 ----
     g(&["deuterio"], "[2H]", None, ALL, Plain),
     g(&["tritio"], "[3H]", None, ALL, Plain),
+    g(&["protio"], "[1H]", None, ALL, Plain),
     // 置換基の不対電子 (P-71.5)。質量数 999 の水素として付け、最後にラジカルへ変える
     g(&["ylo"], "[999H]", None, ALL, Plain),
     g(&["fluoro"], "F", None, ALL, Plain),
@@ -100,6 +101,8 @@ pub static GROUPS: &[GroupDef] = &[
     g2(&["thioxo"], "S", None, OLD_GIN, Spelling),
     g2(&["silylidene"], "[Si]", None, ALL, Plain),
     gn(&["silylidyne"], "[Si]", &[(0, 3)]),
+    gn(&["stannylidyne"], "[Sn]", &[(0, 3)]),
+    gn(&["plumbylidyne"], "[Pb]", &[(0, 3)]),
     gn(&["germylidyne"], "[Ge]", &[(0, 3)]),
     g2(&["germylidene"], "[Ge]", None, ALL, Plain),
     // 金属の基 (`chloromercurio`, `sodio`)
@@ -313,6 +316,7 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["rutherfordiylidene"], "[Rf]", &[(0, 2)]),
     gn(&["rutherfordiylidyne"], "[Rf]", &[(0, 3)]),
     g2(&["stannylidene"], "[Sn]", None, ALL, Plain),
+    g2(&["plumbylidene"], "[Pb]", None, ALL, Plain),
     g2(&["sulfanylidene"], "S", None, sets::IUPAC2013, Spelling),
     g2(&["imino"], "N", None, ALL, Plain),
     // CAS・1979 の `hydrazono` (= hydrazinylidene)
@@ -503,10 +507,28 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["farnesyl"], "CC=C(C)CCC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["geranyl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["phytyl"], "CC=C(C)CCCC(C)CCCC(C)CCCC(C)C", None, sets::TRADITIONAL, Retained),
+    // テルペンのエステルの慣用の基 (立体は付けない): linalyl = 3,7-dimethylocta-1,6-dien-3-yl,
+    // citronellyl = 3,7-dimethyloct-6-en-1-yl, rhodinyl = 3,7-dimethyloct-7-en-1-yl,
+    // lavandulyl = 5-methyl-2-(prop-1-en-2-yl)hex-4-en-1-yl, (alpha-)terpinyl = 2-(4-methylcyclohex-3-en-1-yl)propan-2-yl,
+    // myrtenyl = (6,6-dimethylbicyclo[3.1.1]hept-2-en-2-yl)methyl, fenchyl = 1,3,3-trimethylbicyclo[2.2.1]heptan-2-yl,
+    // menthyl = 5-methyl-2-(propan-2-yl)cyclohexyl, perillyl = [4-(prop-1-en-2-yl)cyclohex-1-en-1-yl]methyl,
+    // carvyl = 2-methyl-5-(prop-1-en-2-yl)cyclohex-2-en-1-yl
+    g(&["linalyl"], "C(C)(C=C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["citronellyl"], "CCC(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["rhodinyl"], "CCC(C)CCCC(C)=C", None, sets::TRADITIONAL, Retained),
+    g(&["lavandulyl"], "CC(C(C)=C)CC=C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["alpha-terpinyl", "terpinyl"], "C(C)(C)C1CCC(C)=CC1", None, sets::TRADITIONAL, Retained),
+    g(&["myrtenyl"], "CC1=CCC2CC1C2(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["fenchyl"], "C1C(C)(C)C2CCC1(C)C2", None, sets::TRADITIONAL, Retained),
+    g(&["menthyl"], "C1CC(C)CCC1C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["perillyl"], "CC1=CCC(CC1)C(C)=C", None, sets::TRADITIONAL, Retained),
+    g(&["carvyl"], "C1C(C)=CCC(C1)C(C)=C", None, sets::TRADITIONAL, Retained),
     g2(&["cinnamylidene"], "CC=Cc1ccccc1", Some("alpha beta gamma 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     // 立体 (Z) は normalize で `[(Z)-neryl]` として付ける
     g(&["neryl"], "CC=C(C)CCC=C(C)C", None, sets::TRADITIONAL, Retained),
     g(&["piperonyl"], "Cc1ccc2OCOc2c1", None, sets::TRADITIONAL, Retained),
+    // 1,3-benzodioxol-5-ylmethylidene
+    g2(&["piperonylidene"], "Cc1ccc2OCOc2c1", None, sets::TRADITIONAL, Retained),
     g(&["glycidyl"], "CC1CO1", None, sets::TRADITIONAL, Retained),
     g(&["glycidyloxy", "glycidoxy"], "OCC1CO1", None, sets::TRADITIONAL, Retained),
     g(&["allenyl"], "C=C=C", None, sets::TRADITIONAL, Retained),
@@ -521,6 +543,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["azetidino"], "N1CCC1", Some("1 2 3 4"), sets::OLD, Retained),
     g(&["hexamethyleneimino"], "N1CCCCCC1", Some("1 2 3 4 5 6 7"), sets::OLD, Retained),
     g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
+    // `2-phenacylidene-...` = 2-oxo-2-phenylethylidene
+    g2(&["phenacylidene"], "CC(=O)c1ccccc1", Some("- - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
     g(&["piperidino"], "N1CCCCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["phosphonato"], "P(=O)([O-])[O-]", None, ALL, Plain),
     g(&["sulfinato"], "S(=O)[O-]", None, ALL, Plain),

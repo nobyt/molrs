@@ -44,7 +44,7 @@ pub struct Cip<'a> {
 /// 原子番号の単位。平均 (相手は 2 つか 3 つ) が整数になるように 6 倍で持つ。
 pub(super) const UNIT: u32 = 6;
 
-pub(crate) fn atomic_number(el: &str) -> u32 {
+pub fn atomic_number(el: &str) -> u32 {
     const T: &[&str] = &[
         "", "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge",
         "As", "Se", "Br", "Kr", "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe", "Cs", "Ba", "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd",
@@ -241,7 +241,9 @@ impl<'a> Cip<'a> {
     }
 
     fn compare_full(&self, x: &Node, y: &Node, iso: bool) -> Ordering {
-        let o = self.compare(x, y, 1, MAX_DEPTH);
+        // 浅い球から順に深くする。兄弟の順が浅い範囲で決まらなくても、その範囲の組は同じなので結果は変わらず、
+        // 広い共役系で節の上限に達する前に、浅いところの違いで決められる
+        let o = (0..=MAX_DEPTH).map(|d| self.compare(x, y, 1, d)).find(|&o| o != Ordering::Equal).unwrap_or(Ordering::Equal);
         if o != Ordering::Equal || !iso {
             return o;
         }

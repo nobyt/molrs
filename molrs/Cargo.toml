@@ -1,9 +1,17 @@
 [package]
-name = "molrs"
+name = "molrs-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Minimal cheminformatics core (SMILES parsing, molecular graph, aromaticity, rings, canonicalization) replacing RDKit for smiles2iupac"
+repository.workspace = true
+documentation = "https://docs.rs/molrs-core"
+readme = "../README.md"
+description = "Zero-dependency pure-Rust cheminformatics library: SMILES/CXSMILES/SMARTS, 2D depiction, 3D conformers, Standard InChI, fingerprints, and topological indices"
+keywords = ["chemistry", "cheminformatics", "smiles", "inchi", "smarts"]
+categories = ["science", "algorithms"]
+
+[lib]
+name = "molrs"
 
 [features]
 # molrs-api-contract.md §2: additive mutation API, off by default so the

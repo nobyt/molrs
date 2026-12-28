@@ -1383,7 +1383,9 @@ fn lipid_maps_shorthand() {
         "CCCCCCCC/C=C\\CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCCCC/C=C\\CCCCCC",
     );
     same("PS(17:0/17:0)", "CCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCCCCCCCCCCCCC");
-    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
+    // (PubChem の TG はこの向きのものと逆の向きのものがある。タグのない TG は逆の向き (sn-1 から H, sn-3, O2 が時計回り)
+    // が 9 割以上なのでそちらに合わせる。`[isoN]` は PC と同じ向き)
+    same("TG(14:0/14:0/14:1(9Z))", "CCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCCCCC/C=C\\CCCC)OC(=O)CCCCCCCCCCCCC");
     same(
         "DG(22:4(7Z,10Z,13Z,16Z)/20:1(11Z)/0:0)",
         "CCCCCCCC/C=C\\CCCCCCCCCC(=O)O[C@@H](CO)COC(=O)CCCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC",
@@ -2936,4 +2938,268 @@ fn chemdiv_benzo_azolines_and_paren_ylidene() {
     same("2-(1,3-dioxobenzo[c]azolin-2-yl)acetic acid", "OC(=O)CN1C(=O)c2ccccc2C1=O");
     same("2-(4-Chloro-3-nitrophenyl)benzo[c]azoline-1,3-dione", "O=C1c2ccccc2C(=O)N1c1ccc(Cl)c([N+](=O)[O-])c1");
     same("5-(5-methyl-2-oxo(1H-benzo[d]azolin-3-ylidene))-3-benzyl-1,3-thiazolidine-2,4-dione", "Cc1ccc2c(c1)C(=C1SC(=O)N(Cc3ccccc3)C1=O)C(=O)N2");
+}
+
+#[test]
+fn line_wrap_space_at_column_78() {
+    same("(3-chlorophenyl)-N-[(1-ethyl-2-oxobenzo[d]azolidin-3-ylidene)azamethyl]carboxa mide", "CCN1C(=O)C(=NNC(=O)c2cccc(Cl)c2)c2ccccc21");
+}
+
+#[test]
+fn thirty_residue_peptide_within_depth_limit() {
+    assert!(name2struct::parse("H-His-Ser-Asp-Ala-Val-Phe-Thr-Asp-Asn-Tyr-Thr-Arg-Leu-Arg-Lys-Gln-Met-Ala-Ala-Lys-Lys-Tyr-Leu-Asn-Ser-Ile-Met-Asn-Lys-Arg-OH").is_ok());
+}
+
+#[test]
+fn fatty_acid_amides() {
+    same("N-(2-Aminoethyl)stearamide", "CCCCCCCCCCCCCCCCCC(=O)NCCN");
+    same("N-(2-hydroxyethyl)oleamide", "CCCCCCCC/C=C\\CCCCCCCC(=O)NCCO");
+    same("Lauramidopropyl Dimethylamine", "CCCCCCCCCCCC(=O)NCCCN(C)C");
+    same("Stearamidopropyl Betaine", "CCCCCCCCCCCCCCCCCC(=O)NCCC[N+](C)(C)CC(=O)[O-]");
+    same("Oleamidopropylamine oxide", "CCCCCCCC/C=C\\CCCCCCCC(=O)NCCC[N+](C)(C)[O-]");
+    same("Benzoic acid, 3-lauramido-2,4,6-triiodo-", "CCCCCCCCCCCC(=O)Nc1c(I)cc(I)c(C(=O)O)c1I");
+}
+
+#[test]
+fn alkylenebis_amides_link_nitrogens() {
+    same("Methylenebisacrylamide", "C=CC(=O)NCNC(=O)C=C");
+    same("Ethylenebis(stearamide)", "CCCCCCCCCCCCCCCCCC(=O)NCCNC(=O)CCCCCCCCCCCCCCCCC");
+}
+
+#[test]
+fn cas_substituted_hydrazides() {
+    same("Benzoic acid, 2-benzoylhydrazide", "O=C(NNC(=O)c1ccccc1)c1ccccc1");
+    same("Acetic acid, 1-methylhydrazide", "CC(=O)N(C)N");
+    same("Benzoic acid, 4-chloro-, 2-(1-methylethyl)hydrazide", "CC(C)NNC(=O)c1ccc(Cl)cc1");
+    same("Acetic acid, 1-methyl-2-phenylhydrazide", "CC(=O)N(C)Nc1ccccc1");
+}
+
+#[test]
+fn cas_ci_tags_and_acid_comma() {
+    same("Adenosine, 3',5'-dibenzoate (9CI)", "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COC(=O)c2ccccc2)[C@@H](OC(=O)c2ccccc2)[C@H]1O");
+    same("Acetic acid,phenyl-, ethyl ester (6CI,7CI)", "CCOC(=O)Cc1ccccc1");
+}
+
+#[test]
+fn locant_then_parenthesized_descriptor() {
+    same("2-(S)-amino-3-phenylpropanoic acid", "N[C@@H](Cc1ccccc1)C(=O)O");
+    same("N-(2-oxopyrrolidin-3-(S)-yl)acetamide", "CC(=O)N[C@H]1CCNC1=O");
+    same("7-[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]quinoline", "NC1(CC1)[C@@H]1CCN(C1)c1ccc2cccnc2c1");
+    same("1-[2-(S)-fluoro-1-(R)-cyclopropyl]piperidine", "F[C@H]1C[C@H]1N1CCCCC1");
+}
+
+#[test]
+fn ugi_formamido_ring_on_c1() {
+    same("N-Cyclohexyl-2-[N-(2-methylphenyl)-1-1,2,3-thiadiazol-4-ylformamido]-2-phenylacetamide", "Cc1ccccc1N(C(C(=O)NC1CCCCC1)c1ccccc1)C(=O)c1csnn1");
+}
+
+#[test]
+fn chemdiv_lone_hydro_in_compound_substituents() {
+    same("2-(4-oxo-3-hydroquinazolin-2-ylmethyl)acetamide", "NC(=O)CCc1nc2ccccc2c(=O)[nH]1");
+    same("N-(3-hydroxyphenyl)-2-(4-oxo(3-hydropyrimidin-2-ylthio))acetamide", "O=C(CSc1nccc(=O)[nH]1)Nc1cccc(O)c1");
+}
+
+#[test]
+fn chembridge_carboxamides_glycoside_hyphen_and_n_paren_list() {
+    same("(4-heptylphenyl)-N-prop-2-enylcarboxamide", "C=CCNC(=O)c1ccc(CCCCCCC)cc1");
+    same("N-(3,4-dimethylphenyl){2-[(4-nitrophenyl)carbonylamino]phenyl}carboxamide", "Cc1ccc(NC(=O)c2ccccc2NC(=O)c2ccc([N+](=O)[O-])cc2)cc1C");
+    same("4-chlorophenyl-beta-D-galactopyranoside", "OC[C@H]1O[C@@H](Oc2ccc(Cl)cc2)[C@H](O)[C@@H](O)[C@H]1O");
+    same("2,6-dimethyl-N(3),N(5)-diphenyl-1,4-dihydro-3,5-pyridinedicarboxamide", "CC1=C(C(=O)Nc2ccccc2)CC(C(=O)Nc2ccccc2)=C(C)N1");
+}
+
+#[test]
+fn terpenyl_ester_groups() {
+    same("Linalyl acetate", "CC(=O)OC(C)(C=C)CCC=C(C)C");
+    same("Citronellyl formate", "O=COCCC(C)CCC=C(C)C");
+    same("alpha-Terpinyl acetate", "CC(=O)OC(C)(C)C1CCC(C)=CC1");
+    same("l-Menthyl acetate", "CC(=O)O[C@@H]1C[C@H](C)CC[C@H]1C(C)C");
+    same("Fenchyl acetate", "CC(=O)OC1C(C)(C)C2CCC1(C)C2");
+}
+
+#[test]
+fn fragrance_acid_trivial_names() {
+    same("ethyl senecioate", "CCOC(=O)C=C(C)C");
+    same("methyl isocaproate", "COC(=O)CCC(C)C");
+    same("ethyl pelargonate", "CCCCCCCCC(=O)OCC");
+    same("ethyl isocrotonate", "CCOC(=O)/C=C\\C");
+}
+
+#[test]
+fn tilde_isotope_superscripts() {
+    same("(~2~H_5_)Acetamide", "[2H]C([2H])([2H])C(=O)N([2H])[2H]");
+    same("Chloro(~2~H_2_)methane", "[2H]C([2H])Cl");
+    same("2,4,6-Trichloro(~13~C_3_)-1,3,5-triazine", "Cl[13C]1=N[13C](Cl)=N[13C](Cl)=N1");
+    same("(1-(~2~H_3_)Methyl-5-nitro-1H-imidazol-2-yl)methanol", "[2H]C([2H])([2H])n1c(CO)ncc1[N+](=O)[O-]");
+}
+
+#[test]
+fn hydrogen_isotope_before_suffix_is_on_the_suffix() {
+    same("butane-1,4-(2H2)diol", "[2H]OCCCCO[2H]");
+    same("butan-1-(2H2)amine", "CCCCN([2H])[2H]");
+    same("[1,1'-Biphenyl]-2,2'-(~2~H_2_)diol", "[2H]Oc1ccccc1-c1ccccc1O[2H]");
+}
+
+#[test]
+fn hydrogen_halides_and_phenacylidene() {
+    same("hydrogen chloride", "Cl");
+    same("Hydrogen bromide", "Br");
+    same("2-phenacylidene-1,3-thiazolidin-4-one", "O=C1CSC(=CC(=O)c2ccccc2)N1");
+}
+
+#[test]
+fn unlocanted_naphthoquinone_and_angelate() {
+    same("2-chloronaphthoquinone", "ClC1=CC(=O)c2ccccc2C1=O");
+    same("2-(1-Piperidinyl)-3-(propylamino)naphthoquinone", "CCCNC1=C(N2CCCCC2)C(=O)c2ccccc2C1=O");
+    same("Sodium beta-naphthoquinone-4-sulfonate", "[Na+].O=C1C=C(S(=O)(=O)[O-])c2ccccc2C1=O");
+    same("5-Nitroacenaphthoquinone", "O=C1C(=O)c2c3c1cccc3c([N+](=O)[O-])cc2");
+    same("ethyl angelate", "CCOC(=O)/C(C)=C\\C");
+}
+
+#[test]
+fn peptoid_n_substituted_residues_and_alkylamide_ends() {
+    same("Bes-N(Ph(4-Br))Gly-N(Bn(3-Me))Phe-NHtBu", "CC1=CC(=CC=C1)CN([C@@H](CC2=CC=CC=C2)C(=O)NC(C)(C)C)C(=O)CN(C3=CC=C(C=C3)Br)S(=O)(=O)C4=CC=CC=C4");
+    same("Ph(2,6-diMe)-N(Mes)Gly-DL-N(EtPh)Abu-NHiBu", "CCC(C(=O)NCC(C)C)N(CCC1=CC=CC=C1)C(=O)CN(C2=C(C=CC=C2C)C)S(=O)(=O)C");
+    same("Bes(4-Cl)-Sar-N(EtPh)Abu-NHcHex", "CC[C@@H](C(=O)NC1CCCCC1)N(CCC2=CC=CC=C2)C(=O)CN(C)S(=O)(=O)C3=CC=C(C=C3)Cl");
+    // 窒素の置換基の環の塩素は 3 位の重原子ではない (D-Ala は R のまま)
+    same("Bes-N(Ph(2-OMe))Gly-D-N(Bn(3,4-diCl))Ala-NHiPr", "C[C@H](C(=O)NC(C)C)N(CC1=CC(=C(C=C1)Cl)Cl)C(=O)CN(C2=CC=CC=C2OC)S(=O)(=O)C3=CC=CC=C3");
+}
+
+#[test]
+fn peptoid_phg_ring_substituents_and_deamino_caps() {
+    same("deamino-Phg(3,5-diMe)-N(Bn(2,4-diCl))Phe-NHcHex", "Cc1cc(C)cc(CC(=O)N(Cc2ccc(Cl)cc2Cl)[C@@H](Cc2ccccc2)C(=O)NC2CCCCC2)c1");
+    same("deamino-Phe(4-tBu)-D-N(Mob)Abu-NHiBu", "CC[C@H](C(=O)NCC(C)C)N(CC1=CC=C(C=C1)OC)C(=O)CCC2=CC=C(C=C2)C(C)(C)C");
+    same("Boc-DL-Leu-DL-N(Bu)Phg(2-OH,3-Me)-NHcHex", "CCCCN(C(=O)C(CC(C)C)NC(=O)OC(C)(C)C)C(C(=O)NC1CCCCC1)c1cccc(C)c1O");
+}
+
+#[test]
+fn c_terminal_glu_asp_amide_is_alpha_amide() {
+    same("H-Ala-Asp-NH2", "C[C@H](N)C(=O)N[C@@H](CC(=O)O)C(N)=O");
+    same("Ac-Glu-NH2", "CC(=O)N[C@@H](CCC(=O)O)C(N)=O");
+}
+
+#[test]
+fn peptide_word_caps() {
+    same("naphth-2-ylsulfonyl-Sar-N(Bn(2-Cl))Phe-NHcHex", "O=C(NC1CCCCC1)[C@H](Cc1ccccc1)N(Cc1ccccc1Cl)C(=O)CN(C)S(=O)(=O)c1ccc2ccccc2c1");
+    same("fur-2-oyl-D-Val-N(Et)Gly-NHiPr", "CCN(CC(=O)NC(C)C)C(=O)[C@H](NC(=O)c1ccco1)C(C)C");
+    same("Bz(2-OH)-Gly-Gly-OH", "OC(=O)CNC(=O)CNC(=O)c1ccccc1O");
+}
+
+#[test]
+fn substituted_anion_word_is_not_multiplied() {
+    same("ethyl trichloroacetylcarbamate", "CCOC(=O)NC(=O)C(Cl)(Cl)Cl");
+    same("Diphenylacetyl-carbamic acid cyclohexyl ester", "O=C(NC(=O)OC1CCCCC1)C(c1ccccc1)c1ccccc1");
+    same("calcium dichloroacetate", "[Ca+2].[O-]C(=O)C(Cl)Cl.[O-]C(=O)C(Cl)Cl");
+    same("2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate", "OCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC(=O)OCC(O)CO");
+}
+
+#[test]
+fn alkene_oxides_are_epoxides() {
+    same("styrene oxide", "C1OC1c1ccccc1");
+    same("cyclohexene oxide", "C1CCC2OC2C1");
+    same("propylene oxide", "CC1CO1");
+    same("Isobutylene oxide", "CC1(C)CO1");
+    same("2-Cyanoethylene oxide", "N#CC1CO1");
+    same("2H-selenopyran-2-one", "O=C1C=CC=C[Se]1");
+    // (ヘテロ原子があればその N-オキシド)
+    same("pyridine oxide", "[O-][n+]1ccccc1");
+    same("benzonitrile oxide", "[O-][N+]#Cc1ccccc1");
+}
+
+#[test]
+fn racemic_sign_before_stereo_prefix_and_hyphenated_tbs() {
+    same("(+/-)-(1R,2R,3S)-3-(benzyloxy)cyclohexane-1,2-diamine", "[C@@H]1([C@H]([C@H](CCC1)OCC1=CC=CC=C1)N)N");
+    same("(+/-)-(E)-2-(phenylmethylene)cyclohexylamine", "NC1CCCC/C1=C\\c1ccccc1");
+    same("tert-butyl-dimethylsilyloxy-benzene", "CC(C)(C)[Si](C)(C)Oc1ccccc1");
+    same("(tert-butyl-dimethylsilanyloxy)acetaldehyde", "CC(C)(C)[Si](C)(C)OCC=O");
+}
+
+#[test]
+fn formazan_parent() {
+    // H2N-N=CH-N=NH, 1 は NH の端
+    same("1,5-Diphenylformazan", "c1ccc(NN=CN=Nc2ccccc2)cc1");
+    same("3-Chloro-1,5-diphenylformazan", "ClC(=NNc1ccccc1)N=Nc1ccccc1");
+}
+
+#[test]
+fn star_superscript_locants_and_n_carbamoylmethyl() {
+    same("N*2*-(2,6-Dimethyl-phenyl)-6,6-dimethyl-1,6-dihydro-[1,3,5]triazine-2,4-diamine", "CC1=CC=CC(C)=C1NC1=NC(C)(C)NC(N)=N1");
+    same("N*1*,N*1*-dimethyl-benzene-1,4-diamine", "CN(C)c1ccc(N)cc1");
+    same("p-Chlorophenylpropiolyl chloride", "ClC(=O)C#Cc1ccc(Cl)cc1");
+    // (N のロカントは入れ子全体のもの: N-[(propylcarbamoyl)methyl]。OPSIN と同じ)
+    same("2-Mercapto-N-propylcarbamoylmethyl-benzamide", "CCCNC(=O)CNC(=O)c1ccccc1S");
+    same("N-ethylcarbamoylmethylbenzamide", "CCNC(=O)CNC(=O)c1ccccc1");
+}
+
+#[test]
+fn multiplied_prefix_nests_into_n_and_p_carriers() {
+    // (OPSIN と同じ: di の 2 つは amino / phosphoryl の空きに入る)
+    same("dimethylaminomethylbenzene", "CN(C)Cc1ccccc1");
+    same("diethylaminomethylphenol", "CCN(CC)Cc1ccccc1O");
+    same("dimethylaminomethylpyridine", "CN(C)Cc1ccccn1");
+    same("diethoxyphosphorylmethylbenzene", "CCOP(=O)(Cc1ccccc1)OCC");
+    same("diethylphosphinothioylmethyl-diethyl-sulfanylidene-lambda5-phosphane", "CCP(=S)(CC)CP(=S)(CC)CC");
+    same("trimethylpropoxysilane", "CCCO[Si](C)(C)C");
+}
+
+#[test]
+fn bracketed_ring_locant_substituents_braces_and_cas_commas() {
+    // `4-[1,2,4]triazol-1-yl` は 4-(1,2,4-triazol-1-yl) (`4-1,2,4-...` や tri(azolyl) にしない)
+    same("4-[1,2,4]triazol-1-yl-phenol", "Oc1ccc(cc1)-n1cncn1");
+    same("[1,2,3]triazol-1-ylbenzene", "c1ccc(cc1)-n1ccnn1");
+    same("4-1H-[1,2,4]triazol-3-yl-phenol", "Oc1ccc(cc1)-c1nc[nH]n1");
+    same("2-[1,2,4]triazol-1-yl-ethanol", "OCCn1cncn1");
+    // PubChem の `{N}`, `1{H}` (イタリックの括弧)
+    same("{N}-(2-aminoethyl)-4-[(cyclopropylcarbonyl)amino]benzamide", "NCCNC(=O)c1ccc(NC(=O)C2CC2)cc1");
+    same("5-methyl-1{H}-pyrazole", "Cc1ccn[nH]1");
+    // CAS の見出しの後のカンマに空白がない (見出しの先頭にロカント)
+    same("1h-Indole,5-(3,4-dichlorophenyl)-", "Clc1ccc(cc1Cl)-c1ccc2[nH]ccc2c1");
+    same("1,1'-Biphenyl,4,4'-diisocyanato-", "O=C=Nc1ccc(cc1)-c1ccc(N=C=O)cc1");
+    same("2h-Indol-2-one,1,3-dihydro-1-methyl-3-(phenylthio)-", "CN1C(=O)C(Sc2ccccc2)c2ccccc12");
+}
+
+#[test]
+fn cas_heading_comma_without_space_suffix_and_stereo() {
+    same("Cyclohexanol,(1R,2S)-2-methyl-", "C[C@H]1CCCC[C@H]1O");
+    same("Oxacyclododec-3-en-2-one,5,6-dihydroxy-12-methyl-,(3E,5R,6S,12R)-", "O1C(/C=C/[C@H]([C@H](CCCCC[C@H]1C)O)O)=O");
+    same("9H-fluoren-2-amine,n,9-bis[[4-(dimethylamino)phenyl]methylene]-", "CN(C)c1ccc(C=Nc2ccc3c(c2)C(=Cc2ccc(N(C)C)cc2)c2ccccc23)cc1");
+}
+
+#[test]
+fn uppercase_ortho_meta_para_and_piperonylidene() {
+    same("1,4-Bis(P-tolyl)-1,3-butadiene", "Cc1ccc(cc1)C=CC=Cc1ccc(C)cc1");
+    same("M-cresol", "Cc1cccc(O)c1");
+    same("N-(O-tolyl)acetamide", "CC(=O)Nc1ccccc1C");
+    same("P-Toluenesulfonic acid", "Cc1ccc(cc1)S(O)(=O)=O");
+    // (O- は元素のロカントのまま、P- は P を含む名前では元素のロカント)
+    same("O-methylhydroxylamine", "CON");
+    same("N-Piperonylidene-M-toluidine", "Cc1cccc(c1)N=Cc1ccc2OCOc2c1");
+}
+
+#[test]
+fn lipid_maps_shorthand_cl_and_spatial_sn() {
+    // (PubChem の LIPID MAPS の構造: sn-2 は `sn1-C[C@H](C-sn3)O-sn2`、TG は逆の向き)
+    same("PC(18:0/18:2(9Z,12Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)([O-])OCC[N+](C)(C)C)OC(=O)CCCCCCC/C=C\\C/C=C\\CCCCC");
+    same("PE(22:0/16:1(9Z))", "CCCCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCCCCCC/C=C\\CCCCCC");
+    same("PA(22:0/15:0)", "CCCCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)O)OC(=O)CCCCCCCCCCCCCC");
+    same("PS(6:0/6:0)", "CCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](C(=O)O)N)OC(=O)CCCCC");
+    same("PG(16:0/16:0)", "CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](CO)O)OC(=O)CCCCCCCCCCCCCCC");
+    same("MG(15:0/0:0/0:0)", "CCCCCCCCCCCCCCC(=O)OC[C@H](CO)O");
+    same("DG(20:3(5Z,8Z,11Z)/18:2(9Z,12Z)/0:0)", "CCCCCCCC/C=C\\C/C=C\\C/C=C\\CCCC(=O)OC[C@H](CO)OC(=O)CCCCCCC/C=C\\C/C=C\\CCCCC");
+    same("TG(14:0/18:1(9Z)/18:4(6Z,9Z,12Z,15Z))", "CCCCCCCCCCCCCC(=O)OC[C@@H](COC(=O)CCCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC)OC(=O)CCCCCCC/C=C\\CCCCCCCC");
+    same("PE(18:3(9Z,12Z,15Z)/P-18:1(11Z))", "CCCCCC/C=C\\CCCCCCCC/C=C\\O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN");
+    same("CL(18:0/20:4(5Z,8Z,11Z,14Z)/20:4(5Z,8Z,11Z,14Z)/16:1(9Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC)OC(=O)CCCCCCC/C=C\\CCCCCC)O)OC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC");
+}
+
+#[test]
+fn lipid_maps_oxidized_chains() {
+    // 鎖の修飾 `-OH(5S)`, `-2OH(5,6)`, `+=O(15)`, `-O(16,17)` (エポキシ)
+    same("PE(20:4(6E,8Z,11Z,14Z)-OH(5S)/16:0)", "CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC[C@@H](/C=C/C=C\\C/C=C\\C/C=C\\CCCCC)O)COP(=O)(O)OCCN");
+    same("PE(18:3(9Z,12Z,15Z)/20:3(8Z,11Z,14Z)-2OH(5,6))", "CCCCC/C=C\\C/C=C\\C/C=C\\CC(C(CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN)O)O");
+    same("PE(14:1(9Z)/20:4(5Z,8Z,11Z,13E)+=O(15))", "CCCCCC(=O)/C=C/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN");
+    // エイコサノイドのアシル (`Pge2` のような大小文字も)
+    same("MG(Pge2/0:0/0:0)", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)OC[C@H](CO)O)O)O");
+    same("PA(a-13:0/PGD1)", "CCCCC[C@@H](/C=C/[C@@H]1[C@H]([C@H](CC1=O)O)CCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC(C)CC)COP(=O)(O)O)O");
+    same("PE(14:0/Txb2)", "CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCC/C=C\\C[C@H]1[C@H](CC(O[C@@H]1/C=C/[C@H](CCCCC)O)O)O");
+    same("PGP(a-13:0/a-13:0)", "CCC(C)CCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](COP(=O)(O)O)O)OC(=O)CCCCCCCCC(C)CC");
+    same("PE(22:5(4Z,7Z,10Z,13Z,19Z)-O(16,17)/18:1(11Z))", "CCCCCC/C=C\\CCCCCCCCCC(=O)O[C@H](COC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC1C(O1)C/C=C\\CC)COP(=O)(O)OCCN");
 }

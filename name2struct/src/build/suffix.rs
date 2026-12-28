@@ -4,6 +4,9 @@ use super::*;
 
 pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
     for (mass, el, count, locs) in specs {
+        // `(N-2H2)aniline`
+        let twice = vec![locs.first().cloned().unwrap_or_default(); *count as usize];
+        let locs = if locs.len() == 1 && locs[0].starts_with('N') { &twice } else { locs };
         if !locs.is_empty() {
             // `(2,3,4,5,6-2H5)phenyl`, `(1,1-2H2)`: ロカントごとに 1 つ
             if locs.len() != *count as usize {

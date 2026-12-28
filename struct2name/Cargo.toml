@@ -6,7 +6,7 @@ license.workspace = true
 description = "Structure (SMILES) to systematic IUPAC name, verified by reading the name back with name2struct"
 
 [dependencies]
-molrs = { path = "../molrs" }
+molrs-core = { path = "../molrs" }
 name2struct = { path = "../name2struct" }
 
 [dev-dependencies]

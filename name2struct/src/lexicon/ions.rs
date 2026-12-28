@@ -12,20 +12,77 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
     IonDef { names, smiles, kind, dialects: ALL }
 }
 
-/// `(43K)potassium(1+)`: 質量数を書いた単原子の陽イオン。綴りと質量数の組は少ないので作ったものを使い回す。
-pub fn isotopic_cation(def: &'static IonDef, element: &str, mass: u16) -> Option<&'static IonDef> {
+/// 質量数を書ける陰イオンと小さい分子: `sodium (18F)fluoride`, `disodium (35S)sulfate`。
+pub const ISOTOPIC: &[&str] = &[
+    "fluoride", "chloride", "bromide", "iodide", "astatide", "oxide", "hydroxide", "sulfide", "selenide", "cyanide", "cyanate", "thiocyanate",
+    "azide", "nitrate", "nitrite", "carbonate", "sulfate", "sulfite", "thiosulfate", "phosphate", "selenate", "selenite", "perchlorate",
+    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "cyanogen chloride", "cyanogen bromide", "cyanogen iodide", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
+];
+
+/// `def` の SMILES を替えたもの。綴りと質量数の組は少ないので、作ったものを使い回す。
+fn leak(smiles: String, def: &'static IonDef) -> &'static IonDef {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    static MADE: OnceLock<Mutex<HashMap<(&'static str, u16), &'static IonDef>>> = OnceLock::new();
-    let rest = def.smiles.strip_prefix('[')?.strip_prefix(element)?;
-    if def.kind != Cation || !rest.starts_with('+') {
+    static MADE: OnceLock<Mutex<HashMap<(usize, String), &'static IonDef>>> = OnceLock::new();
+    let mut made = MADE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    made.entry((std::ptr::from_ref(def) as usize, smiles.clone())).or_insert_with(|| Box::leak(Box::new(IonDef { smiles: Box::leak(smiles.into_boxed_str()), ..*def })))
+}
+
+/// `(43K)potassium(1+)`, `(18F)fluoride`, `(14C)cyanide`, `(18O2)sulfate`: 質量数 (質量数、元素、数) を書いたイオン。
+/// どの原子か決まらなければ None。
+pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<&'static IonDef> {
+    let metal = def.kind == Cation && def.smiles.starts_with('[') && def.smiles.find('+').is_some_and(|i| def.smiles[1..i].bytes().all(|c| c.is_ascii_alphabetic()));
+    if !metal && !def.names.iter().any(|n| ISOTOPIC.contains(n)) {
         return None;
     }
-    let mut made = MADE.get_or_init(Default::default).lock().ok()?;
-    Some(*made.entry((def.smiles, mass)).or_insert_with(|| {
-        let smiles = Box::leak(format!("[{mass}{element}{rest}").into_boxed_str());
-        Box::leak(Box::new(IonDef { smiles, ..*def }))
-    }))
+    // 原子の (元素, 始まり, 終わり, 括弧つきか)
+    let b = def.smiles.as_bytes();
+    let mut atoms: Vec<(&str, usize, usize, bool)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let open = b[i] == b'[';
+        let s = i + usize::from(open);
+        if b[s].is_ascii_uppercase() {
+            let two = b.get(s + 1).is_some_and(|c| c.is_ascii_lowercase());
+            let e = s + 1 + usize::from(two);
+            atoms.push((&def.smiles[s..e], s, e, open));
+            i = if open { i + def.smiles[i..].find(']')? + 1 } else { e };
+        } else {
+            i += 1;
+        }
+    }
+    // `sodium (2H)hydroxide`
+    if let ("[OH-]", Some((d, _, 1))) = (def.smiles, specs.iter().find(|x| x.1 == "H")) {
+        let o = match specs.iter().filter(|x| x.1 != "H").collect::<Vec<_>>()[..] {
+            [] => String::new(),
+            [(m, el, 1)] if el == "O" => m.to_string(),
+            _ => return None,
+        };
+        return Some(leak(format!("[{d}H][{o}O-]"), def));
+    }
+    let mut mass: Vec<Option<u16>> = vec![None; atoms.len()];
+    for (m, el, n) in specs {
+        let on: Vec<usize> = (0..atoms.len()).filter(|&i| atoms[i].0 == el && mass[i].is_none()).collect();
+        // 一部だけなら、中心原子に付いた等価な原子のとき
+        let same = atoms.iter().filter(|a| a.0 != el).count() == usize::from(atoms.len() > 2);
+        if on.len() < *n || on.len() > *n && !same {
+            return None;
+        }
+        on.iter().take(*n).for_each(|&i| mass[i] = Some(*m));
+    }
+    let mut smiles = String::new();
+    let mut at = 0;
+    for (a, m) in atoms.iter().zip(&mass) {
+        smiles.push_str(&def.smiles[at..a.1]);
+        match m {
+            Some(m) if a.3 => smiles.push_str(&format!("{m}{}", a.0)),
+            Some(m) => smiles.push_str(&format!("[{m}{}]", a.0)),
+            None => smiles.push_str(a.0),
+        }
+        at = a.2;
+    }
+    smiles.push_str(&def.smiles[at..]);
+    Some(leak(smiles, def))
 }
 
 pub static IONS: &[IonDef] = &[
@@ -202,6 +259,8 @@ pub static IONS: &[IonDef] = &[
     i(&["phosphorodibromidate"], "BrP(=O)(Br)[O-]", ION),
     i(&["phosphorodifluoridate"], "FP(=O)(F)[O-]", ION),
     i(&["phosphorodichloridothioate"], "ClP(=S)(Cl)[O-]", ION),
+    i(&["phosphorodichloridodithioate"], "ClP(=S)(Cl)[S-]", ION),
+    i(&["phosphorodifluoridodithioate"], "FP(=S)(F)[S-]", ION),
     i(&["phosphorochloridite"], "ClP([O-])[O-]", ION),
     i(&["phosphorodichloridite"], "ClP(Cl)[O-]", ION),
     i(&["phosphorobromidite"], "BrP([O-])[O-]", ION),
@@ -264,12 +323,16 @@ pub static IONS: &[IonDef] = &[
     i(&["dithionite"], "[O-]S(=O)S(=O)[O-]", ION),
     // (`diphosphite`, `disulfite`, `disulfate` は PubChem の金属塩では 2 つの陰イオン: `Hexasodium diphosphite`)
     i(&["dithionate"], "[O-]S(=O)(=O)S(=O)(=O)[O-]", ION),
+    i(&["hydrogen dithionate"], "[O-]S(=O)(=O)S(=O)(=O)O", ION),
+    i(&["hydrogen dithionite"], "[O-]S(=O)S(=O)O", ION),
     i(&["peroxydisulfate", "persulfate"], "[O-]S(=O)(=O)OOS(=O)(=O)[O-]", ION),
     i(&["hydrogen peroxydisulfate"], "[O-]S(=O)(=O)OOS(=O)(=O)O", ION),
     i(&["peroxydicarbonate"], "[O-]C(=O)OOC(=O)[O-]", ION),
+    i(&["hydrogen peroxydicarbonate"], "[O-]C(=O)OOC(=O)O", ION),
     i(&["peroxydiphosphate"], "[O-]P(=O)([O-])OOP(=O)([O-])[O-]", ION),
     i(&["sulfuroperoxoate"], "[O-]S(=O)(=O)OO", ION),
     i(&["pyrocarbonate"], "[O-]C(=O)OC(=O)[O-]", ION),
+    i(&["hydrogen pyrocarbonate"], "[O-]C(=O)OC(=O)O", ION),
     i(&["pyrosulfate"], "[O-]S(=O)(=O)OS(=O)(=O)[O-]", ION),
     i(&["metabisulfite"], "[O-]S(=O)S(=O)(=O)[O-]", ION),
     i(&["tetrafluoroborate"], "F[B-](F)(F)F", ION),

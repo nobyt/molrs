@@ -14,6 +14,7 @@ pub mod build;
 pub mod dehyphen;
 mod detect;
 mod fallback;
+mod lipid;
 use fallback::*;
 pub mod dialect;
 pub mod lexicon;
@@ -153,10 +154,67 @@ fn over_budget() -> bool {
     PARSE_CLOCK.with(|c| c.get().0.is_some_and(|t| t.elapsed() > PARSE_BUDGET))
 }
 
+/// これより深い括弧の名前は読まない (PubChem の構造の名前で 105 段まである)
+const MAX_NESTING: usize = 160;
+/// 区切り (ハイフン・数字・括弧・空白) なしに続く文字の上限。実際の名前では 100 文字に届かず、
+/// `methyl` を 400 回並べただけの文字列は候補の組で数 GB を使う
+const MAX_LETTER_RUN: usize = 300;
+/// 深い・長い名前を読むスレッドのスタック (使った分だけ実メモリになる)
+const DEEP_STACK: usize = 64 << 20;
+
+/// 括弧の入れ子の深さ
+fn nesting(name: &str) -> usize {
+    let (mut d, mut m) = (0usize, 0usize);
+    for c in name.bytes() {
+        match c {
+            b'(' | b'[' | b'{' => {
+                d += 1;
+                m = m.max(d);
+            }
+            b')' | b']' | b'}' => d = d.saturating_sub(1),
+            _ => {}
+        }
+    }
+    m
+}
+
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    let deep = nesting(name);
+    if deep > MAX_NESTING {
+        return Err(BuildError::Unsupported("brackets nested too deeply".into()));
+    }
+    if name.split(|c: char| !c.is_alphabetic()).any(|w| w.len() > MAX_LETTER_RUN) {
+        return Err(BuildError::Unsupported("word too long".into()));
+    }
+    // 再帰下降なので、深い・長い名前は呼び出し側のスタックの大きさによらず大きいスタックで読む。
+    // (入れ子の parse はスレッドローカルの状態を使うので移さない)
+    let outer = PARSE_CLOCK.with(|c| c.get().1 == 0);
+    if outer && (deep > 8 || name.len() > 200) {
+        let run = || {
+            parser::allow_deep();
+            parse_here(name)
+        };
+        let done = std::thread::scope(|s| std::thread::Builder::new().stack_size(DEEP_STACK).spawn_scoped(s, run).ok().map(|h| h.join()));
+        match done {
+            Some(Ok(r)) => return r,
+            Some(Err(e)) => std::panic::resume_unwind(e),
+            // スレッドを作れない環境では浅い上限のまま読む
+            None => {}
+        }
+    }
+    parse_here(name)
+}
+
+fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     let _clock = ParseClockGuard::enter();
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));
+    }
+    // CAS の版の注記 `... ester (9CI)`, `(6CI,7CI,8CI,9CI)` は読み捨てる (後の読み直しも元の名前を見るので先に外す)
+    if let Some(core) = ci_tag_strip(name) {
+        let mut r = parse(core)?;
+        r.name = name.to_string();
+        return Ok(r);
     }
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
@@ -165,6 +223,9 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     if let Some(r) = parse_cyclic_peptide(name) {
+        return Ok(r);
+    }
+    if let Some(r) = lipid::parse_lipid(name) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
@@ -203,6 +264,15 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         if let Ok(mut r) = parse(core) {
             r.name = name.to_string();
             r.warnings.push("ignored a trailing compound label".into());
+            return Ok(r);
+        }
+    }
+    // PubChem の登録名の 78 文字目の折り返しの空白 `...ylidene)a zamethyl]...`, `...)carboxa mide`,
+    // `...methyl]pi perazinyl ketone`: 外して読み直す
+    if let Some(joined) = wrapped_at_78(name) {
+        if let Ok(mut r) = parse(&joined) {
+            r.name = name.to_string();
+            r.warnings.push("joined a line-wrap space at column 78".into());
             return Ok(r);
         }
     }
@@ -329,17 +399,6 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     }
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
-    }
-    // PubChem の一部の登録名は 78 文字目で折り返した空白が残っている
-    // (`...methyl]pi perazinyl ketone`, `...phen yl phenyl ketone`): 語の途中のその空白を詰める
-    let b = name.as_bytes();
-    if b.len() > 80 && b[78] == b' ' && b[77].is_ascii_alphabetic() && b[79].is_ascii_lowercase() {
-        let joined = format!("{}{}", &name[..78], &name[79..]);
-        if let Ok(mut r) = parse(&joined) {
-            r.name = name.to_string();
-            r.warnings.push("read with a line-wrap space at column 78 removed".into());
-            return Ok(r);
-        }
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ
@@ -841,4 +900,17 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
         }
         (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
     })
+}
+
+/// 78 文字目 (0 起点) が英数字にはさまれた空白なら、それを外した名前
+fn wrapped_at_78(name: &str) -> Option<String> {
+    let c: Vec<char> = name.chars().collect();
+    (c.len() > 80 && c[78] == ' ' && c[77].is_ascii_alphanumeric() && c[79].is_ascii_alphabetic()).then(|| c[..78].iter().chain(&c[79..]).collect())
+}
+
+/// 末尾の CAS の版の注記 ` (9CI)`, ` (6CI,7CI)` を外した名前
+fn ci_tag_strip(name: &str) -> Option<&str> {
+    let o = name.rfind(" (")?;
+    let inner = name[o + 2..].strip_suffix(')')?;
+    (!inner.is_empty() && inner.split(',').all(|x| x.strip_suffix("CI").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())))).then(|| name[..o].trim_end())
 }

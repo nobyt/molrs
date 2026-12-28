@@ -160,7 +160,10 @@ impl Namer<'_> {
             },
             "N" => self.hydrazine(c),
             "Si" if !self.opt.full => match self.plain_oxoacid(c)?.map_or_else(|| self.hydride_carbon(c), |x| Ok(Some(x)))? {
-                None => self.silanamine(c),
+                None => match self.phosphanimine(c)? {
+                    None => self.silanamine(c),
+                    x => Ok(x),
+                },
                 x => Ok(x),
             },
             "As" if !self.opt.full => match self.arsonic(c)?.map_or_else(|| self.plain_oxoacid(c), |x| Ok(Some(x)))? {
@@ -309,8 +312,14 @@ impl Namer<'_> {
             let far = m.acyl(d).unwrap();
             let (p, q) = (k.y.iter().copied().find(|&y| y != o), far.y.iter().copied().find(|&y| y != o));
             if let (Some(p), Some(q), true, "O") = (p, q, far.y.len() == 2 && far.z.is_empty(), m.el(far.x)) {
-                if let (Arm::Or(p, r), Arm::Or(q, t)) = (self.arm(c, p), self.arm(d, q)) {
-                    let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let plain = [c, d, o, p, q, k.x, far.x].iter().all(|&x| m.atoms[x].iso.is_none() && m.atoms[x].q == 0 && !m.in_ring(x));
+                let arms = [self.arm(c, p), self.arm(d, q)];
+                // `dicarbonic acid`, `tert-butyl hydrogen dicarbonate`
+                let ok = |a: &Arm| matches!(a, Arm::Oh) || matches!(a, Arm::Or(_, r) if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+                if plain && arms.iter().any(|a| matches!(a, Arm::Oh)) && arms.iter().all(ok) {
+                    return self.oxo_acid(&arms, "dicarbonic acid", "dicarbonate", 6);
+                }
+                if let [Arm::Or(p, r), Arm::Or(q, t)] = arms {
                     if plain && ![r, t].iter().any(|&x| m.acyl(x).is_some()) {
                         return Ok(Some((rank::ESTER + 3, format!("{} dicarbonate", self.words(&[(p, r, ""), (q, t, "")], 0)?))));
                     }
@@ -722,7 +731,11 @@ impl Namer<'_> {
         }
         if s4 {
             return match (self.arm(c, y[0]), self.arm(c, y[1])) {
-                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => self.oxo_acid(&[a, b], "sulfurous acid", "sulfite", rank::SULFUROUS),
+                (a @ (Arm::Oh | Arm::Om | Arm::Or(..)), b @ (Arm::Oh | Arm::Om | Arm::Or(..))) => {
+                    // `ethyl methyl (R)-sulfite`
+                    let ate = m.atoms[c].rs.map_or("sulfite".into(), |r| format!("({r})-sulfite"));
+                    self.oxo_acid(&[a, b], "sulfurous acid", &ate, rank::SULFUROUS)
+                }
                 _ => Ok(None),
             };
         }
@@ -862,20 +875,27 @@ impl Namer<'_> {
     /// `triphenyl-lambda5-phosphanimine`, `N,P,P,P-tetraphenyl-lambda5-phosphanimine` (P-62.3.1.3)。
     fn phosphanimine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        if self.opt.full || m.atoms[c].h > 0 || m.atoms[c].rs.is_some() || m.adj[c].len() != 4 {
+        // (`N-methylphosphanimine`, `1,1-dimethyl-N-phenylsilanimine`: P-62.3.1.3)
+        let (tag, five) = match (m.el(c), m.adj[c].len() + usize::from(m.atoms[c].h)) {
+            ("P", 4) if m.atoms[c].h == 0 => (At::Tag("P".into()), true),
+            ("P", 2) => (At::Loc(Loc::num(1)), false),
+            ("Si", 3) => (At::Loc(Loc::num(1)), false),
+            _ => return Ok(None),
+        };
+        if self.opt.full || m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.in_ring(c) {
             return Ok(None);
         }
         let (mut imino, mut l) = (vec![], vec![]);
         for &(b, o) in &m.adj[c] {
             match (o, m.el(b)) {
                 (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) && !m.ez.contains_key(&key(c, b)) => imino.push(b),
-                (1, "C") => l.push((At::Tag("P".into()), self.sub(b, c, 1, None)?)),
+                (1, "C") => l.push((tag.clone(), self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
         let [n] = imino[..] else { return Ok(None) };
         l.extend(self.tagged(&[(n, c, At::Tag("N".into()))])?);
-        Ok(Some((rank::IMINE - 1, format!("{}-lambda5-phosphanimine", Prefixes::new(l).text(false)))))
+        Ok(Some((rank::IMINE - 1, format!("{}{}", Prefixes::new(l).text(false), if five { "-lambda5-phosphanimine" } else if m.el(c) == "Si" { "silanimine" } else { "phosphanimine" }))))
     }
 
     /// C(=X)-Y-C(=X), C(=X)-Y-Y-C(=X) (X は O か S で、少なくとも一方は S) の反対の端の炭素、
@@ -890,7 +910,7 @@ impl Namer<'_> {
             // スルホン酸との混合 `chloroacetic 4-nitrobenzene-1-sulfonic anhydride`
             if a != c && m.el(a) == "S" {
                 let oxo = m.adj[a].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.adj[x.0].len() == 1).count();
-                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some(true);
+                return (oxo == 2 && m.adj[a].len() == 4 && m.adj[a].iter().any(|x| x.1 == 1 && x.0 != from && m.is_c(x.0))).then_some((true, true));
             }
             if !m.is_c(a) || m.adj[a].len() != 3 {
                 return None;
@@ -898,7 +918,7 @@ impl Namer<'_> {
             let x = m.adj[a].iter().find(|x| x.1 == 2 && matches!(m.el(x.0), "O" | "S") && m.adj[x.0].len() == 1 && m.atoms[x.0].q == 0)?.0;
             let z = m.adj[a].iter().find(|z| z.0 != x && z.0 != from)?.0;
             let thio = m.el(x) == "S";
-            (m.is_c(z) || thio && m.el(z) == "N" && m.atoms[z].q == 0).then_some(thio)
+            (m.is_c(z) || m.el(z) == "N" && m.atoms[z].q == 0).then_some((thio, thio || m.is_c(z)))
         };
         let bridge = |a: usize| matches!(m.el(a), "O" | "S") && m.adj[a].len() == 2 && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !m.in_ring(a);
         m.adj[c].iter().filter(|x| x.1 == 1 && bridge(x.0)).find_map(|&(near, _)| {
@@ -907,7 +927,9 @@ impl Namer<'_> {
             loop {
                 let &[(b, 1)] = &m.others(at, from)[..] else { return None };
                 if let Some(other) = end(b, at) {
-                    return (first || other).then_some((b, at, near, n));
+                    // `bis(dimethylcarbamic) dithioperoxyanhydride`: O だけのカルバミン酸は -S-S- のときだけ
+                    let amic = !(first.1 && other.1);
+                    return (if amic { n == 2 && m.el(near) == "S" } else { first.0 || other.0 }).then_some((b, at, near, n));
                 }
                 if !bridge(b) || n == 2 || m.el(b) != m.el(near) {
                     return None;
@@ -928,11 +950,13 @@ impl Namer<'_> {
         let mut v = Vec::new();
         for (a, s) in [(c, sc), (d, sd)] {
             if m.is_c(a) && m.adj[a].iter().any(|x| x.1 == 2 && m.el(x.0) == "O") {
-                v.push(self.acid_word(a, s)?);
-                continue;
+                if !m.adj[a].iter().any(|x| m.el(x.0) == "N" && !m.in_ring(x.0)) {
+                    v.push(self.acid_word(a, s)?);
+                    continue;
+                }
             }
             let q = self.sub(a, s, 1, None)?;
-            let (from, to) = if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
+            let (from, to) = if q.text.ends_with("carbamoyl") { ("oyl", "ic") } else if m.is_c(a) { ("thioyl", "thioic") } else { ("sulfonyl", "sulfonic") };
             match q.text.strip_suffix(from) {
                 Some(t) => v.push((format!("{t}{to}"), !(q.unit || q.simple))),
                 None => return Ok(None),
@@ -1122,12 +1146,13 @@ impl Namer<'_> {
         }
         // エステルはすべての位置がエステルのとき。混ざると位置が決まらない
         let rs = arms.iter().filter(|a| matches!(a, Arm::Or(..))).count();
-        if rs != 0 && (rs != arms.len() || el == "P") || el == "C" && rs == 0 {
+        if rs != 0 && (rs != arms.len() && el != "C" || el == "P") {
             return Ok(None);
         }
         match el {
             "S" => self.oxo_acid(&arms, "2-peroxydisulfuric acid", "2-peroxydisulfate", rank::DISULFURIC),
             "P" => self.oxo_acid(&arms, "2-peroxydiphosphoric acid", "2-peroxydiphosphate", rank::DIPHOSPHORIC),
+            _ if rs < arms.len() => self.oxo_acid(&arms, "2-peroxydicarbonic acid", "2-peroxydicarbonate", 6),
             _ => {
                 let w = self.words(&arms.iter().filter_map(|a| if let Arm::Or(o, r) = a { Some((*o, *r, "")) } else { None }).collect::<Vec<_>>(), 0)?;
                 Ok(Some((rank::ESTER + 3, format!("{w} 2-peroxydicarbonate"))))
@@ -1264,11 +1289,21 @@ impl Namer<'_> {
         Ok(Some((rk + r, if w.is_empty() { ate.into() } else { format!("{w} {ate}") })))
     }
 
+    /// リンの酸とその誘導体。立体中心のリンの記述子は酸の名前の前: `propan-2-yl (S)-methylphosphonofluoridate`
     fn phosphoric(&self, c: usize) -> R<Option<(u32, String)>> {
-        let m = self.m;
-        if m.atoms[c].rs.is_some() {
+        let Some(cip) = self.m.atoms[c].rs else { return self.phosphoric_plain(c) };
+        if self.opt.full {
             return Ok(None);
         }
+        Ok(self.phosphoric_plain(c)?.and_then(|(r, t)| {
+            let at = t.rfind("phosph")?;
+            let at = t[..at].rfind(' ').map_or(0, |i| i + 1);
+            Some((r, format!("{}({cip})-{}", &t[..at], &t[at..])))
+        }))
+    }
+
+    fn phosphoric_plain(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
         let dbl: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 2).map(|x| x.0).collect();
         let y: Vec<usize> = m.adj[c].iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
         if m.adj[c].iter().any(|x| x.1 > 2) || dbl.len() > 1 || y.len() + m.atoms[c].h as usize != 3 {
@@ -1341,7 +1376,7 @@ impl Namer<'_> {
             if all {
                 rs.iter_mut().for_each(|r| r.2 = "");
             }
-            if x.is_none() && (sulf != 3 || self.opt.full) {
+            if x.is_none() && (sulf != 3 || self.opt.full) || !matches!(x, None | Some("O" | "S")) {
                 return Ok(None);
             }
             // 水素が 2 つ以上残る酸は位置の書き方が決まらない
@@ -1555,7 +1590,15 @@ impl Namer<'_> {
         };
         let ends: Vec<(usize, End)> = m.adj[c].iter().filter(|x| m.is_c(x.0) && !m.in_ring(x.0)).filter_map(|x| Some((x.0, kind(x.0)?))).collect();
         let &[(e, k)] = &ends[..] else { return Ok(None) };
-        if m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() || m.lambda(c).is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some())) {
+        // `dimethoxy(phenyl)silanecarbaldehyde`, `(dimethylamino)di(methyl)silanecarbonitrile`
+        let side = |b: usize| {
+            matches!(m.el(c), "Si" | "Ge") && m.atoms[b].q == 0 && !m.in_ring(b) && match m.el(b) {
+                "N" => m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                "O" => m.others(b, c).iter().any(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)),
+                _ => false,
+            }
+        };
+        if m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.atoms[c].iso.is_some() || m.lambda(c).is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(m.is_c(x.0) || m.halide(x.0).is_some() || side(x.0))) {
             return Ok(None);
         }
         // 炭素の母体にも同じ基があれば、そちらに任せる
@@ -1811,6 +1854,8 @@ impl Namer<'_> {
             "S" => ("sulfane", 3, 9),
             "Se" => ("selane", 3, 9),
             "Te" => ("tellane", 3, 9),
+            // `diborane(4)` (P-68.1.1.2.1)
+            "B" => ("borane", 2, 8),
             _ => return None,
         };
         let ok = |b: usize| m.el(b) == el && !m.in_ring(b) && m.atoms[b].q == 0 && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none();
@@ -1849,10 +1894,17 @@ impl Namer<'_> {
             let v: Vec<(At, Sub)> = v.into_iter().filter(|(at, s)| left.iter().position(|x| lead.is_some_and(|g| s.text == g.2) && *at == At::Loc(x.clone())).map(|i| left.remove(i)).is_none()).collect();
             let low = Prefixes::new(v.clone()).low();
             let n = v.len();
-            let free = if r == 9 { 2 } else { 2 * len + 2 };
+            let free = match r {
+                9 => 2,
+                8 => len + 2,
+                _ => 2 * len + 2,
+            };
             // 置換できる水素が 1 種類だけの母体では、1 つの置換基にもロカントを付けない
             let v = if !locs.is_empty() || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
             let mut text = format!("{}{}{root}", Prefixes::new(v).text(false), di(len));
+            if r == 8 {
+                text.push_str(&format!("({})", len + 2));
+            }
             if !locs.is_empty() {
                 text = crate::text::attach(&text, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), lead.map_or("ol", |g| g.1)));
             }
@@ -1879,6 +1931,8 @@ impl Namer<'_> {
         l.sort();
         match &l[..] {
             &[(1, "O", a), (2, "O", b)] if end(a, 1) && end(b, 0) => Some((rank::ACID, "carboxylic acid", "carboxy")),
+            &[(1, "N", a), (2, "O", b)] if end(a, 2) && end(b, 0) => Some((rank::AMIDE, "carboxamide", "carbamoyl")),
+            &[(1, "N", a), (2, "N", b)] if end(a, 2) && end(b, 1) => Some((rank::AMIDE + 3, "carboximidamide", "carbamimidoyl")),
             &[(3, "N", a)] if end(a, 0) => Some((rank::NITRILE, "carbonitrile", "cyano")),
             _ => None,
         }
@@ -2025,7 +2079,7 @@ impl Namer<'_> {
     fn boronic(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         let y: Vec<usize> = m.adj[c].iter().map(|x| x.0).collect();
-        if y.len() != 3 || m.adj[c].iter().any(|x| x.1 != 1) {
+        if y.len() + usize::from(m.atoms[c].h) != 3 || self.opt.full && y.len() != 3 || m.adj[c].iter().any(|x| x.1 != 1) {
             return Ok(None);
         }
         let (mut oh, mut om, mut r) = (0, 0, vec![]);
@@ -2034,11 +2088,13 @@ impl Namer<'_> {
                 Arm::Oh => oh += 1,
                 Arm::Om if !self.opt.full => om += 1,
                 Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
+                // `methyl(methylamino)borinic acid`, `chloro(ethyl)borinic acid`
+                Arm::N(_) | Arm::Hal(_) if !self.opt.full => r.push(b),
                 _ => return Ok(None),
             }
         }
         // `diphenylborinic acid`
-        if !self.opt.full && (oh, om, r.len()) == (1, 0, 2) {
+        if !self.opt.full && (oh, om) == (1, 0) && r.len() + usize::from(m.atoms[c].h) == 2 {
             let l = r.iter().map(|&b| Ok((At::None, self.sub(b, c, 1, None)?))).collect::<R<Vec<_>>>()?;
             return Ok(Some((rank::ACID + rank::BORINIC, format!("{}borinic acid", Prefixes::new(l).text(false)))));
         }

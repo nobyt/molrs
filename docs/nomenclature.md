@@ -84,12 +84,12 @@ assert_eq!(molrs::smiles2iupac::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol
 ```
 
 ```bash
-cargo run --release -p molrs --bin smiles2iupac -- 'CC(C)O'
-cargo run --release -p molrs --example smiles2iupac
+cargo run --release -p molrs-core --bin smiles2iupac -- 'CC(C)O'
+cargo run --release -p molrs-core --example smiles2iupac
 ```
 
 ### Testing
 
 ```bash
-cargo test -p molrs --test smiles2iupac_corpus --test smiles2iupac_functional_group_compat --test smiles2iupac_name_compat
+cargo test -p molrs-core --test smiles2iupac_corpus --test smiles2iupac_functional_group_compat --test smiles2iupac_name_compat
 ```
