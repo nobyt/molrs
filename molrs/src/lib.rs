@@ -27,6 +27,7 @@ pub mod rings;
 pub mod roundtrip;
 pub mod smarts;
 pub mod smiles;
+pub mod smiles2iupac;
 pub mod stereo;
 pub mod substructure;
 pub mod topology;

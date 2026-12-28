@@ -1,6 +1,6 @@
-# IUPAC Nomenclature Crates (`name2struct`, `struct2name`, `smiles2iupac`)
+# IUPAC Nomenclature (`name2struct`, `struct2name`, `molrs::smiles2iupac`)
 
-The workspace includes three chemical nomenclature crates built on top of `molrs`.
+The workspace provides chemical nomenclature functionality through two companion crates (`name2struct`, `struct2name`) and the `molrs::smiles2iupac` module inside `molrs`.
 
 ---
 
@@ -73,6 +73,23 @@ cargo test -p struct2name
 
 ---
 
-## `smiles2iupac` — Python Port (In Progress)
+## `molrs::smiles2iupac` — Python Port (In Progress)
 
-`smiles2iupac` is a direct port of the original Python IUPAC 2013 PIN generator (reference commit `a01eccd`), validated by corpus regression (`smiles2iupac/tests/corpus.rs` against `corpus/corpus.jsonl` and `smiles2iupac/tests/expected_pass.txt`). Currently supports retained names (matched by canonical SMILES + stereochemical signature), linear alkanes, and acyclic systematic names.
+`molrs::smiles2iupac` is a direct port of the original Python IUPAC 2013 PIN generator (reference commit `a01eccd`), validated by corpus regression (`molrs/tests/smiles2iupac_corpus.rs` against `corpus/corpus.jsonl` and `molrs/tests/smiles2iupac_expected_pass.txt`). Currently supports retained names (matched by canonical SMILES + stereochemical signature), linear alkanes, and acyclic systematic names.
+
+### Rust API & CLI
+
+```rust
+assert_eq!(molrs::smiles2iupac::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
+```
+
+```bash
+cargo run --release -p molrs-core --bin smiles2iupac -- 'CC(C)O'
+cargo run --release -p molrs-core --example smiles2iupac
+```
+
+### Testing
+
+```bash
+cargo test -p molrs-core --test smiles2iupac_corpus --test smiles2iupac_functional_group_compat --test smiles2iupac_name_compat
+```

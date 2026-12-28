@@ -41,7 +41,7 @@ fn load_corpus() -> Vec<Case> {
 }
 
 fn expected_pass_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/expected_pass.txt")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/smiles2iupac_expected_pass.txt")
 }
 
 fn load_expected_pass() -> BTreeSet<String> {
@@ -66,13 +66,13 @@ fn corpus_regression() {
 
     for case in corpus.iter().filter(|c| !c.excluded) {
         let pass = matches!(
-            smiles2iupac::smiles_to_iupac(&case.smiles),
+            molrs::smiles2iupac::smiles_to_iupac(&case.smiles),
             Ok(ref name) if *name == case.expected
         );
         if pass {
             passing.insert(case.smiles.clone());
         } else if expected_pass.contains(&case.smiles) {
-            let got = match smiles2iupac::smiles_to_iupac(&case.smiles) {
+            let got = match molrs::smiles2iupac::smiles_to_iupac(&case.smiles) {
                 Ok(name) => format!("got {name:?}"),
                 Err(e) => format!("error: {e}"),
             };

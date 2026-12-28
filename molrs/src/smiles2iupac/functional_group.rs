@@ -9,9 +9,9 @@
 
 use std::collections::HashSet;
 
-use molrs::graph::{get_bond_order, MoleculeGraph};
+use crate::graph::{get_bond_order, MoleculeGraph};
 
-use crate::constants::functional_group_priority;
+use super::constants::functional_group_priority;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionalGroup {
@@ -3125,7 +3125,7 @@ pub fn principal_group(groups: &[FunctionalGroup]) -> Option<&FunctionalGroup> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use molrs::graph::build_molecule_graph;
+    use crate::graph::build_molecule_graph;
 
     fn types_of(smiles: &str) -> Vec<&'static str> {
         let g = build_molecule_graph(smiles).unwrap();

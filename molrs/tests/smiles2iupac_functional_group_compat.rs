@@ -45,7 +45,8 @@ fn matches_python_detect_groups() {
         let g = molrs::graph::build_molecule_graph(smiles)
             .unwrap_or_else(|e| panic!("graph build failed for {smiles}: {e}"));
         n += 1;
-        let got: Vec<(String, Vec<usize>, i64)> = smiles2iupac::functional_group::detect_groups(&g)
+        let got: Vec<(String, Vec<usize>, i64)> =
+            molrs::smiles2iupac::functional_group::detect_groups(&g)
             .into_iter()
             .map(|fg| {
                 (
