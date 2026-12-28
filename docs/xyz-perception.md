@@ -25,13 +25,13 @@ assert_eq!(result.agreement, Agreement::Exact);
 
 ```bash
 # Inspect the generated XYZ and round-trip result for a single SMILES
-cargo run --release -p molrs --example xyz_roundtrip -- --xyz 'C[C@H](N)C(=O)[O-]'
+cargo run --release -p molrs-core --example xyz_roundtrip -- --xyz 'C[C@H](N)C(=O)[O-]'
 
 # Evaluate a TSV/SMILES corpus (reads CID<TAB>SMILES or bare SMILES from stdin)
-zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs --example xyz_roundtrip
+zcat corpus/struct2name_pubchem.tsv.gz | cargo run --release -p molrs-core --example xyz_roundtrip
 
 # Hide total charge from the XYZ comment line or change the RNG seed
-cargo run --release -p molrs --example xyz_roundtrip -- --no-charge --seed 7 < sample.tsv
+cargo run --release -p molrs-core --example xyz_roundtrip -- --no-charge --seed 7 < sample.tsv
 ```
 
 ### XYZ Charge Convention

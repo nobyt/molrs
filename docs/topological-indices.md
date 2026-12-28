@@ -26,7 +26,7 @@ let selected = topological_indices_of(&g, &[Family::Degree, Family::Distance, Fa
 
 ```bash
 # Output all 1,570 topological indices as JSON Lines
-cargo run --release -p molrs --example topological_indices -- 'CC(C)C'
+cargo run --release -p molrs-core --example topological_indices -- 'CC(C)C'
 ```
 
 ## Descriptor Families (`Family`)
