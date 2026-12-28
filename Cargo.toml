@@ -7,6 +7,7 @@ default-members = ["molrs", "smiles2iupac", "name2struct", "struct2name"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/nobyt/molrs"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
