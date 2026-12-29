@@ -39,13 +39,20 @@ const EICOSANOIDS: &[(&str, &str)] = &[
     ("LTE4", "(2R)-2-amino-3-[(4S,5R,6E,8E,10Z,13Z)-1-carboxy-4-hydroxynonadeca-6,8,10,13-tetraen-5-yl]sulfanylpropanoyl"),
 ];
 
+/// 鎖の `oxy` 接頭語 (`0:0` は hydroxy)
 fn chain_oxy(spec: &str) -> Option<String> {
     if spec == "0:0" {
         return Some("hydroxy".into());
     }
+    let (name, square) = chain_name(spec)?;
+    Some(if square { format!("[{name}]oxy") } else { format!("({name})oxy") })
+}
+
+/// 鎖の基名 (`hexadecanoyl`, `(9Z)-octadec-9-enoyl`) と、それを囲む括弧が角括弧か (中に丸括弧があるか)
+fn chain_name(spec: &str) -> Option<(String, bool)> {
     // (`Pge2`, `Txb2` のように 2 文字目から小文字でも同じ)
     if let Some((_, acyl)) = EICOSANOIDS.iter().find(|(k, _)| k.eq_ignore_ascii_case(spec)) {
-        return Some(format!("[{acyl}]oxy"));
+        return Some((acyl.to_string(), true));
     }
     let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-") {
         (Kind::Alkyl, None, r)
@@ -214,7 +221,7 @@ fn chain_oxy(spec: &str) -> Option<String> {
     geo.sort_by_key(|g| g.0);
     let geo: Vec<String> = geo.into_iter().map(|g| g.1).collect();
     let name = if geo.is_empty() { format!("{prefix}{core}") } else { format!("({})-{prefix}{core}", geo.join(",")) };
-    Some(if geo.is_empty() { format!("({name})oxy") } else { format!("[{name}]oxy") })
+    Some((name, !geo.is_empty()))
 }
 
 /// 2 本鎖のグリセロリン脂質の頭部 (sn-3 の O に付く基)。
@@ -232,9 +239,101 @@ fn head(class: &str) -> Option<&'static str> {
     })
 }
 
+/// スフィンゴ脂質 `Cer(d18:1/16:0)`, `SM(d18:0/18:1(9Z))`, `GlcCer(t18:1(8Z)/25:0(2OH[R]))`, `CerP(...)`, `GalCer(...)`。
+/// 塩基は `d` (1,3-ジオール, 2S,3R) と `t` (1,3,4-トリオール, 2S,3S,4R)。位置のない `d18:1` は 4E。
+/// アシルの後ろの `(2OH[R])` は 2 位のヒドロキシ
+fn parse_sphingo(name: &str, class: &str, body: &str) -> Option<ParseResult> {
+    let head = match class {
+        "Cer" => None,
+        "SM" => Some("[2-(trimethylazaniumyl)ethoxy(oxido)phosphoryl]oxy"),
+        "CerP" => Some("phosphonooxy"),
+        "GlcCer" => Some("beta-D-glucopyranosyloxy"),
+        "GalCer" => Some("beta-D-galactopyranosyloxy"),
+        _ => return None,
+    };
+    let (base, acyl) = body.split_once('/')?;
+    if acyl.contains('/') {
+        return None;
+    }
+    // 塩基
+    // (`m` は 1-デオキシ: 1 位がメチル。頭部は付かない)
+    let (tri, deoxy, b) = match base.as_bytes().first()? {
+        b'd' => (false, false, &base[1..]),
+        b't' => (true, false, &base[1..]),
+        b'm' if head.is_none() => (false, true, &base[1..]),
+        _ => return None,
+    };
+    let (nm, dbl) = match b.find('(') {
+        Some(k) => (&b[..k], Some(b[k + 1..].strip_suffix(')')?)),
+        None => (b, None),
+    };
+    let (n, m) = nm.split_once(':')?;
+    let (len, m): (usize, usize) = (n.parse().ok()?, m.parse().ok()?);
+    let mut bonds: Vec<(usize, char)> = Vec::new();
+    match dbl {
+        Some(d) => {
+            for x in d.split(',') {
+                let g = x.chars().last().filter(|c| matches!(c, 'E' | 'Z'))?;
+                bonds.push((x[..x.len() - 1].parse().ok()?, g));
+            }
+        }
+        None if m == 1 && !tri => bonds.push((4, 'E')),
+        // (位置のない `d18:2` は 4E,14Z のスフィンガジエニン)
+        None if m == 2 && !tri && len == 18 => bonds.extend([(4, 'E'), (14, 'Z')]),
+        None if m == 0 => {}
+        None => return None,
+    }
+    let first = if tri { 5 } else { 4 };
+    if bonds.len() != m || len < 6 || len > STEMS.len() || bonds.iter().any(|&(p, _)| p < first || p >= len) || m >= MULT.len() {
+        return None;
+    }
+    // アシル (`(2OH[R])`, `(2OH)` は `-OH(2R)` に)
+    let mut acyl = acyl.to_string();
+    for (from, to) in [("(2OH[R])", "-OH(2R)"), ("(2OH[S])", "-OH(2S)"), ("(2OH)", "-OH(2)")] {
+        if let Some(a) = acyl.strip_suffix(from) {
+            acyl = format!("{a}{to}");
+        }
+    }
+    let amino = if acyl == "0:0" {
+        "amino".to_string()
+    } else {
+        let (a, sq) = chain_name(&acyl)?;
+        if sq { format!("[{a}amino]") } else { format!("({a}amino)") }
+    };
+    let mut desc: Vec<(usize, String)> = vec![(2, "2S".into()), (3, if tri { "3S" } else { "3R" }.into())];
+    if tri {
+        desc.push((4, "4R".into()));
+    }
+    desc.extend(bonds.iter().map(|&(p, g)| (p, format!("{p}{g}"))));
+    desc.sort_by_key(|d| d.0);
+    let desc: Vec<String> = desc.into_iter().map(|d| d.1).collect();
+    let stem = STEMS[len - 1];
+    let locs: Vec<String> = bonds.iter().map(|b| b.0.to_string()).collect();
+    let chain = if bonds.is_empty() {
+        format!("{stem}an")
+    } else {
+        format!("{stem}{}-{}-{}en", if bonds.len() > 1 { "a" } else { "" }, locs.join(","), MULT[bonds.len()])
+    };
+    let text = match head {
+        None if deoxy => format!("({})-2-{amino}{chain}-3-ol", desc.join(",")),
+        None => format!("({})-2-{amino}{chain}e-{}", desc.join(","), if tri { "1,3,4-triol" } else { "1,3-diol" }),
+        Some(h) => format!("({})-2-{amino}-1-{h}{chain}-{}", desc.join(","), if tri { "3,4-diol" } else { "3-ol" }),
+    };
+    let mut r = crate::parse(&text).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    r.name = name.to_string();
+    r.warnings.push(format!("LIPID MAPS shorthand read as {text}"));
+    Some(r)
+}
+
 pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
     let open = name.find('(')?;
     let class = &name[..open];
+    if matches!(class, "Cer" | "SM" | "CerP" | "GlcCer" | "GalCer") {
+        return parse_sphingo(name, class, name[open + 1..].strip_suffix(')')?);
+    }
     if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "PGP" | "CL") {
         return None;
     }
