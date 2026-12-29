@@ -21,7 +21,7 @@ use molrs::canon::to_canonical_smiles;
 use molrs::graph::build_molecule_graph;
 
 let graph = build_molecule_graph("OCC").unwrap();
-assert_eq!(to_canonical_smiles(&graph), "CCO");
+assert_eq!(to_canonical_smiles(&graph), "C(C)O");
 ```
 
 ### Python (`PyPI`)
