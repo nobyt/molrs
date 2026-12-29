@@ -17,13 +17,11 @@ cargo add molrs-core --features editing
 ```
 
 ```rust
-use molrs::smiles::parse_smiles;
+use molrs::canon::to_canonical_smiles;
 use molrs::graph::build_molecule_graph;
-use molrs::canon::{canonical_smiles, CanonMode};
 
-let parsed = parse_smiles("OCC").unwrap();
-let graph = build_molecule_graph(&parsed).unwrap();
-assert_eq!(canonical_smiles(&graph, CanonMode::Strict), "CCO");
+let graph = build_molecule_graph("OCC").unwrap();
+assert_eq!(to_canonical_smiles(&graph), "C(C)O");
 ```
 
 ### Python (`PyPI`)
