@@ -3203,3 +3203,14 @@ fn lipid_maps_oxidized_chains() {
     same("PGP(a-13:0/a-13:0)", "CCC(C)CCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](COP(=O)(O)O)O)OC(=O)CCCCCCCCC(C)CC");
     same("PE(22:5(4Z,7Z,10Z,13Z,19Z)-O(16,17)/18:1(11Z))", "CCCCCC/C=C\\CCCCCCCCCC(=O)O[C@H](COC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC1C(O1)C/C=C\\CC)COP(=O)(O)OCCN");
 }
+
+#[test]
+fn lipid_maps_sphingolipid_shorthand() {
+    // 塩基 d (2S,3R; 位置のない d18:1 は 4E, d18:2 は 4E,14Z), t (2S,3S,4R), m (1-デオキシ)。頭部 SM / CerP / GlcCer
+    same("SM(d18:1/20:0)", "CCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)([O-])OCC[N+](C)(C)C)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+    same("Cer(m18:1(4E)/26:1(17Z))", "CCCCCCCCCCCCC/C=C/[C@H]([C@H](C)NC(=O)CCCCCCCCCCCCCCC/C=C\\CCCCCCCC)O");
+    same("Cer(d18:2/18:0(2OH))", "CCCCCCCCCCCCCCCCC(C(=O)N[C@@H](CO)[C@@H](/C=C/CCCCCCCC/C=C\\CCC)O)O");
+    same("GlcCer(d18:1/22:0)", "CCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+    same("Cer(t17:0/22:0(2OH))", "CCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](CO)[C@@H]([C@@H](CCCCCCCCCCCCC)O)O)O");
+    same("CerP(d18:1/18:0)", "CCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)(O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+}
