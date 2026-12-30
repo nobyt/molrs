@@ -216,29 +216,78 @@ pub fn candidates(name: &str) -> Vec<String> {
     out
 }
 
-/// `cyclopenta[4,5]pyrido[3',2':4,5]thieno` の先頭の 2 つのロカントは、次の成分の `[3',2':...]` に付く側なので
-/// `[4',5']` (プライムが抜けている)。
+/// 付加成分が鎖になった縮合名のプライムを戻す。右 (母体側) から数えて k 段目の付加成分の 4 つのロカント
+/// `[4',3':4,5]` は `[a(k),b(k):c(k-1),d(k-1)]`、2 つのロカント `[4,5]` は右隣の段と同じプライム:
+/// `cyclopenta[4,5]pyrido[3',2':4,5]thieno` → `cyclopenta[4',5']pyrido...`,
+/// `pyrano[4',3':4,5]pyrido[3',2':4,5]furo` → `pyrano[4'',3'':4',5']pyrido[3',2':4,5]furo`。
 fn prime_chained_fusion(s: &str) -> String {
+    #[derive(Clone, Copy, PartialEq)]
+    enum K {
+        P4([char; 4]),
+        P2([char; 2]),
+        Other,
+    }
+    // 角括弧の位置と種類
     let b = s.as_bytes();
-    let mut out = String::new();
+    let mut toks: Vec<(usize, usize, K)> = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'[' && i + 4 < b.len() && b[i + 1].is_ascii_digit() && b[i + 2] == b',' && b[i + 3].is_ascii_digit() && b[i + 4] == b']' {
-            // 続く成分名の後が `[d',d':`
-            let mut j = i + 5;
-            while j < b.len() && b[j].is_ascii_lowercase() {
-                j += 1;
-            }
-            if j > i + 5 && b.get(j) == Some(&b'[') && b.get(j + 1).is_some_and(u8::is_ascii_digit) && b.get(j + 2) == Some(&b'\'') {
-                out.push_str(&format!("[{}',{}']", b[i + 1] as char, b[i + 3] as char));
-                i += 5;
+        if b[i] == b'[' {
+            if let Some(e) = s[i..].find(']').map(|e| i + e) {
+                let body: Vec<char> = s[i + 1..e].chars().collect();
+                let d = |k: usize| body.get(k).is_some_and(|c| c.is_ascii_digit());
+                let kind = if body.len() == 9 && d(0) && body[1] == '\'' && body[2] == ',' && d(3) && body[4] == '\'' && body[5] == ':' && d(6) && body[7] == ',' && d(8) {
+                    K::P4([body[0], body[3], body[6], body[8]])
+                } else if body.len() == 3 && d(0) && body[1] == ',' && d(2) {
+                    K::P2([body[0], body[2]])
+                } else {
+                    K::Other
+                };
+                toks.push((i, e + 1, kind));
+                i = e + 1;
                 continue;
             }
         }
-        let ch = s[i..].chars().next().unwrap();
-        out.push(ch);
-        i += ch.len_utf8();
+        i += 1;
     }
+    let mut rep: Vec<Option<String>> = vec![None; toks.len()];
+    // 右から: 次の角括弧との間が小文字の成分名だけなら同じ鎖
+    let mut level = 0usize;
+    for t in (0..toks.len()).rev() {
+        let linked = t + 1 < toks.len() && {
+            let gap = &s[toks[t].1..toks[t + 1].0];
+            !gap.is_empty() && gap.bytes().all(|c| c.is_ascii_lowercase())
+        };
+        if !linked {
+            level = 0;
+        }
+        let p = |n: usize| "'".repeat(n);
+        match toks[t].2 {
+            K::P4(c) => {
+                level = if linked { level + 1 } else { 1 };
+                if level >= 2 {
+                    rep[t] = Some(format!("[{}{},{}{}:{}{},{}{}]", c[0], p(level), c[1], p(level), c[2], p(level - 1), c[3], p(level - 1)));
+                }
+            }
+            K::P2(c) => {
+                if linked && level >= 1 {
+                    rep[t] = Some(format!("[{}{},{}{}]", c[0], p(level), c[1], p(level)));
+                }
+                level = 0;
+            }
+            K::Other => level = 0,
+        }
+    }
+    let mut out = String::new();
+    let mut last = 0;
+    for (t, r) in toks.iter().zip(rep) {
+        if let Some(r) = r {
+            out.push_str(&s[last..t.0]);
+            out.push_str(&r);
+            last = t.1;
+        }
+    }
+    out.push_str(&s[last..]);
     out
 }
 

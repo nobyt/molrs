@@ -3250,3 +3250,12 @@ fn dehyphenated_primed_and_multi_letter_fusion_descriptors() {
         "CCCCN1C2=C(C=C(C1=N)C(=O)NC(C)C3=CC=CC=C3)C(=O)N4C=CC=CC4=N2",
     );
 }
+
+#[test]
+fn dehyphenated_three_level_fusion_primes() {
+    // `pyrano(4345)pyrido(3245)furo(32d)` = pyrano[4'',3'':4',5']pyrido[3',2':4,5]furo[3,2-d]
+    same(
+        "225trimethyl8(piperazin1yl)14dihydro2Hpyrano(4345)pyrido(3245)furo(32d)pyrimidine",
+        "N1=CN=C2C(=C1N1CCNCC1)OC1=C2C2=C(C(=N1)C)COC(C2)(C)C",
+    );
+}
