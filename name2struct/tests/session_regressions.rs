@@ -3281,3 +3281,19 @@ fn dehyphenated_bis_primes_added_hydrogen_and_yl_bracket() {
     same("Nphenethyl2(4pyrrolidin1ylsulfonylphenoxy)acetamide", "C1CCN(C1)S(=O)(=O)C2=CC=C(C=C2)OCC(=O)NCCC3=CC=CC=C3");
     same("(4Chloro6morpholin4YL(135)triazin2YL)ptolylamine", "CC1=CC=C(C=C1)NC2=NC(=NC(=N2)Cl)N3CCOCC3");
 }
+
+#[test]
+fn dehyphenated_von_baeyer_superscripts_and_multiple_added_hydrogen() {
+    // `(6650~27~0~914~0~1519~)` = [6.6.5.0~2,7~.0~9,14~.0~15,19~], 末尾の `(nonpreferredname)`,
+    // `26(3H7H)dione` = 2,6(3H,7H)-dione, `33(3aH)`, `NNethane12diylbis(` = N,N'-ethane-1,2-diylbis(
+    same(
+        "1Bromo17phenyl17azapentacyclo(6650~27~0~914~0~1519~)nonadeca24691113hexaene1618dione(nonpreferredname)",
+        "C1=CC=C(C=C1)N2C(=O)C3C4C5=CC=CC=C5C(C3C2=O)(C6=CC=CC=C46)Br",
+    );
+    same("8((2chlorobenzyl)thio)7isopentyl13dimethyl1Hpurine26(3H7H)dione", "CC(C)CCN1C2=C(N=C1SCC3=CC=CC=C3Cl)N(C(=O)N(C2=O)C)C");
+    same("NNethane12diylbis(3bromo5nitrobenzenecarboximidamide)", "C1=C(C=C(C=C1[N+](=O)[O-])Br)C(=NCCN=C(C2=CC(=CC(=C2)Br)[N+](=O)[O-])N)N");
+    same(
+        "(1S2S3aR)2(4chlorophenyl)1pivaloyl12dihydropyrrolo(12a)quinoline33(3aH)dicarbonitrile",
+        "CC(C)(C)C(=O)[C@@H]1[C@H](C([C@@H]2N1C3=CC=CC=C3C=C2)(C#N)C#N)C4=CC=C(C=C4)Cl",
+    );
+}

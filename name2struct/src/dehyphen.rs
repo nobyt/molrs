@@ -118,6 +118,35 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     if ok && !parts.is_empty() {
         return Some(format!("({})", parts.join(",")));
     }
+    // von Baeyer の記述子の点が抜けた形 `(6650~27~0~914~0~1519~)` = [6.6.5.0~2,7~.0~9,14~.0~15,19~]
+    if s.contains('~') && next.is_some_and(|x| x.is_ascii_alphabetic()) {
+        if let Some(v) = von_baeyer_squashed(&s) {
+            return Some(v);
+        }
+    }
+    // 付加水素がいくつか `(1H5H)`, `(5H6aH)` = (1H,5H)
+    {
+        let mut hs = Vec::new();
+        let mut k = 0;
+        while k < c.len() {
+            let d0 = k;
+            while k < c.len() && c[k].is_ascii_digit() {
+                k += 1;
+            }
+            if k > d0 && k + 1 < c.len() && matches!(c[k], 'a'..='d') && matches!(c[k + 1], 'H' | 'h') {
+                k += 1;
+            }
+            if k == d0 || k >= c.len() || !matches!(c[k], 'H' | 'h') {
+                hs.clear();
+                break;
+            }
+            hs.push(format!("{}H", c[d0..k].iter().collect::<String>()));
+            k += 1;
+        }
+        if hs.len() >= 2 {
+            return Some(format!("({})", hs.join(",")));
+        }
+    }
     // 付加水素 `(1H)` / 同位体 `(13C)` はそのまま
     if c.len() >= 2 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && matches!(c[c.len() - 1], 'H' | 'h') {
         return Some(format!("({}H)", c[..c.len() - 1].iter().collect::<String>()));
@@ -156,6 +185,48 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     None
 }
 
+/// `6650~27~0~914~0~1519~`: 主環の 3 つの橋と 2 次の橋の長さは 1 桁、上付きの 2 つのロカントは昇順で原子数以下になる分け方
+fn von_baeyer_squashed(s: &str) -> Option<String> {
+    let t: Vec<&str> = s.split('~').collect();
+    if t.len() < 3 || !t.last()?.is_empty() || t.iter().any(|x| !x.bytes().all(|c| c.is_ascii_digit())) {
+        return None;
+    }
+    // t[0] = 主環の 3 つ + 最初の 2 次の橋, 以降 (上付き, 2 次の橋) の繰り返し, 最後は上付き
+    let head = t[0].as_bytes();
+    if head.len() != 4 || t.len() % 2 != 1 {
+        return None;
+    }
+    let main: Vec<usize> = head[..3].iter().map(|c| (c - b'0') as usize).collect();
+    let mut sec: Vec<usize> = vec![(head[3] - b'0') as usize];
+    let mut sup: Vec<&str> = Vec::new();
+    for (k, x) in t[1..t.len() - 1].iter().enumerate() {
+        if k % 2 == 0 {
+            sup.push(x);
+        } else {
+            if x.len() != 1 {
+                return None;
+            }
+            sec.push(x.parse().ok()?);
+        }
+    }
+    if sup.len() != sec.len() {
+        return None;
+    }
+    let total: usize = main.iter().sum::<usize>() + sec.iter().sum::<usize>() + 2;
+    let mut parts: Vec<String> = vec![main.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(".")];
+    for (b, x) in sec.iter().zip(&sup) {
+        // 昇順で原子数以下になる分け方がただ 1 つ
+        let splits: Vec<(usize, usize)> = (1..x.len())
+            .filter(|&k| !x[k..].starts_with('0'))
+            .filter_map(|k| Some((x[..k].parse::<usize>().ok()?, x[k..].parse::<usize>().ok()?)))
+            .filter(|&(a, c)| a >= 1 && a < c && c <= total)
+            .collect();
+        let [(a, c)] = splits[..] else { return None };
+        parts.push(format!("{b}~{a},{c}~"));
+    }
+    Some(format!("[{}]", parts.join(".")))
+}
+
 /// ハイフンの抜けた名前なら、区切りを戻した候補を返す。
 pub fn candidates(name: &str) -> Vec<String> {
     if name.contains(['-', ',', ' ', ';', '\'']) || !name.is_ascii() {
@@ -167,6 +238,12 @@ pub fn candidates(name: &str) -> Vec<String> {
         return Vec::new();
     }
     let mut t = name.to_string();
+    // 末尾の注記 `(nonpreferredname)`
+    if let Some(k) = t.to_ascii_lowercase().rfind("(nonpreferredname)") {
+        if k + 18 == t.len() {
+            t.truncate(k);
+        }
+    }
     // `carboxylicacid`, `benzoicacid`
     for (f, r) in [("icacid", "ic acid"), ("icAcid", "ic acid"), ("betacarbolin", "beta-carbolin"), ("alphacarbolin", "alpha-carbolin"), ("gammacarbolin", "gamma-carbolin")] {
         if let Some(k) = t.rfind(f) {
@@ -243,6 +320,10 @@ fn added_h_locants(s: &str) -> String {
                         while k < ib.len() && ib[k].is_ascii_digit() {
                             k += 1;
                         }
+                        // (`6aH`)
+                        if k > d0 && k + 1 < ib.len() && matches!(ib[k], 'a'..='d') && matches!(ib[k + 1], 'H' | 'h') {
+                            k += 1;
+                        }
                         if k == d0 || k >= ib.len() || !matches!(ib[k], 'H' | 'h') {
                             ok = false;
                             break;
@@ -252,7 +333,8 @@ fn added_h_locants(s: &str) -> String {
                     }
                     if ok && multiplier_at(&lc, e + 1) == Some(j - st) {
                         let locs: Vec<String> = c[st..j].iter().map(|x| x.to_string()).collect();
-                        out.push_str(&format!("{}({})-", locs.join(","), hs.join(",")));
+                        // (括弧の中は `paren_content` が `(1H,5H)` にする)
+                        out.push_str(&format!("{}({})", locs.join(","), hs.concat()));
                         i = e + 1;
                         continue;
                     }
@@ -294,6 +376,12 @@ fn bis_primes(s: &str) -> String {
     }
     if let Some(r) = s.strip_prefix("nn(").or_else(|| s.strip_prefix("NN(")) {
         return format!("N,N'-({r}");
+    }
+    // `nnbenzene-1,2-diylbis(` = N,N'-benzene-1,2-diylbis(
+    if let Some(r) = s.strip_prefix("nn").or_else(|| s.strip_prefix("NN")) {
+        if r.starts_with(|c: char| c.is_ascii_lowercase()) && r.find("diylbis(").is_some_and(|k| !r[..k].contains('(')) {
+            return format!("N,N'-{r}");
+        }
     }
     s.to_string()
 }
@@ -613,14 +701,27 @@ fn rehyphen0(name: &str) -> String {
             }
             // 付加水素 `quinolin2(1H)one`
             if i < n && c[i] == '(' {
-                let rest: String = c[i..n.min(i + 6)].iter().collect();
+                let rest: String = c[i..n.min(i + 16)].iter().collect();
                 if let Some(k) = rest.find(')') {
                     let inner = &rest[1..k];
-                    if inner.len() >= 2 && inner[..inner.len() - 1].chars().all(|x| x.is_ascii_digit()) && inner.ends_with(['H', 'h']) {
-                        o.push('(');
-                        o.extend(inner[..inner.len() - 1].chars());
-                        o.push('H');
-                        o.push(')');
+                    // (`(1H)`, `(3aH)`, いくつかなら `(1H5H)` = (1H,5H))
+                    let inner_c: Vec<char> = inner.chars().collect();
+                    let multi = paren_content(&inner_c, None).filter(|p| p.contains("H,"));
+                    let one = inner.len() >= 2 && inner.ends_with(['H', 'h']) && {
+                        let body = &inner[..inner.len() - 1];
+                        let digits = body.trim_end_matches(['a', 'b', 'c', 'd']);
+                        !digits.is_empty() && digits.chars().all(|x| x.is_ascii_digit()) && body.len() - digits.len() <= 1
+                    };
+                    if one || multi.is_some() {
+                        match multi {
+                            Some(m) => o.extend(m.chars()),
+                            None => {
+                                o.push('(');
+                                o.extend(inner[..inner.len() - 1].chars());
+                                o.push('H');
+                                o.push(')');
+                            }
+                        }
                         i += k + 1;
                         if i < n && c[i].is_ascii_alphabetic() {
                             o.push('-');
