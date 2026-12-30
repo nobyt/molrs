@@ -1897,3 +1897,14 @@ fn marks_without_meaning() {
         ("Cl[C@H]1C[C@]2(C1)C[C@@H](Cl)C2", "(2R,4S,6R)-2,6-dichlorospiro[3.3]heptane"),
     ]);
 }
+
+/// 複素単環とベンゼンの縮合は、ベンゼン環で付く場合も 1 つの成分 (P-25.3.5)。複素環があればベンゼンは母体にならない。
+#[test]
+fn benzo_heterocycles_as_attached_components() {
+    check(&[
+        ("N1=CC=CC2=CC3=C(C=C12)C=C1C(ON=C1)=C3", "[1,2]benzoxazolo[6,5-g]quinoline"),
+        ("c1cnc2cc3cc4sccc4cc3cc2c1", "[1]benzothieno[5,6-g]quinoline"),
+        ("c1cc2cc3ccccc3cc2s1", "naphtho[2,3-b]thiophene"),
+        ("O1c2ccccc2B2c3ccccc3Oc3cccc1c23", "benzo[b][1,4]benzoxaborinino[4,3,2-de][1,4]benzoxaborinine"),
+    ]);
+}
