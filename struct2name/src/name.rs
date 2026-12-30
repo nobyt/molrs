@@ -1368,7 +1368,7 @@ impl<'a> Namer<'a> {
         // 倍数命名の単位: つなぐ位置を必ず書く
         let unit = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).any(|s| s.text == "\u{1}");
         let (lone, whole) = (lone && !unit && !achain, whole && !unit && !achain);
-        let k_yl = matches!(j.end, End::Yl(1)) && j.anchors.len() == 1;
+        let k_yl = matches!(j.end, End::Yl(1)) && !dbl.is_empty();
         // P-14.3.4.4: `phenylethynyl`, `oxoethenyl` (置換できる位置が 1 か所)
         let two = !self.opt.full && !marked && !unit && !achain && ring.is_none() && atoms.len() == 2 && matches!(j.end, End::Yl(1)) && charged.is_empty() && j.extra.is_empty() && subs.len() == 1 && {
             let a = subs[0].0;

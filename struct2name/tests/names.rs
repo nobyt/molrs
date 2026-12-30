@@ -1872,6 +1872,7 @@ fn two_carbon_unsaturated_prefixes() {
         ("C(#Cc1ccccc1)c1ccc(C(=O)O)cc1", "4-(phenylethynyl)benzoic acid"),
         ("C=Cc1ccc(C(=O)O)cc1", "4-ethenylbenzoic acid"),
         ("Cl/C=C/Cl", "(1E)-1,2-dichloroethene"),
+        ("OC(=O)c1ccc(C/C=N/OC)cc1", "4-[(2E)-2-(methoxyimino)ethyl]benzoic acid"),
     ]);
 }
 
