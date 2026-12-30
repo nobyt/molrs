@@ -1838,3 +1838,14 @@ fn phosphorimidic_acids_and_adducts() {
         ("C1=CC=C2C#CC3=CC=C(C=C3)C#CC4=CC=CC=C4C#CC#CC5=CC=CC=C5C#CC6=CC=C(C=C6)C#CC7=CC=CC=C7C#CC#CC2=C1", "heptacyclo[44.2.2.2^{22,25}.0^{4,9}.0^{14,19}.0^{28,33}.0^{38,43}]dopentaconta-1(48),4,6,8,14,16,18,22,24,28,30,32,38,40,42,46,49,51-octadecaen-2,10,12,20,26,34,36,44-octayne"),
     ]);
 }
+
+/// 同順位の基本成分の位置 (P-25.3.4.2.1, P-25.3.4.2.4)。
+#[test]
+fn placement_of_equal_parent_components() {
+    check(&[
+        ("s1cc2ccsc2c1", "thieno[3,4-b]thiophene"),
+        ("o1cc2ccoc2c1", "furo[3,4-b]furan"),
+        ("c1ccc2c(c1)[nH]c1c2ccc2[nH]c3ccccc3c12", "5,12-dihydroindolo[3,2-a]carbazole"),
+        ("Oc1cc2CCN3Cc4c(O)c(O)ccc4CC3c2cc1O", "5,8,13,13a-tetrahydro-6H-isoquinolino[3,2-a]isoquinoline-2,3,9,10-tetrol"),
+    ]);
+}

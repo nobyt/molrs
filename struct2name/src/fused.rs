@@ -823,9 +823,35 @@ fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: 
         })
     };
     bases.sort_by_cached_key(|p| (ambiguous(p), seniority(m, p, &rings)));
-    let mut tried = 0;
+    let (mut tried, mut tied) = (0, 0);
     // 同じ基本成分が 2 つ以上、1 つの成分に付くとき (`benzo[1,2-b:4,5-b']difuran`)
     let parts: Vec<(u32, Part)> = bases.iter().map(|p| (masks[&p.atoms], p.clone())).collect();
+    // 同順位の基本成分が 2 つ以上あれば、位置を P-25.3.4.2.1 と縮合の記号の低さ (P-25.3.4.2.4) で決める:
+    // `thieno[3,4-b]thiophene` (`thieno[2,3-c]thiophene` でない)
+    let outside = |cx: &Ctx, bm: u32| {
+        let mut left = full & !bm;
+        let mut groups = Vec::new();
+        while left != 0 {
+            let g = cx.grow(1 << left.trailing_zeros(), left);
+            groups.push(g);
+            left &= !g;
+        }
+        groups
+    };
+    let ranks: Vec<_> = bases.iter().map(|p| (ambiguous(p), seniority(m, p, &rings))).collect();
+    let mut i = 0;
+    while i < bases.len() {
+        let j = (i..bases.len()).find(|&j| ranks[j] != ranks[i]).unwrap_or(bases.len());
+        if (2..=24).contains(&(j - i)) && tied < 24 {
+            tied += j - i;
+            bases[i..j].sort_by_cached_key(|p| {
+                let groups = outside(&cx, masks[&p.atoms]);
+                let k = fuse_name(&mut cx, p, &groups).map(|x| x.0);
+                (k.is_none(), k)
+            });
+        }
+        i = j;
+    }
     for base in bases {
         let bm = masks[&base.atoms];
         // benzo 複素環は、多重母体名を妨げるなら 1 つの成分としない (P-25.3.5.3)
@@ -844,14 +870,8 @@ fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: 
                 }
             }
         }
-        let mut left = full & !bm;
-        let mut groups = Vec::new();
-        while left != 0 {
-            let g = cx.grow(1 << left.trailing_zeros(), left);
-            groups.push(g);
-            left &= !g;
-        }
-        let Some(name) = fuse_name(&mut cx, &base, &groups) else { continue };
+        let groups = outside(&cx, bm);
+        let Some((_, name)) = fuse_name(&mut cx, &base, &groups) else { continue };
         if let Some(o) = only.as_deref_mut() {
             *o = Some(seniority(m, &base, &rings));
             return vec![(name, vec![])];
@@ -1068,7 +1088,11 @@ struct Attached {
     plain: bool,
 }
 
-fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
+/// 基本成分の位置の順位: 高次の成分の深さ、1 次の成分の数、同じ成分の数、1 次の成分の順位、
+/// 文字の組、引用順の文字、ロカント。
+type PlaceKey = (usize, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<PartRank>, Vec<usize>, Vec<usize>, String);
+
+fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<(PlaceKey, String)> {
     let m = cx.m;
     let rings = cx.rings.clone();
     let mut firsts = Vec::new();
@@ -1095,8 +1119,14 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
             best = Some((k, v));
         }
     }
-    let (_, v) = best?;
+    let ((all, cited, locs), v) = best?;
+    let same = v.iter().map(|a| v.iter().filter(|b| (&a.pre, &a.head) == (&b.pre, &b.head)).count()).max().unwrap_or(0);
+    let mut senior: Vec<PartRank> = firsts.iter().map(|c| seniority(m, &c[0].0, &rings)).collect();
+    senior.sort();
+    // 2 次の成分のロカントはプライム 1 つ、3 次は 2 つ
+    let depth = v.iter().map(|a| if a.head.is_empty() { 0 } else { a.head.split(|c| c != '\'').map(str::len).max().unwrap_or(0).max(1) }).max().unwrap_or(0);
     let mut out = attached_text(v)?;
+    let key = (depth, std::cmp::Reverse(groups.len()), std::cmp::Reverse(same), senior, all, cited, locs);
     out.push_str(&base.base);
     // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`)
     if base.plain && base.rings == 1 && base.atoms.len() != 6 {
@@ -1107,7 +1137,7 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<String> {
         }
         out.push_str(&format!("[{}]annulene", base.atoms.len()));
     }
-    Some(out)
+    Some((key, out))
 }
 
 /// 基本成分 (原子 `on`, 周囲の結合 `per`) に付く成分と、それに付く高次の成分。引用順のロカントが低いもの (P-25.3.4.2.2 (c))。
