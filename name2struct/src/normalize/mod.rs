@@ -3096,9 +3096,8 @@ fn pseudo_halide_words(n: Normalized) -> Normalized {
             }
         } else if head.ends_with("phosphorimidic") && word.strip_prefix("tri").is_some_and(|w| PSEUDO.contains(&w) || ["amide", "chloride", "fluoride", "bromide"].contains(&w))
             || (head.ends_with("phosphonimidic") && di || head.ends_with("phosphinimidic") && !di) && ["amide", "chloride", "fluoride", "bromide"].contains(&one)
+            || ["chloride", "fluoride", "bromide"].contains(&one) && PSEUDO.iter().any(|w| head.ends_with(&format!("{}ic", w.trim_end_matches('e').replace("cyanat", "cyanatid"))) || head.ends_with(&format!("{}othioic", w.trim_end_matches('e').replace("cyanat", "cyanatid"))))
         {
-            hits.push((i, i + 1, "-".into()));
-        } else if ["chloride", "fluoride", "bromide"].contains(&one) && PSEUDO.iter().any(|w| head.ends_with(&format!("{}ic", w.trim_end_matches('e').replace("cyanat", "cyanatid"))) || head.ends_with(&format!("{}othioic", w.trim_end_matches('e').replace("cyanat", "cyanatid")))) {
             hits.push((i, i + 1, "-".into()));
         }
     }
