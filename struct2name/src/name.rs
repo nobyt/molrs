@@ -1368,7 +1368,13 @@ impl<'a> Namer<'a> {
         // 倍数命名の単位: つなぐ位置を必ず書く
         let unit = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).any(|s| s.text == "\u{1}");
         let (lone, whole) = (lone && !unit && !achain, whole && !unit && !achain);
-        let one = sole || lone || whole;
+        let k_yl = matches!(j.end, End::Yl(1)) && j.anchors.len() == 1;
+        // P-14.3.4.4: `phenylethynyl`, `oxoethenyl` (置換できる位置が 1 か所)
+        let two = !self.opt.full && !marked && !unit && !achain && ring.is_none() && atoms.len() == 2 && matches!(j.end, End::Yl(1)) && charged.is_empty() && j.extra.is_empty() && subs.len() == 1 && {
+            let a = subs[0].0;
+            !j.anchors.contains(&a) && (!trp.is_empty() || !dbl.is_empty() && m.adj[a].iter().filter(|x| x.1 == 2).count() == 2)
+        };
+        let one = sole || lone || whole || two;
         // P-14.3.4.2 (d): `propene`, `cyclohexene`, `(Z)-cyclooctene`
         let unsat = !self.opt.full && items == 0 && matches!(j.end, End::None) && dbl.len() + trp.len() == 1 && (ring.is_none() && atoms.len() == 3 || ring.as_ref().is_some_and(|r| r.comps.len() == 1 && r.comps[0].style == Style::Ene) && atoms.iter().all(|&a| m.is_c(a)) && rings::block_bonds(m, &atoms).len() == atoms.len());
         let oxirane = !self.opt.full && items == 1 && ring.as_ref().is_some_and(|r| r.comps.len() == 1 && matches!(r.comps[0].name.as_str(), "oxirane" | "thiirane" | "pyrazine")) && hy.iter().all(|h| h.hydro.is_empty()) && !matches!(&j.end, End::Yl(_) if ring.as_ref().is_some_and(|r| r.comps[0].name == "pyrazine")) && charged.is_empty();
@@ -1385,7 +1391,8 @@ impl<'a> Namer<'a> {
         if !stereo.is_empty() {
             // (すべて同じ基で置換した環でも、立体の位置は書く: `(1R,2R)-hexafluorocyclobutane-1,2-diyl`)
             // 環の外の C=N だけの E/Z にはロカントを付けない (`(Z)-N'-hydroxybenzene-1-carboximidamide`)
-            let bare = sole || lone || unsat || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
+            // `(E)-2-phenylethen-1-yl`: 二重結合が 1 本しかない骨格
+            let bare = sole || lone || unsat || !self.opt.full && ring.is_none() && atoms.len() == 2 && rs.is_empty() && !achain && k_yl || rs.is_empty() && stereo.len() == 1 && matches!(j.end, End::Add(_)) && ez.iter().all(|x| x.1.is_none() && j.anchors.contains(&x.0));
             // `[2(2')E]-[2,2'-biindolylidene]`: 環集合をつなぐ二重結合は両端を書く (P-93.5.1.4.2.1)
             let link = ring.as_ref().filter(|r| r.bi && !self.opt.full).and_then(|r| r.links.chunks(2).find(|l| m.ez.contains_key(&key(l[0], l[1])))).map(|l| {
                 let (x, y) = (at(&n, l[0]), at(&n, l[1]));
@@ -1720,7 +1727,9 @@ impl<'a> Namer<'a> {
                 } else if charged.is_empty() && ring.is_none() && saturated && first {
                     format!("{}{w}", stem(atoms.len() as u32))
                 } else if ring.is_none() && atoms.len() <= 2 && charged.is_empty() {
-                    attach(&base, "", w)
+                    // `2-phenylethen-1-yl` (P-32.3): 置換基にロカントがあれば 1 も書く
+                    let show = !self.opt.full && !one && !dbl.is_empty() && !(subs.is_empty() && j.extra.is_empty());
+                    attach(&base, if show { "1" } else { "" }, w)
                 } else {
                     attach(&base, &if sole { String::new() } else { locs }, w)
                 }
