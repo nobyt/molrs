@@ -15,7 +15,7 @@ mod suffixes;
 pub use acids::ACIDS;
 pub use groups::GROUPS;
 pub use ions::IONS;
-pub use rings::RINGS;
+pub use rings::{rings_from, RINGS};
 pub use suffixes::SUFFIXES;
 
 use std::sync::OnceLock;

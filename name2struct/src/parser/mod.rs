@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use crate::ast::*;
 use crate::lexicon::{
-    chain_stems, AcidForm, A_PREFIXES, ACIDS, BASIC_MULT, COMPLEX_MULT, GROUPS, IONS, RINGS,
+    chain_stems, AcidForm, A_PREFIXES, ACIDS, BASIC_MULT, COMPLEX_MULT, GROUPS, IONS, rings_from, RINGS,
     SUFFIXES,
 };
 
@@ -1703,10 +1703,10 @@ impl<'a> Parser<'a> {
                 if reps.is_empty() {
                     continue;
                 }
-                for def in RINGS.iter() {
+                for def in rings_from(self.lx.lo_byte(q)).filter(|d| self.lx.at(q, d.stem)) {
                     let carbo = def.smiles.contains('c') && def.smiles.chars().all(|c| !c.is_ascii_alphabetic() || c == 'c' || c == 'C');
                     let fused = def.smiles.bytes().filter(|c| c.is_ascii_digit()).count() >= 4;
-                    if carbo && fused && def.replace.is_none() && self.lx.at(q, def.stem) {
+                    if carbo && fused && def.replace.is_none() {
                         let pe = q + def.stem.len();
                         out.push((mk(ParentKind::Ring(def), reps.clone(), vec![], None, pe), pe, true));
                     }
@@ -1714,7 +1714,7 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- 保持名の環 ----
-        for def in RINGS.iter() {
+        for def in rings_from(self.lx.lo_byte(p)) {
             if let Some((el, _n)) = def.replace {
                 let Some(locs) = lead else { continue };
                 if self.lx.at(p, def.stem) {
@@ -1766,17 +1766,16 @@ impl<'a> Parser<'a> {
         // ---- 酸 ----
         for def in ACIDS {
             for (form_name, form) in def.forms() {
-                let lit = if form == AcidForm::Acid { format!("{form_name} acid") } else { form_name.to_string() };
-                if self.lx.at(p, &lit) {
-                    let pe = p + lit.len();
+                let tail = if form == AcidForm::Acid { " acid" } else { "" };
+                let pe = p + form_name.len() + tail.len();
+                if self.lx.at(p, form_name) && self.lx.at(p + form_name.len(), tail) {
                     out.push((mk(ParentKind::Acid(def, form), vec![], vec![], None, pe), pe, false));
                 }
             }
             // `benzohydrazide`, `acetohydrazide`
             if let Some(stem) = def.amide.and_then(|a| a.strip_suffix("amide")) {
-                let lit = format!("{stem}ohydrazide");
-                if self.lx.at(p, &lit) {
-                    let pe = p + lit.len();
+                let pe = p + stem.len() + "ohydrazide".len();
+                if self.lx.at(p, stem) && self.lx.at(p + stem.len(), "ohydrazide") {
                     out.push((mk(ParentKind::Acid(def, AcidForm::Hydrazide), vec![], vec![], None, pe), pe, false));
                 }
             }
@@ -2021,9 +2020,9 @@ impl<'a> Parser<'a> {
                 }
                 for def in ACIDS.iter().filter(|d| d.acid_atoms.len() == 1 && !d.smiles.contains(|c: char| c.is_ascii_digit())) {
                     for (form_name, form) in def.forms() {
-                        let lit = if form == AcidForm::Acid { format!("{form_name} acid") } else { form_name.to_string() };
-                        if self.lx.at(q, &lit) {
-                            let q2 = q + lit.len();
+                        let tail = if form == AcidForm::Acid { " acid" } else { "" };
+                        let q2 = q + form_name.len() + tail.len();
+                        if self.lx.at(q, form_name) && self.lx.at(q + form_name.len(), tail) {
                             chains.push((ParentAst { kind: ParentKind::Acid(def, form), replacements: vec![], unsat: vec![], spelling: None, span: q..q2 }, q2));
                         }
                     }
@@ -2794,14 +2793,13 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        for def in RINGS.iter() {
-            if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || def.replace.is_some() || !def.allow_suffix {
+        for def in rings_from(self.lx.lo_byte(p)) {
+            // (名前の綴りを先に調べる: ほとんどの環がここで落ちる)
+            let q = p + def.stem.len();
+            if !self.lx.at(p, def.stem) || self.lx.lo_byte(q) != Some(b'o') || !def.smiles.bytes().any(|c| c.is_ascii_lowercase()) || def.replace.is_some() || !def.allow_suffix {
                 continue;
             }
-            let form = format!("{}o", def.stem);
-            if self.lx.at(p, &form) {
-                out.push((FusionComp::Ring(def, vec![]), p + form.len()));
-            }
+            out.push((FusionComp::Ring(def, vec![]), q + 1));
         }
         // [1,2,4]triazolo, tetrazolo, [1,3]dioxolo
         let mut leads: Vec<(Option<Vec<Locant>>, usize)> = vec![(None, p)];
@@ -2938,8 +2936,8 @@ impl<'a> Parser<'a> {
             }
         }
         for (lead, q) in leads {
-            for def in RINGS.iter() {
-                if !def.smiles.chars().any(|c| c.is_ascii_lowercase()) || !def.allow_suffix || !self.lx.at(q, def.stem) {
+            for def in rings_from(self.lx.lo_byte(q)) {
+                if !self.lx.at(q, def.stem) || !def.allow_suffix || !def.smiles.bytes().any(|c| c.is_ascii_lowercase()) {
                     continue;
                 }
                 let pe = q + def.stem.len();
