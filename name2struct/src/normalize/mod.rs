@@ -3090,10 +3090,14 @@ fn pseudo_halide_words(n: Normalized) -> Normalized {
                 hits.push((i - w.0.len(), i, w.1.to_string()));
                 continue;
             }
-            let glue = [("phosphonamidic", false), ("phosphonamidothioic", false), ("phosphorodiamidic", false), ("phosphorodiamidothioic", false), ("phosphinous", false), ("phosphorodiamidous", false), ("phosphoramidic", true), ("phosphoramidothioic", true), ("phosphonous", true), ("phosphoramidous", true)];
+            let glue = [("phosphonamidic", false), ("phosphonamidothioic", false), ("phosphorodiamidic", false), ("phosphorodiamidothioic", false), ("phosphinous", false), ("phosphorodiamidous", false), ("phosphoramidic", true), ("phosphoramidothioic", true), ("phosphonous", true), ("phosphoramidous", true), ("phosphinimidic", false), ("phosphonimidic", true)];
             if glue.iter().any(|w| w.1 == di && head.ends_with(w.0)) {
                 hits.push((i, i + 1, "-".into()));
             }
+        } else if head.ends_with("phosphorimidic") && word.strip_prefix("tri").is_some_and(|w| PSEUDO.contains(&w) || ["amide", "chloride", "fluoride", "bromide"].contains(&w))
+            || (head.ends_with("phosphonimidic") && di || head.ends_with("phosphinimidic") && !di) && ["amide", "chloride", "fluoride", "bromide"].contains(&one)
+        {
+            hits.push((i, i + 1, "-".into()));
         } else if ["chloride", "fluoride", "bromide"].contains(&one) && PSEUDO.iter().any(|w| head.ends_with(&format!("{}ic", w.trim_end_matches('e').replace("cyanat", "cyanatid"))) || head.ends_with(&format!("{}othioic", w.trim_end_matches('e').replace("cyanat", "cyanatid")))) {
             hits.push((i, i + 1, "-".into()));
         }

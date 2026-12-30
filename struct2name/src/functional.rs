@@ -951,6 +951,65 @@ impl Namer<'_> {
         Ok(None)
     }
 
+    /// `N,P,P-triphenylphosphinimidic chloride`, `trimethyl N-phenylphosphorimidate`,
+    /// `N,N,N',N',N'',N'',N'''-heptamethylphosphorimidic triamide` (P-67.1.2.4.1.1, P-67.1.2.5.1)。
+    fn phosphorimidic(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        if m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| m.atoms[x.0].iso.is_some()) {
+            return Ok(None);
+        }
+        let (mut imino, mut subs, mut ns, mut rs, mut hal, mut oh) = (None, vec![], vec![], vec![], vec![], 0);
+        for &(b, o) in &m.adj[c] {
+            if o == 2 {
+                let plain = m.el(b) == "N" && m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) && !m.ez.contains_key(&key(c, b));
+                if !plain || imino.replace(b).is_some() {
+                    return Ok(None);
+                }
+                continue;
+            }
+            if let Some(w) = self.pseudo(b, c).filter(|w| *w != "cyanide") {
+                hal.push(w);
+                continue;
+            }
+            match self.arm(c, b) {
+                Arm::Other(b) if m.is_c_or_link(b) || m.is_ring_n(b) && m.atoms[b].q == 0 => subs.push(b),
+                Arm::N(n) if m.others(n, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) => ns.push(n),
+                Arm::Hal(h) if h != "iodide" => hal.push(h),
+                Arm::Or(o, r) if m.is_c(r) && !m.is_acyl_c(r) => rs.push((o, r, "")),
+                Arm::Oh => oh += 1,
+                _ => return Ok(None),
+            }
+        }
+        let Some(imino) = imino else { return Ok(None) };
+        let k = 3 - subs.len().min(3);
+        let (root, r) = match k {
+            3 => ("phosphorimid", rank::PHOSPHORIC),
+            2 => ("phosphonimid", rank::PHOSPHONIC),
+            1 => ("phosphinimid", rank::PHOSPHINIC),
+            _ => return Ok(None),
+        };
+        let mut v = Vec::new();
+        for s in subs {
+            v.push((At::Tag("P".into()), self.sub(s, c, 1, None)?));
+        }
+        // アミドの N の番号: 置換基の多いものから、イミドの N が最後
+        ns.sort_by_key(|&x| std::cmp::Reverse(m.adj[x].len()));
+        let n: Vec<(usize, usize, At)> = ns.iter().chain([&imino]).enumerate().map(|(i, &x)| (x, c, At::Tag(format!("N{}", "'".repeat(i))))).collect();
+        v.extend(self.tagged(&n)?);
+        let p = Prefixes::new(v).text(false);
+        Ok(if ns.len() == k {
+            Some((rank::AMIDE + 9, format!("{p}{root}ic {}amide", di(k))))
+        } else if rs.len() == k {
+            Some((rank::ESTER + r + 1, format!("{} {p}{root}ate", self.words(&rs, 0)?)))
+        } else if hal.len() == k && hal.iter().all(|h| *h == hal[0]) {
+            Some((rank::HALIDE + 7, format!("{p}{root}ic {}{}", di(k), hal[0])))
+        } else if oh == k && k < 3 {
+            Some((rank::ACID + r + 1, format!("{p}{root}ic acid")))
+        } else {
+            None
+        })
+    }
+
     /// `triphenyl-lambda5-phosphanimine`, `N,P,P,P-tetraphenyl-lambda5-phosphanimine` (P-62.3.1.3)。
     fn phosphanimine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -961,20 +1020,28 @@ impl Namer<'_> {
             ("Si", 3) => (At::Loc(Loc::num(1)), false),
             _ => return Ok(None),
         };
-        if self.opt.full || m.atoms[c].rs.is_some() || m.atoms[c].q != 0 || m.in_ring(c) {
+        if self.opt.full || m.atoms[c].q != 0 || m.in_ring(c) || m.atoms[c].iso.is_some() {
             return Ok(None);
         }
+        if five {
+            if let Some(x) = self.phosphorimidic(c)? {
+                return Ok(Some(x));
+            }
+        }
+        let st = m.atoms[c].rs.map(|r| format!("({r})-")).unwrap_or_default();
         let (mut imino, mut l) = (vec![], vec![]);
         for &(b, o) in &m.adj[c] {
             match (o, m.el(b)) {
                 (2, "N") if m.atoms[b].q == 0 && !m.in_ring(b) && m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) && !m.ez.contains_key(&key(c, b)) => imino.push(b),
                 (1, "C") => l.push((tag.clone(), self.sub(b, c, 1, None)?)),
+                // 環の窒素とハロゲンも置換基
+                (1, _) if five && (m.is_ring_n(b) && m.atoms[b].q == 0 || m.halide(b).is_some()) => l.push((tag.clone(), self.sub(b, c, 1, None)?)),
                 _ => return Ok(None),
             }
         }
         let [n] = imino[..] else { return Ok(None) };
         l.extend(self.tagged(&[(n, c, At::Tag("N".into()))])?);
-        Ok(Some((rank::IMINE - 1, format!("{}{}", Prefixes::new(l).text(false), if five { "-lambda5-phosphanimine" } else if m.el(c) == "Si" { "silanimine" } else { "phosphanimine" }))))
+        Ok(Some((rank::IMINE - 1, format!("{st}{}{}", Prefixes::new(l).text(false), if five { "-lambda5-phosphanimine" } else if m.el(c) == "Si" { "silanimine" } else { "phosphanimine" }))))
     }
 
     /// C(=X)-Y-C(=X), C(=X)-Y-Y-C(=X) (X は O か S で、少なくとも一方は S) の反対の端の炭素、
@@ -2465,5 +2532,5 @@ fn infix(stem: &str, word: &str, n: usize, end: &str) -> Option<String> {
             None => format!("{stem}({id}{end})"),
         });
     }
-    Some(format!("{stem}{}{id}{end}", if id.starts_with(['a', 'i']) { "" } else { "o" }))
+    Some(format!("{stem}{}{id}{end}", if id.starts_with('a') || id.starts_with("iso") { "" } else { "o" }))
 }

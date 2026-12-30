@@ -22,7 +22,7 @@ fn ours(name: &str) -> bool {
 
 /// 名前の塩化物を置き換える。母音の前の o は落とす (`phosphorazidate`)。
 fn rename(name: &str, id: &str, word: &str) -> String {
-    if name.ends_with("-dichloride") || name.ends_with("-chloride") {
+    if name.contains('-') && name.ends_with("chloride") {
         return name.replace("chloride", word);
     }
     let t = name.replace("chlorid", id);

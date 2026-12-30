@@ -1821,3 +1821,20 @@ fn locants_before_substituent_counts() {
         ("C1(CCC(CC1)CC1CCC(CC1)CC1CCCCC1)COCC1CCCCC1", "1-[(cyclohexylmethoxy)methyl]-4-{[4-(cyclohexylmethyl)cyclohexyl]methyl}cyclohexane"),
     ]);
 }
+
+/// イミドリン酸・小分子の付加物・`…en-…-octayne`。
+#[test]
+fn phosphorimidic_acids_and_adducts() {
+    check(&[
+        ("CCOP(I)OCC", "diethyl phosphoroiodidite"),
+        ("CC(=O)O.N", "acetic acid; ammonia"),
+        ("[2H]O[2H]", "(2H2)water"),
+        ("CN=P(N(C)C)(N(C)C)N(C)C", "N,N,N',N',N'',N'',N'''-heptamethylphosphorimidic triamide"),
+        ("COP(OC)(OC)=Nc1ccccc1", "trimethyl N-phenylphosphorimidate"),
+        ("ClP(=Nc1ccccc1)(c1ccccc1)c1ccccc1", "N,P,P-triphenylphosphinimidic chloride"),
+        ("CN=P(O)(c1ccccc1)c1ccccc1", "N-methyl-P,P-diphenylphosphinimidic acid"),
+        ("N=P(Cl)(Cl)Cl", "phosphorimidic trichloride"),
+        ("c1ccc(cc1)P(=[Se])(c1ccccc1)c1ccccc1", "triphenyl-lambda5-phosphaneselone"),
+        ("C1=CC=C2C#CC3=CC=C(C=C3)C#CC4=CC=CC=C4C#CC#CC5=CC=CC=C5C#CC6=CC=C(C=C6)C#CC7=CC=CC=C7C#CC#CC2=C1", "heptacyclo[44.2.2.2^{22,25}.0^{4,9}.0^{14,19}.0^{28,33}.0^{38,43}]dopentaconta-1(48),4,6,8,14,16,18,22,24,28,30,32,38,40,42,46,49,51-octadecaen-2,10,12,20,26,34,36,44-octayne"),
+    ]);
+}

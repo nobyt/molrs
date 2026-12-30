@@ -3056,7 +3056,7 @@ impl<'a> Namer<'a> {
         }
         let lone = |b: usize, h: u8| m.adj[b].len() == 1 && m.atoms[b].q == 0 && m.atoms[b].h == h && m.atoms[b].iso.is_none();
         // `tris(aziridin-1-yl)-lambda5-phosphanone`: 環の窒素は置換基
-        let ring_n = |b: usize| m.el(a) == "P" && m.is_ring_n(b) && m.atoms[b].q == 0;
+        let ring_n = |b: usize| matches!(m.el(a), "P" | "As" | "Sb") && m.is_ring_n(b) && m.atoms[b].q == 0;
         // `(methylamino)silanetriol`, `methoxydi(methyl)silanol`: ヒドロキシ基はアミンやエーテルより上位
         let silanol = matches!(m.el(a), "Si" | "Ge") && m.adj[a].iter().any(|x| m.el(x.0) == "O" && lone(x.0, 1));
         let side = |b: usize| {
@@ -3076,10 +3076,11 @@ impl<'a> Namer<'a> {
                 let (w, r) = match m.el(cut[0].0) {
                     "O" => ("one", 1),
                     "S" => ("thione", 0),
+                    "Se" => ("selone", 0),
                     _ => return None,
                 };
-                // 炭素のケトンより上位 (P > C)
-                Some((atoms, w.into(), rank::KETONE - 2 + u32::from(r == 0)))
+                // 炭素のケトンより上位 (P > C)。チオンはケトンの後 (P-64.7.3)
+                Some((atoms, w.into(), if r == 1 { rank::KETONE - 2 } else { rank::KETONE + 1 }))
             }
             // `phenyl-lambda5-phosphanedione`, `phenyl-lambda3-iodanediol`
             "P" if cut.len() == 2 && cut.iter().all(|x| x.1 == 2 && m.el(x.0) == "O" && lone(x.0, 0)) => Some((atoms, "dione".into(), rank::KETONE - 1)),
@@ -3201,8 +3202,8 @@ fn ene_text(st: &str, d: &[(Loc, String, usize, usize)], t: &[(Loc, String, usiz
         if v.is_empty() {
             continue;
         }
-        // `hex-1-en-3-yne`, `hex-3-ene-1,5-diyne` (P-31.1.4.2.4)
-        if out.ends_with("ene") && v.len() == 1 {
+        // `hex-1-en-3-yne`, `hex-3-ene-1,5-diyne`, `…en-…-octayne` (P-31.1.4.2.4)
+        if out.ends_with("ene") && (v.len() == 1 || di(v.len()).starts_with(['a', 'e', 'i', 'o', 'u'])) {
             out.pop();
         }
         if omit { out.push_str(&format!("{}{w}", di(v.len()))) } else { out.push_str(&format!("-{}-{}{w}", l(v), di(v.len()))) }
