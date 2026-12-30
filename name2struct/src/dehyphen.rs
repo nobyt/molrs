@@ -126,6 +126,10 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     let next_letter = next.is_some_and(|x| x.is_ascii_alphabetic());
     // (縮合記述子が続く `isochromeno(34F)(13)benzoxazine`: 次が `(` でもよい)
     let next_fusion = next_letter || next == Some('(');
+    // `pyrido(4345)thieno` = [4',3':4,5] (プライムとコロンの抜けた付加成分側のロカント)
+    if c.len() == 4 && c.iter().all(|x| x.is_ascii_digit()) && next_fusion {
+        return Some(format!("[{}',{}':{},{}]", c[0], c[1], c[2], c[3]));
+    }
     // (`(1)benzothieno` = [1]: 1 桁も)
     if !c.is_empty() && c.iter().all(|x| x.is_ascii_digit()) && (c.len() >= 2 && next_fusion || c.len() == 1 && next_letter) {
         return Some(format!("[{}]", c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")));
@@ -134,6 +138,16 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     if c.len() >= 3 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && c[c.len() - 1].is_ascii_alphabetic() && next_fusion {
         let d: Vec<String> = c[..c.len() - 1].iter().map(|x| x.to_string()).collect();
         return Some(format!("[{}-{}]", d.join(","), c[c.len() - 1].to_ascii_lowercase()));
+    }
+    // `benzoxepino(432cd)indole` = [4,3,2-cd]
+    let nd = c.iter().take_while(|x| x.is_ascii_digit()).count();
+    if (2..=3).contains(&nd) && c.len() == nd + 2 && c[nd..].iter().all(|x| x.is_ascii_alphabetic()) && next_fusion {
+        let d: Vec<String> = c[..nd].iter().map(|x| x.to_string()).collect();
+        return Some(format!("[{}-{}]", d.join(","), s[nd..].to_ascii_lowercase()));
+    }
+    // `dipyrido(12a23d)pyrimidine` = [1,2-a:2',3'-d]
+    if c.len() == 6 && c[0].is_ascii_digit() && c[1].is_ascii_digit() && c[2].is_ascii_alphabetic() && c[3].is_ascii_digit() && c[4].is_ascii_digit() && c[5].is_ascii_alphabetic() && next_fusion {
+        return Some(format!("[{},{}-{}:{}',{}'-{}]", c[0], c[1], c[2].to_ascii_lowercase(), c[3], c[4], c[5].to_ascii_lowercase()));
     }
     // `benzo(DE)isoquinoline`, `(b)`, `(cd)`
     if c.len() <= 3 && c.iter().all(|x| x.is_ascii_alphabetic()) && next_letter && !s.eq_ignore_ascii_case("nh") {
@@ -159,7 +173,7 @@ pub fn candidates(name: &str) -> Vec<String> {
             t = format!("{}{}{}", &t[..k], r, &t[k + f.len()..]);
         }
     }
-    let base = n_prime(&rehyphen(&t));
+    let base = prime_chained_fusion(&n_prime(&rehyphen(&t)));
     let mut out = Vec::new();
     let lc = base.to_ascii_lowercase();
     if lc.ends_with("ate") && !lc.contains("ium") {
@@ -199,6 +213,32 @@ pub fn candidates(name: &str) -> Vec<String> {
     }
     out.push(base);
     out.dedup();
+    out
+}
+
+/// `cyclopenta[4,5]pyrido[3',2':4,5]thieno` の先頭の 2 つのロカントは、次の成分の `[3',2':...]` に付く側なので
+/// `[4',5']` (プライムが抜けている)。
+fn prime_chained_fusion(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'[' && i + 4 < b.len() && b[i + 1].is_ascii_digit() && b[i + 2] == b',' && b[i + 3].is_ascii_digit() && b[i + 4] == b']' {
+            // 続く成分名の後が `[d',d':`
+            let mut j = i + 5;
+            while j < b.len() && b[j].is_ascii_lowercase() {
+                j += 1;
+            }
+            if j > i + 5 && b.get(j) == Some(&b'[') && b.get(j + 1).is_some_and(u8::is_ascii_digit) && b.get(j + 2) == Some(&b'\'') {
+                out.push_str(&format!("[{}',{}']", b[i + 1] as char, b[i + 3] as char));
+                i += 5;
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
     out
 }
 

@@ -3232,3 +3232,21 @@ fn dehyphenated_fusion_descriptor_before_another_bracket() {
         "N1=CN2C(C3=C1SC=1CCCC(C31)C)=NC(=N2)C=1C=NC=CC1",
     );
 }
+
+#[test]
+fn dehyphenated_primed_and_multi_letter_fusion_descriptors() {
+    // `(4545)thieno` = [4',5':4,5], `cyclopenta(45)pyrido(3245)` = [4',5']...[3',2':4,5], `(432cd)`, `(12a23d)`
+    same("8(Ethylthio)5methyl1234tetrahydropyrimido(4545)thieno(23c)isoquinoline", "CCSC1=NC=NC2=C1SC3=NC(=C4CCCCC4=C23)C");
+    same(
+        "ethyl4(4isopropyl23dihydro1Hcyclopenta(45)pyrido(3245)furo(32d)pyrimidin7yl)piperazine1carboxylate",
+        "CCOC(=O)N1CCN(CC1)C2=NC=NC3=C2OC4=C3C5=C(CCC5)C(=N4)C(C)C",
+    );
+    same(
+        "9Bromo2((4methylphenyl)sulfonyl)4nitro12dihydro(1)benzoxepino(432cd)indole",
+        "CC1=CC=C(C=C1)S(=O)(=O)N2CC3=CC4=C(C=CC(=C4)Br)OC5=CC(=CC2=C35)[N+](=O)[O-]",
+    );
+    same(
+        "1butyl2imino5oxoN(1phenylethyl)15dihydro2Hdipyrido(12a23d)pyrimidine3carboxamide",
+        "CCCCN1C2=C(C=C(C1=N)C(=O)NC(C)C3=CC=CC=C3)C(=O)N4C=CC=CC4=N2",
+    );
+}
