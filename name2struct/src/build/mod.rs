@@ -2265,7 +2265,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 // (`aminomethyl` は methyl に amino を入れ子にした形: 一番内側の受け手を見る)
                 let mut cp = ps[c].clone();
                 let inner = innermost(&mut cp);
-                inner.prefixes.is_empty() && matches!(&inner.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinoyl" | "phosphinothioyl" | "phosphinoselenoyl" | "phosphoryl" | "amino" | "phosphanyl" | "phosphino" | "arsanyl" | "arsino" | "boryl"))
+                inner.prefixes.is_empty() && matches!(&inner.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinoyl" | "phosphinothioyl" | "phosphinoselenoyl" | "phosphoryl" | "arsoryl" | "amino" | "phosphanyl" | "phosphino" | "arsanyl" | "arsino" | "boryl"))
             };
         if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier && !deut && !p_carrier {
             continue;

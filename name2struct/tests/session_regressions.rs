@@ -3297,3 +3297,11 @@ fn dehyphenated_von_baeyer_superscripts_and_multiple_added_hydrogen() {
         "CC(C)(C)C(=O)[C@@H]1[C@H](C([C@@H]2N1C3=CC=CC=C3C=C2)(C#N)C#N)C4=CC=C(C=C4)Cl",
     );
 }
+
+#[test]
+fn arsoryl_and_stiboryl_prefixes() {
+    // `arsoryl` = -As(=O)< (phosphoryl と同じ 3 価)
+    same("1-Chloro-2-dichloroarsorylethene", "C(=C[As](=O)(Cl)Cl)Cl");
+    same("4-[Hydroxy(methyl)arsoryl]benzoic acid", "C[As](=O)(C1=CC=C(C=C1)C(=O)O)O");
+    same("Bis(triethylsilyloxy)arsoryloxy-triethylsilane", "CC[Si](CC)(CC)O[As](=O)(O[Si](CC)(CC)CC)O[Si](CC)(CC)CC");
+}
