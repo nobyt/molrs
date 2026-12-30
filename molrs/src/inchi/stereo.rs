@@ -635,6 +635,15 @@ mod tests {
         assert_eq!(b_layer("C/C=C/C=C/C"), "5-3+,6-4+");
     }
 
+    /// C2 対称のスピロ中心 (公式 InChI の値)。環が対称なら立体源性はない。
+    #[test]
+    fn spiro_center_between_equal_rings() {
+        assert_eq!(tms("C1CCO[C@]2(C1)CCCCO2"), "t9-/m0/s1");
+        assert_eq!(tms("C1CCO[C@@]2(C1)CCCCO2"), "t9-/m1/s1");
+        assert_eq!(tms("C1CC[C@]2(C1)CCCC2"), "");
+        assert_eq!(tms("C1CC[C@]2(C1)OCCO2"), "");
+    }
+
     #[test]
     fn no_stereo() {
         assert_eq!(b_layer("CCCC"), "");

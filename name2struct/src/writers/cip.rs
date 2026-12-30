@@ -148,6 +148,28 @@ impl<'a> Cip<'a> {
         hyper(a) && self.c.atoms[b].element != "C" || hyper(b) && self.c.atoms[a].element != "C"
     }
 
+    /// 同順位の枝が 2 組 (a, a', b, b') のスピロ中心の順位: a を任意に選び、a と同じ環にあるほうを
+    /// b とする (P-93.5.3.2, `(5R)-1,6-dioxaspiro[4.4]nonane`)。a と a' が同じ環なら立体中心でない。
+    pub fn split_pairs(&self, center: usize, [a, a2, b, b2]: [usize; 4]) -> Option<Vec<Option<usize>>> {
+        let mut seen = vec![false; self.adj.len()];
+        seen[center] = true;
+        seen[a] = true;
+        let mut todo = vec![a];
+        while let Some(x) = todo.pop() {
+            for &(y, _) in &self.adj[x] {
+                if !seen[y] {
+                    seen[y] = true;
+                    todo.push(y);
+                }
+            }
+        }
+        match (seen[a2], seen[b], seen[b2]) {
+            (false, true, false) => Some([a, a2, b, b2].map(Some).to_vec()),
+            (false, false, true) => Some([a, a2, b2, b].map(Some).to_vec()),
+            _ => None,
+        }
+    }
+
     fn leaf(&self, atom: usize, z: u32) -> Node {
         Node { atom, dup: true, z, mass: 0, path: vec![] }
     }

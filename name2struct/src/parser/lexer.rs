@@ -31,8 +31,15 @@ impl<'a> Lexer<'a> {
     }
 
     /// 位置 p から小文字の綴り `lit` が続くか (大文字小文字を区別しない)。
+    #[inline]
     pub fn at(&self, p: usize, lit: &str) -> bool {
-        self.lo.get(p..).is_some_and(|r| r.starts_with(lit))
+        let (lo, lit) = (self.lo.as_bytes(), lit.as_bytes());
+        // 辞書を順に調べるときは、ほとんどが最初の 1 文字で決まる
+        match (lit.first(), lo.get(p)) {
+            (Some(a), Some(b)) => a == b && lo[p..].starts_with(lit),
+            (Some(_), None) => false,
+            (None, _) => p <= lo.len(),
+        }
     }
 
     /// 同位体の記述子 `(18F)`, `(2H3)`, `(13C2,15N)` と、その後ろの位置。後ろは英小文字の語。
@@ -211,8 +218,17 @@ impl<'a> Lexer<'a> {
         let mut out: Vec<(u32, usize)> = table.iter().filter(|(n, _)| self.at(p, n)).map(|(n, m)| (*m, p + n.len())).collect();
         // 21 以上の倍数 (`henicosaoxa`, `triacontamethyl`) は鎖の語幹 + a
         if table.first() == Some(&("di", 2)) {
-            static BIG: std::sync::OnceLock<Vec<(String, u32)>> = std::sync::OnceLock::new();
-            let big = BIG.get_or_init(|| (21..400).map(|n| (format!("{}a", crate::lexicon::stem(n)), n)).collect());
+            // 最初の文字ごと
+            static BIG: std::sync::OnceLock<Vec<Vec<(String, u32)>>> = std::sync::OnceLock::new();
+            let big = BIG.get_or_init(|| {
+                let mut v = vec![vec![]; 256];
+                for n in 21..400 {
+                    let w = format!("{}a", crate::lexicon::stem(n));
+                    v[usize::from(w.as_bytes()[0])].push((w, n));
+                }
+                v
+            });
+            let big = self.lo_byte(p).map(|b| big[usize::from(b)].as_slice()).unwrap_or_default();
             out.extend(big.iter().filter(|(n, _)| self.at(p, n)).map(|(n, m)| (*m, p + n.len())));
         }
         out

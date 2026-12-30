@@ -691,6 +691,24 @@ pub fn system_names(m: &Mol, sys: &[usize]) -> Result<Vec<RingName>, NameError> 
                         break;
                     }
                 }
+                // 同じ成分が 2 つなら、どちらを無印にしてもよい
+                if let ([a, b], false) = (&o[..], nums.len() > 100) {
+                    let (x, y) = (&pick[*a].comps[0], &pick[*b].comps[0]);
+                    let plain = |c: &Comp| c.style == Style::Mancude || block_bonds(m, &c.atoms).iter().all(|&(p, q)| m.order(p, q) == 1);
+                    if x.name == y.name && x.style == y.style && plain(x) && plain(y) {
+                        let swap = |n: &Num, pos: u8| -> Num { n.iter().map(|(a, l)| (*a, Loc { primes: pos, ..l.clone() })).collect() };
+                        let more: Vec<Vec<Num>> = nums.iter().map(|v| vec![swap(&v[0], 1), swap(&v[1], 0)]).collect();
+                        nums.extend(more);
+                        // `1'H,2H-1,2'-spirobi[azulene]`: スピロ原子は無印のほうを低く (P-24.3.3)
+                        let k = |v: &Vec<Num>| {
+                            let mut e = [v[0][&links[0]].clone(), v[1][&links[0]].clone()];
+                            e.sort_by_key(|l| l.primes);
+                            e
+                        };
+                        let low = nums.iter().map(k).min();
+                        nums.retain(|v| Some(k(v)) == low);
+                    }
+                }
                 let r = RingName { comps: o.iter().map(|&i| pick[i].comps[0].clone()).collect(), links, nums, bi: false };
                 if best.as_ref().is_none_or(|b| k < b.0) {
                     best = Some((k, r));

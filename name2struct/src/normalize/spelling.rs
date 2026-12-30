@@ -2,6 +2,34 @@
 
 use super::*;
 
+/// 文字列に出てくる 3 文字の組の集合。長い表の語のうち、明らかに出てこないものを飛ばすため
+/// (大文字小文字は区別しない)。
+struct Grams([u64; 64]);
+
+impl Grams {
+    fn bit(w: &[u8]) -> (usize, u64) {
+        let h = w.iter().fold(0usize, |h, c| h * 31 + usize::from(c.to_ascii_lowercase()));
+        (h / 64 % 64, 1 << (h % 64))
+    }
+
+    fn new(s: &str) -> Grams {
+        let mut g = Grams([0; 64]);
+        for w in s.as_bytes().windows(3) {
+            let (i, b) = Grams::bit(w);
+            g.0[i] |= b;
+        }
+        g
+    }
+
+    /// false なら `lit` は出てこない。
+    fn may_contain(&self, lit: &str) -> bool {
+        lit.as_bytes().windows(3).all(|w| {
+            let (i, b) = Grams::bit(w);
+            self.0[i] & b != 0
+        })
+    }
+}
+
 /// 綴りの異形を一つに揃える (`sulphate`, `carboxaldehyde`, `furan-2-carboxamido`, `2,6-xylyl`)。
 pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
     // (異形, 置き換え, 語の途中にあること, 語の頭にあること, 後ろに続いてはならない文字列)
@@ -519,6 +547,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("carbamimidic chloride", "carbamimidoyl chloride", false, false, ""),
         // 硫化カルボニル O=C=S
         ("carbonyl sulfide", "oxomethanethione", false, true, ""),
+        ("carbonyl diisocyanate", "diisocyanatomethanone", false, true, ""),
+        ("carbonyl diisothiocyanate", "diisothiocyanatomethanone", false, true, ""),
         // CAS の `phosphinyl` は H2P(=O)- (phosphinoyl)。PH2- は phosphanyl/phosphino
         ("phosphinyl", "phosphinoyl", false, false, "idene"),
         // `toluene-4-sulfonyl` (トルエンの番号でメチルが 1): 置換基のない toluene だけ (語頭)
@@ -1419,7 +1449,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("isophthalic acid, monoamide, ", "isophthalamic acid, ", false, true, ""),
         ("terephthalic acid, monoamide, ", "terephthalamic acid, ", false, true, ""),
     ];
+    let mut grams = Grams::new(&n.text);
     for &(from, to, inner, head, not_after) in TABLE {
+        if !grams.may_contain(from) {
+            continue;
+        }
         let t = n.text.clone();
         let lo = t.to_ascii_lowercase();
         // `4-(3-carbamoylpyridin-1-ium-1-yl)butanoic acid chloride`: 陽イオンがあれば酸と塩化物イオンの塩
@@ -1511,6 +1545,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         if !pieces.is_empty() {
             pieces.push(Piece::Src(last..t.len()));
             n = assemble(&n, &pieces);
+            grams = Grams::new(&n.text);
         }
     }
     n

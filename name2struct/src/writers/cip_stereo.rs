@@ -26,6 +26,14 @@ pub struct Hand {
     pub cw: bool,
 }
 
+/// 規則 1a と 2 では端の順位が決まらない二重結合の形: 両端の原子と、それぞれの隣
+/// (None は H)。`same`: 両端の 1 番目の隣が同じ側にある。
+#[derive(Debug, Clone)]
+pub struct Plane {
+    pub ends: [(usize, Vec<Option<usize>>); 2],
+    pub same: bool,
+}
+
 /// 順位の並び (上位から) と向きから R/S を決める。
 pub fn label_of(hand: &Hand, ranked: &[Option<usize>]) -> Option<char> {
     let at: Vec<usize> = ranked.iter().map(|w| hand.order.iter().position(|o| o == w)).collect::<Option<_>>()?;
@@ -49,6 +57,8 @@ struct Node {
     label: Option<char>,
     /// 親との二重結合の E/Z
     ez: Option<char>,
+    /// 親との二重結合が [`Plane`] で、E/Z はこの木の中の順位で決める
+    open: bool,
     /// この節か子孫にあるもの: 同位体・E/Z・補助の記述子
     below: [bool; 3],
 }
@@ -83,8 +93,8 @@ struct Tree {
 }
 
 impl Tree {
-    fn build(cip: &Cip, center: usize, ez: &HashMap<(usize, usize), char>) -> Option<Tree> {
-        let new = |atom, dup, z, mass, parent| Node { atom, dup, z, mass, parent, children: vec![], label: None, ez: None, below: [false; 3] };
+    fn build(cip: &Cip, center: usize, ez: &HashMap<(usize, usize), char>, planes: &HashMap<(usize, usize), Plane>) -> Option<Tree> {
+        let new = |atom, dup, z, mass, parent| Node { atom, dup, z, mass, parent, children: vec![], label: None, ez: None, open: false, below: [false; 3] };
         let mut nodes = vec![new(center, false, cip.z(center), cip.mass(center), NONE)];
         let mut i = 0;
         while i < nodes.len() {
@@ -113,6 +123,7 @@ impl Tree {
                     let mut n = new(m, dup, z, mass, i);
                     if !dup && o == 2 {
                         n.ez = ez.get(&(atom.min(m), atom.max(m))).copied();
+                        n.open = planes.contains_key(&(atom.min(m), atom.max(m)));
                     }
                     nodes.push(n);
                     let id = nodes.len() - 1;
@@ -139,9 +150,23 @@ impl Tree {
 
     /// 補助の記述子を消して、別の向きで調べ直せるようにする。
     fn reset(&mut self) {
+        let open = self.nodes.iter().any(|n| n.open);
         for n in &mut self.nodes {
             n.label = None;
             n.below[2] = false;
+            if n.open {
+                n.ez = None;
+            }
+            if open {
+                n.below[1] = n.ez.is_some();
+            }
+        }
+        if open {
+            for i in (1..self.nodes.len()).rev() {
+                let p = self.nodes[i].parent;
+                self.nodes[p].below[1] |= self.nodes[i].below[1];
+            }
+            self.fixed.borrow_mut().retain(|k, _| k.2 < Rule::DoubleBond);
         }
         self.by_label.borrow_mut().clear();
         self.steps.set(0);
@@ -156,6 +181,30 @@ impl Tree {
             p = self.nodes[p].parent;
         }
         self.by_label.borrow_mut().clear();
+    }
+
+    /// 節 `n` と親の二重結合に E/Z を付ける。
+    fn set_ez(&mut self, n: usize, ez: char) {
+        self.nodes[n].ez = Some(ez);
+        let mut p = n;
+        while p != NONE && !self.nodes[p].below[1] {
+            self.nodes[p].below[1] = true;
+            p = self.nodes[p].parent;
+        }
+        self.fixed.borrow_mut().retain(|k, _| k.2 < Rule::DoubleBond);
+        self.by_label.borrow_mut().clear();
+    }
+
+    /// 節 `n` と親の二重結合の、この木の中での E/Z。
+    fn geometry(&self, n: usize, plane: &Plane) -> Option<char> {
+        let mut same = plane.same;
+        for (atom, order) in &plane.ends {
+            let node = if *atom == self.nodes[n].atom { n } else { self.nodes[n].parent };
+            if order.len() > 1 {
+                same ^= self.rank(node, order)?.0[0] != order[0];
+            }
+        }
+        Some(if same { 'Z' } else { 'E' })
     }
 
     /// 枝の中に、規則 `rule` で比べるものが何もないか (根の側へ向かう枝は、木全体で見る)。
@@ -344,6 +393,18 @@ impl Tree {
         let pseudo = ties(Rule::Pseudo) % 2 == 1;
         Some((items.into_iter().map(|x| x.0).collect(), pseudo))
     }
+
+    /// 根の隣が a, a, b, b (a > b) と 2 つずつ同順位のとき、その並び。
+    fn equal_pairs(&self, order: &[Option<usize>]) -> Option<[usize; 4]> {
+        let around = self.next((0, NONE));
+        let mut v: Vec<Branch> = Vec::new();
+        for o in order {
+            v.push(around.iter().copied().find(|x| Some(self.nodes[x.0].atom) == *o)?);
+        }
+        v.sort_by(|a, b| self.compare(*b, *a, Rule::RoverS));
+        let tie: Vec<bool> = v.windows(2).map(|w| self.compare(w[0], w[1], Rule::RoverS).is_eq()).collect();
+        (tie == [true, false, true]).then(|| [0, 1, 2, 3].map(|i| self.nodes[v[i].0].atom))
+    }
 }
 
 /// 立体中心の判定。
@@ -365,12 +426,80 @@ pub struct Labeller<'a> {
     /// 規則 1a と 2 だけで決まる順位
     plain: RefCell<HashMap<usize, Option<Vec<Option<usize>>>>>,
     trees: RefCell<HashMap<usize, Option<Tree>>>,
+    planes: HashMap<(usize, usize), Plane>,
 }
 
 impl<'a> Labeller<'a> {
     /// `ez`: 二重結合 (原子番号の小さい順の組) の E/Z。
     pub fn new(cip: &'a Cip<'a>, ez: HashMap<(usize, usize), char>) -> Labeller<'a> {
-        Labeller { cip, ez, plain: RefCell::default(), trees: RefCell::default() }
+        Labeller { cip, ez, plain: RefCell::default(), trees: RefCell::default(), planes: HashMap::new() }
+    }
+
+    /// 端の順位が規則 1a と 2 で決まらない二重結合 (原子番号の小さい順の組) の形。
+    /// ここにある結合の E/Z は、`ez` でなく木ごとの順位で決める。
+    pub fn set_planes(&mut self, planes: HashMap<(usize, usize), Plane>) {
+        for k in planes.keys() {
+            self.ez.remove(k);
+        }
+        self.trees.borrow_mut().clear();
+        self.planes = planes;
+    }
+
+    /// [`Labeller::set_planes`] をやめて、E/Z を `ez` に戻す。
+    pub fn clear_planes(&mut self, ez: HashMap<(usize, usize), char>) {
+        self.set_planes(HashMap::new());
+        self.ez = ez;
+    }
+
+    /// 二重結合の形を裏返す。
+    pub fn flip_plane(&mut self, k: (usize, usize)) {
+        if let Some(p) = self.planes.get_mut(&k) {
+            p.same ^= true;
+        }
+    }
+
+    /// [`Labeller::set_planes`] の二重結合の E/Z。両端の順位が決まらなければ None。
+    /// 規則 5 で決まるもの (seqCis・seqTrans) も Z・E とする。
+    pub fn double_bond(&self, k: (usize, usize), hands: &HashMap<usize, Hand>) -> Option<char> {
+        let plane = self.planes.get(&k)?;
+        let mut same = plane.same;
+        for (atom, order) in &plane.ends {
+            if order.len() < 2 {
+                continue;
+            }
+            let top = match self.cip.rank_neighbors(*atom, order) {
+                Some(r) => r[0],
+                None => {
+                    let mut trees = self.trees.borrow_mut();
+                    let t = trees.entry(*atom).or_insert_with(|| Tree::build(self.cip, *atom, &self.ez, &self.planes)).as_mut()?;
+                    self.prepare(t, hands)?;
+                    t.rank(0, order)?.0[0]
+                }
+            };
+            same ^= top != order[0];
+        }
+        Some(if same { 'Z' } else { 'E' })
+    }
+
+    /// 遠い節から順に補助の記述子を付ける (木は幅優先なので番号の大きいほうが遠い)。
+    fn prepare(&self, t: &mut Tree, hands: &HashMap<usize, Hand>) -> Option<()> {
+        t.reset();
+        for n in (1..t.nodes.len()).rev() {
+            if t.nodes[n].dup {
+                continue;
+            }
+            if t.nodes[n].open {
+                let (a, b) = (t.nodes[n].atom, t.nodes[t.nodes[n].parent].atom);
+                if let Some(z) = t.geometry(n, &self.planes[&(a.min(b), a.max(b))]) {
+                    t.set_ez(n, z);
+                }
+            }
+            let Some(h) = hands.get(&t.nodes[n].atom) else { continue };
+            let Some((ranked, pseudo)) = t.rank(n, &h.order) else { continue };
+            let label = label_of(h, &ranked)?;
+            t.set_label(n, if pseudo { label.to_ascii_lowercase() } else { label });
+        }
+        Some(())
     }
 
     /// 規則 1a と 2 だけで決まる R/S (ほかの中心の向きによらない)。
@@ -396,17 +525,9 @@ impl<'a> Labeller<'a> {
             return Centre::Label(l);
         }
         let mut trees = self.trees.borrow_mut();
-        let Some(t) = trees.entry(center).or_insert_with(|| Tree::build(self.cip, center, &self.ez)) else { return Centre::Unknown };
-        t.reset();
-        // 遠い節から順に補助の記述子を付ける (木は幅優先なので番号の大きいほうが遠い)
-        for n in (1..t.nodes.len()).rev() {
-            if t.nodes[n].dup {
-                continue;
-            }
-            let Some(h) = hands.get(&t.nodes[n].atom) else { continue };
-            let Some((ranked, pseudo)) = t.rank(n, &h.order) else { continue };
-            let Some(label) = label_of(h, &ranked) else { return Centre::Unknown };
-            t.set_label(n, if pseudo { label.to_ascii_lowercase() } else { label });
+        let Some(t) = trees.entry(center).or_insert_with(|| Tree::build(self.cip, center, &self.ez, &self.planes)) else { return Centre::Unknown };
+        if self.prepare(t, hands).is_none() {
+            return Centre::Unknown;
         }
         match t.rank(0, &hand.order) {
             Some((ranked, pseudo)) => match label_of(hand, &ranked) {
@@ -414,7 +535,10 @@ impl<'a> Labeller<'a> {
                 None => Centre::Unknown,
             },
             None if t.steps.get() > MAX_STEPS => Centre::Unknown,
-            None => Centre::Symmetric,
+            None => match t.equal_pairs(&hand.order).and_then(|r| self.cip.split_pairs(center, r)).and_then(|r| label_of(hand, &r)) {
+                Some(c) => Centre::Label(c),
+                None => Centre::Symmetric,
+            },
         }
     }
 }

@@ -33,7 +33,7 @@ fn names() {
         // 元素・小さい無機物
         ("[U]", "uranium"),
         ("[InH3]", "indigane"),
-        ("O=S=O.FF", "difluorine sulfur dioxide"),
+        ("O=S=O.FF", "difluorine; sulfur dioxide"),
         // ラジカルとカルベン: 置換基の名前がそのまま名前になる
         ("[CH3]", "methyl"),
         ("C[CH]C", "propan-2-yl"),
@@ -515,7 +515,7 @@ fn preferred_forms_of_charged_and_oxidized_groups() {
         ("C[Si](C)(C)O", "trimethylsilanol"),
         ("C[Si](O)(O)c1ccccc1", "methyl(phenyl)silanediol"),
         ("C[Si](C)(C)n1ccnc1", "1-(trimethylsilyl)-1H-imidazole"),
-        ("C[Si](C)(C)C#Cc1ccccc1", "trimethyl(2-phenylethynyl)silane"),
+        ("C[Si](C)(C)C#Cc1ccccc1", "trimethyl(phenylethynyl)silane"),
     ]);
 }
 
@@ -758,7 +758,7 @@ fn lambda_rings_and_parents() {
         ("FS(F)(F)(F)(F)c1ccc(N)cc1", "4-(pentafluoro-lambda6-sulfanyl)aniline"),
         ("FS(F)(F)(F)(F)c1ccccc1", "pentafluoro(phenyl)-lambda6-sulfane"),
         ("FS(F)(F)(F)(F)c1ccccn1", "2-(pentafluoro-lambda6-sulfanyl)pyridine"),
-        ("CC(=O)OI(OC(C)=O)c1ccccc1", "(acetyloxy)(phenyl)-lambda3-iodanyl acetate"),
+        ("CC(=O)OI(OC(C)=O)c1ccccc1", "phenyl-lambda3-iodanediyl diacetate"),
         ("c1ccccc1[I+]c1ccccc1.[Cl-]", "diphenyliodanium chloride"),
         ("O=I(=O)c1ccccc1C(=O)O", "2-iodylbenzoic acid"),
         ("O=Ic1ccccc1C", "1-iodosyl-2-methylbenzene"),
@@ -1593,7 +1593,7 @@ fn salts_with_counted_components() {
         ("NC(=S)[S-].NC(=S)[S-].[K+].[K+]", "dipotassium bis(carbamodithioate)"),
         ("[Be+2].FC(=O)[O-].FC(=O)[O-]", "beryllium bis(carbonofluoridate)"),
         // `triazane` は N3H5
-        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite tris(azane)"),
+        ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite; ammonia; ammonia; ammonia"),
         ("C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])(=O)=O.COS([O-])(=O)=O", "bis(1-methylpyridin-1-ium) bis(methyl sulfate)"),
         ("C[NH3+].OS(=O)(=O)S(=O)(=O)[O-]", "methanaminium hydrogen dithionate"),
         ("[Li+].COC(=O)C1CC[N-]CC1", "lithium methyl piperidin-1-ide-4-carboxylate"),
@@ -1641,7 +1641,7 @@ fn radicals_on_other_heteroatoms() {
         ("C[S](=O)=O", "methanesulfonyl"),
         ("[SiH]Cc1ccccc1", "benzylsilylidene"),
         ("[B]1OCCO1", "1,3,2-dioxaborolan-2-yl"),
-        ("CO[Si](OC)O[Si](OC)OC", "oxybis[di(methoxy)-lambda3-silane]"),
+        ("CO[Si](OC)O[Si](OC)OC", "oxybis(dimethoxy-lambda3-silane)"),
     ]);
 }
 
@@ -1704,7 +1704,7 @@ fn descriptors_on_wide_conjugated_systems() {
 fn resonance_forms_and_counted_elements() {
     check(&[
         ("CCOP1(=NC(=NC(=N1)N)N(C)C)OCC", "2,2-diethoxy-N4,N4-dimethyl-1,3,5,2lambda5-triazaphosphinine-4,6-diamine"),
-        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride bis(diiodine)"),
+        ("CC[NH+](C)C.[Cl-].II.II", "N,N-dimethylethanaminium chloride; diiodine; diiodine"),
     ]);
 }
 
@@ -1757,6 +1757,33 @@ fn locants_before_substituent_counts() {
         ("CCC(CC)C(=O)NCc1ccc2OCOc2c1", "N-[(2H-1,3-benzodioxol-5-yl)methyl]-2-ethylbutanamide"),
         // 水素の同位体 (P-82)
         ("[2H]C([2H])([2H])Oc1ccccc1", "(2H3)methoxybenzene"),
+        ("c1ccccc1NN=C(c1ccccc1)N=Nc1ccccc1", "1,3,5-triphenylformazan"),
+        ("NN=C(c1ccccc1)N=Nc1ccccc1", "1,3-diphenylformazan"),
+        ("O=C(N=Nc1ccccc1)N=Nc1ccccc1", "bis(phenyldiazenyl)methanone"),
+        ("O=C(N=Nc1ccccc1)c1ccccc1", "phenyl(phenyldiazenyl)methanone"),
+        ("OC(=O)c1ccc(cc1)C(=O)N=Nc1ccccc1", "4-(phenyldiazenecarbonyl)benzoic acid"),
+        ("O=CN=Nc1ccccc1", "phenyldiazenecarbaldehyde"),
+        ("CC(=O)OI(OC(C)=O)c1ccccc1", "phenyl-lambda3-iodanediyl diacetate"),
+        ("CCCC[Sn](CCCC)(OC(C)=O)OC(C)=O", "dibutylstannanediyl diacetate"),
+        ("O=P(CCP(=O)(c1ccccc1)c1ccccc1)(c1ccccc1)c1ccccc1", "(ethane-1,2-diyl)bis(diphenyl-lambda5-phosphanone)"),
+        ("CC(C)(C)P(C)(=O)CP(=O)(C)C(C)(C)C", "methylenebis[tert-butyl(methyl)-lambda5-phosphanone]"),
+        ("C(C(C(F)(F)F)(F)F)(N(F)F)=NF", "octafluoropropanimidamide"),
+        ("O=P(N=[N+]=[N-])(Oc1ccccc1)Oc1ccccc1", "diphenyl phosphorazidate"),
+        ("O=P(C#N)(OCC)OCC", "diethyl phosphorocyanidate"),
+        ("S=P(N=C=S)(OCC)OCC", "O,O-diethyl phosphor(isothiocyanatido)thioate"),
+        ("CN(C)P(=O)(N=C=O)Cl", "N,N-dimethylphosphoramidisocyanatidic chloride"),
+        ("O=P(N=C=O)(N=C=O)N=C=O", "phosphoryl triisocyanate"),
+        ("O=S(=O)(F)N=C=O", "sulfurisocyanatidic fluoride"),
+        ("CC(C)(C)OC(=O)N=[N+]=[N-]", "tert-butyl carbonazidate"),
+        ("CCOC(=O)C#N", "ethyl carbonocyanidate"),
+        ("CCOC(=O)N=C=S", "ethyl carbon(isothiocyanatidate)"),
+        ("C#CC=CC#C", "hex-3-ene-1,5-diyne"),
+        ("S(=O)=CCC", "propylidene-lambda4-sulfanone"),
+        ("C=S(C)(C)=O", "dimethyl(methylidene)-lambda6-sulfanone"),
+        ("ClC1OOO1", "chlorotrioxetane"),
+        ("OC(=O)C(=NNc1ccccc1)N=Nc1ccccc1", "1,5-diphenylformazan-3-carboxylic acid"),
+        ("CC(=O)C(=NNc1ccccc1)N=Nc1ccccc1", "1-(phenyldiazenyl)-1-(phenylhydrazinylidene)propan-2-one"),
+        ("c1ccccc1NN=C(c1ccccc1)N=Nc1ccc(C(=O)O)cc1", "4-(3,5-diphenylformazan-1-yl)benzoic acid"),
         ("[2H]CCO", "(2-2H1)ethan-1-ol"),
         ("[13cH]1[13cH][13cH][13cH][13cH][13c]1C(=O)O", "(1,2,3,4,5,6-13C6)benzoic acid"),
         ("[13cH]1[13cH][13cH][13cH][13cH][13c]1NC(=O)C", "N-(13C6)phenylacetamide"),
@@ -1792,5 +1819,72 @@ fn locants_before_substituent_counts() {
         ("c1ncc(cn1)-c1cnccn1", "5-(pyrazin-2-yl)pyrimidine"),
         ("c1coc(n1)-c1ccon1", "3-(1,3-oxazol-2-yl)-1,2-oxazole"),
         ("C1(CCC(CC1)CC1CCC(CC1)CC1CCCCC1)COCC1CCCCC1", "1-[(cyclohexylmethoxy)methyl]-4-{[4-(cyclohexylmethyl)cyclohexyl]methyl}cyclohexane"),
+    ]);
+}
+
+/// イミドリン酸・小分子の付加物・`…en-…-octayne`。
+#[test]
+fn phosphorimidic_acids_and_adducts() {
+    check(&[
+        ("CCOP(I)OCC", "diethyl phosphoroiodidite"),
+        ("CC(=O)O.N", "acetic acid; ammonia"),
+        ("[2H]O[2H]", "(2H2)water"),
+        ("CN=P(N(C)C)(N(C)C)N(C)C", "N,N,N',N',N'',N'',N'''-heptamethylphosphorimidic triamide"),
+        ("COP(OC)(OC)=Nc1ccccc1", "trimethyl N-phenylphosphorimidate"),
+        ("ClP(=Nc1ccccc1)(c1ccccc1)c1ccccc1", "N,P,P-triphenylphosphinimidic chloride"),
+        ("CN=P(O)(c1ccccc1)c1ccccc1", "N-methyl-P,P-diphenylphosphinimidic acid"),
+        ("N=P(Cl)(Cl)Cl", "phosphorimidic trichloride"),
+        ("c1ccc(cc1)P(=[Se])(c1ccccc1)c1ccccc1", "triphenyl-lambda5-phosphaneselone"),
+        ("C1=CC=C2C#CC3=CC=C(C=C3)C#CC4=CC=CC=C4C#CC#CC5=CC=CC=C5C#CC6=CC=C(C=C6)C#CC7=CC=CC=C7C#CC#CC2=C1", "heptacyclo[44.2.2.2^{22,25}.0^{4,9}.0^{14,19}.0^{28,33}.0^{38,43}]dopentaconta-1(48),4,6,8,14,16,18,22,24,28,30,32,38,40,42,46,49,51-octadecaen-2,10,12,20,26,34,36,44-octayne"),
+    ]);
+}
+
+/// 同順位の基本成分の位置 (P-25.3.4.2.1, P-25.3.4.2.4)。
+#[test]
+fn placement_of_equal_parent_components() {
+    check(&[
+        ("s1cc2ccsc2c1", "thieno[3,4-b]thiophene"),
+        ("o1cc2ccoc2c1", "furo[3,4-b]furan"),
+        ("c1ccc2c(c1)[nH]c1c2ccc2[nH]c3ccccc3c12", "5,12-dihydroindolo[3,2-a]carbazole"),
+        ("Oc1cc2CCN3Cc4c(O)c(O)ccc4CC3c2cc1O", "5,8,13,13a-tetrahydro-6H-isoquinolino[3,2-a]isoquinoline-2,3,9,10-tetrol"),
+    ]);
+}
+
+/// 同じ環 2 つのスピロ: `spirobi` (P-24.3.1) と、C2 対称の中心の R/S (P-93.5.3.2)。
+#[test]
+fn spiro_of_equal_rings() {
+    check(&[
+        ("C1CCO[C@]2(C1)CCCCO2", "(6S)-1,7-dioxaspiro[5.5]undecane"),
+        ("C1CCO[C@@]2(C1)CCCCO2", "(6R)-1,7-dioxaspiro[5.5]undecane"),
+        ("C[C@H]1CCC[C@]2(O1)CCC[C@H](C)O2", "(2S,6R,8S)-2,8-dimethyl-1,7-dioxaspiro[5.5]undecane"),
+        ("C1CC[C@]2(C1)CCCC2", "spiro[4.4]nonane"),
+        ("O=C1CC2CC1CC21CC2CCC1C2", "2,2'-spirobi[bicyclo[2.2.1]heptan]-5-one"),
+    ]);
+}
+
+/// `ethen-1-yl` と、ロカントのいらない 2 炭素の接頭語 (P-14.3.4.4, P-32.3)。
+#[test]
+fn two_carbon_unsaturated_prefixes() {
+    check(&[
+        ("OC(=O)c1ccc(/C=C/c2ccccc2)cc1", "4-[(E)-2-phenylethen-1-yl]benzoic acid"),
+        ("C=C(Cl)c1ccc(C(=O)O)cc1", "4-(1-chloroethen-1-yl)benzoic acid"),
+        ("O=C=Cc1ccc(C(=O)O)cc1", "4-(oxoethenyl)benzoic acid"),
+        ("C(#Cc1ccccc1)c1ccc(C(=O)O)cc1", "4-(phenylethynyl)benzoic acid"),
+        ("C=Cc1ccc(C(=O)O)cc1", "4-ethenylbenzoic acid"),
+        ("Cl/C=C/Cl", "(1E)-1,2-dichloroethene"),
+        ("OC(=O)c1ccc(C/C=N/OC)cc1", "4-[(2E)-2-(methoxyimino)ethyl]benzoic acid"),
+    ]);
+}
+
+/// 端の 2 つの枝が立体だけで違う二重結合 (CIP の規則 3〜5)。順位は RDKit の CIPLabeler と同じ。
+#[test]
+fn double_bonds_ranked_by_stereo() {
+    check(&[
+        (r"C\C=C/C(/C=C/C)=C/C", "(2Z,4E,5E)-4-ethylidenehepta-2,5-diene"),
+        ("C1(/C/C(C1)=C/C)=C/C", "(1E,3E)-1,3-diethylidenecyclobutane"),
+        (r"C\C=C1/CC/C(=C\C)/CC1", "(1Z,4Z)-1,4-diethylidenecyclohexane"),
+        ("C1(/CC[C@H](C)CC1)=N/O", "(1Z,4R)-N-hydroxy-4-methylcyclohexan-1-imine"),
+        ("C/C=C(/[C@@H](C)Cl)[C@H](C)Cl", "(2E,4R)-4-chloro-3-[(1S)-1-chloroethyl]pent-2-ene"),
+        (r"C\C=C1/C[C@H](O)C[C@H](O)C1", "(1R,3S,5E)-5-ethylidenecyclohexane-1,3-diol"),
     ]);
 }

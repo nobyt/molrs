@@ -1,6 +1,8 @@
 //! 保持名の環・母体。SMILES はロカント順 (labels と同じ並び) に書く。
 //! 小文字原子は mancude 環。指示水素の省略は Kekulé 化のときに補う。
 
+use std::sync::LazyLock;
+
 use super::RingDef;
 use crate::dialect::{sets, Dialect::*, DialectSet};
 
@@ -61,7 +63,27 @@ pub static F_BLOCK: &[&str] = &[
     "scandium", "yttrium", "lanthanum", "cerium", "praseodymium", "neodymium", "promethium", "samarium", "europium", "gadolinium", "terbium", "dysprosium", "holmium", "erbium", "thulium", "ytterbium", "lutetium", "technetium", "radium", "francium", "actinium", "thorium", "protactinium", "uranium", "neptunium", "plutonium", "americium", "curium", "berkelium", "californium", "einsteinium", "fermium", "mendelevium", "nobelium", "lawrencium", "rutherfordium",
 ];
 
-pub static RINGS: &[RingDef] = &[
+pub static RINGS: LazyLock<Vec<RingDef>> = LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::rings(TABLE)).collect());
+
+/// 綴り (語幹、不飽和の語幹、基の語幹、鏡像の `ent`) の最初の文字ごとの [`RINGS`]。並び順は同じ。
+static BY_FIRST: LazyLock<Vec<Vec<&'static RingDef>>> = LazyLock::new(|| {
+    let mut v: Vec<Vec<&'static RingDef>> = vec![vec![]; 256];
+    for r in RINGS.iter() {
+        let words = [Some(r.stem), r.unsat_stem, r.yl_alt, r.unsat_stem.map(|_| "ent")];
+        let first: std::collections::BTreeSet<u8> = words.iter().flatten().filter_map(|w| w.bytes().next()).collect();
+        for b in first {
+            v[usize::from(b)].push(r);
+        }
+    }
+    v
+});
+
+/// 綴りが `first` で始まりうる環。
+pub fn rings_from(first: Option<u8>) -> impl Iterator<Item = &'static RingDef> {
+    first.map(|b| BY_FIRST[usize::from(b)].as_slice()).unwrap_or_default().iter().copied()
+}
+
+static TABLE: &[RingDef] = &[
     // ---- 単環 (mancude) ----
     r("benzene", "benzen", "c1ccccc1", "1 2 3 4 5 6", ALL),
     r("pyrylium", "pyrylium", "[o+]1ccccc1", "1 2 3 4 5 6", ALL),
@@ -669,6 +691,7 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbon monoxide", "carbon monoxide", "[C-]#[O+]", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("carbon disulfide", "carbon disulfide", "S=C=S", "- - -", ALL) },
     RingDef { allow_suffix: false, ..r("dioxygen", "dioxygen", "O=O", "- -", ALL) },
+    RingDef { allow_suffix: false, ..r("diazynium", "diazynium", "[NH+]#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dinitrogen", "dinitrogen", "N#N", "- -", ALL) },
     RingDef { allow_suffix: false, ..r("dihydrogen", "dihydrogen", "[HH]", "-", ALL) },
     RingDef { allow_suffix: false, ..r("sulfuric acid", "sulfuric acid", "OS(=O)(=O)O", "- - - - -", ALL) },
@@ -732,8 +755,8 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("cyanamide", "cyanamide", "NC#N", "N - -", ALL) },
     RingDef { allow_suffix: false, ..r("semicarbazide", "semicarbazide", "NNC(=O)N", "1 2 3 - 4", ALL) },
     // formazan H2N-N=CH-N=NH (1,5-diphenylformazan: PhNH-N=CH-N=NPh)
-    r("formazan", "formazan", "NN=CN=N", "1 2 3 4 5", ALL),
-    RingDef { allow_suffix: false, ..r("formazane", "formazan", "NN=CN=N", "1 2 3 4 5", ALL) },
+    r("formazan", "formazan", "NN=CN=N", "5 4 3 2 1", ALL),
+    RingDef { allow_suffix: false, ..r("formazane", "formazan", "NN=CN=N", "5 4 3 2 1", ALL) },
     RingDef { allow_suffix: false, ..r("thiosemicarbazide", "thiosemicarbazide", "NNC(=S)N", "1 2 3 - 4", ALL) },
     RingDef { allow_suffix: false, ..r("carbonohydrazide", "carbonohydrazide", "NNC(=O)NN", "N' N - - N'' N'''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoric triamide", "phosphoric triamide", "NP(=O)(N)N", "N - - N' N''", ALL) },
@@ -888,6 +911,24 @@ pub static RINGS: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphonamidic acid", "phosphonamidic acid", "P(=O)(N)O", "P - N -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonamidate", "phosphonamidate", "P(=O)(N)[O-]", "P - N -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic acid", "phosphoramidic acid", "NP(=O)(O)O", "N - - - -", ALL) },
+    // イミド酸 `N,P,P-triphenylphosphinimidic chloride`, `trimethyl N-phenylphosphorimidate` (P-67.1.2.5.1)
+    RingDef { allow_suffix: false, ..r("phosphorimidic-triamide", "phosphorimidic-triamide", "N=P(N)(N)N", "N''' - N N' N''", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidic-diamide", "phosphonimidic-diamide", "P(=N)(N)N", "P N'' N N'", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidic-amide", "phosphinimidic-amide", "P(=N)N", "P N' N", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphorimidate", "phosphorimidate", "N=P([O-])([O-])[O-]", "N - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidate", "phosphonimidate", "P(=N)([O-])[O-]", "P N - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidate", "phosphinimidate", "P(=N)[O-]", "P N -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidic acid", "phosphonimidic acid", "P(=N)(O)O", "P N - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidic acid", "phosphinimidic acid", "P(=N)O", "P N -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphorimidic-trichloride", "phosphorimidic-trichloride", "N=P(Cl)(Cl)Cl", "N - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidic-dichloride", "phosphonimidic-dichloride", "P(=N)(Cl)Cl", "P N - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidic-chloride", "phosphinimidic-chloride", "P(=N)Cl", "P N -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphorimidic-trifluoride", "phosphorimidic-trifluoride", "N=P(F)(F)F", "N - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidic-difluoride", "phosphonimidic-difluoride", "P(=N)(F)F", "P N - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidic-fluoride", "phosphinimidic-fluoride", "P(=N)F", "P N -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphorimidic-tribromide", "phosphorimidic-tribromide", "N=P(Br)(Br)Br", "N - - - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphonimidic-dibromide", "phosphonimidic-dibromide", "P(=N)(Br)Br", "P N - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinimidic-bromide", "phosphinimidic-bromide", "P(=N)Br", "P N -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic-dichloride", "phosphoramidic-dichloride", "NP(=O)(Cl)Cl", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoramidic-difluoride", "phosphoramidic-difluoride", "NP(=O)(F)F", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphorous-triamide", "phosphorous-triamide", "NP(N)N", "N - N' N''", ALL) },

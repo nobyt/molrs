@@ -10,7 +10,7 @@ use molrs::graph::build_molecule_graph;
 
 use crate::structure::{Atom, Component, StereoDescriptor, StereoMode, Structure};
 
-use super::cip_stereo::{Hand, Labeller};
+use super::cip_stereo::{Hand, Labeller, Plane};
 use super::WriteError;
 
 const ORGANIC: &[&str] = &["B", "C", "N", "O", "P", "S", "F", "Cl", "Br", "I"];
@@ -338,35 +338,51 @@ fn shortest_path(c: &Component, from: usize, to: usize, skip: &[usize], avoid_ed
     None
 }
 
-/// 二重結合の印 (結合 → 向き) を XOR の連立として解く。どれかの二重結合で CIP が決まらないか、
+/// 記述子のある二重結合: (a, b, a 側の印の結合, b 側の印の結合, E/Z)
+type Marked = (usize, usize, usize, usize, char);
+
+/// 結合 `bi` の、`x` でないほうの原子。
+fn far_end(c: &Component, bi: usize, x: usize) -> usize {
+    if c.bonds[bi].a == x { c.bonds[bi].b } else { c.bonds[bi].a }
+}
+
+/// 二重結合の端 x の、印の付いた隣 p を先頭にした隣 (None は H)。
+fn end_order(c: &Component, x: usize, partner: usize, p: usize) -> Vec<Option<usize>> {
+    let mut nb: Vec<Option<usize>> = c.bonds.iter().filter(|b| (b.a == x || b.b == x) && b.a != partner && b.b != partner).map(|b| Some(if b.a == x { b.b } else { b.a })).collect();
+    nb.extend((0..c.atoms[x].hydrogens).map(|_| None));
+    if let Some(k) = nb.iter().position(|n| *n == Some(p)) {
+        nb.swap(0, k);
+    }
+    nb
+}
+
+/// 規則 1a と 2 で、2 つの印の隣が同じ側にあるか。順位が決まらなければ None。
+fn marks_same(c: &Component, cip: &super::cip::Cip, &(a, b, ba, bb, want): &Marked) -> Option<bool> {
+    let top = |x: usize, partner: usize, bi: usize| -> Option<bool> {
+        let nb = end_order(c, x, partner, far_end(c, bi, x));
+        match nb.len() {
+            1 => Some(true),
+            2 => Some(cip.rank_neighbors(x, &nb)?[0] == nb[0]),
+            _ => None,
+        }
+    };
+    Some((want == 'Z') ^ !top(a, b, ba)? ^ !top(b, a, bb)?)
+}
+
+/// 二重結合の印 (結合 → 向き) を XOR の連立として解く。`same`: 2 つの印の隣が同じ側にあるか。
 /// 矛盾すれば None。
 ///
 /// 向き d は結合の a 端から見て書く (`bond_sym`: a→b に `\` なら d = true)。原子 x から見て
 /// 隣 y が「上」にあるのは d XOR (x == 結合の a)。
-fn solve_dirs(c: &Component, cip: &super::cip::Cip, dbs: &[(usize, usize, usize, usize, char)], marks: &StereoMarks) -> Option<Vec<(usize, bool)>> {
+fn solve_dirs(c: &Component, dbs: &[Marked], same: &[bool], marks: &StereoMarks) -> Option<Vec<(usize, bool)>> {
     if dbs.is_empty() {
         return None;
     }
-    let other = |bi: usize, x: usize| if c.bonds[bi].a == x { c.bonds[bi].b } else { c.bonds[bi].a };
     let is_a = |bi: usize, x: usize| c.bonds[bi].a == x;
-    // 二重結合の端 x で、印の付いた隣 p が最上位か
-    let top = |x: usize, partner: usize, p: usize| -> Option<bool> {
-        let mut nb: Vec<Option<usize>> = c.bonds.iter().filter(|b| (b.a == x || b.b == x) && b.a != partner && b.b != partner).map(|b| Some(if b.a == x { b.b } else { b.a })).collect();
-        for _ in 0..c.atoms[x].hydrogens {
-            nb.push(None);
-        }
-        match nb.len() {
-            1 => Some(true),
-            2 => Some(cip.rank_neighbors(x, &nb)?[0] == Some(p)),
-            _ => None,
-        }
-    };
     // 条件 (結合 i, 結合 j, d_i XOR d_j)
     let mut cons: Vec<(usize, usize, bool)> = vec![];
     let mut ends: Vec<usize> = vec![];
-    for &(a, b, ba, bb, want) in dbs {
-        let same_top = want == 'Z';
-        let same = same_top ^ !top(a, b, other(ba, a))? ^ !top(b, a, other(bb, b))?;
+    for (&(a, b, ba, bb, _), &same) in dbs.iter().zip(same) {
         cons.push((ba, bb, !same ^ is_a(ba, a) ^ is_a(bb, b)));
         ends.push(a);
         ends.push(b);
@@ -450,6 +466,7 @@ fn solve_centres(c: &Component, lab: &Labeller, nbr: &NbrOrder, marks: &mut Ster
         }
     }
     if coupled.is_empty() {
+        marks.chiral.extend(hands.into_iter().map(|(a, h)| (a, h.cw)));
         return;
     }
     // 大文字の中心が決まってから小文字の中心が決まる
@@ -493,6 +510,97 @@ fn solve_centres(c: &Component, lab: &Labeller, nbr: &NbrOrder, marks: &mut Ster
     }
 }
 
+/// 規則 3〜5 でしか順位の決まらない二重結合と、互いに依存する立体中心を一緒に決める。
+/// すべての記述子が合えば、印を書いて true。合わなければ何も変えない。
+fn solve_planes(c: &Component, cip: &super::cip::Cip, lab: &mut Labeller, nbr: &NbrOrder, marks: &mut StereoMarks, dbs: &[Marked]) -> bool {
+    let mut same: Vec<Option<bool>> = dbs.iter().map(|d| marks_same(c, cip, d)).collect();
+    let key = |i: usize| (dbs[i].0.min(dbs[i].1), dbs[i].0.max(dbs[i].1));
+    let open: Vec<usize> = (0..dbs.len()).filter(|&i| same[i].is_none()).collect();
+    let end = |x: usize, y: usize, bi: usize| (x, end_order(c, x, y, far_end(c, bi, x)));
+    let planes: HashMap<(usize, usize), Plane> = open
+        .iter()
+        .map(|&i| {
+            let (a, b, ba, bb, _) = dbs[i];
+            (key(i), Plane { ends: [end(a, b, ba), end(b, a, bb)], same: true })
+        })
+        .collect();
+    if open.is_empty() || planes.values().any(|p| p.ends.iter().any(|e| e.1.len() > 2)) {
+        return false;
+    }
+    let mut on: Vec<bool> = vec![true; open.len()];
+    let mut hands = hands_of(c, nbr, marks);
+    let centres: Vec<(usize, char)> = c
+        .stereo
+        .iter()
+        .filter_map(|d| match d {
+            StereoDescriptor::Tetrahedral { atom, cip, .. } if hands.get(atom).is_some_and(|h| lab.plain_label(*atom, h).is_none()) => Some((*atom, cip.to_ascii_uppercase())),
+            _ => None,
+        })
+        .collect();
+    lab.set_planes(planes);
+    // 合わないものを順に反転し、それで決まらなければ総当たりする
+    let n = open.len() + centres.len();
+    let mut found = false;
+    for _ in 0..=n {
+        let mut bad = 0;
+        for (j, &i) in open.iter().enumerate() {
+            match lab.double_bond(key(i), &hands) {
+                Some(z) if z == dbs[i].4 => {}
+                Some(_) => {
+                    lab.flip_plane(key(i));
+                    on[j] ^= true;
+                    bad += 1;
+                }
+                None => bad += 1,
+            }
+        }
+        for &(a, w) in &centres {
+            match lab.label(a, &hands) {
+                Some(l) if l.to_ascii_uppercase() == w => {}
+                Some(_) => {
+                    hands.get_mut(&a).unwrap().cw ^= true;
+                    bad += 1;
+                }
+                None => bad += 1,
+            }
+        }
+        if bad == 0 {
+            found = true;
+            break;
+        }
+    }
+    if !found && n <= MAX_COUPLED {
+        for bits in 0u32..1 << n {
+            for (j, &i) in open.iter().enumerate() {
+                if on[j] != (bits >> j & 1 == 1) {
+                    lab.flip_plane(key(i));
+                    on[j] ^= true;
+                }
+            }
+            for (j, &(a, _)) in centres.iter().enumerate() {
+                hands.get_mut(&a).unwrap().cw = bits >> (open.len() + j) & 1 == 1;
+            }
+            found = open.iter().all(|&i| lab.double_bond(key(i), &hands) == Some(dbs[i].4)) && centres.iter().all(|&(a, w)| lab.label(a, &hands).is_some_and(|l| l.to_ascii_uppercase() == w));
+            if found {
+                break;
+            }
+        }
+    }
+    if found {
+        for (j, &i) in open.iter().enumerate() {
+            same[i] = Some(on[j]);
+        }
+        let same: Vec<bool> = same.into_iter().flatten().collect();
+        if let Some(sol) = solve_dirs(c, dbs, &same, marks) {
+            marks.dir.extend(sol);
+            marks.chiral.extend(centres.iter().map(|x| (x.0, hands[&x.0].cw)));
+            return true;
+        }
+    }
+    lab.clear_planes(ez_of(c));
+    false
+}
+
 /// 環の cis/trans を満たすか (満たさなければ b を反転すればよい)。判定できなければ None。
 fn ring_relative_ok(c: &Component, a: usize, b: usize, cis: bool, nbr: &NbrOrder, marks: &StereoMarks) -> Option<bool> {
     let p = shortest_path(c, a, b, &[], true).or_else(|| shortest_path(c, a, b, &[], false))?;
@@ -522,6 +630,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
     let mut marks: Vec<StereoMarks> = vec![StereoMarks::default(); s.components.len()];
     // 反転させる結合 (二重結合の記述子ごと)
     let mut flip_bond: Vec<Vec<Option<usize>>> = vec![];
+    let mut marked: Vec<Vec<Marked>> = vec![];
     for (ci, c) in s.components.iter().enumerate() {
         let mut fb = vec![];
         // 記述子のある二重結合の原子 (共役ジエンの間の単結合を両方で使うため)
@@ -611,7 +720,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
         // 自前の CIP で決まる二重結合は、印を連立の XOR 条件として解く (反転のくり返しでは
         // 共役系・環で収束しない)。解いたものは後の反転の対象から外す
         let cip = super::cip::Cip::new(c);
-        let dbs: Vec<(usize, usize, usize, usize, char)> = c
+        let dbs: Vec<Marked> = c
             .stereo
             .iter()
             .filter_map(|d| match d {
@@ -621,7 +730,8 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
             .zip(sides.iter())
             .filter_map(|((a, b, w), sd)| sd.map(|(ba, bb)| (a, b, ba, bb, w)))
             .collect();
-        if let Some(sol) = solve_dirs(c, &cip, &dbs, &marks[ci]) {
+        let same: Option<Vec<bool>> = dbs.iter().map(|d| marks_same(c, &cip, d)).collect();
+        if let Some(sol) = same.and_then(|x| solve_dirs(c, &dbs, &x, &marks[ci])) {
             for (bi, d) in sol {
                 marks[ci].dir.insert(bi, d);
             }
@@ -632,6 +742,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
             }
         }
         flip_bond.push(fb);
+        marked.push(dbs);
     }
     let has_stereo = marks.iter().any(|m| !m.chiral.is_empty() || !m.dir.is_empty());
     if !has_stereo {
@@ -639,9 +750,16 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
     }
     let (_, _, nbrs) = write_all_full(s, &marks);
     let cips: Vec<super::cip::Cip> = s.components.iter().map(super::cip::Cip::new).collect();
-    let labs: Vec<Labeller> = s.components.iter().zip(&cips).map(|(c, cip)| Labeller::new(cip, ez_of(c))).collect();
+    let mut labs: Vec<Labeller> = s.components.iter().zip(&cips).map(|(c, cip)| Labeller::new(cip, ez_of(c))).collect();
     for (ci, c) in s.components.iter().enumerate() {
         solve_centres(c, &labs[ci], &nbrs[ci], &mut marks[ci]);
+        if solve_planes(c, &cips[ci], &mut labs[ci], &nbrs[ci], &mut marks[ci], &marked[ci]) {
+            for (j, d) in c.stereo.iter().enumerate() {
+                if matches!(d, StereoDescriptor::DoubleBond { .. }) {
+                    flip_bond[ci][j] = None;
+                }
+            }
+        }
     }
     for _ in 0..12 {
         // 環の cis/trans: CIP によらず、書いた @/@@ の向きで b を合わせる

@@ -9,12 +9,13 @@ mod groups;
 pub(crate) mod ions;
 pub use ions::ISOTOPIC;
 pub(crate) mod rings;
+mod pseudo;
 mod suffixes;
 
 pub use acids::ACIDS;
 pub use groups::GROUPS;
 pub use ions::IONS;
-pub use rings::RINGS;
+pub use rings::{rings_from, RINGS};
 pub use suffixes::SUFFIXES;
 
 use std::sync::OnceLock;
@@ -49,7 +50,7 @@ pub struct GroupDef {
 }
 
 /// 保持名の環 (および官能基を含む保持母体)。
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct RingDef {
     /// 完全な名前 (`pyridine`)。
     pub name: &'static str,
@@ -154,7 +155,7 @@ pub struct SuffixDef {
 }
 
 /// 単原子イオン・無機の語。
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct IonDef {
     pub names: &'static [&'static str],
     pub smiles: &'static str,
@@ -397,7 +398,7 @@ mod tests {
         for g in GROUPS {
             molrs::smiles::parse_smiles(g.smiles).unwrap_or_else(|e| panic!("{:?}: {e}", g.names));
         }
-        for r in RINGS {
+        for r in RINGS.iter() {
             let p = molrs::smiles::parse_smiles(r.smiles).unwrap_or_else(|e| panic!("{}: {e}", r.name));
             assert_eq!(p.atoms.len(), r.labels.split(' ').count(), "{}", r.name);
         }
