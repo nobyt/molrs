@@ -7,7 +7,7 @@ use molrs::graph::MoleculeGraph;
 use molrs::smiles::{BondKind, Chirality};
 use name2struct::structure::{Atom as SAtom, Bond as SBond, BondOrder, Component};
 use name2struct::writers::cip::Cip;
-use name2struct::writers::cip_stereo::{Centre, Hand, Labeller};
+use name2struct::writers::cip_stereo::{Centre, Hand, Labeller, Plane};
 
 use crate::NameError;
 
@@ -369,6 +369,8 @@ impl Mol {
             up.insert((x, y), s);
             up.insert((y, x), -s);
         }
+        // 規則 1a と 2 では順位の決まらない二重結合: (形, RDKit 流の記述子)
+        let mut open: HashMap<(usize, usize), (Plane, Option<char>)> = HashMap::new();
         for (bi, b) in g.bonds.iter().enumerate() {
             let o = g.kekule_bond_orders.get(bi).copied().unwrap_or(b.bond_order);
             if o != 2.0 || map[b.begin_idx] == usize::MAX || map[b.end_idx] == usize::MAX {
@@ -403,13 +405,37 @@ impl Mol {
                     }
                 }
                 _ => {
-                    if let Some(l) = legacy {
-                        self.ez.insert(key(x, y), l);
+                    // (向きのわかる隣, もう一方の隣) と、その向き
+                    let end = |c: usize, other: usize| -> Option<(Vec<Option<usize>>, i32)> {
+                        let mut nb: Vec<Option<usize>> = self.adj[c].iter().filter(|n| n.0 != other).map(|n| Some(n.0)).collect();
+                        nb.extend((0..self.atoms[c].h).map(|_| None));
+                        let k = nb.iter().position(|n| up.contains_key(&(c, n.unwrap_or(usize::MAX))))?;
+                        nb.swap(0, k);
+                        let d = up[&(c, nb[0].unwrap_or(usize::MAX))];
+                        Some((nb, d))
+                    };
+                    match (end(x, y), end(y, x)) {
+                        (Some((nx, dx)), Some((ny, dy))) if legacy.is_some() || self.ring_size(x, y).is_none_or(|n| n >= 8) => {
+                            open.insert(key(x, y), (Plane { ends: [(x, nx), (y, ny)], same: dx == dy }, legacy));
+                        }
+                        _ => {
+                            if let Some(l) = legacy {
+                                self.ez.insert(key(x, y), l);
+                            }
+                        }
                     }
                 }
             }
         }
-        let labeller = Labeller::new(&cip, self.ez.clone());
+        let mut labeller = Labeller::new(&cip, self.ez.clone());
+        if !open.is_empty() {
+            labeller.set_planes(open.iter().map(|(k, v)| (*k, v.0.clone())).collect());
+            for (&k, (_, legacy)) in &open {
+                if let Some(z) = labeller.double_bond(k, &hands).or(*legacy) {
+                    self.ez.insert(k, z);
+                }
+            }
+        }
         for &me in hands.keys() {
             let c = labeller.centre(me, &hands);
             self.atoms[me].rs = match c {

@@ -1874,3 +1874,16 @@ fn two_carbon_unsaturated_prefixes() {
         ("Cl/C=C/Cl", "(1E)-1,2-dichloroethene"),
     ]);
 }
+
+/// 端の 2 つの枝が立体だけで違う二重結合 (CIP の規則 3〜5)。順位は RDKit の CIPLabeler と同じ。
+#[test]
+fn double_bonds_ranked_by_stereo() {
+    check(&[
+        (r"C\C=C/C(/C=C/C)=C/C", "(2Z,4E,5E)-4-ethylidenehepta-2,5-diene"),
+        ("C1(/C/C(C1)=C/C)=C/C", "(1E,3E)-1,3-diethylidenecyclobutane"),
+        (r"C\C=C1/CC/C(=C\C)/CC1", "(1Z,4Z)-1,4-diethylidenecyclohexane"),
+        ("C1(/CC[C@H](C)CC1)=N/O", "(1Z,4R)-N-hydroxy-4-methylcyclohexan-1-imine"),
+        ("C/C=C(/[C@@H](C)Cl)[C@H](C)Cl", "(2E,4R)-4-chloro-3-[(1S)-1-chloroethyl]pent-2-ene"),
+        (r"C\C=C1/C[C@H](O)C[C@H](O)C1", "(1R,3S,5E)-5-ethylidenecyclohexane-1,3-diol"),
+    ]);
+}
