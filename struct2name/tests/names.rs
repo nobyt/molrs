@@ -1888,3 +1888,33 @@ fn double_bonds_ranked_by_stereo() {
         (r"C\C=C1/C[C@H](O)C[C@H](O)C1", "(1R,3S,5E)-5-ethylidenecyclohexane-1,3-diol"),
     ]);
 }
+
+/// 反転しても同じ分子になる印 (スピロ中心の向きが書かれていない) は読み捨てる。書かれていれば R/S が付く。
+#[test]
+fn marks_without_meaning() {
+    check(&[
+        ("N[C@H]1CC2(C1)C[C@H](O)C2", "6-aminospiro[3.3]heptan-2-ol"),
+        ("Cl[C@H]1C[C@]2(C1)C[C@@H](Cl)C2", "(2R,4S,6R)-2,6-dichlorospiro[3.3]heptane"),
+    ]);
+}
+
+/// 複素単環とベンゼンの縮合は、ベンゼン環で付く場合も 1 つの成分 (P-25.3.5)。複素環があればベンゼンは母体にならない。
+#[test]
+fn benzo_heterocycles_as_attached_components() {
+    check(&[
+        ("N1=CC=CC2=CC3=C(C=C12)C=C1C(ON=C1)=C3", "[1,2]benzoxazolo[6,5-g]quinoline"),
+        ("c1cnc2cc3cc4sccc4cc3cc2c1", "[1]benzothieno[5,6-g]quinoline"),
+        ("c1cc2cc3ccccc3cc2s1", "naphtho[2,3-b]thiophene"),
+        ("O1c2ccccc2B2c3ccccc3Oc3cccc1c23", "benzo[b][1,4]benzoxaborinino[4,3,2-de][1,4]benzoxaborinine"),
+    ]);
+}
+
+/// ベンゼン環がほかの保持名の成分にも入る benzo 複素環も、炭素環より先に母体にする (P-25.3.1.3)。
+#[test]
+fn heterocyclic_parent_before_carbocyclic() {
+    check(&[
+        ("C1OCC=2C3=C(C=C4C(=C13)CCC1CCCC41)OC2", "1,6b,7,8,9,9a,10,11-octahydro-3H-furo[4,3,2-de]indeno[4,5-h][2]benzopyran"),
+        ("C=1OCC2=C3C(=CC=CC13)OC2", "2H,3H-furo[4,3,2-de][2]benzopyran"),
+        ("c1cc2cc3ccccc3cc2s1", "naphtho[2,3-b]thiophene"),
+    ]);
+}

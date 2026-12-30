@@ -38,6 +38,9 @@ pub struct Mol {
     pub sys_of: Vec<Option<usize>>,
     /// `@` が書いてあっても立体中心でない橋頭 (SMILES の原子の番号)。[`Mol::is_cage_head`]
     pub idle: Vec<usize>,
+    /// 規則をすべて使っても同順位の枝が残る、印の付いた原子 (入力の原子番号)。
+    /// `N[C@H]1CC2(C1)C[C@H](O)C2` のようにスピロ中心の向きが書かれていなければ、印に意味はない
+    pub loose: Vec<usize>,
     /// 環集合としてまとめた環系 ([`crate::assembly`])
     pub pairs: HashMap<usize, crate::assembly::Chain>,
     /// λ を名前に書く環の S(=O), S(=O)2 (`1lambda6-thiolane-1,1-dione`)。[`crate::rings::ring_oxides`]
@@ -442,8 +445,8 @@ impl Mol {
                 Centre::Label(c) => Some(c),
                 _ => legacy[&me].0,
             };
-            if c == Centre::Symmetric && self.atoms[me].rs.is_none() && self.is_cage_head(me) {
-                self.idle.push(legacy[&me].1);
+            if c == Centre::Symmetric && self.atoms[me].rs.is_none() {
+                if self.is_cage_head(me) { &mut self.idle } else { &mut self.loose }.push(legacy[&me].1);
             }
         }
     }
@@ -669,6 +672,7 @@ impl Mol {
                 sys_of: vec![None; c.len()],
                 // 分子全体の分を最初の成分に持たせる
                 idle: if out.is_empty() { self.idle.clone() } else { vec![] },
+                loose: if out.is_empty() { self.loose.clone() } else { vec![] },
                 ..Default::default()
             };
             for (&(a, b), &z) in &self.ez {

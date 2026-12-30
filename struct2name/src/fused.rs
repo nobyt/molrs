@@ -382,6 +382,19 @@ impl Ctx<'_> {
     /// benzo 複素環 `mask` のベンゼン環が、ほかの保持名の成分に入っていないこと (P-25.2.2.4, P-25.3.5):
     /// `naphtho[2,3-b]thiophene` であって `benzo[f][1]benzothiophene` ではない。
     fn isolated(&mut self, mask: u32) -> bool {
+        self.isolated_in(mask, u32::MAX)
+    }
+
+    /// 付加成分: 基本成分などを除いた残りの環 `group` の中だけで [`Ctx::isolated`] を見る
+    /// (`[1,2]benzoxazolo[6,5-g]quinoline`, P-25.3.5.2)。
+    fn part_in(&mut self, mask: u32, group: u32) -> Option<Part> {
+        if let Some(p) = self.part(mask) {
+            return Some(p);
+        }
+        self.make_part(mask).filter(|p| p.is_benzo() && self.isolated_in(mask, group))
+    }
+
+    fn isolated_in(&mut self, mask: u32, group: u32) -> bool {
         if self.kept.is_none() {
             let benzene: Vec<usize> = (0..self.rings.len()).filter(|&i| self.rings[i].len() == 6 && self.rings[i].iter().all(|&a| self.m.is_c(a))).collect();
             let mut v = Vec::new();
@@ -396,7 +409,7 @@ impl Ctx<'_> {
             self.kept = Some(v);
         }
         // 複素環まで含む成分 (phenoxazine など) は妨げない
-        self.kept.as_ref().unwrap().iter().all(|&(i, g)| mask >> i & 1 == 0 || g & mask == mask)
+        self.kept.as_ref().unwrap().iter().all(|&(i, g)| mask >> i & 1 == 0 || g & mask == mask || g & group != g)
     }
 
     fn make_part(&self, mask: u32) -> Option<Part> {
@@ -615,7 +628,7 @@ type Choices = Vec<(Part, Vec<u32>)>;
 /// 環の集まり `group` のうち、`parent` に直接つく成分と、それに付く残りの集まり。
 /// 環系の上位のもの、次に `parent` との縮合位置のロカントの組が低いもの (P-25.3.4.2.2 (a), (b))。同順位はすべて返す。
 fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<Choices> {
-    if let Some(p) = cx.part(group) {
+    if let Some(p) = cx.part_in(group, group) {
         return Some(vec![(p, vec![])]);
     }
     let mut subs: Vec<u32> = (1..=group).filter(|s| s & group == *s && *s != group).collect();
@@ -645,7 +658,7 @@ fn first_order(cx: &mut Ctx, group: u32, parent: &BTreeSet<usize>) -> Option<Cho
         if !ok {
             continue;
         }
-        if let Some(p) = cx.part(s) {
+        if let Some(p) = cx.part_in(s, group) {
             // benzo 複素環は、同じ複素環に benzo がもう 1 つ付くときは使わない: `dibenzo[2,3:6,7]oxepino` (P-25.3.5, P-25.3.6.1)
             if p.rings == 2 && p.pre.contains("]benz") {
                 let hetero = (0..cx.rings.len()).find(|&i| s >> i & 1 == 1 && cx.rings[i].iter().any(|&a| !cx.m.is_c(a)));
@@ -801,11 +814,17 @@ fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: 
     let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new(), kept: None };
     let mut bases: Vec<Part> = Vec::new();
     let mut masks: HashMap<BTreeSet<usize>, u32> = HashMap::new();
+    // ベンゼン環がほかの保持名の成分にも入る benzo 複素環: ほかの複素環で名前ができないときだけ使う
+    // (`furo[4,3,2-de]indeno[4,5-h][2]benzopyran`)
+    let mut spare: Vec<Part> = Vec::new();
     for mask in 1..full {
         if cx.connected(mask) {
             if let Some(p) = cx.part(mask) {
                 masks.insert(p.atoms.clone(), mask);
                 bases.push(p);
+            } else if let Some(p) = cx.make_part(mask) {
+                masks.insert(p.atoms.clone(), mask);
+                spare.push(p);
             }
         }
     }
@@ -822,10 +841,19 @@ fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: 
             }))
         })
     };
-    bases.sort_by_cached_key(|p| (ambiguous(p), seniority(m, p, &rings)));
+    // 複素環のある成分は、炭素環より必ず先 (P-25.3.1.3)
+    let level = |p: &Part, spare: bool| if p.atoms.iter().all(|&a| m.is_c(a)) { 3 } else if spare { 2 } else { usize::from(ambiguous(p)) };
+    bases.sort_by_cached_key(|p| (level(p, false), seniority(m, p, &rings)));
     let (mut tried, mut tied) = (0, 0);
     // 同じ基本成分が 2 つ以上、1 つの成分に付くとき (`benzo[1,2-b:4,5-b']difuran`)
     let parts: Vec<(u32, Part)> = bases.iter().map(|p| (masks[&p.atoms], p.clone())).collect();
+    // 複素環があれば、ベンゼンは基本成分にならない (P-25.3.1.3)。多重母体の中央の成分にはなる
+    if atoms.iter().any(|&a| !m.is_c(a)) {
+        bases.retain(|p| p.rings > 1 || p.atoms.iter().any(|&a| !m.is_c(a)));
+    }
+    let extra: BTreeSet<BTreeSet<usize>> = spare.iter().map(|p| p.atoms.clone()).collect();
+    bases.extend(spare);
+    bases.sort_by_cached_key(|p| (level(p, extra.contains(&p.atoms)), seniority(m, p, &rings)));
     // 同順位の基本成分が 2 つ以上あれば、位置を P-25.3.4.2.1 と縮合の記号の低さ (P-25.3.4.2.4) で決める:
     // `thieno[3,4-b]thiophene` (`thieno[2,3-c]thiophene` でない)
     let outside = |cx: &Ctx, bm: u32| {
@@ -838,7 +866,7 @@ fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: 
         }
         groups
     };
-    let ranks: Vec<_> = bases.iter().map(|p| (ambiguous(p), seniority(m, p, &rings))).collect();
+    let ranks: Vec<_> = bases.iter().map(|p| (level(p, extra.contains(&p.atoms)), seniority(m, p, &rings))).collect();
     let mut i = 0;
     while i < bases.len() {
         let j = (i..bases.len()).find(|&j| ranks[j] != ranks[i]).unwrap_or(bases.len());
