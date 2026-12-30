@@ -1918,3 +1918,15 @@ fn heterocyclic_parent_before_carbocyclic() {
         ("c1cc2cc3ccccc3cc2s1", "naphtho[2,3-b]thiophene"),
     ]);
 }
+
+/// 環の橋 (P-25.4.2.1.3, .5) と、同順位の橋の選び方 (番号は置換基で選ぶ)。
+#[test]
+fn ring_bridges() {
+    check(&[
+        ("c1ccc2c(c1)C1c3ccccc3C2c2ccccc12", "9,10-dihydro-9,10-[1,2]benzenoanthracene"),
+        ("CN1C(=O)C2C(C1=O)C1c3ccccc3C2c2ccccc12", "13-methyl-9,10-dihydro-11H-9,10-[3,4]epipyrroloanthracene-12,14(13H,15H)-dione"),
+        ("C1OCC2C1C1c3ccccc3C2c2ccccc12", "9,10,11,12,14,15-hexahydro-9,10-[3,4]furanoanthracene"),
+        ("OC(=O)c1ccc2c(c1)C1c3ccccc3C2c2ccccc12", "9,10-dihydro-9,10-[1,2]benzenoanthracene-2-carboxylic acid"),
+        ("CCCCCCC(C)(C)c1ccc2c(c1)OC1C(O)C3CC(C21)C3(C)C", "2,2-dimethyl-7-(2-methyloctan-2-yl)-1,2,3,4,4a,9b-hexahydro-1,3-methanodibenzo[b,d]furan-4-ol"),
+    ]);
+}

@@ -2713,6 +2713,22 @@ impl<'a> Parser<'a> {
         ];
         let mut out: Vec<(String, usize)> = SUBST.iter().filter(|(w, _)| self.lx.at(p, w)).map(|(w, a)| (a.to_string(), p + w.len())).collect();
         out.extend(SIMPLE.iter().filter(|(w, _)| self.lx.at(p, w)).map(|(w, a)| (a.to_string(), p + w.len())));
+        // 環の橋 `[1,2]benzeno`, `[3,4]epipyrrolo`
+        if self.lx.byte(p) == Some(b'[') {
+            let end = p + 1 + (p + 1..p + 8).take_while(|&i| self.lx.byte(i).is_some_and(|c| c.is_ascii_digit() || c == b',')).count();
+            let at = self.lx.raw(p + 1, end);
+            let two = at.split(',').filter(|x| x.parse::<usize>().is_ok()).count() == 2;
+            if two && self.lx.byte(end) == Some(b']') {
+                for (w, ring) in crate::lexicon::BRIDGE_RINGS {
+                    let bare = w.strip_prefix("epi").unwrap_or(w);
+                    for form in [w.to_string(), format!("epi{bare}"), bare.to_string()].iter().take(if *w == bare { 2 } else { 1 }) {
+                        if self.lx.at(end + 1, form) {
+                            out.push((format!("@{ring}@{at}"), end + 1 + form.len()));
+                        }
+                    }
+                }
+            }
+        }
         if self.lx.byte(p) == Some(b'(') {
             // `(metheno)`, 複合の橋 `(epoxymethano)`, `(methanooxymetheno)`: 2 つ目からは epi を省く
             let mut open = vec![(String::new(), p + 1)];

@@ -135,5 +135,5 @@ pub fn ring_name(m: &Mol, sys: &[usize]) -> Option<RingName> {
     }
     let atoms: Vec<usize> = sys.to_vec();
     let fixed: BTreeSet<usize> = sys.iter().copied().collect();
-    Some(RingName { comps: vec![Comp { atoms, name: name.into(), style: Style::Mancude, fixed }], links: vec![], nums, bi: false })
+    Some(RingName { comps: vec![Comp { atoms, name: name.into(), style: Style::Mancude, fixed, bars: vec![] }], links: vec![], nums, bi: false })
 }

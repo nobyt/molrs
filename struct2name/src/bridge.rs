@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use crate::loc::Loc;
 use crate::mol::Mol;
-use crate::rings::{a_rank, block_bonds, is_sat, Num};
+use crate::rings::{a_rank, block_bonds, is_sat, Bars, Num};
 use crate::fused;
 
 /// 橋 1 本。
@@ -21,6 +21,8 @@ struct Bridge {
     directed: bool,
     /// 橋頭と二重結合を分け合う (`metheno`)
     shared: bool,
+    /// 環の橋 (`[1,2]benzeno`): `ends` の橋頭に付く環の原子。`atoms` は環の順
+    gates: Option<(usize, usize)>,
 }
 
 pub struct Bridged {
@@ -28,6 +30,7 @@ pub struct Bridged {
     pub nums: Vec<Num>,
     /// 名前が不飽和を決めている橋の原子 (hydro の対象にしない)
     pub fixed: BTreeSet<usize>,
+    pub bars: Vec<Bars>,
 }
 
 /// 同じ元素の並び (単純な橋) の名前と、並べ替えの順位。`first`: 名前の先頭か。
@@ -95,7 +98,7 @@ fn describe(m: &Mol, path: &[usize], ends: (usize, usize), unsat: &BTreeSet<usiz
         let k: Vec<_> = parts.iter().map(|p| (p.1, p.0.clone())).collect();
         let text = if parts.len() > 1 || shared { format!("({text})") } else { text };
         let directed = parts.len() > 1 || text.contains("prop[") || text.contains("but[1");
-        let b = Bridge { atoms, ends: e, text, directed, shared };
+        let b = Bridge { atoms, ends: e, text, directed, shared, gates: None };
         match &best {
             Some((k0, b0)) if *k0 <= k => {
                 if *k0 == k && b0.text == b.text {
@@ -107,6 +110,74 @@ fn describe(m: &Mol, path: &[usize], ends: (usize, usize), unsat: &BTreeSet<usiz
         }
     }
     best.map(|b| b.1)
+}
+
+/// 環の橋 (P-25.4.2.1.3, .5): 2 つの原子だけで残りの環系に付く単環。
+fn ring_bridges(m: &Mol, atoms: &[usize]) -> Vec<Bridge> {
+    let mut out = Vec::new();
+    for ring in fused::small_rings(m, atoms) {
+        if ring.len() > 7 || ring.iter().any(|&a| m.atoms[a].q != 0 || m.lambda(a).is_some()) {
+            continue;
+        }
+        // (橋頭, 環の原子)
+        let links: Vec<(usize, usize)> = ring
+            .iter()
+            .copied()
+            .flat_map(|a| m.adj[a].iter().map(move |x| (x.0, a)))
+            .filter(|&(x, a)| !ring.contains(&x) && m.ring_bond.contains(&crate::mol::key(a, x)) && atoms.contains(&x))
+            .collect();
+        let [(h1, g1), (h2, g2)] = links[..] else { continue };
+        if h1 == h2 || g1 == g2 || m.order(h1, g1) != 1 || m.order(h2, g2) != 1 || m.arom.contains(&crate::mol::key(h1, g1)) || m.arom.contains(&crate::mol::key(h2, g2)) {
+            continue;
+        }
+        let cyc = crate::rings::cycle_order(m, &ring);
+        if cyc.len() != ring.len() {
+            continue;
+        }
+        let nums = crate::rings::best_cycle(m, &cyc);
+        let els: Vec<&str> = nums[0].iter().map(|&a| m.el(a)).collect();
+        let Some((word, _)) = name2struct::lexicon::BRIDGE_RINGS.iter().find(|x| x.1.split(' ').eq(els.iter().copied())) else { continue };
+        // 付け根の低い番号付け。橋頭は付け根の順に書く (`10,5-[2,3]furanobenzo[g]quinoline`)
+        let at = |v: &Vec<usize>, a: usize| v.iter().position(|&x| x == a).map_or(0, |i| i + 1);
+        let mut ways: Vec<((usize, usize), (usize, usize), (usize, usize))> = nums
+            .iter()
+            .flat_map(|v| {
+                let (a, b) = (at(v, g1), at(v, g2));
+                [((a, b), (h1, h2), (g1, g2)), ((b, a), (h2, h1), (g2, g1))]
+            })
+            .filter(|w| w.0 .0 < w.0 .1)
+            .collect();
+        ways.sort();
+        let Some(&(locs, ends, gates)) = ways.first() else { continue };
+        let directed = !ways.iter().any(|w| w.0 == locs && w.1 != ends);
+        out.push(Bridge { atoms: cyc, ends, text: format!("[{},{}]{word}", locs.0, locs.1), directed, shared: false, gates: Some(gates) });
+    }
+    out
+}
+
+/// 外すと環が合わせて `weight` 個減る橋の組 (3 本まで)。
+fn sets_of(segs: &[Bridge], weight: usize) -> Vec<Vec<usize>> {
+    let of = |i: usize| 1 + usize::from(segs[i].gates.is_some());
+    let mut out = Vec::new();
+    let mut open: Vec<(Vec<usize>, usize)> = vec![(vec![], 0)];
+    while let Some((v, w)) = open.pop() {
+        if w == weight {
+            out.push(v);
+            continue;
+        }
+        if v.len() == 3 || !v.is_empty() && segs.len() > 24 {
+            continue;
+        }
+        for i in v.last().map_or(0, |x| x + 1)..segs.len() {
+            if w + of(i) <= weight {
+                open.push(([&v[..], &[i]].concat(), w + of(i)));
+            }
+        }
+        if open.len() + out.len() > 20_000 {
+            return vec![];
+        }
+    }
+    out
 }
 
 /// `atoms` が切断点のない 1 つの環系か。
@@ -172,7 +243,7 @@ fn segments(m: &Mol, atoms: &[usize]) -> Vec<(Vec<usize>, (usize, usize))> {
     out
 }
 
-type Seniority = (bool, usize, Vec<Reverse<usize>>, Vec<usize>, Vec<Loc>);
+type Seniority = (bool, usize, Vec<Reverse<usize>>, Vec<usize>, Vec<Loc>, Vec<(usize, Loc)>, Vec<Loc>);
 
 /// 縮合環系どうしの順位 (P-44.2.2.2)。
 fn seniority(m: &Mol, atoms: &[usize], nums: &[Num]) -> Seniority {
@@ -190,7 +261,15 @@ fn seniority(m: &Mol, atoms: &[usize], nums: &[Num]) -> Seniority {
         })
         .min()
         .unwrap_or_default();
-    (!het.iter().any(|&a| m.el(a) == "N") && !het.is_empty(), ranks.first().copied().unwrap_or(99), sizes, ranks, locs)
+    // 上位の元素の位置 (`cyclopenta[d][1,2]oxathiole` は `[c]` より O が低い)、縮合炭素の位置
+    let sorted = |mut v: Vec<(usize, Loc)>| {
+        v.sort();
+        v
+    };
+    let kinds = nums.iter().map(|n| sorted(het.iter().map(|a| (a_rank(m.el(*a)), n[a].clone())).collect())).min().unwrap_or_default();
+    let on: Vec<usize> = atoms.iter().copied().filter(|&a| m.is_c(a) && m.adj[a].iter().filter(|x| atoms.contains(&x.0) && m.ring_bond.contains(&crate::mol::key(a, x.0))).count() > 2).collect();
+    let edge = nums.iter().map(|n| sorted(on.iter().map(|a| (0, n[a].clone())).collect())).min().unwrap_or_default().into_iter().map(|x| x.1).collect();
+    (!het.iter().any(|&a| m.el(a) == "N") && !het.is_empty(), ranks.first().copied().unwrap_or(99), sizes, ranks, locs, kinds, edge)
 }
 
 pub fn names(m: &Mol, atoms: &[usize]) -> Vec<Bridged> {
@@ -199,12 +278,17 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<Bridged> {
     }
     let all: BTreeSet<usize> = atoms.iter().copied().collect();
     let unsat: BTreeSet<usize> = atoms.iter().copied().filter(|&a| !is_sat(m, a, &all)).collect();
-    let segs: Vec<Bridge> = segments(m, atoms).into_iter().filter_map(|(p, e)| describe(m, &p, e, &unsat)).collect();
+    let mut segs: Vec<Bridge> = segments(m, atoms).into_iter().filter_map(|(p, e)| describe(m, &p, e, &unsat)).collect();
+    segs.extend(ring_bridges(m, atoms));
     if segs.is_empty() || segs.len() > 40 {
         return vec![];
     }
-    let mut level: Vec<Vec<usize>> = (0..segs.len()).map(|i| vec![i]).collect();
-    for depth in 1..=3 {
+    // 環の多く残るものから (P-25.4.3.4.2 (a))
+    for weight in 1..=4 {
+        let level = sets_of(&segs, weight);
+        if level.len() > 1500 {
+            break;
+        }
         // 残る環系: 原子が多く、ヘテロ原子の少ないものから
         let mut sets: Vec<((Reverse<usize>, usize), Vec<usize>, Vec<usize>)> = Vec::new();
         for c in &level {
@@ -232,20 +316,19 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<Bridged> {
                 let Some((locs, b)) = assemble(m, &name, &nums, &c, &segs) else { continue };
                 // 残る環系の二重結合が多いほう (P-25.4.3.4.2 (j)): `2H,7H-4a,7-ethano-1-benzopyran`
                 let key = (sen, shared, locs, Reverse(rest.iter().filter(|a| unsat.contains(a)).count()));
-                if found.as_ref().is_none_or(|f| key < f.1) {
-                    found = Some((k, key, b));
+                match found.as_mut() {
+                    // 同じ名前になる別の橋の選び方 (`4,6-methano` の 5 位と 8 位): 番号は置換基で選ぶ
+                    Some(f) if f.1 == key && f.2.name == b.name => {
+                        f.2.nums.extend(b.nums);
+                        f.2.bars.extend(b.bars);
+                    }
+                    Some(f) if f.1 <= key => {}
+                    _ => found = Some((k, key, b)),
                 }
             }
         }
         if let Some((_, _, b)) = found {
             return vec![b];
-        }
-        if depth == 3 || segs.len() > 24 {
-            break;
-        }
-        level = level.iter().flat_map(|c| (c[c.len() - 1] + 1..segs.len()).map(move |j| [&c[..], &[j]].concat())).collect();
-        if level.len() > 1500 {
-            break;
         }
     }
     vec![]
@@ -285,7 +368,16 @@ fn assemble(m: &Mol, name: &str, nums: &[Num], c: &[usize], segs: &[Bridge]) -> 
         let mut het = Vec::new();
         for b in order {
             let mut a = b.atoms.clone();
-            if num[&b.ends.1] > num[&b.ends.0] {
+            if let Some(g) = b.gates {
+                // 環の橋: 高い橋頭の側の付け根から、ヘテロ原子、もう 1 つの付け根の順に低く (P-25.4.4.1)
+                let (from, to) = if num[&b.ends.1] > num[&b.ends.0] { (g.1, g.0) } else { (g.0, g.1) };
+                let i = a.iter().position(|&x| x == from)?;
+                a.rotate_left(i);
+                let mut back = a.clone();
+                back[1..].reverse();
+                let key = |v: &Vec<usize>| ((0..v.len()).filter(|&i| !m.is_c(v[i])).collect::<Vec<_>>(), v.iter().position(|&x| x == to));
+                a = std::cmp::min_by_key(a, back, key);
+            } else if num[&b.ends.1] > num[&b.ends.0] {
                 a.reverse();
             }
             for x in a {
@@ -329,9 +421,15 @@ fn assemble(m: &Mol, name: &str, nums: &[Num], c: &[usize], segs: &[Bridge]) -> 
         best = Some((key, text, vec![full]));
     }
     let (k, name, nums) = best?;
-    let fixed = c.iter().filter(|&&i| !segs[i].shared).flat_map(|&i| segs[i].atoms.iter().copied()).chain(
+    let fixed = c.iter().filter(|&&i| !segs[i].shared && segs[i].gates.is_none()).flat_map(|&i| segs[i].atoms.iter().copied()).chain(
         // `(methanooxymetheno)`: 橋頭と二重結合を分け合う最後の原子のほか
         c.iter().filter(|&&i| segs[i].shared).flat_map(|&i| segs[i].atoms[..segs[i].atoms.len() - 1].iter().copied()),
     );
-    Some((k.0, Bridged { name, nums, fixed: fixed.collect() }))
+    let fixed: BTreeSet<usize> = fixed.collect();
+    let cut = c
+        .iter()
+        .filter_map(|&i| segs[i].gates.map(|g| (segs[i].ends, g)))
+        .flat_map(|(e, g)| [crate::mol::key(e.0, g.0), crate::mol::key(e.1, g.1)])
+        .collect();
+    Some((k.0, Bridged { name, nums, bars: vec![Bars { atoms: c.iter().flat_map(|&i| segs[i].atoms.iter().copied()).collect(), fixed: fixed.clone(), cut }], fixed }))
 }
