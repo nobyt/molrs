@@ -3259,3 +3259,15 @@ fn dehyphenated_three_level_fusion_primes() {
         "N1=CN=C2C(=C1N1CCNCC1)OC1=C2C2=C(C(=N1)C)COC(C2)(C)C",
     );
 }
+
+#[test]
+fn dehyphenated_amino_acid_config_benzo_locants_and_nn() {
+    // `)Lcysteine` = -L-cysteine (先頭の `S(` も), `31benzoxazin` (降順のベンゾ複素環), `)nnbis` / `)nndiethyl`
+    same("S(2chloro5methoxybenzyl)Lcysteine", "COC1=CC(=C(C=C1)Cl)CSC[C@@H](C(=O)O)N");
+    same("68Dichloro2phenyl31benzoxazin4one", "C1=CC=C(C=C1)C2=NC3=C(C=C(C=C3Cl)Cl)C(=O)O2");
+    same("N(15Dimethyl3oxo2phenylpyrazol4YL)nnbis(2hydroxyethyl)butanediamide", "CC1=C(C(=O)N(N1C)C2=CC=CC=C2)NC(=O)CCC(=O)N(CCO)CCO");
+    same(
+        "4(5Bromo23dimethoxyphenyl)nndiethyl6methyl2sulfanylidene34dihydro1hpyrimidine5carboxamide",
+        "CCN(CC)C(=O)C1=C(NC(=S)NC1C2=C(C(=CC(=C2)Br)OC)OC)C",
+    );
+}
