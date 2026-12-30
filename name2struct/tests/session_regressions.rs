@@ -3214,3 +3214,10 @@ fn lipid_maps_sphingolipid_shorthand() {
     same("Cer(t17:0/22:0(2OH))", "CCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](CO)[C@@H]([C@@H](CCCCCCCCCCCCC)O)O)O");
     same("CerP(d18:1/18:0)", "CCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)(O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
 }
+
+#[test]
+fn lowercase_indicated_hydrogen_after_letter_locant() {
+    // `3ah-`, `5ah-`, `6bh-` (縮合位置のロカントの後ろの小文字の指示水素)
+    same("3,4-Dimethoxy-6,7,8,9,10,10a-hexahydro-5ah-benzo[b]cyclohepta[d]furan", "COC1=C(C2=C(C=C1)C3CCCCCC3O2)OC");
+    same("7,7a-Dihydro-6bh-cyclopropa[a]acenaphthylene-7-carboxylic acid", "C1=CC2=C3C(=C1)C4C(C4C(=O)O)C3=CC=C2");
+}
