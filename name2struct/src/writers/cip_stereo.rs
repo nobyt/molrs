@@ -344,6 +344,18 @@ impl Tree {
         let pseudo = ties(Rule::Pseudo) % 2 == 1;
         Some((items.into_iter().map(|x| x.0).collect(), pseudo))
     }
+
+    /// 根の隣が a, a, b, b (a > b) と 2 つずつ同順位のとき、その並び。
+    fn equal_pairs(&self, order: &[Option<usize>]) -> Option<[usize; 4]> {
+        let around = self.next((0, NONE));
+        let mut v: Vec<Branch> = Vec::new();
+        for o in order {
+            v.push(around.iter().copied().find(|x| Some(self.nodes[x.0].atom) == *o)?);
+        }
+        v.sort_by(|a, b| self.compare(*b, *a, Rule::RoverS));
+        let tie: Vec<bool> = v.windows(2).map(|w| self.compare(w[0], w[1], Rule::RoverS).is_eq()).collect();
+        (tie == [true, false, true]).then(|| [0, 1, 2, 3].map(|i| self.nodes[v[i].0].atom))
+    }
 }
 
 /// 立体中心の判定。
@@ -414,7 +426,10 @@ impl<'a> Labeller<'a> {
                 None => Centre::Unknown,
             },
             None if t.steps.get() > MAX_STEPS => Centre::Unknown,
-            None => Centre::Symmetric,
+            None => match t.equal_pairs(&hand.order).and_then(|r| self.cip.split_pairs(center, r)).and_then(|r| label_of(hand, &r)) {
+                Some(c) => Centre::Label(c),
+                None => Centre::Symmetric,
+            },
         }
     }
 }
