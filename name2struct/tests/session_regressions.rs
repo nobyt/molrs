@@ -3221,3 +3221,32 @@ fn lowercase_indicated_hydrogen_after_letter_locant() {
     same("3,4-Dimethoxy-6,7,8,9,10,10a-hexahydro-5ah-benzo[b]cyclohepta[d]furan", "COC1=C(C2=C(C=C1)C3CCCCCC3O2)OC");
     same("7,7a-Dihydro-6bh-cyclopropa[a]acenaphthylene-7-carboxylic acid", "C1=CC2=C3C(=C1)C4C(C4C(=O)O)C3=CC=C2");
 }
+
+#[test]
+fn dehyphenated_fusion_descriptor_before_another_bracket() {
+    // ハイフンの抜けた名前の `(43e)(124)triazolo`, `(21B)(134)thiadiazol` (縮合記述子の後にすぐ `(`), `(1)benzothieno`
+    same("7(4fluorophenyl)3phenyl7Hpyrazolo(43e)(124)triazolo(43c)pyrimidine", "C1=CC=C(C=C1)C2=NN=C3N2C=NC4=C3C=NN4C5=CC=C(C=C5)F");
+    same("4(2(4Pyridin2ylpiperazin1YL)imidazo(21B)(134)thiadiazol6YL)phenol", "C1CN(CCN1C2=CC=CC=N2)C3=NN4C=C(N=C4S3)C5=CC=C(C=C5)O");
+    same(
+        "11Methyl2(pyridin3yl)891011tetrahydro(1)benzothieno(32e)(124)triazolo(15c)pyrimidine",
+        "N1=CN2C(C3=C1SC=1CCCC(C31)C)=NC(=N2)C=1C=NC=CC1",
+    );
+}
+
+#[test]
+fn dehyphenated_primed_and_multi_letter_fusion_descriptors() {
+    // `(4545)thieno` = [4',5':4,5], `cyclopenta(45)pyrido(3245)` = [4',5']...[3',2':4,5], `(432cd)`, `(12a23d)`
+    same("8(Ethylthio)5methyl1234tetrahydropyrimido(4545)thieno(23c)isoquinoline", "CCSC1=NC=NC2=C1SC3=NC(=C4CCCCC4=C23)C");
+    same(
+        "ethyl4(4isopropyl23dihydro1Hcyclopenta(45)pyrido(3245)furo(32d)pyrimidin7yl)piperazine1carboxylate",
+        "CCOC(=O)N1CCN(CC1)C2=NC=NC3=C2OC4=C3C5=C(CCC5)C(=N4)C(C)C",
+    );
+    same(
+        "9Bromo2((4methylphenyl)sulfonyl)4nitro12dihydro(1)benzoxepino(432cd)indole",
+        "CC1=CC=C(C=C1)S(=O)(=O)N2CC3=CC4=C(C=CC(=C4)Br)OC5=CC(=CC2=C35)[N+](=O)[O-]",
+    );
+    same(
+        "1butyl2imino5oxoN(1phenylethyl)15dihydro2Hdipyrido(12a23d)pyrimidine3carboxamide",
+        "CCCCN1C2=C(C=C(C1=N)C(=O)NC(C)C3=CC=CC=C3)C(=O)N4C=CC=CC4=N2",
+    );
+}
