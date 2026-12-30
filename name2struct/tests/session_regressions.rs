@@ -3271,3 +3271,29 @@ fn dehyphenated_amino_acid_config_benzo_locants_and_nn() {
         "CCN(CC)C(=O)C1=C(NC(=S)NC1C2=C(C(=CC(=C2)Br)OC)OC)C",
     );
 }
+
+#[test]
+fn dehyphenated_bis_primes_added_hydrogen_and_yl_bracket() {
+    // `44(...)bis(` = 4,4'-, `NN(...)bis(` = N,N'-, `13(2H)dione` = 1,3(2H)-dione, `(671def)`, `yl(135)triazin`, `Nphenethyl`
+    same("44(propane11diyl)bis(15dimethyl2phenyl1Hpyrazol3(2H)one)", "CCC(C1=C(N(N(C1=O)C2=CC=CC=C2)C)C)C3=C(N(N(C3=O)C4=CC=CC=C4)C)C");
+    same("2(3chlorophenyl)67dihydro1Hindeno(671def)isoquinoline13(2H)dione", "C1CC2=CC=C3C4=C(C=CC1=C24)C(=O)N(C3=O)C5=CC(=CC=C5)Cl");
+    same("NN(methanediylbis(2methoxybenzene41diyl))bis(2chloroacetamide)", "COC1=C(C=CC(=C1)CC2=CC(=C(C=C2)NC(=O)CCl)OC)NC(=O)CCl");
+    same("Nphenethyl2(4pyrrolidin1ylsulfonylphenoxy)acetamide", "C1CCN(C1)S(=O)(=O)C2=CC=C(C=C2)OCC(=O)NCCC3=CC=CC=C3");
+    same("(4Chloro6morpholin4YL(135)triazin2YL)ptolylamine", "CC1=CC=C(C=C1)NC2=NC(=NC(=N2)Cl)N3CCOCC3");
+}
+
+#[test]
+fn dehyphenated_von_baeyer_superscripts_and_multiple_added_hydrogen() {
+    // `(6650~27~0~914~0~1519~)` = [6.6.5.0~2,7~.0~9,14~.0~15,19~], 末尾の `(nonpreferredname)`,
+    // `26(3H7H)dione` = 2,6(3H,7H)-dione, `33(3aH)`, `NNethane12diylbis(` = N,N'-ethane-1,2-diylbis(
+    same(
+        "1Bromo17phenyl17azapentacyclo(6650~27~0~914~0~1519~)nonadeca24691113hexaene1618dione(nonpreferredname)",
+        "C1=CC=C(C=C1)N2C(=O)C3C4C5=CC=CC=C5C(C3C2=O)(C6=CC=CC=C46)Br",
+    );
+    same("8((2chlorobenzyl)thio)7isopentyl13dimethyl1Hpurine26(3H7H)dione", "CC(C)CCN1C2=C(N=C1SCC3=CC=CC=C3Cl)N(C(=O)N(C2=O)C)C");
+    same("NNethane12diylbis(3bromo5nitrobenzenecarboximidamide)", "C1=C(C=C(C=C1[N+](=O)[O-])Br)C(=NCCN=C(C2=CC(=CC(=C2)Br)[N+](=O)[O-])N)N");
+    same(
+        "(1S2S3aR)2(4chlorophenyl)1pivaloyl12dihydropyrrolo(12a)quinoline33(3aH)dicarbonitrile",
+        "CC(C)(C)C(=O)[C@@H]1[C@H](C([C@@H]2N1C3=CC=CC=C3C=C2)(C#N)C#N)C4=CC=C(C=C4)Cl",
+    );
+}
