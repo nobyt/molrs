@@ -3271,3 +3271,13 @@ fn dehyphenated_amino_acid_config_benzo_locants_and_nn() {
         "CCN(CC)C(=O)C1=C(NC(=S)NC1C2=C(C(=CC(=C2)Br)OC)OC)C",
     );
 }
+
+#[test]
+fn dehyphenated_bis_primes_added_hydrogen_and_yl_bracket() {
+    // `44(...)bis(` = 4,4'-, `NN(...)bis(` = N,N'-, `13(2H)dione` = 1,3(2H)-dione, `(671def)`, `yl(135)triazin`, `Nphenethyl`
+    same("44(propane11diyl)bis(15dimethyl2phenyl1Hpyrazol3(2H)one)", "CCC(C1=C(N(N(C1=O)C2=CC=CC=C2)C)C)C3=C(N(N(C3=O)C4=CC=CC=C4)C)C");
+    same("2(3chlorophenyl)67dihydro1Hindeno(671def)isoquinoline13(2H)dione", "C1CC2=CC=C3C4=C(C=CC1=C24)C(=O)N(C3=O)C5=CC(=CC=C5)Cl");
+    same("NN(methanediylbis(2methoxybenzene41diyl))bis(2chloroacetamide)", "COC1=C(C=CC(=C1)CC2=CC(=C(C=C2)NC(=O)CCl)OC)NC(=O)CCl");
+    same("Nphenethyl2(4pyrrolidin1ylsulfonylphenoxy)acetamide", "C1CCN(C1)S(=O)(=O)C2=CC=C(C=C2)OCC(=O)NCCC3=CC=CC=C3");
+    same("(4Chloro6morpholin4YL(135)triazin2YL)ptolylamine", "CC1=CC=C(C=C1)NC2=NC(=NC(=N2)Cl)N3CCOCC3");
+}
