@@ -1930,3 +1930,25 @@ fn ring_bridges() {
         ("CCCCCCC(C)(C)c1ccc2c(c1)OC1C(O)C3CC(C21)C3(C)C", "2,2-dimethyl-7-(2-methyloctan-2-yl)-1,2,3,4,4a,9b-hexahydro-1,3-methanodibenzo[b,d]furan-4-ol"),
     ]);
 }
+
+/// 枝分かれした対称な連結基: 母体の数を最大にする (P-15.3.2.4, P-51.3)。
+#[test]
+fn branched_multiplicative_linkers() {
+    check(&[
+        ("OP(O)(=O)CN(CP(O)(O)=O)CCN(CP(O)(O)=O)CP(O)(O)=O", "{ethane-1,2-diylbis[nitrilobis(methylene)]}tetrakis(phosphonic acid)"),
+        ("OCc1cc(CO)cc(Oc2cc(CO)cc(CO)c2)c1", "[oxydi(benzene-5,1,3-triyl)]tetramethanol"),
+        ("C(O)C=1N=NC=C(C1CO)OC=1C(=C(N=NC1)CO)CO", "[oxydi(pyridazine-5,3,4-triyl)]tetramethanol"),
+        ("OC(=O)COc1cc(OCC(O)=O)cc(c1)CCc1cc(OCC(O)=O)cc(OCC(O)=O)c1", "2,2',2'',2'''-{ethane-1,2-diylbis[benzene-5,1,3-triylbis(oxy)]}tetraacetic acid"),
+        ("OC(=O)CN(CC(=O)O)CCN(CC(=O)O)CC(=O)O", "2,2',2'',2'''-(ethane-1,2-diyldinitrilo)tetraacetic acid"),
+    ]);
+}
+
+/// 高次の縮合の位置: 炭素単環の側は省き (P-25.5.2)、anthracene は周囲をまわる向きに書く (P-25.5)。
+#[test]
+fn higher_order_fusion_locants() {
+    check(&[
+        ("O=C1NC(=O)c2ccc3c4cccc5cccc(c54)c4ccc1c2c34", "1H-benzo[10,5]anthra[2,1,9-def]isoquinoline-1,3(2H)-dione"),
+        ("C1=C2C(=CC3=CC=CC=C13)C=1C3=C(C=CC3=C2)C1", "cyclobuta[1,7]indeno[5,6-b]naphthalene"),
+        ("N=1C=2C(=CC=CC1)C=C1C3=C4C=5C(=CC=C4C=C1C2)OCOC5C=C3", "2H-[1,3]benzodioxino[6',5',4':10,5,6]anthra[2,3-b]azepine"),
+    ]);
+}

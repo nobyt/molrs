@@ -568,3 +568,16 @@ fn ring_bridges() {
         same(name, smiles);
     }
 }
+
+/// 枝分かれした連結基の乗法名 (P-15.3.2.4)。
+#[test]
+fn branched_linkers() {
+    for (name, smiles) in [
+        ("{ethane-1,2-diylbis[nitrilobis(methylene)]}tetrakis(phosphonic acid)", "OP(O)(=O)CN(CP(O)(O)=O)CCN(CP(O)(O)=O)CP(O)(O)=O"),
+        ("5,5',5'',5'''-{ethane-1,2-diylbis[nitrilobis(methylene)]}tetra(quinolin-8-ol)", "c1cnc2c(O)ccc(CN(Cc3ccc(O)c4ncccc34)CCN(Cc3ccc(O)c4ncccc34)Cc3ccc(O)c4ncccc34)c2c1"),
+        ("2,2',2'',2'''-{ethane-1,2-diylbis[oxy(benzene-5,1,3-triyl)]}tetraacetic acid", "OC(=O)Cc1cc(CC(=O)O)cc(OCCOc2cc(CC(=O)O)cc(CC(=O)O)c2)c1"),
+        ("{oxybis[benzene-5,1,3-triylbis(methylene)]}tetrakis(phosphonic acid)", "OP(O)(=O)Cc1cc(CP(O)(O)=O)cc(Oc2cc(CP(O)(O)=O)cc(CP(O)(O)=O)c2)c1"),
+    ] {
+        same(name, smiles);
+    }
+}

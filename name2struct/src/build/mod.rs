@@ -1922,6 +1922,7 @@ fn linker_chain_from(parts: &[SubstAst], start: u8, ctx: &mut Ctx) -> R<Frag> {
     let mut way = start;
     // 最後の三価の N (`methyleneazanetriyl`) は外への端が 2 つ
     let mut extra = false;
+    let mut other = None;
     for (pi, part) in parts.iter().enumerate() {
         let mut lk = build_subst(part, ctx)?;
         let mut pts: Vec<usize> = lk.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
@@ -1940,14 +1941,18 @@ fn linker_chain_from(parts: &[SubstAst], start: u8, ctx: &mut Ctx) -> R<Frag> {
                 pts.push(a);
             }
         }
-        let branch = pi + 1 == parts.len() && pi > 0 && pts.len() == 3 && lk.atoms.len() == 1;
+        // (`oxy(benzene-5,1,3-triyl)`: 最後の環も、最初の結合点で中心の側に付く)
+        let ring3 = pi + 1 == parts.len() && pi > 0 && lk.attach.len() == 3 && lk.attach.iter().all(|x| x.1 == 1);
+        let branch = pi + 1 == parts.len() && pi > 0 && pts.len() == 3 && lk.atoms.len() == 1 || ring3;
         if pts.len() != 2 && !branch {
             return Err(BuildError::Semantic(format!("linker chain piece has {} ends", pts.len())));
         }
         extra = branch;
+        let third = if ring3 { Some(pts[2]) } else { None };
         lk.attach.clear();
         let m = f.merge_flat(&lk, "", None);
         let (a, b) = (m[pts[0]], m[pts[1]]);
+        other = third.map(|x| m[x]);
         ends = Some(match ends {
             None => (a, b),
             Some((first, prev)) => {
@@ -1962,7 +1967,7 @@ fn linker_chain_from(parts: &[SubstAst], start: u8, ctx: &mut Ctx) -> R<Frag> {
     let (first, last) = ends.ok_or_else(|| BuildError::Semantic("empty linker chain".into()))?;
     f.attach = vec![(first, start), (last, way)];
     if extra {
-        f.attach.push((last, 1));
+        f.attach.push((other.unwrap_or(last), 1));
     }
     Ok(f)
 }
@@ -2007,6 +2012,15 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         }
         let extra = lk.free_valence(a) as usize;
         pts.extend(std::iter::repeat_n(a, extra.min((count as usize).saturating_sub(pts.len()))));
+    }
+    // `{ethane-1,2-diylbis[nitrilobis(methylene)]}tetrakis(phosphonic acid)`: 外へ続く単位の付いた三価の N は、
+    // 残りの 1 本で中心の側に付く
+    let mut inward = None;
+    if pts.len() == count as usize + 1 && lk.atoms.len() == 1 && unit_locants.is_empty() && matches!(lk.atoms[0].elem.as_str(), "N" | "P" | "As") {
+        inward = pts.pop();
+    } else if count == 2 && lk.attach.len() == 3 && lk.attach.iter().all(|x| x.1 == 1) && unit_locants.is_empty() && crate::parser::ring_kind(&linker.parent.kind) {
+        // `oxybis[benzene-5,1,3-triylbis(methylene)]`: 最初の結合点で中心の側に付く
+        inward = Some(pts.remove(0));
     }
     if pts.len() != count as usize {
         return Err(BuildError::Semantic(format!("linker has {} attachment points for {count} units", pts.len())));
@@ -2165,6 +2179,13 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
             return Err(BuildError::Valence(format!("no free valence on {} for linker", f.atoms[at].label)));
         }
         f.add_bond(at, la + off, o);
+    }
+    if let Some(a) = inward {
+        // 単位の methylene の 1 本は N との結合に使った
+        for x in f.attach.iter_mut().filter(|x| x.1 > 1) {
+            x.1 -= 1;
+        }
+        f.attach.insert(0, (a + off, 1));
     }
     Ok(f)
 }

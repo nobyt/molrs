@@ -6,6 +6,7 @@
 
 pub(crate) mod lexer;
 mod rank;
+pub(crate) use rank::ring_kind;
 use rank::*;
 
 use std::cell::RefCell;
@@ -2110,7 +2111,7 @@ impl<'a> Parser<'a> {
                     [ch, x] if ch.def.charge != 0 && ch.def.attach_order.is_none() && ring_kind(&s.parent.kind) => x,
                     _ => return false,
                 };
-                last.mult == 2 && last.def.attach_order.is_some()
+                (last.mult == 2 || last.mult == 3 && ring_kind(&s.parent.kind)) && last.def.attach_order.is_some()
             }
         }
     }
