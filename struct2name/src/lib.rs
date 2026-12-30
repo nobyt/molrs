@@ -88,6 +88,11 @@ fn strip_stereo(smiles: &str) -> String {
 
 /// `atoms` 番目の原子の `@` を消した SMILES。
 fn without_marks(smiles: &str, atoms: &[usize]) -> String {
+    edit_marks(smiles, atoms, false)
+}
+
+/// `atoms` 番目の原子の `@` を消すか (`flip` なら) `@` と `@@` を入れ替えた SMILES。
+fn edit_marks(smiles: &str, atoms: &[usize], flip: bool) -> String {
     let mut out = String::new();
     let mut n = 0;
     let mut bracket = false;
@@ -99,7 +104,13 @@ fn without_marks(smiles: &str, atoms: &[usize]) -> String {
                 bracket = false;
                 n += 1;
             }
-            '@' if bracket && atoms.contains(&n) => continue,
+            '@' if bracket && atoms.contains(&n) => {
+                let two = chars.next_if_eq(&'@').is_some();
+                if flip {
+                    out.push_str(if two { "@" } else { "@@" });
+                }
+                continue;
+            }
             _ if bracket => {}
             'C' if chars.peek() == Some(&'l') => n += 1,
             'B' if chars.peek() == Some(&'r') => n += 1,
@@ -246,7 +257,10 @@ impl Reference {
 
     /// 立体中心でない橋頭 (`idle`) の印を外した形でも照合できるようにする。
     fn ignoring(mut self, smiles: &str, parts: &[Mol]) -> Reference {
-        let idle: Vec<usize> = parts.iter().flat_map(|m| m.idle.iter().copied()).collect();
+        let mut idle: Vec<usize> = parts.iter().flat_map(|m| m.idle.iter().copied()).collect();
+        // 反転しても同じ分子になる印には意味がない
+        let same = |a: usize| molrs::inchi::inchi_of(&edit_marks(smiles, &[a], true)).is_ok_and(|i| i == self.inchi);
+        idle.extend(parts.iter().flat_map(|m| m.loose.iter().copied()).filter(|&a| same(a)));
         if !idle.is_empty() {
             self.bare = molrs::inchi::inchi_of(&without_marks(smiles, &idle)).ok();
         }

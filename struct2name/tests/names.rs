@@ -1888,3 +1888,12 @@ fn double_bonds_ranked_by_stereo() {
         (r"C\C=C1/C[C@H](O)C[C@H](O)C1", "(1R,3S,5E)-5-ethylidenecyclohexane-1,3-diol"),
     ]);
 }
+
+/// 反転しても同じ分子になる印 (スピロ中心の向きが書かれていない) は読み捨てる。書かれていれば R/S が付く。
+#[test]
+fn marks_without_meaning() {
+    check(&[
+        ("N[C@H]1CC2(C1)C[C@H](O)C2", "6-aminospiro[3.3]heptan-2-ol"),
+        ("Cl[C@H]1C[C@]2(C1)C[C@@H](Cl)C2", "(2R,4S,6R)-2,6-dichlorospiro[3.3]heptane"),
+    ]);
+}
