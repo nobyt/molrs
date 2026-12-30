@@ -515,7 +515,7 @@ fn preferred_forms_of_charged_and_oxidized_groups() {
         ("C[Si](C)(C)O", "trimethylsilanol"),
         ("C[Si](O)(O)c1ccccc1", "methyl(phenyl)silanediol"),
         ("C[Si](C)(C)n1ccnc1", "1-(trimethylsilyl)-1H-imidazole"),
-        ("C[Si](C)(C)C#Cc1ccccc1", "trimethyl(2-phenylethynyl)silane"),
+        ("C[Si](C)(C)C#Cc1ccccc1", "trimethyl(phenylethynyl)silane"),
     ]);
 }
 
@@ -1859,5 +1859,32 @@ fn spiro_of_equal_rings() {
         ("C[C@H]1CCC[C@]2(O1)CCC[C@H](C)O2", "(2S,6R,8S)-2,8-dimethyl-1,7-dioxaspiro[5.5]undecane"),
         ("C1CC[C@]2(C1)CCCC2", "spiro[4.4]nonane"),
         ("O=C1CC2CC1CC21CC2CCC1C2", "2,2'-spirobi[bicyclo[2.2.1]heptan]-5-one"),
+    ]);
+}
+
+/// `ethen-1-yl` と、ロカントのいらない 2 炭素の接頭語 (P-14.3.4.4, P-32.3)。
+#[test]
+fn two_carbon_unsaturated_prefixes() {
+    check(&[
+        ("OC(=O)c1ccc(/C=C/c2ccccc2)cc1", "4-[(E)-2-phenylethen-1-yl]benzoic acid"),
+        ("C=C(Cl)c1ccc(C(=O)O)cc1", "4-(1-chloroethen-1-yl)benzoic acid"),
+        ("O=C=Cc1ccc(C(=O)O)cc1", "4-(oxoethenyl)benzoic acid"),
+        ("C(#Cc1ccccc1)c1ccc(C(=O)O)cc1", "4-(phenylethynyl)benzoic acid"),
+        ("C=Cc1ccc(C(=O)O)cc1", "4-ethenylbenzoic acid"),
+        ("Cl/C=C/Cl", "(1E)-1,2-dichloroethene"),
+        ("OC(=O)c1ccc(C/C=N/OC)cc1", "4-[(2E)-2-(methoxyimino)ethyl]benzoic acid"),
+    ]);
+}
+
+/// 端の 2 つの枝が立体だけで違う二重結合 (CIP の規則 3〜5)。順位は RDKit の CIPLabeler と同じ。
+#[test]
+fn double_bonds_ranked_by_stereo() {
+    check(&[
+        (r"C\C=C/C(/C=C/C)=C/C", "(2Z,4E,5E)-4-ethylidenehepta-2,5-diene"),
+        ("C1(/C/C(C1)=C/C)=C/C", "(1E,3E)-1,3-diethylidenecyclobutane"),
+        (r"C\C=C1/CC/C(=C\C)/CC1", "(1Z,4Z)-1,4-diethylidenecyclohexane"),
+        ("C1(/CC[C@H](C)CC1)=N/O", "(1Z,4R)-N-hydroxy-4-methylcyclohexan-1-imine"),
+        ("C/C=C(/[C@@H](C)Cl)[C@H](C)Cl", "(2E,4R)-4-chloro-3-[(1S)-1-chloroethyl]pent-2-ene"),
+        (r"C\C=C1/C[C@H](O)C[C@H](O)C1", "(1R,3S,5E)-5-ethylidenecyclohexane-1,3-diol"),
     ]);
 }

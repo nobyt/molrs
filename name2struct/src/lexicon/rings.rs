@@ -65,6 +65,24 @@ pub static F_BLOCK: &[&str] = &[
 
 pub static RINGS: LazyLock<Vec<RingDef>> = LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::rings(TABLE)).collect());
 
+/// 綴り (語幹、不飽和の語幹、基の語幹、鏡像の `ent`) の最初の文字ごとの [`RINGS`]。並び順は同じ。
+static BY_FIRST: LazyLock<Vec<Vec<&'static RingDef>>> = LazyLock::new(|| {
+    let mut v: Vec<Vec<&'static RingDef>> = vec![vec![]; 256];
+    for r in RINGS.iter() {
+        let words = [Some(r.stem), r.unsat_stem, r.yl_alt, r.unsat_stem.map(|_| "ent")];
+        let first: std::collections::BTreeSet<u8> = words.iter().flatten().filter_map(|w| w.bytes().next()).collect();
+        for b in first {
+            v[usize::from(b)].push(r);
+        }
+    }
+    v
+});
+
+/// 綴りが `first` で始まりうる環。
+pub fn rings_from(first: Option<u8>) -> impl Iterator<Item = &'static RingDef> {
+    first.map(|b| BY_FIRST[usize::from(b)].as_slice()).unwrap_or_default().iter().copied()
+}
+
 static TABLE: &[RingDef] = &[
     // ---- 単環 (mancude) ----
     r("benzene", "benzen", "c1ccccc1", "1 2 3 4 5 6", ALL),
