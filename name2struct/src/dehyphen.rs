@@ -124,11 +124,14 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     }
     // `(124)triazolo` = [1,2,4]
     let next_letter = next.is_some_and(|x| x.is_ascii_alphabetic());
-    if c.len() >= 2 && c.iter().all(|x| x.is_ascii_digit()) && next_letter {
+    // (縮合記述子が続く `isochromeno(34F)(13)benzoxazine`: 次が `(` でもよい)
+    let next_fusion = next_letter || next == Some('(');
+    // (`(1)benzothieno` = [1]: 1 桁も)
+    if !c.is_empty() && c.iter().all(|x| x.is_ascii_digit()) && (c.len() >= 2 && next_fusion || c.len() == 1 && next_letter) {
         return Some(format!("[{}]", c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")));
     }
     // `(32e)thieno`, `(43c)pyrimidine` = [3,2-e]
-    if c.len() >= 3 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && c[c.len() - 1].is_ascii_alphabetic() && next_letter {
+    if c.len() >= 3 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && c[c.len() - 1].is_ascii_alphabetic() && next_fusion {
         let d: Vec<String> = c[..c.len() - 1].iter().map(|x| x.to_string()).collect();
         return Some(format!("[{}-{}]", d.join(","), c[c.len() - 1].to_ascii_lowercase()));
     }
