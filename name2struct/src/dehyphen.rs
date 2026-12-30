@@ -29,7 +29,7 @@ const HETERO_RINGS: &[&str] = &[
 ];
 
 /// 元素ロカント N の後に来るアルキル・アシルの頭 (`dimethoxynmethylsulfonyl`)
-const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "cyclopentyl", "isopropyl", "hydroxy", "methoxy", "propan", "butan", "ptolyl", "mtolyl", "otolyl", "pyridin", "furan", "thiophen", "naphthalen", "benzoyl", "tertbutyl", "adamantan"];
+const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "cyclopentyl", "isopropyl", "hydroxy", "methoxy", "propan", "butan", "ptolyl", "mtolyl", "otolyl", "pyridin", "furan", "thiophen", "naphthalen", "benzoyl", "tertbutyl", "adamantan", "phenethyl", "pentyl", "hexyl", "heptyl", "octyl", "benzhydryl"];
 
 /// 2 つのロカントを取る橋の接頭語 (`910ethenoanthracene` = 9,10-etheno)
 const BRIDGES: &[&str] = &["etheno", "ethano", "methano", "epoxy", "epithio", "benzeno", "propano", "butano", "epimino", "epidioxy"];
@@ -141,7 +141,7 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     }
     // `benzoxepino(432cd)indole` = [4,3,2-cd]
     let nd = c.iter().take_while(|x| x.is_ascii_digit()).count();
-    if (2..=3).contains(&nd) && c.len() == nd + 2 && c[nd..].iter().all(|x| x.is_ascii_alphabetic()) && next_fusion {
+    if (2..=3).contains(&nd) && (c.len() == nd + 2 || nd == 3 && c.len() == 6) && c[nd..].iter().all(|x| x.is_ascii_alphabetic()) && next_fusion {
         let d: Vec<String> = c[..nd].iter().map(|x| x.to_string()).collect();
         return Some(format!("[{}-{}]", d.join(","), s[nd..].to_ascii_lowercase()));
     }
@@ -173,7 +173,8 @@ pub fn candidates(name: &str) -> Vec<String> {
             t = format!("{}{}{}", &t[..k], r, &t[k + f.len()..]);
         }
     }
-    let base = amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t))));
+    let t = added_h_locants(&t);
+    let base = bis_primes(&yl_bracket(&amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t))))));
     let mut out = Vec::new();
     let lc = base.to_ascii_lowercase();
     if lc.ends_with("ate") && !lc.contains("ium") {
@@ -214,6 +215,87 @@ pub fn candidates(name: &str) -> Vec<String> {
     out.push(base);
     out.dedup();
     out
+}
+
+/// `pyrimidine246(1H3H5H)trione`, `isoindole13(2H)dione`: 付加水素の前の数字列を、後の倍数接頭語の数のロカントに分ける
+fn added_h_locants(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let lc: Vec<char> = s.to_ascii_lowercase().chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i].is_ascii_digit() && (i == 0 || !c[i - 1].is_ascii_digit()) {
+            let st = i;
+            let mut j = i;
+            while j < c.len() && c[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < c.len() && c[j] == '(' && j - st >= 2 {
+                if let Some(e) = c[j..].iter().position(|&x| x == ')').map(|e| j + e) {
+                    // 中身は `1H3H5H` のような (数字 H) の並び
+                    let inner: String = c[j + 1..e].iter().collect();
+                    let mut hs = Vec::new();
+                    let mut k = 0;
+                    let ib: Vec<char> = inner.chars().collect();
+                    let mut ok = !ib.is_empty();
+                    while k < ib.len() {
+                        let d0 = k;
+                        while k < ib.len() && ib[k].is_ascii_digit() {
+                            k += 1;
+                        }
+                        if k == d0 || k >= ib.len() || !matches!(ib[k], 'H' | 'h') {
+                            ok = false;
+                            break;
+                        }
+                        hs.push(format!("{}H", ib[d0..k].iter().collect::<String>()));
+                        k += 1;
+                    }
+                    if ok && multiplier_at(&lc, e + 1) == Some(j - st) {
+                        let locs: Vec<String> = c[st..j].iter().map(|x| x.to_string()).collect();
+                        out.push_str(&format!("{}({})-", locs.join(","), hs.join(",")));
+                        i = e + 1;
+                        continue;
+                    }
+                }
+            }
+            out.extend(&c[st..j]);
+            i = j;
+            continue;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
+/// `morpholin-4-yl[1,3,5]triazin-2-yl` = `morpholin-4-yl-[1,3,5]triazin-2-yl` (置換基の後の角括弧の複素環のロカント)
+fn yl_bracket(s: &str) -> String {
+    let mut out = s.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find("yl[").map(|k| from + k) {
+        let rest = &out[k + 3..];
+        let close = rest.find(']').unwrap_or(0);
+        if close > 0 && rest[..close].bytes().all(|c| c.is_ascii_digit() || c == b',') && rest[close + 1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+            out.insert(k + 2, '-');
+        }
+        from = k + 3;
+    }
+    out
+}
+
+/// 乗法名の前の同じ数字 2 つ `44-(propane-1,1-diyl)bis(`, `33-benzene-1,4-diylbis(` = `4,4'-`、`nn(...)bis(` = `N,N'-`
+fn bis_primes(s: &str) -> String {
+    let b = s.as_bytes();
+    if !s.contains("bis(") {
+        return s.to_string();
+    }
+    if b.len() > 3 && b[0].is_ascii_digit() && b[1] == b[0] && b[2] == b'-' {
+        return format!("{},{}'-{}", b[0] as char, b[0] as char, &s[3..]);
+    }
+    if let Some(r) = s.strip_prefix("nn(").or_else(|| s.strip_prefix("NN(")) {
+        return format!("N,N'-({r}");
+    }
+    s.to_string()
 }
 
 /// アミノ酸の名前
@@ -632,7 +714,7 @@ mod tests {
         assert_eq!(last("2(N(Benzenesulfonyl)24dichloroanilino)N(4chloro2methylphenyl)acetamide"), "2-(N-(benzenesulfonyl)-2,4-dichloroanilino)-N-(4-chloro-2-methylphenyl)acetamide");
         assert_eq!(last("3Chloron(4((3methylbenzoyl)amino)phenyl)1benzothiophene2carboxamide"), "3-chloro-N-(4-((3-methylbenzoyl)amino)phenyl)-1-benzothiophene-2-carboxamide");
         assert_eq!(last("(8S8aS)6amino77dicyano2methyl8(5methylfuran2yl)123788ahexahydroisoquinoline5carboxylicacid"), "(8S,8aS)-6-amino-7,7-dicyano-2-methyl-8-(5-methylfuran-2-yl)-1,2,3,7,8,8a-hexahydroisoquinoline-5-carboxylic acid");
-        assert_eq!(last("1Morpholin4YL3(5ptolyl(134)oxadiazol2ylsulfanyl)propan1one"), "1-morpholin-4-yl-3-(5-p-tolyl[1,3,4]oxadiazol-2-ylsulfanyl)propan-1-one");
+        assert_eq!(last("1Morpholin4YL3(5ptolyl(134)oxadiazol2ylsulfanyl)propan1one"), "1-morpholin-4-yl-3-(5-p-tolyl-[1,3,4]oxadiazol-2-ylsulfanyl)propan-1-one");
         assert_eq!(candidates("Ethyl5acetyl2(((4chloro35dimethylphenoxy)acetyl)amino)4methylthiophene3carboxylate")[0], "ethyl 5-acetyl-2-(((4-chloro-3,5-dimethylphenoxy)acetyl)amino)-4-methylthiophene-3-carboxylate");
         assert_eq!(last("Nndibenzyl2(25dimethoxynmethylsulfonylanilino)acetamide"), "N,N-dibenzyl-2-(2,5-dimethoxy-N-methylsulfonylanilino)acetamide");
         assert_eq!(candidates("2Fluorophenyl5benzotriazolyl5oxopentanoate")[0], "2-fluorophenyl 5-benzotriazolyl-5-oxopentanoate");
