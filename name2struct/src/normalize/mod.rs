@@ -445,6 +445,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = di_locant_word(n);
     n = bi_indicated_h(n);
     n = cyclosiloxanes(n);
+    n = cas_ring_bridge(n);
     n = bracketed_ring_locants(n);
     n = cas_element_locant_yl(n);
     n = cas_comma_space(n);
@@ -2920,6 +2921,34 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// 角括弧の付け根のロカントの後が環の橋の名前か (`[1,2]benzenoanthracene`, `[3,4]epipyrroloanthracene`)。
+fn ring_bridge(after: &str) -> bool {
+    let after = after.to_ascii_lowercase();
+    let word = |w: &str| after.strip_prefix(w).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_lowercase() || c == '['));
+    crate::lexicon::BRIDGE_RINGS.iter().any(|(w, _)| word(w))
+}
+
+/// CAS の `9,10[3',4']-furanoanthracene`, `9,10-[1',2']benzenoanthracene` → `9,10-[3,4]furanoanthracene`
+fn cas_ring_bridge(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = Vec::new();
+    for (p, _) in t.match_indices('[') {
+        let Some(q) = t[p..].find(']').map(|x| x + p) else { continue };
+        let primed = t[p + 1..q].split(',').count() == 2 && t[p + 1..q].split(',').all(|x| x.strip_suffix('\'').is_some_and(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit()));
+        let word = q + 1 + usize::from(b.get(q + 1) == Some(&b'-'));
+        let before = t[..p].strip_suffix('-').unwrap_or(&t[..p]);
+        let known = |w: &str| ring_bridge(w);
+        if primed && known(&t[word..]) && before.ends_with(|c: char| c.is_ascii_digit() || c == 'a' || c == 'b') {
+            hits.push((before.len(), word, format!("-[{}]", t[p + 1..q].replace('\'', ""))));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
 /// `octahydro-4,7-methano[2]benzofuran` (P-25.4.3.4.1), `spiro[[3a,8]propanoazulene-1,2'-…]`: 橋の接頭語の後の
 /// `[2]benzo…` は `-2-benzo…`、角括弧に入った橋のロカントは括弧なしで読む。
 fn bridge_brackets(n: Normalized) -> Normalized {
@@ -2936,6 +2965,9 @@ fn bridge_brackets(n: Normalized) -> Normalized {
         }
         let head = lo[..p].trim_end_matches(')');
         let after = &lo[q + 1..];
+        if ring_bridge(after) {
+            continue;
+        }
         // (`methano[1]benzofuro[3,2-b]pyridine` の角括弧は縮合の接頭語のもの)
         let word = after.bytes().take_while(u8::is_ascii_lowercase).count();
         if (after.starts_with("benz") || after.starts_with("naphthyridin")) && !after[word..].starts_with('[') && head.ends_with(|c: char| c.is_ascii_lowercase()) && BRIDGE.iter().any(|w| head.ends_with(w)) {

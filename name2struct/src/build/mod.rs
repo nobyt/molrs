@@ -2890,6 +2890,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
+    // 環の橋 (`9,10-[1,2]benzenoanthracene`) の原子には hydro や指示水素が付くので先に足す
+    let starts = ring_bridges(&mut f, s)?;
+
     // 指示水素・hydro (Kekulé 化の前提なので先に)。指示水素を先に置いてから hydro の位置を選ぶ
     for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::IndicatedH)) {
         for l in &pre.locants {
@@ -3199,7 +3202,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         k.reverse();
         std::cmp::Reverse(k)
     });
-    for (a, b, atoms) in bridges {
+    for (k, (a, b, atoms)) in bridges.into_iter().enumerate() {
         let subst_bridge = atoms.starts_with('*');
         let shared = atoms.contains('~');
         for &h in &[a, b] {
@@ -3213,7 +3216,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.atoms[h].hpref = 0;
             }
         }
-        let next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        if atoms.starts_with('@') {
+            continue;
+        }
+        let next = starts.get(k).copied().unwrap_or_else(|| f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1);
         let mut prev = a;
         let mut order = 1;
         let mut added = Vec::new();
@@ -4084,3 +4090,71 @@ const FACE_SYSTEMS: [FaceSystem; 15] = [
     },
 ];
 
+
+/// 環の橋の原子を足す。番号は、ほかの橋も含めて高いロカントの橋頭に付くものから。橋ごとの最初の番号を返す
+/// (環の橋がなければ空)。
+fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
+    let own = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(b) if b.starts_with('@'));
+    if !s.prefixes.iter().any(own) {
+        return Ok(vec![]);
+    }
+    let mut all: Vec<(usize, usize, &str)> = Vec::new();
+    for pre in &s.prefixes {
+        let PrefixBody::Bridge(b) = &pre.body else { continue };
+        for pair in pre.locants.chunks(2) {
+            let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
+            all.push((atom_at(f, la)?, atom_at(f, lb)?, b));
+        }
+    }
+    all.sort_by_cached_key(|&(a, b, _)| {
+        let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
+        k.sort();
+        k.reverse();
+        std::cmp::Reverse(k)
+    });
+    let mut next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
+    let mut starts = Vec::new();
+    for (a, b, text) in all {
+        starts.push(next);
+        let Some((ring, at)) = text.strip_prefix('@').and_then(|t| t.split_once('@')) else {
+            next += text.chars().filter(char::is_ascii_uppercase).count() as u32;
+            continue;
+        };
+        let els: Vec<&str> = ring.split(' ').collect();
+        let n = els.len();
+        let at: Vec<usize> = at.split(',').filter_map(|x| x.parse().ok()).filter(|x| (1..=n).contains(x)).collect();
+        let [x, y] = at[..] else { return Err(BuildError::Locant("bridge ring locants".into())) };
+        if x == y || a == b {
+            return Err(BuildError::Locant("bridge between the same atom".into()));
+        }
+        let ids: Vec<usize> = els
+            .iter()
+            .map(|el| {
+                let mut t = BAtom::new(el);
+                t.mancude = true;
+                f.add_atom(t)
+            })
+            .collect();
+        for i in 0..n {
+            f.add_bond(ids[i], ids[(i + 1) % n], 1);
+            if let Some(b) = f.bonds.last_mut() {
+                b.mancude = true;
+            }
+        }
+        f.add_bond(a, ids[x - 1], 1);
+        f.add_bond(b, ids[y - 1], 1);
+        // 高いロカントの橋頭に付く原子から環をまわる: ヘテロ原子が低く、次にもう 1 つの付け根が低い向き (P-25.4.4.1)
+        let (from, to) = if label_key(&f.atoms[b].label) > label_key(&f.atoms[a].label) { (y - 1, x - 1) } else { (x - 1, y - 1) };
+        let way = |step: usize| -> Vec<usize> { (0..n).map(|k| (from + k * step) % n).collect() };
+        let key = |v: &Vec<usize>| {
+            let het: Vec<usize> = (0..n).filter(|&i| els[v[i]] != "C").collect();
+            (het, v.iter().position(|&i| i == to))
+        };
+        let v = std::cmp::min_by_key(way(1), way(n - 1), key);
+        for (k, i) in v.into_iter().enumerate() {
+            f.atoms[ids[i]].label = (next + k as u32).to_string();
+        }
+        next += n as u32;
+    }
+    Ok(starts)
+}

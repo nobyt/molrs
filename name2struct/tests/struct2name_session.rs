@@ -553,3 +553,18 @@ fn isotopic_ions() {
         same(n, s);
     }
 }
+
+/// 環の橋 (P-25.4.2.1.3, .5) と、CAS の書き方。
+#[test]
+fn ring_bridges() {
+    for (name, smiles) in [
+        ("9,10-dihydro-9,10-[1,2]benzenoanthracene", "c1ccc2c(c1)C1c3ccccc3C2c2ccccc12"),
+        ("9,10-dihydro-9,10[1',2']-benzenoanthracene", "c1ccc2c(c1)C1c3ccccc3C2c2ccccc12"),
+        ("9,10-dihydro-9,10-[1,2]benzenoanthracene-13-carboxylic acid", "OC(=O)c1cccc2c1C1c3ccccc3C2c2ccccc12"),
+        ("9,10,11,15-tetrahydro-9,10[3',4']-furanoanthracene-12,14-dione", "O=C1OC(=O)C2C1C1c3ccccc3C2c2ccccc12"),
+        ("13-methyl-9,10,11,15-tetrahydro-9,10-[3,4]epipyrroloanthracene-12,14-dione", "CN1C(=O)C2C(C1=O)C1c3ccccc3C2c2ccccc12"),
+        ("10,5-[2,3]furanobenzo[g]quinoline", "N1=CC=CC2=C3C4=C(C(=C12)C=1OC=CC31)C=CC=C4"),
+    ] {
+        same(name, smiles);
+    }
+}

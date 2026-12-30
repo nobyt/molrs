@@ -366,7 +366,7 @@ pub(super) fn bracketed_ring_locants(n: Normalized) -> Normalized {
         if j == i + 1 || b.get(j) != Some(&b']') || !b.get(j + 1).is_some_and(|c| c.is_ascii_lowercase()) {
             continue;
         }
-        if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") {
+        if t[j + 1..].starts_with("bi") || t[j + 1..].starts_with("ter") || super::ring_bridge(&t[j + 1..]) {
             continue;
         }
         // 多重母体の基本成分 `benzo[1,2-d:4,5-d']bis([1,3]thiazole)`
