@@ -24,9 +24,35 @@ enum Kind {
 }
 
 /// 鎖の略記 → 酸素に付く接頭語 (`(hexadecanoyl)oxy`, `[(9Z)-octadec-9-enoyl]oxy`, `hydroxy`)。
+/// LIPID MAPS の名前で書くエイコサノイドのアシル (`PE(PGE2/18:0)`, `PC(16:0/Txb2)`)
+const EICOSANOIDS: &[(&str, &str)] = &[
+    ("PGE2", "(Z)-7-[(1R,2R,3R)-3-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-5-oxocyclopentyl]hept-5-enoyl"),
+    ("PGE1", "7-[(1R,2R,3R)-3-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-5-oxocyclopentyl]heptanoyl"),
+    ("PGD2", "(Z)-7-[(1R,2R,5S)-5-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-3-oxocyclopentyl]hept-5-enoyl"),
+    ("PGD1", "7-[(1R,2R,5S)-5-hydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]-3-oxocyclopentyl]heptanoyl"),
+    ("PGF2alpha", "(Z)-7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]hept-5-enoyl"),
+    ("PGF1alpha", "7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]heptanoyl"),
+    ("6 keto-PGF1alpha", "7-[(1R,2R,3R,5S)-3,5-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]cyclopentyl]-6-oxoheptanoyl"),
+    ("PGJ2", "(Z)-7-[(1S,5R)-5-[(E,3S)-3-hydroxyoct-1-enyl]-4-oxocyclopent-2-en-1-yl]hept-5-enoyl"),
+    ("TXB2", "(Z)-7-[(2R,3S,4S)-4,6-dihydroxy-2-[(E,3S)-3-hydroxyoct-1-enyl]oxan-3-yl]hept-5-enoyl"),
+    // (LTE4 は PubChem (LIPID MAPS) ではシステインのカルボキシ基でエステルにしてある)
+    ("LTE4", "(2R)-2-amino-3-[(4S,5R,6E,8E,10Z,13Z)-1-carboxy-4-hydroxynonadeca-6,8,10,13-tetraen-5-yl]sulfanylpropanoyl"),
+];
+
+/// 鎖の `oxy` 接頭語 (`0:0` は hydroxy)
 fn chain_oxy(spec: &str) -> Option<String> {
     if spec == "0:0" {
         return Some("hydroxy".into());
+    }
+    let (name, square) = chain_name(spec)?;
+    Some(if square { format!("[{name}]oxy") } else { format!("({name})oxy") })
+}
+
+/// 鎖の基名 (`hexadecanoyl`, `(9Z)-octadec-9-enoyl`) と、それを囲む括弧が角括弧か (中に丸括弧があるか)
+fn chain_name(spec: &str) -> Option<(String, bool)> {
+    // (`Pge2`, `Txb2` のように 2 文字目から小文字でも同じ)
+    if let Some((_, acyl)) = EICOSANOIDS.iter().find(|(k, _)| k.eq_ignore_ascii_case(spec)) {
+        return Some((acyl.to_string(), true));
     }
     let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-") {
         (Kind::Alkyl, None, r)
@@ -39,6 +65,65 @@ fn chain_oxy(spec: &str) -> Option<String> {
     } else {
         (Kind::Acyl, None, spec)
     };
+    // 鎖の後ろの修飾: `-OH(15S)`, `-2OH(5S,15S)`, `-3OH(5,6,15)` (ヒドロキシ), `+=O(5)` (オキソ)
+    let (rest, mods) = match rest.find(['-', '+']) {
+        Some(k) => (&rest[..k], Some(&rest[k..])),
+        None => (rest, None),
+    };
+    let mut hydroxy: Vec<(usize, Option<char>)> = Vec::new();
+    let mut oxo: Vec<usize> = Vec::new();
+    // エポキシ `-O(14R,15S)`, `-O(12,13)`: 隣り合う 2 つの炭素
+    let mut epoxy: Vec<(usize, Option<char>)> = Vec::new();
+    let mut ms = mods.unwrap_or("");
+    while !ms.is_empty() {
+        let sign = ms.as_bytes()[0];
+        let r = &ms[1..];
+        let digits = r.bytes().take_while(u8::is_ascii_digit).count();
+        let cnt: usize = if digits == 0 { 1 } else { r[..digits].parse().ok()? };
+        let r = &r[digits..];
+        if let (b'-', 1, Some(r)) = (sign, cnt, r.strip_prefix("O(")) {
+            let close = r.find(')')?;
+            let mut pair = Vec::new();
+            for x in r[..close].split(',') {
+                let x = x.trim();
+                let geo = x.chars().last().filter(|c| matches!(c, 'R' | 'S'));
+                pair.push((x.trim_end_matches(['R', 'S']).parse::<usize>().ok()?, geo));
+            }
+            if pair.len() != 2 || pair[1].0 != pair[0].0 + 1 {
+                return None;
+            }
+            epoxy.extend(pair);
+            ms = &r[close + 1..];
+            continue;
+        }
+        let (is_oh, r) = match (sign, r.strip_prefix("OH("), r.strip_prefix("=O(")) {
+            (b'-', Some(r), _) => (true, r),
+            (b'+', _, Some(r)) => (false, r),
+            _ => return None,
+        };
+        let close = r.find(')')?;
+        let mut n_here = 0;
+        for x in r[..close].split(',') {
+            let x = x.trim();
+            let geo = x.chars().last().filter(|c| matches!(c, 'R' | 'S'));
+            let p: usize = x.trim_end_matches(['R', 'S']).parse().ok()?;
+            if is_oh {
+                hydroxy.push((p, geo));
+            } else if geo.is_none() {
+                oxo.push(p);
+            } else {
+                return None;
+            }
+            n_here += 1;
+        }
+        if n_here != cnt {
+            return None;
+        }
+        ms = &r[close + 1..];
+    }
+    if !(hydroxy.is_empty() && oxo.is_empty() && epoxy.is_empty()) && !matches!(kind, Kind::Acyl) {
+        return None;
+    }
     let (nm, dbl) = match rest.find('(') {
         Some(k) => (&rest[..k], Some(rest[k + 1..].strip_suffix(')')?)),
         None => (rest, None),
@@ -69,6 +154,12 @@ fn chain_oxy(spec: &str) -> Option<String> {
     if len < 1 || len > STEMS.len() || bonds.iter().any(|&(p, _)| p < 1 || p >= len) || bonds.len() >= MULT.len() {
         return None;
     }
+    // (ヒドロキシは 2 位以降、オキソはアシルの 1 位以外。同じ位置に 2 つは付けない)
+    let mut subs: Vec<usize> = hydroxy.iter().map(|h| h.0).chain(oxo.iter().copied()).chain(epoxy.iter().map(|e| e.0)).collect();
+    subs.sort_unstable();
+    if subs.iter().any(|&p| p < 2 || p > len) || subs.windows(2).any(|w| w[0] == w[1]) || hydroxy.len() >= MULT.len() || oxo.len() >= MULT.len() {
+        return None;
+    }
     let stem = STEMS[len - 1];
     let locs = bonds.iter().map(|b| b.0.to_string()).collect::<Vec<_>>().join(",");
     let (body, ending) = match kind {
@@ -88,16 +179,49 @@ fn chain_oxy(spec: &str) -> Option<String> {
             _ => format!("{stem}{a}-{locs}-{en}-1-{body}"),
         }
     };
+    // 接頭語はアルファベット順 (hydroxy, methyl, oxo)
     let mut prefix = String::new();
-    if let Some(b) = branch {
-        prefix = format!("{}-methyl", len + 1 - b);
+    let loc_list = |v: &mut Vec<usize>| {
+        v.sort_unstable();
+        v.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",")
+    };
+    if epoxy.len() > 2 {
+        return None;
     }
-    let geo: Vec<String> = bonds.iter().filter_map(|&(p, g)| g.map(|g| format!("{p}{g}"))).collect();
+    if !epoxy.is_empty() {
+        prefix += &format!("{},{}-epoxy", epoxy[0].0, epoxy[1].0);
+    }
+    if !hydroxy.is_empty() {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        let mut v: Vec<usize> = hydroxy.iter().map(|h| h.0).collect();
+        prefix += &format!("{}-{}hydroxy", loc_list(&mut v), if v.len() > 1 { MULT[v.len()] } else { "" });
+    }
+    if let Some(b) = branch {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        prefix += &format!("{}-methyl", len + 1 - b);
+    }
+    if !oxo.is_empty() {
+        if !prefix.is_empty() {
+            prefix.push('-');
+        }
+        let mut v = oxo.clone();
+        prefix += &format!("{}-{}oxo", loc_list(&mut v), if v.len() > 1 { MULT[v.len()] } else { "" });
+    }
+    let mut geo: Vec<(usize, String)> = bonds.iter().filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
     if !geo.is_empty() && geo.len() != bonds.len() {
         return None;
     }
+    let chir: Vec<(usize, String)> = hydroxy.iter().chain(epoxy.iter()).filter_map(|&(p, g)| g.map(|g| (p, format!("{p}{g}")))).collect();
+    // (`-2OH(7S,17)`: 立体の書いてない位置は記述子なし)
+    geo.extend(chir);
+    geo.sort_by_key(|g| g.0);
+    let geo: Vec<String> = geo.into_iter().map(|g| g.1).collect();
     let name = if geo.is_empty() { format!("{prefix}{core}") } else { format!("({})-{prefix}{core}", geo.join(",")) };
-    Some(if geo.is_empty() { format!("({name})oxy") } else { format!("[{name}]oxy") })
+    Some((name, !geo.is_empty()))
 }
 
 /// 2 本鎖のグリセロリン脂質の頭部 (sn-3 の O に付く基)。
@@ -110,14 +234,107 @@ fn head(class: &str) -> Option<&'static str> {
         "PE-NMe2" => "[2-(dimethylamino)ethoxy(hydroxy)phosphoryl]oxy",
         "PS" => "[(2S)-2-amino-2-carboxyethoxy(hydroxy)phosphoryl]oxy",
         "PG" => "[(2S)-2,3-dihydroxypropoxy(hydroxy)phosphoryl]oxy",
+        "PGP" => "[hydroxy-[(2S)-2-hydroxy-3-phosphonooxypropoxy]phosphoryl]oxy",
         _ => return None,
     })
+}
+
+/// スフィンゴ脂質 `Cer(d18:1/16:0)`, `SM(d18:0/18:1(9Z))`, `GlcCer(t18:1(8Z)/25:0(2OH[R]))`, `CerP(...)`, `GalCer(...)`。
+/// 塩基は `d` (1,3-ジオール, 2S,3R) と `t` (1,3,4-トリオール, 2S,3S,4R)。位置のない `d18:1` は 4E。
+/// アシルの後ろの `(2OH[R])` は 2 位のヒドロキシ
+fn parse_sphingo(name: &str, class: &str, body: &str) -> Option<ParseResult> {
+    let head = match class {
+        "Cer" => None,
+        "SM" => Some("[2-(trimethylazaniumyl)ethoxy(oxido)phosphoryl]oxy"),
+        "CerP" => Some("phosphonooxy"),
+        "GlcCer" => Some("beta-D-glucopyranosyloxy"),
+        "GalCer" => Some("beta-D-galactopyranosyloxy"),
+        _ => return None,
+    };
+    let (base, acyl) = body.split_once('/')?;
+    if acyl.contains('/') {
+        return None;
+    }
+    // 塩基
+    // (`m` は 1-デオキシ: 1 位がメチル。頭部は付かない)
+    let (tri, deoxy, b) = match base.as_bytes().first()? {
+        b'd' => (false, false, &base[1..]),
+        b't' => (true, false, &base[1..]),
+        b'm' if head.is_none() => (false, true, &base[1..]),
+        _ => return None,
+    };
+    let (nm, dbl) = match b.find('(') {
+        Some(k) => (&b[..k], Some(b[k + 1..].strip_suffix(')')?)),
+        None => (b, None),
+    };
+    let (n, m) = nm.split_once(':')?;
+    let (len, m): (usize, usize) = (n.parse().ok()?, m.parse().ok()?);
+    let mut bonds: Vec<(usize, char)> = Vec::new();
+    match dbl {
+        Some(d) => {
+            for x in d.split(',') {
+                let g = x.chars().last().filter(|c| matches!(c, 'E' | 'Z'))?;
+                bonds.push((x[..x.len() - 1].parse().ok()?, g));
+            }
+        }
+        None if m == 1 && !tri => bonds.push((4, 'E')),
+        // (位置のない `d18:2` は 4E,14Z のスフィンガジエニン)
+        None if m == 2 && !tri && len == 18 => bonds.extend([(4, 'E'), (14, 'Z')]),
+        None if m == 0 => {}
+        None => return None,
+    }
+    let first = if tri { 5 } else { 4 };
+    if bonds.len() != m || len < 6 || len > STEMS.len() || bonds.iter().any(|&(p, _)| p < first || p >= len) || m >= MULT.len() {
+        return None;
+    }
+    // アシル (`(2OH[R])`, `(2OH)` は `-OH(2R)` に)
+    let mut acyl = acyl.to_string();
+    for (from, to) in [("(2OH[R])", "-OH(2R)"), ("(2OH[S])", "-OH(2S)"), ("(2OH)", "-OH(2)")] {
+        if let Some(a) = acyl.strip_suffix(from) {
+            acyl = format!("{a}{to}");
+        }
+    }
+    let amino = if acyl == "0:0" {
+        "amino".to_string()
+    } else {
+        let (a, sq) = chain_name(&acyl)?;
+        if sq { format!("[{a}amino]") } else { format!("({a}amino)") }
+    };
+    let mut desc: Vec<(usize, String)> = vec![(2, "2S".into()), (3, if tri { "3S" } else { "3R" }.into())];
+    if tri {
+        desc.push((4, "4R".into()));
+    }
+    desc.extend(bonds.iter().map(|&(p, g)| (p, format!("{p}{g}"))));
+    desc.sort_by_key(|d| d.0);
+    let desc: Vec<String> = desc.into_iter().map(|d| d.1).collect();
+    let stem = STEMS[len - 1];
+    let locs: Vec<String> = bonds.iter().map(|b| b.0.to_string()).collect();
+    let chain = if bonds.is_empty() {
+        format!("{stem}an")
+    } else {
+        format!("{stem}{}-{}-{}en", if bonds.len() > 1 { "a" } else { "" }, locs.join(","), MULT[bonds.len()])
+    };
+    let text = match head {
+        None if deoxy => format!("({})-2-{amino}{chain}-3-ol", desc.join(",")),
+        None => format!("({})-2-{amino}{chain}e-{}", desc.join(","), if tri { "1,3,4-triol" } else { "1,3-diol" }),
+        Some(h) => format!("({})-2-{amino}-1-{h}{chain}-{}", desc.join(","), if tri { "3,4-diol" } else { "3-ol" }),
+    };
+    let mut r = crate::parse(&text).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    r.name = name.to_string();
+    r.warnings.push(format!("LIPID MAPS shorthand read as {text}"));
+    Some(r)
 }
 
 pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
     let open = name.find('(')?;
     let class = &name[..open];
-    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "CL") {
+    if matches!(class, "Cer" | "SM" | "CerP" | "GlcCer" | "GalCer") {
+        return parse_sphingo(name, class, name[open + 1..].strip_suffix(')')?);
+    }
+    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "PGP" | "CL") {
         return None;
     }
     // 後ろの `[rac]` (ラセミ: 2 位の立体なし), `[iso2]`, `[iso6]` (位置異性体の混合の代表: そのまま)

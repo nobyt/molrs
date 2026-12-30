@@ -13,7 +13,7 @@ This directory contains detailed documentation for the `molrs` workspace—a zer
 | [SMARTS, CXSMILES & Markush](smarts-cxsmiles.md) | SMARTS matching, dative/coordinate bond semantics, CXSMILES/CXSMARTS parsing and writing, reaction execution, and Markush structure matching (`molrs::smarts`, `molrs::cxsmiles`) |
 | [Fingerprints & Similarity](fingerprint.md) | RDKit-compatible MACCS 166 keys, Morgan (ECFP/FCFP), Atom Pair, Topological Torsion, RDKFP, and similarity metrics (`molrs::fingerprint`) |
 | [Topological Indices](topological-indices.md) | 1,570 2D graph descriptors across 11 families, graph conventions, and mordred/RDKit oracle verification (`molrs::topology`) |
-| [IUPAC Nomenclature Crates](nomenclature.md) | `name2struct` (IUPAC/CAS/PubChem name → structure), `struct2name` (verified SMILES → IUPAC name), and `smiles2iupac` (Python port in progress) |
+| [IUPAC Nomenclature](nomenclature.md) | `name2struct` (IUPAC/CAS/PubChem name → structure), `struct2name` (verified SMILES → IUPAC name), and `molrs::smiles2iupac` (Python IUPAC 2013 PIN port in progress) |
 | [Python Bindings (`molrs-py`)](../molrs-py/README.md) | PyO3 + maturin Python interface (`molrs`, `abi3-py39`) |
 
 ## Workspace Layout
@@ -24,7 +24,6 @@ molrs/
 ├── molrs-py/        PyO3 + maturin Python bindings (molrs package)
 ├── name2struct/     IUPAC / CAS / PubChem chemical name parser
 ├── struct2name/     Verified structure-to-IUPAC name generator
-├── smiles2iupac/    IUPAC 2013 PIN port from Python (in progress)
 ├── corpus/          Differential test fixtures (RDKit, PubChem, mordred, MarkushGrapher-2, SmartReact)
 ├── tools/           Oracle/fixture helper scripts
 └── docs/            Subsystem documentation (this directory)
@@ -32,7 +31,7 @@ molrs/
 
 ## Core Architecture (`molrs`)
 
-The `molrs` crate has **zero runtime crate dependencies** (only `serde_json` and `flate2` are used as dev-dependencies for reading compressed test fixtures).
+The `molrs` crate has **zero runtime crate dependencies** (only `serde`, `serde_json`, and `flate2` are used as dev-dependencies for reading compressed test fixtures).
 
 Key modules:
 
@@ -50,6 +49,7 @@ Key modules:
 - `molrs::inchi` — Pure-Rust Standard InChI and InChIKey generator.
 - `molrs::xyz` / `molrs::perceive` / `molrs::roundtrip` — XYZ I/O and 3D-coordinate bond/charge/stereo perception.
 - `molrs::topology` — 1,570 topological indices across 11 descriptor families.
+- `molrs::smiles2iupac` — Direct port of the Python IUPAC 2013 PIN generator (retained names, linear alkanes, acyclic systematic names; in progress).
 - `molrs::edit` — Opt-in mutable graph editing API behind the `editing` Cargo feature.
 - `molrs::geometry` — `Vec3`, symmetric Jacobi eigendecomposition, Kabsch alignment/RMSD, and deterministic `SeededRng` (`xorshift64*`).
 

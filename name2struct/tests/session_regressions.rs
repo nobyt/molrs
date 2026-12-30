@@ -3189,3 +3189,35 @@ fn lipid_maps_shorthand_cl_and_spatial_sn() {
     same("PE(18:3(9Z,12Z,15Z)/P-18:1(11Z))", "CCCCCC/C=C\\CCCCCCCC/C=C\\O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN");
     same("CL(18:0/20:4(5Z,8Z,11Z,14Z)/20:4(5Z,8Z,11Z,14Z)/16:1(9Z))", "CCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@@H](COP(=O)(O)OC[C@@H](COC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC)OC(=O)CCCCCCC/C=C\\CCCCCC)O)OC(=O)CCC/C=C\\C/C=C\\C/C=C\\C/C=C\\CCCCC");
 }
+
+#[test]
+fn lipid_maps_oxidized_chains() {
+    // 鎖の修飾 `-OH(5S)`, `-2OH(5,6)`, `+=O(15)`, `-O(16,17)` (エポキシ)
+    same("PE(20:4(6E,8Z,11Z,14Z)-OH(5S)/16:0)", "CCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC[C@@H](/C=C/C=C\\C/C=C\\C/C=C\\CCCCC)O)COP(=O)(O)OCCN");
+    same("PE(18:3(9Z,12Z,15Z)/20:3(8Z,11Z,14Z)-2OH(5,6))", "CCCCC/C=C\\C/C=C\\C/C=C\\CC(C(CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\C/C=C\\C/C=C\\CC)COP(=O)(O)OCCN)O)O");
+    same("PE(14:1(9Z)/20:4(5Z,8Z,11Z,13E)+=O(15))", "CCCCCC(=O)/C=C/C=C\\C/C=C\\C/C=C\\CCCC(=O)O[C@H](COC(=O)CCCCCCC/C=C\\CCCC)COP(=O)(O)OCCN");
+    // エイコサノイドのアシル (`Pge2` のような大小文字も)
+    same("MG(Pge2/0:0/0:0)", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)OC[C@H](CO)O)O)O");
+    same("PA(a-13:0/PGD1)", "CCCCC[C@@H](/C=C/[C@@H]1[C@H]([C@H](CC1=O)O)CCCCCCC(=O)O[C@H](COC(=O)CCCCCCCCC(C)CC)COP(=O)(O)O)O");
+    same("PE(14:0/Txb2)", "CCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)OC(=O)CCC/C=C\\C[C@H]1[C@H](CC(O[C@@H]1/C=C/[C@H](CCCCC)O)O)O");
+    same("PGP(a-13:0/a-13:0)", "CCC(C)CCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](COP(=O)(O)O)O)OC(=O)CCCCCCCCC(C)CC");
+    same("PE(22:5(4Z,7Z,10Z,13Z,19Z)-O(16,17)/18:1(11Z))", "CCCCCC/C=C\\CCCCCCCCCC(=O)O[C@H](COC(=O)CC/C=C\\C/C=C\\C/C=C\\C/C=C\\CC1C(O1)C/C=C\\CC)COP(=O)(O)OCCN");
+}
+
+#[test]
+fn lipid_maps_sphingolipid_shorthand() {
+    // 塩基 d (2S,3R; 位置のない d18:1 は 4E, d18:2 は 4E,14Z), t (2S,3S,4R), m (1-デオキシ)。頭部 SM / CerP / GlcCer
+    same("SM(d18:1/20:0)", "CCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)([O-])OCC[N+](C)(C)C)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+    same("Cer(m18:1(4E)/26:1(17Z))", "CCCCCCCCCCCCC/C=C/[C@H]([C@H](C)NC(=O)CCCCCCCCCCCCCCC/C=C\\CCCCCCCC)O");
+    same("Cer(d18:2/18:0(2OH))", "CCCCCCCCCCCCCCCCC(C(=O)N[C@@H](CO)[C@@H](/C=C/CCCCCCCC/C=C\\CCC)O)O");
+    same("GlcCer(d18:1/22:0)", "CCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+    same("Cer(t17:0/22:0(2OH))", "CCCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](CO)[C@@H]([C@@H](CCCCCCCCCCCCC)O)O)O");
+    same("CerP(d18:1/18:0)", "CCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)(O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+}
+
+#[test]
+fn lowercase_indicated_hydrogen_after_letter_locant() {
+    // `3ah-`, `5ah-`, `6bh-` (縮合位置のロカントの後ろの小文字の指示水素)
+    same("3,4-Dimethoxy-6,7,8,9,10,10a-hexahydro-5ah-benzo[b]cyclohepta[d]furan", "COC1=C(C2=C(C=C1)C3CCCCCC3O2)OC");
+    same("7,7a-Dihydro-6bh-cyclopropa[a]acenaphthylene-7-carboxylic acid", "C1=CC2=C3C(=C1)C4C(C4C(=O)O)C3=CC=C2");
+}

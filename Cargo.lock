@@ -68,10 +68,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "molrs"
+name = "molrs-core"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "serde",
  "serde_json",
 ]
 
@@ -79,7 +80,7 @@ dependencies = [
 name = "molrs-py"
 version = "0.1.0"
 dependencies = [
- "molrs",
+ "molrs-core",
  "pyo3",
 ]
 
@@ -88,7 +89,7 @@ name = "name2struct"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "molrs",
+ "molrs-core",
  "serde_json",
 ]
 
@@ -229,21 +230,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
-name = "smiles2iupac"
-version = "0.1.0"
-dependencies = [
- "flate2",
- "molrs",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "struct2name"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "molrs",
+ "molrs-core",
  "name2struct",
 ]
 

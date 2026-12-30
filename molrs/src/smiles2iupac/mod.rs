@@ -15,8 +15,8 @@ pub mod functional_group;
 pub mod retained;
 pub mod substituent;
 
-use molrs::graph::{build_molecule_graph, MoleculeGraph};
-pub use molrs::ChemError;
+use crate::graph::{build_molecule_graph, MoleculeGraph};
+pub use crate::ChemError;
 
 /// 命名エラー。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,7 +195,7 @@ fn try_acyclic_name(g: &MoleculeGraph) -> Option<String> {
 
 /// 主鎖上の立体記述子を収集する。(ロカント, "E"/"Z"/"R"/"S")。
 fn collect_stereo(g: &MoleculeGraph, chain: &chain::PrincipalChain) -> Vec<(usize, String)> {
-    use molrs::graph::get_bond_order;
+    use crate::graph::get_bond_order;
     let mut out: Vec<(usize, String)> = Vec::new();
     let path = &chain.atom_indices;
     // E/Z: 主鎖二重結合の bond.stereo

@@ -18,18 +18,18 @@ env:
 
 jobs:
   molrs:
-    name: Rust core (molrs)
+    name: Rust core (molrs-core)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run molrs test suite (release)
-        run: cargo test --release -p molrs --all-targets
-      - name: Run molrs editing feature tests
-        run: cargo test --release -p molrs --features editing --lib
-      - name: Run molrs doctests
-        run: cargo test --release -p molrs --doc
+      - name: Run molrs-core test suite (release)
+        run: cargo test --release -p molrs-core --all-targets
+      - name: Run molrs-core editing feature tests
+        run: cargo test --release -p molrs-core --features editing --lib
+      - name: Run molrs-core doctests
+        run: cargo test --release -p molrs-core --doc
 
   nomenclature:
     name: Nomenclature crates
@@ -38,8 +38,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Test smiles2iupac
-        run: cargo test --release -p smiles2iupac
       - name: Test struct2name
         run: cargo test --release -p struct2name
       - name: Test name2struct

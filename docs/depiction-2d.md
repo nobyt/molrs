@@ -43,13 +43,13 @@ For pre-parsed `CxSmiles`, use `depict_cxsmiles_svg(&cx, &style)` and `depict_cx
 
 ```bash
 # Render SMILES, CXSMILES, or reaction SMILES to SVG or PNG (default 300 DPI)
-cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.svg
-cargo run --release -p molrs --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
-cargo run --release -p molrs --example depict -- --circle 'c1ccc2ccccc2c1' naphthalene.svg
-cargo run --release -p molrs --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
+cargo run --release -p molrs-core --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.svg
+cargo run --release -p molrs-core --example depict -- 'CC(=O)Oc1ccccc1C(=O)O' aspirin.png 300
+cargo run --release -p molrs-core --example depict -- --circle 'c1ccc2ccccc2c1' naphthalene.svg
+cargo run --release -p molrs-core --example depict -- '*C.CCC1=CN=CC=C1 |$_R3;;;;;;;;;$,m:1:4.5.6.7.8.9|' markush.png
 
 # Generate an HTML gallery for visual review (reads SMILES from stdin)
-printf 'c1ccccc1\nCC(=O)Oc1ccccc1C(=O)O\n' | cargo run --release -p molrs --bin depict_gallery > gallery.html
+printf 'c1ccccc1\nCC(=O)Oc1ccccc1C(=O)O\n' | cargo run --release -p molrs-core --bin depict_gallery > gallery.html
 ```
 
 ## Journal Style Presets

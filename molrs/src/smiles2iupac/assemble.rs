@@ -3,7 +3,7 @@
 //! 主鎖 stem + 不飽和 (ene/yne) + suffix + 置換基接頭辞を結合する。
 //! 立体記述子・環・複雑接頭辞は未対応。
 
-use crate::constants::{CHAIN_PREFIX, MULTIPLIER};
+use super::constants::{CHAIN_PREFIX, MULTIPLIER};
 
 const BOND_MULT: [&str; 6] = ["", "", "di", "tri", "tetra", "penta"];
 

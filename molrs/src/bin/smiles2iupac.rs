@@ -5,7 +5,7 @@ use std::io::BufRead;
 use std::process::ExitCode;
 
 fn convert_and_print(smiles: &str) -> bool {
-    match smiles2iupac::smiles_to_iupac(smiles) {
+    match molrs::smiles2iupac::smiles_to_iupac(smiles) {
         Ok(name) => {
             println!("{name}");
             true

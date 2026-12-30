@@ -16,10 +16,10 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use molrs::canon::to_canonical_smiles_with_order;
-use molrs::graph::MoleculeGraph;
+use crate::canon::to_canonical_smiles_with_order;
+use crate::graph::MoleculeGraph;
 
-use crate::constants::RETAINED_NAMES_RAW;
+use super::constants::RETAINED_NAMES_RAW;
 
 /// 分子の複合正規化キー。
 pub fn canonical_key(g: &MoleculeGraph) -> String {
@@ -77,7 +77,7 @@ pub fn canonical_key(g: &MoleculeGraph) -> String {
 static RETAINED_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
     let mut map = HashMap::with_capacity(RETAINED_NAMES_RAW.len());
     for &(smiles, name) in RETAINED_NAMES_RAW {
-        match molrs::graph::build_molecule_graph(smiles) {
+        match crate::graph::build_molecule_graph(smiles) {
             Ok(g) => {
                 let key = canonical_key(&g);
                 let prev = map.insert(key, name);
@@ -103,7 +103,7 @@ pub fn try_retained_name(g: &MoleculeGraph) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use molrs::graph::build_molecule_graph;
+    use crate::graph::build_molecule_graph;
 
     fn lookup(smiles: &str) -> Option<&'static str> {
         try_retained_name(&build_molecule_graph(smiles).expect("valid"))
