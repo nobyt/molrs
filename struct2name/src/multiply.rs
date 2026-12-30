@@ -101,13 +101,13 @@ fn split(t: &str) -> Option<Named> {
 /// 仮の基の後で括弧に入っていた最初の置換基を、名前の先頭の形にする:
 /// `di(phenyl)phosphane` → `diphenylphosphane`, `(chloro)di(methyl)silane` → `chlorodi(methyl)silane`。
 fn unwrap_first(t: &str) -> String {
-    for (n, d) in [(1, "("), (2, "di("), (3, "tri(")] {
+    for (n, d) in [(1, "("), (2, "di("), (3, "tri("), (4, "tetra("), (5, "penta(")] {
         let Some((x, y)) = t.strip_prefix(d).and_then(|r| r.split_once(')')) else { continue };
         // `(tert-butyl)(methyl)phosphane` → `tert-butyl(methyl)phosphane`
         if x == "tert-butyl" && y.starts_with(|c: char| c == '(' || c.is_ascii_alphabetic()) {
-            return format!("{}{x}{y}", ["", "", "di-", "tri-"][n]);
+            return format!("{}{x}{y}", ["", "", "di-", "tri-", "tetra-", "penta-"][n]);
         }
-        if !x.is_empty() && x.chars().all(|c| c.is_ascii_lowercase()) && !y.starts_with('-') {
+        if !x.is_empty() && x.chars().all(|c| c.is_ascii_lowercase()) && (!y.starts_with('-') || y.starts_with("-lambda")) {
             return if n == 1 { x.to_string() } else { times(n, &Sub { text: x.into(), simple: true, amido: None, unit: false }, false) } + y;
         }
     }
@@ -739,6 +739,13 @@ impl Namer<'_> {
             ("As", 0) if std => many("arsane")?,
             ("B", 0) if std => many("borane")?,
             ("Si", 0) if std => many("silane")?,
+            // `dibutylstannanediyl didodecanoate`, `phenyl-lambda3-iodanediyl diacetate`
+            ("Ge", 0) if std => many("germane")?,
+            ("Sn", 0) if std => many("stannane")?,
+            ("Pb", 0) if std => many("plumbane")?,
+            ("Sb", 0) if std => many("stibane")?,
+            ("Bi", 0) if std => many("bismuthane")?,
+            ("I", 0) if m.lambda(a) == Some(3) => many("lambda3-iodane")?,
             ("P", 1) if at.h == 0 => "phosphoryl".into(),
             _ => return no(),
         };
@@ -746,7 +753,7 @@ impl Namer<'_> {
             return no();
         }
         let l = side.iter().map(|&(b, o)| Ok((At::None, self.sub(b, a, o, None)?))).collect::<R<Vec<_>>>()?;
-        Ok(if l.is_empty() { (word, false) } else { (format!("{}{word}", Prefixes::new(l).text(false)), true) })
+        Ok(if l.is_empty() { (word, false) } else { (format!("{}{}{word}", Prefixes::new(l).text(false), if word.starts_with("lambda") { "-" } else { "" }), true) })
     }
 
     /// 炭素の鎖の多価の基と、その骨格の原子。`dir`: 端は (外, 内) の 2 つで、内側を先に書く。

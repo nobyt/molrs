@@ -369,6 +369,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = parenthesized_indicated_h(n);
     n = isotope_before_h(n);
     n = isotope_before_bracket(n);
+    n = isotope_on_amido(n);
     n = numbered_toluenesulfon(n);
     n = bare_phenanthridinone(n);
     n = glued_alkyl_ester(n);
@@ -409,6 +410,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = halide_acid_salt(n);
     n = lowercase_o_ester_locant(n);
     n = amine_acid_chloride_salt(n);
+    n = pseudo_halide_words(n);
     n = fatty_acid_amides(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
@@ -3025,6 +3027,30 @@ fn is_isotopes(x: &str) -> bool {
     !x.contains([')', ']', '}']) && !mass.is_empty() && el.starts_with(|c: char| c.is_ascii_uppercase()) && !el.starts_with(['R', 'E', 'Z']) && (el != "S" || mass.starts_with('3'))
 }
 
+/// `2-methyl(N-2H)propanamido` → `2-methyl-N-deuteriopropanamido`: アミド基では鎖の接頭語と N の接頭語を分けて読む。
+fn isotope_on_amido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (w, d) in [("(N-2H)", "N-deuterio"), ("(N-3H)", "N-tritio")] {
+        for (i, _) in t.match_indices(w) {
+            let rest = &t[i + w.len()..];
+            let word = rest.bytes().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',')).count();
+            let Some(e) = rest[..word].find("amido").filter(|&e| rest.starts_with(|c: char| c.is_ascii_lowercase()) && !rest[..e].ends_with("sulfon")) else { continue };
+            let e = i + w.len() + e + 5;
+            // `4-(N-2H)propanamidobenzoic acid`: 前の数字は外側のロカント
+            if t[..i].ends_with('-') {
+                hits.push((i, i + w.len(), format!("[{d}")));
+                hits.push((e, e, "]".into()));
+            } else {
+                let dash = if i == 0 || t[..i].ends_with([' ', '(', '[', '{']) { "" } else { "-" };
+                hits.push((i, i + w.len(), format!("{dash}{d}")));
+            }
+        }
+    }
+    hits.sort();
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
+}
+
 /// `(4'-3H)[1,1'-biphenyl]-4-ol`: 環集合の角括弧の前にハイフンを補う。
 fn isotope_before_bracket(n: Normalized) -> Normalized {
     let t = n.text.clone();
@@ -3033,6 +3059,49 @@ fn isotope_before_bracket(n: Normalized) -> Normalized {
         .filter(|(i, _)| t[i + 2..].starts_with(|c: char| c.is_ascii_digit()) && t[..*i].rfind('(').is_some_and(|o| is_isotopes(&t[o + 1..*i])))
         .map(|(i, _)| (i, i + 1, ")-".to_string()))
         .collect();
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
+}
+
+/// `diphenylphosphinic azide`, `N,N-dimethylphosphoramidisocyanatidic chloride`,
+/// `diethyl phosphor(isothiocyanatidate)`: 擬ハロゲンの酸の語を、塩化物と同じ内部の綴りに。
+fn pseudo_halide_words(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (i, _) in lo.match_indices("(isothiocyanatid") {
+        let stem = ["phosphor", "phosphoramid", "phosphon", "sulfur", "carbon"].iter().any(|w| lo[..i].ends_with(w));
+        if let (true, Some(e)) = (stem, lo[i..].find(')')) {
+            hits.push((i, i + 1, String::new()));
+            hits.push((i + e, i + e + 1, String::new()));
+        }
+    }
+    if !hits.is_empty() {
+        return pseudo_halide_words(replace_hits(n, &t, hits));
+    }
+    const PSEUDO: [&str; 4] = ["azide", "cyanide", "isocyanate", "isothiocyanate"];
+    for (i, _) in lo.match_indices(' ') {
+        let (head, tail) = (&lo[..i], &lo[i + 1..]);
+        let word = tail.split([' ', ';']).next().unwrap_or("");
+        let (di, one) = word.strip_prefix("di").map_or((false, word), |w| (true, w));
+        if PSEUDO.contains(&one) {
+            // 語の置き換えか、空白をハイフンに
+            let swap = [("phosphinic", "phosphinoyl", false), ("phosphinothioic", "phosphinothioyl", false), ("phosphonic", "phosphoryl", true), ("phosphonothioic", "phosphorothioyl", true)];
+            if let Some(w) = swap.iter().find(|w| w.2 == di && head.ends_with(w.0)) {
+                hits.push((i - w.0.len(), i, w.1.to_string()));
+                continue;
+            }
+            let glue = [("phosphonamidic", false), ("phosphonamidothioic", false), ("phosphorodiamidic", false), ("phosphorodiamidothioic", false), ("phosphinous", false), ("phosphorodiamidous", false), ("phosphoramidic", true), ("phosphoramidothioic", true), ("phosphonous", true), ("phosphoramidous", true), ("phosphinimidic", false), ("phosphonimidic", true)];
+            if glue.iter().any(|w| w.1 == di && head.ends_with(w.0)) {
+                hits.push((i, i + 1, "-".into()));
+            }
+        } else if head.ends_with("phosphorimidic") && word.strip_prefix("tri").is_some_and(|w| PSEUDO.contains(&w) || ["amide", "chloride", "fluoride", "bromide"].contains(&w))
+            || (head.ends_with("phosphonimidic") && di || head.ends_with("phosphinimidic") && !di) && ["amide", "chloride", "fluoride", "bromide"].contains(&one)
+        {
+            hits.push((i, i + 1, "-".into()));
+        } else if ["chloride", "fluoride", "bromide"].contains(&one) && PSEUDO.iter().any(|w| head.ends_with(&format!("{}ic", w.trim_end_matches('e').replace("cyanat", "cyanatid"))) || head.ends_with(&format!("{}othioic", w.trim_end_matches('e').replace("cyanat", "cyanatid")))) {
+            hits.push((i, i + 1, "-".into()));
+        }
+    }
     if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
 }
 

@@ -114,9 +114,14 @@ impl StereoGraph {
     fn core(&self, elements: &[Element]) -> Vec<bool> {
         let total = self.total();
         let mut is_site = vec![false; total + 1];
+        let mut is_center = vec![false; total + 1];
         for e in elements {
             match e.site {
-                Site::Center(c) | Site::Isotope(c) => is_site[c] = true,
+                Site::Center(c) => {
+                    is_site[c] = true;
+                    is_center[c] = true;
+                }
+                Site::Isotope(c) => is_site[c] = true,
                 Site::Bond(a, b) => {
                     is_site[a] = true;
                     is_site[b] = true;
@@ -130,12 +135,14 @@ impl StereoGraph {
             .collect();
         for c in 1..=total {
             is_site[c] = site_colors.contains(&self.color[c]);
+            is_center[c] = is_center[c] || (1..=total).any(|x| is_center[x] && self.color[x] == self.color[c]);
         }
         let mut core = vec![true; total + 1];
         core[0] = false;
         for v in 1..=total {
             let mut seen = vec![false; total + 1];
             seen[v] = true;
+            let mut parts: Vec<Vec<usize>> = Vec::new();
             for &start in &self.adj[v] {
                 if seen[start] {
                     continue;
@@ -153,9 +160,28 @@ impl StereoGraph {
                     i += 1;
                 }
                 if !part.iter().any(|&a| is_site[a]) {
-                    for a in part {
-                        core[a] = false;
-                    }
+                    parts.push(part);
+                }
+            }
+            // 中心に 2 か所以上で付く部分 (環) は、同じ色の隣接を 1 組だけ入れ替えられるとは
+            // 限らない。C2 対称のスピロ中心 (`C1CCOC2(C1)CCCCO2`) は環どうしの交換が
+            // 偶置換なので立体源性がある。そういう部分は畳まずに探索で調べる。
+            // 4 か所で付くもの (ポルフィリンの中心の炭素) は公式も中心としない。
+            let hold: Vec<Vec<usize>> = parts
+                .iter()
+                .map(|p| {
+                    let mut k: Vec<usize> = self.adj[v].iter().filter(|x| p.contains(x)).map(|&x| self.color[x]).collect();
+                    k.sort_unstable();
+                    k
+                })
+                .collect();
+            for (part, k) in parts.iter().zip(&hold) {
+                let twin = k.len() == 2 && k[0] != k[1] && hold.iter().filter(|x| *x == k).count() > 1;
+                if is_center[v] && (twin || k.len() == 3) {
+                    continue;
+                }
+                for &a in part {
+                    core[a] = false;
                 }
             }
         }

@@ -749,6 +749,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if yls.len() == 1 && yls[0].0.atoms.len() == 1 && yls[0].0.atoms[0].elem == "N" && rest.iter().all(|(_, t)| t.atoms.iter().map(|a| a.charge as i32).sum::<i32>() == 0 && t.atoms.iter().any(|a| a.charge > 0)) && !rest.is_empty() {
         return Err(BuildError::Semantic("ester of a zwitterion".into()));
     }
+    // `N,N-dimethylsulfamoyl azide`: アジドの N に 2 つの `methylsulfamoyl` ではない
+    if rest.iter().any(|(w, _)| matches!(w, WordAst::Ion { def, .. } if def.names.contains(&"azide"))) && sites_wanted.iter().any(|s| s.as_deref().is_some_and(|s| s.starts_with('N'))) {
+        return Err(BuildError::Semantic("azide with an N locant".into()));
+    }
     for site in &acid_h {
         sites_wanted.push(site.map(str::to_string));
         yls.push((Frag::default(), span_all.clone()));

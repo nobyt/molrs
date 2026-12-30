@@ -460,7 +460,7 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
             }
             let n = match n.as_str() {
                 "azane" => "ammonia",
-                "oxidane" => "water",
+                "oxidane" | "hydrate" => "water",
                 "oxidanide" => "hydroxide",
                 n => n,
             };
@@ -587,6 +587,12 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     if names.len() == 1 && names[0].3 == 1 {
         return Ok(names.remove(0).2);
     }
+    // 付加物の語になるのは水和物とハロゲン化水素だけ。ほかの小さな分子は `; ` で分ける (`acetic acid; ammonia`)
+    for x in &mut names {
+        if matches!(x.2.as_str(), "azane" | "sulfane") {
+            x.2 = plain(&x.2).unwrap_or_default().into();
+        }
+    }
     if !matches!(join, Join::Salt | Join::Words) {
         // 陽イオン、大きい成分、付加物の順
         names.sort_by_key(|x| (x.0 <= 0, x.0 == 0 && x.1, x.2.clone()));
@@ -614,17 +620,18 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
         return Err(NameError::Unsupported("mixture".into()));
     }
     let mut out = Vec::new();
+    let mut apart: Vec<&str> = Vec::new();
     for (q, small, n, k) in &names {
+        if *q == 0 && *small && plain(n).is_none() {
+            apart.extend(std::iter::repeat_n(n.as_str(), *k));
+            continue;
+        }
         // `diazanium` `triazanide` `disulfanide` は鎖の母体の名前でもある
         out.push(match *k {
             1 => n.clone(),
             // `diethanaminium` は `ethane-1,2-diaminium` とも読める: `bis(ethanaminium)`
             k if *q > 0 && !small && n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}({n})", text::bis(k)),
             k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
-            // `tris(azane)`: `triazane` は N3H5、`disulfur dioxide` は S2O2
-            k if *q == 0 && (n.contains(' ') || ["azane", "phosphane", "arsane", "stibane", "silane", "germane", "stannane", "borane", "sulfane", "selane", "tellane"].contains(&n.as_str())) => format!("{}({n})", text::bis(k)),
-            // `bis(diiodine)`, `bis(dinitrogen)`
-            k if *q == 0 && (n.starts_with("di") && *small || n == "deuterium") => format!("{}({n})", text::bis(k)),
             // `calcium bis[(18F)fluoride]`
             k if *q < 0 && *small && n.starts_with('(') => format!("{}{}", text::bis(k), text::wrap(n)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
@@ -633,5 +640,11 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             k => format!("{}{n}", text::di(k)),
         });
     }
-    Ok(out.join(" "))
+    if names.iter().all(|x| x.0 == 0 && x.1) {
+        // `molecular nitrogen; water`
+        apart.extend(names.iter().filter_map(|x| Some(std::iter::repeat_n(plain(&x.2)?, x.3))).flatten());
+        return Ok(apart.join("; "));
+    }
+    let head = out.join(" ");
+    Ok(std::iter::once(head.as_str()).chain(apart).collect::<Vec<_>>().join("; "))
 }
