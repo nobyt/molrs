@@ -25,7 +25,7 @@ const MULTIPLIERS: &[(&str, usize)] = &[
 
 /// 1 桁ずつのロカントを取る複素環の名前の頭
 const HETERO_RINGS: &[&str] = &[
-    "thiazol", "oxazol", "dioxol", "oxathiol", "oxadiazol", "thiadiazol", "triazol", "tetrazol", "triazin", "oxazin", "thiazin", "dioxan", "dioxin", "dioxep", "benzodioxol", "benzoxazol", "benzothiazol", "benzodioxin", "benzodioxan", "benzoxazin", "benzothiazin", "benzodiazepin", "diazepin", "oxazinan", "thiazinan", "oxazolidin", "thiazolidin", "imidazolidin", "diazinan", "naphthyridin", "dithiol", "dithian", "oxathian", "diazabicyclo", "dioxa", "diaza", "dithia",
+    "thiazol", "oxazol", "dioxol", "oxathiol", "oxadiazol", "thiadiazol", "triazol", "tetrazol", "triazin", "oxazin", "thiazin", "dioxan", "dioxin", "dioxep", "benzodioxol", "benzoxazol", "benzothiazol", "benzodioxin", "benzodioxan", "benzoxazin", "benzothiazin", "benzodiazepin", "diazepin", "benzoxadiazol", "benzothiadiazol", "benzisoxazol", "benzisothiazol", "oxazinan", "thiazinan", "oxazolidin", "thiazolidin", "imidazolidin", "diazinan", "naphthyridin", "dithiol", "dithian", "oxathian", "diazabicyclo", "dioxa", "diaza", "dithia",
 ];
 
 /// 元素ロカント N の後に来るアルキル・アシルの頭 (`dimethoxynmethylsulfonyl`)
@@ -124,13 +124,30 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     }
     // `(124)triazolo` = [1,2,4]
     let next_letter = next.is_some_and(|x| x.is_ascii_alphabetic());
-    if c.len() >= 2 && c.iter().all(|x| x.is_ascii_digit()) && next_letter {
+    // (縮合記述子が続く `isochromeno(34F)(13)benzoxazine`: 次が `(` でもよい)
+    let next_fusion = next_letter || next == Some('(');
+    // `pyrido(4345)thieno` = [4',3':4,5] (プライムとコロンの抜けた付加成分側のロカント)
+    if c.len() == 4 && c.iter().all(|x| x.is_ascii_digit()) && next_fusion {
+        return Some(format!("[{}',{}':{},{}]", c[0], c[1], c[2], c[3]));
+    }
+    // (`(1)benzothieno` = [1]: 1 桁も)
+    if !c.is_empty() && c.iter().all(|x| x.is_ascii_digit()) && (c.len() >= 2 && next_fusion || c.len() == 1 && next_letter) {
         return Some(format!("[{}]", c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")));
     }
     // `(32e)thieno`, `(43c)pyrimidine` = [3,2-e]
-    if c.len() >= 3 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && c[c.len() - 1].is_ascii_alphabetic() && next_letter {
+    if c.len() >= 3 && c[..c.len() - 1].iter().all(|x| x.is_ascii_digit()) && c[c.len() - 1].is_ascii_alphabetic() && next_fusion {
         let d: Vec<String> = c[..c.len() - 1].iter().map(|x| x.to_string()).collect();
         return Some(format!("[{}-{}]", d.join(","), c[c.len() - 1].to_ascii_lowercase()));
+    }
+    // `benzoxepino(432cd)indole` = [4,3,2-cd]
+    let nd = c.iter().take_while(|x| x.is_ascii_digit()).count();
+    if (2..=3).contains(&nd) && c.len() == nd + 2 && c[nd..].iter().all(|x| x.is_ascii_alphabetic()) && next_fusion {
+        let d: Vec<String> = c[..nd].iter().map(|x| x.to_string()).collect();
+        return Some(format!("[{}-{}]", d.join(","), s[nd..].to_ascii_lowercase()));
+    }
+    // `dipyrido(12a23d)pyrimidine` = [1,2-a:2',3'-d]
+    if c.len() == 6 && c[0].is_ascii_digit() && c[1].is_ascii_digit() && c[2].is_ascii_alphabetic() && c[3].is_ascii_digit() && c[4].is_ascii_digit() && c[5].is_ascii_alphabetic() && next_fusion {
+        return Some(format!("[{},{}-{}:{}',{}'-{}]", c[0], c[1], c[2].to_ascii_lowercase(), c[3], c[4], c[5].to_ascii_lowercase()));
     }
     // `benzo(DE)isoquinoline`, `(b)`, `(cd)`
     if c.len() <= 3 && c.iter().all(|x| x.is_ascii_alphabetic()) && next_letter && !s.eq_ignore_ascii_case("nh") {
@@ -156,7 +173,7 @@ pub fn candidates(name: &str) -> Vec<String> {
             t = format!("{}{}{}", &t[..k], r, &t[k + f.len()..]);
         }
     }
-    let base = n_prime(&rehyphen(&t));
+    let base = amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t))));
     let mut out = Vec::new();
     let lc = base.to_ascii_lowercase();
     if lc.ends_with("ate") && !lc.contains("ium") {
@@ -196,6 +213,117 @@ pub fn candidates(name: &str) -> Vec<String> {
     }
     out.push(base);
     out.dedup();
+    out
+}
+
+/// アミノ酸の名前
+const AMINO_ACIDS: &[&str] = &[
+    "alanin", "arginin", "asparagin", "aspart", "cystein", "cystin", "glutamin", "glutam", "glycin", "histidin", "isoleucin", "leucin", "lysin", "methionin", "phenylalanin", "prolin", "serin",
+    "threonin", "tryptophan", "tyrosin", "valin", "ornithin", "norleucin", "norvalin", "homocystein", "citrullin",
+];
+
+/// `)lcysteine`, `)Dvaline` = `)-L-cysteine`; 先頭の `s(` (= `S-(`, 小文字にされたチオエーテルの元素ロカント)
+fn amino_acid_config(s: &str) -> String {
+    let mut out = String::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let boundary = i == 0 || matches!(b[i - 1], b')' | b']' | b'-');
+        if boundary && matches!(b[i], b'l' | b'L' | b'd' | b'D') {
+            let rest = s[i + 1..].to_ascii_lowercase();
+            if AMINO_ACIDS.iter().any(|a| rest.starts_with(a)) {
+                if i > 0 && b[i - 1] != b'-' {
+                    out.push('-');
+                }
+                out.push(b[i].to_ascii_uppercase() as char);
+                out.push('-');
+                i += 1;
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    // (`s(...)-L-cysteine`: アミノ酸の名前があるときだけ)
+    if out.starts_with("s(") && AMINO_ACIDS.iter().any(|a| out.to_ascii_lowercase().contains(a)) {
+        out = format!("S-{}", &out[1..]);
+    }
+    out
+}
+
+/// 付加成分が鎖になった縮合名のプライムを戻す。右 (母体側) から数えて k 段目の付加成分の 4 つのロカント
+/// `[4',3':4,5]` は `[a(k),b(k):c(k-1),d(k-1)]`、2 つのロカント `[4,5]` は右隣の段と同じプライム:
+/// `cyclopenta[4,5]pyrido[3',2':4,5]thieno` → `cyclopenta[4',5']pyrido...`,
+/// `pyrano[4',3':4,5]pyrido[3',2':4,5]furo` → `pyrano[4'',3'':4',5']pyrido[3',2':4,5]furo`。
+fn prime_chained_fusion(s: &str) -> String {
+    #[derive(Clone, Copy, PartialEq)]
+    enum K {
+        P4([char; 4]),
+        P2([char; 2]),
+        Other,
+    }
+    // 角括弧の位置と種類
+    let b = s.as_bytes();
+    let mut toks: Vec<(usize, usize, K)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'[' {
+            if let Some(e) = s[i..].find(']').map(|e| i + e) {
+                let body: Vec<char> = s[i + 1..e].chars().collect();
+                let d = |k: usize| body.get(k).is_some_and(|c| c.is_ascii_digit());
+                let kind = if body.len() == 9 && d(0) && body[1] == '\'' && body[2] == ',' && d(3) && body[4] == '\'' && body[5] == ':' && d(6) && body[7] == ',' && d(8) {
+                    K::P4([body[0], body[3], body[6], body[8]])
+                } else if body.len() == 3 && d(0) && body[1] == ',' && d(2) {
+                    K::P2([body[0], body[2]])
+                } else {
+                    K::Other
+                };
+                toks.push((i, e + 1, kind));
+                i = e + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let mut rep: Vec<Option<String>> = vec![None; toks.len()];
+    // 右から: 次の角括弧との間が小文字の成分名だけなら同じ鎖
+    let mut level = 0usize;
+    for t in (0..toks.len()).rev() {
+        let linked = t + 1 < toks.len() && {
+            let gap = &s[toks[t].1..toks[t + 1].0];
+            !gap.is_empty() && gap.bytes().all(|c| c.is_ascii_lowercase())
+        };
+        if !linked {
+            level = 0;
+        }
+        let p = |n: usize| "'".repeat(n);
+        match toks[t].2 {
+            K::P4(c) => {
+                level = if linked { level + 1 } else { 1 };
+                if level >= 2 {
+                    rep[t] = Some(format!("[{}{},{}{}:{}{},{}{}]", c[0], p(level), c[1], p(level), c[2], p(level - 1), c[3], p(level - 1)));
+                }
+            }
+            K::P2(c) => {
+                if linked && level >= 1 {
+                    rep[t] = Some(format!("[{}{},{}{}]", c[0], p(level), c[1], p(level)));
+                }
+                level = 0;
+            }
+            K::Other => level = 0,
+        }
+    }
+    let mut out = String::new();
+    let mut last = 0;
+    for (t, r) in toks.iter().zip(rep) {
+        if let Some(r) = r {
+            out.push_str(&s[last..t.0]);
+            out.push_str(&r);
+            last = t.1;
+        }
+    }
+    out.push_str(&s[last..]);
     out
 }
 
@@ -240,6 +368,12 @@ fn n_prime(s: &str) -> String {
             b')' | b']' => depth -= 1,
             b'N' if depth == 0 && b.get(k + 1) == Some(&b'-') && (k == 0 || b[k - 1] == b'-') => hits.push(k),
             _ => {}
+        }
+    }
+    // `N-(...)-N,N-bis(2-hydroxyethyl)butanediamide` = N',N'-bis
+    if !hydrazide && hits.len() == 1 && hits[0] == 0 {
+        if let Some(p) = s.find(")-N,N-") {
+            return format!("{}-N',N'-{}", &s[..=p], &s[p + 6..]);
         }
     }
     let k = match (hydrazide, hits.len()) {
@@ -376,7 +510,10 @@ fn rehyphen0(name: &str) -> String {
             let locs = mult
                 .and_then(|m| split_locants(&units, m))
                 .or_else(|| {
-                    (hetero && units.len() >= 2 && units.len() <= 4 && units.iter().all(|u| u.1.is_none()) && units.windows(2).all(|w| w[0].0 < w[1].0))
+                    // (ベンゾ縮合の複素環は `3,1-benzoxazin`, `2,1,3-benzothiadiazol` のように降順もある: 数字が全部違えばよい)
+                    let benzo = lc[j..].iter().collect::<String>().starts_with("benz");
+                    let distinct = units.iter().enumerate().all(|(a, u)| units[..a].iter().all(|v| v.0 != u.0));
+                    (hetero && units.len() >= 2 && units.len() <= 4 && units.iter().all(|u| u.1.is_none()) && (units.windows(2).all(|w| w[0].0 < w[1].0) || benzo && distinct))
                         .then(|| units.iter().map(|u| u.0.clone()).collect())
                 })
                 .unwrap_or_else(|| vec![units.iter().map(|(d, l)| format!("{}{}", d, l.map(String::from).unwrap_or_default())).collect::<String>()]);
@@ -430,9 +567,10 @@ fn rehyphen0(name: &str) -> String {
                 i += 3;
                 continue;
             }
-            // `Nndibenzyl` = N,N-dibenzyl
-            if (at_start || after_prefix) && i + 2 < n && lc[i + 1] == 'n' && (multiplier_at(&lc, i + 2).is_some() || N_ALKYL.iter().any(|w| starts(&lc, i + 2, w))) {
-                if after_prefix {
+            // `Nndibenzyl` = N,N-dibenzyl, `...yl)nnbis(2hydroxyethyl)` = ...yl)-N,N-bis(...)
+            let close_mult = matches!(prev, Some(')') | Some(']')) && i + 2 < n && lc[i + 1] == 'n' && multiplier_at(&lc, i + 2).is_some();
+            if (at_start || after_prefix || close_mult) && i + 2 < n && lc[i + 1] == 'n' && (multiplier_at(&lc, i + 2).is_some() || N_ALKYL.iter().any(|w| starts(&lc, i + 2, w))) {
+                if after_prefix || close_mult {
                     o.push('-');
                 }
                 o.extend("N,N-".chars());
