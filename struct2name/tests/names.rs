@@ -1908,3 +1908,13 @@ fn benzo_heterocycles_as_attached_components() {
         ("O1c2ccccc2B2c3ccccc3Oc3cccc1c23", "benzo[b][1,4]benzoxaborinino[4,3,2-de][1,4]benzoxaborinine"),
     ]);
 }
+
+/// ベンゼン環がほかの保持名の成分にも入る benzo 複素環も、炭素環より先に母体にする (P-25.3.1.3)。
+#[test]
+fn heterocyclic_parent_before_carbocyclic() {
+    check(&[
+        ("C1OCC=2C3=C(C=C4C(=C13)CCC1CCCC41)OC2", "1,6b,7,8,9,9a,10,11-octahydro-3H-furo[4,3,2-de]indeno[4,5-h][2]benzopyran"),
+        ("C=1OCC2=C3C(=CC=CC13)OC2", "2H,3H-furo[4,3,2-de][2]benzopyran"),
+        ("c1cc2cc3ccccc3cc2s1", "naphtho[2,3-b]thiophene"),
+    ]);
+}
