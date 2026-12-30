@@ -1795,7 +1795,9 @@ impl<'a> Namer<'a> {
         let double = r.bi && r.links.chunks(2).any(|l| m.order(l[0], l[1]) == 2);
         let joint = |a: usize| r.bi && r.links.contains(&a) && (double || !m.is_c(a));
         let full = |a: usize| !links.contains(&a) && m.adj[a].iter().filter(|x| set.contains(&x.0) && m.ring_bond.contains(&key(a, x.0))).count() > 3;
-        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a) && !c.fixed.contains(&a) && !full(a) && !joint(a)).collect();
+        let bars = c.bars(n);
+        let (fixed_at, cut) = (bars.map_or(&c.fixed, |b| &b.fixed), bars.map(|b| &b.cut));
+        let cap: BTreeSet<usize> = c.atoms.iter().copied().filter(|&a| capable(m, a) && !fixed_at.contains(&a) && !full(a) && !joint(a)).collect();
         let mut sat: Vec<usize> = cap.iter().copied().filter(|&a| is_sat(m, a, &set)).collect();
         sat.sort_by(|a, b| n[a].cmp(&n[b]));
         if sat.is_empty() {
@@ -1823,7 +1825,7 @@ impl<'a> Namer<'a> {
             .collect();
         let pm = |out: &[usize]| {
             let s: BTreeSet<usize> = cap.iter().copied().filter(|a| !out.contains(a)).collect();
-            self.perfect(&s)
+            self.perfect(&s, cut)
         };
         let fail = || NameError::Unsupported("indicated hydrogen".into());
         // porphyrin の NH は水素の足りない形でも指示水素で書く (`21H,23H-porphyrin`)
@@ -1867,7 +1869,7 @@ impl<'a> Namer<'a> {
     }
 
     /// 環の結合だけで完全マッチングがあるか。
-    fn perfect(&self, s: &BTreeSet<usize>) -> bool {
+    fn perfect(&self, s: &BTreeSet<usize>, cut: Option<&BTreeSet<(usize, usize)>>) -> bool {
         fn go(adj: &HashMap<usize, Vec<usize>>, left: &mut BTreeSet<usize>, budget: &mut usize) -> bool {
             if left.is_empty() {
                 return true;
@@ -1893,7 +1895,7 @@ impl<'a> Namer<'a> {
         if s.len() % 2 == 1 {
             return false;
         }
-        let adj: HashMap<usize, Vec<usize>> = s.iter().map(|&a| (a, self.m.adj[a].iter().map(|x| x.0).filter(|b| s.contains(b) && self.m.ring_bond.contains(&key(a, *b))).collect())).collect();
+        let adj: HashMap<usize, Vec<usize>> = s.iter().map(|&a| (a, self.m.adj[a].iter().map(|x| x.0).filter(|b| s.contains(b) && self.m.ring_bond.contains(&key(a, *b)) && !cut.is_some_and(|c| c.contains(&key(a, *b)))).collect())).collect();
         go(&adj, &mut s.clone(), &mut 5000)
     }
 

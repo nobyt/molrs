@@ -27,12 +27,35 @@ pub enum Style {
 pub type Num = HashMap<usize, Loc>;
 
 #[derive(Debug, Clone)]
+pub struct Bars {
+    /// 橋の原子の全部
+    pub atoms: BTreeSet<usize>,
+    /// [`Comp::fixed`]
+    pub fixed: BTreeSet<usize>,
+    /// いつも単結合の環の結合 (環の橋と橋頭の間)
+    pub cut: BTreeSet<(usize, usize)>,
+}
+
+impl Comp {
+    /// 番号付け `n` での橋: 橋の原子には、残りの環系より高い番号が付いている。
+    pub fn bars(&self, n: &Num) -> Option<&Bars> {
+        self.bars.iter().find(|b| {
+            let low = b.atoms.iter().filter_map(|a| n.get(a)).min();
+            let high = self.atoms.iter().filter(|a| !b.atoms.contains(a)).filter_map(|a| n.get(a)).max();
+            low > high
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct Comp {
     pub atoms: Vec<usize>,
     pub name: String,
     pub style: Style,
     /// 橋の原子: 不飽和は橋の名前が決める ([`crate::bridge`])
     pub fixed: BTreeSet<usize>,
+    /// 橋の選び方。同じ名前になる選び方が 2 つ以上あれば、番号付けごとに違う
+    pub bars: Vec<Bars>,
 }
 
 /// 環系の名前の候補 (番号の選び方が複数ありうる)。
@@ -49,7 +72,7 @@ pub struct RingName {
 
 impl RingName {
     fn single(atoms: Vec<usize>, name: String, style: Style, nums: Vec<Num>) -> RingName {
-        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new() }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect(), bi: false }
+        RingName { comps: vec![Comp { atoms, name, style, fixed: BTreeSet::new(), bars: vec![] }], links: vec![], nums: nums.into_iter().map(|n| vec![n]).collect(), bi: false }
     }
 }
 
@@ -578,6 +601,7 @@ fn plain_names(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
                 let (name, nums) = with_lambda(m, b.name, b.nums);
                 let mut r = RingName::single(atoms.to_vec(), name, Style::Mancude, nums);
                 r.comps[0].fixed = b.fixed;
+                r.comps[0].bars = b.bars;
                 out.push(r);
             }
         }
