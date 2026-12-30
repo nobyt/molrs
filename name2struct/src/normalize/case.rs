@@ -172,10 +172,14 @@ pub(super) fn case_fixes(mut n: Normalized) -> Normalized {
             b[i] = b'N';
         }
     }
-    // `1h-indole`, `4(3h)-one`, `1h,2'h-`: 指示水素
+    // `1h-indole`, `4(3h)-one`, `1h,2'h-`, `3ah-pentalene`: 指示水素
     for i in 1..len {
         let mut d = i - 1;
         while d > 0 && b[d] == b'\'' {
+            d -= 1;
+        }
+        // (`3ah`, `7bh`: 縮合の位置のロカント)
+        if d > 0 && matches!(b[d], b'a'..=b'd') && b[d - 1].is_ascii_digit() {
             d -= 1;
         }
         if b[i] == b'h' && b[d].is_ascii_digit() && b.get(i + 1).is_none_or(|&c| matches!(c, b'-' | b')' | b',')) {
