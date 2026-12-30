@@ -3305,3 +3305,11 @@ fn arsoryl_and_stiboryl_prefixes() {
     same("4-[Hydroxy(methyl)arsoryl]benzoic acid", "C[As](=O)(C1=CC=C(C=C1)C(=O)O)O");
     same("Bis(triethylsilyloxy)arsoryloxy-triethylsilane", "CC[Si](CC)(CC)O[As](=O)(O[Si](CC)(CC)CC)O[Si](CC)(CC)CC");
 }
+
+#[test]
+fn lipid_maps_species_level_ceramides() {
+    // `Cer 21:0;2O/15:0;(3OH)(FA 19:0)`: 1,3-ジオールの塩基 + 3-(アシルオキシ)アシル。`;3O` の `:1` は 8E。立体なし
+    same("Cer 21:0;2O/15:0;(3OH)(FA 19:0)", "CCCCCCCCCCCCCCCCCCC(C(CO)NC(=O)CC(CCCCCCCCCCCC)OC(=O)CCCCCCCCCCCCCCCCCC)O");
+    same("Cer 38:1;3O/28:0;(2OH)", "CCCCCCCCCCCCCCCCCCCCCCCCCCCCC/C=C/CCCC(C(C(CO)NC(=O)C(CCCCCCCCCCCCCCCCCCCCCCCCCC)O)O)O");
+    same("Cer 18:1;2O/26:0;(2OH)", "CCCCCCCCCCCCCCCCCCCCCCCCC(C(=O)NC(CO)C(/C=C/CCCCCCCCCCCCC)O)O");
+}
