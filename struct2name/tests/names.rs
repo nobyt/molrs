@@ -1849,3 +1849,15 @@ fn placement_of_equal_parent_components() {
         ("Oc1cc2CCN3Cc4c(O)c(O)ccc4CC3c2cc1O", "5,8,13,13a-tetrahydro-6H-isoquinolino[3,2-a]isoquinoline-2,3,9,10-tetrol"),
     ]);
 }
+
+/// 同じ環 2 つのスピロ: `spirobi` (P-24.3.1) と、C2 対称の中心の R/S (P-93.5.3.2)。
+#[test]
+fn spiro_of_equal_rings() {
+    check(&[
+        ("C1CCO[C@]2(C1)CCCCO2", "(6S)-1,7-dioxaspiro[5.5]undecane"),
+        ("C1CCO[C@@]2(C1)CCCCO2", "(6R)-1,7-dioxaspiro[5.5]undecane"),
+        ("C[C@H]1CCC[C@]2(O1)CCC[C@H](C)O2", "(2S,6R,8S)-2,8-dimethyl-1,7-dioxaspiro[5.5]undecane"),
+        ("C1CC[C@]2(C1)CCCC2", "spiro[4.4]nonane"),
+        ("O=C1CC2CC1CC21CC2CCC1C2", "2,2'-spirobi[bicyclo[2.2.1]heptan]-5-one"),
+    ]);
+}

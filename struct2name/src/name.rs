@@ -1501,6 +1501,8 @@ impl<'a> Namer<'a> {
             l.sort();
             if l.is_empty() { String::new() } else { l.iter().map(|(x, k)| format!("{x}lambda{k}")).collect::<Vec<_>>().join(",") + if skip.is_some() { "," } else { "-" } }
         };
+        // 2 成分のスピロ原子の番号 (プライムのないほうが先)
+        let ends = |s: usize| if n[0][&s].primes > n[1][&s].primes { (&n[1][&s], &n[0][&s]) } else { (&n[0][&s], &n[1][&s]) };
         // 母体
         let base = match &ring {
             Some(r) if r.comps.len() == 1 => {
@@ -1524,7 +1526,12 @@ impl<'a> Namer<'a> {
                 };
                 // `2lambda5,2'-spirobi[...]`: ほかの λ は前に
                 let own = rings::ring_lambda(m, s).map(|k| format!("lambda{k}")).unwrap_or_default();
-                format!("{}{}{own},{}-spirobi[{c}]", lambdas(r, Some(s)), n[0][&s], n[1][&s])
+                format!("{}{}{own},{}-spirobi[{c}]", lambdas(r, Some(s)), ends(s).0, ends(s).1)
+            }
+            // `7,7'-spirobi[bicyclo[4.1.0]heptane]` (P-24.3.1)
+            Some(r) if !self.opt.full && r.comps.len() == 2 && dbl.is_empty() && trp.is_empty() && r.comps.iter().all(|c| c.style != Style::Mancude && c.name == r.comps[0].name && rings::block_bonds(m, &c.atoms).len() > c.atoms.len() && c.atoms.iter().all(|&a| m.is_c(a))) => {
+                let (s, c) = (r.links[0], &r.comps[0]);
+                format!("{},{}-spirobi[{}]", ends(s).0, ends(s).1, if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() })
             }
             Some(r) => {
                 let texts: Vec<String> = r.comps.iter().enumerate().map(|(i, c)| {
@@ -1545,7 +1552,7 @@ impl<'a> Namer<'a> {
                 let pair = |i: usize| {
                     let s = r.links[i - 1];
                     let p = (0..i).rev().find(|&p| r.comps[p].atoms.contains(&s)).unwrap_or(i - 1);
-                    (p, format!("{},{}", n[p][&s], n[i][&s]))
+                    (p, if r.comps.len() == 2 { format!("{},{}", ends(s).0, ends(s).1) } else { format!("{},{}", n[p][&s], n[i][&s]) })
                 };
                 let mut t = lambdas(r, None) + &(if r.links.len() == 1 { String::new() } else { crate::text::di(r.links.len()) }) + "spiro[";
                 let star = (2..r.comps.len()).any(|i| pair(i).0 + 1 != i);
