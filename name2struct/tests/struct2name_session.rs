@@ -1099,3 +1099,60 @@ fn condensed_oligosaccharides() {
     }
     assert!(name2struct::parse("Gal(b1-?)Glc").is_err());
 }
+
+/// ギリシャ文字の名前で書いた糖鎖 (LIPID MAPS のスフィンゴ糖脂質、矢印の結合)。期待値は PubChem の構造。
+#[test]
+fn glycan_notations_with_greek_letters() {
+    for (name, smiles) in [
+        ("alpha-Kdo-(2->8)-alpha-Kdo-(2->4)-alpha-Kdo", "C1[C@H]([C@H]([C@H](O[C@]1(C(=O)O)OC[C@H]([C@@H]2[C@@H]([C@@H](C[C@@](O2)(C(=O)O)O[C@@H]3C[C@@](O[C@@H]([C@@H]3O)[C@@H](CO)O)(C(=O)O)O)O)O)O)[C@@H](CO)O)O)O"),
+        ("NeuAcalpha2-3Galbeta1-4Glcbeta-Cer(d18:1/16:0)", "CCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)CO)O)O[C@@]3(C[C@@H]([C@H]([C@@H](O3)[C@@H]([C@@H](CO)O)O)NC(=O)C)O)C(=O)O)O)O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O"),
+    ] {
+        same(name, smiles);
+    }
+    // 矢印の書き方と略記は同じ構造 (Lewis x)
+    let smi = "C[C@@H]1O[C@@H](O[C@@H]2[C@@H](NC(C)=O)C(O)O[C@H](CO)[C@H]2O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@H](O)[C@@H]1O";
+    same("beta-D-Galp-(1->4)-[alpha-L-Fucp-(1->3)]-D-GlcpNAc", smi);
+    same("Gal(b1-4)[Fuc(a1-3)]GlcNAc", smi);
+}
+
+/// アルジトール (`anhydro`, `deoxy`, `O-`/`C-` の置換、CAS の倒置) と分子内エーテルを持つ糖。期待値は PubChem の構造。
+#[test]
+fn alditols_and_anhydro_sugars() {
+    for (name, smiles) in [
+        ("1,5-anhydro-2,3-dideoxy-3-{[1-(2-methoxyphenyl)piperidin-4-yl]amino}-D-threo-pentitol", "COC1=CC=CC=C1N2CCC(CC2)N[C@@H]3CCOC[C@H]3O"),
+        ("1,5-anhydro-3-O-(cyclobutylmethyl)-2,4-dideoxy-4-{[(1,3-dimethyl-1H-pyrazol-4-yl)carbonyl]amino}-D-erythro-pentitol", "CC1=NN(C=C1C(=O)N[C@@H]2COCC[C@@H]2OCC3CCC3)C"),
+        ("1,4:3,6-dianhydro-2-deoxy-2-[(2,3-difluorobenzoyl)amino]-D-glucitol", "C1[C@@H]([C@@H]2[C@H](O1)[C@@H](CO2)O)NC(=O)C3=C(C(=CC=C3)F)F"),
+        ("1,4-anhydro-2-O-benzyl-D-ribitol", "C1[C@@H]([C@@H]([C@H](O1)CO)O)OCC2=CC=CC=C2"),
+        ("2,5-Anhydro-3,4-di-O-benzoyl-D-mannitol", "C1=CC=C(C=C1)C(=O)O[C@@H]2[C@H](O[C@@H]([C@H]2OC(=O)C3=CC=CC=C3)CO)CO"),
+        ("1,6-Anhydro-2,4-bis-O-(phenylmethyl)-beta-D-glucopyranose", "C1[C@@H]2[C@H]([C@@H]([C@H]([C@H](O1)O2)OCC3=CC=CC=C3)O)OCC4=CC=CC=C4"),
+        // CAS の倒置と、残りの OH 全部のエステル
+        ("D-Glucitol, 1-deoxy-1-(methylamino)-2,3-di-O-methyl-", "CNC[C@@H]([C@H]([C@@H]([C@@H](CO)O)O)OC)OC"),
+        ("D-Mannitol, 1-O-ethyl-, pentaacetate", "CCOC[C@H]([C@H]([C@@H]([C@@H](COC(=O)C)OC(=O)C)OC(=O)C)OC(=O)C)OC(=O)C"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// 書き方の決まった癖を直して読む。
+#[test]
+fn repaired_spellings() {
+    for (name, smiles) in [
+        ("2-O,2-O'-diethyl 4-O-methyl pyrrolidine-2,2,4-tricarboxylate", "CCOC(=O)C1(CC(CN1)C(=O)OC)C(=O)OCC"),
+        ("1-O'-tert-butyl 1-O-ethyl 2'-oxospiro[cyclopropane-2,3'-indole]-1,1'-dicarboxylate", "CCOC(=O)C1CC12C3=CC=CC=C3N(C2=O)C(=O)OC(C)(C)C"),
+        ("1-O,2-O-diethyl 4-O,5-O-dimethyl benzene-1,2,4,5-tetracarboxylate", "CCOC(=O)c1cc(C(=O)OC)c(C(=O)OC)cc1C(=O)OCC"),
+        ("Benzene,1,4-dichloro-2-methoxy-", "COc1cc(Cl)ccc1Cl"),
+        ("3-Nitroso-3,4-diazatricyclo[5,2,1,0 2,6]dec-4-ene", "O=NN1N=CC2C3CCC(C3)C21"),
+        ("7-Chloro-bicyclo(3,2,0)-hept-2,7-dien-6-one", "O=C1C(Cl)=C2C=CCC12"),
+        ("4,4,4-trifluoro-(E)-crotonic acid", "OC(=O)/C=C/C(F)(F)F"),
+        ("1-(2-Pyridyl)-2-(3-pyridyl)-ethylene", "c1ccnc(c1)C=Cc1cccnc1"),
+        ("S-benzyl-3-mercaptopropionic acid", "OC(=O)CCSCc1ccccc1"),
+        ("3-chloro-1-benzo[b]thiophene-2-carboxylic acid", "OC(=O)c1sc2ccccc2c1Cl"),
+        ("4-(4-Phenylpiperazin-1-yl)-but-2-in-1-ol", "OCC#CCN1CCN(CC1)c1ccccc1"),
+        ("1-tert-butyl-2-methyl 4-hydroxypyrrolidine-1,2-dicarboxylate", "COC(=O)C1CC(O)CN1C(=O)OC(C)(C)C"),
+        ("4-N-Boc-Amino-pyrrolidine-3-carboxylic acid", "CC(C)(C)OC(=O)NC1CNCC1C(=O)O"),
+        ("N,N-diethyl-2-aminonorbornane", "CCN(CC)C1CC2CCC1C2"),
+        ("Rel-diethyl (2R,3S)-2,3-dihydroxysuccinate", "CCOC(=O)[C@H](O)[C@H](O)C(=O)OCC"),
+    ] {
+        same(name, smiles);
+    }
+}

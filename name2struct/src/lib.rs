@@ -11,6 +11,7 @@
 
 pub mod ast;
 pub mod build;
+mod alditol;
 mod condensed;
 mod condensed_sugar;
 pub mod dehyphen;
@@ -23,6 +24,7 @@ pub mod lexicon;
 pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
+mod repair;
 pub mod structure;
 pub mod writers;
 
@@ -207,6 +209,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     parse_here(name)
 }
 
+thread_local! {
+    /// 綴りを直した名前を読んでいる間 (直した名前をさらに直さない)
+    static IN_REPAIR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     let _clock = ParseClockGuard::enter();
     if over_budget() {
@@ -242,7 +249,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = lipid::parse_lipid(name) {
         return Ok(r);
     }
-    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)) {
+    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)).or_else(|| alditol::parse_anhydro_sugar(name)) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
@@ -416,6 +423,22 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
+    }
+    // 書き方の決まった癖を直して読み直す
+    if !IN_REPAIR.with(|c| c.get()) {
+        for t in repair::candidates(name) {
+            IN_REPAIR.with(|c| c.set(true));
+            let r = parse_here(&t);
+            IN_REPAIR.with(|c| c.set(false));
+            if let Ok(mut r) = r {
+                r.name = name.to_string();
+                r.warnings.push("repaired the spelling".into());
+                return Ok(r);
+            }
+            if over_budget() {
+                break;
+            }
+        }
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ

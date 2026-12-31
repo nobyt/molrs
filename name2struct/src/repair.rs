@@ -1,0 +1,396 @@
+//! 読めなかった名前の書き方を直して読み直す (`2-O,2-O'-diethyl … -2,2-dicarboxylate`, `Benzene,1,4-bis[…]-`,
+//! `tricyclo[5,2,1,0 2,6]decane`, `Rel-diethyl (2R,3S)-…`)。どの規則も書き手の決まった癖だけを直す。
+
+type Rule = fn(&str) -> Option<String>;
+
+/// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
+pub(crate) fn candidates(name: &str) -> Vec<String> {
+    const RULES: &[Rule] = &[
+        ester_oxygen_primes,
+        paired_ester_words,
+        von_baeyer_commas,
+        cas_comma_space,
+        leading_rel,
+        small_words,
+        glued_descriptor,
+        inner_descriptor,
+        round_fusion,
+        s_mercapto,
+        n_amino,
+        n_protected_amino,
+        hyphened_ester_words,
+        hyphened_glycoside,
+        greek_steroid,
+    ];
+    let mut out: Vec<String> = Vec::new();
+    let mut all = name.to_string();
+    for f in RULES {
+        if let Some(x) = f(&all) {
+            all = x;
+        }
+        if let Some(x) = f(name) {
+            out.push(x);
+        }
+    }
+    out.insert(0, all);
+    let mut seen: Vec<String> = Vec::new();
+    for x in out {
+        if x != name && !seen.contains(&x) {
+            seen.push(x);
+        }
+    }
+    seen.truncate(5);
+    seen
+}
+
+fn digit(c: char) -> bool {
+    c.is_ascii_digit()
+}
+
+/// 開き括弧 `open` に対する閉じ括弧の位置
+fn close_of(s: &str, open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in s[open..].char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 先頭の基 1 つ (`benzyl`, `(1,2-dichlorovinyl)`, `tert-butyl`) と `-` の後の残り
+fn first_group(s: &str) -> Option<(&str, &str)> {
+    if s.starts_with(['(', '[', '{']) {
+        let e = close_of(s, 0)? + 1;
+        return Some((&s[..e], s[e..].strip_prefix('-').unwrap_or(&s[e..])));
+    }
+    let skip = ["tert-", "sec-", "n-"].iter().find(|x| s.starts_with(**x)).map_or(0, |x| x.len());
+    let e = skip + s[skip..].find('-')?;
+    (e > skip && s[skip..e].chars().all(|c| c.is_ascii_alphabetic())).then_some((&s[..e], &s[e + 1..]))
+}
+
+/// 1 語の置き換え
+fn small_words(name: &str) -> Option<String> {
+    let mut t = name.to_string();
+    for (a, b) in [
+        ("-1-benzo[b]thio", "-benzo[b]thio"),
+        ("-1-benzo[b]furan", "-benzo[b]furan"),
+        ("ethinyl", "ethynyl"),
+        ("Ethinyl", "Ethynyl"),
+        ("propinyl", "propynyl"),
+        ("butinyl", "butynyl"),
+        ("amfetamine", "amphetamine"),
+        (" dimesylate", " dimethanesulfonate"),
+        (" ditosylate", " bis(4-methylbenzenesulfonate)"),
+        ("trifluormethyl", "trifluoromethyl"),
+        (")m-", ")-m-"),
+        (")p-", ")-p-"),
+        (")o-", ")-o-"),
+        (")N-", ")-N-"),
+        ("n,n-", "N,N-"),
+        ("n,n'-", "N,N'-"),
+    ] {
+        if t.contains(a) {
+            t = t.replace(a, b);
+        }
+    }
+    // `1-(2-pyridyl)-2-(3-pyridyl)ethylene` = ethene
+    if let Some(h) = t.strip_suffix("ethylene").filter(|h| h.ends_with([')', ']', '-', 'o', 'l']) && h.starts_with(digit)) {
+        t = format!("{}ethene", h.strip_suffix('-').unwrap_or(h));
+    }
+    // ドイツ語の `but-2-in-1-ol`
+    for (i, _) in t.clone().match_indices("-in-") {
+        if t[..i].ends_with(digit) && t[i + 4..].starts_with(digit) && t.is_char_boundary(i + 3) {
+            t.replace_range(i + 1..i + 3, "yn");
+        }
+    }
+    if let Some(r) = t.strip_prefix("n-").filter(|r| r.starts_with(['(', '['])) {
+        t = format!("N-{r}");
+    }
+    (t != name).then_some(t)
+}
+
+/// `(S)1-(3-…)`: 記述子の後のハイフンが抜けたもの
+fn glued_descriptor(name: &str) -> Option<String> {
+    let e = name.strip_prefix('(')?.find(')')? + 2;
+    let d = &name[1..e - 1];
+    let ok = !d.is_empty() && d.split(',').all(|x| x.ends_with(['R', 'S', 'E', 'Z']) && x[..x.len() - 1].chars().all(|c| c.is_ascii_alphanumeric()));
+    (ok && name[e..].starts_with(|c: char| c.is_ascii_alphanumeric())).then(|| format!("{}-{}", &name[..e], &name[e..]))
+}
+
+/// `4,4,4-trifluoro-(E)-crotonic acid`: 途中の記述子をその括弧の中の先頭に
+fn inner_descriptor(name: &str) -> Option<String> {
+    for d in ["-(E)-", "-(Z)-", "-(R)-", "-(S)-"] {
+        let mut it = name.match_indices(d);
+        let Some((i, _)) = it.next() else { continue };
+        if it.next().is_some() {
+            continue;
+        }
+        // その深さの始まり
+        let mut depth = 0i32;
+        let mut start = 0;
+        for (k, c) in name[..i].char_indices().rev() {
+            match c {
+                ')' | ']' | '}' => depth += 1,
+                '(' | '[' | '{' => depth -= 1,
+                _ => {}
+            }
+            if depth < 0 || depth == 0 && c == ' ' {
+                start = k + 1;
+                break;
+            }
+        }
+        let head = &name[start..i];
+        if head.starts_with('(') && head.contains(")-") && head[1..].starts_with(|c: char| "RSEZ123456789".contains(c)) && head.find(')').is_some_and(|e| head[1..e].ends_with(['R', 'S', 'E', 'Z'])) {
+            continue;
+        }
+        // 直前が位置番号なら、それは記述子の後ろの基の番号 (`2-(R)-amino`)
+        if head.rsplit('-').next().is_some_and(|x| x.is_empty() || x.chars().all(|c| c.is_ascii_digit() || c == ',')) {
+            continue;
+        }
+        // 番号の付いた接頭語と母体の間だけ (`methyl-(S)-4-(…)butyrate`, `Boc-(R)-3-amino-…`, `meth-(E)-ylidene` は別物)
+        let next = &name[i + 5..];
+        if !head.starts_with(digit) || !next.starts_with(|c: char| c.is_ascii_lowercase()) || ["yl", "amino", "idene"].iter().any(|x| next.starts_with(x)) {
+            continue;
+        }
+        return Some(format!("{}{}{head}{next}", &name[..start], &d[1..]));
+    }
+    None
+}
+
+/// `Cyclohepta(de)naphthalene`: 縮合の丸括弧
+fn round_fusion(name: &str) -> Option<String> {
+    let b = name.as_bytes();
+    let mut t = name.to_string();
+    for (i, _) in name.match_indices('(') {
+        let Some(e) = name[i..].find(')').map(|k| i + k) else { continue };
+        let x = &b[i + 1..e];
+        let run = (1..=4).contains(&x.len()) && x.iter().all(u8::is_ascii_lowercase) && x.windows(2).all(|w| w[1] == w[0] + 1);
+        if run && i > 3 && b[i - 4..i].iter().all(u8::is_ascii_alphabetic) && matches!(b[i - 1], b'o' | b'a') && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) {
+            t.replace_range(i..i + 1, "[");
+            t.replace_range(e..e + 1, "]");
+        }
+    }
+    (t != name).then_some(t)
+}
+
+/// `S-benzyl-3-mercaptopropionic acid` = `3-(benzylthio)propionic acid`
+fn s_mercapto(name: &str) -> Option<String> {
+    let (x, rest) = first_group(name.strip_prefix("S-")?)?;
+    if name.matches("mercapto").count() != 1 {
+        return None;
+    }
+    let x = x.strip_prefix(['(', '[']).and_then(|y| y.strip_suffix([')', ']'])).unwrap_or(x);
+    Some(rest.replace("mercapto", &format!("[({x})thio]")))
+}
+
+/// `N,N-diethyl-2-aminonorbornane` = `2-(diethylamino)norbornane`
+fn n_amino(name: &str) -> Option<String> {
+    let (two, r) = match name.strip_prefix("N,N-") {
+        Some(r) => (true, r),
+        None => (false, name.strip_prefix("N-")?),
+    };
+    let (x, rest) = first_group(r)?;
+    if rest.matches("amino").count() != 1 || rest.contains("N-") || two != (x.starts_with("di") || x.starts_with("bis")) {
+        return None;
+    }
+    let i = rest.find("amino")?;
+    if !rest[..i].ends_with('-') || !rest[..i - 1].ends_with(digit) {
+        return None;
+    }
+    Some(format!("{}[{x}amino]{}", &rest[..i], &rest[i + 5..]))
+}
+
+/// `4-N-Boc-amino-` = `4-(Boc-amino)-`
+fn n_protected_amino(name: &str) -> Option<String> {
+    let mut t = name.to_string();
+    for g in ["Boc", "BOC", "Cbz", "CBZ", "Fmoc", "FMOC", "Z"] {
+        for w in ["-amino", "-Amino", "amino"] {
+            let from = format!("-N-{g}{w}");
+            if let Some(i) = t.find(&from).filter(|&i| t[..i].ends_with(digit)) {
+                t.replace_range(i..i + from.len(), &format!("-({g}-amino)"));
+            }
+        }
+    }
+    (t != name).then_some(t)
+}
+
+/// `1-tert-butyl-2-methyl (2S,4R)-…-1,2-dicarboxylate`: 2 つのエステルの語の間がハイフン
+fn hyphened_ester_words(name: &str) -> Option<String> {
+    if !name.contains("dicarboxylate") {
+        return None;
+    }
+    let (w, rest) = name.split_once(' ')?;
+    let n = w.find('-').filter(|&i| w[..i].chars().all(digit))?;
+    let (x, y) = first_group(&w[n + 1..])?;
+    let m = y.find('-').filter(|&i| i > 0 && y[..i].chars().all(digit))?;
+    (y[m + 1..].ends_with("yl") || y[m + 1..].ends_with("yl)")).then(|| format!("{}-{x} {y} {rest}", &w[..n]))
+}
+
+/// `Genistein-4'-glucoside` = `genistein 4'-glucoside`
+fn hyphened_glycoside(name: &str) -> Option<String> {
+    if !name.ends_with("oside") || name.contains(' ') {
+        return None;
+    }
+    let n = name.bytes().take_while(u8::is_ascii_alphabetic).count();
+    (n > 4 && name[n..].starts_with('-') && name[n + 1..].starts_with(digit)).then(|| format!("{} {}", &name[..n], &name[n + 1..]))
+}
+
+/// `9a-Hydroxyestra-1,3,5(10)-triene`, `5b-cholestane`: ステロイドの α/β を a/b で書いたもの
+fn greek_steroid(name: &str) -> Option<String> {
+    if !["estra", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| name.to_ascii_lowercase().contains(x)) {
+        return None;
+    }
+    let b = name.as_bytes();
+    let mut t = String::new();
+    for (i, c) in name.char_indices() {
+        let hit = matches!(c, 'a' | 'b') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b','));
+        match (hit, c) {
+            (true, 'a') => t.push_str("alpha"),
+            (true, _) => t.push_str("beta"),
+            _ => t.push(c),
+        }
+    }
+    (t != name).then_some(t)
+}
+
+/// `2-O,2-O'-diethyl`: 同じ位置番号の 2 つ目のエステルの O に ' を付けたもの。母体に `2'` があるときは位置番号の '
+/// (`3-O-ethyl 3-O'-methyl spiro[…]-3,3'-dicarboxylate`)
+fn ester_oxygen_primes(name: &str) -> Option<String> {
+    if !name.contains("-O'") || !name.contains("carboxylate") && !name.ends_with("oate") || name.contains("-O''") {
+        return None;
+    }
+    let tail = &name[name.trim_end_matches(|c: char| c.is_ascii_lowercase()).len().saturating_sub(24)..].to_string();
+    let locs = tail.trim_end_matches(|c: char| c.is_ascii_lowercase()).trim_end_matches('-');
+    let locs = &locs[locs.rfind(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | '\'' | 'a'..='c')).map_or(0, |i| i + 1)..];
+    let locs: Vec<&str> = locs.split(',').collect();
+    let mut out = String::new();
+    let mut rest = name;
+    while let Some(i) = rest.find("-O'") {
+        let start = rest[..i].rfind(|c: char| !c.is_ascii_alphanumeric()).map_or(0, |k| k + 1);
+        let n = &rest[start..i];
+        if !n.starts_with(|c: char| c.is_ascii_digit()) {
+            return None;
+        }
+        out.push_str(&rest[..i]);
+        out.push_str(if locs.contains(&format!("{n}'").as_str()) { "'-O" } else { "-O" });
+        rest = &rest[i + 3..];
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+/// `1-O,2-O-diethyl 4-O,5-O-dimethyl …`: 位置番号の組が 2 つ以上あるエステルの語は `O1,O2-diethyl O4,O5-dimethyl`
+fn paired_ester_words(name: &str) -> Option<String> {
+    let mut multi = 0;
+    let words: Vec<String> = name
+        .split(' ')
+        .map(|w| {
+            let mut locs = Vec::new();
+            let mut r = w;
+            while let Some((n, x)) = r.split_once("-O").filter(|(n, _)| n.starts_with(|c: char| c.is_ascii_digit()) && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'\'')) {
+                locs.push(format!("O{n}"));
+                match x.strip_prefix(',') {
+                    Some(y) => r = y,
+                    None => {
+                        let Some(y) = x.strip_prefix('-') else { break };
+                        multi += usize::from(locs.len() > 1);
+                        return format!("{}-{y}", locs.join(","));
+                    }
+                }
+            }
+            w.to_string()
+        })
+        .collect();
+    (multi > 1).then(|| words.join(" "))
+}
+
+/// `bicyclo(3,2,0)`, `tricyclo[5,2,1,0 2,6]`, `tricyclo[3,3,1,13,7]`: 橋の数をコンマで区切ったもの
+fn von_baeyer_commas(name: &str) -> Option<String> {
+    let lower = name.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut done = 0;
+    let mut any = false;
+    for (i, _) in lower.match_indices("cyclo") {
+        let at = i + 5;
+        let Some(open) = name[at..].chars().next().filter(|c| matches!(c, '[' | '(')) else { continue };
+        let close = if open == '[' { ']' } else { ')' };
+        let Some(e) = name[at..].find(close).map(|k| at + k) else { continue };
+        let body = &name[at + 1..e];
+        if !body.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | ' ')) {
+            continue;
+        }
+        let words: Vec<&str> = body.split([',', ' ']).filter(|w| !w.is_empty()).collect();
+        if words.len() < 3 || words[..3].iter().any(|w| w.parse::<u32>().is_err()) {
+            continue;
+        }
+        let mut v = words[..3].join(".");
+        // 副橋: `0 2,6` は 3 語、`13,7` / `02,6` は 2 語
+        let mut k = 3;
+        while k < words.len() {
+            let (n, a, b) = if words[k].len() == 1 && k + 2 < words.len() && words[k..].len() % 3 == 0 {
+                k += 3;
+                (words[k - 3], words[k - 2], words[k - 1])
+            } else if words[k].len() >= 2 && k + 1 < words.len() {
+                k += 2;
+                (&words[k - 2][..1], &words[k - 2][1..], words[k - 1])
+            } else {
+                return None;
+            };
+            v.push_str(&format!(".{n}({a},{b})"));
+        }
+        out.push_str(&name[done..at]);
+        out.push_str(&format!("[{v}]"));
+        done = e + 1;
+        any = true;
+        // `bicyclo(3,2,0)-hept-2-ene`
+        if name[done..].starts_with('-') && name[done + 1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+            done += 1;
+        }
+    }
+    out.push_str(&name[done..]);
+    any.then_some(out)
+}
+
+/// CAS の倒置名のコンマの後の空白が抜けたもの `Benzene,1,4-bis[…]-2,5-dimethoxy-,(S)-`
+fn cas_comma_space(name: &str) -> Option<String> {
+    let b = name.as_bytes();
+    let mut depth = 0i32;
+    let mut out = String::new();
+    let mut hits = 0;
+    let inverted = name.ends_with('-') || name.contains("-,") || name.contains("-, ");
+    for (i, c) in name.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        out.push(c);
+        if c != ',' || depth != 0 || i < 4 || b.get(i + 1).is_none_or(|n| *n == b' ') {
+            continue;
+        }
+        let word = b[i - 3..i].iter().all(|x| x.is_ascii_lowercase());
+        if (hits == 0 && word || hits > 0 && b[i - 1] == b'-') && inverted {
+            out.push(' ');
+            hits += 1;
+        }
+    }
+    (hits > 0).then_some(out)
+}
+
+/// `Rel-diethyl (2R,3S)-2,3-dihydroxysuccinate`: 頭の rel- を記述子の前に
+fn leading_rel(name: &str) -> Option<String> {
+    let rest = name.strip_prefix("rel-").or_else(|| name.strip_prefix("Rel-")).filter(|r| !r.starts_with('('))?;
+    let i = rest.match_indices('(').map(|x| x.0).find(|&i| {
+        let d = rest[i + 1..].split(')').next().unwrap_or("");
+        !d.is_empty() && d.split(',').all(|x| x.len() > 1 && x.ends_with(['R', 'S', 'r', 's']) && x.starts_with(|c: char| c.is_ascii_digit()))
+    })?;
+    Some(format!("{}rel-{}", &rest[..i], &rest[i..]))
+}
