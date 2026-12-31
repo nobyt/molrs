@@ -538,8 +538,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     };
     let span_all = span_of(words[0]).start..span_of(last).end;
     let head = &words[..words.len() - 1];
-    if let WordAst::Class { word, mult, prefixes, .. } = last {
-        let mut f = class_compound(*word, *mult, head, ctx)?;
+    if let WordAst::Class { word, mult, prefixes, locants, .. } = last {
+        let mut f = class_compound(*word, *mult, locants, head, ctx)?;
         // `4-nitrophenylhydrazone`: 数字のロカントの接頭語は次の基のもの (括弧なしの入れ子)
         let mut prefixes: Vec<PrefixAst> = prefixes.clone();
         let mut k = 0;

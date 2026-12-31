@@ -1960,6 +1960,38 @@ pub(super) fn semicarbazone_words(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// 括弧の外の `N-` / `N,N-` (語頭か `-` の後) を `4-` / `4,4-` に。なければ None。
+fn n_to_4(head: &str) -> Option<String> {
+    let b = head.as_bytes();
+    let mut out = String::with_capacity(head.len());
+    let (mut depth, mut i, mut hit) = (0i32, 0usize, false);
+    while i < b.len() {
+        let at_start = i == 0 || b[i - 1] == b'-';
+        if depth == 0 && at_start {
+            if head[i..].starts_with("N,N-") {
+                out.push_str("4,4-");
+                i += 4;
+                hit = true;
+                continue;
+            }
+            if head[i..].starts_with("N-") {
+                out.push_str("4-");
+                i += 2;
+                hit = true;
+                continue;
+            }
+        }
+        match b[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            _ => {}
+        }
+        out.push(b[i] as char);
+        i += 1;
+    }
+    hit.then_some(out)
+}
+
 pub(super) fn rewrite_modifier_word(word: &str) -> Option<String> {
     if let Some(r) = word.strip_prefix("o-").filter(|r| r.ends_with("oxime") && !r.starts_with(|c: char| c.is_ascii_digit())) {
         return Some(format!("O-{r}"));
@@ -1972,6 +2004,9 @@ pub(super) fn rewrite_modifier_word(word: &str) -> Option<String> {
         if head.is_empty() {
             return (word != sc).then(|| sc.to_string());
         }
+        // `N-phenylsemicarbazone`, `N-(4-methylphenyl)thiosemicarbazone` (PubChem): N は末端の N4
+        let n4 = n_to_4(head);
+        let head = n4.as_deref().unwrap_or(head);
         // `4-phenyl`, `4-(p-tolyl)`, `4,4-dimethyl`, `4-methyl-4-phenyl`: 位置がすべて 4
         let mut rest = head;
         let mut subs = String::new();

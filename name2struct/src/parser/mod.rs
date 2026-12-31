@@ -327,12 +327,42 @@ impl<'a> Parser<'a> {
             }
         }
         // N-methylhydrazone, O-methyloxime
-        for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("thiosemicarbazone", ClassWord::Thiosemicarbazone), ("semicarbazone", ClassWord::Semicarbazone)] {
-            let lo = self.lx.lo(st, en);
-            if lo.len() > w.len() && lo.ends_with(w) {
-                let cut = en - w.len();
-                for pres in self.prefix_run(st, cut) {
-                    out.push(WordAst::Class { word: cw, mult: 1, locants: vec![], prefixes: pres, span: st..en });
+        // (`3-oxime`, `3-(N-phenylhydrazone)`, `4-[O-(4-methoxybenzoyl)oxime]`: ロカントは誘導体にする C=O の位置)
+        let mut dstarts = vec![(vec![], st, en)];
+        if let Some((locs, q)) = self.lx.locant_list(st, en) {
+            if self.lx.byte(q) == Some(b'-') {
+                let (mut a, mut b) = (q + 1, en);
+                let inner = self.lx.lo(a, b);
+                if inner.len() > 2 && matches!((inner.as_bytes()[0], inner.as_bytes()[inner.len() - 1]), (b'(', b')') | (b'[', b']')) {
+                    // 先頭の括弧が末尾で閉じるときだけ外す
+                    let mut depth = 0i32;
+                    let closes_at_end = inner.bytes().enumerate().all(|(i, c)| {
+                        match c {
+                            b'(' | b'[' | b'{' => depth += 1,
+                            b')' | b']' | b'}' => depth -= 1,
+                            _ => {}
+                        }
+                        depth > 0 || i + 1 == inner.len()
+                    });
+                    if closes_at_end {
+                        a += 1;
+                        b -= 1;
+                    }
+                }
+                dstarts.push((locs, a, b));
+            }
+        }
+        for (locs, a, b) in dstarts {
+            for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("thiosemicarbazone", ClassWord::Thiosemicarbazone), ("semicarbazone", ClassWord::Semicarbazone)] {
+                let lo = self.lx.lo(a, b);
+                if !locs.is_empty() && lo == w {
+                    out.push(WordAst::Class { word: cw, mult: 1, locants: locs.clone(), prefixes: vec![], span: st..en });
+                }
+                if lo.len() > w.len() && lo.ends_with(w) {
+                    let cut = b - w.len();
+                    for pres in self.prefix_run(a, cut) {
+                        out.push(WordAst::Class { word: cw, mult: 1, locants: locs.clone(), prefixes: pres, span: st..en });
+                    }
                 }
             }
         }
