@@ -3754,7 +3754,9 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     let mut hits: Vec<(usize, usize)> = Vec::new();
-    for tail in ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "heptayl", "octayl"] {
+    // (`[1,1'-biphenyl]-4,4'-dicarbonylbis(azanediyl)` も)
+    let acyl = ["dicarbonyl", "tricarbonyl", "tetracarbonyl", "dicarbothioyl", "tricarbothioyl", "disulfonyl", "trisulfonyl", "disulfinyl"];
+    for tail in ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "heptayl", "octayl"].into_iter().chain(acyl) {
         for (k, _) in t.match_indices(tail) {
             // `triyl` の前は `-<ロカント>-`
             let locs = t[..k].strip_suffix('-').and_then(|h| h.rsplit_once('-'));
@@ -3779,6 +3781,7 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
             }
             // (`[1]benzothieno[3,2-b][1]benzothiophene-2,7-diyl` も)
             let ring = t[st..].strip_prefix('[').and_then(|r| r.split_once(']')).is_some_and(|(l, r)| l.bytes().all(|c| c.is_ascii_digit() || c == b',') && r.starts_with(|c: char| c.is_ascii_lowercase()));
+            let ring = ring || acyl.contains(&tail) && b[st] == b'[';
             if !(b[st].is_ascii_digit() || ring) || t[st..e].contains(['(', '{']) {
                 continue;
             }
@@ -3817,7 +3820,7 @@ fn bracket_leading_linker(n: Normalized) -> Normalized {
 fn mult_di_paren(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "sulfinyl", "azo", "sulfanyl", "peroxy", "pentayl", "hexayl", "heptayl", "octayl", "anedioyl", "enedioyl"];
+    const LINK_ENDS: &[&str] = &["diyl", "triyl", "tetrayl", "ylene", "ylidene", "oxy", "imino", "thio", "nitrilo", "carbonyl", "sulfonyl", "sulfinyl", "azo", "sulfanyl", "peroxy", "pentayl", "hexayl", "heptayl", "octayl", "anedioyl", "enedioyl", "carbonothioyl", "carbothioyl"];
     let mut pieces = Vec::new();
     for (m, rep) in [("octa(", "octakis("), ("octa[", "octakis["), ("hepta(", "heptakis("), ("hepta[", "heptakis["), ("hexa(", "hexakis("), ("hexa[", "hexakis["), ("penta(", "pentakis("), ("penta[", "pentakis["), ("tetra(", "tetrakis("), ("tri(", "tris("), ("di(", "bis("), ("tetra[", "tetrakis["), ("tri[", "tris["), ("di[", "bis[")] {
         for (k, _) in lo.match_indices(m) {
@@ -3833,7 +3836,7 @@ fn mult_di_paren(n: Normalized) -> Normalized {
                 });
                 let inner = open.map_or("", |o| &lo[o + 1..k - 1]);
                 ["diylbis", "diyldi", "diyl)bis", "diyl]bis", "methylene}bis", "methylene]bis", "methylene)bis", "sulfonylbis", "sulfinylbis", "triyltris", "triyltri", "ylenebis", "ylene)bis", "ylene]bis", "ylenedi", "oxybis", "oxydi", "sulfanediylbis", "carbonylbis", "tetrayltetrakis"].iter().any(|w| inner.contains(w))
-                    || ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "heptayl", "octayl", "ylene", "ylidene", "diylidene", "dinitrilo", "anedioyl", "enedioyl", "ynedioyl"].iter().any(|e| body.ends_with(e))
+                    || ["diyl", "triyl", "tetrayl", "pentayl", "hexayl", "heptayl", "octayl", "ylene", "ylidene", "diylidene", "dinitrilo", "anedioyl", "enedioyl", "ynedioyl", "dicarbonyl", "tricarbonyl", "tetracarbonyl", "dicarbothioyl", "tricarbothioyl", "disulfonyl", "trisulfonyl", "disulfinyl"].iter().any(|e| body.ends_with(e))
                     || LINK_ENDS.iter().any(|e| body.strip_suffix(e).is_some_and(|b| ["bis(", "tris(", "tetrakis(", "phenylene", "diyl"].iter().any(|m| b.ends_with(m))))
             };
             // `butane-1,2,3,4-tetrayl tetra(prop-2-enoate)`: エステルの酸の語 (`tetraprop…` とつなげない)

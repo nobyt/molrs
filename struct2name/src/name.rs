@@ -938,7 +938,7 @@ impl<'a> Namer<'a> {
             let r = self.finish(&c.skel, c.end, &used, c.anchors, suf.filter(|_| !used.is_empty()));
             match r {
                 Ok((mut score, text)) => {
-                    let st: Stereo = score.split_off(score.len() - 7).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
+                    let st: Stereo = score.split_off(score.len() - 6).into_iter().map(|l| (std::cmp::Reverse(l.len()), l)).collect();
                     // P-45.5: アルファベット順で先の名前
                     let mut alc: Vec<AlcoholRank> = used.iter().filter(|_| ester).flat_map(|g| &g.esters).filter(|e| m.atoms[e.1].iso != Some(crate::mol::LINK)).map(|e| self.alcohol_rank(e.1)).collect();
                     alc.sort();
@@ -1307,6 +1307,8 @@ impl<'a> Namer<'a> {
                 het.iter().map(|&a| at(n, a)).collect(),
                 ends,
                 ions,
+                // つなぐ基の、外側の端 (P-15.3.1.2.2.4): `oxybis(2-chloroethane-2,1-diyl)`
+                l(first.into_iter().collect()),
                 vec![Loc::num(gaps)],
                 unsat,
                 whole,
@@ -1324,7 +1326,6 @@ impl<'a> Namer<'a> {
                 l(iso.iter().map(|x| x.0).collect()),
                 nuclides,
                 st,
-                l(first.into_iter().collect()),
             ];
             // R の数が同じでも空の列が先に来ないように、位置だけを比べる
             if best.as_ref().is_none_or(|b| score < b.0) {
