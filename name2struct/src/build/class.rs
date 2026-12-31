@@ -118,6 +118,52 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
             }
             Ok(f)
         }
+        ClassWord::Imide => {
+            // `...-dicarboxamide imide`: 近い 2 つのアミドの片方の NH2 を外し、その C をもう片方の N に付ける
+            let [WordAst::Subst(s)] = head else {
+                return Err(BuildError::Semantic("imide needs one amide word".into()));
+            };
+            let mut f = build_subst(s, ctx)?;
+            let amides: Vec<(usize, usize)> = (0..f.atoms.len())
+                .filter(|&c| f.atoms[c].elem == "C" && f.neighbors(c).iter().any(|&x| f.atoms[x].elem == "O" && f.bond_order(c, x) == 2))
+                .flat_map(|c| f.neighbors(c).into_iter().filter(|&x| f.atoms[x].elem == "N" && f.bond_order(c, x) == 1).map(move |n| (c, n)).collect::<Vec<_>>())
+                .collect();
+            let dist = |f: &Frag, a: usize, b: usize| -> usize {
+                let mut seen = vec![usize::MAX; f.atoms.len()];
+                seen[a] = 0;
+                let mut q = std::collections::VecDeque::from([a]);
+                while let Some(x) = q.pop_front() {
+                    for y in f.neighbors(x) {
+                        if seen[y] == usize::MAX {
+                            seen[y] = seen[x] + 1;
+                            q.push_back(y);
+                        }
+                    }
+                }
+                seen[b]
+            };
+            let mut best: Option<(usize, usize, usize)> = None;
+            for i in 0..amides.len() {
+                for j in 0..amides.len() {
+                    let ((ci, ni), (cj, nj)) = (amides[i], amides[j]);
+                    // (外す方の N は C 1 つだけに付いた NH2)
+                    if ci == cj || ni == nj || f.neighbors(nj).len() != 1 {
+                        continue;
+                    }
+                    let d = dist(&f, ci, cj);
+                    if d <= 4 && best.is_none_or(|b| d < b.0) {
+                        best = Some((d, i, j));
+                    }
+                }
+            }
+            let Some((_, i, j)) = best else { return Err(BuildError::Semantic("imide needs two nearby amide groups".into())) };
+            let (_, ni) = amides[i];
+            let (cj, nj) = amides[j];
+            f.add_bond(cj, ni, 1);
+            remove_atom(&mut f, nj);
+            ctx.feature(FeatureKind::FunctionalClass("imide".into()), span_all, DialectSet::ALL, "cyclic imide (dicarboximide)");
+            Ok(f)
+        }
         ClassWord::Anhydride => {
             // succinic anhydride, phthalic anhydride: 二塩基酸 1 つなら環状
             if let [WordAst::Subst(s)] = head {

@@ -183,6 +183,7 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("anhydride", ClassWord::Anhydride),
     ("peroxyanhydride", ClassWord::PeroxyAnhydride),
     ("thioanhydride", ClassWord::ThioAnhydride),
+    ("imide", ClassWord::Imide),
     ("dithioperoxyanhydride", ClassWord::DithioperoxyAnhydride),
     ("oxime", ClassWord::Oxime),
     ("hydrazone", ClassWord::Hydrazone),
