@@ -11,6 +11,8 @@
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+use std::rc::Rc;
 
 use super::cip::{Cip, UNIT};
 
@@ -82,13 +84,40 @@ const RULES: [Rule; 7] = [Rule::Number, Rule::Mass, Rule::DoubleBond, Rule::Chir
 /// 枝: (先頭の節, 来た側の節)
 type Branch = (usize, usize);
 
-type Memo = HashMap<(Branch, Branch, Rule), Ordering>;
+/// 整数の鍵のための軽いハッシュ。
+#[derive(Default)]
+struct Mix(u64);
+
+impl Hasher for Mix {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+    fn write_u64(&mut self, x: u64) {
+        let h = (self.0.rotate_left(5) ^ x).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = h ^ h >> 32;
+    }
+}
+
+/// 結果と、それを求めた時刻 ([`Tree::fresh`])
+type Memo<T> = RefCell<HashMap<u64, (u32, T), BuildHasherDefault<Mix>>>;
 
 struct Tree {
     nodes: Vec<Node>,
-    /// 比較の結果: 記述子によらない規則 (1a〜3) と、よる規則 (4a〜5)
-    fixed: RefCell<Memo>,
-    by_label: RefCell<Memo>,
+    /// 枝どうしの比較の結果
+    memo: Memo<Ordering>,
+    /// 枝の先頭の節の先の枝を、順位の順に並べたもの
+    order: Memo<Rc<[Branch]>>,
+    /// 枝の [`Tree::like_lists`]
+    likes: Memo<Rc<Vec<Vec<u8>>>>,
+    /// E/Z か補助の記述子を付けるごとに進む時計
+    clock: u32,
+    /// 節ごとの、その節か子孫に最後に付けた時刻: E/Z と、E/Z か補助の記述子
+    touched: Vec<[u32; 2]>,
     steps: Cell<usize>,
 }
 
@@ -145,7 +174,8 @@ impl Tree {
                 nodes[p].below[k] |= bk;
             }
         }
-        Some(Tree { nodes, fixed: RefCell::default(), by_label: RefCell::default(), steps: Cell::new(0) })
+        let touched = vec![[0; 2]; nodes.len()];
+        Some(Tree { nodes, memo: RefCell::default(), order: RefCell::default(), likes: RefCell::default(), clock: 0, touched, steps: Cell::new(0) })
     }
 
     /// 補助の記述子を消して、別の向きで調べ直せるようにする。
@@ -166,9 +196,12 @@ impl Tree {
                 let p = self.nodes[i].parent;
                 self.nodes[p].below[1] |= self.nodes[i].below[1];
             }
-            self.fixed.borrow_mut().retain(|k, _| k.2 < Rule::DoubleBond);
         }
-        self.by_label.borrow_mut().clear();
+        // すべての節の記述子が消えたので、規則 3 (E/Z を付け直すとき) か 4a からの結果は使えない
+        self.clock += 1;
+        for t in &mut self.touched {
+            *t = [if open { self.clock } else { t[0] }, self.clock];
+        }
         self.steps.set(0);
     }
 
@@ -180,7 +213,33 @@ impl Tree {
             self.nodes[p].below[2] = true;
             p = self.nodes[p].parent;
         }
-        self.by_label.borrow_mut().clear();
+        self.touch(n, 1);
+    }
+
+    /// 節 `n` に付けた E/Z (`from` = 0) か補助の記述子 (1) を、祖先に記す。
+    fn touch(&mut self, n: usize, from: usize) {
+        self.clock += 1;
+        let mut p = n;
+        while p != NONE {
+            self.touched[p][from..].fill(self.clock);
+            p = self.nodes[p].parent;
+        }
+    }
+
+    /// 時刻 `at` の結果が、枝 `b` について今も正しいか。根から遠ざかる枝は子孫だけに、
+    /// 根の側へ向かう枝は木全体によるものとする。
+    fn fresh(&self, at: u32, b: Branch, rule: Rule) -> bool {
+        let k = match rule {
+            Rule::Number | Rule::Mass => return true,
+            Rule::DoubleBond => 0,
+            _ => 1,
+        };
+        self.touched[if self.nodes[b.0].parent == b.1 { b.0 } else { 0 }][k] <= at
+    }
+
+    /// 枝の番号。
+    fn id(&self, (n, from): Branch) -> u64 {
+        if self.nodes[n].parent == from { 2 * n as u64 } else { 2 * from as u64 + 1 }
     }
 
     /// 節 `n` と親の二重結合に E/Z を付ける。
@@ -191,8 +250,7 @@ impl Tree {
             self.nodes[p].below[1] = true;
             p = self.nodes[p].parent;
         }
-        self.fixed.borrow_mut().retain(|k, _| k.2 < Rule::DoubleBond);
-        self.by_label.borrow_mut().clear();
+        self.touch(n, 0);
     }
 
     /// 節 `n` と親の二重結合の、この木の中での E/Z。
@@ -262,20 +320,39 @@ impl Tree {
         v
     }
 
+    /// 枝の先頭の節から先の枝を、順位の順に並べたもの。
+    fn ranked(&self, b: Branch, upto: Rule) -> Rc<[Branch]> {
+        let k = self.id(b) << 3 | upto as u64;
+        if let Some((at, v)) = self.order.borrow().get(&k) {
+            if self.fresh(*at, b, upto) {
+                return v.clone();
+            }
+        }
+        let v: Rc<[Branch]> = self.sorted(self.next(b), upto).into();
+        if self.steps.get() <= MAX_STEPS {
+            self.order.borrow_mut().insert(k, (self.clock, v.clone()));
+        }
+        v
+    }
+
     /// 1 つの規則だけによる比較。球ごとに、上位の親から順に並べて比べる。
     fn compare_by(&self, x: Branch, y: Branch, rule: Rule) -> Ordering {
         if x == y || self.nothing(x, rule) && self.nothing(y, rule) {
             return Ordering::Equal;
         }
-        let memo = if rule < Rule::Chiral { &self.fixed } else { &self.by_label };
-        if let Some(&o) = memo.borrow().get(&(x, y, rule)) {
-            return o;
+        let (i, j) = (self.id(x), self.id(y));
+        let k = |i: u64, j: u64| i << 32 | j << 3 | rule as u64;
+        if let Some(&(at, o)) = self.memo.borrow().get(&k(i, j)) {
+            if self.fresh(at, x, rule) && self.fresh(at, y, rule) {
+                return o;
+            }
         }
         let o = if rule == Rule::Like { self.compare_like(x, y) } else { self.compare_keys(x, y, rule) };
         // 上限で打ち切った結果は残さない
         if self.steps.get() <= MAX_STEPS {
-            memo.borrow_mut().insert((x, y, rule), o);
-            memo.borrow_mut().insert((y, x, rule), o.reverse());
+            let mut memo = self.memo.borrow_mut();
+            memo.insert(k(i, j), (self.clock, o));
+            memo.insert(k(j, i), (self.clock, o.reverse()));
         }
         o
     }
@@ -293,11 +370,12 @@ impl Tree {
             }
             let (mut nx, mut ny) = (vec![], vec![]);
             for i in 0..lx.len().max(ly.len()) {
-                let expand = |l: &Vec<Branch>| l.get(i).map(|&b| self.sorted(self.next(b), rule)).unwrap_or_default();
+                let expand = |l: &[Branch]| l.get(i).map(|&b| self.ranked(b, rule));
                 let (gx, gy) = (expand(&lx), expand(&ly));
+                let (gx, gy) = (gx.as_deref().unwrap_or_default(), gy.as_deref().unwrap_or_default());
                 for j in 0..gx.len().max(gy.len()) {
-                    let k = |g: &Vec<Branch>| g.get(j).map_or(0, |&b| self.key(b, rule));
-                    let o = k(&gx).cmp(&k(&gy));
+                    let k = |g: &[Branch]| g.get(j).map_or(0, |&b| self.key(b, rule));
+                    let o = k(gx).cmp(&k(gy));
                     if o.is_ne() {
                         return o;
                     }
@@ -312,7 +390,20 @@ impl Tree {
 
     /// 規則 4b: 最上位の記述子を基準に、like の組が先に現れるほうが上位。
     fn compare_like(&self, x: Branch, y: Branch) -> Ordering {
-        self.like_lists(x).cmp(&self.like_lists(y))
+        let lists = |b: Branch| {
+            let k = self.id(b);
+            if let Some((at, v)) = self.likes.borrow().get(&k) {
+                if self.fresh(*at, b, Rule::Like) {
+                    return v.clone();
+                }
+            }
+            let v = Rc::new(self.like_lists(b));
+            if self.steps.get() <= MAX_STEPS {
+                self.likes.borrow_mut().insert(k, (self.clock, v.clone()));
+            }
+            v
+        };
+        lists(x).cmp(&lists(y))
     }
 
     /// 枝の中の R/S を順位の順に並べ、基準と同じなら 1、違えば 0 とした列。基準の候補が

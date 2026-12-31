@@ -328,21 +328,32 @@ pub fn bracketed(name: &str) -> String {
     name.to_string()
 }
 
+/// 環ごとの、辺を共有する (原子を 2 つ以上共有する) 環。
+fn touching(rings: &[Vec<usize>]) -> Vec<u32> {
+    rings.iter().map(|r| (0..rings.len()).filter(|&j| r.iter().filter(|a| rings[j].contains(a)).count() >= 2).fold(0, |t, j| t | 1 << j)).collect()
+}
+
 struct Ctx<'a> {
     m: &'a Mol,
     rings: Vec<Vec<usize>>,
+    /// 環ごとの、辺を共有する環
+    touch: Vec<u32>,
+    /// [`Ctx::atoms`] の結果
+    sets: RefCell<HashMap<u32, Rc<BTreeSet<usize>>>>,
     parts: HashMap<u32, Option<Part>>,
+    /// [`Ctx::make_part`] の結果
+    made: RefCell<HashMap<u32, Option<Part>>>,
     /// 保持名をもつ多環の成分 (naphthalene, quinoline, indene, ...) に入るベンゼン環 → その成分
     kept: Option<Vec<(usize, u32)>>,
 }
 
 impl Ctx<'_> {
-    fn atoms(&self, mask: u32) -> BTreeSet<usize> {
-        (0..self.rings.len()).filter(|i| mask >> i & 1 == 1).flat_map(|i| self.rings[i].iter().copied()).collect()
+    fn atoms(&self, mask: u32) -> Rc<BTreeSet<usize>> {
+        self.sets.borrow_mut().entry(mask).or_insert_with(|| Rc::new((0..self.rings.len()).filter(|i| mask >> i & 1 == 1).flat_map(|i| self.rings[i].iter().copied()).collect())).clone()
     }
 
     fn adjacent(&self, i: usize, j: usize) -> bool {
-        self.rings[i].iter().filter(|a| self.rings[j].contains(a)).count() >= 2
+        self.touch[i] >> j & 1 == 1
     }
 
     fn connected(&self, mask: u32) -> bool {
@@ -354,12 +365,7 @@ impl Ctx<'_> {
     fn grow(&self, seed: u32, within: u32) -> u32 {
         let mut cur = seed & within;
         loop {
-            let mut next = cur;
-            for i in 0..self.rings.len() {
-                if within >> i & 1 == 1 && next >> i & 1 == 0 && (0..self.rings.len()).any(|j| cur >> j & 1 == 1 && self.adjacent(i, j)) {
-                    next |= 1 << i;
-                }
-            }
+            let next = self.touch.iter().enumerate().filter(|(i, _)| cur >> i & 1 == 1).fold(cur, |n, (_, t)| n | t & within);
             if next == cur {
                 return cur;
             }
@@ -413,7 +419,16 @@ impl Ctx<'_> {
     }
 
     fn make_part(&self, mask: u32) -> Option<Part> {
-        let atoms = self.atoms(mask);
+        if let Some(p) = self.made.borrow().get(&mask) {
+            return p.clone();
+        }
+        let p = self.new_part(mask);
+        self.made.borrow_mut().insert(mask, p.clone());
+        p
+    }
+
+    fn new_part(&self, mask: u32) -> Option<Part> {
+        let atoms = BTreeSet::clone(&self.atoms(mask));
         let v: Vec<usize> = atoms.iter().copied().collect();
         if mask.count_ones() == 1 {
             let i = mask.trailing_zeros() as usize;
@@ -819,7 +834,7 @@ fn row(m: &Mol, rings: &[Vec<usize>]) -> usize {
 /// 縮合名を成分から組み立てる。`only`: 番号付けを作らず名前だけを返し、基本成分の順位を入れる。
 fn build(m: &Mol, atoms: &[usize], rings: Vec<Vec<usize>>, nb: usize, mut only: Option<&mut Option<PartRank>>) -> Vec<(String, Vec<Num>)> {
     let full: u32 = (1 << rings.len()) - 1;
-    let mut cx = Ctx { m, rings: rings.clone(), parts: HashMap::new(), kept: None };
+    let mut cx = Ctx { m, touch: touching(&rings), rings: rings.clone(), sets: RefCell::default(), parts: HashMap::new(), made: RefCell::default(), kept: None };
     let mut bases: Vec<Part> = Vec::new();
     let mut masks: HashMap<BTreeSet<usize>, u32> = HashMap::new();
     // ベンゼン環がほかの保持名の成分にも入る benzo 複素環: ほかの複素環で名前ができないときだけ使う
