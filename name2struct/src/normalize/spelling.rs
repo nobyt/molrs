@@ -1237,6 +1237,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // `naphth-2-ylmethyl`, `tetrahydronaphth-2-yl`: naphthalen- の省略
         ("naphth-1-", "naphthalen-1-", false, false, ""),
         ("naphth-2-", "naphthalen-2-", false, false, ""),
+        ("cholanoyl", "cholan-24-oyl", false, false, ""),
         ("cholanoic acid", "cholan-24-oic acid", false, false, ""),
         ("cholanic acid", "cholan-24-oic acid", false, false, ""),
         // `1-naphthalene-methanol`: 接合名のハイフン
@@ -1354,6 +1355,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("thioglycolate", "sulfanylacetate", false, false, ""),
         ("thioglycolic acid", "sulfanylacetic acid", false, false, ""),
         // `tetrathiocyanato` は tetra(thio)cyanato ではない
+        // `4-thiocyanomethyl`, `3-thiocyanoaniline`: -SCN (チオールとシアノではない)
+        ("thiocyano", "thiocyanato", false, false, "at"),
         ("tetrathiocyanato", "tetrakis(thiocyanato)", false, false, ""),
         ("trithiocyanato", "tris(thiocyanato)", false, false, ""),
         ("dithiocyanato", "bis(thiocyanato)", false, false, ""),

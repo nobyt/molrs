@@ -886,10 +886,18 @@ fn amide_and_hydrazide_prefixes() {
         ("2-(N-phenylmethoxyanilino)acetic acid", "OC(=O)CN(c1ccccc1)OCc1ccccc1"),
         ("4-(N-cyclopropylmethylcarbamoyl)benzoic acid", "OC(=O)c1ccc(cc1)C(=O)NCC1CC1"),
         ("N-methylmethoxyacetamide", "CNC(=O)COC"),
+        ("4-(N-phenylmethoxyacetamido)piperidine", "COCC(=O)N(c1ccccc1)C1CCNCC1"),
         ("1-phenylmethoxycarbonylindazole-3-carboxylic acid", "OC(=O)c1nn(C(=O)OCc2ccccc2)c2ccccc12"),
         // silyl は前の位置番号より前の接頭語を受けない
         ("2-methyl-4-tert-butyldimethylsilyloxypiperidine", "CC1CC(CCN1)O[Si](C)(C)C(C)(C)C"),
         ("2-(3-tert-butyldiphenylsilyloxyphenyl)oxolane", "C1CC(OC1)c1cccc(c1)O[Si](c1ccccc1)(c1ccccc1)C(C)(C)C"),
+        // 1 炭素の母体の前の接頭語は、位置付きの環のもの
+        ("4-(1-ethyl-4-hydroxypiperidin-4-ylmethoxy)benzoic acid", "OC(=O)c1ccc(cc1)OCC1(O)CCN(CC)CC1"),
+        // 塩基のエステルの後の酸は別の成分。陽イオンなら対イオン
+        ("2-(diethylamino)ethyl benzoate maleate", "CCN(CC)CCOC(=O)c1ccccc1.OC(=O)/C=C\\C(=O)O"),
+        ("2-(trimethylazaniumyl)ethyl benzoate nitrate", "C[N+](C)(C)CCOC(=O)c1ccccc1.[O-][N+](=O)[O-]"),
+        ("ethyl methyl maleate", "CCOC(=O)/C=C\\C(=O)OC"),
+        ("4-thiocyanoaniline", "Nc1ccc(SC#N)cc1"),
         // Lexichem の番号: 規則の番号では名前にない水素を炭素に補うことになる
         ("1-methyl-[1,2,4]triazolo[3,4-b][1,3]benzothiazole", "Cc1nnc2sc3ccccc3n12"),
         ("2-methylbenzo[h]isoquinoline", "CN1CC2=C3C(=CC=C2C=C1)C=CC=C3"),

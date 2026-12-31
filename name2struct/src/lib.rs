@@ -554,7 +554,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     }
     // `[1,2,4]triazolo[3,4-b][1,3]benzothiazol-1-ylsulfanyl` (Lexichem): 規則の番号では 1 が N で、名前にない水素を
     // 炭素に補うことになる。他の番号付けで補わずに済めばそれを使う
-    if implied && body.contains('[') && !body.contains("H)") && !lo_body.contains("hydro") && !lo_body.contains("-id") && has_outer_locant(body) && has_located_fusion(body) {
+    if implied && body.contains('[') && !body.contains("H)") && !["hydro", "-id", "lambda"].iter().any(|w| lo_body.contains(w)) && has_outer_locant(body) && has_located_fusion(body) {
         for k in 1..6 {
             build::IMPLIED_CH.with(|c| c.set(false));
             build::fusion::ALT_NUMBERING.with(|c| c.set(k));
