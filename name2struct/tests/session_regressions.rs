@@ -3558,3 +3558,11 @@ fn catecholamines_and_bitartrate() {
     // (ロカントのない接頭語は位置が決まらない: `ethylnorepinephrine` は α-エチル)
     assert!(name2struct::parse("Ethylnorepinephrine").is_err());
 }
+
+#[test]
+fn biotin_trivial_names() {
+    same("Biotin", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)O)NC(=O)N2");
+    same("Biotin methyl ester", "COC(=O)CCCC[C@H]1[C@@H]2[C@H](CS1)NC(=O)N2");
+    same("N-biotinylglycine", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCC(=O)O)NC(=O)N2");
+    same("6-biotinamidohexanoic acid", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCCCCCC(=O)O)NC(=O)N2");
+}
