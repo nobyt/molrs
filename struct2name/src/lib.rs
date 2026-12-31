@@ -499,6 +499,9 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
         }
     }
     let n = Namer::new(&w, opt).component()?;
+    if let Some(n) = lone_sulfoxide(&n) {
+        return Ok(n);
+    }
     // 置換されていないときだけの保存名 (P-22.1.3, P-63.2.4.1, P-63.8.1)
     Ok(match n.as_str() {
         "tetradeuteriourea" => "(2H4)urea".into(),
@@ -515,6 +518,15 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
         s if s.strip_prefix("1-").is_some_and(|s| s.ends_with("ane") && s.bytes().all(|c| c.is_ascii_lowercase()) && s.split_once("acyclo").is_some_and(|x| x.0.len() < 7)) => n[2..].into(),
         _ => n,
     })
+}
+
+/// `(S)-(methanesulfinyl)benzene` (P-93.2): ロカントの要らない母体にスルフィニル基が 1 つだけなら、
+/// 記述子を名前の先頭に書く (`[(S)-methanesulfinyl]benzene` ではなく)。
+fn lone_sulfoxide(n: &str) -> Option<String> {
+    let mark = n.get(1..5).filter(|x| n.starts_with('[') && matches!(*x, "(R)-" | "(S)-"))?;
+    let (acyl, parent) = n[5..].split_once(']')?;
+    let plain = acyl.ends_with("sulfinyl") && acyl.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b','));
+    (plain && !parent.is_empty() && parent.bytes().all(|c| c.is_ascii_lowercase())).then(|| format!("{mark}({acyl}){parent}"))
 }
 
 /// 成分のつなぎ方。

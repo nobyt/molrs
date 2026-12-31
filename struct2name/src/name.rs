@@ -242,7 +242,7 @@ impl<'a> Namer<'a> {
         let mut oxo: HashMap<String, usize> = HashMap::new();
         for a in 0..m.atoms.len() {
             if let Some((r, f)) = self.functional(a)? {
-                let azane = m.el(a) == "Si" || m.el(a) == "B" && f.ends_with("amine");
+                let azane = m.el(a) == "Si" || matches!(m.el(a), "Ge" | "Sn" | "Pb" | "B") && f.ends_with("amine");
                 // 窒素のヘテロ環はヒドラジン・ジアゼン・ヒドロキシルアミンより上位 (P-41): `2-hydrazinylpyridine`
                 let r = if n_ring && !self.opt.full && (rank::NITROGEN - 5..rank::NITROGEN + 3).contains(&r) { rank::NONE + 1 } else { r };
                 if !self.opt.full && r >= rank::ESTER && (matches!(m.el(a), "C" | "S" | "P") || r < rank::HALIDE) {
@@ -3064,7 +3064,7 @@ impl<'a> Namer<'a> {
         // `tris(aziridin-1-yl)-lambda5-phosphanone`: 環の窒素は置換基
         let ring_n = |b: usize| matches!(m.el(a), "P" | "As" | "Sb") && m.is_ring_n(b) && m.atoms[b].q == 0;
         // `(methylamino)silanetriol`, `methoxydi(methyl)silanol`: ヒドロキシ基はアミンやエーテルより上位
-        let silanol = matches!(m.el(a), "Si" | "Ge") && m.adj[a].iter().any(|x| m.el(x.0) == "O" && lone(x.0, 1));
+        let silanol = matches!(m.el(a), "Si" | "Ge" | "Sn" | "Pb") && m.adj[a].iter().any(|x| m.el(x.0) == "O" && lone(x.0, 1));
         let side = |b: usize| {
             m.atoms[b].q == 0 && match m.el(b) {
                 "N" => !m.adj[b].iter().any(|x| x.1 != 1 || m.is_acyl_c(x.0)),
@@ -3092,9 +3092,9 @@ impl<'a> Namer<'a> {
             "P" if cut.len() == 2 && cut.iter().all(|x| x.1 == 2 && m.el(x.0) == "O" && lone(x.0, 0)) => Some((atoms, "dione".into(), rank::KETONE - 1)),
             "I" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
             // `methylgermanethiol`, `methylsilanone`
-            "Si" | "Ge" | "Sn" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "S" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "thiol"), rank::THIOL - 1)),
+            "Si" | "Ge" | "Sn" | "Pb" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "S" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "thiol"), rank::THIOL - 1)),
             "Si" | "Ge" if cut.len() == 1 && cut[0].1 == 2 && m.el(cut[0].0) == "O" && lone(cut[0].0, 0) => Some((atoms, "one".into(), rank::KETONE - 2)),
-            "Si" | "Ge" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
+            "Si" | "Ge" | "Sn" | "Pb" if cut.iter().all(|x| x.1 == 1 && m.el(x.0) == "O" && lone(x.0, 1)) => Some((atoms, crate::text::mult_suffix(cut.len(), "ol"), rank::OL - 1)),
             _ => None,
         }
     }
