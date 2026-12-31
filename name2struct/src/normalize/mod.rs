@@ -414,6 +414,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = pseudo_halide_words(n);
     n = fatty_acid_amides(n);
     n = split_o_oxime(n);
+    n = unbracketed_substituent_stereo(n);
     n = infix_quinone_locants(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);

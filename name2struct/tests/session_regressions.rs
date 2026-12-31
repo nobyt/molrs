@@ -3365,3 +3365,11 @@ fn o_substituent_separated_from_oxime() {
     same("Hexanal O-methyl oxime", "CCCCCC=NOC");
     same("3-Hepten-2-one O-methyl oxime", "CCCC=CC(=NOC)C");
 }
+
+#[test]
+fn unbracketed_substituent_stereo_descriptor() {
+    // `4-(1E)-1-propen-1-yl-` (CAS): 置換基の立体を括弧なしで前に書いた形は `4-[(1E)-1-propen-1-yl]`
+    same("Naphthalene, 1,2,3-trimethyl-4-(1E)-1-propen-1-yl-", r"C1(=C(C(=C(C2=CC=CC=C12)/C=C/C)C)C)C");
+    same("2-(1E)-1-Propen-1-ylcyclobutanone", r"C1(C(CC1)/C=C/C)=O");
+    same("4(1H)-Quinolinone, 1-methyl-2-(5Z)-5-undecen-1-yl-", r"N1(C(=CC(C2=CC=CC=C12)=O)CCCC/C=C\CCCCC)C");
+}
