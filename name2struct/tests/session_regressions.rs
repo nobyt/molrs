@@ -3435,3 +3435,10 @@ fn trailing_stereoisomer_note_is_ignored() {
     same("Tricyclo(4.3.1.12,5)undec-3-en-10-ol, stereoisomer", "C1CC2C3CC(C=C3)C(C1)C2O");
     same("1,4-Methanonaphthalen-9-ol, 1,2,3,4-tetrahydro-, stereoisomer", "C12CCC(C3=CC=CC=C13)C2O");
 }
+
+#[test]
+fn unsaturated_von_baeyer_conjunctive_names() {
+    // CAS `Bicyclo[2.2.1]hept-5-ene-2-acetic acid, ethyl ester` (OPSIN も同じ)
+    same("bicyclo[2.2.1]hept-5-ene-2-methanol", "C12C(CC(C=C1)C2)CO");
+    same("Bicyclo[2.2.1]hept-5-ene-2-acetic acid, ethyl ester", "C12C(CC(C=C1)C2)CC(=O)OCC");
+}
