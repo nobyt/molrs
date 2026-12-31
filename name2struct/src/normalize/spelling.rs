@@ -559,6 +559,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("azobis", "diazene-1,2-diylbis", false, true, ""),
         // CAS の付加塩 `Benzamidine, m-chloro-, mononitrate` (塩基 + HNO3)
         ("mononitrate", "nitric acid", false, true, ""),
+        ("diacetyl monoxime", "butane-2,3-dione oxime", false, false, ""),
+        ("diacetyl dioxime", "butane-2,3-dione dioxime", false, false, ""),
         ("monoxime", "oxime", false, true, ""),
         // `acetamidoxime`, `benzamidoxime` = amide oxime (N'-hydroxy...imidamide)
         ("amidoxime", "amide oxime", false, false, ""),
@@ -1616,6 +1618,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("acrylic acid bromide", "acryloyl bromide", false, false, ""),
         ("acrylic acid fluoride", "acryloyl fluoride", false, false, ""),
         ("cinnamic acid chloride", "cinnamoyl chloride", false, false, ""),
+        ("orotic acid chloride", "orotoyl chloride", false, false, ""),
+        ("cinchoninic acid chloride", "cinchoninoyl chloride", false, false, ""),
+        ("hippuric acid chloride", "hippuroyl chloride", false, false, ""),
         ("cinnamic acid bromide", "cinnamoyl bromide", false, false, ""),
         ("cinnamic acid fluoride", "cinnamoyl fluoride", false, false, ""),
         ("crotonic acid chloride", "crotonoyl chloride", false, false, ""),
