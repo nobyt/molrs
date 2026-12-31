@@ -808,7 +808,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // `[2-(4,6-diphenylpyrylium-2-yl)phenyl] benzoate perchlorate`: 陽イオンを持つエステルの後の無機の
         // 対イオン (perchlorate, tetrafluoroborate) も同じ
         let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate"));
-        let cationic = |f: &Frag| f.atoms.iter().any(|a| a.charge > 0 && !(a.elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2));
+        // (ニトロ基・N-オキシドのように負電荷の原子と隣り合う正電荷は数えない)
+        let cationic = |f: &Frag| {
+            (0..f.atoms.len()).any(|i| f.atoms[i].charge > 0 && !(f.atoms[i].elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2) && !f.neighbors(i).iter().any(|&x| f.atoms[x].charge < 0))
+        };
         // `methyl 4-aminobenzoate formate`, `ethyl ...-carboxylate trifluoroacetate`: 最後の酸付加の語は対の酸
         // (置換基は隣の陰イオン = エステルの語に付く)
         let acid_addition = |w: &WordAst| match w {
@@ -817,7 +820,16 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             WordAst::Subst(s) => s.suffixes.is_empty() && matches!(&s.parent.kind, ParentKind::Acid(a, _) if matches!(a.ate, "formate" | "acetate" | "oxalate")) && s.prefixes.iter().all(|p| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "fluoro"))),
             _ => false,
         };
-        let acid_tail = rest.len() >= 2 && yls.len() == 1 && rest.last().is_some_and(|(w, _)| acid_addition(w));
+        // `ethyl 4-aminobenzoate methanesulfonate`, `... benzoate 4-methylbenzenesulfonate`: 最後のスルホナート
+        // (O- 1 つが S(=O)2 に付いた炭素の酸) も対の酸
+        let sulfonate = |f: &Frag| {
+            let neg: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].charge != 0).collect();
+            matches!(neg.as_slice(), [o] if f.atoms[*o].elem == "O" && f.atoms[*o].charge == -1 && {
+                let nb = f.neighbors(*o);
+                matches!(nb.as_slice(), [sx] if f.atoms[*sx].elem == "S" && f.neighbors(*sx).iter().filter(|&&x| f.atoms[x].elem == "O" && f.bond_order(*sx, x) == 2).count() == 2 && f.neighbors(*sx).iter().any(|&x| f.atoms[x].elem == "C"))
+            })
+        };
+        let acid_tail = rest.len() >= 2 && yls.len() == 1 && rest.last().is_some_and(|(w, f)| acid_addition(w) || sulfonate(f));
         let acid_neutral = acid_tail && !rest.iter().any(|(_, f)| cationic(f)) && !yls.iter().any(|(f, _)| cationic(f));
         let last_counter = rest.last().is_some_and(|(w, f)| f.atoms.len() == 1 && matches!(w, WordAst::Ion { .. }))
             || acid_tail
@@ -831,7 +843,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             if acid_neutral {
                 let n = rest.len();
                 for (w, f) in rest[..n - 1].iter_mut() {
-                    if acid_addition(w) {
+                    if acid_addition(w) || sulfonate(f) {
                         for a in f.atoms.iter_mut().filter(|a| a.charge < 0) {
                             a.charge = 0;
                         }
