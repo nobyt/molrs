@@ -2038,6 +2038,9 @@ fn polyphosphoric_acids() {
     for (s, n) in [
         ("OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "pentaphosphoric acid"),
         ("COP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "methyl pentahydrogen tetraphosphate"),
+        ("COP(=O)(O)OP(=O)(O)OCC", "1-ethyl 3-methyl dihydrogen diphosphate"),
+        ("COP(=O)(OC)OP(=O)(O)O", "1,1-dimethyl dihydrogen diphosphate"),
+        ("COP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)OC", "1,7-dimethyl tetrahydrogen tetraphosphate"),
     ] {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }

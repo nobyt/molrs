@@ -366,3 +366,8 @@ static TABLE: &[IonDef] = &[
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydroiodide"], "I", Adduct) },
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydrofluoride"], "F", Adduct) },
 ];
+
+/// `diphosphate` … `hexaphosphate` のリンの数。
+pub fn polyphosphate(w: &str) -> Option<usize> {
+    ["di", "tri", "tetra", "penta", "hexa"].iter().position(|m| w.strip_prefix(m) == Some("phosphate")).map(|k| k + 2)
+}
