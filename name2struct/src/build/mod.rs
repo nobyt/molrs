@@ -732,6 +732,17 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Ion { def, charge, stereo, .. } => {
                 let mut t = template(def.smiles)?;
+                // `1,3-dimethyl dihydrogen diphosphate`: リンに 1, 3, 5, … の番号を付け、水素はエステルの後に割り当てる
+                let located = sites_wanted.iter().flatten().any(|s| s.starts_with('O') && s.ends_with(|c: char| c.is_ascii_digit()));
+                let (hyd, ate) = def.names[0].rsplit_once(' ').unwrap_or(("", def.names[0]));
+                if let (true, Some(n)) = (located, crate::lexicon::ions::polyphosphate(ate)) {
+                    let k = ["hydrogen", "dihydrogen", "trihydrogen", "tetrahydrogen", "pentahydrogen", "hexahydrogen", "heptahydrogen"].iter().position(|h| *h == hyd).map_or(0, |k| k + 1);
+                    t = template(&format!("[O-]{}[O-]", vec!["P(=O)([O-])"; n].join("O")))?;
+                    for (i, p) in (0..t.atoms.len()).filter(|&i| t.atoms[i].elem == "P").collect::<Vec<_>>().into_iter().enumerate() {
+                        t.atoms[p].label = (2 * i + 1).to_string();
+                    }
+                    acid_h.extend(vec![None; k]);
+                }
                 if let (Some(cip), Some(atom)) = (stereo, ["P", "S"].iter().find_map(|e| t.atoms.iter().position(|a| a.elem == *e))) {
                     t.stereo.push(StereoDescriptor::Tetrahedral { atom, cip: *cip, mode: StereoMode::Absolute });
                 }

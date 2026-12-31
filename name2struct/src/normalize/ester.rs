@@ -438,6 +438,7 @@ pub(super) fn ester_word_locants(n: Normalized) -> Normalized {
     for part in lo.split(';') {
         let lead = part.len() - part.trim_start().len();
         hits.extend(ester_word_hits(part.trim()).into_iter().map(|h| base + lead + h));
+        hits.extend(polyphosphate_hits(part.trim()).into_iter().map(|h| base + lead + h));
         base += part.len() + 1;
     }
     if hits.is_empty() {
@@ -463,6 +464,51 @@ pub(super) fn ester_word_locants(n: Normalized) -> Normalized {
     }
     pieces.push(Piece::Src(last_i..t.len()));
     assemble(&n, &pieces)
+}
+
+/// `1,7-bis{[…]methyl} tetrahydrogen tetraphosphate`, `1-ethyl 3-methyl diphosphate`: ポリリン酸のリンの番号
+/// (1, 3, 5, …。P-67.2.2.1) を付けたエステルの語。基は全体が括弧の中か、位置のない簡単なものだけ
+/// (`1,3-dimethylbutyl diphosphate` は基自身のロカント)。
+fn polyphosphate_hits(lo: &str) -> Vec<usize> {
+    const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "phenyl", "benzyl", "tert-butyl"];
+    let mut toks: Vec<(usize, &str)> = vec![];
+    let mut p = 0;
+    for w in lo.split(' ') {
+        toks.push((p, w));
+        p += w.len() + 1;
+    }
+    let Some(n) = toks.pop().and_then(|t| crate::lexicon::ions::polyphosphate(t.1)) else { return vec![] };
+    if toks.last().is_some_and(|t| t.1.ends_with("hydrogen")) {
+        toks.pop();
+    }
+    let mut hits = vec![];
+    while let Some((at, w)) = toks.pop() {
+        let Some((locs, body)) = w.split_once('-') else { break };
+        let nums: Vec<usize> = locs.split(',').filter_map(|x| x.parse().ok()).collect();
+        if nums.len() != locs.split(',').count() || nums.iter().any(|x| x % 2 == 0 || *x > 2 * n - 1) {
+            break;
+        }
+        let mult: &[&str] = match nums.len() {
+            1 => &[""],
+            2 => &["bis", "di"],
+            3 => &["tris", "tri"],
+            4 => &["tetrakis", "tetra"],
+            _ => break,
+        };
+        let whole = |b: &str| {
+            let mut depth = 0i32;
+            b.starts_with(['(', '[', '{']) && b.char_indices().all(|(k, c)| {
+                depth += matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32;
+                depth > 0 || k + c.len_utf8() == b.len()
+            })
+        };
+        if !mult.iter().filter_map(|m| body.strip_prefix(m)).any(|b| PLAIN.contains(&b.trim_start_matches('-')) || whole(b)) {
+            break;
+        }
+        hits.push(at + locs.len());
+    }
+    hits.reverse();
+    hits
 }
 
 /// `O-` を入れるハイフンの位置。

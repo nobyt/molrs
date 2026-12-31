@@ -605,3 +605,13 @@ fn polyphosphates() {
     assert!(!p("methyl pentahydrogen tetraphosphate").contains('.'));
     assert_eq!(p("tetraphosphate").matches('.').count(), 3);
 }
+
+/// ポリリン酸のエステルの番号 (P-67.2.2.1)。基自身のロカントは変えない。
+#[test]
+fn located_polyphosphate_esters() {
+    let p = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
+    assert_eq!(p("1,1-dimethyl dihydrogen diphosphate"), "O(P(=O)(OC)OP(=O)(O)O)C");
+    assert_eq!(p("1-ethyl 3-methyl dihydrogen diphosphate"), "O(P(=O)(O)OP(=O)(OC)O)CC");
+    assert_eq!(p("disodium 1,3-dimethyl diphosphate"), "O(P(=O)([O-])OP(=O)(OC)[O-])C.[Na+].[Na+]");
+    assert_eq!(p("1,3-dimethylbutyl trihydrogen diphosphate"), "O(P(=O)(O)OP(=O)(O)O)C(CC(C)C)C");
+}
