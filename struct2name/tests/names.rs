@@ -2104,3 +2104,19 @@ fn thioites_and_peroxophosphates() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// ハロゲンの付いたチオ酸 (P-67.1.2.6) と、窒素が二重結合をもつリン酸アミド。
+#[test]
+fn halogenated_thio_acids_and_phosphinic_amide_imines() {
+    for (s, n) in [
+        ("OP(=S)(O)F", "phosphorofluoridothioic O,O-acid"),
+        ("CP(=S)(O)F", "methylphosphonofluoridothioic O-acid"),
+        ("COP(=S)(O)F", "O-methyl O-hydrogen phosphorofluoridothioate"),
+        ("COP(=S)(SC)Cl", "O,S-dimethyl phosphorochloridodithioate"),
+        ("CC(C)NP(=O)(SC)Cl", "S-methyl N-(propan-2-yl)phosphoramidochloridothioate"),
+        ("CP(C)(=O)N=C(C)C", "P,P-dimethyl-N-(propan-2-ylidene)phosphinic amide"),
+        ("COP(N=C(C)C)OC", "dimethyl N-(propan-2-ylidene)phosphoramidite"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
