@@ -3397,3 +3397,13 @@ fn ylium_on_indicated_hydrogen_carbon() {
     same("5-phenyl-2H-1,3-thiazol-2-ylium", "S1[C+]=NC=C1C1=CC=CC=C1");
     same("tert-butyl 3-(2-bromoethyl)-4H-indol-4-ylium-1-carboxylate", "N1(C=C(C2=[C+]C=CC=C12)CCBr)C(=O)OC(C)(C)C");
 }
+
+#[test]
+fn bracketed_ring_group_methylamine_is_methanamine() {
+    // `(3-morpholinophenyl)methylamine` (PubChem の多数, OPSIN) = 1-(3-morpholinophenyl)methanamine
+    same("(3-Morpholinophenyl)methylamine", "C1COCCN1C2=CC=CC(=C2)CN");
+    same("(1,3-diphenyl-1H-pyrazol-4-yl)methylamine", "C1=CC=C(C=C1)C2=NN(C=C2CN)C3=CC=CC=C3");
+    // 鎖の基は N に両方
+    same("(3-Aminopropyl)(benzyl)methylamine", "CN(CCCN)CC1=CC=CC=C1");
+    same("(3-Chlorobenzo[b]thiophen-2-ylmethyl)methylamine", "CNCC1=C(C2=CC=CC=C2S1)Cl");
+}
