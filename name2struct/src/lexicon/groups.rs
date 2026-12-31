@@ -415,6 +415,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["selenocarboxy"], "C(=[Se])O", None, ALL, Plain),
     g(&["carboxylato"], "C(=O)[O-]", None, ALL, Plain),
     g(&["carbamoyl"], "C(=O)N", Some("- - N"), ALL, Plain),
+    // `oxamoyl` (CAS, PubChem; 2013 では amino(oxo)acetyl): H2N-CO-CO-
+    g(&["oxamoyl"], "C(=O)C(=O)N", Some("- - - - N"), ALL, Retained),
     g(&["carbamimidoyl"], "C(=N)N", Some("- N' N"), sets::MODERN, Spelling),
     g(&["amidino"], "C(=N)N", Some("- N' N"), sets::OLD, Retained),
     g(&["hydroperoxy"], "OO", None, ALL, Plain),

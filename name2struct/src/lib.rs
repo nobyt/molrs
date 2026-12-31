@@ -882,15 +882,16 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
                 unsat[b.b] = true;
             }
         }
-        fn cyc(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>]) -> bool {
+        // (5 員環には不飽和の原子も要る: 置換基の飽和環 `cyclopentyl`, `pyrrolidin-1-yl` は数えない)
+        fn cyc(a: usize, path: &mut Vec<usize>, adj: &[Vec<usize>], unsat: &[bool]) -> bool {
             let last = *path.last().unwrap();
             if path.len() == 5 {
-                return adj[last].contains(&a);
+                return adj[last].contains(&a) && path.iter().any(|&x| unsat[x]);
             }
             for &y in &adj[last] {
                 if !path.contains(&y) {
                     path.push(y);
-                    if cyc(a, path, adj) {
+                    if cyc(a, path, adj, unsat) {
                         return true;
                     }
                     path.pop();
@@ -898,7 +899,7 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
             }
             false
         }
-        (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj))
+        (0..n).any(|a| c.atoms[a].element == "C" && !unsat[a] && adj[a].len() >= 2 && cyc(a, &mut vec![a], &adj, &unsat))
     })
 }
 
