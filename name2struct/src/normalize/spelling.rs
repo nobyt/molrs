@@ -1006,6 +1006,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
         ("thioacetamide", "ethanethioamide", false, false, ""),
         ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
+        ("thiobenzaldehyde", "benzenecarbothialdehyde", false, false, ""),
         ("selenoacetamide", "ethaneselenoamide", false, false, ""),
         ("selenobenzamide", "benzenecarboselenoamide", false, false, ""),
         ("selenoformamide", "methaneselenoamide", false, false, ""),
@@ -3208,6 +3209,31 @@ pub(super) fn bitartrate(n: Normalized) -> Normalized {
     let quaternary = head.ends_with("ium") || head.ends_with("choline") || head.ends_with("carnitine");
     let r = if quaternary { " hydrogen L-tartrate" } else { " L-tartaric acid" };
     replace_hits(n, &t, vec![(i, e, r.to_string())])
+}
+
+/// `N-methyl-4-methoxy-benzylamine` (PubChem): 番号付きの接頭語と `benzylamine` の間のハイフンを除く
+/// (ハイフンで区切ると 4-methoxy が amine の兄弟になり、N- の読みが崩れる)
+pub(super) fn hyphen_before_benzylamine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("-benzylamine") {
+        let i = from + k;
+        from = i + 1;
+        let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |p| p + 1);
+        let pre = &lo[ws..i];
+        // 直前が小文字の接頭語で、その接頭語に番号のロカントがある (`4-methoxy-`)
+        let last = pre.rsplit('-').next().unwrap_or("");
+        let has_loc = pre.split('-').rev().nth(1).is_some_and(|l| l.split(',').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())));
+        if last.len() > 2 && last.bytes().all(|c| c.is_ascii_lowercase()) && has_loc {
+            hits.push((i, i + 1, String::new()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
 }
 
 /// `octanoylcarnitine`, `acetyl-L-carnitine`, `L-carnitine`: アシル基は 3 位の O に付く。L = 3R、D = 3S

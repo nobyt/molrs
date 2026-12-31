@@ -3590,3 +3590,13 @@ fn vitamin_and_metabolite_trivial_names() {
     // (ロカントのない接頭語は位置が決まらない: `methylglutathione` は PubChem では N-メチル)
     assert!(name2struct::parse("Methylglutathione").is_err());
 }
+
+#[test]
+fn n_locant_alkyl_is_not_nested_into_n_free_group() {
+    // N のロカントのアルキルは phenoxy / morpholino に入れ子にしない (PubChem, OPSIN)
+    same("N,N-Diethylmorpholinoacetamide", "CCN(CC)C(=O)CN1CCOCC1");
+    same("N-ethylphenoxyacetamide", "CCNC(=O)COC1=CC=CC=C1");
+    // `4-methoxy-benzylamine` のハイフン、`thiobenzaldehyde`
+    same("N-[isopropylsulfonyl]-4-methoxy-benzylamine", "CC(C)S(=O)(=O)NCC1=CC=C(C=C1)OC");
+    same("4-(2-Fluoroprop-2-enyl)thiobenzaldehyde", "C=C(CC1=CC=C(C=C1)C=S)F");
+}

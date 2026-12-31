@@ -631,7 +631,7 @@ impl<'a> Parser<'a> {
         // 入れ子 (N-(benzoylmethyl)) で読む
         let primary = if single_atom_parent(&s.parent.kind) && !acyl_then_alkyl(s) { -top } else { top };
         (
-            basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + flat_hetero_alkyl_amine(s) + split_ylidene_on_metal(self.lx.text(), s),
+            basic_mult_compound(s) + flat_style_compound(s) + glued_thio(s) + alkyl_nested_before_silyl(self.lx.text(), s) + flat_hetero_alkyl_amine(s) + split_ylidene_on_metal(self.lx.text(), s) + alkyl_nested_after_n_locant(s),
             inner_front_locants(self.lx.text(), s),
             primary,
             inner_unlocanted(s),
