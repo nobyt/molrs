@@ -1415,12 +1415,44 @@ fn markush_dative_bonds() {
     for t in ["[Fe]<-NCC", "[Fe]NCC |C:1.0|"] {
         assert_eq!(assigned("*CN[Fe] |$R1;;;$,C:2.2|", &none, t), ["R1=*C"], "{t}");
     }
-    let haptic = parse("[Fe]*.C1=CC=CC1 |m:1:2.3.4.5,C:1.0|");
-    assert!(haptic.markush(&none).is_err());
     // 単結合で描かれた定義は、配位結合でつながる基に一致しない
     let amino = described("R1", "amino or methylamino");
     assert_eq!(assigned("*[Fe] |$R1;$|", &amino, "CN[Fe]"), ["R1=*NC"]);
     assert!(assigned("*[Fe] |$R1;$|", &amino, "CN->[Fe]").is_empty());
+}
+
+#[test]
+fn markush_haptic_bonds() {
+    let fits = |figure: &str, options: &MarkushOptions, compound: &str| {
+        let target = MarkushTarget::from_cxsmiles(&parse(compound)).unwrap();
+        parse(figure).markush(options).unwrap().is_match(&target).unwrap()
+    };
+    let ferrocene = "*[Fe+2]*.C1=CC=C[CH-]1.C1=CC=C[CH-]1 |m:0:3.4.5.6.7,2:8.9.10.11.12,C:0.0,2.1|";
+    let methyl = "*[Fe+2]*.C1=CC=C[CH-]1.CC1=CC=C[CH-]1 |m:0:3.4.5.6.7,2:9.10.11.12.13,C:0.0,2.1|";
+    // 同じ化合物で、負電荷の位置が違う
+    let moved = "*[Fe+2]*.C1=CC=C[CH-]1.C[C-]1C=CC=C1 |m:0:3.4.5.6.7,2:9.10.11.12.13,C:0.0,2.1|";
+    let ruthenium = methyl.replace("Fe", "Ru");
+    let half = "*[Fe+2].C1=CC=C[CH-]1.CC1=CC=C[CH-]1 |m:0:3.4.5.6.7,C:0.0|";
+    let none = MarkushOptions::default();
+    assert!(fits(ferrocene, &none, ferrocene));
+    assert!(!fits(ferrocene, &none, methyl));
+    let figure = "*[Fe+2]*.C1=CC=C[CH-]1.*C1=CC=C[CH-]1 |$;;;;;;;;R1;;;;;$,m:0:3.4.5.6.7,2:9.10.11.12.13,C:0.0,2.1|";
+    let r1 = described("R1", "C1-4 alkyl");
+    for (compound, expected) in [(methyl, true), (moved, true), (ferrocene, false), (&ruthenium, false), (half, false)] {
+        assert_eq!(fits(figure, &r1, compound), expected, "{compound}");
+    }
+    // 置換基の位置も決まっていないアレーン錯体
+    let figure = "Cl[Ru]*.C1=CC=CC=C1.** |$;;;;;;;;;;R1$,m:2:3.4.5.6.7.8,9:3.4.5.6.7.8,C:2.1|";
+    let ethyl = "Cl[Ru]*.C1=CC=C(CC)C=C1 |m:2:3.4.5.6.9.10,C:2.1|";
+    assert!(fits(figure, &r1, ethyl));
+    assert!(!fits(figure, &r1, "Cl[Ru]*.C1=CC=CC=C1 |m:2:3.4.5.6.7.8,C:2.1|"));
+    // 一部の原子だけの配位や、エテンの配位は別のもの
+    assert!(!fits(figure, &r1, "Cl[Ru]*.C1=CC=C(CC)C=C1 |m:2:3.4.5.6,C:2.1|"));
+    let ethene = "Cl[Pt]*.C=C |m:2:3.4,C:2.1|";
+    assert!(fits(ethene, &none, ethene));
+    assert!(!fits(ethene, &none, "Cl[Pt]*.CC |m:2:3.4,C:2.1|"));
+    // 金属のない環でも、負電荷の位置は問わない
+    assert!(fits("C[C-]1C=CC=C1", &none, "CC1=CC=C[CH-]1"));
 }
 
 #[test]

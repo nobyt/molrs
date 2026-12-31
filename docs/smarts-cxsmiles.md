@@ -109,6 +109,7 @@ echo 'COc1ccc(Cl)cc1' | cargo run --release -p molrs-core --example markush -- \
 Unlike `parse_cxsmarts`, Markush matching treats Kekulé rings as matching aromatic rings and disallows unannotated extra substituents by default.
 
 - **R-group definitions**: Supplied via `RG:` or `MarkushOptions::define`. Undefined R-groups match any substituent or H; ring `*` matches any single atom. Common abbreviations (`OMe`, `Boc`, etc.) expand automatically. Symbolic counts `(R)n` are tested for $n \in [0, 10]$. Ring formation between R-groups and unannotated extra substituents can be enabled via `MarkushOptions` (`linked` / `extra`). Unused extension items are reported in `Markush::ignored`.
+- **Dative and haptic bonds**: `C:` matches as `->`. When it leads to an `m:` atom (ferrocene, arene complexes), every listed atom donates to the metal. Read compounds written this way with `MarkushTarget::from_cxsmiles`, since `to_graph` keeps the virtual `*`. The negative charge of a cyclopentadienyl ring may be drawn on any of its carbons.
 - **Natural-language definitions (`MarkushOptions::describe` / `:=` in CLI)**:
   - Supports English and Japanese chemical class phrases (e.g., `C1-6アルコキシ`, `hydrogen, halogen or C1-4 alkyl`, `phenyl optionally substituted with 1-3 halogen`, `ハロゲンで置換されていてもよいフェニル`).
   - Substitution clauses apply only to the immediately adjacent group and run until `;`; unlisted substituents are disallowed.
