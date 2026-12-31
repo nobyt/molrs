@@ -1524,10 +1524,7 @@ impl<'a> Namer<'a> {
                 let t = text(&at, &if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() });
                 if !dbl.is_empty() || !trp.is_empty() {
                     // `[1,1'-bi(cyclohexane)]-1,2'-diene`, `[1,1'-bi(cyclohexan)]-3-ene` (P-31.1.7)
-                    let first = if dbl.is_empty() { &trp } else { &dbl };
-                    let tail = ene_text("", &dbl, &trp, false);
-                    let tail = tail.strip_prefix('a').unwrap_or(&tail);
-                    let t = if first.len() > 1 && !di(first.len()).starts_with('o') { t } else { t.strip_suffix("e)").map(|x| format!("{x})")).or(t.strip_suffix('e').map(str::to_string)).unwrap_or(t) };
+                    let (t, tail) = with_enes(t, &dbl, &trp);
                     format!("[{t}]{tail}")
                 } else if matches!(j.end, End::None) && charged.is_empty() { t } else { format!("[{t}]") }
             }
@@ -1543,9 +1540,11 @@ impl<'a> Namer<'a> {
                 format!("{}{}{own},{}-spirobi[{c}]", lambdas(r, Some(s)), ends(s).0, ends(s).1)
             }
             // `7,7'-spirobi[bicyclo[4.1.0]heptane]` (P-24.3.1)
-            Some(r) if !self.opt.full && r.comps.len() == 2 && dbl.is_empty() && trp.is_empty() && r.comps.iter().all(|c| c.style != Style::Mancude && c.name == r.comps[0].name && rings::block_bonds(m, &c.atoms).len() > c.atoms.len() && c.atoms.iter().all(|&a| m.is_c(a))) => {
+            Some(r) if !self.opt.full && r.comps.len() == 2 && r.comps.iter().all(|c| c.style != Style::Mancude && c.name == r.comps[0].name && rings::block_bonds(m, &c.atoms).len() > c.atoms.len() && c.atoms.iter().all(|&a| m.is_c(a))) => {
                 let (s, c) = (r.links[0], &r.comps[0]);
-                format!("{},{}-spirobi[{}]", ends(s).0, ends(s).1, if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() })
+                let t = if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() };
+                let (t, tail) = with_enes(t, &dbl, &trp);
+                format!("{},{}-spirobi[{t}]{tail}", ends(s).0, ends(s).1)
             }
             Some(r) => {
                 let texts: Vec<String> = r.comps.iter().enumerate().map(|(i, c)| {
@@ -3234,6 +3233,22 @@ fn ene_text(st: &str, d: &[(Loc, String, usize, usize)], t: &[(Loc, String, usiz
         if omit { out.push_str(&format!("{}{w}", di(v.len()))) } else { out.push_str(&format!("-{}-{}{w}", l(v), di(v.len()))) }
     }
     out
+}
+
+/// 環集合とスピロ環の名前と、括弧の外に書く不飽和語尾 (P-31.1.7)。母音の前では名前の末尾の e を落とす。
+#[allow(clippy::type_complexity)]
+fn with_enes(t: String, d: &[(Loc, String, usize, usize)], y: &[(Loc, String, usize, usize)]) -> (String, String) {
+    let first = if d.is_empty() { y.len() } else { d.len() };
+    if first == 0 {
+        return (t, String::new());
+    }
+    let tail = ene_text("", d, y, false);
+    let tail = tail.strip_prefix('a').unwrap_or(&tail).to_string();
+    if first > 1 && !di(first).starts_with('o') {
+        return (t, tail);
+    }
+    let short = t.strip_suffix("e)").map(|x| format!("{x})")).or(t.strip_suffix('e').map(str::to_string));
+    (short.unwrap_or(t), tail)
 }
 
 /// yl の名前が、括弧なしで使えるか。

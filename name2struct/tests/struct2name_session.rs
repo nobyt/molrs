@@ -588,6 +588,7 @@ fn unsaturated_ring_assemblies() {
     for (name, smiles) in [
         ("[1,1'-bi(cyclohexane)]-1,2'-diene", "C1=C(CCCC1)C1C=CCCC1"),
         ("[1,1'-bi(cyclohexan)]-1(6),1'-dien-2-ol", "OC1CCCC=C1C1=CCCCC1"),
+        ("2,2'-spirobi[bicyclo[2.2.1]heptane]-5,5'-diene", "C12C3(CC(C=C1)C2)C1C=CC(C3)C1"),
         ("[2,2'-bi(bicyclo[2.2.2]octane)]-5,5'-diene", "C1C2CCC(C=C2)C1C1CC2CCC1C=C2"),
         ("[1,1'-bi(cyclohexan)]-3'-en-4-yl acetate", "CC(=O)OC1CCC(CC1)C1CCC=CC1"),
         ("[1,1':4',1''-tercyclohexane]-1',2-diene", "C1=CC(CCC1)C1=CCC(CC1)C1CCCCC1"),

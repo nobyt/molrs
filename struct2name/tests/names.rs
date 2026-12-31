@@ -1683,7 +1683,7 @@ fn acid_salts_of_bisphosphonates() {
 fn bridged_system_with_more_double_bonds() {
     check(&[
         // P-25.4.3.4.2 (j)
-        ("O1CC=CC23C=CC(C=C12)CC3", "2H,7H-4a,7-ethano[1]benzopyran"),
+        ("O1CC=CC23C=CC(C=C12)CC3", "2H,7H-4a,7-ethano-1-benzopyran"),
         ("C1=CC2CCC1c1cc3ccccc3cc12", "1,4-dihydro-1,4-ethanoanthracene"),
         ("C1CC23C=CC1C=C2CCCC3", "5,6,7,8-tetrahydro-2H-2,4a-ethanonaphthalene"),
     ]);
@@ -1970,5 +1970,7 @@ fn hydro_ring_assemblies() {
         ("C1=CCCC(C1)C1CCCCC1", "[1,1'-bi(cyclohexan)]-3-ene"),
         ("C1=CC2CC1CC2C1CC2CC1C=C2", "[2,2'-bi(bicyclo[2.2.1]heptane)]-5,5'-diene"),
         ("OC(=O)C1C(C2CC2)=C1C1CC1", "[1,1':2',1''-tercyclopropan]-1'-ene-3'-carboxylic acid"),
+        ("C12C3(CC(C=C1)C2)C1CCC(C3)C1", "2,2'-spirobi[bicyclo[2.2.1]heptan]-5-ene"),
+        ("C1SCC23C=CC=CC12CC3", "1H,3H-3a,7a-ethano-2-benzothiophene"),
     ]);
 }

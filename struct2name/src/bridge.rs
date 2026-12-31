@@ -417,7 +417,11 @@ fn assemble(m: &Mol, name: &str, nums: &[Num], c: &[usize], segs: &[Bridge]) -> 
             text.push_str(&format!("{}-{mult}{body}", l.join(":")));
             i = j;
         }
-        text.push_str(&fused::bracketed(name));
+        // `3a,7a-ethano-2-benzothiophene`, `…-4,6-methano[1,3,2]benzodioxaborole` (P-25.4.3.4, P-44.2.2)
+        match name.split_once('-') {
+            Some((l, _)) if l.bytes().all(|c| c.is_ascii_digit()) => text.push_str(&format!("-{name}")),
+            _ => text.push_str(&fused::bracketed(name)),
+        }
         best = Some((key, text, vec![full]));
     }
     let (k, name, nums) = best?;
