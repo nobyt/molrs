@@ -21,6 +21,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         hyphened_ester_words,
         hyphened_glycoside,
         greek_steroid,
+        diazolin,
+        ring_in_round_brackets,
         purine_f,
         purine_g,
     ];
@@ -45,6 +47,48 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
     seen
 }
 
+/// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin
+fn diazolin(name: &str) -> Option<String> {
+    name.contains("-diazolin").then(|| name.replace("1,2-diazolin", "2-pyrazolin").replace("1,3-diazolin", "2-imidazolin")).filter(|x| x != name)
+}
+
+/// ACD の `2-(4-oxo(3-hydroquinazolin-2-yl))phenol`: 接頭語の後で丸括弧に入れた環の基が、囲む基の終わりにあるもの
+/// → `2-(4-oxo-3-hydroquinazolin-2-yl)phenol`。`1-methyl-2-oxo(3-hydroquinolyl)` の 3 は結合点
+fn ring_in_round_brackets(name: &str) -> Option<String> {
+    const BEFORE: &[&str] = &["oxo", "yl", "imino", "amino", "cyano", "nitro", "fluoro", "chloro", "bromo", "iodo", "oxy", "thio", "ylidene"];
+    const OLD_YL: &[&str] = &["quinolyl", "isoquinolyl", "pyridyl", "quinolylidene", "pyridylidene", "isoquinolylidene"];
+    let mut cuts: Vec<(usize, usize, String)> = Vec::new();
+    for (i, _) in name.match_indices('(') {
+        let ws = name[..i].rfind(['(', '[', '{', ' ']).map_or(0, |p| p + 1);
+        // (`[2-(3-methylphenyl)(2-hydrobenzotriazol-5-yl)]amino`: 前の接頭語が括弧)
+        let bracket = name[..i].ends_with([')', ']']) && open_of(name, i - 1).is_some_and(|o| name[..o].strip_suffix('-').is_some_and(|x| x.ends_with(digit)));
+        if !bracket && (!name[ws..i].contains(digit) || !BEFORE.iter().any(|w| name[..i].ends_with(w))) {
+            continue;
+        }
+        let Some(e) = close_of(name, i) else { continue };
+        let inner = &name[i + 1..e];
+        if !inner.starts_with(digit) || inner.contains(['(', ' ']) || !name[e + 1..].starts_with([')', ']', '}']) {
+            continue;
+        }
+        if !["yl", "ylidene", "ylthio", "yloxy", "ylamino", "ylmethyl"].iter().any(|w| inner.ends_with(w)) {
+            continue;
+        }
+        let inner = match inner.split_once("-hydro") {
+            Some((l, r)) if l.len() <= 2 && OLD_YL.contains(&r) => format!("{l}-{r}"),
+            _ => inner.to_string(),
+        };
+        cuts.push((i, e + 1, format!("-{inner}")));
+    }
+    if cuts.is_empty() {
+        return None;
+    }
+    let mut out = name.to_string();
+    for (a, b, x) in cuts.into_iter().rev() {
+        out.replace_range(a..b, &x);
+    }
+    Some(out)
+}
+
 fn digit(c: char) -> bool {
     c.is_ascii_digit()
 }
@@ -59,6 +103,24 @@ fn close_of(s: &str, open: usize) -> Option<usize> {
                 depth -= 1;
                 if depth == 0 {
                     return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 閉じ括弧 `close` に対する開き括弧の位置
+fn open_of(s: &str, close: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in s[..=close].char_indices().rev() {
+        match c {
+            ')' | ']' | '}' => depth += 1,
+            '(' | '[' | '{' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
                 }
             }
             _ => {}

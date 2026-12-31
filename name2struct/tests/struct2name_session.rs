@@ -1202,3 +1202,16 @@ fn ring_position_spellings() {
         same(name, smiles);
     }
 }
+
+/// ACD の丸括弧に入れた環の基と diazolin
+#[test]
+fn acd_bracketed_rings() {
+    for (name, smiles) in [
+        ("3-methyl-1-phenyl-1,2-diazolin-5-one", "CC1=NN(c2ccccc2)C(=O)C1"),
+        ("2-(4-oxo-3-phenyl(3-hydroquinazolin-2-ylthio))acetamide", "NC(=O)CSC1=Nc2ccccc2C(=O)N1c1ccccc1"),
+        ("(2E)-3-(1-methyl-2-oxo(3-hydroquinolyl))-N-phenylprop-2-enamide", "CN1c2ccccc2C=C(/C=C/C(=O)Nc2ccccc2)C1=O"),
+        ("N-[2-(4-methylphenyl)(2-hydrobenzotriazol-5-yl)]acetamide", "CC(=O)Nc1ccc2nn(-c3ccc(C)cc3)nc2c1"),
+    ] {
+        same(name, smiles);
+    }
+}
