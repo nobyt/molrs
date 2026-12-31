@@ -216,6 +216,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         r.name = name.to_string();
         return Ok(r);
     }
+    // 試薬の純度 `..., 98%`, `... 99.999%`, `..., >=95%` も読み捨てる
+    if let Some(core) = purity_strip(name) {
+        let mut r = parse(core)?;
+        r.name = name.to_string();
+        return Ok(r);
+    }
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
     }
@@ -914,4 +920,17 @@ fn ci_tag_strip(name: &str) -> Option<&str> {
     let o = name.rfind(" (")?;
     let inner = name[o + 2..].strip_suffix(')')?;
     (!inner.is_empty() && inner.split(',').all(|x| x.strip_suffix("CI").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())))).then(|| name[..o].trim_end())
+}
+
+/// 末尾の純度 `, 98%`, ` 99.999%`, `, >=95%`, `,98.00%` を外した名前
+fn purity_strip(name: &str) -> Option<&str> {
+    let t = name.trim_end().strip_suffix('%')?.trim_end();
+    let num = t.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if num.len() == t.len() || !t[num.len()..].starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let core = num.trim_end_matches(['>', '=', '\u{2265}', '~']).trim_end();
+    let core = core.strip_suffix(',').unwrap_or(core).trim_end();
+    // (`50%` だけの名前や、`-50%` のように語に続く数は外さない)
+    (core.len() < num.len() && !core.is_empty() && !core.ends_with('-')).then_some(core)
 }

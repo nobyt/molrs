@@ -3407,3 +3407,10 @@ fn bracketed_ring_group_methylamine_is_methanamine() {
     same("(3-Aminopropyl)(benzyl)methylamine", "CN(CCCN)CC1=CC=CC=C1");
     same("(3-Chlorobenzo[b]thiophen-2-ylmethyl)methylamine", "CNCC1=C(C2=CC=CC=C2S1)Cl");
 }
+
+#[test]
+fn trailing_purity_is_ignored() {
+    // 試薬の純度 `, 95%`, `,98.00%`, ` 99%` は読み捨てる
+    same("6-(2-Chloro-4-methylphenyl)picolinic acid, 95%", "C(C1=CC=CC(=N1)C1=C(C=C(C=C1)C)Cl)(=O)O");
+    same("benzoic acid 99%", "C(C1=CC=CC=C1)(=O)O");
+}
