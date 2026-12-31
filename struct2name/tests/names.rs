@@ -2012,3 +2012,27 @@ fn many_benzo_prefixes() {
     assert_eq!(smiles_to_iupac(&ring("C(=O)", "C2=O", 7)).unwrap(), "5H-heptabenzo[a,d,g,j,m,p,s][21]annulene-5,10,15,20,25,30,35-heptone");
     assert_eq!(smiles_to_iupac(&ring("O", "O2", 5)).unwrap(), "pentabenzo[b,e,h,k,n][1,4,7,10,13]pentaoxacyclopentadecine");
 }
+
+/// P-28.3: `septi`, `octi`, `novi`, `deci`。
+#[test]
+fn long_ring_assemblies() {
+    let chain = |first: &str, unit: &str, last: &str, n: usize| (0..n - 2).fold(first.to_string(), |s, i| s + &unit.replace('@', &format!("%{}", 20 + i))) + last;
+    assert_eq!(
+        smiles_to_iupac(&chain("c1ccsc1", "-c@ccc(s@)", "-c1cccs1", 8)).unwrap(),
+        "2,2':5',2'':5'',2''':5''',2'''':5'''',2''''':5''''',2'''''':5'''''',2'''''''-octithiophene"
+    );
+    assert_eq!(
+        smiles_to_iupac(&chain("c1ccc(cc1)", "-c@ccc(cc@)", "-c1ccccc1", 7)).unwrap(),
+        "1,1':4',1'':4'',1''':4''',1'''':4'''',1''''':4''''',1''''''-septiphenyl"
+    );
+}
+
+#[test]
+fn polyphosphoric_acids() {
+    for (s, n) in [
+        ("OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "pentaphosphoric acid"),
+        ("COP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "methyl pentahydrogen tetraphosphate"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
