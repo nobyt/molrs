@@ -875,6 +875,9 @@ fn amide_and_hydrazide_prefixes() {
         ("N-(4l5-dinaphtho[2,1-d:1',2'-f][1,3,2]dioxaphosphepin-4-ylidene)methanesulfonamide", "CS(=O)(=O)N=P1OC2=C(C3=C(O1)C=CC1=CC=CC=C31)C1=CC=CC=C1C=C2"),
         // 立体だけが違う二つの置換基を持つ中心
         ("(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane", "[P@@]([C@H](C)CC)([C@@H](C)CC)C1=CC=CC=C1"),
+        // 環の二重結合は E/Z の位置番号から始まる
+        ("(5Z,7Z,9Z)-benzo[8]annulene-7-carboxylic acid", "C1=CC=C2/C=C\\C(C(=O)O)=C\\C=C/C2=C1"),
+        ("benzo[8]annulene", "c1ccc2C=CC=CC=Cc2c1"),
         // 二つの hydro の炭素の陰イオン
         ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
         ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),

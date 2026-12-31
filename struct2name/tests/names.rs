@@ -2507,3 +2507,15 @@ fn centres_between_enantiomeric_groups() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 縮合した 8 員環の E/Z (前は `(2Z,4Z,6Z)-bicyclo[6.4.0]dodeca-1(12),2,4,6,8,10-hexaene` になった)
+#[test]
+fn medium_ring_double_bonds() {
+    for (smi, want) in [
+        ("C1=C\\C=C/c2ccccc2\\C=C/1", "(5Z,7Z,9Z)-benzo[8]annulene"),
+        ("OC(=O)C1=C/C=C\\c2ccccc2/C=C\\1", "(5Z,7E,9Z)-benzo[8]annulene-7-carboxylic acid"),
+        ("c1ccc2C=CC=CC=Cc2c1", "benzo[8]annulene"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

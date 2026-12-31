@@ -357,8 +357,8 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
         if n == 5 {
             if let [m] = &parts[..] {
                 queue.push_front(opt);
-                // 立体だけが合わない (籠の `@` がありえない組み合わせなど) なら、環の名前を変えても同じ
-                if only_stereo {
+                // アダマンタンの `@` がありえない組み合わせなら、ほかの環の名前を変えても同じ
+                if only_stereo && tried.iter().any(|n| n.contains("adamantan")) {
                     continue;
                 }
                 ring_variants(m).into_iter().rev().for_each(|o| queue.push_front(o));
