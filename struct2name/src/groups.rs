@@ -550,9 +550,33 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
             let ez = m.ez.get(&key(c, x)).copied();
             let mut g = match ye {
                 "N" if m.plain_n(yy) && m.adj[yy].iter().all(|x| x.1 == 1) => {
-                    let mut g = mk(s(AMIDE + 3, "imidamide", "carboximidamide", ""));
-                    g.tags = vec![(yy, "N"), (x, "N'")];
-                    g
+                    // アミドラゾン、ヒドラジジン (P-66.4.2.1, P-66.4.3.1)
+                    let far = |n: usize| m.hydrazine_partner(n).filter(|&b| m.ylium && m.adj[b].iter().all(|x| x.1 == 1 || m.is_c(x.0)));
+                    match (far(x), far(yy)) {
+                        (None, None) => {
+                            let mut g = mk(s(AMIDE + 3, "imidamide", "carboximidamide", ""));
+                            g.tags = vec![(yy, "N"), (x, "N'")];
+                            g
+                        }
+                        (Some(a), None) => {
+                            let mut g = mk(s(AMIDE + 4, "hydrazonamide", "carbohydrazonamide", ""));
+                            g.core.push(a);
+                            g.tags = vec![(yy, "N"), (a, "N'")];
+                            g
+                        }
+                        (None, Some(b)) => {
+                            let mut g = mk(s(HYDRAZIDE + 2, "imidohydrazide", "carboximidohydrazide", ""));
+                            g.core.push(b);
+                            g.tags = vec![(yy, "N"), (b, "N'"), (x, "N''")];
+                            g
+                        }
+                        (Some(a), Some(b)) => {
+                            let mut g = mk(s(HYDRAZIDE + 3, "hydrazonohydrazide", "carbohydrazonohydrazide", ""));
+                            g.core.extend([a, b]);
+                            g.tags = vec![(yy, "N"), (b, "N'"), (a, "N''")];
+                            g
+                        }
+                    }
                 }
                 "O" if r.is_empty() && h == 1 => {
                     let mut g = mk(s(ACID + 4, "imidic acid", "carboximidic acid", ""));
@@ -781,7 +805,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
                 return;
             } else if let Some(n2) = m.hydrazine_partner(yy).filter(|_| m.adj[yy].iter().all(|x| x.1 == 1)) {
                 core.push(n2);
-                let mut g = group(s(HYDRAZIDE + 2, "", if s6 { "sulfonohydrazide" } else { "sulfinohydrazide" }, ""), None, z, core);
+                let mut g = group(s(HYDRAZIDE + 4, "", if s6 { "sulfonohydrazide" } else { "sulfinohydrazide" }, ""), None, z, core);
                 g.tags = vec![(yy, "N"), (n2, "N'")];
                 g
             } else {

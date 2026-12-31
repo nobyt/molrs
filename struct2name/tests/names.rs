@@ -2282,3 +2282,24 @@ fn skeletal_ions_are_the_parent() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// アミドラゾンとヒドラジジン (P-66.4.2, P-66.4.3)
+#[test]
+fn hydrazonamides_and_imidohydrazides() {
+    for (s, n) in [
+        ("CC(N)=NN", "ethanehydrazonamide"),
+        ("CC(=N)NN", "ethanimidohydrazide"),
+        ("CC(=NN)NN", "ethanehydrazonohydrazide"),
+        ("NC(=NNC)c1ccccc1", "N'-methylbenzenecarbohydrazonamide"),
+        ("CCN=C(c1ccccc1)N(C)Nc1ccccc1", "N''-ethyl-N-methyl-N'-phenylbenzenecarboximidohydrazide"),
+        ("CN(C)C=NN=C(C)C", "N,N-dimethyl-N'-(propan-2-ylidene)methanehydrazonamide"),
+        ("NC(=NNC)c1ccc(cc1)C(N)=NNC", "N'1,N'4-dimethylbenzene-1,4-dicarbohydrazonamide"),
+        ("NC(N)=NN=Cc1ccccc1", "N''-benzylidenecarbonohydrazonic diamide"),
+        ("NNC(=N)NN", "hydrazinecarboximidohydrazide"),
+        ("NNC(=NN)NN", "hydrazinecarbohydrazonohydrazide"),
+        ("NC(=NN)N1CCCCC1", "piperidine-1-carbohydrazonamide"),
+        ("CC(=N)NNC(C)=O", "N'-ethanimidoylacetohydrazide"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

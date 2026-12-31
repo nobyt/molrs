@@ -1224,7 +1224,16 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
             }
             let mut c = f.find_label(k)?;
             // `N'1,N'4-...benzene-1,4-dicarboximidamide`: k 位に付いた接尾語の炭素
-            let amidine = |a: usize| f.neighbors(a).into_iter().filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N')).count() == 2;
+            // (`N'1,N'2-…ethanedihydrazonamide`, `N'1,N'4-…dicarboximidohydrazide`: N の先の N も)
+            let own = |i: usize| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N') && f.atoms[i].label[1..].bytes().all(|b| b == b'\'');
+            let group = |a: usize| -> Vec<usize> {
+                let mut v: Vec<usize> = Vec::new();
+                for i in f.neighbors(a).into_iter().filter(|&i| f.atoms[i].elem == "N") {
+                    v.extend(std::iter::once(i).chain(f.neighbors(i).into_iter().filter(|&j| j != a)).filter(|&j| own(j)));
+                }
+                v
+            };
+            let amidine = |a: usize| group(a).len() >= 2;
             if !amidine(c) {
                 let mut it = f.neighbors(c).into_iter().filter(|&a| f.atoms[a].elem == "C" && amidine(a));
                 if let (Some(a), None) = (it.next(), it.next()) {
@@ -1232,14 +1241,17 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 }
             }
             let primes = |l: &str| l.len() - l.trim_end_matches('\'').len();
-            let mut ns: Vec<(usize, usize)> = f
-                .neighbors(c)
+            let mut ns: Vec<(usize, usize)> = group(c)
                 .into_iter()
-                .filter(|&i| f.atoms[i].scope == 0 && f.atoms[i].elem == "N" && f.atoms[i].label.starts_with('N') && f.atoms[i].label[1..].bytes().all(|b| b == b'\''))
                 .map(|i| (primes(&f.atoms[i].label), i))
                 .collect();
             ns.sort();
             ns.get(np).map(|x| x.1)
+        })
+        .or_else(|| {
+            // `N''-(2-nitrophenyl)…propanehydrazonamide`: 置換できない =N- も数えた書き方 (= N')
+            let a = f.find_label(t.strip_suffix('\'').filter(|x| matches!(*x, "N'" | "N''"))?)?;
+            f.neighbors(a).into_iter().any(|i| f.atoms[i].elem == "N" && f.atoms[i].label.is_empty() && f.neighbors(i).len() == 2).then_some(a)
         })
         .or_else(|| {
             // `N1-..., N2-...oxalamide` = N, N'

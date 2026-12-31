@@ -1695,6 +1695,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("xabc-trithiodicarbonic-diamide", "xabc-trithiodicarbonic-diamide", "NC(=S)SC(=S)N", "N1|N 1 - 2 3 - N3|N'", ALL) },
     // `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4)
     RingDef { allow_suffix: false, ..r("imidodicarbonic-diamide", "imidodicarbonic-diamide", "NC(=O)NC(=O)N", "N1|N 1 - 2 3 - N3|N'", ALL) },
+    // P-66.4.2.2
+    RingDef { allow_suffix: false, ..r("carbonohydrazonic-diamide", "carbonohydrazonic-diamide", "NC(N)=NN", "N - N' - N''", ALL) },
     RingDef { allow_suffix: false, ..r("biuret", "biuret", "NC(=O)NC(=O)N", "1 2 - 3 4 - 5", sets::OLD) },
     RingDef { allow_suffix: false, ..r("benzil", "benzil", "C(=O)(c1ccccc1)C(=O)c1ccccc1", "- - 1 2 3 4 5 6 - - 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("acetoacetamide", "acetoacetamid", "CC(=O)CC(=O)N", "4 3 - 2 1 - N", sets::OLD) },

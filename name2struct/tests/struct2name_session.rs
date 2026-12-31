@@ -800,3 +800,25 @@ fn aminides_and_isocyanate_salts() {
     }
     assert!(name2struct::parse("toluene diisocyanate").is_err());
 }
+
+/// アミドラゾンとヒドラジジン (P-66.4.2, P-66.4.3)
+#[test]
+fn hydrazonamides_and_imidohydrazides() {
+    for (name, smiles) in [
+        ("ethanehydrazonamide", "CC(N)=NN"),
+        ("N-methylbenzenecarbohydrazonamide", "CNC(=NN)c1ccccc1"),
+        ("N'-methylbenzenecarbohydrazonamide", "CNN=C(N)c1ccccc1"),
+        ("N''-methylbenzenecarbohydrazonamide", "CNN=C(N)c1ccccc1"),
+        ("ethanimidohydrazide", "CC(=N)NN"),
+        ("N''-ethyl-N-methyl-N'-phenylbenzenecarboximidohydrazide", "CCN=C(N(C)Nc1ccccc1)c1ccccc1"),
+        ("butanehydrazonohydrazide", "CCCC(=NN)NN"),
+        ("ethanedihydrazonamide", "NC(=NN)C(N)=NN"),
+        ("N'1,N'4-dimethylbenzene-1,4-dicarbohydrazonamide", "NC(=NNC)c1ccc(cc1)C(N)=NNC"),
+        ("carbonohydrazonic diamide", "NC(N)=NN"),
+        ("hydrazinecarboximidohydrazide", "NNC(=N)NN"),
+        ("hydrazinecarbohydrazonohydrazide", "NNC(=NN)NN"),
+        ("benzenesulfonimidohydrazide", "O=S(=N)(NN)c1ccccc1"),
+    ] {
+        same(name, smiles);
+    }
+}

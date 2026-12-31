@@ -414,9 +414,11 @@ impl Namer<'_> {
         }
         let tag = |t: &str| At::Tag(t.into());
         let ez = if xe == "N" { m.ez.get(&key(c, k.x)).map(|z| format!("({z})-")).unwrap_or_default() } else { String::new() };
+        // `carbonohydrazonic diamide` (P-66.4.2.2): =N-N の先の N
+        let far = if xe == "N" && !self.opt.full { m.hydrazine_partner(k.x).filter(|&b| m.adj[b].iter().all(|x| x.1 == 1 || m.is_c(x.0))) } else { None };
         let imine = |l: &mut Vec<(usize, usize, At)>, t: &str| {
             if xe == "N" {
-                l.push((k.x, c, At::Tag(t.into())));
+                l.push((far.unwrap_or(k.x), if far.is_some() { k.x } else { c }, At::Tag(t.into())));
             }
         };
         let num = |n: usize| At::Loc(Loc::num(n));
@@ -451,6 +453,7 @@ impl Namer<'_> {
                     "O" => "urea",
                     "S" => "thiourea",
                     "Se" => "selenourea",
+                    "N" if far.is_some() => "carbonohydrazonic diamide",
                     "N" => "guanidine",
                     _ => return Ok(None),
                 };
@@ -476,14 +479,22 @@ impl Namer<'_> {
                     "O" => "hydrazine-1-carboxamide",
                     "S" => "hydrazine-1-carbothioamide",
                     "Se" if !self.opt.full => "hydrazine-1-carboselenoamide",
+                    "N" if far.is_some() => "hydrazine-1-carbohydrazonamide",
                     "N" => "hydrazine-1-carboximidamide",
                     _ => return Ok(None),
                 };
                 Some((rank::AMIDE + 4, mk_dash(mk(self.tagged(&l)?, ""), base)))
             }
-            (Arm::Hyd(p, n2), Arm::Hyd(q, n3)) if xe == "O" || xe == "S" => {
-                let l = vec![(*p, c, num(1)), (*n2, *p, num(2)), (*q, c, tag("N")), (*n3, *q, tag("N'"))];
-                Some((rank::HYDRAZIDE + 3, mk_dash(mk(self.tagged(&l)?, ""), if xe == "O" { "hydrazine-1-carbohydrazide" } else { "hydrazine-1-carbothiohydrazide" })))
+            (Arm::Hyd(p, n2), Arm::Hyd(q, n3)) if xe == "O" || xe == "S" || xe == "N" && !self.opt.full => {
+                let mut l = vec![(*p, c, num(1)), (*n2, *p, num(2)), (*q, c, tag("N")), (*n3, *q, tag("N'"))];
+                imine(&mut l, "N''");
+                let base = match xe.as_str() {
+                    "O" => "hydrazine-1-carbohydrazide",
+                    "S" => "hydrazine-1-carbothiohydrazide",
+                    _ if far.is_some() => "hydrazine-1-carbohydrazonohydrazide",
+                    _ => "hydrazine-1-carboximidohydrazide",
+                };
+                Some((rank::HYDRAZIDE + 5, mk_dash(mk(self.tagged(&l)?, ""), base)))
             }
             (Arm::N(_) | Arm::Hyd(..), Arm::Or(..) | Arm::Oh | Arm::Om | Arm::Sr(..) | Arm::Sh | Arm::Sm) => {
                 let mut l;
@@ -884,7 +895,7 @@ impl Namer<'_> {
             // `N',2-diphenyldiazenecarbothiohydrazide` (P-68.3.1.3.4)
             Arm::Hyd(p, q) => {
                 l.extend([(*p, c, tag("N")), (*q, *p, tag("N'"))]);
-                (rank::HYDRAZIDE + 3, String::new(), format!("carbo{th}hydrazide"))
+                (rank::HYDRAZIDE + 5, String::new(), format!("carbo{th}hydrazide"))
             }
             _ => return Ok(None),
         };
