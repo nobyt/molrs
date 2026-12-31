@@ -48,4 +48,11 @@ mk = molrs.Markush(
 )
 for m in mk.matches("COc1ccc(Cl)cc1"):
     print(m.assignments())  # {'R1': ['*OC'], 'R2': ['*Cl']}
+
+# Definitions in words (English or Japanese)
+mk = molrs.Markush(
+    "*c1ccc(*)cc1 |$R1;;;;;R2;;$|",
+    descriptions={"R1": "C1-6 alkoxy", "R2": "hydrogen, halogen or C1-4 alkyl"},
+)
+assert mk.is_match("COc1ccc(Cl)cc1")
 ```
