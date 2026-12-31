@@ -4221,8 +4221,16 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
 /// 生体アミンの保持名のロカントのない接頭語 (`build_subst_uncached` の注を参照)。書き換えたら Some
 fn biogenic_amine_n_prefixes(s: &SubstAst) -> R<Option<SubstAst>> {
     const AMINES: &[&str] = &["tryptamine", "histamine", "tyramine", "dopamine", "serotonin", "octopamine", "putrescine", "cadaverine"];
+    // (カテコールアミンのロカントのない接頭語は α 位・O・N のどれにも書かれる: `ethylnorepinephrine` は α-エチル)
+    const NO_DEFAULT: &[&str] = &["epinephrine", "adrenaline", "norepinephrine", "noradrenaline"];
     let ParentKind::Ring(d) = &s.parent.kind else { return Ok(None) };
-    if !AMINES.contains(&d.name) || s.prefixes.iter().all(|p| !p.locants.is_empty()) {
+    if s.prefixes.iter().all(|p| !p.locants.is_empty()) {
+        return Ok(None);
+    }
+    if NO_DEFAULT.contains(&d.name) {
+        return Err(BuildError::Locant("unlocanted prefix on a catecholamine".into()));
+    }
+    if !AMINES.contains(&d.name) {
         return Ok(None);
     }
     let diamine = matches!(d.name, "putrescine" | "cadaverine");

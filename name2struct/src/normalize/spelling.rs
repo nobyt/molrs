@@ -3002,6 +3002,68 @@ pub(super) fn coa_thioester(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// カテコールアミンの立体: 保持名そのものは天然の (R) 体。`L-`/`(-)-`/`(R)-` はそのまま、
+/// `DL-`/`(+/-)-`/`rac-` は立体なし、`D-`/`(+)-`/`(S)-` は (S) 体の体系名にする
+pub(super) fn catecholamine_stereo(n: Normalized) -> Normalized {
+    const NAMES: &[(&str, &str)] = &[
+        ("norepinephrine", "4-(2-amino-1-hydroxyethyl)benzene-1,2-diol"),
+        ("noradrenaline", "4-(2-amino-1-hydroxyethyl)benzene-1,2-diol"),
+        ("epinephrine", "4-[1-hydroxy-2-(methylamino)ethyl]benzene-1,2-diol"),
+        ("adrenaline", "4-[1-hydroxy-2-(methylamino)ethyl]benzene-1,2-diol"),
+    ];
+    const PRE: &[(&str, &str)] = &[
+        ("dl-", ""), ("(+/-)-", ""), ("(+-)-", ""), ("(±)-", ""), ("rac-", ""), ("(rs)-", ""),
+        ("l-", "="), ("(-)-", "="), ("(r)-", "="), ("levo-", "="), ("l-(-)-", "="),
+        ("d-", "S"), ("(+)-", "S"), ("(s)-", "S"), ("d-(+)-", "S"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    for &(name, sys) in NAMES {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(name) {
+            let i = from + k;
+            from = i + name.len();
+            // (`norepinephrine` の中の `epinephrine` は除く)
+            if lo[..i].ends_with("nor") || hits.iter().any(|&(a, b, _): &(usize, usize, String)| a <= i && i < b) {
+                continue;
+            }
+            let Some(&(p, d)) = PRE.iter().filter(|(p, _)| lo[..i].ends_with(p)).max_by_key(|(p, _)| p.len()) else { continue };
+            let s0 = i - p.len();
+            if s0 > 0 && lo.as_bytes()[s0 - 1].is_ascii_alphanumeric() {
+                continue;
+            }
+            let r = match d {
+                "=" => name.to_string(),
+                "S" => format!("(S)-{sys}"),
+                _ => sys.to_string(),
+            };
+            hits.push((s0, i + name.len(), r));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `epinephrine bitartrate`: 酒石酸水素塩 = L-酒石酸。PubChem は中性のアミンには酸のまま、
+/// 第四級の陽イオン (`choline bitartrate`) には酒石酸水素イオンで書く
+pub(super) fn bitartrate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find(" bitartrate") else { return n };
+    let e = i + " bitartrate".len();
+    if !(lo[e..].is_empty() || lo[e..].starts_with([' ', ',', ';'])) {
+        return n;
+    }
+    let head = &lo[..i];
+    let quaternary = head.ends_with("ium") || head.ends_with("choline") || head.ends_with("carnitine");
+    let r = if quaternary { " hydrogen L-tartrate" } else { " L-tartaric acid" };
+    replace_hits(n, &t, vec![(i, e, r.to_string())])
+}
+
 /// `octanoylcarnitine`, `acetyl-L-carnitine`, `L-carnitine`: アシル基は 3 位の O に付く。L = 3R、D = 3S
 /// (→ `(3R)-O-(acetyl)carnitine`)
 pub(super) fn acylcarnitine(n: Normalized) -> Normalized {
