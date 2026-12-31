@@ -122,7 +122,7 @@ impl Mol {
                 (2, "O" | "S" | "Se" | "Te" | "N") if x.is_none() => x = Some(b),
                 (1, "C") => z.push(b),
                 (1, "N") if self.in_ring(b) => z.push(b),
-                (1, "O" | "S" | "Se" | "N" | "F" | "Cl" | "Br" | "I") => y.push(b),
+                (1, "O" | "S" | "Se" | "Te" | "N" | "F" | "Cl" | "Br" | "I") => y.push(b),
                 (1, _) => z.push(b),
                 _ => return None,
             }
@@ -179,6 +179,13 @@ impl Mol {
     /// S(VI) に二重結合で付いた窒素で、置換基が炭素かケイ素か OH だけのもの (`sulfonimidoyl` の N)。
     pub fn imide_n(&self, s: usize, n: usize) -> bool {
         self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n) && !self.ez.contains_key(&crate::mol::key(s, n)) && self.others(n, s).iter().all(|&(b, o)| o == 1 && (self.is_c(b) || matches!(self.el(b), "O" | "Si")))
+    }
+
+    /// S=N-N (`sulfonohydrazonamide`) の先の窒素。
+    pub fn hydrazono_n(&self, s: usize, n: usize) -> Option<usize> {
+        let ok = |n: usize| self.el(n) == "N" && self.atoms[n].q == 0 && !self.in_ring(n);
+        let &[(b, 1)] = &self.others(n, s)[..] else { return None };
+        (ok(n) && ok(b) && !self.ez.contains_key(&crate::mol::key(s, n)) && self.others(b, n).iter().all(|x| self.is_c(x.0))).then_some(b)
     }
 
     /// S, P のイリデンが付いた窒素 (`dimethyl(oxo)-lambda6-sulfanylidene`)。
@@ -490,21 +497,44 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                 out.push(g);
             }
         }
+        // `acetic selenoanhydride`, `benzoic diselenoperoxyanhydride` (P-65.7.3, P-65.7.4)
+        ("O", e @ ("Se" | "Te")) if m.ylium && q == 0 && h == 0 && r.len() == 1 && {
+            let (n, s) = if m.el(r[0].0) == e && m.adj[r[0].0].len() == 2 && m.atoms[r[0].0].q == 0 { (m.others(r[0].0, yy)[0].0, r[0].0) } else { (r[0].0, yy) };
+            !m.in_ring(yy) && m.acyl(n).is_some_and(|k| m.el(k.x) == "O" && k.y[..] == [s] && k.z.len() == 1 && m.is_c(k.z[0]))
+        } =>
+        {
+            let rr = r[0].0;
+            let mut core = core.clone();
+            let (k, tag, far) = if m.el(rr) == e {
+                core.push(rr);
+                (PEROXYANHYDRIDE, if e == "Se" { "SeSe" } else { "TeTe" }, m.others(rr, yy)[0].0)
+            } else {
+                (ANHYDRIDE + 1, if e == "Se" { "Se" } else { "Te" }, rr)
+            };
+            let mut g = group(s(k, "oic", "carboxylic", ""), Some(c), z.clone(), core);
+            g.esters.push((yy, far, tag));
+            out.push(g);
+        }
         // `benzenecarboselenoic acid` (P-65.1.5.1)
         ("O", "Se") if r.is_empty() && q == 0 && h == 1 => out.push(mk(s(ACID + 3, "selenoic acid", "carboselenoic acid", ""))),
         ("O", "Se") if r.is_empty() && q == -1 => out.push(mk(s(ANION_ACID + 3, "selenoate", "carboselenoate", ""))),
+        ("O", "Te") if r.is_empty() && q == 0 && h == 1 => out.push(mk(s(ACID + 3, "telluroic acid", "carbotelluroic acid", ""))),
+        ("O", "Te") if r.is_empty() && q == -1 => out.push(mk(s(ANION_ACID + 3, "telluroate", "carbotelluroate", ""))),
         // `O-ethyl hexaneselenoate`
-        ("Se", "O") if q == 0 && h == 0 && r.len() == 1 && m.is_c(r[0].0) && !m.is_acyl_c(r[0].0) => {
-            let mut g = mk(s(ESTER + 3, "selenoate", "carboselenoate", ""));
+        ("Se" | "Te", "O") if q == 0 && h == 0 && r.len() == 1 && m.is_c(r[0].0) && !m.is_acyl_c(r[0].0) => {
+            let mut g = mk(if xe == "Se" { s(ESTER + 3, "selenoate", "carboselenoate", "") } else { s(ESTER + 3, "telluroate", "carbotelluroate", "") });
             g.esters.push((yy, r[0].0, "O"));
             out.push(g);
         }
         // `Se-phenyl benzenecarboselenoate` (P-65.6.3.2.1)
-        ("O", "Se") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
-            let mut g = mk(s(ESTER + 3, "selenoate", "carboselenoate", ""));
-            g.esters.push((yy, r[0].0, "Se"));
+        ("O", "Se" | "Te") if q == 0 && h == 0 && r.len() == 1 && (m.is_c(r[0].0) || matches!(m.el(r[0].0), "Si" | "Ge" | "Sn")) && !m.is_acyl_c(r[0].0) => {
+            let se = m.el(yy) == "Se";
+            let mut g = mk(if se { s(ESTER + 3, "selenoate", "carboselenoate", "") } else { s(ESTER + 3, "telluroate", "carbotelluroate", "") });
+            g.esters.push((yy, r[0].0, if se { "Se" } else { "Te" }));
             out.push(g);
         }
+        // ほかの酸の基が付いたもの (`1-[(dimethylcarbamoyl)tellanyl]ethan-1-one`)
+        ("O", "Se" | "Te") if m.ylium && q == 0 && h == 0 && r.len() == 1 => exo(m, c, x, vec![c], out),
         ("O" | "S", "N") => {
             if let Some((w, more)) = m.pseudo_halide(yy, c) {
                 let mut core = core.clone();
@@ -621,8 +651,8 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
             g.ez = ez;
             out.push(g);
         }
-        ("Se", "N") if m.plain_n(yy) && m.hydrazine_partner(yy).is_none() => {
-            let mut g = mk(s(AMIDE + 2, "selenoamide", "carboselenoamide", ""));
+        ("Se" | "Te", "N") if m.plain_n(yy) && m.hydrazine_partner(yy).is_none() => {
+            let mut g = mk(if xe == "Se" { s(AMIDE + 2, "selenoamide", "carboselenoamide", "") } else { s(AMIDE + 2, "telluroamide", "carbotelluroamide", "") });
             g.tags = vec![(yy, "N")];
             out.push(g);
         }
@@ -645,6 +675,7 @@ fn exo(m: &Mol, c: usize, x: usize, anchors: Vec<usize>, out: &mut Vec<Group>) {
         "O" if lone => out.push(group(s(KETONE, "", "", "one"), None, anchors, vec![x])),
         "S" if lone => out.push(group(s(KETONE + 1, "", "", "thione"), None, anchors, vec![x])),
         "Se" if lone => out.push(group(s(KETONE + 2, "", "", "selone"), None, anchors, vec![x])),
+        "Te" if lone => out.push(group(s(KETONE + 3, "", "", "tellone"), None, anchors, vec![x])),
         "N" if m.plain_n(x) && m.hydrazine_partner(x).is_none() && !m.others(x, c).iter().any(|b| m.is_acyl_c(b.0) || m.el(b.0) == "S" || m.el(b.0) == "P") => {
             let mut g = group(s(IMINE, "", "", "imine"), None, anchors, vec![x]);
             g.tags = vec![(x, "N")];
@@ -680,6 +711,38 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
     out.push(group(suf, None, vec![z], vec![a]));
 }
 
+/// `benzenesulfinohydrazonamide`, `methanesulfonimidohydrazide`, `N'-phenylmethanesulfinimidamide` (P-66.4.1.1, P-66.4.2.1)。
+fn sulfur_imidic(m: &Mol, a: usize, ox: &[usize], y: &[usize], z: &[usize], x: usize) -> Option<Group> {
+    let (&[y], &[r]) = (y, z) else { return None };
+    if ox.len() > 1 || m.is_acyl_c(r) || !m.plain_n(y) || m.adj[y].iter().any(|b| b.1 != 1) {
+        return None;
+    }
+    let far = m.hydrazono_n(a, x);
+    let n2 = m.hydrazide_n(y);
+    if n2.is_none() && m.hydrazine_partner(y).is_some() {
+        return None;
+    }
+    let add = match (ox.len(), far.is_some(), n2.is_some()) {
+        (1, false, false) => "sulfonimidamide",
+        (1, true, false) => "sulfonohydrazonamide",
+        (1, false, true) => "sulfonimidohydrazide",
+        (1, true, true) => "sulfonohydrazonohydrazide",
+        (_, false, false) => "sulfinimidamide",
+        (_, true, false) => "sulfinohydrazonamide",
+        (_, false, true) => "sulfinimidohydrazide",
+        _ => "sulfinohydrazonohydrazide",
+    };
+    let k = if n2.is_some() { HYDRAZIDE + 6 } else { AMIDE + 6 } + u32::from(ox.is_empty());
+    let mut core = vec![a, y, x];
+    core.extend(ox.iter().copied().chain(far).chain(n2));
+    let mut g = group(s(k, "", add, ""), None, z.to_vec(), core);
+    g.tags = vec![(y, "N")];
+    g.tags.extend(n2.map(|n| (n, "N'")));
+    g.tags.push((far.unwrap_or(x), if n2.is_some() { "N''" } else { "N'" }));
+    g.ez = None;
+    Some(g)
+}
+
 /// 硫黄・セレンの酸と誘導体 (`sulfonic acid`, `sulfonamide`)。
 fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
     if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 {
@@ -691,16 +754,22 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         match (o, m.el(b)) {
             (2, "O") if m.adj[b].len() == 1 && m.atoms[b].q == 0 => ox.push(b),
             (2, "S") if m.el(a) == "S" && m.adj[b].len() == 1 && m.atoms[b].q == 0 => thio.push(b),
-            (2, "N") if m.el(a) == "S" && m.imide_n(a, b) => imid.push(b),
+            (2, "N") if m.el(a) == "S" && (m.imide_n(a, b) || m.ylium && m.hydrazono_n(a, b).is_some()) => imid.push(b),
             (1, "C") => z.push(b),
             (1, "N") if m.in_ring(b) && m.atoms[b].q == 0 => z.push(b),
             (1, _) => y.push(b),
             _ => return,
         }
     }
+    if m.ylium && thio.is_empty() && imid.len() == 1 {
+        if let Some(g) = sulfur_imidic(m, a, &ox, &y, &z, imid[0]) {
+            out.push(g);
+            return;
+        }
+    }
     if !thio.is_empty() || !imid.is_empty() {
         let (&[o], &[y], &[r]) = (&ox[..], &y[..], &z[..]) else { return };
-        if thio.len() + imid.len() != 1 || m.is_acyl_c(r) || m.in_ring(y) {
+        if m.others(imid.first().copied().unwrap_or(r), a).iter().any(|b| imid.len() == 1 && m.el(b.0) == "N") || thio.len() + imid.len() != 1 || m.is_acyl_c(r) || m.in_ring(y) {
             return;
         }
         let x = *thio.first().or(imid.first()).unwrap();
@@ -1018,8 +1087,9 @@ pub fn acyl_extras(m: &Mol) -> Vec<Group> {
             }
         }
         // `hexaneselenal`, `benzenecarboselenaldehyde`
-        if m.el(x) == "Se" && m.adj[x].len() == 1 && m.atoms[x].q == 0 && y.is_empty() && z.iter().all(|&b| m.is_c(b)) && z.len() == 1 {
-            out.push(group(s(ALDEHYDE + 2, "selenal", "carboselenaldehyde", ""), Some(c), z, vec![c, x]));
+        if matches!(m.el(x), "Se" | "Te") && m.adj[x].len() == 1 && m.atoms[x].q == 0 && y.is_empty() && z.iter().all(|&b| m.is_c(b) || m.ylium && m.is_ring_n(b)) && z.len() == 1 {
+            let suf = if m.el(x) == "Se" { s(ALDEHYDE + 2, "selenal", "carboselenaldehyde", "") } else { s(ALDEHYDE + 3, "tellural", "carbotelluraldehyde", "") };
+            out.push(group(suf, Some(c), z, vec![c, x]));
             continue;
         }
         if let (&[o], true) = (&y[..], z.len() <= 1 && z.iter().all(|&b| m.is_c(b)) && m.plain_n(x)) {

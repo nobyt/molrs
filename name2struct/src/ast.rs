@@ -60,6 +60,11 @@ pub enum ClassWord {
     /// `acetic peroxyanhydride` (P-65.7.4)
     PeroxyAnhydride,
     DithioperoxyAnhydride,
+    /// `acetic selenoanhydride`, `benzoic diselenoperoxyanhydride` (P-65.7.3, P-65.7.4)
+    SelenoAnhydride,
+    TelluroAnhydride,
+    DiselenoperoxyAnhydride,
+    DitelluroperoxyAnhydride,
     ThioAnhydride,
     /// `cyclohexane-1,2-dicarboxylic imide` (`-dicarboximide` を正規化したもの): 環状のイミド
     Imide,

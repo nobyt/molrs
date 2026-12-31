@@ -2377,6 +2377,32 @@ fn nitrogen_chains() {
     }
 }
 
+#[test]
+fn tellurium_arsoryl_and_sulfur_hydrazonamides() {
+    for (s, n) in [
+        ("CC(=O)[Te]CC", "Te-ethyl ethanetelluroate"),
+        ("c1ccccc1C(=O)[Te]C", "Te-methyl benzenecarbotelluroate"),
+        ("CCOC(=O)[Te]c1ccccc1", "O-ethyl Te-phenyl carbonotelluroate"),
+        ("CN(C)C(=O)[Te]C", "Te-methyl dimethylcarbamotelluroate"),
+        ("CC(=[Te])OC", "O-methyl ethanetelluroate"),
+        ("c1ccccc1C(=[Te])N(C)C", "N,N-dimethylbenzenecarbotelluroamide"),
+        ("NC(=[Te])N", "tellurourea"),
+        ("CC(C)=[Te]", "propane-2-tellone"),
+        ("CC(=O)[Se]C(=O)c1ccccc1", "acetic benzoic selenoanhydride"),
+        ("CC(=O)[Te][Te]C(C)=O", "acetic ditelluroperoxyanhydride"),
+        ("OC(=O)c1ccc(cc1)[As](=O)(O)c1ccc(cc1)C(=O)O", "4,4'-(hydroxyarsoryl)dibenzoic acid"),
+        ("OC(=O)c1ccc(cc1)[As](=O)(C)C", "4-(dimethylarsoryl)benzoic acid"),
+        ("c1ccccc1[N+]([O-])=Nc1c(Cl)cccc1", "1-(2-chlorophenyl)-2-phenyldiazene 2-oxide"),
+        ("c1ccccc1S(=NN)N", "benzenesulfinohydrazonamide"),
+        ("CS(=O)(=NN)N", "methanesulfonohydrazonamide"),
+        ("CS(=O)(=NC)NN", "N''-methylmethanesulfonimidohydrazide"),
+        ("CS(=NN)(=O)NN", "methanesulfonohydrazonohydrazide"),
+        ("CS(=NC)N(C)C", "N,N,N'-trimethylmethanesulfinimidamide"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
+
 /// 二つ以上の無水物 (P-65.7.6)
 #[test]
 fn polyanhydrides() {
