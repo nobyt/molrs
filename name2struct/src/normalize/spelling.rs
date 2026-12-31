@@ -2747,3 +2747,31 @@ pub(super) fn glycoside_hyphen_space(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+/// `2,6-di-tert-butylbenzo-1,4-quinone`, `naphtho-1,4-quinone` → `...-1,4-benzoquinone`, `1,4-naphthoquinone`
+/// (綴りの表の前に: 表が `1,4-benzoquinone` を読む)
+pub(super) fn infix_quinone_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for stem in ["benzo", "naphtho", "anthra"] {
+        let mut j = 0;
+        while let Some(off) = lo[j..].find(stem) {
+            let s0 = j + off;
+            let k = s0 + stem.len();
+            j = k;
+            let r = &lo[k..];
+            let Some(r) = r.strip_prefix('-') else { continue };
+            let nl = r.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+            if nl < 3 || !r[nl..].starts_with("-quinon") || !r[..nl].split(',').all(|x| x.len() == 1) {
+                continue;
+            }
+            let locs = &t[k + 1..k + 1 + nl];
+            let sep = if s0 > 0 && b[s0 - 1].is_ascii_alphabetic() || s0 > 0 && matches!(b[s0 - 1], b')' | b']') { "-" } else { "" };
+            hits.push((s0, k + 1 + nl + 1, format!("{sep}{locs}-{}", &t[s0..k])));
+        }
+    }
+    hits.sort_by_key(|h| h.0);
+    replace_hits(n, &t, hits)
+}
