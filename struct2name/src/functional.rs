@@ -147,7 +147,7 @@ impl Namer<'_> {
         // 名前にできない部分があっても、ほかの母体で命名できることがあるので None にする
         let r = match m.el(c) {
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
-            "C" => match self.peroxy_acid(c)?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
+            "C" => match self.peroxy_acid(c)?.map_or_else(|| self.dicarbonic(c), |x| Ok(Some(x)))?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
                 None => self.carbonic(c),
                 x => Ok(x),
             },
@@ -311,8 +311,7 @@ impl Namer<'_> {
                 _ => None,
             });
         }
-        // `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4)
-        if let Some(x) = if self.opt.full { None } else { self.biuret(c)? } {
+        if let Some(x) = if self.opt.full { None } else { self.biguanide(c)? } {
             return Ok(Some(x));
         }
         // `dicyclohexylmethanediimine` (P-62.3.1.1)
@@ -655,17 +654,116 @@ impl Namer<'_> {
         Ok(Some((rank::ESTER + if ns.is_empty() { 3 } else { 4 }, format!("{} {n}{root}{mid}ate", self.words(&rs, 0)?))))
     }
 
-    /// 縮合した尿素 `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4) とグアニジン
-    /// `N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide` (P-66.4.1.2.2)。
-    fn biuret(&self, c: usize) -> R<Option<(u32, String)>> {
+    /// C=X (X は O か S) の X が硫黄か、と残りの 2 つのヘテロ原子。
+    fn carbonic_end(&self, c: usize) -> Option<(bool, [usize; 2])> {
+        let m = self.m;
+        let k = m.acyl(c)?;
+        let &[p, q] = &k.y[..] else { return None };
+        let ok = k.z.is_empty() && matches!(m.el(k.x), "O" | "S") && m.adj[k.x].len() == 1 && m.atoms[k.x].q == 0;
+        (ok && [c, k.x, p, q].iter().all(|&x| m.atoms[x].iso.is_none())).then_some((m.el(k.x) == "S", [p, q]))
+    }
+
+    /// 橋 (N, O, S, S-S) でつながった反対の端: (手前のヘテロ原子, 橋の原子, 向こうの炭素, 向こうのヘテロ原子, 橋の長さ)。
+    fn dicarbonic_far(&self, c: usize) -> Option<(usize, usize, usize, usize, usize)> {
+        let m = self.m;
+        let end = |c: usize| self.carbonic_end(c);
+        let chain = |x: usize| matches!(m.el(x), "O" | "S") && m.adj[x].len() == 2 && m.atoms[x].q == 0 && !m.in_ring(x);
+        let (_, [p, q]) = end(c)?;
+        let mut hits = Vec::new();
+        for (a, mid) in [(p, q), (q, p)] {
+            let imido = m.el(mid) == "N" && m.plain_n(mid) && !m.in_ring(mid) && m.others(mid, c).iter().all(|x| x.1 == 1 && m.is_c_or_link(x.0));
+            if !imido && !chain(mid) {
+                continue;
+            }
+            for (d, _) in m.others(mid, c) {
+                let (near, d, n) = if m.el(mid) == "S" && m.el(d) == "S" && chain(d) { (d, m.others(d, mid)[0].0, 2) } else { (mid, d, 1) };
+                if let Some((_, [x, y])) = end(d).filter(|e| e.1.contains(&near)) {
+                    hits.push((a, mid, d, if x == near { y } else { x }, n));
+                }
+            }
+        }
+        if let [x] = hits[..] { Some(x) } else { None }
+    }
+
+    /// 二炭酸の橋や C=O の酸素を替えた酸のエステルとアミド (P-65.2.3.1.2, P-66.1.6.1.4, P-66.1.6.3):
+    /// `di-tert-butyl 2-methyl-2-imidodicarbonate`, `N1-methyl-2-imido-1-thiodicarbonic diamide`,
+    /// `N1,N1,N3,N3-tetramethyl-2-dithioperoxy-1,3-dithiodicarbonic diamide`。
+    fn dicarbonic(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        if self.opt.full {
+            return Ok(None);
+        }
+        let Some((a, mid, d, b, n)) = self.dicarbonic_far(c) else { return Ok(None) };
+        let end = |c: usize| self.carbonic_end(c);
+        let thio = |c: usize| end(c).is_some_and(|e| e.0);
+        let bridge = match (m.el(mid), n) {
+            ("N", _) => "2-imido",
+            (_, 2) => "2-dithioperoxy",
+            _ => "",
+        };
+        let arms = [self.arm(c, a), self.arm(d, b)];
+        if let [Arm::N(_), Arm::N(_)] = arms {
+            let single = |n: usize, c: usize| m.others(n, c).iter().all(|x| x.1 == 1 && end(x.0).is_none());
+            // 3 つ以上つながった尿素はここでは扱わない
+            if ![(a, c), (b, d)].iter().all(|&(n, c)| m.plain_n(n) && !m.in_ring(n) && single(n, c)) {
+                return Ok(None);
+            }
+            let mut best = None;
+            for (a, c, b, d) in [(a, c, b, d), (b, d, a, c)] {
+                let l: Vec<&str> = [(thio(c), "1"), (m.el(mid) == "S" && n == 1, "2"), (thio(d), "3")].into_iter().filter(|x| x.0).map(|x| x.1).collect();
+                let mut v = self.tagged(&[(a, c, At::Tag("N1".into())), (b, d, At::Tag("N3".into()))])?;
+                if m.el(mid) == "N" {
+                    for (r, o) in m.others(mid, c).into_iter().filter(|x| x.0 != d) {
+                        v.push((At::Loc(Loc::num(2)), self.sub(r, mid, o, None)?));
+                    }
+                }
+                let low = Prefixes::new(v.clone()).low();
+                let mut parts = vec![Prefixes::new(v).text(false), bridge.to_string()];
+                if !l.is_empty() {
+                    parts.push(format!("{}-{}thio", l.join(","), di(l.len())));
+                }
+                parts.retain(|x| !x.is_empty());
+                let k = (l, low, format!("{}dicarbonic diamide", parts.join("-")));
+                if best.as_ref().is_none_or(|b| k < *b) {
+                    best = Some(k);
+                }
+            }
+            return Ok(best.map(|b| (rank::AMIDE + 3, b.2)));
+        }
+        // エステルは C=O で、橋が N か S のもの (酸素の橋は `dicarbonate`)
+        let bridge = match (m.el(mid), n) {
+            ("N", _) => "2-imido",
+            ("S", 1) => "2-thio",
+            _ => return Ok(None),
+        };
+        let ok = |a: &Arm| matches!(a, Arm::Oh) || matches!(a, Arm::Or(_, r) if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+        if thio(c) || thio(d) || !arms.iter().all(ok) {
+            return Ok(None);
+        }
+        let mut v = Vec::new();
+        if m.el(mid) == "N" {
+            for (r, o) in m.others(mid, c).into_iter().filter(|x| x.0 != d) {
+                v.push((At::Loc(Loc::num(2)), self.sub(r, mid, o, None)?));
+            }
+        }
+        let t = Prefixes::new(v).text(false);
+        let base = format!("{t}{}{bridge}dicarbon", if t.is_empty() { "" } else { "-" });
+        if arms.iter().any(|a| matches!(a, Arm::Oh)) {
+            return self.oxo_acid(&arms, &format!("{base}ic acid"), &format!("{base}ate"), 6);
+        }
+        let rs: Vec<(usize, usize, &str)> = arms.iter().filter_map(|a| if let Arm::Or(o, r) = a { Some((*o, *r, "")) } else { None }).collect();
+        Ok(Some((rank::ESTER + 3, format!("{} {base}ate", self.words(&rs, 0)?))))
+    }
+
+    /// 縮合したグアニジン `N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide` (P-66.4.1.2.2)。
+    fn biguanide(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         let plain = |n: usize| m.el(n) == "N" && m.plain_n(n) && !m.in_ring(n) && m.others(n, n).iter().all(|x| x.1 == 1);
-        let imide = m.acyl(c).is_some_and(|k| m.el(k.x) == "N");
-        // 尿素 (グアニジン) 型の炭素の 2 つの窒素
+        // グアニジン型の炭素の 2 つの窒素
         let urea = |c: usize| -> Option<[usize; 2]> {
             let k = m.acyl(c)?;
             let &[p, q] = &k.y[..] else { return None };
-            let x = if imide { m.plain_n(k.x) && !m.in_ring(k.x) && !m.ez.contains_key(&key(c, k.x)) && m.others(k.x, c).iter().all(|x| x.1 == 1) } else { m.el(k.x) == "O" };
+            let x = m.plain_n(k.x) && !m.in_ring(k.x) && !m.ez.contains_key(&key(c, k.x)) && m.others(k.x, c).iter().all(|x| x.1 == 1);
             (k.z.is_empty() && x && [c, k.x, p, q].iter().all(|&x| m.atoms[x].iso.is_none()) && plain(p) && plain(q)).then_some([p, q])
         };
         let Some([p, q]) = urea(c) else { return Ok(None) };
@@ -677,26 +775,22 @@ impl Namer<'_> {
                 }
             }
         }
-        // 3 つ以上つながった尿素はここでは扱わない
+        // 3 つ以上つながったものはここでは扱わない
         let &[(a, mid, d, b)] = &hits[..] else { return Ok(None) };
         if m.others(b, d).iter().any(|x| urea(x.0).is_some()) {
             return Ok(None);
         }
-        if imide {
-            // 2 つ以上あれば `bis{N-[…carbamimidoyl]guanidine}` のほうが短い。ヒドラジンの母体はそのまま
-            let guanidine = |x: usize| m.is_c(x) && m.adj[x].len() == 3 && !m.in_ring(x) && m.adj[x].iter().all(|y| m.el(y.0) == "N");
-            let ns = [Some(a), Some(b), Some(mid), m.acyl(c).map(|k| k.x), m.acyl(d).map(|k| k.x)];
-            // (`single` は倍数名の 1 単位を名付けるときにも立つ)
-            if self.opt.single || (0..m.atoms.len()).any(|x| x != c && x != d && guanidine(x)) || ns.into_iter().flatten().any(|n| m.adj[n].iter().any(|x| m.el(x.0) == "N")) {
-                return Ok(None);
-            }
+        // 2 つ以上あれば `bis{N-[…carbamimidoyl]guanidine}` のほうが短い。ヒドラジンの母体はそのまま
+        let guanidine = |x: usize| m.is_c(x) && m.adj[x].len() == 3 && !m.in_ring(x) && m.adj[x].iter().all(|y| m.el(y.0) == "N");
+        let ns = [Some(a), Some(b), Some(mid), m.acyl(c).map(|k| k.x), m.acyl(d).map(|k| k.x)];
+        // (`single` は倍数名の 1 単位を名付けるときにも立つ)
+        if self.opt.single || (0..m.atoms.len()).any(|x| x != c && x != d && guanidine(x)) || ns.into_iter().flatten().any(|n| m.adj[n].iter().any(|x| m.el(x.0) == "N")) {
+            return Ok(None);
         }
         let mut best = None;
         for (a, c, b, d) in [(a, c, b, d), (b, d, a, c)] {
             let mut l = vec![(a, c, At::Tag("N1".into())), (b, d, At::Tag("N3".into()))];
-            if imide {
-                l.extend([(c, "N'1"), (d, "N'3")].into_iter().filter_map(|(c, t)| Some((m.acyl(c)?.x, c, At::Tag(t.into())))));
-            }
+            l.extend([(c, "N'1"), (d, "N'3")].into_iter().filter_map(|(c, t)| Some((m.acyl(c)?.x, c, At::Tag(t.into())))));
             let mut v = self.tagged(&l)?;
             for (r, o) in m.others(mid, c).into_iter().filter(|x| x.0 != d) {
                 v.push((At::Loc(Loc::num(2)), self.sub(r, mid, o, None)?));
@@ -706,10 +800,7 @@ impl Namer<'_> {
                 best = Some(k);
             }
         }
-        if imide {
-            return Ok(best.map(|b| (rank::AMIDE + 4, format!("{}imidodicarbonimidic diamide", b.1))));
-        }
-        Ok(best.map(|b| (rank::AMIDE + 3, format!("{}{}2-imidodicarbonic diamide", b.1, if b.1.is_empty() { "" } else { "-" }))))
+        Ok(best.map(|b| (rank::AMIDE + 4, format!("{}imidodicarbonimidic diamide", b.1))))
     }
 
     /// `diethyl diazene-1,2-dicarboxylate`, `N1,N2-dimethylhydrazine-1,2-dicarboxamide`, `ethyl phenyldiazenecarboxylate`。
@@ -1213,6 +1304,8 @@ impl Namer<'_> {
         if m.is_c(c) {
             if matches!(self.peroxy_acid(c), Ok(Some(_))) {
                 path.extend(self.peroxy_far(c));
+            } else if matches!(self.dicarbonic(c), Ok(Some(_))) {
+                path.extend(self.dicarbonic_far(c).map(|x| x.2));
             } else if matches!(self.thio_anhydride(c), Ok(Some(_))) {
                 path.extend(self.thio_anhydride_far(c).map(|x| x.0));
             }

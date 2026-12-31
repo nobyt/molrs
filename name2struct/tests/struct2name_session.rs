@@ -674,3 +674,23 @@ fn bridged_polyphosphates() {
         same(name, smiles);
     }
 }
+
+/// 二炭酸の類縁体 (P-65.2.3.1.2, P-66.1.6)。CAS・ChemDraw の書き方も。
+#[test]
+fn dicarbonic_analogues() {
+    for (name, smiles) in [
+        ("di-tert-butyl 2-methyl-2-imidodicarbonate", "CN(C(=O)OC(C)(C)C)C(=O)OC(C)(C)C"),
+        ("tert-butyl hydrogen 2-imidodicarbonate", "OC(=O)NC(=O)OC(C)(C)C"),
+        ("1,3-bis(1,1-dimethylethyl) 2-(2-propyn-1-yl)imidodicarbonate", "C#CCN(C(=O)OC(C)(C)C)C(=O)OC(C)(C)C"),
+        ("Di-tert-butyl[2-bromophenyl]imidodicarbonate", "CC(C)(C)OC(=O)N(c1ccccc1Br)C(=O)OC(C)(C)C"),
+        ("Imidodicarbonic acid, 2-ethyl-, 1,3-bis(1,1-dimethylethyl) ester", "CCN(C(=O)OC(C)(C)C)C(=O)OC(C)(C)C"),
+        ("Imidodicarbonic diamide, N-butyl-N'-phenyl-", "CCCCNC(=O)NC(=O)Nc1ccccc1"),
+        ("N3-methyl-2-imido-1-thiodicarbonic diamide", "CNC(=O)NC(N)=S"),
+        ("N1,N1,N3,N3-tetramethyldicarbonic diamide", "CN(C)C(=O)OC(=O)N(C)C"),
+        ("2-dithioperoxy-1,3-dithiodicarbonic diamide", "NC(=S)SSC(N)=S"),
+        ("N,N'-diphenylthioperoxydicarbonic diamide", "S=C(Nc1ccccc1)SSC(=S)Nc1ccccc1"),
+        ("N-(4-chlorophenyl)triimidodicarbonic diamide", "NC(=N)NC(=N)Nc1ccc(Cl)cc1"),
+    ] {
+        same(name, smiles);
+    }
+}
