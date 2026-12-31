@@ -267,9 +267,9 @@ impl<'a> Parser<'a> {
                     i += 2;
                     continue;
                 }
-                if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
+                if (w == "acid" || w.strip_suffix("-acid").is_some_and(|l| l.split(',').all(|x| matches!(x, "o" | "s" | "se")))) && !merged.is_empty() {
                     merged.last_mut().unwrap().1 = e;
-                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "pentahydrogen" | "hexahydrogen" | "heptahydrogen" | "s-hydrogen" | "o-hydrogen") && i + 1 < words.len() {
+                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "pentahydrogen" | "hexahydrogen" | "heptahydrogen" | "s-hydrogen" | "o-hydrogen" | "o,o-dihydrogen" | "o,s-dihydrogen" | "s,s-dihydrogen") && i + 1 < words.len() {
                     merged.push((s, words[i + 1].1));
                     i += 1;
                 } else {
@@ -569,7 +569,7 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("pentahydrogen ", 5, None), ("hexahydrogen ", 6, None), ("heptahydrogen ", 7, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("pentahydrogen ", 5, None), ("hexahydrogen ", 6, None), ("heptahydrogen ", 7, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O")), ("o,o-dihydrogen ", 2, Some("O")), ("o,s-dihydrogen ", 2, Some("O,S")), ("s,s-dihydrogen ", 2, Some("S"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {
