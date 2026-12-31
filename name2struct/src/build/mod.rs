@@ -1013,7 +1013,9 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
 fn reject_duplicate_prefixes(s: &SubstAst) -> R<()> {
     let key = |p: &PrefixAst| match &p.body {
         PrefixBody::Subst(x) if p.locants.is_empty() && p.mult == 1 && x.prefixes.is_empty() => {
-            Some(format!("{:?}{:?}{:?}", x.parent.kind, x.parent.unsat, x.suffixes.iter().map(|s| (s.def.names, s.locants.iter().map(|l| l.text.as_str()).collect::<Vec<_>>())).collect::<Vec<_>>()))
+            // (`[(2R)-butan-2-yl][(2S)-butan-2-yl]` は別の基)
+            let stereo: Vec<(Option<&str>, &str)> = x.stereo.iter().map(|d| (d.locant.as_ref().map(|l| l.text.as_str()), d.desc.as_str())).collect();
+            Some(format!("{stereo:?}{:?}{:?}{:?}", x.parent.kind, x.parent.unsat, x.suffixes.iter().map(|s| (s.def.names, s.locants.iter().map(|l| l.text.as_str()).collect::<Vec<_>>())).collect::<Vec<_>>()))
         }
         _ => None,
     };
@@ -4024,6 +4026,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 
 /// 原子の対称の類 (元素・次数・結合次数からの反復ハッシュ)。結合点は区別のために数える。
 fn sym_classes(f: &Frag) -> Vec<u64> {
+    classes(f, &|_| None)
+}
+
+/// 決まっている R/S も区別する [`sym_classes`]。
+fn stereo_classes(f: &Frag) -> Vec<u64> {
+    classes(f, &|i| f.stereo.iter().find_map(|d| if let StereoDescriptor::Tetrahedral { atom, cip, .. } = d { (*atom == i).then_some(*cip) } else { None }))
+}
+
+fn classes(f: &Frag, mark: &dyn Fn(usize) -> Option<char>) -> Vec<u64> {
     use std::hash::{Hash, Hasher};
     let h = |x: &dyn Fn(&mut std::collections::hash_map::DefaultHasher)| {
         let mut s = std::collections::hash_map::DefaultHasher::new();
@@ -4035,7 +4046,7 @@ fn sym_classes(f: &Frag) -> Vec<u64> {
             let a = &f.atoms[i];
             let att = f.attach.iter().filter(|t| t.0 == i).count();
             // (mancude の環は結合次数がまだ決まっていないので、phenyl と cyclohexyl を分けるのに印を使う)
-            h(&|s| (a.elem.as_str(), a.charge, a.isotope, f.neighbors(i).len(), att, i * usize::from(att > 0), a.mancude && !a.sat).hash(s))
+            h(&|s| (a.elem.as_str(), a.charge, a.isotope, f.neighbors(i).len(), att, i * usize::from(att > 0), a.mancude && !a.sat, mark(i)).hash(s))
         })
         .collect();
     for _ in 0..f.atoms.len().min(12) {

@@ -2494,3 +2494,16 @@ fn hydro_pair_ions() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 立体だけが違う二つの置換基を持つ中心と、意味のない `@` の隣の中心
+#[test]
+fn centres_between_enantiomeric_groups() {
+    for (smi, want) in [
+        ("CC[C@@H](C)[P@](c1ccccc1)[C@@H](C)CC", "(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane"),
+        ("CC[C@@H](C)[Si@](F)(c1ccccc1)[C@@H](C)CC", "(s)-[(2R)-butan-2-yl][(2S)-butan-2-yl](fluoro)(phenyl)silane"),
+        ("CC[C@@H](C)[P@](c1ccccc1)[C@H](C)CC", "di[(2R)-butan-2-yl](phenyl)phosphane"),
+        ("CO[C@@H]1CC[C@@H]([C@](Cl)(C)[C@@H]2CC[C@@H](OC)CC2)CC1", "(1r,1'r,4r,4'r)-1,1'-(1-chloroethane-1,1-diyl)bis(4-methoxycyclohexane)"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

@@ -122,6 +122,12 @@ fn edit_marks(smiles: &str, atoms: &[usize], flip: bool) -> String {
     out
 }
 
+/// `@` の付いた原子の番号。
+fn marked(smiles: &str) -> Vec<usize> {
+    let n = smiles.chars().filter(|c| c.is_ascii_alphabetic() || *c == '*').count();
+    (0..n).filter(|&a| without_marks(smiles, &[a]).len() < smiles.len()).collect()
+}
+
 fn flat(smiles: &str) -> Option<String> {
     let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
     let mut parts: Vec<String> = molrs::canon::to_canonical_smiles(&g).split('.').map(str::to_string).collect();
@@ -267,6 +273,17 @@ impl Reference {
         self
     }
 
+    /// 反転しても同じ分子になる `@` (`C(Cl)(A)(A)B` の中心) をすべて外した SMILES。そういう印がなければ None。
+    fn meaningful(&self) -> Option<String> {
+        let mut s = self.smiles.clone();
+        for a in marked(&self.smiles) {
+            if molrs::inchi::inchi_of(&edit_marks(&s, &[a], true)).is_ok_and(|i| i == self.inchi) {
+                s = without_marks(&s, &[a]);
+            }
+        }
+        (s != self.smiles).then_some(s)
+    }
+
     fn check(&self, name: &str) -> Result<(), Mismatch> {
         let bad = |e: String| Mismatch::Unreadable(e);
         let r = name2struct::parse(name).map_err(|e| bad(e.to_string()))?;
@@ -303,7 +320,11 @@ pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
     let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parts = Mol::from_graph(&g).unwrap_or_default();
-    Reference::new(smiles, &g)?.ignoring(smiles, &parts).check(name).map_err(|reason| NameError::NotVerified { name: name.into(), reason })
+    let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
+    reference.check(name).or_else(|reason| match reference.meaningful().filter(|_| reason == Mismatch::Stereo) {
+        Some(s) => verify(name, &s),
+        None => Err(NameError::NotVerified { name: name.into(), reason }),
+    })
 }
 
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
@@ -325,6 +346,8 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
     let parts = Mol::from_graph(&g)?;
     let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
     let mut first: Option<NameError> = None;
+    let mut cleaned = false;
+    let mut only_stereo = true;
     let mut tried: Vec<String> = Vec::new();
     let mut queue: std::collections::VecDeque<Options> = variants().into();
     let mut n = 0;
@@ -334,6 +357,10 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
         if n == 5 {
             if let [m] = &parts[..] {
                 queue.push_front(opt);
+                // 立体だけが合わない (籠の `@` がありえない組み合わせなど) なら、環の名前を変えても同じ
+                if only_stereo {
+                    continue;
+                }
                 ring_variants(m).into_iter().rev().for_each(|o| queue.push_front(o));
                 continue;
             }
@@ -362,6 +389,13 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
             match reference.check(&name) {
                 Ok(()) => return Ok(name),
                 Err(reason) => {
+                    only_stereo &= reason == Mismatch::Stereo;
+                    // 意味のない `@` は隣の中心の R/S にも響く
+                    if reason == Mismatch::Stereo && !std::mem::replace(&mut cleaned, true) {
+                        if let Some(name) = reference.meaningful().and_then(|s| smiles_to_iupac(&s).ok()) {
+                            return Ok(name);
+                        }
+                    }
                     if !matches!(first, Some(NameError::NotVerified { .. })) {
                         first = Some(NameError::NotVerified { name: name.clone(), reason });
                     }
