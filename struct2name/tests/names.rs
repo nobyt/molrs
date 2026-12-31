@@ -2100,6 +2100,10 @@ fn esters_of_boronic_and_borinic_acids() {
         ("NB(c1ccccc1)C(=O)O", "amino(phenyl)boranecarboxylic acid"),
         ("C[S@](=O)c1ccccc1", "(S)-(methanesulfinyl)benzene"),
         ("C[S@](=O)c1ccc(C)cc1", "1-[(S)-methanesulfinyl]-4-methylbenzene"),
+        // 縮合したグアニジン (P-66.4.1.2.2)
+        ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
+        ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),
+        ("NC(=N)N(c1ccon1)C(=N)N", "2-(1,2-oxazol-3-yl)imidodicarbonimidic diamide"),
         // スズ・ゲルマニウム・鉛の接尾語 (P-68.2)
         ("CCCC[Sn](O)(CCCC)CCCC", "tributylstannanol"),
         ("O[SnH](C([Si](C)(C)C)[Si](C)(C)C)C([Si](C)(C)C)[Si](C)(C)C", "bis[bis(trimethylsilyl)methyl]stannanol"),

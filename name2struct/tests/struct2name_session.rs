@@ -641,3 +641,18 @@ fn boron_acid_analogues() {
         same(name, smiles);
     }
 }
+
+/// 縮合したグアニジンの番号 (P-66.4.1.2.2)。CAS の N, N' は両端の窒素。
+#[test]
+fn condensed_guanidines() {
+    for (name, smiles) in [
+        ("N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide", "CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N"),
+        ("N1,N3-diphenylimidodicarbonimidic diamide", "N=C(Nc1ccccc1)NC(=N)Nc1ccccc1"),
+        ("2-methylimidodicarbonimidic diamide", "NC(=N)N(C)C(=N)N"),
+        ("N,N-dimethylimidodicarbonimidic diamide", "CN(C)C(=N)NC(=N)N"),
+        ("N-butyl-N'-phenylimidodicarbonimidic diamide", "CCCCNC(=N)NC(=N)Nc1ccccc1"),
+        ("1,1-dimethylbiguanide", "CN(C)C(=N)NC(=N)N"),
+    ] {
+        same(name, smiles);
+    }
+}

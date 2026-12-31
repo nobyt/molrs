@@ -1702,6 +1702,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("isothiouronium", "isothiouronium", "NC(=[N+])S", "1 - 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("guanidinium", "guanidinium", "NC(=[N+])N", "N - N'' N'", ALL) },
     RingDef { allow_suffix: false, ..r("guanidine", "guanidin", "NC(=N)N", "N - N'' N'", ALL) },
+    // `N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide` (P-66.4.1.2.2)。CAS は N, N' が両端、N'' が中央
+    RingDef { allow_suffix: false, ..r("imidodicarbonimidic-diamide", "imidodicarbonimidic-diamide", "NC(=N)NC(=N)N", "N1|N 1 N'1|N''' 2|N'' 3 N'3|N'''' N3|N'", ALL) },
     // biguanide: 窒素だけを 1〜5 で数える (metformin = 1,1-dimethylbiguanide, proguanil = 1-aryl-5-isopropyl)
     // (CAS の imidodicarbonimidic diamide: N, N' は両端、N'' は中央)
     RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1|N - 2|N2|N''' 3|N3|N'' - 4|N4|N'''' 5|N5|N'", DialectSet::of(&[PubChem, Cas])) },

@@ -655,14 +655,18 @@ impl Namer<'_> {
         Ok(Some((rank::ESTER + if ns.is_empty() { 3 } else { 4 }, format!("{} {n}{root}{mid}ate", self.words(&rs, 0)?))))
     }
 
+    /// 縮合した尿素 `N1-methyl-2-imidodicarbonic diamide` (P-66.1.6.1.4) とグアニジン
+    /// `N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide` (P-66.4.1.2.2)。
     fn biuret(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         let plain = |n: usize| m.el(n) == "N" && m.plain_n(n) && !m.in_ring(n) && m.others(n, n).iter().all(|x| x.1 == 1);
-        // 尿素型の炭素の 2 つの窒素
+        let imide = m.acyl(c).is_some_and(|k| m.el(k.x) == "N");
+        // 尿素 (グアニジン) 型の炭素の 2 つの窒素
         let urea = |c: usize| -> Option<[usize; 2]> {
             let k = m.acyl(c)?;
             let &[p, q] = &k.y[..] else { return None };
-            (k.z.is_empty() && m.el(k.x) == "O" && [c, k.x, p, q].iter().all(|&x| m.atoms[x].iso.is_none()) && plain(p) && plain(q)).then_some([p, q])
+            let x = if imide { m.plain_n(k.x) && !m.in_ring(k.x) && !m.ez.contains_key(&key(c, k.x)) && m.others(k.x, c).iter().all(|x| x.1 == 1) } else { m.el(k.x) == "O" };
+            (k.z.is_empty() && x && [c, k.x, p, q].iter().all(|&x| m.atoms[x].iso.is_none()) && plain(p) && plain(q)).then_some([p, q])
         };
         let Some([p, q]) = urea(c) else { return Ok(None) };
         let mut hits = Vec::new();
@@ -678,9 +682,21 @@ impl Namer<'_> {
         if m.others(b, d).iter().any(|x| urea(x.0).is_some()) {
             return Ok(None);
         }
+        if imide {
+            // 2 つ以上あれば `bis{N-[…carbamimidoyl]guanidine}` のほうが短い。ヒドラジンの母体はそのまま
+            let guanidine = |x: usize| m.is_c(x) && m.adj[x].len() == 3 && !m.in_ring(x) && m.adj[x].iter().all(|y| m.el(y.0) == "N");
+            let ns = [Some(a), Some(b), Some(mid), m.acyl(c).map(|k| k.x), m.acyl(d).map(|k| k.x)];
+            if (0..m.atoms.len()).any(|x| x != c && x != d && guanidine(x)) || ns.into_iter().flatten().any(|n| m.adj[n].iter().any(|x| m.el(x.0) == "N")) {
+                return Ok(None);
+            }
+        }
         let mut best = None;
         for (a, c, b, d) in [(a, c, b, d), (b, d, a, c)] {
-            let mut v = self.tagged(&[(a, c, At::Tag("N1".into())), (b, d, At::Tag("N3".into()))])?;
+            let mut l = vec![(a, c, At::Tag("N1".into())), (b, d, At::Tag("N3".into()))];
+            if imide {
+                l.extend([(c, "N'1"), (d, "N'3")].into_iter().filter_map(|(c, t)| Some((m.acyl(c)?.x, c, At::Tag(t.into())))));
+            }
+            let mut v = self.tagged(&l)?;
             for (r, o) in m.others(mid, c).into_iter().filter(|x| x.0 != d) {
                 v.push((At::Loc(Loc::num(2)), self.sub(r, mid, o, None)?));
             }
@@ -688,6 +704,9 @@ impl Namer<'_> {
             if best.as_ref().is_none_or(|b| k < *b) {
                 best = Some(k);
             }
+        }
+        if imide {
+            return Ok(best.map(|b| (rank::AMIDE + 4, format!("{}imidodicarbonimidic diamide", b.1))));
         }
         Ok(best.map(|b| (rank::AMIDE + 3, format!("{}{}2-imidodicarbonic diamide", b.1, if b.1.is_empty() { "" } else { "-" }))))
     }
