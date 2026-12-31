@@ -438,7 +438,7 @@ impl<'a> Namer<'a> {
                 if m.is_c(c) && m.plain_n(b) && !self.opt.full {
                     core.extend(o.iter().map(|x| x.0).filter(|&x| m.plain_n(x) && !m.in_ring(x)));
                 }
-            } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {
+            } else if let (&[(r, 1)], true, true) = (&o[..], oxo, matches!(m.el(b), "O" | "S") || !self.opt.full && matches!(m.el(b), "Se" | "Te")) {
                 core.insert(b);
                 // `ethane-1,2-diyl bis[dimethylcarbamo(dithioperoxoate)]`
                 let (mut r, mut b) = (r, b);
@@ -2286,6 +2286,8 @@ impl<'a> Namer<'a> {
                         let base = match xe {
                             "O" if lone => Some("carbamoyl"),
                             "S" if lone => Some("carbamothioyl"),
+                            "Se" if lone && !self.opt.full => Some("carbamoselenoyl"),
+                            "Te" if lone && !self.opt.full => Some("carbamotelluroyl"),
                             "N" if m.plain_n(k.x) => Some("carbamimidoyl"),
                             _ => None,
                         };
@@ -2332,6 +2334,8 @@ impl<'a> Namer<'a> {
                         "N" if !self.opt.full && self.bare_hydrazone(k.x, r) => ("ehydrazonoyl", "carbohydrazonoyl"),
                         "O" if lone => ("oyl", "carbonyl"),
                         "S" if lone => ("thioyl", "carbothioyl"),
+                        "Se" if lone && !self.opt.full => ("selenoyl", "carboselenoyl"),
+                        "Te" if lone && !self.opt.full => ("telluroyl", "carbotelluroyl"),
                         "N" => ("imidoyl", "carboximidoyl"),
                         _ => ("", ""),
                     };

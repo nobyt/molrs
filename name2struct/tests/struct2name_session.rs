@@ -852,6 +852,13 @@ fn amide_and_hydrazide_prefixes() {
         ("4-methylbenzenecarbotelluroamide", "Cc1ccc(cc1)C(N)=[Te]"),
         ("N'-phenylmethanesulfinimidamide", "CS(N)=Nc1ccccc1"),
         ("methanesulfinohydrazonohydrazide", "CS(NN)=NN"),
+        ("dimethylphosphinic diphenylphosphinic anhydride", "CP(C)(=O)OP(=O)(c1ccccc1)c1ccccc1"),
+        ("bis(4-chlorophenyl)phosphinic anhydride", "O=P(c1ccc(Cl)cc1)(c1ccc(Cl)cc1)OP(=O)(c1ccc(Cl)cc1)c1ccc(Cl)cc1"),
+        ("acetic methanesulfinic anhydride", "CC(=O)OS(C)=O"),
+        ("phenyl N-phenylbenzenecarboximidotelluroate", "c1ccccc1[Te]C(=Nc1ccccc1)c1ccccc1"),
+        ("Se-methyl benzenecarboselenothioate", "C[Se]C(=S)c1ccccc1"),
+        ("S-methyl benzenecarboselenothioate", "CSC(=[Se])c1ccccc1"),
+        ("methyl N,N'-dimethylcarbamimidoselenoate", "CNC(=NC)[Se]C"),
         ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
     ] {
         same(name, smiles);

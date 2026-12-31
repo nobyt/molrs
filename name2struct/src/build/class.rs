@@ -787,7 +787,7 @@ pub(super) fn acid_to_acyl_c(f: Frag) -> R<Frag> {
 
 /// カルボン酸・スルホン酸の OH を外してアシル基にする (カルボキシを先に: `2-sulfobenzoic anhydride`)。
 pub(super) fn acid_to_acyl(f: Frag) -> R<Frag> {
-    acid_to_acyl_el(f, &["C", "S"])
+    acid_to_acyl_el(f, &["C", "S", "P", "As", "Sb", "B"])
 }
 
 pub(super) fn acid_to_acyl_el(mut f: Frag, els: &[&str]) -> R<Frag> {
@@ -816,7 +816,7 @@ pub(super) fn acid_to_acyl_one(f: &mut Frag, el: &str) -> Option<Frag> {
         let has_oxo = f.neighbors(c).iter().any(|&o| {
             (f.atoms[o].elem == "O" || el == "C" && f.atoms[o].elem == "S") && f.bond_index(o, c).is_some_and(|k| f.bonds[k].order == 2)
         });
-        if !has_oxo {
+        if !has_oxo && matches!(el, "C" | "S") {
             continue;
         }
         let mut g = f.clone();

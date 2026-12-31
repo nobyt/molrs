@@ -2403,6 +2403,43 @@ fn tellurium_arsoryl_and_sulfur_hydrazonamides() {
     }
 }
 
+#[test]
+fn noncarbon_anhydrides() {
+    for (s, n) in [
+        ("CP(=O)(C)OP(=O)(C)C", "dimethylphosphinic anhydride"),
+        ("C[As](=O)(C)OC(C)=O", "acetic dimethylarsinic anhydride"),
+        ("CB(C)OC(C)=O", "acetic dimethylborinic anhydride"),
+        ("CP(C)OC(C)=O", "acetic dimethylphosphinous anhydride"),
+        ("CS(=O)OS(C)=O", "methanesulfinic anhydride"),
+        ("CP(=O)(C)OS(C)(=O)=O", "dimethylphosphinic methanesulfonic anhydride"),
+        ("CP(=O)(C)OC(=O)CCC(=O)O", "4-[(dimethylphosphoryl)oxy]-4-oxobutanoic acid"),
+        ("N#CP(=O)(C#N)OP(=O)(C#N)C#N", "dicyanophosphoryl phosphorodicyanidate"),
+        ("CB(C)OB(C)C", "tetramethyldiboroxane"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
+
+#[test]
+fn selenium_acid_derivatives() {
+    for (s, n) in [
+        ("CC(=NC)[Se]C", "methyl N-methylethanimidoselenoate"),
+        ("NC(=N)[Se]C", "methyl carbamimidoselenoate"),
+        ("NC(=N)[Se]Cc1ccc(cc1)C[Se]C(=N)N", "1,4-phenylenebis(methylene) di(carbamimidoselenoate)"),
+        ("CC(=S)[Se]C", "Se-methyl ethaneselenothioate"),
+        ("CC(=[Se])SC", "S-methyl ethaneselenothioate"),
+        ("CC(=[Se])[Se]C", "methyl ethanediselenoate"),
+        ("CC(=[Se])NN", "ethaneselenohydrazide"),
+        ("CC(=[Se])Cl", "ethaneselenoyl chloride"),
+        ("CN(C)C(=[Se])Cl", "dimethylcarbamoselenoyl chloride"),
+        ("OC(=O)c1ccc(cc1)C(=[Se])N", "4-carbamoselenoylbenzoic acid"),
+        ("OC(=O)c1ccc(cc1)C(=[Se])C", "4-(ethaneselenoyl)benzoic acid"),
+        ("CC(=S)[Te]C", "1-(methyltellanyl)ethane-1-thione"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
+
 /// 二つ以上の無水物 (P-65.7.6)
 #[test]
 fn polyanhydrides() {

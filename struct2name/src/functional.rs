@@ -157,6 +157,7 @@ impl Namer<'_> {
         let two = self.dinuclear(c)?;
         let r = match m.el(c) {
             _ if two.is_some() => Ok(two),
+            "P" | "As" | "Sb" | "B" | "S" if !self.opt.full && self.oxo_anhydride(c)?.is_some() => self.oxo_anhydride(c),
             "C" | "S" if !self.opt.full && self.chalcogen_far(c).is_some() => self.chalcogen_chain(c),
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
             "C" => match self.peroxy_acid(c)?.map_or_else(|| self.dicarbonic(c), |x| Ok(Some(x)))?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
@@ -560,6 +561,17 @@ impl Namer<'_> {
                     _ => None,
                 }
             }
+            // `methyl N,N'-diphenylcarbamimidoselenoate`
+            (Arm::N(p), Arm::Other(o)) if xe == "N" && far.is_none() && !self.opt.full && matches!(m.el(*o), "Se" | "Te") && !m.in_ring(*o) && m.atoms[*o].q == 0 && m.atoms[*o].iso.is_none() && m.adj[*o].len() == 2 => {
+                let r = m.others(*o, c)[0].0;
+                if !m.is_c_or_link(r) || m.is_acyl_c(r) {
+                    return Ok(None);
+                }
+                let mut l = vec![(*p, c, tag("N"))];
+                imine(&mut l, "N'");
+                let base = if m.el(*o) == "Se" { "carbamimidoselenoate" } else { "carbamimidotelluroate" };
+                Some((rank::ESTER + 4, format!("{} {}", self.words(&[(*o, r, "")], 0)?, mk(self.tagged(&l)?, base))))
+            }
             // `carbonyl bromide chloride`
             (Arm::Hal(h), Arm::Hal(g)) if xe == "O" && h != g && !self.opt.full => Some((rank::HALIDE + 4, format!("carbonyl {} {}", h.min(g), h.max(g)))),
             // `carbonochloridic acid`
@@ -578,7 +590,7 @@ impl Namer<'_> {
             }
             (Arm::N(p), Arm::Hal(h)) if xe != "N" => {
                 let l = vec![(*p, c, self.sole_n())];
-                Some((rank::HALIDE + 4, format!("{} {h}", mk(self.tagged(&l)?, if xe == "O" { "carbamoyl" } else { "carbamothioyl" }))))
+                Some((rank::HALIDE + 4, format!("{} {h}", mk(self.tagged(&l)?, match xe.as_str() { "O" => "carbamoyl", "S" => "carbamothioyl", "Se" => "carbamoselenoyl", _ => "carbamotelluroyl" }))))
             }
             (Arm::Or(o, r), Arm::Hal(h)) | (Arm::Sr(o, r), Arm::Hal(h)) if xe == "O" || xe == "S" => {
                 let s = matches!(a, Arm::Sr(..));
@@ -662,7 +674,7 @@ impl Namer<'_> {
         }
         let (mut rs, mut ns) = (Vec::new(), Vec::new());
         for &a in y {
-            if plain(a) && m.adj[a].len() == 2 && m.is_c(m.others(a, c)[0].0) && !m.is_acyl_c(m.others(a, c)[0].0) {
+            if plain(a) && m.adj[a].len() == 2 && m.is_c_or_link(m.others(a, c)[0].0) && !m.is_acyl_c(m.others(a, c)[0].0) {
                 rs.push((a, m.others(a, c)[0].0, m.el(a)));
             } else if m.plain_n(a) && m.hydrazine_partner(a).is_none() && m.adj[a].iter().all(|x| x.1 == 1) {
                 ns.push(a);
@@ -1244,6 +1256,56 @@ impl Namer<'_> {
                 (from, at, n) = (at, b, n + 1);
             }
         })
+    }
+
+    /// `acetic dimethylarsinic anhydride`, `diphenylphosphinic methanesulfonic anhydride` (P-67.1.3.3)
+    fn oxo_anhydride(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        // 炭素が二つ付いた一塩基酸 (硫黄は一つ) の語
+        let word = |a: usize, o: usize| -> R<Option<(String, bool)>> {
+            if m.in_ring(a) || m.atoms[a].q != 0 || m.atoms[a].h != 0 || m.atoms[a].iso.is_some() || m.atoms[a].rs.is_some() {
+                return Ok(None);
+            }
+            let (x, z): (Vec<(usize, u8)>, Vec<(usize, u8)>) = m.others(a, o).into_iter().partition(|b| b.1 == 2);
+            let oxo = x.iter().all(|b| m.el(b.0) == "O" && m.atoms[b.0].iso.is_none());
+            if !oxo || !z.iter().all(|b| b.1 == 1 && m.is_c(b.0) && !m.adj[b.0].iter().any(|x| x.1 == 3 && m.el(x.0) == "N")) {
+                return Ok(None);
+            }
+            let (from, to) = match (m.el(a), x.len(), z.len()) {
+                ("P", 1, 2) => ("phosphoryl", "phosphinic"),
+                ("P", 0, 2) => ("phosphanyl", "phosphinous"),
+                ("As", 1, 2) => ("arsoryl", "arsinic"),
+                ("As", 0, 2) => ("arsanyl", "arsinous"),
+                ("Sb", 1, 2) => ("stiboryl", "stibinic"),
+                ("B", 0, 2) => ("boranyl", "borinic"),
+                ("S", 1, 1) => ("sulfinyl", "sulfinic"),
+                ("S", 2, 1) => ("sulfonyl", "sulfonic"),
+                _ => return Ok(None),
+            };
+            let bare = m.el(a) != "S" || self.sub(z[0].0, a, 1, None).is_ok_and(|q| q.unit || q.simple);
+            Ok(self.sub(a, o, 1, None)?.text.strip_suffix(from).map(|t| (format!("{t}{to}"), !bare)))
+        };
+        for &(o, k) in &m.adj[c] {
+            if k != 1 || m.el(o) != "O" || m.adj[o].len() != 2 || m.atoms[o].q != 0 || m.atoms[o].iso.is_some() || m.in_ring(o) {
+                continue;
+            }
+            let d = m.others(o, c)[0].0;
+            // スルホン酸どうしは `sulfuric`、三価の酸どうしは水素化物 (`tetramethyldiboroxane`)
+            let low = |a: usize| m.el(a) != "S" && m.bond_sum(a) == 3;
+            if m.el(c) == "S" && m.el(d) == "S" && m.bond_sum(c) == 6 && m.bond_sum(d) == 6 || low(c) && low(d) {
+                continue;
+            }
+            let Some(p) = word(c, o)? else { continue };
+            let q = match m.acyl(d) {
+                Some(k) if m.el(d) == "C" && m.el(k.x) == "O" && k.y[..] == [o] && k.z.len() == 1 && m.is_c(k.z[0]) => Some(self.acid_word(d, o)?),
+                Some(_) => None,
+                None => word(d, o)?,
+            };
+            if let Some(q) = q {
+                return Ok(Some((rank::ANHYDRIDE + 1, crate::name::anhydride_words([p, q], "anhydride"))));
+            }
+        }
+        Ok(None)
     }
 
     /// `dimethylcarbamothioic dithioperoxyanhydride` (チウラムジスルフィド), `ethanethioic propanoic anhydride`,

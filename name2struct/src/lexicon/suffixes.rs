@@ -77,6 +77,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("Te"), ..s(&["telluroic te-acid", "telluroic acid"], Terminal, &[("O", 2), ("[Te]", 1)]) },
     SuffixDef { label: Some("Te"), ..s(&["telluroate"], Terminal, &[("O", 2), ("[Te-]", 1)]) },
     SuffixDef { label: Some("S"), ..s(&["dithioate"], Terminal, &[("S", 2), ("[S-]", 1)]) },
+    SuffixDef { label: Some("Se"), ..s(&["diselenoate"], Terminal, &[("[Se]", 2), ("[Se-]", 1)]) },
+    SuffixDef { label: Some("Te"), ..s(&["ditelluroate"], Terminal, &[("[Te]", 2), ("[Te-]", 1)]) },
+    // `Se-methyl ethaneselenothioate`, `S-methyl ethaneselenothioate`
+    SuffixDef { label: Some("Se"), ..s(&["selenothioate"], Terminal, &[("S", 2), ("[Se-]", 1)]) },
+    SuffixDef { label: Some("S"), ..s(&["selenothioate"], Terminal, &[("[Se]", 2), ("[S-]", 1)]) },
     s(&["peroxoic acid", "operoxoic acid"], Terminal, &[("O", 2), ("OO", 1)]),
     s(&["peroxoate", "operoxoate"], Terminal, &[("O", 2), ("O[O-]", 1)]),
     // `methyl ethane(dithioperoxoate)`, `SO-methyl …(thioperoxoate)`: 括弧と記号は正規化で外す
@@ -92,12 +97,18 @@ pub static SUFFIXES: &[SuffixDef] = &[
     // `methyl N-cyclohexylethanimidothioate`: S-エステル
     SuffixDef { label: Some("N"), ..s(&["imidothioic acid"], Terminal, &[("S", 1), ("N", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["imidothioate"], Terminal, &[("[S-]", 1), ("N", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["imidoselenoic acid"], Terminal, &[("[Se]", 1), ("N", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["imidoselenoate"], Terminal, &[("[Se-]", 1), ("N", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["imidotelluroic acid"], Terminal, &[("[Te]", 1), ("N", 2)]) },
+    SuffixDef { label: Some("N"), ..s(&["imidotelluroate"], Terminal, &[("[Te-]", 1), ("N", 2)]) },
     // `N-phenylethanehydrazonoyl chloride`: N は末端の窒素
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["hydrazonoyl"], Terminal, &[("NN", 2)]) },
     // `methyl N-[(3-chlorophenyl)methylidene]pyridine-4-carbohydrazonate`: N は末端の窒素 (hydrazonoyl と同じ)
     SuffixDef { label: Some("N"), ..s(&["hydrazonic acid"], Terminal, &[("O", 1), ("NN", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["hydrazonate"], Terminal, &[("[O-]", 1), ("NN", 2)]) },
     SuffixDef { attach_order: Some(1), ..s(&["thioyl"], Terminal, &[("S", 2)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["selenoyl"], Terminal, &[("[Se]", 2)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["telluroyl"], Terminal, &[("[Te]", 2)]) },
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["imidoyl"], Terminal, &[("N", 2)]) },
     s(&["nitrile"], Terminal, &[("N", 3)]),
     // `N-methylbutanenitrilium`: C#[N+]-R
@@ -136,6 +147,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N,N,-,N"), ..s(&["sulfinohydrazonohydrazide"], AddGroup, &[("S(NN)=NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbohydrazide"], AddGroup, &[("C(=O)NN", 1)]) },
     SuffixDef { label: Some("N,N"), ..s(&["carbothiohydrazide"], AddGroup, &[("C(=S)NN", 1)]) },
+    SuffixDef { label: Some("N,N"), ..s(&["carboselenohydrazide"], AddGroup, &[("C(=[Se])NN", 1)]) },
+    SuffixDef { label: Some("N,N"), ..s(&["carbotellurohydrazide"], AddGroup, &[("C(=[Te])NN", 1)]) },
     // `piperidine-1-carbothioic dithioperoxyanhydride`, `ethanethioic thioanhydride` (P-65.7.3)
     s(&["carbothioic"], AddGroup, &[("C(=S)O", 1)]),
     s(&["thioic"], Terminal, &[("S", 2), ("O", 1)]),
@@ -148,7 +161,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("Te"), ..s(&["carbotelluroic te-acid", "carbotelluroic acid"], AddGroup, &[("C(=O)[Te]", 1)]) },
     SuffixDef { label: Some("Te"), ..s(&["carbotelluroate"], AddGroup, &[("C(=O)[Te-]", 1)]) },
     SuffixDef { label: Some("Se"), ..s(&["carbodiselenoate"], AddGroup, &[("C(=[Se])[Se-]", 1)]) },
+    SuffixDef { label: Some("Te"), ..s(&["carboditelluroate"], AddGroup, &[("C(=[Te])[Te-]", 1)]) },
+    SuffixDef { label: Some("Se"), ..s(&["carboselenothioate"], AddGroup, &[("C(=S)[Se-]", 1)]) },
+    SuffixDef { label: Some("S"), ..s(&["carboselenothioate"], AddGroup, &[("C(=[Se])[S-]", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["carboselenoyl"], AddGroup, &[("C=[Se]", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["carbotelluroyl"], AddGroup, &[("C=[Te]", 1)]) },
     SuffixDef { label: Some("S"), ..s(&["carbodithioate"], AddGroup, &[("C(=S)[S-]", 1)]) },
     s(&["carboperoxoic acid"], AddGroup, &[("C(=O)OO", 1)]),
     s(&["carboperoxoate"], AddGroup, &[("C(=O)O[O-]", 1)]),
@@ -168,6 +185,10 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["carbohydrazonate"], AddGroup, &[("C([O-])=NN", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboximidothioic acid"], AddGroup, &[("C(S)=N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboximidothioate"], AddGroup, &[("C([S-])=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidoselenoic acid"], AddGroup, &[("C([Se])=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidoselenoate"], AddGroup, &[("C([Se-])=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidotelluroic acid"], AddGroup, &[("C([Te])=N", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["carboximidotelluroate"], AddGroup, &[("C([Te-])=N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carboselenoamide"], AddGroup, &[("C(=[Se])N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["carbotelluroamide"], AddGroup, &[("C(=[Te])N", 1)]) },
     SuffixDef { label: Some("N"), ..s(&["sulfinamide"], AddGroup, &[("S(=O)N", 1)]) },
@@ -200,6 +221,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["carboxylic"], AddGroup, &[("C(=O)O", 1)]),
     // `methanesulfonic anhydride` の methanesulfonic
     s(&["sulfonic"], AddGroup, &[("S(=O)(=O)O", 1)]),
+    s(&["sulfinic"], AddGroup, &[("S(=O)O", 1)]),
     s(&["tellurenic acid"], AddGroup, &[("[Te]O", 1)]),
     s(&["tellurinic acid"], AddGroup, &[("[Te](=O)O", 1)]),
     s(&["telluronic acid"], AddGroup, &[("[Te](=O)(=O)O", 1)]),
