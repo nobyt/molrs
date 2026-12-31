@@ -898,6 +898,17 @@ fn amide_and_hydrazide_prefixes() {
         ("2-(trimethylazaniumyl)ethyl benzoate nitrate", "C[N+](C)(C)CCOC(=O)c1ccccc1.[O-][N+](=O)[O-]"),
         ("ethyl methyl maleate", "CCOC(=O)/C=C\\C(=O)OC"),
         ("4-thiocyanoaniline", "Nc1ccc(SC#N)cc1"),
+        // carbamamido: 位置のない基は遠い側の N に
+        ("4-[methyl(phenyl)carbamamido]benzoic acid", "OC(=O)c1ccc(cc1)NC(=O)N(C)c1ccccc1"),
+        ("4-(N-methylcarbamamido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)C(N)=O"),
+        ("6-ethoxynicotinimidamide", "CCOc1ccc(cn1)C(N)=N"),
+        ("2-(4-methylhomopiperazinyl)pyridine", "CN1CCCN(CC1)c1ccccn1"),
+        ("5-bromo-7-azaindole", "Brc1cnc2[nH]ccc2c1"),
+        // フタルイミドの置換基はフタル酸の番号
+        ("4-nitrophthalimide", "O=C1NC(=O)c2cc(ccc12)[N+](=O)[O-]"),
+        ("5,6-dichlorophthalimide", "O=C1NC(=O)c2cc(Cl)c(Cl)cc12"),
+        ("2-(3-nitrophthalimido)acetic acid", "OC(=O)CN1C(=O)c2cccc(c2C1=O)[N+](=O)[O-]"),
+        ("4-bromo-1,8-naphthalimide", "O=C1NC(=O)c2ccc(Br)c3cccc1c23"),
         // Lexichem の番号: 規則の番号では名前にない水素を炭素に補うことになる
         ("1-methyl-[1,2,4]triazolo[3,4-b][1,3]benzothiazole", "Cc1nnc2sc3ccccc3n12"),
         ("2-methylbenzo[h]isoquinoline", "CN1CC2=C3C(=CC=C2C=C1)C=CC=C3"),
