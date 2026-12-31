@@ -1029,3 +1029,39 @@ fn derivatives_and_trivial_carbonyls() {
         same(name, smiles);
     }
 }
+
+/// 3 文字略号のペプチドの簡略表記 (環・保護基・末端・塩)。期待値は PubChem の構造。
+#[test]
+fn condensed_peptides() {
+    for (name, smiles) in [
+        ("H-Phe-Gly-OH.TFA", "C1=CC=C(C=C1)C[C@@H](C(=O)NCC(=O)O)N.C(=O)(C(F)(F)F)O"),
+        ("H-Tyr-Arg(2,3-dehydro)-OH", r"C1=CC(=CC=C1C[C@@H](C(=O)N/C(=C\CCN=C(N)N)/C(=O)O)N)O"),
+        ("Boc-Ala-Azi-Ala-OBn", "C[C@@H](C(=O)N1C[C@H]1C(=O)N[C@@H](C)C(=O)OCC2=CC=CC=C2)NC(=O)OC(C)(C)C"),
+        ("Boc-Oic-Val-CF3", "CC(C)[C@@H](C(=O)C(F)(F)F)NC(=O)[C@@H]1C[C@@H]2CCCC[C@@H]2N1C(=O)OC(C)(C)C"),
+        ("H-Tyr(Et)-D-Pro-NHAd.TFA", "CCOC1=CC=C(C=C1)C[C@@H](C(=O)N2CCC[C@@H]2C(=O)NC3C4CC5CC(C4)CC3C5)N.C(=O)(C(F)(F)F)O"),
+        ("H2NCO-bAla(3R-Ph(3-Br))-Trp-OMe", "COC(=O)[C@H](CC1=CNC2=CC=CC=C21)NC(=O)C[C@@H](C3=CC(=CC=C3)Br)NC(=O)N"),
+        ("Boc-Ala-bAla(2S-Ph(2-F),3R-Ph)-OMe", "C[C@@H](C(=O)N[C@H](C1=CC=CC=C1)[C@H](C2=CC=CC=C2F)C(=O)OC)NC(=O)OC(C)(C)C"),
+        ("Me-Leu-D-OPhe(morpholino)-N(Me)Leu-D-OAla-OBn", "C[C@H](C(=O)OCC1=CC=CC=C1)OC(=O)[C@H](CC(C)C)N(C)C(=O)[C@@H](CC2=CC=C(C=C2)N3CCOCC3)OC(=O)[C@H](CC(C)C)NC"),
+        ("Bz-Val-Lys(biotinyl)(biotinyl)-al", "CC(C)[C@@H](C(=O)N[C@@H](CCCCNC(=O)CCCC[C@H]1[C@@H]2[C@H](CS1)NC(=O)N2)C=O)NC(=O)C3=CC=CC=C3"),
+        ("Boc-D-aThr(1)-D-aIle-D-Val-Phe-Abu(2,3-dehydro)-Val-(1)", r"CC[C@H](C)[C@@H]1C(=O)N[C@@H](C(=O)N[C@H](C(=O)N/C(=C\C)/C(=O)N[C@H](C(=O)O[C@@H]([C@H](C(=O)N1)NC(=O)OC(C)(C)C)C)C(C)C)CC2=CC=CC=C2)C(C)C"),
+        ("Ac-Cys(1)-Gly-Cys(1)-NH2", "CC(=O)N[C@H]1CSSC[C@H](NC(=O)CNC1=O)C(N)=O"),
+        ("cyclo[Ala-D-Leu-N(Me)Val]", "C[C@H]1C(=O)N[C@H](CC(C)C)C(=O)N(C)[C@@H](C(C)C)C(=O)N1"),
+    ] {
+        same(name, smiles);
+    }
+    // 知らない残基は読まない
+    assert!(name2struct::parse("PhNHCO-bAla-Gly-Unk.TFA").is_err());
+}
+
+/// グリセリド、`sulphonamide`、`…ether` の綴り。
+#[test]
+fn glycerides_and_spellings() {
+    for (name, smiles) in [
+        ("tristearin", "CCCCCCCCCCCCCCCCCC(=O)OCC(OC(=O)CCCCCCCCCCCCCCCCC)COC(=O)CCCCCCCCCCCCCCCCC"),
+        ("glyceryl trinitrate", "O=[N+]([O-])OCC(O[N+](=O)[O-])CO[N+](=O)[O-]"),
+        ("bis(4-chlorophenyl)ether", "Clc1ccc(cc1)Oc1ccc(Cl)cc1"),
+        ("4-chlorobenzenesulphonamide", "NS(=O)(=O)c1ccc(Cl)cc1"),
+    ] {
+        same(name, smiles);
+    }
+}
