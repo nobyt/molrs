@@ -845,6 +845,13 @@ fn amide_and_hydrazide_prefixes() {
         ("diacetic butanedioic dianhydride", "CC(=O)OC(=O)CCC(=O)OC(C)=O"),
         ("bis(chloroacetic) butanedioic dianhydride", "ClCC(=O)OC(=O)CCC(=O)OC(=O)CCl"),
         ("triacetic benzene-1,3,5-tricarboxylic trianhydride", "CC(=O)OC(=O)c1cc(C(=O)OC(C)=O)cc(c1)C(=O)OC(C)=O"),
+        ("benzoic telluroanhydride", "O=C(c1ccccc1)[Te]C(=O)c1ccccc1"),
+        ("acetic diselenoperoxyanhydride", "CC(=O)[Se][Se]C(C)=O"),
+        ("cyclohexanetellone", "C1CCCCC1=[Te]"),
+        ("benzenecarbotelluraldehyde", "c1ccccc1C=[Te]"),
+        ("4-methylbenzenecarbotelluroamide", "Cc1ccc(cc1)C(N)=[Te]"),
+        ("N'-phenylmethanesulfinimidamide", "CS(N)=Nc1ccccc1"),
+        ("methanesulfinohydrazonohydrazide", "CS(NN)=NN"),
         ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
     ] {
         same(name, smiles);

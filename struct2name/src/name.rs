@@ -1143,11 +1143,15 @@ impl<'a> Namer<'a> {
         }
         let &(o, r, tag) = &used[0].esters[0];
         let c = used[0].c.unwrap();
-        let peroxy = matches!(tag, "OO" | "SS");
+        let peroxy = matches!(tag, "OO" | "SS" | "SeSe" | "TeTe");
         let word = match tag {
             "OO" => "peroxyanhydride",
             "SS" => "dithioperoxyanhydride",
             "S" => "thioanhydride",
+            "Se" => "selenoanhydride",
+            "Te" => "telluroanhydride",
+            "SeSe" => "diselenoperoxyanhydride",
+            "TeTe" => "ditelluroperoxyanhydride",
             _ => "anhydride",
         };
         let far = if peroxy { self.m.others(o, c).first().map_or(o, |x| x.0) } else { o };
@@ -3251,6 +3255,15 @@ impl<'a> Namer<'a> {
             if o.len() == 3 && o.iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()) && o.iter().filter(|b| b.1 == 2).count() == 1 {
                 return Ok(Sub::simple(if a.el == "As" { "arsono" } else { "stibono" }));
             }
+            // `(dimethylarsoryl)…`, `[hydroxy(phenyl)arsoryl]…` (P-67.1.4.1)
+            let (x, rest): (Vec<_>, Vec<_>) = o.iter().partition(|b| b.1 == 2);
+            if let (&[(x, _)], 2) = (&x[..], rest.len()) {
+                if m.el(x) == "O" && m.adj[x].len() == 1 && m.atoms[x].q == 0 && m.atoms[x].iso.is_none() && rest.iter().all(|b| b.1 == 1) {
+                    let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
+                    let l = rest.iter().map(|b| Ok((At::None, self.sub(b.0, r, 1, None)?))).collect::<R<Vec<_>>>()?;
+                    return Ok(Sub::complex(format!("{st}{}{}", Prefixes::new(l).text(false), if a.el == "As" { "arsoryl" } else { "stiboryl" })));
+                }
+            }
         }
         if a.el == "B" && order == 1 && a.q == 0 && m.others(r, from).iter().all(|b| m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0) && m.adj[r].len() == 3 {
             return Ok(Sub::simple("borono"));
@@ -3421,6 +3434,7 @@ impl<'a> Namer<'a> {
                     "O" => ("one", 1),
                     "S" => ("thione", 0),
                     "Se" => ("selone", 0),
+                    "Te" => ("tellone", 0),
                     _ => return None,
                 };
                 // 炭素のケトンより上位 (P > C)。チオンはケトンの後 (P-64.7.3)

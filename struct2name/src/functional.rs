@@ -465,6 +465,7 @@ impl Namer<'_> {
                     "O" => "urea",
                     "S" => "thiourea",
                     "Se" => "selenourea",
+                    "Te" if !self.opt.full => "tellurourea",
                     "N" if far.is_some() => "carbonohydrazonic diamide",
                     "N" => "guanidine",
                     _ => return Ok(None),
@@ -491,6 +492,7 @@ impl Namer<'_> {
                     "O" => "hydrazine-1-carboxamide",
                     "S" => "hydrazine-1-carbothioamide",
                     "Se" if !self.opt.full => "hydrazine-1-carboselenoamide",
+                    "Te" if !self.opt.full => "hydrazine-1-carbotelluroamide",
                     "N" if far.is_some() => "hydrazine-1-carbohydrazonamide",
                     "N" => "hydrazine-1-carboximidamide",
                     _ => return Ok(None),
@@ -3295,8 +3297,12 @@ impl Namer<'_> {
         let st = m.ez.get(&key(n, d)).map(|z| format!("({z})-")).unwrap_or_default();
         let (a, b) = (self.sub(r, n, 1, None)?, self.sub(s, d, 1, None)?);
         let same = a.text == b.text;
-        let v = vec![(if same { At::None } else { At::Loc(Loc::num(1)) }, a), (if same { At::None } else { At::Loc(Loc::num(2)) }, b)];
-        Ok(Some((rank::CATION - 1, format!("{st}{}diazene {}oxide", Prefixes::new(v).text(false), if same { "" } else { "1-" }))))
+        // 番号は先に引用する基から: `1-(2-chlorophenyl)-2-phenyldiazene 2-oxide`
+        let turn = !self.opt.full && (alpha_key(&b.text), &b.text) < (alpha_key(&a.text), &a.text);
+        let (i, k) = if turn { (2, 1) } else { (1, 2) };
+        let at = |n: usize| if same { At::None } else { At::Loc(Loc::num(n)) };
+        let v = vec![(at(i), a), (at(k), b)];
+        Ok(Some((rank::CATION - 1, format!("{st}{}diazene {}oxide", Prefixes::new(v).text(false), if same { String::new() } else { format!("{i}-") }))))
     }
 
     fn hydrazine(&self, n: usize) -> R<Option<(u32, String)>> {

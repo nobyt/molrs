@@ -277,7 +277,13 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
             ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "acid anhydride");
             Ok(f)
         }
-        ClassWord::PeroxyAnhydride | ClassWord::DithioperoxyAnhydride | ClassWord::ThioAnhydride => {
+        ClassWord::PeroxyAnhydride
+        | ClassWord::DithioperoxyAnhydride
+        | ClassWord::ThioAnhydride
+        | ClassWord::SelenoAnhydride
+        | ClassWord::TelluroAnhydride
+        | ClassWord::DiselenoperoxyAnhydride
+        | ClassWord::DitelluroperoxyAnhydride => {
             let mut acyls = Vec::new();
             for w in head {
                 let WordAst::Subst(s) = w else {
@@ -298,10 +304,14 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
             let mut f = template(match word {
                 ClassWord::PeroxyAnhydride => "OO",
                 ClassWord::ThioAnhydride => "S",
+                ClassWord::SelenoAnhydride => "[Se]",
+                ClassWord::TelluroAnhydride => "[Te]",
+                ClassWord::DiselenoperoxyAnhydride => "[Se][Se]",
+                ClassWord::DitelluroperoxyAnhydride => "[Te][Te]",
                 _ => "SS",
             })?;
             for (i, a) in acyls.iter().enumerate() {
-                f.attach_sub(if word == ClassWord::ThioAnhydride { 0 } else { i }, a)?;
+                f.attach_sub(if matches!(word, ClassWord::ThioAnhydride | ClassWord::SelenoAnhydride | ClassWord::TelluroAnhydride) { 0 } else { i }, a)?;
             }
             ctx.feature(FeatureKind::FunctionalClass("peroxyanhydride".into()), span_all, DialectSet::ALL, "acid peroxyanhydride");
             Ok(f)

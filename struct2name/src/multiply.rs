@@ -836,6 +836,8 @@ impl Namer<'_> {
             ("Bi", 0) if std => many("bismuthane")?,
             ("I", 0) if m.lambda(a) == Some(3) => many("lambda3-iodane")?,
             ("P", 1) if at.h == 0 => "phosphoryl".into(),
+            ("As", 1) if at.h == 0 && !self.opt.full => "arsoryl".into(),
+            ("Sb", 1) if at.h == 0 && !self.opt.full => "stiboryl".into(),
             _ => return no(),
         };
         if side.iter().any(|x| x.1 != 1) {
