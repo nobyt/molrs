@@ -970,6 +970,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphorothioic-triamide", "phosphorothioic-triamide", "NP(=S)(N)N", "N - - N' N''", ALL) },
     RingDef { allow_suffix: false, ..r("phosphinate", "phosphinate", "P(=O)[O-]", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("boronate", "boronate", "B([O-])[O-]", "1 - -", ALL) },
+    RingDef { allow_suffix: false, ..r("borinate", "borinate", "B[O-]", "1 -", ALL) },
+    RingDef { allow_suffix: false, ..r("diboric acid", "diboric acid", "OB(O)OB(O)O", "- - - - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("sulfamate", "sulfamate", "NS(=O)(=O)[O-]", "N - - - O", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonous acid", "phosphonous acid", "P(O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphinous acid", "phosphinous acid", "PO", "1 -", ALL) },

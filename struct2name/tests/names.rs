@@ -2066,3 +2066,20 @@ fn thio_acids_of_phosphorus_and_carbon() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// ボロン酸・ボリン酸のエステルと塩 (P-67.1.3.2, P-68.1.4.1)。
+#[test]
+fn esters_of_boronic_and_borinic_acids() {
+    for (s, n) in [
+        ("CCB(OC)OC", "dimethyl ethylboronate"),
+        ("CCB(O)OC", "methyl hydrogen ethylboronate"),
+        ("c1ccccc1OB(C)C", "phenyl dimethylborinate"),
+        ("CCC(CO)B(C(CC)CO)OC", "methyl bis(1-hydroxybutan-2-yl)borinate"),
+        ("c1ccccc1B(c1ccccc1)[O-].[Na+]", "sodium diphenylborinate"),
+        ("CB(C)OCCOB(C)C", "ethane-1,2-diyl bis(dimethylborinate)"),
+        ("CCOB(OCC)c1ccc(cc1)B(OCC)OCC", "tetraethyl (1,4-phenylene)bis(boronate)"),
+        ("OB(c1ccccc1)OB(O)c1ccccc1", "oxybis(phenylborinic acid)"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
