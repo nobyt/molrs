@@ -11,6 +11,7 @@
 
 pub mod ast;
 pub mod build;
+mod alditol;
 mod condensed;
 mod condensed_sugar;
 pub mod dehyphen;
@@ -242,7 +243,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = lipid::parse_lipid(name) {
         return Ok(r);
     }
-    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)) {
+    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
