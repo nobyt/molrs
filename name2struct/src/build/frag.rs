@@ -483,6 +483,7 @@ impl Frag {
             return Ok(());
         }
         if let Some(p) = self.perfect_matching(&want) {
+            let p = self.preferred_matching(&want).unwrap_or(p);
             self.apply_matching(&p);
             return Ok(());
         }
@@ -541,6 +542,87 @@ impl Frag {
             return Ok(());
         }
         Err(BuildError::Kekulize)
+    }
+
+    /// 二重結合の置き方が決まる環: `(5Z,7Z)-benzo[8]annulene` の E/Z は 5=6, 7=8 のもの。8 員環などの隣の
+    /// ベンゼン環は、二重結合を環の中に 3 本持つ。どちらもなければ None
+    fn preferred_matching(&self, want: &[usize]) -> Option<Vec<(usize, usize)>> {
+        let mut fixed: Vec<(usize, usize)> = Vec::new();
+        let free = |fixed: &[(usize, usize)], a: usize| want.contains(&a) && !fixed.iter().any(|p| p.0 == a || p.1 == a);
+        let mancude = |a: usize, b: usize| self.bond_index(a, b).is_some_and(|k| self.bonds[k].mancude);
+        let rest = |fixed: &[(usize, usize)]| self.perfect_matching(&want.iter().copied().filter(|&a| free(fixed, a)).collect::<Vec<_>>());
+        // E/Z の位置番号ごとの相手 (番号の大きい隣)。全部を満たす置き方がなければ、前から順に満たせるものだけ
+        let ends: Vec<(usize, Vec<usize>)> = self
+            .stereo
+            .iter()
+            .filter_map(|d| if let StereoDescriptor::DoubleBond { a, b: PENDING_KEKULE, .. } = d { Some(*a) } else { None })
+            .map(|a| {
+                let key = |x: usize| super::label_key(&self.atoms[x].label);
+                let mut l: Vec<usize> = self.neighbors(a).into_iter().filter(|&b| self.atoms[b].scope == self.atoms[a].scope && mancude(a, b) && free(&[], b) && key(b) > key(a)).collect();
+                l.sort_by_key(|&b| key(b));
+                (a, l)
+            })
+            .collect();
+        fn place(ends: &[(usize, Vec<usize>)], fixed: &mut Vec<(usize, usize)>, ok: &dyn Fn(&[(usize, usize)]) -> bool, budget: &mut usize) -> bool {
+            let Some(((a, l), more)) = ends.split_first() else { return true };
+            for &b in l {
+                if *budget == 0 || fixed.iter().any(|p| [p.0, p.1].iter().any(|x| x == a || *x == b)) {
+                    continue;
+                }
+                *budget -= 1;
+                fixed.push((*a, b));
+                if ok(fixed) && place(more, fixed, ok, budget) {
+                    return true;
+                }
+                fixed.pop();
+            }
+            false
+        }
+        let ok = |f: &[(usize, usize)]| rest(f).is_some();
+        if !place(&ends, &mut fixed, &ok, &mut 200) {
+            fixed.clear();
+            for e in &ends {
+                if free(&fixed, e.0) {
+                    place(std::slice::from_ref(e), &mut fixed, &ok, &mut 20);
+                }
+            }
+        }
+        let rings = super::fusion::rings_of(self);
+        let all = |r: &Vec<usize>| r.iter().all(|a| want.contains(a));
+        if rings.iter().any(|r| r.len() % 4 == 0 && r.iter().filter(|a| want.contains(a)).count() > 2) {
+            for r in rings.iter().filter(|r| r.len() == 6 && all(r)) {
+                // (環の原子を結合の順に)
+                let mut path = vec![r[0]];
+                while let Some(&n) = r.iter().find(|&&x| !path.contains(&x) && mancude(x, path[path.len() - 1])) {
+                    path.push(n);
+                }
+                if path.len() != 6 || !mancude(path[0], path[5]) {
+                    continue;
+                }
+                for s in 0..2 {
+                    let mut f = fixed.clone();
+                    let ok = (0..3).all(|k| {
+                        let (a, b) = (path[2 * k + s], path[(2 * k + s + 1) % 6]);
+                        let have = f.iter().any(|&p| p == (a, b) || p == (b, a));
+                        if !have && free(&f, a) && free(&f, b) {
+                            f.push((a, b));
+                            return true;
+                        }
+                        have
+                    });
+                    if ok && rest(&f).is_some() {
+                        fixed = f;
+                        break;
+                    }
+                }
+            }
+        }
+        if fixed.is_empty() {
+            return None;
+        }
+        let mut p = rest(&fixed)?;
+        p.extend(fixed);
+        Some(p)
     }
 
     /// mancude 結合で繋がった `want` の原子の組 (原子の順)

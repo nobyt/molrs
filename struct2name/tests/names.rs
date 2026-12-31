@@ -2494,3 +2494,40 @@ fn hydro_pair_ions() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 立体だけが違う二つの置換基を持つ中心と、意味のない `@` の隣の中心
+#[test]
+fn centres_between_enantiomeric_groups() {
+    for (smi, want) in [
+        ("CC[C@@H](C)[P@](c1ccccc1)[C@@H](C)CC", "(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane"),
+        ("CC[C@@H](C)[Si@](F)(c1ccccc1)[C@@H](C)CC", "(s)-[(2R)-butan-2-yl][(2S)-butan-2-yl](fluoro)(phenyl)silane"),
+        ("CC[C@@H](C)[P@](c1ccccc1)[C@H](C)CC", "di[(2R)-butan-2-yl](phenyl)phosphane"),
+        ("CO[C@@H]1CC[C@@H]([C@](Cl)(C)[C@@H]2CC[C@@H](OC)CC2)CC1", "(1r,1'r,4r,4'r)-1,1'-(1-chloroethane-1,1-diyl)bis(4-methoxycyclohexane)"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// 縮合した 8 員環の E/Z (前は `(2Z,4Z,6Z)-bicyclo[6.4.0]dodeca-1(12),2,4,6,8,10-hexaene` になった)
+#[test]
+fn medium_ring_double_bonds() {
+    for (smi, want) in [
+        ("C1=C\\C=C/c2ccccc2\\C=C/1", "(5Z,7Z,9Z)-benzo[8]annulene"),
+        ("OC(=O)C1=C/C=C\\c2ccccc2/C=C\\1", "(5Z,7E,9Z)-benzo[8]annulene-7-carboxylic acid"),
+        ("c1ccc2C=CC=CC=Cc2c1", "benzo[8]annulene"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// 単環どうしの縮合では文字を書かない (P-25.3.8.1)
+#[test]
+fn cycloalka_annulenes() {
+    for (smi, want) in [
+        ("C1CC2CCCCCCC2C1", "decahydro-1H-cyclopenta[8]annulene"),
+        ("C1CC2CCCCCCCCCC2C1", "tetradecahydrocyclopenta[11]annulene"),
+        ("C1CCCC2CCCCCC2C1", "dodecahydroheptalene"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

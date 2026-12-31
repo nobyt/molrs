@@ -211,10 +211,9 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 f.stereo.push(unresolved("unsupported descriptor"));
                 return;
             }
-            let a = atom.or_else(|| {
+            let find = |f: &Frag, cls: Vec<u64>| -> Option<usize> {
                 // 置換基 `(S)-oxan-4-yl(phenyl)methyl` の結合点も相手として数える
                 let deg = |i: usize| f.neighbors(i).len() + f.attach.iter().filter(|t| t.0 == i).count();
-                let cls = sym_classes(f);
                 // 同じ形の隣が 2 つある原子 (`leucine` のイソプロピルの CH) は立体中心でない
                 let distinct = |i: usize| {
                     let mut ns: Vec<u64> = f.neighbors(i).into_iter().map(|n| cls[n]).collect();
@@ -296,7 +295,9 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         &[(i, 2)] if f.atoms[i].elem == "C" && f.neighbors(i).len() == 1 && !f.atoms[i].mancude && !taken.contains(&i) => Some(i),
                         _ => None,
                     })
-            });
+            };
+            // `(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane`: 立体だけが違う二つの隣
+            let a = atom.or_else(|| find(f, sym_classes(f))).or_else(|| find(f, stereo_classes(f)));
             match a {
                 Some(a) => f.stereo.push(StereoDescriptor::Tetrahedral { atom: a, cip, mode }),
                 None => f.stereo.push(unresolved("no stereocentre found")),

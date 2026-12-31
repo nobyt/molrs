@@ -873,6 +873,13 @@ fn amide_and_hydrazide_prefixes() {
         ("6a,12c-dihydroperylene", "C=1C=CC2=CC=CC3C4=CC=CC5=CC=CC(=C45)C1C23"),
         ("12b,12c-dihydrobenzo[a]pyrene", "C=12C(=CC3=CC=C4C=CC=C5C=CC1C3C45)C=CC=C2"),
         ("N-(4l5-dinaphtho[2,1-d:1',2'-f][1,3,2]dioxaphosphepin-4-ylidene)methanesulfonamide", "CS(=O)(=O)N=P1OC2=C(C3=C(O1)C=CC1=CC=CC=C31)C1=CC=CC=C1C=C2"),
+        // 立体だけが違う二つの置換基を持つ中心
+        ("(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane", "[P@@]([C@H](C)CC)([C@@H](C)CC)C1=CC=CC=C1"),
+        // 環の二重結合は E/Z の位置番号から始まる
+        ("(5Z,7Z,9Z)-benzo[8]annulene-7-carboxylic acid", "C1=CC=C2/C=C\\C(C(=O)O)=C\\C=C/C2=C1"),
+        ("benzo[8]annulene", "c1ccc2C=CC=CC=Cc2c1"),
+        ("1H-cyclopenta[8]annulene", "C1C=CC2=C1C=CC=CC=C2"),
+        ("decahydro-1H-cyclopenta[8]annulen-3-ol", "OC1CCC2C1CCCCCC2"),
         // 二つの hydro の炭素の陰イオン
         ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
         ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),

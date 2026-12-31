@@ -1199,12 +1199,12 @@ fn fuse_name(cx: &mut Ctx, base: &Part, groups: &[u32]) -> Option<(PlaceKey, Str
     let mut out = attached_text(v)?;
     let key = (depth, std::cmp::Reverse(groups.len()), std::cmp::Reverse(same), senior, all, cited, locs);
     out.push_str(&base.base);
-    // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`)
+    // 炭素環の単環が基本成分のときは `cyclohepta` + ene (`benzo[7]annulene`, `cyclopenta[8]annulene`: P-25.3.8.1)
     if base.plain && base.rings == 1 && base.atoms.len() != 6 {
         let k = out.len() - base.base.len();
         out.truncate(k);
-        if out == "benzo[a]" {
-            out.truncate(5);
+        if out.strip_suffix("[a]").is_some_and(|c| c == "benzo" || c.starts_with("cyclo") && c.bytes().all(|b| b.is_ascii_lowercase())) {
+            out.truncate(out.len() - 3);
         }
         out.push_str(&format!("[{}]annulene", base.atoms.len()));
     }
