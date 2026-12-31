@@ -44,6 +44,15 @@ fn trivalent(tri: bool, t: String) -> String {
     }
 }
 
+/// 3 つ以上の窒素の鎖: 長さ、結合点の番号、立体、置換基、母体の名前。
+pub(crate) struct Azane {
+    pub len: usize,
+    pub at: usize,
+    pub st: String,
+    pub v: Vec<(At, Sub)>,
+    pub root: String,
+}
+
 impl Namer<'_> {
     fn arm(&self, c: usize, b: usize) -> Arm {
         let m = self.m;
@@ -384,6 +393,9 @@ impl Namer<'_> {
                     }
                 }
             }
+        }
+        if let Some(x) = if self.opt.full { None } else { self.azane_carbonic(c)? } {
+            return Ok(Some(x));
         }
         if let Some(x) = if self.opt.full { None } else { self.dinitrogen(c)? } {
             return Ok(Some(x));
@@ -3135,43 +3147,107 @@ impl Namer<'_> {
         if set.len() < 3 || set.len() > 12 || set.iter().any(|&a| a < n) {
             return Ok(None);
         }
+        Ok(self.azane_chain(&set, None, &[])?.map(|c| (rank::NITROGEN + 1 - c.len as u32, format!("{}{}{}", c.st, Prefixes::new(c.v).text(false), c.root))))
+    }
+
+    /// `r` から続く窒素の鎖の原子。`from` の側へは行かず、ほかの酸の窒素は置換基 (`benzamido`) に残す。
+    pub(crate) fn azane_atoms(&self, r: usize, from: usize) -> Vec<usize> {
+        let m = self.m;
+        let ok = |a: usize| m.plain_n(a) && m.atoms[a].iso.is_none();
+        let mut set = Vec::new();
+        if self.opt.full || !ok(r) {
+            return set;
+        }
+        set.push(r);
+        let mut i = 0;
+        while i < set.len() {
+            let near: Vec<usize> = m.adj[set[i]].iter().map(|x| x.0).filter(|&b| b != from && ok(b) && !set.contains(&b) && m.adj[b].iter().all(|x| !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "N" | "\u{1}"))).collect();
+            set.extend(near);
+            i += 1;
+        }
+        set
+    }
+
+    /// `set` の中のいちばん長い窒素の鎖の名前 (P-68.3.1.4.1)。`out`: 結合点か接尾語の付く窒素とその先の原子。`extra`: 接尾語の側の置換基。
+    pub(crate) fn azane_chain(&self, set: &[usize], out: Option<(usize, usize)>, extra: &[(At, Sub)]) -> R<Option<Azane>> {
+        let m = self.m;
         // 両端から: どちらの向きの番号も試す
         let mut paths: Vec<Vec<usize>> = set.iter().map(|&a| vec![a]).collect();
-        loop {
-            let next: Vec<Vec<usize>> = paths.iter().flat_map(|p| m.adj[p[p.len() - 1]].iter().map(|x| x.0).filter(|b| set.contains(b) && !p.contains(b)).map(|b| [&p[..], &[b]].concat()).collect::<Vec<_>>()).collect();
-            if next.is_empty() {
-                break;
+        let through = |p: &Vec<usize>| out.is_none_or(|o| p.contains(&o.0));
+        let mut long: Vec<Vec<usize>> = Vec::new();
+        while !paths.is_empty() {
+            if paths.iter().any(through) {
+                long = paths.iter().filter(|p| through(p)).cloned().collect();
             }
-            paths = next;
+            paths = paths.iter().flat_map(|p| m.adj[p[p.len() - 1]].iter().map(|x| x.0).filter(|b| set.contains(b) && !p.contains(b)).map(|b| [&p[..], &[b]].concat()).collect::<Vec<_>>()).collect();
         }
-        let len = paths[0].len();
+        let len = long.first().map_or(0, Vec::len);
         let Some(stem) = ["tri", "tetra", "penta", "hexa"].get(len.wrapping_sub(3)) else { return Ok(None) };
         let mut best = None;
-        for p in paths {
+        for p in long {
+            let at = out.and_then(|o| p.iter().position(|&a| a == o.0)).map_or(0, |i| i + 1);
             let double: Vec<usize> = (1..len).filter(|&i| m.adj[p[i - 1]].iter().any(|x| x.0 == p[i] && x.1 == 2)).collect();
-            let mut v = Vec::new();
+            let mut v = extra.to_vec();
             for (i, &a) in p.iter().enumerate() {
-                for &(x, o) in m.adj[a].iter().filter(|x| !p.contains(&x.0)) {
+                for &(x, o) in m.adj[a].iter().filter(|x| !p.contains(&x.0) && Some((a, x.0)) != out) {
                     let z = if o == 2 { m.ez.get(&key(a, x)).copied() } else { None };
                     v.push((At::Loc(Loc::num(i + 1)), self.sub(x, a, o, z)?));
                 }
             }
             let st: Vec<String> = double.iter().filter_map(|&i| m.ez.get(&key(p[i - 1], p[i])).map(|z| format!("{i}{z}"))).collect();
             let st = if st.is_empty() { String::new() } else { format!("({})-", st.join(",")) };
-            let at = double.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
-            let end = match double.len() {
-                0 => "azane".to_string(),
-                1 => format!("az-{at}-ene"),
-                k => format!("aza-{at}-{}ene", if k == 2 { "di" } else { "tri" }),
+            let loc = double.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
+            let root = match double.len() {
+                0 => format!("{stem}azane"),
+                1 => format!("{stem}az-{loc}-ene"),
+                k => format!("{stem}aza-{loc}-{}ene", if k == 2 { "di" } else { "tri" }),
             };
             let n = v.len();
-            let v = Prefixes::new(v);
-            let k = (std::cmp::Reverse(double.len()), double, std::cmp::Reverse(n), v.low(), format!("{st}{}{stem}{end}", v.text(false)));
-            if best.as_ref().is_none_or(|b| k < *b) {
-                best = Some(k);
+            let q = Prefixes::new(v.clone());
+            let k = (std::cmp::Reverse(double.len()), at, double, std::cmp::Reverse(n), q.low(), q.text(false));
+            if best.as_ref().is_none_or(|b: &(_, Azane)| k < b.0) {
+                best = Some((k, Azane { len, at, st, v, root }));
             }
         }
-        Ok(best.map(|b| (rank::NITROGEN + 1 - len as u32, b.4)))
+        Ok(best.map(|b| b.1))
+    }
+
+    /// `triazane-1-carboxylic acid`, `triazane-1-carboxamide`, `ethyl triaz-1-ene-1-carboxylate` (P-58.3.2)。
+    fn azane_carbonic(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let Some(k) = m.acyl(c) else { return Ok(None) };
+        let x = m.el(k.x);
+        if k.y.len() != 2 || !k.z.is_empty() || !matches!(x, "O" | "S" | "N") || m.atoms[c].iso.is_some() || m.atoms[k.x].iso.is_some() || x != "N" && m.adj[k.x].len() != 1 {
+            return Ok(None);
+        }
+        let sets: Vec<(usize, usize, Vec<usize>)> = [(k.y[0], k.y[1]), (k.y[1], k.y[0])].into_iter().map(|(n, o)| (n, o, self.azane_atoms(n, c))).filter(|s| s.2.len() > 2).collect();
+        let [(n, o, set)] = &sets[..] else { return Ok(None) };
+        if m.atoms[*o].iso.is_some() {
+            return Ok(None);
+        }
+        let tag = |t: &str| At::Tag(t.into());
+        let mut l = Vec::new();
+        let (r, w, t) = match (x, self.arm(c, *o)) {
+            ("O", Arm::Or(o, r)) => (rank::ESTER + 4, format!("{} ", self.words(&[(o, r, "")], 0)?), "carboxylate"),
+            ("O", Arm::Oh) => (rank::ACID + 6, String::new(), "carboxylic acid"),
+            (_, Arm::N(p)) => {
+                l.push((p, c, tag("N")));
+                if x == "N" {
+                    if !m.plain_n(k.x) || m.hydrazine_partner(k.x).is_some() || m.ez.contains_key(&key(c, k.x)) {
+                        return Ok(None);
+                    }
+                    l.push((k.x, c, tag("N'")));
+                }
+                (rank::AMIDE + 4, String::new(), match x { "O" => "carboxamide", "S" => "carbothioamide", _ => "carboximidamide" })
+            }
+            (_, Arm::Hyd(p, q)) if x != "N" => {
+                l.extend([(p, c, tag("N")), (q, p, tag("N'"))]);
+                (rank::HYDRAZIDE + 5, String::new(), if x == "O" { "carbohydrazide" } else { "carbothiohydrazide" })
+            }
+            _ => return Ok(None),
+        };
+        let extra = self.tagged(&l)?;
+        Ok(self.azane_chain(set, Some((*n, c)), &extra)?.map(|a| (r, format!("{w}{}{}{}-{}-{t}", a.st, Prefixes::new(a.v).text(false), a.root, a.at))))
     }
 
     /// N1=N2-C3=N4-N5 (P-68.3.1.3.5)。`c`: C3。

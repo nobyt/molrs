@@ -232,19 +232,23 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 let WordAst::Subst(s) = w else {
                     return Err(BuildError::Semantic("anhydride of non-acid".into()));
                 };
-                let f = build_subst(s, ctx)?;
-                acyls.push(acid_to_acyl(f)?);
+                let a = acid_to_acyl(build_subst(s, ctx)?)?;
+                // `diacetic butanedioic dianhydride`
+                for _ in 0..if cmult > 1 { s.word_mult } else { 1 } {
+                    acyls.push(a.clone());
+                }
             }
             if acyls.len() == 1 {
                 acyls.push(acyls[0].clone());
             }
             // `acetic butanedioic propanoic dianhydride`: 二塩基酸を中央に、一塩基酸を両側に
-            if acyls.len() == 3 && cmult == 2 {
-                let both: Vec<Option<Frag>> = acyls.iter().map(|a| acid_to_acyl(a.clone()).ok()).collect();
+            // (`triacetic benzene-1,3,5-tricarboxylic trianhydride`)
+            if cmult > 1 && acyls.len() == cmult as usize + 1 {
+                let both: Vec<Option<Frag>> = acyls.iter().map(|a| (1..cmult).try_fold(a.clone(), |f, _| acid_to_acyl(f).ok())).collect();
                 if both.iter().flatten().count() == 1 {
                     let k = both.iter().position(|b| b.is_some()).unwrap();
                     let mid = both[k].clone().unwrap();
-                    let ends: Vec<Frag> = (0..3)
+                    let ends: Vec<Frag> = (0..acyls.len())
                         .filter(|&i| i != k)
                         .map(|i| {
                             let mut o = template("O")?;

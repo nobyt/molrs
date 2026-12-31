@@ -2355,3 +2355,42 @@ fn nitramides_and_nitrous_amides() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 3 つ以上の窒素の鎖 (P-58.3.2, P-68.3.1.4.1)
+#[test]
+fn nitrogen_chains() {
+    for (s, n) in [
+        ("OC(=O)c1ccc(cc1)NNN", "4-(triazan-1-yl)benzoic acid"),
+        ("OC(=O)c1ccc(cc1)NN=NN", "4-(tetraaz-2-en-1-yl)benzoic acid"),
+        ("OC(=O)c1ccc(cc1)N=NN=Nc1ccccc1", "4-(4-phenyltetraaza-1,3-dien-1-yl)benzoic acid"),
+        ("OCCN(NC)NC", "2-(1,3-dimethyltriazan-2-yl)ethan-1-ol"),
+        ("NNNNC(=O)O", "tetraazane-1-carboxylic acid"),
+        ("CNN(C(=O)O)NC", "1,3-dimethyltriazane-2-carboxylic acid"),
+        ("CN(C)N=NC(=O)N", "3,3-dimethyltriaz-1-ene-1-carboxamide"),
+        ("O=C(c1ccccc1)NNNN", "N-(triazan-1-yl)benzamide"),
+        ("O=C(c1ccccc1)NNNNC(=O)c1ccccc1", "N,N'-(hydrazine-1,2-diyl)dibenzamide"),
+        ("CC(=O)NNN", "N-hydrazinylacetamide"),
+        ("CS(=O)(=O)NNN", "N-hydrazinylmethanesulfonamide"),
+        ("CC(=O)NNC", "N'-methylacetohydrazide"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
+
+/// 二つ以上の無水物 (P-65.7.6)
+#[test]
+fn polyanhydrides() {
+    for (s, n) in [
+        ("CC(=O)OC(=O)CCC(=O)OC(C)=O", "diacetic butanedioic dianhydride"),
+        ("CC(=O)OC(=O)CCC(=O)OC(=O)CC", "acetic butanedioic propanoic dianhydride"),
+        ("CC(=O)OC(=O)CC(C)C(=O)OC(C)=O", "diacetic 2-methylbutanedioic dianhydride"),
+        ("ClCC(=O)OC(=O)CCC(=O)OC(=O)CCl", "bis(chloroacetic) butanedioic dianhydride"),
+        ("CC=CC(=O)OC(=O)CC(=O)OC(=O)C=CC", "di(but-2-enoic) propanedioic dianhydride"),
+        ("CC(=O)OC(=O)CCC(=O)OC(=O)CCC(=O)OC(=O)CC", "acetic butanedioic 4-oxo-4-(propanoyloxy)butanoic dianhydride"),
+        ("CC(=O)OC(=O)c1cc(C(=O)OC(C)=O)cc(c1)C(=O)OC(C)=O", "triacetic benzene-1,3,5-tricarboxylic trianhydride"),
+        // 環状
+        ("O=C1CCC(=O)O1", "oxolane-2,5-dione"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

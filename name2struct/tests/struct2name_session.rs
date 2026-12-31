@@ -842,6 +842,9 @@ fn amide_and_hydrazide_prefixes() {
         ("3-(N-tert-butyl-4-ethylpiperidin-2-ide-4-carboxamido)propanoic acid", "OC(=O)CCN(C(C)(C)C)C(=O)C1(CC)CCN[CH-]C1"),
         ("4-(methylnitramido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)[N+](=O)[O-]"),
         ("N,N'-(ethane-1,2-diyl)bis(N-methylnitrous amide)", "CN(N=O)CCN(C)N=O"),
+        ("diacetic butanedioic dianhydride", "CC(=O)OC(=O)CCC(=O)OC(C)=O"),
+        ("bis(chloroacetic) butanedioic dianhydride", "ClCC(=O)OC(=O)CCC(=O)OC(=O)CCl"),
+        ("triacetic benzene-1,3,5-tricarboxylic trianhydride", "CC(=O)OC(=O)c1cc(C(=O)OC(C)=O)cc(c1)C(=O)OC(C)=O"),
         ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
     ] {
         same(name, smiles);
