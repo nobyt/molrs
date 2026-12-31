@@ -930,6 +930,14 @@ fn ci_tag_strip(name: &str) -> Option<&str> {
 
 /// 末尾の純度 `, 98%`, ` 99.999%`, `, >=95%`, `,98.00%` を外した名前
 fn purity_strip(name: &str) -> Option<&str> {
+    // 試薬の品目の注記 `..., AldrichCPR`, `..., powder`, `..., analytical standard` (Sigma-Aldrich)
+    const GRADES: &[&str] = &["AldrichCPR", "powder", "analytical standard", "technical grade", "anhydrous", "certified reference material", "crystalline", "solid", "ACS reagent", "BioXtra", "BioReagent"];
+    for g in GRADES {
+        if let Some(core) = name.trim_end().strip_suffix(g).and_then(|c| c.strip_suffix(", ")) {
+            let core = core.trim_end();
+            return (!core.is_empty() && !core.ends_with([',', '-'])).then(|| purity_strip(core).unwrap_or(core));
+        }
+    }
     let t = name.trim_end().strip_suffix('%')?.trim_end();
     let num = t.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     if num.len() == t.len() || !t[num.len()..].starts_with(|c: char| c.is_ascii_digit()) {
