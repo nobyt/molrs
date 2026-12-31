@@ -786,8 +786,11 @@ impl Builder<'_> {
             } else if term.ends() != orders.len() {
                 self.ignore("members with a different number of attachment points");
             } else if let Some((smiles, inner)) = term.linker(orders) {
-                let mut m = number_attachments(&parse_cxsmiles(&smiles)?);
-                if let Some((label, terms)) = inner {
+                let shapes = smiles
+                    .iter()
+                    .map(|s| Ok(number_attachments(&parse_cxsmiles(s)?)));
+                let mut shapes = shapes.collect::<Result<Vec<_>, ChemError>>()?;
+                if let (Some((label, terms)), [m]) = (inner, &mut shapes[..]) {
                     // 同じ書き方でも中身が違うことがあるので、番号で区別する
                     let label = format!("{label} #{}", self.inner.len() + 1);
                     // 3 番目の原子が内側の基
@@ -796,7 +799,7 @@ impl Builder<'_> {
                         vec![end("_AP1"), String::new(), label.clone(), end("_AP2")];
                     self.inner.insert(label, terms.to_vec());
                 }
-                linkers.push((i, m));
+                linkers.extend(shapes.into_iter().map(|m| (i, m)));
             } else {
                 out.terms.push((i, term));
             }

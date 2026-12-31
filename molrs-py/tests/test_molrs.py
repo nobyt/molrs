@@ -479,6 +479,9 @@ def test_markush_descriptions():
     assert not molrs.Markush(ester, descriptions=words).is_match("CCC(=O)Oc1ccccc1")
     either = molrs.Markush(ester, descriptions=words, either_direction=True)
     assert either.is_match("CCC(=O)Oc1ccccc1")
+    ranged = molrs.Markush(ester, descriptions={"X": "-(CH2)1-3-O-"})
+    assert ranged.is_match("CCCCOc1ccccc1")
+    assert not ranged.is_match("CCOc1ccccc1")
     with pytest.raises(molrs.UnsupportedError, match="heteroalkyl"):
         molrs.Markush(fig, descriptions={"R1": "heteroalkyl"})
 
