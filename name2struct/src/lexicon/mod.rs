@@ -16,7 +16,7 @@ pub use acids::ACIDS;
 pub use groups::GROUPS;
 pub use ions::IONS;
 pub use rings::{rings_from, RINGS};
-pub use suffixes::SUFFIXES;
+pub use suffixes::{AMIDO, SUFFIXES};
 
 use std::sync::OnceLock;
 

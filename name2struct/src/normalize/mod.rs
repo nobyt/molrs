@@ -387,6 +387,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_alkanonyl(n);
     n = elem_locant_paren(n);
     n = alkyl_phenyl_silyl(n);
+    n = substituted_sulfonamido(n);
     n = n_block_last(n);
     n = prefixed_n_sulfonamido(n);
     n = n_alkyl_acylamino(n);
@@ -3216,6 +3217,51 @@ fn isotope_after_mult(n: Normalized) -> Normalized {
         hits.push((i, q + len, format!("{}{mm}", &t[q..q + len])));
         i = q + len;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// `(4-chloro-N-phenylbenzene-1-sulfonamido)`, `(N,3-dimethylthiophene-2-sulfonamido)`: 括弧の中に N のロカントがある
+/// 規則どおりのスルホンアミドの基は、`…sulfonamide` の名前のまま読んで N に結合点を作る (`Parser::amido_suffix`)。
+/// ほかの書き換えに掛からないように、内部の綴り `sulfonamizo` にする。
+fn substituted_sulfonamido(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (word, new) in [("sulfonamido", "sulfonamizo"), ("sulfinamido", "sulfinamizo"), ("carboxamido", "carboxamizo")] {
+        for (e, _) in t.match_indices(word) {
+            if !matches!(b.get(e + word.len()), Some(b')' | b']' | b'}')) {
+                continue;
+            }
+            let mut depth = 0i32;
+            let mut s = e;
+            // 深さ 0 の文字。括弧の中は `*`
+            let mut top = Vec::new();
+            while s > 0 {
+                match b[s - 1] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' if depth == 0 => break,
+                    b'(' | b'[' | b'{' => {
+                        depth -= 1;
+                        top.push(b'*');
+                    }
+                    c if depth == 0 => top.push(c),
+                    _ => {}
+                }
+                s -= 1;
+            }
+            top.reverse();
+            let at = |i: usize| top.get(i).copied();
+            let n_loc = (0..top.len()).any(|i| top[i] == b'N' && (i == 0 || matches!(top[i - 1], b'-' | b',')) && matches!(at(i + 1), Some(b'-' | b',')));
+            // `benzene-1-sulfonamido`, `methanesulfonamido` (`phenylsulfonamido` は除く)
+            let head = String::from_utf8_lossy(&top).into_owned();
+            let stem = head.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '-' | '\''));
+            let root = stem.ends_with('e') || head.ends_with('-') && head.len() >= stem.len() + 3;
+            if s > 0 && n_loc && root {
+                hits.push((e, e + word.len(), new.to_string()));
+            }
+        }
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }
 

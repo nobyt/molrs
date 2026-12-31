@@ -316,7 +316,7 @@ impl SubstAst {
     pub fn is_substituent(&self) -> bool {
         match &self.parent.kind {
             ParentKind::Group(_) => true,
-            ParentKind::Acid(_, f) => f.is_substituent(),
+            ParentKind::Acid(_, f) => f.is_substituent() || self.suffixes.iter().any(|s| s.def.attach_order.is_some()),
             ParentKind::Multiplied { unit, .. } => unit.is_substituent(),
             ParentKind::LinkerChain(_) => true,
             // CAS `1-pyrrolidineacetyl chloride`: 接合名の鎖がアシル

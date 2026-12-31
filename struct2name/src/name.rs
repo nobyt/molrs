@@ -2133,13 +2133,18 @@ impl<'a> Namer<'a> {
 
     /// `more`: 主特性基の窒素に付く置換基 (`N-methylacetamido`)。
     fn acyl_with(&self, c: usize, from: usize, term: &str, add: &str, more: &[Sub]) -> R<Option<Sub>> {
+        self.acyl_tags(c, from, term, add, more.iter().map(|s| ("N", s.clone())).collect(), if add.ends_with("hydrazonoyl") { "" } else { "N" })
+    }
+
+    /// `more`: アシル基の先の N に付く置換基とそのロカント、`tag`: =N- に付く置換基のロカント (空なら書かない)。
+    fn acyl_tags(&self, c: usize, from: usize, term: &str, add: &str, more: Vec<(&'static str, Sub)>, tag: &'static str) -> R<Option<Sub>> {
         let m = self.m;
         let Some(k) = m.acyl(c) else { return Ok(None) };
         let rest: Vec<usize> = m.others(c, from).iter().map(|x| x.0).filter(|&b| b != k.x).collect();
         if rest.len() > 1 {
             return Ok(None);
         }
-        let mut extra: Vec<(At2, Sub)> = more.iter().map(|s| (At2 { tag: "N", pos: None }, s.clone())).collect();
+        let mut extra: Vec<(At2, Sub)> = more.into_iter().map(|(tag, s)| (At2 { tag, pos: None }, s)).collect();
         let mut ez = Vec::new();
         let anchor = rest.first().copied();
         if m.el(k.x) == "N" {
@@ -2147,8 +2152,8 @@ impl<'a> Namer<'a> {
                 return Ok(None);
             }
             for &(b, o) in &m.others(k.x, c) {
-                if !add.ends_with("hydrazonoyl") {
-                    extra.push((At2 { tag: "N", pos: None }, self.sub(b, k.x, o, None)?));
+                if !tag.is_empty() {
+                    extra.push((At2 { tag, pos: None }, self.sub(b, k.x, o, None)?));
                 }
             }
             if let Some(z) = m.ez.get(&key(c, k.x)) {
@@ -2528,6 +2533,11 @@ impl<'a> Namer<'a> {
             let st = m.ez.get(&key(e, b)).map(|z| format!("(2{z})-")).unwrap_or_default();
             return Ok(Sub::complex(format!("{st}{}triaz-2-en-1-yl", Prefixes::new(v).text(false))));
         }
+        if order == 1 && !self.opt.full {
+            if let Some(s) = self.amide_prefix(r, from)? {
+                return Ok(s);
+            }
+        }
         // ヒドラジニル
         if m.plain_n(r) && order <= 2 {
             if let Some(b) = m.hydrazine_partner(r).filter(|&b| b != from) {
@@ -2592,6 +2602,128 @@ impl<'a> Namer<'a> {
         }
         let t = self.joined(r, from)?;
         Ok(Sub { simple: t.is_empty(), text: t + word, amido: None, unit: false })
+    }
+
+    /// `acetohydrazido`, `ethanethioamido`, `ethanimidamido`, `benzenecarboximidohydrazido`, `benzenesulfonohydrazido`:
+    /// アミド・ヒドラジドの名前の e を o に変えた基 (P-66.1.4.4, P-66.3.2.3, P-66.4.1.3.5, P-66.4.2.3.4)。
+    fn amide_prefix(&self, r: usize, from: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let single = |n: usize| m.plain_n(n) && m.adj[n].iter().all(|x| x.1 == 1);
+        if !single(r) {
+            return Ok(None);
+        }
+        let far = m.hydrazine_partner(r).filter(|&b| b != from && single(b));
+        if far.is_none() && m.hydrazine_partner(r).is_some() {
+            return Ok(None);
+        }
+        let near = far.unwrap_or(r);
+        // `N-(methanesulfonyl)acetamido`: 炭素のアミドが先 (`amido`)
+        if far.is_none() && m.adj[r].iter().any(|x| x.0 != from && m.acyl(x.0).is_some_and(|k| m.el(k.x) == "O" && k.y == [r] && k.z.iter().all(|&z| m.is_c(z)))) {
+            return Ok(None);
+        }
+        // 結合点の N の置換基は、ヒドラジドでは N'、アミドでは N
+        let mut best: Option<Sub> = None;
+        for &(c, _) in m.adj[near].iter().filter(|x| x.0 != r && x.0 != from) {
+            let mut more = Vec::new();
+            for &(b, o) in m.adj[near].iter().filter(|x| ![c, r, from].contains(&x.0)) {
+                more.push(("N", b, near, o));
+            }
+            if far.is_some() {
+                more.extend(m.adj[r].iter().filter(|x| ![near, from].contains(&x.0)).map(|x| ("N'", x.0, r, x.1)));
+            }
+            if more.iter().any(|x| m.el(x.1) == "H") {
+                continue;
+            }
+            let word = if far.is_some() { "hydrazid" } else { "amid" };
+            let subs = |l: &[(&'static str, usize, usize, u8)]| l.iter().map(|&(t, b, a, o)| Ok((t, self.sub(b, a, o, m.ez.get(&key(a, b)).copied())?))).collect::<R<Vec<_>>>();
+            let t = if m.is_c(c) && !m.in_ring(c) {
+                let Some(k) = m.acyl(c).filter(|k| m.atoms[k.x].q == 0) else { continue };
+                if !self.mark(&[c, k.x, near, r]).is_empty() {
+                    continue;
+                }
+                let lone = m.adj[k.x].len() == 1;
+                let rest: Vec<usize> = k.y.iter().copied().filter(|&y| y != near).collect();
+                if let (&[y], "O" | "S", true, true) = (&rest[..], m.el(k.x), lone && far.is_some() && more.is_empty(), k.z.is_empty()) {
+                    // `(hydrazinecarbohydrazido)acetic acid` (P-68.3.1.2.5), `3-(diazenecarbohydrazido)propanoate` (P-68.3.1.3.4)
+                    let w = if m.el(k.x) == "O" { "carbohydrazido" } else { "carbothiohydrazido" };
+                    let azo = m.adj[y].iter().find(|b| b.1 == 2 && m.plain_n(y) && m.plain_n(b.0) && m.others(b.0, y).iter().all(|e| e.1 == 1 && m.el(e.0) != "N")).map(|b| b.0);
+                    if let Some(b) = azo.filter(|&b| self.mark(&[y, b]).is_empty()) {
+                        let z = m.ez.get(&key(y, b)).map(|z| format!("({z})-")).unwrap_or_default();
+                        return Ok(Some(Sub::complex(format!("{z}{}diazene{w}", self.joined(b, y)?))));
+                    }
+                    let Some(h) = self.hydrazine_acyl(y, c)? else { continue };
+                    return Ok(Some(Sub::complex(format!("{h}{w}"))));
+                }
+                if !rest.is_empty() || k.z.iter().any(|&z| !m.is_c(z) && !m.is_ring_n(z)) {
+                    continue;
+                }
+                let (stem, add, tag) = match m.el(k.x) {
+                    "O" if lone && far.is_some() => ("", "carbo", ""),
+                    "S" if lone => ("thio", "carbothio", ""),
+                    "N" if m.plain_n(k.x) => match m.hydrazine_partner(k.x).filter(|&b| m.adj[b].iter().all(|x| x.1 == 1 || m.is_c(x.0))) {
+                        Some(b) => {
+                            if !self.mark(&[b]).is_empty() {
+                                continue;
+                            }
+                            more.extend(m.others(b, k.x).iter().map(|x| (if far.is_some() { "N''" } else { "N'" }, x.0, b, x.1)));
+                            ("hydrazono", "carbohydrazono", "")
+                        }
+                        None => ("imido", "carboximido", if far.is_some() { "N''" } else { "N'" }),
+                    },
+                    _ => continue,
+                };
+                // 母音の前の o を落とす: imid(o)amide, hydrazon(o)amide。thioamide は落とさない
+                let join = |s: &str| format!("{}{word}e", if word == "amid" && !s.ends_with("thio") { s.trim_end_matches('o') } else { s });
+                self.acyl_tags(c, near, &join(stem), &join(add), subs(&more)?, tag)?.map(|s| s.text)
+            } else if m.el(c) == "S" && m.atoms[c].q == 0 && m.atoms[c].rs.is_none() && (far.is_some() || !more.is_empty()) {
+                let o: Vec<(usize, u8)> = m.others(c, near);
+                let ox: Vec<usize> = o.iter().filter(|b| b.1 == 2 && m.el(b.0) == "O" && m.atoms[b.0].q == 0).map(|b| b.0).collect();
+                let rest: Vec<usize> = o.iter().filter(|b| b.1 == 1).map(|b| b.0).collect();
+                let (&[y], 1 | 2) = (&rest[..], ox.len()) else { continue };
+                if o.len() != ox.len() + 1 || m.in_ring(c) || !self.mark(&[&ox[..], &[c, near, r]].concat()).is_empty() || !m.is_c(y) || m.is_acyl_c(y) {
+                    continue;
+                }
+                // `(N-cyclopropylmethanesulfonamido)acetic acid` (P-66.1.1.4.3)
+                let w = format!("{}{}", if ox.len() == 2 { "sulfon" } else { "sulfin" }, if far.is_some() { "ohydrazide" } else { "amide" });
+                let extra: Vec<(At2, Sub)> = subs(&more)?.into_iter().map(|(tag, s)| (At2 { tag, pos: None }, s)).collect();
+                let core: HashSet<usize> = ox.iter().copied().chain([c]).collect();
+                if m.in_ring(y) {
+                    let skel = Skel::Ring(m.sys_of[y].unwrap());
+                    Some(self.build(&Job { skel: &skel, anchors: vec![y], end: End::Add(w.clone()), core, from: None, extra, ez: vec![], iso: String::new() })?.text)
+                } else if self.chain_c(y) {
+                    let paths = self.paths_through(y);
+                    Some(self.best_chain(paths, c, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: End::Add(w.clone()), core: core.clone(), from: None, extra: extra.clone(), ez: vec![], iso: String::new() })?.0)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let Some(t) = t.and_then(|t| t.strip_suffix('e').map(|h| format!("{h}o"))) else { continue };
+            let simple = matches!(t.as_str(), "acetohydrazido" | "formohydrazido" | "benzohydrazido") || t.strip_suffix("animidamido").is_some_and(|s| (1..100).any(|n| stem(n) == s));
+            let s = Sub { simple, ..Sub::complex(t) };
+            if best.as_ref().is_none_or(|b| (s.text.len(), &s.text) < (b.text.len(), &b.text)) {
+                best = Some(s);
+            }
+        }
+        Ok(best)
+    }
+
+    /// `y` を通る炭素鎖のすべての道 (置換基の付く原子が途中にあってもよい)。
+    fn paths_through(&self, y: usize) -> Vec<Vec<usize>> {
+        let ok = |v: usize| self.chain_c(v);
+        let arms = self.chain_paths(y, &ok);
+        let mut paths = arms.clone();
+        for (i, p) in arms.iter().enumerate() {
+            for q in &arms[..i] {
+                if p.len() > 1 && q.len() > 1 && p[1] != q[1] {
+                    let mut v: Vec<usize> = p.iter().rev().copied().collect();
+                    v.extend(&q[1..]);
+                    paths.push(v);
+                }
+            }
+        }
+        paths
     }
 
     /// 置換されたアミドの基 (`N-methylacetamido`) とアニリノ基 (`4-chloro-N-methylanilino`, P-62.2.1.1.1)。
@@ -2703,6 +2835,7 @@ impl<'a> Namer<'a> {
             if let (&[y], false) = (&single[..], word.is_empty()) {
                 let im = ims.first().copied().unwrap_or(r);
                 let extra = if ims.is_empty() { vec![] } else { m.others(im, r).iter().map(|&(b, _)| Ok((At2 { tag: "N", pos: None }, self.sub(b, im, 1, None)?))).collect::<R<Vec<_>>>()? };
+                let bare = extra.is_empty();
                 let core: HashSet<usize> = o.iter().filter(|b| b.1 == 2).map(|b| b.0).chain([r]).collect();
                 let end = || End::Add(word.to_string());
                 let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
@@ -2710,18 +2843,7 @@ impl<'a> Namer<'a> {
                     let skel = Skel::Ring(m.sys_of[y].unwrap());
                     Some(self.build(&Job { skel: &skel, anchors: vec![y], end: end(), core, from: None, extra, ez: vec![], iso: String::new() })?.text)
                 } else if m.is_c(y) && self.chain_c(y) && !m.is_acyl_c(y) {
-                    let ok = |v: usize| self.chain_c(v);
-                    let arms = self.chain_paths(y, &ok);
-                    let mut paths: Vec<Vec<usize>> = arms.clone();
-                    for (i, p) in arms.iter().enumerate() {
-                        for q in &arms[..i] {
-                            if p.len() > 1 && q.len() > 1 && p[1] != q[1] {
-                                let mut v: Vec<usize> = p.iter().rev().copied().collect();
-                                v.extend(&q[1..]);
-                                paths.push(v);
-                            }
-                        }
-                    }
+                    let paths = self.paths_through(y);
                     Some(self.best_chain(paths, r, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: end(), core: core.clone(), from: None, extra: extra.clone(), ez: vec![], iso: String::new() })?.0)
                 } else if m.plain_n(y) || m.halide(y).is_some() || matches!(m.el(y), "O" | "S") && plain(y) {
                     // (`phenoxysulfinothioyl`: N がなければロカントは要らない)
@@ -2732,7 +2854,9 @@ impl<'a> Namer<'a> {
                     None
                 };
                 if let Some(t) = t.filter(|t| st.is_empty() || !self.opt.full || !t.starts_with('(')) {
-                    return Ok(Sub::complex(st + &t));
+                    // `2-(methanesulfonimidamido)benzoic acid` (P-66.4.1.3.5)
+                    let amido = t.strip_suffix("imidoyl").filter(|_| !ims.is_empty() && bare && st.is_empty() && m.is_c(y)).map(|h| format!("{h}imidamido"));
+                    return Ok(Sub { amido, ..Sub::complex(st + &t) });
                 }
             }
         }
@@ -2760,18 +2884,7 @@ impl<'a> Namer<'a> {
                 let chain_c = m.is_c(y) && self.chain_c(y) && !m.is_acyl_c(y);
                 let parent_text = |w: &str| -> R<String> {
                     if !m.in_ring(y) {
-                        let ok = |v: usize| self.chain_c(v);
-                        let arms = self.chain_paths(y, &ok);
-                        let mut paths: Vec<Vec<usize>> = arms.clone();
-                        for (i, p) in arms.iter().enumerate() {
-                            for q in &arms[..i] {
-                                if p.len() > 1 && q.len() > 1 && p[1] != q[1] {
-                                    let mut v: Vec<usize> = p.iter().rev().copied().collect();
-                                    v.extend(&q[1..]);
-                                    paths.push(v);
-                                }
-                            }
-                        }
+                        let paths = self.paths_through(y);
                         return Ok(self.best_chain(paths, r, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: End::Add(w.into()), core: core.clone(), from: None, extra: vec![], ez: vec![], iso: String::new() })?.0);
                     }
                     let skel = Skel::Ring(m.sys_of[y].unwrap());
@@ -2786,7 +2899,7 @@ impl<'a> Namer<'a> {
                 };
                 // `(S)-(1R,2S)-2-fluorocyclohexane-1-sulfinyl`。最後の手段では続けずに `(S)-[(1R,2S)-2-fluorocyclohexyl]sulfinyl`
                 let t = if !st.is_empty() && t.starts_with('(') && (self.opt.full || a.el != "S") { format!("{}{w}", self.sub(y, r, 1, None)?.enc()) } else { t };
-                let amido = (ox == 2 && a.el == "S" && t.ends_with("sulfonyl") && (m.in_ring(y) || m.is_c(y))).then(|| format!("{}amido", &t[..t.len() - 2]));
+                let amido = (a.el == "S" && (ox == 2 && t.ends_with("sulfonyl") || ox == 1 && st.is_empty() && !self.opt.full && t.ends_with("sulfinyl")) && (m.in_ring(y) || m.is_c(y))).then(|| format!("{}amido", &t[..t.len() - 2]));
                 // `(dimethyl-1,2-oxazole-4-sulfonyl)…` → `3,5-dimethyl-1,2-oxazole-4-sulfonamido`
                 let amido = match amido {
                     Some(_) if (m.in_ring(y) || chain_c) && m.el(from) == "N" && whole_text(&t) => parent_text("sulfonamide")?.strip_suffix('e').map(|x| format!("{x}o")),

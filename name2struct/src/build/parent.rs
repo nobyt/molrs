@@ -314,7 +314,8 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
             f
         }
         ParentKind::Acid(def, form) => {
-            if !s.suffixes.is_empty() {
+            // (`acetohydrazido` の `o` は build で付ける)
+            if s.suffixes.iter().any(|x| x.def.names[0] != "-o") {
                 return Err(BuildError::Semantic("acid name takes no suffix".into()));
             }
             let mut f = Frag::from_template(def.smiles, Some(def.labels))?;

@@ -822,3 +822,25 @@ fn hydrazonamides_and_imidohydrazides() {
         same(name, smiles);
     }
 }
+
+/// アミド・ヒドラジドの名前の e を o に変えた接頭語。N は CO の隣、N' は結合点 (ヒドラジド)
+#[test]
+fn amide_and_hydrazide_prefixes() {
+    for (name, smiles) in [
+        ("4-acetohydrazidobenzoic acid", "OC(=O)c1ccc(cc1)NNC(C)=O"),
+        ("4-(N-ethylacetohydrazido)benzene-1-sulfonic acid", "OS(=O)(=O)c1ccc(cc1)NN(CC)C(C)=O"),
+        ("4-(N'-methylacetohydrazido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)NC(C)=O"),
+        ("4-(2-methylbenzohydrazido)benzoic acid", "OC(=O)c1ccc(cc1)NNC(=O)c1ccccc1C"),
+        ("(hydrazinecarbohydrazido)acetic acid", "OC(=O)CNNC(=O)NN"),
+        ("4-(pyridine-4-carbothioamido)benzoic acid", "OC(=O)c1ccc(cc1)NC(=S)c1ccncc1"),
+        ("4-(N'-methylethanimidamido)benzoic acid", "OC(=O)c1ccc(cc1)NC(C)=NC"),
+        ("2-(N-methylmethanesulfonimidamido)benzoic acid", "OC(=O)c1ccccc1N(C)S(C)(=O)=N"),
+        ("(4-chloro-N-methylbenzene-1-sulfonamido)acetic acid", "OC(=O)CN(C)S(=O)(=O)c1ccc(Cl)cc1"),
+        ("2-[N-(4-methylphenyl)-3,5-dimethyl-1,2-oxazole-4-sulfonamido]acetamide", "NC(=O)CN(c1ccc(C)cc1)S(=O)(=O)c1c(C)noc1C"),
+        ("2-[N-(4-methoxyphenyl)3,5-dimethyl-1H-pyrazole-4-sulfonamido]acetamide", "NC(=O)CN(c1ccc(OC)cc1)S(=O)(=O)c1c(C)n[nH]c1C"),
+        ("4-(N,5-dimethylisoxazole-3-carboxamido)butanoic acid", "OC(=O)CCCN(C)C(=O)c1cc(C)on1"),
+        ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
+    ] {
+        same(name, smiles);
+    }
+}

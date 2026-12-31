@@ -274,6 +274,9 @@ pub(super) fn apply_suffix(
                 } else if let Some(n) = free_aminium(f, need).filter(|_| def.names[0] == "yl" && sx.mult == 1) {
                     // `(N,N-dimethylmethanaminiumyl)acetate`: 遊離原子価は陽イオンの N にある (P-73.6)
                     Some(n)
+                } else if def.names[0] == "-o" {
+                    // `acetohydrazido` は N'、`ethanimidamido`, `ethanethioamido` は N
+                    f.find_label("N").map(|n| f.neighbors(n).into_iter().find(|&b| f.atoms[b].label == "N'" && f.atoms[b].elem == "N").unwrap_or(n))
                 } else if def.attach_order.is_some() && def.groups.is_empty() {
                     // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
                     pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))
