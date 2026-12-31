@@ -1186,3 +1186,19 @@ fn fused_rings_numbered_by_vendors() {
     // 1 が S: λ の書き落としで、番号の違いではない
     assert!(name2struct::parse("Methyl 3-benzyl-1-methylthieno[2,3-b]indole-2-carboxylate").is_err());
 }
+
+/// PubChem の環の番号・λ・兄弟の並び
+#[test]
+fn ring_position_spellings() {
+    for (name, smiles) in [
+        ("[(8S)-6-methylidene-2,3,5,7-tetrahydro-1H-pyrrolizin-8-yl]methanol", "C=C1C[C@@]2(CCCN2C1)CO"),
+        ("3H-2,1-benzoxaborol-1-ol", "OB1OCc2ccccc12"),
+        ("N-(thian-1-ylidene)benzenesulfonamide", "O=S(=O)(N=S1CCCCC1)c1ccccc1"),
+        ("2-tert-butyl-6-[(1-methyliminothiolan-1-ylidene)amino]pyridine", "CC(C)(C)c1cccc(n1)N=S1(CCCC1)=NC"),
+        ("[morpholin-4-yl(oxan-4-ylidene)methyl]benzene", "C1COCCN1C(=C1CCOCC1)c1ccccc1"),
+        ("sodium 2-oxido-1,3,2-dioxaphosphinane 2-oxide", "[Na+].[O-]P1(=O)OCCCO1"),
+        ("9-{3-Methoxy-4-[(4-methylphenyl)methoxy]phenyl}-3,3,6,6-tetramethyl-2,3,4,5,6, 7-hexahydroxanthene-1,8-dione", "CC1=CC=C(C=C1)COC2=C(C=C(C=C2)C3C4=C(CC(CC4=O)(C)C)OC5=C3C(=O)CC(C5)(C)C)OC"),
+    ] {
+        same(name, smiles);
+    }
+}

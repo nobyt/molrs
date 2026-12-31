@@ -379,7 +379,9 @@ pub(super) fn apply_suffix(
         let onium = f.atoms[a].charge > 0 && !matches!(f.atoms[a].elem.as_str(), "C" | "N" | "B");
         // (同じ位置の 2 つ目の接尾語は、その炭素を sp3 として読む: hydro の省略)
         let gem_c = gem_at.contains(&a) && f.atoms[a].elem == "C" && f.atoms[a].lambda.is_none() && !(def.names[0].starts_with("yl") && def.names[0] != "yl");
-        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium || gem_c) && f.atoms[a].mancude && !f.atoms[a].sat {
+        // `3H-2,1-benzoxaborol-1-ol`, `2H-borinin-1-amine` (PubChem): 環の B は二重結合を持たない
+        let ring_b = f.atoms[a].elem == "B" && f.atoms[a].charge == 0 && need == 1;
+        if f.free_valence(a) < need && (fusion_label(&f.atoms[a].label) || f.atoms[a].lambda.is_some() || onium || gem_c || ring_b) && f.atoms[a].mancude && !f.atoms[a].sat {
             f.atoms[a].sat = true;
             if f.free_valence(a) < need {
                 f.atoms[a].sat = false;
@@ -392,7 +394,10 @@ pub(super) fn apply_suffix(
         if f.free_valence(a) < need && matches!(f.atoms[a].elem.as_str(), "S" | "Se") && def.names[0] == "yl" && f.atoms[a].lambda.is_none() && !f.atoms[a].mancude && f.atoms[a].charge == 0 {
             f.atoms[a].lambda = Some(4);
         }
-        if f.free_valence(a) < need {
+        // `N-(thian-1-ylidene)benzamide`, `ethyl 2-(thiolan-1-ylidene)acetate`: スルフィミド・スルホニウムイリド (λ4)
+        // (λ は決めない: `(1-methyliminothiolan-1-ylidene)amino` は λ6)
+        let sulfur_ylidene = f.free_valence(a) == 0 && matches!(f.atoms[a].elem.as_str(), "S" | "Se" | "Te") && def.names[0] == "ylidene" && f.atoms[a].lambda.is_none() && f.atoms[a].charge == 0 && f.used_valence(a) == 2;
+        if f.free_valence(a) < need && !sulfur_ylidene {
             return Err(BuildError::Valence(format!("no valence for suffix at {}", f.atoms[a].label)));
         }
         let mut last = None;

@@ -1019,10 +1019,15 @@ fn saturated_in_five_ring(s: &structure::Structure) -> bool {
     })
 }
 
-/// 78 文字目 (0 起点) が英数字にはさまれた空白なら、それを外した名前
+/// 78 字ごとの折り返しの空白 (0 起点で 78, 157, …) を外した名前
+/// (`…-5-(1, 3-thiazolidin…`, `…[7.3.0.0 <3,7>]…`: 記号の間でも折り返す)
 fn wrapped_at_78(name: &str) -> Option<String> {
     let c: Vec<char> = name.chars().collect();
-    (c.len() > 80 && c[78] == ' ' && c[77].is_ascii_alphanumeric() && c[79].is_ascii_alphabetic()).then(|| c[..78].iter().chain(&c[79..]).collect())
+    let cuts: Vec<usize> = (0..)
+        .map(|k| 78 + 79 * k)
+        .take_while(|&i| i + 1 < c.len() && c[i] == ' ' && !matches!(c[i - 1], ' ' | ';') && c[i + 1] != ' ')
+        .collect();
+    (!cuts.is_empty()).then(|| c.iter().enumerate().filter(|(i, _)| !cuts.contains(i)).map(|x| x.1).collect())
 }
 
 /// 末尾の CAS の版の注記 ` (9CI)`, ` (6CI,7CI)` を外した名前
