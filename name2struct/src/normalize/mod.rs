@@ -309,6 +309,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_abs_cis_trans(n);
     n = hydroxamic_acid(n);
     n = kis_components(n);
+    n = nucleoside_thio(n);
     n = carbohydrates(n);
     n = lipid_shorthand(n);
     n = sphingoid(n);
@@ -461,6 +462,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_locant_diester(n);
     n = uninvert(n);
     n = cas_after_uninvert(n);
+    // (`Adenosine, 5'-S-methyl-5'-thio-` は戻した後で)
+    n = nucleoside_thio(n);
     // (`Butanedioic acid, 1,4-dipropyl ester` の倒置を戻した後も)
     n = symmetric_ester_locants(n);
     n = cas_monoester_of_diacid(n);
