@@ -1070,7 +1070,9 @@ pub(super) fn yl_locant_hyphen(n: Normalized) -> Normalized {
     let mut hits = Vec::new();
     let mut i = 2;
     while i < b.len() {
-        if !(b[i].is_ascii_digit() && b[i - 1] == b'l' && b[i - 2] == b'y') {
+        // `[…-4-ylidene]amino3-(trifluoromethyl)benzoate`: オキシムのエステル
+        let oxime = t[..i].ends_with("ylidene]amino");
+        if !(b[i].is_ascii_digit() && (b[i - 1] == b'l' && b[i - 2] == b'y' || oxime)) {
             i += 1;
             continue;
         }
@@ -1079,7 +1081,9 @@ pub(super) fn yl_locant_hyphen(n: Normalized) -> Normalized {
             e += 1;
         }
         // `2,6-dimethyl` / `4-methyl` (数字の後のハイフンと文字)、`1H-` は除く
-        if !(e + 1 < b.len() && b[e] == b'-' && b[e + 1].is_ascii_alphabetic() && b[e - 1].is_ascii_digit()) {
+        // (括弧の前 `(R)-ethyl2-(4-…)…carboxylate` は、エステルの語のときだけ)
+        let bracket = e + 1 < b.len() && matches!(b[e + 1], b'(' | b'[' | b'{');
+        if !(e + 1 < b.len() && b[e] == b'-' && (b[e + 1].is_ascii_alphabetic() || bracket) && b[e - 1].is_ascii_digit()) {
             i = e.max(i + 1);
             continue;
         }
@@ -1090,6 +1094,10 @@ pub(super) fn yl_locant_hyphen(n: Normalized) -> Normalized {
         let tok_end = t[i..].find(' ').map_or(t.len(), |k| k + i);
         // (前に語があれば、その語がエステルの語: `Ethyl 4-(...)-5-methyl2-furoate` はハイフン)
         let ester = tok_start == 0 && depth == 0 && t[..tok_end].ends_with("ate");
+        if (bracket || oxime) && !ester {
+            i = e;
+            continue;
+        }
         hits.push((i, i, if ester { " " } else { "-" }.to_string()));
         i = e;
     }

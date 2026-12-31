@@ -1253,3 +1253,43 @@ fn mojibake_and_long_alkoxy() {
         "OCC12CCN(CC1)CC2.Cc1cc2[nH]cc(C(=O)OCC34CCN(CC3)CC4)c2cc1F",
     );
 }
+
+/// 上付きの字が落ちた von Baeyer の橋の番号と、スピロの前に出した骨格置換
+#[test]
+fn lost_bridgeheads_and_spiro_prefixes() {
+    for (name, same_as) in [
+        ("6,12-diazatricyclo[7.2.1.0(2),]dodeca-2,4,6-triene", "6,12-diazatricyclo[7.2.1.0^{2,7}]dodeca-2,4,6-triene"),
+        ("3-methyl-10-oxa-3-azatricyclo[5.2.1.0(1),]dec-8-en-4-one", "3-methyl-10-oxa-3-azatricyclo[5.2.1.0^{1,5}]dec-8-en-4-one"),
+        ("6-thia-2,4,10,13-tetraazatricyclo[7.4.0.0(3),]trideca-1(13),3(7),4,8,10-pentaen-12-one", "6-thia-2,4,10,13-tetraazatricyclo[7.4.0.0^{3,7}]trideca-1(13),3(7),4,8,10-pentaen-12-one"),
+        ("4-phenyl-2,5,7,8-tetraazatricyclo[7.4.0.0(2),]trideca-1(9),3,5,7-tetraene", "4-phenyl-2,5,7,8-tetraazatricyclo[7.4.0.0^{2,6}]trideca-1(9),3,5,7-tetraene"),
+        (
+            "5-methyl-10-thia-3,4,6,8-tetraazatetracyclo[7.7.0.0(2),.0(1)(1),(1)]hexadeca-1(9),2,4,7,11(16)-pentaene",
+            "5-methyl-10-thia-3,4,6,8-tetraazatetracyclo[7.7.0.0^{2,6}.0^{11,16}]hexadeca-1(9),2,4,7,11(16)-pentaene",
+        ),
+        ("4-(azidomethyl)-3-oxaspiro[bicyclo[2.1.1]hexane-2,4'-piperidine]", "4-(azidomethyl)spiro[3-oxabicyclo[2.1.1]hexane-2,4'-piperidine]"),
+        (
+            "1-acetyl-8',8'-dimethyl-3',9'-dioxaspiro[piperidine-4,5'-tricyclo[8.4.0.0(2),]tetradecane]-1'(10'),11',13'-triene",
+            "1-acetyl-8',8'-dimethylspiro[piperidine-4,5'-3,9-dioxatricyclo[8.4.0.0^{2,7}]tetradeca-1(10),11,13-triene]",
+        ),
+        ("[S-(R*,S*)]-2,3-dichloropentane", "(2S,3R)-2,3-dichloropentane"),
+        ("Benzeneethanol, alpha-ethyl-beta-methyl-, [R-(R*,S*)]-", "Benzeneethanol, alpha-ethyl-beta-methyl-, (R,S)-"),
+        ("pentane, 2,3-dichloro-, (3S-(2R*,3S*))-", "(2R,3S)-2,3-dichloropentane"),
+        ("pentane, 2,3-dichloro-, (3R-(2R*,3S*))-", "(2S,3R)-2,3-dichloropentane"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}
+
+/// エステルの語と酸の語の間の空白が落ちた名前 (酸の語が括弧で始まる)
+#[test]
+fn glued_esters_with_bracketed_acids() {
+    for (name, same_as) in [
+        ("(R)-ethyl2-(4-chlorophenyl)propanoate", "ethyl (2R)-2-(4-chlorophenyl)propanoate"),
+        ("1,1-Dimethylethyl4-(2-fluoroethyl)-1-piperazinecarboxylate", "tert-butyl 4-(2-fluoroethyl)piperazine-1-carboxylate"),
+        ("[(4E)-2,3-dihydrothiopyran-4-ylidene]amino3-(trifluoromethyl)benzoate", "[(4E)-2,3-dihydrothiopyran-4-ylidene]amino 3-(trifluoromethyl)benzoate"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}

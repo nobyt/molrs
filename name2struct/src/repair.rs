@@ -8,11 +8,15 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
     const RULES: &[Rule] = &[
         wrapped_lines,
         mojibake_greek,
+        starred_descriptor,
         inverted_glycoside,
         multiple_salt,
         ester_oxygen_primes,
         paired_ester_words,
         von_baeyer_commas,
+        lost_bridgehead,
+        lost_bridgehead_five,
+        replacement_before_spiro,
         cas_comma_space,
         leading_rel,
         small_words,
@@ -79,6 +83,214 @@ fn mojibake_greek(name: &str) -> Option<String> {
         }
     }
     (out != name).then_some(out)
+}
+
+/// 古い CAS の `[S-(R*,S*)]-` = (S,R)-、`(3S-(3R*,4S*))-` = (3S,4R)-: 外の記号が基準の中心 (番号がなければ最初の `*`) の
+/// 絶対配置で、星つきの記号はそれに合わせてそのままか全部逆にする
+fn starred_descriptor(name: &str) -> Option<String> {
+    let mut out = name.to_string();
+    let mut from = 0;
+    let mut changed = false;
+    while let Some(i) = out[from..].find("-(").map(|i| i + from) {
+        from = i + 2;
+        let Some(open) = out[..i].rfind(['(', '[']) else { continue };
+        let head = &out[open + 1..i];
+        let loc = head.trim_end_matches(['R', 'S']);
+        if head.len() != loc.len() + 1 || !loc.chars().all(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        let Some(end) = close_of(&out, i + 1) else { continue };
+        // 外の括弧もすぐ閉じる
+        if !out[end + 1..].starts_with([')', ']']) || !out[i + 2..end].contains('*') {
+            continue;
+        }
+        let items: Vec<&str> = out[i + 2..end].split(',').map(str::trim).collect();
+        let starred = |x: &str| x.strip_suffix('*').and_then(|y| y.strip_suffix(['R', 'S'])).map(str::to_string);
+        // 入れ子 (`4S*(R*)`) や環の alpha/beta は扱わない
+        if items.iter().any(|x| starred(x).is_none() && !(x.ends_with(['E', 'Z']) && x[..x.len() - 1].chars().all(|c| c.is_ascii_alphanumeric()))) {
+            continue;
+        }
+        let Some(key) = items.iter().find(|x| starred(x).is_some_and(|l| loc.is_empty() || l == loc)) else { continue };
+        let flip = !key[..key.len() - 1].ends_with(&head[loc.len()..]);
+        let new: Vec<String> = items
+            .iter()
+            .map(|x| match (starred(x), x.contains("R*") == flip) {
+                (None, _) => x.to_string(),
+                (Some(l), true) => l + "S",
+                (Some(l), false) => l + "R",
+            })
+            .collect();
+        let new = format!("({})", new.join(","));
+        out.replace_range(open..end + 2, &new);
+        from = open + new.len();
+        changed = true;
+    }
+    changed.then_some(out)
+}
+
+/// 上付きの末尾の字が落ちた橋の番号 `tricyclo[7.4.0.0(2),]trideca-1(9),2(7),…` = 0(2,7)、
+/// `tetracyclo[7.7.0.0(2),.0(1)(1),(1)]hexadeca-…,11(16)-…` = 0(2,7).0(11,16)
+fn lost_bridgehead(name: &str) -> Option<String> {
+    lost_bridge_numbers(name, false)
+}
+
+/// `[7.4.0.0(2),]` は 0(2,7) がほとんどだが、二重結合の番号と合わなければ 0(2,6) (`…-1(9),3,5,7-tetraen`)
+fn lost_bridgehead_five(name: &str) -> Option<String> {
+    lost_bridge_numbers(name, true)
+}
+
+fn lost_bridge_numbers(name: &str, five: bool) -> Option<String> {
+    // 1 つ目の橋の相手: 二重結合の番号に現れないときは、環の大きさの並びごとに決まっている
+    const TABLE: &[(&str, u32)] = &[
+        ("7.4.0.0(2)", 7),
+        ("7.3.0.0(2)", 6),
+        ("6.2.1.0(1)", 6),
+        ("6.4.0.0(2)", 6),
+        ("8.4.0.0(2)", 7),
+        ("8.4.0.0(3)", 7),
+        ("7.2.1.0(2)", 7),
+        ("5.2.1.0(1)", 5),
+        ("15.3.1.0(3)", 8),
+        ("7.3.0.0(3)", 7),
+        ("15.4.0.0(3)", 8),
+        ("7.4.0.0(3)", 7),
+        ("14.4.0.0(3)", 8),
+        ("7.3.1.0(2)", 7),
+        ("16.4.0.0(3)", 8),
+        ("14.3.1.1(3)", 7),
+        ("17.4.0.0(3)", 8),
+        ("3.3.1.1(3)", 7),
+        ("5.2.1.0(2)", 6),
+        ("6.4.0.0(3)", 5),
+        ("6.3.0.0(2)", 6),
+        ("7.5.0.0(3)", 7),
+        ("7.7.0.0(2)", 7),
+        ("8.7.0.0(2)", 7),
+        ("8.7.0.0(3)", 8),
+    ];
+    let at = name.find("),]").or_else(|| name.find("),.0(1)("))?;
+    let open = name[..at].rfind('[')?;
+    let close = open + name[open..].find(']')?;
+    let first_end = open + name[open..close].find("),")? + 1;
+    let head = &name[open + 1..first_end];
+    let rest = &name[first_end + 1..close];
+    let tail = &name[close + 1..];
+    let (sizes, a) = head.strip_suffix(')')?.rsplit_once('(')?;
+    if !sizes.chars().all(|c| c.is_ascii_digit() || c == '.') || a.is_empty() || !a.chars().all(digit) {
+        return None;
+    }
+    // `…-1(9),2(7),…`, スピロでは `1'(9'),2'(7')`
+    let partner = |a: &str| -> Option<u32> {
+        [format!("{a}("), format!("{a}'(")].iter().find_map(|k| {
+            let i = tail.find(k.as_str()).filter(|&i| i > 0 && matches!(tail.as_bytes()[i - 1], b'-' | b','))?;
+            let n: String = tail[i + k.len()..].chars().take_while(|c| digit(*c)).collect();
+            let after = &tail[i + k.len() + n.len()..];
+            (after.starts_with(')') || after.starts_with("')")).then(|| n.parse().ok())?
+        })
+    };
+    let first = match partner(a) {
+        Some(_) if five => return None,
+        Some(n) => n,
+        None if five => matches!(head, "7.4.0.0(2)" | "7.7.0.0(2)").then_some(6)?,
+        // `…-1(9),2,4,7-tetraen`: 7 番が 8 番との二重結合に使われるので、橋頭は 6 番 (N)
+        None if matches!(head, "7.4.0.0(2)" | "7.7.0.0(2)") && tail.contains(",2,4,7") => 6,
+        None => {
+            let n = TABLE.iter().find(|(k, _)| *k == head)?.1;
+            // 8 番ではなく 7 番に R/S があれば、橋頭は 7 番 (`(7'S)-…-3'-aza…[15.4.0.0(3),]…`: ピロリジン)
+            let stereo = |n: u32| ["R", "S", "'R", "'S"].iter().any(|x| [format!("({n}{x}"), format!(",{n}{x}")].iter().any(|k| name.contains(k.as_str())));
+            if n == 8 && stereo(7) && !stereo(8) { 7 } else { n }
+        }
+    };
+    let second = if rest.is_empty() {
+        String::new()
+    } else {
+        // `.0(1)(1),(1)` = 0(11,1?)
+        let d = rest.strip_prefix(".0(1)(")?.strip_suffix("),(1)").filter(|d| d.len() == 1)?;
+        let b = format!("1{d}");
+        let n = partner(&b).or_else(|| b.parse::<u32>().ok().map(|b| b + 5)).filter(|n| (12..20).contains(n))?;
+        format!(".0({b},{n})")
+    };
+    Some(format!("{}{sizes}({a},{first}){second}{}", &name[..=open], &name[close..]))
+}
+
+/// スピロの前に出した骨格置換と、括弧の後ろの二重結合を、von Baeyer の成分に戻す:
+/// `3',9'-dioxaspiro[piperidine-4,5'-tricyclo[8.4.0.0^{2,7}]tetradecane]-1'(10'),11',13'-triene`
+/// = `spiro[piperidine-4,5'-3,9-dioxatricyclo[8.4.0.0^{2,7}]tetradeca-1(10),11,13-triene]`
+fn replacement_before_spiro(name: &str) -> Option<String> {
+    const COUNT: &[&str] = &["di", "tri", "tetra", "penta", "hexa", ""];
+    const HETERO: &[&str] = &["oxa", "aza", "thia", "sila", "selena", "phospha", "bora"];
+    let lower = name.to_ascii_lowercase();
+    let at = lower.find("spiro[")?;
+    let is_hetero = |w: &str| COUNT.iter().any(|c| w.strip_prefix(c).is_some_and(|r| HETERO.contains(&r)));
+    // `9',16'-dioxa-3'-aza` を後ろから 1 組ずつ
+    let mut start = at;
+    let mut primes: Option<usize> = None;
+    let mut cited: Vec<String> = Vec::new();
+    loop {
+        let before = lower[..start].strip_suffix('-').filter(|_| start < at).unwrap_or(&lower[..start]);
+        let Some((left, word)) = before.rsplit_once('-') else { break };
+        if !is_hetero(word) {
+            break;
+        }
+        let ls = left.rfind(|c: char| !(digit(c) || c == '\'' || c == ',')).map_or(0, |i| i + 1);
+        let locs = &left[ls..];
+        for l in locs.split(',') {
+            let n = l.trim_end_matches('\'').len();
+            if n == 0 || primes.is_some_and(|p| p != l.len() - n) {
+                return None;
+            }
+            primes = Some(l.len() - n);
+        }
+        cited.insert(0, format!("{}-{word}", locs.replace('\'', "")));
+        start = ls;
+    }
+    let primes = primes.filter(|&p| p < 2)?;
+    let open = at + 5;
+    let close = close_of(name, open)?;
+    let body = &lower[open + 1..close];
+    // スピロ原子の番号 `-4,5'-` で成分に分ける
+    let mut depth = 0;
+    let mut cut = None;
+    for (i, c) in body.char_indices() {
+        match c {
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => depth -= 1,
+            '-' if depth == 0 => {
+                let e = body[i + 1..].find('-').map_or(body.len(), |e| i + 1 + e);
+                if let Some((a, b)) = body[i + 1..e].split_once(',') {
+                    let b = b.strip_suffix('\'');
+                    if e < body.len() && a.chars().all(digit) && b.is_some_and(|b| b.chars().all(digit)) {
+                        cut = Some((i, e + 1));
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let (a, b) = cut?;
+    let mut parts = [body[..a].to_string(), body[b..].to_string()];
+    let part = &mut parts[primes];
+    if !["bicyclo[", "tricyclo[", "tetracyclo[", "pentacyclo["].iter().any(|x| part.starts_with(x)) {
+        return None;
+    }
+    // 括弧の後ろの二重結合 `-1'(10'),11',13'-trien`
+    let mut tail = name[close + 1..].to_string();
+    let e = tail.char_indices().skip(1).find(|&(_, c)| !(digit(c) || matches!(c, '\'' | ',' | '(' | ')'))).map_or(tail.len(), |x| x.0);
+    if tail.starts_with('-') && tail[e..].starts_with('-') {
+        let word: String = tail[e + 1..].chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let stem = word.strip_suffix('e').unwrap_or(&word);
+        let locs = &tail[1..e];
+        let own = locs.split([',', '(', ')']).filter(|x| !x.is_empty()).all(|l| l.chars().filter(|c| *c == '\'').count() == primes);
+        if own && ["en", "dien", "trien", "tetraen", "pentaen", "hexaen"].contains(&stem) {
+            let alkane = part.strip_suffix("ane").or_else(|| part.strip_suffix("an"))?.to_string();
+            let a = if stem == "en" { "" } else { "a" };
+            *part = format!("{alkane}{a}-{}-{word}", locs.replace('\'', ""));
+            tail = tail[e + 1 + word.len()..].to_string();
+        }
+    }
+    *part = format!("{}{part}", cited.join("-"));
+    Some(format!("{}spiro[{}{}{}]{tail}", &name[..start], parts[0], &body[a..b], parts[1]))
 }
 
 /// 括弧の外の `, ` で区切る
