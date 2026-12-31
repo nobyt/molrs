@@ -1065,3 +1065,16 @@ fn glycerides_and_spellings() {
         same(name, smiles);
     }
 }
+
+/// LIPID MAPS の略記のうち、頭部がイノシトール・CDP のものと大文字小文字の違うもの。期待値は PubChem の構造。
+#[test]
+fn phosphoinositide_and_cdp_lipids() {
+    for (name, smiles) in [
+        ("Pgp(16:0/20:3(8Z,11Z,14Z)-O(5,6))", r"CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OC[C@H](COP(=O)(O)O)O)OC(=O)CCCC1C(O1)C/C=C\C/C=C\C/C=C\CCCCC"),
+        ("Pip(16:0/20:2(11Z,14Z))", r"CCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)O[C@@H]1C([C@@H](C(C(C1O)O)O)OP(=O)(O)O)O)OC(=O)CCCCCCCCC/C=C\C/C=C\CCCCC"),
+        ("Cdp-DG(20:4(5Z,7E,11Z,14Z)-OH(9)/18:0)", r"CCCCCCCCCCCCCCCCCC(=O)O[C@H](COC(=O)CCC/C=C\C=C\C(C/C=C\C/C=C\CCCCC)O)COP(=O)(O)OP(=O)(O)OC[C@@H]1[C@H]([C@H]([C@@H](O1)N2C=CC(=NC2=O)N)O)O"),
+        ("LysoPE(22:0/0:0)", "CCCCCCCCCCCCCCCCCCCCCC(=O)OC[C@H](COP(=O)(O)OCCN)O"),
+    ] {
+        same(name, smiles);
+    }
+}
