@@ -568,3 +568,30 @@ fn ring_bridges() {
         same(name, smiles);
     }
 }
+
+/// 枝分かれした連結基の乗法名 (P-15.3.2.4)。
+#[test]
+fn branched_linkers() {
+    for (name, smiles) in [
+        ("{ethane-1,2-diylbis[nitrilobis(methylene)]}tetrakis(phosphonic acid)", "OP(O)(=O)CN(CP(O)(O)=O)CCN(CP(O)(O)=O)CP(O)(O)=O"),
+        ("5,5',5'',5'''-{ethane-1,2-diylbis[nitrilobis(methylene)]}tetra(quinolin-8-ol)", "c1cnc2c(O)ccc(CN(Cc3ccc(O)c4ncccc34)CCN(Cc3ccc(O)c4ncccc34)Cc3ccc(O)c4ncccc34)c2c1"),
+        ("2,2',2'',2'''-{ethane-1,2-diylbis[oxy(benzene-5,1,3-triyl)]}tetraacetic acid", "OC(=O)Cc1cc(CC(=O)O)cc(OCCOc2cc(CC(=O)O)cc(CC(=O)O)c2)c1"),
+        ("{oxybis[benzene-5,1,3-triylbis(methylene)]}tetrakis(phosphonic acid)", "OP(O)(=O)Cc1cc(CP(O)(O)=O)cc(Oc2cc(CP(O)(O)=O)cc(CP(O)(O)=O)c2)c1"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// 飽和した環の環集合の不飽和語尾 (P-31.1.7)。
+#[test]
+fn unsaturated_ring_assemblies() {
+    for (name, smiles) in [
+        ("[1,1'-bi(cyclohexane)]-1,2'-diene", "C1=C(CCCC1)C1C=CCCC1"),
+        ("[1,1'-bi(cyclohexan)]-1(6),1'-dien-2-ol", "OC1CCCC=C1C1=CCCCC1"),
+        ("[2,2'-bi(bicyclo[2.2.2]octane)]-5,5'-diene", "C1C2CCC(C=C2)C1C1CC2CCC1C=C2"),
+        ("[1,1'-bi(cyclohexan)]-3'-en-4-yl acetate", "CC(=O)OC1CCC(CC1)C1CCC=CC1"),
+        ("[1,1':4',1''-tercyclohexane]-1',2-diene", "C1=CC(CCC1)C1=CCC(CC1)C1CCCCC1"),
+    ] {
+        same(name, smiles);
+    }
+}

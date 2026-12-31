@@ -469,6 +469,12 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("peroxymonosulfate", "sulfuroperoxoate", false, false, ""),
         // `[ethane-1,2-diylbis(nitrilo)]tetra…`, `[1,4-phenylenebis(methylenenitrilo)]tetra…`
         ("bis(nitrilo)", "bis(azanetriyl)", false, false, ""),
+        // `{ethane-1,2-diylbis[nitrilobis(methylene)]}tetrakis(phosphonic acid)`
+        ("bis[nitrilobis", "bis[azanetriylbis", false, false, ""),
+        ("bis[nitrilodi", "bis[azanetriyldi", false, false, ""),
+        ("bis(nitrilodi", "bis(azanetriyldi", false, false, ""),
+        ("bis{nitrilobis", "bis{azanetriylbis", false, false, ""),
+        ("bis{nitrilodi", "bis{azanetriyldi", false, false, ""),
         ("ylenenitrilo)", "yleneazanetriyl)", false, false, ""),
         ("ylenenitrilo]", "yleneazanetriyl]", false, false, ""),
         ("ylenenitrilo}", "yleneazanetriyl}", false, false, ""),

@@ -360,7 +360,8 @@ impl Namer<'_> {
     pub(crate) fn linker(&self, own: &BTreeSet<usize>, mut ends: Vec<(usize, usize)>) -> R<Linker> {
         let mut used = own.clone();
         // 中心から外への順にするので、後ろに足していって最後に逆順にする
-        let mut segs: Vec<(String, bool)> = Vec::new();
+        // 3 つ目は、枝分かれの基がまとめる外側の枝の数
+        let mut segs: Vec<(String, bool, usize)> = Vec::new();
         for _ in 0..40 {
             if let Some(c) = self.centre(&used, &ends)? {
                 if segs.is_empty() {
@@ -369,14 +370,31 @@ impl Namer<'_> {
                 segs.reverse();
                 let k = ends.len();
                 let centre = if c.sub { wrap(&c.text) } else { c.text };
-                let body = if let [(s, sub)] = &segs[..] {
-                    let numbered = s.starts_with(|c: char| c.is_ascii_digit()) || s.contains("ane-") || s.contains("an-1-yl-") || s.contains("hydrazin");
+                let split = segs.iter().skip(usize::from(segs.last().is_some_and(|x| x.2 > 1))).any(|x| x.2 > 1) || segs.len() > 1 && segs.iter().any(|x| x.2 > 1);
+                let body = if split {
+                    // 外から組み立てる: `ethane-1,2-diylbis[nitrilobis(methylene)]`
+                    let mut t = String::new();
+                    for (s, sub, n) in segs.iter().rev() {
+                        let mut u = if *sub { wrap(s) } else { s.clone() };
+                        if *n > 1 && !t.is_empty() {
+                            let numbered = t.starts_with(|c: char| c.is_ascii_digit()) || t.contains("ane-");
+                            let single = !t.contains('(') && !t.contains('[');
+                            t = format!("{}{}", if numbered && single { di(*n) } else { bis(*n) }, wrap(&t));
+                        }
+                        glue(&mut u, &t);
+                        t = u;
+                    }
+                    format!("{}{}", bis(k), wrap(&t))
+                } else if let [(s, sub, _)] = &segs[..] {
+                    // `oxydi(pyridazine-5,3,4-triyl)` (P-15.3.2.4)
+                    let located = s.rsplit_once('-').is_some_and(|(h, t)| matches!(t, "diyl" | "triyl") && h.ends_with(|c: char| c.is_ascii_digit()));
+                    let numbered = located || s.starts_with(|c: char| c.is_ascii_digit()) || s.contains("ane-") || s.contains("an-1-yl-") || s.contains("hydrazin");
                     if s == "nitrilo" {
                         format!("{}{s}", di(k))
                     } else if numbered && !sub { format!("{}{}", di(k), wrap(s)) } else { format!("{}{}", bis(k), wrap(s)) }
                 } else {
                     let mut t = String::new();
-                    for (s, sub) in &segs {
+                    for (s, sub, _) in &segs {
                         glue(&mut t, &if *sub { wrap(s) } else { s.clone() });
                     }
                     format!("{}{}", bis(k), wrap(&t))
@@ -384,13 +402,19 @@ impl Namer<'_> {
                 return Ok(Linker { text: format!("{centre}{body}"), sub: false });
             }
             // 2 つ以上の単位が同じ原子に付く枝: `(ethane-1,2-diyldinitrilo)tetraacetic acid`
-            if segs.is_empty() {
-                if let Some((t, next)) = self.forks(&ends)? {
-                    used.extend(next.iter().map(|e| e.1));
-                    segs.push(t);
-                    ends = next;
-                    continue;
+            if let Some((t, next)) = self.forks(&ends)? {
+                let size = ends.len() / next.len();
+                for e in &next {
+                    match self.m.sys_of[e.1] {
+                        Some(s) => used.extend(self.m.systems[s].iter().copied()),
+                        None => {
+                            used.insert(e.1);
+                        }
+                    }
                 }
+                segs.push((t.0, t.1, size));
+                ends = next;
+                continue;
             }
             let mut texts: Vec<(String, bool)> = Vec::new();
             let mut next = Vec::new();
@@ -408,7 +432,8 @@ impl Namer<'_> {
             if texts.iter().any(|t| *t != texts[0]) {
                 return no();
             }
-            segs.push(texts.swap_remove(0));
+            let t = texts.swap_remove(0);
+            segs.push((t.0, t.1, 1));
             // 中心がない (`biphenyl` の結合のような) 並び
             if next.iter().any(|e: &(usize, usize)| used.contains(&e.0)) {
                 return no();
@@ -423,6 +448,34 @@ impl Namer<'_> {
     fn forks(&self, ends: &[(usize, usize)]) -> R<Option<((String, bool), Vec<(usize, usize)>)>> {
         let m = self.m;
         let at: BTreeSet<usize> = ends.iter().map(|e| e.0).collect();
+        // 1 つの環に集まるとき: `[oxydi(benzene-5,1,3-triyl)]tetramethanol` (P-15.3.2.4)
+        let rings: BTreeSet<usize> = at.iter().filter_map(|&a| m.sys_of[a]).collect();
+        if rings.len() > 1 && at.len() == ends.len() && at.iter().all(|&a| m.in_ring(a)) && ends.len() == 2 * rings.len() {
+            let mut texts = Vec::new();
+            let mut next = Vec::new();
+            for &s in &rings {
+                let mut own: Vec<(usize, usize)> = ends.iter().copied().filter(|e| m.sys_of[e.0] == Some(s)).collect();
+                if own.len() != 2 {
+                    return Ok(None);
+                }
+                let goal = ends.iter().map(|e| e.0).find(|&x| m.sys_of[x] != Some(s)).unwrap();
+                let Some((e, n)) = m.systems[s].iter().find_map(|&x| Some((x, self.toward(x, goal, Some(s))?))) else { return no() };
+                if m.order(e, n) != 1 || own.iter().any(|x| x.0 == e) {
+                    return no();
+                }
+                own.push((e, n));
+                texts.push(self.poly(Skel::Ring(s), &own, true)?);
+                next.push((n, e));
+            }
+            if texts.iter().any(|t| *t != texts[0]) {
+                return no();
+            }
+            // 環どうしが直接つながるもの (`biphenyl`) は環集合
+            if next.iter().any(|e| m.in_ring(e.0) && next.iter().any(|f| f.1 == e.0)) {
+                return no();
+            }
+            return Ok(Some((texts.swap_remove(0), next)));
+        }
         let size = ends.len() / at.len();
         if at.len() < 2 || size < 2 || at.iter().any(|&a| m.in_ring(a) || ends.iter().filter(|e| e.0 == a).count() != size) {
             return Ok(None);
@@ -432,7 +485,7 @@ impl Namer<'_> {
         for &a in &at {
             let mut out: Vec<usize> = ends.iter().filter(|e| e.0 == a).map(|e| e.1).collect();
             let goal = at.iter().copied().find(|&x| x != a).unwrap();
-            let Some(n) = self.toward(a, goal, None).filter(|&n| m.order(a, n) == 1 && !at.contains(&n)) else { return no() };
+            let Some(n) = self.toward(a, goal, None).filter(|&n| m.order(a, n) == 1 && !at.contains(&n) && !out.contains(&n)) else { return no() };
             out.push(n);
             texts.push(self.atom_group(a, &out)?);
             next.push((n, a));
@@ -803,6 +856,28 @@ impl Namer<'_> {
         }
         let yl = if order == 2 { "ylidene" } else { "yl" };
         let k = ends.len();
+        if dir && k > 2 {
+            // 最後の端が中心の側。外側の端の位置を低く (`pyridazine-5,3,4-triyl`)
+            let mut best: Option<(Vec<Loc>, String, bool)> = None;
+            for (i, _) in ends[..k - 1].iter().enumerate() {
+                self.low.set(Some(ends[i].0));
+                let anchors: Vec<usize> = ends.iter().map(|e| e.0).collect();
+                let j = Job { skel: &skel, anchors, end: End::On(yl.into()), core: ends.iter().map(|e| e.1).collect(), from: None, extra: vec![], ez: vec![], iso: String::new() };
+                let b = self.build(&j)?;
+                let mut outer: Vec<Loc> = ends[..k - 1].iter().map(|e| b.num[&e.0].clone()).collect();
+                outer.sort();
+                let inner = b.num[&ends[k - 1].0].clone();
+                let mut all = [&outer[..], &[inner.clone()]].concat();
+                all.sort();
+                let tail = mult_suffix(k, yl);
+                let Some(head) = b.text.strip_suffix(&format!("-{}-{tail}", join(&all))) else { return no() };
+                let text = format!("{head}-{}-{tail}", join(&[&[inner], &outer[..]].concat()));
+                if best.as_ref().is_none_or(|x| outer < x.0) {
+                    best = Some((outer, text, !b.plain()));
+                }
+            }
+            return best.map(|b| (b.1, b.2)).map_or_else(no, Ok);
+        }
         self.low.set(dir.then_some(ends[0].0));
         let anchors: Vec<usize> = ends.iter().map(|e| e.0).collect();
         let j = Job { skel: &skel, anchors: anchors.clone(), end: End::On(yl.into()), core: ends.iter().map(|e| e.1).collect(), from: None, extra: vec![], ez: vec![], iso: String::new() };

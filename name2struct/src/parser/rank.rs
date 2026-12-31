@@ -126,7 +126,7 @@ pub(super) fn multi_position(k: &ParentKind) -> bool {
     }
 }
 
-pub(super) fn ring_kind(k: &ParentKind) -> bool {
+pub(crate) fn ring_kind(k: &ParentKind) -> bool {
     matches!(
         k,
         ParentKind::Ring(_)

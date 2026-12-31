@@ -15,17 +15,47 @@ pub struct Chain {
     pub parts: Vec<Vec<usize>>,
     /// `parts[i]` と `parts[i + 1]` をつなぐ結合
     pub joints: Vec<[usize; 2]>,
+    /// mancude の環と飽和した環が混ざる: どれも mancude の名前に `hydro` を付けて書く
+    pub mixed: bool,
 }
 
 /// 1 つの環集合にまとめる環系の数の上限 (P-28.3)。
 const MOST: usize = 6;
 
+/// 環集合の成分としての環系。
+#[derive(Debug, Clone, PartialEq)]
+struct Part {
+    /// 骨格の名前と、mancude かどうか
+    own: Option<(String, bool)>,
+    /// 水素を `hydro` で書くときの名前 (単環だけ)
+    hydro: Option<String>,
+    /// 環の中に二重結合がない
+    sat: bool,
+}
+
+/// 環集合の成分どうし。混ざった環集合にするときは `mixed`。
+fn alike(p: &[&Part], mixed: bool) -> bool {
+    if !mixed {
+        return p[0].own.is_some() && p.iter().all(|x| x.own == p[0].own);
+    }
+    // ベンゼン環が 1 つは残ること。`cyclohexylbenzene` は環集合にしない (P-31.2.3.3.5.1, P-54.3)
+    let benzene = p[0].hydro.as_deref() == Some("benzene");
+    p[0].hydro.is_some() && p.iter().all(|x| x.hydro == p[0].hydro) && p.iter().any(|x| x.own.as_ref().is_some_and(|o| o.1)) && !(benzene && p.len() == 2 && p.iter().any(|x| x.sat))
+}
+
+fn part(m: &Mol, s: usize) -> Part {
+    let v = &m.systems[s];
+    let sat = v.iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
+    let mono = rings::block_bonds(m, v).len() == v.len();
+    Part { own: skeleton(m, s), hydro: rings::mancude(m, v).filter(|_| mono).map(|r| r.comps[0].name.clone()), sat }
+}
+
 /// 環系の骨格の名前。環集合の成分にできないものは None。
 fn skeleton(m: &Mol, s: usize) -> Option<(String, bool)> {
     let v = rings::system_names(m, &m.systems[s]).ok()?;
     let [c] = &v.first()?.comps[..] else { return None };
-    // `1,1'-bi(cyclohexane)`: 二重結合のある環は置換基にする
-    let plain = c.style != Style::Ene || m.systems[s].iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
+    // `[1,1'-bi(cyclohexan)]-3-ene` (P-31.1.7) は炭素環だけ
+    let plain = c.style != Style::Ene || m.systems[s].iter().all(|&a| m.is_c(a)) || m.systems[s].iter().all(|&a| m.adj[a].iter().all(|&(b, o)| o == 1 || !m.ring_bond.contains(&key(a, b))));
     (plain && (c.fixed.is_empty() || crate::ocene::is_name(&c.name))).then(|| (c.name.clone(), c.style == Style::Mancude))
 }
 
@@ -36,7 +66,7 @@ pub fn join(m: &Mol) -> Option<Mol> {
         v.sort();
         v
     };
-    let mut known: BTreeMap<usize, Option<(String, bool)>> = BTreeMap::new();
+    let mut known: BTreeMap<usize, Part> = BTreeMap::new();
     // 環系 → (隣の環系, こちらの原子, 向こうの原子)
     let mut next: BTreeMap<usize, Vec<(usize, usize, usize)>> = BTreeMap::new();
     for a in 0..m.atoms.len() {
@@ -48,9 +78,11 @@ pub fn join(m: &Mol) -> Option<Mol> {
                 continue;
             }
             for x in [s, t] {
-                known.entry(x).or_insert_with(|| skeleton(m, x));
+                known.entry(x).or_insert_with(|| part(m, x));
             }
-            if known[&s].is_some() && known[&s] == known[&t] {
+            let (p, q) = (&known[&s], &known[&t]);
+            let ene = |x: &Part| !x.sat && x.own.as_ref().is_some_and(|o| !o.1);
+            if alike(&[p, q], false) && (o == 1 || !ene(p) && !ene(q)) || o == 1 && p.hydro.is_some() && p.hydro == q.hydro {
                 next.entry(s).or_default().push((t, a, b));
                 next.entry(t).or_default().push((s, b, a));
             }
@@ -65,7 +97,7 @@ pub fn join(m: &Mol) -> Option<Mol> {
     gs.retain(|g| Some(g.suf.rank) == top);
     let mut free: BTreeSet<usize> = next.keys().copied().collect();
     let mut chosen: Vec<(Vec<usize>, Chain)> = Vec::new();
-    while let Some(c) = longest(m, &next, &free, &gs) {
+    while let Some(c) = longest(m, &next, &free, &gs, &known) {
         c.0.iter().for_each(|s| {
             free.remove(s);
         });
@@ -96,13 +128,18 @@ pub fn join(m: &Mol) -> Option<Mol> {
 }
 
 /// 残りの環系 `free` の中で、環集合にする並び: 主特性基の多いもの、長いもの、つなぐ位置の小さいもの、置換基の多いもの。
-fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &BTreeSet<usize>, gs: &[groups::Group]) -> Option<(Vec<usize>, Chain)> {
+fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &BTreeSet<usize>, gs: &[groups::Group], known: &BTreeMap<usize, Part>) -> Option<(Vec<usize>, Chain)> {
     // (環系の並び, 結合の並び)
     let mut st: Vec<(Vec<usize>, Vec<[usize; 2]>)> = free.iter().map(|&s| (vec![s], vec![])).collect();
     let mut all = Vec::new();
     while let Some((p, j)) = st.pop() {
         if p.len() > 1 && p[0] < *p.last().unwrap() {
-            all.push((p.clone(), j.clone()));
+            let v: Vec<&Part> = p.iter().map(|s| &known[s]).collect();
+            // 同じ原子に 2 つの環が付くものは mancude の環では書けない
+            let apart = j.windows(2).all(|w| w[0][1] != w[1][0]);
+            if let Some(mixed) = [false, true].into_iter().find(|&x| alike(&v, x) && (!x || apart)) {
+                all.push((p.clone(), j.clone(), mixed));
+            }
         }
         let double = |j: &[usize; 2]| m.order(j[0], j[1]) == 2;
         // 二重結合でつなぐのは 2 つまで
@@ -117,7 +154,7 @@ fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &B
             }
         }
     }
-    let k = |x: &(Vec<usize>, Vec<[usize; 2]>)| {
+    let k = |x: &(Vec<usize>, Vec<[usize; 2]>, bool)| {
         let n = gs.iter().filter(|g| g.anchors.iter().any(|&a| m.sys_of[a].is_some_and(|s| x.0.contains(&s)))).count();
         (Reverse(n), Reverse(x.0.len()))
     };
@@ -125,8 +162,8 @@ fn longest(m: &Mol, next: &BTreeMap<usize, Vec<(usize, usize, usize)>>, free: &B
     all.retain(|x| k(x) == best);
     all.into_iter()
         .take(60)
-        .filter_map(|(p, joints)| {
-            let c = Chain { parts: p.iter().map(|&s| m.systems[s].clone()).collect(), joints };
+        .filter_map(|(p, joints, mixed)| {
+            let c = Chain { parts: p.iter().map(|&s| m.systems[s].clone()).collect(), joints, mixed };
             let subs: usize = c.parts.iter().flatten().map(|&a| m.adj[a].len()).sum();
             Some(((key_of(m, &c)?.0, Reverse(subs), p), c))
         })
@@ -140,7 +177,7 @@ type Key = Vec<(Vec<Loc>, Vec<Loc>)>;
 /// 最もよい向き (偽なら `parts` の逆順) と、環系ごとの番号付け。
 #[allow(clippy::type_complexity)]
 fn key_of(m: &Mol, c: &Chain) -> Option<(Key, Vec<bool>, Vec<RingName>)> {
-    let names: Vec<RingName> = c.parts.iter().map(|p| rings::system_names(m, p).ok()?.into_iter().next()).collect::<Option<_>>()?;
+    let names: Vec<RingName> = c.parts.iter().map(|p| if c.mixed { rings::mancude(m, p) } else { rings::system_names(m, p).ok()?.into_iter().next() }).collect::<Option<_>>()?;
     let of = |forward: bool| -> Key {
         let mut v: Key = names.iter().enumerate().map(|(i, r)| r.nums.iter().map(|n| at(c, i, &n[0], forward)).min().unwrap()).collect();
         if !forward {
