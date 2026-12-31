@@ -449,6 +449,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = vb_descriptor_spacing(n);
     n = vb_old_superscripts(n);
     n = fusion_bracket_hyphens(n);
+    n = glued_ester_stereo(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = locant_esters_of_trivial_diacid(n);
@@ -1533,6 +1534,26 @@ fn vb_old_superscripts(n: Normalized) -> Normalized {
     n
 }
 
+/// `tert-butyl(2aR)-7-bromo-…-carboxylate`: エステルのアルキルと、酸の名前の先頭の立体記述子の間の空白がない
+fn glued_ester_stereo(n: Normalized) -> Normalized {
+    let t = &n.text;
+    let Some(o) = t.find('(') else { return n };
+    let lo = t[..o].to_ascii_lowercase();
+    if !["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "t-butyl", "benzyl", "allyl"].contains(&lo.as_str()) || !t.ends_with("ate") || t.contains(' ') {
+        return n;
+    }
+    let Some(c) = t[o..].find(")-").map(|x| x + o) else { return n };
+    let desc = |x: &str| {
+        let x = x.trim_start_matches(|c: char| c.is_ascii_digit());
+        let x = x.strip_prefix(|c: char| ('a'..='h').contains(&c)).unwrap_or(x);
+        matches!(x.trim_start_matches(|c: char| c == '\'' || c.is_ascii_digit()), "R" | "S" | "E" | "Z")
+    };
+    if !t[o + 1..c].split(',').all(desc) {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..o), Piece::Lit(" ", o), Piece::Src(o..t.len())])
+}
+
 /// 縮合名の角括弧のまわりの余分なハイフン: `[1,2,4]-triazolo-[3,4-b][1,3,4]-thiadiazole`
 /// → `[1,2,4]triazolo[3,4-b][1,3,4]thiadiazole`。`]-` は中身が数字とコンマだけで後ろが英小文字、
 /// `o-[` は中身が縮合記述子 (`3,4-b`, `b`) のとき。
@@ -1540,6 +1561,13 @@ fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     for i in 1..b.len().saturating_sub(1) {
+        // `6,7-dihydro-1H, 5H-pyrido[1,2,3-de]quinoxaline`: 指示水素の並びの中の空白
+        if b[i] == b' ' && i > 2 && b[i - 1] == b',' && b[i - 2] == b'H' && b[i - 3].is_ascii_digit() {
+            let k = i + 1 + b[i + 1..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if k > i + 1 && t[k..].starts_with("H-") {
+                return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
+            }
+        }
         if b[i] != b'-' {
             continue;
         }
@@ -1556,9 +1584,10 @@ fn fusion_bracket_hyphens(n: Normalized) -> Normalized {
             let Some(c) = t[i + 1..].find(']').map(|x| x + i + 1) else { continue };
             let inner = &t[i + 2..c];
             let letters = inner.rsplit('-').next().unwrap_or("");
+            // (`pyrrolo-[3,2,1-jk][1,4]benzodiazepine`: 続いた文字も)
             let desc = !letters.is_empty() && letters.split(',').all(|x| {
                     let x = x.trim_end_matches('\'');
-                    x.len() == 1 && x.as_bytes()[0].is_ascii_lowercase()
+                    !x.is_empty() && x.bytes().all(|c| c.is_ascii_lowercase()) && x.as_bytes().windows(2).all(|w| w[1] == w[0] + 1)
                 });
             if desc && inner.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, b',' | b'-' | b'\'' | b':')) {
                 return fusion_bracket_hyphens(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 1..t.len())]));
@@ -2243,7 +2272,7 @@ fn ene_before_yne(n: Normalized) -> Normalized {
             continue;
         }
         let r = &lo[j + 1..];
-        if ["yn", "diyn", "triyn", "tetrayn"].iter().any(|y| r.starts_with(y)) {
+        if ["yn", "diyn", "triyn", "tetrayn", "pentayn", "hexayn", "heptayn", "octayn"].iter().any(|y| r.starts_with(y)) {
             return ene_before_yne(assemble(&n, &[Piece::Src(0..k + 2), Piece::Src(k + 3..t.len())]));
         }
     }

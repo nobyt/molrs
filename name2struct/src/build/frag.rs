@@ -678,6 +678,10 @@ impl Frag {
             if a.scope == 0 {
                 if !a.label.is_empty() {
                     a.label.push_str(prime);
+                    // 縮合環の内部の炭素の別名 (`9b'`)
+                    if !prime.is_empty() && a.alias.starts_with(|c: char| c.is_ascii_digit()) && a.label.contains(|c: char| c.is_ascii_lowercase() || c == '^') {
+                        a.alias = a.alias.split('|').map(|x| format!("{x}{prime}")).collect::<Vec<_>>().join("|");
+                    }
                 }
             } else {
                 a.scope += base;

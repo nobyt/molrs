@@ -462,19 +462,21 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
                         && !body.contains("H)"))
                     // (`1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: hydro も置換基も規則の番号の S1)
                     | (matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for substituent"))
-                        && build::HYDRO_ON_DIVALENT.with(|c| c.get())) =>
+                        && build::HYDRO_ON_DIVALENT.with(|c| c.get()))
+                    // (`8-oxo-8H-benzo[c]indolo[3,2,1-ij][1,5]naphthyridine`: 指示水素の位置が規則の番号では縮合の N)
+                    | matches!(&e, BuildError::Valence(m) if m.strip_prefix("no free valence on ").and_then(|m| m.strip_suffix(" for substituent"))
+                        .is_some_and(|l| body.contains(&format!("{l}-oxo-{l}H-")))) =>
         {
             let mut res = Err(e);
-            for k in 1..6 {
+            for k in (1..6).chain((0..4).map(|k| k + build::fusion::CAS_ORIENTATION)) {
+                if res.is_ok() {
+                    break;
+                }
                 build::fusion::ALT_NUMBERING.with(|c| c.set(k));
                 let r = build::build(&parsed);
                 build::fusion::ALT_NUMBERING.with(|c| c.set(0));
                 if let Ok(b) = r {
                     res = Ok(b);
-                    break;
-                }
-                if matches!(&r, Err(BuildError::Locant(x)) if x.starts_with("no alternative")) {
-                    break;
                 }
             }
             res?

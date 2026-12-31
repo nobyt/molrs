@@ -1904,6 +1904,7 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
     let fc = build_subst_plain(&bare(chain, s.suffixes.clone()), ctx)?;
     let ring_s = bare(ring, vec![]);
     let mut f = build_parent(ring, &ring_s, ctx)?;
+    fusion::interior_labels(&mut f);
     for u in &ring.unsat {
         apply_unsat(&mut f, u, &[], ctx)?;
     }
@@ -2783,7 +2784,16 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let mut f = if let ParentKind::Conjunctive { ring, chain, at, mult } = &s.parent.kind {
         build_conjunctive(s, ring, chain, at, *mult, ctx)?
     } else {
-        build_parent(&s.parent, s, ctx)?
+        let mut f = build_parent(&s.parent, s, ctx)?;
+        // (`aporphine` などの慣用の番号はそのまま)
+        if match &s.parent.kind {
+            ParentKind::Ring(d) => !matches!(d.name, "aporphine" | "noraporphine" | "triptycene"),
+            ParentKind::Fused { .. } => true,
+            _ => false,
+        } {
+            fusion::interior_labels(&mut f);
+        }
+        f
     };
     // PubChem `2,4-dimethylacetophenone`: 環の番号に ' のある母体で、' のない番号が 1 つでも当てはまらなければ
     // 全部 ' 付きと読む (2 は側鎖でなく 2')
@@ -4196,6 +4206,15 @@ const FACE_SYSTEMS: [FaceSystem; 15] = [
 /// 環の橋の原子を足す。番号は、ほかの橋も含めて高いロカントの橋頭に付くものから。橋ごとの最初の番号を返す
 /// (環の橋がなければ空)。
 fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
+    // `6,9-(epoxyethano)-8,9b-methano…`: 橋頭を内部の炭素の前の番号 (9b) で書いた名前は、橋の原子の番号も前の番号の順
+    for l in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Bridge(_))).flat_map(|p| &p.locants) {
+        if l.text.ends_with(|c: char| c.is_ascii_lowercase()) && f.find_label(&l.text).is_none_or(|a| f.atoms[a].label != l.text) {
+            if let Some(x) = f.atoms.iter_mut().find(|x| x.scope == 0 && x.alias.split('|').any(|t| t == l.text)) {
+                x.alias = format!("{}|{}", x.alias, x.label);
+                x.label = l.text.clone();
+            }
+        }
+    }
     let own = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(b) if b.starts_with('@'));
     if !s.prefixes.iter().any(own) {
         return Ok(vec![]);
