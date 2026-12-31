@@ -61,6 +61,8 @@ pub enum ClassWord {
     PeroxyAnhydride,
     DithioperoxyAnhydride,
     ThioAnhydride,
+    /// `cyclohexane-1,2-dicarboxylic imide` (`-dicarboximide` を正規化したもの): 環状のイミド
+    Imide,
     Oxime,
     Hydrazone,
     Semicarbazone,

@@ -416,6 +416,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = split_o_oxime(n);
     n = unbracketed_substituent_stereo(n);
     n = infix_quinone_locants(n);
+    n = norbornene_locants(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = metal_cation_mult(n);
@@ -467,6 +468,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_after_uninvert(n);
     // (`Adenosine, 5'-S-methyl-5'-thio-` は戻した後で)
     n = nucleoside_thio(n);
+    n = dicarboximide(n);
     // (`Butanedioic acid, 1,4-dipropyl ester` の倒置を戻した後も)
     n = symmetric_ester_locants(n);
     n = cas_monoester_of_diacid(n);

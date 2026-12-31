@@ -3442,3 +3442,26 @@ fn unsaturated_von_baeyer_conjunctive_names() {
     same("bicyclo[2.2.1]hept-5-ene-2-methanol", "C12C(CC(C=C1)C2)CO");
     same("Bicyclo[2.2.1]hept-5-ene-2-acetic acid, ethyl ester", "C12C(CC(C=C1)C2)CC(=O)OCC");
 }
+
+#[test]
+fn dicarboximide_cyclic_imides() {
+    // `-dicarboximide` は環状のイミド。N- の接頭語はイミドの N に (captan)
+    same("cyclohexane-1,2-dicarboximide", "C12C(CCCC1)C(=O)NC2=O");
+    same("N-Trichloromethylthio-4-cyclohexene-1,2-dicarboximide", "C1C=CCC2C1C(=O)N(C2=O)SC(Cl)(Cl)Cl");
+    same("5-Norbornene-2,3-dicarboximide, N-(dimethylamino)-", "C12C3C(C(C=C1)C2)C(=O)N(C3=O)N(C)C");
+    same("N,3-Diphenyl-1,2-carbazoledicarboximide", "C1=CC=C(C=C1)C2=C3C(=C4C(=C2)C5=CC=CC=C5N4)C(=O)N(C3=O)C6=CC=CC=C6");
+    // norbornene の前に置いた不飽和の位置
+    same("5-Vinyl-2-norbornene", "C12C=CC(C(C1)C=C)C2");
+    same("2,5-Norbornadiene-2,3-dicarboxylic acid", "C12C(=C(C(C=C1)C2)C(=O)O)C(=O)O");
+    same("Norborn-2-ylacetic acid", "C(C(=O)O)C1C2CCC(C1)C2");
+}
+
+#[test]
+fn ester_followed_by_sulfonate_acid_salt() {
+    // `ethyl 4-aminobenzoate methanesulfonate`: 置換基は前のエステルの語に付き、最後のスルホナートは対の酸
+    same("ethyl 4-aminobenzoate methanesulfonate", "C(C1=CC=C(C=C1)N)(=O)OCC.CS(=O)(=O)O");
+    same("3-Amino-2-oxopropyl 2,6-bis(trifluoromethyl)benzoate 4-methylbenzenesulfonate", "CC1=CC=C(C=C1)S(=O)(=O)O.C1=CC(=C(C(=C1)C(F)(F)F)C(=O)OCC(=O)CN)C(F)(F)F");
+    // (ニトロ基は陽イオンでない)
+    same("p-Nitrobenzyl glycinate tosylate", "CC1=CC=C(C=C1)S(=O)(=O)O.C1=CC(=CC=C1COC(=O)CN)[N+](=O)[O-]");
+    same("methyl methanesulfonate", "CS(=O)(=O)OC");
+}
