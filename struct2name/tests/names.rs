@@ -1998,3 +1998,17 @@ fn ammonium_bridges() {
         ("N#[O+].F[B-](F)(F)F", "nitrosonium tetrafluoroborate"),
     ]);
 }
+
+/// 同じ付加成分が 5 つ以上: `buta[1,3]dieno` の橋や von Baeyer 名にしない。
+#[test]
+fn many_benzo_prefixes() {
+    let ring = |x: &str, last: &str, n: usize| {
+        let mut s = String::from("C1=CC=C2C(=C1)");
+        for i in 0..n - 1 {
+            s += &format!("{x}C%{0}=CC=CC=C%{0}", 20 + i);
+        }
+        s + last
+    };
+    assert_eq!(smiles_to_iupac(&ring("C(=O)", "C2=O", 7)).unwrap(), "5H-heptabenzo[a,d,g,j,m,p,s][21]annulene-5,10,15,20,25,30,35-heptone");
+    assert_eq!(smiles_to_iupac(&ring("O", "O2", 5)).unwrap(), "pentabenzo[b,e,h,k,n][1,4,7,10,13]pentaoxacyclopentadecine");
+}

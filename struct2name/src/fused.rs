@@ -522,6 +522,12 @@ impl Higher {
     }
 }
 
+/// 同じ付加成分の個数 (`heptabenzo[a,d,g,j,m,p,s][21]annulene`)。
+fn times(n: usize, simple: bool) -> Option<&'static str> {
+    let t = if simple { ["di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca"] } else { ["bis", "tris", "tetrakis", "pentakis", "hexakis", "heptakis", "octakis", "nonakis", "decakis"] };
+    t.get(n.checked_sub(2)?).copied()
+}
+
 /// 同じ成分に付く高次の成分をアルファベット順に並べ、同じものはまとめる (P-25.3.6.1:
 /// `dibenzo[4,5:6,7]cycloocta`, `dithieno[2',3':3,4;2'',3'':6,7]cyclohepta`)。親の側のロカントと綴り。
 fn join_higher(mut v: Vec<Higher>) -> Option<(Vec<Vec<Loc>>, String)> {
@@ -534,14 +540,8 @@ fn join_higher(mut v: Vec<Higher>) -> Option<(Vec<Vec<Loc>>, String)> {
             out.push_str(&v[i].text());
         } else {
             let simple = v[i].pre.starts_with(|c: char| c.is_ascii_alphabetic()) && !v[i].pre.starts_with("cyclo");
-            let (m, l, r) = match (j - i, simple) {
-                (2, true) => ("di", "", ""),
-                (3, true) => ("tri", "", ""),
-                (4, true) => ("tetra", "", ""),
-                (2, false) => ("bis", "(", ")"),
-                (3, false) => ("tris", "(", ")"),
-                _ => return None,
-            };
+            let m = times(j - i, simple)?;
+            let (l, r) = if simple { ("", "") } else { ("(", ")") };
             let sets: Vec<String> = v[i..j]
                 .iter()
                 .enumerate()
@@ -1221,14 +1221,7 @@ fn attached_text(mut v: Vec<Attached>) -> Option<String> {
         let n = j - i;
         if n > 1 {
             let simple = v[i].pre.starts_with(|c: char| c.is_ascii_alphabetic()) && !v[i].pre.starts_with("cyclo");
-            out.push_str(match (n, simple) {
-                (2, true) => "di",
-                (3, true) => "tri",
-                (4, true) => "tetra",
-                (2, false) => "bis",
-                (3, false) => "tris",
-                _ => return None,
-            });
+            out.push_str(times(n, simple)?);
         }
         out.push_str(&v[i].head);
         out.push_str(&v[i].pre);
