@@ -95,7 +95,7 @@ fn names() {
         ("FN(F)F", "trifluoroazane"),
         ("N=O", "azanone"),
         ("C[Si]#CC", "ethylidyne(methyl)silane"),
-        ("O=C1NCCC[CH-][N-]1", "1,3-diazepane-1,7-diid-2-one"),
+        ("O=C1NCCC[CH-][N-]1", "2-oxo-1,3-diazepane-1,7-diide"),
         ("CSSCCSSC", "1,2-bis(methyldisulfanyl)ethane"),
     ];
     let bad: Vec<String> = cases
@@ -1596,7 +1596,7 @@ fn salts_with_counted_components() {
         ("N.N.N.N(=O)[O-].N(=O)[O-].N(=O)[O-].[Co+3]", "cobalt(3+) trinitrite; ammonia; ammonia; ammonia"),
         ("C[n+]1ccccc1.C[n+]1ccccc1.COS([O-])(=O)=O.COS([O-])(=O)=O", "bis(1-methylpyridin-1-ium) bis(methyl sulfate)"),
         ("C[NH3+].OS(=O)(=O)S(=O)(=O)[O-]", "methanaminium hydrogen dithionate"),
-        ("[Li+].COC(=O)C1CC[N-]CC1", "lithium methyl piperidin-1-ide-4-carboxylate"),
+        ("[Li+].COC(=O)C1CC[N-]CC1", "lithium 4-(methoxycarbonyl)piperidin-1-ide"),
         ("C1CC[NH+](CC1)CCNC(=O)CCN(CCc1ccccc1)C(=O)c1cnccn1", "1-(2-{3-[N-(2-phenylethyl)pyrazinecarboxamido]propanamido}ethyl)piperidin-1-ium"),
     ]);
 }
@@ -2247,6 +2247,37 @@ fn halogenated_thio_acids_and_phosphinic_amide_imines() {
         ("CC(C)NP(=O)(SC)Cl", "S-methyl N-(propan-2-yl)phosphoramidochloridothioate"),
         ("CP(C)(=O)N=C(C)C", "P,P-dimethyl-N-(propan-2-ylidene)phosphinic amide"),
         ("COP(N=C(C)C)OC", "dimethyl N-(propan-2-ylidene)phosphoramidite"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
+
+/// 骨格の陰イオン・陽イオンは母体になる (P-72.7, P-73.2, P-74.1)。中性の特性基は接頭語。
+#[test]
+fn skeletal_ions_are_the_parent() {
+    for (s, n) in [
+        ("[CH2-]c1ccccc1", "phenylmethanide"),
+        ("N#C[C-](C#N)C#N", "tricyanomethanide"),
+        ("CC(=O)[CH-]C(C)=O", "2,4-dioxopentan-3-ide"),
+        ("O=C1CCC(=O)[N-]1", "2,5-dioxopyrrolidin-1-ide"),
+        ("[CH2-]CCO", "3-hydroxypropan-1-ide"),
+        ("OC(=O)c1ccc([CH2-])cc1", "(4-carboxyphenyl)methanide"),
+        ("[PH-]CC[SiH2-]", "(2-silanidylethyl)phosphanide"),
+        ("c1ccccc1[P+](c1ccccc1)(c1ccccc1)[CH2-]", "(triphenylphosphaniumyl)methanide"),
+        ("CC(=O)C(=[N+]=[N-])C", "3-diazobutan-2-one"),
+        ("c1ccccc1[C+](c1ccccc1)c1ccccc1", "triphenylmethylium"),
+        ("C[C+](C)c1cccc([C+](C)C)c1", "2,2'-(1,3-phenylene)di(propan-2-ylium)"),
+        ("CC[O+](CC)CC.F[B-](F)(F)F", "triethyloxidanium tetrafluoroborate"),
+        ("CC#[O+]", "ethylidyneoxidanium"),
+        ("C[N-]C", "N-methylmethanaminide"),
+        ("[NH-]CC[NH-].[Mg+2]", "magnesium ethane-1,2-bis(aminide)"),
+        ("[Li+].CC(C)[N-]C(C)C", "lithium N-(propan-2-yl)propan-2-aminide"),
+        ("[Li+].C[Si](C)(C)[N-][Si](C)(C)C", "lithium bis(trimethylsilyl)azanide"),
+        ("CC(=O)[N-]c1ccccc1", "acetyl(phenyl)azanide"),
+        ("[O-][N+](=O)[N-]c1ccccc1", "nitro(phenyl)azanide"),
+        ("CCC(C)=[N-]", "butan-2-iminide"),
+        ("[K+].[N-]=C=O", "potassium isocyanate"),
+        ("NC(=N)Sc1ccccc1SC(N)=N.Br.Br", "1,2-phenylene di(carbamimidothioate) dihydrobromide"),
     ] {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }

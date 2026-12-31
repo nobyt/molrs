@@ -783,3 +783,20 @@ fn thioperoxo_suffixes() {
         same(name, smiles);
     }
 }
+
+/// アミン・イミンの陰イオン (P-72.2.2.2.3) と、窒素側で書いたシアン酸の塩。
+#[test]
+fn aminides_and_isocyanate_salts() {
+    for (name, smiles) in [
+        ("N-methylmethanaminide", "C[N-]C"),
+        ("ethane-1,2-bis(aminide)", "[NH-]CC[NH-]"),
+        ("diphenylmethaniminide", "[N-]=C(c1ccccc1)c1ccccc1"),
+        ("potassium isocyanate", "[K+].[N-]=C=O"),
+        ("calcium diisothiocyanate", "[Ca+2].[N-]=C=S.[N-]=C=S"),
+        ("phenyl isocyanate", "O=C=Nc1ccccc1"),
+        ("1,2-phenylene bis(4-aminobutanoate) dihydrochloride", "Cl.Cl.NCCCC(=O)Oc1ccccc1OC(=O)CCCN"),
+    ] {
+        same(name, smiles);
+    }
+    assert!(name2struct::parse("toluene diisocyanate").is_err());
+}

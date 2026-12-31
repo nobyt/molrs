@@ -112,6 +112,8 @@ enum Cand {
     Hetero(usize),
     /// 環の中の陽イオン `1-methylpyridin-1-ium`
     Cation,
+    /// 骨格の陰イオン `phenylmethanide`
+    Anion,
     Plain,
 }
 
@@ -161,6 +163,28 @@ impl<'a> Namer<'a> {
     fn cationic(&self) -> bool {
         let m = self.m;
         !self.opt.full && m.atoms.iter().any(|a| a.q > 0) && (0..m.atoms.len()).all(|a| m.atoms[a].q >= 0 || m.adj[a].iter().any(|x| m.atoms[x.0].q > 0))
+    }
+
+    /// 陰イオンの母体の順 (P-72.7): `uide`、元素。
+    fn anion_rank(&self, a: usize) -> u32 {
+        rank::ANION_HYDRIDE + 1 + if self.hydride_added(a) { 0 } else { 20 } + cation_rank(self.m.el(a)) as u32
+    }
+
+    /// 骨格 (環と炭素鎖) の陰イオン (`neg`) か、鎖の炭素の陽イオンの中心か。
+    fn hot(&self, a: usize, neg: bool) -> bool {
+        let m = self.m;
+        let x = &m.atoms[a];
+        if self.opt.full || x.q != if neg { -1 } else { 1 } {
+            return false;
+        }
+        if neg && m.in_ring(a) {
+            return true;
+        }
+        m.is_c(a) && !m.in_ring(a) && x.iso.is_none() && m.adj[a].iter().all(|b| {
+            // ジアゾ、イソシアノ、一酸化炭素、アシリウムは除く
+            let diazo = m.el(b.0) == "N" && m.atoms[b.0].q == 1 && m.others(b.0, a).iter().any(|y| m.el(y.0) == "N" && m.adj[y.0].len() == 1);
+            !diazo && (m.is_c(b.0) || b.1 < 3) && (neg || m.atoms[b.0].q >= 0 && !(b.1 == 2 && !m.is_c(b.0)))
+        })
     }
 
     /// 環系の中の陽イオンの中心。
@@ -217,6 +241,7 @@ impl<'a> Namer<'a> {
         }
         if !self.opt.full {
             gs.extend(groups::cations(m));
+            gs.extend(groups::anides(m));
             gs.extend(groups::ring_oxides(m));
             // ヒドラゾン酸 `ethanehydrazonic acid` は `N-aminoethanimidic acid` としては読まない
             let extras = groups::acyl_extras(m);
@@ -271,7 +296,7 @@ impl<'a> Namer<'a> {
             if long.contains(&a) && self.hetero_rank(a).is_some_and(|r| (rank::HETERO..rank::HETERO + 10).contains(&r)) {
                 continue;
             }
-            if let Some(r) = self.hetero_rank(a).map(|r| if (rank::HETERO..rank::HETERO + 10).contains(&r) && n_ring && m.lambda(a).is_none() { rank::NONE + 1 } else { r }).or_else(|| self.last_resort(a)).filter(|_| !gs.iter().any(|g| g.suf.rank == rank::CATION && g.core == [a])) {
+            if let Some(r) = self.hetero_rank(a).map(|r| if (rank::HETERO..rank::HETERO + 10).contains(&r) && n_ring && m.lambda(a).is_none() { rank::NONE + 1 } else { r }).or_else(|| self.last_resort(a)).filter(|_| !gs.iter().any(|g| (g.suf.rank == rank::CATION || matches!(g.suf.on, "aminide" | "iminide")) && g.core == [a])) {
                 kinds.push((r, Cand::Hetero(a)));
                 centres.push((r, a));
             }
@@ -280,6 +305,16 @@ impl<'a> Namer<'a> {
         let ring_cation = cationic && (0..m.systems.len()).any(|s| !self.ring_cations(s).is_empty());
         if ring_cation && !gs.iter().any(|g| g.suf.rank == rank::CATION) {
             kinds.push((rank::CATION, Cand::Cation));
+        }
+        // `triphenylmethylium` (P-73.2.2.1)
+        if cationic && !ring_cation && !gs.iter().any(|g| g.suf.rank == rank::CATION) && (0..m.atoms.len()).any(|a| self.hot(a, false)) {
+            kinds.push((rank::CATION, Cand::Cation));
+        }
+        // `tricyanomethanide`, `2,4-dioxopentan-3-ide` (P-72.7)
+        let ions: Vec<usize> = (0..m.atoms.len()).filter(|&a| self.hot(a, true)).collect();
+        if let Some(r) = ions.iter().map(|&a| self.anion_rank(a)).min() {
+            let many = ions.iter().enumerate().any(|(i, &a)| ions[..i].iter().any(|&b| m.sys_of[a].is_some() && m.sys_of[a] == m.sys_of[b]));
+            kinds.push((if many { rank::ANION_HYDRIDE } else { r }, Cand::Anion));
         }
         kinds.push((rank::NONE, Cand::Plain));
         kinds.sort_by_key(|k| k.0);
@@ -311,6 +346,7 @@ impl<'a> Namer<'a> {
                     Ok(t.clone())
                 }
                 Cand::Cation => self.best_parent(&[], Some(&Suffix { rank: rank::CATION, ..Suffix::default() })),
+                Cand::Anion => self.best_parent(&[], Some(&Suffix { rank: rank::ANION_HYDRIDE, ..Suffix::default() })),
                 Cand::Text(t) => Ok(t.clone()),
                 Cand::Hetero(a) => self.hetero_parent(*a),
                 Cand::Suffix(i) => {
@@ -757,6 +793,9 @@ impl<'a> Namer<'a> {
         }
         // 接尾語の陽イオンと環の陽イオンは合わせて数える (P-73.7)
         let cat = suf.is_some_and(|s| s.rank == rank::CATION) && self.cationic();
+        // 骨格の陰イオンを数える (P-72.7)
+        let ani = suf.is_some_and(|s| s.rank == rank::ANION_HYDRIDE);
+        let ionic = ani || cat && gs.is_empty();
         let amine = u8::from(suf.is_some_and(|s| !s.on.is_empty()));
         // 倍数命名のための、母体と主特性基の原子、エステルのアルキル基の原子
         let sets = |v: &[C]| -> Vec<(BTreeSet<usize>, BTreeSet<usize>)> {
@@ -789,7 +828,7 @@ impl<'a> Namer<'a> {
                     idx.push(i);
                 }
             }
-            let ions = if cat { self.ring_cations(s) } else { Vec::new() };
+            let ions = if cat { self.ring_cations(s) } else if ani { m.systems[s].iter().copied().filter(|&a| self.hot(a, true)).collect() } else { Vec::new() };
             let end = match suf {
                 None => End::None,
                 Some(_) if idx.is_empty() && !ions.is_empty() => End::None,
@@ -837,10 +876,11 @@ impl<'a> Namer<'a> {
                 }
             }
         }
-        let on_mode = suf.is_none_or(|s| !s.on.is_empty() || !s.add.is_empty());
+        let on_mode = ionic || suf.is_none_or(|s| !s.on.is_empty() || !s.add.is_empty());
         if on_mode {
             // 主特性基の付く鎖 (add の形は、末端の形で書けないか、3 つ以上付くときだけ)
-            let anch: Vec<(usize, usize)> = gs.iter().enumerate().flat_map(|(i, g)| g.anchors.iter().filter(|&&a| m.is_c(a) && !m.in_ring(a)).map(move |&a| (i, a))).collect();
+            let hot: Vec<(usize, usize)> = (0..m.atoms.len()).filter(|&a| ionic && self.hot(a, ani) && !m.in_ring(a)).map(|a| (a, a)).collect();
+            let anch: Vec<(usize, usize)> = if ionic { hot } else { gs.iter().enumerate().flat_map(|(i, g)| g.anchors.iter().filter(|&&a| m.is_c(a) && !m.in_ring(a)).map(move |&a| (i, a))).collect() };
             let has_term = suf.is_some_and(|s| !s.term.is_empty());
             let ok = |v: usize| self.chain_c(v) && !(has_term && gc.contains(&v));
             let starts: Vec<usize> = (0..m.atoms.len()).filter(|&a| ok(a)).collect();
@@ -868,32 +908,37 @@ impl<'a> Namer<'a> {
                         let end = match suf {
                             None => End::None,
                             Some(s) if !s.on.is_empty() => End::On(s.on.into()),
+                            Some(_) if ionic => End::None,
                             Some(s) => End::Add(s.add.into()),
                         };
                         if !has_term {
                             chain_best = chain_best.max(n);
+                        }
+                        if ionic {
+                            idx.clear();
+                            anchors.clear();
                         }
                         chains.push(C { skel: Skel::Chain(p), end, rank: (n, 0), groups: idx, anchors });
                     }
                 }
             }
         }
-        let cm = chains.iter().map(|c| c.groups.len()).max().unwrap_or(0);
+        let cm = chains.iter().map(|c| c.rank.0).max().unwrap_or(0);
         // 環が鎖より上位 (主特性基の数が同じなら)
         // (`2-(pyridin-1-ium-1-yl)ethan-1-aminium`: 陽イオンの数が同じなら接尾語のあるほう)
-        let tie = cat && cm > 0 && cm == ring_best && cands.iter().all(|c| c.rank.0 < cm || c.groups.is_empty());
+        let tie = cat && !ionic && cm > 0 && cm == ring_best && cands.iter().all(|c| c.rank.0 < cm || c.groups.is_empty());
         // 環より主特性基の多い、骨格置換命名の鎖 (`3,6,9,12-tetraoxatetradecane-1,14-dioic acid`)
         let many = suf.is_some() && !cands.is_empty() && cm <= ring_best && gs.len() > ring_best && !self.long_chains(gs, suf, ring_best + 1).is_empty();
         if cands.is_empty() || cm > ring_best || tie || many {
-            self.picked.set((std::cmp::Reverse(cm), 0, amine));
+            self.picked.set((std::cmp::Reverse(cm), if ionic { cation_rank("C") } else { 0 }, amine));
             let core: HashSet<usize> = gs.iter().flat_map(|g| g.core.iter().copied()).collect();
-            chains.retain(|c| c.groups.len() == cm);
+            chains.retain(|c| c.rank.0 == cm);
             let k = |c: &C| {
                 let Skel::Chain(p) = &c.skel else { unreachable!() };
                 let (u, d) = self.unsat(p);
                 // `…-N-methylpropanamide`: N の置換基も数える (P-45.2.1)
                 let on = if self.opt.full { 0 } else { c.groups.iter().zip(&c.anchors).map(|(&i, &a)| self.tag_subs(gs[i], a)).sum() };
-                (p.len(), u, d, std::cmp::Reverse(self.chain_locs(p, &c.anchors)), self.n_subs(p, &core, None) + on)
+                (p.len(), u, d, std::cmp::Reverse(if ionic { self.chain_locs(p, &p.iter().copied().filter(|&a| self.hot(a, ani)).collect::<Vec<_>>()) } else { self.chain_locs(p, &c.anchors) }), self.n_subs(p, &core, None) + on)
             };
             let best = chains.iter().map(k).max();
             chains.retain(|c| Some(k(c)) == best);
@@ -3122,7 +3167,9 @@ impl<'a> Namer<'a> {
         }
         let q = m.atoms[a].q;
         let el = m.el(a);
-        let pair = m.ylide_pair(a);
+        // `nitro(phenyl)azanide`, `benzoyl(pyridin-1-ium-1-yl)azanide`: 陰イオンが母体 (P-72.7)
+        let aza = !self.opt.full && el == "N" && q == -1 && m.adj[a].iter().all(|x| x.1 == 1) && !m.adj[a].iter().any(|x| m.el(x.0) == "N" && m.others(x.0, a).iter().any(|y| m.el(y.0) == "N" && y.1 > 1));
+        let pair = m.ylide_pair(a) && !aza;
         // ニトロ・アジドなどの電荷は母体にしない
         if q != 0 && !pair {
             let v = match el {
@@ -3136,11 +3183,13 @@ impl<'a> Namer<'a> {
                 e if m.atoms[a].h == 0 && crate::inorganic::metal(e).is_some() => return Some(0),
                 _ => false,
             };
-            if el == "O" || m.adj[a].iter().any(|x| x.1 == 3) {
+            // `ethylidyneoxidanium`, `methylidynesilanide` (P-73.1.1, P-72.2.2.1)
+            let triple = m.adj[a].iter().any(|x| x.1 == 3) && (self.opt.full || !matches!(el, "O" | "Si") || m.adj[a].len() > 1 || !m.adj[a].iter().all(|x| m.is_c(x.0)));
+            if el == "O" && (q < 0 || self.opt.full) || triple {
                 return None;
             }
             if v {
-                return Some(if q > 0 { rank::CATION } else if el == "S" && m.adj[a].len() == 1 { return None } else { rank::ANION_OTHER + 5 });
+                return Some(if q > 0 { rank::CATION } else if el == "S" && m.adj[a].len() == 1 { return None } else { self.anion_rank(a) });
             }
             return None;
         }

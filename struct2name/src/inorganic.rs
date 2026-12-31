@@ -252,6 +252,8 @@ pub fn name(m: &Mol) -> Option<String> {
         ("C", 0, "#N -S-" | "-S- #N") => "thiocyanate",
         ("C", 0, "#N -OH" | "-OH #N") => "cyanic acid",
         ("C", 0, "#N -SH" | "-SH #N") => "thiocyanic acid",
+        ("C", 0, "=N- =O" | "=O =N-") => "isocyanate",
+        ("C", 0, "=N- =S" | "=S =N-") => "isothiocyanate",
         ("C", 0, "=NH =O" | "=O =NH") => "isocyanic acid",
         ("C", 0, "=NH =S" | "=S =NH") => "isothiocyanic acid",
         ("N", 1, "#N") => "diazynium",

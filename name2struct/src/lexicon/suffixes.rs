@@ -14,6 +14,9 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["amine"], OnAtom, &[("N", 1)]) },
     // `N,N,N-trimethylethanaminium` (CAS, 1993): 第四級アンモニウム
     SuffixDef { label: Some("N"), ..s(&["aminium"], OnAtom, &[("[N+]", 1)]) },
+    // `N-methylmethanaminide`, `butan-1-iminide` (P-72.2.2.2.3)
+    SuffixDef { label: Some("N"), ..s(&["aminide"], OnAtom, &[("[N-]", 1)]) },
+    SuffixDef { label: Some("N"), ..s(&["iminide"], OnAtom, &[("[N-]", 2)]) },
     SuffixDef { label: Some("N"), ..s(&["imine"], OnAtom, &[("N", 2)]) },
     // `1-methoxyethaniminium`: C=[NH2+]
     SuffixDef { label: Some("N"), ..s(&["iminium"], OnAtom, &[("[N+]", 2)]) },
