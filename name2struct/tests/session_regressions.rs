@@ -3421,3 +3421,10 @@ fn trailing_cis_trans_annotation() {
     same("Cyclopentane, 1-butyl-3-methyl, trans", "CCCC[C@@H]1CC[C@H](C1)C");
     same("2-Hydroxy-cycloheptanecarboxylic acid ethyl ester, trans", "CCOC(=O)[C@@H]1CCCCC[C@H]1O");
 }
+
+#[test]
+fn trailing_reagent_grade_is_ignored() {
+    // Sigma-Aldrich の品目の注記 `, AldrichCPR`, `, >=99%, powder` は読み捨てる
+    same("6-(2-Chloro-4-methylphenyl)picolinic acid, AldrichCPR", "C(C1=CC=CC(=N1)C1=C(C=C(C=C1)C)Cl)(=O)O");
+    same("benzoic acid, >=99%, powder", "C(C1=CC=CC=C1)(=O)O");
+}
