@@ -944,3 +944,99 @@ pub(super) fn neuraminic_forms(n: Normalized) -> Normalized {
     let t = n.text.clone();
     replace_hits(n, &t, hits)
 }
+
+/// ヌクレオシドの `5'-thio` (糖の O を S に): `5'-S-methyl-5'-thioadenosine` → `5'-deoxy-5'-(methyl)sulfanyladenosine`,
+/// `5'-thio-adenosine` → `5'-deoxy-5'-sulfanyladenosine`。糖のロカント (プライム付き) だけ。塩基の `4-thiouridine` はそのまま
+pub(super) fn nucleoside_thio(n: Normalized) -> Normalized {
+    const NUC: &[&str] = &["adenosine", "guanosine", "inosine", "uridine", "cytidine", "thymidine", "xanthosine"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("thio") {
+        return n;
+    }
+    // 糖の thio の語 `5'-thio-` / `2',5'-dithio` の直後にヌクレオシド名
+    let Some((ts, te, locs, ns)) = (|| {
+        for (k, _) in lo.match_indices("thio") {
+            let after = &lo[k + 4..];
+            let after_d = after.strip_prefix('-').unwrap_or(after);
+            let after_d = after_d.strip_prefix("2'-deoxy").map(|r| r.strip_prefix('-').unwrap_or(r)).unwrap_or(after_d);
+            if !NUC.iter().any(|w| after_d.starts_with(w)) {
+                continue;
+            }
+            let head = &lo[..k];
+            let head = head.strip_suffix("tri").or_else(|| head.strip_suffix("di")).unwrap_or(head);
+            let Some(h) = head.strip_suffix('-') else { continue };
+            let st = h.rfind(|c: char| !(c.is_ascii_digit() || c == '\'' || c == ',')).map_or(0, |p| p + 1);
+            let locs: Vec<String> = h[st..].split(',').map(str::to_string).collect();
+            // (`4'-thio` は環の O4' を S に置き換える別の意味: 扱わない)
+            if locs.is_empty() || !locs.iter().all(|l| l.len() >= 2 && l != "4'" && l.ends_with('\'') && l[..l.len() - 1].bytes().all(|c| c.is_ascii_digit())) {
+                continue;
+            }
+            if st > 0 && !lo[..st].ends_with('-') {
+                continue;
+            }
+            let te = if after.starts_with('-') { k + 5 } else { k + 4 };
+            return Some((st, te, locs, lo.len() - after_d.len()));
+        }
+        None
+    })() else {
+        return n;
+    };
+    let _ = ns;
+    // `L-S-X-` の置換基 (X は次の括弧の外のプライム付きロカント `-N'-` まで)
+    let mut out = String::new();
+    let mut i = 0;
+    let mut done: Vec<String> = Vec::new();
+    let pre = &t[..ts];
+    while i < pre.len() {
+        let rest = &pre[i..];
+        let hit = locs.iter().find(|l| rest.starts_with(&format!("{l}-S-")) && (i == 0 || matches!(pre.as_bytes()[i - 1], b'-' | b'(' | b' ')));
+        let Some(l) = hit else {
+            let c = rest.chars().next().unwrap();
+            out.push(c);
+            i += c.len_utf8();
+            continue;
+        };
+        let xs = i + l.len() + 3;
+        let mut d = 0i32;
+        let mut xe = None;
+        let pb = pre.as_bytes();
+        for k in xs..pre.len() {
+            match pb[k] {
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => d -= 1,
+                b'-' if d == 0 => {
+                    let r = &pre[k + 1..];
+                    let q = r.find('-').unwrap_or(r.len());
+                    let loc = &r[..q];
+                    let primed = !loc.is_empty() && loc.split(',').all(|x| x.ends_with('\'') && x.len() >= 2 && x[..x.len() - 1].bytes().all(|c| c.is_ascii_digit()));
+                    // 次の接頭語 `-N-(3-phenylpropyl)`, `-2-chloro`: ここまでが完結した基 (`...yl`, `...)`) のとき
+                    let x_done = ["yl", ")", "]", "}"].iter().any(|e| pre[xs..k].ends_with(e));
+                    let locish = !loc.is_empty()
+                        && loc.starts_with(|c: char| c.is_ascii_digit() || matches!(c, 'N' | 'O' | 'S' | 'C'))
+                        && loc.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'\'' | b',' | b'N' | b'O' | b'S' | b'C' | b'^' | b'(' | b')'));
+                    if primed || x_done && locish && q < r.len() {
+                        xe = Some(k);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let xe = xe.unwrap_or(pre.len().saturating_sub(1));
+        if xe <= xs || pre.as_bytes().get(xe) != Some(&b'-') {
+            return n;
+        }
+        let x = &pre[xs..xe];
+        out.push_str(&format!("{l}-deoxy-{l}-({x})sulfanyl-"));
+        done.push(l.clone());
+        i = xe + 1;
+    }
+    for l in &locs {
+        if !done.contains(l) {
+            out.push_str(&format!("{l}-deoxy-{l}-sulfanyl-"));
+        }
+    }
+    let _ = te;
+    replace_hits(n, &t, vec![(0, te, out)])
+}
