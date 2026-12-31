@@ -1186,3 +1186,70 @@ fn fused_rings_numbered_by_vendors() {
     // 1 が S: λ の書き落としで、番号の違いではない
     assert!(name2struct::parse("Methyl 3-benzyl-1-methylthieno[2,3-b]indole-2-carboxylate").is_err());
 }
+
+/// PubChem の環の番号・λ・兄弟の並び
+#[test]
+fn ring_position_spellings() {
+    for (name, smiles) in [
+        ("[(8S)-6-methylidene-2,3,5,7-tetrahydro-1H-pyrrolizin-8-yl]methanol", "C=C1C[C@@]2(CCCN2C1)CO"),
+        ("3H-2,1-benzoxaborol-1-ol", "OB1OCc2ccccc12"),
+        ("N-(thian-1-ylidene)benzenesulfonamide", "O=S(=O)(N=S1CCCCC1)c1ccccc1"),
+        ("2-tert-butyl-6-[(1-methyliminothiolan-1-ylidene)amino]pyridine", "CC(C)(C)c1cccc(n1)N=S1(CCCC1)=NC"),
+        ("[morpholin-4-yl(oxan-4-ylidene)methyl]benzene", "C1COCCN1C(=C1CCOCC1)c1ccccc1"),
+        ("sodium 2-oxido-1,3,2-dioxaphosphinane 2-oxide", "[Na+].[O-]P1(=O)OCCCO1"),
+        ("9-{3-Methoxy-4-[(4-methylphenyl)methoxy]phenyl}-3,3,6,6-tetramethyl-2,3,4,5,6, 7-hexahydroxanthene-1,8-dione", "CC1=CC=C(C=C1)COC2=C(C=C(C=C2)C3C4=C(CC(CC4=O)(C)C)OC5=C3C(=O)CC(C5)(C)C)OC"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// ACD の丸括弧に入れた環の基と diazolin
+#[test]
+fn acd_bracketed_rings() {
+    for (name, smiles) in [
+        ("3-methyl-1-phenyl-1,2-diazolin-5-one", "CC1=NN(c2ccccc2)C(=O)C1"),
+        ("2-(4-oxo-3-phenyl(3-hydroquinazolin-2-ylthio))acetamide", "NC(=O)CSC1=Nc2ccccc2C(=O)N1c1ccccc1"),
+        ("(2E)-3-(1-methyl-2-oxo(3-hydroquinolyl))-N-phenylprop-2-enamide", "CN1c2ccccc2C=C(/C=C/C(=O)Nc2ccccc2)C1=O"),
+        ("N-[2-(4-methylphenyl)(2-hydrobenzotriazol-5-yl)]acetamide", "CC(=O)Nc1ccc2nn(-c3ccc(C)cc3)nc2c1"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// CAS の倒置したグリコシドと、番号のあるエステル
+#[test]
+fn inverted_glycosides_and_located_esters() {
+    for (name, same_as) in [
+        ("beta-D-Galactopyranoside, ethyl 1-thio-", "ethyl 1-thio-beta-D-galactopyranoside"),
+        ("alpha-D-Xylofuranoside, methyl 3,5-di-O-methyl-", "methyl 3,5-di-O-methyl-alpha-D-xylofuranoside"),
+        ("beta-D-Galactopyranoside, methyl, 2,3,4,6-tetraacetate", "methyl 2,3,4,6-tetra-O-acetyl-beta-D-galactopyranoside"),
+        ("methyl 6-thio-beta-D-galactopyranoside", "methyl 6-deoxy-6-sulfanyl-beta-D-galactopyranoside"),
+        ("Glucopyranosiduronic acid, 2-naphthyl, beta-D-", "naphthalen-2-yl beta-D-glucopyranosiduronic acid"),
+        ("1,2-Ethanediol, 1-(3,5-dinitrobenzoate)", "2-hydroxyethyl 3,5-dinitrobenzoate"),
+        ("Phenol, 3-methoxy-, 1-(N-methylcarbamate)", "3-methoxyphenyl N-methylcarbamate"),
+        ("Adenosine, 5'-(4-methylbenzenesulfonate) (9CI)", "5'-O-(4-methylbenzenesulfonyl)adenosine"),
+        ("1-(2-methoxyphenyl)piperazine dimaleate", "1-(2-methoxyphenyl)piperazine bis(maleate)"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}
+
+/// 文字化けしたギリシャ文字とプライム、長いアルコキシ
+#[test]
+fn mojibake_and_long_alkoxy() {
+    for (name, same_as) in [
+        ("I+/--Chloro-N-ethylbenzeneacetamide", "2-chloro-N-ethyl-2-phenylacetamide"),
+        ("N,Na(2)-[1,2-Ethanediylbis(oxy-2,1-ethanediyl)]bis[2-propanamine]", "N,N'-[1,2-ethanediylbis(oxy-2,1-ethanediyl)]bis[2-propanamine]"),
+        ("(1R,2S,5R)-5-[1-(Hydroxymethyl)ethenyl]-2-methylcyclohexyl I(2)-D-glucopyranoside", "(1R,2S,5R)-5-[1-(hydroxymethyl)ethenyl]-2-methylcyclohexyl beta-D-glucopyranoside"),
+        ("(3-hydroxypentatriacontoxy)benzene", "(3-hydroxypentatriacontyloxy)benzene"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // 成分の間に 78 文字目の空白がある混合物は、そのまま読む
+    same(
+        "(1-azabicyclo[2.2.2]octan-4-yl)methanol; (1-azabicyclo[2.2.2]octan-4-yl)methyl 5-fluoro-6-methyl-1H-indole-3-carboxylate",
+        "OCC12CCN(CC1)CC2.Cc1cc2[nH]cc(C(=O)OCC34CCN(CC3)CC4)c2cc1F",
+    );
+}

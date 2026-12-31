@@ -6,6 +6,10 @@ type Rule = fn(&str) -> Option<String>;
 /// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     const RULES: &[Rule] = &[
+        wrapped_lines,
+        mojibake_greek,
+        inverted_glycoside,
+        multiple_salt,
         ester_oxygen_primes,
         paired_ester_words,
         von_baeyer_commas,
@@ -21,6 +25,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         hyphened_ester_words,
         hyphened_glycoside,
         greek_steroid,
+        diazolin,
+        ring_in_round_brackets,
         purine_f,
         purine_g,
     ];
@@ -45,6 +51,190 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
     seen
 }
 
+/// 78 字ごとの折り返しの空白 (0 起点で 78, 157, …) を外した名前
+/// (`…-5-(1, 3-thiazolidin…`, `…[7.3.0.0 <3,7>]…`: 記号の間でも折り返す)
+fn wrapped_lines(name: &str) -> Option<String> {
+    // (混合物の成分の間の語の区切り `… methyl 5-fluoro…; …` と取り違えない)
+    if name.contains(';') {
+        return None;
+    }
+    let c: Vec<char> = name.chars().collect();
+    let cuts: Vec<usize> = (0..)
+        .map(|k| 78 + 79 * k)
+        .take_while(|&i| i + 1 < c.len() && c[i] == ' ' && !matches!(c[i - 1], ' ' | ';') && c[i + 1] != ' ')
+        .collect();
+    (!cuts.is_empty()).then(|| c.iter().enumerate().filter(|(i, _)| !cuts.contains(i)).map(|x| x.1).collect())
+}
+
+/// 文字化けしたギリシャ文字とプライム: `I+/--methyl` = alpha-methyl、`I(2)-D-` = beta-D-、`2,2a(2)-bi` = 2,2'-bi、
+/// `(1a3)` = (1->3)
+fn mojibake_greek(name: &str) -> Option<String> {
+    if !["I+/-", "I(2)", "I(3)", "a(2)", "(1a"].iter().any(|x| name.contains(x)) {
+        return None;
+    }
+    let mut out = name.replace("I+/-", "alpha").replace("I(2)", "beta").replace("I(3)", "gamma").replace("a(2)", "'");
+    for a in 1..=9 {
+        for b in 1..=9 {
+            out = out.replace(&format!("({a}a{b})"), &format!("({a}->{b})"));
+        }
+    }
+    (out != name).then_some(out)
+}
+
+/// 括弧の外の `, ` で区切る
+fn outer_fields(s: &str) -> Vec<&str> {
+    let mut depth = 0i32;
+    let mut out = Vec::new();
+    let mut st = 0;
+    let b = s.as_bytes();
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 && b.get(i + 1) == Some(&b' ') => {
+                out.push(&s[st..i]);
+                st = i + 2;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[st..]);
+    out
+}
+
+/// CAS の倒置したグリコシド `beta-D-Galactopyranoside, ethyl 1-thio-, 2,4,6-tribenzoate` →
+/// `ethyl 1-thio-beta-D-galactopyranoside, 2,4,6-tribenzoate`、`beta-D-Glucopyranosiduronic acid, 4-nitrophenyl` →
+/// `4-nitrophenyl beta-D-glucopyranosiduronic acid`。文字化けした α, β (`I+/-`, `I(2)`) も直す
+fn inverted_glycoside(name: &str) -> Option<String> {
+    let (first, _) = name.split_once(", ")?;
+    let lf = first.to_ascii_lowercase();
+    let acid = lf.ends_with("osiduronic acid");
+    if !(acid || lf.ends_with("oside")) || lf.contains(['(', ' ']) && !acid {
+        return None;
+    }
+    let text = name.to_string();
+    let text = text.split_once(" (9CI)").map_or(text.clone(), |x| x.0.to_string());
+    let mut fields = outer_fields(&text);
+    let mut sugar = fields.remove(0).to_string();
+    // 後ろの立体 `…, beta-D-`
+    if let Some(c) = fields.last().filter(|c| matches!(c.to_ascii_lowercase().as_str(), "alpha-d-" | "beta-d-" | "alpha-l-" | "beta-l-")) {
+        sugar = format!("{c}{sugar}");
+        fields.pop();
+    }
+    let low = sugar.to_ascii_lowercase();
+    let (cfg, body) = match low.find("-d-").or_else(|| low.find("-l-")) {
+        Some(k) if matches!(&low[..k], "alpha" | "beta" | "a" | "b") => {
+            let anomer = if low.starts_with('a') { "alpha" } else { "beta" };
+            (format!("{anomer}-{}-", low[k + 1..k + 2].to_ascii_uppercase()), low[k + 3..].to_string())
+        }
+        _ => match sugar.split_once('-') {
+            Some((c @ ("D" | "L"), r)) => (format!("{c}-"), r.to_ascii_lowercase()),
+            _ => (String::new(), low.clone()),
+        },
+    };
+    if !body.bytes().all(|c| c.is_ascii_lowercase() || c == b' ') || fields.is_empty() {
+        return None;
+    }
+    let second = fields.remove(0);
+    // アルコールの基と、糖の接頭語
+    let mut depth = 0i32;
+    let cut = second.char_indices().find(|&(_, c)| {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c == ' '
+    });
+    let (alcohol, prefix) = match cut {
+        Some((k, _)) => (&second[..k], &second[k + 1..]),
+        // `methyl-4-O-decyl-`
+        None => match ["methyl-", "ethyl-", "phenyl-"].iter().find(|m| second.starts_with(**m) && second[m.len()..].starts_with(digit)) {
+            Some(m) => (&second[..m.len() - 1], &second[m.len()..]),
+            None => (second.trim_end_matches('-'), ""),
+        },
+    };
+    if !alcohol.trim_end_matches(')').ends_with("yl") && !alcohol.ends_with(')') || prefix.contains(' ') {
+        return None;
+    }
+    let dash = if prefix.is_empty() || prefix.ends_with('-') { "" } else { "-" };
+    let ester = fields.first().and_then(|f| f.strip_suffix(" ester")).filter(|e| acid && !e.contains(' '));
+    let mut out = match ester {
+        Some(e) => {
+            let e = e.to_string();
+            fields.remove(0);
+            format!("{e} ({alcohol} {prefix}{dash}{cfg}{})uronate", body.strip_suffix("uronic acid")?)
+        }
+        None => format!("{alcohol} {prefix}{dash}{cfg}{body}"),
+    };
+    for f in fields {
+        out.push_str(", ");
+        out.push_str(f);
+    }
+    Some(out)
+}
+
+/// `… dimaleate`, `…, mono(2-hydroxybenzoate)`: 塩の語の倍数
+fn multiple_salt(name: &str) -> Option<String> {
+    let (head, w) = name.rsplit_once(' ')?;
+    // (`ethyl …propionate difumarate` は fumarate のエステルと読まれる。`gallium dicitrate` は電荷が合わない)
+    if !head.contains(digit) || head.ends_with("ate") || head.contains(" ester") {
+        return None;
+    }
+    for a in ["maleate", "fumarate", "tartrate", "malate", "succinate", "citrate", "salicylate"] {
+        for (m, n) in [("di", "bis"), ("tri", "tris")] {
+            if w.strip_prefix(m) == Some(a) {
+                return Some(format!("{head} {n}({a})"));
+            }
+        }
+    }
+    let inner = w.strip_prefix("mono(")?.strip_suffix(')')?;
+    inner.ends_with("ate").then(|| format!("{head} {inner}"))
+}
+
+/// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin。
+/// 番号のない `5-oxo-2-phenyl(1,3-diazolinyl)` の結合点は N1
+fn diazolin(name: &str) -> Option<String> {
+    name.contains("-diazolin").then(|| name.replace("diazolinyl", "diazolin-1-yl").replace("1,2-diazolin", "2-pyrazolin").replace("1,3-diazolin", "2-imidazolin")).filter(|x| x != name)
+}
+
+/// ACD の `2-(4-oxo(3-hydroquinazolin-2-yl))phenol`: 接頭語の後で丸括弧に入れた環の基が、囲む基の終わりにあるもの
+/// → `2-(4-oxo-3-hydroquinazolin-2-yl)phenol`。`1-methyl-2-oxo(3-hydroquinolyl)` の 3 は結合点
+fn ring_in_round_brackets(name: &str) -> Option<String> {
+    const BEFORE: &[&str] = &["oxo", "yl", "imino", "amino", "cyano", "nitro", "fluoro", "chloro", "bromo", "iodo", "oxy", "thio", "ylidene"];
+    const OLD_YL: &[&str] = &["quinolyl", "isoquinolyl", "pyridyl", "quinolylidene", "pyridylidene", "isoquinolylidene"];
+    let mut cuts: Vec<(usize, usize, String)> = Vec::new();
+    for (i, _) in name.match_indices('(') {
+        let ws = name[..i].rfind(['(', '[', '{', ' ']).map_or(0, |p| p + 1);
+        // (`[2-(3-methylphenyl)(2-hydrobenzotriazol-5-yl)]amino`: 前の接頭語が括弧)
+        let bracket = name[..i].ends_with([')', ']']) && open_of(name, i - 1).is_some_and(|o| name[..o].strip_suffix('-').is_some_and(|x| x.ends_with(digit)));
+        if !bracket && (!name[ws..i].contains(digit) || !BEFORE.iter().any(|w| name[..i].ends_with(w))) {
+            continue;
+        }
+        let Some(e) = close_of(name, i) else { continue };
+        let inner = &name[i + 1..e];
+        if !inner.starts_with(digit) || inner.contains(['(', ' ']) || !name[e + 1..].starts_with([')', ']', '}']) {
+            continue;
+        }
+        if !["yl", "ylidene", "ylthio", "yloxy", "ylamino", "ylmethyl"].iter().any(|w| inner.ends_with(w)) {
+            continue;
+        }
+        let inner = match inner.split_once("-hydro") {
+            Some((l, r)) if l.len() <= 2 && OLD_YL.contains(&r) => format!("{l}-{r}"),
+            _ => inner.to_string(),
+        };
+        cuts.push((i, e + 1, format!("-{inner}")));
+    }
+    if cuts.is_empty() {
+        return None;
+    }
+    let mut out = name.to_string();
+    for (a, b, x) in cuts.into_iter().rev() {
+        out.replace_range(a..b, &x);
+    }
+    Some(out)
+}
+
 fn digit(c: char) -> bool {
     c.is_ascii_digit()
 }
@@ -59,6 +249,24 @@ fn close_of(s: &str, open: usize) -> Option<usize> {
                 depth -= 1;
                 if depth == 0 {
                     return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 閉じ括弧 `close` に対する開き括弧の位置
+fn open_of(s: &str, close: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, c) in s[..=close].char_indices().rev() {
+        match c {
+            ')' | ']' | '}' => depth += 1,
+            '(' | '[' | '{' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
                 }
             }
             _ => {}
