@@ -3358,3 +3358,10 @@ fn infix_quinone_locants() {
     same("naphtho-1,4-quinone", "C1(C=CC(C2=CC=CC=C12)=O)=O");
     same("2-methylbenzo-1,4-quinone 4-[O-(4-methylbenzoyl)oxime]", "C1(C(=CC(C=C1)=NOC(C1=CC=C(C=C1)C)=O)C)=O");
 }
+
+#[test]
+fn o_substituent_separated_from_oxime() {
+    // `Hexanal O-methyl oxime`: O-置換基と oxime が空白で分かれた形
+    same("Hexanal O-methyl oxime", "CCCCCC=NOC");
+    same("3-Hepten-2-one O-methyl oxime", "CCCC=CC(=NOC)C");
+}
