@@ -574,11 +574,19 @@ fn higher(cx: &mut Ctx, group: u32, parent: &Part, num: &Num, primes: u8) -> Opt
         // 親の側を昇順に書き、付加成分の側をそれに合わせる: `furo[3',2':4,5]indeno[2,1-b]pyridine` (P-25.3.5.4)
         type Best = (Vec<Loc>, Vec<Loc>, Vec<Loc>, (String, String), Vec<usize>);
         let mut best: Option<Best> = None;
-        for p in paths(cx.m, &shared) {
+        let mut ways = paths(cx.m, &shared);
+        // anthracene は番号が周囲の順でない: まわる向きに書く (`[6',5',4':10,5,6]anthra`, P-25.5)
+        if parent.base == "anthracene" {
+            let per = periphery(cx.m, parent, num, &cx.rings);
+            if ways.iter().any(|p| per.contains(&(p[0], p[1]))) {
+                ways.retain(|p| per.contains(&(p[0], p[1])));
+            }
+        }
+        for p in ways {
             let pl: Vec<Loc> = p.iter().map(|a| num[a].clone()).collect();
             let ptxt = crate::loc::join(&cited(&pl));
             let (al, at) = att_locs(&first, &p, primes)?;
-            let txt = (if first.plain && shared.len() == 2 && rest.is_empty() { String::new() } else { at }, ptxt);
+            let txt = (if first.plain && shared.len() < 4 && rest.is_empty() { String::new() } else { at }, ptxt);
             let mut sp = cited(&pl);
             sp.sort();
             if best.as_ref().is_none_or(|b| (&sp, &pl, &al) < (&b.0, &b.2, &b.1)) {
