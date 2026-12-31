@@ -107,7 +107,8 @@ impl Namer<'_> {
         }
         by.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
         let mut out = Vec::new();
-        for (_, t, s, tags) in by {
+        for (_, t, s, mut tags) in by {
+            tags.sort();
             let n = tags.len();
             let b = if n == 1 { t } else { times(n, &s, false) };
             let b = if n == 1 && !s.simple && !tags[0].is_empty() { wrap(&b) } else { b };
@@ -1294,6 +1295,9 @@ impl Namer<'_> {
                 }
             }
         }
+        if far.is_none() && el == "P" {
+            return Ok(None);
+        }
         if far.is_none() {
             // 酸とその陰イオンだけ (`potassium sulfuroperoxoate`)
             return if el == "S" && ooh == 1 && matches!(arms[..], [Arm::Oh | Arm::Om]) { self.oxo_acid(&arms, "sulfuroperoxoic acid", "sulfuroperoxoate", rank::SULFURIC) } else { Ok(None) };
@@ -1314,6 +1318,57 @@ impl Namer<'_> {
         }
     }
 
+    /// `phosphoroperoxoic acid`, `diphenylphosphinoperoxoic acid`, `OO-tert-butyl O,O-diethyl phosphoroperoxoate` (P-67.1.2.3)
+    fn phosphoroperoxoic(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let p = &m.atoms[c];
+        if m.el(c) != "P" || p.q != 0 || p.h != 0 || p.rs.is_some() || p.iso.is_some() || m.in_ring(c) || m.adj[c].len() != 4 {
+            return Ok(None);
+        }
+        let plain = |a: usize| m.el(a) == "O" && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !m.in_ring(a);
+        let alkyl = |r: usize| m.is_c_or_link(r) && m.acyl(r).is_none();
+        let (mut oxo, mut oo, mut rs, mut subs, mut hs) = (0, 0, vec![], vec![], vec![]);
+        for &(b, o) in &m.adj[c] {
+            if o == 2 && plain(b) && m.adj[b].len() == 1 {
+                oxo += 1;
+                continue;
+            }
+            if let (1, true, &[(q, 1)]) = (o, plain(b), &m.others(b, c)[..]) {
+                if m.el(q) == "O" {
+                    match m.others(q, b)[..] {
+                        [] if plain(q) => hs.push("OO"),
+                        [(r, 1)] if plain(q) && alkyl(r) => rs.push((q, r, "OO")),
+                        _ => return Ok(None),
+                    }
+                    oo += 1;
+                    continue;
+                }
+            }
+            match self.arm(c, b) {
+                Arm::Oh => hs.push("O"),
+                Arm::Or(o, r) if alkyl(r) => rs.push((o, r, "O")),
+                Arm::Other(b) if m.is_c_or_link(b) => subs.push(b),
+                _ => return Ok(None),
+            }
+        }
+        if (oxo, oo) != (1, 1) || subs.len() > 2 {
+            return Ok(None);
+        }
+        let l = subs.iter().map(|&s| Ok((At::None, self.sub(s, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+        let (r, stem) = [(rank::PHOSPHORIC, "phosphoro"), (rank::PHOSPHONIC, "phosphono"), (rank::PHOSPHINIC, "phosphino")][subs.len()];
+        let name = format!("{}{stem}peroxo", Prefixes::new(l).text(false));
+        if rs.is_empty() {
+            return Ok(Some((rank::ACID + r + 1, format!("{name}ic acid"))));
+        }
+        let mut w = self.words(&rs, 0)?;
+        hs.sort();
+        if !hs.is_empty() {
+            w += &format!(" {}-{}hydrogen", hs.join(","), di(hs.len()));
+        }
+        let kind = if hs.is_empty() { rank::ESTER } else { rank::ACID };
+        Ok(Some((kind + r + 1, format!("{w} {name}ate"))))
+    }
+
     /// 二リン酸・三リン酸・二硫酸 (P-67.2.1) とそのエステル: `2-hydroxyethyl trihydrogen diphosphate`。
     /// 端の中心の 1 か所だけのエステルか、すべて同じ基のエステルのとき (ほかは位置が決まらない)。
     fn polyacid(&self, c: usize) -> R<Option<(u32, String)>> {
@@ -1321,7 +1376,7 @@ impl Namer<'_> {
         if self.opt.full {
             return Ok(None);
         }
-        if let Some(x) = self.peroxy_acid(c)? {
+        if let Some(x) = self.peroxy_acid(c)?.map_or_else(|| self.phosphoroperoxoic(c), |x| Ok(Some(x)))? {
             return Ok(Some(x));
         }
         let el = m.el(c);
@@ -1581,7 +1636,7 @@ impl Namer<'_> {
             return Ok(None);
         }
         // P=S や P-SR: `O,O-diethyl O-phenyl phosphorothioate`
-        if (ns.is_empty() || !tri && !self.opt.full) && (x == Some("S") || sulf > 0) {
+        if (ns.is_empty() || !self.opt.full) && (x == Some("S") || sulf > 0) {
             let mut rs = Vec::new();
             let mut hs = Vec::new();
             let mut neg = 0;
@@ -1602,10 +1657,11 @@ impl Namer<'_> {
             if all {
                 rs.iter_mut().for_each(|r| r.2 = "");
             }
-            if x.is_none() && (sulf != 3 || self.opt.full) || !matches!(x, None | Some("O" | "S")) {
+            if tri && self.opt.full || !matches!(x, None | Some("O" | "S")) {
                 return Ok(None);
             }
-            if tri && hs.len() + neg > 0 || self.opt.full && subs.len() > 1 {
+            // 3 価: `O,O,S-trimethyl phosphorothioite`, `S-phenyl diethylphosphinothioite`
+            if tri && (hs.len() + neg > 0 || m.atoms[c].h > 0) || self.opt.full && subs.len() > 1 {
                 return Ok(None);
             }
             let mut w = self.words(&rs, 0)?;
@@ -1628,7 +1684,8 @@ impl Namer<'_> {
                 let tag = if all { " acid".to_string() } else { format!(" {}-acid", hs.join(",")) };
                 return self.thio_acid(c, &ns, &subs, &format!("{th}ic{tag}"));
             }
-            let kind = if neg > 0 { rank::ANION_ACID } else if !hs.is_empty() { rank::ACID } else { rank::ESTER };
+            let kind = if neg > 0 { rank::ANION_ACID } else if !hs.is_empty() { rank::ACID } else { rank::ESTER } + low;
+            let ate = if tri { "ite" } else { "ate" };
             if !ns.is_empty() {
                 let tags: Vec<_> = ns.iter().zip(["N", "N'"]).map(|(&n, t)| (n, c, At::Tag(t.into()))).collect();
                 let mut v = self.tagged(&tags)?;
@@ -1637,25 +1694,22 @@ impl Namer<'_> {
                 }
                 let p = Prefixes::new(v).text(false);
                 return Ok(match (subs.len(), ns.len(), arms.len(), m.atoms[c].h) {
-                    (0, 1, 2, 0) => Some((kind + rank::PHOSPHORIC + 1, format!("{w}{p}phosphoramido{th}ate"))),
-                    (0, 2, 1, 0) => Some((kind + rank::PHOSPHORIC + 1, format!("{w}{p}phosphorodiamido{th}ate"))),
-                    (1, 1, 1, 0) => Some((kind + rank::PHOSPHONIC + 1, format!("{w}{p}phosphonamido{th}ate"))),
+                    (0, 1, 2, 0) => Some((kind + rank::PHOSPHORIC + 1, format!("{w}{p}phosphoramido{th}{ate}"))),
+                    (0, 2, 1, 0) => Some((kind + rank::PHOSPHORIC + 1, format!("{w}{p}phosphorodiamido{th}{ate}"))),
+                    (1, 1, 1, 0) => Some((kind + rank::PHOSPHONIC + 1, format!("{w}{p}phosphonamido{th}{ate}"))),
                     _ => None,
                 });
             }
-            if x.is_none() {
-                return Ok(Some((rank::ESTER + rank::PHOSPHORIC + 3, format!("{w}phosphorotrithioite"))));
-            }
             return Ok(match subs.len() {
-                0 if m.atoms[c].h == 0 => Some((kind + rank::PHOSPHORIC + 1, format!("{w}phosphoro{th}ate"))),
+                0 if m.atoms[c].h == 0 => Some((kind + rank::PHOSPHORIC + 1, format!("{w}phosphoro{th}{ate}"))),
                 1 => {
                     let s = self.sub(subs[0], c, 1, None)?;
-                    Some((kind + rank::PHOSPHONIC + 1, format!("{w}{}phosphono{th}ate", s.enc())))
+                    Some((kind + rank::PHOSPHONIC + 1, format!("{w}{}phosphono{th}{ate}", s.enc())))
                 }
                 // `O-ethyl diphenylphosphinothioate`
                 2 if m.atoms[c].h == 0 && !self.opt.full => {
                     let l = subs.iter().map(|&s| Ok((At::None, self.sub(s, c, 1, None)?))).collect::<R<Vec<_>>>()?;
-                    Some((kind + rank::PHOSPHINIC + 1, format!("{w}{}phosphino{th}ate", Prefixes::new(l).text(false))))
+                    Some((kind + rank::PHOSPHINIC + 1, format!("{w}{}phosphino{th}{ate}", Prefixes::new(l).text(false))))
                 }
                 _ => None,
             });

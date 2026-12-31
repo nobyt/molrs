@@ -199,6 +199,19 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
 /// `OO-tert-butyl O-ethyl carbonoperoxoate`, `O,O-tert-butyl O-ethyl …`, `O,OO-dimethyl …`: 過酸の側の OO を O' と書く。
 fn oo_ester(n: Normalized) -> Normalized {
     let t = &n.text;
+    // `OO-tert-butyl O,O-diethyl phosphoroperoxoate`, `O,OO-dimethyl methylphosphonoperoxoate`
+    if ["phosphoroperoxoate", "phosphonoperoxoate", "phosphinoperoxoate"].iter().any(|w| t.contains(w)) {
+        let hits: Vec<_> = t
+            .match_indices("OO-")
+            .filter(|&(k, _)| k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b',' | b'(' | b'['))
+            .map(|(k, _)| (k, k + 2, "O'".to_string()))
+            .collect();
+        if hits.is_empty() {
+            return n;
+        }
+        let text = n.text.clone();
+        return replace_hits(n, &text, hits);
+    }
     if !t.to_ascii_lowercase().ends_with(" carbonoperoxoate") {
         return n;
     }
@@ -250,7 +263,7 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     // (`bis(trihydrogen diphosphate)` は 1 語)
     let after = &lo[k + "-phenylene ".len()..].replace("hydrogen ", "hydrogen");
     let word = after.split(' ').next().unwrap_or("");
-    if !["ate", "ate)", "ate]", "ate}"].iter().any(|e| word.ends_with(e)) || after.contains(' ') {
+    if !["ate", "ate)", "ate]", "ate}", "ite", "ite)", "ite]", "ite}"].iter().any(|e| word.ends_with(e)) || after.contains(' ') {
         return n;
     }
     let lit = format!("benzene-{}-diyl ", &t[st..k]);
