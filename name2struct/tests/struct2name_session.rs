@@ -985,3 +985,47 @@ fn perhydro_borates_and_lactams() {
 fn nested_locant_descriptors_do_not_panic() {
     let _ = name2struct::parse("5-(3(R)-(((1,1-Dioxotetrahydrothienyl-3(R)-oxy)carbonyl)amino)-4-(phenylthio)-2(R)-hydroxybutyl)-N-(1,1-dimethylethyl)octahydrothieno(3,2-c)pyridine-6(R)-carboxamide");
 }
+
+/// オキシム・ヒドラゾンの語の綴り、位置番号の決まった慣用名、業者の `…, chloride`。
+#[test]
+fn derivatives_and_trivial_carbonyls() {
+    for (name, smiles) in [
+        ("5-nitro-2-furaldehyde oxime", "ON=Cc1ccc(o1)[N+](=O)[O-]"),
+        ("5-(4-nitrophenyl)-2-furaldehyde", "O=Cc1ccc(o1)-c1ccc(cc1)[N+](=O)[O-]"),
+        ("2-quinolinecarboxaldehyde, oxime", "ON=Cc1ccc2ccccc2n1"),
+        ("3,4-hexanedione, dioxime", "CCC(=NO)C(CC)=NO"),
+        ("benzaldehyde dimethyl hydrazone", "CN(C)N=Cc1ccccc1"),
+        ("benzaldehyde 2-naphthylhydrazone", "C(=NNc1ccc2ccccc2c1)c1ccccc1"),
+        ("benzaldehyde 1,3-thiazol-2-ylhydrazone", "C(=NNc1nccs1)c1ccccc1"),
+        ("benzaldehyde 4-[4-nitrophenyl]-3-thiosemicarbazone", "S=C(Nc1ccc(cc1)[N+](=O)[O-])NN=Cc1ccccc1"),
+        ("1H-pyrazole-3-carbaldehydeoxime", "ON=Cc1cc[nH]n1"),
+        ("pyridine-2-carboxamidoxime", "ON=C(N)c1ccccn1"),
+        ("di-2-pyridylketone oxime", "ON=C(c1ccccn1)c1ccccn1"),
+        ("4-oxopentanoic acid phenylhydrazone", "CC(CCC(=O)O)=NNc1ccccc1"),
+        ("ethyl pyruvate phenylhydrazone", "CCOC(=O)C(C)=NNc1ccccc1"),
+        ("diethyl oxomalonate dimethylhydrazone", "CCOC(=O)C(=NN(C)C)C(=O)OCC"),
+        ("alpha-chloro-2-nitrobenzaldoxime", "ON=C(Cl)c1ccccc1[N+](=O)[O-]"),
+        ("p-tolualdehyde", "Cc1ccc(C=O)cc1"),
+        ("3-bromo-p-anisaldehyde", "COc1ccc(C=O)cc1Br"),
+        ("6-bromoveratraldehyde", "COc1cc(Br)c(C=O)cc1OC"),
+        ("1'-hydroxy-2'-acetonaphthone", "CC(=O)c1ccc2ccccc2c1O"),
+        ("4-methoxyphenylglyoxal", "COc1ccc(cc1)C(=O)C=O"),
+        ("glutaraldehyde", "O=CCCCC=O"),
+        ("thiophene-2-aldehyde", "O=Cc1cccs1"),
+        ("6-nitropiperonal", "O=Cc1cc2OCOc2cc1[N+](=O)[O-]"),
+        ("alpha-bromo-gamma-butyrolactone", "BrC1CCOC1=O"),
+        ("epsilon-caprolactone", "O=C1CCCCCO1"),
+        ("2,4-xylidine", "Cc1ccc(N)c(C)c1"),
+        ("4'-dimethylaminoazobenzene-4-carboxylic acid", "CN(C)c1ccc(cc1)N=Nc1ccc(cc1)C(=O)O"),
+        ("N-phenyl-2-furylcarboxamide", "O=C(Nc1ccccc1)c1ccco1"),
+        ("6-chloro-3-pyridylcarboxylic acid", "OC(=O)c1ccc(Cl)nc1"),
+        ("N-(2-pyridyl)cyclopropylcarboxamide", "O=C(Nc1ccccn1)C1CC1"),
+        ("N-(3-pyridyl)-1-adamantylcarboxamide", "O=C(Nc1cccnc1)C12CC3CC(CC(C3)C1)C2"),
+        ("N-phenylacetamide, chloride", "CC(=O)Nc1ccccc1.Cl"),
+        ("1-methylpyridinium, chloride", "C[n+]1ccccc1.[Cl-]"),
+        ("N-butyl-N-phenylcarbamate", "CCCCN(C(=O)[O-])c1ccccc1"),
+        ("2-(5'-cyano-2'-pyridyl)benzoic acid", "OC(=O)c1ccccc1-c1ccc(C#N)cn1"),
+    ] {
+        same(name, smiles);
+    }
+}

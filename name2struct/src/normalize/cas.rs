@@ -397,12 +397,96 @@ pub(super) fn cas_missing_trailing_hyphen(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// オキシム・ヒドラゾンの語の綴り: `5-nitro-2-furaldehyde` → `5-nitrofuran-2-carbaldehyde`,
+/// `… 1,3-thiazol-2-ylhydrazone` → `… (1,3-thiazol-2-yl)hydrazone`, `… dimethyl hydrazone` → `… dimethylhydrazone`,
+/// `…carbaldehydeoxime` → `…carbaldehyde oxime`, `… O-2,3,4,5,6-pentafluorobenzyloxime` → `… O-(…benzyl)oxime`,
+/// `di-2-pyridylketone` → `di-2-pyridyl ketone`。
+fn derivative_spelling(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !["furaldehyde", "oxime", "hydrazone", "ylketone"].iter().any(|w| lo.contains(w)) {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (i, w) in lo.match_indices("furaldehyde") {
+        // `2-furaldehyde` (前に `-` が残っていれば取る)
+        if i >= 2 && b[i - 1] == b'-' && matches!(b[i - 2], b'2' | b'3') && (i == 2 || matches!(b[i - 3], b'-' | b' ' | b'(' | b'[')) {
+            let d = b[i - 2] as char;
+            let st = if i >= 4 && b[i - 3] == b'-' && (b[i - 4].is_ascii_lowercase() || matches!(b[i - 4], b')' | b']')) { i - 3 } else { i - 2 };
+            hits.push((st, i + w.len(), format!("furan-{d}-carbaldehyde")));
+        }
+    }
+    // 括弧の外の空白で語に分ける
+    let mut depth = 0i32;
+    let mut st = 0;
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    for (i, c) in lo.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ' ' if depth == 0 => {
+                words.push((st, i));
+                st = i + 1;
+            }
+            _ => {}
+        }
+    }
+    words.push((st, lo.len()));
+    for (k, &(s, e)) in words.iter().enumerate() {
+        let w = lo[s..e].trim_end_matches([',', ';']);
+        let e = s + w.len();
+        // `1,3-thiazol-2-ylhydrazone`, `2-naphthylhydrazone`
+        if let Some(g) = w.strip_suffix("hydrazone").filter(|_| k > 0) {
+            let old = ["naphthyl", "thienyl", "furyl", "thiazolyl", "benzothiazolyl", "imidazolyl", "pyrimidinyl", "phthalazinyl", "quinoxalinyl"].iter().any(|r| g.ends_with(r));
+            let located = g.strip_suffix("-yl").is_some_and(|x| x.ends_with(|c: char| c.is_ascii_digit()));
+            if g.starts_with(|c: char| c.is_ascii_alphanumeric()) && !g.starts_with("n-") && !g.starts_with("n,") && (located || old && g.starts_with(|c: char| c.is_ascii_digit()) && !g[1..].contains(|c: char| c.is_ascii_digit())) {
+                hits.push((s, s, "(".into()));
+                hits.push((s + g.len(), s + g.len(), ")".into()));
+            }
+            // `benzaldehyde dimethyl hydrazone`
+            if g.is_empty() && k > 1 {
+                let (ps, pe) = words[k - 1];
+                let p = &lo[ps..pe];
+                let simple = ["phenyl", "methyl", "dimethyl", "diphenyl", "benzoyl", "tosyl", "acetyl", "dinitrophenyl"].iter().any(|r| p.ends_with(r)) || p.ends_with(')');
+                if simple && !lo[words[k - 2].0..words[k - 2].1].ends_with("yl") {
+                    hits.push((pe, s, String::new()));
+                }
+            }
+        }
+        if let Some(g) = w.strip_suffix("oxime") {
+            let bare = g.strip_suffix('-').unwrap_or(g);
+            if g.ends_with("carboxamid") {
+                // `pyridine-2-carboxamidoxime`
+                hits.push((s + g.len(), s + g.len(), "e ".into()));
+            } else if bare.ends_with("ehyde") || bare.ends_with("one") && !bare.ends_with("bone") {
+                hits.push((s + bare.len(), s + g.len(), " ".into()));
+            } else if let Some(o) = ["-o-methyl", "-o-methyl-", "-o-ethyl", "-o-benzyl"].iter().find(|x| g.ends_with(**x)) {
+                let h = &g[..g.len() - o.len()];
+                if h.ends_with("ehyde") || h.ends_with("one") {
+                    hits.push((s + h.len(), s + h.len() + 1, " ".into()));
+                }
+            } else if g.strip_prefix("o-").is_some_and(|x| x.starts_with(|c: char| c.is_ascii_digit()) && (x.ends_with("yl") || x.ends_with("yl-"))) {
+                let x = g.trim_end_matches('-').len();
+                hits.push((s + 2, s + 2, "(".into()));
+                hits.push((s + x, s + g.len(), ")".into()));
+            }
+        }
+        if let Some(g) = w.strip_suffix("ylketone").filter(|g| g.starts_with("di-") || g.starts_with("bis(")) {
+            hits.push((s + g.len() + 2, s + g.len() + 2, " ".into()));
+        }
+        debug_assert!(e <= lo.len());
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
 /// CAS の官能の修飾だけの倒置名 `Acetaldehyde, methylhydrazone`, `Acetophenone, oxime`, `Acetone, semicarbazone`
 /// → `Acetaldehyde methylhydrazone`。ヒドラゾンの N のロカント `2-butylhydrazone`, `2,2-dimethylhydrazone` は
 /// 末端の N (置換基の付く既定の位置) なので落とす。
 pub(super) fn cas_bare_functional_modifier(n: Normalized) -> Normalized {
     const MODS: &[&str] = &["hydrazone", "oxime", "semicarbazone", "thiosemicarbazone", "azine", "dioxime", "bis(hydrazone)", "acetal", "o-methyloxime"];
-    let n = semicarbazone_words(n);
+    let n = semicarbazone_words(derivative_spelling(n));
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     // ヒドラゾンの位置番号 (空白の後の `2-` / `2,2-`)
@@ -415,14 +499,14 @@ pub(super) fn cas_bare_functional_modifier(n: Normalized) -> Normalized {
             from = i + pat.len();
             let w = &lo[i + pat.len()..];
             // (`2-(6-(4-chlorophenyl)-1,2,4-triazin-3-yl)hydrazone`: 括弧の中のコンマは語の区切りでない)
-            let wend = if w.starts_with('(') {
+            let wend = if w.starts_with(['(', '[']) {
                 matching_close(w).map(|q| q + 1 + w[q + 1..].find([' ', ',']).unwrap_or(w.len() - q - 1)).unwrap_or(w.len())
             } else {
                 w.find([' ', ',']).unwrap_or(w.len())
             };
             let word = &w[..wend];
             // (`2-(2-bromophenyl)hydrazone`: 括弧の基 1 つ + hydrazone も)
-            let bracket_one = word.starts_with('(') && matching_close(word).is_some_and(|q| word[q + 1..] == *"hydrazone");
+            let bracket_one = word.starts_with(['(', '[']) && matching_close(word).is_some_and(|q| word[q + 1..] == *"hydrazone");
             // (カルボニルが複数の母体 `Propanetrione, 1-(2-furyl)-, 2-phenylhydrazone` の 2 はカルボニルの位置)
             let multi_co = ["dione", "trione", "dial", "dialdehyde", "oxo", "dicarbox"].iter().any(|k| lo[..i].contains(k));
             if !multi_co && word.ends_with("hydrazone") && word.len() > "hydrazone".len() && (word.bytes().all(|c| c.is_ascii_lowercase()) || bracket_one) && i + 1 >= last {
@@ -442,11 +526,14 @@ pub(super) fn cas_bare_functional_modifier(n: Normalized) -> Normalized {
     let lo = t.to_ascii_lowercase();
     let Some(k) = t.find(", ") else { return n };
     let (head, rest) = (&t[..k], &lo[k + 2..]);
-    if !head.starts_with(|c: char| c.is_ascii_uppercase()) || head.contains([' ', ',']) || rest.contains(", ") {
+    // (`2-quinolinecarboxaldehyde, oxime`, `3,4-hexanedione, dioxime`: 位置番号や小文字で始まってもカルボニルの語尾なら)
+    let carbonyl = ["ehyde", "one", "al"].iter().any(|x| head.ends_with(x));
+    let comma = head.char_indices().any(|(i, c)| c == ',' && !(carbonyl && head[i + 1..].starts_with(|d: char| d.is_ascii_digit())));
+    if !(carbonyl || head.starts_with(|c: char| c.is_ascii_uppercase())) || head.contains(' ') || comma || rest.contains(", ") {
         return n;
     }
     // (`O-ethyloxime`, `(2-pyridinyl)hydrazone` も。置換基の並び `4-methoxy-, oxime` は前の段で読む)
-    let word_ok = MODS.iter().any(|m| rest.ends_with(m)) && rest.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),'-".contains(&c)) && !rest.ends_with('-') && !rest.starts_with(|c: char| c.is_ascii_digit());
+    let word_ok = MODS.iter().any(|m| rest.ends_with(m)) && rest.bytes().all(|c| c.is_ascii_alphanumeric() || b"(),'-[]{}".contains(&c)) && !rest.ends_with('-') && !rest.starts_with(|c: char| c.is_ascii_digit());
     if !word_ok {
         return n;
     }
@@ -2028,7 +2115,7 @@ pub(super) fn rewrite_modifier_word(word: &str) -> Option<String> {
                 }
             }
             let g = &r[..cut];
-            if g.is_empty() || g.contains(|c: char| c.is_ascii_digit()) && !g.starts_with('(') {
+            if g.is_empty() || g.contains(|c: char| c.is_ascii_digit()) && !g.starts_with(['(', '[']) {
                 return None;
             }
             // (`4,4-dimethyl` の di は語に含まれる)

@@ -174,6 +174,10 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
         }
     };
     let k = a.len();
+    // `N-butyl-N-(2,4-dimethylphenyl)carbamate`: 大文字の N- は窒素の位置
+    if a.starts_with("n-") && n.text.starts_with("N-") && lc[k..].starts_with("-n-") {
+        return n;
+    }
     // (`Ethyl-alpha-(4-hydroxyphenyl)propionate`: Greek のロカントでも)
     let greek = gap == 1 && ["alpha-", "alpha,", "beta-", "beta,", "gamma-", "gamma,", "delta-", "omega-"].iter().any(|g| lc[k + 1..].starts_with(g));
     // `tert-butyl-[2-(4-pyridyl)ethyl]-carbamate`, `benzyl-N-[…]-carbamate`

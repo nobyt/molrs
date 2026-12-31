@@ -80,6 +80,25 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 carbonyl_derivative(&mut f, word, 1)?;
                 return Ok(f);
             }
+            // `ethyl pyruvate oxime`, `diethyl oxomalonate dimethylhydrazone`: エステルのケトンの誘導体
+            if let [WordAst::Subst(r), WordAst::Subst(s)] = head {
+                if !r.is_substituent() || s.is_substituent() {
+                    return Err(BuildError::Semantic("derivative needs one parent word".into()));
+                }
+                let mut f = build_subst(s, ctx)?;
+                let g = build_subst(r, ctx)?;
+                let acids: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].elem == "O" && f.atoms[a].charge == -1 && f.neighbors(a).len() == 1).collect();
+                let anions = f.atoms.iter().filter(|a| a.charge != 0).count();
+                if g.attach.iter().map(|x| x.1).sum::<u8>() != 1 || acids.is_empty() || acids.len() != anions || acids.len() > 1 && r.prefixes.is_empty() && acids.len() != 2 {
+                    return Err(BuildError::Semantic("derivative needs one parent word".into()));
+                }
+                carbonyl_derivative(&mut f, word, cmult.max(1))?;
+                for a in acids {
+                    f.atoms[a].charge = 0;
+                    f.attach_sub(a, &g)?;
+                }
+                return Ok(f);
+            }
             let [WordAst::Subst(s)] = head else {
                 return Err(BuildError::Semantic("derivative needs one parent word".into()));
             };
@@ -96,7 +115,9 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
             // `terephthalaldehyde dioxime`: 語の倍数だけ C=O を置き換える
             let n = head_mult(word, head).unwrap_or(cmult.max(1));
             if dlocs.is_empty() {
-                carbonyl_derivative(&mut f, word, n)?;
+                // `7-benzoylquinoxalin-2(1H)-one oxime`: ケトン・アルデヒドの接尾語があれば、それが先
+                let own = s.suffixes.iter().any(|x| x.def.names.iter().any(|w| matches!(*w, "one" | "al" | "carbaldehyde")));
+                carbonyl_derivative_pref(&mut f, word, n, None, !own)?;
             } else {
                 for l in dlocs {
                     let c = f.find_label(&l.text).ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?;
@@ -709,17 +730,31 @@ pub(super) fn head_mult(_word: ClassWord, _head: &[&WordAst]) -> Option<u32> {
 
 /// C=O を C=N-X に置き換える (oxime, hydrazone, semicarbazone)。
 pub(super) fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
-    carbonyl_derivative_at(f, word, n, None)
+    carbonyl_derivative_pref(f, word, n, None, true)
 }
 
 /// `at` があればその炭素の C=O だけを誘導体にする。
 fn carbonyl_derivative_at(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>) -> R<()> {
+    carbonyl_derivative_pref(f, word, n, at, true)
+}
+
+/// `free_first`: ヘテロ原子の付かない C=O (ケトン・アルデヒド) を、酸・エステル・アミドの C=O より先に選ぶ。
+fn carbonyl_derivative_pref(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>, free_first: bool) -> R<()> {
     let mut done = 0;
+    // `4-oxopentanoic acid phenylhydrazone`: 酸・アミドの C=O よりケトン・アルデヒドの C=O
+    let free_carbonyl = |f: &Frag, i: usize| {
+        let nb = f.neighbors(i);
+        f.atoms[i].elem == "O" && f.atoms[i].charge == 0 && nb.len() == 1 && f.bond_order(i, nb[0]) == 2 && f.atoms[nb[0]].elem == "C" && f.neighbors(nb[0]).iter().all(|&x| x == i || f.atoms[x].elem == "C")
+    };
+    let free: Vec<usize> = (0..f.atoms.len()).filter(|&i| free_carbonyl(f, i)).collect();
     for i in 0..f.atoms.len() {
         if done >= n {
             break;
         }
         if f.atoms[i].elem != "O" || f.atoms[i].charge != 0 {
+            continue;
+        }
+        if free_first && at.is_none() && free.len() as u32 >= n && !free.contains(&i) {
             continue;
         }
         let bonds: Vec<usize> = (0..f.bonds.len()).filter(|&k| f.bonds[k].a == i || f.bonds[k].b == i).collect();
