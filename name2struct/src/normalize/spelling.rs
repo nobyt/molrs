@@ -261,8 +261,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // 縮合の結合 a が alpha に化けたもの `[1,2,4]triazolo[3,4-alpha]phthalazine`
         ("-alpha]", "-a]", false, false, ""),
         // Lexichem の `5,6-dihydroiindeno[7,1-de:1',7'-fg]…` (d が落ちている)
-        ("hydroiindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "hydrospirodiindenodioxaphosphocin", false, false, ""),
-        ("diindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "spirodiindenodioxaphosphocin", false, false, ""),
+        ("hydroiindeno[", "hydrodiindeno[", false, false, ""),
+        // (P が 12 位の番号のものだけ。規則の番号 (P が 7 位) の名前は縮合命名として読む)
+        ("4,5,6,7-tetrahydrodiindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "4,5,6,7-tetrahydrospirodiindenodioxaphosphocin", false, false, ""),
+        ("5,6-dihydrodiindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "5,6-dihydrospirodiindenodioxaphosphocin", false, false, ""),
         ("'']bipyridin", "']bipyridin", false, false, ""),
         ("o-cresyl", "2-methylphenyl", false, false, ""),
         ("m-cresyl", "3-methylphenyl", false, false, ""),

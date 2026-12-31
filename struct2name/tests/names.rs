@@ -2469,3 +2469,15 @@ fn interior_locants() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 縮合の成分の順位と順 (P-25.2.2.4 (i), P-25.3.4.2.3)
+#[test]
+fn fused_component_order() {
+    for (s, n) in [
+        ("O1SNC2=C1ONS2", "3H,5H-[1,3,2]oxathiazolo[4,5-d][1,2,3]oxathiazole"),
+        ("N12C(=C3C(C=C1)=CNO3)OC=C2", "2H-[1,2]oxazolo[5,4-c][1,3]oxazolo[3,2-a]pyridine"),
+        ("N1=C2C(=CC3=C1C=C1C=C4C=CC=C4C=C31)C1=CC=C3C=CC=C3C1=C2", "as-indaceno[2,3-b]-s-indaceno[1,2-e]pyridine"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

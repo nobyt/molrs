@@ -864,6 +864,11 @@ fn amide_and_hydrazide_prefixes() {
         ("3a1-methyldodecahydro-1H-phenalene", "C1CCC2CCCC3CCCC1C23C"),
         ("9b-methyldodecahydro-1H-phenalene", "C1CCC2CCCC3CCCC1C23C"),
         ("(3a1S)-3a1-methyl-3a1H-phenalene", "C1=CC=C2C=CC=C3C=CC=C1C23C"),
+        // 橋頭を前の番号で書いた名前は、橋の原子も前の番号の順 (methano が 10 位)
+        (
+            "5a,6-dihydroxy-2,5,11,11-tetramethyldecahydro-6,9-(epoxyethano)-8,9b-methanobenzo[cd]azulene-7,10(2H)-dione",
+            "CC1CCC2C(CC3C24C1(C5(C(=O)C(C3C(CO5)(C)C)C4=O)O)O)C",
+        ),
         // CAS の配向のストリキニーネ
         (
             "4a,5,5a,7,8,13a,15,15a,15b,16-decahydro-2H-4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one",

@@ -454,7 +454,7 @@ impl Ctx<'_> {
     }
 }
 
-pub type PartRank = (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, std::cmp::Reverse<usize>, Vec<Loc>, Vec<Loc>);
+pub type PartRank = (bool, usize, std::cmp::Reverse<usize>, std::cmp::Reverse<Vec<usize>>, std::cmp::Reverse<usize>, std::cmp::Reverse<usize>, Vec<usize>, std::cmp::Reverse<usize>, (Vec<Loc>, Vec<Loc>), Vec<Loc>);
 
 /// 基本成分としての順位 (小さいほど上位, FR-2.3)。
 fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> PartRank {
@@ -467,8 +467,21 @@ fn seniority(m: &Mol, p: &Part, rings: &[Vec<usize>]) -> PartRank {
     // 環の大きさは大きい順に比べる (P-25.3.1.3 (d)): `[1]benzopyran` (6,6) は `[1]benzofuran` (6,5) より上位
     let mut largest: Vec<usize> = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).map(|r| r.len()).collect();
     largest.sort_by(|a, b| b.cmp(a));
-    let mut locs: Vec<Loc> = p.nums.iter().map(|n| { let mut v: Vec<Loc> = het.iter().map(|a| n[a].clone()).collect(); v.sort(); v }).min().unwrap_or_default();
-    locs.truncate(8);
+    // 全体のロカント、次に元素の順に並べたロカント ((h), (i)): `[1,2,3]oxathiazole` は `[1,3,2]oxathiazole` より上位
+    let mut locs = p
+        .nums
+        .iter()
+        .map(|n| {
+            let mut v: Vec<Loc> = het.iter().map(|a| n[a].clone()).collect();
+            v.sort();
+            let mut w: Vec<(usize, Loc)> = het.iter().map(|&a| (a_rank(m.el(a)), n[&a].clone())).collect();
+            w.sort();
+            (v, w.into_iter().map(|x| x.1).collect::<Vec<Loc>>())
+        })
+        .min()
+        .unwrap_or_default();
+    locs.0.truncate(8);
+    locs.1.truncate(8);
     // 横一列の環の数 (P-25.3.1.3 (g))、縮合位置の炭素のロカント (同 (j))
     let own: Vec<Vec<usize>> = rings.iter().filter(|r| r.iter().all(|a| p.atoms.contains(a))).cloned().collect();
     let long = if own.len() > 2 { row(m, &own) } else { own.len() };
@@ -546,7 +559,7 @@ fn times(n: usize, simple: bool) -> Option<&'static str> {
 /// 同じ成分に付く高次の成分をアルファベット順に並べ、同じものはまとめる (P-25.3.6.1:
 /// `dibenzo[4,5:6,7]cycloocta`, `dithieno[2',3':3,4;2'',3'':6,7]cyclohepta`)。親の側のロカントと綴り。
 fn join_higher(mut v: Vec<Higher>) -> Option<(Vec<Vec<Loc>>, String)> {
-    v.sort_by_cached_key(|h| (alpha(&h.text()), h.locs.clone(), h.text()));
+    v.sort_by_cached_key(|h| (alpha(&h.text()), digits(&h.head), digits(&h.pre), h.locs.clone(), h.text()));
     let mut out = String::new();
     let mut i = 0;
     while i < v.len() {
@@ -730,6 +743,11 @@ fn alpha(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphabetic()).collect()
 }
 
+/// 綴りの中の番号 (アルファベット順で同じ成分の順, P-25.3.4.2.3.3, P-25.3.4.2.3.4)。
+fn digits(s: &str) -> Vec<u32> {
+    s.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse().ok()).collect()
+}
+
 /// 縮合環系の名前の候補と番号付け (よいものから 1 つ)。
 pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     let bonds = block_bonds(m, atoms);
@@ -767,7 +785,9 @@ pub fn names(m: &Mol, atoms: &[usize]) -> Vec<(String, Vec<Num>)> {
     if let Some(x) = known(m, atoms) {
         return vec![x];
     }
-    build(m, atoms, rings, nb, None)
+    // `as-indaceno[2,3-b]-s-indaceno[1,2-e]pyridine`: 斜体の接頭辞の前にハイフン
+    let hyphen = |n: String| n.replace("]s-indacen", "]-s-indacen").replace("]as-indacen", "]-as-indacen");
+    build(m, atoms, rings, nb, None).into_iter().map(|(n, v)| (hyphen(n), v)).collect()
 }
 
 /// 縮合環系どうしの順位 (P-44.2.2.2.3): 環の大きさ、横一列の環の数、縮合の記号の文字と数字、基本成分。
@@ -1219,11 +1239,9 @@ fn attach(cx: &mut Ctx, choices: &Choices, per: &[(usize, usize)], on: &BTreeSet
     found.map(|f| f.1)
 }
 
-/// アルファベット順、同じ綴りなら文字の順。
+/// アルファベット順、同じ綴りなら成分の中のロカント (`[1,2]oxazolo[5,4-c][1,3]oxazolo[3,2-a]pyridine`)、文字の順。
 fn sort_attached(v: &mut [Attached]) {
-    v.sort_by(|a, b| {
-        (alpha(&format!("{}{}", a.head, a.pre)), &a.letters, a.parent).cmp(&(alpha(&format!("{}{}", b.head, b.pre)), &b.letters, b.parent))
-    });
+    v.sort_by_cached_key(|a| (alpha(&format!("{}{}", a.head, a.pre)), digits(&a.head), digits(&a.pre), a.letters.clone(), a.parent));
 }
 
 /// 基本成分に直接付く成分の綴り。同じものはまとめる: `dithieno[2,3-d:2',3'-d']`, `tribenzo[c,d',e]`。
