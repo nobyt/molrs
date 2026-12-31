@@ -303,8 +303,9 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 let on_at: u32 = s
                     .prefixes
                     .iter()
-                    .filter(|p| matches!(p.body, PrefixBody::Subst(_)) && !at_label.is_empty() && !p.locants.is_empty() && p.locants.iter().all(|l| l.text == at_label))
-                    .map(|p| p.mult)
+                    .filter(|p| matches!(p.body, PrefixBody::Subst(_)) && !at_label.is_empty())
+                    // (`C,N-dihydroxycarbonimidoyl` は 1 つだけ)
+                    .map(|p| p.locants.iter().filter(|l| l.text == at_label).count() as u32)
                     .sum();
                 if on_at > 0 && on_at < total as u32 {
                     f.attach.truncate(total as usize - on_at as usize);

@@ -694,3 +694,17 @@ fn dicarbonic_analogues() {
         same(name, smiles);
     }
 }
+
+/// 酸の接頭語 (P-65.1.7.2.2, P-65.2.1.5, P-65.5.4)。
+#[test]
+fn acid_prefixes() {
+    for (name, smiles) in [
+        ("2-carbonocyanidoyl-5-methylbenzoyl chloride", "Cc1ccc(C(=O)C#N)c(c1)C(=O)Cl"),
+        ("4-(carbonochloridimidoyl)benzoic acid", "N=C(Cl)c1ccc(cc1)C(=O)O"),
+        ("4-(C,N-dihydroxycarbonimidoyl)benzoic acid", "ON=C(O)c1ccc(cc1)C(=O)O"),
+        ("4-(N-hydroxy-C-methylcarbonimidoyl)benzoic acid", "ON=C(C)c1ccc(cc1)C(=O)O"),
+        ("4-(dimethoxyphosphoroselenoyl)benzoic acid", "COP(=[Se])(OC)c1ccc(cc1)C(=O)O"),
+    ] {
+        same(name, smiles);
+    }
+}

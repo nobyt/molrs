@@ -2062,6 +2062,12 @@ impl<'a> Namer<'a> {
         nuclides(&self.m.nuclides(atoms.iter().copied()), 1)
     }
 
+    /// `=N-NH2` の窒素か (P-65.1.7.2.2 の `…hydrazonoyl`)。
+    fn bare_hydrazone(&self, n: usize, c: usize) -> bool {
+        let m = self.m;
+        m.plain_n(n) && matches!(m.others(n, c)[..], [(b, 1)] if m.plain_n(b) && m.adj[b].len() == 1 && self.mark(&[n, b]).is_empty())
+    }
+
     /// アシル基 `R-C(=X)-` を母体の語尾で (`…oyl` / `…carbonyl`)。骨格が炭素・環のときだけ。
     fn acyl_sub(&self, c: usize, from: usize, term: &str, add: &str) -> R<Option<Sub>> {
         self.acyl_with(c, from, term, add, &[])
@@ -2083,7 +2089,9 @@ impl<'a> Namer<'a> {
                 return Ok(None);
             }
             for &(b, o) in &m.others(k.x, c) {
-                extra.push((At2 { tag: "N", pos: None }, self.sub(b, k.x, o, None)?));
+                if !add.ends_with("hydrazonoyl") {
+                    extra.push((At2 { tag: "N", pos: None }, self.sub(b, k.x, o, None)?));
+                }
             }
             if let Some(z) = m.ez.get(&key(c, k.x)) {
                 ez.push((c, *z));
@@ -2137,6 +2145,15 @@ impl<'a> Namer<'a> {
                     let i = self.mark(&[r, k.x]);
                     return Ok(Sub { amido: i.is_empty().then(|| "formamido".into()), ..Sub::simple(&format!("{i}formyl")) });
                 }
+                // `methanimidoyl`, `methanehydrazonoyl` (P-65.1.7.2.2)。`(hydroxyimino)methyl` はそのまま (P-68.3.1.1.1)
+                if rest.is_empty() && a.h == 1 && xe == "N" && m.plain_n(k.x) && !self.opt.full && m.is_c_or_link(from) && !m.ez.contains_key(&key(r, k.x)) && self.mark(&[r, k.x]).is_empty() {
+                    if lone {
+                        return Ok(Sub::simple("methanimidoyl"));
+                    }
+                    if self.bare_hydrazone(k.x, r) {
+                        return Ok(Sub::simple("methanehydrazonoyl"));
+                    }
+                }
                 // `4-(methanethioyl)benzoic acid` (P-66.6.3)
                 if rest.is_empty() && a.h == 1 && lone && xe == "S" && !self.opt.full {
                     return Ok(Sub::complex(format!("{}methanethioyl", self.mark(&[r, k.x]))));
@@ -2146,7 +2163,7 @@ impl<'a> Namer<'a> {
                     if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
                         return Ok(Sub::simple(&format!("{}{}", self.mark(&[r, k.x, y]), if m.atoms[y].q == -1 { "carboxylato" } else { "carboxy" })));
                     }
-                    if let (true, "O", false) = (lone, xe, self.opt.full) {
+                    if let (true, "O" | "S" | "N", false) = (lone && !m.ez.contains_key(&key(r, k.x)), xe, self.opt.full) {
                         if let Some(t) = self.oxalic_sub(r, k.x, y)? {
                             return Ok(t);
                         }
@@ -2201,6 +2218,10 @@ impl<'a> Namer<'a> {
                             return Ok(Sub { text: j + &self.mark(&[r, k.x, y]) + b, simple, amido: None, unit: false });
                         }
                     }
+                    // `dithiocarboxy` (P-65.2.1.6)
+                    if hetero && lone && xe == "S" && m.el(y) == "S" && m.adj[y].len() == 1 && m.atoms[y].q == 0 && !self.opt.full && self.mark(&[r, k.x, y]).is_empty() {
+                        return Ok(Sub::complex("dithiocarboxy".into()));
+                    }
                     if hetero && lone && matches!(xe, "O" | "S") {
                         // アルコキシカルボニルなど: 基 + carbonyl
                         let o = m.order(y, r);
@@ -2212,7 +2233,11 @@ impl<'a> Namer<'a> {
                             return Ok(Sub::complex(format!("{}{}{}", s.enc(), self.mark(&[r, k.x]), if xe == "O" { "carbonyl" } else { "carbonothioyl" })));
                         }
                     }
+                    if let Some(t) = if xe == "N" && !self.opt.full { self.imidic_sub(r, k.x, y)? } else { None } {
+                        return Ok(t);
+                    }
                     let (t, ad) = match xe {
+                        "N" if !self.opt.full && self.bare_hydrazone(k.x, r) => ("ehydrazonoyl", "carbohydrazonoyl"),
                         "O" if lone => ("oyl", "carbonyl"),
                         "S" if lone => ("thioyl", "carbothioyl"),
                         "N" => ("imidoyl", "carboximidoyl"),
@@ -2233,15 +2258,41 @@ impl<'a> Namer<'a> {
         self.chain_yl(r, from, order, z)
     }
 
+    /// `C-hydroxycarbonimidoyl`, `C-methoxy-N-phenylcarbonimidoyl` (P-65.1.3.1.2)、`N-methylcarbonochloridimidoyl` (P-65.2.1.5)。
+    fn imidic_sub(&self, r: usize, x: usize, y: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let near = m.others(x, r);
+        if !m.plain_n(x) || m.in_ring(x) || m.in_ring(y) || !self.mark(&[r, x, y]).is_empty() || near.iter().any(|b| b.1 != 1 || m.el(b.0) == "N") {
+            return Ok(None);
+        }
+        let z = m.ez.get(&key(r, x)).map(|z| format!("({z})-")).unwrap_or_default();
+        let mut l = near.iter().map(|b| Ok((At::Tag("N".into()), self.sub(b.0, x, 1, None)?))).collect::<R<Vec<_>>>()?;
+        if let Some(h) = m.halide(y) {
+            let t = Prefixes::new(l).text(false);
+            return Ok(Some(Sub::complex(format!("{z}{t}carbono{}idimidoyl", h.trim_end_matches("ide")))));
+        }
+        if !matches!(m.el(y), "O" | "S") || m.atoms[y].q != 0 || m.adj[y].len() > 2 {
+            return Ok(None);
+        }
+        l.push((At::Tag("C".into()), self.sub(y, r, 1, None)?));
+        Ok(Some(Sub::complex(format!("{z}{}carbonimidoyl", Prefixes::new(l).text(false)))))
+    }
+
     /// `r`(=`x`)-`y`: `oxalo`, `oxamoyl`, `dimethyloxamoyl` (P-65.1.7.2.1, P-66.1.1.4.1.2)、`carbonoperoxoyl` (P-65.1.4.2)。
     fn oxalic_sub(&self, r: usize, x: usize, y: usize) -> R<Option<Sub>> {
         let m = self.m;
         let leaf = |b: usize| m.adj[b].len() == 1 && m.atoms[b].q == 0;
-        if m.el(y) == "O" && !m.in_ring(y) && m.atoms[y].q == 0 {
+        // `carbonochloridoyl`, `carbonocyanidothioyl` (P-65.5.4)
+        let cyano = if m.is_cyano(y) { m.adj[y].iter().find(|b| b.1 == 3).map(|b| b.0) } else { None };
+        if let Some(h) = cyano.map(|_| "cyanide").or_else(|| m.halide(y)) {
+            let ok = self.mark(&[r, x, y, cyano.unwrap_or(y)]).is_empty();
+            return Ok(ok.then(|| Sub::simple(&format!("carbono{}id{}oyl", h.trim_end_matches("ide"), match m.el(x) { "O" => "", "S" => "othi", _ => "imid" }))));
+        }
+        if m.el(y) == "O" && m.el(x) == "O" && !m.in_ring(y) && m.atoms[y].q == 0 {
             let ok = matches!(m.others(y, r)[..], [(b, 1)] if m.el(b) == "O" && leaf(b) && self.mark(&[r, x, y, b]).is_empty());
             return Ok(ok.then(|| Sub::simple("carbonoperoxoyl")));
         }
-        let Some(k) = m.acyl(y).filter(|k| m.el(k.x) == "O" && leaf(k.x)) else { return Ok(None) };
+        let Some(k) = m.acyl(y).filter(|k| m.el(k.x) == "O" && leaf(k.x) && m.el(x) == "O") else { return Ok(None) };
         let rest: Vec<usize> = m.others(y, r).iter().map(|b| b.0).filter(|&b| b != k.x).collect();
         let &[w] = &rest[..] else { return Ok(None) };
         if m.in_ring(w) || !self.mark(&[r, x, y, k.x, w]).is_empty() {
@@ -2934,10 +2985,11 @@ impl<'a> Namer<'a> {
         if a.el == "P" && order == 1 && a.q == 0 && a.iso.is_none() && !self.opt.full {
             let (s, rest): (Vec<_>, Vec<_>) = m.others(r, from).into_iter().partition(|b| b.1 == 2);
             if let (&[(s, _)], 2) = (&s[..], rest.len()) {
-                if m.el(s) == "S" && m.adj[s].len() == 1 && m.atoms[s].q == 0 && m.atoms[s].iso.is_none() && rest.iter().all(|b| b.1 == 1) {
+                if matches!(m.el(s), "S" | "Se") && m.adj[s].len() == 1 && m.atoms[s].q == 0 && m.atoms[s].iso.is_none() && rest.iter().all(|b| b.1 == 1) {
                     let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
                     let l = rest.iter().map(|b| Ok((At::None, self.sub(b.0, r, 1, None)?))).collect::<R<Vec<_>>>()?;
-                    let w = if rest.iter().all(|b| m.is_c(b.0)) { "phosphinothioyl" } else { "phosphorothioyl" };
+                    let w = if rest.iter().all(|b| m.is_c(b.0)) { "phosphino" } else { "phosphoro" };
+                    let w = format!("{w}{}", if m.el(s) == "S" { "thioyl" } else { "selenoyl" });
                     return Ok(Sub::complex(format!("{st}{}{w}", Prefixes::new(l).text(false))));
                 }
             }
