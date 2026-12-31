@@ -4222,13 +4222,17 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
 fn biogenic_amine_n_prefixes(s: &SubstAst) -> R<Option<SubstAst>> {
     const AMINES: &[&str] = &["tryptamine", "histamine", "tyramine", "dopamine", "serotonin", "octopamine", "putrescine", "cadaverine"];
     // (カテコールアミンのロカントのない接頭語は α 位・O・N のどれにも書かれる: `ethylnorepinephrine` は α-エチル)
-    const NO_DEFAULT: &[&str] = &["epinephrine", "adrenaline", "norepinephrine", "noradrenaline"];
+    // (ビタミンの保持名も位置が決まらない)
+    const NO_DEFAULT: &[&str] = &[
+        "epinephrine", "adrenaline", "norepinephrine", "noradrenaline", "thiamine", "thiamin", "pyridoxine", "pyridoxal", "pyridoxamine", "riboflavin",
+        "folic acid", "creatine", "creatinine", "niacin", "pantothenic acid", "pantothenate", "glutathione",
+    ];
     let ParentKind::Ring(d) = &s.parent.kind else { return Ok(None) };
     if s.prefixes.iter().all(|p| !p.locants.is_empty()) {
         return Ok(None);
     }
     if NO_DEFAULT.contains(&d.name) {
-        return Err(BuildError::Locant("unlocanted prefix on a catecholamine".into()));
+        return Err(BuildError::Locant("unlocanted prefix on a retained name".into()));
     }
     if !AMINES.contains(&d.name) {
         return Ok(None);

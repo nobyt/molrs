@@ -1074,6 +1074,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("enanthic acid", "heptanoic acid", false, true, ""),
         ("enanthate", "heptanoate", false, true, ""),
         ("pelargonic acid", "nonanoic acid", false, true, ""),
+        // ビタミン: 天然体の接頭語は保持名そのもの。`thiamine hydrochloride` は塩化物の塩酸塩 (PubChem)
+        ("d-pantothen", "pantothen", false, true, ""),
+        ("d-(+)-pantothen", "pantothen", false, true, ""),
+        ("thiamine hydrochloride", "thiamine chloride hydrochloride", false, true, ""),
+        ("thiamine mononitrate", "thiamine nitrate", false, true, ""),
         ("pelargonate", "nonanoate", false, true, ""),
         ("pelargonyl", "nonanoyl", false, true, ""),
         ("isocrotonic acid", "(2Z)-but-2-enoic acid", false, true, ""),

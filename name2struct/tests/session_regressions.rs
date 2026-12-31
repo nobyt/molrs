@@ -3576,3 +3576,17 @@ fn myo_inositol_and_phosphates() {
     // (脂質の `phospho-(1'-myo-inositol)` は別の保持名のまま)
     assert!(name2struct::parse("1-(9Z-octadecenoyl)-sn-glycero-3-phospho-(1'-myo-inositol)").is_ok());
 }
+
+#[test]
+fn vitamin_and_metabolite_trivial_names() {
+    same("Glutathione", "C(CC(=O)N[C@@H](CS)C(=O)NCC(=O)O)[C@@H](C(=O)O)N");
+    same("S-Methylglutathione", "CSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N");
+    same("Glutathione Disulfide", "C(CC(=O)N[C@@H](CSSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N)C(=O)NCC(=O)O)[C@@H](C(=O)O)N");
+    same("Folic Acid", "C1=CC(=CC=C1C(=O)N[C@@H](CCC(=O)O)C(=O)O)NCC2=CN=C3C(=N2)C(=O)NC(=N3)N");
+    same("Thiamine Hydrochloride", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCO.Cl.[Cl-]");
+    same("Pyridoxal 5'-phosphate", "CC1=NC=C(C(=C1O)C=O)COP(=O)(O)O");
+    same("Calcium Pantothenate", "CC(C)(CO)[C@H](C(=O)NCCC(=O)[O-])O.CC(C)(CO)[C@H](C(=O)NCCC(=O)[O-])O.[Ca+2]");
+    same("Creatinine", "CN1CC(=O)N=C1N");
+    // (ロカントのない接頭語は位置が決まらない: `methylglutathione` は PubChem では N-メチル)
+    assert!(name2struct::parse("Methylglutathione").is_err());
+}
