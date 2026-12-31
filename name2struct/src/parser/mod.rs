@@ -1097,6 +1097,13 @@ impl<'a> Parser<'a> {
                 lead.push((locs, p1 + 1));
             }
         }
+        // `perhydroquinoline`, `2-methylperhydro-1,3-oxazine`: 環の全部を飽和にする hydro (mult = 0)
+        if self.lx.at(p, "perhydro") {
+            out.push((
+                PrefixAst { locants: vec![], mult: 0, mult_form: MultForm::Basic, body: PrefixBody::Hydro, span: p..p + 8 },
+                self.skip_hyphen(p + 8, end),
+            ));
+        }
         for (locs, p1) in lead {
             let mut mults: Vec<(u32, MultForm, usize)> = vec![(1, MultForm::None, p1)];
             for (m, q) in self.lx.mults(p1, BASIC_MULT) {

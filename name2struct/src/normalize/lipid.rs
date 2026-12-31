@@ -578,7 +578,8 @@ pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
         while k < e0 {
             match b[k] {
                 // `((2E)-hexacos-2-enoyl)`: 外の括弧ごと外す
-                b'(' if depth == 0 && b.get(k + 1) == Some(&b'(') => {
+                // (その括弧の中にも記述子があれば `5-((3R)-3-…-2R-hydroxybutyl)…-6R-carboxamide`、中の組が書き換える)
+                b'(' if depth == 0 && b.get(k + 1) == Some(&b'(') && !groups.iter().any(|g| g.0 == k + 1) => {
                     let inner_ok = t[k + 1..e0].find(")-").is_some_and(|c| {
                         let inner = &t[k + 2..k + 1 + c];
                         !inner.is_empty() && inner.split(',').all(|x| x.len() >= 2 && x[..x.len() - 1].bytes().all(|d| d.is_ascii_digit()) && matches!(x.as_bytes()[x.len() - 1], b'E' | b'Z' | b'R' | b'S'))
@@ -787,12 +788,74 @@ pub(super) fn fatty_acid_amides(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `4(R),5(R)-dicarboxylic` → `4R,5R-dicarboxylic`, `3(RS)-hydroxy`, `3(R,S)-hydroxy` → `3-hydroxy`。
+fn listed_paren_descriptors(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if !(i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ')) || !b[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        let mut own: Vec<(usize, usize, String)> = Vec::new();
+        let mut count = 0;
+        let mut listed = false;
+        loop {
+            let st = j;
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j == st {
+                own.clear();
+                break;
+            }
+            count += 1;
+            let rest = &t[j..];
+            if let Some(x) = ["(RS)", "(SR)", "(R,S)", "(S,R)", "(R/S)"].into_iter().find(|x| rest.starts_with(x)) {
+                own.push((j, j + x.len(), String::new()));
+                j += x.len();
+            } else if rest.starts_with("(R)") || rest.starts_with("(S)") {
+                own.push((j, j + 3, rest[1..2].to_string()));
+                listed = true;
+                j += 3;
+            }
+            if b.get(j) == Some(&b',') {
+                j += 1;
+                continue;
+            }
+            break;
+        }
+        // 1 つだけの `(R)` は呼び出し側で扱う
+        if !own.is_empty() && b.get(j) == Some(&b'-') && (count > 1 || !listed) && (!listed || b.get(j + 1).is_some_and(u8::is_ascii_lowercase)) {
+            hits.append(&mut own);
+        }
+        i = j.max(i + 1);
+    }
+    replace_hits(n, &t, hits)
+}
+
 /// 位置番号の後の括弧の記述子 `2-(S)-amino-3-phenylpropanoic acid`, `2-oxopyrrolidin-3-(S)-yl`,
 /// `[2-(S)-fluoro-1-(R)-cyclopropyl]` → `2S-amino`, `3S-yl` (後の inline_locant_descriptors が集める)。
 /// 後ろが括弧の基 `[3-(R)-(1-aminocyclopropyl)pyrrolidin-1-yl]` なら、括弧の先頭のときだけ `(3R)-3-(...)` にする
 pub(super) fn locant_paren_descriptor(n: Normalized) -> Normalized {
+    let n = listed_paren_descriptors(n);
     let t = n.text.clone();
     let b = t.as_bytes();
+    let scope_start = |i: usize| {
+        let mut depth = 0i32;
+        for k in (0..i).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' | b' ' if depth == 0 => return k + 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ => {}
+            }
+        }
+        0
+    };
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
     let mut i = 0;
     while i < b.len() {
@@ -808,15 +871,16 @@ pub(super) fn locant_paren_descriptor(n: Normalized) -> Normalized {
         while j < b.len() && b[j] == b'\'' {
             j += 1;
         }
-        // `2-(S)-`
-        let d = match b.get(j..j + 5) {
-            Some([b'-', b'(', c @ (b'R' | b'S'), b')', b'-']) => *c,
+        // `2-(S)-`, `6-[1(R)-hydroxyethyl]`
+        let (d, open) = match (b.get(j..j + 5), b.get(j..j + 4)) {
+            (Some([b'-', b'(', c @ (b'R' | b'S'), b')', b'-']), _) => (*c, j + 1),
+            (_, Some([b'(', c @ (b'R' | b'S'), b')', b'-'])) => (*c, j),
             _ => {
                 i = j.max(i + 1);
                 continue;
             }
         };
-        let after = j + 5;
+        let after = open + 4;
         let loc = &t[i..j];
         // `5-(S)-pyrrolidin-2-yl`: 記述子は後ろの基 (自分の位置番号を持つ環の yl) のもの。
         // `2-(R)-(...)phenyl`: 芳香環の位置には立体がない。どちらも触らない
@@ -854,7 +918,13 @@ pub(super) fn locant_paren_descriptor(n: Normalized) -> Normalized {
             Some(c) if c.is_ascii_lowercase() => hits.push((j, after - 1, (d as char).to_string())),
             Some(b'(' | b'[') if i == 0 || matches!(b[i - 1], b'(' | b'[' | b'{' | b' ') => {
                 hits.push((i, i, format!("({loc}{})-", d as char)));
-                hits.push((j + 1, after, String::new()));
+                hits.push(if open == j { (j, j + 3, String::new()) } else { (j + 1, after, String::new()) });
+            }
+            // `4-phenyl-2(R)-[(4-oxo…)amino]butanoic acid`: 記述子は範囲の先頭へ (`3-(S)-(…)` は従来どおり触らない)
+            Some(b'(' | b'[') if open == j && b[i - 1] == b'-' => {
+                let s0 = scope_start(i);
+                hits.push((s0, s0, format!("({loc}{})-", d as char)));
+                hits.push((j, j + 3, String::new()));
             }
             _ => {}
         }

@@ -158,7 +158,7 @@ pub(super) fn repeated_locant_ester(n: Normalized) -> Normalized {
 pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     const ALKYL: &[&str] = &[
         "methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "sec-butyl", "tert-butyl", "t-butyl", "pentyl", "hexyl", "heptyl", "octyl", "benzyl", "allyl", "phenyl", "vinyl",
-        "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl",
+        "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl", "phenethyl", "cyclopropyl",
         // 置換アルキル (`2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate`)
         "2-hydroxyethyl", "2,3-dihydroxypropyl", "2-methoxyethyl", "2-ethoxyethyl", "2-chloroethyl", "2,2,2-trifluoroethyl",
         "4-nitrophenyl", "4-nitrobenzyl", "4-methoxybenzyl",
@@ -176,7 +176,9 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     let k = a.len();
     // (`Ethyl-alpha-(4-hydroxyphenyl)propionate`: Greek のロカントでも)
     let greek = gap == 1 && ["alpha-", "alpha,", "beta-", "beta,", "gamma-", "gamma,", "delta-", "omega-"].iter().any(|g| lc[k + 1..].starts_with(g));
-    if !greek && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
+    // `tert-butyl-[2-(4-pyridyl)ethyl]-carbamate`, `benzyl-N-[…]-carbamate`
+    let carbamate = gap == 1 && lc.ends_with("carbamate") && (lc[k + 1..].starts_with(['(', '[', '{']) || lc[k + 1..].starts_with("n-"));
+    if !greek && !carbamate && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。

@@ -439,6 +439,7 @@ static TABLE: &[IonDef] = &[
     i(&["pyrosulfate"], "[O-]S(=O)(=O)OS(=O)(=O)[O-]", ION),
     i(&["metabisulfite"], "[O-]S(=O)S(=O)(=O)[O-]", ION),
     i(&["tetrafluoroborate"], "F[B-](F)(F)F", ION),
+    i(&["tetraphenylborate"], "[B-](c1ccccc1)(c1ccccc1)(c1ccccc1)c1ccccc1", ION),
     i(&["hexafluorophosphate"], "F[P-](F)(F)(F)(F)F", ION),
     i(&["picrate"], "[O-]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", ION),
     i(&["hexafluoroarsenate"], "F[As-](F)(F)(F)(F)F", ION),

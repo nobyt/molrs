@@ -69,6 +69,146 @@ pub(super) fn ester_acid_salt(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..b), Piece::Lit(";", b), Piece::Lit(acid, b + 1)])
 }
 
+/// ChemBridge 系の飽和環名: `azaperhydroepinyl` → `azepanyl`, `1,3-thiazaperhydroin-4-one` →
+/// `1,3-thiazinan-4-one`。縮合環の中 (`benzo[e]1,4-thiazaperhydroin-3-one`) では水素が別に書いてあるので
+/// 不飽和の名前 (`1,4-thiazin`) にする。
+pub(super) fn aza_perhydro(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    if !lo.contains("azaperhydro") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut ps = Vec::new();
+    let mut done = 0;
+    for (i, _) in lo.match_indices("azaperhydro") {
+        let e = i + "azaperhydro".len();
+        let Some((ring, len)) = [("epin", "ep"), ("ocin", "oc"), ("in", "in")].into_iter().find(|(x, _)| lo[e..].starts_with(x)).map(|(x, y)| (y, x.len())) else { continue };
+        // 前のヘテロ原子の接頭辞とロカントを飛ばして `]` があれば縮合環
+        let mut k = i;
+        while k > 0 && b[k - 1].is_ascii_lowercase() {
+            k -= 1;
+        }
+        let word = &lo[k..i];
+        while k > 0 && (b[k - 1].is_ascii_digit() || matches!(b[k - 1], b',' | b'-' | b'\'')) {
+            k -= 1;
+        }
+        let hetero = ["", "di", "tri", "tetra", "ox", "thi", "oxadi", "thiadi", "oxatri", "thiatri"];
+        let end = e + len;
+        // `[1,2-a]1,3-diazaperhydroine`, `[f]…` は縮合の角括弧。`[(…)sulfonyl]azaperhydroepine` は置換基
+        let fusion = k > 0 && b[k - 1] == b']' && {
+            let open = lo[..k - 1].rfind('[').map_or(0, |x| x + 1);
+            let inner = &lo[open..k - 1];
+            !inner.is_empty()
+                && inner.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, ',' | '-' | '\''))
+                && inner.chars().filter(char::is_ascii_lowercase).count() <= 3
+        };
+        let fused = fusion || lo[end..].starts_with("o[");
+        let new = match (hetero.iter().any(|h| word == *h), fused, ring) {
+            (true, false, "in") if word.is_empty() => "piperidin",
+            (true, true, "in") if word.is_empty() => "pyridin",
+            (_, false, "in") => "azinan",
+            (_, false, "ep") => "azepan",
+            (_, false, _) => "azocan",
+            (_, true, "in") => "azin",
+            (_, true, "ep") => "azepin",
+            (_, true, _) => "azocin",
+        };
+        ps.push(Piece::Src(done..i));
+        ps.push(Piece::Lit(new, i));
+        done = end;
+        // `-ane` の語尾の e は `azepane` / `piperidine` のままでよい
+    }
+    if done == 0 {
+        return n;
+    }
+    ps.push(Piece::Src(done..lo.len()));
+    assemble(&n, &ps)
+}
+
+/// `benzyl trichloroacetimidate` → `… trichloroethanimidate`。エステルの語が前にあるときだけ
+/// (`Ethyl-N-phenylacetimidate` を陰イオンに読まない)。
+pub(super) fn acetimidate(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    if !lo.contains("imidate") {
+        return n;
+    }
+    let mut ps = Vec::new();
+    let mut done = 0;
+    for (from, to) in [("acetimidate", "ethanimidate"), ("propionimidate", "propanimidate"), ("butyrimidate", "butanimidate")] {
+        if let Some(i) = lo.find(from) {
+            // 直前の語が `…yl` で終わる
+            let w = lo[..i].rfind(' ').map_or("", |s| lo[..s].trim_end());
+            if !(w.ends_with("yl") || w.ends_with("yl)") || w.ends_with("yl]")) || lo[..i].ends_with("thio") {
+                continue;
+            }
+            // `N-benzoyl-1-adamantylacetimidate`, `N-tosylphenylacetimidate`: 後ろの基は酢酸の 2 位で、
+            // N に付けて読むと誤り
+            let acid = &lo[lo[..i].rfind(' ').map_or(0, |s| s + 1)..i];
+            if acid.starts_with("n-(") && acid.ends_with("yl") || acid.starts_with("n-") && acid.matches("yl").count() > 1 && acid.ends_with("yl") {
+                continue;
+            }
+            ps.push(Piece::Src(done..i));
+            ps.push(Piece::Lit(to, i));
+            done = i + from.len();
+            break;
+        }
+    }
+    if done == 0 {
+        return n;
+    }
+    ps.push(Piece::Src(done..lo.len()));
+    assemble(&n, &ps)
+}
+
+/// `potassium (4-methoxyphenyl)trifluoroborate` → `potassium;trifluoro(4-methoxyphenyl)boranuide`。
+pub(super) fn trifluoroborate_salt(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let body = lo.strip_suffix("(1-)").unwrap_or(&lo);
+    let Some((k, lit)) = [("trifluoroborate", "trifluoro("), ("triphenylborate", "triphenyl(")]
+        .into_iter()
+        .find_map(|(w, lit)| Some((body.strip_suffix(w)?.trim_end_matches('-').len(), lit)))
+    else {
+        return n;
+    };
+    if t.contains(';') {
+        return n;
+    }
+    // 深さ 0 の最後の空白の前が陽イオン
+    let mut depth = 0i32;
+    let mut cut = None;
+    for (i, c) in lo[..k].char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ' ' if depth == 0 => cut = Some(i),
+            _ => {}
+        }
+    }
+    let s = cut.map_or(0, |i| i + 1);
+    let core = &lo[s..k];
+    // `5-fluoropyridine-2-trifluoroborate` → 5-fluoropyridin-2-yl
+    let digits = core.len() - core.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let ane = digits > 0 && core[..core.len() - digits].ends_with("e-");
+    if depth != 0 || !ane && core != "cyano" && !["yl", "yl)", "yl]"].iter().any(|x| core.ends_with(x)) {
+        return n;
+    }
+    let mut ps = Vec::new();
+    if let Some(i) = cut {
+        ps.push(Piece::Src(0..i));
+        ps.push(Piece::Lit(";", i));
+    }
+    ps.push(Piece::Lit(lit, s));
+    if ane {
+        let e = k - digits - 2;
+        ps.extend([Piece::Src(s..e), Piece::Src(e + 1..k), Piece::Lit("-yl", k)]);
+    } else {
+        ps.push(Piece::Src(s..k));
+    }
+    ps.push(Piece::Lit(")boranuide", k));
+    assemble(&n, &ps)
+}
+
 /// `Dimethylamine, hydrochloride`, `Ethyl 4-(...)piperazine-1-carboxylate, dihydrochloride`: 倒置のない名前の後の
 /// `, 付加塩` はただの付加塩 (`, ` を空白に)
 pub(super) fn comma_addition_salt(n: Normalized) -> Normalized {

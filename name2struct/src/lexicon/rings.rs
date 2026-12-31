@@ -608,6 +608,13 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("sulfamide", "sulfamide", "NS(=O)(=O)N", "N - - - N'", ALL) },
     RingDef { allow_suffix: false, ..r("sulfamic acid", "sulfamic acid", "NS(=O)(=O)O", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("acetoacetic acid", "acetoacetic acid", "CC(=O)CC(=O)O", "4 3 - 2 1 - -", sets::TRADITIONAL) },
+    // β-ラクタムの母体 (S が 1 位)
+    r("cephem", "cephem", "S1CC=CN2C1CC2=O", "1 2 3 4 5 6 7 8 -", sets::NOT_PIN),
+    r("cepham", "cepham", "S1CCCN2C1CC2=O", "1 2 3 4 5 6 7 8 -", sets::NOT_PIN),
+    r("carbapenam", "carbapenam", "C1CCN2C1CC2=O", "1 2 3 4 5 6 7 -", sets::NOT_PIN),
+    r("carbapenem", "carbapenem", "C1C=CN2C1CC2=O", "1 2 3 4 5 6 7 -", sets::NOT_PIN),
+    r("penem", "penem", "S1C=CN2C1CC2=O", "1 2 3 4 5 6 7 -", sets::NOT_PIN),
+    r("penam", "penam", "S1CCN2C1CC2=O", "1 2 3 4 5 6 7 -", sets::NOT_PIN),
     RingDef { yl_alt: Some("adamant"), ..r("adamantane", "adamantan", "C1C2CC3CC1CC(C2)C3", "9 1 2 3 4 5 6 7 8 10", ALL) },
     r("cubane", "cuban", "C12C3C4C5C3C2C5C14", "1 2 3 4 5 6 7 8", ALL),
     r("indane", "indan", "C1CCc2ccccc12", "1 2 3 3a 4 5 6 7 7a", sets::TRADITIONAL),
