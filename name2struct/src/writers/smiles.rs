@@ -4,6 +4,7 @@
 //! molrs で読み直し、molrs の CIP 判定が名前の記述子と食い違う中心だけ
 //! 反転する。CIP は中心どうしで依存し得るので、一致するまで繰り返す。
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use molrs::graph::build_molecule_graph;
@@ -471,7 +472,12 @@ fn solve_centres(c: &Component, lab: &Labeller, nbr: &NbrOrder, marks: &mut Ster
     }
     // 大文字の中心が決まってから小文字の中心が決まる
     coupled.sort_by_key(|x| x.1.is_ascii_lowercase());
-    let label = |hands: &HashMap<usize, Hand>, a: usize| lab.label(a, hands);
+    // ほかの中心の向きは変えないので、互いに依存する中心の向きだけで決まる
+    let known: RefCell<HashMap<(usize, Vec<bool>), Option<char>>> = RefCell::default();
+    let label = |hands: &HashMap<usize, Hand>, a: usize| {
+        let k = (a, coupled.iter().map(|x| hands[&x.0].cw).collect());
+        *known.borrow_mut().entry(k).or_insert_with(|| lab.label(a, hands))
+    };
     // 大文字・小文字も合うのが正しいが、古い名前は擬似不斉も大文字で書く
     let fits = |hands: &HashMap<usize, Hand>, exact: bool| {
         coupled.iter().all(|&(a, w)| label(hands, a).is_some_and(|l| if exact { l == w } else { l.eq_ignore_ascii_case(&w) }))

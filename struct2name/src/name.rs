@@ -1843,10 +1843,8 @@ impl<'a> Namer<'a> {
                         }
             })
             .collect();
-        let pm = |out: &[usize]| {
-            let s: BTreeSet<usize> = cap.iter().copied().filter(|a| !out.contains(a)).collect();
-            self.perfect(&s, cut)
-        };
+        let pairing = Pairing::new(m, &cap, cut);
+        let pm = |out: &[usize]| pairing.perfect(out);
         let fail = || NameError::Unsupported("indicated hydrogen".into());
         // porphyrin の NH は水素の足りない形でも指示水素で書く (`21H,23H-porphyrin`)
         if c.name == "porphyrin" {
@@ -1886,37 +1884,6 @@ impl<'a> Namer<'a> {
         let added = pick(&rest, 4, &|v| pm(&[&fixed[..], v].concat())).ok_or_else(fail)?;
         let hydro = rest.into_iter().filter(|a| !added.contains(a)).collect();
         Ok(Hydro { all: sat.len() == cap.len() && (c.fixed.is_empty() || ind.is_empty() || !self.opt.full), ind, added, hydro, ..Hydro::default() })
-    }
-
-    /// 環の結合だけで完全マッチングがあるか。
-    fn perfect(&self, s: &BTreeSet<usize>, cut: Option<&BTreeSet<(usize, usize)>>) -> bool {
-        fn go(adj: &HashMap<usize, Vec<usize>>, left: &mut BTreeSet<usize>, budget: &mut usize) -> bool {
-            if left.is_empty() {
-                return true;
-            }
-            if *budget == 0 {
-                return false;
-            }
-            *budget -= 1;
-            let deg = |a: usize, left: &BTreeSet<usize>| adj[&a].iter().filter(|b| left.contains(b)).count();
-            let u = *left.iter().min_by_key(|&&a| deg(a, left)).unwrap();
-            let nb: Vec<usize> = adj[&u].iter().copied().filter(|b| left.contains(b)).collect();
-            left.remove(&u);
-            for v in nb {
-                left.remove(&v);
-                if go(adj, left, budget) {
-                    return true;
-                }
-                left.insert(v);
-            }
-            left.insert(u);
-            false
-        }
-        if s.len() % 2 == 1 {
-            return false;
-        }
-        let adj: HashMap<usize, Vec<usize>> = s.iter().map(|&a| (a, self.m.adj[a].iter().map(|x| x.0).filter(|b| s.contains(b) && self.m.ring_bond.contains(&key(a, *b)) && !cut.is_some_and(|c| c.contains(&key(a, *b)))).collect())).collect();
-        go(&adj, &mut s.clone(), &mut 5000)
     }
 
     // ------------------------------------------------------------------
@@ -3197,6 +3164,61 @@ struct Hydro {
     yne: Vec<usize>,
     /// 水素を足せる位置がすべて飽和
     all: bool,
+}
+
+/// 二重結合をもてる原子と、その間の環の結合。
+struct Pairing {
+    atoms: Vec<usize>,
+    /// `atoms` の中の番号で書いた隣
+    adj: Vec<Vec<usize>>,
+}
+
+impl Pairing {
+    fn new(m: &Mol, cap: &BTreeSet<usize>, cut: Option<&BTreeSet<(usize, usize)>>) -> Pairing {
+        let atoms: Vec<usize> = cap.iter().copied().collect();
+        let bond = |a: usize, b: usize| m.ring_bond.contains(&key(a, b)) && !cut.is_some_and(|c| c.contains(&key(a, b)));
+        let adj = atoms.iter().map(|&a| m.adj[a].iter().filter(|x| bond(a, x.0)).filter_map(|x| atoms.binary_search(&x.0).ok()).collect()).collect();
+        Pairing { atoms, adj }
+    }
+
+    /// `out` を除いた原子の、環の結合だけによる完全マッチングがあるか。
+    fn perfect(&self, out: &[usize]) -> bool {
+        fn go(adj: &[Vec<usize>], left: &mut [bool], count: usize, budget: &mut usize) -> bool {
+            if count == 0 {
+                return true;
+            }
+            if *budget == 0 {
+                return false;
+            }
+            *budget -= 1;
+            // 相手の候補が最も少ない原子から決める
+            let (mut u, mut least) = (0, usize::MAX);
+            for a in (0..adj.len()).filter(|&a| left[a]) {
+                let d = adj[a].iter().filter(|&&b| left[b]).count();
+                if d < least {
+                    (u, least) = (a, d);
+                    if d == 0 {
+                        return false;
+                    }
+                }
+            }
+            left[u] = false;
+            for &v in &adj[u] {
+                if left[v] {
+                    left[v] = false;
+                    if go(adj, left, count - 2, budget) {
+                        return true;
+                    }
+                    left[v] = true;
+                }
+            }
+            left[u] = true;
+            false
+        }
+        let mut left: Vec<bool> = self.atoms.iter().map(|a| !out.contains(a)).collect();
+        let count = left.iter().filter(|&&l| l).count();
+        count % 2 == 0 && go(&self.adj, &mut left, count, &mut 5000)
+    }
 }
 
 /// `v` (よい順) から、条件を満たす最小の個数の組を選ぶ。
