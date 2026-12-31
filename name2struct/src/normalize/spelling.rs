@@ -1511,6 +1511,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("octoxy", "octyloxy", false, false, ""),
         ("nonoxy", "nonyloxy", false, false, ""),
         ("decoxy", "decyloxy", false, false, ""),
+        ("cosoxy", "cosyloxy", false, false, ""),
+        ("contoxy", "contyloxy", false, false, ""),
         // PubChem は縮合位置の炭素を 8 と書く (IUPAC は 7a)
         ("hydropyrrolizin-8-", "hydropyrrolizin-7a-", false, false, ""),
         ("hydro-1H-pyrrolizin-8-", "hydro-1H-pyrrolizin-7a-", false, false, ""),

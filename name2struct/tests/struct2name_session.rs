@@ -1234,3 +1234,22 @@ fn inverted_glycosides_and_located_esters() {
         same(name, &want);
     }
 }
+
+/// 文字化けしたギリシャ文字とプライム、長いアルコキシ
+#[test]
+fn mojibake_and_long_alkoxy() {
+    for (name, same_as) in [
+        ("I+/--Chloro-N-ethylbenzeneacetamide", "2-chloro-N-ethyl-2-phenylacetamide"),
+        ("N,Na(2)-[1,2-Ethanediylbis(oxy-2,1-ethanediyl)]bis[2-propanamine]", "N,N'-[1,2-ethanediylbis(oxy-2,1-ethanediyl)]bis[2-propanamine]"),
+        ("(1R,2S,5R)-5-[1-(Hydroxymethyl)ethenyl]-2-methylcyclohexyl I(2)-D-glucopyranoside", "(1R,2S,5R)-5-[1-(hydroxymethyl)ethenyl]-2-methylcyclohexyl beta-D-glucopyranoside"),
+        ("(3-hydroxypentatriacontoxy)benzene", "(3-hydroxypentatriacontyloxy)benzene"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // 成分の間に 78 文字目の空白がある混合物は、そのまま読む
+    same(
+        "(1-azabicyclo[2.2.2]octan-4-yl)methanol; (1-azabicyclo[2.2.2]octan-4-yl)methyl 5-fluoro-6-methyl-1H-indole-3-carboxylate",
+        "OCC12CCN(CC1)CC2.Cc1cc2[nH]cc(C(=O)OCC34CCN(CC3)CC4)c2cc1F",
+    );
+}

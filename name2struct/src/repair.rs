@@ -6,6 +6,8 @@ type Rule = fn(&str) -> Option<String>;
 /// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     const RULES: &[Rule] = &[
+        wrapped_lines,
+        mojibake_greek,
         inverted_glycoside,
         multiple_salt,
         ester_oxygen_primes,
@@ -49,6 +51,36 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
     seen
 }
 
+/// 78 字ごとの折り返しの空白 (0 起点で 78, 157, …) を外した名前
+/// (`…-5-(1, 3-thiazolidin…`, `…[7.3.0.0 <3,7>]…`: 記号の間でも折り返す)
+fn wrapped_lines(name: &str) -> Option<String> {
+    // (混合物の成分の間の語の区切り `… methyl 5-fluoro…; …` と取り違えない)
+    if name.contains(';') {
+        return None;
+    }
+    let c: Vec<char> = name.chars().collect();
+    let cuts: Vec<usize> = (0..)
+        .map(|k| 78 + 79 * k)
+        .take_while(|&i| i + 1 < c.len() && c[i] == ' ' && !matches!(c[i - 1], ' ' | ';') && c[i + 1] != ' ')
+        .collect();
+    (!cuts.is_empty()).then(|| c.iter().enumerate().filter(|(i, _)| !cuts.contains(i)).map(|x| x.1).collect())
+}
+
+/// 文字化けしたギリシャ文字とプライム: `I+/--methyl` = alpha-methyl、`I(2)-D-` = beta-D-、`2,2a(2)-bi` = 2,2'-bi、
+/// `(1a3)` = (1->3)
+fn mojibake_greek(name: &str) -> Option<String> {
+    if !["I+/-", "I(2)", "I(3)", "a(2)", "(1a"].iter().any(|x| name.contains(x)) {
+        return None;
+    }
+    let mut out = name.replace("I+/-", "alpha").replace("I(2)", "beta").replace("I(3)", "gamma").replace("a(2)", "'");
+    for a in 1..=9 {
+        for b in 1..=9 {
+            out = out.replace(&format!("({a}a{b})"), &format!("({a}->{b})"));
+        }
+    }
+    (out != name).then_some(out)
+}
+
 /// 括弧の外の `, ` で区切る
 fn outer_fields(s: &str) -> Vec<&str> {
     let mut depth = 0i32;
@@ -77,10 +109,10 @@ fn inverted_glycoside(name: &str) -> Option<String> {
     let (first, _) = name.split_once(", ")?;
     let lf = first.to_ascii_lowercase();
     let acid = lf.ends_with("osiduronic acid");
-    if !(acid || lf.ends_with("oside")) || lf.contains(['(', ' ']) && !acid && !lf.starts_with("i(2)-") {
+    if !(acid || lf.ends_with("oside")) || lf.contains(['(', ' ']) && !acid {
         return None;
     }
-    let text = name.replace("I(2)", "beta").replace("I+/-", "alpha").replace("(1a", "(1->");
+    let text = name.to_string();
     let text = text.split_once(" (9CI)").map_or(text.clone(), |x| x.0.to_string());
     let mut fields = outer_fields(&text);
     let mut sugar = fields.remove(0).to_string();
@@ -160,9 +192,10 @@ fn multiple_salt(name: &str) -> Option<String> {
     inner.ends_with("ate").then(|| format!("{head} {inner}"))
 }
 
-/// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin
+/// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin。
+/// 番号のない `5-oxo-2-phenyl(1,3-diazolinyl)` の結合点は N1
 fn diazolin(name: &str) -> Option<String> {
-    name.contains("-diazolin").then(|| name.replace("1,2-diazolin", "2-pyrazolin").replace("1,3-diazolin", "2-imidazolin")).filter(|x| x != name)
+    name.contains("-diazolin").then(|| name.replace("diazolinyl", "diazolin-1-yl").replace("1,2-diazolin", "2-pyrazolin").replace("1,3-diazolin", "2-imidazolin")).filter(|x| x != name)
 }
 
 /// ACD の `2-(4-oxo(3-hydroquinazolin-2-yl))phenol`: 接頭語の後で丸括弧に入れた環の基が、囲む基の終わりにあるもの
