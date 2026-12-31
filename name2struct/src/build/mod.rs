@@ -1675,6 +1675,11 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }) {
         return Err(BuildError::Unsupported("too many regrouping alternatives".into()));
     }
+    // 生体アミンの保持名 (`dimethyltryptamine` = N,N-dimethyl, `acetylserotonin`): ロカントのないアルキル・アシルは
+    // アミノ基の N に付ける。それ以外のロカントのない接頭語 (`diiodotyramine`) は位置が決まらない
+    if let Some(m) = biogenic_amine_n_prefixes(s)? {
+        return build_subst(&m, ctx);
+    }
     if let Some(m) = indicated_h_to_ring_prefix(s) {
         return build_subst(&m, ctx);
     }
@@ -4212,3 +4217,34 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
     }
     Ok(starts)
 }
+
+/// 生体アミンの保持名のロカントのない接頭語 (`build_subst_uncached` の注を参照)。書き換えたら Some
+fn biogenic_amine_n_prefixes(s: &SubstAst) -> R<Option<SubstAst>> {
+    const AMINES: &[&str] = &["tryptamine", "histamine", "tyramine", "dopamine", "serotonin", "octopamine", "putrescine", "cadaverine"];
+    let ParentKind::Ring(d) = &s.parent.kind else { return Ok(None) };
+    if !AMINES.contains(&d.name) || s.prefixes.iter().all(|p| !p.locants.is_empty()) {
+        return Ok(None);
+    }
+    let diamine = matches!(d.name, "putrescine" | "cadaverine");
+    let n_group = |p: &PrefixAst| {
+        matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && (
+            matches!(x.parent.kind, ParentKind::Chain(_)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && matches!(x.suffixes[0].def.names[0], "yl" | "oyl")
+            || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "acetyl" | "methyl" | "ethyl" | "benzyl" | "formyl" | "propionyl" | "butyryl" | "benzoyl"))
+            // (`acetyl` は酢酸のアシル形)
+            || matches!(&x.parent.kind, ParentKind::Acid(..))))
+    };
+    // (前の接頭語に続けて書いたもの `2-pentafluoroethyl` は入れ子の読みがあるので、ここでは決めない)
+    let joined = (1..s.prefixes.len()).any(|i| s.prefixes[i].locants.is_empty() && s.prefixes[i - 1].span.end == s.prefixes[i].span.start);
+    if joined {
+        return Ok(None);
+    }
+    let mut m = s.clone();
+    for p in m.prefixes.iter_mut().filter(|p| p.locants.is_empty()) {
+        if !n_group(p) || p.mult > 2 || diamine && p.mult > 1 {
+            return Err(BuildError::Locant("unlocanted prefix on a biogenic amine".into()));
+        }
+        p.locants = (0..p.mult).map(|_| Locant { text: "N".into(), span: p.span.clone(), lambda: None }).collect();
+    }
+    Ok(Some(m))
+}
+

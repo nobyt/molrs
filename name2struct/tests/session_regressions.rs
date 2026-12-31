@@ -3532,3 +3532,17 @@ fn acylcarnitines() {
     same("Carnitine Chloride", "C[N+](C)(C)CC(CC(=O)O)O.[Cl-]");
     same("Isovaleryl l-carnitine chloride", "CC(C)CC(=O)O[C@H](CC(=O)O)C[N+](C)(C)C.[Cl-]");
 }
+
+#[test]
+fn biogenic_amine_trivial_names() {
+    same("Dopamine", "C1=CC(=C(C=C1CCN)O)O");
+    same("Serotonin", "C1=CC2=C(C=C1O)C(=CN2)CCN");
+    same("Tyramine", "C1=CC(=CC=C1CCN)O");
+    same("Putrescine", "C(CCN)CN");
+    same("N-Acetylserotonin", "CC(=O)NCCC1=CNC2=C1C=C(C=C2)O");
+    same("3-methoxytyramine", "COC1=C(C=CC(=C1)CCN)O");
+    // ロカントのないアルキル・アシルは N に (`dimethyltryptamine` = DMT)。ほかは位置が決まらない
+    same("dimethyltryptamine", "CN(C)CCC1=CNC2=CC=CC=C21");
+    same("acetylserotonin", "CC(=O)NCCC1=CNC2=C1C=C(C=C2)O");
+    assert!(name2struct::parse("Diiodotyramine").is_err());
+}
