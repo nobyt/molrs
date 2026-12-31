@@ -939,3 +939,49 @@ fn amide_and_hydrazide_prefixes() {
         same(name, smiles);
     }
 }
+
+/// 環を全部飽和する `perhydro`、ホウ酸塩、β-ラクタムの母体、位置の後の記述子 `1(R)-` など。
+#[test]
+fn perhydro_borates_and_lactams() {
+    for (name, smiles) in [
+        ("perhydroquinoline", "C1CCC2C(C1)CCCN2"),
+        ("2-methylperhydro-1,3-oxazine", "CC1NCCCO1"),
+        ("azaperhydroepinyl phenyl ketone", "O=C(c1ccccc1)N1CCCCCC1"),
+        ("1-[(4-methylphenyl)sulfonyl]azaperhydroepine", "Cc1ccc(cc1)S(=O)(=O)N1CCCCCC1"),
+        ("4-hydroxy-2H-benzo[e]1,4-thiazaperhydroin-3-one", "ON1C(=O)CSc2ccccc12"),
+        ("5-chlorooxindole", "Clc1ccc2NC(=O)Cc2c1"),
+        ("1,3-diazaadamantan-6-one", "C1C2CN3CN1CC(C3)C2=O"),
+        ("potassium (4-methoxyphenyl)trifluoroborate", "COc1ccc(cc1)[B-](F)(F)F.[K+]"),
+        ("potassium 5-fluoropyridine-2-trifluoroborate", "Fc1ccc(nc1)[B-](F)(F)F.[K+]"),
+        ("sodium tetraphenylborate", "[Na+].c1ccccc1[B-](c1ccccc1)(c1ccccc1)c1ccccc1"),
+        ("2-phenylethyl trichloroacetimidate", "ClC(Cl)(Cl)C(=N)OCCc1ccccc1"),
+        ("(1-carboxyethenoxy)benzene", "OC(=O)C(=C)Oc1ccccc1"),
+        ("4-carbethoxyphenol", "CCOC(=O)c1ccc(O)cc1"),
+        ("2-cyclohexaneamidobenzoic acid", "OC(=O)c1ccccc1NC(=O)C1CCCCC1"),
+        ("diphenylphosphinimylmethane", "CP(=N)(c1ccccc1)c1ccccc1"),
+        ("7-amino-3-methyl-3-cephem-4-carboxylic acid", "CC1=C(N2C(SC1)C(N)C2=O)C(O)=O"),
+        ("7-amino-3-methyl-2-cephem-4-carboxylic acid", "CC1=CSC2C(N)C(=O)N2C1C(O)=O"),
+        ("6-(1-hydroxyethyl)-1-methylcarbapen-2-em-3-carboxylic acid", "CC(O)C1C2C(C)C=C(N2C1=O)C(O)=O"),
+        // 位置の後の記述子
+        ("2-[1(R)-hydroxyethyl]pyridine", "C[C@@H](O)c1ccccn1"),
+        ("4-phenyl-2(R)-[(4-oxopentanoyl)amino]butanoic acid", "CC(=O)CCC(=O)N[C@H](CCc1ccccc1)C(O)=O"),
+        ("3(RS)-hydroxybutanoic acid", "CC(O)CC(O)=O"),
+        // 省略された付加水素
+        ("5-(phenoxymethyl)dihydrofuran-2-one", "O=C1CCC(COc2ccccc2)O1"),
+        ("6-methyldihydropyran-3-one", "CC1CCC(=O)CO1"),
+        ("tetrahydronaphthalen-1-one", "O=C1CCCc2ccccc12"),
+        ("tert-butyl-(2-pyridin-4-ylethyl)-carbamate", "CC(C)(C)OC(=O)NCCc1ccncc1"),
+        ("benzoyl-beta-alanine", "OC(=O)CCNC(=O)c1ccccc1"),
+        // 自分の番号で始まる環の基も、前の接頭語を受ける
+        ("2-(5-methyl-1,3,4-thiadiazol-2-ylthiomethyl)pyridine", "Cc1nnc(SCc2ccccn2)s1"),
+        ("2-(1-methyl-1H-tetrazol-5-ylthiomethyl)pyridine", "Cn1nnnc1SCc1ccccn1"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// 重なる書き換えで止まらない (以前は panic した)。
+#[test]
+fn nested_locant_descriptors_do_not_panic() {
+    let _ = name2struct::parse("5-(3(R)-(((1,1-Dioxotetrahydrothienyl-3(R)-oxy)carbonyl)amino)-4-(phenylthio)-2(R)-hydroxybutyl)-N-(1,1-dimethylethyl)octahydrothieno(3,2-c)pyridine-6(R)-carboxamide");
+}

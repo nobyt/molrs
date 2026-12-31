@@ -412,6 +412,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = isatoic_locants(n);
     n = halide_acid_salt(n);
     n = ester_acid_salt(n);
+    n = trifluoroborate_salt(n);
+    n = aza_perhydro(n);
+    n = acetimidate(n);
     n = lowercase_o_ester_locant(n);
     n = amine_acid_chloride_salt(n);
     n = pseudo_halide_words(n);
@@ -3588,7 +3591,8 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
 }
 
 fn replace_hits(n: Normalized, t: &str, hits: Vec<(usize, usize, String)>) -> Normalized {
-    if hits.is_empty() {
+    // 重なる書き換えがあれば何もしない
+    if hits.is_empty() || hits.windows(2).any(|w| w[1].0 < w[0].1) {
         return n;
     }
     let mut pieces: Vec<Piece> = Vec::new();

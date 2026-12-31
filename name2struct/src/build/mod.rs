@@ -1581,6 +1581,15 @@ fn alpha_amino_n(f: &Frag, sub: &Frag, s: &SubstAst) -> Option<usize> {
     }
     // α-アミノ酸の母体 (鋳型に N を持つ): `benzamide`・`benzohydrazide` の N はここでは見ない
     let acid = matches!(&s.parent.kind, ParentKind::Acid(def, _) if def.smiles.contains('N'));
+    // `benzoyl-beta-alanine`: アシル基は β-アラニンでも N に (carboxy は除く)
+    let beta = matches!(&s.parent.kind, ParentKind::Acid(def, _) if def.ic == "beta-alanine")
+        && is_formyl_carbon(sub, sub.attach[0].0)
+        && !(sub.atoms.len() == 3 && sub.atoms.iter().filter(|a| a.elem == "O").count() == 2);
+    if beta {
+        if let Some(n) = f.find_label("N").filter(|&n| f.atoms[n].scope == 0 && f.free_valence_strict(n) >= 1) {
+            return Some(n);
+        }
+    }
     (0..f.atoms.len()).find(|&a| {
         let x = &f.atoms[a];
         x.scope == 0
@@ -2314,7 +2323,13 @@ fn is_silyl_carrier(p: &PrefixAst) -> bool {
 fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let ps = &s.prefixes;
     let joined = |i: usize| ps[i].span.end == ps[i + 1].span.start;
-    let linked = |i: usize| joined(i) || (ps[i].span.end + 1 == ps[i + 1].span.start && !ps[i + 1].locants.is_empty());
+    // (`5-methyl-1,3,4-thiadiazol-2-ylthiomethyl`, `1-methyl-1H-tetrazol-5-ylthiomethyl`: 自分の番号で始まる
+    // 環の yl の前のハイフンも続き)
+    let own_numbers = |p: &PrefixAst| {
+        matches!(&p.body, PrefixBody::Subst(x) if (matches!(x.parent.kind, ParentKind::Hw { .. }) || matches!(x.prefixes.first(), Some(PrefixAst { body: PrefixBody::IndicatedH, .. })) || matches!(&x.parent.kind, ParentKind::Ring(d) if d.name.starts_with(|c: char| c.is_ascii_digit())))
+            && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()))
+    };
+    let linked = |i: usize| joined(i) || (ps[i].span.end + 1 == ps[i + 1].span.start && (!ps[i + 1].locants.is_empty() || !ps[i].locants.is_empty() && own_numbers(&ps[i + 1])));
     let is_sub = |i: usize| matches!(ps[i].body, PrefixBody::Subst(_));
     // (carrier, 最大の連なりの長さ)
     let mut sites = Vec::new();
@@ -2373,7 +2388,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 // (`aminomethyl` は methyl に amino を入れ子にした形: 一番内側の受け手を見る)
                 let mut cp = ps[c].clone();
                 let inner = innermost(&mut cp);
-                inner.prefixes.is_empty() && matches!(&inner.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinoyl" | "phosphinothioyl" | "phosphinoselenoyl" | "phosphoryl" | "arsoryl" | "amino" | "phosphanyl" | "phosphino" | "arsanyl" | "arsino" | "boryl"))
+                inner.prefixes.is_empty() && matches!(&inner.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinoyl" | "phosphinothioyl" | "phosphinoselenoyl" | "phosphinimyl" | "phosphinimidoyl" | "phosphoryl" | "arsoryl" | "amino" | "phosphanyl" | "phosphino" | "arsanyl" | "arsino" | "boryl"))
             };
         if ps[c - 1].locants.is_empty() && !bracketed && ps[c - 1].mult > 1 && !silyl_carrier && !deut && !p_carrier {
             continue;
@@ -2389,7 +2404,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `benzylmethylamino`, `methylphenylamino`, `ethylphenylcarbamoyl` は N に両方 (OPSIN と同じ):
         // 置換基を 2 つ受ける N の基では、鎖のアルキルを芳香族の基へ、ベンジル類を鎖へ入れ子にしない
         // (`cyclopropylmethylamino`, `phenylethylamino` は入れ子)
-        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphino"))
+        let n_carrier = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "amino" | "carbamoyl" | "phosphinoyl" | "phosphinimyl" | "phosphino"))
             || matches!(&s.parent.kind, ParentKind::Acid(d, _) if matches!(d.ic, "carbamic" | "carbamothioic" | "carbamodithioic" | "carbamoselenoic"))
             || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name.ends_with("carbamate") || d.name.starts_with("carbamo"));
         // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
@@ -3078,6 +3093,14 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     for pre in &s.prefixes {
         match pre.body {
             PrefixBody::IndicatedH => {}
+            // `perhydro`: 残りの二重結合を全部なくす
+            PrefixBody::Hydro if pre.mult == 0 => {
+                for a in 0..f.atoms.len() {
+                    if f.wants_double(a) {
+                        f.atoms[a].sat = true;
+                    }
+                }
+            }
             PrefixBody::Hydro => {
                 if pre.locants.is_empty() {
                     // 接尾語の位置と付加水素 (`-4a(2H)-ol`, `-6(2H)-yl`) で飽和になる原子は除いて選ぶ
@@ -3097,6 +3120,19 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         keto.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|a| cands.contains(a) && !reserved.contains(a)));
                     }
                     let rest = cands.len() as i64 - pre.mult as i64 - keto.len() as i64;
+                    // `5-methyldihydrofuran-2-one`, `dihydropyran-3-one` (PubChem): O か S が 1 つの単環で、=O と hydro の
+                    // ほかに原子が 1 つだけ残るなら、それは省略された付加水素の位置 (全部飽和)
+                    let pyran3 = rest == 2 && keto.len() == 1 && cands.len() == 5 && matches!(f.atoms[keto[0]].label.as_str(), "3" | "5");
+                    if pre.mult == 2 && keto.len() == 1 && (rest == 1 || pyran3) {
+                        let ring: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].scope == 0 && f.atoms[a].mancude).collect();
+                        let hetero: Vec<&str> = ring.iter().map(|&a| f.atoms[a].elem.as_str()).filter(|e| *e != "C").collect();
+                        if ring.len() <= 6 && matches!(hetero.as_slice(), ["O"] | ["S"]) {
+                            for &a in &cands {
+                                f.atoms[a].sat = true;
+                            }
+                            continue;
+                        }
+                    }
                     // =O の隣の置換された N は、ケトンの (省略された) 付加水素で飽和する: hydro に数えない
                     // (`1-acetyl-4-benzylhexahydro-2H-pyrrolo[3,2-b]azepin-5-one` は 4H + 2H + hexahydro で全飽和)
                     let mut keto_nbr: Vec<usize> = Vec::new();
@@ -3870,6 +3906,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 let a = benzyl_alpha
                     .or_else(|| alpha_amino_n(&f, &sub, s))
                     .or_else(|| centre.then_some(0))
+                    // `diphenylphosphinimyl`: N でなく P に (P は 5 価まで)
+                    .or_else(|| (matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phosphinimyl" | "phosphinimidoyl")) && f.used_valence(0) + need <= 4).then_some(0))
                     .or_else(|| amide_n(&f, &sub, s))
                     .or_else(|| anilino_n(&f, &sub).filter(|_| pre.mult == 1))
                     .or_else(|| ureido_n(&f, s, need))
