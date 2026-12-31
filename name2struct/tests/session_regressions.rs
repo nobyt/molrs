@@ -3380,3 +3380,10 @@ fn isatin_trivial_name() {
     same("5-iodoisatin", "N1C(C(C2=CC(=CC=C12)I)=O)=O");
     same("N-acetyl-5-iodoisatine", "N1(C(C(C2=CC(=CC=C12)I)=O)=O)C(C)=O");
 }
+
+#[test]
+fn alkane_hydroxamic_acids() {
+    // `hexanehydroxamic acid`, `but-2-enehydroxamic acid` → N-hydroxy...amide
+    same("6-phenylhexanehydroxamic acid", "C(CCCCCC1=CC=CC=C1)(=O)NO");
+    same("but-2-enehydroxamic acid", "C(C=CC)(=O)NO");
+}

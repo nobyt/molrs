@@ -3884,6 +3884,9 @@ fn hydroxamic_acid(n: Normalized) -> Normalized {
         (k, "carboxamide")
     } else if let Some(s2) = stem.strip_suffix('o') {
         (ws + s2.len(), "amide")
+    } else if ["ane", "ene", "yne"].iter().any(|e| stem.ends_with(e)) {
+        // `hexanehydroxamic acid`, `but-2-enehydroxamic acid` → `N-hydroxyhexanamide`
+        (k - 1, "amide")
     } else if stem.ends_with("yl") || stem.ends_with("ic") || stem.ends_with("ion") {
         (k, "amide")
     } else {
