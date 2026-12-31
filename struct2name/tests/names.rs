@@ -1626,7 +1626,7 @@ fn simple_hydrides_and_diborane() {
         ("BB", "diborane(4)"),
         ("CB(C)B(C)C", "tetramethyldiborane(4)"),
         ("CB(O)B(C)O", "1,2-dimethyldiborane(4)-1,2-diol"),
-        ("COB(OC)B(OC)OC", "tetramethoxydiborane(4)"),
+        ("COB(OC)B(OC)OC", "tetramethyl hypodiborate"),
     ]);
 }
 
@@ -2155,6 +2155,20 @@ fn esters_of_boronic_and_borinic_acids() {
         ("NN=C(NN)c1cccc(c1)C(=O)O", "3-(hydrazinecarbohydrazonoyl)benzoic acid"),
         ("NC(=O)C(=O)Br", "oxamoyl bromide"),
         ("N#CC(=O)Cl", "carbonocyanidoyl chloride"),
+        // 二核の酸とその誘導体 (P-65.5.3.2, P-67.2)
+        ("OB(O)B(O)O", "hypodiboric acid"),
+        ("OB(O)OB(O)O", "diboric acid"),
+        ("COB(OC)B(OC)OC", "tetramethyl hypodiborate"),
+        ("CCO[Si](OCC)(OCC)O[Si](OCC)(OCC)OCC", "hexaethyl disilicate"),
+        ("CCO[Si](OCC)(OCC)O[Si](OC)(OC)OC", "1,1,1-triethoxy-3,3,3-trimethoxydisiloxane"),
+        ("CCOP(OCC)OP(OCC)OCC", "tetraethyl diphosphite"),
+        ("OS(=O)(=O)OS(=O)(=O)OS(=O)(=O)O", "trisulfuric acid"),
+        ("CN(C)S(=O)(=O)OS(=O)(=O)N(C)C", "N1,N1,N3,N3-tetramethyldisulfuric diamide"),
+        ("CNS(=O)(=O)NS(=O)(=O)NC", "N1,N3-dimethyl-2-imidodisulfuric diamide"),
+        ("FS(=O)(=O)NS(F)(=O)=O", "2-imidodisulfuric difluoride"),
+        ("O=C(Cl)OC(=O)Cl", "dicarbonic dichloride"),
+        ("CN(C(=O)Cl)C(=O)Cl", "2-methyl-2-imidodicarbonic dichloride"),
+        ("C[N+]#[C-]", "isocyanomethane"),
         // 縮合したグアニジン (P-66.4.1.2.2)
         ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
         ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),

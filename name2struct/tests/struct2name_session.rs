@@ -735,3 +735,20 @@ fn sulfur_phosphorus_acyl_prefixes() {
         same(name, smiles);
     }
 }
+
+/// 二核の酸とその誘導体 (P-65.5.3.2, P-67.2)。
+#[test]
+fn dinuclear_acids() {
+    for (name, smiles) in [
+        ("tetraethyl diborate", "CCOB(OCC)OB(OCC)OCC"),
+        ("hexaphenyl disilicate", "c1ccccc1O[Si](Oc1ccccc1)(Oc1ccccc1)O[Si](Oc1ccccc1)(Oc1ccccc1)Oc1ccccc1"),
+        ("diarsoric acid", "O[As](=O)(O)O[As](=O)(O)O"),
+        ("trisulfuric acid", "OS(=O)(=O)OS(=O)(=O)OS(=O)(=O)O"),
+        ("disulfuric dichloride", "ClS(=O)(=O)OS(Cl)(=O)=O"),
+        ("2-methyl-2-imidodisulfuric diamide", "CN(S(N)(=O)=O)S(N)(=O)=O"),
+        ("2-imidodicarbonic dichloride", "O=C(Cl)NC(=O)Cl"),
+        ("sulfuric diamide", "NS(N)(=O)=O"),
+    ] {
+        same(name, smiles);
+    }
+}

@@ -593,6 +593,12 @@ impl<'a> Namer<'a> {
         if m.is_cyano(a) {
             return false;
         }
+        // `isocyanomethane`: イソシアノ基の炭素は母体にしない
+        if let (false, &[(n, 3)]) = (self.opt.full, &m.adj[a][..]) {
+            if m.others(n, a).iter().any(|x| m.pseudo_halide(n, x.0).is_some() && m.is_c(x.0)) {
+                return false;
+            }
+        }
         // `isothiocyanatomethane`: 炭素に付いた N=C=S の炭素は母体にしない
         if let (false, &[(x, 2), (y, 2)]) = (self.opt.full, &m.adj[a][..]) {
             let tail = |b: usize| matches!(m.el(b), "O" | "S" | "Se") && m.adj[b].len() == 1;
