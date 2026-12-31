@@ -60,7 +60,8 @@ pub(super) fn covalent_class(words: &[&WordAst], ctx: &mut Ctx) -> Option<R<Frag
 }
 
 /// 官能種類語 (ether, ketone, ...) で終わる名前。
-pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
+/// `dlocs` は誘導体 (oxime, hydrazone, ...) にする C=O の炭素のロカント (`3-oxime`)。
+pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
     match word {
         ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone => {
@@ -68,7 +69,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             // 官能種類名のケトンの誘導体
             if let [rest @ .., WordAst::Class { word: ClassWord::Ketone, mult: km, .. }] = head {
                 if !rest.is_empty() {
-                    let mut f = class_compound(ClassWord::Ketone, *km, rest, ctx)?;
+                    let mut f = class_compound(ClassWord::Ketone, *km, &[], rest, ctx)?;
                     carbonyl_derivative(&mut f, word, 1)?;
                     return Ok(f);
                 }
@@ -94,7 +95,14 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, head: &[&WordAst], ctx
             let mut f = build_subst(&plain, ctx)?;
             // `terephthalaldehyde dioxime`: 語の倍数だけ C=O を置き換える
             let n = head_mult(word, head).unwrap_or(cmult.max(1));
-            carbonyl_derivative(&mut f, word, n)?;
+            if dlocs.is_empty() {
+                carbonyl_derivative(&mut f, word, n)?;
+            } else {
+                for l in dlocs {
+                    let c = f.find_label(&l.text).ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?;
+                    carbonyl_derivative_at(&mut f, word, 1, Some(c))?;
+                }
+            }
             for pre in &late {
                 let PrefixBody::Subst(sub) = &pre.body else {
                     return Err(BuildError::Semantic("bad prefix".into()));
@@ -641,6 +649,11 @@ pub(super) fn head_mult(_word: ClassWord, _head: &[&WordAst]) -> Option<u32> {
 
 /// C=O を C=N-X に置き換える (oxime, hydrazone, semicarbazone)。
 pub(super) fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
+    carbonyl_derivative_at(f, word, n, None)
+}
+
+/// `at` があればその炭素の C=O だけを誘導体にする。
+fn carbonyl_derivative_at(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>) -> R<()> {
     let mut done = 0;
     for i in 0..f.atoms.len() {
         if done >= n {
@@ -655,7 +668,7 @@ pub(super) fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()
         }
         let b = f.bonds[bonds[0]];
         let c = if b.a == i { b.b } else { b.a };
-        if f.atoms[c].elem != "C" {
+        if f.atoms[c].elem != "C" || at.is_some_and(|x| x != c) {
             continue;
         }
         f.atoms[i].elem = "N".into();

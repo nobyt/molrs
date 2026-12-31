@@ -3328,3 +3328,15 @@ fn oxamoyl_prefix() {
     same("3-[4-(Oxamoylamino)phenyl]hex-4-ynoic acid", "C(CC(C#CC)C1=CC=C(C=C1)NC(=O)C(=O)N)(=O)O");
     same("4-[(Z)-(oxamoylhydrazinylidene)methyl]benzoic acid", r"C1=CC(=CC=C1/C=N\NC(=O)C(=O)N)C(=O)O");
 }
+
+#[test]
+fn located_carbonyl_derivatives_and_n_semicarbazones() {
+    // `3-oxime`, `3-(N-phenylhydrazone)`, `1-(O-(ethoxycarbonyl)oxime)`: ロカントは誘導体にする C=O の炭素
+    same("1H-indole-2,3-dione 3-oxime", "N1C(C(C2=CC=CC=C12)=NO)=O");
+    same("1H-indole-2,3-dione 3-[N-(4-chlorophenyl)hydrazone]", "N1C(C(C2=CC=CC=C12)=NNC1=CC=C(C=C1)Cl)=O");
+    same("1H-isochromene-1,3,4-trione 4-(N-phenylhydrazone)", "C1(OC(C(C2=CC=CC=C12)=NNC1=CC=CC=C1)=O)=O");
+    same("1,2-Diphenyl-1,2-ethanedione 1-(O-(ethoxycarbonyl)oxime)", "C(C(=O)C1=CC=CC=C1)(=NOC(=O)OCC)C1=CC=CC=C1");
+    // `N-phenylsemicarbazone` (PubChem): N は末端の N4
+    same("5-hydroxy-2-adamantanone N-phenylsemicarbazone", "C1C2CC3CC(C2)(CC1C3=NNC(=O)NC4=CC=CC=C4)O");
+    same("1-(3-nitrophenyl)-1-ethanone N-(4-methylphenyl)thiosemicarbazone", "CC1=CC=C(C=C1)NC(=S)NN=C(C)C2=CC(=CC=C2)[N+](=O)[O-]");
+}
