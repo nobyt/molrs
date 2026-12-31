@@ -148,6 +148,7 @@ impl Namer<'_> {
         let two = self.dinuclear(c)?;
         let r = match m.el(c) {
             _ if two.is_some() => Ok(two),
+            "C" | "S" if !self.opt.full && self.chalcogen_far(c).is_some() => self.chalcogen_chain(c),
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
             "C" => match self.peroxy_acid(c)?.map_or_else(|| self.dicarbonic(c), |x| Ok(Some(x)))?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
                 None => self.carbonic(c),
@@ -926,22 +927,30 @@ impl Namer<'_> {
             };
         }
         let (mut a, mut b) = (self.arm(c, y[0]), self.arm(c, y[1]));
-        // `benzenesulfonic anhydride` (P-65.7.8.1)
-        if let (false, &[o], &[r]) = (self.opt.full, &y.iter().copied().filter(|&b| m.el(b) == "O").collect::<Vec<_>>()[..], &y.iter().copied().filter(|&b| m.is_c(b)).collect::<Vec<_>>()[..]) {
-            let Arm::Or(_, s) = self.arm(c, o) else { return Ok(None) };
+        // `benzenesulfonic anhydride` (P-65.7.8.1), `methanesulfonic thioanhydride`, `… dithioperoxyanhydride`
+        if let (false, &[o], &[r]) = (self.opt.full, &y.iter().copied().filter(|&b| m.el(b) == "O" || self.thread(b)).collect::<Vec<_>>()[..], &y.iter().copied().filter(|&b| m.is_c(b)).collect::<Vec<_>>()[..]) {
+            let near = o;
+            let (o, s, class) = if m.el(o) == "S" {
+                let b = m.others(o, c)[0].0;
+                if self.thread(b) { (b, m.others(b, o)[0].0, "dithioperoxyanhydride") } else { (o, b, "thioanhydride") }
+            } else {
+                let Arm::Or(_, s) = self.arm(c, o) else { return Ok(None) };
+                (o, s, "anhydride")
+            };
             let far = m.others(s, o);
             let dioxo = far.iter().filter(|x| x.1 == 2 && m.el(x.0) == "O").count() == 2;
             if m.el(s) != "S" || m.in_ring(s) || !dioxo || far.len() != 3 || !far.iter().any(|x| m.is_c(x.0)) || !m.is_c(r) || m.atoms[o].iso.is_some() {
                 return Ok(None);
             }
-            let word = |s: usize| -> R<Option<(String, bool)>> {
+            let word = |s: usize, o: usize| -> R<Option<(String, bool)>> {
                 let q = self.sub(s, o, 1, None)?;
                 let r = m.adj[s].iter().map(|x| x.0).find(|&r| m.is_c(r)).unwrap_or(s);
                 let bare = self.sub(r, s, 1, None).is_ok_and(|q| q.unit || q.simple);
                 Ok(q.text.strip_suffix("sulfonyl").map(|t| (format!("{t}sulfonic"), !bare)))
             };
-            let (Some(p), Some(q)) = (word(c)?, word(s)?) else { return Ok(None) };
-            return Ok(Some((rank::ANHYDRIDE + 1, crate::name::anhydride_words([p, q], "anhydride"))));
+            let (Some(p), Some(q)) = (word(c, near)?, word(s, o)?) else { return Ok(None) };
+            let k = match class { "anhydride" | "thioanhydride" => rank::ANHYDRIDE + 1, _ => rank::PEROXYANHYDRIDE };
+            return Ok(Some((k, crate::name::anhydride_words([p, q], class))));
         }
         if matches!(b, Arm::N(_)) {
             std::mem::swap(&mut a, &mut b);
@@ -1305,6 +1314,11 @@ impl Namer<'_> {
     pub(crate) fn acid_centres(&self, c: usize) -> Vec<usize> {
         let m = self.m;
         let mut path = vec![c];
+        if !self.opt.full {
+            if let Some(d) = self.chalcogen_far(c) {
+                return if d == c { path } else { vec![c, d] };
+            }
+        }
         if matches!(self.dinuclear(c), Ok(Some(_))) {
             path.extend(self.dinuclear_far(c).map(|x| x.1));
             return path;
@@ -1495,6 +1509,118 @@ impl Namer<'_> {
 
     /// 二リン酸・三リン酸・二硫酸 (P-67.2.1) とそのエステル: `2-hydroxyethyl trihydrogen diphosphate`。
     /// 端の中心の 1 か所だけのエステルか、すべて同じ基のエステルのとき (ほかは位置が決まらない)。
+    /// 2 配位の、環の外の硫黄。
+    fn thread(&self, s: usize) -> bool {
+        let m = self.m;
+        m.el(s) == "S" && m.atoms[s].q == 0 && m.atoms[s].iso.is_none() && !m.in_ring(s) && m.adj[s].len() == 2 && m.adj[s].iter().all(|x| x.1 == 1)
+    }
+
+    /// [`Self::chalcogen_chain`] で命名する中心の相手 (相手がなければ `c` 自身)。
+    pub(crate) fn chalcogen_far(&self, c: usize) -> Option<usize> {
+        let m = self.m;
+        let at = &m.atoms[c];
+        if m.in_ring(c) || at.q != 0 || at.h != 0 || at.iso.is_some() || at.rs.is_some() {
+            return None;
+        }
+        let cold = |a: usize| m.atoms[a].iso.is_none() && m.atoms[a].q == 0;
+        let alkyl = |r: usize| m.is_c_or_link(r) && !m.is_acyl_c(r);
+        if m.is_c(c) {
+            // R2N-C(=X)-S-S-R, RO-C(=X)-S-S-R, RO-C(=S)-S-S-C(=S)-OR
+            let k = m.acyl(c)?;
+            let &[p, q] = &k.y[..] else { return None };
+            if !k.z.is_empty() || !matches!(m.el(k.x), "O" | "S") || m.adj[k.x].len() != 1 || !cold(k.x) {
+                return None;
+            }
+            let (s, y) = if self.thread(p) { (p, q) } else { (q, p) };
+            let t = m.others(s, c).first()?.0;
+            if !self.thread(s) || self.thread(y) || !self.thread(t) || m.atoms[y].iso.is_some() {
+                return None;
+            }
+            let r = m.others(t, s)[0].0;
+            let ether = |c: usize, y: usize| matches!(self.arm(c, y), Arm::Or(o, r) if m.el(o) == "O" && alkyl(r));
+            if ether(c, y) && m.el(k.x) == "S" {
+                if let Some(f) = m.acyl(r).filter(|f| m.el(f.x) == "S" && f.z.is_empty() && f.y.len() == 2 && m.adj[f.x].len() == 1 && cold(f.x) && cold(r)) {
+                    let y2 = f.y.iter().copied().find(|&y| y != t)?;
+                    return (ether(r, y2) && m.atoms[y2].iso.is_none()).then_some(r);
+                }
+            }
+            let plain_n = matches!(self.arm(c, y), Arm::N(n) if m.plain_n(n) && m.adj[n].iter().all(|x| x.1 == 1));
+            return (alkyl(r) && (ether(c, y) || plain_n)).then_some(c);
+        }
+        // R-S(O)n-S(O)n-R
+        let half = |a: usize, from: usize| {
+            let o = m.others(a, from);
+            let r: Vec<usize> = o.iter().filter(|x| x.1 == 1).map(|x| x.0).collect();
+            let ox = o.iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && cold(x.0)).count();
+            (r.len() == 1 && m.is_c_or_link(r[0]) && matches!(ox, 1 | 2) && r.len() + ox == o.len()).then(|| (r[0], ox))
+        };
+        let d = m.adj[c].iter().find(|x| x.1 == 1 && m.el(x.0) == "S").map(|x| x.0)?;
+        if m.in_ring(d) {
+            return None;
+        }
+        if half(c, d).is_some() {
+            let x = &m.atoms[d];
+            return (half(d, c).is_some() && x.q == 0 && x.iso.is_none() && x.rs.is_none()).then_some(d);
+        }
+        // R-[S]n-OH
+        let oh = m.others(c, d);
+        if !self.thread(c) || !matches!(oh[..], [(o, 1)] if m.el(o) == "O" && m.atoms[o].h == 1 && cold(o)) {
+            return None;
+        }
+        let (mut from, mut at) = (c, d);
+        while self.thread(at) {
+            let b = m.others(at, from)[0].0;
+            (from, at) = (at, b);
+        }
+        (alkyl(at) && m.is_c(at)).then_some(c)
+    }
+
+    /// カルコゲン原子の鎖をもつ炭酸の誘導体 `methyl dimethylcarbamo(dithioperoxoate)`,
+    /// `O-ethyl SS-methyl carbono(dithioperoxoate)`, `O,O'-diethyl 2-dithioperoxy-1,3-dithiodicarbonate` (P-65.2.1.4, P-65.2.3)、
+    /// ジスルホン `1,2-dimethyl-1lambda6,2lambda6-disulfane-1,1,2,2-tetrone` (P-68.4.3.2)、`methyldisulfanol` (P-68.4.2.2)。
+    fn chalcogen_chain(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let Some(d) = self.chalcogen_far(c) else { return Ok(None) };
+        if m.is_c(c) {
+            let k = m.acyl(c).unwrap();
+            let (s, y) = if self.thread(k.y[0]) { (k.y[0], k.y[1]) } else { (k.y[1], k.y[0]) };
+            let t = m.others(s, c)[0].0;
+            if d != c {
+                let y2 = m.acyl(d).unwrap().y.into_iter().find(|&y| y != t).unwrap();
+                let (Arm::Or(p, r), Arm::Or(q, u)) = (self.arm(c, y), self.arm(d, y2)) else { return Ok(None) };
+                let w = [[(p, r, "O"), (q, u, "O'")], [(q, u, "O"), (p, r, "O'")]].iter().map(|w| self.words(w, 0)).collect::<R<Vec<_>>>()?.into_iter().min_by_key(|w| (w.find("O'"), w.clone()).0.map(std::cmp::Reverse));
+                return Ok(w.map(|w| (rank::ESTER + 3, format!("{w} 2-dithioperoxy-1,3-dithiodicarbonate"))));
+            }
+            let r = m.others(t, s)[0].0;
+            let tail = if m.el(k.x) == "O" { "(dithioperoxoate)" } else { "(dithioperoxo)thioate" };
+            return Ok(match self.arm(c, y) {
+                Arm::N(n) => Some((rank::ESTER + 4, format!("{} {}carbamo{tail}", self.words(&[(t, r, "")], 0)?, Prefixes::new(self.tagged(&[(n, c, self.sole_n())])?).text(false)))),
+                Arm::Or(o, u) => Some((rank::ESTER + 3, format!("{} carbono{tail}", self.words(&[(t, r, "SS"), (o, u, "O")], 0)?))),
+                _ => None,
+            });
+        }
+        if d == c {
+            let (mut n, mut from, mut at) = (1, c, m.adj[c].iter().find(|x| m.el(x.0) == "S").unwrap().0);
+            while self.thread(at) {
+                let b = m.others(at, from)[0].0;
+                (n, from, at) = (n + 1, at, b);
+            }
+            return Ok(Some((rank::OL + 5, format!("{}{}sulfanol", Prefixes::new(vec![(At::None, self.sub(at, from, 1, None)?)]).text(false), di(n)))));
+        }
+        let half = |a: usize, from: usize| -> R<(usize, Sub)> {
+            let o = m.others(a, from);
+            Ok((o.len() - 1, self.sub(o.iter().find(|x| x.1 == 1).unwrap().0, a, 1, None)?))
+        };
+        let (mut a, mut b) = (half(c, d)?, half(d, c)?);
+        if (std::cmp::Reverse(a.0), alpha_key(&a.1.text)) > (std::cmp::Reverse(b.0), alpha_key(&b.1.text)) {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let ones: Vec<&str> = [vec!["1"; a.0], vec!["2"; b.0]].concat();
+        let (la, lb, w) = (2 * a.0 + 2, 2 * b.0 + 2, crate::text::mult_suffix(ones.len(), "one"));
+        let t = Prefixes::new(vec![(At::Loc(Loc::num(1)), a.1), (At::Loc(Loc::num(2)), b.1)]).text(false);
+        Ok(Some((rank::KETONE - 1, format!("{t}-1lambda{la},2lambda{lb}-disulfane-{}-{w}", ones.join(",")))))
+    }
+
     /// 橋の原子でつながった、同じ元素のもう 1 つの中心: (橋、中心)。ホウ素は直接の結合 (橋は中心自身) も。
     fn dinuclear_far(&self, c: usize) -> Option<(usize, usize)> {
         let m = self.m;

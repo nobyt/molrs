@@ -196,6 +196,72 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `methyl ethane(dithioperoxoate)`, `SO-methyl benzenecarbo(thioperoxoate)`, `ethane(thioperoxoic) OS-acid`
+/// (P-65.1.5.3, P-65.6.3.2.2): 括弧と原子の記号を外し、記号は接尾語に写す (`benzenecarbosothioperoxoate`)。
+fn thioperoxoate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("thioperoxo") {
+        return n;
+    }
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    let word_start = |k: usize| (k == 0 || matches!(lo.as_bytes()[k - 1], b' ' | b',')) && !lo[k + 3..].starts_with("acid");
+    // エステルの語の記号 (`OS-`, `OS,OS-`)
+    let tag = ["so", "os"].into_iter().find(|w| lo.match_indices(&format!("{w}-")).any(|(k, _)| word_start(k)));
+    for (k, w) in lo.match_indices("thioperoxoate").chain(lo.match_indices("thioperoxo)thioate")).chain(lo.match_indices("thioperoxoic) ")) {
+        let di = lo[..k].ends_with("(di");
+        let open = if di { k - 3 } else { k.wrapping_sub(1) };
+        if lo.as_bytes().get(open) != Some(&b'(') {
+            continue;
+        }
+        let acid = w.ends_with(' ');
+        // `ethane(dithioperoxo)thioate`
+        let thio = w.ends_with(")thioate");
+        let close = k + w.len() - if acid { 2 } else if thio { 8 } else { 0 };
+        if lo.as_bytes().get(close) != Some(&b')') {
+            continue;
+        }
+        let after = &lo[close + 1..];
+        if thio && !di {
+            continue;
+        }
+        let (kind, end) = match (di, acid) {
+            (true, _) => ("di", close + 1 + if thio { 7 } else { 0 }),
+            (_, true) => match ["so", "os"].into_iter().find(|w| after.starts_with(&format!(" {w}-acid"))) {
+                Some(w) => (w, close + 5),
+                None => return n,
+            },
+            _ => match tag {
+                Some(w) => (w, close + 1),
+                None => return n,
+            },
+        };
+        // `butanebis(dithioperoxoate)`
+        let (from, mult) = if lo[..open].ends_with("bis") { (open - 3, "di") } else { (open, "") };
+        let word = format!("{mult}{kind}{}{}", w.replace([')', ' '], ""), if acid && !di { " " } else { "" });
+        hits.push((from, end, word));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    if let Some(w) = tag {
+        for (k, _) in lo.match_indices(&format!("{w}-")).filter(|x| word_start(x.0)) {
+            let mut from = k;
+            while from >= 3 && lo[..from].ends_with(&format!("{w},")) {
+                from -= 3;
+            }
+            hits.push((from, k + 3, String::new()));
+        }
+    }
+    // `O-ethyl SS-methyl carbono(dithioperoxoate)`
+    hits.extend(lo.match_indices("ss-").filter(|x| word_start(x.0) && t[x.0..].starts_with("SS")).map(|x| (x.0, x.0 + 2, "S".to_string())));
+    hits.sort();
+    if hits.windows(2).any(|w| w[1].0 < w[0].1) {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
 /// `OO-tert-butyl O-ethyl carbonoperoxoate`, `O,O-tert-butyl O-ethyl …`, `O,OO-dimethyl …`: 過酸の側の OO を O' と書く。
 fn oo_ester(n: Normalized) -> Normalized {
     let t = &n.text;
@@ -251,6 +317,7 @@ fn alkylene_ester(n: Normalized) -> Normalized {
 pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     let n = alkylene_ester(n);
     let n = oo_ester(n);
+    let n = thioperoxoate(n);
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     // 成分ごとに (`1,3-phenylene diacetate; methanol`)

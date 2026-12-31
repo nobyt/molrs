@@ -401,6 +401,12 @@ impl<'a> Namer<'a> {
                 }
             } else if let (&[(r, 1)], true, "O" | "S") = (&o[..], oxo, m.el(b)) {
                 core.insert(b);
+                // `ethane-1,2-diyl bis[dimethylcarbamo(dithioperoxoate)]`
+                let (mut r, mut b) = (r, b);
+                if !self.opt.full && m.is_c(c) && m.el(b) == "S" && self.chalcogen_far(c) == Some(c) {
+                    core.insert(r);
+                    (r, b) = (m.others(r, b)[0].0, r);
+                }
                 alkyl.extend(m.branch(r, b));
                 alkyl.insert(r);
             }
