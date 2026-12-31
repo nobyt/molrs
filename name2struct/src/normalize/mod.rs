@@ -417,6 +417,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = unbracketed_substituent_stereo(n);
     n = infix_quinone_locants(n);
     n = norbornene_locants(n);
+    n = prefixed_fatty_acid(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = metal_cation_mult(n);

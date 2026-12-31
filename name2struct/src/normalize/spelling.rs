@@ -2861,6 +2861,47 @@ pub(super) fn dicarboximide(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `12-hydroxystearic acid`, `methyl 12-hydroxystearate`, `7-keto-8-aminopelargonic acid`: 直鎖の脂肪酸の慣用名が
+/// 位置番号付きの接頭語に続く形。慣用名を体系名にする (慣用名の表は語の頭だけを見る)。
+/// ロカントのない `hydroxystearate` (位置が決まらない)、`methylmyristate` (エステルを続けて書いたもの)、
+/// `isostearic` (別の骨格) は除く
+pub(super) fn prefixed_fatty_acid(n: Normalized) -> Normalized {
+    const STEMS: &[(&str, &str)] = &[
+        ("stearic acid", "octadecanoic acid"),
+        ("stearate", "octadecanoate"),
+        ("palmitic acid", "hexadecanoic acid"),
+        ("palmitate", "hexadecanoate"),
+        ("lauric acid", "dodecanoic acid"),
+        ("laurate", "dodecanoate"),
+        ("myristic acid", "tetradecanoic acid"),
+        ("myristate", "tetradecanoate"),
+        ("pelargonic acid", "nonanoic acid"),
+        ("pelargonate", "nonanoate"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for &(stem, sys) in STEMS {
+        let mut j = 0;
+        while let Some(off) = lo[j..].find(stem) {
+            let i = j + off;
+            j = i + stem.len();
+            if i == 0 || !b[i - 1].is_ascii_alphabetic() || lo[j..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |p| p + 1);
+            let word = &lo[ws..i];
+            if !word.contains(|c: char| c.is_ascii_digit()) || ["yl", "iso", "nor", "homo", "neo", "epi", "anteiso"].iter().any(|x| word.ends_with(x)) {
+                continue;
+            }
+            hits.push((i, j, sys.to_string()));
+        }
+    }
+    hits.sort_by_key(|h| h.0);
+    replace_hits(n, &t, hits)
+}
+
 /// `2-Pentanone O-propyl oxime`, `... methanone O-(3-methylbenzoyl) oxime`: O-置換基と oxime の間の空白を詰める
 pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
     let t = n.text.clone();

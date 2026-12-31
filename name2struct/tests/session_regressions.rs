@@ -3481,3 +3481,13 @@ fn keto_and_carbonoperoxoyl_prefixes() {
     same("2-keto-glutaric acid", "C(CC(=O)O)C(=O)C(=O)O");
     same("3-Carbonoperoxoyl-5-oxo-5-propan-2-yloxypentanoic acid", "C(=O)(OO)C(CC(=O)O)CC(OC(C)C)=O");
 }
+
+#[test]
+fn locanted_prefix_on_fatty_acid_trivial_name() {
+    // `12-hydroxystearic acid`, `methyl 12-hydroxystearate`, `7-keto-8-aminopelargonic acid`
+    same("12-hydroxystearic acid", "CCCCCCC(CCCCCCCCCCC(=O)O)O");
+    same("methyl 12-hydroxystearate", "CCCCCCC(CCCCCCCCCCC(=O)OC)O");
+    same("7-Keto-8-Aminopelargonic Acid", "CC(C(=O)CCCCCC(=O)O)N");
+    // 続けて書いたエステル・ロカントのないものは読まない (位置が決まらない)
+    assert!(name2struct::parse("Ethylhexyl Hydroxystearate").is_err());
+}
