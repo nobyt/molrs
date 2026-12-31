@@ -424,6 +424,10 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
     }
+    if let Some(mut r) = repair::hetero_steroid(name) {
+        r.name = name.to_string();
+        return Ok(r);
+    }
     // 書き方の決まった癖を直して読み直す
     if !IN_REPAIR.with(|c| c.get()) {
         for t in repair::candidates(name) {

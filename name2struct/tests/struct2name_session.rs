@@ -1156,3 +1156,17 @@ fn repaired_spellings() {
         same(name, smiles);
     }
 }
+
+/// 骨格の炭素をヘテロ原子に置き換えたステロイド。期待値は PubChem の構造。
+#[test]
+fn hetero_steroids() {
+    for (name, smiles) in [
+        ("4-Aza-androst-5-ene-3,17-dione", "C[C@]12CC[C@H]3[C@H]([C@@H]1CCC2=O)CC=C4[C@@]3(CCC(=O)N4)C"),
+        ("Methyl 3-oxo-4-aza-5alpha-androst-1-ene-17beta-carboxylate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2C(=O)OC)CC[C@@H]4[C@@]3(C=CC(=O)N4)C"),
+        ("4-Oxa-5alpha-androstane-3,17-dione", "C[C@]12CCC(=O)O[C@@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CCC4=O)C"),
+        ("4,17alpha-Dimethyl-4-aza-5-androsten-17beta-ol-3-one", "C[C@]12CCC(=O)N(C1=CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CC[C@]4(C)O)C)C"),
+        ("17-Thia-14-azaestra-1,3,5(10)-triene", "C[C@]12CC[C@H]3[C@H](N1CCS2)CCC4=CC=CC=C34"),
+    ] {
+        same(name, smiles);
+    }
+}
