@@ -101,6 +101,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["hydroxy"], "O", None, ALL, Plain),
     g(&["oxidanyl"], "O", None, sets::IUPAC2013, Spelling),
     g2(&["oxo"], "O", None, ALL, Plain),
+        // `3-keto-butyric acid`, `9-ketoprosta-...` (慣用の接頭語: oxo と同じ)
+        g2(&["keto"], "O", None, ALL, Plain),
     g2(&["thioxo"], "S", None, OLD_GIN, Spelling),
     g2(&["silylidene"], "[Si]", None, ALL, Plain),
     gn(&["silylidyne"], "[Si]", &[(0, 3)]),
@@ -420,6 +422,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["carbamimidoyl"], "C(=N)N", Some("- N' N"), sets::MODERN, Spelling),
     g(&["amidino"], "C(=N)N", Some("- N' N"), sets::OLD, Retained),
     g(&["hydroperoxy"], "OO", None, ALL, Plain),
+        // `3-carbonoperoxoylpentanoic acid` (PubChem): -C(=O)OOH
+        g(&["carbonoperoxoyl"], "C(=O)OO", None, ALL, Plain),
     g(&["trioxidanyl"], "OOO", None, ALL, Plain),
     g(&["dioxidanyl"], "OO", None, ALL, Plain),
     g(&["silyl"], "[SiH3]", None, ALL, Plain),
