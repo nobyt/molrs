@@ -24,9 +24,7 @@ use molrs::cxsmiles::{parse_cxsmiles_lenient, Markush, MarkushOptions, MarkushTa
 use molrs::ChemError;
 
 fn target(line: &str) -> Result<MarkushTarget, ChemError> {
-    Ok(MarkushTarget::new(
-        parse_cxsmiles_lenient(line)?.to_graph()?,
-    ))
+    MarkushTarget::from_cxsmiles(&parse_cxsmiles_lenient(line)?)
 }
 
 fn fail(e: ChemError) -> ! {

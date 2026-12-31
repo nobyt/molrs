@@ -806,16 +806,15 @@ fn extract_markush_target_arc(obj: &Bound<'_, PyAny>) -> PyResult<Arc<MarkushTar
     } else if let Ok(mol) = obj.extract::<PyRef<'_, PyMol>>() {
         Ok(Arc::new(MarkushTarget::new((*mol.graph).clone())))
     } else if let Ok(cx) = obj.extract::<PyRef<'_, PyCxSmiles>>() {
-        let g = cx.inner.to_graph().map_err(chem_err)?;
-        Ok(Arc::new(MarkushTarget::new(g)))
+        let target = MarkushTarget::from_cxsmiles(&cx.inner).map_err(chem_err)?;
+        Ok(Arc::new(target))
     } else if let Ok(s) = obj.extract::<String>() {
-        let g = if s.contains('|') {
-            parse_cxsmiles(&s).and_then(|cx| cx.to_graph())
+        let target = if s.contains('|') {
+            parse_cxsmiles(&s).and_then(|cx| MarkushTarget::from_cxsmiles(&cx))
         } else {
-            build_molecule_graph(&s)
-        }
-        .map_err(chem_err)?;
-        Ok(Arc::new(MarkushTarget::new(g)))
+            build_molecule_graph(&s).map(MarkushTarget::new)
+        };
+        Ok(Arc::new(target.map_err(chem_err)?))
     } else {
         Err(PyTypeError::new_err(
             "target must be a MarkushTarget, Mol, CxSmiles, or SMILES/CXSMILES str",
