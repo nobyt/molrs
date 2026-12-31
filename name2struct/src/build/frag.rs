@@ -537,6 +537,7 @@ impl Frag {
             for &a in &combo_all {
                 self.atoms[a].sat = true;
                 self.implied_h.push(a);
+                self.note_implied(a);
             }
             self.apply_matching(&pairs_all);
             return Ok(());
@@ -675,6 +676,14 @@ impl Frag {
         None
     }
 
+    /// 名前にない水素を、縮合の位置かその隣の炭素に補ったことを記録する
+    fn note_implied(&self, a: usize) {
+        let fusion = |x: usize| self.atoms[x].label.ends_with(|c: char| c.is_ascii_lowercase());
+        if self.atoms[a].elem == "C" && (fusion(a) || self.neighbors(a).iter().any(|&b| self.atoms[b].mancude && fusion(b))) {
+            super::IMPLIED_CH.with(|c| c.set(true));
+        }
+    }
+
     fn try_drop(&mut self, want: &[usize], cands: &[usize]) -> bool {
         for k in 1..=3usize {
             if (want.len() - k.min(want.len())) % 2 == 1 {
@@ -694,6 +703,7 @@ impl Frag {
                 for &a in &combo {
                     self.atoms[a].sat = true;
                     self.implied_h.push(a);
+                    self.note_implied(a);
                 }
                 let rest: Vec<usize> = want.iter().copied().filter(|a| !combo.contains(a)).collect();
                 let p = self.perfect_matching(&rest).expect("checked");

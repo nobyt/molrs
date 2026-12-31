@@ -31,6 +31,44 @@ pub(super) fn halide_acid_salt(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..at), Piece::Lit(";", at), Piece::Lit(acid, at + 1)])
 }
 
+/// `2-(dimethylamino)-2-phenylbutyl 3,4,5-trimethoxybenzoate maleate`: 中性の塩基のエステルの後の酸の陰イオン名も
+/// 別の成分の酸。陽イオンの名前 (`...azoniabicyclo... propanoate nitrate`) は対イオンのまま。
+pub(super) fn ester_acid_salt(n: Normalized) -> Normalized {
+    const ACIDS: &[(&str, &str)] = &[
+        ("maleate", "maleic acid"),
+        ("fumarate", "fumaric acid"),
+        ("sulfate", "sulfuric acid"),
+        ("nitrate", "nitric acid"),
+        ("phosphate", "phosphoric acid"),
+        ("succinate", "succinic acid"),
+        ("malonate", "malonic acid"),
+        ("tartrate", "tartaric acid"),
+        ("citrate", "citric acid"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if t.contains(';') || ["onia", "ium", "onio"].iter().any(|x| lo.contains(x)) || !["amin", "amid", "az", "pyr", "piper", "morph", "indol", "quin"].iter().any(|x| lo.contains(x)) {
+        return n;
+    }
+    let mut depth = 0i32;
+    let mut cuts = Vec::new();
+    for (i, c) in lo.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ' ' if depth == 0 => cuts.push(i),
+            _ => {}
+        }
+    }
+    let [a, b] = cuts[..] else { return n };
+    let (alkyl, ester) = (&lo[..a], &lo[a + 1..b]);
+    if !(alkyl.ends_with("yl") || alkyl.ends_with("yl)") || alkyl.ends_with("yl]")) || !ester.ends_with("ate") || ACIDS.iter().any(|(x, _)| *x == ester) {
+        return n;
+    }
+    let Some(&(_, acid)) = ACIDS.iter().find(|(x, _)| lo[b + 1..] == **x) else { return n };
+    assemble(&n, &[Piece::Src(0..b), Piece::Lit(";", b), Piece::Lit(acid, b + 1)])
+}
+
 /// `Dimethylamine, hydrochloride`, `Ethyl 4-(...)piperazine-1-carboxylate, dihydrochloride`: 倒置のない名前の後の
 /// `, 付加塩` はただの付加塩 (`, ` を空白に)
 pub(super) fn comma_addition_salt(n: Normalized) -> Normalized {

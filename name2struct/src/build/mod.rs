@@ -134,6 +134,8 @@ const BARE_ONLY_ELEMENTS: &[&str] = &[
 
 thread_local! {
     /// hydro のロカントが二重結合を持てない環の O/S に当たった (Lexichem の別の番号付けの印)
+    /// 名前に書いていない水素を縮合環の炭素に補ったか
+    pub static IMPLIED_CH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub static HYDRO_ON_DIVALENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -827,7 +829,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         // 前のエステルの陰イオンに付け、最後のハロゲン化物は対イオン (OPSIN・PubChem と同じ)
         // `[2-(4,6-diphenylpyrylium-2-yl)phenyl] benzoate perchlorate`: 陽イオンを持つエステルの後の無機の
         // 対イオン (perchlorate, tetrafluoroborate) も同じ
-        let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate"));
+        let counter_ion = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "perchlorate" | "tetrafluoroborate" | "hexafluorophosphate" | "hexafluoroantimonate" | "tetraphenylborate" | "nitrate"));
         // (ニトロ基・N-オキシドのように負電荷の原子と隣り合う正電荷は数えない)
         let cationic = |f: &Frag| {
             (0..f.atoms.len()).any(|i| f.atoms[i].charge > 0 && !(f.atoms[i].elem == "N" && f.atoms.iter().filter(|b| b.charge < 0).count() >= 2) && !f.neighbors(i).iter().any(|&x| f.atoms[x].charge < 0))
@@ -2466,6 +2468,15 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && ps[c - 1].mult == 1
             && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. } | ParentKind::Assembly { .. } | ParentKind::Cycle(_) | ParentKind::BenzoHw { .. })
                 && x.suffixes.last().is_some_and(|sx| sx.def.names == ["yl"] && !sx.locants.is_empty()));
+        // (`N-cyclopentylmethylcarbamoyl`, `N-cyclopropylmethylamino`: シクロアルキルに続けて書いた methyl も入れ子)
+        let ring_yl_joined = ring_yl_joined
+            || n_carrier
+                && joined(c - 1)
+                && ps[c - 1].mult == 1
+                && ps[c - 1].locants.len() == 1
+                && ps[c].locants.is_empty()
+                && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Cycle(_)))
+                && matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(1)));
         // (`N-pentadecafluorooctanoyl`: ロカントの数が倍数と合わなければ、そのロカントは入れ子全体のもの)
         let el_locs = !bracketed
             && !ring_yl_joined
@@ -2485,7 +2496,14 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             // `5-chloro-2-methoxy-N-phenylmethoxycarbonylanilino` (PubChem): ほかの接頭語に数字のロカントがあるのに
             // ロカントのない接頭語は、母体の置換基ではなく前の接頭語の入れ子 (N-(phenylmethoxycarbonyl))
             let numbered = ps.iter().any(|p| p.locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit())));
-            if lacks && !(numbered && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && joined(c - 1)) {
+            // `4-[N'-phenylmethoxycarbonylcarbamimidoyl]phenyl` (PubChem): 炭素の位置のない基では、続けて書いた
+            // alkoxy は前の接頭語を受ける (`N-methylmethoxyacetamide` の methoxy は母体に付く)
+            let oxy = matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0].ends_with("oxy")));
+            let no_carbon = n_carrier || matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "carbamimidoyl" | "carbamothioyl" | "sulfamoyl"))
+                // (`2-(N-phenylmethoxycarbonylanilino)propanoyl`: anilino の環にはロカントなしで付けない。
+                // `4-(N-phenylmethoxyacetamido)piperidine` (フェンタニル類) は N-フェニルとメトキシアセチル)
+                || aryl_group(&ps[c - 1]) && matches!(&s.parent.kind, ParentKind::Group(g) if g.names[0] == "anilino");
+            if lacks && !((numbered || oxy && no_carbon) && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && joined(c - 1)) {
                 continue;
             }
         }
@@ -2510,6 +2528,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let mut k = 1;
         while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) {
             k += 1;
+        }
+        // `2-methyl-4-tert-butyldimethylsilyloxypiperidine`: ケイ素に数字の位置はないので、silyl が受けるのは
+        // 数字のロカントを持つ最後の接頭語から後ろだけ
+        if is_silyl_carrier(&ps[c]) {
+            if let Some(i) = (c - k..c).rev().find(|&i| ps[i].locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()))) {
+                k = c - i;
+            }
         }
         sites.push((c, k, joined(c - 1)));
     }
@@ -2603,8 +2628,43 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             let c = sites[w].0;
             let one_c = matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && (matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "methoxy" | "methyl" | "methylthio" | "methylsulfanyl"))
                 || matches!(x.parent.kind, ParentKind::Chain(1)) && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]));
+            // (`1-phenylmethoxycarbonylindazole`: methoxycarbonyl も同じ)
+            let one_c = one_c
+                || matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "carbonyl")
+                    && x.prefixes.len() == 1
+                    && x.prefixes[0].locants.is_empty()
+                    && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if g.names[0] == "methoxy")));
             if k > 0 && mode == 0 && one_c && ps[c].locants.is_empty() && !ps[c - k].locants.is_empty() && ps[c - k].locants.iter().all(|l| l.text == "1") {
                 ok = false;
+            }
+        }
+        // `2-(3-tert-butyldiphenylsilyloxyphenyl)oxolane`: ケイ素に数字の位置はなく、diphenyl の片方だけに付く
+        // 置換基もない。ロカントを silyl の内側に残す読みは作らない
+        for w in 0..sites.len() {
+            let (k, mode) = choices[w][idx[w]];
+            let c = sites[w].0;
+            if k == 1
+                && mode == 0
+                && ps[c - 1].mult == 1
+                && ps[c - 1].locants.iter().any(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()))
+                && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.prefixes.is_empty())
+                && matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "silyl") && x.prefixes.first().is_some_and(|p| p.mult == 2 && p.locants.is_empty()))
+            {
+                ok = false;
+            }
+        }
+        // `4-(1-ethyl-4-hydroxypiperidin-4-ylmethoxy)benzoic acid`: 1 炭素の母体に数字のロカントはいらないので、
+        // 位置付きの環の yl の前の接頭語はどれも環のもの
+        let one_c_parent = matches!(&s.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "methoxy" | "methyl")) || matches!(s.parent.kind, ParentKind::Chain(1));
+        if one_c_parent {
+            for w in 0..sites.len() {
+                let (k, _) = choices[w][idx[w]];
+                let (c, kmax, _) = sites[w];
+                let located_yl = matches!(&ps[c].body, PrefixBody::Subst(x) if x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()));
+                let digit = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()));
+                if k > 0 && k < kmax && c == ps.len() - 1 && located_yl && ps[c].locants.is_empty() && (c - kmax..c).all(|i| digit(&ps[i])) {
+                    ok = false;
+                }
             }
         }
         if ok {
