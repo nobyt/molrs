@@ -21,6 +21,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         hyphened_ester_words,
         hyphened_glycoside,
         greek_steroid,
+        purine_f,
+        purine_g,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -248,9 +250,16 @@ fn greek_steroid(name: &str) -> Option<String> {
     if !["estra", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| name.to_ascii_lowercase().contains(x)) {
         return None;
     }
-    let b = name.as_bytes();
+    // `5-alpha-Pregnane-20-beta,21-diol`, `11beta-OH-`
+    let mut n = name.to_string();
+    for g in ["-alpha", "-beta", "-Alpha", "-Beta"] {
+        while let Some(i) = n.match_indices(g).map(|x| x.0).find(|&i| n[..i].ends_with(digit) && n[i + g.len()..].starts_with(['-', ',', ')'])) {
+            n.replace_range(i..i + g.len(), &g[1..].to_ascii_lowercase());
+        }
+    }
+    let b = n.as_bytes();
     let mut t = String::new();
-    for (i, c) in name.char_indices() {
+    for (i, c) in n.char_indices() {
         let hit = matches!(c, 'a' | 'b') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b','));
         match (hit, c) {
             (true, 'a') => t.push_str("alpha"),
@@ -285,6 +294,19 @@ fn ester_oxygen_primes(name: &str) -> Option<String> {
     }
     out.push_str(rest);
     Some(out)
+}
+
+/// `imidazo[1,2-g]purine` (ChemAxon): 7,8 の結合を g と数えたもの。周辺の順に数える規則では f で、向きは逆
+fn purine_g(name: &str) -> Option<String> {
+    let e = name.find("-g]purin").or_else(|| name.find("-G]purin"))?;
+    let o = name[..e].rfind('[')?;
+    let (a, b) = name[o + 1..e].split_once(',')?;
+    Some(format!("{}[{b},{a}-f]{}", &name[..o], &name[e + 3..]))
+}
+
+/// `pyrazolo[5,1-f]purine` (Lexichem): 6,1 の結合を f と数えたもの。規則では i
+fn purine_f(name: &str) -> Option<String> {
+    name.contains("-f]purin").then(|| name.replace("-f]purin", "-i]purin"))
 }
 
 /// `1-O,2-O-diethyl 4-O,5-O-dimethyl …`: 位置番号の組が 2 つ以上あるエステルの語は `O1,O2-diethyl O4,O5-dimethyl`
@@ -393,4 +415,48 @@ fn leading_rel(name: &str) -> Option<String> {
         !d.is_empty() && d.split(',').all(|x| x.len() > 1 && x.ends_with(['R', 'S', 'r', 's']) && x.starts_with(|c: char| c.is_ascii_digit()))
     })?;
     Some(format!("{}rel-{}", &rest[..i], &rest[i..]))
+}
+
+/// ヘテロ原子で置き換えたステロイド `3-oxo-4-aza-5alpha-androst-1-ene-17beta-carboxamide`: 炭素のままの名前を読み、
+/// その番号の C を N / O / S にする
+pub(crate) fn hetero_steroid(name: &str) -> Option<crate::ParseResult> {
+    let low = name.to_ascii_lowercase();
+    let stem = ["estra", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast", "spirost", "gona"].iter().filter_map(|x| low.find(x)).min()?;
+    let mut t = name.to_string();
+    let mut hits: Vec<(String, &str)> = Vec::new();
+    for (w, el) in [("aza", "N"), ("oxa", "O"), ("thia", "S")] {
+        while let Some(i) = t.to_ascii_lowercase()[..stem.min(t.len())].rfind(&format!("-{w}")) {
+            let start = t[..i].rfind(|c: char| !digit(c)).map_or(0, |k| k + 1);
+            if start == i || start > 0 && !t[..start].ends_with(['-', ' ']) {
+                return None;
+            }
+            hits.push((t[start..i].to_string(), el));
+            let rest = t[i + 1 + w.len()..].trim_start_matches('-').to_string();
+            let head = &t[..start];
+            // 後ろが番号なら `-` を残す
+            t = if rest.starts_with(digit) { format!("{head}{rest}") } else { format!("{}{rest}", head.strip_suffix('-').unwrap_or(head)) };
+        }
+    }
+    if hits.is_empty() {
+        return None;
+    }
+    let mut r = crate::parse(&t).ok()?;
+    if r.structure.components.is_empty() {
+        return None;
+    }
+    let c = &mut r.structure.components[0];
+    for (l, el) in hits {
+        let at = c.atom_by_locant(&l)?;
+        let need = match el {
+            "N" => 1,
+            _ => 2,
+        };
+        if c.atoms[at].element != "C" || c.atoms[at].hydrogens < need || c.atoms[at].charge != 0 {
+            return None;
+        }
+        c.atoms[at].element = el.to_string();
+        c.atoms[at].hydrogens -= need;
+        c.stereo.retain(|d| !matches!(d, crate::structure::StereoDescriptor::Spatial { atom, .. } | crate::structure::StereoDescriptor::Tetrahedral { atom, .. } if *atom == at));
+    }
+    Some(r)
 }

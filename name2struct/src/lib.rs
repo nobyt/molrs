@@ -424,6 +424,10 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
     }
+    if let Some(mut r) = repair::hetero_steroid(name) {
+        r.name = name.to_string();
+        return Ok(r);
+    }
     // 書き方の決まった癖を直して読み直す
     if !IN_REPAIR.with(|c| c.get()) {
         for t in repair::candidates(name) {
@@ -514,23 +518,51 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
                     // (`1-(ethylsulfonylmethyl)-1,2-dihydro-[1,3]thiazolo[3,2-a]benzimidazole`: hydro も置換基も規則の番号の S1)
                     | (matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for substituent"))
                         && build::HYDRO_ON_DIVALENT.with(|c| c.get()))
+                    // (`4-methyl-4H-pyrrolo[1,2-a]indole`, `4-ethylimidazo[1,2-a]benzimidazole`: 規則の番号では 4 が縮合の N)
+                    | (matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for su")) && has_located_fusion(body) && !["-g]purin", "-f]purin", "]pyrrolizin"].iter().any(|x| body.contains(x)))
                     // (`8-oxo-8H-benzo[c]indolo[3,2,1-ij][1,5]naphthyridine`: 指示水素の位置が規則の番号では縮合の N)
                     | matches!(&e, BuildError::Valence(m) if m.strip_prefix("no free valence on ").and_then(|m| m.strip_suffix(" for substituent"))
                         .is_some_and(|l| body.contains(&format!("{l}-oxo-{l}H-")))) =>
         {
+            // (上の 2 つの条件で前から読んでいた名前は、規則に近い順のまま)
+            let fusion_carbon_first = matches!(&e, BuildError::Valence(m) if m.starts_with("no free valence on") || m.starts_with("no position for su"))
+                && !build::HYDRO_ON_DIVALENT.with(|c| c.get())
+                && !matches!(&e, BuildError::Valence(m) if m.strip_prefix("no free valence on ").and_then(|m| m.strip_suffix(" for substituent")).is_some_and(|l| body.contains(&format!("{l}-oxo-{l}H-"))));
+            let clash = match &e {
+                BuildError::Valence(m) => m.strip_prefix("no free valence on ").and_then(|m| m.split(' ').next()).unwrap_or("").to_string(),
+                _ => String::new(),
+            };
+            build::fusion::CLASH.with(|c| c.replace(clash));
             let mut res = Err(e);
-            for k in (1..6).chain((0..4).map(|k| k + build::fusion::CAS_ORIENTATION)) {
+            // 水素や置換基が合わないだけのときは、縮合炭素の番号が低い順に試す
+            let ks: Vec<usize> = if fusion_carbon_first {
+                (0..5).map(|k| k + build::fusion::FUSION_CARBON_FIRST).collect()
+            } else {
+                (1..6).chain((0..4).map(|k| k + build::fusion::CAS_ORIENTATION)).collect()
+            };
+            let mut on_divalent = None;
+            for k in ks {
                 if res.is_ok() {
                     break;
                 }
+                build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
                 build::fusion::ALT_NUMBERING.with(|c| c.set(k));
                 let r = build::build(&parsed);
                 build::fusion::ALT_NUMBERING.with(|c| c.set(0));
                 if let Ok(b) = r {
-                    res = Ok(b);
+                    // 水素が O/S に当たる読みは、ほかになければ
+                    if build::HYDRO_ON_DIVALENT.with(|c| c.get()) {
+                        on_divalent = on_divalent.or(Some(b));
+                    } else {
+                        res = Ok(b);
+                    }
                 }
             }
-            res?
+            build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+            match (res, on_divalent) {
+                (Err(_), Some(b)) => b,
+                (r, _) => r?,
+            }
         }
         // `1-sulfonylheptane`, `1,5-disulfonylnaphthalene`: 末端の sulfonyl を =S(=O)=O として読み直す
         Err(BuildError::Semantic(m)) if ["sulfonyl", "sulfinyl", "carbonyl"].iter().any(|x| m == format!("bare linker {x} as a terminal prefix")) => {

@@ -3092,7 +3092,16 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     }
     for pre in &s.prefixes {
         match pre.body {
-            PrefixBody::IndicatedH => {}
+            PrefixBody::IndicatedH => {
+                // `5H-benzo[d][1,3,2]benzodioxaphosphocine` (Lexichem): 規則の番号の 5 は O。別の番号付けの印
+                for l in &pre.locants {
+                    if let Ok(a) = atom_at(&f, l) {
+                        if f.atoms[a].mancude && matches!(f.atoms[a].elem.as_str(), "O" | "S" | "Se" | "Te") && f.atoms[a].charge == 0 && f.atoms[a].lambda.is_none() && !f.wants_double(a) {
+                            HYDRO_ON_DIVALENT.with(|c| c.set(true));
+                        }
+                    }
+                }
+            }
             // `perhydro`: 残りの二重結合を全部なくす
             PrefixBody::Hydro if pre.mult == 0 => {
                 for a in 0..f.atoms.len() {
@@ -4027,7 +4036,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                                 || x.suffixes.len() == 1 && x.suffixes[0].def.names[0] == "ylidene" && matches!(&x.parent.kind, ParentKind::Ring(d) if d.smiles.len() <= 4)))
                                 && p2.locants.iter().any(|l2| l2.text == l.text)
                         });
-                        if paired && f.atoms[a].lambda.is_some() {
+                        // `sodium 2-oxido-1,3,2-dioxaphosphinane 2-oxide` (PubChem): 同じ位置の語 oxide が =O
+                        let oxide_word = ctx.pending_oxides.as_ref().is_some_and(|(_, ls, _)| ls.iter().any(|x| x.text == l.text)) && f.free_valence(a) >= 1;
+                        if paired && f.atoms[a].lambda.is_some() || oxide_word {
                             ox.charge = -1;
                             let o = f.add_atom(ox);
                             f.add_bond(a, o, 1);

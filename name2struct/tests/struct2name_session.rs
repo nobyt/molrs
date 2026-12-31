@@ -1156,3 +1156,33 @@ fn repaired_spellings() {
         same(name, smiles);
     }
 }
+
+/// 骨格の炭素をヘテロ原子に置き換えたステロイド。期待値は PubChem の構造。
+#[test]
+fn hetero_steroids() {
+    for (name, smiles) in [
+        ("4-Aza-androst-5-ene-3,17-dione", "C[C@]12CC[C@H]3[C@H]([C@@H]1CCC2=O)CC=C4[C@@]3(CCC(=O)N4)C"),
+        ("Methyl 3-oxo-4-aza-5alpha-androst-1-ene-17beta-carboxylate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2C(=O)OC)CC[C@@H]4[C@@]3(C=CC(=O)N4)C"),
+        ("4-Oxa-5alpha-androstane-3,17-dione", "C[C@]12CCC(=O)O[C@@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CCC4=O)C"),
+        ("4,17alpha-Dimethyl-4-aza-5-androsten-17beta-ol-3-one", "C[C@]12CCC(=O)N(C1=CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CC[C@]4(C)O)C)C"),
+        ("17-Thia-14-azaestra-1,3,5(10)-triene", "C[C@]12CC[C@H]3[C@H](N1CCS2)CCC4=CC=CC=C34"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// PubChem (Lexichem, ChemAxon) の縮合環の番号・記号が規則と違う名前。規則の番号では置換基が付けられないときだけ読み替える。
+#[test]
+fn fused_rings_numbered_by_vendors() {
+    for (name, smiles) in [
+        ("4-chloro-2,3-dihydro-1H-pyrrolo[1,2-a]indole", "Clc1c2CCCn2c2ccccc12"),
+        ("4-ethylimidazo[1,2-a]benzimidazole", "CCn1c2ccccc2n2ccnc12"),
+        ("11-ethoxy-1,3,7,9-tetramethyl-5H-benzo[d][1,3,2]benzodioxaphosphocine 11-oxide", "CCOP1(=O)Oc2c(C)cc(C)cc2Cc2cc(C)cc(C)c2O1"),
+        ("8-phenyl-1,3,7-trimethyl-1H,2H,3H,4H,8H-imidazo[1,2-g]purine-2,4-dione", "CC1=CN2C3=C(N=C2N1c1ccccc1)N(C)C(=O)N(C)C3=O"),
+        ("5-amino-8-(furan-2-yl)-3-methylpyrazolo[5,1-f]purine", "CN1C=NC2=C1N=C(N3C2=CC(=N3)C4=CC=CO4)N"),
+    ] {
+        same(name, smiles);
+    }
+    // 1 が S: λ の書き落としで、番号の違いではない
+    assert!(name2struct::parse("Methyl 3-benzyl-1-methylthieno[2,3-b]indole-2-carboxylate").is_err());
+}
