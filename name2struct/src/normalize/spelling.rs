@@ -3211,6 +3211,53 @@ pub(super) fn bitartrate(n: Normalized) -> Normalized {
     replace_hits(n, &t, vec![(i, e, r.to_string())])
 }
 
+/// ロカントのない環の基で、既定の位置 (最小ロカント) が PubChem/OPSIN と違うもの: `morpholinyl` は N の 4-yl、
+/// `1,2,3,4-tetrahydroquinolyl` は N の 1-yl (hydro の前の quinoline では N1 に H がないので 2 位に付いていた)
+pub(super) fn unlocanted_n_ring_yl(n: Normalized) -> Normalized {
+    const RULES: &[(&str, &str, &str)] = &[
+        ("thiomorpholinyl", "thiomorpholin-4-yl", ""),
+        ("morpholinyl", "morpholin-4-yl", ""),
+        ("tetrahydroquinolinyl", "tetrahydroquinolin-1-yl", "1,2,3,4-"),
+        ("tetrahydroquinolyl", "tetrahydroquinolin-1-yl", "1,2,3,4-"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    for &(w, r, need) in RULES {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(w) {
+            let i = from + k;
+            let e = i + w.len();
+            from = e;
+            if hits.iter().any(|h| h.0 < e && i < h.1) {
+                continue;
+            }
+            let before = &lo[..i];
+            // (`2-morpholinyl`, `4-morpholinyl` はロカント付き。`thiomorpholinyl` の中の morpholinyl、`isoquinolyl` は除く)
+            if need.is_empty() && before.ends_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            if !need.is_empty() && !before.ends_with(need) {
+                continue;
+            }
+            let pre = before.strip_suffix(need).unwrap_or(before);
+            if pre.ends_with(|c: char| c.is_ascii_digit()) || pre.ends_with('-') && pre[..pre.len() - 1].ends_with(|c: char| c.is_ascii_digit() || c == '\'') {
+                continue;
+            }
+            // (後ろが yl の続き `morpholinylidene` などなら読まない)
+            if lo[e..].starts_with("idene") || lo[e..].starts_with("ene") {
+                continue;
+            }
+            hits.push((i, e, r.to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
 /// `N-methyl-4-methoxy-benzylamine` (PubChem): 番号付きの接頭語と `benzylamine` の間のハイフンを除く
 /// (ハイフンで区切ると 4-methoxy が amine の兄弟になり、N- の読みが崩れる)
 pub(super) fn hyphen_before_benzylamine(n: Normalized) -> Normalized {

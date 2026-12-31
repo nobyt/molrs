@@ -3611,3 +3611,11 @@ fn ring_yl_hydrazone_locant_and_weinreb_amide() {
     // 酸の基 sulfo には入れ子にしない
     same("4-(chlorosulfophenyl)pyridine", "C1=CN=CC=C1C1=C(Cl)C(=CC=C1)S(=O)(=O)O");
 }
+
+#[test]
+fn unlocanted_morpholinyl_and_tetrahydroquinolyl_are_n_yl() {
+    // PubChem, OPSIN: ロカントのない morpholinyl は N (4-yl)、1,2,3,4-tetrahydroquinolyl は N (1-yl)
+    same("4-Chloro-3-methylisoxazol-5-yl 1,2,3,4-tetrahydroquinolyl ketone", "CC1=NOC(=C1Cl)C(=O)N2CCCC3=CC=CC=C32");
+    same("2-(morpholinyl)ethanol", "C(CN1CCOCC1)O");
+    same("2-morpholinylmethanol", "OCC1CNCCO1");
+}
