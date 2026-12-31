@@ -1835,7 +1835,7 @@ fn phosphorimidic_acids_and_adducts() {
         ("CN=P(O)(c1ccccc1)c1ccccc1", "N-methyl-P,P-diphenylphosphinimidic acid"),
         ("N=P(Cl)(Cl)Cl", "phosphorimidic trichloride"),
         ("c1ccc(cc1)P(=[Se])(c1ccccc1)c1ccccc1", "triphenyl-lambda5-phosphaneselone"),
-        ("C1=CC=C2C#CC3=CC=C(C=C3)C#CC4=CC=CC=C4C#CC#CC5=CC=CC=C5C#CC6=CC=C(C=C6)C#CC7=CC=CC=C7C#CC#CC2=C1", "heptacyclo[44.2.2.2^{22,25}.0^{4,9}.0^{14,19}.0^{28,33}.0^{38,43}]dopentaconta-1(48),4,6,8,14,16,18,22,24,28,30,32,38,40,42,46,49,51-octadecaen-2,10,12,20,26,34,36,44-octayne"),
+        ("C1=CC=C2C#CC3=CC=C(C=C3)C#CC4=CC=CC=C4C#CC#CC5=CC=CC=C5C#CC6=CC=C(C=C6)C#CC7=CC=CC=C7C#CC#CC2=C1", "5,6,7,8,13,14,19,20,25,26,27,28,33,34,39,40-hexadecadehydro-15,18:35,38-diethenotetrabenzo[a,g,q,w][32]annulene"),
     ]);
 }
 
@@ -1972,5 +1972,19 @@ fn hydro_ring_assemblies() {
         ("OC(=O)C1C(C2CC2)=C1C1CC1", "[1,1':2',1''-tercyclopropan]-1'-ene-3'-carboxylic acid"),
         ("C12C3(CC(C=C1)C2)C1CCC(C3)C1", "2,2'-spirobi[bicyclo[2.2.1]heptan]-5-ene"),
         ("C1SCC23C=CC=CC12CC3", "1H,3H-3a,7a-ethano-2-benzothiophene"),
+    ]);
+}
+
+/// 環の中の三重結合: mancude の環の名前に `didehydro` を付ける (P-31.2.4)。
+#[test]
+fn didehydro_rings() {
+    check(&[
+        ("C1#CC=CC=C1", "1,2-didehydrobenzene"),
+        ("N=1C#CC=CC1", "2,3-didehydropyridine"),
+        ("[SiH2]1[SiH2]C#C[SiH2][SiH2]C=C1", "3,4-didehydro-1,2,5,6-tetrahydro-1,2,5,6-tetrasilocine"),
+        ("[SiH2]1[SiH2]C#C[SiH2][SiH2]C#C1", "3,4,7,8-tetradehydro-1,2,5,6-tetrahydro-1,2,5,6-tetrasilocine"),
+        ("OC(=O)CCC(=O)N1Cc2ccccc2C#Cc2ccccc12", "4-[11,12-didehydrodibenzo[b,f]azocin-5(6H)-yl]-4-oxobutanoic acid"),
+        ("C1CCC#CCCC1", "cyclooctyne"),
+        ("C1CC2C(CO)C2CCC#C1", "(bicyclo[6.1.0]non-4-yn-9-yl)methanol"),
     ]);
 }

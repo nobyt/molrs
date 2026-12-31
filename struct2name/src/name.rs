@@ -1251,7 +1251,7 @@ impl<'a> Namer<'a> {
         let mut err = None;
         for n in &numberings {
             let hy: Vec<Hydro> = match &ring {
-                Some(r) => match r.comps.iter().enumerate().map(|(i, c)| self.hydro(c, &n[i], j, r)).collect::<R<Vec<_>>>() {
+                Some(r) => match r.comps.iter().enumerate().map(|(i, c)| self.hydro(c, &n[i], j, r).map(|h| Hydro { yne: self.ynes(c), ..h })).collect::<R<Vec<_>>>() {
                     Ok(h) => h,
                     Err(e) => {
                         err = Some(e);
@@ -1271,7 +1271,7 @@ impl<'a> Namer<'a> {
             let gaps = dbl.iter().chain(&trp).filter(|x| x.1.contains('(')).count();
             let mut whole: Vec<Loc> = dbl.iter().chain(&trp).flat_map(|x| if x.1.contains('(') { vec![at(n, x.2), at(n, x.3)] } else { vec![x.0.clone()] }).collect();
             whole.sort();
-            let mut unsat = l(hy.iter().flat_map(|h| h.hydro.iter().chain(&h.added).copied()).collect());
+            let mut unsat = l(hy.iter().flat_map(|h| h.hydro.iter().chain(&h.added).chain(&h.yne).copied()).collect());
             unsat.append(&mut ene);
             unsat.sort();
             let tagged = |t: &At2| At::Tag(t.pos.map_or(t.tag.to_string(), |a| format!("{}{}", t.tag, at(n, a))));
@@ -1364,7 +1364,7 @@ impl<'a> Namer<'a> {
             let mut ns = j.core.iter().filter(|&&a| m.el(a) == "N").peekable();
             let named = !matches!(&j.end, End::Add(w) if !bare_h(w) && (ns.peek().is_none() || ns.any(|&a| m.atoms[a].h > 0)) || !j.extra.is_empty());
             same && ch && term && named && !(matches!(j.end, End::Yl(_)) && ring.is_some() && !plain_carbocycle) && ez.is_empty() && !matches!(t.as_str(), "oxo" | "imino") && !t.ends_with("ylidene") && atoms.iter().all(|&a| m.atoms[a].h == 0 || !m.is_c(a) && ring.is_none())
-        } && hy.iter().all(|h| h.hydro.is_empty() && h.ind.is_empty() && h.added.is_empty());
+        } && hy.iter().all(|h| h.hydro.is_empty() && h.ind.is_empty() && h.added.is_empty() && h.yne.is_empty());
         // 倍数命名の単位: つなぐ位置を必ず書く
         let unit = subs.iter().map(|x| &x.1).chain(j.extra.iter().map(|x| &x.1)).any(|s| s.text == "\u{1}");
         let (lone, whole) = (lone && !unit && !achain, whole && !unit && !achain);
@@ -1423,6 +1423,12 @@ impl<'a> Namer<'a> {
         // hydro と指示水素
         let mut hs: Vec<Loc> = hy.iter().flat_map(|h| h.hydro.iter()).map(|&a| at(&n, a)).collect();
         hs.sort();
+        // `3,4-didehydro-1,2,5,6-tetrahydro-…` (P-31.2.4)
+        let mut ys: Vec<Loc> = hy.iter().flat_map(|h| h.yne.iter()).map(|&a| at(&n, a)).collect();
+        ys.sort();
+        if !ys.is_empty() {
+            body.push_str(&format!("{}-{}dehydro{}", join(&ys), di(ys.len()), if hs.is_empty() { "" } else { "-" }));
+        }
         if !hs.is_empty() {
             // すべての位置が飽和ならロカントを省く (`octahydro-1H-indole`)
             if self.opt.full || hy.len() > 1 || !hy[0].all {
@@ -1779,12 +1785,18 @@ impl<'a> Namer<'a> {
                 let (la, lb) = (n[k][&a].clone(), n[k][&b].clone());
                 let (lo, hi) = if la < lb { (la, lb) } else { (lb, la) };
                 let txt = if hi.n == lo.n + 1 { lo.to_string() } else { format!("{lo}({})", hi) };
-                if o == 2 { d.push((lo, txt, a, b)) } else { t.push((lo, txt, a, b)) }
+                if o == 2 && !m.yne.contains(&key(a, b)) { d.push((lo, txt, a, b)) } else { t.push((lo, txt, a, b)) }
             }
         }
         d.sort();
         t.sort();
         (d, t)
+    }
+
+    /// mancude 名の環で `didehydro` と書く原子。
+    fn ynes(&self, c: &rings::Comp) -> Vec<usize> {
+        let on = |b: &&(usize, usize)| c.style == Style::Mancude && c.atoms.contains(&b.0) && c.atoms.contains(&b.1);
+        self.m.yne.iter().filter(on).flat_map(|b| [b.0, b.1]).collect()
     }
 
     /// mancude 名の環の水素: 指示水素・付加水素・hydro。
@@ -1842,7 +1854,7 @@ impl<'a> Namer<'a> {
             let ind = pairs.into_iter().find(|v| pm(v));
             if let Some(ind) = ind {
                 let hydro = sat.iter().copied().filter(|a| !ind.contains(a)).collect();
-                return Ok(Hydro { ind: ind.to_vec(), added: vec![], hydro, all: false });
+                return Ok(Hydro { ind: ind.to_vec(), added: vec![], hydro, all: false, ..Hydro::default() });
             }
         }
         if spiro || self.opt.plain_h {
@@ -1850,7 +1862,7 @@ impl<'a> Namer<'a> {
             let rest: Vec<usize> = sat.iter().copied().filter(|a| !free.contains(a)).collect();
             let ind = pick(&rest, 4, &|v| pm(&[&fr[..], v].concat())).ok_or_else(fail)?;
             let hydro = rest.into_iter().filter(|a| !ind.contains(a)).collect();
-            return Ok(Hydro { ind, added: vec![], hydro, all: false });
+            return Ok(Hydro { ind, added: vec![], hydro, all: false, ..Hydro::default() });
         }
         let ind = pick(&sat, 4, &|v| pm(v)).ok_or_else(fail)?;
         // 主特性基・遊離原子価がすべて収まるなら、指示水素をその位置に置く (P-58.2.3.1.1):
@@ -1863,7 +1875,7 @@ impl<'a> Namer<'a> {
                 let hydro = rest.into_iter().filter(|a| !ind.contains(a)).collect();
                 // `octahydro-3aH-indole-3a-carboxylic acid`
                 let all = fr.iter().all(|&a| m.is_c(a)) && sat.len() == cap.len() && c.fixed.is_empty();
-                return Ok(Hydro { all, ind, added: vec![], hydro });
+                return Ok(Hydro { all, ind, added: vec![], hydro, ..Hydro::default() });
             }
         }
         let o: Vec<usize> = free.iter().copied().filter(|a| !ind.contains(a)).collect();
@@ -1871,7 +1883,7 @@ impl<'a> Namer<'a> {
         let fixed = [&ind[..], &o[..]].concat();
         let added = pick(&rest, 4, &|v| pm(&[&fixed[..], v].concat())).ok_or_else(fail)?;
         let hydro = rest.into_iter().filter(|a| !added.contains(a)).collect();
-        Ok(Hydro { all: sat.len() == cap.len() && (c.fixed.is_empty() || ind.is_empty() || !self.opt.full), ind, added, hydro })
+        Ok(Hydro { all: sat.len() == cap.len() && (c.fixed.is_empty() || ind.is_empty() || !self.opt.full), ind, added, hydro, ..Hydro::default() })
     }
 
     /// 環の結合だけで完全マッチングがあるか。
@@ -3179,6 +3191,8 @@ struct Hydro {
     added: Vec<usize>,
     /// hydro 接頭語
     hydro: Vec<usize>,
+    /// didehydro 接頭語
+    yne: Vec<usize>,
     /// 水素を足せる位置がすべて飽和
     all: bool,
 }
