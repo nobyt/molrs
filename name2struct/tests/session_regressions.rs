@@ -3465,3 +3465,11 @@ fn ester_followed_by_sulfonate_acid_salt() {
     same("p-Nitrobenzyl glycinate tosylate", "CC1=CC=C(C=C1)S(=O)(=O)O.C1=CC(=CC=C1COC(=O)CN)[N+](=O)[O-]");
     same("methyl methanesulfonate", "CS(=O)(=O)OC");
 }
+
+#[test]
+fn ugi_library_peptide_shorthand() {
+    // PubChem の Ugi ライブラリ: `-NHPh(2-Me)` (置換アニリド)、`N(Acn)` (シアノメチル)、`nTyr` (4-ヒドロキシフェニルグリシン)
+    same("Boc-Gly-DL-Phg-NHPh(2-Me)", "C(C(=O)NC1=C(C=CC=C1)C)(NC(CNC(=O)OC(C)(C)C)=O)C1=CC=CC=C1");
+    same("Boc-DL-Ala-DL-N(Acn)Phg-NHBn", "CC(C(=O)N(CC#N)C(C1=CC=CC=C1)C(=O)NCC2=CC=CC=C2)NC(=O)OC(C)(C)C");
+    same("Boc-Gly-DL-N(Et)nTyr-NHiPr", "CCN(C(C1=CC=C(C=C1)O)C(=O)NC(C)C)C(=O)CNC(=O)OC(C)(C)C");
+}
