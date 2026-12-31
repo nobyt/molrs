@@ -428,6 +428,12 @@ static TABLE: &[IonDef] = &[
     i(&["sulfuroperoxoate"], "[O-]S(=O)(=O)OO", ION),
     i(&["pyrocarbonate"], "[O-]C(=O)OC(=O)[O-]", ION),
     i(&["hydrogen pyrocarbonate"], "[O-]C(=O)OC(=O)O", ION),
+    // エステルの語の後の `diborate`, `disilicate`, `diphosphite` (金属塩では 2 つの陰イオン)
+    i(&["pyroborate"], "[O-]B([O-])OB([O-])[O-]", ION),
+    i(&["hypodiborate"], "[O-]B([O-])B([O-])[O-]", ION),
+    i(&["pyrosilicate"], "[O-][Si]([O-])([O-])O[Si]([O-])([O-])[O-]", ION),
+    i(&["pyrophosphite"], "[O-]P([O-])OP([O-])[O-]", ION),
+    i(&["pyroarsorate"], "[O-][As](=O)([O-])O[As](=O)([O-])[O-]", ION),
     i(&["pyrosulfate"], "[O-]S(=O)(=O)OS(=O)(=O)[O-]", ION),
     i(&["metabisulfite"], "[O-]S(=O)S(=O)(=O)[O-]", ION),
     i(&["tetrafluoroborate"], "F[B-](F)(F)F", ION),

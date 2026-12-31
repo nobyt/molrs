@@ -388,6 +388,10 @@ pub(super) fn dicarbonate_ester(n: Normalized) -> Normalized {
             let new = match last {
                 "dicarbonate" => "pyrocarbonate",
                 "disulfate" => "pyrosulfate",
+                "diborate" => "pyroborate",
+                "disilicate" => "pyrosilicate",
+                "diphosphite" => "pyrophosphite",
+                "diarsorate" => "pyroarsorate",
                 _ => "",
             };
             let words = if last == "dicarbonate" { head.strip_suffix(" hydrogen").unwrap_or(head) } else { head };
