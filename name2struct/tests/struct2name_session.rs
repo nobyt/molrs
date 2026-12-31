@@ -869,6 +869,14 @@ fn amide_and_hydrazide_prefixes() {
             "5a,6-dihydroxy-2,5,11,11-tetramethyldecahydro-6,9-(epoxyethano)-8,9b-methanobenzo[cd]azulene-7,10(2H)-dione",
             "CC1CCC2C(CC3C24C1(C5(C(=O)C(C3C(CO5)(C)C)C4=O)O)O)C",
         ),
+        ("10b,10c-dimethyl-5,9-dihydro-4H-pyrene", "C1=CC=C2CCC3C=CC=C4CC=C1C2(C34C)C"),
+        ("6a,12c-dihydroperylene", "C=1C=CC2=CC=CC3C4=CC=CC5=CC=CC(=C45)C1C23"),
+        ("12b,12c-dihydrobenzo[a]pyrene", "C=12C(=CC3=CC=C4C=CC=C5C=CC1C3C45)C=CC=C2"),
+        ("N-(4l5-dinaphtho[2,1-d:1',2'-f][1,3,2]dioxaphosphepin-4-ylidene)methanesulfonamide", "CS(=O)(=O)N=P1OC2=C(C3=C(O1)C=CC1=CC=CC=C31)C1=CC=CC=C1C=C2"),
+        // 二つの hydro の炭素の陰イオン
+        ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
+        ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),
+        ("2,5-dihydrothiophene-2,5-diide", "S1[C-]=CC=[C-]1"),
         // CAS の配向のストリキニーネ
         (
             "4a,5,5a,7,8,13a,15,15a,15b,16-decahydro-2H-4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one",

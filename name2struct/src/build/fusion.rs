@@ -834,6 +834,21 @@ pub(super) fn interior_labels(f: &mut Frag) {
             x.alias = if x.alias.is_empty() { t } else { format!("{}|{t}", x.alias) };
         }
     }
+    // 表の番号 (ペリレンの 3a1, 9a1) や配列の順の文字と違う前の番号も
+    let mut lab = old.clone();
+    let carbons: Vec<usize> = ins.iter().copied().filter(|&a| f.atoms[a].elem == "C" && !old[a].is_empty()).collect();
+    for &a in &carbons {
+        lab[a].clear();
+    }
+    let hetero: Vec<usize> = ins.iter().copied().filter(|a| !carbons.contains(a)).collect();
+    if old_interior(f, &mut lab, &carbons, &hetero).is_some() {
+        for a in carbons {
+            if f.find_label(&lab[a]).is_none() {
+                let x = &mut f.atoms[a];
+                x.alias = if x.alias.is_empty() { lab[a].clone() } else { format!("{}|{}", x.alias, lab[a]) };
+            }
+        }
+    }
 }
 
 /// 内部の原子 `a` からいちばん近い周辺の原子までの結合の数と、その番号 (小さい順)。
@@ -996,4 +1011,40 @@ fn number_from(
         }
     }
     Some(lab)
+}
+
+/// 内部の炭素 `rest` の前の番号: 隣の番号の次の文字のうち、空いていて最も大きいもの (ピレンの 10b, 10c、
+/// ペリレンの 9b, 12c、CAS のストリキニーネの 13a, 15b)。
+fn old_interior(f: &Frag, lab: &mut [String], rest: &[usize], hetero: &[usize]) -> Option<()> {
+    let mut rest = rest.to_vec();
+    while !rest.is_empty() {
+        let used: HashSet<&String> = lab.iter().collect();
+        let next = |l: &str| {
+            let (k, s) = super::label_key(l);
+            let c = s.bytes().next().map_or(b'a', |c| c + 1);
+            format!("{k}{}", c as char)
+        };
+        let mut best: Option<((u32, String), usize, String)> = None;
+        for &a in &rest {
+            for y in f.neighbors(a).into_iter().filter(|y| !lab[*y].is_empty() && !hetero.contains(y)) {
+                let t = next(&lab[y]);
+                let k = super::label_key(&t);
+                if !used.contains(&t) && best.as_ref().is_none_or(|b| k > b.0) {
+                    best = Some((k, a, t));
+                }
+            }
+        }
+        // (隣の次の文字がどれも使われているとき、ヘテロ原子だけに付いた炭素)
+        let (a, t) = match best {
+            Some((_, a, t)) => (a, t),
+            None => {
+                let (a, y) = rest.iter().find_map(|&a| f.neighbors(a).into_iter().filter(|&y| !lab[y].is_empty()).max_by_key(|&y| super::label_key(&lab[y])).map(|y| (a, y)))?;
+                let (k, _) = super::label_key(&lab[y]);
+                (a, (b'a'..=b'z').map(|c| format!("{k}{}", c as char)).find(|t| !used.contains(t))?)
+            }
+        };
+        lab[a] = t;
+        rest.retain(|&x| x != a);
+    }
+    Some(())
 }

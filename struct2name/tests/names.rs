@@ -2481,3 +2481,16 @@ fn fused_component_order() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 二つの hydro の炭素の陰イオン、陽イオン (前は von Baeyer 名になった)
+#[test]
+fn hydro_pair_ions() {
+    for (smi, want) in [
+        ("[CH-]1C=C[CH-]c2ccccc12", "1,4-dihydronaphthalene-1,4-diide"),
+        ("[CH-]1c2ccccc2[CH-]c2ccccc12", "9,10-dihydroanthracene-9,10-diide"),
+        ("[CH-]1C=CC2=C1C=C[CH-]2", "1,4-dihydropentalene-1,4-diide"),
+        ("[C-]1=CC=[C-]c2ccccc12", "naphthalene-1,4-diide"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
