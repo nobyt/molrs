@@ -930,6 +930,12 @@ fn ci_tag_strip(name: &str) -> Option<&str> {
 
 /// 末尾の純度 `, 98%`, ` 99.999%`, `, >=95%`, `,98.00%` を外した名前
 fn purity_strip(name: &str) -> Option<&str> {
+    // 質量分析の注記 `...; (Acyl-CoA); [M+H]+`, `... [M+H]+` と、`..., Free acid` (遊離酸の形)
+    for tag in ["; (Acyl-CoA); [M+H]+", "; [M+H]+", " [M+H]+", ", Free acid", ", free acid", ", Free"] {
+        if let Some(core) = name.trim_end().strip_suffix(tag).map(str::trim_end).filter(|c| !c.is_empty()) {
+            return Some(purity_strip(core).unwrap_or(core));
+        }
+    }
     // 試薬の品目の注記 `..., AldrichCPR`, `..., powder`, `..., analytical standard` (Sigma-Aldrich)
     const GRADES: &[&str] = &["AldrichCPR", "powder", "analytical standard", "technical grade", "anhydrous", "certified reference material", "crystalline", "solid", "ACS reagent", "BioXtra", "BioReagent",
         // CAS の `..., stereoisomer` (立体を決めない注記)

@@ -3513,3 +3513,13 @@ fn acyl_coenzyme_a_thioesters() {
     same("methylmalonyl-CoA", &coa.replace("{}", "C(=O)C(C)C(=O)O"));
     same("3-hydroxy-3-methylglutaryl-CoA", &coa.replace("{}", "C(=O)CC(C)(O)CC(=O)O"));
 }
+
+#[test]
+fn trailing_mass_spec_and_free_acid_notes() {
+    // `...; (Acyl-CoA); [M+H]+`, `... [M+H]+`, `..., Free acid` は読み捨てる
+    same("benzoic acid [M+H]+", "C(C1=CC=CC=C1)(=O)O");
+    same("benzoic acid, Free acid", "C(C1=CC=CC=C1)(=O)O");
+    let a = name2struct::parse("3-Hydroxyisovaleryl-CoA; (Acyl-CoA); [M+H]+").unwrap().to_smiles().unwrap();
+    let b = name2struct::parse("3-Hydroxyisovaleryl-CoA").unwrap().to_smiles().unwrap();
+    assert_eq!(a, b);
+}
