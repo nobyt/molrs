@@ -3473,3 +3473,11 @@ fn ugi_library_peptide_shorthand() {
     same("Boc-DL-Ala-DL-N(Acn)Phg-NHBn", "CC(C(=O)N(CC#N)C(C1=CC=CC=C1)C(=O)NCC2=CC=CC=C2)NC(=O)OC(C)(C)C");
     same("Boc-Gly-DL-N(Et)nTyr-NHiPr", "CCN(C(C1=CC=C(C=C1)O)C(=O)NC(C)C)C(=O)CNC(=O)OC(C)(C)C");
 }
+
+#[test]
+fn keto_and_carbonoperoxoyl_prefixes() {
+    // 慣用の `keto` (= oxo) と `carbonoperoxoyl` (-C(=O)OOH)
+    same("4-ketopentanoic acid", "CC(=O)CCC(=O)O");
+    same("2-keto-glutaric acid", "C(CC(=O)O)C(=O)C(=O)O");
+    same("3-Carbonoperoxoyl-5-oxo-5-propan-2-yloxypentanoic acid", "C(=O)(OO)C(CC(=O)O)CC(OC(C)C)=O");
+}
