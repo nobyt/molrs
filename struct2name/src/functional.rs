@@ -184,12 +184,15 @@ impl Namer<'_> {
                 None => self.hydride_carbon(c),
                 x => Ok(x),
             },
-            "Ge" | "Sn" => self.hydride_carbon(c),
+            "Ge" | "Sn" | "Pb" => match self.hydride_carbon(c)? {
+                None if !self.opt.full => self.silanamine(c),
+                x => Ok(x),
+            },
             _ => Ok(None),
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
         // ヒドラジン・ジアゼンや水素化物に付いた `-carboxamide` などは接尾語なのでそのまま
-        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn") || m.el(c) == "B" && t.ends_with("amine");
+        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn" | "Pb") || m.el(c) == "B" && t.ends_with("amine");
         Ok(r.unwrap_or(None).map(|(k, t)| (if self.opt.full || suffix(&t) { k } else { rank::beyond_suffixes(k) }, t)).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
             Some((p, q)) if !self.opt.full && !outer_digit(p) && !labelled => (k, format!("{p}hydrazinecarb{q}")),
             _ => (k, t),
@@ -2401,13 +2404,15 @@ impl Namer<'_> {
     }
 
     /// `N,N-diethyl-1,1,1-trimethylsilanamine` (P-62.2.1.1): ケイ素は炭素より上位の母体。
-    /// ホウ素も同じ: `1,1-diethyl-N-methylboranamine` (P-68.1.4.1, P-44.1.2)。
+    /// ゲルマニウム・スズ・鉛・ホウ素も同じ: `1,1-diethyl-N-methylboranamine` (P-44.1.2)。
     fn silanamine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let amine = |n: usize| m.plain_n(n) && m.hydrazine_partner(n).is_none() && m.adj[n].iter().all(|x| x.1 == 1 && !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "Si" | "B"));
-        let boron = m.el(c) == "B";
-        let root = if boron { "borane" } else { "silane" };
-        if boron && m.adj[c].len() + usize::from(m.atoms[c].h) != 3 {
+        let amine = |n: usize| m.plain_n(n) && m.hydrazine_partner(n).is_none() && m.adj[n].iter().all(|x| x.1 == 1 && !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "Si" | "Ge" | "Sn" | "Pb" | "B"));
+        // 上位から (P-44.1.2)
+        const ROOTS: [(&str, &str); 5] = [("Si", "silane"), ("Ge", "germane"), ("Sn", "stannane"), ("Pb", "plumbane"), ("B", "borane")];
+        let Some(level) = ROOTS.iter().position(|x| x.0 == m.el(c)) else { return Ok(None) };
+        let root = ROOTS[level].1;
+        if level > 0 && m.adj[c].len() + usize::from(m.atoms[c].h) != if root == "borane" { 3 } else { 4 } {
             return Ok(None);
         }
         let near: Vec<usize> = m.adj[c].iter().map(|x| x.0).filter(|&b| m.el(b) == "N").collect();
@@ -2442,8 +2447,8 @@ impl Namer<'_> {
         let &[n] = &near[..] else { return Ok(None) };
         // ほかのアミンやケイ素の鎖があるときは、母体を比べる普通の道に任せる
         let other = (0..m.atoms.len()).any(|a| a != n && m.el(a) == "N" && amine(a));
-        // 窒素にケイ素も付いていれば、ケイ素のほうを母体にする
-        let lower = boron && m.adj[n].iter().any(|x| m.el(x.0) == "Si");
+        // 窒素に上位の元素も付いていれば、そちらを母体にする (`N-(dimethylboranyl)silanamine`)
+        let lower = m.adj[n].iter().any(|x| ROOTS[..level].iter().any(|r| r.0 == m.el(x.0)));
         if !amine(n) || other || lower || m.in_ring(c) || m.atoms[c].q != 0 || m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(x.0 == n || m.is_c(x.0) || m.halide(x.0).is_some())) {
             return Ok(None);
         }

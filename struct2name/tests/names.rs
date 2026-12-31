@@ -2098,6 +2098,15 @@ fn esters_of_boronic_and_borinic_acids() {
         ("CCB(O)Cl", "ethylboronochloridic acid"),
         ("COB(Cl)OC", "dimethyl borochloridate"),
         ("NB(c1ccccc1)C(=O)O", "amino(phenyl)boranecarboxylic acid"),
+        ("C[S@](=O)c1ccccc1", "(S)-(methanesulfinyl)benzene"),
+        ("C[S@](=O)c1ccc(C)cc1", "1-[(S)-methanesulfinyl]-4-methylbenzene"),
+        // スズ・ゲルマニウム・鉛の接尾語 (P-68.2)
+        ("CCCC[Sn](O)(CCCC)CCCC", "tributylstannanol"),
+        ("O[SnH](C([Si](C)(C)C)[Si](C)(C)C)C([Si](C)(C)C)[Si](C)(C)C", "bis[bis(trimethylsilyl)methyl]stannanol"),
+        ("C[Pb](C)(C)O", "trimethylplumbanol"),
+        ("C[Sn](C)(C)N(CC)CC", "N,N-diethyl-1,1,1-trimethylstannanamine"),
+        ("C[Ge](C)(N(C)C)N(C)C", "N,N,N',N',1,1-hexamethylgermanediamine"),
+        ("C[Si](C)(C)N[Sn](C)(C)C", "1,1,1-trimethyl-N-(trimethylstannyl)silanamine"),
     ] {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
