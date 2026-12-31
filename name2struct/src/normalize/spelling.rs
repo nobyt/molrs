@@ -2788,3 +2788,76 @@ pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(k, k + 1, String::new())])
 }
+
+/// `2-(1E)-1-propen-1-yl-`, `N3-(9Z)-9-octadecen-1-yl-`, `2-(1E)-1-Propen-1-ylcyclobutanone`: 置換基の立体を括弧なしで
+/// 置換基の前に書いた形。立体と置換基を `[...]` に入れる (`2-[(1E)-1-propen-1-yl]`)
+pub(super) fn unbracketed_substituent_stereo(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    let mut hits = vec![];
+    let mut i = 0;
+    while let Some(off) = t[i..].find("-(") {
+        let p = i + off;
+        i = p + 2;
+        // 前はロカント (`2`, `4'`, `N3`, `N`) で、その前は語頭か区切り
+        let ls = t[..p].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '\'')).map_or(0, |q| q + 1);
+        let loc = &t[ls..p];
+        let loc_ok = !loc.is_empty()
+            && (loc.bytes().all(|c| c.is_ascii_digit() || c == b'\'') || loc.starts_with('N') && loc[1..].bytes().all(|c| c.is_ascii_digit() || c == b'\''));
+        if !loc_ok || ls > 0 && !matches!(b[ls - 1], b'-' | b',' | b'(' | b'[' | b' ') {
+            continue;
+        }
+        let Some(cl) = t[p + 2..].find(')').map(|q| p + 2 + q) else { continue };
+        let st = &t[p + 2..cl];
+        let st_ok = !st.is_empty() && st.split(',').all(|d| {
+            let d = d.trim();
+            let core = d.trim_start_matches(|c: char| c.is_ascii_digit());
+            matches!(core, "E" | "Z")
+        });
+        if !st_ok || b.get(cl + 1) != Some(&b'-') {
+            continue;
+        }
+        // 置換基: 括弧の外の最初の `yl` (`ylidene` まで) で終わる
+        let ss = cl + 2;
+        let mut d = 0i32;
+        let mut end = None;
+        let lo = t.to_ascii_lowercase();
+        let mut k = ss;
+        while k < b.len() {
+            match b[k] {
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => {
+                    d -= 1;
+                    if d < 0 {
+                        break;
+                    }
+                }
+                b' ' | b',' if d == 0 => break,
+                b'y' if d == 0 && lo[k..].starts_with("yl") => {
+                    end = Some(if lo[k..].starts_with("ylidene") { k + 7 } else { k + 2 });
+                    break;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        let Some(e) = end else { continue };
+        // ロカントのない `(E)` で、置換基が括弧で閉じる入れ子の基の末尾 (`(2-methyl-3-phenyl-2-(E)-propenyl)`) なら、
+        // 前の数は二重結合の位置 (`(E)-2-propenyl`): 扱わない
+        let bare = !st.bytes().any(|c| c.is_ascii_digit());
+        if bare && matches!(b.get(e), Some(b')' | b']' | b'}')) {
+            continue;
+        }
+        // (`-(E)-propenyl` の `propenyl` は語の途中で終わらない)
+        if b.get(e).is_some_and(|c| c.is_ascii_lowercase()) && !lo[e..].starts_with(|c: char| "cbmpehnt".contains(c)) {
+            continue;
+        }
+        hits.push((p + 1, p + 1, "[".to_string()));
+        hits.push((e, e, "]".to_string()));
+        i = e;
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
