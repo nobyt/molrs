@@ -7,6 +7,7 @@
 //! 知らない記号が 1 つでもあれば `None`。
 
 use crate::condensed::{matching, read_smiles, result, salt, split_top, Ctx};
+use crate::structure::Component;
 use crate::ParseResult;
 
 /// 糖の骨格: 名前, 炭素数, アノマー炭素, D 体の OH の向き (デオキシでない中心を番号順に), 既定の絶対配置, デオキシの位置
@@ -526,6 +527,8 @@ fn chain(cx: &mut Ctx, text: &str, inner: bool, sugars: &mut usize) -> Option<It
                 }
                 let g = if let Some((_, s)) = NUCLEOBASES.iter().find(|x| x.0 == ag) {
                     cx.fresh(s)
+                } else if ag.starts_with("O-Cer(") {
+                    ceramide(&ag[2..])?
                 } else if let Some(o) = ag.strip_prefix("O-") {
                     format!("O{}", cx.group(o)?)
                 } else {
@@ -558,9 +561,147 @@ fn chain(cx: &mut Ctx, text: &str, inner: bool, sugars: &mut usize) -> Option<It
     }
 }
 
+/// 鎖 `24:1(15Z)`, `16:0`, `18:0(2OH[R])` のアシル
+fn acyl(spec: &str) -> Option<String> {
+    let (spec, oh) = match spec.strip_suffix("(2OH[R])").map(|s| (s, "[C:R](O)")).or_else(|| spec.strip_suffix("(2OH[S])").map(|s| (s, "[C:S](O)"))) {
+        Some((s, c)) => (s, Some(c)),
+        None => (spec, None),
+    };
+    let (nm, dbl) = match spec.find('(') {
+        Some(k) => (&spec[..k], Some(spec[k + 1..].strip_suffix(')')?)),
+        None => (spec, None),
+    };
+    let (n, m) = nm.split_once(':')?;
+    let (n, m): (usize, usize) = (n.parse().ok()?, m.parse().ok()?);
+    let mut z: Vec<(usize, char)> = Vec::new();
+    for x in dbl.into_iter().flat_map(|d| d.split(',')) {
+        let g = x.chars().last().filter(|c| matches!(c, 'E' | 'Z'))?;
+        z.push((x[..x.len() - 1].parse().ok()?, g));
+    }
+    if z.len() != m || !(2..=60).contains(&n) || z.iter().any(|&(p, _)| p < 3 || p >= n) || z.windows(2).any(|w| w[1].0 < w[0].0 + 2) {
+        return None;
+    }
+    let mut s = "C(=O)".to_string();
+    for k in 2..=n {
+        if let (2, Some(c)) = (k, oh) {
+            s += c;
+        } else if let Some((_, g)) = z.iter().find(|x| x.0 == k) {
+            s += &format!("[C:{g}]=");
+        } else {
+            s.push('C');
+        }
+    }
+    Some(s)
+}
+
+/// セラミド `Cer(d18:1/24:1(15Z))` の 1 位の O から書いた基
+fn ceramide(text: &str) -> Option<String> {
+    let (base, ac) = text.strip_prefix("Cer(")?.strip_suffix(')')?.split_once('/')?;
+    let tail = match base {
+        "d18:1" => "[C:R](O)[C:E]=CCCCCCCCCCCCCC",
+        "d18:0" => "[C:R](O)CCCCCCCCCCCCCCC",
+        "t18:0" => "[C:S](O)[C:R](O)CCCCCCCCCCCCCC",
+        _ => return None,
+    };
+    Some(format!("OC[C:S](N{}){tail}", acyl(ac)?))
+}
+
+/// ほかの 2 つの書き方を上の書き方に直す: `NeuAcalpha2-3Galbeta1-4Glcbeta-Cer(d18:1/16:0)`,
+/// `beta-D-Galp-(1->4)-[alpha-L-Fucp-(1->3)]-D-GlcpNAc`
+fn other_styles(name: &str) -> Option<String> {
+    let mut out = String::new();
+    if name.contains("->") {
+        // 糖の語の前の `alpha-`/`beta-` を結合の括弧へ
+        let mut t = name;
+        while !t.is_empty() {
+            if let Some(r) = t.strip_prefix(['(', '[']).filter(|_| !t.starts_with(|c: char| c == '(') || !t[1..].starts_with(|c: char| c.is_ascii_digit())) {
+                out.push('[');
+                t = r;
+                continue;
+            }
+            if t.starts_with([')', ']']) {
+                out.push(']');
+                t = t[1..].strip_prefix('-').unwrap_or(&t[1..]);
+                continue;
+            }
+            let (an, r) = if let Some(r) = t.strip_prefix("alpha-") {
+                ("a", r)
+            } else if let Some(r) = t.strip_prefix("beta-") {
+                ("b", r)
+            } else {
+                ("", t)
+            };
+            match r.find("-(") {
+                Some(k) if !r[..k].contains(['[', ']', '(', ')']) => {
+                    let e = k + r[k..].find(')')?;
+                    let (x, y) = r[k + 2..e].split_once("->")?;
+                    out += &format!("{}({}{x}-{y})", &r[..k], if an.is_empty() { "?" } else { an });
+                    t = r[e + 1..].strip_prefix('-').unwrap_or(&r[e + 1..]);
+                }
+                _ => {
+                    if r.is_empty() || r.contains(['(', ')', '[', ']']) {
+                        return None;
+                    }
+                    if !an.is_empty() {
+                        out += &format!("{an}-");
+                    }
+                    out += r;
+                    t = "";
+                }
+            }
+        }
+        return Some(out);
+    }
+    let (body, cer) = match name.find("-Cer(") {
+        Some(k) => (&name[..k], Some(&name[k + 1..])),
+        None => (name, None),
+    };
+    let mut t = body;
+    let mut linked = false;
+    loop {
+        let (a, b) = (t.find("alpha"), t.find("beta"));
+        let (k, len, c) = match (a, b) {
+            (Some(a), b) if b.is_none_or(|b| a < b) => (a, 5, 'a'),
+            (_, Some(b)) => (b, 4, 'b'),
+            _ => break,
+        };
+        let r = &t[k + len..];
+        if r.is_empty() {
+            // 最後の糖のアノマー
+            out += &t[..k];
+            out += &format!("({c})");
+            t = "";
+            break;
+        }
+        let link: Vec<char> = r.chars().take(3).collect();
+        if link.len() < 3 || !link[0].is_ascii_digit() || link[1] != '-' || !link[2].is_ascii_digit() {
+            return None;
+        }
+        out += &format!("{}({c}{}-{})", &t[..k], link[0], link[2]);
+        t = &r[3..];
+        linked = true;
+    }
+    out += t;
+    match cer {
+        Some(c) => out += &format!("-O-{c}"),
+        // (`…GlcNAcbeta` は遊離の糖)
+        None if out.ends_with("(a)") || out.ends_with("(b)") => out += "-OH",
+        None => {}
+    }
+    (linked || cer.is_some()).then(|| out.replace("KDN", "Kdn"))
+}
+
 /// 名前全体が糖の簡略表記なら読む。
 pub(crate) fn parse_condensed_sugar(name: &str) -> Option<ParseResult> {
-    if !name.is_ascii() || name.contains([' ', ';', '/', '{', '>']) || !name.contains('-') || name.len() > 4000 || !BASES.iter().any(|b| name.contains(b.name)) {
+    if name.is_ascii() && !name.contains([' ', ';', '{']) && (name.contains("alpha") || name.contains("beta")) && name.contains('-') && name.len() < 4000 && BASES.iter().any(|b| name.contains(b.name)) {
+        let r = read_condensed(&other_styles(name)?)?;
+        return Some(result(name, r));
+    }
+    Some(result(name, read_condensed(name)?))
+}
+
+fn read_condensed(name: &str) -> Option<Vec<Component>> {
+    if !name.is_ascii() || name.contains([' ', ';', '{', '>']) || name.contains('/') && !name.contains("-O-Cer(") || !name.contains('-') || name.len() > 4000 || !BASES.iter().any(|b| name.contains(b.name)) {
         return None;
     }
     let mut cx = Ctx::default();
@@ -586,5 +727,5 @@ pub(crate) fn parse_condensed_sugar(name: &str) -> Option<ParseResult> {
         c[0].count = m;
         components.append(&mut c);
     }
-    Some(result(name, components))
+    Some(components)
 }

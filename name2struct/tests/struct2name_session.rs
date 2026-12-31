@@ -1099,3 +1099,18 @@ fn condensed_oligosaccharides() {
     }
     assert!(name2struct::parse("Gal(b1-?)Glc").is_err());
 }
+
+/// ギリシャ文字の名前で書いた糖鎖 (LIPID MAPS のスフィンゴ糖脂質、矢印の結合)。期待値は PubChem の構造。
+#[test]
+fn glycan_notations_with_greek_letters() {
+    for (name, smiles) in [
+        ("alpha-Kdo-(2->8)-alpha-Kdo-(2->4)-alpha-Kdo", "C1[C@H]([C@H]([C@H](O[C@]1(C(=O)O)OC[C@H]([C@@H]2[C@@H]([C@@H](C[C@@](O2)(C(=O)O)O[C@@H]3C[C@@](O[C@@H]([C@@H]3O)[C@@H](CO)O)(C(=O)O)O)O)O)O)[C@@H](CO)O)O)O"),
+        ("NeuAcalpha2-3Galbeta1-4Glcbeta-Cer(d18:1/16:0)", "CCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)CO)O)O[C@@]3(C[C@@H]([C@H]([C@@H](O3)[C@@H]([C@@H](CO)O)O)NC(=O)C)O)C(=O)O)O)O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O"),
+    ] {
+        same(name, smiles);
+    }
+    // 矢印の書き方と略記は同じ構造 (Lewis x)
+    let smi = "C[C@@H]1O[C@@H](O[C@@H]2[C@@H](NC(C)=O)C(O)O[C@H](CO)[C@H]2O[C@@H]2O[C@H](CO)[C@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@H](O)[C@@H]1O";
+    same("beta-D-Galp-(1->4)-[alpha-L-Fucp-(1->3)]-D-GlcpNAc", smi);
+    same("Gal(b1-4)[Fuc(a1-3)]GlcNAc", smi);
+}
