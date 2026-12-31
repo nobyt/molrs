@@ -1006,6 +1006,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // チオアミドの保持名: `4-chlorothiobenzamide` を 4-(chlorothio)benzamide と読まない
         ("thioacetamide", "ethanethioamide", false, false, ""),
         ("thiobenzamide", "benzenecarbothioamide", false, false, ""),
+        ("thiobenzaldehyde", "benzenecarbothialdehyde", false, false, ""),
         ("selenoacetamide", "ethaneselenoamide", false, false, ""),
         ("selenobenzamide", "benzenecarboselenoamide", false, false, ""),
         ("selenoformamide", "methaneselenoamide", false, false, ""),
@@ -1074,6 +1075,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("enanthic acid", "heptanoic acid", false, true, ""),
         ("enanthate", "heptanoate", false, true, ""),
         ("pelargonic acid", "nonanoic acid", false, true, ""),
+        // ビタミン: 天然体の接頭語は保持名そのもの。`thiamine hydrochloride` は塩化物の塩酸塩 (PubChem)
+        ("d-pantothen", "pantothen", false, true, ""),
+        ("d-(+)-pantothen", "pantothen", false, true, ""),
+        ("thiamine hydrochloride", "thiamine chloride hydrochloride", false, true, ""),
+        ("thiamine mononitrate", "thiamine nitrate", false, true, ""),
         ("pelargonate", "nonanoate", false, true, ""),
         ("pelargonyl", "nonanoyl", false, true, ""),
         ("isocrotonic acid", "(2Z)-but-2-enoic acid", false, true, ""),
@@ -3002,6 +3008,88 @@ pub(super) fn coa_thioester(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `1D-myo-inositol 1,4,5-trisphosphate`, `L-myo-inositol`, `myo-inositol`: 番号の向き (1D/1L) を内部名で選ぶ。
+/// 向きのない `myo-inositol` は 1D とする (置換のないものは meso)
+pub(super) fn myo_inositol(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("myo-inositol") {
+        let i = from + k;
+        let e = i + "myo-inositol".len();
+        from = e;
+        let mut s0 = i;
+        let mut d = 'd';
+        for (p, c) in [("1d-", 'd'), ("1l-", 'l'), ("d-", 'd'), ("l-", 'l')] {
+            if lo[..i].ends_with(p) && !lo[..i - p.len()].ends_with(|c: char| c.is_ascii_alphanumeric()) {
+                s0 = i - p.len();
+                d = c;
+                break;
+            }
+        }
+        // (`phospho-(1'-myo-inositol)` は脂質の保持名、`scyllo` などの語の一部は除く)
+        if lo[..s0].ends_with("'-") || lo[..s0].ends_with(|c: char| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        if lo[e..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        hits.push((s0, e, format!("myoinositol{d}")));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    let n = replace_hits(n, &t, hits);
+    inositol_phosphate_word(n)
+}
+
+/// `myoinositold 1,4,5-trisphosphate` → `1,4,5-tris(phosphono)myoinositold` (ロカントは O の位置)。
+/// 同じ語の `2-O-methyl-` の `O-` も除く (O にロカントを付けてある)
+fn inositol_phosphate_word(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some(i) = t.find("myoinositol") else { return n };
+    let e = i + "myoinositol".len() + 1;
+    let ws = t[..i].rfind(' ').map_or(0, |p| p + 1);
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    // 同じ語の `-O-`
+    let b = t.as_bytes();
+    for k in ws..i.saturating_sub(2) {
+        if b[k].is_ascii_digit() && &t[k + 1..k + 4] == "-O-" {
+            hits.push((k + 1, k + 3, String::new()));
+        }
+    }
+    let rest = &t[e..];
+    let lr = rest.to_ascii_lowercase();
+    if let Some(w) = lr.strip_prefix(' ') {
+        let wend = w.find([' ', ';']).unwrap_or(w.len());
+        let wend = if w[..wend].ends_with(',') { wend - 1 } else { wend };
+        let word = &w[..wend];
+        let (locs, body) = match word.split_once('-') {
+            Some((l, b)) if !l.is_empty() && l.split(',').all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_digit()) => (l.to_string(), b),
+            _ => (String::new(), word),
+        };
+        let m = [("hexakis", 6), ("pentakis", 5), ("tetrakis", 4), ("tris", 3), ("tri", 3), ("bis", 2), ("di", 2), ("mono", 1), ("", 1)]
+            .iter()
+            .find_map(|(p, k)| body.strip_prefix(p).filter(|r| *r == "phosphate").map(|_| *k));
+        if let Some(m) = m {
+            let locs = if locs.is_empty() && m == 6 { "1,2,3,4,5,6".to_string() } else { locs };
+            if !locs.is_empty() && locs.split(',').count() == m {
+                let mult = ["", "", "bis", "tris", "tetrakis", "pentakis", "hexakis"][m];
+                let pre = if m == 1 { format!("{locs}-phosphono-") } else { format!("{locs}-{mult}(phosphono)") };
+                // 前の接頭語があればハイフンでつなぐ
+                hits.push((ws, ws, pre));
+                hits.push((e, e + 1 + wend, String::new()));
+            }
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
 /// ビオチン = 5-[(3aS,4S,6aR)-2-oxohexahydrothieno[3,4-d]imidazol-4-yl]pentanoic acid (天然の D 体)。
 /// `biotinyl`/`biotinoyl` (アシル)、`biotinamido`、`biotinamide`、語の `biotin` を体系名にする
 pub(super) fn biotin(n: Normalized) -> Normalized {
@@ -3121,6 +3209,78 @@ pub(super) fn bitartrate(n: Normalized) -> Normalized {
     let quaternary = head.ends_with("ium") || head.ends_with("choline") || head.ends_with("carnitine");
     let r = if quaternary { " hydrogen L-tartrate" } else { " L-tartaric acid" };
     replace_hits(n, &t, vec![(i, e, r.to_string())])
+}
+
+/// ロカントのない環の基で、既定の位置 (最小ロカント) が PubChem/OPSIN と違うもの: `morpholinyl` は N の 4-yl、
+/// `1,2,3,4-tetrahydroquinolyl` は N の 1-yl (hydro の前の quinoline では N1 に H がないので 2 位に付いていた)
+pub(super) fn unlocanted_n_ring_yl(n: Normalized) -> Normalized {
+    const RULES: &[(&str, &str, &str)] = &[
+        ("thiomorpholinyl", "thiomorpholin-4-yl", ""),
+        ("morpholinyl", "morpholin-4-yl", ""),
+        ("tetrahydroquinolinyl", "tetrahydroquinolin-1-yl", "1,2,3,4-"),
+        ("tetrahydroquinolyl", "tetrahydroquinolin-1-yl", "1,2,3,4-"),
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits: Vec<(usize, usize, String)> = vec![];
+    for &(w, r, need) in RULES {
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(w) {
+            let i = from + k;
+            let e = i + w.len();
+            from = e;
+            if hits.iter().any(|h| h.0 < e && i < h.1) {
+                continue;
+            }
+            let before = &lo[..i];
+            // (`2-morpholinyl`, `4-morpholinyl` はロカント付き。`thiomorpholinyl` の中の morpholinyl、`isoquinolyl` は除く)
+            if need.is_empty() && before.ends_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            if !need.is_empty() && !before.ends_with(need) {
+                continue;
+            }
+            let pre = before.strip_suffix(need).unwrap_or(before);
+            if pre.ends_with(|c: char| c.is_ascii_digit()) || pre.ends_with('-') && pre[..pre.len() - 1].ends_with(|c: char| c.is_ascii_digit() || c == '\'') {
+                continue;
+            }
+            // (後ろが yl の続き `morpholinylidene` などなら読まない)
+            if lo[e..].starts_with("idene") || lo[e..].starts_with("ene") {
+                continue;
+            }
+            hits.push((i, e, r.to_string()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `N-methyl-4-methoxy-benzylamine` (PubChem): 番号付きの接頭語と `benzylamine` の間のハイフンを除く
+/// (ハイフンで区切ると 4-methoxy が amine の兄弟になり、N- の読みが崩れる)
+pub(super) fn hyphen_before_benzylamine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("-benzylamine") {
+        let i = from + k;
+        from = i + 1;
+        let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |p| p + 1);
+        let pre = &lo[ws..i];
+        // 直前が小文字の接頭語で、その接頭語に番号のロカントがある (`4-methoxy-`)
+        let last = pre.rsplit('-').next().unwrap_or("");
+        let has_loc = pre.split('-').rev().nth(1).is_some_and(|l| l.split(',').all(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())));
+        if last.len() > 2 && last.bytes().all(|c| c.is_ascii_lowercase()) && has_loc {
+            hits.push((i, i + 1, String::new()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
 }
 
 /// `octanoylcarnitine`, `acetyl-L-carnitine`, `L-carnitine`: アシル基は 3 位の O に付く。L = 3R、D = 3S

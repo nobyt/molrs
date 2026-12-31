@@ -1521,6 +1521,10 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("rac-glycero-3-phospho-l-serine", "rac-glycero-3-phospho-l-serine", "OCC(O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-sn-glycerol)", "sn-glycero-3-phospho-(1'-sn-glycerol)", "OC[C@@H](O)COP(=O)(O)OC[C@@H](O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-rac-glycerol)", "sn-glycero-3-phospho-(1'-rac-glycerol)", "OC[C@@H](O)COP(=O)(O)OCC(O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
+    // myo-イノシトール: 1D の番号 (CID 439456 D-Ins(1,4,5)P3 から) と 1L の番号 (1L-n = 1D の 3,2,1,6,5,4)。
+    // ロカントは O に付ける (`1,4,5-trisphosphate`)。内部名は正規化だけが書く
+    RingDef { allow_suffix: false, ..r("myoinositold", "myoinositold", "[C@@H]1(O)[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O", "- 1 - 2 - 3 - 4 - 5 - 6", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("myoinositoll", "myoinositoll", "[C@@H]1(O)[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O", "- 3 - 2 - 1 - 6 - 5 - 4", sets::OLD) },
     // `-(1'-myo-inositol)`: PubChem の参照 (LIPID MAPS) は環の立体を 1 つだけ持つ。その形のまま
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-myo-inositol)", "sn-glycero-3-phospho-(1'-myo-inositol)", "OC[C@@H](O)COP(=O)(O)OC1C([C@@H](C(C(C1O)O)O)O)O", "1 - - 2 - - - - - - - - - - - - - - - - -", sets::OLD) },
     // カルジオリピン (正規化が `1'-[...-sn-glycero-3-phospho],3'-[...]-sn-glycerol` をこの内部名の接頭語にする):
@@ -1673,6 +1677,27 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1|N - 2|N2|N''' 3|N3|N'' - 4|N4|N'''' 5|N5|N'", DialectSet::of(&[PubChem, Cas])) },
     // tryptamine = 2-(1H-indol-3-yl)ethanamine (`N,N-dimethyltryptamine`, `5-methoxytryptamine`)
     RingDef { allow_suffix: false, ..r("tryptamine", "tryptamin", "NCCc1c[nH]c2ccccc12", "N|Nomega - - 3 2 1 7a 7 6 5 4 3a", DialectSet::of(&[PubChem, Cas])) },
+    // ビタミン・代謝物の保持名 (PubChem の構造。glutathione は Cys の S に `S-` で置換できる)。
+    // (PubChem は `thiamine pyrophosphate` を双性イオン、`thiamine diphosphate` を陽イオンで描く)
+    RingDef { allow_suffix: false, ..r("glutathione", "glutathion", "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O", "- - - - - - - - - S - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("creatine", "creatin", "CN(CC(=O)O)C(=N)N", "- - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("creatinine", "creatinin", "CN1CC(=O)N=C1N", "- - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("folic acid", "folic acid", "C1=CC(=CC=C1C(=O)N[C@@H](CCC(=O)O)C(=O)O)NCC2=CN=C3C(=N2)C(=O)NC(=N3)N", "- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("riboflavin", "riboflavin", "CC1=CC2=C(C=C1C)N(C3=NC(=O)NC(=O)C3=N2)C[C@@H]([C@@H]([C@@H](CO)O)O)O", "- - - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("pyridoxine", "pyridoxin", "CC1=NC=C(C(=C1O)CO)CO", "- - - - - - - - - - - O5'", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("pyridoxal", "pyridoxal", "CC1=NC=C(C(=C1O)C=O)CO", "- - - - - - - - - - - O5'", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("pyridoxamine", "pyridoxamin", "CC1=NC=C(C(=C1O)CN)CO", "- - - - - - - - - - - O5'", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("pantothenic acid", "pantothenic acid", "CC(C)(CO)[C@H](C(=O)NCCC(=O)O)O", "- - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("pantothenate", "pantothenate", "CC(C)(CO)[C@H](C(=O)NCCC(=O)[O-])O", "- - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("niacin", "niacin", "OC(=O)c1cccnc1", "- - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("glutathione disulfide", "glutathione disulfide", "C(CC(=O)N[C@@H](CSSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N)C(=O)NCC(=O)O)[C@@H](C(=O)O)N", "- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("oxidized glutathione", "oxidized glutathione", "C(CC(=O)N[C@@H](CSSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N)C(=O)NCC(=O)O)[C@@H](C(=O)O)N", "- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamine pyrophosphate", "thiamine pyrophosphate", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCOP(=O)(O)OP(=O)(O)[O-]", "- - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamine diphosphate", "thiamine diphosphate", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCOP(=O)(O)OP(=O)(O)O", "- - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamin pyrophosphate", "thiamin pyrophosphate", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCOP(=O)(O)OP(=O)(O)[O-]", "- - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamin diphosphate", "thiamin diphosphate", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCOP(=O)(O)OP(=O)(O)O", "- - - - - - - - - - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamin", "thiamin", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCO", "- - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("thiamine", "thiamin", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCO", "- - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
     // 生体アミン: tyramine, dopamine, serotonin (= 5-hydroxytryptamine), octopamine, putrescine, cadaverine
     // (`N-acetyldopamine`, `N-acetylserotonin`, `N,N-dimethyltyramine`; 環の番号はフェニル・インドールのもの)
     RingDef { allow_suffix: false, ..r("tyramine", "tyramin", "NCCc1ccc(O)cc1", "N - - 1 2 3 4 - 5 6", DialectSet::of(&[PubChem, Cas])) },

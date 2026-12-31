@@ -3566,3 +3566,56 @@ fn biotin_trivial_names() {
     same("N-biotinylglycine", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCC(=O)O)NC(=O)N2");
     same("6-biotinamidohexanoic acid", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCCCCCC(=O)O)NC(=O)N2");
 }
+
+#[test]
+fn myo_inositol_and_phosphates() {
+    // 1D の番号は D-Ins(1,4,5)P3 (CID 439456)、1L-n = 1D の 3,2,1,6,5,4
+    same("myo-inositol", "O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O");
+    same("D-myo-inositol 1,4,5-trisphosphate", "[C@H]1([C@@H]([C@H]([C@@H]([C@H]([C@@H]1OP(=O)(O)O)O)OP(=O)(O)O)OP(=O)(O)O)O)O");
+    same("L-myo-Inositol 1,4,5-trisphosphate", "[C@@H]1([C@H]([C@@H]([C@H]([C@@H]([C@H]1OP(=O)(O)O)O)OP(=O)(O)O)OP(=O)(O)O)O)O");
+    // (脂質の `phospho-(1'-myo-inositol)` は別の保持名のまま)
+    assert!(name2struct::parse("1-(9Z-octadecenoyl)-sn-glycero-3-phospho-(1'-myo-inositol)").is_ok());
+}
+
+#[test]
+fn vitamin_and_metabolite_trivial_names() {
+    same("Glutathione", "C(CC(=O)N[C@@H](CS)C(=O)NCC(=O)O)[C@@H](C(=O)O)N");
+    same("S-Methylglutathione", "CSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N");
+    same("Glutathione Disulfide", "C(CC(=O)N[C@@H](CSSC[C@@H](C(=O)NCC(=O)O)NC(=O)CC[C@@H](C(=O)O)N)C(=O)NCC(=O)O)[C@@H](C(=O)O)N");
+    same("Folic Acid", "C1=CC(=CC=C1C(=O)N[C@@H](CCC(=O)O)C(=O)O)NCC2=CN=C3C(=N2)C(=O)NC(=N3)N");
+    same("Thiamine Hydrochloride", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCO.Cl.[Cl-]");
+    same("Pyridoxal 5'-phosphate", "CC1=NC=C(C(=C1O)C=O)COP(=O)(O)O");
+    same("Calcium Pantothenate", "CC(C)(CO)[C@H](C(=O)NCCC(=O)[O-])O.CC(C)(CO)[C@H](C(=O)NCCC(=O)[O-])O.[Ca+2]");
+    same("Creatinine", "CN1CC(=O)N=C1N");
+    // (ロカントのない接頭語は位置が決まらない: `methylglutathione` は PubChem では N-メチル)
+    assert!(name2struct::parse("Methylglutathione").is_err());
+}
+
+#[test]
+fn n_locant_alkyl_is_not_nested_into_n_free_group() {
+    // N のロカントのアルキルは phenoxy / morpholino に入れ子にしない (PubChem, OPSIN)
+    same("N,N-Diethylmorpholinoacetamide", "CCN(CC)C(=O)CN1CCOCC1");
+    same("N-ethylphenoxyacetamide", "CCNC(=O)COC1=CC=CC=C1");
+    // `4-methoxy-benzylamine` のハイフン、`thiobenzaldehyde`
+    same("N-[isopropylsulfonyl]-4-methoxy-benzylamine", "CC(C)S(=O)(=O)NCC1=CC=C(C=C1)OC");
+    same("4-(2-Fluoroprop-2-enyl)thiobenzaldehyde", "C=C(CC1=CC=C(C=C1)C=S)F");
+}
+
+#[test]
+fn ring_yl_hydrazone_locant_and_weinreb_amide() {
+    // `2-quinolinylhydrazone` は quinolin-2-yl (母体の 2 位ではない)
+    same("1,3-Benzodioxole-5-carbaldehyde 2-quinolinylhydrazone", "C1OC2=C(O1)C=C(C=C2)C=NNC3=NC4=CC=CC=C4C=C3");
+    same("propanetrione 2-phenylhydrazone", "O=CC(=NNC1=CC=CC=C1)C=O");
+    // `acid methoxy-methyl-amide` = N-methoxy-N-methyl
+    same("2-Pyridin-3-yl-4-trifluoromethyl-thiazole-5-carboxylic acid methoxy-methyl-amide", "CN(C(=O)C1=C(N=C(S1)C2=CN=CC=C2)C(F)(F)F)OC");
+    // 酸の基 sulfo には入れ子にしない
+    same("4-(chlorosulfophenyl)pyridine", "C1=CN=CC=C1C1=C(Cl)C(=CC=C1)S(=O)(=O)O");
+}
+
+#[test]
+fn unlocanted_morpholinyl_and_tetrahydroquinolyl_are_n_yl() {
+    // PubChem, OPSIN: ロカントのない morpholinyl は N (4-yl)、1,2,3,4-tetrahydroquinolyl は N (1-yl)
+    same("4-Chloro-3-methylisoxazol-5-yl 1,2,3,4-tetrahydroquinolyl ketone", "CC1=NOC(=C1Cl)C(=O)N2CCCC3=CC=CC=C32");
+    same("2-(morpholinyl)ethanol", "C(CN1CCOCC1)O");
+    same("2-morpholinylmethanol", "OCC1CNCCO1");
+}
