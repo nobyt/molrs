@@ -235,6 +235,10 @@ fn head(class: &str) -> Option<&'static str> {
         "PE-NMe2" => "[2-(dimethylamino)ethoxy(hydroxy)phosphoryl]oxy",
         "PS" => "[(2S)-2-amino-2-carboxyethoxy(hydroxy)phosphoryl]oxy",
         "PG" => "[(2S)-2,3-dihydroxypropoxy(hydroxy)phosphoryl]oxy",
+        // PubChem の構造に合わせ、イノシトールは一部の立体だけを書く
+        "PI" => "[hydroxy-[(2R,3S,5R,6R)-2,3,4,5,6-pentahydroxycyclohexyl]oxyphosphoryl]oxy",
+        "PIP" => "[hydroxy-[(1S,3R)-2,4,5,6-tetrahydroxy-3-phosphonooxycyclohexyl]oxyphosphoryl]oxy",
+        "CDP-DG" => "[[[(2R,3S,4R,5R)-5-(4-amino-2-oxopyrimidin-1-yl)-3,4-dihydroxyoxolan-2-yl]methoxy-hydroxyphosphoryl]oxy-hydroxyphosphoryl]oxy",
         "PGP" => "[hydroxy-[(2S)-2-hydroxy-3-phosphonooxypropoxy]phosphoryl]oxy",
         _ => return None,
     })
@@ -402,11 +406,20 @@ pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
         return parse_cer_species(name);
     }
     let open = name.find('(')?;
-    let class = &name[..open];
+    // (PubChem の登録名は `Pgp(`, `Cdp-DG(`, `Pip(` のように書き、リゾ体は `LysoPE(18:0/0:0)`)
+    let class = match &name[..open] {
+        "Pgp" => "PGP",
+        "Cdp-DG" => "CDP-DG",
+        "Pip" => "PIP",
+        "LysoPE" if name.contains("0:0") => "PE",
+        "LysoPC" if name.contains("0:0") => "PC",
+        "LysoPA" if name.contains("0:0") => "PA",
+        c => c,
+    };
     if matches!(class, "Cer" | "SM" | "CerP" | "GlcCer" | "GalCer") {
         return parse_sphingo(name, class, name[open + 1..].strip_suffix(')')?);
     }
-    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "PGP" | "CL") {
+    if !matches!(class, "TG" | "DG" | "MG" | "PA" | "PC" | "PE" | "PE-NMe" | "PE-NMe2" | "PS" | "PG" | "PGP" | "PI" | "PIP" | "CDP-DG" | "CL") {
         return None;
     }
     // 後ろの `[rac]` (ラセミ: 2 位の立体なし), `[iso2]`, `[iso6]` (位置異性体の混合の代表: そのまま)
@@ -443,6 +456,10 @@ pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
         _ => 2,
     };
     if chains.len() != want {
+        return None;
+    }
+    // (修飾のない PI は PubChem では立体の書き方が違う。`normalize::lipid` で読む)
+    if class == "PI" && !chains.iter().any(|c| !c.starts_with("O-") && !c.starts_with("P-") && (c.contains(['-', '+']) || c.starts_with(|c: char| c.is_ascii_alphabetic()))) {
         return None;
     }
     let mut parts: Vec<String> = chains.iter().map(|c| chain_oxy(c)).collect::<Option<_>>()?;
