@@ -43,6 +43,9 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["thionyl"], "S=O", &[(0, 1), (0, 1)]),
     gn(&["sulfuryl"], "S(=O)=O", &[(0, 1), (0, 1)]),
     gn(&["phosphoryl"], "P=O", &[(0, 1), (0, 1), (0, 1)]),
+    // `dimethylarsoryl` = (CH3)2As(=O)-, `dichloroarsoryl`
+    gn(&["arsoryl"], "[As]=O", &[(0, 1), (0, 1), (0, 1)]),
+    gn(&["stiboryl"], "[Sb]=O", &[(0, 1), (0, 1), (0, 1)]),
     GroupDef { labels: Some("C N"), ..gn(&["carbonimidoyl"], "C=N", &[(0, 1), (0, 1)]) },
     gn(&["phosphorothioyl", "thiophosphoryl"], "P=S", &[(0, 1), (0, 1), (0, 1)]),
     gn(&["carbonothioyl", "thiocarbonyl", "carbothioyl"], "C=S", &[(0, 1), (0, 1)]),

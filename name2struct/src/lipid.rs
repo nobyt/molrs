@@ -328,7 +328,78 @@ fn parse_sphingo(name: &str, class: &str, body: &str) -> Option<ParseResult> {
     Some(r)
 }
 
+/// LIPID MAPS 2020 の種レベルの略記 `Cer 18:1;2O/16:0;(3OH)(FA 17:0)`, `Cer 18:0;3O/22:0;(2OH)`, `Cer 18:1;2O/24:0`。
+/// 二重結合の位置が決まる形だけ (塩基は飽和か `:1` = 4E (トリオールは 8E)、アシルと FA は飽和)。立体は書かない
+/// (この表記は立体を決めない)。`;2O` は 1,3-ジオール、`;3O` は 1,3,4-トリオール
+fn parse_cer_species(name: &str) -> Option<ParseResult> {
+    let body = name.strip_prefix("Cer ")?;
+    let (base, acyl) = body.split_once('/')?;
+    let (bnm, box_) = base.split_once(';')?;
+    let tri = match box_ {
+        "2O" => false,
+        "3O" => true,
+        _ => return None,
+    };
+    let (bl, bm) = bnm.split_once(':')?;
+    let (bl, bm): (usize, usize) = (bl.parse().ok()?, bm.parse().ok()?);
+    // (`:1` は 1,3-ジオールなら 4E、1,3,4-トリオールなら 8E (PubChem))
+    if bm > 1 || bl < 10 || bl > STEMS.len() {
+        return None;
+    }
+    // アシル `16:0`, `16:0;(3OH)`, `16:0;(3OH)(FA 17:0)`
+    let (anm, amod) = match acyl.split_once(';') {
+        Some((a, m)) => (a, Some(m)),
+        None => (acyl, None),
+    };
+    let (al, am) = anm.split_once(':')?;
+    let al: usize = al.parse().ok()?;
+    if am != "0" || al < 2 || al > STEMS.len() {
+        return None;
+    }
+    let mut oh = None;
+    let mut fa = None;
+    if let Some(m) = amod {
+        let r = m.strip_prefix('(')?;
+        let (pos, rest) = r.split_once("OH)")?;
+        let pos: usize = pos.parse().ok()?;
+        if pos < 2 || pos > al {
+            return None;
+        }
+        oh = Some(pos);
+        if !rest.is_empty() {
+            let f = rest.strip_prefix("(FA ")?.strip_suffix(')')?;
+            let (fl, fm) = f.split_once(':')?;
+            let fl: usize = fl.parse().ok()?;
+            if fm != "0" || fl < 1 || fl > STEMS.len() {
+                return None;
+            }
+            fa = Some(fl);
+        }
+    }
+    let acyl_name = match (oh, fa) {
+        (None, _) => format!("{}anoyl", STEMS[al - 1]),
+        (Some(p), None) => format!("{p}-hydroxy{}anoyl", STEMS[al - 1]),
+        (Some(p), Some(f)) => {
+            let fan = if f == 1 { "formyl".to_string() } else { format!("{}anoyl", STEMS[f - 1]) };
+            format!("{p}-({fan}oxy){}anoyl", STEMS[al - 1])
+        }
+    };
+    let db = if tri { 8 } else { 4 };
+    let chain = if bm == 1 { format!("({db}E)-2-[({acyl_name})amino]{}-{db}-ene", STEMS[bl - 1]) } else { format!("2-[({acyl_name})amino]{}ane", STEMS[bl - 1]) };
+    let text = format!("{chain}-{}", if tri { "1,3,4-triol" } else { "1,3-diol" });
+    let mut r = crate::parse(&text).ok()?;
+    if r.structure.components.len() != 1 {
+        return None;
+    }
+    r.name = name.to_string();
+    r.warnings.push(format!("LIPID MAPS species shorthand read as {text}"));
+    Some(r)
+}
+
 pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
+    if name.starts_with("Cer ") {
+        return parse_cer_species(name);
+    }
     let open = name.find('(')?;
     let class = &name[..open];
     if matches!(class, "Cer" | "SM" | "CerP" | "GlcCer" | "GalCer") {
