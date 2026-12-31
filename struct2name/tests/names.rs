@@ -2083,3 +2083,24 @@ fn esters_of_boronic_and_borinic_acids() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 3 価のリンのチオエステルと過酸化リン酸 (P-67.1.2.3, P-67.1.3.2)。
+#[test]
+fn thioites_and_peroxophosphates() {
+    for (s, n) in [
+        ("CSP(OC)OC", "O,O,S-trimethyl phosphorothioite"),
+        ("CSP(C)OC", "O,S-dimethyl methylphosphonothioite"),
+        ("CCP(CC)Sc1ccccc1", "S-phenyl diethylphosphinothioite"),
+        ("CN(C)P(OC)SC", "O,S-dimethyl N,N-dimethylphosphoramidothioite"),
+        ("c1ccccc1P(OCCOP(c1ccccc1)c1ccccc1)c1ccccc1", "ethane-1,2-diyl bis(diphenylphosphinite)"),
+        ("CP(C)Oc1cccc(OP(C)C)c1", "1,3-phenylene bis(dimethylphosphinite)"),
+        ("CP(C)(=[Se])O", "dimethylphosphinoselenoic O-acid"),
+        ("OP(=O)(O)OO", "phosphoroperoxoic acid"),
+        ("c1ccccc1P(=O)(c1ccccc1)OO", "diphenylphosphinoperoxoic acid"),
+        ("COOP(=O)(OC)OC", "O,O,OO-trimethyl phosphoroperoxoate"),
+        ("CCOP(=O)(OCC)OOC(C)(C)C", "OO-tert-butyl O,O-diethyl phosphoroperoxoate"),
+        ("CCOP(=O)(OCC)OO", "O,O-diethyl OO-hydrogen phosphoroperoxoate"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
