@@ -418,6 +418,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = infix_quinone_locants(n);
     n = norbornene_locants(n);
     n = coa_thioester(n);
+    n = unlocanted_n_ring_yl(n);
     n = hyphen_before_benzylamine(n);
     n = myo_inositol(n);
     n = biotin(n);
