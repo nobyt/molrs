@@ -125,6 +125,115 @@ pub(super) fn aza_perhydro(n: Normalized) -> Normalized {
     assemble(&n, &ps)
 }
 
+/// 置換基の環に付けた ' を外す: `(5'-cyano-2'-pyridyl)` → `(5-cyano-2-pyridyl)`,
+/// `(5'-methylfuran-2'-yl)` → `(5-methylfuran-2-yl)`。
+pub(super) fn primed_ring_substituent(n: Normalized) -> Normalized {
+    const OLD: &[&str] = &[
+        "pyridyl", "thienyl", "furyl", "naphthyl", "pyrimidinyl", "imidazolyl", "indolyl", "quinolyl", "quinolinyl", "piperidyl", "piperidinyl", "pyridinyl", "thiazolyl",
+        "oxazolyl", "isoxazolyl", "pyrazolyl", "triazolyl", "tetrazolyl", "pyrrolyl", "pyrrolidinyl", "piperazinyl", "morpholinyl", "benzimidazolyl", "benzothiazolyl", "benzoxazolyl",
+        "benzofuranyl", "benzothienyl", "furfuryl", "pyrazinyl", "pyridazinyl", "isoquinolyl", "adamantyl", "cyclohexenyl",
+    ];
+    const NEW: &[&str] = &[
+        "pyridin", "thiophen", "furan", "naphthalen", "pyrimidin", "imidazol", "indol", "quinolin", "thiazol", "oxazol", "isoxazol", "pyrazol", "triazol", "tetrazol", "pyrrol", "pyrazin",
+        "pyridazin", "piperidin", "piperazin", "pyrrolidin", "benzimidazol", "benzofuran", "benzothiophen",
+    ];
+    let lo = n.text.to_ascii_lowercase();
+    if !lo.contains("'-") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut drop: Vec<usize> = Vec::new();
+    for (i, _) in lo.match_indices("'-") {
+        // 1 桁か 2 桁の番号に ' が 1 つ
+        let st = lo[..i].trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        if st == i || i - st > 2 || st > 0 && !matches!(b[st - 1], b'(' | b'[' | b'{' | b'-') {
+            continue;
+        }
+        let rest = &lo[i + 2..];
+        let old = OLD.iter().any(|r| rest.starts_with(r));
+        let new = rest.starts_with("yl") && {
+            let w = lo[..st].trim_end_matches('-');
+            NEW.iter().any(|r| w.ends_with(r) && !["bi", "ter", "di"].iter().any(|x| w[..w.len() - r.len()].ends_with(x) && !w[..w.len() - r.len()].ends_with("carbi")))
+        };
+        if !old && !new {
+            continue;
+        }
+        // 囲む括弧
+        let mut depth = 0i32;
+        let open = (0..st).rev().find(|&k| match b[k] {
+            b')' | b']' | b'}' => {
+                depth += 1;
+                false
+            }
+            b'(' | b'[' | b'{' if depth == 0 => true,
+            b'(' | b'[' | b'{' => {
+                depth -= 1;
+                false
+            }
+            _ => false,
+        });
+        let Some(open) = open else { continue };
+        let mut depth = 0i32;
+        let close = (i..b.len()).find(|&k| match b[k] {
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                false
+            }
+            b')' | b']' | b'}' if depth == 0 => true,
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                false
+            }
+            _ => false,
+        });
+        let Some(close) = close else { continue };
+        let group = &lo[open + 1..close];
+        // 深さ 0 の番号が全部 ' 付きのときだけ。環集合・スピロ環の ' は本物
+        if group.contains("spiro") || group.contains("bi") && !group.contains("bis") || group.contains("''") || group.contains("ter") && !group.contains("tert") {
+            continue;
+        }
+        let mut depth = 0i32;
+        let mut mine: Vec<usize> = Vec::new();
+        let mut ok = true;
+        let mut k = open + 1;
+        while k < close {
+            match b[k] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                c if c.is_ascii_digit() && depth == 0 && (k == open + 1 || matches!(b[k - 1], b'-' | b',')) => {
+                    while k < close && b[k].is_ascii_digit() {
+                        k += 1;
+                    }
+                    if b[k] == b'\'' {
+                        mine.push(k);
+                    } else if matches!(b[k], b'-' | b',') {
+                        ok = false;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            k += 1;
+        }
+        if ok {
+            drop.extend(mine);
+        }
+    }
+    if drop.is_empty() {
+        return n;
+    }
+    drop.sort();
+    drop.dedup();
+    let mut ps = Vec::new();
+    let mut last = 0;
+    for d in drop {
+        ps.push(Piece::Src(last..d));
+        last = d + 1;
+    }
+    ps.push(Piece::Src(last..lo.len()));
+    assemble(&n, &ps)
+}
+
 /// `benzyl trichloroacetimidate` → `… trichloroethanimidate`。エステルの語が前にあるときだけ
 /// (`Ethyl-N-phenylacetimidate` を陰イオンに読まない)。
 pub(super) fn acetimidate(n: Normalized) -> Normalized {

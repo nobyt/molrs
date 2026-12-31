@@ -283,6 +283,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = cas_hyphen_comma_space(n);
     n = cas_missing_trailing_hyphen(n);
     n = peptide_nitroanilide(n);
+    n = trivial_carbonyls(n);
+    n = comma_halide_salt(n);
     n = cas_bare_functional_modifier(n);
     n = lipidmaps_tg(n);
     n = bare_alditol(n);
@@ -415,6 +417,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = trifluoroborate_salt(n);
     n = aza_perhydro(n);
     n = acetimidate(n);
+    n = primed_ring_substituent(n);
     n = lowercase_o_ester_locant(n);
     n = amine_acid_chloride_salt(n);
     n = pseudo_halide_words(n);
