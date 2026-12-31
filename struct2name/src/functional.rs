@@ -1372,8 +1372,11 @@ impl Namer<'_> {
             _ => false,
         };
         // `disulfate` だけの語は金属塩では硫酸イオン 2 つの意味に使われる
-        if !place || el == "S" && rs.is_empty() && arms.iter().all(|a| matches!(a.1, Arm::Om)) {
+        if !place && el != "P" || el == "S" && rs.is_empty() && arms.iter().all(|a| matches!(a.1, Arm::Om)) {
             return Ok(None);
+        }
+        if let (false, "P") = (place, el) {
+            return self.located_polyphosphate(&path, &arms);
         }
         // 水素のない `tetraphosphate` はリン酸イオン 4 つと読まれる
         if path.len() > 3 && !arms.iter().any(|a| matches!(a.1, Arm::Oh)) {
@@ -1390,6 +1393,61 @@ impl Namer<'_> {
             ("S", 2) => self.oxo_acid(&arms, "disulfuric acid", "disulfate", rank::DISULFURIC),
             _ => Ok(None),
         }
+    }
+
+    /// エステルの位置を書くポリリン酸 `1-ethyl 3-methyl dihydrogen diphosphate` (P-67.2.2.1):
+    /// 端のリンから 1, 3, 5, … (間の酸素も数える)。
+    fn located_polyphosphate(&self, path: &[usize], arms: &[(usize, Arm)]) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let next = |p: usize, from: usize| m.adj[p].iter().flat_map(|&(o, _)| m.adj[o].iter().map(|x| x.0)).find(|q| *q != p && *q != from && path.contains(q));
+        let Some(&end) = path.iter().find(|&&p| next(p, next(p, p).unwrap_or(p)).is_none()) else { return Ok(None) };
+        let mut line = vec![end];
+        while let Some(q) = next(line[line.len() - 1], if line.len() > 1 { line[line.len() - 2] } else { end }) {
+            line.push(q);
+        }
+        if line.len() != path.len() {
+            return Ok(None);
+        }
+        let (mut rs, mut h, mut neg) = (Vec::new(), 0, 0);
+        for (p, a) in arms {
+            match a {
+                Arm::Or(o, r) => rs.push((line.iter().position(|x| x == p).unwrap_or(0), self.sub(*r, *o, 1, None)?)),
+                Arm::Oh => h += 1,
+                _ => neg += 1,
+            }
+        }
+        let mut best: Option<(Vec<usize>, Vec<Vec<usize>>, String)> = None;
+        for back in [false, true] {
+            let mut by: Vec<((String, String), &Sub, Vec<usize>)> = Vec::new();
+            for (i, s) in &rs {
+                let l = 2 * if back { line.len() - 1 - i } else { *i } + 1;
+                match by.iter_mut().find(|x| x.0 .1 == s.text) {
+                    Some(x) => x.2.push(l),
+                    None => by.push(((alpha_key(&s.text), s.text.clone()), s, vec![l])),
+                }
+            }
+            by.sort_by(|a, b| a.0.cmp(&b.0));
+            by.iter_mut().for_each(|x| x.2.sort());
+            let mut all: Vec<usize> = by.iter().flat_map(|x| x.2.clone()).collect();
+            all.sort();
+            let words: Vec<String> = by
+                .iter()
+                .map(|(t, s, l)| {
+                    let b = if l.len() > 1 { times(l.len(), s, false) } else if s.simple { t.1.clone() } else { wrap(&t.1) };
+                    format!("{}-{b}", l.iter().map(usize::to_string).collect::<Vec<_>>().join(","))
+                })
+                .collect();
+            let new = (all, by.iter().map(|x| x.2.clone()).collect(), words.join(" "));
+            if best.as_ref().is_none_or(|b| new < *b) {
+                best = Some(new);
+            }
+        }
+        let Some((_, _, w)) = best else { return Ok(None) };
+        let n = path.len();
+        let rk = if neg > 0 { rank::ANION_ACID } else if h > 0 { rank::ACID } else { rank::ESTER };
+        let r = if n == 2 { rank::DIPHOSPHORIC } else { rank::TRIPHOSPHORIC };
+        let h = if h > 0 { format!(" {}hydrogen", di(h)) } else { String::new() };
+        Ok(Some((rk + r, format!("{w}{h} {}phosphate", ["di", "tri", "tetra", "penta", "hexa"][n - 2]))))
     }
 
     /// ヒ素・アンチモン・ケイ素・ホウ素・セレン・テルルのオキソ酸 (P-67.1.1.1) とそのエステル:
