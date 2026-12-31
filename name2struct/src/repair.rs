@@ -21,6 +21,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         hyphened_ester_words,
         hyphened_glycoside,
         greek_steroid,
+        purine_f,
+        purine_g,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -292,6 +294,19 @@ fn ester_oxygen_primes(name: &str) -> Option<String> {
     }
     out.push_str(rest);
     Some(out)
+}
+
+/// `imidazo[1,2-g]purine` (ChemAxon): 7,8 の結合を g と数えたもの。周辺の順に数える規則では f で、向きは逆
+fn purine_g(name: &str) -> Option<String> {
+    let e = name.find("-g]purin").or_else(|| name.find("-G]purin"))?;
+    let o = name[..e].rfind('[')?;
+    let (a, b) = name[o + 1..e].split_once(',')?;
+    Some(format!("{}[{b},{a}-f]{}", &name[..o], &name[e + 3..]))
+}
+
+/// `pyrazolo[5,1-f]purine` (Lexichem): 6,1 の結合を f と数えたもの。規則では i
+fn purine_f(name: &str) -> Option<String> {
+    name.contains("-f]purin").then(|| name.replace("-f]purin", "-i]purin"))
 }
 
 /// `1-O,2-O-diethyl 4-O,5-O-dimethyl …`: 位置番号の組が 2 つ以上あるエステルの語は `O1,O2-diethyl O4,O5-dimethyl`

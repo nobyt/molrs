@@ -582,10 +582,16 @@ fn r1(v: f64) -> i64 {
 /// ストリキニーネ `4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one`。
 pub const CAS_ORIENTATION: usize = 100;
 
+/// `ALT_NUMBERING` がこれ以上なら、縮合炭素に低い番号を付けるものから順に選ぶ (0 から)。PubChem (Lexichem) の
+/// `4H-pyrrolo[1,2-a]indole` (N が 9), `4-ethylimidazo[1,2-a]benzimidazole`。
+pub const FUSION_CARBON_FIRST: usize = 200;
+
 thread_local! {
     /// 何番目に良い番号付けを使うか (0 が規則どおり)。PubChem (Lexichem) の名前には規則と違う
     /// 配向の番号を使うものがあり (`pyrrolo[2,3-b]indole` の 8b)、ロカントが見つからないときに試す。
     pub static ALT_NUMBERING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// 規則の番号付けで置換基が付けられなかった番号
+    pub static CLASH: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// PubChem (Lexichem) の `pyrido[2,1-d][1,5]benzoxazocine` は、8 員環を貫く横列を 1,4 の結合でも作る。
     pub static ANY_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -596,8 +602,26 @@ pub fn number_fused(f: &Frag) -> Result<Vec<String>, BuildError> {
     if k == 0 {
         return Ok(numberings(f, false)?.swap_remove(0));
     }
+    let carbon_first = k >= FUSION_CARBON_FIRST;
+    let k = if carbon_first { k - FUSION_CARBON_FIRST } else { k };
     let mut all = numberings_by(f, true, k >= CAS_ORIENTATION)?;
     sort_by_rules(f, &mut all);
+    if carbon_first {
+        let rings = rings_of(f);
+        // `1-methylthieno[2,3-b]indole-2-carboxylate`: 1 が S なら、縮合のヘテロ原子がない限り番号の違いでなく λ の書き落とし
+        let shared_het = (0..f.atoms.len()).any(|a| f.atoms[a].elem != "C" && rings.iter().filter(|r| r.contains(&a)).count() > 1);
+        let clash = CLASH.with(|c| c.borrow().clone());
+        let std = numberings(f, false)?.swap_remove(0);
+        if !shared_het && std.iter().zip(&f.atoms).any(|(l, a)| *l == clash && matches!(a.elem.as_str(), "O" | "S" | "Se" | "Te")) {
+            return Err(BuildError::Locant("no alternative fusion numbering".into()));
+        }
+        let fused: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].elem == "C" && rings.iter().filter(|r| r.contains(&a)).count() > 1).collect();
+        all.sort_by_cached_key(|lab| {
+            let mut v: Vec<_> = fused.iter().map(|&a| super::label_key(&lab[a])).collect();
+            v.sort();
+            v
+        });
+    }
     let k = if k >= CAS_ORIENTATION { k - CAS_ORIENTATION } else { k };
     if k >= all.len() {
         return Err(BuildError::Locant("no alternative fusion numbering".into()));

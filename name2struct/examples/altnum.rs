@@ -8,7 +8,7 @@ fn main() {
                 let c = &r.structure.components[0];
                 let mut v: Vec<String> = c.locants.iter().map(|l| format!("{}{}", c.atoms[l.atom].element, l.label)).collect();
                 v.sort();
-                println!("{k}\t{}", v.join(" "));
+                println!("{k}\t{}\t{}", v.join(" "), r.to_smiles().unwrap_or_default());
             }
             Err(e) => println!("{k}\t{e}"),
         }

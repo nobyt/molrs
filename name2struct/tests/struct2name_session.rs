@@ -1170,3 +1170,19 @@ fn hetero_steroids() {
         same(name, smiles);
     }
 }
+
+/// PubChem (Lexichem, ChemAxon) の縮合環の番号・記号が規則と違う名前。規則の番号では置換基が付けられないときだけ読み替える。
+#[test]
+fn fused_rings_numbered_by_vendors() {
+    for (name, smiles) in [
+        ("4-chloro-2,3-dihydro-1H-pyrrolo[1,2-a]indole", "Clc1c2CCCn2c2ccccc12"),
+        ("4-ethylimidazo[1,2-a]benzimidazole", "CCn1c2ccccc2n2ccnc12"),
+        ("11-ethoxy-1,3,7,9-tetramethyl-5H-benzo[d][1,3,2]benzodioxaphosphocine 11-oxide", "CCOP1(=O)Oc2c(C)cc(C)cc2Cc2cc(C)cc(C)c2O1"),
+        ("8-phenyl-1,3,7-trimethyl-1H,2H,3H,4H,8H-imidazo[1,2-g]purine-2,4-dione", "CC1=CN2C3=C(N=C2N1c1ccccc1)N(C)C(=O)N(C)C3=O"),
+        ("5-amino-8-(furan-2-yl)-3-methylpyrazolo[5,1-f]purine", "CN1C=NC2=C1N=C(N3C2=CC(=N3)C4=CC=CO4)N"),
+    ] {
+        same(name, smiles);
+    }
+    // 1 が S: λ の書き落としで、番号の違いではない
+    assert!(name2struct::parse("Methyl 3-benzyl-1-methylthieno[2,3-b]indole-2-carboxylate").is_err());
+}
