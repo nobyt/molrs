@@ -2898,6 +2898,45 @@ pub(super) fn prefixed_fatty_acid(n: Normalized) -> Normalized {
             hits.push((i, j, sys.to_string()));
         }
     }
+    // 胆汁酸 (`cholic acid`, `7-ketolithocholic acid`, `methyl 3-ketolithocholate`): 語の頭でも、ロカント付きの
+    // 接頭語の後でも (後ろの体系名は立体の記述子から始まるのでハイフンでつなぐ)。長い名前から先に
+    const BILE: &[(&str, &str)] = &[
+        ("chenodeoxycholic acid", "3alpha,7alpha-dihydroxy-5beta-cholan-24-oic acid"),
+        ("chenodeoxycholate", "3alpha,7alpha-dihydroxy-5beta-cholan-24-oate"),
+        ("ursodeoxycholic acid", "3alpha,7beta-dihydroxy-5beta-cholan-24-oic acid"),
+        ("ursodeoxycholate", "3alpha,7beta-dihydroxy-5beta-cholan-24-oate"),
+        ("deoxycholic acid", "3alpha,12alpha-dihydroxy-5beta-cholan-24-oic acid"),
+        ("deoxycholate", "3alpha,12alpha-dihydroxy-5beta-cholan-24-oate"),
+        ("lithocholic acid", "3alpha-hydroxy-5beta-cholan-24-oic acid"),
+        ("lithocholate", "3alpha-hydroxy-5beta-cholan-24-oate"),
+        ("cholic acid", "3alpha,7alpha,12alpha-trihydroxy-5beta-cholan-24-oic acid"),
+        ("cholate", "3alpha,7alpha,12alpha-trihydroxy-5beta-cholan-24-oate"),
+        ("cholanoic acid", "5beta-cholan-24-oic acid"),
+        ("cholanic acid", "5beta-cholan-24-oic acid"),
+        ("cholanoate", "5beta-cholan-24-oate"),
+        ("cholanate", "5beta-cholan-24-oate"),
+    ];
+    let taken = |hits: &Vec<(usize, usize, String)>, i: usize, j: usize| hits.iter().any(|h| i < h.1 && h.0 < j);
+    for &(stem, sys) in BILE {
+        let mut j = 0;
+        while let Some(off) = lo[j..].find(stem) {
+            let i = j + off;
+            j = i + stem.len();
+            if lo[j..].starts_with(|c: char| c.is_ascii_alphabetic()) || taken(&hits, i, j) {
+                continue;
+            }
+            if i == 0 || !b[i - 1].is_ascii_alphabetic() {
+                hits.push((i, j, sys.to_string()));
+                continue;
+            }
+            let ws = lo[..i].rfind([' ', '(', '[']).map_or(0, |p| p + 1);
+            let word = &lo[ws..i];
+            if !word.contains(|c: char| c.is_ascii_digit()) || ["yl", "iso", "nor", "homo", "allo", "epi", "dehydro", "tauro", "glyco"].iter().any(|x| word.ends_with(x)) {
+                continue;
+            }
+            hits.push((i, j, format!("-{sys}")));
+        }
+    }
     hits.sort_by_key(|h| h.0);
     replace_hits(n, &t, hits)
 }

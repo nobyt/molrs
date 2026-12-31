@@ -257,8 +257,26 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
     };
     let found: Vec<String> = (0..found.len()).filter(|&i| keep(i)).map(|i| found[i].clone()).collect();
     let block = format!("({})-", found.join(","));
-    let mut pieces = vec![Piece::Lit(&block, 0)];
-    let mut last = 0;
+    // `sodium 3alpha-hydroxy-5beta-cholan-24-oate`, `benzyldimethylhexadecylammonium cholate`: 陽イオンの語の後
+    // (陰イオンの語の前) に置く: 最初の記述子のある語の頭 (括弧の外の空白の後)
+    let at = cuts.first().map_or(0, |c| {
+        let mut depth = 0i32;
+        let mut ws = 0;
+        for (k, ch) in t[..c.0].char_indices() {
+            match ch {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ' ' if depth == 0 => ws = k + 1,
+                _ => {}
+            }
+        }
+        let first = t[..ws].trim_end().to_ascii_lowercase();
+        // (陽イオン・金属の語のときだけ)
+        let cation = first.ends_with("ium") || ["sodium", "potassium", "lithium", "calcium", "magnesium", "zinc", "barium", "cesium", "caesium"].iter().any(|m| first.ends_with(m));
+        if cation { ws } else { 0 }
+    });
+    let mut pieces = vec![Piece::Src(0..at), Piece::Lit(&block, at)];
+    let mut last = at;
     for &(st, en) in &cuts {
         pieces.push(Piece::Src(last..st));
         last = en;
