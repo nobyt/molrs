@@ -2783,6 +2783,84 @@ pub(super) fn infix_quinone_locants(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `2-norbornene`, `5-vinyl-2-norbornene`, `5-norbornene-2,3-dicarboximide`, `2,5-norbornadiene-2,3-dicarboxylic acid`,
+/// `norborn-2-yl`: 前に置いた不飽和の位置を von Baeyer 名の中へ入れる
+/// (`bicyclo[2.2.1]hept-2-ene`, `bicyclo[2.2.1]hepta-2,5-diene`, `bicyclo[2.2.1]hept-2-yl`)
+pub(super) fn norbornene_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    let mut j = 0;
+    while let Some(off) = lo[j..].find("norborn") {
+        let s0 = j + off;
+        let k = s0 + "norborn".len();
+        j = k;
+        let r = &lo[k..];
+        // `norborn-2-yl` (`norborn-5-en-2-yl` は綴りの表で扱う)
+        if let Some(r2) = r.strip_prefix('-') {
+            let nl = r2.bytes().take_while(|c| c.is_ascii_digit()).count();
+            if nl == 1 && r2[nl..].starts_with("-yl") {
+                hits.push((s0, k, "bicyclo[2.2.1]hept".to_string()));
+            }
+            continue;
+        }
+        let (dien, tail) = if r.starts_with("adien") {
+            (true, "adien".len())
+        } else if r.starts_with("en") && !r.starts_with("enyl") {
+            (false, "en".len())
+        } else {
+            continue;
+        };
+        // `-ene` で終わるか後にロカントが続くものだけ (`5-norbornenol` の 5 は ol の位置)
+        let after = &lo[k + tail..];
+        let ends = |x: &str| x.is_empty() || x.starts_with([' ', ',', ')', ']', '}', ';']);
+        let next_ok = after.strip_prefix('e').is_some_and(|x| ends(x) || x.starts_with('-'))
+            || after.strip_prefix('-').is_some_and(|x| x.starts_with(|c: char| c.is_ascii_digit()));
+        if !next_ok {
+            continue;
+        }
+        // 直前の `L-` / `L,L-`
+        if s0 < 2 || b[s0 - 1] != b'-' {
+            continue;
+        }
+        let ls = lo[..s0 - 1].bytes().rev().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let l0 = s0 - 1 - ls;
+        let locs = &lo[l0..s0 - 1];
+        let want = if dien { 2 } else { 1 };
+        if ls == 0 || locs.split(',').count() != want || !locs.split(',').all(|x| x.len() == 1) {
+            continue;
+        }
+        if l0 > 0 && !matches!(b[l0 - 1], b' ' | b'-' | b'(' | b'[' | b'{') {
+            continue;
+        }
+        let body = if dien { format!("bicyclo[2.2.1]hepta-{locs}-dien") } else { format!("bicyclo[2.2.1]hept-{locs}-en") };
+        hits.push((l0, k + tail, body));
+    }
+    hits.sort_by_key(|h| h.0);
+    replace_hits(n, &t, hits)
+}
+
+/// `cyclohexane-1,2-dicarboximide`, `5-norbornene-2,3-dicarboximide`: 環状のイミド。官能種類名
+/// `...-dicarboxylic imide` にする (CAS の倒置を戻した後で)
+pub(super) fn dicarboximide(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    let mut j = 0;
+    while let Some(off) = lo[j..].find("dicarboximide") {
+        let s0 = j + off;
+        let k = s0 + "dicarboximide".len();
+        j = k;
+        let after = &lo[k..];
+        if !(after.is_empty() || after.starts_with([' ', ',', ';'])) {
+            continue;
+        }
+        hits.push((s0, k, "dicarboxamide imide".to_string()));
+    }
+    replace_hits(n, &t, hits)
+}
+
 /// `2-Pentanone O-propyl oxime`, `... methanone O-(3-methylbenzoyl) oxime`: O-置換基と oxime の間の空白を詰める
 pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
     let t = n.text.clone();
