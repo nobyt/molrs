@@ -1802,10 +1802,7 @@ impl Namer<'_> {
             e.0 = n;
         }
         let mut v = self.tagged(&l)?;
-        if v.iter().any(|x| x.1.text.ends_with("ylidene")) {
-            return Ok(None);
-        }
-        if ns.len() == 3 {
+        if ns.len() == 3 && !v.iter().any(|x| x.1.text.ends_with("ylidene")) {
             v = self.drop_all(v, 6);
         }
         for &s in subs {
@@ -2041,6 +2038,13 @@ impl Namer<'_> {
                 let q = Prefixes::new(self.tagged(&[(a, c, At::Tag("N".into())), (b, c, At::Tag("N'".into()))])?).text(false);
                 Some((rank::HALIDE + 7, trivalent(tri, format!("{q}phosphorodiamid{th}ic {class}"))))
             }
+            // `S-methyl N-(propan-2-yl)phosphoramidochloridothioate`
+            (0, &[a], &[Arm::Or(o, r) | Arm::Sr(o, r)]) if n == 1 && !tri => {
+                let (s, el) = (usize::from(x == Some("S")) + usize::from(m.el(o) == "S"), if m.el(o) == "S" { "S" } else { "O" });
+                let q = Prefixes::new(self.tagged(&[(a, c, At::Tag("N".into()))])?).text(false);
+                let Some(t) = infix("phosphoramid", hal[0], 1, ["ate", "othioate", "odithioate"][s]) else { return Ok(None) };
+                Some((rank::ESTER + rank::PHOSPHORIC + 1, format!("{} {q}{t}", self.words(&[(o, r, if s == 1 { el } else { "" })], 0)?)))
+            }
             // `2-cyanoethyl N,N-di(propan-2-yl)phosphoramidochloridite`
             (0, &[a], &[Arm::Or(o, r)]) if th.is_empty() && n == 1 => {
                 let q = Prefixes::new(self.tagged(&[(a, c, At::Tag("N".into()))])?).text(false);
@@ -2054,36 +2058,58 @@ impl Namer<'_> {
                 Some((rank::HALIDE + 7, format!("{}phosphonamid{th}ic {class}", Prefixes::new(v).text(false))))
             }
             (k @ (0 | 1), [], _) if !arms.is_empty() => {
-                let (mut rs, mut h, mut neg, mut sulf) = (Vec::new(), 0, 0, usize::from(!th.is_empty()));
+                let (mut rs, mut hs, mut neg, mut sulf) = (Vec::new(), Vec::new(), 0, usize::from(!th.is_empty()));
                 for a in arms {
                     match a {
                         Arm::Or(o, r) => rs.push((*o, *r, "O")),
-                        Arm::Sr(o, r) if !tri => {
+                        Arm::Sr(o, r) => {
                             sulf += 1;
                             rs.push((*o, *r, "S"))
                         }
-                        Arm::Oh if x == Some("O") => h += 1,
-                        Arm::Om if x == Some("O") => neg += 1,
+                        Arm::Oh if !tri => hs.push("O"),
+                        Arm::Sh if !tri => {
+                            sulf += 1;
+                            hs.push("S")
+                        }
+                        Arm::Om if !tri => neg += 1,
+                        Arm::Sm if !tri => {
+                            sulf += 1;
+                            neg += 1
+                        }
                         _ => return Ok(None),
                     }
                 }
-                if sulf == 0 || sulf == arms.len() + 1 {
+                let all = sulf == 0 || sulf == arms.len() + usize::from(!tri);
+                if all {
                     rs.iter_mut().for_each(|r| r.2 = "");
                 }
-                if sulf > 0 && h + neg > 0 || sulf > 2 {
-                    return Ok(None);
-                }
-                let end = if tri { "ite" } else { ["ate", "othioate", "odithioate"][sulf] };
+                let h = hs.len();
+                hs.sort();
+                let end = format!("{}{}", ["", "othio", "odithio", "otrithio"][sulf], if tri { "ite" } else { "ate" });
                 let acid = if k == 0 { "phosphor" } else { "phosphon" };
                 let word = |end: &str| infix(acid, hal[0], n, end);
+                let kind = 1 + if tri { 2 } else { 0 } + if k == 0 { rank::PHOSPHORIC } else { rank::PHOSPHONIC };
+                if sulf > 0 && rs.is_empty() && neg == 0 {
+                    // `phosphorochloridothioic O,O-acid`
+                    let Some(ic) = word(&format!("{}ic", &end[..end.len() - 3])) else { return Ok(None) };
+                    return Ok(Some((rank::ACID + kind, if all { format!("{p}{ic} acid") } else { format!("{p}{ic} {}-acid", hs.join(",")) })));
+                }
+                if sulf > 0 && h + neg > 0 {
+                    let mut w = self.words(&rs, 0)?;
+                    if h > 0 {
+                        w += &format!(" {}{}hydrogen", if all { String::new() } else { format!("{}-", hs.join(",")) }, di(h));
+                    }
+                    let Some(t) = word(&end) else { return Ok(None) };
+                    return Ok(Some((if neg > 0 { rank::ANION_ACID } else { rank::ACID } + kind, format!("{w} {p}{t}").trim_start().to_string())));
+                }
                 if h + neg > 0 {
                     // `phosphorofluoridic acid`, `disodium phosphorofluoridate`
                     let r = 1 + if k == 0 { rank::PHOSPHORIC } else { rank::PHOSPHONIC };
                     let (Some(ic), Some(ate)) = (word("ic"), word("ate")) else { return Ok(None) };
                     return self.oxo_acid(arms, &format!("{p}{ic} acid"), &format!("{p}{ate}"), r);
                 }
-                let Some(end) = word(end) else { return Ok(None) };
-                Some((rank::ESTER + 1 + if tri { 2 } else { 0 } + if k == 0 { rank::PHOSPHORIC } else { rank::PHOSPHONIC }, format!("{} {p}{end}", self.words(&rs, 0)?)))
+                let Some(end) = word(&end) else { return Ok(None) };
+                Some((rank::ESTER + kind, format!("{} {p}{end}", self.words(&rs, 0)?)))
             }
             _ => None,
         })
