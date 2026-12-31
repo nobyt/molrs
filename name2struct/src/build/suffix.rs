@@ -348,6 +348,18 @@ pub(super) fn apply_suffix(
             f.atoms[a].hcand = true;
             f.atoms[a].hpref = 0;
         }
+        // `4H-indol-4-ylium`, `2H-pyrrol-2-ylium`: H- を除く炭素は、指示水素の既定の位置 (indole の 1H) より先に
+        // 飽和の候補にする (CH+。OPSIN と同じ)。それで二重結合が割り当てられなければ (`2H-1,3-thiazol-2-ylium`,
+        // N に置換基の付いた indol-4-ylium) sp2 の陽イオンのまま
+        if def.names[0] == "ylium" && f.atoms[a].elem == "C" && f.atoms[a].mancude && !f.atoms[a].sat {
+            for (i, x) in f.atoms.iter_mut().enumerate() {
+                if i != a && x.hpref == 0 {
+                    x.hpref = 1;
+                }
+            }
+            f.atoms[a].hcand = true;
+            f.atoms[a].hpref = 0;
+        }
         let max_order = def.groups.iter().map(|g| g.1).max().unwrap_or(0).max(def.attach_order.unwrap_or(0));
         if def.mode != SufMode::AddGroup {
             f.exocyclic_double(a, max_order);

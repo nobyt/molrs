@@ -3387,3 +3387,13 @@ fn alkane_hydroxamic_acids() {
     same("6-phenylhexanehydroxamic acid", "C(CCCCCC1=CC=CC=C1)(=O)NO");
     same("but-2-enehydroxamic acid", "C(C=CC)(=O)NO");
 }
+
+#[test]
+fn ylium_on_indicated_hydrogen_carbon() {
+    // `4H-indol-4-ylium`: H- を除く炭素を既定の指示水素 (1H) より先に飽和の候補にする (CH+, OPSIN と同じ)
+    same("4H-indol-4-ylium", "N1=CC=C2[CH+]C=CC=C12");
+    same("(2H-pyrrol-2-ylium-4-yl)methanol", "C(O)C1=C[CH+]N=C1");
+    // 割り当てられなければ sp2 の陽イオンのまま (PubChem)
+    same("5-phenyl-2H-1,3-thiazol-2-ylium", "S1[C+]=NC=C1C1=CC=CC=C1");
+    same("tert-butyl 3-(2-bromoethyl)-4H-indol-4-ylium-1-carboxylate", "N1(C=C(C2=[C+]C=CC=C12)CCBr)C(=O)OC(C)(C)C");
+}
