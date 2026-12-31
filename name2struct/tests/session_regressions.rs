@@ -3481,3 +3481,23 @@ fn keto_and_carbonoperoxoyl_prefixes() {
     same("2-keto-glutaric acid", "C(CC(=O)O)C(=O)C(=O)O");
     same("3-Carbonoperoxoyl-5-oxo-5-propan-2-yloxypentanoic acid", "C(=O)(OO)C(CC(=O)O)CC(OC(C)C)=O");
 }
+
+#[test]
+fn locanted_prefix_on_fatty_acid_trivial_name() {
+    // `12-hydroxystearic acid`, `methyl 12-hydroxystearate`, `7-keto-8-aminopelargonic acid`
+    same("12-hydroxystearic acid", "CCCCCCC(CCCCCCCCCCC(=O)O)O");
+    same("methyl 12-hydroxystearate", "CCCCCCC(CCCCCCCCCCC(=O)OC)O");
+    same("7-Keto-8-Aminopelargonic Acid", "CC(C(=O)CCCCCC(=O)O)N");
+    // 続けて書いたエステル・ロカントのないものは読まない (位置が決まらない)
+    assert!(name2struct::parse("Ethylhexyl Hydroxystearate").is_err());
+}
+
+#[test]
+fn bile_acid_trivial_names() {
+    // 胆汁酸の慣用名 (接頭語付きも)。塩では立体の記述子を陰イオンの語の前に置く
+    same("Cholic Acid", "C[C@H](CCC(=O)O)[C@H]1CC[C@@H]2[C@@]1([C@H](C[C@H]3[C@H]2[C@@H](C[C@H]4[C@@]3(CC[C@H](C4)O)C)O)O)C");
+    same("Lithocholic Acid", "C[C@H](CCC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC[C@H]4[C@@]3(CC[C@H](C4)O)C)C");
+    same("7-Ketolithocholic acid", "C[C@H](CCC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2C(=O)C[C@H]4[C@@]3(CC[C@H](C4)O)C)C");
+    same("sodium deoxycholate", "[Na+].C[C@H](CCC(=O)[O-])[C@H]1CC[C@@H]2[C@@]1([C@H](C[C@H]3[C@H]2CC[C@H]4[C@@]3(CC[C@H](C4)O)C)O)C");
+    same("sodium 3alpha-hydroxy-5beta-cholan-24-oate", "[Na+].C[C@H](CCC(=O)[O-])[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC[C@H]4[C@@]3(CC[C@H](C4)O)C)C");
+}
