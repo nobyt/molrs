@@ -450,6 +450,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = vb_old_superscripts(n);
     n = fusion_bracket_hyphens(n);
     n = glued_ester_stereo(n);
+    n = l_lambda(n);
     n = drop_cas_index(n);
     n = drop_one_to_one(n);
     n = locant_esters_of_trivial_diacid(n);
@@ -1532,6 +1533,19 @@ fn vb_old_superscripts(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// ChemDraw の λ が l に化けたもの `4l5-dinaphtho[2,1-d:1',2'-f][1,3,2]dioxaphosphepine` → `4lambda5-`
+fn l_lambda(n: Normalized) -> Normalized {
+    let b = n.text.as_bytes();
+    let hit = (1..b.len().saturating_sub(2)).find(|&i| {
+        let k = b[..i].iter().rposition(|c| !c.is_ascii_digit()).map_or(0, |x| x + 1);
+        b[i] == b'l' && k < i && (k == 0 || matches!(b[k - 1], b'-' | b',' | b'(' | b'[' | b' ')) && matches!(b[i + 1], b'3'..=b'8') && matches!(b[i + 2], b'-' | b',')
+    });
+    match hit {
+        Some(i) => l_lambda(assemble(&n, &[Piece::Src(0..i), Piece::Lit("lambda", i), Piece::Src(i + 1..n.text.len())])),
+        None => n,
+    }
 }
 
 /// `tert-butyl(2aR)-7-bromo-…-carboxylate`: エステルのアルキルと、酸の名前の先頭の立体記述子の間の空白がない

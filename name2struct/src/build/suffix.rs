@@ -322,6 +322,9 @@ pub(super) fn apply_suffix(
     }
     // `pyrrolo[1,2-a]quinoline-3,3-dicarbonitrile`, `naphthyridine-5,5-diol` (PubChem): 同じ位置に 2 つの接尾語
     let gem_at: Vec<usize> = atoms.iter().copied().filter(|&a| atoms.iter().filter(|&&x| x == a).count() >= 2).collect();
+    // `9,10-dihydroanthracene-9,10-diide`: 二つの hydro の炭素から H+ を除いても、間に二重結合はできない ([CH-])。
+    // PubChem の `1,8-dihydronaphthalene-1,8-diide`, `2,5-dihydrothiophene-2,5-diide` はアリール陰イオン
+    let sat_pair = def.charge != 0 && gem_at.is_empty() && keeps_hydro_pair(f, &atoms);
     for a in atoms {
         if def.charge != 0 {
             f.atoms[a].charge += def.charge;
@@ -346,7 +349,7 @@ pub(super) fn apply_suffix(
         // PubChem の `2H-dibenzofuran-2-ide` はアリール陰イオン: 指示水素で飽和にした原子を
         // mancude に戻し、Kekulé 化で二重結合が割り当てられないときだけ (9H-fluoren-9-ide) 飽和にする
         // `5-bromo-2H-1,3-thiazol-2-ylium`, `3,7-dihydroquinazolin-7-ylium`: 指示水素の原子から H- を除くと sp2 の陽イオン
-        if (def.charge < 0 || def.names[0] == "ylium") && f.atoms[a].mancude && f.atoms[a].sat {
+        if (def.charge < 0 || def.names[0] == "ylium") && f.atoms[a].mancude && f.atoms[a].sat && !sat_pair {
             f.atoms[a].sat = false;
             f.atoms[a].hcand = true;
             f.atoms[a].hpref = 0;
@@ -354,7 +357,7 @@ pub(super) fn apply_suffix(
         // `4H-indol-4-ylium`, `2H-pyrrol-2-ylium`: H- を除く炭素は、指示水素の既定の位置 (indole の 1H) より先に
         // 飽和の候補にする (CH+。OPSIN と同じ)。それで二重結合が割り当てられなければ (`2H-1,3-thiazol-2-ylium`,
         // N に置換基の付いた indol-4-ylium) sp2 の陽イオンのまま
-        if def.names[0] == "ylium" && f.atoms[a].elem == "C" && f.atoms[a].mancude && !f.atoms[a].sat {
+        if def.names[0] == "ylium" && f.atoms[a].elem == "C" && f.atoms[a].mancude && !f.atoms[a].sat && !sat_pair {
             for (i, x) in f.atoms.iter_mut().enumerate() {
                 if i != a && x.hpref == 0 {
                     x.hpref = 1;
@@ -433,6 +436,21 @@ pub(super) fn apply_suffix(
         }
     }
     Ok(())
+}
+
+/// 接尾語 -ide, -ylium の付く二つの hydro の炭素が sp3 (CH-, CH+) のままか。二つが同じ 6 員環にあって、それに
+/// ベンゼン環が縮合して残るか、どちらも炭素の奇数員環だけにあるとき (`1,4-dihydropentalene-1,4-diide`)。
+fn keeps_hydro_pair(f: &Frag, atoms: &[usize]) -> bool {
+    let sat: Vec<usize> = atoms.iter().copied().filter(|&a| f.atoms[a].mancude && f.atoms[a].sat && f.atoms[a].elem == "C").collect();
+    if sat.len() < 2 || f.perfect_matching(&(0..f.atoms.len()).filter(|&a| f.wants_double(a)).collect::<Vec<_>>()).is_none() {
+        return false;
+    }
+    let rings = fusion::rings_of(f);
+    let carbo = |r: &[usize]| r.iter().all(|&a| f.atoms[a].elem == "C");
+    let benzo = |r: &[usize]| r.len() == 6 && r.iter().all(|&a| f.atoms[a].elem == "C" && f.wants_double(a));
+    let fused = |r: &[usize], q: &[usize]| r.iter().filter(|a| q.contains(a)).count() == 2;
+    rings.iter().any(|r| r.len() == 6 && sat.iter().all(|a| r.contains(a)) && rings.iter().any(|q| benzo(q) && fused(r, q)))
+        || sat.iter().all(|a| rings.iter().filter(|r| r.contains(a)).all(|r| r.len() % 2 == 1 && carbo(r)))
 }
 
 pub(super) fn pick_yl_lowest(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {

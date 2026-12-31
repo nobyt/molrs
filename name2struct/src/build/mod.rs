@@ -1457,8 +1457,9 @@ fn nearest_unique(f: &Frag, cands: &[usize]) -> Option<usize> {
 
 /// 縮合原子のロカント (`4a`, `8b`, `10a'`)。
 fn fusion_label(l: &str) -> bool {
-    let t = l.trim_end_matches('\'');
-    t.len() >= 2 && t.ends_with(|c: char| c.is_ascii_lowercase()) && t.starts_with(|c: char| c.is_ascii_digit())
+    // (`3a1`, `4^1`: 内部の炭素)
+    let t = l.trim_end_matches('\'').trim_start_matches(|c: char| c.is_ascii_digit());
+    l.starts_with(|c: char| c.is_ascii_digit()) && t.starts_with(|c: char| c.is_ascii_lowercase() || c == '^')
 }
 
 /// 既定位置を 1 つ選ぶ。
