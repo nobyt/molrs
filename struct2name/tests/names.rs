@@ -2145,6 +2145,16 @@ fn esters_of_boronic_and_borinic_acids() {
         // つなぐ基の番号は外側の端から (P-15.3.1.2.2.4)
         ("OC(=O)c1ccc(cc1)CC(Cl)OC(Cl)Cc1ccc(cc1)C(=O)O", "4,4'-[oxybis(2-chloroethane-2,1-diyl)]dibenzoic acid"),
         ("OC(=O)c1ccc(cc1)CC=COC=CCc1ccc(cc1)C(=O)O", "4,4'-[oxydi(prop-2-ene-3,1-diyl)]dibenzoic acid"),
+        // 硫黄・リンのイミド酸とチオ酸のアシル基 (P-65.3.2.2.2, P-66.4.1.3, P-67.1.4.1)
+        ("CS(=N)c1ccccc1C(=O)O", "2-(methanesulfinimidoyl)benzoic acid"),
+        ("CS(=O)(=S)c1ccccc1C(=O)O", "2-(methanesulfonothioyl)benzoic acid"),
+        ("NS(=N)CCC(=O)O", "3-(S-aminosulfinimidoyl)propanoic acid"),
+        ("COC(=O)c1ccc(c2ccccc12)S(=S)Oc1ccccc1", "methyl 4-(phenoxysulfinothioyl)naphthalene-1-carboxylate"),
+        ("COP(=N)(OC)CC(=O)OC", "methyl (P,P-dimethoxyphosphinimidoyl)acetate"),
+        ("CP(C)(=NC)c1ccccc1C(=O)O", "2-(N,P,P-trimethylphosphinimidoyl)benzoic acid"),
+        ("NN=C(NN)c1cccc(c1)C(=O)O", "3-(hydrazinecarbohydrazonoyl)benzoic acid"),
+        ("NC(=O)C(=O)Br", "oxamoyl bromide"),
+        ("N#CC(=O)Cl", "carbonocyanidoyl chloride"),
         // 縮合したグアニジン (P-66.4.1.2.2)
         ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
         ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),

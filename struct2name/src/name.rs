@@ -2171,9 +2171,9 @@ impl<'a> Namer<'a> {
                     }
                     // `hydrazinecarboximidoyl`, `carbamohydrazonoyl` (P-66.4.2.3, P-66.4.3.3)
                     let plain = !self.opt.full && hetero && xe == "N" && m.plain_n(k.x) && m.plain_n(y) && !m.ez.contains_key(&key(r, k.x)) && self.mark(&[r, k.x, y]).is_empty();
-                    if plain && lone && m.hydrazine_partner(y).is_some() {
+                    if plain && (lone || self.bare_hydrazone(k.x, r)) && m.hydrazine_partner(y).is_some() {
                         if let Some(h) = self.hydrazine_acyl(y, r)? {
-                            return Ok(Sub::complex(format!("{h}carboximidoyl")));
+                            return Ok(Sub::complex(format!("{h}carbo{}oyl", if lone { "ximid" } else { "hydrazon" })));
                         }
                     }
                     if plain && m.adj[y].len() == 1 {
@@ -2628,15 +2628,26 @@ impl<'a> Namer<'a> {
         if a.q == -1 && o.is_empty() && order == 1 && a.el == "S" {
             return Ok(Sub::simple("sulfido"));
         }
-        // `methanesulfonimidoyl`, `S-aminosulfonimidoyl` (P-65.3.2.2.2, P-66.4.1.3)
-        if a.q == 0 && order == 1 && a.h == 0 && a.el == "S" && o.len() == 3 && !self.opt.full {
-            let ox = o.iter().find(|b| b.1 == 2 && m.el(b.0) == "O" && m.adj[b.0].len() == 1 && m.atoms[b.0].q == 0 && m.atoms[b.0].iso.is_none()).map(|b| b.0);
-            let im = o.iter().find(|b| b.1 == 2 && m.imide_n(r, b.0) && m.atoms[b.0].iso.is_none()).map(|b| b.0);
-            let y = o.iter().find(|b| b.1 == 1).map(|b| b.0);
-            if let (Some(ox), Some(im), Some(y)) = (ox, im, y) {
-                let extra = m.others(im, r).iter().map(|&(b, _)| Ok((At2 { tag: "N", pos: None }, self.sub(b, im, 1, None)?))).collect::<R<Vec<_>>>()?;
-                let core = HashSet::from([ox, im, r]);
-                let end = || End::Add("sulfonimidoyl".to_string());
+        // `methanesulfonimidoyl`, `S-aminosulfonimidoyl`, `ethanesulfinimidoyl`, `ethanesulfonothioyl` (P-65.3.2.2.2, P-66.4.1.3)
+        if a.q == 0 && order == 1 && a.h == 0 && a.el == "S" && matches!(o.len(), 2 | 3) && !self.opt.full {
+            let plain = |b: usize| m.atoms[b].q == 0 && m.atoms[b].iso.is_none();
+            let ends = |e: &str| o.iter().filter(|b| b.1 == 2 && m.el(b.0) == e && m.adj[b.0].len() == 1 && plain(b.0)).count();
+            let (nox, nth) = (ends("O"), ends("S"));
+            let ims: Vec<usize> = o.iter().filter(|b| b.1 == 2 && m.imide_n(r, b.0) && plain(b.0)).map(|b| b.0).collect();
+            let single: Vec<usize> = o.iter().filter(|b| b.1 == 1).map(|b| b.0).collect();
+            let word = match (o.len(), nox, nth, ims.len()) {
+                (3, 1, 0, 1) => "sulfonimidoyl",
+                (3, 1, 1, 0) => "sulfonothioyl",
+                (3, 0, 0, 2) if ims.iter().all(|&n| m.adj[n].len() == 1) => "sulfonodiimidoyl",
+                (2, 0, 0, 1) => "sulfinimidoyl",
+                (2, 0, 1, 0) => "sulfinothioyl",
+                _ => "",
+            };
+            if let (&[y], false) = (&single[..], word.is_empty()) {
+                let im = ims.first().copied().unwrap_or(r);
+                let extra = if ims.is_empty() { vec![] } else { m.others(im, r).iter().map(|&(b, _)| Ok((At2 { tag: "N", pos: None }, self.sub(b, im, 1, None)?))).collect::<R<Vec<_>>>()? };
+                let core: HashSet<usize> = o.iter().filter(|b| b.1 == 2).map(|b| b.0).chain([r]).collect();
+                let end = || End::Add(word.to_string());
                 let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
                 let t = if m.in_ring(y) && (m.is_c(y) || m.is_ring_n(y)) {
                     let skel = Skel::Ring(m.sys_of[y].unwrap());
@@ -2655,10 +2666,11 @@ impl<'a> Namer<'a> {
                         }
                     }
                     Some(self.best_chain(paths, r, &|_| Job { skel: &Skel::Ring(0), anchors: vec![y], end: end(), core: core.clone(), from: None, extra: extra.clone(), ez: vec![], iso: String::new() })?.0)
-                } else if m.plain_n(y) || m.halide(y).is_some() {
-                    let mut l = vec![(At::Tag("S".into()), self.sub(y, r, 1, None)?)];
+                } else if m.plain_n(y) || m.halide(y).is_some() || matches!(m.el(y), "O" | "S") && plain(y) {
+                    // (`phenoxysulfinothioyl`: N がなければロカントは要らない)
+                    let mut l = vec![(if ims.is_empty() { At::None } else { At::Tag("S".into()) }, self.sub(y, r, 1, None)?)];
                     l.extend(extra.into_iter().map(|x| (At::Tag("N".into()), x.1)));
-                    Some(format!("{}sulfonimidoyl", Prefixes::new(l).text(false)))
+                    Some(format!("{}{word}", Prefixes::new(l).text(false)))
                 } else {
                     None
                 };
@@ -2992,6 +3004,20 @@ impl<'a> Namer<'a> {
                     let w = if rest.iter().all(|b| m.is_c(b.0)) { "phosphino" } else { "phosphoro" };
                     let w = format!("{w}{}", if m.el(s) == "S" { "thioyl" } else { "selenoyl" });
                     return Ok(Sub::complex(format!("{st}{}{w}", Prefixes::new(l).text(false))));
+                }
+            }
+        }
+        // `P,P-dimethoxyphosphinimidoyl` (P-67.1.4.1)
+        if a.el == "P" && order == 1 && a.q == 0 && a.h == 0 && a.iso.is_none() && !self.opt.full {
+            let (n, rest): (Vec<_>, Vec<_>) = m.others(r, from).into_iter().partition(|b| b.1 == 2);
+            if let (&[(n, _)], 2) = (&n[..], rest.len()) {
+                if m.el(n) == "N" && m.atoms[n].q == 0 && !m.in_ring(n) && m.atoms[n].iso.is_none() && m.others(n, r).iter().all(|b| b.1 == 1) && !m.ez.contains_key(&key(r, n)) && rest.iter().all(|b| b.1 == 1) {
+                    let st = a.rs.map(|c| format!("({c})-")).unwrap_or_default();
+                    let mut l = rest.iter().map(|b| Ok((At::Tag("P".into()), self.sub(b.0, r, 1, None)?))).collect::<R<Vec<_>>>()?;
+                    for (b, k) in m.others(n, r) {
+                        l.push((At::Tag("N".into()), self.sub(b, n, k, None)?));
+                    }
+                    return Ok(Sub::complex(format!("{st}{}phosphinimidoyl", Prefixes::new(l).text(false))));
                 }
             }
         }

@@ -721,3 +721,17 @@ fn ring_acyl_linkers() {
         same(name, smiles);
     }
 }
+
+/// 硫黄・リンのイミド酸とチオ酸のアシル基 (P-65.3.2.2.2, P-66.4.1.3)。
+#[test]
+fn sulfur_phosphorus_acyl_prefixes() {
+    for (name, smiles) in [
+        ("4-(N-methylbenzenesulfinimidoyl)benzoic acid", "CN=S(c1ccccc1)c1ccc(cc1)C(=O)O"),
+        ("4-(S-methoxysulfinimidoyl)benzoic acid", "COS(=N)c1ccc(cc1)C(=O)O"),
+        ("2-(ethanesulfonodiimidoylamino)benzoic acid", "CCS(=N)(=N)Nc1ccccc1C(=O)O"),
+        ("4-(P,P-dimethyl-N-phenylphosphinimidoyl)benzoic acid", "CP(C)(=Nc1ccccc1)c1ccc(cc1)C(=O)O"),
+        ("4-(P,P-dimethoxyphosphorimidoyl)benzoic acid", "COP(=N)(OC)c1ccc(cc1)C(=O)O"),
+    ] {
+        same(name, smiles);
+    }
+}

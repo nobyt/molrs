@@ -192,7 +192,7 @@ impl Namer<'_> {
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
         // ヒドラジン・ジアゼンや水素化物に付いた `-carboxamide` などは接尾語なのでそのまま
-        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn" | "Pb") || m.el(c) == "B" && t.ends_with("amine");
+        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal", "cyanidoyl"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn" | "Pb") || m.el(c) == "B" && t.ends_with("amine");
         Ok(r.unwrap_or(None).map(|(k, t)| (if self.opt.full || suffix(&t) { k } else { rank::beyond_suffixes(k) }, t)).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
             Some((p, q)) if !self.opt.full && !outer_digit(p) && !labelled => (k, format!("{p}hydrazinecarb{q}")),
             _ => (k, t),
@@ -264,6 +264,8 @@ impl Namer<'_> {
             }
             Arm::Oh if !thio => name("ic").map(|t| (rank::ACID + rank::SULFURIC, format!("{t} acid"))),
             Arm::Om if !thio => name("ate").map(|t| (rank::ANION_ACID + rank::SULFURIC, t)),
+            // `carbonocyanidoyl chloride` (P-65.5.3.1)
+            Arm::Hal(g) if !thio && h == "cyanide" => Some((rank::HALIDE - 1, format!("carbonocyanidoyl {g}"))),
             Arm::Hal(g) if !thio => name("ic").map(|t| (rank::HALIDE + 4, format!("{t} {g}"))),
             Arm::Other(p) if self.pseudo(*p, c) == Some(h) => Some((rank::HALIDE + 4, format!("{} di{h}", if thio { "carbonothioyl" } else { "carbonyl" }))),
             _ => None,
@@ -2438,7 +2440,7 @@ impl Namer<'_> {
     fn oxamic(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
         let part = |c: usize| m.acyl(c).filter(|k| m.el(k.x) == "O" && k.y.len() == 1 && k.z.len() == 1 && m.is_c(k.z[0]) && [c, k.x, k.y[0]].iter().all(|&a| m.atoms[a].iso.is_none()));
-        let Some(k) = part(c).filter(|k| m.el(k.y[0]) == "O") else { return Ok(None) };
+        let Some(k) = part(c).filter(|k| m.el(k.y[0]) == "O" || m.halide(k.y[0]).is_some()) else { return Ok(None) };
         let Some(d) = part(k.z[0]) else { return Ok(None) };
         let n = d.y[0];
         // ほかにカルボン酸・エステルがあれば、多いほうを選ぶ普通の道に任せる
@@ -2451,6 +2453,8 @@ impl Namer<'_> {
             return Ok(None);
         }
         Ok(match self.arm(c, k.y[0]) {
+            // `oxamoyl bromide` (P-65.5.1)
+            Arm::Hal(h) => Some((rank::HALIDE, format!("oxamoyl {h}"))),
             Arm::Oh => Some((rank::ACID, "oxamic acid".into())),
             Arm::Om => Some((rank::ANION_ACID, "oxamate".into())),
             Arm::Or(o, r) if !m.is_acyl_c(r) => Some((rank::ESTER, format!("{} oxamate", self.words(&[(o, r, "")], 0)?))),

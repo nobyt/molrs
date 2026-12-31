@@ -165,6 +165,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N"), ..s(&["sulfonamide"], AddGroup, &[("S(=O)(=O)N", 1)]) },
     // `4-(N-methylmethanesulfonimidoyl)benzoic acid`
     SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["sulfonimidoyl"], AddGroup, &[("S(=O)=N", 1)]) },
+    // `ethanesulfinimidoyl`, `ethanesulfonothioyl` (P-65.3.2.2.2)
+    SuffixDef { attach_order: Some(1), label: Some("N"), ..s(&["sulfinimidoyl"], AddGroup, &[("S=N", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["sulfonodiimidoyl"], AddGroup, &[("S(=N)=N", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["sulfonothioyl"], AddGroup, &[("S(=O)=S", 1)]) },
+    SuffixDef { attach_order: Some(1), ..s(&["sulfinothioyl"], AddGroup, &[("S=S", 1)]) },
     SuffixDef { attach_order: Some(1), ..s(&["sulfonyl"], AddGroup, &[("S(=O)=O", 1)]) },
     s(&["sulfinic acid"], AddGroup, &[("S(=O)O", 1)]),
     // ---- 置換基の結合点 ----
