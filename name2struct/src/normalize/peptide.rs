@@ -211,6 +211,9 @@ fn n_substituent(s: &str) -> Option<String> {
         "cPent" => "cyclopentyl",
         "cHex" => "cyclohexyl",
         "allyl" => "(prop-2-en-1-yl)",
+        "ethynyl" => "ethynyl",
+        // `N(Acn)` (PubChem: シアノメチル)
+        "Acn" => "(cyanomethyl)",
         "pentyl" | "hexyl" | "heptyl" | "octyl" => s,
         "Bn" | "Bzl" => "benzyl",
         "Ph" => "phenyl",
@@ -502,6 +505,10 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         t = format!("{}{rest}", if dyn_cap.is_some() { "~dyn-" } else { "" });
         break;
     }
+    // `nTyr` (PubChem: nor-tyrosine = 4-ヒドロキシフェニルグリシン)、`nTyr(3-Me)`
+    if t.contains("nTyr") {
+        t = t.replace("nTyr(", "Phg(4-OH,").replace("nTyr", "Phg(4-OH)");
+    }
     // `N(Me)Phe`, `N(Bn(3-Me))Phe`, `N(Mes)Gly`: 残基の N の置換基 (括弧を外して `NQ<番号>Q` の印にする)
     let mut subtab: Vec<String> = Vec::new();
     let mut from = 0;
@@ -576,6 +583,16 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
         t = t.replace(&format!("{aa}({pg})({pg})"), &format!("{aa}({pg})"));
         t = t.replace(&format!("{aa}({pg})"), &format!("{aa}~{pg2}"));
     }
+    // C 末端の置換アニリド・ベンジルアミド `-NHPh(2-Me)`, `-NHPh(2,6-diMe)`, `-NHBn(4-OMe)` (Ugi 反応のライブラリ)
+    let mut dyn_end = String::new();
+    for (k, pat) in [("NHPh(", "N-({}phenyl)-"), ("NHBn(", "N-[({}phenyl)methyl]-")] {
+        let Some(i) = t.rfind(&format!("-{k}")) else { continue };
+        let Some(spec) = t[i + 1 + k.len()..].strip_suffix(')') else { continue };
+        let Some(sp) = ring_spec(spec) else { continue };
+        dyn_end = pat.replace("{}", &sp);
+        t = format!("{}-~end", &t[..i]);
+        break;
+    }
     if t.contains([' ', ',', '(', '[', '.']) || !t.contains('-') {
         return n;
     }
@@ -593,6 +610,9 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     let mut end = ("", "", 0u8);
     if let Some(&e) = toks.last().and_then(|l| ENDS.iter().find(|e| e.0 == *l)) {
         end = e;
+        toks.pop();
+    } else if !dyn_end.is_empty() && toks.last() == Some(&"~end") {
+        end = ("~end", dyn_end.as_str(), 3);
         toks.pop();
     }
     let explicit = !cap.0.is_empty() || !end.0.is_empty();
