@@ -751,9 +751,9 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 // `1,3-dimethyl dihydrogen diphosphate`: リンに 1, 3, 5, … の番号を付け、水素はエステルの後に割り当てる
                 let located = sites_wanted.iter().flatten().any(|s| s.starts_with('O') && s.ends_with(|c: char| c.is_ascii_digit()));
                 let (hyd, ate) = def.names[0].rsplit_once(' ').unwrap_or(("", def.names[0]));
-                if let (true, Some(n)) = (located, crate::lexicon::ions::polyphosphate(ate)) {
+                if let (true, Some(bridges)) = (located, crate::lexicon::ions::polyphosphate(ate)) {
                     let k = ["hydrogen", "dihydrogen", "trihydrogen", "tetrahydrogen", "pentahydrogen", "hexahydrogen", "heptahydrogen"].iter().position(|h| *h == hyd).map_or(0, |k| k + 1);
-                    t = template(&format!("[O-]{}[O-]", vec!["P(=O)([O-])"; n].join("O")))?;
+                    t = template(&format!("[O-]P(=O)([O-]){}[O-]", bridges.iter().map(|b| format!("{b}P(=O)([O-])")).collect::<String>()))?;
                     for (i, p) in (0..t.atoms.len()).filter(|&i| t.atoms[i].elem == "P").collect::<Vec<_>>().into_iter().enumerate() {
                         t.atoms[p].label = (2 * i + 1).to_string();
                     }

@@ -686,7 +686,8 @@ impl Namer<'_> {
             // 2 つ以上あれば `bis{N-[…carbamimidoyl]guanidine}` のほうが短い。ヒドラジンの母体はそのまま
             let guanidine = |x: usize| m.is_c(x) && m.adj[x].len() == 3 && !m.in_ring(x) && m.adj[x].iter().all(|y| m.el(y.0) == "N");
             let ns = [Some(a), Some(b), Some(mid), m.acyl(c).map(|k| k.x), m.acyl(d).map(|k| k.x)];
-            if (0..m.atoms.len()).any(|x| x != c && x != d && guanidine(x)) || ns.into_iter().flatten().any(|n| m.adj[n].iter().any(|x| m.el(x.0) == "N")) {
+            // (`single` は倍数名の 1 単位を名付けるときにも立つ)
+            if self.opt.single || (0..m.atoms.len()).any(|x| x != c && x != d && guanidine(x)) || ns.into_iter().flatten().any(|n| m.adj[n].iter().any(|x| m.el(x.0) == "N")) {
                 return Ok(None);
             }
         }
@@ -1403,6 +1404,9 @@ impl Namer<'_> {
         }
         let el = m.el(c);
         if el == "P" {
+            if let Some(x) = self.diphosphoric_halide(c)? {
+                return Ok(Some(x));
+            }
             if let Some(x) = self.hypodiphosphoric(c)? {
                 return Ok(Some(x));
             }
@@ -1415,6 +1419,8 @@ impl Namer<'_> {
         let bare = |a: usize| m.atoms[a].iso.is_none() && !m.in_ring(a);
         let mut path = vec![c];
         let (mut arms, mut bridges) = (vec![], 0);
+        // 橋の原子が酸素でないところ (P-67.2.2.2)
+        let mut swaps: Vec<(usize, usize)> = vec![];
         let mut k = 0;
         while k < path.len() {
             let p = path[k];
@@ -1433,6 +1439,23 @@ impl Namer<'_> {
                             bridges += 1;
                         }
                     }
+                    Arm::Sr(o, q) if el == "P" && m.el(q) == el && bare(o) => {
+                        links += 1;
+                        if !path.contains(&q) {
+                            path.push(q);
+                            swaps.push((p, q));
+                            bridges += 1;
+                        }
+                    }
+                    Arm::N(o) if el == "P" && bare(o) && m.atoms[o].h == 1 && matches!(m.others(o, p)[..], [(q, 1)] if m.el(q) == el) => {
+                        links += 1;
+                        let q = m.others(o, p)[0].0;
+                        if !path.contains(&q) {
+                            path.push(q);
+                            swaps.push((p, q));
+                            bridges += 1;
+                        }
+                    }
                     a @ (Arm::Oh | Arm::Om) if bare(o) => arms.push((p, a)),
                     a @ Arm::Or(o, r) if bare(o) && m.is_c_or_link(r) => arms.push((p, a)),
                     _ => return Ok(None),
@@ -1444,6 +1467,9 @@ impl Namer<'_> {
         }
         if bridges + 1 != path.len() {
             return Ok(None);
+        }
+        if !swaps.is_empty() {
+            return self.bridged_polyphosphate(&path, &arms);
         }
         let ends = |p: usize| m.adj[p].iter().filter(|x| m.adj[x.0].iter().any(|y| y.0 != p && m.el(y.0) == el)).count() == 1;
         let rs: Vec<(usize, usize, usize)> = arms.iter().filter_map(|(p, a)| if let Arm::Or(o, r) = a { Some((*p, *o, *r)) } else { None }).collect();
@@ -1461,7 +1487,7 @@ impl Namer<'_> {
             return Ok(None);
         }
         if let (false, "P") = (place, el) {
-            return self.located_polyphosphate(&path, &arms);
+            return self.located_polyphosphate(&path, &arms, false);
         }
         // 水素のない `tetraphosphate` はリン酸イオン 4 つと読まれる
         if path.len() > 3 && !arms.iter().any(|a| matches!(a.1, Arm::Oh)) {
@@ -1480,19 +1506,125 @@ impl Namer<'_> {
         }
     }
 
-    /// エステルの位置を書くポリリン酸 `1-ethyl 3-methyl dihydrogen diphosphate` (P-67.2.2.1):
-    /// 端のリンから 1, 3, 5, … (間の酸素も数える)。
-    fn located_polyphosphate(&self, path: &[usize], arms: &[(usize, Arm)]) -> R<Option<(u32, String)>> {
+    /// 1 本につながったリンを端から並べる。
+    fn phosphorus_line(&self, path: &[usize]) -> Option<Vec<usize>> {
         let m = self.m;
         let next = |p: usize, from: usize| m.adj[p].iter().flat_map(|&(o, _)| m.adj[o].iter().map(|x| x.0)).find(|q| *q != p && *q != from && path.contains(q));
-        let Some(&end) = path.iter().find(|&&p| next(p, next(p, p).unwrap_or(p)).is_none()) else { return Ok(None) };
+        let Some(&end) = path.iter().find(|&&p| next(p, next(p, p).unwrap_or(p)).is_none()) else { return None };
         let mut line = vec![end];
         while let Some(q) = next(line[line.len() - 1], if line.len() > 1 { line[line.len() - 2] } else { end }) {
             line.push(q);
         }
-        if line.len() != path.len() {
+        (line.len() == path.len()).then_some(line)
+    }
+
+    /// 橋の酸素を替えた接頭辞 `2-imido`, `2,4-dithio`。`back` は逆から数える。替えた種類は 1 つだけ。
+    fn bridge_prefix(&self, line: &[usize], back: bool) -> Option<String> {
+        let m = self.m;
+        let mut l = vec![];
+        let mut el = "O";
+        for (i, w) in line.windows(2).enumerate() {
+            let b = m.adj[w[0]].iter().find(|x| m.adj[x.0].iter().any(|y| y.0 == w[1]))?.0;
+            match m.el(b) {
+                "O" => {}
+                e if el == "O" || el == e => {
+                    el = e;
+                    l.push(2 * if back { line.len() - 2 - i } else { i } + 2);
+                }
+                _ => return None,
+            }
+        }
+        l.sort();
+        let word = match el {
+            "O" => return Some(String::new()),
+            "S" => "thio",
+            _ => "imido",
+        };
+        Some(format!("{}-{}{word}", l.iter().map(usize::to_string).collect::<Vec<_>>().join(","), di(l.len())))
+    }
+
+    /// `2-imidodiphosphoric acid`, `tetraethyl 2-thiodiphosphate`, `5-ethyl tetrahydrogen 2-imidotriphosphate` (P-67.2.2.2)。
+    fn bridged_polyphosphate(&self, path: &[usize], arms: &[(usize, Arm)]) -> R<Option<(u32, String)>> {
+        let Some(line) = self.phosphorus_line(path).filter(|l| l.len() < 4) else { return Ok(None) };
+        let (Some(a), Some(b)) = (self.bridge_prefix(&line, false), self.bridge_prefix(&line, true)) else { return Ok(None) };
+        let rs: Vec<(usize, usize, usize)> = arms.iter().filter_map(|(p, a)| if let Arm::Or(o, r) = a { Some((*p, *o, *r)) } else { None }).collect();
+        // 位置を書かなくても 1 つに決まる: すべて同じ基か、対称な鎖の端に 1 つだけ
+        let plain = match rs.len() {
+            0 => true,
+            1 => a == b && rs[0].0 != line[line.len() / 2] || line.len() == 2,
+            n if n == arms.len() => {
+                let t = rs.iter().map(|x| Ok(self.sub(x.2, x.1, 1, None)?.text)).collect::<R<Vec<_>>>()?;
+                t.iter().all(|x| *x == t[0])
+            }
+            _ => false,
+        };
+        // `dihydrogen 2-imidodiphosphate` の負電荷は両端に 1 つずつ
+        let om = |p: usize| arms.iter().filter(|x| x.0 == p && matches!(x.1, Arm::Om)).count();
+        if rs.is_empty() && line.len() == 2 && om(line[0]).abs_diff(om(line[1])) == 2 {
             return Ok(None);
         }
+        if !plain {
+            return self.located_polyphosphate(path, arms, true);
+        }
+        let (n, r) = if line.len() == 2 { ("di", rank::DIPHOSPHORIC) } else { ("tri", rank::TRIPHOSPHORIC) };
+        let arms: Vec<Arm> = arms.iter().map(|x| match x.1 {
+            Arm::Or(o, r) => Arm::Or(o, r),
+            Arm::Oh => Arm::Oh,
+            _ => Arm::Om,
+        }).collect();
+        let pre = a.min(b);
+        self.oxo_acid(&arms, &format!("{pre}{n}phosphoric acid"), &format!("{pre}{n}phosphate"), r)
+    }
+
+    /// `diphosphoric tetrachloride`, `octamethyldiphosphoric tetraamide`, `2-thiodiphosphoric tetrachloride` (P-67.2.3, P-67.2.4)。
+    fn diphosphoric_halide(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        let bare = |a: usize| m.atoms[a].iso.is_none() && !m.in_ring(a);
+        // 橋の原子と相手のリン
+        let link = |p: usize| m.adj[p].iter().find_map(|&(b, o)| match (o, m.el(b), &m.others(b, p)[..]) {
+            (1, "O" | "S" | "N", &[(q, 1)]) if m.el(q) == "P" && bare(b) && m.atoms[b].q == 0 && m.atoms[b].h == u8::from(m.el(b) == "N") => Some((b, q)),
+            _ => None,
+        });
+        let Some((b, d)) = link(c) else { return Ok(None) };
+        let (mut hal, mut ns) = (vec![], vec![]);
+        for p in [c, d] {
+            let oxo = m.adj[p].iter().filter(|x| x.1 == 2 && m.el(x.0) == "O" && m.adj[x.0].len() == 1 && m.atoms[x.0].q == 0 && bare(x.0)).count();
+            if !bare(p) || (oxo, m.adj[p].len(), m.atoms[p].q, m.atoms[p].h) != (1, 4, 0, 0) || m.atoms[p].rs.is_some() {
+                return Ok(None);
+            }
+            for &(x, _) in m.adj[p].iter().filter(|x| x.1 == 1 && x.0 != b) {
+                match self.arm(p, x) {
+                    Arm::Hal(h) if bare(x) => hal.push(h),
+                    Arm::N(n) if bare(n) && m.others(n, p).iter().all(|y| y.1 == 1 && m.el(y.0) != "P") => ns.push((n, p)),
+                    _ => return Ok(None),
+                }
+            }
+        }
+        let pre = match m.el(b) {
+            "S" => "2-thio",
+            "N" => "2-imido",
+            _ => "",
+        };
+        if let (4, true) = (hal.len(), hal.iter().all(|h| *h == hal[0] && matches!(*h, "fluoride" | "chloride" | "bromide"))) {
+            return Ok(Some((rank::HALIDE + 7, format!("{pre}diphosphoric tetra{}", hal[0]))));
+        }
+        let &[p, q, r, s] = &ns[..] else { return Ok(None) };
+        let mut best = None;
+        for [p, q, r, s] in [[p, q, r, s], [q, p, r, s], [p, q, s, r], [q, p, s, r], [r, s, p, q], [s, r, p, q], [r, s, q, p], [s, r, q, p]] {
+            let l: Vec<(usize, usize, At)> = [p, q, r, s].iter().zip(["N1", "N'1", "N3", "N'3"]).map(|(x, t)| (x.0, x.1, At::Tag(t.into()))).collect();
+            let v = self.tagged(&l)?;
+            let k = (Prefixes::new(v.clone()).low(), Prefixes::new(if pre == "2-imido" { v } else { self.drop_all(v, 8) }).text(false));
+            if best.as_ref().is_none_or(|b| k < *b) {
+                best = Some(k);
+            }
+        }
+        Ok(best.map(|(_, t)| (rank::AMIDE + 7, format!("{t}{}{pre}diphosphoric tetraamide", if t.is_empty() || pre.is_empty() { "" } else { "-" }))))
+    }
+
+    /// エステルの位置を書くポリリン酸 `1-ethyl 3-methyl dihydrogen diphosphate` (P-67.2.2.1):
+    /// 端のリンから 1, 3, 5, … (間の酸素も数える)。
+    fn located_polyphosphate(&self, path: &[usize], arms: &[(usize, Arm)], swapped: bool) -> R<Option<(u32, String)>> {
+        let Some(line) = self.phosphorus_line(path) else { return Ok(None) };
         let (mut rs, mut h, mut neg) = (Vec::new(), 0, 0);
         for (p, a) in arms {
             match a {
@@ -1501,8 +1633,10 @@ impl Namer<'_> {
                 _ => neg += 1,
             }
         }
-        let mut best: Option<(Vec<usize>, Vec<Vec<usize>>, String)> = None;
+        // 替えた橋のロカントが先
+        let mut best: Option<(String, Vec<usize>, Vec<Vec<usize>>, String)> = None;
         for back in [false, true] {
+            let Some(pre) = (if swapped { self.bridge_prefix(&line, back) } else { Some(String::new()) }) else { return Ok(None) };
             let mut by: Vec<((String, String), &Sub, Vec<usize>)> = Vec::new();
             for (i, s) in &rs {
                 let l = 2 * if back { line.len() - 1 - i } else { *i } + 1;
@@ -1522,17 +1656,17 @@ impl Namer<'_> {
                     format!("{}-{b}", l.iter().map(usize::to_string).collect::<Vec<_>>().join(","))
                 })
                 .collect();
-            let new = (all, by.iter().map(|x| x.2.clone()).collect(), words.join(" "));
+            let new = (pre, all, by.iter().map(|x| x.2.clone()).collect(), words.join(" "));
             if best.as_ref().is_none_or(|b| new < *b) {
                 best = Some(new);
             }
         }
-        let Some((_, _, w)) = best else { return Ok(None) };
+        let Some((pre, _, _, w)) = best else { return Ok(None) };
         let n = path.len();
         let rk = if neg > 0 { rank::ANION_ACID } else if h > 0 { rank::ACID } else { rank::ESTER };
         let r = if n == 2 { rank::DIPHOSPHORIC } else { rank::TRIPHOSPHORIC };
         let h = if h > 0 { format!(" {}hydrogen", di(h)) } else { String::new() };
-        Ok(Some((rk + r, format!("{w}{h} {}phosphate", ["di", "tri", "tetra", "penta", "hexa"][n - 2]))))
+        Ok(Some((rk + r, format!("{w}{h} {pre}{}phosphate", ["di", "tri", "tetra", "penta", "hexa"][n - 2]))))
     }
 
     /// ヒ素・アンチモン・ケイ素・ホウ素・セレン・テルルのオキソ酸 (P-67.1.1.1) とそのエステル:

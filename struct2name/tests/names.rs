@@ -2100,6 +2100,14 @@ fn esters_of_boronic_and_borinic_acids() {
         ("NB(c1ccccc1)C(=O)O", "amino(phenyl)boranecarboxylic acid"),
         ("C[S@](=O)c1ccccc1", "(S)-(methanesulfinyl)benzene"),
         ("C[S@](=O)c1ccc(C)cc1", "1-[(S)-methanesulfinyl]-4-methylbenzene"),
+        // 橋の酸素を替えたポリリン酸とその誘導体 (P-67.2.2.2 – P-67.2.4)
+        ("OP(=O)(O)NP(=O)(O)O", "2-imidodiphosphoric acid"),
+        ("CCOP(=O)(OCC)SP(=O)(OCC)OCC", "tetraethyl 2-thiodiphosphate"),
+        ("COP(=O)(O)OP(=O)(O)NP(=O)(O)O", "5-methyl tetrahydrogen 2-imidotriphosphate"),
+        ("COP(=O)(O)NP(=O)(O)NP(=O)(O)OCC", "1-ethyl 5-methyl trihydrogen 2,4-diimidotriphosphate"),
+        ("ClP(=O)(Cl)SP(=O)(Cl)Cl", "2-thiodiphosphoric tetrachloride"),
+        ("CN(C)P(=O)(N(C)C)OP(=O)(N(C)C)N(C)C", "octamethyldiphosphoric tetraamide"),
+        ("CNP(=O)(N)NP(=O)(N)N", "N1-methyl-2-imidodiphosphoric tetraamide"),
         // 縮合したグアニジン (P-66.4.1.2.2)
         ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
         ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),

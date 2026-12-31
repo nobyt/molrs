@@ -656,3 +656,21 @@ fn condensed_guanidines() {
         same(name, smiles);
     }
 }
+
+/// 橋の酸素を替えたポリリン酸 (P-67.2.2.2) と酸ハロゲン化物・アミド (P-67.2.3, P-67.2.4)。
+#[test]
+fn bridged_polyphosphates() {
+    for (name, smiles) in [
+        ("2-imidodiphosphoric acid", "OP(=O)(O)NP(=O)(O)O"),
+        ("2,4-diimidotriphosphoric acid", "OP(=O)(O)NP(=O)(O)NP(=O)(O)O"),
+        ("tetraethyl 2-thiodiphosphate", "CCOP(=O)(OCC)SP(=O)(OCC)OCC"),
+        ("5-methyl tetrahydrogen 2-imidotriphosphate", "COP(=O)(O)OP(=O)(O)NP(=O)(O)O"),
+        ("1-methyl tetrahydrogen 2-imidotriphosphate", "COP(=O)(O)NP(=O)(O)OP(=O)(O)O"),
+        ("disodium dihydrogen 2-imidodiphosphate", "OP(=O)([O-])NP(=O)([O-])O.[Na+].[Na+]"),
+        ("diphosphoric tetrachloride", "ClP(=O)(Cl)OP(=O)(Cl)Cl"),
+        ("2-thiodiphosphoric tetraamide", "NP(=O)(N)SP(=O)(N)N"),
+        ("N1,N1,N3-trimethyldiphosphoric tetraamide", "CN(C)P(=O)(N)OP(=O)(N)NC"),
+    ] {
+        same(name, smiles);
+    }
+}
