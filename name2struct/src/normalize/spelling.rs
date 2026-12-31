@@ -3002,6 +3002,71 @@ pub(super) fn coa_thioester(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `octanoylcarnitine`, `acetyl-L-carnitine`, `L-carnitine`: アシル基は 3 位の O に付く。L = 3R、D = 3S
+/// (→ `(3R)-O-(acetyl)carnitine`)
+pub(super) fn acylcarnitine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(i) = lo.find("carnitine") else { return n };
+    let e = i + "carnitine".len();
+    if !(lo[e..].is_empty() || lo[e..].starts_with([' ', ',', ';', '.'])) {
+        return n;
+    }
+    let mut ws = lo[..i].rfind(' ').map_or(0, |p| p + 1);
+    // `palmitoyl carnitine`: アシルを別の語に書いたもの
+    if ws > 0 && matches!(lo[ws..i].trim_end_matches('-'), "" | "l" | "d" | "dl") {
+        let pw = lo[..ws - 1].rfind(' ').map_or(0, |p| p + 1);
+        let pwd = &lo[pw..ws - 1];
+        let alkyl = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "benzyl", "phenyl"].iter().any(|x| pwd.ends_with(x)) && !pwd.ends_with("acetyl");
+        if pwd.ends_with("yl") && !alkyl {
+            ws = pw;
+        }
+    }
+    // (別の語のアシルと立体の語 `isovaleryl l-carnitine` の間の空白は除いて見る)
+    let joined = lo[ws..i].replacen(' ', "", 1);
+    let mut head = joined.trim_end();
+    let mut stereo = "";
+    // (`levocarnitine` = L-carnitine)
+    for (p, d) in [("levo", "(3R)-"), ("dl-", ""), ("l-", "(3R)-"), ("d-", "(3S)-"), ("(r)-", "(3R)-"), ("(s)-", "(3S)-"), ("(+/-)-", "")] {
+        if let Some(h) = head.strip_suffix(p) {
+            head = h;
+            stereo = d;
+            break;
+        }
+    }
+    let acyl = head.strip_suffix('-').unwrap_or(head);
+    // (`O-butanoylcarnitine`: O- は書いても書かなくても同じ)
+    let (o_off, acyl) = match acyl.strip_prefix("o-") {
+        Some(a) if a.ends_with("yl") => (2, a),
+        _ => (0, acyl),
+    };
+    // 塩化物・臭化物では陽イオン (`carnitine chloride`, `palmitoylcarnitine hydrochloride`; PubChem の構造も COOH)
+    let mut tail = vec![];
+    for (w, r) in [(" hydrochloride", " chloride"), (" chloride", " chloride"), (" hydrobromide", " bromide"), (" bromide", " bromide"), (" iodide", " iodide")] {
+        if lo[e..].starts_with(w) {
+            tail = vec![(i, e + w.len(), format!("carnitiniumx{r}"))];
+            break;
+        }
+    }
+    if tail.is_empty() {
+        tail = vec![(i, e, "carnitinex".to_string())];
+    }
+    if acyl.is_empty() {
+        let mut h = vec![(ws, i, stereo.to_string())];
+        h.extend(tail);
+        return replace_hits(n, &t, h);
+    }
+    let al = acyl.to_ascii_lowercase();
+    // (`O-` のロカントがもう付いたもの、アシルでないものは読まない)
+    if !al.ends_with("yl") || al.starts_with("o-") || al.contains(' ') {
+        return n;
+    }
+    let a = &t[ws + o_off..ws + o_off + acyl.len()];
+    let mut h = vec![(ws, i, format!("{stereo}O-({a})"))];
+    h.extend(tail);
+    replace_hits(n, &t, h)
+}
+
 /// `2-Pentanone O-propyl oxime`, `... methanone O-(3-methylbenzoyl) oxime`: O-置換基と oxime の間の空白を詰める
 pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
     let t = n.text.clone();
