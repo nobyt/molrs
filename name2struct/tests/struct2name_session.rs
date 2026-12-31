@@ -1143,6 +1143,14 @@ fn repaired_spellings() {
         ("Benzene,1,4-dichloro-2-methoxy-", "COc1cc(Cl)ccc1Cl"),
         ("3-Nitroso-3,4-diazatricyclo[5,2,1,0 2,6]dec-4-ene", "O=NN1N=CC2C3CCC(C3)C21"),
         ("7-Chloro-bicyclo(3,2,0)-hept-2,7-dien-6-one", "O=C1C(Cl)=C2C=CCC12"),
+        ("4,4,4-trifluoro-(E)-crotonic acid", "OC(=O)/C=C/C(F)(F)F"),
+        ("1-(2-Pyridyl)-2-(3-pyridyl)-ethylene", "c1ccnc(c1)C=Cc1cccnc1"),
+        ("S-benzyl-3-mercaptopropionic acid", "OC(=O)CCSCc1ccccc1"),
+        ("3-chloro-1-benzo[b]thiophene-2-carboxylic acid", "OC(=O)c1sc2ccccc2c1Cl"),
+        ("4-(4-Phenylpiperazin-1-yl)-but-2-in-1-ol", "OCC#CCN1CCN(CC1)c1ccccc1"),
+        ("1-tert-butyl-2-methyl 4-hydroxypyrrolidine-1,2-dicarboxylate", "COC(=O)C1CC(O)CN1C(=O)OC(C)(C)C"),
+        ("4-N-Boc-Amino-pyrrolidine-3-carboxylic acid", "CC(C)(C)OC(=O)NC1CNCC1C(=O)O"),
+        ("N,N-diethyl-2-aminonorbornane", "CCN(CC)C1CC2CCC1C2"),
         ("Rel-diethyl (2R,3S)-2,3-dihydroxysuccinate", "CCOC(=O)[C@H](O)[C@H](O)C(=O)OCC"),
     ] {
         same(name, smiles);

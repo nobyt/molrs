@@ -209,6 +209,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     parse_here(name)
 }
 
+thread_local! {
+    /// 綴りを直した名前を読んでいる間 (直した名前をさらに直さない)
+    static IN_REPAIR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     let _clock = ParseClockGuard::enter();
     if over_budget() {
@@ -420,10 +425,19 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     // 書き方の決まった癖を直して読み直す
-    if let Some(t) = repair::repaired(name) {
-        if let Ok(mut r) = parse(&t) {
-            r.name = name.to_string();
-            return Ok(r);
+    if !IN_REPAIR.with(|c| c.get()) {
+        for t in repair::candidates(name) {
+            IN_REPAIR.with(|c| c.set(true));
+            let r = parse_here(&t);
+            IN_REPAIR.with(|c| c.set(false));
+            if let Ok(mut r) = r {
+                r.name = name.to_string();
+                r.warnings.push("repaired the spelling".into());
+                return Ok(r);
+            }
+            if over_budget() {
+                break;
+            }
         }
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
