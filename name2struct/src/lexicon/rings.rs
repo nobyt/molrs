@@ -1620,6 +1620,11 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("dopamine", "dopamin", "NCCc1ccc(O)c(O)c1", "N - - 1 6 5 4 - 3 - 2", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("serotonin", "serotonin", "NCCc1c[nH]c2ccc(O)cc12", "N|Nomega - - 3 2 1 7a 7 6 5 - 4 3a", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("octopamine", "octopamin", "NCC(O)c1ccc(O)cc1", "N - - - 1 2 3 4 - 5 6", DialectSet::of(&[PubChem, Cas])) },
+    // epinephrine (adrenaline) / norepinephrine (noradrenaline): 天然の (R) 体 (PubChem の構造と同じ)
+    RingDef { allow_suffix: false, ..r("epinephrine", "epinephrin", "CNC[C@@H](C1=CC(=C(C=C1)O)O)O", "- N - - 1 2 3 4 5 6 - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("adrenaline", "adrenalin", "CNC[C@@H](C1=CC(=C(C=C1)O)O)O", "- N - - 1 2 3 4 5 6 - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("norepinephrine", "norepinephrin", "C1=CC(=C(C=C1[C@H](CN)O)O)O", "6 5 4 3 2 1 - - N - - -", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("noradrenaline", "noradrenalin", "C1=CC(=C(C=C1[C@H](CN)O)O)O", "6 5 4 3 2 1 - - N - - -", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("putrescine", "putrescin", "NCCCCN", "N 1 2 3 4 N'", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("cadaverine", "cadaverin", "NCCCCCN", "N 1 2 3 4 5 N'", DialectSet::of(&[PubChem, Cas])) },
     // histamine = 2-(1H-imidazol-5-yl)ethanamine; 環の番号と側鎖の N (CAS `Histamine, 2-methyl-`, `N-methylhistamine`)

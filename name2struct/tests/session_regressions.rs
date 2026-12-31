@@ -3546,3 +3546,15 @@ fn biogenic_amine_trivial_names() {
     same("acetylserotonin", "CC(=O)NCCC1=CNC2=C1C=C(C=C2)O");
     assert!(name2struct::parse("Diiodotyramine").is_err());
 }
+
+#[test]
+fn catecholamines_and_bitartrate() {
+    // 保持名は天然の (R) 体。(+/-)- は立体なし、(+)- は (S)
+    same("Epinephrine", "CNC[C@@H](C1=CC(=C(C=C1)O)O)O");
+    same("(+-)-Adrenaline", "CNCC(C1=CC(=C(C=C1)O)O)O");
+    same("(+)-Norepinephrine", "C1=CC(=C(C=C1[C@@H](CN)O)O)O");
+    same("Epinephrine Bitartrate", "CNC[C@@H](C1=CC(=C(C=C1)O)O)O.[C@@H]([C@H](C(=O)O)O)(C(=O)O)O");
+    same("Choline Bitartrate", "C[N+](C)(C)CCO.[C@@H]([C@H](C(=O)[O-])O)(C(=O)O)O");
+    // (ロカントのない接頭語は位置が決まらない: `ethylnorepinephrine` は α-エチル)
+    assert!(name2struct::parse("Ethylnorepinephrine").is_err());
+}
