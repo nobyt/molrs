@@ -428,6 +428,15 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         .ok_or(err)
 }
 
+/// `[3,4-b]` のように両側に位置のある縮合があるか (`2-methylbenzo[h]isoquinoline` の 2 は規則の番号のまま)
+fn has_located_fusion(body: &str) -> bool {
+    body.split('[').skip(1).filter_map(|p| p.split(']').next()).any(|p| {
+        p.split_once('-').is_some_and(|(l, r)| {
+            l.starts_with(|c: char| c.is_ascii_digit()) && !r.is_empty() && r.chars().all(|c| c.is_ascii_lowercase())
+        })
+    })
+}
+
 /// 角括弧の外にロカントがあるか (`Indeno[1,2-c]thiophene` のような環だけの名前にはない)
 fn has_outer_locant(body: &str) -> bool {
     let mut depth = 0;
@@ -545,7 +554,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     }
     // `[1,2,4]triazolo[3,4-b][1,3]benzothiazol-1-ylsulfanyl` (Lexichem): 規則の番号では 1 が N で、名前にない水素を
     // 炭素に補うことになる。他の番号付けで補わずに済めばそれを使う
-    if implied && body.contains('[') && !body.contains("H)") && !lo_body.contains("hydro") && !lo_body.contains("-id") && has_outer_locant(body) {
+    if implied && body.contains('[') && !body.contains("H)") && !lo_body.contains("hydro") && !lo_body.contains("-id") && has_outer_locant(body) && has_located_fusion(body) {
         for k in 1..6 {
             build::IMPLIED_CH.with(|c| c.set(false));
             build::fusion::ALT_NUMBERING.with(|c| c.set(k));

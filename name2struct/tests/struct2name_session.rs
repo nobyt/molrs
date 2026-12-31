@@ -892,6 +892,7 @@ fn amide_and_hydrazide_prefixes() {
         ("2-(3-tert-butyldiphenylsilyloxyphenyl)oxolane", "C1CC(OC1)c1cccc(c1)O[Si](c1ccccc1)(c1ccccc1)C(C)(C)C"),
         // Lexichem の番号: 規則の番号では名前にない水素を炭素に補うことになる
         ("1-methyl-[1,2,4]triazolo[3,4-b][1,3]benzothiazole", "Cc1nnc2sc3ccccc3n12"),
+        ("2-methylbenzo[h]isoquinoline", "CN1CC2=C3C(=CC=C2C=C1)C=CC=C3"),
         // 二つの hydro の炭素の陰イオン
         ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
         ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),
