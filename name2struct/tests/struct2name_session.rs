@@ -880,6 +880,18 @@ fn amide_and_hydrazide_prefixes() {
         ("benzo[8]annulene", "c1ccc2C=CC=CC=Cc2c1"),
         ("1H-cyclopenta[8]annulene", "C1C=CC2=C1C=CC=CC=C2"),
         ("decahydro-1H-cyclopenta[8]annulen-3-ol", "OC1CCC2C1CCCCCC2"),
+        // 続けて書いた phenylmethoxy は、N の基や 1 位の位置番号の後でも一つの基 (PubChem)
+        ("4-(N'-phenylmethoxycarbonylcarbamimidoyl)benzoic acid", "OC(=O)c1ccc(cc1)C(N)=NC(=O)OCc1ccccc1"),
+        ("4-(N-phenylmethoxycarbonylcarbamoyl)benzoic acid", "OC(=O)c1ccc(cc1)C(=O)NC(=O)OCc1ccccc1"),
+        ("2-(N-phenylmethoxyanilino)acetic acid", "OC(=O)CN(c1ccccc1)OCc1ccccc1"),
+        ("4-(N-cyclopropylmethylcarbamoyl)benzoic acid", "OC(=O)c1ccc(cc1)C(=O)NCC1CC1"),
+        ("N-methylmethoxyacetamide", "CNC(=O)COC"),
+        ("1-phenylmethoxycarbonylindazole-3-carboxylic acid", "OC(=O)c1nn(C(=O)OCc2ccccc2)c2ccccc12"),
+        // silyl は前の位置番号より前の接頭語を受けない
+        ("2-methyl-4-tert-butyldimethylsilyloxypiperidine", "CC1CC(CCN1)O[Si](C)(C)C(C)(C)C"),
+        ("2-(3-tert-butyldiphenylsilyloxyphenyl)oxolane", "C1CC(OC1)c1cccc(c1)O[Si](c1ccccc1)(c1ccccc1)C(C)(C)C"),
+        // Lexichem の番号: 規則の番号では名前にない水素を炭素に補うことになる
+        ("1-methyl-[1,2,4]triazolo[3,4-b][1,3]benzothiazole", "Cc1nnc2sc3ccccc3n12"),
         // 二つの hydro の炭素の陰イオン
         ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
         ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),

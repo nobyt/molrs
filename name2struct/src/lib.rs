@@ -428,6 +428,19 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         .ok_or(err)
 }
 
+/// 角括弧の外にロカントがあるか (`Indeno[1,2-c]thiophene` のような環だけの名前にはない)
+fn has_outer_locant(body: &str) -> bool {
+    let mut depth = 0;
+    body.chars().any(|c| {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c.is_ascii_digit()
+    })
+}
+
 fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));
@@ -449,6 +462,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     let p = parser::Parser::new(body);
     let parsed = p.parse();
     build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+    build::IMPLIED_CH.with(|c| c.set(false));
     let mut built = match build::build(&parsed) {
         Ok(b) => b,
         // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
@@ -490,6 +504,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
         }
         Err(e) => return Err(e),
     };
+    let implied = build::IMPLIED_CH.with(|c| c.get());
     // `1-oxo-[1,3]thiazolo[3,2-a]benzimidazol-2-ylidene` (Lexichem): 規則の番号では 1 が環の S で、λ なしの
     // S=O になる。そうなるなら他の番号付けを試し、S=O のない読みがあればそれを使う
     // (hydro のある `1-oxo-2,3-dihydrothieno[3,2-b]pyridine` は Lexichem でも S-オキシド)
@@ -520,6 +535,24 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
             build::fusion::ALT_NUMBERING.with(|c| c.set(0));
             match r {
                 Ok(b) if !ring_sulfoxide(&b.structure) => {
+                    built = b;
+                    break;
+                }
+                Err(BuildError::Locant(x)) if x.starts_with("no alternative") => break,
+                _ => {}
+            }
+        }
+    }
+    // `[1,2,4]triazolo[3,4-b][1,3]benzothiazol-1-ylsulfanyl` (Lexichem): 規則の番号では 1 が N で、名前にない水素を
+    // 炭素に補うことになる。他の番号付けで補わずに済めばそれを使う
+    if implied && body.contains('[') && !body.contains("H)") && !lo_body.contains("hydro") && !lo_body.contains("-id") && has_outer_locant(body) {
+        for k in 1..6 {
+            build::IMPLIED_CH.with(|c| c.set(false));
+            build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+            let r = build::build(&parsed);
+            build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+            match r {
+                Ok(b) if !build::IMPLIED_CH.with(|c| c.get()) => {
                     built = b;
                     break;
                 }
