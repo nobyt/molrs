@@ -3469,7 +3469,7 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
             let ester = inner[..sp].ends_with("yl") || inner[..sp].ends_with(')') || inner[..sp].ends_with("yl hydrogen");
             // カルボン酸のエステル (`isooctyl thioglycolate`) は陰イオンではない
             let last = lo[open + 1 + sp + 1..close].to_string();
-            let acid = ["phosph", "sulfate", "sulfite", "sulfuro", "carbono", "carbonate", "xanthate", "arson", "borate", "boronate", "silicate"].iter().any(|w| last.contains(w));
+            let acid = ["phosph", "sulfate", "sulfite", "sulfuro", "carbono", "carbonate", "xanthate", "arson", "borate", "boronate", "borinate", "silicate"].iter().any(|w| last.contains(w));
             if !ester || !acid || !(inner.ends_with("ate") || inner.ends_with("ite")) {
                 continue;
             }

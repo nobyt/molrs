@@ -2370,8 +2370,10 @@ impl Namer<'_> {
             return Ok(None);
         }
         let (mut oh, mut om, mut r) = (0, 0, vec![]);
+        let mut rs = vec![];
         for &b in &y {
             match self.arm(c, b) {
+                Arm::Or(o, r) if !self.opt.full && (m.is_c_or_link(r) && !m.is_acyl_c(r) || m.el(r) == "Si" && m.others(r, o).iter().all(|x| m.is_c(x.0))) => rs.push((o, r, "")),
                 Arm::Oh => oh += 1,
                 Arm::Om if !self.opt.full => om += 1,
                 Arm::Other(b) if m.is_c_or_link(b) => r.push(b),
@@ -2379,6 +2381,15 @@ impl Namer<'_> {
                 Arm::N(_) | Arm::Hal(_) if !self.opt.full => r.push(b),
                 _ => return Ok(None),
             }
+        }
+        // `dimethyl phenylboronate`, `phenyl dimethylborinate`, `sodium diphenylborinate` (P-68.1.4.1)
+        let n = rs.len() + oh + om;
+        if (!rs.is_empty() || om > 0 && n == 1) && m.atoms[c].iso.is_none() && matches!(n, 1 | 2) && r.iter().all(|&b| m.is_c_or_link(b)) {
+            let l = r.iter().map(|&b| Ok((At::None, self.sub(b, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+            let (k, ate) = if n == 2 { (rank::BORONIC, "boronate") } else { (rank::BORINIC, "borinate") };
+            let kind = if om > 0 { rank::ANION_ACID } else if oh > 0 { rank::ACID } else { rank::ESTER };
+            let w = if rs.is_empty() { String::new() } else { format!("{} ", self.words(&rs, oh)?) };
+            return Ok(Some((kind + k, format!("{w}{}{ate}", Prefixes::new(l).text(false)))));
         }
         // `diphenylborinic acid`
         if !self.opt.full && (oh, om) == (1, 0) && r.len() + usize::from(m.atoms[c].h) == 2 {
