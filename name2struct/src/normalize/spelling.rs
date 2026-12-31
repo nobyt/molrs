@@ -3002,6 +3002,65 @@ pub(super) fn coa_thioester(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// ビオチン = 5-[(3aS,4S,6aR)-2-oxohexahydrothieno[3,4-d]imidazol-4-yl]pentanoic acid (天然の D 体)。
+/// `biotinyl`/`biotinoyl` (アシル)、`biotinamido`、`biotinamide`、語の `biotin` を体系名にする
+pub(super) fn biotin(n: Normalized) -> Normalized {
+    const B: &str = "5-[(3aS,4S,6aR)-2-oxo-1,3,3a,4,6,6a-hexahydrothieno[3,4-d]imidazol-4-yl]pentan";
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    let mut from = 0;
+    while let Some(k) = lo[from..].find("biotin") {
+        let mut i = from + k;
+        let mut e = i + "biotin".len();
+        from = e;
+        let before = &lo[..i];
+        // (`desthiobiotin` などの別の化合物、`(+)-biotin` の前の立体は D- だけ読む)
+        if before.ends_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        for p in ["d-(+)-", "(+)-", "d-"] {
+            if before.ends_with(p) && !before[..before.len() - p.len()].ends_with(|c: char| c.is_ascii_alphanumeric()) {
+                i -= p.len();
+                break;
+            }
+        }
+        let rest = &lo[e..];
+        let r = if let Some(x) = ["yl", "oyl"].iter().find(|x| rest.starts_with(*x)) {
+            e += x.len();
+            format!("[{B}oyl]")
+        } else if rest.starts_with("amido") {
+            e += "amido".len();
+            format!("[{B}oyl]amino")
+        } else if rest.starts_with("amide") {
+            e += "amide".len();
+            format!("{B}amide")
+        // (語の `biotin` は名前の終わり・塩・メチルエステルだけ: `biotin N-hydroxysuccinimide ester` などは読まない)
+        } else if rest.is_empty() || rest.starts_with([',', ';', ')']) || rest.starts_with(" hydrazide") || rest.contains(" ester") || rest.starts_with(" sodium") || rest.starts_with(" hydrate") {
+            // (`biotin lauryl ester`, `biotin hydrazide`)
+            let ester = rest.strip_prefix(' ').and_then(|r| r.split_once(" ester")).filter(|(a, b)| a.ends_with("yl") && !a.contains([' ', '-', '(']) && (b.is_empty() || b.starts_with([',', ';'])));
+            if let Some((a, _)) = ester {
+                e += 1 + a.len() + " ester".len();
+                format!("{} {B}oate", &t[e - " ester".len() - a.len()..e - " ester".len()])
+            } else if rest.starts_with(" hydrazide") && rest[" hydrazide".len()..].is_empty() {
+                e += " hydrazide".len();
+                format!("{B}ehydrazide")
+            } else if rest.contains(" ester") || rest.starts_with(" hydrazide") {
+                continue;
+            } else {
+                format!("{B}oic acid")
+            }
+        } else {
+            continue;
+        };
+        hits.push((i, e, r));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, hits)
+}
+
 /// カテコールアミンの立体: 保持名そのものは天然の (R) 体。`L-`/`(-)-`/`(R)-` はそのまま、
 /// `DL-`/`(+/-)-`/`rac-` は立体なし、`D-`/`(+)-`/`(S)-` は (S) 体の体系名にする
 pub(super) fn catecholamine_stereo(n: Normalized) -> Normalized {
