@@ -832,6 +832,11 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbonimidate", "carbonimidate", "[O-]C(=N)[O-]", "O - N O'", sets::PUBCHEM) },
     RingDef { allow_suffix: false, ..r("carbonohydrazonate", "carbonohydrazonate", "[O-]C(=NN)[O-]", "O - - N O'", sets::PUBCHEM) },
     // (`OO-tert-butyl O-ethyl carbonoperoxoate`: OO は正規化で O' にする)
+    RingDef { allow_suffix: false, ..r("carbonodithioperoxoate", "carbonodithioperoxoate", "[O-]C(=O)S[S-]", "O - - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbonodithioperoxothioate", "carbonodithioperoxothioate", "[O-]C(=S)S[S-]", "O - - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamodithioperoxoate", "carbamodithioperoxoate", "NC(=O)S[S-]", "N - - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamodithioperoxothioate", "carbamodithioperoxothioate", "NC(=S)S[S-]", "N - - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("xb-dithioperoxy-ac-dithiodicarbonate", "xb-dithioperoxy-ac-dithiodicarbonate", "[O-]C(=S)SSC(=S)[O-]", "O - - - - - - O'", ALL) },
     RingDef { allow_suffix: false, ..r("carbonoperoxoate", "carbonoperoxoate", "[O-]C(=O)O[O-]", "O - - - O'", ALL) },
     RingDef { allow_suffix: false, ..r("phosphoroperoxoate", "phosphoroperoxoate", "[O-]P(=O)([O-])O[O-]", "O - - O - O'", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonoperoxoate", "phosphonoperoxoate", "P(=O)([O-])O[O-]", "1 - O - O'", ALL) },

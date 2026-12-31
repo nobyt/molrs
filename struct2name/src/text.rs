@@ -124,7 +124,7 @@ pub fn times(n: usize, s: &Sub, next: bool) -> String {
     let t = s.text.as_str();
     // `disulfanyl` は S-S、`diphosphanyl` は P-P の基の名前
     const CHAINY: &[&str] = &[
-        "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl", "boranyl", "silanyl", "sulfanylidene", "selanylidene", "tellanylidene", "phosphanylidene", "silanylidene", "boranylidene", "disulfanyl", "trisulfanyl", "hydrazinyl", "diazenyl",
+        "sulfanyl", "selanyl", "tellanyl", "phosphanyl", "arsanyl", "stibanyl", "boranyl", "silanyl", "sulfanylidene", "selanylidene", "tellanylidene", "phosphanylidene", "silanylidene", "boranylidene", "disulfanyl", "trisulfanyl", "hydrazinyl", "diazenyl", "azaniumyl", "azanidyl",
     ];
     // `di[(9Z)-octadec-9-enoate]`: 立体記述子だけが付いた、置換されていない基
     if let Some((d, rest)) = t.strip_prefix('(').and_then(|x| x.split_once(")-")).filter(|_| s.unit) {
@@ -317,7 +317,9 @@ pub fn attach(stem: &str, locs: &str, word: &str) -> String {
     let inner = ["e]", "e)]"].iter().find_map(|e| Some(format!("{}{}", stem.strip_suffix(e)?, &e[1..]))).filter(|_| s == stem && vowel && !stem.ends_with("ylidene]") && !stem.ends_with("ylidene)]"));
     let s = inner.as_deref().unwrap_or(s);
     if locs.is_empty() {
-        format!("{s}{word}")
+        // `methane-SO-thioperoxol`
+        let dash = if word.starts_with(|c: char| c.is_ascii_uppercase()) && !s.is_empty() { "-" } else { "" };
+        format!("{s}{dash}{word}")
     } else {
         format!("{s}-{locs}-{word}")
     }
@@ -367,7 +369,14 @@ fn is_nuclides(x: &str) -> bool {
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
     // `propane-1,3-bis(aminium)`
-    if n > 1 && (s.ends_with("minium") || s.ends_with("amidium") || matches!(s, "ylium" | "thiolate" | "selenolate")) {
+    if n > 1 && (s.ends_with("minium") || s.ends_with("amidium") || matches!(s, "ylium" | "olate" | "thiolate" | "selenolate" | "tellurolate")) {
+        return format!("{}({s})", bis(n));
+    }
+    // `benzene-1,2-bis(dithioperoxol)`, `butanebis(dithioperoxoate)`
+    if n > 1 && s.starts_with('(') && s.ends_with("peroxoate)") {
+        return format!("{}{s}", bis(n));
+    }
+    if n > 1 && s.ends_with("peroxol") && s != "peroxol" {
         return format!("{}({s})", bis(n));
     }
     // `butanebis(thioic S-acid)`: `dithioic` は 1 つの基の名前でもある

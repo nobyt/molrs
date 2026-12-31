@@ -752,3 +752,34 @@ fn dinuclear_acids() {
         same(name, smiles);
     }
 }
+
+/// `bis(olate)` (P-72.2.2.2.2) と `tellurolate`。
+#[test]
+fn bis_olate() {
+    same("disodium benzene-1,2-bis(olate)", "[Na+].[Na+].[O-]c1ccccc1[O-]");
+    same("benzene-1,2-diolate", "[O-]c1ccccc1[O-]");
+    same("benzene-1,2-bis(tellurolate)", "[Te-]c1ccccc1[Te-]");
+}
+
+/// カルコゲン原子の鎖をもつ接尾語 (P-63.4.2.1, P-65.1.5.3, P-65.6.3.2.2)。
+#[test]
+fn thioperoxo_suffixes() {
+    for (name, smiles) in [
+        ("methane-SO-thioperoxol", "CSO"),
+        ("propane-1-OS-thioperoxol", "CCCOS"),
+        ("ethanedithioperoxol", "CCSS"),
+        ("benzene-1,2-bis(dithioperoxol)", "SSc1ccccc1SS"),
+        ("ethane(thioperoxoic) OS-acid", "CC(=O)OS"),
+        ("benzenecarbo(thioperoxoic) SO-acid", "O=C(SO)c1ccccc1"),
+        ("ethane(dithioperoxoic) acid", "CC(=O)SS"),
+        ("SO-methyl benzenecarbo(thioperoxoate)", "COSC(=O)c1ccccc1"),
+        ("OS-ethyl ethanesulfono(thioperoxoate)", "CCSOS(=O)(=O)CC"),
+        ("OS,OS-dimethyl butanebis(thioperoxoate)", "CSOC(=O)CCC(=O)OSC"),
+        ("methyl benzenecarbo(dithioperoxo)thioate", "CSSC(=S)c1ccccc1"),
+        ("O-ethyl SS-methyl carbono(dithioperoxoate)", "CCOC(=O)SSC"),
+        ("O-ethyl O'-methyl 2-dithioperoxy-1,3-dithiodicarbonate", "CCOC(=S)SSC(=S)OC"),
+        ("methyl dimethylcarbamo(dithioperoxo)thioate", "CSSC(=S)N(C)C"),
+    ] {
+        same(name, smiles);
+    }
+}

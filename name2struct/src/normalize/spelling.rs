@@ -926,6 +926,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("diphosphoric tetraamide", "diphosphoric-tetraamide", false, false, ""),
         ("-2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
         ("2-imidodicarbonic diamide", "imidodicarbonic-diamide", false, false, ""),
+        ("2-dithioperoxy-1,3-dithiodicarbonate", "xb-dithioperoxy-ac-dithiodicarbonate", false, false, ""),
         ("-2-dithioperoxy-1,3-dithiodicarbonic diamide", "xb-dithioperoxy-ac-dithiodicarbonic-diamide", false, false, ""),
         ("2-dithioperoxy-1,3-dithiodicarbonic diamide", "xb-dithioperoxy-ac-dithiodicarbonic-diamide", false, false, ""),
         ("-2-dithioperoxy-1-thiodicarbonic diamide", "xb-dithioperoxy-a-thiodicarbonic-diamide", false, false, ""),

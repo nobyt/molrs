@@ -419,6 +419,55 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                         }
                     }
                 }
+                // `methyl ethane(dithioperoxoate)`, `SO-methyl benzenecarbo(thioperoxoate)` (P-65.6.3.2.2)、
+                // `1-(methyltrisulfanyl)ethan-1-one` (P-68.4.1.3)
+                if m.ylium && xe == "O" && m.el(rr) == "S" && !m.in_ring(rr) && !m.in_ring(yy) && m.atoms[rr].q == 0 && m.adj[rr].iter().all(|x| x.1 == 1) {
+                    let far = m.others(rr, yy);
+                    let ss = m.el(yy) == "S";
+                    let mut core = core.clone();
+                    core.push(rr);
+                    match far[..] {
+                        [] if m.atoms[rr].h == 1 => {
+                            let (t, a) = if ss { ("(dithioperoxoic) acid", "carbo(dithioperoxoic) acid") } else { ("(thioperoxoic) OS-acid", "carbo(thioperoxoic) OS-acid") };
+                            out.push(group(s(ACID + 1, t, a, ""), Some(c), z.clone(), core));
+                            return;
+                        }
+                        [(r2, 1)] if m.is_c_or_link(r2) && !m.is_acyl_c(r2) => {
+                            let (t, a, tag) = if ss { ("(dithioperoxoate)", "carbo(dithioperoxoate)", "") } else { ("(thioperoxoate)", "carbo(thioperoxoate)", "OS") };
+                            let mut g = group(s(ESTER + 1, t, a, ""), Some(c), z.clone(), core);
+                            g.esters.push((rr, r2, tag));
+                            out.push(g);
+                            return;
+                        }
+                        [(r2, 1)] if ss && m.el(r2) == "S" => {
+                            exo(m, c, x, vec![c], out);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                // `methyl ethane(dithioperoxo)thioate`
+                if let (true, "S", "S", "S", &[(r2, 1)]) = (m.ylium && !m.in_ring(yy) && !m.in_ring(rr), m.el(yy), m.el(rr), xe, &m.others(rr, yy)[..]) {
+                    if m.is_c_or_link(r2) && !m.is_acyl_c(r2) {
+                        let mut core = core.clone();
+                        core.push(rr);
+                        let mut g = group(s(ESTER + 2, "(dithioperoxo)thioate", "carbo(dithioperoxo)thioate", ""), Some(c), z.clone(), core);
+                        g.esters.push((rr, r2, ""));
+                        out.push(g);
+                        return;
+                    }
+                }
+                // -CO-S-O-R
+                if let (true, "S", "O", "O", &[(r2, 1)]) = (m.ylium && !m.in_ring(yy) && !m.in_ring(rr), m.el(yy), m.el(rr), xe, &m.others(rr, yy)[..]) {
+                    if m.is_c_or_link(r2) && !m.is_acyl_c(r2) {
+                        let mut core = core.clone();
+                        core.push(rr);
+                        let mut g = group(s(ESTER + 1, "(thioperoxoate)", "carbo(thioperoxoate)", ""), Some(c), z.clone(), core);
+                        g.esters.push((rr, r2, "SO"));
+                        out.push(g);
+                        return;
+                    }
+                }
                 if m.acyl(rr).is_some_and(|k| matches!(m.el(k.x), "O") && (k.y.len() == 1 && k.z.len() <= 1 && (k.z.is_empty() || m.is_c(k.z[0]) || m.is_ring_n(k.z[0])))) && t == "o" {
                     out.push(mk(s(ANHYDRIDE, "oic", "carboxylic", "")));
                     out.last_mut().unwrap().esters.push((yy, rr, ""));
@@ -594,6 +643,7 @@ fn chalcogen(m: &Mol, a: usize, out: &mut Vec<Group>) {
         ("O", -1, 0) => s(ANION_OTHER, "", "", "olate"),
         ("S", -1, 0) => s(ANION_OTHER + 1, "", "", "thiolate"),
         ("Se", -1, 0) => s(ANION_OTHER + 2, "", "", "selenolate"),
+        ("Te", -1, 0) => s(ANION_OTHER + 2, "", "", "tellurolate"),
         _ => return,
     };
     out.push(group(suf, None, vec![z], vec![a]));
@@ -699,6 +749,14 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
         "O" if r.len() == 1 && q == 0 && m.el(r[0].0) != "O" => {
             let mut g = group(s(ESTER + 7 + 2 * u32::from(!s6), "", if s6 { "sulfonate" } else { "sulfinate" }, ""), None, z, core);
             g.esters.push((yy, r[0].0, ""));
+            g
+        }
+        // `methyl methanesulfono(dithioperoxoate)` (P-65.6.3.2.2)
+        "S" if m.ylium && s6 && r.len() == 1 && q == 0 && m.el(r[0].0) == "S" && !m.in_ring(r[0].0) && matches!(m.others(r[0].0, yy)[..], [(r2, 1)] if m.is_c_or_link(r2) && !m.is_acyl_c(r2)) => {
+            let rr = r[0].0;
+            core.push(rr);
+            let mut g = group(s(ESTER + 8, "", "sulfono(dithioperoxoate)", ""), None, z, core);
+            g.esters.push((rr, m.others(rr, yy)[0].0, ""));
             g
         }
         // `S-methyl methanesulfonothioate`, `S-phenyl benzenesulfinothioate`
@@ -880,12 +938,21 @@ pub fn ylidene_amides(m: &Mol) -> Vec<Group> {
 /// `benzoyl cyanide` (P-65.5.2.1), `benzenecarbohydrazonic acid` (P-65.1.3.2)。
 pub fn acyl_extras(m: &Mol) -> Vec<Group> {
     let mut out = Vec::new();
-    // `2-phenylpropane-2-peroxol` (P-63.4)
-    for a in (0..m.atoms.len()).filter(|&a| m.el(a) == "O" && m.adj[a].len() == 1 && m.atoms[a].h == 1 && m.atoms[a].q == 0) {
+    // `2-phenylpropane-2-peroxol` (P-63.4)、`methane-SO-thioperoxol`, `ethanedithioperoxol` (P-63.4.2.1)
+    for a in (0..m.atoms.len()).filter(|&a| m.adj[a].len() == 1 && m.adj[a][0].1 == 1 && m.atoms[a].h == 1 && m.atoms[a].q == 0) {
         let o = m.adj[a][0].0;
-        if let (&[(z, 1)], "O", 0) = (&m.others(o, a)[..], m.el(o), m.atoms[o].q) {
+        let (k, word) = match (m.el(o), m.el(a)) {
+            ("O", "O") => (5, "peroxol"),
+            _ if !m.ylium => continue,
+            ("S", "O") => (6, "SO-thioperoxol"),
+            ("Se", "O") => (7, "SeO-selenoperoxol"),
+            ("O", "S") => (8, "OS-thioperoxol"),
+            ("S", "S") => (9, "dithioperoxol"),
+            _ => continue,
+        };
+        if let (&[(z, 1)], 0) = (&m.others(o, a)[..], m.atoms[o].q) {
             if m.is_c(z) && m.atoms[z].q == 0 && !m.is_acyl_c(z) && [a, o].iter().all(|&x| m.atoms[x].iso.is_none()) {
-                out.push(group(s(THIOL + 5, "", "", "peroxol"), None, vec![z], vec![a, o]));
+                out.push(group(s(THIOL + k, "", "", word), None, vec![z], vec![a, o]));
             }
         }
     }

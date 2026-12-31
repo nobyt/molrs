@@ -1547,7 +1547,7 @@ impl<'a> Parser<'a> {
                 if m < 2 || self.lx.byte(q1) != Some(b'(') {
                     continue;
                 }
-                for def in SUFFIXES.iter().filter(|d| d.names.iter().any(|n| n.starts_with("thiol") || n.starts_with("selenol") || n.starts_with("tellurol"))) {
+                for def in SUFFIXES.iter().filter(|d| d.names.iter().any(|n| *n == "olate" || n.ends_with("thioperoxol") || n.ends_with("selenoperoxol") || n.starts_with("thiol") || n.starts_with("selenol") || n.starts_with("tellurol"))) {
                     for name in def.names {
                         let q2 = q1 + 1 + name.len();
                         if self.lx.at(q1 + 1, name) && q2 < end && self.lx.byte(q2) == Some(b')') {
