@@ -3455,3 +3455,13 @@ fn dicarboximide_cyclic_imides() {
     same("2,5-Norbornadiene-2,3-dicarboxylic acid", "C12C(=C(C(C=C1)C2)C(=O)O)C(=O)O");
     same("Norborn-2-ylacetic acid", "C(C(=O)O)C1C2CCC(C1)C2");
 }
+
+#[test]
+fn ester_followed_by_sulfonate_acid_salt() {
+    // `ethyl 4-aminobenzoate methanesulfonate`: 置換基は前のエステルの語に付き、最後のスルホナートは対の酸
+    same("ethyl 4-aminobenzoate methanesulfonate", "C(C1=CC=C(C=C1)N)(=O)OCC.CS(=O)(=O)O");
+    same("3-Amino-2-oxopropyl 2,6-bis(trifluoromethyl)benzoate 4-methylbenzenesulfonate", "CC1=CC=C(C=C1)S(=O)(=O)O.C1=CC(=C(C(=C1)C(F)(F)F)C(=O)OCC(=O)CN)C(F)(F)F");
+    // (ニトロ基は陽イオンでない)
+    same("p-Nitrobenzyl glycinate tosylate", "CC1=CC=C(C=C1)S(=O)(=O)O.C1=CC(=CC=C1COC(=O)CN)[N+](=O)[O-]");
+    same("methyl methanesulfonate", "CS(=O)(=O)OC");
+}
