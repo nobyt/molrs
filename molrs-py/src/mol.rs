@@ -114,6 +114,9 @@ pub struct PyBond {
     pub kekule_bond_order: f64,
     #[pyo3(get)]
     pub stereo: Option<String>,
+    /// Dative bond (`->`); `begin_idx` is the donor.
+    #[pyo3(get)]
+    pub dative: bool,
 }
 
 impl PyBond {
@@ -127,6 +130,7 @@ impl PyBond {
             bond_order: b.bond_order,
             kekule_bond_order: kekule,
             stereo: b.stereo.map(|c| c.to_string()),
+            dative: b.dative,
         }
     }
 }
@@ -140,8 +144,12 @@ impl PyBond {
 
     fn __repr__(&self) -> String {
         format!(
-            "Bond(idx={}, begin_idx={}, end_idx={}, bond_order={})",
-            self.idx, self.begin_idx, self.end_idx, self.bond_order
+            "Bond(idx={}, begin_idx={}, end_idx={}, bond_order={}{})",
+            self.idx,
+            self.begin_idx,
+            self.end_idx,
+            self.bond_order,
+            if self.dative { ", dative=True" } else { "" }
         )
     }
 }
