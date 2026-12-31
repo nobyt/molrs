@@ -1988,3 +1988,13 @@ fn didehydro_rings() {
         ("C1CC2C(CO)C2CCC#C1", "(bicyclo[6.1.0]non-4-yn-9-yl)methanol"),
     ]);
 }
+
+/// 第四級アンモニウムの橋 (P-73.3.1)。
+#[test]
+fn ammonium_bridges() {
+    check(&[
+        ("C[N+]1(C)CCC23CCCCC2C1Cc1ccc(O)cc13", "6-hydroxy-11,11-dimethyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-11-ium"),
+        ("C[N+]1(C)C2CCC1c1ccccc12", "9,9-dimethyl-1,2,3,4-tetrahydro-1,4-azanonaphthalen-9-ium"),
+        ("N#[O+].F[B-](F)(F)F", "nitrosonium tetrafluoroborate"),
+    ]);
+}

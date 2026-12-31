@@ -37,7 +37,9 @@ pub struct Bridged {
 fn simple(m: &Mol, run: &[usize], unsat: &BTreeSet<usize>, first: bool) -> Option<(String, (usize, Reverse<usize>))> {
     let el = m.el(run[0]);
     let u: Vec<bool> = run.iter().map(|a| unsat.contains(a)).collect();
-    if run.iter().any(|&a| m.atoms[a].q != 0 || m.lambda(a).is_some()) {
+    // `…-5,10-azanodibenzo[a,d][7]annulen-12-ium` (P-73.3.1)
+    let onium = |a: usize| m.el(a) == "N" && m.atoms[a].q == 1 && m.adj[a].iter().all(|x| x.1 == 1) && m.adj[a].len() + usize::from(m.atoms[a].h) == 4;
+    if run.iter().any(|&a| m.atoms[a].q != 0 && !onium(a) || m.lambda(a).is_some()) {
         return None;
     }
     let ep = |s: &str| if first { format!("ep{s}") } else { s.trim_start_matches('i').to_string() };
