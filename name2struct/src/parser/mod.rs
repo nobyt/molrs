@@ -1986,7 +1986,8 @@ impl<'a> Parser<'a> {
         // 不飽和の単環も接合命名の環になる。語尾 `ene` の後にロカントと鎖が続くものだけ
         let mut ring_variants: Vec<(ParentAst, usize, bool, bool)> = Vec::new();
         for (ring, pe, consumed) in rings {
-            if matches!(ring.kind, ParentKind::Cycle(_)) {
+            // (`bicyclo[2.2.1]hept-5-ene-2-acetic acid` (CAS) も)
+            if matches!(ring.kind, ParentKind::Cycle(_) | ParentKind::Bicyclo(_) | ParentKind::Spiro(_)) {
                 for (unsat, q) in self.chain_tail(pe, end) {
                     if !unsat.is_empty() && self.lx.lo_byte(q) == Some(b'e') && self.lx.byte(q + 1) == Some(b'-') {
                         let mut r2 = ring.clone();
