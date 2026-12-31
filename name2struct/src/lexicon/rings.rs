@@ -1461,6 +1461,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("linalool", "linalool", "C=CC(C)(O)CCC=C(C)C", "1 2 3 - - 4 5 6 7 8 -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("betaine", "betain", "C[N+](C)(C)CC(=O)[O-]", "- N - - 2 1 - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("taurine", "taurin", "NCCS(=O)(=O)O", "N 2 1 - - - -", sets::OLD) },
+    // 補酵素 A (`acetyl-CoA` は正規化で `S-acetylcoenzyme A`): チオールの S にアシル基が付く
+    RingDef { allow_suffix: false, ..r("coenzymea", "coenzymea", "CC(C)(COP(=O)(O)OP(=O)(O)OC[C@@H]1[C@H]([C@H]([C@@H](O1)N2C=NC3=C(N=CN=C32)N)O)OP(=O)(O)O)[C@H](C(=O)NCCC(=O)NCCS)O", "- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - S -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("formonitrile", "formonitril", "C#N", "1 N", sets::IUPAC2013) },
     // -amic acid: 一方のカルボキシ基がアミド (`N-phenylsuccinamic acid`)
     RingDef { allow_suffix: false, ..r("oxamic acid", "oxamic acid", "OC(=O)C(=O)N", "- 1 - 2 - N", sets::NOT_PIN) },
