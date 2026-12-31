@@ -2028,6 +2028,12 @@ fn long_ring_assemblies() {
 }
 
 #[test]
+fn long_assembly_brackets() {
+    let n = smiles_to_iupac("NCc1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccc(cc1)-c1ccccc1").unwrap();
+    assert!(n.starts_with("([1,1':4',1'':") && n.ends_with("-septiphenyl]-4-yl)methanamine"), "{n}");
+}
+
+#[test]
 fn polyphosphoric_acids() {
     for (s, n) in [
         ("OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)OP(=O)(O)O", "pentaphosphoric acid"),
