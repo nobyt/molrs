@@ -31,6 +31,7 @@ fn build_markush_options(
     max_repeat: Option<u32>,
     hydrogen: Option<bool>,
     linked: Option<bool>,
+    either_direction: Option<bool>,
     extra: Option<bool>,
     stereo: Option<bool>,
     abbreviations: Option<bool>,
@@ -68,6 +69,9 @@ fn build_markush_options(
     }
     if let Some(v) = linked {
         opt.linked = v;
+    }
+    if let Some(v) = either_direction {
+        opt.either_direction = v;
     }
     if let Some(v) = extra {
         opt.extra = v;
@@ -291,6 +295,7 @@ impl PyCxSmiles {
         max_repeat = None,
         hydrogen = None,
         linked = None,
+        either_direction = None,
         extra = None,
         stereo = None,
         abbreviations = None,
@@ -308,6 +313,7 @@ impl PyCxSmiles {
         max_repeat: Option<u32>,
         hydrogen: Option<bool>,
         linked: Option<bool>,
+        either_direction: Option<bool>,
         extra: Option<bool>,
         stereo: Option<bool>,
         abbreviations: Option<bool>,
@@ -322,6 +328,7 @@ impl PyCxSmiles {
             max_repeat,
             hydrogen,
             linked,
+            either_direction,
             extra,
             stereo,
             abbreviations,
@@ -692,6 +699,7 @@ impl PyMarkush {
         max_repeat = None,
         hydrogen = None,
         linked = None,
+        either_direction = None,
         extra = None,
         stereo = None,
         abbreviations = None,
@@ -710,6 +718,7 @@ impl PyMarkush {
         max_repeat: Option<u32>,
         hydrogen: Option<bool>,
         linked: Option<bool>,
+        either_direction: Option<bool>,
         extra: Option<bool>,
         stereo: Option<bool>,
         abbreviations: Option<bool>,
@@ -725,6 +734,7 @@ impl PyMarkush {
             max_repeat,
             hydrogen,
             linked,
+            either_direction,
             extra,
             stereo,
             abbreviations,

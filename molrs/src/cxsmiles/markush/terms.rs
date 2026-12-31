@@ -1702,7 +1702,7 @@ fn item(text: &str, formulas: &[String]) -> Result<Vec<MarkushTerm>, String> {
     if bonds.contains(&s) {
         return Ok(vec![MarkushTerm::new(Base::Bond)]);
     }
-    if let Some(linker) = linker(s) {
+    if let Some(linker) = linker(s).or_else(|| directed(text.trim())) {
         return Ok(vec![linker]);
     }
     if let Some(r) = s.strip_prefix(['?', '!']) {
@@ -1762,8 +1762,65 @@ fn alkylene(s: &str) -> Option<&'static str> {
     }
 }
 
-/// 2 か所でつながる基 (`X is O, S or N-alkyl`)。向きのある `-O-CO-` は、図のどちらの
-/// 側が左か決まらないので読まない。
+/// `-O-CO-` や `-CONH-` のように、原子団を左から並べたつなぎ。左の端は、図で先に書かれた隣に
+/// つながる (SMILES で書いたメンバーと同じ)。
+fn directed(text: &str) -> Option<MarkushTerm> {
+    const PIECES: &[(&str, &str)] = &[
+        ("c(=o)", "C(=O)"),
+        ("c(o)", "C(=O)"),
+        ("c(ch3)2", "C(C)(C)"),
+        ("ch(ch3)", "C(C)"),
+        ("ch2", "C"),
+        ("cf2", "C(F)(F)"),
+        ("co", "C(=O)"),
+        ("s(=o)2", "S(=O)(=O)"),
+        ("s(o)2", "S(=O)(=O)"),
+        ("so2", "S(=O)(=O)"),
+        ("s(=o)", "S(=O)"),
+        ("s(o)", "S(=O)"),
+        ("so", "S(=O)"),
+        ("n(ch3)", "N(C)"),
+        ("nch3", "N(C)"),
+        ("nh", "N"),
+        ("o", "O"),
+        ("s", "S"),
+    ];
+    let closed = text.len() > 1 && text.starts_with('-') && text.ends_with('-');
+    let mut s = text.trim_matches('-');
+    if s == "co2" {
+        // 両端の `-` がなければカルボキシラートかもしれない
+        return closed.then(|| linker_term("*C(=O)O*", None));
+    }
+    let mut smiles = String::from("*");
+    let mut n = 0;
+    while !s.is_empty() {
+        if let Some(r) = s.strip_prefix("(ch2)") {
+            let end = r.find(|c: char| !c.is_ascii_digit()).unwrap_or(r.len());
+            let times: usize = r[..end].parse().ok().filter(|t| (1..=20).contains(t))?;
+            // `(CH2)1-3` のような範囲は読まない
+            let next = r[end..].strip_prefix('-').unwrap_or(&r[end..]);
+            if next.starts_with(|c: char| c.is_ascii_digit()) {
+                return None;
+            }
+            smiles.push_str(&"C".repeat(times));
+            s = next;
+        } else {
+            let (name, piece) = PIECES.iter().find(|p| s.starts_with(p.0))?;
+            smiles.push_str(piece);
+            s = &s[name.len()..];
+            s = s.strip_prefix('-').unwrap_or(s);
+        }
+        n += 1;
+    }
+    (n > 1).then(|| linker_term(&(smiles + "*"), None))
+}
+
+fn linker_term(smiles: &str, inner: Option<(String, Vec<MarkushTerm>)>) -> MarkushTerm {
+    let smiles = smiles.to_string();
+    MarkushTerm::new(Base::Linker { smiles, inner })
+}
+
+/// 2 か所でつながり、向きのない基 (`X is O, S or N-alkyl`)。
 fn linker(s: &str) -> Option<MarkushTerm> {
     const TABLE: &[(&str, &str)] = &[
         ("o|oxygen|oxygen atom|酸素|酸素原子", "*O*"),
@@ -1791,10 +1848,7 @@ fn linker(s: &str) -> Option<MarkushTerm> {
         ("o-co-o|oc(o)o|oc(=o)o", "*OC(=O)O*"),
         ("nh-co-nh|nhconh|nhc(o)nh", "*NC(=O)N*"),
     ];
-    let new = |smiles: &str, inner| {
-        let smiles = smiles.to_string();
-        Some(MarkushTerm::new(Base::Linker { smiles, inner }))
-    };
+    let new = |smiles: &str, inner| Some(linker_term(smiles, inner));
     if let Some((_, smiles)) = TABLE.iter().find(|t| t.0.split('|').any(|n| n == s)) {
         return new(smiles, None);
     }
@@ -2522,6 +2576,16 @@ mod tests {
             }
         }
         assert!(both > 25, "{both}");
+    }
+
+    #[test]
+    fn abbreviations_are_not_linkers() {
+        for (names, _) in ABBREVIATIONS {
+            for name in names.split(' ') {
+                let read = linker(&name.to_lowercase()).or_else(|| directed(&name.to_lowercase()));
+                assert!(read.is_none(), "{name}");
+            }
+        }
     }
 
     #[test]

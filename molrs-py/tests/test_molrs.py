@@ -472,6 +472,13 @@ def test_markush_descriptions():
     )
     assert linker.is_match("c1ccccc1N(CC)c1ccccc1")
     assert not linker.is_match("c1ccccc1Nc1ccccc1")
+    # The left end of a directed linker goes to the neighbour written first
+    ester = "CC*c1ccccc1 |$;;X;;;;;;$|"
+    words = {"X": "-O-CO-"}
+    assert molrs.Markush(ester, descriptions=words).is_match("CCOC(=O)c1ccccc1")
+    assert not molrs.Markush(ester, descriptions=words).is_match("CCC(=O)Oc1ccccc1")
+    either = molrs.Markush(ester, descriptions=words, either_direction=True)
+    assert either.is_match("CCC(=O)Oc1ccccc1")
     with pytest.raises(molrs.UnsupportedError, match="heteroalkyl"):
         molrs.Markush(fig, descriptions={"R1": "heteroalkyl"})
 
