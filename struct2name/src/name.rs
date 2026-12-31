@@ -381,8 +381,10 @@ impl<'a> Namer<'a> {
                 st.extend(m.adj[a].iter().map(|x| x.0).filter(|&b| m.plain_n(b) && !m.in_ring(b) && core.insert(b)));
             }
         }
-        // (`bis(dihydrogen borate)` のように =O のない酸も)
-        let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O");
+        // (`bis(dihydrogen borate)`, `ethane-1,2-diyl bis(dimethylborinate)` のように =O のない酸も)
+        let oxo = m.is_c(c) || m.adj[c].iter().any(|x| x.1 == 2 && m.adj[x.0].len() == 1) || !self.opt.full && matches!(m.el(c), "B" | "P" | "As" | "Sb") && m.adj[c].iter().all(|x| m.el(x.0) == "O" || m.el(c) == "B" && m.is_c(x.0));
+        // B-O-B は `oxybis(phenylborinic acid)`
+        let oxo = oxo && !(m.adj[c].iter().any(|x| m.is_c(x.0)) && m.el(c) == "B" && m.adj[c].iter().any(|x| m.others(x.0, c).iter().any(|y| m.el(x.0) == "O" && m.el(y.0) == "B")));
         for (c, b) in all.iter().flat_map(|&c| m.adj[c].iter().map(move |x| (c, x.0))).filter(|x| !m.is_c(x.1) && !m.in_ring(x.1)) {
             let o = m.others(b, c);
             // (-O-O- でつながった `2-peroxydisulfuric acid` も)
