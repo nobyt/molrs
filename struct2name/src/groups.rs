@@ -40,24 +40,26 @@ pub struct Group {
 pub mod rank {
     pub const ANION_ACID: u32 = 10;
     pub const ANION_OTHER: u32 = 60;
-    pub const CATION: u32 = 70;
-    pub const ACID: u32 = 80;
-    pub const ANHYDRIDE: u32 = 130;
+    /// 骨格の原子の陰イオン (P-72.7): 中心の多い母体、`uide`、元素の順 ([`anion`])
+    pub const ANION_HYDRIDE: u32 = 65;
+    pub const CATION: u32 = 130;
+    pub const ACID: u32 = 140;
+    pub const ANHYDRIDE: u32 = 190;
     pub const PEROXYANHYDRIDE: u32 = ANHYDRIDE + 2;
-    pub const ESTER: u32 = 140;
-    pub const HALIDE: u32 = 190;
-    pub const AMIDE: u32 = 220;
-    pub const HYDRAZIDE: u32 = 250;
-    pub const NITRILE: u32 = 270;
-    pub const ALDEHYDE: u32 = 280;
-    pub const KETONE: u32 = 290;
-    pub const OL: u32 = 300;
-    pub const THIOL: u32 = 310;
-    pub const AMINE: u32 = 320;
-    pub const IMINE: u32 = 330;
-    pub const NITROGEN: u32 = 340;
-    pub const HETERO: u32 = 350;
-    pub const NONE: u32 = 360;
+    pub const ESTER: u32 = 200;
+    pub const HALIDE: u32 = 250;
+    pub const AMIDE: u32 = 280;
+    pub const HYDRAZIDE: u32 = 310;
+    pub const NITRILE: u32 = 330;
+    pub const ALDEHYDE: u32 = 340;
+    pub const KETONE: u32 = 350;
+    pub const OL: u32 = 360;
+    pub const THIOL: u32 = 370;
+    pub const AMINE: u32 = 380;
+    pub const IMINE: u32 = 390;
+    pub const NITROGEN: u32 = 400;
+    pub const HETERO: u32 = 410;
+    pub const NONE: u32 = 420;
 
     /// 炭素以外の酸の順 (P-42.3 〜 P-42.5): 中心原子に水素をもてる酸 (N > P > As > Sb > B)、もてない酸
     /// (P > As > Sb > Si > B > S > Se > Te、中心の多い順)、硝酸類。3 価の酸は 5 価の酸の 2 つ後、間は官能基代置の誘導体。
@@ -809,6 +811,22 @@ pub fn ring_oxides(m: &Mol) -> Vec<Group> {
     out
 }
 
+/// `N-methylmethanaminide`, `butan-1-iminide` (P-72.2.2.2.3)。
+pub fn anides(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for n in (0..m.atoms.len()).filter(|&n| m.el(n) == "N" && m.atoms[n].q == -1 && !m.in_ring(n) && m.atoms[n].iso.is_none() && m.adj[n].iter().all(|x| m.is_c(x.0) && m.atoms[x.0].q == 0 || m.el(x.0) == "O")) {
+        match m.adj[n][..] {
+            [(c, 2)] if m.others(c, n).iter().all(|x| x.1 == 1 && m.is_c(x.0)) => {
+                let mut g = group(s(ANION_HYDRIDE + 21, "", "", "iminide"), None, vec![c], vec![n]);
+                g.tags = vec![(n, "N")];
+                out.push(g);
+            }
+            _ => amine_at(m, n, -1, &mut out),
+        }
+    }
+    out
+}
+
 /// 陽イオンの接尾語 `aminium`, `iminium` (P-73.1.2.1)。
 pub fn cations(m: &Mol) -> Vec<Group> {
     let mut out = Vec::new();
@@ -1022,7 +1040,12 @@ fn amine_at(m: &Mol, n: usize, q: i32, out: &mut Vec<Group>) {
     if anchors.is_empty() {
         return;
     }
-    let mut g = group(if q == 0 { s(AMINE, "", "", "amine") } else { s(CATION, "", "", "aminium") }, None, anchors, vec![n]);
+    let suf = match q {
+        0 => s(AMINE, "", "", "amine"),
+        -1 => s(ANION_HYDRIDE + 21, "", "", "aminide"),
+        _ => s(CATION, "", "", "aminium"),
+    };
+    let mut g = group(suf, None, anchors, vec![n]);
     g.tags = vec![(n, "N")];
     out.push(g);
 }

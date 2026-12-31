@@ -331,6 +331,11 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
         // (`bis(trihydrogen diphosphate)` は 1 語)
         let e = k + "-phenylene ".len();
         let after = lo[e..].split("; ").next().unwrap_or("").replace("hydrogen ", "hydrogen");
+        // `1,2-phenylene diacetate dihydrochloride`
+        let mut after = after.as_str();
+        while let Some((a, _)) = after.rsplit_once(' ').filter(|x| ["hydrochloride", "hydrobromide", "hydroiodide", "hydriodide", "hydrofluoride", "hydrate"].iter().any(|w| x.1.ends_with(w))) {
+            after = a;
+        }
         if !["ate", "ate)", "ate]", "ate}", "ite", "ite)", "ite]", "ite}"].iter().any(|x| after.ends_with(x)) || after.contains(' ') {
             continue;
         }

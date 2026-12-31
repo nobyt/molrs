@@ -780,6 +780,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if rest.iter().any(|(w, _)| matches!(w, WordAst::Ion { def, .. } if def.names.contains(&"azide"))) && sites_wanted.iter().any(|s| s.as_deref().is_some_and(|s| s.starts_with('N'))) {
         return Err(BuildError::Semantic("azide with an N locant".into()));
     }
+    // `toluene diisocyanate`: 陽イオンがなければイソシアン酸の塩ではない (位置の分からない置換体)
+    let nco = |w: &WordAst| matches!(w, WordAst::Ion { def, .. } if matches!(def.names[0], "isocyanate" | "isothiocyanate"));
+    if rest.len() > 1 && rest.iter().any(|(w, _)| nco(w)) && !rest.iter().any(|(_, t)| t.atoms.iter().any(|a| a.charge > 0)) {
+        return Err(BuildError::Semantic("isocyanate without a cation".into()));
+    }
     for site in &acid_h {
         sites_wanted.push(site.map(str::to_string));
         yls.push((Frag::default(), span_all.clone()));

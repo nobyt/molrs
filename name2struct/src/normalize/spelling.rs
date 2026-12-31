@@ -314,6 +314,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("dithiocarbamic acid", "carbamodithioic acid", false, false, ""),
         // `butanebis(thioic S-acid)`, `S,S-dimethyl butanebis(thioate)`: 2 つの -C(=O)S-
         ("bis(aminium)", "diaminium", false, false, ""),
+        ("bis(aminide)", "diaminide", false, false, ""),
+        ("tris(aminide)", "triaminide", false, false, ""),
         ("tris(aminium)", "triaminium", false, false, ""),
         ("tetrakis(aminium)", "tetraaminium", false, false, ""),
         ("bis(imidamidium)", "diimidamidium", false, false, ""),

@@ -659,7 +659,7 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             1 => n.clone(),
             // `diethanaminium` は `ethane-1,2-diaminium` とも読める: `bis(ethanaminium)`
             k if *q > 0 && !small && n.chars().all(|c| c.is_ascii_lowercase()) => format!("{}({n})", text::bis(k)),
-            k if n.ends_with("anium") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
+            k if n.ends_with("anium") || n.ends_with("inide") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             // `calcium bis[(18F)fluoride]`
             k if *q < 0 && *small && n.starts_with('(') => format!("{}{}", text::bis(k), text::wrap(n)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
