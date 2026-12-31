@@ -280,6 +280,16 @@ pub(super) fn glued_ester(n: Normalized) -> Normalized {
     if lo.contains(' ') || !lo.ends_with("ate") {
         return n;
     }
+    // `Di-tert-butyl{…}imidodicarbonate`, `Bis(1,1-dimethylethyl)-[…]imidodicarbonate`
+    if lo.ends_with("imidodicarbonate") {
+        for a in ["di-tert-butyl", "di(tert-butyl)", "bis(1,1-dimethylethyl)", "dimethyl", "diethyl", "dibenzyl"] {
+            let Some(r) = lo.strip_prefix(a) else { continue };
+            let gap = usize::from(r.starts_with('-'));
+            if r[gap..].starts_with(['(', '[', '{']) {
+                return assemble(&n, &[Piece::Src(0..a.len()), Piece::Lit(" ", a.len()), Piece::Src(a.len() + gap..t.len())]);
+            }
+        }
+    }
     for a in ["tert-butyl", "methyl", "ethyl", "benzyl", "propyl", "isopropyl", "butyl", "allyl"] {
         if lo.starts_with(a) && matches!(lo.as_bytes().get(a.len()), Some(b'(' | b'[')) {
             let mut close = match_close(&t, a.len());
@@ -492,7 +502,7 @@ fn polyphosphate_hits(lo: &str) -> Vec<usize> {
         toks.push((p, w));
         p += w.len() + 1;
     }
-    let Some(n) = toks.pop().and_then(|t| crate::lexicon::ions::polyphosphate(t.1)).map(|b| b.len() + 1) else { return vec![] };
+    let Some(n) = toks.pop().and_then(|t| if t.1.ends_with("imidodicarbonate") { Some(2) } else { crate::lexicon::ions::polyphosphate(t.1).map(|b| b.len() + 1) }) else { return vec![] };
     if toks.last().is_some_and(|t| t.1.ends_with("hydrogen")) {
         toks.pop();
     }
