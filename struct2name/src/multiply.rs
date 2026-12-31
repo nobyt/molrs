@@ -128,7 +128,7 @@ fn primes(rest: &str) -> usize {
                 let body = rest[i + 1..].split(']').next().unwrap_or_default();
                 let own = rest[..i].ends_with("spiro") || rest[..i].ends_with("spirobi") || b[i + 1].is_ascii_digit()
                     // `[1,1'-biphenyl]`: 最初のハイフンまでがロカントだけ (`[4'-propyl[1,1'-biphenyl]-3-yl]` は置換基)
-                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && ["bi", "ter", "quater", "quinque", "sexi"].iter().any(|w| r.starts_with(w)) && !r.starts_with("tert") && !r.starts_with("bis("));
+                    && body.split_once('-').is_some_and(|(l, r)| l.contains(',') && crate::assembly::COUNT.iter().any(|w| r.starts_with(w)) && !r.starts_with("tert") && !r.starts_with("bis("));
                 open.push(own);
                 depth += i32::from(!own);
             }
