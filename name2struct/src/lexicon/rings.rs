@@ -1521,6 +1521,10 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("rac-glycero-3-phospho-l-serine", "rac-glycero-3-phospho-l-serine", "OCC(O)COP(=O)(O)OC[C@H](N)C(=O)O", "1 - - 2 - - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-sn-glycerol)", "sn-glycero-3-phospho-(1'-sn-glycerol)", "OC[C@@H](O)COP(=O)(O)OC[C@@H](O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-rac-glycerol)", "sn-glycero-3-phospho-(1'-rac-glycerol)", "OC[C@@H](O)COP(=O)(O)OCC(O)CO", "1 - - 2 - - - - - - - - - - -", sets::OLD) },
+    // myo-イノシトール: 1D の番号 (CID 439456 D-Ins(1,4,5)P3 から) と 1L の番号 (1L-n = 1D の 3,2,1,6,5,4)。
+    // ロカントは O に付ける (`1,4,5-trisphosphate`)。内部名は正規化だけが書く
+    RingDef { allow_suffix: false, ..r("myoinositold", "myoinositold", "[C@@H]1(O)[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O", "- 1 - 2 - 3 - 4 - 5 - 6", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("myoinositoll", "myoinositoll", "[C@@H]1(O)[C@H](O)[C@H](O)[C@@H](O)[C@H](O)[C@H]1O", "- 3 - 2 - 1 - 6 - 5 - 4", sets::OLD) },
     // `-(1'-myo-inositol)`: PubChem の参照 (LIPID MAPS) は環の立体を 1 つだけ持つ。その形のまま
     RingDef { allow_suffix: false, ..r("sn-glycero-3-phospho-(1'-myo-inositol)", "sn-glycero-3-phospho-(1'-myo-inositol)", "OC[C@@H](O)COP(=O)(O)OC1C([C@@H](C(C(C1O)O)O)O)O", "1 - - 2 - - - - - - - - - - - - - - - - -", sets::OLD) },
     // カルジオリピン (正規化が `1'-[...-sn-glycero-3-phospho],3'-[...]-sn-glycerol` をこの内部名の接頭語にする):

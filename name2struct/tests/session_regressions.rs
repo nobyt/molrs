@@ -3566,3 +3566,13 @@ fn biotin_trivial_names() {
     same("N-biotinylglycine", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCC(=O)O)NC(=O)N2");
     same("6-biotinamidohexanoic acid", "C1[C@H]2[C@@H]([C@@H](S1)CCCCC(=O)NCCCCCC(=O)O)NC(=O)N2");
 }
+
+#[test]
+fn myo_inositol_and_phosphates() {
+    // 1D の番号は D-Ins(1,4,5)P3 (CID 439456)、1L-n = 1D の 3,2,1,6,5,4
+    same("myo-inositol", "O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@@H](O)[C@H]1O");
+    same("D-myo-inositol 1,4,5-trisphosphate", "[C@H]1([C@@H]([C@H]([C@@H]([C@H]([C@@H]1OP(=O)(O)O)O)OP(=O)(O)O)OP(=O)(O)O)O)O");
+    same("L-myo-Inositol 1,4,5-trisphosphate", "[C@@H]1([C@H]([C@@H]([C@H]([C@@H]([C@H]1OP(=O)(O)O)O)OP(=O)(O)O)OP(=O)(O)O)O)O");
+    // (脂質の `phospho-(1'-myo-inositol)` は別の保持名のまま)
+    assert!(name2struct::parse("1-(9Z-octadecenoyl)-sn-glycero-3-phospho-(1'-myo-inositol)").is_ok());
+}
