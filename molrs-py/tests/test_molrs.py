@@ -457,6 +457,37 @@ def test_markush_matching():
     assert not mk.is_match("COc1ccc(Br)cc1")
 
 
+def test_markush_descriptions():
+    fig = "*c1ccc(*)cc1 |$R1;;;;;R2;;$|"
+    words = {"R1": "C1-6アルコキシ", "R2": ["halogen", "linear C1-4 alkyl"]}
+    for mk in (
+        molrs.Markush(fig, descriptions=words),
+        molrs.CxSmiles(fig).markush(descriptions=words),
+    ):
+        assert mk.matches("COc1ccc(Cl)cc1")[0].assignments() == {"R1": ["*OC"], "R2": ["*Cl"]}
+        assert mk.is_match("COc1ccc(CCC)cc1")
+        assert not mk.is_match("COc1ccc(C(C)C)cc1")
+    linker = molrs.Markush(
+        "c1ccccc1*c1ccccc1 |$;;;;;;X;;;;;;$|", descriptions={"X": "O, S or N-C1-4 alkyl"}
+    )
+    assert linker.is_match("c1ccccc1N(CC)c1ccccc1")
+    assert not linker.is_match("c1ccccc1Nc1ccccc1")
+    with pytest.raises(molrs.UnsupportedError, match="heteroalkyl"):
+        molrs.Markush(fig, descriptions={"R1": "heteroalkyl"})
+
+
+def test_dative_bonds():
+    bond = molrs.Mol("N->[Fe]").bonds[0]
+    assert bond.dative and bond.begin_idx == 0
+    assert "dative=True" in repr(bond)
+    assert not molrs.Mol("CC").bonds[0].dative
+    mk = molrs.Markush("*N->[Fe] |$R;;$|", descriptions={"R": "methyl"})
+    as_c = "CN[Fe] |C:1.1|"
+    for target in ("CN->[Fe]", as_c, molrs.CxSmiles(as_c), molrs.MarkushTarget(as_c)):
+        assert mk.is_match(target)
+    assert not mk.is_match("CN[Fe]")
+
+
 def test_cxsmiles_reaction_and_graph_labels():
     rxn = molrs.CxSmiles("CC.O>>CCO |f:0.1|")
     assert rxn.is_reaction

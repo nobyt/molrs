@@ -16,9 +16,17 @@ use crate::mol::PyMol;
 
 type ReactionRanges = ((usize, usize), (usize, usize), (usize, usize));
 
+/// Worded definitions of one label: a single text or several.
+#[derive(FromPyObject)]
+enum Words {
+    One(String),
+    Many(Vec<String>),
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_markush_options(
     definitions: Option<HashMap<String, Vec<String>>>,
+    descriptions: Option<HashMap<String, Words>>,
     counts: Option<HashMap<String, Vec<u32>>>,
     max_repeat: Option<u32>,
     hydrogen: Option<bool>,
@@ -35,6 +43,17 @@ fn build_markush_options(
         for (label, members) in defs {
             for member in members {
                 opt.define(&label, &member).map_err(chem_err)?;
+            }
+        }
+    }
+    if let Some(descs) = descriptions {
+        for (label, words) in descs {
+            let texts = match words {
+                Words::One(text) => vec![text],
+                Words::Many(texts) => texts,
+            };
+            for text in texts {
+                opt.describe(&label, &text).map_err(chem_err)?;
             }
         }
     }
@@ -267,6 +286,7 @@ impl PyCxSmiles {
     #[pyo3(signature = (
         *,
         definitions = None,
+        descriptions = None,
         counts = None,
         max_repeat = None,
         hydrogen = None,
@@ -283,6 +303,7 @@ impl PyCxSmiles {
         &self,
         py: Python<'_>,
         definitions: Option<HashMap<String, Vec<String>>>,
+        descriptions: Option<HashMap<String, Words>>,
         counts: Option<HashMap<String, Vec<u32>>>,
         max_repeat: Option<u32>,
         hydrogen: Option<bool>,
@@ -296,6 +317,7 @@ impl PyCxSmiles {
     ) -> PyResult<PyMarkush> {
         let options = build_markush_options(
             definitions,
+            descriptions,
             counts,
             max_repeat,
             hydrogen,
@@ -533,9 +555,8 @@ pub struct PyMarkushTarget {
 impl PyMarkushTarget {
     #[new]
     fn new(mol: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let g = crate::mol::extract_mol_graph(mol)?;
         Ok(PyMarkushTarget {
-            inner: Arc::new(MarkushTarget::new((*g).clone())),
+            inner: extract_markush_target_arc(mol)?,
         })
     }
 
@@ -666,6 +687,7 @@ impl PyMarkush {
         *,
         lenient = false,
         definitions = None,
+        descriptions = None,
         counts = None,
         max_repeat = None,
         hydrogen = None,
@@ -683,6 +705,7 @@ impl PyMarkush {
         cxsmiles: &Bound<'_, PyAny>,
         lenient: bool,
         definitions: Option<HashMap<String, Vec<String>>>,
+        descriptions: Option<HashMap<String, Words>>,
         counts: Option<HashMap<String, Vec<u32>>>,
         max_repeat: Option<u32>,
         hydrogen: Option<bool>,
@@ -697,6 +720,7 @@ impl PyMarkush {
         let cx = extract_cxsmiles_arc(cxsmiles, lenient)?;
         let options = build_markush_options(
             definitions,
+            descriptions,
             counts,
             max_repeat,
             hydrogen,
@@ -728,14 +752,14 @@ impl PyMarkush {
         self.inner.structures()
     }
 
-    /// Return whether `target` (`MarkushTarget`, `Mol`, or SMILES `str`) matches this Markush structure.
+    /// Return whether `target` (`MarkushTarget`, `Mol`, `CxSmiles`, or `str`) matches this Markush structure.
     fn is_match(&self, py: Python<'_>, target: &Bound<'_, PyAny>) -> PyResult<bool> {
         let t = extract_markush_target_arc(target)?;
         let m = Arc::clone(&self.inner);
         py.detach(move || m.is_match(&t)).map_err(chem_err)
     }
 
-    /// Return all matches with R-group assignments for `target` (`MarkushTarget`, `Mol`, or SMILES `str`).
+    /// Return all matches with R-group assignments for `target` (`MarkushTarget`, `Mol`, `CxSmiles`, or `str`).
     fn matches(&self, py: Python<'_>, target: &Bound<'_, PyAny>) -> PyResult<Vec<PyMarkushMatch>> {
         let t = extract_markush_target_arc(target)?;
         let t_detach = Arc::clone(&t);
@@ -781,12 +805,20 @@ fn extract_markush_target_arc(obj: &Bound<'_, PyAny>) -> PyResult<Arc<MarkushTar
         Ok(Arc::clone(&t.inner))
     } else if let Ok(mol) = obj.extract::<PyRef<'_, PyMol>>() {
         Ok(Arc::new(MarkushTarget::new((*mol.graph).clone())))
+    } else if let Ok(cx) = obj.extract::<PyRef<'_, PyCxSmiles>>() {
+        let g = cx.inner.to_graph().map_err(chem_err)?;
+        Ok(Arc::new(MarkushTarget::new(g)))
     } else if let Ok(s) = obj.extract::<String>() {
-        let g = build_molecule_graph(&s).map_err(chem_err)?;
+        let g = if s.contains('|') {
+            parse_cxsmiles(&s).and_then(|cx| cx.to_graph())
+        } else {
+            build_molecule_graph(&s)
+        }
+        .map_err(chem_err)?;
         Ok(Arc::new(MarkushTarget::new(g)))
     } else {
         Err(PyTypeError::new_err(
-            "target must be a MarkushTarget, Mol, or SMILES str",
+            "target must be a MarkushTarget, Mol, CxSmiles, or SMILES/CXSMILES str",
         ))
     }
 }
