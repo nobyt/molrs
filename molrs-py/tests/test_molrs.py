@@ -487,6 +487,13 @@ def test_dative_bonds():
         assert mk.is_match(target)
     assert not mk.is_match("CN[Fe]")
 
+    # Haptic complexes: every ring carbon donates to the metal
+    arene = "Cl[Ru]*.C1=CC=CC=C1 |m:2:3.4.5.6.7.8,C:2.1|"
+    haptic = molrs.Markush(arene)
+    for target in (arene, molrs.CxSmiles(arene), molrs.MarkushTarget(arene)):
+        assert haptic.is_match(target)
+    assert not haptic.is_match("Cl[Ru].C1=CC=CC=C1")
+
 
 def test_cxsmiles_reaction_and_graph_labels():
     rxn = molrs.CxSmiles("CC.O>>CCO |f:0.1|")

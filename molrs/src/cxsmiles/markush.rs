@@ -292,6 +292,8 @@ enum Kind {
     Atom {
         z: u8,
         charge: i8,
+        /// [`shared_charge`] の環の原子か
+        shared: bool,
         isotope: Option<u16>,
         aromatic: bool,
         /// H と R 基を含む結合の数
@@ -434,6 +436,8 @@ pub struct MarkushTarget {
     /// 重水素などでない H か
     hydrogen: Vec<bool>,
     bonds: Vec<Vec<(usize, Order)>>,
+    /// [`shared_charge`] の環の原子か
+    shared: Vec<bool>,
     stereo: WrittenStereo,
     /// CIP の順位。立体の書かれていない中心を調べるときに作る
     ranks: OnceLock<Vec<usize>>,
@@ -444,6 +448,20 @@ fn isotopes(g: &MoleculeGraph) -> Vec<Option<u16>> {
     for (atom, place) in g.parsed.atoms.iter().zip(&g.parser_to_graph) {
         if let Some(i) = *place {
             out[i] = atom.isotope;
+        }
+    }
+    out
+}
+
+/// シクロペンタジエニルの環の原子か。負電荷はどの炭素に書かれていても同じ配位子を表す。
+fn shared_charge(g: &MoleculeGraph) -> Vec<bool> {
+    let mut out = vec![false; g.atoms.len()];
+    for ring in g.ring_atom_sets.iter().filter(|r| r.len() == 5) {
+        let atoms = || ring.iter().map(|&x| &g.atoms[x]);
+        let charged = atoms().filter(|a| a.formal_charge == -1).count();
+        let neutral = atoms().filter(|a| a.formal_charge == 0).count();
+        if charged == 1 && neutral == 4 && atoms().all(|a| a.atomic_num == 6 && a.is_aromatic) {
+            ring.iter().for_each(|&x| out[x] = true);
         }
     }
     out
@@ -475,10 +493,24 @@ impl MarkushTarget {
         MarkushTarget {
             hydrogen: graph.atoms.iter().zip(&isotopes).map(plain).collect(),
             bonds: bond_lists(&graph),
+            shared: shared_charge(&graph),
             stereo: written_stereo(&graph),
             ranks: OnceLock::new(),
             isotopes,
             graph,
+        }
+    }
+
+    /// CXSMILES で書かれた化合物。ハプト配位 (`m:` の先の `C:`) は、[`CxSmiles::to_graph`]
+    /// と違い、候補の原子すべてからの配位結合に直す。
+    pub fn from_cxsmiles(cx: &CxSmiles) -> Result<MarkushTarget, ChemError> {
+        if !cx.ext.coordinate_bonds.iter().any(|c| haptic(cx, c.bond)) {
+            return Ok(MarkushTarget::new(cx.to_graph()?));
+        }
+        let opened = cx.expand(&ExpandOptions::default())?;
+        match &opened[..] {
+            [one] if one.ext.multicenters.is_empty() => Ok(MarkushTarget::new(one.to_graph()?)),
+            _ => Err(unsupported("the compound stands for several structures")),
         }
     }
 
@@ -596,10 +628,13 @@ impl CxSmiles {
     ///   `Q_e` などの特殊原子はその種類の 1 原子
     /// - `m:`: 候補のどれか。`Sg:n` で回数があればその数まで付く
     /// - `Sg:n` / `LN:`: 回数を変えて試す
+    /// - `C:`: 配位結合。`m:` の先なら (ハプト配位) 候補の原子すべてから。照合する化合物の
+    ///   ハプト配位は [`MarkushTarget::from_cxsmiles`] で読む。シクロペンタジエニルの負電荷は
+    ///   どの炭素に書かれていてもよい
     /// - `LOG`: `_Rn` の出現数と「R1 があれば R2 も」
     ///
-    /// 条件に使わなかった項目は [`Markush::ignored`] で分かる。反応と、`H:` や
-    /// ハプト配位を含む構造は [`ChemError::Unsupported`]。
+    /// 条件に使わなかった項目は [`Markush::ignored`] で分かる。反応と、`H:` を
+    /// 含む構造は [`ChemError::Unsupported`]。
     pub fn markush(&self, options: &MarkushOptions) -> Result<Markush, ChemError> {
         let mut builder = Builder {
             options,
@@ -799,21 +834,17 @@ impl Builder<'_> {
         if !cx.ext.hydrogen_bonds.is_empty() {
             return Err(unsupported("H: bonds"));
         }
-        let haptic = |c: &AtomBond| {
-            let bond = &cx.mol.bonds[c.bond];
-            let mut centers = cx.ext.multicenters.iter();
-            centers.any(|m| m.atom == bond.a || m.atom == bond.b)
-        };
-        if cx.ext.coordinate_bonds.iter().any(haptic) {
-            return Err(unsupported("m: atoms with a C: bond"));
-        }
+        // `m:` の先の `C:` (ハプト配位) は、展開で候補すべてへの `C:` になってから直す
         let mut plain;
         let cx = if cx.ext.coordinate_bonds.is_empty() {
             cx
         } else {
             plain = cx.clone();
-            let coordinate_bonds = std::mem::take(&mut plain.ext.coordinate_bonds);
-            graph::mark_dative(&mut plain.mol, &coordinate_bonds);
+            let haptic = |c: &AtomBond| haptic(cx, c.bond);
+            let (kept, simple) = (plain.ext.coordinate_bonds.into_iter()).partition(haptic);
+            plain.ext.coordinate_bonds = kept;
+            let simple: Vec<AtomBond> = simple;
+            graph::mark_dative(&mut plain.mol, &simple);
             &plain
         };
         if !cx.ext.legacy_attachment_points.is_empty() {
@@ -911,7 +942,9 @@ impl Builder<'_> {
                     continue;
                 }
             };
-            for c in expanded {
+            for mut c in expanded {
+                let coordinate_bonds = std::mem::take(&mut c.ext.coordinate_bonds);
+                graph::mark_dative(&mut c.mol, &coordinate_bonds);
                 if c.ext
                     .sgroups
                     .iter()
@@ -971,6 +1004,9 @@ impl Builder<'_> {
         for (i, m) in cx.ext.multicenters.iter().enumerate() {
             let neighbors: Vec<usize> = around(m.atom).collect();
             let &[site] = &neighbors[..] else { continue };
+            if haptic(cx, cx.mol.neighbor_order[m.atom][0]) {
+                continue;
+            }
             let single = star(site) && around(site).count() == 1 && !virtual_atom(site);
             let point = matches!(LabelKind::of(label(site)), LabelKind::AttachmentPoint(_));
             if !single
@@ -1095,6 +1131,7 @@ impl Builder<'_> {
         let g = c.to_graph()?;
         let bonds = bond_lists(&g);
         let isotopes = isotopes(&g);
+        let shared = shared_charge(&g);
         let n = g.atoms.len();
         let mut labels = vec![(None, ""); n];
         for (i, l) in c.graph_labels(&g).into_iter().enumerate() {
@@ -1134,6 +1171,7 @@ impl Builder<'_> {
                 None => Kind::Atom {
                     z: atom.atomic_num,
                     charge: atom.formal_charge,
+                    shared: shared[x],
                     isotope: isotopes[x],
                     aromatic: atom.is_aromatic,
                     degree: bonds[x].len(),
@@ -1418,6 +1456,13 @@ fn with_attachments(m: &CxSmiles, orders: &[u8]) -> Result<CxSmiles, ChemError> 
     Ok(number_attachments(&parse_cxsmiles(&smiles)?))
 }
 
+/// 結合 `b` が `C:` で、片端が `m:` の仮想原子か。
+fn haptic(cx: &CxSmiles, b: usize) -> bool {
+    let bond = &cx.mol.bonds[b];
+    cx.ext.coordinate_bonds.iter().any(|c| c.bond == b)
+        && (cx.ext.multicenters.iter()).any(|m| m.atom == bond.a || m.atom == bond.b)
+}
+
 /// 探す順。結合点か、珍しい原子から始めて隣へ進む。
 fn plan(nodes: &[Node], anchors: &[usize]) -> Vec<(usize, Option<usize>)> {
     let mut placed = vec![false; nodes.len()];
@@ -1513,13 +1558,16 @@ impl Search<'_> {
             Kind::Atom {
                 z,
                 charge,
+                shared,
                 isotope,
                 aromatic,
                 degree,
                 hydrogens,
             } => {
-                let own = (atom.atomic_num, atom.formal_charge, self.target.isotopes[t]);
-                if own != (z, charge, isotope)
+                let own = (atom.atomic_num, self.target.isotopes[t]);
+                let same_charge = atom.formal_charge == charge || (shared && self.target.shared[t]);
+                if own != (z, isotope)
+                    || !same_charge
                     || self.target.bonds[t].len() > degree
                     || self.target.bonds[t].len() + node.slack < degree
                     || (!node.loose && atom.is_aromatic != aromatic)
