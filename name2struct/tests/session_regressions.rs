@@ -3373,3 +3373,10 @@ fn unbracketed_substituent_stereo_descriptor() {
     same("2-(1E)-1-Propen-1-ylcyclobutanone", r"C1(C(CC1)/C=C/C)=O");
     same("4(1H)-Quinolinone, 1-methyl-2-(5Z)-5-undecen-1-yl-", r"N1(C(=CC(C2=CC=CC=C12)=O)CCCC/C=C\CCCCC)C");
 }
+
+#[test]
+fn isatin_trivial_name() {
+    // `isatin` / `isatine` = 1H-indole-2,3-dione (`isatinic acid` は別)
+    same("5-iodoisatin", "N1C(C(C2=CC(=CC=C12)I)=O)=O");
+    same("N-acetyl-5-iodoisatine", "N1(C(C(C2=CC(=CC=C12)I)=O)=O)C(C)=O");
+}

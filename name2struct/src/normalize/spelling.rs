@@ -605,6 +605,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("caprolactam", "azepan-2-one", false, false, ""),
         ("phthalimido", "(1,3-dioxoisoindol-2-yl)", false, false, ""),
         ("phthalimide", "isoindole-1,3-dione", false, false, ""),
+        // `5-bromoisatin`, `1-benzylisatin`, `isatin 3-hydrazone` (`isatinic acid` は別)
+        ("isatine", "1H-indole-2,3-dione", false, false, ""),
+        ("isatin", "1H-indole-2,3-dione", false, false, "ic"),
         ("mesitylene", "1,3,5-trimethylbenzene", false, true, ""),
         ("cresol", "methylphenol", false, false, ""),
         ("aldoxime", "aldehyde oxime", false, false, ""),
