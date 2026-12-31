@@ -287,6 +287,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = lipidmaps_tg(n);
     n = bare_alditol(n);
     n = hydrophthalimide_locants(n);
+    n = phthalimide_locants(n);
     n = substituted_trehalose(n);
     n = neuraminic_forms(n);
     n = alpha_trihalo_toluene(n);

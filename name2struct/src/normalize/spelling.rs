@@ -203,7 +203,31 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("1-anthraquinonyl", "(9,10-dioxoanthracen-1-yl)", false, true, ""),
         ("2-anthraquinonyl", "(9,10-dioxoanthracen-2-yl)", false, true, ""),
         ("2-bornyl", "(1,7,7-trimethylbicyclo[2.2.1]heptan-2-yl)", false, false, ""),
-        (")carbamamido", ")carbamoylamino", false, false, ""),
+        // `2-(cyclohexylcarbamamido)benzamide`, `[...]carbamamido`: -NH-CO-NH-
+        ("carbamamido", "ureido", false, false, ""),
+        ("isonicotinimidamide", "pyridine-4-carboximidamide", false, false, ""),
+        ("nicotinimidamide", "pyridine-3-carboximidamide", false, false, ""),
+        ("picolinimidamide", "pyridine-2-carboximidamide", false, false, ""),
+        ("acetimidamide", "ethanimidamide", false, false, ""),
+        ("formimidamide", "methanimidamide", false, false, ""),
+        ("homopiperazin", "1,4-diazepan", false, false, ""),
+        // アザインドール: ピロロピリジンと番号が同じ
+        ("4-azaindoline", "2,3-dihydro-1H-pyrrolo[3,2-b]pyridine", false, false, ""),
+        ("4-azaindolin-", "2,3-dihydro-1H-pyrrolo[3,2-b]pyridin-", false, false, ""),
+        ("4-azaindole", "1H-pyrrolo[3,2-b]pyridine", false, false, ""),
+        ("4-azaindol-", "1H-pyrrolo[3,2-b]pyridin-", false, false, ""),
+        ("5-azaindoline", "2,3-dihydro-1H-pyrrolo[3,2-c]pyridine", false, false, ""),
+        ("5-azaindolin-", "2,3-dihydro-1H-pyrrolo[3,2-c]pyridin-", false, false, ""),
+        ("5-azaindole", "1H-pyrrolo[3,2-c]pyridine", false, false, ""),
+        ("5-azaindol-", "1H-pyrrolo[3,2-c]pyridin-", false, false, ""),
+        ("6-azaindoline", "2,3-dihydro-1H-pyrrolo[2,3-c]pyridine", false, false, ""),
+        ("6-azaindolin-", "2,3-dihydro-1H-pyrrolo[2,3-c]pyridin-", false, false, ""),
+        ("6-azaindole", "1H-pyrrolo[2,3-c]pyridine", false, false, ""),
+        ("6-azaindol-", "1H-pyrrolo[2,3-c]pyridin-", false, false, ""),
+        ("7-azaindoline", "2,3-dihydro-1H-pyrrolo[2,3-b]pyridine", false, false, ""),
+        ("7-azaindolin-", "2,3-dihydro-1H-pyrrolo[2,3-b]pyridin-", false, false, ""),
+        ("7-azaindole", "1H-pyrrolo[2,3-b]pyridine", false, false, ""),
+        ("7-azaindol-", "1H-pyrrolo[2,3-b]pyridin-", false, false, ""),
         // `1-benzothiopyran` は語幹にロカントを含むので λ を付けられない: thiochromene で読む
         ("1lambda6-benzothiopyran", "1lambda6-thiochromen", false, false, ""),
         ("1lambda4-benzothiopyran", "1lambda4-thiochromen", false, false, ""),
@@ -619,6 +643,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("furfural", "furan-2-carbaldehyde", false, false, ""),
         ("naphthalimide", "1H-benzo[de]isoquinoline-1,3(2H)-dione", false, false, ""),
         ("caprolactam", "azepan-2-one", false, false, ""),
+        ("naphthalimido", "(1,3-dioxobenzo[de]isoquinolin-2-yl)", false, false, ""),
         ("phthalimido", "(1,3-dioxoisoindol-2-yl)", false, false, ""),
         ("phthalimide", "isoindole-1,3-dione", false, false, ""),
         // `5-bromoisatin`, `1-benzylisatin`, `isatin 3-hydrazone` (`isatinic acid` は別)
@@ -1132,6 +1157,17 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // 縮合の基本成分の `piperazine` (`octahydro-1H-pyrido[1,2-a]piperazine`) は pyrazine (水素化は hydro で書いてある)
         ("-a]piperazin", "-a]pyrazin", false, false, ""),
         ("-b]piperazin", "-b]pyrazin", false, false, ""),
+        ("quinol-1-yl", "quinolin-1-yl", false, false, ""),
+        ("quinol-2-yl", "quinolin-2-yl", false, false, ""),
+        ("quinol-3-yl", "quinolin-3-yl", false, false, ""),
+        ("quinol-4-yl", "quinolin-4-yl", false, false, ""),
+        ("quinol-5-yl", "quinolin-5-yl", false, false, ""),
+        ("quinol-6-yl", "quinolin-6-yl", false, false, ""),
+        ("quinol-7-yl", "quinolin-7-yl", false, false, ""),
+        ("quinol-8-yl", "quinolin-8-yl", false, false, ""),
+        ("pyrid-1-yl", "pyridin-1-yl", false, false, ""),
+        ("pyrid-5-yl", "pyridin-5-yl", false, false, ""),
+        ("pyrid-6-yl", "pyridin-6-yl", false, false, ""),
         ("pyrid-2-yl", "pyridin-2-yl", false, false, ""),
         ("pyrid-3-yl", "pyridin-3-yl", false, false, ""),
         ("pyrid-4-yl", "pyridin-4-yl", false, false, ""),
@@ -2125,6 +2161,135 @@ pub(super) fn hydrophthalimide_locants(n: Normalized) -> Normalized {
                 local.push((k, k, format!("{sep}{def}-")));
             }
             hits.extend(local);
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `4-nitrophthalimide`, `(4-bromo-1,8-naphthalimido)`: 環の置換基の番号はフタル酸・ナフタレンの番号
+/// (フタルイミドの 3..6 はイソインドールの 4..7、ナフタルイミドの 2..7 はベンゾ[de]イソキノリンの 4..9)。
+/// `5,6-dichlorophthalimide` のように、その番号では最小にならないものはイソインドールの番号のまま。
+pub(super) fn phthalimide_locants(n: Normalized) -> Normalized {
+    const SIMPLE: &[&str] = &[
+        "nitro", "amino", "hydroxy", "methoxy", "ethoxy", "methyl", "ethyl", "tert-butyl", "t-butyl", "trifluoromethyl", "chloro", "bromo", "fluoro", "iodo",
+        "cyano", "carboxy", "acetamido", "phenyl", "phenoxy", "dimethylamino", "diethylamino", "methylamino", "ethylamino", "butylamino", "piperidino",
+        "morpholino", "hydrazino", "mercapto", "azido", "sulfo", "acetoxy", "formyl", "ethynyl", "vinyl",
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let lb = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (k, _) in lo.match_indices("phthalimid") {
+        let naph = lo[..k].ends_with("na");
+        let k = if naph { k - 2 } else { k };
+        if ["tere", "iso", "homo", "hydro", "thio"].iter().any(|x| lo[..k].ends_with(x)) {
+            continue;
+        }
+        let end = k + if naph { 12 } else { 10 };
+        // 名前の終わりの `phthalimide` か、括弧の中がそれだけの `(...phthalimido)`
+        let prefix = lb.get(end) == Some(&b'o');
+        let mut depth = 0i32;
+        let mut s0 = 0;
+        for i in (0..k).rev() {
+            match lb[i] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' | b' ' if depth == 0 => {
+                    s0 = i + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ => {}
+            }
+        }
+        let closed = s0 > 0 && lb[s0 - 1] != b' ' && matches!(lb.get(end + 1), Some(b')' | b']' | b'}'));
+        // `1,8-naphthalimide` の 1,8 はカルボニルの位置
+        let peri = naph && lo[s0..k].ends_with("1,8-");
+        if peri {
+            hits.push((k - 4, k, String::new()));
+        }
+        if prefix && !closed || !prefix && lb.get(end) != Some(&b'e') {
+            continue;
+        }
+        let stop = if peri { k - 4 } else { k };
+        let mut toks: Vec<(usize, usize, Vec<u32>)> = Vec::new();
+        let mut ok = true;
+        let mut depth = 0i32;
+        let mut i = s0;
+        while i < stop {
+            match lb[i] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            if depth != 0 || !lb[i].is_ascii_digit() || i > s0 && lb[i - 1].is_ascii_alphanumeric() {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            while j < stop && (lb[j].is_ascii_digit() || lb[j] == b',') {
+                j += 1;
+            }
+            let locs: Option<Vec<u32>> = lo[i..j].split(',').map(|x| x.parse().ok()).collect();
+            let (Some(locs), Some(b'-')) = (locs, lb.get(j)) else {
+                ok = false;
+                break;
+            };
+            // 置換基は簡単な基か括弧の基で、次は `-` か母体
+            let mut a = j + 1;
+            for m in ["di", "tri", "tetra", "bis"] {
+                if locs.len() > 1 && lo[a..stop].starts_with(m) {
+                    a += m.len();
+                    break;
+                }
+            }
+            let e = if matches!(lb.get(a), Some(b'(' | b'[' | b'{')) {
+                let mut d = 0i32;
+                (a..stop).find(|&x| {
+                    match lb[x] {
+                        b'(' | b'[' | b'{' => d += 1,
+                        b')' | b']' | b'}' => d -= 1,
+                        _ => {}
+                    }
+                    d == 0
+                }).map(|x| x + 1)
+            } else {
+                SIMPLE.iter().filter(|x| lo[a..stop].starts_with(**x)).map(|x| a + x.len()).find(|&e| e == stop || lb[e] == b'-')
+            };
+            // (`3-iodo-benzylphthalimide`, `4-(...)-butylphthalimide` の番号は環のものではない)
+            let next_ok = |e: usize| {
+                e == stop
+                    || lb[e] == b'-'
+                        && (e + 1 == stop || lb[e + 1].is_ascii_digit() || matches!(lb[e + 1], b'(' | b'[' | b'{') || lo[e + 1..].starts_with("n-"))
+            };
+            let Some(e) = e.filter(|&e| next_ok(e)) else {
+                ok = false;
+                break;
+            };
+            toks.push((i, j, locs));
+            i = e;
+        }
+        let mut all: Vec<u32> = toks.iter().flat_map(|x| x.2.iter().copied()).collect();
+        all.sort_unstable();
+        let (a, b, add) = if naph { (2, 7, 2) } else { (3, 6, 1) };
+        if !ok || all.is_empty() || all.iter().any(|x| !(a..=b).contains(x)) {
+            continue;
+        }
+        let mut flip: Vec<u32> = all.iter().map(|x| a + b - x).collect();
+        flip.sort_unstable();
+        if !naph && flip < all {
+            continue;
+        }
+        // `2-(4-nitrophthalimido)acetic acid`: 括弧の中では接頭語の形で書く
+        if prefix {
+            let core = if naph { "1,3-dioxobenzo[de]isoquinolin-2-yl" } else { "1,3-dioxoisoindol-2-yl" };
+            hits.push((k, end + 1, format!("{}{core}", if lb[stop - 1] == b'-' { "" } else { "-" })));
+        }
+        for (i, j, locs) in toks {
+            hits.push((i, j, locs.iter().map(|x| (x + add).to_string()).collect::<Vec<_>>().join(",")));
         }
     }
     if hits.is_empty() {
