@@ -115,7 +115,7 @@ fn split(t: &str) -> Option<Named> {
         None => return None,
     };
     let rest = tail.strip_prefix('-').unwrap_or(tail);
-    let ok = !rest.contains(MARK) && !rest.is_empty() && !loc.contains(['(', ',', '-']) && !rest.strip_suffix(" acid").unwrap_or(rest).contains(' ');
+    let ok = !rest.contains(MARK) && !rest.is_empty() && !loc.contains(['(', ',', '-']) && !rest.strip_suffix(" acid").or_else(|| rest.strip_suffix("nitrous amide")).unwrap_or(rest).contains(' ');
     ok.then(|| Named { word, loc: loc.into(), stereo, rest: format!("{centre}{}", unwrap_first(rest)), ester: false })
 }
 
@@ -190,7 +190,7 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
     if t.contains("(dithioperoxo") {
         return format!("{}{}", bis(k), wrap(t));
     }
-    if t.ends_with("thioate") && !t.starts_with("carbamo") {
+    if t == "nitrous amide" || t.ends_with("thioate") && !t.starts_with("carbamo") {
         return format!("{}{}", di(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {
