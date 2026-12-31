@@ -3862,6 +3862,20 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 return Err(BuildError::Semantic("bare thio prefix without an oxo to replace".into()));
             }
         }
+        // `methyl 4-thio-alpha-D-glucopyranoside`: 糖 (OH の付いた炭素が 2 つ以上) の thio は OH の O を S に置き換える
+        if bare_thio && !pre.locants.is_empty() {
+            let hydroxy_on = |f: &Frag, a: usize| -> Option<usize> {
+                (f.atoms[a].elem == "C" && !f.atoms[a].mancude).then_some(())?;
+                f.neighbors(a).into_iter().find(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == 0 && f.neighbors(o).len() == 1 && f.bond_order(a, o) == 1)
+            };
+            let sites: Option<Vec<usize>> = pre.locants.iter().map(|l| atom_at(&f, l).ok().and_then(|a| hydroxy_on(&f, a))).collect();
+            if let Some(sites) = sites.filter(|_| matches!(&s.parent.kind, ParentKind::Ring(d) if d.smiles.contains('@')) && (0..f.atoms.len()).filter(|&a| hydroxy_on(&f, a).is_some()).count() >= 2) {
+                for o in sites {
+                    f.atoms[o].elem = "S".into();
+                }
+                continue;
+            }
+        }
         if pre.locants.is_empty() {
             if n_capable(&f, need) > 1 {
                 ctx.feature(

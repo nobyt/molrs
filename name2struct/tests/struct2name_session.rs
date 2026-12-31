@@ -1215,3 +1215,22 @@ fn acd_bracketed_rings() {
         same(name, smiles);
     }
 }
+
+/// CAS の倒置したグリコシドと、番号のあるエステル
+#[test]
+fn inverted_glycosides_and_located_esters() {
+    for (name, same_as) in [
+        ("beta-D-Galactopyranoside, ethyl 1-thio-", "ethyl 1-thio-beta-D-galactopyranoside"),
+        ("alpha-D-Xylofuranoside, methyl 3,5-di-O-methyl-", "methyl 3,5-di-O-methyl-alpha-D-xylofuranoside"),
+        ("beta-D-Galactopyranoside, methyl, 2,3,4,6-tetraacetate", "methyl 2,3,4,6-tetra-O-acetyl-beta-D-galactopyranoside"),
+        ("methyl 6-thio-beta-D-galactopyranoside", "methyl 6-deoxy-6-sulfanyl-beta-D-galactopyranoside"),
+        ("Glucopyranosiduronic acid, 2-naphthyl, beta-D-", "naphthalen-2-yl beta-D-glucopyranosiduronic acid"),
+        ("1,2-Ethanediol, 1-(3,5-dinitrobenzoate)", "2-hydroxyethyl 3,5-dinitrobenzoate"),
+        ("Phenol, 3-methoxy-, 1-(N-methylcarbamate)", "3-methoxyphenyl N-methylcarbamate"),
+        ("Adenosine, 5'-(4-methylbenzenesulfonate) (9CI)", "5'-O-(4-methylbenzenesulfonyl)adenosine"),
+        ("1-(2-methoxyphenyl)piperazine dimaleate", "1-(2-methoxyphenyl)piperazine bis(maleate)"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}

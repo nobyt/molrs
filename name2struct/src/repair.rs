@@ -6,6 +6,8 @@ type Rule = fn(&str) -> Option<String>;
 /// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     const RULES: &[Rule] = &[
+        inverted_glycoside,
+        multiple_salt,
         ester_oxygen_primes,
         paired_ester_words,
         von_baeyer_commas,
@@ -45,6 +47,117 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
     }
     seen.truncate(5);
     seen
+}
+
+/// 括弧の外の `, ` で区切る
+fn outer_fields(s: &str) -> Vec<&str> {
+    let mut depth = 0i32;
+    let mut out = Vec::new();
+    let mut st = 0;
+    let b = s.as_bytes();
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 && b.get(i + 1) == Some(&b' ') => {
+                out.push(&s[st..i]);
+                st = i + 2;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[st..]);
+    out
+}
+
+/// CAS の倒置したグリコシド `beta-D-Galactopyranoside, ethyl 1-thio-, 2,4,6-tribenzoate` →
+/// `ethyl 1-thio-beta-D-galactopyranoside, 2,4,6-tribenzoate`、`beta-D-Glucopyranosiduronic acid, 4-nitrophenyl` →
+/// `4-nitrophenyl beta-D-glucopyranosiduronic acid`。文字化けした α, β (`I+/-`, `I(2)`) も直す
+fn inverted_glycoside(name: &str) -> Option<String> {
+    let (first, _) = name.split_once(", ")?;
+    let lf = first.to_ascii_lowercase();
+    let acid = lf.ends_with("osiduronic acid");
+    if !(acid || lf.ends_with("oside")) || lf.contains(['(', ' ']) && !acid && !lf.starts_with("i(2)-") {
+        return None;
+    }
+    let text = name.replace("I(2)", "beta").replace("I+/-", "alpha").replace("(1a", "(1->");
+    let text = text.split_once(" (9CI)").map_or(text.clone(), |x| x.0.to_string());
+    let mut fields = outer_fields(&text);
+    let mut sugar = fields.remove(0).to_string();
+    // 後ろの立体 `…, beta-D-`
+    if let Some(c) = fields.last().filter(|c| matches!(c.to_ascii_lowercase().as_str(), "alpha-d-" | "beta-d-" | "alpha-l-" | "beta-l-")) {
+        sugar = format!("{c}{sugar}");
+        fields.pop();
+    }
+    let low = sugar.to_ascii_lowercase();
+    let (cfg, body) = match low.find("-d-").or_else(|| low.find("-l-")) {
+        Some(k) if matches!(&low[..k], "alpha" | "beta" | "a" | "b") => {
+            let anomer = if low.starts_with('a') { "alpha" } else { "beta" };
+            (format!("{anomer}-{}-", low[k + 1..k + 2].to_ascii_uppercase()), low[k + 3..].to_string())
+        }
+        _ => match sugar.split_once('-') {
+            Some((c @ ("D" | "L"), r)) => (format!("{c}-"), r.to_ascii_lowercase()),
+            _ => (String::new(), low.clone()),
+        },
+    };
+    if !body.bytes().all(|c| c.is_ascii_lowercase() || c == b' ') || fields.is_empty() {
+        return None;
+    }
+    let second = fields.remove(0);
+    // アルコールの基と、糖の接頭語
+    let mut depth = 0i32;
+    let cut = second.char_indices().find(|&(_, c)| {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c == ' '
+    });
+    let (alcohol, prefix) = match cut {
+        Some((k, _)) => (&second[..k], &second[k + 1..]),
+        // `methyl-4-O-decyl-`
+        None => match ["methyl-", "ethyl-", "phenyl-"].iter().find(|m| second.starts_with(**m) && second[m.len()..].starts_with(digit)) {
+            Some(m) => (&second[..m.len() - 1], &second[m.len()..]),
+            None => (second.trim_end_matches('-'), ""),
+        },
+    };
+    if !alcohol.trim_end_matches(')').ends_with("yl") && !alcohol.ends_with(')') || prefix.contains(' ') {
+        return None;
+    }
+    let dash = if prefix.is_empty() || prefix.ends_with('-') { "" } else { "-" };
+    let ester = fields.first().and_then(|f| f.strip_suffix(" ester")).filter(|e| acid && !e.contains(' '));
+    let mut out = match ester {
+        Some(e) => {
+            let e = e.to_string();
+            fields.remove(0);
+            format!("{e} ({alcohol} {prefix}{dash}{cfg}{})uronate", body.strip_suffix("uronic acid")?)
+        }
+        None => format!("{alcohol} {prefix}{dash}{cfg}{body}"),
+    };
+    for f in fields {
+        out.push_str(", ");
+        out.push_str(f);
+    }
+    Some(out)
+}
+
+/// `… dimaleate`, `…, mono(2-hydroxybenzoate)`: 塩の語の倍数
+fn multiple_salt(name: &str) -> Option<String> {
+    let (head, w) = name.rsplit_once(' ')?;
+    // (`ethyl …propionate difumarate` は fumarate のエステルと読まれる。`gallium dicitrate` は電荷が合わない)
+    if !head.contains(digit) || head.ends_with("ate") || head.contains(" ester") {
+        return None;
+    }
+    for a in ["maleate", "fumarate", "tartrate", "malate", "succinate", "citrate", "salicylate"] {
+        for (m, n) in [("di", "bis"), ("tri", "tris")] {
+            if w.strip_prefix(m) == Some(a) {
+                return Some(format!("{head} {n}({a})"));
+            }
+        }
+    }
+    let inner = w.strip_prefix("mono(")?.strip_suffix(')')?;
+    inner.ends_with("ate").then(|| format!("{head} {inner}"))
 }
 
 /// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin

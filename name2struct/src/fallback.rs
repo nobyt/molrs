@@ -505,22 +505,35 @@ pub(crate) fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
     if let Some(r) = parse_locant_oxoacid_ester(name) {
         return Some(r);
     }
-    let k = name.rfind(", ")?;
-    let (head, tail) = (&name[..k], &name[k + 2..]);
+    // 末尾の索引の版 `(9CI)` と、エステルの後の立体 `..., 4-acetate, (2R,4S)-` は母体に戻す
+    let body = ci_tag_strip(name).unwrap_or(name);
+    let (body, stereo) = match body.rsplit_once(", ") {
+        Some((b, st)) if st.starts_with('(') && st.ends_with(")-") && b.ends_with(['e', ')']) => (b, format!(", {st}")),
+        _ => (body, String::new()),
+    };
+    let k = body.rfind(", ")?;
+    let (head, tail) = (format!("{}{stereo}", &body[..k]), &body[k + 2..]);
     let (locs, word) = tail.split_once('-')?;
     let locs: Vec<&str> = locs.split(',').collect();
     if locs.is_empty() || !locs.iter().all(|l| l.starts_with(|c: char| c.is_ascii_digit()) && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '\'')) {
         return None;
     }
-    let lw = word.to_ascii_lowercase();
-    if !lw.ends_with("ate") || lw.contains(' ') {
-        return None;
-    }
-    let (mult, acyl) = [("tetra", 4), ("tri", 3), ("di", 2)].iter().find_map(|(m, n)| lw.strip_prefix(m).filter(|r| r.len() > 3).map(|r| (*n, r.to_string()))).unwrap_or((1, lw.clone()));
+    // `5'-(4-methylbenzenesulfonate)`, `2',3'-bis(2-methylpropanoate)`: 置換基のある酸は括弧に入る
+    let bracketed = [("tetrakis(", 4), ("tris(", 3), ("bis(", 2), ("(", 1)].iter().find_map(|(m, n)| word.strip_prefix(m).and_then(|r| r.strip_suffix(')')).filter(|r| r.ends_with("ate") && !r.contains("hydrogen ") && !r.contains("phosphonate")).map(|r| (*n, r.to_string())));
+    let (mult, acyl) = match bracketed {
+        Some(x) => x,
+        None => {
+            let lw = word.to_ascii_lowercase();
+            if !lw.ends_with("ate") || lw.contains(' ') {
+                return None;
+            }
+            [("tetra", 4), ("tri", 3), ("di", 2)].iter().find_map(|(m, n)| lw.strip_prefix(m).filter(|r| r.len() > 3).map(|r| (*n, r.to_string()))).unwrap_or((1, lw.clone()))
+        }
+    };
     if mult != locs.len() {
         return None;
     }
-    let mut r = parse(head).ok()?;
+    let mut r = parse(&head).ok()?;
     let a = parse(&acyl).ok()?;
     if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
         return None;
