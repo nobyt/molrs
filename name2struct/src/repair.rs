@@ -9,6 +9,10 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         wrapped_lines,
         mojibake_greek,
         starred_descriptor,
+        sup_locants,
+        spaced_descriptor,
+        lower_l_amino_acid,
+        amino_acid_n_field,
         inverted_glycoside,
         multiple_salt,
         ester_oxygen_primes,
@@ -291,6 +295,101 @@ fn replacement_before_spiro(name: &str) -> Option<String> {
     }
     *part = format!("{}{part}", cited.join("-"));
     Some(format!("{}spiro[{}{}{}]{tail}", &name[..start], parts[0], &body[a..b], parts[1]))
+}
+
+/// 上付きを書き下したもの: `tricyclo(3.3.1.1(sup 3,7))decane` = `[3.3.1.1^{3,7}]`、`N(sup 4)-` = `N4-`
+fn sup_locants(name: &str) -> Option<String> {
+    let mut out = name.to_string();
+    while let Some(i) = out.find("(sup ") {
+        let e = i + out[i..].find(')')?;
+        let inner = out[i + 5..e].trim().replace(' ', "");
+        if inner.is_empty() || !inner.chars().all(|c| digit(c) || matches!(c, ',' | '\'')) {
+            return None;
+        }
+        if inner.contains(',') {
+            // 橋の番号。`(3.3.1.1(sup 3,7))` の丸括弧は角括弧に、`o(sup` は 0 に
+            let open = out[..i].rfind(['(', '[']).filter(|&k| out[..k].ends_with("cyclo"))?;
+            let close = close_of(&out, open)?;
+            out.replace_range(close..close + 1, "]");
+            out.replace_range(i..e + 1, &format!("^{{{inner}}}"));
+            out.replace_range(open..open + 1, "[");
+            if out[..i].ends_with('o') {
+                out.replace_range(i - 1..i, "0");
+            }
+        } else if inner == "1" && out[..i].ends_with('N') && out.to_ascii_lowercase().contains("urea") {
+            // `Urea, N-aryl-N(sup 1)-methyl-`: もう一方の N
+            out.replace_range(i..e + 1, "'");
+        } else {
+            out.replace_range(i..e + 1, &inner);
+        }
+    }
+    (out != name).then_some(out)
+}
+
+/// `(2R, 4R)-4-benzyloxy-…`, `1, 5-dihydro`: ロカントの間の空白
+fn spaced_descriptor(name: &str) -> Option<String> {
+    let c: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    let mut hit = false;
+    for i in 0..c.len() {
+        if c[i] == ' ' && i > 1 && c[i - 1] == ',' && c.get(i + 1).copied().is_some_and(digit) {
+            // 前後とも `2R`, `1`, `3a`, `2'` のような短いロカント
+            let is_loc = |x: &[char]| !x.is_empty() && x.len() < 5 && digit(x[0]) && x.iter().all(|c| digit(*c) || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'H' | 'a' | 'b' | '\''));
+            let p = c[..i - 1].iter().rposition(|x| !x.is_alphanumeric() && *x != '\'').map_or(0, |k| k + 1);
+            let q = c[i + 1..].iter().position(|x| !x.is_alphanumeric() && *x != '\'').map_or(c.len(), |k| k + i + 1);
+            if is_loc(&c[p..i - 1]) && is_loc(&c[i + 1..q]) && c.get(q).is_some_and(|x| matches!(x, ',' | ')' | '-')) {
+                hit = true;
+                continue;
+            }
+        }
+        out.push(c[i]);
+    }
+    hit.then_some(out)
+}
+
+/// `l-Norvalyl-l-norvaline` = L-…: 小文字の l- / d- / dl-
+fn lower_l_amino_acid(name: &str) -> Option<String> {
+    const ACIDS: &[&str] = &[
+        "alan", "valyl", "valin", "leuc", "isoleuc", "norval", "norleuc", "prol", "phenylalan", "methion", "tyros", "tryptoph", "ser", "threon", "lys", "histid", "argin", "aspar", "glutam", "ornith", "cyst", "pipecol", "homoser",
+    ];
+    let low = name.to_ascii_lowercase();
+    let mut out = name.to_string();
+    for (from, to) in [("dl-", "DL-"), ("l-", "L-"), ("d-", "D-")] {
+        for (i, _) in name.match_indices(from) {
+            let start = i == 0 || matches!(name.as_bytes()[i - 1], b'-' | b' ' | b'(' | b'[');
+            if start && ACIDS.iter().any(|a| low[i + from.len()..].starts_with(a)) {
+                out.replace_range(i..i + from.len(), to);
+            }
+        }
+    }
+    (out != name).then_some(out)
+}
+
+/// `6-Aminocaproic acid, N-allyloxycarbonyl-, dodecyl ester`: アミノ基の N の基を接頭語に
+/// = `6-[(allyloxycarbonyl)amino]caproic acid, dodecyl ester`。ピペコリン酸は環の N
+fn amino_acid_n_field(name: &str) -> Option<String> {
+    let fields = outer_fields(name);
+    let [head, group, rest @ ..] = fields.as_slice() else { return None };
+    let x = group.strip_prefix("N-").or_else(|| group.strip_prefix("n-"))?.strip_suffix('-').unwrap_or(&group[2..]);
+    let low = head.to_ascii_lowercase();
+    let new = if low.ends_with("pipecolic acid") && !low.contains("yl") {
+        format!("{}piperidine-2-carboxylic acid, 1-[{x}]-", &head[..head.len() - "pipecolic acid".len()])
+    } else {
+        if !low.ends_with(" acid") || low.matches("amino").count() != 1 {
+            return None;
+        }
+        let i = low.find("amino")?;
+        if !low[..i].strip_suffix('-').is_some_and(|l| l.ends_with(digit)) || !x.ends_with("yl") || x.contains("N-") {
+            return None;
+        }
+        format!("{}[({x})amino]{}", &head[..i], &head[i + 5..])
+    };
+    let mut out = new;
+    for r in rest {
+        out.push_str(", ");
+        out.push_str(r);
+    }
+    Some(out)
 }
 
 /// 括弧の外の `, ` で区切る

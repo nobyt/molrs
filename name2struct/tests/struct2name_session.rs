@@ -1293,3 +1293,53 @@ fn glued_esters_with_bracketed_acids() {
         same(name, &want);
     }
 }
+
+/// シリル誘導体 (`TMS`, `TBDMS`): 活性水素を全部、または書いた数だけ Si の基に置き換える
+#[test]
+fn silyl_derivatives() {
+    for (name, same_as) in [
+        ("Undecanoic acid, 3-hydroxy, TMS", "C[Si](C)(C)OC(=O)CC(CCCCCCCC)O[Si](C)(C)C"),
+        ("12-Hydroxystearic acid, bis-TBDMS", "CCCCCCC(CCCCCCCCCCC(=O)O[Si](C)(C)C(C)(C)C)O[Si](C)(C)C(C)(C)C"),
+        ("1,2-Cyclohexanediol, TMS", "C[Si](C)(C)OC1CCCCC1O[Si](C)(C)C"),
+        ("Butanoic acid, 2-amino-4-hydroxy, TMS", "C[Si](C)(C)NC(CCO[Si](C)(C)C)C(=O)O[Si](C)(C)C"),
+        ("2-Hydroxyoctanoic acid, TMS derivative", "CCCCCCC(O)C(=O)O[Si](C)(C)C"),
+        ("Pentanedioic acid, 3-methoxy, bis-trimethylsilyl ester", "COC(CC(=O)O[Si](C)(C)C)CC(=O)O[Si](C)(C)C"),
+    ] {
+        same(name, same_as);
+    }
+}
+
+/// `(sup n)` と書いた上付き、記述子の中の空白、アミノ酸の N の基の欄
+#[test]
+fn written_out_superscripts_and_spaces() {
+    for (name, same_as) in [
+        ("Tricyclo(3.3.1.1(sup 3,7))decane-1-carboxamide", "tricyclo[3.3.1.1^{3,7}]decane-1-carboxamide"),
+        ("2,4-Pyrimidinediamine, 6-chloro-N(sup 4)-ethyl-N(sup 2)-methyl-", "6-chloro-N4-ethyl-N2-methylpyrimidine-2,4-diamine"),
+        ("Urea, N-phenyl-N(sup 1)-methyl-", "N-methyl-N'-phenylurea"),
+        ("(2R, 4R)-4-benzyloxy-2-pentanol", "(2R,4R)-4-benzyloxy-2-pentanol"),
+        ("6-Aminocaproic acid, N-allyloxycarbonyl-, dodecyl ester", "dodecyl 6-[(allyloxycarbonyl)amino]hexanoate"),
+        ("Pipecolic acid, N-propoxycarbonyl-, hexyl ester", "hexyl 1-(propoxycarbonyl)piperidine-2-carboxylate"),
+        ("l-Norvalyl-l-norvaline, N-ethoxycarbonyl-, hexyl ester", "L-Norvalyl-L-norvaline, N-ethoxycarbonyl-, hexyl ester"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}
+
+/// 慣用名の酸 (hydratropic, tropic, hydracrylic, glyceric, hippuric, pipecolic, orotic, cinchoninic, thioctic, gallic)
+#[test]
+fn more_retained_acids() {
+    for (name, want) in [
+        ("p-aminohippuric acid", "Nc1ccc(cc1)C(=O)NCC(=O)O"),
+        ("2-phenylcinchoninic acid", "OC(=O)c1cc(nc2ccccc12)-c1ccccc1"),
+        ("octyl gallate", "CCCCCCCCOC(=O)c1cc(O)c(O)c(O)c1"),
+        ("hydratropic acid", "CC(C(=O)O)c1ccccc1"),
+        ("tropic acid", "OCC(C(=O)O)c1ccccc1"),
+        ("N-Boc-pipecolic acid", "CC(C)(C)OC(=O)N1CCCCC1C(=O)O"),
+        ("thioctic acid", "OC(=O)CCCCC1CCSS1"),
+        ("5-fluoroorotic acid", "OC(=O)c1[nH]c(=O)[nH]c(=O)c1F"),
+        ("diacetyl monoxime", "CC(=O)C(C)=NO"),
+    ] {
+        same(name, want);
+    }
+}

@@ -122,5 +122,16 @@ pub static ACIDS: &[AcidDef] = &[
     a("mandelic", "mandelate", "mandeloyl", Some("mandelamide"), Some("mandelonitrile"), None, "c1(C(O)C)ccccc1", &[3], "1 alpha - - 2 3 4 5 6", TRAD),
     // benzilic = 2-hydroxy-2,2-diphenylacetic
     a("benzilic", "benzilate", "benziloyl", Some("benzilamide"), None, None, "CC(O)(c1ccccc1)c1ccccc1", &[0], "1 2 - - - - - - - - - - - - -", TRAD),
+    // hydratropic = 2-phenylpropanoic、tropic = 3-hydroxy-2-phenylpropanoic、hydracrylic = 3-hydroxypropanoic
+    a("hydratropic", "hydratropate", "hydratropoyl", Some("hydratropamide"), Some("hydratroponitrile"), Some("hydratropaldehyde"), "c1(C(C)C)ccccc1", &[3], "1 alpha beta - 2 3 4 5 6", TRAD),
+    a("tropic", "tropate", "tropoyl", None, None, None, "c1(C(CO)C)ccccc1", &[4], "1 alpha beta - - 2 3 4 5 6", TRAD),
+    a("hydracrylic", "hydracrylate", "hydracryloyl", Some("hydracrylamide"), Some("hydracrylonitrile"), None, "OCCC", &[3], "- 3 2 1", TRAD),
+    a("glyceric", "glycerate", "glyceroyl", None, None, None, "OCC(O)C", &[4], "- 3 2 - 1", TRAD),
+    a("hippuric", "hippurate", "hippuroyl", Some("hippuramide"), None, None, "c1(C(=O)NCC)ccccc1", &[5], "1 - - N alpha - 2 3 4 5 6", TRAD),
+    a("pipecolic", "pipecolate", "pipecoloyl", Some("pipecolamide"), None, None, "C1(C)NCCCC1", &[1], "2 - 1|N 6 5 4 3", TRAD),
+    a("orotic", "orotate", "orotoyl", None, None, None, "C1(C)=CC(=O)NC(=O)N1", &[1], "6 - 5 4 - 3 2 - 1", TRAD),
+    a("cinchoninic", "cinchoninate", "cinchoninoyl", Some("cinchoninamide"), Some("cinchoninonitrile"), None, "c1(C)ccnc2ccccc12", &[1], "4 - 3 2 1 8a 8 7 6 5 4a", TRAD),
+    a("thioctic", "thioctate", "thioctoyl", Some("thioctamide"), None, None, "C1(CCCCC)CCSS1", &[5], "6 5 4 3 2 1 7 8 - -", TRAD),
+    a("gallic", "gallate", "galloyl", Some("gallamide"), None, None, "Cc1cc(O)c(O)c(O)c1", &[0], "- 1 2 3 - 4 - 5 - 6", TRAD),
     a("carbamic", "carbamate", "carbamoyl", None, None, None, "NC", &[1], "N -", ALL),
 ];

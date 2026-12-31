@@ -25,6 +25,7 @@ pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
 mod repair;
+mod silyl;
 pub mod structure;
 pub mod writers;
 
@@ -246,7 +247,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_cyclic_peptide(name) {
         return Ok(r);
     }
-    if let Some(r) = lipid::parse_lipid(name) {
+    if let Some(r) = lipid::parse_lipid(name).or_else(|| silyl::parse_silylated(name, false)) {
         return Ok(r);
     }
     if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)).or_else(|| alditol::parse_anhydro_sugar(name)) {
@@ -422,6 +423,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     if let Some(r) = parse_inner_salt(name) {
+        return Ok(r);
+    }
+    if let Some(r) = silyl::parse_silylated(name, true) {
         return Ok(r);
     }
     if let Some(mut r) = repair::hetero_steroid(name) {
