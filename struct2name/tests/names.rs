@@ -2135,6 +2135,16 @@ fn esters_of_boronic_and_borinic_acids() {
         ("CO/C(=N/c1ccccc1)c1ccccc1C(=O)O", "2-[(E)-C-methoxy-N-phenylcarbonimidoyl]benzoic acid"),
         ("SC(=S)c1ccccc1C(=O)O", "2-(dithiocarboxy)benzoic acid"),
         ("COP(=[Se])(OC)Oc1ccccc1C(=O)O", "2-[(dimethoxyphosphoroselenoyl)oxy]benzoic acid"),
+        // 環の両側のアシル基でつなぐ倍数命名 (P-65.1.7.4.2, P-65.3.2.3)
+        ("OC(=O)c1ccc(cc1)C(=O)c1ccccc1C(=O)c1ccc(cc1)C(=O)O", "4,4'-(benzene-1,2-dicarbonyl)dibenzoic acid"),
+        ("OC(=O)CNC(=O)c1cccc(n1)C(=O)NCC(=O)O", "2,2'-[pyridine-2,6-dicarbonylbis(azanediyl)]diacetic acid"),
+        ("OC(=O)CNC(=O)c1cc(cc(c1)C(=O)NCC(=O)O)C(=O)NCC(=O)O", "2,2',2''-[benzene-1,3,5-tricarbonyltris(azanediyl)]triacetic acid"),
+        ("OC(=O)CNC(=O)c1ccc(cc1)-c1ccc(cc1)C(=O)NCC(=O)O", "2,2'-[[1,1'-biphenyl]-4,4'-dicarbonylbis(azanediyl)]diacetic acid"),
+        ("OC(=O)c1ccc(cc1)NS(=O)(=O)c1ccc(cc1)S(=O)(=O)Nc1ccc(cc1)C(=O)O", "4,4'-[benzene-1,4-disulfonylbis(azanediyl)]dibenzoic acid"),
+        ("OC(=O)c1ccc(cc1)NC(=S)c1ccc(cc1)C(=S)Nc1ccc(cc1)C(=O)O", "4,4'-[benzene-1,4-dicarbothioylbis(azanediyl)]dibenzoic acid"),
+        // つなぐ基の番号は外側の端から (P-15.3.1.2.2.4)
+        ("OC(=O)c1ccc(cc1)CC(Cl)OC(Cl)Cc1ccc(cc1)C(=O)O", "4,4'-[oxybis(2-chloroethane-2,1-diyl)]dibenzoic acid"),
+        ("OC(=O)c1ccc(cc1)CC=COC=CCc1ccc(cc1)C(=O)O", "4,4'-[oxydi(prop-2-ene-3,1-diyl)]dibenzoic acid"),
         // 縮合したグアニジン (P-66.4.1.2.2)
         ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
         ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),

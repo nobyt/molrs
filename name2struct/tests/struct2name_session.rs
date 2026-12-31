@@ -708,3 +708,16 @@ fn acid_prefixes() {
         same(name, smiles);
     }
 }
+
+/// 環のアシル基でつなぐ倍数命名 (P-65.1.7.4.2)。
+#[test]
+fn ring_acyl_linkers() {
+    for (name, smiles) in [
+        ("2,2'-[[1,1'-biphenyl]-4,4'-dicarbonylbis(azanediyl)]diacetic acid", "OC(=O)CNC(=O)c1ccc(cc1)-c1ccc(cc1)C(=O)NCC(=O)O"),
+        ("2,2'-[1,3-thiazole-2,4-dicarbonylbis(azanediyl)]diacetic acid", "OC(=O)CNC(=O)c1nc(cs1)C(=O)NCC(=O)O"),
+        ("1,1'-(benzene-1,3-dicarbonyl)di(piperidin-4-ol)", "OC1CCN(CC1)C(=O)c1cccc(c1)C(=O)N1CCC(O)CC1"),
+        ("2,2',2'',2'''-(cyclohexane-1,4-dicarbonyldinitrilo)tetrapropanoic acid", "CC(C(=O)O)N(C(C)C(=O)O)C(=O)C1CCC(CC1)C(=O)N(C(C)C(=O)O)C(C)C(=O)O"),
+    ] {
+        same(name, smiles);
+    }
+}

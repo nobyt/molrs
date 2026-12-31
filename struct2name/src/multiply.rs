@@ -45,6 +45,27 @@ impl Linker {
     }
 }
 
+/// 環の `n` 価の基 `t` の結合点すべてに `end` が付いたアシル基: `1,4-phenylene` + `carbonyl` → `benzene-1,4-dicarbonyl`。
+fn polyacyl(t: &str, end: &str, n: usize) -> Option<String> {
+    let end = match end {
+        "carbonyl" | "sulfonyl" | "sulfinyl" => end,
+        "carbonothioyl" => "carbothioyl",
+        _ => return None,
+    };
+    let (head, locs) = match t.strip_suffix("-phenylene") {
+        Some(x) => {
+            let at = x.rfind(|c: char| !c.is_ascii_digit() && c != ',').map_or(0, |i| i + 1);
+            let h = x[..at].strip_suffix('-').unwrap_or(&x[..at]);
+            (format!("{h}benzene"), &x[at..])
+        }
+        None => {
+            let (h, l) = t.strip_suffix(&format!("-{}", mult_suffix(n, "yl")))?.rsplit_once('-')?;
+            (h.to_string(), l)
+        }
+    };
+    (locs.split(',').count() == n).then(|| format!("{head}-{locs}-{}{end}", di(n)))
+}
+
 fn no<T>() -> R<T> {
     Err(NameError::Unsupported("multiplicative name".into()))
 }
@@ -364,7 +385,13 @@ impl Namer<'_> {
         // 3 つ目は、枝分かれの基がまとめる外側の枝の数
         let mut segs: Vec<(String, bool, usize)> = Vec::new();
         for _ in 0..40 {
-            if let Some(c) = self.centre(&used, &ends)? {
+            if let Some(mut c) = self.centre(&used, &ends)? {
+                // `benzene-1,4-dicarbonyl`, `benzene-1,4-disulfonyl` (P-65.1.7.4.2, P-65.3.2.3)
+                let acyl = segs.last().filter(|x| x.2 == 1 && !x.1 && self.m.in_ring(ends[0].0) && !self.opt.full).and_then(|x| polyacyl(&c.text, &x.0, ends.len()));
+                if let Some(t) = acyl {
+                    c.text = t;
+                    segs.pop();
+                }
                 if segs.is_empty() {
                     return Ok(c);
                 }
@@ -782,6 +809,7 @@ impl Namer<'_> {
         let std = m.lambda(a).is_none();
         let word: String = match (m.el(a), oxo) {
             ("C", 1) if rest.len() == 1 => "carbonyl".into(),
+            ("C", 0) if k == 2 && !self.opt.full && matches!(rest[..], [(x, 2)] if m.el(x) == "S" && m.adj[x].len() == 1 && m.atoms[x].q == 0 && m.atoms[x].iso.is_none()) => return Ok(("carbonothioyl".into(), false)),
             ("O", 0) => "oxy".into(),
             ("S", 0) if std && rest.is_empty() => "sulfanediyl".into(),
             ("Se", 0) if std && rest.is_empty() => "selanediyl".into(),

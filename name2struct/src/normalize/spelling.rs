@@ -445,6 +445,15 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS の三価・二価のつなぎの基
         // `(ethane-1,2-diyldinitrilo)tetraacetic acid`, `(ethylenedinitrilo)tetra…`
         ("diyldinitrilo", "diylbis(azanetriyl)", false, false, ""),
+        ("dicarbonyldinitrilo", "dicarbonylbis(azanetriyl)", false, false, ""),
+        ("dicarbonyl)dinitrilo", "dicarbonyl)bis(azanetriyl)", false, false, ""),
+        ("dicarbonyl]dinitrilo", "dicarbonyl]bis(azanetriyl)", false, false, ""),
+        ("dicarbothioyldinitrilo", "dicarbothioylbis(azanetriyl)", false, false, ""),
+        ("dicarbothioyl)dinitrilo", "dicarbothioyl)bis(azanetriyl)", false, false, ""),
+        ("dicarbothioyl]dinitrilo", "dicarbothioyl]bis(azanetriyl)", false, false, ""),
+        ("disulfonyldinitrilo", "disulfonylbis(azanetriyl)", false, false, ""),
+        ("disulfonyl)dinitrilo", "disulfonyl)bis(azanetriyl)", false, false, ""),
+        ("disulfonyl]dinitrilo", "disulfonyl]bis(azanetriyl)", false, false, ""),
         ("ylenedinitrilo", "ylenebis(azanetriyl)", false, false, ""),
         ("methanediylidenedinitrilo", "methanediylidenebis(azanylylidene)", false, false, ""),
         ("anedioyldinitrilo", "anedioylbis(azanetriyl)", false, false, ""),
