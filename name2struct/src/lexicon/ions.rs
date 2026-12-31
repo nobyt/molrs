@@ -285,6 +285,8 @@ static TABLE: &[IonDef] = &[
     i(&["phosphoroiodidite"], "IP([O-])[O-]", ION),
     i(&["phosphorodiiodidite"], "IP(I)[O-]", ION),
     i(&["phosphorotrithioite", "trithiophosphite"], "[S-]P([S-])[S-]", ION),
+    i(&["phosphorothioite", "thiophosphite"], "[O-]P([O-])[S-]", ION),
+    i(&["phosphorodithioite", "dithiophosphite"], "[O-]P([S-])[S-]", ION),
     i(&["diphosphate", "pyrophosphate"], "[O-]P(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["triphosphate"], "[O-]P(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-]", ION),
     i(&["hydrogen diphosphate", "hydrogen pyrophosphate"], "[O-]P(=O)([O-])OP(=O)(O)[O-]", ION),

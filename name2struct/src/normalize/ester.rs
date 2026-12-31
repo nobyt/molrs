@@ -199,6 +199,19 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
 /// `OO-tert-butyl O-ethyl carbonoperoxoate`, `O,O-tert-butyl O-ethyl …`, `O,OO-dimethyl …`: 過酸の側の OO を O' と書く。
 fn oo_ester(n: Normalized) -> Normalized {
     let t = &n.text;
+    // `OO-tert-butyl O,O-diethyl phosphoroperoxoate`, `O,OO-dimethyl methylphosphonoperoxoate`
+    if ["phosphoroperoxoate", "phosphonoperoxoate", "phosphinoperoxoate"].iter().any(|w| t.contains(w)) {
+        let hits: Vec<_> = t
+            .match_indices("OO-")
+            .filter(|&(k, _)| k == 0 || matches!(t.as_bytes()[k - 1], b' ' | b',' | b'(' | b'['))
+            .map(|(k, _)| (k, k + 2, "O'".to_string()))
+            .collect();
+        if hits.is_empty() {
+            return n;
+        }
+        let text = n.text.clone();
+        return replace_hits(n, &text, hits);
+    }
     if !t.to_ascii_lowercase().ends_with(" carbonoperoxoate") {
         return n;
     }
@@ -240,21 +253,23 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     let n = oo_ester(n);
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    let Some(k) = lo.find("-phenylene ") else { return n };
-    // 前はロカントの組 `1,4` (語頭)
-    let st = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
-    let locs = &lo[st..k];
-    if locs.len() != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
-        return n;
+    // 成分ごとに (`1,3-phenylene diacetate; methanol`)
+    let mut hits = Vec::new();
+    for (k, _) in lo.match_indices("-phenylene ") {
+        // 前はロカントの組 `1,4` (語頭)
+        let st = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+        if k - st != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
+            continue;
+        }
+        // (`bis(trihydrogen diphosphate)` は 1 語)
+        let e = k + "-phenylene ".len();
+        let after = lo[e..].split("; ").next().unwrap_or("").replace("hydrogen ", "hydrogen");
+        if !["ate", "ate)", "ate]", "ate}", "ite", "ite)", "ite]", "ite}"].iter().any(|x| after.ends_with(x)) || after.contains(' ') {
+            continue;
+        }
+        hits.push((st, e, format!("benzene-{}-diyl ", &t[st..k])));
     }
-    // (`bis(trihydrogen diphosphate)` は 1 語)
-    let after = &lo[k + "-phenylene ".len()..].replace("hydrogen ", "hydrogen");
-    let word = after.split(' ').next().unwrap_or("");
-    if !["ate", "ate)", "ate]", "ate}"].iter().any(|e| word.ends_with(e)) || after.contains(' ') {
-        return n;
-    }
-    let lit = format!("benzene-{}-diyl ", &t[st..k]);
-    assemble(&n, &[Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(k + "-phenylene ".len()..t.len())])
+    if hits.is_empty() { n } else { replace_hits(n, &t, hits) }
 }
 
 /// 空白を落としたエステル `tert-Butyl(3-chloro-[1,1'-biphenyl]-2-yl)carbamate` → `tert-Butyl (...)carbamate`

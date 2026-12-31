@@ -615,3 +615,10 @@ fn located_polyphosphate_esters() {
     assert_eq!(p("disodium 1,3-dimethyl diphosphate"), "O(P(=O)([O-])OP(=O)(OC)[O-])C.[Na+].[Na+]");
     assert_eq!(p("1,3-dimethylbutyl trihydrogen diphosphate"), "O(P(=O)(O)OP(=O)(O)O)C(CC(C)C)C");
 }
+
+/// 混合物の成分でも `1,3-phenylene` のエステルを読む。
+#[test]
+fn phenylene_esters_in_mixtures() {
+    same("1,3-phenylene diacetate; methanol", "CC(=O)Oc1cccc(OC(C)=O)c1.CO");
+    same("methane; 1,3-phenylene bis(dimethylphosphinite); 1,4-phenylene diacetate", "C.CP(C)Oc1cccc(OP(C)C)c1.CC(=O)Oc1ccc(OC(C)=O)cc1");
+}
