@@ -2031,7 +2031,7 @@ pub(super) fn trivial_carbonyls(n: Normalized) -> Normalized {
     const RING: &[&str] = &["pyridine", "thiophene", "furan", "pyrrole", "indole", "quinoline", "isoquinoline", "imidazole", "pyrazole", "thiazole", "pyrimidine", "carbazole", "naphthalene", "anthracene", "benzofuran", "benzothiophene", "benzo[b]thiophene"];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    if !["ald", "unitrile", "onitrile", "aceton", "piperon", "cresidine", "benzoin", "ylidine", "olacton", "olactam", "acrolein", "ylcarb", "ylsulfonamide", "benzaldoxime"].iter().any(|w| lo.contains(w)) {
+    if !["ald", "unitrile", "onitrile", "aceton", "piperon", "cresidine", "benzoin", "ylidine", "olacton", "olactam", "acrolein", "ylcarb", "ylsulfonamide", "ylsulphonamide", "benzaldoxime", "tetrahydrofuryl", "in", ")ether", "glyceryl "].iter().any(|w| lo.contains(w)) {
         return n;
     }
     let b = lo.as_bytes();
@@ -2074,6 +2074,87 @@ pub(super) fn trivial_carbonyls(n: Normalized) -> Normalized {
     }
     for (i, w) in lo.match_indices("-anthraldehyde") {
         hits.push((i + 1, i + w.len(), "anthracenecarbaldehyde".into()));
+    }
+    // `3-tetrahydrofurylmethyl` → `tetrahydrofuran-3-ylmethyl`
+    for (i, w) in lo.match_indices("-tetrahydrofuryl") {
+        if i > 0 && matches!(b[i - 1], b'2' | b'3') && (i == 1 || !b[i - 2].is_ascii_alphanumeric() && b[i - 2] != b',') {
+            hits.push((i - 1, i + w.len(), format!("tetrahydrofuran-{}-yl", b[i - 1] as char)));
+        }
+    }
+    // `bis(2-chloroethyl)ether`
+    if (lo.starts_with("bis(") || lo.starts_with("bis[")) && lo.ends_with("ether") && matching_close(&lo[3..]).is_some_and(|q| q + 9 == lo.len()) {
+        hits.push((lo.len() - 5, lo.len() - 5, " ".into()));
+    }
+    // `glyceryl tristearate`, `glyceryl 1,2-dipalmitate`
+    if let Some(r) = lo.strip_prefix("glyceryl ").filter(|r| !r.contains(' ') && (r.starts_with("tri") || r.starts_with(|c: char| c.is_ascii_digit()))) {
+        const ACIDS: &[(&str, &str)] = &[
+            ("acetate", "acetyl"),
+            ("butyrate", "butyryl"),
+            ("caprylate", "octanoyl"),
+            ("octanoate", "octanoyl"),
+            ("caprate", "decanoyl"),
+            ("decanoate", "decanoyl"),
+            ("laurate", "lauroyl"),
+            ("myristate", "myristoyl"),
+            ("palmitate", "palmitoyl"),
+            ("stearate", "stearoyl"),
+            ("oleate", "oleoyl"),
+            ("linoleate", "linoleoyl"),
+            ("linolenate", "linolenoyl"),
+            ("benzoate", "benzoyl"),
+        ];
+        if r == "trinitrate" {
+            return replace_hits(n, &t, vec![(0, lo.len(), "propane-1,2,3-triyl trinitrate".into())]);
+        }
+        let simple = |x: &str| x.bytes().all(|c| c.is_ascii_digit() || b",-".contains(&c)) || x.ends_with("di") || x.ends_with("tri") || x.ends_with("mono");
+        if let Some((h, a)) = ACIDS.iter().find_map(|(w, a)| r.strip_suffix(w).filter(|h| simple(h)).map(|h| (h, a))) {
+            return replace_hits(n, &t, vec![(0, lo.len(), if h == "tri" { format!("1,2,3-tris({a})glycerol") } else { format!("{h}{a}glycerol") })]);
+        }
+    }
+    // グリセリド: `tristearin`, `1,2-dipalmitin`, `1-stearin-2-palmitin-3-olein` → `…oylglycerol`
+    const FATS: &[(&str, &str)] = &[
+        ("acetin", "acetyl"),
+        ("butyrin", "butyryl"),
+        ("caproin", "hexanoyl"),
+        ("caprylin", "octanoyl"),
+        ("caprin", "decanoyl"),
+        ("laurin", "lauroyl"),
+        ("myristin", "myristoyl"),
+        ("palmitin", "palmitoyl"),
+        ("stearin", "stearoyl"),
+        ("olein", "oleoyl"),
+        ("elaidin", "elaidoyl"),
+        ("linolein", "linoleoyl"),
+        ("linolenin", "linolenoyl"),
+        ("arachidin", "arachidoyl"),
+        ("behenin", "behenoyl"),
+    ];
+    let mut out = String::new();
+    let mut parts = lo.split('-').peekable();
+    let (mut acyls, mut fat) = (0, true);
+    while let Some(p) = parts.next() {
+        let digits = !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit() || c == b',');
+        let word = ["tri", "di", "mono", ""].iter().find_map(|m| p.strip_prefix(m).and_then(|r| FATS.iter().find(|f| f.0 == r)).map(|f| (*m, f.1)));
+        if digits {
+            out.push_str(p);
+        } else if let Some((m, a)) = word {
+            acyls += match m {
+                "tri" => 3,
+                "di" => 2,
+                _ => 1,
+            };
+            // (`tridecanoyl` は C13 の酸になる)
+            out.push_str(&if m == "tri" { format!("1,2,3-tris({a})") } else { format!("{m}{a}") });
+        } else {
+            fat = false;
+            break;
+        }
+        if parts.peek().is_some() {
+            out.push('-');
+        }
+    }
+    if fat && acyls <= 3 && (acyls == 3 || lo.starts_with(|c: char| c.is_ascii_digit())) {
+        return replace_hits(n, &t, vec![(0, lo.len(), format!("{out}glycerol"))]);
     }
     // `alpha-chloro-2-nitrobenzaldoxime` → `N-hydroxy-2-nitrobenzenecarboximidoyl chloride`
     if let Some(core) = lo.strip_suffix("benzaldoxime") {
@@ -2140,16 +2221,35 @@ pub(super) fn trivial_carbonyls(n: Normalized) -> Normalized {
         ("pyrazinyl", "pyrazine"),
         ("pyrimidinyl", "pyrimidine"),
         ("thiazolyl", "thiazole"),
+        ("piperidinyl", "piperidine"),
+        ("piperidyl", "piperidine"),
+        ("pyrrolidinyl", "pyrrolidine"),
+        ("pyrazolyl", "pyrazole"),
     ];
-    for tail in ["carboxamide", "carboxylic", "carbonitrile", "carboxylate", "carbohydrazide", "carbaldehyde", "carboxaldehyde", "carbothioamide", "carboxamidine", "sulfonamide"] {
+    for tail in ["carboxamide", "carboxylic", "carbonitrile", "carboxylate", "carbohydrazide", "carbaldehyde", "carboxaldehyde", "carbothioamide", "carboxamidine", "sulfonamide", "sulphonamide"] {
         for (i, w) in lo.match_indices(tail) {
             // 語の終わりにあるもの (`…carboxamido` は接頭語)
             if lo[i + w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()) {
                 continue;
             }
+            // `N-phenylpyridin-3-ylcarboxamide` → `N-phenylpyridine-3-carboxamide`
+            if let Some(st) = lo[..i].strip_suffix("-yl").and_then(|x| x.strip_suffix(|c: char| c.is_ascii_digit())).and_then(|x| x.strip_suffix('-')) {
+                let word = st.rsplit(|c: char| !c.is_ascii_lowercase()).next().unwrap_or("");
+                let ring = ["pyridin", "furan", "thiophen", "naphthalen", "quinolin", "piperidin", "pyrrolidin", "pyrazol", "imidazol", "thiazol", "oxazol", "indol", "pyrimidin", "pyrazin", "benzofuran", "pyran", "indazol", "triazol"].iter().any(|r| word.ends_with(r));
+                let on_n = st[..st.len() - word.len()].ends_with("n-");
+                if ring && !on_n {
+                    let e = if word.ends_with("furan") || word.ends_with("pyran") { "" } else { "e" };
+                    hits.push((st.len(), i, format!("{e}-{}-", b[st.len() + 1] as char)));
+                }
+                continue;
+            }
             let Some((yl, ring)) = YL.iter().filter(|x| lo[..i].ends_with(x.0)).max_by_key(|x| x.0.len()) else { continue };
             let k = i - yl.len();
             if k < 2 || b[k - 1] != b'-' || !b[k - 2].is_ascii_digit() || k > 2 && !matches!(b[k - 3], b'-' | b' ') {
+                continue;
+            }
+            // (`N-3-pyridylcarboxamide` は窒素の置換基)
+            if k >= 4 && b[k - 4] == b'n' && (k == 4 || !b[k - 5].is_ascii_alphabetic()) {
                 continue;
             }
             // (前の置換基の後のハイフンを取る。`N-` のような位置番号の後では残す)
@@ -2806,6 +2906,14 @@ pub(super) fn parenthesized_indicated_h(n: Normalized) -> Normalized {
     let b = t.as_bytes();
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
     let mut i = 0;
+    // `4,4-dimethyl-[4H]-1,3-benzodioxin` (`[2H]`, `[3H]` は同位体)
+    for (k, w) in t.match_indices("H]-") {
+        let d = t[..k].rfind('[').map_or(k, |x| x + 1);
+        let num = &t[d..k];
+        if !num.is_empty() && num.bytes().all(|c| c.is_ascii_digit()) && !matches!(num, "2" | "3") && (d == 1 || matches!(b[d - 2], b'-' | b' ' | b'(')) && b.get(k + w.len()).is_some_and(|c| c.is_ascii_alphanumeric()) {
+            hits.push((d - 1, k + w.len(), format!("{num}H-")));
+        }
+    }
     while i < b.len() {
         if b[i] != b'(' || !(i == 0 || b[i - 1].is_ascii_lowercase()) {
             i += 1;
@@ -2823,6 +2931,7 @@ pub(super) fn parenthesized_indicated_h(n: Normalized) -> Normalized {
         hits.push((i, j + 2, if i == 0 { format!("{ih}-") } else { format!("-{ih}-") }));
         i = j + 2;
     }
+    hits.sort();
     replace_hits(n, &t, hits)
 }
 

@@ -11,6 +11,7 @@
 
 pub mod ast;
 pub mod build;
+mod condensed;
 pub mod dehyphen;
 mod detect;
 mod fallback;
@@ -238,6 +239,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     if let Some(r) = lipid::parse_lipid(name) {
+        return Ok(r);
+    }
+    if let Some(r) = condensed::parse_condensed(name) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
