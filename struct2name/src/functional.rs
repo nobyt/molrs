@@ -1353,7 +1353,7 @@ impl Namer<'_> {
                     _ => return Ok(None),
                 }
             }
-            if links == 0 || links > 2 || path.len() > 3 {
+            if links == 0 || links > 2 || path.len() > if el == "P" { 6 } else { 3 } {
                 return Ok(None);
             }
         }
@@ -1375,10 +1375,18 @@ impl Namer<'_> {
         if !place || el == "S" && rs.is_empty() && arms.iter().all(|a| matches!(a.1, Arm::Om)) {
             return Ok(None);
         }
+        // 水素のない `tetraphosphate` はリン酸イオン 4 つと読まれる
+        if path.len() > 3 && !arms.iter().any(|a| matches!(a.1, Arm::Oh)) {
+            return Ok(None);
+        }
         let arms: Vec<Arm> = arms.into_iter().map(|x| x.1).collect();
         match (el, path.len()) {
             ("P", 2) => self.oxo_acid(&arms, "diphosphoric acid", "diphosphate", rank::DIPHOSPHORIC),
             ("P", 3) => self.oxo_acid(&arms, "triphosphoric acid", "triphosphate", rank::TRIPHOSPHORIC),
+            ("P", n @ 4..=6) => {
+                let t = ["tetra", "penta", "hexa"][n - 4];
+                self.oxo_acid(&arms, &format!("{t}phosphoric acid"), &format!("{t}phosphate"), rank::TRIPHOSPHORIC)
+            }
             ("S", 2) => self.oxo_acid(&arms, "disulfuric acid", "disulfate", rank::DISULFURIC),
             _ => Ok(None),
         }

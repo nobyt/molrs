@@ -268,7 +268,7 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(w, "acid" | "s-acid" | "o-acid" | "se-acid") && !merged.is_empty() {
                     merged.last_mut().unwrap().1 = e;
-                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "s-hydrogen" | "o-hydrogen") && i + 1 < words.len() {
+                } else if matches!(w, "hydrogen" | "dihydrogen" | "trihydrogen" | "tetrahydrogen" | "pentahydrogen" | "hexahydrogen" | "heptahydrogen" | "s-hydrogen" | "o-hydrogen") && i + 1 < words.len() {
                     merged.push((s, words[i + 1].1));
                     i += 1;
                 } else {
@@ -568,7 +568,7 @@ impl<'a> Parser<'a> {
         // `methyl hydrogen ethylphosphonate`: 陰イオンの一部に水素を残す
         {
             let lo = self.lx.lo(st, en);
-            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
+            for (pre, h, site) in [("hydrogen ", 1u8, None), ("dihydrogen ", 2, None), ("trihydrogen ", 3, None), ("tetrahydrogen ", 4, None), ("pentahydrogen ", 5, None), ("hexahydrogen ", 6, None), ("heptahydrogen ", 7, None), ("s-hydrogen ", 1, Some("S")), ("o-hydrogen ", 1, Some("O"))] {
                 if lo.starts_with(pre) {
                     for mut s in self.subst(st + pre.len(), en) {
                         if !s.is_substituent() {
@@ -1594,7 +1594,7 @@ impl<'a> Parser<'a> {
                 }
             }
             // `1,1':4',1''-terphenyl`, `2,2':6',2''-terpyridine`, `...-quaterphenyl`
-            for (n, word) in [(3usize, "ter"), (4, "quater"), (5, "quinque"), (6, "sexi")] {
+            for (n, word) in [(3usize, "ter"), (4, "quater"), (5, "quinque"), (6, "sexi"), (7, "septi"), (8, "octi"), (9, "novi"), (10, "deci")] {
                 if locs.len() == 2 * (n - 1) && self.lx.at(p, word) {
                     for (comp, pe, double) in self.assembly_component(p + word.len(), end) {
                         if double {

@@ -596,3 +596,12 @@ fn unsaturated_ring_assemblies() {
         same(name, smiles);
     }
 }
+
+/// 水素を書いた `pentahydrogen tetraphosphate` は四リン酸、`tetraphosphate` だけならリン酸イオン 4 つのまま。
+#[test]
+fn polyphosphates() {
+    let p = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
+    assert_eq!(p("methyl pentahydrogen tetraphosphate").matches('P').count(), 4);
+    assert!(!p("methyl pentahydrogen tetraphosphate").contains('.'));
+    assert_eq!(p("tetraphosphate").matches('.').count(), 3);
+}

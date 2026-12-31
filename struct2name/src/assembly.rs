@@ -20,7 +20,9 @@ pub struct Chain {
 }
 
 /// 1 つの環集合にまとめる環系の数の上限 (P-28.3)。
-const MOST: usize = 6;
+const MOST: usize = COUNT.len() + 1;
+/// 環系の数 2, 3, … の接頭語 (P-28.2.1, P-28.3.1)。
+pub const COUNT: [&str; 9] = ["bi", "ter", "quater", "quinque", "sexi", "septi", "octi", "novi", "deci"];
 
 /// 環集合の成分としての環系。
 #[derive(Debug, Clone, PartialEq)]
@@ -244,7 +246,7 @@ pub fn text(links: &[Loc], base: &str) -> String {
     }
     let l = v.chunks(2).map(crate::loc::join).collect::<Vec<_>>().join(":");
     let n = v.len() / 2 + 1;
-    let ter = ["bi", "ter", "quater", "quinque", "sexi"][n - 2];
+    let ter = COUNT[n - 2];
     match base {
         "benzene" => format!("{l}-{ter}phenyl"),
         // `bidibenzo…` は 2 つの `benzo` に見える
