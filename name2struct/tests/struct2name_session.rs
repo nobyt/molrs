@@ -641,3 +641,36 @@ fn boron_acid_analogues() {
         same(name, smiles);
     }
 }
+
+/// 縮合したグアニジンの番号 (P-66.4.1.2.2)。CAS の N, N' は両端の窒素。
+#[test]
+fn condensed_guanidines() {
+    for (name, smiles) in [
+        ("N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide", "CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N"),
+        ("N1,N3-diphenylimidodicarbonimidic diamide", "N=C(Nc1ccccc1)NC(=N)Nc1ccccc1"),
+        ("2-methylimidodicarbonimidic diamide", "NC(=N)N(C)C(=N)N"),
+        ("N,N-dimethylimidodicarbonimidic diamide", "CN(C)C(=N)NC(=N)N"),
+        ("N-butyl-N'-phenylimidodicarbonimidic diamide", "CCCCNC(=N)NC(=N)Nc1ccccc1"),
+        ("1,1-dimethylbiguanide", "CN(C)C(=N)NC(=N)N"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// 橋の酸素を替えたポリリン酸 (P-67.2.2.2) と酸ハロゲン化物・アミド (P-67.2.3, P-67.2.4)。
+#[test]
+fn bridged_polyphosphates() {
+    for (name, smiles) in [
+        ("2-imidodiphosphoric acid", "OP(=O)(O)NP(=O)(O)O"),
+        ("2,4-diimidotriphosphoric acid", "OP(=O)(O)NP(=O)(O)NP(=O)(O)O"),
+        ("tetraethyl 2-thiodiphosphate", "CCOP(=O)(OCC)SP(=O)(OCC)OCC"),
+        ("5-methyl tetrahydrogen 2-imidotriphosphate", "COP(=O)(O)OP(=O)(O)NP(=O)(O)O"),
+        ("1-methyl tetrahydrogen 2-imidotriphosphate", "COP(=O)(O)NP(=O)(O)OP(=O)(O)O"),
+        ("disodium dihydrogen 2-imidodiphosphate", "OP(=O)([O-])NP(=O)([O-])O.[Na+].[Na+]"),
+        ("diphosphoric tetrachloride", "ClP(=O)(Cl)OP(=O)(Cl)Cl"),
+        ("2-thiodiphosphoric tetraamide", "NP(=O)(N)SP(=O)(N)N"),
+        ("N1,N1,N3-trimethyldiphosphoric tetraamide", "CN(C)P(=O)(N)OP(=O)(N)NC"),
+    ] {
+        same(name, smiles);
+    }
+}

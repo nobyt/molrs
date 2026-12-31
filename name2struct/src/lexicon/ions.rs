@@ -85,7 +85,7 @@ pub fn isotopic(def: &'static IonDef, specs: &[(u16, String, usize)]) -> Option<
     Some(leak(smiles, def))
 }
 
-pub static IONS: std::sync::LazyLock<Vec<IonDef>> = std::sync::LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::ions(TABLE)).collect());
+pub static IONS: std::sync::LazyLock<Vec<IonDef>> = std::sync::LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::ions(TABLE)).chain(bridged_ions()).collect());
 
 static TABLE: &[IonDef] = &[
     i(&["lithium"], "[Li+]", Cation),
@@ -441,7 +441,57 @@ static TABLE: &[IonDef] = &[
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydrofluoride"], "F", Adduct) },
 ];
 
-/// `diphosphate` … `hexaphosphate` のリンの数。
-pub fn polyphosphate(w: &str) -> Option<usize> {
-    ["di", "tri", "tetra", "penta", "hexa"].iter().position(|m| w.strip_prefix(m) == Some("phosphate")).map(|k| k + 2)
+/// 橋の酸素を替えたポリリン酸の接頭辞と、リンの間の原子 (P-67.2.2.2)。
+const BRIDGED: &[(&str, &[&str])] = &[
+    ("2-imidodi", &["N"]),
+    ("2-thiodi", &["S"]),
+    ("2-imidotri", &["N", "O"]),
+    ("4-imidotri", &["O", "N"]),
+    ("2,4-diimidotri", &["N", "N"]),
+    ("2-thiotri", &["S", "O"]),
+    ("4-thiotri", &["O", "S"]),
+    ("2,4-dithiotri", &["S", "S"]),
+];
+
+const HYDROGENS: [&str; 7] = ["hydrogen", "dihydrogen", "trihydrogen", "tetrahydrogen", "pentahydrogen", "hexahydrogen", "heptahydrogen"];
+
+/// `trihydrogen 2-imidodiphosphate` など。
+fn bridged_ions() -> Vec<IonDef> {
+    let mut v = vec![];
+    for (pre, bridges) in BRIDGED {
+        let sites = bridges.len() + 3;
+        for h in 0..sites {
+            // リンごとの負電荷の数。`diphosphate`, `triphosphate` の表と同じく、両端から先に水素を付けて片寄らせない
+            let left: &[usize] = match (bridges.len(), sites - h) {
+                (1, 4) => &[2, 2],
+                (1, 3) => &[2, 1],
+                (1, 2) => &[1, 1],
+                (1, _) => &[1, 0],
+                (_, 5) => &[2, 1, 2],
+                (_, 4) => &[2, 1, 1],
+                (_, 3) => &[2, 0, 1],
+                (_, 2) => &[1, 0, 1],
+                _ => &[1, 0, 0],
+            };
+            let o = |k: usize, i: usize| if i < left[k] { "[O-]" } else { "O" };
+            let mut smiles = format!("{}P(=O)({})", o(0, 0), o(0, 1));
+            for (k, b) in bridges.iter().enumerate() {
+                smiles += &format!("{b}P(=O)({})", o(k + 1, 0));
+            }
+            smiles += o(bridges.len(), 1);
+            let name = if h == 0 { format!("{pre}phosphate") } else { format!("{} {pre}phosphate", HYDROGENS[h - 1]) };
+            let names: &'static [&'static str] = Box::leak(Box::new([&*Box::leak(name.into_boxed_str())]));
+            v.push(i(names, Box::leak(smiles.into_boxed_str()), ION));
+        }
+    }
+    v
+}
+
+/// `diphosphate` … `hexaphosphate`, `2-imidotriphosphate` のリンの間の原子。
+pub fn polyphosphate(w: &str) -> Option<Vec<&'static str>> {
+    let w = w.strip_suffix("phosphate")?;
+    if let Some(b) = BRIDGED.iter().find(|b| b.0 == w) {
+        return Some(b.1.to_vec());
+    }
+    ["di", "tri", "tetra", "penta", "hexa"].iter().position(|m| w == *m).map(|k| vec!["O"; k + 1])
 }

@@ -485,14 +485,14 @@ pub(super) fn ester_word_locants(n: Normalized) -> Normalized {
 /// (1, 3, 5, …。P-67.2.2.1) を付けたエステルの語。基は全体が括弧の中か、位置のない簡単なものだけ
 /// (`1,3-dimethylbutyl diphosphate` は基自身のロカント)。
 fn polyphosphate_hits(lo: &str) -> Vec<usize> {
-    const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "phenyl", "benzyl", "tert-butyl"];
+    const PLAIN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "tetradecyl", "hexadecyl", "octadecyl", "cyclopentyl", "cyclohexyl", "phenyl", "benzyl", "tert-butyl"];
     let mut toks: Vec<(usize, &str)> = vec![];
     let mut p = 0;
     for w in lo.split(' ') {
         toks.push((p, w));
         p += w.len() + 1;
     }
-    let Some(n) = toks.pop().and_then(|t| crate::lexicon::ions::polyphosphate(t.1)) else { return vec![] };
+    let Some(n) = toks.pop().and_then(|t| crate::lexicon::ions::polyphosphate(t.1)).map(|b| b.len() + 1) else { return vec![] };
     if toks.last().is_some_and(|t| t.1.ends_with("hydrogen")) {
         toks.pop();
     }
