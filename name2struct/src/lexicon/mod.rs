@@ -377,6 +377,35 @@ pub fn stem(n: u32) -> String {
     }
 }
 
+/// 環の橋 (P-25.4.2.1.2, .3, .5) の名前と、1 位からの環の原子: `9,10-[1,2]benzenoanthracene`, `[3,4]epipyrrolo`。
+/// 縮合の接頭語と同じ綴りになるものだけ `epi` を付ける。
+pub const BRIDGE_RINGS: &[(&str, &str)] = &[
+    ("benzeno", "C C C C C C"),
+    ("furano", "O C C C C"),
+    ("thiopheno", "S C C C C"),
+    ("episelenopheno", "Se C C C C"),
+    ("epipyrrolo", "N C C C C"),
+    ("epipyrazolo", "N N C C C"),
+    ("imidazolo", "N C N C C"),
+    ("pyridino", "N C C C C C"),
+    ("epipyridazino", "N N C C C C"),
+    ("pyrimidino", "N C N C C C"),
+    ("epipyrazino", "N C C N C C"),
+    ("epipyrano", "O C C C C C"),
+    ("epithiopyrano", "S C C C C C"),
+    ("epi[1,3]dioxolo", "O C O C C"),
+    ("epi[1,4]dioxino", "O C C O C C"),
+    ("epi[1,2]oxazolo", "O N C C C"),
+    ("epi[1,3]oxazolo", "O C N C C"),
+    ("epi[1,3]thiazolo", "S C N C C"),
+    ("epi[1,2,3]triazolo", "N N N C C"),
+    ("epi[1,2,4]triazolo", "N N C N C"),
+    ("epicyclopropa", "C C C"),
+    ("epicyclobuta", "C C C C"),
+    ("epicyclopenta", "C C C C C"),
+    ("epicyclohepta", "C C C C C C C"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,32 +438,3 @@ mod tests {
         }
     }
 }
-
-/// 環の橋 (P-25.4.2.1.2, .3, .5) の名前と、1 位からの環の原子: `9,10-[1,2]benzenoanthracene`, `[3,4]epipyrrolo`。
-/// 縮合の接頭語と同じ綴りになるものだけ `epi` を付ける。
-pub const BRIDGE_RINGS: &[(&str, &str)] = &[
-    ("benzeno", "C C C C C C"),
-    ("furano", "O C C C C"),
-    ("thiopheno", "S C C C C"),
-    ("episelenopheno", "Se C C C C"),
-    ("epipyrrolo", "N C C C C"),
-    ("epipyrazolo", "N N C C C"),
-    ("imidazolo", "N C N C C"),
-    ("pyridino", "N C C C C C"),
-    ("epipyridazino", "N N C C C C"),
-    ("pyrimidino", "N C N C C C"),
-    ("epipyrazino", "N C C N C C"),
-    ("epipyrano", "O C C C C C"),
-    ("epithiopyrano", "S C C C C C"),
-    ("epi[1,3]dioxolo", "O C O C C"),
-    ("epi[1,4]dioxino", "O C C O C C"),
-    ("epi[1,2]oxazolo", "O N C C C"),
-    ("epi[1,3]oxazolo", "O C N C C"),
-    ("epi[1,3]thiazolo", "S C N C C"),
-    ("epi[1,2,3]triazolo", "N N N C C"),
-    ("epi[1,2,4]triazolo", "N N C N C"),
-    ("epicyclopropa", "C C C"),
-    ("epicyclobuta", "C C C C"),
-    ("epicyclopenta", "C C C C C"),
-    ("epicyclohepta", "C C C C C C C"),
-];

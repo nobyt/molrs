@@ -195,8 +195,8 @@ pub(super) fn lipid_chain(c: &str) -> Option<Option<String>> {
     Some(Some(format!("[({})-{stem}{a}-{}-{mult}{tail}]", desc.join(","), locs.join(","))))
 }
 
-/// LIPID MAPS の略記 `PC(16:0/18:1(9Z))`, `TG(16:0/18:1(9Z)/18:2(9Z,12Z))`, `DG(16:0/0:0/18:1(9Z))`
-/// を `1-hexadecanoyl-2-[(9Z)-octadec-9-enoyl]-sn-glycero-3-phosphocholine` に。`/` は sn の位置が決まっている形
+/// LIPID MAPS の略記 `PI(16:0/18:1(9Z))` を `1-hexadecanoyl-2-[(9Z)-octadec-9-enoyl]-sn-glycero-3-phospho-(1'-myo-inositol)`
+/// に。`/` は sn の位置が決まっている形。ほかのグリセロ脂質 (PC, PE, TG, ...) は `crate::lipid` が読む
 pub(super) fn lipid_shorthand(n: Normalized) -> Normalized {
     let mut t = n.text.clone();
     // `TG(16:0/14:0/18:1(9Z))[iso6]`: 異性体の数の注記 (参照は書かれた並びのもの)
@@ -206,21 +206,14 @@ pub(super) fn lipid_shorthand(n: Normalized) -> Normalized {
         }
     }
     let Some(k) = t.find('(') else { return n };
-    let head = match &t[..k] {
-        "PC" => "sn-glycero-3-phosphocholine",
-        "PE" => "sn-glycero-3-phosphoethanolamine",
-        "PS" => "sn-glycero-3-phosphoserine",
-        "PG" => "sn-glycero-3-phospho-(1'-sn-glycerol)",
-        "PI" => "sn-glycero-3-phospho-(1'-myo-inositol)",
-        "PA" => "sn-glycero-3-phosphate",
-        "TG" | "DG" | "MG" => "sn-glycerol",
-        _ => return n,
-    };
+    if &t[..k] != "PI" {
+        return n;
+    }
+    let head = "sn-glycero-3-phospho-(1'-myo-inositol)";
     let Some(body) = t[k + 1..].strip_suffix(')') else { return n };
     // 鎖を `/` で分ける (括弧の中の , は鎖の中)
     let chains: Vec<&str> = body.split('/').collect();
-    let want = if head == "sn-glycerol" { 3 } else { 2 };
-    if chains.len() != want || body.contains('_') {
+    if chains.len() != 2 || body.contains('_') {
         return n;
     }
     let mut parts: Vec<String> = Vec::new();
