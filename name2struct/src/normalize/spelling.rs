@@ -2941,6 +2941,67 @@ pub(super) fn prefixed_fatty_acid(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `acetyl-CoA`, `(S)-3-hydroxyoctadecanoyl-CoA`, `palmitoyl coenzyme A`: 補酵素 A のチオエステル →
+/// `S-(acetyl)coenzymea` (`coenzymea` は補酵素 A の内部の母体名、S はチオールの位置)
+pub(super) fn coa_thioester(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // (最初の語の終わりの `-CoA` / ` coenzyme A`)
+    let mut cut = None;
+    for (k, sep) in [("-coa", 4usize), (" coenzyme a", 11)] {
+        let mut from = 0;
+        while let Some(off) = lo[from..].find(k) {
+            let i = from + off;
+            from = i + 1;
+            let e = i + sep;
+            if lo[e..].is_empty() || lo[e..].starts_with([' ', ';', ',']) {
+                cut = Some((i, e));
+                break;
+            }
+        }
+        if cut.is_some() {
+            break;
+        }
+    }
+    if let Some(e) = lo.strip_prefix("coenzyme a").map(|_| "coenzyme a".len()).filter(|&e| lo[e..].is_empty() || lo[e..].starts_with([' ', ';', ','])) {
+        return replace_hits(n, &t, vec![(0, e, "coenzymea".to_string())]);
+    }
+    let Some((i, e)) = cut else { return n };
+    let acyl = &t[..i];
+    let al = acyl.to_ascii_lowercase();
+    // (`dodeca-3,7-dienedioyl-CoA` の片方の端は酸のまま: 名前の決まらない 2 価のアシルは読まない。
+    // `ethyl coenzyme A` のようなアルキルも読まない)
+    let alkyl = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "benzyl", "phenyl"].iter().any(|x| al.ends_with(x));
+    if !al.ends_with("yl") || al.ends_with("dioyl") || alkyl || acyl.contains(' ') {
+        return n;
+    }
+    // 二塩基酸のアシル (`malonyl-CoA`, `2-benzylsuccinyl-CoA`, `3-hydroxy-3-methylglutaryl-CoA`): 片方の端はカルボキシ基。
+    // 番号は CoA に付く炭素から数えるので、元の接頭語のロカントはそのまま
+    const DI: &[(&str, &str)] = &[
+        // (`methylmalonyl` を methyl + carboxyacetyl と読むとエステルになる)
+        ("methylmalonyl", "2-carboxypropanoyl"),
+        ("ethylmalonyl", "2-carboxybutanoyl"),
+        ("malonyl", "carboxyacetyl"),
+        ("succinyl", "3-carboxypropanoyl"),
+        ("glutaryl", "4-carboxybutanoyl"),
+        ("adipoyl", "5-carboxypentanoyl"),
+        ("adipyl", "5-carboxypentanoyl"),
+        ("pimeloyl", "6-carboxyhexanoyl"),
+        ("suberoyl", "7-carboxyheptanoyl"),
+        ("azelaoyl", "8-carboxyoctanoyl"),
+        ("sebacoyl", "9-carboxynonanoyl"),
+        ("oxalyl", "carboxycarbonyl"),
+    ];
+    let mut hits = vec![(0, 0, "S-(".to_string())];
+    if let Some(&(stem, rep)) = DI.iter().find(|d| al.ends_with(d.0)) {
+        let k = i - stem.len();
+        let sep = if k > 0 && t.as_bytes()[k - 1].is_ascii_alphabetic() && rep.starts_with(|c: char| c.is_ascii_digit()) { "-" } else { "" };
+        hits.push((k, i, format!("{sep}{rep}")));
+    }
+    hits.push((i, e, ")coenzymea".to_string()));
+    replace_hits(n, &t, hits)
+}
+
 /// `2-Pentanone O-propyl oxime`, `... methanone O-(3-methylbenzoyl) oxime`: O-置換基と oxime の間の空白を詰める
 pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
     let t = n.text.clone();

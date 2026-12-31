@@ -3501,3 +3501,15 @@ fn bile_acid_trivial_names() {
     same("sodium deoxycholate", "[Na+].C[C@H](CCC(=O)[O-])[C@H]1CC[C@@H]2[C@@]1([C@H](C[C@H]3[C@H]2CC[C@H]4[C@@]3(CC[C@H](C4)O)C)O)C");
     same("sodium 3alpha-hydroxy-5beta-cholan-24-oate", "[Na+].C[C@H](CCC(=O)[O-])[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC[C@H]4[C@@]3(CC[C@H](C4)O)C)C");
 }
+
+#[test]
+fn acyl_coenzyme_a_thioesters() {
+    // `acetyl-CoA`, `palmitoyl coenzyme A`: 補酵素 A の S のチオエステル。二塩基酸のアシルの片方は酸
+    let coa = "CC(C)(COP(=O)(O)OP(=O)(O)OC[C@@H]1[C@H]([C@H]([C@@H](O1)N2C=NC3=C(N=CN=C32)N)O)OP(=O)(O)O)[C@H](C(=O)NCCC(=O)NCCS{})O";
+    same("Coenzyme A", &coa.replace("{}", ""));
+    same("Acetyl-CoA", &coa.replace("{}", "C(=O)C"));
+    same("palmitoyl coenzyme A", &coa.replace("{}", "C(=O)CCCCCCCCCCCCCCC"));
+    same("Malonyl-CoA", &coa.replace("{}", "C(=O)CC(=O)O"));
+    same("methylmalonyl-CoA", &coa.replace("{}", "C(=O)C(C)C(=O)O"));
+    same("3-hydroxy-3-methylglutaryl-CoA", &coa.replace("{}", "C(=O)CC(C)(O)CC(=O)O"));
+}
