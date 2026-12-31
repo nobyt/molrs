@@ -724,6 +724,7 @@ fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
     let n = f.atoms.len();
     let ring_count: Vec<usize> = (0..n).map(|a| rings.iter().filter(|r| r.contains(&a)).count()).collect();
     let in_ring: Vec<bool> = ring_count.iter().map(|&c| c > 0).collect();
+    let inner = |a: usize| ring_count[a] >= 3 && f.neighbors(a).iter().filter(|&&b| in_ring[b] && rings.iter().any(|r| r.contains(&a) && r.contains(&b))).count() == ring_count[a];
     // FR-5.4 (P-25.3.1.3): ヘテロ原子全体 → 元素の順位 (O > S > ... > N) → 縮合炭素 → 縮合ヘテロ原子
     // の順に低いロカント
     let key = |lab: &Vec<String>| {
@@ -733,10 +734,13 @@ fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
             .collect();
         het.sort();
         let mut fc: Vec<(u32, String)> = (0..n)
-            .filter(|&i| ring_count[i] > 1 && f.atoms[i].elem == "C")
+            .filter(|&i| ring_count[i] > 1 && f.atoms[i].elem == "C" && !inner(i))
             .map(|i| super::label_key(&lab[i]))
             .collect();
         fc.sort();
+        // 内部の炭素の番号は周辺の番号が決まった後 (P-25.3.3.3)
+        let mut ic: Vec<(u32, String)> = (0..n).filter(|&i| f.atoms[i].elem == "C" && inner(i)).map(|i| super::label_key(&lab[i])).collect();
+        ic.sort();
         let mut fh: Vec<(u32, String)> = (0..n)
             .filter(|&i| ring_count[i] > 1 && f.atoms[i].elem != "C")
             .map(|i| super::label_key(&lab[i]))
@@ -748,9 +752,29 @@ fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
             .map(|i| (hetero_rank(&f.atoms[i].elem), super::label_key(&lab[i])))
             .collect();
         by_el.sort();
-        (het, by_el, fc, fh)
+        // 内部のヘテロ原子は、低い番号の周辺の縮合原子に近く (P-25.3.3.1.2 e: `6H-quinolizino[3,4,5,6-ija]quinoline`)
+        let mut near: Vec<_> = (0..n).filter(|&i| inner(i) && f.atoms[i].elem != "C").map(|i| nearest(f, i, &|b| in_ring[b] && !inner(b), lab)).collect();
+        near.sort();
+        (het, by_el, fc, fh, near, ic)
     };
     numberings.sort_by_key(key);
+}
+
+/// 内部の原子 `a` からいちばん近い周辺の原子までの結合の数と、その番号 (小さい順)。
+fn nearest(f: &Frag, a: usize, edge: &dyn Fn(usize) -> bool, lab: &[String]) -> (usize, Vec<(u32, String)>) {
+    let (mut seen, mut layer) = (vec![a], vec![a]);
+    for d in 1.. {
+        let next: Vec<usize> = layer.iter().flat_map(|&a| f.neighbors(a)).filter(|b| !seen.contains(b)).collect();
+        let mut l: Vec<_> = next.iter().filter(|&&b| edge(b)).map(|&b| super::label_key(&lab[b])).collect();
+        if !l.is_empty() || next.is_empty() {
+            l.sort();
+            l.dedup();
+            return (d, l);
+        }
+        seen.extend(&next);
+        layer = next;
+    }
+    unreachable!()
 }
 
 pub fn hetero_rank(el: &str) -> u8 {
@@ -856,6 +880,20 @@ fn number_from(
             lab[a] = num.to_string();
         }
     }
+    // 内部のヘテロ原子は周辺の続きの番号 (P-25.3.3.2)。順は元素、いちばん近い周辺の原子の番号
+    let mut inner: Vec<(u8, usize, (u32, String), usize)> = (0..n)
+        .filter(|&a| lab[a].is_empty() && ring_count[a] > 0 && f.atoms[a].elem != "C")
+        .map(|a| {
+            let (d, l) = nearest(f, a, &|b| !lab[b].is_empty(), &lab);
+            (hetero_rank(&f.atoms[a].elem), d, l.into_iter().next().unwrap_or_default(), a)
+        })
+        .collect();
+    inner.sort();
+    for x in inner {
+        num += 1;
+        lab[x.3] = num.to_string();
+    }
+    let hetero: Vec<usize> = (0..n).filter(|&a| f.atoms[a].elem != "C" && !order.contains(&a)).collect();
     // 内部原子: 最も大きい番号の隣の番号 + 次の文字
     let mut changed = true;
     while changed {
@@ -867,8 +905,10 @@ fn number_from(
             let best = f
                 .neighbors(a)
                 .into_iter()
-                .filter(|&y| !lab[y].is_empty())
-                .max_by_key(|&y| super::label_key(&lab[y]))?;
+                .filter(|&y| !lab[y].is_empty() && !hetero.contains(&y))
+                .max_by_key(|&y| super::label_key(&lab[y]));
+            // (ヘテロ原子だけに付いた内部の炭素)
+            let best = best.or_else(|| f.neighbors(a).into_iter().find(|&y| !lab[y].is_empty()))?;
             let (bn, _) = super::label_key(&lab[best]);
             let used: HashSet<&String> = lab.iter().collect();
             let mut l = b'a';
