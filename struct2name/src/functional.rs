@@ -168,8 +168,8 @@ impl Namer<'_> {
                 x => Ok(x),
             },
             "Sb" | "Se" | "Te" => self.plain_oxoacid(c),
-            "B" => match self.boronic(c)?.map_or_else(|| self.plain_oxoacid(c), |x| Ok(Some(x)))? {
-                None => self.hydride_carbon(c),
+            "B" => match self.boron_acid(c)?.map_or_else(|| self.boronic(c), |x| Ok(Some(x)))?.map_or_else(|| self.plain_oxoacid(c), |x| Ok(Some(x)))?.map_or_else(|| self.hydride_carbon(c), |x| Ok(Some(x)))? {
+                None if !self.opt.full => self.silanamine(c),
                 x => Ok(x),
             },
             "N" => self.hydrazine(c),
@@ -189,7 +189,7 @@ impl Namer<'_> {
         };
         // 窒素の番号の置換基がなければ `hydrazinecarboxamide` (P-14.3.4.2 (b))
         // ヒドラジン・ジアゼンや水素化物に付いた `-carboxamide` などは接尾語なのでそのまま
-        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn");
+        let suffix = |t: &str| ["azinecarb", "azine-1-carb", "azine-1,2-dicarb", "azenedicarb", "azenecarb", "azene-1,2-dicarb", "anecarb", "oxam", "oxal"].iter().any(|w| t.contains(w)) || matches!(m.el(c), "Si" | "Ge" | "Sn") || m.el(c) == "B" && t.ends_with("amine");
         Ok(r.unwrap_or(None).map(|(k, t)| (if self.opt.full || suffix(&t) { k } else { rank::beyond_suffixes(k) }, t)).map(|(k, t)| match t.split_once("hydrazine-1-carb") {
             Some((p, q)) if !self.opt.full && !outer_digit(p) && !labelled => (k, format!("{p}hydrazinecarb{q}")),
             _ => (k, t),
@@ -1903,7 +1903,7 @@ impl Namer<'_> {
         let &[(e, k)] = &ends[..] else { return Ok(None) };
         // `dimethoxy(phenyl)silanecarbaldehyde`, `(dimethylamino)di(methyl)silanecarbonitrile`
         let side = |b: usize| {
-            matches!(m.el(c), "Si" | "Ge") && m.atoms[b].q == 0 && !m.in_ring(b) && match m.el(b) {
+            matches!(m.el(c), "Si" | "Ge" | "B") && m.atoms[b].q == 0 && !m.in_ring(b) && match m.el(b) {
                 "N" => m.others(b, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)),
                 "O" => m.others(b, c).iter().any(|x| m.is_c(x.0) && !m.is_acyl_c(x.0)),
                 _ => false,
@@ -2401,14 +2401,20 @@ impl Namer<'_> {
     }
 
     /// `N,N-diethyl-1,1,1-trimethylsilanamine` (P-62.2.1.1): ケイ素は炭素より上位の母体。
+    /// ホウ素も同じ: `1,1-diethyl-N-methylboranamine` (P-68.1.4.1, P-44.1.2)。
     fn silanamine(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
-        let amine = |n: usize| m.plain_n(n) && m.hydrazine_partner(n).is_none() && m.adj[n].iter().all(|x| x.1 == 1 && !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "Si"));
+        let amine = |n: usize| m.plain_n(n) && m.hydrazine_partner(n).is_none() && m.adj[n].iter().all(|x| x.1 == 1 && !m.is_acyl_c(x.0) && matches!(m.el(x.0), "C" | "Si" | "B"));
+        let boron = m.el(c) == "B";
+        let root = if boron { "borane" } else { "silane" };
+        if boron && m.adj[c].len() + usize::from(m.atoms[c].h) != 3 {
+            return Ok(None);
+        }
         let near: Vec<usize> = m.adj[c].iter().map(|x| x.0).filter(|&b| m.el(b) == "N").collect();
         // `methylsilanetriamine`, `N,N,N',N'-tetraethyl-1,1-dimethylsilanediamine`
         if near.len() > 1 {
             let same = |n: usize| amine(n) && m.atoms[n].iso.is_none();
-            let plain = near.iter().all(|&n| same(n)) && m.atoms[c].rs.is_none() && m.atoms[c].iso.is_none() && m.adj[c].iter().all(|x| x.1 == 1 && (near.contains(&x.0) || m.is_c(x.0)));
+            let plain = near.iter().all(|&n| same(n)) && m.atoms[c].rs.is_none() && m.atoms[c].iso.is_none() && m.adj[c].iter().all(|x| x.1 == 1 && (near.contains(&x.0) || m.is_c(x.0) || m.halide(x.0).is_some()));
             if !plain || (0..m.atoms.len()).any(|a| m.el(a) == "N" && !near.contains(&a) && amine(a)) {
                 return Ok(None);
             }
@@ -2426,7 +2432,7 @@ impl Namer<'_> {
                 if far == 0 {
                     v.iter_mut().for_each(|x| x.0 = At::None);
                 }
-                let k = (Prefixes::new(v.clone()).low(), format!("{}silane{}", Prefixes::new(v).text(false), crate::text::mult_suffix(near.len(), "amine")));
+                let k = (Prefixes::new(v.clone()).low(), format!("{}{root}{}", Prefixes::new(v).text(false), crate::text::mult_suffix(near.len(), "amine")));
                 if best.as_ref().is_none_or(|b| k < *b) {
                     best = Some(k);
                 }
@@ -2436,11 +2442,72 @@ impl Namer<'_> {
         let &[n] = &near[..] else { return Ok(None) };
         // ほかのアミンやケイ素の鎖があるときは、母体を比べる普通の道に任せる
         let other = (0..m.atoms.len()).any(|a| a != n && m.el(a) == "N" && amine(a));
-        if !amine(n) || other || m.in_ring(c) || m.atoms[c].q != 0 || m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(x.0 == n || m.is_c(x.0) || m.halide(x.0).is_some())) {
+        // 窒素にケイ素も付いていれば、ケイ素のほうを母体にする
+        let lower = boron && m.adj[n].iter().any(|x| m.el(x.0) == "Si");
+        if !amine(n) || other || lower || m.in_ring(c) || m.atoms[c].q != 0 || m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1 || !(x.0 == n || m.is_c(x.0) || m.halide(x.0).is_some())) {
             return Ok(None);
         }
         let v = self.tagged(&[(c, n, At::Loc(Loc::num(1))), (n, c, At::Tag("N".into()))])?;
-        Ok(Some((rank::AMINE - 1, format!("{}silanamine", Prefixes::new(v).text(false)))))
+        Ok(Some((rank::AMINE - 1, format!("{}{}amine", Prefixes::new(v).text(false), &root[..root.len() - 1]))))
+    }
+
+    /// OH の一部を N・S・ハロゲンに替えたホウ素の酸とエステル (P-68.1.4.1): `B,N-dimethylboronamidic acid`,
+    /// `dimethylborinothioic acid`, `ethylboronochloridic acid`, `S-ethyl O-methyl hydrogen borothioate`。
+    fn boron_acid(&self, c: usize) -> R<Option<(u32, String)>> {
+        let m = self.m;
+        if self.opt.full || m.adj[c].len() + usize::from(m.atoms[c].h) != 3 || m.atoms[c].iso.is_some() || m.atoms[c].rs.is_some() || m.adj[c].iter().any(|x| x.1 != 1) {
+            return Ok(None);
+        }
+        let root = |o: usize, r: usize| m.is_c_or_link(r) && !m.is_acyl_c(r) || m.el(r) == "Si" && m.others(r, o).iter().all(|x| m.is_c(x.0));
+        let (mut rs, mut acid, mut thio, mut hal, mut ns, mut l) = (vec![], 0, 0, vec![], vec![], vec![]);
+        for &(b, _) in &m.adj[c] {
+            match self.arm(c, b) {
+                Arm::Oh => acid += 1,
+                Arm::Sh => (acid, thio) = (acid + 1, thio + 1),
+                Arm::Or(o, r) if root(o, r) => rs.push((o, r, "O")),
+                Arm::Sr(o, r) if root(o, r) => (_, thio) = (rs.push((o, r, "S")), thio + 1),
+                Arm::N(n) if m.adj[n].iter().all(|x| x.1 == 1) && m.atoms[n].iso.is_none() => ns.push(n),
+                Arm::Hal(_) => hal.push(match m.el(b) {
+                    "F" => "fluorid",
+                    "Cl" => "chlorid",
+                    "Br" => "bromid",
+                    "I" => "iodid",
+                    _ => return Ok(None),
+                }),
+                Arm::Other(b) if m.is_c_or_link(b) => l.push((At::None, self.sub(b, c, 1, None)?)),
+                _ => return Ok(None),
+            }
+        }
+        let ox = rs.len() + acid;
+        // 置き換えは 1 種類 (とチオ) まで
+        if ox == 0 || ns.len() + hal.len() + thio == 0 || ns.len() > 1 || !ns.is_empty() && !hal.is_empty() || hal.len() == 2 && hal[0] != hal[1] {
+            return Ok(None);
+        }
+        let (stem, k) = match ox + ns.len() + hal.len() {
+            1 => ("borin", rank::BORINIC),
+            2 => ("boron", rank::BORONIC),
+            _ => ("bor", rank::BORIC),
+        };
+        if let &[n] = &ns[..] {
+            l.iter_mut().for_each(|x| x.0 = At::Tag("B".into()));
+            l.extend(self.tagged(&[(n, c, At::Tag("N".into()))])?);
+        }
+        let mut word = format!("{}{stem}", Prefixes::new(l).text(false));
+        match hal[..] {
+            [] => word.push_str(if ns.is_empty() { "" } else { "amid" }),
+            [x] => word.push_str(&format!("o{x}")),
+            [x, ..] => word.push_str(&format!("odi{x}")),
+        }
+        if thio > 0 {
+            word.push_str(&format!("o{}thio", if thio > 1 { di(thio) } else { String::new() }));
+        }
+        if rs.is_empty() {
+            return Ok(Some((rank::ACID + k, format!("{word}ic acid"))));
+        }
+        if thio == 0 || thio == ox {
+            rs.iter_mut().for_each(|x| x.2 = "");
+        }
+        Ok(Some((if acid > 0 { rank::ACID } else { rank::ESTER } + k, format!("{} {word}ate", self.words(&rs, acid)?))))
     }
 
     fn boronic(&self, c: usize) -> R<Option<(u32, String)>> {

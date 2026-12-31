@@ -1495,6 +1495,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
             if head && !at_word_start {
                 continue;
             }
+            // `B-methylboronamidic acid`: 大文字の B- はホウ素の位置
+            if from == "b-" && t.as_bytes()[i] == b'B' && lo[i..].contains("boronamid") {
+                continue;
+            }
             // `dibenzo[c,h]xanthylium`: 縮合名の xanthylium は 10 位が O ではない
             if from == "xanthylium" && matches!(prev, Some(']' | ')')) {
                 let close = if prev == Some(']') { '[' } else { '(' };

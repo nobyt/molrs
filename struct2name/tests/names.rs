@@ -1652,9 +1652,9 @@ fn silanols_and_borinic_acids() {
         ("CN[Si](O)(O)O", "(methylamino)silanetriol"),
         ("CO[Si](C)(C)O", "methoxydi(methyl)silanol"),
         ("O[SiH3]", "silanol"),
-        ("CB(Cl)O", "chloro(methyl)borinic acid"),
+        ("CB(Cl)O", "methylboronochloridic acid"),
         ("OBc1ccc(N)cc1", "(4-aminophenyl)borinic acid"),
-        ("CNB(O)O", "(methylamino)boronic acid"),
+        ("CNB(O)O", "N-methylboramidic acid"),
         ("NC(=N)[SiH2][SiH2]C(N)=N", "disilane-1,2-dicarboximidamide"),
         ("CCC(=N)[Se]c1ccccc1C(=O)O", "2-(propanimidoylselanyl)benzoic acid"),
     ]);
@@ -2079,6 +2079,25 @@ fn esters_of_boronic_and_borinic_acids() {
         ("CB(C)OCCOB(C)C", "ethane-1,2-diyl bis(dimethylborinate)"),
         ("CCOB(OCC)c1ccc(cc1)B(OCC)OCC", "tetraethyl (1,4-phenylene)bis(boronate)"),
         ("OB(c1ccccc1)OB(O)c1ccccc1", "oxybis(phenylborinic acid)"),
+        // ホウ素のアミンと、OH を置き換えた酸 (P-67.1.2.6.2, P-68.1.4.1)
+        ("CB(C)N", "1,1-dimethylboranamine"),
+        ("NB(N)c1ccccc1", "phenylboranediamine"),
+        ("NB(N)N", "boranetriamine"),
+        ("CN(C)B(Cl)N(C)C", "1-chloro-N,N,N',N'-tetramethylboranediamine"),
+        ("C[Si](C)(C)N(B(N([Si](C)(C)C)[Si](C)(C)C))[Si](C)(C)C", "N,N,N',N'-tetrakis(trimethylsilyl)boranediamine"),
+        ("CCCCBNBNBCCCC", "N,N'-bis(butylboranyl)boranediamine"),
+        ("CBNBC", "1-methyl-N-(methylboranyl)boranamine"),
+        ("CB(C)N[SiH3]", "N-(dimethylboranyl)silanamine"),
+        ("CB(O)NC", "B,N-dimethylboronamidic acid"),
+        ("CB(OC)NC", "methyl B,N-dimethylboronamidate"),
+        ("CN(C)B(O)O", "N,N-dimethylboramidic acid"),
+        ("CB(C)S", "dimethylborinothioic acid"),
+        ("CB(O)S", "methylboronothioic acid"),
+        ("CSB(SC)SC", "trimethyl borotrithioate"),
+        ("COB(O)SCC", "S-ethyl O-methyl hydrogen borothioate"),
+        ("CCB(O)Cl", "ethylboronochloridic acid"),
+        ("COB(Cl)OC", "dimethyl borochloridate"),
+        ("NB(c1ccccc1)C(=O)O", "amino(phenyl)boranecarboxylic acid"),
     ] {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }

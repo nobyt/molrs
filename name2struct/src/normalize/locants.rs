@@ -154,6 +154,9 @@ pub(super) fn boronic_b_locant(n: Normalized) -> Normalized {
         }
         return n;
     }
+    if let Some(end) = lo.find("boronamidic acid") {
+        return boronamidic_methyl(&n, &lo, end);
+    }
     if !lo.starts_with("b-(") && !lo.starts_with("b-[") {
         return n;
     }
@@ -162,6 +165,31 @@ pub(super) fn boronic_b_locant(n: Normalized) -> Normalized {
         return n;
     }
     assemble(&n, &[Piece::Src(2..n.text.len())])
+}
+
+/// PubChem は boronamidic acid のホウ素に付いたメチルなどにロカントを書かない:
+/// `N-benzyl-methyl-N-propylboronamidic acid`, `N-dimethyl-N-phenylboronamidic acid` (B と N に 1 つずつ)。
+fn boronamidic_methyl(n: &Normalized, lo: &str, end: usize) -> Normalized {
+    let b = lo.as_bytes();
+    let mut depth = 0;
+    for i in 0..end {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && i > 0 => {
+                let at = i + 1;
+                let last = |w: &str| lo[at..].strip_prefix(w).is_some_and(|r| r.starts_with("-n-") || r.starts_with("boronamidic"));
+                if ["methyl", "ethyl", "phenyl"].iter().any(|w| last(w)) && (matches!(b[i - 1], b')' | b']' | b'}') || i > 2 && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase()) {
+                    return assemble(n, &[Piece::Src(0..at), Piece::Lit("B-", at), Piece::Src(at..n.text.len())]);
+                }
+                if last("dimethyl") && b[i - 1] == b'n' && (i == 1 || b[i - 2] == b'-') {
+                    return assemble(n, &[Piece::Src(0..i - 1), Piece::Lit("B,", i - 1), Piece::Src(i - 1..n.text.len())]);
+                }
+            }
+            _ => {}
+        }
+    }
+    n.clone()
 }
 
 /// `4'(3-methyl-1,2,4-oxadiazol-5-yl)-biphenyl`: プライム付きのロカントと括弧の間のハイフンの抜け

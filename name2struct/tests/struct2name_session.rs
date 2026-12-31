@@ -622,3 +622,22 @@ fn phenylene_esters_in_mixtures() {
     same("1,3-phenylene diacetate; methanol", "CC(=O)Oc1cccc(OC(C)=O)c1.CO");
     same("methane; 1,3-phenylene bis(dimethylphosphinite); 1,4-phenylene diacetate", "C.CP(C)Oc1cccc(OP(C)C)c1.CC(=O)Oc1ccc(OC(C)=O)cc1");
 }
+
+/// ホウ素の酸の置き換え (P-68.1.4.1) と、PubChem のロカントのないメチル。
+#[test]
+fn boron_acid_analogues() {
+    for (name, smiles) in [
+        ("dimethylborinothioic acid", "CB(C)S"),
+        ("S-ethyl O-methyl hydrogen borothioate", "COB(O)SCC"),
+        ("trimethyl borotrithioate", "CSB(SC)SC"),
+        ("B,N-dimethylboronamidic acid", "CB(O)NC"),
+        ("B-methylboronamidic acid", "CB(O)N"),
+        ("ethylboronochloridic acid", "CCB(O)Cl"),
+        ("2-nitrophenyl borodichloridate", "ClB(Cl)Oc1ccccc1[N+](=O)[O-]"),
+        ("N-[(4-phenylphenyl)methyl]-methylboronamidic acid", "CB(O)NCc1ccc(cc1)c1ccccc1"),
+        ("N-benzyl-methyl-N-propylboronamidic acid", "CB(O)N(CCC)Cc1ccccc1"),
+        ("N-dimethyl-N-phenylboronamidic acid", "CB(O)N(C)c1ccccc1"),
+    ] {
+        same(name, smiles);
+    }
+}
