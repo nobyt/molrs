@@ -1476,6 +1476,10 @@ impl<'a> Parser<'a> {
             out.extend(self.amido_suffix(s, end));
             for (suf, p1) in self.one_suffix(s, end) {
                 out.push((vec![suf.clone()], p1));
+                // `(piperidin-2-ide-4-carboxamido)`
+                if suf.def.charge != 0 && suf.def.attach_order.is_none() {
+                    out.extend(self.amido_suffix(p1, end).into_iter().map(|(v, q)| ([vec![suf.clone()], v].concat(), q)));
+                }
                 for (suf2, p2) in self.one_suffix(p1, end) {
                     // 結合点を作る接尾語は 1 つまで (methylsulfonyl を meth+yl+sulfonyl と読まない)
                     if suf.def.attach_order.is_some() && suf2.def.attach_order.is_some() {

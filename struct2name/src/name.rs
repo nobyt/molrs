@@ -409,6 +409,9 @@ impl<'a> Namer<'a> {
     /// 官能母体・ヘテロ原子の母体の (母体の原子, エステルのアルキル基)。
     fn centre_parent(&self, c: usize) -> (BTreeSet<usize>, BTreeSet<usize>) {
         let m = self.m;
+        if let Some((a, _)) = self.nitro_amide(c).filter(|_| !self.opt.full) {
+            return (m.adj[c].iter().map(|x| x.0).chain([a, c]).collect(), BTreeSet::new());
+        }
         let all = self.acid_centres(c);
         let (mut core, mut alkyl) = (BTreeSet::from_iter(all.iter().copied()), BTreeSet::new());
         if m.plain_n(c) && !m.in_ring(c) && !self.opt.full {
@@ -2564,6 +2567,18 @@ impl<'a> Namer<'a> {
                     (false, 1) => Sub::complex(format!("{t}hydrazin-1-yl")),
                     _ => Sub::complex(format!("{t}hydrazin-1-ylidene")),
                 });
+            }
+        }
+        // `4-nitramidobenzoic acid`, `[(acetamidomethyl)nitramido]methyl` (P-67.1.4.3.2)
+        if order == 1 && !self.opt.full && a.q == 0 && a.iso.is_none() && o.iter().all(|x| x.1 == 1) {
+            let nitro = |b: usize| m.atoms[b].q == 1 && m.atoms[b].iso.is_none() && m.el(b) == "N" && m.adj[b].iter().filter(|x| m.el(x.0) == "O" && m.adj[x.0].len() == 1 && m.atoms[x.0].iso.is_none()).count() == 2;
+            if let (Some(p), true) = (o.iter().position(|x| nitro(x.0)), o.iter().all(|x| m.is_c(x.0) && !m.is_acyl_c(x.0) || nitro(x.0))) {
+                let rest: Vec<(usize, u8)> = o.iter().enumerate().filter(|x| x.0 != p).map(|x| *x.1).collect();
+                if rest.len() < 2 {
+                    let l = rest.iter().map(|&(b, k)| Ok((At::None, self.sub(b, r, k, None)?))).collect::<R<Vec<_>>>()?;
+                    let t = Prefixes::new(l).text(false);
+                    return Ok(Sub { simple: t.is_empty(), text: t + "nitramido", amido: None, unit: false });
+                }
             }
         }
         // アシルアミノ

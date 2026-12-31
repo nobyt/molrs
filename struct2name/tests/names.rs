@@ -2331,3 +2331,27 @@ fn amide_and_hydrazide_prefixes() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 硝酸・亜硝酸のアミド (P-67.1.2.6.3, P-67.1.4.3.2)
+#[test]
+fn nitramides_and_nitrous_amides() {
+    for (s, n) in [
+        ("CCCN(CCC)N=O", "dipropylnitrous amide"),
+        ("CCCCN(CC)N=O", "butyl(ethyl)nitrous amide"),
+        ("ClCN(C)[N+](=O)[O-]", "(chloromethyl)(methyl)nitramide"),
+        ("CN([N+](=O)[O-])[N+](=O)[O-]", "methyl(nitro)nitramide"),
+        ("CC(=O)CCN(C)N=O", "methyl(3-oxobutyl)nitrous amide"),
+        ("CC(C)=N[N+](=O)[O-]", "(propan-2-ylidene)nitramide"),
+        ("CN(CCN(C)[N+](=O)[O-])[N+](=O)[O-]", "N,N'-(ethane-1,2-diyl)bis(N-methylnitramide)"),
+        ("O=NNCCNN=O", "N,N'-(ethane-1,2-diyl)di(nitrous amide)"),
+        ("CC(=O)NCN([N+](=O)[O-])CN([N+](=O)[O-])CNC(=O)C=C", "N-[({[(acetamidomethyl)nitramido]methyl}nitramido)methyl]prop-2-enamide"),
+        ("OC(=O)c1ccc(cc1)N[N+](=O)[O-]", "4-nitramidobenzoic acid"),
+        ("OC(=O)c1ccc(cc1)NN=O", "4-(nitrosoamino)benzoic acid"),
+        // 炭素の酸・炭酸のアミドが先、環の N は環
+        ("CC(=O)N(C)N=O", "N-methyl-N-nitrosoacetamide"),
+        ("NC(=O)N(C)N=O", "N-methyl-N-nitrosourea"),
+        ("O=NN1CCCCC1", "1-nitrosopiperidine"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

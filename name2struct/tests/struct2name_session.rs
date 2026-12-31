@@ -839,6 +839,9 @@ fn amide_and_hydrazide_prefixes() {
         ("2-[N-(4-methylphenyl)-3,5-dimethyl-1,2-oxazole-4-sulfonamido]acetamide", "NC(=O)CN(c1ccc(C)cc1)S(=O)(=O)c1c(C)noc1C"),
         ("2-[N-(4-methoxyphenyl)3,5-dimethyl-1H-pyrazole-4-sulfonamido]acetamide", "NC(=O)CN(c1ccc(OC)cc1)S(=O)(=O)c1c(C)n[nH]c1C"),
         ("4-(N,5-dimethylisoxazole-3-carboxamido)butanoic acid", "OC(=O)CCCN(C)C(=O)c1cc(C)on1"),
+        ("3-(N-tert-butyl-4-ethylpiperidin-2-ide-4-carboxamido)propanoic acid", "OC(=O)CCN(C(C)(C)C)C(=O)C1(CC)CCN[CH-]C1"),
+        ("4-(methylnitramido)benzoic acid", "OC(=O)c1ccc(cc1)N(C)[N+](=O)[O-]"),
+        ("N,N'-(ethane-1,2-diyl)bis(N-methylnitrous amide)", "CN(N=O)CCN(C)N=O"),
         ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
     ] {
         same(name, smiles);

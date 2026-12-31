@@ -2681,6 +2681,44 @@ impl Namer<'_> {
         Ok(Some((rank::ESTER + rank::NITRIC, format!("{} {word}", self.sub(r, o, 1, None)?.text))))
     }
 
+    /// ニトロ・ニトロソの N `n` の付いたアミンの N (環・ヒドラジン・電荷・同位体は除く): (アミンの N, 硝酸か)。
+    pub(crate) fn nitro_amide(&self, n: usize) -> Option<(usize, bool)> {
+        let m = self.m;
+        if m.el(n) != "N" || m.in_ring(n) || m.atoms[n].iso.is_some() {
+            return None;
+        }
+        let lone = |b: usize, q: i8| m.el(b) == "O" && m.adj[b].len() == 1 && m.atoms[b].q == q && m.atoms[b].iso.is_none();
+        let dbl = m.adj[n].iter().filter(|x| x.1 == 2 && lone(x.0, 0)).count();
+        let neg = m.adj[n].iter().filter(|x| x.1 == 1 && lone(x.0, -1)).count();
+        let nitric = match (m.atoms[n].q, dbl, neg, m.adj[n].len()) {
+            (1, 1, 1, 3) => true,
+            (0, 1, 0, 2) => false,
+            _ => return None,
+        };
+        let a = m.adj[n].iter().find(|x| x.1 == 1 && m.plain_n(x.0)).map(|x| x.0)?;
+        let ok = !m.in_ring(a) && m.atoms[a].iso.is_none() && m.others(a, n).iter().all(|x| m.is_c_or_link(x.0) || x.1 == 1 && m.atoms[x.0].iso.is_none() && self.nitro_n(x.0));
+        ok.then_some((a, nitric))
+    }
+
+    /// ニトロ基かニトロソ基の N。
+    fn nitro_n(&self, n: usize) -> bool {
+        let m = self.m;
+        m.el(n) == "N" && !m.in_ring(n) && m.adj[n].iter().filter(|x| m.el(x.0) == "O" && m.adj[x.0].len() == 1).count() == if m.atoms[n].q == 1 { 2 } else { 1 } && m.adj[n].iter().any(|x| x.1 == 2)
+    }
+
+    /// `dipropylnitrous amide`, `methyl(nitro)nitramide`, `N,N'-(ethane-1,2-diyl)dinitramide` (P-67.1.2.6.3)。
+    fn nitric_amide(&self, n: usize) -> R<Option<(u32, String)>> {
+        let Some((a, nitric)) = self.nitro_amide(n) else { return Ok(None) };
+        let rk = rank::AMIDE + 12 + u32::from(!nitric);
+        let word = if nitric { "nitramide" } else { "nitrous amide" };
+        let mut v = self.tagged(&[(a, n, At::Tag("N".into()))])?;
+        // 倍数命名の単位では N の位置が要る
+        if v.iter().all(|x| x.1.text != "\u{1}") {
+            v.iter_mut().for_each(|x| x.0 = At::None);
+        }
+        Ok(Some((rk, format!("{}{word}", Prefixes::new(v).text(false)))))
+    }
+
     /// `oxamic acid`, `methyl oxamate` (P-65.1.1.1)。`c`: 酸の炭素。
     fn oxamic(&self, c: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
@@ -3198,6 +3236,9 @@ impl Namer<'_> {
             }
         }
         if let (false, Some(x)) = (self.opt.full, self.nitric(n)?) {
+            return Ok(Some(x));
+        }
+        if let (false, Some(x)) = (self.opt.full, self.nitric_amide(n)?) {
             return Ok(Some(x));
         }
         if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 {
