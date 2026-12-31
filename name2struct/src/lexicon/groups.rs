@@ -75,6 +75,8 @@ pub static GROUPS: &[GroupDef] = &[
     gn(&["azanylylidenepropan-1-yl-1-ylidene", "nitrilopropylidyne"], "N=CCC", &[(0, 1), (1, 1)]),
     // ---- ハロゲン・単純接頭語 ----
     g(&["carbamothioyl"], "C(=S)N", Some("- - N"), ALL, Plain),
+    g(&["carbamoselenoyl"], "C(=[Se])N", Some("- - N"), ALL, Plain),
+    g(&["carbamotelluroyl"], "C(=[Te])N", Some("- - N"), ALL, Plain),
     g(&["allophanoyl", "allophanyl"], "C(=O)NC(=O)N", Some("- - 2 3 - 4"), ALL, Plain),
     g(&["carbohydrazonoyl"], "C=NN", Some("- 1 2"), ALL, Plain),
     // `2-[C-(4-chlorophenyl)carbonohydrazonoyl]`, `2-(4-methylbenzoyl)carbonohydrazonoyl` (2 = 末端の N)

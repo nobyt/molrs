@@ -190,7 +190,7 @@ fn multiplied(k: usize, t: &str, bare: bool) -> String {
     if t.contains("(dithioperoxo") {
         return format!("{}{}", bis(k), wrap(t));
     }
-    if t == "nitrous amide" || t.ends_with("thioate") && !t.starts_with("carbamo") {
+    if t == "nitrous amide" || ["thioate", "selenoate", "telluroate"].iter().any(|w| t.ends_with(w)) && !t.starts_with("carbamo") {
         return format!("{}{}", di(k), wrap(t));
     }
     if t.starts_with("benz") && !t.starts_with("benzo[") && t.chars().all(|c| c.is_ascii_lowercase() || c == ' ') || t == "pyridine" {
@@ -240,7 +240,7 @@ impl Namer<'_> {
                     let ester = alkyl.contains(&b);
                     // `4,4'-hydrazinediylidenedi(cyclohexane-1-carboxylic acid)`
                     let ylidene = o == 2 && !ester && (m.is_c(a) && m.el(b) == "N" && !m.in_ring(b) && m.adj[b].len() == 2 || m.is_c(b) && !m.in_ring(b) && m.plain_n(a) && !m.in_ring(a)) && !m.ez.contains_key(&key(a, b));
-                    if o != 1 && !ylidene || core.contains(&b) || ester && !(m.el(a) == "O" || m.el(a) == "S" && m.is_c(b)) || m.ring_bond.contains(&key(a, b)) || units.iter().any(|u| (u.a, u.b) == (a, b)) {
+                    if o != 1 && !ylidene || core.contains(&b) || ester && !(m.el(a) == "O" || (m.el(a) == "S" || !self.opt.full && matches!(m.el(a), "Se" | "Te")) && m.is_c(b)) || m.ring_bond.contains(&key(a, b)) || units.iter().any(|u| (u.a, u.b) == (a, b)) {
                         continue;
                     }
                     // `2,2'-(…diylidene)bis(hydrazine-1-carboxamide)`: 尿素・グアニジンの N-N は切らない

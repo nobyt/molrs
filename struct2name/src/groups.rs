@@ -640,6 +640,19 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
                     g.esters.push((yy, r[0].0, ""));
                     g
                 }
+                // `methyl N-phenylbenzenecarboximidoselenoate`
+                "Se" | "Te" if m.ylium && q == 0 && (r.is_empty() && h == 1 || r.len() == 1 && m.is_c_or_link(r[0].0) && !m.is_acyl_c(r[0].0)) => {
+                    let mut g = mk(match (ye, r.is_empty()) {
+                        ("Se", true) => s(ACID + 5, "imidoselenoic acid", "carboximidoselenoic acid", ""),
+                        (_, true) => s(ACID + 5, "imidotelluroic acid", "carboximidotelluroic acid", ""),
+                        ("Se", _) => s(ESTER + 5, "imidoselenoate", "carboximidoselenoate", ""),
+                        _ => s(ESTER + 5, "imidotelluroate", "carboximidotelluroate", ""),
+                    });
+                    g.tags = vec![(x, "N")];
+                    g.esters.extend(r.first().map(|r| (yy, r.0, "")));
+                    g
+                }
+                "Se" | "Te" if m.ylium => return exo(m, c, x, vec![c], out),
                 "F" | "Cl" | "Br" | "I" => {
                     let Some(w) = m.halide(yy) else { return };
                     let mut g = mk(Suffix { rank: HALIDE + 3, term: "imidoyl", add: "carboximidoyl", on: "", tail: w, ..Suffix::default() });
@@ -651,11 +664,39 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
             g.ez = ez;
             out.push(g);
         }
+        // `methyl benzenecarbodiselenoate`, `Se-methyl ethaneselenothioate`, `S-methyl ethaneselenothioate`
+        ("Se", "Se" | "S") | ("Te", "Te") | ("S", "Se") if m.ylium && q == 0 && h == 0 && r.len() == 1 && m.is_c_or_link(r[0].0) && !m.is_acyl_c(r[0].0) => {
+            let (suf, tag) = match (xe, m.el(yy)) {
+                ("Te", _) => (s(ESTER + 5, "ditelluroate", "carboditelluroate", ""), ""),
+                ("Se", "Se") => (s(ESTER + 5, "diselenoate", "carbodiselenoate", ""), ""),
+                (_, "S") => (s(ESTER + 5, "selenothioate", "carboselenothioate", ""), "S"),
+                _ => (s(ESTER + 5, "selenothioate", "carboselenothioate", ""), "Se"),
+            };
+            let mut g = mk(suf);
+            g.esters.push((yy, r[0].0, tag));
+            out.push(g);
+        }
+        // `ethaneselenoyl chloride`
+        ("Se" | "Te", "F" | "Cl" | "Br" | "I") if m.ylium => {
+            if let Some(w) = m.halide(yy) {
+                let (term, add) = if xe == "Se" { ("selenoyl", "carboselenoyl") } else { ("telluroyl", "carbotelluroyl") };
+                out.push(mk(Suffix { rank: HALIDE + 2, term, add, on: "", tail: w, ..Suffix::default() }));
+            }
+        }
+        ("Se" | "Te", "N") if m.ylium && m.plain_n(yy) && m.hydrazide_n(yy).is_some() && m.adj[yy].iter().all(|x| x.1 == 1) => {
+            let n2 = m.hydrazide_n(yy).unwrap();
+            let mut g = mk(if xe == "Se" { s(HYDRAZIDE + 1, "selenohydrazide", "carboselenohydrazide", "") } else { s(HYDRAZIDE + 1, "tellurohydrazide", "carbotellurohydrazide", "") });
+            g.core.push(n2);
+            g.tags = vec![(yy, "N"), (n2, "N'")];
+            out.push(g);
+        }
         ("Se" | "Te", "N") if m.plain_n(yy) && m.hydrazine_partner(yy).is_none() => {
             let mut g = mk(if xe == "Se" { s(AMIDE + 2, "selenoamide", "carboselenoamide", "") } else { s(AMIDE + 2, "telluroamide", "carbotelluroamide", "") });
             g.tags = vec![(yy, "N")];
             out.push(g);
         }
+        // `1-(methyltellanyl)ethane-1-thione`
+        ("S" | "Se" | "Te", "S" | "Se" | "Te") if m.ylium && q == 0 && h == 0 && r.len() == 1 => exo(m, c, x, vec![c], out),
         _ => {}
     }
 }

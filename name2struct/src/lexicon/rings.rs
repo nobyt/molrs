@@ -530,9 +530,12 @@ static TABLE: &[RingDef] = &[
     r("hexaaza-1,3,5-triene", "hexaaza-1,3,5-trien", "N=NN=NN=N", "1 2 3 4 5 6", ALL),
     RingDef { allow_suffix: false, ..r("boronic acid", "boronic acid", "B(O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("borinic acid", "borinic acid", "BO", "1 -", ALL) },
+    // `acetic dimethylarsinic anhydride` (P-67.1.3.3)
+    RingDef { allow_suffix: false, ..r("borinic", "borinic", "BO", "1 -", ALL) },
     // (`P-(3-methyl-2-oxiranyl)phosphonic acid`: 中心原子は P でも指せる)
     RingDef { allow_suffix: false, ..r("phosphonic acid", "phosphonic acid", "P(=O)(O)O", "1|P - - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphinic acid", "phosphinic acid", "P(=O)O", "1|P - -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinic", "phosphinic", "P(=O)O", "1|P - -", ALL) },
     RingDef { allow_suffix: false, ..r("arsonic acid", "arsonic acid", "[As](=O)(O)O", "1|As - - -", ALL) },
     r("diphosphane", "diphosphan", "PP", "1 2", ALL),
     r("diarsane", "diarsan", "[As][As]", "1 2", ALL),
@@ -1026,6 +1029,7 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("arsinate", "arsinate", "[As](=O)[O-]", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("stibonic acid", "stibonic acid", "[Sb](=O)(O)O", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("stibinic acid", "stibinic acid", "[Sb](=O)O", "1 - -", ALL) },
+    RingDef { allow_suffix: false, ..r("stibinic", "stibinic", "[Sb](=O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("stibonate", "stibonate", "[Sb](=O)([O-])[O-]", "1 - - -", ALL) },
     RingDef { allow_suffix: false, ..r("stibinate", "stibinate", "[Sb](=O)[O-]", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphinothioate", "phosphinothioate", "P(=S)[O-]", "1 - -", ALL) },
@@ -1114,6 +1118,7 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("sulfamate", "sulfamate", "NS(=O)(=O)[O-]", "N - - - O", ALL) },
     RingDef { allow_suffix: false, ..r("phosphonous acid", "phosphonous acid", "P(O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("phosphinous acid", "phosphinous acid", "PO", "1 -", ALL) },
+    RingDef { allow_suffix: false, ..r("phosphinous", "phosphinous", "PO", "1 -", ALL) },
     // 3 価のリンの酸・エステル・アミド・ハロゲン化物 (P-67.1): `dimethyl phenylphosphonite`,
     // `2-cyanoethyl methyl N,N-di(propan-2-yl)phosphoramidite`, `diphenylphosphinous chloride`
     RingDef { allow_suffix: false, ..r("phosphonite", "phosphonite", "P([O-])[O-]", "1 - -", ALL) },
@@ -1160,7 +1165,9 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("phosphonoiodidite", "phosphonoiodidite", "P(I)[O-]", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("arsonous acid", "arsonous acid", "[As](O)O", "1 - -", ALL) },
     RingDef { allow_suffix: false, ..r("arsinous acid", "arsinous acid", "[As]O", "1 -", ALL) },
+    RingDef { allow_suffix: false, ..r("arsinous", "arsinous", "[As]O", "1 -", ALL) },
     RingDef { allow_suffix: false, ..r("arsinic acid", "arsinic acid", "[As](=O)O", "1 - -", ALL) },
+    RingDef { allow_suffix: false, ..r("arsinic", "arsinic", "[As](=O)O", "1 - -", ALL) },
     // ---- 環集合 ----
     r("1,1'-biphenyl", "1,1'-biphenyl", "c1(ccccc1)-c1ccccc1", "1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::MODERN),
     r("[1,1'-biphenyl]", "[1,1'-biphenyl]", "c1(ccccc1)-c1ccccc1", "1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::IUPAC2013),
@@ -1339,6 +1346,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("methylisoeugenol", "methylisoeugenol", "COc1c(OC)cc(C=CC)cc1", "- - 1 2 - - 3 4 - - - 5 6", sets::NOT_PIN) },
     // アミジンの酸の陰イオン (エステルの母体): H2N-C(=NH)-S-R
     RingDef { allow_suffix: false, ..r("carbamimidothioate", "carbamimidothioate", "NC(=N)[S-]", "N - N' S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamimidoselenoate", "carbamimidoselenoate", "NC(=N)[Se-]", "N - N' Se", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamimidotelluroate", "carbamimidotelluroate", "NC(=N)[Te-]", "N - N' Te", ALL) },
     RingDef { allow_suffix: false, ..r("carbamimidate", "carbamimidate", "NC(=N)[O-]", "N - N' O", ALL) },
     // CAS `imidothiocarbamate` = carbamimidothioate (N は amino, N' は imino)
     RingDef { allow_suffix: false, ..r("imidothiocarbamate", "imidothiocarbamate", "NC(=N)[S-]", "N - N' S", sets::NOT_PIN) },
