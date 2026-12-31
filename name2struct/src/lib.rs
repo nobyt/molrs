@@ -216,6 +216,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         r.name = name.to_string();
         return Ok(r);
     }
+    // 末尾の `, trans` / `, cis` (NIST): 前に置いた立体の接頭語として読む
+    if let Some(t) = trailing_cis_trans(name) {
+        let mut r = parse(&t)?;
+        r.name = name.to_string();
+        return Ok(r);
+    }
     // 試薬の純度 `..., 98%`, `... 99.999%`, `..., >=95%` も読み捨てる
     if let Some(core) = purity_strip(name) {
         let mut r = parse(core)?;
@@ -933,4 +939,23 @@ fn purity_strip(name: &str) -> Option<&str> {
     let core = core.strip_suffix(',').unwrap_or(core).trim_end();
     // (`50%` だけの名前や、`-50%` のように語に続く数は外さない)
     (core.len() < num.len() && !core.is_empty() && !core.ends_with('-')).then_some(core)
+}
+
+/// `Cyclopentane, 1-butyl-3-methyl, trans` → `Cyclopentane, 1-butyl-3-methyl-, trans-` (CAS の倒置形)、
+/// `2-Hydroxy-cycloheptanecarboxylic acid ethyl ester, trans` → `trans-2-Hydroxy-...`。
+/// R/S を書いた名前 (`rac-(3R,5R)-..., trans`) では注記を外すだけ
+fn trailing_cis_trans(name: &str) -> Option<String> {
+    let (body, w) = name.rsplit_once(", ")?;
+    if !matches!(w, "trans" | "cis") || body.is_empty() || body.ends_with(['-', ',']) {
+        return None;
+    }
+    let lo = body.to_ascii_lowercase();
+    let has_rs = lo.contains("r)") || lo.contains("s)") || lo.contains("r,") || lo.contains("s,");
+    if has_rs && body.contains('(') {
+        return Some(body.to_string());
+    }
+    if body.contains(", ") {
+        return Some(format!("{body}-, {w}-"));
+    }
+    Some(format!("{w}-{body}"))
 }
