@@ -1700,7 +1700,16 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         let methyl = |p: &PrefixAst| p.mult == 1 && p.locants.is_empty() && matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(1)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]);
         g(&w[0], &["chloro", "bromo", "iodo", "fluoro"]) && (g(&w[1], &["methyl"]) || methyl(&w[1])) && w[0].span.end == w[1].span.start
     });
-    let plain_first = matches!(s.parent.kind, ParentKind::Amine)
+    // `(3-morpholinophenyl)methylamine`, `(1,3-diphenyl-1H-pyrazol-4-yl)methylamine` (PubChem の多数, OPSIN): 括弧の
+    // 置換された環の基 1 つと methyl だけのアミンは (環)メタンアミン。鎖の基 (`(3-aminopropyl)methylamine`) は N に両方
+    let ring_methyl_amine = matches!(s.parent.kind, ParentKind::Amine)
+        && s.prefixes.len() == 2
+        && s.prefixes.iter().all(|p| p.locants.is_empty() && p.mult == 1)
+        && matches!(&s.prefixes[0].body, PrefixBody::Subst(x) if x.span.start > s.prefixes[0].span.start && x.span.end < s.prefixes[0].span.end
+            && (crate::parser::ring_kind(&x.parent.kind) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "naphthyl" | "adamantyl")))
+            && (!x.prefixes.is_empty() || x.suffixes.iter().any(|f| f.def.names[0] == "yl" && !f.locants.is_empty())))
+        && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(1)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]);
+    let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine
         || amino_bracket
         // `methylphenylcarbinol` = 1-phenylethanol: carbinol の前の基は全部その炭素に
         || matches!(s.parent.kind, ParentKind::Ring(d) if d.name == "carbinol") && s.prefixes.iter().all(|p| p.locants.is_empty())
