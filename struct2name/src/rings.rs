@@ -512,6 +512,15 @@ fn to_num(v: &[usize]) -> Num {
 }
 
 fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
+    mono_as(m, atoms, false)
+}
+
+/// 単環の mancude の名前。飽和した環も `piperidine` でなく `pyridine` (水素は `hexahydro` で書く)。
+pub fn mancude(m: &Mol, atoms: &[usize]) -> Option<RingName> {
+    mono_as(m, atoms, true).ok()?.into_iter().next().filter(|r| r.comps[0].style == Style::Mancude)
+}
+
+fn mono_as(m: &Mol, atoms: &[usize], hydro: bool) -> Result<Vec<RingName>, NameError> {
     let cyc = cycle_order(m, atoms);
     if cyc.len() != atoms.len() {
         return Err(NameError::Unsupported("ring traversal".into()));
@@ -529,13 +538,13 @@ fn mono(m: &Mol, atoms: &[usize]) -> Result<Vec<RingName>, NameError> {
     let nums: Vec<Num> = best.iter().map(|v| to_num(v)).collect();
     let mut out = Vec::new();
     if atoms.iter().all(|&a| m.is_c(a)) {
-        if atoms.len() == 6 && sats == 0 && !cumul && !triple {
+        if atoms.len() == 6 && (hydro || sats == 0) && !cumul && !triple {
             return Ok(vec![RingName::single(atoms.to_vec(), "benzene".into(), Style::Mancude, nums)]);
         }
         return Ok(vec![RingName::single(atoms.to_vec(), format!("cyclo{}", name2struct::lexicon::stem(atoms.len() as u32)), Style::Ene, nums)]);
     }
     if !triple && !cumul {
-        if sats == caps {
+        if sats == caps && !hydro {
             if let Some(x) = mono_name(m, &best[0], true, !in_spiro(m, atoms)).filter(|_| atoms.len() <= 10) {
                 out.push(RingName::single(atoms.to_vec(), x.text(), Style::Sat, nums.clone()));
             }

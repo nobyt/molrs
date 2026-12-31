@@ -104,6 +104,15 @@ pub(super) fn pre_text(pre: &PrefixAst) -> String {
 pub(super) fn next_atom(f: &Frag, a: usize) -> Option<usize> {
     let l = &f.atoms[a].label;
     let (n, rest) = label_key(l);
+    let primes = l.trim_start_matches(|c: char| c.is_ascii_digit());
+    // 環集合・スピロ環の `2'` の次は `3'`
+    if !primes.is_empty() && primes.bytes().all(|c| c == b'\'') && n < 10_000 {
+        let nb = f.neighbors(a);
+        let find = |n: usize| nb.iter().copied().find(|&b| f.atoms[b].scope == 0 && f.atoms[b].label == format!("{n}{primes}"));
+        if let Some(b) = find(n as usize + 1).or_else(|| find(1)) {
+            return Some(b);
+        }
+    }
     if !rest.is_empty() || n >= 10_000 {
         // 4a などは番号の次の原子を数字の大小で探す
         let nb = f.neighbors(a);

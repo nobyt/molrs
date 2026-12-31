@@ -1952,3 +1952,23 @@ fn higher_order_fusion_locants() {
         ("N=1C=2C(=CC=CC1)C=C1C3=C4C=5C(=CC=C4C=C1C2)OCOC5C=C3", "2H-[1,3]benzodioxino[6',5',4':10,5,6]anthra[2,3-b]azepine"),
     ]);
 }
+
+/// mancude の環と飽和した環の環集合 (P-31.2.3.3.5, P-54.3) と、不飽和の環集合 (P-31.1.7)。
+#[test]
+fn hydro_ring_assemblies() {
+    check(&[
+        ("N1C(CCCC1)C1=NC=CC=C1", "1,2,3,4,5,6-hexahydro-2,2'-bipyridine"),
+        ("C1CCN(CC1)c1ccccn1", "3,4,5,6-tetrahydro-2H-1,2'-bipyridine"),
+        ("C1=C(CCCC1)c1ccc(O)cc1", "2',3',4',5'-tetrahydro[1,1'-biphenyl]-4-ol"),
+        ("O=C1C=C(CCC1)c1ccccc1", "5,6-dihydro[1,1'-biphenyl]-3(4H)-one"),
+        ("O=C1C=CC(=O)C=C1c1ccccc1", "[1,1'-biphenyl]-2,5-dione"),
+        ("C1CCCCC1c1ccc(cc1)c1ccccc1", "1,2,3,4,5,6-hexahydro-1,1':4',1''-terphenyl"),
+        ("C1CCCCC1c1ccccc1", "cyclohexylbenzene"),
+        ("OC1CC(CCC1)c1ccccc1", "3-phenylcyclohexan-1-ol"),
+        ("C1CCCCC1(c1ccccc1)c1ccccc1", "1,1'-(cyclohexane-1,1-diyl)dibenzene"),
+        ("C1=C(CCCC1)C1C=CCCC1", "[1,1'-bi(cyclohexane)]-1,2'-diene"),
+        ("C1=CCCC(C1)C1CCCCC1", "[1,1'-bi(cyclohexan)]-3-ene"),
+        ("C1=CC2CC1CC2C1CC2CC1C=C2", "[2,2'-bi(bicyclo[2.2.1]heptane)]-5,5'-diene"),
+        ("OC(=O)C1C(C2CC2)=C1C1CC1", "[1,1':2',1''-tercyclopropan]-1'-ene-3'-carboxylic acid"),
+    ]);
+}

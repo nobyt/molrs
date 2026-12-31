@@ -1522,7 +1522,14 @@ impl<'a> Namer<'a> {
                 let double = r.links.chunks(2).any(|l| m.order(l[0], l[1]) == 2);
                 let text = if double { crate::assembly::ylidene_text } else { crate::assembly::text };
                 let t = text(&at, &if c.style == Style::Ene { format!("{}ane", c.name) } else { c.name.clone() });
-                if matches!(j.end, End::None) && charged.is_empty() { t } else { format!("[{t}]") }
+                if !dbl.is_empty() || !trp.is_empty() {
+                    // `[1,1'-bi(cyclohexane)]-1,2'-diene`, `[1,1'-bi(cyclohexan)]-3-ene` (P-31.1.7)
+                    let first = if dbl.is_empty() { &trp } else { &dbl };
+                    let tail = ene_text("", &dbl, &trp, false);
+                    let tail = tail.strip_prefix('a').unwrap_or(&tail);
+                    let t = if first.len() > 1 && !di(first.len()).starts_with('o') { t } else { t.strip_suffix("e)").map(|x| format!("{x})")).or(t.strip_suffix('e').map(str::to_string)).unwrap_or(t) };
+                    format!("[{t}]{tail}")
+                } else if matches!(j.end, End::None) && charged.is_empty() { t } else { format!("[{t}]") }
             }
             // `1H,1'H-2,2'-spirobi[indene]` (P-24.3)
             Some(r) if !self.opt.full && r.comps.len() == 2 && r.comps.iter().all(|c| c.style != Style::Ene && c.fixed.is_empty() && rings::no_lambda(&c.name) == rings::no_lambda(&r.comps[0].name)) && r.comps[0].style == Style::Mancude => {

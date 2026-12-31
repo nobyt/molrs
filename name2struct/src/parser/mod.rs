@@ -1557,7 +1557,10 @@ impl<'a> Parser<'a> {
             if locs.len() == 2 && self.lx.at(p, "bi") {
                 for (comp, pe, double) in self.assembly_component(p + 2, end) {
                     let links = vec![(locs[0].clone(), locs[1].clone())];
-                    out.push((mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe), pe, true));
+                    let par = mk(ParentKind::Assembly { comp: Box::new(comp), links, double }, vec![], vec![], None, pe);
+                    let q = pe + usize::from(self.lx.lo_byte(pe) == Some(b'e'));
+                    out.extend(self.assembly_enes(&par, q, end).into_iter().map(|(a, q)| (a, q, true)));
+                    out.push((par, pe, true));
                 }
             }
             // `1,1':4',1''-terphenyl`, `2,2':6',2''-terpyridine`, `...-quaterphenyl`
@@ -1584,7 +1587,8 @@ impl<'a> Parser<'a> {
                             if used && full && matches!(par.kind, ParentKind::Assembly { .. }) {
                                 let mut par = par;
                                 par.span = p..close + 1;
-                                out.push((par, close + 1, false));
+                                out.push((par.clone(), close + 1, false));
+                                out.extend(self.assembly_enes(&par, close + 1, end).into_iter().map(|(a, q)| (a, q, false)));
                             }
                         }
                     }
@@ -2265,6 +2269,16 @@ impl<'a> Parser<'a> {
             }
         }
         out
+    }
+
+    /// 飽和した環の環集合の不飽和語尾 `[1,1'-bi(cyclohexane)]-1,2'-diene` (P-31.1.7)。
+    fn assembly_enes(&self, par: &ParentAst, p: usize, end: usize) -> Vec<(ParentAst, usize)> {
+        let sat = matches!(&par.kind, ParentKind::Assembly { comp, .. } if matches!(comp.parent.kind, ParentKind::Cycle(_) | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. }) && comp.parent.unsat.is_empty());
+        if !sat || self.lx.byte(p) != Some(b'-') {
+            return vec![];
+        }
+        let tails = self.chain_tail(p, end).into_iter().filter(|x| !x.0.is_empty() && x.0.iter().all(|u| !u.locants.is_empty()));
+        tails.map(|(unsat, q)| (ParentAst { unsat, span: par.span.start..q, ..par.clone() }, q)).collect()
     }
 
     /// 環集合の成分 (`bi` の後): `piperidine`, `(cyclopropane)`, `-1,3-benzoxazole`。

@@ -122,7 +122,7 @@ impl Mol {
         for (s, v) in self.systems.iter().enumerate().filter(|x| x.1.iter().all(|a| keep.contains(a))) {
             let i = w.systems.len();
             if let Some(p) = self.pairs.get(&s) {
-                w.pairs.insert(i, crate::assembly::Chain { parts: p.parts.iter().map(|v| list(v)).collect(), joints: p.joints.iter().map(|j| j.map(|x| new[&x])).collect() });
+                w.pairs.insert(i, crate::assembly::Chain { parts: p.parts.iter().map(|v| list(v)).collect(), joints: p.joints.iter().map(|j| j.map(|x| new[&x])).collect(), mixed: p.mixed });
             }
             w.systems.push(list(v));
             w.systems[i].iter().for_each(|&x| w.sys_of[x] = Some(i));
