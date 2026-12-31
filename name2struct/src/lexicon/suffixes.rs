@@ -7,6 +7,9 @@ const fn s(names: &'static [&'static str], mode: SufMode, groups: &'static [(&'s
     SuffixDef { names, mode, groups, attach_order: None, charge: 0, label: None }
 }
 
+/// `…imidamido`, `…ohydrazido` の語尾の `o`: 末端の N (ヒドラジドは N'、ほかは N) に結合点を作る。
+pub static AMIDO: SuffixDef = SuffixDef { attach_order: Some(1), ..s(&["-o"], OnAtom, &[]) };
+
 pub static SUFFIXES: &[SuffixDef] = &[
     // ---- 母体原子に付く ----
     s(&["ol"], OnAtom, &[("O", 1)]),
@@ -119,6 +122,7 @@ pub static SUFFIXES: &[SuffixDef] = &[
     SuffixDef { label: Some("N,-,N"), ..s(&["carbohydrazonamide"], AddGroup, &[("C(N)=NN", 1)]) },
     SuffixDef { label: Some("N,N,N"), ..s(&["carboximidohydrazide"], AddGroup, &[("C(NN)=N", 1)]) },
     SuffixDef { label: Some("N,N,-,N"), ..s(&["carbohydrazonohydrazide"], AddGroup, &[("C(NN)=NN", 1)]) },
+    SuffixDef { label: Some("N,N,N"), ..s(&["sulfonodiimidamide"], AddGroup, &[("S(N)(=N)=N", 1)]) },
     SuffixDef { label: Some("N,-,N"), ..s(&["sulfonohydrazonamide"], AddGroup, &[("S(=O)(N)=NN", 1)]) },
     SuffixDef { label: Some("N,N,N"), ..s(&["sulfonimidohydrazide"], AddGroup, &[("S(=O)(NN)=N", 1)]) },
     SuffixDef { label: Some("N,-,N"), ..s(&["sulfinohydrazonamide"], AddGroup, &[("S(N)=NN", 1)]) },

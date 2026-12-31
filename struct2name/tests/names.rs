@@ -2303,3 +2303,31 @@ fn hydrazonamides_and_imidohydrazides() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// アミド・ヒドラジドの名前から作る接頭語 (P-66.1.1.4.3, P-66.1.4.4, P-66.3.2.3, P-66.4.1.3.5, P-66.4.2.3.4)
+#[test]
+fn amide_and_hydrazide_prefixes() {
+    for (s, n) in [
+        ("OC(=O)c1ccc(cc1)NNC(C)=O", "4-acetohydrazidobenzoic acid"),
+        ("OS(=O)(=O)c1ccc(cc1)NN(CC)C(C)=O", "4-(N-ethylacetohydrazido)benzene-1-sulfonic acid"),
+        ("OC(=O)c1ccc(cc1)N(C)NC(C)=O", "4-(N'-methylacetohydrazido)benzoic acid"),
+        ("OC(=O)c1ccc(cc1)NNC(=O)c1ccncc1", "4-(pyridine-4-carbohydrazido)benzoic acid"),
+        ("OC(=O)CNNC(=O)NN", "(hydrazinecarbohydrazido)acetic acid"),
+        ("CCOC(=O)CCNNC(=O)N=N", "ethyl 3-(diazenecarbohydrazido)propanoate"),
+        ("OC(=O)c1ccc(cc1)NNS(=O)(=O)c1ccccc1", "4-(benzenesulfonohydrazido)benzoic acid"),
+        ("NC(=O)c1ccc(cc1)NC(C)=S", "4-(ethanethioamido)benzamide"),
+        ("OC(=O)c1ccc(cc1)NC(C)=N", "4-ethanimidamidobenzoic acid"),
+        ("OC(=O)c1ccc(cc1)NNC(=N)c1ccccc1", "4-(benzenecarboximidohydrazido)benzoic acid"),
+        ("OC(=O)CCNC(=NN)C", "3-(ethanehydrazonamido)propanoic acid"),
+        ("OC(=O)c1ccccc1NS(=N)(=N)CC", "2-(ethanesulfonodiimidamido)benzoic acid"),
+        ("OC(=O)CN(C1CC1)S(=O)(=O)C", "(N-cyclopropylmethanesulfonamido)acetic acid"),
+        ("OC(=O)CN(c1ccccc1)S(=O)(=O)c1ccc(Cl)cc1", "(4-chloro-N-phenylbenzene-1-sulfonamido)acetic acid"),
+        // N(COR)(SO2R): カルボン酸のアミドが先
+        ("OC(=O)CN(C(=O)C)S(=O)(=O)C", "[N-(methanesulfonyl)acetamido]acetic acid"),
+        // P-68.3.1.2.4, P-66.4.1.2.1.3
+        ("OC(=O)CCNNC(=O)N", "3-(2-carbamoylhydrazin-1-yl)propanoic acid"),
+        ("OC(=O)c1ccc(cc1)NC(N)=N", "4-(carbamimidoylamino)benzoic acid"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

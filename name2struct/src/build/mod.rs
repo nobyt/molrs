@@ -3449,7 +3449,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             && (pre_labels.is_empty() || pre_labels.contains(&"2") && pre_labels.contains(&"5"));
         if hetero == 1 && !mono_pyrrole && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
             for sx in suffixes.iter_mut() {
-                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
+                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() || sx.def.names[0] == "-o" {
                     continue;
                 }
                 let first = pick_yl_lowest(&f, 1, &[]);
@@ -3463,7 +3463,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
         if !pre_atoms.is_empty() {
             for sx in suffixes.iter_mut() {
-                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() {
+                if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() || sx.def.names[0] == "-o" {
                     continue;
                 }
                 let need = 1;

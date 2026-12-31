@@ -1473,6 +1473,7 @@ impl<'a> Parser<'a> {
         }
         for s in starts {
             out.push((vec![], s));
+            out.extend(self.amido_suffix(s, end));
             for (suf, p1) in self.one_suffix(s, end) {
                 out.push((vec![suf.clone()], p1));
                 for (suf2, p2) in self.one_suffix(p1, end) {
@@ -1495,6 +1496,43 @@ impl<'a> Parser<'a> {
                         }
                     }
                     out.push((vec![suf.clone(), suf2], p2));
+                }
+            }
+        }
+        out
+    }
+
+    /// `ethanimidamido`, `pyridine-4-carbohydrazido`, `ethanethioamido`: アミド・ヒドラジドの接尾語の e を o に
+    /// 変えた基 (P-66.1.4.4, P-66.3.2.3, P-66.4.1.3.5)。接尾語と、末端の N の結合点の 2 つに分けて読む。
+    fn amido_suffix(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
+        let yl = |q: usize| SuffixAst { locants: vec![], mult: 1, def: &crate::lexicon::AMIDO, added_h: vec![], isotope: vec![], span: q..q + 1 };
+        let mut out = Vec::new();
+        if p >= 8 && self.lx.at(p - 8, "hydrazido") && p < end {
+            out.push((vec![yl(p)], p + 1));
+        }
+        let (locs, p1) = match self.lx.byte(p) {
+            Some(b'-') => match self.lx.locant_list(p + 1, end) {
+                Some((l, q)) if l.len() == 1 && self.lx.byte(q) == Some(b'-') => (l, q + 1),
+                _ => return out,
+            },
+            _ => (vec![], p),
+        };
+        for (w, name) in [("sulfonamizo", "sulfonamide"), ("sulfinamizo", "sulfinamide"), ("carboxamizo", "carboxamide")] {
+            let q = p1 + w.len();
+            if q <= end && self.lx.at(p1, w) {
+                if let Some(def) = SUFFIXES.iter().find(|d| d.names.contains(&name)) {
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], span: p..q - 1 };
+                    out.push((vec![suf, yl(q - 1)], q));
+                }
+            }
+        }
+        for def in SUFFIXES {
+            for name in def.names {
+                let Some(h) = name.strip_suffix('e').filter(|h| h.ends_with("hydrazid") || h.ends_with("amid") && !matches!(*h, "amid" | "carboxamid" | "sulfonamid" | "sulfinamid")) else { continue };
+                let q = p1 + h.len();
+                if q < end && self.lx.at(p1, h) && self.lx.lo_byte(q) == Some(b'o') {
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], span: p..q };
+                    out.push((vec![suf, yl(q)], q + 1));
                 }
             }
         }
@@ -1815,6 +1853,10 @@ impl<'a> Parser<'a> {
                 let pe = p + stem.len() + "ohydrazide".len();
                 if self.lx.at(p, stem) && self.lx.at(p + stem.len(), "ohydrazide") {
                     out.push((mk(ParentKind::Acid(def, AcidForm::Hydrazide), vec![], vec![], None, pe), pe, false));
+                }
+                // `acetohydrazido`: 語尾の `o` は接尾語として読む (`amido_suffix`)
+                if self.lx.at(p, stem) && self.lx.at(p + stem.len(), "ohydrazido") {
+                    out.push((mk(ParentKind::Acid(def, AcidForm::Hydrazide), vec![], vec![], None, pe - 1), pe - 1, false));
                 }
             }
             // `acetic anhydride` の acetic
