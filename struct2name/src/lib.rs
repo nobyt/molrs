@@ -483,6 +483,8 @@ fn one(m: &Mol, opt: Options) -> Result<String, NameError> {
     }
     let folded = m.fold();
     let m = folded.as_ref().unwrap_or(m);
+    let opened = m.dehydro();
+    let m = opened.as_ref().unwrap_or(m);
     let mut w = assembly::join(m).unwrap_or_else(|| m.clone());
     w.oxides = rings::ring_oxides(&w);
     w.ylium = !opt.single;

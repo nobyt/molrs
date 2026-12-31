@@ -1698,7 +1698,9 @@ impl<'a> Parser<'a> {
             }
             if let Some(close) = self.lx.match_bracket(p + w.len() - 1, end) {
                 if let Some((comps, links)) = self.spiro_components(p + w.len(), close).filter(|x| n == 1 || x.1.len() == n) {
-                    out.push((mk(ParentKind::SpiroRings { comps, links }, vec![], vec![], None, close + 1), close + 1, false));
+                    let par = mk(ParentKind::SpiroRings { comps, links }, vec![], vec![], None, close + 1);
+                    out.extend(self.assembly_enes(&par, close + 1, end).into_iter().map(|(a, q)| (a, q, false)));
+                    out.push((par, close + 1, false));
                 }
             }
         }
@@ -2271,9 +2273,15 @@ impl<'a> Parser<'a> {
         out
     }
 
-    /// 飽和した環の環集合の不飽和語尾 `[1,1'-bi(cyclohexane)]-1,2'-diene` (P-31.1.7)。
+    /// 飽和した環の環集合の不飽和語尾 `[1,1'-bi(cyclohexane)]-1,2'-diene` (P-31.1.7) と、
+    /// `2,2'-spirobi[bicyclo[2.2.1]heptan]-5-ene` (P-31.1.5.3)。
     fn assembly_enes(&self, par: &ParentAst, p: usize, end: usize) -> Vec<(ParentAst, usize)> {
-        let sat = matches!(&par.kind, ParentKind::Assembly { comp, .. } if matches!(comp.parent.kind, ParentKind::Cycle(_) | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. }) && comp.parent.unsat.is_empty());
+        let ring = |c: &SubstAst| matches!(c.parent.kind, ParentKind::Cycle(_) | ParentKind::Bicyclo(_) | ParentKind::Polycyclo { .. }) && c.parent.unsat.is_empty();
+        let sat = match &par.kind {
+            ParentKind::Assembly { comp, .. } => ring(comp),
+            ParentKind::SpiroRings { comps, .. } => comps.iter().all(ring),
+            _ => false,
+        };
         if !sat || self.lx.byte(p) != Some(b'-') {
             return vec![];
         }

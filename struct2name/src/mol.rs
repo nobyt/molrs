@@ -47,6 +47,8 @@ pub struct Mol {
     pub oxides: BTreeSet<usize>,
     /// 環の結合だけで原子価を超える陽イオンを `5lambda5-quinolizin-5-ylium` と書く (P-73.3.1)
     pub ylium: bool,
+    /// 環の C≡C を二重結合として持ち、`didehydro` で書くもの (P-31.2.4)。[`Mol::dehydro`]
+    pub yne: BTreeSet<(usize, usize)>,
 }
 
 /// 倍数命名でつなぐ基の代わりに付ける仮の水素の質量数。
@@ -115,6 +117,7 @@ impl Mol {
             ring_bond: self.ring_bond.iter().filter_map(pair).collect(),
             arom: self.arom.iter().filter_map(pair).collect(),
             ylium: self.ylium,
+            yne: self.yne.iter().filter_map(pair).collect(),
             oxides: self.oxides.iter().filter_map(|x| new.get(x).copied()).collect(),
             sys_of: vec![None; keep.len()],
             ..Mol::default()
@@ -128,6 +131,23 @@ impl Mol {
             w.systems[i].iter().for_each(|&x| w.sys_of[x] = Some(i));
         }
         (w, new)
+    }
+
+    /// 環の中の C≡C を C=C にして `yne` に記録した分子。なければ None。
+    pub fn dehydro(&self) -> Option<Mol> {
+        let plain = |a: usize| self.is_c(a) && self.atoms[a].q == 0 && self.atoms[a].rad == 0;
+        let v: BTreeSet<(usize, usize)> = self.ring_bond.iter().copied().filter(|&(a, b)| self.order(a, b) == 3 && plain(a) && plain(b)).collect();
+        if v.is_empty() {
+            return None;
+        }
+        let mut w = self.clone();
+        for &(a, b) in &v {
+            for (x, y) in [(a, b), (b, a)] {
+                w.adj[x].iter_mut().filter(|e| e.0 == y).for_each(|e| e.1 = 2);
+            }
+        }
+        w.yne = v;
+        Some(w)
     }
 
     pub fn order(&self, a: usize, b: usize) -> u8 {
