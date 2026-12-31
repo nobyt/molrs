@@ -2728,6 +2728,11 @@ impl<'a> Parser<'a> {
                     let links = vec![FusionLink { locants: vec![], letters: vec!['*'], parent_locants: vec![], parent_level: 0 }];
                     out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, parents: vec![], span: p..p2 }], p2));
                 }
+                // 1H-cyclopenta[8]annulene (P-25.3.8.1): 単環どうしなのでどの結合でも同じ
+                if m == 1 && matches!(comp, FusionComp::Carbo(_)) && self.fusion_base(p2, end).iter().any(|b| matches!(b.0, FusionComp::Carbo(_))) {
+                    let links = vec![FusionLink { locants: vec![], letters: vec!['a'], parent_locants: vec![], parent_level: 0 }];
+                    out.push((vec![FusionPrefix { comp: comp.clone(), mult: m, links, parents: vec![], span: p..p2 }], p2));
+                }
                 if self.lx.byte(p2) != Some(b'[') {
                     // dibenzofuran = dibenzo[b,d]furan (記述子の省略は dibenzo だけ)
                     let benzo = matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");

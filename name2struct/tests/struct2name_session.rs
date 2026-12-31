@@ -878,6 +878,8 @@ fn amide_and_hydrazide_prefixes() {
         // 環の二重結合は E/Z の位置番号から始まる
         ("(5Z,7Z,9Z)-benzo[8]annulene-7-carboxylic acid", "C1=CC=C2/C=C\\C(C(=O)O)=C\\C=C/C2=C1"),
         ("benzo[8]annulene", "c1ccc2C=CC=CC=Cc2c1"),
+        ("1H-cyclopenta[8]annulene", "C1C=CC2=C1C=CC=CC=C2"),
+        ("decahydro-1H-cyclopenta[8]annulen-3-ol", "OC1CCC2C1CCCCCC2"),
         // 二つの hydro の炭素の陰イオン
         ("9,10-dihydroanthracene-9,10-diide", "[CH-]1c2ccccc2[CH-]c2ccccc12"),
         ("1,8-dihydronaphthalene-1,8-diide", "[C-]1=CC=CC2=CC=C[C-]=C12"),

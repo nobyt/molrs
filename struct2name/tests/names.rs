@@ -2519,3 +2519,15 @@ fn medium_ring_double_bonds() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 単環どうしの縮合では文字を書かない (P-25.3.8.1)
+#[test]
+fn cycloalka_annulenes() {
+    for (smi, want) in [
+        ("C1CC2CCCCCCC2C1", "decahydro-1H-cyclopenta[8]annulene"),
+        ("C1CC2CCCCCCCCCC2C1", "tetradecahydrocyclopenta[11]annulene"),
+        ("C1CCCC2CCCCCC2C1", "dodecahydroheptalene"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
