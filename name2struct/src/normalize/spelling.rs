@@ -2775,3 +2775,16 @@ pub(super) fn infix_quinone_locants(n: Normalized) -> Normalized {
     hits.sort_by_key(|h| h.0);
     replace_hits(n, &t, hits)
 }
+
+/// `2-Pentanone O-propyl oxime`, `... methanone O-(3-methylbenzoyl) oxime`: O-置換基と oxime の間の空白を詰める
+pub(super) fn split_o_oxime(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.strip_suffix(" oxime").map(str::len) else { return n };
+    let Some(ws) = lo[..k].rfind(' ').map(|p| p + 1) else { return n };
+    let w = &lo[ws..k];
+    if !(w.starts_with("o-") && w.len() > 2) || w.contains("oxime") {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k, k + 1, String::new())])
+}
