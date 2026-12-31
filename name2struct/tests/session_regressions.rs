@@ -3350,3 +3350,11 @@ fn nucleoside_sugar_thio_replacement() {
     same("5'-S-(2-aminoethyl)-N(6)-(4-nitrobenzyl)-5'-thioadenosine", "C1=NC(=C2C(=N1)N(C=N2)[C@H]1[C@@H]([C@@H]([C@H](O1)CSCCN)O)O)NCC1=CC=C(C=C1)[N+](=O)[O-]");
     same("5'-S-1H-indol-3-yl-5'-thio-Adenosine", "C1=NC(=C2C(=N1)N(C=N2)[C@H]1[C@@H]([C@@H]([C@H](O1)CSC1=CNC2=CC=CC=C12)O)O)N");
 }
+
+#[test]
+fn infix_quinone_locants() {
+    // `benzo-1,4-quinone`, `naphtho-1,4-quinone`: ロカントを語幹と quinone の間に書く形
+    same("2,6-di-tert-butylbenzo-1,4-quinone", "C1(C(=CC(C=C1C(C)(C)C)=O)C(C)(C)C)=O");
+    same("naphtho-1,4-quinone", "C1(C=CC(C2=CC=CC=C12)=O)=O");
+    same("2-methylbenzo-1,4-quinone 4-[O-(4-methylbenzoyl)oxime]", "C1(C(=CC(C=C1)=NOC(C1=CC=C(C=C1)C)=O)C)=O");
+}

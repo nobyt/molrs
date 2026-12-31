@@ -413,6 +413,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = amine_acid_chloride_salt(n);
     n = pseudo_halide_words(n);
     n = fatty_acid_amides(n);
+    n = infix_quinone_locants(n);
     n = spelling_variants(n);
     n = p_amide_locant(n);
     n = metal_cation_mult(n);
