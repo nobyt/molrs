@@ -3428,3 +3428,10 @@ fn trailing_reagent_grade_is_ignored() {
     same("6-(2-Chloro-4-methylphenyl)picolinic acid, AldrichCPR", "C(C1=CC=CC(=N1)C1=C(C=C(C=C1)C)Cl)(=O)O");
     same("benzoic acid, >=99%, powder", "C(C1=CC=CC=C1)(=O)O");
 }
+
+#[test]
+fn trailing_stereoisomer_note_is_ignored() {
+    // CAS の `..., stereoisomer` (倒置形の `-` の後も)
+    same("Tricyclo(4.3.1.12,5)undec-3-en-10-ol, stereoisomer", "C1CC2C3CC(C=C3)C(C1)C2O");
+    same("1,4-Methanonaphthalen-9-ol, 1,2,3,4-tetrahydro-, stereoisomer", "C12CCC(C3=CC=CC=C13)C2O");
+}
