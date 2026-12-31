@@ -558,6 +558,21 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             let PrefixBody::Subst(sub) = &pre.body else {
                 return Err(BuildError::Semantic("bad prefix on class word".into()));
             };
+            // `1,3-benzodioxole-5-carbaldehyde 2-quinolinylhydrazone` (PubChem, OPSIN): 1 つの数字のロカントと
+            // ロカントのない環の yl は quinolin-2-yl (母体の 2 位ではない)
+            if matches!(word, ClassWord::Hydrazone | ClassWord::Oxime) && pre.mult == 1 && pre.locants.len() == 1 && pre.locants[0].text.starts_with(|c: char| c.is_ascii_digit())
+                && crate::parser::ring_kind(&sub.parent.kind) && sub.prefixes.is_empty()
+                && matches!(sub.suffixes.as_slice(), [x] if x.def.names[0] == "yl" && x.locants.is_empty())
+            {
+                let mut s2 = (**sub).clone();
+                s2.suffixes[0].locants = pre.locants.clone();
+                if let Ok(g) = build_subst(&s2, ctx) {
+                    if let Some(a) = ["O", "N'", "N"].into_iter().find_map(|l| f.find_label(l)) {
+                        f.attach_sub(a, &g)?;
+                        continue;
+                    }
+                }
+            }
             let g = build_subst(sub, ctx)?;
             let mut locs: Vec<String> = pre.locants.iter().map(|l| l.text.clone()).collect();
             // `acetone phenylhydrazone`, `N,N-dimethylhydrazone`, `methyloxime`: ロカントなしは末端の N' (oxime は O)
@@ -2316,7 +2331,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             continue;
         }
         // `formylhydroxyamino` は formyl(hydroxy)amino (OPSIN と同じ): hydroxy には入れ子にしない
-        if matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "hydroxy") && x.prefixes.is_empty()) {
+        // (`chlorosulfophenyl` も 2-chloro-...-sulfophenyl (OPSIN): 酸の基 sulfo, carboxy, phosphono にも入れ子にしない)
+        if matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "hydroxy" | "sulfo" | "carboxy" | "phosphono")) && x.prefixes.is_empty()) {
             continue;
         }
         // `trimethylpropoxysilane` は兄弟の並び: 括弧もロカントもない倍数付きの前の接頭語は

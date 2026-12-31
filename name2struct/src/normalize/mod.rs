@@ -1683,6 +1683,7 @@ fn open_bracket(x: &str) -> bool {
 
 /// アミドの語の N 置換基 `(2-hydroxy-ethyl)-methyl` を最上位の `-` で分ける。
 /// 分けた各部分は括弧で包まれているか、数字を含まない `...yl` であること。
+/// (`acid methoxy-methyl-amide` (Weinreb アミド) の methoxy も 1 つの置換基)
 fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
     let b = r.as_bytes();
     let mut depth = 0i32;
@@ -1703,7 +1704,7 @@ fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
     }
     let ok = |&(a, e): &(usize, usize)| {
         let x = &r[a..e];
-        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || x.ends_with("yl") && !x.contains(|c: char| c.is_ascii_digit() || c == '-'))
+        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || (x.ends_with("yl") || x.ends_with("oxy")) && !x.contains(|c: char| c.is_ascii_digit() || c == '-'))
     };
     if parts.len() >= 2 && parts.iter().all(ok) {
         parts

@@ -3600,3 +3600,14 @@ fn n_locant_alkyl_is_not_nested_into_n_free_group() {
     same("N-[isopropylsulfonyl]-4-methoxy-benzylamine", "CC(C)S(=O)(=O)NCC1=CC=C(C=C1)OC");
     same("4-(2-Fluoroprop-2-enyl)thiobenzaldehyde", "C=C(CC1=CC=C(C=C1)C=S)F");
 }
+
+#[test]
+fn ring_yl_hydrazone_locant_and_weinreb_amide() {
+    // `2-quinolinylhydrazone` は quinolin-2-yl (母体の 2 位ではない)
+    same("1,3-Benzodioxole-5-carbaldehyde 2-quinolinylhydrazone", "C1OC2=C(O1)C=C(C=C2)C=NNC3=NC4=CC=CC=C4C=C3");
+    same("propanetrione 2-phenylhydrazone", "O=CC(=NNC1=CC=CC=C1)C=O");
+    // `acid methoxy-methyl-amide` = N-methoxy-N-methyl
+    same("2-Pyridin-3-yl-4-trifluoromethyl-thiazole-5-carboxylic acid methoxy-methyl-amide", "CN(C(=O)C1=C(N=C(S1)C2=CN=CC=C2)C(F)(F)F)OC");
+    // 酸の基 sulfo には入れ子にしない
+    same("4-(chlorosulfophenyl)pyridine", "C1=CN=CC=C1C1=C(Cl)C(=CC=C1)S(=O)(=O)O");
+}
