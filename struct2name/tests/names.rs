@@ -2116,6 +2116,13 @@ fn esters_of_boronic_and_borinic_acids() {
         ("NC(=O)OC(N)=O", "dicarbonic diamide"),
         ("NC(=S)SC(N)=S", "1,2,3-trithiodicarbonic diamide"),
         ("CN(C)C(=S)SSC(=S)N(C)C", "N1,N1,N3,N3-tetramethyl-2-dithioperoxy-1,3-dithiodicarbonic diamide"),
+        // シュウ酸と過酸の接頭語 (P-65.1.7.2.1, P-66.1.1.4.1.2, P-66.1.1.4.5.1, P-65.1.4.2)
+        ("OC(=O)C(=O)c1ccccc1C(=O)O", "2-oxalobenzoic acid"),
+        ("OC(=O)C(=O)Nc1ccccc1C(=O)O", "2-(oxaloamino)benzoic acid"),
+        ("NC(=O)C(=O)c1ncccc1C(=O)O", "2-oxamoylpyridine-3-carboxylic acid"),
+        ("NC(=O)C(=O)Nc1ccccc1C(=O)O", "2-(oxamoylamino)benzoic acid"),
+        ("CN(C)C(=O)C(=O)c1ccccc1C(=O)O", "2-(dimethyloxamoyl)benzoic acid"),
+        ("OOC(=O)c1ccccc1C(=O)O", "2-carbonoperoxoylbenzoic acid"),
         // 縮合したグアニジン (P-66.4.1.2.2)
         ("NC(=N)NC(=N)N", "imidodicarbonimidic diamide"),
         ("CCN=C(N(c1ccccc1)c1ccccc1)NC(=N)N", "N'1-ethyl-N1,N1-diphenylimidodicarbonimidic diamide"),

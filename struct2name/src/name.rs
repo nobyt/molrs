@@ -2146,6 +2146,11 @@ impl<'a> Namer<'a> {
                     if hetero && lone && xe == "O" && m.el(y) == "O" && m.adj[y].len() == 1 && m.atoms[y].q <= 0 {
                         return Ok(Sub::simple(&format!("{}{}", self.mark(&[r, k.x, y]), if m.atoms[y].q == -1 { "carboxylato" } else { "carboxy" })));
                     }
+                    if let (true, "O", false) = (lone, xe, self.opt.full) {
+                        if let Some(t) = self.oxalic_sub(r, k.x, y)? {
+                            return Ok(t);
+                        }
+                    }
                     // `hydrazinecarboximidoyl`, `carbamohydrazonoyl` (P-66.4.2.3, P-66.4.3.3)
                     let plain = !self.opt.full && hetero && xe == "N" && m.plain_n(k.x) && m.plain_n(y) && !m.ez.contains_key(&key(r, k.x)) && self.mark(&[r, k.x, y]).is_empty();
                     if plain && lone && m.hydrazine_partner(y).is_some() {
@@ -2226,6 +2231,31 @@ impl<'a> Namer<'a> {
             }
         }
         self.chain_yl(r, from, order, z)
+    }
+
+    /// `r`(=`x`)-`y`: `oxalo`, `oxamoyl`, `dimethyloxamoyl` (P-65.1.7.2.1, P-66.1.1.4.1.2)、`carbonoperoxoyl` (P-65.1.4.2)。
+    fn oxalic_sub(&self, r: usize, x: usize, y: usize) -> R<Option<Sub>> {
+        let m = self.m;
+        let leaf = |b: usize| m.adj[b].len() == 1 && m.atoms[b].q == 0;
+        if m.el(y) == "O" && !m.in_ring(y) && m.atoms[y].q == 0 {
+            let ok = matches!(m.others(y, r)[..], [(b, 1)] if m.el(b) == "O" && leaf(b) && self.mark(&[r, x, y, b]).is_empty());
+            return Ok(ok.then(|| Sub::simple("carbonoperoxoyl")));
+        }
+        let Some(k) = m.acyl(y).filter(|k| m.el(k.x) == "O" && leaf(k.x)) else { return Ok(None) };
+        let rest: Vec<usize> = m.others(y, r).iter().map(|b| b.0).filter(|&b| b != k.x).collect();
+        let &[w] = &rest[..] else { return Ok(None) };
+        if m.in_ring(w) || !self.mark(&[r, x, y, k.x, w]).is_empty() {
+            return Ok(None);
+        }
+        if m.el(w) == "O" && leaf(w) {
+            return Ok(Some(Sub::simple("oxalo")));
+        }
+        if !m.plain_n(w) || m.hydrazine_partner(w).is_some() || m.others(w, y).iter().any(|b| b.1 != 1) {
+            return Ok(None);
+        }
+        let j = self.joined(w, y)?;
+        let simple = j.is_empty();
+        Ok(Some(Sub { text: j + "oxamoyl", simple, amido: None, unit: false }))
     }
 
     /// `hydrazinecarbonyl`, `2-methylhydrazine-1-sulfonyl` の前半 (P-68.3.1.2.4)。
