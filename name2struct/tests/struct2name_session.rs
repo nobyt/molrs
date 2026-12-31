@@ -1078,3 +1078,24 @@ fn phosphoinositide_and_cdp_lipids() {
         same(name, smiles);
     }
 }
+
+/// 糖の簡略表記。期待値は PubChem の構造。
+#[test]
+fn condensed_oligosaccharides() {
+    for (name, smiles) in [
+        ("Rha(a1-3)Rha(a1-3)b-GlcNAc1Me", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]([C@@H](O[C@H]([C@@H]2O)O[C@@H]3[C@H]([C@@H](O[C@@H]([C@H]3O)CO)OC)NC(=O)C)C)O)O)O)O"),
+        ("Man(a1-3)[Man3Me(a1-6)]Man(b)-O-octyl", "CCCCCCCCO[C@H]1[C@H]([C@H]([C@@H]([C@H](O1)CO[C@@H]2[C@H]([C@H]([C@@H]([C@H](O2)CO)O)OC)O)O)O[C@@H]3[C@H]([C@H]([C@@H]([C@H](O3)CO)O)O)O)O"),
+        ("TBDMS(-3)[Bz(-4)]a-D-Alt1Me2Me", "CC(C)(C)[Si](C)(C)O[C@@H]1[C@@H]([C@H](O[C@@H]([C@H]1OC)OC)CO)OC(=O)C2=CC=CC=C2"),
+        ("Bz(4-Me)(-2)[Bz(4-Me)(-3)][Bz(4-Me)(-5)]4-thio-L-Xylf(b)-cytosin-1-yl", "CC1=CC=C(C=C1)C(=O)OC[C@H]2[C@H]([C@@H]([C@H](S2)N3C=CC(=NC3=O)N)OC(=O)C4=CC=C(C=C4)C)OC(=O)C5=CC=C(C=C5)C"),
+        ("Bn(-2)[Bn(-3)][Bn(-4)]6-deoxy-D-glcHept7I(a1-6)[Bn(-2)][Bn(-3)][Bn(-4)]a-Glc1Me", "CO[C@@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO[C@@H]2[C@@H]([C@H]([C@@H]([C@H](O2)CCI)OCC3=CC=CC=C3)OCC4=CC=CC=C4)OCC5=CC=CC=C5)OCC6=CC=CC=C6)OCC7=CC=CC=C7)OCC8=CC=CC=C8"),
+        ("NeuAc(a2-3)Gal(b1-3)[Gal(b1-2)]Gal(b)-O-Bn", "CC(=O)N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O[C@H]2[C@H]([C@H](O[C@H]([C@@H]2O)O[C@H]3[C@H]([C@H](O[C@H]([C@@H]3O[C@H]4[C@@H]([C@H]([C@H]([C@H](O4)CO)O)O)O)OCC5=CC=CC=C5)CO)O)CO)O)O"),
+        ("Man(a1-4)b-Kdo", "C1[C@H]([C@H]([C@H](O[C@@]1(C(=O)O)O)[C@@H](CO)O)O)O[C@@H]2[C@H]([C@H]([C@@H]([C@H](O2)CO)O)O)O"),
+        ("Gal(b1-4)keto-Tag", "C([C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]([C@@H](CO)O)[C@@H](C(=O)CO)O)O)O)O)O"),
+        ("Rha(a1-6)aldehydo-Man", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)OC[C@H]([C@H]([C@@H]([C@@H](C=O)O)O)O)O)O)O)O"),
+        ("Bn(-6)a-MurNAc", "C[C@H](C(=O)O)O[C@@H]1[C@H]([C@H](O[C@@H]([C@H]1O)COCC2=CC=CC=C2)O)NC(=O)C"),
+        ("coumaroyl(3-OMe)(-2)Glc", "COC1=C(C=CC(=C1)/C=C/C(=O)O[C@@H]2[C@H]([C@@H]([C@H](OC2O)CO)O)O)O"),
+    ] {
+        same(name, smiles);
+    }
+    assert!(name2struct::parse("Gal(b1-?)Glc").is_err());
+}

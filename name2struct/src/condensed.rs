@@ -16,7 +16,7 @@ fn call(s: &str) -> Option<(&str, &str)> {
 }
 
 /// `open` の括弧に対応する閉じ括弧
-fn matching(s: &str, open: usize) -> Option<usize> {
+pub(crate) fn matching(s: &str, open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (i, c) in s.char_indices().skip_while(|x| x.0 < open) {
         match c {
@@ -34,7 +34,7 @@ fn matching(s: &str, open: usize) -> Option<usize> {
 }
 
 /// 括弧の外の `sep` で分ける
-fn split_top(s: &str, sep: char) -> Vec<&str> {
+pub(crate) fn split_top(s: &str, sep: char) -> Vec<&str> {
     let (mut out, mut depth, mut st) = (Vec::new(), 0i32, 0);
     for (i, c) in s.char_indices() {
         match c {
@@ -53,8 +53,8 @@ fn split_top(s: &str, sep: char) -> Vec<&str> {
 
 /// 組み立て中の状態: 断片ごとに環の番号を付け替える
 #[derive(Default)]
-struct Ctx {
-    next: usize,
+pub(crate) struct Ctx {
+    pub(crate) next: usize,
 }
 
 const PHENYL: &str = "C1=C{2}C{3}=C{4}C{5}=C{6}1";
@@ -67,7 +67,7 @@ fn link(k: &str) -> Option<String> {
 
 impl Ctx {
     /// 断片の環の番号 (1 桁) を通し番号に
-    fn fresh(&mut self, smi: &str) -> String {
+    pub(crate) fn fresh(&mut self, smi: &str) -> String {
         let mut map: Vec<(char, usize)> = Vec::new();
         let mut out = String::new();
         let (mut bracket, mut mark, mut long) = (false, false, false);
@@ -131,7 +131,7 @@ impl Ctx {
     }
 
     /// 1 価の基 (最初の原子で付く)
-    fn group(&mut self, g: &str) -> Option<String> {
+    pub(crate) fn group(&mut self, g: &str) -> Option<String> {
         const G: &[(&str, &str)] = &[
             ("Me", "C"), ("Et", "CC"), ("Pr", "CCC"), ("Bu", "CCCC"), ("iPr", "C(C)C"), ("iBu", "CC(C)C"), ("sBu", "C(C)CC"), ("tBu", "C(C)(C)C"),
             ("pentyl", "CCCCC"), ("hexyl", "CCCCCC"), ("heptyl", "CCCCCCC"), ("octyl", "CCCCCCCC"), ("nonyl", "CCCCCCCCC"), ("decyl", "CCCCCCCCCC"),
@@ -170,6 +170,12 @@ impl Ctx {
             ("morpholino", "N1CCOCC1"), ("piperidino", "N1CCCCC1"), ("pyrrolidino", "N1CCCC1"), ("piperazino", "N1CCNCC1"), ("4-piperidyl", "C1CCNCC1"), ("3-piperidyl", "C1CCCNC1"), ("tetrahydropyran-4-yl", "C1CCOCC1"), ("indan-2-yl", "C1CC2=CC=CC=C2C1"),
             ("(S)-2-oxopyrrolidin-3-yl", "[C:S]1CCNC1=O"), ("(R)-2-oxopyrrolidin-3-yl", "[C:R]1CCNC1=O"), ("2-oxopyrrolidin-3-yl", "C1CCNC1=O"), ("naphth-1-oyl", "C(=O)C1=CC=CC2=CC=CC=C12"), ("naphth-2-oyl", "C(=O)C1=CC2=CC=CC=C2C=C1"),
             ("1,3-benzodioxol-5-ylmethyl", "CC1=CC2=C(OCO2)C=C1"), ("ureido", "NC(=O)N"),
+            ("coumaroyl", "C(=O)[C:E]=CC1=C{2}C{3}=C(O)C{5}=C{6}1"), ("cinnamoyl", "C(=O)[C:E]=CC1=C{2}C{3}=C{4}C{5}=C{6}1"), ("diphospho", "P(=O)(O)OP(=O)(O)O"), ("triphospho", "P(=O)(O)OP(=O)(O)OP(=O)(O)O"),
+            ("HO", "O"), ("H2N", "N"), ("Me2N", "N(C)C"), ("H2NNH", "NN"), ("HOEt", "CCO"), ("H2NEt", "CCN"), ("HOSO2", "S(=O)(=O)O"), ("Cl3CC(NH)", "C(=N)C(Cl)(Cl)Cl"), ("TAcNH", "NC(=S)C"),
+            ("DMT", "C(C1=CC=CC=C1)(C1=CC=C(OC)C=C1)C1=CC=C(OC)C=C1"), ("MMT", "C(C1=CC=CC=C1)(C1=CC=CC=C1)C1=CC=C(OC)C=C1"), ("levulinoyl", "C(=O)CCC(=O)C"), ("galloyl", "C(=O)C1=CC(O)=C(O)C(O)=C1"), ("N(iPr)2P(OCH2CH2CN)", "P(N(C(C)C)C(C)C)OCCC#N"),
+            ("TrocNH", "NC(=O)OCC(Cl)(Cl)Cl"), ("TfaNH", "NC(=O)C(F)(F)F"), ("CbzNH", "NC(=O)OCC1=CC=CC=C1"), ("BocNH", "NC(=O)OC(C)(C)C"), ("BzNH", "NC(=O)C1=CC=CC=C1"), ("AcNH", "NC(=O)C"), ("ClAcNH", "NC(=O)CCl"), ("isobutyryl", "C(=O)C(C)C"),
+            ("C(=NH)CCl3", "C(=N)C(Cl)(Cl)Cl"), ("C(NH)CCl3", "C(=N)C(Cl)(Cl)Cl"), ("tetradecyl", "CCCCCCCCCCCCCC"), ("dodecyl", "CCCCCCCCCCCC"), ("hexadecyl", "CCCCCCCCCCCCCCCC"), ("octadecyl", "CCCCCCCCCCCCCCCCCC"), ("undecyl", "CCCCCCCCCCC"),
+            ("MeOEt", "CCOC"), ("CH2CH2CN", "CCC#N"),
             ("amidino", "C(=N)N"), ("guanidino", "NC(=N)N"), ("SMe", "SC"), ("CH(NH2)2", "C(N)N"), ("Dnp", "C1=CC=C([N+](=O)[O-])C=C1[N+](=O)[O-]"),
             // C 末端のアミド・エステル
             ("pNA", "NC1=CC=C([N+](=O)[O-])C=C1"), ("AMC", "NC1=CC=C2C(C)=CC(=O)OC2=C1"), ("AFC", "NC1=CC=C2C(C(F)(F)F)=CC(=O)OC2=C1"), ("bNA", "NC1=CC2=CC=CC=C2C=C1"), ("MNA", "NC1=CC(OC)=C2C=CC=CC2=C1"), ("4MbNA", "NC1=CC(OC)=C2C=CC=CC2=C1"),
@@ -216,9 +222,17 @@ impl Ctx {
         if let Some(r) = g.strip_suffix("OCO").filter(|r| !r.is_empty()) {
             return Some(format!("C(=O)O{}", self.group(r)?));
         }
+        // 逆の並び: `BnNH`, `PhS` (糖の `(-2d)` に付く基)
+        for (suf, s) in [("NH", "N"), ("S", "S")] {
+            if let Some(r) = g.strip_suffix(suf).filter(|r| !r.is_empty() && !r.ends_with(['O', 'S', 'P', 'N']) && !r.starts_with(['O', 'S', 'N'])) {
+                if let Some(x) = self.group(r) {
+                    return Some(format!("{s}{x}"));
+                }
+            }
+        }
         for (pre, s) in [("NH", "N"), ("CH2", "C"), ("CO", "C(=O)"), ("O", "O"), ("S", "S"), ("Me", "C"), ("Et", "CC"), ("Pr", "CCC"), ("Bu", "CCCC")] {
             // (`EtNH2`, `EtPh`, `EtOMe`: アルキルの先の基。`MeOSuc`, `MeNHEt` のような逆の並びは表のものだけ)
-            let tail = |r: &str| ["NH2", "OH", "SH", "Ph", "cHex", "cPr", "cPent", "NMe2", "CO2H", "CN", "CF3"].iter().any(|x| r.starts_with(x)) || pre != "Me" && matches!(r, "OMe" | "OEt" | "SMe" | "NHMe");
+            let tail = |r: &str| ["NH2", "OH", "SH", "TMS", "Ph", "cHex", "cPr", "cPent", "NMe2", "CO2H", "CN", "CF3"].iter().any(|x| r.starts_with(x)) || pre != "Me" && matches!(r, "OMe" | "OEt" | "SMe" | "NHMe");
             if let Some(r) = g.strip_prefix(pre).filter(|r| !r.is_empty() && (pre.starts_with(['O', 'S', 'N', 'C']) || tail(r))) {
                 // (`SO2…`, `CO2…` は表のものだけ)
                 if r.starts_with(|c: char| c.is_ascii_digit()) {
@@ -720,7 +734,7 @@ fn chain(cx: &mut Ctx, text: &str) -> Option<(String, usize)> {
 }
 
 /// 塩・溶媒 (`TFA`, `2HCl`)
-fn salt(text: &str) -> Option<(u32, &'static str)> {
+pub(crate) fn salt(text: &str) -> Option<(u32, &'static str)> {
     const SALTS: &[(&str, &str)] = &[
         ("TFA", "OC(=O)C(F)(F)F"),
         ("HCl", "Cl"),
@@ -785,7 +799,12 @@ pub(crate) fn parse_condensed(name: &str) -> Option<ParseResult> {
         c[0].count = m;
         components.append(&mut c);
     }
-    Some(ParseResult {
+    Some(result(name, components))
+}
+
+/// 構造を直接組んだ名前の結果
+pub(crate) fn result(name: &str, components: Vec<Component>) -> ParseResult {
+    ParseResult {
         name: name.to_string(),
         normalized: name.to_string(),
         ast: Default::default(),
@@ -793,11 +812,11 @@ pub(crate) fn parse_condensed(name: &str) -> Option<ParseResult> {
         features: vec![],
         dialects: DialectSet::ALL,
         warnings: vec![],
-    })
+    }
 }
 
 /// 上の断片だけを読む小さな SMILES の読み手 (Kekulé 形、水素は暗黙、環は `%n;`)
-fn read_smiles(s: &str) -> Option<Vec<Component>> {
+pub(crate) fn read_smiles(s: &str) -> Option<Vec<Component>> {
     struct A {
         el: String,
         charge: i8,
