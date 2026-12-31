@@ -31,6 +31,9 @@ pub struct MarkushOptions {
     pub hydrogen: bool,
     /// 2 つ以上の R 基どうしがつながって環を作ってもよいか
     pub linked: bool,
+    /// 2 か所でつながる基 (`-O-CO-`, `*OC(=O)*`) を、逆向きにも当てはめる。false なら左の端
+    /// (1 番の結合点) は、図の CXSMILES で先に書かれた隣 (`LO:` があればその順) につながる
+    pub either_direction: bool,
     /// 骨格の H が、図にない置換基に置き換わっていてもよいか (骨格検索)
     pub extra: bool,
     /// 骨格に書かれた立体が、化合物にも同じ向きで書かれていることを求めるか
@@ -54,6 +57,7 @@ impl Default for MarkushOptions {
             max_repeat: 10,
             hydrogen: true,
             linked: false,
+            either_direction: false,
             extra: false,
             stereo: true,
             abbreviations: true,
@@ -88,7 +92,8 @@ impl MarkushOptions {
     /// - 組み合わせ: `C1-6 alkoxycarbonyl`, `di(C1-6 alkyl)amino`, `phenyl C1-4 alkyl`
     /// - 名前と略号、示性式: `methyl`, `phenyl`, `pyridyl`, `cyano`, `CF3`, `CH2CF3`
     /// - 2 か所でつながる基では `single bond`, `単結合` のほか、`O`, `NH`, `N`, `CH`,
-    ///   `N-methyl`, `N-C1-6 alkyl`, `-CH2-`, `C=O`, `SO2` も使える
+    ///   `N-methyl`, `N-C1-6 alkyl`, `-CH2-`, `C=O`, `SO2` も使える。`-O-CO-` や
+    ///   `-CONH-` の向きは [`MarkushOptions::either_direction`] を参照
     /// - 置換: `optionally substituted aryl` (任意の置換基)、`phenyl optionally substituted
     ///   with halogen`。置換基の並びは次の `;` まで続き、置換されるのは隣の基だけなので、
     ///   ほかの基とは `;` で区切る
@@ -781,8 +786,11 @@ impl Builder<'_> {
             } else if term.ends() != orders.len() {
                 self.ignore("members with a different number of attachment points");
             } else if let Some((smiles, inner)) = term.linker(orders) {
-                let mut m = number_attachments(&parse_cxsmiles(&smiles)?);
-                if let Some((label, terms)) = inner {
+                let shapes = smiles
+                    .iter()
+                    .map(|s| Ok(number_attachments(&parse_cxsmiles(s)?)));
+                let mut shapes = shapes.collect::<Result<Vec<_>, ChemError>>()?;
+                if let (Some((label, terms)), [m]) = (inner, &mut shapes[..]) {
                     // 同じ書き方でも中身が違うことがあるので、番号で区別する
                     let label = format!("{label} #{}", self.inner.len() + 1);
                     // 3 番目の原子が内側の基
@@ -791,7 +799,7 @@ impl Builder<'_> {
                         vec![end("_AP1"), String::new(), label.clone(), end("_AP2")];
                     self.inner.insert(label, terms.to_vec());
                 }
-                linkers.push((i, m));
+                linkers.extend(shapes.into_iter().map(|m| (i, m)));
             } else {
                 out.terms.push((i, term));
             }
@@ -814,7 +822,19 @@ impl Builder<'_> {
             }
             let m = with_attachments(m, orders)
                 .map_err(|e| unsupported(format_args!("member {} of {label}: {e}", i + 1)))?;
-            for part in self.parts(&m, true)? {
+            let mut parts = self.parts(&m, true)?;
+            if self.options.either_direction && orders.len() == 2 {
+                let mut reversed = m;
+                for l in &mut reversed.ext.atom_labels {
+                    match LabelKind::of(l) {
+                        LabelKind::AttachmentPoint(Some(1)) => *l = "_AP2".into(),
+                        LabelKind::AttachmentPoint(Some(2)) => *l = "_AP1".into(),
+                        _ => {}
+                    }
+                }
+                parts.extend(self.parts(&reversed, true)?);
+            }
+            for part in parts {
                 if part.anchors.len() != orders.len() {
                     // 1 か所の結合点しかない基は、2 か所でつながる位置には入らない
                     self.ignore("members with a different number of attachment points");

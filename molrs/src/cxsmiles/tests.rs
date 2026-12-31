@@ -1422,6 +1422,61 @@ fn markush_dative_bonds() {
 }
 
 #[test]
+fn markush_directed_linkers() {
+    let (ester, reverse) = ("CCOC(=O)c1ccccc1", "CCC(=O)Oc1ccccc1");
+    let left = "CC*c1ccccc1 |$;;L;;;;;;$|";
+    let right = "c1ccccc1*CC |$;;;;;;L;;$|";
+    let fits = |figure: &str, options: &MarkushOptions, compound: &str| {
+        !assigned(figure, options, compound).is_empty()
+    };
+    // 言葉でも SMILES でも、左の端は先に書かれた隣につながる
+    for options in [described("L", "-O-CO-"), defined(&[("L", "*OC(=O)*")])] {
+        for (figure, yes, no) in [(left, ester, reverse), (right, reverse, ester)] {
+            assert!(fits(figure, &options, yes) && !fits(figure, &options, no), "{figure}");
+            let either = MarkushOptions {
+                either_direction: true,
+                ..options.clone()
+            };
+            assert!(fits(figure, &either, yes) && fits(figure, &either, no), "{figure}");
+            assert!(!fits(figure, &either, "CCSC(=O)c1ccccc1"));
+        }
+    }
+    for (words, yes, no) in [
+        ("-CO-O-", reverse, ester),
+        ("-COO-", reverse, ester),
+        ("-CO2-", reverse, ester),
+        ("-CONH-", "CCC(=O)Nc1ccccc1", "CCNC(=O)c1ccccc1"),
+        ("-NHC(O)-", "CCNC(=O)c1ccccc1", "CCC(=O)Nc1ccccc1"),
+        ("-SO2NH-", "CCS(=O)(=O)Nc1ccccc1", "CCNS(=O)(=O)c1ccccc1"),
+        ("-CH2-O-", "CCCOc1ccccc1", "CCOCc1ccccc1"),
+        ("-O(CH2)2-", "CCOCCc1ccccc1", "CCCCOc1ccccc1"),
+        ("O or -OCH2-", "CCOCc1ccccc1", "CCCOc1ccccc1"),
+        ("-(CH2)1-3-O-", "CCCCCOc1ccccc1", "CCOCc1ccccc1"),
+        ("-(CH2)1-3-O-", "CCCOc1ccccc1", "CCCCCCOc1ccccc1"),
+        ("-O-(CH2)0-2-", "CCOc1ccccc1", "CCOCCCc1ccccc1"),
+        ("-(CH2)2-4-", "CCCCCc1ccccc1", "CCCc1ccccc1"),
+        ("-O-C1-4 alkylene-", "CCOC(C)Cc1ccccc1", "CCC(C)COc1ccccc1"),
+        ("-C1-4 alkylene-NH-CO-", "CCCCNC(=O)c1ccccc1", "CCNC(=O)c1ccccc1"),
+        ("-O-linear C2-4 alkylene-", "CCOCCCc1ccccc1", "CCOC(C)c1ccccc1"),
+        ("-O-C2-4 alkylene-O-", "CCOCC(C)Oc1ccccc1", "CCOCOc1ccccc1"),
+    ] {
+        let options = described("L", words);
+        assert!(fits(left, &options, yes), "{words}");
+        assert!(!fits(left, &options, no), "{words}");
+    }
+    // 1 価の基や、カルボキシラートかもしれない `CO2` は、つなぎとして読まない
+    for (words, compound) in [
+        ("CONH2", "NC(=O)c1ccccc1"),
+        ("CH2OH", "OCc1ccccc1"),
+        ("-CH2-OCH3", "COCc1ccccc1"),
+        ("COOH", "OC(=O)c1ccccc1"),
+    ] {
+        assert!(fits("*c1ccccc1 |$L;;;;;;$|", &described("L", words), compound), "{words}");
+    }
+    assert!(MarkushOptions::default().describe("L", "CO2").is_err());
+}
+
+#[test]
 fn markush_haptic_bonds() {
     let fits = |figure: &str, options: &MarkushOptions, compound: &str| {
         let target = MarkushTarget::from_cxsmiles(&parse(compound)).unwrap();
@@ -1630,7 +1685,7 @@ fn markush_linker_words() {
     assert!(assigned(two, &both, no).is_empty());
     // 1 か所でつながる位置では使われず、向きの決まらない基は読まない
     assert!(assigned("*c1ccccc1 |$X;;;;;;$|", &described("X", "O"), "Oc1ccccc1").is_empty());
-    for words in ["-O-CO-", "-CH2-O-", "optionally substituted NH", "SO2 optionally substituted with alkyl", "NH substituted with two alkyl"] {
+    for words in ["-O-alkylene-", "-O-C1-20 alkylene-", "-(CH2)0-3-", "-(CH2)n-O-", "optionally substituted NH", "SO2 optionally substituted with alkyl", "NH substituted with two alkyl"] {
         assert!(MarkushOptions::default().describe("X", words).is_err(), "{words}");
     }
 }

@@ -40,6 +40,7 @@ fn main() {
         match (arg.as_str(), &query) {
             ("--linked", _) => options.linked = true,
             ("--extra", _) => options.extra = true,
+            ("--either-direction", _) => options.either_direction = true,
             ("--no-hydrogen", _) => options.hydrogen = false,
             ("--no-stereo", _) => options.stereo = false,
             ("--no-abbreviations", _) => options.abbreviations = false,
