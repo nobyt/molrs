@@ -54,7 +54,8 @@ fn chain_name(spec: &str) -> Option<(String, bool)> {
     if let Some((_, acyl)) = EICOSANOIDS.iter().find(|(k, _)| k.eq_ignore_ascii_case(spec)) {
         return Some((acyl.to_string(), true));
     }
-    let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-") {
+    // (`o-` も O- (エーテル))
+    let (kind, branch, rest) = if let Some(r) = spec.strip_prefix("O-").or_else(|| spec.strip_prefix("o-")) {
         (Kind::Alkyl, None, r)
     } else if let Some(r) = spec.strip_prefix("P-") {
         (Kind::Alkenyl, None, r)
