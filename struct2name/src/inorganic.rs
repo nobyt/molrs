@@ -211,6 +211,9 @@ pub fn name(m: &Mol) -> Option<String> {
     if m.atoms.len() == 2 && m.atoms.iter().all(|a| a.el == "O" && a.h == 1) {
         return Some("hydrogen peroxide".into());
     }
+    if m.atoms.len() == 2 && m.order(0, 1) == 3 && m.atoms.iter().all(|a| a.h == 0) && [(0, 1), (1, 0)].iter().any(|&(a, b)| m.el(a) == "N" && m.atoms[a].q == 0 && m.el(b) == "O" && m.atoms[b].q == 1) {
+        return Some("nitrosonium".into());
+    }
     if m.atoms.len() == 2 && m.atoms[0].el == m.atoms[1].el && m.atoms.iter().all(|a| a.h == 0 && a.q == 0) {
         let t = match m.el(0) { "F" => "difluorine", "Cl" => "dichlorine", "Br" => "dibromine", "I" => "diiodine", "O" if m.order(0, 1) == 2 => "dioxygen", "S" if m.order(0, 1) == 2 => "disulfur", "N" if m.order(0, 1) == 3 => "dinitrogen", _ => return None };
         return Some(t.into());

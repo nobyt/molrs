@@ -1995,5 +1995,6 @@ fn ammonium_bridges() {
     check(&[
         ("C[N+]1(C)CCC23CCCCC2C1Cc1ccc(O)cc13", "6-hydroxy-11,11-dimethyl-1,3,4,9,10,10a-hexahydro-2H-10,4a-(azanoethano)phenanthren-11-ium"),
         ("C[N+]1(C)C2CCC1c1ccccc12", "9,9-dimethyl-1,2,3,4-tetrahydro-1,4-azanonaphthalen-9-ium"),
+        ("N#[O+].F[B-](F)(F)F", "nitrosonium tetrafluoroborate"),
     ]);
 }
