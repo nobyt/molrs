@@ -3407,3 +3407,24 @@ fn bracketed_ring_group_methylamine_is_methanamine() {
     same("(3-Aminopropyl)(benzyl)methylamine", "CN(CCCN)CC1=CC=CC=C1");
     same("(3-Chlorobenzo[b]thiophen-2-ylmethyl)methylamine", "CNCC1=C(C2=CC=CC=C2S1)Cl");
 }
+
+#[test]
+fn trailing_purity_is_ignored() {
+    // 試薬の純度 `, 95%`, `,98.00%`, ` 99%` は読み捨てる
+    same("6-(2-Chloro-4-methylphenyl)picolinic acid, 95%", "C(C1=CC=CC(=N1)C1=C(C=C(C=C1)C)Cl)(=O)O");
+    same("benzoic acid 99%", "C(C1=CC=CC=C1)(=O)O");
+}
+
+#[test]
+fn trailing_cis_trans_annotation() {
+    // NIST の `..., trans` / `..., cis`: 立体の接頭語として読む (CAS の倒置形も)
+    same("Cyclopentane, 1-butyl-3-methyl, trans", "CCCC[C@@H]1CC[C@H](C1)C");
+    same("2-Hydroxy-cycloheptanecarboxylic acid ethyl ester, trans", "CCOC(=O)[C@@H]1CCCCC[C@H]1O");
+}
+
+#[test]
+fn trailing_reagent_grade_is_ignored() {
+    // Sigma-Aldrich の品目の注記 `, AldrichCPR`, `, >=99%, powder` は読み捨てる
+    same("6-(2-Chloro-4-methylphenyl)picolinic acid, AldrichCPR", "C(C1=CC=CC(=N1)C1=C(C=C(C=C1)C)Cl)(=O)O");
+    same("benzoic acid, >=99%, powder", "C(C1=CC=CC=C1)(=O)O");
+}
