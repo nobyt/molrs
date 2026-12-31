@@ -254,3 +254,22 @@ pub(super) fn single_atom_parent(k: &ParentKind) -> bool {
         _ => false,
     }
 }
+
+/// `N-ethylphenoxyacetamide`, `N-ethylmorpholinoacetamide` を N-(ethylphenoxy) と読む解釈: N のロカントの
+/// 接頭語で、ロカントのない鎖のアルキルを N のない基 (phenoxy, 環の `-ino` の基) に入れ子にしたもの。
+/// PubChem/OPSIN は兄弟 (N-ethyl と phenoxy) で読む (build の regroup_variants の規則と揃える)
+pub(super) fn alkyl_nested_after_n_locant(s: &SubstAst) -> usize {
+    s.prefixes
+        .iter()
+        .filter(|p| {
+            !p.locants.is_empty()
+                && p.locants.iter().all(|l| l.text.starts_with('N'))
+                && matches!(&p.body, PrefixBody::Subst(x) if x.span.end == p.span.end
+                    && x.prefixes.len() == 1
+                    && x.prefixes[0].locants.is_empty()
+                    && matches!(&x.parent.kind, ParentKind::Group(g) if crate::build::N_FREE_CARRIERS.contains(&g.names[0]))
+                    && matches!(&x.prefixes[0].body, PrefixBody::Subst(i) if matches!(i.parent.kind, ParentKind::Chain(_)) && i.prefixes.is_empty()))
+        })
+        .count()
+}
+

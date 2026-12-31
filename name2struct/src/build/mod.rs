@@ -2305,6 +2305,16 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         {
             continue;
         }
+        // `N-ethylphenoxyacetamide`, `N,N-diethylmorpholinoacetamide` (PubChem, OPSIN): N のロカントの付いた接頭語は、
+        // N のない基 (phenoxy, 環の `-ino` の基) には入れ子にしない (N-ethyl と phenoxy は兄弟)
+        // (前のものは括弧のない鎖のアルキルだけ: `N-(4-methylphenyl)sulfonyl` は入れ子)
+        if !ps[c - 1].locants.is_empty()
+            && ps[c - 1].locants.iter().all(|l| l.text.starts_with('N'))
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end == ps[c - 1].span.end && x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(_)))
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if N_FREE_CARRIERS.contains(&g.names[0])))
+        {
+            continue;
+        }
         // `formylhydroxyamino` は formyl(hydroxy)amino (OPSIN と同じ): hydroxy には入れ子にしない
         if matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "hydroxy") && x.prefixes.is_empty()) {
             continue;
@@ -4259,4 +4269,7 @@ fn biogenic_amine_n_prefixes(s: &SubstAst) -> R<Option<SubstAst>> {
     }
     Ok(Some(m))
 }
+
+/// N のロカントの鎖のアルキルを入れ子にしない基 (`regroup_variants` と parser の rank で同じもの)
+pub(crate) const N_FREE_CARRIERS: &[&str] = &["phenoxy", "benzyloxy", "morpholino", "piperidino", "pyrrolidino", "thiomorpholino"];
 
