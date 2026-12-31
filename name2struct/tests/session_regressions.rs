@@ -3523,3 +3523,12 @@ fn trailing_mass_spec_and_free_acid_notes() {
     let b = name2struct::parse("3-Hydroxyisovaleryl-CoA").unwrap().to_smiles().unwrap();
     assert_eq!(a, b);
 }
+
+#[test]
+fn acylcarnitines() {
+    // アシルは 3 位の O。L = 3R。塩化物では陽イオン (COOH)
+    same("Octanoylcarnitine", "CCCCCCCC(=O)OC(CC(=O)[O-])C[N+](C)(C)C");
+    same("Acetyl-L-Carnitine", "CC(=O)O[C@H](CC(=O)[O-])C[N+](C)(C)C");
+    same("Carnitine Chloride", "C[N+](C)(C)CC(CC(=O)O)O.[Cl-]");
+    same("Isovaleryl l-carnitine chloride", "CC(C)CC(=O)O[C@H](CC(=O)O)C[N+](C)(C)C.[Cl-]");
+}
