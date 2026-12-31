@@ -716,8 +716,9 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Subst(s) => {
                 // `hydrogen` は空の断片で表し、陰イオンの部位を中和する (エステルの後に割り当てる)
-                for _ in 0..s.acid_h {
-                    acid_h.push(s.acid_site);
+                match s.acid_site.filter(|x| x.contains(',')) {
+                    Some(l) => acid_h.extend(l.split(',').map(Some)),
+                    None => acid_h.extend((0..s.acid_h).map(|_| s.acid_site)),
                 }
                 let mut f = build_subst(s, ctx)?;
                 // `chlorozinc(1+)`: 書いた電荷は母体の金属の原子に

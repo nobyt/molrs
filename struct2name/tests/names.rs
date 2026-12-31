@@ -2045,3 +2045,24 @@ fn polyphosphoric_acids() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// チオ酸は水素の付く原子を並べる (P-65.2.1.5, P-67.1.2.6)。
+#[test]
+fn thio_acids_of_phosphorus_and_carbon() {
+    for (s, n) in [
+        ("OP(=S)(O)O", "phosphorothioic O,O,O-acid"),
+        ("OP(=S)(O)S", "phosphorodithioic O,O,S-acid"),
+        ("CP(=O)(O)S", "methylphosphonothioic O,S-acid"),
+        ("CNP(=S)(O)O", "N-methylphosphoramidothioic O,O-acid"),
+        ("CCP(=[Se])(O)O", "ethylphosphonoselenoic O,O-acid"),
+        ("CCOP(=S)(O)O", "O-ethyl O,O-dihydrogen phosphorothioate"),
+        ("CCOP(=O)(O)S", "O-ethyl O,S-dihydrogen phosphorothioate"),
+        ("CCSP(=O)(O)O", "S-ethyl O,O-dihydrogen phosphorothioate"),
+        ("OP(=S)(O)[O-].[Na+]", "sodium O,O-dihydrogen phosphorothioate"),
+        ("OC(=O)S", "carbonothioic S-acid"),
+        ("OC(=S)O", "carbonothioic O,O-acid"),
+        ("SC(=S)S", "carbonotrithioic acid"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}
