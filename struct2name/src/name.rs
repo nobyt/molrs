@@ -1115,8 +1115,13 @@ impl<'a> Namer<'a> {
             text.push(' ');
             text.push_str(&if n > 1 { format!("{}{}", di(n), suf.tail) } else { suf.tail.to_string() });
         }
+        // 対称な二酸では番号が要らない: `ethyl methyl butanedioate` (P-65.6.3.3.2.1)
+        let even = !self.opt.full && n == 2 && plain && match skel {
+            Skel::Chain(p) => !suf.term.is_empty() && p.windows(2).all(|w| self.m.order(w[0], w[1]) == 1) && p.iter().all(|&a| self.m.is_c(a)),
+            Skel::Ring(s) => text.starts_with("benzene-") && self.m.systems[*s].len() == 6,
+        };
         if (rank::ANHYDRIDE..=rank::PEROXYANHYDRIDE).contains(&suf.rank) {
-            return Ok((b.score, self.anhydride(used, &text)?));
+            return Ok((b.score, self.anhydride(used, &text, even)?));
         }
         if used.iter().any(|g| !g.esters.is_empty()) {
             let none = HashMap::new();
@@ -1126,20 +1131,15 @@ impl<'a> Namer<'a> {
                     rs.push((a, tag, self.sub(r, o, 1, None)?));
                 }
             }
-            // 対称な二酸では番号が要らない: `ethyl methyl butanedioate` (P-65.6.3.3.2.1)
-            let even = !self.opt.full && n == 2 && plain && match skel {
-                Skel::Chain(p) => !suf.term.is_empty() && p.windows(2).all(|w| self.m.order(w[0], w[1]) == 1) && p.iter().all(|&a| self.m.is_c(a)),
-                Skel::Ring(s) => text.starts_with("benzene-") && self.m.systems[*s].len() == 6,
-            };
             let words = self.ester_words(&rs, if even { &none } else { &b.num }, n)?;
             text = format!("{words} {text}");
         }
         Ok((b.score, text))
     }
 
-    fn anhydride(&self, used: &[&Group], acid: &str) -> R<String> {
+    fn anhydride(&self, used: &[&Group], acid: &str, even: bool) -> R<String> {
         if used.len() != 1 {
-            return Err(NameError::Unsupported("polyanhydride".into()));
+            return self.polyanhydride(used, acid, even);
         }
         let &(o, r, tag) = &used[0].esters[0];
         let c = used[0].c.unwrap();
@@ -1154,6 +1154,28 @@ impl<'a> Namer<'a> {
         let a1 = if acid.is_empty() { return Err(NameError::Unsupported("anhydride".into())) } else { self.acid_word(c, o)? };
         let a2 = self.acid_word(r, far)?;
         Ok(anhydride_words([a1, a2], word))
+    }
+
+    /// `diacetic butanedioic dianhydride`, `acetic butanedioic propanoic dianhydride` (P-65.7.6)。
+    /// 番号の要るもの (`4-… 2-methylbutanedioic 1-propanoic dianhydride`) は書かない。
+    fn polyanhydride(&self, used: &[&Group], acid: &str, even: bool) -> R<String> {
+        let no = || NameError::Unsupported("polyanhydride".into());
+        if self.opt.full || acid.is_empty() || used.iter().any(|g| !g.esters[0].2.is_empty()) {
+            return Err(no());
+        }
+        let mut far = used.iter().map(|g| self.acid_word(g.esters[0].1, g.esters[0].0)).collect::<R<Vec<_>>>()?;
+        far.sort_by_key(|x| crate::text::alpha_key(&x.0));
+        let k = ["di", "tri", "tetra"].get(far.len() - 2).ok_or_else(no)?;
+        if far.iter().all(|x| x.0 == far[0].0) {
+            // `di(but-2-enoic)`
+            let sub = Sub { simple: !far[0].1, text: far[0].0.clone(), amido: None, unit: false };
+            let many = if sub.simple && sub.text.contains('-') { format!("{k}({})", sub.text) } else { times(far.len(), &sub, false) };
+            return Ok(format!("{many} {acid} {k}anhydride"));
+        }
+        if !even || far.len() != 2 {
+            return Err(no());
+        }
+        Ok(format!("{} {acid} {} dianhydride", far[0].0, far[1].0))
     }
 
     /// 無水物の片方の酸の語 (`acetic`, `cyclohexanecarboxylic`) と、置換基があるか。
@@ -2375,6 +2397,18 @@ impl<'a> Namer<'a> {
         Ok(Some(Sub { text: j + "oxamoyl", simple, amido: None, unit: false }))
     }
 
+    /// `triazan-1-yl`, `3-phenyltetraaza-1,3-dien-1-yl`, `triazan-1-ylidene` (P-68.3.1.4.1)。
+    fn azane_sub(&self, r: usize, from: usize, order: u8) -> R<Option<Sub>> {
+        let set = self.azane_atoms(r, from);
+        if set.len() < 3 || order > 2 {
+            return Ok(None);
+        }
+        Ok(self.azane_chain(&set, Some((r, from)), &[])?.map(|a| {
+            let root = a.root.strip_suffix('e').unwrap_or(&a.root);
+            Sub::complex(format!("{}{}{root}-{}-yl{}", a.st, Prefixes::new(a.v).text(false), a.at, if order == 2 { "idene" } else { "" }))
+        }))
+    }
+
     /// `hydrazinecarbonyl`, `2-methylhydrazine-1-sulfonyl` の前半 (P-68.3.1.2.4)。
     fn hydrazine_acyl(&self, y: usize, c: usize) -> R<Option<String>> {
         let m = self.m;
@@ -2517,6 +2551,9 @@ impl<'a> Namer<'a> {
                 let st = m.ez.get(&key(r, b)).map(|z| format!("(1{z})-")).unwrap_or_default();
                 return Ok(Sub::complex(format!("{st}{}triaz-1-en-1-yl", Prefixes::new(v).text(false))));
             }
+            if let Some(s) = self.azane_sub(r, from, order)? {
+                return Ok(s);
+            }
             // ジアゼニル
             if m.plain_n(r) && m.plain_n(b) && m.el(b) == "N" {
                 let st = m.ez.get(&key(r, b)).map(|z| format!("({z})-")).unwrap_or_default();
@@ -2541,9 +2578,12 @@ impl<'a> Namer<'a> {
                 return Ok(s);
             }
         }
+        if let Some(s) = self.azane_sub(r, from, order)? {
+            return Ok(s);
+        }
         // ヒドラジニル
         if m.plain_n(r) && order <= 2 {
-            if let Some(b) = m.hydrazine_partner(r).filter(|&b| b != from) {
+            if let Some(b) = m.adj[r].iter().find(|&&(b, o)| o == 1 && b != from && m.plain_n(b)).map(|x| x.0) {
                 let mut l = Vec::new();
                 for (n, c, k) in [(r, from, 1usize), (b, r, 2)] {
                     for &(x, o) in &m.others(n, c) {

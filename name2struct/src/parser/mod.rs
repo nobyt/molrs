@@ -605,7 +605,9 @@ impl<'a> Parser<'a> {
                 // 接頭語のない陰イオンの語だけ)
                 let anion = matches!(s.parent.kind, ParentKind::Acid(_, AcidForm::Anion)) && s.prefixes.is_empty()
                     || s.suffixes.last().is_some_and(|x| (x.def.charge < 0 || x.def.groups.iter().any(|g| g.0.contains("-]"))) && s.prefixes.is_empty());
-                if m > 1 && !s.is_substituent() && !anion {
+                // `diacetic butanedioic dianhydride` (P-65.7.6.1)
+                let acid = s.prefixes.is_empty() && self.lx.lo(p, en).ends_with("ic");
+                if m > 1 && !s.is_substituent() && !anion && !acid {
                     continue;
                 }
                 s.word_mult = m;

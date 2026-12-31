@@ -203,6 +203,11 @@ impl Mol {
         self.adj[n].iter().find(|&&(b, o)| o == 1 && self.plain_n(b)).map(|x| x.0)
     }
 
+    /// ヒドラジドの N' になる窒素: その先にも窒素が続けばアミド (`N-(triazan-1-yl)benzamide`, P-58.3.2)。
+    pub fn hydrazide_n(&self, n: usize) -> Option<usize> {
+        self.hydrazine_partner(n).filter(|&b| !self.ylium || self.others(b, n).iter().all(|x| !self.plain_n(x.0)))
+    }
+
     /// N-オキシドの O-, ニトロの O- など、隣の陽イオンと打ち消す電荷。
     pub fn ylide_pair(&self, a: usize) -> bool {
         let q = self.atoms[a].q;
@@ -512,7 +517,7 @@ fn carbon(m: &Mol, c: usize, out: &mut Vec<Group>) {
             if !m.plain_n(yy) {
                 return;
             }
-            let hyd = m.hydrazine_partner(yy);
+            let hyd = m.hydrazide_n(yy);
             match (xe, hyd) {
                 ("O", Some(n2)) if m.adj[yy].iter().all(|x| x.1 == 1) => {
                     let mut g = mk(s(HYDRAZIDE, "hydrazide", "carbohydrazide", ""));
@@ -803,7 +808,7 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
                 group(Suffix { rank: HALIDE + 7, term: "", add: if s6 { "sulfonyl" } else { "sulfinyl" }, on: "", tail: w, ..Suffix::default() }, None, z, core)
             } else if !m.plain_n(yy) {
                 return;
-            } else if let Some(n2) = m.hydrazine_partner(yy).filter(|_| m.adj[yy].iter().all(|x| x.1 == 1)) {
+            } else if let Some(n2) = m.hydrazide_n(yy).filter(|_| m.adj[yy].iter().all(|x| x.1 == 1)) {
                 core.push(n2);
                 let mut g = group(s(HYDRAZIDE + 4, "", if s6 { "sulfonohydrazide" } else { "sulfinohydrazide" }, ""), None, z, core);
                 g.tags = vec![(yy, "N"), (n2, "N'")];
