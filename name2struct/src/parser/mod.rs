@@ -864,6 +864,14 @@ impl<'a> Parser<'a> {
                         cands.push((Some(Locant { text, span: is..q, lambda: None }), q));
                     }
                 }
+                // `3a1S`: 縮合環の内部の炭素
+                if lp + 1 < ie && bytes[lp].is_ascii_lowercase() && bytes[lp + 1].is_ascii_digit() {
+                    let mut q = lp + 2;
+                    while q < ie && bytes[q] == b'\'' {
+                        q += 1;
+                    }
+                    cands.push((Some(Locant { text: self.lx.text()[is..q].to_string(), span: is..q, lambda: None }), q));
+                }
                 // `1(1')E`, `1(10)E`: 二重結合の両端
                 if self.lx.byte(lp) == Some(b'(') {
                     if let Some((_, q)) = self.lx.locant(lp + 1, ie).filter(|x| self.lx.byte(x.1) == Some(b')')) {

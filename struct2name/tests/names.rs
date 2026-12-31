@@ -2457,3 +2457,15 @@ fn polyanhydrides() {
         assert_eq!(smiles_to_iupac(s).unwrap(), n);
     }
 }
+
+/// 縮合環の内部の原子の番号 (P-25.3.3)
+#[test]
+fn interior_locants() {
+    for (s, n) in [
+        ("C1CCC2CCCC3CCCC1C23C", "3a1-methyldodecahydro-1H-phenalene"),
+        ("C[N+]12C3CCCC1CCCC2CCC3", "10-methyldodecahydropyrido[2,1,6-de]quinolizin-10-ium"),
+        ("C1=CC=C2C=CC3=CC=CC4=CC=C1C2C34", "3a1,5a1-dihydropyrene"),
+    ] {
+        assert_eq!(smiles_to_iupac(s).unwrap(), n);
+    }
+}

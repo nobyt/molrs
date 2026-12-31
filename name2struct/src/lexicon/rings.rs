@@ -1325,6 +1325,9 @@ static TABLE: &[RingDef] = &[
     // CAS `Glutarimide, 2-X-N-Y-`: 番号はグルタル酸のもの (2 は C=O の隣)
     RingDef { allow_suffix: false, ..r("glutarimide", "glutarimid", "O=C1CCCC(=O)N1", "- 1 2 3 4 5 - N", sets::TRADITIONAL) },
     // 9,10-dihydro-9,10-[1,2]benzenoanthracene。3 つ目の環の CH は 11-14 (11 が C9 側、PubChem `2,7,14-triamino`)
+    // 不斉配位子 SPINOL の亜リン酸エステル: 二つの indene が 1 位の炭素 (スピロ) を共有する。縮合命名の規則に合わない名前
+    // `diindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocine` を `normalize/spelling.rs` でこの語にする
+    r("spirodiindenodioxaphosphocine", "spirodiindenodioxaphosphocin", "c1ccc2ccC34ccc5cccc(c35)OPOc1c24", "1 2 3 3a 4 5 5a 6 7 7a 8 9 10 10a 13c 11 12 13 13a 13b", sets::TRADITIONAL),
     r("triptycene", "triptycen", "C12c3ccccc3C(c3ccccc31)c3ccccc32", "9 9a 1 2 3 4 4a 10 10a 5 6 7 8 8a 14a 14 13 12 11 10b", sets::TRADITIONAL),
     RingDef { allow_suffix: false, ..r("chalcone", "chalcon", "O=C(/C=C/c1ccccc1)c1ccccc1", "- - alpha beta 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'", sets::OLD) },
     RingDef { allow_suffix: false, ..r("pinacol", "pinacol", "CC(C)(O)C(C)(C)O", "1 2 - - 3 4 - -", sets::OLD) },

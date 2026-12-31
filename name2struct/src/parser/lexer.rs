@@ -251,6 +251,9 @@ impl<'a> Lexer<'a> {
             }
             if q < end && b[q].is_ascii_lowercase() && self.is_delim(q + 1) {
                 q += 1;
+            } else if q + 1 < end && (b[q].is_ascii_lowercase() || b[q] == b'^') && b[q + 1].is_ascii_digit() && self.is_delim(q + 2) {
+                // 縮合環の内部の炭素 `3a1`, `4^1` (P-25.3.3.3)
+                q += 2;
             }
         } else if let Some(g) = GREEK_LOCANTS.iter().find(|g| self.s.get(q..).is_some_and(|r| r.starts_with(**g))) {
             // CAS の鎖の位置 `alpha,alpha-dimethyl`, `beta-hydroxy`

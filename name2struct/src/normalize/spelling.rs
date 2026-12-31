@@ -258,8 +258,11 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // BINOL `1,1'-bi-2-naphthol` = 1,1'-binaphthalene-2,2'-diol
         ("bi-2-naphthol", "binaphthalene-2,2'-diol", false, false, ""),
         ("bi-2-naphthalenol", "binaphthalene-2,2'-diol", false, false, ""),
-        ("-alpha]pyrimidin", "-a]pyrimidin", false, false, ""),
-        ("-alpha]pyridin", "-a]pyridin", false, false, ""),
+        // 縮合の結合 a が alpha に化けたもの `[1,2,4]triazolo[3,4-alpha]phthalazine`
+        ("-alpha]", "-a]", false, false, ""),
+        // Lexichem の `5,6-dihydroiindeno[7,1-de:1',7'-fg]…` (d が落ちている)
+        ("hydroiindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "hydrospirodiindenodioxaphosphocin", false, false, ""),
+        ("diindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocin", "spirodiindenodioxaphosphocin", false, false, ""),
         ("'']bipyridin", "']bipyridin", false, false, ""),
         ("o-cresyl", "2-methylphenyl", false, false, ""),
         ("m-cresyl", "3-methylphenyl", false, false, ""),

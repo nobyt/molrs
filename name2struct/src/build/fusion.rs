@@ -578,6 +578,10 @@ fn r1(v: f64) -> i64 {
     (v * 10.0).round() as i64
 }
 
+/// `ALT_NUMBERING` がこれ以上なら、CAS の配向の規則 (左下と横列の上の環を数えない) の番号付けから選ぶ。
+/// ストリキニーネ `4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one`。
+pub const CAS_ORIENTATION: usize = 100;
+
 thread_local! {
     /// 何番目に良い番号付けを使うか (0 が規則どおり)。PubChem (Lexichem) の名前には規則と違う
     /// 配向の番号を使うものがあり (`pyrrolo[2,3-b]indole` の 8b)、ロカントが見つからないときに試す。
@@ -592,8 +596,9 @@ pub fn number_fused(f: &Frag) -> Result<Vec<String>, BuildError> {
     if k == 0 {
         return Ok(numberings(f, false)?.swap_remove(0));
     }
-    let mut all = numberings(f, true)?;
+    let mut all = numberings_by(f, true, k >= CAS_ORIENTATION)?;
     sort_by_rules(f, &mut all);
+    let k = if k >= CAS_ORIENTATION { k - CAS_ORIENTATION } else { k };
     if k >= all.len() {
         return Err(BuildError::Locant("no alternative fusion numbering".into()));
     }
@@ -602,6 +607,11 @@ pub fn number_fused(f: &Frag) -> Result<Vec<String>, BuildError> {
 
 /// 配向規則を満たす番号付けを全部 (`all`) または最良の 1 つ返す。
 pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
+    numberings_by(f, all, false)
+}
+
+/// `cas`: 横列と右上の環の数だけで配向を選ぶ (CAS の規則)。
+fn numberings_by(f: &Frag, all: bool, cas: bool) -> Result<Vec<Vec<String>>, BuildError> {
     let rings = rings_of(f);
     if rings.is_empty() {
         return Err(BuildError::Semantic("no rings in fused system".into()));
@@ -697,6 +707,11 @@ pub fn numberings(f: &Frag, all: bool) -> Result<Vec<Vec<String>>, BuildError> {
         }
     }
     }
+    if cas {
+        for c in &mut cands {
+            c.0 = (c.0 .0, c.0 .1, 0, 0);
+        }
+    }
     let best = cands.iter().map(|c| c.0).max().unwrap();
     let mut numberings: Vec<Vec<String>> = Vec::new();
     for (score, pos, cen) in cands.iter().filter(|c| c.0 == best) {
@@ -758,6 +773,67 @@ fn sort_by_rules(f: &Frag, numberings: &mut [Vec<String>]) {
         (het, by_el, fc, fh, near, ic)
     };
     numberings.sort_by_key(key);
+}
+
+/// 縮合環の内部の炭素の番号 (P-25.3.3.3): いちばん近い周辺の原子の番号に、そこまでの結合の数を上付きで
+/// 付ける (`3a1H-phenalene`)。字の付かない番号には `4^1` と書く。前の番号 (`9b`) も別名として読む。
+pub(super) fn interior_labels(f: &mut Frag) {
+    let rings = rings_of(f);
+    let n = f.atoms.len();
+    let count: Vec<usize> = (0..n).map(|a| rings.iter().filter(|r| r.contains(&a)).count()).collect();
+    if !count.iter().any(|&c| c > 2) {
+        return;
+    }
+    let old: Vec<String> = f.atoms.iter().map(|a| if a.scope == 0 { a.label.clone() } else { String::new() }).collect();
+    let lettered = |l: &str| l.starts_with(|c: char| c.is_ascii_digit()) && l.ends_with(|c: char| c.is_ascii_lowercase());
+    // 内部: 環の結合がどれも二つの環のもの
+    let inner = |a: usize| {
+        let nb: Vec<usize> = f.neighbors(a).into_iter().filter(|&b| rings.iter().any(|r| r.contains(&a) && r.contains(&b))).collect();
+        count[a] > 2 && nb.iter().all(|&b| rings.iter().filter(|r| r.contains(&a) && r.contains(&b)).count() > 1)
+    };
+    let ins: Vec<usize> = (0..n).filter(|&a| count[a] > 0 && inner(a)).collect();
+    let mut want: Vec<(usize, Vec<(u32, String)>, usize)> = ins
+        .iter()
+        .filter(|&&a| f.atoms[a].elem == "C" && lettered(&old[a]))
+        .map(|&a| {
+            let (d, l) = nearest(f, a, &|b| count[b] > 0 && !ins.contains(&b) && !old[b].is_empty(), &old);
+            (d, l, a)
+        })
+        .collect();
+    want.sort();
+    let mut used: HashSet<String> = HashSet::new();
+    for (d, l, a) in want {
+        let new = l.iter().map(|(k, s)| if s.is_empty() { format!("{k}^{d}") } else { format!("{k}{s}{d}") }).find(|t| !used.contains(t));
+        if let Some(t) = new {
+            used.insert(t.clone());
+            let x = &mut f.atoms[a];
+            x.alias = if x.alias.is_empty() { old[a].clone() } else { format!("{}|{}", x.alias, old[a]) };
+            // `(41S,13aS)-…`: 上付きを平らに書いたもの
+            if t.contains('^') {
+                x.alias = format!("{}|{}", x.alias, t.replace('^', ""));
+            }
+            x.label = t;
+        }
+    }
+    // Lexichem の `4,6,6a,8,9,10,10a,11-octahydro…indolo[4,3-fg]quinoline`: ただ一つの内部の炭素を周辺の続きの番号で呼ぶ
+    if let [a] = ins[..] {
+        let t = (old.iter().map(|l| super::label_key(l).0).filter(|&k| k < 1000).max().unwrap_or(0) + 1).to_string();
+        if f.atoms[a].elem == "C" && f.find_label(&t).is_none() {
+            let x = &mut f.atoms[a];
+            x.alias = if x.alias.is_empty() { t } else { format!("{}|{t}", x.alias) };
+        }
+    }
+    // CAS のストリキニーネの `13a`: 周辺の N13 に付いた内部の炭素
+    for &a in &ins {
+        if f.atoms[a].elem != "C" {
+            continue;
+        }
+        let het = f.neighbors(a).into_iter().filter(|&b| f.atoms[b].elem != "C" && !ins.contains(&b) && !old[b].is_empty()).max_by_key(|&b| super::label_key(&old[b]));
+        if let Some(t) = het.map(|b| format!("{}a", old[b])).filter(|t| f.find_label(t).is_none()) {
+            let x = &mut f.atoms[a];
+            x.alias = if x.alias.is_empty() { t } else { format!("{}|{t}", x.alias) };
+        }
+    }
 }
 
 /// 内部の原子 `a` からいちばん近い周辺の原子までの結合の数と、その番号 (小さい順)。

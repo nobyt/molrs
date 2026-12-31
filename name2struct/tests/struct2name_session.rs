@@ -859,6 +859,29 @@ fn amide_and_hydrazide_prefixes() {
         ("Se-methyl benzenecarboselenothioate", "C[Se]C(=S)c1ccccc1"),
         ("S-methyl benzenecarboselenothioate", "CSC(=[Se])c1ccccc1"),
         ("methyl N,N'-dimethylcarbamimidoselenoate", "CNC(=NC)[Se]C"),
+        // 縮合環の内部の炭素: 前の番号 (10b, 13a) と今の番号 (3a1)
+        ("10b,10c-dimethyl-10b,10c-dihydropyrene", "C1=CC=C2C=CC3=CC=CC4=CC=C1C2(C34C)C"),
+        ("3a1-methyldodecahydro-1H-phenalene", "C1CCC2CCCC3CCCC1C23C"),
+        ("9b-methyldodecahydro-1H-phenalene", "C1CCC2CCCC3CCCC1C23C"),
+        ("(3a1S)-3a1-methyl-3a1H-phenalene", "C1=CC=C2C=CC=C3C=CC=C1C23C"),
+        // CAS の配向のストリキニーネ
+        (
+            "4a,5,5a,7,8,13a,15,15a,15b,16-decahydro-2H-4,6-methanoindolo[3,2,1-ij]oxepino[2,3,4-de]pyrrolo[2,3-h]quinolin-14-one",
+            "C1CN2CC3=CCOC4CC(=O)N5C6C4C3CC2C61C7=CC=CC=C75",
+        ),
+        (
+            "8-oxo-8H-benzo[c]indolo[3,2,1-ij][1,5]naphthyridine-2-carboxylic acid",
+            "C1=CC=C2C(=C1)C3=C4C(=CC(=N3)C(=O)O)C5=CC=CC=C5N4C2=O",
+        ),
+        // SPINOL の亜リン酸エステル (Lexichem は d を落とす)
+        (
+            "12-ethoxy-4,5,6,7-tetrahydroiindeno[7,1-de:1',7'-fg][1,3,2]dioxaphosphocine",
+            "CCOP1OC2=CC=CC3=C2C4(CC3)CCC5=C4C(=CC=C5)O1",
+        ),
+        ("6,7-dihydro-1H, 5H-pyrido[1,2,3-de]quinoxaline-2,3-dione", "N1C(C(N2C3=C(C=CC=C13)CCC2)=O)=O"),
+        ("5,6-dihydro-4H-imidazo-[4,5,1-ij]quinoline", "N12CCCC3=CC=CC(=C13)N=C2"),
+        ("ethyl(R)-2-hydroxypropanoate", "CCOC(=O)[C@@H](C)O"),
+        ("tricosa-14,20-diene-3,5,10,12,22-pentayne-1,2-diol", "C#CC=CCCCCC=CC#CC#CCCCC#CC#CC(CO)O"),
         ("4-(N-isobutylphenyl-sulfonamido)benzoic acid", "OC(=O)c1ccc(cc1)N(CC(C)C)S(=O)(=O)c1ccccc1"),
     ] {
         same(name, smiles);

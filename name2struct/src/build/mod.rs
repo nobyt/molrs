@@ -1904,6 +1904,7 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
     let fc = build_subst_plain(&bare(chain, s.suffixes.clone()), ctx)?;
     let ring_s = bare(ring, vec![]);
     let mut f = build_parent(ring, &ring_s, ctx)?;
+    fusion::interior_labels(&mut f);
     for u in &ring.unsat {
         apply_unsat(&mut f, u, &[], ctx)?;
     }
@@ -2783,7 +2784,16 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let mut f = if let ParentKind::Conjunctive { ring, chain, at, mult } = &s.parent.kind {
         build_conjunctive(s, ring, chain, at, *mult, ctx)?
     } else {
-        build_parent(&s.parent, s, ctx)?
+        let mut f = build_parent(&s.parent, s, ctx)?;
+        // (`aporphine` などの慣用の番号はそのまま)
+        if match &s.parent.kind {
+            ParentKind::Ring(d) => !matches!(d.name, "aporphine" | "noraporphine" | "triptycene"),
+            ParentKind::Fused { .. } => true,
+            _ => false,
+        } {
+            fusion::interior_labels(&mut f);
+        }
+        f
     };
     // PubChem `2,4-dimethylacetophenone`: 環の番号に ' のある母体で、' のない番号が 1 つでも当てはまらなければ
     // 全部 ' 付きと読む (2 は側鎖でなく 2')

@@ -29,7 +29,12 @@ impl Loc {
 impl std::fmt::Display for Loc {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // `4'a` (`4a'` ではない, P-14.3.5)
-        write!(f, "{}{}{}", self.n, "'".repeat(self.primes as usize), self.s)
+        let p = "'".repeat(self.primes as usize);
+        // 縮合環の内部の炭素 `4^1` は `41` と書く
+        match self.s.strip_prefix('^') {
+            Some(d) => write!(f, "{}{d}{p}", self.n),
+            None => write!(f, "{}{p}{}", self.n, self.s),
+        }
     }
 }
 
