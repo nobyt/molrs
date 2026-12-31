@@ -419,6 +419,9 @@ pub(super) fn apply_suffix(
             let k0 = parts.len();
             for (j, lab) in parts.into_iter().enumerate() {
                 let at = x + 1 + j - k0;
+                if lab == "-" {
+                    continue;
+                }
                 let k = n_label.entry(lab).or_insert(0);
                 f.atoms[at].label = format!("{lab}{}", "'".repeat(*k));
                 f.atoms[at].scope = 0;
