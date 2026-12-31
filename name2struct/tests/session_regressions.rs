@@ -3313,3 +3313,11 @@ fn lipid_maps_species_level_ceramides() {
     same("Cer 38:1;3O/28:0;(2OH)", "CCCCCCCCCCCCCCCCCCCCCCCCCCCCC/C=C/CCCC(C(C(CO)NC(=O)C(CCCCCCCCCCCCCCCCCCCCCCCCCC)O)O)O");
     same("Cer 18:1;2O/26:0;(2OH)", "CCCCCCCCCCCCCCCCCCCCCCCCC(C(=O)NC(CO)C(/C=C/CCCCCCCCCCCCC)O)O");
 }
+
+#[test]
+fn benzene_ring_indicated_hydrogen_ignores_saturated_five_ring_substituents() {
+    // 指示水素がベンゼン環に当たる `5H-pyrimido[5,4-i][2]benzazepine` は規則の番号のまま。置換基の飽和 5 員環
+    // (pyrrolidine, cyclopentyl) を「5 員環の飽和原子」と数えて別の番号付けにしない
+    same("N-(8-azabicyclo[3.2.1]octan-3-yl)-4-[[9-chloro-7-(2,6-difluorophenyl)-5H-pyrimido[5,4-i][2]benzazepin-2-yl]amino]-N-methylbenzamide", "CN(C1CC2CCC(C1)N2)C(=O)C3=CC=C(C=C3)NC4=NC=C5CC=C6C(=CC(=NC=C6C5=N4)Cl)C7=C(C=CC=C7F)F");
+    same("2-cyclopentyl-5H-pyrimido[5,4-i][2]benzazepine", "C1=2C(=CN=CC=C1)C1=C(CC2)C=NC(=N1)C1CCCC1");
+}
