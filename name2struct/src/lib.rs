@@ -24,6 +24,7 @@ pub mod lexicon;
 pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
+mod repair;
 pub mod structure;
 pub mod writers;
 
@@ -243,7 +244,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = lipid::parse_lipid(name) {
         return Ok(r);
     }
-    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)) {
+    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)).or_else(|| alditol::parse_anhydro_sugar(name)) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
@@ -417,6 +418,13 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
+    }
+    // 書き方の決まった癖を直して読み直す
+    if let Some(t) = repair::repaired(name) {
+        if let Ok(mut r) = parse(&t) {
+            r.name = name.to_string();
+            return Ok(r);
+        }
     }
     // 語の中に入った空白 (`cyclohexane carboxylic acid`, `hydrazine carboxylate`, `9,10-dihydro anthracene`):
     // 空白を 1 つ詰めて読めればそれ

@@ -51,7 +51,7 @@ fn locants(s: &str) -> Option<(Vec<usize>, &str)> {
 
 /// 末尾の `D-threo-pentitol`, `L-glycero-D-manno-heptitol`, `D-glucitol`: (接頭語の部分, 炭素数, 中心の向き, 完全な配置か, デオキシ)
 #[allow(clippy::type_complexity)]
-fn tail(name: &str) -> Option<(&str, usize, Vec<bool>, bool, &'static [usize])> {
+fn tail(name: &str) -> Option<(&str, usize, Vec<bool>, bool, &'static [usize], Option<usize>)> {
     let take_abs = |s: &str| -> Option<(usize, char)> {
         let c = s.chars().last()?;
         let k = s.len() - 1;
@@ -60,20 +60,30 @@ fn tail(name: &str) -> Option<(&str, usize, Vec<bool>, bool, &'static [usize])> 
     for &(p, n, cfg, deoxy) in PARENTS {
         if let Some(h) = name.strip_suffix(p) {
             let (k, abs) = take_abs(h.strip_suffix('-')?)?;
-            return Some((&h[..k], n, flip(cfg, abs), true, deoxy));
+            return Some((&h[..k], n, flip(cfg, abs), true, deoxy, None));
         }
     }
-    let (stem, n, _) = STEMS.iter().find(|s| name.ends_with(s.0))?;
-    let mut h = &name[..name.len() - stem.len()];
+    let (mut h, n, ene) = match STEMS.iter().find(|s| name.ends_with(s.0)) {
+        Some((stem, n, _)) => (&name[..name.len() - stem.len()], *n, None),
+        // `D-arabino-hex-1-enitol`
+        None => {
+            let (x, k) = name.strip_suffix("-enitol")?.rsplit_once('-')?;
+            let (stem, n, _) = STEMS.iter().find(|s| x.ends_with(&s.0[..s.0.len() - 4]))?;
+            let k: usize = k.parse().ok().filter(|k| (1..*n).contains(k))?;
+            (&x[..x.len() + 4 - stem.len()], *n, Some(k))
+        }
+    };
     let mut side = Vec::new();
     // 後ろに書いた接頭語ほど C1 に近い
-    while let Some((c, cfg)) = h.strip_suffix('-').and_then(|x| CONFIGS.iter().find(|c| x.ends_with(c.0) && x[..x.len() - c.0.len()].ends_with('-'))) {
-        let x = &h[..h.len() - 2 - c.len()];
+    // (`D-arabinohexitol` とつなげて書くこともある)
+    while let Some((c, cfg)) = h.strip_suffix('-').or(side.is_empty().then_some(h)).and_then(|x| CONFIGS.iter().find(|c| x.ends_with(c.0) && x[..x.len() - c.0.len()].ends_with('-'))) {
+        let h1 = h.strip_suffix('-').unwrap_or(h);
+        let x = &h1[..h1.len() - 1 - c.len()];
         let (k, abs) = take_abs(x)?;
         side.extend(flip(cfg, abs));
         h = &x[..k];
     }
-    (!side.is_empty()).then_some((h, *n, side, false, &[]))
+    (!side.is_empty()).then_some((h, n, side, false, &[], ene))
 }
 
 /// 接頭語 1 つの本体の終わり: 括弧の外の `-` で、次が位置番号の始まり (`-2-yl` は除く)
@@ -130,22 +140,45 @@ pub(crate) fn parse_alditol(name: &str) -> Option<ParseResult> {
     if !name.is_ascii() || !(name.contains("itol") || name.contains("ITOL")) || !["nhydro", "eoxy", "-O-"].iter().any(|x| name.contains(x)) {
         return None;
     }
-    let mut t = lower_words(name);
+    let mut t = lower_words(name).replace("-d-", "-D-").replace("-l-", "-L-").replace("desoxy", "deoxy");
+    if let Some(r) = t.strip_prefix("d-").map(|r| format!("D-{r}")).or_else(|| t.strip_prefix("l-").map(|r| format!("L-{r}"))) {
+        t = r;
+    }
     const SALTS: &[(&str, &str, u32)] = &[("hydrochloride", "hydrogen chloride", 1), ("dihydrochloride", "hydrogen chloride", 2), ("formate", "formic acid", 1), ("trifluoroacetate", "trifluoroacetic acid", 1)];
     let mut salt = None;
+    let mut all: Option<(usize, String)> = None;
     if let Some((h, w)) = t.rsplit_once(' ').filter(|(h, _)| h.ends_with("itol")) {
         // (塩を作る N があるときだけ。`formate` はエステルとも読める)
         salt = Some(*SALTS.iter().find(|s| s.0 == w && (h.contains("amin") || h.contains("azol") || h.contains("idin")))?);
         t = h.to_string();
     }
     if let Some((head, rest)) = t.split_once(", ").filter(|(h, _)| h.ends_with("itol")) {
+        // `…-, 4,6-diacetate`: 番号のあるエステル
+        let mut acyls = String::new();
+        let mut rest = rest;
+        if let Some((b, e)) = rest.rsplit_once("-, ").filter(|(_, e)| e.starts_with(|c: char| c.is_ascii_digit())) {
+            let (l, g) = locants(e)?;
+            let m = MULT.get(l.len())?;
+            let g = g.strip_prefix(m).filter(|g| !g.starts_with('(') || l.len() == 1).or_else(|| g.strip_prefix(MULT2.get(l.len())?))?;
+            let g = g.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(g);
+            let g = g.strip_suffix("ate").filter(|g| ["acet", "o", "sulfon", "carbam"].iter().any(|x| g.ends_with(x)))?;
+            acyls = format!("{}-{m}-O-({g}yl)-", &e[..e.len() - locants(e)?.1.len() - 1]).replace("--O", "-O");
+            rest = &rest[..b.len() + 1];
+        } else if let Some((b, e)) = rest.rsplit_once("-, ").filter(|(_, e)| e.ends_with("ate") && !e.contains([' ', '-'])) {
+            // `…-, tetraacetate`: 残りの OH 全部
+            let k = (2..MULT.len()).rev().find(|&k| e.starts_with(MULT[k]))?;
+            let g = e[MULT[k].len()..].strip_suffix("ate").filter(|g| ["acet", "o", "sulfon"].iter().any(|x| g.ends_with(x)))?;
+            all = Some((k, format!("({g}yl)")));
+            rest = &rest[..b.len() + 1];
+        }
+        let rest = &format!("{acyls}{rest}");
         let (body, st) = match rest.rsplit_once(", (") {
             Some((b, s)) => (b, format!("({}-", s.strip_suffix('-')?)),
-            None => (rest, String::new()),
+            None => (rest.as_str(), String::new()),
         };
         t = format!("{st}{}-{head}", body.strip_suffix('-')?);
     }
-    let mut r = one(&t)?;
+    let mut r = one(&t, all)?;
     if let Some((_, acid, m)) = salt {
         let mut a = crate::parse(acid).ok()?.structure.components;
         a.first_mut()?.count = m;
@@ -155,11 +188,102 @@ pub(crate) fn parse_alditol(name: &str) -> Option<ParseResult> {
     Some(r)
 }
 
-fn one(name: &str) -> Option<ParseResult> {
+/// `anhydro` を持つ環状の糖 (`1,6-anhydro-2-O-benzyl-beta-D-glucopyranose`): その 2 つの OH に目印を付けた名前を読み、
+/// 目印の O どうしをまとめる
+pub(crate) fn parse_anhydro_sugar(name: &str) -> Option<ParseResult> {
+    const MARKS: &[(&str, &str)] = &[("germyl", "Ge"), ("stannyl", "Sn")];
+    let i = name.find("anhydro").or_else(|| name.find("Anhydro"))?;
+    if !name.is_ascii() || !["anos", "ulos"].iter().any(|x| name.contains(x)) || name[i + 7..].to_lowercase().contains("anhydro") {
+        return None;
+    }
+    let h = &name[..i];
+    let h1 = h.strip_suffix("di").or_else(|| h.strip_suffix("Di")).unwrap_or(h).strip_suffix('-')?;
+    let start = h1.rfind(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | ':')).map_or(0, |k| k + 1);
+    let pairs: Vec<&str> = h1[start..].split(':').collect();
+    if pairs.len() > MARKS.len() || (pairs.len() == 2) != (h1.len() + 1 != h.len()) {
+        return None;
+    }
+    let mut marked = Vec::new();
+    for (p, m) in pairs.iter().zip(MARKS) {
+        if locants(&format!("{p}-")).is_none_or(|(l, _)| l.len() != 2 || l[0] == l[1]) {
+            return None;
+        }
+        marked.push(format!("{p}-di-O-{}", m.0));
+    }
+    let text = format!("{}{}{}", &name[..start], marked.join("-"), &name[i + 7..]);
+    let mut r = crate::parse(&text).ok()?;
+    let smiles = r.to_smiles().ok()?;
+    if smiles.contains(['/', '\\']) {
+        return None;
+    }
+    // 環の番号を `%n;` に
+    let mut t = String::new();
+    let mut it = smiles.chars().peekable();
+    let mut inside = false;
+    while let Some(c) = it.next() {
+        match c {
+            '[' => inside = true,
+            ']' => inside = false,
+            _ => {}
+        }
+        if inside || !(c.is_ascii_digit() || c == '%') {
+            t.push(c);
+        } else if c == '%' {
+            t.push('%');
+            t.push(it.next()?);
+            t.push(it.next()?);
+            t.push(';');
+        } else {
+            t.push_str(&format!("%{c};"));
+        }
+    }
+    let mut comps = crate::condensed::read_smiles(&t.replace("[GeH3]", "[Ge]").replace("[SnH3]", "[Sn]"))?;
+    for m in &MARKS[..pairs.len()] {
+        let c = comps.iter_mut().find(|c| c.atoms.iter().any(|a| a.element == m.1))?;
+        let marks: Vec<usize> = (0..c.atoms.len()).filter(|&i| c.atoms[i].element == m.1).collect();
+        let on: Vec<usize> = marks.iter().map(|&g| c.bonds.iter().find_map(|b| if b.a == g { Some(b.b) } else if b.b == g { Some(b.a) } else { None })).collect::<Option<_>>()?;
+        if on.len() != 2 || on.iter().any(|&o| c.atoms[o].element != "O") {
+            return None;
+        }
+        c.bonds.retain(|b| !marks.contains(&b.a) && !marks.contains(&b.b));
+        join_oxygens(c, on[0], on[1]);
+        let mut gone = [marks[0], marks[1], on[1]];
+        gone.sort_unstable();
+        for &g in gone.iter().rev() {
+            remove_atom(c, g);
+        }
+    }
+    r.structure.components = comps;
+    r.name = name.to_string();
+    r.warnings.clear();
+    Some(r)
+}
+
+/// `ob` の結合を `oa` に移す
+fn join_oxygens(c: &mut Component, oa: usize, ob: usize) {
+    c.atoms[oa].hydrogens = 0;
+    for bond in &mut c.bonds {
+        if bond.a == ob {
+            bond.a = oa;
+        }
+        if bond.b == ob {
+            bond.b = oa;
+        }
+    }
+    for d in &mut c.stereo {
+        if let StereoDescriptor::Spatial { nbrs, .. } = d {
+            for x in nbrs.iter_mut().filter(|x| **x == Some(ob)) {
+                *x = Some(oa);
+            }
+        }
+    }
+}
+
+fn one(name: &str, all: Option<(usize, String)>) -> Option<ParseResult> {
     if !name.ends_with("itol") || name.contains(' ') || !(name.contains("deoxy") || name.contains("anhydro") || name.contains("-O-")) {
         return None;
     }
-    let (mut t, n, side, full, own_deoxy) = tail(name)?;
+    let (mut t, n, side, full, own_deoxy, ene) = tail(name)?;
     // 炭素の立体の記述子 `(1S)-`
     let mut cips: Vec<(usize, char)> = Vec::new();
     if let Some(r) = t.strip_prefix('(').and_then(|r| r.split_once(")-")).filter(|(d, _)| d.ends_with(['R', 'S']) && d.starts_with(|c: char| c.is_ascii_digit())) {
@@ -175,6 +299,7 @@ fn one(name: &str) -> Option<ParseResult> {
     let mut on_o: Vec<(usize, String)> = Vec::new();
     let mut on_c: Vec<(usize, String)> = Vec::new();
     let mut instead: Vec<(usize, String)> = Vec::new();
+    let mut thio: Vec<usize> = Vec::new();
     while !t.is_empty() {
         let (locs, r) = locants(t)?;
         let e = body_end(r);
@@ -190,6 +315,8 @@ fn one(name: &str) -> Option<ParseResult> {
                 return None;
             }
             anhydro.extend(locs.chunks(2).map(|c| (c[0], c[1])));
+        } else if body.ends_with("thio") && mult(body, MULT, "thio") {
+            thio.extend(locs);
         } else if body.ends_with("deoxy") && !body.contains(['(', '[', '{']) {
             if !mult(body, MULT, "deoxy") {
                 return None;
@@ -225,6 +352,17 @@ fn one(name: &str) -> Option<ParseResult> {
         v.sort_unstable();
         v.windows(2).all(|w| w[0] != w[1])
     };
+    // `-1-thio-` は環の O の代わりの S だけ
+    if thio.iter().any(|p| anhydro.iter().filter(|a| a.0 == *p || a.1 == *p).count() != 1) {
+        return None;
+    }
+    if let Some((k, g)) = all {
+        let free: Vec<usize> = (1..=n).filter(|p| !deoxy.contains(p) && !on_o.iter().any(|x| x.0 == *p) && !anhydro.iter().any(|a| a.0 == *p || a.1 == *p)).collect();
+        if free.len() != k {
+            return None;
+        }
+        on_o.extend(free.into_iter().map(|p| (p, g.clone())));
+    }
     let ring: Vec<usize> = anhydro.iter().flat_map(|a| [a.0, a.1]).collect();
     let oxy: Vec<usize> = on_o.iter().map(|x| x.0).chain(ring.iter().copied()).chain(deoxy.iter().copied()).collect();
     // 1 つの O は 1 度だけ使う。OH に代わる基はデオキシの位置だけ (1-C- は書き方の省略がある)
@@ -246,10 +384,10 @@ fn one(name: &str) -> Option<ParseResult> {
     on_c.extend(extra_c);
     // 立体中心: H と、OH / O / 置換基を持つ内側の炭素
     let inner: Vec<usize> = (2..n).collect();
-    let has = |p: usize| !deoxy.contains(&p) || instead.iter().any(|x| x.0 == p);
+    let has = |p: usize| !ene.is_some_and(|k| p == k || p == k + 1) && (!deoxy.contains(&p) || instead.iter().any(|x| x.0 == p));
     let live: Vec<usize> = inner.iter().copied().filter(|&p| has(p)).collect();
     let centres = if full { &inner } else { &live };
-    if centres.len() != side.len() || on_c.iter().any(|x| x.0 != 1 && x.0 != n) || cips.iter().any(|c| c.0 != 1 && c.0 != n) {
+    if centres.len() != side.len() || on_c.iter().any(|x| x.0 != 1 && x.0 != n && (deoxy.contains(&x.0) || !live.contains(&x.0))) || cips.iter().any(|c| c.0 != 1 && c.0 != n) {
         return None;
     }
     // アルカンの置換体
@@ -267,6 +405,14 @@ fn one(name: &str) -> Option<ParseResult> {
         }
     }
     let stem = STEMS.iter().find(|s| s.1 == n)?.2;
+    let stem = ene.map_or(stem.to_string(), |k| format!("{}-{k}-ene", &stem[..stem.len() - 3]));
+    if ene.is_some_and(|k| k > 1 && k + 1 < n) {
+        // 環の外の二重結合は E/Z が要る。環の中 (`2,6-anhydro-hept-2-enitol`) だけ
+        let k = ene?;
+        if !anhydro.iter().any(|a| a.0.min(a.1) <= k && a.0.max(a.1) > k) {
+            return None;
+        }
+    }
     let text = format!("{}{stem}", parts.join("-"));
     let mut r = crate::parse(&text).ok()?;
     if r.structure.components.len() != 1 {
@@ -285,31 +431,26 @@ fn one(name: &str) -> Option<ParseResult> {
         }
         let (up, me, down) = (at[p - 2], at[p - 1], at[p]);
         let x: Vec<usize> = nb(c, me).into_iter().filter(|&x| x != up && x != down).collect();
-        if x.len() != 1 {
-            return None;
-        }
-        c.stereo.push(StereoDescriptor::Spatial { atom: me, nbrs: [Some(up), None, Some(x[0]), Some(down)], cw: !right });
+        // `2-C-aryl`: O が向きを決め、もう 1 つの炭素は H の場所
+        let (o, other) = match x[..] {
+            [o] => (o, None),
+            [a, b] => match (c.atoms[a].element.as_str(), c.atoms[b].element.as_str()) {
+                ("O", "C") => (a, Some(b)),
+                ("C", "O") => (b, Some(a)),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        c.stereo.push(StereoDescriptor::Spatial { atom: me, nbrs: [Some(up), other, Some(o), Some(down)], cw: !right });
     }
     // 分子内エーテル: 2 つ目の OH の O を除き、1 つ目の O を結ぶ
     let mut gone: Vec<usize> = Vec::new();
     for (a, b) in anhydro {
         let hydroxyl = |c: &Component, p: usize| nb(c, at[p - 1]).into_iter().find(|&o| c.atoms[o].element == "O" && c.atoms[o].hydrogens == 1 && nb(c, o).len() == 1);
         let (oa, ob) = (hydroxyl(c, a)?, hydroxyl(c, b)?);
-        c.atoms[oa].hydrogens = 0;
-        for bond in &mut c.bonds {
-            if bond.a == ob {
-                bond.a = oa;
-            }
-            if bond.b == ob {
-                bond.b = oa;
-            }
-        }
-        for d in &mut c.stereo {
-            if let StereoDescriptor::Spatial { nbrs, .. } = d {
-                for x in nbrs.iter_mut().filter(|x| **x == Some(ob)) {
-                    *x = Some(oa);
-                }
-            }
+        join_oxygens(c, oa, ob);
+        if thio.contains(&a) || thio.contains(&b) {
+            c.atoms[oa].element = "S".into();
         }
         gone.push(ob);
     }

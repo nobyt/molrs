@@ -1114,3 +1114,37 @@ fn glycan_notations_with_greek_letters() {
     same("beta-D-Galp-(1->4)-[alpha-L-Fucp-(1->3)]-D-GlcpNAc", smi);
     same("Gal(b1-4)[Fuc(a1-3)]GlcNAc", smi);
 }
+
+/// アルジトール (`anhydro`, `deoxy`, `O-`/`C-` の置換、CAS の倒置) と分子内エーテルを持つ糖。期待値は PubChem の構造。
+#[test]
+fn alditols_and_anhydro_sugars() {
+    for (name, smiles) in [
+        ("1,5-anhydro-2,3-dideoxy-3-{[1-(2-methoxyphenyl)piperidin-4-yl]amino}-D-threo-pentitol", "COC1=CC=CC=C1N2CCC(CC2)N[C@@H]3CCOC[C@H]3O"),
+        ("1,5-anhydro-3-O-(cyclobutylmethyl)-2,4-dideoxy-4-{[(1,3-dimethyl-1H-pyrazol-4-yl)carbonyl]amino}-D-erythro-pentitol", "CC1=NN(C=C1C(=O)N[C@@H]2COCC[C@@H]2OCC3CCC3)C"),
+        ("1,4:3,6-dianhydro-2-deoxy-2-[(2,3-difluorobenzoyl)amino]-D-glucitol", "C1[C@@H]([C@@H]2[C@H](O1)[C@@H](CO2)O)NC(=O)C3=C(C(=CC=C3)F)F"),
+        ("1,4-anhydro-2-O-benzyl-D-ribitol", "C1[C@@H]([C@@H]([C@H](O1)CO)O)OCC2=CC=CC=C2"),
+        ("2,5-Anhydro-3,4-di-O-benzoyl-D-mannitol", "C1=CC=C(C=C1)C(=O)O[C@@H]2[C@H](O[C@@H]([C@H]2OC(=O)C3=CC=CC=C3)CO)CO"),
+        ("1,6-Anhydro-2,4-bis-O-(phenylmethyl)-beta-D-glucopyranose", "C1[C@@H]2[C@H]([C@@H]([C@H]([C@H](O1)O2)OCC3=CC=CC=C3)O)OCC4=CC=CC=C4"),
+        // CAS の倒置と、残りの OH 全部のエステル
+        ("D-Glucitol, 1-deoxy-1-(methylamino)-2,3-di-O-methyl-", "CNC[C@@H]([C@H]([C@@H]([C@@H](CO)O)O)OC)OC"),
+        ("D-Mannitol, 1-O-ethyl-, pentaacetate", "CCOC[C@H]([C@H]([C@@H]([C@@H](COC(=O)C)OC(=O)C)OC(=O)C)OC(=O)C)OC(=O)C"),
+    ] {
+        same(name, smiles);
+    }
+}
+
+/// 書き方の決まった癖を直して読む。
+#[test]
+fn repaired_spellings() {
+    for (name, smiles) in [
+        ("2-O,2-O'-diethyl 4-O-methyl pyrrolidine-2,2,4-tricarboxylate", "CCOC(=O)C1(CC(CN1)C(=O)OC)C(=O)OCC"),
+        ("1-O'-tert-butyl 1-O-ethyl 2'-oxospiro[cyclopropane-2,3'-indole]-1,1'-dicarboxylate", "CCOC(=O)C1CC12C3=CC=CC=C3N(C2=O)C(=O)OC(C)(C)C"),
+        ("1-O,2-O-diethyl 4-O,5-O-dimethyl benzene-1,2,4,5-tetracarboxylate", "CCOC(=O)c1cc(C(=O)OC)c(C(=O)OC)cc1C(=O)OCC"),
+        ("Benzene,1,4-dichloro-2-methoxy-", "COc1cc(Cl)ccc1Cl"),
+        ("3-Nitroso-3,4-diazatricyclo[5,2,1,0 2,6]dec-4-ene", "O=NN1N=CC2C3CCC(C3)C21"),
+        ("7-Chloro-bicyclo(3,2,0)-hept-2,7-dien-6-one", "O=C1C(Cl)=C2C=CCC12"),
+        ("Rel-diethyl (2R,3S)-2,3-dihydroxysuccinate", "CCOC(=O)[C@H](O)[C@H](O)C(=O)OCC"),
+    ] {
+        same(name, smiles);
+    }
+}
