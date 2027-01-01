@@ -25,7 +25,7 @@ const MULTIPLIERS: &[(&str, usize)] = &[
 
 /// 1 桁ずつのロカントを取る複素環の名前の頭
 const HETERO_RINGS: &[&str] = &[
-    "thiazol", "oxazol", "dioxol", "oxathiol", "oxadiazol", "thiadiazol", "triazol", "tetrazol", "triazin", "oxazin", "thiazin", "dioxan", "dioxin", "dioxep", "benzodioxol", "benzoxazol", "benzothiazol", "benzodioxin", "benzodioxan", "benzoxazin", "benzothiazin", "benzodiazepin", "diazepin", "benzoxadiazol", "benzothiadiazol", "benzisoxazol", "benzisothiazol", "oxazinan", "thiazinan", "oxazolidin", "thiazolidin", "imidazolidin", "diazinan", "naphthyridin", "dithiol", "dithian", "oxathian", "diazabicyclo", "dioxa", "diaza", "dithia",
+    "thiazol", "oxazol", "dioxol", "oxathiol", "oxadiazol", "thiadiazol", "triazol", "tetrazol", "triazin", "oxazin", "thiazin", "dioxan", "dioxin", "dioxep", "benzodioxol", "benzoxazol", "benzothiazol", "benzodioxin", "benzodioxan", "benzoxazin", "benzothiazin", "benzodiazepin", "diazepin", "benzoxadiazol", "benzothiadiazol", "benzisoxazol", "benzisothiazol", "oxazinan", "thiazinan", "oxazolidin", "thiazolidin", "imidazolidin", "diazinan", "naphthyridin", "dithiol", "dithian", "oxathian", "benzoxathiol", "benzoxazepin", "benzothiazepin", "benzothiadiazin", "benzoxadiazin", "benzotriazin", "benzotriazol", "benzodithiol", "benzoselenadiazol", "selenadiazol", "oxazepan", "diazepan", "thiazepan", "oxazepin", "thiazepin", "triazinan", "thiadiazin", "oxadiazin", "triazolidin", "oxathiolan", "dithiolan", "benzodioxepin", "diazaspiro", "oxazaspiro", "oxadiazolidin", "diazabicyclo", "dioxa", "diaza", "dithia",
 ];
 
 /// 元素ロカント N の後に来るアルキル・アシルの頭 (`dimethoxynmethylsulfonyl`)
@@ -180,9 +180,19 @@ fn paren_content(c: &[char], next: Option<char>) -> Option<String> {
     }
     // `benzo(DE)isoquinoline`, `(b)`, `(cd)`
     if c.len() <= 3 && c.iter().all(|x| x.is_ascii_alphabetic()) && next_letter && !s.eq_ignore_ascii_case("nh") {
-        return Some(format!("[{}]", s.to_ascii_lowercase()));
+        return Some(fusion_letters(&s));
     }
     None
+}
+
+/// `(b)` = [b]、`(de)` = [de] (peri 縮合)、`dibenzo(bd)furan` = [b,d] (隣り合わない 2 辺)
+fn fusion_letters(s: &str) -> String {
+    let l = s.to_ascii_lowercase();
+    let b = l.as_bytes();
+    if b.len() == 2 && b[1] > b[0] + 1 {
+        return format!("[{},{}]", b[0] as char, b[1] as char);
+    }
+    format!("[{l}]")
 }
 
 /// `6650~27~0~914~0~1519~`: 主環の 3 つの橋と 2 次の橋の長さは 1 桁、上付きの 2 つのロカントは昇順で原子数以下になる分け方
@@ -250,6 +260,17 @@ pub fn candidates(name: &str) -> Vec<String> {
             t = format!("{}{}{}", &t[..k], r, &t[k + f.len()..]);
         }
     }
+    // `…carboxylicacidethylester`, `…aceticacid(4fluorobenzylidene)hydrazide`
+    if let Some(k) = t.find("ic acid").map(|k| k + 7).filter(|&k| k < t.len()) {
+        let rest = t[k..].to_ascii_lowercase();
+        let rest = rest.strip_suffix("ester").unwrap_or(&rest);
+        if ESTER_ALKYLS.contains(&rest) || rest == "tertbutyl" {
+            t = format!("{} {rest} ester", &t[..k]);
+        } else if rest.starts_with('(') {
+            t.insert(k, ' ');
+        }
+    }
+    let t = t.replace("(tertbut", "(tert-but").replace("Tertbut", "tert-but");
     let t = added_h_locants(&t);
     let base = bis_primes(&yl_bracket(&amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t))))));
     let mut out = Vec::new();
@@ -282,7 +303,9 @@ pub fn candidates(name: &str) -> Vec<String> {
                 }
                 _ => {}
             }
-            if depth == 0 && k >= 2 && lc[..k].ends_with("yl") && (bb[k] == b'-' && bb.get(k + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'N') || bb[k] == b'(' || bb[k].is_ascii_lowercase() && !["idene", "ene", "oxy", "amino", "sulfanyl", "thio", "carbonyl", "sulfonyl", "methyl", "ethyl", "phenyl", "yl", "ium", "amine", "amide", "azo", "diazen", "imino", "ide", "ylidene", "en", "in", "an", "o", "idine", "ox", "sulf"].iter().any(|w| lc[k..].starts_with(w)) && lc[k..].len() >= 7) {
+            // (`(` はここまでに深さを 1 増やしている)
+            // ホスフィン酸塩の `...-2-yl(hydroxy(phenyl)methyl)phosphinate` は P の 2 つの置換基なので `(` の前では切らない
+            if depth == i32::from(bb[k] == b'(' && !lc.ends_with("phosphinate")) && k >= 2 && lc[..k].ends_with("yl") && (bb[k] == b'-' && bb.get(k + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'N') || bb[k] == b'(' || bb[k].is_ascii_lowercase() && !["idene", "ene", "oxy", "amino", "sulfanyl", "thio", "carbonyl", "sulfonyl", "methyl", "ethyl", "phenyl", "yl", "ium", "amine", "amide", "azo", "diazen", "imino", "ide", "ylidene", "en", "in", "an", "o", "idine", "ox", "sulf"].iter().any(|w| lc[k..].starts_with(w)) && lc[k..].len() >= 7) {
                 let rest = base[k..].trim_start_matches('-');
                 out.push(format!("{} {}", &base[..k], rest));
                 splits += 1;
@@ -520,7 +543,7 @@ fn n_prime(s: &str) -> String {
     let lc = s.to_ascii_lowercase();
     // `N(5Nitro2oxoindol3YL)quinoline2carbohydrazide` (PubChem: N'-): ヒドラジドのただ 1 つの N- は N'
     let hydrazide = lc.ends_with("hydrazide") && !lc.ends_with("dicarbohydrazide");
-    if !hydrazide && !["diamide", "dicarboxamide", "disulfonamide", "dicarbohydrazide", "dicarbothioamide", "oxamide", "malonamide", "succinamide"].iter().any(|e| lc.ends_with(e)) {
+    if !hydrazide && !["diamide", "dicarboxamide", "disulfonamide", "dicarbohydrazide", "dicarbothioamide", "oxamide", "malonamide", "succinamide"].iter().any(|e| lc.ends_with(e) && !(*e == "oxamide" && lc.ends_with("carboxamide"))) {
         return s.to_string();
     }
     // `NNbis(3nitrophenyl)...dicarboxamide` = N,N'-bis
@@ -639,6 +662,15 @@ fn rehyphen0(name: &str) -> String {
                 }
                 j += 1;
             }
+            // 縮合の接頭語の後の `benzo(c)(12)benzothiazine`, `pyrazolo(43E)(124)triazolo`: (E) などと紛れるが縮合記述子
+            let inner = &c[i + 1..j.min(n)];
+            let fused_next = c.get(j + 1) == Some(&'(') && c.get(j + 2).is_some_and(|x| x.is_ascii_digit()) || inner.len() == 3 && c.get(j + 1).is_some_and(|x| x.is_ascii_alphabetic());
+            if j < n && o.last() == Some(&'o') && fused_next && matches!(inner.len(), 1 | 3) && inner[inner.len() - 1].is_ascii_alphabetic() && inner[..inner.len() - 1].iter().all(|x| x.is_ascii_digit()) {
+                let l = inner[inner.len() - 1].to_ascii_lowercase();
+                o.extend(if inner.len() == 1 { format!("[{l}]") } else { format!("[{},{}-{l}]", inner[0], inner[1]) }.chars());
+                i = j + 1;
+                continue;
+            }
             if j < n {
                 if let Some(rep) = paren_content(&c[i + 1..j], c.get(j + 1).copied()) {
                     let is_stereo = rep.starts_with('(') && rep[1..].starts_with(|x: char| x.is_ascii_digit() || "RSEZ".contains(x)) && !rep.ends_with("H)");
@@ -677,6 +709,20 @@ fn rehyphen0(name: &str) -> String {
             }
             let mult = multiplier_at(&lc, j).or_else(|| BRIDGES.iter().any(|w| starts(&lc, j, w)).then_some(2));
             let hetero = HETERO_RINGS.iter().any(|w| starts(&lc, j, w));
+            // `44bipiperidin`, `22bipyridin`: 環集合の 2 つ目のロカントはプライムつき
+            const PAIRS: &[&str] = &["bipy", "bipi", "bithi", "biphenyl", "binaph", "biquin", "bifur", "bi1h", "biindol", "bioxaz", "biimidaz", "bibenz"];
+            let pair = units.len() == 2 && units.iter().all(|u| u.1.is_none());
+            let assembly = pair && PAIRS.iter().any(|w| starts(&lc, j, w))
+                // `22biquinoline44dicarboxamide`, `44bis(…)22biquinoline`: 同じ数字 2 つは両方の環の位置
+                || pair && units[0].0 == units[1].0 && multiplier_at(&lc, j) == Some(2) && (0..n).any(|k| k > 1 && c[k - 1].is_ascii_digit() && c[k - 2].is_ascii_digit() && PAIRS.iter().any(|w| starts(&lc, k, w)));
+            if assembly {
+                if need_hyphen(&o) {
+                    o.push('-');
+                }
+                o.extend(format!("{},{}'-", units[0].0, units[1].0).chars());
+                i = j;
+                continue;
+            }
             let locs = mult
                 .and_then(|m| split_locants(&units, m))
                 .or_else(|| {
@@ -693,7 +739,7 @@ fn rehyphen0(name: &str) -> String {
             o.extend(locs.join(",").chars());
             i = j;
             // 指示水素 `4hpyridine`, `5Hcyclohepta`
-            if i + 1 < n && lc[i] == 'h' && (c[i + 1].is_ascii_alphabetic() && !"ye".contains(lc[i + 1]) || c[i + 1] == '[' || c[i + 1].is_ascii_digit()) {
+            if i + 1 < n && lc[i] == 'h' && (c[i + 1].is_ascii_alphabetic() && !"ye".contains(lc[i + 1]) || c[i + 1] == '[' || c[i + 1] == '(' && c.get(i + 2).is_some_and(|x| x.is_ascii_digit()) || c[i + 1].is_ascii_digit()) {
                 o.push('H');
                 o.push('-');
                 i += 1;
@@ -741,6 +787,19 @@ fn rehyphen0(name: &str) -> String {
             let at_start = prev.is_none() || matches!(prev, Some('(') | Some('[') | Some('-'));
             let after_prefix = prev.is_some_and(|p| "oly".contains(p)) && o.len() >= 3;
             let after_close = matches!(prev, Some(')') | Some(']')) && (ch == 'N' || N_ALKYL.iter().any(|w| starts(&lc, i + 1, w)) || c.get(i + 1) == Some(&'('));
+            // `N13trimethyl` = N,1,3-trimethyl, `N2bis(4ethoxyphenyl)` = N,2-bis(...)
+            if (at_start || after_prefix || after_close) && ch == 'N' {
+                let e = (i + 1..n).find(|&k| !c[k].is_ascii_digit()).unwrap_or(n);
+                let units: Vec<(String, Option<char>)> = c[i + 1..e].iter().map(|d| (d.to_string(), None)).collect();
+                if let Some(locs) = multiplier_at(&lc, e).filter(|_| !units.is_empty()).and_then(|m| split_locants(&units, m - 1)) {
+                    if after_prefix || after_close {
+                        o.push('-');
+                    }
+                    o.extend(format!("N,{}-", locs.join(",")).chars());
+                    i = e;
+                    continue;
+                }
+            }
             // `nnntrimethyl` = N,N,N-trimethyl
             if (at_start || after_prefix || after_close) && i + 3 < n && lc[i + 1] == 'n' && lc[i + 2] == 'n' && multiplier_at(&lc, i + 3).is_some() {
                 if after_prefix || after_close {
@@ -831,6 +890,11 @@ mod tests {
         assert_eq!(last("2(benzenesulfonyl(3chloro4methoxyphenyl)amino)nptolylacetamide"), "2-(benzenesulfonyl(3-chloro-4-methoxyphenyl)amino)-N-p-tolylacetamide");
         assert_eq!(last("(1r4r)4methylcyclohexane1carboxylicacid"), "(1r,4r)-4-methylcyclohexane-1-carboxylic acid");
         assert_eq!(candidates("(3(4(Trifluoromethoxy)phenyl)124oxadiazol5yl)methyl35difluorobenzoate")[0], "(3-(4-(trifluoromethoxy)phenyl)-1,2,4-oxadiazol-5-yl)methyl 3,5-difluorobenzoate");
+        assert_eq!(last("N(furan2ylmethyl)6methyl55dioxobenzo(c)(12)benzothiazine9carboxamide"), "N-(furan-2-ylmethyl)-6-methyl-5,5-dioxobenzo[c][1,2]benzothiazine-9-carboxamide");
+        assert_eq!(last("NcyclohexylN13trimethyl6phenylpyrazolo(34b)pyridine4carboxamide"), "N-cyclohexyl-N,1,3-trimethyl-6-phenylpyrazolo[3,4-b]pyridine-4-carboxamide");
+        assert_eq!(last("9methyl5679tetrahydro1H(124)triazolo(51b)quinazolin8one"), "9-methyl-5,6,7,9-tetrahydro-1H-[1,2,4]triazolo[5,1-b]quinazolin-8-one");
+        assert_eq!(last("2phenyl7hpyrazolo(43E)(124)triazolo(15C)pyrimidine"), "2-phenyl-7H-pyrazolo[4,3-e][1,2,4]triazolo[1,5-c]pyrimidine");
+        assert_eq!(last("1Ethyl44bipiperidine"), "1-ethyl-4,4'-bipiperidine");
         assert!(candidates("propan-2-ol").is_empty());
     }
 }
