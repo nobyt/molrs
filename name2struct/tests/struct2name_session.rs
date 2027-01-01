@@ -1900,3 +1900,63 @@ fn modified_steroid_parents() {
         same(name, want);
     }
 }
+
+/// 倒置した酸アミドと糖、登録番号の前置き、2 つの基のアミド。
+#[test]
+fn inverted_headings_and_two_group_amides() {
+    for (name, want) in [
+        ("1H-Indole-3-carboxylic acid, 1-methyl-, (1-methylpiperidin-4-yl)amide", "Cn1cc(C(=O)NC2CCN(C)CC2)c2ccccc12"),
+        ("Benzoic acid, 4-butoxy-3,5-dichloro-, hydrazide", "CCCCOc1c(Cl)cc(C(=O)NN)cc1Cl"),
+        ("1H-Pyrazole-3-carboxylic acid methylphenylamide", "CN(c1ccccc1)C(=O)c1cc[nH]n1"),
+        ("2-Azidoacrylic acid butylmethylamide", "CCCCN(C)C(=O)C(=C)N=[N+]=[N-]"),
+        ("N-(4-chlorophenyl)morpholin-4-ylcarboxamide", "O=C(Nc1ccc(Cl)cc1)N1CCOCC1"),
+        ("N,N-diethylphenothiazin-10-ylcarboxamide", "CCN(CC)C(=O)N1c2ccccc2Sc2ccccc12"),
+        ("Xylofuranose, 1,2:3,5-di-O-isopropylidene-, alpha-D-", "CC1(C)OC[C@H]2O[C@@H]3OC(C)(C)O[C@@H]3[C@H]2O1"),
+        ("9-beta-D-psicofuranosyladenine", "Nc1ncnc2c1ncn2[C@]1(CO)O[C@H](CO)[C@@H](O)[C@H]1O"),
+        ("NCGC00380860-01_C22H32O4_4-hydroxybenzoic acid", "OC(=O)c1ccc(O)cc1"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// 片方だけのエステル、酸塩化物、NNO/ONN-アゾキシ、丸括弧の縮合位置、ハロ硫酸。
+#[test]
+fn half_esters_azoxy_and_halosulfates() {
+    for (name, want) in [
+        ("succinic acid mono-(2-phenylethyl) ester", "OC(=O)CCC(=O)OCCc1ccccc1"),
+        ("Diethylmalonic acid, monochloride, 4-nitrophenyl ester", "CCC(CC)(C(=O)Cl)C(=O)Oc1ccc(cc1)[N+](=O)[O-]"),
+        ("phosphoric acid mono-(2-phenylethyl) ester", "OP(=O)(O)OCCc1ccccc1"),
+        ("phosphoric acid dibenzyl ester", "OP(=O)(OCc1ccccc1)OCc1ccccc1"),
+        ("1-(Benzyloxy)-4-{(Z)-[4-(benzyloxy)phenyl]-NNO-azoxy}benzene", "C1=CC=C(C=C1)COC2=CC=C(C=C2)/N=[N+](/C3=CC=C(C=C3)OCC4=CC=CC=C4)\\[O-]"),
+        ("1-Bromo-1-(tert-butyl-ONN-azoxy)cyclohexane", "CC(C)(C)[N+]([O-])=NC1(Br)CCCCC1"),
+        ("2-phenyl-1H-benz(de)isoquinoline-1,3(2H)-dione", "O=C1N(c2ccccc2)C(=O)c2cccc3cccc1c23"),
+        ("chlorosulfuric acid, ethyl ester", "CCOS(=O)(=O)Cl"),
+        ("1-Ethyl-3-methylimidazolium fluorosulfate", "CCn1cc[n+](C)c1.[O-]S(=O)(=O)F"),
+        ("difluorophosphoric acid", "OP(=O)(F)F"),
+    ] {
+        same(name, want);
+    }
+    // 2 つのカルボキシ基が違えば決まらない
+    assert!(name2struct::parse("phenylsuccinic acid mono-(2-phenylethyl) ester").is_err());
+}
+
+#[test]
+fn prostanoids_and_sphingoids() {
+    for (name, want) in [
+        ("Prostaglandin E2", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("(5Z,11alpha,13E,15S)-11,15-dihydroxy-9-oxoprosta-5,13-dien-1-oic acid", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("Prostaglandin H3", "CC/C=C\\C[C@@H](/C=C/[C@H]1[C@H]2C[C@@H]([C@@H]1C/C=C\\CCCC(=O)O)OO2)O"),
+        ("Prostaglandin C2", "CCCCC[C@@H](/C=C/C1=CCC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O"),
+        // 8 位は面の基準の原子でもある
+        ("8-Isoprostaglandin E2", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("prostaglandin D2 ethanolamide", "CCCCC[C@@H](/C=C/[C@@H]1[C@H]([C@H](CC1=O)O)C/C=C\\CCCC(=O)NCCO)O"),
+        ("prostanoic acid", "CCCCCCCC[C@H]1CCC[C@@H]1CCCCCCC(=O)O"),
+        // 二重結合の接尾語の前の E/Z
+        ("Pentadec-4z-enal", "CCCCCCCCCC/C=C\\CCC=O"),
+        ("5S,14R,15S-trihydroxyicosa-6E,8Z,10E,12E,17Z-pentaenoic acid", "CC/C=C\\C[C@@H]([C@@H](/C=C/C=C/C=C\\C=C\\[C@H](CCCC(=O)O)O)O)O"),
+        ("N-(2R-hydroxy-tetradecanoyl)-sphing-4E,8E-dienine", "CCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O)O"),
+        ("N-(hexadecanoyl)-1-beta-glucosyl-4E,8E-sphingadienine", "CCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O"),
+    ] {
+        same(name, want);
+    }
+}

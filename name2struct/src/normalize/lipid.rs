@@ -242,7 +242,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
     let (mut pre, q) = (&t[..si], &t[si..]);
     // 塩基の形と 1 位の頭部
     let (base, head) = {
-        let (b, h) = match q.find("-1-phospho") {
+        let (b, h) = match q.find("-1-phosph").or_else(|| q.find("-1-(2-aminoethylphosph")).or_else(|| q.find("-1-O-[D-manno")) {
             Some(k) => (&q[..k], &q[k + 3..]),
             None => (q, ""),
         };
@@ -252,6 +252,13 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         "" => "",
         "phosphocholine" => "2-(trimethylazaniumyl)ethyl phosphate",
         "phosphoethanolamine" => "2-aminoethyl hydrogen phosphate",
+        "(2-aminoethylphosphonate)" => "hydrogen (2-aminoethyl)phosphonate",
+        "phosphate" => "dihydrogen phosphate",
+        // 1D-myo-inositol の 1 位
+        "phospho-(1'-myo-inositol)" => "(1S,2R,3R,4S,5S,6R)-2,3,4,5,6-pentahydroxycyclohexyl hydrogen phosphate",
+        "O-[D-mannopyranosyl-alpha1-2-myo-inositol-1-phosphate]" => {
+            "(1S,2R,3S,4S,5R,6R)-2,3,4,5-tetrahydroxy-6-{[(2R,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy}cyclohexyl hydrogen phosphate"
+        }
         _ => return n,
     };
     let mut h4 = false;
@@ -270,8 +277,23 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
                 dbl.push((4, 'E'));
             }
         }
+        // `4E-hexadecasphingenine`
+        "sphingenine" => want_dbl = 1,
         "sphingadienine" => want_dbl = 2,
-        _ => return n,
+        // `sphinga-4E,14Z-dienine`, `sphing-4E-enine`, `sphinga-4,8-dienine`
+        b => {
+            let b = b.strip_prefix("sphinga-").or_else(|| b.strip_prefix("sphing-")).and_then(|x| x.strip_suffix("enine"));
+            let Some((l, m)) = b.and_then(|x| x.rsplit_once('-')) else { return n };
+            let Some(k) = ["", "di", "tri"].iter().position(|x| *x == m) else { return n };
+            for x in l.split(',') {
+                let num = x.trim_end_matches(['E', 'Z']);
+                let Ok(v) = num.parse::<u32>() else { return n };
+                dbl.push((v, x[num.len()..].chars().next().unwrap_or('?')));
+            }
+            if dbl.len() != k + 1 {
+                return n;
+            }
+        }
     }
     if h4 && base != "sphingosine" {
         return n;
@@ -282,15 +304,23 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         ("eicosa", 20), ("icosa", 20), ("heneicosa", 21), ("henicosa", 21), ("docosa", 22),
     ];
     let mut len = 18;
-    if let Some(&(w, l)) = LEN.iter().find(|(w, _)| pre.ends_with(w)) {
+    if let Some(&(w, l)) = LEN.iter().filter(|(w, _)| pre.ends_with(w)).max_by_key(|x| x.0.len()) {
         len = l;
         pre = &pre[..pre.len() - w.len()];
+    }
+    // `N-acetyl-1-deoxysphinganine`: 1 位がメチル
+    let mut deoxy1 = false;
+    if let Some(x) = pre.strip_suffix("1-deoxy") {
+        pre = x;
+        deoxy1 = true;
     }
     // 接頭語を前から読む
     let mut acyl: Option<String> = None;
     let mut gly: Option<String> = None;
     let mut methyl: Vec<u32> = Vec::new();
-    let mut r = pre;
+    let mut oh6 = false;
+    let pre = pre.replace("1beta-", "1-beta-").replace("1alpha-", "1-alpha-");
+    let mut r = pre.as_str();
     while !r.is_empty() {
         if let Some(x) = r.strip_prefix("N-(") {
             let mut d = 1;
@@ -351,6 +381,9 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         } else if let Some(x) = r.strip_prefix("4R-hydroxy").or_else(|| r.strip_prefix("4-hydroxy")) {
             h4 = true;
             r = x.trim_start_matches('-');
+        } else if let Some(x) = r.strip_prefix("6R-hydroxy").or_else(|| r.strip_prefix("6-hydroxy")) {
+            oh6 = true;
+            r = x.trim_start_matches('-');
         } else if let Some(x) = r.strip_prefix("D-erythro-").or_else(|| r.strip_prefix("D-ribo-")).or_else(|| r.strip_prefix("(4R)-")) {
             r = x;
         } else {
@@ -383,7 +416,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
             r = r[e..].trim_start_matches('-');
         }
     }
-    if want_dbl > 0 && dbl.len() != want_dbl || h4 && !dbl.is_empty() {
+    if want_dbl > 0 && dbl.len() != want_dbl || h4 && dbl.iter().any(|x| x.0 < 7) || oh6 && (h4 || dbl.iter().any(|x| x.0 != 4)) {
         return n;
     }
     let Some(stem) = alkane_stem(len) else { return n };
@@ -392,7 +425,10 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
     if h4 {
         desc.push("4R".into());
     }
-    for (l, c) in &dbl {
+    if oh6 {
+        desc.push("6R".into());
+    }
+    for (l, c) in dbl.iter().filter(|x| x.1 != '?') {
         desc.push(format!("{l}{c}"));
     }
     let amino = match &acyl {
@@ -411,7 +447,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
             if yl { format!("{stem}an-1-yl") } else { format!("{stem}ane") }
         } else {
             let l: Vec<String> = dbl.iter().map(|x| x.0.to_string()).collect();
-            let (a, m) = if dbl.len() == 2 { ("a", "di") } else { ("", "") };
+            let (a, m) = match dbl.len() { 2 => ("a", "di"), 3 => ("a", "tri"), _ => ("", "") };
             if yl { format!("{stem}{a}-{}-{m}en-1-yl", l.join(",")) } else { format!("{stem}{a}-{}-{m}ene", l.join(",")) }
         }
     };
@@ -426,17 +462,29 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         v.join("-")
     };
     let d = format!("({})", desc.join(","));
+    if deoxy1 && (gly.is_some() || !head.is_empty() || !methyl.is_empty()) {
+        return n;
+    }
     let out = if !head.is_empty() {
         if gly.is_some() {
             return n;
         }
-        let oh = if h4 { "3,4-dihydroxy" } else { "3-hydroxy" };
+        let oh = if h4 { "3,4-dihydroxy" } else if oh6 { "3,6-dihydroxy" } else { "3-hydroxy" };
         format!("[{d}-{}{}] {head}", pfx(oh), chain(true))
     } else {
         let (gp, ohs): (String, Vec<&str>) = match &gly {
             Some(g) => {
+                // (ピラノシルの名前のままだと、後の規則がアノマーを取り違える)
+                let g = match g.replace("D-", "").replace("glucopyranosyl", "glucosyl").replace("galactopyranosyl", "galactosyl").as_str() {
+                    "beta-glucosyl" => "(2R,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "alpha-glucosyl" => "(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "beta-galactosyl" => "(2R,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "alpha-galactosyl" => "(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "beta-lactosyl" => "(2R,3R,4R,5S,6R)-3,4-dihydroxy-6-(hydroxymethyl)-5-{[(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy}oxan-2-yl",
+                    _ => g.as_str(),
+                };
                 // `beta-D-glucosyl` → `beta-D-glucopyranosyl` (D がなければ D)
-                let mut g = g.clone();
+                let mut g = g.to_string();
                 for (a, b) in [("glucosyl", "glucopyranosyl"), ("galactosyl", "galactopyranosyl"), ("mannosyl", "mannopyranosyl")] {
                     if g.ends_with(a) {
                         g = format!("{}{b}", &g[..g.len() - a.len()]);
@@ -449,10 +497,11 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
                         }
                     }
                 }
-                (format!("1-[({g})oxy]"), if h4 { vec!["3", "4"] } else { vec!["3"] })
+                (format!("1-[({g})oxy]"), if h4 { vec!["3", "4"] } else if oh6 { vec!["3", "6"] } else { vec!["3"] })
             }
-            None => (String::new(), if h4 { vec!["1", "3", "4"] } else { vec!["1", "3"] }),
+            None => (String::new(), if h4 { vec!["1", "3", "4"] } else if oh6 { vec!["1", "3", "6"] } else { vec!["1", "3"] }),
         };
+        let ohs: Vec<&str> = ohs.into_iter().filter(|x| !deoxy1 || *x != "1").collect();
         let mult = ["", "", "di", "tri"][ohs.len()];
         let c = chain(false);
         let c = if ohs.len() == 1 { c.trim_end_matches('e').to_string() } else { c };
@@ -484,6 +533,22 @@ pub(super) fn lipid_sn(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Src(0..i + 1), Piece::Lit("sn-", i + 1), Piece::Src(i + 1..t.len())])
 }
 
+/// `octadeca-9Z,12Z-dienoic`, `prosta-5(Z),13(E)-dien`: 二重結合の接尾語の前の、どれかに E/Z の付いた位置番号の列
+fn infix_ene(t: &str) -> bool {
+    let e = t.find(|c: char| !(c.is_ascii_digit() || matches!(c, ',' | 'E' | 'Z' | 'e' | 'z' | '(' | ')'))).unwrap_or(t.len());
+    let Some(r) = t[e..].strip_prefix('-') else { return false };
+    let r = ["di", "tri", "tetra", "penta", "hexa", "hepta", "octa"].iter().find_map(|m| r.strip_prefix(m)).unwrap_or(r);
+    t[..e].contains(['E', 'Z', 'e', 'z']) && r.strip_prefix("en").is_some_and(|x| x.is_empty() || x.starts_with(['e', 'o', 'a', 'y', 'i', '-', ' ']))
+}
+
+/// `9alpha,11alpha,15R-trihydroxy`: α/β と R/S の混じった位置番号の列
+fn mixed_greek(t: &str) -> bool {
+    let e = t.find('-').unwrap_or(t.len());
+    let v: Vec<&str> = t[..e].split(',').collect();
+    let kind = |x: &str| x.trim_start_matches(|c: char| c.is_ascii_digit()).to_string();
+    v.iter().any(|x| matches!(kind(x).as_str(), "alpha" | "beta")) && v.iter().any(|x| matches!(kind(x).as_str(), "R" | "S")) && v.iter().all(|x| matches!(kind(x).as_str(), "" | "alpha" | "beta" | "R" | "S"))
+}
+
 /// LIPID MAPS 風の位置番号に付いた記述子 `2S,4S,6S-trimethyl-3S-hydroxy-tetracosanoyl`, `(2E)-docos-2-enoyl` →
 /// その括弧 (か語) の先頭に集める `(2S,3S,4S,6S)-2,4,6-trimethyl-3-hydroxy-tetracosanoyl`
 pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
@@ -502,6 +567,8 @@ pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
         let mut j = i;
         let mut locs: Vec<String> = Vec::new();
         let mut descs: Vec<String> = Vec::new();
+        let ene = infix_ene(&t[i..]);
+        let greek = mixed_greek(&t[i..]);
         loop {
             let st = j;
             while j < b.len() && b[j].is_ascii_digit() {
@@ -514,6 +581,12 @@ pub(super) fn inline_locant_descriptors(n: Normalized) -> Normalized {
             if j < b.len() && matches!(b[j], b'R' | b'S') && b.get(j + 1).is_some_and(|c| matches!(c, b',' | b'-')) {
                 descs.push(format!("{num}{}", b[j] as char));
                 j += 1;
+            } else if let Some(w) = ["E", "Z", "e", "z", "(E)", "(Z)"].iter().find(|w| ene && t[j..].starts_with(**w)) {
+                descs.push(format!("{num}{}", w.trim_matches(['(', ')']).to_ascii_uppercase()));
+                j += w.len();
+            } else if let Some(w) = ["alpha", "beta"].iter().find(|w| greek && t[j..].starts_with(**w)) {
+                descs.push(format!("{num}{w}"));
+                j += w.len();
             }
             locs.push(num.to_string());
             if j < b.len() && b[j] == b',' && b.get(j + 1).is_some_and(|c| c.is_ascii_digit()) {

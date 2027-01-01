@@ -273,7 +273,7 @@ pub(super) fn lowercased_name(mut n: Normalized) -> Normalized {
             if b[i] == b'o' && (before.ends_with(|c: char| c.is_ascii_digit()) || ["di", "tri", "tetra", "penta"].iter().any(|m| before.ends_with(m))) {
                 b[i] = b'O';
             }
-            if matches!(b[i], b'd' | b'l') && (before.ends_with("alpha") || before.ends_with("beta") || ["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"].iter().any(|s| after.starts_with(s))) {
+            if matches!(b[i], b'd' | b'l') && (before.ends_with("alpha") || before.ends_with("beta") || ["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "sorbo", "tagato", "psico", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"].iter().any(|s| after.starts_with(s))) {
                 b[i] = b[i].to_ascii_uppercase();
             }
         }
@@ -478,7 +478,7 @@ pub(super) fn shouting_name(mut n: Normalized) -> Normalized {
 /// 残った `DL-` (ラセミ体): CAS の末尾の `, DL-` から作った `2-hydrazino-3-methyl-DL-butyric acid`,
 /// `1-nitro-DL-2-piperidinecarboxylic acid`。構造には効かないので外す (糖の `DL-erythro-`, `DL-glycero-` は残す)
 pub(super) fn leftover_racemic_dl(n: Normalized) -> Normalized {
-    const SUGAR: &[&str] = &["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"];
+    const SUGAR: &[&str] = &["gluc", "galac", "manno", "ribo", "xylo", "arabino", "fructo", "sorbo", "tagato", "psico", "glycero", "erythro", "threo", "lyxo", "allo", "altro", "gulo", "ido", "talo"];
     let t = n.text.clone();
     let b = t.as_bytes();
     let lo = t.to_ascii_lowercase();

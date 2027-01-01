@@ -70,7 +70,7 @@ fn op(s: &str) -> Option<(usize, Vec<Edit>)> {
 
 pub(super) fn modified_steroid(n: Normalized) -> Normalized {
     let lo = n.text.to_ascii_lowercase();
-    if !lo.is_ascii() || !OPS[..4].iter().any(|w| lo.contains(w)) {
+    if !lo.is_ascii() || !OPS[..if lo.contains("prosta") { OPS.len() } else { 4 }].iter().any(|w| lo.contains(w)) {
         return n;
     }
     if !BASES.iter().any(|(u, _)| lo.contains(u)) {
@@ -79,7 +79,7 @@ pub(super) fn modified_steroid(n: Normalized) -> Normalized {
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
     for i in 0..lo.len() {
         let r = &lo[i..];
-        let Some((_, d)) = BASES.iter().filter(|(u, _)| r.strip_prefix(u).is_some_and(|x| x.starts_with(['a', '-']))).max_by_key(|x| x.0.len()) else { continue };
+        let Some((u, d)) = BASES.iter().filter(|(u, _)| r.strip_prefix(u).is_some_and(|x| x.starts_with(['a', '-']))).max_by_key(|x| x.0.len()) else { continue };
         let (mut s, mut edits, mut cuts) = (i, Vec::new(), Vec::new());
         loop {
             if let Some((o, e)) = op(&lo[..s]) {
@@ -92,7 +92,8 @@ pub(super) fn modified_steroid(n: Normalized) -> Normalized {
                 break;
             }
         }
-        if !edits.iter().any(|e| !matches!(e, Edit::Hetero(..))) {
+        // ステロイドの `3-oxa-` だけの名前は構文解析器が読む (プロスタンは読まない)
+        if edits.is_empty() || *u != "prost" && edits.iter().all(|e| matches!(e, Edit::Hetero(..))) {
             continue;
         }
         edits.sort_by_key(|e| match e {

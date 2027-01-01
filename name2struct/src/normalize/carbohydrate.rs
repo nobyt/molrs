@@ -729,7 +729,7 @@ pub(super) const FLAVONOIDS: [&str; 14] = ["chrysin", "apigenin", "luteolin", "k
 pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     ("gluco", false), ("manno", false), ("galacto", false), ("allo", false), ("altro", false), ("gulo", false), ("ido", false),
     ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
-    ("quinovo", false), ("fructo", true),
+    ("quinovo", false), ("fructo", true), ("sorbo", true), ("tagato", true), ("psico", true), ("threo", false), ("erythro", false),
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
 ];

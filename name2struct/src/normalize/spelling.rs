@@ -265,6 +265,31 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("2lambda4-benzothiopyran", "2lambda4-isothiochromen", false, false, ""),
         ("dideutero", "dideuterio", false, false, ""),
         ("trideutero", "trideuterio", false, false, ""),
+        // `chlorosulfuric acid` = ClSO3H (O-Cl ではない)
+        ("chlorosulfuric acid", "sulfurochloridic acid", false, true, ""),
+        ("chlorosulfonic acid", "sulfurochloridic acid", false, true, ""),
+        ("chlorosulphuric acid", "sulfurochloridic acid", false, true, ""),
+        ("chlorosulphonic acid", "sulfurochloridic acid", false, true, ""),
+        ("chlorosulfate", "sulfurochloridate", false, true, ""),
+        ("chlorosulfonate", "sulfurochloridate", false, true, ""),
+        ("chlorosulphate", "sulfurochloridate", false, true, ""),
+        ("chlorosulphonate", "sulfurochloridate", false, true, ""),
+        ("chlorophosphoric acid", "phosphorochloridic acid", false, true, ""),
+        ("chlorophosphate", "phosphorochloridate", false, true, ""),
+        ("dichlorophosphoric acid", "phosphorodichloridic acid", false, true, ""),
+        ("dichlorophosphate", "phosphorodichloridate", false, true, ""),
+        ("fluorosulfuric acid", "sulfurofluoridic acid", false, true, ""),
+        ("fluorosulfonic acid", "sulfurofluoridic acid", false, true, ""),
+        ("fluorosulphuric acid", "sulfurofluoridic acid", false, true, ""),
+        ("fluorosulphonic acid", "sulfurofluoridic acid", false, true, ""),
+        ("fluorosulfate", "sulfurofluoridate", false, true, ""),
+        ("fluorosulfonate", "sulfurofluoridate", false, true, ""),
+        ("fluorosulphate", "sulfurofluoridate", false, true, ""),
+        ("fluorosulphonate", "sulfurofluoridate", false, true, ""),
+        ("fluorophosphoric acid", "phosphorofluoridic acid", false, true, ""),
+        ("fluorophosphate", "phosphorofluoridate", false, true, ""),
+        ("difluorophosphoric acid", "phosphorodifluoridic acid", false, true, ""),
+        ("difluorophosphate", "phosphorodifluoridate", false, true, ""),
         ("3-sulfolene", "2,5-dihydrothiophene 1,1-dioxide", false, true, ""),
         ("2-sulfolene", "2,3-dihydrothiophene 1,1-dioxide", false, true, ""),
         // フラノシル (N-グリコシド、ヌクレオシドの糖): oxolan-2-yl
@@ -2249,13 +2274,16 @@ pub(super) fn trivial_carbonyls(n: Normalized) -> Normalized {
                 continue;
             }
             // `N-phenylpyridin-3-ylcarboxamide` → `N-phenylpyridine-3-carboxamide`
-            if let Some(st) = lo[..i].strip_suffix("-yl").and_then(|x| x.strip_suffix(|c: char| c.is_ascii_digit())).and_then(|x| x.strip_suffix('-')) {
+            if let Some(st) = lo[..i].strip_suffix("-yl").map(|x| x.trim_end_matches(|c: char| c.is_ascii_digit())).and_then(|x| x.strip_suffix('-')) {
                 let word = st.rsplit(|c: char| !c.is_ascii_lowercase()).next().unwrap_or("");
-                let ring = ["pyridin", "furan", "thiophen", "naphthalen", "quinolin", "piperidin", "pyrrolidin", "pyrazol", "imidazol", "thiazol", "oxazol", "indol", "pyrimidin", "pyrazin", "benzofuran", "pyran", "indazol", "triazol"].iter().any(|r| word.ends_with(r));
-                let on_n = st[..st.len() - word.len()].ends_with("n-");
+                let ring = ["pyridin", "furan", "thiophen", "naphthalen", "quinolin", "piperidin", "pyrrolidin", "pyrazol", "imidazol", "thiazol", "oxazol", "indol", "pyrimidin", "pyrazin", "benzofuran", "pyran", "indazol", "triazol",
+                    "morpholin", "piperazin", "azolidin", "oxolan", "thiolan", "thiadiazol", "oxadiazol", "imidazolin", "pyrazolin", "tetrazol", "isothiazol", "pyrrol", "pyridazin",
+                    "quinoxalin", "quinazolin", "phthalazin", "cinnolin", "naphthyridin", "phenothiazin", "phenoxazin", "xanthen", "chromen", "chroman", "chromane", "acridin", "carbazol",
+                    "purin", "indolizin", "azetidin", "azepan", "indolin", "dioxolan", "dioxan", "oxan", "thian", "fluoren", "anthracen", "inden", "indan", "imidazolidin", "pyrazolidin"].iter().any(|r| word.ends_with(r));
+                let on_n = st[..st.len() - word.len()].ends_with("n-") && !word.contains("yl");
                 if ring && !on_n {
-                    let e = if word.ends_with("furan") || word.ends_with("pyran") { "" } else { "e" };
-                    hits.push((st.len(), i, format!("{e}-{}-", b[st.len() + 1] as char)));
+                    let e = if ["furan", "pyran", "chroman", "indan", "dioxan", "chromane"].iter().any(|x| word.ends_with(x)) { "" } else { "e" };
+                    hits.push((st.len(), i, format!("{e}{}-", &lo[st.len()..i - 3])));
                 }
                 continue;
             }
