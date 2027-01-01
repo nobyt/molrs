@@ -2345,6 +2345,7 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
         ("tolyl", "phenyl"),
         ("cresol", "phenol"),
         // (spelling_variants の後: `3-methylaniline`)
+        ("methylbenzonitrile", "benzonitrile"),
         ("methylaniline", "aniline"),
         ("methylanilino", "anilino"),
         ("methylphenyl", "phenyl"),
@@ -2353,42 +2354,70 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
-    // `alpha-(propylthio)-`, `alpha-chloro-`: メチルの α 位の 1 つの置換基 → `[(propylthio)methyl]`, `(chloromethyl)`
+    // `alpha-(propylthio)-`, `alpha-chloro-`, `alpha,alpha-bis(4-hydroxyphenyl)-`, `alpha-piperidino-`:
+    // メチルの α 位の置換基 → `[(propylthio)methyl]`, `(chloromethyl)`, `[bis(4-hydroxyphenyl)methyl]`。(接頭語, 括弧なしの中身)
     let mut singles: Vec<(String, String)> = Vec::new();
     {
         let lb = lo.as_bytes();
         let mut k = 0;
-        while let Some(off) = lo[k..].find("alpha-") {
+        while let Some(off) = lo[k..].find("alpha") {
             let i = k + off;
-            k = i + 6;
+            k = i + 5;
             let lead = i == 0 || matches!(lb[i - 1], b'-' | b'(' | b'[' | b' ');
-            if !lead {
+            // (`N-alpha-naphthyl-m-toluidine` の α は環の位置)
+            if !lead || lo[..i].ends_with("n-") {
                 continue;
             }
-            let r = &t[i + 6..];
-            let g = if r.starts_with('(') {
-                let Some(c) = matching_close(r) else { continue };
-                if r.as_bytes().get(c + 1) != Some(&b'-') {
+            let mut w0 = k;
+            let mut count = 1;
+            while lo[w0..].starts_with(",alpha") {
+                w0 += 6;
+                count += 1;
+            }
+            if !lo[w0..].starts_with('-') || count > 2 {
+                continue;
+            }
+            w0 += 1;
+            k = w0;
+            let r = &t[w0..];
+            let bis = if count == 2 && lo[w0..].starts_with("bis(") { 3 } else { 0 };
+            let (g, rep) = if r[bis..].starts_with('(') {
+                let Some(c) = matching_close(&r[bis..]) else { continue };
+                if r.as_bytes().get(bis + c + 1) != Some(&b'-') || (count == 2) != (bis > 0) {
                     continue;
                 }
-                &r[..c + 1]
+                (&r[..bis + c + 1], r[..bis + c + 1].to_string())
             } else {
                 let e = r.find('-').unwrap_or(0);
                 let w = &r[..e];
-                if e == 0 || !w.bytes().all(|c| c.is_ascii_alphabetic()) || !["chloro", "bromo", "fluoro", "iodo", "hydroxy", "methoxy", "ethoxy", "amino", "cyano", "phenyl", "methyl", "ethyl", "mercapto", "nitro"].contains(&w.to_ascii_lowercase().as_str()) {
+                let wl = w.to_ascii_lowercase();
+                const SMALL: &[&str] = &["chloro", "bromo", "fluoro", "iodo", "hydroxy", "methoxy", "ethoxy", "amino", "cyano", "phenyl", "methyl", "ethyl", "mercapto", "nitro"];
+                if e == 0 || !w.bytes().all(|c| c.is_ascii_alphabetic()) {
                     continue;
                 }
-                w
+                let small = SMALL.contains(&wl.as_str());
+                if count == 2 {
+                    if !wl.strip_prefix("di").is_some_and(|x| SMALL.contains(&x)) {
+                        continue;
+                    }
+                    (w, wl)
+                } else if small {
+                    (w, wl)
+                } else if w.len() > 5 && ["yl", "oxy", "amino", "ylthio", "imino", "ino", "azo"].iter().any(|x| wl.ends_with(x)) && !wl.starts_with("hydro") {
+                    (w, format!("({wl})"))
+                } else {
+                    continue;
+                }
             };
-            let full = format!("{}{}-", &lo[i..i + 6], g.to_ascii_lowercase());
-            let rep = if g.starts_with('(') { format!("[{g}methyl]") } else { format!("({g}methyl)") };
+            let full = format!("{}{}-", &lo[i..w0], g.to_ascii_lowercase());
             if !singles.iter().any(|x| x.0 == full) {
                 singles.push((full, rep));
             }
         }
     }
-    let fixed = [("alpha,alpha,alpha-trifluoro-".to_string(), "(trifluoromethyl)".to_string()), ("alpha,alpha,alpha-trichloro-".to_string(), "(trichloromethyl)".to_string())];
-    let mut cands: Vec<(usize, usize, usize, usize, String)> = Vec::new();
+    let fixed = [("alpha,alpha,alpha-trifluoro-".to_string(), "trifluoro".to_string()), ("alpha,alpha,alpha-trichloro-".to_string(), "trichloro".to_string())];
+    // (接頭語の範囲, 母体の範囲, 中身, 位置, 母体)
+    let mut cands: Vec<(usize, usize, usize, usize, String, &str, &str)> = Vec::new();
     for (pre, hal) in fixed.iter().chain(singles.iter()) {
         let pre = pre.as_str();
         let mut from = 0;
@@ -2434,15 +2463,32 @@ pub(super) fn alpha_trihalo_toluene(n: Normalized) -> Normalized {
             }
             let Some(&(stem, rep)) = STEMS.iter().find(|(s, _)| r[2..].starts_with(s)) else { continue };
             let end = p + 2 + stem.len();
-            cands.push((i, from, p, end, format!("{pos}-{hal}{rep}")));
+            // (`alpha-benzyl-4-methylphenylacetic acid` の α は酢酸の側)
+            if stem.starts_with("methyl") && lb.get(end).is_some_and(u8::is_ascii_alphabetic) {
+                continue;
+            }
+            cands.push((i, from, p, end, hal.clone(), pos, rep));
         }
     }
-    // 同じ母体を 2 つの接頭語が指す (`alpha-bromo-alpha-methyl-p-tolyl`) ものは書き換えない
-    for c in &cands {
-        if cands.iter().filter(|d| d.2 == c.2).count() == 1 && !cands.iter().any(|d| d.0 != c.0 && d.0 < c.1 && c.0 < d.1) {
-            hits.push((c.0, c.1, String::new()));
-            hits.push((c.2, c.3, c.4.clone()));
+    // 同じ母体を 2 つの接頭語が指す (`alpha-bromo-alpha-methyl-p-tolyl`): `[(bromo)(methyl)methyl]`
+    for (k, c) in cands.iter().enumerate() {
+        if cands.iter().any(|d| d.0 != c.0 && d.0 < c.1 && c.0 < d.1) {
+            continue;
         }
+        let same: Vec<_> = cands.iter().filter(|d| d.2 == c.2).collect();
+        if same.len() > 2 {
+            continue;
+        }
+        hits.push((c.0, c.1, String::new()));
+        if cands[..k].iter().any(|d| d.2 == c.2) {
+            continue;
+        }
+        let inner = if same.len() == 1 {
+            c.4.clone()
+        } else {
+            same.iter().map(|d| if d.4.starts_with('(') || d.4.starts_with("bis(") { d.4.clone() } else { format!("({})", d.4) }).collect()
+        };
+        hits.push((c.2, c.3, format!("{}-[{inner}methyl]{}", c.5, c.6)));
     }
     if hits.is_empty() {
         return n;

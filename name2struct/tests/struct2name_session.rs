@@ -959,8 +959,8 @@ fn perhydro_borates_and_lactams() {
         ("4-carbethoxyphenol", "CCOC(=O)c1ccc(O)cc1"),
         ("2-cyclohexaneamidobenzoic acid", "OC(=O)c1ccccc1NC(=O)C1CCCCC1"),
         ("diphenylphosphinimylmethane", "CP(=N)(c1ccccc1)c1ccccc1"),
-        ("7-amino-3-methyl-3-cephem-4-carboxylic acid", "CC1=C(N2C(SC1)C(N)C2=O)C(O)=O"),
-        ("7-amino-3-methyl-2-cephem-4-carboxylic acid", "CC1=CSC2C(N)C(=O)N2C1C(O)=O"),
+        ("7-amino-3-methyl-3-cephem-4-carboxylic acid", "S1CC(=C(N2[C@H]1C(C2=O)N)C(=O)O)C"),
+        ("7-amino-3-methyl-2-cephem-4-carboxylic acid", "S1C=C(C(N2[C@H]1C(C2=O)N)C(=O)O)C"),
         ("6-(1-hydroxyethyl)-1-methylcarbapen-2-em-3-carboxylic acid", "CC(O)C1C2C(C)C=C(N2C1=O)C(O)=O"),
         // 位置の後の記述子
         ("2-[1(R)-hydroxyethyl]pyridine", "C[C@@H](O)c1ccccn1"),
@@ -1956,6 +1956,38 @@ fn prostanoids_and_sphingoids() {
         ("5S,14R,15S-trihydroxyicosa-6E,8Z,10E,12E,17Z-pentaenoic acid", "CC/C=C\\C[C@@H]([C@@H](/C=C/C=C/C=C\\C=C\\[C@H](CCCC(=O)O)O)O)O"),
         ("N-(2R-hydroxy-tetradecanoyl)-sphing-4E,8E-dienine", "CCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O)O"),
         ("N-(hexadecanoyl)-1-beta-glucosyl-4E,8E-sphingadienine", "CCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O"),
+    ] {
+        same(name, want);
+    }
+}
+
+#[test]
+fn greek_positions_peptide_acyls_and_lactones() {
+    for (name, want) in [
+        // セフェム・ペナムの母核の配置
+        ("6beta-aminopenicillanic acid", "CC1([C@@H](N2[C@H](S1)[C@@H](C2=O)N)C(=O)O)C"),
+        // α は酢酸の側
+        ("alpha-hydroxyphenylacetic acid", "OC(c1ccccc1)C(=O)O"),
+        ("5-(alpha-methylstyryl)furan-2-carboxylic acid", "CC(=Cc1ccccc1)c1ccc(C(=O)O)o1"),
+        ("alpha-amylcinnamyl acetate", "CCCCCC(=Cc1ccccc1)COC(C)=O"),
+        // 括弧の中で終わるアシルの並び
+        ("N-acetyl-L-alanyl-N-epsilon-acetyl-L-lysyl-L-alaninamide", "C[C@@H](C(=O)N)NC(=O)[C@H](CCCCNC(=O)C)NC(=O)[C@H](C)NC(=O)C"),
+        ("4-[(tyrosylglycyl)amino]benzoic acid", "NC(Cc1ccc(O)cc1)C(=O)NCC(=O)Nc1ccc(C(=O)O)cc1"),
+        ("N-(1-glycyl-L-prolyl)-alanine", "CC(C(=O)O)NC(=O)[C@@H]1CCCN1C(=O)CN"),
+        ("gamma-benzylglutamylalanine", "CC(NC(=O)C(N)CC(C(=O)O)Cc1ccccc1)C(=O)O"),
+        // ギリシャ文字の位置
+        ("gamma-chloro-p-fluorobutyrophenone", "ClCCCC(=O)c1ccc(F)cc1"),
+        ("alpha-piperidino-o-cresol", "Oc1ccccc1CN1CCCCC1"),
+        ("alpha,alpha-bis(4-hydroxyphenyl)-o-cresol", "Oc1ccccc1C(c1ccc(O)cc1)c1ccc(O)cc1"),
+        ("2-(beta-methoxyethoxy)phenol", "COCCOc1ccccc1O"),
+        ("omega-(3-indolyl)undecanoic acid", "OC(=O)CCCCCCCCCCc1c[nH]c2ccccc12"),
+        ("1-(alpha-naphthoxy)-2-propanol", "CC(O)COc1cccc2ccccc12"),
+        // ラクトン・ラクタムは酸の鎖の番号 (鎖にない番号があれば環の番号)
+        ("3-acetoxy-gamma-butyrolactone", "CC(=O)OC1COC(=O)C1"),
+        ("alpha,alpha-dimethyl-beta-propiolactone", "CC1(C)COC1=O"),
+        ("7-heptylcaprolactone", "CCCCCCCC1CCCCC(=O)O1"),
+        ("N-methyl-epsilon-caprolactam", "CN1CCCCCC1=O"),
+        ("alpha-amino-epsilon-caprolactam", "NC1CCCCNC1=O"),
     ] {
         same(name, want);
     }

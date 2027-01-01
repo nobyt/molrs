@@ -1236,10 +1236,32 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 return None;
             }
             let one = f.find_label("1")?;
-            if !f.attach.iter().any(|x| x.0 == one) || f.atoms[one].elem != "C" {
+            // カルボン酸とアシル基 (`beta-methyllysyl`, `gamma-chlorolysine`) では C2 が α
+            let acyl = f.neighbors(one).iter().any(|&o| f.atoms[o].elem == "O" && f.bond_order(one, o) == 2);
+            // `beta-methoxyethoxy`: 酸素などで付く鎖の基も
+            let linked = f.attach.iter().any(|x| x.0 == one || f.atoms[x.0].scope == 0 && matches!(f.atoms[x.0].elem.as_str(), "O" | "S" | "N" | "Se") && f.atoms[x.0].label.is_empty() && f.neighbors(x.0).contains(&one));
+            if !acyl && !linked || f.atoms[one].elem != "C" {
                 return None;
             }
-            f.find_label(&n.to_string()).filter(|&a| f.atoms[a].elem == "C")
+            f.find_label(&(n + acyl as usize).to_string()).filter(|&a| f.atoms[a].elem == "C")
+        })
+        .or_else(|| {
+            // `omega-(3-indolyl)undecanoic acid`, `omega-cyclohexyloctyl`: 鎖の末端の炭素
+            if t != "omega" {
+                return None;
+            }
+            let mut n = 0;
+            let mut last = None;
+            while let Some(a) = f.find_label(&(n + 1).to_string()) {
+                if f.atoms[a].elem != "C" || last.is_some_and(|l| !f.neighbors(l).contains(&a)) {
+                    return None;
+                }
+                last = Some(a);
+                n += 1;
+            }
+            let end = last.filter(|_| n > 2)?;
+            // 環でない
+            (f.neighbors(end).iter().filter(|&&x| f.atoms[x].scope == 0).count() == 1).then_some(end)
         })
         .or_else(|| {
             // `N3-methylthymine`, `3-N-(7-bromoheptyl)thymine`: 環の 3 位そのものが N

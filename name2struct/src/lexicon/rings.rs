@@ -1264,7 +1264,7 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("metacymene", "metacymen", "Cc1cc(C(C)C)ccc1", "7 1 2 3 8 9 10 4 5 6", DialectSet::of(&[PubChem, Cas])) },
     // 核酸塩基など (Kekulé で固定)
     RingDef { allow_suffix: false, ..r("uracil", "uracil", "N1C(=O)NC(=O)C=C1", "1 2 - 3 4 - 5 6", sets::NOT_PIN) },
-    RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 - 6", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("thymine", "thymin", "N1C(=O)NC(=O)C(C)=C1", "1 2 - 3 4 - 5 alpha 6", sets::NOT_PIN) },
     // ---- ステロイド (8β,9α,10β,13β,14α,17β と側鎖の立体を空間配置で固定) ----
     // モルフィナン (立体は OPSIN / PubChem の天然型)
     // エルゴリン (インドールの N1-H; C 環・D 環は飽和)
@@ -1336,7 +1336,7 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("alphaneuraminic acid", "alphaneuraminic acid", "N[C@@H]1[C@H](C[C@@](O[C@H]1[C@@H]([C@@H](CO)O)O)(C(=O)O)O)O", "N5|N 5 4 3 2 O6 6 7 8 9 O9 O8 O7 1 - O1 O2 O4", sets::NOT_PIN) },
     // ---- ヌクレオシド (β-D-リボフラノシド。糖の立体は空間配置で固定) ----
     RingDef { allow_suffix: false, ..r("uridine", "uridin", "C1=CN(C(=O)NC1=O)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", URIDINE, sets::NOT_PIN) },
-    RingDef { allow_suffix: false, ..r("thymidine", "thymidin", "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O", "- 5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3'", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("thymidine", "thymidin", "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O", "alpha 5 6 1 2 - 3 4 - 1' 2' 3' 4' O4' 5' O5' O3'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("cytidine", "cytidin", "C1=CN(C(=O)N=C1N)[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O", "5 6 1 2 - 3 4 N4|N 1' 2' 3' 4' O4' 5' O5' O3' O2'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("adenosine", "adenosin", "C1=NC(=C2C(=N1)N(C=N2)[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N", "2 1 6 5 4 3 9 8 7 1' 2' 3' 4' O4' 5' O5' O3' O2' N6|N", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("guanosine", "guanosin", "C1=NC2=C(N1[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N=C(NC2=O)N", "8 7 5 4 9 1' 2' 3' 4' O4' 5' O5' O3' O2' 3 2 1 6 - N2|N", sets::NOT_PIN) },
@@ -1866,6 +1866,47 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("butyrolactone", "butyrolacton", "O=C1CCCO1", "- 2 3|alpha 4|beta 5|gamma 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("valerolactone", "valerolacton", "O=C1CCCCO1", "- 2 3|alpha 4|beta 5|gamma 6|delta 1", sets::OLD) },
     RingDef { allow_suffix: false, ..r("caprolactone", "caprolacton", "O=C1CCCCCO1", "- 2 3|alpha 4|beta 5|gamma 6|delta 7|epsilon 1", sets::OLD) },
+    // `normalize/lactone.rs` の書き換え先 (鎖の炭素数 x 閉じる位置。r は環の番号)
+    RingDef { allow_suffix: false, ..r("lactonethreexthree", "lactonethreexthree", "O=C1CCO1", "- 1 2|alpha 3|beta -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonethreexthreer", "lactonethreexthreer", "O=C1CCO1", "- 2 3|alpha 4|beta 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefourxthree", "lactonefourxthree", "O=C1CC(C)O1", "- 1 2|alpha 3|beta 4 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefourxthreer", "lactonefourxthreer", "O=C1CC(C)O1", "- 2 3|alpha 4|beta - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefourxfour", "lactonefourxfour", "O=C1CCCO1", "- 1 2|alpha 3|beta 4|gamma -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefourxfourr", "lactonefourxfourr", "O=C1CCCO1", "- 2 3|alpha 4|beta 5|gamma 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexthree", "lactonefivexthree", "O=C1CC(CC)O1", "- 1 2|alpha 3|beta 4 5 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexthreer", "lactonefivexthreer", "O=C1CC(CC)O1", "- 2 3|alpha 4|beta - - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexfour", "lactonefivexfour", "O=C1CCC(C)O1", "- 1 2|alpha 3|beta 4|gamma 5 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexfourr", "lactonefivexfourr", "O=C1CCC(C)O1", "- 2 3|alpha 4|beta 5|gamma - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexfive", "lactonefivexfive", "O=C1CCCCO1", "- 1 2|alpha 3|beta 4|gamma 5|delta -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonefivexfiver", "lactonefivexfiver", "O=C1CCCCO1", "- 2 3|alpha 4|beta 5|gamma 6|delta 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxthree", "lactonesixxthree", "O=C1CC(CCC)O1", "- 1 2|alpha 3|beta 4 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxthreer", "lactonesixxthreer", "O=C1CC(CCC)O1", "- 2 3|alpha 4|beta - - - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxfour", "lactonesixxfour", "O=C1CCC(CC)O1", "- 1 2|alpha 3|beta 4|gamma 5 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxfourr", "lactonesixxfourr", "O=C1CCC(CC)O1", "- 2 3|alpha 4|beta 5|gamma - - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxfive", "lactonesixxfive", "O=C1CCCC(C)O1", "- 1 2|alpha 3|beta 4|gamma 5|delta 6 -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxfiver", "lactonesixxfiver", "O=C1CCCC(C)O1", "- 2 3|alpha 4|beta 5|gamma 6|delta - 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxsix", "lactonesixxsix", "O=C1CCCCCO1", "- 1 2|alpha 3|beta 4|gamma 5|delta 6|epsilon -", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactonesixxsixr", "lactonesixxsixr", "O=C1CCCCCO1", "- 2 3|alpha 4|beta 5|gamma 6|delta 7|epsilon 1", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamthreexthree", "lactamthreexthree", "O=C1CCN1", "- 1 2|alpha 3|beta N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamthreexthreer", "lactamthreexthreer", "O=C1CCN1", "- 2 3|alpha 4|beta 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfourxthree", "lactamfourxthree", "O=C1CC(C)N1", "- 1 2|alpha 3|beta 4 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfourxthreer", "lactamfourxthreer", "O=C1CC(C)N1", "- 2 3|alpha 4|beta - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfourxfour", "lactamfourxfour", "O=C1CCCN1", "- 1 2|alpha 3|beta 4|gamma N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfourxfourr", "lactamfourxfourr", "O=C1CCCN1", "- 2 3|alpha 4|beta 5|gamma 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexthree", "lactamfivexthree", "O=C1CC(CC)N1", "- 1 2|alpha 3|beta 4 5 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexthreer", "lactamfivexthreer", "O=C1CC(CC)N1", "- 2 3|alpha 4|beta - - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexfour", "lactamfivexfour", "O=C1CCC(C)N1", "- 1 2|alpha 3|beta 4|gamma 5 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexfourr", "lactamfivexfourr", "O=C1CCC(C)N1", "- 2 3|alpha 4|beta 5|gamma - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexfive", "lactamfivexfive", "O=C1CCCCN1", "- 1 2|alpha 3|beta 4|gamma 5|delta N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamfivexfiver", "lactamfivexfiver", "O=C1CCCCN1", "- 2 3|alpha 4|beta 5|gamma 6|delta 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxthree", "lactamsixxthree", "O=C1CC(CCC)N1", "- 1 2|alpha 3|beta 4 5 6 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxthreer", "lactamsixxthreer", "O=C1CC(CCC)N1", "- 2 3|alpha 4|beta - - - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxfour", "lactamsixxfour", "O=C1CCC(CC)N1", "- 1 2|alpha 3|beta 4|gamma 5 6 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxfourr", "lactamsixxfourr", "O=C1CCC(CC)N1", "- 2 3|alpha 4|beta 5|gamma - - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxfive", "lactamsixxfive", "O=C1CCCC(C)N1", "- 1 2|alpha 3|beta 4|gamma 5|delta 6 N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxfiver", "lactamsixxfiver", "O=C1CCCC(C)N1", "- 2 3|alpha 4|beta 5|gamma 6|delta - 1|N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxsix", "lactamsixxsix", "O=C1CCCCCN1", "- 1 2|alpha 3|beta 4|gamma 5|delta 6|epsilon N", sets::OLD) },
+    RingDef { allow_suffix: false, ..r("lactamsixxsixr", "lactamsixxsixr", "O=C1CCCCCN1", "- 2 3|alpha 4|beta 5|gamma 6|delta 7|epsilon 1|N", sets::OLD) },
     RingDef { allow_suffix: false, ..r("propiophenone", "propiophenon", "CCC(=O)c1ccccc1", "3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("acrylophenone", "acrylophenon", "C=CC(=O)c1ccccc1", "3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
     RingDef { allow_suffix: false, ..r("crotonophenone", "crotonophenon", "CC=CC(=O)c1ccccc1", "4 3 2 1 - 1' 2' 3' 4' 5' 6'", sets::NOT_PIN) },
@@ -1912,7 +1953,7 @@ static TABLE: &[RingDef] = &[
     // (CAS の imidodicarbonimidic diamide: N, N' は両端、N'' は中央)
     RingDef { allow_suffix: false, ..r("biguanide", "biguanid", "NC(=N)NC(=N)N", "1|N1|N - 2|N2|N''' 3|N3|N'' - 4|N4|N'''' 5|N5|N'", DialectSet::of(&[PubChem, Cas])) },
     // tryptamine = 2-(1H-indol-3-yl)ethanamine (`N,N-dimethyltryptamine`, `5-methoxytryptamine`)
-    RingDef { allow_suffix: false, ..r("tryptamine", "tryptamin", "NCCc1c[nH]c2ccccc12", "N|Nomega - - 3 2 1 7a 7 6 5 4 3a", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("tryptamine", "tryptamin", "NCCc1c[nH]c2ccccc12", "N|Nomega alpha beta 3 2 1 7a 7 6 5 4 3a", DialectSet::of(&[PubChem, Cas])) },
     // ビタミン・代謝物の保持名 (PubChem の構造。glutathione は Cys の S に `S-` で置換できる)。
     // (PubChem は `thiamine pyrophosphate` を双性イオン、`thiamine diphosphate` を陽イオンで描く)
     RingDef { allow_suffix: false, ..r("glutathione", "glutathion", "N[C@@H](CCC(=O)N[C@@H](CS)C(=O)NCC(=O)O)C(=O)O", "- - - - - - - - - S - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
@@ -1936,8 +1977,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("thiamine", "thiamin", "CC1=C(SC=[N+]1CC2=CN=C(N=C2N)C)CCO", "- - - - - - - - - - - - - - - - - -", DialectSet::of(&[PubChem, Cas])) },
     // 生体アミン: tyramine, dopamine, serotonin (= 5-hydroxytryptamine), octopamine, putrescine, cadaverine
     // (`N-acetyldopamine`, `N-acetylserotonin`, `N,N-dimethyltyramine`; 環の番号はフェニル・インドールのもの)
-    RingDef { allow_suffix: false, ..r("tyramine", "tyramin", "NCCc1ccc(O)cc1", "N - - 1 2 3 4 - 5 6", DialectSet::of(&[PubChem, Cas])) },
-    RingDef { allow_suffix: false, ..r("dopamine", "dopamin", "NCCc1ccc(O)c(O)c1", "N - - 1 6 5 4 - 3 - 2", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("tyramine", "tyramin", "NCCc1ccc(O)cc1", "N alpha beta 1 2 3 4 - 5 6", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("dopamine", "dopamin", "NCCc1ccc(O)c(O)c1", "N alpha beta 1 6 5 4 - 3 - 2", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("serotonin", "serotonin", "NCCc1c[nH]c2ccc(O)cc12", "N|Nomega - - 3 2 1 7a 7 6 5 - 4 3a", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("octopamine", "octopamin", "NCC(O)c1ccc(O)cc1", "N - - - 1 2 3 4 - 5 6", DialectSet::of(&[PubChem, Cas])) },
     // epinephrine (adrenaline) / norepinephrine (noradrenaline): 天然の (R) 体 (PubChem の構造と同じ)
@@ -1948,7 +1989,7 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("putrescine", "putrescin", "NCCCCN", "N 1 2 3 4 N'", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("cadaverine", "cadaverin", "NCCCCCN", "N 1 2 3 4 5 N'", DialectSet::of(&[PubChem, Cas])) },
     // histamine = 2-(1H-imidazol-5-yl)ethanamine; 環の番号と側鎖の N (CAS `Histamine, 2-methyl-`, `N-methylhistamine`)
-    RingDef { allow_suffix: false, ..r("histamine", "histamin", "NCCc1cnc[nH]1", "N|Nalpha - - 4 5 3 2 1", DialectSet::of(&[PubChem, Cas])) },
+    RingDef { allow_suffix: false, ..r("histamine", "histamin", "NCCc1cnc[nH]1", "N|Nalpha alpha beta 4 5 3 2 1", DialectSet::of(&[PubChem, Cas])) },
     RingDef { allow_suffix: false, ..r("thiourea", "thiourea", "NC(=S)N", "N - - N'", ALL) },
     // セレノ尿素・テルロ尿素 (以前は N-SeH と誤読していた)
     RingDef { allow_suffix: false, ..r("selenourea", "selenourea", "NC(=[Se])N", "N - - N'", ALL) },

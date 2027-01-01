@@ -312,6 +312,8 @@ pub(super) fn omp_locants(n: Normalized) -> Normalized {
     // `m-hydroxycrotonanilide` (CAS `Crotonanilide, m-hydroxy-`): 括弧の外の o/m/p はアニリドのフェニル (2'/3'/4')
     let lo = t.to_ascii_lowercase();
     let anilide = lo.rsplit([' ', '-', ',']).next().is_some_and(|w| w.ends_with("anilide") && w.len() > 7);
+    // `gamma-piperidino-p-fluorobutyrophenone`: 鎖に 4 位があるので o/m/p はプライム付き
+    let anilide = anilide || ["butyrophenone", "valerophenone", "hexanophenone"].iter().any(|w| lo.contains(w));
     let depth_at = |i: usize| b[..i].iter().map(|&c| match c { b'(' | b'[' | b'{' => 1i32, b')' | b']' | b'}' => -1, _ => 0 }).sum::<i32>();
     for i in 0..b.len().saturating_sub(2) {
         let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
