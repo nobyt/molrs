@@ -366,6 +366,21 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
             n = assemble(&n, &[Piece::Src(0..i), Piece::Lit(a, i), Piece::Lit("-D-apio", i), Piece::Src(i + w.len() - 7..e)]);
         }
     }
+    // `3,5-di-(p-toluoyl)-…-D-ribofuranosyl`: O の書かれていない複数のアシル基 (糖の炭素には付かない)
+    if n.text.contains("furanos") || n.text.contains("pyranos") {
+        for m in ["di", "tri", "tetra", "bis"] {
+            for a in ["p-toluoyl", "4-methylbenzoyl", "4-chlorobenzoyl", "p-chlorobenzoyl"] {
+                for h in ["-", ""] {
+                    let w = format!("-{m}{h}({a})");
+                    while let Some(i) = n.text.find(&w).filter(|&i| i > 0 && n.text.as_bytes()[i - 1].is_ascii_digit() | n.text[..i].ends_with('\'')) {
+                        let at = i + 1 + m.len();
+                        let e = n.text.len();
+                        n = assemble(&n, &[Piece::Src(0..at), Piece::Lit("-O-", at), Piece::Src(at + h.len()..e)]);
+                    }
+                }
+            }
+        }
+    }
     let n = if n.text.contains("osyl-(") || n.text.contains("osyl(") { glyco_chain(n) } else { n };
     let n = glucuronide(n);
     let t = n.text.clone();
