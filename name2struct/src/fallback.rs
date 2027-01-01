@@ -1031,6 +1031,15 @@ pub(crate) fn parse_mixture(name: &str) -> Option<ParseResult> {
     if !(2..=6).contains(&n) {
         return None;
     }
+    // `xylitol monoallyl ether`, `sorbitol allyl ether`: 前の語の OH のエーテルで、混合物ではない
+    // (`vinyl acetate butyl vinyl ether` は単量体の混合物)
+    if n >= 3 && name[words[n - 1].0..].eq_ignore_ascii_case("ether") {
+        let w = name[words[n - 2].0..words[n - 2].1].to_ascii_lowercase();
+        let before = name[words[n - 3].0..words[n - 3].1].to_ascii_lowercase();
+        if w.ends_with("yl") && (w.starts_with("mono") || before.ends_with("itol")) {
+            return None;
+        }
+    }
     // 括弧が語をまたぐなら分けない
     let balanced = |t: &str| t.chars().map(|c| matches!(c, '(' | '[' | '{') as i32 - matches!(c, ')' | ']' | '}') as i32).sum::<i32>() == 0;
     let mut memo: std::collections::HashMap<(usize, usize), Option<ParseResult>> = Default::default();
@@ -1204,6 +1213,16 @@ pub(crate) fn parse_oxide_acid_salt(name: &str) -> Option<crate::ParseResult> {
 /// `Sodium estradiol 3-glucuronide`: 酸の形で読んだ母体と金属の原子が並んだら、酸の H を外して塩にする。
 pub(crate) fn ionize_alkali_salt(name: &str, r: Result<crate::ParseResult, crate::BuildError>) -> Result<crate::ParseResult, crate::BuildError> {
     let mut r = r?;
+    // CAS `Phosphorothioic acid, S-methyl ester`: 一部だけのエステルは酸の形 (陰イオンではない)
+    if let [c] = r.structure.components.as_mut_slice() {
+        let lo = name.trim_end().to_ascii_lowercase();
+        if c.charge() < 0 && lo.contains(" acid, ") && lo.ends_with(" ester") && c.atoms.iter().all(|x| x.charge == 0 || x.charge == -1 && matches!(x.element.as_str(), "O" | "S")) {
+            for x in c.atoms.iter_mut().filter(|x| x.charge == -1) {
+                x.charge = 0;
+                x.hydrogens += 1;
+            }
+        }
+    }
     let c = &r.structure.components;
     let [a, b] = c.as_slice() else { return Ok(r) };
     let first = name.split(' ').next().unwrap_or("").to_ascii_lowercase();

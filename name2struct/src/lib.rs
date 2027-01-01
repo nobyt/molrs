@@ -16,6 +16,7 @@ mod condensed;
 mod condensed_sugar;
 pub mod dehyphen;
 mod detect;
+mod cyclic;
 mod fallback;
 mod isotope_suffix;
 mod lipid;
@@ -249,6 +250,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
+    }
+    if let Some(r) = cyclic::parse_cyclic(name) {
+        return Ok(r);
     }
     if let Some(r) = fallback::parse_oxide_acid_salt(name) {
         return Ok(r);

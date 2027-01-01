@@ -46,8 +46,8 @@ pub static ACIDS: &[AcidDef] = &[
     a("alloisoleucine", "alloisoleucinate", "alloisoleucyl", Some("alloisoleucinamide"), None, None, "CCC(C)C(N)C", &[6], "5|delta 4|gamma 3|beta - 2|alpha N 1", ALL),
     a("cysteine", "cysteinate", "cysteinyl", Some("cysteinamide"), None, None, "SCC(N)C", &[4], "S 3|beta 2|alpha N 1", ALL),
     a("homocysteine", "homocysteinate", "homocysteinyl", Some("homocysteinamide"), None, None, "SCCC(N)C", &[5], "S 4|gamma 3|beta 2|alpha N 1", ALL),
-    a("selenomethionine", "selenomethioninate", "selenomethioyl", Some("selenomethioninamide"), None, None, "C[Se]CCC(N)C", &[6], "- Se 4|gamma 3|beta 2|alpha N 1", ALL),
-    a("selenoethionine", "selenoethioninate", "selenoethioyl", Some("selenoethioninamide"), None, None, "CC[Se]CCC(N)C", &[7], "- - Se 4|gamma 3|beta 2|alpha N 1", ALL),
+    a("selenomethionine", "selenomethioninate", "selenomethionyl", Some("selenomethioninamide"), None, None, "C[Se]CCC(N)C", &[6], "- Se 4|gamma 3|beta 2|alpha N 1", ALL),
+    a("selenoethionine", "selenoethioninate", "selenoethionyl", Some("selenoethioninamide"), None, None, "CC[Se]CCC(N)C", &[7], "- - Se 4|gamma 3|beta 2|alpha N 1", ALL),
     a("selenocysteine", "selenocysteinate", "selenocysteinyl", Some("selenocysteinamide"), None, None, "[SeH]CC(N)C", &[4], "Se 3|beta 2|alpha N 1", ALL),
     a("selenohomocysteine", "selenohomocysteinate", "selenohomocysteinyl", Some("selenohomocysteinamide"), None, None, "[SeH]CCC(N)C", &[5], "Se 4|gamma 3|beta 2|alpha N 1", ALL),
     // 2 つのアミノ酸が S-S や S でつながったもの (片方の番号に ')
