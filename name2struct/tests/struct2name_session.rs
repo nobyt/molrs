@@ -1719,3 +1719,48 @@ fn phosphines_and_azines() {
         assert!(name2struct::parse(bad).is_err(), "{bad}");
     }
 }
+
+/// ハイフンもプライムも抜けた登録名の環の集合。
+#[test]
+fn squashed_biaryls() {
+    for (name, want) in [
+        ("NN(33dimethylbiphenyl44diyl)bis(2methylpropanamide)", "CC(C)C(=O)Nc1ccc(cc1C)-c1ccc(NC(=O)C(C)C)c(C)c1"),
+        ("3bromoN(4nitrobiphenyl4yl)benzamide", "O=C(Nc1ccc(cc1)-c1ccc(cc1)[N+](=O)[O-])c1cccc(Br)c1"),
+        ("3(((E)(3nitro22bithiophen5yl)methylidene)amino)benzoicacid", "O=C(O)c1cccc(c1)/N=C/c1cc([N+](=O)[O-])c(s1)-c1cccs1"),
+        ("Biphenyl44diylbis(4bromo3nitrobenzoate)", "O=C(Oc1ccc(cc1)-c1ccc(OC(=O)c2ccc(Br)c([N+](=O)[O-])c2)cc1)c1ccc(Br)c([N+](=O)[O-])c1"),
+        ("NNbis((E)(4nitrophenyl)methylidene)biphenyl44diamine", "O=[N+]([O-])c1ccc(cc1)/C=N/c1ccc(cc1)-c1ccc(cc1)/N=C/c1ccc(cc1)[N+](=O)[O-]"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// ロカントのない `…oxohydroquinolyl` は N で付く。
+#[test]
+fn oxohydro_rings_attach_at_n() {
+    for (name, want) in [
+        ("N-(3-chlorophenyl)-2-(4-methyl-2-oxohydroquinolyl)acetamide", "Cc1cc(=O)n(CC(=O)Nc2cccc(Cl)c2)c2ccccc12"),
+        ("Ethyl 2-(4-oxohydroquinolyl)acetate", "CCOC(=O)Cn1ccc(=O)c2ccccc12"),
+        ("2-furyl-N-[2,2,2-trichloro-1-(4-methyl-6-oxohydropyrimidinyl)ethyl]carboxamide", "O=C(NC(C(Cl)(Cl)Cl)n1cnc(C)cc1=O)c1ccco1"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// 連結基の N に付く置換基と、アミノ酸のアミドのアシル。
+#[test]
+fn bridged_nitrogens_and_amino_amides() {
+    for (name, want) in [
+        ("4-[(3-hydroxy-benzoyl)-hydrazonomethyl]-benzoic acid", "O=C(O)c1ccc(cc1)C=NNC(=O)c1cccc(O)c1"),
+        ("N-(Furan-2-ylmethylene-hydrazinocarbonylmethyl)-N-phenyl-benzenesulfonamide", "O=C(CN(c1ccccc1)S(=O)(=O)c1ccccc1)NN=Cc1ccco1"),
+        ("trans-4-(Boc-aminomethyl)cyclohexanemethylamine", "CC(C)(C)OC(=O)NC[C@H]1CC[C@H](CN)CC1"),
+        ("N-Cyclohexylcarbamoylmethyl-N'-thiazol-2-yl-N-o-tolyl-succinamide", "Cc1ccccc1N(CC(=O)NC1CCCCC1)C(=O)CCC(=O)Nc1nccs1"),
+        ("N-Acetyl-L-tyrosinamide", "CC(=O)N[C@@H](Cc1ccc(O)cc1)C(N)=O"),
+        ("N-acetyl-N-[(1-phenyl-1H-tetrazol-5-yl)methyl]-L-histidinamide", "CC(=O)N[C@@H](Cc1c[nH]cn1)C(=O)NCc1nnnn1-c1ccccc1"),
+        ("glycyl-N-propan-2-yl-L-valinamide", "CC(C)NC(=O)[C@@H](NC(=O)CN)C(C)C"),
+        ("L-Ornithyl-4-fluoro-N-6-quinolinyl-D-phenylalaninamide", "NCCC[C@H](N)C(=O)N[C@H](Cc1ccc(F)cc1)C(=O)Nc1ccc2ncccc2c1"),
+        ("N,N-Diethylthiophosphoramidic dichloride", "CCN(CC)P(=S)(Cl)Cl"),
+        ("2((4Chlorophenyl)methanesulfonylamino)npyridin4ylmethylacetamide", "CS(=O)(=O)N(CC(=O)NCc1ccncc1)c1ccc(Cl)cc1"),
+    ] {
+        same(name, want);
+    }
+}
