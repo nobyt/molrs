@@ -1290,6 +1290,8 @@ fn alkoxy_contraction(n: Normalized) -> Normalized {
                     || (st.ends_with("en") && ["fluoro", "chloro", "bromo", "iodo"].iter().any(|h| head[..k].ends_with(h)))
             }
         });
+        // `(2-phenoxyethynoxy)`, `(2-aminoethynoxy)`
+        let stem_hit = stem_hit || head.ends_with("ethyn") && !head.ends_with("methyn");
         // `(cyclopropoxy)`: cyclo + propoxy と読まれないように
         let stem_hit = stem_hit || head.ends_with("cycloprop") || head.ends_with("cyclobut");
         // `octa-3,5,7-trienoxy`, `prop-2-ynoxy`
