@@ -131,6 +131,25 @@ pub(super) fn glucuronide(n: Normalized) -> Normalized {
             }
         }
     }
+    // `R 2-O-(…)-beta-D-glucopyranosiduronic acid`, `R hexopyranosiduronic acid`: 置換された糖も
+    for (w, rep) in [("glucopyranosiduronic acid", "glucopyranuronic acid"), ("galactopyranosiduronic acid", "galactopyranuronic acid"), ("hexopyranosiduronic acid", "hexopyranuronic acid")] {
+        let Some(h) = lo.strip_suffix(w) else { continue };
+        let mut d = 0i32;
+        let sp = h.char_indices().filter(|&(_, c)| {
+            match c {
+                '(' | '[' | '{' => d += 1,
+                ')' | ']' | '}' => d -= 1,
+                _ => {}
+            }
+            d == 0 && c == ' '
+        }).map(|x| x.0).collect::<Vec<_>>();
+        let [sp] = sp[..] else { continue };
+        let (ag, pre) = (&t[..sp], &t[sp + 1..h.len()]);
+        if !ag.to_ascii_lowercase().ends_with("yl") || w.starts_with("hex") != !["-d-", "-l-"].iter().any(|x| pre.to_ascii_lowercase().ends_with(x)) || !pre.is_empty() && !pre.starts_with(|c: char| c.is_ascii_digit()) && !pre.to_ascii_lowercase().starts_with("alpha-") && !pre.to_ascii_lowercase().starts_with("beta-") {
+            continue;
+        }
+        return assemble(&n, &[Piece::Lit("1-O-(", 0), Piece::Src(0..sp), Piece::Lit(")-", sp), Piece::Src(sp + 1..h.len()), Piece::Lit(rep, h.len())]);
+    }
     // `A 3-glucuronide`, `A 3-O-glucuronide`, `A 3-beta-D-glucuronide`, `A-3-glucuronide`
     if !lo.ends_with("glucuronide") {
         return n;
@@ -185,6 +204,8 @@ pub(super) fn glyco_linkage(t: &str, i: usize) -> Option<(usize, String)> {
     }
     if t[q..].starts_with("->") {
         q += 2;
+    } else if t[q..].starts_with("-->") {
+        q += 3;
     } else if b.get(q) == Some(&b'-') {
         q += 1;
     } else {
@@ -298,7 +319,7 @@ pub(super) fn glyco_chain(n: Normalized) -> Normalized {
     }
     // 最後の残基も糖 (`...furanosyl-hydroxyproline` は糖でない母体)、受け手の位置が `4-thio` なら S の結合で別物
     let last = lo[residues[residues.len() - 1].0..residues[residues.len() - 1].1].to_string();
-    if !["ose", "oside", "osyl", "osid", "uronic acid", "uronate", "onic acid"].iter().any(|x| last.ends_with(x)) {
+    if !["ose", "oside", "osyl", "osid", "uronic acid", "uronate", "onic acid", "osiduronic"].iter().any(|x| last.ends_with(x)) {
         return n;
     }
     for (j, &(a, z)) in residues.iter().enumerate().skip(1) {
@@ -336,6 +357,15 @@ pub(super) fn glyco_chain(n: Normalized) -> Normalized {
 /// - `methyl beta-D-glucopyranoside` → `1-O-methyl-beta-D-glucopyranose`
 /// - `D-glucose` → `D-glucopyranose`, `lactose` などの二糖
 pub(super) fn carbohydrates(n: Normalized) -> Normalized {
+    // `D-apio-beta-D-furanosyl` (CAS) → `beta-D-apiofuranosyl`
+    let mut n = n;
+    for a in ["alpha", "beta"] {
+        let w = format!("d-apio-{a}-d-furanos");
+        while let Some(i) = n.text.to_ascii_lowercase().find(&w) {
+            let e = n.text.len();
+            n = assemble(&n, &[Piece::Src(0..i), Piece::Lit(a, i), Piece::Lit("-D-apio", i), Piece::Src(i + w.len() - 7..e)]);
+        }
+    }
     let n = if n.text.contains("osyl-(") || n.text.contains("osyl(") { glyco_chain(n) } else { n };
     let n = glucuronide(n);
     let t = n.text.clone();
@@ -526,7 +556,7 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
             let plen = if k >= 2 && (lo[..k].ends_with("d-") || lo[..k].ends_with("l-")) {
                 2
             } else if bare_stem
-                && (lo[k + stem.len()..].starts_with("pyranos") || lo[k + stem.len()..].starts_with("furanos"))
+                && (lo[k + stem.len()..].starts_with("pyranos") || lo[k + stem.len()..].starts_with("furanos") || lo[k + stem.len()..].starts_with("pyranuronosyl"))
                 && (!lo[..k].ends_with("o-") || lo[..k].ends_with("-o-"))
             {
                 0
@@ -731,7 +761,7 @@ pub(super) const FLAVONOIDS: [&str; 14] = ["chrysin", "apigenin", "luteolin", "k
 pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     ("gluco", false), ("manno", false), ("galacto", false), ("allo", false), ("altro", false), ("gulo", false), ("ido", false),
     ("talo", false), ("ribo", false), ("arabino", false), ("xylo", false), ("lyxo", false), ("fuco", false), ("rhamno", false),
-    ("quinovo", false), ("fructo", true), ("sorbo", true), ("tagato", true), ("psico", true), ("threo", false), ("erythro", false),
+    ("quinovo", false), ("fructo", true), ("sorbo", true), ("tagato", true), ("psico", true), ("threo", false), ("erythro", false), ("apio", false),
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
 ];

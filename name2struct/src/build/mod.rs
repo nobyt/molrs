@@ -1991,7 +1991,8 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
             let x = if b.a == c1 { b.b } else { b.a };
             (fc.atoms[x].elem != "C").then_some(if fc.atoms[x].elem == "N" { b.order } else { 9 })
         }).collect();
-        het == [2]
+        // (`…ethanimidoyl` は酸の側)
+        het == [2] && !fc.attach.iter().any(|a| a.0 == c1)
     };
     let acid_c = acid_c && !imine_c;
     let mut fc = fc;
