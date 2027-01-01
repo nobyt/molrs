@@ -357,6 +357,8 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 ClassWord::Isoselenocyanate => ("N=C=[Se]", 1),
                 ClassWord::Cyanate => ("OC#N", 1),
                 ClassWord::Thiocyanate => ("SC#N", 1),
+                ClassWord::Selenocyanate => ("[Se]C#N", 1),
+                ClassWord::Hydrosulfide => ("S", 1),
                 ClassWord::Isocyanide => ("[N+]#[C-]", 1),
                 _ => ("S(=O)=O", 2),
             };

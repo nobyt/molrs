@@ -13,6 +13,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         spaced_descriptor,
         lower_l_amino_acid,
         amino_acid_n_field,
+        bare_ring_on_n,
         inverted_glycoside,
         multiple_salt,
         ester_oxygen_primes,
@@ -324,6 +325,41 @@ fn sup_locants(name: &str) -> Option<String> {
         }
     }
     (out != name).then_some(out)
+}
+
+/// ACD の `N~1~-1,3-thiazol-2-ylglycinamide`, `N5-1-naphthyl-…` = N1-(1,3-thiazol-2-yl)glycinamide:
+/// 番号つきの N に、番号で始まる環の基が括弧なしで続く
+fn bare_ring_on_n(name: &str) -> Option<String> {
+    let b = name.as_bytes();
+    let mut from = 0;
+    while let Some(i) = name[from..].find('N').map(|i| i + from) {
+        from = i + 1;
+        if i > 0 && !matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
+            continue;
+        }
+        let rest = name[i + 1..].trim_start_matches('~');
+        let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        if after.len() == rest.len() {
+            continue;
+        }
+        let Some(group) = after.trim_start_matches('~').strip_prefix('-') else { continue };
+        if !group.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let start = name.len() - group.len();
+        // 最初の `yl` まで (途中の括弧は飛ばす)
+        let mut depth = 0i32;
+        let end = (start..name.len()).find(|&k| {
+            match b[k] {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                _ => {}
+            }
+            depth == 0 && name.is_char_boundary(k) && name[k..].starts_with("yl") && !name[start..k].ends_with("eth") && !name[start..k].ends_with("prop")
+        })?;
+        return (depth == 0).then(|| format!("{}({}){}", &name[..start], &name[start..end + 2], &name[end + 2..]));
+    }
+    None
 }
 
 /// `(2R, 4R)-4-benzyloxy-…`, `1, 5-dihydro`: ロカントの間の空白

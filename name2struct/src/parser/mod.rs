@@ -206,6 +206,9 @@ const CLASS_WORDS: &[(&str, ClassWord)] = &[
     ("isoselenocyanate", ClassWord::Isoselenocyanate),
     ("cyanate", ClassWord::Cyanate),
     ("thiocyanate", ClassWord::Thiocyanate),
+    ("selenocyanate", ClassWord::Selenocyanate),
+    ("hydrosulfide", ClassWord::Hydrosulfide),
+    ("mercaptan", ClassWord::Hydrosulfide),
     ("isocyanide", ClassWord::Isocyanide),
 ];
 
