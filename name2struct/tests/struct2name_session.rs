@@ -2259,3 +2259,42 @@ fn disaccharide_glycosides_uronates_and_enopyranoses() {
     // 6-O の基があればカルボキシラートではない
     assert!(name2struct::parse("4-deoxy-6-O-methyl-L-threo-hex-4-enopyranuronate").is_err());
 }
+
+#[test]
+fn glycosyl_amino_acids() {
+    for (name, same_as) in [
+        ("2-Acetamido-2-deoxy-a-D-galactopyranosyl-(N-Fmoc)-L-threonine tert-butyl ester", "N-Fmoc-O-(2-acetamido-2-deoxy-alpha-D-galactopyranosyl)-L-threonine tert-butyl ester"),
+        ("2,3,4,6-Tetra-O-acetyl-b-D-glucopyranosyl-N-Fmoc-L-serine pentafluorophenyl ester", "N-Fmoc-O-(2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosyl)-L-serine pentafluorophenyl ester"),
+        ("a-D-Mannopyranosyl L-serine", "O-(alpha-D-mannopyranosyl)-L-serine"),
+        ("2,3,4,6-Tetra-O-acetyl-b-D-glucopyranosyl-(N2-Fmoc)-L-asparagine tert-butyl ester", "N2-Fmoc-N4-(2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosyl)-L-asparagine tert-butyl ester"),
+        ("Nomega-(beta-D-Mannopyranosyl)-L-asparagine", "N4-(beta-D-mannopyranosyl)-L-asparagine"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+}
+
+#[test]
+fn natural_phenols_and_sapogenins() {
+    // PubChem の構造
+    same("Epicatechin", "C1[C@H]([C@H](OC2=CC(=CC(=C21)O)O)C3=CC(=C(C=C3)O)O)O");
+    same("(+)-Epicatechin", "C1[C@@H]([C@@H](OC2=CC(=CC(=C21)O)O)C3=CC(=C(C=C3)O)O)O");
+    same("(-)-Gallocatechin", "C1[C@H]([C@@H](OC2=CC(=CC(=C21)O)O)C3=CC(=C(C(=C3)O)O)O)O");
+    same("Resveratrol", "C1=CC(=CC=C1/C=C/C2=CC(=CC(=C2)O)O)O");
+    same("Rhein", "C1=CC2=C(C(=C1)O)C(=O)C3=C(C2=O)C=C(C=C3O)C(=O)O");
+    same("Emodin-8-glucoside", "CC1=CC2=C(C(=C1)O)C(=O)C3=C(C2=O)C=C(C=C3O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O");
+    same("Vitexin", "C1=CC(=CC=C1C2=CC(=O)C3=C(O2)C(=C(C=C3O)O)[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O");
+    same("Diosgenin", "C[C@@H]1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC=C6[C@@]5(CC[C@@H](C6)O)C)C)C)OC1");
+    for (name, same_as) in [
+        ("3'-methylquercetin", "3'-O-methylquercetin"),
+        ("4'-methoxyresveratrol", "trans-4'-O-methylresveratrol"),
+        ("3-galloyl-epicatechin", "epicatechin gallate"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // 位置が決まらない、または番号づけが 2 通りある
+    for name in ["Rhein disulfate", "Emodin azide", "2-Geranylemodin", "Dihydroresveratrol", "Silyl-epicatechin", "Ecdysone acetate", "pennogenin-3-yl acetate", "Quinovic acid 3-O-alpha-L-rhamnopyranoside"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}

@@ -34,6 +34,7 @@ pub mod normalize;
 pub mod parser;
 mod acetal;
 mod repair;
+mod phenols;
 mod repair_sugar;
 mod salt_words;
 mod respell;
@@ -223,7 +224,12 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             None => {}
         }
     }
-    fallback::ionize_alkali_salt(name, parse_here(name))
+    let r = fallback::ionize_alkali_salt(name, parse_here(name));
+    // `quinovic acid 3-O-alpha-L-rhamnopyranoside`: 配糖体を別々の分子に分けない
+    if r.as_ref().is_ok_and(|r| !repair_sugar::one_glycoside(name, r)) {
+        return Err(BuildError::Syntax("the glycoside would be read as separate molecules".into()));
+    }
+    r
 }
 
 thread_local! {
@@ -235,6 +241,18 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     let _clock = ParseClockGuard::enter();
     if over_budget() {
         return Err(BuildError::Unsupported("parse time budget exceeded".into()));
+    }
+    match phenols::reading(name) {
+        phenols::Reading::AsIs => {}
+        phenols::Reading::Respelled(t) => {
+            // 書き直しは 1 回だけ
+            if !matches!(phenols::reading(&t), phenols::Reading::Respelled(_)) {
+                let mut r = parse_here(&t)?;
+                retarget_result(&mut r, name);
+                return Ok(r);
+            }
+        }
+        phenols::Reading::Unplaced => return Err(BuildError::Syntax("the position of the substituent is not given".into())),
     }
     // CAS の版の注記 `... ester (9CI)`, `(6CI,7CI,8CI,9CI)` は読み捨てる (後の読み直しも元の名前を見るので先に外す)
     if let Some(core) = ci_tag_strip(name) {
