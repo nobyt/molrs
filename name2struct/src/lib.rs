@@ -24,7 +24,9 @@ pub mod lexicon;
 pub mod mononuclear;
 pub mod normalize;
 pub mod parser;
+mod acetal;
 mod repair;
+mod respell;
 mod silyl;
 pub mod structure;
 pub mod writers;
@@ -425,7 +427,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
     }
-    if let Some(r) = silyl::parse_silylated(name, true) {
+    if let Some(r) = silyl::parse_silylated(name, true).or_else(|| acetal::parse_acetal(name)) {
         return Ok(r);
     }
     if let Some(mut r) = repair::hetero_steroid(name) {
@@ -461,7 +463,29 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_cas_locant_ester(name))
         .or_else(|| parse_cas_bare_ester(name))
         .or_else(|| parse_dehyphenated(name))
+        .or_else(|| parse_respelled(name))
         .ok_or(err)
+}
+
+/// 最後の書き直し (大文字、余分なハイフン、合わない括弧など) で読む
+fn parse_respelled(name: &str) -> Option<ParseResult> {
+    if IN_REPAIR.with(|c| c.get()) {
+        return None;
+    }
+    for t in respell::candidates(name) {
+        if over_budget() {
+            return None;
+        }
+        IN_REPAIR.with(|c| c.set(true));
+        let r = parse_here(&t);
+        IN_REPAIR.with(|c| c.set(false));
+        if let Ok(mut r) = r {
+            r.name = name.to_string();
+            r.warnings.push(format!("read as `{t}`"));
+            return Some(r);
+        }
+    }
+    None
 }
 
 /// `[3,4-b]` のように両側に位置のある縮合があるか (`2-methylbenzo[h]isoquinoline` の 2 は規則の番号のまま)

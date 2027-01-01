@@ -1,0 +1,249 @@
+//! ほかの読み方がすべて失敗した名前の、最後の書き直し: 語の途中の大文字、余分なハイフンと空白、
+//! 種類の合わない括弧、二重のプライム、ドイツ語の語尾。
+//!
+//! 直し方ごとに PubChem の表題で構造と比べ、合うものがほとんどの場合だけを入れてある。
+
+type Rule = fn(&[char]) -> Option<String>;
+
+pub(crate) fn candidates(name: &str) -> Vec<String> {
+    const RULES: &[Rule] = &[patent_prefix, salt_words, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen];
+    let c: Vec<char> = name.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut all = c.clone();
+    for f in RULES {
+        if let Some(x) = f(&all) {
+            all = x.chars().collect();
+        }
+        if let Some(x) = f(&c) {
+            out.push(x);
+        }
+    }
+    // (糖の `5-O-toluoyl` を o-toluoyl にしない)
+    if !c.windows(4).any(|w| digit(w[0]) && w[1..] == ['-', 'O', '-']) {
+        out.push(name.to_ascii_lowercase());
+    }
+    out.insert(0, all.into_iter().collect());
+    let mut seen: Vec<String> = Vec::new();
+    for x in out {
+        if x != name && !seen.contains(&x) {
+            seen.push(x);
+        }
+    }
+    seen.truncate(5);
+    seen
+}
+
+fn digit(c: char) -> bool {
+    c.is_ascii_digit()
+}
+
+fn at(c: &[char], i: usize) -> char {
+    c.get(i).copied().unwrap_or(' ')
+}
+
+/// 特許の番号 `US8754233, 4-(5-…`, `US9670193, 20 (S)-N-(…` (後ろの数は化合物の番号)
+fn patent_prefix(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    let (n, rest) = s.strip_prefix("US")?.split_once(", ")?;
+    if n.len() < 7 || !n.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let rest = match rest.split_once(' ') {
+        Some((k, r)) if k.len() < 5 && k.ends_with(digit) && k.trim_start_matches(|c: char| c.is_ascii_uppercase()).chars().all(digit) => r,
+        _ => rest,
+    };
+    let rest = rest.rsplit_once(" [").filter(|x| x.1.strip_suffix(']').is_some_and(|n| n.chars().all(digit))).map_or(rest, |x| x.0);
+    Some(rest.to_string())
+}
+
+/// 末尾の塩の略記と慣用の語: `… hcl`, `… 2HCl`, `… TFA`, `… (hydrochloride)`, `… hemifumarate`, `…, picolinyl ester`
+fn salt_words(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    let low = s.to_ascii_lowercase();
+    const ENDS: &[(&str, &str)] = &[
+        (" hcl", " hydrochloride"),
+        (" 2hcl", " dihydrochloride"),
+        (" 3hcl", " trihydrochloride"),
+        (" hbr", " hydrobromide"),
+        ("; tfa", ";trifluoroacetic acid"),
+        (" tfa", " trifluoroacetate"),
+        (" (hydrochloride)", " hydrochloride"),
+        (" (dihydrochloride)", " dihydrochloride"),
+        (" (hydrobromide)", " hydrobromide"),
+        (" (trifluoroacetate)", " trifluoroacetate"),
+        (" hydrocbromide", " hydrobromide"),
+        (" xhydrate", " hydrate"),
+        (" x-hydrate", " hydrate"),
+        (" mono-hydrate", " monohydrate"),
+        (" hexafluorophosphate(v)", " hexafluorophosphate"),
+        (" dicyanamide", " dicyanoazanide"),
+        (" hemifumarate", " fumarate (2:1)"),
+        (" hemioxalate", " oxalate (2:1)"),
+        (" hemisuccinate", " succinate (2:1)"),
+        (" hemitartrate", " tartrate (2:1)"),
+        (" hemimaleate", " maleate (2:1)"),
+        (" carboniodidate", " carbonoiodidate"),
+        (" picolinyl ester", " pyridin-3-ylmethyl ester"),
+    ];
+    // (`X hemisuccinate` は半エステルのことが多いので、塩基性の N のある名前だけ)
+    // NIST の `X, TFA` はトリフルオロアセチル化したもの
+    if low.ends_with(", tfa") {
+        return None;
+    }
+    if let Some((e, to)) = ENDS.iter().find(|(e, _)| low.ends_with(e)) {
+        if low.ends_with("hemisuccinate") && !["amin", "azin", "idin", "azol"].iter().any(|x| low.contains(x)) {
+            return None;
+        }
+        return Some(format!("{}{to}", &s[..s.len() - e.len()]));
+    }
+    // 脂肪酸の GC-MS の `picolinyl` は 3-ピリジルメチル
+    if low.starts_with("picolinyl ") && low.ends_with("oate") {
+        return Some(format!("pyridin-3-ylmethyl {}", &s[10..]));
+    }
+    // `octadecenoic acid pyrrolidide`: 環の N のアミド
+    for (w, ring) in [("pyrrolidide", "pyrrolidine"), ("piperidide", "piperidine"), ("morpholide", "morpholine")] {
+        let Some(acid) = low.strip_suffix(w) else { continue };
+        let acid = &s[..acid.trim_end_matches([' ', ',']).len()];
+        if let Some(stem) = acid.strip_suffix("oic acid") {
+            return Some(format!("1-({stem}oyl){ring}").replace(&format!("1-({stem}oyl)morpholine"), &format!("4-({stem}oyl)morpholine")));
+        }
+    }
+    None
+}
+
+/// `[1,2,4]Oxadiazole`, `propanoic Acid, Methyl Ester`, `Toluene-3,5-D2`, `(3As,7aR)-`, `1 H-indol`
+fn capitals(c: &[char]) -> Option<String> {
+    let mut o: Vec<char> = c.to_vec();
+    for i in 0..c.len() {
+        let prev = if i == 0 { ' ' } else { c[i - 1] };
+        if !c[i].is_ascii_uppercase() {
+            continue;
+        }
+        // 語 (大文字 1 つと小文字 2 つ以上)
+        if !prev.is_ascii_alphabetic() && at(c, i + 1).is_ascii_lowercase() && at(c, i + 2).is_ascii_lowercase() {
+            o[i] = c[i].to_ascii_lowercase();
+        }
+        // 重水素の数 `-D5`
+        if c[i] == 'D' && prev == '-' && digit(at(c, i + 1)) {
+            o[i] = 'd';
+        }
+        // 立体の記号の中の橋頭の文字 `3As` = 3aS、ラセミの `2Rs` = 2RS
+        if digit(prev) && matches!(at(c, i + 1), 'r' | 's' | 'R' | 'S') && matches!(at(c, i + 2), ',' | ')') {
+            if ('A'..='H').contains(&c[i]) {
+                o[i] = c[i].to_ascii_lowercase();
+            }
+            if matches!(c[i], 'A'..='H' | 'R' | 'S') {
+                o[i + 1] = c[i + 1].to_ascii_uppercase();
+            }
+        }
+    }
+    // `1 H-indol` の空白
+    let mut s = String::new();
+    for i in 0..o.len() {
+        if o[i] == ' ' && i > 0 && digit(o[i - 1]) && at(&o, i + 1) == 'H' && at(&o, i + 2) == '-' {
+            continue;
+        }
+        s.push(o[i]);
+    }
+    (s.chars().ne(c.iter().copied())).then_some(s)
+}
+
+/// 語や括弧にじかに続くロカント: `ethyl]1,3-diazinane`, `but-3-en1-ol`, `cis4-[…]`
+fn locant_hyphen(c: &[char]) -> Option<String> {
+    let mut s = String::new();
+    let mut hit = false;
+    for i in 0..c.len() {
+        if i > 0 && digit(c[i]) && (c[i - 1].is_ascii_lowercase() && i > 2 && c[i - 2].is_ascii_lowercase() || matches!(c[i - 1], ')' | ']')) {
+            let end = (i..c.len()).find(|&k| !(digit(c[k]) || matches!(c[k], ',' | '\''))).unwrap_or(c.len());
+            if at(c, end) == '-' && digit(c[end - 1]) || at(c, end) == '-' && c[end - 1] == '\'' {
+                s.push('-');
+                hit = true;
+            }
+        }
+        s.push(c[i]);
+    }
+    hit.then_some(s)
+}
+
+/// 種類の合わない括弧 `N-{3-[…]-phenyl)-acrylamide`: 数が合うなら丸括弧にそろえる。
+/// 縮合や環の大きさ `[1,3]`, `[2.2.1]`, `[b]` の角括弧はそのまま
+fn brackets(c: &[char]) -> Option<String> {
+    let mut stack: Vec<usize> = Vec::new();
+    let mut o = c.to_vec();
+    let mut hit = false;
+    for i in 0..c.len() {
+        match c[i] {
+            '(' | '[' | '{' => stack.push(i),
+            ')' | ']' | '}' => {
+                let a = stack.pop()?;
+                if !matches!((c[a], c[i]), ('(', ')') | ('[', ']') | ('{', '}')) {
+                    hit = true;
+                    o[a] = '(';
+                    o[i] = ')';
+                }
+            }
+            _ => {}
+        }
+    }
+    (hit && stack.is_empty()).then(|| o.into_iter().collect())
+}
+
+/// `[1,1''-biphenyl]-3''-yl` で 1 つのプライムがどこにもない: 引用符 `"` から来た二重のプライム
+fn double_primes(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    (s.contains("''") && !s.replace("''", "").contains('\'')).then(|| s.replace("''", "'"))
+}
+
+/// `N, N-dimethyl`, `1H-1, 2, 3-benzotriazol`, `spiro[…-5(6H), 5'(2'H)-…]`
+fn locant_comma_space(c: &[char]) -> Option<String> {
+    let mut s = String::new();
+    let mut hit = false;
+    for i in 0..c.len() {
+        if c[i] == ' ' && i > 1 && c[i - 1] == ',' {
+            let (p, q) = (c[i - 2], at(c, i + 1));
+            let locant = |x: char| digit(x) || matches!(x, 'N' | '(' | '\'');
+            if (digit(p) || matches!(p, 'N' | 'H' | ')' | '\'')) && locant(q) || s.ends_with("alpha,") && c[i + 1..].starts_with(&['a', 'l', 'p', 'h', 'a']) {
+                hit = true;
+                continue;
+            }
+        }
+        s.push(c[i]);
+    }
+    hit.then_some(s)
+}
+
+/// 語の中のハイフン: `cyclopropane-carboxylic acid`, `dimeth-ylpyrimidin`, `cyclo-butylidene`, `benzene-sulfonamide`
+fn split_words(c: &[char]) -> Option<String> {
+    const BEFORE: &[&str] = &["cyclo", "meth", "zene", "fluoro", "benz", "hexa", "tetra", "mono", "idine", "azine", "propane", "hexane", "butane", "pentane"];
+    const AFTER: &[&str] = &["carboxylic", "carboxylate", "carboxamide", "carbonitrile", "carbaldehyde", "sulfonamide", "sulfonic", "sulfonyl", "amide", "azol", "hydrofuran", "propionic"];
+    let s: String = c.iter().collect();
+    let mut out = String::new();
+    let mut from = 0;
+    for (i, _) in s.match_indices('-') {
+        let (a, b) = (&s[..i], &s[i + 1..]);
+        if a.ends_with(|x: char| x.is_ascii_lowercase()) && b.starts_with(|x: char| x.is_ascii_lowercase()) && (BEFORE.iter().any(|w| a.ends_with(w)) || AFTER.iter().any(|w| b.starts_with(w))) {
+            out.push_str(&s[from..i]);
+            from = i + 1;
+        }
+    }
+    (from > 0).then(|| out + &s[from..])
+}
+
+/// `…carbamic acid-tert-butyl ester`
+fn acid_ester_hyphen(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    (s.matches(" acid-").count() == 1 && s.trim_end().ends_with("ester")).then(|| s.replace(" acid-", " acid "))
+}
+
+/// ドイツ語の語尾: `pyrrolon`, `acetamid`, `nitril`, `naphthaldehyd`, `thion` (`acetat` は陰イオンと区別できないので直さない)
+fn german_ending(c: &[char]) -> Option<String> {
+    const ENDS: &[&str] = &["-on", "non", "lon", "enon", "amid", "imid", "amin", "ehyd", "nitril", "olin", "dion", "thion", "azid"];
+    let s: String = c.iter().collect();
+    ENDS.iter().any(|e| s.ends_with(e)).then(|| s + "e")
+}
+
+/// 抜けた文字の跡の `--` (`2--cyanoethyl`)
+fn double_hyphen(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    (s.contains("--") && !s.contains("-->") && !s.contains("---")).then(|| s.replace("--", "-"))
+}

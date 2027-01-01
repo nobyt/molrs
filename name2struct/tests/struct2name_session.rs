@@ -1343,3 +1343,46 @@ fn more_retained_acids() {
         same(name, want);
     }
 }
+
+/// 最後の書き直し: 語の途中の大文字、余分なハイフン、合わない括弧、二重のプライム、ドイツ語の語尾
+#[test]
+fn last_resort_respelling() {
+    for (name, same_as) in [
+        ("[1,2,4]Oxadiazole, 5-(2-fluorobenzyl)-3-(4-pyrrol-1-ylphenyl)-", "5-(2-fluorobenzyl)-3-(4-pyrrol-1-ylphenyl)-1,2,4-oxadiazole"),
+        ("Nonanoic Acid, 2,2,2-trifluoroethyl ester", "2,2,2-trifluoroethyl nonanoate"),
+        ("2-(5,6-Dimethyl-1 H-benzimidazol-2-yl)-4-methoxyphenol", "2-(5,6-dimethyl-1H-benzimidazol-2-yl)-4-methoxyphenol"),
+        ("1-Bromopentane-1,1-D2", "CCCCC([2H])([2H])Br"),
+        ("1-(1-Benzyl-1H-1,2,3-triazol-4-yl)-2-vinylbut-3-en1-ol", "1-(1-benzyl-1H-1,2,3-triazol-4-yl)-2-vinylbut-3-en-1-ol"),
+        ("4-{4-[Bis(2-chloroethyl)-amino]-3-methyl-phenoxy)-benzoic acid", "4-{4-[bis(2-chloroethyl)amino]-3-methylphenoxy}benzoic acid"),
+        ("(+/-)-2-(4''-Butoxyphenyl)thiomorpholin-5-one", "2-(4-butoxyphenyl)thiomorpholin-5-one"),
+        ("N6, N6-bis(2-hydroxypropyl)-adenosine", "N6,N6-bis(2-hydroxypropyl)adenosine"),
+        ("2-(1,3-Benzothiazol-2-YL)cyclopropane-carboxylic acid", "2-(1,3-benzothiazol-2-yl)cyclopropanecarboxylic acid"),
+        ("Butyric acid-3-chloro-2,2-bis-(chloromethyl)-propyl ester", "3-chloro-2,2-bis(chloromethyl)propyl butyrate"),
+        ("8-Nitro-naphthaldehyd", "8-nitronaphthaldehyde"),
+        ("2,2-Bis(Trifluoromethyl)-4,5-Di(2--Cyanoethyl)-1,3-Dioxolane", "2,2-bis(trifluoromethyl)-4,5-di(2-cyanoethyl)-1,3-dioxolane"),
+        ("N~2~-methyl-N~1~-1,3,4-thiadiazol-2-ylglycinamide", "N2-methyl-N1-(1,3,4-thiadiazol-2-yl)glycinamide"),
+    ] {
+        let want = name2struct::parse(same_as).map_or(same_as.to_string(), |r| r.to_smiles().unwrap());
+        same(name, &want);
+    }
+}
+
+/// アセタール、メルカプタン、セレノシアナート、塩の略記、特許の番号
+#[test]
+fn acetals_class_words_and_salt_abbreviations() {
+    for (name, want) in [
+        ("4-Nitrobenzaldehyde diethyl acetal", "CCOC(OCC)c1ccc(cc1)[N+](=O)[O-]"),
+        ("Cyclohexanone ethylene ketal", "C1CCCCC12OCCO2"),
+        ("Hexanal propylene glycol acetal", "CCCCCC1OCC(C)O1"),
+        ("(4-chlorophenyl) selenocyanate", "N#C[Se]c1ccc(Cl)cc1"),
+        ("potassium selenocyanate", "[K+].[Se-]C#N"),
+        ("5-phenyl-1,3,4-oxadiazol-2-yl hydrosulfide", "Sc1nnc(o1)-c1ccccc1"),
+        ("2-Bromo-6-fluorobenzylamine hcl", "Cl.NCc1c(Br)cccc1F"),
+        ("4-methoxyaniline 2HCl", "Cl.Cl.COc1ccc(N)cc1"),
+        ("Picolinyl octanoate", "CCCCCCCC(=O)OCc1cccnc1"),
+        ("16-Tricosenoic acid pyrrolidide", "CCCCCCC=CCCCCCCCCCCCCCCC(=O)N1CCCC1"),
+        ("US9670201, 30 N-(4-chlorophenyl)benzamide", "O=C(Nc1ccc(Cl)cc1)c1ccccc1"),
+    ] {
+        same(name, want);
+    }
+}

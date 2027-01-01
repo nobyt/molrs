@@ -226,6 +226,8 @@ static TABLE: &[IonDef] = &[
     i(&["isocyanate"], "[N-]=C=O", ION),
     i(&["isothiocyanate"], "[N-]=C=S", ION),
     i(&["thiocyanate"], "[S-]C#N", ION),
+    i(&["selenocyanate"], "[Se-]C#N", ION),
+    i(&["hydrosulfide"], "[SH-]", ION),
     i(&["selenide"], "[Se-2]", ION),
     i(&["telluride"], "[Te-2]", ION),
     i(&["nitrite"], "[O-]N=O", ION),

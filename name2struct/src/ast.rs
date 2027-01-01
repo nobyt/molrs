@@ -89,6 +89,8 @@ pub enum ClassWord {
     Isoselenocyanate,
     Cyanate,
     Thiocyanate,
+    Selenocyanate,
+    Hydrosulfide,
     Isocyanide,
 }
 
