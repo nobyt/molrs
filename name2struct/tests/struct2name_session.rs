@@ -1640,3 +1640,24 @@ fn cyclic_esters_and_acetals() {
     }
     assert!(name2struct::parse("Xylitol monoallyl ether").is_err());
 }
+
+/// 塩の語の書き方の違い、`mixt. with`、異性体の混合物の注記、ヌクレオチドの語。
+#[test]
+fn salt_words_and_mixtures() {
+    for (name, want) in [
+        ("4-chlorobenzoic acid triethylamine salt", "CCN(CC)CC.OC(=O)c1ccc(Cl)cc1"),
+        ("4-chlorobenzoic acid dicyclohexylammonium salt", "[NH2+](C1CCCCC1)C1CCCCC1.[O-]C(=O)c1ccc(Cl)cc1"),
+        ("4-Benzylpiperidine, fumarate salt", "OC(=O)/C=C/C(=O)O.C1CC(CCN1)Cc1ccccc1"),
+        ("4-benzylpiperidine Hydrochloric acid salt", "Cl.C1CC(CCN1)Cc1ccccc1"),
+        ("Urea, mixt. with 2-aminoethanol and glycine", "NC(N)=O.NCCO.NCC(=O)O"),
+        ("2-methylcyclohexan-1-amine hydrochloride, Mixture of diastereomers", "Cl.CC1CCCCC1N"),
+        ("2-methylcyclohexan-1-ol (mixture of isomers)", "CC1CCCCC1O"),
+        ("5-Iodo-2'-deoxyuridine Triphosphate", "O=c1[nH]c(=O)n([C@H]2C[C@H](O)[C@@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)O2)cc1I"),
+        ("2'-Deoxyuridine 5'-monophosphate triethylammonium salt", "CC[NH+](CC)CC.O=c1ccn([C@H]2C[C@H](O)[C@@H](COP(=O)(O)[O-])O2)c(=O)[nH]1"),
+        ("2'-Deoxyuridine-5'-monophosphate", "O=c1ccn([C@H]2C[C@H](O)[C@@H](COP(=O)(O)O)O2)c(=O)[nH]1"),
+    ] {
+        same(name, want);
+    }
+    // 硫酸抱合体の塩を、遊離の硫酸の塩に分けない
+    assert!(name2struct::parse("Testosterone Sulfate Triethylamine Salt").is_err());
+}
