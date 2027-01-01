@@ -2899,6 +2899,9 @@ impl Namer<'_> {
             if !locs.is_empty() {
                 text = crate::text::attach(&text, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), lead.map_or("ol", |g| g.1)));
             }
+            if let Some(z) = m.ez.get(&crate::mol::key(p[0], p[1])).filter(|_| double) {
+                text = format!("({z})-{text}");
+            }
             let k = (locs, std::cmp::Reverse(n), low, text);
             if best.as_ref().is_none_or(|b| k < *b) {
                 best = Some(k);

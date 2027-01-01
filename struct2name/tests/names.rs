@@ -2577,6 +2577,11 @@ fn group_15_chains() {
         ("CP(C)P(C)C#N", "1,2,2-trimethyldiphosphane-1-carbonitrile"),
         ("C[Si](C)=[Si](C)C", "tetramethyldisilene"),
         ("C[Ge](C)(C)[Ge](C)(C)[Ge](C)(C)C", "octamethyltrigermane"),
+        ("C[Ge](/c1ccccc1)=[Ge](/C)c1ccccc1", "(E)-1,2-dimethyl-1,2-diphenyldigermene"),
+        ("Oc1ccc(cc1N)[As]=[As]c1ccc(O)c(N)c1", "4,4'-diarsenediylbis(2-aminophenol)"),
+        ("Oc1ccc(cc1)[As]=[As]c1ccccc1", "4-(phenyldiarsenyl)phenol"),
+        ("OCCP(C)P(C)CCO", "2,2'-(1,2-dimethyldiphosphane-1,2-diyl)di(ethan-1-ol)"),
+        ("Oc1ccc(cc1)[Te][Te]c1ccc(O)cc1", "4,4'-ditellanediyldiphenol"),
         // 亜ホスフィン酸の P は鎖にしない
         ("CP(C)P(C)(C)=O", "(dimethylphosphoryl)di(methyl)phosphane"),
     ] {
