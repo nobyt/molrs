@@ -323,3 +323,19 @@ pub fn register(base: &'static RingDef, edits: &[Edit]) -> Option<String> {
     })));
     Some(code)
 }
+
+/// 骨格と不飽和を決めた母体を登録し、語幹 (`zq…zqcarot`) を返す。ロカントの `9^E` は二重結合の立体 (`Frag::from_template`)。
+pub fn make(stem: &str, smiles: String, labels: String) -> Option<String> {
+    let base = super::RINGS.iter().find(|d| d.name == "prostane")?;
+    let mut made = MADE.write().ok()?;
+    if let Some(d) = made.iter().find(|d| d.smiles == smiles && d.labels == labels) {
+        return d.unsat_stem.map(str::to_string);
+    }
+    if made.len() >= 2000 {
+        return None;
+    }
+    let code: String = made.len().to_string().bytes().map(|c| (c - b'0' + b'a') as char).collect();
+    let code = format!("zq{code}zq{stem}");
+    made.push(Box::leak(Box::new(RingDef { name: leak(format!("{code}ane")), stem: leak(format!("{code}an")), unsat_stem: Some(leak(code.clone())), smiles: leak(smiles), labels: leak(labels), ..*base })));
+    Some(code)
+}

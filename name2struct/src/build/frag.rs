@@ -150,12 +150,18 @@ impl Frag {
         let p = parse_smiles(smiles).map_err(|e| BuildError::Internal(format!("{smiles}: {e}")))?;
         let lab: Vec<&str> = labels.map(|l| l.split(' ').collect()).unwrap_or_default();
         let mut f = Frag { next_scope: 1, ..Default::default() };
+        // `9^E`: この原子の二重結合の立体
+        let mut geo: Vec<(usize, char)> = Vec::new();
         for (i, a) in p.atoms.iter().enumerate() {
             let mut b = BAtom::new(&a.symbol);
             b.charge = a.charge;
             b.isotope = a.isotope;
             b.mancude = a.aromatic;
             if let Some(&l) = lab.get(i) {
+                let l = l.split_once('^').map_or(l, |(l, g)| {
+                    geo.extend(g.chars().next().map(|g| (i, g)));
+                    l
+                });
                 if l != "-" {
                     // `N6|N`: ロカントと別名
                     let (l, alias) = l.split_once('|').unwrap_or((l, ""));
@@ -176,6 +182,11 @@ impl Frag {
                 _ => (1, false),
             };
             f.bonds.push(BBond { a: b.a, b: b.b, order, mancude });
+        }
+        for (a, cip) in geo {
+            if let Some(x) = f.bonds.iter().find(|x| x.order == 2 && (x.a == a || x.b == a)) {
+                f.stereo.push(StereoDescriptor::DoubleBond { a, b: x.a + x.b - a, cip, cis_trans: None });
+            }
         }
         // `[C@H]`, `[C@@]`: 保持名の母体に固定された空間配置
         for (i, a) in p.atoms.iter().enumerate() {

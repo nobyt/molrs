@@ -2047,3 +2047,19 @@ fn tropanes_natural_acyls_and_ester_salts() {
         same(name, want);
     }
 }
+
+#[test]
+fn carotenoids_and_retinoids() {
+    for (name, want) in [
+        ("9-cis-retinoic acid", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C\\C=C\\C(C)=C\\C(O)=O"),
+        ("all-trans-4-hydroxyretinol", "CC1=C(C(C)(C)CCC1O)/C=C/C(C)=C/C=C/C(C)=C/CO"),
+        ("Retinoic acid, 5,8-epoxy-5,8-dihydro-, methyl ester", "CC12CCCC(C)(C)C1=CC(O2)/C(C)=C/C=C/C(C)=C/C(=O)OC"),
+        ("(3R,3'R)-beta,beta-carotene-3,3'-diol", "CC1=C(C(C)(C)C[C@H](O)C1)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)C[C@@H](O)CC2(C)C"),
+        ("12'-apo-beta-caroten-12'-al", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=O"),
+        ("1'-hydroxy-3',4'-didehydro-1',2'-dihydro-beta,psi-caroten-4-one", "CC1=C(C(C)(C)CCC1=O)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C=C(C)/C=C/CC(C)(C)O"),
+        ("7,8-didehydro-beta,beta-carotene", "CC1=C(C(C)(C)CCC1)C#C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)CCCC2(C)C"),
+        ("13-apo-beta-carotenone", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C/C=C/C(C)=O"),
+    ] {
+        same(name, want);
+    }
+}
