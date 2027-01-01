@@ -1659,7 +1659,7 @@ fn salt_words_and_mixtures() {
         same(name, want);
     }
     // 硫酸抱合体の塩を、遊離の硫酸の塩に分けない
-    assert!(name2struct::parse("Testosterone Sulfate Triethylamine Salt").is_err());
+    same("Testosterone Sulfate Triethylamine Salt", "CCN(CC)CC.C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2OS(=O)(=O)O)CCC4=CC(=O)CC[C@]34C");
 }
 
 /// 母体の名前と糖の語 (`Testosterone beta-D-glucuronide`)。
@@ -2325,4 +2325,39 @@ fn proanthocyanidins_and_located_ester_words() {
     }
     // A 型は読まない
     assert!(name2struct::parse("epicatechin-(2beta->7,4beta->8)-epicatechin").is_err());
+}
+
+#[test]
+fn trivial_sterols_and_vitamin_d() {
+    // PubChem の構造
+    same("Lanosterol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)C");
+    same("Dihydrolanosterol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)C");
+    same("Cycloartanol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CC[C@@H](C5(C)C)O)C)C");
+    same("24-Methylenecycloartanol", "C[C@H](CCC(=C)C(C)C)[C@H]1CC[C@@]2([C@@]1(CC[C@]34[C@H]2CC[C@@H]5[C@]3(C4)CC[C@@H](C5(C)C)O)C)C");
+    same("Friedelin", "C[C@H]1C(=O)CC[C@@H]2[C@@]1(CC[C@H]3[C@]2(CC[C@@]4([C@@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C)C)C)C)C");
+    same("Pomolic Acid", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CC[C@@H](C5(C)C)O)C)C)[C@@H]2[C@]1(C)O)C)C(=O)O");
+    same("Alpha-Spinasterol", "CC[C@H](/C=C/[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC[C@@H]4[C@@]3(CC[C@@H](C4)O)C)C)C(C)C");
+    same("Fucosterol", "C/C=C(\\CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C)/C(C)C");
+    same("Isofucosterol", "C/C=C(/CC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C)\\C(C)C");
+    same("Desmosterol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("Lathosterol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC[C@@H]4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("Zymosterol", "C[C@H](CCC=C(C)C)[C@H]1CC[C@@H]2[C@@]1(CCC3=C2CC[C@@H]4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("7-Dehydrocholesterol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3C2=CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("Calcitriol", "C[C@H](CCCC(C)(C)O)[C@H]1CC[C@@H]\\2[C@@]1(CCC/C2=C\\C=C/3\\C[C@H](C[C@@H](C3=C)O)O)C");
+    same("Ergocalciferol", "C[C@H](/C=C/[C@H](C)C(C)C)[C@H]1CC[C@@H]\\2[C@@]1(CCC/C2=C\\C=C/3\\C[C@H](CCC3=C)O)C");
+    same("(20S)-Protopanaxadiol", "CC(=CCC[C@@](C)([C@H]1CC[C@@]2([C@@H]1[C@@H](C[C@H]3[C@]2(CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)O)C)O)C");
+    same("24-Methylenecholesterol", "C[C@H](CCC(=C)C(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    for (name, same_as) in [
+        ("25-hydroxycholecalciferol", "(5Z,7E)-9,10-secocholesta-5,7,10(19)-triene-3beta,25-diol"),
+        ("1alpha,25-dihydroxyvitamin D3/1alpha,25-dihydroxycholecalciferol", "calcitriol"),
+        // 硫酸エステル (硫酸との混合物ではない)
+        ("cholesterol sulfate", "cholesterol hydrogen sulfate"),
+        ("estrone sulfate", "O3-sulfoestrone"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    for name in ["calcitriol acetate", "fucosterol methyl ether", "25-hydroxyvitamin D3/24-hydroxycholecalciferol"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
 }
