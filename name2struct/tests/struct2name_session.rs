@@ -1406,3 +1406,18 @@ fn catalogue_abbreviations_and_small_symbols() {
         same(name, &want);
     }
 }
+
+/// ハイフンの抜けた名前のスピロ環・縮合名と、ありえない `thieno[2,4-b]pyrimidine` の直し
+#[test]
+fn hyphenless_spiro_and_impossible_thieno() {
+    for (name, same_as) in [
+        ("2methylsulfanyl3prop2enylspiro(6Hbenzo(h)quinazoline51cyclopentane)4one", "CSC1=NC2=C(C(=O)N1CC=C)C3(CCCC3)CC4=CC=CC=C42"),
+        ("8bromo1methylspiro(5Htetrazolo(15a)(14)benzodiazepine44piperidine)6one", "CN1CCC2(CC1)C3=NN=NN3C4=C(C=C(C=C4)Br)C(=O)N2"),
+        ("2-benzylsulfanyl-3-phenyl-7-propyl-6,8-dihydro-5H-pyrido[2,3]thieno[2,4-b]pyrimidin-4-one", "CCCN1CCC2=C(C1)SC3=C2C(=O)N(C(=N3)SCC4=CC=CC=C4)C5=CC=CC=C5"),
+        ("2-Ethylsulfanyl-7,7-dimethyl-4-piperazin-1-yl-6,9-dihydropyrano[2,3]thieno[2,4-b]pyrimidine", "CCSC1=NC2=C(C(=N1)N3CCNCC3)SC4=C2COC(C4)(C)C"),
+        ("7,8,9-Trimethylpyrido[2,3]thieno[2,4-d]pyrimidin-4-amine", "CC1=C(C2=C(N=C1C)SC3=C2N=CN=C3N)C"),
+        ("2Oxo7phenyl13benzoxathiol5yl(4nitrophenoxy)acetate", "C1=CC=C(C=C1)C2=C3C(=CC(=C2)OC(=O)COC4=CC=C(C=C4)[N+](=O)[O-])SC(=O)O3"),
+    ] {
+        same(name, same_as);
+    }
+}
