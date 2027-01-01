@@ -669,6 +669,62 @@ fn enopyranoses(s: &str) -> Option<String> {
     (n > 0).then_some(t)
 }
 
+/// アスパラギンの窒素の書き方 `Nomega-(…)`, `2N-Fmoc-4N-(…)` を `N4-`, `N2-` にする
+fn asparagine_nitrogens(s: &str) -> Option<String> {
+    let low = s.to_ascii_lowercase();
+    if !low.contains("asparagine") || !low.contains("anosyl)-") {
+        return None;
+    }
+    let mut t = s.to_string();
+    for (a, b) in [("N-omega-(", "N4-("), ("Nomega-(", "N4-("), ("-4N-(", "-N4-("), ("-N-a-", "-N2-"), ("-N-alpha-", "-N2-"), ("-Nalpha-", "-N2-")] {
+        t = t.replacen(a, b, 1);
+    }
+    if let Some(r) = t.strip_prefix("2N-") {
+        t = format!("N2-{r}");
+    }
+    (t != s).then_some(t)
+}
+
+/// 糖アミノ酸 `2-acetamido-2-deoxy-alpha-D-galactopyranosyl-(N-Fmoc)-L-threonine tert-butyl ester`
+/// → `N-Fmoc-O-(…galactopyranosyl)-L-threonine tert-butyl ester` (Ser, Thr, Tyr は O、Asn は側鎖の N)
+fn glycosyl_amino_acids(s: &str) -> Option<String> {
+    const ACIDS: &[(&str, &str)] = &[("serine", "O"), ("threonine", "O"), ("tyrosine", "O"), ("asparagine", "N4")];
+    let low = s.to_ascii_lowercase();
+    let (k, len) = ["pyranosyl", "furanosyl"].iter().filter_map(|w| outside(&low, w).last().map(|&k| (k, w.len()))).max()?;
+    let (sugar, rest) = s.split_at(k + len);
+    // 糖は 1 語で、名前の先頭から始まる
+    if sugar.contains(' ') || sugar.starts_with("O-") || sugar.starts_with("N-") || sugar.starts_with('(') {
+        return None;
+    }
+    let mut r = rest.strip_prefix([' ', '-'])?;
+    let mut guard = None;
+    for g in ["Fmoc", "Boc", "Cbz", "Z", "acetyl"] {
+        for w in [format!("(N-{g})-"), format!("(N2-{g})-"), format!("(Nalpha-{g})-"), format!("N-{g}-"), format!("N2-{g}-"), format!("N-(N-{g})-"), format!("{g}-")] {
+            if let Some(x) = r.strip_prefix(w.as_str()) {
+                (r, guard) = (x, Some(g));
+            }
+        }
+    }
+    let (acid, tail) = r.split_once(' ').map_or((r, ""), |(a, t)| (a, t));
+    let base = ["L-", "D-", "DL-"].iter().find_map(|c| acid.strip_prefix(c)).unwrap_or(acid).to_ascii_lowercase();
+    let (_, at) = ACIDS.iter().find(|a| a.0 == base)?;
+    if !tail.is_empty() && !tail.to_ascii_lowercase().ends_with("ester") {
+        return None;
+    }
+    let guard = match guard {
+        Some(g) if *at == "N4" => format!("N2-{g}-"),
+        Some(g) => format!("N-{g}-"),
+        None => String::new(),
+    };
+    Some(format!("{guard}{at}-({sugar})-{r}"))
+}
+
+/// `… acid 3-O-…pyranoside` が酸と糖の混合物に読まれていない
+pub(crate) fn one_glycoside(name: &str, r: &crate::ParseResult) -> bool {
+    let low = name.to_ascii_lowercase();
+    !(low.ends_with("pyranoside") && low.contains(" acid 3") && low.contains("-o-")) || one_compound(name, r)
+}
+
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     if let Some(x) = umbelliferyl(name) {
@@ -681,6 +737,9 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
             return vec![x];
         }
         let sp = spelling(name);
+        if let Some(x) = glycosyl_amino_acids(&sp).or_else(|| asparagine_nitrogens(&sp)) {
+            return vec![x];
+        }
         if let Some(x) = uronates(&enopyranoses(&sp).unwrap_or(sp)) {
             return vec![x];
         }
