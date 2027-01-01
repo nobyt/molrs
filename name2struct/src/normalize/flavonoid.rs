@@ -45,6 +45,19 @@ const AGLYCONES: &[(&str, &str, &str)] = &[
     ("pelargonidin", "pelargonidin", ""),
     ("cyanidin", "cyanidin", ""),
     ("delphinidin", "delphinidin", ""),
+    ("catechin", "catechin", ""),
+    ("epicatechin", "epicatechin", ""),
+    ("gallocatechin", "gallocatechin", ""),
+    ("epigallocatechin", "epigallocatechin", ""),
+    ("afzelechin", "afzelechin", ""),
+    ("epiafzelechin", "epiafzelechin", ""),
+    ("vitexin", "vitexin", ""),
+    ("isovitexin", "isovitexin", ""),
+    ("orientin", "orientin", ""),
+    ("isoorientin", "isoorientin", ""),
+    ("liquiritigenin", "liquiritigenin", ""),
+    ("homoorientin", "isoorientin", ""),
+    ("saponaretin", "isovitexin", ""),
     ("isorhamnetin", "quercetin", "3'"),
     ("rhamnetin", "quercetin", "7"),
     ("rhamnazin", "quercetin", "7,3'"),
@@ -393,7 +406,7 @@ fn glycosides(word: &str) -> Option<Vec<(String, String)>> {
         let locs: Vec<&str> = c.s[..end].split(',').collect();
         let ok = |l: &str| {
             let d = l.trim_end_matches('\'');
-            !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) && d.parse::<u8>().is_ok_and(|v| v <= 8) && l.len() - d.len() <= 1
+            !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) && d.parse::<u8>().is_ok_and(|v| v <= 8) && l.len() - d.len() <= 2
         };
         if !locs.iter().all(|l| ok(l)) {
             return None;
