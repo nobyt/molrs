@@ -317,6 +317,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkaloid::alkaloid_heads(n);
     n = alkaloid::ergolinyl(n);
     n = alkaloid::tropanes(n);
+    n = alkaloid::natural_stereo_blocks(n);
     n = lactone::lactones(n);
     n = lactone::greek_ring_position(n);
     n = lactone::alpha_phenylmethyl(n);

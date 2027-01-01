@@ -121,3 +121,82 @@ pub(super) fn tropanes(n: Normalized) -> Normalized {
     hits.sort();
     replace_hits(n, &t, hits)
 }
+
+const NATURAL: &[&str] = &[
+    "morphinan", "tropan", "nortropan", "cinchonan", "ergolin", "yohimban", "androst", "estra", "estr-", "pregn", "cholest", "cholan", "chol-", "ergost", "stigmast", "lanost", "spirost", "furost", "olean", "ursan", "urs-", "lupan", "lup-",
+    "kaur", "gibban", "ajmalan", "card-20", "bufa-20", "norpregn", "norandrost",
+];
+
+/// 立体の部分の置き場所と略記: `7,8-didehydro-4,5-epoxy-17-methyl-(5alpha,6alpha)-morphinan-3,6-diol` → 名前の頭へ、
+/// `…-17-methyl-(5alpha,6alpha)-, hydriodide` → コンマを補う、`(5a,6b)-4,5-epoxy-…` → α/β
+pub(super) fn natural_stereo_blocks(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.is_ascii() || !NATURAL.iter().any(|w| lo.contains(w)) {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let greek = |x: &str| x.split(',').all(|y| y.ends_with("alpha") || y.ends_with("beta")) && x.starts_with(|c: char| c.is_ascii_digit());
+    // 頭の `(5a,6b)-`
+    if b[0] == b'(' {
+        if let Some(c) = t.find(")-") {
+            let items: Vec<&str> = t[1..c].split(',').collect();
+            let ab = |x: &str| x.len() > 1 && x[..x.len() - 1].bytes().all(|c| c.is_ascii_digit()) && matches!(x.as_bytes()[x.len() - 1], b'a' | b'b');
+            let rs = |x: &str| x.len() > 1 && x.as_bytes()[0].is_ascii_digit() && matches!(x.trim_start_matches(|c: char| c.is_ascii_digit()), "R" | "S" | "E" | "Z" | "alpha" | "beta");
+            if items.iter().any(|x| ab(x)) && items.iter().all(|x| ab(x) || rs(x)) {
+                let out: Vec<String> = items.iter().map(|x| if ab(x) { format!("{}{}", &x[..x.len() - 1], if x.ends_with('a') { "alpha" } else { "beta" }) } else { x.to_string() }).collect();
+                let lit = out.join(",");
+                return natural_stereo_blocks(assemble(&n, &[Piece::Src(0..1), Piece::Lit(&lit, 1), Piece::Src(c..t.len())]));
+            }
+        }
+    }
+    let mut depth = 0i32;
+    let mut word = 0;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' if depth == 0 && i > word && b[i - 1] == b'-' => {
+                if let Some(c) = t[i..].find(")-").map(|c| i + c) {
+                    if greek(&lo[i + 1..c]) {
+                        let r = &lo[c + 2..];
+                        if NATURAL.iter().any(|w| r.starts_with(w)) {
+                            return assemble(&n, &[Piece::Src(0..word), Piece::Src(i..c + 2), Piece::Src(word..i), Piece::Src(c + 2..t.len())]);
+                        }
+                        // CAS の見出しの後 (語の中に見出しはない)
+                        if (r.is_empty() || r.starts_with(',')) && lo[..word].contains(", ") && !NATURAL.iter().any(|w| lo[word..i].contains(w)) {
+                            return assemble(&n, &[Piece::Src(0..i), Piece::Lit(", ", i), Piece::Src(i..t.len())]);
+                        }
+                    }
+                }
+                depth += 1;
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b' ' if depth == 0 => word = i + 1,
+            _ => {}
+        }
+    }
+    // `6beta-[(4'-bromo)benzamido]morphinan-oxalate`: 置換基の中のプライムは母体と区別するためのもの
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (i, _) in lo.match_indices("[(") {
+        let Some(c) = lo[i + 2..].find(')').map(|c| i + 2 + c) else { continue };
+        if !["benzamido]", "phenylacetamido]", "phenylpropiolamido]", "cinnamoylamido]"].iter().any(|w| lo[c + 1..].starts_with(w)) {
+            continue;
+        }
+        let x = &lo[i + 2..c];
+        let d = x.trim_start_matches(|c: char| c.is_ascii_digit());
+        let p = d.trim_start_matches('\'');
+        if d.len() == x.len() || p.len() == d.len() || !p.starts_with('-') || p.contains('\'') {
+            continue;
+        }
+        let s = i + 2 + (x.len() - d.len());
+        hits.push((s, s + (d.len() - p.len()), String::new()));
+    }
+    if let Some(k) = lo.find("morphinan-oxalate") {
+        hits.push((k + 9, k + 10, " ".into()));
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}

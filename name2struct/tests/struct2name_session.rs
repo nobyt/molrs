@@ -2037,6 +2037,10 @@ fn tropanes_natural_acyls_and_ester_salts() {
         ("(3|A)-androstan-3-ol", "C[C@@]12CCC[C@H]1[C@@H]1CCC3CC(O)CC[C@]3(C)[C@H]1CC2"),
         ("4-chloro-|A-methylbenzenemethanamine", "CC(N)c1ccc(Cl)cc1"),
         ("4-aminobenzoic acid ethyl ester maleate", "CCOC(=O)c1ccc(N)cc1.OC(=O)/C=C\\C(=O)O"),
+        // 立体の部分が母体の直前・頭の a/b・GC-MS の表の大文字
+        ("7,8-didehydro-4,5-epoxy-17-methyl-(5alpha,6alpha)-morphinan-3,6-diol", "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O"),
+        ("(3b,5a)-3-hydroxyandrostan-17-one", "C[C@]12CC[C@@H](C[C@@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CCC4=O)C)O"),
+        ("5A-Androstan-3B-ol", "C[C@@]12CCC[C@H]1[C@@H]1CC[C@H]3C[C@@H](O)CC[C@]3(C)[C@H]1CC2"),
         ("cadina-4,9-diene", "CC1=CC2C(CC1)C(C)=CCC2C(C)C"),
         ("(+)-5alpha-androstane", "C[C@@]12CCC[C@H]1[C@@H]1CC[C@H]3CCCC[C@]3(C)[C@H]1CC2"),
     ] {
