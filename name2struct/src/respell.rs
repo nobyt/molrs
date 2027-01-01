@@ -6,7 +6,7 @@
 type Rule = fn(&[char]) -> Option<String>;
 
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    const RULES: &[Rule] = &[patent_prefix, mojibake_prime, small_symbols, salt_words, abbreviations, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen, hyphen_after_ring, multiplier_hyphen, latin_greek, class_word_space];
+    const RULES: &[Rule] = &[patent_prefix, mojibake_prime, small_symbols, salt_words, abbreviations, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen, hyphen_after_ring, multiplier_hyphen, latin_greek, class_word_space, parent_in_brackets, old_group_words, hetero_bracket, relative_ester, spiro_brackets];
     let c: Vec<char> = name.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut all = c.clone();
@@ -439,4 +439,222 @@ fn class_word_space(c: &[char]) -> Option<String> {
     }
     let t = s.replace("ydroxylamino", "ydroxyamino").replace("ydroxylphenyl", "ydroxyphenyl").replace("ydroxyl-3", "ydroxy-3").replace("ydroxylmethyl", "ydroxymethyl");
     (t != s).then_some(t)
+}
+
+/// `[(4-methylbenzene)sulfonyl]`, `((1-methylpyrazole)-4-sulfonamido)`: 母体だけを括る括弧を接尾語まで広げる。
+/// 前に基があれば N の置換基 (`[benzyl(4-methoxybenzene)sulfonamido]` = N-benzyl-4-methoxybenzenesulfonamido)
+fn parent_in_brackets(c: &[char]) -> Option<String> {
+    const SUFFIXES: &[&str] = &["sulfonamido", "sulfonamide", "sulfinyl", "sulfonyl", "carbonyl", "carboxamido"];
+    let mut s: String = c.iter().collect();
+    if !s.is_ascii() {
+        return None;
+    }
+    let mut hit = false;
+    let mut i = 0;
+    while i < s.len() {
+        let b = s.as_bytes();
+        i += 1;
+        if !matches!(b[i - 1], b')' | b']' | b'}') {
+            continue;
+        }
+        let k = i - 1;
+        // `)-4-sulfonamido`
+        let mut w = i;
+        let mut loc = false;
+        if at_byte(b, w) == b'-' && at_byte(b, w + 1).is_ascii_digit() {
+            let d = w + 1 + b[w + 1..].iter().take_while(|x| x.is_ascii_digit()).count();
+            if at_byte(b, d) == b'-' {
+                w = d + 1;
+                loc = true;
+            }
+        }
+        let Some(suffix) = SUFFIXES.iter().find(|x| s[w..].starts_with(**x)) else { continue };
+        let Some(open) = open_of(b, k) else { continue };
+        let inner = &s[open + 1..k];
+        let parent = ["benzene", "pyridine", "thiophene", "pyrazole", "imidazole", "furan", "naphthalene", "indole", "pyrimidine", "thiazole", "oxazole", "pyrrole", "quinoline", "pyridazine", "pyrazine", "piperidine", "pyrrolidine", "cyclohexane", "cyclopropane"];
+        if !inner.starts_with(|x: char| x.is_ascii_digit() || matches!(x, '(' | '[' | '{')) || !parent.iter().any(|p| inner.ends_with(p)) || !loc && !inner.ends_with("benzene") && !inner.ends_with("cyclohexane") && !inner.ends_with("cyclopropane") {
+            continue;
+        }
+        let close = b[k] as char;
+        let end = w + suffix.len();
+        // 前が基なら、この基を含む括弧の中は `N-基-母体スルホンアミド`
+        let before = &s[..open];
+        let mut head = before.to_string();
+        let mut bare = false;
+        if before.ends_with(|x: char| x.is_ascii_alphabetic() || matches!(x, ')' | ']' | '}')) {
+            if !suffix.starts_with("sulfonam") && !suffix.starts_with("carboxam") {
+                continue;
+            }
+            let Some(o) = enclosing(before.as_bytes()) else { continue };
+            if before[o + 1..].starts_with(|x: char| x.is_ascii_digit()) || before[o + 1..].contains('-') && !before[o + 1..].starts_with(['(', '[', '{']) {
+                continue;
+            }
+            head = format!("{}N-{}-", &before[..o + 1], &before[o + 1..]);
+            bare = true;
+        }
+        let middle = if bare { format!("{inner}{}", &s[k + 1..end]) } else { format!("{}{inner}{}{close}", &s[open..open + 1], &s[k + 1..end]) };
+        let next = head.len() + middle.len();
+        s = format!("{head}{middle}{}", &s[end..]);
+        i = next;
+        hit = true;
+    }
+    hit.then_some(s)
+}
+
+fn at_byte(b: &[u8], i: usize) -> u8 {
+    b.get(i).copied().unwrap_or(b' ')
+}
+
+/// 閉じ括弧 `k` の相手
+fn open_of(b: &[u8], k: usize) -> Option<usize> {
+    enclosing(&b[..k])
+}
+
+/// `b` の終わりでまだ閉じていない、最も内側の開き括弧
+fn enclosing(b: &[u8]) -> Option<usize> {
+    let mut d = 0;
+    for i in (0..b.len()).rev() {
+        match b[i] {
+            b')' | b']' | b'}' => d += 1,
+            b'(' | b'[' | b'{' => {
+                if d == 0 {
+                    return Some(i);
+                }
+                d -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 小文字にしても長さの変わらない名前だけ: (元の文字列, 小文字)
+fn lowered(c: &[char]) -> Option<(String, String)> {
+    let s: String = c.iter().collect();
+    s.is_ascii().then(|| {
+        let l = s.to_ascii_lowercase();
+        (s, l)
+    })
+}
+
+/// `phenethoxy`, `adamant-1-yl`, `[1]pyrindine` (= cyclopenta[b]pyridine), `2-tetrahydropyranyloxy`,
+/// `2-furanoyl`, `(3,4-methylenedioxyphenethyl…`
+fn old_group_words(c: &[char]) -> Option<String> {
+    const WORDS: &[(&str, &str)] = &[
+        ("phenethoxy", "phenethyloxy"),
+        ("adamant-1-yl", "adamantan-1-yl"),
+        ("adamant-2-yl", "adamantan-2-yl"),
+        ("[1]pyrindin", "cyclopenta[b]pyridin"),
+        ("[2]pyrindin", "cyclopenta[c]pyridin"),
+        ("1-pyrindin", "cyclopenta[b]pyridin"),
+        ("2-pyrindin", "cyclopenta[c]pyridin"),
+        ("2-furanoyl", "2-furoyl"),
+        ("3-furanoyl", "3-furoyl"),
+        ("2-tetrahydropyranyl", "tetrahydropyran-2-yl"),
+        ("3-tetrahydropyranyl", "tetrahydropyran-3-yl"),
+        ("4-tetrahydropyranyl", "tetrahydropyran-4-yl"),
+        ("(3,4-methylenedioxyphenethyl", "(2-(1,3-benzodioxol-5-yl)ethyl"),
+        ("(3,4-ethylenedioxyphenethyl", "(2-(2,3-dihydro-1,4-benzodioxin-6-yl)ethyl"),
+    ];
+    let (s, l) = lowered(c)?;
+    let b = l.as_bytes();
+    let mut out = String::new();
+    let mut from = 0;
+    let mut i = 0;
+    while i < s.len() {
+        let hit = WORDS.iter().find(|w| l[i..].starts_with(w.0)).filter(|w| {
+            // (`3,4-tetrahydropyranyl` の 4 や `12-…` は位置の一部)
+            // `4-tetrahydropyranylcyclopent-2-enone` の 4 は母体の位置なので、開き括弧の直後だけ
+            if w.0.ends_with("tetrahydropyranyl") {
+                return i > 0 && matches!(b[i - 1], b'(' | b'[' | b'{');
+            }
+            i == 0 || !w.0.starts_with(|x: char| x.is_ascii_digit()) || !(b[i - 1].is_ascii_digit() || b[i - 1] == b',')
+        });
+        match hit {
+            Some(w) => {
+                out.push_str(&s[from..i]);
+                out.push_str(w.1);
+                i += w.0.len();
+                from = i;
+            }
+            None => i += 1,
+        }
+    }
+    (from > 0).then(|| out + &s[from..])
+}
+
+/// `5-methyl[1,2,4]oxadiazole`, `7,8-dihydro[1,6]naphthyridine`: 基の後の位置の角括弧
+/// (縮合の `benzo[1,3]dioxole` は除く)
+fn hetero_bracket(c: &[char]) -> Option<String> {
+    const BEFORE: &[&str] = &["yl", "hydro", "bromo", "chloro", "fluoro", "iodo", "amino", "oxo", "oxy", "nitro", "cyano", "thio", "sulfanyl", ")"];
+    const RINGS: &[&str] = &["oxadiaz", "thiadiaz", "naphthyrid", "diox", "triaz", "oxathi", "dithi", "oxaz", "thiaz", "diazep", "oxazep", "tetraz"];
+    let (s, l) = lowered(c)?;
+    let mut out = String::new();
+    let mut from = 0;
+    for (k, _) in l.match_indices('[') {
+        let Some(e) = l[k..].find(']').map(|e| e + k) else { continue };
+        let inner = &l[k + 1..e];
+        let locants = inner.contains(',') && inner.split(',').all(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()));
+        if locants && BEFORE.iter().any(|w| l[..k].ends_with(w)) && RINGS.iter().any(|r| l[e + 1..].starts_with(r)) {
+            out.push_str(&s[from..k]);
+            out.push_str(&format!("-{inner}-"));
+            from = e + 1;
+        }
+    }
+    (from > 0).then(|| out + &s[from..])
+}
+
+/// `trans-1-benzyl 3-methyl 2-methylpiperidine-1,3-dicarboxylate`: 立体の語は酸のもの
+fn relative_ester(c: &[char]) -> Option<String> {
+    let (s, l) = lowered(c)?;
+    let mut k = 0;
+    for w in ["(+/-)-", "(+-)-", "rac-"] {
+        if l[k..].starts_with(w) {
+            k += w.len();
+        }
+    }
+    let start = k;
+    if let Some(w) = ["trans-", "cis-"].iter().find(|w| l[k..].starts_with(**w)) {
+        k += w.len();
+    } else if l[k..].starts_with('(') {
+        let e = l[k..].find(")-")? + k;
+        if !s[k + 1..e].bytes().all(|b| matches!(b, b'0'..=b'9' | b',' | b'R' | b'S' | b'E' | b'Z' | b'a' | b'b')) {
+            return None;
+        }
+        k = e + 2;
+    }
+    let descriptor = &s[start..k];
+    let words: Vec<&str> = s[k..].split(' ').collect();
+    let [a, b, acid] = words.as_slice() else { return None };
+    let located = |w: &str| w.len() > 3 && w.as_bytes()[0].is_ascii_digit() && w.as_bytes()[1] == b'-' && (w.ends_with("yl") || w.ends_with("yl)"));
+    (!descriptor.is_empty() && located(a) && located(b) && acid.ends_with("dicarboxylate") && !acid.starts_with('(')).then(|| format!("{a} {b} {descriptor}{acid}"))
+}
+
+/// `spiro(piperidine-4,2'-quinazoline)`: 丸括弧のスピロ
+fn spiro_brackets(c: &[char]) -> Option<String> {
+    let (s, l) = lowered(c)?;
+    let mut o = s.clone().into_bytes();
+    let mut hit = false;
+    for (k, _) in l.match_indices("spiro(") {
+        let a = k + 5;
+        let mut d = 0;
+        for i in a..o.len() {
+            match o[i] {
+                b'(' | b'[' | b'{' => d += 1,
+                b')' | b']' | b'}' => {
+                    d -= 1;
+                    if d == 0 {
+                        if o[i] == b')' {
+                            o[a] = b'[';
+                            o[i] = b']';
+                            hit = true;
+                        }
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    hit.then(|| String::from_utf8(o).ok()).flatten()
 }

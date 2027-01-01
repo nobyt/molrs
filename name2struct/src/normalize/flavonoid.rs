@@ -9,6 +9,14 @@ use super::{assemble, Normalized, Piece};
 
 /// 母体の語 → テンプレートのある母体と、O-メチルの位置
 const AGLYCONES: &[(&str, &str, &str)] = &[
+    ("6-hydroxyluteolin", "6-hydroxyluteolin", ""),
+    ("6-hydroxykaempferol", "6-hydroxykaempferol", ""),
+    ("nepetin", "6-methoxyluteolin", ""),
+    ("jaceosidin", "6-methoxyluteolin", "3'"),
+    ("betuletol", "6-methoxykaempferol", "4'"),
+    ("pectolinarigenin", "scutellarein", "6,4'"),
+    ("cirsimaritin", "scutellarein", "6,7"),
+    ("ombuin", "quercetin", "7,4'"),
     ("chrysin", "chrysin", ""),
     ("apigenin", "apigenin", ""),
     ("luteolin", "luteolin", ""),
@@ -75,6 +83,7 @@ const SUGARS: &[(&str, &str)] = &[
     ("rhamn", "alpha-L-rhamnopyranosyl"),
     ("xyl", "beta-D-xylopyranosyl"),
     ("arabin", "alpha-L-arabinopyranosyl"),
+    ("arabinofuran", "alpha-L-arabinofuranosyl"),
     ("all", "beta-D-allopyranosyl"),
     ("glucuron", "beta-D-glucopyranuronosyl"),
     ("api", "beta-D-apiofuranosyl"),
@@ -128,8 +137,12 @@ fn sugar(stem: &str, subs: &[Sub], at: usize) -> Option<String> {
     if stem == "api" {
         return here.is_empty().then(|| "[(2S,3R,4R)-3,4-dihydroxy-4-(hydroxymethyl)oxolan-2-yl]".to_string());
     }
-    let max = if matches!(stem, "xyl" | "arabin" | "rhamn") { 4 } else { 6 };
-    if here.iter().any(|h| h.0 < 2 || h.0 > max || h.0 == 5) {
+    let free: &[u8] = match stem {
+        "xyl" | "arabin" | "rhamn" => &[2, 3, 4],
+        "arabinofuran" => &[2, 3, 5],
+        _ => &[2, 3, 4, 6],
+    };
+    if here.iter().any(|h| !free.contains(&h.0)) {
         return None;
     }
     let pre: String = here.iter().map(|(p, t)| format!("{p}-O-{t}-")).collect();
@@ -139,6 +152,8 @@ fn sugar(stem: &str, subs: &[Sub], at: usize) -> Option<String> {
 /// 糖の鎖の語の途中までの読み取り
 struct Cur<'a> {
     s: &'a str,
+    /// 前の配糖体の糖の数 (`3-(6''-…glucoside)-5-(6'''-…glucoside)` はプライムを通しで数える)
+    off: usize,
 }
 
 impl<'a> Cur<'a> {
@@ -175,15 +190,28 @@ impl<'a> Cur<'a> {
         None
     }
 
+    /// `(1->6)`, `(1-6)`, ` (1->6)`
+    fn link(&mut self) -> Option<u8> {
+        self.eat(" ");
+        let g = self.group()?;
+        g.strip_prefix("1->").or_else(|| g.strip_prefix("1-"))?.parse().ok()
+    }
+
     /// `6''-`, `2'',4''-di`, `3-`: (糖の番号, 位置)
     fn positions(&mut self) -> Option<Vec<(usize, u8)>> {
         let end = self.s.find('-')?;
         let mut v = Vec::new();
         for l in self.s[..end].split(',') {
+            // (`2G-glucosylrutinoside`: グルコースの位置)
+            if let Some(p) = l.strip_suffix('g').and_then(|d| d.parse().ok()).filter(|p| (2..=6).contains(p)) {
+                v.push((0, p));
+                continue;
+            }
             let d = l.trim_end_matches('\'');
             let primes = l.len() - d.len();
             let p: u8 = d.parse().ok().filter(|p| (1..=6).contains(p))?;
-            v.push((primes.saturating_sub(2), p));
+            let k = primes.saturating_sub(2);
+            v.push((k.checked_sub(self.off).unwrap_or(k), p));
         }
         self.s = &self.s[end + 1..];
         self.eat("o-");
@@ -271,20 +299,39 @@ impl<'a> Cur<'a> {
         sugar(units[0].0, &subs, 0)
     }
 
+    /// `held` は最後の糖に付く枝。
     /// `...glucoside` までの鎖。語尾が `oside`/`ide` なら終わり、`branch` なら `...osyl-(1->2)` で終わる
-    fn chain(&mut self, branch: bool) -> Option<(String, u8)> {
-        let mut subs: Vec<Sub> = Vec::new();
+    fn chain(&mut self, branch: bool, mut subs: Vec<Sub>, held: Vec<Sub>) -> Option<(String, u8)> {
+        // (角括弧の枝だけが前にある 2 番目以降の糖は、枝の付く先が決まらない)
+        let mut lone = false;
         for _ in 0..8 {
-            if self.s.starts_with('[') {
+            if self.s.starts_with(['[', '(']) {
                 let g = self.group()?;
                 // `[rhamnosyl-(1->6)]-`
-                let mut c = Cur { s: g };
-                if let Some((t, p)) = c.chain(true).filter(|_| c.s.is_empty()) {
+                let mut c = Cur { s: g, off: 0 };
+                if let Some((t, p)) = c.chain(true, Vec::new(), Vec::new()).filter(|_| c.s.is_empty()) {
+                    lone |= subs.is_empty();
                     subs.push((0, p, t));
                     self.eat("-");
                     continue;
                 }
-                return None;
+                // `rhamnosyl-(1->6)-[rhamnosyl-(1->2)-galactoside]`
+                let mut c = Cur { s: g, off: self.off };
+                if let Some(t) = c.chain(false, Vec::new(), subs.clone()).filter(|_| c.s.is_empty() && !branch) {
+                    return Some(t);
+                }
+                // `(6'''-acetylglucosyl)(1->6)-galactoside`
+                self.eat("-");
+                let p = self.link()?;
+                let joined = format!("{g}-(1->{p})");
+                let mut c = Cur { s: &joined, off: 0 };
+                let (t, p) = c.chain(true, subs, Vec::new()).filter(|_| c.s.is_empty())?;
+                if branch && self.s.is_empty() {
+                    return Some((t, p));
+                }
+                self.eat("-");
+                subs = vec![(0, p, t)];
+                continue;
             }
             if self.s.starts_with(|c: char| c.is_ascii_digit()) {
                 let ps = self.positions()?;
@@ -312,15 +359,19 @@ impl<'a> Cur<'a> {
             let h = self.stem()?;
             let end = ["oside", "ide"].iter().any(|e| self.eat(e));
             if end {
+                subs.extend(held);
                 return (!branch).then(|| Self::build(h, &subs)).flatten().map(|t| (t, 0));
             }
-            if !self.eat("osyl") {
+            if !self.eat("osyl") || lone {
                 return None;
             }
             self.eat("-");
             // `(1->6)`, `(1-6)`
-            let g = self.group()?;
-            let p: u8 = g.strip_prefix("1->").or_else(|| g.strip_prefix("1-"))?.parse().ok()?;
+            let p = self.link()?;
+            // (`6'''-acetylglucosyl-(1->4)-rhamnoside`: 外側の糖の番号はこの糖を指す)
+            for x in &mut subs {
+                x.0 = 0;
+            }
             let t = Self::build(h, &subs)?;
             if branch && self.s.is_empty() {
                 return Some((t, p));
@@ -333,8 +384,9 @@ impl<'a> Cur<'a> {
 }
 
 /// `3-rutinoside-7-glucoside`, `3-(6''-malonylglucoside)`, `3,7-diglucoside` → (母体の位置, 糖の名前)
+/// `6-C-glucoside` の位置は `C6`
 fn glycosides(word: &str) -> Option<Vec<(String, String)>> {
-    let mut c = Cur { s: word };
+    let mut c = Cur { s: word, off: 0 };
     let mut out: Vec<(String, String)> = Vec::new();
     while !c.s.is_empty() {
         let end = c.s.find('-')?;
@@ -347,6 +399,7 @@ fn glycosides(word: &str) -> Option<Vec<(String, String)>> {
             return None;
         }
         c.s = &c.s[end + 1..];
+        let carbon = c.eat("c-");
         c.eat("o-");
         let mult = match locs.len() {
             1 => "",
@@ -360,26 +413,27 @@ fn glycosides(word: &str) -> Option<Vec<(String, String)>> {
         if !mult.is_empty() {
             c.eat("-o-");
         }
+        c.off = out.iter().map(|o| o.1.matches("anosyl").count() + o.1.matches("anuronosyl").count() + o.1.matches("oxolan-2-yl").count()).sum();
         let text = if c.s.starts_with(['(', '[']) {
             // `[rhamnosyl-(1->6)-glucoside]` 全体の括弧か、`[xylosyl-(1->2)]-...` の枝か
             let save = c.s;
             let g = c.group()?;
-            let mut inner = Cur { s: g };
-            match inner.chain(false).filter(|_| inner.s.is_empty()) {
+            let mut inner = Cur { s: g, off: c.off };
+            match inner.chain(false, Vec::new(), Vec::new()).filter(|_| inner.s.is_empty()) {
                 Some(t) => t.0,
                 None => {
                     c.s = save;
-                    c.chain(false)?.0
+                    c.chain(false, Vec::new(), Vec::new())?.0
                 }
             }
         } else {
-            c.chain(false)?.0
+            c.chain(false, Vec::new(), Vec::new())?.0
         };
         for l in &locs {
-            if out.iter().any(|o| o.0 == *l) {
+            if out.iter().any(|o| o.0.trim_start_matches('C') == *l) {
                 return None;
             }
-            out.push((l.to_string(), text.clone()));
+            out.push((if carbon { format!("C{l}") } else { l.to_string() }, text.clone()));
         }
         if !c.s.is_empty() && !c.eat("-") && !c.eat(" ") {
             return None;
@@ -391,7 +445,7 @@ fn glycosides(word: &str) -> Option<Vec<(String, String)>> {
 pub(super) fn flavonoid_glycoside(n: Normalized) -> Normalized {
     let lo = n.text.to_ascii_lowercase();
     // (長い語から: isorhamnetin の中の rhamnetin は先頭の一致なので問題ない)
-    let Some(&(word, base, methyl)) = AGLYCONES.iter().filter(|a| lo.starts_with(a.0)).max_by_key(|a| a.0.len()) else { return n };
+    let Some(&(word, base, methyl)) = AGLYCONES.iter().filter(|a| lo.starts_with(a.0)).max_by_key(|a| a.0.len()) else { return hydroxy_glycoside(n) };
     let mut rest = &lo[word.len()..];
     let mut ethers: Vec<String> = methyl.split(',').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect();
     let mut gly = Vec::new();
@@ -421,8 +475,60 @@ pub(super) fn flavonoid_glycoside(n: Normalized) -> Normalized {
     if used.windows(2).any(|w| w[0] == w[1]) {
         return n;
     }
-    let mut text: String = gly.iter().map(|(l, t)| format!("O{l}-{t}-")).collect();
+    let mut text: String = gly.iter().map(|(l, t)| if l.starts_with('C') { format!("{}-{t}-", &l[1..]) } else { format!("O{l}-{t}-") }).collect();
     text.extend(ethers.iter().map(|l| format!("O{l}-methyl-")));
     let text = format!("{}{base}", if text.ends_with("methyl-") { &text[..text.len() - 1] } else { text.trim_end_matches('-') });
+    carbohydrates(assemble(&n, &[Piece::Lit(&text, 0)]))
+}
+
+/// `5,7,8-Trihydroxyflavanone 7-glucoside`: 名前に出ているヒドロキシ基の 1 つを配糖体の接頭語にする
+fn hydroxy_glycoside(n: Normalized) -> Normalized {
+    const MULT: [&str; 8] = ["", "", "di", "tri", "tetra", "penta", "hexa", "hepta"];
+    let Some((head, tail)) = n.text.split_once(' ') else { return n };
+    // (`(2S)-5,7-dihydroxyflavanone 7-…`)
+    let (desc, head) = match head.find(")-") {
+        Some(i) if head.starts_with('(') && head[1..i].bytes().all(|b| matches!(b, b'0'..=b'9' | b',' | b'R' | b'S')) => head.split_at(i + 2),
+        _ => ("", head),
+    };
+    if !head.starts_with(|c: char| c.is_ascii_digit()) || head.contains(['(', '[']) {
+        return n;
+    }
+    let low = head.to_ascii_lowercase();
+    let Some(k) = low.find("hydroxy") else { return n };
+    let Some(gly) = glycosides(&tail.to_ascii_lowercase()) else { return n };
+    let Some(dash) = low[..k].rfind('-') else { return n };
+    let start = low[..dash].rfind('-').map_or(0, |i| i + 1);
+    // (`3-methyl-5,7-di…` の位置は直前のハイフンの後から)
+    let mut locs: Vec<&str> = low[start..dash].split(',').collect();
+    if MULT.get(locs.len()) != Some(&&low[dash + 1..k]) {
+        return n;
+    }
+    let mut pre = String::new();
+    for (l, t) in &gly {
+        if let Some(c) = l.strip_prefix('C') {
+            if locs.contains(&c) {
+                return n;
+            }
+            pre.push_str(&format!("{c}-{t}-"));
+        } else if let Some(i) = locs.iter().position(|x| x == l) {
+            locs.remove(i);
+            pre.push_str(&format!("{l}-[{t}oxy]-"));
+        } else {
+            return n;
+        }
+    }
+    let rest = &low[k + 7..];
+    let text = if locs.is_empty() {
+        format!("{}{pre}{}", &low[..start], rest.trim_start_matches('-'))
+    } else {
+        format!("{}{pre}{}-{}hydroxy{rest}", &low[..start], locs.join(","), MULT[locs.len()])
+    };
+    // (`4-[...oxy]-flavone` のハイフンは要らない)
+    let b = text.as_bytes();
+    let text = match text.rfind("]-").or(text.rfind(")-")) {
+        Some(i) if b.get(i + 2).is_some_and(|c| c.is_ascii_lowercase()) => format!("{}{}", &text[..i + 1], &text[i + 2..]),
+        _ => text,
+    };
+    let text = format!("{desc}{text}");
     carbohydrates(assemble(&n, &[Piece::Lit(&text, 0)]))
 }
