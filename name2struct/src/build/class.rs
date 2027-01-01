@@ -26,11 +26,11 @@ pub(super) fn covalent_class(words: &[&WordAst], ctx: &mut Ctx) -> Option<R<Frag
             .into_iter()
             .flat_map(|(a, o)| std::iter::repeat_n((a, 1u8), o as usize))
             .collect();
-        let mut groups: Vec<&'static str> = Vec::new();
+        let mut groups: Vec<(&'static str, Span)> = Vec::new();
         for w in &words[1..] {
-            if let WordAst::Ion { def, mult, .. } = w {
+            if let WordAst::Ion { def, mult, span, .. } = w {
                 for _ in 0..*mult {
-                    groups.push(def.smiles);
+                    groups.push((def.smiles, span.clone()));
                 }
             }
         }
@@ -42,17 +42,21 @@ pub(super) fn covalent_class(words: &[&WordAst], ctx: &mut Ctx) -> Option<R<Frag
         }
         // thionyl chloride: 倍数のない陰イオン語 1 つなら結合点を全部埋める
         if groups.len() == 1 && points.len() > 1 && n_cov == 1 {
-            let g = groups[0];
+            let g = groups[0].clone();
             groups = vec![g; points.len()];
         }
         if groups.len() < points.len() {
             return Err(BuildError::Semantic("too few anion groups for substituent".into()));
         }
-        for (k, g) in groups.iter().enumerate() {
+        let sub_all: Vec<usize> = (0..f.atoms.len()).collect();
+        f.annotate(sub.span.clone(), AnnotationKind::Substituent, sub_all, vec![]);
+        for (k, (g, gspan)) in groups.iter().enumerate() {
             let at = points[k.min(points.len() - 1)].0;
             let mut x = template(g)?;
             x.atoms[0].charge += 1;
             x.attach = vec![(0, 1)];
+            let all: Vec<usize> = (0..x.atoms.len()).collect();
+            x.annotate(gspan.clone(), AnnotationKind::FunctionalClass, all, vec![]);
             f.attach_sub(at, &x)?;
         }
         Ok(f)
@@ -61,23 +65,23 @@ pub(super) fn covalent_class(words: &[&WordAst], ctx: &mut Ctx) -> Option<R<Frag
 
 /// 官能種類語 (ether, ketone, ...) で終わる名前。
 /// `dlocs` は誘導体 (oxime, hydrazone, ...) にする C=O の炭素のロカント (`3-oxime`)。
-pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
+pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], class_span: &Span, head: &[&WordAst], ctx: &mut Ctx) -> R<Frag> {
     let span_all = head.first().map(|w| span_of(w).start).unwrap_or(0)..head.last().map(|w| span_of(w).end).unwrap_or(0);
     match word {
         ClassWord::Oxime | ClassWord::Hydrazone | ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone => {
             // `methyl propyl ketone phenylhydrazone`, `carbazol-2-yl methyl ketone oxime`:
             // 官能種類名のケトンの誘導体
-            if let [rest @ .., WordAst::Class { word: ClassWord::Ketone, mult: km, .. }] = head {
+            if let [rest @ .., WordAst::Class { word: ClassWord::Ketone, mult: km, span: kspan, .. }] = head {
                 if !rest.is_empty() {
-                    let mut f = class_compound(ClassWord::Ketone, *km, &[], rest, ctx)?;
-                    carbonyl_derivative(&mut f, word, 1)?;
+                    let mut f = class_compound(ClassWord::Ketone, *km, &[], kspan, rest, ctx)?;
+                    carbonyl_derivative(&mut f, word, 1, class_span)?;
                     return Ok(f);
                 }
             }
             // `benzoyl chloride phenylhydrazone`, `carbonyl cyanide 4-nitrophenylhydrazone`: 酸ハロゲン化物・シアン化物の誘導体
             if let Some(r) = covalent_class(head, ctx) {
                 let mut f = r?;
-                carbonyl_derivative(&mut f, word, 1)?;
+                carbonyl_derivative(&mut f, word, 1, class_span)?;
                 return Ok(f);
             }
             // `ethyl pyruvate oxime`, `diethyl oxomalonate dimethylhydrazone`: エステルのケトンの誘導体
@@ -86,13 +90,15 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                     return Err(BuildError::Semantic("derivative needs one parent word".into()));
                 }
                 let mut f = build_subst(s, ctx)?;
-                let g = build_subst(r, ctx)?;
+                let mut g = build_subst(r, ctx)?;
+                let g_all: Vec<usize> = (0..g.atoms.len()).collect();
+                g.annotate(r.span.clone(), AnnotationKind::Substituent, g_all, vec![]);
                 let acids: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].elem == "O" && f.atoms[a].charge == -1 && f.neighbors(a).len() == 1).collect();
                 let anions = f.atoms.iter().filter(|a| a.charge != 0).count();
                 if g.attach.iter().map(|x| x.1).sum::<u8>() != 1 || acids.is_empty() || acids.len() != anions || acids.len() > 1 && r.prefixes.is_empty() && acids.len() != 2 {
                     return Err(BuildError::Semantic("derivative needs one parent word".into()));
                 }
-                carbonyl_derivative(&mut f, word, cmult.max(1))?;
+                carbonyl_derivative(&mut f, word, cmult.max(1), class_span)?;
                 for a in acids {
                     f.atoms[a].charge = 0;
                     f.attach_sub(a, &g)?;
@@ -117,11 +123,12 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
             if dlocs.is_empty() {
                 // `7-benzoylquinoxalin-2(1H)-one oxime`: ケトン・アルデヒドの接尾語があれば、それが先
                 let own = s.suffixes.iter().any(|x| x.def.names.iter().any(|w| matches!(*w, "one" | "al" | "carbaldehyde")));
-                carbonyl_derivative_pref(&mut f, word, n, None, !own)?;
+                carbonyl_derivative_pref(&mut f, word, n, None, !own, class_span)?;
             } else {
                 for l in dlocs {
                     let c = f.find_label(&l.text).ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?;
-                    carbonyl_derivative_at(&mut f, word, 1, Some(c))?;
+                    f.annotate(l.span.clone(), AnnotationKind::Locant, vec![c], vec![]);
+                    carbonyl_derivative_at(&mut f, word, 1, Some(c), class_span)?;
                 }
             }
             for pre in &late {
@@ -131,7 +138,11 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 let g = build_subst(sub, ctx)?;
                 for l in &pre.locants {
                     let a = f.find_label(&l.text).ok_or_else(|| BuildError::Locant(format!("no position {}", l.text)))?;
+                    f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    let before = f.atoms.len();
                     f.attach_sub(a, &g)?;
+                    let added: Vec<usize> = (before..f.atoms.len()).collect();
+                    f.annotate(sub.span.clone(), AnnotationKind::Substituent, added, vec![]);
                 }
             }
             for st in &s.stereo {
@@ -242,6 +253,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                     let f = build_subst(s, ctx)?;
                     if let Ok(two) = acid_to_acyl_c(f).and_then(acid_to_acyl_c) {
                         let mut o = template("O")?;
+                        o.annotate(class_span.clone(), AnnotationKind::FunctionalClass, vec![0], vec![]);
                         o.attach_sub(0, &two)?;
                         ctx.feature(FeatureKind::FunctionalClass("anhydride".into()), span_all, DialectSet::ALL, "cyclic acid anhydride");
                         return Ok(o);
@@ -273,6 +285,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                         .filter(|&i| i != k)
                         .map(|i| {
                             let mut o = template("O")?;
+                            o.annotate(class_span.clone(), AnnotationKind::FunctionalClass, vec![0], vec![]);
                             o.attach_sub(0, &acyls[i])?;
                             o.attach = vec![(0, 1)];
                             Ok(o)
@@ -292,6 +305,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 return Err(BuildError::Semantic("anhydride needs one or two acids".into()));
             }
             let mut f = template("O")?;
+            f.annotate(class_span.clone(), AnnotationKind::FunctionalClass, vec![0], vec![]);
             for a in &acyls {
                 f.attach_sub(0, a)?;
             }
@@ -331,6 +345,8 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 ClassWord::DitelluroperoxyAnhydride => "[Te][Te]",
                 _ => "SS",
             })?;
+            let core_atoms: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(class_span.clone(), AnnotationKind::FunctionalClass, core_atoms, vec![]);
             for (i, a) in acyls.iter().enumerate() {
                 f.attach_sub(if matches!(word, ClassWord::ThioAnhydride | ClassWord::SelenoAnhydride | ClassWord::TelluroAnhydride) { 0 } else { i }, a)?;
             }
@@ -378,10 +394,13 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                             return Err(BuildError::Semantic("sulfoxide of a compound needs one sulfide".into()));
                         }
                         let n_o = if word == ClassWord::Sulfoxide { 1 } else { 2 };
+                        let mut added = Vec::new();
                         for _ in 0..n_o {
                             let o = f.add_atom(crate::build::frag::BAtom::new("O"));
                             f.add_bond(ss[0], o, 2);
+                            added.push(o);
                         }
+                        f.annotate(class_span.clone(), AnnotationKind::FunctionalClass, added, vec![]);
                         ctx.feature(FeatureKind::FunctionalClass("sulfoxide".into()), span_all, DialectSet::of(&[Dialect::PubChem, Dialect::Cas]), "sulfoxide/sulfone of a named sulfide");
                         return Ok(f);
                     }
@@ -486,7 +505,9 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                         }
                     }
                 }
-                let f = build_subst(s, ctx)?;
+                let mut f = build_subst(s, ctx)?;
+                let all: Vec<usize> = (0..f.atoms.len()).collect();
+                f.annotate(s.span.clone(), AnnotationKind::Substituent, all, vec![]);
                 for _ in 0..s.word_mult {
                     yls.push(f.clone());
                 }
@@ -512,6 +533,8 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 let mut f = yls[0].clone();
                 let at: Vec<usize> = f.attach.drain(..).map(|a| a.0).collect();
                 let mut unit = template(center)?;
+                let u_atoms: Vec<usize> = (0..unit.atoms.len()).collect();
+                unit.annotate(class_span.clone(), AnnotationKind::FunctionalClass, u_atoms, vec![]);
                 unit.attach = vec![(0, 1)];
                 for a in at {
                     f.attach_sub(a, &unit)?;
@@ -534,6 +557,8 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
                 center
             };
             let mut f = template(center)?;
+            let core_atoms: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(class_span.clone(), AnnotationKind::FunctionalClass, core_atoms, vec![]);
             match word {
                 ClassWord::Sulfoxide | ClassWord::Selenoxide => f.atoms[0].lambda = Some(4),
                 ClassWord::Sulfone | ClassWord::Selenone => f.atoms[0].lambda = Some(6),
@@ -557,7 +582,7 @@ pub(super) fn class_compound(word: ClassWord, cmult: u32, dlocs: &[Locant], head
 
 /// N-オキシド・P-オキシドなど: 指定の原子 (省略時はヘテロ原子) に O を付ける。
 /// oxide を断片に付ける (Kekulé 化の前)。N は N+–O−、他は =O (λ 標記があればそれに従う)。
-pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc: &str) -> R<()> {
+pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc: &str, span: &Span) -> R<()> {
     // (`2-sulfide`, `2-selenide` は位置番号付きの P, As, S の =S, =Se だけ)
     if chalc != "O" && locants.is_empty() {
         return Err(BuildError::Semantic("sulfide without locants".into()));
@@ -635,6 +660,7 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc
             let o = f.add_atom(BAtom::new("O"));
             f.add_bond(a, o, 1);
             f.add_bond(b, o, 1);
+            f.annotate(span.clone(), AnnotationKind::FunctionalClass, vec![o], vec![]);
             return Ok(());
         }
     }
@@ -648,6 +674,12 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc
     if chalc != "O" && targets.iter().any(|&a| !matches!(f.atoms[a].elem.as_str(), "P" | "As" | "Sb" | "S" | "Se")) {
         return Err(BuildError::Semantic("sulfide position".into()));
     }
+    for (ti, &a) in targets.iter().enumerate() {
+        if let Some(l) = locants.get(ti) {
+            f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+        }
+    }
+    let mut added_ox = Vec::new();
     for a in targets {
         let mut ox = BAtom::new(chalc);
         // `phenazin-5-ium 5-oxide`: もう陽イオンの N は N+=O (PubChem と同じ)
@@ -658,12 +690,14 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc
             }
             let o = f.add_atom(ox);
             f.add_bond(a, o, 2);
+            added_ox.push(o);
         } else if f.atoms[a].elem == "N" {
             f.atoms[a].charge += 1;
             f.atoms[a].lambda = None;
             ox.charge = -1;
             let o = f.add_atom(ox);
             f.add_bond(a, o, 1);
+            added_ox.push(o);
         } else {
             if f.free_valence(a) < 2 {
                 // λ 標記のない (または足りない) S, P の oxide: 原子価を 2 上げる
@@ -678,8 +712,10 @@ pub(super) fn add_oxides_frag(f: &mut Frag, mult: u32, locants: &[Locant], chalc
             }
             let o = f.add_atom(ox);
             f.add_bond(a, o, 2);
+            added_ox.push(o);
         }
     }
+    f.annotate(span.clone(), AnnotationKind::FunctionalClass, added_ox, vec![]);
     Ok(())
 }
 
@@ -731,17 +767,17 @@ pub(super) fn head_mult(_word: ClassWord, _head: &[&WordAst]) -> Option<u32> {
 }
 
 /// C=O を C=N-X に置き換える (oxime, hydrazone, semicarbazone)。
-pub(super) fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32) -> R<()> {
-    carbonyl_derivative_pref(f, word, n, None, true)
+pub(super) fn carbonyl_derivative(f: &mut Frag, word: ClassWord, n: u32, span: &Span) -> R<()> {
+    carbonyl_derivative_pref(f, word, n, None, true, span)
 }
 
 /// `at` があればその炭素の C=O だけを誘導体にする。
-fn carbonyl_derivative_at(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>) -> R<()> {
-    carbonyl_derivative_pref(f, word, n, at, true)
+fn carbonyl_derivative_at(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>, span: &Span) -> R<()> {
+    carbonyl_derivative_pref(f, word, n, at, true, span)
 }
 
 /// `free_first`: ヘテロ原子の付かない C=O (ケトン・アルデヒド) を、酸・エステル・アミドの C=O より先に選ぶ。
-fn carbonyl_derivative_pref(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>, free_first: bool) -> R<()> {
+fn carbonyl_derivative_pref(f: &mut Frag, word: ClassWord, n: u32, at: Option<usize>, free_first: bool, span: &Span) -> R<()> {
     let mut done = 0;
     // `4-oxopentanoic acid phenylhydrazone`: 酸・アミドの C=O よりケトン・アルデヒドの C=O
     let free_carbonyl = |f: &Frag, i: usize| {
@@ -778,6 +814,9 @@ fn carbonyl_derivative_pref(f: &mut Frag, word: ClassWord, n: u32, at: Option<us
         let g = template(tail)?;
         let off = f.absorb(&g);
         f.add_bond(i, off, 1);
+        let mut deriv_atoms = vec![i];
+        deriv_atoms.extend(off..off + g.atoms.len());
+        f.annotate(span.clone(), AnnotationKind::FunctionalClass, deriv_atoms, vec![]);
         // semicarbazone: C=N1-N2H-C3(=O)-N4H2 (`4-methylsemicarbazone`)
         if done == 0 && matches!(word, ClassWord::Semicarbazone | ClassWord::Thiosemicarbazone) {
             for (k, l) in [(0usize, "2"), (1, "3"), (3, "4")] {

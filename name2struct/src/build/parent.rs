@@ -148,6 +148,8 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                     let a = atom_at(&f, l1)?;
                     let b0 = c.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {}", l2.text)))?;
                     f.add_bond(a, map[b0], 1);
+                    f.annotate(l1.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    f.annotate(l2.span.clone(), AnnotationKind::Locant, vec![map[b0]], vec![]);
                     continue;
                 }
                 let a = atom_at(&f, l1)?;
@@ -173,6 +175,8 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 } else {
                     f.add_bond(a, map[b0], 1);
                 }
+                f.annotate(l1.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                f.annotate(l2.span.clone(), AnnotationKind::Locant, vec![map[b0]], vec![]);
             }
             f
         }
@@ -191,8 +195,16 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
                 f.atoms[a].mancude |= c.atoms[b].mancude;
                 f.merge_flat(&c, &prime, Some((a, b)));
                 f.atoms[a].alias = l2.text.clone();
+                f.annotate(l1.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                f.annotate(l2.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
                 if let Some(n) = l1.lambda.or(l2.lambda) {
                     f.atoms[a].lambda = Some(n);
+                    if l1.lambda.is_some() {
+                        f.annotate(l1.span.clone(), AnnotationKind::Lambda, vec![a], vec![]);
+                    }
+                    if l2.lambda.is_some() {
+                        f.annotate(l2.span.clone(), AnnotationKind::Lambda, vec![a], vec![]);
+                    }
                     spiro_phosphorane(&mut f, a, s);
                 }
             }
@@ -364,8 +376,8 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
             }
             f
         }
-        ParentKind::Fused { prefixes, base } => {
-            let mut f = build_fused(prefixes, base)?;
+        ParentKind::Fused { prefixes, base, base_span } => {
+            let mut f = build_fused(prefixes, base, base_span)?;
             steroid_numbering(&mut f, prefixes, base);
             f
         }
@@ -377,6 +389,15 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
             f
         }
     };
+    // 母体骨格のスパン (末尾の不飽和部分を除く; 単純な置換基グループは呼び出し側の Substituent に任せる)
+    let bare_group = matches!(p.kind, ParentKind::Group(_)) && s.prefixes.is_empty() && s.suffixes.is_empty();
+    let compound_parent = matches!(p.kind, ParentKind::Multiplied { .. } | ParentKind::LinkerChain(_) | ParentKind::Conjunctive { .. });
+    if !bare_group && !compound_parent {
+        let stem_end = p.unsat.first().map_or(p.span.end, |u| u.span.start).min(p.span.end);
+        let stem_span = p.span.start..stem_end;
+        let all_atoms: Vec<usize> = (0..f.atoms.len()).collect();
+        f.annotate(stem_span, AnnotationKind::Parent, all_atoms, vec![]);
+    }
     // 骨格原子の置き換え
     let mut replaced = false;
     let reps: &[Replacement] = if matches!(p.kind, ParentKind::BenzoHw { .. }) { &[] } else { &p.replacements };
@@ -414,29 +435,38 @@ pub(super) fn build_parent(p: &ParentAst, s: &SubstAst, ctx: &mut Ctx) -> R<Frag
         }
     }
     for (ri, r) in reps.iter().enumerate() {
-        let locs: Vec<(String, Option<u8>)> = if r.locants.is_empty() {
+        let locs: Vec<(String, Option<u8>, Option<Span>)> = if r.locants.is_empty() {
             if let Some(v) = implied.get(ri) {
-                v.iter().map(|l| (l.clone(), None)).collect()
+                v.iter().map(|l| (l.clone(), None, None)).collect()
             } else if r.mult == 1 && p.replacements.len() == 1 && p.replacements[0].locants.is_empty() {
-                vec![("1".into(), None)]
+                vec![("1".into(), None, None)]
             } else {
                 return Err(BuildError::Locant("skeletal replacement needs locants".into()));
             }
         } else {
-            r.locants.iter().map(|l| (l.text.clone(), l.lambda)).collect()
+            r.locants.iter().map(|l| (l.text.clone(), l.lambda, Some(l.span.clone()))).collect()
         };
         if locs.len() != r.mult as usize {
             return Err(BuildError::Locant("replacement locant count".into()));
         }
-        for (l, lam) in locs {
+        let mut rep_atoms = Vec::with_capacity(locs.len());
+        for (l, lam, lspan) in locs {
             let a = f.find_label(&l).ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
             if f.atoms[a].elem != "C" {
                 return Err(BuildError::Locant(format!("position {l} replaced twice")));
             }
             set_elem(&mut f.atoms[a], r.element);
             f.atoms[a].lambda = lam;
+            if let Some(ls) = lspan {
+                f.annotate(ls.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                if lam.is_some() {
+                    f.annotate(ls, AnnotationKind::Lambda, vec![a], vec![]);
+                }
+            }
+            rep_atoms.push(a);
             replaced = true;
         }
+        f.annotate(r.span.clone(), AnnotationKind::Replacement, rep_atoms, vec![]);
     }
     if replaced || matches!(p.kind, ParentKind::Hw { .. }) {
         f.mark_hcands();
@@ -481,22 +511,31 @@ pub(super) fn set_elem(a: &mut BAtom, el: &str) {
 pub(super) fn apply_reps(f: &mut Frag, reps: &[Replacement]) -> R<()> {
     let mut next_default = 1u32;
     for r in reps {
-        let locs: Vec<(String, Option<u8>)> = if r.locants.is_empty() {
+        let locs: Vec<(String, Option<u8>, Option<Span>)> = if r.locants.is_empty() {
             (0..r.mult)
                 .map(|_| {
                     let l = next_default.to_string();
                     next_default += 1;
-                    (l, None)
+                    (l, None, None)
                 })
                 .collect()
         } else {
-            r.locants.iter().map(|l| (l.text.clone(), l.lambda)).collect()
+            r.locants.iter().map(|l| (l.text.clone(), l.lambda, Some(l.span.clone()))).collect()
         };
-        for (l, lam) in locs {
+        let mut rep_atoms = Vec::with_capacity(locs.len());
+        for (l, lam, lspan) in locs {
             let a = f.find_label(&l).ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
             set_elem(&mut f.atoms[a], r.element);
             f.atoms[a].lambda = lam;
+            if let Some(ls) = lspan {
+                f.annotate(ls.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                if lam.is_some() {
+                    f.annotate(ls, AnnotationKind::Lambda, vec![a], vec![]);
+                }
+            }
+            rep_atoms.push(a);
         }
+        f.annotate(r.span.clone(), AnnotationKind::Replacement, rep_atoms, vec![]);
     }
     Ok(())
 }
@@ -587,6 +626,19 @@ pub(super) fn benzo_hw(size: u32, reps: &[Replacement]) -> R<Frag> {
                     g.atoms[a].lambda = Some(*n);
                 }
             }
+            for r in reps {
+                let mut rep_atoms = Vec::new();
+                for l in &r.locants {
+                    if let Some(a) = g.find_label(&l.text) {
+                        g.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                        if l.lambda.is_some() {
+                            g.annotate(l.span.clone(), AnnotationKind::Lambda, vec![a], vec![]);
+                        }
+                        rep_atoms.push(a);
+                    }
+                }
+                g.annotate(r.span.clone(), AnnotationKind::Replacement, rep_atoms, vec![]);
+            }
             g.mark_hcands();
             return Ok(g);
         }
@@ -655,11 +707,13 @@ pub(super) fn fill_fusion_carbons(f: &Frag, path: Vec<usize>, lettered: &dyn Fn(
     out
 }
 
-pub(super) fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Frag> {
+pub(super) fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp, base_span: &Span) -> R<Frag> {
     // PubChem の `benzo[b][1,4]benzodiazepine` (6-7-6) は FR-5 と違う番号付け (5,6 が 2 原子の橋、11 が 1 原子の橋)
     let pubchem_676 = matches!(base, FusionComp::BenzoHw { .. })
         && prefixes.iter().any(|p| matches!(&p.comp, FusionComp::Ring(d, _) if d.name == "benzene"));
     let mut f = comp_frag(base)?;
+    let base_all: Vec<usize> = (0..f.atoms.len()).collect();
+    f.annotate(base_span.clone(), AnnotationKind::FusionComponent, base_all, vec![]);
     let pb = fusion::peripheral_bonds(&f);
     // 多重母体の 2 つ目からの基本成分の周囲の結合
     let mut more_pb: Vec<Vec<(usize, usize)>> = Vec::new();
@@ -672,7 +726,9 @@ pub(super) fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Fra
         let mut my_labels: std::collections::HashMap<String, usize> = Default::default();
         let my_level = pre.links.iter().filter(|l| !l.parent_locants.is_empty()).map(|l| l.parent_level + 1).max().unwrap_or(0);
         for link in &pre.links {
-            let att = comp_frag(&pre.comp)?;
+            let mut att = comp_frag(&pre.comp)?;
+            let att_all: Vec<usize> = (0..att.atoms.len()).collect();
+            att.annotate(pre.span.clone(), AnnotationKind::FusionComponent, att_all, vec![]);
             // 基本成分の側: 文字の並びの結合をつないだ原子列 (高次なら次の成分のロカント)
             let mut base_atoms: Vec<usize> = Vec::new();
             if !link.parent_locants.is_empty() {
@@ -753,7 +809,9 @@ pub(super) fn build_fused(prefixes: &[FusionPrefix], base: &FusionComp) -> R<Fra
         }
         // 多重母体: 2 つ目からの基本成分を、この成分の側に付ける
         for link in &pre.parents {
-            let more = comp_frag(base)?;
+            let mut more = comp_frag(base)?;
+            let more_all: Vec<usize> = (0..more.atoms.len()).collect();
+            more.annotate(base_span.clone(), AnnotationKind::FusionComponent, more_all, vec![]);
             let mut theirs: Vec<usize> = Vec::new();
             for &l in &link.letters {
                 let &(x, y) = pb.get((l as u8 - b'a') as usize).ok_or_else(|| BuildError::Locant(format!("no peripheral bond {l}")))?;

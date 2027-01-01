@@ -686,17 +686,26 @@ pub(crate) fn unresolved_rs(r: &ParseResult) -> bool {
 pub(crate) fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> {
     // 質量数も電荷もない元素名 (`oxygen`, `iron`) は、これまでどおりの読み方が先
     let read = |t: &str| mononuclear::read(t, !whole);
-    let parts: Vec<&str> = name.split(';').collect();
-    if whole && parts.len() > 1 {
+    let mut part_spans: Vec<(&str, std::ops::Range<usize>)> = Vec::new();
+    let mut pos = 0usize;
+    for t in name.split(';') {
+        let len = t.len();
+        let trimmed = t.trim();
+        let lead = t.len() - t.trim_start().len();
+        part_spans.push((t, (pos + lead)..(pos + lead + trimmed.len())));
+        pos += len + 1;
+    }
+    if whole && part_spans.len() > 1 {
         return None;
     }
-    let (rest, atoms): (Vec<&str>, Vec<structure::Atom>) = parts.iter().fold(Default::default(), |mut acc: (Vec<&str>, Vec<_>), t| {
+    let mut rest: Vec<&str> = Vec::new();
+    let mut atoms: Vec<(structure::Atom, std::ops::Range<usize>)> = Vec::new();
+    for (t, sp) in part_spans {
         match read(t) {
-            Some(a) => acc.1.push(a),
-            None => acc.0.push(t),
+            Some(a) => atoms.push((a, sp)),
+            None => rest.push(t),
         }
-        acc
-    });
+    }
     if atoms.is_empty() {
         return None;
     }
@@ -715,15 +724,36 @@ pub(crate) fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> 
     };
     r.name = name.to_string();
     // ふつうに読んでも同じ原子なら、方言の情報 (`phosphane`) があるそちらを使う
-    if let (true, [a]) = (whole, &atoms[..]) {
+    if let (true, [(a, _)]) = (whole, &atoms[..]) {
         let same = |s: &Structure| matches!(&s.components[..], [c] if c.count == 1 && matches!(&c.atoms[..],
             [b] if (&b.element, b.isotope, b.charge, b.hydrogens) == (&a.element, a.isotope, a.charge, a.hydrogens)));
         if let Some(p) = parse_single(name).ok().filter(|p| same(&p.structure)) {
             return Some(p);
         }
     }
-    for a in atoms {
-        r.structure.components.push(structure::Component { atoms: vec![a], count: 1, ..Default::default() });
+    for (a, sp) in atoms {
+        let mut annotations = Vec::new();
+        if sp.start < sp.end {
+            annotations.push(structure::SpanAnnotation {
+                span: sp.clone(),
+                kind: structure::AnnotationKind::Component,
+                atoms: vec![0],
+                bonds: vec![],
+            });
+            if a.isotope.is_some() {
+                if let Some(close) = name[sp.clone()].find(')') {
+                    if name.as_bytes()[sp.start] == b'(' {
+                        annotations.push(structure::SpanAnnotation {
+                            span: sp.start..(sp.start + close + 1),
+                            kind: structure::AnnotationKind::Isotope,
+                            atoms: vec![0],
+                            bonds: vec![],
+                        });
+                    }
+                }
+            }
+        }
+        r.structure.components.push(structure::Component { atoms: vec![a], annotations, count: 1, ..Default::default() });
     }
     Some(r)
 }
@@ -1248,6 +1278,7 @@ pub(crate) fn metal_cation(elem: &str, count: u32) -> structure::Component {
         bonds: vec![],
         stereo: vec![],
         locants: vec![],
+        annotations: vec![],
         count,
     }
 }

@@ -236,6 +236,7 @@ dependencies = [
  "flate2",
  "molrs-core",
  "name2struct",
+ "serde_json",
 ]
 
 [[package]]

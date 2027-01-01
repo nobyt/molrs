@@ -780,6 +780,12 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     for f in &mut features {
         f.span = n.orig_span(f.span.clone());
     }
+    for c in &mut built.structure.components {
+        for ann in &mut c.annotations {
+            ann.span = n.orig_span(ann.span.clone());
+        }
+        c.annotations.retain(|ann| ann.span.start < ann.span.end);
+    }
     features.sort_by_key(|f| (f.span.start, f.span.end));
     let dialects = dialect::overall(&features);
     Ok(ParseResult {
