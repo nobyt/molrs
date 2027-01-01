@@ -17,6 +17,11 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
         }
         if let Err(e) = steroid_face(f, k, d == "beta") {
             f.stereo.push(unresolved(e));
+        } else {
+            f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![k], vec![]);
+            if let Some(l) = &st.locant {
+                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![k], vec![]);
+            }
         }
         return;
     }
@@ -168,25 +173,42 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                         cip,
                         cis_trans: if d.len() > 1 { Some(d.to_string()) } else { None },
                     });
+                    f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a, b], vec![(a, b)]);
+                    if let (Some(l), Some(loc_a)) = (&st.locant, atom) {
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![loc_a], vec![]);
+                    }
                 }
                 // 部分水素化した中員環 (`(3E,7E)-...-2,5,6,9-tetrahydroazonin-1-ium`): 環の二重結合は Kekulé 化で決まる
                 None if atom.is_some_and(|a| f.atoms[a].mancude && !f.atoms[a].sat) && !(d == "cis" || d == "trans") => {
-                    f.stereo.push(StereoDescriptor::DoubleBond { a: atom.unwrap(), b: frag::PENDING_KEKULE, cip, cis_trans: None });
+                    let a = atom.unwrap();
+                    f.stereo.push(StereoDescriptor::DoubleBond { a, b: frag::PENDING_KEKULE, cip, cis_trans: None });
+                    f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a], vec![(a, frag::PENDING_KEKULE)]);
+                    if let Some(l) = &st.locant {
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    }
                 }
                 // `N'-[(E)-phenylmethylidene]acetohydrazide`: ylidene の置換基。付けたときに相手が決まる
                 None if matches!(f.attach.as_slice(), [(_, 2)]) && atom.is_none_or(|a| a == f.attach[0].0) && !(d == "cis" || d == "trans") => {
-                    f.stereo.push(StereoDescriptor::DoubleBond { a: f.attach[0].0, b: frag::PENDING, cip, cis_trans: None });
+                    let a = f.attach[0].0;
+                    f.stereo.push(StereoDescriptor::DoubleBond { a, b: frag::PENDING, cip, cis_trans: None });
+                    f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a], vec![(a, frag::PENDING)]);
+                    if let Some(l) = &st.locant {
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    }
                 }
                 // `(E)-...-5,6,15,16-tetrahydrobenzo[c]pyrido[4,3-j][1]azacyclododecin-14(9H)-one`: 大きい環に残った
                 // ただ 1 つの二重結合
                 None if atom.is_none() && d.len() == 1 && lone_macro_ene(f).is_some() => {
-                    f.stereo.push(StereoDescriptor::DoubleBond { a: lone_macro_ene(f).unwrap(), b: frag::PENDING_KEKULE, cip, cis_trans: None });
+                    let a = lone_macro_ene(f).unwrap();
+                    f.stereo.push(StereoDescriptor::DoubleBond { a, b: frag::PENDING_KEKULE, cip, cis_trans: None });
+                    f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a], vec![(a, frag::PENDING_KEKULE)]);
                 }
                 None => match ring_pair(f).filter(|_| atom.is_none() && (d == "cis" || d == "trans")) {
                     // `trans-2-methylcyclohexanol`, CAS `Cyclohexanol, 2-(3-butenyl)-, trans-`: 環の 2 つの中心の相対配置
                     Some((a, b)) => {
                         ctx.feature(FeatureKind::StereoStyle(d.into()), st.span.clone(), DialectSet::ALL, "cis/trans on a ring: relative configuration");
                         f.stereo.push(StereoDescriptor::RingRelative { a, b, cis: d == "cis" });
+                        f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a, b], vec![]);
                     }
                     None => f.stereo.push(unresolved("no stereogenic double bond")),
                 },
@@ -299,7 +321,13 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
             // `(r)-[(2R)-butan-2-yl][(2S)-butan-2-yl](phenyl)phosphane`: 立体だけが違う二つの隣
             let a = atom.or_else(|| find(f, sym_classes(f))).or_else(|| find(f, stereo_classes(f)));
             match a {
-                Some(a) => f.stereo.push(StereoDescriptor::Tetrahedral { atom: a, cip, mode }),
+                Some(a) => {
+                    f.stereo.push(StereoDescriptor::Tetrahedral { atom: a, cip, mode });
+                    f.annotate(st.span.clone(), AnnotationKind::Stereo, vec![a], vec![]);
+                    if let Some(l) = &st.locant {
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    }
+                }
                 None => f.stereo.push(unresolved("no stereocentre found")),
             }
         }

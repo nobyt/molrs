@@ -7,7 +7,8 @@
 use molrs::smiles::{parse_smiles, BondKind};
 
 use super::BuildError;
-use crate::structure::{Atom, Bond, BondOrder, Component, LocantLabel, StereoDescriptor};
+use crate::ast::Span;
+use crate::structure::{AnnotationKind, Atom, Bond, BondOrder, Component, LocantLabel, SpanAnnotation, StereoDescriptor};
 
 /// 接頭語 `ylo` を表す仮の水素の質量数。
 pub const YLO: u16 = 999;
@@ -93,6 +94,8 @@ pub struct Frag {
     pub stereo: Vec<StereoDescriptor>,
     /// 補った指示水素などの記録 (原子)。
     pub implied_h: Vec<usize>,
+    /// 名前のバイト範囲と原子・結合の対応。
+    pub annotations: Vec<SpanAnnotation>,
     /// 次に割り当てる名前空間番号。
     pub next_scope: u32,
 }
@@ -200,6 +203,26 @@ impl Frag {
         self.atoms.len() - 1
     }
 
+    /// 名前スパンと原子・結合の対応を記録する。空スパンや空対象は無視する。
+    pub fn annotate(&mut self, span: Span, kind: AnnotationKind, atoms: Vec<usize>, bonds: Vec<(usize, usize)>) {
+        if span.start >= span.end || (atoms.is_empty() && bonds.is_empty()) {
+            return;
+        }
+        self.annotations.push(SpanAnnotation { span, kind, atoms, bonds });
+    }
+
+    /// 原子 `from` を指すアノテーションを `to` に付け替える (仮の水素除去前用)。
+    fn redirect_annotations(&mut self, from: usize, to: usize) {
+        for ann in &mut self.annotations {
+            for a in &mut ann.atoms {
+                if *a == from {
+                    *a = to;
+                }
+            }
+            ann.bonds.retain(|&(x, y)| x != from && y != from);
+        }
+    }
+
     pub fn add_bond(&mut self, a: usize, b: usize, order: u8) {
         self.bonds.push(BBond { a, b, order, mancude: false });
         // 空間配置の原子に付く置換基は、外した原子の位置か水素の位置に入る
@@ -233,6 +256,20 @@ impl Frag {
         for x in &mut self.implied_h {
             *x = fix(*x);
         }
+        for ann in &mut self.annotations {
+            ann.atoms.retain(|&x| x != i);
+            for x in &mut ann.atoms {
+                *x = fix(*x);
+            }
+            ann.bonds.retain(|&(a, b)| a != i && b != i);
+            for (a, b) in &mut ann.bonds {
+                *a = fix(*a);
+                if *b < PENDING_KEKULE {
+                    *b = fix(*b);
+                }
+            }
+        }
+        self.annotations.retain(|ann| !ann.atoms.is_empty() || !ann.bonds.is_empty());
         let old = std::mem::take(&mut self.stereo);
         for d in old {
             let d = match d {
@@ -772,6 +809,18 @@ impl Frag {
             self.stereo.push(shift_stereo(s, off));
         }
         self.implied_h.extend(sub.implied_h.iter().map(|x| x + off));
+        for ann in &sub.annotations {
+            self.annotations.push(SpanAnnotation {
+                span: ann.span.clone(),
+                kind: ann.kind,
+                atoms: ann.atoms.iter().map(|&a| a + off).collect(),
+                bonds: ann
+                    .bonds
+                    .iter()
+                    .map(|&(a, b)| (a + off, if b >= PENDING_KEKULE { b } else { b + off }))
+                    .collect(),
+            });
+        }
         off
     }
 
@@ -821,6 +870,15 @@ impl Frag {
             }
         }
         self.implied_h.extend(other.implied_h.iter().map(|&x| map[x]));
+        for ann in &other.annotations {
+            let m = |v: usize| if v >= PENDING_KEKULE.min(SLOT_VACANT) || v >= map.len() { v } else { map[v] };
+            self.annotations.push(SpanAnnotation {
+                span: ann.span.clone(),
+                kind: ann.kind,
+                atoms: ann.atoms.iter().filter_map(|&a| map.get(a).copied()).collect(),
+                bonds: ann.bonds.iter().map(|&(a, b)| (m(a), m(b))).collect(),
+            });
+        }
         map
     }
 
@@ -911,6 +969,18 @@ impl Frag {
                         }
                     }
                 }
+                for ann in self.annotations.iter_mut() {
+                    let mut hit = false;
+                    for (a, b) in &mut ann.bonds {
+                        if *a == sa + off && *b == PENDING {
+                            *b = at;
+                            hit = true;
+                        }
+                    }
+                    if hit {
+                        ann.atoms.push(at);
+                    }
+                }
             }
         }
         Ok(())
@@ -920,8 +990,12 @@ impl Frag {
     pub fn into_component(mut self) -> Result<Component, BuildError> {
         // `ylo`: 付いた原子の不対電子にする
         while let Some(i) = self.atoms.iter().position(|a| a.isotope == Some(YLO)) {
-            for n in self.neighbors(i) {
+            let ns = self.neighbors(i);
+            for &n in &ns {
                 self.atoms[n].radical += 1;
+            }
+            if let Some(&n) = ns.first() {
+                self.redirect_annotations(i, n);
             }
             self.remove_atom(i);
         }
@@ -933,6 +1007,7 @@ impl Frag {
             if matches!(self.atoms[n].elem.as_str(), "H" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si") {
                 return Err(BuildError::Semantic(format!("hydrido on {}", self.atoms[n].elem)));
             }
+            self.redirect_annotations(i, n);
             self.remove_atom(i);
             let n = if n > i { n - 1 } else { n };
             for h in hydrides.iter_mut().filter(|h| h.0 > i) {
@@ -1029,7 +1104,36 @@ impl Frag {
             })
             .filter(|d| !matches!(d, StereoDescriptor::Unresolved { text, .. } if text == "spatial"))
             .collect();
-        Ok(Component { atoms, bonds, stereo, locants, count: 1 })
+        let n_atoms = atoms.len();
+        let mut annotations = Vec::with_capacity(self.annotations.len());
+        for mut ann in self.annotations {
+            let mut resolved_bonds = Vec::with_capacity(ann.bonds.len());
+            for (a, b) in ann.bonds {
+                if b == PENDING_KEKULE {
+                    let partners: Vec<usize> = bonds_now
+                        .iter()
+                        .filter(|x| x.order == 2 && (x.a == a || x.b == a))
+                        .map(|x| if x.a == a { x.b } else { x.a })
+                        .collect();
+                    if let [p] = partners.as_slice() {
+                        ann.atoms.push(*p);
+                        resolved_bonds.push((a.min(*p), a.max(*p)));
+                    }
+                } else if b != PENDING && a < n_atoms && b < n_atoms && a != b {
+                    resolved_bonds.push((a.min(b), a.max(b)));
+                }
+            }
+            ann.atoms.retain(|&a| a < n_atoms);
+            ann.atoms.sort_unstable();
+            ann.atoms.dedup();
+            resolved_bonds.sort_unstable();
+            resolved_bonds.dedup();
+            ann.bonds = resolved_bonds;
+            if ann.span.start < ann.span.end && (!ann.atoms.is_empty() || !ann.bonds.is_empty()) {
+                annotations.push(ann);
+            }
+        }
+        Ok(Component { atoms, bonds, stereo, locants, annotations, count: 1 })
     }
 }
 

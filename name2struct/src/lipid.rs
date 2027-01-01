@@ -329,6 +329,14 @@ fn parse_sphingo(name: &str, class: &str, body: &str) -> Option<ParseResult> {
         return None;
     }
     r.name = name.to_string();
+    for c in &mut r.structure.components {
+        c.annotations = vec![crate::structure::SpanAnnotation {
+            span: 0..name.len(),
+            kind: crate::structure::AnnotationKind::Component,
+            atoms: (0..c.atoms.len()).collect(),
+            bonds: vec![],
+        }];
+    }
     r.warnings.push(format!("LIPID MAPS shorthand read as {text}"));
     Some(r)
 }
@@ -397,6 +405,14 @@ fn parse_cer_species(name: &str) -> Option<ParseResult> {
         return None;
     }
     r.name = name.to_string();
+    for c in &mut r.structure.components {
+        c.annotations = vec![crate::structure::SpanAnnotation {
+            span: 0..name.len(),
+            kind: crate::structure::AnnotationKind::Component,
+            atoms: (0..c.atoms.len()).collect(),
+            bonds: vec![],
+        }];
+    }
     r.warnings.push(format!("LIPID MAPS species shorthand read as {text}"));
     Some(r)
 }
@@ -538,6 +554,14 @@ pub(crate) fn parse_lipid(name: &str) -> Option<ParseResult> {
         }
     }
     r.name = name.to_string();
+    for c in &mut r.structure.components {
+        c.annotations = vec![crate::structure::SpanAnnotation {
+            span: 0..name.len(),
+            kind: crate::structure::AnnotationKind::Component,
+            atoms: (0..c.atoms.len()).collect(),
+            bonds: vec![],
+        }];
+    }
     r.warnings.push(format!("LIPID MAPS shorthand read as {text}"));
     Some(r)
 }

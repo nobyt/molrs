@@ -382,18 +382,20 @@ impl<'a> Parser<'a> {
             }
             // `(43K)potassium(1+)`
             // (`(18F)fluoride`, `(14C)cyanide`)
-            let (iso, p) = self.ion_isotopes(p, en);
+            let p0 = p;
+            let (iso, p) = self.ion_isotopes(p0, en);
+            let iso_span = (!iso.is_empty()).then_some(p0..p);
             let lo = self.lx.lo(p, en);
             for def in IONS.iter() {
                 let Some(def) = (if iso.is_empty() { Some(def) } else { crate::lexicon::ions::isotopic(def, &iso) }) else { continue };
                 if def.names.contains(&lo) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, iso_span: iso_span.clone(), span: st..en });
                 }
                 // `nickel(2+)`, `copper(II)`, `iron(3+)`
                 if def.kind == crate::lexicon::IonKind::Cation {
                     for n in def.names {
                         if let Some(c) = lo.strip_prefix(n).and_then(|r| r.strip_prefix('(')).and_then(|r| r.strip_suffix(')')).and_then(charge_text) {
-                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), stereo: None, span: st..en });
+                            out.push(WordAst::Ion { def, mult: m, charge: Some(c), stereo: None, iso_span: iso_span.clone(), span: st..en });
                         }
                     }
                 }
@@ -407,7 +409,7 @@ impl<'a> Parser<'a> {
             if let Some(n) = n.strip_prefix(d).filter(|n| n.starts_with("phosph") || *n == "sulfite") {
                 let n = format!("{h}{n}");
                 for def in IONS.iter().filter(|x| x.names.contains(&n.as_str())) {
-                    out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), span: st..en });
+                    out.push(WordAst::Ion { def, mult: 1, charge: None, stereo: Some(c), iso_span: None, span: st..en });
                 }
             }
         }
@@ -416,16 +418,17 @@ impl<'a> Parser<'a> {
             // `calcium bis[(18F)fluoride]`
             if en > p + 2 && self.lx.at(p, "[(") && self.lx.byte(en - 1) == Some(b']') {
                 let (iso, q) = self.ion_isotopes(p + 1, en - 1);
+                let iso_span = (!iso.is_empty()).then_some((p + 1)..q);
                 for def in IONS.iter().filter(|d| !iso.is_empty() && d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&self.lx.lo(q, en - 1))) {
                     if let Some(def) = crate::lexicon::ions::isotopic(def, &iso) {
-                        out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
+                        out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, iso_span: iso_span.clone(), span: st..en });
                     }
                 }
             }
             let lo = self.lx.lo(p, en);
             if let Some(inner) = lo.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 for def in IONS.iter().filter(|d| d.kind != crate::lexicon::IonKind::Cation && d.names.contains(&inner)) {
-                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, span: st..en });
+                    out.push(WordAst::Ion { def, mult: m, charge: None, stereo: None, iso_span: None, span: st..en });
                 }
             }
         }
@@ -1399,7 +1402,7 @@ impl<'a> Parser<'a> {
                             SUFFIXES.iter().find(|d| d.names == ["yl"]),
                             GROUPS.iter().find(|g| g.names == ["oxy"]),
                         ) {
-                            let ylsuf = SuffixAst { locants: vec![], mult: 1, def: yl, added_h: vec![], isotope: vec![], span: p1..p1 };
+                            let ylsuf = SuffixAst { locants: vec![], mult: 1, def: yl, added_h: vec![], isotope: vec![], iso_span: None, span: p1..p1, name_span: p1..p1 };
                             let inner = mk(parent.clone(), vec![ylsuf], p1);
                             let opar = ParentAst {
                                 kind: ParentKind::Group(oxy),
@@ -1456,6 +1459,7 @@ impl<'a> Parser<'a> {
                             let l = locs.last_mut().unwrap();
                             let hs: Vec<String> = h.iter().map(|x| format!("{}H", x.text)).collect();
                             l.text = format!("{}({})", l.text, hs.join(","));
+                            l.span.end = close + 1;
                             leads.push((Some(locs), close + 2));
                         }
                     }
@@ -1533,10 +1537,10 @@ impl<'a> Parser<'a> {
     /// `ethanimidamido`, `pyridine-4-carbohydrazido`, `ethanethioamido`: アミド・ヒドラジドの接尾語の e を o に
     /// 変えた基 (P-66.1.4.4, P-66.3.2.3, P-66.4.1.3.5)。接尾語と、末端の N の結合点の 2 つに分けて読む。
     fn amido_suffix(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
-        let yl = |q: usize| SuffixAst { locants: vec![], mult: 1, def: &crate::lexicon::AMIDO, added_h: vec![], isotope: vec![], span: q..q + 1 };
+        let yl = |sp: std::ops::Range<usize>| SuffixAst { locants: vec![], mult: 1, def: &crate::lexicon::AMIDO, added_h: vec![], isotope: vec![], iso_span: None, span: sp.clone(), name_span: sp };
         let mut out = Vec::new();
         if p >= 8 && self.lx.at(p - 8, "hydrazido") && p < end {
-            out.push((vec![yl(p)], p + 1));
+            out.push((vec![yl(p - 8..p + 1)], p + 1));
         }
         let (locs, p1) = match self.lx.byte(p) {
             Some(b'-') => match self.lx.locant_list(p + 1, end) {
@@ -1549,8 +1553,8 @@ impl<'a> Parser<'a> {
             let q = p1 + w.len();
             if q <= end && self.lx.at(p1, w) {
                 if let Some(def) = SUFFIXES.iter().find(|d| d.names.contains(&name)) {
-                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], span: p..q - 1 };
-                    out.push((vec![suf, yl(q - 1)], q));
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q, name_span: p1..q };
+                    out.push((vec![suf, yl(p1..q)], q));
                 }
             }
         }
@@ -1559,8 +1563,8 @@ impl<'a> Parser<'a> {
                 let Some(h) = name.strip_suffix('e').filter(|h| h.ends_with("hydrazid") || h.ends_with("amid") && !matches!(*h, "amid" | "carboxamid" | "sulfonamid" | "sulfinamid")) else { continue };
                 let q = p1 + h.len();
                 if q < end && self.lx.at(p1, h) && self.lx.lo_byte(q) == Some(b'o') {
-                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], span: p..q };
-                    out.push((vec![suf, yl(q)], q + 1));
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q + 1, name_span: p1..q + 1 };
+                    out.push((vec![suf, yl(p1..q + 1)], q + 1));
                 }
             }
         }
@@ -1588,15 +1592,15 @@ impl<'a> Parser<'a> {
             }
         }
         // `propan(18O)amide`, `purin-6-(15N)amine`, `oxolan-2-(18O)one`: 接尾語の前の同位体
-        type Lead = (Vec<Locant>, Vec<Locant>, usize, Vec<crate::ast::IsotopeSpec>);
+        type Lead = (Vec<Locant>, Vec<Locant>, usize, Vec<crate::ast::IsotopeSpec>, Option<Span>);
         let mut leads2: Vec<Lead> = Vec::new();
         for (locs, added, p1) in leads {
             if let Some((specs, q)) = self.lx.isotope_spec(p1, end) {
-                leads2.push((locs.clone(), added.clone(), q, specs));
+                leads2.push((locs.clone(), added.clone(), q, specs, Some(p1..q)));
             }
-            leads2.push((locs, added, p1, vec![]));
+            leads2.push((locs, added, p1, vec![], None));
         }
-        for (locs, added, p1, iso) in leads2 {
+        for (locs, added, p1, iso, iso_span) in leads2 {
             let mut mults: Vec<(u32, usize)> = vec![(1, p1)];
             mults.extend(self.lx.mults(p1, BASIC_MULT));
             // `tetrone`, `pentol`: 倍数の a を母音の前で落とす (PubChem)
@@ -1617,7 +1621,7 @@ impl<'a> Parser<'a> {
                     for name in def.names {
                         let q2 = q1 + 1 + name.len();
                         if self.lx.at(q1 + 1, name) && q2 < end && self.lx.byte(q2) == Some(b')') {
-                            out.push((SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), span: p..q2 + 1 }, q2 + 1));
+                            out.push((SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), iso_span: iso_span.clone(), span: p..q2 + 1, name_span: p1..q2 + 1 }, q2 + 1));
                         }
                     }
                 }
@@ -1627,7 +1631,7 @@ impl<'a> Parser<'a> {
                     for name in def.names {
                         if self.lx.at(p2, name) && p2 + name.len() <= end {
                             out.push((
-                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), span: p..p2 + name.len() },
+                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), iso_span: iso_span.clone(), span: p..p2 + name.len(), name_span: p1..p2 + name.len() },
                                 p2 + name.len(),
                             ));
                         }
@@ -1932,7 +1936,7 @@ impl<'a> Parser<'a> {
                             _ => false,
                         };
                         if carbo(&base) && prefixes.iter().all(|x| carbo(&x.comp)) {
-                            out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, reps.clone(), vec![], None, q2), q2, true));
+                            out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base, base_span: q1..q2 }, reps.clone(), vec![], None, q2), q2, true));
                         }
                     }
                 }
@@ -1942,7 +1946,7 @@ impl<'a> Parser<'a> {
         {
             for (prefixes, q) in self.fusion_prefixes(p, end) {
                 for (base, q2) in self.fusion_parents(q, end, prefixes.last().map_or(0, |x| x.parents.len())) {
-                    out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base }, vec![], vec![], None, q2), q2, false));
+                    out.push((mk(ParentKind::Fused { prefixes: prefixes.clone(), base, base_span: q..q2 }, vec![], vec![], None, q2), q2, false));
                 }
             }
         }
@@ -2291,7 +2295,7 @@ impl<'a> Parser<'a> {
                 } else {
                     locs.clone()
                 };
-                let suf = SuffixAst { locants: ls, mult: 2, def: yl, added_h: vec![], isotope: vec![], span: q..pe };
+                let suf = SuffixAst { locants: ls, mult: 2, def: yl, added_h: vec![], isotope: vec![], iso_span: None, span: q..pe, name_span: q..pe };
                 let par = ParentAst { kind: kind.clone(), replacements: vec![], unsat: vec![], spelling: None, span: q..pe };
                 out.push((bare(par, vec![suf], None, p..pe), pe));
             }
@@ -2717,7 +2721,7 @@ impl<'a> Parser<'a> {
                     for (lit, order) in [("en", 2u8), ("yn", 3u8)] {
                         if self.lx.at(q2, lit) {
                             let mut a = acc.clone();
-                            a.push(UnsatAst { locants: locs.clone(), mult: m, order, span: q..q2 + 2 });
+                            a.push(UnsatAst { locants: locs.clone(), mult: m, order, span: q..q2 + 2, name_span: q1..q2 + 2 });
                             out.push((a.clone(), q2 + 2));
                             stack.push((a, q2 + 2));
                         }

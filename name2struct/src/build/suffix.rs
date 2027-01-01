@@ -2,7 +2,8 @@
 
 use super::*;
 
-pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) -> R<()> {
+pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec], span: &Span) -> R<()> {
+    let mut tagged = Vec::new();
     for (mass, el, count, locs) in specs {
         // `(N-2H2)aniline`
         let twice = vec![locs.first().cloned().unwrap_or_default(); *count as usize];
@@ -22,11 +23,13 @@ pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) ->
                     h.isotope = Some(*mass);
                     let i = f.add_atom(h);
                     f.add_bond(at, i, 1);
+                    tagged.push(i);
                 } else {
                     if f.atoms[at].elem != *el {
                         return Err(BuildError::Semantic(format!("isotope {mass}{el} at {l} is not {el}")));
                     }
                     f.atoms[at].isotope = Some(*mass);
+                    tagged.push(at);
                 }
             }
             continue;
@@ -53,6 +56,7 @@ pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) ->
                 h.isotope = Some(*mass);
                 let i = f.add_atom(h);
                 f.add_bond(at, i, 1);
+                tagged.push(i);
             }
             continue;
         }
@@ -81,8 +85,10 @@ pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec]) ->
         }
         for &a in cands.iter().take(*count as usize) {
             f.atoms[a].isotope = Some(*mass);
+            tagged.push(a);
         }
     }
+    f.annotate(span.clone(), AnnotationKind::Isotope, tagged, vec![]);
     Ok(())
 }
 
@@ -191,8 +197,10 @@ pub(super) fn apply_unsat(f: &mut Frag, u: &UnsatAst, reserved: &[usize], ctx: &
             if let Some((_, rest)) = l.text.split_once('(') {
                 let t = rest.trim_end_matches(')');
                 let b = f.find_label(t).ok_or_else(|| BuildError::Locant(format!("no position {t}")))?;
+                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a, b], vec![(a, b)]);
                 partners.push((a, b));
             } else {
+                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
                 starts.push(a);
             }
         }
@@ -202,6 +210,8 @@ pub(super) fn apply_unsat(f: &mut Frag, u: &UnsatAst, reserved: &[usize], ctx: &
         let b = next_atom(f, a).ok_or_else(|| BuildError::Locant("no bond for unsaturation".into()))?;
         pairs.push((a, b));
     }
+    let mut unsat_atoms = Vec::with_capacity(pairs.len() * 2);
+    let mut unsat_bonds = Vec::with_capacity(pairs.len());
     for (a, b) in pairs {
         let bi = f.bond_index(a, b).ok_or_else(|| BuildError::Locant("no bond for unsaturation".into()))?;
         if f.bonds[bi].order != 1 || f.bonds[bi].mancude {
@@ -211,7 +221,11 @@ pub(super) fn apply_unsat(f: &mut Frag, u: &UnsatAst, reserved: &[usize], ctx: &
             return Err(BuildError::Valence("no valence for multiple bond".into()));
         }
         f.bonds[bi].order = u.order;
+        unsat_atoms.push(a);
+        unsat_atoms.push(b);
+        unsat_bonds.push((a, b));
     }
+    f.annotate(u.name_span.clone(), AnnotationKind::Unsaturation, unsat_atoms, unsat_bonds);
     Ok(())
 }
 
@@ -294,13 +308,16 @@ pub(super) fn apply_suffix(
             return Err(BuildError::Locant("suffix locant count".into()));
         }
         for l in &sx.locants {
-            atoms.push(atom_at(f, l)?);
+            let a = atom_at(f, l)?;
+            f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+            atoms.push(a);
         }
     }
     let mut h_atoms: Vec<usize> = Vec::new();
     for l in &sx.added_h {
         let a = atom_at(f, l)?;
         f.atoms[a].sat = true;
+        f.annotate(l.span.clone(), AnnotationKind::Hydrogen, vec![a], vec![]);
         h_atoms.push(a);
     }
     // `-4a(2H)-ol`: 付加水素の相手は接尾語の原子 (そこも sp3 になる)。付加水素が接尾語より少ない
@@ -325,6 +342,8 @@ pub(super) fn apply_suffix(
     // `9,10-dihydroanthracene-9,10-diide`: 二つの hydro の炭素から H+ を除いても、間に二重結合はできない ([CH-])。
     // PubChem の `1,8-dihydronaphthalene-1,8-diide`, `2,5-dihydrothiophene-2,5-diide` はアリール陰イオン
     let sat_pair = def.charge != 0 && gem_at.is_empty() && keeps_hydro_pair(f, &atoms);
+    let before_all = f.atoms.len();
+    let anchors_all = atoms.clone();
     for a in atoms {
         if def.charge != 0 {
             f.atoms[a].charge += def.charge;
@@ -440,6 +459,12 @@ pub(super) fn apply_suffix(
             }
         }
     }
+    let suf_atoms: Vec<usize> = if f.atoms.len() > before_all {
+        (before_all..f.atoms.len()).collect()
+    } else {
+        anchors_all
+    };
+    f.annotate(sx.name_span.clone(), AnnotationKind::Suffix, suf_atoms, vec![]);
     Ok(())
 }
 

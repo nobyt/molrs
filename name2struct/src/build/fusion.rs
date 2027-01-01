@@ -155,6 +155,19 @@ pub fn fuse_into(base: &mut Frag, att: &Frag, base_atoms: &[usize], att_atoms: &
             base.bonds.push(super::frag::BBond { a: x, b: y, ..*b });
         }
     }
+    for ann in &att.annotations {
+        let atoms: Vec<usize> = ann.atoms.iter().filter_map(|&i| map.get(i).copied()).filter(|&i| i != usize::MAX).collect();
+        let bonds: Vec<(usize, usize)> = ann
+            .bonds
+            .iter()
+            .filter_map(|&(a, b)| {
+                let x = *map.get(a)?;
+                let y = *map.get(b)?;
+                (x != usize::MAX && y != usize::MAX).then_some((x, y))
+            })
+            .collect();
+        base.annotate(ann.span.clone(), ann.kind, atoms, bonds);
+    }
     Ok(map)
 }
 

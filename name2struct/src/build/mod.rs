@@ -19,7 +19,7 @@ use crate::ast::*;
 use crate::dialect::{Dialect, DialectFeature, DialectSet, FeatureKind};
 use crate::lexicon::{AcidForm, IonKind, SufMode};
 use crate::parser::ParsedName;
-use crate::structure::{Atom, Bond, BondOrder, Component, StereoDescriptor, StereoMode, Structure};
+use crate::structure::{AnnotationKind, Atom, Bond, BondOrder, Component, SpanAnnotation, StereoDescriptor, StereoMode, Structure};
 use frag::{BAtom, Frag};
 
 /// 組み立ての失敗。
@@ -73,7 +73,7 @@ struct Ctx {
     features: Vec<DialectFeature>,
     warnings: Vec<String>,
     /// `pyridine 1-oxide` の oxide: 次に仕上げる断片に Kekulé 化の前に付ける。
-    pending_oxides: Option<(u32, Vec<Locant>, &'static str)>,
+    pending_oxides: Option<(u32, Vec<Locant>, &'static str, Span)>,
     /// 括弧なしの入れ子でロカントを外へ移した読みを組み立て中 (`1-methoxyethoxybenzene`):
     /// ロカントのない接頭語を鎖の末端に付ける規則 ([`omega_site`]) を使わない
     no_omega: bool,
@@ -355,8 +355,8 @@ fn template(smiles: &str) -> R<Frag> {
 }
 
 fn finish(mut f: Frag, span: &Span, ctx: &mut Ctx) -> R<Component> {
-    if let Some((mult, locs, chalc)) = ctx.pending_oxides.take() {
-        add_oxides_frag(&mut f, mult, &locs, chalc)?;
+    if let Some((mult, locs, chalc, ospan)) = ctx.pending_oxides.take() {
+        add_oxides_frag(&mut f, mult, &locs, chalc, &ospan)?;
     }
     lambda5_n_oxo(&mut f);
     f.kekulize()?;
@@ -452,19 +452,26 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         }
     }
     // PubChem `...;dihydrate`: 水和水だけの成分にも個数がある
-    if let [WordAst::Class { word: ClassWord::Hydrate, mult, .. }] = words.as_slice() {
-        out.push(piece(finish(template("O")?, &(0..0), ctx)?, *mult, true));
+    if let [WordAst::Class { word: ClassWord::Hydrate, mult, span, .. }] = words.as_slice() {
+        let mut t = template("O")?;
+        t.annotate(span.clone(), AnnotationKind::Component, vec![0], vec![]);
+        out.push(piece(finish(t, span, ctx)?, *mult, true));
         return Ok(out);
     }
     // 末尾の水和水・付加物
     while let Some(last) = words.last() {
         match last {
-            WordAst::Class { word: ClassWord::Hydrate, mult, .. } if words.len() > 1 => {
-                out.push(piece(finish(template("O")?, &(0..0), ctx)?, *mult, true));
+            WordAst::Class { word: ClassWord::Hydrate, mult, span, .. } if words.len() > 1 => {
+                let mut t = template("O")?;
+                t.annotate(span.clone(), AnnotationKind::Component, vec![0], vec![]);
+                out.push(piece(finish(t, span, ctx)?, *mult, true));
                 words.pop();
             }
-            WordAst::Ion { def, mult, .. } if def.kind == IonKind::Adduct && words.len() > 1 => {
-                out.push(piece(finish(template(def.smiles)?, &(0..0), ctx)?, *mult, true));
+            WordAst::Ion { def, mult, span, .. } if def.kind == IonKind::Adduct && words.len() > 1 => {
+                let mut t = template(def.smiles)?;
+                let all: Vec<usize> = (0..t.atoms.len()).collect();
+                t.annotate(span.clone(), AnnotationKind::Component, all, vec![]);
+                out.push(piece(finish(t, span, ctx)?, *mult, true));
                 words.pop();
             }
             _ => break,
@@ -494,7 +501,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         return Ok(a);
     }
     // pyridine 1-oxide, triethylphosphane oxide
-    if let Some(WordAst::Class { word: ow @ (ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe), mult, locants, .. }) = words.last().copied() {
+    if let Some(WordAst::Class { word: ow @ (ClassWord::Oxide | ClassWord::OxideS | ClassWord::OxideSe), mult, locants, span: ospan, .. }) = words.last().copied() {
         let chalc = match ow {
             ClassWord::OxideS => "S",
             ClassWord::OxideSe => "Se",
@@ -510,7 +517,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             return Ok(all);
         }
         if words.len() >= 2 {
-            ctx.pending_oxides = Some((*mult, locants.clone(), chalc));
+            let body_span = match locants.last() {
+                Some(l) if l.span.end + 1 < ospan.end => (l.span.end + 1)..ospan.end,
+                _ => ospan.clone(),
+            };
+            ctx.pending_oxides = Some((*mult, locants.clone(), chalc, body_span));
             let r = build_part(&words[..words.len() - 1], ctx);
             let left = ctx.pending_oxides.take();
             let mut pieces = r?;
@@ -540,8 +551,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     };
     let span_all = span_of(words[0]).start..span_of(last).end;
     let head = &words[..words.len() - 1];
-    if let WordAst::Class { word, mult, prefixes, locants, .. } = last {
-        let mut f = class_compound(*word, *mult, locants, head, ctx)?;
+    if let WordAst::Class { word, mult, prefixes, locants, span: cspan, .. } = last {
+        let cbody = match locants.last() {
+            Some(l) if l.span.end + 1 < cspan.end => (l.span.end + 1)..cspan.end,
+            _ => cspan.clone(),
+        };
+        let mut f = class_compound(*word, *mult, locants, &cbody, head, ctx)?;
         // `4-nitrophenylhydrazone`: 数字のロカントの接頭語は次の基のもの (括弧なしの入れ子)
         let mut prefixes: Vec<PrefixAst> = prefixes.clone();
         let mut k = 0;
@@ -638,9 +653,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     }
     // `ethane-1,2-diyl bis(phosphate)`, `1,4-phenylene bis(trihydrogen diphosphate)`: 結合点ごとに陰イオンを 1 つずつ
     let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
-    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
+    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, iso_span, span: ispan, .. }] = words[lead..] {
         if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
             let mut f = build_subst(s, ctx)?;
+            let sub_all: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(s.span.clone(), AnnotationKind::Substituent, sub_all, vec![]);
             // `…diylbis(methylene) bis(phosphate)`
             reduce_linked_attach(&mut f, *mult);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
@@ -651,6 +668,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     let Some(o) = (0..x.atoms.len()).find(|&i| x.atoms[i].charge < 0) else { return Err(BuildError::Semantic("not enough anionic sites for substituents".into())) };
                     x.atoms[o].charge += 1;
                     x.attach = vec![(o, 1)];
+                    let x_all: Vec<usize> = (0..x.atoms.len()).collect();
+                    x.annotate(ispan.clone(), AnnotationKind::Component, x_all, vec![]);
+                    if let Some(isp) = iso_span {
+                        let iso_atoms: Vec<usize> = (0..x.atoms.len()).filter(|&i| x.atoms[i].isotope.is_some()).collect();
+                        x.annotate(isp.clone(), AnnotationKind::Isotope, iso_atoms, vec![]);
+                    }
                     f.attach_sub(a, &x)?;
                 }
                 if lead > 0 {
@@ -665,6 +688,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if let [WordAst::Subst(s), WordAst::Subst(acid)] = words[..] {
         if acid.word_mult > 1 && acid.acid_h == 1 && !acid.is_substituent() && s.is_substituent() && s.word_mult == 1 {
             let mut f = build_subst(s, ctx)?;
+            let sub_all: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(s.span.clone(), AnnotationKind::Substituent, sub_all, vec![]);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
             if points.len() != acid.word_mult as usize {
                 return Err(BuildError::Semantic("ester groups do not match the number of anions".into()));
@@ -713,7 +738,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     .as_ref()
                     .filter(|l| l.len() >= wm && l[..wm].iter().all(el_up) && !l[wm..].iter().any(el_up))
                     .map(|l| &l[..wm]);
-                let f = if let Some(locs) = el_front {
+                let mut f = if let Some(locs) = el_front {
                     let mut s2 = s.clone();
                     let own = s.front_locants.as_ref().map(|l| l[wm..].to_vec()).unwrap_or_default();
                     s2.front_locants = (!own.is_empty()).then_some(own);
@@ -727,6 +752,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     }
                     build_subst(s, ctx)?
                 };
+                let all_yl: Vec<usize> = (0..f.atoms.len()).collect();
+                f.annotate(s.span.clone(), AnnotationKind::Substituent, all_yl, vec![]);
                 for _ in 0..s.word_mult {
                     yls.push((f.clone(), s.span.clone()));
                 }
@@ -748,7 +775,7 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                 }
                 rest.push((w, f))
             }
-            WordAst::Ion { def, charge, stereo, .. } => {
+            WordAst::Ion { def, charge, stereo, iso_span, span, .. } => {
                 let mut t = template(def.smiles)?;
                 // `1,3-dimethyl dihydrogen diphosphate`: リンに 1, 3, 5, … の番号を付け、水素はエステルの後に割り当てる
                 let located = sites_wanted.iter().flatten().any(|s| s.starts_with('O') && s.ends_with(|c: char| c.is_ascii_digit()));
@@ -768,6 +795,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     t.atoms[0].charge = *c;
                     // `lead(0)` に水素を補わない
                     t.atoms[0].bare = t.atoms.len() == 1 && !smiles_has_h(def.smiles);
+                }
+                let all_t: Vec<usize> = (0..t.atoms.len()).collect();
+                t.annotate(span.clone(), AnnotationKind::Component, all_t, vec![]);
+                if let Some(isp) = iso_span {
+                    let iso_atoms: Vec<usize> = (0..t.atoms.len()).filter(|&i| t.atoms[i].isotope.is_some()).collect();
+                    t.annotate(isp.clone(), AnnotationKind::Isotope, iso_atoms, vec![]);
                 }
                 rest.push((w, t))
             }
@@ -2254,7 +2287,12 @@ fn build_multiplied(linker: &SubstAst, unit: &SubstAst, count: u32, unit_locants
         }
     }
     let off = f.absorb(&lk);
+    let lk_atoms: Vec<usize> = (off..off + lk.atoms.len()).collect();
+    f.annotate(linker.span.clone(), AnnotationKind::Linker, lk_atoms, vec![]);
     for (k, (&at, &la)) in pos.iter().zip(&pts).enumerate() {
+        if let Some(l) = unit_locants.get(k) {
+            f.annotate(l.span.clone(), AnnotationKind::Locant, vec![at], vec![]);
+        }
         let o = orders.get(k).copied().unwrap_or(1);
         // `5,5'-(ethane-1,2-diyl)bis(thianthren-5-ium)`: スルホニウムは環の二重結合を受け持たない
         if f.free_valence(at) < o && f.atoms[at].mancude && f.atoms[at].charge > 0 && !f.atoms[at].sat && f.atoms[at].elem != "C" {
@@ -3064,10 +3102,17 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             for l in sx.locants.iter_mut() {
                 if let Some((a, h)) = l.text.clone().split_once('(') {
                     if let Some(h) = h.strip_suffix(')') {
+                        let base = l.span.start;
+                        let mut off = base + a.len() + 1;
                         for x in h.split(',') {
-                            if let Some(x) = x.strip_suffix('H') {
-                                sx.added_h.push(Locant { text: x.to_string(), span: l.span.clone(), lambda: None });
+                            if let Some(loc) = x.strip_suffix('H') {
+                                let sp = if off + x.len() <= l.span.end { off..off + x.len() } else { l.span.clone() };
+                                sx.added_h.push(Locant { text: loc.to_string(), span: sp, lambda: None });
                             }
+                            off += x.len() + 1;
+                        }
+                        if base + a.len() <= l.span.end {
+                            l.span = base..base + a.len();
                         }
                         l.text = a.to_string();
                     }
@@ -3085,11 +3130,21 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
 
     // 指示水素・hydro (Kekulé 化の前提なので先に)。指示水素を先に置いてから hydro の位置を選ぶ
     for pre in s.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::IndicatedH)) {
+        let mut ih_atoms = Vec::new();
         for l in &pre.locants {
             let a = atom_at(&f, l)?;
             f.atoms[a].sat = true;
+            f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+            ih_atoms.push(a);
         }
+        f.annotate(pre.span.clone(), AnnotationKind::Hydrogen, ih_atoms, vec![]);
     }
+    let body_span = |pre: &PrefixAst| -> Span {
+        match pre.locants.last() {
+            Some(l) if l.span.end + 1 < pre.span.end => (l.span.end + 1)..pre.span.end,
+            _ => pre.span.clone(),
+        }
+    };
     for pre in &s.prefixes {
         match pre.body {
             PrefixBody::IndicatedH => {
@@ -3104,11 +3159,14 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             // `perhydro`: 残りの二重結合を全部なくす
             PrefixBody::Hydro if pre.mult == 0 => {
+                let mut hs = Vec::new();
                 for a in 0..f.atoms.len() {
                     if f.wants_double(a) {
                         f.atoms[a].sat = true;
+                        hs.push(a);
                     }
                 }
+                f.annotate(pre.span.clone(), AnnotationKind::Hydrogen, hs, vec![]);
             }
             PrefixBody::Hydro => {
                 if pre.locants.is_empty() {
@@ -3260,17 +3318,20 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         pick
                     };
                     let mut chosen = 0;
+                    let mut hs = Vec::new();
                     for a in pick {
                         if chosen == pre.mult {
                             break;
                         }
                         f.atoms[a].sat = true;
+                        hs.push(a);
                         chosen += 1;
                     }
                     // PubChem `1,3,3-trioxooctahydro-1H-3λ6-pyrrolo[2,1-d][1,2,5]thiadiazepine`: 指示水素が
                     // 余分で 1 つ足りないだけで全部飽和するなら、そのまま全飽和にする
                     let has_ih = s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::IndicatedH) && !p.locants.is_empty());
                     if chosen + 1 == pre.mult && has_ih && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
+                        f.annotate(pre.span.clone(), AnnotationKind::Hydrogen, hs, vec![]);
                         ctx.warnings.push("indicated hydrogen plus hydro prefixes overcount; fully saturated".into());
                         continue;
                     }
@@ -3285,12 +3346,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     if chosen < pre.mult && chosen as usize + hyper.len() == pre.mult as usize && !(0..f.atoms.len()).any(|a| f.wants_double(a)) {
                         for a in hyper {
                             f.atoms[a].sat = true;
+                            hs.push(a);
                         }
+                        f.annotate(pre.span.clone(), AnnotationKind::Hydrogen, hs, vec![]);
                         continue;
                     }
                     if chosen != pre.mult {
                         return Err(BuildError::Semantic("cannot place hydro prefixes".into()));
                     }
+                    f.annotate(pre.span.clone(), AnnotationKind::Hydrogen, hs, vec![]);
                     ctx.feature(FeatureKind::LocantOmitted("hydro".into()), pre.span.clone(), DialectSet::ALL, "hydro locants omitted");
                 } else {
                     if pre.locants.len() != pre.mult as usize {
@@ -3301,12 +3365,17 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     if kek.len() == 2 && kek.iter().all(|&a| !f.atoms[a].mancude) {
                         if let Some(bi) = f.bond_index(kek[0], kek[1]).filter(|&bi| f.bonds[bi].order == 2) {
                             f.bonds[bi].order = 1;
+                            for (l, &a) in pre.locants.iter().zip(&kek) {
+                                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                            }
+                            f.annotate(body_span(pre), AnnotationKind::Hydrogen, kek, vec![]);
                             continue;
                         }
                     }
                     // 橋の原子 (`1,2,4,7,7a,13-hexahydro-4,12-methano...` の 13): 橋はあとで飽和の原子として付ける
                     let max_label = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0);
                     let has_bridge = s.prefixes.iter().any(|p| matches!(&p.body, PrefixBody::Bridge(a) if !a.starts_with('*')));
+                    let mut hs = Vec::new();
                     for l in &pre.locants {
                         if has_bridge && atom_at(&f, l).is_err() && l.text.parse::<u32>().is_ok_and(|k| k > max_label) {
                             continue;
@@ -3322,7 +3391,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             HYDRO_ON_DIVALENT.with(|c| c.set(true));
                         }
                         f.atoms[a].sat = true;
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                        hs.push(a);
                     }
+                    f.annotate(body_span(pre), AnnotationKind::Hydrogen, hs, vec![]);
                 }
             }
             PrefixBody::Lambda(n) => {
@@ -3338,10 +3410,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     if !f.atoms[a].bare {
                         f.atoms[a].lambda = Some(n + u8::from(uide));
                     }
+                    f.annotate(pre.span.clone(), AnnotationKind::Lambda, vec![a], vec![]);
                 } else {
                     for l in &pre.locants {
                         let a = atom_at(&f, l)?;
                         f.atoms[a].lambda = l.lambda;
+                        f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                        f.annotate(l.span.clone(), AnnotationKind::Lambda, vec![a], vec![]);
                         // `…-2'lambda5,4'lambda5,6'lambda5-spiro[[1,3,2]benzodioxaphosphole-2,2'-[1,3,5,2,4,6]triazatriphosphinine]`:
                         // λ5 のスピロ原子の 5 本目は環の二重結合 (合わなければ H を補う)
                         if matches!(s.parent.kind, ParentKind::SpiroRings { .. }) && !f.atoms[a].alias.is_empty() {
@@ -3352,6 +3427,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             PrefixBody::Dehydro => {
                 // 組ごとに結合を 1 次増やす。mancude の環で残った二重結合なら三重結合 (`4,5-didehydro...thiepine`)
+                let mut dh_atoms = Vec::new();
+                let mut dh_bonds = Vec::new();
                 for pair in pre.locants.chunks(2) {
                     let [x, y] = pair else { return Err(BuildError::Locant("dehydro locants come in pairs".into())) };
                     let (a, b) = (atom_at(&f, x)?, atom_at(&f, y)?);
@@ -3366,7 +3443,13 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     } else {
                         f.bonds[bi].order += 1;
                     }
+                    f.annotate(x.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
+                    f.annotate(y.span.clone(), AnnotationKind::Locant, vec![b], vec![]);
+                    dh_atoms.push(a);
+                    dh_atoms.push(b);
+                    dh_bonds.push((a, b));
                 }
+                f.annotate(body_span(pre), AnnotationKind::Hydrogen, dh_atoms, dh_bonds);
             }
             PrefixBody::Subst(_) | PrefixBody::Bridge(_) | PrefixBody::Isotope(_) | PrefixBody::Perhalo(_) | PrefixBody::Deoxy => {}
         }
@@ -3391,10 +3474,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
     // `1,2,5,6-diepoxy`: ロカントの組ごとに 1 本
-    let mut bridges: Vec<(usize, usize, &str)> = Vec::new();
+    let mut bridges: Vec<(usize, usize, &str, Span)> = Vec::new();
     for pre in &s.prefixes {
         let PrefixBody::Bridge(atoms) = &pre.body else { continue };
         let subst_bridge = atoms.starts_with('*');
+        let bspan = body_span(pre);
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
             let a = atom_at(&f, la)?;
@@ -3411,18 +3495,19 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 if l.lambda.is_some() && f.atoms[h].lambda.is_none() && !thiol {
                     f.atoms[h].lambda = l.lambda;
                 }
+                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![h], vec![]);
             }
-            bridges.push((a, b, atoms));
+            bridges.push((a, b, atoms, bspan.clone()));
         }
     }
     // 番号は、高いロカントの橋頭に付く橋から、その橋頭の側の原子から付ける (P-25.4.4, P-25.4.5.2)
-    bridges.sort_by_cached_key(|&(a, b, _)| {
+    bridges.sort_by_cached_key(|&(a, b, _, _)| {
         let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
         k.sort();
         k.reverse();
         std::cmp::Reverse(k)
     });
-    for (k, (a, b, atoms)) in bridges.into_iter().enumerate() {
+    for (k, (a, b, atoms, bspan)) in bridges.into_iter().enumerate() {
         let subst_bridge = atoms.starts_with('*');
         let shared = atoms.contains('~');
         for &h in &[a, b] {
@@ -3477,6 +3562,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 f.atoms[i].label = (next + k as u32).to_string();
             }
         }
+        f.annotate(bspan, AnnotationKind::Bridge, added, vec![]);
     }
 
     // 不飽和。ロカントのない ene は、二重結合を使う接尾語の原子を避ける
@@ -3665,10 +3751,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     // 接尾語
     let mut n_label: std::collections::HashMap<&str, usize> = Default::default();
     // `piperidin-1-yl-2,2,3,4,4,5,5,6,6-d9`: 接尾語の後の重水素とロカント付きの同位体は母体の原子のもの
-    let mut parent_iso: Vec<crate::ast::IsotopeSpec> = Vec::new();
+    let mut parent_iso: Vec<(crate::ast::IsotopeSpec, Span)> = Vec::new();
     for sx in &suffixes {
         let before = f.atoms.len();
         apply_suffix(&mut f, sx, &mut n_label, ctx)?;
+        let iso_span = sx.iso_span.clone().unwrap_or_else(|| sx.span.clone());
+        let mut sx_iso_atoms = Vec::new();
         // `propan(18O)amide`: 接尾語で加えた原子の同位体
         for (mass, el, count, locs) in &sx.isotope {
             // `butan-1-(2H2)amine` = ND2, `[1,1'-biphenyl]-2,2'-(2H2)diol` = OD (P-82: 接尾語の前の同位体は
@@ -3685,6 +3773,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                                 h.isotope = Some(*mass);
                                 let i = f.add_atom(h);
                                 f.add_bond(a, i, 1);
+                                sx_iso_atoms.push(i);
                                 left -= 1;
                             }
                         }
@@ -3693,7 +3782,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
             }
             if !locs.is_empty() || el == "H" {
-                parent_iso.push((*mass, el.clone(), *count, locs.clone()));
+                parent_iso.push(((*mass, el.clone(), *count, locs.clone()), iso_span.clone()));
                 continue;
             }
             let mut cands: Vec<usize> = (before..f.atoms.len()).filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();
@@ -3710,25 +3799,24 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
             for &a in cands.iter().take(*count as usize) {
                 f.atoms[a].isotope = Some(*mass);
+                sx_iso_atoms.push(a);
             }
         }
+        f.annotate(iso_span, AnnotationKind::Isotope, sx_iso_atoms, vec![]);
     }
 
     // 同位体 (`(18F)fluoro`, `(13C)methanol`, `(2H3)methyl`): 母体と接尾語の原子に付ける
     // PubChem `4-iodo-N,N-dimethyl(125I)aniline`: 母体に元素がなければ置換基を付けた後で付ける
-    let mut deferred_isotopes: Vec<&[crate::ast::IsotopeSpec]> = Vec::new();
-    if !parent_iso.is_empty() {
-        deferred_isotopes.push(&parent_iso);
-    }
+    let mut deferred_isotopes: Vec<(&[crate::ast::IsotopeSpec], Span)> = Vec::new();
     for pre in &s.prefixes {
         if let PrefixBody::Isotope(specs) = &pre.body {
             // `1-methyl-1H-pyrrole-d4`: 位置のない重水素は置換基を付けた後 (置換基の位置に付けない)
             let missing = specs.iter().any(|(_, el, count, locs)| locs.is_empty() && (el == "H" || f.atoms.iter().filter(|a| a.elem == *el && a.isotope.is_none()).count() < *count as usize));
             if missing {
-                deferred_isotopes.push(specs);
+                deferred_isotopes.push((specs, pre.span.clone()));
                 continue;
             }
-            apply_isotopes(&mut f, specs)?;
+            apply_isotopes(&mut f, specs, &pre.span)?;
         }
     }
 
@@ -3842,6 +3930,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         if sub.attach.is_empty() {
             return Err(BuildError::Semantic("prefix is not a substituent".into()));
         }
+        let all_sub: Vec<usize> = (0..sub.atoms.len()).collect();
+        sub.annotate(sub_ast.span.clone(), AnnotationKind::Substituent, all_sub, vec![]);
         if BARE_LINKER_YLIDENE.with(|c| c.get())
             && sub_ast.prefixes.is_empty()
             && sub_ast.suffixes.is_empty()
@@ -4031,6 +4121,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let cation0: Vec<bool> = f.atoms.iter().map(|x| x.scope == 0 && x.charge > 0).collect();
             for l in &pre.locants {
                 let a = atom_at(&f, l)?;
+                f.annotate(l.span.clone(), AnnotationKind::Locant, vec![a], vec![]);
                 // CAS の `1,1-dioxido` (S, P の上では =O、N の上では N+–O−)
                 // ホウ素は =O を取れないので −O− のまま
                 if is_oxido(sub_ast) && !matches!(f.atoms[a].elem.as_str(), "C" | "B") && f.atoms[a].charge == 0 {
@@ -4053,6 +4144,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         ox.charge = -1;
                         let o = f.add_atom(ox);
                         f.add_bond(a, o, 1);
+                        f.annotate(sub_ast.span.clone(), AnnotationKind::Substituent, vec![o], vec![]);
                     } else {
                         // `2-oxido-2-oxo-1,3,2lambda5-dioxaphosphinane`: 同じ位置に =O (=S) があれば −O−
                         let paired = s.prefixes.iter().any(|p2| {
@@ -4062,11 +4154,12 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                                 && p2.locants.iter().any(|l2| l2.text == l.text)
                         });
                         // `sodium 2-oxido-1,3,2-dioxaphosphinane 2-oxide` (PubChem): 同じ位置の語 oxide が =O
-                        let oxide_word = ctx.pending_oxides.as_ref().is_some_and(|(_, ls, _)| ls.iter().any(|x| x.text == l.text)) && f.free_valence(a) >= 1;
+                        let oxide_word = ctx.pending_oxides.as_ref().is_some_and(|(_, ls, _, _)| ls.iter().any(|x| x.text == l.text)) && f.free_valence(a) >= 1;
                         if paired && f.atoms[a].lambda.is_some() || oxide_word {
                             ox.charge = -1;
                             let o = f.add_atom(ox);
                             f.add_bond(a, o, 1);
+                            f.annotate(sub_ast.span.clone(), AnnotationKind::Substituent, vec![o], vec![]);
                             continue;
                         }
                         if f.free_valence(a) < 2 {
@@ -4074,6 +4167,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         }
                         let o = f.add_atom(ox);
                         f.add_bond(a, o, 2);
+                        f.annotate(sub_ast.span.clone(), AnnotationKind::Substituent, vec![o], vec![]);
                     }
                     continue;
                 }
@@ -4107,6 +4201,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 .filter(|&j| matches!(s.prefixes[j].body, PrefixBody::Subst(_)))
                 .map(|j| pre_start[j]..pre_start.get(j + 1).copied().unwrap_or(f.atoms.len()))
                 .collect();
+            let mut added_halos = Vec::new();
             for a in 0..f.atoms.len() {
                 if f.atoms[a].elem != "C" || before.iter().any(|r| r.contains(&a)) {
                     continue;
@@ -4114,8 +4209,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 for _ in 0..f.free_valence_strict(a) {
                     let h = f.add_atom(BAtom::new(x));
                     f.add_bond(a, h, 1);
+                    added_halos.push(h);
                 }
             }
+            f.annotate(pre.span.clone(), AnnotationKind::Substituent, added_halos, vec![]);
         }
     }
 
@@ -4129,8 +4226,11 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         }
     }
 
-    for specs in deferred_isotopes {
-        apply_isotopes(&mut f, specs)?;
+    for (spec, span) in &parent_iso {
+        apply_isotopes(&mut f, std::slice::from_ref(spec), span)?;
+    }
+    for (specs, span) in deferred_isotopes {
+        apply_isotopes(&mut f, specs, &span)?;
     }
 
     // 立体
@@ -4147,7 +4247,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         _ => None,
     });
     // `(R)-N-ethyl-N-methyloxolan-3-amine N-oxide`: O はこの後に付く
-    let oxide = ctx.pending_oxides.as_ref().is_some_and(|(m, ls, x)| *m == 1 && *x == "O" && ls.iter().all(|l| l.text == "N"));
+    let oxide = ctx.pending_oxides.as_ref().is_some_and(|(m, ls, x, _)| *m == 1 && *x == "O" && ls.iter().all(|l| l.text == "N"));
     let centre = centre.or_else(|| {
         let a = f.find_label("N").filter(|_| oxide && s.suffixes.iter().any(|x| x.def.names[0].ends_with("amine")))?;
         (f.atoms[a].elem == "N" && f.atoms[a].charge == 0 && f.neighbors(a).len() == 3).then_some(a)
@@ -4370,15 +4470,19 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
     if !s.prefixes.iter().any(own) {
         return Ok(vec![]);
     }
-    let mut all: Vec<(usize, usize, &str)> = Vec::new();
+    let mut all: Vec<(usize, usize, &str, Span)> = Vec::new();
     for pre in &s.prefixes {
         let PrefixBody::Bridge(b) = &pre.body else { continue };
+        let bspan = match pre.locants.last() {
+            Some(l) if l.span.end + 1 < pre.span.end => (l.span.end + 1)..pre.span.end,
+            _ => pre.span.clone(),
+        };
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
-            all.push((atom_at(f, la)?, atom_at(f, lb)?, b));
+            all.push((atom_at(f, la)?, atom_at(f, lb)?, b, bspan.clone()));
         }
     }
-    all.sort_by_cached_key(|&(a, b, _)| {
+    all.sort_by_cached_key(|&(a, b, _, _)| {
         let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
         k.sort();
         k.reverse();
@@ -4386,7 +4490,7 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
     });
     let mut next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
     let mut starts = Vec::new();
-    for (a, b, text) in all {
+    for (a, b, text, bspan) in all {
         starts.push(next);
         let Some((ring, at)) = text.strip_prefix('@').and_then(|t| t.split_once('@')) else {
             next += text.chars().filter(char::is_ascii_uppercase).count() as u32;
@@ -4407,6 +4511,7 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
                 f.add_atom(t)
             })
             .collect();
+        f.annotate(bspan, AnnotationKind::Bridge, ids.clone(), vec![]);
         for i in 0..n {
             f.add_bond(ids[i], ids[(i + 1) % n], 1);
             if let Some(b) = f.bonds.last_mut() {

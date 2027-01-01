@@ -134,6 +134,21 @@ pub(super) fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> b
                     _ => {}
                 }
             }
+            for ann in &an.annotations {
+                let atoms: Vec<usize> = ann.atoms.iter().filter_map(|&j| map.get(j).copied()).filter(|&x| x != usize::MAX).collect();
+                let bonds: Vec<(usize, usize)> = ann
+                    .bonds
+                    .iter()
+                    .filter_map(|&(a, b)| {
+                        let x = *map.get(a)?;
+                        let y = *map.get(b)?;
+                        (x != usize::MAX && y != usize::MAX).then_some((x.min(y), x.max(y)))
+                    })
+                    .collect();
+                if !atoms.is_empty() || !bonds.is_empty() {
+                    comp.annotations.push(SpanAnnotation { span: ann.span.clone(), kind: ann.kind, atoms, bonds });
+                }
+            }
             let o = ohs[k];
             k += 1;
             comp.atoms[o].hydrogens = 0;
@@ -206,6 +221,21 @@ pub(super) fn esterify_cation_salt(ps: &mut Vec<Piece>) -> bool {
             if map[*atom] != usize::MAX {
                 comp.stereo.push(StereoDescriptor::Tetrahedral { atom: map[*atom], cip: *cip, mode: *mode });
             }
+        }
+    }
+    for ann in &an.annotations {
+        let atoms: Vec<usize> = ann.atoms.iter().filter_map(|&j| map.get(j).copied()).filter(|&x| x != usize::MAX).collect();
+        let bonds: Vec<(usize, usize)> = ann
+            .bonds
+            .iter()
+            .filter_map(|&(a, b)| {
+                let x = *map.get(a)?;
+                let y = *map.get(b)?;
+                (x != usize::MAX && y != usize::MAX).then_some((x.min(y), x.max(y)))
+            })
+            .collect();
+        if !atoms.is_empty() || !bonds.is_empty() {
+            comp.annotations.push(SpanAnnotation { span: ann.span.clone(), kind: ann.kind, atoms, bonds });
         }
     }
     comp.atoms[*o].hydrogens = 0;

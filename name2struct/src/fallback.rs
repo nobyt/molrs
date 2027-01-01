@@ -524,7 +524,9 @@ pub(crate) fn parse_cas_hydroxy_ester(name: &str) -> Option<ParseResult> {
 }
 
 pub(crate) fn bare_ester_with(name: &str, mut r: ParseResult, mult: usize, acyl: &str) -> Option<ParseResult> {
-    let a = parse(acyl).ok()?;
+    let mut a = parse(acyl).ok()?;
+    crate::retarget_result(&mut r, name);
+    crate::retarget_result(&mut a, name);
     let [ac] = &a.structure.components[..] else {
         return None;
     };
@@ -589,10 +591,12 @@ pub(crate) fn parse_cas_locant_ester(name: &str) -> Option<ParseResult> {
         return None;
     }
     let mut r = parse(&head).ok()?;
-    let a = parse(&acyl).ok()?;
+    let mut a = parse(&acyl).ok()?;
     if r.structure.components.len() != 1 || a.structure.components.len() != 1 {
         return None;
     }
+    crate::retarget_result(&mut r, name);
+    crate::retarget_result(&mut a, name);
     let ac = a.structure.components[0].clone();
     let mut comp = r.structure.components[0].clone();
     let mut used: Vec<usize> = Vec::new();
@@ -665,7 +669,7 @@ pub(crate) fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
     let mut anion = None;
     for c in dehyphen::candidates(name).into_iter().filter(|c| c != name) {
         let Ok(mut r) = parse(&c) else { continue };
-        r.name = name.to_string();
+        crate::retarget_result(&mut r, name);
         r.warnings.push(format!("read with hyphens restored as `{c}`"));
         if name.ends_with("ate") && r.structure.components.iter().map(|c| c.charge()).sum::<i32>() < 0 {
             anion.get_or_insert(r);
@@ -686,17 +690,26 @@ pub(crate) fn unresolved_rs(r: &ParseResult) -> bool {
 pub(crate) fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> {
     // 質量数も電荷もない元素名 (`oxygen`, `iron`) は、これまでどおりの読み方が先
     let read = |t: &str| mononuclear::read(t, !whole);
-    let parts: Vec<&str> = name.split(';').collect();
-    if whole && parts.len() > 1 {
+    let mut part_spans: Vec<(&str, usize, std::ops::Range<usize>)> = Vec::new();
+    let mut pos = 0usize;
+    for t in name.split(';') {
+        let len = t.len();
+        let trimmed = t.trim();
+        let lead = t.len() - t.trim_start().len();
+        part_spans.push((t, pos, (pos + lead)..(pos + lead + trimmed.len())));
+        pos += len + 1;
+    }
+    if whole && part_spans.len() > 1 {
         return None;
     }
-    let (rest, atoms): (Vec<&str>, Vec<structure::Atom>) = parts.iter().fold(Default::default(), |mut acc: (Vec<&str>, Vec<_>), t| {
+    let mut rest: Vec<(&str, usize)> = Vec::new();
+    let mut atoms: Vec<(structure::Atom, std::ops::Range<usize>)> = Vec::new();
+    for (t, raw_start, sp) in part_spans {
         match read(t) {
-            Some(a) => acc.1.push(a),
-            None => acc.0.push(t),
+            Some(a) => atoms.push((a, sp)),
+            None => rest.push((t, raw_start)),
         }
-        acc
-    });
+    }
     if atoms.is_empty() {
         return None;
     }
@@ -711,19 +724,52 @@ pub(crate) fn parse_mononuclear(name: &str, whole: bool) -> Option<ParseResult> 
             warnings: vec![],
         }
     } else {
-        parse_single(&rest.join(";")).ok()?
+        let mut joined = String::new();
+        let mut segs: Vec<(usize, usize, usize)> = Vec::new();
+        for (i, &(t, orig_start)) in rest.iter().enumerate() {
+            if i > 0 {
+                joined.push(';');
+            }
+            let js = joined.len();
+            joined.push_str(t);
+            segs.push((js, joined.len(), orig_start));
+        }
+        let mut sub = parse_single(&joined).ok()?;
+        crate::remap_joined_spans(&mut sub, &segs, name);
+        sub
     };
     r.name = name.to_string();
     // ふつうに読んでも同じ原子なら、方言の情報 (`phosphane`) があるそちらを使う
-    if let (true, [a]) = (whole, &atoms[..]) {
+    if let (true, [(a, _)]) = (whole, &atoms[..]) {
         let same = |s: &Structure| matches!(&s.components[..], [c] if c.count == 1 && matches!(&c.atoms[..],
             [b] if (&b.element, b.isotope, b.charge, b.hydrogens) == (&a.element, a.isotope, a.charge, a.hydrogens)));
         if let Some(p) = parse_single(name).ok().filter(|p| same(&p.structure)) {
             return Some(p);
         }
     }
-    for a in atoms {
-        r.structure.components.push(structure::Component { atoms: vec![a], count: 1, ..Default::default() });
+    for (a, sp) in atoms {
+        let mut annotations = Vec::new();
+        if sp.start < sp.end {
+            annotations.push(structure::SpanAnnotation {
+                span: sp.clone(),
+                kind: structure::AnnotationKind::Component,
+                atoms: vec![0],
+                bonds: vec![],
+            });
+            if a.isotope.is_some() {
+                if let Some(close) = name[sp.clone()].find(')') {
+                    if name.as_bytes()[sp.start] == b'(' {
+                        annotations.push(structure::SpanAnnotation {
+                            span: sp.start..(sp.start + close + 1),
+                            kind: structure::AnnotationKind::Isotope,
+                            atoms: vec![0],
+                            bonds: vec![],
+                        });
+                    }
+                }
+            }
+        }
+        r.structure.components.push(structure::Component { atoms: vec![a], annotations, count: 1, ..Default::default() });
     }
     Some(r)
 }
@@ -851,6 +897,27 @@ pub(crate) fn ester_join_at(ac: &structure::Component, xc: &structure::Component
         };
         comp.stereo.push(s2);
     }
+    for ann in &ac.annotations {
+        let atoms: Vec<usize> = ann.atoms.iter().copied().filter(|&i| i != acid_site).map(&map).collect();
+        let bonds: Vec<(usize, usize)> = ann
+            .bonds
+            .iter()
+            .copied()
+            .filter(|&(x, y)| x != acid_site && y != acid_site)
+            .map(|(x, y)| {
+                let (u, v) = (map(x), map(y));
+                (u.min(v), u.max(v))
+            })
+            .collect();
+        if !atoms.is_empty() || !bonds.is_empty() {
+            comp.annotations.push(structure::SpanAnnotation {
+                span: ann.span.clone(),
+                kind: ann.kind,
+                atoms,
+                bonds,
+            });
+        }
+    }
     Some(comp)
 }
 
@@ -873,7 +940,7 @@ pub(crate) fn parse_unbracketed_mult(name: &str) -> Option<ParseResult> {
                         let st = w0 + k + m.len();
                         let cand = format!("{}({})", &name[..st], &name[st..]);
                         if let Ok(mut r) = parse_single(&cand) {
-                            r.name = name.to_string();
+                            crate::retarget_result(&mut r, name);
                             r.warnings.push("read an unbracketed multiplied parent".into());
                             return Some(r);
                         }
@@ -902,7 +969,7 @@ pub(crate) fn parse_unbracketed_mult(name: &str) -> Option<ParseResult> {
             };
             let cand = format!("{}({}){}", &name[..st], &name[st..inner_end], tail);
             if let Ok(mut r) = parse_single(&cand) {
-                r.name = name.to_string();
+                crate::retarget_result(&mut r, name);
                 r.warnings.push("read an unbracketed multiplied parent".into());
                 return Some(r);
             }
@@ -929,7 +996,7 @@ pub(crate) fn parse_split_class(name: &str) -> Option<ParseResult> {
             let inner = &head[i + 1..head.len() - 1];
             let split = format!("{} {}{}", &head[..i], inner, cw);
             if let Ok(mut r) = parse_single(&split) {
-                r.name = name.to_string();
+                crate::retarget_result(&mut r, name);
                 r.warnings.push("read a bracketed second group as a separate word".into());
                 return Some(r);
             }
@@ -946,7 +1013,7 @@ pub(crate) fn parse_split_class(name: &str) -> Option<ParseResult> {
                 }
                 let split = format!("{} {}{}", &head[..i], &head[i + 1..], cw);
                 if let Ok(mut r) = parse_single(&split) {
-                    r.name = name.to_string();
+                    crate::retarget_result(&mut r, name);
                     r.warnings.push("read with a hyphen as a word break".into());
                     return Some(r);
                 }
@@ -999,7 +1066,7 @@ pub(crate) fn parse_joined(name: &str) -> Option<ParseResult> {
         }
         let joined = format!("{a}{b}");
         if let Ok(mut r) = parse_single(&joined) {
-            r.name = name.to_string();
+            crate::retarget_result(&mut r, name);
             r.warnings.push("read with a space removed".into());
             return Some(r);
         }
@@ -1070,11 +1137,14 @@ pub(crate) fn parse_mixture(name: &str) -> Option<ParseResult> {
         let mut out = parts[0].clone();
         out.name = name.to_string();
         for (j, r) in parts.iter().enumerate().skip(1) {
-            let off = name[..words[bounds[j]].0].chars().count();
+            let byte_off = words[bounds[j]].0;
+            let off = name[..byte_off].chars().count();
             out.normalized.push(' ');
             out.normalized.push_str(&r.normalized);
             out.ast.parts.extend(r.ast.parts.iter().cloned());
-            out.structure.components.extend(r.structure.components.iter().cloned());
+            let mut r_shifted = r.clone();
+            crate::shift_spans(&mut r_shifted, byte_off, name);
+            out.structure.components.extend(r_shifted.structure.components);
             out.features.extend(r.features.iter().cloned().map(|mut f| {
                 f.span = f.span.start + off..f.span.end + off;
                 f
@@ -1248,6 +1318,7 @@ pub(crate) fn metal_cation(elem: &str, count: u32) -> structure::Component {
         bonds: vec![],
         stereo: vec![],
         locants: vec![],
+        annotations: vec![],
         count,
     }
 }
@@ -1291,9 +1362,15 @@ pub(crate) fn parse_ligand_components(name: &str) -> Option<ParseResult> {
     if !name.contains(';') || !name.is_ascii() {
         return None;
     }
-    let mut rest: Vec<&str> = Vec::new();
-    let mut ligands: Vec<(String, usize)> = Vec::new();
+    let mut rest: Vec<(&str, usize)> = Vec::new();
+    let mut ligands: Vec<(String, usize, std::ops::Range<usize>)> = Vec::new();
+    let mut pos = 0usize;
     for part in name.split(';') {
+        let len = part.len();
+        let lead = part.len() - part.trim_start().len();
+        let part_sp = (pos + lead)..(pos + lead + part.trim().len());
+        let raw_start = pos;
+        pos += len + 1;
         let t = part.trim().to_ascii_lowercase();
         let (core, n) = MULT.iter().find_map(|m| Some((t.strip_prefix(m.0)?.strip_suffix(')')?, m.1))).unwrap_or((t.as_str(), 1));
         let (core, n) = match core.strip_suffix("oxidanium").and_then(|d| DI.iter().find(|x| x.0 == d)) {
@@ -1301,7 +1378,7 @@ pub(crate) fn parse_ligand_components(name: &str) -> Option<ParseResult> {
             None => (core, n),
         };
         if let Some(a) = ACYL.iter().find(|a| a.0 == core) {
-            ligands.push((a.1.to_string(), n));
+            ligands.push((a.1.to_string(), n, part_sp));
             continue;
         }
         // `phenylmethanone`, `(2-methylpropan-2-yl)oxymethanone`: 置換基が 1 つだけの methanone
@@ -1309,24 +1386,45 @@ pub(crate) fn parse_ligand_components(name: &str) -> Option<ParseResult> {
             if parse_single(core).is_err() {
                 let anion = format!("({x})(oxo)methanide");
                 if parse_single(&anion).is_ok() {
-                    ligands.push((anion, n));
+                    ligands.push((anion, n, part_sp));
                     continue;
                 }
             }
         }
-        rest.push(part);
+        rest.push((part, raw_start));
     }
     if ligands.is_empty() || ligands.iter().all(|l| l.0 == "oxidanium" && l.1 == 1) {
         return None;
     }
     let mut r: Option<ParseResult> = None;
     if !rest.is_empty() {
-        r = Some(parse(&rest.join(";")).ok()?);
+        let mut joined = String::new();
+        let mut segs = Vec::new();
+        for (i, &(p, orig_start)) in rest.iter().enumerate() {
+            if i > 0 {
+                joined.push(';');
+            }
+            let js = joined.len();
+            joined.push_str(p);
+            segs.push((js, joined.len(), orig_start));
+        }
+        let mut sub = parse(&joined).ok()?;
+        crate::remap_joined_spans(&mut sub, &segs, name);
+        r = Some(sub);
     }
-    for (t, n) in ligands {
+    for (t, n, part_sp) in ligands {
         let mut x = parse_single(&t).ok()?;
         for c in &mut x.structure.components {
             c.count *= n as u32;
+            c.annotations.clear();
+            if part_sp.start < part_sp.end && !c.atoms.is_empty() {
+                c.annotations.push(structure::SpanAnnotation {
+                    span: part_sp.clone(),
+                    kind: structure::AnnotationKind::Component,
+                    atoms: (0..c.atoms.len()).collect(),
+                    bonds: vec![],
+                });
+            }
         }
         match &mut r {
             Some(r) => r.structure.components.extend(x.structure.components),

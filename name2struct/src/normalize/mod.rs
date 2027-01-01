@@ -34,8 +34,10 @@ use cas::*;
 pub struct Normalized {
     /// 正規化後の文字列。
     pub text: String,
-    /// 正規化後のバイト位置 → 元の文字位置 (char 単位)。長さは text.len() + 1。
+    /// 正規化後のバイト位置 → 元の文字位置の開始 (char 単位)。長さは text.len() + 1。
     pub to_orig: Vec<usize>,
+    /// 正規化後のバイト位置 → 元の文字位置の終端 (排他的, char 単位)。長さは text.len() + 1。
+    pub to_orig_end: Vec<usize>,
 }
 
 impl Normalized {
@@ -46,7 +48,7 @@ impl Normalized {
         if r.end <= r.start {
             return s..s;
         }
-        let e = self.to_orig[(r.end - 1).min(last)] + 1;
+        let e = self.to_orig_end[(r.end - 1).min(last)];
         s..e.max(s)
     }
 }
@@ -92,6 +94,7 @@ fn map_char(c: char) -> Option<&'static str> {
 pub fn normalize(name: &str) -> Normalized {
     let mut text = String::new();
     let mut to_orig = Vec::new();
+    let mut to_orig_end = Vec::new();
     let mut last_space = true; // 先頭の空白を捨てる
     let mut n_chars = 0usize;
     let chars: Vec<char> = name.chars().collect();
@@ -126,14 +129,17 @@ pub fn normalize(name: &str) -> Normalized {
         } else {
             last_space = false;
         }
+        let end_ci = if bar_a { ci + 2 } else { ci + 1 };
         for _ in 0..rep.len() {
             to_orig.push(ci);
+            to_orig_end.push(end_ci);
         }
         text.push_str(&rep);
     }
     while text.ends_with(' ') {
         text.pop();
         to_orig.pop();
+        to_orig_end.pop();
     }
     // λ の上付き数字の書き方 `lambda~6~`, `lambda*6*`, `lambda(6)`, `lambda^6`, `lambda{6}` → `lambda6`
     let mut i = 0;
@@ -171,6 +177,7 @@ pub fn normalize(name: &str) -> Normalized {
         for &d in del.iter().rev() {
             text.remove(d);
             to_orig.remove(d);
+            to_orig_end.remove(d);
         }
         i = p;
     }
@@ -197,8 +204,10 @@ pub fn normalize(name: &str) -> Normalized {
             if q > i + 1 && b.get(q) == Some(&b'*') {
                 text.remove(q);
                 to_orig.remove(q);
+                to_orig_end.remove(q);
                 text.remove(i);
                 to_orig.remove(i);
+                to_orig_end.remove(i);
                 continue;
             }
         }
@@ -213,8 +222,10 @@ pub fn normalize(name: &str) -> Normalized {
                 text.replace_range(i + 1..q, &low);
                 text.remove(q);
                 to_orig.remove(q);
+                to_orig_end.remove(q);
                 text.remove(i);
                 to_orig.remove(i);
+                to_orig_end.remove(i);
                 continue;
             }
         }
@@ -249,6 +260,7 @@ pub fn normalize(name: &str) -> Normalized {
                     for &d in del.iter().rev() {
                         text.remove(d);
                         to_orig.remove(d);
+                        to_orig_end.remove(d);
                     }
                     continue;
                 }
@@ -257,7 +269,8 @@ pub fn normalize(name: &str) -> Normalized {
         i += 1;
     }
     to_orig.push(n_chars);
-    let mut n = Normalized { text, to_orig };
+    to_orig_end.push(n_chars);
+    let mut n = Normalized { text, to_orig, to_orig_end };
     // 写像で ASCII にならない文字 (`Süchembl...`, `☆`, `™`) が残れば書き換えはしない: 以下の書き換えは
     // バイト位置で切るので文字の途中で切って panic しうる。parser はその文字を読めずに失敗する
     if !n.text.is_ascii() {
@@ -1314,8 +1327,8 @@ fn alkoxy_contraction(n: Normalized) -> Normalized {
         let closed = !lo[i + 3..].starts_with(|c: char| c.is_ascii_alphabetic());
         if (stem_hit || unsat) && closed && i > last {
             pieces.push(Piece::Src(last..i));
-            pieces.push(Piece::Lit("yl", i));
-            last = i;
+            pieces.push(Piece::Map("yloxy", i..i + 3));
+            last = i + 3;
         }
     }
     if pieces.is_empty() {
@@ -1682,30 +1695,76 @@ fn spirobi(n: Normalized) -> Normalized {
     spirobi(assemble(&n, &pieces))
 }
 
-/// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置)。
+/// 文字列の断片 (元のバイト範囲か、置き換えの文字列と対応させる位置/範囲)。
 enum Piece<'a> {
     Src(std::ops::Range<usize>),
     Lit(&'a str, usize),
+    Map(&'a str, std::ops::Range<usize>),
 }
 
 fn assemble(n: &Normalized, pieces: &[Piece]) -> Normalized {
     let mut text = String::new();
     let mut to_orig = Vec::new();
-    for p in pieces {
+    let mut to_orig_end = Vec::new();
+    let last_idx = n.to_orig.len().saturating_sub(1);
+    for (pi, p) in pieces.iter().enumerate() {
         match p {
             Piece::Src(r) => {
                 text.push_str(&n.text[r.clone()]);
                 to_orig.extend_from_slice(&n.to_orig[r.clone()]);
+                to_orig_end.extend_from_slice(&n.to_orig_end[r.clone()]);
+            }
+            Piece::Map(s, r) => {
+                text.push_str(s);
+                let (o_start, o_end) = if r.start < r.end {
+                    (n.to_orig[r.start.min(last_idx)], n.to_orig_end[(r.end - 1).min(last_idx)])
+                } else {
+                    let k = r.start.min(last_idx);
+                    (n.to_orig[k], n.to_orig_end[k])
+                };
+                to_orig.extend(std::iter::repeat_n(o_start, s.len()));
+                to_orig_end.extend(std::iter::repeat_n(o_end, s.len()));
             }
             Piece::Lit(s, at) => {
                 text.push_str(s);
-                let o = n.to_orig[(*at).min(n.to_orig.len() - 1)];
-                to_orig.extend(std::iter::repeat_n(o, s.len()));
+                // 直前の Src の終端と直後の Src の始端のあいだに置き換えられた区間があれば、
+                // その区間全体をこのリテラルの元範囲として引き継ぐ (区切り記号 1 文字に潰れないようにする)
+                let prev_end = pieces[..pi].iter().rev().find_map(|x| match x {
+                    Piece::Src(r) => Some(r.end),
+                    Piece::Lit(_, _) | Piece::Map(_, _) => None,
+                }).unwrap_or(0);
+                let next_start = pieces[pi + 1..].iter().find_map(|x| match x {
+                    Piece::Src(r) => Some(r.start),
+                    Piece::Lit(_, _) | Piece::Map(_, _) => None,
+                }).unwrap_or(n.text.len());
+                let (o_start, o_end) = if prev_end < next_start && *at >= prev_end && *at <= next_start {
+                    let mut a = prev_end;
+                    let mut b = next_start;
+                    let bytes = n.text.as_bytes();
+                    while a < b && matches!(bytes[a], b'-' | b',' | b' ') && !s.as_bytes().starts_with(&[bytes[a]]) {
+                        a += 1;
+                    }
+                    while a < b && matches!(bytes[b - 1], b'-' | b',' | b' ') && !s.as_bytes().ends_with(&[bytes[b - 1]]) {
+                        b -= 1;
+                    }
+                    if a < b {
+                        (n.to_orig[a.min(last_idx)], n.to_orig_end[(b - 1).min(last_idx)])
+                    } else {
+                        let k = (*at).min(last_idx);
+                        (n.to_orig[k], n.to_orig_end[k])
+                    }
+                } else {
+                    let k = (*at).min(last_idx);
+                    (n.to_orig[k], n.to_orig_end[k])
+                };
+                to_orig.extend(std::iter::repeat_n(o_start, s.len()));
+                to_orig_end.extend(std::iter::repeat_n(o_end, s.len()));
             }
         }
     }
     to_orig.push(*n.to_orig.last().unwrap_or(&0));
-    Normalized { text, to_orig }
+    to_orig_end.push(*n.to_orig_end.last().unwrap_or(&0));
+    Normalized { text, to_orig, to_orig_end }
 }
 
 /// 括弧の外の `sep` で分ける (バイト範囲)。
@@ -3699,14 +3758,20 @@ fn ester_anion_mult(n: Normalized) -> Normalized {
             if !ester || !acid || !(inner.ends_with("ate") || inner.ends_with("ite")) {
                 continue;
             }
-            let many = vec![inner; k].join("; ");
-            let mut lit = format!("; {many}");
+            let mut pieces = vec![Piece::Src(0..p), Piece::Lit("; ", p)];
+            for i in 0..k {
+                if i > 0 {
+                    pieces.push(Piece::Lit("; ", open + 1));
+                }
+                pieces.push(Piece::Src(open + 1..close));
+            }
             let mut end = close + 1;
             if b.get(end) == Some(&b' ') {
-                lit.push_str("; ");
+                pieces.push(Piece::Lit("; ", end));
                 end += 1;
             }
-            return replace_hits(n, &t, vec![(p, end, lit)]);
+            pieces.push(Piece::Src(end..t.len()));
+            return assemble(&n, &pieces);
         }
     }
     n
