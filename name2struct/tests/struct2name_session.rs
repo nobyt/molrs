@@ -1421,3 +1421,17 @@ fn hyphenless_spiro_and_impossible_thieno() {
         same(name, same_as);
     }
 }
+
+/// 余分なハイフン、ラテン文字の a-/b-、くっついた種類の語、`… acid salt`
+#[test]
+fn stray_hyphens_and_latin_greek() {
+    for (name, same_as) in [
+        ("2,2',4,4'-Tetrakis-(acetylamino)-biphenyl", "N,N',N'',N'''-[1,1'-biphenyl]-2,2',4,4'-tetrayltetraacetamide"),
+        ("7-(2-Chlorophenyl)-1,7-diazaspiro[4.4]-nonan-6-one", "7-(2-chlorophenyl)-1,7-diazaspiro[4.4]nonan-6-one"),
+        ("Benzenemethanol, 4-butyl-a-(4-chlorophenyl)-", "(4-butylphenyl)(4-chlorophenyl)methanol"),
+        ("Bis(10-carboxydecyl)disulfide", "11,11'-disulfanediyldiundecanoic acid"),
+        ("11-Piperazin-1-yldibenzo[b,f][1,4]thiazepine phosphoric acid salt", "C1CN(CCN1)C2=NC3=CC=CC=C3SC4=CC=CC=C42.OP(=O)(O)O"),
+    ] {
+        same(name, same_as);
+    }
+}
