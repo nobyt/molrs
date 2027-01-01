@@ -59,6 +59,81 @@ const MULT: &[(&str, usize)] = &[("di", 2), ("tri", 3), ("tetra", 4), ("penta", 
 /// 母体の後に位置なしで続いてよい語
 const FREE_WORDS: &[&str] = &["hydrate", "monohydrate", "dihydrate", "trihydrate", "hemihydrate"];
 
+/// `3-O-gallate`, `7,3'-di-O-gallate`, `3-sulfate`, `3',4'-dimethyl ether` → `O3-galloyl`, …
+fn located_words(t: &str, oh: &[&str]) -> Option<String> {
+    const GROUPS: &[(&str, &str)] = &[
+        ("gallate", "galloyl"), ("acetate", "acetyl"), ("benzoate", "benzoyl"), ("sulfate", "sulfo"), ("sulphate", "sulfo"), ("malonate", "malonyl"), ("caffeate", "caffeoyl"),
+        ("methyl ether", "methyl"), ("ethyl ether", "ethyl"), ("monomethyl ether", "methyl"), ("monogallate", "galloyl"),
+    ];
+    let (locs, word) = t.split_once('-')?;
+    let l: Vec<&str> = locs.split(',').collect();
+    if !l.iter().all(|x| oh.contains(x)) || (1..l.len()).any(|i| l[..i].contains(&l[i])) {
+        return None;
+    }
+    let m = MULT.iter().find(|m| m.1 == l.len()).map_or("", |m| m.0);
+    let w = word.strip_prefix(m)?;
+    let w = w.trim_start_matches('-');
+    let w = w.strip_prefix("o-").unwrap_or(w);
+    let g = GROUPS.iter().find(|g| g.0 == w)?.1;
+    Some(format!("{}-{m}{g}", l.iter().map(|x| format!("O{x}")).collect::<Vec<_>>().join(",")))
+}
+
+/// プロアントシアニジン `epicatechin-(4beta->8)-catechin` → `8-(4-deoxy-betaepicatechinos-4-yl)catechin`。
+/// 直鎖の B 型だけ (二重に結合した A 型 `(2beta->7,4beta->8)` と、逆向きの枝 `(8->4alpha)` は読まない)
+fn proanthocyanidin(name: &str) -> Option<String> {
+    const UNITS: &[&str] = &["epigallocatechin", "gallocatechin", "epiafzelechin", "epicatechin", "afzelechin", "catechin"];
+    let low = name.trim().to_ascii_lowercase().replace("-->", "->").replace("(4b->", "(4beta->").replace("(4a->", "(4alpha->");
+    const TRIVIAL: &[(&str, &str)] = &[
+        ("b1", "epicatechin-(4beta->8)-catechin"), ("b2", "epicatechin-(4beta->8)-epicatechin"), ("b3", "catechin-(4alpha->8)-catechin"), ("b4", "catechin-(4alpha->8)-epicatechin"),
+        ("b5", "epicatechin-(4beta->6)-epicatechin"), ("b6", "catechin-(4alpha->6)-catechin"), ("b7", "epicatechin-(4beta->6)-catechin"), ("b8", "catechin-(4alpha->6)-epicatechin"),
+        ("c1", "epicatechin-(4beta->8)-epicatechin-(4beta->8)-epicatechin"), ("c2", "catechin-(4alpha->8)-catechin-(4alpha->8)-catechin"),
+    ];
+    let low = match low.strip_prefix("procyanidin ").and_then(|t| TRIVIAL.iter().find(|x| x.0 == t)) {
+        Some(x) => x.1.to_string(),
+        None => low,
+    };
+    if !low.contains("->") {
+        return None;
+    }
+    let mut rest = low.as_str();
+    let mut up: Option<(String, &str)> = None;
+    loop {
+        // 単位: 符号、ent-、母体
+        let mut ent = false;
+        let sign = [("(+)-", true), ("(-)-", false)].into_iter().find_map(|(x, v)| rest.strip_prefix(x).map(|r| (v, r)));
+        if let Some((_, r)) = sign {
+            rest = r;
+        }
+        if let Some(r) = rest.strip_prefix("ent-") {
+            (ent, rest) = (true, r);
+        }
+        let unit = UNITS.iter().find(|u| rest.starts_with(**u))?;
+        rest = &rest[unit.len()..];
+        if let Some((plus, _)) = sign {
+            if ent {
+                return None;
+            }
+            ent = plus == unit.starts_with("epi");
+        }
+        let pre = match up.take() {
+            Some((u, at)) => format!("{at}-[{u}]"),
+            None => String::new(),
+        };
+        if rest.is_empty() {
+            return (!pre.is_empty()).then(|| format!("{pre}{}{unit}", if ent { "-ent-" } else { "" }));
+        }
+        let r = rest.strip_prefix('-').unwrap_or(rest).strip_prefix("(4")?;
+        let (link, r) = r.split_once(')')?;
+        let (face, at) = link.split_once("->")?;
+        if !matches!(face, "alpha" | "beta") || !matches!(at, "6" | "8") {
+            return None;
+        }
+        rest = r.strip_prefix('-').unwrap_or(r);
+        let inner = if pre.is_empty() { String::new() } else { format!("{pre}-") };
+        up = Some((format!("{inner}4-deoxy-{face}{}{unit}os-4-yl", if ent { "ent" } else { "" }), if at == "6" { "6" } else { "8" }));
+    }
+}
+
 pub(crate) enum Reading {
     AsIs,
     Respelled(String),
@@ -77,6 +152,9 @@ fn is_locant(l: &str) -> bool {
 pub(crate) fn reading(name: &str) -> Reading {
     if !name.is_ascii() {
         return Reading::AsIs;
+    }
+    if let Some(t) = proanthocyanidin(name) {
+        return Reading::Respelled(t);
     }
     let low = name.to_ascii_lowercase();
     for w in SAPOGENINS {
@@ -140,6 +218,9 @@ pub(crate) fn reading(name: &str) -> Reading {
     }
     if strict && t.starts_with('(') && tail.starts_with(' ') {
         return Reading::Unplaced;
+    }
+    if let Some(p) = tail.strip_prefix([' ', '-']).and_then(|t| located_words(&t.to_ascii_lowercase(), oh)).filter(|_| head.trim_end_matches('-').is_empty() || head == "trans-") {
+        return Reading::Respelled(format!("{head}{p}{parent}"));
     }
     // 前の置換基
     if strict && head.ends_with(|c: char| c == ' ') && head.trim_end().ends_with(|c: char| c.is_ascii_alphabetic()) {
