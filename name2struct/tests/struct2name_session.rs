@@ -1680,3 +1680,20 @@ fn glycoside_words() {
     // OH が 2 つあって位置がない
     assert!(name2struct::parse("Estradiol glucoside").is_err());
 }
+
+/// ボロン酸のジオールエステル (混合物ではない) とトリフルオロボラート。
+#[test]
+fn boronic_esters() {
+    for (name, want) in [
+        ("(3-Chloro-1H-indol-6-yl)boronic acid pinacol ester", "CC1(C)OB(c2ccc3c(Cl)c[nH]c3c2)OC1(C)C"),
+        ("(4-aminophenyl)boronic acid pinacol ester hydrochloride", "Cl.CC1(C)OB(c2ccc(N)cc2)OC1(C)C"),
+        ("Pyridine-3-boronic acid neopentylglycol ester", "CC1(C)COB(c2cccnc2)OC1"),
+        ("2,6-Dimethylphenylboronic acid MIDA ester", "B1(OC(=O)CN(CC(=O)O1)C)c1c(C)cccc1C"),
+        ("9,9-Dimethylfluorene-2,7-diboronic acid bis(pinacol) ester", "CC1(C)c2cc(B3OC(C)(C)C(C)(C)O3)ccc2-c2ccc(B3OC(C)(C)C(C)(C)O3)cc21"),
+        ("Potassium 2-thiophenetrifluoroborate", "[K+].F[B-](F)(F)c1cccs1"),
+        ("Potassium trifluoro(2-phenylcyclopropyl)borate", "[K+].F[B-](F)(F)C1CC1c1ccccc1"),
+        ("Propane-1,2-diol, butylboronate", "CCCCB1OCC(C)O1"),
+    ] {
+        same(name, want);
+    }
+}
