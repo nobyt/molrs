@@ -178,7 +178,7 @@ fn acetalize(c: &mut Component, os: &[usize], with: &str) -> Option<()> {
 }
 
 /// C か H だけに付いた C=O。
-fn carbonyls(c: &Component) -> Vec<(usize, usize)> {
+pub(crate) fn carbonyls(c: &Component) -> Vec<(usize, usize)> {
     (0..c.atoms.len())
         .filter(|&i| c.atoms[i].element == "C" && neighbours(c, i).iter().all(|&(j, o)| c.atoms[j].element == "C" || o == BondOrder::Double && c.atoms[j].element == "O"))
         .filter_map(|i| neighbours(c, i).into_iter().find(|&(j, o)| o == BondOrder::Double && c.atoms[j].element == "O").map(|(j, _)| (i, j)))

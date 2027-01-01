@@ -1697,3 +1697,25 @@ fn boronic_esters() {
         same(name, want);
     }
 }
+
+/// P, As の 6 員環に読まれていたホスフィン、`azine`、`thiol`。
+#[test]
+fn phosphines_and_azines() {
+    for (name, want) in [
+        ("diphenyl-1-pyrenylphosphine", "c1ccc(cc1)P(c1ccccc1)c1ccc2ccc3cccc4ccc1c2c34"),
+        ("Phosphine oxide, diphenyl-1-naphthalenyl-", "O=P(c1ccccc1)(c1ccccc1)c1cccc2ccccc12"),
+        ("dimethyl[2-(hydroxymethyl)phenyl]phosphine sulfide", "CP(C)(=S)c1ccccc1CO"),
+        ("Tetramethyldiphosphine", "CP(C)P(C)C"),
+        ("Diphosphine, tetracyclohexyl-", "C1CCC(CC1)P(C1CCCCC1)P(C1CCCCC1)C1CCCCC1"),
+        ("Tetramethyldiphosphine disulfide", "CP(C)(=S)P(C)(C)=S"),
+        ("Benzophenone azine", "c1ccc(cc1)C(=NN=C(c1ccccc1)c1ccccc1)c1ccccc1"),
+        ("2-Naphthyl thiol", "Sc1ccc2ccccc2c1"),
+        ("3-phenylpropane thiol", "SCCCc1ccccc1"),
+        ("2-Propanone, azine", "CC(C)=NN=C(C)C"),
+    ] {
+        same(name, want);
+    }
+    for bad in ["Nonyltriphenylphosphine", "Cysteine thiol"] {
+        assert!(name2struct::parse(bad).is_err(), "{bad}");
+    }
+}

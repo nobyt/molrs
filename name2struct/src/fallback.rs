@@ -1050,6 +1050,10 @@ pub(crate) fn parse_mixture(name: &str) -> Option<ParseResult> {
                 if !balanced(t) {
                     return None;
                 }
+                // `benzophenone azine`, `cysteine thiol`, `… phosphine sulfide`: 誘導体の語で、ピリジンやチオフェンではない
+                if ["azine", "thiol", "sulfide", "selenide", "telluride"].iter().any(|w| t.eq_ignore_ascii_case(w)) {
+                    return None;
+                }
                 let r = parse_single(t).ok()?;
                 // 置換基だけの語 (`ethyl`) や陰イオン・陽イオンだけの語は成分にしない
                 (r.structure.components.iter().all(|c| c.charge() == 0) && !r.structure.components.is_empty()).then_some(r)
