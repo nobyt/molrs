@@ -550,6 +550,21 @@ pub(super) fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'s
     // (`8beta,9alpha`, `13alpha,14beta`: 基準の原子そのものを反転しても面は変わらない)
     let cw = f.face_cw.or_else(|| steroid_beta_cw(f)).ok_or("no reference centre")?;
     f.face_cw = Some(cw);
+    // フロスタンの 22α-OH (O 環の中の 16-O, 20、側鎖の 23): PubChem の構造に合わせた向き
+    if f.atoms[k].label == "22" && f.neighbors(k).len() == 4 {
+        let (c20, c23) = (f.find_label("20"), f.find_label("23"));
+        let c16 = f.find_label("16").ok_or("not a ring atom")?;
+        let ns = f.neighbors(k);
+        let ring_o = ns.iter().copied().find(|&o| f.atoms[o].elem == "O" && f.neighbors(o).contains(&c16));
+        let x = ns.iter().copied().find(|&x| Some(x) != ring_o && Some(x) != c20 && Some(x) != c23);
+        // (スピロスタンでは 26-O が環の中にあり、親の立体が既に決まっている)
+        let c26 = f.find_label("26");
+        if let (Some(o), Some(a), Some(b), Some(x)) = (ring_o, c20, c23, x.filter(|&x| !c26.is_some_and(|c| f.neighbors(x).contains(&c)))) {
+            f.stereo.retain(|d| !matches!(d, StereoDescriptor::Spatial { atom, .. } if *atom == k));
+            f.stereo.push(StereoDescriptor::Spatial { atom: k, nbrs: [Some(o), Some(a), Some(b), Some(x)], cw: !beta });
+            return Ok(());
+        }
+    }
     let (p, q) = steroid_ring_nbrs(f, k).ok_or("not a ring atom")?;
     let mut exo: Vec<usize> = f.neighbors(k).into_iter().filter(|&x| x != p && x != q).collect();
     exo.extend(std::iter::repeat_n(frag::SLOT_VACANT, f.attach.iter().filter(|t| t.0 == k).count()));
@@ -569,7 +584,9 @@ pub(super) fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'s
         [a, b] if ring_atom(*b) => (*a, *b),
         [a, b] if ring_atom(*a) => (*b, *a),
         [a, b] => {
-            let steroid = is_steroid(f);
+            // スピロスタン・フロスタンの C20 は E 環の中にある: 17α は環外の OH
+            let e_ring = f.find_label("16").zip(f.find_label("22")).is_some_and(|(a, b)| f.neighbors(a).into_iter().any(|o| f.atoms[o].elem == "O" && f.neighbors(o).contains(&b)));
+            let steroid = is_steroid(f) && !e_ring;
             let side = |x: usize| steroid && x < frag::SLOT_VACANT && f.atoms[x].scope == 0 && f.atoms[x].label == "20";
             let het = |x: usize| x < frag::SLOT_VACANT && f.atoms[x].elem != "C";
             if side(*a) || !side(*b) && het(*a) && !het(*b) {

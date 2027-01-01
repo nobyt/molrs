@@ -1277,6 +1277,23 @@ static TABLE: &[RingDef] = &[
     r("yohimban-pc", "yohimban-pc", "c12c3nc4ccccc4c3ccn1cc5ccccc5c2", "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21", sets::NOT_PIN),
     // シンコナン (CAS の立体母体; キニジンの 3R,4S,8R)。キノリンは ' の番号, C9 は C8 と C4' をつなぐ
     r("cinchonan", "cinchonan", "c1ccc2c(c1)c(ccn2)C[C@H]3C[C@@H]4CCN3C[C@@H]4C=C", "6' 7' 8' 8a' 4a' 5' 4' 3' 2' 1' 9 8 7 4 5 6 1 2 3 10 11", sets::NOT_PIN),
+    // アルカロイドの母体水素化物 (P-101.2)。番号は CAS
+    r("aspidospermidine", "aspidospermidin", "CC[C@]12CCCN3[C@H]1[C@@]4(CC3)[C@@H](CC2)NC5=CC=CC=C45", "21 20 5 6 7 8 9 19 12 11 10 2 3 4 1 18 17 16 15 14 13", sets::NOT_PIN),
+    r("strychnidine", "strychnidin", "C1CN2[C@H]3[C@@H]4[C@H]1OCC=C5[C@@H]4C[C@H]6[C@@]3(CCN6C5)C7=CC=CC=C72", "11 10 9 8 13 12 24 23 22 21 14 15 16 7 17 18 19 20 6 1 2 3 4 5", sets::NOT_PIN),
+    r("eburnamenine", "eburnamenin", "CC[C@@]12CCCN3[C@@H]1C4=C(CC3)C5=CC=CC=C5N4C=C2", "21 20 16 17 18 19 4 3 2 7 6 5 8 9 10 11 12 13 1 14 15", sets::NOT_PIN),
+    r("ajmalan", "ajmalan", "CC[C@@H]1CN2[C@H]3C[C@@H]1C4[C@@H]2C[C@]5(C4)[C@H]3N(C6=CC=CC=C56)C", "18 19 20 21 4 3 14 15 16 5 6 7 17 2 1 13 12 11 10 9 8 -", sets::NOT_PIN),
+    r("demethylajmalan", "demethylajmalan", "CC[C@@H]1CN2[C@H]3C[C@@H]1C4[C@@H]2C[C@]5(C4)[C@H]3NC6=CC=CC=C56", "18 19 20 21 4 3 14 15 16 5 6 7 17 2 1 13 12 11 10 9 8", sets::NOT_PIN),
+    r("emetan", "emetan", "CC[C@H]1CN2CCC3=CC=CC=C3[C@@H]2C[C@@H]1C[C@@H]4C5=CC=CC=C5CCN4", "17 16 3 4 5 6 7 8 9 10 11 12 13 14 1 2 15 1' 8a' 8' 7' 6' 5' 4a' 4' 3' 2'", sets::NOT_PIN),
+    r("aconitane", "aconitan", "C1C[C@H]2CNC3[C@@H]4C[C@H]2[C@@]3(C1)[C@@H]5C[C@@H]6CC[C@H]4[C@H]5C6", "2 3 4 19 20 17 7 6 5 11 1 10 12 13 16 15 8 9 14", sets::NOT_PIN),
+    r("gibbane", "gibban", "C1CCC2[C@@H](C1)C[C@]34C2CC[C@H](C3)CC4", "2 3 4 4a 10a 1 10 9a 4b 5 6 7 11 8 9", sets::NOT_PIN),
+    r("crinan", "crinan", "C1CC[C@]23CCN([C@@H]2C1)CC4=CC5=C(C=C34)OCO5", "3 2 1 10b|13 11 12 5 4a|19 4 6 6a 7 8 9 10 10a - - -", sets::NOT_PIN),
+    r("ibogamine", "ibogamin", "CC[C@H]1C[C@@H]2C[C@@H]3[C@H]1N(C2)CCC4=C3NC5=CC=CC=C45", "21 20 4 3 2 1 18 5 6 19 7 8 9 17 16 15 14 13 12 11 10", sets::NOT_PIN),
+    r("aspidofractinine", "aspidofractinin", "C1CC23CCC4(CC2)[C@@]5([C@H]3N(C1)CC5)C6=CC=CC=C6N4", "7 6 5 4 3 2 21 20 12 19 9 8 10 11 13 14 15 16 17 18 1", sets::NOT_PIN),
+    r("senecionan", "senecionan", "C/C=C\\1/C[C@H]([C@@H](COCC2=CCN3[C@H]2[C@@H](CC3)OC1)C)C", "21 20 15 14 13 12 11 10 9 1 2 3 4 8 7 6 5 17 16 18 19", sets::NOT_PIN),
+    r("vobasan", "vobasan", "C/C=C\\1/CN([C@H]2CC3=C(CC[C@@H]1[C@@H]2C)NC4=CC=CC=C34)C", "18 19 20 21 4 5 6 7 2 3 14 15 16 17 1 13 12 11 10 9 8 -", sets::NOT_PIN),
+    r("sarpagan", "sarpagan", "C/C=C\\1/CN2[C@H]3C[C@@H]1[C@@H](C)[C@@H]2CC4=C3NC5=CC=CC=C45", "18 19 20 21 4 3 14 15 16 17 5 6 7 2 1 13 12 11 10 9 8", sets::NOT_PIN),
+    r("berbine", "berbin", "C1CN2Cc3ccccc3CC2c2ccccc12", "5 6 7 8 8a 9 10 11 12 12a 13 13a 13b 1 2 3 4 4a", sets::NOT_PIN),
+    r("pyrrolizidine", "pyrrolizidin", "C1CC2CCCN2C1", "2 1 7a|8 7 6 5 4 3", sets::NOT_PIN),
     r("morphinan", "morphinan", "c1cccc2[C@@]34CCCC[C@H]3[C@@H](Cc12)NCC4", "1 2 3 4 12 13 5 6 7 8 14 9 10 11 17 16 15", sets::NOT_PIN),
     steroid("estrane", "estran", "estr", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
     // gonane = estrane から 13 のメチルを除いたもの

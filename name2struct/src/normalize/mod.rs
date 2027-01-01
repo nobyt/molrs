@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod alkaloid;
 mod alpha_acid;
 mod betalactam;
 mod lactone;
@@ -11,12 +12,14 @@ mod steroid_mod;
 mod bridged;
 mod peptide;
 mod carbohydrate;
+mod glyco_branch;
 mod flavonoid;
 mod lipid;
 mod case;
 mod oline;
 mod spelling;
 mod cas;
+mod cation_words;
 use peptide::*;
 use carbohydrate::*;
 use lipid::*;
@@ -282,6 +285,9 @@ pub fn normalize(name: &str) -> Normalized {
     }
     n = prostaglandin::prostaglandins(n);
     n = betalactam::penicillanic(n);
+    n = cation_words::cation_words(n);
+    n = alkaloid::alkaloid_heads(n);
+    n = alkaloid::ergolinyl(n);
     n = lactone::lactones(n);
     n = lactone::greek_ring_position(n);
     n = lactone::alpha_phenylmethyl(n);
@@ -303,6 +309,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
     n = flavonoid::flavonoid_glycoside(n);
+    n = glyco_branch::sapogenins(n);
+    n = glyco_branch::glyco_branch(n);
     n = glycoside_hyphen_space(n);
     n = ortho_class_pair(n);
     n = paren_fusion_prefix_locant(n);
@@ -391,6 +399,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = hyphen_glycerol(n);
     n = sulfonyl_imide_anion(n);
     n = mono_after_locant(n);
+    n = glued_halomethyl_ether(n);
     n = alcohol_ether_derivative(n);
     n = hydroxy_alcohol_bis_ester(n);
     n = primed_ester_locants(n);
@@ -556,6 +565,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = ester_word_stereo(n);
     n = ester_word_locants(n);
     n = primed_ester_word(n);
+    n = glyco_branch::aglycone_block(n);
     n = inline_greek_stereo(n);
     n = cas_thio_urea(n);
     n = cas_phenylacet_heading(n);

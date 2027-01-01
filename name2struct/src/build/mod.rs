@@ -3482,7 +3482,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
         // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
-            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || d.name == "morphinan")
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || matches!(d.name, "morphinan" | "aspidospermidine" | "strychnidine" | "eburnamenine" | "ajmalan" | "aconitane" | "gibbane" | "crinan" | "ibogamine" | "senecionan" | "sarpagan" | "vobasan" | "pyrrolizidine"))
             || matches!(&s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
         let is_epoxy = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
@@ -4337,7 +4337,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 18] = [
+const FACE_SYSTEMS: [FaceSystem; 22] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -4499,6 +4499,42 @@ const FACE_SYSTEMS: [FaceSystem; 18] = [
         ref_atom: "5",
         ref_up: Some("6"),
         ref_down: None,
+    },
+    // アコニタン: A 環から順に縮合環をたどる
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "11"], &["5", "6", "7", "17", "11"], &["7", "8", "9", "10", "11", "17"], &["8", "15", "16", "13", "14", "9"], &["9", "14", "13", "12", "10"]],
+        bonds: &[("4", "19"), ("5", "11"), ("7", "17"), ("8", "15"), ("13", "16")],
+        nitrogens: &["20"],
+        ref_atom: "4",
+        ref_up: Some("19"),
+        ref_down: None,
+    },
+    // ジベラン: A, B, C, D 環
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "4a", "10a"], &["4a", "4b", "9a", "10", "10a"], &["4b", "5", "6", "7", "11", "9a"], &["7", "8", "9", "9a", "11"]],
+        bonds: &[("4a", "4b"), ("10", "10a"), ("9a", "11"), ("7", "8")],
+        nitrogens: &[],
+        ref_atom: "9a",
+        ref_up: Some("11"),
+        ref_down: Some("9"),
+    },
+    // エブルナメニン: D, C, E 環。C16 のエチルが α
+    FaceSystem {
+        rings: &[&["3", "4", "19", "18", "17", "16"], &["3", "2", "7", "6", "5", "4"], &["2", "3", "16", "15", "14", "1"]],
+        bonds: &[("3", "16"), ("2", "3"), ("1", "14"), ("4", "19")],
+        nitrogens: &["1", "4"],
+        ref_atom: "16",
+        ref_up: Some("15"),
+        ref_down: Some("20"),
+    },
+    // クリナン: C 環。C10b のエタノ橋 (C11)
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "4a", "10b"]],
+        bonds: &[("10b", "11"), ("4", "4a"), ("5", "12"), ("10a", "10b")],
+        nitrogens: &["5"],
+        ref_atom: "10b",
+        ref_up: Some("11"),
+        ref_down: Some("10a"),
     },
 ];
 

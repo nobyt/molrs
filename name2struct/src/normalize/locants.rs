@@ -109,7 +109,7 @@ pub(super) fn primed_omp_locants(n: Normalized) -> Normalized {
 /// ステロイド・モルフィナンなどの CAS・PubChem `4,5-alpha-epoxy`, `17-beta-hydroxy`, `5-alpha-pregnan`,
 /// `16-alpha-YL` → `4,5alpha-epoxy`, `17beta-hydroxy` (環の立体の位置)。`1-alpha-carboxybenzyl` (α 炭素) は残す
 pub(super) fn hyphen_greek_locant(n: Normalized) -> Normalized {
-    const STEMS: &[&str] = &["morphinan", "pregn", "androst", "cholest", "estra", "estr-", "ergolin", "olean", "lupan", "lup-", "ursan", "urs-", "gonan", "cardanolide", "card-", "spirost", "furost", "bufa", "yohimban", "stigmast", "ergost", "campest", "lanost", "cholan", "chol-", "kauran", "gibban", "abietan", "labdan"];
+    const STEMS: &[&str] = &["morphinan", "pregn", "androst", "cholest", "estra", "estr-", "ergolin", "olean", "lupan", "lup-", "ursan", "urs-", "gonan", "cardanolide", "card-", "spirost", "furost", "bufa", "yohimban", "stigmast", "ergost", "campest", "lanost", "cholan", "chol-", "kauran", "gibban", "abietan", "labdan", "ajmalan", "aspidospermidin", "eburnamenin", "aconitan", "crinan", "ibogamin", "senecionan", "sarpagan", "vobasan", "strychnidin", "emetan"];
     let lo = n.text.to_ascii_lowercase();
     if !STEMS.iter().chain(TERPENE_STEMS).any(|s| lo.contains(s)) {
         return n;
@@ -461,7 +461,7 @@ pub(super) fn bracketed_ring_locants(n: Normalized) -> Normalized {
 pub(super) fn hyphenated_face_locant(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    if !["tropan", "morphinan", "cinchonan", "ergolin", "yohimban"].iter().any(|p| lo.contains(p)) {
+    if !["tropan", "morphinan", "cinchonan", "ergolin", "yohimban", "ajmalan", "aspidospermidin", "eburnamenin", "aconitan", "crinan"].iter().any(|p| lo.contains(p)) {
         return n;
     }
     let b = t.as_bytes();

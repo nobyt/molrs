@@ -1034,3 +1034,24 @@ pub(super) fn locant_esters_of_trivial_diacid(n: Normalized) -> Normalized {
     }
     replace_hits(n, &t, vec![(k + 1, t.len(), to.to_string())])
 }
+
+/// `2,2-difluoroethyldifluoromethyl ether`, `isopropyldichloromethyl ether`: 1 語に続けた 2 つの基。
+/// アルキル・アシルの後の (ジ・トリ)ハロメチルは別の基 (`phenyldichloromethyl ether` は α-ハロベンジル)
+pub(super) fn glued_halomethyl_ether(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(w) = [" ether", " sulfide", " ketone"].iter().find_map(|x| lo.strip_suffix(x)) else { return n };
+    if w.contains(' ') || !w.is_ascii() {
+        return n;
+    }
+    for h in ["fluoromethyl", "chloromethyl", "bromomethyl"] {
+        let Some(r) = w.strip_suffix(h) else { continue };
+        let r = r.strip_suffix("di").or_else(|| r.strip_suffix("tri")).unwrap_or(r);
+        if !r.ends_with("yl") || r.len() < 5 || ["phenyl", "tolyl", "naphthyl", "pyridyl", "thienyl", "furyl", "xylyl", "mesityl", "biphenylyl"].iter().any(|x| r.ends_with(x)) {
+            return n;
+        }
+        let k = r.len();
+        return assemble(&n, &[Piece::Src(0..k), Piece::Lit(" ", k), Piece::Src(k..t.len())]);
+    }
+    n
+}
