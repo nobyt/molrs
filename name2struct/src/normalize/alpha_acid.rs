@@ -87,6 +87,73 @@ pub(super) fn alpha_phenylacetic(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `alpha-chloro-6-methoxy-2-naphthylacetic acid`, `alpha-(4-fluorophenyl)-3-pyridylacetonitrile`: 番号つきの環の基の酢酸でも
+/// α は酢酸の 2 位 → `2-chloro-2-(6-methoxy-2-naphthyl)acetic acid`
+pub(super) fn alpha_ring_acetic(n: Normalized) -> Normalized {
+    const RINGS: &[&str] = &[
+        "pyridyl", "pyridinyl", "thienyl", "thiophenyl", "furyl", "furanyl", "naphthyl", "naphthalenyl", "indolyl", "biphenylyl", "biphenyl", "quinolyl", "quinolinyl", "isoquinolinyl", "isothiazolyl", "thiazolyl", "isoxazolyl", "oxazolyl", "benzothienyl", "imidazolyl", "benzimidazolyl",
+        "pyrimidinyl", "pyrazinyl", "pyrazolyl", "pyrrolyl", "azetidinyl", "piperidinyl", "piperidyl", "benzofuranyl", "adamantyl",
+    ];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.contains("alpha") || !lo.contains("ylacet") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for (k, _) in lo.match_indices("ylacet") {
+        let k = k + 2;
+        let tail = &lo[k + 4..];
+        if !["ic acid", "amid", "onitrile", "ate", "yl ", "yl)", "yl]", "yl-", "ylamino", "yloxy"].iter().any(|w| tail.starts_with(w)) && tail != "yl" || tail.starts_with("amidomalon") {
+            continue;
+        }
+        let Some(r) = RINGS.iter().filter(|r| lo[..k].ends_with(**r)).map(|r| k - r.len()).min() else { continue };
+        // 環の基の位置
+        if r < 2 || b[r - 1] != b'-' || !b[r - 2].is_ascii_digit() {
+            continue;
+        }
+        // 同じ深さの接頭語の並びの先頭と α
+        let (mut s, mut a) = (r, None);
+        while s > 0 {
+            match b[s - 1] {
+                b')' | b']' | b'}' => match open_of(b, s - 1) {
+                    Some(o) => s = o,
+                    None => break,
+                },
+                b'(' | b'[' | b'{' | b' ' | b';' => break,
+                _ => s -= 1,
+            }
+            if (lo[s..].starts_with("alpha-") || lo[s..].starts_with("alpha,alpha-di")) && (s == 0 || matches!(b[s - 1], b'-' | b' ' | b'(' | b'[' | b'{')) {
+                a = Some(s);
+            }
+        }
+        let Some(a) = a else { continue };
+        // 前は立体か N- の基だけ
+        let Some(h) = head(&lo[s..a]) else { continue };
+        if s + h != a && !lo[s + h..].starts_with("n-") && !lo[s + h..].starts_with("n,n-") || lo[a + 5..r].contains("alpha") && !lo[a..].starts_with("alpha,") || hits.iter().any(|h| h.1 > s) {
+            continue;
+        }
+        let two = lo[a..].starts_with("alpha,");
+        let g = a + lo[a..r].find('-').unwrap_or(0) + 1;
+        // 基: 括弧か、英字だけの語
+        let e = if b[g] == b'(' || b[g] == b'[' {
+            let Some(e) = (g..r).find(|&e| matches!(b[e], b')' | b']') && open_of(b, e) == Some(g)) else { continue };
+            e + 1
+        } else {
+            g + lo[g..r].bytes().take_while(u8::is_ascii_alphabetic).count()
+        };
+        // 環の側は数字で始まる
+        if e <= g + 2 || b[e] != b'-' || !b[e + 1].is_ascii_digit() {
+            continue;
+        }
+        hits.push((a, g, if two { "2,2-" } else { "2-" }.into()));
+        hits.push((e, e + 1, "-2-(".into()));
+        hits.push((k, k, ")".into()));
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
 /// `fur-2-yl`, `then-2-oyl`, `(tetrazol-5-yl)-thiomethyl`
 pub(super) fn short_heterocycles(n: Normalized) -> Normalized {
     let t = n.text.clone();

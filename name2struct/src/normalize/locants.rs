@@ -304,6 +304,27 @@ pub(super) fn bracket_assembly_locants(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `o-` の後、同じ深さの括弧の外が芳香環の基を挟まずに糖に続く (`O-methyl-beta-D-glucopyranose`): オルトではなく、
+/// 位置の書かれていない酸素
+fn sugar_ahead(rest: &str) -> bool {
+    let mut d = 0i32;
+    let mut flat = String::new();
+    for c in rest.chars() {
+        match c {
+            '(' | '[' | '{' => d += 1,
+            ')' | ']' | '}' => d -= 1,
+            ' ' if d == 0 => break,
+            _ if d == 0 => flat.push(c),
+            _ => {}
+        }
+        if d < 0 {
+            break;
+        }
+    }
+    let Some(k) = ["pyranos", "furanos", "pyranuron", "-d-gluco", "-d-galacto", "-d-manno", "-d-ribo"].iter().filter_map(|w| flat.find(w)).min() else { return false };
+    !["phen", "benz", "tol", "anis", "pyrid", "cres", "xyl-", "aryl"].iter().any(|w| flat[..k].contains(w))
+}
+
 pub(super) fn omp_locants(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
@@ -317,7 +338,7 @@ pub(super) fn omp_locants(n: Normalized) -> Normalized {
     let depth_at = |i: usize| b[..i].iter().map(|&c| match c { b'(' | b'[' | b'{' => 1i32, b')' | b']' | b'}' => -1, _ => 0 }).sum::<i32>();
     for i in 0..b.len().saturating_sub(2) {
         let lead_ok = i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b'{' | b' ' | b',');
-        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) {
+        if lead_ok && matches!(b[i], b'o' | b'm' | b'p') && b[i + 1] == b'-' && (b[i + 2].is_ascii_alphabetic() || matches!(b[i + 2], b'(' | b'[')) && !(b[i] == b'o' && sugar_ahead(&lo[i + 2..])) {
             pieces.push(Piece::Src(last..i));
             // `p-phenylene` は二価: 1,4-phenylene
             let phenylene = t[i + 2..].to_ascii_lowercase().starts_with("phenylene");

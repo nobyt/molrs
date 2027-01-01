@@ -24,7 +24,7 @@ fn bracket(s: &str) -> Option<usize> {
 
 fn is_residue(r: &str) -> bool {
     let l = r.to_ascii_lowercase();
-    ["osyl", "ose", "oside", "uronic acid", "uronate"].iter().any(|x| l.ends_with(x)) && l.contains("-d-") | l.contains("-l-") | l.starts_with("d-") | l.starts_with("l-")
+    ["osyl", "ose", "oside", "uronic acid", "uronate", "osiduronic"].iter().any(|x| l.ends_with(x)) && ["-d-", "-l-", "hexop", "hexof", "pentop", "pentof"].iter().any(|x| l.contains(x)) | l.starts_with("d-") | l.starts_with("l-")
 }
 
 fn attach(subs: &[(String, String)], res: &str) -> Option<String> {
@@ -46,7 +46,7 @@ fn chain(mut s: &str, linked: bool, depth: usize, branched: &mut bool) -> Option
     loop {
         s = s.strip_prefix('-').unwrap_or(s);
         if s.starts_with("O-") {
-            s = &s[2..];
+            s = s[2..].trim_start_matches('-');
         }
         // (`-O-(beta-D-glucopyranosyl-(1->3))-`: 丸括弧の枝)
         if s.starts_with(['[', '{']) || s.starts_with('(') && bracket(s).is_some_and(|e| s[..e].ends_with("))") && chain(&s[1..e - 1], true, depth + 1, &mut false).is_some()) {
@@ -111,6 +111,25 @@ pub(super) fn glyco_branch(n: Normalized) -> Normalized {
     let t = n.text.clone();
     if !t.contains("osyl") || !(t.contains("->") || t.contains("-(1-")) {
         return n;
+    }
+    // `3-{[beta-D-xylopyranosyl-(1->2)-beta-D-glucopyranosyl]oxy}…`: 括弧の中が全部糖鎖の基 (外側の括弧から)
+    let mut inner: Vec<(usize, usize, String)> = Vec::new();
+    let mut i = 0;
+    while let Some(k) = t[i..].find(['(', '[', '{']).map(|k| i + k) {
+        i = k + 1;
+        let Some(e) = bracket(&t[k..]).map(|e| k + e - 1) else { continue };
+        if e < i + 20 || !t[i..e].to_ascii_lowercase().ends_with("osyl") || !t[i..e].contains("-(") && !t[i..e].contains("yl(") {
+            continue;
+        }
+        if let Some((_, x)) = chain(&t[i..e], false, 0, &mut false).filter(|x| x.1 != t[i..e]) {
+            if x.contains("-O-(") {
+                inner.push((i, e, x));
+                i = e;
+            }
+        }
+    }
+    if !inner.is_empty() {
+        return glyco_branch(replace_hits(n, &t, inner));
     }
     let b = t.as_bytes();
     // 括弧の外の語ごと

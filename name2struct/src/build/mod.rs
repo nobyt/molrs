@@ -1985,6 +1985,16 @@ fn build_conjunctive(s: &SubstAst, ring: &ParentAst, chain: &ParentAst, at: &[Lo
     let &(_, last) = carbons.last().ok_or_else(|| BuildError::Semantic("conjunctive chain has no carbon".into()))?;
     let c1 = carbons[0].1;
     let acid_c = fc.bonds.iter().any(|b| (b.a == c1 || b.b == c1) && b.order >= 2 && fc.atoms[if b.a == c1 { b.b } else { b.a }].elem != "C");
+    // イミンの炭素は酸と違って鎖の α 炭素 (`alpha-methylbenzenemethanimine` = PhC(CH3)=NH)
+    let imine_c = {
+        let het: Vec<u8> = fc.bonds.iter().filter(|b| b.a == c1 || b.b == c1).filter_map(|b| {
+            let x = if b.a == c1 { b.b } else { b.a };
+            (fc.atoms[x].elem != "C").then_some(if fc.atoms[x].elem == "N" { b.order } else { 9 })
+        }).collect();
+        // (`…ethanimidoyl` は酸の側)
+        het == [2] && !fc.attach.iter().any(|a| a.0 == c1)
+    };
+    let acid_c = acid_c && !imine_c;
     let mut fc = fc;
     for (k, &(_, i)) in carbons.iter().enumerate() {
         let g = if acid_c { k.checked_sub(1) } else { Some(k) };

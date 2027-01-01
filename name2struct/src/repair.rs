@@ -50,6 +50,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         round_benz,
         spaced_locant,
         lower_ez_block,
+        greek_numbered_group,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -1326,4 +1327,61 @@ fn round_benz(n: &str) -> Option<String> {
         }
     }
     (out != n).then_some(out)
+}
+
+/// CAS の `alpha-2-propen-1-ylbenzenemethanol`, `alpha-1H-tetrazol-5-yl-`, `.alpha.-hydroxy-alpha-2-thienyl-`:
+/// ギリシャ文字のロカントの後に、括弧のない番号つきの基 → `alpha-(2-propen-1-yl)benzenemethanol`
+fn greek_numbered_group(name: &str) -> Option<String> {
+    let lo = name.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut out = String::new();
+    let mut last = 0;
+    for w in ["alpha-", "beta-", "gamma-"] {
+        if !lo.contains(w) {
+            continue;
+        }
+        let mut from = 0;
+        while let Some(k) = lo[from..].find(w).map(|k| k + from) {
+            from = k + w.len();
+            let s = from;
+            if k < last || !b.get(s).is_some_and(u8::is_ascii_digit) || k > 0 && !matches!(b[k - 1], b'-' | b'(' | b'[' | b' ' | b',') {
+                continue;
+            }
+            // 基の終わり: 最初の `yl` (`methyl` などの置換基は後に続く環の接頭語なので越える)
+            let mut e = s;
+            let end = loop {
+                let Some(y) = lo[e..].find("yl").map(|y| y + e) else { break None };
+                let g = &lo[s..y + 2];
+                if g.contains([' ', '(', ')', ';']) {
+                    break None;
+                }
+                let simple = ["methyl", "ethyl", "propyl", "butyl", "phenyl"].iter().any(|x| g.ends_with(x));
+                if simple && b.get(y + 2) == Some(&b'-') && b.get(y + 3).is_some_and(u8::is_ascii_digit) {
+                    e = y + 2;
+                    continue;
+                }
+                break Some(y + 2);
+            };
+            let Some(e) = end else { continue };
+            let r = &lo[e..];
+            if ["idene", "oxy", "amino", "thio", "ene", "sulf", "carb", "ium", "ate", "ox", "ic", "am"].iter().any(|x| r.starts_with(x)) {
+                continue;
+            }
+            out.push_str(&name[last..s]);
+            out.push('(');
+            out.push_str(&name[s..e]);
+            out.push(')');
+            // `-2-pyridinyl-3-pyridinemethanol`, `-2-thienyl-`: 後ろのハイフンは数字の前と名前の終わりだけ残す
+            last = e;
+            if r.starts_with('-') && r[1..].starts_with(|c: char| c.is_ascii_lowercase()) {
+                last += 1;
+            }
+            from = e;
+        }
+    }
+    if last == 0 {
+        return None;
+    }
+    out.push_str(&name[last..]);
+    Some(out)
 }

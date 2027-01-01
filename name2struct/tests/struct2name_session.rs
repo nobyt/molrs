@@ -2127,3 +2127,41 @@ fn unbalanced_bracket_before_a_suffix_does_not_panic() {
         let _ = name2struct::parse(name);
     }
 }
+
+#[test]
+fn greek_locants_before_numbered_groups() {
+    for (name, want) in [
+        ("alpha-2-propen-1-ylbenzenemethanol", "OC(CC=C)c1ccccc1"),
+        ("6-bromo-alpha-2-propen-1-yl-1,3-benzodioxole-5-methanol", "OC(CC=C)c1cc2OCOc2cc1Br"),
+        ("alpha-2-thiazolyl-3-pyridinemethanol", "OC(c1nccs1)c1cccnc1"),
+        ("alpha-phenyl-3-pyridylacetonitrile", "N#CC(c1ccccc1)c1cccnc1"),
+        ("alpha-chloro-6-methoxy-2-naphthylacetic acid", "COc1ccc2cc(ccc2c1)C(Cl)C(=O)O"),
+        ("alpha-methyl-1-naphthylacetic acid", "CC(C(=O)O)c1cccc2ccccc12"),
+        ("alpha-methylbenzenemethanimine", "CC(=N)c1ccccc1"),
+        ("benzeneethanimine", "N=CCc1ccccc1"),
+        ("N-phenylbenzenemethanimine", "c1ccccc1C=Nc1ccccc1"),
+    ] {
+        same(name, want);
+    }
+}
+
+#[test]
+fn glycan_chains_inside_brackets_and_apiose() {
+    // OPSIN 2.9.0 の読み
+    let xyl_glc = "[C@@H]1([C@H](O)[C@@H](O)[C@H](O)CO1)O[C@H]1[C@@H](O[C@@H]([C@H]([C@@H]1O)O)CO)OC1=CC=C(C(=O)O)C=C1";
+    for (name, want) in [
+        ("4-{[beta-D-xylopyranosyl-(1->2)-beta-D-glucopyranosyl]oxy}benzoic acid", xyl_glc),
+        ("4-[(O-beta-D-xylopyranosyl-(1-->2)-beta-D-glucopyranosyl)oxy]benzoic acid", xyl_glc),
+        // PubChem の "beta-D-apiofuranosyl-(1->6)-D-glucopyranose"
+        ("beta-D-apiofuranosyl-(1->6)-D-glucopyranose", "C1[C@@]([C@H]([C@@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H](C(O2)O)O)O)O)O)(CO)O"),
+        ("D-apio-beta-D-furanosyl-(1->6)-D-glucopyranose", "C1[C@@]([C@H]([C@@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H](C(O2)O)O)O)O)O)(CO)O"),
+        ("phenyl hexopyranosiduronic acid", "OC(=O)C1OC(Oc2ccccc2)C(O)C(O)C1O"),
+    ] {
+        same(name, want);
+    }
+    let long = name2struct::parse("phenyl beta-D-xylopyranosyl-(1->2)-beta-D-glucopyranosiduronic acid").unwrap().to_smiles().unwrap();
+    let short = name2struct::parse("1-O-phenyl-2-O-(beta-D-xylopyranosyl)-beta-D-glucopyranuronic acid").unwrap().to_smiles().unwrap();
+    assert_eq!(molrs::inchi::inchi_of(&long).unwrap(), molrs::inchi::inchi_of(&short).unwrap());
+    // 位置のない O- をオルト (2 位の炭素) と読まない
+    assert!(name2struct::parse("O-methyl-beta-D-glucopyranose").is_err());
+}

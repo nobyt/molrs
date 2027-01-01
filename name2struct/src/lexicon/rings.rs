@@ -1679,6 +1679,11 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("d-galactopyranose", "d-galactopyranos", "O[CH]1O[C@H](CO)[C@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("d-galactopyranuronic acid", "d-galactopyranuronic acid", "O[CH]1O[C@H](C(=O)O)[C@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     // 立体を書かない `hexopyranosyl`, `2,6-dideoxyhexopyranosyl`, `9-pentofuranosyl-...purin`
+    RingDef { allow_suffix: true, ..r("hexopyranuronic acid", "hexopyranuronic acid", "OC1OC(C(=O)O)C(O)C(O)C1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
+    // アピオース (D-apio-D-フラノース): C3 に CH2OH
+    RingDef { allow_suffix: true, ..r("alpha-d-apiofuranose", "alpha-d-apiofuranos", "C1[C@@]([C@H]([C@H](O1)O)O)(CO)O", "4 3 2 1 O4 O1 O2 5 O5 O3", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("beta-d-apiofuranose", "beta-d-apiofuranos", "C1[C@@]([C@H]([C@@H](O1)O)O)(CO)O", "4 3 2 1 O4 O1 O2 5 O5 O3", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("d-apiofuranose", "d-apiofuranos", "C1[C@@]([C@H]([CH](O1)O)O)(CO)O", "4 3 2 1 O4 O1 O2 5 O5 O3", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("hexopyranose", "hexopyranos", "OC1OC(CO)C(O)C(O)C1O", "O1 1 O5 5 6 O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("hexofuranose", "hexofuranos", "OC1OC(C(O)CO)C(O)C1O", "O1 1 O4 4 5 O5 6 O6 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("pentofuranose", "pentofuranos", "OC1OC(CO)C(O)C1O", "O1 1 O4 4 5 O5 3 O3 2 O2", sets::NOT_PIN) },
