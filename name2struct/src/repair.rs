@@ -23,6 +23,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         lost_bridgehead_five,
         replacement_before_spiro,
         locant_before_spiro,
+    thieno_two_four,
         cas_comma_space,
         leading_rel,
         small_words,
@@ -217,6 +218,22 @@ fn lost_bridge_numbers(name: &str, five: bool) -> Option<String> {
         format!(".0({b},{n})")
     };
     Some(format!("{}{sizes}({a},{first}){second}{}", &name[..=open], &name[close..]))
+}
+
+/// `dihydropyrano[2,3]thieno[2,4-b]pyrimidin-4-one` (ある命名ソフトの登録名): チオフェンの 2,4 位は隣り合わないので
+/// 縮合できない。SMILES と照らすと、どれも `pyrano[4',3':4,5]thieno[2,3-d]` (`6,9-dihydro` のものだけ
+/// `pyrano[3',4':4,5]thieno[3,2-d]`、ピリジン環が芳香族なら `pyrido[3',2':4,5]thieno[3,2-d]`) で、ほかのロカントはその環の番号どおり。
+fn thieno_two_four(name: &str) -> Option<String> {
+    let at = name.find("[2,3]thieno[2,4-")?;
+    let tail = name[at + 16..].strip_prefix(['b', 'd'])?.strip_prefix(']')?;
+    if !["pyrimid", "[1,3]oxazin", "triazin"].iter().any(|w| tail.starts_with(w)) {
+        return None;
+    }
+    let head = &name[..at];
+    let tail = if tail.starts_with("triazin") { format!("[1,2,3]{tail}") } else { tail.to_string() };
+    let saturated = ["5H-pyrido", "6H-pyrido", "hexahydropyrido", "tetrahydropyrido", "6,8-dihydropyrido"].iter().any(|w| head.ends_with(w));
+    let fused = if head.ends_with("pyrido") && !saturated { "[3',2':4,5]thieno[3,2-d]" } else if head.ends_with("pyrano") && head.contains("6,9-dihydro") { "[3',4':4,5]thieno[3,2-d]" } else { "[4',3':4,5]thieno[2,3-d]" };
+    ["pyrano", "pyrido", "cyclopenta", "cyclohepta", "cycloocta", "benzo"].iter().any(|w| head.ends_with(w)).then(|| format!("{head}{fused}{tail}"))
 }
 
 /// Lexichem の古い書き方 `…-7-methoxy-1'-spiro[…indole-4,4'-piperidine]carboxamide`, `3-spiro[…]yl`:

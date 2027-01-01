@@ -6,7 +6,7 @@
 type Rule = fn(&[char]) -> Option<String>;
 
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    const RULES: &[Rule] = &[patent_prefix, mojibake_prime, small_symbols, salt_words, abbreviations, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen];
+    const RULES: &[Rule] = &[patent_prefix, mojibake_prime, small_symbols, salt_words, abbreviations, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen, hyphen_after_ring, multiplier_hyphen, latin_greek, class_word_space];
     let c: Vec<char> = name.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut all = c.clone();
@@ -29,7 +29,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
             seen.push(x);
         }
     }
-    seen.truncate(5);
+    seen.truncate(6);
     seen
 }
 
@@ -194,6 +194,10 @@ fn salt_words(c: &[char]) -> Option<String> {
         (" carboniodidate", " carbonoiodidate"),
         (" picolinyl ester", " pyridin-3-ylmethyl ester"),
     ];
+    // `… fumaric acid salt` = fumaric acid との塩 (成分 2 つのまま書く)
+    if low.ends_with("ic acid salt") && low.matches("acid").count() == 1 {
+        return Some(s[..s.len() - 5].to_string());
+    }
     // (`X hemisuccinate` は半エステルのことが多いので、塩基性の N のある名前だけ)
     // NIST の `X, TFA` はトリフルオロアセチル化したもの
     if low.ends_with(", tfa") {
@@ -355,4 +359,84 @@ fn german_ending(c: &[char]) -> Option<String> {
 fn double_hyphen(c: &[char]) -> Option<String> {
     let s: String = c.iter().collect();
     (s.contains("--") && !s.contains("-->") && !s.contains("---")).then(|| s.replace("--", "-"))
+}
+
+/// 環の角括弧の後の余分なハイフン `bicyclo[3.2.0]-hept-2-ene`, `thiadiazolo[2',3':2,3]-imidazo[4,5-c]pyridine`
+fn hyphen_after_ring(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    let mut out = String::with_capacity(s.len());
+    for (k, ch) in s.char_indices() {
+        if ch == '-' && out.ends_with(']') && s[k + 1..].starts_with(|x: char| x.is_ascii_lowercase()) {
+            continue;
+        }
+        out.push(ch);
+    }
+    (out != s).then_some(out)
+}
+
+/// `tetrakis-(4-methylphenyl)`, `nonakis-phenyl`: 倍数接頭語の後の余分なハイフン
+fn multiplier_hyphen(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    let low = s.to_ascii_lowercase();
+    if low.len() != s.len() {
+        return None;
+    }
+    let (b, lb) = (s.as_bytes(), low.as_bytes());
+    let mut out = String::with_capacity(s.len());
+    let mut from = 0;
+    for k in 3..b.len().saturating_sub(1) {
+        if b[k] != b'-' || !(low[..k].ends_with("kis") || low[..k].ends_with("tris") || low[..k].ends_with("bis")) {
+            continue;
+        }
+        if matches!(b[k + 1], b'(' | b'[' | b'{') || lb[k + 1].is_ascii_lowercase() && low[..k].ends_with("kis") {
+            out.push_str(&s[from..k]);
+            from = k + 1;
+        }
+    }
+    out.push_str(&s[from..]);
+    (from > 0).then_some(out)
+}
+
+/// `a-methyl-`, `4-butyl-b-oxo-` = alpha, beta; `rac.-` = rac-
+fn latin_greek(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    // `difluoromethyl-a-naphthyl ketone` は 2 つの基のケトン
+    if s.ends_with("ketone") || s.ends_with("ether") {
+        return None;
+    }
+    let t = s.strip_prefix("rac.-").or_else(|| s.strip_prefix("Rac.-")).unwrap_or(&s);
+    let b = t.as_bytes();
+    let mut out = String::with_capacity(t.len() + 8);
+    let mut k = 0;
+    while k < t.len() {
+        let free = k == 0 || matches!(b[k - 1], b'-' | b',');
+        // (`a,a-dimethyl` も)
+        let end = b.get(k + 1) == Some(&b'-') && b.get(k + 2).is_some_and(|x| x.is_ascii_lowercase() || matches!(x, b'(' | b'[')) || b.get(k + 1) == Some(&b',') && b.get(k + 2) == Some(&b[k]) && b.get(k + 3) == Some(&b'-');
+        if free && end && b[k] == b'a' {
+            out.push_str("alpha");
+        } else if free && end && b[k] == b'b' {
+            out.push_str("beta");
+        } else {
+            let ch = t[k..].chars().next()?;
+            out.push(ch);
+            k += ch.len_utf8();
+            continue;
+        }
+        k += 1;
+    }
+    (out != s).then_some(out)
+}
+
+/// `bis(10-carboxydecyl)disulfide`, `4-hydroxylphenyl`, `hydroxylamino`
+fn class_word_space(c: &[char]) -> Option<String> {
+    let s: String = c.iter().collect();
+    for w in ["sulfide", "disulfide", "sulfone", "sulfoxide", "ether", "ester", "chloride", "bromide", "iodide"] {
+        if let Some(h) = s.strip_suffix(w) {
+            if h.ends_with([')', ']']) {
+                return Some(format!("{h} {w}"));
+            }
+        }
+    }
+    let t = s.replace("ydroxylamino", "ydroxyamino").replace("ydroxylphenyl", "ydroxyphenyl").replace("ydroxyl-3", "ydroxy-3").replace("ydroxylmethyl", "ydroxymethyl");
+    (t != s).then_some(t)
 }

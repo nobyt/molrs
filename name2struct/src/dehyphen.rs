@@ -29,7 +29,7 @@ const HETERO_RINGS: &[&str] = &[
 ];
 
 /// 元素ロカント N の後に来るアルキル・アシルの頭 (`dimethoxynmethylsulfonyl`)
-const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "cyclopentyl", "isopropyl", "hydroxy", "methoxy", "propan", "butan", "ptolyl", "mtolyl", "otolyl", "pyridin", "furan", "thiophen", "naphthalen", "benzoyl", "tertbutyl", "adamantan", "phenethyl", "pentyl", "hexyl", "heptyl", "octyl", "benzhydryl"];
+const N_ALKYL: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "phenyl", "acetyl", "allyl", "cyclohexyl", "cyclopropyl", "cyclopentyl", "isopropyl", "hydroxy", "methoxy", "propan", "butan", "ptolyl", "mtolyl", "otolyl", "pyridin", "furan", "thiophen", "naphthalen", "benzoyl", "tertbutyl", "adamantan", "phenethyl", "pentyl", "hexyl", "heptyl", "octyl", "benzhydryl", "pentan", "hexan", "heptan", "octan", "prop2", "but2", "but3", "naphthyl", "cycloheptyl", "cyclooctyl", "cyclobutyl", "isobutyl", "secbutyl", "isopentyl", "isoamyl", "pyrimidin", "pyridyl", "pyrazin", "quinolin", "oxolan", "thiazol", "thiophen", "furfuryl", "bicyclo", "anilino", "amino", "nitro", "fluoro", "chloro", "trifluoro", "morpholin", "piperidin"];
 
 /// 2 つのロカントを取る橋の接頭語 (`910ethenoanthracene` = 9,10-etheno)
 const BRIDGES: &[&str] = &["etheno", "ethano", "methano", "epoxy", "epithio", "benzeno", "propano", "butano", "epimino", "epidioxy"];
@@ -272,7 +272,7 @@ pub fn candidates(name: &str) -> Vec<String> {
     }
     let t = t.replace("(tertbut", "(tert-but").replace("Tertbut", "tert-but");
     let t = added_h_locants(&t);
-    let base = bis_primes(&yl_bracket(&amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t))))));
+    let base = spiro_locants(&bis_primes(&yl_bracket(&amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t)))))));
     let mut out = Vec::new();
     let lc = base.to_ascii_lowercase();
     if lc.ends_with("ate") && !lc.contains("ium") {
@@ -304,8 +304,8 @@ pub fn candidates(name: &str) -> Vec<String> {
                 _ => {}
             }
             // (`(` はここまでに深さを 1 増やしている)
-            // ホスフィン酸塩の `...-2-yl(hydroxy(phenyl)methyl)phosphinate` は P の 2 つの置換基なので `(` の前では切らない
-            if depth == i32::from(bb[k] == b'(' && !lc.ends_with("phosphinate")) && k >= 2 && lc[..k].ends_with("yl") && (bb[k] == b'-' && bb.get(k + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'N') || bb[k] == b'(' || bb[k].is_ascii_lowercase() && !["idene", "ene", "oxy", "amino", "sulfanyl", "thio", "carbonyl", "sulfonyl", "methyl", "ethyl", "phenyl", "yl", "ium", "amine", "amide", "azo", "diazen", "imino", "ide", "ylidene", "en", "in", "an", "o", "idine", "ox", "sulf"].iter().any(|w| lc[k..].starts_with(w)) && lc[k..].len() >= 7) {
+            // ホスフィン酸塩の `...-2-yl(hydroxy(phenyl)methyl)phosphinate` は P の 2 つの置換基なので、残りの置換基が 1 つなら `(` の前では切らない
+            if depth == i32::from(bb[k] == b'(' && !lc.strip_suffix("phosphinate").is_some_and(|h| h.ends_with(')') && is_outer_group(&h[k..], h.len() - k - 1))) && k >= 2 && lc[..k].ends_with("yl") && (bb[k] == b'-' && bb.get(k + 1).is_some_and(|c| c.is_ascii_digit() || *c == b'N') || bb[k] == b'(' || bb[k].is_ascii_lowercase() && !["idene", "ene", "oxy", "amino", "sulfanyl", "thio", "carbonyl", "sulfonyl", "methyl", "ethyl", "phenyl", "yl", "ium", "amine", "amide", "azo", "diazen", "imino", "ide", "ylidene", "en", "in", "an", "o", "idine", "ox", "sulf"].iter().any(|w| lc[k..].starts_with(w)) && lc[k..].len() >= 7) {
                 let rest = base[k..].trim_start_matches('-');
                 out.push(format!("{} {}", &base[..k], rest));
                 splits += 1;
@@ -407,6 +407,55 @@ fn bis_primes(s: &str) -> String {
         }
     }
     s.to_string()
+}
+
+/// `spiro(6H-benzo[h]quinazoline-51-cyclohexane)` = spiro[6H-benzo[h]quinazoline-5,1'-cyclohexane]。
+/// プライムが抜けているので、どちらの環の置換基か決められる 2 つ目の環だけ: 無置換のシクロアルカン・oxane・thiane と、
+/// 1 位の置換基を N のものと見る piperidine。
+fn spiro_locants(s: &str) -> String {
+    let Some(at) = s.find("spiro(") else { return s.to_string() };
+    let open = at + 5;
+    let mut depth = 0i32;
+    let Some(close) = s[open..].bytes().position(|b| {
+        depth += i32::from(matches!(b, b'(' | b'[')) - i32::from(matches!(b, b')' | b']'));
+        depth == 0
+    }) else {
+        return s.to_string();
+    };
+    let inner = &s[open + 1..open + close];
+    let Some(k) = inner.rfind('-') else { return s.to_string() };
+    let (ring, second) = (&inner[k + 1..], &inner[..k]);
+    let pos = match ring.trim_end_matches('e') {
+        "cyclopropan" | "cyclobutan" | "cyclopentan" | "cyclohexan" | "cycloheptan" | "cyclooctan" => '1',
+        "oxan" | "thian" | "piperidin" => '4',
+        _ => return s.to_string(),
+    };
+    let Some(d) = second.rfind('-') else { return s.to_string() };
+    let locs = &second[d + 1..];
+    let Some(first) = locs.strip_suffix(pos).filter(|f| f.starts_with(|c: char| c.is_ascii_digit())) else { return s.to_string() };
+    let mut head = s[..at].to_string();
+    let mut tail = s[open + close + 1..].to_string();
+    if ring.starts_with("piperidin") {
+        // spiro と同じ深さの `1-` (`1-benzyl-2-phenyl-…spiro(`, `6-amino-1-benzyl-…`) と、後の `-1-yl`
+        let b = head.as_bytes();
+        let mut depth = 0i32;
+        let mut hit = None;
+        for k in (0..b.len()).rev() {
+            match b[k] {
+                b')' | b']' => depth += 1,
+                b'(' | b'[' if depth == 0 => break,
+                b'(' | b'[' => depth -= 1,
+                b'1' if depth == 0 && b.get(k + 1) == Some(&b'-') && (k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[')) => hit = Some(k),
+                _ => {}
+            }
+        }
+        if let Some(k) = hit {
+            head.insert(k + 1, '\'');
+        } else if let Some(t) = tail.strip_prefix("-1-yl") {
+            tail = format!("-1'-yl{t}");
+        }
+    }
+    format!("{head}spiro[{}-{first},{pos}'-{ring}]{}", &second[..d], tail)
 }
 
 /// アミノ酸の名前
@@ -543,12 +592,14 @@ fn n_prime(s: &str) -> String {
     let lc = s.to_ascii_lowercase();
     // `N(5Nitro2oxoindol3YL)quinoline2carbohydrazide` (PubChem: N'-): ヒドラジドのただ 1 つの N- は N'
     let hydrazide = lc.ends_with("hydrazide") && !lc.ends_with("dicarbohydrazide");
-    if !hydrazide && !["diamide", "dicarboxamide", "disulfonamide", "dicarbohydrazide", "dicarbothioamide", "oxamide", "malonamide", "succinamide"].iter().any(|e| lc.ends_with(e) && !(*e == "oxamide" && lc.ends_with("carboxamide"))) {
+    // `N(...)NNdimethylpropane13diamine` = N',N'-dimethylpropane-1,3-diamine (鎖のジアミンだけ: 環では位置が決まらない)
+    let chain_diamine = lc.strip_suffix("diamine").map(|h| h.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, ',' | '-'))).is_some_and(|h| ["ethane", "propane", "butane", "pentane", "hexane"].iter().any(|w| h.ends_with(w)) && !h.ends_with("methane"));
+    if !hydrazide && !chain_diamine && !["diamide", "dicarboxamide", "disulfonamide", "dicarbohydrazide", "dicarbothioamide", "oxamide", "malonamide", "succinamide"].iter().any(|e| lc.ends_with(e) && !(*e == "oxamide" && lc.ends_with("carboxamide"))) {
         return s.to_string();
     }
     // `NNbis(3nitrophenyl)...dicarboxamide` = N,N'-bis
     if !hydrazide {
-        if let Some(r) = s.strip_prefix("N,N-") {
+        if let Some(r) = s.strip_prefix("N,N-").filter(|_| !chain_diamine) {
             return format!("N,N'-{r}");
         }
     }
@@ -665,9 +716,9 @@ fn rehyphen0(name: &str) -> String {
             // 縮合の接頭語の後の `benzo(c)(12)benzothiazine`, `pyrazolo(43E)(124)triazolo`: (E) などと紛れるが縮合記述子
             let inner = &c[i + 1..j.min(n)];
             let fused_next = c.get(j + 1) == Some(&'(') && c.get(j + 2).is_some_and(|x| x.is_ascii_digit()) || inner.len() == 3 && c.get(j + 1).is_some_and(|x| x.is_ascii_alphabetic());
-            if j < n && o.last() == Some(&'o') && fused_next && matches!(inner.len(), 1 | 3) && inner[inner.len() - 1].is_ascii_alphabetic() && inner[..inner.len() - 1].iter().all(|x| x.is_ascii_digit()) {
+            if j < n && o.last() == Some(&'o') && fused_next && (matches!(inner.len(), 1 | 3) || inner.len() == 2 && inner[0].is_ascii_alphabetic() && c.get(j + 1) == Some(&'(')) && inner[inner.len() - 1].is_ascii_alphabetic() && (inner.len() == 2 || inner[..inner.len() - 1].iter().all(|x| x.is_ascii_digit())) {
                 let l = inner[inner.len() - 1].to_ascii_lowercase();
-                o.extend(if inner.len() == 1 { format!("[{l}]") } else { format!("[{},{}-{l}]", inner[0], inner[1]) }.chars());
+                o.extend(if inner.len() <= 2 { fusion_letters(&inner.iter().collect::<String>()) } else { format!("[{},{}-{l}]", inner[0], inner[1]) }.chars());
                 i = j + 1;
                 continue;
             }
@@ -701,7 +752,7 @@ fn rehyphen0(name: &str) -> String {
                 let mut l = None;
                 let d = c[j].to_string();
                 j += 1;
-                if j < n && "abc".contains(lc[j]) && (j + 1 < n && (c[j + 1].is_ascii_digit() || multiplier_at(&lc, j + 1).is_some())) {
+                if j < n && "abc".contains(lc[j]) && (j + 1 < n && (c[j + 1].is_ascii_digit() || multiplier_at(&lc, j + 1).is_some() || c[j + 1] == 'H' && c.get(j + 2).is_some_and(|x| x.is_ascii_alphanumeric() || *x == '('))) {
                     l = Some(lc[j]);
                     j += 1;
                 }
@@ -789,13 +840,16 @@ fn rehyphen0(name: &str) -> String {
             let after_close = matches!(prev, Some(')') | Some(']')) && (ch == 'N' || N_ALKYL.iter().any(|w| starts(&lc, i + 1, w)) || c.get(i + 1) == Some(&'('));
             // `N13trimethyl` = N,1,3-trimethyl, `N2bis(4ethoxyphenyl)` = N,2-bis(...)
             if (at_start || after_prefix || after_close) && ch == 'N' {
-                let e = (i + 1..n).find(|&k| !c[k].is_ascii_digit()).unwrap_or(n);
-                let units: Vec<(String, Option<char>)> = c[i + 1..e].iter().map(|d| (d.to_string(), None)).collect();
-                if let Some(locs) = multiplier_at(&lc, e).filter(|_| !units.is_empty()).and_then(|m| split_locants(&units, m - 1)) {
+                // (`NN6trimethyl` = N,N,6-trimethyl)
+                let two = c.get(i + 1) == Some(&'N');
+                let st = i + 1 + usize::from(two);
+                let e = (st..n).find(|&k| !c[k].is_ascii_digit()).unwrap_or(n);
+                let units: Vec<(String, Option<char>)> = c[st..e].iter().map(|d| (d.to_string(), None)).collect();
+                if let Some(locs) = multiplier_at(&lc, e).filter(|_| !units.is_empty()).and_then(|m| split_locants(&units, m.checked_sub(1 + usize::from(two))?)) {
                     if after_prefix || after_close {
                         o.push('-');
                     }
-                    o.extend(format!("N,{}-", locs.join(",")).chars());
+                    o.extend(format!("{}{}-", if two { "N,N," } else { "N," }, locs.join(",")).chars());
                     i = e;
                     continue;
                 }
@@ -837,7 +891,7 @@ fn rehyphen0(name: &str) -> String {
             }
         }
         // `ptolyl` = p-tolyl
-        if ("omp".contains(lc[i]) && starts(&lc, i + 1, "tolyl") || lc[i] == 'p' && (starts(&lc, i + 1, "chlorophenyl") || starts(&lc, i + 1, "methoxyphenyl"))) && !o.last().is_some_and(|x| x.is_ascii_alphabetic() && !o.ends_with(&['d', 'i'])) {
+        if ("omp".contains(lc[i]) && starts(&lc, i + 1, "tolyl") && !(lc[i] == 'o' && o.last().is_some_and(|x| x.is_ascii_alphabetic())) || lc[i] == 'p' && (starts(&lc, i + 1, "chlorophenyl") || starts(&lc, i + 1, "methoxyphenyl"))) && !o.last().is_some_and(|x| x.is_ascii_alphabetic() && !o.ends_with(&['d', 'i'])) {
             // `5ptolyl` = 5-p-tolyl, `14diptolyl` = 1,4-di-p-tolyl
             if need_hyphen(&o) {
                 o.push('-');
