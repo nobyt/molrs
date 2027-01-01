@@ -267,6 +267,9 @@ pub fn normalize(name: &str) -> Normalized {
     n = n_alpha_locant(n);
     n = bridged::amino_amide_acyl(n);
     n = bridged::bridged_nitrogen(n);
+    n = bridged::squashed_ester_word(bridged::glued_last_words(n));
+    n = bridged::implied_positions(n);
+    n = bridged::diacid_bisamide(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = upper_ortho_meta_para(n);
