@@ -207,9 +207,92 @@ fn deoxy_sugars(s: &str) -> String {
     out
 }
 
+/// 落ちたハイフン: `5-O[…]`, `3-Ophosphono`, `beta-Derythro-`, `7Hpyrrolo`
+fn lost_hyphens(s: &str) -> String {
+    let mut t = s.to_string();
+    for (a, b) in [
+        ("-O[", "-O-["), ("-O(", "-O-("), ("-O{", "-O-{"), ("-Ophosphono", "-O-phosphono"), ("-Oacetyl", "-O-acetyl"), ("-Obenzoyl", "-O-benzoyl"), ("-Omethyl", "-O-methyl"),
+        ("dimethylEthyl", "dimethylethyl"), ("-|A-C-", "-C-"), ("-C-|A-", "-C-"), ("carboxylicacid", "carboxylic acid"), ("Ethyl-", "ethyl-"),
+    ] {
+        t = t.replace(a, b);
+    }
+    for c in ["erythro", "threo", "arabino", "ribo", "xylo", "lyxo", "gluco", "galacto"] {
+        for side in ["D", "L"] {
+            t = t.replace(&format!("-{side}{c}"), &format!("-{side}-{c}"));
+        }
+    }
+    for w in ["pyrrolo", "pyrazolo", "purin", "imidazo", "pyrimid", "thiazolo"] {
+        while let Some(k) = t.match_indices(&format!("H{w}")).map(|x| x.0).find(|&k| t[..k].ends_with(|c: char| c.is_ascii_digit())) {
+            t.insert(k + 1, '-');
+        }
+    }
+    t
+}
+
+/// `D-glycero-beta-D-gluco-heptopyranosyl` → 語彙の形 `beta-D-dgglucoheptopyranosyl`
+fn heptoses(s: &str) -> String {
+    let mut t = s.to_string();
+    for g in ["D", "L"] {
+        for st in ["gluco", "manno", "galacto"] {
+            for a in ["alpha-", "beta-", ""] {
+                let to = format!("{a}D-{}g{st}heptopyranos", g.to_ascii_lowercase());
+                for h in ["-", ""] {
+                    t = t.replace(&format!("{g}-glycero-{a}D-{st}{h}heptopyranos"), &to);
+                    // `beta-L-glycero-D-manno-heptopyranosyl`
+                    if !a.is_empty() {
+                        t = t.replace(&format!("{a}{g}-glycero-D-{st}{h}heptopyranos"), &to);
+                    }
+                }
+            }
+        }
+    }
+    t
+}
+
+/// `(2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosyloxy)` → `([…osyl]oxy)`
+fn glycosyloxy(s: &str) -> String {
+    let mut out = s.to_string();
+    let mut from = 0;
+    while let Some(k) = out[from..].find("osyloxy)").map(|k| k + from) {
+        let close = k + 7;
+        from = close;
+        let Some(open) = (0..k).rev().filter(|&i| out.as_bytes()[i] == b'(').find(|&i| closing(&out, i) == Some(close)) else { continue };
+        if !out[open + 1..k].contains("-O-") {
+            continue;
+        }
+        out.insert(k + 4, ']');
+        out.insert(open + 1, '[');
+        from = close + 2;
+    }
+    out
+}
+
+/// `4-methylumbelliferyl` = 4-methyl-2-oxo-2H-chromen-7-yl
+fn umbelliferyl(name: &str) -> Option<String> {
+    let low = name.to_ascii_lowercase();
+    let k = low.find("umbelliferyl").filter(|&k| k == 0 || low[..k].ends_with("yl") || low[..k].ends_with('-'))?;
+    // 語の頭から
+    let st = name[..k].rfind([' ', '(', '[']).map_or(0, |i| i + 1);
+    let pre = name[st..k].trim_end_matches('-');
+    let e = k + "umbelliferyl".len();
+    let sep = if pre.is_empty() { "" } else { "-" };
+    let tail = &name[e..];
+    // (`umbelliferylguanidinobenzoate` はどこに付くか決まらない)
+    if tail.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    // `…umbelliferyl-beta-D-glucopyranoside` は 2 語
+    let tl = tail.to_ascii_lowercase();
+    let tail = match tail.strip_prefix('-') {
+        Some(r) if st == 0 && (tl.starts_with("-alpha-") || tl.starts_with("-beta-") || tl.starts_with("-a-") || tl.starts_with("-b-")) => format!(" {r}"),
+        _ => tail.to_string(),
+    };
+    Some(format!("{}{pre}{sep}2-oxo-2H-chromen-7-yl{tail}", &name[..st]))
+}
+
 /// 綴りだけの直し
 fn spelling(s: &str) -> String {
-    let mut t = upper_o(s);
+    let mut t = upper_o(&lost_hyphens(s));
     for (a, b) in [
         ("?-D-", "D-"), ("?-L-", "L-"), ("beta-delta-", "beta-D-"), ("alpha-delta-", "alpha-D-"),
         ("-Di-O-", "-di-O-"), ("-Tri-O-", "-tri-O-"), ("-Tetra-O-", "-tetra-O-"), ("-Bis-O-", "-bis-O-"),
@@ -255,7 +338,7 @@ fn spelling(s: &str) -> String {
             t = t.replace(&format!(" thio{c}{r}"), &format!(" 1-thio-{c}{r}"));
         }
     }
-    acyl_oxygens(&unprimed(&unwrapped_residue(&t)))
+    acyl_oxygens(&glycosyloxy(&unprimed(&unwrapped_residue(&heptoses(&t)))))
 }
 
 /// `2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosylamine` → `…-1-amino-1-deoxy-beta-D-glucopyranose` (N に付くものは除く)
@@ -311,6 +394,11 @@ fn amino_without_deoxy(low: &str) -> bool {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
+    if let Some(x) = umbelliferyl(name) {
+        let mut out = vec![x.clone()];
+        out.extend(candidates(&x));
+        return out;
+    }
     let low = name.to_ascii_lowercase();
     if !name.is_ascii() || !(low.contains("pyranos") || low.contains("furanos")) || bare_phosphate_word(&low) || unplaced_residue(&low) || amino_without_deoxy(&low) {
         return Vec::new();

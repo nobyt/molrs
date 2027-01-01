@@ -343,6 +343,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
     n = flavonoid::flavonoid_glycoside(n);
+    n = glycosyl_halide_esters(n);
     n = glyco_branch::sapogenins(n);
     n = glyco_branch::glyco_branch(n);
     n = glycoside_hyphen_space(n);

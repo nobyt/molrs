@@ -2194,3 +2194,23 @@ fn sugar_spellings() {
     // どこに付くか決まらない
     assert!(name2struct::parse("glucopyranosylluteolin").is_err());
 }
+
+#[test]
+fn heptoses_umbelliferyl_and_glycosyl_halides() {
+    for (name, same_as) in [
+        ("3-(2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosyloxy)pyridine", "3-{[2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosyl]oxy}pyridine"),
+        ("4-methylumbelliferyl beta-D-glucopyranoside", "4-methyl-2-oxo-2H-chromen-7-yl beta-D-glucopyranoside"),
+        ("4-Methylumbelliferyl-beta-D-glucopyranoside", "4-methyl-2-oxo-2H-chromen-7-yl beta-D-glucopyranoside"),
+        ("alpha-D-Glucopyranosyl bromide, tetraacetate", "2,3,4,6-tetra-O-acetyl-alpha-D-glucopyranosyl bromide"),
+        ("D-Ribofuranosyl chloride, tribenzoate", "2,3,5-tri-O-benzoyl-D-ribofuranosyl chloride"),
+        ("9-(5-O[bis(4-methoxyphenyl)phenylmethyl]-beta-Dribofuranosyl)-9Hpurine", "9-(5-O-[bis(4-methoxyphenyl)phenylmethyl]-beta-D-ribofuranosyl)-9H-purine"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // C6 の立体 (D-glycero = R) は CIP で確かめた
+    same("methyl D-glycero-alpha-D-manno-heptopyranoside", "CO[C@H]1O[C@H]([C@H](O)CO)[C@@H](O)[C@H](O)[C@@H]1O");
+    // CAS: P に OH と OPh
+    same("N-(hydroxyphenoxyphosphinyl)glycine", "OC(=O)CNP(=O)(O)Oc1ccccc1");
+    assert!(name2struct::parse("4-methylumbelliferylguanidinobenzoate").is_err());
+}

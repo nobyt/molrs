@@ -109,6 +109,45 @@ pub(super) fn sugar_o_locants(n: Normalized) -> Normalized {
     assemble(&n, &pieces)
 }
 
+/// `alpha-D-Glucopyranosyl bromide, tetraacetate`: 酢酸 (安息香酸) のエステルは糖の残りの OH の全部に付く
+/// (1 位はハロゲン)。`2,3,4,6-tetra-O-acetyl-alpha-D-glucopyranosyl bromide`。
+/// `hydroxyphenoxyphosphinyl` (CAS) は P に OH と OPh: `hydroxy(phenoxy)phosphinyl`
+pub(super) fn glycosyl_halide_esters(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    if let Some(i) = lo.find("hydroxyphenoxyphosphin").filter(|&i| i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric() && !lo[..i].ends_with("-")) {
+        let (a, e) = (i + 7, i + 14);
+        let len = n.text.len();
+        let m = assemble(&n, &[Piece::Src(0..a), Piece::Lit("(", a), Piece::Src(a..e), Piece::Lit(")", e), Piece::Src(e..len)]);
+        return glycosyl_halide_esters(m);
+    }
+    const FORMS: &[(&str, &str, &str)] = &[
+        ("glucopyranosyl", "2,3,4,6", "tetra"), ("galactopyranosyl", "2,3,4,6", "tetra"), ("mannopyranosyl", "2,3,4,6", "tetra"),
+        ("xylopyranosyl", "2,3,4", "tri"), ("arabinopyranosyl", "2,3,4", "tri"), ("ribopyranosyl", "2,3,4", "tri"), ("lyxopyranosyl", "2,3,4", "tri"),
+        ("rhamnopyranosyl", "2,3,4", "tri"), ("fucopyranosyl", "2,3,4", "tri"),
+        ("ribofuranosyl", "2,3,5", "tri"), ("arabinofuranosyl", "2,3,5", "tri"), ("xylofuranosyl", "2,3,5", "tri"),
+    ];
+    let Some((head, tail)) = lo.split_once(' ') else { return n };
+    let Some(&(w, locs, m)) = FORMS.iter().find(|f| head.ends_with(f.0)) else { return n };
+    // 置換基のない糖だけ
+    let pre = &head[..head.len() - w.len()];
+    if !matches!(pre, "alpha-d-" | "beta-d-" | "alpha-l-" | "beta-l-" | "a-d-" | "b-d-" | "a-l-" | "b-l-" | "d-" | "l-") {
+        return n;
+    }
+    let Some((hal, ester)) = tail.split_once(' ') else { return n };
+    let hal = hal.trim_end_matches(',');
+    if !matches!(hal, "fluoride" | "chloride" | "bromide" | "iodide") {
+        return n;
+    }
+    let Some(acyl) = ester.strip_prefix(m).and_then(|e| match e {
+        "acetate" => Some("acetyl"),
+        "benzoate" => Some("benzoyl"),
+        _ => None,
+    }) else { return n };
+    let lit = format!("{locs}-{m}-O-{acyl}-");
+    let e = head.len() + 1 + hal.len();
+    assemble(&n, &[Piece::Lit(&lit, 0), Piece::Src(0..e)])
+}
+
 /// `estradiol 3-glucuronide`, `Morphine 3-O-beta-D-glucuronide`, `phenyl beta-D-glucopyranosiduronic acid`:
 /// β-D-グルクロン酸の配糖体 (語のない立体は β-D、PubChem の既定)
 pub(super) fn glucuronide(n: Normalized) -> Normalized {
@@ -779,6 +818,8 @@ pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     ("quinovo", false), ("fructo", true), ("sorbo", true), ("tagato", true), ("psico", true), ("threo", false), ("erythro", false), ("apio", false),
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
+    // `D-glycero-beta-D-gluco-heptopyranose` を書き直した形
+    ("dgglucohepto", false), ("lgglucohepto", false), ("dgmannohepto", false), ("lgmannohepto", false), ("dggalactohepto", false), ("lggalactohepto", false),
 ];
 
 /// 立体のないアルジトール `1-deoxy-1-(methylamino)hexitol`, `1,6-dideoxy-1,6-diiodohexitol`, `pentitol` →
