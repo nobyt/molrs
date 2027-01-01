@@ -2063,3 +2063,16 @@ fn carotenoids_and_retinoids() {
         same(name, want);
     }
 }
+
+#[test]
+fn more_natural_product_parents() {
+    for (name, want) in [
+        ("matridin-15-one", "C1CC(=O)N2C[C@@H]3CCCN4[C@@H]3[C@@H]([C@H]2C1)CCC4"),
+        ("(5alpha,25S)-spirosolan-3beta-ol", "C[C@H]1[C@H]2[C@H](C[C@@H]3[C@@]2(CC[C@H]4[C@H]3CC[C@@H]5[C@@]4(CC[C@@H](C5)O)C)C)OC16CC[C@H](C)CN6"),
+        ("cedran-8-ol", "CC1(O)CC[C@@]23C[C@@H]1C([C@@H]2CC[C@H]3C)(C)C"),
+        ("thujan-3-one", "CC1C2CC2(CC1=O)C(C)C"),
+        ("18-oxayohimban", "C1COC[C@@H]2[C@@H]1C[C@H]3C4=C(CCN3C2)C5=CC=CC=C5N4"),
+    ] {
+        same(name, want);
+    }
+}
