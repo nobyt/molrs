@@ -11,7 +11,7 @@ fn neighbours(c: &Component, i: usize) -> Vec<(usize, BondOrder)> {
 }
 
 /// 原子を取り除いて番号を詰める。
-fn remove(c: &mut Component, gone: &[usize]) {
+pub(crate) fn remove(c: &mut Component, gone: &[usize]) {
     let mut map = vec![None; c.atoms.len()];
     let mut k = 0;
     for (i, m) in map.iter_mut().enumerate() {
@@ -128,7 +128,7 @@ fn centre(c: &Component, n: usize) -> Option<(usize, Vec<usize>)> {
 }
 
 /// 別の成分を取り込み、その番号のずれを返す。
-fn absorb(c: &mut Component, x: Component) -> usize {
+pub(crate) fn absorb(c: &mut Component, x: Component) -> usize {
     let n = c.atoms.len();
     c.atoms.extend(x.atoms);
     c.bonds.extend(x.bonds.into_iter().map(|b| Bond { a: b.a + n, b: b.b + n, order: b.order }));
@@ -462,7 +462,7 @@ fn split_ester(w: &str) -> Option<(&str, &str)> {
     })
 }
 
-fn wrap(name: &str, c: Component) -> Option<ParseResult> {
+pub(crate) fn wrap(name: &str, c: Component) -> Option<ParseResult> {
     // (構造を差し替えるための入れ物)
     let mut r = crate::parse("methane").ok()?;
     r.structure.components = vec![c];

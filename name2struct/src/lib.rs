@@ -16,8 +16,10 @@ mod condensed;
 mod condensed_sugar;
 pub mod dehyphen;
 mod detect;
+mod boron;
 mod cyclic;
 mod fallback;
+mod glycoside;
 mod isotope_suffix;
 mod lipid;
 use fallback::*;
@@ -267,6 +269,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
     }
+    if let Some(r) = boron::parse_boron(name) {
+        return Ok(r);
+    }
     if let Some(r) = cyclic::parse_cyclic(name) {
         return Ok(r);
     }
@@ -472,6 +477,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     if let Some(r) = parse_inner_salt(name) {
+        return Ok(r);
+    }
+    if let Some(r) = glycoside::parse_glycoside(name).or_else(|| boron::parse_boron_late(name)) {
         return Ok(r);
     }
     if let Some(r) = silyl::parse_silylated(name, true).or_else(|| acetal::parse_acetal(name)) {

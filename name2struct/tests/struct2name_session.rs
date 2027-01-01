@@ -1661,3 +1661,39 @@ fn salt_words_and_mixtures() {
     // 硫酸抱合体の塩を、遊離の硫酸の塩に分けない
     assert!(name2struct::parse("Testosterone Sulfate Triethylamine Salt").is_err());
 }
+
+/// 母体の名前と糖の語 (`Testosterone beta-D-glucuronide`)。
+#[test]
+fn glycoside_words() {
+    for (name, want) in [
+        ("7-Hydroxycoumarin beta-D-glucuronide", "O=c1ccc2ccc(O[C@@H]3O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]3O)cc2o1"),
+        ("4-nitrophenol glucuronide sodium salt", "[Na+].O=[N+]([O-])c1ccc(O[C@@H]2O[C@H](C(=O)[O-])[C@@H](O)[C@H](O)[C@H]2O)cc1"),
+        ("4-nitrophenol glucuronide methyl ester", "O=[N+]([O-])c1ccc(O[C@@H]2O[C@H](C(=O)OC)[C@@H](O)[C@H](O)[C@H]2O)cc1"),
+        ("Ethyl glucoside", "CCO[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Decyl alpha-D-glucoside", "CCCCCCCCCCO[C@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Benzoic acid acyl glucuronide", "O=C(c1ccccc1)O[C@@H]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Estradiol 3-glucoside", "C[C@]12CC[C@H]3[C@@H](CCc4cc(O[C@@H]5O[C@H](CO)[C@@H](O)[C@H](O)[C@H]5O)ccc43)[C@@H]1CC[C@@H]2O"),
+        ("tert-Butyl glucoside", "CC(C)(C)O[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+    ] {
+        same(name, want);
+    }
+    // OH が 2 つあって位置がない
+    assert!(name2struct::parse("Estradiol glucoside").is_err());
+}
+
+/// ボロン酸のジオールエステル (混合物ではない) とトリフルオロボラート。
+#[test]
+fn boronic_esters() {
+    for (name, want) in [
+        ("(3-Chloro-1H-indol-6-yl)boronic acid pinacol ester", "CC1(C)OB(c2ccc3c(Cl)c[nH]c3c2)OC1(C)C"),
+        ("(4-aminophenyl)boronic acid pinacol ester hydrochloride", "Cl.CC1(C)OB(c2ccc(N)cc2)OC1(C)C"),
+        ("Pyridine-3-boronic acid neopentylglycol ester", "CC1(C)COB(c2cccnc2)OC1"),
+        ("2,6-Dimethylphenylboronic acid MIDA ester", "B1(OC(=O)CN(CC(=O)O1)C)c1c(C)cccc1C"),
+        ("9,9-Dimethylfluorene-2,7-diboronic acid bis(pinacol) ester", "CC1(C)c2cc(B3OC(C)(C)C(C)(C)O3)ccc2-c2ccc(B3OC(C)(C)C(C)(C)O3)cc21"),
+        ("Potassium 2-thiophenetrifluoroborate", "[K+].F[B-](F)(F)c1cccs1"),
+        ("Potassium trifluoro(2-phenylcyclopropyl)borate", "[K+].F[B-](F)(F)C1CC1c1ccccc1"),
+        ("Propane-1,2-diol, butylboronate", "CCCCB1OCC(C)O1"),
+    ] {
+        same(name, want);
+    }
+}
