@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod bridged;
 mod peptide;
 mod carbohydrate;
 mod flavonoid;
@@ -264,6 +265,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
+    n = bridged::amino_amide_acyl(n);
+    n = bridged::bridged_nitrogen(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = upper_ortho_meta_para(n);
@@ -330,7 +333,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = thiobenzoic(n);
     n = bare_carboxamide(n);
     n = amido_imidoyl(n);
-    n = bare_mono_hydro(n);
+    n = bare_mono_hydro(oxohydro_n_yl(n));
     n = bracket_leading_linker(n);
     n = mult_di_paren(n);
     n = ent_to_parent(n);
@@ -2266,6 +2269,52 @@ fn phosphine_sulfide(n: Normalized) -> Normalized {
         }
     }
     phosphorane(n)
+}
+
+/// ロカントのない `4-methyl-2-oxohydroquinolyl`, `2-oxo-1,2-dihydropyridyl` は N で付く (C で付くものはロカントを書く)
+/// → `4-methyl-2-oxoquinolin-1(2H)-yl`。
+fn oxohydro_n_yl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut last = 0;
+    for (i, _) in lo.match_indices("oxo") {
+        // ケトンの位置
+        let d = if lo[..i].ends_with("thi") { i - 3 } else { i };
+        if i < last || d < 2 || b[d - 1] != b'-' || !b[d - 2].is_ascii_digit() || d > 2 && (b[d - 3].is_ascii_digit() || b[d - 3] == b',') {
+            continue;
+        }
+        let at = b[d - 2] as char;
+        let j = i + 3;
+        let rest = lo[j..].trim_start_matches('-');
+        let k = lo.len() - rest.len();
+        let Some(h) = ["hydro".to_string(), format!("1,{at}-dihydro")].iter().find(|h| rest.starts_with(h.as_str())).map(|h| k + h.len()) else { continue };
+        let Some((w, stem, ok)) = [
+            ("pyridyl", "pyridin", "24"),
+            ("pyridinyl", "pyridin", "24"),
+            ("quinolyl", "quinolin", "24"),
+            ("quinolinyl", "quinolin", "24"),
+            ("pyrimidinyl", "pyrimidin", "26"),
+            ("pyridazinyl", "pyridazin", "6"),
+            ("quinoxalinyl", "quinoxalin", "2"),
+        ]
+        .into_iter()
+        .find(|x| lo[h..].starts_with(x.0)) else { continue };
+        // `6-oxohydropyridyl` は 1(6H) でなく 1(2H) と書くべきだが、同じ位置を指す
+        if !(ok.contains(at) || at == '6' && stem == "pyridin") || lo[h + w.len()..].starts_with(|c: char| c.is_ascii_alphabetic()) && lo[h + w.len()..].starts_with("idene") {
+            continue;
+        }
+        pieces.push(Piece::Src(last..j));
+        pieces.push(Piece::Lit(stem, h));
+        pieces.push(Piece::Lit(["-1(2H)-yl", "-1(4H)-yl", "-1(6H)-yl"][(at as usize - '2' as usize) / 2], h));
+        last = h + w.len();
+    }
+    if pieces.is_empty() {
+        return n;
+    }
+    pieces.push(Piece::Src(last..t.len()));
+    assemble(&n, &pieces)
 }
 
 /// `triphenylphosphorane`, `triphenylphosphoranylidene` → `triphenyl-lambda5-phosphane`, `...-lambda5-phosphanylidene`。

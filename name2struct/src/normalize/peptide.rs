@@ -920,22 +920,35 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
                 if parent.is_none() {
                     let el = t[pos..].bytes().take_while(|c| matches!(c, b'O' | b'S' | b'N')).count();
                     let dg = t[pos + el..].bytes().take_while(|c| c.is_ascii_digit()).count();
-                    if el == 1 && t[pos + el + dg..].starts_with('-') {
+                    // (`L-ornithyl-4-fluoro-N-quinolin-6-yl-D-phenylalaninamide` も)
+                    // (側鎖の N に付いた `N5-glycyl-N2-…` は母体の N のアシルではない)
+                    let side = t[..i].strip_suffix('-').is_some_and(|h| h.ends_with(|c: char| ('3'..='9').contains(&c)) && h[..h.len() - 1].ends_with('N'));
+                    if (el == 1 || el == 0 && dg > 0) && !side && t[pos + el + dg..].starts_with('-') {
                         let w0 = pos + el + dg + 1;
                         for (k, _) in t[w0..].match_indices('-') {
                             let word = &t[w0..w0 + k];
-                            // `N-(4-nitrophenyl)-L-alaninamide`: 括弧で始まり釣り合って閉じた語も
-                            let paren = word.starts_with(['(', '['])
-                                && word.ends_with([')', ']'])
-                                && word.bytes().fold(0i32, |d, c| match c {
-                                    b'(' | b'[' | b'{' => d + 1,
-                                    b')' | b']' | b'}' => d - 1,
-                                    _ => d,
-                                }) == 0;
-                            if !paren && word.contains(['(', '[']) {
+                            // 釣り合った括弧と、数字のロカント、`-N-` でつないだ基だけ
+                            // (`N-(4-nitrophenyl)-L-alaninamide`, `N-benzyl-N-prop-2-en-1-yl-L-…`)
+                            let mut d = 0i32;
+                            let mut plain = true;
+                            for (i, c) in word.bytes().enumerate() {
+                                match c {
+                                    b'(' | b'[' | b'{' => d += 1,
+                                    b')' | b']' | b'}' => d -= 1,
+                                    _ if d > 0 => {}
+                                    b'N' | b'O' | b'S' => plain &= i > 0 && word.as_bytes()[i - 1] == b'-' && word.as_bytes().get(i + 1).is_some_and(|c| *c == b'-' || c.is_ascii_digit()),
+                                    c => plain &= c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'\''),
+                                }
+                                if d < 0 {
+                                    break;
+                                }
+                            }
+                            // 括弧の途中と、元素ロカント `…-N` の後では切れない
+                            let tail = word.trim_end_matches(|c: char| c.is_ascii_digit());
+                            if d > 0 || ["-N", "-O", "-S"].iter().any(|w| tail.ends_with(w)) {
                                 continue;
                             }
-                            if word.is_empty() || !paren && !word.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') {
+                            if word.is_empty() || d < 0 || !plain {
                                 break;
                             }
                             let q2 = w0 + k + 1;
