@@ -86,7 +86,7 @@ pub(super) fn sugar_o_locants(n: Normalized) -> Normalized {
             i = q + 3;
             continue;
         }
-        let Some(m) = ["di", "tri", "tetra", "bis", "tris", "tetrakis"].iter().find(|m| rest.starts_with(&format!("{m}-O-"))) else {
+        let Some(m) = ["di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "bis", "tris", "tetrakis", "pentakis", "hexakis", "heptakis", "octakis"].iter().find(|m| rest.starts_with(&format!("{m}-O-"))) else {
             i = q;
             continue;
         };

@@ -52,7 +52,7 @@ fn unprimed(s: &str) -> String {
                 '(' | '[' | '{' => d += 1,
                 ')' | ']' | '}' => d -= 1,
                 x if d == 0 && x.is_ascii_digit() => match c.get(i + 1) {
-                    Some('\'') => drop.push(i + 1),
+                    Some('\'') => drop.extend((i + 1..c.len()).take_while(|&j| c[j] == '\'')),
                     Some('-' | ',') => bare = true,
                     _ => {}
                 },
@@ -290,10 +290,142 @@ fn umbelliferyl(name: &str) -> Option<String> {
     Some(format!("{}{pre}{sep}2-oxo-2H-chromen-7-yl{tail}", &name[..st]))
 }
 
+/// `phenyl beta-D-glucopyranoside tetraacetate` → `phenyl 2,3,4,6-tetra-O-acetyl-beta-D-glucopyranoside`
+/// (置換基のない糖で、空いている OH の数と合うとき)
+fn peracylated_glycoside(s: &str) -> Option<String> {
+    let (h, w) = s.rsplit_once(' ')?;
+    let h = h.trim_end_matches(',');
+    let (m, n, a) = [("tetraacetate", "tetra", 4, "acetyl"), ("tetrabenzoate", "tetra", 4, "benzoyl"), ("triacetate", "tri", 3, "acetyl"), ("tribenzoate", "tri", 3, "benzoyl")]
+        .iter()
+        .find(|x| x.0 == w)
+        .map(|x| (x.1, x.2, x.3))?;
+    let low = h.to_ascii_lowercase();
+    let core = low.strip_suffix("ide")?;
+    let (ring, stem) = ["pyranos", "furanos"].iter().find_map(|r| {
+        let q = core.strip_suffix(r)?;
+        ["gluco", "galacto", "manno", "xylo", "arabino", "ribo", "rhamno", "fuco"].iter().find(|st| q.ends_with(**st)).map(|st| (*r, *st))
+    })?;
+    let locs = free_oxygens(stem, ring);
+    if locs.split(',').count() != n {
+        return None;
+    }
+    let pre = &low[..core.len() - ring.len() - stem.len()];
+    let cfg = ["alpha-d-", "beta-d-", "alpha-l-", "beta-l-", "d-", "l-"].iter().find(|c| pre.ends_with(**c))?;
+    let st = pre.len() - cfg.len();
+    let ag = h[..st].trim_end_matches(['-', ' ']);
+    // アグリコンは基 (糖の接頭語 `1-azido-1-deoxy` ではない)
+    let al = ag.to_ascii_lowercase();
+    if st == ag.len() || !(al.ends_with("yl") || al.ends_with("yl)")) || al.contains("osyl") || al.contains("-o-") || al.contains("deoxy") {
+        return None;
+    }
+    Some(format!("{ag} {locs}-{m}-O-{a}-{}", &h[st..]))
+}
+
+/// 括弧の外の位置で、`w` の始まりをすべて
+fn outside(s: &str, w: &str) -> Vec<usize> {
+    let mut d = 0i32;
+    let mut at = vec![0i32; s.len() + 1];
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' | '[' | '{' => d += 1,
+            ')' | ']' | '}' => d -= 1,
+            _ => {}
+        }
+        at[i] = d;
+    }
+    s.match_indices(w).map(|x| x.0).filter(|&i| at[i] == 0).collect()
+}
+
+/// 1 語に書いた配糖体 `12-mercaptododecyl-beta-D-galactopyranosyl-(1->4)-beta-D-glucopyranoside`,
+/// `cholesteryl-6-O-…-glucopyranoside`: アグリコンの後で切る
+fn split_aglycone(s: &str) -> Option<String> {
+    if s.contains(' ') || !(s.ends_with("pyranoside") || s.ends_with("furanoside")) {
+        return None;
+    }
+    let k = outside(s, "yl-").into_iter().find(|&k| {
+        let r = &s[k + 3..];
+        let n = r.bytes().take_while(u8::is_ascii_digit).count();
+        !s[..k].ends_with("os") && (r.starts_with("alpha-") || r.starts_with("beta-") || n > 0 && r[n..].starts_with("-O-"))
+    })?;
+    // (`2-O-benzyl-beta-D-…` のように糖の O に付く基ではない)
+    if outside(&s[..k], "-O-").len() + outside(&s[..k], "deoxy").len() > 0 {
+        return None;
+    }
+    Some(format!("{} {}", &s[..k + 2], &s[k + 3..]))
+}
+
+/// `3-O-(6''-O-galloyl)-beta-D-glucopyranoside` → `3-O-(6-O-galloyl-beta-D-glucopyranoside)`
+fn acyl_in_brackets(s: &str) -> Option<String> {
+    let k = s.find("-O-(")?;
+    let open = k + 3;
+    let e = closing(s, open)?;
+    let inner = &s[open + 1..e];
+    let n = inner.bytes().take_while(u8::is_ascii_digit).count();
+    let r = inner[n..].trim_start_matches('\'').strip_prefix("-O-")?;
+    let tail = s[e + 1..].strip_prefix('-')?;
+    let plain = (tail.starts_with("alpha-") || tail.starts_with("beta-")) && tail.ends_with("pyranoside") && !tail.contains(['(', ' ']);
+    (n > 0 && plain && !inner.contains("osyl") && r.ends_with("oyl")).then(|| format!("{}({}-O-{r}-{tail})", &s[..open], &inner[..n]))
+}
+
+/// `2,3,4,6-tetra-O-acetyl-N-phenyl-beta-D-galactopyranosylamine` → `(phenyl)[…galactopyranosyl]amine`
+fn n_substituted_glycosylamine(s: &str) -> Option<String> {
+    let core = s.strip_suffix("amine").filter(|c| c.ends_with("osyl") && c.contains("-O-") && !c.contains(' '))?;
+    let n = outside(core, "N-").into_iter().find(|&i| i == 0 || core[..i].ends_with('-'))?;
+    let r = &core[n + 2..];
+    let e = match r.chars().next()? {
+        '(' | '[' => closing(r, 0)? + 1,
+        _ => r.find('-')?,
+    };
+    let (g, rest) = (&r[..e], r[e..].strip_prefix('-')?);
+    if g.ends_with("ylidene") || g.ends_with("ylidene)") {
+        return None;
+    }
+    let g = if g.starts_with(['(', '[']) { g.to_string() } else { format!("({g})") };
+    Some(format!("{g}[{}{rest}]amine", &core[..n]))
+}
+
+/// `a-D-`, `b-d-`, `alpha-d-` → `alpha-D-` など (語か括弧か接頭語の始まりで)
+fn anomers(s: &str) -> String {
+    let mut t = s.to_string();
+    for (a, b) in [("a", "alpha"), ("b", "beta"), ("A", "alpha"), ("B", "beta"), ("alpha", "alpha"), ("beta", "beta")] {
+        for side in ["D", "L"] {
+            for x in [side.to_string(), side.to_ascii_lowercase()] {
+                for lead in ["-", "(", "[", " "] {
+                    t = t.replace(&format!("{lead}{a}-{x}-"), &format!("{lead}{b}-{side}-"));
+                }
+            }
+        }
+    }
+    t
+}
+
 /// 綴りだけの直し
 fn spelling(s: &str) -> String {
-    let mut t = upper_o(&lost_hyphens(s));
+    let mut t = anomers(&upper_o(&lost_hyphens(s)));
+    for a in ["p-methoxybenzyl", "p-methoxybenzoyl", "p-nitrobenzoyl", "p-nitrobenzyl", "p-chlorobenzoyl", "p-chlorobenzyl", "p-bromobenzoyl"] {
+        t = t.replace(&format!("-O-{a}-"), &format!("-O-(4-{})-", &a[2..]));
+    }
+    for a in ["trans-p-coumaroyl", "E-p-coumaroyl", "(E)-p-coumaroyl", "trans-caffeoyl", "E-caffeoyl", "(E)-caffeoyl", "trans-feruloyl", "E-feruloyl", "(E)-feruloyl", "trans-cinnamoyl", "(E)-cinnamoyl"] {
+        t = t.replace(a, a.trim_start_matches("trans-").trim_start_matches("E-").trim_start_matches("(E)-"));
+    }
+    for side in ["D", "L"] {
+        for a in ["alpha-", "beta-", ""] {
+            for c in ["gluco", "galacto", "manno"] {
+                t = t.replace(&format!("{a}{side}-thio{c}pyranoside"), &format!("1-thio-{a}{side}-{c}pyranoside"));
+            }
+        }
+    }
+    // 糖だけの `beta-D-galactopyranoside pentaacetate`
+    for w in ["pentaacetate", "pentabenzoate"] {
+        if let Some(h) = t.strip_suffix(w).and_then(|h| h.strip_suffix("pyranoside ")).filter(|h| !h.contains(' ') && h.len() < 20) {
+            t = format!("{h}pyranose {w}");
+        }
+    }
+    t = peracylated_glycoside(&t).unwrap_or(t);
     for (a, b) in [
+        ("-4,6-(4-methoxybenzylidene)-", "-4,6-O-(4-methoxybenzylidene)-"), (" 4,6-(4-methoxybenzylidene)-", " 4,6-O-(4-methoxybenzylidene)-"),
+        ("desoxy", "deoxy"), ("glucuronopyranos", "glucopyranuronos"), ("galacturonopyranos", "galactopyranuronos"),
+        ("osyl amine", "osylamine"), ("cholesteryl", "cholest-5-en-3beta-yl"), ("Cholesteryl", "cholest-5-en-3beta-yl"),
         ("?-D-", "D-"), ("?-L-", "L-"), ("beta-delta-", "beta-D-"), ("alpha-delta-", "alpha-D-"),
         ("-Di-O-", "-di-O-"), ("-Tri-O-", "-tri-O-"), ("-Tetra-O-", "-tetra-O-"), ("-Bis-O-", "-bis-O-"),
         ("D-2-deoxyribofuranos", "D-2'-deoxyribofuranos"), ("alpha-D-2'-deoxyribofuranos", "2-deoxy-alpha-D-ribofuranos"), ("beta-D-2'-deoxyribofuranos", "2-deoxy-beta-D-ribofuranos"),
@@ -337,6 +469,9 @@ fn spelling(s: &str) -> String {
         for r in ["pyranoside", "furanoside"] {
             t = t.replace(&format!(" thio{c}{r}"), &format!(" 1-thio-{c}{r}"));
         }
+    }
+    for f in [acyl_in_brackets, split_aglycone, n_substituted_glycosylamine] {
+        t = f(&t).unwrap_or(t);
     }
     acyl_oxygens(&glycosyloxy(&unprimed(&unwrapped_residue(&heptoses(&t)))))
 }
@@ -390,6 +525,13 @@ fn unplaced_residue(low: &str) -> bool {
 /// `2-(acylamino)glucopyranose` で deoxy がない: OH と並べて付けることになるので読まない
 fn amino_without_deoxy(low: &str) -> bool {
     !low.contains("deoxy") && ["gluco", "galacto", "manno"].iter().any(|s| ["amino)", "amino)-", "amino", "amino-", "amido)", "amido-", "amido"].iter().any(|a| low.contains(&format!("{a}{s}pyranos"))))
+}
+
+/// `…oside` で終わる名前が、ばらばらの中性分子の混合物に読まれていない
+/// (`…-28-oic acid 3beta-O-…glucuronopyranoside`)
+pub(crate) fn one_compound(name: &str, r: &crate::ParseResult) -> bool {
+    let c = &r.structure.components;
+    c.len() <= 1 || c.iter().any(|x| x.charge() != 0) || name.contains(';') || !name.to_ascii_lowercase().ends_with("oside")
 }
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
