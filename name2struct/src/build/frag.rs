@@ -11,6 +11,8 @@ use crate::structure::{Atom, Bond, BondOrder, Component, LocantLabel, StereoDesc
 
 /// 接頭語 `ylo` を表す仮の水素の質量数。
 pub const YLO: u16 = 999;
+/// 金属の上の水素の接頭語 `hydrido` (`chloro(hydrido)ruthenium(2+)`) を表す仮の水素の質量数。
+pub const HYDRIDO: u16 = 997;
 
 #[derive(Debug, Clone)]
 pub struct BAtom {
@@ -287,6 +289,26 @@ impl Frag {
     }
 
     /// 結合次数の和 (mancude 結合は 1 と数える)。
+    /// 環の原子か (結合をたどって、別の結合から戻れる)
+    fn on_cycle(&self, a: usize) -> bool {
+        let ns = self.neighbors(a);
+        ns.iter().any(|&start| {
+            let mut seen = vec![false; self.atoms.len()];
+            seen[a] = true;
+            seen[start] = true;
+            let mut stack = vec![start];
+            while let Some(x) = stack.pop() {
+                for y in self.neighbors(x) {
+                    if !seen[y] {
+                        seen[y] = true;
+                        stack.push(y);
+                    }
+                }
+            }
+            ns.iter().any(|&o| o != start && seen[o])
+        })
+    }
+
     pub fn used_valence(&self, a: usize) -> u8 {
         self.bonds
             .iter()
@@ -903,6 +925,27 @@ impl Frag {
             }
             self.remove_atom(i);
         }
+        // `hydrido`: 付いた金属の水素の数にする
+        let mut hydrides: Vec<(usize, u8)> = Vec::new();
+        while let Some(i) = self.atoms.iter().position(|a| a.isotope == Some(HYDRIDO)) {
+            let ns = self.neighbors(i);
+            let &[n] = ns.as_slice() else { return Err(BuildError::Semantic("hydrido needs one metal atom".into())) };
+            if matches!(self.atoms[n].elem.as_str(), "H" | "C" | "N" | "O" | "F" | "P" | "S" | "Cl" | "Br" | "I" | "Se" | "Si") {
+                return Err(BuildError::Semantic(format!("hydrido on {}", self.atoms[n].elem)));
+            }
+            self.remove_atom(i);
+            let n = if n > i { n - 1 } else { n };
+            for h in hydrides.iter_mut().filter(|h| h.0 > i) {
+                h.0 -= 1;
+            }
+            match hydrides.iter_mut().find(|h| h.0 == n) {
+                Some(h) => h.1 += 1,
+                None => hydrides.push((n, 1)),
+            }
+        }
+        for (n, k) in hydrides {
+            self.atoms[n].lambda = Some(self.used_valence(n) + k);
+        }
         self.kekulize()?;
         let mut atoms = Vec::with_capacity(self.atoms.len());
         for i in 0..self.atoms.len() {
@@ -918,7 +961,7 @@ impl Frag {
                 None => {
                     let vals = valences(&a.elem, a.charge);
                     // 金属 (`cyclohexylmercury`) には水素を補わない (`indiganuide` は [InH4-])
-                    if vals.is_empty() || a.bare || a.lambda.is_none() && a.charge >= 0 && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") {
+                    if vals.is_empty() || a.bare || a.lambda.is_none() && a.charge >= 0 && matches!(a.elem.as_str(), "Hg" | "Zn" | "Cd" | "Tl" | "In") && !(matches!(a.elem.as_str(), "Tl" | "In") && self.on_cycle(i)) {
                         0
                     } else {
                         match vals.iter().find(|&&v| v >= used) {

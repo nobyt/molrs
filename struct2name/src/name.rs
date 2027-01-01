@@ -2057,6 +2057,7 @@ impl<'a> Namer<'a> {
                 Some(3) => Ok(Sub::simple("tritio")),
                 Some(1) => Ok(Sub::simple("protio")),
                 Some(YLO) => Ok(Sub::simple("ylo")),
+                Some(crate::mol::HYDRIDO) => Ok(Sub::simple("hydrido")),
                 Some(LINK) => Ok(Sub::simple("\u{1}")),
                 _ => Err(NameError::Unsupported("hydrogen substituent".into())),
             },

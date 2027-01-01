@@ -1450,3 +1450,20 @@ fn flavonoid_glycosides() {
         same(name, same_as);
     }
 }
+
+/// 金属の水素 `hydrido` と、3 価の母体水素化物としての In/Tl の環
+#[test]
+fn metal_hydrides() {
+    for (name, same_as) in [
+        ("chloro(hydrido)ruthenium(2+)", "Cl[RuH+2]"),
+        ("chlorodihydridorhodium", "Cl[RhH2]"),
+        ("hydrido(sulfanylidene)rhodium", "S=[RhH]"),
+        ("hydrido(phenyl)palladium", "c1ccccc1[PdH]"),
+        ("indigetane", "C1C[InH]C1"),
+        ("1-methylindigolane", "C[In]1CCCC1"),
+        ("dimethylthallium", "C[Tl]C"),
+    ] {
+        same(name, same_as);
+    }
+    assert!(name2struct::parse("hydridobenzene").is_err());
+}

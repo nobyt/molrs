@@ -2531,3 +2531,18 @@ fn cycloalka_annulenes() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// Ga, In, Tl は Al と同じ母体水素化物 (P-68.1)、遷移金属の水素は `hydrido`
+#[test]
+fn group_13_and_metal_hydrides() {
+    for (smi, want) in [
+        ("C[Ga](C)C", "trimethylgallane"),
+        ("C[In](C)c1ccc(cc1)C(=O)O", "4-(dimethylindiganyl)benzoic acid"),
+        ("CC(=O)O[Tl](C)C", "dimethylthallanyl acetate"),
+        ("C1C[InH]C1", "indigetane"),
+        ("Cl[RuH+2]", "chloro(hydrido)ruthenium(2+)"),
+        ("c1ccccc1[PdH]", "hydrido(phenyl)palladium"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

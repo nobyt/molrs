@@ -97,6 +97,8 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["protio"], "[1H]", None, ALL, Plain),
     // 置換基の不対電子 (P-71.5)。質量数 999 の水素として付け、最後にラジカルへ変える
     g(&["ylo"], "[999H]", None, ALL, Plain),
+    // 金属の水素 (IR-9.2.2)
+    g(&["hydrido"], "[997H]", None, ALL, Plain),
     g(&["fluoro"], "F", None, ALL, Plain),
     g(&["chloro"], "Cl", None, ALL, Plain),
     g(&["bromo"], "Br", None, ALL, Plain),
