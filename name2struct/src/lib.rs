@@ -225,6 +225,31 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     let r = fallback::ionize_alkali_salt(name, parse_here(name));
+    if let Some(t) = r.as_ref().ok().and_then(|r| phenols::sulfate_ester(name, r)) {
+        if let Ok(mut e) = parse_here(&t) {
+            if e.structure.components.len() == 1 {
+                retarget_result(&mut e, name);
+                return Ok(e);
+            }
+        }
+    }
+    // `testosterone sulfate triethylamine salt`: 硫酸エステルとアミンの 2 成分。遊離の硫酸には分けない
+    if let Some((base, amine)) = phenols::sulfate_amine_salt(name) {
+        let salt = parse(base).ok().filter(|b| b.structure.components.len() == 1).and_then(|mut e| {
+            e.structure.components.extend(parse(amine).ok()?.structure.components);
+            Some(e)
+        });
+        return match salt {
+            Some(mut e) => {
+                retarget_result(&mut e, name);
+                Ok(e)
+            }
+            None => Err(BuildError::Syntax("the sulfate ester would be read as free sulfuric acid".into())),
+        };
+    }
+    if r.as_ref().is_ok_and(|r| phenols::stray_ether(name, r)) {
+        return Err(BuildError::Syntax("the methyl ether would be read as a separate molecule".into()));
+    }
     // `quinovic acid 3-O-alpha-L-rhamnopyranoside`: 配糖体を別々の分子に分けない
     if r.as_ref().is_ok_and(|r| !repair_sugar::one_glycoside(name, r)) {
         return Err(BuildError::Syntax("the glycoside would be read as separate molecules".into()));

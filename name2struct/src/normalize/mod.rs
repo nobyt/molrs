@@ -3023,6 +3023,26 @@ const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("cycloartenol", "cycloart-24-en-3beta-ol"),
     ("sclareol", "labd-14-ene-8,13-diol"),
     // ステロール
+    ("24,25-dihydrolanosterol", "lanost-8-en-3beta-ol"),
+    ("dihydrolanosterol", "lanost-8-en-3beta-ol"),
+    ("lanosterol", "lanosta-8,24-dien-3beta-ol"),
+    ("24-methylenecycloartanol", "24-methylidenecycloartan-3beta-ol"),
+    ("cycloartanol", "cycloartan-3beta-ol"),
+    ("friedelin", "friedelan-3-one"),
+    ("pomolic acid", "3beta,19alpha-dihydroxyurs-12-en-28-oic acid"),
+    ("alpha-spinasterol", "(22E)-5alpha-stigmasta-7,22-dien-3beta-ol"),
+    ("spinasterol", "(22E)-5alpha-stigmasta-7,22-dien-3beta-ol"),
+    ("isofucosterol", "(24Z)-stigmasta-5,24(28)-dien-3beta-ol"),
+    ("fucosterol", "(24E)-stigmasta-5,24(28)-dien-3beta-ol"),
+    ("desmosterol", "cholesta-5,24-dien-3beta-ol"),
+    ("lathosterol", "5alpha-cholest-7-en-3beta-ol"),
+    ("zymosterol", "5alpha-cholesta-8,24-dien-3beta-ol"),
+    ("7-dehydrocholesterol", "cholesta-5,7-dien-3beta-ol"),
+    ("24-methylenecholesterol", "24-methylidenecholest-5-en-3beta-ol"),
+    ("protopanaxadiol", "dammar-24-ene-3beta,12beta,20-triol"),
+    ("protopanaxatriol", "dammar-24-ene-3beta,6alpha,12beta,20-tetrol"),
+    ("stigmastanol", "5alpha-stigmastan-3beta-ol"),
+    ("sitostanol", "5alpha-stigmastan-3beta-ol"),
     ("brassicasterol", "(22E)-ergosta-5,22-dien-3beta-ol"),
     ("campesterol", "(24R)-ergost-5-en-3beta-ol"),
     ("ergosterol", "(22E)-ergosta-5,7,22-trien-3beta-ol"),
@@ -3098,6 +3118,14 @@ fn steroid_trivial(n: Normalized) -> Normalized {
             if lc[..i].ends_with(pre) && (i == pre.len() || !lc.as_bytes()[i - pre.len() - 1].is_ascii_alphanumeric()) {
                 st = i - pre.len();
             }
+        }
+        // 系統名の二重結合の記述子は名前の先頭へ (`25-hydroxycholecalciferol` → `(5Z,7E)-25-hydroxy-9,10-seco…`)
+        if let Some(k) = sys.find(")-").filter(|_| sys.starts_with('(') && st > 0) {
+            let (ez, core) = (&sys[..k + 2], &sys[k + 2..]);
+            let glue = lc.as_bytes()[st - 1].is_ascii_alphabetic() && core.starts_with(|c: char| c.is_ascii_digit());
+            let lit = if glue { format!("-{core}") } else { core.to_string() };
+            let pieces = [Piece::Lit(ez, 0), Piece::Src(0..st), Piece::Lit(&lit, st), Piece::Src(e..t.len())];
+            return assemble(&n, &pieces);
         }
         // 前に接頭語が続く (`2-ethoxyestradiol`, `1-methoxyestrone`): 系統名が数字で始まればハイフンを入れる
         let glue = st > 0 && lc.as_bytes()[st - 1].is_ascii_alphabetic() && sys.starts_with(|c: char| c.is_ascii_digit());

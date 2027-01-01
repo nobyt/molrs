@@ -51,7 +51,7 @@ const PARENTS: &[(&str, &[&str])] = &[
 /// 位置のない置換基を読まない母体 (以前からあるフラボノイドは、位置のない基を小さい番号に置いて読む)
 const STRICT: &[&str] = &["rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin"];
 /// 位置のない基・酸の語を読まないステロイドとトリテルペン
-const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin"];
+const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin", "calcitriol", "protopanaxadiol", "protopanaxatriol"];
 
 /// 酸素に付く基
 const ON_OXYGEN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "allyl", "acetyl", "benzoyl", "galloyl", "hydroxyethyl", "methoxy", "ethoxy", "benzyloxy", "acetoxy"];
@@ -134,6 +134,42 @@ fn proanthocyanidin(name: &str) -> Option<String> {
     }
 }
 
+/// ビタミン D: `1alpha,25-dihydroxycholecalciferol`, `25-hydroxyvitamin D3/25-hydroxycholecalciferol`
+fn vitamin_d(name: &str) -> Option<String> {
+    const PARENTS: &[(&str, &str, &str)] = &[
+        ("cholecalciferol", "5Z,7E", "9,10-secocholesta-5,7,10(19)-trien-3beta-ol"),
+        ("ergocalciferol", "5Z,7E,22E", "9,10-secoergosta-5,7,10(19),22-tetraen-3beta-ol"),
+        ("calcitriol", "5Z,7E", "9,10-secocholesta-5,7,10(19)-triene-1alpha,3beta,25-triol"),
+    ];
+    let mut t = name;
+    let low = name.to_ascii_lowercase();
+    // 2 つの書き方の並記: 接頭語が同じものだけ
+    if let Some((a, b)) = low.split_once('/') {
+        let pre = a.strip_suffix("vitamin d3").map(|x| (x, "cholecalciferol")).or_else(|| a.strip_suffix("vitamin d2").map(|x| (x, "ergocalciferol")))?;
+        if b.strip_suffix(pre.1)? != pre.0 {
+            return None;
+        }
+        t = &name[a.len() + 1..];
+    }
+    let low = t.to_ascii_lowercase();
+    let (w, ez, sys) = PARENTS.iter().find(|p| low.contains(p.0))?;
+    let i = low.find(w)?;
+    let (head, tail) = (&t[..i], &t[i + w.len()..]);
+    // 配置の書いてあるもの (`(5E)-`, `5,6-trans-`) と前後に語のあるもの、位置のない接頭語 (`hydroxy-`, `homo`, `epi`) は扱わない
+    let hl = head.to_ascii_lowercase();
+    if !tail.is_empty() && !matches!(tail.to_ascii_lowercase().as_str(), " acetate" | " benzoate" | " palmitate" | " sulfate" | " hydrate" | " monohydrate") {
+        return None;
+    }
+    if tail.starts_with(|c: char| c.is_ascii_alphanumeric()) || ["5e", "5z", "7e", "7z", "trans", "epi", "homo", "nor", "pre"].iter().any(|x| hl.contains(x)) || hl.contains(' ') {
+        return None;
+    }
+    if !(head.is_empty() || head.starts_with(|c: char| c.is_ascii_digit() || c == '(')) && !hl.starts_with("alpha-") {
+        return None;
+    }
+    let glue = if head.is_empty() || head.ends_with('-') { "" } else { "-" };
+    Some(format!("({ez})-{head}{glue}{sys}{tail}"))
+}
+
 pub(crate) enum Reading {
     AsIs,
     Respelled(String),
@@ -163,8 +199,16 @@ pub(crate) fn reading(name: &str) -> Reading {
             let word = t.chars().all(|c| c.is_ascii_alphabetic() || c == ' ') && !t.is_empty() && !FREE_WORDS.contains(&t);
             // (`pennogenin-3-yl`: 基の名前では 3 位の OH が残ってしまう)
             let residue = t.trim_start_matches(|c: char| c == '-' || c.is_ascii_digit()).starts_with("yl") && t.starts_with('-');
-            return if word || residue || h == "o-acetyl" { Reading::Unplaced } else { Reading::AsIs };
+            if word || residue || h == "o-acetyl" {
+                return Reading::Unplaced;
+            }
+            if *w != "calcitriol" {
+                return Reading::AsIs;
+            }
         }
+    }
+    if let Some(t) = vitamin_d(name) {
+        return Reading::Respelled(t);
     }
     // 最も長い母体の語。2 つ以上ある名前 (プロアントシアニジン) はここでは扱わない
     let hits = |w: &str| low.match_indices(w).filter(|(i, _)| !low.as_bytes().get(i + w.len()).is_some_and(|c| c.is_ascii_alphabetic())).map(|x| x.0)
@@ -313,4 +357,36 @@ pub(crate) fn reading(name: &str) -> Reading {
     } else {
         Reading::AsIs
     }
+}
+
+/// `fucosterol methyl ether` がステロールとジメチルエーテルの混合物に読まれている
+pub(crate) fn stray_ether(name: &str, r: &crate::ParseResult) -> bool {
+    let low = name.to_ascii_lowercase();
+    let small = |c: &crate::structure::Component| c.atoms.iter().all(|x| matches!(x.element.as_str(), "C" | "O" | "H")) && c.atoms.iter().filter(|x| x.element != "H").count() == 3 && c.atoms.iter().filter(|x| x.element == "O" && x.hydrogens == 0).count() == 1;
+    low.ends_with("sterol methyl ether") && r.structure.components.len() == 2 && small(&r.structure.components[1])
+}
+
+/// `testosterone sulfate triethylamine salt` → (`testosterone sulfate`, `triethylamine`)
+pub(crate) fn sulfate_amine_salt(name: &str) -> Option<(&str, &str)> {
+    let low = name.to_ascii_lowercase();
+    let base = low.strip_suffix(" triethylamine salt").filter(|b| b.ends_with(" sulfate") && b.matches(' ').count() == 1 && !b.contains(';'))?;
+    Some((&name[..base.len()], "triethylamine"))
+}
+
+/// `cholesterol sulfate`, `phenol sulfate`: 窒素がなく OH が 1 つの化合物の硫酸エステル (アミンのアルコールでは塩)
+pub(crate) fn sulfate_ester(name: &str, r: &crate::ParseResult) -> Option<String> {
+    let low = name.to_ascii_lowercase();
+    let base = [" sulfate", " sulphate"].iter().find_map(|w| low.strip_suffix(w)).filter(|b| !b.ends_with(" hydrogen") && !b.contains([';', ' ']))?;
+    // 系統名の `tetradecan-1-ol sulfate` は硫酸との組のまま (PubChem もそう登録している)
+    let stem = base.strip_suffix("ol").or_else(|| base.strip_suffix("one")).unwrap_or(base).trim_end_matches("alpha").trim_end_matches("beta");
+    if base.ends_with("ethanol") || base.ends_with("dione") || stem.ends_with('-') || stem.ends_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let [a, b] = &r.structure.components[..] else { return None };
+    let is_acid = |c: &crate::structure::Component| c.atoms.len() == 5 && c.atoms.iter().any(|x| x.element == "S") && c.atoms.iter().filter(|x| x.element == "O").count() == 4;
+    if !is_acid(b) || b.charge() != 0 || a.charge() != 0 || a.count != 1 || b.count != 1 {
+        return None;
+    }
+    let oh = a.atoms.iter().filter(|x| x.element == "O" && x.hydrogens == 1).count();
+    (oh == 1 && a.atoms.iter().all(|x| matches!(x.element.as_str(), "C" | "H" | "O" | "F" | "Cl" | "Br" | "I"))).then(|| format!("{} hydrogen sulfate", &name[..base.len()]))
 }
