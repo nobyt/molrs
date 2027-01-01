@@ -1918,3 +1918,24 @@ fn inverted_headings_and_two_group_amides() {
         same(name, want);
     }
 }
+
+/// 片方だけのエステル、酸塩化物、NNO/ONN-アゾキシ、丸括弧の縮合位置、ハロ硫酸。
+#[test]
+fn half_esters_azoxy_and_halosulfates() {
+    for (name, want) in [
+        ("succinic acid mono-(2-phenylethyl) ester", "OC(=O)CCC(=O)OCCc1ccccc1"),
+        ("Diethylmalonic acid, monochloride, 4-nitrophenyl ester", "CCC(CC)(C(=O)Cl)C(=O)Oc1ccc(cc1)[N+](=O)[O-]"),
+        ("phosphoric acid mono-(2-phenylethyl) ester", "OP(=O)(O)OCCc1ccccc1"),
+        ("phosphoric acid dibenzyl ester", "OP(=O)(OCc1ccccc1)OCc1ccccc1"),
+        ("1-(Benzyloxy)-4-{(Z)-[4-(benzyloxy)phenyl]-NNO-azoxy}benzene", "C1=CC=C(C=C1)COC2=CC=C(C=C2)/N=[N+](/C3=CC=C(C=C3)OCC4=CC=CC=C4)\\[O-]"),
+        ("1-Bromo-1-(tert-butyl-ONN-azoxy)cyclohexane", "CC(C)(C)[N+]([O-])=NC1(Br)CCCCC1"),
+        ("2-phenyl-1H-benz(de)isoquinoline-1,3(2H)-dione", "O=C1N(c2ccccc2)C(=O)c2cccc3cccc1c23"),
+        ("chlorosulfuric acid, ethyl ester", "CCOS(=O)(=O)Cl"),
+        ("1-Ethyl-3-methylimidazolium fluorosulfate", "CCn1cc[n+](C)c1.[O-]S(=O)(=O)F"),
+        ("difluorophosphoric acid", "OP(=O)(F)F"),
+    ] {
+        same(name, want);
+    }
+    // 2 つのカルボキシ基が違えば決まらない
+    assert!(name2struct::parse("phenylsuccinic acid mono-(2-phenylethyl) ester").is_err());
+}

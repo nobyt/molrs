@@ -272,7 +272,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
     }
-    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)).or_else(|| polyacid::parse_hydrazide(name, true)) {
+    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)).or_else(|| polyacid::parse_hydrazide(name, true)).or_else(|| polyacid::parse_half(name, true)) {
         return Ok(r);
     }
     if let Some(r) = boron::parse_boron(name) {
@@ -495,7 +495,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
     }
-    if let Some(r) = glycoside::parse_glycoside(name).or_else(|| boron::parse_boron_late(name)).or_else(|| polyacid::parse_polyacid(name).or_else(|| polyacid::parse_alcohol_ester(name))) {
+    if let Some(r) = glycoside::parse_glycoside(name).or_else(|| boron::parse_boron_late(name)).or_else(|| polyacid::parse_polyacid(name).or_else(|| polyacid::parse_half(name, false)).or_else(|| polyacid::parse_alcohol_ester(name))) {
         return Ok(r);
     }
     if let Some(r) = silyl::parse_silylated(name, true).or_else(|| acetal::parse_acetal(name)) {

@@ -454,3 +454,81 @@ pub(crate) fn parse_alcohol_ester(name: &str) -> Option<ParseResult> {
     remove(&mut c, &[m + n, eo + n]);
     wrap(name, c)
 }
+
+/// 二塩基酸の片方だけのエステルと酸塩化物: `succinic acid mono-(2-phenylethyl) ester`、
+/// `Diethylmalonic acid, monochloride, 4-nitrophenyl ester`。1 塩基酸の `X acid (基) ester` も読む (`early` でないとき)。
+/// リン酸・硫酸・ホスホン酸の `mono-(基) ester` は `… dihydrogen phosphate` などに直す。
+pub(crate) fn parse_half(name: &str, early: bool) -> Option<ParseResult> {
+    if !name.is_ascii() || name.contains(';') {
+        return None;
+    }
+    let lo = name.to_ascii_lowercase();
+    let k = lo.find("ic acid")? + 7;
+    let skip = lo[k..].len() - lo[k..].trim_start_matches([',', ' ']).len();
+    let (mut rest, mut low) = (&name[k + skip..], &lo[k + skip..]);
+    let chloride = low.strip_prefix("monochloride").filter(|r| r.is_empty() || r.starts_with([',', ' '])).map(|r| r.trim_start_matches([',', ' ']).len());
+    if let Some(n) = chloride {
+        rest = &rest[rest.len() - n..];
+        low = &low[low.len() - n..];
+    }
+    if skip == 0 || early != chloride.is_some() {
+        return None;
+    }
+    let mut group = None;
+    let mut mono = false;
+    if !low.is_empty() {
+        let n = low.strip_suffix("ester")?.trim_end_matches([' ', ',']).len();
+        let mut g = &rest[..n];
+        if let Some(r) = low[..n].strip_prefix("mono").map(|r| r.trim_start_matches([' ', '-'])) {
+            g = &g[n - r.len()..];
+            mono = true;
+        }
+        if g.is_empty() || words(g)?.len() != 1 {
+            return None;
+        }
+        group = Some(g);
+    } else if chloride.is_none() {
+        return None;
+    }
+    let head = &name[..k];
+    if let Some(g) = group.filter(|_| mono && chloride.is_none()) {
+        let g = unwrap(g);
+        let l = head.to_ascii_lowercase();
+        let t = match l.as_str() {
+            "phosphoric acid" => Some(format!("{g} dihydrogen phosphate")),
+            "sulfuric acid" | "sulphuric acid" => Some(format!("{g} hydrogen sulfate")),
+            _ => l.strip_suffix("phosphonic acid").map(|s| format!("{g} hydrogen {}phosphonate", &head[..s.len()])),
+        };
+        if let Some(t) = t {
+            return wrap(name, one(&t)?);
+        }
+    }
+    let c = one(head)?;
+    let all: Vec<_> = (0..c.atoms.len()).filter_map(|a| acid_oh(&c, a)).collect();
+    if all.len() != if mono || chloride.is_some() { 2 } else { 1 } {
+        return None;
+    }
+    let build = |flip: bool| -> Option<ParseResult> {
+        let mut c = c.clone();
+        let (a, b) = if flip { (all[1], all[0]) } else { (all[0], *all.last()?) };
+        if chloride.is_some() {
+            c.atoms[b.1].element = "Cl".into();
+            c.atoms[b.1].hydrogens = 0;
+        }
+        if let Some(g) = group {
+            let Part::Ester(x) = part(g, true)? else { return None };
+            let gone = attach(&mut c, a.0, a.1, x, "O")?;
+            remove(&mut c, &gone);
+        }
+        wrap(name, c)
+    };
+    let r = build(false)?;
+    if all.len() == 2 {
+        // 2 つのカルボキシ基が違えばどちらか決まらない
+        let key = |r: &ParseResult| molrs::inchi::inchi_of(&r.to_smiles().ok()?).ok();
+        if key(&r)? != key(&build(true)?)? {
+            return None;
+        }
+    }
+    Some(r)
+}

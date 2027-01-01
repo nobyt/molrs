@@ -1290,7 +1290,7 @@ pub(crate) fn ionize_alkali_salt(name: &str, r: Result<crate::ParseResult, crate
     // CAS `Phosphorothioic acid, S-methyl ester`: 一部だけのエステルは酸の形 (陰イオンではない)
     if let [c] = r.structure.components.as_mut_slice() {
         let lo = name.trim_end().to_ascii_lowercase();
-        if c.charge() < 0 && lo.contains(" acid, ") && lo.ends_with(" ester") && c.atoms.iter().all(|x| x.charge == 0 || x.charge == -1 && matches!(x.element.as_str(), "O" | "S")) {
+        if c.charge() < 0 && (lo.contains("ic acid") || lo.contains("ous acid")) && lo.ends_with("ester") && c.atoms.iter().all(|x| x.charge == 0 || x.charge == -1 && matches!(x.element.as_str(), "O" | "S")) {
             for x in c.atoms.iter_mut().filter(|x| x.charge == -1) {
                 x.charge = 0;
                 x.hydrogens += 1;

@@ -46,6 +46,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         cas_bare_prefix,
         cas_acid_amide,
         cas_sugar,
+        azoxy_nno,
+        round_benz,
         spaced_locant,
         lower_ez_block,
     ];
@@ -1245,4 +1247,73 @@ fn cas_sugar(n: &str) -> Option<String> {
     let base = if conf.is_empty() { sugar.to_string() } else { sugar.to_ascii_lowercase() };
     let gap = if agl.is_empty() { "" } else { " " };
     Some(format!("{agl}{gap}{body}-{conf}{base}"))
+}
+
+/// `(t-butyl-NNO-azoxy)` = R-N=N(O)-、`R-ONN-azoxy` = R-N(O)=N- (P-68.3.1.3)。
+fn azoxy_nno(n: &str) -> Option<String> {
+    let lo = n.to_ascii_lowercase();
+    let mut out = n.to_string();
+    let mut hit = false;
+    for (i, w) in lo.match_indices("-azoxy").collect::<Vec<_>>().into_iter().rev() {
+        let end = i + w.len();
+        let Some(h) = lo[..i].strip_suffix("nno").or_else(|| lo[..i].strip_suffix("onn")) else { continue };
+        let first = lo[h.len()..i].starts_with('o');
+        // 基の頭: 囲む括弧、なければ語の頭
+        let b = lo.as_bytes();
+        let (mut d, mut st) = (0i32, 0);
+        for j in (0..h.len()).rev() {
+            match b[j] {
+                b')' | b']' | b'}' => d += 1,
+                b'(' | b'[' | b'{' if d == 0 => {
+                    st = j + 1;
+                    break;
+                }
+                b'(' | b'[' | b'{' => d -= 1,
+                b' ' if d == 0 => {
+                    st = j + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let mut g = out[st..h.len()].trim_end_matches('-').to_string();
+        let mut lead = String::new();
+        // `1-(Z)-methyl-NNO-`, `4-[(Z)-…`: 幾何異性は 2 つの N の間
+        for s in ["(Z)-", "(E)-"] {
+            if let Some(r) = g.strip_prefix(s) {
+                g = r.to_string();
+                lead = s.to_string();
+            }
+        }
+        if g.is_empty() {
+            continue;
+        }
+        let new = if first { format!("{lead}2-({g})-2-oxidodiazen-2-ium-1-yl") } else { format!("{lead}2-({g})-1-oxidodiazen-1-ium-1-yl") };
+        // (接頭語としてそのまま母体が続くときは括弧に入れる)
+        let closed = b.get(end).is_some_and(|c| matches!(c, b')' | b']' | b'}'));
+        out.replace_range(st..end, &if closed { new } else { format!("({new})") });
+        hit = true;
+    }
+    hit.then_some(out)
+}
+
+/// 丸括弧の縮合位置 `benz(de)isoquinoline`, `dibenz(b,f)azepine`, `benzo(1,2-b:4,5-b')dithiophene`。
+fn round_benz(n: &str) -> Option<String> {
+    let lo = n.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut out = n.to_string();
+    for (i, _) in lo.match_indices('(') {
+        if !(lo[..i].ends_with("benz") || lo[..i].ends_with("benzo") || lo[..i].ends_with("naphth")) {
+            continue;
+        }
+        let Some(e) = close_of(n, i) else { continue };
+        let inner = &lo[i + 1..e];
+        let ok = !inner.is_empty() && inner.split(',').all(|x| (1..=3).contains(&x.len()) && x.bytes().all(|c| c.is_ascii_lowercase()));
+        if ok && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) {
+            out.replace_range(i..i + 1, "[");
+            out.replace_range(e..e + 1, "]");
+            out.replace_range(i + 1..e, inner);
+        }
+    }
+    (out != n).then_some(out)
 }
