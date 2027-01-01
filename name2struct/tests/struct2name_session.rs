@@ -1386,3 +1386,23 @@ fn acetals_class_words_and_salt_abbreviations() {
         same(name, want);
     }
 }
+
+/// 試薬カタログの略記、文字化けしたプライム、`n1-`、ChemDraw の `l6`、`1'-spiro[…]carboxamide`
+#[test]
+fn catalogue_abbreviations_and_small_symbols() {
+    for (name, same_as) in [
+        ("3-Amino-N-(2,4,6-tri-BR-PH)-benzamide", "3-amino-N-(2,4,6-tribromophenyl)benzamide"),
+        ("ET 3-(2,4-dimethylphenyl)-7-(4-Meo-benzoyl)pyrrolo(1,2-C)pyrimidine-5-carboxylate", "ethyl 3-(2,4-dimethylphenyl)-7-(4-methoxybenzoyl)pyrrolo[1,2-c]pyrimidine-5-carboxylate"),
+        ("N'-(5-BR-2-HO-Benzylidene)-3-(2,4-dichlorophenyl)-1H-pyrazole-5-carbohydrazide", "N'-(5-bromo-2-hydroxybenzylidene)-3-(2,4-dichlorophenyl)-1H-pyrazole-5-carbohydrazide"),
+        ("4-((((4-Nitrophenyl)amino)AC)amino)-N-(4-F-PH)benzamide", "4-[[2-(4-nitroanilino)acetyl]amino]-N-(4-fluorophenyl)benzamide"),
+        ("4 inverted exclamation mark-chlorobiphenyl-2-ol", "4'-chlorobiphenyl-2-ol"),
+        ("2-chloro-N-[(4-chlorophenyl)(methyl)oxido-lambda6-sulfanylidene]acetamide", "CS(=NC(=O)CCl)(=O)c1ccc(Cl)cc1"),
+        ("n1-Cyclopropyl-n3-ethyl-n3-isobutylpropane-1,3-diamine", "N1-cyclopropyl-N3-ethyl-N3-isobutylpropane-1,3-diamine"),
+        ("Imino(methyl)(pyridin-3-yl)-l6-sulfanone", "CS(=N)(=O)c1cccnc1"),
+        ("(rac)-4-phenylpiperidine-2-carboxylic acid", "4-phenylpiperidine-2-carboxylic acid"),
+        ("1-(hydroxymethyl)-7-methoxy-N-propyl-1'-spiro[1,3-dihydropyrido[3,4-b]indole-4,4'-piperidine]carboxamide", "1-(hydroxymethyl)-7-methoxy-N-propylspiro[1,3-dihydropyrido[3,4-b]indole-4,4'-piperidine]-1'-carboxamide"),
+    ] {
+        let want = name2struct::parse(same_as).map_or(same_as.to_string(), |r| r.to_smiles().unwrap());
+        same(name, &want);
+    }
+}

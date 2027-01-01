@@ -6,7 +6,7 @@
 type Rule = fn(&[char]) -> Option<String>;
 
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    const RULES: &[Rule] = &[patent_prefix, salt_words, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen];
+    const RULES: &[Rule] = &[patent_prefix, mojibake_prime, small_symbols, salt_words, abbreviations, capitals, locant_hyphen, brackets, double_primes, locant_comma_space, split_words, acid_ester_hyphen, german_ending, double_hyphen];
     let c: Vec<char> = name.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut all = c.clone();
@@ -56,11 +56,120 @@ fn patent_prefix(c: &[char]) -> Option<String> {
     Some(rest.to_string())
 }
 
+/// 文字化けしたプライム `2,2 inverted exclamation mark-Bis(…)`, `5 inverted exclamation marka-Guanylic acid`
+fn mojibake_prime(c: &[char]) -> Option<String> {
+    const M: &str = " inverted exclamation mark";
+    let s: String = c.iter().collect();
+    if !s.contains(M) {
+        return None;
+    }
+    let mut out = String::new();
+    let mut rest = s.as_str();
+    while let Some(i) = rest.find(M) {
+        out.push_str(&rest[..i]);
+        out.push('\'');
+        rest = &rest[i + M.len()..];
+        // `marka-` の a は文字化けの 2 文字目、`mark H-spiro`, `mark S)` の空白も元はない
+        if rest.starts_with("a-") || rest.starts_with("a,") || rest.starts_with(' ') {
+            rest = &rest[1..];
+        }
+    }
+    Some(out + rest)
+}
+
+/// `n1-(3-…phenyl)-1,3-propanediamine` の N、ChemDraw の `-l6-sulfanone` の λ、頭の `(rac)-`、全体の引用符
+fn small_symbols(c: &[char]) -> Option<String> {
+    let mut o = String::new();
+    for i in 0..c.len() {
+        let free = i == 0 || matches!(c[i - 1], '-' | ',' | '(' | '[');
+        if free && digit(at(c, i + 1)) && c[i] == 'n' && matches!(at(c, i + 2), '-' | ',') {
+            o.push('N');
+        } else if (free || digit(c[i - 1])) && c[i] == 'l' && matches!(at(c, i + 1), '4' | '5' | '6') && at(c, i + 2) == '-' {
+            o.push_str("lambda");
+        } else {
+            o.push(c[i]);
+        }
+    }
+    let t = o.trim_matches(['"', ' ']);
+    let t = ["(rac)-", "[rac]-", "[Rac]-", "(Rac)-"].iter().find_map(|p| t.strip_prefix(p)).unwrap_or(t);
+    t.chars().ne(c.iter().copied()).then(|| t.to_string())
+}
+
+/// 試薬カタログの略記 `2-(4-CL-PH)-5-ME-…`, `3,4-DI-Meo-benzylidene`, `((…)amino)AC)`, `ME 4-…benzoate`
+fn abbreviations(c: &[char]) -> Option<String> {
+    const WORDS: &[(&str, &str)] = &[
+        ("PH", "phenyl"), ("ME", "methyl"), ("ET", "ethyl"), ("BU", "butyl"), ("PR", "propyl"), ("AC", "acetyl"), ("CL", "chloro"), ("BR", "bromo"), ("F", "fluoro"), ("I", "iodo"),
+        ("HO", "hydroxy"), ("MEO", "methoxy"), ("Meo", "methoxy"), ("meo", "methoxy"), ("MeO", "methoxy"), ("ETO", "ethoxy"), ("Eto", "ethoxy"), ("eto", "ethoxy"), ("ACO", "acetoxy"), ("Aco", "acetoxy"),
+        ("NO2", "nitro"), ("DI", "di"), ("di", "di"), ("TRI", "tri"), ("tri", "tri"), ("TETRA", "tetra"), ("tetra", "tetra"),
+    ];
+    const MULT: &[&str] = &["di", "tri", "tetra"];
+    let s: String = c.iter().collect();
+    // ほかの略記と紛れる 1 文字は、2 文字以上の略記のある名前だけ
+    let b = s.as_bytes();
+    let mut out = String::new();
+    let (mut i, mut sure) = (0, false);
+    while i < s.len() {
+        let start = i == 0 || matches!(b[i - 1], b'-' | b'(' | b')' | b'[' | b']' | b' ');
+        let hit = start.then(|| WORDS.iter().filter(|(w, _)| s[i..].starts_with(w) && b.get(i + w.len()).is_none_or(|x| matches!(x, b'-' | b'(' | b')' | b']' | b' '))).max_by_key(|x| x.0.len())).flatten();
+        let Some((w, full)) = hit else {
+            let ch = s[i..].chars().next()?;
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        };
+        let mult = MULT.contains(full);
+        // 元素記号 1 文字は `2-F-` のようにロカントの後だけ
+        if w.len() == 1 && !(out.ends_with('-') && out[..out.len() - 1].ends_with(|c: char| c.is_ascii_digit()) || MULT.iter().any(|m| out.ends_with(m))) {
+            out.push_str(w);
+            i += w.len();
+            continue;
+        }
+        sure |= w.len() > 1 && !mult;
+        out.push_str(full);
+        i += w.len();
+        // `CL-PH` = chlorophenyl, `DI-Meo` = dimethoxy: 後ろがロカントや 1 文字の記号でなければつなぐ
+        let next = s[i..].strip_prefix('-').unwrap_or("");
+        let run = next.chars().take_while(|c| c.is_ascii_alphabetic()).count();
+        if run > 1 || mult && run > 0 || run == 1 && next.starts_with("F-") {
+            i += 1;
+            // 続く語の頭の大文字
+            let known = WORDS.iter().any(|(w, _)| next.starts_with(w) && !next[w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()));
+            if known {
+                // `chloro` の後の略記は、ここから始まる語として読む
+                let (w2, f2) = WORDS.iter().filter(|(w, _)| next.starts_with(w) && !next[w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())).max_by_key(|x| x.0.len())?;
+                out.push_str(f2);
+                sure |= w2.len() > 1 && !MULT.contains(f2);
+                i += w2.len();
+                let after = s[i..].strip_prefix('-').unwrap_or("");
+                if after.chars().take_while(|c| c.is_ascii_alphabetic()).count() > 1 {
+                    i += 1;
+                    let ch = s[i..].chars().next()?;
+                    if let Some((w3, f3)) = WORDS.iter().filter(|(w, _)| after.starts_with(w) && !after[w.len()..].starts_with(|c: char| c.is_ascii_alphanumeric())).max_by_key(|x| x.0.len()) {
+                        out.push_str(f3);
+                        sure |= w3.len() > 1 && !MULT.contains(f3);
+                        i += w3.len();
+                    } else {
+                        out.push(ch.to_ascii_lowercase());
+                        i += 1;
+                    }
+                }
+            } else {
+                out.push(next.chars().next()?.to_ascii_lowercase());
+                i += 1;
+            }
+        }
+    }
+    sure.then(|| out.replace("-YL", "-yl"))
+}
+
 /// 末尾の塩の略記と慣用の語: `… hcl`, `… 2HCl`, `… TFA`, `… (hydrochloride)`, `… hemifumarate`, `…, picolinyl ester`
 fn salt_words(c: &[char]) -> Option<String> {
     let s: String = c.iter().collect();
     let low = s.to_ascii_lowercase();
     const ENDS: &[(&str, &str)] = &[
+        (" hcl salt", " hydrochloride"),
+        (" hydrochloric acid salt", " hydrochloride"),
+        (" dihydrochloric acid salt", " dihydrochloride"),
         (" hcl", " hydrochloride"),
         (" 2hcl", " dihydrochloride"),
         (" 3hcl", " trihydrochloride"),
@@ -90,7 +199,7 @@ fn salt_words(c: &[char]) -> Option<String> {
     if low.ends_with(", tfa") {
         return None;
     }
-    if let Some((e, to)) = ENDS.iter().find(|(e, _)| low.ends_with(e)) {
+    if let Some((e, to)) = ENDS.iter().filter(|(e, _)| low.ends_with(e)).max_by_key(|x| x.0.len()) {
         if low.ends_with("hemisuccinate") && !["amin", "azin", "idin", "azol"].iter().any(|x| low.contains(x)) {
             return None;
         }

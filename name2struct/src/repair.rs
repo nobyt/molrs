@@ -22,6 +22,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         lost_bridgehead,
         lost_bridgehead_five,
         replacement_before_spiro,
+        locant_before_spiro,
         cas_comma_space,
         leading_rel,
         small_words,
@@ -216,6 +217,32 @@ fn lost_bridge_numbers(name: &str, five: bool) -> Option<String> {
         format!(".0({b},{n})")
     };
     Some(format!("{}{sizes}({a},{first}){second}{}", &name[..=open], &name[close..]))
+}
+
+/// Lexichem の古い書き方 `…-7-methoxy-1'-spiro[…indole-4,4'-piperidine]carboxamide`, `3-spiro[…]yl`:
+/// 接尾語の位置を角括弧の後ろへ戻す
+fn locant_before_spiro(name: &str) -> Option<String> {
+    let mut from = 0;
+    while let Some(at) = name[from..].find("-spiro[").map(|i| i + from) {
+        from = at + 1;
+        let ls = name[..at].rfind(|c: char| !(digit(c) || c == '\'')).map_or(0, |i| i + 1);
+        let loc = &name[ls..at];
+        if !loc.starts_with(digit) || ls > 0 && !matches!(name.as_bytes()[ls - 1], b'-' | b'[' | b'(') {
+            continue;
+        }
+        let close = close_of(name, at + 6)?;
+        let tail = &name[close + 1..];
+        if !["yl", "one", "ol", "amine", "imine", "thione", "carbo"].iter().any(|w| tail.starts_with(w)) {
+            continue;
+        }
+        // 前が置換基ならそのハイフンも外す
+        let head = name[..ls].strip_suffix('-').filter(|h| h.ends_with(|c: char| c.is_ascii_lowercase() || matches!(c, ')' | ']'))).unwrap_or(&name[..ls]);
+        // `(1S)-3-spiro[…` の記述子の後はハイフンを残す
+        let descriptor = head.len() < ls && head.ends_with(')') && open_of(head, head.len() - 1).is_some_and(|o| head[o + 1..].starts_with(|c: char| digit(c) || matches!(c, 'R' | 'S' | 'E' | 'Z')) && head[o + 1..head.len() - 1].chars().all(|c| digit(c) || matches!(c, 'R' | 'S' | 'E' | 'Z' | ',' | '\'' | 'a' | 'b')));
+        let head = if descriptor { &name[..ls] } else { head };
+        return Some(format!("{head}{}-{loc}-{tail}", &name[at + 1..=close]));
+    }
+    None
 }
 
 /// スピロの前に出した骨格置換と、括弧の後ろの二重結合を、von Baeyer の成分に戻す:
