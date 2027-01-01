@@ -2565,3 +2565,21 @@ fn phosphorus_and_arsenic_rings() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// P-21.2.2, P-31.1.4.2: P, As, Sb, Bi の鎖と 2 原子の二重結合も母体
+#[test]
+fn group_15_chains() {
+    for (smi, want) in [
+        ("c1ccccc1P(c1ccccc1)P(c1ccccc1)c1ccccc1", "tetraphenyldiphosphane"),
+        ("CPPN=O", "1-methyl-2-nitrosodiphosphane"),
+        ("CP(C)PP(C)C", "1,1,3,3-tetramethyltriphosphane"),
+        ("C[As](C)[As](C)C", "tetramethyldiarsane"),
+        ("CP(C)P(C)C#N", "1,2,2-trimethyldiphosphane-1-carbonitrile"),
+        ("C[Si](C)=[Si](C)C", "tetramethyldisilene"),
+        ("C[Ge](C)(C)[Ge](C)(C)[Ge](C)(C)C", "octamethyltrigermane"),
+        // 亜ホスフィン酸の P は鎖にしない
+        ("CP(C)P(C)(C)=O", "(dimethylphosphoryl)di(methyl)phosphane"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

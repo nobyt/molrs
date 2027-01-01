@@ -1549,6 +1549,10 @@ fn phosphorus_and_arsenic_analogues() {
         ("3,4,5-trimethylbenzo[b]arsindole", "Cc1ccc2c([As](C)c3ccccc32)c1C"),
         ("5,12-diphenylphosphindolo[3,2-c]carbazole 12-oxide", "O=P1(c2ccccc2)c2ccccc2c2ccc3c(c12)c1ccccc1n3c1ccccc1"),
         ("2-methylisophosphindole", "CP1C=C2C=CC=CC2=C1"),
+        ("1,1,3,3-tetramethyltriphosphane", "CP(C)PP(C)C"),
+        ("1,2-diphenyldiphosphene", "c1ccccc1P=Pc1ccccc1"),
+        ("tetramethyldisilene", "C[Si](C)=[Si](C)C"),
+        ("tetramethyldistibane", "C[Sb](C)[Sb](C)C"),
     ] {
         same(name, same_as);
     }
