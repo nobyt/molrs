@@ -5,6 +5,7 @@
 
 mod peptide;
 mod carbohydrate;
+mod flavonoid;
 mod lipid;
 mod case;
 mod oline;
@@ -271,6 +272,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkylenebis_amide_n(n);
     n = ugi_formamido_ring(n);
     n = chemdiv_lone_hydro_in_compound_yl(n);
+    n = flavonoid::flavonoid_glycoside(n);
     n = glycoside_hyphen_space(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);

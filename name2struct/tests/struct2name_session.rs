@@ -1435,3 +1435,18 @@ fn stray_hyphens_and_latin_greek() {
         same(name, same_as);
     }
 }
+
+/// フラボノイド配糖体の慣用名と、グルクロノシル基 (1 位の OH は残らない)
+#[test]
+fn flavonoid_glycosides() {
+    for (name, same_as) in [
+        ("Cyanidin 3-sambubioside", "C1[C@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]([C@@H]([C@H](O[C@H]2OC3=CC4=C(C=C(C=C4[O+]=C3C5=CC(=C(C=C5)O)O)O)O)CO)O)O)O)O)O"),
+        ("Peonidin 3-O-rutinoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)OC[C@@H]2[C@H]([C@@H]([C@H]([C@@H](O2)OC3=CC4=C(C=C(C=C4[O+]=C3C5=CC(=C(C=C5)O)OC)O)O)O)O)O)O)O)O"),
+        ("Quercetin 3-sophorotrioside", "C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O[C@H]5[C@@H]([C@H]([C@@H]([C@H](O5)CO)O)O)O[C@H]6[C@@H]([C@H]([C@@H]([C@H](O6)CO)O)O)O)O)O"),
+        ("Quercetin 7-glucuronide", "C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)O)O)O)O"),
+        ("Kaempferol 3-(6''-acetylglucoside)", "CC(=O)OC[C@@H]1[C@H]([C@@H]([C@H]([C@@H](O1)OC2=C(OC3=CC(=CC(=C3C2=O)O)O)C4=CC=C(C=C4)O)O)O)O"),
+        ("4-methoxyphenyl 3-O-(beta-D-glucopyranuronosyl)-beta-D-galactopyranoside", "COC1=CC=C(C=C1)O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)CO)O)O[C@H]3[C@@H]([C@H]([C@@H]([C@H](O3)C(=O)O)O)O)O)O"),
+    ] {
+        same(name, same_as);
+    }
+}

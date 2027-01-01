@@ -3025,9 +3025,9 @@ impl<'a> Namer<'a> {
             "Pb" => ("plumbane", 4),
             "B" => ("borane", 3),
             "Al" => ("alumane", 3),
-            "Ga" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("gallane", 3),
-            "In" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("indigane", 3),
-            "Tl" if m.atoms[a].q < 0 || m.atoms[a].h > 0 || m.lambda(a).is_some() => ("thallane", 3),
+            "Ga" => ("gallane", 3),
+            "In" => ("indigane", 3),
+            "Tl" => ("thallane", 3),
             "O" => ("oxidane", 2),
             "S" => ("sulfane", 2),
             "Se" => ("selane", 2),
@@ -3382,9 +3382,9 @@ impl<'a> Namer<'a> {
             // N-オキシド・イリド: 他に何もなければ母体に
             return (q > 0 && matches!(el, "N" | "P" | "S" | "As") && m.adj[a].iter().all(|x| x.1 == 1)).then_some(rank::AMINE + 5);
         }
-        if crate::inorganic::metal(el).is_some() && el != "Al" && el != "Sn" && el != "Pb" && el != "Bi" {
+        if crate::inorganic::metal(el).is_some() && !matches!(el, "Al" | "Ga" | "In" | "Tl" | "Sn" | "Pb" | "Bi") {
             // 置換基の名前がないので、いつも母体にする
-            return (m.atoms[a].h == 0 || matches!(el, "Ga" | "In" | "Tl")).then_some(0);
+            return (m.atoms[a].h == 0).then_some(0);
         }
         Some(match el {
             "N" => return None,
@@ -3397,7 +3397,8 @@ impl<'a> Namer<'a> {
             "Sn" => rank::HETERO + 6,
             "Pb" => rank::HETERO + 7,
             "B" => rank::HETERO + 8,
-            "Al" => rank::HETERO + 9,
+            // 13 族は置換命名法 (P-68.1): `trimethylgallane`, `4-(dimethylindiganyl)benzoic acid`
+            "Al" | "Ga" | "In" | "Tl" => rank::HETERO + 9,
             // `pentafluoro(phenyl)-lambda6-sulfane`, `dichloro(methyl)-lambda3-iodane`: 炭素より上位 (P-44.1.2)。
             // S=O はスルホンなどの接頭語になる
             "S" | "Se" | "Te" | "I" | "Br" | "Cl" if !self.opt.full && m.lambda(a).is_some() && m.adj[a].iter().all(|x| m.is_c(x.0) || x.1 == 1) && !(0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b)) => rank::HETERO + if matches!(el, "S" | "Se" | "Te") { 8 } else { 9 },
