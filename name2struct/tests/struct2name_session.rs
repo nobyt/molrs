@@ -2084,3 +2084,18 @@ fn non_ascii_names_do_not_panic() {
         let _ = name2struct::parse(name);
     }
 }
+
+#[test]
+fn lactones_of_hydroxy_acids_and_terpene_parents() {
+    for (name, want) in [
+        ("4-hydroxypentanoic acid gamma-lactone", "CC1CCC(=O)O1"),
+        ("Pentanoic acid, 5-hydroxy-2-methyl-, delta-lactone", "CC1CCCOC1=O"),
+        ("2-(2-hydroxyphenyl)pentanedioic acid, gamma-lactone, methyl ester", "COC(=O)CCC1C(=O)Oc2ccccc12"),
+        ("4,5-dihydroxydecanoic acid-4-lactone", "CCCCCC(O)C1CCC(=O)O1"),
+        ("tirucalla-7,24-dien-3beta-ol", "C[C@@H](CCC=C(C)C)[C@@H]1CC[C@]2([C@]1(CC[C@H]3C2=CC[C@@H]4[C@@]3(CC[C@@H](C4(C)C)O)C)C)C"),
+        ("friedelan-3-one", "C[C@H]1C(=O)CC[C@@H]2[C@@]1(CC[C@H]3[C@]2(CC[C@@]4([C@@]3(CC[C@@]5([C@H]4CC(CC5)(C)C)C)C)C)C)C"),
+        ("cembra-1,3,7,11-tetraene", "CC(C)C1=CC=C(C)CCC=C(C)CCC=C(C)CC1"),
+    ] {
+        same(name, want);
+    }
+}

@@ -1262,7 +1262,7 @@ fn hyphen_glycerol(n: Normalized) -> Normalized {
 /// ステロイドと同じ扱いの骨格の母体 (テルペノイド)。語幹の部分一致で見る
 const TERPENE_STEMS: &[&str] = &[
     "abiet", "podocarp", "pimar", "labd", "drim", "eudesm", "eremophil", "germacr", "guaian", "guai-", "guaia-", "cadinan", "cadina-", "cadin-", "amorphan", "amorpha-", "amorph-", "muurolan", "muurola-", "muurol-", "cycloart", "cucurbit", "trichothec", "lanost", "dammar", "kaur", "olean",
-    "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost", "tax-", "taxa-", "taxan", "atis", "thuj", "cedr", "picras", "spirosol", "solanid", "cevan",
+    "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost", "tax-", "taxa-", "taxan", "atis", "thuj", "cedr", "picras", "spirosol", "solanid", "cevan", "gibb", "clerod", "beyer", "trachylob", "cembr", "friedel", "taraxast", "protost", "euphan", "eupha-", "tirucall", "verticill", "cassan", "cassa-", "dolabell", "ambros",
 ];
 
 /// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)

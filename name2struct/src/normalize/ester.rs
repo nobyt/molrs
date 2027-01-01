@@ -828,7 +828,15 @@ pub(super) fn primed_ester_word(n: Normalized) -> Normalized {
 /// ラクトンの接尾語 `-olide` (P-65.6.3.5.1): `pimara-7,15-dien-19,6-olide` は C19 のカルボキシ基と C6 の O の環状エステル。
 /// `6,19-epoxypimara-7,15-dien-19-one` と同じ構造なので、そう書き直す。鎖の `butan-4-olide` は 1 と 4 の間
 /// (`1,4-epoxybutan-1-one`)。
-pub(super) fn olide_lactone(n: Normalized) -> Normalized {
+pub(super) fn olide_lactone(mut n: Normalized) -> Normalized {
+    // `…cholestatrieno-26,23-lactone` = `…cholestatrien-26,23-olide`
+    if let Some(h) = n.text.to_ascii_lowercase().strip_suffix("-lactone") {
+        let w = h.trim_end_matches(|c: char| c.is_ascii_digit() || c == ',');
+        if h.len() - w.len() >= 3 && ["eno-", "ano-", "yno-"].iter().any(|x| w.ends_with(x)) {
+            let (k, e, l) = (w.len() - 2, h.len(), n.text.len());
+            n = assemble(&n, &[Piece::Src(0..k), Piece::Src(k + 1..e), Piece::Lit("-olide", e), Piece::Src(l..l)]);
+        }
+    }
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();
     let Some(i) = lc.find("-olide") else { return n };
