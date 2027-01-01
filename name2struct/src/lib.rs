@@ -536,6 +536,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_dehyphenated(name))
         .or_else(|| parse_respelled(name))
         .or_else(|| salt_words::parse_salt_words(name))
+        .or_else(|| salt_words::parse_ester_salt(name))
+        .or_else(|| {
+            let mut r = salt_words::tropanol_ester(name).and_then(|t| parse(&t).ok())?;
+            retarget_result(&mut r, name);
+            Some(r)
+        })
         .ok_or(err)
 }
 

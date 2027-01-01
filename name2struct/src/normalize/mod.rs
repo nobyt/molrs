@@ -115,9 +115,37 @@ pub fn normalize(name: &str) -> Normalized {
         // PubChem の文字化け `|A-D-arabinofuranosyl` (β の崩れ; 参照構造では β が多数)。
         // `|A-Darabino` はハイフンも落ちている
         let bar_a = c == '|' && chars.get(ci + 1) == Some(&'A') && chars.get(ci + 2) == Some(&'-') && matches!(chars.get(ci + 3), Some('D' | 'L'));
-        let rep: &str = if bar_a {
+        let at = |k: usize| chars.get(ci + k).copied();
+        let digit_before = {
+            let mut k = ci;
+            while k > 0 && matches!(chars[k - 1], 'a'..='d' | '\'') {
+                k -= 1;
+            }
+            k > 0 && chars[k - 1].is_ascii_digit()
+        };
+        // `(3|A,5|A)-`, `3|A-hydroxy`: α と β が同じ字に崩れていて決められない → ξ。
+        // 番号のない `|A-methylbenzene…`, `N|A-`, `(|AS)-` は α。`|EN1` は κ、`2|E5` は λ
+        let garbled = c == '|'
+            && !bar_a
+            && match (at(1), at(2)) {
+                (Some('A'), Some(',' | '-' | ')' | 'H')) => true,
+                (Some('A'), Some('R' | 'S')) => !digit_before && at(3).is_some_and(|x| matches!(x, ',' | ')')),
+                (Some('E'), Some('N' | 'O' | 'C' | 'S' | 'P')) => !digit_before,
+                (Some('E'), Some('4' | '5' | '6')) => digit_before,
+                _ => false,
+            };
+        let sugar: String = chars[(ci + 3).min(chars.len())..].iter().take(16).collect();
+        let rep: &str = if garbled {
             skip = true;
-            "beta"
+            match (at(1), digit_before) {
+                (Some('A'), true) => "xi",
+                (Some('A'), false) => "alpha",
+                (_, true) => "lambda",
+                _ => "kappa",
+            }
+        } else if bar_a {
+            skip = true;
+            if ["L-rhamno", "L-Rhamno", "L-arabinopyranos", "L-Arabinopyranos"].iter().any(|x| sugar.starts_with(x)) { "alpha" } else { "beta" }
         } else if let Some(r) = map_char(c) {
             r
         } else if ('\u{FF01}'..='\u{FF5E}').contains(&c) {
@@ -136,7 +164,7 @@ pub fn normalize(name: &str) -> Normalized {
         } else {
             last_space = false;
         }
-        let end_ci = if bar_a { ci + 2 } else { ci + 1 };
+        let end_ci = if bar_a || garbled { ci + 2 } else { ci + 1 };
         for _ in 0..rep.len() {
             to_orig.push(ci);
             to_orig_end.push(end_ci);
@@ -288,6 +316,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = cation_words::cation_words(n);
     n = alkaloid::alkaloid_heads(n);
     n = alkaloid::ergolinyl(n);
+    n = alkaloid::tropanes(n);
     n = lactone::lactones(n);
     n = lactone::greek_ring_position(n);
     n = lactone::alpha_phenylmethyl(n);
@@ -1228,7 +1257,7 @@ fn hyphen_glycerol(n: Normalized) -> Normalized {
 
 /// ステロイドと同じ扱いの骨格の母体 (テルペノイド)。語幹の部分一致で見る
 const TERPENE_STEMS: &[&str] = &[
-    "abiet", "podocarp", "pimar", "labd", "drim", "eudesm", "eremophil", "germacr", "guaian", "guai-", "guaia-", "cycloart", "cucurbit", "trichothec", "lanost", "dammar", "kaur", "olean",
+    "abiet", "podocarp", "pimar", "labd", "drim", "eudesm", "eremophil", "germacr", "guaian", "guai-", "guaia-", "cadinan", "cadina-", "cadin-", "amorphan", "amorpha-", "amorph-", "muurolan", "muurola-", "muurol-", "cycloart", "cucurbit", "trichothec", "lanost", "dammar", "kaur", "olean",
     "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost", "tax-", "taxa-", "taxan",
 ];
 
@@ -1507,6 +1536,19 @@ fn vb_descriptor_spacing(n: Normalized) -> Normalized {
         }
         let Some(c) = t[o..].find(if paren { ')' } else { ']' }).map(|x| x + o) else { continue };
         let inner = &t[o + 1..c];
+        // `tricyclo[6,2,1,0(2,6)]decane`: 括弧の外のコンマは点
+        if !paren && !inner.contains('.') && inner.contains(",0(") && inner.bytes().all(|x| x.is_ascii_digit() || matches!(x, b',' | b'(' | b')')) {
+            let mut d = 0i32;
+            let new: String = inner
+                .chars()
+                .map(|x| {
+                    d += i32::from(x == '(') - i32::from(x == ')');
+                    if x == ',' && d == 0 { '.' } else { x }
+                })
+                .collect();
+            let pieces = vec![Piece::Src(0..o + 1), Piece::Lit(&new, o + 1), Piece::Src(c..t.len())];
+            return vb_descriptor_spacing(assemble(&n, &pieces));
+        }
         if inner.is_empty() || !inner.bytes().all(|x| x.is_ascii_digit() || x == b'.' || x == b',') {
             continue;
         }

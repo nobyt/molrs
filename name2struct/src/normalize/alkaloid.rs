@@ -5,7 +5,7 @@ use super::*;
 /// 第四級の見出し `Ajmalanium, 17,21-dihydroxy-4-propyl-` → `Ajmalan-4-ium`、`1-demethylajmalan` →
 /// メチルのない母体、`N-ethylaconitane` → 20 位
 pub(super) fn alkaloid_heads(n: Normalized) -> Normalized {
-    const IUM: &[(&str, &str)] = &[("ajmalanium", "ajmalan-4-ium"), ("strychnidinium", "strychnidin-19-ium"), ("berbinium", "berbin-7-ium"), ("aconitanium", "aconitan-20-ium"), ("aspidofractininium", "aspidofractinin-9-ium")];
+    const IUM: &[(&str, &str)] = &[("ajmalanium", "ajmalan-4-ium"), ("strychnidinium", "strychnidin-19-ium"), ("berbinium", "berbin-7-ium"), ("cinchonanium", "cinchonan-1-ium"), ("aconitanium", "aconitan-20-ium"), ("aspidofractininium", "aspidofractinin-9-ium")];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let b = lo.as_bytes();
@@ -78,5 +78,46 @@ pub(super) fn ergolinyl(n: Normalized) -> Normalized {
     if hits.is_empty() {
         return n;
     }
+    replace_hits(n, &t, hits)
+}
+
+/// `1-alpha-H,5-alpha-H-tropan-3-alpha-ol` (橋頭の H は母体のまま)、`8-benzyl-3-beta-nortropanyl`, `tropanyl`
+/// → `nortropan-3beta-yl` (トロパニルは慣用で 3 位)
+pub(super) fn tropanes(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if !lo.is_ascii() || !lo.contains("tropan") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for w in ["1-alpha-h,5-alpha-h-", "1alphah,5alphah-", "1alphah, 5alphah-", "1.alpha.h,5.alpha.h-", "1-alphah,5-alphah-"] {
+        for (i, _) in lo.match_indices(w) {
+            if ["tropan", "nortropan"].iter().any(|x| lo[i + w.len()..].starts_with(x)) {
+                hits.push((i, i + w.len(), String::new()));
+            }
+        }
+    }
+    for (k, _) in lo.match_indices("tropanyl") {
+        let s = if lo[..k].ends_with("nor") { k - 3 } else { k };
+        let h = &lo[..s];
+        let (g, h1) = match h.strip_suffix('-') {
+            Some(h) => h.strip_suffix("alpha").map(|x| ("alpha", x)).or_else(|| h.strip_suffix("beta").map(|x| ("beta", x))).unwrap_or(("", h)),
+            None => ("", h),
+        };
+        let h2 = h1.strip_suffix('-').filter(|_| !g.is_empty()).unwrap_or(h1);
+        let lead = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b',');
+        if h2.ends_with('3') && lead(h2.len() - 1) && h.ends_with('-') {
+            let c = h2.len() - 1;
+            hits.push((c, s, String::new()));
+            hits.push((k + 6, k + 6, format!("-3{g}-")));
+        } else if lead(s) && !h.ends_with(|c: char| c.is_ascii_digit()) && !h1.ends_with(|c: char| c.is_ascii_digit()) && g.is_empty() {
+            hits.push((k + 6, k + 6, "-3-".into()));
+        }
+    }
+    if hits.is_empty() {
+        return n;
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }
