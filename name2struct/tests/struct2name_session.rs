@@ -1813,3 +1813,39 @@ fn squashed_ester_words() {
         same(name, want);
     }
 }
+
+/// 多塩基酸の一部・別々の基のエステルとアミド、酸 1 つのアミドの 2 つの基。
+#[test]
+fn polyacid_esters_and_amides() {
+    for (name, want) in [
+        ("Pyrrolidine-1,2-dicarboxylic acid 1-tert-butyl ester", "CC(C)(C)OC(=O)N1CCCC1C(=O)O"),
+        ("1,2-Cyclohexanedicarboxylic acid, 1-(phenylmethyl) ester", "OC(=O)C1CCCCC1C(=O)OCc1ccccc1"),
+        ("Pyrrolidine-1,2-dicarboxylic acid 1-benzylamide 2-[(2-ethyl-phenyl)-amide]", "CCc1ccccc1NC(=O)C1CCCN1C(=O)NCc1ccccc1"),
+        ("1H-Imidazole-4,5-dicarboxylic acid, 5-diethylamide 4-[(4-nitro-phenyl)-amide]", "CCN(CC)C(=O)c1[nH]cnc1C(=O)Nc1ccc(cc1)[N+](=O)[O-]"),
+        ("pyridine-3,5-dicarboxylic acid 3-amide 5-methyl ester", "COC(=O)c1cncc(c1)C(N)=O"),
+        ("Hexanedioic acid bis-[(1-methyl-2-phenyl-ethyl)-amide]", "CC(Cc1ccccc1)NC(=O)CCCCC(=O)NC(C)Cc1ccccc1"),
+        ("5-Bromo-thiophene-2-sulfonic acid bis-(2-hydroxy-ethyl)-amide", "OCCN(CCO)S(=O)(=O)c1ccc(Br)s1"),
+        ("Thiazole-4-carboxylic acid [cyclopentylcarbamoyl-(2-fluoro-phenyl)-methyl]-phenyl-amide", "O=C(NC1CCCC1)C(c1ccccc1F)N(c1ccccc1)C(=O)c1cscn1"),
+        ("chroman-4-carboxylic acid methoxy-methyl-amide", "CON(C)C(=O)C1CCOc2ccccc12"),
+        ("4-phenylpiperazine-1-carbothioic acid 4-tert-butyl-benzylamide", "CC(C)(C)c1ccc(CNC(=S)N2CCN(CC2)c2ccccc2)cc1"),
+        ("Benzoic acid, 2-chloro, dodecyl ester", "CCCCCCCCCCCCOC(=O)c1ccccc1Cl"),
+        ("1-Cyclohexyl-5 phenyltetrazole", "C1CCC(CC1)n1nnnc1-c1ccccc1"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// 保護基・α位・環の番号・チオカルバモイル。
+#[test]
+fn misplaced_groups() {
+    for (name, want) in [
+        ("Fmoc-2-amino-4-phenylbutanoic acid", "O=C(NC(CCc1ccccc1)C(=O)O)OCC1c2ccccc2-c2ccccc12"),
+        ("alpha-methoxy-alpha-(trifluoromethyl)phenylacetyl chloride", "COC(C(=O)Cl)(c1ccccc1)C(F)(F)F"),
+        ("Carbamic acid, (chloroacetyl)methyl-, phenyl ester", "CN(C(=O)CCl)C(=O)Oc1ccccc1"),
+        ("1-(2-Naphthylazo)-2-naphthol", "Oc1ccc2ccccc2c1N=Nc1ccc2ccccc2c1"),
+        ("2-Chloro-1-(2,2,4-trimethyl(1,2-dihydroquinolyl))propan-1-one", "CC(Cl)C(=O)N1c2ccccc2C(C)=CC1(C)C"),
+        ("[2-Methyl-5-(phenylthiocarbamoylamino)-1h-indol-3-yl]acetic acid", "Cc1[nH]c2ccc(NC(=S)Nc3ccccc3)cc2c1CC(=O)O"),
+    ] {
+        same(name, want);
+    }
+}
