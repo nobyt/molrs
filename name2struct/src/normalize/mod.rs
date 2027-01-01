@@ -11,6 +11,7 @@ mod prostaglandin;
 mod steroid_mod;
 mod bridged;
 mod peptide;
+mod bicyclic;
 mod carbohydrate;
 mod carotenoid;
 mod glyco_branch;
@@ -320,6 +321,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkaloid::tropanes(n);
     n = alkaloid::natural_stereo_blocks(n);
     n = carotenoid::carotenoid_words(n);
+    n = bicyclic::bicyclic_trivials(n);
     n = lactone::lactones(n);
     n = lactone::greek_ring_position(n);
     n = lactone::alpha_phenylmethyl(n);
@@ -2593,7 +2595,7 @@ fn bare_carboxamide(n: Normalized) -> Normalized {
             let i = lo.len() - suf.len();
             // (`pyridine-2-(13C)carboxamide`, `pyrazine(11C)carboxamide`: 同位体の記述子は接尾語のもの)
             let isotope = lo[..i].rfind('(').is_some_and(|o| {
-                let d = &n.text[o + 1..i - 1];
+                let d = n.text.get(o + 1..i - 1).unwrap_or("");
                 d.starts_with(|c: char| c.is_ascii_digit()) && d.trim_start_matches(|c: char| c.is_ascii_digit()).chars().all(|c| c.is_ascii_alphanumeric()) && d.ends_with(|c: char| c.is_ascii_uppercase())
             });
             if i > 0 && !isotope && matches!(lo.as_bytes()[i - 1], b')' | b']' | b'}') && !lo.contains(' ') {

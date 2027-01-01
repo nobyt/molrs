@@ -2099,3 +2099,31 @@ fn lactones_of_hydroxy_acids_and_terpene_parents() {
         same(name, want);
     }
 }
+
+#[test]
+fn camphor_family_and_pinanediol_boronates() {
+    for (name, want) in [
+        ("(1S)-(+)-10-camphorsulfonic acid", "CC1([C@@H]2CC[C@]1(C(=O)C2)CS(=O)(=O)O)C"),
+        ("10-camphorsulphonic acid", "CC1(C2CCC1(C(=O)C2)CS(=O)(=O)O)C"),
+        ("(+)-camphor", "C[C@@]12CC[C@@H](C1(C)C)CC2=O"),
+        ("3-bromocamphor", "CC12CCC(C1(C)C)C(Br)C2=O"),
+        ("(+)-camphorquinone", "C[C@]12CC[C@H](C1(C)C)C(=O)C2=O"),
+        ("(+)-camphoric acid", "C[C@]1(CC[C@@H](C1(C)C)C(=O)O)C(=O)O"),
+        ("camphanic chloride", "CC1(C2(CCC1(C(=O)O2)C)C(=O)Cl)C"),
+        ("(1S)-(-)-2,10-camphorsultam", "CC1([C@@H]2CC[C@]13CS(=O)(=O)N[C@@H]3C2)C"),
+        ("N-acetyl-(2R)-bornane-10,2-sultam", "CC1([C@@H]2CC[C@]13CS(=O)(=O)N([C@@H]3C2)C(C)=O)C"),
+        ("(-)-menthol", "C[C@@H]1CC[C@H]([C@@H](C1)O)C(C)C"),
+        ("D-borneol", "C[C@@]12CC[C@@H](C1(C)C)C[C@@H]2O"),
+        ("exo-norbornyl chloride", "ClC1CC2CCC1C2"),
+        ("(R)-BoroLeu-(+)-Pinanediol", "B1(O[C@@H]2C[C@@H]3C[C@H]([C@@]2(O1)C)C3(C)C)[C@H](CC(C)C)N"),
+    ] {
+        same(name, want);
+    }
+}
+
+#[test]
+fn unbalanced_bracket_before_a_suffix_does_not_panic() {
+    for name in ["benzene(carboxamide", "7,7-dimethyl(carboxamide", "(carboxamide", "pyridine-2-[carbothioamide", "é)carboxamide", "N-hexyl-)2-(5H-[1,2,4]tria", "2-(5H-[1,2,4]tr"] {
+        let _ = name2struct::parse(name);
+    }
+}

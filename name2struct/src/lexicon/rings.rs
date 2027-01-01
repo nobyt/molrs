@@ -1359,6 +1359,8 @@ static TABLE: &[RingDef] = &[
     RingDef { unsat_stem: Some("cass"), ..r("cassane", "cassan", "C[C@@H]1[C@@H]2CC[C@@H]3[C@@]([C@H]2CCC1CC)(CCCC3(C)C)C", "17 14 8 7 6 5 10 9 11 12 13 15 16 1 2 3 4 18 19 20", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("dolabell"), ..r("dolabellane", "dolabellan", "CC1CCCC(CCC2(CCC(C2CC1)C(C)C)C)C", "17 8 7 6 5 4 3 2 1 14 13 12 11 10 9 18 19 20 15 16", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("ambros"), ..r("ambrosane", "ambrosan", "CC1CCC(C(C)C)CC2(C)CCCC12", "14 10 9 8 7 11 13 12 6 5 15 4 3 2 1", sets::NOT_PIN) },
+    // ボルナン-10,2-スルタム (Oppolzer のスルタム)。ボルナンの番号
+    RingDef { allow_suffix: false, ..r("bornanesultam", "bornanesultam", "CC1(C)C2CCC13CS(=O)(=O)NC3C2", "8 7 9 4 5 6 1 10 - - - N 2 3", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("cadin"), ..r("cadinane", "cadinan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("amorph"), ..r("amorphane", "amorphan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("muurol"), ..r("muurolane", "muurolan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },

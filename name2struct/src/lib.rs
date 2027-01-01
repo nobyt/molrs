@@ -98,6 +98,10 @@ fn strip_exo_endo(name: &str) -> Option<String> {
             if let Some(w) = WORDS.iter().find(|w| lc[i..].starts_with(&format!("{w}-")) && lc[i + w.len() + 1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '(' || c == '[')) {
                 hit = true;
                 i += w.len() + 1;
+                // 位置のない `exo-norbornyl` は 2 位 (橋頭に向きはない)
+                if matches!(*w, "exo" | "endo") && lc[i..].starts_with("norbornyl") && (out.is_empty() || out.ends_with([' ', '(', '['])) {
+                    out.push_str("2-");
+                }
                 continue;
             }
             // CAS の後ろの `, endo-`, `, exo-(+-)-` (名前の最後)

@@ -26,6 +26,49 @@ const DIOLS: &[(&str, &str)] = &[
     ("n-methyliminodiacetic acid", "2,2'-(methylimino)diacetic acid"),
 ];
 
+/// ボロン酸のアミノ酸 `(R)-BoroLeu-(+)-Pinanediol-HCl` の側鎖まで
+const BORO_AA: &[(&str, &str)] = &[
+    ("gly", "aminomethyl"), ("ala", "1-aminoethyl"), ("val", "1-amino-2-methylpropyl"), ("valine", "1-amino-2-methylpropyl"), ("leu", "1-amino-3-methylbutyl"), ("leucine", "1-amino-3-methylbutyl"), ("nva", "1-aminobutyl"), ("nle", "1-aminopentyl"),
+    ("phe", "1-amino-2-phenylethyl"), ("phenylalanine", "1-amino-2-phenylethyl"), ("phg", "amino(phenyl)methyl"), ("pro", "pyrrolidin-2-yl"), ("alg", "1-aminobut-3-en-1-yl"), ("cpg", "amino(cyclopropyl)methyl"), ("chg", "amino(cyclohexyl)methyl"),
+];
+
+/// `(+)-pinanediol`, `(1S,2S,3R,5S)-(+)-2,3-pinanediol` → 母体の名前
+fn pinanediol(d: &str) -> Option<String> {
+    let h = d.strip_suffix("pinanediol")?;
+    let h = h.strip_suffix("2,3-").unwrap_or(h);
+    let h = h.trim_end_matches(['-', ' ']);
+    let b = match h {
+        "" => "",
+        "(+)" | "(1s,2s,3r,5s)-(+)" | "(1s,2s,3r,5s)" | "(+)-(1s,2s,3r,5s)" => "(1S,2S,3R,5S)-",
+        "(-)" | "(1r,2r,3s,5r)-(-)" | "(1r,2r,3s,5r)" | "(-)-(1r,2r,3s,5r)" => "(1R,2R,3S,5R)-",
+        _ => return None,
+    };
+    Some(format!("{b}pinanediol"))
+}
+
+/// `(R)-BoroLeu-(+)-Pinanediol-HCl`
+fn boro_amino_acid(name: &str) -> Option<ParseResult> {
+    let lo = name.to_ascii_lowercase();
+    let (body, salt) = [("-hcl", "hydrochloride"), (" hcl", "hydrochloride"), (" hydrochloride", "hydrochloride"), ("-hydrochloride", "hydrochloride")].iter().find_map(|(w, s)| lo.strip_suffix(w).map(|b| (b, *s))).unwrap_or((&lo, ""));
+    let (rs, r) = [("(r)-", "R"), ("(s)-", "S"), ("", "")].iter().find_map(|(w, x)| body.strip_prefix(w).map(|r| (*x, r)))?;
+    let r = r.strip_prefix("boro")?.trim_end_matches(" ester");
+    let k = r.find(|c: char| !c.is_ascii_alphabetic())?;
+    let side = BORO_AA.iter().find(|x| x.0 == &r[..k])?.1;
+    let d = r[k..].trim_start_matches('-');
+    pinanediol(d)?;
+    let st = match rs {
+        "" => String::new(),
+        x if side.starts_with("1-") => format!("(1{x})-"),
+        x if side.starts_with("pyrr") => format!("(2{x})-"),
+        x => format!("({x})-"),
+    };
+    let text = format!("[{st}{side}]boronic acid {d} ester {salt}");
+    let mut parts = diol_ester(text.trim_end())?.structure.components.into_iter();
+    let mut r = crate::cyclic::wrap(name, parts.next()?)?;
+    r.structure.components.extend(parts);
+    Some(r)
+}
+
 fn one(t: &str) -> Option<Component> {
     let [c] = <[Component; 1]>::try_from(crate::parse(t).ok()?.structure.components).ok()?;
     (c.count <= 1 && c.charge() == 0).then_some(c)
@@ -54,7 +97,11 @@ fn diol_ester(name: &str) -> Option<ParseResult> {
     let i = w.rfind("boronic acid")? + "boronic acid".len();
     let d = w[i..].trim_start_matches(',').trim();
     let d = d.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(d);
-    let (word, diol) = DIOLS.iter().find(|x| x.0 == d)?;
+    let pin = pinanediol(d);
+    let (word, diol) = match &pin {
+        Some(p) => ("pinanediol", p.as_str()),
+        None => DIOLS.iter().find(|x| x.0 == d).copied()?,
+    };
     // ピナコールは、接頭語の形の名前に書き直す規則 (`normalize::pinacol_boronate`) で 1 成分に読めればそれ
     if d == "pinacol" {
         if let Ok(r) = crate::parse_single(name) {
@@ -171,6 +218,9 @@ pub(crate) fn parse_boron(name: &str) -> Option<ParseResult> {
     let lo = name.to_ascii_lowercase();
     if lo.contains("boronic acid") && lo.contains(" ester") {
         return diol_ester(name);
+    }
+    if lo.contains("pinanediol") && lo.contains("boro") {
+        return boro_amino_acid(name);
     }
     None
 }
