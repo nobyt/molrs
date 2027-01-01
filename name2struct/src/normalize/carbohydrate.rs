@@ -171,7 +171,7 @@ pub(super) fn glucuronide(n: Normalized) -> Normalized {
         }
     }
     // `R 2-O-(…)-beta-D-glucopyranosiduronic acid`, `R hexopyranosiduronic acid`: 置換された糖も
-    for (w, rep) in [("glucopyranosiduronic acid", "glucopyranuronic acid"), ("galactopyranosiduronic acid", "galactopyranuronic acid"), ("hexopyranosiduronic acid", "hexopyranuronic acid")] {
+    for (w, rep) in [("glucopyranosiduronic acid", "glucopyranuronic acid"), ("idopyranosiduronic acid", "idopyranuronic acid"), ("duahexenopyranosiduronic acid", "duahexenopyranuronic acid"), ("galactopyranosiduronic acid", "galactopyranuronic acid"), ("hexopyranosiduronic acid", "hexopyranuronic acid")] {
         let Some(h) = lo.strip_suffix(w) else { continue };
         let mut d = 0i32;
         let sp = h.char_indices().filter(|&(_, c)| {
@@ -819,6 +819,7 @@ pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
     // `D-glycero-beta-D-gluco-heptopyranose` を書き直した形
+    ("eryhexeno", false), ("thrhexeno", false), ("duahexeno", false),
     ("dgglucohepto", false), ("lgglucohepto", false), ("dgmannohepto", false), ("lgmannohepto", false), ("dggalactohepto", false), ("lggalactohepto", false),
 ];
 

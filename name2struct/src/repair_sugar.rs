@@ -534,6 +534,141 @@ pub(crate) fn one_compound(name: &str, r: &crate::ParseResult) -> bool {
     c.len() <= 1 || c.iter().any(|x| x.charge() != 0) || name.contains(';') || !name.to_ascii_lowercase().ends_with("oside")
 }
 
+/// ウロン酸の配糖体のエステルと陰イオンを `…uronic acid methyl ester` の形にする:
+/// `phenyl methyl beta-D-glucopyranosiduronate`, `methyl (phenyl beta-D-glucopyranosid)uronate`,
+/// `methyl 2,3,4-tri-O-acetyl-alpha-D-glucopyranosyluronate bromide`, `phenyl beta-D-glucopyranosiduronate` (陰イオン)
+fn uronates(name: &str) -> Option<String> {
+    const ESTER: &[&str] = &["methyl", "ethyl", "benzyl", "allyl", "tert-butyl", "propan-2-yl", "isopropyl"];
+    let low = name.to_ascii_lowercase();
+    // ハロゲン化グリコシル
+    for (h, x) in [("bromide", "bromo"), ("chloride", "chloro"), ("fluoride", "fluoro"), ("azide", "azido")] {
+        let Some(b) = low.strip_suffix(h).and_then(|b| b.strip_suffix("osyluronate ")) else { continue };
+        let (e, sugar) = name[..b.len()].split_once(' ')?;
+        if !ESTER.contains(&e.to_ascii_lowercase().as_str()) || sugar.contains(' ') {
+            return None;
+        }
+        return Some(format!("1-{x}-1-deoxy-{sugar}uronic acid {} ester", e.to_ascii_lowercase()));
+    }
+    // `methyl (phenyl …pyranosid)uronate`
+    if let Some(b) = low.strip_suffix("osid)uronate") {
+        let (e, r) = name[..b.len()].split_once(' ')?;
+        let r = r.strip_prefix('(')?;
+        return ESTER.contains(&e.to_ascii_lowercase().as_str()).then(|| format!("{r}osiduronic acid {} ester", e.to_ascii_lowercase()));
+    }
+    let b = low.strip_suffix("uronate")?;
+    let body = &name[..b.len()];
+    let spaces: Vec<usize> = outside(body, " ");
+    let sugar = &body[spaces.last().map_or(0, |k| k + 1)..];
+    // (6-O の基はエステル: 陰イオンではない)
+    if !(sugar.contains("pyran") || sugar.contains("furan")) || sugar.contains("6-O-") || sugar.contains("O6-") {
+        return None;
+    }
+    let mut w: Vec<&str> = Vec::new();
+    let mut st = 0;
+    for &k in &spaces {
+        w.push(&body[st..k]);
+        st = k + 1;
+    }
+    let is_ester = |x: &str| ESTER.contains(&x.to_ascii_lowercase().as_str());
+    if b.ends_with("osid") {
+        return match w.as_slice() {
+            [d] if d.eq_ignore_ascii_case("dimethyl") => Some(format!("methyl {sugar}uronic acid methyl ester")),
+            [d] if d.eq_ignore_ascii_case("diethyl") => Some(format!("ethyl {sugar}uronic acid ethyl ester")),
+            [a] => Some(format!("{a} {sugar}uronic acid, ion(1-)")),
+            // アグリコンとエステルの基はアルファベット順: アルキルの方がエステル
+            [a, e] if is_ester(e) && !is_ester(a) => Some(format!("{a} {sugar}uronic acid {} ester", e.to_ascii_lowercase())),
+            [e, a] if is_ester(e) && !is_ester(a) => Some(format!("{a} {sugar}uronic acid {} ester", e.to_ascii_lowercase())),
+            _ => None,
+        };
+    }
+    match w.as_slice() {
+        [e] if is_ester(e) => Some(format!("{sugar}uronic acid {} ester", e.to_ascii_lowercase())),
+        [] => Some(format!("{sugar}uronic acid, ion(1-)")),
+        _ => None,
+    }
+}
+
+/// 二糖の配糖体 `dodecyl beta-D-maltoside` → `dodecyl 4-O-(alpha-D-glucopyranosyl)-beta-D-glucopyranoside`
+fn disaccharides(name: &str) -> Option<String> {
+    const TABLE: &[(&str, &str, &str)] = &[
+        ("isomalto", "6-O-(alpha-D-glucopyranosyl)-", "gluco"), ("maltotri", "4-O-[4-O-(alpha-D-glucopyranosyl)-alpha-D-glucopyranosyl]-", "gluco"),
+        ("malto", "4-O-(alpha-D-glucopyranosyl)-", "gluco"), ("cellobi", "4-O-(beta-D-glucopyranosyl)-", "gluco"),
+        ("lacto", "4-O-(beta-D-galactopyranosyl)-", "gluco"), ("gentiobi", "6-O-(beta-D-glucopyranosyl)-", "gluco"),
+        ("melibi", "6-O-(alpha-D-galactopyranosyl)-", "gluco"), ("laminaribi", "3-O-(beta-D-glucopyranosyl)-", "gluco"),
+        ("nigero", "3-O-(alpha-D-glucopyranosyl)-", "gluco"), ("sophoro", "2-O-(beta-D-glucopyranosyl)-", "gluco"),
+        ("rutino", "6-O-(alpha-L-rhamnopyranosyl)-", "gluco"), ("neohesperido", "2-O-(alpha-L-rhamnopyranosyl)-", "gluco"),
+        ("xylobi", "4-O-(beta-D-xylopyranosyl)-", "xylo"),
+    ];
+    let low = name.to_ascii_lowercase();
+    // 語の最後 (アグリコンの基の後)
+    let core = low.strip_suffix("side")?;
+    let core = core.strip_suffix("pyrano").unwrap_or(core);
+    let core = core.strip_suffix('o').unwrap_or(core);
+    let (w, pre, stem) = TABLE.iter().find(|t| core.ends_with(t.0.trim_end_matches('o')))?;
+    let k = core.len() - w.trim_end_matches('o').len();
+    let mut h = &name[..k];
+    for d in ["D-", "d-"] {
+        h = h.strip_suffix(d).unwrap_or(h);
+    }
+    let mut an = "beta";
+    for (a, x) in [("alpha-", "alpha"), ("beta-", "beta"), ("a-", "alpha"), ("b-", "beta")] {
+        if let Some(r) = h.strip_suffix(a).filter(|r| r.ends_with([' ', '-'])) {
+            (h, an) = (r, x);
+            break;
+        }
+    }
+    let (ag, thio) = match h.strip_suffix("1-thio-") {
+        Some(r) => (r, "1-thio-"),
+        None => (h, ""),
+    };
+    let ag = ag.trim_end_matches([' ', '-']);
+    // (`thiooctyl-maltoside` の S はグリコシドの O の代わり、`betulin-3-yl` は OH を除いた基: どちらも字面では誤る)
+    let al = ag.to_ascii_lowercase();
+    if al.starts_with("thio") || al.contains("betulin") {
+        return None;
+    }
+    (ag.len() < h.len() && (ag.ends_with("yl") || ag.ends_with("yl)"))).then(|| format!("{ag} {pre}{thio}{an}-D-{stem}pyranoside"))
+}
+
+/// 不飽和の糖 `2,3-dideoxy-alpha-D-erythro-hex-2-enopyranosyl`, `4-deoxy-alpha-L-threo-hex-4-enopyranosyluronic acid` を
+/// 語彙の名前にする (位置の deoxy は環の形に含まれるので外す)
+fn enopyranoses(s: &str) -> Option<String> {
+    let mut t = s.replace("betal-threo-", "beta-L-threo-").replace("alphal-threo-", "alpha-L-threo-");
+    // `4-(4-deoxy-alpha-L-threo-…)-2-acetamido-2-deoxy-D-galactose`: 二糖の結合の O が書かれていない
+    for n in ["3", "4"] {
+        for lead in ["", "-"] {
+            let w = format!("{lead}{n}-(4-deoxy-alpha-L-threo-hex-4-eno");
+            if t.starts_with(&w) || !lead.is_empty() {
+                t = t.replacen(&w, &format!("{lead}{n}-O-(4-deoxy-alpha-L-threo-hex-4-eno"), 1);
+            }
+        }
+    }
+    for (a, b) in [("erythrohex-", "erythro-hex-"), ("threohex-", "threo-hex-"), ("enopyranosyl uronic acid", "enopyranosyluronic acid"), ("enopyranosyluronic acid", "enopyranuronosyl")] {
+        t = t.replace(a, b);
+    }
+    let mut n = 0;
+    for (w, to, drop) in [("erythro-hex-2-eno", "eryhexeno", 2u8), ("threo-hex-2-eno", "thrhexeno", 2), ("L-threo-hex-4-eno", "L-duahexeno", 4)] {
+        while let Some(k) = t.find(&format!("{w}pyran")) {
+            // ウロン酸でない 4-エンは別の環
+            if drop == 4 && !t[k..].starts_with(&format!("{w}pyranosiduron")) && !t[k..].starts_with(&format!("{w}pyranuron")) {
+                return None;
+            }
+            // この残基の deoxy の語 (同じ括弧の中の、直前のもの)
+            let (pats, new): (&[&str], &[&str]) = if drop == 2 { (&["2,3-dideoxy-", "2,3,6-trideoxy-", "2,3,4-trideoxy-"], &["", "6-deoxy-", "4-deoxy-"]) } else { (&["4-deoxy-"], &[""]) };
+            let hit = pats.iter().zip(new).filter_map(|(p, q)| t[..k].rfind(p).map(|i| (i, *p, *q))).max();
+            t.replace_range(k..k + w.len(), to);
+            match hit {
+                Some((i, p, q)) => t.replace_range(i..i + p.len(), q),
+                // (`4,6-O-benzylidene-alpha-D-erythro-hex-2-enopyranoside` と deoxy を書かないものもある)
+                None if drop == 2 => {}
+                None => return None,
+            }
+            n += 1;
+        }
+    }
+    (n > 0).then_some(t)
+}
+
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     if let Some(x) = umbelliferyl(name) {
@@ -541,11 +676,21 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         out.extend(candidates(&x));
         return out;
     }
+    if name.is_ascii() {
+        if let Some(x) = disaccharides(name) {
+            return vec![x];
+        }
+        let sp = spelling(name);
+        if let Some(x) = uronates(&enopyranoses(&sp).unwrap_or(sp)) {
+            return vec![x];
+        }
+    }
     let low = name.to_ascii_lowercase();
-    if !name.is_ascii() || !(low.contains("pyranos") || low.contains("furanos")) || bare_phosphate_word(&low) || unplaced_residue(&low) || amino_without_deoxy(&low) {
+    if !name.is_ascii() || !(low.contains("pyranos") || low.contains("furanos")) || bare_phosphate_word(&low) || unplaced_residue(&low) || amino_without_deoxy(&low) || low.contains("betulin-") {
         return Vec::new();
     }
     let one = spelling(name);
+    let one = enopyranoses(&one).unwrap_or(one);
     let one = located_esters(&one).unwrap_or(one);
     let one = glycosylamine(&one).unwrap_or(one);
     let two = default_series(&one);

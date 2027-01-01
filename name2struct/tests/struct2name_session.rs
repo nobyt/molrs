@@ -2234,3 +2234,28 @@ fn one_word_and_acylated_glycosides() {
     let acid = name2struct::parse("19alpha-hydroxyurs-12-en-28-oic acid 3beta-O-beta-D-glucuronopyranoside");
     assert!(acid.map_or(true, |r| r.structure.components.len() == 1));
 }
+
+#[test]
+fn disaccharide_glycosides_uronates_and_enopyranoses() {
+    for (name, same_as) in [
+        ("dodecyl beta-D-maltoside", "dodecyl 4-O-(alpha-D-glucopyranosyl)-beta-D-glucopyranoside"),
+        ("octyl beta-maltopyranoside", "octyl 4-O-(alpha-D-glucopyranosyl)-beta-D-glucopyranoside"),
+        ("4-nitrophenyl beta-D-cellobioside", "4-nitrophenyl 4-O-(beta-D-glucopyranosyl)-beta-D-glucopyranoside"),
+        ("4-nitrophenyl beta-lactoside", "4-nitrophenyl 4-O-(beta-D-galactopyranosyl)-beta-D-glucopyranoside"),
+        ("naphthalen-1-yl methyl beta-D-glucopyranosiduronate", "naphthalen-1-yl beta-D-glucopyranosiduronic acid methyl ester"),
+        ("methyl (phenyl beta-D-glucopyranosid)uronate", "phenyl beta-D-glucopyranosiduronic acid methyl ester"),
+        ("methyl 1,2,3,4-tetra-O-acetyl-beta-D-glucopyranuronate", "1,2,3,4-tetra-O-acetyl-beta-D-glucopyranuronic acid methyl ester"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // PubChem の構造
+    same("Ethyl 4,6-di-O-acetyl-2,3-dideoxy-alpha-D-erythro-hex-2-enopyranoside", "CCO[C@@H]1C=C[C@@H]([C@H](O1)COC(=O)C)OC(=O)C");
+    same("methyl 4-deoxy-beta-L-threo-hex-4-enopyranosiduronic acid", "CO[C@@H]1[C@@H]([C@H](C=C(O1)C(=O)O)O)O");
+    same(
+        "methyl 2,3,4-tri-O-acetyl-alpha-D-glucopyranosyluronate bromide",
+        "CC(=O)O[C@H]1[C@@H]([C@H](O[C@@H]([C@@H]1OC(=O)C)Br)C(=O)OC)OC(=O)C",
+    );
+    // 6-O の基があればカルボキシラートではない
+    assert!(name2struct::parse("4-deoxy-6-O-methyl-L-threo-hex-4-enopyranuronate").is_err());
+}
