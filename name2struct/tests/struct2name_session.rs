@@ -1536,3 +1536,20 @@ fn index_esters_and_ortho_pairs() {
         same(name, same_as);
     }
 }
+
+/// 窒素をリン・ヒ素に替えた環 (P-25.2.1 表 2.9) と、それを部品にした縮合環
+#[test]
+fn phosphorus_and_arsenic_analogues() {
+    for (name, same_as) in [
+        ("5-phenyl-5,10-dihydroacridarsine", "C1c2ccccc2[As](c2ccccc2)c2ccccc12"),
+        ("phosphanthridine", "c1ccc2c(c1)cpc1ccccc12"),
+        ("1-methyl-1,2,3,4-tetrahydrophosphinoline", "CP1CCCc2ccccc12"),
+        ("5,5,10,10-tetramethylsilanthrene", "C[Si]1(C)c2ccccc2[Si](C)(C)c2ccccc12"),
+        ("5,10-diphenylphenophosphazinine 10-oxide", "O=P1(c2ccccc2)c2ccccc2N(c2ccccc2)c2ccccc12"),
+        ("3,4,5-trimethylbenzo[b]arsindole", "Cc1ccc2c([As](C)c3ccccc32)c1C"),
+        ("5,12-diphenylphosphindolo[3,2-c]carbazole 12-oxide", "O=P1(c2ccccc2)c2ccccc2c2ccc3c(c12)c1ccccc1n3c1ccccc1"),
+        ("2-methylisophosphindole", "CP1C=C2C=CC=CC2=C1"),
+    ] {
+        same(name, same_as);
+    }
+}
