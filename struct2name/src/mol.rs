@@ -53,6 +53,8 @@ pub struct Mol {
 
 /// 倍数命名でつなぐ基の代わりに付ける仮の水素の質量数。
 pub const LINK: u16 = 998;
+/// 遷移金属の上の水素 (接頭語 `hydrido`) を原子として書いたものの質量数。
+pub const HYDRIDO: u16 = 997;
 
 pub fn key(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
@@ -296,6 +298,19 @@ impl Mol {
                 }
             }
         }
+        // 母体水素化物の名前がない金属の水素は配位子 (`chloro(hydrido)ruthenium`) なので原子にする
+        for i in 0..atoms.len() {
+            let main = matches!(atoms[i].el.as_str(), "Al" | "Ga" | "In" | "Tl" | "Sn" | "Pb" | "Bi" | "Sb" | "Ge" | "As");
+            if atoms[i].h == 0 || adj[i].is_empty() || main || crate::inorganic::metal(&atoms[i].el).is_none() {
+                continue;
+            }
+            for _ in 0..std::mem::take(&mut atoms[i].h) {
+                let k = atoms.len();
+                atoms.push(Atom { el: "H".into(), q: 0, iso: Some(HYDRIDO), h: 0, rad: 0, rs: None });
+                adj.push(vec![(i, 1)]);
+                adj[i].push((k, 1));
+            }
+        }
         let mut whole = Mol { sys_of: vec![None; atoms.len()], atoms, adj, arom, ..Default::default() };
         whole.assign_stereo(g, &map);
         whole.find_rings();
@@ -307,6 +322,10 @@ impl Mol {
         let mut of = vec![(usize::MAX, 0); whole.atoms.len()];
         for (gi, &x) in map.iter().enumerate().filter(|x| *x.1 != usize::MAX) {
             of[x] = (rank[gi], x);
+        }
+        // (原子にした `hydrido` は最後)
+        for (x, o) in of.iter_mut().enumerate().filter(|(x, _)| !map.contains(x)) {
+            *o = (rank.len(), x);
         }
         Ok(whole.split(&of))
     }

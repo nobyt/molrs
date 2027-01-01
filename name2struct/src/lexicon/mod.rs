@@ -287,6 +287,9 @@ pub const A_PREFIXES: &[(&str, &str)] = &[
     ("phosphonia", "P+"),
     ("oxonia", "O+"),
     ("thionia", "S+"),
+    ("iodonia", "I+"),
+    ("bromonia", "Br+"),
+    ("chloronia", "Cl+"),
     ("arsonia", "As+"),
     // 陰イオンの骨格置換 (`5-azonia-1-boranuidabicyclo[3.3.0]octane`, `azanida`)
     ("boranuida", "B-"),

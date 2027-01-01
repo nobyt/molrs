@@ -243,6 +243,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_mononuclear(name, true) {
         return Ok(r);
     }
+    if let Some(r) = fallback::parse_cas_hydroxy_ester(name) {
+        return Ok(r);
+    }
+    if let Some(r) = fallback::parse_ligand_components(name) {
+        return Ok(r);
+    }
     if let Some(r) = parse_cas_ratio_ester(name) {
         return Ok(r);
     }
@@ -268,7 +274,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
                 _ => r,
             });
         }
-        Ok(r) => return Ok(r),
+        Ok(mut r) => {
+            if name.to_ascii_lowercase().contains(" sulfoxide") {
+                fallback::sulfoxide_centre(&mut r);
+            }
+            return Ok(r);
+        }
         Err(e) => e,
     };
     if cut {

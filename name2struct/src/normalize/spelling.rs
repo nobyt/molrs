@@ -1174,6 +1174,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         // CAS の陽イオン接頭語 `(triethylammonio)`, `dimethylsulfonio`
         ("ammonio", "azaniumyl", false, false, ""),
         ("sulfonio", "sulfaniumyl", false, false, ""),
+        ("oxonio", "oxidaniumyl", false, false, ""),
         ("phosphonio", "phosphaniumyl", false, false, ""),
         // CAS の陰イオン `, methylsulfate` (1 語)
         (" methylsulfate", " methyl sulfate", false, false, ""),
@@ -1432,6 +1433,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("tetrafluoroborate(1-)", "tetrafluoroborate", false, false, ""),
         ("tetraphenylborate(1-)", "tetraphenylborate", false, false, ""),
         ("hexafluorophosphate(1-)", "hexafluorophosphate", false, false, ""),
+        ("hexafluoroantimony(1-)", "hexafluoroantimonate", false, false, ""),
+        ("hexachloroantimony(1-)", "hexachloroantimonate", false, false, ""),
+        ("hexachloroantimonate(1-)", "hexachloroantimonate", false, false, ""),
         ("hexafluoroantimonate(1-)", "hexafluoroantimonate", false, false, ""),
         ("hexafluoroarsenate(1-)", "hexafluoroarsenate", false, false, ""),
         ("perchlorate(1-)", "perchlorate", false, false, ""),
@@ -1699,6 +1703,10 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
             }
             // `5-O-toluoyl`, `3,5-di-O-toluoyl`: 大文字の O- は糖の O の位置 (o-toluoyl ではない)
             if from.starts_with("o-") && t.as_bytes()[i] == b'O' && i >= 2 && t.as_bytes()[i - 1] == b'-' && (t.as_bytes()[i - 2].is_ascii_digit() || lo[..i].ends_with("di-") || lo[..i].ends_with("tri-") || lo[..i].ends_with("tetra-")) {
+                continue;
+            }
+            // `oxoniobium` は oxo + niobium
+            if from == "oxonio" && lo[i + from.len()..].starts_with("bium") {
                 continue;
             }
             if head && !at_word_start {

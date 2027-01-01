@@ -445,6 +445,7 @@ static TABLE: &[IonDef] = &[
     i(&["hexafluorophosphate"], "F[P-](F)(F)(F)(F)F", ION),
     i(&["picrate"], "[O-]c1c([N+](=O)[O-])cc([N+](=O)[O-])cc1[N+](=O)[O-]", ION),
     i(&["hexafluoroarsenate"], "F[As-](F)(F)(F)(F)F", ION),
+    i(&["hexachloroantimonate"], "Cl[Sb-](Cl)(Cl)(Cl)(Cl)Cl", ION),
     i(&["hexafluoroantimonate"], "F[Sb-](F)(F)(F)(F)F", ION),
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydrochloride"], "Cl", Adduct) },
     IonDef { dialects: sets::NOT_PIN, ..i(&["hydrobromide"], "Br", Adduct) },

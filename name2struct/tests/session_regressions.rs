@@ -1187,8 +1187,9 @@ fn ylthioacetamide_and_methanethione() {
     same("(4-chlorophenyl)piperidin-1-ylmethanethione", "S=C(c1ccc(Cl)cc1)N1CCCCC1");
     // `(X)methyl35difluorobenzoate`: (X)methyl の後で切るエステル
     same("(3(4(Trifluoromethoxy)phenyl)124oxadiazol5yl)methyl35difluorobenzoate", "Fc1cc(F)cc(c1)C(=O)OCc1nc(no1)-c1ccc(OC(F)(F)F)cc1");
-    // 置換基のない methanone (PubChem の CO 配位子) は読まない
-    assert!(name2struct::parse("Iron(5+);methanone").is_err());
+    // 置換基のない methanone は PubChem の配位子 [CH-]=O (ホルムアルデヒドではない)。1 語だけなら読まない
+    same("Iron(5+);methanone", "[Fe+5].[CH-]=O");
+    assert!(name2struct::parse("methanone").is_err());
 }
 
 #[test]

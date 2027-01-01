@@ -1445,7 +1445,93 @@ fn flavonoid_glycosides() {
         ("Quercetin 3-sophorotrioside", "C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O)O)O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O[C@H]5[C@@H]([C@H]([C@@H]([C@H](O5)CO)O)O)O[C@H]6[C@@H]([C@H]([C@@H]([C@H](O6)CO)O)O)O)O)O"),
         ("Quercetin 7-glucuronide", "C1=CC(=C(C=C1C2=C(C(=O)C3=C(C=C(C=C3O2)O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)O)O)O)O"),
         ("Kaempferol 3-(6''-acetylglucoside)", "CC(=O)OC[C@@H]1[C@H]([C@@H]([C@H]([C@@H](O1)OC2=C(OC3=CC(=CC(=C3C2=O)O)O)C4=CC=C(C=C4)O)O)O)O"),
+        ("5,7,8-Trihydroxyflavanone 7-glucoside", "O=C1CC(c2ccccc2)Oc2c(O)c(O[C@@H]3O[C@H](CO)[C@@H](O)[C@H](O)[C@H]3O)cc(O)c12"),
+        // 枝は最後の糖に付く
+        ("Quercetin 3-glucosyl-(1->2)-[rhamnosyl-(1->6)-galactoside]", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)OC[C@@H]2[C@@H]([C@@H]([C@H]([C@@H](O2)OC3=C(OC4=CC(=CC(=C4C3=O)O)O)C5=CC(=C(C=C5)O)O)O[C@H]6[C@@H]([C@H]([C@@H]([C@H](O6)CO)O)O)O)O)O)O)O)O"),
+        ("Apigenin 6-C-glucoside", "C1=CC(=CC=C1C2=CC(=O)C3=C(O2)C=C(C(=C3O)[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O)O"),
         ("4-methoxyphenyl 3-O-(beta-D-glucopyranuronosyl)-beta-D-galactopyranoside", "COC1=CC=C(C=C1)O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)CO)O)O[C@H]3[C@@H]([C@H]([C@@H]([C@H](O3)C(=O)O)O)O)O)O"),
+    ] {
+        same(name, same_as);
+    }
+}
+
+/// 金属の水素 `hydrido` と、3 価の母体水素化物としての In/Tl の環
+#[test]
+fn metal_hydrides() {
+    for (name, same_as) in [
+        ("chloro(hydrido)ruthenium(2+)", "Cl[RuH+2]"),
+        ("chlorodihydridorhodium", "Cl[RhH2]"),
+        ("hydrido(sulfanylidene)rhodium", "S=[RhH]"),
+        ("hydrido(phenyl)palladium", "c1ccccc1[PdH]"),
+        ("indigetane", "C1C[InH]C1"),
+        ("1-methylindigolane", "C[In]1CCCC1"),
+        ("dimethylthallium", "C[Tl]C"),
+    ] {
+        same(name, same_as);
+    }
+    assert!(name2struct::parse("hydridobenzene").is_err());
+}
+
+/// `(cyclopropoxy)` と、最後に試す書き直し (古い基の名前、母体だけの括弧、立体の語の位置)
+#[test]
+fn old_words_and_brackets() {
+    for (name, same_as) in [
+        ("2-(3-methylcyclobutoxy)pyridine", "CC1CC(C1)Oc1ccccn1"),
+        ("2-(cyclopropoxy)ethanol", "OCCOC1CC1"),
+        ("4-phenethoxybenzoic acid", "OC(=O)c1ccc(OCCc2ccccc2)cc1"),
+        ("4-(4-methoxyphenethoxy)aniline", "COc1ccc(CCOc2ccc(N)cc2)cc1"),
+        ("3-(adamant-1-yl)pyridine", "c1ccncc1C12CC3CC(CC(C3)C1)C2"),
+        ("1-Bromo-4-(2-tetrahydropyranyloxy)benzene", "Brc1ccc(OC2CCCCO2)cc1"),
+        ("6,7-Dihydro-5H-[1]pyrindine-6-carboxylic acid amide", "NC(=O)C1Cc2cccnc2C1"),
+        ("3-Bromo[1,5]naphthyridin-4-ol", "Oc1c(Br)cnc2cccnc12"),
+        ("1-{[4-methylbenzene]sulfonyl}pyrrolidine", "Cc1ccc(cc1)S(=O)(=O)N1CCCC1"),
+        ("2-[benzyl(4-methoxybenzene)sulfonamido]acetic acid", "COc1ccc(cc1)S(=O)(=O)N(CC(=O)O)Cc1ccccc1"),
+        ("2-((1-methyl-1H-pyrazole)-4-sulfonamido)acetic acid", "Cn1cc(cn1)S(=O)(=O)NCC(=O)O"),
+        ("(2S,4S)-2-(2-phenylethyl) 1-methyl 4-methylpyrrolidine-1,2-dicarboxylate", "N1([C@@H](C[C@@H](C1)C)C(=O)OCCC1=CC=CC=C1)C(=O)OC"),
+        ("tert-Butyl 4'-oxo-3',4'-dihydro-1H,1'H-spiro(piperidine-4,2'-quinazoline)-1-carboxylate", "N1(CCC2(CC1)NC1=CC=CC=C1C(N2)=O)C(=O)OC(C)(C)C"),
+    ] {
+        same(name, same_as);
+    }
+}
+
+/// PubChem の計算名にだけ出る語 (アシル基、コリン、配位子の成分名)
+#[test]
+fn pubchem_computed_words() {
+    for (name, same_as) in [
+        ("ethyl 4-carbonazidoylbenzoate", "CCOC(=O)c1ccc(cc1)C(=O)N=[N+]=[N-]"),
+        ("N-[3-(N-aminocarbamohydrazonoyl)phenyl]acetamide", "CC(=O)Nc1cccc(c1)C(=NN)NN"),
+        ("1-(2-phenoxyethynoxy)butane", "CCCCOC#COc1ccccc1"),
+        ("O-trimethylsilyl ethanethioate", "CC(=S)O[Si](C)(C)C"),
+        ("10,10-Dimethyl-5-phenylacridophosphine", "CC1(C2=CC=CC=C2P(C3=CC=CC=C31)C4=CC=CC=C4)C"),
+        ("3-Chloro-6-methyl-8-iodoniatricyclo[7.4.0.02,7]trideca-1(13),2,4,6,9,11-hexaene", "CC1=C2C(=C(C=C1)Cl)C3=CC=CC=C3[I+]2"),
+        ("(2-aminophenyl) N-methylcarbamoperoxoate", "CNC(=O)OOC1=CC=CC=C1N"),
+        ("N'-methyl-3-hydroxy-2-naphthohydrazide", "CNNC(=O)c1cc2ccccc2cc1O"),
+        ("Sodium;iron(4+);nitroxyl anion", "[N-]=O.[Na+].[Fe+4]"),
+        ("iron;bis(methanone)", "[Fe].[CH-]=O.[CH-]=O"),
+        ("zinc;hydroxymethanone;dioxidanium", "[Zn].[C-](=O)O.[OH3+].[OH3+]"),
+        ("Oxoniobium;pentahydrochloride", "O=[Nb].Cl.Cl.Cl.Cl.Cl"),
+        ("Diethyloxonio(trifluoro)boranuide", "CC[O+](CC)[B-](F)(F)F"),
+        ("(R)-methyl phenyl sulfoxide", "C[S@@](=O)C1=CC=CC=C1"),
+        ("4-Chlorophenyl methyl sulfoxide, (S)-", "C[S@](=O)C1=CC=C(C=C1)Cl"),
+        ("yttrium;(2-methylpropan-2-yl)oxymethanone", "[Y].CC(C)(C)O[C-]=O"),
+    ] {
+        same(name, same_as);
+    }
+    // 1 つだけの名前は読まない
+    assert!(name2struct::parse("phenylmethanone").is_err());
+}
+
+/// CAS の索引名で hydroxy の後の酸の語はエステル、`X-p-…phenyl ether` は 2 つの基
+#[test]
+fn index_esters_and_ortho_pairs() {
+    for (name, same_as) in [
+        ("Phenethylamine, N-ethyl-N-(4-hydroxybutyl)-4-methoxy-alpha-methyl-, 3,4,5-trimethoxybenzoate", "CCN(CCCCOC(=O)C1=CC(=C(C(=C1)OC)OC)OC)C(C)CC2=CC=C(C=C2)OC"),
+        ("Piperidine, 1-butyl-4-hydroxy-, benzoate, hydrochloride", "CCCCN1CCC(CC1)OC(=O)C2=CC=CC=C2.Cl"),
+        ("Cyclohexane, 5-ethoxy-1,3-dihydroxy-2-nitro-, diacetate", "CCOC1CC(C(C(C1)OC(=O)C)[N+](=O)[O-])OC(=O)C"),
+        ("Quinolinium, 8-hydroxy-1-methyl-, acetate", "CC(=O)[O-].C[N+]1=CC=CC2=C1C(=CC=C2)O"),
+        ("1-Bromocyclopentyl-o-chlorophenyl ketone", "C1CCC(C1)(C(=O)C2=CC=CC=C2Cl)Br"),
+        ("4-Chloro-m-tolyl-p-nitrophenyl ether", "CC1=C(C=CC(=C1)OC2=CC=C(C=C2)[N+](=O)[O-])Cl"),
+        ("p-Chlorobenzyl-p-chlorophenyl sulfoxide, (R)-", "C1=CC(=CC=C1C[S@@](=O)C2=CC=C(C=C2)Cl)Cl"),
     ] {
         same(name, same_as);
     }

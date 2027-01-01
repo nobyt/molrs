@@ -194,6 +194,10 @@ static TABLE: &[RingDef] = &[
     RingDef { default_h: Some("10"), ..r("phenothiarsinine", "phenothiarsinin", "c1cccc2sc3ccccc3[as]c12", PHENOTHIAZINE, ALL) },
     r("phenoxaselenine", "phenoxaselenin", "c1cccc2oc3ccccc3[se]c12", PHENOTHIAZINE, ALL),
     r("phenoxatellurine", "phenoxatellurin", "c1cccc2oc3ccccc3[te]c12", PHENOTHIAZINE, ALL),
+    r("acridophosphine", "acridophosphin", "c1cccc2pc3ccccc3cc12", PHENOTHIAZINE, ALL),
+    r("boranthrene", "boranthren", "c1cccc2Bc3ccccc3Bc12", PHENOTHIAZINE, ALL),
+    // コリン: 20 位がなく、19 位と 1 位が直接つながる
+    r("corrin", "corrin", "c12ccc(n1)cc3ccc(n3)cc4ccc(n4)cc5ccc2n5", "1 2 3 4 21 5 6 7 8 9 22 10 11 12 13 14 23 15 16 17 18 19 24", ALL),
     r("thianthrene", "thianthren", "c1cccc2sc3ccccc3sc12", PHENOTHIAZINE, ALL),
     RingDef { default_h: Some("10"), ..r("phenoselenazine", "phenoselenazin", "c1cccc2[se]c3ccccc3nc12", PHENOTHIAZINE, ALL) },
     RingDef { default_h: Some("10"), ..r("phenotellurazine", "phenotellurazin", "c1cccc2[te]c3ccccc3nc12", PHENOTHIAZINE, ALL) },
@@ -842,6 +846,8 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=O)[S-]", "N - - S", ALL) },
     RingDef { allow_suffix: false, ..r("carbamothioate", "carbamothioate", "NC(=S)[O-]", "N - - O", ALL) },
     RingDef { allow_suffix: false, ..r("carbamodithioate", "carbamodithioate", "NC(=S)[S-]", "N - - S", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamoperoxoate", "carbamoperoxoate", "NC(=O)O[O-]", "N - - - O", ALL) },
+    RingDef { allow_suffix: false, ..r("carbamoperoxoic acid", "carbamoperoxoic acid", "NC(=O)OO", "N - - - -", ALL) },
     RingDef { allow_suffix: false, ..r("carbamate", "carbamate", "NC(=O)[O-]", "N - - O", ALL) },
     // allophanic acid = carbamoylcarbamic acid (CAS の番号: C1 の酸, N2, C3, N4)
     RingDef { allow_suffix: false, ..r("allophanate", "allophanate", "NC(=O)NC(=O)[O-]", "4 3 - 2 1 - O", sets::NOT_PIN) },
