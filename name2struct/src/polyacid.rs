@@ -6,11 +6,11 @@ use crate::cyclic::{absorb, remove, wrap};
 use crate::structure::{Bond, BondOrder, Component, StereoDescriptor};
 use crate::ParseResult;
 
-fn nbrs(c: &Component, i: usize) -> Vec<(usize, BondOrder)> {
+pub(crate) fn nbrs(c: &Component, i: usize) -> Vec<(usize, BondOrder)> {
     c.bonds.iter().filter_map(|b| if b.a == i { Some((b.b, b.order)) } else if b.b == i { Some((b.a, b.order)) } else { None }).collect()
 }
 
-fn one(t: &str) -> Option<Component> {
+pub(crate) fn one(t: &str) -> Option<Component> {
     let [c] = <[Component; 1]>::try_from(crate::parse(t).ok()?.structure.components).ok()?;
     let clean = !c.stereo.iter().any(|s| matches!(s, StereoDescriptor::Unresolved { .. }));
     (c.count <= 1 && c.charge() == 0 && clean).then_some(c)
@@ -217,7 +217,7 @@ fn single_amide(name: &str, k: usize) -> Option<ParseResult> {
 }
 
 /// ギ酸の誘導体として読んだ基を、酸の炭素に結ぶ。外す原子を返す。
-fn attach(c: &mut Component, at: usize, oh: usize, mut x: Component, e: &str) -> Option<[usize; 3]> {
+pub(crate) fn attach(c: &mut Component, at: usize, oh: usize, mut x: Component, e: &str) -> Option<[usize; 3]> {
     let (f, o, link) = formyl(&x, e)?;
     x.locants.clear();
     let n = absorb(c, x);
@@ -360,5 +360,86 @@ pub(crate) fn parse_polyacid(name: &str) -> Option<ParseResult> {
         }
     }
     remove(&mut c, &gone);
+    wrap(name, c)
+}
+
+/// CAS のアルコールの見出しと酸の語: `Cholest-5-en-3-ol (3beta)-, 3-(4-chlorobutanoate)`、`…-3-ol, 3,5-dinitrobenzoate, (3beta)-`、
+/// `Cholest-5-en-3-ol (3beta)-, 3-(dodecyl carbonate)`。ほかの読みがないときだけ。
+pub(crate) fn parse_alcohol_ester(name: &str) -> Option<ParseResult> {
+    if !name.is_ascii() || name.contains(';') {
+        return None;
+    }
+    // 括弧の外の `, ` で分ける
+    let (mut segs, mut d, mut s) = (Vec::new(), 0i32, 0);
+    let b = name.as_bytes();
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => d += 1,
+            b')' | b']' | b'}' => d -= 1,
+            b',' if d == 0 && b.get(i + 1) == Some(&b' ') => {
+                segs.push(&name[s..i]);
+                s = i + 2;
+            }
+            _ => {}
+        }
+    }
+    segs.push(&name[s..]);
+    let k = segs.iter().rposition(|x| x.trim_end_matches(" (ester)").trim_end_matches([')', ']']).ends_with("ate"))?;
+    if k == 0 || segs.iter().skip(k + 1).any(|x| !x.starts_with('(') || !x.ends_with(")-")) {
+        return None;
+    }
+    let acid = segs.remove(k).trim_end_matches(" (ester)");
+    let (loc, acid) = match acid.split_once('-') {
+        Some((l, a)) if unwrap(a).len() != a.len() && l.bytes().all(|c| c.is_ascii_digit()) => (Some(l), unwrap(a)),
+        _ => (None, acid),
+    };
+    // 長い語でも酸は 1 つだけ。アルコールは見出しの語尾で確かめる
+    let head = segs[0].split(" (").next()?;
+    if !(head.ends_with("ol") || head.ends_with("OL")) || acid.starts_with("hydrogen") || acid.ends_with("dioate") || acid.contains("phosphate") || acid.contains("sulfate") {
+        return None;
+    }
+    let text = segs.join(", ");
+    // `Cholest-5-en-3-ol (3beta)-`: 立体の前のコンマがない
+    let mut c = match text.rsplit_once(" (").filter(|(h, t)| h.ends_with("ol") && t.ends_with(")-")) {
+        Some((h, t)) => one(&format!("{h}, ({t}"))?,
+        None => one(&text)?,
+    };
+    let alcohol = |a: usize| {
+        let n = nbrs(&c, a);
+        (c.atoms[a].element == "C" && !n.iter().any(|x| x.1 == BondOrder::Double && c.atoms[x.0].element == "O"))
+            .then(|| n.iter().map(|x| x.0).find(|&o| c.atoms[o].element == "O" && c.atoms[o].hydrogens == 1))
+            .flatten()
+    };
+    let all: Vec<usize> = match loc {
+        Some(l) => alcohol(c.atom_by_locant(l)?).into_iter().collect(),
+        None => (0..c.atoms.len()).filter_map(alcohol).collect(),
+    };
+    let [o] = all[..] else { return None };
+    let text = match acid.rsplit_once(' ') {
+        Some((g, "carbonate")) if !g.contains(' ') => format!("{g} methyl carbonate"),
+        Some(_) => return None,
+        None => format!("methyl {acid}"),
+    };
+    let mut x = one(&text)?;
+    // メチルエステルの CH3-O-C(=O)
+    let hit: Vec<_> = (0..x.atoms.len())
+        .filter(|&m| x.atoms[m].element == "C" && x.atoms[m].hydrogens == 3)
+        .filter_map(|m| {
+            let [(eo, _)] = nbrs(&x, m)[..] else { return None };
+            let y = nbrs(&x, eo).into_iter().map(|n| n.0).find(|&y| y != m)?;
+            (x.atoms[eo].element == "O" && nbrs(&x, y).iter().any(|n| n.1 == BondOrder::Double && x.atoms[n.0].element == "O")).then_some((m, eo, y))
+        })
+        .collect();
+    let [(m, eo, y)] = hit[..] else { return None };
+    // 塩になりうるもの (残りの酸、アミンのアルコール) はエステルと決めない
+    let basic = |a: usize| c.atoms[a].element == "N" && nbrs(&c, a).iter().all(|n| n.1 == BondOrder::Single && !nbrs(&c, n.0).iter().any(|m| m.1 == BondOrder::Double));
+    if (0..x.atoms.len()).any(|a| acid_oh(&x, a).is_some()) || loc.is_none() && (0..c.atoms.len()).any(basic) {
+        return None;
+    }
+    x.locants.clear();
+    let n = absorb(&mut c, x);
+    c.atoms[o].hydrogens = 0;
+    c.bonds.push(Bond { a: o, b: y + n, order: BondOrder::Single });
+    remove(&mut c, &[m + n, eo + n]);
     wrap(name, c)
 }

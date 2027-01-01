@@ -124,7 +124,7 @@ fn wrapped(s: &str) -> bool {
 }
 
 /// 大文字で始まる語を小文字に (`1,5-Anhydro-…-D-Glucitol`)。`D-`, `O-`, `N-` のような 1 文字は残す
-fn lower_words(s: &str) -> String {
+pub(crate) fn lower_words(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = s.to_string();
     for i in 0..b.len() {
@@ -280,7 +280,19 @@ fn join_oxygens(c: &mut Component, oa: usize, ob: usize) {
 }
 
 fn one(name: &str, all: Option<(usize, String)>) -> Option<ParseResult> {
-    if !name.ends_with("itol") || name.contains(' ') || !(name.contains("deoxy") || name.contains("anhydro") || name.contains("-O-")) {
+    if !(name.contains("deoxy") || name.contains("anhydro") || name.contains("-O-")) {
+        return None;
+    }
+    build_with(name, all)
+}
+
+/// 置換基のないアルジトールも受ける (アルドン酸の骨格)
+pub(crate) fn build(name: &str) -> Option<ParseResult> {
+    build_with(name, None)
+}
+
+fn build_with(name: &str, all: Option<(usize, String)>) -> Option<ParseResult> {
+    if !name.ends_with("itol") || name.contains(' ') {
         return None;
     }
     let (mut t, n, side, full, own_deoxy, ene) = tail(name)?;

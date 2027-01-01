@@ -457,17 +457,21 @@ pub(super) fn steroid_ring_nbrs(f: &Frag, k: usize) -> Option<(usize, usize)> {
     for ring in face_rings(f) {
         let Some(i) = ring.iter().position(|x| x == lab) else { continue };
         let n = ring.len();
-        let (p, q) = (f.find_label(ring[(i + n - 1) % n])?, f.find_label(ring[(i + 1) % n])?);
-        return (f.bond_index(k, p).is_some() && f.bond_index(k, q).is_some()).then_some((p, q));
+        let (Some(p), Some(q)) = (f.find_label(ring[(i + n - 1) % n]), f.find_label(ring[(i + 1) % n])) else { continue };
+        if f.bond_index(k, p).is_some() && f.bond_index(k, q).is_some() {
+            return Some((p, q));
+        }
     }
     None
 }
 
 pub(super) fn is_steroid(f: &Frag) -> bool {
     // D 環 (14-15, 16-17) まで見る (ピマランは C13 に C17 のメチルがあるが D 環はない)
-    [("5", "10"), ("8", "14"), ("13", "14"), ("13", "17"), ("9", "10"), ("14", "15"), ("16", "17")]
-        .iter()
-        .all(|(a, b)| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some()))
+    // (D-ホモは 13-17a、9,10-セコは 9-10 がない)
+    let bond = |a: &str, b: &str| matches!((f.find_label(a), f.find_label(b)), (Some(x), Some(y)) if f.bond_index(x, y).is_some());
+    [("5", "10"), ("8", "14"), ("13", "14"), ("14", "15"), ("16", "17")].iter().all(|(a, b)| bond(a, b))
+        && (bond("13", "17") || bond("13", "17a") && bond("17", "17a"))
+        && (bond("9", "10") || f.find_label("9").is_some_and(|x| f.neighbors(x).len() == 2))
 }
 
 /// `[p, q, β, α]` の並びの手 (SMILES の @@ なら true)。母体に固定された C13 の C18 (β) から決める。
