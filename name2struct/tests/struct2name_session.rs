@@ -2165,3 +2165,32 @@ fn glycan_chains_inside_brackets_and_apiose() {
     // 位置のない O- をオルト (2 位の炭素) と読まない
     assert!(name2struct::parse("O-methyl-beta-D-glucopyranose").is_err());
 }
+
+#[test]
+fn sugar_spellings() {
+    // 左の書き方は右と同じ構造
+    for (name, same_as) in [
+        ("methyl 2-o-benzyl-beta-d-glucopyranoside", "methyl 2-O-benzyl-beta-D-glucopyranoside"),
+        ("methyl 3,6-Di-O-(a-D-mannopyranosyl)-b-D-mannopyranoside", "methyl 3,6-di-O-(alpha-D-mannopyranosyl)-beta-D-mannopyranoside"),
+        ("phenyl (beta-D-xylopyranosyl)-(1->2)-beta-D-glucopyranoside", "phenyl beta-D-xylopyranosyl-(1->2)-beta-D-glucopyranoside"),
+        ("phenyl beta-D-xylopyranosyl-(1,2)-beta-D-gluco-pyranoside", "phenyl beta-D-xylopyranosyl-(1->2)-beta-D-glucopyranoside"),
+        ("9-(2-deoxy-beta-D-erythropentofuranosyl)adenine", "9-(2-deoxy-beta-D-ribofuranosyl)adenine"),
+        ("9-(3'-ethyl-3'-deoxy-beta-D-ribofuranosyl)adenine", "9-(3-deoxy-3-ethyl-beta-D-ribofuranosyl)adenine"),
+        ("1-(beta-ribofuranosyl)uracil", "1-(beta-D-ribofuranosyl)uracil"),
+        ("2,3,4,6-tetra-O-acetyl-beta-D-glucopyranosylamine", "1-amino-1-deoxy-2,3,4,6-tetra-O-acetyl-beta-D-glucopyranose"),
+        ("alpha-D-glucopyranose 1,2,3,6-tetraacetate", "1,2,3,6-tetra-O-acetyl-alpha-D-glucopyranose"),
+        ("methyl 2-deoxy-3,5-di-(p-toluoyl)-D-ribofuranoside", "methyl 2-deoxy-3,5-di-O-(p-toluoyl)-D-ribofuranoside"),
+        ("phenyl beta-D-cymaropyranoside", "phenyl 2,6-dideoxy-3-O-methyl-beta-D-allopyranoside"),
+        ("arabinopyranosyl fluoride", "pentopyranosyl fluoride"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // PubChem "phenyl 3,4,6-tri-O-acetyl-2-azido-2-deoxy-1-seleno-alpha-d-manno-pyranoside"
+    same(
+        "phenyl 3,4,6-tri-O-acetyl-2-azido-2-deoxy-1-seleno-alpha-d-manno-pyranoside",
+        "CC(=O)OC[C@@H]1[C@H]([C@@H]([C@@H]([C@H](O1)[Se]C2=CC=CC=C2)N=[N+]=[N-])OC(=O)C)OC(=O)C",
+    );
+    // どこに付くか決まらない
+    assert!(name2struct::parse("glucopyranosylluteolin").is_err());
+}

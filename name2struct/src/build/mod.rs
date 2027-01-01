@@ -3996,7 +3996,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             }
         }
         // `methyl 4-thio-alpha-D-glucopyranoside`: 糖 (OH の付いた炭素が 2 つ以上) の thio は OH の O を S に置き換える
-        if bare_thio && !pre.locants.is_empty() {
+        let bare_seleno = matches!(&sub_ast.parent.kind, ParentKind::Group(d) if d.names[0] == "seleno") && sub_ast.prefixes.is_empty();
+        if (bare_thio || bare_seleno) && !pre.locants.is_empty() {
             let hydroxy_on = |f: &Frag, a: usize| -> Option<usize> {
                 (f.atoms[a].elem == "C" && !f.atoms[a].mancude).then_some(())?;
                 f.neighbors(a).into_iter().find(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == 0 && f.neighbors(o).len() == 1 && f.bond_order(a, o) == 1)
@@ -4004,7 +4005,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             let sites: Option<Vec<usize>> = pre.locants.iter().map(|l| atom_at(&f, l).ok().and_then(|a| hydroxy_on(&f, a))).collect();
             if let Some(sites) = sites.filter(|_| matches!(&s.parent.kind, ParentKind::Ring(d) if d.smiles.contains('@')) && (0..f.atoms.len()).filter(|&a| hydroxy_on(&f, a).is_some()).count() >= 2) {
                 for o in sites {
-                    f.atoms[o].elem = "S".into();
+                    f.atoms[o].elem = if bare_seleno { "Se" } else { "S" }.into();
                 }
                 continue;
             }
@@ -4095,7 +4096,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 }
             }
             // CAS のヌクレオシド `4'-thio`: 糖の環の O4' を S に置き換える
-            if sub.atoms.len() == 1 && sub.atoms[0].elem == "S" && sub.atoms[0].charge == 0 && pre.locants.len() == pre.mult as usize {
+            // (`phenyl 1-seleno-beta-D-glucopyranoside` の Se も)
+            if sub.atoms.len() == 1 && (sub.atoms[0].elem == "S" || bare_seleno && matches!(&s.parent.kind, ParentKind::Ring(d) if d.smiles.contains('@'))) && sub.atoms[0].charge == 0 && pre.locants.len() == pre.mult as usize {
                 let ring_o: Option<Vec<usize>> = pre
                     .locants
                     .iter()
@@ -4103,7 +4105,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     .collect();
                 if let Some(os) = ring_o {
                     for o in os {
-                        f.atoms[o].elem = "S".into();
+                        f.atoms[o].elem = sub.atoms[0].elem.clone();
                     }
                     continue;
                 }

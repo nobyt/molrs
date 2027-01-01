@@ -34,6 +34,7 @@ pub mod normalize;
 pub mod parser;
 mod acetal;
 mod repair;
+mod repair_sugar;
 mod salt_words;
 mod respell;
 mod silyl;
@@ -512,7 +513,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     // 書き方の決まった癖を直して読み直す
     if !IN_REPAIR.with(|c| c.get()) {
-        for t in repair::candidates(name) {
+        for t in repair_sugar::candidates(name).into_iter().chain(repair::candidates(name)) {
             IN_REPAIR.with(|c| c.set(true));
             let r = parse_here(&t);
             IN_REPAIR.with(|c| c.set(false));
