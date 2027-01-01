@@ -1327,6 +1327,9 @@ static TABLE: &[RingDef] = &[
     RingDef { unsat_stem: Some("labd"), ..r("labdane", "labdan", "CC[C@@H](C)CC[C@H]1[C@H](CC[C@@H]2[C@@]1(CCC[C@]2(C)C)C)C", "15 14 13 16 12 11 9 8 7 6 5 10 1 2 3 4 18 19 20 17", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("drim"), ..r("drimane", "driman", "C[C@H]1CC[C@@H]2[C@@]([C@H]1C)(CCCC2(C)C)C", "12 8 7 6 5 10 9 11 1 2 3 4 13 14 15", sets::NOT_PIN) },
     // セスキテルペン
+    RingDef { unsat_stem: Some("cadin"), ..r("cadinane", "cadinan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("amorph"), ..r("amorphane", "amorphan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },
+    RingDef { unsat_stem: Some("muurol"), ..r("muurolane", "muurolan", "CC1CCC2C(C1)C(CCC2C)C(C)C", "15 4 3 2 1 6 5 7 8 9 10 14 11 12 13", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("guai"), ..r("guaiane", "guaian", "CC1CCC(CC2C1CCC2C)C(C)C", "14 10 9 8 7 6 5 1 2 3 4 15 11 12 13", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("germacr"), ..r("germacrane", "germacran", "C[C@@H]1CCC[C@@H](CCC(CC1)C(C)C)C", "14 10 1 2 3 4 5 6 7 8 9 11 12 13 15", sets::NOT_PIN) },
     // オイデスマン (β-オイデスモールの骨格: 10β-メチル、5α-H、7β-イソプロピル)、エレモフィラン (PubChem の母体)

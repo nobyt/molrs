@@ -2023,3 +2023,27 @@ fn alkaloid_parents_saponins_and_cation_words() {
         same(name, want);
     }
 }
+
+/// トロパンの CAS 名、天然物のアシル、文字化けした α/β、エステルの塩
+#[test]
+fn tropanes_natural_acyls_and_ester_salts() {
+    for (name, want) in [
+        ("1-alpha-H,5-alpha-H-tropan-3-ol", "C1C[C@H]2CC(C[C@@H]1N2C)O"),
+        ("tropanyl benzilate", "O=C(OC1C[C@H]2CC[C@@H](C1)N2C)C(O)(c1ccccc1)c1ccccc1"),
+        ("tropan-3-ol, diphenylglycolate, hydrochloride", "O=C(OC1C[C@H]2CC[C@@H](C1)N2C)C(O)(c1ccccc1)c1ccccc1.Cl"),
+        ("3-tigloyloxybutan-1-ol", "C/C=C(C)/C(=O)OC(C)CCO"),
+        ("4-acetoxyphenyl isovaleroyloxyacetate", "CC(=O)Oc1ccc(cc1)OC(=O)COC(=O)CC(C)C"),
+        // `|A` は α と β のどちらが崩れたか分からない → 立体なし
+        ("(3|A)-androstan-3-ol", "C[C@@]12CCC[C@H]1[C@@H]1CCC3CC(O)CC[C@]3(C)[C@H]1CC2"),
+        ("4-chloro-|A-methylbenzenemethanamine", "CC(N)c1ccc(Cl)cc1"),
+        ("4-aminobenzoic acid ethyl ester maleate", "CCOC(=O)c1ccc(N)cc1.OC(=O)/C=C\\C(=O)O"),
+        // 立体の部分が母体の直前・頭の a/b・GC-MS の表の大文字
+        ("7,8-didehydro-4,5-epoxy-17-methyl-(5alpha,6alpha)-morphinan-3,6-diol", "CN1CC[C@]23[C@@H]4[C@H]1CC5=C2C(=C(C=C5)O)O[C@H]3[C@H](C=C4)O"),
+        ("(3b,5a)-3-hydroxyandrostan-17-one", "C[C@]12CC[C@@H](C[C@@H]1CC[C@@H]3[C@@H]2CC[C@]4([C@H]3CCC4=O)C)O"),
+        ("5A-Androstan-3B-ol", "C[C@@]12CCC[C@H]1[C@@H]1CC[C@H]3C[C@@H](O)CC[C@]3(C)[C@H]1CC2"),
+        ("cadina-4,9-diene", "CC1=CC2C(CC1)C(C)=CCC2C(C)C"),
+        ("(+)-5alpha-androstane", "C[C@@]12CCC[C@H]1[C@@H]1CC[C@H]3CCCC[C@]3(C)[C@H]1CC2"),
+    ] {
+        same(name, want);
+    }
+}

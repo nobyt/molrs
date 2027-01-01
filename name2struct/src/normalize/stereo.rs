@@ -179,7 +179,7 @@ pub(super) fn leading_rotation(n: Normalized) -> Normalized {
                     let stereo = !inner.is_empty()
                         && inner.split(',').all(|x| {
                             let d = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'' || c.is_ascii_lowercase() && c != 'r' && c != 's');
-                            matches!(d, "R" | "S" | "E" | "Z" | "r" | "s")
+                            matches!(d, "R" | "S" | "E" | "Z" | "r" | "s") || x.len() > 4 && x.starts_with(|c: char| c.is_ascii_digit()) && (x.ends_with("alpha") || x.ends_with("beta"))
                         });
                     if stereo {
                         return assemble(&n, &[Piece::Src(r.len()..t.len())]);
@@ -212,13 +212,13 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         while q < b.len() && b[q].is_ascii_digit() {
             q += 1;
         }
-        let Some(g) = ["alpha", "beta"].iter().find(|g| t[q..].starts_with(**g)) else {
+        let Some(g) = ["alpha", "beta", "xi"].iter().find(|g| t[q..].starts_with(**g)) else {
             i = q;
             continue;
         };
         let e = q + g.len();
         // 立体の部分 `(3beta,5alpha)-` の中は除く
-        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e && t.get(o..o + c + 2).is_some_and(stereo_block)));
+        let in_block = t[..i].rfind('(').is_some_and(|o| t[o..].find(')').is_some_and(|c| o + c > e && t.get(o..o + c + 2).is_some_and(|x| stereo_block(x) || stereo_block(&x.replace("r,", "R,").replace("r)", "R)").replace("s,", "S,").replace("s)", "S)")))));
         if !matches!(b.get(e), Some(b'-' | b',')) || in_block {
             i = e;
             continue;
@@ -231,7 +231,7 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let mut last = e;
         while b[last] == b',' {
             let d = t[last + 1..].bytes().take_while(u8::is_ascii_digit).count();
-            match ["alpha", "beta"].iter().find(|g| d > 0 && t[last + 1 + d..].starts_with(**g)) {
+            match ["alpha", "beta", "xi"].iter().find(|g| d > 0 && t[last + 1 + d..].starts_with(**g)) {
                 Some(g) if matches!(b.get(last + 1 + d + g.len()), Some(b'-' | b',')) => last += 1 + d + g.len(),
                 _ => break,
             }
@@ -368,7 +368,17 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         last = en;
     }
     pieces.push(Piece::Src(last..b.len()));
-    assemble(&n, &pieces)
+    let out = assemble(&n, &pieces);
+    // `(-)-2alpha-tropan-2-ol`: 旋光の記号より前に置いた。記号は外す (ラセミは `rac-`)
+    if at == 0 && blocks.first().is_some_and(|x| x.0 == 0) {
+        let e = blocks[0].1.len();
+        for (r, v) in [("(-)-", ""), ("(+)-", ""), ("(+-)-", "rac-"), ("(+/-)-", "rac-")] {
+            if out.text[e..].starts_with(r) {
+                return assemble(&out, &[Piece::Lit(v, 0), Piece::Src(0..e), Piece::Src(e + r.len()..out.text.len())]);
+            }
+        }
+    }
+    out
 }
 
 /// CAS の略記 `, (3b,5a)-`, `, (11a)-`: ステロイドの α/β に戻す。
@@ -385,6 +395,18 @@ pub(super) fn greek_abbrev(n: Normalized) -> Normalized {
         let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
         d.len() < it.len() && matches!(d, "a" | "b")
     };
+    // `(8a,9R)-`, `(8b)-`: R/S と混ざった形は α/β で数える天然物の母体だけ
+    let lt = t.to_ascii_lowercase();
+    let natural = ["cinchonan", "ergolin", "morphinan", "tropan", "yohimban", "androst", "estr", "pregn", "chol", "card-20", "bufa-20", "spirost", "olean", "ursan", "lupan"].iter().any(|w| lt.contains(w));
+    let rs = |it: &str| {
+        let d = it.trim_start_matches(|ch: char| ch.is_ascii_digit());
+        d.len() < it.len() && matches!(d, "R" | "S" | "E" | "Z" | "alpha" | "beta")
+    };
+    if natural && items.iter().any(|it| abbr(it)) && items.iter().all(|it| abbr(it) || rs(it)) {
+        let out: Vec<String> = items.iter().map(|it| if abbr(it) { format!("{}{}", &it[..it.len() - 1], if it.ends_with('a') { "alpha" } else { "beta" }) } else { it.to_string() }).collect();
+        let lit = out.join(",");
+        return assemble(&n, &[Piece::Src(0..o + 1), Piece::Lit(&lit, o + 1), Piece::Src(c..t.len())]);
+    }
     if !items.iter().all(|it| abbr(it)) {
         return n;
     }

@@ -171,6 +171,61 @@ pub(crate) fn parse_mixt(name: &str) -> Option<ParseResult> {
     Some(r)
 }
 
+/// 読めなかった `Tropan-3-alpha-ol, diphenylglycolate, hydrochloride`: 塩を作る酸でなければ CAS のエステル
+pub(crate) fn tropanol_ester(name: &str) -> Option<String> {
+    const SALTS: &[&str] = &["maleate", "fumarate", "oxalate", "tartrate", "phosphate", "sulfate", "citrate", "succinate", "nitrate", "perchlorate", "picrate", "chlorate", "bromate", "methanesulfonate", "trifluoroacetate"];
+    let lo = name.to_ascii_lowercase();
+    let mut parts: Vec<String> = name.split(", ").map(str::to_string).collect();
+    let head = lo.split(", ").next()?;
+    if parts.len() < 2 || !head.contains("tropan-") || !head.ends_with("-ol") {
+        return None;
+    }
+    let mut w = parts[1].clone();
+    for x in ["(-)-", "(+)-", "(+-)-", "(+/-)-"] {
+        w = w.strip_prefix(x).unwrap_or(&w).to_string();
+    }
+    let lw = w.to_ascii_lowercase();
+    if !lw.ends_with("ate") || lw.contains(' ') || SALTS.iter().any(|x| lw.ends_with(x)) {
+        return None;
+    }
+    parts[1] = format!("{w} (ester)");
+    Some(parts.join(", "))
+}
+
+/// 読めなかった `… acid ethyl ester tartrate`, `… ester, maleate`: アミンの酸付加塩 (1:1)
+pub(crate) fn parse_ester_salt(name: &str) -> Option<ParseResult> {
+    const ACIDS: &[(&str, &str)] = &[
+        ("tartrate", "tartaric acid"), ("l-tartrate", "L-tartaric acid"), ("maleate", "maleic acid"), ("fumarate", "fumaric acid"), ("oxalate", "oxalic acid"), ("citrate", "citric acid"),
+        ("succinate", "succinic acid"), ("mesylate", "methanesulfonic acid"), ("methanesulfonate", "methanesulfonic acid"), ("tosylate", "4-methylbenzenesulfonic acid"), ("p-toluenesulfonate", "4-methylbenzenesulfonic acid"),
+        ("phosphate", "phosphoric acid"), ("sulfate", "sulfuric acid"), ("trifluoroacetate", "trifluoroacetic acid"),
+    ];
+    let n = name.trim_end();
+    let (base, w) = n.rsplit_once(' ')?;
+    // (`…acridin-1-ol, maleate`: カンマがあればエステルでなくてもよい)
+    let comma = base.ends_with(',');
+    let base = base.trim_end_matches(',');
+    if n.contains(';') || !comma && !base.to_ascii_lowercase().ends_with(" ester") {
+        return None;
+    }
+    let acid = ACIDS.iter().find(|a| a.0 == w.to_ascii_lowercase())?.1;
+    let mut b = crate::parse(base).ok().filter(|b| components(b) == 1)?;
+    let c = &b.structure.components[0];
+    if c.charge() != 0 || !c.atoms.iter().any(|a| a.element == "N") {
+        return None;
+    }
+    let a = crate::parse(acid).ok()?;
+    crate::retarget_result(&mut b, name);
+    let mut ac = a.structure.components.into_iter().next()?;
+    ac.annotations = vec![crate::structure::SpanAnnotation {
+        span: n.len() - w.len()..n.len(),
+        kind: crate::structure::AnnotationKind::Component,
+        atoms: (0..ac.atoms.len()).collect(),
+        bonds: vec![],
+    }];
+    b.structure.components.push(ac);
+    Some(b)
+}
+
 /// 末尾の `(mixture of diastereomers)`, `, mixture of isomers`, `(E/Z mixture)` を外した名前
 pub(crate) fn mixture_note(name: &str) -> Option<&str> {
     let t = name.trim_end();

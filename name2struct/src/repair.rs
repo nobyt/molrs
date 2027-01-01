@@ -884,7 +884,7 @@ fn hyphened_glycoside(name: &str) -> Option<String> {
 
 /// `9a-Hydroxyestra-1,3,5(10)-triene`, `5b-cholestane`: ステロイドの α/β を a/b で書いたもの
 fn greek_steroid(name: &str) -> Option<String> {
-    if !["estra", "androst", "pregn", "cholest", "cholan", "ergost", "stigmast"].iter().any(|x| name.to_ascii_lowercase().contains(x)) {
+    if !["estr", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "spirost", "furost", "olean", "ursan", "urs-", "lupan", "lup-", "kaur", "morphinan", "cycloart", "dammar", "eudesm", "hopan", "tropan", "yohimban", "card-20", "bufa-20"].iter().any(|x| name.to_ascii_lowercase().contains(x)) {
         return None;
     }
     // `5-alpha-Pregnane-20-beta,21-diol`, `11beta-OH-`
@@ -894,12 +894,19 @@ fn greek_steroid(name: &str) -> Option<String> {
             n.replace_range(i..i + g.len(), &g[1..].to_ascii_lowercase());
         }
     }
+    // `3ss,16ss-diol` (ß の崩れ)
+    while let Some(i) = n.match_indices("ss").map(|x| x.0).find(|&i| n[..i].ends_with(digit) && n[i + 2..].starts_with(['-', ',', ')'])) {
+        n.replace_range(i..i + 2, "beta");
+    }
     let b = n.as_bytes();
+    // GC-MS の表の大文字 `5A-Estran-3A,17B-diol, 17A-ethyl`
     let mut t = String::new();
     for (i, c) in n.char_indices() {
-        let hit = matches!(c, 'a' | 'b') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b','));
-        match (hit, c) {
-            (true, 'a') => t.push_str("alpha"),
+        let hit = matches!(c, 'a' | 'b' | 'A' | 'B') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b',' | b')'));
+        // (`17a-aza-D-homo`, `24a-homo` はロカント)
+        let ring = ["-aza", "-homo", "-oxa", "-thia"].iter().any(|x| n[i + 1..].starts_with(x));
+        match (hit && !ring, c) {
+            (true, 'a' | 'A') => t.push_str("alpha"),
             (true, _) => t.push_str("beta"),
             _ => t.push(c),
         }
