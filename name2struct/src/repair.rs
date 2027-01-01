@@ -40,6 +40,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         ring_in_round_brackets,
         purine_f,
         purine_g,
+        diphosphine,
+        yl_thiol,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -581,6 +583,34 @@ fn multiple_salt(name: &str) -> Option<String> {
     }
     let inner = w.strip_prefix("mono(")?.strip_suffix(')')?;
     inner.ends_with("ate").then(|| format!("{head} {inner}"))
+}
+
+/// `2-phenazinyl thiol` = `2-phenazinyl mercaptan`
+fn yl_thiol(name: &str) -> Option<String> {
+    let n = name.len().checked_sub(6)?;
+    let (head, w) = name.is_char_boundary(n).then(|| name.split_at(n))?;
+    (w.eq_ignore_ascii_case(" thiol") && head.ends_with("yl") && !head.contains([' ', ';'])).then(|| format!("{head} mercaptan"))
+}
+
+/// `tetramethyldiphosphine` = diphosphane (P-P)。`… disulfide` は両方の P に
+/// (`ethylenediphosphine` のような連結基の付いた名前は、そのまま読める)
+fn diphosphine(name: &str) -> Option<String> {
+    let lo = name.to_ascii_lowercase();
+    let (w, r) = [("diphosphine", "diphosphane"), ("diarsine", "diarsane"), ("distibine", "distibane")].into_iter().find(|x| lo.contains(x.0))?;
+    let i = lo.find(w)?;
+    if lo.contains("ylene") || lo.contains("diyl") || lo.contains(';') {
+        return None;
+    }
+    let rest = &name[i + w.len()..];
+    let rest = match rest.trim_start().to_ascii_lowercase().as_str() {
+        "disulfide" | "disulphide" | "1,2-disulfide" => " 1,2-disulfide",
+        "dioxide" | "1,2-dioxide" => " 1,2-dioxide",
+        "" => "",
+        // CAS `Diphosphine, tetramethyl-`
+        _ if i == 0 && rest.starts_with(", ") => rest,
+        _ => return None,
+    };
+    Some(format!("{}{r}{rest}", &name[..i]))
 }
 
 /// ACD の `…-1,2-diazolin-5-one` = 2-pyrazolin, `1,3-diazolin` = 2-imidazolin。

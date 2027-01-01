@@ -16,6 +16,7 @@ mod condensed;
 mod condensed_sugar;
 pub mod dehyphen;
 mod detect;
+mod azine;
 mod boron;
 mod cyclic;
 mod fallback;
@@ -268,6 +269,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
+    }
+    if let Some(r) = azine::parse_azine(name) {
+        return Ok(r);
     }
     if let Some(r) = boron::parse_boron(name) {
         return Ok(r);

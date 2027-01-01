@@ -2003,6 +2003,14 @@ impl<'a> Parser<'a> {
                 if ending == "an" && !reps.last().is_some_and(|r| matches!(r.element, "O" | "S" | "Se" | "Te" | "Bi" | "Hg")) {
                     continue;
                 }
+                // `diphenyl-1-pyrenylphosphine`: P, As, Sb, B 1 つの 6 員環は `-inine` で、`-ine` は水素化物
+                if ending == "in" && one_hetero && reps.last().is_some_and(|r| matches!(r.element, "P" | "As" | "Sb" | "B")) {
+                    continue;
+                }
+                // `hexane thiol`: 語の終わりの thiol は接尾語の語で、thiole (チオフェン) ではない
+                if ending == "ol" && one_hetero && reps.last().is_some_and(|r| r.element == "S") && self.lx.at(q, "ol") && matches!(self.lx.byte(q + 2), None | Some(b' ')) {
+                    continue;
+                }
                 // `distannathiane`, `disilathiane` は Sn-S-Sn の鎖 (siloxane と同じ)
                 if ending == "an" && reps.len() == 2 && reps[0].locants.is_empty() && reps[1].locants.is_empty() && (matches!(reps[0].element, "Si" | "Ge" | "Sn" | "Pb") || reps[0].mult > 1 && reps[1].mult == 1 && matches!(reps[0].element, "B" | "P" | "As" | "Sb" | "S" | "Se" | "Te")) {
                     continue;

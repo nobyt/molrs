@@ -2260,7 +2260,7 @@ fn phosphine_sulfide(n: Normalized) -> Normalized {
     ] {
         let Some(i) = lo.find(w) else { continue };
         let j = i + w.len();
-        let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || lo.as_bytes()[i - 1] == b')');
+        let prev_ok = i > 0 && (lo.as_bytes()[i - 1].is_ascii_alphabetic() || matches!(lo.as_bytes()[i - 1], b')' | b']' | b'}'));
         if prev_ok && (j == lo.len() || lo.as_bytes()[j] == b' ') {
             return assemble(&n, &[Piece::Src(0..i), Piece::Lit(r, i), Piece::Src(j..t.len())]);
         }
@@ -2287,7 +2287,7 @@ fn phosphorane(n: Normalized) -> Normalized {
             None
         };
         if let Some((eat, rep)) = tail {
-            let glued = k > 0 && (lo.as_bytes()[k - 1].is_ascii_alphabetic() || lo.as_bytes()[k - 1] == b')');
+            let glued = k > 0 && (lo.as_bytes()[k - 1].is_ascii_alphabetic() || matches!(lo.as_bytes()[k - 1], b')' | b']' | b'}'));
             pieces.push(Piece::Src(last..k));
             if glued {
                 pieces.push(Piece::Lit("-", k));
