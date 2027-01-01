@@ -414,3 +414,83 @@ pub(super) fn squashed_ester_word(n: Normalized) -> Normalized {
     }
     n
 }
+
+/// 括弧の外に環の位置番号 (`-3,4-dimethoxyphenyl...`) がない。
+fn ring_free(r: &str) -> bool {
+    let b = r.as_bytes();
+    let mut d = 0;
+    for (i, c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => d += 1,
+            b')' | b']' | b'}' => d -= 1,
+            b'0'..=b'9' if d == 0 && b.get(i + 1) == Some(&b'-') => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// 保護基・α位・CAS の N-置換基の位置: `Fmoc-2-amino-4-arylbutanoic acid`、`alpha-methoxy-alpha-(trifluoromethyl)phenylacetyl`、
+/// `Carbamic acid, (chloroacetyl)methyl-, ... ester`。
+pub(super) fn misplaced_groups(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits: Vec<(usize, usize, String)> = Vec::new();
+    for w in ["fmoc-", "boc-", "cbz-", "z-", "alloc-"] {
+        for (k, _) in lo.match_indices(w) {
+            let d = k + w.len();
+            if (k == 0 || matches!(b[k - 1], b'-' | b'(' | b'[' | b' ')) && !lo[..k].ends_with("n-") && b.get(d).is_some_and(|c| c.is_ascii_digit()) && lo[d + 1..].starts_with("-amino-") && !(k > 1 && b[k - 1] == b'-' && b[k - 2].is_ascii_digit()) {
+                hits.push((k, d + 7, format!("{}-({}-amino)", b[d] as char, &t[k..d - 1])));
+            }
+        }
+    }
+    for (k, _) in lo.match_indices("phenylacet") {
+        let s = lo[..k].rfind([' ', ';']).map_or(0, |i| i + 1);
+        let al: Vec<usize> = lo[s..k].match_indices("alpha-").map(|(i, _)| s + i).collect();
+        let [p, q] = al[..] else { continue };
+        let depth = |r: &str| r.bytes().map(|c| matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32).sum::<i32>();
+        let edge = |i: usize| i == 0 || matches!(b[i - 1], b'-' | b'(' | b'[' | b' ' | b')');
+        if edge(p) && edge(q) && b[q - 1] == b'-' && depth(&lo[p..q]) == 0 && depth(&lo[q..k]) == 0 && q + 6 < k && ring_free(&lo[q + 6..k]) {
+            hits.push((p, p + 5, "2".into()));
+            hits.push((q, q + 5, "2".into()));
+            hits.push((k, k, if b[k - 1] == b'-' { "2-" } else { "-2-" }.into()));
+        }
+    }
+    // `1-(2-naphthylazo)-2-naphthol`: 番号は N=N でなく環の位置
+    for w in ["naphthyl", "naphthalenyl", "anthryl", "anthracenyl", "phenanthryl", "fluorenyl", "pyridyl", "pyridinyl", "quinolyl", "quinolinyl", "indolyl", "thienyl", "furyl", "imidazolyl"] {
+        for (k, _) in lo.match_indices(w) {
+            let e = k + w.len();
+            if (lo[e..].starts_with("azo") || lo[e..].starts_with("diazenyl")) && k >= 2 && b[k - 1] == b'-' && matches!(b[k - 2], b'1' | b'2') && k > 2 && matches!(b[k - 3], b'(' | b'[') && lo[e..].trim_start_matches("azo").trim_start_matches("diazenyl").starts_with([')', ']']) {
+                hits.push((k - 2, k - 2, "(".into()));
+                hits.push((e, e, ")".into()));
+            }
+        }
+    }
+    // `phenylthiocarbamoyl` = PhNH-C(=S)- (PhS-CO- ではない)
+    for (k, w) in lo.match_indices("thiocarbamoyl") {
+        if lo[..k].trim_end_matches('-').ends_with("yl") {
+            hits.push((k, k + w.len(), "carbamothioyl".into()));
+        }
+    }
+    if let Some(r) = lo.strip_prefix("carbamic acid, ") {
+        if r.starts_with('(') && r.ends_with("ester") {
+            let mut d = 0;
+            for (i, c) in r.bytes().enumerate() {
+                match c {
+                    b'(' | b'[' | b'{' => d += 1,
+                    b')' | b']' | b'}' => d -= 1,
+                    _ => {}
+                }
+                if d == 0 {
+                    if r[i + 1..].starts_with("methyl-,") {
+                        hits.push((15 + i + 1, 15 + i + 7, "(methyl)".into()));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}

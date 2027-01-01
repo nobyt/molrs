@@ -3653,6 +3653,14 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             && (pre_labels.is_empty() || pre_labels.contains(&"2") || pre_labels.contains(&"5"));
         // `2,3-dimethylindolyl`: 3 位がふさがったインドールの位置のない yl も N1
         let mono_pyrrole = mono_pyrrole || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "indole") && !pre_labels.contains(&"1") && (pre_labels.contains(&"3") || s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro) && ["4", "5", "6", "7"].iter().all(|x| p.locants.iter().any(|l| l.text == *x))));
+        // `2,2,4-trimethyl(1,2-dihydroquinolyl)`: NH になった N1
+        if matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "quinoline") && !pre_labels.contains(&"1") && s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro) && p.locants.iter().any(|l| l.text == "1")) {
+            for sx in suffixes.iter_mut() {
+                if sx.locants.is_empty() && sx.mult == 1 && sx.def.names[0] == "yl" && s.front_locants.is_none() {
+                    sx.locants = vec![Locant { text: "1".into(), span: sx.span.clone(), lambda: None }];
+                }
+            }
+        }
         if hetero == 1 && !mono_pyrrole && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
             for sx in suffixes.iter_mut() {
                 if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() || sx.def.names[0] == "-o" {

@@ -42,6 +42,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         purine_g,
         diphosphine,
         yl_thiol,
+        cas_bare_prefix,
+        spaced_locant,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -1088,4 +1090,44 @@ pub(crate) fn hetero_steroid(name: &str) -> Option<crate::ParseResult> {
         c.stereo.retain(|d| !matches!(d, crate::structure::StereoDescriptor::Spatial { atom, .. } | crate::structure::StereoDescriptor::Tetrahedral { atom, .. } if *atom == at));
     }
     Some(r)
+}
+
+/// CAS の見出しで接頭語の後ろのハイフンが落ちたもの: `Benzoic acid, 2-chloro, dodecyl ester`。
+fn cas_bare_prefix(n: &str) -> Option<String> {
+    let lo = n.to_ascii_lowercase();
+    let k = lo.find("acid, ")? + 6;
+    if !lo.ends_with(" ester") || lo[..k].matches(' ').count() > 2 {
+        return None;
+    }
+    let p = lo[k..].split(", ").next()?;
+    let e = k + p.len();
+    if e == lo.len() || p.contains(' ') || !p.starts_with(|c: char| c.is_ascii_digit()) || !["yl", "oxy", "o", "amino", ")"].iter().any(|w| p.ends_with(w)) {
+        return None;
+    }
+    Some(format!("{}-{}", &n[..e], &n[e..]))
+}
+
+/// ハイフンの代わりの空白: `1-Cyclohexyl-5 phenyltetrazole`, `1 h-xanthene-1,8(2 h)-dione`。
+fn spaced_locant(n: &str) -> Option<String> {
+    let b = n.as_bytes();
+    let mut out = String::with_capacity(n.len());
+    let mut hit = false;
+    for (i, c) in n.char_indices() {
+        if c == ' ' && i > 0 && b[i - 1].is_ascii_digit() && i + 2 < b.len() {
+            let start = b[..i].iter().rposition(|x| !x.is_ascii_digit() && *x != b',').map_or(0, |k| k + 1);
+            // (`Impurity 5 phenyl…` のような語の中の数は直さない)
+            let locant = start == 0 || matches!(b[start - 1], b'-' | b'(' | b'[');
+            if locant && matches!(b[i + 1], b'h' | b'H') && matches!(b[i + 2], b'-' | b')') {
+                hit = true;
+                continue;
+            }
+            if locant && b[i + 1].is_ascii_lowercase() && b[i + 2].is_ascii_lowercase() {
+                hit = true;
+                out.push('-');
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    hit.then_some(out)
 }
