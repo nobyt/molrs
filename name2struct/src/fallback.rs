@@ -125,7 +125,7 @@ pub(crate) fn parse_cyclic_peptide(name: &str) -> Option<ParseResult> {
 }
 
 /// 成分から原子の組を外し、結合・ロカント・立体記述子の番号を詰める
-fn remove_atoms(c: &mut structure::Component, del: &std::collections::HashSet<usize>) {
+pub(crate) fn remove_atoms(c: &mut structure::Component, del: &std::collections::HashSet<usize>) {
     use structure::StereoDescriptor as D;
     if del.is_empty() {
         return;

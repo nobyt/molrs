@@ -507,11 +507,19 @@ pub(super) fn steroid_beta_cw(f: &Frag) -> Option<bool> {
     if is_ergoline(f) {
         return ergoline_beta_cw(f);
     }
-    let c13 = f.find_label("13")?;
+    let bonded = |a: &str, b: &str| f.find_label(a).zip(f.find_label(b)).filter(|&(x, y)| f.bond_index(x, y).is_some());
+    // 14 位にメチルのあるトリテルペン (ラノスタン、オイファン、プロトスタン) は C10 の C19 を基準に: オイファンの C18 は α、
+    // プロトスタンの C13 にはメチルがない
+    let (c13, other, up) = match bonded("14", "30").and(bonded("10", "19")).filter(|_| bonded("10", "9").is_some()) {
+        Some((c10, c19)) => (c10, f.find_label("9")?, Some(c19)),
+        None => {
+            let c13 = f.find_label("13")?;
+            (c13, f.find_label("17").filter(|&x| f.bond_index(c13, x).is_some())?, None)
+        }
+    };
     let (p, q) = steroid_ring_nbrs(f, c13)?;
-    let other = f.find_label("17").filter(|&x| f.bond_index(c13, x).is_some())?;
     // gonane (C18 がない): 13 のもう 1 つの手 (置換基か H) が β
-    let c18 = f.find_label("18").filter(|&x| f.bond_index(c13, x).is_some()).or_else(|| f.neighbors(c13).into_iter().find(|&x| x != p && x != q && x != other)).or(Some(frag::SLOT_H));
+    let c18 = up.or_else(|| f.find_label("18")).filter(|&x| f.bond_index(c13, x).is_some()).or_else(|| f.neighbors(c13).into_iter().find(|&x| x != p && x != q && x != other)).or(Some(frag::SLOT_H));
     let want = [Some(p), Some(q), c18, Some(other)];
     f.stereo.iter().find_map(|d| match d {
         StereoDescriptor::Spatial { atom, nbrs, cw } if *atom == c13 => {

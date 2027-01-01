@@ -124,7 +124,7 @@ pub(super) fn tropanes(n: Normalized) -> Normalized {
 
 const NATURAL: &[&str] = &[
     "morphinan", "tropan", "nortropan", "cinchonan", "ergolin", "yohimban", "androst", "estra", "estr-", "pregn", "cholest", "cholan", "chol-", "ergost", "stigmast", "lanost", "spirost", "furost", "olean", "ursan", "urs-", "lupan", "lup-",
-    "kaur", "gibban", "ajmalan", "spirosol", "solanid", "cevan", "corynan", "picras", "card-20", "bufa-20", "norpregn", "norandrost",
+    "kaur", "gibban", "ajmalan", "spirosol", "solanid", "cevan", "corynan", "picras", "gibb-", "clerod", "germacr", "card-20", "bufa-20", "norpregn", "norandrost",
 ];
 
 /// 立体の部分の置き場所と略記: `7,8-didehydro-4,5-epoxy-17-methyl-(5alpha,6alpha)-morphinan-3,6-diol` → 名前の頭へ、
@@ -133,6 +133,30 @@ pub(super) fn natural_stereo_blocks(mut n: Normalized) -> Normalized {
     // `18-oxayohimban`: 母体の名前 (`oxayohimban`) は 18 位の O
     if let Some(i) = n.text.to_ascii_lowercase().find("18-oxayohimban") {
         n = assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 3..n.text.len())]);
+    }
+    // `D:A-friedooleanan-`, `A'-neogammaceran-`: 別の母体の名前
+    for (w, x) in [("d:a-friedoolean", "friedel"), ("a'-neogammacer", "hop")] {
+        let lo = n.text.to_ascii_lowercase();
+        if let Some(i) = lo.find(w).filter(|&i| !lo[..i].ends_with(':')) {
+            n = assemble(&n, &[Piece::Src(0..i), Piece::Lit(x, i), Piece::Src(i + w.len()..n.text.len())]);
+        }
+    }
+    // `4aalpha,4bbeta-Gibbane`, `10alphaH-Ambrosa-`, `4xi,10xi-Germacran-`: 頭の立体を括弧に入れる
+    {
+        let t = n.text.clone();
+        let lo = t.to_ascii_lowercase();
+        let item = |x: &str| {
+            let d = x.trim_start_matches(|c: char| c.is_ascii_digit());
+            let face = ["a", "b", ""].iter().any(|p| d.strip_prefix(p).is_some_and(|g| matches!(g, "alpha" | "beta" | "xi" | "alphah" | "betah")));
+            d.len() < x.len() && face
+        };
+        if let Some(k) = lo.find('-').filter(|&k| k > 3 && lo[..k].split(',').all(item)) {
+            let r = &lo[k + 1..];
+            if ["gibb", "germacr", "guai", "eudesm", "ambros", "labd", "clerod", "cass", "cadin", "eremophil"].iter().any(|w| r.starts_with(w)) {
+                let l = format!("({})-", t[..k].split(',').map(|x| x.trim_end_matches('H')).collect::<Vec<_>>().join(","));
+                n = assemble(&n, &[Piece::Lit(&l, 0), Piece::Src(k + 1..t.len())]);
+            }
+        }
     }
     for w in ["spirosol", "cevan", "corynan", "solanid", "picrasan"] {
         // `5-alpha-Spirosolan-3-beta-ol`
