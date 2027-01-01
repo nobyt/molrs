@@ -3564,7 +3564,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // (`3-benzylpyrrolyl`, `2-benzoylpyrrolyl`, HW の `azolyl` は炭素のまま。2,5 の両方が置換されていれば N1)
         let pre_labels: Vec<&str> = pre_atoms.iter().map(|&a| f.atoms[a].label.as_str()).collect();
         let mono_pyrrole = matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "pyrrole")
-            && (pre_labels.is_empty() || pre_labels.contains(&"2") && pre_labels.contains(&"5"));
+            && (pre_labels.is_empty() || pre_labels.contains(&"2") || pre_labels.contains(&"5"));
+        // `2,3-dimethylindolyl`: 3 位がふさがったインドールの位置のない yl も N1
+        let mono_pyrrole = mono_pyrrole || matches!(&s.parent.kind, ParentKind::Ring(d) if d.name == "indole") && !pre_labels.contains(&"1") && (pre_labels.contains(&"3") || s.prefixes.iter().any(|p| matches!(p.body, PrefixBody::Hydro) && ["4", "5", "6", "7"].iter().all(|x| p.locants.iter().any(|l| l.text == *x))));
         if hetero == 1 && !mono_pyrrole && s.front_locants.is_none() && s.parent.replacements.iter().all(|r| r.locants.is_empty()) {
             for sx in suffixes.iter_mut() {
                 if !sx.locants.is_empty() || sx.mult != 1 || sx.def.attach_order != Some(1) || !sx.def.groups.is_empty() || sx.def.names[0] == "-o" {
@@ -3573,7 +3575,8 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 let first = pick_yl_lowest(&f, 1, &[]);
                 if first.is_some_and(|a| f.atoms[a].elem == "N" && f.atoms[a].mancude) {
                     let c = default_order(&f).into_iter().find(|&a| !pre_atoms.contains(&a) && f.atoms[a].scope == 0 && f.atoms[a].elem == "C" && f.atoms[a].mancude && f.free_valence_strict(a) >= 1);
-                    if let Some(a) = c {
+                    // `2,3-diphenylbenzo[g]indolyl`: 五員環の炭素がふさがっていれば N のまま
+                    if let Some(a) = c.filter(|&a| pre_labels.is_empty() || matches!(f.atoms[a].label.as_str(), "2" | "3")) {
                         sx.locants = vec![Locant { text: f.atoms[a].label.clone(), span: sx.span.clone(), lambda: None }];
                     }
                 }

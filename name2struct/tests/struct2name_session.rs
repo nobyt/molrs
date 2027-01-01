@@ -1764,3 +1764,52 @@ fn bridged_nitrogens_and_amino_amides() {
         same(name, want);
     }
 }
+
+/// 位置の書き方が省かれた名前。
+#[test]
+fn implied_positions() {
+    for (name, want) in [
+        ("2-Hydroxy-4-(trifluoromethyl)phenylacetic acid", "O=C(O)Cc1ccc(cc1O)C(F)(F)F"),
+        ("2-hydroxy-2-phenylacetic acid", "O=C(O)C(O)c1ccccc1"),
+        ("L-3-Pyridylalanine", "N[C@@H](Cc1cccnc1)C(=O)O"),
+        ("Fmoc-DL-3-thienylalanine", "O=C(NC(Cc1ccsc1)C(=O)O)OCC1c2ccccc2-c2ccccc12"),
+        ("tert-butyl (S)-1-(carbamoylmethylamino)-3-cyclohexyl-propan-2-ylcarbamate", "CC(C)(C)OC(=O)N[C@H](CNCC(N)=O)CC1CCCCC1"),
+        ("(S)-N-Phenylacetyl-beta-phenylalanine", "O=C(O)C[C@H](NC(=O)Cc1ccccc1)c1ccccc1"),
+        ("N-benzyl-1-phenyl-prop-2-ylamine", "CC(Cc1ccccc1)NCc1ccccc1"),
+        ("4-(2,3-Dimethylindolyl)butanoic acid", "Cc1c(C)n(CCCC(=O)O)c2ccccc12"),
+        ("1-(2-Phenylpyrrolyl)acetone", "CC(=O)Cn1cccc1-c1ccccc1"),
+        ("2-(4,5,6,7-Tetrahydroindolyl)ethan-1-ol", "OCCn1ccc2CCCCc12"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// 二酸の両方がアミドの名前。
+#[test]
+fn diacid_bisamides() {
+    for (name, want) in [
+        ("Hexanedioic acid bis(benzylamide)", "O=C(CCCCC(=O)NCc1ccccc1)NCc1ccccc1"),
+        ("Pyrimidine-4,6-dicarboxylic Acid Dibenzylamide", "O=C(NCc1ccccc1)c1cc(ncn1)C(=O)NCc1ccccc1"),
+        ("3-Hydroxy-pentanedioic acid, bis-(heptyl-methyl-amide)", "CCCCCCCN(C)C(=O)CC(O)CC(=O)N(C)CCCCCCC"),
+        ("benzylmalonic acid N,N'-dimethylamide", "CNC(=O)C(Cc1ccccc1)C(=O)NC"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// エステルの語・塩の語の空白が抜けた名前。
+#[test]
+fn squashed_ester_words() {
+    for (name, want) in [
+        ("tert-Butyl{1-[2-oxoethyl]piperidin-4-yl}carbamate", "CC(C)(C)OC(=O)NC1CCN(CC=O)CC1"),
+        ("(R)-benzyl(1-phenoxypropan-2-yl)carbamate", "C[C@H](COc1ccccc1)NC(=O)OCc1ccccc1"),
+        ("Ethyl(4-hydroxy-1,3-thiazol-2-yl)acetate", "CCOC(=O)Cc1nc(O)cs1"),
+        ("Diethyl(5-hexylthiophen-2-yl)methylphosphonate", "CCCCCCc1ccc(s1)CP(=O)(OCC)OCC"),
+        ("(9H-fluoren-9-yl)methyl(4-hydroxyphenyl)carbamate", "O=C(Nc1ccc(O)cc1)OCC1c2ccccc2-c2ccccc12"),
+        ("Docosanyl-p-toluenesulfonate", "CCCCCCCCCCCCCCCCCCCCCCOS(=O)(=O)c1ccc(C)cc1"),
+        ("Methyl3-(aminomethyl)benzoatehydrochloride", "COC(=O)c1cccc(CN)c1.Cl"),
+        ("4-Amino-biphenyl-3-carboxylicacidmethylester", "COC(=O)c1cc(ccc1N)-c1ccccc1"),
+    ] {
+        same(name, want);
+    }
+}
