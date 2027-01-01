@@ -1283,6 +1283,7 @@ static TABLE: &[RingDef] = &[
     steroid("gonane", "gonan", "gon", "[C@@H]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@H]4[C@H]3CC2", "13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12"),
     steroid("androstane", "androstan", "androst", "C[C@@]12CCC[C@H]1[C@@H]3CCC4CCCC[C@@]4([C@H]3CC2)C", "18 13 17 16 15 14 8 7 6 5 4 3 2 1 10 9 11 12 19"),
     steroid("pregnane", "pregnan", "pregn", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "21 20 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
+    steroid("prostane", "prostan", "prost", "CCCCCCCC[C@H]1CCC[C@@H]1CCCCCCC", "20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1"),
     steroid("cholane", "cholan", "chol", "CCC[C@@H](C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4[C@@]3(CCCC4)C)C", "24 23 22 20 21 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18"),
     // スピロスタン (16S,17R,20S,22R のスピロケタール; C25 と C5 は名前で決める)。環の O に番号はない
     steroid("spirostan", "spirostan", "spirost", "CC1CC[C@@]2([C@H]([C@H]3[C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CCC6[C@@]5(CCCC6)C)C)C)OC1", "27 25 24 23 22 20 17 16 - 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 19 18 21 - 26"),

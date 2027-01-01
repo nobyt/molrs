@@ -1939,3 +1939,24 @@ fn half_esters_azoxy_and_halosulfates() {
     // 2 つのカルボキシ基が違えば決まらない
     assert!(name2struct::parse("phenylsuccinic acid mono-(2-phenylethyl) ester").is_err());
 }
+
+#[test]
+fn prostanoids_and_sphingoids() {
+    for (name, want) in [
+        ("Prostaglandin E2", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("(5Z,11alpha,13E,15S)-11,15-dihydroxy-9-oxoprosta-5,13-dien-1-oic acid", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("Prostaglandin H3", "CC/C=C\\C[C@@H](/C=C/[C@H]1[C@H]2C[C@@H]([C@@H]1C/C=C\\CCCC(=O)O)OO2)O"),
+        ("Prostaglandin C2", "CCCCC[C@@H](/C=C/C1=CCC(=O)[C@@H]1C/C=C\\CCCC(=O)O)O"),
+        // 8 位は面の基準の原子でもある
+        ("8-Isoprostaglandin E2", "CCCCC[C@@H](/C=C/[C@H]1[C@@H](CC(=O)[C@H]1C/C=C\\CCCC(=O)O)O)O"),
+        ("prostaglandin D2 ethanolamide", "CCCCC[C@@H](/C=C/[C@@H]1[C@H]([C@H](CC1=O)O)C/C=C\\CCCC(=O)NCCO)O"),
+        ("prostanoic acid", "CCCCCCCC[C@H]1CCC[C@@H]1CCCCCCC(=O)O"),
+        // 二重結合の接尾語の前の E/Z
+        ("Pentadec-4z-enal", "CCCCCCCCCC/C=C\\CCC=O"),
+        ("5S,14R,15S-trihydroxyicosa-6E,8Z,10E,12E,17Z-pentaenoic acid", "CC/C=C\\C[C@@H]([C@@H](/C=C/C=C/C=C\\C=C\\[C@H](CCCC(=O)O)O)O)O"),
+        ("N-(2R-hydroxy-tetradecanoyl)-sphing-4E,8E-dienine", "CCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O)O"),
+        ("N-(hexadecanoyl)-1-beta-glucosyl-4E,8E-sphingadienine", "CCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CC/C=C/CCCCCCCCC)O"),
+    ] {
+        same(name, want);
+    }
+}

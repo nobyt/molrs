@@ -4315,7 +4315,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 15] = [
+const FACE_SYSTEMS: [FaceSystem; 16] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -4450,6 +4450,15 @@ const FACE_SYSTEMS: [FaceSystem; 15] = [
         ref_atom: "8",
         ref_up: Some("19"),
         ref_down: Some("9"),
+    },
+    // プロスタン: 5 員環 (8..12)。C8 の鎖 (C7) が α
+    FaceSystem {
+        rings: &[&["8", "9", "10", "11", "12"]],
+        bonds: &[("7", "8"), ("8", "9"), ("8", "12"), ("10", "11"), ("12", "13")],
+        nitrogens: &[],
+        ref_atom: "8",
+        ref_up: None,
+        ref_down: Some("7"),
     },
 ];
 

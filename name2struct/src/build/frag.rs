@@ -98,6 +98,8 @@ pub struct Frag {
     pub annotations: Vec<SpanAnnotation>,
     /// 次に割り当てる名前空間番号。
     pub next_scope: u32,
+    /// ステロイドなどの β 面の向き (基準の原子の立体を変える前に決めたもの)。
+    pub face_cw: Option<bool>,
 }
 
 /// 元素・電荷ごとの許される原子価 (小さい順)。等電子の元素に読み替える。

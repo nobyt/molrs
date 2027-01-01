@@ -73,7 +73,7 @@ pub(super) fn stacked_stereo(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let is_desc = |x: &str| !x.is_empty() && x.split(',').all(|d| {
         let d = d.trim_start_matches(|c: char| c.is_ascii_digit() || c == '\'');
-        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*" | "alpha" | "beta")
+        matches!(d, "E" | "Z" | "R" | "S" | "R*" | "S*" | "RS" | "SR" | "alpha" | "beta")
     });
     if !t.starts_with('(') {
         return n;
@@ -240,7 +240,7 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let pair = next.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
         let bridge = pair > 2 && next[pair..].starts_with("-epoxy");
         let next = next.strip_prefix("zq").and_then(|r| r.split_once("zq")).map_or(next.as_str(), |r| r.1);
-        let parent_next = b[last] == b'-' && (bridge || ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x)));
+        let parent_next = b[last] == b'-' && (bridge || ["prosta", "estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x)));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }

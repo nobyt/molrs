@@ -547,7 +547,9 @@ pub(super) fn ergoline_beta_cw(f: &Frag) -> Option<bool> {
 
 /// ステロイドの `3beta`, `5alpha`, `(17alpha)`: その位置の置換基 (なければ H) を環の面の上 (β) / 下 (α) に置く。
 pub(super) fn steroid_face(f: &mut Frag, k: usize, beta: bool) -> Result<(), &'static str> {
-    let cw = steroid_beta_cw(f).ok_or("no reference centre")?;
+    // (`8beta,9alpha`, `13alpha,14beta`: 基準の原子そのものを反転しても面は変わらない)
+    let cw = f.face_cw.or_else(|| steroid_beta_cw(f)).ok_or("no reference centre")?;
+    f.face_cw = Some(cw);
     let (p, q) = steroid_ring_nbrs(f, k).ok_or("not a ring atom")?;
     let mut exo: Vec<usize> = f.neighbors(k).into_iter().filter(|&x| x != p && x != q).collect();
     exo.extend(std::iter::repeat_n(frag::SLOT_VACANT, f.attach.iter().filter(|t| t.0 == k).count()));
