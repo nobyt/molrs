@@ -85,7 +85,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["formamido"], "NC=O", Some("N 1 -"), sets::NOT_PIN, Retained),
     g(&["methanesulfonamido"], "NS(=O)(=O)C", Some("N - - - -"), sets::NOT_PIN, Retained),
     g(&["benzenesulfonamido"], "NS(=O)(=O)c1ccccc1", Some("N - - - 1 2 3 4 5 6"), sets::NOT_PIN, Retained),
-    g(&["styryl"], "C=Cc1ccccc1", Some("beta alpha 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
+    g(&["styryl"], "C=Cc1ccccc1", Some("alpha beta 1 2 3 4 5 6"), sets::TRADITIONAL, Retained),
     g(&["benzhydryl"], "C(c1ccccc1)c1ccccc1", Some("alpha 1 2 3 4 5 6 1' 2' 3' 4' 5' 6'"), sets::TRADITIONAL, Retained),
     g(&["2-tolyl"], "c1ccccc1C", Some("1 6 5 4 3 2 alpha"), sets::TRADITIONAL, Retained),
     g(&["3-tolyl"], "c1cccc(C)c1", Some("1 6 5 4 3 alpha 2"), sets::TRADITIONAL, Retained),
@@ -575,9 +575,9 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["pyrrolidino"], "N1CCCC1", Some("1 2 3 4 5"), sets::OLD, Retained),
     g(&["azetidino"], "N1CCC1", Some("1 2 3 4"), sets::OLD, Retained),
     g(&["hexamethyleneimino"], "N1CCCCCC1", Some("1 2 3 4 5 6 7"), sets::OLD, Retained),
-    g(&["phenacyl"], "CC(=O)c1ccccc1", Some("- - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
+    g(&["phenacyl"], "CC(=O)c1ccccc1", Some("alpha - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
     // `2-phenacylidene-...` = 2-oxo-2-phenylethylidene
-    g2(&["phenacylidene"], "CC(=O)c1ccccc1", Some("- - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
+    g2(&["phenacylidene"], "CC(=O)c1ccccc1", Some("alpha - - 1' 2' 3' 4' 5' 6'"), sets::OLD, Retained),
     g(&["piperidino"], "N1CCCCC1", Some("1 2 3 4 5 6"), sets::OLD, Retained),
     g(&["phosphonato"], "P(=O)([O-])[O-]", None, ALL, Plain),
     g(&["sulfinato"], "S(=O)[O-]", None, ALL, Plain),
@@ -587,5 +587,5 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["boc"], "C(=O)OC(C)(C)C", None, OLD_PUBCHEM_GIN, Plain),
     g(&["fmoc"], "C(=O)OCC1c2ccccc2-c2ccccc12", None, OLD_PUBCHEM_GIN, Plain),
     g(&["cbz"], "C(=O)OCc1ccccc1", None, OLD_PUBCHEM_GIN, Plain),
-    g(&["cinnamyl"], "CC=Cc1ccccc1", Some("alpha beta gamma 1 2 3 4 5 6"), OLD_PUBCHEM_GIN, Plain),
+    g(&["cinnamyl"], "CC=Cc1ccccc1", Some("- alpha beta 1 2 3 4 5 6"), OLD_PUBCHEM_GIN, Plain),
 ];

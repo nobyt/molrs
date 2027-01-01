@@ -1236,10 +1236,32 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 return None;
             }
             let one = f.find_label("1")?;
-            if !f.attach.iter().any(|x| x.0 == one) || f.atoms[one].elem != "C" {
+            // カルボン酸とアシル基 (`beta-methyllysyl`, `gamma-chlorolysine`) では C2 が α
+            let acyl = f.neighbors(one).iter().any(|&o| f.atoms[o].elem == "O" && f.bond_order(one, o) == 2);
+            // `beta-methoxyethoxy`: 酸素などで付く鎖の基も
+            let linked = f.attach.iter().any(|x| x.0 == one || f.atoms[x.0].scope == 0 && matches!(f.atoms[x.0].elem.as_str(), "O" | "S" | "N" | "Se") && f.atoms[x.0].label.is_empty() && f.neighbors(x.0).contains(&one));
+            if !acyl && !linked || f.atoms[one].elem != "C" {
                 return None;
             }
-            f.find_label(&n.to_string()).filter(|&a| f.atoms[a].elem == "C")
+            f.find_label(&(n + acyl as usize).to_string()).filter(|&a| f.atoms[a].elem == "C")
+        })
+        .or_else(|| {
+            // `omega-(3-indolyl)undecanoic acid`, `omega-cyclohexyloctyl`: 鎖の末端の炭素
+            if t != "omega" {
+                return None;
+            }
+            let mut n = 0;
+            let mut last = None;
+            while let Some(a) = f.find_label(&(n + 1).to_string()) {
+                if f.atoms[a].elem != "C" || last.is_some_and(|l| !f.neighbors(l).contains(&a)) {
+                    return None;
+                }
+                last = Some(a);
+                n += 1;
+            }
+            let end = last.filter(|_| n > 2)?;
+            // 環でない
+            (f.neighbors(end).iter().filter(|&&x| f.atoms[x].scope == 0).count() == 1).then_some(end)
         })
         .or_else(|| {
             // `N3-methylthymine`, `3-N-(7-bromoheptyl)thymine`: 環の 3 位そのものが N
@@ -4315,7 +4337,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 16] = [
+const FACE_SYSTEMS: [FaceSystem; 18] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -4459,6 +4481,24 @@ const FACE_SYSTEMS: [FaceSystem; 16] = [
         ref_atom: "8",
         ref_up: None,
         ref_down: Some("7"),
+    },
+    // セファム・セフェム: 6 員環と β-ラクタム。C6 の H が α
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "6"], &["6", "5", "8", "7"]],
+        bonds: &[("1", "6"), ("5", "6"), ("5", "8"), ("6", "7"), ("7", "8")],
+        nitrogens: &["5"],
+        ref_atom: "6",
+        ref_up: Some("7"),
+        ref_down: None,
+    },
+    // ペナム・ペネム: 5 員環と β-ラクタム。C5 の H が α
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5"], &["5", "4", "7", "6"]],
+        bonds: &[("1", "5"), ("4", "5"), ("4", "7"), ("5", "6"), ("6", "7")],
+        nitrogens: &["4"],
+        ref_atom: "5",
+        ref_up: Some("6"),
+        ref_down: None,
     },
 ];
 

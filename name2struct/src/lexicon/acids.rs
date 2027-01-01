@@ -75,11 +75,11 @@ pub static ACIDS: &[AcidDef] = &[
     a("aspartic", "aspartate", "aspartoyl", None, None, None, "CC(N)CC", &[0, 4], "1 2|alpha N 3|beta 4", ALL),
     a("glutamic", "glutamate", "glutamoyl", None, None, None, "CC(N)CCC", &[0, 5], "1 2|alpha N 3|beta 4|gamma 5", ALL),
     // ペプチドの `L-aspartyl` = L-alpha-aspartyl (OPSIN と同じ)。側鎖のカルボキシは残る
-    a("alpha-aspartic", "alpha-aspartate", "aspartyl", None, None, None, "CC(N)CC(=O)O", &[0], "1 2 N 3 4 - -", ALL),
+    a("alpha-aspartic", "alpha-aspartate", "aspartyl", None, None, None, "CC(N)CC(=O)O", &[0], "1 2|alpha N 3|beta 4 - -", ALL),
     // α-アミド (イソアスパラギン・イソグルタミン): 単独の N はアミドの N
     a("alpha-asparagine", "alpha-asparaginate", "alpha-asparaginyl", None, None, None, "NC(=O)C(N)CC", &[6], "N 1 - 2 N2 3 4", ALL),
     a("alpha-glutamine", "alpha-glutaminate", "alpha-glutaminyl", None, None, None, "NC(=O)C(N)CCC", &[7], "N 1 - 2 N2 3 4 5", ALL),
-    a("alpha-glutamic", "alpha-glutamate", "glutamyl", None, None, None, "CC(N)CCC(=O)O", &[0], "1 2 N 3 4 5 - -", ALL),
+    a("alpha-glutamic", "alpha-glutamate", "glutamyl", None, None, None, "CC(N)CCC(=O)O", &[0], "1 2|alpha N 3|beta 4|gamma 5 - -", ALL),
     // `L-gamma-glutamyl` (グルタチオン): 5 位のアシル基
     a("gamma-glutamic", "gamma-glutamate", "gamma-glutamyl", None, None, None, "C(N)(CCC)C(=O)O", &[4], "2 N 3 4 5 1 - -", ALL),
     a("beta-aspartic", "beta-aspartate", "beta-aspartyl", None, None, None, "C(N)(CC)C(=O)O", &[3], "2 N 3 4 1 - -", ALL),

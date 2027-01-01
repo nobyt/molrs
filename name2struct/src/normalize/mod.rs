@@ -3,6 +3,9 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod alpha_acid;
+mod betalactam;
+mod lactone;
 mod prostaglandin;
 mod steroid_mod;
 mod bridged;
@@ -278,13 +281,18 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = prostaglandin::prostaglandins(n);
+    n = betalactam::penicillanic(n);
+    n = lactone::lactones(n);
+    n = lactone::greek_ring_position(n);
+    n = lactone::alpha_phenylmethyl(n);
+    n = alpha_acid::short_heterocycles(n);
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
     n = bridged::amino_amide_acyl(n);
     n = bridged::bridged_nitrogen(n);
     n = bridged::squashed_ester_word(bridged::glued_last_words(n));
-    n = bridged::implied_positions(bridged::misplaced_groups(n));
+    n = bridged::implied_positions(bridged::misplaced_groups(alpha_acid::alpha_phenylacetic(n)));
     n = bridged::diacid_bisamide(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
@@ -874,6 +882,8 @@ fn ring_onio(n: Normalized) -> Normalized {
         ("pyrrolidinio", "pyrrolidin", "1", ""),
         ("morpholinio", "morpholin", "4", ""),
         ("piperazinio", "piperazin", "1", ""),
+        ("pyrazolio", "pyrazol", "1", ""),
+        ("pyridazinio", "pyridazin", "1", ""),
         ("pyrimidinio", "pyrimidin", "1", ""),
         ("pyrazinio", "pyrazin", "1", ""),
         ("thiazolio", "thiazol", "3", ""),

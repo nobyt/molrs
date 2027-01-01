@@ -866,6 +866,20 @@ pub(super) fn three_letter_peptide(n: Normalized) -> Normalized {
     assemble(&n, &[Piece::Lit(&out, 0)])
 }
 
+/// 閉じていない最後の括弧の前まで (なければ空)
+fn open_scope(t: &str) -> &str {
+    let mut depth = 0i32;
+    for (k, c) in t.bytes().enumerate().rev() {
+        match c {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth == 0 => return &t[..k],
+            b'(' | b'[' | b'{' => depth -= 1,
+            _ => {}
+        }
+    }
+    ""
+}
+
 /// ペプチド `L-alanyl-L-alanine`, `glycylglycine` を入れ子の N-アシルに直す:
 /// `(2S)-N-[(2S)-alanyl]alanine`。
 pub(super) fn peptides(n: Normalized) -> Normalized {
@@ -887,6 +901,7 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
         let mut parent: Option<(String, usize)> = None;
         // 残基と母体の間の側鎖の接頭語 (`O-benzyl-`) の範囲
         let mut mid: Option<(usize, usize)> = None;
+        let mut acyl = false;
         loop {
             let (cfg, r) = aa_cfg(&t[pos..]);
             let off = t.len() - r.len();
@@ -903,6 +918,24 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
                 yls.push((d, y));
                 pos = q;
                 continue;
+            }
+            // 括弧の中で終わるアシル (`(benzyloxycarbonyl-D-alanyl-N6-acetyl-L-lysyl)amino`) は、最後の残基が母体
+            let cyclic = open_scope(&t[..i]).to_ascii_lowercase().ends_with("cyclo");
+            let find_acyl = |cfg: char, r: &str| {
+                AA.iter().find_map(|row| {
+                    let y = aa_yl(row.0);
+                    let tail = r.strip_prefix(y.as_str()).filter(|_| !y.is_empty() && !cyclic)?;
+                    tail.starts_with([')', ']', '}']).then(|| (aa_desc(cfg, row), t.len() - tail.len()))
+                })
+            };
+            // (側鎖の N に付いた `N6-glycyl-L-lysyl` は並びではない)
+            let on_side = t[..i].strip_suffix('-').is_some_and(|h| h.ends_with(|c: char| ('3'..='9').contains(&c)) && h[..h.len() - 1].ends_with('N'));
+            if yls.len() > 1 && !cyclic && !on_side && t[pos..].starts_with([')', ']', '}']) && !t[..pos].ends_with('-') {
+                let (d, y) = yls.pop().unwrap();
+                parent = Some((d, pos));
+                pos -= y.len();
+                acyl = true;
+                break;
             }
             let find_parent = |cfg: char, r: &str| {
                 AA.iter().find_map(|row| {
@@ -937,6 +970,7 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
                                     b')' | b']' | b'}' => d -= 1,
                                     _ if d > 0 => {}
                                     b'N' | b'O' | b'S' => plain &= i > 0 && word.as_bytes()[i - 1] == b'-' && word.as_bytes().get(i + 1).is_some_and(|c| *c == b'-' || c.is_ascii_digit()),
+                                    b'A'..=b'Z' => plain &= (i == 0 || word.as_bytes()[i - 1] == b'-') && word.as_bytes().get(i + 1).is_some_and(|c| c.is_ascii_lowercase()),
                                     c => plain &= c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b',' | b'\''),
                                 }
                                 if d < 0 {
@@ -954,7 +988,12 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
                             let q2 = w0 + k + 1;
                             let (cfg2, r2) = aa_cfg(&t[q2..]);
                             let off2 = t.len() - r2.len();
-                            if let Some(pp) = find_parent(cfg2, &lc[off2..]) {
+                            let (pp, yl) = match find_parent(cfg2, &lc[off2..]) {
+                                None => (find_acyl(cfg2, &lc[off2..]), true),
+                                p => (p, false),
+                            };
+                            if let Some(pp) = pp {
+                                acyl = yl;
                                 mid = Some((pos, q2));
                                 parent = Some(pp);
                                 pos = q2;
@@ -998,6 +1037,23 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
         if i >= start + 3 && t[start..i].ends_with("-N-") && !t[start..i - 3].contains(['(', '[', ' ']) {
             head = &t[start..i - 2];
             pre_start = i - 2;
+        }
+        // アシルでも (`N-(S-(4-nitrophenyl)-N-L-gamma-glutamyl-L-cysteinyl)-`, `N-(N2-L-histidyl-L-lysyl)-`, `1-L-tyrosyl-L-prolyl`)
+        if acyl && head.is_empty() {
+            if let Some(w) = ["Nalpha-", "N2-", "1-", "N-"].into_iter().find(|w| {
+                t[start..i].strip_suffix(w).is_some_and(|h| if *w == "1-" { h.is_empty() } else { h.is_empty() || h.ends_with('-') })
+            }) {
+                head = &t[start..i - w.len()];
+                pre_start = i;
+            }
+        }
+        // 外側の入れ子を直したときに先頭へ置いた記述子は、最後の残基のもの
+        let mut pdesc = pdesc;
+        if acyl && pdesc.is_empty() && t[pre_start..i].starts_with("(2") {
+            if let Some(k) = t[pre_start..i].find(")-").filter(|k| t[pre_start + 1..pre_start + k].bytes().all(|c| c.is_ascii_digit() || matches!(c, b'R' | b'S' | b','))) {
+                pdesc = t[pre_start..pre_start + k + 2].to_string();
+                pre_start += k + 2;
+            }
         }
         let mut r = pdesc + head;
         // 一番外の N は母体のもの: アミド (`glycyl-L-tyrosinamide`) では alpha の N は N2 (N はアミドの N)

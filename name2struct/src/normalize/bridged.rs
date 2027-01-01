@@ -5,7 +5,7 @@
 use super::*;
 
 /// `k` (閉じ括弧) に対応する開き括弧
-fn open_of(b: &[u8], k: usize) -> Option<usize> {
+pub(super) fn open_of(b: &[u8], k: usize) -> Option<usize> {
     let mut d = 0;
     for i in (0..=k).rev() {
         match b[i] {
