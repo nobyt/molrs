@@ -242,7 +242,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
     let (mut pre, q) = (&t[..si], &t[si..]);
     // 塩基の形と 1 位の頭部
     let (base, head) = {
-        let (b, h) = match q.find("-1-phospho") {
+        let (b, h) = match q.find("-1-phosph").or_else(|| q.find("-1-O-[D-manno")) {
             Some(k) => (&q[..k], &q[k + 3..]),
             None => (q, ""),
         };
@@ -252,6 +252,12 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         "" => "",
         "phosphocholine" => "2-(trimethylazaniumyl)ethyl phosphate",
         "phosphoethanolamine" => "2-aminoethyl hydrogen phosphate",
+        "phosphate" => "dihydrogen phosphate",
+        // 1D-myo-inositol の 1 位
+        "phospho-(1'-myo-inositol)" => "(1S,2R,3R,4S,5S,6R)-2,3,4,5,6-pentahydroxycyclohexyl hydrogen phosphate",
+        "O-[D-mannopyranosyl-alpha1-2-myo-inositol-1-phosphate]" => {
+            "(1S,2R,3S,4S,5R,6R)-2,3,4,5-tetrahydroxy-6-{[(2R,3S,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy}cyclohexyl hydrogen phosphate"
+        }
         _ => return n,
     };
     let mut h4 = false;
@@ -270,6 +276,8 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
                 dbl.push((4, 'E'));
             }
         }
+        // `4E-hexadecasphingenine`
+        "sphingenine" => want_dbl = 1,
         "sphingadienine" => want_dbl = 2,
         _ => return n,
     }
@@ -282,9 +290,15 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         ("eicosa", 20), ("icosa", 20), ("heneicosa", 21), ("henicosa", 21), ("docosa", 22),
     ];
     let mut len = 18;
-    if let Some(&(w, l)) = LEN.iter().find(|(w, _)| pre.ends_with(w)) {
+    if let Some(&(w, l)) = LEN.iter().filter(|(w, _)| pre.ends_with(w)).max_by_key(|x| x.0.len()) {
         len = l;
         pre = &pre[..pre.len() - w.len()];
+    }
+    // `N-acetyl-1-deoxysphinganine`: 1 位がメチル
+    let mut deoxy1 = false;
+    if let Some(x) = pre.strip_suffix("1-deoxy") {
+        pre = x;
+        deoxy1 = true;
     }
     // 接頭語を前から読む
     let mut acyl: Option<String> = None;
@@ -426,6 +440,9 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         v.join("-")
     };
     let d = format!("({})", desc.join(","));
+    if deoxy1 && (gly.is_some() || !head.is_empty() || !methyl.is_empty()) {
+        return n;
+    }
     let out = if !head.is_empty() {
         if gly.is_some() {
             return n;
@@ -435,8 +452,17 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
     } else {
         let (gp, ohs): (String, Vec<&str>) = match &gly {
             Some(g) => {
+                // (ピラノシルの名前のままだと、後の規則がアノマーを取り違える)
+                let g = match g.replace("D-", "").replace("glucopyranosyl", "glucosyl").replace("galactopyranosyl", "galactosyl").as_str() {
+                    "beta-glucosyl" => "(2R,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "alpha-glucosyl" => "(2S,3R,4S,5S,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "beta-galactosyl" => "(2R,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "alpha-galactosyl" => "(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl",
+                    "beta-lactosyl" => "(2R,3R,4R,5S,6R)-3,4-dihydroxy-6-(hydroxymethyl)-5-{[(2S,3R,4S,5R,6R)-3,4,5-trihydroxy-6-(hydroxymethyl)oxan-2-yl]oxy}oxan-2-yl",
+                    _ => g.as_str(),
+                };
                 // `beta-D-glucosyl` → `beta-D-glucopyranosyl` (D がなければ D)
-                let mut g = g.clone();
+                let mut g = g.to_string();
                 for (a, b) in [("glucosyl", "glucopyranosyl"), ("galactosyl", "galactopyranosyl"), ("mannosyl", "mannopyranosyl")] {
                     if g.ends_with(a) {
                         g = format!("{}{b}", &g[..g.len() - a.len()]);
@@ -453,6 +479,7 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
             }
             None => (String::new(), if h4 { vec!["1", "3", "4"] } else { vec!["1", "3"] }),
         };
+        let ohs: Vec<&str> = ohs.into_iter().filter(|x| !deoxy1 || *x != "1").collect();
         let mult = ["", "", "di", "tri"][ohs.len()];
         let c = chain(false);
         let c = if ohs.len() == 1 { c.trim_end_matches('e').to_string() } else { c };
