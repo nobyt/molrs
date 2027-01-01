@@ -17,6 +17,7 @@ mod condensed_sugar;
 pub mod dehyphen;
 mod detect;
 mod fallback;
+mod isotope_suffix;
 mod lipid;
 use fallback::*;
 pub mod dialect;
@@ -199,7 +200,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     if outer && (deep > 8 || name.len() > 200) {
         let run = || {
             parser::allow_deep();
-            parse_here(name)
+            fallback::ionize_alkali_salt(name, parse_here(name))
         };
         let done = std::thread::scope(|s| std::thread::Builder::new().stack_size(DEEP_STACK).spawn_scoped(s, run).ok().map(|h| h.join()));
         match done {
@@ -209,7 +210,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
             None => {}
         }
     }
-    parse_here(name)
+    fallback::ionize_alkali_salt(name, parse_here(name))
 }
 
 thread_local! {
@@ -228,6 +229,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         r.name = name.to_string();
         return Ok(r);
     }
+    // ACD/Name の注記が塩の前にある `... (non-preferred name) formate`
+    if let Some((a, b)) = name.split_once(" (non-preferred name) ") {
+        let mut r = parse(&format!("{a} {b}"))?;
+        r.name = name.to_string();
+        return Ok(r);
+    }
     // 末尾の `, trans` / `, cis` (NIST): 前に置いた立体の接頭語として読む
     if let Some(t) = trailing_cis_trans(name) {
         let mut r = parse(&t)?;
@@ -238,6 +245,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(core) = purity_strip(name) {
         let mut r = parse(core)?;
         r.name = name.to_string();
+        return Ok(r);
+    }
+    if fallback::chalcogen_swapped_acid(name) {
+        return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
+    }
+    if let Some(r) = fallback::parse_oxide_acid_salt(name) {
         return Ok(r);
     }
     if let Some(r) = parse_mononuclear(name, true) {
@@ -397,6 +410,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
             && name[..i].rfind('[').is_some_and(|o| name[o + 1..i].chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '\'' | ':' | '-') || c.is_ascii_lowercase()));
         !fusion && !rest.starts_with(|c: char| c.is_ascii_alphabetic())
     });
+    if let Some(r) = isotope_suffix::parse_isotope_suffix(name) {
+        return Ok(r);
+    }
     // `3-Bromo-6-fluoro-2-methoxypyridine-4,5-d2`: 重水素の記述子を母体の直前に置き直して読む
     // (`7-Bromo-1,2,3,4-tetrahydroisoquinoline-1,1,3,3,4,4-d6`: 読めない名前も)
     if (matches!(err, BuildError::Locant(_) | BuildError::Syntax(_)) || matches!(&err, BuildError::Valence(m) if m == "no hydrogen for isotope")) && deuterium {
@@ -1077,6 +1093,18 @@ fn purity_strip(name: &str) -> Option<&str> {
     for tag in ["; (Acyl-CoA); [M+H]+", "; [M+H]+", " [M+H]+", ", Free acid", ", free acid", ", Free"] {
         if let Some(core) = name.trim_end().strip_suffix(tag).map(str::trim_end).filter(|c| !c.is_empty()) {
             return Some(purity_strip(core).unwrap_or(core));
+        }
+    }
+    // ACD/Name の注記と、標識試薬の注記 `..., 99 atom % 13C, 97% (CP)`, `..., >=98% (HPLC)`
+    for tag in [" (non-preferred name)", " (CP)", " (HPLC)", " (GC)", " (TLC)", " (NMR)", " (w/w)"] {
+        if let Some(core) = name.trim_end().strip_suffix(tag).map(str::trim_end).filter(|c| !c.is_empty() && (tag.starts_with(" (non") || c.ends_with('%'))) {
+            return Some(purity_strip(core).unwrap_or(core));
+        }
+    }
+    if let Some((core, label)) = name.trim_end().rsplit_once(" atom % ") {
+        let num = core.trim_end_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '>' | '='));
+        if let Some(body) = num.strip_suffix(", ").filter(|b| num.len() < core.len() && !b.is_empty() && !label.contains(' ') && label.len() <= 4) {
+            return Some(purity_strip(body).unwrap_or(body));
         }
     }
     // 試薬の品目の注記 `..., AldrichCPR`, `..., powder`, `..., analytical standard` (Sigma-Aldrich)
