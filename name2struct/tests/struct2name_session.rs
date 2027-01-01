@@ -2047,3 +2047,40 @@ fn tropanes_natural_acyls_and_ester_salts() {
         same(name, want);
     }
 }
+
+#[test]
+fn carotenoids_and_retinoids() {
+    for (name, want) in [
+        ("9-cis-retinoic acid", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C\\C=C\\C(C)=C\\C(O)=O"),
+        ("all-trans-4-hydroxyretinol", "CC1=C(C(C)(C)CCC1O)/C=C/C(C)=C/C=C/C(C)=C/CO"),
+        ("Retinoic acid, 5,8-epoxy-5,8-dihydro-, methyl ester", "CC12CCCC(C)(C)C1=CC(O2)/C(C)=C/C=C/C(C)=C/C(=O)OC"),
+        ("(3R,3'R)-beta,beta-carotene-3,3'-diol", "CC1=C(C(C)(C)C[C@H](O)C1)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)C[C@@H](O)CC2(C)C"),
+        ("12'-apo-beta-caroten-12'-al", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=O"),
+        ("1'-hydroxy-3',4'-didehydro-1',2'-dihydro-beta,psi-caroten-4-one", "CC1=C(C(C)(C)CCC1=O)/C=C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C=C(C)/C=C/CC(C)(C)O"),
+        ("7,8-didehydro-beta,beta-carotene", "CC1=C(C(C)(C)CCC1)C#C/C(C)=C/C=C/C(C)=C/C=C/C=C(C)/C=C/C=C(C)/C=C/C2=C(C)CCCC2(C)C"),
+        ("13-apo-beta-carotenone", "CC1=C(C(C)(C)CCC1)/C=C/C(C)=C/C=C/C(C)=O"),
+    ] {
+        same(name, want);
+    }
+}
+
+#[test]
+fn more_natural_product_parents() {
+    for (name, want) in [
+        ("matridin-15-one", "C1CC(=O)N2C[C@@H]3CCCN4[C@@H]3[C@@H]([C@H]2C1)CCC4"),
+        ("(5alpha,25S)-spirosolan-3beta-ol", "C[C@H]1[C@H]2[C@H](C[C@@H]3[C@@]2(CC[C@H]4[C@H]3CC[C@@H]5[C@@]4(CC[C@@H](C5)O)C)C)OC16CC[C@H](C)CN6"),
+        ("cedran-8-ol", "CC1(O)CC[C@@]23C[C@@H]1C([C@@H]2CC[C@H]3C)(C)C"),
+        ("thujan-3-one", "CC1C2CC2(CC1=O)C(C)C"),
+        ("18-oxayohimban", "C1COC[C@@H]2[C@@H]1C[C@H]3C4=C(CCN3C2)C5=CC=CC=C5N4"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// 非 ASCII の文字の途中で切って panic しないこと (読めなくてよい)
+#[test]
+fn non_ascii_names_do_not_panic() {
+    for name in ["3β-hydroxycholest-5-en-ß-one", "9-cisß-(tert-butyl)yl ether", "5A-androstaß-3α-ol", "ß-carotene", "β,β-caroten-3-ol", "12ʹ-apo-β-caroten-12ʹ-al"] {
+        let _ = name2struct::parse(name);
+    }
+}

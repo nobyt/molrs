@@ -12,6 +12,7 @@ mod steroid_mod;
 mod bridged;
 mod peptide;
 mod carbohydrate;
+mod carotenoid;
 mod glyco_branch;
 mod flavonoid;
 mod lipid;
@@ -318,6 +319,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = alkaloid::ergolinyl(n);
     n = alkaloid::tropanes(n);
     n = alkaloid::natural_stereo_blocks(n);
+    n = carotenoid::carotenoid_words(n);
     n = lactone::lactones(n);
     n = lactone::greek_ring_position(n);
     n = lactone::alpha_phenylmethyl(n);
@@ -423,6 +425,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
     n = steroid_mod::modified_steroid(n);
+    n = carotenoid::carotenoid(n);
     n = lipid_ez_acyl(n);
     n = locant_paren_descriptor(n);
     n = inline_locant_descriptors(n);
@@ -1259,7 +1262,7 @@ fn hyphen_glycerol(n: Normalized) -> Normalized {
 /// ステロイドと同じ扱いの骨格の母体 (テルペノイド)。語幹の部分一致で見る
 const TERPENE_STEMS: &[&str] = &[
     "abiet", "podocarp", "pimar", "labd", "drim", "eudesm", "eremophil", "germacr", "guaian", "guai-", "guaia-", "cadinan", "cadina-", "cadin-", "amorphan", "amorpha-", "amorph-", "muurolan", "muurola-", "muurol-", "cycloart", "cucurbit", "trichothec", "lanost", "dammar", "kaur", "olean",
-    "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost", "tax-", "taxa-", "taxan",
+    "ursan", "urs-", "lupan", "lup-", "hopan", "hop-", "spirost", "furost", "tax-", "taxa-", "taxan", "atis", "thuj", "cedr", "picras", "spirosol", "solanid", "cevan",
 ];
 
 /// `2-methylcyclopentanoyl` → `2-methylcyclopentanecarbonyl` (OPSIN も同じ読み。番号は環のまま、1 がカルボニルの付く炭素)

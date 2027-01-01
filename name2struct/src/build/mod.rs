@@ -3482,7 +3482,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
         // CAS の鎖・単環 (`4,5-epoxy-4-methylpentyl`) では他の接頭語と並べて書く
         // ステロイド (`3-(acetyloxy)-16,17-epoxy-6-methylpregn-5-en-20-one`) も
         let detachable = matches!(s.parent.kind, ParentKind::Chain(_) | ParentKind::Cycle(_))
-            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || matches!(d.name, "morphinan" | "aspidospermidine" | "strychnidine" | "eburnamenine" | "ajmalan" | "aconitane" | "gibbane" | "crinan" | "ibogamine" | "senecionan" | "sarpagan" | "vobasan" | "pyrrolizidine"))
+            || matches!(&s.parent.kind, ParentKind::Ring(d) if d.unsat_stem.is_some() || matches!(d.name, "morphinan" | "aspidospermidine" | "strychnidine" | "eburnamenine" | "ajmalan" | "aconitane" | "gibbane" | "crinan" | "ibogamine" | "senecionan" | "sarpagan" | "vobasan" | "pyrrolizidine" | "corynan" | "curan" | "hasubanan" | "cephalotaxane" | "veratraman" | "matridine" | "oxayohimban" | "conanine" | "erythrinan" | "galanthan" | "formosanan"))
             || matches!(&s.prefixes[i].body, PrefixBody::Bridge(a) if a.starts_with('*'));
         // CAS の epoxy は分離できる接頭語 (`4,5-epoxy-6-methoxy-6,14-ethenomorphinan`): epoxy 以外の橋から後ろを見る
         let is_epoxy = |p: &PrefixAst| matches!(&p.body, PrefixBody::Bridge(a) if a.trim_start_matches('*') == "O");
@@ -4337,7 +4337,16 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 22] = [
+const FACE_SYSTEMS: [FaceSystem; 23] = [
+    // セバン (C-ノル-D-ホモステロイド): C10 の C19 が β
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "10"], &["10", "5", "6", "7", "8", "9"], &["9", "8", "14", "12", "11"], &["12", "14", "15", "16", "17", "13"], &["13", "17", "20", "22", "28", "18"], &["28", "22", "23", "24", "25", "26"]],
+        bonds: &[("5", "10"), ("8", "14"), ("12", "14"), ("13", "17"), ("13", "18"), ("10", "19"), ("22", "28")],
+        nitrogens: &["28"],
+        ref_atom: "10",
+        ref_up: Some("19"),
+        ref_down: Some("9"),
+    },
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],

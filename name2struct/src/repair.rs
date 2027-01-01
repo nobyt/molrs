@@ -90,10 +90,13 @@ fn wrapped_lines(name: &str) -> Option<String> {
 /// 文字化けしたギリシャ文字とプライム: `I+/--methyl` = alpha-methyl、`I(2)-D-` = beta-D-、`2,2a(2)-bi` = 2,2'-bi、
 /// `(1a3)` = (1->3)
 fn mojibake_greek(name: &str) -> Option<String> {
-    if !["I+/-", "I(2)", "I(3)", "a(2)", "(1a"].iter().any(|x| name.contains(x)) {
+    let carot = name.to_ascii_lowercase().contains("carot");
+    if !["I+/-", "I(2)", "I(3)", "a(2)", "(1a"].iter().any(|x| name.contains(x)) && !(carot && name.contains("Imicro")) {
         return None;
     }
-    let mut out = name.replace("I+/-", "alpha").replace("I(2)", "beta").replace("I(3)", "gamma").replace("a(2)", "'");
+    // カロテノイドの端の環 (`Imicro,I-Caroten-3-ol`): ε と ψ
+    let src = if carot { name.replace("Imicro", "epsilon").replace(",I-", ",psi-").replace("-I,I-", "-psi,psi-") } else { name.to_string() };
+    let mut out = src.replace("I+/-", "alpha").replace("I(2)", "beta").replace("I(3)", "gamma").replace("a(2)", "'");
     for a in 1..=9 {
         for b in 1..=9 {
             out = out.replace(&format!("({a}a{b})"), &format!("({a}->{b})"));
@@ -904,7 +907,7 @@ fn greek_steroid(name: &str) -> Option<String> {
     for (i, c) in n.char_indices() {
         let hit = matches!(c, 'a' | 'b' | 'A' | 'B') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b',' | b')'));
         // (`17a-aza-D-homo`, `24a-homo` はロカント)
-        let ring = ["-aza", "-homo", "-oxa", "-thia"].iter().any(|x| n[i + 1..].starts_with(x));
+        let ring = hit && ["-aza", "-homo", "-oxa", "-thia"].iter().any(|x| n[i + 1..].starts_with(x));
         match (hit && !ring, c) {
             (true, 'a' | 'A') => t.push_str("alpha"),
             (true, _) => t.push_str("beta"),

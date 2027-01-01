@@ -124,12 +124,33 @@ pub(super) fn tropanes(n: Normalized) -> Normalized {
 
 const NATURAL: &[&str] = &[
     "morphinan", "tropan", "nortropan", "cinchonan", "ergolin", "yohimban", "androst", "estra", "estr-", "pregn", "cholest", "cholan", "chol-", "ergost", "stigmast", "lanost", "spirost", "furost", "olean", "ursan", "urs-", "lupan", "lup-",
-    "kaur", "gibban", "ajmalan", "card-20", "bufa-20", "norpregn", "norandrost",
+    "kaur", "gibban", "ajmalan", "spirosol", "solanid", "cevan", "corynan", "picras", "card-20", "bufa-20", "norpregn", "norandrost",
 ];
 
 /// 立体の部分の置き場所と略記: `7,8-didehydro-4,5-epoxy-17-methyl-(5alpha,6alpha)-morphinan-3,6-diol` → 名前の頭へ、
 /// `…-17-methyl-(5alpha,6alpha)-, hydriodide` → コンマを補う、`(5a,6b)-4,5-epoxy-…` → α/β
-pub(super) fn natural_stereo_blocks(n: Normalized) -> Normalized {
+pub(super) fn natural_stereo_blocks(mut n: Normalized) -> Normalized {
+    // `18-oxayohimban`: 母体の名前 (`oxayohimban`) は 18 位の O
+    if let Some(i) = n.text.to_ascii_lowercase().find("18-oxayohimban") {
+        n = assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 3..n.text.len())]);
+    }
+    for w in ["spirosol", "cevan", "corynan", "solanid", "picrasan"] {
+        // `5-alpha-Spirosolan-3-beta-ol`
+        if n.text.to_ascii_lowercase().contains(w) {
+            let t = n.text.clone();
+            let lo = t.to_ascii_lowercase();
+            let mut hits = Vec::new();
+            for g in ["-alpha", "-beta"] {
+                for (i, _) in lo.match_indices(g) {
+                    if lo[..i].ends_with(|c: char| c.is_ascii_digit()) && lo[i + g.len()..].starts_with(['-', ',', ')']) {
+                        hits.push((i, i + 1, String::new()));
+                    }
+                }
+            }
+            hits.sort();
+            n = replace_hits(n, &t, hits);
+        }
+    }
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     if !lo.is_ascii() || !NATURAL.iter().any(|w| lo.contains(w)) {
