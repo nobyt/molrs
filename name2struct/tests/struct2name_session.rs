@@ -1426,10 +1426,10 @@ fn hyphenless_spiro_and_impossible_thieno() {
 #[test]
 fn stray_hyphens_and_latin_greek() {
     for (name, same_as) in [
-        ("2,2',4,4'-Tetrakis-(acetylamino)-biphenyl", "N,N',N'',N'''-[1,1'-biphenyl]-2,2',4,4'-tetrayltetraacetamide"),
-        ("7-(2-Chlorophenyl)-1,7-diazaspiro[4.4]-nonan-6-one", "7-(2-chlorophenyl)-1,7-diazaspiro[4.4]nonan-6-one"),
-        ("Benzenemethanol, 4-butyl-a-(4-chlorophenyl)-", "(4-butylphenyl)(4-chlorophenyl)methanol"),
-        ("Bis(10-carboxydecyl)disulfide", "11,11'-disulfanediyldiundecanoic acid"),
+        ("2,2',4,4'-Tetrakis-(acetylamino)-biphenyl", "CC(=O)Nc1ccc(c(NC(C)=O)c1)-c1ccc(NC(C)=O)cc1NC(C)=O"),
+        ("7-(2-Chlorophenyl)-1,7-diazaspiro[4.4]-nonan-6-one", "O=C1N(CCC12CCCN2)c1ccccc1Cl"),
+        ("Benzenemethanol, 4-butyl-a-(4-chlorophenyl)-", "CCCCc1ccc(cc1)C(O)c1ccc(Cl)cc1"),
+        ("Bis(10-carboxydecyl)disulfide", "OC(=O)CCCCCCCCCCSSCCCCCCCCCCC(=O)O"),
         ("11-Piperazin-1-yldibenzo[b,f][1,4]thiazepine phosphoric acid salt", "C1CN(CCN1)C2=NC3=CC=CC=C3SC4=CC=CC=C42.OP(=O)(O)O"),
     ] {
         same(name, same_as);
