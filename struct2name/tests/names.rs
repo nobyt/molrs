@@ -724,7 +724,7 @@ fn lambda_rings_and_parents() {
         ("OI1OC(=O)c2ccccc12", "1-hydroxy-1lambda3,2-benziodoxol-3(1H)-one"),
         ("FC(F)(F)I1OC(C)(C)c2ccccc12", "3,3-dimethyl-1-(trifluoromethyl)-1,3-dihydro-1lambda3,2-benziodoxole"),
         ("N=S1(=O)NC(=O)c2ccccc12", "1-imino-1H-1lambda6,2-benzothiazole-1,3(2H)-dione"),
-        ("CP1(=O)CCc2ccccc12", "1-methyl-2,3-dihydro-1H-1lambda5-benzophosphol-1-one"),
+        ("CP1(=O)CCc2ccccc12", "1-methyl-2,3-dihydro-1H-1lambda5-phosphindol-1-one"),
         ("O=P1(c2ccccc2)Oc2ccccc2-c2ccccc12", "6-phenyl-6H-6lambda5-dibenzo[c,e][1,2]oxaphosphinin-6-one"),
         ("ClP1(Cl)=NP(Cl)(Cl)=NP(Cl)(Cl)=N1", "hexachloro-1,3,5,2lambda5,4lambda5,6lambda5-triazatriphosphinine"),
         ("C1CCC2(CC1)OI(C)c1ccccc12", "1-methyl-1H-1lambda3-spiro[[1,2]benziodoxole-3,1'-cyclohexane]"),
@@ -2542,6 +2542,48 @@ fn group_13_and_metal_hydrides() {
         ("C1C[InH]C1", "indigetane"),
         ("Cl[RuH+2]", "chloro(hydrido)ruthenium(2+)"),
         ("c1ccccc1[PdH]", "hydrido(phenyl)palladium"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-25.2.1 表 2.9: 窒素をリン・ヒ素に替えた環の優先名
+#[test]
+fn phosphorus_and_arsenic_rings() {
+    for (smi, want) in [
+        ("c1ccc2[pH]ccc2c1", "1H-phosphindole"),
+        ("P1c2ccccc2c2ccccc12", "5H-benzo[b]phosphindole"),
+        ("[AsH]1c2ccccc2c2ccccc12", "5H-benzo[b]arsindole"),
+        ("c1ccc2pcccc2c1", "phosphinoline"),
+        ("c1ccc2cpccc2c1", "isophosphinoline"),
+        ("C1c2ccccc2Pc2ccccc12", "5,10-dihydroacridophosphine"),
+        ("c1ccc2c(c1)c[as]c1ccccc12", "arsanthridine"),
+        ("P1c2ccccc2Pc2ccccc12", "5,10-dihydrophosphanthrene"),
+        ("N1c2ccccc2Pc2ccccc12", "5,10-dihydrophenazaphosphinine"),
+        ("c1ccc2c(c1)[pH]c1ncccc12", "9H-phosphindolo[2,3-b]pyridine"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-21.2.2, P-31.1.4.2: P, As, Sb, Bi の鎖と 2 原子の二重結合も母体
+#[test]
+fn group_15_chains() {
+    for (smi, want) in [
+        ("c1ccccc1P(c1ccccc1)P(c1ccccc1)c1ccccc1", "tetraphenyldiphosphane"),
+        ("CPPN=O", "1-methyl-2-nitrosodiphosphane"),
+        ("CP(C)PP(C)C", "1,1,3,3-tetramethyltriphosphane"),
+        ("C[As](C)[As](C)C", "tetramethyldiarsane"),
+        ("CP(C)P(C)C#N", "1,2,2-trimethyldiphosphane-1-carbonitrile"),
+        ("C[Si](C)=[Si](C)C", "tetramethyldisilene"),
+        ("C[Ge](C)(C)[Ge](C)(C)[Ge](C)(C)C", "octamethyltrigermane"),
+        ("C[Ge](/c1ccccc1)=[Ge](/C)c1ccccc1", "(E)-1,2-dimethyl-1,2-diphenyldigermene"),
+        ("Oc1ccc(cc1N)[As]=[As]c1ccc(O)c(N)c1", "4,4'-diarsenediylbis(2-aminophenol)"),
+        ("Oc1ccc(cc1)[As]=[As]c1ccccc1", "4-(phenyldiarsenyl)phenol"),
+        ("OCCP(C)P(C)CCO", "2,2'-(1,2-dimethyldiphosphane-1,2-diyl)di(ethan-1-ol)"),
+        ("Oc1ccc(cc1)[Te][Te]c1ccc(O)cc1", "4,4'-ditellanediyldiphenol"),
+        // 亜ホスフィン酸の P は鎖にしない
+        ("CP(C)P(C)(C)=O", "(dimethylphosphoryl)di(methyl)phosphane"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }

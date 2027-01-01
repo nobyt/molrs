@@ -2835,6 +2835,11 @@ impl Namer<'_> {
             "Te" => ("tellane", 3, 9),
             // `diborane(4)` (P-68.1.1.2.1)
             "B" => ("borane", 2, 8),
+            // `tetraphenyldiphosphane`, `tetramethyldiarsane`
+            "P" => ("phosphane", 2, 0),
+            "As" => ("arsane", 2, 1),
+            "Sb" => ("stibane", 2, 2),
+            "Bi" => ("bismuthane", 2, 3),
             _ => return None,
         };
         let ok = |b: usize| m.el(b) == el && !m.in_ring(b) && m.atoms[b].q == 0 && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none();
@@ -2842,14 +2847,20 @@ impl Namer<'_> {
             return None;
         }
         let all: Vec<usize> = (0..m.atoms.len()).filter(|&b| ok(b)).collect();
+        // P-OH (亜ホスフィン酸) や P-N (アミン) のある鎖は、それぞれの主特性基の名前に任せる
+        let plain = |x: usize, b: usize| m.el(x) == el || m.is_c(x) || matches!(m.el(x), "Si" | "Ge" | "Sn" | "B" | "F" | "Cl" | "Br" | "I") || m.el(x) == "N" && m.adj[x].len() > 1 && m.others(x, b).iter().all(|o| m.el(o.0) == "O");
+        if r < 4 && all.iter().any(|&b| m.adj[b].iter().any(|x| m.el(x.0) != el && (x.1 != 1 || !plain(x.0, b)))) {
+            return None;
+        }
         let hetero_ring = (0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b));
         let paths: Vec<Vec<usize>> = all.iter().flat_map(|&b| self.chain_paths(b, &|x| ok(x))).collect();
         let len = paths.iter().map(Vec::len).max().unwrap_or(0);
         if len < least || !paths.iter().any(|p| p.len() >= least && p.contains(&a)) {
             return None;
         }
-        // 二重結合のある鎖 (ジシレン) は扱わない
-        if paths.iter().any(|p| p.windows(2).any(|w| m.order(w[0], w[1]) != 1)) {
+        // 二重結合のある鎖は 2 原子のもの (`tetramethyldisilene`, `1,2-diphenyldiphosphene`) だけ扱う
+        let double = paths.iter().any(|p| p.windows(2).any(|w| m.order(w[0], w[1]) != 1));
+        if double && (len != 2 || r >= 8 || all.len() != 2 || m.order(all[0], all[1]) != 2) {
             return None;
         }
         // `[S-]SSS[S-]`: 端のイオンも同じ元素の鎖なら扱わない
@@ -2875,17 +2886,21 @@ impl Namer<'_> {
             let n = v.len();
             let free = match r {
                 9 => 2,
-                8 => len + 2,
+                0..=3 | 8 => len + 2,
                 _ => 2 * len + 2,
-            };
+            } - 2 * usize::from(double);
             // 置換できる水素が 1 種類だけの母体では、1 つの置換基にもロカントを付けない
             let v = if !locs.is_empty() || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
+            let root = if double { format!("{}ene", root.trim_end_matches("ane")) } else { root.to_string() };
             let mut text = format!("{}{}{root}", Prefixes::new(v).text(false), di(len));
             if r == 8 {
                 text.push_str(&format!("({})", len + 2));
             }
             if !locs.is_empty() {
                 text = crate::text::attach(&text, &crate::loc::join(&locs), &crate::text::mult_suffix(locs.len(), lead.map_or("ol", |g| g.1)));
+            }
+            if let Some(z) = m.ez.get(&crate::mol::key(p[0], p[1])).filter(|_| double) {
+                text = format!("({z})-{text}");
             }
             let k = (locs, std::cmp::Reverse(n), low, text);
             if best.as_ref().is_none_or(|b| k < *b) {

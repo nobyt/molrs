@@ -3077,8 +3077,14 @@ impl<'a> Namer<'a> {
             "Ge" => "german",
             "Sn" => "stannan",
             "P" => "phosphan",
+            "As" => "arsan",
+            "Sb" => "stiban",
+            "Bi" => "bismuthan",
             _ => return Ok(None),
         };
+        if let Some(&(b, 2)) = m.others(r, from).iter().find(|b| m.el(b.0) == el && b.1 == 2) {
+            return self.hetero_ene_sub(r, from, b, stem);
+        }
         let mut chain = vec![r];
         let mut prev = from;
         loop {
@@ -3115,6 +3121,35 @@ impl<'a> Namer<'a> {
             return Ok(Some(Sub::complex(format!("{}{parent}{}yl", Prefixes::new(v).text(false), if chain.len() > 2 { "-1-" } else { "" }))));
         }
         Ok(Some(Sub::complex(format!("{}{parent}-1-yl", Prefixes::new(l).text(false)))))
+    }
+
+    /// `phenyldiarsenyl`, `trimethyldisilenyl`, `1,2-dimethyldisilen-1-yl`
+    fn hetero_ene_sub(&self, r: usize, from: usize, b: usize, stem: &str) -> R<Option<Sub>> {
+        let m = self.m;
+        let plain = |a: usize| {
+            let x = &m.atoms[a];
+            x.q == 0 && x.rad == 0 && x.rs.is_none() && !m.in_ring(a) && m.lambda(a).is_none() && m.adj[a].iter().filter(|y| y.1 != 1).count() == 1
+        };
+        if !plain(r) || !plain(b) || m.order(r, from) != 1 || m.el(from) == m.el(r) || !self.mark(&[r, b]).is_empty() || m.adj[b].iter().any(|y| y.0 != r && m.el(y.0) == m.el(r)) {
+            return Ok(None);
+        }
+        let parent = format!("di{}en", stem.trim_end_matches("an"));
+        let z = m.ez.get(&key(r, b)).map(|z| format!("({z})-")).unwrap_or_default();
+        let mut l = Vec::new();
+        for (i, a, skip) in [(1, r, from), (2, b, r)] {
+            for &(y, o) in m.adj[a].iter().filter(|y| y.0 != skip && y.0 != r && y.0 != b) {
+                l.push((At::Loc(Loc::num(i)), self.sub(y, a, o, None)?));
+            }
+        }
+        if l.is_empty() {
+            return Ok(Some(Sub::simple(&format!("{parent}yl"))));
+        }
+        let every = m.atoms[r].h == 0 && m.atoms[b].h == 0 && l.iter().all(|x| x.1.text == l[0].1.text);
+        if every {
+            let v = l.into_iter().map(|x| (At::None, x.1)).collect();
+            return Ok(Some(Sub::complex(format!("{z}{}{parent}yl", Prefixes::new(v).text(false)))));
+        }
+        Ok(Some(Sub::complex(format!("{z}{}{parent}-1-yl", Prefixes::new(l).text(false)))))
     }
 
     /// シロキサンの鎖の基: `disiloxanyl`, `pentamethyldisiloxanyl`, `heptamethyltrisiloxan-3-yl`。

@@ -699,7 +699,7 @@ impl Namer<'_> {
         if m.el(x) != m.el(y) || m.atoms[x].q != 0 || m.atoms[y].q != 0 {
             return Ok(None);
         }
-        if let "Si" | "Ge" | "Sn" = m.el(x) {
+        if matches!(m.el(x), "Si" | "Ge" | "Sn") || matches!(m.el(x), "P" | "As" | "Sb" | "Bi") && m.order(x, y) != 2 {
             return Ok(self.silicon_link((x, p), (y, q))?.map(|t| Linker { text: t, sub: true }));
         }
         let lone = |a: usize| m.adj[a].len() == 2 && m.atoms[a].iso.is_none();
@@ -717,7 +717,17 @@ impl Namer<'_> {
                 None => "diazenediyl".into(),
             },
             "N" if o == 1 && lone(x) && lone(y) => "hydrazine-1,2-diyl".into(),
-            "S" | "Se" => {
+            // `4,4'-diarsenediyldiphenol` (P-31.1.4.2)
+            "P" | "As" | "Sb" if o == 2 && lone(x) && lone(y) => {
+                let z = m.ez.get(&key(x, y)).map(|z| format!("({z})-")).unwrap_or_default();
+                let w = match m.el(x) {
+                    "P" => "diphosphenediyl",
+                    "As" => "diarsenediyl",
+                    _ => "distibenediyl",
+                };
+                format!("{z}{w}")
+            }
+            "S" | "Se" | "Te" => {
                 let mut path = vec![x];
                 while *path.last().unwrap() != y {
                     let l = *path.last().unwrap();
@@ -730,7 +740,11 @@ impl Namer<'_> {
                 if !path.iter().all(|&a| lone(a)) {
                     return Ok(None);
                 }
-                format!("{}{}diyl", di(path.len()), if m.el(x) == "S" { "sulfane" } else { "selane" })
+                format!("{}{}diyl", di(path.len()), match m.el(x) {
+                    "S" => "sulfane",
+                    "Se" => "selane",
+                    _ => "tellane",
+                })
             }
             _ => return Ok(None),
         };
@@ -772,6 +786,10 @@ impl Namer<'_> {
             (_, true) => "stannoxane",
             ("Si", _) => "silane",
             ("Ge", _) => "germane",
+            ("P", _) => "phosphane",
+            ("As", _) => "arsane",
+            ("Sb", _) => "stibane",
+            ("Bi", _) => "bismuthane",
             _ => "stannane",
         };
         let n = if oxa { path.len() / 2 + 1 } else { path.len() };

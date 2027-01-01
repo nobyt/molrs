@@ -2301,7 +2301,7 @@ fn ene_before_yne(n: Normalized) -> Normalized {
             continue;
         }
         let r = &lo[j + 1..];
-        if ["yn", "diyn", "triyn", "tetrayn", "pentayn", "hexayn", "heptayn", "octayn"].iter().any(|y| r.starts_with(y)) {
+        if ["yn", "diyn", "triyn", "tetrayn", "pentayn", "hexayn", "heptayn", "octayn", "nonayn", "decayn", "undecayn", "dodecayn", "tridecayn", "tetradecayn", "pentadecayn", "hexadecayn", "octadecayn", "icosayn"].iter().any(|y| r.starts_with(y)) {
             return ene_before_yne(assemble(&n, &[Piece::Src(0..k + 2), Piece::Src(k + 3..t.len())]));
         }
     }
