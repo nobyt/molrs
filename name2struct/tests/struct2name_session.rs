@@ -2127,3 +2127,20 @@ fn unbalanced_bracket_before_a_suffix_does_not_panic() {
         let _ = name2struct::parse(name);
     }
 }
+
+#[test]
+fn greek_locants_before_numbered_groups() {
+    for (name, want) in [
+        ("alpha-2-propen-1-ylbenzenemethanol", "OC(CC=C)c1ccccc1"),
+        ("6-bromo-alpha-2-propen-1-yl-1,3-benzodioxole-5-methanol", "OC(CC=C)c1cc2OCOc2cc1Br"),
+        ("alpha-2-thiazolyl-3-pyridinemethanol", "OC(c1nccs1)c1cccnc1"),
+        ("alpha-phenyl-3-pyridylacetonitrile", "N#CC(c1ccccc1)c1cccnc1"),
+        ("alpha-chloro-6-methoxy-2-naphthylacetic acid", "COc1ccc2cc(ccc2c1)C(Cl)C(=O)O"),
+        ("alpha-methyl-1-naphthylacetic acid", "CC(C(=O)O)c1cccc2ccccc12"),
+        ("alpha-methylbenzenemethanimine", "CC(=N)c1ccccc1"),
+        ("benzeneethanimine", "N=CCc1ccccc1"),
+        ("N-phenylbenzenemethanimine", "c1ccccc1C=Nc1ccccc1"),
+    ] {
+        same(name, want);
+    }
+}
