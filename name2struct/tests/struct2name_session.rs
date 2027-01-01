@@ -2076,3 +2076,11 @@ fn more_natural_product_parents() {
         same(name, want);
     }
 }
+
+/// 非 ASCII の文字の途中で切って panic しないこと (読めなくてよい)
+#[test]
+fn non_ascii_names_do_not_panic() {
+    for name in ["3β-hydroxycholest-5-en-ß-one", "9-cisß-(tert-butyl)yl ether", "5A-androstaß-3α-ol", "ß-carotene", "β,β-caroten-3-ol", "12ʹ-apo-β-caroten-12ʹ-al"] {
+        let _ = name2struct::parse(name);
+    }
+}

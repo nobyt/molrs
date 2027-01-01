@@ -596,7 +596,7 @@ fn rewrite(lo: &str, at: usize, retin: bool) -> Option<Vec<(usize, usize, String
     }
     for p in plus {
         let k = s.at(p)?;
-        s.pi[k] += 1;
+        s.pi[k] = s.pi[k].checked_add(1).filter(|p| *p <= 4)?;
     }
     for p in minus {
         let k = s.at(p)?;

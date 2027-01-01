@@ -907,7 +907,7 @@ fn greek_steroid(name: &str) -> Option<String> {
     for (i, c) in n.char_indices() {
         let hit = matches!(c, 'a' | 'b' | 'A' | 'B') && i > 0 && b[i - 1].is_ascii_digit() && b.get(i + 1).is_some_and(|x| matches!(x, b'-' | b',' | b')'));
         // (`17a-aza-D-homo`, `24a-homo` はロカント)
-        let ring = ["-aza", "-homo", "-oxa", "-thia"].iter().any(|x| n[i + 1..].starts_with(x));
+        let ring = hit && ["-aza", "-homo", "-oxa", "-thia"].iter().any(|x| n[i + 1..].starts_with(x));
         match (hit && !ring, c) {
             (true, 'a' | 'A') => t.push_str("alpha"),
             (true, _) => t.push_str("beta"),

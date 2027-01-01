@@ -992,7 +992,7 @@ pub(crate) fn parse_split_class(name: &str) -> Option<ParseResult> {
     let mut depth = 0i32;
     for i in 0..b.len() {
         // `4-Butylphenyl(difluoromethyl) ether`, `Trifluoromethyl(4-phenoxybutyl) ketone`: 末尾までの括弧の基は 2 つ目の基
-        if depth == 0 && matches!(b[i], b'(' | b'[') && i >= 2 && &lc[i - 2..i] == "yl" && closes_at_end(b, i) {
+        if depth == 0 && matches!(b[i], b'(' | b'[') && i >= 2 && &lc.as_bytes()[i - 2..i] == b"yl" && closes_at_end(b, i) {
             let inner = &head[i + 1..head.len() - 1];
             let split = format!("{} {}{}", &head[..i], inner, cw);
             if let Ok(mut r) = parse_single(&split) {
