@@ -332,6 +332,16 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
         Err(e) => e,
     };
+    // 糖の綴りの癖は、候補を広げて読み直す (遅い) 前に直して 1 回だけ読む
+    if !IN_REPAIR.with(|c| c.get()) {
+        for t in repair_sugar::candidates(name) {
+            if let Some(mut r) = parse_single(&t).ok().filter(|r| repair_sugar::one_compound(name, r)) {
+                retarget_result(&mut r, name);
+                r.warnings.push("repaired the spelling".into());
+                return Ok(r);
+            }
+        }
+    }
     if cut {
         if let Ok(r) = parser::wide(3, || parse_single(name)) {
             return Ok(r);
@@ -513,11 +523,13 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     }
     // 書き方の決まった癖を直して読み直す
     if !IN_REPAIR.with(|c| c.get()) {
-        for t in repair_sugar::candidates(name).into_iter().chain(repair::candidates(name)) {
+        let sugar = repair_sugar::candidates(name);
+        let n_sugar = sugar.len();
+        for (i, t) in sugar.into_iter().chain(repair::candidates(name)).enumerate() {
             IN_REPAIR.with(|c| c.set(true));
             let r = parse_here(&t);
             IN_REPAIR.with(|c| c.set(false));
-            if let Ok(mut r) = r {
+            if let Some(mut r) = r.ok().filter(|r| i >= n_sugar || repair_sugar::one_compound(name, r)) {
                 retarget_result(&mut r, name);
                 r.warnings.push("repaired the spelling".into());
                 return Ok(r);

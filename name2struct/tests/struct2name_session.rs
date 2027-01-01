@@ -2214,3 +2214,23 @@ fn heptoses_umbelliferyl_and_glycosyl_halides() {
     same("N-(hydroxyphenoxyphosphinyl)glycine", "OC(=O)CNP(=O)(O)Oc1ccccc1");
     assert!(name2struct::parse("4-methylumbelliferylguanidinobenzoate").is_err());
 }
+
+#[test]
+fn one_word_and_acylated_glycosides() {
+    for (name, same_as) in [
+        ("12-mercaptododecyl-beta-D-galactopyranosyl-(1->4)-beta-D-glucopyranoside", "12-mercaptododecyl beta-D-galactopyranosyl-(1->4)-beta-D-glucopyranoside"),
+        ("Phenyl a-D-thiomannopyranoside", "phenyl 1-thio-alpha-D-mannopyranoside"),
+        ("2,3,4,6-tetra-O-acetyl-N-phenyl-beta-D-galactopyranosylamine", "N-(2,3,4,6-tetra-O-acetyl-beta-D-galactopyranosyl)aniline"),
+        ("quercetin 3-O-(6''-O-galloyl)-beta-D-glucopyranoside", "quercetin 3-O-(6-O-galloyl-beta-D-glucopyranoside)"),
+        ("naphthalen-1-yl-beta-D-glucopyranoside tetraacetate", "naphthalen-1-yl 2,3,4,6-tetra-O-acetyl-beta-D-glucopyranoside"),
+        ("beta-D-galactopyranoside pentaacetate", "1,2,3,4,6-penta-O-acetyl-beta-D-galactopyranose"),
+        ("phenyl 3-O-p-methoxybenzyl-beta-D-glucopyranoside", "phenyl 3-O-(4-methoxybenzyl)-beta-D-glucopyranoside"),
+        ("cholesteryl 6-O-acetyl-alpha-D-glucopyranoside", "cholest-5-en-3beta-yl 6-O-acetyl-alpha-D-glucopyranoside"),
+    ] {
+        let want = name2struct::parse(same_as).unwrap().to_smiles().unwrap();
+        same(name, &want);
+    }
+    // 2 つの分子の混合物に読まない
+    let acid = name2struct::parse("19alpha-hydroxyurs-12-en-28-oic acid 3beta-O-beta-D-glucuronopyranoside");
+    assert!(acid.map_or(true, |r| r.structure.components.len() == 1));
+}
