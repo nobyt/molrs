@@ -227,8 +227,20 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let grp = t[e..].find('-').map(|h| t[e + h + 1..].to_ascii_lowercase()).unwrap_or_default();
         carbon.push(["methyl", "ethyl", "ethynyl", "ethenyl", "vinyl", "propyl", "propenyl", "propynyl", "prop-", "allyl", "butyl", "phenyl", "cyano", "trifluoromethyl", "chloroethynyl"].iter().any(|g| grp.starts_with(g)));
         // `5alpha-androstane`, `5beta-cholan-24-oic acid`: 母体の直前なら位置ごと外す
-        let next = t[e + 1..].to_ascii_lowercase();
-        let parent_next = b[e] == b'-' && ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x));
+        // (`5alpha,17alpha-pregnane` は並びの全部、`5alpha-1,2-epoxyandrostane` はエポキシの前)
+        let mut last = e;
+        while b[last] == b',' {
+            let d = t[last + 1..].bytes().take_while(u8::is_ascii_digit).count();
+            match ["alpha", "beta"].iter().find(|g| d > 0 && t[last + 1 + d..].starts_with(**g)) {
+                Some(g) if matches!(b.get(last + 1 + d + g.len()), Some(b'-' | b',')) => last += 1 + d + g.len(),
+                _ => break,
+            }
+        }
+        let next = t[last + 1..].to_ascii_lowercase();
+        let pair = next.bytes().take_while(|c| c.is_ascii_digit() || *c == b',').count();
+        let bridge = pair > 2 && next[pair..].starts_with("-epoxy");
+        let next = next.strip_prefix("zq").and_then(|r| r.split_once("zq")).map_or(next.as_str(), |r| r.1);
+        let parent_next = b[last] == b'-' && (bridge || ["estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x)));
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }

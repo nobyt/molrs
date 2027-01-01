@@ -80,7 +80,7 @@ static BY_FIRST: LazyLock<Vec<Vec<&'static RingDef>>> = LazyLock::new(|| {
 
 /// 綴りが `first` で始まりうる環。
 pub fn rings_from(first: Option<u8>) -> impl Iterator<Item = &'static RingDef> {
-    first.map(|b| BY_FIRST[usize::from(b)].as_slice()).unwrap_or_default().iter().copied()
+    first.map(|b| BY_FIRST[usize::from(b)].as_slice()).unwrap_or_default().iter().copied().chain(if first == Some(b'z') { super::steroid_mod::made() } else { Vec::new() })
 }
 
 static TABLE: &[RingDef] = &[

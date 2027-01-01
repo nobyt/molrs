@@ -473,6 +473,83 @@ pub(super) fn misplaced_groups(n: Normalized) -> Normalized {
             hits.push((k, k + w.len(), "carbamothioyl".into()));
         }
     }
+    // `5'-O-toluoyl`, `(4-toluoyl)`: 糖の toluoyl は p-
+    for (k, w) in lo.match_indices("toluoyl") {
+        let e = k + w.len();
+        let p = t[..k].trim_end_matches(['(', '[', '-']);
+        if k >= 2 && b[k - 1] == b'-' && matches!(b[k - 2], b'2'..=b'4') && (k == 2 || matches!(b[k - 3], b'(' | b'[' | b'-')) {
+            hits.push((k - 2, e, format!("({}-methylbenzoyl)", b[k - 2] as char)));
+        } else if p.len() < k && p.ends_with('O') && p.len() >= 2 && b[p.len() - 2] == b'-' {
+            hits.push((k, e, "(4-methylbenzoyl)".into()));
+        }
+    }
+    // `[(R-carbonyl)methylamino]`, `[(R-sulfonyl)ethylamino]`: 窒素に 2 つの基
+    for alk in ["methyl", "ethyl", "propyl", "butyl"] {
+        let w = format!("{alk}amino");
+        for (k, _) in lo.match_indices(&w) {
+            let e = k + w.len();
+            if k == 0 || !matches!(b[k - 1], b')' | b']' | b'}') || !matches!(b.get(e), Some(b')' | b']' | b'}')) {
+                continue;
+            }
+            if !["sulfonyl", "sulphonyl", "carbonyl", "oyl", "acetyl", "sulfinyl", "formyl"].iter().any(|x| lo[..k - 1].ends_with(x)) {
+                continue;
+            }
+            let mut d = 0;
+            let open = (0..k).rev().find(|&i| {
+                d += matches!(b[i], b')' | b']' | b'}') as i32 - matches!(b[i], b'(' | b'[' | b'{') as i32;
+                d == 0
+            });
+            if open.is_some_and(|o| o > 0 && matches!(b[o - 1], b'(' | b'[' | b'{')) {
+                hits.push((k, k + alk.len(), format!("({alk})")));
+            }
+        }
+    }
+    // AutoNom: `[1-(aryl)-meth-(E)-ylidene]`, `[2-oxo-1,2-dihydro-indol-(3Z)-ylidene]` → 立体を基の先頭へ
+    for (k, _) in lo.match_indices(")-ylidene") {
+        let Some(o) = lo[..k].rfind("-(") else { continue };
+        let d = &lo[o + 2..k];
+        let n = d.trim_end_matches(['e', 'z']);
+        if o == 0 || n.len() + 1 != d.len() || !n.bytes().all(|c| c.is_ascii_digit()) || !b[o - 1].is_ascii_alphabetic() {
+            continue;
+        }
+        let mut dep = 0;
+        let s = (0..o).rev().find(|&i| {
+            dep += matches!(b[i], b')' | b']' | b'}') as i32 - matches!(b[i], b'(' | b'[' | b'{') as i32;
+            dep < 0 || dep == 0 && b[i] == b' '
+        });
+        let s = s.map_or(0, |i| i + 1);
+        hits.push((s, s, format!("{}-", &t[o + 1..k + 1])));
+        hits.push((o, k + 2, if n.is_empty() { String::new() } else { format!("-{n}-") }));
+    }
+    // `di-p-toluoyl-L-tartaric acid`, `O,O'-dibenzoyl-D-tartrate`
+    for (k, _) in lo.match_indices("tartar").chain(lo.match_indices("tartrate")) {
+        let end = if lo[k..].starts_with("tartaric acid") { k + 8 } else if lo[k..].starts_with("tartrate") { k + 8 } else { continue };
+        let s = lo[..k].rfind([' ', ';', '[']).map_or(0, |i| i + 1);
+        let mut w = lo[s..k].to_string();
+        for (a, b) in [("para-", "p-"), ("di-o-", "di"), ("o,o'-", ""), ("(+)-", ""), ("(-)-", "")] {
+            w = w.replace(a, b);
+        }
+        let Some(d) = w.find("di") else { continue };
+        let (pre, w) = w.split_at(d);
+        let w = w[2..].trim_start_matches('-').trim_end_matches('-');
+        let (w, st) = match (w.strip_suffix("-l"), w.strip_suffix("-d")) {
+            (Some(x), _) => (x, "(2R,3R)-"),
+            (_, Some(x)) => (x, "(2S,3S)-"),
+            _ => (w, ""),
+        };
+        let acyl = match w {
+            "benzoyl" => "benzoyloxy",
+            "p-toluoyl" | "toluoyl" | "4-toluoyl" | "(4-methylbenzoyl)" => "4-methylbenzoyloxy",
+            "p-anisoyl" | "anisoyl" => "4-methoxybenzoyloxy",
+            "acetyl" => "acetyloxy",
+            "pivaloyl" => "2,2-dimethylpropanoyloxy",
+            _ => continue,
+        };
+        if pre.is_empty() || pre.ends_with(")-") {
+            let tail = if lo[k..].starts_with("tartrate") { "butanedioate" } else { "butanedioic" };
+            hits.push((s, end, format!("{pre}{st}2,3-bis({acyl}){tail}")));
+        }
+    }
     if let Some(r) = lo.strip_prefix("carbamic acid, ") {
         if r.starts_with('(') && r.ends_with("ester") {
             let mut d = 0;

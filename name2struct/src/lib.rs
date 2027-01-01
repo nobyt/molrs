@@ -19,6 +19,7 @@ mod detect;
 mod azine;
 mod boron;
 mod polyacid;
+mod aldonic;
 mod cyclic;
 mod fallback;
 mod glycoside;
@@ -271,7 +272,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
     }
-    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)) {
+    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)).or_else(|| polyacid::parse_hydrazide(name, true)) {
         return Ok(r);
     }
     if let Some(r) = boron::parse_boron(name) {
@@ -301,7 +302,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = lipid::parse_lipid(name).or_else(|| silyl::parse_silylated(name, false)) {
         return Ok(r);
     }
-    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| alditol::parse_alditol(name)).or_else(|| alditol::parse_anhydro_sugar(name)) {
+    if let Some(r) = condensed::parse_condensed(name).or_else(|| condensed_sugar::parse_condensed_sugar(name)).or_else(|| aldonic::parse_aldonic(name)).or_else(|| alditol::parse_alditol(name)).or_else(|| alditol::parse_anhydro_sugar(name)) {
         return Ok(r);
     }
     let (first, cut) = parser::watch_cut(|| parse_single(name));
@@ -494,7 +495,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(r) = parse_inner_salt(name) {
         return Ok(r);
     }
-    if let Some(r) = glycoside::parse_glycoside(name).or_else(|| boron::parse_boron_late(name)).or_else(|| polyacid::parse_polyacid(name)) {
+    if let Some(r) = glycoside::parse_glycoside(name).or_else(|| boron::parse_boron_late(name)).or_else(|| polyacid::parse_polyacid(name).or_else(|| polyacid::parse_alcohol_ester(name))) {
         return Ok(r);
     }
     if let Some(r) = silyl::parse_silylated(name, true).or_else(|| acetal::parse_acetal(name)) {

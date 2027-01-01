@@ -53,7 +53,8 @@ fn thioxanthene_is_not_thio_plus_xanthene() {
 #[test]
 fn bracketed_prefix_then_benzyl_on_amino_both_on_n() {
     same("2-[(phenylsulfonyl)benzylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)N(C1=C(C(=O)O)C=CC=C1)CC1=CC=CC=C1");
-    same("2-[(phenylsulfonyl)methylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)CNC1=C(C(=O)O)C=CC=C1");
+    // CAS の `[(R-sulfonyl)methylamino]` は N-メチル (PubChem の N-メチルスルホンアミド 125 件が一致)
+    same("2-[(phenylsulfonyl)methylamino]benzoic acid", "C1(=CC=CC=C1)S(=O)(=O)N(C)C1=C(C(=O)O)C=CC=C1");
 }
 
 #[test]
@@ -1460,8 +1461,8 @@ fn sugar_acetals_furanoses_aglycone_glycosides() {
     same("1,2:5,6-Di-O-isopropylidene-alpha-D-glucofuranose", "CC1(C)O[C@H]2O[C@H]([C@H]3COC(C)(C)O3)[C@H](O)[C@H]2O1");
     // アグリコンの位置の O-グリコシド
     same("Kaempferol 7-O-beta-D-glucopyranoside", "OC[C@H]1O[C@@H](Oc2cc(O)c3c(=O)c(O)c(-c4ccc(O)cc4)oc3c2)[C@H](O)[C@@H](O)[C@@H]1O");
-    // 糖の `5-O-toluoyl` は o-toluoyl ではない (C に付けていた)
-    assert!(name2struct::parse("Methyl 2-deoxy-5-O-toluoyl-L-ribofuranoside").is_err());
+    // 糖の `5-O-toluoyl` は o-toluoyl ではなく p-トルオイルエステル
+    same("Methyl 2-deoxy-5-O-toluoyl-L-ribofuranoside", "COC1C[C@@H](O)[C@H](COC(=O)c2ccc(C)cc2)O1");
 }
 
 #[test]

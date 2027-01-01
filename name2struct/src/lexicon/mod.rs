@@ -10,6 +10,7 @@ pub(crate) mod ions;
 pub use ions::ISOTOPIC;
 pub(crate) mod rings;
 mod pseudo;
+pub mod steroid_mod;
 mod suffixes;
 
 pub use acids::ACIDS;

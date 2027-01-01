@@ -44,6 +44,7 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         yl_thiol,
         cas_bare_prefix,
         spaced_locant,
+        lower_ez_block,
     ];
     let mut out: Vec<String> = Vec::new();
     let mut all = name.to_string();
@@ -1130,4 +1131,37 @@ fn spaced_locant(n: &str) -> Option<String> {
         out.push(c);
     }
     hit.then_some(out)
+}
+
+/// 小文字の立体の並び: `(1r,3r,7e,17beta)-…` → `(1R,3R,7E,17beta)-…`。E/Z を含むものだけ。
+fn lower_ez_block(n: &str) -> Option<String> {
+    let mut out = n.to_string();
+    let mut from = 0;
+    while let Some(o) = n[from..].find('(').map(|k| k + from) {
+        let c = o + n[o..].find(')')?;
+        from = o + 1;
+        let (mut text, mut ez, mut up) = (Vec::new(), false, false);
+        for x in n[o + 1..c].split(',') {
+            let d = x.trim_start_matches(|c: char| c.is_ascii_digit());
+            let w = d.trim_start_matches(['a', 'b', 'c', '\'']);
+            if d.len() == x.len() {
+                text.clear();
+                break;
+            }
+            up |= w.starts_with(|c: char| c.is_ascii_uppercase());
+            ez |= matches!(w, "e" | "z");
+            text.push(match w {
+                "r" | "s" | "e" | "z" => format!("{}{}", &x[..x.len() - 1], w.to_ascii_uppercase()),
+                _ if matches!(d, "alpha" | "beta") => x.to_string(),
+                _ => {
+                    text.clear();
+                    break;
+                }
+            });
+        }
+        if ez && !up && !text.is_empty() {
+            out.replace_range(o + 1..c, &text.join(","));
+        }
+    }
+    (out != n).then_some(out)
 }

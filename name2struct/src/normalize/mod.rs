@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod steroid_mod;
 mod bridged;
 mod peptide;
 mod carbohydrate;
@@ -373,6 +374,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = reagent_solution(n);
     n = lower_n_locant(n);
     n = hyphen_greek_locant(n);
+    n = steroid_mod::modified_steroid(n);
     n = lipid_ez_acyl(n);
     n = locant_paren_descriptor(n);
     n = inline_locant_descriptors(n);
