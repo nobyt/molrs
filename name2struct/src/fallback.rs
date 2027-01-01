@@ -606,12 +606,19 @@ pub(crate) fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
         }
     }
     let _reset = Reset;
-    dehyphen::candidates(name).into_iter().filter(|c| c != name).find_map(|c| {
-        let mut r = parse(&c).ok()?;
+    // エステルの切れ目を違えると陰イオン (`…-5-yl(4-nitrophenoxy)acetate`) になるので、中性に読める候補を先にする
+    let mut anion = None;
+    for c in dehyphen::candidates(name).into_iter().filter(|c| c != name) {
+        let Ok(mut r) = parse(&c) else { continue };
         r.name = name.to_string();
         r.warnings.push(format!("read with hyphens restored as `{c}`"));
-        Some(r)
-    })
+        if name.ends_with("ate") && r.structure.components.iter().map(|c| c.charge()).sum::<i32>() < 0 {
+            anion.get_or_insert(r);
+            continue;
+        }
+        return Some(r);
+    }
+    anion
 }
 
 /// 解決できなかった R/S があるか。

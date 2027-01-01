@@ -1513,6 +1513,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("octoxy", "octyloxy", false, false, ""),
         ("nonoxy", "nonyloxy", false, false, ""),
         ("decoxy", "decyloxy", false, false, ""),
+        // スルホキシミンの O (PubChem の構造は S=O)
+        ("yl)oxido-lambda6-sulfanylidene", "yl)oxo-lambda6-sulfanylidene", false, false, ""),
         ("cosoxy", "cosyloxy", false, false, ""),
         ("contoxy", "contyloxy", false, false, ""),
         // PubChem は縮合位置の炭素を 8 と書く (IUPAC は 7a)
