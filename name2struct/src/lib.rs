@@ -28,6 +28,7 @@ pub mod normalize;
 pub mod parser;
 mod acetal;
 mod repair;
+mod salt_words;
 mod respell;
 mod silyl;
 pub mod structure;
@@ -246,6 +247,21 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some(core) = purity_strip(name) {
         let mut r = parse(core)?;
         r.name = name.to_string();
+        return Ok(r);
+    }
+    // `… (mixture of diastereomers)`: 立体の注記は読み捨てる
+    if let Some(core) = salt_words::mixture_note(name) {
+        // (`tert-butylN-(…)carbamate,Mixtureofdiastereomers`: 空白が抜けた登録名)
+        let mut r = parse(&core.replace("ylN-", "yl N-"))?;
+        r.name = name.to_string();
+        r.warnings.push("ignored a note about a mixture of isomers".into());
+        return Ok(r);
+    }
+    if let Some(mut r) = salt_words::nucleotide(name).and_then(|t| parse(&t).ok()) {
+        r.name = name.to_string();
+        return Ok(r);
+    }
+    if let Some(r) = salt_words::parse_mixt(name) {
         return Ok(r);
     }
     if fallback::chalcogen_swapped_acid(name) {
@@ -495,6 +511,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         .or_else(|| parse_cas_bare_ester(name))
         .or_else(|| parse_dehyphenated(name))
         .or_else(|| parse_respelled(name))
+        .or_else(|| salt_words::parse_salt_words(name))
         .ok_or(err)
 }
 
