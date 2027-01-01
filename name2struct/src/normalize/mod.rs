@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod bridged;
 mod peptide;
 mod carbohydrate;
 mod flavonoid;
@@ -264,6 +265,8 @@ pub fn normalize(name: &str) -> Normalized {
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
+    n = bridged::amino_amide_acyl(n);
+    n = bridged::bridged_nitrogen(n);
     n = cas_acid_comma_space(n);
     n = shouting_name(n);
     n = upper_ortho_meta_para(n);

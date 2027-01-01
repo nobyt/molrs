@@ -1745,3 +1745,22 @@ fn oxohydro_rings_attach_at_n() {
         same(name, want);
     }
 }
+
+/// 連結基の N に付く置換基と、アミノ酸のアミドのアシル。
+#[test]
+fn bridged_nitrogens_and_amino_amides() {
+    for (name, want) in [
+        ("4-[(3-hydroxy-benzoyl)-hydrazonomethyl]-benzoic acid", "O=C(O)c1ccc(cc1)C=NNC(=O)c1cccc(O)c1"),
+        ("N-(Furan-2-ylmethylene-hydrazinocarbonylmethyl)-N-phenyl-benzenesulfonamide", "O=C(CN(c1ccccc1)S(=O)(=O)c1ccccc1)NN=Cc1ccco1"),
+        ("trans-4-(Boc-aminomethyl)cyclohexanemethylamine", "CC(C)(C)OC(=O)NC[C@H]1CC[C@H](CN)CC1"),
+        ("N-Cyclohexylcarbamoylmethyl-N'-thiazol-2-yl-N-o-tolyl-succinamide", "Cc1ccccc1N(CC(=O)NC1CCCCC1)C(=O)CCC(=O)Nc1nccs1"),
+        ("N-Acetyl-L-tyrosinamide", "CC(=O)N[C@@H](Cc1ccc(O)cc1)C(N)=O"),
+        ("N-acetyl-N-[(1-phenyl-1H-tetrazol-5-yl)methyl]-L-histidinamide", "CC(=O)N[C@@H](Cc1c[nH]cn1)C(=O)NCc1nnnn1-c1ccccc1"),
+        ("glycyl-N-propan-2-yl-L-valinamide", "CC(C)NC(=O)[C@@H](NC(=O)CN)C(C)C"),
+        ("L-Ornithyl-4-fluoro-N-6-quinolinyl-D-phenylalaninamide", "NCCC[C@H](N)C(=O)N[C@H](Cc1ccc(F)cc1)C(=O)Nc1ccc2ncccc2c1"),
+        ("N,N-Diethylthiophosphoramidic dichloride", "CCN(CC)P(=S)(Cl)Cl"),
+        ("2((4Chlorophenyl)methanesulfonylamino)npyridin4ylmethylacetamide", "CS(=O)(=O)N(CC(=O)NCc1ccncc1)c1ccc(Cl)cc1"),
+    ] {
+        same(name, want);
+    }
+}

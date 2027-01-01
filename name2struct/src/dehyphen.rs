@@ -757,7 +757,9 @@ fn sulfonyl_alkylamino(s: String) -> String {
             }
         }
     }
-    out
+    // `2((4chlorophenyl)methanesulfonylamino)…` = N-アリール-N-メタンスルホニル (Beilstein の
+    // `[(4-chloro-phenyl)-methanesulfonyl-amino]`。ベンジルスルホニルなら `phenylmethylsulfonylamino` と書く)
+    out.replace("phenyl)methanesulfonylamino", "phenyl)(methanesulfonyl)amino")
 }
 
 fn rehyphen(name: &str) -> String {
