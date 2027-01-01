@@ -1701,7 +1701,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
                 continue;
             }
             // `5-O-toluoyl`, `3,5-di-O-toluoyl`: 大文字の O- は糖の O の位置 (o-toluoyl ではない)
-            if from.starts_with("o-") && t.as_bytes()[i] == b'O' && i >= 2 && t.as_bytes()[i - 1] == b'-' && (t.as_bytes()[i - 2].is_ascii_digit() || lo[..i].ends_with("di-") || lo[..i].ends_with("tri-") || lo[..i].ends_with("tetra-")) {
+            if from.starts_with("o-") && t.as_bytes()[i] == b'O' && i >= 2 && t.as_bytes()[i - 1] == b'-' && (t.as_bytes()[i - 2].is_ascii_digit() || t.as_bytes()[i - 2] == b'\'' || lo[..i].ends_with("di-") || lo[..i].ends_with("tri-") || lo[..i].ends_with("tetra-")) {
                 continue;
             }
             // `oxoniobium` は oxo + niobium

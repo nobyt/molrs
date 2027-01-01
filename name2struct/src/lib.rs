@@ -271,7 +271,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if fallback::chalcogen_swapped_acid(name) {
         return Err(BuildError::Unsupported("seleno/telluro amino acid without a position".into()));
     }
-    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)) {
+    if let Some(r) = azine::parse_azine(name).or_else(|| polyacid::parse_two_group_amide(name)).or_else(|| polyacid::parse_hydrazide(name, true)) {
         return Ok(r);
     }
     if let Some(r) = boron::parse_boron(name) {

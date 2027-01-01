@@ -1849,3 +1849,20 @@ fn misplaced_groups() {
         same(name, want);
     }
 }
+
+/// AutoNom の `-(E)-ylidene`、酸のヒドラジド、N-アシル-N-アルキルアミノ、ジアシル酒石酸。
+#[test]
+fn ylidene_hydrazides_and_acylamino() {
+    for (name, want) in [
+        ("3-[1-phenyl-meth-(Z)-ylidene]-1,3-dihydro-indol-2-one", "O=C1Nc2ccccc2/C1=C/c1ccccc1"),
+        ("5-Thiophen-2-yl-2H-pyrazole-3-carboxylic acid [2-oxo-1,2-dihydro-indol-(3Z)-ylidene]-hydrazide", "O=C(N/N=C1\\C(=O)Nc2ccccc21)c1cc(-c2cccs2)n[nH]1"),
+        ("Morpholin-4-yl-acetic acid (4-methoxy-benzylidene)-hydrazide", "COc1ccc(C=NNC(=O)CN2CCOCC2)cc1"),
+        ("2-Nitrobenzeneacetic acid 2-[(2,5-dimethoxyphenyl)methylene]hydrazide", "COc1ccc(OC)c(C=NNC(=O)Cc2ccccc2[N+](=O)[O-])c1"),
+        ("4-[(3-Furanylcarbonyl)methylamino]butanoic acid", "CN(CCCC(=O)O)C(=O)c1ccoc1"),
+        ("4-[[(4-chlorophenyl)sulfonyl]methylamino]butanoic acid", "CN(CCCC(=O)O)S(=O)(=O)c1ccc(Cl)cc1"),
+        ("Di-p-toluoyl-L-tartaric acid", "Cc1ccc(cc1)C(=O)O[C@H]([C@@H](OC(=O)c1ccc(C)cc1)C(=O)O)C(=O)O"),
+        ("3'-Amino-2',3'-dideoxy-5'-O-toluoyluridine", "Cc1ccc(cc1)C(=O)OC[C@H]1O[C@H](C[C@@H]1N)n1ccc(=O)[nH]c1=O"),
+    ] {
+        same(name, want);
+    }
+}

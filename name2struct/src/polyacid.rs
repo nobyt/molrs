@@ -225,6 +225,32 @@ fn attach(c: &mut Component, at: usize, oh: usize, mut x: Component, e: &str) ->
     Some([oh, f + n, o + n])
 }
 
+/// 酸の後ろに置換ヒドラジド: `benzeneacetic acid 2-[(aryl)methylene]hydrazide`。
+pub(crate) fn parse_hydrazide(name: &str, early: bool) -> Option<ParseResult> {
+    if !name.is_ascii() || name.contains(';') {
+        return None;
+    }
+    let lo = name.to_ascii_lowercase();
+    let k = lo.find("ic acid")? + 7;
+    // `morpholin-4-yl-acetic acid (…)-hydrazide` は普通に読むと N-アセチルになる
+    if early && !(lo[..k].ends_with("-acetic acid") && k > 12) {
+        return None;
+    }
+    let rest = name[k..].trim_start_matches(',').trim();
+    let g = rest[..rest.len().checked_sub(9)?].trim_end_matches(['-', ' ']);
+    if !lo.ends_with("hydrazide") || g.is_empty() || g.contains(' ') || early && !g.starts_with(['(', '[', '{']) {
+        return None;
+    }
+    let (at_n, g) = ["N'-", "2-", "N-", "1-"].iter().find_map(|p| Some((if matches!(*p, "N-" | "1-") { "N" } else { "N'" }, g.strip_prefix(p).filter(|g| g.starts_with(['(', '[', '{']))?))).unwrap_or(("N'", g));
+    let mut c = one(&name[..k])?;
+    let all: Vec<_> = (0..c.atoms.len()).filter_map(|a| acid_oh(&c, a)).collect();
+    let [(at, oh)] = all[..] else { return None };
+    let x = one(&format!("{at_n}-({})formohydrazide", unwrap(g)))?;
+    let gone = attach(&mut c, at, oh, x, "N")?;
+    remove(&mut c, &gone);
+    wrap(name, c)
+}
+
 pub(crate) fn parse_polyacid(name: &str) -> Option<ParseResult> {
     if !name.is_ascii() || name.contains(';') {
         return None;
@@ -237,6 +263,11 @@ pub(crate) fn parse_polyacid(name: &str) -> Option<ParseResult> {
     }
     if rest.ends_with("amide") {
         if let Some(r) = single_amide(name, k) {
+            return Some(r);
+        }
+    }
+    if rest.ends_with("hydrazide") {
+        if let Some(r) = parse_hydrazide(name, false) {
             return Some(r);
         }
     }
