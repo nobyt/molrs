@@ -239,7 +239,9 @@ pub(super) fn glyco_chain(n: Normalized) -> Normalized {
         while k < p1 && (b[k].is_ascii_digit() || b[k] == b'\'') {
             k += 1;
         }
-        if k > st && b.get(k) == Some(&b'-') {
+        // (`octyl 2-acetamido-2-deoxy-…osyl-(1->2)-`: 糖の置換基)
+        let own = lo[k..p1].contains("deoxy") || ["-acet", "-amin", "-azid", "-methyl", "-sulf", "-fluor"].iter().any(|x| lo[k..p1].starts_with(x));
+        if k > st && b.get(k) == Some(&b'-') && !own {
             k += 1;
             if t[k..].starts_with("O-") {
                 k += 2;

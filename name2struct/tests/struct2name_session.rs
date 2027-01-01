@@ -1992,3 +1992,34 @@ fn greek_positions_peptide_acyls_and_lactones() {
         same(name, want);
     }
 }
+
+/// アルカロイドの母体水素化物、括弧の中のステロイドの α/β、切れた陽イオンの語、枝分かれした糖鎖
+#[test]
+fn alkaloid_parents_saponins_and_cation_words() {
+    for (name, want) in [
+        ("eburnamenine", "CC[C@@]12CCCN3[C@@H]1C1=C(CC3)C3=CC=CC=C3N1C=C2"),
+        ("eburnamenin-14(15H)-one", "CC[C@@]12CCCN3[C@@H]1C1=C(CC3)C3=CC=CC=C3N1C(=O)C2"),
+        ("Ajmalanium, 17,21-dihydroxy-4-propyl-, (17R,21alpha)-", "CC[C@@H]1[C@H]([N+]2([C@H]3C[C@@H]1C1[C@@H]2C[C@]2([C@@H]1O)[C@H]3N(C1=CC=CC=C21)C)CCC)O"),
+        ("3-(6-methyl-8alpha-ergolinyl)-1,1-diethylurea", "CCN(CC)C(=O)N[C@H]1C[C@H]2[C@@H](CC3=CNC4=CC=CC2=C34)N(C1)C"),
+        // α/β はその母体の括弧・語の頭に移す
+        ("5alpha-pregnan-3beta-yl methyl ether", "CC[C@H]1CC[C@@H]2[C@@]1(CC[C@H]1[C@H]2CC[C@@H]2[C@@]1(CC[C@@H](C2)OC)C)C"),
+        ("4-(5alpha-androstan-3beta-yl)phenol", "C[C@@]12CCC[C@H]1[C@@H]1CC[C@H]3C[C@H](CC[C@]3(C)[C@H]1CC2)c1ccc(O)cc1"),
+        // 陽イオンの語
+        ("benzyl pyridinium chloride", "c1ccc(cc1)C[n+]1ccccc1.[Cl-]"),
+        ("2-chloroethyl trimethylammonium chloride", "ClCC[N+](C)(C)C.[Cl-]"),
+        ("tetrabutyl phosphonium acetate", "CCCC[P+](CCCC)(CCCC)CCCC.CC(=O)[O-]"),
+        ("methyl triethylammonium malonate", "COC(=O)CC(=O)[O-].CC[NH+](CC)CC"),
+        // 1 語に続けた 2 つの基
+        ("2,2-difluoroethyldifluoromethyl ether", "FC(F)COC(F)F"),
+        ("benzylchloromethyl ether", "ClCOCc1ccccc1"),
+        // 枝分かれした糖鎖
+        (
+            "methyl alpha-L-rhamnopyranosyl-(1->2)-[alpha-L-rhamnopyranosyl-(1->4)]-beta-D-glucopyranoside",
+            "CO[C@@H]1O[C@H](CO)[C@@H](O[C@@H]2O[C@@H](C)[C@H](O)[C@@H](O)[C@H]2O)[C@H](O)[C@H]1O[C@@H]1O[C@@H](C)[C@H](O)[C@@H](O)[C@H]1O",
+        ),
+        // 17α は E 環の外の OH (pennogenin)
+        ("(3beta,17alpha,25R)-spirost-5-ene-3,17-diol", "C[C@@H]1CC[C@@]2([C@H]([C@]3([C@@H](O2)C[C@@H]4[C@@]3(CC[C@H]5[C@H]4CC=C6[C@@]5(CC[C@@H](C6)O)C)C)O)C)OC1"),
+    ] {
+        same(name, want);
+    }
+}

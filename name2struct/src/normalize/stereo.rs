@@ -247,13 +247,63 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
     if found.is_empty() {
         return n;
     }
+    // `4-(17beta-hydroxy-5alpha-androstan-3beta-yl)phenol`, `phenyl 5alpha-pregnan-3beta-yl ether`: 母体の語幹を
+    // 直接含む括弧・語の頭に置く (なければ名前の頭)
+    let low = t.to_ascii_lowercase();
+    let stem_in = |x: &str| {
+        let mut depth = 0i32;
+        let flat: String = x
+            .chars()
+            .map(|c| {
+                match c {
+                    '(' | '[' | '{' => depth += 1,
+                    ')' | ']' | '}' => {
+                        depth -= 1;
+                        return ' ';
+                    }
+                    _ => {}
+                }
+                if depth > 0 { ' ' } else { c }
+            })
+            .collect();
+        ["estr", "gona", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "spirost", "furost", "cardenolid", "bufadienolid", "olean", "ursan", "lupan", "morphinan", "ergolin", "yohimban"].iter().any(|w| flat.contains(w))
+    };
+    let home = |c: usize| -> usize {
+        let mut depth = 0i32;
+        for k in (0..c).rev() {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
+                b'(' | b'[' | b'{' => {
+                    let mut d = 1;
+                    let Some(e) = (k + 1..b.len()).find(|&e| {
+                        match b[e] {
+                            b'(' | b'[' | b'{' => d += 1,
+                            b')' | b']' | b'}' => d -= 1,
+                            _ => {}
+                        }
+                        d == 0
+                    }) else {
+                        return 0;
+                    };
+                    // (リンカーに付いた基 `(…-yl)oxy` も括弧の中だけで完結する)
+                    if stem_in(&low[k + 1..e]) {
+                        return k + 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        0
+    };
+    let homes: Vec<usize> = cuts.iter().map(|c| home(c.0)).collect();
     // `17alpha-vinylestradiol` (= 17alpha-vinyl ... 17beta-diol): 同じ位置の記述子は後の (接尾語の) ものを残す。
     // 環の面の規則が OH を指す基に選び、もう 1 つの基は反対の面になる
     let loc = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
     // ただし前の記述子がヘテロ原子の基 (`17beta-hydroxy-17alpha-methyl`) で後ろが炭素の基なら前を残す
     let keep = |i: usize| {
         let x = &found[i];
-        let same: Vec<usize> = (0..found.len()).filter(|&j| j != i && loc(&found[j]) == loc(x)).collect();
+        let same: Vec<usize> = (0..found.len()).filter(|&j| j != i && homes[j] == homes[i] && loc(&found[j]) == loc(x)).collect();
         if same.is_empty() {
             return true;
         }
@@ -267,8 +317,7 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         }
         !same.iter().any(|&j| j > i)
     };
-    let found: Vec<String> = (0..found.len()).filter(|&i| keep(i)).map(|i| found[i].clone()).collect();
-    let block = format!("({})-", found.join(","));
+    let kept: Vec<(String, usize)> = (0..found.len()).filter(|&i| keep(i)).map(|i| (found[i].clone(), homes[i])).collect();
     // `sodium 3alpha-hydroxy-5beta-cholan-24-oate`, `benzyldimethylhexadecylammonium cholate`: 陽イオンの語の後
     // (陰イオンの語の前) に置く: 最初の記述子のある語の頭 (括弧の外の空白の後)
     let at = cuts.first().map_or(0, |c| {
@@ -285,11 +334,36 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let first = t[..ws].trim_end().to_ascii_lowercase();
         // (陽イオン・金属の語のときだけ)
         let cation = first.ends_with("ium") || ["sodium", "potassium", "lithium", "calcium", "magnesium", "zinc", "barium", "cesium", "caesium"].iter().any(|m| first.ends_with(m));
-        if cation { ws } else { 0 }
+        // `phenyl 5alpha-pregnan-3beta-yl ether`: 母体の語の前
+        let own = ws > 0 && first.ends_with("yl") && !stem_in(&first) && t[ws..].split(' ').next().is_some_and(|w| w.ends_with("yl") && stem_in(&w.to_ascii_lowercase()));
+        if cation || own { ws } else { 0 }
     });
-    let mut pieces = vec![Piece::Src(0..at), Piece::Lit(&block, at)];
-    let mut last = at;
+    let mut blocks: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
+    for (x, h) in kept {
+        blocks.entry(if h == 0 { at } else { h }).or_default().push(x);
+    }
+    // 既に立体の部分があればその中に入れる (`[(25R)-spirost-5-en-3beta-yl]oxy` → `[(25R,3beta)-…`)
+    let mut blocks: Vec<(usize, String)> = blocks
+        .into_iter()
+        .map(|(a, v)| {
+            let v = v.join(",");
+            let inside = (a > 0 && b[a] == b'(').then(|| t[a..].find(")-").map(|c| a + c)).flatten();
+            match inside.filter(|&c| stereo_block(&t[a..c + 2]) || !t[a..c].contains("a") && stereo_block(&t[a..c + 2].to_ascii_uppercase())) {
+                Some(c) => (c, format!(",{v}")),
+                None => (a, format!("({v})-")),
+            }
+        })
+        .collect();
+    blocks.sort();
+    let mut pieces = vec![];
+    let mut last = 0;
+    let mut bi = blocks.iter().peekable();
     for &(st, en) in &cuts {
+        while let Some((a, x)) = bi.next_if(|x| x.0 <= st) {
+            pieces.push(Piece::Src(last..*a));
+            pieces.push(Piece::Lit(x, *a));
+            last = *a;
+        }
         pieces.push(Piece::Src(last..st));
         last = en;
     }
