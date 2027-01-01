@@ -4315,7 +4315,7 @@ struct FaceSystem {
     ref_down: Option<&'static str>,
 }
 
-const FACE_SYSTEMS: [FaceSystem; 16] = [
+const FACE_SYSTEMS: [FaceSystem; 18] = [
     // エルゴリン: D 環 (5..10) と C 環。天然の 5R,10R で H-5 が β
     FaceSystem {
         rings: &[&["5", "6", "7", "8", "9", "10"], &["5", "10", "11", "16", "3", "4"]],
@@ -4459,6 +4459,24 @@ const FACE_SYSTEMS: [FaceSystem; 16] = [
         ref_atom: "8",
         ref_up: None,
         ref_down: Some("7"),
+    },
+    // セファム・セフェム: 6 員環と β-ラクタム。C6 の H が α
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5", "6"], &["6", "5", "8", "7"]],
+        bonds: &[("1", "6"), ("5", "6"), ("5", "8"), ("6", "7"), ("7", "8")],
+        nitrogens: &["5"],
+        ref_atom: "6",
+        ref_up: Some("7"),
+        ref_down: None,
+    },
+    // ペナム・ペネム: 5 員環と β-ラクタム。C5 の H が α
+    FaceSystem {
+        rings: &[&["1", "2", "3", "4", "5"], &["5", "4", "7", "6"]],
+        bonds: &[("1", "5"), ("4", "5"), ("4", "7"), ("5", "6"), ("6", "7")],
+        nitrogens: &["4"],
+        ref_atom: "5",
+        ref_up: Some("6"),
+        ref_down: None,
     },
 ];
 

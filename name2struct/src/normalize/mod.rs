@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+mod betalactam;
 mod prostaglandin;
 mod steroid_mod;
 mod bridged;
@@ -278,6 +279,7 @@ pub fn normalize(name: &str) -> Normalized {
         return n;
     }
     n = prostaglandin::prostaglandins(n);
+    n = betalactam::penicillanic(n);
     n = mojibake_prime(n);
     n = n_oxalyl_monovalent(n);
     n = n_alpha_locant(n);
