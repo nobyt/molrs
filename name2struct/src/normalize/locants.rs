@@ -1186,16 +1186,33 @@ pub(super) fn n_block_last(n: Normalized) -> Normalized {
                 let ring_acid = tail.contains("-carbox") || tail.ends_with("anecarbox");
                 let need = word || !own || p != s || glued && (tail.contains(['[', '(', '{']) || t[..q].ends_with("oxy") || t[g..].starts_with(['(', '[', '{']) || tail.contains('-') && !ring_acid) || !glued && !ring_acid;
                 if let Some(x) = acyl.filter(|_| need && (glued || tail.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '(' | '[' | '{')))) {
-                    let mut front = t[s..p].strip_suffix('-').unwrap_or(&t[s..p]).to_string();
+                    let front_end = if t[s..p].ends_with('-') { p - 1 } else { p };
+                    let mut front = t[s..front_end].to_string();
                     if let Some(m) = drop {
                         let sep = if front.is_empty() { "" } else { "-" };
                         front = format!("{front}{sep}{}-{}{}", &t[p + 2..h], m.1, &t[g..q]);
                     }
                     // `(S)-N-(…)tetrahydrofuran-2-carboxamido`: 立体の記述子の後にもハイフン
                     let stereo = front.strip_prefix('(').and_then(|x| x.strip_suffix(')')).is_some_and(|x| x.bytes().all(|c| c.is_ascii_digit() || b"RSEZrsab,'".contains(&c)));
-                    let join = if front.is_empty() || !stereo && !tail.starts_with(|c: char| c.is_ascii_digit()) { front } else { format!("{front}-") };
-                    let lit = format!("-N-({join}");
-                    let v = [Piece::Src(0..s), Piece::Lit("N-", s), Piece::Src(g..q), Piece::Lit(&lit, s), Piece::Src(rest..e - x.0.len()), Piece::Lit(x.1, e), Piece::Lit(")amino", e), Piece::Src(e + 5..b.len())];
+                    let mut v: Vec<Piece<'_>> = vec![Piece::Src(0..s), Piece::Lit("N-", p), Piece::Src(g..q), Piece::Lit("-N-(", p)];
+                    if s < front_end {
+                        v.push(Piece::Src(s..front_end));
+                    }
+                    if let Some(m) = drop {
+                        if s < front_end {
+                            v.push(Piece::Lit("-", p));
+                        }
+                        v.push(Piece::Src(p + 2..h));
+                        v.push(Piece::Lit("-", h));
+                        if !m.1.is_empty() {
+                            v.push(Piece::Lit(m.1, h + 1));
+                        }
+                        v.push(Piece::Src(g..q));
+                    }
+                    if !front.is_empty() && (stereo || tail.starts_with(|c: char| c.is_ascii_digit())) {
+                        v.push(Piece::Lit("-", front_end));
+                    }
+                    v.extend([Piece::Src(rest..e - x.0.len()), Piece::Lit(x.1, e), Piece::Lit(")amino", e), Piece::Src(e + 5..b.len())]);
                     return n_block_last(assemble(&n, &v));
                 }
             }

@@ -11,6 +11,7 @@ name2struct = { path = "../name2struct" }
 
 [dev-dependencies]
 flate2 = "1"
+serde_json = { workspace = true }
 
 [[bin]]
 name = "struct2name"

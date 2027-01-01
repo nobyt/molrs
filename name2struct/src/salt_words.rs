@@ -120,7 +120,7 @@ fn salt_words(name: &str) -> Option<ParseResult> {
             if let Ok(mut r) = crate::parse(&t) {
                 let q: i32 = r.structure.components.iter().map(|c| c.charge() * c.count.max(1) as i32).sum();
                 if components(&r) > n0 && q == 0 && !bare(&r) {
-                    r.name = name.to_string();
+                    crate::retarget_result(&mut r, name);
                     return Some(r);
                 }
             }
@@ -130,8 +130,18 @@ fn salt_words(name: &str) -> Option<ParseResult> {
         if let Some([x]) = crate::parse(ion).ok().as_ref().map(|r| r.structure.components.as_slice()) {
             let mut b = b;
             if x.charge() == 1 && x.count <= 1 && b.structure.components[0].charge() == 0 && crate::fallback::deprotonate(&mut b.structure.components[0], k, false) {
-                b.structure.components.extend(std::iter::repeat_n(x.clone(), k as usize));
-                b.name = name.to_string();
+                crate::retarget_result(&mut b, name);
+                let mut ion_c = x.clone();
+                let sp = crate::trim_byte_span(name, base.len()..name.len());
+                if sp.start < sp.end && !ion_c.atoms.is_empty() {
+                    ion_c.annotations = vec![crate::structure::SpanAnnotation {
+                        span: sp,
+                        kind: crate::structure::AnnotationKind::Component,
+                        atoms: (0..ion_c.atoms.len()).collect(),
+                        bonds: vec![],
+                    }];
+                }
+                b.structure.components.extend(std::iter::repeat_n(ion_c, k as usize));
                 return Some(b);
             }
         }
@@ -146,7 +156,8 @@ pub(crate) fn parse_mixt(name: &str) -> Option<ParseResult> {
     parts.extend(b.split(" and ").flat_map(|x| x.split(" mixt. with ")).map(|x| x.trim().trim_end_matches(',')));
     let mut out: Option<ParseResult> = None;
     for p in parts {
-        let r = crate::parse(p).ok()?;
+        let mut r = crate::parse(p).ok()?;
+        crate::retarget_result(&mut r, name);
         match out.as_mut() {
             None => out = Some(r),
             Some(o) => {

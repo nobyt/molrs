@@ -93,6 +93,72 @@ pub struct LocantLabel {
     pub label: String,
 }
 
+/// 名前の部分文字列が表す役割。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AnnotationKind {
+    /// 成分・イオン語・付加物 (`sodium`, `chloride`, `hydrate`, `hydrochloride`)。
+    Component,
+    /// 母体骨格 (`propan`, `benzene`, `pyridine`, `bicyclo[2.2.1]hept`)。
+    Parent,
+    /// 縮合環の構成成分 (`thieno`, `pyridine`, `benzo`)。
+    FusionComponent,
+    /// 骨格ヘテロ置換 (`oxa`, `aza`, `thia`)。
+    Replacement,
+    /// 橋接頭語 (`epoxy`, `methano`)。
+    Bridge,
+    /// 置換基 (`methyl`, `chloro`, `2-hydroxyethyl`, エステルのアルキル基)。
+    Substituent,
+    /// 乗法命名の連結基 (`oxy`, `methylene`)。
+    Linker,
+    /// 接尾語 (`ol`, `one`, `oic acid`, `amine`, `ium`, `yl`)。
+    Suffix,
+    /// 官能種類語 (`ether`, `ketone`, `oxide`, `oxime`, `anhydride`, `chloride`)。
+    FunctionalClass,
+    /// 不飽和 (`en`, `yn`, `dien`)。
+    Unsaturation,
+    /// 付加水素・指示水素・デヒドロ (`dihydro`, `1H`, `didehydro`, `2(1H)`)。
+    Hydrogen,
+    /// λ 標記 (`1lambda6`, `lambda5`)。
+    Lambda,
+    /// 同位体記述子 (`(13C)`, `(2H3)`, `(18O)`)。
+    Isotope,
+    /// 個別ロカント (`2`, `4a`, `N`, `2'`)。
+    Locant,
+    /// 立体記述子 (`(2R)`, `(E)`, `(1S,2R)`)。
+    Stereo,
+}
+
+impl AnnotationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AnnotationKind::Component => "component",
+            AnnotationKind::Parent => "parent",
+            AnnotationKind::FusionComponent => "fusion_component",
+            AnnotationKind::Replacement => "replacement",
+            AnnotationKind::Bridge => "bridge",
+            AnnotationKind::Substituent => "substituent",
+            AnnotationKind::Linker => "linker",
+            AnnotationKind::Suffix => "suffix",
+            AnnotationKind::FunctionalClass => "functional_class",
+            AnnotationKind::Unsaturation => "unsaturation",
+            AnnotationKind::Hydrogen => "hydrogen",
+            AnnotationKind::Lambda => "lambda",
+            AnnotationKind::Isotope => "isotope",
+            AnnotationKind::Locant => "locant",
+            AnnotationKind::Stereo => "stereo",
+        }
+    }
+}
+
+/// 名前のバイト範囲と、その成分内の原子・結合の対応。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpanAnnotation {
+    pub span: std::ops::Range<usize>,
+    pub kind: AnnotationKind,
+    pub atoms: Vec<usize>,
+    pub bonds: Vec<(usize, usize)>,
+}
+
 /// 1 つの分子 (または イオン)。塩の陽イオン・陰イオン、水和水などは別の成分になる。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Component {
@@ -100,6 +166,8 @@ pub struct Component {
     pub bonds: Vec<Bond>,
     pub stereo: Vec<StereoDescriptor>,
     pub locants: Vec<LocantLabel>,
+    /// 名前の部分文字列とこの成分の原子・結合の対応。
+    pub annotations: Vec<SpanAnnotation>,
     /// 同じ成分の個数 (`dihydrate` なら 2)。
     pub count: u32,
 }

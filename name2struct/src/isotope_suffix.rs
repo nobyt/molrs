@@ -334,13 +334,38 @@ pub(crate) fn parse_isotope_suffix(name: &str) -> Option<ParseResult> {
     // (`D` を数える前に 13C などを付けても、H の数は変わらない)
     let lo = core.to_ascii_lowercase();
     let amino = ["tyrosin", "phenylalanin", "tryptophan", "histidin"].iter().any(|w| lo.contains(w));
+    let n_before = r.structure.components[at].atoms.len();
+    let iso_before: Vec<Option<u16>> = r.structure.components[at].atoms.iter().map(|a| a.isotope).collect();
     let mut usual = false;
     for l in &ls {
         apply(&mut r.structure.components[at], g.as_ref(), l, amino, &mut usual)?;
     }
+    crate::retarget_result(&mut r, name);
+    let comp = &mut r.structure.components[at];
+    let mut iso_atoms: Vec<usize> = (n_before..comp.atoms.len()).collect();
+    for (i, &prev) in iso_before.iter().enumerate() {
+        if comp.atoms[i].isotope != prev {
+            iso_atoms.push(i);
+        }
+    }
+    if !iso_atoms.is_empty() {
+        // core の外にある同位体サフィックス部分を特定する
+        let pref = name.bytes().zip(core.bytes()).take_while(|(a, b)| a == b).count();
+        let suff = name.bytes().rev().zip(core.bytes().rev()).take_while(|(a, b)| a == b).count();
+        let s = pref.min(name.len());
+        let e = name.len().saturating_sub(suff).max(s);
+        let sp = crate::trim_byte_span(name, s..e);
+        if sp.start < sp.end {
+            comp.annotations.push(crate::structure::SpanAnnotation {
+                span: sp,
+                kind: crate::structure::AnnotationKind::Isotope,
+                atoms: iso_atoms,
+                bonds: vec![],
+            });
+        }
+    }
     if usual {
         r.warnings.push("put an isotope label without a position on the only group it fits".into());
     }
-    r.name = name.to_string();
     Some(r)
 }

@@ -7,6 +7,7 @@
 //! assert_eq!(struct2name::smiles_to_iupac("CC(C)O").unwrap(), "propan-2-ol");
 //! ```
 
+mod annotate;
 mod assembly;
 mod bridge;
 mod bridged;
@@ -25,6 +26,8 @@ use molrs::graph::{build_molecule_graph, MoleculeGraph};
 
 use mol::Mol;
 use name::{Namer, Options};
+
+pub use annotate::{AnnotatedName, AnnotationKind, NameAnnotation};
 
 /// 命名できなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -284,7 +287,7 @@ impl Reference {
         (s != self.smiles).then_some(s)
     }
 
-    fn check(&self, name: &str) -> Result<(), Mismatch> {
+    fn check_parsed(&self, name: &str) -> Result<name2struct::ParseResult, Mismatch> {
         let bad = |e: String| Mismatch::Unreadable(e);
         let r = name2struct::parse(name).map_err(|e| bad(e.to_string()))?;
         let s = r.to_smiles().map_err(|e| bad(e.to_string()))?;
@@ -303,7 +306,7 @@ impl Reference {
             // `1,3,5,2lambda5-triazaphosphinine` の環では、InChI の動く水素の層が二重結合の置き方で変わる
             let h = |i: &str| i.split('/').filter(|l| !l.starts_with('h')).collect::<Vec<_>>().join("/");
             let shifted = !mg && h(&i) == h(&self.inchi) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false));
-            return if shifted { Ok(()) } else { Err(Mismatch::Constitution) };
+            return if shifted { Ok(r) } else { Err(Mismatch::Constitution) };
         }
         if !same() {
             return Err(Mismatch::Constitution);
@@ -311,20 +314,31 @@ impl Reference {
         if layers(&i) != layers(&self.inchi) && self.bare.as_ref() != Some(&i) {
             return Err(Mismatch::Stereo);
         }
-        Ok(())
+        Ok(r)
     }
 }
 
 /// 名前 `name` を name2struct で読むと `smiles` と同じ構造になるか。
 pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
+    verify_parsed(name, smiles).map(|_| ())
+}
+
+fn verify_parsed(name: &str, smiles: &str) -> Result<name2struct::ParseResult, NameError> {
     let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parts = Mol::from_graph(&g).unwrap_or_default();
     let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
-    reference.check(name).or_else(|reason| match reference.meaningful().filter(|_| reason == Mismatch::Stereo) {
-        Some(s) => verify(name, &s),
+    reference.check_parsed(name).or_else(|reason| match reference.meaningful().filter(|_| reason == Mismatch::Stereo) {
+        Some(s) => verify_parsed(name, &s),
         None => Err(NameError::NotVerified { name: name.into(), reason }),
     })
+}
+
+/// 既存の IUPAC 名 `name` と SMILES `smiles` の対応を検証し、原子・結合アノテーションを返す。
+pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameError> {
+    let g_orig = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    let parsed = verify_parsed(name, smiles)?;
+    annotate::annotate_parsed(name, &parsed, &g_orig)
 }
 
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
@@ -341,6 +355,19 @@ fn halogen_oxides(smiles: &str) -> String {
 
 /// SMILES から IUPAC 名を作る。返す名前は name2struct で元の構造に戻ることを確かめてある。
 pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
+    smiles_to_iupac_parsed(smiles).map(|(name, _)| name)
+}
+
+/// SMILES から IUPAC 名と、名前の部分文字列 ↔ 入力原子・結合のアノテーションを返す。
+///
+/// 原子インデックスは入力 SMILES の保持原子 (`molrs::graph::MoleculeGraph` の `0..atom_count`) に一致する。
+pub fn smiles_to_iupac_annotated(smiles: &str) -> Result<AnnotatedName, NameError> {
+    let g_orig = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    let (name, parsed) = smiles_to_iupac_parsed(smiles)?;
+    annotate::annotate_parsed(&name, &parsed, &g_orig)
+}
+
+fn smiles_to_iupac_parsed(smiles: &str) -> Result<(String, name2struct::ParseResult), NameError> {
     let smiles = &halogen_oxides(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parts = Mol::from_graph(&g)?;
@@ -367,8 +394,8 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
             if let Some((names, parts)) = pieces(smiles, &parts).and_then(|(s, p)| Some((each(&s)?, p))) {
                 for joined in [Join::Salt, Join::Words, Join::Semicolon, Join::Neutral] {
                     if let Some(name) = join_names(&parts, names.clone(), joined).ok().filter(|n| !tried.contains(n)) {
-                        if reference.check(&name).is_ok() {
-                            return Ok(name);
+                        if let Ok(parsed) = reference.check_parsed(&name) {
+                            return Ok((name, parsed));
                         }
                         tried.push(name);
                     }
@@ -386,14 +413,14 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
             if tried.contains(&name) {
                 continue;
             }
-            match reference.check(&name) {
-                Ok(()) => return Ok(name),
+            match reference.check_parsed(&name) {
+                Ok(parsed) => return Ok((name, parsed)),
                 Err(reason) => {
                     only_stereo &= reason == Mismatch::Stereo;
                     // 意味のない `@` は隣の中心の R/S にも響く
                     if reason == Mismatch::Stereo && !std::mem::replace(&mut cleaned, true) {
-                        if let Some(name) = reference.meaningful().and_then(|s| smiles_to_iupac(&s).ok()) {
-                            return Ok(name);
+                        if let Some(res) = reference.meaningful().and_then(|s| smiles_to_iupac_parsed(&s).ok()) {
+                            return Ok(res);
                         }
                     }
                     if !matches!(first, Some(NameError::NotVerified { .. })) {

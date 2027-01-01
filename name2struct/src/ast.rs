@@ -45,7 +45,7 @@ pub enum WordAst {
     /// 単原子イオンなどの語 (`sodium`, `chloride`)。
     /// `charge` は `iron(3+)`, `copper(II)` のように書かれた電荷 (なければ表の値)。
     /// `stereo` は `ethyl methyl phenyl (R)-phosphate` のリンの記述子。
-    Ion { def: &'static IonDef, mult: u32, charge: Option<i8>, stereo: Option<char>, span: Span },
+    Ion { def: &'static IonDef, mult: u32, charge: Option<i8>, stereo: Option<char>, iso_span: Option<Span>, span: Span },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,7 +221,7 @@ pub enum ParentKind {
     /// `amine` (NH3 を母体にした旧形式)。
     Amine,
     /// 縮合命名 (`thieno[2,3-b]pyridine`)。
-    Fused { prefixes: Vec<FusionPrefix>, base: FusionComp },
+    Fused { prefixes: Vec<FusionPrefix>, base: FusionComp, base_span: Span },
     /// benzo + 単環ヘテロ環 (`1-benzothiepine`)。ヘテロ原子は replacements
     /// (ロカントは縮合系の番号)。
     BenzoHw { size: u32 },
@@ -293,6 +293,8 @@ pub struct UnsatAst {
     /// 2 = ene, 3 = yne
     pub order: u8,
     pub span: Span,
+    /// ロカントを除いた不飽和語本体の位置 (`en`, `dien`, `yn`)。
+    pub name_span: Span,
 }
 
 #[derive(Debug, Clone)]
@@ -315,7 +317,11 @@ pub struct SuffixAst {
     pub added_h: Vec<Locant>,
     /// 接尾語の原子の同位体 `propan(18O)amide`, `purin-6-(15N)amine`。
     pub isotope: Vec<IsotopeSpec>,
+    /// 同位体記述子の位置 (`(18O)` など)。
+    pub iso_span: Option<Span>,
     pub span: Span,
+    /// ロカント・同位体を除いた接尾語本体の位置 (`ol`, `diol`, `carboxylic acid`)。
+    pub name_span: Span,
 }
 
 impl SubstAst {

@@ -803,7 +803,20 @@ pub(crate) fn parse_condensed(name: &str) -> Option<ParseResult> {
 }
 
 /// 構造を直接組んだ名前の結果
-pub(crate) fn result(name: &str, components: Vec<Component>) -> ParseResult {
+pub(crate) fn result(name: &str, mut components: Vec<Component>) -> ParseResult {
+    let sp = crate::trim_byte_span(name, 0..name.len());
+    if sp.start < sp.end {
+        for c in &mut components {
+            if c.annotations.is_empty() && !c.atoms.is_empty() {
+                c.annotations.push(crate::structure::SpanAnnotation {
+                    span: sp.clone(),
+                    kind: crate::structure::AnnotationKind::Component,
+                    atoms: (0..c.atoms.len()).collect(),
+                    bonds: vec![],
+                });
+            }
+        }
+    }
     ParseResult {
         name: name.to_string(),
         normalized: name.to_string(),

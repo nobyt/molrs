@@ -231,37 +231,37 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     // CAS の版の注記 `... ester (9CI)`, `(6CI,7CI,8CI,9CI)` は読み捨てる (後の読み直しも元の名前を見るので先に外す)
     if let Some(core) = ci_tag_strip(name) {
         let mut r = parse(core)?;
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     // ACD/Name の注記が塩の前にある `... (non-preferred name) formate`
     if let Some((a, b)) = name.split_once(" (non-preferred name) ") {
         let mut r = parse(&format!("{a} {b}"))?;
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     // 末尾の `, trans` / `, cis` (NIST): 前に置いた立体の接頭語として読む
     if let Some(t) = trailing_cis_trans(name) {
         let mut r = parse(&t)?;
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     // 試薬の純度 `..., 98%`, `... 99.999%`, `..., >=95%` も読み捨てる
     if let Some(core) = purity_strip(name) {
         let mut r = parse(core)?;
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     // `… (mixture of diastereomers)`: 立体の注記は読み捨てる
     if let Some(core) = salt_words::mixture_note(name) {
         // (`tert-butylN-(…)carbamate,Mixtureofdiastereomers`: 空白が抜けた登録名)
         let mut r = parse(&core.replace("ylN-", "yl N-"))?;
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         r.warnings.push("ignored a note about a mixture of isomers".into());
         return Ok(r);
     }
     if let Some(mut r) = salt_words::nucleotide(name).and_then(|t| parse(&t).ok()) {
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     if let Some(r) = salt_words::parse_mixt(name) {
@@ -342,7 +342,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     // `...-benzenesulfonamide (10b)`, `...oxazol-5(4H)-one (IIIg)`: 論文の化合物番号の後置は読み捨てる
     if let Some(core) = compound_label_strip(name) {
         if let Ok(mut r) = parse(core) {
-            r.name = name.to_string();
+            retarget_result(&mut r, name);
             r.warnings.push("ignored a trailing compound label".into());
             return Ok(r);
         }
@@ -351,7 +351,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     // `...methyl]pi perazinyl ketone`: 外して読み直す
     if let Some(joined) = wrapped_at_78(name) {
         if let Ok(mut r) = parse(&joined) {
-            r.name = name.to_string();
+            retarget_result(&mut r, name);
             r.warnings.push("joined a line-wrap space at column 78".into());
             return Ok(r);
         }
@@ -363,7 +363,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         if let Ok(mut r) = parse(core) {
             let net: i32 = r.structure.components.iter().map(|c| c.charge() * c.count as i32).sum();
             if net == q {
-                r.name = name.to_string();
+                retarget_result(&mut r, name);
                 return Ok(r);
             }
         }
@@ -373,7 +373,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         if let Ok(mut r) = parse(core) {
             // (`Carbonodithioic acid, O-(3-methylbutyl) ester, ion(1-)`: 母体がもう陰イオンならそのまま)
             if r.structure.components.len() == 1 && (r.structure.components[0].charge() == -(k as i32) || deprotonate(&mut r.structure.components[0], k, true)) {
-                r.name = name.to_string();
+                retarget_result(&mut r, name);
                 return Ok(r);
             }
         }
@@ -382,8 +382,18 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     if let Some((core, k, metal)) = cas_metal_salt_suffix(name) {
         if let Ok(mut r) = parse(core) {
             if r.structure.components.len() == 1 && deprotonate(&mut r.structure.components[0], k, false) {
-                r.structure.components.push(metal_cation(metal, k));
-                r.name = name.to_string();
+                retarget_result(&mut r, name);
+                let mut mc = metal_cation(metal, k);
+                let sp = trim_byte_span(name, core.len()..name.len());
+                if sp.start < sp.end {
+                    mc.annotations.push(structure::SpanAnnotation {
+                        span: sp,
+                        kind: structure::AnnotationKind::Component,
+                        atoms: vec![0],
+                        bonds: vec![],
+                    });
+                }
+                r.structure.components.push(mc);
                 return Ok(r);
             }
         }
@@ -406,7 +416,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
                     _ => false,
                 };
                 if ok {
-                    r.name = name.to_string();
+                    retarget_result(&mut r, name);
                     return Ok(r);
                 }
             }
@@ -417,7 +427,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         if let Some(rest) = name.strip_prefix(w) {
             if rest.starts_with(|c: char| c.is_ascii_digit()) {
                 if let Ok(mut r) = parse(&format!("{}-{rest}", w.trim_end())) {
-                    r.name = name.to_string();
+                    retarget_result(&mut r, name);
                     return Ok(r);
                 }
             }
@@ -427,7 +437,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     // 立体を決めないで読む
     if let Some(core) = strip_exo_endo(name) {
         if let Ok(mut r) = parse(&core) {
-            r.name = name.to_string();
+            retarget_result(&mut r, name);
             r.warnings.push("exo/endo/syn/anti descriptors not applied".into());
             return Ok(r);
         }
@@ -464,7 +474,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     // (`=N-` には置換できないので N' は末端の N のこと)
     if matches!(&err, BuildError::Locant(m) if m.contains("no position N'")) && name.contains("hydrazonoyl") && !name.contains("N-") {
         if let Ok(mut r) = parse_single(&name.replace("N'-", "N-")) {
-            r.name = name.to_string();
+            retarget_result(&mut r, name);
             r.warnings.push("read N' of a hydrazonoyl group as its terminal N".into());
             return Ok(r);
         }
@@ -474,7 +484,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
     for p in ["cis-", "trans-", "Cis-", "Trans-"] {
         if let Some(rest) = name.strip_prefix(p).filter(|r| r.starts_with(['[', '(']) && r.contains(") ") || r.contains("] ")) {
             if let Ok(mut r) = parse_single(rest) {
-                r.name = name.to_string();
+                retarget_result(&mut r, name);
                 r.warnings.push(format!("ignored the leading '{p}' before an ester group"));
                 return Ok(r);
             }
@@ -490,7 +500,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         return Ok(r);
     }
     if let Some(mut r) = repair::hetero_steroid(name) {
-        r.name = name.to_string();
+        retarget_result(&mut r, name);
         return Ok(r);
     }
     // 書き方の決まった癖を直して読み直す
@@ -500,7 +510,7 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
             let r = parse_here(&t);
             IN_REPAIR.with(|c| c.set(false));
             if let Ok(mut r) = r {
-                r.name = name.to_string();
+                retarget_result(&mut r, name);
                 r.warnings.push("repaired the spelling".into());
                 return Ok(r);
             }
@@ -540,7 +550,7 @@ fn parse_respelled(name: &str) -> Option<ParseResult> {
         let r = parse_here(&t);
         IN_REPAIR.with(|c| c.set(false));
         if let Ok(mut r) = r {
-            r.name = name.to_string();
+            retarget_result(&mut r, name);
             r.warnings.push(format!("read as `{t}`"));
             return Some(r);
         }
@@ -745,8 +755,10 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     {
         return Err(BuildError::Semantic("cyclopentadiene ligand of a metal cation has no charge".into()));
     }
+    let body_len = body.len();
     if let Some((elem, q, mult)) = metal_salt {
-        metal_salt_components(&mut built, elem, q, mult, ratio.take())?;
+        let salt_norm_span = body_len..n.text.len();
+        metal_salt_components(&mut built, elem, q, mult, ratio.take(), salt_norm_span)?;
     }
     if let Some(mut r) = ratio {
         // `glycine hydrate (2:1)`, `... hydrochloride (2:1)`: 比は名前の順 (化合物 : 付加物)。水・HCl は成分の
@@ -779,6 +791,27 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     features.retain(|f| seen.insert((format!("{:?}", f.kind), f.span.clone())));
     for f in &mut features {
         f.span = n.orig_span(f.span.clone());
+    }
+    let char_to_byte: Vec<usize> = name.char_indices().map(|(bi, _)| bi).chain(std::iter::once(name.len())).collect();
+    let trim_span = |r: std::ops::Range<usize>| -> std::ops::Range<usize> {
+        let mut s = char_to_byte.get(r.start).copied().unwrap_or(name.len());
+        let mut e = char_to_byte.get(r.end).copied().unwrap_or(name.len());
+        if s >= e || e > name.len() {
+            return s..s;
+        }
+        while s < e && matches!(name.as_bytes()[s], b'-' | b',' | b' ') {
+            s += 1;
+        }
+        while s < e && matches!(name.as_bytes()[e - 1], b'-' | b',' | b' ') {
+            e -= 1;
+        }
+        s..e
+    };
+    for c in &mut built.structure.components {
+        for ann in &mut c.annotations {
+            ann.span = trim_span(n.orig_span(ann.span.clone()));
+        }
+        c.annotations.retain(|ann| ann.span.start < ann.span.end);
     }
     features.sort_by_key(|f| (f.span.start, f.span.end));
     let dialects = dialect::overall(&features);
@@ -853,7 +886,7 @@ fn split_metal_salt(t: &str) -> (&str, Option<(&'static str, i8, u32)>) {
 }
 
 /// 中性の成分 1 つから H+ を除き、金属イオンを加える。比 `(2:1)` は (有機, 金属) の個数。
-fn metal_salt_components(built: &mut build::Built, elem: &str, q: i8, mult: u32, ratio: Option<Vec<u32>>) -> Result<(), BuildError> {
+fn metal_salt_components(built: &mut build::Built, elem: &str, q: i8, mult: u32, ratio: Option<Vec<u32>>, salt_span: std::ops::Range<usize>) -> Result<(), BuildError> {
     let comps = &mut built.structure.components;
     if comps.len() != 1 || comps[0].charge() != 0 {
         return Err(BuildError::Semantic("metal salt needs one neutral compound".into()));
@@ -877,12 +910,168 @@ fn metal_salt_components(built: &mut build::Built, elem: &str, q: i8, mult: u32,
         comps[0].atoms[a].charge -= 1;
     }
     comps[0].count = n_org;
+    let annotations = if salt_span.start < salt_span.end {
+        vec![structure::SpanAnnotation {
+            span: salt_span,
+            kind: structure::AnnotationKind::Component,
+            atoms: vec![0],
+            bonds: vec![],
+        }]
+    } else {
+        vec![]
+    };
     comps.push(structure::Component {
         atoms: vec![structure::Atom { element: elem.to_string(), isotope: None, charge: q, hydrogens: 0, radical: 0, lambda: None }],
+        annotations,
         count: n_metal,
         ..Default::default()
     });
     Ok(())
+}
+
+/// バイト範囲の先頭・末尾の不要な区切り記号 (`-`, `,`, ` `) を除く。
+pub(crate) fn trim_byte_span(s: &str, r: std::ops::Range<usize>) -> std::ops::Range<usize> {
+    let mut a = r.start.min(s.len());
+    let mut b = r.end.min(s.len());
+    while a < b && !s.is_char_boundary(a) {
+        a += 1;
+    }
+    while b > a && !s.is_char_boundary(b) {
+        b -= 1;
+    }
+    let bytes = s.as_bytes();
+    while a < b && matches!(bytes[a], b'-' | b',' | b' ') {
+        a += 1;
+    }
+    while a < b && matches!(bytes[b - 1], b'-' | b',' | b' ') {
+        b -= 1;
+    }
+    a..b
+}
+
+/// `ParseResult` の全アノテーションスパンを一定バイト数だけずらす。
+pub(crate) fn shift_spans(r: &mut ParseResult, offset: usize, target: &str) {
+    for c in &mut r.structure.components {
+        for ann in &mut c.annotations {
+            ann.span = trim_byte_span(target, (ann.span.start + offset)..(ann.span.end + offset));
+        }
+        c.annotations.retain(|ann| ann.span.start < ann.span.end);
+    }
+}
+
+/// `;` で結合した部分文字列から元の文字列へアノテーションスパンを戻す。
+/// `segs` は `(joined_start, joined_end, orig_start)` の昇順リスト。
+pub(crate) fn remap_joined_spans(r: &mut ParseResult, segs: &[(usize, usize, usize)], target: &str) {
+    let map_start = |pos: usize| -> Option<usize> {
+        segs.iter()
+            .find(|&&(js, je, _)| pos >= js && pos < je)
+            .map(|&(js, _, os)| os + (pos - js))
+    };
+    let map_end = |pos: usize| -> Option<usize> {
+        if pos == 0 {
+            return None;
+        }
+        segs.iter()
+            .find(|&&(js, je, _)| pos > js && pos <= je)
+            .map(|&(js, _, os)| os + (pos - js))
+    };
+    for c in &mut r.structure.components {
+        for ann in &mut c.annotations {
+            if let (Some(s), Some(e)) = (map_start(ann.span.start), map_end(ann.span.end)) {
+                ann.span = if s < e { trim_byte_span(target, s..e) } else { 0..0 };
+            } else {
+                ann.span = 0..0;
+            }
+        }
+        c.annotations.retain(|ann| ann.span.start < ann.span.end);
+    }
+}
+
+/// 別の文字列 `r.name` 上で組んだ `ParseResult` のアノテーションスパンを `target` 上のバイト位置へ移し替え、`r.name = target` にする。
+pub(crate) fn retarget_result(r: &mut ParseResult, target: &str) {
+    if r.name == target {
+        return;
+    }
+    let from = std::mem::replace(&mut r.name, target.to_string());
+    if from.is_empty() {
+        return;
+    }
+    if let Some(off) = target.find(&from) {
+        shift_spans(r, off, target);
+        return;
+    }
+    let a: Vec<(usize, usize, char)> = from
+        .char_indices()
+        .map(|(i, c)| (i, i + c.len_utf8(), c.to_ascii_lowercase()))
+        .collect();
+    let b: Vec<(usize, usize, char)> = target
+        .char_indices()
+        .map(|(i, c)| (i, i + c.len_utf8(), c.to_ascii_lowercase()))
+        .collect();
+    let na = a.len();
+    let nb = b.len();
+    if na == 0 || nb == 0 || na > 1024 || nb > 1024 {
+        for c in &mut r.structure.components {
+            for ann in &mut c.annotations {
+                ann.span = trim_byte_span(target, ann.span.clone());
+            }
+            c.annotations.retain(|ann| ann.span.start < ann.span.end);
+        }
+        return;
+    }
+    let w = nb + 1;
+    let mut dp = vec![0u16; (na + 1) * w];
+    for i in (0..na).rev() {
+        let ca = a[i].2;
+        let row = i * w;
+        let next = (i + 1) * w;
+        for j in (0..nb).rev() {
+            dp[row + j] = if ca == b[j].2 {
+                dp[next + j + 1] + 1
+            } else {
+                dp[next + j].max(dp[row + j + 1])
+            };
+        }
+    }
+    let mut map_j: Vec<Option<usize>> = vec![None; na];
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < na && j < nb {
+        if a[i].2 == b[j].2 {
+            map_j[i] = Some(j);
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * w + j] >= dp[i * w + j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    let mut byte_to_char = vec![na; from.len() + 1];
+    for (ci, &(bs, be, _)) in a.iter().enumerate() {
+        for slot in &mut byte_to_char[bs..be] {
+            *slot = ci;
+        }
+    }
+    for c in &mut r.structure.components {
+        for ann in &mut c.annotations {
+            let s = ann.span.start.min(from.len());
+            let e = ann.span.end.min(from.len());
+            let cs = byte_to_char[s];
+            let ce = byte_to_char[e];
+            if cs < ce {
+                let first = (cs..ce).find_map(|k| map_j[k]);
+                let last = (cs..ce).rev().find_map(|k| map_j[k]);
+                if let (Some(js), Some(je)) = (first, last) {
+                    ann.span = trim_byte_span(target, b[js].0..b[je].1);
+                } else {
+                    ann.span = 0..0;
+                }
+            } else {
+                ann.span = 0..0;
+            }
+        }
+        c.annotations.retain(|ann| ann.span.start < ann.span.end);
+    }
 }
 
 /// H を持つヘテロ原子を酸性の強い順に: S/P の酸 OH, カルボン酸 OH, ヒドロキサム酸 OH,

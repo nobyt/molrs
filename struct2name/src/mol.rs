@@ -225,6 +225,43 @@ impl Mol {
         (n != std).then_some(n)
     }
 
+    /// 入力 `MoleculeGraph` の保持原子 (`0..n_kept`) 上の CIP 立体記述子 (`R`/`S`/`r`/`s` と `E`/`Z`)。
+    /// グラフの並び順を変えずに計算する (アノテーションの同型写像照合用)。
+    pub(crate) fn stereo_on_graph(g: &MoleculeGraph) -> (Vec<Option<char>>, HashMap<(usize, usize), char>) {
+        let mut back: Vec<Option<usize>> = vec![None; g.atoms.len()];
+        for (pi, gi) in g.parser_to_graph.iter().enumerate() {
+            if let Some(gi) = gi {
+                back[*gi] = Some(pi);
+            }
+        }
+        let n_kept = g.parser_to_graph.iter().flatten().count();
+        let mut atoms: Vec<Atom> = Vec::with_capacity(n_kept);
+        let mut map = vec![usize::MAX; g.atoms.len()];
+        for i in 0..n_kept {
+            map[i] = i;
+            let h = g.adjacency[i].iter().filter(|&&j| j >= n_kept).count() as u8;
+            let iso = back[i].and_then(|p| g.parsed.atoms[p].isotope);
+            atoms.push(Atom { el: g.atoms[i].symbol.clone(), q: g.atoms[i].formal_charge, iso, h, rad: 0, rs: None });
+        }
+        let mut adj = vec![vec![]; n_kept];
+        let mut arom = BTreeSet::new();
+        for (bi, b) in g.bonds.iter().enumerate() {
+            if b.begin_idx < n_kept && b.end_idx < n_kept {
+                let (x, y) = (b.begin_idx, b.end_idx);
+                let o = g.kekule_bond_orders.get(bi).copied().unwrap_or(b.bond_order).round() as u8;
+                adj[x].push((y, o));
+                adj[y].push((x, o));
+                if b.bond_order == 1.5 {
+                    arom.insert(key(x, y));
+                }
+            }
+        }
+        let mut whole = Mol { sys_of: vec![None; n_kept], atoms, adj, arom, ..Default::default() };
+        whole.assign_stereo(g, &map);
+        let rs = whole.atoms.into_iter().map(|a| a.rs).collect();
+        (rs, whole.ez)
+    }
+
     /// 成分ごとに分ける。
     pub fn from_graph(g: &MoleculeGraph) -> Result<Vec<Mol>, NameError> {
         if g.bonds.iter().any(|b| b.dative) {
