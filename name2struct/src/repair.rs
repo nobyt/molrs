@@ -6,6 +6,7 @@ type Rule = fn(&str) -> Option<String>;
 /// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
     const RULES: &[Rule] = &[
+        registry_prefix,
         wrapped_lines,
         mojibake_greek,
         starred_descriptor,
@@ -43,6 +44,8 @@ pub(crate) fn candidates(name: &str) -> Vec<String> {
         diphosphine,
         yl_thiol,
         cas_bare_prefix,
+        cas_acid_amide,
+        cas_sugar,
         spaced_locant,
         lower_ez_block,
     ];
@@ -1164,4 +1167,82 @@ fn lower_ez_block(n: &str) -> Option<String> {
         }
     }
     (out != n).then_some(out)
+}
+
+/// 登録番号と分子式の前置き: `NCGC00385575-01_C25H34O6_(1S,…)-…`。
+fn registry_prefix(n: &str) -> Option<String> {
+    let r = n.strip_prefix("NCGC")?;
+    let (id, r) = r.split_once('_')?;
+    let (formula, r) = r.split_once('_')?;
+    let ok = id.bytes().all(|c| c.is_ascii_digit() || c == b'-') && formula.starts_with('C') && formula.bytes().all(|c| c.is_ascii_alphanumeric());
+    (ok && !r.is_empty()).then(|| r.to_string())
+}
+
+/// 角括弧・丸括弧の外の `, ` で分ける。
+fn heading_fields(n: &str) -> Vec<&str> {
+    let b = n.as_bytes();
+    let (mut depth, mut from, mut out) = (0i32, 0, Vec::new());
+    for (i, c) in b.iter().enumerate() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b',' if depth == 0 && b.get(i + 1) == Some(&b' ') => {
+                out.push(&n[from..i]);
+                from = i + 2;
+            }
+            _ => {}
+        }
+    }
+    out.push(&n[from..]);
+    out
+}
+
+/// 接頭語の並び `3,5-dichloro-` を母体の前に付ける。
+fn join_prefix(body: &str, parent: &str) -> String {
+    let p = parent.as_bytes();
+    let b = body.trim_end_matches('-');
+    if p[0].is_ascii_alphabetic() {
+        // (母体の頭の大文字は文の頭のもの。`D-` のような 1 字の立体は残す)
+        let low = if p.get(1).is_some_and(u8::is_ascii_lowercase) { parent[..1].to_ascii_lowercase() + &parent[1..] } else { format!("-{parent}") };
+        format!("{b}{low}")
+    } else {
+        format!("{b}-{parent}")
+    }
+}
+
+/// 倒置した酸のアミド・ヒドラジド: `1H-Indole-3-carboxylic acid, 1-methyl-, (aryl)amide`。
+fn cas_acid_amide(n: &str) -> Option<String> {
+    let f = heading_fields(n);
+    let [acid, body, tail] = f[..] else { return None };
+    let lo = tail.to_ascii_lowercase();
+    if !acid.ends_with("ic acid") || acid.matches(' ').count() != 1 || !body.ends_with('-') || body.contains(' ') || n.contains(';') {
+        return None;
+    }
+    let ok = ["amide", "hydrazide", "anilide"].iter().any(|e| lo.ends_with(e)) && !tail.contains(' ');
+    ok.then(|| format!("{} {tail}", join_prefix(body, acid)))
+}
+
+/// 倒置した糖: `Xylofuranose, 1,2:3,5-di-O-isopropylidene-, alpha-D-`。
+fn cas_sugar(n: &str) -> Option<String> {
+    let f = heading_fields(n);
+    let sugar = f[0];
+    let lo = sugar.to_ascii_lowercase();
+    if f.len() < 2 || f.len() > 3 || !(lo.ends_with("furanose") || lo.ends_with("pyranose") || lo.ends_with("furanoside") || lo.ends_with("pyranoside")) || n.contains(';') {
+        return None;
+    }
+    let body = f[1].strip_suffix('-')?;
+    let (agl, sugar) = sugar.rsplit_once(' ').map_or(("", sugar), |(a, s)| (a, s));
+    let conf = match f.get(2) {
+        Some(c) => {
+            let c = c.strip_suffix('-')?;
+            if !matches!(c.to_ascii_lowercase().as_str(), "d" | "l" | "alpha-d" | "beta-d" | "alpha-l" | "beta-l" | "alpha" | "beta") {
+                return None;
+            }
+            format!("{c}-")
+        }
+        None => String::new(),
+    };
+    let base = if conf.is_empty() { sugar.to_string() } else { sugar.to_ascii_lowercase() };
+    let gap = if agl.is_empty() { "" } else { " " };
+    Some(format!("{agl}{gap}{body}-{conf}{base}"))
 }

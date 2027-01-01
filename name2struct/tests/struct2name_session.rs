@@ -1900,3 +1900,21 @@ fn modified_steroid_parents() {
         same(name, want);
     }
 }
+
+/// 倒置した酸アミドと糖、登録番号の前置き、2 つの基のアミド。
+#[test]
+fn inverted_headings_and_two_group_amides() {
+    for (name, want) in [
+        ("1H-Indole-3-carboxylic acid, 1-methyl-, (1-methylpiperidin-4-yl)amide", "Cn1cc(C(=O)NC2CCN(C)CC2)c2ccccc12"),
+        ("Benzoic acid, 4-butoxy-3,5-dichloro-, hydrazide", "CCCCOc1c(Cl)cc(C(=O)NN)cc1Cl"),
+        ("1H-Pyrazole-3-carboxylic acid methylphenylamide", "CN(c1ccccc1)C(=O)c1cc[nH]n1"),
+        ("2-Azidoacrylic acid butylmethylamide", "CCCCN(C)C(=O)C(=C)N=[N+]=[N-]"),
+        ("N-(4-chlorophenyl)morpholin-4-ylcarboxamide", "O=C(Nc1ccc(Cl)cc1)N1CCOCC1"),
+        ("N,N-diethylphenothiazin-10-ylcarboxamide", "CCN(CC)C(=O)N1c2ccccc2Sc2ccccc12"),
+        ("Xylofuranose, 1,2:3,5-di-O-isopropylidene-, alpha-D-", "CC1(C)OC[C@H]2O[C@@H]3OC(C)(C)O[C@@H]3[C@H]2O1"),
+        ("9-beta-D-psicofuranosyladenine", "Nc1ncnc2c1ncn2[C@]1(CO)O[C@H](CO)[C@@H](O)[C@H]1O"),
+        ("NCGC00380860-01_C22H32O4_4-hydroxybenzoic acid", "OC(=O)c1ccc(O)cc1"),
+    ] {
+        same(name, want);
+    }
+}

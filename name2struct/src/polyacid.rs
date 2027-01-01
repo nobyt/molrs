@@ -177,6 +177,9 @@ pub(crate) fn parse_two_group_amide(name: &str) -> Option<ParseResult> {
     if skip > 0 && r.ends_with("-benzylamide") && r.starts_with(|c: char| c.is_ascii_digit()) && !lo[..k].contains("di") {
         return single_amide(name, k);
     }
+    if let Some((a, b)) = r.strip_suffix("amide").filter(|_| skip > 0).and_then(two_alkyls) {
+        return single_amide(&format!("{} N-{a}-N-{b}amide", &name[..k]), k);
+    }
     let end = lo.strip_suffix("-amide").or_else(|| lo.strip_suffix(" amide"))?.len();
     let g = name.get(k + skip..end).filter(|_| skip > 0)?;
     let v = groups(g);
@@ -185,6 +188,14 @@ pub(crate) fn parse_two_group_amide(name: &str) -> Option<ParseResult> {
         return None;
     }
     single_amide(name, k)
+}
+
+/// 続けて書いた 2 つの基 `heptylmethyl`, `methylphenyl`, `N-methylbenzyl`。
+fn two_alkyls(g: &str) -> Option<(&str, &str)> {
+    const FIRST: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "isobutyl", "sec-butyl", "tert-butyl", "pentyl", "isopentyl", "hexyl", "heptyl", "octyl", "nonyl", "decyl", "dodecyl", "allyl", "vinyl"];
+    const LAST: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "phenyl", "benzyl", "cyclohexyl", "cyclopentyl"];
+    let g = g.strip_prefix("n-").unwrap_or(g);
+    FIRST.iter().find_map(|a| LAST.iter().find(|b| g.strip_prefix(*a) == Some(**b)).map(|b| (*a, *b)))
 }
 
 /// 酸が 1 つの名前のアミド。

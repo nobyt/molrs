@@ -2249,13 +2249,16 @@ pub(super) fn trivial_carbonyls(n: Normalized) -> Normalized {
                 continue;
             }
             // `N-phenylpyridin-3-ylcarboxamide` → `N-phenylpyridine-3-carboxamide`
-            if let Some(st) = lo[..i].strip_suffix("-yl").and_then(|x| x.strip_suffix(|c: char| c.is_ascii_digit())).and_then(|x| x.strip_suffix('-')) {
+            if let Some(st) = lo[..i].strip_suffix("-yl").map(|x| x.trim_end_matches(|c: char| c.is_ascii_digit())).and_then(|x| x.strip_suffix('-')) {
                 let word = st.rsplit(|c: char| !c.is_ascii_lowercase()).next().unwrap_or("");
-                let ring = ["pyridin", "furan", "thiophen", "naphthalen", "quinolin", "piperidin", "pyrrolidin", "pyrazol", "imidazol", "thiazol", "oxazol", "indol", "pyrimidin", "pyrazin", "benzofuran", "pyran", "indazol", "triazol"].iter().any(|r| word.ends_with(r));
-                let on_n = st[..st.len() - word.len()].ends_with("n-");
+                let ring = ["pyridin", "furan", "thiophen", "naphthalen", "quinolin", "piperidin", "pyrrolidin", "pyrazol", "imidazol", "thiazol", "oxazol", "indol", "pyrimidin", "pyrazin", "benzofuran", "pyran", "indazol", "triazol",
+                    "morpholin", "piperazin", "azolidin", "oxolan", "thiolan", "thiadiazol", "oxadiazol", "imidazolin", "pyrazolin", "tetrazol", "isothiazol", "pyrrol", "pyridazin",
+                    "quinoxalin", "quinazolin", "phthalazin", "cinnolin", "naphthyridin", "phenothiazin", "phenoxazin", "xanthen", "chromen", "chroman", "chromane", "acridin", "carbazol",
+                    "purin", "indolizin", "azetidin", "azepan", "indolin", "dioxolan", "dioxan", "oxan", "thian", "fluoren", "anthracen", "inden", "indan", "imidazolidin", "pyrazolidin"].iter().any(|r| word.ends_with(r));
+                let on_n = st[..st.len() - word.len()].ends_with("n-") && !word.contains("yl");
                 if ring && !on_n {
-                    let e = if word.ends_with("furan") || word.ends_with("pyran") { "" } else { "e" };
-                    hits.push((st.len(), i, format!("{e}-{}-", b[st.len() + 1] as char)));
+                    let e = if ["furan", "pyran", "chroman", "indan", "dioxan", "chromane"].iter().any(|x| word.ends_with(x)) { "" } else { "e" };
+                    hits.push((st.len(), i, format!("{e}{}-", &lo[st.len()..i - 3])));
                 }
                 continue;
             }
