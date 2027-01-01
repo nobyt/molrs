@@ -1606,3 +1606,37 @@ fn disulfide_and_selenium_amino_acids() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+/// 環状の酸エステル・アセタールと、環状ヌクレオチド。
+#[test]
+fn cyclic_esters_and_acetals() {
+    let camp = "Nc1ncnc2c1ncn2[C@@H]1O[C@@H]2COP(=O)(O)O[C@H]2[C@H]1O";
+    for (name, want) in [
+        ("Adenosine 3',5'-cyclic monophosphate", camp),
+        ("cyclic AMP", camp),
+        ("Adenosine, cyclic 3',5'-(hydrogen phosphate)", camp),
+        ("Cytidine 2',3'-cyclic phosphate sodium salt", "[Na+].Nc1ccn([C@@H]2O[C@H](CO)[C@H]3OP(=O)([O-])O[C@@H]23)c(=O)n1"),
+        ("1,2-Ethanediol, phenyl-, cyclic sulfite", "O=S1OCC(c2ccccc2)O1"),
+        ("Cyclohexanone, 2,2-dimethyl-, cyclic ethylene acetal", "CC1(C)CCCCC12OCCO2"),
+        ("1,4-Cyclohexanedione, cyclic bis(1,2-ethanediyl acetal)", "C1CC2(CCC13OCCO3)OCCO2"),
+        ("1,2-Propanediol, 3-methoxy-, cyclic 1,2-acetal with acetone", "COCC1COC(C)(C)O1"),
+        ("Phosphoramidic acid, diethyl-, cyclic trimethylene ester", "CCN(CC)P1(=O)OCCCO1"),
+        ("Phosphorous acid, 2-chloroethyl cyclic ethylene ester", "ClCCOP1OCCO1"),
+        ("Phosphorothioic acid, O-methyl ester", "COP(O)(O)=S"),
+        ("Phosphorous acid, diphenyl ester", "OP(Oc1ccccc1)Oc1ccccc1"),
+        ("Xylitol", "OC[C@@H](O)[C@H](O)[C@@H](O)CO"),
+        ("Ribitol", "OC[C@@H](O)[C@@H](O)[C@@H](O)CO"),
+        ("D-Arabinitol", "OC[C@@H](O)C(O)[C@H](O)CO"),
+        ("Orthobenzoic acid, p-chloro-, cyclic ester with 2-ethyl-2-(hydroxymethyl)-1,3-propanediol", "CCC12COC(OC1)(OC2)c1ccc(Cl)cc1"),
+        ("Xylitol, cyclic 2,3-(phenylboronate) 1,4,5-triacetate", "CC(=O)OCC(C1OB(c2ccccc2)OC1COC(C)=O)OC(C)=O"),
+    ] {
+        let flat = |t: &str| t.replace('@', "");
+        if name.contains("triacetate") {
+            let got = name2struct::parse(name).unwrap().to_smiles().unwrap();
+            assert_eq!(molrs::inchi::inchi_of(&flat(&got)).unwrap(), molrs::inchi::inchi_of(want).unwrap(), "{name}");
+        } else {
+            same(name, want);
+        }
+    }
+    assert!(name2struct::parse("Xylitol monoallyl ether").is_err());
+}

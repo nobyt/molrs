@@ -474,8 +474,8 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
         ("melibiose", "6-O-alpha-D-galactopyranosyl-D-glucopyranose"),
         ("isomaltose", "6-O-alpha-D-glucopyranosyl-D-glucopyranose"),
         ("raffinose", "beta-D-fructofuranosyl 6-O-alpha-D-galactopyranosyl-alpha-D-glucopyranoside"),
-        // アルジトール・アルドン酸・アルダル酸 (鎖。CIP は PubChem の参照から)。xylitol, ribitol は
-        // 3 位が擬似不斉 (r/s) で書き出せないので置かない
+        // アルジトール・アルドン酸・アルダル酸 (鎖。CIP は PubChem の参照から)。xylitol, ribitol の
+        // 3 位は擬似不斉 (r/s。D-キシロース・D-リボースを還元した形で確かめた)
         ("d-glucitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
         ("sorbitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
         ("d-sorbitol", "(2R,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
@@ -484,6 +484,13 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
         ("mannitol", "(2R,3R,4R,5R)-hexane-1,2,3,4,5,6-hexol"),
         ("d-mannitol", "(2R,3R,4R,5R)-hexane-1,2,3,4,5,6-hexol"),
         ("l-iditol", "(2S,3R,4R,5S)-hexane-1,2,3,4,5,6-hexol"),
+        ("xylitol", "(2R,3r,4S)-pentane-1,2,3,4,5-pentol"),
+        ("ribitol", "(2R,3s,4S)-pentane-1,2,3,4,5-pentol"),
+        ("adonitol", "(2R,3s,4S)-pentane-1,2,3,4,5-pentol"),
+        ("d-arabinitol", "(2R,4R)-pentane-1,2,3,4,5-pentol"),
+        ("d-arabitol", "(2R,4R)-pentane-1,2,3,4,5-pentol"),
+        ("l-arabinitol", "(2S,4S)-pentane-1,2,3,4,5-pentol"),
+        ("l-arabitol", "(2S,4S)-pentane-1,2,3,4,5-pentol"),
         ("d-threitol", "(2R,3R)-butane-1,2,3,4-tetrol"),
         ("l-threitol", "(2S,3S)-butane-1,2,3,4-tetrol"),
         ("erythritol", "(2R,3S)-butane-1,2,3,4-tetrol"),
