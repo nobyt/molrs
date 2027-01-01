@@ -1168,6 +1168,56 @@ pub(crate) fn cas_metal_salt_suffix(name: &str) -> Option<(&str, u32, &'static s
     SUF.iter().find(|(s, ..)| lo.ends_with(s)).map(|&(s, k, m)| (&name[..name.len() - s.len()], k, m))
 }
 
+/// `selenoserine`, `tellurocystine`, `Selenoalanine`: 置き換えた位置が決まらないアミノ酸 (N-SeH ではない)。
+pub(crate) fn chalcogen_swapped_acid(name: &str) -> bool {
+    let lo = name.to_ascii_lowercase();
+    let Some((seleno, r)) = lo.strip_prefix("seleno").map(|r| (true, r)).or_else(|| lo.strip_prefix("telluro").map(|r| (false, r))) else { return false };
+    let r = r.strip_prefix('-').unwrap_or(r);
+    let r = ["dl-", "d-", "l-"].iter().find_map(|c| r.strip_prefix(c)).unwrap_or(r);
+    let sulfur = ["methionin", "ethionin", "cystein", "homocystein", "cystin", "homocystin", "lanthionin", "cystathionin"].iter().any(|w| r.starts_with(w));
+    let other = ["serin", "alanin", "threonin", "glycin", "tyrosin", "prolin", "valin", "leucin", "lysin", "histidin", "tryptophan", "phenylalanin", "homoserin"].iter().any(|w| r.starts_with(w));
+    other || sulfur && !seleno
+}
+
+/// `Triphenylphosphine oxide acetate`, `pyridine N-oxide nitrate`: 酸化物と酸の塩。(`oxide` を陰イオンとして
+/// 読むと、ホスフィンと水と酸になる)
+pub(crate) fn parse_oxide_acid_salt(name: &str) -> Option<crate::ParseResult> {
+    const ACIDS: &[(&str, &str)] = &[
+        ("acetate", "acetic acid"), ("formate", "formic acid"), ("trifluoroacetate", "trifluoroacetic acid"), ("nitrate", "nitric acid"), ("sulfate", "sulfuric acid"),
+        ("maleate", "maleic acid"), ("fumarate", "fumaric acid"), ("oxalate", "oxalic acid"), ("citrate", "citric acid"), ("tartrate", "tartaric acid"), ("succinate", "succinic acid"),
+        ("phosphate", "phosphoric acid"), ("perchlorate", "perchloric acid"), ("benzoate", "benzoic acid"), ("methanesulfonate", "methanesulfonic acid"), ("tosylate", "4-methylbenzenesulfonic acid"),
+    ];
+    let (base, last) = name.trim_end().rsplit_once(' ')?;
+    let lo = base.to_ascii_lowercase();
+    let w = lo.strip_suffix("oxide")?;
+    // (`lithium oxide acetate` ではなく、P か N の酸化物)
+    if !["phosphine ", "phosphane ", "arsine ", "amine ", "ine n-", "ine ", "phosphine p-"].iter().any(|x| w.ends_with(x)) || lo.contains(';') {
+        return None;
+    }
+    let acid = ACIDS.iter().find(|(x, _)| last.eq_ignore_ascii_case(x))?.1;
+    let mut r = crate::parse(base).ok().filter(|r| r.structure.components.len() == 1 && r.structure.components[0].charge() == 0)?;
+    r.structure.components.extend(crate::parse(acid).ok()?.structure.components);
+    r.name = name.to_string();
+    Some(r)
+}
+
+/// `Sodium estradiol 3-glucuronide`: 酸の形で読んだ母体と金属の原子が並んだら、酸の H を外して塩にする。
+pub(crate) fn ionize_alkali_salt(name: &str, r: Result<crate::ParseResult, crate::BuildError>) -> Result<crate::ParseResult, crate::BuildError> {
+    let mut r = r?;
+    let c = &r.structure.components;
+    let [a, b] = c.as_slice() else { return Ok(r) };
+    let first = name.split(' ').next().unwrap_or("").to_ascii_lowercase();
+    let metal = |x: &structure::Component| x.atoms.len() == 1 && x.atoms[0].charge == 0 && x.atoms[0].hydrogens == 0 && matches!(x.atoms[0].element.as_str(), "Na" | "K" | "Li");
+    if !matches!(first.as_str(), "sodium" | "potassium" | "lithium") || metal(a) == metal(b) {
+        return Ok(r);
+    }
+    let (m, x) = if metal(a) { (0, 1) } else { (1, 0) };
+    if r.structure.components[m].count == 1 && r.structure.components[x].count == 1 && r.structure.components[x].charge() == 0 && deprotonate(&mut r.structure.components[x], 1, false) {
+        r.structure.components[m].atoms[0].charge = 1;
+    }
+    Ok(r)
+}
+
 /// 陽イオンの金属の成分 (`Na+` を `count` 個)
 pub(crate) fn metal_cation(elem: &str, count: u32) -> structure::Component {
     structure::Component {

@@ -421,6 +421,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = aza_perhydro(n);
     n = acetimidate(n);
     n = primed_ring_substituent(n);
+    n = chalcogen_amino_acids(n);
     n = lowercase_o_ester_locant(n);
     n = amine_acid_chloride_salt(n);
     n = pseudo_halide_words(n);
@@ -1989,6 +1990,18 @@ const AA: &[(&str, &str, &str)] = &[
     ("homoserin", "2S", "2R"),
     ("serin", "2S", "2R"),
     ("threonin", "2S,3R", "2R,3S"),
+    ("selenomethionin", "2S", "2R"),
+    ("selenoethionin", "2S", "2R"),
+    ("selenohomocystein", "2S", "2R"),
+    ("selenocystein", "2R", "2S"),
+    ("selenohomocystin", "2S,2'S", "2R,2'R"),
+    ("selenocystin", "2R,2'R", "2S,2'S"),
+    ("selenolanthionin", "2R,2'R", "2S,2'S"),
+    ("selenocystathionin", "2R,2'S", "2S,2'R"),
+    ("homocystin", "2S,2'S", "2R,2'R"),
+    ("cystin", "2R,2'R", "2S,2'S"),
+    ("lanthionin", "2R,2'R", "2S,2'S"),
+    ("cystathionin", "2R,2'S", "2S,2'R"),
     ("methionin", "2S", "2R"),
     ("ethionin", "2S", "2R"),
     ("homocystein", "2S", "2R"),
@@ -2008,6 +2021,32 @@ const AA: &[(&str, &str, &str)] = &[
     ("aspart", "2S", "2R"),
     ("glutam", "2S", "2R"),
 ];
+
+/// `seleno-L-methionine` → `L-selenomethionine`。番号のない `Di-Boc-L-cystine`, `Dimethylcystine`,
+/// `Bis(Fmoc)-cystine` の 2 つの基は 2 つの N に 1 つずつ (`N,N'-`)。
+fn chalcogen_amino_acids(n: Normalized) -> Normalized {
+    let lo = n.text.to_ascii_lowercase();
+    if !["cystin", "lanthionin", "cystathionin", "seleno-"].iter().any(|w| lo.contains(w)) {
+        return n;
+    }
+    for (i, _) in lo.match_indices("seleno-") {
+        let r = &lo[i + 7..];
+        let cfg = ["dl-", "d-", "l-"].iter().find(|c| r.starts_with(**c)).map_or(0, |c| c.len());
+        if cfg > 0 && ["methionin", "ethionin", "cystein", "homocystein", "cystin", "homocystin", "lanthionin", "cystathionin"].iter().any(|w| r[cfg..].starts_with(w)) && (i == 0 || !lo.as_bytes()[i - 1].is_ascii_alphanumeric()) {
+            return chalcogen_amino_acids(assemble(&n, &[Piece::Src(0..i), Piece::Src(i + 7..i + 7 + cfg), Piece::Src(i..i + 6), Piece::Src(i + 7 + cfg..lo.len())]));
+        }
+    }
+    let first = lo.split(' ').next().unwrap_or("");
+    let acid = ["cystin", "lanthionin", "cystathionin"].iter().filter_map(|w| first.find(w)).min();
+    if let Some(at) = acid {
+        let head = &first[..at];
+        let two = head.starts_with("bis(") || head.starts_with("bis-") || head.starts_with("di") && !head.starts_with("dia") || head.starts_with("diac");
+        if two && !head.contains('\'') && !head.bytes().any(|c| c.is_ascii_digit()) && !head.contains("n-") {
+            return assemble(&n, &[Piece::Lit("N,N'-", 0), Piece::Src(0..lo.len())]);
+        }
+    }
+    n
+}
 
 /// `n-butyl` (直鎖の n), `t-butyl`/`s-butyl`/`i-propyl` の略記と、倍数の後のハイフン
 /// (`di-tert-butyl`, `di-n-octyl`) を直す。

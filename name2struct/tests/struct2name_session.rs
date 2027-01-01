@@ -1557,3 +1557,52 @@ fn phosphorus_and_arsenic_analogues() {
         same(name, same_as);
     }
 }
+
+/// 名前の後ろに書いた同位体と、試薬・登録名の注記。
+#[test]
+fn isotopes_after_the_name_and_registry_notes() {
+    for (name, want) in [
+        ("quinoline-13C9", "N1=[13CH][13CH]=[13CH][13C]2=[13CH][13CH]=[13CH][13CH]=[13C]12"),
+        ("2-Methylpropane-1-13C", "[13CH3]C(C)C"),
+        ("L-Alanine-13C3,15N", "[13CH3][13C@H]([15NH2])[13C](=O)O"),
+        ("L-Alanine-3,3,3-d3", "[2H]C([2H])([2H])[C@H](N)C(=O)O"),
+        ("L-Tyrosine-1-13C", "N[C@@H](Cc1ccc(O)cc1)[13C](=O)O"),
+        ("L-Alanine-2-d", "C[C@]([2H])(N)C(=O)O"),
+        ("Sodium acetate-13C2", "[Na+].[13CH3][13C](=O)[O-]"),
+        ("toluene-(methyl-13C)", "[13CH3]c1ccccc1"),
+        ("glycine-2-13C,15N, 99 atom % 13C, 98 atom % 15N, 97% (CP)", "[15NH2][13CH2]C(=O)O"),
+        ("2,4,5-Trichlorophenol-13C6", "O[13c]1[13cH][13c](Cl)[13c](Cl)[13cH][13c]1Cl"),
+        ("Benzyl azide, >=98% (HPLC)", "[N-]=[N+]=NCc1ccccc1"),
+        ("3-phenylpropanamide (non-preferred name)", "NC(=O)CCc1ccccc1"),
+        ("3-phenylpropan-1-amine (non-preferred name) formate", "NCCCc1ccccc1.OC=O"),
+    ] {
+        same(name, want);
+    }
+    // 位置が決まらない標識と、`-dione` が途中で切れた名前は読まない
+    for name in ["pentane-13C2", "hexanoic acid-d2", "cyclohexane-1,3-d"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
+
+/// シスチン・ランチオニン・シスタチオニンと、セレンのアミノ酸。
+#[test]
+fn disulfide_and_selenium_amino_acids() {
+    for (name, want) in [
+        ("L-cystine", "N[C@@H](CSSC[C@H](N)C(=O)O)C(=O)O"),
+        ("L-cystathionine", "N[C@@H](CCSC[C@H](N)C(=O)O)C(=O)O"),
+        ("dimethyl L-cystinate", "COC(=O)[C@@H](N)CSSC[C@H](N)C(=O)OC"),
+        ("N,N'-diacetylcystine", "CC(=O)NC(CSSCC(NC(C)=O)C(=O)O)C(=O)O"),
+        ("Di-Boc-cystine", "CC(C)(C)OC(=O)NC(CSSCC(NC(=O)OC(C)(C)C)C(=O)O)C(=O)O"),
+        ("L-Selenomethionine", "C[Se]CC[C@H](N)C(=O)O"),
+        ("seleno-L-methionine", "C[Se]CC[C@H](N)C(=O)O"),
+        ("Se-methyl-L-selenocysteine", "C[Se]C[C@H](N)C(=O)O"),
+        ("DL-selenocystine", "NC(C[Se][Se]CC(N)C(=O)O)C(=O)O"),
+        ("Triphenylphosphine oxide acetate", "O=P(c1ccccc1)(c1ccccc1)c1ccccc1.CC(=O)O"),
+        ("Sodium estradiol 3-glucuronide", "[Na+].C[C@@]12[C@H](CC[C@H]1[C@@H]1CCC=3C=C(C=CC3[C@H]1CC2)O[C@@H]1O[C@H](C(=O)[O-])[C@@H](O)[C@H](O)[C@H]1O)O"),
+    ] {
+        same(name, want);
+    }
+    for name in ["Selenoserine", "Tellurocystine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
