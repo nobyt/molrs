@@ -18,6 +18,7 @@ pub mod dehyphen;
 mod detect;
 mod cyclic;
 mod fallback;
+mod glycoside;
 mod isotope_suffix;
 mod lipid;
 use fallback::*;
@@ -472,6 +473,9 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     if let Some(r) = parse_inner_salt(name) {
+        return Ok(r);
+    }
+    if let Some(r) = glycoside::parse_glycoside(name) {
         return Ok(r);
     }
     if let Some(r) = silyl::parse_silylated(name, true).or_else(|| acetal::parse_acetal(name)) {

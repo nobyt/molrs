@@ -1661,3 +1661,22 @@ fn salt_words_and_mixtures() {
     // 硫酸抱合体の塩を、遊離の硫酸の塩に分けない
     assert!(name2struct::parse("Testosterone Sulfate Triethylamine Salt").is_err());
 }
+
+/// 母体の名前と糖の語 (`Testosterone beta-D-glucuronide`)。
+#[test]
+fn glycoside_words() {
+    for (name, want) in [
+        ("7-Hydroxycoumarin beta-D-glucuronide", "O=c1ccc2ccc(O[C@@H]3O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]3O)cc2o1"),
+        ("4-nitrophenol glucuronide sodium salt", "[Na+].O=[N+]([O-])c1ccc(O[C@@H]2O[C@H](C(=O)[O-])[C@@H](O)[C@H](O)[C@H]2O)cc1"),
+        ("4-nitrophenol glucuronide methyl ester", "O=[N+]([O-])c1ccc(O[C@@H]2O[C@H](C(=O)OC)[C@@H](O)[C@H](O)[C@H]2O)cc1"),
+        ("Ethyl glucoside", "CCO[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Decyl alpha-D-glucoside", "CCCCCCCCCCO[C@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Benzoic acid acyl glucuronide", "O=C(c1ccccc1)O[C@@H]1O[C@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O"),
+        ("Estradiol 3-glucoside", "C[C@]12CC[C@H]3[C@@H](CCc4cc(O[C@@H]5O[C@H](CO)[C@@H](O)[C@H](O)[C@H]5O)ccc43)[C@@H]1CC[C@@H]2O"),
+        ("tert-Butyl glucoside", "CC(C)(C)O[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O"),
+    ] {
+        same(name, want);
+    }
+    // OH が 2 つあって位置がない
+    assert!(name2struct::parse("Estradiol glucoside").is_err());
+}
