@@ -429,8 +429,13 @@ impl<'a> Lexer<'a> {
 
     /// 付加水素 `1H,3H` (括弧の中身全体)。
     pub fn added_h(&self, s: usize, e: usize) -> Option<Vec<Locant>> {
-        let (v, q) = self.h_list(s, e)?;
+        let (mut v, q) = self.h_list(s, e)?;
         if q == e {
+            for l in &mut v {
+                if self.byte(l.span.end) == Some(b'H') {
+                    l.span.end += 1;
+                }
+            }
             Some(v)
         } else {
             None

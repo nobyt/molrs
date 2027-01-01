@@ -653,9 +653,11 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     }
     // `ethane-1,2-diyl bis(phosphate)`, `1,4-phenylene bis(trihydrogen diphosphate)`: 結合点ごとに陰イオンを 1 つずつ
     let lead = words.iter().take_while(|w| matches!(w, WordAst::Ion { def, .. } if def.kind == IonKind::Cation)).count();
-    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, .. }] = words[lead..] {
+    if let [WordAst::Subst(s), WordAst::Ion { def, mult, charge: None, iso_span, span: ispan, .. }] = words[lead..] {
         if *mult > 1 && s.is_substituent() && s.word_mult == 1 && def.kind == (IonKind::Anion { covalent: false }) {
             let mut f = build_subst(s, ctx)?;
+            let sub_all: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(s.span.clone(), AnnotationKind::Substituent, sub_all, vec![]);
             // `…diylbis(methylene) bis(phosphate)`
             reduce_linked_attach(&mut f, *mult);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
@@ -666,6 +668,12 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
                     let Some(o) = (0..x.atoms.len()).find(|&i| x.atoms[i].charge < 0) else { return Err(BuildError::Semantic("not enough anionic sites for substituents".into())) };
                     x.atoms[o].charge += 1;
                     x.attach = vec![(o, 1)];
+                    let x_all: Vec<usize> = (0..x.atoms.len()).collect();
+                    x.annotate(ispan.clone(), AnnotationKind::Component, x_all, vec![]);
+                    if let Some(isp) = iso_span {
+                        let iso_atoms: Vec<usize> = (0..x.atoms.len()).filter(|&i| x.atoms[i].isotope.is_some()).collect();
+                        x.annotate(isp.clone(), AnnotationKind::Isotope, iso_atoms, vec![]);
+                    }
                     f.attach_sub(a, &x)?;
                 }
                 if lead > 0 {
@@ -680,6 +688,8 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
     if let [WordAst::Subst(s), WordAst::Subst(acid)] = words[..] {
         if acid.word_mult > 1 && acid.acid_h == 1 && !acid.is_substituent() && s.is_substituent() && s.word_mult == 1 {
             let mut f = build_subst(s, ctx)?;
+            let sub_all: Vec<usize> = (0..f.atoms.len()).collect();
+            f.annotate(s.span.clone(), AnnotationKind::Substituent, sub_all, vec![]);
             let points: Vec<usize> = f.attach.iter().flat_map(|&(a, o)| std::iter::repeat_n(a, o as usize)).collect();
             if points.len() != acid.word_mult as usize {
                 return Err(BuildError::Semantic("ester groups do not match the number of anions".into()));
@@ -3092,10 +3102,17 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             for l in sx.locants.iter_mut() {
                 if let Some((a, h)) = l.text.clone().split_once('(') {
                     if let Some(h) = h.strip_suffix(')') {
+                        let base = l.span.start;
+                        let mut off = base + a.len() + 1;
                         for x in h.split(',') {
-                            if let Some(x) = x.strip_suffix('H') {
-                                sx.added_h.push(Locant { text: x.to_string(), span: l.span.clone(), lambda: None });
+                            if let Some(loc) = x.strip_suffix('H') {
+                                let sp = if off + x.len() <= l.span.end { off..off + x.len() } else { l.span.clone() };
+                                sx.added_h.push(Locant { text: loc.to_string(), span: sp, lambda: None });
                             }
+                            off += x.len() + 1;
+                        }
+                        if base + a.len() <= l.span.end {
+                            l.span = base..base + a.len();
                         }
                         l.text = a.to_string();
                     }
@@ -4437,15 +4454,19 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
     if !s.prefixes.iter().any(own) {
         return Ok(vec![]);
     }
-    let mut all: Vec<(usize, usize, &str)> = Vec::new();
+    let mut all: Vec<(usize, usize, &str, Span)> = Vec::new();
     for pre in &s.prefixes {
         let PrefixBody::Bridge(b) = &pre.body else { continue };
+        let bspan = match pre.locants.last() {
+            Some(l) if l.span.end + 1 < pre.span.end => (l.span.end + 1)..pre.span.end,
+            _ => pre.span.clone(),
+        };
         for pair in pre.locants.chunks(2) {
             let [la, lb] = pair else { return Err(BuildError::Locant("bridge needs locant pairs".into())) };
-            all.push((atom_at(f, la)?, atom_at(f, lb)?, b));
+            all.push((atom_at(f, la)?, atom_at(f, lb)?, b, bspan.clone()));
         }
     }
-    all.sort_by_cached_key(|&(a, b, _)| {
+    all.sort_by_cached_key(|&(a, b, _, _)| {
         let mut k = [label_key(&f.atoms[a].label), label_key(&f.atoms[b].label)];
         k.sort();
         k.reverse();
@@ -4453,7 +4474,7 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
     });
     let mut next = f.atoms.iter().filter(|x| x.scope == 0).filter_map(|x| x.label.parse::<u32>().ok()).max().unwrap_or(0) + 1;
     let mut starts = Vec::new();
-    for (a, b, text) in all {
+    for (a, b, text, bspan) in all {
         starts.push(next);
         let Some((ring, at)) = text.strip_prefix('@').and_then(|t| t.split_once('@')) else {
             next += text.chars().filter(char::is_ascii_uppercase).count() as u32;
@@ -4474,6 +4495,7 @@ fn ring_bridges(f: &mut Frag, s: &SubstAst) -> R<Vec<u32>> {
                 f.add_atom(t)
             })
             .collect();
+        f.annotate(bspan, AnnotationKind::Bridge, ids.clone(), vec![]);
         for i in 0..n {
             f.add_bond(ids[i], ids[(i + 1) % n], 1);
             if let Some(b) = f.bonds.last_mut() {

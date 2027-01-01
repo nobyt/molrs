@@ -130,6 +130,7 @@ pub(crate) fn parse_silylated(name: &str, words: bool) -> Option<ParseResult> {
         return None;
     }
     let mut r = crate::parse(base).ok().or_else(|| if base.contains(", ") && !base.ends_with('-') { crate::parse(&format!("{base}-")).ok() } else { None })?;
+    crate::retarget_result(&mut r, name);
     let [c] = r.structure.components.as_mut_slice() else { return None };
     if c.count > 1 || c.atoms.iter().any(|a| a.charge != 0 && a.element != "N" && a.element != "O") || c.charge() != 0 {
         return None;
@@ -177,10 +178,23 @@ pub(crate) fn parse_silylated(name: &str, words: bool) -> Option<ParseResult> {
         if pick.is_empty() {
             return None;
         }
+        let n_before = c.atoms.len();
         for i in pick {
             silylate(c, i, f.bulky);
         }
+        let added: Vec<usize> = (n_before..c.atoms.len()).collect();
+        if !added.is_empty() {
+            let off = name.find(base).map_or(0, |k| k + base.len());
+            let sp = crate::trim_byte_span(name, off..name.len());
+            if sp.start < sp.end {
+                c.annotations.push(crate::structure::SpanAnnotation {
+                    span: sp,
+                    kind: crate::structure::AnnotationKind::Substituent,
+                    atoms: added,
+                    bonds: vec![],
+                });
+            }
+        }
     }
-    r.name = name.to_string();
     Some(r)
 }

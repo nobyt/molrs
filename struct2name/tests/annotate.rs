@@ -29,6 +29,37 @@ fn assert_invariants(smi: &str, ann: &AnnotatedName) {
         assert!(a.span.start < a.span.end && a.span.end <= ann.name.len(), "{smi}: invalid span {:?} for '{}'", a.span, ann.name);
         assert!(ann.name.is_char_boundary(a.span.start) && ann.name.is_char_boundary(a.span.end), "{smi}: non-utf8 span");
         assert!(!a.atoms.is_empty() || !a.bonds.is_empty(), "{smi}: empty annotation");
+        let txt = ann.text(a);
+        assert!(
+            !txt.starts_with(['-', ',', ' ']) && !txt.ends_with(['-', ',', ' ']),
+            "{smi} ('{}'): stray punctuation in {:?} span {:?}",
+            ann.name,
+            a.kind,
+            txt
+        );
+        if matches!(
+            a.kind,
+            AnnotationKind::Parent
+                | AnnotationKind::FusionComponent
+                | AnnotationKind::Substituent
+                | AnnotationKind::Linker
+                | AnnotationKind::Suffix
+                | AnnotationKind::FunctionalClass
+                | AnnotationKind::Bridge
+                | AnnotationKind::Replacement
+                | AnnotationKind::Unsaturation
+                | AnnotationKind::Hydrogen
+        ) {
+            let has_alpha = txt.chars().any(|c| c.is_alphabetic());
+            let tiny_lower = txt.chars().count() == 1 && !txt.chars().next().unwrap().is_ascii_uppercase();
+            assert!(
+                has_alpha && !tiny_lower,
+                "{smi} ('{}'): suspicious {:?} span {:?}",
+                ann.name,
+                a.kind,
+                txt
+            );
+        }
         for &at in &a.atoms {
             assert!(at < n_kept, "{smi}: atom index {at} >= {n_kept}");
             covered[at] = true;
@@ -359,4 +390,78 @@ fn cli_flags_work() {
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid json from CLI");
     assert_eq!(v["name"].as_str(), Some("propan-2-ol"));
     assert_eq!(v["atom_count"].as_u64(), Some(4));
+}
+
+#[test]
+fn large_scale_sweep_regressions() {
+    // 1. 多価エステル陰イオン (propane-1,2,3-triyl trinitrate)
+    let smi = "O=[N+]([O-])OCC(CO[N+](=O)[O-])O[N+](=O)[O-]";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "propane-1,2,3-triyl trinitrate");
+    assert_invariants(smi, &ann);
+    assert_eq!(find_ann(&ann, "trinitrate", AnnotationKind::Component).unwrap().atoms.len(), 12);
+
+    // 2. 環橋 (9,10-dihydro-9,10-[1,2]benzenoanthracene)
+    let smi = "c1ccc2c(c1)C1c3ccccc3C2c2ccccc21";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "9,10-dihydro-9,10-[1,2]benzenoanthracene");
+    assert_invariants(smi, &ann);
+    assert_eq!(find_ann(&ann, "[1,2]benzeno", AnnotationKind::Bridge).unwrap().atoms.len(), 6);
+    assert_eq!(find_ann(&ann, "anthracene", AnnotationKind::Parent).unwrap().atoms.len(), 14);
+
+    // 3. 正規化書き換え後も正確なスパンを保つ (terphenyl, bis(methyl sulfate), dihydrogen phosphite, n_block_last)
+    let smi = "c1ccc(-c2ccc(-c3ccccc3)cc2)cc1";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "1,1':4',1''-terphenyl");
+    assert_invariants(smi, &ann);
+    assert_eq!(find_ann(&ann, "terphenyl", AnnotationKind::Parent).unwrap().atoms.len(), 18);
+
+    let smi = "COS(=O)(=O)[O-].COS(=O)(=O)[O-].C[n+]1ccccc1.C[n+]1ccccc1";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "bis(1-methylpyridin-1-ium) bis(methyl sulfate)");
+    assert_invariants(smi, &ann);
+    assert_eq!(find_ann(&ann, "sulfate", AnnotationKind::Component).unwrap().atoms.len(), 10);
+
+    let smi = "CCOP(O)O";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "ethyl dihydrogen phosphite");
+    assert_invariants(smi, &ann);
+    assert_eq!(find_ann(&ann, "dihydrogen", AnnotationKind::Substituent).unwrap().atoms.len(), 2);
+    assert_eq!(find_ann(&ann, "phosphite", AnnotationKind::Parent).unwrap().atoms.len(), 2);
+
+    let smi = "CC(C)CN(CC(=O)O)C(=O)Cc1coc2cc(OC)ccc12";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_invariants(smi, &ann);
+    assert!(find_ann(&ann, "1-benzofuran", AnnotationKind::Parent).is_some());
+    assert!(find_ann(&ann, "acetamido", AnnotationKind::Parent).is_some());
+
+    // 4. 付加水素 (2H), (1H,3H) が 'H' を含むこと
+    let smi = "O=C1CC(=O)c2ccccc21";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "1H-indene-1,3(2H)-dione");
+    assert_invariants(smi, &ann);
+    assert!(find_ann(&ann, "2H", AnnotationKind::Hydrogen).is_some());
+
+    // 5. -carbohydrazido / -imidamido の接尾語スパンが "o" 1 文字に潰れないこと
+    let smi = "O=C(O)c1ccc(NNC(=O)c2ccncc2)cc1";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_eq!(ann.name, "4-(pyridine-4-carbohydrazido)benzoic acid");
+    assert_invariants(smi, &ann);
+    assert!(find_ann(&ann, "carbohydrazido", AnnotationKind::Suffix).is_some());
+
+    // 6. 単核成分混在の `;` 多成分でスパンがずれないこと
+    let smi = "[H-].[B].CC1CCC(N1)C2=C(C=C(C=C2)F)Br.CO.[Na+]";
+    let ann = smiles_to_iupac_annotated(smi).unwrap();
+    assert_invariants(smi, &ann);
+    assert!(find_ann(&ann, "sodium(1+)", AnnotationKind::Component).is_some());
+    assert!(find_ann(&ann, "boron", AnnotationKind::Component).is_some());
+    assert!(find_ann(&ann, "hydride", AnnotationKind::Component).is_some());
+    assert!(find_ann(&ann, "pyrrolidine", AnnotationKind::Parent).is_some());
+
+    // 7. 非 ASCII UTF-8 (λ, 上付き文字) を annotate_name で正しくバイト位置変換すること
+    let smi = "O=S1(=O)CCCC1";
+    let ann = annotate_name("1λ⁶-thiolane-1,1-dione", smi).unwrap();
+    assert_invariants(smi, &ann);
+    assert!(find_ann(&ann, "thiolane", AnnotationKind::Parent).is_some());
+    assert!(find_ann(&ann, "dione", AnnotationKind::Suffix).is_some());
 }

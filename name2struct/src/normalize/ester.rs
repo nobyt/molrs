@@ -893,7 +893,15 @@ pub(super) fn dihydrogen_phosphite(n: Normalized) -> Normalized {
     if w.contains(' ') || !w.ends_with("yl") || w.ends_with("diyl") {
         return n;
     }
-    let pieces = [Piece::Lit("dihydroxy(", 0), Piece::Src(a..z), Piece::Lit("oxy)phosphane", z)];
+    let dh_start = t.len() - "dihydrogen phosphite".len();
+    let dh_end = dh_start + "dihydrogen".len();
+    let ph_start = t.len() - "phosphite".len();
+    let pieces = [
+        Piece::Map("dihydroxy", dh_start..dh_end),
+        Piece::Map("(", dh_start..t.len()),
+        Piece::Src(a..z),
+        Piece::Map("oxy)phosphane", ph_start..t.len()),
+    ];
     assemble(&n, &pieces)
 }
 

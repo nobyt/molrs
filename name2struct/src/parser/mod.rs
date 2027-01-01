@@ -1459,6 +1459,7 @@ impl<'a> Parser<'a> {
                             let l = locs.last_mut().unwrap();
                             let hs: Vec<String> = h.iter().map(|x| format!("{}H", x.text)).collect();
                             l.text = format!("{}({})", l.text, hs.join(","));
+                            l.span.end = close + 1;
                             leads.push((Some(locs), close + 2));
                         }
                     }
@@ -1536,10 +1537,10 @@ impl<'a> Parser<'a> {
     /// `ethanimidamido`, `pyridine-4-carbohydrazido`, `ethanethioamido`: アミド・ヒドラジドの接尾語の e を o に
     /// 変えた基 (P-66.1.4.4, P-66.3.2.3, P-66.4.1.3.5)。接尾語と、末端の N の結合点の 2 つに分けて読む。
     fn amido_suffix(&self, p: usize, end: usize) -> Vec<(Vec<SuffixAst>, usize)> {
-        let yl = |q: usize| SuffixAst { locants: vec![], mult: 1, def: &crate::lexicon::AMIDO, added_h: vec![], isotope: vec![], iso_span: None, span: q..q + 1, name_span: q..q + 1 };
+        let yl = |sp: std::ops::Range<usize>| SuffixAst { locants: vec![], mult: 1, def: &crate::lexicon::AMIDO, added_h: vec![], isotope: vec![], iso_span: None, span: sp.clone(), name_span: sp };
         let mut out = Vec::new();
         if p >= 8 && self.lx.at(p - 8, "hydrazido") && p < end {
-            out.push((vec![yl(p)], p + 1));
+            out.push((vec![yl(p - 8..p + 1)], p + 1));
         }
         let (locs, p1) = match self.lx.byte(p) {
             Some(b'-') => match self.lx.locant_list(p + 1, end) {
@@ -1552,8 +1553,8 @@ impl<'a> Parser<'a> {
             let q = p1 + w.len();
             if q <= end && self.lx.at(p1, w) {
                 if let Some(def) = SUFFIXES.iter().find(|d| d.names.contains(&name)) {
-                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q - 1, name_span: p1..q - 1 };
-                    out.push((vec![suf, yl(q - 1)], q));
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q, name_span: p1..q };
+                    out.push((vec![suf, yl(p1..q)], q));
                 }
             }
         }
@@ -1562,8 +1563,8 @@ impl<'a> Parser<'a> {
                 let Some(h) = name.strip_suffix('e').filter(|h| h.ends_with("hydrazid") || h.ends_with("amid") && !matches!(*h, "amid" | "carboxamid" | "sulfonamid" | "sulfinamid")) else { continue };
                 let q = p1 + h.len();
                 if q < end && self.lx.at(p1, h) && self.lx.lo_byte(q) == Some(b'o') {
-                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q, name_span: p1..q };
-                    out.push((vec![suf, yl(q)], q + 1));
+                    let suf = SuffixAst { locants: locs.clone(), mult: 1, def, added_h: vec![], isotope: vec![], iso_span: None, span: p..q + 1, name_span: p1..q + 1 };
+                    out.push((vec![suf, yl(p1..q + 1)], q + 1));
                 }
             }
         }
