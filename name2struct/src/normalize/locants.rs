@@ -429,7 +429,7 @@ pub(super) fn bracketed_ring_locants(n: Normalized) -> Normalized {
                 h0 -= 1;
             }
         }
-        let enclosed = h0 > 0 && b[h0 - 1] == b'(' && t[y + 2..].starts_with(')');
+        let enclosed = h0 > 0 && b[h0 - 1] == b'(' && t.get(y + 2..).unwrap_or("").starts_with(')');
         // 前は名前の先頭・括弧か、ロカントだけ (`4-[1,2,4]triazol-1-yl`)。`3-methyl-[1,2,4]oxadiazol-5-yl` の
         // methyl はこの環の接頭語なので囲まない
         let bare_front = h0 == 0 || matches!(b[h0 - 1], b'(' | b'[' | b' ' | b'{') || b[h0 - 1] == b'-' && {
