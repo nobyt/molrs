@@ -274,6 +274,18 @@ pub fn candidates(name: &str) -> Vec<String> {
     let t = added_h_locants(&t);
     let base = spiro_locants(&bis_primes(&yl_bracket(&amino_acid_config(&prime_chained_fusion(&n_prime(&rehyphen(&t)))))));
     let mut out = Vec::new();
+    // プライムを戻した候補が先 (gem 二置換の環としても読めてしまう)
+    if let Some(p) = biaryl_primes(&base) {
+        out.extend(finish(p));
+    }
+    out.extend(finish(base));
+    out.dedup();
+    out
+}
+
+/// エステルの語の切れ目を試した候補と、そのままの候補。
+fn finish(base: String) -> Vec<String> {
+    let mut out = Vec::new();
     let lc = base.to_ascii_lowercase();
     if lc.ends_with("ate") && !lc.contains("ium") {
         // エステルのアルキルの語 (`Ethyl5acetyl...carboxylate`, `methylN((1E)...)tryptophanate`)
@@ -386,6 +398,105 @@ fn yl_bracket(s: &str) -> String {
         from = k + 3;
     }
     out
+}
+
+/// 環の集合の、同じ数字 2 つのロカント `3,3-dimethylbiphenyl-4,4-diyl`, `22-bithiophen` の 2 つ目はプライムが抜けている。
+/// 両側の窒素の `N,N-bis((...)methylidene)...diamine`, `NN(...diyl)di...amide` も N,N'-。
+fn biaryl_primes(s: &str) -> Option<String> {
+    const UNITS: &[&str] = &["biphenyl", "bipyridin", "bithiophen", "binaphth", "bifuran", "bipyrimidin", "biquinolin", "bipyrrol", "bithiazol", "bibenzimidazol", "biindol"];
+    let lc = s.to_ascii_lowercase();
+    let (k, unit) = UNITS.iter().find_map(|u| lc.find(u).map(|k| (k, *u)))?;
+    if UNITS.iter().any(|u| lc[k + unit.len()..].contains(u)) {
+        return None;
+    }
+    let b = s.as_bytes();
+    // 環の集合の名前と同じ括弧の中の範囲 (角括弧 `[1,1-biphenyl]` の外は見ない)
+    let scope = |from: usize, to: usize| {
+        let (mut from, mut to) = (from, to);
+        let mut depth = 0;
+        while from > 0 && !(depth == 0 && matches!(b[from - 1], b'(' | b'[')) {
+            from -= 1;
+            depth += i32::from(matches!(b[from], b')' | b']')) - i32::from(matches!(b[from], b'(' | b'['));
+        }
+        depth = 0;
+        while to < b.len() && !(depth == 0 && matches!(b[to], b')' | b']')) {
+            depth += i32::from(matches!(b[to], b'(' | b'[')) - i32::from(matches!(b[to], b')' | b']'));
+            to += 1;
+        }
+        (from, to)
+    };
+    let (mut from, mut to) = scope(k, k);
+    // `3,5-dinitro(2,2-bithiophen)-5-yl`: 環の集合だけの括弧は外して見る
+    let mut own = (usize::MAX, usize::MAX);
+    if from > 0 && to < b.len() && !lc[from..k].contains(|c: char| c.is_ascii_alphabetic()) && !lc[k..to].contains(|c: char| c.is_ascii_digit()) {
+        own = (from - 1, to);
+        (from, to) = scope(from - 1, to + 1);
+    }
+    let level = |i: usize| if i == own.0 || i == own.1 { 0 } else { i32::from(matches!(b[i], b'(' | b'[')) - i32::from(matches!(b[i], b')' | b']')) };
+    let mut out = s[..from].to_string();
+    let mut n = 0;
+    let mut i = from;
+    let mut depth = 0;
+    while i < to {
+        depth += level(i);
+        if depth == 0 && b[i].is_ascii_digit() && (i == from || !(b[i - 1].is_ascii_digit() || b[i - 1] == b',')) {
+            let e = i + s[i..].find(|c: char| !(c.is_ascii_digit() || c == ',')).unwrap_or(s.len() - i);
+            let digits: Vec<char> = s[i..e].chars().filter(|c| *c != ',').collect();
+            let tail = s[e..].trim_start_matches('-');
+            // `2,2,6,6-tetra`: どの位置も 2 つずつ
+            let pairs = digits.len() % 2 == 0 && digits.chunks(2).all(|p| p[0] == p[1]) && digits.chunks(2).map(|p| p[0]).collect::<std::collections::BTreeSet<_>>().len() * 2 == digits.len();
+            if pairs && (multiplier_at(&tail.chars().take(8).collect::<Vec<_>>(), 0) == Some(digits.len()) || e <= k && digits.len() == 2 && lc[k..] == tail.to_ascii_lowercase()) {
+                let l: Vec<String> = digits.chunks(2).map(|p| format!("{0},{0}'", p[0])).collect();
+                out.push_str(&l.join(","));
+                out.push('-');
+                i = s.len() - tail.len();
+                n += 1;
+                continue;
+            }
+        }
+        out.push(b[i] as char);
+        i += 1;
+    }
+    // `4-nitrobiphenyl-4-yl`, `2-carbamoylbiphenyl-2-carboxylic acid`: 主特性基と同じロカントの置換基は、もう一方の環 (4'-nitro)
+    let tail = lc[k + unit.len()..to].trim_start_matches(|c: char| !c.is_ascii_digit());
+    // (`45bipyrimidin` のように違う位置でつながるものは決まらない)
+    let joint: Vec<char> = lc[..k].trim_end_matches(['-', ')', ']']).chars().rev().take_while(|c| c.is_ascii_digit() || *c == ',').filter(|c| *c != ',').collect();
+    let even = joint.len() < 2 || joint[0] == joint[1];
+    if let Some((at, _)) = tail.split_once('-').filter(|(at, word)| even && at.len() == 1 && !word.ends_with("ium") && word.chars().all(|c| c.is_ascii_alphabetic() || c == ' ') && !word.starts_with("di")) {
+        let mut d = 0;
+        let hits: Vec<usize> = (from..k)
+            .filter(|&i| {
+                d += level(i);
+                d == 0 && b[i] == at.as_bytes()[0] && b[i + 1] == b'-' && (i == from || b[i - 1] == b'-' || b[i - 1].is_ascii_alphabetic())
+            })
+            .collect();
+        // 置換基の位置は、前に足したプライムの数だけずれる
+        if let [i] = hits[..] {
+            let pre = s[i..k].to_string();
+            if let Some(q) = out.rfind(&pre).filter(|_| n == 0).or_else(|| out[from..].find(&s[i..(i + 6).min(k)]).map(|q| q + from)) {
+                out.insert(q + 1, '\'');
+                n += 1;
+            }
+        }
+    }
+    out.push_str(&s[to..]);
+    if n == 0 {
+        return None;
+    }
+    // `biphenyl-4,4'-diylbis(3-nitrobenzoate)`: ジオールのエステル
+    if let Some(q) = out.find("-diylbis(").filter(|q| out.ends_with("ate)") && is_outer_group(&out[q + 8..], out.len() - q - 9) && !out[..*q].contains('(')) {
+        out.insert(q + 5, ' ');
+    }
+    // 窒素 1 つに `...ylidene` は 1 つだけ
+    for (f, r) in [("N,N-bis(", "N,N'-bis("), ("NN-bis(", "N,N'-bis("), ("N,N-(", "N,N'-("), ("NN-(", "N,N'-("), ("NN(", "N,N'-(")] {
+        if let Some(j) = out.find(f).filter(|j| *j == 0 || out.as_bytes()[j - 1] == b'-') {
+            if !f.contains("bis") || out.contains("ylidene)") && out.ends_with("diamine") {
+                out.replace_range(j..j + f.len(), r);
+            }
+            break;
+        }
+    }
+    Some(out)
 }
 
 /// 乗法名の前の同じ数字 2 つ `44-(propane-1,1-diyl)bis(`, `33-benzene-1,4-diylbis(` = `4,4'-`、`nn(...)bis(` = `N,N'-`

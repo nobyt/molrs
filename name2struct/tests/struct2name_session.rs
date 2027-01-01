@@ -1719,3 +1719,29 @@ fn phosphines_and_azines() {
         assert!(name2struct::parse(bad).is_err(), "{bad}");
     }
 }
+
+/// ハイフンもプライムも抜けた登録名の環の集合。
+#[test]
+fn squashed_biaryls() {
+    for (name, want) in [
+        ("NN(33dimethylbiphenyl44diyl)bis(2methylpropanamide)", "CC(C)C(=O)Nc1ccc(cc1C)-c1ccc(NC(=O)C(C)C)c(C)c1"),
+        ("3bromoN(4nitrobiphenyl4yl)benzamide", "O=C(Nc1ccc(cc1)-c1ccc(cc1)[N+](=O)[O-])c1cccc(Br)c1"),
+        ("3(((E)(3nitro22bithiophen5yl)methylidene)amino)benzoicacid", "O=C(O)c1cccc(c1)/N=C/c1cc([N+](=O)[O-])c(s1)-c1cccs1"),
+        ("Biphenyl44diylbis(4bromo3nitrobenzoate)", "O=C(Oc1ccc(cc1)-c1ccc(OC(=O)c2ccc(Br)c([N+](=O)[O-])c2)cc1)c1ccc(Br)c([N+](=O)[O-])c1"),
+        ("NNbis((E)(4nitrophenyl)methylidene)biphenyl44diamine", "O=[N+]([O-])c1ccc(cc1)/C=N/c1ccc(cc1)-c1ccc(cc1)/N=C/c1ccc(cc1)[N+](=O)[O-]"),
+    ] {
+        same(name, want);
+    }
+}
+
+/// ロカントのない `…oxohydroquinolyl` は N で付く。
+#[test]
+fn oxohydro_rings_attach_at_n() {
+    for (name, want) in [
+        ("N-(3-chlorophenyl)-2-(4-methyl-2-oxohydroquinolyl)acetamide", "Cc1cc(=O)n(CC(=O)Nc2cccc(Cl)c2)c2ccccc12"),
+        ("Ethyl 2-(4-oxohydroquinolyl)acetate", "CCOC(=O)Cn1ccc(=O)c2ccccc12"),
+        ("2-furyl-N-[2,2,2-trichloro-1-(4-methyl-6-oxohydropyrimidinyl)ethyl]carboxamide", "O=C(NC(C(Cl)(Cl)Cl)n1cnc(C)cc1=O)c1ccco1"),
+    ] {
+        same(name, want);
+    }
+}
