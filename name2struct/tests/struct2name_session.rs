@@ -1493,3 +1493,46 @@ fn old_words_and_brackets() {
         same(name, same_as);
     }
 }
+
+/// PubChem の計算名にだけ出る語 (アシル基、コリン、配位子の成分名)
+#[test]
+fn pubchem_computed_words() {
+    for (name, same_as) in [
+        ("ethyl 4-carbonazidoylbenzoate", "CCOC(=O)c1ccc(cc1)C(=O)N=[N+]=[N-]"),
+        ("N-[3-(N-aminocarbamohydrazonoyl)phenyl]acetamide", "CC(=O)Nc1cccc(c1)C(=NN)NN"),
+        ("1-(2-phenoxyethynoxy)butane", "CCCCOC#COc1ccccc1"),
+        ("O-trimethylsilyl ethanethioate", "CC(=S)O[Si](C)(C)C"),
+        ("10,10-Dimethyl-5-phenylacridophosphine", "CC1(C2=CC=CC=C2P(C3=CC=CC=C31)C4=CC=CC=C4)C"),
+        ("3-Chloro-6-methyl-8-iodoniatricyclo[7.4.0.02,7]trideca-1(13),2,4,6,9,11-hexaene", "CC1=C2C(=C(C=C1)Cl)C3=CC=CC=C3[I+]2"),
+        ("(2-aminophenyl) N-methylcarbamoperoxoate", "CNC(=O)OOC1=CC=CC=C1N"),
+        ("N'-methyl-3-hydroxy-2-naphthohydrazide", "CNNC(=O)c1cc2ccccc2cc1O"),
+        ("Sodium;iron(4+);nitroxyl anion", "[N-]=O.[Na+].[Fe+4]"),
+        ("iron;bis(methanone)", "[Fe].[CH-]=O.[CH-]=O"),
+        ("zinc;hydroxymethanone;dioxidanium", "[Zn].[C-](=O)O.[OH3+].[OH3+]"),
+        ("Oxoniobium;pentahydrochloride", "O=[Nb].Cl.Cl.Cl.Cl.Cl"),
+        ("Diethyloxonio(trifluoro)boranuide", "CC[O+](CC)[B-](F)(F)F"),
+        ("(R)-methyl phenyl sulfoxide", "C[S@@](=O)C1=CC=CC=C1"),
+        ("4-Chlorophenyl methyl sulfoxide, (S)-", "C[S@](=O)C1=CC=C(C=C1)Cl"),
+        ("yttrium;(2-methylpropan-2-yl)oxymethanone", "[Y].CC(C)(C)O[C-]=O"),
+    ] {
+        same(name, same_as);
+    }
+    // 1 つだけの名前は読まない
+    assert!(name2struct::parse("phenylmethanone").is_err());
+}
+
+/// CAS の索引名で hydroxy の後の酸の語はエステル、`X-p-…phenyl ether` は 2 つの基
+#[test]
+fn index_esters_and_ortho_pairs() {
+    for (name, same_as) in [
+        ("Phenethylamine, N-ethyl-N-(4-hydroxybutyl)-4-methoxy-alpha-methyl-, 3,4,5-trimethoxybenzoate", "CCN(CCCCOC(=O)C1=CC(=C(C(=C1)OC)OC)OC)C(C)CC2=CC=C(C=C2)OC"),
+        ("Piperidine, 1-butyl-4-hydroxy-, benzoate, hydrochloride", "CCCCN1CCC(CC1)OC(=O)C2=CC=CC=C2.Cl"),
+        ("Cyclohexane, 5-ethoxy-1,3-dihydroxy-2-nitro-, diacetate", "CCOC1CC(C(C(C1)OC(=O)C)[N+](=O)[O-])OC(=O)C"),
+        ("Quinolinium, 8-hydroxy-1-methyl-, acetate", "CC(=O)[O-].C[N+]1=CC=CC2=C1C(=CC=C2)O"),
+        ("1-Bromocyclopentyl-o-chlorophenyl ketone", "C1CCC(C1)(C(=O)C2=CC=CC=C2Cl)Br"),
+        ("4-Chloro-m-tolyl-p-nitrophenyl ether", "CC1=C(C=CC(=C1)OC2=CC=C(C=C2)[N+](=O)[O-])Cl"),
+        ("p-Chlorobenzyl-p-chlorophenyl sulfoxide, (R)-", "C1=CC(=CC=C1C[S@@](=O)C2=CC=C(C=C2)Cl)Cl"),
+    ] {
+        same(name, same_as);
+    }
+}

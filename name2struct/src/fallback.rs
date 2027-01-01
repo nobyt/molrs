@@ -468,6 +468,61 @@ pub(crate) fn parse_cas_bare_ester(name: &str) -> Option<ParseResult> {
     cands.into_iter().find_map(|(mult, acyl)| bare_ester_with(name, r0.clone(), mult, &acyl))
 }
 
+/// `(R)-methyl phenyl sulfoxide`, `4-Chlorophenyl methyl sulfoxide, (S)-`: 基の中に中心のなかった番号なしの R/S は、
+/// 2 つの基の間の S のもの
+pub(crate) fn sulfoxide_centre(r: &mut ParseResult) {
+    use structure::{BondOrder, StereoDescriptor};
+    for c in &mut r.structure.components {
+        let mut open = c.stereo.iter().enumerate().filter(|(_, d)| matches!(d, StereoDescriptor::Unresolved { .. }));
+        let (Some((k, StereoDescriptor::Unresolved { text, .. })), None) = (open.next(), open.next()) else { continue };
+        let Some(cip) = ['R', 'S'].into_iter().find(|x| text.eq_ignore_ascii_case(&x.to_string())) else { continue };
+        let centres: Vec<usize> = (0..c.atoms.len())
+            .filter(|&i| {
+                let nb: Vec<(usize, BondOrder)> = c.bonds.iter().filter(|b| b.a == i || b.b == i).map(|b| (if b.a == i { b.b } else { b.a }, b.order)).collect();
+                c.atoms[i].element == "S"
+                    && nb.len() == 3
+                    && nb.iter().filter(|x| x.1 == BondOrder::Double && c.atoms[x.0].element == "O").count() == 1
+                    && nb.iter().filter(|x| x.1 == BondOrder::Single && c.atoms[x.0].element == "C").count() == 2
+            })
+            .collect();
+        if let [atom] = centres[..] {
+            c.stereo[k] = StereoDescriptor::Tetrahedral { atom, cip, mode: structure::StereoMode::Absolute };
+        }
+    }
+}
+
+/// CAS `Phenethylamine, N-ethyl-N-(4-hydroxybutyl)-…-, 3,4,5-trimethoxybenzoate`, `Piperidine, 1-butyl-4-hydroxy-, benzoate, hydrochloride`:
+/// 置換基に hydroxy のある索引名の後の、位置のない酸の語は、塩ではなくその OH のエステル (OH の数の合うときだけ)
+pub(crate) fn parse_cas_hydroxy_ester(name: &str) -> Option<ParseResult> {
+    const ACIDS: &[&str] = &["benzoate", "acetate", "propionate", "propanoate", "butyrate", "butanoate", "valerate", "carbamate", "nicotinate", "cinnamate"];
+    if !name.is_ascii() || name.contains(';') || name.contains("(ester)") {
+        return None;
+    }
+    let words: Vec<&str> = name.split(", ").collect();
+    let k = (2..words.len()).find(|&k| words[k - 1].ends_with('-') && words[k - 1].to_ascii_lowercase().contains("hydroxy"))?;
+    let salts = |w: &&str| matches!(w.to_ascii_lowercase().as_str(), "hydrochloride" | "monohydrochloride" | "dihydrochloride" | "hydrobromide" | "monohydrobromide" | "hydriodide");
+    let acid = words[k].to_ascii_lowercase();
+    if words[0].contains(' ') || words[0].to_ascii_lowercase().ends_with("acid") || acid.contains(' ') || !ACIDS.iter().any(|a| acid.ends_with(a)) || !words[k + 1..].iter().all(salts) {
+        return None;
+    }
+    // `2-acetate` は OH の位置の番号 (`3,4,5-trimethoxybenzoate` は酸の置換基の位置)
+    if acid.split_once('-').is_some_and(|(l, _)| !l.is_empty() && !l.contains(',') && l.bytes().all(|c| c.is_ascii_digit() || c == b'\'') && ACIDS.contains(&&acid[l.len() + 1..])) {
+        return None;
+    }
+    let mut base: Vec<&str> = words[..k].to_vec();
+    base.extend(&words[k + 1..]);
+    let r0 = parse(&base.join(", ")).ok()?;
+    // `Quinolinium, 8-hydroxy-1-methyl-, acetate`: 陽イオンなら酸の語は対イオン
+    if r0.structure.components.iter().flat_map(|c| c.atoms.iter().map(move |a| a.charge as i32 * c.count as i32)).sum::<i32>() != 0 {
+        return None;
+    }
+    let mut cands: Vec<(usize, &str)> = [("tri", 3), ("di", 2)].iter().filter_map(|(m, n)| acid.strip_prefix(m).filter(|r| ACIDS.contains(r)).map(|r| (*n, r))).collect();
+    if cands.is_empty() {
+        cands.push((1, &acid));
+    }
+    cands.into_iter().find_map(|(mult, acyl)| bare_ester_with(name, r0.clone(), mult, acyl))
+}
+
 pub(crate) fn bare_ester_with(name: &str, mut r: ParseResult, mult: usize, acyl: &str) -> Option<ParseResult> {
     let a = parse(acyl).ok()?;
     let [ac] = &a.structure.components[..] else {
@@ -1142,4 +1197,83 @@ pub(crate) fn protonate_amine(c: &mut structure::Component) -> bool {
     c.atoms[i].hydrogens += 1;
     c.atoms[i].charge += 1;
     true
+}
+
+/// PubChem (Lexichem) の塩・錯体の成分名のうち、陰イオンの電荷が名前に出ないもの。
+/// `methanone` は [CH-]=O、`hydroxymethanone` は [C-](=O)O、`ethanone` は C[C-]=O (中性ならアルデヒドか酸の名前になる)。
+/// `dioxidanium` は [OH3+] 2 個。`;` で区切った成分だけに使う。
+pub(crate) fn parse_ligand_components(name: &str) -> Option<ParseResult> {
+    const ACYL: &[(&str, &str)] = &[
+        ("methanone", "oxomethanide"),
+        ("ethanone", "1-oxoethan-1-ide"),
+        ("propan-1-one", "1-oxopropan-1-ide"),
+        ("butan-1-one", "1-oxobutan-1-ide"),
+        ("2-methylpropan-1-one", "2-methyl-1-oxopropan-1-ide"),
+        ("2,2-dimethylpropan-1-one", "2,2-dimethyl-1-oxopropan-1-ide"),
+        ("nitroxyl anion", "oxoazanide"),
+        ("oxidanium", "oxidanium"),
+    ];
+    const MULT: &[(&str, usize)] = &[("bis(", 2), ("tris(", 3), ("tetrakis(", 4), ("pentakis(", 5), ("hexakis(", 6), ("heptakis(", 7), ("octakis(", 8)];
+    const DI: &[(&str, usize)] = &[("di", 2), ("tri", 3), ("tetra", 4), ("penta", 5), ("hexa", 6), ("hepta", 7), ("octa", 8), ("nona", 9), ("deca", 10), ("dodeca", 12)];
+    if !name.contains(';') || !name.is_ascii() {
+        return None;
+    }
+    let mut rest: Vec<&str> = Vec::new();
+    let mut ligands: Vec<(String, usize)> = Vec::new();
+    for part in name.split(';') {
+        let t = part.trim().to_ascii_lowercase();
+        let (core, n) = MULT.iter().find_map(|m| Some((t.strip_prefix(m.0)?.strip_suffix(')')?, m.1))).unwrap_or((t.as_str(), 1));
+        let (core, n) = match core.strip_suffix("oxidanium").and_then(|d| DI.iter().find(|x| x.0 == d)) {
+            Some(d) => ("oxidanium", n * d.1),
+            None => (core, n),
+        };
+        if let Some(a) = ACYL.iter().find(|a| a.0 == core) {
+            ligands.push((a.1.to_string(), n));
+            continue;
+        }
+        // `phenylmethanone`, `(2-methylpropan-2-yl)oxymethanone`: 置換基が 1 つだけの methanone
+        if let Some(x) = core.strip_suffix("methanone").filter(|x| !x.is_empty() && !x.ends_with('-')) {
+            if parse_single(core).is_err() {
+                let anion = format!("({x})(oxo)methanide");
+                if parse_single(&anion).is_ok() {
+                    ligands.push((anion, n));
+                    continue;
+                }
+            }
+        }
+        rest.push(part);
+    }
+    if ligands.is_empty() || ligands.iter().all(|l| l.0 == "oxidanium" && l.1 == 1) {
+        return None;
+    }
+    let mut r: Option<ParseResult> = None;
+    if !rest.is_empty() {
+        r = Some(parse(&rest.join(";")).ok()?);
+    }
+    for (t, n) in ligands {
+        let mut x = parse_single(&t).ok()?;
+        for c in &mut x.structure.components {
+            c.count *= n as u32;
+        }
+        match &mut r {
+            Some(r) => r.structure.components.extend(x.structure.components),
+            None => r = Some(x),
+        }
+    }
+    let mut r = r?;
+    r.name = name.to_string();
+    r.normalized = name.trim().to_string();
+    // 相手の陰イオンを別に読んだので、`sodium` などは中性の原子になっている
+    for c in &mut r.structure.components {
+        if let [a] = &mut c.atoms[..] {
+            if a.charge == 0 && a.hydrogens == 0 {
+                a.charge = match a.element.as_str() {
+                    "Li" | "Na" | "K" | "Rb" | "Cs" => 1,
+                    "Mg" | "Ca" | "Sr" | "Ba" => 2,
+                    _ => 0,
+                };
+            }
+        }
+    }
+    Some(r)
 }

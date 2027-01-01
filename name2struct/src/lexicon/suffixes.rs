@@ -176,6 +176,8 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["carboosthioperoxoate"], AddGroup, &[("C(=O)O[S-]", 1)]),
     s(&["carbosothioperoxoic acid"], AddGroup, &[("C(=O)SO", 1)]),
     s(&["carbosothioperoxoate"], AddGroup, &[("C(=O)S[O-]", 1)]),
+    s(&["sulfonoperoxoic acid"], AddGroup, &[("S(=O)(=O)OO", 1)]),
+    s(&["sulfonoperoxoate"], AddGroup, &[("S(=O)(=O)O[O-]", 1)]),
     s(&["sulfonodithioperoxoate"], AddGroup, &[("S(=O)(=O)S[S-]", 1)]),
     s(&["sulfonoosthioperoxoate"], AddGroup, &[("S(=O)(=O)O[S-]", 1)]),
     s(&["sulfonosothioperoxoate"], AddGroup, &[("S(=O)(=O)S[O-]", 1)]),

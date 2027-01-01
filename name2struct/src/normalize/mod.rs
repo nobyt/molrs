@@ -274,6 +274,7 @@ pub fn normalize(name: &str) -> Normalized {
     n = chemdiv_lone_hydro_in_compound_yl(n);
     n = flavonoid::flavonoid_glycoside(n);
     n = glycoside_hyphen_space(n);
+    n = ortho_class_pair(n);
     n = paren_fusion_prefix_locant(n);
     n = primed_dipyridyl(n);
     n = bracket_bis_parent(n);
@@ -2305,6 +2306,25 @@ fn ene_before_yne(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// `1-Bromocyclopentyl-o-chlorophenyl ketone`, `p-Nitrophenyl-m-tolyl ether`: 官能種類名の前の `…yl-[omp]-…phenyl` は
+/// 2 つの基 (1 つの基なら 2 か所の位置が要る) → 2 語
+fn ortho_class_pair(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some((w, rest)) = lo.split_once(' ') else { return n };
+    let class = rest.split(',').next().unwrap_or("");
+    if !matches!(class, "ketone" | "ether" | "sulfide" | "sulfone" | "sulfoxide" | "selenide") {
+        return n;
+    }
+    let Some(k) = ["yl-o-", "yl-m-", "yl-p-"].iter().filter_map(|x| w.rfind(x)).max() else { return n };
+    let (a, b) = (&w[..k + 2], &w[k + 5..]);
+    let plain = |x: &str| x.bytes().all(|c| c.is_ascii_lowercase());
+    if !plain(b) || !["phenyl", "tolyl", "anisyl"].iter().any(|e| b.ends_with(e)) || a.starts_with("bis") || a.starts_with("di-") || a.starts_with("di(") {
+        return n;
+    }
+    assemble(&n, &[Piece::Src(0..k + 2), Piece::Lit(" ", k + 2), Piece::Src(k + 3..t.len())])
 }
 
 /// `[4-(trifluoromethyl)phenyl](1H-indol-2-yl) ketone`: 2 つの括弧の基を 1 語にした官能種類名 → 2 語
