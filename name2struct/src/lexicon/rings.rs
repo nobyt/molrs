@@ -591,6 +591,20 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: false, ..r("morin", "morin", "O1C(=C(O)C(=O)c2c(O)cc(O)cc12)c1c(O)cc(O)cc1", "1 2 3 - 4 - 4a 5 - 6 7 - 8 8a 1' 2' - 3' 4' - 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("genistein", "genistein", "O1C=C(C(=O)c2c(O)cc(O)cc12)c1ccc(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("daidzein", "daidzein", "O1C=C(C(=O)c2ccc(O)cc12)c1ccc(O)cc1", "1 2 3 4 - 4a 5 6 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    // 配糖体の慣用名の母体 (normalize/flavonoid.rs)
+    RingDef { allow_suffix: false, ..r("scutellarein", "scutellarein", "O1C(=CC(=O)c2c(O)c(O)c(O)cc12)c1ccc(O)cc1", "1 2 3 4 - 4a 5 - 6 - 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("isoscutellarein", "isoscutellarein", "O1C(=CC(=O)c2c(O)cc(O)c(O)c12)c1ccc(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 - 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("hypolaetin", "hypolaetin", "O1C(=CC(=O)c2c(O)cc(O)c(O)c12)c1cc(O)c(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 - 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("tricetin", "tricetin", "O1C(=CC(=O)c2c(O)cc(O)cc12)c1cc(O)c(O)c(O)c1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' - 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("herbacetin", "herbacetin", "O1C(=C(O)C(=O)c2c(O)cc(O)c(O)c12)c1ccc(O)cc1", "1 2 3 - 4 - 4a 5 - 6 7 - 8 - 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("orobol", "orobol", "O1C=C(C(=O)c2c(O)cc(O)cc12)c1cc(O)c(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("naringenin", "naringenin", "O1C(CC(=O)c2c(O)cc(O)cc12)c1ccc(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("eriodictyol", "eriodictyol", "O1C(CC(=O)c2c(O)cc(O)cc12)c1cc(O)c(O)cc1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("pinocembrin", "pinocembrin", "O1C(CC(=O)c2c(O)cc(O)cc12)c1ccccc1", "1 2 3 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("taxifolin", "taxifolin", "O1C(C(O)C(=O)c2c(O)cc(O)cc12)c1cc(O)c(O)cc1", "1 2 3 - 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("pelargonidin", "pelargonidin", "[O+]1=C(C(O)=CC2=C(O)C=C(O)C=C12)C1=CC=C(O)C=C1", "1 2 3 - 4 4a 5 - 6 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("cyanidin", "cyanidin", "[O+]1=C(C(O)=CC2=C(O)C=C(O)C=C12)C1=CC(O)=C(O)C=C1", "1 2 3 - 4 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("delphinidin", "delphinidin", "[O+]1=C(C(O)=CC2=C(O)C=C(O)C=C12)C1=CC(O)=C(O)C(O)=C1", "1 2 3 - 4 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' - 6'", sets::TRADITIONAL) },
     // flavylium = 2-phenylchromenylium (アントシアニジンの母体)。環の番号 1-8a と B 環の 1'-6'
     // 1 位が S, Se の `4-methylthioflavylium` (= 4-methyl + thioflavylium)
     RingDef { allow_suffix: false, ..r("thioflavylium", "thioflavylium", "[S+]1=C(C=CC2=CC=CC=C12)C1=CC=CC=C1", "1 2 3 4 4a 5 6 7 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },

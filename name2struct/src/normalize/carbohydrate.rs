@@ -532,7 +532,8 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
             let rest = &lo[k + stem.len()..];
             let pos = if keto { "2" } else { "1" };
             // glycosyl
-            for ring in ["pyranosyl", "furanosyl"] {
+            // (`pyranuronosyl` はウロン酸のテンプレート。アシル基 `...uronoyl` ではない)
+            for ring in ["pyranosyl", "furanosyl", "pyranuronosyl"] {
                 if rest.starts_with(ring) {
                     let e = k + stem.len() + ring.len();
                     // 置換基の始まり (`alpha-`/`beta-` を含む)
