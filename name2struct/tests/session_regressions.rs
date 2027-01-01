@@ -1885,9 +1885,9 @@ fn n_prefix_before_numbered_run_and_lambda4_ring_sulfur_yl() {
 
 #[test]
 fn hyphenated_carbamoylmethyl_amino_is_one_group() {
-    // 業者の `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形は CAS の N-アシル-N-メチル
+    // `carbamoylmethyl-amino` は (carbamoylmethyl)amino。ハイフンのない形も PubChem の題名では同じ (10:2)
     same("3-(carbamoylmethyl-amino)pyrrolidine", "NC(=O)CNC1CCNC1");
-    same("3-(carbamoylmethylamino)pyrrolidine", "CN(C(N)=O)C1CCNC1");
+    same("3-(carbamoylmethylamino)pyrrolidine", "NC(=O)CNC1CCNC1");
 }
 
 #[test]
