@@ -788,7 +788,7 @@ fn nucleotide_sugar(name: &str) -> Option<String> {
         '(' | '[' if closing(sugar, 0) == Some(sugar.len() - 1) => &sugar[1..sugar.len() - 1],
         _ => sugar,
     };
-    if !sugar.ends_with("osyl") || sugar.contains("osyl-") || sugar.contains("with ") || !sugar.contains("deoxy") && ["azido", "amino", "fluoro", "thio"].iter().any(|w| sugar.contains(w)) {
+    if !sugar.ends_with("osyl") || sugar.contains("osyl-") || sugar.contains("with ") || !sugar.contains("deoxy") && ["azido", "amino", "fluoro"].iter().any(|w| sugar.contains(w)) {
         return None;
     }
     let salt = salt.trim_start_matches([',', ' ']);
@@ -831,6 +831,156 @@ fn cytosine_n4(name: &str) -> Option<String> {
     let (k, n) = N4.iter().take(5).find_map(|n| outside(core, &format!("-{n}")).last().map(|&k| (k, n)))?;
     core[..k].ends_with([')', ']', 'l']).then_some(())?;
     build(&core[k + 1 + n.len()..], &core[..k])
+}
+
+/// 糖のエステルの語 `4,6-diacetate 2-benzoate`, `2,3-dibenzoate 4-p-toluenesulfonate` → `4,6-di-O-(acetyl)-2-O-(benzoyl)-`
+fn ester_prefixes(words: &str) -> Option<String> {
+    const ACYL: &[(&str, &str)] = &[
+        ("trifluoroacetate", "trifluoroacetyl"), ("acetate", "acetyl"), ("4-nitrobenzoate", "4-nitrobenzoyl"), ("p-nitrobenzoate", "4-nitrobenzoyl"), ("4-methylbenzoate", "4-methylbenzoyl"), ("4-chlorobenzoate", "4-chlorobenzoyl"),
+        ("4-hydroxybenzoate", "4-hydroxybenzoyl"), ("benzoate", "benzoyl"), ("trifluoromethanesulfonate", "trifluoromethanesulfonyl"), ("methanesulfonate", "methanesulfonyl"),
+        ("4-methylbenzenesulfonate", "4-methylbenzenesulfonyl"), ("p-toluenesulfonate", "4-methylbenzenesulfonyl"), ("2-methylpropanoate", "2-methylpropanoyl"), ("2,2-dimethylpropanoate", "2,2-dimethylpropanoyl"),
+        ("pivalate", "2,2-dimethylpropanoyl"), ("propanoate", "propanoyl"), ("butanoate", "butanoyl"), ("hexadecanoate", "hexadecanoyl"), ("octadecanoate", "octadecanoyl"), ("dodecanoate", "dodecanoyl"),
+        ("(9z)-9-octadecenoate", "(9Z)-octadec-9-enoyl"), ("oleate", "(9Z)-octadec-9-enoyl"), ("stearate", "octadecanoyl"), ("palmitate", "hexadecanoyl"),
+    ];
+    let mut out = String::new();
+    let mut used: Vec<u8> = Vec::new();
+    for w in words.split(' ') {
+        let low = w.to_ascii_lowercase();
+        let (locs, r) = low.split_once('-')?;
+        let n = locs.split(',').count();
+        for l in locs.split(',') {
+            let &[c] = l.as_bytes() else { return None };
+            if !(b'2'..=b'9').contains(&c) || used.contains(&c) {
+                return None;
+            }
+            used.push(c);
+        }
+        let (m, full) = match n {
+            1 => (["", ""], ""),
+            2 => (["di", "bis"], "di-"),
+            3 => (["tri", "tris"], "tri-"),
+            4 => (["tetra", "tetrakis"], "tetra-"),
+            5 => (["penta", "pentakis"], "penta-"),
+            _ => return None,
+        };
+        let acid = m.iter().filter_map(|m| r.strip_prefix(m)).find_map(|r| {
+            let r = r.strip_prefix('-').unwrap_or(r);
+            let r = r.strip_prefix('(').and_then(|x| x.strip_suffix(')')).filter(|x| !x.contains([')', '('])).unwrap_or(r);
+            ACYL.iter().find(|a| a.0 == r)
+        })?;
+        out.push_str(&format!("{locs}-{full}O-({})-", acid.1));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// CAS の倒置形で、語彙の規則では読めない並び:
+/// `Glucopyranoside, methyl, 2,3-dibenzoate, alpha-D-`, `a-D-Mannopyranoside,phenyl 1-thio-,2,3,4-tribenzoate`,
+/// `b-D-Glucopyranoside, phenylmethyl2-(acetylamino)-2-deoxy-`
+fn inverted_oside(name: &str) -> Option<String> {
+    let mut s = name.to_string();
+    for (a, b) in [("I(2)-", "beta-"), ("I+/--", "alpha-"), ("(9CI)", ""), ("(ester)", "")] {
+        s = s.replace(a, b);
+    }
+    let s = s.trim_end();
+    let c = *outside(s, ",").iter().find(|&&k| s[..k].to_ascii_lowercase().ends_with("oside"))?;
+    let head = s[..c].to_ascii_lowercase();
+    if head.contains([' ', '(', '[', ',']) || !(head.ends_with("pyranoside") || head.ends_with("furanoside")) {
+        return None;
+    }
+    // 括弧の外のコンマで、位置番号の中でないもの
+    let rest = &s[c + 1..];
+    let mut seg: Vec<&str> = Vec::new();
+    let mut from = 0;
+    for k in outside(rest, ",") {
+        let (a, b) = (rest[..k].chars().next_back(), rest[k + 1..].chars().next());
+        if !(a.is_some_and(|c| c.is_ascii_digit()) && b.is_some_and(|c| c.is_ascii_digit())) {
+            seg.push(rest[from..k].trim());
+            from = k + 1;
+        }
+    }
+    seg.push(rest[from..].trim());
+    seg.retain(|x| !x.is_empty());
+    // 末尾のアノマーと系列
+    let (mut anomer, mut series) = ("", "");
+    let mut stem = head.as_str();
+    for (a, x) in [("alpha-", "alpha-"), ("beta-", "beta-"), ("a-", "alpha-"), ("b-", "beta-")] {
+        if let Some(r) = stem.strip_prefix(a) {
+            (anomer, stem) = (x, r);
+            break;
+        }
+    }
+    for (a, x) in [("d-", "D-"), ("l-", "L-")] {
+        if let Some(r) = stem.strip_prefix(a) {
+            (series, stem) = (x, r);
+            break;
+        }
+    }
+    if let Some(l) = seg.last().map(|l| l.to_ascii_lowercase()) {
+        let (a, r) = if let Some(r) = l.strip_prefix("alpha-") { ("alpha-", r) } else if let Some(r) = l.strip_prefix("beta-") { ("beta-", r) } else { ("", l.as_str()) };
+        let d = match r {
+            "d-" | "d" => "D-",
+            "l-" | "l" => "L-",
+            "" if !a.is_empty() => "",
+            _ => "?",
+        };
+        if d != "?" {
+            if !a.is_empty() && !anomer.is_empty() || !d.is_empty() && !series.is_empty() {
+                return None;
+            }
+            if !a.is_empty() {
+                anomer = a;
+            }
+            if !d.is_empty() {
+                series = d;
+            }
+            seg.pop();
+        }
+    }
+    if series.is_empty() {
+        series = if stem.starts_with("rhamno") || stem.starts_with("fuco") { "L-" } else { "D-" };
+    }
+    let first = seg.first()?.to_string();
+    // `phenylmethyl2-(acetylamino)-`
+    let first = match outside(&first, "yl").into_iter().find(|&k| first[k + 2..].starts_with(|c: char| c.is_ascii_digit())) {
+        Some(k) if !first.contains(' ') => format!("{} {}", &first[..k + 2], &first[k + 2..]),
+        _ => first,
+    };
+    let sp = outside(&first, " ");
+    let (ag, mods) = match sp.as_slice() {
+        [] => (first.as_str(), ""),
+        [k] => (&first[..*k], &first[k + 1..]),
+        _ => return None,
+    };
+    if !(ag.ends_with("yl") || ag.ends_with("yl)")) || !(mods.is_empty() || mods.ends_with('-')) || mods.ends_with("bis-") || mods.ends_with("tris-") {
+        return None;
+    }
+    let (esters, word) = match &seg[1..] {
+        [] => (String::new(), String::new()),
+        [e] => match ester_prefixes(e) {
+            Some(x) => (x, String::new()),
+            // (S や N に付くエステルの語は読まれず、酸の混合物になる)
+            None if !["4-thio", "5-thio", "6-thio", "amino"].iter().any(|w| mods.contains(w))
+                && ["tetra", "tri", "di", "penta", "hexa"].iter().filter_map(|m| e.strip_prefix(m)).any(|a| matches!(a, "acetate" | "benzoate" | "methanesulfonate")) => (String::new(), format!(" {e}")),
+            None => return None,
+        },
+        _ => return None,
+    };
+    // アノマーの書かれていない `Glucopyranoside, ethyl` は語彙の規則 (β) にまかせる
+    if anomer.is_empty() && mods.is_empty() && seg.len() == 1 && name.contains("oside, ") {
+        return None;
+    }
+    Some(format!("{ag} {esters}{mods}{anomer}{series}{stem}{word}"))
+}
+
+/// 普通の並びで、エステルの語が 2 つ以上あるか、酢酸・安息香酸以外のもの
+/// `methyl alpha-D-glucopyranoside 3-benzoate 2,6-bis(4-methylbenzenesulfonate)`
+fn mixed_esters(name: &str) -> Option<String> {
+    let low = name.to_ascii_lowercase();
+    let k = ["pyranoside ", "furanoside "].iter().filter_map(|w| low.find(w).map(|k| k + w.len())).min()?;
+    let pre = ester_prefixes(name[k..].trim_start_matches(','))?;
+    let sugar = name[..k].trim_end();
+    let st = *outside(sugar, " ").last()? + 1;
+    Some(format!("{}{pre}{}", &sugar[..st], &sugar[st..]))
 }
 
 /// 試薬のカタログの書き方:
@@ -938,7 +1088,7 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    if let Some(x) = nucleotide_sugar(name).or_else(|| cytosine_n4(name)).or_else(|| catalogue_forms(name)) {
+    if let Some(x) = nucleotide_sugar(name).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
         return out;

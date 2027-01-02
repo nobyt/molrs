@@ -2492,3 +2492,17 @@ fn nucleotide_sugars_and_n4_cytosines() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn inverted_glycosides_with_ester_words() {
+    // PubChem の構造
+    same("alpha-L-Idopyranoside, 4-methylphenyl 3-O-(phenylmethyl)-1-thio-, 4,6-diacetate 2-benzoate", "CC1=CC=C(C=C1)S[C@H]2[C@@H]([C@H]([C@@H]([C@@H](O2)COC(=O)C)OC(=O)C)OCC3=CC=CC=C3)OC(=O)C4=CC=CC=C4");
+    same("b-D-Galactopyranoside, phenylmethyl 2-(acetylamino)-2-deoxy-,3,4,6-triacetate", "CC(=O)N[C@@H]1[C@H]([C@H]([C@H](O[C@H]1OCC2=CC=CC=C2)COC(=O)C)OC(=O)C)OC(=O)C");
+    same("a-d-Mannopyranoside,phenyl 1-thio-,2,3,4-tribenzoate", "C1=CC=C(C=C1)C(=O)O[C@@H]2[C@H](O[C@@H]([C@H]([C@H]2OC(=O)C3=CC=CC=C3)OC(=O)C4=CC=CC=C4)SC5=CC=CC=C5)CO");
+    same("Glucopyranoside, methyl, 2,3-dibenzoate 4-p-toluenesulfonate, I+/--D-", "CC1=CC=C(C=C1)S(=O)(=O)O[C@@H]2[C@H](O[C@@H]([C@@H]([C@H]2OC(=O)C3=CC=CC=C3)OC(=O)C4=CC=CC=C4)OC)CO");
+    same("Glucopyranoside, o-tolyl, tetraacetate, alpha-", "CC1=CC=CC=C1O[C@@H]2[C@@H]([C@H]([C@@H]([C@H](O2)COC(=O)C)OC(=O)C)OC(=O)C)OC(=O)C");
+    same("a-L-Arabinopyranoside, methyl2-O-[6-deoxy-2,3,4-tris-O-(phenylmethyl)-b-L-mannopyranosyl]-3,4-bis-O-(phenylmethyl)-", "C[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)O[C@@H]2[C@H]([C@H](CO[C@H]2OC)OCC3=CC=CC=C3)OCC4=CC=CC=C4)OCC5=CC=CC=C5)OCC6=CC=CC=C6)OCC7=CC=CC=C7");
+    for name in ["Xylopyranoside, methyl 4-thio-, tribenzoate, alpha-D-"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
