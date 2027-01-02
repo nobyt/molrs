@@ -2700,3 +2700,32 @@ fn charge_separated_oxides() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 5 価で書いた N と、電荷の位置が違うアジド・ジアゾ化合物
+#[test]
+fn nitrogen_spellings() {
+    for (smi, same) in [
+        ("CN(=O)=O", "C[N+](=O)[O-]"),
+        ("O=N(=O)c1ccccc1", "O=[N+]([O-])c1ccccc1"),
+        ("CC(ON(=O)=O)C[N](=O)=O", "CC(O[N+](=O)[O-])C[N+](=O)[O-]"),
+        ("CN=N#N", "CN=[N+]=[N-]"),
+        ("N#N=NCc1ccccc1", "[N-]=[N+]=NCc1ccccc1"),
+        ("c1ccn(=O)cc1", "c1cc[n+]([O-])cc1"),
+        ("O=n1ccccc1", "[O-][n+]1ccccc1"),
+        ("CC=N(=O)C", "CC=[N+](C)[O-]"),
+        ("CN(C)(C)=O", "C[N+](C)(C)[O-]"),
+        ("C=N#N", "C=[N+]=[N-]"),
+        ("Cc1cn(=O)c(C)cn1=O", "Cc1c[n+]([O-])c(C)c[n+]1[O-]"),
+        ("CC[N@]1(=O)C[C@@H](C)O1", "CC[N@+]1([O-])C[C@@H](C)O1"),
+        ("C[N-][N+]#N", "CN=[N+]=[N-]"),
+        ("N#[N+][N-]c1ccccc1", "[N-]=[N+]=Nc1ccccc1"),
+        ("[N-]([N+]#N)c1ccccc1", "[N-]=[N+]=Nc1ccccc1"),
+        ("CC(=O)[CH-][N+]#N", "CC(=O)C=[N+]=[N-]"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), smiles_to_iupac(same).unwrap(), "{smi}");
+        assert_eq!(struct2name::smiles_to_iupac_annotated(smi).unwrap().name, smiles_to_iupac(same).unwrap(), "{smi}");
+    }
+    // ジアゾニウム塩はそのまま
+    assert_eq!(smiles_to_iupac("c1ccccc1[N+]#N").unwrap(), "benzenediazonium");
+    assert!(smiles_to_iupac("CC#NC").is_err());
+}
