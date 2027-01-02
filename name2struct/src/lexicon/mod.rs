@@ -4,6 +4,7 @@
 //! で持つ。小文字 (芳香族) 原子は mancude 環の原子として扱い、Kekulé 化は
 //! 置換などをすべて済ませた後で行う。
 
+pub mod index;
 mod acids;
 mod groups;
 pub(crate) mod ions;

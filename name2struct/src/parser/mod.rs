@@ -133,6 +133,10 @@ fn drop_same_carbonyl(alts: &mut Vec<SubstAst>) {
 
 type BodyAlt = (Vec<PrefixAst>, Option<Vec<Locant>>, ParentAst, Vec<SuffixAst>);
 type Memo = HashMap<(usize, usize), Rc<Vec<BodyAlt>>>;
+/// 母体の候補: (母体, 終わりの位置, 直前のロカントを使ったか)
+type Cores = Vec<(ParentAst, usize, bool)>;
+/// (始まり, 終わり, 縮合の入れ子の深さ, 連結基を読んでいる範囲): 母体の候補はこれらだけで決まる
+type CoreKey = (usize, usize, u32, Vec<(usize, usize)>);
 
 pub struct Parser<'a> {
     lx: Lexer<'a>,
@@ -140,6 +144,8 @@ pub struct Parser<'a> {
     /// 乗法命名の連結基を読んでいる範囲 (同じ範囲で再帰しない)。
     mult_busy: RefCell<Vec<(usize, usize)>>,
     linker_memo: RefCell<HashMap<(usize, usize), Rc<Linkers>>>,
+    /// 直前のロカントのない母体の候補 ([`Parser::parent_core`])
+    core_memo: RefCell<HashMap<CoreKey, Rc<Cores>>>,
     fusion_depth: std::cell::Cell<u32>,
     subst_depth: std::cell::Cell<u32>,
 }
@@ -263,6 +269,7 @@ impl<'a> Parser<'a> {
             memo: RefCell::new(HashMap::new()),
             mult_busy: RefCell::new(Vec::new()),
             linker_memo: RefCell::new(HashMap::new()),
+            core_memo: RefCell::new(HashMap::new()),
             fusion_depth: std::cell::Cell::new(0),
             subst_depth: std::cell::Cell::new(0),
         }
@@ -1674,14 +1681,12 @@ impl<'a> Parser<'a> {
                 }
             }
             for (m, p2) in mults {
-                for def in SUFFIXES {
-                    for name in def.names {
-                        if self.lx.at(p2, name) && p2 + name.len() <= end {
-                            out.push((
-                                SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), iso_span: iso_span.clone(), span: p..p2 + name.len(), name_span: p1..p2 + name.len() },
-                                p2 + name.len(),
-                            ));
-                        }
+                for &(def, name) in crate::lexicon::index::suffixes(self.lx.lo_byte(p2)) {
+                    if self.lx.at(p2, name) && p2 + name.len() <= end {
+                        out.push((
+                            SuffixAst { locants: locs.clone(), mult: m, def, added_h: added.clone(), isotope: iso.clone(), iso_span: iso_span.clone(), span: p..p2 + name.len(), name_span: p1..p2 + name.len() },
+                            p2 + name.len(),
+                        ));
                     }
                 }
             }
@@ -1689,9 +1694,26 @@ impl<'a> Parser<'a> {
         out
     }
 
+    /// [`Parser::parent_core_at`] の結果を覚える。直前のロカントがなければ、同じ位置を何度も読む。
+    fn parent_core(&self, p: usize, end: usize, lead: Option<&Vec<Locant>>) -> Cores {
+        if lead.is_some() {
+            return self.parent_core_at(p, end, lead);
+        }
+        let key = (p, end, self.fusion_depth.get(), self.mult_busy.borrow().clone());
+        if let Some(v) = self.core_memo.borrow().get(&key) {
+            return v.to_vec();
+        }
+        let (v, cut) = watch_cut(|| self.parent_core_at(p, end, None));
+        // 上限で候補を捨てた結果と、深さの上限に近い所の結果は覚えない
+        if !cut && self.subst_depth.get() * 2 < DEPTH_LIMIT.with(|c| c.get()) {
+            self.core_memo.borrow_mut().insert(key, Rc::new(v.clone()));
+        }
+        v
+    }
+
     /// 母体の骨格と不飽和語尾。`lead` は直前のロカント (HW・a 命名・
     /// naphthyridine などが使う)。戻り値の bool はそれを使ったか。
-    fn parent_core(&self, p: usize, end: usize, lead: Option<&Vec<Locant>>) -> Vec<(ParentAst, usize, bool)> {
+    fn parent_core_at(&self, p: usize, end: usize, lead: Option<&Vec<Locant>>) -> Cores {
         let mut out = Vec::new();
         let mk = |kind: ParentKind, reps: Vec<Replacement>, unsat: Vec<UnsatAst>, spelling: Option<&'static str>, pe: usize| ParentAst {
             kind,
@@ -1919,7 +1941,7 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- 酸 ----
-        for def in ACIDS {
+        for &def in crate::lexicon::index::acids(self.lx.lo_byte(p)) {
             for (form_name, form) in def.forms() {
                 let tail = if form == AcidForm::Acid { " acid" } else { "" };
                 let pe = p + form_name.len() + tail.len();
@@ -1945,12 +1967,10 @@ impl<'a> Parser<'a> {
             }
         }
         // ---- 基 ----
-        for def in GROUPS {
-            for name in def.names {
-                if self.lx.at(p, name) {
-                    let pe = p + name.len();
-                    out.push((mk(ParentKind::Group(def), vec![], vec![], None, pe), pe, false));
-                }
+        for &(def, name) in crate::lexicon::index::groups(self.lx.lo_byte(p)) {
+            if self.lx.at(p, name) {
+                let pe = p + name.len();
+                out.push((mk(ParentKind::Group(def), vec![], vec![], None, pe), pe, false));
             }
         }
         if self.lx.at(p, "amine") {

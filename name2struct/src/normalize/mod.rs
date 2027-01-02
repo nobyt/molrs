@@ -3192,11 +3192,13 @@ fn steroid_trivial(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();
     // `oleanolic acid` の陰イオン・エステルの語 (`methyl oleanolate`): `-oic acid` を `-oate` にする
-    let ates: Vec<(String, String)> = STEROID_TRIVIAL
-        .iter()
-        .filter_map(|(name, sys)| Some((format!("{}ate", name.strip_suffix("ic acid")?), format!("{}ate", sys.strip_suffix("ic acid")?))))
-        .collect();
-    let all = STEROID_TRIVIAL.iter().map(|&(a, b)| (a, b)).chain(ates.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+    static ATES: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
+        STEROID_TRIVIAL
+            .iter()
+            .filter_map(|(name, sys)| Some((format!("{}ate", name.strip_suffix("ic acid")?), format!("{}ate", sys.strip_suffix("ic acid")?))))
+            .collect()
+    });
+    let all = STEROID_TRIVIAL.iter().map(|&(a, b)| (a, b)).chain(ATES.iter().map(|(a, b)| (a.as_str(), b.as_str())));
     for (name, sys) in all {
         let Some(i) = lc.find(name) else { continue };
         let e = i + name.len();

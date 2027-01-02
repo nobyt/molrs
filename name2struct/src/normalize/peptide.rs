@@ -26,6 +26,15 @@ pub(super) fn aa_yl(stem: &str) -> String {
     }
 }
 
+/// AA の行: (語幹, L の記述子, D の記述子)
+type AaRow = (&'static str, &'static str, &'static str);
+
+/// AA の行とアシル基の名前 (アシル基の名前のない行は除く)。
+fn aa_yl_rows() -> &'static [(&'static AaRow, String)] {
+    static ROWS: std::sync::LazyLock<Vec<(&'static AaRow, String)>> = std::sync::LazyLock::new(|| AA.iter().map(|row| (row, aa_yl(row.0))).filter(|(_, y)| !y.is_empty()).collect());
+    &ROWS
+}
+
 /// 立体の `L-`/`D-`/`DL-` と残り。
 pub(super) fn aa_cfg(r: &str) -> (char, &str) {
     if let Some(x) = r.strip_prefix("DL-") {
@@ -886,6 +895,10 @@ fn open_scope(t: &str) -> &str {
 pub(super) fn peptides(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lc = t.to_ascii_lowercase();
+    // 残基のアシル名が 1 つもなければペプチドではない
+    if !aa_yl_rows().iter().any(|(_, y)| lc.contains(y.as_str())) {
+        return n;
+    }
     let b = t.as_bytes();
     let mut i = 0;
     while i < b.len() {
@@ -907,10 +920,7 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
             let (cfg, r) = aa_cfg(&t[pos..]);
             let off = t.len() - r.len();
             let r = &lc[off..];
-            let yl = AA.iter().find_map(|row| {
-                let y = aa_yl(row.0);
-                (!y.is_empty() && r.starts_with(&y)).then(|| (aa_desc(cfg, row), y))
-            });
+            let yl = aa_yl_rows().iter().find(|(_, y)| r.starts_with(y.as_str())).map(|(row, y)| (aa_desc(cfg, row), y.clone()));
             if let Some((d, y)) = yl {
                 let mut q = off + y.len();
                 if t[q..].starts_with('-') {
@@ -923,9 +933,8 @@ pub(super) fn peptides(n: Normalized) -> Normalized {
             // 括弧の中で終わるアシル (`(benzyloxycarbonyl-D-alanyl-N6-acetyl-L-lysyl)amino`) は、最後の残基が母体
             let cyclic = open_scope(&t[..i]).to_ascii_lowercase().ends_with("cyclo");
             let find_acyl = |cfg: char, r: &str| {
-                AA.iter().find_map(|row| {
-                    let y = aa_yl(row.0);
-                    let tail = r.strip_prefix(y.as_str()).filter(|_| !y.is_empty() && !cyclic)?;
+                aa_yl_rows().iter().find_map(|(row, y)| {
+                    let tail = r.strip_prefix(y.as_str()).filter(|_| !cyclic)?;
                     tail.starts_with([')', ']', '}']).then(|| (aa_desc(cfg, row), t.len() - tail.len()))
                 })
             };
