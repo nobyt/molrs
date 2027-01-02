@@ -1004,7 +1004,7 @@ pub(crate) fn parse_split_class(name: &str) -> Option<ParseResult> {
         match b[i] {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
-            b'-' if depth == 0 && i >= 2 && &lc[i - 2..i] == "yl" && i + 1 < b.len() && !lc[i + 1..].starts_with("yl") => {
+            b'-' if depth == 0 && i >= 2 && &lc.as_bytes()[i - 2..i] == b"yl" && i + 1 < b.len() && !lc[i + 1..].starts_with("yl") => {
                 // 後ろが基の名前で始まる (`2-...`, `p-...`, 英字) ときだけ。`-1-yl` のような位置番号の続きは除く
                 // PubChem は `Cyclopentyl-2,5-dimethylphenyl ketone` を 1 つの基 (対称のケトン) と読むので、
                 // 分けるのは後ろが括弧の基 (`Cyclohexylmethyl-(4-...phenyl) ketone`) のときだけ

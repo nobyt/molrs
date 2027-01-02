@@ -4,6 +4,7 @@
 //! 両端の環の型・apo・hydro・didehydro・retro から炭素ごとの π 結合の数を求め、二重結合を置き直した母体を登録する。
 //! 二重結合の立体は全 E が既定で、`9-cis`, `(9'Z)` は母体に書き込む。
 
+use crate::AfterLast;
 use super::{assemble, replace_hits, Normalized, Piece};
 use crate::lexicon::steroid_mod::make;
 
@@ -293,7 +294,7 @@ fn is_loc(c: char) -> bool {
 /// 語の終わり `e` の前にある位置番号の並びの始まり
 fn locs_before(s: &str, e: usize) -> Option<(usize, Vec<Pos>)> {
     let t = s[..e].strip_suffix('-')?;
-    let o = t.rfind(|c: char| !is_loc(c)).map_or(0, |i| i + 1);
+    let o = t.after_last(|c: char| !is_loc(c));
     Some((o, t[o..].split([',', ':']).map(pos).collect::<Option<Vec<_>>>()?))
 }
 
@@ -489,7 +490,7 @@ fn rewrite(lo: &str, at: usize, retin: bool) -> Option<Vec<(usize, usize, String
             apo = v;
             t = lo[ws..o].strip_suffix("apo-")?.strip_suffix('-')?;
         }
-        let o = t.rfind(|c: char| !(c.is_ascii_lowercase() || c == ',')).map_or(0, |i| i + 1);
+        let o = t.after_last(|c: char| !(c.is_ascii_lowercase() || c == ','));
         start = ws + o;
         match t[o..].split_once(',') {
             Some((x, y)) => [end_type(x)?, end_type(y)?],

@@ -3,6 +3,7 @@
 //! `3'-methylquercetin` のメチルは 3' の OH の酸素に付く。位置のない `triacetylemodin`, `quercetin bromide` は
 //! 構造が決まらないので読まない。フラバン-3-オールの符号 `(+)-epicatechin` は鏡像体を選ぶ。
 
+use crate::AfterLast;
 /// 母体と OH のある位置
 const PARENTS: &[(&str, &[&str])] = &[
     ("chrysin", &["5", "7"]),
@@ -85,6 +86,258 @@ fn located_words(t: &str, oh: &[&str]) -> Option<String> {
     let w = w.strip_prefix("o-").unwrap_or(w);
     let g = GROUPS.iter().find(|g| g.0 == w)?.1;
     Some(format!("{}-{m}{g}", l.iter().map(|x| format!("O{x}")).collect::<Vec<_>>().join(",")))
+}
+
+/// 位置つきの語が並ぶフラボノイド `quercetin 3-glucuronide-7-sulfate`, `hesperetin 7-sulfate`,
+/// `6,8-di-C-methylluteolin 7-methyl ether` → 酸素上の接頭語と糖に分ける。読めなかった名前だけに使う
+pub(crate) fn located_tail(name: &str) -> Option<String> {
+    /// 一部がメチル化された母体
+    const METHYLATED: &[(&str, &str, &str)] = &[
+        ("hesperetin", "eriodictyol", "4'"), ("homoeriodictyol", "eriodictyol", "3'"), ("diosmetin", "luteolin", "4'"), ("chrysoeriol", "luteolin", "3'"),
+        ("isorhamnetin", "quercetin", "3'"), ("tamarixetin", "quercetin", "4'"), ("rhamnetin", "quercetin", "7"), ("kaempferide", "kaempferol", "4'"),
+        ("rhamnocitrin", "kaempferol", "7"), ("acacetin", "apigenin", "4'"), ("genkwanin", "apigenin", "7"), ("isosakuranetin", "naringenin", "4'"),
+        ("sakuranetin", "naringenin", "7"), ("biochanin a", "genistein", "4'"), ("prunetin", "genistein", "7"), ("pratensein", "orobol", "4'"),
+    ];
+    const GROUPS: &[(&str, &str)] = &[
+        ("sulfate", "sulfo"), ("sulphate", "sulfo"), ("methyl ether", "methyl"), ("ethyl ether", "ethyl"), ("benzyl ether", "benzyl"), ("prenyl ether", "(3-methylbut-2-en-1-yl)"),
+        ("acetate", "acetyl"), ("benzoate", "benzoyl"), ("gallate", "galloyl"), ("phosphate", "phosphono"),
+    ];
+    const SUGARS: &[&str] = &["glucoside", "galactoside", "rhamnoside", "xyloside", "glucuronide", "galacturonide", "rutinoside", "neohesperidoside", "glucopyranoside", "galactopyranoside", "glucopyranosiduronic acid"];
+    if !name.is_ascii() {
+        return None;
+    }
+    let low = name.trim().to_ascii_lowercase();
+    // 最も早く始まる最長の母体
+    let plain = PARENTS.iter().filter(|p| !STRICT.iter().any(|x| p.0.ends_with(x))).map(|p| (p.0, p.0, ""));
+    let (at, word, base, me) = METHYLATED.iter().copied().chain(plain).filter_map(|(w, b, m)| low.find(w).map(|i| (i, w, b, m))).min_by_key(|x| (x.0, usize::MAX - x.1.len()))?;
+    let oh = PARENTS.iter().find(|p| p.0 == base)?.1;
+    let mut free: Vec<&str> = oh.iter().copied().filter(|x| *x != me).collect();
+    // 前: 何もないか、番号つきの簡単な基 (`8-C-methyl`, `6-methoxy`, `7-O-methyl`, `(2S)-`)
+    let mut pre = String::new();
+    let mut added: Vec<String> = Vec::new();
+    let mut head = &low[..at];
+    for d in ["(2s)-", "(s)-", "(2r)-", "(r)-"] {
+        if let Some(r) = head.strip_prefix(d) {
+            pre = d.to_ascii_uppercase();
+            head = r;
+        }
+    }
+    if !head.is_empty() {
+        let (locs, w) = head.trim_end_matches('-').split_once('-')?;
+        let l: Vec<&str> = locs.split(',').collect();
+        if !l.iter().all(|x| is_locant(x)) {
+            return None;
+        }
+        let (n, w) = mult(w);
+        let m = MULT.iter().find(|m| m.1 == n).map_or("", |m| m.0);
+        let w = w.trim_start_matches('-');
+        let on_c = w.strip_prefix("c-");
+        let on_o = w.strip_prefix("o-");
+        let g = on_c.or(on_o).unwrap_or(w);
+        if n != l.len() || !matches!(g, "methyl" | "methoxy" | "hydroxy" | "chloro" | "bromo" | "prenyl") {
+            return None;
+        }
+        let hit = l.iter().filter(|x| oh.contains(x)).count();
+        let oxygen = on_o.is_some() || (on_c.is_none() && hit == n && matches!(g, "methyl" | "methoxy"));
+        if oxygen != (hit == n) || (!oxygen && hit > 0) {
+            return None;
+        }
+        if oxygen {
+            if !l.iter().all(|x| free.contains(x)) {
+                return None;
+            }
+            free.retain(|x| !l.contains(x));
+        }
+        if g == "hydroxy" {
+            // `6-hydroxyluteolin 6-sulfate`: 加わった OH にも付く
+            added = l.iter().map(|x| x.to_string()).collect();
+        } else {
+            let os = l.iter().map(|x| if oxygen { format!("O{x}") } else { x.to_string() }).collect::<Vec<_>>().join(",");
+            let (m, g) = match g {
+                "prenyl" => (if n == 2 { "bis" } else { m }, "(3-methylbut-2-en-1-yl)"),
+                _ if oxygen => (m, "methyl"),
+                g => (m, g),
+            };
+            pre += &format!("{os}-{m}{g}-");
+        }
+    }
+    let mut tail = low[at + word.len()..].trim().to_string();
+    // `(2-)`: 硫酸エステルの数だけ陰イオン
+    let mut charge = 0;
+    if let Some((t, c)) = tail.strip_suffix("-)").and_then(|t| t.rsplit_once('(')) {
+        charge = c.parse().ok()?;
+        tail = t.trim().to_string();
+    }
+    let mut groups: Vec<(Vec<String>, &str)> = Vec::new();
+    let mut sugars: Vec<String> = Vec::new();
+    let mut done = 0;
+    let mut rest = tail.as_str();
+    while !rest.is_empty() {
+        rest = rest.trim_start_matches([' ', '-']);
+        let (locs, r) = rest.split_once('-')?;
+        let l: Vec<&str> = locs.split(',').collect();
+        if !l.iter().all(|x| free.contains(x) || added.iter().any(|a| a == x)) || (1..l.len()).any(|i| l[..i].contains(&l[i])) {
+            return None;
+        }
+        free.retain(|x| !l.contains(x));
+        let on_added: Vec<&str> = l.iter().copied().filter(|x| added.iter().any(|a| a == x)).collect();
+        // 語は次の「区切り + 数字」まで
+        let b = r.as_bytes();
+        let end = (1..b.len()).find(|&i| b[i].is_ascii_digit() && matches!(b[i - 1], b' ' | b'-')).map_or(r.len(), |i| i - 1);
+        let (w, next) = r.split_at(end);
+        rest = next;
+        let m = MULT.iter().find(|m| m.1 == l.len()).map_or("", |m| m.0);
+        let bis = if l.len() == 2 { "bis" } else if l.len() == 3 { "tris" } else { "-" };
+        let w = w.strip_prefix(m).or_else(|| w.strip_prefix(bis))?;
+        let w = w.trim_start_matches('-').strip_prefix("o-").unwrap_or(w.trim_start_matches('-'));
+        if let Some(g) = GROUPS.iter().find(|g| g.0 == w) {
+            for x in &on_added {
+                let w = match g.1 {
+                    "sulfo" => "(sulfooxy)",
+                    "methyl" => "methoxy",
+                    "acetyl" => "acetyloxy",
+                    _ => return None,
+                };
+                pre += &format!("{x}-{w}-");
+                done += 1;
+            }
+            added.retain(|x| !l.contains(&x.as_str()));
+            let old: Vec<String> = l.iter().filter(|x| !on_added.contains(x)).map(|x| x.to_string()).collect();
+            if !old.is_empty() {
+                groups.push((old, g.1));
+            }
+        } else if on_added.is_empty() && SUGARS.iter().any(|x| w.strip_suffix(x).is_some_and(|p| matches!(p, "" | "beta-d-" | "alpha-l-" | "beta-" | "alpha-"))) {
+            sugars.push(format!("{locs}-{m}{}{w}", if r.starts_with("o-") { "O-" } else { "" }));
+        } else {
+            return None;
+        }
+    }
+    let sulfates: usize = groups.iter().filter(|g| g.1 == "sulfo").map(|g| g.0.len()).sum();
+    if groups.is_empty() && done == 0 || (charge != 0 && (done > 0 || charge != sulfates)) {
+        return None;
+    }
+    if !me.is_empty() {
+        groups.push((vec![me.to_string()], "methyl"));
+    }
+    for x in &added {
+        pre += &format!("{x}-hydroxy-");
+    }
+    let mut out = pre;
+    for (i, (l, g)) in groups.iter().enumerate() {
+        let m = MULT.iter().find(|m| m.1 == l.len()).map_or("", |m| m.0);
+        let g = if *g == "sulfo" && charge > 0 { "sulfonato" } else { g };
+        out += &format!("{}{}-{m}{g}", if i > 0 { "-" } else { "" }, l.iter().map(|x| format!("O{x}")).collect::<Vec<_>>().join(","));
+    }
+    if groups.is_empty() {
+        out.pop();
+    }
+    out += base;
+    for g in sugars {
+        out += &format!(" {g}");
+    }
+    Some(out).filter(|o| *o != low)
+}
+
+/// C-配糖体と C-メチル体 `6-C-glucosylapigenin`, `6,8-di-C-glucosylluteolin`, `8-C-methylquercetin 3-xyloside` を、
+/// 読める形 `apigenin 6-C-glucoside`, `8-methylquercetin 3-xyloside` に直す。読めなかった名前だけに使う
+pub(crate) fn c_glycosyls(name: &str) -> Option<String> {
+    const SUGARS: &[&str] = &["gluco", "galacto", "rhamno", "xylo", "arabino", "fuco"];
+    const AGLYCONES: &[&str] = &[
+        "homoeriodictyol", "isosakuranetin", "isoscutellarein", "hesperetin", "diosmetin", "chrysoeriol", "isorhamnetin", "tamarixetin", "rhamnetin", "kaempferide", "acacetin", "genkwanin",
+        "biochanin a", "formononetin",
+    ];
+    if !name.is_ascii() {
+        return None;
+    }
+    let low = name.trim().to_ascii_lowercase();
+    // `beta-D-glucosyl` / `beta-D-glucopyranosyl` → `beta-d-glucoside`
+    let side = |w: &str| -> Option<String> {
+        let at = SUGARS.iter().filter_map(|g| w.find(g)).min()?;
+        let (pre, core) = w.split_at(at);
+        let g = SUGARS.iter().find(|g| core.starts_with(**g))?;
+        let pre = pre.trim_start_matches('-');
+        if !matches!(pre, "" | "beta-d-" | "alpha-l-" | "beta-" | "alpha-") {
+            return None;
+        }
+        let stem = g.trim_end_matches('o');
+        let ring = match &core[g.len()..] {
+            "syl" | "side" => format!("{stem}oside"),
+            "pyranosyl" | "pyranoside" => format!("{stem}opyranoside"),
+            _ => return None,
+        };
+        let pre = pre.replace("-d-", "-D-").replace("-l-", "-L-");
+        Some(format!("{pre}{ring}"))
+    };
+    let split = |locs: &str, w: &str| -> Option<Vec<String>> {
+        let l: Vec<&str> = locs.split(',').collect();
+        let (n, w) = if l.len() == 2 { (2, w.strip_prefix("di-c-").or_else(|| w.strip_prefix("c-di-"))?) } else { (1, w.strip_prefix("c-")?) };
+        if l.len() != n || !l.iter().all(|x| matches!(*x, "3" | "6" | "8")) || (n == 2 && l[0] == l[1]) {
+            return None;
+        }
+        let g = side(w)?;
+        Some(l.iter().map(|x| format!("{x}-C-{g}")).collect())
+    };
+    let (at, ag) = PARENTS
+        .iter()
+        .filter(|p| !STRICT.iter().any(|x| p.0.ends_with(x)))
+        .map(|p| p.0)
+        .chain(AGLYCONES.iter().copied())
+        .filter_map(|w| low.find(w).map(|i| (i, w)))
+        .min_by_key(|x| (x.0, usize::MAX - x.1.len()))?;
+    let mut head = low[..at].trim_end_matches([' ', '-']);
+    let tail = &low[at + ag.len()..];
+    let mut pre = String::new();
+    for d in ["(2s)-", "(s)-", "(2r)-", "(r)-"] {
+        if let Some(r) = low[..at].strip_prefix(d) {
+            pre = d.to_ascii_uppercase();
+            head = r.trim_end_matches([' ', '-']);
+        }
+    }
+    let mut sugars: Vec<String> = Vec::new();
+    let mut methyls = String::new();
+    while !head.is_empty() {
+        let (locs, r) = head.split_once('-')?;
+        // 次の「-数字」まで
+        let b = r.as_bytes();
+        let end = (1..b.len()).find(|&i| b[i].is_ascii_digit() && b[i - 1] == b'-').map_or(r.len(), |i| i - 1);
+        let w = &r[..end];
+        head = r[end..].trim_start_matches('-');
+        if matches!(w, "c-methyl" | "di-c-methyl") && locs.split(',').all(|x| matches!(x, "6" | "8")) && locs.split(',').count() == if w == "c-methyl" { 1 } else { 2 } {
+            methyls += &format!("{locs}-{}-", w.replace("-c-", "").replace("c-", ""));
+        } else {
+            sugars.extend(split(locs, w)?);
+        }
+    }
+    // 後: `-6,8-di-C-glucoside` を分ける
+    let mut rest = tail.to_string();
+    let t = tail.trim_start_matches([' ', '-']);
+    if let Some((locs, w)) = t.split_once('-').filter(|(l, _)| l.contains(',')) {
+        let end = w.find(' ').unwrap_or(w.len());
+        if let Some(v) = split(locs, &w[..end]) {
+            sugars.extend(v);
+            rest = w[end..].to_string();
+        }
+    }
+    // 糖の位置 (`2''-O-…`) はどの糖か決まらないので扱わない
+    if (sugars.is_empty() && methyls.is_empty()) || rest.contains("''") {
+        return None;
+    }
+    let mut at: Vec<&str> = sugars.iter().filter_map(|g| g.split('-').next()).collect();
+    at.extend(methyls.split(['-', ',']).filter(|x| matches!(*x, "6" | "8")));
+    at.sort_unstable();
+    if at.windows(2).any(|w| w[0] == w[1]) {
+        return None;
+    }
+    let methyls = methyls.trim_end_matches('-');
+    let mut out = format!("{pre}{methyls}{ag}");
+    for g in sugars {
+        out += &format!(" {g}");
+    }
+    let rest = rest.trim_start_matches([' ', '-']);
+    if !rest.is_empty() {
+        out += &format!(" {rest}");
+    }
+    Some(out).filter(|o| !o.eq_ignore_ascii_case(&low))
 }
 
 /// プロアントシアニジン `epicatechin-(4beta->8)-catechin` → `8-(4-deoxy-betaepicatechinos-4-yl)catechin`。
@@ -333,10 +586,10 @@ pub(crate) fn reading(name: &str) -> Reading {
         return Reading::Unplaced;
     }
     if b.ends_with(|c: char| c.is_ascii_alphabetic()) {
-        let k = b.rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+        let k = b.after_last(|c: char| !c.is_ascii_alphabetic());
         let word = &b[k..];
         let located = b[..k].strip_suffix('-').map(|p| {
-            let s = p.rfind(|c: char| !(c.is_ascii_digit() || c == '\'' || c == ',')).map_or(0, |x| x + 1);
+            let s = p.after_last(|c: char| !(c.is_ascii_digit() || c == '\'' || c == ','));
             (s, &p[s..])
         });
         // `O3',O4'-dimethyl`: 書き直した形
