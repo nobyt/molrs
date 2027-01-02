@@ -5,6 +5,8 @@ use super::*;
 /// 順に全部かける。
 pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = loose_leading_stereo(n);
+    let n = located_ester_words(n);
+    let n = spaced_n_prefix(n);
     let n = semicolon_locants(n);
     let n = stilbene_terphenyl(n);
     let n = located_alkylene(n);
@@ -30,6 +32,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = amino_acid_alkylamide(n);
     let n = sulfoximine(n);
     let n = nitrilium(n);
+    let n = sulfilimine(n);
     let n = fluorenylmethyl_ester(n);
     let n = phenoxyacetic_ring_locants(n);
     let n = whole_name_forms(n);
@@ -213,6 +216,13 @@ fn old_words(n: Normalized) -> Normalized {
         ("gamma-picoline$", "4-methylpyridine"),
         ("ortho-toluidin", "o-toluidin"),
         ("benzo-diazepin", "benzodiazepin"),
+        ("iumbromid$", "ium bromide"),
+        ("iumchlorid$", "ium chloride"),
+        ("iumjodid$", "ium iodide"),
+        ("l-(+)-", "l-"),
+        ("l-(-)-", "l-"),
+        ("d-(+)-", "d-"),
+        ("d-(-)-", "d-"),
         ("benzo-thiazol", "benzothiazol"),
         ("benzo-oxazol", "benzoxazol"),
         ("benzo-1,2,4-triazin", "1,2,4-benzotriazin"),
@@ -278,6 +288,8 @@ fn old_words(n: Normalized) -> Normalized {
                 "benzothioamide" if prev.is_none() => continue,
 
                 "sulfochloride" if prev == Some(b' ') => continue,
+                // (`methyl-(+)-`, `1d-(+)-` は配置の L-/D- ではない)
+                "l-(+)-" | "l-(-)-" | "d-(+)-" | "d-(-)-" if !t[i..].starts_with(['L', 'D']) || prev.is_some_and(|c| c.is_ascii_alphanumeric()) => continue,
                 // `1-phenyl-3-pyrazolidone`: 前の接頭語に続ける
                 "3-pyrazolidone" | "2-butylamine" | "1-butylamine" | "1-propylamine" | "1-pentylamine" | "2-propylamine" | "2(1h)-pyridone" | "4(1h)-pyridone" | "4(3h)-pyrimidone" | "4-pyrimidone" | "2(1h)-pyrimidone" | "2-pyrimidone" | "4-chromone"
                     if prev == Some(b'-') && i >= 2 && !b[i - 2].is_ascii_digit() => {
@@ -367,6 +379,12 @@ fn glued_class_word(n: Normalized) -> Normalized {
     if let Some(h) = lo.strip_suffix("chloride").filter(|h| ["benzoyl", "carbamoyl", "sulfonyl", "acetyl"].iter().any(|x| h.ends_with(x)) && h.contains('-') && !h.contains(' ')) {
         return replace_hits(n, &t, vec![(h.len(), h.len(), " ".into())]);
     }
+    // `2,5-dicyanobenzylbromide`
+    for w in ["bromide", "chloride", "iodide"] {
+        if let Some(h) = lo.strip_suffix(w).filter(|h| h.ends_with("benzyl") && h.contains('-') && !h.contains(' ')) {
+            return replace_hits(n, &t, vec![(h.len(), h.len(), " ".into())]);
+        }
+    }
     for w in ["isothiocyanate", "isocyanate", "azide"] {
         let Some(head) = lo.strip_suffix(w) else { continue };
         // `phenylsulfonylazide`, `carbonylazide` は酸アジドの読みがある
@@ -433,6 +451,18 @@ fn sulfoximine(n: Normalized) -> Normalized {
     let imino = im.first().map_or("imino".to_string(), |x| format!("[({x})imino]"));
     // 前に付いた立体 (`(R)-(-)-`) はそのまま残す
     replace_hits(n, &t, vec![(cuts[0], t.len(), format!("{imino}({a})({c})-lambda6-sulfanone"))])
+}
+
+/// `S,S-dimethyl-N-(phenylsulfonyl)sulfilimine` → `[(phenylsulfonyl)imino](dimethyl)-lambda4-sulfane`。
+fn sulfilimine(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(h) = lo.strip_suffix("sulfilimine") else { return n };
+    let Some((alk, x)) = t[..h.len()].trim_end_matches('-').strip_prefix("S,S-").and_then(|r| r.split_once("-N-")) else { return n };
+    if !alk.starts_with("di") || !alk.ends_with("yl") || alk.contains('-') || x.is_empty() {
+        return n;
+    }
+    replace_hits(n, &t, vec![(0, t.len(), format!("[({x})imino]({alk})-lambda4-sulfane"))])
 }
 
 /// `N-(3-chlorophenyl)acetonitrilium`: 窒素に基の付いたニトリル。
@@ -1078,4 +1108,56 @@ fn located_morpholinyl(n: Normalized) -> Normalized {
         }
     }
     replace_hits(n, &t, hits)
+}
+
+/// `1-tert-butyl 3-ethyl …-1,3-dicarboxylate hydrochloride`, `1-tert-butyl 3-ethyl 2-phenylmalonate`:
+/// 番号付きのエステルの語が 2 つ並ぶ名前の、後ろの塩の語と二酸の慣用名。
+fn located_ester_words(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    // 深さ 0 の空白で切る
+    let mut depth = 0i32;
+    let mut cuts = vec![];
+    for (i, c) in lo.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ' ' if depth == 0 => cuts.push(i),
+            _ => {}
+        }
+    }
+    if cuts.len() < 2 || lo.contains(';') {
+        return n;
+    }
+    let located = |w: &str| w.as_bytes().first().is_some_and(u8::is_ascii_digit) && w.as_bytes().get(1) == Some(&b'-') && (w.ends_with("yl") || w.ends_with(')') || w.ends_with(']'));
+    if !located(&lo[..cuts[0]]) || !located(&lo[cuts[0] + 1..cuts[1]]) {
+        return n;
+    }
+    let mut hits = vec![];
+    let acid_end = cuts.get(2).copied().unwrap_or(lo.len());
+    let acid = &lo[cuts[1] + 1..acid_end];
+    if let Some(&c) = cuts.get(2).filter(|&&c| cuts.len() == 3 && matches!(&lo[c + 1..], "hydrochloride" | "dihydrochloride" | "hydrobromide") && acid.ends_with("ate")) {
+        hits.push((c, c + 1, ";".to_string()));
+    }
+    for (w, to) in [("malonate", "propanedioate"), ("succinate", "butanedioate"), ("glutarate", "pentanedioate")] {
+        if acid.ends_with(w) && acid.len() > w.len() {
+            hits.push((acid_end - w.len(), acid_end, to.to_string()));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `N-cyclohexyl 3-phenylbenzamide`, `N-BOC 4-fluoropiperidine`: N の置換基の後の空白はハイフンの書き違い。
+fn spaced_n_prefix(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let Some((a, rest)) = t.split_once(' ') else { return n };
+    let la = a.to_ascii_lowercase();
+    let simple = a.starts_with("N-") && (la.ends_with("yl") || la.ends_with("yl)") || la == "n-boc") && !a.contains(',') && a.matches("N-").count() == 1;
+    let one_word = !rest.contains(' ') && rest.as_bytes().first().is_some_and(u8::is_ascii_digit) && !rest.contains("N-");
+    let lr = rest.to_ascii_lowercase();
+    if !simple || !one_word || !(lr.ends_with("amide") || lr.ends_with("idine") || lr.ends_with("azine")) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(a.len(), a.len() + 1, "-".into())])
 }
