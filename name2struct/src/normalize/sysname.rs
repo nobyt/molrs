@@ -5,6 +5,7 @@ use super::*;
 /// 順に全部かける。
 pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = loose_leading_stereo(n);
+    let n = located_acid_ester_salt(n);
     let n = located_ester_words(n);
     let n = spaced_n_prefix(n);
     let n = semicolon_locants(n);
@@ -1014,6 +1015,24 @@ fn whole_name_forms(n: Normalized) -> Normalized {
             return replace_hits(n, &t, vec![(o, o, " ".into()), (h.len() + 1, h.len() + 1, " ".into())]);
         }
     }
+    // `phenyl (quinoxalin-6-yl)methanone`: 2 つの基のあいだの空白
+    if let Some((a, r)) = lo.split_once(' ') {
+        if (a.ends_with("yl") || a.ends_with("yl)")) && r.starts_with('(') && !r.contains(' ') && close_of(r.as_bytes(), 0).is_some_and(|e| r[..e].ends_with("yl") && &r[e + 1..] == "methanone") {
+            return replace_hits(n, &t, vec![(a.len(), a.len() + 1, String::new())]);
+        }
+    }
+    // `…ethanol-HCl salt`, `…ethanol-HCl`
+    if let Some(h) = lo.strip_suffix("-hcl salt").or_else(|| lo.strip_suffix("-hcl")).filter(|h| h.ends_with(|c: char| c.is_ascii_lowercase())) {
+        return replace_hits(n, &t, vec![(h.len(), t.len(), " hydrochloride".into())]);
+    }
+    // `perfluoro(1-ethyl-1-phenylindan)`, `methyl perfluoro(2,5-dimethyl-3-oxahexanoate)`: 括弧は名前の全体
+    if let Some(k) = lo.find("perfluoro(").filter(|&k| k == 0 || lo.as_bytes()[k - 1] == b' ') {
+        let o = k + "perfluoro".len();
+        if let Some(e) = close_of(lo.as_bytes(), o).filter(|&e| !lo[o..e].contains(' ') && (e + 1 == lo.len() || lo.as_bytes()[e + 1] == b' ')) {
+            let sep = if lo.as_bytes()[o + 1].is_ascii_digit() { "-" } else { "" };
+            return replace_hits(n, &t, vec![(o, o + 1, sep.into()), (e, e + 1, String::new())]);
+        }
+    }
     // `1,1-di-fluoro`, `di-methylamino`: 倍数と基のあいだのハイフン
     let di: Vec<(usize, usize, String)> = ["di-", "tri-"]
         .iter()
@@ -1416,4 +1435,39 @@ fn oxa_chain_link(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// `pyrrolidine-1,2-dicarboxylic acid 1-tert-butyl ester hydrochloride` → `1-[(tert-butyl)oxycarbonyl]pyrrolidine-2-carboxylic
+/// acid hydrochloride`、`… 1-benzyl ester 2-methyl ester hydrochloride` → `1-benzyl 2-methyl pyrrolidine-1,2-dicarboxylate hydrochloride`。
+fn located_acid_ester_salt(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let Some(k) = lo.find("-dicarboxylic acid ") else { return n };
+    let Some(salt) = ["hydrochloride", "dihydrochloride", "hydrobromide", "trifluoroacetate"].iter().find(|w| lo.ends_with(&format!(" ester {w}"))) else { return n };
+    let num = |x: &str| x.len() == 1 && x.as_bytes()[0].is_ascii_digit();
+    // 母体と番号 (`…pyrrolidine-1,2`)
+    let Some((core, locs)) = t[..k].rsplit_once('-') else { return n };
+    let Some((i, j)) = locs.split_once(',').filter(|(i, j)| num(i) && num(j) && i != j) else { return n };
+    if core.contains(' ') || !core.ends_with(|c: char| c.is_ascii_lowercase() || c == ']') {
+        return n;
+    }
+    let body = &t[k + "-dicarboxylic acid ".len()..t.len() - salt.len() - 1];
+    // エステルの語 `1-tert-butyl ester`
+    let mut groups = vec![];
+    for w in body.split(" ester").filter(|w| !w.is_empty()) {
+        let Some((l, g)) = w.trim_start().split_once('-').filter(|(l, g)| (l == &i || l == &j) && !g.contains(' ') && g.to_ascii_lowercase().trim_end_matches(')').ends_with("yl")) else { return n };
+        groups.push((l, g));
+    }
+    let to = match groups.as_slice() {
+        [(l, g)] => {
+            let other = if l == &i { j } else { i };
+            // 立体の前置き (`(S)-`) は先頭に残す
+            let at = if core.starts_with('(') { close_of(core.as_bytes(), 0).filter(|&e| core[1..e].bytes().all(|c| matches!(c, b'R' | b'S' | b'E' | b'Z' | b',') || c.is_ascii_digit()) && core.as_bytes().get(e + 1) == Some(&b'-')).map_or(0, |e| e + 2) } else { 0 };
+            let sep = if core.as_bytes().get(at).is_some_and(|c| c.is_ascii_digit() || *c == b'(') { "-" } else { "" };
+            format!("{}{l}-[({g})oxycarbonyl]{sep}{}-{other}-carboxylic acid {salt}", &core[..at], &core[at..])
+        }
+        [(a, g), (b, h)] if a != b => format!("{a}-{g} {b}-{h} {core}-{locs}-dicarboxylate {salt}"),
+        _ => return n,
+    };
+    replace_hits(n, &t, vec![(0, t.len(), to)])
 }
