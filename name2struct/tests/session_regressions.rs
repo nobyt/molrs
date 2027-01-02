@@ -3631,3 +3631,13 @@ fn nitrilium_names() {
     same("butanebis(nitrilium)", "[NH+]#CCCC#[NH+]");
     same("N1,N4-dimethylbenzene-1,4-bis(carbonitrilium)", "C[N+]#Cc1ccc(C#[N+]C)cc1");
 }
+
+/// 同じ元素の長い鎖 (P-21.2.2)
+#[test]
+fn long_like_atom_chains() {
+    same("dimethyltriselane", "C[Se][Se][Se]C");
+    same("4,4'-triselanediyldibenzoic acid", "OC(=O)c1ccc(cc1)[Se][Se][Se]c1ccc(cc1)C(O)=O");
+    same("1,20-dimethylicosasulfane", &format!("C{}C", "S".repeat(20)));
+    same("3-dodecasulfanylthiophene", "c1cscc1SSSSSSSSSSSS");
+    same("heptaphosphane", "PPPPPPP");
+}

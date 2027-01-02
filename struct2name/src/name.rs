@@ -762,6 +762,12 @@ impl<'a> Namer<'a> {
         out
     }
 
+    /// 環でない原子 `all` の端から端までの鎖 (両方の向き)。途中で終わるものは、どれかの一部なので要らない。
+    pub(crate) fn end_paths(&self, all: &[usize], ok: &dyn Fn(usize) -> bool) -> Vec<Vec<usize>> {
+        let end = |b: usize| self.m.adj[b].iter().filter(|x| ok(x.0)).count() < 2;
+        all.iter().filter(|&&b| end(b)).flat_map(|&b| self.chain_paths(b, ok)).filter(|p| end(p[p.len() - 1])).collect()
+    }
+
     fn unsat(&self, p: &[usize]) -> (usize, usize) {
         let o: Vec<u8> = p.windows(2).map(|w| self.m.order(w[0], w[1])).collect();
         (o.iter().filter(|&&x| x > 1).count(), o.iter().filter(|&&x| x == 2).count())
@@ -3668,7 +3674,8 @@ impl<'a> Namer<'a> {
         if !ok(a) || m.adj[a].iter().any(|x| m.el(x.0) == el && !ok(x.0)) {
             return None;
         }
-        let paths: Vec<Vec<usize>> = (0..m.atoms.len()).filter(|&b| ok(b)).flat_map(|b| self.chain_paths(b, &ok)).filter(|p| p.contains(&a)).collect();
+        let all: Vec<usize> = (0..m.atoms.len()).filter(|&b| ok(b)).collect();
+        let paths: Vec<Vec<usize>> = self.end_paths(&all, &ok).into_iter().filter(|p| p.contains(&a)).collect();
         let len = paths.iter().map(Vec::len).max().filter(|&n| n > 1)?;
         let root = match el {
             "P" => "phosphan",

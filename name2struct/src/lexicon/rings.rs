@@ -63,7 +63,31 @@ pub static F_BLOCK: &[&str] = &[
     "scandium", "yttrium", "lanthanum", "cerium", "praseodymium", "neodymium", "promethium", "samarium", "europium", "gadolinium", "terbium", "dysprosium", "holmium", "erbium", "thulium", "ytterbium", "lutetium", "technetium", "radium", "francium", "actinium", "thorium", "protactinium", "uranium", "neptunium", "plutonium", "americium", "curium", "berkelium", "californium", "einsteinium", "fermium", "mendelevium", "nobelium", "lawrencium", "rutherfordium",
 ];
 
-pub static RINGS: LazyLock<Vec<RingDef>> = LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::rings(TABLE)).collect());
+/// 表にない、同じ元素の長い鎖の水素化物 (P-21.2.2): `triselane`, `dodecasulfane`, `hexacontasulfane`。
+fn long_chains(table: &[RingDef]) -> Vec<RingDef> {
+    fn leak(s: String) -> &'static str {
+        Box::leak(s.into_boxed_str())
+    }
+    let mut out = Vec::new();
+    for (atom, root, most) in [("S", "sulfan", 150), ("[Se]", "selan", 12), ("[Te]", "tellan", 12), ("[Si]", "silan", 30), ("[Ge]", "german", 12), ("[Sn]", "stannan", 12), ("P", "phosphan", 30), ("[As]", "arsan", 12)] {
+        for n in 3..=most {
+            let times = match n {
+                3 => "tri".to_string(),
+                4 => "tetra".into(),
+                _ => format!("{}a", super::stem(n)),
+            };
+            let stem = format!("{times}{root}");
+            if table.iter().any(|r| r.stem == stem) {
+                continue;
+            }
+            let labels: Vec<String> = (1..=n).map(|i| i.to_string()).collect();
+            out.push(r(leak(format!("{stem}e")), leak(stem), leak(atom.repeat(n as usize)), leak(labels.join(" ")), ALL));
+        }
+    }
+    out
+}
+
+pub static RINGS: LazyLock<Vec<RingDef>> = LazyLock::new(|| TABLE.iter().copied().chain(super::pseudo::rings(TABLE)).chain(long_chains(TABLE)).collect());
 
 /// 綴り (語幹、不飽和の語幹、基の語幹、鏡像の `ent`) の最初の文字ごとの [`RINGS`]。並び順は同じ。
 static BY_FIRST: LazyLock<Vec<Vec<&'static RingDef>>> = LazyLock::new(|| {
