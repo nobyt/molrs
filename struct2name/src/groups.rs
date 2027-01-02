@@ -1011,6 +1011,16 @@ pub fn cations(m: &Mol) -> Vec<Group> {
             _ => {}
         }
     }
+    // `benzonitrilium`, `N-methylacetonitrilium` (P-73.1.2.1)
+    for n in (0..m.atoms.len()).filter(|&n| m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.atoms[n].iso.is_none()) {
+        let Some(&(c, _)) = m.adj[n].iter().find(|x| x.1 == 3 && m.is_c(x.0)) else { continue };
+        let z: Vec<usize> = m.others(c, n).iter().map(|x| x.0).collect();
+        if m.atoms[c].q == 0 && m.atoms[c].rad == 0 && m.atoms[c].iso.is_none() && z.iter().all(|&a| m.is_c(a) && !m.is_acyl_c(a)) && m.others(n, c).iter().all(|x| x.1 == 1 && m.is_c(x.0) && !m.is_acyl_c(x.0)) {
+            let mut g = group(s(CATION, "nitrilium", "carbonitrilium", ""), Some(c), z, vec![c, n]);
+            g.tags = vec![(n, "N")];
+            out.push(g);
+        }
+    }
     // `benzenecarboximidamidium` (P-73.1.2.1), `N,N,N-trimethylbenzamidium`
     for c in 0..m.atoms.len() {
         let Some(Acyl { x, y, z }) = m.acyl(c) else { continue };

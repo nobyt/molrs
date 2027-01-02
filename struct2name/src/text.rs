@@ -389,7 +389,7 @@ fn is_nuclides(x: &str) -> bool {
 pub fn mult_suffix(n: usize, s: &str) -> String {
     let d = di(n);
     // `propane-1,3-bis(aminium)`
-    if n > 1 && (s.ends_with("minium") || matches!(s, "aminide" | "iminide") || s.ends_with("amidium") || matches!(s, "ylium" | "olate" | "thiolate" | "selenolate" | "tellurolate")) {
+    if n > 1 && (s.ends_with("minium") || matches!(s, "aminide" | "iminide") || s.ends_with("amidium") || s.ends_with("nitrilium") || matches!(s, "ylium" | "olate" | "thiolate" | "selenolate" | "tellurolate")) {
         return format!("{}({s})", bis(n));
     }
     // `benzene-1,2-bis(dithioperoxol)`, `butanebis(dithioperoxoate)`

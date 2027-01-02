@@ -235,6 +235,9 @@ impl<'a> Namer<'a> {
         if let Some(t) = self.acid_salt_phosphonates()? {
             return Ok(t);
         }
+        if let Some(t) = self.mixed_diacyl_halide() {
+            return Ok(t);
+        }
         let mut gs = groups::detect(m);
         if self.opt.full {
             gs.retain(|g| m.is_c(g.core[0]) || m.atoms[g.core[0]].rs.is_none());
@@ -263,6 +266,8 @@ impl<'a> Namer<'a> {
         }
         // ヘテロ原子を中心とする母体の (順位, 中心)
         let mut centres: Vec<(u32, usize)> = Vec::new();
+        // 同じ元素の鎖の母体 (`disilane`, `trisulfane`) の順位と、鎖ごとの原子
+        let mut lines: (Option<u32>, Vec<BTreeSet<usize>>, Vec<&str>) = Default::default();
         // 官能母体の名前と中心
         let mut oxo: HashMap<String, usize> = HashMap::new();
         for a in 0..m.atoms.len() {
@@ -285,6 +290,11 @@ impl<'a> Namer<'a> {
                 continue;
             }
             if let Some(chains) = if long.contains(&a) { None } else { self.hydride_chains(a, n_ring) } {
+                lines.0 = lines.0.or(chains.first().map(|c| c.0));
+                if !lines.1.iter().any(|l| l.contains(&a)) {
+                    lines.1.push(self.hydride_chain(a));
+                    lines.2.push(m.el(a));
+                }
                 kinds.extend(chains.into_iter().map(|(r, t)| (r, Cand::Text(t))));
                 continue;
             }
@@ -326,11 +336,25 @@ impl<'a> Namer<'a> {
         };
         let Some(&r) = top.get(self.opt.skip) else { return Err(NameError::Unsupported("no parent".into())) };
         let mut err = None;
+        // 鎖の長いほうが母体 (P-44.3.2): `pentamethyl[2-(trimethylsilyl)ethyl]disilane`
+        if lines.0 == Some(r) {
+            let short = |a: usize| m.lambda(a).is_none() && m.atoms[a].q == 0 && lines.2.contains(&m.el(a));
+            kinds.retain(|k| !matches!(k.1, Cand::Hetero(a) if k.0 == r && short(a)));
+            centres.retain(|c| c.0 != r || !short(c.1));
+        }
         // `(ethane-1,2-diyl)bis(diphenylphosphane)`, `[azanediylbis(methylene)]bis(phosphonic acid)` (P-51.3)
         let centres: Vec<usize> = centres.into_iter().filter(|c| c.0 == r).map(|c| c.1).collect();
         let outranked = r == rank::CATION && cationic && kinds.iter().any(|k| k.0 == r && matches!(k.1, Cand::Cation | Cand::Suffix(_)));
         if centres.len() > 1 && !outranked {
             if let Some(t) = self.multiplicative(&centres.iter().map(|&c| self.centre_parent(c)).collect::<Vec<_>>()) {
+                return Ok(t);
+            }
+        }
+        // `1,1'-methylenebis(disilane)`, `1,1'-(ethane-1,2-diyl)bis(3-methyltrisulfane)`
+        if lines.0 == Some(r) && lines.1.len() > 1 && centres.is_empty() {
+            let len = lines.1.iter().map(BTreeSet::len).max();
+            let set: Vec<_> = lines.1.into_iter().filter(|l| Some(l.len()) == len).map(|l| (l, BTreeSet::new())).collect();
+            if let Some(t) = self.multiplicative(&set) {
                 return Ok(t);
             }
         }
@@ -451,6 +475,59 @@ impl<'a> Namer<'a> {
             }
         }
         (core, alkyl)
+    }
+
+    /// ハロゲンの違う 2 つのアシル基が対称な母体に付いたもの (P-65.5.1.1): `butanedioyl bromide chloride`,
+    /// `benzene-1,4-dicarbonyl chloride fluoride`。どちらの基にどのハロゲンが付くかを書けないので、ほかに置換基のないものだけ。
+    fn mixed_diacyl_halide(&self) -> Option<String> {
+        let m = self.m;
+        if self.opt.full || m.atoms.iter().any(|a| a.q != 0 || a.iso.is_some() || a.rs.is_some()) || !m.ez.is_empty() {
+            return None;
+        }
+        // (アシル基の炭素, 残りの側の隣, ハロゲン)
+        let ends: Vec<(usize, usize, &str)> = (0..m.atoms.len())
+            .filter(|&c| m.is_c(c) && !m.in_ring(c) && m.adj[c].len() == 3)
+            .filter_map(|c| {
+                m.adj[c].iter().find(|x| x.1 == 2 && m.el(x.0) == "O")?;
+                let h = m.adj[c].iter().find_map(|x| m.halide(x.0).filter(|h| matches!(*h, "fluoride" | "chloride" | "bromide" | "iodide")))?;
+                let (r, _) = m.adj[c].iter().copied().find(|x| m.is_c(x.0) && x.1 == 1)?;
+                Some((c, r, h))
+            })
+            .collect();
+        let &[(a, ra, x), (b, rb, y)] = &ends[..] else { return None };
+        if x == y {
+            return None;
+        }
+        let words = format!("{} {}", x.min(y), x.max(y));
+        let rest = m.atoms.len() - 6;
+        let carbons = (0..m.atoms.len()).filter(|&c| m.is_c(c)).count();
+        if carbons != rest + 2 {
+            return None;
+        }
+        if m.systems.is_empty() {
+            let (mut n, mut prev, mut at) = (1, a, ra);
+            while at != b {
+                match m.others(at, prev)[..] {
+                    [(z, 1)] if m.order(prev, at) == 1 => (prev, at) = (at, z),
+                    _ => return None,
+                }
+                n += 1;
+            }
+            let t = match n + 1 {
+                2 => "oxalyl".to_string(),
+                k if k == carbons => format!("{}anedioyl", stem(k as u32)),
+                _ => return None,
+            };
+            return Some(format!("{t} {words}"));
+        }
+        // ベンゼン環
+        let [ring] = &m.systems[..] else { return None };
+        if rest != 6 || ring.len() != 6 || !ring.contains(&ra) || !ring.contains(&rb) || ring.iter().any(|&c| !m.is_c(c) || m.atoms[c].h > 1) {
+            return None;
+        }
+        let near = |p: usize| -> Vec<usize> { m.adj[p].iter().map(|z| z.0).filter(|z| ring.contains(z)).collect() };
+        let at = if near(ra).contains(&rb) { 2 } else if near(ra).iter().any(|&z| near(z).contains(&rb)) { 3 } else { 4 };
+        Some(format!("benzene-1,{at}-dicarbonyl {words}"))
     }
 
     /// `trihydrogen (4-amino-1-hydroxybutane-1,1-diyl)bis(phosphonate)`: 酸の水素と負電荷の数が違う
@@ -1794,6 +1871,7 @@ impl<'a> Namer<'a> {
                         "carboxamidium" if !self.opt.full => "benzamidium",
                         "carbonylium" => "benzoylium",
                         "carbonitrile" => "benzonitrile",
+                        "carbonitrilium" if !self.opt.full => "benzonitrilium",
                         "carbaldehyde" => "benzaldehyde",
                         "carbohydrazide" => "benzohydrazide",
                         "carbonyl" => "benzoyl",
@@ -1821,6 +1899,7 @@ impl<'a> Namer<'a> {
                     (2, 1, "oate") => "acetate",
                     (2, 1, "amide") => "acetamide",
                     (2, 1, "nitrile") => "acetonitrile",
+                    (2, 1, "nitrilium") => "acetonitrilium",
                     (2, 1, "al") => "acetaldehyde",
                     (2, 1, "oyl") => "acetyl",
                     (2, 1, "oylium") => "acetylium",
@@ -3471,6 +3550,8 @@ impl<'a> Namer<'a> {
         if q != 0 && !pair {
             let v = match el {
                 "N" | "P" | "As" | "Sb" | "S" | "Se" | "Te" | "O" | "I" | "Bi" => true,
+                // `dimethylchloranium`, `diphenylbromanium` (P-73.1.1.2)
+                "Cl" | "Br" => q == 1 && m.adj[a].len() + usize::from(m.atoms[a].h) == 2 && m.adj[a].iter().all(|x| x.1 == 1 && m.is_c(x.0)),
                 // `butylaluminum(2+)`
                 "Al" | "Ga" | "In" | "Tl" if q > 0 && m.atoms[a].h == 0 => return Some(0),
                 "B" if m.hydride_lost(a) => true,
@@ -3568,6 +3649,58 @@ impl<'a> Namer<'a> {
         }
     }
 
+    /// 同じ元素の鎖の中のイオン: `1,2,3-trimethyltrisulfan-2-ium`, `heptamethyltrisilan-2-ylium`,
+    /// `2,2-dichloro-1,1,1-trimethyldiphosphan-1-ium` (P-73.1.1.2, P-73.2.2.1)。
+    fn chain_ion(&self, a: usize) -> Option<String> {
+        let m = self.m;
+        let (el, q) = (m.el(a), m.atoms[a].q);
+        let free = match el {
+            "P" | "As" | "Sb" => 1,
+            "S" | "Se" | "Te" if q == 1 => 0,
+            "Si" | "Ge" | "Sn" => 2,
+            _ => return None,
+        };
+        if self.opt.full || q.abs() != 1 || self.hydride_added(a) {
+            return None;
+        }
+        let plain = |b: usize| !m.in_ring(b) && m.lambda(b).is_none() && m.atoms[b].iso.is_none() && m.atoms[b].rs.is_none() && m.atoms[b].rad == 0 && m.adj[b].iter().all(|x| x.1 == 1);
+        let ok = |b: usize| m.el(b) == el && plain(b) && (b == a || m.atoms[b].q == 0);
+        if !ok(a) || m.adj[a].iter().any(|x| m.el(x.0) == el && !ok(x.0)) {
+            return None;
+        }
+        let paths: Vec<Vec<usize>> = (0..m.atoms.len()).filter(|&b| ok(b)).flat_map(|b| self.chain_paths(b, &ok)).filter(|p| p.contains(&a)).collect();
+        let len = paths.iter().map(Vec::len).max().filter(|&n| n > 1)?;
+        let root = match el {
+            "P" => "phosphan",
+            "As" => "arsan",
+            "Sb" => "stiban",
+            "S" => "sulfan",
+            "Se" => "selan",
+            "Te" => "tellan",
+            "Si" => "silan",
+            "Ge" => "german",
+            _ => "stannan",
+        };
+        let (end, step) = if q < 0 { ("ide", -1) } else if m.hydride_lost(a) { ("ylium", -1) } else { ("ium", 1) };
+        let mut best = None;
+        for p in paths.iter().filter(|p| p.len() == len) {
+            let at = p.iter().position(|&x| x == a)? + 1;
+            let l: Vec<(usize, usize, At)> = p.iter().enumerate().map(|(i, &x)| (x, if i > 0 { p[i - 1] } else { p[1] }, At::Loc(Loc::num(i + 1)))).collect();
+            let Ok(v) = self.tagged(&l) else { continue };
+            let (low, n) = (Prefixes::new(v.clone()).low(), v.len());
+            // 水素がすべて同じ基に替わっていれば、ロカントは要らない (`heptamethyltrisilan-2-ylium`, `pentamethyldiphosphanium`)
+            let same = free > 0 && n as i32 == free * len as i32 + 2 + step;
+            let v = if same { self.drop_locants(v, n) } else { v };
+            let bare = same && len == 2 && end == "ium" && v.iter().all(|x| matches!(x.0, At::None));
+            let ion = if bare { end.to_string() } else { format!("-{at}-{end}") };
+            let k = (at, std::cmp::Reverse(n), low, format!("{}{}{root}{ion}", Prefixes::new(v).text(false), di(len)));
+            if best.as_ref().is_none_or(|b| k < *b) {
+                best = Some(k);
+            }
+        }
+        best.map(|b| b.3)
+    }
+
     fn hetero_parent(&self, a: usize) -> R<String> {
         let m = self.m;
         if let Some((cut, word, _)) = self.hydride_suffix(a) {
@@ -3584,6 +3717,9 @@ impl<'a> Namer<'a> {
                 t.push('-');
             }
             return Ok(format!("{t}{l}{}", crate::text::attach(h, "", &word)));
+        }
+        if let Some(t) = self.chain_ion(a) {
+            return Ok(t);
         }
         let mut t = self.imino_ez(a, usize::MAX) + &self.joined(a, usize::MAX)?;
         if let Some(n) = m.atoms[a].iso {

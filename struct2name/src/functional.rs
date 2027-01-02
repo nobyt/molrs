@@ -1,6 +1,8 @@
 //! 官能母体: 炭酸・尿素・硫酸・リン酸とその誘導体、ヒドラジン・ジアゼンなど。
 //! 骨格の番号付けのいらない母体なので、中心原子ごとに語を組み立てる。
 
+use std::collections::BTreeSet;
+
 use crate::groups::rank;
 use crate::loc::Loc;
 use crate::mol::key;
@@ -90,7 +92,7 @@ impl Namer<'_> {
     }
 
     /// N (とその他の原子) の置換基を、記号つきで集める。
-    fn tagged(&self, l: &[(usize, usize, At)]) -> R<Vec<(At, Sub)>> {
+    pub(crate) fn tagged(&self, l: &[(usize, usize, At)]) -> R<Vec<(At, Sub)>> {
         let mut v = Vec::new();
         for (n, from, at) in l {
             for &(b, o) in &self.m.others(*n, *from) {
@@ -135,7 +137,7 @@ impl Namer<'_> {
     }
 
     /// 置換基がロカントなしで決まるなら、ロカントを外す: 1 つだけか、すべての水素が同じ基に替わっている。
-    fn drop_locants(&self, v: Vec<(At, Sub)>, all: usize) -> Vec<(At, Sub)> {
+    pub(crate) fn drop_locants(&self, v: Vec<(At, Sub)>, all: usize) -> Vec<(At, Sub)> {
         let same = v.len() == all && v.iter().all(|x| x.1.text == v[0].1.text && x.1.text != "\u{1}" && !x.1.text.ends_with("ylidene") && !matches!(x.1.text.as_str(), "oxo" | "imino"));
         if self.opt.full || !(v.len() == 1 || same) { v } else { v.into_iter().map(|x| (At::None, x.1)).collect() }
     }
@@ -2877,7 +2879,7 @@ impl Namer<'_> {
         }
         let all: Vec<usize> = (0..m.atoms.len()).filter(|&b| ok(b)).collect();
         // P-OH (亜ホスフィン酸) や P-N (アミン) のある鎖は、それぞれの主特性基の名前に任せる
-        let plain = |x: usize, b: usize| m.el(x) == el || m.is_c(x) || matches!(m.el(x), "Si" | "Ge" | "Sn" | "B" | "F" | "Cl" | "Br" | "I") || m.el(x) == "N" && m.adj[x].len() > 1 && m.others(x, b).iter().all(|o| m.el(o.0) == "O");
+        let plain = |x: usize, b: usize| m.el(x) == el || m.is_c(x) || m.is_c_or_link(x) || matches!(m.el(x), "Si" | "Ge" | "Sn" | "B" | "F" | "Cl" | "Br" | "I") || m.el(x) == "N" && m.adj[x].len() > 1 && m.others(x, b).iter().all(|o| m.el(o.0) == "O");
         if r < 4 && all.iter().any(|&b| m.adj[b].iter().any(|x| m.el(x.0) != el && (x.1 != 1 || !plain(x.0, b)))) {
             return None;
         }
@@ -2896,7 +2898,8 @@ impl Namer<'_> {
         if all.iter().any(|&b| m.adj[b].iter().any(|x| m.el(x.0) == el && !ok(x.0))) {
             return None;
         }
-        if a != all[0] {
+        // (鎖の外に同じ元素の原子があってもよい: `[(trimethylsilyl)methyl]disilane`)
+        if paths.iter().filter(|p| p.len() >= least).flatten().min() != Some(&a) {
             return Some(vec![]);
         }
         let lead = if r == 9 { None } else { self.chain_lead(&all) };
@@ -2919,7 +2922,9 @@ impl Namer<'_> {
                 _ => 2 * len + 2,
             } - 2 * usize::from(double);
             // 置換できる水素が 1 種類だけの母体では、1 つの置換基にもロカントを付けない
-            let v = if !locs.is_empty() || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
+            // (倍数命名の単位では、つなぐ位置が要る: `1,1'-methylenebis(disilane)`)
+            let linked = p.iter().any(|&x| m.adj[x].iter().any(|y| m.is_c_or_link(y.0) && !m.is_c(y.0)));
+            let v = if !locs.is_empty() || linked || n == 1 && len > 2 && r != 9 { v } else { self.drop_locants(v, free) };
             let root = if double { format!("{}ene", root.trim_end_matches("ane")) } else { root.to_string() };
             let mut text = format!("{}{}{root}", Prefixes::new(v).text(false), di(len));
             if r == 8 {
@@ -2937,6 +2942,17 @@ impl Namer<'_> {
             }
         }
         best.map(|b| vec![(rk, b.3)])
+    }
+
+    /// 同じ元素の鎖 (`a` を含む、母体になるもの) の原子。
+    pub(crate) fn hydride_chain(&self, a: usize) -> BTreeSet<usize> {
+        let m = self.m;
+        let mut set = BTreeSet::from([a]);
+        let mut st = vec![a];
+        while let Some(x) = st.pop() {
+            st.extend(m.adj[x].iter().map(|y| y.0).filter(|&y| m.el(y) == m.el(a) && set.insert(y)));
+        }
+        set
     }
 
     /// ケイ素などの鎖に付く主特性基 (順位, 接尾語, 接頭語)。
@@ -3449,6 +3465,11 @@ impl Namer<'_> {
             if let ([b], false) = (&near[..], m.ylide_pair(n)) {
                 if self.numbered([n, *b]).is_empty() && !m.adj[*b].iter().any(|x| m.el(x.0) == "N" && x.0 != n) {
                     let v = self.tagged(&[(n, *b, At::Loc(Loc::num(1))), (*b, n, At::Loc(Loc::num(2)))])?;
+                    // `pentamethylhydrazinium`
+                    let w = self.drop_same(v.clone(), 5);
+                    if w.len() == 5 && w.iter().all(|x| matches!(x.0, At::None)) {
+                        return Ok(Some((rank::CATION - 1, format!("{}hydrazinium", Prefixes::new(w).text(false)))));
+                    }
                     return Ok(Some((rank::CATION - 1, format!("{}{}hydrazin-1-ium", m.atoms[n].rs.map(|c| format!("(1{c})-")).unwrap_or_default(), Prefixes::new(v).text(false)))));
                 }
             }

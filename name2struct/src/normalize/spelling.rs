@@ -411,6 +411,9 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("bis(carboxamidium)", "dicarboxamidium", false, false, ""),
         ("tris(carboxamidium)", "tricarboxamidium", false, false, ""),
         ("bis(iminium)", "diiminium", false, false, ""),
+        // `butanebis(nitrilium)` (P-73.1.2.1)
+        ("bis(nitrilium)", "dinitrilium", false, false, ""),
+        ("bis(carbonitrilium)", "dicarbonitrilium", false, false, ""),
         ("bis(ylium)", "diylium", false, false, ""),
         ("tris(ylium)", "triylium", false, false, ""),
         ("tetrakis(ylium)", "tetraylium", false, false, ""),
@@ -1097,6 +1100,8 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("hydrogensulfate", "hydrogen sulfate", false, false, ""),
         (")peroxide", ") peroxide", false, false, ""),
         ("benzonitrilium", "benzenecarbonitrilium", false, false, ""),
+        ("acetonitrilium", "ethanenitrilium", false, false, ""),
+        ("formonitrilium", "methanenitrilium", false, false, ""),
         ("camphor", "bornan-2-one", false, true, "s"),
         ("borneol", "bornan-2-ol", false, true, ""),
         ("o-benzoquinone", "cyclohexa-3,5-diene-1,2-dione", false, false, ""),

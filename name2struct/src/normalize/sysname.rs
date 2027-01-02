@@ -35,7 +35,6 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = ring_yloxyacetic(n);
     let n = amino_acid_alkylamide(n);
     let n = sulfoximine(n);
-    let n = nitrilium(n);
     let n = sulfilimine(n);
     let n = fluorenylmethyl_ester(n);
     let n = phenoxyacetic_ring_locants(n);
@@ -484,19 +483,6 @@ fn sulfilimine(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(0, t.len(), format!("[({x})imino]({alk})-lambda4-sulfane"))])
-}
-
-/// `N-(3-chlorophenyl)acetonitrilium`: 窒素に基の付いたニトリル。
-fn nitrilium(n: Normalized) -> Normalized {
-    let t = n.text.clone();
-    let lo = t.to_ascii_lowercase();
-    let Some(head) = lo.strip_suffix("acetonitrilium") else { return n };
-    let Some(x) = lo.strip_prefix("n-").map(|_| &t[2..head.len()]) else { return n };
-    if x.is_empty() {
-        return n;
-    }
-    let to = format!("ethylidyne({x})azanium");
-    replace_hits(n, &t, vec![(0, t.len(), to)])
 }
 
 /// `1-tert-butyl 4-(9H-fluoren-9-yl)methyl ...dicarboxylate`: 番号の付いたエステルの語を括弧に入れる。
