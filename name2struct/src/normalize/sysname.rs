@@ -19,6 +19,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = inner_stereo(n);
     let n = bicyclohexyl(n);
     let n = n_locant_phenyl(n);
+    let n = para_phenyl(n);
     let n = moved_locants(n);
     let n = ring_aldoxime(n);
     let n = glued_class_word(n);
@@ -62,7 +63,7 @@ fn has_word(s: &str, k: usize) -> bool {
 /// `1-(4chlorophenyl)`, `2-[2(4-chlorophenoxy)ethyl]`, `(4-fluorophenyl)3-pyridyl`: 番号と基のあいだのハイフン。
 fn missing_hyphens(n: Normalized) -> Normalized {
     const WORDS: &[&str] = &[
-        "chloro", "bromo", "fluoro", "iodo", "nitro", "amino", "cyano", "hydroxy", "methoxy", "ethoxy", "methyl", "ethyl", "phenyl", "dimethyl", "dimethoxy", "dichloro", "difluoro",
+        "chloro", "bromo", "fluoro", "iodo", "nitro", "amino", "cyano", "hydroxy", "methoxy", "ethoxy", "methyl", "ethyl", "phenyl", "dimethyl", "dimethoxy", "dichloro", "difluoro", "diaza", "dioxa", "dithia", "oxaza",
         "dibromo", "trimethyl", "trimethoxy", "trifluoro", "trichloro", "guanidino", "acetyl", "benzyl", "propyl", "butyl", "thia", "carboxy",
     ];
     let t = n.text.clone();
@@ -204,6 +205,17 @@ fn old_words(n: Normalized) -> Normalized {
         ("3(2h,4h)-1,2,4-triazolone$", "2,4-dihydro-3h-1,2,4-triazol-3-one"),
         ("4-chromone$", "chromone"),
         ("aceticacid$", "acetic acid"),
+        ("carbamicacid$", "carbamic acid"),
+        ("carbothioic acid amide$", "carbothioamide"),
+        ("serineamide", "serinamide"),
+        ("alpha-picoline$", "2-methylpyridine"),
+        ("gamma-picoline$", "4-methylpyridine"),
+        ("ortho-toluidin", "o-toluidin"),
+        ("benzo-diazepin", "benzodiazepin"),
+        ("benzo-thiazol", "benzothiazol"),
+        ("benzo-oxazol", "benzoxazol"),
+        ("benzo-1,2,4-triazin", "1,2,4-benzotriazin"),
+        ("benzimidate$", "benzenecarboximidate"),
         ("ethan-amine$", "ethanamine"),
         ("propan-amine$", "propanamine"),
         ("aza-adamantan", "azaadamantan"),
@@ -347,6 +359,13 @@ fn moved_locants(n: Normalized) -> Normalized {
 fn glued_class_word(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
+    // `3-(chloroacetylamino)benzoylchloride`, `N-methyl-N-phenylcarbamoylchloride`
+    if let Some(h) = lo.strip_suffix("thiocarbamoylchloride").filter(|h| h.ends_with([')', 'l'])) {
+        return replace_hits(n, &t, vec![(h.len(), lo.len(), "carbamothioyl chloride".into())]);
+    }
+    if let Some(h) = lo.strip_suffix("chloride").filter(|h| ["benzoyl", "carbamoyl", "sulfonyl", "acetyl"].iter().any(|x| h.ends_with(x)) && h.contains('-') && !h.contains(' ')) {
+        return replace_hits(n, &t, vec![(h.len(), h.len(), " ".into())]);
+    }
     for w in ["isothiocyanate", "isocyanate", "azide"] {
         let Some(head) = lo.strip_suffix(w) else { continue };
         // `phenylsulfonylazide`, `carbonylazide` は酸アジドの読みがある
@@ -384,7 +403,7 @@ fn glued_class_word(n: Normalized) -> Normalized {
 fn sulfoximine(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
-    let Some(head) = ["sulfoximine", "sulfoximide"].iter().find_map(|w| lo.strip_suffix(w)) else { return n };
+    let Some(head) = ["sulfoximine", "sulfoximide", "sulphoximine", "sulphoximide"].iter().find_map(|w| lo.strip_suffix(w)) else { return n };
     let head = head.trim_end_matches([' ', '-']);
     let b = head.as_bytes();
     // 深さ 0 の `S-`, `N-` で切る
@@ -450,11 +469,6 @@ fn fluorenylmethyl_ester(n: Normalized) -> Normalized {
 
 /// `cyclohexylmethyl`, `1,1-diethoxyethyl`: 置換基の付いた methyl / ethyl / ethenyl (鎖のアルキル 2 つの並びは除く)。
 fn is_compound_alkyl(w: &str) -> bool {
-    // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
-    // 番号で始まれば 1 つの基
-    if w.starts_with(|c: char| c.is_ascii_digit()) && (w.ends_with("yl") || w.ends_with("oxy")) {
-        return true;
-    }
     let Some(head) = ["methyl", "ethyl", "ethenyl"].iter().filter_map(|x| w.strip_suffix(x)).min_by_key(|h| h.len()) else { return false };
     let chain = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "octyl", "vinyl", "ethenyl", "allyl"];
     ["yl", "oxy", "chloro", "fluoro", "bromo", "iodo"].iter().any(|x| head.ends_with(x)) && !chain.iter().any(|x| head == *x || head.strip_prefix("di") == Some(*x))
@@ -468,7 +482,9 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     // `1,1-diethoxyethyl-[...]silane`, `diphenylphosphanylmethyl-diphenyl-...phosphane`: ハイフンの前も 1 つの基
     if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) {
         let cut = (1..b.len()).find(|&i| b[i] == b'-' && b[i - 1].is_ascii_lowercase());
-        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && is_compound_alkyl(&lo[..c])) {
+        // (`1-methoxyethoxy-di(propan-2-yl)silane`: 番号の付いた置換アルコキシも)
+        let alkoxy = |w: &str| w.as_bytes()[0].is_ascii_digit() && ["ethoxy", "propoxy", "butoxy"].iter().any(|x| w.strip_suffix(x).is_some_and(|h| h.ends_with(|c: char| c.is_ascii_lowercase())));
+        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && (is_compound_alkyl(&lo[..c]) || alkoxy(&lo[..c]))) {
             return replace_hits(n, &t, vec![(0, 0, "(".into()), (c, c, ")".into())]);
         }
     }
@@ -482,7 +498,10 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     if w.contains([' ', ';']) || !matches!(&lo[close + 1..], "silane" | "phosphane" | "germane" | "stannane" | "borane" | "arsane") {
         return n;
     }
-    if !is_compound_alkyl(w) {
+    // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
+    // 番号で始まれば 1 つの基
+    let numbered = w.starts_with(|c: char| c.is_ascii_digit()) && (w.ends_with("yl") || w.ends_with("oxy"));
+    if !numbered && !is_compound_alkyl(w) {
         return n;
     }
     replace_hits(n, &t, vec![(0, 0, "(".into()), (open, open, ")".into())])
@@ -855,8 +874,10 @@ fn n_locant_phenyl(n: Normalized) -> Normalized {
             continue;
         }
         let rest = &lo[st + 2..];
-        let Some(s) = SUBS.iter().find(|s| rest.strip_prefix(**s).is_some_and(|r| r.starts_with("phenyl"))) else { continue };
-        let e = st + 2 + s.len() + 6;
+        // (`N'-2-hydroxypropylthiourea` も)
+        let base = |r: &str| ["phenyl", "ethyl", "propyl"].iter().find(|b| r.starts_with(**b)).map(|b| b.len());
+        let Some((s, blen)) = SUBS.iter().find_map(|s| rest.strip_prefix(*s).and_then(base).map(|l| (*s, l)).filter(|&(s, l)| l == 6 && !rest[s.len()..].starts_with("propyl") || matches!(s, "hydroxy" | "chloro" | "methoxy"))) else { continue };
+        let e = st + 2 + s.len() + blen;
         if b.get(e).is_some_and(u8::is_ascii_lowercase) && !lo[e..].starts_with("ene") {
             hits.push((st, st, "(".to_string()));
             hits.push((e, e, ")".to_string()));
@@ -984,4 +1005,31 @@ fn ring_yl_carbamate(n: Normalized) -> Normalized {
         }
     }
     n
+}
+
+/// `4-p-chlorophenyl`, `N-p-carboxyphenyl`, `5-m-methoxyphenyl`: 番号の後の o-/m-/p- は置換フェニルの中の位置。
+fn para_phenyl(n: Normalized) -> Normalized {
+    const SUBS: &[&str] = &["fluoro", "chloro", "bromo", "iodo", "methyl", "ethyl", "methoxy", "ethoxy", "nitro", "hydroxy", "cyano", "amino", "carboxy", "dimethylamino", "trifluoromethyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for (m, d) in [("-o-", '2'), ("-m-", '3'), ("-p-", '4')] {
+        for (i, _) in lo.match_indices(m) {
+            if i == 0 || !(b[i - 1].is_ascii_digit() || t.as_bytes()[i - 1] == b'N') || t.as_bytes()[i + 1].is_ascii_uppercase() {
+                continue;
+            }
+            let st = i + 1;
+            let rest = &lo[st + 2..];
+            let Some(s) = SUBS.iter().filter(|s| rest.strip_prefix(**s).is_some_and(|r| r.starts_with("phenyl"))).max_by_key(|s| s.len()) else { continue };
+            let e = st + 2 + s.len() + 6;
+            if lo[e..].starts_with("ene") || lo[e..].starts_with("idene") {
+                continue;
+            }
+            hits.push((st, st + 2, format!("({d}-")));
+            hits.push((e, e, ")".to_string()));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
