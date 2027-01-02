@@ -2645,3 +2645,18 @@ fn charged_hydrazines() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// P-65.3.1.2, P-65.2.1.2, P-65.5.3.3: ペルオキシ酸とシアン酸ハロゲン化物
+#[test]
+fn peroxy_sulfonic_carbamic_and_cyanic_halides() {
+    for (smi, want) in [
+        ("CS(=O)(=O)OO", "methanesulfonoperoxoic acid"),
+        ("CS(=O)(=O)OOC", "methyl methanesulfonoperoxoate"),
+        ("NC(=O)OO", "carbamoperoxoic acid"),
+        ("CCN(CC)C(=O)OOC(C)(C)C", "tert-butyl diethylcarbamoperoxoate"),
+        ("N#CBr", "carbononitridic bromide"),
+        ("[11C](#N)Br", "(11C)carbononitridic bromide"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

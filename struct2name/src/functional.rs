@@ -1458,7 +1458,7 @@ impl Namer<'_> {
         let m = self.m;
         let Some(k) = m.acyl(c) else { return Ok(None) };
         let plain = |a: usize| m.atoms[a].iso.is_none() && m.atoms[a].q == 0 && !m.in_ring(a);
-        if m.el(k.x) != "O" || !k.z.is_empty() || k.y.len() != 2 || !k.y.iter().chain([&c, &k.x]).all(|&a| plain(a) && (a == c || m.el(a) == "O")) {
+        if m.el(k.x) != "O" || !k.z.is_empty() || k.y.len() != 2 || !k.y.iter().chain([&c, &k.x]).all(|&a| plain(a) && (a == c || m.el(a) == "O" || m.plain_n(a))) {
             return Ok(None);
         }
         let end = |a: usize, from: usize| m.others(a, from);
@@ -1466,6 +1466,18 @@ impl Namer<'_> {
         let (Some(oo), Some(o)) = (k.y.iter().copied().find(|&y| is_oo(y)), k.y.iter().copied().find(|&y| !is_oo(y))) else { return Ok(None) };
         let q = end(oo, c)[0].0;
         let alkyl = |v: &[(usize, u8)]| matches!(v, [(r, 1)] if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+        // `carbamoperoxoic acid`, `tert-butyl diethylcarbamoperoxoate`
+        if m.el(o) == "N" {
+            if end(o, c).iter().any(|x| x.1 != 1 || !m.is_c(x.0)) {
+                return Ok(None);
+            }
+            let t = Prefixes::new(self.tagged(&[(o, c, At::None)])?).text(false);
+            return Ok(match end(q, oo)[..] {
+                [] if m.atoms[q].h == 1 => Some((rank::ACID + rank::SULFURIC, format!("{t}carbamoperoxoic acid"))),
+                [_] if alkyl(&end(q, oo)) => Some((rank::ESTER + 3, format!("{} {t}carbamoperoxoate", self.words(&[(q, end(q, oo)[0].0, "")], 0)?))),
+                _ => None,
+            });
+        }
         match (&end(q, oo)[..], &end(o, c)[..]) {
             ([], []) if m.atoms[q].h == 1 && m.atoms[o].h == 1 => Ok(Some((rank::ACID + rank::SULFURIC, "carbonoperoxoic acid".into()))),
             (a, b) if alkyl(a) && alkyl(b) => Ok(Some((rank::ESTER + 3, format!("{} carbonoperoxoate", self.words(&[(q, a[0].0, "OO"), (o, b[0].0, "O")], 0)?)))),

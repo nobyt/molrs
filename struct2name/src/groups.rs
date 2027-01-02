@@ -892,6 +892,20 @@ fn sulfur(m: &Mol, a: usize, out: &mut Vec<Group>) {
             g.esters.push((yy, r[0].0, ""));
             g
         }
+        // `methanesulfonoperoxoic acid`, `tert-butyl benzenesulfonoperoxoate` (P-65.3.1.2)
+        "O" if m.ylium && r.len() == 1 && q == 0 && m.el(r[0].0) == "O" && !m.in_ring(r[0].0) && m.atoms[r[0].0].q == 0 => {
+            let rr = r[0].0;
+            core.push(rr);
+            match m.others(rr, yy)[..] {
+                [] if m.atoms[rr].h == 1 => group(s(ACID + 9 + 2 * u32::from(!s6), "", if s6 { "sulfonoperoxoic acid" } else { "sulfinoperoxoic acid" }, ""), None, z, core),
+                [(r2, 1)] if m.is_c_or_link(r2) && !m.is_acyl_c(r2) => {
+                    let mut g = group(s(ESTER + 8 + 2 * u32::from(!s6), "", if s6 { "sulfonoperoxoate" } else { "sulfinoperoxoate" }, ""), None, z, core);
+                    g.esters.push((rr, r2, ""));
+                    g
+                }
+                _ => return,
+            }
+        }
         // `methyl methanesulfono(dithioperoxoate)` (P-65.6.3.2.2)
         "S" if m.ylium && s6 && r.len() == 1 && q == 0 && m.el(r[0].0) == "S" && !m.in_ring(r[0].0) && matches!(m.others(r[0].0, yy)[..], [(r2, 1)] if m.is_c_or_link(r2) && !m.is_acyl_c(r2)) => {
             let rr = r[0].0;
