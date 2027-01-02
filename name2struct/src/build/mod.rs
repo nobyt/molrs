@@ -1856,7 +1856,17 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             && (crate::parser::ring_kind(&x.parent.kind) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "naphthyl" | "adamantyl")))
             && (!x.prefixes.is_empty() || x.suffixes.iter().any(|f| f.def.names[0] == "yl" && !f.locants.is_empty())))
         && matches!(&s.prefixes[1].body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(1)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"]);
-    let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine
+    // `2-propyl-quinazolin-4-ylamine`: アミンに番号の位置はないので、位置付きの環の yl の前の番号付きの接頭語は環のもの
+    // (N-イソプロピルではない)
+    let ring_ylamine = matches!(s.parent.kind, ParentKind::Amine)
+        && s.prefixes.len() >= 2
+        && s.prefixes.split_last().is_some_and(|(last, rest)| {
+            last.locants.is_empty()
+                && last.mult == 1
+                && matches!(&last.body, PrefixBody::Subst(x) if crate::parser::ring_kind(&x.parent.kind) && x.span == last.span && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()))
+                && rest.iter().all(|p| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit())))
+        });
+    let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine && !ring_ylamine
         || amino_bracket
         // `methylphenylcarbinol` = 1-phenylethanol: carbinol の前の基は全部その炭素に
         || matches!(s.parent.kind, ParentKind::Ring(d) if d.name == "carbinol") && s.prefixes.iter().all(|p| p.locants.is_empty())
@@ -2535,6 +2545,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && (chain_based(&ps[c - 1]) && plain_chain(&ps[c]) || benzyl_based(&ps[c - 1]) && plain_methyl(&ps[c])) {
             continue;
         }
+        // `[(5-cyanohexyl)tosylamino]`, `[(2-chloroethyl)acetylamino]`: 括弧の鎖の基とアシル・スルホニルは N に両方
+        let n_acyl = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && x.suffixes.is_empty() && matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "tosyl" | "mesyl" | "acetyl" | "benzoyl")));
+        let in_brackets = matches!(&ps[c - 1].body, PrefixBody::Subst(x) if x.span.end < ps[c - 1].span.end);
+        if n_carrier && c == ps.len() - 1 && in_brackets && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && chain_based(&ps[c - 1]) && n_acyl(&ps[c]) {
+            continue;
+        }
         // `methyloctanoylamino`, `methylbenzoylamino` は methyl(octanoyl)amino (OPSIN と同じ): ロカントのない
         // アルキルをアシルに入れ子にしない
         let acyl = |p: &PrefixAst| {
@@ -2649,7 +2665,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             && !ps[c - 1].locants.is_empty()
             && ps[c - 1].locants.iter().all(|l| l.text.starts_with('N'))
             && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)))
-            && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)))
+            && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenoxy" | "benzyloxy")))
         {
             continue;
         }
@@ -2798,7 +2814,7 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             // `1-benzyloxymethylindazole`: 1 は methyl の中の位置ではない (1-(benzyloxy)methyl ではなく 1-((benzyloxy)methyl))
             let on_methyl = matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(1)) && x.prefixes.len() == 1 && x.prefixes[0].locants.is_empty()
                 // (`1-Boc-piperidin-4-ylmethyl`, `1-phenylethoxymethyl` の 1 は内側の基の位置)
-                && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio" | "sulfanyl" | "sulfinyl" | "sulfonyl"))));
+                && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio" | "sulfanyl" | "sulfinyl" | "sulfonyl" | "carbonyl"))));
             if k == 1 && mode != 1 && on_methyl && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text == "1") {
                 ok = false;
             }

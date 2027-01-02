@@ -293,7 +293,7 @@ pub(super) fn apply_suffix(
                     f.find_label("N").map(|n| f.neighbors(n).into_iter().find(|&b| f.atoms[b].label == "N'" && f.atoms[b].elem == "N").unwrap_or(n))
                 } else if def.attach_order.is_some() && def.groups.is_empty() {
                     // 位置なしの `pyrazolyl`: 指示水素を持てる原子なら最小のロカント (pyrazol-1-yl)
-                    pick_yl_lowest(f, need, &atoms).or_else(|| pick_default_excluding(f, need, &atoms))
+                    morpholine_n(f, need, &atoms).or_else(|| pick_yl_lowest(f, need, &atoms)).or_else(|| pick_default_excluding(f, need, &atoms))
                 } else {
                     pick_default_excluding(f, need, &atoms)
                 };
@@ -500,6 +500,16 @@ pub(super) fn pick_yl_lowest(f: &Frag, need: u8, taken: &[usize]) -> Option<usiz
         }
     }
     None
+}
+
+/// ロカントのない `morpholinyl`, `thiomorpholinyl` の結合点は N (`4-morpholinylaniline`, PubChem・OPSIN)。最小の番号は O/S なので
+/// 位置の小さい順では C2 になってしまう。
+fn morpholine_n(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
+    let ring: Vec<usize> = (0..f.atoms.len()).filter(|&a| f.atoms[a].scope == 0).collect();
+    let hetero = |l: &str| ring.iter().copied().find(|&a| f.atoms[a].label == l && f.atoms[a].elem != "C");
+    let (x, n) = (hetero("1")?, hetero("4")?);
+    let plain = ring.len() == 6 && ring.iter().all(|&a| !f.atoms[a].mancude && (a == x || a == n || f.atoms[a].elem == "C"));
+    (plain && need == 1 && matches!(f.atoms[x].elem.as_str(), "O" | "S") && f.atoms[n].elem == "N" && !taken.contains(&n) && f.free_valence_strict(n) >= 1).then_some(n)
 }
 
 pub(super) fn pick_default_excluding(f: &Frag, need: u8, taken: &[usize]) -> Option<usize> {
