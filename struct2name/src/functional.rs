@@ -2884,7 +2884,7 @@ impl Namer<'_> {
             return None;
         }
         let hetero_ring = (0..m.atoms.len()).any(|b| m.in_ring(b) && !m.is_c(b));
-        let paths: Vec<Vec<usize>> = all.iter().flat_map(|&b| self.chain_paths(b, &|x| ok(x))).collect();
+        let paths = self.end_paths(&all, &|x| ok(x));
         let len = paths.iter().map(Vec::len).max().unwrap_or(0);
         if len < least || !paths.iter().any(|p| p.len() >= least && p.contains(&a)) {
             return None;

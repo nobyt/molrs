@@ -2819,6 +2819,15 @@ fn linked_chains_and_chain_ions() {
     ]);
 }
 
+/// 長い鎖もすぐに命名できる (端から端までの鎖だけを比べる)
+#[test]
+fn long_like_atom_chains() {
+    let t = std::time::Instant::now();
+    assert_eq!(smiles_to_iupac(&format!("C{}C", "S".repeat(100))).unwrap(), "dimethylhectasulfane");
+    assert_eq!(smiles_to_iupac(&"S".repeat(20)).unwrap(), "icosasulfane");
+    assert!(t.elapsed().as_secs() < 20);
+}
+
 /// ハロゲンの違う二酸のハロゲン化物 (P-65.5.1.1)
 #[test]
 fn mixed_diacyl_halides() {
