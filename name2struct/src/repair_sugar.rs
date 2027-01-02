@@ -1589,6 +1589,9 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
+    if let Some(x) = crate::steroid_names::rewrite(name) {
+        return vec![x];
+    }
     if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| natural_product(name)).or_else(|| trivial_parent(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));

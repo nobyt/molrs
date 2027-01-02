@@ -37,6 +37,7 @@ mod repair;
 mod phenols;
 mod repair_sugar;
 mod salt_words;
+mod steroid_names;
 mod respell;
 mod silyl;
 pub mod structure;
