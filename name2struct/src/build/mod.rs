@@ -3482,6 +3482,10 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                             continue;
                         }
                         let a = atom_at(&f, l)?;
+                        // `1,3-dihydrospiro[isobenzofuran-1,4'-piperidine]`: スピロ原子はもう飽和なので数えるだけ
+                        if f.atoms[a].mancude && f.atoms[a].sat && !f.atoms[a].alias.is_empty() && pre.locants.len() > 1 {
+                            continue;
+                        }
                         if !f.atoms[a].mancude || f.atoms[a].sat {
                             return Err(BuildError::Semantic(format!("hydro at {} not possible", l.text)));
                         }
