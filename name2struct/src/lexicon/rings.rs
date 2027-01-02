@@ -622,6 +622,7 @@ static TABLE: &[RingDef] = &[
     r("triphenylene", "triphenylen", "c1cccc2c3ccccc3c4ccccc4c12", "1 2 3 4 4a 4b 5 6 7 8 8a 8b 9 10 11 12 12a 12b", ALL),
     RingDef { allow_suffix: false, ..r("chromone", "chromone", "O1C=CC(=O)c2ccccc12", "1 2 3 4 - 4a 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: true, ..r("benzocyclobutene", "benzocyclobuten", "C1Cc2ccccc12", "1 2 2a 3 4 5 6 6a", sets::TRADITIONAL) },
+    RingDef { allow_suffix: true, ..r("isocoumarin", "isocoumarin", "C1(=O)OC=Cc2ccccc12", "1 - 2 3 4 4a 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: true, ..r("coumarin", "coumarin", "O1C(=O)C=Cc2ccccc12", "1 2 - 3 4 4a 5 6 7 8 8a", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("isoflavone", "isoflavone", "O1C=C(C(=O)c2ccccc12)c1ccccc1", "1 2 3 4 - 4a 5 6 7 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("flavanone", "flavanon", "O1C(CC(=O)c2ccccc12)c1ccccc1", "1 2 3 4 - 4a 5 6 7 8 8a 1' 2' 3' 4' 5' 6'", sets::TRADITIONAL) },

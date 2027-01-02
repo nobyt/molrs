@@ -351,3 +351,15 @@ fn phosphonic_acids_diesters_and_n_siblings() {
     same("Ethyl 4-[(5-cyano-6-ethoxy-6-oxohexyl)tosylamino]benzoate", "CCOC(=O)C1=CC=C(C=C1)N(CCCCC(C#N)C(=O)OCC)S(=O)(=O)C2=CC=C(C=C2)C");
     same("Diethylaminophosphine", "CCN(CC)P");
 }
+
+#[test]
+fn isocoumarins_located_ester_words_and_spaced_n_prefixes() {
+    same("6,8-Dihydroxy-3-(2-hydroxypropyl)isocoumarin", "CC(CC1=CC2=CC(=CC(=C2C(=O)O1)O)O)O");
+    same("7-Methoxyisocoumarin-3-carboxylic acid", "COC1=CC2=C(C=C1)C=C(OC2=O)C(=O)O");
+    same("1-Tert-butyl 3-ethyl 2-(6-nitropyridin-3-yl)malonate", "CCOC(=O)C(C1=CN=C(C=C1)[N+](=O)[O-])C(=O)OC(C)(C)C");
+    same("1-Tert-butyl 3-ethyl 4-aminopyrrolidine-1,3-dicarboxylate hydrochloride", "CCOC(=O)C1CN(CC1N)C(=O)OC(C)(C)C.Cl");
+    same("N-cyclohexyl 3-phenylbenzamide", "C1CCC(CC1)NC(=O)C2=CC=CC(=C2)C3=CC=CC=C3");
+    same("3,4-Dimethyl-thiazoliumbromid", "CC1=CSC=[N+]1C.[Br-]");
+    same("S,S-dimethyl-N-(phenylsulfonyl)sulfilimine", "CS(=NS(=O)(=O)C1=CC=CC=C1)C");
+    same("2-Ethylhexyl L-(+)-lactate", "CCCCC(CC)COC(=O)[C@H](C)O");
+}
