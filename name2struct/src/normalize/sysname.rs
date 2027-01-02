@@ -38,6 +38,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = whole_name_forms(n);
     let n = located_morpholinyl(n);
     let n = boc_amino(n);
+    let n = n_thiocarbamoyl(n);
     let n = comma_forms(n);
     let n = n_acyl_ring_ylamino(n);
     let n = phosphorylmethyl_sides(n);
@@ -522,7 +523,8 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane") || lo.ends_with("arsane") || lo.ends_with("stibane")) {
         let cut = (1..b.len()).find(|&i| b[i] == b'-' && b[i - 1].is_ascii_lowercase());
         // (`1-methoxyethoxy-di(propan-2-yl)silane`: 番号の付いた置換アルコキシも)
-        let alkoxy = |w: &str| w.as_bytes()[0].is_ascii_digit() && ["ethoxy", "propoxy", "butoxy"].iter().any(|x| w.strip_suffix(x).is_some_and(|h| h.ends_with(|c: char| c.is_ascii_lowercase())));
+        // (`1,1-dimethoxybutyl-[…]silane`: 番号が 2 つ以上なら置換基の付いた基)
+        let alkoxy = |w: &str| w.as_bytes()[0].is_ascii_digit() && w[..w.find('-').unwrap_or(0)].contains(',') && w.ends_with("yl") || w.as_bytes()[0].is_ascii_digit() && ["ethoxy", "propoxy", "butoxy"].iter().any(|x| w.strip_suffix(x).is_some_and(|h| h.ends_with(|c: char| c.is_ascii_lowercase())));
         if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && (is_compound_alkyl(&lo[..c]) || alkoxy(&lo[..c]))) {
             return replace_hits(n, &t, vec![(0, 0, "(".into()), (c, c, ")".into())]);
         }
@@ -1024,6 +1026,23 @@ fn whole_name_forms(n: Normalized) -> Normalized {
             return replace_hits(n, &t, vec![(0, 0, "(".into()), (a.len(), a.len(), ")".into())]);
         }
     }
+    // `bis(benzylidene)ethane-1,2-diamine`, `bis[1-(2-pyridyl)ethylidene]propanedihydrazide`: イリデンは窒素に付く
+    if lo.starts_with("bis(") || lo.starts_with("bis[") {
+        if let Some(e) = close_of(lo.as_bytes(), 3).filter(|&e| lo[..e].ends_with("ylidene") && !lo[e..].contains(' ')) {
+            // (ヒドラジドは両端の炭素の番号で N' を区別する)
+            let chain = [("ethane", "N'1,N'2-"), ("propane", "N'1,N'3-"), ("butane", "N'1,N'4-"), ("pentane", "N'1,N'5-"), ("hexane", "N'1,N'6-")];
+            let to = if let Some((_, x)) = chain.iter().find(|(c, _)| lo[e + 1..].strip_suffix("dihydrazide") == Some(*c)) {
+                x
+            } else if lo[e..].ends_with("diamine") {
+                "N,N'-"
+            } else {
+                ""
+            };
+            if !to.is_empty() {
+                return replace_hits(n, &t, vec![(0, 0, to.into())]);
+            }
+        }
+    }
     // トリアリールアミン
     let aryl2 = lo == "diphenylaniline" || lo.starts_with("bis(") && close_of(lo.as_bytes(), 3).is_some_and(|e| &lo[e + 1..] == "aniline" && lo[..e].ends_with("yl") && (lo[..e].ends_with("phenyl") || lo[..e].ends_with("-4-yl")));
     if aryl2 {
@@ -1278,5 +1297,32 @@ fn comma_forms(n: Normalized) -> Normalized {
         }
     }
     hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `N-[N-(2-pyridylmethyl)thiocarbamoyl]benzamide`: N- の付いた括弧の後の thiocarbamoyl は thio + carbamoyl ではなく
+/// チオカルバモイル (`carbamothioyl`)。
+fn n_thiocarbamoyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for (i, w) in lo.match_indices("thiocarbamoyl") {
+        if i == 0 || !matches!(b[i - 1], b')' | b']' | b'}') {
+            continue;
+        }
+        let mut depth = 0i32;
+        let open = (0..i).rev().find(|&k| {
+            match b[k] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        if open.is_some_and(|o| t[..o].ends_with("N-") || t[..o].ends_with("N,N-di") || t[..o].ends_with("N,N-bis")) {
+            hits.push((i, i + w.len(), "carbamothioyl".to_string()));
+        }
+    }
     replace_hits(n, &t, hits)
 }

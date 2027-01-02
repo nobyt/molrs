@@ -381,3 +381,20 @@ fn stray_commas_and_brackets() {
     same("2-Fluoro-4-(pentafluorosulfur)benzylamine", "NCC1=C(F)C=C(C=C1)S(F)(F)(F)(F)F");
     same("c-[4-(3-Fluorobenzyl)morpholin-2-yl]methylamine dihydrochloride", "NCC1CN(CCO1)CC1=CC(F)=CC=C1.Cl.Cl");
 }
+
+#[test]
+fn n_prefix_of_a_ring_ylamine_stays_on_the_nitrogen() {
+    same("N-methyl-1-phenyl-1H-pyrazol-4-ylamine", "CNC1=CN(N=C1)C1=CC=CC=C1");
+    same("N-(4-chlorophenyl)-1-methyl-1H-pyrazol-3-ylamine", "CN1C=CC(=N1)NC1=CC=C(Cl)C=C1");
+    same("N,N-dimethyl-1-phenyl-1H-pyrazol-4-ylamine", "CN(C)C1=CN(N=C1)C1=CC=CC=C1");
+    same("N-(4-nitrobenzylidene)-1-phenyl-5-(pyrrol-1-yl)-1h-pyrazol-4-ylamine", "C1=CC=C(C=C1)N2C(=C(C=N2)N=CC3=CC=C(C=C3)[N+](=O)[O-])N4C=CC=C4");
+    same("N-(3-cyanobenzyl)-methylglycine", "CN(CC(=O)O)CC1=CC(=CC=C1)C#N");
+}
+
+#[test]
+fn bis_ylidenes_and_thiocarbamoyl_on_nitrogen() {
+    same("N-[N-(2-Pyridylmethyl)thiocarbamoyl]benzamide", "C1=CC=C(C=C1)C(=O)NC(=S)NCC2=CC=CC=N2");
+    same("Bis[(1e)-1-(2-pyridyl)ethylidene]propanedihydrazide", "C/C(=N\\NC(=O)CC(=O)N/N=C(/C1=CC=CC=N1)\\C)/C2=CC=CC=N2");
+    same("bis(benzylidene)ethane-1,2-diamine", "C1=CC=C(C=C1)C=NCCN=CC2=CC=CC=C2");
+    same("1,1-Dimethoxybutyl-[4-(1,1-dimethoxybutylsilyl)phenyl]silane", "CCCC(OC)(OC)[SiH2]C1=CC=C(C=C1)[SiH2]C(CCC)(OC)OC");
+}
