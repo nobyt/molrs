@@ -202,6 +202,12 @@ pub(crate) fn reading(name: &str) -> Reading {
         return Reading::Respelled(t);
     }
     let low = name.to_ascii_lowercase();
+    // 位置のない `cholestanehexol` (hexyl + ol とは読まない)、`bacteriohopanetetrol glucosamine` (混合物ではない)
+    if ["stanehexol", "hopanehexol", "lupanehexol", "dammaranehexol"].iter().any(|w| low.ends_with(w))
+        || low.split_once("bacteriohopanetetrol ").is_some_and(|(_, t)| !FREE_WORDS.contains(&t) && !t.ends_with("acetate"))
+    {
+        return Reading::Unplaced;
+    }
     for w in SAPOGENINS {
         if let Some(i) = low.find(w) {
             let (h, t) = (&low[..i], low[i + w.len()..].trim_start());

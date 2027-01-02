@@ -1375,6 +1375,8 @@ static TABLE: &[RingDef] = &[
     RingDef { unsat_stem: Some("olean"), ..r("oleanane", "oleanan", "C[C@@]12CC[C@@]3([C@@H]([C@@H]1C[C@@](CC2)(C)C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C", "28 17 16 15 14 13 18 19 20 21 22 29 30 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("urs"), ..r("ursane", "ursan", "C[C@@H]1CC[C@@]2(CC[C@@]3([C@@H]([C@@H]2[C@H]1C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "30 20 21 22 17 16 15 14 13 18 19 29 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("lup"), ..r("lupane", "lupan", "CC(C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CCC[C@]([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)C)C", "30 20 29 19 21 22 17 18 13 12 11 9 10 1 2 3 4 5 6 7 8 14 15 16 27 26 23 24 25 28", sets::NOT_PIN) },
+    // ホパンの C30 に C31–C35 の鎖。C22 は R
+    RingDef { unsat_stem: Some("bacteriohop"), ..r("bacteriohopane", "bacteriohopan", "C[C@H](CCCCCC)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 31 32 33 34 35 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("hop"), ..r("hopane", "hopan", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     // カウラン: CAS の立体母体 (IUPAC の ent-カウラン; C20 は α)。IUPAC の `ent-...kaurane` は normalize で
     // ent- を除き α/β を入れ替えて読む。C4 の C19 はカウレン酸 (ent-kaur-16-en-19-oic acid) の向き

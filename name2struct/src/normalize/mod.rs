@@ -3039,6 +3039,8 @@ const STEROID_TRIVIAL: &[(&str, &str)] = &[
     ("zymosterol", "5alpha-cholesta-8,24-dien-3beta-ol"),
     ("7-dehydrocholesterol", "cholesta-5,7-dien-3beta-ol"),
     ("24-methylenecholesterol", "24-methylidenecholest-5-en-3beta-ol"),
+    ("32,33,34,35-bacteriohopanetetrol", "(32R,33R,34S)-bacteriohopane-32,33,34,35-tetrol"),
+    ("bacteriohopanetetrol", "(32R,33R,34S)-bacteriohopane-32,33,34,35-tetrol"),
     ("protopanaxadiol", "dammar-24-ene-3beta,12beta,20-triol"),
     ("protopanaxatriol", "dammar-24-ene-3beta,6alpha,12beta,20-tetrol"),
     ("stigmastanol", "5alpha-stigmastan-3beta-ol"),

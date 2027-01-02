@@ -2379,3 +2379,14 @@ fn curcumin_phloretin_and_terpenoid_lactones() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn bacteriohopanes() {
+    // PubChem の構造
+    let tetrol = "C[C@H](CC[C@H]([C@H]([C@H](CO)O)O)O)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCCC5(C)C)C)C)C)C";
+    same("32,33,34,35-Bacteriohopanetetrol", tetrol);
+    same("(32R,33R,34S)-bacteriohopane-32,33,34,35-tetrol", tetrol);
+    for name in ["bacteriohopanehexol", "cholestanehexol", "bacteriohopanetetrol glucosamine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
