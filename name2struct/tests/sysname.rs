@@ -363,3 +363,12 @@ fn isocoumarins_located_ester_words_and_spaced_n_prefixes() {
     same("S,S-dimethyl-N-(phenylsulfonyl)sulfilimine", "CS(=NS(=O)(=O)C1=CC=CC=C1)C");
     same("2-Ethylhexyl L-(+)-lactate", "CCCCC(CC)COC(=O)[C@H](C)O");
 }
+
+#[test]
+fn groups_that_share_one_nitrogen_or_phosphorus() {
+    same("Benzoic acid, 2-(N-benzoyl-1-naphthalenylamino)-, methyl ester", "COC(=O)C1=CC=CC=C1N(C2=CC=CC3=CC=CC=C32)C(=O)C4=CC=CC=C4");
+    same("2-(N-methyl-2-pyridinylamino)ethanol", "CN(CCO)C1=CC=CC=N1");
+    same("1-(Boc-amino-acetyl)-pyrrolidine", "CC(C)(C)OC(=O)NCC(=O)N1CCCC1");
+    same("2-[(3-Amino-benzyl)-hydroxy-phosphinoylmethyl]-pentanedioic acid", "C1=CC(=CC(=C1)N)CP(=O)(CC(CCC(=O)O)C(=O)O)O");
+    same("Difluoromethyl(phenyl)phosphanium", "C1=CC=C(C=C1)[PH2+]C(F)F");
+}
