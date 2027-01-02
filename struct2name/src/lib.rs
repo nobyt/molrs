@@ -659,9 +659,10 @@ fn ionic_salts(smiles: &str) -> Option<String> {
 /// 入力の書き方の違い (原子の対応番号・電荷の分け方・塩の結合) をそろえる。原子の順は変えない。
 fn normalized(smiles: &str) -> String {
     let s = halogen_oxides(smiles);
+    // 5 価の N が残っていると、後の 2 つは構造として読めず何もしない
+    let s = charged_nitrogen(&s).unwrap_or(s);
     let s = ionic_salts(&s).unwrap_or(s);
-    let s = oxoanions(&s).unwrap_or(s);
-    charged_nitrogen(&s).unwrap_or(s)
+    oxoanions(&s).unwrap_or(s)
 }
 
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
