@@ -243,3 +243,12 @@ fn bis_fusion_prefixes() {
 fn only_one_ring_system_uses_the_lexichem_numbering() {
     same("(4R)-4-[[(3aR,4S)-4-hydroxy-2,2-dimethyl-1-oxo-3,3a-dihydroimidazo[1,2-a]indol-4-yl]methyl]-1-propan-2-ylidene-4H-pyrazino[2,1-b]quinazoline-3,6-dione", "CC(=C1C2=NC3=CC=CC=C3C(=O)N2[C@@H](C(=O)N1)C[C@]4([C@@H]5NC(C(=O)N5C6=CC=CC=C64)(C)C)O)C");
 }
+
+#[test]
+fn older_ketone_and_amine_words() {
+    same("5-(4-hydroxyphenyl)-1-isopropyl-2(1H)-pyridone", "CC(C)N1C=C(C=CC1=O)C1=CC=C(O)C=C1");
+    same("4-phenyl-3(2H,4H)-1,2,4-triazolone", "O=C1NN=CN1C1=CC=CC=C1");
+    same("1-phenyl-3-methyl-1-butylamine", "CC(C)CC(N)C1=CC=CC=C1");
+    same("1,5-Dimethylbenzimidazole 2-aldoxime", "CC1=CC2=C(C=C1)N(C(=N2)C=NO)C");
+    same("(S)-2-(3-((Cyclopropylmethyl)amino)piperidin-1-yl)aceticacid", "C1C[C@@H](CN(C1)CC(=O)O)NCC2CC2");
+}
