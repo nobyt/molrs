@@ -3,6 +3,7 @@
 //!
 //! 鎖は `alditol.rs` で C1 を CH2OH として作り、そこをカルボキシ基に変える。
 
+use crate::AfterLast;
 use crate::alditol;
 use crate::cyclic::{absorb, remove, wrap};
 use crate::polyacid::{attach, nbrs, one};
@@ -105,7 +106,7 @@ fn acetals(t: &str) -> Option<(String, Vec<(usize, usize)>, &'static str)> {
         let end = k + 4 + g.len();
         let h = &t[..k];
         let (h, m) = [("-di", 2), ("-bis", 2), ("-tri", 3)].iter().find_map(|(x, m)| Some((h.strip_suffix(x)?, *m))).unwrap_or((h, 1));
-        let s = h.rfind(|c: char| !c.is_ascii_digit() && c != ',' && c != ':').map_or(0, |i| i + 1);
+        let s = h.after_last(|c: char| !c.is_ascii_digit() && c != ',' && c != ':');
         let pairs = h[s..].split(':').map(|p| p.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))).collect::<Option<Vec<_>>>()?;
         return (pairs.len() == m).then(|| (format!("{}{}", &t[..s], &t[end..]), pairs, *ketone));
     }

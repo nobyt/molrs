@@ -225,6 +225,13 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     let r = fallback::ionize_alkali_salt(name, parse_here(name));
+    // 位置つきの語が並ぶフラボノイド (`quercetin 3-glucuronide-7-sulfate`)
+    if r.is_err() {
+        if let Some(mut e) = phenols::located_tail(name).and_then(|t| parse_here(&t).ok()).filter(|e| e.structure.components.len() == 1) {
+            retarget_result(&mut e, name);
+            return Ok(e);
+        }
+    }
     if let Some(t) = r.as_ref().ok().and_then(|r| phenols::sulfate_ester(name, r)) {
         if let Ok(mut e) = parse_here(&t) {
             if e.structure.components.len() == 1 {
@@ -1438,4 +1445,15 @@ fn trailing_cis_trans(name: &str) -> Option<String> {
         return Some(format!("{body}-, {w}-"));
     }
     Some(format!("{w}-{body}"))
+}
+
+/// 条件に合う最後の文字の直後のバイト位置 (なければ 0)。`rfind(…) + 1` は `é` や `′` の途中を指してしまう
+pub(crate) trait AfterLast {
+    fn after_last(&self, pred: impl FnMut(char) -> bool) -> usize;
+}
+
+impl AfterLast for str {
+    fn after_last(&self, mut pred: impl FnMut(char) -> bool) -> usize {
+        self.char_indices().rev().find(|&(_, c)| pred(c)).map_or(0, |(i, c)| i + c.len_utf8())
+    }
 }

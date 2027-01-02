@@ -3,6 +3,7 @@
 //! 文字の揺れ (プライム、ダッシュ、ギリシャ文字、上付き数字、全角) を ASCII 寄りの
 //! 一つの形にそろえる。元の文字位置へ戻せるように対応表を保持する。
 
+use crate::AfterLast;
 mod alkaloid;
 mod alpha_acid;
 mod betalactam;
@@ -889,7 +890,7 @@ fn biphenylylene(n: Normalized) -> Normalized {
             if !t[..i].ends_with("'-") {
                 continue;
             }
-            let lst = t[..i - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'' || c == 'p' || c == 'm' || c == 'o')).map_or(0, |k| k + 1);
+            let lst = t[..i - 1].after_last(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'' || c == 'p' || c == 'm' || c == 'o'));
             let locs = match &t[lst..i - 1] {
                 "p,p'" => "4,4'",
                 "m,m'" => "3,3'",
@@ -2024,7 +2025,7 @@ fn phenylenediamine(n: Normalized) -> Normalized {
     if b.get(end).is_some_and(|c| c.is_ascii_alphanumeric()) || k < 2 || b[k - 1] != b'-' {
         return n;
     }
-    let st = lo[..k - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |x| x + 1);
+    let st = lo[..k - 1].after_last(|c: char| !(c.is_ascii_alphanumeric() || c == ','));
     let locs = match &lo[st..k - 1] {
         "o" | "ortho" => "1,2",
         "m" | "meta" => "1,3",
@@ -2056,7 +2057,7 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
         if k < 5 || b[k - 1] != b'-' {
             continue;
         }
-        let ls = t[..k - 1].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |x| x + 1);
+        let ls = t[..k - 1].after_last(|c: char| !(c.is_ascii_digit() || c == ','));
         let locs = &t[ls..k - 1];
         if locs.split(',').count() != 2 || locs.split(',').any(|x| x.is_empty()) || ls < 2 || b[ls - 1] != b'-' {
             continue;
@@ -2064,7 +2065,7 @@ fn substituted_phenylene(n: Normalized) -> Normalized {
         // 直前は置換基の接頭語 (`2-methyl-`, `2,5-dichloro-`, `tetramethyl-`)。`imino-p-phenyleneimino`,
         // `tetramethylenedi-p-phenylene` のような連結の語は除く
         const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "chloro", "bromo", "fluoro", "iodo", "nitro", "methoxy", "ethoxy", "hydroxy", "cyano", "phenyl", "isopropyl", "tert-butyl", "deuterio", "tritio", "sulfo", "phosphono"];
-        let w0 = lo[..ls - 1].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |x| x + 1);
+        let w0 = lo[..ls - 1].after_last(|c: char| !c.is_ascii_lowercase());
         let chunk = &lo[w0..ls - 1];
         let chunk = ["di", "tri", "tetra", "bis"].iter().find_map(|m| chunk.strip_prefix(m)).unwrap_or(chunk);
         // `[2-(benzyloxy)-1,4-phenylene]dimethanol`, `(3-amino-1,2-phenylene)…`: 括弧の中がロカントで始まる
@@ -2300,7 +2301,7 @@ fn bi_indicated_h(n: Normalized) -> Normalized {
         if let Some(r) = lc[d..].strip_prefix("lambda").filter(|_| d > j && !paren) {
             let v = r.bytes().take_while(u8::is_ascii_digit).count();
             let e = d + 6 + v;
-            let k = t[..i].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |x| x + 1);
+            let k = t[..i].after_last(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\''));
             if v == 1 && b.get(e) == Some(&b'-') && b.get(e + 1).is_some_and(u8::is_ascii_lowercase) && t[k..i].contains('\'')
                 // `1,1'-bi-2lambda5-benzophosphole`: 番号はベンゾ環の名前のもの
                 && !(lc[e + 1..].starts_with("benz") && !lc[e + 1..].starts_with("benzo[")) {
@@ -2931,9 +2932,9 @@ fn ene_quinone(n: Normalized) -> Normalized {
     let Some(q) = lo.find("enequinone") else { return n };
     let e = q + "enequinone".len();
     // 語幹の始めの前にロカント 2 つ `a,b-`
-    let ws = lo[..q].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |k| k + 1);
+    let ws = lo[..q].after_last(|c: char| !c.is_ascii_lowercase());
     let Some(lead) = lo[..ws].strip_suffix('-') else { return n };
-    let ls = lead.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |k| k + 1);
+    let ls = lead.after_last(|c: char| !(c.is_ascii_alphanumeric() || c == ','));
     let locs = &lead[ls..];
     if locs.split(',').count() != 2 || !locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) || e < lo.len() && lo.as_bytes()[e].is_ascii_alphabetic() {
         return n;
@@ -3254,7 +3255,7 @@ fn assembly_and_amido_words(n: Normalized) -> Normalized {
                     let at = head[..i].strip_suffix('(').unwrap_or(&head[..i]);
                     // `1,4:5,8-dimethanonaphthalene`
                     let at = at.strip_suffix("di").or(at.strip_suffix("tri")).filter(|h| h.ends_with('-')).unwrap_or(at);
-                    let locs = at.strip_suffix('-').map_or("", |h| &h[h.rfind(|c: char| !c.is_ascii_alphanumeric() && c != ',').map_or(0, |x| x + 1)..]);
+                    let locs = at.strip_suffix('-').map_or("", |h| &h[h.after_last(|c: char| !c.is_ascii_alphanumeric() && c != ',')..]);
                     locs.split(',').count() == 2 && locs.split(',').all(|x| x.starts_with(|c: char| c.is_ascii_digit())) && at.matches(['(', '[', '{']).count() == at.matches([')', ']', '}']).count()
                 })
             });
@@ -3820,7 +3821,7 @@ fn metal_cation_mult(n: Normalized) -> Normalized {
     let inner = &t[open + 1..close];
     let Some((head, q)) = inner.rsplit_once('(') else { return n };
     let charge = q.strip_suffix("+)").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()));
-    let metal = head.get(head.rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |i| i + 1)..).is_some_and(|w| ["um", "mercury", "zinc"].iter().any(|m| w.ends_with(m)) || crate::lexicon::rings::BARE.iter().any(|m| w.ends_with(m)));
+    let metal = head.get(head.after_last(|c: char| !c.is_ascii_lowercase())..).is_some_and(|w| ["um", "mercury", "zinc"].iter().any(|m| w.ends_with(m)) || crate::lexicon::rings::BARE.iter().any(|m| w.ends_with(m)));
     if !charge || !metal || inner.contains(' ') || b.get(close + 1) != Some(&b' ') {
         return n;
     }
@@ -4004,7 +4005,7 @@ fn lambda_missing_digit(n: Normalized) -> Normalized {
         if after >= b.len() || !matches!(b[after], b',' | b'-') {
             continue;
         }
-        let st = lo[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        let st = lo[..i].after_last(|c: char| !c.is_ascii_digit());
         let loc = &lo[st..i];
         if loc.is_empty() {
             continue;

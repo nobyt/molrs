@@ -1,6 +1,7 @@
 //! 読めなかった名前の書き方を直して読み直す (`2-O,2-O'-diethyl … -2,2-dicarboxylate`, `Benzene,1,4-bis[…]-`,
 //! `tricyclo[5,2,1,0 2,6]decane`, `Rel-diethyl (2R,3S)-…`)。どの規則も書き手の決まった癖だけを直す。
 
+use crate::AfterLast;
 type Rule = fn(&str) -> Option<String>;
 
 /// 直した名前の候補: 全部の規則を順に当てたもの、次に 1 つだけ当てたもの
@@ -256,7 +257,7 @@ fn locant_before_spiro(name: &str) -> Option<String> {
     let mut from = 0;
     while let Some(at) = name[from..].find("-spiro[").map(|i| i + from) {
         from = at + 1;
-        let ls = name[..at].rfind(|c: char| !(digit(c) || c == '\'')).map_or(0, |i| i + 1);
+        let ls = name[..at].after_last(|c: char| !(digit(c) || c == '\''));
         let loc = &name[ls..at];
         if !loc.starts_with(digit) || ls > 0 && !matches!(name.as_bytes()[ls - 1], b'-' | b'[' | b'(') {
             continue;
@@ -295,7 +296,7 @@ fn replacement_before_spiro(name: &str) -> Option<String> {
         if !is_hetero(word) {
             break;
         }
-        let ls = left.rfind(|c: char| !(digit(c) || c == '\'' || c == ',')).map_or(0, |i| i + 1);
+        let ls = left.after_last(|c: char| !(digit(c) || c == '\'' || c == ','));
         let locs = &left[ls..];
         for l in locs.split(',') {
             let n = l.trim_end_matches('\'').len();
@@ -926,12 +927,12 @@ fn ester_oxygen_primes(name: &str) -> Option<String> {
     }
     let tail = &name[name.trim_end_matches(|c: char| c.is_ascii_lowercase()).len().saturating_sub(24)..].to_string();
     let locs = tail.trim_end_matches(|c: char| c.is_ascii_lowercase()).trim_end_matches('-');
-    let locs = &locs[locs.rfind(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | '\'' | 'a'..='c')).map_or(0, |i| i + 1)..];
+    let locs = &locs[locs.after_last(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | '\'' | 'a'..='c'))..];
     let locs: Vec<&str> = locs.split(',').collect();
     let mut out = String::new();
     let mut rest = name;
     while let Some(i) = rest.find("-O'") {
-        let start = rest[..i].rfind(|c: char| !c.is_ascii_alphanumeric()).map_or(0, |k| k + 1);
+        let start = rest[..i].after_last(|c: char| !c.is_ascii_alphanumeric());
         let n = &rest[start..i];
         if !n.starts_with(|c: char| c.is_ascii_digit()) {
             return None;
@@ -1074,7 +1075,7 @@ pub(crate) fn hetero_steroid(name: &str) -> Option<crate::ParseResult> {
     let mut hits: Vec<(String, &str)> = Vec::new();
     for (w, el) in [("aza", "N"), ("oxa", "O"), ("thia", "S")] {
         while let Some(i) = t.to_ascii_lowercase()[..stem.min(t.len())].rfind(&format!("-{w}")) {
-            let start = t[..i].rfind(|c: char| !digit(c)).map_or(0, |k| k + 1);
+            let start = t[..i].after_last(|c: char| !digit(c));
             if start == i || start > 0 && !t[..start].ends_with(['-', ' ']) {
                 return None;
             }

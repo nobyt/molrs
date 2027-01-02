@@ -2,6 +2,7 @@
 //! `(Boc-aminomethyl)` は Boc-NH-CH2-、`N-cyclopentylcarbamoylmethyl-` は cPent-NH-CO-CH2-N。
 //! アミノ酸のアミドの `N-アシル` は α アミノ基の N。
 
+use crate::AfterLast;
 use super::*;
 
 /// `k` (閉じ括弧) に対応する開き括弧
@@ -70,7 +71,7 @@ pub(super) fn bridged_nitrogen(n: Normalized) -> Normalized {
     }
     // `N-cyclopentylcarbamoylmethyl-N-phenyl-acetamide`: 前の N は母体のアミドのもの
     for (k, _) in lo.match_indices("carbamoylmethyl-") {
-        let s = lo[..k].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |i| i + 1);
+        let s = lo[..k].after_last(|c: char| !c.is_ascii_lowercase());
         let host = s >= 2 && &t[s - 2..s] == "N-" && (s == 2 || b[s - 3] == b'-' && s > 3 && !b[s - 4].is_ascii_digit());
         if host && s < k && lo[k..].contains("amide") {
             hits.push((s, s, "[(".into()));
@@ -118,12 +119,12 @@ pub(super) fn amino_amide_acyl(n: Normalized) -> Normalized {
             let Some(s) = open_of(b, close) else { return n };
             s
         } else {
-            lo[..=close].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |i| i + 1)
+            lo[..=close].after_last(|c: char| !c.is_ascii_lowercase())
         };
         if s < 2 || b[s - 1] != b'-' {
             return n;
         }
-        let l = lo[..s - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',')).map_or(0, |i| i + 1);
+        let l = lo[..s - 1].after_last(|c: char| !(c.is_ascii_alphanumeric() || c == ','));
         // ペプチド (`N-Boc-L-phenylalanyl-L-leucinamide`) の残基ではない
         if !t[l..].starts_with('N') && !b[l].is_ascii_digit() {
             return n;
@@ -215,7 +216,7 @@ pub(super) fn implied_positions(n: Normalized) -> Normalized {
         if !lo[a..].starts_with("amino") {
             continue;
         }
-        let mut s = lo[..k].rfind(|c: char| !c.is_ascii_lowercase()).map_or(0, |i| i + 1);
+        let mut s = lo[..k].after_last(|c: char| !c.is_ascii_lowercase());
         if s == k && k > 0 && matches!(b[k - 1], b')' | b']' | b'}') {
             s = open_of(b, k - 1).unwrap_or(k);
         }

@@ -2390,3 +2390,25 @@ fn bacteriohopanes() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn flavonoids_with_several_located_words() {
+    // PubChem の構造
+    same("Hesperetin 7-sulfate", "COC1=C(C=C(C=C1)C2CC(=O)C3=C(C=C(C=C3O2)OS(=O)(=O)O)O)O");
+    same("Quercetin 3-rhamnoside-3'-sulfate", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)OC2=C(OC3=CC(=CC(=C3C2=O)O)O)C4=CC(=C(C=C4)O)OS(=O)(=O)O)O)O)O");
+    same("6,8-di-C-methylluteolin 7-methyl ether", "CC1=C(C2=C(C(=C1OC)C)OC(=CC2=O)C3=CC(=C(C=C3)O)O)O");
+    same("luteolin 3'-methyl ether 7-sulfate", "COC1=C(C=CC(=C1)C2=CC(=O)C3=C(C=C(C=C3O2)OS(=O)(=O)O)O)O");
+    same("genistein 4',7-disulfate(2-)", "C1=CC(=CC=C1C2=COC3=CC(=CC(=C3C2=O)O)OS(=O)(=O)[O-])OS(=O)(=O)[O-]");
+    same("6-hydroxyluteolin 6,7-disulfate", "C1=CC(=C(C=C1C2=CC(=O)C3=C(C(=C(C=C3O2)OS(=O)(=O)O)OS(=O)(=O)O)O)O)O");
+    for name in ["quercetin 3-sulfate-3-glucuronide", "luteolin 3-sulfate 7-methyl ether", "quercetin 3-sulfate(2-)"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn accented_letter_before_a_hyphen() {
+    // 文字の途中で切り出して止まっていた
+    for name in ["Kaempferol-7,4é'-dimethyl ether", "1-oxa-4,9′-dioxaspiro[5.5]undecane", "é1-oxa-3-azaspiro[4.5]decane"] {
+        let _ = name2struct::parse(name);
+    }
+}

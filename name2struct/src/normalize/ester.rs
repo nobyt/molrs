@@ -1,5 +1,6 @@
 //! エステル・ラクトンの名前 (官能種類名の語順・ロカント・アルキルの語)。
 
+use crate::AfterLast;
 use super::*;
 
 /// CAS の乗法名 `Ethanol, 2,2',2''-nitrilotris-, 1,1',1''-triacetate`, `Phenol, 4,4'-(1,2-ethanediyl)bis-, 1,1'-diacetate`:
@@ -330,7 +331,7 @@ pub(super) fn phenylene_ester(n: Normalized) -> Normalized {
     let mut hits = Vec::new();
     for (k, _) in lo.match_indices("-phenylene ") {
         // 前はロカントの組 `1,4` (語頭)
-        let st = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+        let st = lo[..k].after_last(|c: char| !(c.is_ascii_digit() || c == ','));
         if k - st != 3 || !(st == 0 || lo.as_bytes()[st - 1] == b' ') {
             continue;
         }

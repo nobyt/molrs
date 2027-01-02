@@ -1,5 +1,6 @@
 //! CAS の倒置名 (`Benzene, 1-chloro-`) とその修飾語。
 
+use crate::AfterLast;
 use super::*;
 
 /// CAS・PubChem の `2-benzofuranyl`, `3-benzothienyl` は benzofuran-2-yl (`2-benzofuran` = isobenzofuran と読まない)
@@ -1018,7 +1019,7 @@ pub(super) fn cas_comma_space(n: Normalized) -> Normalized {
     for i in 2..b.len().saturating_sub(1) {
         let depth: i32 = b[..i].iter().map(|&c| matches!(c, b'(' | b'[' | b'{') as i32 - matches!(c, b')' | b']' | b'}') as i32).sum();
         // `alpha,3,3-trimethyl` (CAS の鎖の位置) は区切りでない
-        let word_start = t[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+        let word_start = t[..i].after_last(|c: char| !c.is_ascii_alphabetic());
         let greek = matches!(&t[word_start..i], "alpha" | "beta" | "gamma" | "delta" | "epsilon" | "omega");
         if depth == 0 && !greek && b[i] == b',' && b[i - 1].is_ascii_lowercase() && b[i - 2].is_ascii_lowercase() && b[i + 1].is_ascii_digit() {
             // 次の区切りまでがハイフンで終わる部分 (置換基の部分)
