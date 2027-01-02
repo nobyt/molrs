@@ -692,6 +692,7 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     let parsed = p.parse();
     build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
     build::IMPLIED_CH.with(|c| c.set(false));
+    build::fusion::SYSTEMS.with(|c| c.borrow_mut().clear());
     let mut built = match build::build(&parsed) {
         Ok(b) => b,
         // PubChem の縮合環の番号が規則の番号と違う (`2,3a-dihydro-1H-pyrrolo[2,3-b]indole` の 8b): ロカントが
@@ -743,6 +744,27 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
                         on_divalent = on_divalent.or(Some(b));
                     } else {
                         res = Ok(b);
+                    }
+                }
+            }
+            // 縮合環系が 2 つ以上あるとき: 1 つだけを別の番号付けで読む
+            let systems = build::fusion::SYSTEMS.with(|c| c.borrow().clone());
+            if res.is_err() && on_divalent.is_none() && (2..=6).contains(&systems.len()) {
+                'systems: for only in systems {
+                    for k in 1..6 {
+                        if over_budget() {
+                            break 'systems;
+                        }
+                        build::HYDRO_ON_DIVALENT.with(|c| c.set(false));
+                        build::fusion::ALT_ONLY.with(|c| c.set(Some(only)));
+                        build::fusion::ALT_NUMBERING.with(|c| c.set(k));
+                        let r = build::build(&parsed);
+                        build::fusion::ALT_NUMBERING.with(|c| c.set(0));
+                        build::fusion::ALT_ONLY.with(|c| c.set(None));
+                        if let (Ok(b), false) = (r, build::HYDRO_ON_DIVALENT.with(|c| c.get())) {
+                            res = Ok(b);
+                            break 'systems;
+                        }
                     }
                 }
             }

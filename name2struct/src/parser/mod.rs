@@ -2769,6 +2769,10 @@ impl<'a> Parser<'a> {
         let mut out = Vec::new();
         let mut mults: Vec<(u32, usize)> = vec![(1, p)];
         mults.extend(self.lx.mults(p, BASIC_MULT));
+        // `bis[1,3]dioxolo[4,5-b:4',5'-d]pyran`, `bis[1,2,4]triazolo[…]`: 番号の括弧から始まる成分の倍数
+        if self.lx.at(p, "bis[") {
+            mults.push((2, p + 3));
+        }
         for (m, p1) in mults {
             for (comp, p2) in self.fusion_prefix_name(p1, end) {
                 let benzo1 = m == 1 && matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");

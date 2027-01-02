@@ -226,3 +226,20 @@ fn deeply_nested_systematic_names_keep_the_right_reading() {
 fn cyclic_phosphate_anion() {
     same("2-oxido-2-oxo-1,3,2-dioxaphosphinane", "C1COP(=O)(OC1)[O-]");
 }
+
+#[test]
+fn n_alkyl_ring_amido() {
+    same("2-(N-methylfuran-2-amido)benzoic acid", "CN(C(=O)c1ccco1)c1ccccc1C(=O)O");
+    same("2-(N-methylthiophene-2-amido)benzoic acid", "CN(C(=O)c1cccs1)c1ccccc1C(=O)O");
+}
+
+#[test]
+fn bis_fusion_prefixes() {
+    same("6-Nitrobis[1,2,4]triazolo[4,3-a:3',4'-c]quinoxaline", "C1=CC2=C(C=C1[N+](=O)[O-])N3C=NN=C3C4=NN=CN24");
+    same("2,2,7,7-tetramethyl-N-{2-[(2-methylphenyl)amino]-2-oxoethyl}tetrahydro-3aH-bis[1,3]dioxolo[4,5-b:4',5'-d]pyran-5-carboxamide", "CC1=CC=CC=C1NC(=O)CNC(=O)C2C3C(C4C(O2)OC(O4)(C)C)OC(O3)(C)C");
+}
+
+#[test]
+fn only_one_ring_system_uses_the_lexichem_numbering() {
+    same("(4R)-4-[[(3aR,4S)-4-hydroxy-2,2-dimethyl-1-oxo-3,3a-dihydroimidazo[1,2-a]indol-4-yl]methyl]-1-propan-2-ylidene-4H-pyrazino[2,1-b]quinazoline-3,6-dione", "CC(=C1C2=NC3=CC=CC=C3C(=O)N2[C@@H](C(=O)N1)C[C@]4([C@@H]5NC(C(=O)N5C6=CC=CC=C64)(C)C)O)C");
+}

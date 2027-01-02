@@ -10,6 +10,9 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = located_alkylene(n);
     let n = o_compound_alkyl(n);
     let n = paren_fusion(n);
+    let n = bis_fusion_prefix(n);
+    // `N-methylfuran-2-amido`: N の置換基を分ける規則 (n_alkyl_acylamino など) より先に carboxamido に揃える
+    let n = ring_amido(n);
     let n = missing_hyphens(n);
     let n = paren_alkyl(n);
     let n = old_words(n);
@@ -894,4 +897,20 @@ fn whole_name_forms(n: Normalized) -> Normalized {
         return replace_hits(n, &t, vec![(0, 0, "N,N-".into())]);
     }
     n
+}
+
+/// `thieno[3,2-e]bis([1,2,4]triazolo)[4,3-a:4',3'-c]pyrimidine`: 倍数の付いた縮合接頭語の括弧を外す。
+fn bis_fusion_prefix(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    for (i, m) in lo.match_indices("bis([") {
+        let open = i + m.len() - 2;
+        let Some(e) = close_of(lo.as_bytes(), open) else { continue };
+        if lo[..e].ends_with("zolo") && lo[e + 1..].starts_with('[') {
+            hits.push((open, open + 1, String::new()));
+            hits.push((e, e + 1, String::new()));
+        }
+    }
+    replace_hits(n, &t, hits)
 }
