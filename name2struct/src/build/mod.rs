@@ -1846,6 +1846,14 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     if let Some(m) = indicated_h_to_ring_prefix(s) {
         return build_subst(&m, ctx);
     }
+    if let Some(m) = amine_ring_prefixes(s) {
+        let mark = (ctx.features.len(), ctx.warnings.len());
+        if let Ok(f) = build_subst(&m, ctx) {
+            return Ok(f);
+        }
+        ctx.features.truncate(mark.0);
+        ctx.warnings.truncate(mark.1);
+    }
     if let Some(m) = amine_numbered_prefixes(s) {
         return build_subst(&m, ctx);
     }
@@ -2484,6 +2492,88 @@ fn is_silyl_carrier(p: &PrefixAst) -> bool {
     matches!(&p.body, PrefixBody::Subst(x) if silyl(x)
         || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio"))
             && matches!(x.prefixes.as_slice(), [q] if q.locants.is_empty() && matches!(&q.body, PrefixBody::Subst(y) if silyl(y))))
+}
+
+/// `5-chloro-N-methylpyridin-2-ylamine`, `6-(aryl)sulfanyl-N,2-dimethylpyrimidin-4-ylamine`, `2-propyl-6-phenoxypyrimidin-4-ylamine`:
+/// アミンに数字の位置はないので、位置付きの環の yl の前の数字のロカントの接頭語 (と、続けて書いた番号のない接頭語) は
+/// 全部環のもの。N のロカントの分だけを外に残す。
+fn amine_ring_prefixes(s: &SubstAst) -> Option<SubstAst> {
+    let (ring, rest) = s.prefixes.split_last()?;
+    let PrefixBody::Subst(g) = &ring.body else { return None };
+    if !matches!(s.parent.kind, ParentKind::Amine) || !located_ring_yl(g) || g.span != ring.span || !ring.locants.is_empty() || ring.mult != 1 {
+        return None;
+    }
+    let digit = |l: &Locant| l.text.starts_with(|c: char| c.is_ascii_digit());
+    let (mut outer, mut inner): (Vec<PrefixAst>, Vec<PrefixAst>) = (vec![], vec![]);
+    let mut to_inner = false;
+    for (i, p) in rest.iter().enumerate() {
+        if p.locants.is_empty() {
+            // 番号のない接頭語は、続けて書いた前の接頭語と同じ側へ
+            if i == 0 || rest[i - 1].span.end != p.span.start {
+                return None;
+            }
+            if to_inner {
+                inner.push(p.clone());
+                continue;
+            }
+            // `N-(aryl)sulfanyl`, `N-methylperoxysulfanyl`: N の基はつなぎの基に入れ子にしてから N に付ける
+            let linker = matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(d) if matches!(d.names[0], "sulfanyl" | "thio" | "sulfinyl" | "sulfonyl" | "oxy" | "carbonyl"))
+                // (スルファン + yl と読んだ sulfanyl も)
+                || matches!(&x.parent.kind, ParentKind::Ring(d) if matches!(d.smiles, "S" | "[Se]")) && x.prefixes.is_empty());
+            if !linker || p.mult != 1 {
+                outer.push(p.clone());
+                continue;
+            }
+            let mut prev = outer.pop()?;
+            if prev.mult != 1 {
+                return None;
+            }
+            let mut c = p.clone();
+            c.span = prev.span.start..p.span.end;
+            c.locants = std::mem::take(&mut prev.locants);
+            innermost(&mut c).prefixes.insert(0, prev);
+            outer.push(c);
+            continue;
+        }
+        if !p.locants.iter().all(|l| digit(l) || l.text == "N") {
+            return None;
+        }
+        let (d, n): (Vec<Locant>, Vec<Locant>) = p.locants.iter().cloned().partition(digit);
+        // `N,N,2-trimethyl`: 番号の種類で分ける
+        if !d.is_empty() && !n.is_empty() && p.mult as usize != p.locants.len() {
+            return None;
+        }
+        to_inner = !d.is_empty();
+        let part = |ls: Vec<Locant>| {
+            let mut q = p.clone();
+            if ls.len() != p.locants.len() {
+                q.mult = ls.len() as u32;
+                if q.mult == 1 {
+                    q.mult_form = MultForm::None;
+                }
+                q.locants = ls;
+            }
+            q
+        };
+        if !n.is_empty() {
+            outer.push(part(n));
+        }
+        if !d.is_empty() {
+            inner.push(part(d));
+        }
+    }
+    if inner.is_empty() {
+        return None;
+    }
+    let mut g2 = (**g).clone();
+    inner.append(&mut g2.prefixes);
+    g2.prefixes = inner;
+    let mut r2 = ring.clone();
+    r2.body = PrefixBody::Subst(Box::new(g2));
+    outer.push(r2);
+    let mut s2 = s.clone();
+    s2.prefixes = outer;
+    Some(s2)
 }
 
 fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {

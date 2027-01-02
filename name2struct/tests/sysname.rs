@@ -530,3 +530,27 @@ fn loose_marks_do_not_change_the_structure() {
     same("3(R)-N-methyloxolane-3-carboxamide", "CNC(=O)[C@@H]1CCOC1");
     same("[1,2,3]Thiadiazole\u{2010}4\u{2010}carboxylic acid {[(benzo[1,3]dioxol\u{2010}5\u{2010}ylmethyl)\u{2010}carbamoyl]\u{2010}methyl}\u{2010}p\u{2010}tolyl\u{2010}amide", "CC1=CC=C(C=C1)N(CC(=O)NCC2=CC3=C(C=C2)OCO3)C(=O)C4=CSN=N4");
 }
+
+#[test]
+fn word_order_and_stereo_block_forms() {
+    for n in ["(2R,3R) 3-methyl-2-phenyloxolane", "[2R,3R]-3-methyl-2-phenyloxolane", "2R,3R-3-methyl-2-phenyloxolane"] {
+        same(n, "C[C@@H]1CCO[C@H]1C1=CC=CC=C1");
+    }
+    for n in ["5-chloropyridine-3-carboxylic acid ethyl-ester", "ethyl ester of 5-chloropyridine-3-carboxylic acid", "5-Chloropyridine-3-carboxylic Acid, Ethyl Ester"] {
+        same(n, "CCOC(=O)C1=CC(Cl)=CN=C1");
+    }
+    same("2-Thiophenecarboxylic Acid, 2-pentyl Ester", "CCCC(C)OC(=O)C1=CC=CS1");
+    same("5-chloropyridine-3-carboxylic acid nitrile", "N#CC1=CC(Cl)=CN=C1");
+    same("N-(4-aminocyclohexyl)acetamide x HCl", "CC(=O)NC1CCC(N)CC1.Cl");
+    same("2-[[1-[1-(4-Methoxyanilino)-1-oxopropan-2-yl]azepan-4-yl]-methylamino]acetic acid (hydrochloride)", "CC(C(=O)NC1=CC=C(C=C1)OC)N2CCCC(CC2)N(C)CC(=O)O.Cl");
+}
+
+#[test]
+fn n_prefix_between_ring_prefixes_of_an_ylamine() {
+    same("5-chloro-N-methylpyridin-2-ylamine", "CNC1=NC=C(Cl)C=C1");
+    same("6-(3-fluorophenyl)sulfanyl-N,2,5-trimethylpyrimidin-4-ylamine", "CNC1=C(C)C(SC2=CC(F)=CC=C2)=NC(C)=N1");
+    same("5-chloro-N-(4-methylphenyl)sulfanylpyridin-3-ylamine", "CC1=CC=C(C=C1)SNC1=CC(Cl)=CN=C1");
+    same("2-Propyl-6-phenoxypyrimidin-4-ylamine", "CCCC1=NC(N)=CC(OC2=CC=CC=C2)=N1");
+    same("4-methylsulfonyl-N-(2-morpholin-4-ylethyl)isoquinolin-1-ylamine", "CS(=O)(=O)C1=CN=C(C2=CC=CC=C21)NCCN3CCOCC3");
+    same("6-(2,5-dimethylphenyl)sulfanyl-N-methyl-5-propan-2-ylpyrimidin-4-ylamine", "CNC1=C(C(C)C)C(SC2=C(C)C=CC(C)=C2)=NC=N1");
+}
