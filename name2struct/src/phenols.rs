@@ -61,7 +61,9 @@ const PARENTS: &[(&str, &[&str])] = &[
 /// 位置のない置換基を読まない母体 (以前からあるフラボノイドは、位置のない基を小さい番号に置いて読む)
 const STRICT: &[&str] = &["phloretin", "phlorizin", "curcumin", "artemisinin", "andrographolide", "rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin"];
 /// 位置のない基・酸の語を読まないステロイドとトリテルペン
-const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin", "calcitriol", "protopanaxadiol", "protopanaxatriol"];
+const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin", "calcitriol", "protopanaxadiol", "protopanaxatriol",
+    "erythrodiol", "uvaol", "soyasapogenol a", "soyasapogenol b", "soyasapogenol e", "protoaescigenin", "theasapogenol b", "barringtogenol c", "primulagenin a", "camelliagenin a",
+    "quillaic acid", "bayogenin", "polygalacic acid", "platycodigenin", "caulophyllogenin", "arjunolic acid", "tormentic acid", "euscaphic acid", "presenegenin", "medicagenic acid", "alphitolic acid", "madecassic acid", "arjungenin", "rotundic acid", "spathodic acid", "siaresinolic acid", "sumaresinolic acid", "ilexgenin a"];
 
 /// 酸素に付く基
 const ON_OXYGEN: &[&str] = &["methyl", "ethyl", "propyl", "butyl", "benzyl", "allyl", "acetyl", "benzoyl", "galloyl", "hydroxyethyl", "methoxy", "ethoxy", "benzyloxy", "acetoxy"];
@@ -461,13 +463,23 @@ pub(crate) fn reading(name: &str) -> Reading {
     {
         return Reading::Unplaced;
     }
+    // `3-acetoxyoleanolic acid`, `28-acetoxyerythrodiol`: OH のある位置なので、その O のアセチル
+    for w in ["oleanolic acid", "ursolic acid", "betulinic acid", "erythrodiol", "uvaol", "hederagenin", "echinocystic acid", "quillaic acid", "lupeol", "maslinic acid", "corosolic acid", "pomolic acid", "beta-amyrin", "alpha-amyrin"] {
+        if let Some(h) = low.find(w).and_then(|i| low[..i].trim_end_matches('-').strip_suffix("-acetoxy")) {
+            let oh: &[&str] = if w.ends_with("diol") || w == "uvaol" { &["3", "28"] } else { &["3", "3beta", "3b"] };
+            let i = low.find(w).unwrap_or(0);
+            return if oh.contains(&h) { Reading::Respelled(format!("{}-O-acetyl{}", h.trim_end_matches(|c: char| c.is_ascii_alphabetic()), &name[i..])) } else { Reading::AsIs };
+        }
+    }
     for w in SAPOGENINS {
         if let Some(i) = low.find(w) {
             let (h, t) = (&low[..i], low[i + w.len()..].trim_start());
             let word = t.chars().all(|c| c.is_ascii_alphabetic() || c == ' ') && !t.is_empty() && !FREE_WORDS.contains(&t);
             // (`pennogenin-3-yl`: 基の名前では 3 位の OH が残ってしまう)
             let residue = t.trim_start_matches(|c: char| c == '-' || c.is_ascii_digit()).starts_with("yl") && t.starts_with('-');
-            if word || residue || h == "o-acetyl" {
+            // (`21-angeloyl-protoaescigenin`: O が書かれず、炭素に付くと読まれる)
+            let bare = h.trim_end_matches('-').ends_with("oyl") && !h.contains("o-") && !h.contains("oxo");
+            if word || residue || h == "o-acetyl" || bare {
                 return Reading::Unplaced;
             }
             if *w != "calcitriol" {

@@ -172,7 +172,8 @@ pub(super) fn glucuronide(n: Normalized) -> Normalized {
         }
     }
     // `R 2-O-(…)-beta-D-glucopyranosiduronic acid`, `R hexopyranosiduronic acid`: 置換された糖も
-    for (w, rep) in [("glucopyranosiduronic acid", "glucopyranuronic acid"), ("idopyranosiduronic acid", "idopyranuronic acid"), ("duahexenopyranosiduronic acid", "duahexenopyranuronic acid"), ("galactopyranosiduronic acid", "galactopyranuronic acid"), ("hexopyranosiduronic acid", "hexopyranuronic acid")] {
+    for (w, rep) in [("glucopyranosiduronic acid", "glucopyranuronic acid"), ("idopyranosiduronic acid", "idopyranuronic acid"), ("duahexenopyranosiduronic acid", "duahexenopyranuronic acid"), ("galactopyranosiduronic acid", "galactopyranuronic acid"), ("mannopyranosiduronic acid", "mannopyranuronic acid"),
+        ("galactofuranosiduronic acid", "galactofuranuronic acid"), ("glucofuranosiduronic acid", "glucofuranuronic acid"), ("mannofuranosiduronic acid", "mannofuranuronic acid"), ("idofuranosiduronic acid", "idofuranuronic acid"), ("hexopyranosiduronic acid", "hexopyranuronic acid")] {
         let Some(h) = lo.strip_suffix(w) else { continue };
         let mut d = 0i32;
         let sp = h.char_indices().filter(|&(_, c)| {
@@ -633,7 +634,7 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
             let pos = if keto { "2" } else { "1" };
             // glycosyl
             // (`pyranuronosyl` はウロン酸のテンプレート。アシル基 `...uronoyl` ではない)
-            for ring in ["pyranosyl", "furanosyl", "pyranuronosyl"] {
+            for ring in ["pyranosyl", "furanosyl", "pyranuronosyl", "furanuronosyl"] {
                 if rest.starts_with(ring) {
                     let e = k + stem.len() + ring.len();
                     // 置換基の始まり (`alpha-`/`beta-` を含む)
