@@ -233,6 +233,31 @@ impl FlatGraph {
         out
     }
 
+    /// 向きを示すだけの明示の H (`[H]/N=C(/C)C`) と `[H][H]` の片方を、付いた原子の水素の数に含めたもの。
+    /// 残した原子の、もとの番号も返す。
+    fn without_plain_h(&self) -> (FlatGraph, Vec<usize>) {
+        let plain = |i: usize| {
+            let a = &self.atoms[i];
+            a.el == "H" && a.iso.is_none() && a.charge == 0 && matches!(self.adj[i][..], [(v, 1, _)] if self.atoms[v].el != "H" || v < i)
+        };
+        let keep: Vec<usize> = (0..self.atoms.len()).filter(|&i| !plain(i)).collect();
+        let mut new = vec![usize::MAX; self.atoms.len()];
+        for (k, &i) in keep.iter().enumerate() {
+            new[i] = k;
+        }
+        let atoms = keep.iter().map(|&i| {
+            let h = self.adj[i].iter().filter(|x| new[x.0] == usize::MAX).count() as u8;
+            FlatAtom { h: self.atoms[i].h + h, ..self.atoms[i].clone() }
+        });
+        let out = FlatGraph {
+            atoms: atoms.collect(),
+            adj: keep.iter().map(|&i| self.adj[i].iter().filter(|x| new[x.0] != usize::MAX).map(|x| (new[x.0], x.1, x.2)).collect()).collect(),
+            ez: self.ez.iter().map(|(&(a, b), &z)| (key(new[a], new[b]), z)).collect(),
+            origin: Vec::new(),
+        };
+        (out, keep)
+    }
+
     fn connected_components(&self) -> Vec<Vec<usize>> {
         let n = self.atoms.len();
         let mut seen = vec![false; n];
@@ -577,8 +602,9 @@ fn match_graphs(qg: &FlatGraph, tg: &FlatGraph, tier: MatchTier) -> Option<Vec<u
 /// 検証済みの `ParseResult` と入力 `MoleculeGraph` から [`AnnotatedName`] を構築する。
 pub(crate) fn annotate_parsed(name: &str, parsed: &ParseResult, g_in: &MoleculeGraph) -> Result<AnnotatedName, NameError> {
     let qg = FlatGraph::from_structure(parsed);
-    let tg = FlatGraph::from_input(g_in);
-    let atom_count = tg.atoms.len();
+    let whole = FlatGraph::from_input(g_in);
+    let atom_count = whole.atoms.len();
+    let (tg, keep) = whole.without_plain_h();
 
     let atom_map = match_graphs(&qg, &tg, MatchTier::StrictStereo)
         .or_else(|| match_graphs(&qg, &tg, MatchTier::Strict))
@@ -594,12 +620,12 @@ pub(crate) fn annotate_parsed(name: &str, parsed: &ParseResult, g_in: &MoleculeG
     // (comp_idx, copy_idx, local_atom_idx) -> input_atom_idx
     let mut lookup: HashMap<(usize, u32, usize), usize> = HashMap::with_capacity(qg.origin.len());
     for (flat_idx, &key_orig) in qg.origin.iter().enumerate() {
-        lookup.insert(key_orig, atom_map[flat_idx]);
+        lookup.insert(key_orig, keep[atom_map[flat_idx]]);
     }
 
     // 入力グラフ上に実際に存在する結合集合 (検証用)
     let mut valid_bonds: std::collections::HashSet<(usize, usize)> = Default::default();
-    for (u, nbrs) in tg.adj.iter().enumerate() {
+    for (u, nbrs) in whole.adj.iter().enumerate() {
         for &(v, _, _) in nbrs {
             if u < v {
                 valid_bonds.insert((u, v));

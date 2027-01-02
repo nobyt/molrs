@@ -16,7 +16,7 @@ const fn i(names: &'static [&'static str], smiles: &'static str, kind: IonKind) 
 pub const ISOTOPIC: &[&str] = &[
     "fluoride", "chloride", "bromide", "iodide", "astatide", "oxide", "hydroxide", "sulfide", "selenide", "cyanide", "cyanate", "thiocyanate",
     "azide", "nitrate", "nitrite", "carbonate", "sulfate", "sulfite", "thiosulfate", "phosphate", "selenate", "selenite", "perchlorate",
-    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "cyanogen chloride", "cyanogen bromide", "cyanogen iodide", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
+    "carbon dioxide", "carbon monoxide", "dioxygen", "dinitrogen", "cyanogen chloride", "cyanogen bromide", "cyanogen iodide", "carbononitridic fluoride", "carbononitridic chloride", "carbononitridic bromide", "carbononitridic iodide", "chlorate", "bromate", "iodate", "pertechnetate", "perrhenate", "chromate", "molybdate",
 ];
 
 /// `def` の SMILES を替えたもの。綴りと質量数の組は少ないので、作ったものを使い回す。
