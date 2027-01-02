@@ -96,7 +96,7 @@ fn sites(c: &Component) -> Sites {
 
 fn silylate(c: &mut Component, at: usize, bulky: bool) {
     c.atoms[at].hydrogens -= 1;
-    let mut add = |element: &str, hydrogens: u8, to: usize, c: &mut Component| {
+    let add = |element: &str, hydrogens: u8, to: usize, c: &mut Component| {
         c.atoms.push(Atom { element: element.into(), isotope: None, charge: 0, hydrogens, radical: 0, lambda: None });
         let k = c.atoms.len() - 1;
         c.bonds.push(Bond { a: to, b: k, order: BondOrder::Single });
