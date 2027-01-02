@@ -103,3 +103,41 @@ fn hyphenated_sibling_groups_stay_siblings() {
     // 前の鎖が番号を自分の位置にできれば、後の環の基とは兄弟
     same("Ethyl 3-bromo-4-[2-(dimethylamino)ethyl-phenylsulfamoyl]benzoate", "CCOC(=O)C1=CC(=C(C=C1)S(=O)(=O)N(CCN(C)C)C2=CC=CC=C2)Br");
 }
+
+#[test]
+fn old_fusion_and_ring_pair_spellings() {
+    same("3-Methyl-6-chloromethyl-imidazo-(2,1-b)thiazole hydrochloride", "CC1=CSC2=NC(=CN12)CCl.Cl");
+    same("2,3-Dihydro-6-phenyl-1,2,4-triazolo(3,4-b)-1,3,4-thiadiazole-3-thione", "C1=CC=C(C=C1)C2=NN3C(=NNC3=S)S2");
+    same("5-chloro-1,3-thiazolo[5,4-b]pyridine", "C1=CC(=NC2=C1N=CS2)Cl");
+    same("4'-(7-Bromoheptyl)-2,2';6',2''-terpyridine", "C1=CC=NC(=C1)C2=CC(=CC(=N2)C3=CC=CC=N3)CCCCCCCBr");
+    same("4,4''-Dichloro-[1,1';3',1'']terphenyl-5'-carbonitrile", "C1=CC(=CC=C1C2=CC(=CC(=C2)C#N)C3=CC=C(C=C3)Cl)Cl");
+    // `-as-` は縮合の後のハイフンではない
+    same("6,8-Dimethyl-imidazo[1,5-d]-as-triazin-4(3H)-one", "CC1=C2C=NNC(=O)N2C(=N1)C");
+}
+
+#[test]
+fn hydro_on_a_spiro_atom() {
+    same("1,3-Dihydro-1'-(3-hydroxy-3-phenylpropyl)-3-phenylspiro[isobenzofuran-1,4'-piperidine]", "C1CN(CCC12C3=CC=CC=C3C(O2)C4=CC=CC=C4)CCC(C5=CC=CC=C5)O");
+}
+
+#[test]
+fn stereo_in_the_middle() {
+    same("(4-chloro-phenyl)-(S)-pyrrolidin-2-yl-methanone hydrochloride", "C1C[C@H](NC1)C(=O)C2=CC=C(C=C2)Cl.Cl");
+    same("5-Chloro-2-(4-chloro-trans-2-butenyloxy)-benzaldehyde", "C1=CC(=C(C=C1Cl)C=O)OC/C=C/CCl");
+    same("4-AMINO-trans-STILBENE HCl", "C1=CC=C(C=C1)/C=C/C2=CC=C(C=C2)N.Cl");
+}
+
+#[test]
+fn older_parent_words() {
+    same("1-(2,5-Dichlorophenyl)-3-pyrazolidone", "C1CN(NC1=O)C2=C(C=CC(=C2)Cl)Cl");
+    same("N-tosyl-2,3-dimethyl-2-butylamine", "CC1=CC=C(C=C1)S(=O)(=O)NC(C)(C)C(C)C");
+    same("1,3-Diethyl-2-methyl-2-phenylbenzimidazoline", "CCN1C2=CC=CC=C2N(C1(C)C3=CC=CC=C3)CC");
+    same("2,4-diphenyl-N-2-fluorophenylbenzenamine", "C1=CC=C(C=C1)C2=CC(=C(C=C2)NC3=CC=CC=C3F)C4=CC=CC=C4");
+    same("2-Thiophenecarbaldehyde-p-chlorophenylhydrazone", "C1=CSC(=C1)C=NNC2=CC=C(C=C2)Cl");
+}
+
+#[test]
+fn multiplied_o_compound_alkyl_is_one_group() {
+    let smi = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
+    same("methyl 4,6-di-O-carboxymethyl-alpha-D-galactopyranoside", &smi("methyl 4,6-di-O-(carboxymethyl)-alpha-D-galactopyranoside"));
+}
