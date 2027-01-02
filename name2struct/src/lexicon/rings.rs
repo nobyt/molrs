@@ -706,6 +706,15 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("betaentafzelechinose", "betaentafzelechinos", "O1[C@@H](c3ccc(O)cc3)[C@H](O)[C@@H](O)c2c(O)cc(O)cc12", "1 2 1' 2' 3' 4' - 5' 6' 3 - 4 - 4a 5 - 6 7 - 8 8a", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("alphaentepiafzelechinose", "alphaentepiafzelechinos", "O1[C@@H](c3ccc(O)cc3)[C@@H](O)[C@H](O)c2c(O)cc(O)cc12", "1 2 1' 2' 3' 4' - 5' 6' 3 - 4 - 4a 5 - 6 7 - 8 8a", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("betaentepiafzelechinose", "betaentepiafzelechinos", "O1[C@@H](c3ccc(O)cc3)[C@@H](O)[C@@H](O)c2c(O)cc(O)cc12", "1 2 1' 2' 3' 4' - 5' 6' 3 - 4 - 4a 5 - 6 7 - 8 8a", sets::NOT_PIN) },
+    RingDef { allow_suffix: false, ..r("phloretin", "phloretin", "C(=O)(CCc1ccc(O)cc1)c1c(O)cc(O)cc1O", "- - alpha beta 1 2 3 4 - 5 6 1' 2' - 3' 4' - 5' 6' -", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("phlorizin", "phlorizin", "C(=O)(CCc1ccc(O)cc1)c1c(O)cc(O)cc1O[C@@H]1O[C@H](CO)[C@@H](O)[C@H](O)[C@H]1O", "- - alpha beta 1 2 3 4 - 5 6 1' 2' - 3' 4' - 5' 6' - 1'' - 5'' 6'' - 4'' - 3'' - 2'' -", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("curcumin", "curcumin", "C(=O)(/C=C/c1ccc(O)c(OC)c1)CC(=O)/C=C/c1ccc(O)c(OC)c1", "3 - 2 1 1' 6' 5' 4' - 3' - - 2' 4 5 - 6 7 1'' 6'' 5'' 4'' - 3'' - - 2''", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("bisdemethoxycurcumin", "bisdemethoxycurcumin", "C(=O)(/C=C/c1ccc(O)cc1)CC(=O)/C=C/c1ccc(O)cc1", "3 - 2 1 1' 2' 3' 4' - 5' 6' 4 5 - 6 7 1'' 2'' 3'' 4'' - 5'' 6''", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("demethoxycurcumin", "demethoxycurcumin", "C(=O)(/C=C/c1ccc(O)c(OC)c1)CC(=O)/C=C/c1ccc(O)cc1", "3 - 2 1 - - - - - - - - - 4 5 - 6 7 - - - - - - -", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("tetrahydrocurcumin", "tetrahydrocurcumin", "C(=O)(CCc1ccc(O)c(OC)c1)CC(=O)CCc1ccc(O)c(OC)c1", "3 - 2 1 1' 6' 5' 4' - 3' - - 2' 4 5 - 6 7 1'' 6'' 5'' 4'' - 3'' - - 2''", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("isoliquiritigenin", "isoliquiritigenin", "C(=O)(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1", "- - alpha beta 1 2 3 4 - 5 6 1' 2' - 3' 4' - 5' 6'", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("artemisinin", "artemisinin", "C[C@@H]1CC[C@H]2[C@@H](C)C(=O)O[C@@H]3O[C@@]4(C)CC[C@@H]1[C@]32OO4", "- - - - - - - - - - - - - - - - - - - -", sets::TRADITIONAL) },
+    RingDef { allow_suffix: false, ..r("andrographolide", "andrographolide", "C=C1CC[C@@H]2[C@](C)(CO)[C@H](O)CC[C@@]2(C)[C@@H]1C/C=C1/C(=O)OC[C@H]1O", "- - - - - - - - - - - - - - - - - 12 13 - - - - - -", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("taxifolin", "taxifolin", "O1C(C(O)C(=O)c2c(O)cc(O)cc12)c1cc(O)c(O)cc1", "1 2 3 - 4 - 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("pelargonidin", "pelargonidin", "[O+]1=C(C(O)=CC2=C(O)C=C(O)C=C12)C1=CC=C(O)C=C1", "1 2 3 - 4 4a 5 - 6 7 - 8 8a 1' 2' 3' 4' - 5' 6'", sets::TRADITIONAL) },
     RingDef { allow_suffix: false, ..r("cyanidin", "cyanidin", "[O+]1=C(C(O)=CC2=C(O)C=C(O)C=C12)C1=CC(O)=C(O)C=C1", "1 2 3 - 4 4a 5 - 6 7 - 8 8a 1' 2' 3' - 4' - 5' 6'", sets::TRADITIONAL) },
@@ -1366,6 +1375,8 @@ static TABLE: &[RingDef] = &[
     RingDef { unsat_stem: Some("olean"), ..r("oleanane", "oleanan", "C[C@@]12CC[C@@]3([C@@H]([C@@H]1C[C@@](CC2)(C)C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C", "28 17 16 15 14 13 18 19 20 21 22 29 30 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("urs"), ..r("ursane", "ursan", "C[C@@H]1CC[C@@]2(CC[C@@]3([C@@H]([C@@H]2[C@H]1C)CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "30 20 21 22 17 16 15 14 13 18 19 29 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("lup"), ..r("lupane", "lupan", "CC(C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CCC[C@]([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)C)C", "30 20 29 19 21 22 17 18 13 12 11 9 10 1 2 3 4 5 6 7 8 14 15 16 27 26 23 24 25 28", sets::NOT_PIN) },
+    // ホパンの C30 に C31–C35 の鎖。C22 は R
+    RingDef { unsat_stem: Some("bacteriohop"), ..r("bacteriohopane", "bacteriohopan", "C[C@H](CCCCCC)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 31 32 33 34 35 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     RingDef { unsat_stem: Some("hop"), ..r("hopane", "hopan", "CC(C)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCC[C@]5(C)C)C)C)C)C", "29 22 30 21 20 19 18 17 16 15 14 13 12 11 9 8 7 6 5 10 1 2 3 4 23 24 25 26 27 28", sets::NOT_PIN) },
     // カウラン: CAS の立体母体 (IUPAC の ent-カウラン; C20 は α)。IUPAC の `ent-...kaurane` は normalize で
     // ent- を除き α/β を入れ替えて読む。C4 の C19 はカウレン酸 (ent-kaur-16-en-19-oic acid) の向き

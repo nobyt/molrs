@@ -2361,3 +2361,32 @@ fn trivial_sterols_and_vitamin_d() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn curcumin_phloretin_and_terpenoid_lactones() {
+    // PubChem の構造
+    same("Phloretin", "C1=CC(=CC=C1CCC(=O)C2=C(C=C(C=C2O)O)O)O");
+    same("Phlorizin", "C1=CC(=CC=C1CCC(=O)C2=C(C=C(C=C2O[C@H]3[C@@H]([C@H]([C@@H]([C@H](O3)CO)O)O)O)O)O)O");
+    same("Artemisinin", "C[C@@H]1CC[C@H]2[C@H](C(=O)O[C@H]3[C@@]24[C@H]1CC[C@](O3)(OO4)C)C");
+    same("Tetrahydrocurcumin", "COC1=C(C=CC(=C1)CCC(=O)CC(=O)CCC2=CC(=C(C=C2)O)OC)O");
+    same("Isoliquiritigenin", "C1=CC(=CC=C1/C=C/C(=O)C2=C(C=C(C=C2)O)O)O");
+    same("Curcumin", "COC1=C(C=CC(=C1)/C=C/C(=O)CC(=O)/C=C/C2=CC(=C(C=C2)O)OC)O");
+    same("Bisdemethoxycurcumin", "C1=CC(=CC=C1/C=C/C(=O)CC(=O)/C=C/C2=CC=C(C=C2)O)O");
+    same("Demethoxycurcumin", "COC1=C(C=CC(=C1)/C=C/C(=O)CC(=O)/C=C/C2=CC=C(C=C2)O)O");
+    same("Andrographolide", "C[C@@]12CC[C@H]([C@@]([C@H]1CCC(=C)[C@H]2C/C=C/3\\[C@@H](COC3=O)O)(C)CO)O");
+    same("dimethoxycurcumin", "COC1=C(C=C(C=C1)/C=C/C(=O)CC(=O)/C=C/C2=CC(=C(C=C2)OC)OC)OC");
+    for name in ["(-)-artemisinin", "7-hydroxyartemisinin", "4-nitrophlorizin", "curcumin-d6", "3,4-difluorobenzylidene-curcumin"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn bacteriohopanes() {
+    // PubChem の構造
+    let tetrol = "C[C@H](CC[C@H]([C@H]([C@H](CO)O)O)O)[C@H]1CC[C@]2([C@H]1CC[C@@]3([C@@H]2CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CCCC5(C)C)C)C)C)C";
+    same("32,33,34,35-Bacteriohopanetetrol", tetrol);
+    same("(32R,33R,34S)-bacteriohopane-32,33,34,35-tetrol", tetrol);
+    for name in ["bacteriohopanehexol", "cholestanehexol", "bacteriohopanetetrol glucosamine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}

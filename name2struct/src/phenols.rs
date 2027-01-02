@@ -35,6 +35,15 @@ const PARENTS: &[(&str, &[&str])] = &[
     ("orientin", &["5", "7", "6''", "4''", "3''", "2''", "3'", "4'"]),
     ("isoorientin", &["5", "6''", "4''", "3''", "2''", "7", "3'", "4'"]),
     ("emodin", &["1", "6", "8"]),
+    ("phloretin", &["4", "2'", "4'", "6'"]),
+    ("phlorizin", &["4", "2'", "4'", "6''", "4''", "3''", "2''"]),
+    ("curcumin", &["4'", "4''"]),
+    ("bisdemethoxycurcumin", &["4'", "4''"]),
+    ("demethoxycurcumin", &[]),
+    ("tetrahydrocurcumin", &["4'", "4''"]),
+    ("isoliquiritigenin", &["4", "2'", "4'"]),
+    ("artemisinin", &[]),
+    ("andrographolide", &[]),
     ("rhein", &["1", "8"]),
     ("aloe-emodin", &["1", "11", "8"]),
     ("chrysophanol", &["1", "8"]),
@@ -49,7 +58,7 @@ const PARENTS: &[(&str, &[&str])] = &[
 ];
 
 /// 位置のない置換基を読まない母体 (以前からあるフラボノイドは、位置のない基を小さい番号に置いて読む)
-const STRICT: &[&str] = &["rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin"];
+const STRICT: &[&str] = &["phloretin", "phlorizin", "curcumin", "artemisinin", "andrographolide", "rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin"];
 /// 位置のない基・酸の語を読まないステロイドとトリテルペン
 const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin", "calcitriol", "protopanaxadiol", "protopanaxatriol"];
 
@@ -193,6 +202,12 @@ pub(crate) fn reading(name: &str) -> Reading {
         return Reading::Respelled(t);
     }
     let low = name.to_ascii_lowercase();
+    // 位置のない `cholestanehexol` (hexyl + ol とは読まない)、`bacteriohopanetetrol glucosamine` (混合物ではない)
+    if ["stanehexol", "hopanehexol", "lupanehexol", "dammaranehexol"].iter().any(|w| low.ends_with(w))
+        || low.split_once("bacteriohopanetetrol ").is_some_and(|(_, t)| !FREE_WORDS.contains(&t) && !t.ends_with("acetate"))
+    {
+        return Reading::Unplaced;
+    }
     for w in SAPOGENINS {
         if let Some(i) = low.find(w) {
             let (h, t) = (&low[..i], low[i + w.len()..].trim_start());
@@ -245,6 +260,29 @@ pub(crate) fn reading(name: &str) -> Reading {
         head = format!("trans-{head}");
         changed = true;
     }
+    // 二重結合は E (`cis-curcumin` などの記述があれば触らない)
+    let ez = match w {
+        "curcumin" | "demethoxycurcumin" | "bisdemethoxycurcumin" => "(1E,6E)-",
+        "isoliquiritigenin" => "trans-",
+        "andrographolide" => "(12E)-",
+        _ => "",
+    };
+    if !ez.is_empty() && !["cis", "trans", "e)-", "z)-"].iter().any(|x| low.contains(x)) {
+        head = format!("{ez}{head}");
+        changed = true;
+    }
+    let bare = head.strip_prefix(ez).unwrap_or(&head).to_string();
+    if strict {
+        let d = tail.strip_prefix("-d").is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit()));
+        let h = bare.to_ascii_lowercase();
+        // 位置のない重水素、`Di-(tert-butyldimethylsilyl)`、`3,4-difluorobenzylidene-` (数字は基の中の位置)
+        let fresh = w.ends_with("curcumin") || w.starts_with("phlor");
+        // (天然のアルテミシニンは (+))
+        let mirror = w == "artemisinin" && h.starts_with("(-)");
+        if mirror || d && fresh || h.starts_with("di-(") || h.trim_end_matches(['-', ' ']).ends_with("benzylidene") || fresh && h.ends_with(") ") {
+            return Reading::Unplaced;
+        }
+    }
     // 後の語
     let t = tail.trim_start().to_ascii_lowercase();
     if strict && tail.starts_with(' ') && !t.contains(|c: char| c.is_ascii_digit()) && !FREE_WORDS.contains(&t.as_str()) && !t.ends_with(" salt") && !(w == "rhein" && (t.ends_with(" ester") || t.starts_with("acyl"))) {
@@ -263,7 +301,7 @@ pub(crate) fn reading(name: &str) -> Reading {
     if strict && t.starts_with('(') && tail.starts_with(' ') {
         return Reading::Unplaced;
     }
-    if let Some(p) = tail.strip_prefix([' ', '-']).and_then(|t| located_words(&t.to_ascii_lowercase(), oh)).filter(|_| head.trim_end_matches('-').is_empty() || head == "trans-") {
+    if let Some(p) = tail.strip_prefix([' ', '-']).and_then(|t| located_words(&t.to_ascii_lowercase(), oh)).filter(|_| head.trim_end_matches('-').is_empty() || bare.is_empty() || head == "trans-") {
         return Reading::Respelled(format!("{head}{p}{parent}"));
     }
     // 前の置換基
@@ -282,7 +320,7 @@ pub(crate) fn reading(name: &str) -> Reading {
                 let r = &h[i + l.len() + 1..];
                 let word = r.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
                 let depth_ok = h[..i].matches(['(', '[']).count() == h[..i].matches([')', ']']).count();
-                let group = (word.ends_with("yl") && !ON_OXYGEN.contains(&word) && !word.ends_with("osyl")) || (r.starts_with('(') && h.ends_with(')'));
+                let group = (["nitro", "amino", "fluoro", "chloro", "bromo", "iodo", "azido", "deoxy"].iter().any(|g| word.starts_with(g)) && !word.contains("benz")) || (word.ends_with("yl") && !ON_OXYGEN.contains(&word) && !word.ends_with("osyl")) || (r.starts_with('(') && h.ends_with(')'));
                 if depth_ok && group {
                     return Reading::Unplaced;
                 }
@@ -339,8 +377,9 @@ pub(crate) fn reading(name: &str) -> Reading {
                 }
             }
             // `O-methyl`, `triacetyl`, `dihydro`: 位置がない
-            _ if strict && n == oh.len() && ON_OXYGEN.contains(&group) && b[..k].trim_end_matches("trans-").is_empty() => {
+            _ if strict && n == oh.len() && ON_OXYGEN.contains(&group) && matches!(&b[..k], "" | "trans-" | "(1e,6e)-") => {
                 let os = oh.iter().map(|x| format!("O{x}")).collect::<Vec<_>>().join(",");
+                let word = word.replace("methoxy", "methyl").replace("ethoxy", "ethyl").replace("benzyloxy", "benzyl").replace("acetoxy", "acetyl");
                 head = format!("{}{os}-{word}", &head[..k]);
                 changed = true;
             }
