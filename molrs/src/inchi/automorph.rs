@@ -48,6 +48,8 @@ pub(crate) struct StereoGraph {
     n: usize,
     adj: Vec<Vec<usize>>,
     color: Vec<usize>,
+    /// アレンの中央の原子 (立体は両端の置換基で決まる)
+    allenes: Vec<usize>,
 }
 
 /// 1 回の探索で調べる割り当ての上限。
@@ -102,7 +104,29 @@ impl StereoGraph {
             }
             color = next;
         }
-        StereoGraph { n, adj, color }
+        StereoGraph { n, adj, color, allenes: Vec::new() }
+    }
+
+    /// `allenes` (正準番号) の中心をアレンの中央として扱う。
+    pub(crate) fn with_allenes(mut self, allenes: &[usize]) -> Self {
+        self.allenes = allenes.to_vec();
+        self
+    }
+
+    /// 二重結合・累積二重結合の両端を `(端, 鎖の側の隣接)` で返す。四面体中心は `None`。
+    fn ends(&self, site: Site) -> Option<[(usize, usize); 2]> {
+        match site {
+            Site::Bond(a, b) if self.adj[a].contains(&b) => Some([(a, b), (b, a)]),
+            Site::Bond(a, b) => self.heavy(a).find_map(|p| {
+                let q = self.heavy(b).find(|&q| self.adj[p].contains(&q))?;
+                Some([(a, p), (b, q)])
+            }),
+            Site::Center(c) if self.allenes.contains(&c) => {
+                let mut nb = self.heavy(c);
+                Some([(nb.next()?, c), (nb.next()?, c)])
+            }
+            _ => None,
+        }
     }
 
     fn total(&self) -> usize {
@@ -116,16 +140,17 @@ impl StereoGraph {
         let mut is_site = vec![false; total + 1];
         let mut is_center = vec![false; total + 1];
         for e in elements {
+            for (end, _) in self.ends(e.site).into_iter().flatten() {
+                is_site[end] = true;
+            }
             match e.site {
+                Site::Center(c) if self.allenes.contains(&c) => is_site[c] = true,
                 Site::Center(c) => {
                     is_site[c] = true;
                     is_center[c] = true;
                 }
                 Site::Isotope(c) => is_site[c] = true,
-                Site::Bond(a, b) => {
-                    is_site[a] = true;
-                    is_site[b] = true;
-                }
+                Site::Bond(..) => {}
             }
         }
         // 要素の写り先になりうる原子も含めて、核を自己同型で閉じた集合にする
@@ -209,6 +234,18 @@ impl StereoGraph {
 
     /// 要素の写り先と、番号の大小関係の変化でパリティが反転するか。
     fn apply(&self, core: &[bool], pi: &[usize], site: Site) -> (Site, bool) {
+        if let Some(ends) = self.ends(site) {
+            let end = |(p, q): (usize, usize)| -> bool {
+                let hi = self.heavy(p).filter(|&x| x != q).max();
+                let img_hi = self.heavy(pi[p]).filter(|&x| x != pi[q]).max();
+                hi.map(|x| self.image(core, pi, p, x)) != img_hi
+            };
+            let image = match site {
+                Site::Bond(a, b) => Site::Bond(pi[a].max(pi[b]), pi[a].min(pi[b])),
+                Site::Center(c) | Site::Isotope(c) => Site::Center(pi[c]),
+            };
+            return (image, end(ends[0]) ^ end(ends[1]));
+        }
         match site {
             Site::Isotope(c) => (Site::Isotope(pi[c]), false),
             Site::Center(c) => {
@@ -220,15 +257,7 @@ impl StereoGraph {
                 let flip = super::stereo::perm_parity(&img, &sorted) == 1;
                 (Site::Center(pi[c]), flip)
             }
-            Site::Bond(a, b) => {
-                let end = |p: usize, q: usize| -> bool {
-                    let hi = self.heavy(p).filter(|&x| x != q).max();
-                    let img_hi = self.heavy(pi[p]).filter(|&x| x != pi[q]).max();
-                    hi.map(|x| self.image(core, pi, p, x)) != img_hi
-                };
-                let site = Site::Bond(pi[a].max(pi[b]), pi[a].min(pi[b]));
-                (site, end(a, b) ^ end(b, a))
-            }
+            Site::Bond(..) => (site, false),
         }
     }
 
@@ -329,10 +358,10 @@ impl StereoGraph {
             cs.sort_unstable();
             cs.windows(2).any(|w| w[0] == w[1])
         };
-        let by_twins = match elements[x].site {
-            Site::Center(c) => twin_branches(c, 0),
-            Site::Bond(a, b) => twin_branches(a, b) || twin_branches(b, a),
-            Site::Isotope(_) => false,
+        let by_twins = match (self.ends(elements[x].site), elements[x].site) {
+            (Some(ends), _) => ends.iter().any(|&(p, q)| twin_branches(p, q)),
+            (None, Site::Center(c)) => twin_branches(c, 0),
+            _ => false,
         };
         if by_twins {
             return true;

@@ -2351,7 +2351,7 @@ fn is_bridge(
 }
 
 /// `set_stereo_bonds_parity` の結合の型による選別 (環の大きさと置換基の
-/// 等価性は含まない)。
+/// 等価性は含まない)。累積二重結合 (アレン・ブタトリエン) は両端の組。
 fn stereo_bonds(at: &[Atom]) -> Vec<(usize, usize)> {
     let bond = |i: usize, j: usize| match at[i].bt[j] & BOND_TYPE_MASK {
         b @ (BOND_SINGLE | BOND_DOUBLE | BOND_ALTERN) => b,
@@ -2432,7 +2432,7 @@ fn stereo_bonds(at: &[Atom]) -> Vec<(usize, usize)> {
                 }
                 _ => continue,
             }
-            if i > x || !matches!(chain, 0 | 2) || !end_ok(i, chain > 0) || !end_ok(x, chain > 0) {
+            if i > x || chain > 2 || !end_ok(i, chain > 0) || !end_ok(x, chain > 0) {
                 continue;
             }
             let (t, u) = (n_type(i), n_type(x));
