@@ -2449,3 +2449,16 @@ fn sulfatides_oxo_and_threo_sphingoids() {
     same("1-(3-O-sulfo-beta-D-galactosyl)-N-[(2R)-2-hydroxystearoyl]sphingosine(1-)", "CCCCCCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)O)OS(=O)(=O)[O-])O)[C@@H](/C=C/CCCCCCCCCCCCC)O)O");
     same("N-(11Z)-icosenoylphytosphingosine", "CCCCCCCCCCCCCC[C@H]([C@H]([C@H](CO)NC(=O)CCCCCCCCC/C=C\\CCCCCCCC)O)O");
 }
+
+#[test]
+fn catalogue_spellings_of_sugars() {
+    // PubChem の構造
+    same("o-Nitrophenyl beta-D-Galactopyranoside-6-phosphate", "C1=CC=C(C(=C1)[N+](=O)[O-])O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)COP(=O)(O)O)O)O)O");
+    same("4-Methylumbelliferyl 2-acetamido-2-deoxy-alpha-D-glucopyranoside-6-sulfate sodium salt", "CC1=CC(=O)OC2=C1C=CC(=C2)O[C@@H]3[C@@H]([C@H]([C@@H]([C@H](O3)COS(=O)(=O)[O-])O)O)NC(=O)C.[Na+]");
+    same("1,3,4,6-Tetra-O-Galloyl-Beta-D-Glucopyranoside", "C1=C(C=C(C(=C1O)O)O)C(=O)OC[C@@H]2[C@H]([C@@H]([C@H]([C@@H](O2)OC(=O)C3=CC(=C(C(=C3)O)O)O)O)OC(=O)C4=CC(=C(C(=C4)O)O)O)OC(=O)C5=CC(=C(C(=C5)O)O)O");
+    same("1,2,3-Tri-O-benzyl-4,6-O-benzylidene-a-D-galactopyranoside", "C1[C@@H]2[C@@H]([C@@H]([C@H]([C@H](O2)OCC3=CC=CC=C3)OCC4=CC=CC=C4)OCC5=CC=CC=C5)OC(O1)C6=CC=CC=C6");
+    same("Phenyl 2-O-acetyl-6-deoxy-3,4-DI-O-methyl-1-thio-beta-L-mannopyranoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)SC2=CC=CC=C2)OC(=O)C)OC)OC");
+    for name in ["4-nitrophenyl 6-O-acetyl-beta-D-glucopyranoside-6-sulfate", "1,2,3,4-tetra-O-acetyl-6-aminobenzoyl-6-deoxy-alpha-D-glucopyranoside"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}

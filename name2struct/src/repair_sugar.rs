@@ -725,8 +725,90 @@ pub(crate) fn one_glycoside(name: &str, r: &crate::ParseResult) -> bool {
     !(low.ends_with("pyranoside") && low.contains(" acid 3") && low.contains("-o-")) || one_compound(name, r)
 }
 
+/// 試薬のカタログの書き方:
+/// `…pyranoside-6-sulfate sodium salt` → `…6-O-sulfo-…pyranoside sodium salt`、
+/// `1,3,4,6-tetra-O-benzyl-…pyranoside` (1 位も置換されていて配糖体ではない) → `…pyranose`、
+/// `2,3-DI-O-`、`…pyranosyl ethylxanthate`
+fn catalogue_forms(name: &str) -> Option<String> {
+    if !name.is_ascii() {
+        return None;
+    }
+    let mut s = name.to_string();
+    for m in ["DI", "TRI", "TETRA", "PENTA"] {
+        s = s.replace(&format!("-{m}-O-"), &format!("-{}-O-", m.to_ascii_lowercase()));
+    }
+    let low = s.to_ascii_lowercase();
+    // `6-aminobenzoyl-6-deoxy`, `1,2-ethylidene` (O なし): 付く原子が書かれていない
+    let bare_ylidene = low.match_indices("ylidene").any(|(i, _)| {
+        let h = low[..i].trim_end_matches(|c: char| c.is_ascii_lowercase());
+        h.strip_suffix('-').is_some_and(|h| h.as_bytes().last_chunk::<3>().is_some_and(|t| t[0].is_ascii_digit() && t[1] == b',' && t[2].is_ascii_digit()))
+    });
+    if low.contains("-aminobenzoyl") || bare_ylidene {
+        return None;
+    }
+    if let Some(g) = low.strip_suffix(" ethylxanthate").filter(|g| g.ends_with("pyranosyl") && !g.contains(' ')) {
+        return Some(format!("O-ethyl S-({}) carbonodithioate", &s[..g.len()]));
+    }
+    // 糖の酸性エステル
+    let mut ends = low.match_indices("anoside").map(|(i, w)| i + w.len());
+    if let (Some(e), None) = (ends.next(), ends.next()) {
+        let tail = &low[e..];
+        let (word, salt) = match tail.split_once(' ').filter(|_| tail.starts_with('-')) {
+            Some((a, b)) => (a.to_string(), format!(" {b}")),
+            None if tail.starts_with(' ') => match tail[1..].split_once(' ') {
+                Some((a, b)) => (format!("-{a}"), format!(" {b}")),
+                None => (format!("-{}", &tail[1..]), String::new()),
+            },
+            None => (tail.to_string(), String::new()),
+        };
+        let acid = word.strip_prefix('-').and_then(|w| w.split_once('-')).and_then(|(l, w)| {
+            let g = match w {
+                "sulfate" | "sulphate" | "monosulfate" => "sulfo",
+                "phosphate" | "monophosphate" => "phosphono",
+                _ => return None,
+            };
+            matches!(l, "2" | "3" | "4" | "5" | "6").then_some((l.to_string(), g))
+        });
+        if let Some((l, g)) = acid {
+            // 塩の語は `sodium salt` のように 1 つだけ
+            if !salt.is_empty() && !(salt.ends_with(" salt") && salt.matches(' ').count() == 2) {
+                return None;
+            }
+            let head = &low[..e];
+            let at = ["alpha-d-", "beta-d-", "alpha-l-", "beta-l-", "a-d-", "b-d-", "a-l-"]
+                .iter()
+                .filter_map(|a| head.rfind(a))
+                .filter(|&i| i == 0 || matches!(low.as_bytes()[i - 1], b'-' | b' '))
+                .min()?;
+            let sugar_at = head[..at].rfind(' ').map_or(0, |i| i + 1);
+            // その位置がもう使われていない、ほかに糖がない
+            let used = head[sugar_at..at].split(|c: char| !(c.is_ascii_digit() || c == ',')).any(|x| x.split(',').any(|y| y == l));
+            if used || head[..at].contains("osyl") {
+                return None;
+            }
+            return Some(format!("{}{l}-O-{g}-{}{salt}", &s[..at], &s[at..e]));
+        }
+    }
+    // 1 位も置換された糖
+    if (low.ends_with("pyranoside") || low.ends_with("furanoside")) && !low.contains(' ') && !low.contains("thio") {
+        let locs = low.split('-').next().unwrap_or("");
+        let rest = &low[locs.len()..];
+        let l: Vec<&str> = locs.split(',').collect();
+        let n = [("-di-o-", 2), ("-tri-o-", 3), ("-tetra-o-", 4), ("-penta-o-", 5)].iter().find(|m| rest.starts_with(m.0)).map(|m| m.1);
+        if l.first() == Some(&"1") && n == Some(l.len()) && l.iter().all(|x| x.len() == 1 && x.as_bytes()[0].is_ascii_digit()) {
+            return Some(format!("{}e", &s[..s.len() - 3]));
+        }
+    }
+    Some(s).filter(|s| s != name)
+}
+
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
+    if let Some(x) = catalogue_forms(name) {
+        let mut out = vec![x.clone()];
+        out.extend(candidates(&x));
+        return out;
+    }
     if let Some(x) = umbelliferyl(name) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
