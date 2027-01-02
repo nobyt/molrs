@@ -763,6 +763,73 @@ fn hyphenated_locants(s: &str) -> String {
     out
 }
 
+/// ウロン酸の残基の書き方をそろえる:
+/// `3-O-(beta-D-glucopyranosyluronic acid)-`, `6-O-(methyl 2,3,4-tri-O-methyl-…-glucopyranosyluronate)-` (エステル)、
+/// `sodium … 3-O-(beta-D-glucopyranosyluronate)-…` (塩)、`…pyranoside uronic acid`
+fn uronosyl_words(name: &str) -> Option<String> {
+    if !name.is_ascii() || !name.contains("uron") || name.contains("hex-4-en") || name.contains("hex-2-en") || name.starts_with("acetamido-") {
+        return None;
+    }
+    let mut s = name.to_string();
+    for (a, b) in [
+        ("anosyl uron", "anosyluron"), ("anoside uron", "anosiduron"), ("anosideuron", "anosiduron"), ("anosid uron", "anosiduron"),
+        ("anosyluronosyl", "anuronosyl"), ("anosyloxyuronic acid", "anuronosyloxy"),
+    ] {
+        s = s.replace(a, b);
+    }
+    if let Some(b) = s.strip_suffix("anosyluronic acid") {
+        // (基ではなく酸そのもの)
+        if b.contains("onato") {
+            return None;
+        }
+        s = format!("{b}anuronic acid");
+    }
+    s = s.replace("anosyluronic acid", "anuronosyl");
+    // 括弧に入った、または鎖の中の `…osyluronate`
+    let mut ions = 0;
+    while let Some(k) = ["anosyluronate)", "anosyluronate]", "anosyluronate-("].iter().filter_map(|w| s.find(w)).min() {
+        s.replace_range(k..k + "anosyluronate".len(), "anuronosyl");
+        // この残基を囲む括弧の先頭
+        let mut d = 0i32;
+        let open = s[..k].char_indices().rev().find(|&(_, c)| {
+            match c {
+                ')' | ']' | '}' => d += 1,
+                '(' | '[' | '{' => d -= 1,
+                _ => {}
+            }
+            d < 0
+        }).map(|x| x.0);
+        let st = open.map_or(0, |o| o + 1);
+        let ester = ["methyl ", "ethyl ", "methyl-", "benzyl ", "Methyl "].iter().find(|e| s[st..].starts_with(**e) && !s[st + e.len()..k].contains(' '));
+        match ester {
+            Some(e) => {
+                let g = e.trim_end_matches([' ', '-']).to_ascii_lowercase();
+                s.replace_range(st..st + e.len(), &format!("6-O-{g}-"));
+            }
+            None => ions += 1,
+        }
+    }
+    if ions > 0 {
+        if s.contains("onato") || s.contains("uronate") {
+            return None;
+        }
+        let low = s.to_ascii_lowercase();
+        let cat = [("sodium ", 1, "sodium"), ("disodium ", 2, "disodium"), ("potassium ", 1, "potassium"), ("dipotassium ", 2, "dipotassium")].iter().find(|c| low.starts_with(c.0)).copied();
+        s = match cat {
+            Some((w, n, c)) if n == ions => format!("{} {c} salt", &s[w.len()..]),
+            None if ions == 1 && !low.ends_with(" salt") => format!("{s}, ion(1-)"),
+            _ => return None,
+        };
+    }
+    // `sodium hexyl alpha-D-galactopyranosiduronate`
+    if let Some(b) = s.strip_suffix("anosiduronate").and_then(|b| b.strip_prefix("sodium ").or_else(|| b.strip_prefix("Sodium "))) {
+        if outside(b, " ").len() == 1 {
+            s = format!("{b}anosiduronic acid sodium salt");
+        }
+    }
+    (s != name).then(|| unprimed(&s))
+}
+
 /// 糖ヌクレオチドの CAS 名 `Uridine 5'-(trihydrogen diphosphate), P'-alpha-D-glucopyranosyl ester, disodium salt`
 fn nucleotide_sugar(name: &str) -> Option<String> {
     let mut s = name.to_string();
@@ -1088,7 +1155,7 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    if let Some(x) = nucleotide_sugar(name).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
+    if let Some(x) = nucleotide_sugar(name).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
         return out;

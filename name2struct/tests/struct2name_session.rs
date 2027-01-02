@@ -2506,3 +2506,15 @@ fn inverted_glycosides_with_ester_words() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn uronic_residues_as_words() {
+    // PubChem の構造
+    same("1-(5'-(L-Alanylamino)-5'-deoxy-alpha-L-talofuranosyluronic acid)uracil", "C[C@@H](C(=O)N[C@H]([C@@H]1[C@H]([C@H]([C@@H](O1)N2C=CC(=O)NC2=O)O)O)C(=O)O)N");
+    same("n-decyl beta-D-galactofuranoside uronic acid", "CCCCCCCCCCO[C@H]1[C@@H]([C@H]([C@@H](O1)[C@@H](C(=O)O)O)O)O");
+    same("1,6:2,3-Dianhydro-4-O-(methyl 2,3-di-O-benzyl-b-D-glucopyranosyluronate)-b-D-mannopyranose", "COC(=O)[C@@H]1[C@H]([C@@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]3CO[C@H](O3)[C@@H]4[C@H]2O4)OCC5=CC=CC=C5)OCC6=CC=CC=C6)O");
+    same("Dimethyl 4-O-methyl-alpha-d-mannopyranoside uronate", "CO[C@H]1[C@@H]([C@@H]([C@H](O[C@@H]1C(=O)OC)OC)O)O");
+    same("sodium 4-methoxyphenyl 3-O-(beta-D-glucopyranosyluronate)-beta-D-galactopyranoside", "COC1=CC=C(C=C1)O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)CO)O)O[C@H]3[C@@H]([C@H]([C@@H]([C@H](O3)C(=O)[O-])O)O)O)O.[Na+]");
+    same("5-aminopentyl (alpha-D-glucopyranosyluronic acid)-(1->6)-alpha-D-glucopyranosyl-(1->2)-alpha-L-rhamnopyranosyl-(1->3)-alpha-L-rhamnopyranoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]([C@@H](O[C@H]([C@@H]2O)OCCCCCN)C)O)O[C@@H]3[C@@H]([C@H]([C@@H]([C@H](O3)CO[C@@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)O)O)O)O)O");
+    assert!(name2struct::parse("4-O-Methyl-2,3-DI-O-sulfonato-beta-D-glucopyranosyluronic acid").is_err());
+}
