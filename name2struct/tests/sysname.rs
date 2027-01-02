@@ -437,3 +437,21 @@ fn ring_yl_goes_to_the_end_of_an_unlocanted_chain() {
     same("1-benzylpiperidin-4-ylethylamine", "NCCC1CCN(CC2=CC=CC=C2)CC1");
     same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-ylethylamino)phenol", "O=C1N(CCNC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
 }
+
+#[test]
+fn ring_numbers_do_not_block_the_chain_end() {
+    same("4-(1-methylindol-3-ylthiobutyl)aniline", "CN1C=C(SCCCCC2=CC=C(N)C=C2)C2=CC=CC=C12");
+    same("4-(1-benzylpiperidin-4-ylaminoethyl)phenol", "OC1=CC=C(CCNC2CCN(CC3=CC=CC=C3)CC2)C=C1");
+    same("2-(1-phenyl-1H-pyrazol-4-ylmethoxymethyl)phenol", "OC1=CC=CC=C1COCC1=CN(N=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn ring_alkylamines_nest() {
+    same("phenylethylamine", "NCCC1=CC=CC=C1");
+    same("1H-indol-3-ylmethylamine", "NCC1=CNC2=CC=CC=C12");
+    same("N-methyl-cyclohexylmethylamine", "CNCC1CCCCC1");
+    same("N-phenylethylamine", "CCNC1=CC=CC=C1");
+    same("ethylphenylamine", "CCNC1=CC=CC=C1");
+    same("dicyclohexylmethylamine", "CN(C1CCCCC1)C1CCCCC1");
+    same("2,2-dimethyl-N-[(1-prop-2-enylbenzimidazol-2-yl)ethyl]propanamide", "CC(C1=NC2=CC=CC=C2N1CC=C)NC(=O)C(C)(C)C");
+}
