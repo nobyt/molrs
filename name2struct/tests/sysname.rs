@@ -285,3 +285,18 @@ fn leading_descriptor_that_fits_only_the_acid() {
     // アルコールの側に中心があれば、これまでどおりそちら
     same("(S)-sec-butyl 2-aminopropanoate", "CC(N)C(=O)O[C@@H](C)CC");
 }
+
+#[test]
+fn an_empty_candidate_does_not_panic() {
+    // 読み直しの途中で空の名前ができる
+    let _ = name2struct::parse("Cyclic 9 beta-D-arabinosyladenine 3',5'-monophosphate");
+    assert!(name2struct::parse("").is_err());
+}
+
+#[test]
+fn pruned_readings_keep_the_usual_order() {
+    let arm = "4-(diethylcarbamothioylsulfanylmethyl)benzoyl";
+    let smi = name2struct::parse(&format!("[4-[2-[2-[[{arm}]amino]ethyldisulfanyl]ethylcarbamoyl]phenyl]methyl N,N-diethylcarbamodithioate")).unwrap().to_smiles().unwrap();
+    let want = "CCN(CC)C(=S)SCC1=CC=C(C=C1)C(=O)NCCSSCCNC(=O)C2=CC=C(C=C2)CSC(=S)N(CC)CC";
+    assert_eq!(molrs::inchi::inchi_of(&smi).unwrap(), molrs::inchi::inchi_of(want).unwrap(), "{smi}");
+}

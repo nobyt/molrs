@@ -405,7 +405,8 @@ fn sulfoximine(n: Normalized) -> Normalized {
     let mut im = vec![];
     for (k, &c) in cuts.iter().enumerate() {
         let e = cuts.get(k + 1).map_or(b.len(), |x| x - 1);
-        let part = t[c + 2..e].to_string();
+        // (`S-S-…` のように中身がない)
+        let Some(part) = t.get(c + 2..e).filter(|x| !x.is_empty()).map(str::to_string) else { return n };
         if b[c] == b's' { s.push(part) } else { im.push(part) }
     }
     let (Ok([a, c]), true) = (<[String; 2]>::try_from(s), im.len() < 2) else { return n };
