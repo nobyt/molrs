@@ -31,6 +31,11 @@ pub static SUFFIXES: &[SuffixDef] = &[
     s(&["os-thioperoxol", "-os-thioperoxol"], OnAtom, &[("OS", 1)]),
     s(&["dithioperoxol"], OnAtom, &[("SS", 1)]),
     s(&["seo-selenoperoxol", "-seo-selenoperoxol"], OnAtom, &[("[Se]O", 1)]),
+    // `methaneperoxolate`, `ethane(SO-thioperoxolate)` (P-72.2.2.2.2)
+    s(&["peroxolate"], OnAtom, &[("O[O-]", 1)]),
+    s(&["so-thioperoxolate", "-so-thioperoxolate", "(so-thioperoxolate)"], OnAtom, &[("S[O-]", 1)]),
+    s(&["os-thioperoxolate", "-os-thioperoxolate", "(os-thioperoxolate)"], OnAtom, &[("O[S-]", 1)]),
+    s(&["dithioperoxolate"], OnAtom, &[("S[S-]", 1)]),
     s(&["olate"], OnAtom, &[("[O-]", 1)]),
     SuffixDef { label: Some("Se"), ..s(&["selenol"], OnAtom, &[("[Se]", 1)]) },
     SuffixDef { label: Some("Te"), ..s(&["tellurol"], OnAtom, &[("[Te]", 1)]) },

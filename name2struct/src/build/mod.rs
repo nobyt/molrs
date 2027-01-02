@@ -174,6 +174,13 @@ pub fn build(parsed: &ParsedName) -> R<Built> {
                 {
                     last_err = BuildError::Semantic("element name with an anion word".into());
                 }
+                // `cumene hydroperoxide`: 位置の書いていない誘導体で、過酸化水素との混合物ではない
+                Ok(ps) if words.len() > 1 && !ps.iter().any(|p| p.comp.charge() > 0)
+                    && words.iter().any(|w| matches!(w, WordAst::Ion { def, .. } if matches!(def.smiles, "O[O-]" | "[O-][O-]" | "[O-][O]")))
+                    && ps.iter().any(|p| p.comp.atoms.iter().any(|a| a.element != "O")) =>
+                {
+                    last_err = BuildError::Semantic("peroxide of a compound without a position".into());
+                }
                 Ok(mut ps) => {
                     // `potassium hydrogen fluoride` は KHF2: 陽イオンの後の HX には X- が付いている
                     if let (true, [c, h]) = (parsed.semicolons.is_empty(), &ps[..]) {
@@ -793,6 +800,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             WordAst::Ion { def, charge, stereo, iso_span, span, .. } => {
                 let mut t = template(def.smiles)?;
+                // 超酸化物イオンの中性の O はラジカル
+                if def.smiles == "[O-][O]" {
+                    t.atoms[1].radical = 1;
+                }
                 // `1,3-dimethyl dihydrogen diphosphate`: リンに 1, 3, 5, … の番号を付け、水素はエステルの後に割り当てる
                 let located = sites_wanted.iter().flatten().any(|s| s.starts_with('O') && s.ends_with(|c: char| c.is_ascii_digit()));
                 let (hyd, ate) = def.names[0].rsplit_once(' ').unwrap_or(("", def.names[0]));

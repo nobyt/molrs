@@ -3641,3 +3641,26 @@ fn long_like_atom_chains() {
     same("3-dodecasulfanylthiophene", "c1cscc1SSSSSSSSSSSS");
     same("heptaphosphane", "PPPPPPP");
 }
+
+/// 過酸化物・多硫化物の陰イオン (P-72.2.2.2.2)。同じ綴りが個数を表すこともある。
+#[test]
+fn peroxide_and_polysulfide_anions() {
+    same("sodium peroxide", "[Na+].[Na+].[O-][O-]");
+    same("calcium peroxide", "[Ca+2].[O-][O-]");
+    same("sodium hydroperoxide", "[Na+].O[O-]");
+    same("potassium superoxide", "[K+].[O-][O]");
+    same("sodium tert-butyl hydroperoxide", "[Na+].CC(C)(C)OO");
+    same("methaneperoxolate", "CO[O-]");
+    same("ethane(SO-thioperoxolate)", "CCS[O-]");
+    same("benzene-1,4-bis(dithioperoxolate)", "[S-]Sc1ccc(S[S-])cc1");
+    same("sodium disulfanide", "[Na+].S[S-]");
+    same("calcium disulfanide", "[Ca+2].[SH-].[SH-]");
+    same("calcium bis(disulfanide)", "[Ca+2].S[S-].S[S-]");
+    same("sodium tetrasulfide", "[Na+].[Na+].[S-]SS[S-]");
+    same("disodium trisulfanediide", "[Na+].[Na+].[S-]S[S-]");
+    same("tin(4+) disulfide", "[Sn+4].[S-2].[S-2]");
+    // 位置の決まらないヒドロペルオキシドを過酸化水素との混合物にしない
+    for n in ["cumene hydroperoxide", "ethyl benzene hydroperoxide", "leucine hydroperoxide", "cyclooctene hydroperoxide"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}
