@@ -55,11 +55,13 @@ pub(super) fn n_locant_ring_yl(n: Normalized) -> Normalized {
     let mut i = 0;
     while i + 3 < b.len() {
         let at_start = i == 0 || matches!(b[i - 1], b' ' | b'-' | b'(' | b'[');
-        if !(at_start && b[i] == b'N' && b[i + 1] == b'-' && b[i + 2].is_ascii_digit()) {
+        // (`N-phenyl-N'-1,3-thiazol-2-ylurea`: プライム付きも)
+        let h = i + 1 + b[i + 1..].iter().take_while(|&&c| c == b'\'').count();
+        if !(at_start && b[i] == b'N' && b.get(h) == Some(&b'-') && b.get(h + 1).is_some_and(u8::is_ascii_digit)) {
             i += 1;
             continue;
         }
-        let st = i + 2;
+        let st = h + 1;
         // ロカントの並び `1,3,4-` (2 つ以上)
         let mut j = st;
         while j < b.len() && (b[j].is_ascii_digit() || b[j] == b',') {

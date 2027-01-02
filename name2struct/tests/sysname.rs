@@ -455,3 +455,45 @@ fn ring_alkylamines_nest() {
     same("dicyclohexylmethylamine", "CN(C1CCCCC1)C1CCCCC1");
     same("2,2-dimethyl-N-[(1-prop-2-enylbenzimidazol-2-yl)ethyl]propanamide", "CC(C1=NC2=CC=CC=C2N1CC=C)NC(=O)C(C)(C)C");
 }
+
+#[test]
+fn bis_hydrazones_and_bis_oximes() {
+    same("cyclohexane-1,4-dione bis(phenylhydrazone)", "C1CC(=NNC2=CC=CC=C2)CCC1=NNC1=CC=CC=C1");
+    same("butane-2,3-dione bis(N,N-dimethylhydrazone)", "CC(=NN(C)C)C(C)=NN(C)C");
+    same("butane-2,3-dione bis(dimethylhydrazone)", "CC(=NN(C)C)C(C)=NN(C)C");
+    same("butane-2,3-dione bis(O-methyloxime)", "CC(=NOC)C(C)=NOC");
+}
+
+#[test]
+fn small_spelling_forms_of_systematic_names() {
+    same("N-phenyl-N'-1,3-thiazol-2-ylurea", "O=C(NC1=CC=CC=C1)NC1=NC=CS1");
+    same("2,2,2-trifluoroethyl dichlorophosphite", "FC(F)(F)COP(Cl)Cl");
+    same("isopropyl(pyridin-2-yl)ketone", "CC(C)C(=O)C1=CC=CC=N1");
+    same("4-Methylphenyl(methyl)di-fluorosilane", "CC1=CC=C(C=C1)[Si](C)(F)F");
+    same("Sulfoximine, N-methyl-S-phenyl-S-2-thienyl-", "CN=S(=O)(C1=CC=CC=C1)C1=CC=CS1");
+}
+
+#[test]
+fn oxa_chains_before_a_linker() {
+    same("3,6-dioxaoctan-1-yloxybenzene", "CCOCCOCCOC1=CC=CC=C1");
+    same("2-(3-oxapentyloxy)phenol", "CCOCCOC1=CC=CC=C1O");
+    same("2-(3,6,9,12,15-Pentaoxahentriacontan-1-yloxy)aniline", "CCCCCCCCCCCCCCCCOCCOCCOCCOCCOCCOC1=CC=CC=C1N");
+    same("4-(1,3-oxazol-2-ylthio)phenol", "OC1=CC=C(SC2=NC=CO2)C=C1");
+}
+
+#[test]
+fn located_diesters_and_ammonium_nitrogen() {
+    same("1-Benzyl 4-methyl N-(tert-butoxycarbonyl)-N-methyl-L-aspartate", "CC(C)(C)OC(=O)N(C)[C@@H](CC(=O)OC)C(=O)OCC1=CC=CC=C1");
+    same("1-Ethyl 6-tert-butyl 2,4-dihydroxyadipate", "CCOC(=O)C(O)CC(O)CC(=O)OC(C)(C)C");
+    same("N-benzyl-N,N-dimethyl-N-phenylammonium", "C[N+](C)(CC1=CC=CC=C1)C1=CC=CC=C1");
+    assert!(name2struct::parse("methylene trimethylammonium chloride").is_err());
+    same("benzylidene chloride", "ClC(Cl)C1=CC=CC=C1");
+}
+
+#[test]
+fn located_diesters_of_substituted_phthalates() {
+    same("1-(2-chloroethyl) 4-methyl 2-aminoterephthalate", "COC(=O)C1=CC(N)=C(C=C1)C(=O)OCCCl");
+    same("1-(propan-2-yl) 2-methyl 3-nitrophthalate", "COC(=O)C1=C(C=CC=C1[N+](=O)[O-])C(=O)OC(C)C");
+    same("1-methyl 4-octyl terephthalate", "CCCCCCCCOC(=O)C1=CC=C(C=C1)C(=O)OC");
+    same("1-(2-methoxyethyl) 3-methyl 5-nitroisophthalate", "COCCOC(=O)C1=CC(=CC(=C1)[N+](=O)[O-])C(=O)OC");
+}

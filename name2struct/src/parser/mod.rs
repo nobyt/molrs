@@ -393,6 +393,23 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        // `bis(phenylhydrazone)`, `bis(O-methyloxime)`, `bis(hydrazone)`, `bis(semicarbazone)`
+        for (m, p) in self.lx.mults(st, COMPLEX_MULT) {
+            if en < p + 2 || !matches!((self.lx.byte(p), self.lx.byte(en - 1)), (Some(b'('), Some(b')')) | (Some(b'['), Some(b']'))) {
+                continue;
+            }
+            let (a, b) = (p + 1, en - 1);
+            for (w, cw) in [("hydrazone", ClassWord::Hydrazone), ("oxime", ClassWord::Oxime), ("thiosemicarbazone", ClassWord::Thiosemicarbazone), ("semicarbazone", ClassWord::Semicarbazone)] {
+                let lo = self.lx.lo(a, b);
+                if lo == w {
+                    out.push(WordAst::Class { word: cw, mult: m, locants: vec![], prefixes: vec![], span: st..en });
+                } else if lo.ends_with(w) && matches!(cw, ClassWord::Hydrazone | ClassWord::Oxime) {
+                    for pres in self.prefix_run(a, b - w.len()) {
+                        out.push(WordAst::Class { word: cw, mult: m, locants: vec![], prefixes: pres, span: st..en });
+                    }
+                }
+            }
+        }
         for &(m, p) in &starts {
             for &(w, cw) in CLASS_WORDS {
                 if self.lx.lo(p, en) == w {
