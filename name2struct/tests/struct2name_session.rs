@@ -2424,3 +2424,18 @@ fn c_glycosyl_prefixes() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn sphingoid_spellings() {
+    // PubChem の構造
+    same("beta-D-glucosyl-N-octadecanoylsphingosine", "CCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)[C@@H](/C=C/CCCCCCCCCCCCC)O");
+    same("N-2-hydroxy-henicosanoyl-15-methylhexadecasphing-4-enine-1-phosphocholine", "CCCCCCCCCCCCCCCCCCCC(C(=O)N[C@@H](COP(=O)([O-])OCC[N+](C)(C)C)[C@@H](/C=C/CCCCCCCCCC(C)C)O)O");
+    same("N-(docosanoyl)-sphinganine-1-O-[D-mannopyranosyl-alpha1-2-myo-inositol-1-phosphate]", "CCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](COP(=O)(O)O[C@H]1[C@@H]([C@H]([C@@H]([C@H]([C@H]1O[C@@H]2[C@H]([C@H]([C@@H]([C@H](O2)CO)O)O)O)O)O)O)O)[C@@H](CCCCCCCCCCCCCCC)O");
+    same("1-O-[4-O-(4-fluorobenzyl)-alpha-D-galactosyl]-N-hexacosanoylphytosphingosine", "CCCCCCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)OCC2=CC=C(C=C2)F)O)O)[C@@H]([C@@H](CCCCCCCCCCCCCC)O)O");
+    same("1-O-(alpha-D-galactopyranosyl)-N-[11-(4-fluorophenyl)undecanoyl]phytosphingosine", "CCCCCCCCCCCCCC[C@H]([C@H]([C@H](CO[C@@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)O)O)O)NC(=O)CCCCCCCCCCC2=CC=C(C=C2)F)O)O");
+    same("N-(2R-hydroxy-9Z-tetracosenoyl)-4R-hydroxysphinganine", "CCCCCCCCCCCCCC/C=C\\CCCCCC[C@H](C(=O)N[C@@H](CO)[C@@H]([C@@H](CCCCCCCCCCCCCC)O)O)O");
+    same("Glucosyl sphingosine", "CCCCCCCCCCCCC/C=C/[C@H]([C@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)N)O");
+    for name in ["aminocaproyl sphingosine", "L-threo-sphinganine", "N-hexadecadienoylsphingosine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
