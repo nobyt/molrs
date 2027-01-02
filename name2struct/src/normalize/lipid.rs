@@ -319,6 +319,8 @@ fn sphingoid_name(t: &str, ammonium: bool, anion: bool) -> Option<String> {
     let mut gly: Option<String> = None;
     let mut methyl: Vec<u32> = Vec::new();
     let mut oh6 = false;
+    let mut oxo = false;
+    let mut series = ("2S", "3R");
     let pre = pre.replace("1beta-", "1-beta-").replace("1alpha-", "1-alpha-");
     let mut r = pre.as_str();
     while !r.is_empty() {
@@ -366,6 +368,12 @@ fn sphingoid_name(t: &str, ammonium: bool, anion: bool) -> Option<String> {
         } else if let Some(x) = r.strip_prefix("6R-hydroxy").or_else(|| r.strip_prefix("6-hydroxy")) {
             oh6 = true;
             r = x.trim_start_matches('-');
+        } else if let Some(x) = ["3-oxo", "3-keto", "3-dehydro"].iter().find_map(|w| r.strip_prefix(w)) {
+            oxo = true;
+            r = x.trim_start_matches('-');
+        } else if let Some((v, x)) = [("L-threo-", ("2S", "3S")), ("D-threo-", ("2R", "3R")), ("L-erythro-", ("2R", "3S"))].into_iter().find_map(|(w, v)| r.strip_prefix(w).map(|x| (v, x))) {
+            series = v;
+            r = x;
         } else if let Some(x) = r.strip_prefix("D-erythro-").or_else(|| r.strip_prefix("D-ribo-")).or_else(|| r.strip_prefix("(4R)-")) {
             r = x;
         } else {
@@ -407,7 +415,13 @@ fn sphingoid_name(t: &str, ammonium: bool, anion: bool) -> Option<String> {
     }
     let Some(stem) = alkane_stem(len) else { return None };
     // 立体: D-erythro は (2S,3R)。4-OH があると 3 位の順位が変わって (2S,3S,4R)
-    let mut desc = vec!["2S".to_string(), if h4 { "3S".into() } else { "3R".into() }];
+    let mut desc = vec![series.0.to_string(), if h4 { "3S".into() } else { series.1.into() }];
+    if series.0 != "2S" && (h4 || oh6) || series.1 != "3R" && (h4 || oh6) || oxo && (h4 || oh6 || series != ("2S", "3R") || deoxy1 || !head.is_empty() || !dbl.is_empty()) {
+        return None;
+    }
+    if oxo {
+        desc.pop();
+    }
     if h4 {
         desc.push("4R".into());
     }
@@ -503,6 +517,11 @@ fn sphingoid_name(t: &str, ammonium: bool, anion: bool) -> Option<String> {
             None => (String::new(), if h4 { vec!["1", "3", "4"] } else if oh6 { vec!["1", "3", "6"] } else { vec!["1", "3"] }),
         };
         let ohs: Vec<&str> = ohs.into_iter().filter(|x| !deoxy1 || *x != "1").collect();
+        if oxo {
+            // `3-oxosphinganine` = 2-アミノ-1-ヒドロキシ…-3-オン
+            let first = if gly.is_some() { gp.clone() } else { "1-hydroxy".to_string() };
+            return Some(format!("{d}-{}-{stem}an-3-one", pfx(&first))).filter(|_| !ammonium && !anion);
+        }
         let mult = ["", "", "di", "tri"][ohs.len()];
         let c = chain(false);
         let c = if ohs.len() == 1 { c.trim_end_matches('e').to_string() } else { c };
@@ -587,6 +606,38 @@ fn sphingoid_respell(t: &str) -> Option<String> {
     for w in ["sphing", "phytosphing"] {
         s = s.replace(&format!("D-{w}"), w);
     }
+    // `D-glucosyl-beta1-1'-D-erythro-…`, `3-O-sulfo-D-galactosyl-beta-1,1'-N-…`
+    for link in ["osyl-beta1-1'", "osyl-beta-1,1'", "osyl-beta-1-1'", "osyl-beta-1'-1", "osyl-1-1'"] {
+        if let Some((g, x)) = s.split_once(link) {
+            let g = g.strip_prefix("1-O-").unwrap_or(g);
+            let (sub, g) = match g.rsplit_once("D-") {
+                Some((sub, g)) if !sub.contains("beta") && !sub.contains("alpha") => (sub, g),
+                _ => return None,
+            };
+            s = format!("1-O-({sub}beta-D-{g}osyl)-{}", x.trim_start_matches('-'));
+            break;
+        }
+    }
+    // `1-(3-O-sulfo-beta-D-galactosyl)-`, `N-acyl-(3-O-sulfo-D-galactosyl)sphingosine`, `N-acyl-D-galactosylsphingosine`
+    if let Some(x) = s.strip_prefix("1-(").filter(|x| x.split_once(')').is_some_and(|(g, _)| g.ends_with("osyl") && g.contains("sulfo"))) {
+        s = format!("1-O-({x}");
+    }
+    for g in ["galactosyl", "glucosyl", "lactosyl"] {
+        for b in ["sphing", "phytosphing"] {
+            for (w, sub) in [(format!("-(3-O-sulfo-D-{g}){b}"), "3-O-sulfo-"), (format!("-D-{g}{b}"), "")] {
+                if let Some((a, x)) = s.split_once(&w).filter(|(a, _)| a.starts_with("N-")) {
+                    s = format!("1-O-({sub}beta-D-{g})-{a}-{b}{x}");
+                }
+            }
+        }
+    }
+    s = s.replace("-(3-O-sulfo-D-", "-(3-O-sulfo-beta-D-");
+    // `N-(11Z)-icosenoylsphingosine`
+    if let Some((z, x)) = s.strip_prefix("N-(").and_then(|x| x.split_once(")-")).filter(|(z, _)| z.ends_with(['E', 'Z']) && z[..z.len() - 1].bytes().all(|c| c.is_ascii_digit())) {
+        if let Some(e) = x.find("enoyl").filter(|e| x[..*e].bytes().all(|c| c.is_ascii_lowercase())) {
+            s = format!("N-(({z})-{}){}", &x[..e + 5], x[e + 5..].trim_start_matches('-'));
+        }
+    }
     // 糖
     let (mut an, mut r) = ("beta", s.as_str());
     let paren = r.strip_prefix("1-(").or_else(|| r.strip_prefix("1-O-("));
@@ -667,9 +718,22 @@ pub(super) fn sphingoid(n: Normalized) -> Normalized {
         (_, Some(b)) => (b, false, true),
         _ => (t.as_str(), false, false),
     };
+    // スルファチド `…(3-O-sulfo-…galactosyl)…(1-)`
+    let sulfate = body.strip_suffix("(1-)").filter(|b| b.matches("-O-sulfo-").count() == 1 && b.contains("oyl"));
+    let sulfated;
+    let body = match sulfate {
+        Some(b) => {
+            sulfated = b.to_string();
+            sulfated.as_str()
+        }
+        None => body,
+    };
     let body = &hydroxyacyl(body);
     match sphingoid_name(body, plus, minus).or_else(|| sphingoid_name(&sphingoid_respell(body)?, plus, minus)) {
-        Some(out) => assemble(&n, &[Piece::Lit(&out, 0)]),
+        Some(out) => {
+            let out = if sulfate.is_some() { out.replace("-O-sulfo-", "-O-sulfonato-") } else { out };
+            assemble(&n, &[Piece::Lit(&out, 0)])
+        }
         None => n,
     }
 }
