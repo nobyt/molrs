@@ -774,11 +774,13 @@ fn parse_single(name: &str) -> Result<ParseResult, BuildError> {
     }
     if body.contains('[') && !["lambda", "oxide", "hydro"].iter().any(|w| lo_body.contains(w)) && ring_sulfoxide(&built.structure) {
         for k in 1..6 {
+            build::IMPLIED_CH.with(|c| c.set(false));
             build::fusion::ALT_NUMBERING.with(|c| c.set(k));
             let r = build::build(&parsed);
             build::fusion::ALT_NUMBERING.with(|c| c.set(0));
             match r {
-                Ok(b) if !ring_sulfoxide(&b.structure) => {
+                // (`5-oxo-[1]benzothiolo[3,2-d]pyrimidine`: 別の番号付けで名前にない水素を補うなら、S-オキシドのまま)
+                Ok(b) if !ring_sulfoxide(&b.structure) && (implied || !build::IMPLIED_CH.with(|c| c.get())) => {
                     built = b;
                     break;
                 }
