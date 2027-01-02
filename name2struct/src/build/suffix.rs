@@ -285,7 +285,7 @@ pub(super) fn apply_suffix(
                     // `benzenide` はどの位置でも同じ
                     let benzene = cands.len() == 6 && f.atoms.len() == 6 && f.atoms.iter().all(|a| a.elem == "C" && a.mancude && a.charge == 0);
                     if cands.len() == 1 || benzene || all_same(f, &cands) { Some(cands[0]) } else { None }
-                } else if let Some(n) = free_aminium(f, need).filter(|_| def.names[0] == "yl" && sx.mult == 1) {
+                } else if let Some(n) = free_aminium(f, need).filter(|_| matches!(def.names[0], "yl" | "ylidene") && sx.mult == 1) {
                     // `(N,N-dimethylmethanaminiumyl)acetate`: 遊離原子価は陽イオンの N にある (P-73.6)
                     Some(n)
                 } else if def.names[0] == "-o" {

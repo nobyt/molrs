@@ -1160,7 +1160,7 @@ fn amine(m: &Mol, n: usize, out: &mut Vec<Group>) {
     amine_at(m, n, 0, out);
 }
 
-fn amine_at(m: &Mol, n: usize, q: i32, out: &mut Vec<Group>) {
+pub(crate) fn amine_at(m: &Mol, n: usize, q: i32, out: &mut Vec<Group>) {
     if m.in_ring(n) || i32::from(m.atoms[n].q) != q || m.adj[n].iter().any(|x| x.1 != 1) || m.adj[n].is_empty() {
         return;
     }

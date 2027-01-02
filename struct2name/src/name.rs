@@ -531,6 +531,12 @@ impl<'a> Namer<'a> {
                 });
             }
         }
+        // `benzenaminiumyl` (P-75.3.1)
+        if m.el(a) == "N" && m.atoms[a].q == 1 {
+            if let Some(s) = self.aminiumyl(a, none, m.atoms[a].rad) {
+                return Ok(s.text);
+            }
+        }
         let t = self.hetero_sub(a, none, m.atoms[a].rad)?.text;
         // `methyl(18O)oxidanyl`
         let i = self.mark(&[a]);
@@ -1036,10 +1042,12 @@ impl<'a> Namer<'a> {
         };
         let also: HashSet<usize> = gs.iter().flat_map(|g| g.c.into_iter().chain(g.anchors.iter().copied().filter(|_| g.c.is_none()))).collect();
         let v = self.a_chains(&all, &HashSet::new(), &also, &|p| {
-            // 別の主特性基の炭素が途中にない
-            let inner = p.len() > 2 && p[1..p.len() - 1].iter().any(|a| gs.iter().any(|g| g.c == Some(*a)));
-            let n = on(p).len();
-            (!inner && (suf.is_none() || n >= most.max(1))).then_some(n)
+            // 接尾語にしない主特性基の炭素が鎖にない (両端が主特性基なら途中にあってよい:
+            // `3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate`)
+            let on = on(p);
+            let left = p.iter().any(|a| gs.iter().enumerate().any(|(i, g)| g.c == Some(*a) && !on.iter().any(|x| x.0 == i)));
+            let n = on.len();
+            ((!left || n > 1) && (suf.is_none() || n >= most.max(1))).then_some(n)
         });
         let term = suf.is_some_and(|s| !s.term.is_empty());
         v.into_iter()
@@ -1696,6 +1704,8 @@ impl<'a> Namer<'a> {
         };
         let saturated = dbl.is_empty() && trp.is_empty();
         let mut base = base;
+        let added: Vec<Loc> = { let mut v: Vec<Loc> = hy.iter().flat_map(|h| h.added.iter()).map(|&a| at(&n, a)).collect(); v.sort(); v };
+        let with_h = if added.is_empty() { String::new() } else { format!("({})", added.iter().map(|l| format!("{l}H")).collect::<Vec<_>>().join(",")) };
         // 電荷
         for (neg, word) in [(false, "ium"), (false, "ylium"), (true, "ide"), (true, "uide")] {
             let mut v: Vec<Loc> = Vec::new();
@@ -1727,7 +1737,7 @@ impl<'a> Namer<'a> {
                         continue;
                     }
                 }
-                base = attach(&base, &if omit && !(neg && atoms.len() == 2) && v.len() == 1 { String::new() } else { join(&v) }, &mult_suffix(v.len(), word));
+                base = attach(&base, &if omit && !(neg && atoms.len() == 2) && v.len() == 1 { String::new() } else { join(&v) + &if matches!(j.end, End::None) { with_h.clone() } else { String::new() } }, &mult_suffix(v.len(), word));
             }
         }
         // `pyrylium`, `xanthylium` (P-73.3.2)
@@ -1737,7 +1747,6 @@ impl<'a> Namer<'a> {
             }
         }
         let k = j.anchors.len();
-        let added: Vec<Loc> = { let mut v: Vec<Loc> = hy.iter().flat_map(|h| h.added.iter()).map(|&a| at(&n, a)).collect(); v.sort(); v };
         let mut al: Vec<Loc> = j.anchors.iter().map(|&a| at(&n, a)).collect();
         al.sort();
         let locs = {
@@ -1746,9 +1755,7 @@ impl<'a> Namer<'a> {
             // `benzenehexol`: 置換できる位置がすべてふさがっている
             let every = !self.opt.full && charged.is_empty() && base == "benzene" && k == 6;
             let mut t = if omit || two || every { String::new() } else { join(&al) };
-            if !added.is_empty() {
-                t.push_str(&format!("({})", added.iter().map(|l| format!("{l}H")).collect::<Vec<_>>().join(",")));
-            }
+            t.push_str(&with_h);
             t
         };
         let retained_ok = charged.is_empty() && k == 1 && j.iso.is_empty();
@@ -1892,6 +1899,26 @@ impl<'a> Namer<'a> {
     /// mancude 名の環の水素: 指示水素・付加水素・hydro。
     fn hydro(&self, c: &rings::Comp, n: &Num, j: &Job, r: &RingName) -> R<Hydro> {
         let m = self.m;
+        // `pyridin-1(2H)-ide`, `naphthalen-4a(8aH)-ylium` (P-72.2.2.1.1, P-73.2.2.1.2)。
+        // `1,4-dihydronaphthalene-1,4-diide`: 付加水素が要らなければ hydro のまま
+        if !self.opt.full && matches!(j.end, End::None) {
+            let ions: Vec<usize> = c.atoms.iter().copied().filter(|&a| m.atoms[a].q < 0 && !self.hydride_added(a) || m.atoms[a].q > 0 && (m.is_c(a) || m.hydride_lost(a))).collect();
+            if !ions.is_empty() {
+                if let Ok(h) = self.hydro_at(c, n, j, r, &ions) {
+                    // (`-2(5H)-ide` は、ほかの種類の電荷と並べて書かない)
+                    let alone = c.atoms.iter().all(|a| m.atoms[*a].q == 0 || ions.contains(a));
+                    if h.added.len() == ions.iter().filter(|a| !h.ind.contains(a)).count() && (alone || h.added.is_empty()) {
+                        return Ok(h);
+                    }
+                }
+            }
+        }
+        self.hydro_at(c, n, j, r, &[])
+    }
+
+    /// `ions`: 付加水素・指示水素で書く、電荷のある原子。
+    fn hydro_at(&self, c: &rings::Comp, n: &Num, j: &Job, r: &RingName, ions: &[usize]) -> R<Hydro> {
+        let m = self.m;
         if c.style != Style::Mancude {
             return Ok(Hydro::default());
         }
@@ -1919,6 +1946,7 @@ impl<'a> Namer<'a> {
             .copied()
             .filter(|a| {
                 links.contains(a)
+                    || ions.contains(a)
                     || j.anchors.contains(a) && angular(*a) && !matches!(j.end, End::None)
                     // `1,2,3,4,4a,5,7,11b-octahydro-6H-dibenzo[a,c][7]annulene-6,6-dicarboxylic acid`
                     || !self.opt.full && !spiro && !self.opt.plain_h && matches!(j.end, End::On(_) | End::Add(_)) && j.anchors.iter().filter(|x| *x == a).count() > 1
@@ -2530,6 +2558,9 @@ impl<'a> Namer<'a> {
                     return Ok(Sub::simple("diazo"));
                 }
             }
+            if let Some(s) = self.aminiumyl(r, from, order) {
+                return Ok(s);
+            }
             return self.hetero_sub(r, from, order);
         }
         if a.q != 0 || order == 3 {
@@ -2666,6 +2697,30 @@ impl<'a> Namer<'a> {
         }
         let t = self.joined(r, from)?;
         Ok(Sub { simple: t.is_empty(), text: t + word, amido: None, unit: false })
+    }
+
+    /// `(N,N-dimethylmethanaminiumyl)acetate`, `N-methylmethanaminiumylidene` (P-73.6, P-74.1.3):
+    /// 陽イオンの名前に `yl` を付けた基。付け根の結合を切った分子で、ふつうの aminium と同じに母体を選ぶ。
+    fn aminiumyl(&self, r: usize, from: usize, order: u8) -> Option<Sub> {
+        let m = self.m;
+        let a = &m.atoms[r];
+        let o = m.others(r, from);
+        if self.opt.full || order > 2 || a.iso.is_some() || a.rs.is_some() || m.in_ring(r) || o.iter().any(|x| x.1 != 1 || !m.is_c(x.0)) {
+            return None;
+        }
+        let mut w = m.clone();
+        w.atoms[r].rad = 0;
+        w.adj[r].retain(|x| x.0 != from);
+        if let Some(l) = w.adj.get_mut(from) {
+            l.retain(|x| x.0 != r);
+        }
+        let mut gs = Vec::new();
+        crate::groups::amine_at(&w, r, 1, &mut gs);
+        let g = gs.first_mut()?;
+        g.suf = Suffix { rank: 0, on: if order == 1 { "aminiumyl" } else { "aminiumylidene" }, ..Suffix::default() };
+        let suf = g.suf.clone();
+        let t = Namer::new(&w, self.opt).best_parent(&[g], Some(&suf)).ok()?;
+        Some(Sub::complex(t))
     }
 
     /// `acetohydrazido`, `ethanethioamido`, `ethanimidamido`, `benzenecarboximidohydrazido`, `benzenesulfonohydrazido`:

@@ -11,11 +11,21 @@ impl Namer<'_> {
         p.iter().any(|&a| !self.m.is_c(a))
     }
 
-    /// 鎖の中に書けるヘテロ原子。アシル基の付いた N (ペプチド) と電荷のあるものは除く。
+    /// 鎖の中に `oxo`, `imino` を付けて書けるアシル型の炭素 (`methyl 2,9,16-trioxo-3,10,17-triazatriacontan-30-oate`,
+    /// P-51.4.1.3, P-65.6.3.3.4.3)。α-アミノ酸の残基 (ペプチド) は除く。
+    fn a_acyl(&self, c: usize) -> bool {
+        let m = self.m;
+        let amine = |b: usize| m.is_c(b) && m.adj[b].iter().any(|x| m.el(x.0) == "N" && x.0 != c);
+        self.chain_c(c) && m.acyl(c).is_some_and(|k| !m.in_ring(k.x) && m.atoms[k.x].q == 0 && !k.z.iter().any(|&b| amine(b)))
+    }
+
+    /// 鎖の中に書けるヘテロ原子。ペプチドの N と電荷のあるものは除く。
     fn a_atom(&self, a: usize) -> bool {
         let m = self.m;
+        let near = |c: usize| m.is_acyl_c(c) && !self.a_acyl(c) || m.el(a) == "N" && !m.is_acyl_c(c) && m.is_c(c) && m.adj[c].iter().any(|x| x.0 != a && m.acyl(x.0).is_some());
+        let peptide = m.el(a) == "N" && m.adj[a].iter().any(|x| m.is_acyl_c(x.0)) && m.adj[a].iter().any(|x| near(x.0));
         let kind = matches!(m.el(a), "O" | "S" | "Se" | "Te" | "N") || END.contains(&m.el(a));
-        kind && !m.in_ring(a) && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && m.lambda(a).is_none() && m.adj[a].iter().all(|x| x.1 == 1 && !(m.el(a) == "N" && m.is_acyl_c(x.0)))
+        kind && !m.in_ring(a) && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && m.lambda(a).is_none() && !peptide && m.adj[a].iter().all(|x| x.1 == 1)
     }
 
     /// ヘテロの単位の数。`-SS-`, `-SOS-` は 1 つ、`-OSiH2O-` は 3 つ (P-51.4.1.1)。
@@ -46,7 +56,7 @@ impl Namer<'_> {
         if self.opt.full || m.atoms.len() > 250 || (0..m.atoms.len()).filter(|&a| !m.is_c(a) && self.a_atom(a)).count() < 4 {
             return vec![];
         }
-        let ok = |v: usize| !own.contains(&v) && (also.contains(&v) && m.is_c(v) || m.is_c(v) && self.chain_c(v) && !m.is_acyl_c(v) || self.a_atom(v));
+        let ok = |v: usize| !own.contains(&v) && (also.contains(&v) && m.is_c(v) || m.is_c(v) && self.chain_c(v) && (!m.is_acyl_c(v) || self.a_acyl(v)) || self.a_atom(v));
         let end = |v: usize| m.is_c(v) || END.contains(&m.el(v));
         let mut out: Vec<Vec<usize>> = Vec::new();
         for &s in starts.iter().filter(|&&s| ok(s) && end(s)) {
