@@ -341,6 +341,23 @@ pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameErro
     annotate::annotate_parsed(name, &parsed, &g_orig)
 }
 
+/// 原子の対応番号を除いた SMILES: `[CH3:1][O-:2]` → `[CH3][O-]`。
+fn without_maps(smiles: &str) -> String {
+    let (mut out, mut bracket, mut skip) = (String::with_capacity(smiles.len()), false, false);
+    for c in smiles.chars() {
+        match c {
+            '[' => bracket = true,
+            ']' => (bracket, skip) = (false, false),
+            ':' if bracket => skip = true,
+            _ => {}
+        }
+        if !skip {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// 角括弧の原子の、SMILES の中の範囲 (原子の番号順。ほかの原子は空の範囲)。
 fn atom_spans(smiles: &str) -> Vec<std::ops::Range<usize>> {
     let b = smiles.as_bytes();
@@ -400,7 +417,10 @@ fn neutral_oxides(smiles: &str) -> Option<String> {
         }
         edits.push((spans[c].clone(), new));
         for &o in os.iter().take(p.atoms[c].charge as usize) {
-            edits.push((spans[o].clone(), if o < c { "O=" } else { "=O" }.into()));
+            // (`-` で書いた単結合 `[S+]-[O-]` は二重結合に替える)
+            let r = spans[o].clone();
+            let dash = |i: Option<usize>| i.is_some_and(|i| smiles.as_bytes().get(i) == Some(&b'-'));
+            edits.push(if o < c { (r.start..r.end + usize::from(dash(Some(r.end))), "O=".into()) } else { (r.start - usize::from(dash(r.start.checked_sub(1)))..r.end, "=O".into()) });
         }
     }
     if edits.is_empty() {
@@ -416,7 +436,7 @@ fn neutral_oxides(smiles: &str) -> Option<String> {
 
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
 fn halogen_oxides(smiles: &str) -> String {
-    let mut s = smiles.to_string();
+    let mut s = without_maps(smiles);
     if s.contains("[H][H]") {
         s = s.split('.').map(|c| if c == "[H][H]" { "[HH]" } else { c }).collect::<Vec<_>>().join(".");
     }

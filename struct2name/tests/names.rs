@@ -2693,6 +2693,8 @@ fn charge_separated_oxides() {
         // 環を閉じる S では `@` の読み方が変わる
         ("[O-][S@+]1OC(c2ccccc2)(c2ccccc2)c2ccccc21", "(1R)-3,3-diphenyl-2,1lambda4-benzoxathiol-1(3H)-one"),
         ("CCO[PH+](C)[O-]", "ethyl methylphosphinate"),
+        ("[CH3:1][S+:2](-[O-:3])-[CH3:4]", "(methanesulfinyl)methane"),
+        ("[O-]-[S+](-C)-C", "(methanesulfinyl)methane"),
         ("C[S+](C)CC([O-])=O", "(dimethylsulfaniumyl)acetate"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
