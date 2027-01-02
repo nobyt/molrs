@@ -300,3 +300,13 @@ fn pruned_readings_keep_the_usual_order() {
     let want = "CCN(CC)C(=S)SCC1=CC=C(C=C1)C(=O)NCCSSCCNC(=O)C2=CC=C(C=C2)CSC(=S)N(CC)CC";
     assert_eq!(molrs::inchi::inchi_of(&smi).unwrap(), molrs::inchi::inchi_of(want).unwrap(), "{smi}");
 }
+
+#[test]
+fn para_meta_after_a_locant_and_glued_acid_words() {
+    same("5-p-Methoxyphenyl-3-hydroxythiophene", "COC1=CC=C(C=C1)C2=CC(=CS2)O");
+    same("N-methyl-N'-2-hydroxypropylthiourea", "CC(O)CNC(=S)NC");
+    same("3-(Chloroacetylamino)benzoylchloride", "C1=CC(=CC(=C1)NC(=O)CCl)C(=O)Cl");
+    same("5-(2-Fluorophenyl)-1,4-benzo-diazepine", "C1=CC=C2C(=C1)C(=NC=CN2)C3=CC=CC=C3F");
+    same("O-benzyl-L-serineamide", "C1=CC=C(C=C1)COC[C@@H](C(=O)N)N");
+    same("5-Propoxy-alpha-picoline", "CCCOC1=CN=C(C=C1)C");
+}
