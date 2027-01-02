@@ -2640,3 +2640,19 @@ fn alkaloids_and_tocopherols() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn inline_17alpha_on_a_parent_with_a_side_chain() {
+    // `17alpha-hydroxy` は OH の向き (ヒドロキシプロゲステロン、コルチゾール: PubChem の構造)
+    same("17alpha-hydroxypregn-4-ene-3,20-dione", "CC(=O)[C@]1(CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4=CC(=O)CC[C@]34C)C)O");
+    same("11beta,17alpha,21-trihydroxypregn-4-ene-3,20-dione", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O");
+    same("11beta,17alpha,21-trihydroxypregn-4-ene-3,20-dione", &name2struct::parse("(11beta)-11,17,21-trihydroxypregn-4-ene-3,20-dione").unwrap().to_smiles().unwrap());
+    // まとめた形の `(17alpha)-` と、母体の直前の `17alpha-pregn-` は側鎖の向き
+    for (a, b) in [
+        ("17-hydroxy-17alpha-pregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+        ("17beta-hydroxy-17alpha-pregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+        ("17beta-hydroxypregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+    ] {
+        same(a, &name2struct::parse(b).unwrap().to_smiles().unwrap());
+    }
+}
