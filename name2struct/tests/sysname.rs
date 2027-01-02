@@ -252,3 +252,10 @@ fn older_ketone_and_amine_words() {
     same("1,5-Dimethylbenzimidazole 2-aldoxime", "CC1=CC2=C(C=C1)N(C(=N2)C=NO)C");
     same("(S)-2-(3-((Cyclopropylmethyl)amino)piperidin-1-yl)aceticacid", "C1C[C@@H](CN(C1)CC(=O)O)NCC2CC2");
 }
+
+#[test]
+fn locant_one_of_an_inner_ring_or_ethoxy() {
+    same("2-Butoxy-9-{4-[1-(tert-butoxycarbonyl)piperidin-4-ylmethyloxy]benzyl}-8-methoxyadenine", "CCCCOC1=NC(=C2C(=N1)N(C(=N2)OC)CC3=CC=C(C=C3)OCC4CCN(CC4)C(=O)OC(C)(C)C)N");
+    same("2-[2,6-Difluoro-4-[4-[3-methyl-4-(1-phenylethoxymethylamino)-1,2-oxazol-5-yl]phenyl]phenoxy]quinoline-3-carboxylic acid", "CC1=NOC(=C1NCOC(C)C2=CC=CC=C2)C3=CC=C(C=C3)C4=CC(=C(C(=C4)F)OC5=NC6=CC=CC=C6C=C5C(=O)O)F");
+    same("2((4(Cyclopropanecarbonylamino)benzoyl)amino)benzoicacid", "C1CC1C(=O)NC2=CC=C(C=C2)C(=O)NC3=CC=CC=C3C(=O)O");
+}

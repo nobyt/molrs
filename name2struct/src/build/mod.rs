@@ -2796,7 +2796,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                     && x.prefixes[0].locants.is_empty()
                     && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if g.names[0] == "methoxy")));
             // `1-benzyloxymethylindazole`: 1 は methyl の中の位置ではない (1-(benzyloxy)methyl ではなく 1-((benzyloxy)methyl))
-            let on_methyl = matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(1)) && x.prefixes.len() == 1 && x.prefixes[0].locants.is_empty());
+            let on_methyl = matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(1)) && x.prefixes.len() == 1 && x.prefixes[0].locants.is_empty()
+                // (`1-Boc-piperidin-4-ylmethyl`, `1-phenylethoxymethyl` の 1 は内側の基の位置)
+                && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "oxy" | "thio" | "sulfanyl" | "sulfinyl" | "sulfonyl"))));
             if k == 1 && mode != 1 && on_methyl && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text == "1") {
                 ok = false;
             }
