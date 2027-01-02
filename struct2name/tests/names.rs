@@ -2729,3 +2729,50 @@ fn nitrogen_spellings() {
     assert_eq!(smiles_to_iupac("c1ccccc1[N+]#N").unwrap(), "benzenediazonium");
     assert!(smiles_to_iupac("CC#NC").is_err());
 }
+
+/// 共有結合で書いた塩
+#[test]
+fn covalently_drawn_salts() {
+    for (smi, want) in [
+        ("CC(=O)O[Na]", "sodium acetate"),
+        ("CC(O[Na])=O", "sodium acetate"),
+        ("[Na]OC(C)=O", "sodium acetate"),
+        ("[Na]-O-C(C)=O", "sodium acetate"),
+        ("[Na]Cl", "sodium chloride"),
+        ("O[Na]", "sodium hydroxide"),
+        ("[Na]O[Na]", "disodium oxide"),
+        ("[K]OC(=O)O[K]", "dipotassium carbonate"),
+        ("CC(C)(C)O[K]", "potassium tert-butoxide"),
+        ("CC(=O)O[Ca]OC(C)=O", "calcium diacetate"),
+        ("Cl[Mg]Cl", "magnesium dichloride"),
+        ("N#C[Na]", "sodium cyanide"),
+        ("CCS[Na]", "sodium ethanethiolate"),
+        ("N[Na]", "sodium azanide"),
+        ("[Li]N(C(C)C)C(C)C", "lithium N-(propan-2-yl)propan-2-aminide"),
+        ("O=C1CCC(=O)N1[Na]", "sodium 2,5-dioxopyrrolidin-1-ide"),
+        ("CC(=O)[O-].[Na+]", "sodium acetate"),
+        // 有機金属はそのまま
+        ("CCCC[Li]", "1-lithiobutane"),
+        ("C[Mg]Br", "bromo(methyl)magnesium"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want, "{smi}");
+        assert_eq!(struct2name::smiles_to_iupac_annotated(smi).unwrap().name, want, "{smi}");
+    }
+}
+
+/// 負電荷を S・P に書いたオキソ酸イオン
+#[test]
+fn oxoanions_charged_on_the_centre() {
+    for (smi, want) in [
+        ("CCCCCC[S-](=O)=O.[Na+]", "sodium hexane-1-sulfinate"),
+        ("O=[S-](=O)c1ccccc1.[K+]", "potassium benzenesulfinate"),
+        ("O=S(=O)([Na])c1ccccc1", "(benzenesulfonyl)sodium"),
+        ("CC(=O)N=[S-](=O)c1ccccc1", "acetyl(benzenesulfinyl)azanide"),
+        ("N=[S-](=O)c1ccccc1", "(benzenesulfinyl)azanide"),
+        ("c1ccccc1[S-](=O)=NC(C)=O", "acetyl(benzenesulfinyl)azanide"),
+        ("[S-]c1ccccc1", "benzenethiolate"),
+        ("[Cl-]=O.[Na+]", "sodium hypochlorite"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want, "{smi}");
+    }
+}
