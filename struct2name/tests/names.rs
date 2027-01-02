@@ -2680,3 +2680,21 @@ fn imine_hydrogen_marks() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 電荷を分けて書いたスルホキシド・ホスフィンオキシド (ChEMBL の書き方)
+#[test]
+fn charge_separated_oxides() {
+    for (smi, want) in [
+        ("C[S+](C)[O-]", "(methanesulfinyl)methane"),
+        ("C[S@+]([O-])c1ccccc1", "(S)-(methanesulfinyl)benzene"),
+        ("[O-][S@@+](C)c1ccccc1", "(S)-(methanesulfinyl)benzene"),
+        ("C[S+2]([O-])([O-])C", "(methanesulfonyl)methane"),
+        ("CC[P@+]([O-])(C)c1ccccc1", "(R)-ethyl(methyl)(phenyl)-lambda5-phosphanone"),
+        // 環を閉じる S では `@` の読み方が変わる
+        ("[O-][S@+]1OC(c2ccccc2)(c2ccccc2)c2ccccc21", "(1R)-3,3-diphenyl-2,1lambda4-benzoxathiol-1(3H)-one"),
+        ("CCO[PH+](C)[O-]", "ethyl methylphosphinate"),
+        ("C[S+](C)CC([O-])=O", "(dimethylsulfaniumyl)acetate"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

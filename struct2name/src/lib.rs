@@ -341,6 +341,79 @@ pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameErro
     annotate::annotate_parsed(name, &parsed, &g_orig)
 }
 
+/// 角括弧の原子の、SMILES の中の範囲 (原子の番号順。ほかの原子は空の範囲)。
+fn atom_spans(smiles: &str) -> Vec<std::ops::Range<usize>> {
+    let b = smiles.as_bytes();
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < b.len() {
+        match b[i] {
+            b'[' => {
+                let end = b[i..].iter().position(|&c| c == b']').map_or(b.len(), |k| i + k + 1);
+                out.push(i..end);
+                i = end;
+                continue;
+            }
+            b'%' if b.get(i + 1) == Some(&b'(') => {
+                i += b[i..].iter().position(|&c| c == b')').map_or(b.len() - i, |k| k + 1);
+                continue;
+            }
+            b'C' if b.get(i + 1) == Some(&b'l') => i += 1,
+            b'B' if b.get(i + 1) == Some(&b'r') => i += 1,
+            _ => {}
+        }
+        if b[i].is_ascii_alphabetic() || b[i] == b'*' {
+            out.push(i..i);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// 電荷を分けて書いた S・Se・P・As の酸化物を `=O` に直す: `C[S+](C)[O-]` → `C[S](C)=O` (ChEMBL のスルホキシド)。
+/// 電荷が `[O-]` の数だけある中心だけ (スルホニウムイリドなどは残す)。
+fn neutral_oxides(smiles: &str) -> Option<String> {
+    if !smiles.contains("[O-]") || !["[S", "[P", "[As"].iter().any(|w| smiles.contains(w)) || !smiles.contains('+') {
+        return None;
+    }
+    let p = build_molecule_graph(smiles).ok()?.parsed;
+    let spans = atom_spans(smiles);
+    if spans.len() != p.atoms.len() {
+        return None;
+    }
+    let nbrs = |a: usize| p.bonds.iter().filter(move |b| b.a == a || b.b == a).map(move |b| if b.a == a { b.b } else { b.a });
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for c in 0..p.atoms.len() {
+        let text = &smiles[spans[c].clone()];
+        let Some(el) = ["Se", "As", "S", "P"].iter().find(|e| text.starts_with(&format!("[{e}"))) else { continue };
+        let os: Vec<usize> = nbrs(c).filter(|&o| &smiles[spans[o].clone()] == "[O-]" && nbrs(o).count() == 1).collect();
+        let sign = if p.atoms[c].charge == 1 { "+".to_string() } else { format!("+{}", p.atoms[c].charge) };
+        let whole = matches!(*el, "S" | "Se") || nbrs(c).count() + p.atoms[c].explicit_h.unwrap_or(0) as usize == 4;
+        if p.atoms[c].charge < 1 || os.is_empty() || p.atoms[c].charge as usize > os.len() || !whole || !text.ends_with(&format!("{sign}]")) {
+            continue;
+        }
+        let mut new = text.replace(&format!("{sign}]"), "]");
+        // 環を 1 つ閉じる 3 配位の中心は、多重結合がないと `@` を逆に読む (molrs・RDKit)
+        let closures = p.bonds.iter().filter(|b| (b.a == c || b.b == c) && b.ring_closure.is_some()).count();
+        let multiple = p.bonds.iter().any(|b| (b.a == c || b.b == c) && matches!(b.kind, molrs::smiles::BondKind::Double | molrs::smiles::BondKind::Triple));
+        if nbrs(c).count() == 3 && p.atoms[c].explicit_h.unwrap_or(0) == 0 && closures == 1 && !multiple && new.contains('@') {
+            new = if new.contains("@@") { new.replace("@@", "@") } else { new.replace('@', "@@") };
+        }
+        edits.push((spans[c].clone(), new));
+        for &o in os.iter().take(p.atoms[c].charge as usize) {
+            edits.push((spans[o].clone(), if o < c { "O=" } else { "=O" }.into()));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+    let mut s = smiles.to_string();
+    for (r, t) in edits {
+        s.replace_range(r, &t);
+    }
+    build_molecule_graph(&s).is_ok().then_some(s)
+}
+
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
 fn halogen_oxides(smiles: &str) -> String {
     let mut s = smiles.to_string();
@@ -363,7 +436,7 @@ fn halogen_oxides(smiles: &str) -> String {
         s = s.replace(&format!("[O-][{x}+2]([O-])"), &format!("O={x}(=O)")).replace(&format!("[{x}+2]([O-])[O-]"), &format!("{x}(=O)=O"));
         s = s.replace(&format!("[{x}+3]([O-])([O-])[O-]"), &format!("{x}(=O)(=O)=O"));
     }
-    s
+    neutral_oxides(&s).unwrap_or(s)
 }
 
 /// SMILES から IUPAC 名を作る。返す名前は name2struct で元の構造に戻ることを確かめてある。
