@@ -279,6 +279,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
         ("chlorophosphate", "phosphorochloridate", false, true, ""),
         ("dichlorophosphoric acid", "phosphorodichloridic acid", false, true, ""),
         ("dichlorophosphate", "phosphorodichloridate", false, true, ""),
+        ("dichlorophosphite", "phosphorodichloridite", false, true, ""),
         ("fluorosulfuric acid", "sulfurofluoridic acid", false, true, ""),
         ("fluorosulfonic acid", "sulfurofluoridic acid", false, true, ""),
         ("fluorosulphuric acid", "sulfurofluoridic acid", false, true, ""),

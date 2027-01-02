@@ -592,6 +592,22 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             let g = build_subst(sub, ctx)?;
             let mut locs: Vec<String> = pre.locants.iter().map(|l| l.text.clone()).collect();
+            // `butane-2,3-dione bis(phenylhydrazone)`, `bis(O-methyloxime)`: 誘導体の 1 つずつに同じ基
+            if *mult > 1 && matches!(word, ClassWord::Hydrazone | ClassWord::Oxime) {
+                let el = if *word == ClassWord::Oxime { "O" } else { "N" };
+                // (番号は全部 `N`, `O` そのもの。`N,N'` は 1 つずつに分けた書き方なので読まない)
+                if locs.iter().any(|l| l != el) || !locs.is_empty() && locs.len() != pre.mult as usize {
+                    return Err(BuildError::Locant("located prefix on a multiplied class word".into()));
+                }
+                for k in 0..*mult as usize {
+                    let l = format!("{el}{}", "'".repeat(k));
+                    let a = f.find_label(&l).ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
+                    for _ in 0..pre.mult {
+                        f.attach_sub(a, &g)?;
+                    }
+                }
+                continue;
+            }
             // `acetone phenylhydrazone`, `N,N-dimethylhydrazone`, `methyloxime`: ロカントなしは末端の N' (oxime は O)
             if locs.is_empty() {
                 if let Some(l) = ["O", "N'", "N"].into_iter().find(|l| f.find_label(l).is_some()) {

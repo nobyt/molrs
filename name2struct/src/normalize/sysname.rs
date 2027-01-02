@@ -433,6 +433,11 @@ fn glued_class_word(n: Normalized) -> Normalized {
 fn sulfoximine(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
+    // CAS `Sulfoximine, N-methyl-S-phenyl-S-2-thienyl-`
+    if lo.starts_with("sulfoximine, ") && lo.ends_with('-') {
+        let n = replace_hits(n, &t, vec![(0, 13, String::new()), (t.len() - 1, t.len(), "sulfoximine".into())]);
+        return sulfoximine(n);
+    }
     let Some(head) = ["sulfoximine", "sulfoximide", "sulphoximine", "sulphoximide"].iter().find_map(|w| lo.strip_suffix(w)) else { return n };
     let head = head.trim_end_matches([' ', '-']);
     let b = head.as_bytes();
@@ -993,6 +998,31 @@ fn phenoxyacetic_ring_locants(n: Normalized) -> Normalized {
 fn whole_name_forms(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
+    // `isopropyl(pyridin-2-yl)ketone` → `isopropyl (pyridin-2-yl) ketone`
+    if let Some(h) = lo.strip_suffix(")ketone") {
+        let mut depth = 0i32;
+        let open = (0..=h.len()).rev().find(|&i| {
+            match lo.as_bytes()[i] {
+                b')' | b']' | b'}' => depth += 1,
+                b'(' | b'[' | b'{' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        if let Some(o) = open.filter(|&o| o > 0 && !lo.contains(' ') && lo[o..].ends_with("yl)ketone") && lo[..o].trim_end_matches(')').ends_with("yl")) {
+            return replace_hits(n, &t, vec![(o, o, " ".into()), (h.len() + 1, h.len() + 1, " ".into())]);
+        }
+    }
+    // `1,1-di-fluoro`, `di-methylamino`: 倍数と基のあいだのハイフン
+    let di: Vec<(usize, usize, String)> = ["di-", "tri-"]
+        .iter()
+        .flat_map(|w| lo.match_indices(w).map(move |(i, w)| (i, i + w.len())))
+        .filter(|&(i, e)| (i == 0 || matches!(lo.as_bytes()[i - 1], b'-' | b')' | b'(' | b'[')) && ["fluoro", "chloro", "bromo", "iodo", "methyl", "methoxy"].iter().any(|g| lo[e..].starts_with(g)))
+        .map(|(_, e)| (e - 1, e, String::new()))
+        .collect();
+    if !di.is_empty() {
+        return replace_hits(n, &t, di);
+    }
     if let Some(r) = lo.strip_prefix("trifluoromethyl") {
         if ["peroxy", "sulfanyl", "sulfinyl", "sulfonyl", "thio"].iter().any(|w| r.starts_with(w)) {
             return replace_hits(n, &t, vec![(0, 0, "(".into()), (15, 15, ")".into())]);

@@ -455,3 +455,20 @@ fn ring_alkylamines_nest() {
     same("dicyclohexylmethylamine", "CN(C1CCCCC1)C1CCCCC1");
     same("2,2-dimethyl-N-[(1-prop-2-enylbenzimidazol-2-yl)ethyl]propanamide", "CC(C1=NC2=CC=CC=C2N1CC=C)NC(=O)C(C)(C)C");
 }
+
+#[test]
+fn bis_hydrazones_and_bis_oximes() {
+    same("cyclohexane-1,4-dione bis(phenylhydrazone)", "C1CC(=NNC2=CC=CC=C2)CCC1=NNC1=CC=CC=C1");
+    same("butane-2,3-dione bis(N,N-dimethylhydrazone)", "CC(=NN(C)C)C(C)=NN(C)C");
+    same("butane-2,3-dione bis(dimethylhydrazone)", "CC(=NN(C)C)C(C)=NN(C)C");
+    same("butane-2,3-dione bis(O-methyloxime)", "CC(=NOC)C(C)=NOC");
+}
+
+#[test]
+fn small_spelling_forms_of_systematic_names() {
+    same("N-phenyl-N'-1,3-thiazol-2-ylurea", "O=C(NC1=CC=CC=C1)NC1=NC=CS1");
+    same("2,2,2-trifluoroethyl dichlorophosphite", "FC(F)(F)COP(Cl)Cl");
+    same("isopropyl(pyridin-2-yl)ketone", "CC(C)C(=O)C1=CC=CC=N1");
+    same("4-Methylphenyl(methyl)di-fluorosilane", "CC1=CC=C(C=C1)[Si](C)(F)F");
+    same("Sulfoximine, N-methyl-S-phenyl-S-2-thienyl-", "CN=S(=O)(C1=CC=CC=C1)C1=CC=CS1");
+}
