@@ -1,0 +1,105 @@
+//! 系統名の綴りの揺れの回帰テスト。期待値は PubChem の構造 (OPSIN とも一致。InChI で比べる)。
+
+fn same(name: &str, want: &str) {
+    let got = name2struct::parse(name).unwrap_or_else(|e| panic!("{name}: {e}")).to_smiles().unwrap();
+    let (a, b) = (molrs::inchi::inchi_of(&got).unwrap(), molrs::inchi::inchi_of(want).unwrap());
+    assert_eq!(a, b, "{name}: got {got}, want {want}");
+}
+
+#[test]
+fn missing_hyphens_and_split_brackets() {
+    // 抜けたハイフン、番号付きの接頭語だけを括った括弧
+    same("2-[(4-Tert-butyl)phenylamino]isophthalic acid", "CC(C)(C)C1=CC=C(C=C1)NC2=C(C=CC=C2C(=O)O)C(=O)O");
+    same("N-(3,3-Diphenyl)propyl-2-chloro-2,2-diphenylacetamide", "C1=CC=C(C=C1)C(CCNC(=O)C(C2=CC=CC=C2)(C3=CC=CC=C3)Cl)C4=CC=CC=C4");
+    same("(E)-3-(4-bromophenyl)-1(2-pyridyl)-2-propen-1-one", "C1=CC=NC(=C1)C(=O)/C=C/C2=CC=C(C=C2)Br");
+    same("4-[5-(4-Chloro-benzenesulfonyl)2methoxy-phenyl] piperidine", "COC1=C(C=C(C=C1)S(=O)(=O)C2=CC=C(C=C2)Cl)C3CCNCC3");
+    same("2-Imino-4,5,5trimethyl-2,5-dihydrofuran-3-carboxamide", "CC1=C(C(=N)OC1(C)C)C(=O)N");
+}
+
+#[test]
+fn old_group_and_parent_words() {
+    // 古い基・母体の名前
+    same("2-Amino-5-cyano-3-nitro-4-picoline", "CC1=C(C(=NC=C1C#N)N)[N+](=O)[O-]");
+    same("3-Cyclohexylmethylthio-4-hydroxy-6-methyl-2-pyrone", "CC1=CC(=C(C(=O)O1)SCC2CCCCC2)O");
+    same("6-Butylquinaldine", "CCCCC1=CC2=C(C=C1)N=C(C=C2)C");
+    same("N-(2-Nitroxyethyl)-3-methyl-2-thiophenecarboxamide", "CC1=C(SC=C1)C(=O)NCCO[N+](=O)[O-]");
+    same("Trimethylsilyl allylsulfonate", "C[Si](C)(C)OS(=O)(=O)CC=C");
+    same("Butoxy(butylsulfanyl)phosphinothious acid", "CCCCOP(S)SCCCC");
+    same("5-(4,5-Dimethyl-2-nitrophenyl)-2-furonitrile", "CC1=CC(=C(C=C1C)[N+](=O)[O-])C2=CC=C(O2)C#N");
+    same("O-ethyl O-propyl chlorothiophosphate", "CCCOP(=S)(OCC)Cl");
+}
+
+#[test]
+fn glued_class_words() {
+    // くっついた官能種類の語
+    same("4-Bromo-6-ethyl-2-methylphenylisothiocyanate", "CCC1=C(C(=CC(=C1)Br)C)N=C=S");
+    same("2-(5-Fluoro-2-methoxy-phenoxy)ethylazide", "COC1=C(C=C(C=C1)F)OCCN=[N+]=[N-]");
+    same("Bis(5-bromo-2,4-difluorophenyl)carbonate", "C1=C(C(=CC(=C1Br)F)F)OC(=O)OC2=CC(=C(C=C2F)F)Br");
+}
+
+#[test]
+fn sulfoximines_and_nitrilium() {
+    // スルホキシイミン、ニトリリウム
+    same("(R)-(-)-S-Methyl-S-phenylsulfoximine", "C[S@@](=N)(=O)C1=CC=CC=C1");
+    same("S-(3-diethylaminopropyl)-S-(4-nitrophenyl)sulfoximine", "CCN(CC)CCCS(=N)(=O)C1=CC=C(C=C1)[N+](=O)[O-]");
+    same("N-(3-chlorophenyl)acetonitrilium", "CC#[N+]C1=CC(=CC=C1)Cl");
+}
+
+#[test]
+fn element_locants_with_one_site() {
+    // 付く所が 1 つの元素ロカント
+    same("N-(5-cyano-2-methylphenyl)iminodiacetic acid", "CC1=C(C=C(C=C1)C#N)N(CC(=O)O)CC(=O)O");
+    same("diethyl N-allyliminodiacetate", "CCOC(=O)CN(CC=C)CC(=O)OCC");
+    same("C-(5-Phenyl-thiazol-4-yl)-methylamine", "C1=CC=C(C=C1)C2=C(N=CS2)CN");
+    same("Dibutyl P-(phenylmethyl)phosphonate", "CCCCOP(=O)(CC1=CC=CC=C1)OCCCC");
+    same("N-Tert-butyl-N'-octyl ethylenediamine", "CCCCCCCCNCCNC(C)(C)C");
+    same("(1R,2R)-1,2-Bis(2-hydroxyphenyl)ethylenediamine", "C1=CC=C(C(=C1)[C@H]([C@@H](C2=CC=CC=C2O)N)N)O");
+    same("5-Phenyl-3-isoxazolyloxyacetic acid", "C1=CC=C(C=C1)C2=CC(=NO2)OCC(=O)O");
+}
+
+#[test]
+fn compound_prefix_before_a_hyphenated_ring_yl() {
+    // ハイフンの前の複合の接頭語は環の基に入れ子
+    same("3-(6-Tert-butoxycarbonylamino-pyridin-2-ylmethyl)-4-hydroxy-pyrrolidine-1-carboxylic acid tert-butyl ester", "CC(C)(C)OC(=O)NC1=CC=CC(=N1)CC2CN(CC2O)C(=O)OC(C)(C)C");
+    same("4-Chloro-6-methyl-5-trimethylsilanylethynyl-pyrimidin-2-ylamine", "CC1=C(C(=NC(=N1)N)Cl)C#C[Si](C)(C)C");
+}
+
+#[test]
+fn compound_group_on_silane() {
+    // 括弧のない先頭の複合の基は 1 つの基 (PubChem)
+    same("1-Cyclohexylethenyl(diethoxy)silane", "CCO[SiH](C(=C)C1CCCCC1)OCC");
+    same("Cyclohexylmethyl(2,2,2-trifluoroethyl)phosphane", "C1CCC(CC1)CPCC(F)(F)F");
+    same("Dichloromethyl(phenyl)silane", "C1=CC=C(C=C1)[SiH2]C(Cl)Cl");
+}
+
+#[test]
+fn unlocanted_hydro_on_cyclic_imides() {
+    // 環状イミドの =O と N は hydro に数えない
+    same("Ethyl 3-(2-fluorophenyl)-5-(4-fluorophenyl)-4,6-dioxo-1-propyl-tetrahydropyrrolo[3,4-C]pyrrole-1-carboxylate", "CCCC1(C2C(C(N1)C3=CC=CC=C3F)C(=O)N(C2=O)C4=CC=C(C=C4)F)C(=O)OCC");
+    same("(3aR,7aS)-1-(3-fluorophenyl)-2,2-dimethyl-5-(thiophen-2-ylmethyl)-hexahydropyrrolo[3,2-c]pyridine", "CC1(C[C@@H]2CN(CC[C@@H]2N1C3=CC(=CC=C3)F)CC4=CC=CS4)C");
+}
+
+#[test]
+fn amino_acid_alkylamide_words() {
+    // アミノ酸 + アルキルアミドの 2 語
+    same("L-tryptophan beta-naphthylamide", "C1=CC=C2C=C(C=CC2=C1)NC(=O)[C@H](CC3=CNC4=CC=CC=C43)N");
+    same("N-t-butyloxycarbonyl-d-leucine isopropylamide", "CC(C)C[C@H](C(=O)NC(C)C)NC(=O)OC(C)(C)C");
+}
+
+#[test]
+fn fusion_component_numbers() {
+    // 縮合名の成分の番号
+    same("2,2,2-trichloro-N-(2-methyl-4-(1,3-oxazolo[4,5-b]pyridin-2-yl)phenyl)acetamide", "CC1=C(C=CC(=C1)C2=NC3=C(O2)C=CC=N3)NC(=O)C(Cl)(Cl)Cl");
+    same("N-(3-Pyridinyl)-4,5-dihydrothieno[2,3-G][1,2]benzisoxazole-3-carboxamide", "C1CC2=C(C=CS2)C3=C1C(=NO3)C(=O)NC4=CN=CC=C4");
+}
+
+#[test]
+fn long_run_of_unlocanted_carriers() {
+    same("2-(ethylsulfanylmethylsulfanylmethylsulfanylmethylsulfanyl)ethanol", "CCSCSCSCSCCO");
+}
+
+#[test]
+fn hyphenated_sibling_groups_stay_siblings() {
+    // 前の鎖が番号を自分の位置にできれば、後の環の基とは兄弟
+    same("Ethyl 3-bromo-4-[2-(dimethylamino)ethyl-phenylsulfamoyl]benzoate", "CCOC(=O)C1=CC(=C(C=C1)S(=O)(=O)N(CCN(C)C)C2=CC=CC=C2)Br");
+}
