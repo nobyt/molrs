@@ -259,6 +259,11 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     }
     // `quinovic acid 3-O-alpha-L-rhamnopyranoside`: 配糖体を別々の分子に分けない
     if r.as_ref().is_ok_and(|r| !repair_sugar::one_glycoside(name, r)) {
+        // 母体の系統名を使って書き直せば読めるもの
+        if let Some(mut e) = repair_sugar::saponin(name).and_then(|t| parse_here(&t).ok()).filter(|e| e.structure.components.len() == 1) {
+            retarget_result(&mut e, name);
+            return Ok(e);
+        }
         return Err(BuildError::Syntax("the glycoside would be read as separate molecules".into()));
     }
     r

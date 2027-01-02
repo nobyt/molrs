@@ -56,10 +56,34 @@ const PARENTS: &[(&str, &[&str])] = &[
     ("epigallocatechin", &["3", "5", "7", "3'", "4'", "5'"]),
     ("afzelechin", &["3", "5", "7", "4'"]),
     ("epiafzelechin", &["3", "5", "7", "4'"]),
+    ("arctigenin", &["4'"]),
+    ("matairesinol", &["4", "4'"]),
+    ("pinoresinol", &["4", "4'"]),
+    // (位置の番号の向きが文献で一致しないので、母体だけ)
+    ("lariciresinol", &[]),
+    ("secoisolariciresinol", &["4", "4'", "9", "9'"]),
+    ("isolariciresinol", &[]),
+    ("podophyllotoxin", &["4"]),
+    ("demethylpodophyllotoxin", &["4", "4'"]),
+    ("epipodophyllotoxin", &["4"]),
+    ("demethylepipodophyllotoxin", &["4", "4'"]),
+    ("picropodophyllotoxin", &["4"]),
+    ("deoxypodophyllotoxin", &[]),
+    ("demethyldeoxypodophyllotoxin", &["4'"]),
+    ("sesamin", &[]),
+    ("magnolol", &[]),
+    ("honokiol", &[]),
+    ("colchicine", &[]),
+    ("deacetylcolchicine", &[]),
+    ("thiocolchicine", &[]),
+    ("deacetylthiocolchicine", &[]),
 ];
 
 /// 位置のない置換基を読まない母体 (以前からあるフラボノイドは、位置のない基を小さい番号に置いて読む)
-const STRICT: &[&str] = &["phloretin", "phlorizin", "curcumin", "artemisinin", "andrographolide", "rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin"];
+const STRICT: &[&str] = &["phloretin", "phlorizin", "curcumin", "artemisinin", "andrographolide", "rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin",
+    "arctigenin", "matairesinol", "pinoresinol", "lariciresinol", "podophyllotoxin", "sesamin", "magnolol", "honokiol", "colchicine"];
+/// 天然型の旋光の符号 (true: +)。逆の符号は鏡像体 `ent-`
+const SIGNS: &[(&str, bool)] = &[("arctigenin", false), ("matairesinol", false), ("pinoresinol", true), ("lariciresinol", true), ("secoisolariciresinol", false), ("isolariciresinol", true), ("sesamin", true)];
 /// 位置のない基・酸の語を読まないステロイドとトリテルペン
 const SAPOGENINS: &[&str] = &["ecdysone", "quinovic acid", "echinocystic acid", "gypsogenin", "ruscogenin", "pennogenin", "calcitriol", "protopanaxadiol", "protopanaxatriol",
     "erythrodiol", "uvaol", "soyasapogenol a", "soyasapogenol b", "soyasapogenol e", "protoaescigenin", "theasapogenol b", "barringtogenol c", "primulagenin a", "camelliagenin a",
@@ -449,9 +473,99 @@ fn is_locant(l: &str) -> bool {
     !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())
 }
 
+fn sugar_word(t: &str) -> bool {
+    t.contains("osid") || t.contains("uronid")
+}
+
+fn lignan_like(w: &str) -> bool {
+    SIGNS.iter().any(|x| x.0 == w) || w.ends_with("podophyllotoxin") || w.ends_with("colchicine")
+}
+
+/// コルヒチンとポドフィロトキシンの書き方をそろえる: `Colchicine, N-deacetyl-N-benzoyl-` → `N-benzoyldeacetylcolchicine`,
+/// `3-Acetyl-3-demethylthiocolchicine` → `O3-acetyl-3-demethylthiocolchicine`, `4'-O-demethylpodophyllotoxin` → `demethylpodophyllotoxin`
+fn alkaloid_forms(name: &str) -> Option<String> {
+    let low = name.to_ascii_lowercase();
+    if low.contains("podophyllotoxin") {
+        let t = low.strip_prefix("(-)-").unwrap_or(&low);
+        let t = t.replace("4'-o-demethyl-", "demethyl").replace("4'-o-demethyl", "demethyl").replace("4'-demethyl-", "demethyl").replace("4'-demethyl", "demethyl").replace("desoxypodo", "deoxypodo");
+        let t = if t.contains("demethyl") { t } else { t.strip_prefix("4-deoxypodo").map_or(t.clone(), |r| format!("deoxypodo{r}")) };
+        return (t != low).then_some(t);
+    }
+    if low.matches("colchicine").count() != 1 || low.contains(' ') && !low.starts_with("colchicine, ") && !low.starts_with("thiocolchicine, ") {
+        return None;
+    }
+    let (word, inv) = match ["colchicine, ", "thiocolchicine, "].iter().find(|w| low.starts_with(**w)) {
+        Some(w) => (w.trim_end_matches(", "), low[w.len()..].trim_end_matches('-')),
+        None => ("colchicine", low.strip_suffix("colchicine")?),
+    };
+    let mut h = inv.trim_start_matches("(-)-").replace("o(sup ", "o").replace(")-demethyl", "-demethyl").replace("desacetyl", "deacetyl").replace("n-deacetyl", "deacetyl");
+    let mut thio = word.starts_with("thio");
+    for t in ["10-thio", "thio"] {
+        if let Some(r) = h.strip_suffix(t) {
+            h = r.trim_end_matches('-').to_string();
+            thio = true;
+            break;
+        }
+    }
+    let deacetyl = h.contains("deacetyl");
+    h = h.replacen("deacetyl", "", 1);
+    let mut demethyl = None;
+    for n in ["2", "3"] {
+        for f in [format!("o{n}-demethyl"), format!("{n}-o-demethyl"), format!("{n}-demethyl")] {
+            if demethyl.is_none() && h.contains(&f) {
+                h = h.replacen(&f, "", 1);
+                demethyl = Some(n);
+            }
+        }
+    }
+    if h.contains("demethyl") || deacetyl && demethyl.is_some() || !deacetyl && demethyl.is_none() {
+        return None;
+    }
+    let h = h.trim_matches('-').replace("--", "-");
+    // 残りは N か、脱メチルの位置の O に付く基 1 つだけ
+    let group = match (h.as_str(), demethyl) {
+        ("", _) => String::new(),
+        (g, None) => format!("N-{}", g.strip_prefix("n-")?),
+        (g, Some(n)) => {
+            let g = g.strip_prefix(n)?.strip_prefix('-')?;
+            if !g.ends_with("yl") {
+                return None;
+            }
+            format!("O{n}-{}", g.strip_prefix("o-").unwrap_or(g))
+        }
+    };
+    let depth0 = |g: &str| {
+        let mut d = 0;
+        g.char_indices().skip(3).all(|(_, c)| {
+            d += match c {
+                '(' | '[' => 1,
+                ')' | ']' => -1,
+                _ => 0,
+            };
+            d > 0 || !matches!(c, ',' | '-')
+        })
+    };
+    if !depth0(&group) {
+        return None;
+    }
+    let core = format!("{}{}colchicine", if deacetyl { "deacetyl" } else { "demethyl" }, if thio { "thio" } else { "" });
+    let out = match demethyl {
+        Some(n) if group.is_empty() => format!("{n}-{core}"),
+        Some(n) => format!("{group}-{n}-{core}"),
+        None => format!("{group}{core}"),
+    };
+    (out != name).then_some(out)
+}
+
 pub(crate) fn reading(name: &str) -> Reading {
     if !name.is_ascii() {
         return Reading::AsIs;
+    }
+    if let Some(t) = alkaloid_forms(name) {
+        return match reading(&t) {
+            Reading::AsIs => Reading::Respelled(t),
+            r => r,
+        };
     }
     if let Some(t) = proanthocyanidin(name) {
         return Reading::Respelled(t);
@@ -506,12 +620,45 @@ pub(crate) fn reading(name: &str) -> Reading {
     if head.to_ascii_lowercase().ends_with("ent-") {
         return Reading::AsIs;
     }
+    let colchicine = w.ends_with("colchicine");
+    if lignan_like(w) {
+        // `Arctigenin, (+)-`
+        if let Some(sign @ ("(+)-" | "(-)-")) = tail.strip_prefix(", ") {
+            return match SIGNS.iter().find(|x| x.0 == w && head.is_empty()) {
+                Some(x) if x.1 == (sign == "(+)-") => Reading::Respelled(w.to_string()),
+                Some(_) => Reading::Respelled(format!("ent-{w}")),
+                None => Reading::Unplaced,
+            };
+        }
+        let h = head.to_ascii_lowercase();
+        let h = h.trim_start_matches("(-)-").trim_start_matches("(+)-");
+        // 位置のない基 (`butyryldeacetylcolchicine` は N、`oxocolchicine` は不明) と、OH のある C4 の基
+        let free = match w {
+            "deacetylcolchicine" | "deacetylthiocolchicine" => h.is_empty() || h.starts_with("n-"),
+            _ if colchicine && h.contains("demethyl") => matches!(h, "2-demethyl" | "3-demethyl") || h.starts_with("o2-") && h.ends_with("-2-demethyl") || h.starts_with("o3-") && h.ends_with("-3-demethyl"),
+            _ if colchicine => h.is_empty() || h.starts_with(|c: char| c.is_ascii_digit()) && !h.contains("oyl"),
+            _ => !(h.contains("4alpha-") || h.contains("4beta-")) && !(oh.is_empty() && w.ends_with("ariciresinol") && !h.is_empty()),
+        };
+        let t = tail.to_ascii_lowercase();
+        // 配糖体は OH のある位置だけ (`-3alpha-O-…` は炭素の別の番号)
+        let at = t.trim_start_matches([' ', '-']);
+        let at = at.split(|c: char| !(c.is_ascii_digit() || c == '\'')).next().unwrap_or("");
+        let on_head = h.starts_with(&format!("{at}-hydroxy")) || h.contains("demethyl") && h.contains(&format!("{at}-"));
+        let sugar = sugar_word(&t) && !at.is_empty() && !(oh.contains(&at) || on_head);
+        if !free || sugar || t.starts_with(", ") {
+            return Reading::Unplaced;
+        }
+        if colchicine && (tail.is_empty() || sugar_word(&t)) && !head.starts_with("(-)-") {
+            return Reading::AsIs;
+        }
+    }
     // 符号: カテキンは (+)、エピカテキンは (-) が天然型 (既定)
-    if w.ends_with("catechin") || w.ends_with("afzelechin") {
+    let lignan = SIGNS.iter().find(|x| x.0 == w).map(|x| x.1);
+    if w.ends_with("catechin") || w.ends_with("afzelechin") || lignan.is_some() {
         for (sign, plus) in [("(+)-", true), ("(-)-", false)] {
             if let Some(r) = head.strip_prefix(sign).or_else(|| head.strip_prefix(&sign[..3])) {
                 let r = r.trim_start();
-                if plus == w.starts_with("epi") {
+                if lignan.map_or(plus == w.starts_with("epi"), |natural| plus != natural) {
                     parent = format!("ent-{w}");
                 }
                 head = r.to_string();
@@ -558,6 +705,17 @@ pub(crate) fn reading(name: &str) -> Reading {
         if flavanol {
             // `epigallocatechin gallate hydrate`
             return Reading::Respelled(format!("O3-galloyl{parent}{}", &tail[1 + first.len()..]));
+        }
+        // OH が 1 つだけ: `Arctigenin hexanoate`
+        if let ([l], true, Some(acyl)) = (oh, t == first && head.is_empty() && (n == 1 || first.contains("ano")), first.strip_suffix("ate")) {
+            let acyl = match acyl {
+                "palmit" | "stear" | "laur" | "myrist" | "ole" => format!("{acyl}oyl"),
+                "propion" | "acet" | "butyr" => format!("{acyl}yl"),
+                a if a.ends_with("ano") => format!("{a}yl"),
+                a if a.ends_with("nicotin") || a.ends_with("picolin") => format!("{a}oyl"),
+                _ => return Reading::Unplaced,
+            };
+            return Reading::Respelled(format!("O{l}-{acyl}{parent}"));
         }
         if n != oh.len() || !matches!(word, "acetate" | "benzoate" | "methyl" | "ethyl") {
             return Reading::Unplaced;
