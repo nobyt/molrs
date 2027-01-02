@@ -2751,6 +2751,10 @@ fn covalently_drawn_salts() {
         ("[Li]N(C(C)C)C(C)C", "lithium N-(propan-2-yl)propan-2-aminide"),
         ("O=C1CCC(=O)N1[Na]", "sodium 2,5-dioxopyrrolidin-1-ide"),
         ("CC(=O)[O-].[Na+]", "sodium acetate"),
+        ("CC(=O)O[Ag]", "silver acetate"),
+        ("CC(=O)O[Cu]OC(C)=O", "copper(2+) diacetate"),
+        ("CC(=O)O[Pd]OC(C)=O", "palladium(2+) diacetate"),
+        ("Cl[Zn]Cl", "dichlorozinc"),
         // 有機金属はそのまま
         ("CCCC[Li]", "1-lithiobutane"),
         ("C[Mg]Br", "bromo(methyl)magnesium"),
@@ -2775,4 +2779,15 @@ fn oxoanions_charged_on_the_centre() {
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want, "{smi}");
     }
+}
+
+/// InChI のプロトンの層が原子の並び順で変わっても、正準 SMILES が同じなら同じ構造
+#[test]
+fn inchi_protons_depend_on_atom_order() {
+    let smi = "CCN(CC)C1=CC2=C(C=C1)C(=C3C=CC(=[N+](CC)CC)C=C3O2)C4=CC=CC=C4C(=O)NCCCC[C@@H](C(=O)NC[C@@H](C(=O)N[C@@H](CC(=O)O)C(=O)N[C@@H](CS)C(=O)O)N)NC(=O)CCCCCCCNC(=O)C5=CC=C(C=C5)NCC6=CN=C7C(=N6)C(=O)NC(=N7)N";
+    let name = smiles_to_iupac(smi).unwrap();
+    assert!(struct2name::verify(&name, smi).is_ok());
+    // 立体や炭素数の違いは見逃さない
+    assert!(struct2name::verify(&name.replace("(2S)", "(2R)"), smi).is_err());
+    assert!(struct2name::verify(&name.replace("N,N-diethyl", "N,N-dimethyl"), smi).is_err());
 }
