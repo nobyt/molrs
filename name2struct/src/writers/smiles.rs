@@ -704,7 +704,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                             // 印を 2 つ付けると食い違いうる (`C(/C=C\\C(=C/C)/C)O`)
                             .min_by_key(|&i| {
                                 let o = if c.bonds[i].a == x { c.bonds[i].b } else { c.bonds[i].a };
-                                (c.atoms[o].element != "H", !marks[ci].dir.contains_key(&i), !db_atoms.contains(&o))
+                                (c.atoms[o].element != "H" || c.atoms[o].isotope.is_some(), !marks[ci].dir.contains_key(&i), !db_atoms.contains(&o))
                             })
                     };
                     let (Some(ba), Some(bb)) = (pick(*a, *b), pick(*b, *a)) else {
