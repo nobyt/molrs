@@ -288,6 +288,8 @@ pub const A_PREFIXES: &[(&str, &str)] = &[
     ("phosphonia", "P+"),
     ("oxonia", "O+"),
     ("thionia", "S+"),
+    ("selenonia", "Se+"),
+    ("telluronia", "Te+"),
     ("iodonia", "I+"),
     ("bromonia", "Br+"),
     ("chloronia", "Cl+"),
