@@ -1042,10 +1042,12 @@ impl<'a> Namer<'a> {
         };
         let also: HashSet<usize> = gs.iter().flat_map(|g| g.c.into_iter().chain(g.anchors.iter().copied().filter(|_| g.c.is_none()))).collect();
         let v = self.a_chains(&all, &HashSet::new(), &also, &|p| {
-            // 別の主特性基の炭素が途中にない (両端が主特性基なら `3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate`)
-            let inner = p.len() > 2 && p[1..p.len() - 1].iter().any(|a| gs.iter().any(|g| g.c == Some(*a)));
-            let n = on(p).len();
-            ((!inner || n > 1) && (suf.is_none() || n >= most.max(1))).then_some(n)
+            // 接尾語にしない主特性基の炭素が鎖にない (両端が主特性基なら途中にあってよい:
+            // `3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate`)
+            let on = on(p);
+            let left = p.iter().any(|a| gs.iter().enumerate().any(|(i, g)| g.c == Some(*a) && !on.iter().any(|x| x.0 == i)));
+            let n = on.len();
+            ((!left || n > 1) && (suf.is_none() || n >= most.max(1))).then_some(n)
         });
         let term = suf.is_some_and(|s| !s.term.is_empty());
         v.into_iter()
@@ -1903,7 +1905,9 @@ impl<'a> Namer<'a> {
             let ions: Vec<usize> = c.atoms.iter().copied().filter(|&a| m.atoms[a].q < 0 && !self.hydride_added(a) || m.atoms[a].q > 0 && (m.is_c(a) || m.hydride_lost(a))).collect();
             if !ions.is_empty() {
                 if let Ok(h) = self.hydro_at(c, n, j, r, &ions) {
-                    if h.added.len() == ions.iter().filter(|a| !h.ind.contains(a)).count() {
+                    // (`-2(5H)-ide` は、ほかの種類の電荷と並べて書かない)
+                    let alone = c.atoms.iter().all(|a| m.atoms[*a].q == 0 || ions.contains(a));
+                    if h.added.len() == ions.iter().filter(|a| !h.ind.contains(a)).count() && (alone || h.added.is_empty()) {
                         return Ok(h);
                     }
                 }
