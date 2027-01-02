@@ -262,7 +262,7 @@ fn radical_prefixes() {
         ("C[CH]C1CC[CH]C1", "3-(1-yloethyl)cyclopentyl"),
         ("[CH2][CH]C1CC[CH]CC1", "1-(4-ylocyclohexyl)ethane-1,2-diyl"),
         ("[O]c1cccc(C(=O)[O])c1", "[3-(ylooxidanyl)benzoyl]oxidanyl"),
-        ("C[NH2+]", "methylazaniumyl"),
+        ("C[NH2+]", "methanaminiumyl"),
         ("C[18O]", "methyl(18O)oxidanyl"),
     ]);
 }
@@ -2584,6 +2584,21 @@ fn group_15_chains() {
         ("Oc1ccc(cc1)[Te][Te]c1ccc(O)cc1", "4,4'-ditellanediyldiphenol"),
         // 亜ホスフィン酸の P は鎖にしない
         ("CP(C)P(C)(C)=O", "(dimethylphosphoryl)di(methyl)phosphane"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-73.6, P-74.1.3: 陽イオンの N で付く基は aminium の名前に `yl` を付ける
+#[test]
+fn aminiumyl_prefixes() {
+    for (smi, want) in [
+        ("C[N+](C)(C)CC(=O)[O-]", "(N,N-dimethylmethanaminiumyl)acetate"),
+        ("C[N+](C)(CCC(=O)[O-])c1ccccc1", "3-(N,N-dimethylbenzenaminiumyl)propanoate"),
+        ("C[N+](C)(CC(=O)[O-])[C@H](C)c1ccccc1", "[(1R)-N,N-dimethyl-1-phenylethan-1-aminiumyl]acetate"),
+        ("C[N+](C)=C1CCC(CC1)C(=O)[O-]", "4-(N-methylmethanaminiumylidene)cyclohexane-1-carboxylate"),
+        // 炭素の付かない N や、二重結合の N は azaniumyl のまま
+        ("CC([NH3+])C(=O)[O-]", "2-azaniumylpropanoate"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }

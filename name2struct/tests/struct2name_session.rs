@@ -2687,3 +2687,14 @@ fn steroid_trivial_names_with_modifications() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+/// `…aminiumylidene` の遊離原子価も陽イオンの N にある (P-73.6)
+#[test]
+fn aminiumylidene_attaches_at_nitrogen() {
+    for (name, want) in [
+        ("4-(N-methylmethanaminiumylidene)cyclohexane-1-carboxylate", "C[N+](C)=C1CCC(CC1)C(=O)[O-]"),
+        ("3-(methanaminiumylidene)propanoate", "C[NH+]=CCC(=O)[O-]"),
+    ] {
+        same(name, want);
+    }
+}

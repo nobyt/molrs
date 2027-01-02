@@ -531,6 +531,12 @@ impl<'a> Namer<'a> {
                 });
             }
         }
+        // `benzenaminiumyl` (P-75.3.1)
+        if m.el(a) == "N" && m.atoms[a].q == 1 {
+            if let Some(s) = self.aminiumyl(a, none, m.atoms[a].rad) {
+                return Ok(s.text);
+            }
+        }
         let t = self.hetero_sub(a, none, m.atoms[a].rad)?.text;
         // `methyl(18O)oxidanyl`
         let i = self.mark(&[a]);
@@ -2530,6 +2536,9 @@ impl<'a> Namer<'a> {
                     return Ok(Sub::simple("diazo"));
                 }
             }
+            if let Some(s) = self.aminiumyl(r, from, order) {
+                return Ok(s);
+            }
             return self.hetero_sub(r, from, order);
         }
         if a.q != 0 || order == 3 {
@@ -2666,6 +2675,30 @@ impl<'a> Namer<'a> {
         }
         let t = self.joined(r, from)?;
         Ok(Sub { simple: t.is_empty(), text: t + word, amido: None, unit: false })
+    }
+
+    /// `(N,N-dimethylmethanaminiumyl)acetate`, `N-methylmethanaminiumylidene` (P-73.6, P-74.1.3):
+    /// 陽イオンの名前に `yl` を付けた基。付け根の結合を切った分子で、ふつうの aminium と同じに母体を選ぶ。
+    fn aminiumyl(&self, r: usize, from: usize, order: u8) -> Option<Sub> {
+        let m = self.m;
+        let a = &m.atoms[r];
+        let o = m.others(r, from);
+        if self.opt.full || order > 2 || a.iso.is_some() || a.rs.is_some() || m.in_ring(r) || o.iter().any(|x| x.1 != 1 || !m.is_c(x.0)) {
+            return None;
+        }
+        let mut w = m.clone();
+        w.atoms[r].rad = 0;
+        w.adj[r].retain(|x| x.0 != from);
+        if let Some(l) = w.adj.get_mut(from) {
+            l.retain(|x| x.0 != r);
+        }
+        let mut gs = Vec::new();
+        crate::groups::amine_at(&w, r, 1, &mut gs);
+        let g = gs.first_mut()?;
+        g.suf = Suffix { rank: 0, on: if order == 1 { "aminiumyl" } else { "aminiumylidene" }, ..Suffix::default() };
+        let suf = g.suf.clone();
+        let t = Namer::new(&w, self.opt).best_parent(&[g], Some(&suf)).ok()?;
+        Some(Sub::complex(t))
     }
 
     /// `acetohydrazido`, `ethanethioamido`, `ethanimidamido`, `benzenecarboximidohydrazido`, `benzenesulfonohydrazido`:
