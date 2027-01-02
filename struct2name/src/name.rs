@@ -1042,10 +1042,10 @@ impl<'a> Namer<'a> {
         };
         let also: HashSet<usize> = gs.iter().flat_map(|g| g.c.into_iter().chain(g.anchors.iter().copied().filter(|_| g.c.is_none()))).collect();
         let v = self.a_chains(&all, &HashSet::new(), &also, &|p| {
-            // 別の主特性基の炭素が途中にない
+            // 別の主特性基の炭素が途中にない (両端が主特性基なら `3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate`)
             let inner = p.len() > 2 && p[1..p.len() - 1].iter().any(|a| gs.iter().any(|g| g.c == Some(*a)));
             let n = on(p).len();
-            (!inner && (suf.is_none() || n >= most.max(1))).then_some(n)
+            ((!inner || n > 1) && (suf.is_none() || n >= most.max(1))).then_some(n)
         });
         let term = suf.is_some_and(|s| !s.term.is_empty());
         v.into_iter()
