@@ -592,6 +592,22 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
             }
             let g = build_subst(sub, ctx)?;
             let mut locs: Vec<String> = pre.locants.iter().map(|l| l.text.clone()).collect();
+            // `butane-2,3-dione bis(phenylhydrazone)`, `bis(O-methyloxime)`: 誘導体の 1 つずつに同じ基
+            if *mult > 1 && matches!(word, ClassWord::Hydrazone | ClassWord::Oxime) {
+                let el = if *word == ClassWord::Oxime { "O" } else { "N" };
+                // (番号は全部 `N`, `O` そのもの。`N,N'` は 1 つずつに分けた書き方なので読まない)
+                if locs.iter().any(|l| l != el) || !locs.is_empty() && locs.len() != pre.mult as usize {
+                    return Err(BuildError::Locant("located prefix on a multiplied class word".into()));
+                }
+                for k in 0..*mult as usize {
+                    let l = format!("{el}{}", "'".repeat(k));
+                    let a = f.find_label(&l).ok_or_else(|| BuildError::Locant(format!("no position {l}")))?;
+                    for _ in 0..pre.mult {
+                        f.attach_sub(a, &g)?;
+                    }
+                }
+                continue;
+            }
             // `acetone phenylhydrazone`, `N,N-dimethylhydrazone`, `methyloxime`: ロカントなしは末端の N' (oxime は O)
             if locs.is_empty() {
                 if let Some(l) = ["O", "N'", "N"].into_iter().find(|l| f.find_label(l).is_some()) {
@@ -932,6 +948,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         if neg.len() < yls.len() {
             return Err(BuildError::Semantic("not enough anionic sites for substituents".into()));
         }
+        // `methylene trimethylammonium chloride`: 塩化物イオンのハロゲンに二重結合の基は付かない
+        if target.atoms.len() == 1 && matches!(target.atoms[0].elem.as_str(), "F" | "Cl" | "Br" | "I") && yls.iter().any(|(f, _)| f.attach.iter().any(|t| t.1 > 1)) {
+            return Err(BuildError::Semantic("ylidene group on a halide ion".into()));
+        }
         if let WordAst::Ion { def, .. } = target_w {
             if def.kind == (IonKind::Anion { covalent: true }) {
                 let name = def.names[0];
@@ -1192,6 +1212,14 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                     f.find_label(&alt).or_else(|| element_locant_alias(f, &alt))
                 })
                 .flatten()
+        })
+        .or_else(|| {
+            // `N,N-dimethylammonium`, `N,N,N-trimethylazanium`, `P-methylphosphonium`: 単核の陽イオンの母体
+            let mut own = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0);
+            match (own.next(), own.next()) {
+                (Some(a), None) if f.atoms[a].elem == t && f.atoms[a].charge > 0 && f.attach.is_empty() => Some(a),
+                _ => None,
+            }
         })
         .or_else(|| {
             // ロカントのない基 (`N-methyl-S-phenylsulfonimidoyl`): 元素記号のロカントは、母体にその元素の
