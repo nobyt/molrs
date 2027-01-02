@@ -37,6 +37,9 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = phenoxyacetic_ring_locants(n);
     let n = whole_name_forms(n);
     let n = located_morpholinyl(n);
+    let n = boc_amino(n);
+    let n = n_acyl_ring_ylamino(n);
+    let n = phosphorylmethyl_sides(n);
     let n = ring_yl_carbamate(n);
     compound_group_on_silane(n)
 }
@@ -526,7 +529,7 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     if open == 0 && !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) && lo[close + 1..].starts_with("methyl-") && lo[close + 8..].bytes().all(|c| c.is_ascii_lowercase()) {
         return replace_hits(n, &t, vec![(0, 0, "[".into()), (close + 7, close + 7, "]".into())]);
     }
-    if w.contains([' ', ';']) || !matches!(&lo[close + 1..], "silane" | "phosphane" | "germane" | "stannane" | "borane" | "arsane") {
+    if w.contains([' ', ';']) || !matches!(&lo[close + 1..], "silane" | "phosphane" | "phosphanium" | "germane" | "stannane" | "borane" | "arsane") {
         return n;
     }
     // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
@@ -1160,4 +1163,85 @@ fn spaced_n_prefix(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(a.len(), a.len() + 1, "-".into())])
+}
+
+/// `1-(Boc-amino-acetyl)pyrrolidine`, `1-Boc-amino-3-…`: Boc は後の amino の窒素に付く (`(Boc-amino)acetyl`)。
+fn boc_amino(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for w in ["boc-amino-", "fmoc-amino-", "cbz-amino-"] {
+        for (i, _) in lo.match_indices(w) {
+            if i > 0 && !matches!(b[i - 1], b'(' | b'[' | b'{' | b' ') && !(b[i - 1] == b'-' && i >= 2 && b[i - 2].is_ascii_digit()) {
+                continue;
+            }
+            let e = i + w.len();
+            hits.push((i, i, "(".to_string()));
+            // 番号が続けばハイフンは残す
+            let keep = b.get(e).is_some_and(|c| !c.is_ascii_lowercase());
+            hits.push((e - 1, e, if keep { ")-".to_string() } else { ")".to_string() }));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `2-(N-benzoyl-1-naphthylamino)benzoic acid`, `2-(N-methyl-2-pyridinylamino)ethanol`: N- の基と番号付きの環の yl は
+/// どちらも amino の窒素に付く (`(benzoyl)(1-naphthyl)amino`)。
+fn n_acyl_ring_ylamino(n: Normalized) -> Normalized {
+    const SUBS: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "benzyl", "acetyl", "benzoyl", "formyl", "tosyl", "mesyl", "allyl", "phenyl"];
+    const RINGS: &[&str] = &["naphthyl", "naphthalenyl", "pyridinyl", "pyridyl", "quinolinyl", "quinolyl", "thienyl", "furyl", "thiazolyl", "pyrimidinyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for (i, _) in t.match_indices("(N-") {
+        let Some(e) = close_of(b, i) else { continue };
+        let Some(body) = lo[i + 3..e].strip_suffix("amino") else { continue };
+        let Some((x, ring)) = body.split_once('-') else { continue };
+        let Some((d, yl)) = ring.split_once('-') else { continue };
+        if SUBS.contains(&x) && d.len() == 1 && d.as_bytes()[0].is_ascii_digit() && RINGS.contains(&yl) {
+            hits.push((i + 1, e, format!("({x})({d}-{yl})amino")));
+        }
+    }
+    replace_hits(n, &t, hits)
+}
+
+/// `[(3-aminobenzyl)-hydroxy-phosphinoylmethyl]`, `[benzyl(hydroxy)phosphorylmethyl]`: 2 つの基はリンに付く
+/// (`[[benzyl(hydroxy)phosphoryl]methyl]`)。メチルの炭素に付けると P の結合が余る。
+fn phosphorylmethyl_sides(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for w in ["-hydroxy-phosphinoylmethyl", "-hydroxy-phosphorylmethyl", "(hydroxy)phosphinoylmethyl", "(hydroxy)phosphorylmethyl"] {
+        for (i, _) in lo.match_indices(w) {
+            let e = i + w.len();
+            if !b.get(e).is_some_and(|c| matches!(c, b')' | b']' | b'}')) {
+                continue;
+            }
+            // この括弧の先頭
+            let mut depth = 0i32;
+            let Some(open) = (0..i).rev().find(|&k| {
+                match b[k] {
+                    b')' | b']' | b'}' => depth += 1,
+                    b'(' | b'[' | b'{' => depth -= 1,
+                    _ => {}
+                }
+                depth < 0
+            }) else {
+                continue;
+            };
+            let x = &t[open + 1..i];
+            let whole = x.starts_with(['(', '[', '{']) && close_of(x.as_bytes(), 0) == Some(x.len() - 1);
+            if x.is_empty() || !whole && (x.contains(['(', '[', '{', ',']) || !lo[open + 1..i].ends_with("yl")) {
+                continue;
+            }
+            let inner = if whole { x.to_string() } else { format!("({x})") };
+            hits.push((open + 1, e, format!("[{inner}(hydroxy)phosphoryl]methyl")));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
