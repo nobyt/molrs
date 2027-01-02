@@ -2615,3 +2615,28 @@ fn natural_products_by_whole_name() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn alkaloids_and_tocopherols() {
+    // PubChem の構造
+    same("Camptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)O");
+    same("9-Aminocamptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=C(C=CC=C5N=C4C3=C2)N)O");
+    same("Cytisine", "C1[C@H]2CNC[C@@H]1C3=CC=CC(=O)N3C2");
+    same("N-Acetylcytisine", "CC(=O)N1C[C@@H]2C[C@H](C1)C3=CC=CC(=O)N3C2");
+    same("Nicotine", "CN1CCC[C@H]1C2=CN=CC=C2");
+    same("Quinine", "COC1=CC2=C(C=CN=C2C=C1)[C@H]([C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("Quinidine", "COC1=CC2=C(C=CN=C2C=C1)[C@@H]([C@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("Cinchonidine", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@@H](C3=CC=NC4=CC=CC=C34)O");
+    same("Berberine", "COC1=C(C2=C[N+]3=C(C=C2C=C1)C4=CC5=C(C=C4CC3)OCO5)OC");
+    same("alpha-Tocopherol", "CC1=C(C2=C(CC[C@@](O2)(C)CCC[C@H](C)CCC[C@H](C)CCCC(C)C)C(=C1O)C)C");
+    same("Strychnine", "C1CN2CC3=CCO[C@H]4CC(=O)N5[C@H]6[C@H]4[C@H]3C[C@H]2[C@@]61C7=CC=CC=C75");
+    same("Papaverine", "COC1=C(C=C(C=C1)CC2=NC=CC3=CC(=C(C=C32)OC)OC)OC");
+    // PubChem の題名の中で番号がずれて登録されているものがあるので、系統的な番号で読む: 7 位はキノリンの 4 位
+    same("7-Ethylcamptothecin", "CCC1=C2CN3C(=CC4=C(C3=O)COC(=O)[C@@]4(CC)O)C2=NC5=CC=CC=C51");
+    same("20(S)-Camptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)O");
+    same("Camptothecin-20-O-acetate", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)OC(C)=O");
+    // 位置が決まらないもの
+    for name in ["Ethylcamptothecin", "Ethyl-10-hydroxycamptothecin", "5-Aminoquinine", "4-Vinylbenzoyl dihydroquinine", "13-Hydroxyoxyberberine", "1-Acetoxylycorine", "13'-Carboxy-alpha-tocopherol", "11-Allylcytisine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
