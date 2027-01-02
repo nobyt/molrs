@@ -507,3 +507,26 @@ fn partial_ester_salts_and_perfluoro_brackets() {
     same("2-aminoethanol-HCl salt", "NCCO.Cl");
     same("2-ethyl-1,3-dihydro-2-benzotellurophen-2-ium", "CC[Te+]1CC2=CC=CC=C2C1");
 }
+
+#[test]
+fn split_ring_words_and_loose_groups() {
+    same("1-(3,5-bistrifluoromethylphenyl)urea", "NC(=O)NC1=CC(=CC(=C1)C(F)(F)F)C(F)(F)F");
+    same("2-(1-benzo-furan-2-yl)aniline", "NC1=CC=CC=C1C1=CC2=CC=CC=C2O1");
+    same("iso-quinoline-1-carboxamide", "NC(=O)C1=NC=CC2=CC=CC=C12");
+    same("2-4-pyridyl-1,3-thiazole-5-carboxylic acid", "OC(=O)C1=CN=C(S1)C1=CC=NC=C1");
+    same("Phenylisopropyl acrylate", "CC(C)(C1=CC=CC=C1)OC(=O)C=C");
+    same("Cyclohexyltrifluoromethylsilane", "C1CCC(CC1)[SiH2]C(F)(F)F");
+    same("1-Ethyl-1-methylpiperidinium bis(fluorosulphonyl)imide", "CC[N+]1(C)CCCCC1.O=S(=O)(F)[N-]S(=O)(=O)F");
+}
+
+#[test]
+fn loose_marks_do_not_change_the_structure() {
+    same("N-(3-acetamidophenyl)-3-amino-2, 2-dimethyl-3-sulfanylidenepropanamide", "CC(=O)NC1=CC(=CC=C1)NC(=O)C(C)(C)C(=S)N");
+    same("3-[[[2-(aminomethyl)cyclopentyl]-methylamino]methyl]-1H-quinoxalin-2-on", "CN(CC1=NC2=CC=CC=C2NC1=O)C3CCCC3CN");
+    same("4-[[[2-(Cyclopropylamino)-2-oxoethyl]-methylaminocarbonyl]-propan-2-ylamino]butanoic acid", "CC(C)N(CCCC(=O)O)C(=O)N(C)CC(=O)NC1CC1");
+    same("5-[(3-methyl-1,2,4-thiadiazol-5-yl)sulfanyl]-1,3,4-thiadiazol-2-yl cyclopropyl amine", "CC1=NSC(=N1)SC2=NN=C(S2)NC3CC3");
+    same("N-[(para-chlorophenyl)methyl]acetamide", "CC(=O)NCC1=CC=C(Cl)C=C1");
+    assert!(name2struct::parse("15(R)-15-methyl Prostaglandin D2").is_ok());
+    same("3(R)-N-methyloxolane-3-carboxamide", "CNC(=O)[C@@H]1CCOC1");
+    same("[1,2,3]Thiadiazole\u{2010}4\u{2010}carboxylic acid {[(benzo[1,3]dioxol\u{2010}5\u{2010}ylmethyl)\u{2010}carbamoyl]\u{2010}methyl}\u{2010}p\u{2010}tolyl\u{2010}amide", "CC1=CC=C(C=C1)N(CC(=O)NCC2=CC3=C(C=C2)OCO3)C(=O)C4=CSN=N4");
+}
