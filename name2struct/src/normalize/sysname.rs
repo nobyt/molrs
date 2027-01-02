@@ -4,6 +4,7 @@ use super::*;
 
 /// 順に全部かける。
 pub(super) fn systematic(n: Normalized) -> Normalized {
+    let n = loose_marks(n);
     let n = loose_leading_stereo(n);
     let n = split_ring_words(n);
     let n = located_acid_ester_salt(n);
@@ -1511,6 +1512,80 @@ fn split_ring_words(n: Normalized) -> Normalized {
             if two && start && b.get(e).is_none_or(|&c| c == b'-' || c.is_ascii_lowercase()) && !lo[e..].starts_with("idene") {
                 hits.push((i - 2, i - 2, "(".to_string()));
                 hits.push((e, e, ")".to_string()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// 記号の書き方だけの違い:
+/// - `3-amino-2, 2-dimethyl`, `1, 3-thiazole`: 番号の並びの中の空白
+/// - `…quinolin-2-on`: 独語の語尾
+/// - `spiro{indole-3,4'-pyran}`: スピロの記述子の括弧
+/// - `[…]-methylaminocarbonyl`: N-メチルカルバモイル (`[…]-methylcarbamoyl`)
+/// - `(para-chlorophenyl)` → `(p-chlorophenyl)`
+/// - `3(S)-3-acetamido…`: 先頭の立体記述子 (`(3S)-`)
+/// - `…thiadiazol-2-yl cyclopropyl amine` → `(…)(cyclopropyl)amine`
+fn loose_marks(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for (i, _) in lo.match_indices(", ") {
+        let digit = |k: usize| b.get(k).is_some_and(u8::is_ascii_digit);
+        // (前が番号の並び `-2, 2-`, `(1, 3-`: 語の終わりの数字ではない)
+        let from = lo[..i].trim_end_matches(|c: char| c.is_ascii_digit() || c == ',').len();
+        if i > 0 && from < i && digit(i + 2) && (from == 0 || matches!(b[from - 1], b'-' | b'(' | b'[' | b' ')) {
+            let e = i + 2 + lo[i + 2..].bytes().take_while(|c| c.is_ascii_digit() || matches!(c, b',' | b' ')).count();
+            if b.get(e) == Some(&b'-') {
+                hits.push((i + 1, i + 2, String::new()));
+            }
+        }
+    }
+    if let Some(h) = lo.strip_suffix("-on").filter(|h| h.len() > 3 && h.ends_with(|c: char| c.is_ascii_digit())) {
+        let stem = h.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('-');
+        if stem.ends_with("in") || stem.ends_with("an") || stem.ends_with("ol") || stem.ends_with("en") {
+            hits.push((lo.len(), lo.len(), "e".to_string()));
+        }
+    }
+    for (i, _) in lo.match_indices("spiro{") {
+        if let Some(e) = close_of(b, i + 5) {
+            hits.push((i + 5, i + 6, "[".to_string()));
+            hits.push((e, e + 1, "]".to_string()));
+        }
+    }
+    for w in ["methyl", "ethyl"] {
+        let pat = format!("-{w}aminocarbonyl");
+        for (i, _) in lo.match_indices(&pat) {
+            if i > 0 && matches!(b[i - 1], b')' | b']' | b'}') {
+                hits.push((i + 1 + w.len(), i + pat.len(), "carbamoyl".to_string()));
+            }
+        }
+    }
+    for (w, c) in [("para-", "p"), ("meta-", "m"), ("ortho-", "o")] {
+        for (i, _) in lo.match_indices(w) {
+            let word = lo[i + w.len()..].split(|c: char| !c.is_ascii_lowercase()).next().unwrap_or("");
+            if (i == 0 || !b[i - 1].is_ascii_alphabetic()) && word.find("phenyl").is_some_and(|k| k > 0) {
+                hits.push((i, i + w.len() - 1, c.to_string()));
+            }
+        }
+    }
+    let num = lo.bytes().take_while(u8::is_ascii_digit).count();
+    if num > 0 && num < 3 && (lo[num..].starts_with("(s)-") || lo[num..].starts_with("(r)-")) {
+        let r = &lo[num + 4..];
+        // (`2(R)-amino…` の番号は置換基のもの。ここは別の番号や N- が続くときだけ)
+        let same = r.starts_with("n-") || r.starts_with(|c: char| c.is_ascii_digit()) && r.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',').starts_with('-');
+        if same && !lo[num + 4..].contains("(s)-") && !lo[num + 4..].contains("(r)-") {
+            hits.push((0, num + 1, format!("({}", &lo[..num])));
+        }
+    }
+    if let Some(h) = lo.strip_suffix(" amine") {
+        if let Some((a, g)) = h.split_once(' ').filter(|(a, g)| (a.ends_with("-yl") || a.ends_with("yl)")) && !a.contains("-n-") && g.ends_with("yl") && g.bytes().all(|c| c.is_ascii_lowercase())) {
+            if a.starts_with(|c: char| c.is_ascii_digit()) && g.len() < 13 {
+                hits.push((0, 0, "(".to_string()));
+                hits.push((a.len(), a.len() + 1, ")(".to_string()));
+                hits.push((h.len(), h.len() + 1, ")".to_string()));
             }
         }
     }

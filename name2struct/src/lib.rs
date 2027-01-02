@@ -202,6 +202,12 @@ fn nesting(name: &str) -> usize {
 }
 
 pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
+    // 特殊なハイフンや空白 (`1‐methyl`, 改行しない空白): 正規化より前に元の名前を見る処理にも同じ文字で渡す
+    if let Some(plain) = plain_marks(name) {
+        let mut r = parse(&plain)?;
+        retarget_result(&mut r, name);
+        return Ok(r);
+    }
     let deep = nesting(name);
     if deep > MAX_NESTING {
         return Err(BuildError::Unsupported("brackets nested too deeply".into()));
@@ -268,6 +274,23 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
         return Err(BuildError::Syntax("the glycoside would be read as separate molecules".into()));
     }
     r
+}
+
+/// ハイフン・空白・プライムの異体字を ASCII にした名前 (変わらなければ None)。
+fn plain_marks(name: &str) -> Option<String> {
+    if name.is_ascii() {
+        return None;
+    }
+    let t: String = name
+        .chars()
+        .map(|c| match c {
+            '\u{2010}'..='\u{2014}' | '\u{2212}' | '\u{FE63}' | '\u{FF0D}' => '-',
+            '\u{00A0}' | '\u{2002}'..='\u{200A}' | '\u{202F}' | '\u{3000}' => ' ',
+            '\u{2032}' | '\u{2018}' | '\u{2019}' | '\u{00B4}' => '\'',
+            _ => c,
+        })
+        .collect();
+    (t != name).then_some(t)
 }
 
 thread_local! {
