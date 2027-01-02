@@ -75,7 +75,7 @@ fn names() {
         // 候補の順位は成分ごと
         ("CC1=CC=CC=C1.O=S(Br)Br", "toluene; thionyl dibromide"),
         ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
-        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
+        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium perchlorate; ethane"),
         // 小さい無機物
         ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
         ("[K+].N#C[S-]", "potassium thiocyanate"),
@@ -2742,6 +2742,19 @@ fn metal_hydride_annotations_stay_on_input_atoms() {
     }
     let a = struct2name::annotate_name("sodium hydride", "[NaH]").unwrap();
     assert_eq!((a.atom_count, a.annotations.len()), (1, 2));
+}
+
+#[test]
+fn salts_stay_together_in_mixtures() {
+    for (smi, want) in [
+        ("CCO.[Na+].[Cl-]", "sodium chloride; ethanol"),
+        ("CCO.CCO.[Ca+2].[H-].[H-]", "calcium dihydride; ethanol; ethanol"),
+        ("CCO.[K+].[I-].CC#N.O", "potassium iodide; acetonitrile; ethanol; water"),
+        ("CC[NH3+].[Cl-].CCO", "ethanaminium chloride; ethanol"),
+        ("[Na+].[Cl-].O", "sodium chloride hydrate"),
+    ] {
+        assert_eq!(struct2name::smiles_to_iupac(smi).as_deref(), Ok(want), "{smi}");
+    }
 }
 
 #[test]

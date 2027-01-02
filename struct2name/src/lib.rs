@@ -1088,6 +1088,14 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     }
     let salt = names.iter().any(|x| x.0 > 0) && names.iter().any(|x| x.0 < 0);
     names.sort_by_key(|x| (if x.0 > 0 { 0 } else if x.0 < 0 { 1 } else if !x.1 { if salt { 3 } else { 0 } } else { 2 }, x.2.clone()));
+    // 塩と中性の有機物の混合物: 塩はまとめ、ほかは `; ` で分ける (`sodium chloride; ethanol`)
+    let mut solvents: Vec<String> = Vec::new();
+    if join == Join::Salt && salt && names.iter().any(|x| x.0 == 0 && !x.1) && names.iter().map(|x| x.0 * x.3 as i32).sum::<i32>() == 0 {
+        for (_, _, n, k) in names.extract_if(.., |x| x.0 == 0) {
+            solvents.extend(std::iter::repeat_n(plain(&n).map_or(n, str::to_string), k));
+        }
+        solvents.sort_by_key(|n| (n == "water", n.clone()));
+    }
     let organics = names.iter().filter(|x| !x.1).count();
     if join == Join::Salt {
         if !salt {
@@ -1122,6 +1130,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             k if n.ends_with("anium") || n.ends_with("inide") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             // `calcium bis[(18F)fluoride]`
             k if *q < 0 && *small && n.starts_with('(') => format!("{}{}", text::bis(k), text::wrap(n)),
+            // `copper bis(tetrafluoroborate)`, `iron tris(hexafluorophosphate)`
+            k if *q < 0 && *small && ["di", "tri", "tetra", "penta", "hexa"].iter().any(|m| n.starts_with(m)) => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),
@@ -1134,5 +1144,5 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
         return Ok(apart.join("; "));
     }
     let head = out.join(" ");
-    Ok(std::iter::once(head.as_str()).chain(apart).collect::<Vec<_>>().join("; "))
+    Ok(std::iter::once(head.as_str()).chain(apart).chain(solvents.iter().map(String::as_str)).collect::<Vec<_>>().join("; "))
 }
