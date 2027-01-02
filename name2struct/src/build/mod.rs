@@ -1342,7 +1342,10 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
         .or_else(|| {
             // `N,O-diacetylethanolamine` (= 2-hydroxyethylamine): 接頭語の hydroxy の O がただ 1 つ
             // (`ethyl 4-amino-N-methylbenzoate`: 接頭語の amino の N には基の中のラベルがある。母体のラベルだけを見る)
-            if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty() && (t != "N" || a.scope == 0)) {
+            if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty() && (t != "N" || a.scope == 0))
+                // (`5-(4'-aminomethylphenyl)-N-methyltetrazole` の N は環の N)
+                || t == "N" && f.attach.is_empty() && f.atoms.iter().any(|a| a.scope == 0 && a.elem == "N" && a.mancude)
+            {
                 return None;
             }
             let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == t && f.atoms[i].charge == 0 && f.neighbors(i).len() == 1 && f.free_valence(i) >= 1);
@@ -2436,7 +2439,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         };
         // (`2-(dimethylamino)ethyl-phenylsulfamoyl`: 連なりの中の鎖や環が先頭の番号を自分の位置にできれば兄弟)
         let owns = |i: usize| {
-            innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
+            // (`2-aryloxyethyl-pyridin-2-ylcarbamic acid`: 外側の ethyl も見る)
+            let outer = matches!(&ps[i].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= n as usize))));
+            outer || innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
                 ParentKind::Chain(n) => *n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= *n as usize)),
                 ParentKind::Group(g) => matches!(g.names[0], "phenyl" | "benzyl" | "phenoxy" | "ethoxy" | "propoxy" | "butoxy"),
                 _ => true,
@@ -2517,7 +2522,11 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // `(2-chloroethyl)ethylamino`, `(2-hydroxyethyl)methylamino` も N に両方 (OPSIN と同じ。
         // `(4-chlorophenyl)methylamino` は入れ子)
         let chain_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)));
-        if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && chain_based(&ps[c - 1]) && plain_chain(&ps[c]) {
+        // `[(4-chlorobenzyl)methylamino]` も (benzyl を伸ばす読みは phenethyl と書く)
+        // (`[4-...benzyl]ethylamino` は PubChem でも入れ子)
+        let plain_methyl = |p: &PrefixAst| plain_chain(p) && matches!(&p.body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(1)));
+        let benzyl_based = |p: &PrefixAst| matches!(&p.body, PrefixBody::Subst(x) if matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "benzyl"));
+        if n_carrier && c == ps.len() - 1 && ps[c - 1].mult == 1 && ps[c - 1].locants.is_empty() && ps[c].locants.is_empty() && (chain_based(&ps[c - 1]) && plain_chain(&ps[c]) || benzyl_based(&ps[c - 1]) && plain_methyl(&ps[c])) {
             continue;
         }
         // `methyloctanoylamino`, `methylbenzoylamino` は methyl(octanoyl)amino (OPSIN と同じ): ロカントのない
@@ -2629,6 +2638,15 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 continue;
             }
         }
+        // `N,N-dimethyl-octoxyphosphonamidic acid`: ハイフンで離れた N のロカントのアルキルは、後の鎖の基とは兄弟
+        if !joined(c - 1)
+            && !ps[c - 1].locants.is_empty()
+            && ps[c - 1].locants.iter().all(|l| l.text.starts_with('N'))
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)))
+            && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)))
+        {
+            continue;
+        }
         // `N-acetyl-cyclohexylamino`, `N-(butylaminocarbonyl)-cyclohexylamino`: 元素のロカントの接頭語を
         // 炭素環の基に入れ子にすると結合点 (1 位) に付いてしまう。括弧の有無によらず入れ子にしない
         let el_any = !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_uppercase()));
@@ -2648,7 +2666,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             continue;
         }
         let mut k = 1;
-        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) {
+        // `N,N-diethyl-4-methyl-2-pentynylamine`: N のロカントの接頭語は、番号の付いた鎖の基の連なりには入らない
+        let n_loc = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with('N'));
+        let chain_run = !n_loc(&ps[c - 1]) && !ps[c - 1].locants.is_empty() && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)));
+        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) && !(chain_run && n_loc(&ps[c - 1 - k])) {
             k += 1;
         }
         // `2-methyl-4-tert-butyldimethylsilyloxypiperidine`: ケイ素に数字の位置はないので、silyl が受けるのは
@@ -2768,6 +2789,11 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                     && x.prefixes.len() == 1
                     && x.prefixes[0].locants.is_empty()
                     && matches!(&x.prefixes[0].body, PrefixBody::Subst(y) if y.prefixes.is_empty() && matches!(&y.parent.kind, ParentKind::Group(g) if g.names[0] == "methoxy")));
+            // `1-benzyloxymethylindazole`: 1 は methyl の中の位置ではない (1-(benzyloxy)methyl ではなく 1-((benzyloxy)methyl))
+            let on_methyl = matches!(&ps[c].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(1)) && x.prefixes.len() == 1 && x.prefixes[0].locants.is_empty());
+            if k == 1 && mode != 1 && on_methyl && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text == "1") {
+                ok = false;
+            }
             if k > 0 && mode == 0 && one_c && ps[c].locants.is_empty() && !ps[c - k].locants.is_empty() && ps[c - k].locants.iter().all(|l| l.text == "1") {
                 ok = false;
             }
@@ -2846,7 +2872,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             }
             let mut v = s.clone();
             v.prefixes = np;
-            let moved = (0..sites.len()).any(|w| choices[w][idx[w]].0 != 0 && choices[w][idx[w]].1 != 0 && !ps[sites[w].0 - choices[w][idx[w]].0].locants.is_empty());
+            // (`3-chloropropoxyacetophenone`, `4-butoxyethoxybenzoic acid`: 1 より大きいロカントは、外のものなら
+            // 内側の鎖は末端に付き、内側のものでも末端なので、末端の規則を使ってよい)
+            let moved = (0..sites.len()).any(|w| {
+                let (k, mode) = choices[w][idx[w]];
+                let ls = &ps[sites[w].0 - k].locants;
+                k != 0 && mode != 0 && !ls.is_empty() && !ls.iter().all(|l| l.text.parse::<u32>().is_ok_and(|x| x >= 3))
+            });
             out.push((v, moved));
             if out.len() >= 24 {
                 break 'outer;
@@ -4020,7 +4052,9 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 ctx.warnings.truncate(mark.1);
             }
         }
-        ctx.no_omega = outer_omega || maybe_inner;
+        // (`4-butoxyethoxybenzoic acid`, `3-chloropropoxyacetophenone`: 3 以上のロカントは、内側のものだとしても末端)
+        let far_locant = pre.locants.iter().all(|l| l.text.trim_end_matches('\'').parse::<u32>().is_ok_and(|k| k >= 3));
+        ctx.no_omega = outer_omega || maybe_inner && !far_locant;
         let mut sub = build_subst(sub_ast, ctx);
         ctx.no_omega = outer_omega;
         // ロカントが内側の基にない位置なら内側のものではない: 末端の規則で組み直す

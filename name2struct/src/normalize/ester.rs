@@ -161,7 +161,7 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
         "2-ethylhexyl", "cyclohexyl", "n-butyl", "n-propyl", "phenethyl", "cyclopropyl",
         // 置換アルキル (`2,3-Dihydroxypropyl-31-hydroxyhentriacontanoate`)
         "2-hydroxyethyl", "2,3-dihydroxypropyl", "2-methoxyethyl", "2-ethoxyethyl", "2-chloroethyl", "2,2,2-trifluoroethyl",
-        "4-nitrophenyl", "4-nitrobenzyl", "4-methoxybenzyl",
+        "4-nitrophenyl", "4-nitrobenzyl", "4-methoxybenzyl", "cyanomethyl", "(2-ethylhexyl)",
     ];
     let lc = n.text.to_ascii_lowercase();
     // `Methyl2-[(4-benzylpiperazin-1-yl)carbonyl]phenylcarbamate`: 空白もハイフンもなくロカントに続く
@@ -182,7 +182,9 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     let greek = gap == 1 && ["alpha-", "alpha,", "beta-", "beta,", "gamma-", "gamma,", "delta-", "omega-"].iter().any(|g| lc[k + 1..].starts_with(g));
     // `tert-butyl-[2-(4-pyridyl)ethyl]-carbamate`, `benzyl-N-[…]-carbamate`
     let carbamate = gap == 1 && lc.ends_with("carbamate") && (lc[k + 1..].starts_with(['(', '[', '{']) || lc[k + 1..].starts_with("n-"));
-    if !greek && !carbamate && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
+    // `Ethyl-(1,3-benzoxazol-2-yloxy)acetate`: 酢酸の位置は 1 つなので番号がない
+    let acetate = gap == 1 && lc[k + 1..].starts_with(['(', '[']) && lc.ends_with(")acetate") | lc.ends_with("]acetate") && !lc.contains(' ');
+    if !greek && !carbamate && !acetate && !lc.as_bytes().get(k + gap).is_some_and(|c| c.is_ascii_digit()) {
         return n;
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。

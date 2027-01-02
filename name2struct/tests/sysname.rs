@@ -111,6 +111,7 @@ fn old_fusion_and_ring_pair_spellings() {
     same("5-chloro-1,3-thiazolo[5,4-b]pyridine", "C1=CC(=NC2=C1N=CS2)Cl");
     same("4'-(7-Bromoheptyl)-2,2';6',2''-terpyridine", "C1=CC=NC(=C1)C2=CC(=CC(=N2)C3=CC=CC=N3)CCCCCCCBr");
     same("4,4''-Dichloro-[1,1';3',1'']terphenyl-5'-carbonitrile", "C1=CC(=CC=C1C2=CC(=CC(=C2)C#N)C3=CC=C(C=C3)Cl)Cl");
+    same("6-[(4-fluorophenyl)carbonyl]-3H,5H-thiino[6,5-d]1,3-thiazolin-2-one", "C1C(=CC2=C(S1)NC(=O)S2)C(=O)C3=CC=C(C=C3)F");
     // `-as-` は縮合の後のハイフンではない
     same("6,8-Dimethyl-imidazo[1,5-d]-as-triazin-4(3H)-one", "CC1=C2C=NNC(=O)N2C(=N1)C");
 }
@@ -157,4 +158,57 @@ fn furan_amido_and_alkylene_linkers() {
     same("N,N'-(1,2-propylene)-bis[2-hydroxyundecylamine]", "CCCCCCCCCC(CNCC(C)NCC(CCCCCCCCC)O)O");
     same("N-(Salicylidene)-2,4-difluoroaniline", "C1=CC=C(C(=C1)C=NC2=C(C=C(C=C2)F)F)O");
     same("4-Amino-1-cyanobenzocyclobutane", "C1C(C2=C1C=C(C=C2)N)C#N");
+}
+
+#[test]
+fn names_without_any_hyphen_stay_neutral_esters() {
+    // ハイフンの全部抜けた題名は dehyphen.rs が読む (陰イオンと置換基に分けない)
+    same("(3(Tetrazol1yl)phenyl)2(2methoxyphenoxy)propanoate", "CC(C(=O)OC1=CC=CC(=C1)N2C=NN=N2)OC3=CC=CC=C3OC");
+    same("(E)4(((3acetylphenyl)imino)methyl)2phenyloxazol5ylacetate", "CC(=O)C1=CC(=CC=C1)/N=C/C2=C(OC(=N2)C3=CC=CC=C3)OC(=O)C");
+    same("Cyclohexylcyano(3(4phenylpiperazin1yl)quinoxalin2yl)acetate", "C1CCC(CC1)OC(=O)C(C#N)C2=NC3=CC=CC=C3N=C2N4CCN(CC4)C5=CC=CC=C5");
+}
+
+#[test]
+fn phenoxyacetic_acid_ring_locants() {
+    same("Ethyl 2-[3-[(4-tert-butyl-2-thiazolyl)methoxy]benzoylamino]-4-[3-(4-chlorophenylsulfonyl)propyl]phenoxyacetate", "CCOC(=O)COC1=C(C=C(C=C1)CCCS(=O)(=O)C2=CC=C(C=C2)Cl)NC(=O)C3=CC(=CC=C3)OCC4=NC(=CS4)C(C)(C)C");
+    same("2-methyl-2-phenoxyacetic acid", "CC(C(=O)O)OC1=CC=CC=C1");
+}
+
+#[test]
+fn outer_locants_of_nested_prefixes() {
+    same("1-Benzyloxymethyl-5-bromo-3-methyl-indazole", "CC1=NN(C2=C1C=C(C=C2)Br)COCC3=CC=CC=C3");
+    same("Methyl 7-(4-butoxyethoxyphenyl)-1-(3-furylmethyl)-2,3-dihydro-1-benzazepine-4-carboxylate", "CCCCOCCOC1=CC=C(C=C1)C2=CC3=C(C=C2)N(CCC(=C3)C(=O)OC)CC4=COC=C4");
+    same("alpha-Bromo-3'-methoxy-4'-chloropropoxyacetophenone", "COC1=C(C=CC(=C1)C(=O)CBr)OCCCCl");
+    same("3-{7-[(4-Chlorobenzyl)methylamino]-heptyloxy}xanthen-9-one", "CN(CCCCCCCOC1=CC2=C(C=C1)C(=O)C3=CC=CC=C3O2)CC4=CC=C(C=C4)Cl");
+}
+
+#[test]
+fn whole_name_forms() {
+    same("Trifluoromethylperoxycyclohexane", "C1CCC(CC1)OOC(F)(F)F");
+    same("cis-Divinylthiirane", "C=C[C@@H]1[C@@H](S1)C=C");
+    same("Bis(4'-t-butylbiphenyl-4-yl)aniline", "CC(C)(C)C1=CC=C(C=C1)C2=CC=C(C=C2)N(C3=CC=CC=C3)C4=CC=C(C=C4)C5=CC=C(C=C5)C(C)(C)C");
+    same("Bis(hexafluoroisopropoxymethyl)ether", "C(OCOC(C(F)(F)F)C(F)(F)F)OC(C(F)(F)F)C(F)(F)F");
+    same("p-Chlorophenyl dimethylthiophosphinate", "CP(=S)(C)OC1=CC=C(C=C1)Cl");
+    same("(4-Tert-butylphenyl)methyl-dichlorosilane", "CC(C)(C)C1=CC=C(C=C1)C[SiH](Cl)Cl");
+}
+
+#[test]
+fn n_locant_prefixes_are_siblings_of_a_chain_group() {
+    same("N,N-diethyl-4-methyl-4-hexen-2-ynylamine", "CCN(CC)CC#CC(=CC)C");
+    same("N,N-dimethyl-octoxyphosphonamidic acid", "CCCCCCCCOP(=O)(N(C)C)O");
+}
+
+#[test]
+fn lexichem_silane_and_phosphane_groups() {
+    same("1,1-Diethoxyethyl-[3-(4-methylpiperazin-1-yl)propyl]silane", "CCOC(C)(OCC)[SiH2]CCCN1CCN(CC1)C");
+    same("Ethoxymethyl-bis(3-methylbutoxy)silane", "CCOC[SiH](OCCC(C)C)OCCC(C)C");
+    same("(2-Methoxyphenyl)methyl-propylphosphane", "CCCPCC1=CC=CC=C1OC");
+}
+
+#[test]
+fn hyphenated_esters_and_acid_salts_of_basic_esters() {
+    same("Ethyl-(1,3-benzoxazol-2-yloxy)acetate", "CCOC(=O)COC1=NC2=CC=CC=C2O1");
+    same("(2-Ethylhexyl)-2,5-dihydroxybenzoate", "CCCCC(CC)COC(=O)C1=C(C=CC(=C1)O)O");
+    same("2-((Dimethylamino)methyl)-3-pyridinyl methylpentylcarbamate ethanedioate (1:1)", "CCCCCN(C)C(=O)OC1=C(N=CC=C1)CN(C)C.C(=O)(C(=O)O)O");
+    same("[(3R*,4R*)-1-(2-naphthylacetyl)-4-(piperidin-1-ylmethyl)pyrrolidin-3-yl]methanol", "C1CCN(CC1)C[C@@H]2CN(C[C@@H]2CO)C(=O)CC3=CC4=CC=CC=C4C=C3");
 }

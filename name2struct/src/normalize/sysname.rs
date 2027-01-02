@@ -26,6 +26,8 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = sulfoximine(n);
     let n = nitrilium(n);
     let n = fluorenylmethyl_ester(n);
+    let n = phenoxyacetic_ring_locants(n);
+    let n = whole_name_forms(n);
     compound_group_on_silane(n)
 }
 
@@ -59,6 +61,10 @@ fn missing_hyphens(n: Normalized) -> Normalized {
         "dibromo", "trimethyl", "trimethoxy", "trifluoro", "trichloro", "guanidino", "acetyl", "benzyl", "propyl", "butyl", "thia", "carboxy",
     ];
     let t = n.text.clone();
+    // ハイフンが 1 つもない題名 (`2(2methoxyphenoxy)propanoate`) は dehyphen.rs が全体を見て読む
+    if !t.contains('-') {
+        return n;
+    }
     let lo = t.to_ascii_lowercase();
     let b = lo.as_bytes();
     let mut hits: Vec<(usize, usize, String)> = vec![];
@@ -96,6 +102,10 @@ fn missing_hyphens(n: Normalized) -> Normalized {
                 hits.push((i, i, "-".into()));
             }
         }
+    }
+    // (読み直しの途中でハイフンが一部だけ戻った題名も同じ)
+    if hits.len() > t.matches('-').count() {
+        return n;
     }
     replace_hits(n, &t, hits)
 }
@@ -159,6 +169,8 @@ fn old_words(n: Normalized) -> Normalized {
         ("caprophenone", "hexanophenone"),
         ("mono-p-toluenesulfon", "p-toluenesulfon"),
         ("yl-oxy", "yloxy"),
+        ("(2-naphthylacetyl)", "((naphthalen-2-yl)acetyl)"),
+        ("(2-naphthylphenylamin", "((naphthalen-2-yl)(phenyl)amin"),
         ("(2h-benzopyran", "(2h-1-benzopyran"),
         ("[2h-benzopyran", "[2h-1-benzopyran"),
         ("-ortho-xylene$", "-1,2-dimethylbenzene"),
@@ -188,7 +200,9 @@ fn old_words(n: Normalized) -> Normalized {
         ("phosphonamidoate$", "phosphonamidate"),
         ("benzocyclobutane$", "benzocyclobutene"),
 
-        ("hexafluoroisoprop", "1,1,1,3,3,3-hexafluoroisoprop"),
+        ("hexafluoroisopropyl", "(1,1,1,3,3,3-hexafluoropropan-2-yl)"),
+        ("hexafluoroisopropoxy", "(1,1,1,3,3,3-hexafluoropropan-2-yl)oxy"),
+        ("thiophosphinate$", "phosphinothioate"),
     ];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
@@ -229,8 +243,13 @@ fn old_words(n: Normalized) -> Normalized {
                     continue;
                 }
                 "phosphinothious acid" if !prev.is_some_and(|c| c.is_ascii_lowercase() || matches!(c, b')' | b']' | b'}')) => continue,
-                "hexafluoroisoprop" if prev == Some(b'-') && i >= 2 && b[i - 2].is_ascii_digit() => continue,
-                "hexafluoroisoprop" if prev.is_some_and(|c| c.is_ascii_lowercase()) => continue,
+                // `1,1,1,3,3,3-hexafluoroisopropyl`: 前の番号ごと置き換える
+                "hexafluoroisopropyl" | "hexafluoroisopropoxy" if lo[..i].ends_with("1,1,1,3,3,3-") => {
+                    hits.push((i - 12, e, to));
+                    continue;
+                }
+                "hexafluoroisopropyl" | "hexafluoroisopropoxy" if prev.is_some_and(|c| c.is_ascii_lowercase()) => continue,
+                "thiophosphinate" if !prev.is_some_and(|c| c.is_ascii_lowercase() || c == b')') => continue,
                 _ => {}
             }
             hits.push((i, e, to));
@@ -399,21 +418,36 @@ fn fluorenylmethyl_ester(n: Normalized) -> Normalized {
     replace_hits(n, &t, hits)
 }
 
+/// `cyclohexylmethyl`, `1,1-diethoxyethyl`: 置換基の付いた methyl / ethyl / ethenyl (鎖のアルキル 2 つの並びは除く)。
+fn is_compound_alkyl(w: &str) -> bool {
+    let Some(head) = ["methyl", "ethyl", "ethenyl"].iter().filter_map(|x| w.strip_suffix(x)).min_by_key(|h| h.len()) else { return false };
+    let chain = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "octyl", "vinyl", "ethenyl", "allyl"];
+    ["yl", "oxy", "chloro", "fluoro", "bromo", "iodo"].iter().any(|x| head.ends_with(x)) && !chain.iter().any(|x| head == *x || head.strip_prefix("di") == Some(*x))
+}
+
 /// PubChem `1-cyclohexylethyl(dimethoxy)silane`, `dichloromethyl(phenyl)silane`: 先頭の括弧のない複合の基は 1 つの基。
 fn compound_group_on_silane(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let b = lo.as_bytes();
+    // `1,1-diethoxyethyl-[...]silane`, `diphenylphosphanylmethyl-diphenyl-...phosphane`: ハイフンの前も 1 つの基
+    if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) {
+        let cut = (1..b.len()).find(|&i| b[i] == b'-' && b[i - 1].is_ascii_lowercase());
+        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && is_compound_alkyl(&lo[..c])) {
+            return replace_hits(n, &t, vec![(0, 0, "(".into()), (c, c, ")".into())]);
+        }
+    }
     let Some(open) = lo.find('(') else { return n };
     let w = &lo[..open];
     let Some(close) = close_of(b, open) else { return n };
+    // `(4-tert-butylphenyl)methyl-dichlorosilane` (PubChem): `(環)methyl-` も 1 つの基
+    if open == 0 && !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) && lo[close + 1..].starts_with("methyl-") && lo[close + 8..].bytes().all(|c| c.is_ascii_lowercase()) {
+        return replace_hits(n, &t, vec![(0, 0, "[".into()), (close + 7, close + 7, "]".into())]);
+    }
     if w.contains([' ', ';']) || !matches!(&lo[close + 1..], "silane" | "phosphane" | "germane" | "stannane" | "borane" | "arsane") {
         return n;
     }
-    let Some(head) = ["methyl", "ethyl", "ethenyl"].iter().filter_map(|x| w.strip_suffix(x)).min_by_key(|h| h.len()) else { return n };
-    let chain = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "octyl", "vinyl", "ethenyl", "allyl"];
-    let compound = ["yl", "oxy", "chloro", "fluoro", "bromo", "iodo"].iter().any(|x| head.ends_with(x)) && !chain.iter().any(|x| head == *x || head.strip_prefix("di") == Some(*x));
-    if !compound {
+    if !is_compound_alkyl(w) {
         return n;
     }
     replace_hits(n, &t, vec![(0, 0, "(".into()), (open, open, ")".into())])
@@ -664,6 +698,9 @@ fn paren_fusion(n: Normalized) -> Normalized {
         // 後ろのハイフン: 後の成分が番号か名前で続くとき
         // (`[1,5-d]-as-triazin` の as- は残す)
         let tail = b.get(e + 1) == Some(&b'-') && !["-as-", "-s-", "-sym-", "-v-"].iter().any(|w| lo[e + 1..].starts_with(w)) && b.get(e + 2).is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+        // `thiino[6,5-d]-1,3-thiazolin-2-one`: 部分的に飽和した複素環の名前は oline.rs などが番号ごと読む
+        let ring_word: String = lo[e + 1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == '-' || c == ',').chars().take_while(char::is_ascii_lowercase).collect();
+        let tail = tail && !["olin", "olidin", "perhydro"].iter().any(|w| ring_word.contains(w)) || tail && ring_word.contains("quinolin");
         if !(dash || round || tail) {
             continue;
         }
@@ -801,4 +838,60 @@ fn o_compound_alkyl(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// `2-acetylamino-4-chlorophenoxyacetate`: 酢酸の位置は 2 だけなので、後に別の番号が続けば全部がベンゼン環のもの。
+fn phenoxyacetic_ring_locants(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let Some(i) = ["phenoxyacet", "phenylthioacet", "phenylsulfanylacet"].iter().find_map(|w| lo.find(w).map(|i| i + w.len() - 4)) else { return n };
+    let st = lo[..i].rfind(' ').map_or(0, |k| k + 1);
+    if !lo[st..].starts_with("2-") || !["acetic acid", "acetate", "acetamide"].iter().any(|w| lo[i..].starts_with(w)) {
+        return n;
+    }
+    // 深さ 0 の `数字-`
+    let mut locs = vec![];
+    let mut depth = 0i32;
+    for k in st..i {
+        match b[k] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            c if depth == 0 && c.is_ascii_digit() && (k == st || b[k - 1] == b'-') && b.get(k + 1) == Some(&b'-') => locs.push(c),
+            // `N-`, `3,5-` などがあれば読まない
+            b',' | b'\'' if depth == 0 => return n,
+            _ => {}
+        }
+        if depth < 0 || depth == 0 && t.as_bytes()[k] == b'N' {
+            return n;
+        }
+    }
+    let distinct = locs.iter().collect::<std::collections::BTreeSet<_>>().len() == locs.len();
+    if depth != 0 || locs.len() < 2 || !distinct || !locs.iter().all(|c| (b'2'..=b'6').contains(c)) {
+        return n;
+    }
+    replace_hits(n, &t, vec![(st, st, "(".into()), (i, i, ")".into())])
+}
+
+/// 名前全体の形で決まるもの: `trifluoromethylperoxycyclohexane`, `cis-divinylthiirane`, `bis(4-bromophenyl)aniline`。
+fn whole_name_forms(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if let Some(r) = lo.strip_prefix("trifluoromethyl") {
+        if ["peroxy", "sulfanyl", "sulfinyl", "sulfonyl", "thio"].iter().any(|w| r.starts_with(w)) {
+            return replace_hits(n, &t, vec![(0, 0, "(".into()), (15, 15, ")".into())]);
+        }
+    }
+    if let Some(r) = lo.strip_prefix("cis-di").or_else(|| lo.strip_prefix("trans-di")) {
+        if ["oxirane", "thiirane", "aziridine"].iter().any(|w| r.strip_suffix(w).is_some_and(|x| x.ends_with("yl") && x.bytes().all(|c| c.is_ascii_lowercase()))) {
+            let at = lo.len() - r.len() - 2;
+            return replace_hits(n, &t, vec![(at, at, "2,3-".into())]);
+        }
+    }
+    // トリアリールアミン
+    let aryl2 = lo == "diphenylaniline" || lo.starts_with("bis(") && close_of(lo.as_bytes(), 3).is_some_and(|e| &lo[e + 1..] == "aniline" && lo[..e].ends_with("yl") && (lo[..e].ends_with("phenyl") || lo[..e].ends_with("-4-yl")));
+    if aryl2 {
+        return replace_hits(n, &t, vec![(0, 0, "N,N-".into())]);
+    }
+    n
 }
