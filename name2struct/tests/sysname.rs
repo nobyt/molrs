@@ -319,5 +319,6 @@ fn pruned_readings_do_not_leave_a_bare_group_behind() {
 #[test]
 fn hyphen_inside_a_numbered_silane_group() {
     same("3-Methyl-butenyltriethoxysilane", "CCO[Si](C=CC(C)C)(OCC)OCC");
+    same("1-Methoxyethoxy-di(propan-2-yl)silane", "CC(C)[SiH](C(C)C)OC(C)OC");
     same("1-Bromoprop-2-enyl(dipropyl)silane", "CCC[SiH](CCC)C(C=C)Br");
 }

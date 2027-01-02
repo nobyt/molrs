@@ -482,7 +482,9 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     // `1,1-diethoxyethyl-[...]silane`, `diphenylphosphanylmethyl-diphenyl-...phosphane`: ハイフンの前も 1 つの基
     if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) {
         let cut = (1..b.len()).find(|&i| b[i] == b'-' && b[i - 1].is_ascii_lowercase());
-        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && is_compound_alkyl(&lo[..c])) {
+        // (`1-methoxyethoxy-di(propan-2-yl)silane`: 番号の付いた置換アルコキシも)
+        let alkoxy = |w: &str| w.as_bytes()[0].is_ascii_digit() && ["ethoxy", "propoxy", "butoxy"].iter().any(|x| w.strip_suffix(x).is_some_and(|h| h.ends_with(|c: char| c.is_ascii_lowercase())));
+        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{']) && (is_compound_alkyl(&lo[..c]) || alkoxy(&lo[..c]))) {
             return replace_hits(n, &t, vec![(0, 0, "(".into()), (c, c, ")".into())]);
         }
     }
