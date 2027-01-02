@@ -212,3 +212,17 @@ fn hyphenated_esters_and_acid_salts_of_basic_esters() {
     same("2-((Dimethylamino)methyl)-3-pyridinyl methylpentylcarbamate ethanedioate (1:1)", "CCCCCN(C)C(=O)OC1=C(N=CC=C1)CN(C)C.C(=O)(C(=O)O)O");
     same("[(3R*,4R*)-1-(2-naphthylacetyl)-4-(piperidin-1-ylmethyl)pyrrolidin-3-yl]methanol", "C1CCN(CC1)C[C@@H]2CN(C[C@@H]2CO)C(=O)CC3=CC4=CC=CC=C4C=C3");
 }
+
+#[test]
+fn deeply_nested_systematic_names_keep_the_right_reading() {
+    // 括弧ごとに読みが増え、正しい組み合わせが候補の上限で捨てられていた (PubChem の自動生成名)
+    same(
+        "[(3S,4R,6S)-4-acetyloxy-3-[(2S,4R,5S)-4,5-diacetyloxy-6-(acetyloxymethyl)-3-(phenylmethoxycarbonylamino)oxan-2-yl]oxy-5-(phenylmethoxycarbonylamino)-6-[(3S,4R)-1,2,4,6-tetraacetyloxy-5-[(2-methylpropan-2-yl)oxycarbonylamino]hexan-3-yl]oxyoxan-2-yl]methyl acetate",
+        "CC(=O)OCC1[C@H]([C@@H](C([C@@H](O1)O[C@@H]([C@@H](C(COC(=O)C)NC(=O)OC(C)(C)C)OC(=O)C)C(COC(=O)C)OC(=O)C)NC(=O)OCC2=CC=CC=C2)OC(=O)C)O[C@H]3C([C@H]([C@@H](C(O3)COC(=O)C)OC(=O)C)OC(=O)C)NC(=O)OCC4=CC=CC=C4",
+    );
+}
+
+#[test]
+fn cyclic_phosphate_anion() {
+    same("2-oxido-2-oxo-1,3,2-dioxaphosphinane", "C1COP(=O)(OC1)[O-]");
+}

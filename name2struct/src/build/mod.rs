@@ -1763,6 +1763,12 @@ fn amine_numbered_prefixes(s: &SubstAst) -> Option<SubstAst> {
 /// (`2-phenylethylamino` = (2-phenylethyl)amino、`(4-nitrophenyl)sulfonylamino`)。
 /// 括弧のない接頭語が前の接頭語にハイフンなしで続くときは、前の接頭語をそれに入れ子にした読みを
 /// 先に試し ([`regroup_variants`])、だめなら書かれたままの読みに戻る。
+/// 置換基 1 つが、外の文脈なしで組み立てられるか (parser が括弧の中の読みを絞るのに使う)。
+pub(crate) fn substituent_builds(s: &SubstAst) -> bool {
+    SUBST_STEPS.with(|c| c.set(0));
+    build_subst(s, &mut Ctx::default()).is_ok()
+}
+
 fn build_subst(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
     let outside = ctx.pending_oxides.is_some();
     let flags = (ctx.no_omega, IN_MULT_UNIT.with(|c| c.get()), SI_GROUP_ONE.with(|c| c.get()));
@@ -4304,7 +4310,15 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         });
                         // `sodium 2-oxido-1,3,2-dioxaphosphinane 2-oxide` (PubChem): 同じ位置の語 oxide が =O
                         let oxide_word = ctx.pending_oxides.as_ref().is_some_and(|(_, ls, _, _)| ls.iter().any(|x| x.text == l.text)) && f.free_valence(a) >= 1;
-                        if paired && f.atoms[a].lambda.is_some() || oxide_word {
+                        // λ のない `2-oxido-2-oxo-1,3,2-dioxaphosphinane` (PubChem の環状リン酸の陰イオン) も。
+                        // ほかに基のない `2-oxido-1,3,2-dioxaphosphinane` は P(III) の −O−
+                        let phosphorus = el == "P" && f.atoms[a].lambda.is_none() && f.neighbors(a).len() == 2;
+                        let alone = s.prefixes.iter().filter(|p2| p2.locants.iter().any(|l2| l2.text == l.text)).count() == 1
+                            && !s.suffixes.iter().any(|x| x.locants.iter().any(|l2| l2.text == l.text));
+                        if phosphorus && paired {
+                            f.atoms[a].lambda = Some(5);
+                        }
+                        if paired && f.atoms[a].lambda.is_some() || oxide_word || phosphorus && alone && pre.mult == 1 {
                             ox.charge = -1;
                             let o = f.add_atom(ox);
                             f.add_bond(a, o, 1);

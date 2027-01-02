@@ -393,6 +393,13 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
     }
     if cut {
+        // 括弧の中を、単独で組み立てられる読みだけに絞る (候補を増やすより速く、深い入れ子でも正しい読みが残る)
+        if let Ok(r) = parser::buildable_inner(1, || parse_single(name)) {
+            return Ok(r);
+        }
+        if over_budget() {
+            return Err(err);
+        }
         if let Ok(r) = parser::wide(3, || parse_single(name)) {
             return Ok(r);
         }
@@ -401,6 +408,12 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
         }
         // (括弧の中だけを広げる。語全体の候補は増やさない)
         if let Ok(r) = parser::wide_inner(9, || parse_single(name)) {
+            return Ok(r);
+        }
+        if over_budget() {
+            return Err(err);
+        }
+        if let Ok(r) = parser::buildable_inner(3, || parse_single(name)) {
             return Ok(r);
         }
     }
