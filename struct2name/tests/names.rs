@@ -1197,7 +1197,7 @@ fn homogeneous_chains_and_rings() {
         ("[SiH3][SiH2]CCO", "2-disilanylethan-1-ol"),
         ("C[Si](C)(C)[Si](C)(C)CCO", "2-(pentamethyldisilanyl)ethan-1-ol"),
         ("C[SiH2][SiH2]CCO", "2-(2-methyldisilan-1-yl)ethan-1-ol"),
-        ("C[Si](C)(C)[Si](C)(C)O[Si](C)(C)C", "trimethyl[(pentamethyldisilanyl)oxy]silane"),
+        ("C[Si](C)(C)[Si](C)(C)O[Si](C)(C)C", "1,1,1,2,2-pentamethyl-2-[(trimethylsilyl)oxy]disilane"),
         ("S1SSSSSSS1", "octathiocane"),
         ("C1=NN=NN1", "1H-tetrazole"),
         ("S1SSCC1", "1,2,3-trithiolane"),
@@ -2779,6 +2779,56 @@ fn oxoanions_charged_on_the_centre() {
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want, "{smi}");
     }
+}
+
+/// ニトリリウムとハロニウム (P-73.1.1.2, P-73.1.2.1)
+#[test]
+fn nitrilium_and_halonium() {
+    check(&[
+        ("CC#[NH+]", "acetonitrilium"),
+        ("CC#[N+]C", "N-methylacetonitrilium"),
+        ("c1ccccc1C#[NH+]", "benzonitrilium"),
+        ("Clc1ccccc1C#[N+]c1ccccc1", "2-chloro-N-phenylbenzonitrilium"),
+        ("C[N+]#CC1CC1", "N-methylcyclopropanecarbonitrilium"),
+        ("C[N+]#CCCC#[N+]C", "N1,N4-dimethylbutanebis(nitrilium)"),
+        ("C[N+]#Cc1ccc(C#[N+]C)cc1", "N1,N4-dimethylbenzene-1,4-bis(carbonitrilium)"),
+        ("CC#[N+][O-]", "acetonitrile oxide"),
+        ("[Cl+](C)C", "dimethylchloranium"),
+        ("C[Cl+]C(C)=O", "acetyl(methyl)chloranium"),
+        ("c1ccccc1[Br+]c1ccccc1", "diphenylbromanium"),
+    ]);
+}
+
+/// 同じ元素の鎖どうしの倍数命名 (P-51.3) と、鎖の中のイオン (P-73.1.1.2, P-73.2.2.1)
+#[test]
+fn linked_chains_and_chain_ions() {
+    check(&[
+        ("[SiH3][SiH2]C[SiH2][SiH3]", "1,1'-methylenebis(disilane)"),
+        ("CSSSCCSSSC", "1,1'-(ethane-1,2-diyl)bis(3-methyltrisulfane)"),
+        ("C[Si](C)(C)[Si](C)(C)O[Si](C)(C)[Si](C)(C)C", "1,1'-oxybis(1,1,2,2,2-pentamethyldisilane)"),
+        ("CN(C)C(=S)SSSSC(=S)N(C)C", "bis(dimethylcarbamothioyl)tetrasulfane"),
+        // 短い鎖の原子が先にあっても、長い鎖が母体
+        ("C[SiH2]C[SiH2][SiH3]", "[(methylsilyl)methyl]disilane"),
+        ("CS[S+](C)SC", "1,2,3-trimethyltrisulfan-2-ium"),
+        ("CSS[S+]", "3-methyltrisulfan-1-ylium"),
+        ("C[P+](C)(C)P(Cl)Cl", "2,2-dichloro-1,1,1-trimethyldiphosphan-1-ium"),
+        ("C[Si](C)(C)[Si+](C)[Si](C)(C)C", "heptamethyltrisilan-2-ylium"),
+        ("[PH2][PH-]", "diphosphan-1-ide"),
+        ("C[N+](C)(C)N(C)C", "pentamethylhydrazinium"),
+        ("C[N+](C)(C)NC", "1,1,1,2-tetramethylhydrazin-1-ium"),
+    ]);
+}
+
+/// ハロゲンの違う二酸のハロゲン化物 (P-65.5.1.1)
+#[test]
+fn mixed_diacyl_halides() {
+    check(&[
+        ("ClC(=O)CCC(=O)Br", "butanedioyl bromide chloride"),
+        ("O=C(Cl)C(=O)Br", "oxalyl bromide chloride"),
+        ("FC(=O)c1ccc(cc1)C(=O)Cl", "benzene-1,4-dicarbonyl chloride fluoride"),
+        // 非対称なら、どちらがどのハロゲンか書けない
+        ("FC(=O)CC(C)C(=O)Cl", "4-chloro-3-methyl-4-oxobutanoyl fluoride"),
+    ]);
 }
 
 /// InChI のプロトンの層が原子の並び順で変わっても、正準 SMILES が同じなら同じ構造

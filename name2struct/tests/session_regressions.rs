@@ -3621,3 +3621,13 @@ fn unlocanted_morpholinyl_and_tetrahydroquinolyl_are_n_yl() {
     same("2-(morpholinyl)ethanol", "C(CN1CCOCC1)O");
     same("2-morpholinylmethanol", "OCC1CNCCO1");
 }
+
+/// ニトリリウム (P-73.1.2.1)
+#[test]
+fn nitrilium_names() {
+    same("acetonitrilium", "CC#[NH+]");
+    same("N-(3-chlorophenyl)acetonitrilium", "CC#[N+]c1cccc(Cl)c1");
+    same("N-cyclohexylformonitrilium", "C#[N+]C1CCCCC1");
+    same("butanebis(nitrilium)", "[NH+]#CCCC#[NH+]");
+    same("N1,N4-dimethylbenzene-1,4-bis(carbonitrilium)", "C[N+]#Cc1ccc(C#[N+]C)cc1");
+}
