@@ -245,7 +245,7 @@ pub fn candidates(name: &str) -> Vec<String> {
     let b = name.as_bytes();
     let glued = b.windows(2).any(|w| (w[0].is_ascii_alphabetic() && w[1].is_ascii_digit()) || (w[0].is_ascii_digit() && w[1].is_ascii_alphabetic()) || (w[0] == b')' && w[1].is_ascii_digit()))
         // `2((4(acetylamino)benzoyl)amino)benzoicacid`: 番号の後がどれも括弧
-        || b[0].is_ascii_digit() && b.get(1) == Some(&b'(');
+        || b.first().is_some_and(u8::is_ascii_digit) && b.get(1) == Some(&b'(');
     if !glued || name.len() < 8 {
         return Vec::new();
     }

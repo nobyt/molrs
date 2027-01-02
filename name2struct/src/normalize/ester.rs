@@ -397,7 +397,10 @@ pub(super) fn hyphen_ester_alkyl(n: Normalized) -> Normalized {
     }
     const ALK: &[&str] = &["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "benzyl", "phenyl", "allyl"];
     // `(S)-methyl-2-amino-3-phenylpropanoate`, `(R,E)-tert-butyl-2-...`: 先頭の立体記述子は酸の語へ移す
-    let st = if lo.starts_with('(') {
+    // (`trans-Methyl-4-…carboxylate`, `(+/-)-tert-butyl-2-…` も)
+    let st = if let Some(w) = ["trans-", "cis-", "rac-", "(+/-)-", "(+)-", "(-)-"].iter().find(|w| lo.starts_with(**w)) {
+        w.len()
+    } else if lo.starts_with('(') {
         lo.find(")-").filter(|&c| lo[1..c].bytes().all(|x| matches!(x, b'r' | b's' | b'e' | b'z' | b',' | b'*') || x.is_ascii_digit())).map_or(0, |c| c + 2)
     } else {
         0

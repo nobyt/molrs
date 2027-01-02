@@ -32,6 +32,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = fluorenylmethyl_ester(n);
     let n = phenoxyacetic_ring_locants(n);
     let n = whole_name_forms(n);
+    let n = ring_yl_carbamate(n);
     compound_group_on_silane(n)
 }
 
@@ -404,7 +405,8 @@ fn sulfoximine(n: Normalized) -> Normalized {
     let mut im = vec![];
     for (k, &c) in cuts.iter().enumerate() {
         let e = cuts.get(k + 1).map_or(b.len(), |x| x - 1);
-        let part = t[c + 2..e].to_string();
+        // (`S-S-…` のように中身がない)
+        let Some(part) = t.get(c + 2..e).filter(|x| !x.is_empty()).map(str::to_string) else { return n };
         if b[c] == b's' { s.push(part) } else { im.push(part) }
     }
     let (Ok([a, c]), true) = (<[String; 2]>::try_from(s), im.len() < 2) else { return n };
@@ -448,6 +450,11 @@ fn fluorenylmethyl_ester(n: Normalized) -> Normalized {
 
 /// `cyclohexylmethyl`, `1,1-diethoxyethyl`: 置換基の付いた methyl / ethyl / ethenyl (鎖のアルキル 2 つの並びは除く)。
 fn is_compound_alkyl(w: &str) -> bool {
+    // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
+    // 番号で始まれば 1 つの基
+    if w.starts_with(|c: char| c.is_ascii_digit()) && (w.ends_with("yl") || w.ends_with("oxy")) {
+        return true;
+    }
     let Some(head) = ["methyl", "ethyl", "ethenyl"].iter().filter_map(|x| w.strip_suffix(x)).min_by_key(|h| h.len()) else { return false };
     let chain = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "octyl", "vinyl", "ethenyl", "allyl"];
     ["yl", "oxy", "chloro", "fluoro", "bromo", "iodo"].iter().any(|x| head.ends_with(x)) && !chain.iter().any(|x| head == *x || head.strip_prefix("di") == Some(*x))
@@ -955,4 +962,26 @@ fn bis_fusion_prefix(n: Normalized) -> Normalized {
         }
     }
     replace_hits(n, &t, hits)
+}
+
+/// `…furan-3-yl-N-[(1S,2R)-…]carbamate`: 番号の付いた環の yl と N- のあいだのハイフンはエステルの切れ目。
+fn ring_yl_carbamate(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    if lo.contains([' ', ';']) || !lo.ends_with("carbamate") {
+        return n;
+    }
+    let b = lo.as_bytes();
+    let mut depth = 0i32;
+    for i in 0..b.len() {
+        match b[i] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'-' if depth == 0 && t[i..].starts_with("-N-") && lo[..i].ends_with("-yl") => {
+                return replace_hits(n, &t, vec![(i, i + 1, " ".into())]);
+            }
+            _ => {}
+        }
+    }
+    n
 }

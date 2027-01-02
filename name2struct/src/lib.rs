@@ -374,6 +374,18 @@ fn parse_here(name: &str) -> Result<ParseResult, BuildError> {
                 _ => r,
             });
         }
+        // `(S)-benzothiazol-2-ylmethyl 2-(arylsulfonamido)propanoate`: 先頭の番号なしの記述子に合う中心がアルコールの
+        // 側になければ、酸の側のもの
+        Ok(r) if fallback::any_unresolved(&r) && fallback::lead_stereo_on_acid(name).is_some() => {
+            let moved = fallback::lead_stereo_on_acid(name).unwrap_or_default();
+            return Ok(match parse_single(&moved) {
+                Ok(mut r2) if !fallback::any_unresolved(&r2) => {
+                    retarget_result(&mut r2, name);
+                    r2
+                }
+                _ => r,
+            });
+        }
         Ok(mut r) => {
             if name.to_ascii_lowercase().contains(" sulfoxide") {
                 fallback::sulfoxide_centre(&mut r);
