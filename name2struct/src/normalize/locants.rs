@@ -1,5 +1,6 @@
 //! ロカントの書き方の揺れ (プライム・o/m/p・括弧・ハイフンの位置・元素のロカント)。
 
+use crate::AfterLast;
 use super::*;
 
 /// `1-Monooleoylglycerol`, `2-monohexadecenoylglycerol`: ロカントの後の mono は落とす
@@ -872,7 +873,7 @@ pub(super) fn locant_paren_hyphen(n: Normalized) -> Normalized {
         if b[i] != b'(' || !b[i - 1].is_ascii_digit() || !b[i + 1].is_ascii_lowercase() {
             continue;
         }
-        let ds = t[..i].rfind(|c: char| !c.is_ascii_digit()).map_or(0, |k| k + 1);
+        let ds = t[..i].after_last(|c: char| !c.is_ascii_digit());
         if ds > 0 && !matches!(b[ds - 1], b'-' | b'(' | b'[' | b'{' | b' ') {
             continue;
         }

@@ -1,5 +1,6 @@
 //! ペプチド (3 文字略号・アシル名の並び・p-ニトロアニリド) とアミノ酸の立体。
 
+use crate::AfterLast;
 use super::*;
 
 /// アシル基の名前 (`alanyl`) から AA の行へ。
@@ -113,7 +114,7 @@ pub(super) fn aminoacyl_config(n: Normalized) -> Normalized {
         let mut st = i;
         let mut pre = String::new();
         if i >= 2 && b[i - 1] == b'-' {
-            let ps = t[..i - 1].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == ',' || c == '\'' || c == '-')).map_or(0, |k| k + 1);
+            let ps = t[..i - 1].after_last(|c: char| !(c.is_ascii_alphanumeric() || c == ',' || c == '\'' || c == '-'));
             let chunk = &t[ps..i - 1];
             let head_ok = ps == 0 || matches!(b[ps - 1], b'(' | b'[' | b'{' | b' ');
             let shape = chunk.split_once('-').is_some_and(|(l, w)| {

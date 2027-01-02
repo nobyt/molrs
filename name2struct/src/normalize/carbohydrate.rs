@@ -1,5 +1,6 @@
 //! 糖・配糖体・フラボノイド配糖体の名前。
 
+use crate::AfterLast;
 use super::*;
 
 /// CAS の糖・ヌクレオシド `3',5'-bis-O-[(...)silyl]`, `2',3',5'-tri-O-acetyl`: 倍数の後の `O-` を
@@ -498,7 +499,7 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
                 }
             }
             let Some(h) = h.strip_suffix('-') else { continue };
-            let st = h.rfind(|c: char| !(c.is_ascii_digit() || c == ',')).map_or(0, |i| i + 1);
+            let st = h.after_last(|c: char| !(c.is_ascii_digit() || c == ','));
             // (`13-deoxy` などの大きい位置はアグリコンのもの)
             if st > 0 && h.as_bytes()[st - 1].is_ascii_alphanumeric() {
                 continue;
@@ -1063,7 +1064,7 @@ pub(super) fn nucleoside_thio(n: Normalized) -> Normalized {
             let head = &lo[..k];
             let head = head.strip_suffix("tri").or_else(|| head.strip_suffix("di")).unwrap_or(head);
             let Some(h) = head.strip_suffix('-') else { continue };
-            let st = h.rfind(|c: char| !(c.is_ascii_digit() || c == '\'' || c == ',')).map_or(0, |p| p + 1);
+            let st = h.after_last(|c: char| !(c.is_ascii_digit() || c == '\'' || c == ','));
             let locs: Vec<String> = h[st..].split(',').map(str::to_string).collect();
             // (`4'-thio` は環の O4' を S に置き換える別の意味: 扱わない)
             if locs.is_empty() || !locs.iter().all(|l| l.len() >= 2 && l != "4'" && l.ends_with('\'') && l[..l.len() - 1].bytes().all(|c| c.is_ascii_digit())) {

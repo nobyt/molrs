@@ -1,6 +1,7 @@
 //! 枝分かれした糖鎖 `alpha-L-rhamnopyranosyl-(1->2)-[alpha-L-rhamnopyranosyl-(1->4)]-beta-D-glucopyranoside` (2-Carb-37)
 //! を入れ子の O-グリコシルの接頭語にする。直鎖は [`super::carbohydrate::glyco_chain`]。
 
+use crate::AfterLast;
 use super::carbohydrate::glyco_linkage;
 use super::*;
 
@@ -238,7 +239,7 @@ pub(super) fn sapogenins(n: Normalized) -> Normalized {
         for (k, _) in lo.match_indices(stem) {
             for en in ["-en-", "-dien-", "-ene-", "-diene-"] {
                 let Some(h) = lo[..k].strip_suffix(en) else { continue };
-                let s = h.rfind(|c: char| !(c.is_ascii_digit() || matches!(c, ',' | '(' | ')'))).map_or(0, |x| x + 1);
+                let s = h.after_last(|c: char| !(c.is_ascii_digit() || matches!(c, ',' | '(' | ')')));
                 if s == h.len() || s > 0 && b[s - 1] != b'-' || !b[s].is_ascii_digit() {
                     continue;
                 }

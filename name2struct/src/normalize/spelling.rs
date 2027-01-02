@@ -1,5 +1,6 @@
 //! 綴りの揺れの表 (古い名前・CAS・業者の綴り → 読める形)。
 
+use crate::AfterLast;
 use super::*;
 
 /// 文字列に出てくる 3 文字の組の集合。長い表の語のうち、明らかに出てこないものを飛ばすため
@@ -1775,7 +1776,7 @@ pub(super) fn spelling_variants(mut n: Normalized) -> Normalized {
             }
             // `dipentoxyphosphoryl`, `dioctadecoxy`: 倍数の付いたものはそのまま (alkyloxy に開くと読めない)
             if to.ends_with("yloxy") && from != "siloxy" {
-                let chunk_start = lo[..i].rfind(|c: char| !c.is_ascii_alphabetic()).map_or(0, |k| k + 1);
+                let chunk_start = lo[..i].after_last(|c: char| !c.is_ascii_alphabetic());
                 let chunk = &lo[chunk_start..i];
                 const STEMS: &[&str] = &["", "un", "do", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "icosa"];
                 if ["di", "tri", "tetra", "bis", "tris"].iter().any(|m| chunk.strip_prefix(m).is_some_and(|r| STEMS.contains(&r))) {
@@ -2741,7 +2742,7 @@ pub(super) fn p_amide_locant(n: Normalized) -> Normalized {
         for (e, _) in lo.match_indices(tail) {
             let Some(k) = t[..e].rfind("p-") else { continue };
             // `p,p-`, `n,n',p-`
-            let st = t[..k].rfind(|c: char| !matches!(c, ',' | '\'' | 'n' | 'N' | 'p')).map_or(0, |x| x + 1);
+            let st = t[..k].after_last(|c: char| !matches!(c, ',' | '\'' | 'n' | 'N' | 'p'));
             let lead = st == 0 || matches!(t.as_bytes()[st - 1], b'-' | b' ' | b'(');
             // 基の名前が続くところまで (`p-tolyl` は 4-メチルフェニル)
             if !lead || t[k + 2..e].contains(['-', ' ', '(']) || lo[k..].starts_with("p-tolyl") {
@@ -3180,7 +3181,7 @@ pub(super) fn primed_dipyridyl(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let Some(k) = lo.find("'-dipyridyl") else { return n };
-    let s = lo[..k].rfind(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\'')).map_or(0, |p| p + 1);
+    let s = lo[..k].after_last(|c: char| !(c.is_ascii_digit() || c == ',' || c == '\''));
     if s != 0 && !matches!(lo.as_bytes()[s - 1], b' ' | b'(' | b'[') {
         return n;
     }
@@ -4122,7 +4123,7 @@ pub(super) fn unbracketed_substituent_stereo(n: Normalized) -> Normalized {
         let p = i + off;
         i = p + 2;
         // 前はロカント (`2`, `4'`, `N3`, `N`) で、その前は語頭か区切り
-        let ls = t[..p].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '\'')).map_or(0, |q| q + 1);
+        let ls = t[..p].after_last(|c: char| !(c.is_ascii_alphanumeric() || c == '\''));
         let loc = &t[ls..p];
         let loc_ok = !loc.is_empty()
             && (loc.bytes().all(|c| c.is_ascii_digit() || c == b'\'') || loc.starts_with('N') && loc[1..].bytes().all(|c| c.is_ascii_digit() || c == b'\''));

@@ -4,6 +4,7 @@
 //! 鎖をアルカンの置換体の系統名 (`1,2-dihydroxy-3-[(X)amino]-4-[(Y)oxy]pentane`) にして読み、立体は Fischer 投影の左右を
 //! 空間配置で置き、最後に `anhydro` の 2 つの OH を 1 つの O にまとめる。
 
+use crate::AfterLast;
 use crate::structure::{Component, StereoDescriptor, StereoMode};
 use crate::ParseResult;
 
@@ -198,7 +199,7 @@ pub(crate) fn parse_anhydro_sugar(name: &str) -> Option<ParseResult> {
     }
     let h = &name[..i];
     let h1 = h.strip_suffix("di").or_else(|| h.strip_suffix("Di")).unwrap_or(h).strip_suffix('-')?;
-    let start = h1.rfind(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | ':')).map_or(0, |k| k + 1);
+    let start = h1.after_last(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | ':'));
     let pairs: Vec<&str> = h1[start..].split(':').collect();
     if pairs.len() > MARKS.len() || (pairs.len() == 2) != (h1.len() + 1 != h.len()) {
         return None;
