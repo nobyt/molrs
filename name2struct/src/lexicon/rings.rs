@@ -160,6 +160,7 @@ static TABLE: &[RingDef] = &[
     r("1-benzoselenophene", "1-benzoselenophen", "[se]1ccc2ccccc12", INDENE, sets::MODERN),
     r("benzoselenophene", "benzoselenophen", "[se]1ccc2ccccc12", INDENE, OLD_GIN),
     r("benzo[b]selenophene", "benzo[b]selenophen", "[se]1ccc2ccccc12", INDENE, sets::OLD),
+    r("2-benzotellurophene", "2-benzotellurophen", "c1[te]cc2ccccc12", INDENE, sets::MODERN),
     r("1-benzotellurophene", "1-benzotellurophen", "[te]1ccc2ccccc12", INDENE, sets::MODERN),
     r("benzotellurophene", "benzotellurophen", "[te]1ccc2ccccc12", INDENE, OLD_GIN),
     // `phloroglucinol` = benzene-1,3,5-triol

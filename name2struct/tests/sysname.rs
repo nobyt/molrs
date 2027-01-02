@@ -497,3 +497,13 @@ fn located_diesters_of_substituted_phthalates() {
     same("1-methyl 4-octyl terephthalate", "CCCCCCCCOC(=O)C1=CC=C(C=C1)C(=O)OC");
     same("1-(2-methoxyethyl) 3-methyl 5-nitroisophthalate", "COCCOC(=O)C1=CC(=CC(=C1)[N+](=O)[O-])C(=O)OC");
 }
+
+#[test]
+fn partial_ester_salts_and_perfluoro_brackets() {
+    same("4-(2,4-Dichlorobenzyl)piperazine-1,2-dicarboxylic acid 1-tert-butyl ester hydrochloride", "CC(C)(C)OC(=O)N1CCN(CC1C(=O)O)CC1=C(Cl)C=C(Cl)C=C1.Cl");
+    same("(S)-2,5-dihydropyrrole-1,2-dicarboxylic acid 1-benzyl ester 2-methyl ester hydrochloride", "COC(=O)[C@@H]1C=CCN1C(=O)OCC1=CC=CC=C1.Cl");
+    same("Perfluoro(methylcyclohexane)", "FC(F)(F)C1(F)C(F)(F)C(F)(F)C(F)(F)C(F)(F)C1(F)F");
+    same("phenyl (6-quinoxalinyl)methanone", "O=C(C1=CC=CC=C1)C1=CC2=NC=CN=C2C=C1");
+    same("2-aminoethanol-HCl salt", "NCCO.Cl");
+    same("2-ethyl-1,3-dihydro-2-benzotellurophen-2-ium", "CC[Te+]1CC2=CC=CC=C2C1");
+}
