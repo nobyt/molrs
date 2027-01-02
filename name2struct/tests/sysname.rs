@@ -322,3 +322,32 @@ fn hyphen_inside_a_numbered_silane_group() {
     same("1-Methoxyethoxy-di(propan-2-yl)silane", "CC(C)[SiH](C(C)C)OC(C)OC");
     same("1-Bromoprop-2-enyl(dipropyl)silane", "CCC[SiH](CCC)C(C=C)Br");
 }
+
+#[test]
+fn numbered_alkyl_before_a_hyphenated_ring_ylamine() {
+    // `2-propyl-quinazolin-4-ylamine` の 2-propyl は環の 2 位のプロピル (N-イソプロピルではない)
+    same("2-Propyl-benzo[4,5]furo[3,2-d]pyrimidin-4-ylamine", "CCCC1=NC2=C(C(=N1)N)OC3=CC=CC=C32");
+    same("Cyclopropylmethyl-[2-(6-fluoro-1H-indol-3-yl)-ethyl]-amine", "C1CC1CNCCC2=CNC3=C2C=CC(=C3)F");
+    same("benzylmethyl-(2-phenylethyl)-amine", "CN(CC1=CC=CC=C1)CCC1=CC=CC=C1");
+}
+
+#[test]
+fn locant_one_of_alkoxycarbonylmethyl_goes_outside() {
+    same("1-ethoxycarbonylmethylindole", "CCOC(=O)CN1C=CC2=CC=CC=C21");
+}
+
+#[test]
+fn morpholinyl_without_its_own_locant_is_n_yl() {
+    same("1-Morpholinyl-3-aminoisoquinoline", "C1COCCN1C2=NC(=CC3=CC=CC=C32)N");
+    same("2,4-dimorpholinylpyrimidine", "C1COCCN1C2=NC(=NC=C2)N3CCOCC3");
+    same("4-morpholinylaniline", "C1COCCN1C2=CC=C(N)C=C2");
+    same("4-(2-morpholinyl)aniline", "C1NCCOC1C2=CC=C(N)C=C2");
+}
+
+#[test]
+fn phosphonic_acids_diesters_and_n_siblings() {
+    same("(Biphenyl-3-ylamino)methylenediphosphonic acid", "C1=CC=C(C=C1)C2=CC(=CC=C2)NC(P(=O)(O)O)P(=O)(O)O");
+    same("Bis(4-methoxybenzyl)-3-hydroxycyclobutane-1,1-dicarboxylate", "COC1=CC=C(C=C1)COC(=O)C2(CC(C2)O)C(=O)OCC3=CC=C(C=C3)OC");
+    same("Ethyl 4-[(5-cyano-6-ethoxy-6-oxohexyl)tosylamino]benzoate", "CCOC(=O)C1=CC=C(C=C1)N(CCCCC(C#N)C(=O)OCC)S(=O)(=O)C2=CC=C(C=C2)C");
+    same("Diethylaminophosphine", "CCN(CC)P");
+}
