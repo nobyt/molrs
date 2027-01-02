@@ -3360,7 +3360,7 @@ fn ring_amido(n: Normalized) -> Normalized {
             continue;
         }
         let stem = &head[..ls];
-        let ring = stem.ends_with(']') || ["ene", "ine", "ole", "ane", "azine", "azole"].iter().any(|x| stem.ends_with(x)) && !["ethene", "propene", "ethane", "propane", "butane", "pentane", "hexane", "methane"].iter().any(|x| stem.ends_with(x));
+        let ring = stem.ends_with(']') || ["furan", "pyran", "ene", "ine", "ole", "ane", "azine", "azole"].iter().any(|x| stem.ends_with(x)) && !["ethene", "propene", "ethane", "propane", "butane", "pentane", "hexane", "methane"].iter().any(|x| stem.ends_with(x));
         if ring {
             hits.push((p + 1, p + 6, "carboxamido".to_string()));
         }

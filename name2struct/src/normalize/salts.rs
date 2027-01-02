@@ -44,9 +44,21 @@ pub(super) fn ester_acid_salt(n: Normalized) -> Normalized {
         ("malonate", "malonic acid"),
         ("tartrate", "tartaric acid"),
         ("citrate", "citric acid"),
+        ("oxalate", "oxalic acid"),
+        ("ethanedioate", "oxalic acid"),
+        ("butanedioate", "succinic acid"),
+        ("perchlorate", "perchloric acid"),
+        ("(z)-2-butenedioate", "maleic acid"),
+        ("(2z)-2-butenedioate", "maleic acid"),
+        ("(2z)-but-2-enedioate", "maleic acid"),
+        ("(e)-2-butenedioate", "fumaric acid"),
+        ("(2e)-2-butenedioate", "fumaric acid"),
+        ("(2e)-but-2-enedioate", "fumaric acid"),
     ];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
+    // `… ethanedioate (1:1)`
+    let lo = lo.strip_suffix(" (1:1)").unwrap_or(&lo);
     if t.contains(';') || ["onia", "ium", "onio"].iter().any(|x| lo.contains(x)) || !["amin", "amid", "az", "pyr", "piper", "morph", "indol", "quin"].iter().any(|x| lo.contains(x)) {
         return n;
     }
@@ -103,7 +115,7 @@ pub(super) fn aza_perhydro(n: Normalized) -> Normalized {
                 && inner.chars().filter(char::is_ascii_lowercase).count() <= 3
         };
         let fused = fusion || lo[end..].starts_with("o[");
-        let new = match (hetero.iter().any(|h| word == *h), fused, ring) {
+        let new = match (hetero.contains(&word), fused, ring) {
             (true, false, "in") if word.is_empty() => "piperidin",
             (true, true, "in") if word.is_empty() => "pyridin",
             (_, false, "in") => "azinan",
