@@ -526,6 +526,7 @@ fn loose_marks_do_not_change_the_structure() {
     same("4-[[[2-(Cyclopropylamino)-2-oxoethyl]-methylaminocarbonyl]-propan-2-ylamino]butanoic acid", "CC(C)N(CCCC(=O)O)C(=O)N(C)CC(=O)NC1CC1");
     same("5-[(3-methyl-1,2,4-thiadiazol-5-yl)sulfanyl]-1,3,4-thiadiazol-2-yl cyclopropyl amine", "CC1=NSC(=N1)SC2=NN=C(S2)NC3CC3");
     same("N-[(para-chlorophenyl)methyl]acetamide", "CC(=O)NCC1=CC=C(Cl)C=C1");
+    assert!(name2struct::parse("15(R)-15-methyl Prostaglandin D2").is_ok());
     same("3(R)-N-methyloxolane-3-carboxamide", "CNC(=O)[C@@H]1CCOC1");
     same("[1,2,3]Thiadiazole\u{2010}4\u{2010}carboxylic acid {[(benzo[1,3]dioxol\u{2010}5\u{2010}ylmethyl)\u{2010}carbamoyl]\u{2010}methyl}\u{2010}p\u{2010}tolyl\u{2010}amide", "CC1=CC=C(C=C1)N(CC(=O)NCC2=CC3=C(C=C2)OCO3)C(=O)C4=CSN=N4");
 }

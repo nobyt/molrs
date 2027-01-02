@@ -1576,7 +1576,8 @@ fn loose_marks(n: Normalized) -> Normalized {
         let r = &lo[num + 4..];
         // (`2(R)-amino…` の番号は置換基のもの。ここは別の番号や N- が続くときだけ)
         let same = r.starts_with("n-") || r.starts_with(|c: char| c.is_ascii_digit()) && r.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',').starts_with('-');
-        if same && !lo[num + 4..].contains("(s)-") && !lo[num + 4..].contains("(r)-") {
+        // (`15(R)-15-methyl Prostaglandin D2` は prostaglandin.rs が読む)
+        if same && !r.contains("prostagl") && !r.contains(" pg") && !lo[num + 4..].contains("(s)-") && !lo[num + 4..].contains("(r)-") {
             hits.push((0, num + 1, format!("({}", &lo[..num])));
         }
     }
