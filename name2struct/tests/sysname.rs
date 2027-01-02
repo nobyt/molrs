@@ -277,3 +277,11 @@ fn bicyclic_hydantoin_and_hyphenated_ring_esters() {
     same("(3R,3aS,6aR)-hexahydrofuro[2,3-b]furan-3-yl-N-[(1S,2R)-3-chloro-1-benzyl-2-hydroxypropyl]carbamate", "C1CO[C@H]2[C@@H]1[C@H](CO2)OC(=O)N[C@@H](CC3=CC=CC=C3)[C@H](CCl)O");
     same("trans-Methyl-4-(2-chlorophenyl)pyrrolidine-3-carboxylate", "COC(=O)[C@H]1CNC[C@@H]1C2=CC=CC=C2Cl");
 }
+
+#[test]
+fn leading_descriptor_that_fits_only_the_acid() {
+    same("(E)-2-nitrophenyl 3-(4-hydroxy-3,5-dimethylstyryl)benzoate", "CC1=CC(=CC(=C1O)C)/C=C/C2=CC(=CC=C2)C(=O)OC3=CC=CC=C3[N+](=O)[O-]");
+    same("(S)-Benzo[d]thiazol-2-ylmethyl 2-(2-fluorophenylsulfonamido)propanoate", "C[C@@H](C(=O)OCC1=NC2=CC=CC=C2S1)NS(=O)(=O)C3=CC=CC=C3F");
+    // アルコールの側に中心があれば、これまでどおりそちら
+    same("(S)-sec-butyl 2-aminopropanoate", "CC(N)C(=O)O[C@@H](C)CC");
+}

@@ -680,6 +680,28 @@ pub(crate) fn parse_dehyphenated(name: &str) -> Option<ParseResult> {
     anion
 }
 
+/// 解決できなかった立体の記述子があるか。
+pub(crate) fn any_unresolved(r: &ParseResult) -> bool {
+    r.structure.components.iter().any(|c| c.stereo.iter().any(|d| matches!(d, structure::StereoDescriptor::Unresolved { .. })))
+}
+
+/// `(S)-alkyl acid-ate` の記述子を酸の語の前に移した名前。2 語のエステルだけ。
+pub(crate) fn lead_stereo_on_acid(name: &str) -> Option<String> {
+    let d = ["(S)-", "(R)-", "(E)-", "(Z)-"].into_iter().find(|d| name.starts_with(d))?;
+    let rest = &name[d.len()..];
+    let mut depth = 0i32;
+    let sp = rest.char_indices().find(|&(_, c)| {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        depth == 0 && c == ' '
+    })?.0;
+    let (alkyl, acid) = (&rest[..sp], &rest[sp + 1..]);
+    (acid.ends_with("ate") && (alkyl.ends_with("yl") || alkyl.ends_with("yl)")) && !acid.starts_with('(')).then(|| format!("{alkyl} {d}{acid}"))
+}
+
 /// 解決できなかった R/S があるか。
 pub(crate) fn unresolved_rs(r: &ParseResult) -> bool {
     r.structure.components.iter().any(|c| c.stereo.iter().any(|d| matches!(d, structure::StereoDescriptor::Unresolved { text, .. } if text == "R" || text == "S")))
