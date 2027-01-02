@@ -948,6 +948,10 @@ fn build_part(words: &[&WordAst], ctx: &mut Ctx) -> R<Vec<Piece>> {
         if neg.len() < yls.len() {
             return Err(BuildError::Semantic("not enough anionic sites for substituents".into()));
         }
+        // `methylene trimethylammonium chloride`: 塩化物イオンのハロゲンに二重結合の基は付かない
+        if target.atoms.len() == 1 && matches!(target.atoms[0].elem.as_str(), "F" | "Cl" | "Br" | "I") && yls.iter().any(|(f, _)| f.attach.iter().any(|t| t.1 > 1)) {
+            return Err(BuildError::Semantic("ylidene group on a halide ion".into()));
+        }
         if let WordAst::Ion { def, .. } = target_w {
             if def.kind == (IonKind::Anion { covalent: true }) {
                 let name = def.names[0];

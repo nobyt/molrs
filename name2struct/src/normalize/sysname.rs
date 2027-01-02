@@ -1014,19 +1014,6 @@ fn whole_name_forms(n: Normalized) -> Normalized {
             return replace_hits(n, &t, vec![(o, o, " ".into()), (h.len() + 1, h.len() + 1, " ".into())]);
         }
     }
-    // `1-benzyl 3-methylpyrrolidine-1,3-dicarboxylate`: 2 つ目のエステルの基と酸のあいだの空白がない
-    if let Some((w1, w2)) = lo.split_once(' ').filter(|(a, b)| a.ends_with("yl") && !b.contains(' ')) {
-        if let (Some((p1, _)), Some((p2, r)), Some(h)) = (w1.split_once('-'), w2.split_once('-'), w2.strip_suffix("-dicarboxylate")) {
-            let pair = h.rsplit_once('-').map_or("", |x| x.1);
-            let num = |x: &str| x.len() == 1 && x.as_bytes()[0].is_ascii_digit();
-            if num(p1) && num(p2) && (pair == format!("{p1},{p2}") || pair == format!("{p2},{p1}")) {
-                if let Some(g) = ["methyl", "ethyl", "tert-butyl", "benzyl", "propyl", "butyl", "isopropyl", "allyl"].iter().find(|g| r.strip_prefix(**g).is_some_and(|x| x.starts_with(|c: char| c.is_ascii_lowercase()))) {
-                    let at = w1.len() + 1 + p2.len() + 1 + g.len();
-                    return replace_hits(n, &t, vec![(at, at, " ".into())]);
-                }
-            }
-        }
-    }
     // `1,1-di-fluoro`, `di-methylamino`: 倍数と基のあいだのハイフン
     let di: Vec<(usize, usize, String)> = ["di-", "tri-"]
         .iter()

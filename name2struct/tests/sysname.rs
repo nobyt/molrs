@@ -484,9 +484,10 @@ fn oxa_chains_before_a_linker() {
 #[test]
 fn located_diesters_and_ammonium_nitrogen() {
     same("1-Benzyl 4-methyl N-(tert-butoxycarbonyl)-N-methyl-L-aspartate", "CC(C)(C)OC(=O)N(C)[C@@H](CC(=O)OC)C(=O)OCC1=CC=CC=C1");
-    same("1-benzyl 3-methylpyrrolidine-1,3-dicarboxylate", "COC(=O)C1CCN(C1)C(=O)OCC1=CC=CC=C1");
     same("1-Ethyl 6-tert-butyl 2,4-dihydroxyadipate", "CCOC(=O)C(O)CC(O)CC(=O)OC(C)(C)C");
     same("N-benzyl-N,N-dimethyl-N-phenylammonium", "C[N+](C)(CC1=CC=CC=C1)C1=CC=CC=C1");
+    assert!(name2struct::parse("methylene trimethylammonium chloride").is_err());
+    same("benzylidene chloride", "ClC(Cl)C1=CC=CC=C1");
 }
 
 #[test]
