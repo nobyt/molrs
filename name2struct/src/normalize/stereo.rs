@@ -200,6 +200,8 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
     let mut found: Vec<String> = vec![];
     // 記述子の指す基が炭素の基か (`17alpha-methyl`, `17alpha-ethynyl`)
     let mut carbon: Vec<bool> = vec![];
+    // 母体の直前の記述子 (`17alpha-pregnane`): 側鎖の向き
+    let mut own_parent: Vec<bool> = vec![];
     let mut cuts: Vec<(usize, usize)> = vec![];
     let mut i = 0;
     while i < b.len() {
@@ -241,6 +243,7 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let bridge = pair > 2 && next[pair..].starts_with("-epoxy");
         let next = next.strip_prefix("zq").and_then(|r| r.split_once("zq")).map_or(next.as_str(), |r| r.1);
         let parent_next = b[last] == b'-' && (bridge || ["prosta", "estr", "gon", "androst", "pregn", "chol", "ergost", "stigmast", "lanost", "dammar", "kaur", "abiet", "podocarp", "pimar", "isopimar", "labd", "drim", "cycloart", "cucurbit", "eudesm", "eremophil", "trichothec", "tax-", "taxa-", "taxan", "olean", "urs", "lup", "hop", "spirost", "furost", "cardenolid", "card-20", "bufadienolid", "bufa-20", "cinchonan", "morphinan", "tropan", "nortropan", "ergolin", "yohimban", "dihydrocinchonan", "10,11-dihydrocinchonan"].iter().any(|x| next.starts_with(x)));
+        own_parent.push(parent_next && !bridge);
         cuts.push(if parent_next { (i, e + 1) } else { (q, e) });
         i = e;
     }
@@ -297,6 +300,22 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         0
     };
     let homes: Vec<usize> = cuts.iter().map(|c| home(c.0)).collect();
+    // 側鎖 (C20) のある母体の `17alpha-hydroxy` は OH の向き。まとめた形 `(17alpha)-` は CAS の書き方で側鎖の向きを指す
+    // ので、反対の面にして入れる。`17alpha-pregnan-17beta-ol` は側鎖の向きが書いてあるので、そちらだけを残す
+    let side_chain = ["pregn", "cholan", "chol-", "chola-", "cholest", "ergost", "stigmast", "lanost", "dammar", "cucurbit", "card-", "carda-", "bufa-", "cardenolid", "bufadienolid"].iter().any(|w| low.contains(w))
+        && !low.replace("cholest", "").contains("estr")
+        && !["androst", "gona", "spirost", "furost"].iter().any(|w| low.contains(w));
+    let at17 = |x: &str| x.starts_with("17") && x[2..].starts_with(|c: char| c.is_ascii_alphabetic());
+    let chain_given = (0..found.len()).any(|i| own_parent[i] && at17(&found[i]));
+    if side_chain && !chain_given {
+        for x in found.iter_mut().filter(|x| at17(x)) {
+            *x = match x.as_str() {
+                "17alpha" => "17beta".to_string(),
+                "17beta" => "17alpha".to_string(),
+                _ => continue,
+            };
+        }
+    }
     // `17alpha-vinylestradiol` (= 17alpha-vinyl ... 17beta-diol): 同じ位置の記述子は後の (接尾語の) ものを残す。
     // 環の面の規則が OH を指す基に選び、もう 1 つの基は反対の面になる
     let loc = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_alphabetic()).to_string();
@@ -306,6 +325,9 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let same: Vec<usize> = (0..found.len()).filter(|&j| j != i && homes[j] == homes[i] && loc(&found[j]) == loc(x)).collect();
         if same.is_empty() {
             return true;
+        }
+        if side_chain && chain_given && at17(x) {
+            return own_parent[i];
         }
         let het_i = !carbon[i];
         let any_het_other = same.iter().any(|&j| !carbon[j]);
