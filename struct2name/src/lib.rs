@@ -324,7 +324,7 @@ pub fn verify(name: &str, smiles: &str) -> Result<(), NameError> {
 }
 
 fn verify_parsed(name: &str, smiles: &str) -> Result<name2struct::ParseResult, NameError> {
-    let smiles = &halogen_oxides(smiles.trim());
+    let smiles = &normalized(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parts = Mol::from_graph(&g).unwrap_or_default();
     let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
@@ -358,7 +358,7 @@ fn without_maps(smiles: &str) -> String {
     out
 }
 
-/// 角括弧の原子の、SMILES の中の範囲 (原子の番号順。ほかの原子は空の範囲)。
+/// 原子の、SMILES の中の範囲 (原子の番号順)。
 fn atom_spans(smiles: &str) -> Vec<std::ops::Range<usize>> {
     let b = smiles.as_bytes();
     let (mut out, mut i) = (Vec::new(), 0);
@@ -374,14 +374,14 @@ fn atom_spans(smiles: &str) -> Vec<std::ops::Range<usize>> {
                 i += b[i..].iter().position(|&c| c == b')').map_or(b.len() - i, |k| k + 1);
                 continue;
             }
-            b'C' if b.get(i + 1) == Some(&b'l') => i += 1,
-            b'B' if b.get(i + 1) == Some(&b'r') => i += 1,
             _ => {}
         }
+        let two = matches!((b[i], b.get(i + 1)), (b'C', Some(b'l')) | (b'B', Some(b'r')));
+        let end = i + 1 + usize::from(two);
         if b[i].is_ascii_alphabetic() || b[i] == b'*' {
-            out.push(i..i);
+            out.push(i..end);
         }
-        i += 1;
+        i = end;
     }
     out
 }
@@ -434,6 +434,237 @@ fn neutral_oxides(smiles: &str) -> Option<String> {
     build_molecule_graph(&s).is_ok().then_some(s)
 }
 
+/// 5 価で書いた N (`CN(=O)=O`・`CN=N#N`・`C=N#N`・`c1ccn(=O)cc1`) を電荷で書き直し、電荷の位置が違うアジド・
+/// ジアゾ化合物 (`C[N-][N+]#N`・`[CH2-][N+]#N`) を `=[N+]=[N-]` にそろえる。前者は RDKit も同じ形に直す。
+fn charged_nitrogen(smiles: &str) -> Option<String> {
+    use molrs::smiles::BondKind;
+    let p = molrs::smiles::parse_smiles(smiles).ok()?;
+    let spans = atom_spans(smiles);
+    if spans.len() != p.atoms.len() {
+        return None;
+    }
+    let text = |a: usize| &smiles[spans[a].clone()];
+    let of = |a: usize| p.bonds.iter().filter(move |b| b.a == a || b.b == a).map(move |b| (if b.a == a { b.b } else { b.a }, b.kind));
+    let degree = |a: usize| of(a).count();
+    let order = |k: BondKind| match k {
+        BondKind::Double => 2,
+        BondKind::Triple => 3,
+        _ => 1,
+    };
+    let b = smiles.as_bytes();
+    // `c` に `sym` で結んだ末端の原子を、`to` の結合と `new` に替える
+    let end = |c: usize, x: usize, sym: u8, to: &str, new: &str| {
+        let r = spans[x].clone();
+        if x > c {
+            (r.start > 0 && b[r.start - 1] == sym).then(|| (r.start - 1..r.end, format!("{to}{new}")))
+        } else {
+            (b.get(r.end) == Some(&sym)).then(|| (r.start..r.end + 1, format!("{new}{to}")))
+        }
+    };
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for c in 0..p.atoms.len() {
+        let plain = matches!(text(c), "N" | "n" | "[N]" | "[n]" | "[N@]" | "[N@@]");
+        if !plain && text(c) != "[N+]" {
+            continue;
+        }
+        let nitrogen = of(c).find(|&(x, k)| k == BondKind::Triple && matches!(text(x), "N" | "[N]") && degree(x) == 1).map(|(x, _)| x);
+        if plain {
+            let sum: usize = of(c).map(|(_, k)| order(k)).sum();
+            let aromatic = text(c).contains('n') && degree(c) == 3;
+            if sum != 5 && !(aromatic && sum == 4) {
+                continue;
+            }
+            let oxygen = of(c).find(|&(x, k)| k == BondKind::Double && matches!(text(x), "O" | "[O]") && degree(x) == 1).map(|(x, _)| x);
+            let edit = match (oxygen, nitrogen) {
+                (Some(o), _) => end(c, o, b'=', "", "[O-]")?,
+                (_, Some(n)) => end(c, n, b'#', "=", "[N-]")?,
+                _ => continue,
+            };
+            edits.push(edit);
+            edits.push((spans[c].clone(), format!("[{}+]", text(c).trim_matches(['[', ']']))));
+        } else if let (Some(n), 2) = (nitrogen, degree(c)) {
+            let Some((y, BondKind::Elided)) = of(c).find(|&(x, _)| x != n) else { continue };
+            let neutral = match text(y) {
+                "[N-]" if degree(y) == 2 => "N",
+                "[CH2-]" | "[CH-]" | "[C-]" if of(y).all(|(_, k)| order(k) == 1) => "C",
+                _ => continue,
+            };
+            // 環を閉じる結合には `=` を書き足せない
+            if p.bonds.iter().any(|b| b.ring_closure.is_some() && (b.a, b.b) == (c.min(y), c.max(y)) || b.ring_closure.is_some() && (b.b, b.a) == (c.min(y), c.max(y))) {
+                continue;
+            }
+            edits.push(end(c, n, b'#', "=", "[N-]")?);
+            let (first, last) = if y < c { (neutral, "=[N+]".to_string()) } else { ("[N+]", format!("={neutral}")) };
+            edits.push((spans[c.min(y)].clone(), first.into()));
+            edits.push((spans[c.max(y)].clone(), last));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+    let mut s = smiles.to_string();
+    for (r, t) in edits {
+        s.replace_range(r, &t);
+    }
+    build_molecule_graph(&s).is_ok().then_some(s)
+}
+
+/// 負電荷を中心に書いたオキソ酸イオンを、O に電荷のある形に直す: `C[S-](=O)=O` → `CS(=O)[O-]` (PubChem のスルフィン酸塩)。
+/// スルフィンアミドのアニオン `RC(=O)N=[S-](=O)R'` は N に置く (`RC(=O)[N-]S(=O)R'`)。
+fn oxoanions(smiles: &str) -> Option<String> {
+    use molrs::smiles::BondKind;
+    const CENTERS: [&str; 11] = ["[S-]", "[SH-]", "[Se-]", "[SeH-]", "[P-]", "[PH-]", "[PH2-]", "[As-]", "[Cl-]", "[Br-]", "[I-]"];
+    if !smiles.contains("=O") && !smiles.contains("O=") || !CENTERS.iter().any(|c| smiles.contains(c)) {
+        return None;
+    }
+    let p = molrs::smiles::parse_smiles(smiles).ok()?;
+    let spans = atom_spans(smiles);
+    if spans.len() != p.atoms.len() {
+        return None;
+    }
+    let text = |a: usize| &smiles[spans[a].clone()];
+    let of = |a: usize| p.bonds.iter().filter(move |b| b.a == a || b.b == a).map(move |b| (if b.a == a { b.b } else { b.a }, b.kind));
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for c in (0..p.atoms.len()).filter(|&c| CENTERS.contains(&text(c))) {
+        let sum: usize = usize::from(p.atoms[c].explicit_h.unwrap_or(0))
+            + of(c).map(|(_, k)| match k {
+                BondKind::Double => 2,
+                BondKind::Triple => 3,
+                _ => 1,
+            }).sum::<usize>();
+        // 二重結合を 1 本減らして普通の原子価になること
+        let usual = match p.atoms[c].symbol.as_str() {
+            "S" | "Se" => matches!(sum, 3 | 5 | 7),
+            "P" | "As" => matches!(sum, 4 | 6),
+            _ => matches!(sum, 2 | 4 | 6 | 8),
+        };
+        let oxygen = of(c).find(|&(x, k)| k == BondKind::Double && text(x) == "O" && of(x).count() == 1).map(|(x, _)| x);
+        let (true, Some(o)) = (usual, oxygen) else { continue };
+        let oxides = of(c).filter(|&(x, k)| k == BondKind::Double && text(x) == "O").count();
+        let nitrogen = of(c).find(|&(x, k)| k == BondKind::Double && text(x) == "N" && of(x).count() <= 2).map(|(x, _)| x);
+        if let (Some(n), 1, "[S-]") = (nitrogen, oxides, text(c)) {
+            let later = spans[n.max(c)].clone();
+            if later.start > 0 && smiles.as_bytes()[later.start - 1] == b'=' {
+                let (center, anion) = ("[S]".to_string(), if of(n).count() == 1 { "[NH-]" } else { "[N-]" }.to_string());
+                let (first, last) = if n < c { (anion, center) } else { (center, anion) };
+                edits.push((spans[n.min(c)].clone(), first));
+                edits.push((later.start - 1..later.end, last));
+                continue;
+            }
+        }
+        let r = spans[o].clone();
+        let (range, sign) = if o > c { (r.start.checked_sub(1)?..r.end, r.start - 1) } else { (r.start..r.end + 1, r.end) };
+        if smiles.as_bytes().get(sign) != Some(&b'=') {
+            continue;
+        }
+        edits.push((range, "[O-]".into()));
+        edits.push((spans[c].clone(), text(c).replace("-]", "]")));
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+    let mut s = smiles.to_string();
+    for (r, t) in edits {
+        s.replace_range(r, &t);
+    }
+    build_molecule_graph(&s).is_ok().then_some(s)
+}
+
+/// 共有結合で書いたアルカリ金属・アルカリ土類金属の塩をイオンに分ける: `CC(=O)O[Na]` → `CC(=O)[O-].[Na+]`。
+/// 相手が O・S・Se・N・ハロゲン・シアン化物の C のときだけ (`CCCC[Li]` や `C[Mg]Br` は有機金属のまま)。
+fn ionic_salts(smiles: &str) -> Option<String> {
+    use molrs::smiles::BondKind;
+    const METALS: [(&str, usize); 9] =
+        [("[Li]", 1), ("[Na]", 1), ("[K]", 1), ("[Rb]", 1), ("[Cs]", 1), ("[Mg]", 2), ("[Ca]", 2), ("[Sr]", 2), ("[Ba]", 2)];
+    if !METALS.iter().any(|(m, _)| smiles.contains(m)) {
+        return None;
+    }
+    let p = molrs::smiles::parse_smiles(smiles).ok()?;
+    let spans = atom_spans(smiles);
+    if spans.len() != p.atoms.len() {
+        return None;
+    }
+    let text = |a: usize| &smiles[spans[a].clone()];
+    let of = |a: usize| p.bonds.iter().filter(move |b| b.a == a || b.b == a).map(move |b| (if b.a == a { b.b } else { b.a }, b));
+    let sum = |a: usize| -> usize {
+        of(a).map(|(_, b)| match b.kind {
+            BondKind::Double => 2,
+            BondKind::Triple => 3,
+            _ => 1,
+        }).sum()
+    };
+    // 負電荷を受ける原子の (価数, 元素)
+    let donor = |a: usize| -> Option<(usize, &str)> {
+        let t = text(a);
+        let valence = match t {
+            "O" | "S" | "[Se]" | "[Te]" => 2,
+            "N" | "n" => 3,
+            "F" | "Cl" | "Br" | "I" => 1,
+            // シアン化物
+            "C" if of(a).any(|(x, b)| b.kind == BondKind::Triple && matches!(text(x), "N" | "[N]")) => 4,
+            _ => return None,
+        };
+        (sum(a) <= valence && (!matches!(t, "n" | "C") || sum(a) == valence)).then(|| (valence, t.trim_matches(['[', ']'])))
+    };
+    let mut charge = vec![0usize; p.atoms.len()];
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let mut dots = Vec::new();
+    for m in 0..p.atoms.len() {
+        let Some(&(name, k)) = METALS.iter().find(|(t, _)| *t == text(m)) else { continue };
+        let single = |b: &molrs::smiles::BondSpec| matches!(b.kind, BondKind::Elided | BondKind::Single) && b.ring_closure.is_none();
+        if of(m).count() != k || !of(m).all(|(x, b)| single(b) && donor(x).is_some()) {
+            // 環を閉じる塩 (`O1[Ca]OC1=O`) は分けない。ほかの金属だけを分けることもしない
+            if of(m).count() == k && of(m).all(|(x, _)| donor(x).is_some()) {
+                return None;
+            }
+            continue;
+        }
+        charge[m] = k;
+        edits.push((spans[m].clone(), format!("{}{}]", name.trim_end_matches(']'), if k == 1 { "+" } else { "+2" })));
+        for (x, _) in of(m) {
+            charge[x] += 1;
+            dots.push(x.max(m));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    for x in (0..p.atoms.len()).filter(|&x| charge[x] > 0) {
+        let Some((valence, el)) = donor(x) else { continue };
+        let h = match valence - sum(x) {
+            0 => String::new(),
+            1 => "H".to_string(),
+            n => format!("H{n}"),
+        };
+        let q = if charge[x] == 1 { "-".to_string() } else { format!("-{}", charge[x]) };
+        edits.push((spans[x].clone(), format!("[{el}{h}{q}]")));
+    }
+    for (r, t) in &mut edits {
+        if dots.iter().any(|&d| spans[d] == *r) {
+            // 書いてある `-` は `.` に替える
+            r.start -= usize::from(r.start > 0 && smiles.as_bytes()[r.start - 1] == b'-');
+            t.insert(0, '.');
+        }
+    }
+    edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+    let mut s = smiles.to_string();
+    for (r, t) in edits {
+        s.replace_range(r, &t);
+    }
+    build_molecule_graph(&s).is_ok().then_some(s)
+}
+
+/// 入力の書き方の違い (原子の対応番号・電荷の分け方・塩の結合) をそろえる。原子の順は変えない。
+fn normalized(smiles: &str) -> String {
+    let s = halogen_oxides(smiles);
+    // 5 価の N が残っていると、後の 2 つは構造として読めず何もしない
+    let s = charged_nitrogen(&s).unwrap_or(s);
+    let s = ionic_salts(&s).unwrap_or(s);
+    oxoanions(&s).unwrap_or(s)
+}
+
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
 fn halogen_oxides(smiles: &str) -> String {
     let mut s = without_maps(smiles);
@@ -468,13 +699,15 @@ pub fn smiles_to_iupac(smiles: &str) -> Result<String, NameError> {
 ///
 /// 原子インデックスは入力 SMILES の保持原子 (`molrs::graph::MoleculeGraph` の `0..atom_count`) に一致する。
 pub fn smiles_to_iupac_annotated(smiles: &str) -> Result<AnnotatedName, NameError> {
-    let g_orig = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
+    let g_orig = build_molecule_graph(smiles.trim())
+        .or_else(|e| build_molecule_graph(&normalized(smiles.trim())).map_err(|_| e))
+        .map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let (name, parsed) = smiles_to_iupac_parsed(smiles)?;
     annotate::annotate_parsed(&name, &parsed, &g_orig)
 }
 
 fn smiles_to_iupac_parsed(smiles: &str) -> Result<(String, name2struct::ParseResult), NameError> {
-    let smiles = &halogen_oxides(smiles.trim());
+    let smiles = &normalized(smiles.trim());
     let g = build_molecule_graph(smiles).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parts = Mol::from_graph(&g)?;
     let reference = Reference::new(smiles, &g)?.ignoring(smiles, &parts);
