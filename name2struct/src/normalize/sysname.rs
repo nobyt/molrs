@@ -1212,9 +1212,14 @@ fn located_ester_words(n: Normalized) -> Normalized {
     if let Some(&c) = cuts.get(2).filter(|&&c| cuts.len() == 3 && matches!(&lo[c + 1..], "hydrochloride" | "dihydrochloride" | "hydrobromide") && acid.ends_with("ate")) {
         hits.push((c, c + 1, ";".to_string()));
     }
-    for (w, to) in [("malonate", "propanedioate"), ("succinate", "butanedioate"), ("glutarate", "pentanedioate"), ("adipate", "hexanedioate"), ("pimelate", "heptanedioate"), ("suberate", "octanedioate"), ("azelate", "nonanedioate")] {
-        if acid.ends_with(w) && acid.len() > w.len() {
-            hits.push((acid_end - w.len(), acid_end, to.to_string()));
+    for (w, to) in [("malonate", "propanedioate"), ("succinate", "butanedioate"), ("glutarate", "pentanedioate"), ("adipate", "hexanedioate"), ("pimelate", "heptanedioate"), ("suberate", "octanedioate"), ("azelate", "nonanedioate"),
+        ("terephthalate", "benzene-1,4-dicarboxylate"), ("isophthalate", "benzene-1,3-dicarboxylate"), ("phthalate", "benzene-1,2-dicarboxylate")] {
+        // (置換基のない酸は `locant_esters_of_trivial_diacid` が読む)
+        if acid.ends_with(w) {
+            if acid.len() > w.len() {
+                hits.push((acid_end - w.len(), acid_end, to.to_string()));
+            }
+            break;
         }
     }
     // `1-benzyl 4-methyl N-acetyl-L-aspartate`: 1 と末端の番号は系統名の炭素の番号と同じ
@@ -1393,7 +1398,7 @@ fn n_thiocarbamoyl(n: Normalized) -> Normalized {
 /// `2-(3,6-dioxaoctyloxy)phenol`, `3,6-dioxaoctan-1-yloxybenzene`: 骨格置換の鎖の基に続けて oxy, thio, amino などを書いた形
 /// → `((3,6-dioxaoctyl)oxy)`。番号は鎖のもので、外側の母体の位置ではない。
 fn oxa_chain_link(n: Normalized) -> Normalized {
-    const STEMS: &[&str] = &["but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec", "icos", "eicos"];
+    const STEMS: &[&str] = &["prop", "but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec", "icos", "eicos"];
     const MULTS: &[&str] = &["di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca"];
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();

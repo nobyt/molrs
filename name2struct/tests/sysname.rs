@@ -488,3 +488,11 @@ fn located_diesters_and_ammonium_nitrogen() {
     same("1-Ethyl 6-tert-butyl 2,4-dihydroxyadipate", "CCOC(=O)C(O)CC(O)CC(=O)OC(C)(C)C");
     same("N-benzyl-N,N-dimethyl-N-phenylammonium", "C[N+](C)(CC1=CC=CC=C1)C1=CC=CC=C1");
 }
+
+#[test]
+fn located_diesters_of_substituted_phthalates() {
+    same("1-(2-chloroethyl) 4-methyl 2-aminoterephthalate", "COC(=O)C1=CC(N)=C(C=C1)C(=O)OCCCl");
+    same("1-(propan-2-yl) 2-methyl 3-nitrophthalate", "COC(=O)C1=C(C=CC=C1[N+](=O)[O-])C(=O)OC(C)C");
+    same("1-methyl 4-octyl terephthalate", "CCCCCCCCOC(=O)C1=CC=C(C=C1)C(=O)OC");
+    same("1-(2-methoxyethyl) 3-methyl 5-nitroisophthalate", "COCCOC(=O)C1=CC(=CC(=C1)[N+](=O)[O-])C(=O)OC");
+}
