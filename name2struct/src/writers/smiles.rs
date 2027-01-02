@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use molrs::graph::build_molecule_graph;
 
-use crate::structure::{Atom, Component, StereoDescriptor, StereoMode, Structure};
+use crate::structure::{Atom, Bond, BondOrder, Component, StereoDescriptor, StereoMode, Structure};
 
 use super::cip_stereo::{Hand, Labeller, Plane};
 use super::WriteError;
@@ -630,8 +630,32 @@ fn ring_relative_ok(c: &Component, a: usize, b: usize, cis: bool, nbr: &NbrOrder
     Some((ha == hb) == cis)
 }
 
+/// 原子 `x` の H を 1 つ、原子として書く。
+fn show_h(c: &mut Component, x: usize) {
+    c.atoms[x].hydrogens -= 1;
+    c.atoms.push(Atom { element: "H".into(), isotope: None, charge: 0, hydrogens: 0, radical: 0, lambda: None });
+    c.bonds.push(Bond { a: x, b: c.atoms.len() - 1, order: BondOrder::Single });
+}
+
+/// 二重結合の向きを示す隣が H しかない端 (`(1E)-ethanimidamide` の N) の H を原子にする。
+fn show_imine_h(s: &Structure) -> Option<Structure> {
+    let mut t: Option<Structure> = None;
+    for (ci, c) in s.components.iter().enumerate() {
+        let mut ends: Vec<usize> = c.stereo.iter().filter_map(|d| if let StereoDescriptor::DoubleBond { a, b, .. } = d { Some([*a, *b]) } else { None }).flatten().collect();
+        ends.sort();
+        ends.dedup();
+        ends.retain(|&x| c.atoms[x].hydrogens == 1 && !c.bonds.iter().any(|b| b.order.as_u8() == 1 && (b.a == x || b.b == x)));
+        for x in ends {
+            show_h(&mut t.get_or_insert_with(|| s.clone()).components[ci], x);
+        }
+    }
+    t
+}
+
 /// 内部表現を SMILES にする。立体が表せなかったものは warnings に入る。
 pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
+    let shown = show_imine_h(s);
+    let s = shown.as_ref().unwrap_or(s);
     let mut warnings = Vec::new();
     let mut marks: Vec<StereoMarks> = vec![StereoMarks::default(); s.components.len()];
     // 反転させる結合 (二重結合の記述子ごと)
@@ -680,7 +704,7 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
                             // 印を 2 つ付けると食い違いうる (`C(/C=C\\C(=C/C)/C)O`)
                             .min_by_key(|&i| {
                                 let o = if c.bonds[i].a == x { c.bonds[i].b } else { c.bonds[i].a };
-                                (!marks[ci].dir.contains_key(&i), !db_atoms.contains(&o))
+                                (c.atoms[o].element != "H", !marks[ci].dir.contains_key(&i), !db_atoms.contains(&o))
                             })
                     };
                     let (Some(ba), Some(bb)) = (pick(*a, *b), pick(*b, *a)) else {
@@ -737,7 +761,20 @@ pub fn to_smiles(s: &Structure) -> Result<(String, Vec<String>), WriteError> {
             .filter_map(|((a, b, w), sd)| sd.map(|(ba, bb)| (a, b, ba, bb, w)))
             .collect();
         let same: Option<Vec<bool>> = dbs.iter().map(|d| marks_same(c, &cip, d)).collect();
-        if let Some(sol) = same.and_then(|x| solve_dirs(c, &dbs, &x, &marks[ci])) {
+        let known = same.is_some() && !dbs.is_empty();
+        let sol = same.and_then(|x| solve_dirs(c, &dbs, &x, &marks[ci]));
+        // 奇数個の Z が環をなす共役系 (`(1Z,3Z,5Z,7Z,9Z)-cyclodeca-1,3,5,7,9-pentaene`) は、間の単結合だけでは
+        // 書けない。1 か所の両端の H を原子にして、そこに印を付ける
+        if known && sol.is_none() {
+            let h = |x: usize| c.atoms[x].hydrogens == 1;
+            if let Some(b) = (0..c.bonds.len()).filter(|&bi| used(bi) > 1).map(|bi| c.bonds[bi]).find(|b| h(b.a) && h(b.b)) {
+                let mut t = s.clone();
+                show_h(&mut t.components[ci], b.a);
+                show_h(&mut t.components[ci], b.b);
+                return to_smiles(&t);
+            }
+        }
+        if let Some(sol) = sol {
             for (bi, d) in sol {
                 marks[ci].dir.insert(bi, d);
             }

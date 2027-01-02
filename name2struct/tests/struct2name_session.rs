@@ -2698,3 +2698,22 @@ fn aminiumylidene_attaches_at_nitrogen() {
         same(name, want);
     }
 }
+
+/// 芳香環の一部の水素だけが置き換わった、位置のない標識は読まない
+#[test]
+fn undetermined_ring_deuterium_is_refused() {
+    for n in ["Nicotine-d2", "aniline-d2"] {
+        assert!(name2struct::parse(n).is_err(), "{n}");
+    }
+}
+
+/// =NH の向き、奇数個の Z が環をなす共役系
+#[test]
+fn explicit_hydrogen_marks() {
+    let inchi = |s: &str| molrs::inchi::inchi_of(s).unwrap();
+    let read = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
+    assert_eq!(inchi(&read("(1E)-1-phenylethan-1-imine")), inchi("[H]/N=C(\\C)c1ccccc1"));
+    assert_eq!(inchi(&read("(1Z)-1-phenylethan-1-imine")), inchi("[H]/N=C(/C)c1ccccc1"));
+    let s = read("(1Z,3Z,5Z,7Z,9Z)-cyclodeca-1,3,5,7,9-pentaene");
+    assert_eq!(s.matches("[H]").count(), 2, "{s}");
+}

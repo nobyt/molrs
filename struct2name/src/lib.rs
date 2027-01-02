@@ -344,6 +344,9 @@ pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameErro
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
 fn halogen_oxides(smiles: &str) -> String {
     let mut s = smiles.to_string();
+    if s.contains("[H][H]") {
+        s = s.split('.').map(|c| if c == "[H][H]" { "[HH]" } else { c }).collect::<Vec<_>>().join(".");
+    }
     for x in ["Cl", "Br", "I"] {
         // RDKit の正準 SMILES は酸も電荷を分けて書く (`[O-][I+2]([O-])O`)
         s = s.replace(&format!("[O-][{x}+3]([O-])([O-])O"), &format!("O={x}(=O)(=O)O"));

@@ -2662,3 +2662,17 @@ fn peroxy_sulfonic_carbamic_and_cyanic_halides() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// 向きを示すだけの明示の H (RDKit の `[H]/N=C(/C)N`)
+#[test]
+fn imine_hydrogen_marks() {
+    for (smi, want) in [
+        ("[H]/N=C(/C)c1ccccc1", "(1Z)-1-phenylethan-1-imine"),
+        ("[H]/C(C)=C/C", "(2Z)-but-2-ene"),
+        ("[H]/N=N/[H]", "(E)-diazene"),
+        ("N=C(C)c1ccccc1", "1-phenylethan-1-imine"),
+        ("[H][H]", "molecular hydrogen"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

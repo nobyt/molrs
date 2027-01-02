@@ -25,7 +25,7 @@ impl Namer<'_> {
         let near = |c: usize| m.is_acyl_c(c) && !self.a_acyl(c) || m.el(a) == "N" && !m.is_acyl_c(c) && m.is_c(c) && m.adj[c].iter().any(|x| x.0 != a && m.acyl(x.0).is_some());
         let peptide = m.el(a) == "N" && m.adj[a].iter().any(|x| m.is_acyl_c(x.0)) && m.adj[a].iter().any(|x| near(x.0));
         let kind = matches!(m.el(a), "O" | "S" | "Se" | "Te" | "N") || END.contains(&m.el(a));
-        kind && !m.in_ring(a) && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && m.atoms[a].rs.is_none() && !peptide && if matches!(m.el(a), "S" | "Se" | "Te") {
+        kind && !m.in_ring(a) && m.atoms[a].q == 0 && m.atoms[a].iso.is_none() && !peptide && if matches!(m.el(a), "S" | "Se" | "Te") {
             // `…-3-oxo-2,4-dioxa-3lambda4-thia…` (P-65.3)
             m.adj[a].iter().all(|x| x.1 == 1 || matches!(m.el(x.0), "O" | "S") && m.atoms[x.0].q == 0)
         } else {

@@ -274,7 +274,12 @@ impl Mol {
             }
         }
         // 重原子と、普通でない H (同位体・電荷つき・H2 の片方) を原子として残す
-        let keep: Vec<bool> = (0..g.atoms.len()).map(|i| g.atoms[i].symbol != "H" || back[i].is_some()).collect();
+        // 二重結合の向きを示すだけの H (`[H]/N=C(/C)N`) は普通の H
+        let mark = |i: usize| {
+            let p = back[i].map(|p| &g.parsed.atoms[p]);
+            p.is_some_and(|p| p.isotope.is_none() && p.charge == 0 && p.atom_class.is_none()) && matches!(g.adjacency[i][..], [b] if g.atoms[b].symbol != "H")
+        };
+        let keep: Vec<bool> = (0..g.atoms.len()).map(|i| g.atoms[i].symbol != "H" || back[i].is_some() && !mark(i)).collect();
         let mut atoms: Vec<Atom> = Vec::new();
         let mut map = vec![usize::MAX; g.atoms.len()];
         for i in 0..g.atoms.len() {

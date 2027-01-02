@@ -1373,13 +1373,22 @@ impl<'a> Namer<'a> {
             unsat.sort();
             let tagged = |t: &At2| At::Tag(t.pos.map_or(t.tag.to_string(), |a| format!("{}{}", t.tag, at(n, a))));
             let (low, cited) = Prefixes::new(subs.iter().map(|(a, s)| (At::Loc(at(n, *a)), s.clone())).chain(j.extra.iter().map(|(t, s)| (tagged(t), s.clone()))).collect()).low();
+            // 立体だけの違う接頭語の順は、母体の立体より後 (P-31.1.4.3.4): `(2Z,5Z,7S,11Z)-5-[(2E)-…]-9-[(2Z)-…]`
+            let (cited, marks) = if self.opt.full || cited.len() < 2 || !subs.iter().any(|x| x.1.text.starts_with('(') || x.1.text.contains("[(")) {
+                (cited, vec![])
+            } else {
+                let bare = |s: &Sub| Sub { text: crate::text::flat(&s.text), ..s.clone() };
+                (Prefixes::new(subs.iter().map(|(a, s)| (At::Loc(at(n, *a)), bare(s))).chain(j.extra.iter().map(|(t, s)| (tagged(t), bare(s)))).collect()).low().1, cited)
+            };
             let mut st: Vec<Loc> = rs.iter().filter(|x| matches!(x.1, 'R' | 'r')).map(|x| at(n, x.0)).collect();
             st.sort();
             let mut zs: Vec<Loc> = ez.iter().filter(|x| x.2 == 'Z').map(|x| at(n, x.0)).collect();
             zs.sort();
+            zs.push(Loc::num(9999));
             // 同位体だけによる不斉中心は、同位体の位置より後
             let mut fixed: Vec<Loc> = rs.iter().filter(|x| matches!(x.1, 'R' | 'r') && !(heavy(x.0) > 0 && m.atoms[x.0].h > 0)).map(|x| at(n, x.0)).collect();
             fixed.sort();
+            fixed.push(Loc::num(9999));
             let nuclides: Vec<Loc> = {
                 let mut v: Vec<_> = iso.iter().map(|x| (std::cmp::Reverse((name2struct::writers::cip::atomic_number(&x.1), x.2)), at(n, x.0))).collect();
                 v.sort();
@@ -1415,6 +1424,7 @@ impl<'a> Namer<'a> {
                 cited,
                 zs,
                 fixed,
+                marks,
                 // 同位体の多い母体 (P-44.4.1)、小さいロカント、原子番号と質量数の大きいもの (P-82.5.2)
                 vec![Loc::num(9999 - iso.len().min(9999))],
                 l(iso.iter().map(|x| x.0).collect()),
@@ -1862,6 +1872,10 @@ impl<'a> Namer<'a> {
         let (mut free, mut dbl) = (BTreeSet::new(), BTreeSet::new());
         for (k, c) in ring.iter().flat_map(|r| r.comps.iter().enumerate()).filter(|x| x.1.style == Style::Ene) {
             let num = |a: usize| n[k][&a].clone();
+            // (E/Z が書かれていれば二重結合は動かせない: `(1Z,3Z,5Z,7Z,9Z)-cyclodeca-1,3,5,7,9-pentaene`)
+            if m.ez.keys().any(|x| m.arom.contains(x) && c.atoms.contains(&x.0) && c.atoms.contains(&x.1)) {
+                continue;
+            }
             let (f, b) = m.kekule(&c.atoms, &num, &|a, b| num(a).n.abs_diff(num(b).n) != 1);
             free.extend(f);
             dbl.extend(b);
@@ -2606,7 +2620,7 @@ impl<'a> Namer<'a> {
                 let st = m.ez.get(&key(r, b)).map(|z| format!("({z})-")).unwrap_or_default();
                 let t = self.joined(b, r)?;
                 let bare = t.is_empty() && self.mark(&[r, b]).is_empty();
-                return Ok(Sub { simple: bare, text: format!("{st}{t}{}diazenyl", self.numbered([r, b])), amido: None, unit: false });
+                return Ok(Sub { simple: bare && st.is_empty(), text: format!("{st}{t}{}diazenyl", self.numbered([r, b])), amido: None, unit: false });
             }
         }
         // `1-methyl-3-phenyltriaz-2-en-1-yl`
