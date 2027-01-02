@@ -2449,3 +2449,46 @@ fn sulfatides_oxo_and_threo_sphingoids() {
     same("1-(3-O-sulfo-beta-D-galactosyl)-N-[(2R)-2-hydroxystearoyl]sphingosine(1-)", "CCCCCCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)O)OS(=O)(=O)[O-])O)[C@@H](/C=C/CCCCCCCCCCCCC)O)O");
     same("N-(11Z)-icosenoylphytosphingosine", "CCCCCCCCCCCCCC[C@H]([C@H]([C@H](CO)NC(=O)CCCCCCCCC/C=C\\CCCCCCCC)O)O");
 }
+
+#[test]
+fn catalogue_spellings_of_sugars() {
+    // PubChem の構造
+    same("o-Nitrophenyl beta-D-Galactopyranoside-6-phosphate", "C1=CC=C(C(=C1)[N+](=O)[O-])O[C@H]2[C@@H]([C@H]([C@H]([C@H](O2)COP(=O)(O)O)O)O)O");
+    same("4-Methylumbelliferyl 2-acetamido-2-deoxy-alpha-D-glucopyranoside-6-sulfate sodium salt", "CC1=CC(=O)OC2=C1C=CC(=C2)O[C@@H]3[C@@H]([C@H]([C@@H]([C@H](O3)COS(=O)(=O)[O-])O)O)NC(=O)C.[Na+]");
+    same("1,3,4,6-Tetra-O-Galloyl-Beta-D-Glucopyranoside", "C1=C(C=C(C(=C1O)O)O)C(=O)OC[C@@H]2[C@H]([C@@H]([C@H]([C@@H](O2)OC(=O)C3=CC(=C(C(=C3)O)O)O)O)OC(=O)C4=CC(=C(C(=C4)O)O)O)OC(=O)C5=CC(=C(C(=C5)O)O)O");
+    same("1,2,3-Tri-O-benzyl-4,6-O-benzylidene-a-D-galactopyranoside", "C1[C@@H]2[C@@H]([C@@H]([C@H]([C@H](O2)OCC3=CC=CC=C3)OCC4=CC=CC=C4)OCC5=CC=CC=C5)OC(O1)C6=CC=CC=C6");
+    same("Phenyl 2-O-acetyl-6-deoxy-3,4-DI-O-methyl-1-thio-beta-L-mannopyranoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)SC2=CC=CC=C2)OC(=O)C)OC)OC");
+    for name in ["4-nitrophenyl 6-O-acetyl-beta-D-glucopyranoside-6-sulfate", "1,2,3,4-tetra-O-acetyl-6-aminobenzoyl-6-deoxy-alpha-D-glucopyranoside"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn deoxy_sugars_by_configurational_prefix() {
+    // PubChem の構造
+    same("1-O-(4-deoxy-alpha-D-xylo-hexopyranosyl)-N-hexacosanoylphytosphingosine", "CCCCCCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@@H]1[C@@H]([C@H](C[C@H](O1)CO)O)O)[C@@H]([C@@H](CCCCCCCCCCCCCC)O)O");
+    same("Methyl 4,6-dideoxy-alpha-L-lyxo-hexopyranoside", "C[C@H]1C[C@H]([C@H]([C@@H](O1)OC)O)O");
+    same("1-(5-O-acetyl-2,3-dideoxy-beta-D-glycero-pent-2-enofuranosyl)-4-thiothymine", "CC1=CN(C(=O)NC1=S)[C@H]2C=C[C@H](O2)COC(=O)C");
+    // 4-デオキシ-D-xylo-ヘキソース = 4-デオキシ-D-グルコース
+    for (a, b) in [("xylo", "gluco"), ("lyxo", "manno"), ("arabino", "altro"), ("ribo", "allo")] {
+        let (a, b) = (format!("methyl 4-deoxy-alpha-D-{a}-hexopyranoside"), format!("methyl 4-deoxy-alpha-D-{b}pyranoside"));
+        same(&a, &name2struct::parse(&b).unwrap().to_smiles().unwrap());
+    }
+}
+
+#[test]
+fn nucleotide_sugars_and_n4_cytosines() {
+    // PubChem の構造
+    same("Uridine 5'-(trihydrogen diphosphate), P'-(2-(acetylamino)-2-deoxy-3-O-((3R)-3-hydroxy-1-oxotetradecyl)-alpha-D-glucopyranosyl) ester", "CCCCCCCCCCC[C@H](CC(=O)O[C@@H]1[C@H]([C@H](O[C@@H]([C@H]1O)CO)OP(=O)(O)OP(=O)(O)OC[C@@H]2[C@H]([C@H]([C@@H](O2)N3C=CC(=O)NC3=O)O)O)NC(=O)C)O");
+    same("Uridine 5a(2)-(trihydrogen diphosphate), Pa(2)-[2-(acetylamino)-3-amino-2,3-dideoxy-I+/--D-glucopyranosyl] ester", "CC(=O)N[C@@H]1[C@H]([C@@H]([C@H](O[C@@H]1OP(=O)(O)OP(=O)(O)OC[C@@H]2[C@H]([C@H]([C@@H](O2)N3C=CC(=O)NC3=O)O)O)CO)O)N");
+    same("Guanosine 5a(2)-(trihydrogen diphosphate), Pa(2)-I+/--D-mannopyranosyl ester, potassium salt (1:2)", "C1=NC2=C(N1[C@H]3[C@@H]([C@@H]([C@H](O3)COP(=O)([O-])OP(=O)([O-])O[C@@H]4[C@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O)O)N=C(NC2=O)N.[K+].[K+]");
+    same("N4-(1-(4-nitrophenyl)ethoxycarbonyl)-1-beta-D-arabinofuranosylcytosine", "CC(C1=CC=C(C=C1)[N+](=O)[O-])OC(=O)NC2=NC(=O)N(C=C2)[C@H]3[C@H]([C@@H]([C@H](O3)CO)O)O");
+    same("1-(2,3,5-Tri-O-benzoyl-beta-L-ribofuranosyl)-N4-acetylcytosine", "CC(=O)NC1=NC(=O)N(C=C1)[C@@H]2[C@H]([C@H]([C@@H](O2)COC(=O)C3=CC=CC=C3)OC(=O)C4=CC=CC=C4)OC(=O)C5=CC=CC=C5");
+    same("Cytosine, 1-beta-D-arabinofuranosyl-N(sup 4)-margaroyl-", "CCCCCCCCCCCCCCCCC(=O)NC1=NC(=O)N(C=C1)[C@H]2[C@H]([C@@H]([C@H](O2)CO)O)O");
+    same("Methyl-beta-D-thioglucopyranoside", "CS[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O");
+    same("6-O-Acetyl-4-O-[2-azido-3-O-(4-bromobenzyl)-6-O-tert-butyldiphenylsilyl-2-deoxy-4-O-(2-naphthylmethyl)-alpha-D-glucopyranosyl]-2-O-benzoyl-3-O-benzyl-alpha,beta-L-idopyranosyl trichloroacetimidate", "CC(=O)OC[C@H]1[C@H]([C@@H]([C@H](C(O1)OC(=N)C(Cl)(Cl)Cl)OC(=O)C2=CC=CC=C2)OCC3=CC=CC=C3)O[C@@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO[Si](C5=CC=CC=C5)(C6=CC=CC=C6)C(C)(C)C)OCC7=CC8=CC=CC=C8C=C7)OCC9=CC=C(C=C9)Br)N=[N+]=[N-]");
+    same("Methyl 2-3-di-O-benzoyl-4-6-O-benzylidene-alpha-D-glucopyranoside", &name2struct::parse("methyl 2,3-di-O-benzoyl-4,6-O-benzylidene-alpha-D-glucopyranoside").unwrap().to_smiles().unwrap());
+    for name in ["Uridine 5'-(trihydrogen diphosphate), P'-(6-azido-alpha-D-glucopyranosyl) ester", "N(4)-Succinyl-1-beta-D-arabinofuranosylcytosine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
