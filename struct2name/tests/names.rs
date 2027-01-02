@@ -2732,8 +2732,24 @@ fn nitrogen_spellings() {
 
 /// 共有結合で書いた塩
 #[test]
+fn metal_hydride_annotations_stay_on_input_atoms() {
+    for smi in ["[NaH].CCO", "CCO.[H][Na]", "CCO.[CaH2]"] {
+        let a = struct2name::smiles_to_iupac_annotated(smi).unwrap();
+        let metal = if smi.starts_with("[Na") { 0 } else { 3 };
+        assert_eq!((a.atom_count, a.atom_locants.len()), (4, 4), "{smi}");
+        let h = a.annotations.iter().find(|x| a.text(x).contains("hydride")).unwrap();
+        assert_eq!(h.atoms, [metal], "{smi}");
+    }
+    let a = struct2name::annotate_name("sodium hydride", "[NaH]").unwrap();
+    assert_eq!((a.atom_count, a.annotations.len()), (1, 2));
+}
+
+#[test]
 fn covalently_drawn_salts() {
     for (smi, want) in [
+        ("[NaH]", "sodium hydride"),
+        ("[H][Na]", "sodium hydride"),
+        ("[CaH2]", "calcium dihydride"),
         ("CC(=O)O[Na]", "sodium acetate"),
         ("CC(O[Na])=O", "sodium acetate"),
         ("[Na]OC(C)=O", "sodium acetate"),

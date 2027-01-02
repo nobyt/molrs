@@ -345,7 +345,11 @@ fn verify_parsed(name: &str, smiles: &str) -> Result<name2struct::ParseResult, N
 pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameError> {
     let g_orig = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parsed = verify_parsed(name, smiles)?;
-    annotate::annotate_parsed(name, &parsed, &g_orig)
+    annotate::annotate_parsed(name, &parsed, &g_orig).or_else(|e| {
+        // 共有結合で書いた水素化物などは、書き方をそろえた形なら合う
+        let g = build_molecule_graph(&normalized(smiles.trim())).ok().filter(|g| g.atoms.len() == g_orig.atoms.len()).ok_or(e.clone())?;
+        annotate::annotate_parsed(name, &parsed, &g).map(|a| annotate::fold_added_hydrides(a, &g_orig)).map_err(|_| e)
+    })
 }
 
 /// 原子の対応番号を除いた SMILES: `[CH3:1][O-:2]` → `[CH3][O-]`。
@@ -671,11 +675,47 @@ fn ionic_salts(smiles: &str) -> Option<String> {
     build_molecule_graph(&s).is_ok().then_some(s)
 }
 
+/// 共有結合で書いた金属水素化物の成分をイオンに分ける: `[NaH]`・`[Na][H]` → `[Na+].[H-]`。
+/// 書かれていなかった H は末尾に足し、ほかの原子の番号を変えない。
+fn metal_hydrides(smiles: &str) -> Option<String> {
+    const METALS: [(&str, usize); 9] =
+        [("Li", 1), ("Na", 1), ("K", 1), ("Rb", 1), ("Cs", 1), ("Mg", 2), ("Ca", 2), ("Sr", 2), ("Ba", 2)];
+    if !smiles.contains('H') {
+        return None;
+    }
+    let mut added = 0;
+    let mut changed = false;
+    let mut parts: Vec<String> = Vec::new();
+    for c in smiles.split('.') {
+        let new = METALS.iter().find_map(|&(m, n)| {
+            let (h, q) = if n == 1 { ("H", "+") } else { ("H2", "+2") };
+            if c == format!("[{m}{h}]") {
+                added += n;
+                Some(format!("[{m}{q}]"))
+            } else if n == 1 && c == format!("[{m}][H]") {
+                Some(format!("[{m}+].[H-]"))
+            } else if n == 1 && c == format!("[H][{m}]") {
+                Some(format!("[H-].[{m}+]"))
+            } else if n == 2 && c == format!("[H][{m}][H]") {
+                Some(format!("[H-].[{m}+2].[H-]"))
+            } else {
+                None
+            }
+        });
+        changed |= new.is_some();
+        parts.push(new.unwrap_or_else(|| c.to_string()));
+    }
+    parts.extend(std::iter::repeat_n("[H-]".to_string(), added));
+    let s = parts.join(".");
+    (changed && build_molecule_graph(&s).is_ok()).then_some(s)
+}
+
 /// 入力の書き方の違い (原子の対応番号・電荷の分け方・塩の結合) をそろえる。原子の順は変えない。
 fn normalized(smiles: &str) -> String {
     let s = halogen_oxides(smiles);
     // 5 価の N が残っていると、後の 2 つは構造として読めず何もしない
     let s = charged_nitrogen(&s).unwrap_or(s);
+    let s = metal_hydrides(&s).unwrap_or(s);
     let s = ionic_salts(&s).unwrap_or(s);
     oxoanions(&s).unwrap_or(s)
 }
@@ -721,7 +761,7 @@ pub fn smiles_to_iupac_annotated(smiles: &str) -> Result<AnnotatedName, NameErro
     // 名前を作るのに使った、書き方をそろえた形で合わせる (原子の番号は変わらない)
     let same = build_molecule_graph(&normalized(smiles.trim())).ok().filter(|g| g.atoms.len() == g_orig.atoms.len());
     if let Some(a) = same.and_then(|g| annotate::annotate_parsed(&name, &parsed, &g).ok()) {
-        return Ok(a);
+        return Ok(annotate::fold_added_hydrides(a, &g_orig));
     }
     annotate::annotate_parsed(&name, &parsed, &g_orig)
 }
