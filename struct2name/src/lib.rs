@@ -132,7 +132,12 @@ fn marked(smiles: &str) -> Vec<usize> {
 }
 
 fn flat(smiles: &str) -> Option<String> {
-    let g = build_molecule_graph(&strip_stereo(smiles)).ok()?;
+    canonical(&strip_stereo(smiles))
+}
+
+/// 成分ごとに並べた正準 SMILES (立体も書く)。
+fn canonical(smiles: &str) -> Option<String> {
+    let g = build_molecule_graph(smiles).ok()?;
     let mut parts: Vec<String> = molrs::canon::to_canonical_smiles(&g).split('.').map(str::to_string).collect();
     parts.sort();
     Some(parts.join("."))
@@ -306,7 +311,9 @@ impl Reference {
             // `1,3,5,2lambda5-triazaphosphinine` の環では、InChI の動く水素の層が二重結合の置き方で変わる
             let h = |i: &str| i.split('/').filter(|l| !l.starts_with('h')).collect::<Vec<_>>().join("/");
             let shifted = !mg && h(&i) == h(&self.inchi) && kekule_free(&s, false).is_some_and(|k| Some(k) == kekule_free(&self.smiles, false));
-            return if shifted { Ok(r) } else { Err(Mismatch::Constitution) };
+            // InChI のプロトンの出し入れは原子の並び順に左右されることがある (電荷のある色素と酸の複合体)
+            let exact = || canonical(&s).is_some_and(|c| Some(c) == canonical(&self.smiles));
+            return if shifted || exact() { Ok(r) } else { Err(Mismatch::Constitution) };
         }
         if !same() {
             return Err(Mismatch::Constitution);
