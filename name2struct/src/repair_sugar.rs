@@ -726,7 +726,7 @@ fn glycosyl_amino_acids(s: &str) -> Option<String> {
 /// `… acid 3-O-…pyranoside` が酸と糖の混合物に読まれていない
 pub(crate) fn one_glycoside(name: &str, r: &crate::ParseResult) -> bool {
     let low = name.to_ascii_lowercase();
-    !(low.ends_with("pyranoside") && low.contains(" acid 3") && low.contains("-o-")) || one_compound(name, r)
+    !(low.ends_with("pyranoside") && (low.contains(" acid 3") || low.contains("cucurbitacin")) && low.contains("-o-")) || one_compound(name, r)
 }
 
 /// `2-4-6-tri-O-`, `4-6-O-benzylidene` → `2,4,6-tri-O-`, `4,6-O-benzylidene`
@@ -1054,7 +1054,7 @@ fn mixed_esters(name: &str) -> Option<String> {
 fn triterpene(low: &str) -> Option<(usize, &'static str, &'static str)> {
     crate::normalize::STEROID_TRIVIAL
         .iter()
-        .filter(|t| ["olean-", "oleana-", "urs-", "ursa-", "lup-"].iter().any(|p| t.1.contains(p)))
+        .filter(|t| ["olean-", "oleana-", "urs-", "ursa-", "lup-", "card-", "carda-", "bufa-", "cucurbita-"].iter().any(|p| t.1.contains(p)))
         .filter_map(|t| {
             let mut at = low.match_indices(t.0).filter(|(i, w)| !low.as_bytes().get(i + w.len()).is_some_and(|c| c.is_ascii_alphanumeric()));
             let (i, _) = at.next()?;
@@ -1068,6 +1068,21 @@ fn descriptor_block(sys: &str) -> (String, String) {
     use crate::AfterLast as _;
     let (mut block, mut plain) = (Vec::new(), String::new());
     let mut r = sys;
+    // 先頭の `(23E)-`, `(3beta,13alpha)-`
+    if let Some(k) = r.find(")-").filter(|_| r.starts_with('(')) {
+        block.push(&r[1..k]);
+        r = &r[k + 2..];
+    }
+    // 母体の直前の `5beta-`, `18alpha,19alpha-`: 接頭語の位置ではない
+    let hydrogens = ["card-", "carda-", "bufa-", "urs-", "ursa-", "olean-", "lup-"].iter().find_map(|p| {
+        let e = r.find(p).filter(|&e| r[..e].ends_with("alpha-") || r[..e].ends_with("beta-"))?;
+        Some((r[..e - 1].after_last(|c: char| !(c.is_ascii_alphanumeric() || c == ',')), e))
+    });
+    let (front, own, back) = match hydrogens {
+        Some((st, e)) => (&r[..st], &r[st..e - 1], &r[e..]),
+        None => (r, "", ""),
+    };
+    r = front;
     while let Some(k) = ["alpha", "beta"].iter().filter_map(|g| r.find(g)).min() {
         let st = r[..k].after_last(|c: char| !c.is_ascii_digit());
         let e = k + if r[k..].starts_with("alpha") { 5 } else { 4 };
@@ -1076,7 +1091,53 @@ fn descriptor_block(sys: &str) -> (String, String) {
         r = &r[e..];
     }
     plain.push_str(r);
+    if !back.is_empty() {
+        block.push(own);
+        let (more, rest) = descriptor_block(back);
+        if plain.ends_with(|c: char| c == '-') && !plain.ends_with("-3-") {
+            plain.pop();
+        }
+        plain.push_str(&rest);
+        if !more.is_empty() {
+            return (format!("{},{more}", block.join(",")), plain);
+        }
+    }
     (block.join(","), plain)
+}
+
+/// 慣用名を系統名に置き換えて、綴りの直しの最初から読み直す: `Digitoxigenin`, `steviol`, `12beta-Hydroxydigitoxigenin`
+fn trivial_parent(name: &str) -> Option<String> {
+    if !name.is_ascii() || name.contains(';') {
+        return None;
+    }
+    let low = name.to_ascii_lowercase();
+    let (i, w, sys) = crate::normalize::STEROID_TRIVIAL
+        .iter()
+        .filter_map(|t| {
+            let i = low.find(t.0)?;
+            (!low.as_bytes().get(i + t.0.len()).is_some_and(|c| c.is_ascii_alphanumeric())).then_some((i, t.0, t.1))
+        })
+        .max_by_key(|t| t.1.len())?;
+    let (head, tail) = (&name[..i], &name[i + w.len()..]);
+    let bare = matches!(head, "" | "(+)-" | "(-)-") && tail.is_empty();
+    if bare {
+        return Some(sys.to_string());
+    }
+    // 接頭語は位置つきのものだけ。エステルの語、配糖体、酸の続きは別の規則
+    let first = head.trim_start_matches('(').starts_with(|c: char| c.is_ascii_digit());
+    if !first || !tail.is_empty() || head.contains(' ') || head.contains("osyl") || !["card-", "bufa-", "cucurbita-"].iter().any(|p| sys.contains(p)) {
+        return None;
+    }
+    // O の書かれていないアシル基 (`3-acetyldigitoxigenin`) は炭素に付くと読まれるので、ここでは扱わない
+    let h = head.trim_end_matches('-').to_ascii_lowercase();
+    let known = ["hydroxy", "methoxy", "acetoxy", "oxo", "fluoro", "chloro", "bromo", "methyl", "dehydro", "deoxy"].iter().any(|p| h.ends_with(p));
+    // すでに置換基のある位置 (`3beta-acetoxybufalin` の 3-OH) とアシル基は、二重に付けてしまう
+    let (_, plain) = descriptor_block(sys);
+    let taken: Vec<&str> = plain.split(|c: char| !c.is_ascii_digit()).filter(|x| !x.is_empty()).collect();
+    if h.contains("oyl") || h.split(|c: char| !c.is_ascii_digit()).any(|x| taken.contains(&x)) {
+        return None;
+    }
+    (known && !h.contains("-o-")).then(|| format!("{h}-{sys}"))
 }
 
 /// トリテルペンのアシル誘導体とエステル: `3-O-trans-p-coumaroyltormentic acid`, `Erythrodiol-3-caffeate`,
@@ -1095,6 +1156,7 @@ fn triterpene_ester(name: &str) -> Option<String> {
     let low = name.to_ascii_lowercase();
     let (i, w, sys) = triterpene(&low)?;
     let (mut block, plain) = descriptor_block(sys);
+    let mut epi = false;
     // OH の位置
     let oh: Vec<&str> = plain.split(['-', ',']).filter(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())).filter(|x| block.split(',').any(|b| b.trim_end_matches(|c: char| c.is_ascii_alphabetic()) == *x) || matches!(*x, "23" | "24" | "27" | "28") && !plain.contains(&format!("{x}-oic")) && !plain.contains(&format!("{x}-al")) && !plain.contains("oxo") && !plain.contains("dioic")).collect();
     let mut head = low[..i].trim_end_matches([' ', '-']).to_string();
@@ -1104,15 +1166,18 @@ fn triterpene_ester(name: &str) -> Option<String> {
             return None;
         }
         block = block.replace("3beta", "3alpha");
+        epi = true;
         head = h.trim_end_matches('-').to_string();
     }
-    let alone = oh.len() == 1;
+    // 三級の OH (5, 14, 20, 25) は位置の書かれていないエステルの相手に数えない: `Digitoxigenin palmitate`
+    let free: Vec<&str> = oh.iter().copied().filter(|l| !matches!(*l, "5" | "14" | "20" | "25")).collect();
+    let alone = free.len() == 1;
     // 位置つきのアシル基 → (位置、基の名前)
     let acyl = |t: &str, ate: bool| -> Option<(String, String)> {
         let t = t.trim_matches([' ', '-']);
         let n = t.bytes().take_while(u8::is_ascii_digit).count();
         let (l, r) = (&t[..n], t[n..].strip_prefix("beta").unwrap_or(&t[n..]));
-        let l = if l.is_empty() && alone { *oh.first()? } else { l };
+        let l = if l.is_empty() && alone { *free.first()? } else { l };
         if !oh.contains(&l) {
             return None;
         }
@@ -1147,7 +1212,7 @@ fn triterpene_ester(name: &str) -> Option<String> {
             groups.push(acyl(tail, true)?);
         }
     }
-    if groups.len() == 2 && groups[0].0 == groups[1].0 || groups.is_empty() && ester.is_none() && !block.contains("3alpha") {
+    if groups.len() == 2 && groups[0].0 == groups[1].0 || groups.is_empty() && ester.is_none() && !epi {
         return None;
     }
     let plain = match ester {
@@ -1158,10 +1223,58 @@ fn triterpene_ester(name: &str) -> Option<String> {
     Some(format!("{}{}{o}{plain}", ester.map_or(String::new(), |r| format!("{r} ")), if block.is_empty() { String::new() } else { format!("({block})-") }))
 }
 
+/// サポニンの名前の短い糖名: `3-[glucosyl-(1->4)-xyloside]`, `28-Glucosyl…`, `b-D-glucosyl`, `rhamnosyl-1,3-(…)` を
+/// ピラノースの形にする (糖鎖の位置 3-O / 28-O があるとわかるものだけ)
+fn short_saponin_sugars(s: &str) -> String {
+    const SUGARS: [&str; 7] = ["gluco", "galacto", "xylo", "rhamno", "fuco", "quinovo", "arabino"];
+    let mut s = s.replace("Beta-", "beta-").replace("Alpha-", "alpha-").replace(" O-beta-", "-O-beta-");
+    for (a, b) in [("a-L-", "alpha-L-"), ("b-D-", "beta-D-")] {
+        for p in [" ", "[", "-", "("] {
+            s = s.replace(&format!("{p}{a}"), &format!("{p}{b}"));
+        }
+    }
+    for l in ["3", "28"] {
+        s = s.replace(&format!(" {l}-["), &format!(" {l}-O-["));
+        for g in ["alpha-", "beta-"] {
+            s = s.replace(&format!(" {l}-{g}"), &format!(" {l}-O-{g}"));
+        }
+    }
+    for n in 2..=6 {
+        for (t, r) in [("-", "-"), (")", ")")] {
+            s = s.replace(&format!("osyl-1,{n}{t}"), &format!("osyl-(1->{n}){r}"));
+        }
+    }
+    s = s.replace("glucuronoside", "glucuronide");
+    for g in SUGARS {
+        let cap = format!("{}{}", g[..1].to_ascii_uppercase(), &g[1..]);
+        for (l, c) in [("3-", &cap), ("28-", &cap)] {
+            if s.starts_with(&format!("{l}{c}syl")) {
+                s = format!("{l}O-{}", &s[l.len()..]);
+            }
+        }
+        for g in [g, &cap] {
+            s = s.replace(&format!("{g}syl"), &format!("{}pyranosyl", g.to_ascii_lowercase()));
+        }
+        let stem = g;
+        for l in ["3", "28"] {
+            s = s.replace(&format!(" {l}-{stem}side"), &format!(" {l}-O-{stem}pyranoside"));
+        }
+        s = s.replace(&format!("{stem}side"), &format!("{stem}pyranoside"));
+    }
+    s = s.replace("glucuronide", "glucopyranuronoside").replace("4-acetyl-fuco", "4-O-acetylfuco").replace("4acetyl-fuco", "4-O-acetylfuco").replace("6-acetyl-gluco", "6-O-acetylgluco");
+    // D/L の書かれていない糖: グルクロン酸は D、サポニンのフコースも D (L-フコースの既定をそのまま使わない)
+    for g in ["glucopyranuronos", "fucopyranos", "4-O-acetylfucopyranos"] {
+        for p in ["-", "["] {
+            s = s.replace(&format!("{p}{g}"), &format!("{p}D-{g}"));
+        }
+    }
+    s.replace("D-D-", "D-").replace("L-D-", "L-").replace("4-O-acetylfuco", "4-O-acetyl-D-fuco").replace("D-4-O-acetyl-D-", "4-O-acetyl-D-")
+}
+
 /// トリテルペンのサポニン: 3 位の配糖体と 28 位のエステルを、母体の系統名を使った形にする:
 /// `3-O-alpha-L-rhamnopyranosyl-(1->3)-beta-D-glucuronopyranosyl-28-O-beta-D-glucopyranosyl hederagenin`,
 /// `oleanolic acid 3-O-beta-D-glucopyranosyl(1->2)-alpha-L-arabinopyranoside`, `bayogenin 28-O-[…] ester`
-fn saponin(name: &str) -> Option<String> {
+pub(crate) fn saponin(name: &str) -> Option<String> {
     let mut s = name.to_string();
     for (a, b) in [
         ("-->", "->"), ("1 inverted exclamation marku", "1->"), ("1_", "1->"), ("osyl (1", "osyl-(1"), ("osyl(1", "osyl-(1"), ("] [", "]-["), ("] alpha", "]-alpha"), ("] beta", "]-beta"),
@@ -1169,12 +1282,15 @@ fn saponin(name: &str) -> Option<String> {
     ] {
         s = s.replace(a, b);
     }
-    if !s.is_ascii() || !(s.contains("3-O-") || s.contains("28-O-")) {
+    s = short_saponin_sugars(&s);
+    if !s.is_ascii() || !(s.contains("2-O-") || s.contains("3-O-") || s.contains("28-O-")) {
         return None;
     }
     let s = anomers(&s).replace("glucuronopyranos", "glucopyranuronos").replace("galacturonopyranos", "galactopyranuronos");
     let low = s.to_ascii_lowercase();
     let (i, w, sys) = triterpene(&low)?;
+    // (ククルビタシンの配糖体は 2 位)
+    let first = if sys.contains("cucurbita-") { "2-O-" } else { "3-O-" };
     // `3-O-鎖` と `28-O-鎖` に分ける
     let chains = |part: &str| -> Option<Vec<(bool, String)>> {
         let part = part.trim_matches([' ', '-', ',']);
@@ -1182,7 +1298,7 @@ fn saponin(name: &str) -> Option<String> {
             return Some(Vec::new());
         }
         let mut at: Vec<(usize, usize, bool)> = Vec::new();
-        for (m, three) in [("3-O-", true), ("28-O-", false)] {
+        for (m, three) in [(first, true), ("28-O-", false)] {
             at.extend(outside(part, m).into_iter().filter(|&k| k == 0 || matches!(part.as_bytes()[k - 1], b' ' | b'-' | b',')).map(|k| (k, k + m.len(), three)));
         }
         at.sort();
@@ -1202,8 +1318,9 @@ fn saponin(name: &str) -> Option<String> {
                 Some(h) => format!("{h}osyl"),
                 None => c.to_string(),
             };
+            // (`3-[5-[…-1-oxooctyl]-fucosyl`: O の書かれていないアシル基は炭素に付いてしまう)
             // (糖の鎖だけ。アシル基の付いたものや略号は読まない)
-            if !c.ends_with("osyl") || c.contains(' ') || !(c.contains("pyran") || c.contains("furan")) || c.contains("oyl") && !c.contains("-O-") {
+            if !c.ends_with("osyl") || c.contains(' ') || c.contains("oxo") || !(c.contains("pyran") || c.contains("furan")) || c.contains("oyl") && !c.contains("-O-") {
                 return None;
             }
             out.push((three, c));
@@ -1220,11 +1337,18 @@ fn saponin(name: &str) -> Option<String> {
     let (c3, c28) = (one(true)?, one(false)?);
     let (block, plain) = descriptor_block(sys);
     let body = match c3 {
-        Some(c) => format!("({block})-3-O-[{c}]-{plain}"),
+        Some(c) => format!("({block})-{first}[{c}]-{plain}"),
         None => format!("({block})-{plain}"),
     };
     match c28 {
-        Some(c) => Some(format!("{c} {}-28-oate", body.strip_suffix("-28-oic acid")?)),
+        Some(c) => {
+            // 二塩基酸: `…-12-ene-23,28-dioic acid` → `…-12-en-28-oate-23-oic acid`
+            let other = ["23", "27"].iter().find_map(|l| body.strip_suffix(&format!("ene-{l},28-dioic acid")[..]).map(|h| format!("{c} {h}en-28-oate-{l}-oic acid")));
+            match other {
+                Some(t) => Some(t),
+                None => Some(format!("{c} {}-28-oate", body.strip_suffix("-28-oic acid")?)),
+            }
+        }
         None => c3.map(|_| body),
     }
 }
@@ -1334,7 +1458,7 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
+    if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| trivial_parent(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
         return out;
