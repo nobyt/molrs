@@ -550,53 +550,49 @@ fn match_graphs(qg: &FlatGraph, tg: &FlatGraph, tier: MatchTier) -> Option<Vec<u
     let mut q_order: Vec<usize> = (0..q_comps.len()).collect();
     q_order.sort_by_key(|&i| std::cmp::Reverse(q_comps[i].len()));
 
-    let mut t_used = vec![false; t_comps.len()];
-    let mut atom_map = vec![usize::MAX; qg.atoms.len()];
+    // 二部マッチング (増加路)。同じ成分が並ぶ混合物で組み合わせを総当たりしない
+    type Pairs = Option<Vec<(usize, usize)>>;
+    let mut cache: HashMap<(usize, usize), Pairs> = HashMap::new();
+    let mut fits = |qi: usize, ti: usize| {
+        q_keys[qi] == t_keys[ti]
+            && cache.entry((qi, ti)).or_insert_with(|| match_component(qg, &q_comps[qi], tg, &t_comps[ti], tier)).is_some()
+    };
 
-    #[allow(clippy::too_many_arguments)]
-    fn pair_dfs(
-        step: usize,
-        q_order: &[usize],
-        qg: &FlatGraph,
-        q_comps: &[Vec<usize>],
-        q_keys: &[(usize, Vec<String>)],
-        tg: &FlatGraph,
-        t_comps: &[Vec<usize>],
-        t_keys: &[(usize, Vec<String>)],
-        t_used: &mut [bool],
-        atom_map: &mut [usize],
-        tier: MatchTier,
-    ) -> bool {
-        if step == q_order.len() {
-            return true;
+    /// `qi` の相手を決める。空きがなければ、先に決めた成分に別の相手へ移ってもらう。
+    fn assign(qi: usize, owner: &mut [Option<usize>], seen: &mut [bool], fits: &mut dyn FnMut(usize, usize) -> bool) -> bool {
+        for ti in 0..owner.len() {
+            if owner[ti].is_none() && !seen[ti] && fits(qi, ti) {
+                owner[ti] = Some(qi);
+                return true;
+            }
         }
-        let qi = q_order[step];
-        for ti in 0..t_comps.len() {
-            if t_used[ti] || q_keys[qi] != t_keys[ti] {
+        for ti in 0..owner.len() {
+            let Some(other) = owner[ti] else { continue };
+            if seen[ti] || !fits(qi, ti) {
                 continue;
             }
-            if let Some(pairs) = match_component(qg, &q_comps[qi], tg, &t_comps[ti], tier) {
-                t_used[ti] = true;
-                for &(qa, ta) in &pairs {
-                    atom_map[qa] = ta;
-                }
-                if pair_dfs(step + 1, q_order, qg, q_comps, q_keys, tg, t_comps, t_keys, t_used, atom_map, tier) {
-                    return true;
-                }
-                t_used[ti] = false;
-                for &(qa, _) in &pairs {
-                    atom_map[qa] = usize::MAX;
-                }
+            seen[ti] = true;
+            if assign(other, owner, seen, fits) {
+                owner[ti] = Some(qi);
+                return true;
             }
         }
         false
     }
 
-    if pair_dfs(0, &q_order, qg, &q_comps, &q_keys, tg, &t_comps, &t_keys, &mut t_used, &mut atom_map, tier) {
-        Some(atom_map)
-    } else {
-        None
+    let mut owner: Vec<Option<usize>> = vec![None; t_comps.len()];
+    for &qi in &q_order {
+        if !assign(qi, &mut owner, &mut vec![false; t_comps.len()], &mut fits) {
+            return None;
+        }
     }
+    let mut atom_map = vec![usize::MAX; qg.atoms.len()];
+    for (ti, qi) in owner.iter().enumerate() {
+        for &(qa, ta) in cache.get(&((*qi)?, ti))?.as_ref()? {
+            atom_map[qa] = ta;
+        }
+    }
+    Some(atom_map)
 }
 
 /// 検証済みの `ParseResult` と入力 `MoleculeGraph` から [`AnnotatedName`] を構築する。

@@ -2751,6 +2751,10 @@ fn covalently_drawn_salts() {
         ("[Li]N(C(C)C)C(C)C", "lithium N-(propan-2-yl)propan-2-aminide"),
         ("O=C1CCC(=O)N1[Na]", "sodium 2,5-dioxopyrrolidin-1-ide"),
         ("CC(=O)[O-].[Na+]", "sodium acetate"),
+        ("CC(=O)O[Ag]", "silver acetate"),
+        ("CC(=O)O[Cu]OC(C)=O", "copper(2+) diacetate"),
+        ("CC(=O)O[Pd]OC(C)=O", "palladium(2+) diacetate"),
+        ("Cl[Zn]Cl", "dichlorozinc"),
         // 有機金属はそのまま
         ("CCCC[Li]", "1-lithiobutane"),
         ("C[Mg]Br", "bromo(methyl)magnesium"),
