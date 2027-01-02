@@ -1,8 +1,9 @@
 //! name2struct CLI。
 //!
 //! ```text
-//! name2struct [--format smiles|can|inchi|key|molfile|json] [--dialects] NAME...
+//! name2struct [--format smiles|can|inchi|key|molfile|json] [--dialects] [--explain] NAME...
 //! ```
+//! `--explain` は、読めない名前の原因になっている括弧の中身も出す。
 //! NAME を省くと標準入力から 1 行 1 名で読む。出力は 1 行 1 結果 (タブ区切りで名前を続ける)。
 
 use std::io::BufRead;
@@ -10,14 +11,16 @@ use std::io::BufRead;
 fn main() {
     let mut format = "smiles".to_string();
     let mut dialects = false;
+    let mut explain = false;
     let mut names = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--format" | "-f" => format = args.next().unwrap_or_default(),
             "--dialects" | "-d" => dialects = true,
+            "--explain" | "-e" => explain = true,
             "--help" | "-h" => {
-                eprintln!("usage: name2struct [--format smiles|can|inchi|key|molfile|json] [--dialects] NAME...");
+                eprintln!("usage: name2struct [--format smiles|can|inchi|key|molfile|json] [--dialects] [--explain] NAME...");
                 return;
             }
             _ => names.push(a),
@@ -63,6 +66,9 @@ fn main() {
             Err(e) => {
                 failed = true;
                 println!("\t{name}\tERROR {e}");
+                if let Some(part) = explain.then(|| name2struct::unread_part(name)).flatten() {
+                    println!("  unread part: {}", &name[part]);
+                }
             }
         }
     }

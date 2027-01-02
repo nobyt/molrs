@@ -41,11 +41,13 @@ mod steroid_names;
 mod respell;
 mod silyl;
 pub mod structure;
+mod unread;
 pub mod writers;
 
 pub use build::BuildError;
 pub use dialect::{Dialect, DialectFeature, DialectSet, FeatureKind};
 pub use structure::Structure;
+pub use unread::unread_part;
 pub use writers::WriteError;
 
 /// 名前の解析結果。

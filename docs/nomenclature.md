@@ -29,6 +29,33 @@ cargo run --release -p name2struct -- --format json 'aspirin'
 
 Supported `--format` values: `smiles` (default), `can`, `inchi`, `key`, `molfile`, `json`. Pass `--dialects` (`-d`) to inspect detected dialect features and IUPAC/CAS rules.
 
+Pass `--explain` (`-e`) to also print the bracketed part that keeps a name from being read:
+
+```text
+$ name2struct --explain '1-[4-(quxyl)phenyl]ethanone'
+	1-[4-(quxyl)phenyl]ethanone	ERROR cannot parse name: word 1 not understood
+  unread part: quxyl
+```
+
+In Rust this is `name2struct::unread_part(name)`, which returns a byte range. It returns `None` when the cause is outside the brackets or in several of them.
+
+### Python API
+
+```python
+import molrs
+
+mol = molrs.from_name("propan-2-ol")                     # Mol
+molrs.name_to_smiles("2-propanol", canonical=True)       # str
+try:
+    molrs.from_name("1-[4-(quxyl)phenyl]ethanone")
+except molrs.InvalidNameError as e:
+    print(e, molrs.unread_part("1-[4-(quxyl)phenyl]ethanone"))
+```
+
+### What is not read
+
+Names that do not determine the structure are refused where the gap is known: a missing position that several atoms could take, or lipid shorthands such as `Cer 22:1;2O/24:1` whose double bonds have no position. Some loosely written names are still read by convention, for example `phenylethylamine` as 2-phenylethan-1-amine, so check the structure when the name comes from free text. Typographic hyphens, no-break spaces and common spelling variants are accepted.
+
 ### Testing
 
 Validated against OPSIN and PubChem fixtures (`corpus/name2struct_pubchem.tsv.gz`):

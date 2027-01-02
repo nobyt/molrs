@@ -16,4 +16,5 @@ extension-module = ["pyo3/extension-module"]
 
 [dependencies]
 molrs-core = { path = "../molrs", features = ["editing"] }
+name2struct = { path = "../name2struct" }
 pyo3 = { version = "0.29", features = ["abi3-py39"] }

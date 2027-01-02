@@ -13,6 +13,7 @@ from ._molrs import (
     EditError,
     EmbedError,
     InchiError,
+    InvalidNameError,
     InvalidSmilesError,
     Markush,
     MarkushGroup,
@@ -40,10 +41,12 @@ from ._molrs import (
     element_symbol,
     embed_3d,
     formula,
+    from_name,
     from_smiles,
     inchi_key_from_inchi,
     kabsch,
     kabsch_rmsd,
+    name_to_smiles,
     parse_cxsmarts,
     parse_cxsmiles,
     parse_smarts,
@@ -56,6 +59,7 @@ from ._molrs import (
     topological_index,
     topological_indices,
     topological_indices_detailed,
+    unread_part,
 )
 
 __all__ = [
@@ -64,6 +68,7 @@ __all__ = [
     # Exceptions
     "MolrsError",
     "InvalidSmilesError",
+    "InvalidNameError",
     "UnsupportedError",
     "InchiError",
     "DepictError",
@@ -99,6 +104,9 @@ __all__ = [
     "MarkushGroup",
     # Functions
     "from_smiles",
+    "from_name",
+    "name_to_smiles",
+    "unread_part",
     "canonical_smiles",
     "formula",
     "to_inchi",
