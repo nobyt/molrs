@@ -2412,3 +2412,15 @@ fn accented_letter_before_a_hyphen() {
         let _ = name2struct::parse(name);
     }
 }
+
+#[test]
+fn c_glycosyl_prefixes() {
+    // PubChem の構造
+    same("6,8-Di-C-glucopyranosyldiosmetin", "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(C(=C(C(=C3O2)[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O)[C@H]5[C@@H]([C@H]([C@@H]([C@H](O5)CO)O)O)O)O)O");
+    same("8-C-beta-D-Glucopyranosyldiosmetin", "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(O2)C(=C(C=C3O)O)[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O)O");
+    same("8-C-Methylkaempferol 7-glucoside", "CC1=C(C=C(C2=C1OC(=C(C2=O)O)C3=CC=C(C=C3)O)O)O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O");
+    same("8-C-Galactosylluteolin", "C1=CC(=C(C=C1C2=CC(=O)C3=C(O2)C(=C(C=C3O)O)[C@H]4[C@@H]([C@H]([C@H]([C@H](O4)CO)O)O)O)O)O");
+    for name in ["6,6-di-C-glucosylapigenin", "6-C-glucosyl-6-C-methylluteolin"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}

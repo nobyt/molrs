@@ -238,6 +238,108 @@ pub(crate) fn located_tail(name: &str) -> Option<String> {
     Some(out).filter(|o| *o != low)
 }
 
+/// C-配糖体と C-メチル体 `6-C-glucosylapigenin`, `6,8-di-C-glucosylluteolin`, `8-C-methylquercetin 3-xyloside` を、
+/// 読める形 `apigenin 6-C-glucoside`, `8-methylquercetin 3-xyloside` に直す。読めなかった名前だけに使う
+pub(crate) fn c_glycosyls(name: &str) -> Option<String> {
+    const SUGARS: &[&str] = &["gluco", "galacto", "rhamno", "xylo", "arabino", "fuco"];
+    const AGLYCONES: &[&str] = &[
+        "homoeriodictyol", "isosakuranetin", "isoscutellarein", "hesperetin", "diosmetin", "chrysoeriol", "isorhamnetin", "tamarixetin", "rhamnetin", "kaempferide", "acacetin", "genkwanin",
+        "biochanin a", "formononetin",
+    ];
+    if !name.is_ascii() {
+        return None;
+    }
+    let low = name.trim().to_ascii_lowercase();
+    // `beta-D-glucosyl` / `beta-D-glucopyranosyl` → `beta-d-glucoside`
+    let side = |w: &str| -> Option<String> {
+        let at = SUGARS.iter().filter_map(|g| w.find(g)).min()?;
+        let (pre, core) = w.split_at(at);
+        let g = SUGARS.iter().find(|g| core.starts_with(**g))?;
+        let pre = pre.trim_start_matches('-');
+        if !matches!(pre, "" | "beta-d-" | "alpha-l-" | "beta-" | "alpha-") {
+            return None;
+        }
+        let stem = g.trim_end_matches('o');
+        let ring = match &core[g.len()..] {
+            "syl" | "side" => format!("{stem}oside"),
+            "pyranosyl" | "pyranoside" => format!("{stem}opyranoside"),
+            _ => return None,
+        };
+        let pre = pre.replace("-d-", "-D-").replace("-l-", "-L-");
+        Some(format!("{pre}{ring}"))
+    };
+    let split = |locs: &str, w: &str| -> Option<Vec<String>> {
+        let l: Vec<&str> = locs.split(',').collect();
+        let (n, w) = if l.len() == 2 { (2, w.strip_prefix("di-c-").or_else(|| w.strip_prefix("c-di-"))?) } else { (1, w.strip_prefix("c-")?) };
+        if l.len() != n || !l.iter().all(|x| matches!(*x, "3" | "6" | "8")) || (n == 2 && l[0] == l[1]) {
+            return None;
+        }
+        let g = side(w)?;
+        Some(l.iter().map(|x| format!("{x}-C-{g}")).collect())
+    };
+    let (at, ag) = PARENTS
+        .iter()
+        .filter(|p| !STRICT.iter().any(|x| p.0.ends_with(x)))
+        .map(|p| p.0)
+        .chain(AGLYCONES.iter().copied())
+        .filter_map(|w| low.find(w).map(|i| (i, w)))
+        .min_by_key(|x| (x.0, usize::MAX - x.1.len()))?;
+    let mut head = low[..at].trim_end_matches([' ', '-']);
+    let tail = &low[at + ag.len()..];
+    let mut pre = String::new();
+    for d in ["(2s)-", "(s)-", "(2r)-", "(r)-"] {
+        if let Some(r) = low[..at].strip_prefix(d) {
+            pre = d.to_ascii_uppercase();
+            head = r.trim_end_matches([' ', '-']);
+        }
+    }
+    let mut sugars: Vec<String> = Vec::new();
+    let mut methyls = String::new();
+    while !head.is_empty() {
+        let (locs, r) = head.split_once('-')?;
+        // 次の「-数字」まで
+        let b = r.as_bytes();
+        let end = (1..b.len()).find(|&i| b[i].is_ascii_digit() && b[i - 1] == b'-').map_or(r.len(), |i| i - 1);
+        let w = &r[..end];
+        head = r[end..].trim_start_matches('-');
+        if matches!(w, "c-methyl" | "di-c-methyl") && locs.split(',').all(|x| matches!(x, "6" | "8")) && locs.split(',').count() == if w == "c-methyl" { 1 } else { 2 } {
+            methyls += &format!("{locs}-{}-", w.replace("-c-", "").replace("c-", ""));
+        } else {
+            sugars.extend(split(locs, w)?);
+        }
+    }
+    // 後: `-6,8-di-C-glucoside` を分ける
+    let mut rest = tail.to_string();
+    let t = tail.trim_start_matches([' ', '-']);
+    if let Some((locs, w)) = t.split_once('-').filter(|(l, _)| l.contains(',')) {
+        let end = w.find(' ').unwrap_or(w.len());
+        if let Some(v) = split(locs, &w[..end]) {
+            sugars.extend(v);
+            rest = w[end..].to_string();
+        }
+    }
+    // 糖の位置 (`2''-O-…`) はどの糖か決まらないので扱わない
+    if (sugars.is_empty() && methyls.is_empty()) || rest.contains("''") {
+        return None;
+    }
+    let mut at: Vec<&str> = sugars.iter().filter_map(|g| g.split('-').next()).collect();
+    at.extend(methyls.split(['-', ',']).filter(|x| matches!(*x, "6" | "8")));
+    at.sort_unstable();
+    if at.windows(2).any(|w| w[0] == w[1]) {
+        return None;
+    }
+    let methyls = methyls.trim_end_matches('-');
+    let mut out = format!("{pre}{methyls}{ag}");
+    for g in sugars {
+        out += &format!(" {g}");
+    }
+    let rest = rest.trim_start_matches([' ', '-']);
+    if !rest.is_empty() {
+        out += &format!(" {rest}");
+    }
+    Some(out).filter(|o| !o.eq_ignore_ascii_case(&low))
+}
+
 /// プロアントシアニジン `epicatechin-(4beta->8)-catechin` → `8-(4-deoxy-betaepicatechinos-4-yl)catechin`。
 /// 直鎖の B 型だけ (二重に結合した A 型 `(2beta->7,4beta->8)` と、逆向きの枝 `(8->4alpha)` は読まない)
 fn proanthocyanidin(name: &str) -> Option<String> {

@@ -227,7 +227,7 @@ pub fn parse(name: &str) -> Result<ParseResult, BuildError> {
     let r = fallback::ionize_alkali_salt(name, parse_here(name));
     // 位置つきの語が並ぶフラボノイド (`quercetin 3-glucuronide-7-sulfate`)
     if r.is_err() {
-        if let Some(mut e) = phenols::located_tail(name).and_then(|t| parse_here(&t).ok()).filter(|e| e.structure.components.len() == 1) {
+        if let Some(mut e) = [phenols::located_tail(name), phenols::c_glycosyls(name)].into_iter().flatten().find_map(|t| parse_here(&t).ok()).filter(|e| e.structure.components.len() == 1) {
             retarget_result(&mut e, name);
             return Ok(e);
         }
