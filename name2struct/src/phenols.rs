@@ -714,6 +714,10 @@ pub(crate) fn reading(name: &str) -> Reading {
     if let Some(n) = crate::repair_sugar::NATURAL.iter().find(|n| n.0.eq_ignore_ascii_case(name)) {
         return Reading::Respelled(n.1.to_string());
     }
+    // (`Fluorometholone`: fluoroformic と読まれる)
+    if name.to_ascii_lowercase().contains("fluorometholone") {
+        return crate::steroid_names::rewrite(name).map_or(Reading::Unplaced, Reading::Respelled);
+    }
     if let Some(t) = alkaloid_forms(name) {
         return match reading(&t) {
             Reading::AsIs => Reading::Respelled(t),

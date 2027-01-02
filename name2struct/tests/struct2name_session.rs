@@ -2656,3 +2656,34 @@ fn inline_17alpha_on_a_parent_with_a_side_chain() {
         same(a, &name2struct::parse(b).unwrap().to_smiles().unwrap());
     }
 }
+
+#[test]
+fn steroid_trivial_names_with_modifications() {
+    // PubChem の構造
+    same("Levonorgestrel", "CC[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@]2(C#C)O)CCC4=CC(=O)CC[C@H]34");
+    same("Triamcinolone", "C[C@]12C[C@@H]([C@]3([C@H]([C@@H]1C[C@H]([C@@]2(C(=O)CO)O)O)CCC4=CC(=O)C=C[C@@]43C)F)O");
+    same("Fludrocortisone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@]2([C@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O)F");
+    same("Betamethasone 21-propionate", "CCC(=O)OCC(=O)[C@]1([C@H](C[C@@H]2[C@@]1(C[C@@H]([C@]3([C@H]2CCC4=CC(=O)C=C[C@@]43C)F)O)C)C)O");
+    same("Methylprednisolone 17-hemisuccinate", "C[C@H]1C[C@H]2[C@@H]3CC[C@@]([C@]3(C[C@@H]([C@@H]2[C@@]4(C1=CC(=O)C=C4)C)O)C)(C(=O)CO)OC(=O)CCC(=O)O");
+    same("Triamcinolone 16-Acetate", "CC(=O)O[C@@H]1C[C@H]2[C@@H]3CCC4=CC(=O)C=C[C@@]4([C@]3([C@H](C[C@@]2([C@]1(C(=O)CO)O)C)O)F)C");
+    same("6-Dehydroprogesterone", "CC(=O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2C=CC4=CC(=O)CC[C@]34C)C");
+    same("11-Epicortisol", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O");
+    same("11-Dehydrocorticosterone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2C(=O)C[C@]4([C@H]3CC[C@@H]4C(=O)CO)C");
+    same("5alpha-Dihydroprogesterone", "CC(=O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC[C@@H]4[C@@]3(CCC(=O)C4)C)C");
+    same("20beta-Dihydrocorticosterone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@H](C[C@]4([C@H]3CC[C@@H]4[C@@H](CO)O)C)O");
+    same("17alpha-Methyl-19-norprogesterone", "CC(=O)[C@]1(CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4=CC(=O)CC[C@H]34)C)C");
+    same("Testosterone Cypionate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2OC(=O)CCC4CCCC4)CCC5=CC(=O)CC[C@]35C");
+    same("Nandrolone Phenylpropionate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2OC(=O)CCC4=CC=CC=C4)CCC5=CC(=O)CC[C@H]35");
+    same("Epitestosterone 17-glucuronide", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@H]2O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)CCC5=CC(=O)CC[C@]35C");
+    same("Estriol 17-sulfate", "C[C@]12CC[C@H]3[C@H]([C@@H]1C[C@H]([C@@H]2OS(=O)(=O)O)O)CCC4=C3C=CC(=C4)O");
+    same("(24S)-hydroxycholesterol 3-sulfate", "C[C@H](CC[C@@H](C(C)C)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)OS(=O)(=O)O)C)C");
+    same("8-Dehydrocholesterol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CCC3=C2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("Tauroursodeoxycholic acid", "C[C@H](CCC(=O)NCCS(=O)(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@H](C[C@H]4[C@@]3(CC[C@H](C4)O)C)O)C");
+    same("Glycochenodeoxycholic acid 7-sulfate", "C[C@H](CCC(=O)NCC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@@H](C[C@H]4[C@@]3(CC[C@H](C4)O)C)OS(=O)(=O)O)C");
+    same("Norhyocholic acid", "C[C@H](CC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@@H]([C@@H]([C@H]4[C@@]3(CC[C@H](C4)O)C)O)O)C");
+    same("Cholic acid 3-sulfate", "C[C@H](CCC(=O)O)[C@H]1CC[C@@H]2[C@@]1([C@H](C[C@H]3[C@H]2[C@@H](C[C@H]4[C@@]3(CC[C@H](C4)OS(=O)(=O)O)C)O)O)C");
+    // 位置や向きの決まらないもの
+    for name in ["Hydroxybetamethasone", "3-Dehydroestradiol", "Dehydrotriamcinolone acetate"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
