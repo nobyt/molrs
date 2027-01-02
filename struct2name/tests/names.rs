@@ -2656,6 +2656,8 @@ fn peroxy_sulfonic_carbamic_and_cyanic_halides() {
         ("CCN(CC)C(=O)OOC(C)(C)C", "tert-butyl diethylcarbamoperoxoate"),
         ("P(S)(c1ccccc1)c1ccccc1", "diphenylphosphinothious acid"),
         ("[Na+].P([S-])(c1ccccc1)c1ccccc1", "sodium diphenylphosphinothioite"),
+        ("CC(=O)CCOBr(=O)=O", "3-oxobutyl bromate"),
+        ("O=Cl(=O)(=O)OCCOCl(=O)(=O)=O", "ethane-1,2-diyl diperchlorate"),
         ("N#CBr", "carbononitridic bromide"),
         ("[11C](#N)Br", "(11C)carbononitridic bromide"),
     ] {

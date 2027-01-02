@@ -160,6 +160,7 @@ impl Namer<'_> {
             "P" | "As" | "Sb" | "B" | "S" if !self.opt.full && self.oxo_anhydride(c)?.is_some() => self.oxo_anhydride(c),
             "C" | "S" if !self.opt.full && self.chalcogen_far(c).is_some() => self.chalcogen_chain(c),
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
+            "Cl" | "Br" | "I" if !self.opt.full => self.nitric(c),
             "C" => match self.peroxy_acid(c)?.map_or_else(|| self.dicarbonic(c), |x| Ok(Some(x)))?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
                 None => self.carbonic(c),
                 x => Ok(x),
@@ -2749,15 +2750,25 @@ impl Namer<'_> {
         let m = self.m;
         // (-ate の語, O, R)
         let ester = |n: usize| {
-            if m.el(n) != "N" || m.in_ring(n) || m.atoms[n].iso.is_some() {
+            if !matches!(m.el(n), "N" | "Cl" | "Br" | "I") || m.in_ring(n) || m.atoms[n].iso.is_some() {
                 return None;
             }
             let lone = |b: usize, q: i8| m.el(b) == "O" && m.adj[b].len() == 1 && m.atoms[b].q == q && m.atoms[b].iso.is_none();
             let dbl = m.adj[n].iter().filter(|x| x.1 == 2 && lone(x.0, 0)).count();
             let neg = m.adj[n].iter().filter(|x| x.1 == 1 && lone(x.0, -1)).count();
-            let word = match (m.atoms[n].q, dbl, neg, m.adj[n].len()) {
-                (1, 1, 1, 3) => "nitrate",
-                (0, 1, 0, 2) => "nitrite",
+            let word = match (m.el(n), m.atoms[n].q, dbl, neg, m.adj[n].len()) {
+                ("N", 1, 1, 1, 3) => "nitrate",
+                ("N", 0, 1, 0, 2) => "nitrite",
+                // `3-oxobutyl bromate` (P-67.1.3.2)
+                ("Cl", 0, 1, 0, 2) => "chlorite",
+                ("Cl", 0, 2, 0, 3) => "chlorate",
+                ("Cl", 0, 3, 0, 4) => "perchlorate",
+                ("Br", 0, 1, 0, 2) => "bromite",
+                ("Br", 0, 2, 0, 3) => "bromate",
+                ("Br", 0, 3, 0, 4) => "perbromate",
+                ("I", 0, 1, 0, 2) => "iodite",
+                ("I", 0, 2, 0, 3) => "iodate",
+                ("I", 0, 3, 0, 4) => "periodate",
                 _ => return None,
             };
             let o = m.adj[n].iter().find(|x| x.1 == 1 && m.adj[x.0].len() == 2 && m.el(x.0) == "O" && m.atoms[x.0].iso.is_none())?.0;
