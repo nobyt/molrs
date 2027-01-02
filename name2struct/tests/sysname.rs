@@ -413,3 +413,10 @@ fn acid_amides_with_tert_butyl_second() {
     same("benzoic acid methyl-tert-butyl-amide", "CN(C(=O)C1=CC=CC=C1)C(C)(C)C");
     same("pyridine-2-carboxylic acid tert-butyl-amide", "CC(C)(C)NC(=O)C1=CC=CC=N1");
 }
+
+#[test]
+fn distinct_locants_before_phenylethyl_are_all_on_the_ring() {
+    same("2-[3-(2-cyano-4-bromophenylethoxy)phenyl]ethanol", "C(#N)C1=C(C=CC(=C1)Br)CCOC=1C=C(C=CC1)CCO");
+    same("2-[4-(2-fluoro-3-fluorobenzylethyl)phenyl]ethanamine", "FC1=C(CCCC2=CC=C(C=C2)CCN)C=CC=C1F");
+    same("4-(2-cyano-2-phenylethyl)phenol", "OC1=CC=C(C=C1)CC(C#N)C1=CC=CC=C1");
+}

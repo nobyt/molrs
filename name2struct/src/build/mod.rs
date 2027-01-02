@@ -2739,7 +2739,23 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // (先頭のロカント `1-cyclohexyldimethylsilyloxy` は全体の位置: 外へ出す読みを先に)
         let silyl_all = is_silyl_carrier(&ps[c]) && (c - kmax + 1..c).all(|i| ps[i].locants.is_empty());
         let silyl_out = silyl_all && !ps[c - kmax].locants.is_empty();
-        let ks: Vec<usize> = if long_run {
+        // `2-cyano-4-bromophenylethoxy`: 番号の違う接頭語が続けて phenyl の前に並べば、全部がベンゼン環のもの
+        // (エチルの 2 位と環の 4 位には分けない。分けるときは phenyl に自分の番号が付く: `2-cyano-2-phenylethyl`)
+        let ring_run = tight && kmax > 1 && {
+            let locs: Vec<&str> = (c - kmax..c).flat_map(|i| ps[i].locants.iter().map(|l| l.text.as_str())).collect();
+            let distinct = locs.iter().collect::<std::collections::BTreeSet<_>>().len() == locs.len();
+            let short_kind = |k: &ParentKind| matches!(k, ParentKind::Chain(1 | 2)) || matches!(k, ParentKind::Group(g) if matches!(g.names[0], "ethoxy" | "methoxy"));
+            // (phenyl が独立した接頭語で、エチルが母体のときも)
+            let short = matches!(&ps[c].body, PrefixBody::Subst(x) if short_kind(&x.parent.kind)) || c == ps.len() - 1 && s.is_substituent() && short_kind(&s.parent.kind);
+            (c - kmax..c).all(|i| !ps[i].locants.is_empty())
+                && distinct
+                && locs.iter().all(|l| matches!(*l, "2" | "3" | "4" | "5" | "6"))
+                && short
+                && innermost_ref(&ps[c]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl")))
+        };
+        let ks: Vec<usize> = if ring_run {
+            (1..=kmax).rev().collect()
+        } else if long_run {
             vec![kmax]
         } else if silyl_all || tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
             (1..=kmax).rev().collect()
