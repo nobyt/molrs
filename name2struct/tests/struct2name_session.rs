@@ -2435,7 +2435,17 @@ fn sphingoid_spellings() {
     same("1-O-(alpha-D-galactopyranosyl)-N-[11-(4-fluorophenyl)undecanoyl]phytosphingosine", "CCCCCCCCCCCCCC[C@H]([C@H]([C@H](CO[C@@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)O)O)O)NC(=O)CCCCCCCCCCC2=CC=C(C=C2)F)O)O");
     same("N-(2R-hydroxy-9Z-tetracosenoyl)-4R-hydroxysphinganine", "CCCCCCCCCCCCCC/C=C\\CCCCCC[C@H](C(=O)N[C@@H](CO)[C@@H]([C@@H](CCCCCCCCCCCCCC)O)O)O");
     same("Glucosyl sphingosine", "CCCCCCCCCCCCC/C=C/[C@H]([C@H](CO[C@H]1[C@@H]([C@H]([C@@H]([C@H](O1)CO)O)O)O)N)O");
-    for name in ["aminocaproyl sphingosine", "L-threo-sphinganine", "N-hexadecadienoylsphingosine"] {
+    for name in ["aminocaproyl sphingosine", "N-hexadecadienoylsphingosine"] {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
+}
+
+#[test]
+fn sulfatides_oxo_and_threo_sphingoids() {
+    // PubChem の構造
+    // サフィンゴール (2S,3S)。同じ名前の PubChem の別の記録は (2R,3R) で、ほかの L-threo 体と合わない
+    same("L-threo-sphinganine", "CCCCCCCCCCCCCCC[C@@H]([C@H](CO)N)O");
+    same("N-octadecanoyl-3-oxosphinganine", "CCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO)C(=O)CCCCCCCCCCCCCCC");
+    same("1-(3-O-sulfo-beta-D-galactosyl)-N-[(2R)-2-hydroxystearoyl]sphingosine(1-)", "CCCCCCCCCCCCCCCC[C@H](C(=O)N[C@@H](CO[C@H]1[C@@H]([C@H]([C@H]([C@H](O1)CO)O)OS(=O)(=O)[O-])O)[C@@H](/C=C/CCCCCCCCCCCCC)O)O");
+    same("N-(11Z)-icosenoylphytosphingosine", "CCCCCCCCCCCCCC[C@H]([C@H]([C@H](CO)NC(=O)CCCCCCCCC/C=C\\CCCCCCCC)O)O");
 }
