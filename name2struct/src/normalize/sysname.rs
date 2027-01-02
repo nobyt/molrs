@@ -209,7 +209,6 @@ fn old_words(n: Normalized) -> Normalized {
         ("ic acid, hydrazide$", "ic acid hydrazide"),
         ("ic methyl ester$", "ic acid methyl ester"),
         ("ic ethyl ester$", "ic acid ethyl ester"),
-        ("phenetyl", "phenethyl"),
         ("formamidyl", "formamido"),
         ("benzamidyl", "benzamido"),
         ("acetamidyl", "acetamido"),
