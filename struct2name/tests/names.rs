@@ -2764,6 +2764,21 @@ fn peroxide_and_polysulfide_anions() {
     }
 }
 
+/// 電荷を分けて書いたハロゲンのオキソ酸は、どの原子から書いても同じ名前。
+#[test]
+fn charge_separated_halogen_oxoacids() {
+    for (smi, want) in [
+        ("[Cl+3]([O-])([O-])([O-])[O-].[Na+]", "sodium perchlorate"),
+        ("[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium perchlorate"),
+        ("[Cl+3]([O-])(O)([O-])[O-]", "perchloric acid"),
+        ("[Cl+2](O)([O-])[O-]", "chloric acid"),
+        ("[I+2]([O-])([O-])[O-].[K+]", "potassium iodate"),
+        ("[O-][Cl+][O-].[Na+]", "sodium chlorite"),
+    ] {
+        assert_eq!(struct2name::smiles_to_iupac(smi).as_deref(), Ok(want), "{smi}");
+    }
+}
+
 #[test]
 fn salts_stay_together_in_mixtures() {
     for (smi, want) in [
