@@ -1605,7 +1605,7 @@ fn loose_words(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let b = t.as_bytes();
     // 立体記述子だけの並び (`2R,3aS`, `E`)
-    let stereo = |x: &str| !x.is_empty() && x.split(',').all(|i| matches!(i.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(|c: char| matches!(c, 'a'..='d')).trim_start_matches('\''), "R" | "S" | "E" | "Z") && (i.len() == 1 || i.as_bytes()[0].is_ascii_digit()));
+    let stereo = |x: &str| !x.is_empty() && x.split(',').all(|i| matches!(i.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(|c: char| matches!(c, 'a'..='d' | '\'')), "R" | "S" | "E" | "Z") && (i.len() == 1 || i.as_bytes()[0].is_ascii_digit()));
     if matches!(b.first(), Some(b'(' | b'[')) {
         if let Some(e) = close_of(b, 0).filter(|&e| stereo(&t[1..e])) {
             let sq = b[0] == b'[';
