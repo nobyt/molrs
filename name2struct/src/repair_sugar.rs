@@ -1105,6 +1105,137 @@ fn descriptor_block(sys: &str) -> (String, String) {
     (block.join(","), plain)
 }
 
+/// 誘導体の番号を持たない天然物: 名前全体が一致したときだけ、母体の表の見出しに置き換える
+pub(crate) const NATURAL: &[(&str, &str)] = &[
+    ("11-azaartemisinin", "oneoneazaartemisna"),
+    ("9-epiartemisinin", "nineepiartemisna"),
+    ("alpha-dihydroartemisinin", "alphadihydroartemisna"),
+    ("artemisinin b", "artemisnab"),
+    ("artemisinin g", "artemisnag"),
+    ("dehydroandrographolide", "dehydroandrographlid"),
+    ("deoxoartemisinin", "deoxoartemisna"),
+    ("deoxyandrographolide", "deoxyandrographlid"),
+    ("deoxyartemisinin", "deoxyartemisna"),
+    ("gibberellin a1", "gibberellinaone"),
+    ("gibberellin a10", "gibberellinaonezero"),
+    ("gibberellin a111", "gibberellinaoneoneone"),
+    ("gibberellin a118", "gibberellinaoneoneeight"),
+    ("gibberellin a12", "gibberellinaonetwo"),
+    ("gibberellin a13", "gibberellinaonethree"),
+    ("gibberellin a15", "gibberellinaonefive"),
+    ("gibberellin a17", "gibberellinaoneseven"),
+    ("gibberellin a18", "gibberellinaoneeight"),
+    ("gibberellin a19", "gibberellinaonenine"),
+    ("gibberellin a2", "gibberellinatwo"),
+    ("gibberellin a20", "gibberellinatwozero"),
+    ("gibberellin a21", "gibberellinatwoone"),
+    ("gibberellin a24", "gibberellinatwofour"),
+    ("gibberellin a25", "gibberellinatwofive"),
+    ("gibberellin a28", "gibberellinatwoeight"),
+    ("gibberellin a29", "gibberellinatwonine"),
+    ("gibberellin a32", "gibberellinathreetwo"),
+    ("gibberellin a34", "gibberellinathreefour"),
+    ("gibberellin a36", "gibberellinathreesix"),
+    ("gibberellin a37", "gibberellinathreeseven"),
+    ("gibberellin a4", "gibberellinafour"),
+    ("gibberellin a40", "gibberellinafourzero"),
+    ("gibberellin a43", "gibberellinafourthree"),
+    ("gibberellin a44", "gibberellinafourfour"),
+    ("gibberellin a46", "gibberellinafoursix"),
+    ("gibberellin a49", "gibberellinafournine"),
+    ("gibberellin a5", "gibberellinafive"),
+    ("gibberellin a51", "gibberellinafiveone"),
+    ("gibberellin a52", "gibberellinafivetwo"),
+    ("gibberellin a53", "gibberellinafivethree"),
+    ("gibberellin a59", "gibberellinafivenine"),
+    ("gibberellin a6", "gibberellinasix"),
+    ("gibberellin a60", "gibberellinasixzero"),
+    ("gibberellin a63", "gibberellinasixthree"),
+    ("gibberellin a67", "gibberellinasixseven"),
+    ("gibberellin a68", "gibberellinasixeight"),
+    ("gibberellin a7", "gibberellinaseven"),
+    ("gibberellin a70", "gibberellinasevenzero"),
+    ("gibberellin a8", "gibberellinaeight"),
+    ("gibberellin a87", "gibberellinaeightseven"),
+    ("gibberellin a9", "gibberellinanine"),
+    ("gibberellin a97", "gibberellinanineseven"),
+    ("ginkgolide a", "ginkgolidea"),
+    ("ginkgolide b", "ginkgolideb"),
+    ("ginkgolide c", "ginkgolidec"),
+    ("ginkgolide j", "ginkgolidej"),
+    ("ginkgolide k", "ginkgolidek"),
+    ("ginkgolide l", "ginkgolidel"),
+    ("ginkgolide n", "ginkgoliden"),
+    ("ginkgolide p", "ginkgolidep"),
+    ("ginkgolide q", "ginkgolideq"),
+    ("ginkgolide x", "ginkgolidex"),
+    ("neoandrographolide", "neoandrographlid"),
+    ("silybin", "silybin"),
+    ("withaferin a", "withaferina"),
+    ("gibberellin a3", "gibberellinathree"),
+    ("gibberellic acid", "gibberellinathree"),
+];
+
+/// 鎖状テルペンのアルコール (慣用名、系統名、不斉中心の位置)
+const TERPENOLS: &[(&str, &str, &str)] = &[
+    ("citronellol", "3,7-dimethyloct-6-en-1-ol", "3"),
+    ("beta-citronellol", "3,7-dimethyloct-6-en-1-ol", "3"),
+    ("nerolidol", "(6E)-3,7,11-trimethyldodeca-1,6,10-trien-3-ol", "3"),
+    ("geranylgeraniol", "(2E,6E,10E)-3,7,11,15-tetramethylhexadeca-2,6,10,14-tetraen-1-ol", ""),
+    ("geranyllinalool", "(6E,10E)-3,7,11,15-tetramethylhexadeca-1,6,10,14-tetraen-3-ol", "3"),
+    ("geranylfarnesol", "(2E,6E,10E,14E)-3,7,11,15,19-pentamethylicosa-2,6,10,14,18-pentaen-1-ol", ""),
+    ("geranylcitronellol", "(6E,10E)-3,7,11,15-tetramethylhexadeca-6,10,14-trien-1-ol", "3"),
+    ("tetrahydrolinalool", "3,7-dimethyloctan-3-ol", "3"),
+    ("dihydrolinalool", "3,7-dimethyloct-6-en-3-ol", "3"),
+    ("dehydrolinalool", "3,7-dimethyloct-6-en-1-yn-3-ol", "3"),
+    ("tetrahydrogeraniol", "3,7-dimethyloctan-1-ol", "3"),
+    ("dihydrocitronellol", "3,7-dimethyloctan-1-ol", "3"),
+    ("homofarnesol", "(3E,7E)-4,8,12-trimethyltrideca-3,7,11-trien-1-ol", ""),
+    ("thiogeraniol", "(2E)-3,7-dimethylocta-2,6-diene-1-thiol", ""),
+];
+
+/// `Gibberellin A4`, `(S)-(+)-Nerolidol`, `Citronellol acetate, (S)-`, `all-trans-geranylgeraniol acetate`
+fn natural_product(name: &str) -> Option<String> {
+    let low = name.to_ascii_lowercase();
+    if let Some(n) = NATURAL.iter().find(|n| n.0 == low) {
+        return Some(n.1.to_string());
+    }
+    let mut t = low.as_str();
+    let mut centre = None;
+    // `X, (S)-`
+    for (w, c) in [(", (s)-", 'S'), (", (r)-", 'R')] {
+        if let Some(r) = t.strip_suffix(w) {
+            (t, centre) = (r, Some(c));
+        }
+    }
+    let (i, w) = TERPENOLS.iter().filter_map(|x| t.find(x.0).map(|i| (i, x))).max_by_key(|x| x.1.0.len())?;
+    let (head, tail) = (&t[..i], &t[i + w.0.len()..]);
+    let all_trans = matches!(head, "all-trans-" | "(e,e,e)-" | "trans-" | "(e)-") && w.1.contains("E)");
+    let cen = match head {
+        "(s)-" | "(s)-(+)-" | "(s)-(-)-" | "(3s)-" | "(-)-(3s)-" | "(+)-(3s)-" => Some('S'),
+        "(r)-" | "(r)-(+)-" | "(r)-(-)-" | "(3r)-" | "(-)-(3r)-" | "(+)-(3r)-" => Some('R'),
+        "(3s,6e)-" if w.0 == "nerolidol" => Some('S'),
+        "(3r,6e)-" if w.0 == "nerolidol" => Some('R'),
+        "" => None,
+        _ if all_trans => None,
+        _ => return None,
+    };
+    if cen.is_some() && centre.is_some() {
+        return None;
+    }
+    let sys = match cen.or(centre) {
+        Some(_) if w.2.is_empty() => return None,
+        Some(c) => match w.1.strip_prefix('(') {
+            Some(r) => format!("({}{c},{r}", w.2),
+            None => format!("({}{c})-{}", w.2, w.1),
+        },
+        None => w.1.to_string(),
+    };
+    // 後ろはエステルの語 1 つだけ
+    let ester = ["", " acetate", " formate", " propionate", " butyrate", " isobutyrate", " benzoate", " oleate", " palmitate", " stearate"];
+    ester.contains(&tail).then(|| format!("{sys}{tail}"))
+}
+
 /// 慣用名を系統名に置き換えて、綴りの直しの最初から読み直す: `Digitoxigenin`, `steviol`, `12beta-Hydroxydigitoxigenin`
 fn trivial_parent(name: &str) -> Option<String> {
     if !name.is_ascii() || name.contains(';') {
@@ -1458,7 +1589,7 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| trivial_parent(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
+    if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| natural_product(name)).or_else(|| trivial_parent(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
         return out;
