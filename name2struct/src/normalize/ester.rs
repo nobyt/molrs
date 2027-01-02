@@ -190,7 +190,7 @@ pub(super) fn hyphenated_ester_alkyl(n: Normalized) -> Normalized {
     }
     // 最初の語が陰イオンの語 (`...carboxylate`, `...butyrate`)。塩の語 (`hydrochloride`) は後ろに残ってもよい。
     // 2 語なら後ろが `carboxylate` などの接尾語の語 (`Ethyl-2-isopropyl-5-pyrimidine carboxylate`)
-    let words: Vec<&str> = lc.split(' ').filter(|w| !matches!(*w, "hydrochloride" | "hydrobromide" | "dihydrochloride" | "salt" | "hydrate")).collect();
+    let words: Vec<&str> = lc.split(' ').filter(|w| !matches!(*w, "hydrochloride" | "monohydrochloride" | "hydrobromide" | "dihydrochloride" | "salt" | "hydrate")).collect();
     let ate = |w: &str| w.ends_with("ate") && !w.ends_with("hydrate");
     let ok = match words.as_slice() {
         [w] => ate(w),

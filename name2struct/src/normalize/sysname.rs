@@ -33,6 +33,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = fluorenylmethyl_ester(n);
     let n = phenoxyacetic_ring_locants(n);
     let n = whole_name_forms(n);
+    let n = located_morpholinyl(n);
     let n = ring_yl_carbamate(n);
     compound_group_on_silane(n)
 }
@@ -480,7 +481,7 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     let lo = t.to_ascii_lowercase();
     let b = lo.as_bytes();
     // `1,1-diethoxyethyl-[...]silane`, `diphenylphosphanylmethyl-diphenyl-...phosphane`: ハイフンの前も 1 つの基
-    if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane")) {
+    if !lo.contains([' ', ';']) && (lo.ends_with("silane") || lo.ends_with("phosphane") || lo.ends_with("arsane") || lo.ends_with("stibane")) {
         let cut = (1..b.len()).find(|&i| b[i] == b'-' && b[i - 1].is_ascii_lowercase());
         // (`1-methoxyethoxy-di(propan-2-yl)silane`: 番号の付いた置換アルコキシも)
         let alkoxy = |w: &str| w.as_bytes()[0].is_ascii_digit() && ["ethoxy", "propoxy", "butoxy"].iter().any(|x| w.strip_suffix(x).is_some_and(|h| h.ends_with(|c: char| c.is_ascii_lowercase())));
@@ -961,6 +962,30 @@ fn whole_name_forms(n: Normalized) -> Normalized {
             return replace_hits(n, &t, vec![(at, at, "2,3-".into())]);
         }
     }
+    // `(phenylamino)methylenediphosphonic acid`: メチレンの炭素の置換基
+    for w in ["methylenediphosphonic acid", "methylenebisphosphonic acid"] {
+        if let Some(h) = lo.strip_suffix(w).filter(|h| h.ends_with("amino") || h.ends_with("amino)")) {
+            return replace_hits(n, &t, vec![(0, 0, "[".into()), (h.len() + 9, lo.len(), "]bis(phosphonic acid)".into())]);
+        }
+    }
+    // `bis(4-methoxybenzyl)-3-hydroxycyclobutane-1,1-dicarboxylate`: ジエステル
+    if lo.starts_with("bis(") && lo.ends_with("dicarboxylate") && !lo.contains(' ') {
+        if let Some(e) = close_of(lo.as_bytes(), 3).filter(|&e| lo[..e].ends_with("yl") && lo[e + 1..].starts_with('-') && lo.as_bytes().get(e + 2).is_some_and(u8::is_ascii_digit)) {
+            return replace_hits(n, &t, vec![(e + 1, e + 2, " ".into())]);
+        }
+    }
+    // `cyclopropylmethyl-[2-(aryl)ethyl]-amine`, `diethylaminophosphine`
+    if lo.ends_with(")-amine") || lo.ends_with("]-amine") {
+        let cut = (1..lo.len()).find(|&i| lo.as_bytes()[i] == b'-' && lo.as_bytes()[i - 1].is_ascii_lowercase());
+        if let Some(c) = cut.filter(|&c| !lo[..c].contains(['(', '[', '{', ' ']) && is_compound_alkyl(&lo[..c]) && !lo[..c].ends_with("benzylmethyl") && !lo[..c].starts_with("di")) {
+            return replace_hits(n, &t, vec![(0, 0, "(".into()), (c, c, ")".into())]);
+        }
+    }
+    for a in ["dimethylamino", "diethylamino", "dipropylamino", "diisopropylamino", "dibutylamino"] {
+        if lo.strip_prefix(a).is_some_and(|r| ["phosphine", "phosphane", "phosphanium", "phosphonium"].iter().any(|p| r == *p || r.strip_prefix(p).is_some_and(|x| x.starts_with(' ')))) {
+            return replace_hits(n, &t, vec![(0, 0, "(".into()), (a.len(), a.len(), ")".into())]);
+        }
+    }
     // トリアリールアミン
     let aryl2 = lo == "diphenylaniline" || lo.starts_with("bis(") && close_of(lo.as_bytes(), 3).is_some_and(|e| &lo[e + 1..] == "aniline" && lo[..e].ends_with("yl") && (lo[..e].ends_with("phenyl") || lo[..e].ends_with("-4-yl")));
     if aryl2 {
@@ -1031,5 +1056,26 @@ fn para_phenyl(n: Normalized) -> Normalized {
         }
     }
     hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `1-morpholinylisoquinoline`, `6-morpholinylpurine`, `2,4-dimorpholinylpyrimidine`: 1 位 (O) や 5 位以上はモルホリンの
+/// yl の番号になれないので、番号は母体のもので、モルホリンは N (4 位) で付く。2, 3, 4 はどちらにも読めるので触らない。
+fn located_morpholinyl(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for (i, w) in lo.match_indices("morpholinyl") {
+        let e = i + w.len();
+        if !b.get(e).is_some_and(|c| c.is_ascii_lowercase() || *c == b'-') || lo[e..].starts_with("idene") || lo[e..].starts_with("ene") {
+            continue;
+        }
+        let single = i >= 2 && b[i - 1] == b'-' && matches!(b[i - 2], b'1' | b'5'..=b'9') && (i == 2 || !(b[i - 3].is_ascii_digit() || b[i - 3] == b','));
+        let double = lo[..i].ends_with("di") && i >= 6 && b[i - 3] == b'-' && b[i - 4].is_ascii_digit() && b[i - 5] == b',';
+        if single || double {
+            hits.push((i, e, "(morpholin-4-yl)".to_string()));
+        }
+    }
     replace_hits(n, &t, hits)
 }
