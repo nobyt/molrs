@@ -262,7 +262,7 @@ fn radical_prefixes() {
         ("C[CH]C1CC[CH]C1", "3-(1-yloethyl)cyclopentyl"),
         ("[CH2][CH]C1CC[CH]CC1", "1-(4-ylocyclohexyl)ethane-1,2-diyl"),
         ("[O]c1cccc(C(=O)[O])c1", "[3-(ylooxidanyl)benzoyl]oxidanyl"),
-        ("C[NH2+]", "methylazaniumyl"),
+        ("C[NH2+]", "methanaminiumyl"),
         ("C[18O]", "methyl(18O)oxidanyl"),
     ]);
 }
@@ -2584,6 +2584,47 @@ fn group_15_chains() {
         ("Oc1ccc(cc1)[Te][Te]c1ccc(O)cc1", "4,4'-ditellanediyldiphenol"),
         // 亜ホスフィン酸の P は鎖にしない
         ("CP(C)P(C)(C)=O", "(dimethylphosphoryl)di(methyl)phosphane"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-73.6, P-74.1.3: 陽イオンの N で付く基は aminium の名前に `yl` を付ける
+#[test]
+fn aminiumyl_prefixes() {
+    for (smi, want) in [
+        ("C[N+](C)(C)CC(=O)[O-]", "(N,N-dimethylmethanaminiumyl)acetate"),
+        ("C[N+](C)(CCC(=O)[O-])c1ccccc1", "3-(N,N-dimethylbenzenaminiumyl)propanoate"),
+        ("C[N+](C)(CC(=O)[O-])[C@H](C)c1ccccc1", "[(1R)-N,N-dimethyl-1-phenylethan-1-aminiumyl]acetate"),
+        ("C[N+](C)=C1CCC(CC1)C(=O)[O-]", "4-(N-methylmethanaminiumylidene)cyclohexane-1-carboxylate"),
+        // 炭素の付かない N や、二重結合の N は azaniumyl のまま
+        ("CC([NH3+])C(=O)[O-]", "2-azaniumylpropanoate"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-72.2.2.1.1, P-73.2.2.1.2: 環の陰イオン・陽イオンの付加水素と指示水素
+#[test]
+fn added_hydrogen_of_ring_ions() {
+    for (smi, want) in [
+        ("O=C1[N-]C(=O)c2ccccc12", "1,3-dioxo-1,3-dihydro-2H-isoindol-2-ide"),
+        ("O=c1cc[n-]c(=O)[nH]1", "2,4-dioxo-3,4-dihydropyrimidin-1(2H)-ide"),
+        ("C1=CC=C[C+]2C=CC=CC12", "naphthalen-4a(8aH)-ylium"),
+        ("C1=C[CH-]c2ccccc2[CH-]1", "1,4-dihydronaphthalene-1,4-diide"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-51.4.1.3, P-65.6.3.3.4.3: 骨格置換命名の鎖はエステルやアミドの C=O を通る。α-アミノ酸の残基は通らない
+#[test]
+fn replacement_chains_through_carbonyls() {
+    for (smi, want) in [
+        ("COC(=O)CC(=O)OCCOC(=O)CC(=O)OCCOC(=O)CC(=O)OC", "dimethyl 3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate"),
+        ("OC(=O)CCOCCOCCOCCNC(=O)OC(C)(C)C", "2,2-dimethyl-4-oxo-3,8,11,14-tetraoxa-5-azaheptadecan-17-oic acid"),
+        ("OC(=O)CCOCCOCCOCCNC(=O)C(N)Cc1ccccc1", "3-(2-{2-[2-(2-amino-3-phenylpropanamido)ethoxy]ethoxy}ethoxy)propanoic acid"),
+        ("NCC(=O)NCC(=O)NCC(=O)NCC(=O)NCC(=O)O", "(2-{2-[2-(2-aminoacetamido)acetamido]acetamido}acetamido)acetic acid"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
