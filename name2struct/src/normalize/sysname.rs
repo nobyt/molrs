@@ -4,6 +4,7 @@ use super::*;
 
 /// 順に全部かける。
 pub(super) fn systematic(n: Normalized) -> Normalized {
+    let n = loose_words(n);
     let n = loose_marks(n);
     let n = loose_leading_stereo(n);
     let n = split_ring_words(n);
@@ -1592,4 +1593,51 @@ fn loose_marks(n: Normalized) -> Normalized {
     }
     hits.sort();
     replace_hits(n, &t, hits)
+}
+
+/// 語の並びと立体の前置きの書き方だけの違い:
+/// - `(2R,3R) 3-iodo…`, `[2R]-…`, `3S,4S-4-methyl…` → `(2R,3R)-…`
+/// - `… Acid, 2-pentyl Ester`: 種類の語の大文字
+/// - `…acid ethyl-ester`, `ethyl ester of …acid` → `…acid ethyl ester`
+/// - `…carboxylic acid nitrile` → `…carbonitrile`
+/// - `… x HCl`, `… (hydrochloride)` → `… hydrochloride`
+fn loose_words(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let b = t.as_bytes();
+    // 立体記述子だけの並び (`2R,3aS`, `E`)
+    let stereo = |x: &str| !x.is_empty() && x.split(',').all(|i| matches!(i.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(|c: char| matches!(c, 'a'..='d')).trim_start_matches('\''), "R" | "S" | "E" | "Z") && (i.len() == 1 || i.as_bytes()[0].is_ascii_digit()));
+    if matches!(b.first(), Some(b'(' | b'[')) {
+        if let Some(e) = close_of(b, 0).filter(|&e| stereo(&t[1..e])) {
+            let sq = b[0] == b'[';
+            let space = b.get(e + 1) == Some(&b' ') && t[1..e].contains(|c: char| c.is_ascii_digit()) && b.get(e + 2).is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'(' | b'['));
+            if space || sq && b.get(e + 1) == Some(&b'-') {
+                return loose_words(replace_hits(n, &t, vec![(0, 1, "(".into()), (e, e + 2, ")-".into())]));
+            }
+        }
+    }
+    let run = t.find('-').unwrap_or(0);
+    if run > 2 && stereo(&t[..run]) && b[0].is_ascii_digit() && b.get(run + 1).is_some_and(u8::is_ascii_digit) {
+        return loose_words(replace_hits(n, &t, vec![(0, 0, "(".into()), (run, run, ")".into())]));
+    }
+    for (w, to) in [(" Acid", " acid"), (" Ester", " ester"), (" Salt", " salt")] {
+        if let Some((i, _)) = t.match_indices(w).find(|(i, _)| b.get(i + w.len()).is_none_or(|c| matches!(c, b' ' | b',' | b';'))) {
+            return loose_words(replace_hits(n, &t, vec![(i, i + w.len(), to.into())]));
+        }
+    }
+    let lo = t.to_ascii_lowercase();
+    if let Some(h) = lo.strip_suffix("-ester").filter(|h| h.ends_with("yl") && h.contains("acid ")) {
+        return replace_hits(n, &t, vec![(h.len(), h.len() + 1, " ".into())]);
+    }
+    if let Some(i) = lo.find(" ester of ").filter(|&i| !lo[..i].contains(' ') && lo[..i].ends_with("yl") && lo.ends_with(" acid") && lo[i + 10..].matches(' ').count() == 1) {
+        return replace_hits(n, &t, vec![(0, t.len(), format!("{} {} ester", &t[i + 10..], &t[..i]))]);
+    }
+    if let Some(h) = lo.strip_suffix("carboxylic acid nitrile") {
+        return replace_hits(n, &t, vec![(h.len(), t.len(), "carbonitrile".into())]);
+    }
+    for (w, to) in [(" x hcl", " hydrochloride"), (" x 2hcl", " dihydrochloride"), (" x 2 hcl", " dihydrochloride"), (" (hydrochloride)", " hydrochloride"), (" (dihydrochloride)", " dihydrochloride")] {
+        if let Some(h) = lo.strip_suffix(w) {
+            return replace_hits(n, &t, vec![(h.len(), t.len(), to.into())]);
+        }
+    }
+    n
 }
