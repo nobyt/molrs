@@ -135,3 +135,9 @@ fn older_parent_words() {
     same("2,4-diphenyl-N-2-fluorophenylbenzenamine", "C1=CC=C(C=C1)C2=CC(=C(C=C2)NC3=CC=CC=C3F)C4=CC=CC=C4");
     same("2-Thiophenecarbaldehyde-p-chlorophenylhydrazone", "C1=CSC(=C1)C=NNC2=CC=C(C=C2)Cl");
 }
+
+#[test]
+fn multiplied_o_compound_alkyl_is_one_group() {
+    let smi = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
+    same("methyl 4,6-di-O-carboxymethyl-alpha-D-galactopyranoside", &smi("methyl 4,6-di-O-(carboxymethyl)-alpha-D-galactopyranoside"));
+}

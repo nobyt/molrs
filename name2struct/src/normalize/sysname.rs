@@ -7,6 +7,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = loose_leading_stereo(n);
     let n = semicolon_locants(n);
     let n = stilbene_terphenyl(n);
+    let n = o_compound_alkyl(n);
     let n = paren_fusion(n);
     let n = missing_hyphens(n);
     let n = paren_alkyl(n);
@@ -735,6 +736,32 @@ fn n_locant_phenyl(n: Normalized) -> Normalized {
         if b.get(e).is_some_and(u8::is_ascii_lowercase) && !lo[e..].starts_with("ene") {
             hits.push((st, st, "(".to_string()));
             hits.push((e, e, ")".to_string()));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `4,6-di-O-carboxymethyl-alpha-D-...`: O- の後の複合のアルキルは 1 つの基 (carboxy と methyl に分けない)。
+fn o_compound_alkyl(n: Normalized) -> Normalized {
+    const HEADS: &[&str] = &["carboxy", "hydroxy", "methoxy", "ethoxy", "benzyloxy", "cyano", "chloro", "bromo", "fluoro", "amino", "phenyl"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for m in ["di-O-", "tri-O-", "tetra-O-", "penta-O-", "hexa-O-"] {
+        for (i, _) in t.match_indices(m) {
+            if i > 0 && b[i - 1].is_ascii_alphabetic() {
+                continue;
+            }
+            let st = i + m.len();
+            let Some(r) = HEADS.iter().find_map(|h| lo[st..].strip_prefix(h)) else { continue };
+            let Some(r) = ["methyl", "ethyl", "propyl"].iter().find_map(|a| r.strip_prefix(a)) else { continue };
+            if r.starts_with('-') {
+                let e = lo.len() - r.len();
+                hits.push((st, st, "(".to_string()));
+                hits.push((e, e, ")".to_string()));
+            }
         }
     }
     hits.sort();
