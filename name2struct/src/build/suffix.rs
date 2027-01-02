@@ -58,6 +58,15 @@ pub(super) fn apply_isotopes(f: &mut Frag, specs: &[crate::ast::IsotopeSpec], sp
                 f.add_bond(at, i, 1);
                 tagged.push(i);
             }
+            // `nicotine-d3`, `aniline-d2`: 芳香環の一部の水素だけでは位置が決まらない
+            let ring: Vec<usize> = (0..f.atoms.len()).filter(|&a| {
+                let ene = || f.neighbors(a).into_iter().any(|b| f.bond_order(a, b) == 2 && bond_ring_size(f, a, b).is_some());
+                f.atoms[a].elem == "C" && (f.atoms[a].mancude || ene())
+            }).collect();
+            let on_ring = tagged.iter().any(|&h| f.atoms[h].elem == "H" && f.neighbors(h).iter().any(|a| ring.contains(a)));
+            if *count > 1 && on_ring && ring.iter().any(|&a| open(f, a, true) >= 1) {
+                return Err(BuildError::Semantic(format!("no positions for the {count} isotope atoms")));
+            }
             continue;
         }
         let mut cands: Vec<usize> = default_order(f).into_iter().filter(|&a| f.atoms[a].elem == *el && f.atoms[a].isotope.is_none()).collect();

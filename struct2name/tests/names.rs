@@ -2623,8 +2623,59 @@ fn replacement_chains_through_carbonyls() {
     for (smi, want) in [
         ("COC(=O)CC(=O)OCCOC(=O)CC(=O)OCCOC(=O)CC(=O)OC", "dimethyl 3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate"),
         ("OC(=O)CCOCCOCCOCCNC(=O)OC(C)(C)C", "2,2-dimethyl-4-oxo-3,8,11,14-tetraoxa-5-azaheptadecan-17-oic acid"),
+        ("OC(=O)CCOCCOCCOCCS(=O)(=O)CCO", "1-hydroxy-3,3-dioxo-6,9,12-trioxa-3lambda6-thiapentadecan-15-oic acid"),
+        ("C[SH2]CCSCCSCCSC", "2lambda4,5,8,11-tetrathiadodecane"),
         ("OC(=O)CCOCCOCCOCCNC(=O)C(N)Cc1ccccc1", "3-(2-{2-[2-(2-amino-3-phenylpropanamido)ethoxy]ethoxy}ethoxy)propanoic acid"),
         ("NCC(=O)NCC(=O)NCC(=O)NCC(=O)NCC(=O)O", "(2-{2-[2-(2-aminoacetamido)acetamido]acetamido}acetamido)acetic acid"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-73.6, P-74.1.1, P-74.2.1.3: 電荷のあるヒドラジンは N-N の鎖を切らない
+#[test]
+fn charged_hydrazines() {
+    for (smi, want) in [
+        ("C[N+](C)(C)NCCC(=O)[O-]", "3-(2,2,2-trimethylhydrazin-2-ium-1-yl)propanoate"),
+        ("CN[N+](C)(C)CC(=O)[O-]", "(1,1,2-trimethylhydrazin-1-ium-1-yl)acetate"),
+        ("C[N-][N+](C)(C)C", "1,2,2,2-tetramethylhydrazin-2-ium-1-ide"),
+        ("C[N-][N+](C)=C", "1,2-dimethyl-2-methylidenehydrazin-2-ium-1-ide"),
+        ("OC(=O)c1ccc(cc1)N[N+](=O)[O-]", "4-nitramidobenzoic acid"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// P-65.3.1.2, P-65.2.1.2, P-65.5.3.3: ペルオキシ酸とシアン酸ハロゲン化物
+#[test]
+fn peroxy_sulfonic_carbamic_and_cyanic_halides() {
+    for (smi, want) in [
+        ("CS(=O)(=O)OO", "methanesulfonoperoxoic acid"),
+        ("CS(=O)(=O)OOC", "methyl methanesulfonoperoxoate"),
+        ("NC(=O)OO", "carbamoperoxoic acid"),
+        ("CCN(CC)C(=O)OOC(C)(C)C", "tert-butyl diethylcarbamoperoxoate"),
+        ("P(S)(c1ccccc1)c1ccccc1", "diphenylphosphinothious acid"),
+        ("[Na+].P([S-])(c1ccccc1)c1ccccc1", "sodium diphenylphosphinothioite"),
+        ("CC(=O)CCOBr(=O)=O", "3-oxobutyl bromate"),
+        ("O=Cl(=O)(=O)OCCOCl(=O)(=O)=O", "ethane-1,2-diyl diperchlorate"),
+        ("N#CBr", "carbononitridic bromide"),
+        ("[11C](#N)Br", "(11C)carbononitridic bromide"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}
+
+/// 向きを示すだけの明示の H (RDKit の `[H]/N=C(/C)N`)
+#[test]
+fn imine_hydrogen_marks() {
+    for (smi, want) in [
+        ("[H]/N=C(/C)c1ccccc1", "(1Z)-1-phenylethan-1-imine"),
+        ("[H]/C(C)=C/C", "(2Z)-but-2-ene"),
+        ("[H]/N=N/[H]", "(E)-diazene"),
+        ("N=C(C)c1ccccc1", "1-phenylethan-1-imine"),
+        ("[H][H]", "molecular hydrogen"),
+        ("[O-][Cl+3](O)([O-])[O-].O", "perchloric acid; water"),
+        ("[O-][I+2]([O-])O", "iodic acid"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }

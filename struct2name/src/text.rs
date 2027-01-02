@@ -289,6 +289,26 @@ fn tie_key(t: &str) -> (Vec<(bool, u32, usize)>, Vec<u8>) {
     (locs, st)
 }
 
+/// 立体の記述子を除いた文字 (`(2E)-but-2-en-1-yl` → `but-2-en-1-yl`)。
+pub fn flat(t: &str) -> String {
+    let mut out = String::new();
+    let mut rest = t;
+    while let Some(i) = rest.find('(') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let k = rest.find(')').unwrap_or(0);
+        let x = &rest[1.min(k)..k];
+        let mark = x.contains(['R', 'S', 'E', 'Z', 'r', 's']) && x.chars().all(|c| c.is_ascii_digit() || matches!(c, 'R' | 'S' | 'E' | 'Z' | 'r' | 's' | ',' | '\'' | 'a'..='d'));
+        if mark {
+            rest = rest[k + 1..].strip_prefix('-').unwrap_or(&rest[k + 1..]);
+        } else {
+            out.push('(');
+            rest = &rest[1..];
+        }
+    }
+    out + rest
+}
+
 /// ハイフンを補ってつなぐ (後ろがロカントか `s-indacene` の `s-`, `as-` で始まるときだけ)。
 pub fn glue(a: &mut String, b: &str) {
     if b.is_empty() {

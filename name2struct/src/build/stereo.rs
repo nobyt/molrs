@@ -117,7 +117,9 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 // 置換基 `(E)-prop-1-enyl` の結合点も相手として数える
                 .filter(|b| {
                     let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
-                    deg(b.a) >= 2 && deg(b.b) >= 2
+                    // (`(1E)-1-phenylethan-1-imine` の =NH: H と孤立電子対で向きが決まる)
+                    let imine = |x: usize| atom.is_some() && f.atoms[x].elem == "N" && f.atoms[x].charge == 0;
+                    (deg(b.a) >= 2 || imine(b.a)) && (deg(b.b) >= 2 || imine(b.b))
                 })
                 // 片端に同じメチル基が 2 つ (`propan-2-ylidene`) なら立体にならない
                 .filter(|b| {
@@ -142,6 +144,16 @@ pub(super) fn resolve_stereo(f: &mut Frag, st: &StereoAst, q: StereoQualifier, c
                 let acid = |n: usize| f.atoms[n].elem == "C" && f.neighbors(n).iter().any(|&o| f.atoms[o].elem == "O" && f.atoms[o].charge == -1);
                 let two = |x: usize, y: usize| f.atoms[x].scope == 0 && f.neighbors(x).into_iter().filter(|&n| n != y && acid(n)).count() == 2;
                 let hit: Vec<(usize, usize)> = f.bonds.iter().filter(|b| b.order == 2 && !b.mancude && (two(b.a, b.b) && !symmetric_end(f, b.b, b.a) || two(b.b, b.a) && !symmetric_end(f, b.a, b.b))).map(|b| (b.a, b.b)).collect();
+                if hit.len() == 1 {
+                    candidates = hit;
+                }
+            }
+            // `(E)-diazene`, `(Z)-ethanimidoyl chloride`: ほかに二重結合がなければ =NH
+            if atom.is_none() && candidates.is_empty() && matches!(d, "E" | "Z") && f.attach.iter().all(|t| t.1 == 1) {
+                let deg = |x: usize| f.neighbors(x).len() + f.attach.iter().filter(|t| t.0 == x).count();
+                let nh = |x: usize| f.atoms[x].elem == "N" && f.atoms[x].charge == 0 && deg(x) == 1;
+                let end = |x: usize, y: usize| nh(x) || deg(x) > 1 && !symmetric_end(f, x, y);
+                let hit: Vec<(usize, usize)> = f.bonds.iter().filter(|b| b.order == 2 && !b.mancude && (nh(b.a) || nh(b.b)) && end(b.a, b.b) && end(b.b, b.a)).map(|b| (b.a, b.b)).collect();
                 if hit.len() == 1 {
                     candidates = hit;
                 }

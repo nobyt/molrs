@@ -160,6 +160,7 @@ impl Namer<'_> {
             "P" | "As" | "Sb" | "B" | "S" if !self.opt.full && self.oxo_anhydride(c)?.is_some() => self.oxo_anhydride(c),
             "C" | "S" if !self.opt.full && self.chalcogen_far(c).is_some() => self.chalcogen_chain(c),
             "O" | "S" | "Se" | "Te" if !self.opt.full && self.hypohalous(c).is_some() => self.hypohalite(c),
+            "Cl" | "Br" | "I" if !self.opt.full => self.nitric(c),
             "C" => match self.peroxy_acid(c)?.map_or_else(|| self.dicarbonic(c), |x| Ok(Some(x)))?.map_or_else(|| self.thio_anhydride(c), |x| Ok(Some(x)))? {
                 None => self.carbonic(c),
                 x => Ok(x),
@@ -1458,7 +1459,7 @@ impl Namer<'_> {
         let m = self.m;
         let Some(k) = m.acyl(c) else { return Ok(None) };
         let plain = |a: usize| m.atoms[a].iso.is_none() && m.atoms[a].q == 0 && !m.in_ring(a);
-        if m.el(k.x) != "O" || !k.z.is_empty() || k.y.len() != 2 || !k.y.iter().chain([&c, &k.x]).all(|&a| plain(a) && (a == c || m.el(a) == "O")) {
+        if m.el(k.x) != "O" || !k.z.is_empty() || k.y.len() != 2 || !k.y.iter().chain([&c, &k.x]).all(|&a| plain(a) && (a == c || m.el(a) == "O" || m.plain_n(a))) {
             return Ok(None);
         }
         let end = |a: usize, from: usize| m.others(a, from);
@@ -1466,6 +1467,18 @@ impl Namer<'_> {
         let (Some(oo), Some(o)) = (k.y.iter().copied().find(|&y| is_oo(y)), k.y.iter().copied().find(|&y| !is_oo(y))) else { return Ok(None) };
         let q = end(oo, c)[0].0;
         let alkyl = |v: &[(usize, u8)]| matches!(v, [(r, 1)] if m.is_c_or_link(*r) && m.acyl(*r).is_none());
+        // `carbamoperoxoic acid`, `tert-butyl diethylcarbamoperoxoate`
+        if m.el(o) == "N" {
+            if end(o, c).iter().any(|x| x.1 != 1 || !m.is_c(x.0)) {
+                return Ok(None);
+            }
+            let t = Prefixes::new(self.tagged(&[(o, c, At::None)])?).text(false);
+            return Ok(match end(q, oo)[..] {
+                [] if m.atoms[q].h == 1 => Some((rank::ACID + rank::SULFURIC, format!("{t}carbamoperoxoic acid"))),
+                [_] if alkyl(&end(q, oo)) => Some((rank::ESTER + 3, format!("{} {t}carbamoperoxoate", self.words(&[(q, end(q, oo)[0].0, "")], 0)?))),
+                _ => None,
+            });
+        }
         match (&end(q, oo)[..], &end(o, c)[..]) {
             ([], []) if m.atoms[q].h == 1 && m.atoms[o].h == 1 => Ok(Some((rank::ACID + rank::SULFURIC, "carbonoperoxoic acid".into()))),
             (a, b) if alkyl(a) && alkyl(b) => Ok(Some((rank::ESTER + 3, format!("{} carbonoperoxoate", self.words(&[(q, a[0].0, "OO"), (o, b[0].0, "O")], 0)?)))),
@@ -2178,7 +2191,7 @@ impl Namer<'_> {
                 Arm::Other(b) if !self.opt.full && x.is_some() && m.is_ring_n(b) && m.atoms[b].q == 0 => subs.push(b),
                 Arm::N(n) => ns.push(n),
                 Arm::Hal(h) if !self.opt.full => hal.push(h),
-                a @ (Arm::Sh | Arm::Sm) if !self.opt.full && x.is_some() => {
+                a @ (Arm::Sh | Arm::Sm) if !self.opt.full => {
                     sulf += 1;
                     arms.push(a)
                 }
@@ -2233,7 +2246,13 @@ impl Namer<'_> {
                 return Ok(None);
             }
             // 3 価: `O,O,S-trimethyl phosphorothioite`, `S-phenyl diethylphosphinothioite`
-            if tri && (hs.len() + neg > 0 || m.atoms[c].h > 0) || self.opt.full && subs.len() > 1 {
+            // `diphenylphosphinothious acid`, `sodium diphenylphosphinothioite`, `phosphorotrithioite`
+            if let (true, [], [_, _], [Arm::Sh], 0) = (tri, &ns[..], &subs[..], &arms[..], m.atoms[c].h) {
+                let l = subs.iter().map(|&s| Ok((At::None, self.sub(s, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+                return Ok(Some((rank::ACID + rank::PHOSPHINIC + 2, format!("{}phosphinothious acid", Prefixes::new(l).text(false)))));
+            }
+            let salt = ns.is_empty() && neg == arms.len() && n == neg;
+            if tri && (hs.len() + neg > 0 && !salt || m.atoms[c].h > 0) || self.opt.full && subs.len() > 1 {
                 return Ok(None);
             }
             let mut w = self.words(&rs, 0)?;
@@ -2731,15 +2750,25 @@ impl Namer<'_> {
         let m = self.m;
         // (-ate の語, O, R)
         let ester = |n: usize| {
-            if m.el(n) != "N" || m.in_ring(n) || m.atoms[n].iso.is_some() {
+            if !matches!(m.el(n), "N" | "Cl" | "Br" | "I") || m.in_ring(n) || m.atoms[n].iso.is_some() {
                 return None;
             }
             let lone = |b: usize, q: i8| m.el(b) == "O" && m.adj[b].len() == 1 && m.atoms[b].q == q && m.atoms[b].iso.is_none();
             let dbl = m.adj[n].iter().filter(|x| x.1 == 2 && lone(x.0, 0)).count();
             let neg = m.adj[n].iter().filter(|x| x.1 == 1 && lone(x.0, -1)).count();
-            let word = match (m.atoms[n].q, dbl, neg, m.adj[n].len()) {
-                (1, 1, 1, 3) => "nitrate",
-                (0, 1, 0, 2) => "nitrite",
+            let word = match (m.el(n), m.atoms[n].q, dbl, neg, m.adj[n].len()) {
+                ("N", 1, 1, 1, 3) => "nitrate",
+                ("N", 0, 1, 0, 2) => "nitrite",
+                // `3-oxobutyl bromate` (P-67.1.3.2)
+                ("Cl", 0, 1, 0, 2) => "chlorite",
+                ("Cl", 0, 2, 0, 3) => "chlorate",
+                ("Cl", 0, 3, 0, 4) => "perchlorate",
+                ("Br", 0, 1, 0, 2) => "bromite",
+                ("Br", 0, 2, 0, 3) => "bromate",
+                ("Br", 0, 3, 0, 4) => "perbromate",
+                ("I", 0, 1, 0, 2) => "iodite",
+                ("I", 0, 2, 0, 3) => "iodate",
+                ("I", 0, 3, 0, 4) => "periodate",
                 _ => return None,
             };
             let o = m.adj[n].iter().find(|x| x.1 == 1 && m.adj[x.0].len() == 2 && m.el(x.0) == "O" && m.atoms[x.0].iso.is_none())?.0;
@@ -3382,8 +3411,38 @@ impl Namer<'_> {
         Ok(Some((rank::CATION - 1, format!("{st}{}diazene {}oxide", Prefixes::new(v).text(false), if same { String::new() } else { format!("{i}-") }))))
     }
 
+    /// 電荷のあるヒドラジン N1(`a`)-N2(`b`) の (接頭語, 母体): `2,2,2-trimethyl`, `hydrazin-2-ium` (P-73.1.1, P-74.1.1)。
+    /// `from`: 付け根の外の原子 (置換基として書かない)。
+    pub(crate) fn hydrazinium(&self, a: usize, b: usize, from: Option<usize>) -> Option<(String, String)> {
+        let m = self.m;
+        let q = [a, b].map(|x| m.atoms[x].q);
+        let plain = |x: usize, y: usize| {
+            let t = &m.atoms[x];
+            m.el(x) == "N" && !m.in_ring(x) && t.iso.is_none() && t.rs.is_none() && m.others(x, y).iter().all(|z| m.el(z.0) != "N" && m.atoms[z.0].q >= 0 && (z.1 == 1 || z.1 == 2 && m.is_c(z.0)))
+        };
+        if m.order(a, b) != 1 || !matches!(q, [-1 | 0, 1] | [1, 0] | [1, 1]) || !plain(a, b) || !plain(b, a) || m.others(a, b).iter().any(|z| z.1 != 1) {
+            return None;
+        }
+        let mut v = Vec::new();
+        for (x, y, k) in [(a, b, 1), (b, a, 2)] {
+            for (z, o) in m.others(x, y).into_iter().filter(|z| Some(z.0) != from) {
+                let ez = if o == 2 { m.ez.get(&key(x, z)).copied() } else { None };
+                v.push((At::Loc(Loc::num(k)), self.sub(z, x, o, ez).ok()?));
+            }
+        }
+        Some((Prefixes::new(v).text(false), match q { [1, 1] => "hydrazine-1,2-diium", [1, _] => "hydrazin-1-ium", _ => "hydrazin-2-ium" }.into()))
+    }
+
     fn hydrazine(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
+        // `1,2,2-trimethylhydrazin-2-ium-1-ide` (P-74.2.1.3)
+        if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == -1 {
+            if let Some((x, y)) = m.adj[n].iter().find_map(|x| self.hydrazinium(n, x.0, None)) {
+                if let Some(r) = self.hetero_rank(n) {
+                    return Ok(Some((r - 1, format!("{x}{y}-1-ide"))));
+                }
+            }
+        }
         // `1,1,1-trimethylhydrazin-1-ium` (P-73.1.2)
         if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.adj[n].iter().all(|x| x.1 == 1) {
             let near: Vec<usize> = m.adj[n].iter().map(|x| x.0).filter(|&b| m.plain_n(b)).collect();

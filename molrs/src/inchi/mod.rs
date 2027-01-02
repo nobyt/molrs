@@ -120,7 +120,17 @@ fn join_components_keyed(parts: &[String], keys: Option<&[usize]>) -> String {
 /// 一部は未対応。
 pub fn to_inchi(g: &MoleculeGraph) -> Result<String, InchiError> {
     let g = &*g.with_coordination_rings();
-    let reference = crate::stereo::stereo_reference(g);
+    let mut reference = crate::stereo::stereo_reference(g);
+    // `[H]/[NH+]=C(/C)CC`: プロトンを外すと =NH になるが、もとの =NH2+ に向きはない
+    let twin = |x: usize| {
+        g.atoms[x].symbol == "N"
+            && g.adjacency[x]
+                .iter()
+                .filter(|&&y| g.atoms[y].symbol == "H")
+                .count()
+                > 1
+    };
+    reference.bonds.retain(|&(a, b), _| !twin(a) && !twin(b));
     // 金属結合の切断 (標準 InChI は disconnected-metal 表現) → 電荷正規化
     let disconnected = disconnect::disconnect_metals(g);
     // 電荷正規化 (負の酸点を中性化・陽イオンを脱プロトン、残余 → q、移動 → p)

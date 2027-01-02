@@ -22,7 +22,7 @@ fn canon_of(comp: &Component, orig: usize) -> usize {
 
 /// 二重結合の一端 `end` (相手 `other`) の非水素・非相手隣接一覧。
 ///
-/// 同位体層 (`iso`) では、非水素の隣接が無い端 (`CHD=`) の D/T も数える。
+/// =NH の端では H を返す。同位体層 (`iso`) では、非水素の隣接が無い端 (`CHD=`) の D/T も数える。
 fn ez_neighbors(g: &MoleculeGraph, end: usize, other: usize, iso: Option<&Isotopes>) -> Vec<usize> {
     let pick = |keep: &dyn Fn(usize) -> bool| -> Vec<usize> {
         g.adjacency[end]
@@ -32,6 +32,13 @@ fn ez_neighbors(g: &MoleculeGraph, end: usize, other: usize, iso: Option<&Isotop
             .collect()
     };
     let heavy = pick(&|nb| g.atoms[nb].symbol != "H");
+    // イミンの H (`[H]/N=C(/C)C…`) は、もう一方が孤立電子対なので向きを決める
+    if heavy.is_empty() && g.atoms[end].symbol == "N" {
+        let h = pick(&|_| true);
+        if h.len() == 1 {
+            return h;
+        }
+    }
     if !heavy.is_empty() || iso.is_none() {
         return heavy;
     }
@@ -167,7 +174,8 @@ fn double_bond_entries(
                 return true;
             }
             let sym = g.atoms[end].symbol.as_str();
-            let heavy = ez_neighbors(g, end, other, None);
+            let mut heavy = ez_neighbors(g, end, other, None);
+            heavy.retain(|&x| g.atoms[x].symbol != "H");
             let n_h = g.adjacency[end]
                 .iter()
                 .filter(|&&x| g.atoms[x].symbol == "H")
@@ -620,6 +628,17 @@ mod tests {
         assert_eq!(tms("OC(=O)[C@@H](O)[C@H](O)C(=O)O"), "t1-,2-/m0/s1");
         assert_eq!(tms("O[C@@H]1CCCC[C@H]1O"), "t5-,6-/m1/s1");
         assert_eq!(tms("C[C@H](N)C(=O)O"), "t2-/m0/s1");
+    }
+
+    #[test]
+    fn imine_hydrogen() {
+        let b = |s: &str| crate::inchi::inchi_of(s).unwrap();
+        assert!(b("[H]/N=C(/C)c1ccccc1").ends_with("/b9-7-"));
+        assert!(b("[H]/N=N/[H]").ends_with("/b2-1+"));
+        assert!(b("N=C(C)CC/C=C/C").ends_with("/b4-3+,8-7?"));
+        // アミジンの H は動き、=NH2+ には向きがない
+        assert!(!b("[H]/N=C(/C)N").contains("/b"));
+        assert!(!b("[H]/[NH+]=C(/C)CC").contains("/b"));
     }
 
     #[test]
