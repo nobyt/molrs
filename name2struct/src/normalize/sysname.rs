@@ -469,11 +469,6 @@ fn fluorenylmethyl_ester(n: Normalized) -> Normalized {
 
 /// `cyclohexylmethyl`, `1,1-diethoxyethyl`: 置換基の付いた methyl / ethyl / ethenyl (鎖のアルキル 2 つの並びは除く)。
 fn is_compound_alkyl(w: &str) -> bool {
-    // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
-    // 番号で始まれば 1 つの基
-    if w.starts_with(|c: char| c.is_ascii_digit()) && (w.ends_with("yl") || w.ends_with("oxy")) {
-        return true;
-    }
     let Some(head) = ["methyl", "ethyl", "ethenyl"].iter().filter_map(|x| w.strip_suffix(x)).min_by_key(|h| h.len()) else { return false };
     let chain = ["methyl", "ethyl", "propyl", "butyl", "pentyl", "hexyl", "octyl", "vinyl", "ethenyl", "allyl"];
     ["yl", "oxy", "chloro", "fluoro", "bromo", "iodo"].iter().any(|x| head.ends_with(x)) && !chain.iter().any(|x| head == *x || head.strip_prefix("di") == Some(*x))
@@ -501,7 +496,10 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
     if w.contains([' ', ';']) || !matches!(&lo[close + 1..], "silane" | "phosphane" | "germane" | "stannane" | "borane" | "arsane") {
         return n;
     }
-    if !is_compound_alkyl(w) {
+    // `1,1-dibutoxybutoxy(ethenyl)silane`, `1-bromoprop-2-enyl(dipropyl)silane`: 単核の母体に番号はないので、
+    // 番号で始まれば 1 つの基
+    let numbered = w.starts_with(|c: char| c.is_ascii_digit()) && (w.ends_with("yl") || w.ends_with("oxy"));
+    if !numbered && !is_compound_alkyl(w) {
         return n;
     }
     replace_hits(n, &t, vec![(0, 0, "(".into()), (open, open, ")".into())])

@@ -310,3 +310,14 @@ fn para_meta_after_a_locant_and_glued_acid_words() {
     same("O-benzyl-L-serineamide", "C1=CC=C(C=C1)COC[C@@H](C(=O)N)N");
     same("5-Propoxy-alpha-picoline", "CCCOC1=CN=C(C=C1)C");
 }
+
+#[test]
+fn pruned_readings_do_not_leave_a_bare_group_behind() {
+    same("2-[3-(diacetyloxymethyl)-2-ethenylsulfanyl-3-ethyl-4-oxoazetidin-1-yl]acetic acid", "CCC1(C(N(C1=O)CC(=O)O)SC=C)C(OC(=O)C)OC(=O)C");
+}
+
+#[test]
+fn hyphen_inside_a_numbered_silane_group() {
+    same("3-Methyl-butenyltriethoxysilane", "CCO[Si](C=CC(C)C)(OCC)OCC");
+    same("1-Bromoprop-2-enyl(dipropyl)silane", "CCC[SiH](CCC)C(C=C)Br");
+}

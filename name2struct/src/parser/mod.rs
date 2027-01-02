@@ -1202,7 +1202,9 @@ impl<'a> Parser<'a> {
                         drop_same_carbonyl(&mut alts);
                         let keep = BUILDABLE.with(|c| c.get());
                         if keep > 0 && alts.len() > keep {
-                            // 順は絞らないときと同じ (`diethylcarbamothioylsulfanylmethyl` を平らに読む方が前に来ないように)
+                            // 母体に直に付く、ロカントのない接頭語の少ない読みから (`diethylcarbamothioylsulfanylmethyl` の diethyl や
+                            // `2-ethenylsulfanyl-3-ethyl…` の sulfanyl を母体に残さない)。同じ数なら絞らないときの順
+                            alts.sort_by_key(|s| s.prefixes.iter().filter(|p| p.locants.is_empty() && matches!(p.body, PrefixBody::Subst(_))).count());
                             let good: Vec<SubstAst> = alts.iter().filter(|s| crate::build::substituent_builds(s)).take(keep).cloned().collect();
                             // (外の文脈がないと組み立てられない括弧はそのまま)
                             if !good.is_empty() {
