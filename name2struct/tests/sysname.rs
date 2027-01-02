@@ -259,3 +259,44 @@ fn locant_one_of_an_inner_ring_or_ethoxy() {
     same("2-[2,6-Difluoro-4-[4-[3-methyl-4-(1-phenylethoxymethylamino)-1,2-oxazol-5-yl]phenyl]phenoxy]quinoline-3-carboxylic acid", "CC1=NOC(=C1NCOC(C)C2=CC=CC=C2)C3=CC=C(C=C3)C4=CC(=C(C(=C4)F)OC5=NC6=CC=CC=C6C=C5C(=O)O)F");
     same("2((4(Cyclopropanecarbonylamino)benzoyl)amino)benzoicacid", "C1CC1C(=O)NC2=CC=C(C=C2)C(=O)NC3=CC=CC=C3C(=O)O");
 }
+
+#[test]
+fn partial_salts_of_bisphosphonic_acids() {
+    same("(1-Hydroxyethylidene)bis-phosphonic acid disodium salt", "CC(O)(P(=O)(O)[O-])P(=O)(O)[O-].[Na+].[Na+]");
+}
+
+#[test]
+fn nitro_and_azido_alcohol_acetates_are_esters() {
+    same("(4R,7S)-7-Azidospiro[2.4]hept-5-en-4-ol Acetate", "CC(=O)O[C@@H]1C=C[C@@H](C12CC2)N=[N+]=[N-]");
+    same("4-aminocyclohexanol acetate", "NC1CCC(O)CC1.CC(=O)O");
+}
+
+#[test]
+fn bicyclic_hydantoin_and_hyphenated_ring_esters() {
+    same("(7R,7aS)-7-Hydroxy-2-(2-oxo-1,2-dihydroquinolin-6-yl)tetrahydropyrrolo[1,2-c]imidazole-1,3-dione", "C1CN2[C@@H]([C@@H]1O)C(=O)N(C2=O)C3=CC4=C(C=C3)NC(=O)C=C4");
+    same("(3R,3aS,6aR)-hexahydrofuro[2,3-b]furan-3-yl-N-[(1S,2R)-3-chloro-1-benzyl-2-hydroxypropyl]carbamate", "C1CO[C@H]2[C@@H]1[C@H](CO2)OC(=O)N[C@@H](CC3=CC=CC=C3)[C@H](CCl)O");
+    same("trans-Methyl-4-(2-chlorophenyl)pyrrolidine-3-carboxylate", "COC(=O)[C@H]1CNC[C@@H]1C2=CC=CC=C2Cl");
+}
+
+#[test]
+fn leading_descriptor_that_fits_only_the_acid() {
+    same("(E)-2-nitrophenyl 3-(4-hydroxy-3,5-dimethylstyryl)benzoate", "CC1=CC(=CC(=C1O)C)/C=C/C2=CC(=CC=C2)C(=O)OC3=CC=CC=C3[N+](=O)[O-]");
+    same("(S)-Benzo[d]thiazol-2-ylmethyl 2-(2-fluorophenylsulfonamido)propanoate", "C[C@@H](C(=O)OCC1=NC2=CC=CC=C2S1)NS(=O)(=O)C3=CC=CC=C3F");
+    // アルコールの側に中心があれば、これまでどおりそちら
+    same("(S)-sec-butyl 2-aminopropanoate", "CC(N)C(=O)O[C@@H](C)CC");
+}
+
+#[test]
+fn an_empty_candidate_does_not_panic() {
+    // 読み直しの途中で空の名前ができる
+    let _ = name2struct::parse("Cyclic 9 beta-D-arabinosyladenine 3',5'-monophosphate");
+    assert!(name2struct::parse("").is_err());
+}
+
+#[test]
+fn pruned_readings_keep_the_usual_order() {
+    let arm = "4-(diethylcarbamothioylsulfanylmethyl)benzoyl";
+    let smi = name2struct::parse(&format!("[4-[2-[2-[[{arm}]amino]ethyldisulfanyl]ethylcarbamoyl]phenyl]methyl N,N-diethylcarbamodithioate")).unwrap().to_smiles().unwrap();
+    let want = "CCN(CC)C(=S)SCC1=CC=C(C=C1)C(=O)NCCSSCCNC(=O)C2=CC=C(C=C2)CSC(=S)N(CC)CC";
+    assert_eq!(molrs::inchi::inchi_of(&smi).unwrap(), molrs::inchi::inchi_of(want).unwrap(), "{smi}");
+}

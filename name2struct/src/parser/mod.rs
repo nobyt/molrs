@@ -1202,7 +1202,7 @@ impl<'a> Parser<'a> {
                         drop_same_carbonyl(&mut alts);
                         let keep = BUILDABLE.with(|c| c.get());
                         if keep > 0 && alts.len() > keep {
-                            alts.sort_by_cached_key(|s| self.subst_rank(s));
+                            // 順は絞らないときと同じ (`diethylcarbamothioylsulfanylmethyl` を平らに読む方が前に来ないように)
                             let good: Vec<SubstAst> = alts.iter().filter(|s| crate::build::substituent_builds(s)).take(keep).cloned().collect();
                             // (外の文脈がないと組み立てられない括弧はそのまま)
                             if !good.is_empty() {
