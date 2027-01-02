@@ -465,3 +465,12 @@ fn large_scale_sweep_regressions() {
     assert!(find_ann(&ann, "thiolane", AnnotationKind::Parent).is_some());
     assert!(find_ann(&ann, "dione", AnnotationKind::Suffix).is_some());
 }
+
+/// 明示の H・`[H][H]` があっても、重原子の対応は入力の番号のまま
+#[test]
+fn explicit_hydrogens_in_the_input() {
+    for s in ["[H]/N=C(/C)c1ccccc1", "[H]/C(C)=C/C", "[H][H]", "[O-][Cl+3](O)([O-])[O-].O", "[2H]C([H])([H])C"] {
+        let a = struct2name::smiles_to_iupac_annotated(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+        assert_eq!(a.name, struct2name::smiles_to_iupac(s).unwrap());
+    }
+}
