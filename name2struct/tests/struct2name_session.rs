@@ -2593,3 +2593,25 @@ fn cardiac_steroids_lignans_and_colchicine() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn natural_products_by_whole_name() {
+    // PubChem の構造
+    same("Gibberellin A1", "C[C@@]12[C@H](CC[C@@]3([C@@H]1[C@@H]([C@]45[C@H]3CC[C@](C4)(C(=C)C5)O)C(=O)O)OC2=O)O");
+    same("Gibberellin A4", "C[C@@]12[C@H](CC[C@@]3([C@@H]1[C@@H]([C@]45[C@H]3CC[C@H](C4)C(=C)C5)C(=O)O)OC2=O)O");
+    same("Gibberellin A20", "C[C@@]12CCC[C@@]3([C@@H]1[C@@H]([C@]45[C@H]3CC[C@](C4)(C(=C)C5)O)C(=O)O)OC2=O");
+    same("Ginkgolide B", "C[C@@H]1C(=O)O[C@@H]2[C@]1([C@@]34C(=O)O[C@H]5[C@]3([C@@H]2O)[C@@]6([C@@H](C5)C(C)(C)C)[C@H](C(=O)O[C@H]6O4)O)O");
+    same("Withaferin A", "CC1=C(C(=O)O[C@H](C1)[C@@H](C)[C@H]2CC[C@@H]3[C@@]2(CC[C@H]4[C@H]3C[C@@H]5[C@]6([C@@]4(C(=O)C=C[C@@H]6O)C)O5)C)CO");
+    same("Silybin", "COC1=C(C=CC(=C1)[C@H]2[C@@H](OC3=C(O2)C=C(C=C3)[C@H]4[C@@H](C(=O)C5=C(C=C(C=C5O4)O)O)O)CO)O");
+    same("Deoxyartemisinin", "C[C@@H]1CC[C@H]2[C@H](C(=O)O[C@H]3[C@@]24[C@H]1CC[C@](O3)(O4)C)C");
+    same("Neoandrographolide", "C[C@]1(CCC[C@@]2([C@@H]1CCC(=C)[C@H]2CCC3=CCOC3=O)C)CO[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)CO)O)O)O");
+    same("(3S,6E)-Nerolidol", "CC(=CCC/C(=C/CC[C@@](C)(C=C)O)/C)C");
+    let want = name2struct::parse("(2E,6E,10E)-3,7,11,15-tetramethylhexadeca-2,6,10,14-tetraen-1-yl (9Z)-octadec-9-enoate").unwrap().to_smiles().unwrap();
+    same("Geranylgeraniol oleate", &want);
+    same("Geranylcitronellol", "CC(CC/C=C(\\C)/CC/C=C(\\C)/CCC=C(C)C)CCO");
+    same("Gibberellic acid", "C[C@@]12[C@H](C=C[C@@]3([C@@H]1[C@@H]([C@]45[C@H]3CC[C@](C4)(C(=C)C5)O)C(=O)O)OC2=O)O");
+    // 位置のない誘導体と、リン酸が別の分子になる名前は読まない
+    for name in ["Carboxypropyldeoxoartemisinin", "Hydroxygibberellin A4", "Nerolidol diphosphate"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
