@@ -595,6 +595,29 @@ fn match_graphs(qg: &FlatGraph, tg: &FlatGraph, tier: MatchTier) -> Option<Vec<u
     Some(atom_map)
 }
 
+/// 金属水素化物を分けたときに増えた H (`[NaH]` → `[Na+].[H-]`) を、入力でその H を持っていた金属原子に戻す。
+pub(crate) fn fold_added_hydrides(mut a: AnnotatedName, g_in: &MoleculeGraph) -> AnnotatedName {
+    let input = FlatGraph::from_input(g_in);
+    let n = input.atoms.len();
+    if a.atom_count <= n {
+        return a;
+    }
+    let metal = |el: &str| matches!(el, "Li" | "Na" | "K" | "Rb" | "Cs" | "Mg" | "Ca" | "Sr" | "Ba");
+    let owners: Vec<usize> = (0..n)
+        .filter(|&i| metal(&input.atoms[i].el) && input.adj[i].is_empty())
+        .flat_map(|i| std::iter::repeat_n(i, input.atoms[i].h as usize))
+        .collect();
+    for x in &mut a.annotations {
+        x.atoms = x.atoms.iter().filter_map(|&i| if i < n { Some(i) } else { owners.get(i - n).copied() }).collect();
+        x.atoms.sort_unstable();
+        x.atoms.dedup();
+        x.bonds.retain(|b| b[1] < n);
+    }
+    a.atom_locants.truncate(n);
+    a.atom_count = n;
+    a
+}
+
 /// 検証済みの `ParseResult` と入力 `MoleculeGraph` から [`AnnotatedName`] を構築する。
 pub(crate) fn annotate_parsed(name: &str, parsed: &ParseResult, g_in: &MoleculeGraph) -> Result<AnnotatedName, NameError> {
     let qg = FlatGraph::from_structure(parsed);

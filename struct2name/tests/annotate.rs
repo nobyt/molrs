@@ -453,7 +453,7 @@ fn large_scale_sweep_regressions() {
     let smi = "[H-].[B].CC1CCC(N1)C2=C(C=C(C=C2)F)Br.CO.[Na+]";
     let ann = smiles_to_iupac_annotated(smi).unwrap();
     assert_invariants(smi, &ann);
-    assert!(find_ann(&ann, "sodium(1+)", AnnotationKind::Component).is_some());
+    assert!(find_ann(&ann, "sodium", AnnotationKind::Component).is_some());
     assert!(find_ann(&ann, "boron", AnnotationKind::Component).is_some());
     assert!(find_ann(&ann, "hydride", AnnotationKind::Component).is_some());
     assert!(find_ann(&ann, "pyrrolidine", AnnotationKind::Parent).is_some());

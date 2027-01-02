@@ -75,7 +75,7 @@ fn names() {
         // 候補の順位は成分ごと
         ("CC1=CC=CC=C1.O=S(Br)Br", "toluene; thionyl dibromide"),
         ("[NH2-].[NH2-].[Mg+2]", "magnesium bis(azanide)"),
-        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium(1+); ethane; perchlorate"),
+        ("CC.[O-][Cl+3]([O-])([O-])[O-].[Na+]", "sodium perchlorate; ethane"),
         // 小さい無機物
         ("[Ni+2].N#C[O-].N#C[O-]", "nickel(2+) dicyanate"),
         ("[K+].N#C[S-]", "potassium thiocyanate"),
@@ -2732,8 +2732,57 @@ fn nitrogen_spellings() {
 
 /// 共有結合で書いた塩
 #[test]
+fn metal_hydride_annotations_stay_on_input_atoms() {
+    for smi in ["[NaH].CCO", "CCO.[H][Na]", "CCO.[CaH2]"] {
+        let a = struct2name::smiles_to_iupac_annotated(smi).unwrap();
+        let metal = if smi.starts_with("[Na") { 0 } else { 3 };
+        assert_eq!((a.atom_count, a.atom_locants.len()), (4, 4), "{smi}");
+        let h = a.annotations.iter().find(|x| a.text(x).contains("hydride")).unwrap();
+        assert_eq!(h.atoms, [metal], "{smi}");
+    }
+    let a = struct2name::annotate_name("sodium hydride", "[NaH]").unwrap();
+    assert_eq!((a.atom_count, a.annotations.len()), (1, 2));
+}
+
+/// P-72.2.2.2.2: 過酸化物・多硫化物の陰イオン。
+#[test]
+fn peroxide_and_polysulfide_anions() {
+    for (smi, want) in [
+        ("CO[O-]", "methaneperoxolate"),
+        ("[K+].CC(C)(C)O[O-]", "potassium 2-methylpropane-2-peroxolate"),
+        ("[O-]OCCO[O-]", "ethane-1,2-bis(peroxolate)"),
+        ("CCS[O-]", "ethane(SO-thioperoxolate)"),
+        ("[S-]Sc1ccc(S[S-])cc1", "benzene-1,4-bis(dithioperoxolate)"),
+        ("[Na+].O[O-]", "sodium hydroperoxide"),
+        ("[K+].[O-][O]", "potassium superoxide"),
+        ("[Na+].S[S-]", "sodium disulfanide"),
+        ("[Ca+2].S[S-].S[S-]", "calcium bis(disulfanide)"),
+        ("[Na+].[Na+].[S-]SS[S-]", "disodium tetrasulfanediide"),
+        ("[Fe+3].F[P-](F)(F)(F)(F)F.F[P-](F)(F)(F)(F)F.F[P-](F)(F)(F)(F)F", "iron(3+) tris(hexafluorophosphate)"),
+    ] {
+        assert_eq!(struct2name::smiles_to_iupac(smi).as_deref(), Ok(want), "{smi}");
+    }
+}
+
+#[test]
+fn salts_stay_together_in_mixtures() {
+    for (smi, want) in [
+        ("CCO.[Na+].[Cl-]", "sodium chloride; ethanol"),
+        ("CCO.CCO.[Ca+2].[H-].[H-]", "calcium dihydride; ethanol; ethanol"),
+        ("CCO.[K+].[I-].CC#N.O", "potassium iodide; acetonitrile; ethanol; water"),
+        ("CC[NH3+].[Cl-].CCO", "ethanaminium chloride; ethanol"),
+        ("[Na+].[Cl-].O", "sodium chloride hydrate"),
+    ] {
+        assert_eq!(struct2name::smiles_to_iupac(smi).as_deref(), Ok(want), "{smi}");
+    }
+}
+
+#[test]
 fn covalently_drawn_salts() {
     for (smi, want) in [
+        ("[NaH]", "sodium hydride"),
+        ("[H][Na]", "sodium hydride"),
+        ("[CaH2]", "calcium dihydride"),
         ("CC(=O)O[Na]", "sodium acetate"),
         ("CC(O[Na])=O", "sodium acetate"),
         ("[Na]OC(C)=O", "sodium acetate"),

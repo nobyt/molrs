@@ -1139,8 +1139,8 @@ pub(crate) fn parse_mixture(name: &str) -> Option<ParseResult> {
                 if !balanced(t) {
                     return None;
                 }
-                // `benzophenone azine`, `cysteine thiol`, `… phosphine sulfide`: 誘導体の語で、ピリジンやチオフェンではない
-                if ["azine", "thiol", "sulfide", "selenide", "telluride"].iter().any(|w| t.eq_ignore_ascii_case(w)) {
+                // `benzophenone azine`, `cysteine thiol`, `… phosphine sulfide`, `cumene hydroperoxide`: 誘導体の語で、ピリジンやチオフェンではない
+                if ["azine", "thiol", "sulfide", "selenide", "telluride", "peroxide", "hydroperoxide", "dihydroperoxide", "superoxide"].iter().any(|w| t.eq_ignore_ascii_case(w)) {
                     return None;
                 }
                 let r = parse_single(t).ok()?;

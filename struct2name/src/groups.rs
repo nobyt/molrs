@@ -1116,6 +1116,27 @@ pub fn ylidene_amides(m: &Mol) -> Vec<Group> {
     out
 }
 
+/// `methaneperoxolate`, `methane(dithioperoxolate)` (P-72.2.2.2.2)。
+pub fn peroxolates(m: &Mol) -> Vec<Group> {
+    let mut out = Vec::new();
+    for a in (0..m.atoms.len()).filter(|&a| m.adj[a].len() == 1 && m.adj[a][0].1 == 1 && (m.atoms[a].h, m.atoms[a].q) == (0, -1)) {
+        let o = m.adj[a][0].0;
+        let (k, word) = match (m.el(o), m.el(a)) {
+            ("O", "O") => (3, "peroxolate"),
+            ("S", "O") => (4, "(SO-thioperoxolate)"),
+            ("O", "S") => (4, "(OS-thioperoxolate)"),
+            ("S", "S") => (4, "dithioperoxolate"),
+            _ => continue,
+        };
+        if let (&[(z, 1)], 0) = (&m.others(o, a)[..], m.atoms[o].q) {
+            if m.is_c(z) && m.atoms[z].q == 0 && !m.is_acyl_c(z) && [a, o].iter().all(|&x| m.atoms[x].iso.is_none()) {
+                out.push(group(s(ANION_OTHER + k, "", "", word), None, vec![z], vec![a, o]));
+            }
+        }
+    }
+    out
+}
+
 /// `benzoyl cyanide` (P-65.5.2.1), `benzenecarbohydrazonic acid` (P-65.1.3.2)。
 pub fn acyl_extras(m: &Mol) -> Vec<Group> {
     let mut out = Vec::new();

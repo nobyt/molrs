@@ -55,6 +55,37 @@ fn oxoanion(m: &Mol) -> Option<String> {
     }.into())
 }
 
+/// 同じカルコゲンだけの鎖の陰イオン: `superoxide`, `trisulfanide` (HSSS⁻), `tetrasulfanediide` (⁻SSSS⁻)。
+fn chain_anion(m: &Mol) -> Option<&'static str> {
+    let n = m.atoms.len();
+    let el = m.atoms.first()?.el.as_str();
+    let same = m.atoms.iter().all(|a| a.el == el && a.iso.is_none());
+    if n < 2 || !same || (0..n).any(|a| m.adj[a].iter().any(|b| b.1 != 1)) {
+        return None;
+    }
+    let ends: Vec<usize> = (0..n).filter(|&a| m.adj[a].len() == 1).collect();
+    let middle = (0..n).filter(|a| !ends.contains(a)).all(|a| m.adj[a].len() == 2 && (m.atoms[a].q, m.atoms[a].h, m.atoms[a].rad) == (0, 0, 0));
+    let &[x, y] = &ends[..] else { return None };
+    let state = |a: usize| (m.atoms[a].q, m.atoms[a].h, m.atoms[a].rad);
+    let (x, y) = (state(x).min(state(y)), state(x).max(state(y)));
+    if !middle || x != (-1, 0, 0) {
+        return None;
+    }
+    Some(match (el, n, y) {
+        ("O", 2, (0, 0, 1)) => "superoxide",
+        ("S", 2, (0, 1, 0)) => "disulfanide",
+        ("S", 3, (0, 1, 0)) => "trisulfanide",
+        ("S", 4, (0, 1, 0)) => "tetrasulfanide",
+        ("S", 5, (0, 1, 0)) => "pentasulfanide",
+        ("Se", 2, (0, 1, 0)) => "diselanide",
+        ("S", 3, (-1, 0, 0)) => "trisulfanediide",
+        ("S", 4, (-1, 0, 0)) => "tetrasulfanediide",
+        ("S", 5, (-1, 0, 0)) => "pentasulfanediide",
+        ("S", 6, (-1, 0, 0)) => "hexasulfanediide",
+        _ => return None,
+    })
+}
+
 /// 成分が表にあるもの (1 原子か、決まった小分子) ならその名前。
 pub fn name(m: &Mol) -> Option<String> {
     // 水素分子の同位体
@@ -68,6 +99,9 @@ pub fn name(m: &Mol) -> Option<String> {
             [3, 3] => return Some("tritium".into()),
             _ => {}
         }
+    }
+    if let Some(t) = chain_anion(m) {
+        return Some(t.into());
     }
     // `(99Tc)technetium(4+)`
     if let [a] = &m.atoms[..] {
@@ -317,6 +351,8 @@ pub fn name(m: &Mol) -> Option<String> {
         ("O", -1, "-I") | ("I", 0, "-O-") => "hypoiodite",
         ("N", 0, "-Cl =O") => "nitrosyl chloride",
         ("O", -1, "-O-") => "dioxidanediide",
+        ("O", -1, "-OH") => "hydroperoxide",
+        ("O", 0, "-O-") if m.atoms[c].h == 1 => "hydroperoxide",
         ("S", -1, "-S-") => "disulfanediide",
         ("Mn", 0, "-O- -O- =O =O") => "manganate",
         ("Mn", 0, "-O- =O =O =O") => "permanganate",

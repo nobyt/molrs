@@ -24,6 +24,13 @@ pub use lexer::Lexer;
 /// 1 つの語について、可能な解釈の全部。
 pub type WordAlts = Vec<WordAst>;
 
+/// 個数とも読める、同じ元素の鎖の陰イオン。
+const CHAIN_ANIONS: &[&str] = &[
+    "dioxidanide", "disulfanide", "trisulfanide", "tetrasulfanide", "pentasulfanide", "diselanide", "diazanide", "diphosphanide",
+    "trisulfanediide", "tetrasulfanediide", "pentasulfanediide", "hexasulfanediide",
+    "disulfide", "trisulfide", "tetrasulfide", "pentasulfide", "hexasulfide", "diselenide",
+];
+
 /// 構文解析の結果 (語ごとの候補)。
 #[derive(Debug, Clone)]
 pub struct ParsedName {
@@ -279,6 +286,7 @@ impl<'a> Parser<'a> {
     pub fn parse(&self) -> ParsedName {
         let text = self.lx.text();
         let mut parts = Vec::new();
+        let mut spans: Vec<Vec<(usize, usize)>> = Vec::new();
         let mut semicolons = Vec::new();
         for (ps, pe) in self.lx.split_top(0, text.len(), b';') {
             if pe < text.len() {
@@ -313,8 +321,55 @@ impl<'a> Parser<'a> {
             words = merged;
             let alts: Vec<WordAlts> = words.iter().map(|&(s, e)| self.word(s, e)).collect();
             parts.push((alts, ps..pe));
+            spans.push(words);
+        }
+        let whole = semicolons.is_empty();
+        for ((alts, _), spans) in parts.iter_mut().zip(&spans) {
+            self.chain_or_count(alts, spans, whole);
         }
         ParsedName { parts, semicolons }
+    }
+
+    /// 個数とも同じ元素の鎖とも読める陰イオンの語の読み方を 1 つに決める。
+    /// `disulfanide` は、1 価の陽イオン 1 つと (または 1 語だけ) なら HSS⁻ (`sodium disulfanide`)、ほかは 2 つの HS⁻
+    /// (`calcium disulfanide`)。`tetrasulfide` は 1, 2 族の金属とだけ S₄²⁻ (`sodium tetrasulfide`; `copper indium disulfide` は個数)。
+    /// `tetrasulfanediide` はいつも鎖。
+    fn chain_or_count(&self, words: &mut [WordAlts], spans: &[(usize, usize)], whole: bool) {
+        for i in 0..words.len() {
+            let t = self.lx.lo(spans[i].0, spans[i].1);
+            if !CHAIN_ANIONS.contains(&t) {
+                continue;
+            }
+            let chain = if t.ends_with("diide") {
+                true
+            } else if !whole || i + 1 != words.len() || i > 1 {
+                false
+            } else if i == 0 {
+                !t.ends_with("ide") || t.ends_with("anide")
+            } else {
+                // 陽イオンの語の (電荷の合計, 個数が書いてあるか, 1, 2 族か)
+                let metal = words[0].iter().find_map(|a| match a {
+                    WordAst::Ion { def, mult, charge, .. } if def.kind == crate::lexicon::IonKind::Cation => {
+                        let q = charge.map_or_else(|| if def.smiles.ends_with("+]") { 1 } else { def.smiles.trim_end_matches(']').bytes().last().map_or(0, |c| i32::from(c) - 48) }, i32::from);
+                        let s_block = ["Li", "Na", "K", "Rb", "Cs", "Mg", "Ca", "Sr", "Ba", "NH4"].iter().any(|e| def.smiles.strip_prefix('[').is_some_and(|r| r.strip_prefix(e).is_some_and(|r| r.starts_with('+'))));
+                        Some((q * i32::try_from(*mult).unwrap_or(1), *mult > 1, s_block))
+                    }
+                    _ => None,
+                });
+                let first = self.lx.lo(spans[0].0, spans[0].1);
+                match metal {
+                    Some((q, _, _)) if t.ends_with("anide") => q == 1,
+                    Some((q, written, s_block)) => s_block && (!written || q == 2),
+                    // `calcium` も `ium` で終わるので、金属でないとき
+                    None => t.ends_with("anide") && first.ends_with("ium") && !["di", "tri"].iter().any(|m| first.starts_with(m)) && !["diium", "triium", "bis(", "tris("].iter().any(|m| first.contains(m)),
+                }
+            };
+            words[i].retain(|a| match a {
+                WordAst::Ion { def, mult, .. } => (*mult == 1 && def.names.contains(&t)) == chain,
+                WordAst::Subst(s) => s.word_mult == 1 || !chain,
+                _ => !chain,
+            });
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1671,7 +1726,7 @@ impl<'a> Parser<'a> {
                 if m < 2 || self.lx.byte(q1) != Some(b'(') {
                     continue;
                 }
-                for def in SUFFIXES.iter().filter(|d| d.names.iter().any(|n| *n == "olate" || n.ends_with("thioperoxol") || n.ends_with("selenoperoxol") || n.starts_with("thiol") || n.starts_with("selenol") || n.starts_with("tellurol"))) {
+                for def in SUFFIXES.iter().filter(|d| d.names.iter().any(|n| *n == "olate" || n.ends_with("thioperoxol") || n.ends_with("selenoperoxol") || n.ends_with("peroxolate") && !n.starts_with(['-', '(']) || n.starts_with("thiol") || n.starts_with("selenol") || n.starts_with("tellurol"))) {
                     for name in def.names {
                         let q2 = q1 + 1 + name.len();
                         if self.lx.at(q1 + 1, name) && q2 < end && self.lx.byte(q2) == Some(b')') {

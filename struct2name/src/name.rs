@@ -247,7 +247,8 @@ impl<'a> Namer<'a> {
             gs.extend(groups::anides(m));
             gs.extend(groups::ring_oxides(m));
             // ヒドラゾン酸 `ethanehydrazonic acid` は `N-aminoethanimidic acid` としては読まない
-            let extras = groups::acyl_extras(m);
+            let mut extras = groups::acyl_extras(m);
+            extras.extend(groups::peroxolates(m));
             let hydrazonic: HashSet<usize> = extras.iter().filter(|g| g.suf.term.starts_with("hydrazon")).filter_map(|g| g.c).collect();
             gs.retain(|g| !(g.suf.term.starts_with("imid") && g.c.is_some_and(|c| hydrazonic.contains(&c))));
             gs.extend(extras);

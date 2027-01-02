@@ -345,7 +345,11 @@ fn verify_parsed(name: &str, smiles: &str) -> Result<name2struct::ParseResult, N
 pub fn annotate_name(name: &str, smiles: &str) -> Result<AnnotatedName, NameError> {
     let g_orig = build_molecule_graph(smiles.trim()).map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let parsed = verify_parsed(name, smiles)?;
-    annotate::annotate_parsed(name, &parsed, &g_orig)
+    annotate::annotate_parsed(name, &parsed, &g_orig).or_else(|e| {
+        // 共有結合で書いた水素化物などは、書き方をそろえた形なら合う
+        let g = build_molecule_graph(&normalized(smiles.trim())).ok().filter(|g| g.atoms.len() == g_orig.atoms.len()).ok_or(e.clone())?;
+        annotate::annotate_parsed(name, &parsed, &g).map(|a| annotate::fold_added_hydrides(a, &g_orig)).map_err(|_| e)
+    })
 }
 
 /// 原子の対応番号を除いた SMILES: `[CH3:1][O-:2]` → `[CH3][O-]`。
@@ -671,11 +675,47 @@ fn ionic_salts(smiles: &str) -> Option<String> {
     build_molecule_graph(&s).is_ok().then_some(s)
 }
 
+/// 共有結合で書いた金属水素化物の成分をイオンに分ける: `[NaH]`・`[Na][H]` → `[Na+].[H-]`。
+/// 書かれていなかった H は末尾に足し、ほかの原子の番号を変えない。
+fn metal_hydrides(smiles: &str) -> Option<String> {
+    const METALS: [(&str, usize); 9] =
+        [("Li", 1), ("Na", 1), ("K", 1), ("Rb", 1), ("Cs", 1), ("Mg", 2), ("Ca", 2), ("Sr", 2), ("Ba", 2)];
+    if !smiles.contains('H') {
+        return None;
+    }
+    let mut added = 0;
+    let mut changed = false;
+    let mut parts: Vec<String> = Vec::new();
+    for c in smiles.split('.') {
+        let new = METALS.iter().find_map(|&(m, n)| {
+            let (h, q) = if n == 1 { ("H", "+") } else { ("H2", "+2") };
+            if c == format!("[{m}{h}]") {
+                added += n;
+                Some(format!("[{m}{q}]"))
+            } else if n == 1 && c == format!("[{m}][H]") {
+                Some(format!("[{m}+].[H-]"))
+            } else if n == 1 && c == format!("[H][{m}]") {
+                Some(format!("[H-].[{m}+]"))
+            } else if n == 2 && c == format!("[H][{m}][H]") {
+                Some(format!("[H-].[{m}+2].[H-]"))
+            } else {
+                None
+            }
+        });
+        changed |= new.is_some();
+        parts.push(new.unwrap_or_else(|| c.to_string()));
+    }
+    parts.extend(std::iter::repeat_n("[H-]".to_string(), added));
+    let s = parts.join(".");
+    (changed && build_molecule_graph(&s).is_ok()).then_some(s)
+}
+
 /// 入力の書き方の違い (原子の対応番号・電荷の分け方・塩の結合) をそろえる。原子の順は変えない。
 fn normalized(smiles: &str) -> String {
     let s = halogen_oxides(smiles);
     // 5 価の N が残っていると、後の 2 つは構造として読めず何もしない
     let s = charged_nitrogen(&s).unwrap_or(s);
+    let s = metal_hydrides(&s).unwrap_or(s);
     let s = ionic_salts(&s).unwrap_or(s);
     oxoanions(&s).unwrap_or(s)
 }
@@ -721,7 +761,7 @@ pub fn smiles_to_iupac_annotated(smiles: &str) -> Result<AnnotatedName, NameErro
     // 名前を作るのに使った、書き方をそろえた形で合わせる (原子の番号は変わらない)
     let same = build_molecule_graph(&normalized(smiles.trim())).ok().filter(|g| g.atoms.len() == g_orig.atoms.len());
     if let Some(a) = same.and_then(|g| annotate::annotate_parsed(&name, &parsed, &g).ok()) {
-        return Ok(a);
+        return Ok(annotate::fold_added_hydrides(a, &g_orig));
     }
     annotate::annotate_parsed(&name, &parsed, &g_orig)
 }
@@ -1048,6 +1088,14 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     }
     let salt = names.iter().any(|x| x.0 > 0) && names.iter().any(|x| x.0 < 0);
     names.sort_by_key(|x| (if x.0 > 0 { 0 } else if x.0 < 0 { 1 } else if !x.1 { if salt { 3 } else { 0 } } else { 2 }, x.2.clone()));
+    // 塩と中性の有機物の混合物: 塩はまとめ、ほかは `; ` で分ける (`sodium chloride; ethanol`)
+    let mut solvents: Vec<String> = Vec::new();
+    if join == Join::Salt && salt && names.iter().any(|x| x.0 == 0 && !x.1) && names.iter().map(|x| x.0 * x.3 as i32).sum::<i32>() == 0 {
+        for (_, _, n, k) in names.extract_if(.., |x| x.0 == 0) {
+            solvents.extend(std::iter::repeat_n(plain(&n).map_or(n, str::to_string), k));
+        }
+        solvents.sort_by_key(|n| (n == "water", n.clone()));
+    }
     let organics = names.iter().filter(|x| !x.1).count();
     if join == Join::Salt {
         if !salt {
@@ -1082,6 +1130,8 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             k if n.ends_with("anium") || n.ends_with("inide") || ["az", "phosph", "ars", "sulf", "sel", "tell", "sil", "bor"].iter().any(|s| n.strip_suffix("anide") == Some(s)) => format!("{}({n})", text::bis(k)),
             // `calcium bis[(18F)fluoride]`
             k if *q < 0 && *small && n.starts_with('(') => format!("{}{}", text::bis(k), text::wrap(n)),
+            // `copper bis(tetrafluoroborate)`, `iron tris(hexafluorophosphate)`
+            k if *q < 0 && *small && ["di", "tri", "tetra", "penta", "hexa"].iter().any(|m| n.starts_with(m)) => format!("{}({n})", text::bis(k)),
             // `disulfate`, `triphosphate`, `triiodide` は 1 つの多核の陰イオンの名前 (P-16.3.6, IR-5.4.2.3)
             k if k > 2 && n == "iodide" || POLY.iter().any(|w| n == w || n.strip_suffix(w).is_some_and(|h| h.ends_with("hydrogen "))) => format!("{}({n})", text::bis(k)),
             k if !small && (!n.chars().all(|c| c.is_ascii_lowercase()) || *q < 0 && substituted_anion(n)) => format!("{}{}", text::bis(k), text::wrap(n)),
@@ -1094,5 +1144,5 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
         return Ok(apart.join("; "));
     }
     let head = out.join(" ");
-    Ok(std::iter::once(head.as_str()).chain(apart).collect::<Vec<_>>().join("; "))
+    Ok(std::iter::once(head.as_str()).chain(apart).chain(solvents.iter().map(String::as_str)).collect::<Vec<_>>().join("; "))
 }
