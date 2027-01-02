@@ -2654,6 +2654,8 @@ fn peroxy_sulfonic_carbamic_and_cyanic_halides() {
         ("CS(=O)(=O)OOC", "methyl methanesulfonoperoxoate"),
         ("NC(=O)OO", "carbamoperoxoic acid"),
         ("CCN(CC)C(=O)OOC(C)(C)C", "tert-butyl diethylcarbamoperoxoate"),
+        ("P(S)(c1ccccc1)c1ccccc1", "diphenylphosphinothious acid"),
+        ("[Na+].P([S-])(c1ccccc1)c1ccccc1", "sodium diphenylphosphinothioite"),
         ("N#CBr", "carbononitridic bromide"),
         ("[11C](#N)Br", "(11C)carbononitridic bromide"),
     ] {

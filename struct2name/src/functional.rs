@@ -2190,7 +2190,7 @@ impl Namer<'_> {
                 Arm::Other(b) if !self.opt.full && x.is_some() && m.is_ring_n(b) && m.atoms[b].q == 0 => subs.push(b),
                 Arm::N(n) => ns.push(n),
                 Arm::Hal(h) if !self.opt.full => hal.push(h),
-                a @ (Arm::Sh | Arm::Sm) if !self.opt.full && x.is_some() => {
+                a @ (Arm::Sh | Arm::Sm) if !self.opt.full => {
                     sulf += 1;
                     arms.push(a)
                 }
@@ -2245,7 +2245,13 @@ impl Namer<'_> {
                 return Ok(None);
             }
             // 3 価: `O,O,S-trimethyl phosphorothioite`, `S-phenyl diethylphosphinothioite`
-            if tri && (hs.len() + neg > 0 || m.atoms[c].h > 0) || self.opt.full && subs.len() > 1 {
+            // `diphenylphosphinothious acid`, `sodium diphenylphosphinothioite`, `phosphorotrithioite`
+            if let (true, [], [_, _], [Arm::Sh], 0) = (tri, &ns[..], &subs[..], &arms[..], m.atoms[c].h) {
+                let l = subs.iter().map(|&s| Ok((At::None, self.sub(s, c, 1, None)?))).collect::<R<Vec<_>>>()?;
+                return Ok(Some((rank::ACID + rank::PHOSPHINIC + 2, format!("{}phosphinothious acid", Prefixes::new(l).text(false)))));
+            }
+            let salt = ns.is_empty() && neg == arms.len() && n == neg;
+            if tri && (hs.len() + neg > 0 && !salt || m.atoms[c].h > 0) || self.opt.full && subs.len() > 1 {
                 return Ok(None);
             }
             let mut w = self.words(&rs, 0)?;
