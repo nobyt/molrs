@@ -38,6 +38,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = whole_name_forms(n);
     let n = located_morpholinyl(n);
     let n = boc_amino(n);
+    let n = comma_forms(n);
     let n = n_acyl_ring_ylamino(n);
     let n = phosphorylmethyl_sides(n);
     let n = ring_yl_carbamate(n);
@@ -219,6 +220,10 @@ fn old_words(n: Normalized) -> Normalized {
         ("gamma-picoline$", "4-methylpyridine"),
         ("ortho-toluidin", "o-toluidin"),
         ("benzo-diazepin", "benzodiazepin"),
+        ("picolinicacid$", "picolinic acid"),
+        ("nicotinicacid$", "nicotinic acid"),
+        ("benzenenitrile$", "benzonitrile"),
+        ("(pentafluorosulfur)", "(pentafluoro-lambda6-sulfanyl)"),
         ("iumbromid$", "ium bromide"),
         ("iumchlorid$", "ium chloride"),
         ("iumjodid$", "ium iodide"),
@@ -591,7 +596,7 @@ fn redundant_element_locant(n: Normalized) -> Normalized {
     let t = n.text.clone();
     let lo = t.to_ascii_lowercase();
     let mut hits: Vec<(usize, usize, String)> = vec![];
-    if let (Some(x), Some(y)) = (t.strip_prefix("C-("), lo.strip_suffix("methylamine").map(|h| h.trim_end_matches('-').len())) {
+    if let (Some(x), Some(y)) = (["C-(", "C-[", "c-(", "c-["].iter().find_map(|p| t.strip_prefix(p)), lo.strip_suffix("methylamine").map(|h| h.trim_end_matches('-').len())) {
         if close_of(t.as_bytes(), 2) == Some(y - 1) && !x.is_empty() {
             hits.push((0, 2, String::new()));
             hits.push((y, lo.len() - "methylamine".len(), String::new()));
@@ -1240,6 +1245,36 @@ fn phosphorylmethyl_sides(n: Normalized) -> Normalized {
             }
             let inner = if whole { x.to_string() } else { format!("({x})") };
             hits.push((open + 1, e, format!("[{inner}(hydroxy)phosphoryl]methyl")));
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
+}
+
+/// `…carboxylic acid, ethyl ester hydrochloride`, `Trisulfide, bis(phenylmethyl)`, `2-phenyl-(4H)-oxazol-5-one`:
+/// 余分なコンマや括弧のある書き方。
+fn comma_forms(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    for w in ["trisulfide, ", "tetrasulfide, "] {
+        if let Some(r) = lo.strip_prefix(w).filter(|r| (r.starts_with("di") || r.starts_with("bis(") || r.starts_with("bis[")) && (r.ends_with("yl") || r.ends_with([')', ']'])) && !r.contains(' ')) {
+            let at = lo.len() - r.len();
+            return replace_hits(n, &t, vec![(0, at, String::new()), (t.len(), t.len(), format!(" {}", w.trim_end_matches(", ")))]);
+        }
+    }
+    let mut hits = vec![];
+    if let Some(i) = lo.find("ic acid, ").map(|i| i + 7) {
+        let tail = &lo[i + 2..];
+        if ["methyl", "ethyl", "propyl", "isopropyl", "butyl", "tert-butyl", "benzyl"].iter().any(|a| tail.strip_prefix(a).is_some_and(|x| matches!(x, " ester hydrochloride" | " ester hydrobromide" | " ester dihydrochloride"))) {
+            hits.push((i, i + 1, String::new()));
+        }
+    }
+    // `-(4H)-oxazol`: 指示水素の括弧。前が接頭語、後ろが環の名前
+    for (i, _) in lo.match_indices("-(") {
+        let ok = i > 0 && b[i - 1].is_ascii_lowercase() | matches!(b[i - 1], b')' | b']') && b.get(i + 2).is_some_and(u8::is_ascii_digit) && lo[i + 3..].starts_with("h)-") && b.get(i + 6).is_some_and(u8::is_ascii_lowercase);
+        if ok {
+            hits.push((i + 1, i + 5, format!("{}H", b[i + 2] as char)));
         }
     }
     hits.sort();
