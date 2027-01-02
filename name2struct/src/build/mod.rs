@@ -1341,10 +1341,18 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
         })
         .or_else(|| {
             // `N,O-diacetylethanolamine` (= 2-hydroxyethylamine): 接頭語の hydroxy の O がただ 1 つ
-            if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty()) {
+            // (`ethyl 4-amino-N-methylbenzoate`: 接頭語の amino の N には基の中のラベルがある。母体のラベルだけを見る)
+            if !matches!(t, "O" | "S" | "N") || f.atoms.iter().any(|a| a.elem == t && !a.label.is_empty() && (t != "N" || a.scope == 0)) {
                 return None;
             }
             let mut it = (0..f.atoms.len()).filter(|&i| f.atoms[i].elem == t && f.atoms[i].charge == 0 && f.neighbors(i).len() == 1 && f.free_valence(i) >= 1);
+            if let Some(i) = it.next() {
+                return it.next().is_none().then_some(i);
+            }
+            // `N-benzyl-2-(ethylamino)ethanol`: 第二級アミンの N がただ 1 つ
+            let mut it = (0..f.atoms.len()).filter(|&i| {
+                t == "N" && f.atoms[i].elem == "N" && f.atoms[i].charge == 0 && !f.atoms[i].mancude && f.neighbors(i).len() == 2 && f.free_valence(i) == 1 && f.neighbors(i).iter().all(|&x| f.atoms[x].elem == "C")
+            });
             let i = it.next()?;
             it.next().is_none().then_some(i)
         })

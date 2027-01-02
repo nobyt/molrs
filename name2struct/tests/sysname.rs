@@ -141,3 +141,20 @@ fn multiplied_o_compound_alkyl_is_one_group() {
     let smi = |n: &str| name2struct::parse(n).unwrap().to_smiles().unwrap();
     same("methyl 4,6-di-O-carboxymethyl-alpha-D-galactopyranoside", &smi("methyl 4,6-di-O-(carboxymethyl)-alpha-D-galactopyranoside"));
 }
+
+#[test]
+fn n_locant_on_the_only_amino_group_of_an_ester() {
+    // 母体に N のない `N-` は、ただ 1 つの amino の窒素
+    same("Methyl N-Boc-2-amino-6-bromohexanoate", "CC(C)(C)OC(=O)NC(CCCCBr)C(=O)OC");
+    same("ethyl 4-amino-N-methylbenzoate", "CCOC(=O)C1=CC=C(C=C1)NC");
+    // 2 つあれば決まらない
+    assert!(name2struct::parse("ethyl 3,4-diamino-N-methylbenzoate").is_err());
+}
+
+#[test]
+fn furan_amido_and_alkylene_linkers() {
+    same("Ethyl 2-[5-methoxy-2-(4-methoxyphenyl)-1-benzofuran-3-amido]benzoate", "CCOC(=O)C1=CC=CC=C1NC(=O)C2=C(OC3=C2C=C(C=C3)OC)C4=CC=C(C=C4)OC");
+    same("N,N'-(1,2-propylene)-bis[2-hydroxyundecylamine]", "CCCCCCCCCC(CNCC(C)NCC(CCCCCCCCC)O)O");
+    same("N-(Salicylidene)-2,4-difluoroaniline", "C1=CC=C(C(=C1)C=NC2=C(C=C(C=C2)F)F)O");
+    same("4-Amino-1-cyanobenzocyclobutane", "C1C(C2=C1C=C(C=C2)N)C#N");
+}

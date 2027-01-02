@@ -7,6 +7,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = loose_leading_stereo(n);
     let n = semicolon_locants(n);
     let n = stilbene_terphenyl(n);
+    let n = located_alkylene(n);
     let n = o_compound_alkyl(n);
     let n = paren_fusion(n);
     let n = missing_hyphens(n);
@@ -177,6 +178,15 @@ fn old_words(n: Normalized) -> Normalized {
         ("ylaminium$", "ylammonium"),
         ("2-butylamine$", "butan-2-amine"),
         ("chinolin", "quinolin"),
+        ("carbimidoyl chloride$", "carboximidoyl chloride"),
+        ("([e]-", "((e)-"),
+        ("([z]-", "((z)-"),
+        ("methoxylphen", "methoxyphen"),
+        ("salicylidene", "(2-hydroxybenzylidene)"),
+        ("anoamide$", "anamide"),
+        ("carbamate tert-butyl ester$", "carbamic acid tert-butyl ester"),
+        ("phosphonamidoate$", "phosphonamidate"),
+        ("benzocyclobutane$", "benzocyclobutene"),
 
         ("hexafluoroisoprop", "1,1,1,3,3,3-hexafluoroisoprop"),
     ];
@@ -211,6 +221,7 @@ fn old_words(n: Normalized) -> Normalized {
                 // 単独の名前はそのまま読める
                 "2-butylamine" if prev != Some(b'-') || i < 3 || !b[i - 2].is_ascii_lowercase() => continue,
                 "benzothioamide" if prev.is_none() => continue,
+
                 "sulfochloride" if prev == Some(b' ') => continue,
                 // `1-phenyl-3-pyrazolidone`: 前の接頭語に続ける
                 "3-pyrazolidone" | "2-butylamine" if prev == Some(b'-') && i >= 2 && !b[i - 2].is_ascii_digit() => {
@@ -590,6 +601,30 @@ fn stilbene_terphenyl(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(i, i + 1, "-".into()), (e, e, "]".into())])
+}
+
+/// `N,N'-(1,6-hexylene)-bis[...]` → `N,N'-(hexane-1,6-diyl)bis[...]`。
+fn located_alkylene(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    for a in ["prop", "but", "pent", "hex", "hept", "oct", "dec"] {
+        let w = format!("{a}ylene)");
+        for (i, _) in lo.match_indices(w.as_str()) {
+            let Some(open) = lo[..i].rfind('(') else { continue };
+            let Some(l) = lo[open + 1..i].strip_suffix('-') else { continue };
+            if l.len() < 3 || !l.bytes().all(|c| c.is_ascii_digit() || c == b',') || l.matches(',').count() != 1 {
+                continue;
+            }
+            let e = i + w.len();
+            hits.push((open + 1, e - 1, format!("{a}ane-{l}-diyl")));
+            if lo[e..].starts_with("-bis") {
+                hits.push((e, e + 1, String::new()));
+            }
+        }
+    }
+    hits.sort();
+    replace_hits(n, &t, hits)
 }
 
 /// `2,2';6',2''-terpyridine`, `[1,1';3',1'']terphenyl`: 環の対の区切りのセミコロン。
