@@ -363,3 +363,21 @@ fn isocoumarins_located_ester_words_and_spaced_n_prefixes() {
     same("S,S-dimethyl-N-(phenylsulfonyl)sulfilimine", "CS(=NS(=O)(=O)C1=CC=CC=C1)C");
     same("2-Ethylhexyl L-(+)-lactate", "CCCCC(CC)COC(=O)[C@H](C)O");
 }
+
+#[test]
+fn groups_that_share_one_nitrogen_or_phosphorus() {
+    same("Benzoic acid, 2-(N-benzoyl-1-naphthalenylamino)-, methyl ester", "COC(=O)C1=CC=CC=C1N(C2=CC=CC3=CC=CC=C32)C(=O)C4=CC=CC=C4");
+    same("2-(N-methyl-2-pyridinylamino)ethanol", "CN(CCO)C1=CC=CC=N1");
+    same("1-(Boc-amino-acetyl)-pyrrolidine", "CC(C)(C)OC(=O)NCC(=O)N1CCCC1");
+    same("2-[(3-Amino-benzyl)-hydroxy-phosphinoylmethyl]-pentanedioic acid", "C1=CC(=CC(=C1)N)CP(=O)(CC(CCC(=O)O)C(=O)O)O");
+    same("Difluoromethyl(phenyl)phosphanium", "C1=CC=C(C=C1)[PH2+]C(F)F");
+}
+
+#[test]
+fn stray_commas_and_brackets() {
+    same("3-(Cyclopentylamino)-5-methyl-1H-pyrazole-4-carboxylic acid, ethyl ester hydrochloride", "CCOC(=O)C1=C(C)NN=C1NC2CCCC2.Cl");
+    same("trisulfide, bis(phenylmethyl)", "C1=CC=C(C=C1)CSSSCC2=CC=CC=C2");
+    same("2-phenyl-(4H)-oxazol-5-one", "O=C1CN=C(O1)C1=CC=CC=C1");
+    same("2-Fluoro-4-(pentafluorosulfur)benzylamine", "NCC1=C(F)C=C(C=C1)S(F)(F)(F)(F)F");
+    same("c-[4-(3-Fluorobenzyl)morpholin-2-yl]methylamine dihydrochloride", "NCC1CN(CCO1)CC1=CC(F)=CC=C1.Cl.Cl");
+}
