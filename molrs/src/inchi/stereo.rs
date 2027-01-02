@@ -4,8 +4,7 @@
 //! **正準番号** 基準のパリティで表す。ここでは正準番号 (number.rs) と CIP
 //! ランク (stereo.rs) を使って InChI パリティに変換する。
 //!
-//! v1 の対象: 非環・単純な四面体中心と二重結合。累積二重結合・sp3 以外の
-//! 立体・立体中心の相互依存 (擬似不斉) は未対応。
+//! 対象は四面体中心と二重結合。累積二重結合は未定義 (`?`) としてだけ載せる。
 
 use crate::graph::MoleculeGraph;
 use crate::stereo::StereoReference;
@@ -134,6 +133,62 @@ fn in_small_ring(g: &MoleculeGraph, a: usize, c: usize) -> bool {
     false
 }
 
+/// 端 `end` が立体源性 (2 つの置換基 — H・孤立電子対を含む — が互いに異なる) でありうるか。
+fn end_stereogenic(g: &MoleculeGraph, end: usize, other: usize, iso: Option<&Isotopes>) -> bool {
+    if lone_substituent(g, end, other) {
+        return true;
+    }
+    let sym = g.atoms[end].symbol.as_str();
+    let mut heavy = ez_neighbors(g, end, other, None);
+    heavy.retain(|&x| g.atoms[x].symbol != "H");
+    let n_h = g.adjacency[end]
+        .iter()
+        .filter(|&&x| g.atoms[x].symbol == "H")
+        .count();
+    match (sym, heavy.len()) {
+        // C: 置換基 2 個が等価かは自己同型で判定する (I129)。
+        // =CH2 (H 2 個) は非立体源性。
+        ("C" | "Si" | "Ge", 2) => true,
+        ("C" | "Si" | "Ge", 1) => n_h == 1,
+        ("C" | "Si" | "Ge", 0) => ez_neighbors(g, end, other, iso).len() == 1,
+        // N: 孤立電子対が 2 つ目の置換基となるため、置換基
+        // (重原子または H) が 1 個なら常に立体源性。
+        ("N", 1) => n_h == 0,
+        ("N", 0) => n_h == 1,
+        _ => false,
+    }
+}
+
+/// 未定義の累積二重結合: アレンは中央の原子、ブタトリエンは両端の組 (`>C=C=C=C<` は E/Z を持つ)。
+/// SMILES の `@` で書いたアレンの向きは読まない (RDKit と同じ) ので、いつも `?`。
+fn cumulenes(
+    g: &MoleculeGraph,
+    comp: &Component,
+    stereo_bonds: &HashSet<(usize, usize)>,
+    iso: Option<&Isotopes>,
+) -> Vec<Site> {
+    let inside = |x: usize| comp.num.get(x).is_some_and(|&n| n != 0);
+    let mut out = Vec::new();
+    for &(a, b) in stereo_bonds {
+        if !inside(a) || !inside(b) || g.adjacency[a].contains(&b) {
+            continue;
+        }
+        let chain = |x: usize| g.adjacency[x].iter().copied().filter(|&y| g.adjacency[y].len() == 2);
+        let link = chain(a).find_map(|p| {
+            let q = chain(b).find(|&q| p == q || g.adjacency[p].contains(&q))?;
+            Some((p, q))
+        });
+        let Some((p, q)) = link else { continue };
+        if in_small_ring(g, a, p) || !end_stereogenic(g, a, p, iso) || !end_stereogenic(g, b, q, iso) {
+            continue;
+        }
+        let (ca, cb) = (canon_of(comp, a), canon_of(comp, b));
+        out.push(if p == q { Site::Center(canon_of(comp, p)) } else { Site::Bond(ca.max(cb), ca.min(cb)) });
+    }
+    out.sort_unstable();
+    out
+}
+
 /// 定義済みと未定義 (`?`) 候補の二重結合。
 /// 候補が本当に立体源性かは [`StereoGraph::prune_nonstereo`] が決める。
 fn double_bond_entries(
@@ -167,33 +222,7 @@ fn double_bond_entries(
         {
             continue;
         }
-        // 両端がそれぞれ立体源性 (2 つの置換基 — H・孤立電子対を含む —
-        // が互いに異なる) であること。
-        let end_stereogenic = |end: usize, other: usize| -> bool {
-            if lone_substituent(g, end, other) {
-                return true;
-            }
-            let sym = g.atoms[end].symbol.as_str();
-            let mut heavy = ez_neighbors(g, end, other, None);
-            heavy.retain(|&x| g.atoms[x].symbol != "H");
-            let n_h = g.adjacency[end]
-                .iter()
-                .filter(|&&x| g.atoms[x].symbol == "H")
-                .count();
-            match (sym, heavy.len()) {
-                // C: 置換基 2 個が等価かは自己同型で判定する (I129)。
-                // =CH2 (H 2 個) は非立体源性。
-                ("C", 2) => true,
-                ("C", 1) => n_h == 1,
-                ("C", 0) => ez_neighbors(g, end, other, iso).len() == 1,
-                // N: 孤立電子対が 2 つ目の置換基となるため、置換基
-                // (重原子または H) が 1 個なら常に立体源性。
-                ("N", 1) => n_h == 0,
-                ("N", 0) => n_h == 1,
-                _ => false,
-            }
-        };
-        if !end_stereogenic(a, c) || !end_stereogenic(c, a) {
+        if !end_stereogenic(g, a, c, iso) || !end_stereogenic(g, c, a, iso) {
             continue;
         }
         let (ca, cc) = (canon_of(comp, a), canon_of(comp, c));
@@ -284,7 +313,8 @@ fn tetra_raw_parity(
 /// 自己同型で判定する (I129)。
 fn can_be_stereocenter(g: &MoleculeGraph, center: usize, iso: Option<&Isotopes>) -> bool {
     let a = &g.atoms[center];
-    if a.is_aromatic {
+    // 芳香環と判定された環の S オキシド (`C1=CC(=O)N[S+]1[O-]`) の S は中心になる
+    if a.is_aromatic && !matches!(a.symbol.as_str(), "S" | "Se") {
         return false;
     }
     let heavy: Vec<usize> = g.adjacency[center]
@@ -464,6 +494,15 @@ pub(crate) fn stereo_layers(
             parity: code(p),
         })
         .collect();
+    let chains = cumulenes(g, comp, stereo_bonds, iso);
+    let allenes: Vec<usize> = chains
+        .iter()
+        .filter_map(|s| match s {
+            Site::Center(c) => Some(*c),
+            _ => None,
+        })
+        .collect();
+    elements.extend(chains.into_iter().map(|site| Element { site, parity: UNDEF }));
     for &orig in &comp.inv {
         if !can_be_stereocenter(g, orig, iso) {
             continue;
@@ -480,7 +519,7 @@ pub(crate) fn stereo_layers(
     // 二重結合と 4 位) ので、立体源性の判定を済ませてから捨てる。
     let label = |orig: usize| iso.map_or(0, |i| i.kind[orig]);
     if elements.iter().any(|e| e.parity != UNDEF) {
-        StereoGraph::new(g, comp, tgroup, label).prune_nonstereo(&mut elements);
+        StereoGraph::new(g, comp, tgroup, label).with_allenes(&allenes).prune_nonstereo(&mut elements);
     }
     for bond in [false, true] {
         let kind = |e: &Element| matches!(e.site, Site::Bond(..)) == bond;
@@ -490,7 +529,7 @@ pub(crate) fn stereo_layers(
     }
     // 番号の付け替えは同位体を区別しない自己同型で行い、まず同位体の付いた
     // 番号を最小にする。
-    let graph = StereoGraph::new(g, comp, tgroup, |_| 0);
+    let graph = StereoGraph::new(g, comp, tgroup, |_| 0).with_allenes(&allenes);
     let mut fixed: Descriptor = Vec::new();
     if iso.is_some() {
         let kind_at = |c: usize| label(comp.inv[c - 1]);
@@ -639,6 +678,28 @@ mod tests {
         // アミジンの H は動き、=NH2+ には向きがない
         assert!(!b("[H]/N=C(/C)N").contains("/b"));
         assert!(!b("[H]/[NH+]=C(/C)CC").contains("/b"));
+    }
+
+    /// 期待値は公式 InChI (RDKit 経由) の値
+    #[test]
+    fn undefined_cumulenes() {
+        let t = |s: &str| crate::inchi::inchi_of(s).unwrap();
+        for (smi, want) in [
+            ("C[C@H](F)CC=C=CC", "/t4?,7-/m0/s1"),
+            ("C[C@H](F)CC=C=C(C)C", "/t8-/m0/s1"),
+            ("C/C=C/CC=C=C=CC", "/b5-3+,9-4?"),
+            ("C[C@H](F)CC1CCC(=C=CC)CC1", "/t4?,10-,12?/m0/s1"),
+            ("C[C@H](F)CC1CC=C=CCC1", "/t9-,10?/m0/s1"),
+            ("C[C@H](F)CC1CCC=C=CCC1", "/t2?,10-/m0/s1"),
+            ("C[C@H](F)CC=C=C([C@H](C)F)[C@H](C)F", "/t7-,8-,9-/m0/s1"),
+            ("C[C@H](F)CC=C=C([C@H](C)F)[C@@H](C)F", "/t6?,7-,8-,9+/m0/s1"),
+            ("C[C@H](F)CC=C=C[2H]", "/t6-/m0/s1/i1D/t3?,6-"),
+            ("C[C@H](F)C1=CC(=O)N[S+]1[O-]", "/t3-,10?/m0/s1"),
+        ] {
+            let got = t(smi);
+            assert!(got.ends_with(want), "{smi}: {got}");
+        }
+        assert!(!t("CC(F)CC=C=CC").contains("/t"));
     }
 
     #[test]
