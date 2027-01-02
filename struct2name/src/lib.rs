@@ -720,6 +720,23 @@ fn normalized(smiles: &str) -> String {
     oxoanions(&s).unwrap_or(s)
 }
 
+/// 電荷を分けて書いたハロゲンのオキソ酸 (とその陰イオン) の成分を `=O` の書き方にする。原子の順は変えない。
+fn halogen_oxo(c: &str, x: &str) -> Option<String> {
+    let (k, centre) = [(1, format!("[{x}+]")), (2, format!("[{x}+2]")), (3, format!("[{x}+3]"))].into_iter().find(|t| c.matches(&t.1).count() == 1)?;
+    let rest = c.replacen(&centre, "", 1).replace("[O-]", "").replace("[OH]", "");
+    let (minus, oh) = (c.matches("[O-]").count(), rest.matches('O').count() + c.matches("[OH]").count());
+    if !rest.bytes().all(|b| matches!(b, b'(' | b')' | b'O')) || oh > 1 || minus + oh != k + 1 || minus < k {
+        return None;
+    }
+    // 後ろの k 個を `=O` に
+    let mut out = c.replacen(&centre, x, 1);
+    for _ in 0..k {
+        let i = out.rfind("[O-]")?;
+        out.replace_range(i..i + 4, if i == 0 { "O=" } else { "=O" });
+    }
+    Some(out)
+}
+
 /// PubChem の `[O-][Cl+3]([O-])([O-])[O-]` は過塩素酸イオン `[O-]Cl(=O)(=O)=O` の別の書き方。
 fn halogen_oxides(smiles: &str) -> String {
     let mut s = without_maps(smiles);
@@ -727,15 +744,8 @@ fn halogen_oxides(smiles: &str) -> String {
         s = s.split('.').map(|c| if c == "[H][H]" { "[HH]" } else { c }).collect::<Vec<_>>().join(".");
     }
     for x in ["Cl", "Br", "I"].into_iter().filter(|x| smiles.contains(&format!("[{x}+"))) {
-        // 酸の O をどこに書いても同じ (`[O-][Cl+3]([O-])(O)[O-]`)
-        let acid = |k: usize, at: usize| {
-            let o = |i: usize| if i == at { "O" } else { "[O-]" };
-            format!("{}[{x}+{k}]{}{}", o(0), (1..k).map(|i| format!("({})", o(i))).collect::<String>(), o(k))
-        };
-        let parts: Vec<String> = s.split('.').map(|c| match (2..=3).find(|&k| (0..=k).any(|at| acid(k, at) == c)) {
-            Some(k) => format!("O{x}{}=O", "(=O)".repeat(k - 1)),
-            None => c.to_string(),
-        }).collect();
+        // 中心と O だけの成分は、どこから書いても同じ (`[O-][Cl+3]([O-])(O)[O-]`, `[Cl+3]([O-])([O-])([O-])[O-]`)
+        let parts: Vec<String> = s.split('.').map(|c| halogen_oxo(c, x).unwrap_or_else(|| c.to_string())).collect();
         s = parts.join(".");
         // RDKit の正準 SMILES は酸も電荷を分けて書く (`[O-][I+2]([O-])O`)
         s = s.replace(&format!("[O-][{x}+3]([O-])([O-])O"), &format!("O={x}(=O)(=O)O"));
