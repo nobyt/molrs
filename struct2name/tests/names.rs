@@ -2772,6 +2772,10 @@ fn salts_stay_together_in_mixtures() {
         ("CCO.[K+].[I-].CC#N.O", "potassium iodide; acetonitrile; ethanol; water"),
         ("CC[NH3+].[Cl-].CCO", "ethanaminium chloride; ethanol"),
         ("[Na+].[Cl-].O", "sodium chloride hydrate"),
+        // 相手のイオンがなければ塩の語にしない
+        ("CCO.[Na+]", "sodium(1+); ethanol"),
+        ("CC(=O)[O-].O", "acetate hydrate"),
+        ("CCO.[Ca+2].O.O", "calcium(2+); ethanol; dihydrate"),
     ] {
         assert_eq!(struct2name::smiles_to_iupac(smi).as_deref(), Ok(want), "{smi}");
     }

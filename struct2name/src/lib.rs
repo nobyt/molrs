@@ -1084,7 +1084,12 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
     if !matches!(join, Join::Salt | Join::Words) {
         // 陽イオン、大きい成分、付加物の順
         names.sort_by_key(|x| (x.0 <= 0, x.0 == 0 && x.1, x.2.clone()));
-        return Ok(names.iter().flat_map(|x| std::iter::repeat_n(x.2.as_str(), x.3)).collect::<Vec<_>>().join("; "));
+        // 付加物の語は個数でまとめる: `calcium(2+); ethanol; dihydrate`
+        let word = |x: &(i32, bool, String, usize)| match x.3 {
+            k if k > 1 && plain(&x.2).is_some() => vec![format!("{}{}", text::di(k), x.2)],
+            k => vec![x.2.clone(); k],
+        };
+        return Ok(names.iter().flat_map(word).collect::<Vec<_>>().join("; "));
     }
     let salt = names.iter().any(|x| x.0 > 0) && names.iter().any(|x| x.0 < 0);
     names.sort_by_key(|x| (if x.0 > 0 { 0 } else if x.0 < 0 { 1 } else if !x.1 { if salt { 3 } else { 0 } } else { 2 }, x.2.clone()));
@@ -1095,6 +1100,10 @@ fn join_names(parts: &[Mol], each: Vec<String>, join: Join) -> Result<String, Na
             solvents.extend(std::iter::repeat_n(plain(&n).map_or(n, str::to_string), k));
         }
         solvents.sort_by_key(|n| (n == "water", n.clone()));
+    }
+    // 相手のイオンがなければ塩の語ではない: `sodium(1+); ethanol`
+    if !salt && names.iter().any(|x| x.0 != 0) && names.iter().filter(|x| plain(&x.2).is_none()).count() > 1 {
+        return Err(NameError::Unsupported("ions of one sign".into()));
     }
     let organics = names.iter().filter(|x| !x.1).count();
     if join == Join::Salt {
