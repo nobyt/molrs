@@ -2393,7 +2393,8 @@ fn branched_group(x: &SubstAst) -> bool {
 fn innermost_ref(p: &PrefixAst) -> Option<&SubstAst> {
     match &p.body {
         PrefixBody::Subst(x) => match x.prefixes.first() {
-            Some(q) if x.span.start == q.span.start => innermost_ref(q),
+            // (`1H-benzimidazol-2-yl` の先頭は指示水素で、入れ子の基ではない)
+            Some(q) if x.span.start == q.span.start && matches!(q.body, PrefixBody::Subst(_)) => innermost_ref(q),
             _ => Some(x),
         },
         _ => None,
@@ -2459,11 +2460,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let owns = |i: usize| {
             // (`2-aryloxyethyl-pyridin-2-ylcarbamic acid`: 外側の ethyl も見る)
             let outer = matches!(&ps[i].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= n as usize))));
-            outer || innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
+            // `2-ethoxycarbonylmethyl-quinolin-4-yl`: アルコキシカルボニルの前の番号はエトキシの位置ではない
+            let ester = i + 1 < c && innermost_ref(&ps[i]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0].ends_with("oxy"))) && innermost_ref(&ps[i + 1]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "carbonyl"));
+            !ester && (outer || innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
                 ParentKind::Chain(n) => *n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= *n as usize)),
                 ParentKind::Group(g) => matches!(g.names[0], "phenyl" | "benzyl" | "phenoxy" | "ethoxy" | "propoxy" | "butoxy"),
                 _ => true,
-            })
+            }))
         };
         let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[head].locants.is_empty() && (head == c - 1 || located_ring(&ps[c]) && !(head..c).any(owns));
         if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
@@ -2855,7 +2858,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 let (c, kmax, _) = sites[w];
                 let located_yl = matches!(&ps[c].body, PrefixBody::Subst(x) if x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()));
                 let digit = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()));
-                if k > 0 && k < kmax && c == ps.len() - 1 && located_yl && ps[c].locants.is_empty() && (c - kmax..c).all(|i| digit(&ps[i])) {
+                // (`1-phenyl-3-methoxycarbonylpiperidin-4-ylmethyl`: 番号のない続きの carbonyl は前の methoxy のもの)
+                if k > 0 && k < kmax && c == ps.len() - 1 && located_yl && ps[c].locants.is_empty() && digit(&ps[c - kmax]) && (c - kmax..c).all(|i| digit(&ps[i]) || ps[i].locants.is_empty()) {
                     ok = false;
                 }
             }

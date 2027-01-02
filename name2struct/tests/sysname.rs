@@ -398,3 +398,18 @@ fn bis_ylidenes_and_thiocarbamoyl_on_nitrogen() {
     same("bis(benzylidene)ethane-1,2-diamine", "C1=CC=C(C=C1)C=NCCN=CC2=CC=CC=C2");
     same("1,1-Dimethoxybutyl-[4-(1,1-dimethoxybutylsilyl)phenyl]silane", "CCCC(OC)(OC)[SiH2]C1=CC=C(C=C1)[SiH2]C(CCC)(OC)OC");
 }
+
+#[test]
+fn compound_prefixes_before_hyphenated_fused_rings() {
+    same("N-methyl-5-ethoxycarbonylmethyl-1H-benzimidazol-2-ylamine", "CCOC(=O)CC1=CC2=C(NC(=N2)NC)C=C1");
+    same("N-methyl-2-ethoxycarbonylmethyl-quinolin-4-ylamine", "CNC1=CC(=NC2=CC=CC=C12)CC(=O)OCC");
+    same("2-(1-tert-butoxycarbonyl-1H-1,2,4-triazol-3-ylmethoxy)benzamide", "C(C)(C)(C)OC(=O)N1N=C(N=C1)COC1=C(C(=O)N)C=CC=C1");
+    same("4-(1-phenyl-3-methoxycarbonylpiperidin-4-ylmethyl)phenol", "COC(=O)C1CN(CCC1CC1=CC=C(O)C=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn acid_amides_with_tert_butyl_second() {
+    same("pyridine-2-carboxylic acid propyl-tert-butyl-amide", "CCCN(C(=O)C1=CC=CC=N1)C(C)(C)C");
+    same("benzoic acid methyl-tert-butyl-amide", "CN(C(=O)C1=CC=CC=C1)C(C)(C)C");
+    same("pyridine-2-carboxylic acid tert-butyl-amide", "CC(C)(C)NC(=O)C1=CC=CC=N1");
+}
