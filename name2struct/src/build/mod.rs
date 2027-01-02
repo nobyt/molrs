@@ -2360,6 +2360,17 @@ fn branched_group(x: &SubstAst) -> bool {
     matches!(&x.parent.kind, ParentKind::Group(d) if d.labels.is_none() && d.names[0].starts_with("iso"))
 }
 
+/// 接頭語 `p` の先頭から入れ子をたどった一番内側の置換基 (`pyridin-2-ylmethyl` なら pyridine)。
+fn innermost_ref(p: &PrefixAst) -> Option<&SubstAst> {
+    match &p.body {
+        PrefixBody::Subst(x) => match x.prefixes.first() {
+            Some(q) if x.span.start == q.span.start => innermost_ref(q),
+            _ => Some(x),
+        },
+        _ => None,
+    }
+}
+
 /// 接頭語 `pre` の中の、入れ子を受ける一番内側の接頭語 (`sulfanylethyl` なら sulfanyl)。
 fn innermost_prefix(pre: &mut PrefixAst) -> &mut PrefixAst {
     let nested = matches!(&pre.body, PrefixBody::Subst(x) if x.prefixes.first().is_some_and(is_carrier));
@@ -2405,7 +2416,25 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let mut sites = Vec::new();
     for c in 1..ps.len() {
         // `4-bromo-phenylmethyl` (PubChem): ハイフンで区切ってもロカントがあれば入れ子にできる
-        let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[c - 1].locants.is_empty();
+        // (`6-tert-butoxycarbonylamino-pyridin-2-ylmethyl`: 続けて書いた連なりの先頭のロカントでもよい)
+        let mut head = c - 1;
+        while ps[head].locants.is_empty() && head > 0 && is_sub(head - 1) && joined(head - 1) {
+            head -= 1;
+        }
+        // (受けるのは自分のロカントを持つ環の基だけ: `2-phenylethyl-methylamino` の methyl は兄弟)
+        let located_ring = |p: &PrefixAst| {
+            let x = innermost_ref(p);
+            x.is_some_and(|x| matches!(&x.parent.kind, ParentKind::Ring(_) | ParentKind::Hw { .. } | ParentKind::Fused { .. }) && x.suffixes.last().is_some_and(|y| !y.locants.is_empty()) || matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "phenyl"))
+        };
+        // (`2-(dimethylamino)ethyl-phenylsulfamoyl`: 連なりの中の鎖や環が先頭の番号を自分の位置にできれば兄弟)
+        let owns = |i: usize| {
+            innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
+                ParentKind::Chain(n) => *n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= *n as usize)),
+                ParentKind::Group(g) => matches!(g.names[0], "phenyl" | "benzyl" | "phenoxy" | "ethoxy" | "propoxy" | "butoxy"),
+                _ => true,
+            })
+        };
+        let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[head].locants.is_empty() && (head == c - 1 || located_ring(&ps[c]) && !(head..c).any(owns));
         if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
             continue;
         }
@@ -2623,6 +2652,12 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         }
         sites.push((c, k, joined(c - 1)));
     }
+    // `ethylsulfanylmethylsulfanylmethylsulfanylmethylsulfanyl...`: 受ける基が 4 つ以上続くときは、最後の基が
+    // 連なりを全部受ける読みだけを試す (内側は再帰で分ける)
+    let long_run = (4..=10).contains(&sites.len()) && sites.last().is_some_and(|&(c, k, tight)| tight && c - k < sites[0].0 && ps[c - k].locants.is_empty());
+    if long_run {
+        sites.drain(..sites.len() - 1);
+    }
     if sites.is_empty() || sites.len() > 3 {
         return elem_locant_forward(s).map(|s2| regroup_variants(&s2)).unwrap_or_default();
     }
@@ -2641,7 +2676,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // (先頭のロカント `1-cyclohexyldimethylsilyloxy` は全体の位置: 外へ出す読みを先に)
         let silyl_all = is_silyl_carrier(&ps[c]) && (c - kmax + 1..c).all(|i| ps[i].locants.is_empty());
         let silyl_out = silyl_all && !ps[c - kmax].locants.is_empty();
-        let ks: Vec<usize> = if silyl_all || tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
+        let ks: Vec<usize> = if long_run {
+            vec![kmax]
+        } else if silyl_all || tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
             (1..=kmax).rev().collect()
         } else {
             ((if tight { 1 } else { kmax })..=kmax).collect()
@@ -2651,6 +2688,10 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 v.push((k, 1));
             }
             v.push((k, 0));
+            // ロカントのない長い連なりは読みが 1 つ (段ごとに候補が増えないように)
+            if long_run {
+                continue;
+            }
             // `2-ethylsulfanylethyl` = 2-(ethylsulfanyl)ethyl
             if nested && !ps[c - k].locants.is_empty() {
                 v.push((k, 2));
@@ -3217,6 +3258,34 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                     let mut keto: Vec<usize> = Vec::new();
                     for sx in suffixes.iter().filter(|sx| sx.added_h.is_empty() && sx.def.mode != SufMode::AddGroup && sx.def.groups.iter().any(|g| g.1 >= 2)) {
                         keto.extend(sx.locants.iter().filter_map(|l| atom_at(&f, l).ok()).filter(|a| cands.contains(a) && !reserved.contains(a)));
+                    }
+                    // 環状イミド・無水物 (`tetrahydrofuro[3,4-c]pyrrole-1,3-dione`, `4,6-dioxotetrahydropyrrolo[3,4-c]pyrrole`):
+                    // =O の 2 炭素とそのあいだの N/O は hydro に数えない。残りと 1 つ違いなら全飽和
+                    // 置換基が 2 つ付く環の炭素と置換された N も数えない読みで、ちょうど全部になるとき
+                    // (`2,2,5-trimethyl-1-phenylhexahydropyrrolo[3,2-c]pyridine`)
+                    if pre.mult >= 4 && reserved.is_empty() {
+                        let sub = |want: &dyn Fn(&SubstAst) -> bool| -> Vec<usize> {
+                            s.prefixes.iter().filter(|q| matches!(&q.body, PrefixBody::Subst(x) if want(x))).flat_map(|q| q.locants.iter().filter_map(|l| atom_at(&f, l).ok())).filter(|a| cands.contains(a)).collect()
+                        };
+                        let is_oxo = |x: &SubstAst| matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "oxo");
+                        let mut co = sub(&is_oxo);
+                        co.extend(keto.iter().copied());
+                        co.retain(|&a| f.atoms[a].elem == "C");
+                        let mid = (0..f.atoms.len()).find(|&m| f.atoms[m].scope == 0 && f.atoms[m].mancude && matches!(f.atoms[m].elem.as_str(), "N" | "O") && f.neighbors(m).iter().filter(|x| co.contains(x)).count() == 2);
+                        let imide = co.len() == 2 && mid.is_some_and(|m| cands.len() - 2 - usize::from(cands.contains(&m)) == pre.mult as usize + 1);
+                        let others = sub(&|x| !is_oxo(x));
+                        let mut gem: Vec<usize> = others.iter().copied().filter(|a| f.atoms[*a].elem == "C" && others.iter().filter(|b| *b == a).count() == 2).collect();
+                        gem.sort();
+                        gem.dedup();
+                        let ns = others.iter().filter(|a| f.atoms[**a].elem == "N").count();
+                        let full = co.is_empty() && !gem.is_empty() && cands.len() == pre.mult as usize + gem.len() + ns;
+                        if imide || full {
+                            for &a in &cands {
+                                f.atoms[a].sat = true;
+                            }
+                            ctx.feature(FeatureKind::LocantOmitted("hydro".into()), pre.span.clone(), DialectSet::ALL, "hydro locants omitted");
+                            continue;
+                        }
                     }
                     let rest = cands.len() as i64 - pre.mult as i64 - keto.len() as i64;
                     // `5-methyldihydrofuran-2-one`, `dihydropyran-3-one` (PubChem): O か S が 1 つの単環で、=O と hydro の

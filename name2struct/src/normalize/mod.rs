@@ -10,6 +10,7 @@ mod betalactam;
 mod lactone;
 mod prostaglandin;
 mod steroid_mod;
+mod sysname;
 mod bridged;
 mod peptide;
 mod bicyclic;
@@ -314,6 +315,7 @@ pub fn normalize(name: &str) -> Normalized {
     if !n.text.is_ascii() {
         return n;
     }
+    n = sysname::systematic(n);
     n = prostaglandin::prostaglandins(n);
     n = betalactam::penicillanic(n);
     n = cation_words::cation_words(n);
