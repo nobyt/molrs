@@ -1864,7 +1864,9 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
             last.locants.is_empty()
                 && last.mult == 1
                 && matches!(&last.body, PrefixBody::Subst(x) if crate::parser::ring_kind(&x.parent.kind) && x.span == last.span && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()))
-                && rest.iter().all(|p| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit())))
+                // (`N-methyl-1-phenyl-1H-pyrazol-4-ylamine`: N- の基はアミンに残る)
+                && rest.iter().all(|p| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit() || c == 'N')))
+                && rest.iter().any(|p| p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit())))
         });
     let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine && !ring_ylamine
         || amino_bracket
@@ -2664,7 +2666,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         if !joined(c - 1)
             && !ps[c - 1].locants.is_empty()
             && ps[c - 1].locants.iter().all(|l| l.text.starts_with('N'))
-            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)))
+            // (`N-(3-cyanobenzyl)-methylglycine`: benzyl も)
+            && matches!(&ps[c - 1].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "benzyl"))
             && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenoxy" | "benzyloxy")))
         {
             continue;
@@ -2690,8 +2693,14 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let mut k = 1;
         // `N,N-diethyl-4-methyl-2-pentynylamine`: N のロカントの接頭語は、番号の付いた鎖の基の連なりには入らない
         let n_loc = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with('N'));
+        // `N-methyl-1-phenyl-1H-pyrazol-4-ylamine`: アミンの N- の基は、位置付きの環の yl の連なりにも入らない
+        let amine_ring = matches!(s.parent.kind, ParentKind::Amine)
+            && matches!(&ps[c].body, PrefixBody::Subst(x) if crate::parser::ring_kind(&x.parent.kind) && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()));
+        if amine_ring && !joined(c - 1) && n_loc(&ps[c - 1]) {
+            continue;
+        }
         let chain_run = !n_loc(&ps[c - 1]) && !ps[c - 1].locants.is_empty() && innermost_ref(&ps[c]).is_some_and(|x| matches!(x.parent.kind, ParentKind::Chain(_)));
-        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) && !(chain_run && n_loc(&ps[c - 1 - k])) {
+        while k < c && is_sub(c - 1 - k) && linked(c - 1 - k) && !((chain_run || amine_ring) && n_loc(&ps[c - 1 - k])) {
             k += 1;
         }
         // `2-methyl-4-tert-butyldimethylsilyloxypiperidine`: ケイ素に数字の位置はないので、silyl が受けるのは
