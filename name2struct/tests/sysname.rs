@@ -472,3 +472,19 @@ fn small_spelling_forms_of_systematic_names() {
     same("4-Methylphenyl(methyl)di-fluorosilane", "CC1=CC=C(C=C1)[Si](C)(F)F");
     same("Sulfoximine, N-methyl-S-phenyl-S-2-thienyl-", "CN=S(=O)(C1=CC=CC=C1)C1=CC=CS1");
 }
+
+#[test]
+fn oxa_chains_before_a_linker() {
+    same("3,6-dioxaoctan-1-yloxybenzene", "CCOCCOCCOC1=CC=CC=C1");
+    same("2-(3-oxapentyloxy)phenol", "CCOCCOC1=CC=CC=C1O");
+    same("2-(3,6,9,12,15-Pentaoxahentriacontan-1-yloxy)aniline", "CCCCCCCCCCCCCCCCOCCOCCOCCOCCOCCOC1=CC=CC=C1N");
+    same("4-(1,3-oxazol-2-ylthio)phenol", "OC1=CC=C(SC2=NC=CO2)C=C1");
+}
+
+#[test]
+fn located_diesters_and_ammonium_nitrogen() {
+    same("1-Benzyl 4-methyl N-(tert-butoxycarbonyl)-N-methyl-L-aspartate", "CC(C)(C)OC(=O)N(C)[C@@H](CC(=O)OC)C(=O)OCC1=CC=CC=C1");
+    same("1-benzyl 3-methylpyrrolidine-1,3-dicarboxylate", "COC(=O)C1CCN(C1)C(=O)OCC1=CC=CC=C1");
+    same("1-Ethyl 6-tert-butyl 2,4-dihydroxyadipate", "CCOC(=O)C(O)CC(O)CC(=O)OC(C)(C)C");
+    same("N-benzyl-N,N-dimethyl-N-phenylammonium", "C[N+](C)(CC1=CC=CC=C1)C1=CC=CC=C1");
+}

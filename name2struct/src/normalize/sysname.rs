@@ -40,6 +40,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = boc_amino(n);
     let n = n_thiocarbamoyl(n);
     let n = comma_forms(n);
+    let n = oxa_chain_link(n);
     let n = n_acyl_ring_ylamino(n);
     let n = phosphorylmethyl_sides(n);
     let n = ring_yl_carbamate(n);
@@ -1013,6 +1014,19 @@ fn whole_name_forms(n: Normalized) -> Normalized {
             return replace_hits(n, &t, vec![(o, o, " ".into()), (h.len() + 1, h.len() + 1, " ".into())]);
         }
     }
+    // `1-benzyl 3-methylpyrrolidine-1,3-dicarboxylate`: 2 つ目のエステルの基と酸のあいだの空白がない
+    if let Some((w1, w2)) = lo.split_once(' ').filter(|(a, b)| a.ends_with("yl") && !b.contains(' ')) {
+        if let (Some((p1, _)), Some((p2, r)), Some(h)) = (w1.split_once('-'), w2.split_once('-'), w2.strip_suffix("-dicarboxylate")) {
+            let pair = h.rsplit_once('-').map_or("", |x| x.1);
+            let num = |x: &str| x.len() == 1 && x.as_bytes()[0].is_ascii_digit();
+            if num(p1) && num(p2) && (pair == format!("{p1},{p2}") || pair == format!("{p2},{p1}")) {
+                if let Some(g) = ["methyl", "ethyl", "tert-butyl", "benzyl", "propyl", "butyl", "isopropyl", "allyl"].iter().find(|g| r.strip_prefix(**g).is_some_and(|x| x.starts_with(|c: char| c.is_ascii_lowercase()))) {
+                    let at = w1.len() + 1 + p2.len() + 1 + g.len();
+                    return replace_hits(n, &t, vec![(at, at, " ".into())]);
+                }
+            }
+        }
+    }
     // `1,1-di-fluoro`, `di-methylamino`: 倍数と基のあいだのハイフン
     let di: Vec<(usize, usize, String)> = ["di-", "tri-"]
         .iter()
@@ -1198,9 +1212,26 @@ fn located_ester_words(n: Normalized) -> Normalized {
     if let Some(&c) = cuts.get(2).filter(|&&c| cuts.len() == 3 && matches!(&lo[c + 1..], "hydrochloride" | "dihydrochloride" | "hydrobromide") && acid.ends_with("ate")) {
         hits.push((c, c + 1, ";".to_string()));
     }
-    for (w, to) in [("malonate", "propanedioate"), ("succinate", "butanedioate"), ("glutarate", "pentanedioate")] {
+    for (w, to) in [("malonate", "propanedioate"), ("succinate", "butanedioate"), ("glutarate", "pentanedioate"), ("adipate", "hexanedioate"), ("pimelate", "heptanedioate"), ("suberate", "octanedioate"), ("azelate", "nonanedioate")] {
         if acid.ends_with(w) && acid.len() > w.len() {
             hits.push((acid_end - w.len(), acid_end, to.to_string()));
+        }
+    }
+    // `1-benzyl 4-methyl N-acetyl-L-aspartate`: 1 と末端の番号は系統名の炭素の番号と同じ
+    for (w, to) in [("aspartate", "2-aminobutanedioate"), ("glutamate", "2-aminopentanedioate")] {
+        let Some(h) = acid.strip_suffix(w) else { continue };
+        // (番号のない基が直接付く `isoleucylvalylglutamate` はペプチド)
+        let own = h.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        let word = &h[own.len()..];
+        let tail_ok = h.is_empty() || matches!(h, "l-" | "d-" | "dl-") || h.starts_with("n-") || h.starts_with("n,n-");
+        if !tail_ok || !word.is_empty() && own.ends_with([')', ']']) {
+            continue;
+        }
+        let st = [("l-", "(2S)-"), ("d-", "(2R)-"), ("dl-", "")].iter().rev().find(|(c, _)| h.strip_suffix(c).is_some_and(|x| x.is_empty() || x.ends_with('-')));
+        let at = acid_end - w.len() - st.map_or(0, |x| x.0.len());
+        hits.push((at, acid_end, to.to_string()));
+        if let Some((_, c)) = st.filter(|x| !x.1.is_empty()) {
+            hits.push((cuts[1] + 1, cuts[1] + 1, c.to_string()));
         }
     }
     hits.sort();
@@ -1356,5 +1387,41 @@ fn n_thiocarbamoyl(n: Normalized) -> Normalized {
             hits.push((i, i + w.len(), "carbamothioyl".to_string()));
         }
     }
+    replace_hits(n, &t, hits)
+}
+
+/// `2-(3,6-dioxaoctyloxy)phenol`, `3,6-dioxaoctan-1-yloxybenzene`: 骨格置換の鎖の基に続けて oxy, thio, amino などを書いた形
+/// → `((3,6-dioxaoctyl)oxy)`。番号は鎖のもので、外側の母体の位置ではない。
+fn oxa_chain_link(n: Normalized) -> Normalized {
+    const STEMS: &[&str] = &["but", "pent", "hex", "hept", "oct", "non", "dec", "undec", "dodec", "tridec", "tetradec", "pentadec", "hexadec", "heptadec", "octadec", "nonadec", "icos", "eicos"];
+    const MULTS: &[&str] = &["di", "tri", "tetra", "penta", "hexa", "hepta", "octa", "nona", "deca"];
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let mut hits = vec![];
+    for link in ["oxy", "thio", "sulfanyl", "amino", "carbonyl", "sulfonyl"] {
+        for (k, _) in lo.match_indices(&format!("yl{link}")) {
+            let e = k + 2;
+            // 環や鎖の名前の部分 (`3,6-dioxaoct` か `3,6-dioxaoctan-1-`)
+            let w = &lo[..k];
+            let w = w.strip_suffix('-').and_then(|x| x.trim_end_matches(|c: char| c.is_ascii_digit()).strip_suffix("an-")).unwrap_or(w);
+            let st = w.trim_end_matches(|c: char| c.is_ascii_lowercase()).len();
+            let word = &w[st..];
+            let Some(locs) = lo[..st].strip_suffix('-') else { continue };
+            let from = locs.trim_end_matches(|c: char| c.is_ascii_digit() || c == ',').len();
+            if from == locs.len() || from > 0 && !matches!(b[from - 1], b'(' | b'[' | b'-' | b' ') {
+                continue;
+            }
+            let count = locs[from..].split(',').count();
+            let (m, r) = MULTS.iter().enumerate().find_map(|(i, x)| Some((i + 2, word.strip_prefix(x)?)).filter(|y| ["oxa", "thia", "aza"].iter().any(|a| y.1.starts_with(a)))).unwrap_or((1, word));
+            let Some(stem) = ["oxa", "thia", "aza"].iter().find_map(|a| r.strip_prefix(a)) else { continue };
+            if m == count && (STEMS.contains(&stem) || stem.ends_with("cos") || stem.ends_with("cont")) {
+                hits.push((from, from, "((".to_string()));
+                hits.push((e, e, ")".to_string()));
+                hits.push((e + link.len(), e + link.len(), ")".to_string()));
+            }
+        }
+    }
+    hits.sort();
     replace_hits(n, &t, hits)
 }

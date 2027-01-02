@@ -1210,6 +1210,14 @@ fn atom_at(f: &Frag, l: &Locant) -> R<usize> {
                 .flatten()
         })
         .or_else(|| {
+            // `N,N-dimethylammonium`, `N,N,N-trimethylazanium`, `P-methylphosphonium`: 単核の陽イオンの母体
+            let mut own = (0..f.atoms.len()).filter(|&i| f.atoms[i].scope == 0);
+            match (own.next(), own.next()) {
+                (Some(a), None) if f.atoms[a].elem == t && f.atoms[a].charge > 0 && f.attach.is_empty() => Some(a),
+                _ => None,
+            }
+        })
+        .or_else(|| {
             // ロカントのない基 (`N-methyl-S-phenylsulfonimidoyl`): 元素記号のロカントは、母体にその元素の
             // 原子が 1 つだけで、どの原子にも番号がなければその原子
             if !matches!(t, "N" | "S" | "O" | "P" | "Se")
