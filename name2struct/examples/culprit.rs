@@ -45,41 +45,13 @@ fn substituent_like(inner: &str) -> bool {
     inner.chars().filter(|c| c.is_ascii_alphabetic()).count() >= 4 && inner.contains("yl") || inner.ends_with("o") && inner.len() > 4
 }
 
-/// 名前 `name` の中の範囲 `lo..hi` (括弧の中身) に原因があるとき、さらに内側を探す。
-fn locate(name: &str, lo: usize, hi: usize) -> String {
-    let inner = &name[lo..hi];
-    for (a, b) in top_brackets(inner) {
-        let x = &inner[a + 1..b];
-        if !substituent_like(x) {
-            continue;
-        }
-        let trial = format!("{}{}{}", &name[..lo + a + 1], "methyl", &name[lo + b..]);
-        if parses(&trial) {
-            return locate(name, lo + a + 1, lo + b);
-        }
-    }
-    inner.to_string()
-}
-
 fn main() {
     for line in std::io::stdin().lock().lines() {
         let name = line.unwrap();
         if name.is_empty() || parses(&name) {
             continue;
         }
-        // 置換基の括弧をひとつずつ置き換える
-        let mut found = None;
-        for (a, b) in top_brackets(&name) {
-            let x = &name[a + 1..b];
-            if !substituent_like(x) {
-                continue;
-            }
-            let trial = format!("{}methyl{}", &name[..a + 1], &name[b..]);
-            if parses(&trial) {
-                found = Some(locate(&name, a + 1, b));
-                break;
-            }
-        }
+        let found = name2struct::unread_part(&name).map(|r| name[r].to_string());
         let culprit = found.unwrap_or_else(|| {
             // 骨格: 括弧を全部 methyl にした名前
             let mut s = name.clone();

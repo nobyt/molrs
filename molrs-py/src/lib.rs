@@ -3,6 +3,7 @@ mod cxsmiles;
 mod depict;
 mod error;
 mod mol;
+mod name;
 mod smarts;
 mod topology;
 mod xyz;
@@ -290,6 +291,7 @@ fn _molrs(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Top-level convenience functions
     m.add_function(wrap_pyfunction!(from_smiles, m)?)?;
+    name::register(m)?;
     m.add_function(wrap_pyfunction!(canonical_smiles, m)?)?;
     m.add_function(wrap_pyfunction!(formula, m)?)?;
     m.add_function(wrap_pyfunction!(to_inchi, m)?)?;

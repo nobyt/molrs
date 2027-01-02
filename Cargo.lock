@@ -81,6 +81,7 @@ name = "molrs-py"
 version = "0.1.0"
 dependencies = [
  "molrs-core",
+ "name2struct",
  "pyo3",
 ]
 
