@@ -646,15 +646,17 @@ fn enopyranoses(s: &str) -> Option<String> {
     for (a, b) in [("erythrohex-", "erythro-hex-"), ("threohex-", "threo-hex-"), ("enopyranosyl uronic acid", "enopyranosyluronic acid"), ("enopyranosyluronic acid", "enopyranuronosyl")] {
         t = t.replace(a, b);
     }
+    t = t.replace("pent-2-eno-furan", "pent-2-enofuran");
     let mut n = 0;
-    for (w, to, drop) in [("erythro-hex-2-eno", "eryhexeno", 2u8), ("threo-hex-2-eno", "thrhexeno", 2), ("L-threo-hex-4-eno", "L-duahexeno", 4)] {
-        while let Some(k) = t.find(&format!("{w}pyran")) {
+    for (w, to, drop) in [("erythro-hex-2-eno", "eryhexeno", 2u8), ("threo-hex-2-eno", "thrhexeno", 2), ("L-threo-hex-4-eno", "L-duahexeno", 4), ("glycero-pent-2-eno", "glypenteno", 2)] {
+        let ring = if to == "glypenteno" { "furan" } else { "pyran" };
+        while let Some(k) = t.find(&format!("{w}{ring}")) {
             // ウロン酸でない 4-エンは別の環
             if drop == 4 && !t[k..].starts_with(&format!("{w}pyranosiduron")) && !t[k..].starts_with(&format!("{w}pyranuron")) {
                 return None;
             }
             // この残基の deoxy の語 (同じ括弧の中の、直前のもの)
-            let (pats, new): (&[&str], &[&str]) = if drop == 2 { (&["2,3-dideoxy-", "2,3,6-trideoxy-", "2,3,4-trideoxy-"], &["", "6-deoxy-", "4-deoxy-"]) } else { (&["4-deoxy-"], &[""]) };
+            let (pats, new): (&[&str], &[&str]) = if drop == 2 { (&["2,3-dideoxy-", "2,3,6-trideoxy-", "2,3,4-trideoxy-", "2,3,5-trideoxy-"], &["", "6-deoxy-", "4-deoxy-", "5-deoxy-"]) } else { (&["4-deoxy-"], &[""]) };
             let hit = pats.iter().zip(new).filter_map(|(p, q)| t[..k].rfind(p).map(|i| (i, *p, *q))).max();
             t.replace_range(k..k + w.len(), to);
             match hit {

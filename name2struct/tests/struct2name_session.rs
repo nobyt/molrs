@@ -2462,3 +2462,16 @@ fn catalogue_spellings_of_sugars() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn deoxy_sugars_by_configurational_prefix() {
+    // PubChem の構造
+    same("1-O-(4-deoxy-alpha-D-xylo-hexopyranosyl)-N-hexacosanoylphytosphingosine", "CCCCCCCCCCCCCCCCCCCCCCCCCC(=O)N[C@@H](CO[C@@H]1[C@@H]([C@H](C[C@H](O1)CO)O)O)[C@@H]([C@@H](CCCCCCCCCCCCCC)O)O");
+    same("Methyl 4,6-dideoxy-alpha-L-lyxo-hexopyranoside", "C[C@H]1C[C@H]([C@H]([C@@H](O1)OC)O)O");
+    same("1-(5-O-acetyl-2,3-dideoxy-beta-D-glycero-pent-2-enofuranosyl)-4-thiothymine", "CC1=CN(C(=O)NC1=S)[C@H]2C=C[C@H](O2)COC(=O)C");
+    // 4-デオキシ-D-xylo-ヘキソース = 4-デオキシ-D-グルコース
+    for (a, b) in [("xylo", "gluco"), ("lyxo", "manno"), ("arabino", "altro"), ("ribo", "allo")] {
+        let (a, b) = (format!("methyl 4-deoxy-alpha-D-{a}-hexopyranoside"), format!("methyl 4-deoxy-alpha-D-{b}pyranoside"));
+        same(&a, &name2struct::parse(&b).unwrap().to_smiles().unwrap());
+    }
+}
