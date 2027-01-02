@@ -420,3 +420,20 @@ fn distinct_locants_before_phenylethyl_are_all_on_the_ring() {
     same("2-[4-(2-fluoro-3-fluorobenzylethyl)phenyl]ethanamine", "FC1=C(CCCC2=CC=C(C=C2)CCN)C=CC=C1F");
     same("4-(2-cyano-2-phenylethyl)phenol", "OC1=CC=C(C=C1)CC(C#N)C1=CC=CC=C1");
 }
+
+#[test]
+fn dihydro_ring_yl_in_a_longer_run() {
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-ylmethylamino)phenol", "O=C1N(CNC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+    same("2-(4-oxo-3,4-dihydro-quinazolin-2-ylmethylsulfanyl)phenol", "O=C1NC(CSC2=CC=CC=C2O)=NC2=CC=CC=C12");
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-yloxymethyl)phenol", "O=C1N(OCC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+    same("N-phenyl-oxalamic acid", "OC(=O)C(=O)NC1=CC=CC=C1");
+}
+
+#[test]
+fn ring_yl_goes_to_the_end_of_an_unlocanted_chain() {
+    same("N-(1H-indol-3-ylethyl)acetamide", "CC(=O)NCCC1=CNC2=CC=CC=C12");
+    same("N-(1H-imidazol-4-ylethyl)acetamide", "CC(=O)NCCC1=CNC=N1");
+    same("N-(1-methylindol-3-ylethyl)acetamide", "CC(=O)NCCC1=CN(C)C2=CC=CC=C12");
+    same("1-benzylpiperidin-4-ylethylamine", "NCCC1CCN(CC2=CC=CC=C2)CC1");
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-ylethylamino)phenol", "O=C1N(CCNC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+}

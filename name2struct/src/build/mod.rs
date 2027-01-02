@@ -1566,10 +1566,13 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     // アルキルを鎖に付けると長い鎖になるだけ (`methylbutyl` は OPSIN でも曖昧): 使わない (上で除いた)
     let _ = sub_ast;
     // 内側にロカントがあれば (`1-phenylmethoxyundecyl` の 1-phenyl)、それは外の鎖のものかもしれない
+    // (`1H-indol-3-ylethyl`, `1,3-dihydroisoindol-2-ylethyl`: 指示水素とヒドロの番号は環のもの)
     fn has_locants(x: &SubstAst) -> bool {
-        x.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text == "1") || matches!(&p.body, PrefixBody::Subst(y) if has_locants(y)))
+        x.prefixes.iter().filter(|p| matches!(p.body, PrefixBody::Subst(_))).any(|p| p.locants.iter().any(|l| l.text == "1") || matches!(&p.body, PrefixBody::Subst(y) if has_locants(y)))
     }
-    if has_locants(sub_ast) {
+    // `1-methylindol-3-ylethyl`, `1-benzylpiperidin-4-ylethyl`: 位置付きの環の yl の中の番号は環のもの
+    let located_ring_yl = crate::parser::ring_kind(&sub_ast.parent.kind) && sub_ast.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty());
+    if !located_ring_yl && has_locants(sub_ast) {
         return None;
     }
     // 全部の接頭語が末端に入ること (入らなければ全部を最小の位置に: `difluorodiazoethyl` = 2-diazo-1,1-difluoroethyl)
@@ -2434,10 +2437,11 @@ fn is_silyl_carrier(p: &PrefixAst) -> bool {
 fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let ps = &s.prefixes;
     let joined = |i: usize| ps[i].span.end == ps[i + 1].span.start;
-    // (`5-methyl-1,3,4-thiadiazol-2-ylthiomethyl`, `1-methyl-1H-tetrazol-5-ylthiomethyl`: 自分の番号で始まる
+    // (`5-methyl-1,3,4-thiadiazol-2-ylthiomethyl`, `1-methyl-1H-tetrazol-5-ylthiomethyl`,
+    // `1,3-dioxo-1,3-dihydroisoindol-2-ylmethylamino`: 自分の番号で始まる
     // 環の yl の前のハイフンも続き)
     let own_numbers = |p: &PrefixAst| {
-        matches!(&p.body, PrefixBody::Subst(x) if (matches!(x.parent.kind, ParentKind::Hw { .. }) || matches!(x.prefixes.first(), Some(PrefixAst { body: PrefixBody::IndicatedH, .. })) || matches!(&x.parent.kind, ParentKind::Ring(d) if d.name.starts_with(|c: char| c.is_ascii_digit())))
+        matches!(&p.body, PrefixBody::Subst(x) if (matches!(x.parent.kind, ParentKind::Hw { .. }) || matches!(x.prefixes.first(), Some(PrefixAst { body: PrefixBody::IndicatedH | PrefixBody::Hydro, .. })) || matches!(&x.parent.kind, ParentKind::Ring(d) if d.name.starts_with(|c: char| c.is_ascii_digit())))
             && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()))
     };
     let linked = |i: usize| joined(i) || (ps[i].span.end + 1 == ps[i + 1].span.start && (!ps[i + 1].locants.is_empty() || !ps[i].locants.is_empty() && own_numbers(&ps[i + 1])));
