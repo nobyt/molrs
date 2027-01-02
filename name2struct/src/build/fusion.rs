@@ -603,16 +603,40 @@ thread_local! {
     /// 何番目に良い番号付けを使うか (0 が規則どおり)。PubChem (Lexichem) の名前には規則と違う
     /// 配向の番号を使うものがあり (`pyrrolo[2,3-b]indole` の 8b)、ロカントが見つからないときに試す。
     pub static ALT_NUMBERING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// 名前に縮合環系がいくつかあるとき、別の番号付けを使うのはこの環系だけ ([`system_key`])
+    pub static ALT_ONLY: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    /// 番号を付けた縮合環系 (出てきた順)
+    pub static SYSTEMS: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
     /// 規則の番号付けで置換基が付けられなかった番号
     pub static CLASH: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// PubChem (Lexichem) の `pyrido[2,1-d][1,5]benzoxazocine` は、8 員環を貫く横列を 1,4 の結合でも作る。
     pub static ANY_ROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// 縮合環系の骨格 (元素と結合) を表す値。同じ環系の別の出現は同じ値になる。
+fn system_key(f: &Frag) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for a in &f.atoms {
+        a.elem.hash(&mut h);
+    }
+    for b in &f.bonds {
+        (b.a.min(b.b), b.a.max(b.b)).hash(&mut h);
+    }
+    h.finish()
+}
+
 /// 縮合環系に FR-5 の番号を付ける (原子ごとのロカント)。
 pub fn number_fused(f: &Frag) -> Result<Vec<String>, BuildError> {
+    let key = system_key(f);
+    SYSTEMS.with(|c| {
+        let mut v = c.borrow_mut();
+        if !v.contains(&key) {
+            v.push(key);
+        }
+    });
     let k = ALT_NUMBERING.with(|c| c.get());
-    if k == 0 {
+    if k == 0 || ALT_ONLY.with(|c| c.get()).is_some_and(|only| only != key) {
         return Ok(numberings(f, false)?.swap_remove(0));
     }
     let carbon_first = k >= FUSION_CARBON_FIRST;
@@ -829,7 +853,8 @@ pub(super) fn interior_labels(f: &mut Frag) {
         count[a] > 2 && nb.iter().all(|&b| rings.iter().filter(|r| r.contains(&a) && r.contains(&b)).count() > 1)
     };
     let ins: Vec<usize> = (0..n).filter(|&a| count[a] > 0 && inner(a)).collect();
-    let mut want: Vec<(usize, Vec<(u32, String)>, usize)> = ins
+    type Insert = (usize, Vec<(u32, String)>, usize);
+    let mut want: Vec<Insert> = ins
         .iter()
         .filter(|&&a| f.atoms[a].elem == "C" && lettered(&old[a]))
         .map(|&a| {
