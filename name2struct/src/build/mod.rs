@@ -2441,7 +2441,7 @@ fn is_carrier(pre: &PrefixAst) -> bool {
 
 /// 番号のない枝分かれの慣用基 (isobutyl, isohexyloxy): 入れ子を受けない
 fn branched_group(x: &SubstAst) -> bool {
-    matches!(&x.parent.kind, ParentKind::Group(d) if d.labels.is_none() && d.names[0].starts_with("iso"))
+    matches!(&x.parent.kind, ParentKind::Group(d) if (d.labels.is_none() || d.names[0] == "isopropyl") && d.names[0].starts_with("iso"))
 }
 
 /// 接頭語 `p` の先頭から入れ子をたどった一番内側の置換基 (`pyridin-2-ylmethyl` なら pyridine)。

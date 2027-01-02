@@ -500,7 +500,7 @@ pub static GROUPS: &[GroupDef] = &[
     g(&["crotyl"], "CC=CC", Some("1 2 3 4"), sets::TRADITIONAL, Retained),
     g(&["isobutenyl"], "C=C(C)C", Some("1 2 - 3"), sets::TRADITIONAL, Retained),
     g(&["veratryl"], "Cc1cc(OC)c(OC)cc1", Some("alpha 1 2 3 - - 4 - - 5 6"), sets::TRADITIONAL, Retained),
-    g(&["isopropyl"], "C(C)C", None, sets::TRADITIONAL, Retained),
+    g(&["isopropyl"], "C(C)C", Some("2 1 3"), sets::TRADITIONAL, Retained),
     g(&["isopropenyl"], "C(C)=C", None, sets::TRADITIONAL, Retained),
     g(&["isobutyl"], "CC(C)C", None, sets::TRADITIONAL, Retained),
     g(&["isobutoxy", "isobutyloxy"], "OCC(C)C", None, sets::TRADITIONAL, Retained),

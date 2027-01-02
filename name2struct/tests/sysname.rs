@@ -507,3 +507,14 @@ fn partial_ester_salts_and_perfluoro_brackets() {
     same("2-aminoethanol-HCl salt", "NCCO.Cl");
     same("2-ethyl-1,3-dihydro-2-benzotellurophen-2-ium", "CC[Te+]1CC2=CC=CC=C2C1");
 }
+
+#[test]
+fn split_ring_words_and_loose_groups() {
+    same("1-(3,5-bistrifluoromethylphenyl)urea", "NC(=O)NC1=CC(=CC(=C1)C(F)(F)F)C(F)(F)F");
+    same("2-(1-benzo-furan-2-yl)aniline", "NC1=CC=CC=C1C1=CC2=CC=CC=C2O1");
+    same("iso-quinoline-1-carboxamide", "NC(=O)C1=NC=CC2=CC=CC=C12");
+    same("2-4-pyridyl-1,3-thiazole-5-carboxylic acid", "OC(=O)C1=CN=C(S1)C1=CC=NC=C1");
+    same("N-[1-(diethylamino)isopropyl]acetamide", "CCN(CC)CC(C)NC(C)=O");
+    same("Cyclohexyltrifluoromethylsilane", "C1CCC(CC1)[SiH2]C(F)(F)F");
+    same("1-Ethyl-1-methylpiperidinium bis(fluorosulphonyl)imide", "CC[N+]1(C)CCCCC1.O=S(=O)(F)[N-]S(=O)(=O)F");
+}
