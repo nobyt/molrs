@@ -3460,7 +3460,8 @@ impl Namer<'_> {
             }
         }
         // `1,1,1-trimethylhydrazin-1-ium` (P-73.1.2)
-        if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.adj[n].iter().all(|x| x.1 == 1) {
+        if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.adj[n].iter().all(|x| x.1 == 1 || x.1 == 2 && m.is_c(x.0)) {
+            // (`1-benzylidene-2-phenylhydrazin-1-ium` も)
             let near: Vec<usize> = m.adj[n].iter().map(|x| x.0).filter(|&b| m.plain_n(b)).collect();
             if let ([b], false) = (&near[..], m.ylide_pair(n)) {
                 if self.numbered([n, *b]).is_empty() && !m.adj[*b].iter().any(|x| m.el(x.0) == "N" && x.0 != n) {

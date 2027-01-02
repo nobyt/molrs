@@ -2816,6 +2816,10 @@ fn linked_chains_and_chain_ions() {
         ("[PH2][PH-]", "diphosphan-1-ide"),
         ("C[N+](C)(C)N(C)C", "pentamethylhydrazinium"),
         ("C[N+](C)(C)NC", "1,1,1,2-tetramethylhydrazin-1-ium"),
+        // N=C のあるヒドラジニウム
+        ("CC(C)=[NH+]NC", "2-methyl-1-(propan-2-ylidene)hydrazin-1-ium"),
+        ("CC(=O)N[NH+]=C(C)C", "2-acetyl-1-(propan-2-ylidene)hydrazin-1-ium"),
+        ("CC=[NH+]N=CC", "1,2-diethylidenehydrazin-1-ium"),
     ]);
 }
 
