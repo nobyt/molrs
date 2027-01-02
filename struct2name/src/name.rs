@@ -2276,8 +2276,10 @@ impl<'a> Namer<'a> {
                     }
                 }
                 // `4-(methanethioyl)benzoic acid` (P-66.6.3)
-                if rest.is_empty() && a.h == 1 && lone && xe == "S" && !self.opt.full {
-                    return Ok(Sub::complex(format!("{}methanethioyl", self.mark(&[r, k.x]))));
+                if rest.is_empty() && a.h == 1 && lone && !self.opt.full {
+                    if let Some(w) = [("S", "methanethioyl"), ("Se", "methaneselenoyl"), ("Te", "methanetelluroyl")].iter().find(|w| w.0 == xe).map(|w| w.1) {
+                        return Ok(Sub::complex(format!("{}{w}", self.mark(&[r, k.x]))));
+                    }
                 }
                 if let &[y] = &rest[..] {
                     let hetero = !m.is_c(y) && !m.in_ring(y);

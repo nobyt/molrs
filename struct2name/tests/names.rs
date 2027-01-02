@@ -2623,6 +2623,8 @@ fn replacement_chains_through_carbonyls() {
     for (smi, want) in [
         ("COC(=O)CC(=O)OCCOC(=O)CC(=O)OCCOC(=O)CC(=O)OC", "dimethyl 3,8,10,15-tetraoxo-4,7,11,14-tetraoxaheptadecane-1,17-dioate"),
         ("OC(=O)CCOCCOCCOCCNC(=O)OC(C)(C)C", "2,2-dimethyl-4-oxo-3,8,11,14-tetraoxa-5-azaheptadecan-17-oic acid"),
+        ("OC(=O)CCOCCOCCOCCS(=O)(=O)CCO", "1-hydroxy-3,3-dioxo-6,9,12-trioxa-3lambda6-thiapentadecan-15-oic acid"),
+        ("C[SH2]CCSCCSCCSC", "2lambda4,5,8,11-tetrathiadodecane"),
         ("OC(=O)CCOCCOCCOCCNC(=O)C(N)Cc1ccccc1", "3-(2-{2-[2-(2-amino-3-phenylpropanamido)ethoxy]ethoxy}ethoxy)propanoic acid"),
         ("NCC(=O)NCC(=O)NCC(=O)NCC(=O)NCC(=O)O", "(2-{2-[2-(2-aminoacetamido)acetamido]acetamido}acetamido)acetic acid"),
     ] {
