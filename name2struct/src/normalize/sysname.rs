@@ -166,6 +166,8 @@ fn paren_alkyl(n: Normalized) -> Normalized {
 fn old_words(n: Normalized) -> Normalized {
     const ROWS: &[(&str, &str)] = &[
         ("nitroxy", "nitrooxy"),
+        ("oxalamic acid", "oxamic acid"),
+        ("oxalamate", "oxamate"),
         ("yloxyl)", "yloxy)"),
         ("2-picoline$", "2-methylpyridine"),
         ("3-picoline$", "3-methylpyridine"),

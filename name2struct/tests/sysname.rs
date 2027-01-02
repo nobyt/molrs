@@ -398,3 +398,60 @@ fn bis_ylidenes_and_thiocarbamoyl_on_nitrogen() {
     same("bis(benzylidene)ethane-1,2-diamine", "C1=CC=C(C=C1)C=NCCN=CC2=CC=CC=C2");
     same("1,1-Dimethoxybutyl-[4-(1,1-dimethoxybutylsilyl)phenyl]silane", "CCCC(OC)(OC)[SiH2]C1=CC=C(C=C1)[SiH2]C(CCC)(OC)OC");
 }
+
+#[test]
+fn compound_prefixes_before_hyphenated_fused_rings() {
+    same("N-methyl-5-ethoxycarbonylmethyl-1H-benzimidazol-2-ylamine", "CCOC(=O)CC1=CC2=C(NC(=N2)NC)C=C1");
+    same("N-methyl-2-ethoxycarbonylmethyl-quinolin-4-ylamine", "CNC1=CC(=NC2=CC=CC=C12)CC(=O)OCC");
+    same("2-(1-tert-butoxycarbonyl-1H-1,2,4-triazol-3-ylmethoxy)benzamide", "C(C)(C)(C)OC(=O)N1N=C(N=C1)COC1=C(C(=O)N)C=CC=C1");
+    same("4-(1-phenyl-3-methoxycarbonylpiperidin-4-ylmethyl)phenol", "COC(=O)C1CN(CCC1CC1=CC=C(O)C=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn acid_amides_with_tert_butyl_second() {
+    same("pyridine-2-carboxylic acid propyl-tert-butyl-amide", "CCCN(C(=O)C1=CC=CC=N1)C(C)(C)C");
+    same("benzoic acid methyl-tert-butyl-amide", "CN(C(=O)C1=CC=CC=C1)C(C)(C)C");
+    same("pyridine-2-carboxylic acid tert-butyl-amide", "CC(C)(C)NC(=O)C1=CC=CC=N1");
+}
+
+#[test]
+fn distinct_locants_before_phenylethyl_are_all_on_the_ring() {
+    same("2-[3-(2-cyano-4-bromophenylethoxy)phenyl]ethanol", "C(#N)C1=C(C=CC(=C1)Br)CCOC=1C=C(C=CC1)CCO");
+    same("2-[4-(2-fluoro-3-fluorobenzylethyl)phenyl]ethanamine", "FC1=C(CCCC2=CC=C(C=C2)CCN)C=CC=C1F");
+    same("4-(2-cyano-2-phenylethyl)phenol", "OC1=CC=C(C=C1)CC(C#N)C1=CC=CC=C1");
+}
+
+#[test]
+fn dihydro_ring_yl_in_a_longer_run() {
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-ylmethylamino)phenol", "O=C1N(CNC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+    same("2-(4-oxo-3,4-dihydro-quinazolin-2-ylmethylsulfanyl)phenol", "O=C1NC(CSC2=CC=CC=C2O)=NC2=CC=CC=C12");
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-yloxymethyl)phenol", "O=C1N(OCC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+    same("N-phenyl-oxalamic acid", "OC(=O)C(=O)NC1=CC=CC=C1");
+}
+
+#[test]
+fn ring_yl_goes_to_the_end_of_an_unlocanted_chain() {
+    same("N-(1H-indol-3-ylethyl)acetamide", "CC(=O)NCCC1=CNC2=CC=CC=C12");
+    same("N-(1H-imidazol-4-ylethyl)acetamide", "CC(=O)NCCC1=CNC=N1");
+    same("N-(1-methylindol-3-ylethyl)acetamide", "CC(=O)NCCC1=CN(C)C2=CC=CC=C12");
+    same("1-benzylpiperidin-4-ylethylamine", "NCCC1CCN(CC2=CC=CC=C2)CC1");
+    same("2-(1,3-dioxo-1,3-dihydro-isoindol-2-ylethylamino)phenol", "O=C1N(CCNC2=CC=CC=C2O)C(=O)C2=CC=CC=C12");
+}
+
+#[test]
+fn ring_numbers_do_not_block_the_chain_end() {
+    same("4-(1-methylindol-3-ylthiobutyl)aniline", "CN1C=C(SCCCCC2=CC=C(N)C=C2)C2=CC=CC=C12");
+    same("4-(1-benzylpiperidin-4-ylaminoethyl)phenol", "OC1=CC=C(CCNC2CCN(CC3=CC=CC=C3)CC2)C=C1");
+    same("2-(1-phenyl-1H-pyrazol-4-ylmethoxymethyl)phenol", "OC1=CC=CC=C1COCC1=CN(N=C1)C1=CC=CC=C1");
+}
+
+#[test]
+fn ring_alkylamines_nest() {
+    same("phenylethylamine", "NCCC1=CC=CC=C1");
+    same("1H-indol-3-ylmethylamine", "NCC1=CNC2=CC=CC=C12");
+    same("N-methyl-cyclohexylmethylamine", "CNCC1CCCCC1");
+    same("N-phenylethylamine", "CCNC1=CC=CC=C1");
+    same("ethylphenylamine", "CCNC1=CC=CC=C1");
+    same("dicyclohexylmethylamine", "CN(C1CCCCC1)C1CCCCC1");
+    same("2,2-dimethyl-N-[(1-prop-2-enylbenzimidazol-2-yl)ethyl]propanamide", "CC(C1=NC2=CC=CC=C2N1CC=C)NC(=O)C(C)(C)C");
+}

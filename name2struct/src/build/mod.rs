@@ -1532,6 +1532,11 @@ fn fusion_label(l: &str) -> bool {
     l.starts_with(|c: char| c.is_ascii_digit()) && t.starts_with(|c: char| c.is_ascii_lowercase() || c == '^')
 }
 
+/// 自分の位置を書いた環の yl (`indol-3-yl`)。
+fn located_ring_yl(x: &SubstAst) -> bool {
+    crate::parser::ring_kind(&x.parent.kind) && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty())
+}
+
 /// 既定位置を 1 つ選ぶ。
 /// 鎖の基 (`propyl`, `vinyl`, `allyl`) の、ロカントのない唯一の接頭語を付ける末端の原子。
 fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<usize> {
@@ -1566,10 +1571,22 @@ fn omega_site(s: &SubstAst, sub_ast: &SubstAst, f: &Frag, need: u8) -> Option<us
     // アルキルを鎖に付けると長い鎖になるだけ (`methylbutyl` は OPSIN でも曖昧): 使わない (上で除いた)
     let _ = sub_ast;
     // 内側にロカントがあれば (`1-phenylmethoxyundecyl` の 1-phenyl)、それは外の鎖のものかもしれない
-    fn has_locants(x: &SubstAst) -> bool {
-        x.prefixes.iter().any(|p| p.locants.iter().any(|l| l.text == "1") || matches!(&p.body, PrefixBody::Subst(y) if has_locants(y)))
+    // (`1H-indol-3-ylethyl`, `1,3-dihydroisoindol-2-ylethyl`: 指示水素とヒドロの番号は環のもの)
+    // (`1-methylindol-3-ylethyl`, `1-benzylpiperidin-4-ylcarbonylethyl`: 位置付きの環の yl の中の番号も環のもの)
+    // (`[(1-allylbenzimidazol-2-yl)ethyl]` (PubChem) は 1 位: 括弧で囲んだ環は対象にしない)
+    fn has_locants(x: &SubstAst, bracketed: bool) -> bool {
+        if !bracketed && located_ring_yl(x) {
+            return false;
+        }
+        // (`1-methylindol-3-ylthio` は組み直す前は 1-methyl と indol-3-yl の並び: 環の yl より前の番号は環のもの)
+        let from = x.prefixes.iter().rposition(|p| p.locants.is_empty() && !in_brackets(p) && innermost_ref(p).is_some_and(located_ring_yl)).unwrap_or(0);
+        x.prefixes[from..].iter().any(|p| matches!(&p.body, PrefixBody::Subst(y) if p.locants.iter().any(|l| l.text == "1") || has_locants(y, in_brackets(p))))
     }
-    if has_locants(sub_ast) {
+    fn in_brackets(p: &PrefixAst) -> bool {
+        matches!(&p.body, PrefixBody::Subst(x) if x.span.end < p.span.end)
+    }
+    let bracketed = s.prefixes.iter().any(|p| in_brackets(p) && matches!(&p.body, PrefixBody::Subst(x) if x.span == sub_ast.span));
+    if has_locants(sub_ast, bracketed) {
         return None;
     }
     // 全部の接頭語が末端に入ること (入らなければ全部を最小の位置に: `difluorodiazoethyl` = 2-diazo-1,1-difluoroethyl)
@@ -1868,7 +1885,17 @@ fn build_subst_uncached(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                 && rest.iter().all(|p| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit() || c == 'N')))
                 && rest.iter().any(|p| p.locants.iter().all(|l| l.text.starts_with(|c: char| c.is_ascii_digit())))
         });
-    let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine && !ring_ylamine
+    // `phenylethylamine`, `1H-indol-3-ylmethylamine`, `N-methyl-cyclohexylmethylamine`: 環の基に続けて書いた鎖の
+    // アルキルは入れ子 (`N-phenylethylamine`, `dicyclohexylmethylamine`, `[...sulfonyl]cyclohexylethylamine` は N に両方)
+    let ring_alkyl_amine = matches!(s.parent.kind, ParentKind::Amine)
+        && matches!(s.prefixes.as_slice(), [rest @ .., r, a]
+            if rest.iter().all(|p| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with('N')))
+                && [r, a].iter().all(|p| p.locants.is_empty() && p.mult == 1)
+                && r.span.end == a.span.start
+                && matches!(&r.body, PrefixBody::Subst(x) if x.span == r.span
+                    && (crate::parser::ring_kind(&x.parent.kind) || matches!(x.parent.kind, ParentKind::Cycle(_)) || matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "naphthyl"))))
+                && matches!(&a.body, PrefixBody::Subst(x) if x.prefixes.is_empty() && matches!(x.parent.kind, ParentKind::Chain(_)) && x.parent.unsat.is_empty() && x.suffixes.len() == 1 && x.suffixes[0].def.names == ["yl"] && x.suffixes[0].locants.is_empty()));
+    let plain_first = matches!(s.parent.kind, ParentKind::Amine) && !ring_methyl_amine && !ring_ylamine && !ring_alkyl_amine
         || amino_bracket
         // `methylphenylcarbinol` = 1-phenylethanol: carbinol の前の基は全部その炭素に
         || matches!(s.parent.kind, ParentKind::Ring(d) if d.name == "carbinol") && s.prefixes.iter().all(|p| p.locants.is_empty())
@@ -2393,7 +2420,8 @@ fn branched_group(x: &SubstAst) -> bool {
 fn innermost_ref(p: &PrefixAst) -> Option<&SubstAst> {
     match &p.body {
         PrefixBody::Subst(x) => match x.prefixes.first() {
-            Some(q) if x.span.start == q.span.start => innermost_ref(q),
+            // (`1H-benzimidazol-2-yl` の先頭は指示水素で、入れ子の基ではない)
+            Some(q) if x.span.start == q.span.start && matches!(q.body, PrefixBody::Subst(_)) => innermost_ref(q),
             _ => Some(x),
         },
         _ => None,
@@ -2433,10 +2461,11 @@ fn is_silyl_carrier(p: &PrefixAst) -> bool {
 fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
     let ps = &s.prefixes;
     let joined = |i: usize| ps[i].span.end == ps[i + 1].span.start;
-    // (`5-methyl-1,3,4-thiadiazol-2-ylthiomethyl`, `1-methyl-1H-tetrazol-5-ylthiomethyl`: 自分の番号で始まる
+    // (`5-methyl-1,3,4-thiadiazol-2-ylthiomethyl`, `1-methyl-1H-tetrazol-5-ylthiomethyl`,
+    // `1,3-dioxo-1,3-dihydroisoindol-2-ylmethylamino`: 自分の番号で始まる
     // 環の yl の前のハイフンも続き)
     let own_numbers = |p: &PrefixAst| {
-        matches!(&p.body, PrefixBody::Subst(x) if (matches!(x.parent.kind, ParentKind::Hw { .. }) || matches!(x.prefixes.first(), Some(PrefixAst { body: PrefixBody::IndicatedH, .. })) || matches!(&x.parent.kind, ParentKind::Ring(d) if d.name.starts_with(|c: char| c.is_ascii_digit())))
+        matches!(&p.body, PrefixBody::Subst(x) if (matches!(x.parent.kind, ParentKind::Hw { .. }) || matches!(x.prefixes.first(), Some(PrefixAst { body: PrefixBody::IndicatedH | PrefixBody::Hydro, .. })) || matches!(&x.parent.kind, ParentKind::Ring(d) if d.name.starts_with(|c: char| c.is_ascii_digit())))
             && x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()))
     };
     let linked = |i: usize| joined(i) || (ps[i].span.end + 1 == ps[i + 1].span.start && (!ps[i + 1].locants.is_empty() || !ps[i].locants.is_empty() && own_numbers(&ps[i + 1])));
@@ -2459,11 +2488,13 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         let owns = |i: usize| {
             // (`2-aryloxyethyl-pyridin-2-ylcarbamic acid`: 外側の ethyl も見る)
             let outer = matches!(&ps[i].body, PrefixBody::Subst(x) if matches!(x.parent.kind, ParentKind::Chain(n) if n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= n as usize))));
-            outer || innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
+            // `2-ethoxycarbonylmethyl-quinolin-4-yl`: アルコキシカルボニルの前の番号はエトキシの位置ではない
+            let ester = i + 1 < c && innermost_ref(&ps[i]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0].ends_with("oxy"))) && innermost_ref(&ps[i + 1]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if g.names[0] == "carbonyl"));
+            !ester && (outer || innermost_ref(&ps[i]).is_none_or(|x| match &x.parent.kind {
                 ParentKind::Chain(n) => *n > 1 && ps[head].locants.iter().all(|l| l.text.parse::<usize>().is_ok_and(|k| k <= *n as usize)),
                 ParentKind::Group(g) => matches!(g.names[0], "phenyl" | "benzyl" | "phenoxy" | "ethoxy" | "propoxy" | "butoxy"),
                 _ => true,
-            })
+            }))
         };
         let hy = ps[c - 1].span.end + 1 == ps[c].span.start && !ps[head].locants.is_empty() && (head == c - 1 || located_ring(&ps[c]) && !(head..c).any(owns));
         if !is_carrier(&ps[c]) || !(joined(c - 1) || hy) || !is_sub(c - 1) {
@@ -2736,7 +2767,23 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
         // (先頭のロカント `1-cyclohexyldimethylsilyloxy` は全体の位置: 外へ出す読みを先に)
         let silyl_all = is_silyl_carrier(&ps[c]) && (c - kmax + 1..c).all(|i| ps[i].locants.is_empty());
         let silyl_out = silyl_all && !ps[c - kmax].locants.is_empty();
-        let ks: Vec<usize> = if long_run {
+        // `2-cyano-4-bromophenylethoxy`: 番号の違う接頭語が続けて phenyl の前に並べば、全部がベンゼン環のもの
+        // (エチルの 2 位と環の 4 位には分けない。分けるときは phenyl に自分の番号が付く: `2-cyano-2-phenylethyl`)
+        let ring_run = tight && kmax > 1 && {
+            let locs: Vec<&str> = (c - kmax..c).flat_map(|i| ps[i].locants.iter().map(|l| l.text.as_str())).collect();
+            let distinct = locs.iter().collect::<std::collections::BTreeSet<_>>().len() == locs.len();
+            let short_kind = |k: &ParentKind| matches!(k, ParentKind::Chain(1 | 2)) || matches!(k, ParentKind::Group(g) if matches!(g.names[0], "ethoxy" | "methoxy"));
+            // (phenyl が独立した接頭語で、エチルが母体のときも)
+            let short = matches!(&ps[c].body, PrefixBody::Subst(x) if short_kind(&x.parent.kind)) || c == ps.len() - 1 && s.is_substituent() && short_kind(&s.parent.kind);
+            (c - kmax..c).all(|i| !ps[i].locants.is_empty())
+                && distinct
+                && locs.iter().all(|l| matches!(*l, "2" | "3" | "4" | "5" | "6"))
+                && short
+                && innermost_ref(&ps[c]).is_some_and(|x| matches!(&x.parent.kind, ParentKind::Group(g) if matches!(g.names[0], "phenyl" | "benzyl")))
+        };
+        let ks: Vec<usize> = if ring_run {
+            (1..=kmax).rev().collect()
+        } else if long_run {
             vec![kmax]
         } else if silyl_all || tight && no_digit_parent && c == ps.len() - 1 && (c - kmax..c).all(|i| digit_locs(&ps[i])) {
             (1..=kmax).rev().collect()
@@ -2827,7 +2874,9 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
             if k == 1 && mode != 1 && on_methyl && ps[c - 1].mult == 1 && ps[c].locants.is_empty() && !ps[c - 1].locants.is_empty() && ps[c - 1].locants.iter().all(|l| l.text == "1") {
                 ok = false;
             }
-            if k > 0 && mode == 0 && one_c && ps[c].locants.is_empty() && !ps[c - k].locants.is_empty() && ps[c - k].locants.iter().all(|l| l.text == "1") {
+            // (`1-phenyl-1H-pyrazol-4-ylmethoxymethyl`: 連なりの中に番号のない位置付きの環の yl があれば、1 はその環のもの)
+            let ring_head = k > 1 && ps[c - k + 1..c].iter().any(|p| p.locants.is_empty() && innermost_ref(p).is_some_and(located_ring_yl));
+            if k > 0 && mode == 0 && one_c && !ring_head && ps[c].locants.is_empty() && !ps[c - k].locants.is_empty() && ps[c - k].locants.iter().all(|l| l.text == "1") {
                 ok = false;
             }
         }
@@ -2855,7 +2904,8 @@ fn regroup_variants(s: &SubstAst) -> Vec<(SubstAst, bool)> {
                 let (c, kmax, _) = sites[w];
                 let located_yl = matches!(&ps[c].body, PrefixBody::Subst(x) if x.suffixes.last().is_some_and(|y| y.def.names == ["yl"] && !y.locants.is_empty()));
                 let digit = |p: &PrefixAst| !p.locants.is_empty() && p.locants.iter().all(|l| l.text.starts_with(|ch: char| ch.is_ascii_digit()));
-                if k > 0 && k < kmax && c == ps.len() - 1 && located_yl && ps[c].locants.is_empty() && (c - kmax..c).all(|i| digit(&ps[i])) {
+                // (`1-phenyl-3-methoxycarbonylpiperidin-4-ylmethyl`: 番号のない続きの carbonyl は前の methoxy のもの)
+                if k > 0 && k < kmax && c == ps.len() - 1 && located_yl && ps[c].locants.is_empty() && digit(&ps[c - kmax]) && (c - kmax..c).all(|i| digit(&ps[i]) || ps[i].locants.is_empty()) {
                     ok = false;
                 }
             }
