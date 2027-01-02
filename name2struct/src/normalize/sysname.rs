@@ -10,6 +10,9 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = located_alkylene(n);
     let n = o_compound_alkyl(n);
     let n = paren_fusion(n);
+    let n = bis_fusion_prefix(n);
+    // `N-methylfuran-2-amido`: N の置換基を分ける規則 (n_alkyl_acylamino など) より先に carboxamido に揃える
+    let n = ring_amido(n);
     let n = missing_hyphens(n);
     let n = paren_alkyl(n);
     let n = old_words(n);
@@ -17,6 +20,7 @@ pub(super) fn systematic(n: Normalized) -> Normalized {
     let n = bicyclohexyl(n);
     let n = n_locant_phenyl(n);
     let n = moved_locants(n);
+    let n = ring_aldoxime(n);
     let n = glued_class_word(n);
     let n = bracketed_fusion_numbers(n);
     let n = redundant_element_locant(n);
@@ -190,6 +194,29 @@ fn old_words(n: Normalized) -> Normalized {
         ("ylaminium$", "ylammonium"),
         ("2-butylamine$", "butan-2-amine"),
         ("chinolin", "quinolin"),
+        ("2(1h)-pyridone$", "pyridin-2(1h)-one"),
+        ("4(1h)-pyridone$", "pyridin-4(1h)-one"),
+        ("4(3h)-pyrimidone$", "pyrimidin-4(3h)-one"),
+        ("4-pyrimidone$", "pyrimidin-4(3h)-one"),
+        ("2(1h)-pyrimidone$", "pyrimidin-2(1h)-one"),
+        ("2-pyrimidone$", "pyrimidin-2(1h)-one"),
+        ("3(2h,4h)-1,2,4-triazolone$", "2,4-dihydro-3h-1,2,4-triazol-3-one"),
+        ("4-chromone$", "chromone"),
+        ("aceticacid$", "acetic acid"),
+        ("ethan-amine$", "ethanamine"),
+        ("propan-amine$", "propanamine"),
+        ("aza-adamantan", "azaadamantan"),
+        ("ic acid, hydrazide$", "ic acid hydrazide"),
+        ("ic methyl ester$", "ic acid methyl ester"),
+        ("ic ethyl ester$", "ic acid ethyl ester"),
+        ("formamidyl", "formamido"),
+        ("benzamidyl", "benzamido"),
+        ("acetamidyl", "acetamido"),
+        ("oximino", "hydroxyimino"),
+        ("1-butylamine$", "butan-1-amine"),
+        ("1-propylamine$", "propan-1-amine"),
+        ("1-pentylamine$", "pentan-1-amine"),
+        ("2-propylamine$", "propan-2-amine"),
         ("carbimidoyl chloride$", "carboximidoyl chloride"),
         ("([e]-", "((e)-"),
         ("([z]-", "((z)-"),
@@ -233,12 +260,13 @@ fn old_words(n: Normalized) -> Normalized {
                 }
                 "mono-p-toluenesulfon" | "allylsulfon" if prev.is_some_and(|c| c.is_ascii_alphabetic() || c == b'-') => continue,
                 // 単独の名前はそのまま読める
-                "2-butylamine" if prev != Some(b'-') || i < 3 || !b[i - 2].is_ascii_lowercase() => continue,
+                "2-butylamine" | "1-butylamine" | "1-propylamine" | "1-pentylamine" | "2-propylamine" if prev != Some(b'-') || i < 3 || !b[i - 2].is_ascii_lowercase() => continue,
                 "benzothioamide" if prev.is_none() => continue,
 
                 "sulfochloride" if prev == Some(b' ') => continue,
                 // `1-phenyl-3-pyrazolidone`: 前の接頭語に続ける
-                "3-pyrazolidone" | "2-butylamine" if prev == Some(b'-') && i >= 2 && !b[i - 2].is_ascii_digit() => {
+                "3-pyrazolidone" | "2-butylamine" | "1-butylamine" | "1-propylamine" | "1-pentylamine" | "2-propylamine" | "2(1h)-pyridone" | "4(1h)-pyridone" | "4(3h)-pyrimidone" | "4-pyrimidone" | "2(1h)-pyrimidone" | "2-pyrimidone" | "4-chromone"
+                    if prev == Some(b'-') && i >= 2 && !b[i - 2].is_ascii_digit() => {
                     hits.push((i - 1, e, to));
                     continue;
                 }
@@ -451,6 +479,23 @@ fn compound_group_on_silane(n: Normalized) -> Normalized {
         return n;
     }
     replace_hits(n, &t, vec![(0, 0, "(".into()), (open, open, ")".into())])
+}
+
+/// `benzimidazole-2-aldoxime` → `benzimidazole-2-carbaldehyde oxime`。
+fn ring_aldoxime(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let b = lo.as_bytes();
+    let Some(h) = lo.strip_suffix("aldoxime") else { return n };
+    let k = h.len();
+    if k < 6 || !matches!(b[k - 1], b'-' | b' ') || !b[k - 2].is_ascii_digit() && b[k - 1] == b'-' {
+        return n;
+    }
+    // `1,5-dimethylbenzimidazole 2-aldoxime`
+    if b[k - 1] == b' ' || !(b[k - 3] == b'-' || b[k - 3] == b' ') {
+        return n;
+    }
+    replace_hits(n, &t, vec![(k - 3, k - 2, "-".into()), (k, lo.len(), "carbaldehyde oxime".into())])
 }
 
 /// `N-(1,3-oxazolo[4,5-b]pyridin-2-yl)`, `[5,4-d]1,3-thiazole`: 縮合名の成分の番号は角括弧に入れる。
@@ -894,4 +939,20 @@ fn whole_name_forms(n: Normalized) -> Normalized {
         return replace_hits(n, &t, vec![(0, 0, "N,N-".into())]);
     }
     n
+}
+
+/// `thieno[3,2-e]bis([1,2,4]triazolo)[4,3-a:4',3'-c]pyrimidine`: 倍数の付いた縮合接頭語の括弧を外す。
+fn bis_fusion_prefix(n: Normalized) -> Normalized {
+    let t = n.text.clone();
+    let lo = t.to_ascii_lowercase();
+    let mut hits = vec![];
+    for (i, m) in lo.match_indices("bis([") {
+        let open = i + m.len() - 2;
+        let Some(e) = close_of(lo.as_bytes(), open) else { continue };
+        if lo[..e].ends_with("zolo") && lo[e + 1..].starts_with('[') {
+            hits.push((open, open + 1, String::new()));
+            hits.push((e, e + 1, String::new()));
+        }
+    }
+    replace_hits(n, &t, hits)
 }

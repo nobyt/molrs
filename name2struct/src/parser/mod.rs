@@ -41,6 +41,25 @@ thread_local! {
     static WIDE_INNER: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
 }
 
+thread_local! {
+    /// 0 でなければ、括弧の中の読みを「それだけで組み立てられるもの」のうち順位の高いこの数だけに絞る ([`buildable_inner`])。
+    static BUILDABLE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// 括弧の中を、単独で組み立てられる読みの上位 `keep` 個だけにして読む。括弧が深く並ぶ長い系統名 (PubChem の
+/// 自動生成名) では候補が括弧の数だけ掛け算で増え、正しい読みが上限で捨てられる。内側から順に絞れば増えない。
+pub(crate) fn buildable_inner<T>(keep: usize, f: impl FnOnce() -> T) -> T {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BUILDABLE.with(|c| c.set(0));
+        }
+    }
+    BUILDABLE.with(|c| c.set(keep));
+    let _restore = Restore;
+    f()
+}
+
 fn max_alts() -> usize {
     48 * WIDE.with(|c| c.get())
 }
@@ -1181,6 +1200,15 @@ impl<'a> Parser<'a> {
                         }
                         let mut alts: Vec<SubstAst> = inners.into_iter().flat_map(|(a, b)| self.subst(a, b)).filter(|s| s.is_substituent()).collect();
                         drop_same_carbonyl(&mut alts);
+                        let keep = BUILDABLE.with(|c| c.get());
+                        if keep > 0 && alts.len() > keep {
+                            alts.sort_by_cached_key(|s| self.subst_rank(s));
+                            let good: Vec<SubstAst> = alts.iter().filter(|s| crate::build::substituent_builds(s)).take(keep).cloned().collect();
+                            // (外の文脈がないと組み立てられない括弧はそのまま)
+                            if !good.is_empty() {
+                                alts = good;
+                            }
+                        }
                         if alts.len() > crowded() {
                             cut();
                             // 読みが多い入れ子では、外側で上限を超えたときに残す順に並べて、下位は捨てる
@@ -2741,6 +2769,10 @@ impl<'a> Parser<'a> {
         let mut out = Vec::new();
         let mut mults: Vec<(u32, usize)> = vec![(1, p)];
         mults.extend(self.lx.mults(p, BASIC_MULT));
+        // `bis[1,3]dioxolo[4,5-b:4',5'-d]pyran`, `bis[1,2,4]triazolo[…]`: 番号の括弧から始まる成分の倍数
+        if self.lx.at(p, "bis[") {
+            mults.push((2, p + 3));
+        }
         for (m, p1) in mults {
             for (comp, p2) in self.fusion_prefix_name(p1, end) {
                 let benzo1 = m == 1 && matches!(&comp, FusionComp::Ring(d, _) if d.name == "benzene");

@@ -212,3 +212,50 @@ fn hyphenated_esters_and_acid_salts_of_basic_esters() {
     same("2-((Dimethylamino)methyl)-3-pyridinyl methylpentylcarbamate ethanedioate (1:1)", "CCCCCN(C)C(=O)OC1=C(N=CC=C1)CN(C)C.C(=O)(C(=O)O)O");
     same("[(3R*,4R*)-1-(2-naphthylacetyl)-4-(piperidin-1-ylmethyl)pyrrolidin-3-yl]methanol", "C1CCN(CC1)C[C@@H]2CN(C[C@@H]2CO)C(=O)CC3=CC4=CC=CC=C4C=C3");
 }
+
+#[test]
+fn deeply_nested_systematic_names_keep_the_right_reading() {
+    // 括弧ごとに読みが増え、正しい組み合わせが候補の上限で捨てられていた (PubChem の自動生成名)
+    same(
+        "[(3S,4R,6S)-4-acetyloxy-3-[(2S,4R,5S)-4,5-diacetyloxy-6-(acetyloxymethyl)-3-(phenylmethoxycarbonylamino)oxan-2-yl]oxy-5-(phenylmethoxycarbonylamino)-6-[(3S,4R)-1,2,4,6-tetraacetyloxy-5-[(2-methylpropan-2-yl)oxycarbonylamino]hexan-3-yl]oxyoxan-2-yl]methyl acetate",
+        "CC(=O)OCC1[C@H]([C@@H](C([C@@H](O1)O[C@@H]([C@@H](C(COC(=O)C)NC(=O)OC(C)(C)C)OC(=O)C)C(COC(=O)C)OC(=O)C)NC(=O)OCC2=CC=CC=C2)OC(=O)C)O[C@H]3C([C@H]([C@@H](C(O3)COC(=O)C)OC(=O)C)OC(=O)C)NC(=O)OCC4=CC=CC=C4",
+    );
+}
+
+#[test]
+fn cyclic_phosphate_anion() {
+    same("2-oxido-2-oxo-1,3,2-dioxaphosphinane", "C1COP(=O)(OC1)[O-]");
+}
+
+#[test]
+fn n_alkyl_ring_amido() {
+    same("2-(N-methylfuran-2-amido)benzoic acid", "CN(C(=O)c1ccco1)c1ccccc1C(=O)O");
+    same("2-(N-methylthiophene-2-amido)benzoic acid", "CN(C(=O)c1cccs1)c1ccccc1C(=O)O");
+}
+
+#[test]
+fn bis_fusion_prefixes() {
+    same("6-Nitrobis[1,2,4]triazolo[4,3-a:3',4'-c]quinoxaline", "C1=CC2=C(C=C1[N+](=O)[O-])N3C=NN=C3C4=NN=CN24");
+    same("2,2,7,7-tetramethyl-N-{2-[(2-methylphenyl)amino]-2-oxoethyl}tetrahydro-3aH-bis[1,3]dioxolo[4,5-b:4',5'-d]pyran-5-carboxamide", "CC1=CC=CC=C1NC(=O)CNC(=O)C2C3C(C4C(O2)OC(O4)(C)C)OC(O3)(C)C");
+}
+
+#[test]
+fn only_one_ring_system_uses_the_lexichem_numbering() {
+    same("(4R)-4-[[(3aR,4S)-4-hydroxy-2,2-dimethyl-1-oxo-3,3a-dihydroimidazo[1,2-a]indol-4-yl]methyl]-1-propan-2-ylidene-4H-pyrazino[2,1-b]quinazoline-3,6-dione", "CC(=C1C2=NC3=CC=CC=C3C(=O)N2[C@@H](C(=O)N1)C[C@]4([C@@H]5NC(C(=O)N5C6=CC=CC=C64)(C)C)O)C");
+}
+
+#[test]
+fn older_ketone_and_amine_words() {
+    same("5-(4-hydroxyphenyl)-1-isopropyl-2(1H)-pyridone", "CC(C)N1C=C(C=CC1=O)C1=CC=C(O)C=C1");
+    same("4-phenyl-3(2H,4H)-1,2,4-triazolone", "O=C1NN=CN1C1=CC=CC=C1");
+    same("1-phenyl-3-methyl-1-butylamine", "CC(C)CC(N)C1=CC=CC=C1");
+    same("1,5-Dimethylbenzimidazole 2-aldoxime", "CC1=CC2=C(C=C1)N(C(=N2)C=NO)C");
+    same("(S)-2-(3-((Cyclopropylmethyl)amino)piperidin-1-yl)aceticacid", "C1C[C@@H](CN(C1)CC(=O)O)NCC2CC2");
+}
+
+#[test]
+fn locant_one_of_an_inner_ring_or_ethoxy() {
+    same("2-Butoxy-9-{4-[1-(tert-butoxycarbonyl)piperidin-4-ylmethyloxy]benzyl}-8-methoxyadenine", "CCCCOC1=NC(=C2C(=N1)N(C(=N2)OC)CC3=CC=C(C=C3)OCC4CCN(CC4)C(=O)OC(C)(C)C)N");
+    same("2-[2,6-Difluoro-4-[4-[3-methyl-4-(1-phenylethoxymethylamino)-1,2-oxazol-5-yl]phenyl]phenoxy]quinoline-3-carboxylic acid", "CC1=NOC(=C1NCOC(C)C2=CC=CC=C2)C3=CC=C(C=C3)C4=CC(=C(C(=C4)F)OC5=NC6=CC=CC=C6C=C5C(=O)O)F");
+    same("2((4(Cyclopropanecarbonylamino)benzoyl)amino)benzoicacid", "C1CC1C(=O)NC2=CC=C(C=C2)C(=O)NC3=CC=CC=C3C(=O)O");
+}
