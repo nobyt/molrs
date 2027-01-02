@@ -561,6 +561,10 @@ pub(crate) fn reading(name: &str) -> Reading {
     if !name.is_ascii() {
         return Reading::AsIs;
     }
+    // `Deoxyartemisinin`, `Dehydroandrographolide`: 置換基ではなく別の天然物の名前
+    if let Some(n) = crate::repair_sugar::NATURAL.iter().find(|n| n.0.eq_ignore_ascii_case(name)) {
+        return Reading::Respelled(n.1.to_string());
+    }
     if let Some(t) = alkaloid_forms(name) {
         return match reading(&t) {
             Reading::AsIs => Reading::Respelled(t),
