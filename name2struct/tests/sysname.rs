@@ -300,3 +300,25 @@ fn pruned_readings_keep_the_usual_order() {
     let want = "CCN(CC)C(=S)SCC1=CC=C(C=C1)C(=O)NCCSSCCNC(=O)C2=CC=C(C=C2)CSC(=S)N(CC)CC";
     assert_eq!(molrs::inchi::inchi_of(&smi).unwrap(), molrs::inchi::inchi_of(want).unwrap(), "{smi}");
 }
+
+#[test]
+fn para_meta_after_a_locant_and_glued_acid_words() {
+    same("5-p-Methoxyphenyl-3-hydroxythiophene", "COC1=CC=C(C=C1)C2=CC(=CS2)O");
+    same("N-methyl-N'-2-hydroxypropylthiourea", "CC(O)CNC(=S)NC");
+    same("3-(Chloroacetylamino)benzoylchloride", "C1=CC(=CC(=C1)NC(=O)CCl)C(=O)Cl");
+    same("5-(2-Fluorophenyl)-1,4-benzo-diazepine", "C1=CC=C2C(=C1)C(=NC=CN2)C3=CC=CC=C3F");
+    same("O-benzyl-L-serineamide", "C1=CC=C(C=C1)COC[C@@H](C(=O)N)N");
+    same("5-Propoxy-alpha-picoline", "CCCOC1=CN=C(C=C1)C");
+}
+
+#[test]
+fn pruned_readings_do_not_leave_a_bare_group_behind() {
+    same("2-[3-(diacetyloxymethyl)-2-ethenylsulfanyl-3-ethyl-4-oxoazetidin-1-yl]acetic acid", "CCC1(C(N(C1=O)CC(=O)O)SC=C)C(OC(=O)C)OC(=O)C");
+}
+
+#[test]
+fn hyphen_inside_a_numbered_silane_group() {
+    same("3-Methyl-butenyltriethoxysilane", "CCO[Si](C=CC(C)C)(OCC)OCC");
+    same("1-Methoxyethoxy-di(propan-2-yl)silane", "CC(C)[SiH](C(C)C)OC(C)OC");
+    same("1-Bromoprop-2-enyl(dipropyl)silane", "CCC[SiH](CCC)C(C=C)Br");
+}
