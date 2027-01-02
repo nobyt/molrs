@@ -2615,3 +2615,75 @@ fn natural_products_by_whole_name() {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
+
+#[test]
+fn alkaloids_and_tocopherols() {
+    // PubChem の構造
+    same("Camptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)O");
+    same("9-Aminocamptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=C(C=CC=C5N=C4C3=C2)N)O");
+    same("Cytisine", "C1[C@H]2CNC[C@@H]1C3=CC=CC(=O)N3C2");
+    same("N-Acetylcytisine", "CC(=O)N1C[C@@H]2C[C@H](C1)C3=CC=CC(=O)N3C2");
+    same("Nicotine", "CN1CCC[C@H]1C2=CN=CC=C2");
+    same("Quinine", "COC1=CC2=C(C=CN=C2C=C1)[C@H]([C@@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("Quinidine", "COC1=CC2=C(C=CN=C2C=C1)[C@@H]([C@H]3C[C@@H]4CCN3C[C@@H]4C=C)O");
+    same("Cinchonidine", "C=C[C@H]1CN2CC[C@H]1C[C@H]2[C@@H](C3=CC=NC4=CC=CC=C34)O");
+    same("Berberine", "COC1=C(C2=C[N+]3=C(C=C2C=C1)C4=CC5=C(C=C4CC3)OCO5)OC");
+    same("alpha-Tocopherol", "CC1=C(C2=C(CC[C@@](O2)(C)CCC[C@H](C)CCC[C@H](C)CCCC(C)C)C(=C1O)C)C");
+    same("Strychnine", "C1CN2CC3=CCO[C@H]4CC(=O)N5[C@H]6[C@H]4[C@H]3C[C@H]2[C@@]61C7=CC=CC=C75");
+    same("Papaverine", "COC1=C(C=C(C=C1)CC2=NC=CC3=CC(=C(C=C32)OC)OC)OC");
+    // PubChem の題名の中で番号がずれて登録されているものがあるので、系統的な番号で読む: 7 位はキノリンの 4 位
+    same("7-Ethylcamptothecin", "CCC1=C2CN3C(=CC4=C(C3=O)COC(=O)[C@@]4(CC)O)C2=NC5=CC=CC=C51");
+    same("20(S)-Camptothecin", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)O");
+    same("Camptothecin-20-O-acetate", "CC[C@@]1(C2=C(COC1=O)C(=O)N3CC4=CC5=CC=CC=C5N=C4C3=C2)OC(C)=O");
+    // 位置が決まらないもの
+    for name in ["Ethylcamptothecin", "Ethyl-10-hydroxycamptothecin", "5-Aminoquinine", "4-Vinylbenzoyl dihydroquinine", "13-Hydroxyoxyberberine", "1-Acetoxylycorine", "13'-Carboxy-alpha-tocopherol", "11-Allylcytisine"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn inline_17alpha_on_a_parent_with_a_side_chain() {
+    // `17alpha-hydroxy` は OH の向き (ヒドロキシプロゲステロン、コルチゾール: PubChem の構造)
+    same("17alpha-hydroxypregn-4-ene-3,20-dione", "CC(=O)[C@]1(CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4=CC(=O)CC[C@]34C)C)O");
+    same("11beta,17alpha,21-trihydroxypregn-4-ene-3,20-dione", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O");
+    same("11beta,17alpha,21-trihydroxypregn-4-ene-3,20-dione", &name2struct::parse("(11beta)-11,17,21-trihydroxypregn-4-ene-3,20-dione").unwrap().to_smiles().unwrap());
+    // まとめた形の `(17alpha)-` と、母体の直前の `17alpha-pregn-` は側鎖の向き
+    for (a, b) in [
+        ("17-hydroxy-17alpha-pregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+        ("17beta-hydroxy-17alpha-pregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+        ("17beta-hydroxypregn-4-ene-3,20-dione", "(17alpha)-17-hydroxypregn-4-ene-3,20-dione"),
+    ] {
+        same(a, &name2struct::parse(b).unwrap().to_smiles().unwrap());
+    }
+}
+
+#[test]
+fn steroid_trivial_names_with_modifications() {
+    // PubChem の構造
+    same("Levonorgestrel", "CC[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@]2(C#C)O)CCC4=CC(=O)CC[C@H]34");
+    same("Triamcinolone", "C[C@]12C[C@@H]([C@]3([C@H]([C@@H]1C[C@H]([C@@]2(C(=O)CO)O)O)CCC4=CC(=O)C=C[C@@]43C)F)O");
+    same("Fludrocortisone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@]2([C@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O)F");
+    same("Betamethasone 21-propionate", "CCC(=O)OCC(=O)[C@]1([C@H](C[C@@H]2[C@@]1(C[C@@H]([C@]3([C@H]2CCC4=CC(=O)C=C[C@@]43C)F)O)C)C)O");
+    same("Methylprednisolone 17-hemisuccinate", "C[C@H]1C[C@H]2[C@@H]3CC[C@@]([C@]3(C[C@@H]([C@@H]2[C@@]4(C1=CC(=O)C=C4)C)O)C)(C(=O)CO)OC(=O)CCC(=O)O");
+    same("Triamcinolone 16-Acetate", "CC(=O)O[C@@H]1C[C@H]2[C@@H]3CCC4=CC(=O)C=C[C@@]4([C@]3([C@H](C[C@@]2([C@]1(C(=O)CO)O)C)O)F)C");
+    same("6-Dehydroprogesterone", "CC(=O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2C=CC4=CC(=O)CC[C@]34C)C");
+    same("11-Epicortisol", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@@H](C[C@]4([C@H]3CC[C@@]4(C(=O)CO)O)C)O");
+    same("11-Dehydrocorticosterone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2C(=O)C[C@]4([C@H]3CC[C@@H]4C(=O)CO)C");
+    same("5alpha-Dihydroprogesterone", "CC(=O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC[C@@H]4[C@@]3(CCC(=O)C4)C)C");
+    same("20beta-Dihydrocorticosterone", "C[C@]12CCC(=O)C=C1CC[C@@H]3[C@@H]2[C@H](C[C@]4([C@H]3CC[C@@H]4[C@@H](CO)O)C)O");
+    same("17alpha-Methyl-19-norprogesterone", "CC(=O)[C@]1(CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CCC4=CC(=O)CC[C@H]34)C)C");
+    same("Testosterone Cypionate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2OC(=O)CCC4CCCC4)CCC5=CC(=O)CC[C@]35C");
+    same("Nandrolone Phenylpropionate", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2OC(=O)CCC4=CC=CC=C4)CCC5=CC(=O)CC[C@H]35");
+    same("Epitestosterone 17-glucuronide", "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@H]2O[C@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)CCC5=CC(=O)CC[C@]35C");
+    same("Estriol 17-sulfate", "C[C@]12CC[C@H]3[C@H]([C@@H]1C[C@H]([C@@H]2OS(=O)(=O)O)O)CCC4=C3C=CC(=C4)O");
+    same("(24S)-hydroxycholesterol 3-sulfate", "C[C@H](CC[C@@H](C(C)C)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)OS(=O)(=O)O)C)C");
+    same("8-Dehydrocholesterol", "C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CCC3=C2CC=C4[C@@]3(CC[C@@H](C4)O)C)C");
+    same("Tauroursodeoxycholic acid", "C[C@H](CCC(=O)NCCS(=O)(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@H](C[C@H]4[C@@]3(CC[C@H](C4)O)C)O)C");
+    same("Glycochenodeoxycholic acid 7-sulfate", "C[C@H](CCC(=O)NCC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@@H](C[C@H]4[C@@]3(CC[C@H](C4)O)C)OS(=O)(=O)O)C");
+    same("Norhyocholic acid", "C[C@H](CC(=O)O)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2[C@@H]([C@@H]([C@H]4[C@@]3(CC[C@H](C4)O)C)O)O)C");
+    same("Cholic acid 3-sulfate", "C[C@H](CCC(=O)O)[C@H]1CC[C@@H]2[C@@]1([C@H](C[C@H]3[C@H]2[C@@H](C[C@H]4[C@@]3(CC[C@H](C4)OS(=O)(=O)O)C)O)O)C");
+    // 位置や向きの決まらないもの
+    for name in ["Hydroxybetamethasone", "3-Dehydroestradiol", "Dehydrotriamcinolone acetate"] {
+        assert!(name2struct::parse(name).is_err(), "{name}");
+    }
+}

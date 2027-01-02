@@ -77,11 +77,44 @@ const PARENTS: &[(&str, &[&str])] = &[
     ("deacetylcolchicine", &[]),
     ("thiocolchicine", &[]),
     ("deacetylthiocolchicine", &[]),
+    ("camptothecin", &["20"]),
+    ("cytisine", &[]),
+    ("nicotine", &[]),
+    ("nornicotine", &[]),
+    ("cotinine", &[]),
+    ("quinine", &["9"]),
+    ("quinidine", &["9"]),
+    ("cinchonidine", &["9"]),
+    ("cinchonine", &["9"]),
+    ("hydroquinine", &["9"]),
+    ("hydroquinidine", &["9"]),
+    ("hydrocinchonidine", &["9"]),
+    ("hydrocinchonine", &["9"]),
+    ("dihydroquinine", &["9"]),
+    ("dihydroquinidine", &["9"]),
+    ("dihydrocinchonidine", &["9"]),
+    ("dihydrocinchonine", &["9"]),
+    ("alpha-tocopherol", &["6"]),
+    ("beta-tocopherol", &["6"]),
+    ("delta-tocopherol", &["6"]),
+    ("gamma-tocopherol", &["6"]),
+    ("berberine", &[]),
+    ("berberrubine", &["9"]),
+    ("dihydroberberine", &[]),
+    ("oxyberberine", &[]),
+    ("palmatine", &[]),
+    ("yohimbine", &[]),
+    ("strychnine", &[]),
+    ("brucine", &[]),
+    ("papaverine", &[]),
+    ("sparteine", &[]),
+    ("lycorine", &[]),
 ];
 
 /// 位置のない置換基を読まない母体 (以前からあるフラボノイドは、位置のない基を小さい番号に置いて読む)
 const STRICT: &[&str] = &["phloretin", "phlorizin", "curcumin", "artemisinin", "andrographolide", "rhein", "liquiritigenin", "vitexin", "orientin", "emodin", "chrysophanol", "resveratrol", "catechin", "afzelechin",
-    "arctigenin", "matairesinol", "pinoresinol", "lariciresinol", "podophyllotoxin", "sesamin", "magnolol", "honokiol", "colchicine"];
+    "arctigenin", "matairesinol", "pinoresinol", "lariciresinol", "podophyllotoxin", "sesamin", "magnolol", "honokiol", "colchicine",
+    "camptothecin", "cytisine", "nicotine", "cotinine", "quinine", "quinidine", "cinchonidine", "cinchonine", "tocopherol", "berberine", "berberrubine", "palmatine", "yohimbine", "strychnine", "brucine", "papaverine", "sparteine", "lycorine"];
 /// 天然型の旋光の符号 (true: +)。逆の符号は鏡像体 `ent-`
 const SIGNS: &[(&str, bool)] = &[("arctigenin", false), ("matairesinol", false), ("pinoresinol", true), ("lariciresinol", true), ("secoisolariciresinol", false), ("isolariciresinol", true), ("sesamin", true)];
 /// 位置のない基・酸の語を読まないステロイドとトリテルペン
@@ -481,6 +514,122 @@ fn lignan_like(w: &str) -> bool {
     SIGNS.iter().any(|x| x.0 == w) || w.ends_with("podophyllotoxin") || w.ends_with("colchicine")
 }
 
+/// 位置番号を持たせていない母体: 置換基の付いた名前は読まない
+const UNNUMBERED: &[&str] = &["dihydroberberine", "oxyberberine", "palmatine", "yohimbine", "strychnine", "brucine", "papaverine", "sparteine", "lycorine"];
+const CINCHONA: &[&str] = &["quinine", "quinidine", "cinchonidine", "cinchonine"];
+/// 塩基の塩の語
+const SALTS: &[&str] = &[
+    "hydrochloride", "dihydrochloride", "hydrobromide", "dihydrobromide", "hydroiodide", "hydriodide", "chloride", "bromide", "iodide", "sulfate", "hemisulfate", "nitrate", "phosphate", "tartrate", "citrate", "gluconate",
+    "salicylate", "maleate", "fumarate", "oxalate", "perchlorate", "hydrogen", "hydrate", "monohydrate", "dihydrate", "trihydrate",
+];
+
+/// アルカロイドとトコフェロール。None: ほかの母体と同じ規則で読む
+fn alkaloid(w: &str, head: &str, tail: &str) -> Option<Reading> {
+    let cinchona = CINCHONA.iter().any(|x| w.ends_with(x));
+    let bare = UNNUMBERED.contains(&w);
+    if !(cinchona || bare || w.ends_with("tocopherol") || matches!(w, "camptothecin" | "cytisine" | "nicotine" | "nornicotine" | "cotinine" | "berberine" | "berberrubine")) {
+        return None;
+    }
+    let (h, t) = (head.to_ascii_lowercase(), tail.to_ascii_lowercase());
+    // 天然型の符号は落とし、逆の符号は鏡像体
+    let plus = matches!(w, "camptothecin" | "quinidine" | "cinchonine" | "hydroquinidine" | "dihydroquinidine" | "hydrocinchonine" | "dihydrocinchonine" | "yohimbine") || w.ends_with("tocopherol");
+    if let Some(sign @ ("(+)-" | "(-)-")) = h.get(..4) {
+        return Some(if (sign == "(+)-") != plus || w.contains("berberine") {
+            Reading::Unplaced
+        } else {
+            match reading(&format!("{}{w}{tail}", &head[4..])) {
+                Reading::AsIs => Reading::Respelled(format!("{}{w}{tail}", &head[4..])),
+                r => r,
+            }
+        });
+    }
+    if bare && !h.is_empty() || t.contains("selen") || t.starts_with(", (") || cinchona && (t.contains("oxide") || t.starts_with("-d")) || w.ends_with("tocopherol") && h.contains("'-carboxy") {
+        return Some(Reading::Unplaced);
+    }
+    // `9-Nitro-20(S)-camptothecin`: 天然型の立体
+    if w == "camptothecin" {
+        for x in ["20(s)-", "20-(s)-", "(20s)-", "20s-"] {
+            if let Some(i) = h.find(x) {
+                let n = format!("{}{}{w}{tail}", &head[..i], &head[i + x.len()..]);
+                return Some(match reading(&n) {
+                    Reading::AsIs => Reading::Respelled(n),
+                    r => r,
+                });
+            }
+        }
+    }
+    // キナアルカロイドのプライムのない 2, 4-8 位はキノリンとキヌクリジンのどちらか決まらない
+    let low_locant = |x: &str| {
+        let n = x.trim_start_matches([',', ' ']);
+        n.split('-').next().is_some_and(|l| !l.is_empty() && l.split(',').any(|l| matches!(l, "1" | "2" | "4" | "5" | "6" | "7" | "8")))
+    };
+    let odd = h.starts_with('(') && !["(r)-", "(s)-", "(+/-)-", "(+-)-", "(3r)-", "(3s)-", "(1'", "(2'", "(20", "(r,s)-", "(rs)-"].iter().any(|x| h.starts_with(x)) && !h.contains("o-");
+    if cinchona && (low_locant(&h) || t.starts_with(',') && low_locant(&t) || h.contains("diyl"))
+        || odd
+        || h.ends_with('(')
+        || t.ends_with("(+)-")
+        || t.ends_with("(-)-")
+        || w.ends_with("nicotine") && (t.contains("n-oxide") || h.contains("trans") || h.contains("cis"))
+        || w.ends_with("tocopherol") && h.contains("thio")
+        || w == "cytisine" && (t.starts_with(", [") || t.contains("a(2)"))
+    {
+        return Some(Reading::Unplaced);
+    }
+    let acyl = |a: &str| match a {
+        "palmit" | "stear" | "laur" | "myrist" | "ole" | "benz" => Some(format!("{a}oyl")),
+        "propion" | "acet" | "butyr" => Some(format!("{a}yl")),
+        a if a.ends_with("ano") => Some(format!("{a}yl")),
+        _ => None,
+    };
+    // `Camptothecin-20-O-propionate`
+    if let (true, Some(a)) = (w == "camptothecin" && h.is_empty(), t.strip_prefix("-20-o-").or_else(|| t.strip_prefix(" 20-o-"))) {
+        return Some(a.strip_suffix("ate").and_then(acyl).map_or(Reading::Unplaced, |a| Reading::Respelled(format!("O20-{a}{w}"))));
+    }
+    // 不斉配位子: `Hydroquinine 4-chlorobenzoate`, `Hydroquinidine 9-phenanthryl ether`
+    if cinchona && h.is_empty() {
+        let group = match t.trim_start() {
+            "4-chlorobenzoate" => "(4-chlorobenzoyl)",
+            "9-phenanthryl ether" => "(phenanthren-9-yl)",
+            "4-methyl-2-quinolyl ether" => "(4-methylquinolin-2-yl)",
+            _ => "",
+        };
+        if !group.is_empty() {
+            return Some(Reading::Respelled(format!("O9-{group}{w}")));
+        }
+    }
+    // 位置のない基。酸素に付くのはアシル基だけで、`Ethyl-10-hydroxy…` のように始まる名前は決まらない
+    let b = h.trim_end_matches(['-', ' ']);
+    let first = b.split('-').next().unwrap_or("");
+    let word = |x: &str| x.len() > 2 && x.chars().all(|c| c.is_ascii_alphabetic()) && !matches!(x, "rac" | "ent" | "cis" | "trans");
+    if word(first) && !(first == b && matches!(b, "acetyl" | "benzoyl" | "propionyl") && !cinchona && !w.contains("nicotine") && w != "cytisine") {
+        return Some(Reading::Unplaced);
+    }
+    // `4-Vinylbenzoyl dihydroquinine`
+    if cinchona && b.ends_with("yl") && !b.contains("o-") && h.ends_with(' ') || h.contains(")-o-") {
+        return Some(Reading::Unplaced);
+    }
+    // `12-(2-hydroxypropyl)cytisine`: 12 位は N
+    if let (true, Some(r)) = (w == "cytisine", h.strip_prefix("12-")) {
+        return Some(Reading::Respelled(format!("N-{}{w}{tail}", &head[head.len() - r.len()..])));
+    }
+    // `N-Acetylcytisine`, `N'-Nitrosonornicotine`: 2 級アミンの N は 1 つだけ
+    if matches!(w, "cytisine" | "nornicotine") {
+        for x in ["n-", "n'-", "1'-"] {
+            if let Some(r) = h.strip_prefix(x).filter(|r| !r.is_empty() && (r.ends_with(')') || r.ends_with(']') || r.chars().all(|c| c.is_ascii_alphabetic()))) {
+                let g = &head[head.len() - r.len()..];
+                let n = format!("N-{g}{w}{tail}");
+                return Some(if n == format!("{head}{w}{tail}") { Reading::AsIs } else { Reading::Respelled(n) });
+            }
+        }
+    }
+    // 塩の語
+    let words = t.trim_start_matches([',', ' ']);
+    if !words.is_empty() && t.starts_with([',', ' ']) && words.split(' ').all(|x| SALTS.contains(&x)) {
+        return Some(Reading::AsIs);
+    }
+    None
+}
+
 /// コルヒチンとポドフィロトキシンの書き方をそろえる: `Colchicine, N-deacetyl-N-benzoyl-` → `N-benzoyldeacetylcolchicine`,
 /// `3-Acetyl-3-demethylthiocolchicine` → `O3-acetyl-3-demethylthiocolchicine`, `4'-O-demethylpodophyllotoxin` → `demethylpodophyllotoxin`
 fn alkaloid_forms(name: &str) -> Option<String> {
@@ -565,6 +714,10 @@ pub(crate) fn reading(name: &str) -> Reading {
     if let Some(n) = crate::repair_sugar::NATURAL.iter().find(|n| n.0.eq_ignore_ascii_case(name)) {
         return Reading::Respelled(n.1.to_string());
     }
+    // (`Fluorometholone`: fluoroformic と読まれる)
+    if name.to_ascii_lowercase().contains("fluorometholone") {
+        return crate::steroid_names::rewrite(name).map_or(Reading::Unplaced, Reading::Respelled);
+    }
     if let Some(t) = alkaloid_forms(name) {
         return match reading(&t) {
             Reading::AsIs => Reading::Respelled(t),
@@ -623,6 +776,9 @@ pub(crate) fn reading(name: &str) -> Reading {
     let strict = STRICT.iter().any(|x| w.ends_with(x));
     if head.to_ascii_lowercase().ends_with("ent-") {
         return Reading::AsIs;
+    }
+    if let Some(r) = alkaloid(w, &head, tail) {
+        return r;
     }
     let colchicine = w.ends_with("colchicine");
     if lignan_like(w) {
