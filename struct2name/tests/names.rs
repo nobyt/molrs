@@ -2629,3 +2629,17 @@ fn replacement_chains_through_carbonyls() {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
 }
+
+/// P-73.6, P-74.1.1, P-74.2.1.3: 電荷のあるヒドラジンは N-N の鎖を切らない
+#[test]
+fn charged_hydrazines() {
+    for (smi, want) in [
+        ("C[N+](C)(C)NCCC(=O)[O-]", "3-(2,2,2-trimethylhydrazin-2-ium-1-yl)propanoate"),
+        ("CN[N+](C)(C)CC(=O)[O-]", "(1,1,2-trimethylhydrazin-1-ium-1-yl)acetate"),
+        ("C[N-][N+](C)(C)C", "1,2,2,2-tetramethylhydrazin-2-ium-1-ide"),
+        ("C[N-][N+](C)=C", "1,2-dimethyl-2-methylidenehydrazin-2-ium-1-ide"),
+        ("OC(=O)c1ccc(cc1)N[N+](=O)[O-]", "4-nitramidobenzoic acid"),
+    ] {
+        assert_eq!(smiles_to_iupac(smi).unwrap(), want);
+    }
+}

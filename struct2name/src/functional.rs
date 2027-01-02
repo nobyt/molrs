@@ -3382,8 +3382,38 @@ impl Namer<'_> {
         Ok(Some((rank::CATION - 1, format!("{st}{}diazene {}oxide", Prefixes::new(v).text(false), if same { String::new() } else { format!("{i}-") }))))
     }
 
+    /// 電荷のあるヒドラジン N1(`a`)-N2(`b`) の (接頭語, 母体): `2,2,2-trimethyl`, `hydrazin-2-ium` (P-73.1.1, P-74.1.1)。
+    /// `from`: 付け根の外の原子 (置換基として書かない)。
+    pub(crate) fn hydrazinium(&self, a: usize, b: usize, from: Option<usize>) -> Option<(String, String)> {
+        let m = self.m;
+        let q = [a, b].map(|x| m.atoms[x].q);
+        let plain = |x: usize, y: usize| {
+            let t = &m.atoms[x];
+            m.el(x) == "N" && !m.in_ring(x) && t.iso.is_none() && t.rs.is_none() && m.others(x, y).iter().all(|z| m.el(z.0) != "N" && m.atoms[z.0].q >= 0 && (z.1 == 1 || z.1 == 2 && m.is_c(z.0)))
+        };
+        if m.order(a, b) != 1 || !matches!(q, [-1 | 0, 1] | [1, 0] | [1, 1]) || !plain(a, b) || !plain(b, a) || m.others(a, b).iter().any(|z| z.1 != 1) {
+            return None;
+        }
+        let mut v = Vec::new();
+        for (x, y, k) in [(a, b, 1), (b, a, 2)] {
+            for (z, o) in m.others(x, y).into_iter().filter(|z| Some(z.0) != from) {
+                let ez = if o == 2 { m.ez.get(&key(x, z)).copied() } else { None };
+                v.push((At::Loc(Loc::num(k)), self.sub(z, x, o, ez).ok()?));
+            }
+        }
+        Some((Prefixes::new(v).text(false), match q { [1, 1] => "hydrazine-1,2-diium", [1, _] => "hydrazin-1-ium", _ => "hydrazin-2-ium" }.into()))
+    }
+
     fn hydrazine(&self, n: usize) -> R<Option<(u32, String)>> {
         let m = self.m;
+        // `1,2,2-trimethylhydrazin-2-ium-1-ide` (P-74.2.1.3)
+        if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == -1 {
+            if let Some((x, y)) = m.adj[n].iter().find_map(|x| self.hydrazinium(n, x.0, None)) {
+                if let Some(r) = self.hetero_rank(n) {
+                    return Ok(Some((r - 1, format!("{x}{y}-1-ide"))));
+                }
+            }
+        }
         // `1,1,1-trimethylhydrazin-1-ium` (P-73.1.2)
         if !self.opt.full && m.el(n) == "N" && m.atoms[n].q == 1 && !m.in_ring(n) && m.adj[n].iter().all(|x| x.1 == 1) {
             let near: Vec<usize> = m.adj[n].iter().map(|x| x.0).filter(|&b| m.plain_n(b)).collect();

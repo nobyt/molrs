@@ -2535,6 +2535,11 @@ impl<'a> Namer<'a> {
         let a = &m.atoms[r];
         let o = m.others(r, from);
         let leaf = |b: usize| m.adj[b].len() == 1;
+        if order == 1 && !self.opt.full {
+            if let Some((x, y)) = o.iter().find_map(|x| self.hydrazinium(r, x.0, Some(from))) {
+                return Ok(Sub::complex(format!("{x}{y}-1-yl")));
+            }
+        }
         if a.q == 1 {
             // ニトロ、ジアゾニオ、イソシアノ、ジアゾ
             if order == 1 && o.len() == 2 {
@@ -3436,7 +3441,7 @@ impl<'a> Namer<'a> {
     }
 
     /// ヘテロ原子が母体になれるときの順位。
-    fn hetero_rank(&self, a: usize) -> Option<u32> {
+    pub(crate) fn hetero_rank(&self, a: usize) -> Option<u32> {
         let m = self.m;
         if m.in_ring(a) || m.is_c(a) || m.adj[a].is_empty() {
             return None;
