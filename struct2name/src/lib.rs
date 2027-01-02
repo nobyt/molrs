@@ -347,7 +347,17 @@ fn halogen_oxides(smiles: &str) -> String {
     if s.contains("[H][H]") {
         s = s.split('.').map(|c| if c == "[H][H]" { "[HH]" } else { c }).collect::<Vec<_>>().join(".");
     }
-    for x in ["Cl", "Br", "I"] {
+    for x in ["Cl", "Br", "I"].into_iter().filter(|x| smiles.contains(&format!("[{x}+"))) {
+        // 酸の O をどこに書いても同じ (`[O-][Cl+3]([O-])(O)[O-]`)
+        let acid = |k: usize, at: usize| {
+            let o = |i: usize| if i == at { "O" } else { "[O-]" };
+            format!("{}[{x}+{k}]{}{}", o(0), (1..k).map(|i| format!("({})", o(i))).collect::<String>(), o(k))
+        };
+        let parts: Vec<String> = s.split('.').map(|c| match (2..=3).find(|&k| (0..=k).any(|at| acid(k, at) == c)) {
+            Some(k) => format!("O{x}{}=O", "(=O)".repeat(k - 1)),
+            None => c.to_string(),
+        }).collect();
+        s = parts.join(".");
         // RDKit の正準 SMILES は酸も電荷を分けて書く (`[O-][I+2]([O-])O`)
         s = s.replace(&format!("[O-][{x}+3]([O-])([O-])O"), &format!("O={x}(=O)(=O)O"));
         s = s.replace(&format!("[O-][{x}+2]([O-])"), &format!("O={x}(=O)")).replace(&format!("[{x}+2]([O-])[O-]"), &format!("{x}(=O)=O"));

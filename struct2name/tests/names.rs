@@ -2672,6 +2672,8 @@ fn imine_hydrogen_marks() {
         ("[H]/N=N/[H]", "(E)-diazene"),
         ("N=C(C)c1ccccc1", "1-phenylethan-1-imine"),
         ("[H][H]", "molecular hydrogen"),
+        ("[O-][Cl+3](O)([O-])[O-].O", "perchloric acid; water"),
+        ("[O-][I+2]([O-])O", "iodic acid"),
     ] {
         assert_eq!(smiles_to_iupac(smi).unwrap(), want);
     }
