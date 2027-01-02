@@ -1050,6 +1050,185 @@ fn mixed_esters(name: &str) -> Option<String> {
     Some(format!("{}{pre}{}", &sugar[..st], &sugar[st..]))
 }
 
+/// 名前の中のトリテルペンの慣用名 1 つ (位置、語、系統名)
+fn triterpene(low: &str) -> Option<(usize, &'static str, &'static str)> {
+    crate::normalize::STEROID_TRIVIAL
+        .iter()
+        .filter(|t| ["olean-", "oleana-", "urs-", "ursa-", "lup-"].iter().any(|p| t.1.contains(p)))
+        .filter_map(|t| {
+            let mut at = low.match_indices(t.0).filter(|(i, w)| !low.as_bytes().get(i + w.len()).is_some_and(|c| c.is_ascii_alphanumeric()));
+            let (i, _) = at.next()?;
+            at.next().is_none().then_some((i, t.0, t.1))
+        })
+        .max_by_key(|t| t.1.len())
+}
+
+/// `3beta,16alpha-dihydroxyolean-…` → (`3beta,16alpha`, `3,16-dihydroxyolean-…`): 糖の記述子と混ざらないように分ける
+fn descriptor_block(sys: &str) -> (String, String) {
+    use crate::AfterLast as _;
+    let (mut block, mut plain) = (Vec::new(), String::new());
+    let mut r = sys;
+    while let Some(k) = ["alpha", "beta"].iter().filter_map(|g| r.find(g)).min() {
+        let st = r[..k].after_last(|c: char| !c.is_ascii_digit());
+        let e = k + if r[k..].starts_with("alpha") { 5 } else { 4 };
+        block.push(&r[st..e]);
+        plain.push_str(&r[..k]);
+        r = &r[e..];
+    }
+    plain.push_str(r);
+    (block.join(","), plain)
+}
+
+/// トリテルペンのアシル誘導体とエステル: `3-O-trans-p-coumaroyltormentic acid`, `Erythrodiol-3-caffeate`,
+/// `Betulinic acid 3-O-benzoate`, `hederagenin methyl ester`, `3-epi-maslinic acid`
+fn triterpene_ester(name: &str) -> Option<String> {
+    const ACYL: &[(&str, &str, &str)] = &[
+        ("coumaroyl", "coumarate", "4-hydroxyphenyl"), ("caffeoyl", "caffeate", "3,4-dihydroxyphenyl"), ("feruloyl", "ferulate", "4-hydroxy-3-methoxyphenyl"), ("cinnamoyl", "cinnamate", "phenyl"),
+    ];
+    const PLAIN: &[(&str, &str)] = &[
+        ("acetyl", "acetate"), ("benzoyl", "benzoate"), ("palmitoyl", "palmitate"), ("stearoyl", "stearate"), ("myristoyl", "myristate"), ("lauroyl", "laurate"), ("butyryl", "butyrate"), ("propionyl", "propionate"),
+        ("sulfo", "sulfate"), ("cerotoyl", "cerotate"), ("crotonoyl", "crotonate"), ("nicotinoyl", "nicotinate"),
+    ];
+    if !name.is_ascii() || name.contains("osyl") || name.contains("osid") || name.contains(';') {
+        return None;
+    }
+    let low = name.to_ascii_lowercase();
+    let (i, w, sys) = triterpene(&low)?;
+    let (mut block, plain) = descriptor_block(sys);
+    // OH の位置
+    let oh: Vec<&str> = plain.split(['-', ',']).filter(|x| !x.is_empty() && x.bytes().all(|c| c.is_ascii_digit())).filter(|x| block.split(',').any(|b| b.trim_end_matches(|c: char| c.is_ascii_alphabetic()) == *x) || matches!(*x, "23" | "24" | "27" | "28") && !plain.contains(&format!("{x}-oic")) && !plain.contains(&format!("{x}-al")) && !plain.contains("oxo") && !plain.contains("dioic")).collect();
+    let mut head = low[..i].trim_end_matches([' ', '-']).to_string();
+    if let Some(h) = ["3-epi", "epi"].iter().find_map(|e| head.strip_suffix(e)).filter(|h| h.is_empty() || h.ends_with('-')) {
+        // (`4-epihederagenin` は別の中心)
+        if !block.contains("3beta") {
+            return None;
+        }
+        block = block.replace("3beta", "3alpha");
+        head = h.trim_end_matches('-').to_string();
+    }
+    let alone = oh.len() == 1;
+    // 位置つきのアシル基 → (位置、基の名前)
+    let acyl = |t: &str, ate: bool| -> Option<(String, String)> {
+        let t = t.trim_matches([' ', '-']);
+        let n = t.bytes().take_while(u8::is_ascii_digit).count();
+        let (l, r) = (&t[..n], t[n..].strip_prefix("beta").unwrap_or(&t[n..]));
+        let l = if l.is_empty() && alone { *oh.first()? } else { l };
+        if !oh.contains(&l) {
+            return None;
+        }
+        let r = r.trim_start_matches('-');
+        let r = r.strip_prefix("o-").unwrap_or(r);
+        let (z, r) = ["(z)-", "cis-", "z-", "(e)-", "trans-", "e-"].iter().enumerate().find_map(|(k, p)| r.strip_prefix(p).map(|x| (k < 3, x))).unwrap_or((false, r));
+        let r = r.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(r);
+        let (z, r) = ["cis-", "trans-"].iter().enumerate().find_map(|(k, p)| r.strip_prefix(p).map(|x| (k < 1, x))).unwrap_or((z, r));
+        let r = r.strip_prefix("p-").unwrap_or(r);
+        let r = if ate { r } else { r.strip_suffix("oxy").unwrap_or(r) };
+        if let Some(a) = ACYL.iter().find(|a| if ate { a.1 == r } else { a.0 == r }) {
+            return Some((l.to_string(), format!("(2{})-3-({})prop-2-enoyl", if z { 'Z' } else { 'E' }, a.2)));
+        }
+        let g = PLAIN.iter().find(|a| if ate { a.1 == r } else { a.0 == r })?.0;
+        Some((l.to_string(), match g {
+            "cerotoyl" => "hexacosanoyl".into(),
+            "crotonoyl" => "(2E)-but-2-enoyl".into(),
+            "nicotinoyl" => "pyridine-3-carbonyl".into(),
+            _ => g.to_string(),
+        }))
+    };
+    let mut groups: Vec<(String, String)> = Vec::new();
+    let mut ester = None;
+    if !head.is_empty() {
+        groups.push(acyl(&head, false)?);
+    }
+    let tail = low[i + w.len()..].trim_matches([' ', '-', ',']);
+    if !tail.is_empty() {
+        if let Some(r) = ["methyl", "ethyl", "benzyl"].iter().find(|r| tail.strip_suffix(" ester").is_some_and(|t| t == **r)) {
+            ester = Some(*r);
+        } else {
+            groups.push(acyl(tail, true)?);
+        }
+    }
+    if groups.len() == 2 && groups[0].0 == groups[1].0 || groups.is_empty() && ester.is_none() && !block.contains("3alpha") {
+        return None;
+    }
+    let plain = match ester {
+        Some(_) => format!("{}-28-oate", plain.strip_suffix("-28-oic acid")?),
+        None => plain,
+    };
+    let o: String = groups.iter().map(|(l, g)| format!("{l}-O-[{g}]-")).collect();
+    Some(format!("{}{}{o}{plain}", ester.map_or(String::new(), |r| format!("{r} ")), if block.is_empty() { String::new() } else { format!("({block})-") }))
+}
+
+/// トリテルペンのサポニン: 3 位の配糖体と 28 位のエステルを、母体の系統名を使った形にする:
+/// `3-O-alpha-L-rhamnopyranosyl-(1->3)-beta-D-glucuronopyranosyl-28-O-beta-D-glucopyranosyl hederagenin`,
+/// `oleanolic acid 3-O-beta-D-glucopyranosyl(1->2)-alpha-L-arabinopyranoside`, `bayogenin 28-O-[…] ester`
+fn saponin(name: &str) -> Option<String> {
+    let mut s = name.to_string();
+    for (a, b) in [
+        ("-->", "->"), ("1 inverted exclamation marku", "1->"), ("1_", "1->"), ("osyl (1", "osyl-(1"), ("osyl(1", "osyl-(1"), ("] [", "]-["), ("] alpha", "]-alpha"), ("] beta", "]-beta"),
+        ("]alpha", "]-alpha"), ("]beta", "]-beta"), (")alpha-", ")-alpha-"), (")beta-", ")-beta-"), (")[", ")-["), ("3beta-O-", "3-O-"), ("osylester", "osyl ester"), ("acid-", "acid "),
+    ] {
+        s = s.replace(a, b);
+    }
+    if !s.is_ascii() || !(s.contains("3-O-") || s.contains("28-O-")) {
+        return None;
+    }
+    let s = anomers(&s).replace("glucuronopyranos", "glucopyranuronos").replace("galacturonopyranos", "galactopyranuronos");
+    let low = s.to_ascii_lowercase();
+    let (i, w, sys) = triterpene(&low)?;
+    // `3-O-鎖` と `28-O-鎖` に分ける
+    let chains = |part: &str| -> Option<Vec<(bool, String)>> {
+        let part = part.trim_matches([' ', '-', ',']);
+        if part.is_empty() {
+            return Some(Vec::new());
+        }
+        let mut at: Vec<(usize, usize, bool)> = Vec::new();
+        for (m, three) in [("3-O-", true), ("28-O-", false)] {
+            at.extend(outside(part, m).into_iter().filter(|&k| k == 0 || matches!(part.as_bytes()[k - 1], b' ' | b'-' | b',')).map(|k| (k, k + m.len(), three)));
+        }
+        at.sort();
+        if at.first()?.0 != 0 {
+            return None;
+        }
+        let mut out = Vec::new();
+        for (n, &(_, st, three)) in at.iter().enumerate() {
+            let e = at.get(n + 1).map_or(part.len(), |x| x.0);
+            let c = part[st..e].trim_matches([' ', '-', ',']);
+            let c = c.strip_suffix(" ester").unwrap_or(c);
+            let c = match c.chars().next()? {
+                '(' | '[' | '{' if closing(c, 0) == Some(c.len() - 1) => &c[1..c.len() - 1],
+                _ => c,
+            };
+            let c = match c.strip_suffix("oside") {
+                Some(h) => format!("{h}osyl"),
+                None => c.to_string(),
+            };
+            // (糖の鎖だけ。アシル基の付いたものや略号は読まない)
+            if !c.ends_with("osyl") || c.contains(' ') || !(c.contains("pyran") || c.contains("furan")) || c.contains("oyl") && !c.contains("-O-") {
+                return None;
+            }
+            out.push((three, c));
+        }
+        Some(out)
+    };
+    let mut all = chains(&s[..i])?;
+    all.extend(chains(&s[i + w.len()..])?);
+    let one = |three: bool| {
+        let mut it = all.iter().filter(|x| x.0 == three);
+        let a = it.next().map(|x| x.1.as_str());
+        it.next().is_none().then_some(a)
+    };
+    let (c3, c28) = (one(true)?, one(false)?);
+    let (block, plain) = descriptor_block(sys);
+    let body = match c3 {
+        Some(c) => format!("({block})-3-O-[{c}]-{plain}"),
+        None => format!("({block})-{plain}"),
+    };
+    match c28 {
+        Some(c) => Some(format!("{c} {}-28-oate", body.strip_suffix("-28-oic acid")?)),
+        None => c3.map(|_| body),
+    }
+}
+
 /// 試薬のカタログの書き方:
 /// `…pyranoside-6-sulfate sodium salt` → `…6-O-sulfo-…pyranoside sodium salt`、
 /// `1,3,4,6-tetra-O-benzyl-…pyranoside` (1 位も置換されていて配糖体ではない) → `…pyranose`、
@@ -1155,7 +1334,7 @@ fn catalogue_forms(name: &str) -> Option<String> {
 
 /// 候補: 綴りだけ直したもの、さらに D/L を補ったもの
 pub(crate) fn candidates(name: &str) -> Vec<String> {
-    if let Some(x) = nucleotide_sugar(name).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
+    if let Some(x) = saponin(name).or_else(|| triterpene_ester(name)).or_else(|| nucleotide_sugar(name)).or_else(|| uronosyl_words(name)).or_else(|| cytosine_n4(name)).or_else(|| inverted_oside(name)).or_else(|| mixed_esters(name)).or_else(|| catalogue_forms(name)) {
         let mut out = vec![x.clone()];
         out.extend(candidates(&x));
         return out;

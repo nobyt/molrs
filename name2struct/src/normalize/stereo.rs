@@ -336,7 +336,13 @@ pub(super) fn inline_greek_stereo(n: Normalized) -> Normalized {
         let cation = first.ends_with("ium") || ["sodium", "potassium", "lithium", "calcium", "magnesium", "zinc", "barium", "cesium", "caesium"].iter().any(|m| first.ends_with(m));
         // `phenyl 5alpha-pregnan-3beta-yl ether`: 母体の語の前
         let own = ws > 0 && first.ends_with("yl") && !stem_in(&first) && t[ws..].split(' ').next().is_some_and(|w| w.ends_with("yl") && stem_in(&w.to_ascii_lowercase()));
-        if cation || own { ws } else { 0 }
+        // `beta-D-glucopyranosyl 3beta-hydroxyolean-12-en-28-oate`: 糖の語ではなく酸の語の前
+        // (名前の頭に置くと糖の位置として読まれ、立体が落ちる)
+        let acyl = ws > 0 && (first.contains("pyranos") || first.contains("furanos")) && first.ends_with(['l', ')', ']', '}']) && t[ws..].split(' ').next().is_some_and(|w| {
+            let w = w.to_ascii_lowercase();
+            w.ends_with("oate") && (stem_in(&w) || ["urs-", "lup-"].iter().any(|x| w.contains(x)))
+        });
+        if cation || own || acyl { ws } else { 0 }
     });
     let mut blocks: std::collections::BTreeMap<usize, Vec<String>> = Default::default();
     for (x, h) in kept {

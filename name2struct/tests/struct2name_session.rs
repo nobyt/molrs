@@ -2518,3 +2518,26 @@ fn uronic_residues_as_words() {
     same("5-aminopentyl (alpha-D-glucopyranosyluronic acid)-(1->6)-alpha-D-glucopyranosyl-(1->2)-alpha-L-rhamnopyranosyl-(1->3)-alpha-L-rhamnopyranoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]([C@@H](O[C@H]([C@@H]2O)OCCCCCN)C)O)O[C@@H]3[C@@H]([C@H]([C@@H]([C@H](O3)CO[C@@H]4[C@@H]([C@H]([C@@H]([C@H](O4)C(=O)O)O)O)O)O)O)O)O)O");
     assert!(name2struct::parse("4-O-Methyl-2,3-DI-O-sulfonato-beta-D-glucopyranosyluronic acid").is_err());
 }
+
+#[test]
+fn triterpene_sapogenins_and_saponins() {
+    // PubChem の構造 (最後のサポニンは、陰イオンの記録を酸の形に直した)
+    same("Quillaic Acid", "C[C@]12CC[C@@H]([C@@]([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(C[C@H]([C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)O)C)C)(C)C=O)O");
+    same("Bayogenin", "C[C@@]12CC[C@@H]3[C@@]([C@H]1CC=C4[C@]2(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)(C[C@@H]([C@@H]([C@@]3(C)CO)O)O)C");
+    same("Medicagenic acid", "C[C@@]12CC[C@@H]3[C@@]([C@H]1CC=C4[C@]2(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)C)(C[C@@H]([C@@H]([C@@]3(C)C(=O)O)O)O)C");
+    same("Soyasapogenol A", "C[C@]12CC[C@@H]([C@]([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC([C@H]([C@H]5O)O)(C)C)C)C)C)(C)CO)O");
+    same("Soyasapogenol B", "C[C@]12CC[C@@H]([C@]([C@@H]1CC[C@@]3([C@@H]2CC=C4[C@]3(CC[C@@]5([C@H]4CC(C[C@H]5O)(C)C)C)C)C)(C)CO)O");
+    same("Euscaphic Acid", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(C[C@H]([C@H](C5(C)C)O)O)C)C)[C@@H]2[C@]1(C)O)C)C(=O)O");
+    same("Presenegenin", "C[C@@]12CC[C@@H]3[C@@]([C@H]1CC=C4[C@]2(CC[C@@]5([C@H]4CC(CC5)(C)C)C(=O)O)CO)(C[C@@H]([C@@H]([C@@]3(C)C(=O)O)O)O)C");
+    same("Epilupeol", "CC(=C)[C@@H]1CC[C@]2([C@H]1[C@H]3CC[C@@H]4[C@]5(CC[C@H](C([C@@H]5CC[C@]4([C@@]3(CC2)C)C)(C)C)O)C)C");
+    same("3-O-Coumaroylasiatic acid", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(C[C@H]([C@@H]([C@@]5(C)CO)OC(=O)/C=C/C6=CC=C(C=C6)O)O)C)C)[C@@H]2[C@H]1C)C)C(=O)O");
+    same("3-O-{beta-D-xylopyranosyl-(1->3)-[beta-D-galactopyranosyl-(1->2)]-beta-D-glucopyranuronosyl}-quillaic acid beta-D-xylopyranosyl-(1->4)-alpha-L-rhamnopyranosyl-(1->2)-beta-D-fucopyranosyl ester", "C[C@@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)OC(=O)[C@]23CCC(C[C@H]2C4=CC[C@@H]5[C@]6(CC[C@@H]([C@@]([C@@H]6CC[C@]5([C@@]4(C[C@H]3O)C)C)(C)C=O)O[C@H]7[C@@H]([C@H]([C@@H]([C@H](O7)C(=O)O)O)O[C@H]8[C@@H]([C@H]([C@@H](CO8)O)O)O)O[C@H]9[C@@H]([C@H]([C@H]([C@H](O9)CO)O)O)O)C)(C)C)O[C@H]1[C@@H]([C@@H]([C@H]([C@@H](O1)C)O[C@H]1[C@@H]([C@H]([C@@H](CO1)O)O)O)O)O)O)O");
+    // 糖のエステルでも母体の 3beta を落とさない
+    let want = name2struct::parse("beta-D-glucopyranosyl (3beta)-3,23-dihydroxyolean-12-en-28-oate").unwrap().to_smiles().unwrap();
+    for name in ["beta-D-glucopyranosyl 3beta,23-dihydroxyolean-12-en-28-oate", "hederagenin 28-O-beta-D-glucopyranosyl ester", "28-O-beta-D-glucopyranosyl hederagenin"] {
+        same(name, &want);
+    }
+    let want = name2struct::parse("(3beta)-3-acetoxyolean-12-en-28-oic acid").unwrap().to_smiles().unwrap();
+    same("3-acetoxyoleanolic acid", &want);
+    assert!(name2struct::parse("21-angeloyl-protoaescigenin").is_err());
+}
