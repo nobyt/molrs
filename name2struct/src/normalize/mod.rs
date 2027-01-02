@@ -1889,12 +1889,14 @@ fn open_bracket(x: &str) -> bool {
 fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
     let b = r.as_bytes();
     let mut depth = 0i32;
-    let mut cuts = vec![];
+    let mut cuts: Vec<usize> = vec![];
+    // `propyl-tert-butyl`: `tert-`, `sec-` の後のハイフンは基の中
+    let prefix = |i: usize| ["tert", "sec"].iter().any(|w| r[..i].strip_suffix(w).is_some_and(|h| h.is_empty() || h.ends_with('-')));
     for (i, &c) in b.iter().enumerate() {
         match c {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
-            b'-' if depth == 0 && i + 1 < b.len() && (b[i + 1].is_ascii_lowercase() || matches!(b[i + 1], b'(' | b'[')) => cuts.push(i),
+            b'-' if depth == 0 && i + 1 < b.len() && (b[i + 1].is_ascii_lowercase() || matches!(b[i + 1], b'(' | b'[')) && !prefix(i) => cuts.push(i),
             _ => {}
         }
     }
@@ -1906,7 +1908,7 @@ fn amide_n_parts(r: &str) -> Vec<(usize, usize)> {
     }
     let ok = |&(a, e): &(usize, usize)| {
         let x = &r[a..e];
-        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || (x.ends_with("yl") || x.ends_with("oxy")) && !x.contains(|c: char| c.is_ascii_digit() || c == '-'))
+        !x.is_empty() && (matches!(x.as_bytes()[0], b'(' | b'[' | b'{') && matching_close(x) == Some(x.len() - 1) || (x.ends_with("yl") || x.ends_with("oxy")) && !x.strip_prefix("tert-").or_else(|| x.strip_prefix("sec-")).unwrap_or(x).contains(|c: char| c.is_ascii_digit() || c == '-'))
     };
     if parts.len() >= 2 && parts.iter().all(ok) {
         parts
