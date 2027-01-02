@@ -512,17 +512,23 @@ pub(super) fn carbohydrates(n: Normalized) -> Normalized {
         let dideoxy23 = deoxy2 && dx.contains(&3) && !sub3;
         // 3-deoxy だけ: 残る C2, C4 (, C5) の配置。erythro-pento (C2, C4 同じ側) = ribo、threo = arabino
         let deoxy3 = !deoxy2 && dx.contains(&3);
+        // 4-deoxy (ピラノース) と 5-deoxy (フラノース) のヘキソース: 残る 3 つの中心の配置。同じ並びをもつ糖で書ける
+        // (4 位に置換基があれば中心は残り、この書き方にはならない)
+        let sub4 = ["4-amino", "4-acetamido", "4-azido", "4-fluoro", "4-c-", "4-thio", "4-chloro", "5-c-", "5-amino", "5-thio"].iter().any(|x| lo.contains(x));
+        let only = |x: u32| dx.contains(&x) && !dx.iter().any(|d| *d != x && *d != 6) && !sub4;
         const CFG: &[(&str, &str, u8)] = &[
             ("erythro-pento", "ribo", 1), ("threo-pento", "xylo", 1), ("glycero-pento", "ribo", 2),
             ("arabino-hexo", "gluco", 1), ("lyxo-hexo", "galacto", 1), ("ribo-hexo", "allo", 1), ("xylo-hexo", "gulo", 1),
             ("erythro-hexo", "gluco", 2), ("threo-hexo", "galacto", 2),
             ("erythro-pento", "ribo", 3), ("threo-pento", "arabino", 3),
+            ("ribo-hexo", "allo", 4), ("arabino-hexo", "altro", 4), ("xylo-hexo", "gluco", 4), ("lyxo-hexo", "manno", 4),
             ("arabino-hexo", "manno", 3), ("ribo-hexo", "gluco", 3), ("xylo-hexo", "galacto", 3), ("lyxo-hexo", "talo", 3),
         ];
         for &(w, stem, need) in CFG {
             let ok = match need {
                 1 => deoxy2,
                 2 => dideoxy23,
+                4 => only(4) && lo.contains(&format!("{w}pyranos")) || only(5) && lo.contains(&format!("{w}furanos")),
                 _ => deoxy3,
             };
             if !ok {
@@ -820,7 +826,7 @@ pub(super) const SUGAR_STEMS: &[(&str, bool)] = &[
     // 立体を書かない `hexopyranosyl`, `pentofuranosyl` (D-/L- なし)
     ("hexo", false), ("pento", false),
     // `D-glycero-beta-D-gluco-heptopyranose` を書き直した形
-    ("eryhexeno", false), ("thrhexeno", false), ("duahexeno", false),
+    ("eryhexeno", false), ("thrhexeno", false), ("duahexeno", false), ("glypenteno", false),
     ("dgglucohepto", false), ("lgglucohepto", false), ("dgmannohepto", false), ("lgmannohepto", false), ("dggalactohepto", false), ("lggalactohepto", false),
 ];
 

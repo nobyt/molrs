@@ -1675,6 +1675,10 @@ static TABLE: &[RingDef] = &[
     RingDef { allow_suffix: true, ..r("d-idopyranuronic acid", "d-idopyranuronic acid", "O[CH]1O[C@H](C(=O)O)[C@H](O)[C@@H](O)[C@@H]1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("l-idopyranuronic acid", "l-idopyranuronic acid", "O[CH]1O[C@@H](C(=O)O)[C@@H](O)[C@H](O)[C@H]1O", "O1 1 O5 5 6 - O6 4 O4 3 O3 2 O2", sets::NOT_PIN) },
     // 2,3-ジデオキシ-hex-2-エノピラノース (ery/thr) と 4-デオキシ-L-threo-hex-4-エノピラヌロン酸 (dua)。立体は PubChem の 7 件と 13 件で確かめた
+    RingDef { allow_suffix: true, ..r("alpha-d-glypentenofuranose", "alpha-d-glypentenofuranos", "O[C@H]1O[C@H](CO)C=C1", "O1 1 O4 4 5 O5 3 2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("beta-d-glypentenofuranose", "beta-d-glypentenofuranos", "O[C@@H]1O[C@H](CO)C=C1", "O1 1 O4 4 5 O5 3 2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("alpha-l-glypentenofuranose", "alpha-l-glypentenofuranos", "O[C@@H]1O[C@@H](CO)C=C1", "O1 1 O4 4 5 O5 3 2", sets::NOT_PIN) },
+    RingDef { allow_suffix: true, ..r("beta-l-glypentenofuranose", "beta-l-glypentenofuranos", "O[C@H]1O[C@@H](CO)C=C1", "O1 1 O4 4 5 O5 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("alpha-d-eryhexenopyranose", "alpha-d-eryhexenopyranos", "O[C@H]1O[C@H](CO)[C@@H](O)C=C1", "O1 1 O5 5 6 O6 4 O4 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("alpha-l-eryhexenopyranose", "alpha-l-eryhexenopyranos", "O[C@@H]1O[C@@H](CO)[C@H](O)C=C1", "O1 1 O5 5 6 O6 4 O4 3 2", sets::NOT_PIN) },
     RingDef { allow_suffix: true, ..r("alpha-d-thrhexenopyranose", "alpha-d-thrhexenopyranos", "O[C@H]1O[C@H](CO)[C@H](O)C=C1", "O1 1 O5 5 6 O6 4 O4 3 2", sets::NOT_PIN) },
