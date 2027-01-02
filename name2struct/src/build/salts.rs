@@ -48,10 +48,13 @@ pub(super) fn esterify_pieces_with(ps: &mut Vec<Piece>, aromatic_one: bool) -> b
             && (ns.iter().any(|&(x, _)| base.atoms[x].element == "C" && nb(base, x).iter().any(|&(y, o)| o == 2 && base.atoms[y].element == "O"))
                 || ns.iter().filter(|&&(x, _)| has_double(x)).count() >= 2)
     };
-    if base.atoms.iter().any(|a| a.charge != 0) {
+    // ニトロ・アジド (電荷が隣どうしで打ち消し合う N) とニトリルは塩基でない
+    let paired = |i: usize| nb(base, i).iter().any(|&(x, _)| base.atoms[x].charge * base.atoms[i].charge < 0);
+    if (0..base.atoms.len()).any(|i| base.atoms[i].charge != 0 && !(paired(i) && matches!(base.atoms[i].element.as_str(), "N" | "O"))) {
         return false;
     }
-    let basic_n = base.atoms.iter().enumerate().filter(|(i, a)| a.element == "N" && !nonbasic_n(*i)).count();
+    let inert_n = |i: usize| base.atoms[i].charge != 0 || nb(base, i).iter().any(|&(x, o)| o == 3 || base.atoms[x].element == "N" && base.atoms[x].charge > 0);
+    let basic_n = base.atoms.iter().enumerate().filter(|(i, a)| a.element == "N" && !inert_n(*i) && !nonbasic_n(*i)).count();
     // アルコールの O (H 1 つ、sp3 炭素 1 つに結合)。その後にフェノールの O (`2,6-diiodophenol acetate`)
     let oh_on = |sp3: bool| -> Vec<usize> {
         (0..base.atoms.len())
@@ -384,6 +387,24 @@ pub(super) fn adjust_carboxylates(c: &mut Component, want: i32) {
                 c.atoms[i].hydrogens = 1;
                 c.atoms[i].charge = 0;
                 q -= 1;
+            }
+        }
+        // `(1-hydroxyethylidene)bisphosphonic acid disodium salt`: 二価になったホスホン酸・リン酸の基から 1 つずつ戻す
+        let on_p = |c: &Component, i: usize| -> Option<usize> {
+            let ns = nbrs(c, i);
+            (c.atoms[i].element == "O" && c.atoms[i].charge == -1 && ns.len() == 1 && c.atoms[ns[0]].element == "P").then(|| ns[0])
+        };
+        for keep in [1usize, 0] {
+            for i in (0..c.atoms.len()).rev() {
+                if q == want {
+                    return;
+                }
+                let Some(p) = on_p(c, i) else { continue };
+                if (0..c.atoms.len()).filter(|&x| on_p(c, x) == Some(p)).count() > keep {
+                    c.atoms[i].hydrogens = 1;
+                    c.atoms[i].charge = 0;
+                    q -= 1;
+                }
             }
         }
     }

@@ -3320,7 +3320,7 @@ fn build_subst_plain_inner(s: &SubstAst, ctx: &mut Ctx) -> R<Frag> {
                         co.extend(keto.iter().copied());
                         co.retain(|&a| f.atoms[a].elem == "C");
                         let mid = (0..f.atoms.len()).find(|&m| f.atoms[m].scope == 0 && f.atoms[m].mancude && matches!(f.atoms[m].elem.as_str(), "N" | "O") && f.neighbors(m).iter().filter(|x| co.contains(x)).count() == 2);
-                        let imide = co.len() == 2 && mid.is_some_and(|m| cands.len() - 2 - usize::from(cands.contains(&m)) == pre.mult as usize + 1);
+                        let imide = co.len() == 2 && mid.is_some_and(|m| (pre.mult as usize..=pre.mult as usize + 1).contains(&(cands.len() - 2 - usize::from(cands.contains(&m)))));
                         let others = sub(&|x| !is_oxo(x));
                         let mut gem: Vec<usize> = others.iter().copied().filter(|a| f.atoms[*a].elem == "C" && others.iter().filter(|b| *b == a).count() == 2).collect();
                         gem.sort();
