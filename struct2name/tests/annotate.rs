@@ -474,3 +474,23 @@ fn explicit_hydrogens_in_the_input() {
         assert_eq!(a.name, struct2name::smiles_to_iupac(s).unwrap());
     }
 }
+
+/// 同じイオンが並ぶ混合物でも、成分の対応づけを総当たりしない
+#[test]
+fn many_equal_components() {
+    let cation = "CN(C)C(ON1C(=O)CCC1=O)=[N+](C)C";
+    let mut parts = vec![cation; 12];
+    parts.extend(["O=P([O-])([O-])F"; 5]);
+    parts.push("[O-][P+]([O-])([O-])F");
+    let a = struct2name::smiles_to_iupac_annotated(&parts.join(".")).unwrap();
+    assert_eq!(a.atom_locants.len(), a.atom_count);
+}
+
+/// 共有結合で書いた塩・電荷を S に書いた陰イオンの番号は入力の原子に付く
+#[test]
+fn rewritten_input_keeps_atom_indices() {
+    let a = struct2name::smiles_to_iupac_annotated("[Ag]OC(=O)CC").unwrap();
+    assert_eq!(a.name, "silver propanoate");
+    let l: Vec<Option<&str>> = a.atom_locants.iter().map(|x| x.as_deref()).collect();
+    assert_eq!((l[2], l[4], l[5]), (Some("1"), Some("2"), Some("3")));
+}

@@ -576,8 +576,13 @@ fn oxoanions(smiles: &str) -> Option<String> {
 /// 相手が O・S・Se・N・ハロゲン・シアン化物の C のときだけ (`CCCC[Li]` や `C[Mg]Br` は有機金属のまま)。
 fn ionic_salts(smiles: &str) -> Option<String> {
     use molrs::smiles::BondKind;
-    const METALS: [(&str, usize); 9] =
-        [("[Li]", 1), ("[Na]", 1), ("[K]", 1), ("[Rb]", 1), ("[Cs]", 1), ("[Mg]", 2), ("[Ca]", 2), ("[Sr]", 2), ("[Ba]", 2)];
+    // (金属, 結合の数)。Ag からの 6 つは O・S・N との結合だけ (PubChem はハロゲン化物を共有結合で書き、
+    // これらと O・S・N の結合は書かない。Fe・Co・Ni などは両方の書き方がある)
+    const METALS: [(&str, &[usize]); 15] = [
+        ("[Li]", &[1]), ("[Na]", &[1]), ("[K]", &[1]), ("[Rb]", &[1]), ("[Cs]", &[1]),
+        ("[Mg]", &[2]), ("[Ca]", &[2]), ("[Sr]", &[2]), ("[Ba]", &[2]),
+        ("[Ag]", &[1]), ("[Cu]", &[1, 2]), ("[Zn]", &[2]), ("[Cd]", &[2]), ("[Pd]", &[2]), ("[Pt]", &[2, 4]),
+    ];
     if !METALS.iter().any(|(m, _)| smiles.contains(m)) {
         return None;
     }
@@ -612,17 +617,20 @@ fn ionic_salts(smiles: &str) -> Option<String> {
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     let mut dots = Vec::new();
     for m in 0..p.atoms.len() {
-        let Some(&(name, k)) = METALS.iter().find(|(t, _)| *t == text(m)) else { continue };
+        let Some(at) = METALS.iter().position(|(t, _)| *t == text(m)) else { continue };
+        let (name, bonds) = METALS[at];
+        let k = of(m).count();
+        let donor = |x: usize| donor(x).filter(|(_, el)| at < 9 || matches!(*el, "O" | "S" | "N" | "n"));
         let single = |b: &molrs::smiles::BondSpec| matches!(b.kind, BondKind::Elided | BondKind::Single) && b.ring_closure.is_none();
-        if of(m).count() != k || !of(m).all(|(x, b)| single(b) && donor(x).is_some()) {
+        if !bonds.contains(&k) || !of(m).all(|(x, b)| single(b) && donor(x).is_some()) {
             // 環を閉じる塩 (`O1[Ca]OC1=O`) は分けない。ほかの金属だけを分けることもしない
-            if of(m).count() == k && of(m).all(|(x, _)| donor(x).is_some()) {
+            if bonds.contains(&k) && of(m).all(|(x, _)| donor(x).is_some()) {
                 return None;
             }
             continue;
         }
         charge[m] = k;
-        edits.push((spans[m].clone(), format!("{}{}]", name.trim_end_matches(']'), if k == 1 { "+" } else { "+2" })));
+        edits.push((spans[m].clone(), format!("{}{}]", name.trim_end_matches(']'), if k == 1 { "+".to_string() } else { format!("+{k}") })));
         for (x, _) in of(m) {
             charge[x] += 1;
             dots.push(x.max(m));
@@ -703,6 +711,11 @@ pub fn smiles_to_iupac_annotated(smiles: &str) -> Result<AnnotatedName, NameErro
         .or_else(|e| build_molecule_graph(&normalized(smiles.trim())).map_err(|_| e))
         .map_err(|e| NameError::InvalidSmiles(e.to_string()))?;
     let (name, parsed) = smiles_to_iupac_parsed(smiles)?;
+    // 名前を作るのに使った、書き方をそろえた形で合わせる (原子の番号は変わらない)
+    let same = build_molecule_graph(&normalized(smiles.trim())).ok().filter(|g| g.atoms.len() == g_orig.atoms.len());
+    if let Some(a) = same.and_then(|g| annotate::annotate_parsed(&name, &parsed, &g).ok()) {
+        return Ok(a);
+    }
     annotate::annotate_parsed(&name, &parsed, &g_orig)
 }
 
