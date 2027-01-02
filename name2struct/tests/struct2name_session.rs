@@ -2294,7 +2294,7 @@ fn natural_phenols_and_sapogenins() {
         same(name, &want);
     }
     // 位置が決まらない、または番号づけが 2 通りある
-    for name in ["Rhein disulfate", "Emodin azide", "2-Geranylemodin", "Dihydroresveratrol", "Silyl-epicatechin", "Ecdysone acetate", "pennogenin-3-yl acetate", "Quinovic acid 3-O-alpha-L-rhamnopyranoside"] {
+    for name in ["Rhein disulfate", "Emodin azide", "2-Geranylemodin", "Dihydroresveratrol", "Silyl-epicatechin", "Ecdysone acetate", "pennogenin-3-yl acetate"] {
         assert!(name2struct::parse(name).is_err(), "{name}");
     }
 }
@@ -2540,4 +2540,19 @@ fn triterpene_sapogenins_and_saponins() {
     let want = name2struct::parse("(3beta)-3-acetoxyolean-12-en-28-oic acid").unwrap().to_smiles().unwrap();
     same("3-acetoxyoleanolic acid", &want);
     assert!(name2struct::parse("21-angeloyl-protoaescigenin").is_err());
+}
+
+#[test]
+fn saponins_with_short_sugar_names() {
+    // PubChem の構造
+    for (name, want) in [
+        ("3-O-beta-D-Glucopyranosyl quinovic acid 28-beta-D-glucopyranosyl ester", "C[C@@H]1CC[C@@]2(CC[C@@]3(C(=CC[C@H]4[C@]3(CC[C@@H]5[C@@]4(CC[C@@H](C5(C)C)O[C@H]6[C@@H]([C@H]([C@@H]([C@H](O6)CO)O)O)O)C)C)[C@@H]2[C@H]1C)C(=O)O)C(=O)O[C@H]7[C@@H]([C@H]([C@@H]([C@H](O7)CO)O)O)O"),
+        ("Oleanolic acid 3-O-beta-D-glucosyl-(1->3)-alpha-L-rhamnosyl(1->2)-alpha-L-arabinoside", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)O[C@@H]2[C@H]([C@H](CO[C@H]2O[C@H]3CC[C@]4([C@H](C3(C)C)CC[C@@]5([C@@H]4CC=C6[C@]5(CC[C@@]7([C@H]6CC(CC7)(C)C)C(=O)O)C)C)C)O)O)O)O[C@H]8[C@@H]([C@H]([C@@H]([C@H](O8)CO)O)O)O)O"),
+        ("Quillaic acid 3-O-alpha-L-rhamnosyl-1,3-(beta-D-galactosyl-1,2)-beta-D-glucuronide", "C[C@H]1[C@@H]([C@H]([C@H]([C@@H](O1)O[C@H]2[C@@H]([C@H](O[C@H]([C@@H]2O[C@H]3[C@@H]([C@H]([C@H]([C@H](O3)CO)O)O)O)O[C@H]4CC[C@]5([C@H]([C@]4(C)C=O)CC[C@@]6([C@@H]5CC=C7[C@]6(C[C@H]([C@@]8([C@H]7CC(CC8)(C)C)C(=O)O)O)C)C)C)C(=O)O)O)O)O)O"),
+    ] {
+        same(name, want);
+    }
+    // 糖を別の分子に分けない
+    let want = name2struct::parse("(3beta)-3-O-[alpha-L-rhamnopyranosyl]-3-hydroxyurs-12-ene-27,28-dioic acid").unwrap().to_smiles().unwrap();
+    same("Quinovic acid 3-O-alpha-L-rhamnopyranoside", &want);
 }

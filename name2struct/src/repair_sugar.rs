@@ -1158,10 +1158,58 @@ fn triterpene_ester(name: &str) -> Option<String> {
     Some(format!("{}{}{o}{plain}", ester.map_or(String::new(), |r| format!("{r} ")), if block.is_empty() { String::new() } else { format!("({block})-") }))
 }
 
+/// サポニンの名前の短い糖名: `3-[glucosyl-(1->4)-xyloside]`, `28-Glucosyl…`, `b-D-glucosyl`, `rhamnosyl-1,3-(…)` を
+/// ピラノースの形にする (糖鎖の位置 3-O / 28-O があるとわかるものだけ)
+fn short_saponin_sugars(s: &str) -> String {
+    const SUGARS: [&str; 7] = ["gluco", "galacto", "xylo", "rhamno", "fuco", "quinovo", "arabino"];
+    let mut s = s.replace("Beta-", "beta-").replace("Alpha-", "alpha-").replace(" O-beta-", "-O-beta-");
+    for (a, b) in [("a-L-", "alpha-L-"), ("b-D-", "beta-D-")] {
+        for p in [" ", "[", "-", "("] {
+            s = s.replace(&format!("{p}{a}"), &format!("{p}{b}"));
+        }
+    }
+    for l in ["3", "28"] {
+        s = s.replace(&format!(" {l}-["), &format!(" {l}-O-["));
+        for g in ["alpha-", "beta-"] {
+            s = s.replace(&format!(" {l}-{g}"), &format!(" {l}-O-{g}"));
+        }
+    }
+    for n in 2..=6 {
+        for (t, r) in [("-", "-"), (")", ")")] {
+            s = s.replace(&format!("osyl-1,{n}{t}"), &format!("osyl-(1->{n}){r}"));
+        }
+    }
+    s = s.replace("glucuronoside", "glucuronide");
+    for g in SUGARS {
+        let cap = format!("{}{}", g[..1].to_ascii_uppercase(), &g[1..]);
+        for (l, c) in [("3-", &cap), ("28-", &cap)] {
+            if s.starts_with(&format!("{l}{c}syl")) {
+                s = format!("{l}O-{}", &s[l.len()..]);
+            }
+        }
+        for g in [g, &cap] {
+            s = s.replace(&format!("{g}syl"), &format!("{}pyranosyl", g.to_ascii_lowercase()));
+        }
+        let stem = g;
+        for l in ["3", "28"] {
+            s = s.replace(&format!(" {l}-{stem}side"), &format!(" {l}-O-{stem}pyranoside"));
+        }
+        s = s.replace(&format!("{stem}side"), &format!("{stem}pyranoside"));
+    }
+    s = s.replace("glucuronide", "glucopyranuronoside").replace("4-acetyl-fuco", "4-O-acetylfuco").replace("4acetyl-fuco", "4-O-acetylfuco").replace("6-acetyl-gluco", "6-O-acetylgluco");
+    // D/L の書かれていない糖: グルクロン酸は D、サポニンのフコースも D (L-フコースの既定をそのまま使わない)
+    for g in ["glucopyranuronos", "fucopyranos", "4-O-acetylfucopyranos"] {
+        for p in ["-", "["] {
+            s = s.replace(&format!("{p}{g}"), &format!("{p}D-{g}"));
+        }
+    }
+    s.replace("D-D-", "D-").replace("L-D-", "L-").replace("4-O-acetylfuco", "4-O-acetyl-D-fuco").replace("D-4-O-acetyl-D-", "4-O-acetyl-D-")
+}
+
 /// トリテルペンのサポニン: 3 位の配糖体と 28 位のエステルを、母体の系統名を使った形にする:
 /// `3-O-alpha-L-rhamnopyranosyl-(1->3)-beta-D-glucuronopyranosyl-28-O-beta-D-glucopyranosyl hederagenin`,
 /// `oleanolic acid 3-O-beta-D-glucopyranosyl(1->2)-alpha-L-arabinopyranoside`, `bayogenin 28-O-[…] ester`
-fn saponin(name: &str) -> Option<String> {
+pub(crate) fn saponin(name: &str) -> Option<String> {
     let mut s = name.to_string();
     for (a, b) in [
         ("-->", "->"), ("1 inverted exclamation marku", "1->"), ("1_", "1->"), ("osyl (1", "osyl-(1"), ("osyl(1", "osyl-(1"), ("] [", "]-["), ("] alpha", "]-alpha"), ("] beta", "]-beta"),
@@ -1169,6 +1217,7 @@ fn saponin(name: &str) -> Option<String> {
     ] {
         s = s.replace(a, b);
     }
+    s = short_saponin_sugars(&s);
     if !s.is_ascii() || !(s.contains("3-O-") || s.contains("28-O-")) {
         return None;
     }
@@ -1202,8 +1251,9 @@ fn saponin(name: &str) -> Option<String> {
                 Some(h) => format!("{h}osyl"),
                 None => c.to_string(),
             };
+            // (`3-[5-[…-1-oxooctyl]-fucosyl`: O の書かれていないアシル基は炭素に付いてしまう)
             // (糖の鎖だけ。アシル基の付いたものや略号は読まない)
-            if !c.ends_with("osyl") || c.contains(' ') || !(c.contains("pyran") || c.contains("furan")) || c.contains("oyl") && !c.contains("-O-") {
+            if !c.ends_with("osyl") || c.contains(' ') || c.contains("oxo") || !(c.contains("pyran") || c.contains("furan")) || c.contains("oyl") && !c.contains("-O-") {
                 return None;
             }
             out.push((three, c));
@@ -1224,7 +1274,14 @@ fn saponin(name: &str) -> Option<String> {
         None => format!("({block})-{plain}"),
     };
     match c28 {
-        Some(c) => Some(format!("{c} {}-28-oate", body.strip_suffix("-28-oic acid")?)),
+        Some(c) => {
+            // 二塩基酸: `…-12-ene-23,28-dioic acid` → `…-12-en-28-oate-23-oic acid`
+            let other = ["23", "27"].iter().find_map(|l| body.strip_suffix(&format!("ene-{l},28-dioic acid")[..]).map(|h| format!("{c} {h}en-28-oate-{l}-oic acid")));
+            match other {
+                Some(t) => Some(t),
+                None => Some(format!("{c} {}-28-oate", body.strip_suffix("-28-oic acid")?)),
+            }
+        }
         None => c3.map(|_| body),
     }
 }
